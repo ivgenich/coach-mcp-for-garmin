@@ -89,8 +89,11 @@ def sample_edit(rng: random.Random, base: Base, kind: str) -> Optional[Dict[str,
         s = rng.choice(longs)
         top = math.ceil(s["km"]) - 1
         km = rng.randint(max(4, math.ceil(0.5 * s["km"])), top)
-        return {"kind": "cap_long", "date": s["date"], "km": km} if rng.random() < 0.8 \
+        return (
+            {"kind": "cap_long", "date": s["date"], "km": km}
+            if rng.random() < 0.8
             else {"kind": "cap_long", "key": s["key"], "km": km}
+        )
     if kind == "cap_week_km":
         weeks = [w for w, _ss, _d in base.weeks if w["planned_km"] >= 10]
         if not weeks:
@@ -137,9 +140,14 @@ def sample_edits(rng: random.Random, base: Base) -> List[Dict[str, Any]]:
     return out
 
 
-def generate(n: int, seed: int = 0, case_ids: Optional[Sequence[str]] = None,
-             stats: Optional[Dict[str, Any]] = None, cases: Optional[Mapping[str, pc.PlanCase]] = None,
-             bases: Optional[Sequence[Base]] = None) -> Iterator[Dict[str, Any]]:
+def generate(
+    n: int,
+    seed: int = 0,
+    case_ids: Optional[Sequence[str]] = None,
+    stats: Optional[Dict[str, Any]] = None,
+    cases: Optional[Mapping[str, pc.PlanCase]] = None,
+    bases: Optional[Sequence[Base]] = None,
+) -> Iterator[Dict[str, Any]]:
     """Yield n accepted rows (fewer if 100 * n attempts are not enough). `stats` collects the counts. The base
     cases: `bases` (already read), else `cases` (default: the run golden plans), narrowed to `case_ids`."""
     if bases is None:
@@ -147,8 +155,17 @@ def generate(n: int, seed: int = 0, case_ids: Optional[Sequence[str]] = None,
         bases = [Base(cases[c]) for c in (case_ids or list(cases))]
     rng = random.Random(seed)
     st = stats if stats is not None else {}
-    st.update(attempts=0, accepted=0, refused=0, failed_invariant=0, no_change=0, duplicate=0,
-              rules=collections.Counter(), kind_applied=collections.Counter(), kind_refused=collections.Counter())
+    st.update(
+        attempts=0,
+        accepted=0,
+        refused=0,
+        failed_invariant=0,
+        no_change=0,
+        duplicate=0,
+        rules=collections.Counter(),
+        kind_applied=collections.Counter(),
+        kind_refused=collections.Counter(),
+    )
     seen = set()
     while st["accepted"] < n and st["attempts"] < 100 * n:
         st["attempts"] += 1
@@ -175,8 +192,12 @@ def generate(n: int, seed: int = 0, case_ids: Optional[Sequence[str]] = None,
             continue
         seen.add(ident)
         st["accepted"] += 1
-        yield {"case_id": base.case.case_id, "plan_summary": base.summary, "edits": edits,
-               "effect_fingerprint": rw.effect_fingerprint(plan)}
+        yield {
+            "case_id": base.case.case_id,
+            "plan_summary": base.summary,
+            "edits": edits,
+            "effect_fingerprint": rw.effect_fingerprint(plan),
+        }
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
@@ -194,9 +215,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             fh.write(json.dumps(row, ensure_ascii=False) + "\n")
     rate = stats["accepted"] / stats["attempts"] if stats["attempts"] else 0.0
     kinds = {k: f"{stats['kind_applied'][k]}/{stats['kind_applied'][k] + stats['kind_refused'][k]}" for k in KINDS}
-    print(f"wrote {stats['accepted']} rows to {args.out}: {stats['attempts']} attempts, {rate:.0%} kept "
-          f"(refused {stats['refused']}, invariant failed {stats['failed_invariant']}, no change "
-          f"{stats['no_change']}, duplicate {stats['duplicate']})", file=sys.stderr)
+    print(
+        f"wrote {stats['accepted']} rows to {args.out}: {stats['attempts']} attempts, {rate:.0%} kept "
+        f"(refused {stats['refused']}, invariant failed {stats['failed_invariant']}, no change "
+        f"{stats['no_change']}, duplicate {stats['duplicate']})",
+        file=sys.stderr,
+    )
     print(f"edits applied/tried by kind: {kinds}", file=sys.stderr)
     print(f"refusal rules: {dict(stats['rules'].most_common())}", file=sys.stderr)
     return 0 if stats["accepted"] == args.n else 1

@@ -43,8 +43,12 @@ def _pace_s(text):
 
 
 def _long_runs(plan):
-    return [s for w in plan["weeks"] for s in w["sessions"]
-            if s["role"] == "long" and s.get("sport", "run") == "run" and s.get("pace")]
+    return [
+        s
+        for w in plan["weeks"]
+        for s in w["sessions"]
+        if s["role"] == "long" and s.get("sport", "run") == "run" and s.get("pace")
+    ]
 
 
 def _slow_edge_s(session):
@@ -53,34 +57,49 @@ def _slow_edge_s(session):
 
 
 def _runner(weeks_km, longest_km, lt, predictions):
-    return pe.Snapshot(today=TODAY, week_m=tuple(pe.Meters(k * 1000.0) for k in weeks_km),
-                       week_runs=(5,) * len(weeks_km), longest_run_8w_m=pe.Meters(longest_km * 1000.0),
-                       lt_speed_mps=pe.MetersPerSecond(lt), prediction_s=tuple(predictions))
+    return pe.Snapshot(
+        today=TODAY,
+        week_m=tuple(pe.Meters(k * 1000.0) for k in weeks_km),
+        week_runs=(5,) * len(weeks_km),
+        longest_run_8w_m=pe.Meters(longest_km * 1000.0),
+        lt_speed_mps=pe.MetersPerSecond(lt),
+        prediction_s=tuple(predictions),
+    )
 
 
 class LongRunFitsItsTimeCapAtTheSlowEdge(unittest.TestCase):
     def test_a_10k_long_run_fits_1_45_at_the_anchored_slow_edge(self):
         # LT 4:10/km (0.70 x LT is 5:57/km); a 3:30 marathon prediction anchors the long band's slow edge at 6:04/km
-        snap = _runner((50, 54, 52, 56, 53, 55, 54, 56), 18.0, 4.0,
-                       (("marathon", 3 * 3600 + 30 * 60), ("10k", 42 * 60 + 30), ("5k", 20 * 60 + 30)))
-        plan = pe.build_plan(pe.PlanInputs(race_date=D(2028, 2, 27), race_distance="10k", goal_time_s=42 * 60),
-                             snap, what_if_runs=False)
+        snap = _runner(
+            (50, 54, 52, 56, 53, 55, 54, 56),
+            18.0,
+            4.0,
+            (("marathon", 3 * 3600 + 30 * 60), ("10k", 42 * 60 + 30), ("5k", 20 * 60 + 30)),
+        )
+        plan = pe.build_plan(
+            pe.PlanInputs(race_date=D(2028, 2, 27), race_distance="10k", goal_time_s=42 * 60), snap, what_if_runs=False
+        )
         longs = _long_runs(plan)
         self.assertTrue(longs)
         self.assertEqual({s["pace"].split("-")[1] for s in longs}, {"6:04"})
         for s in longs:
             self.assertLessEqual(_slow_edge_s(s), 6300, s)
-        self.assertGreaterEqual(max(s["km"] for s in longs), 17.0)   # the cap binds (17.3 km), not a lower rule
+        self.assertGreaterEqual(max(s["km"] for s in longs), 17.0)  # the cap binds (17.3 km), not a lower rule
         self.assertTrue(plan["invariants"]["ok"], plan["invariants"])
 
     def test_the_run_planner_of_a_plan_of_several_sports_fits_the_cap_too(self):
         # a half with rides: LT 5:33/km, a 4:45 marathon prediction: the long band's slow edge 8:14/km, 3 h = 21.8 km
-        snap = pm.sample_snapshot(TODAY, [58, 60, 59, 62, 60, 61, 60, 62], [3, 3, 3, 3, 3, 3, 3, 3], [0] * 8,
-                                  lt_pace_s=1000.0 / 3.0)
-        snap = dataclasses.replace(snap, longest_run_8w_m=pe.Meters(22000.0),
-                                   prediction_s=(("marathon", 4 * 3600 + 45 * 60),))
-        plan = pe.build_plan(pe.PlanInputs(race_date=D(2028, 3, 26), race_distance="half", plan_sports=("run", "bike")),
-                             snap, what_if_runs=False)
+        snap = pm.sample_snapshot(
+            TODAY, [58, 60, 59, 62, 60, 61, 60, 62], [3, 3, 3, 3, 3, 3, 3, 3], [0] * 8, lt_pace_s=1000.0 / 3.0
+        )
+        snap = dataclasses.replace(
+            snap, longest_run_8w_m=pe.Meters(22000.0), prediction_s=(("marathon", 4 * 3600 + 45 * 60),)
+        )
+        plan = pe.build_plan(
+            pe.PlanInputs(race_date=D(2028, 3, 26), race_distance="half", plan_sports=("run", "bike")),
+            snap,
+            what_if_runs=False,
+        )
         longs = _long_runs(plan)
         self.assertTrue(longs)
         for s in longs:
@@ -96,8 +115,12 @@ class LongRunFitsItsTimeCapAtTheSlowEdge(unittest.TestCase):
     def test_a_slower_band_from_plan_review_a4_shortens_the_long_run_to_the_cap(self):
         # plan_review A4 (easy_band_slowdown) shows the long band 5% slower and kept the long run's km: the 10K's
         # 17.3 km at the slower slow edge (6:23/km) was 1:50, over 1:45. The rebuild caps it at that edge.
-        snap = _runner((50, 54, 52, 56, 53, 55, 54, 56), 18.0, 4.0,
-                       (("marathon", 3 * 3600 + 30 * 60), ("10k", 42 * 60 + 30), ("5k", 20 * 60 + 30)))
+        snap = _runner(
+            (50, 54, 52, 56, 53, 55, 54, 56),
+            18.0,
+            4.0,
+            (("marathon", 3 * 3600 + 30 * 60), ("10k", 42 * 60 + 30), ("5k", 20 * 60 + 30)),
+        )
         inputs = pe.PlanInputs(race_date=D(2028, 2, 27), race_distance="10k", goal_time_s=42 * 60)
         plain = _long_runs(pe.build_plan(inputs, snap, what_if_runs=False))
         plan = pe.build_plan(dataclasses.replace(inputs, easy_band_slowdown=0.05), snap, what_if_runs=False)
@@ -125,8 +148,10 @@ class RacePaceIsNamedForTheRace(unittest.TestCase):
                 self.assertFalse([s["structure"] for s in runs if " mp" in s["structure"]])
                 race = next(s for s in runs if s["role"] == "race")
                 self.assertRegex(race["structure"], r"^\d+\.\d km race pace at \d:\d\d-\d:\d\d/km$")
-        self.assertEqual(next(s for s in _sessions(_golden("G7")) if s["role"] == "race")["structure"],
-                         "10.0 km race pace at 4:32-4:40/km")
+        self.assertEqual(
+            next(s for s in _sessions(_golden("G7")) if s["role"] == "race")["structure"],
+            "10.0 km race pace at 4:32-4:40/km",
+        )
 
     def test_a_half_race_pace_session_is_named_race_pace_and_a_marathon_keeps_its_name(self):
         half = next(s for s in _sessions(_golden("G3")) if s["role"] == "mp")
@@ -135,8 +160,9 @@ class RacePaceIsNamedForTheRace(unittest.TestCase):
         marathon = next(s for s in _sessions(_golden("G1")) if s["role"] == "mp")
         self.assertIn("km mp at", marathon["structure"])
         self.assertEqual(plan_dto.workout_dto(marathon)["workoutName"], "Coach Marathon pace")
-        self.assertTrue(next(s for s in _sessions(_golden("G1")) if s["role"] == "race")["structure"]
-                        .startswith("42.2 km mp at "))
+        self.assertTrue(
+            next(s for s in _sessions(_golden("G1")) if s["role"] == "race")["structure"].startswith("42.2 km mp at ")
+        )
 
     def test_a_triathlon_run_names_the_standalone_band_it_runs_at(self):
         # release review RL-3: a 70.3's taper session read "5.0 km race pace" at the standalone half's band, about
@@ -146,22 +172,27 @@ class RacePaceIsNamedForTheRace(unittest.TestCase):
         # G15 swims on Tuesday and Thursday too: on its own swim days (Wednesday, Friday, Sunday) the long swim takes
         # Wednesday, and with the weekend's long ride and long run (D-hard: no third hard day in a row) the week
         # holds the quality ride alone, its taper no run quality session
-        for name, band, workout, kw in (("G14", "half-marathon pace", "Coach Half-marathon pace", {}),
-                                        ("G15", "standalone marathon pace", "Coach Standalone marathon pace",
-                                         {"swim_days": (1, 3, 5, 6)})):
+        for name, band, workout, kw in (
+            ("G14", "half-marathon pace", "Coach Half-marathon pace", {}),
+            ("G15", "standalone marathon pace", "Coach Standalone marathon pace", {"swim_days": (1, 3, 5, 6)}),
+        ):
             with self.subTest(plan=name):
                 case = MULTI[name]
-                plan = pe.plan_answer(pe.build_plan(dataclasses.replace(case["inputs"], **kw), case["snapshot"],
-                                                    what_if_runs=False))
+                plan = pe.plan_answer(
+                    pe.build_plan(dataclasses.replace(case["inputs"], **kw), case["snapshot"], what_if_runs=False)
+                )
                 mp = next(s for s in _sessions(plan) if s["role"] == "mp" and s.get("sport") is None)
                 self.assertIn(f"5.0 km {band}", mp["structure"])
                 self.assertNotIn("race pace", mp["structure"])
                 self.assertNotIn(" mp", mp["structure"])
                 self.assertEqual(plan_dto.workout_dto(mp)["workoutName"], workout)
-        self.assertEqual([pe.leg_pace_label(pe.PlanInputs(race_date=D(2028, 5, 21), race_distance="custom",
-                                                          distance_m=m)) for m in (5000.0, 10000.0, 15000.0)],
-                         ["5K pace", "10K pace", "standalone race pace"])
-
+        self.assertEqual(
+            [
+                pe.leg_pace_label(pe.PlanInputs(race_date=D(2028, 5, 21), race_distance="custom", distance_m=m))
+                for m in (5000.0, 10000.0, 15000.0)
+            ],
+            ["5K pace", "10K pace", "standalone race pace"],
+        )
 
     def test_a_full_without_a_goal_cites_no_corrected_goal(self):
         # 1.2.0 live test: a full's mp_below_band said "MP sessions at ... (the corrected goal H:MM:SS)"
@@ -171,8 +202,7 @@ class RacePaceIsNamedForTheRace(unittest.TestCase):
         plan = pe.plan_answer(pe.build_plan(case["inputs"], snap, what_if_runs=False))
         below = next(w["detail"] for w in plan["warnings"] if w["id"] == "mp_below_band")
         self.assertNotIn("corrected goal", below)
-        self.assertTrue(below.startswith("Standalone marathon pace sessions (not the triathlon's run pace) at "),
-                        below)
+        self.assertTrue(below.startswith("Standalone marathon pace sessions (not the triathlon's run pace) at "), below)
         self.assertIn("(Garmin's prediction 4:30:00)", below)
 
     def test_a_marathon_without_a_goal_names_where_its_pace_comes_from(self):
@@ -181,8 +211,12 @@ class RacePaceIsNamedForTheRace(unittest.TestCase):
         below = next(w["detail"] for w in plan["warnings"] if w["id"] == "mp_below_band")
         self.assertNotIn("corrected goal", below)
         self.assertIn("(Garmin's prediction 4:30:00)", below)
-        lt = pe.corrected_source(pe.PlanInputs(race_date=D(2028, 3, 19)),
-                                 dataclasses.replace(snap, prediction_s=(("marathon", 3 * 3600),)), pe.RULES, 11400)
+        lt = pe.corrected_source(
+            pe.PlanInputs(race_date=D(2028, 3, 19)),
+            dataclasses.replace(snap, prediction_s=(("marathon", 3 * 3600),)),
+            pe.RULES,
+            11400,
+        )
         self.assertEqual(lt, "0.93 x the lactate threshold speed (3:10:00)")
 
 
@@ -198,8 +232,9 @@ class SwimLegsInMetres(unittest.TestCase):
         self.assertEqual(assessed["race"]["legs"]["swim_m"], 750)
 
     def test_custom_legs_keep_their_metres(self):
-        legs = pe.PlanInputs(race_date=D(2028, 5, 21), sport="tri", race_distance="custom",
-                             legs_m=(1250.0, 30000.0, 7500.0))
+        legs = pe.PlanInputs(
+            race_date=D(2028, 5, 21), sport="tri", race_distance="custom", legs_m=(1250.0, 30000.0, 7500.0)
+        )
         self.assertEqual(plan_tri.legs_text(pm.tri_legs(legs)), "swim 1250 m, bike 30.0 km, run 7.5 km")
 
 
@@ -220,8 +255,10 @@ def _leaf_sets(steps):
 class SwimLibrary(unittest.TestCase):
     def test_a_long_swim_has_a_warm_up_and_a_cool_down_and_keeps_its_metres(self):
         steps = plan_swim.long_steps(3400.0, POOL_25)
-        self.assertEqual([(st.kind, st.band, st.value) for st in steps],
-                         [("warmup", "easy", 400.0), ("interval", "long", 2800.0), ("cooldown", "easy", 200.0)])
+        self.assertEqual(
+            [(st.kind, st.band, st.value) for st in steps],
+            [("warmup", "easy", 400.0), ("interval", "long", 2800.0), ("cooldown", "easy", 200.0)],
+        )
         for size in range(1500, 4300, 100):
             with self.subTest(size=size):
                 steps = plan_swim.long_steps(float(size), POOL_25)
@@ -229,7 +266,7 @@ class SwimLibrary(unittest.TestCase):
                 self.assertEqual(plan_swim.session_m(steps), float(size))
 
     def test_an_easy_swim_is_200s_unless_it_is_big(self):
-        for size in (2300, 2400, 2500):   # the app test's 4 x 400 swims: 8 x 200 now
+        for size in (2300, 2400, 2500):  # the app test's 4 x 400 swims: 8 x 200 now
             with self.subTest(size=size):
                 sets = _leaf_sets(plan_swim.easy_steps(float(size), POOL_25, pe.RULES))
                 self.assertIn(("interval", 200.0, 8), sets)
@@ -251,7 +288,9 @@ class SwimLibrary(unittest.TestCase):
         for s in longs:
             self.assertEqual([st["type"] for st in s["steps"]], ["warmup", "interval", "cooldown"], s["structure"])
             self.assertEqual(sum(st["distance_m"] for st in s["steps"]), s["m"])
-        self.assertFalse([s["structure"] for s in _sessions(plan) if s["role"] == "easy" and "4 x (400" in s["structure"]])
+        self.assertFalse(
+            [s["structure"] for s in _sessions(plan) if s["role"] == "easy" and "4 x (400" in s["structure"]]
+        )
         self.assertTrue(plan["invariants"]["ok"], plan["invariants"])
 
 
@@ -260,8 +299,13 @@ class CalendarSwimsTakeTheirDays(unittest.TestCase):
         case = SWIM["G11"]
         week1 = pe.week1_start(case["snapshot"].today)
         tue, thu = week1 + dt.timedelta(days=1), week1 + dt.timedelta(days=3)
-        snap = dataclasses.replace(case["snapshot"], fixed=(pe.FixedSession(tue, "swim", hard=False, minutes=70.0),
-                                                            pe.FixedSession(thu, "swim", hard=True, minutes=70.0)))
+        snap = dataclasses.replace(
+            case["snapshot"],
+            fixed=(
+                pe.FixedSession(tue, "swim", hard=False, minutes=70.0),
+                pe.FixedSession(thu, "swim", hard=True, minutes=70.0),
+            ),
+        )
         plan = pe.build_plan(case["inputs"], snap, what_if_runs=False)
         days = {s["date"] for s in plan["weeks"][1]["sessions"]}
         self.assertFalse(days & {tue.isoformat(), thu.isoformat()})
@@ -269,18 +313,20 @@ class CalendarSwimsTakeTheirDays(unittest.TestCase):
         # plan looked for a day for its own threshold swim and said swim_quality_dropped)
         said = [w for w in plan["warnings"] if w["id"] == "calendar_quality" and w["dates"] == [thu.isoformat()]]
         self.assertTrue(said)
-        self.assertIn(f"the hard swim on the calendar on {thu.isoformat()} counts as one of this week's quality",
-                      said[0]["detail"])
-        self.assertFalse([w for w in plan["warnings"] if w["id"] == "swim_quality_dropped"
-                          and w["dates"] == [week1.isoformat()]])
+        self.assertIn(
+            f"the hard swim on the calendar on {thu.isoformat()} counts as one of this week's quality",
+            said[0]["detail"],
+        )
+        self.assertFalse(
+            [w for w in plan["warnings"] if w["id"] == "swim_quality_dropped" and w["dates"] == [week1.isoformat()]]
+        )
         self.assertTrue(plan["invariants"]["ok"], plan["invariants"])
 
 
 class BRaceCapNamesItsRace(unittest.TestCase):
     def _plan(self, b_races):
         case = GOLDEN["G7"]
-        return pe.build_plan(dataclasses.replace(case["inputs"], b_races=b_races), case["snapshot"],
-                             what_if_runs=False)
+        return pe.build_plan(dataclasses.replace(case["inputs"], b_races=b_races), case["snapshot"], what_if_runs=False)
 
     def test_a_swim_b_race_never_holds_a_long_run_and_the_bike_race_is_named(self):
         bike, swim = pe.BRace(D(2028, 2, 6), "bike"), pe.BRace(D(2028, 1, 23), "swim")
@@ -291,7 +337,7 @@ class BRaceCapNamesItsRace(unittest.TestCase):
             # owner decision for 1.2.0: a bike B race holds no long run in the 5-13 days before it (rule 7's
             # hold protects the run of a race that has one)
             self.assertNotIn("days before", w["detail"])
-        self.assertEqual(_long_runs(both)[8]["date"], "2028-01-30")   # 7 days before the bike B race
+        self.assertEqual(_long_runs(both)[8]["date"], "2028-01-30")  # 7 days before the bike B race
         self.assertEqual(_long_runs(both)[8]["km"], _long_runs(self._plan(()))[8]["km"])
         run = self._plan((pe.BRace(D(2028, 2, 6), "run"), swim))
         before = [w for w in run["warnings"] if w["id"] == "b_race_capped" and "days before" in w["detail"]]
@@ -305,8 +351,9 @@ class BRaceCapNamesItsRace(unittest.TestCase):
         alone, none = self._plan((swim,)), self._plan(())
         self.assertNotIn("b_race_capped", [w["id"] for w in alone["warnings"]])
         self.assertIn("b_race_other_sport", [w["id"] for w in alone["warnings"]])
-        self.assertEqual([(s["date"], s["km"]) for s in _long_runs(alone)],
-                         [(s["date"], s["km"]) for s in _long_runs(none)])
+        self.assertEqual(
+            [(s["date"], s["km"]) for s in _long_runs(alone)], [(s["date"], s["km"]) for s in _long_runs(none)]
+        )
 
 
 def _assumption(plan, name):
@@ -317,9 +364,11 @@ class AssumedSpeedsAreNamed(unittest.TestCase):
     def test_the_race_estimate_names_every_speed_and_its_source(self):
         case = MULTI["G13"]
         plan = pe.build_plan(case["inputs"], case["snapshot"], what_if_runs=False)
-        self.assertEqual(_assumption(plan, "race_estimate"),
-                         "the race takes about 1:33:11: swim 2:00/100 m, bike 27.0 km/h and run 5:45/km from the "
-                         "recent activities; transitions 5 min assumed")
+        self.assertEqual(
+            _assumption(plan, "race_estimate"),
+            "the race takes about 1:33:11: swim 2:00/100 m, bike 27.0 km/h and run 5:45/km from the "
+            "recent activities; transitions 5 min assumed",
+        )
         self.assertIsNone(_assumption(plan, "brick_pace_assumed"))
         self.assertIsNone(_assumption(plan, "swim_speed_assumed"))
 
@@ -327,17 +376,21 @@ class AssumedSpeedsAreNamed(unittest.TestCase):
         case = MULTI["G13"]
         bare = dataclasses.replace(case["snapshot"], activity_load=(), swims=(), lt_speed_mps=None)
         plan = pe.build_plan(case["inputs"], bare, what_if_runs=False)
-        self.assertEqual(_assumption(plan, "race_estimate"),
-                         "the race takes about 1:31:40: swim 2:10/100 m, bike 28.8 km/h and run 5:45/km assumed, with "
-                         "no recorded activity of the sport; transitions 5 min assumed")
+        self.assertEqual(
+            _assumption(plan, "race_estimate"),
+            "the race takes about 1:31:40: swim 2:10/100 m, bike 28.8 km/h and run 5:45/km assumed, with "
+            "no recorded activity of the sport; transitions 5 min assumed",
+        )
         self.assertIn("2:23/100 m, an assumed pace", _assumption(plan, "swim_speed_assumed"))
         self.assertIn("6:40/km, an assumed pace", _assumption(plan, "brick_pace_assumed"))
 
     def test_a_mixed_estimate_names_both(self):
         est = plan_tri.race_estimate(plan_tri.preset("olympic").legs, 110.0, None, pe.MetersPerSecond(1000.0 / 300))
-        self.assertEqual(plan_tri.estimate_text(plan_tri.preset("olympic").legs, est),
-                         "the race takes about 2:45:50: swim 1:50/100 m and run 5:00/km from the recent activities; "
-                         "bike 28.8 km/h assumed, with no recorded activity of the sport; transitions 5 min assumed")
+        self.assertEqual(
+            plan_tri.estimate_text(plan_tri.preset("olympic").legs, est),
+            "the race takes about 2:45:50: swim 1:50/100 m and run 5:00/km from the recent activities; "
+            "bike 28.8 km/h assumed, with no recorded activity of the sport; transitions 5 min assumed",
+        )
 
 
 if __name__ == "__main__":

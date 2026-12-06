@@ -30,9 +30,11 @@ sys.path.insert(0, EXT)
 import telemetry as t
 import tool_errors
 
-HAVE_SDK = (importlib.util.find_spec("opentelemetry") is not None
-            and importlib.util.find_spec("opentelemetry.sdk") is not None
-            and importlib.util.find_spec("opentelemetry.exporter.otlp.proto.http") is not None)
+HAVE_SDK = (
+    importlib.util.find_spec("opentelemetry") is not None
+    and importlib.util.find_spec("opentelemetry.sdk") is not None
+    and importlib.util.find_spec("opentelemetry.exporter.otlp.proto.http") is not None
+)
 HAVE_MCP = importlib.util.find_spec("mcp") is not None and importlib.util.find_spec("mcp.server.mcpserver") is not None
 SDK_REASON = "needs opentelemetry-sdk and the OTLP/HTTP exporter"
 
@@ -72,13 +74,15 @@ class Strict:
 
 # --- standard library only ------------------------------------------------------------------------------
 
+
 class OffPath(unittest.TestCase):
     def test_off_imports_no_opentelemetry_and_starts_no_thread(self):
-        code = ("import sys, threading, types; sys.path.insert(0, %r); import telemetry as t; "
-                "n = threading.active_count(); "
-                "t.setup(types.SimpleNamespace(tracing=False, otlp_endpoint='https://x.example', role='app')); "
-                "print(sorted(m for m in sys.modules if m.startswith('opentelemetry')), threading.active_count() - n)"
-                % EXT)
+        code = (
+            "import sys, threading, types; sys.path.insert(0, %r); import telemetry as t; "
+            "n = threading.active_count(); "
+            "t.setup(types.SimpleNamespace(tracing=False, otlp_endpoint='https://x.example', role='app')); "
+            "print(sorted(m for m in sys.modules if m.startswith('opentelemetry')), threading.active_count() - n)" % EXT
+        )
         env = {k: v for k, v in os.environ.items() if not k.startswith("OTEL_")}
         out = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, env=env, check=True)
         self.assertEqual(out.stdout.strip(), "[] 0")
@@ -96,6 +100,7 @@ class OffPath(unittest.TestCase):
 
         def f():
             return 1
+
         self.assertIs(t.bind_context(f), f)
         t.shutdown()
 
@@ -117,23 +122,44 @@ class OffPath(unittest.TestCase):
         self.assertIn("refused", cm.output[0])
 
     def test_refused_env_names(self):
-        env = {"OTEL_PYTHON_ID_GENERATOR": "x", "OTEL_SERVICE_NAME": "y", "OTEL_METRICS_EXEMPLAR_FILTER": "z",
-               "OTEL_TRACES_EXPORTER": "console", "OTEL_EXPORTER_OTLP_ENDPOINT": "https://ok.example", "PATH": "/"}
-        self.assertEqual(t.refused_env(env), ["OTEL_METRICS_EXEMPLAR_FILTER", "OTEL_PYTHON_ID_GENERATOR",
-                                              "OTEL_SERVICE_NAME", "OTEL_TRACES_EXPORTER"])
+        env = {
+            "OTEL_PYTHON_ID_GENERATOR": "x",
+            "OTEL_SERVICE_NAME": "y",
+            "OTEL_METRICS_EXEMPLAR_FILTER": "z",
+            "OTEL_TRACES_EXPORTER": "console",
+            "OTEL_EXPORTER_OTLP_ENDPOINT": "https://ok.example",
+            "PATH": "/",
+        }
+        self.assertEqual(
+            t.refused_env(env),
+            ["OTEL_METRICS_EXEMPLAR_FILTER", "OTEL_PYTHON_ID_GENERATOR", "OTEL_SERVICE_NAME", "OTEL_TRACES_EXPORTER"],
+        )
 
     def test_every_other_otlp_variable_is_refused(self):
         # The OTLP exporter reads these itself (per-signal headers are merged past take_headers).
-        env = {"OTEL_EXPORTER_OTLP_ENDPOINT": "https://ok.example", "OTEL_EXPORTER_OTLP_HEADERS": "a=1",
-               "OTEL_EXPORTER_OTLP_TRACES_HEADERS": "x=1", "OTEL_EXPORTER_OTLP_METRICS_HEADERS": "x=1",
-               "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT": "https://elsewhere.example", "OTEL_EXPORTER_OTLP_TIMEOUT": "1"}
-        self.assertEqual(t.refused_env(env), ["OTEL_EXPORTER_OTLP_METRICS_HEADERS",
-                                              "OTEL_EXPORTER_OTLP_TIMEOUT", "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT",
-                                              "OTEL_EXPORTER_OTLP_TRACES_HEADERS"])
+        env = {
+            "OTEL_EXPORTER_OTLP_ENDPOINT": "https://ok.example",
+            "OTEL_EXPORTER_OTLP_HEADERS": "a=1",
+            "OTEL_EXPORTER_OTLP_TRACES_HEADERS": "x=1",
+            "OTEL_EXPORTER_OTLP_METRICS_HEADERS": "x=1",
+            "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT": "https://elsewhere.example",
+            "OTEL_EXPORTER_OTLP_TIMEOUT": "1",
+        }
+        self.assertEqual(
+            t.refused_env(env),
+            [
+                "OTEL_EXPORTER_OTLP_METRICS_HEADERS",
+                "OTEL_EXPORTER_OTLP_TIMEOUT",
+                "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT",
+                "OTEL_EXPORTER_OTLP_TRACES_HEADERS",
+            ],
+        )
 
     def test_per_signal_headers_keep_it_off_and_leave_the_environment(self):
-        env = {"OTEL_EXPORTER_OTLP_HEADERS": "Authorization=Basic%20abcdefgh",
-               "OTEL_EXPORTER_OTLP_TRACES_HEADERS": "x-extra=tracesecret2"}
+        env = {
+            "OTEL_EXPORTER_OTLP_HEADERS": "Authorization=Basic%20abcdefgh",
+            "OTEL_EXPORTER_OTLP_TRACES_HEADERS": "x-extra=tracesecret2",
+        }
         with self.assertLogs("garmin_ext.telemetry", "WARNING") as cm:
             t.setup(cfg(tracing=True, otlp_endpoint="https://otlp.example"), env)
         self.assertFalse(t.enabled())
@@ -142,10 +168,23 @@ class OffPath(unittest.TestCase):
 
 
 class Allowlist(unittest.TestCase):
-    CONTRACT_KEYS = ("coach.caller", "coach.tool", "coach.error_group", "coach.mode", "coach.outcome",
-                     "coach.answer_bytes_bucket", "coach.range_days", "coach.job.kind", "coach.job.status",
-                     "coach.job.attempt", "coach.queue.wait_s", "coach.history.result_count",
-                     "coach.history.channels", "coach.history.lag_days", "coach.remote_parent")
+    CONTRACT_KEYS = (
+        "coach.caller",
+        "coach.tool",
+        "coach.error_group",
+        "coach.mode",
+        "coach.outcome",
+        "coach.answer_bytes_bucket",
+        "coach.range_days",
+        "coach.job.kind",
+        "coach.job.status",
+        "coach.job.attempt",
+        "coach.queue.wait_s",
+        "coach.history.result_count",
+        "coach.history.channels",
+        "coach.history.lag_days",
+        "coach.remote_parent",
+    )
 
     def setUp(self):
         t.register_tools(["get_daily_status", "find_similar_weeks"])
@@ -164,12 +203,23 @@ class Allowlist(unittest.TestCase):
                 self.assertTrue(k in t.ALLOWED_ATTRS or k in t._METRIC_ONLY, (name, k))
 
     def test_unknown_keys_and_bad_values_dropped(self):
-        got = t.clean_attrs({"coach.caller": "tool", "coach.caller.x": "tool", "user.name": "bob",
-                             "coach.range_days": 7, "coach.job.attempt": "3", "coach.remote_parent": 1,
-                             "coach.history.channels": "vector,keyword", "coach.mode": "FULL",
-                             "coach.queue.wait_s": float("nan"), "coach.history.lag_days": -1})
-        self.assertEqual(got, {"coach.caller": "tool", "coach.range_days": 7,
-                               "coach.history.channels": "vector,keyword"})
+        got = t.clean_attrs(
+            {
+                "coach.caller": "tool",
+                "coach.caller.x": "tool",
+                "user.name": "bob",
+                "coach.range_days": 7,
+                "coach.job.attempt": "3",
+                "coach.remote_parent": 1,
+                "coach.history.channels": "vector,keyword",
+                "coach.mode": "FULL",
+                "coach.queue.wait_s": float("nan"),
+                "coach.history.lag_days": -1,
+            }
+        )
+        self.assertEqual(
+            got, {"coach.caller": "tool", "coach.range_days": 7, "coach.history.channels": "vector,keyword"}
+        )
 
     def test_strict_raises_without_showing_the_value(self):
         with Strict(), self.assertRaises(ValueError) as cm:
@@ -213,7 +263,7 @@ class Allowlist(unittest.TestCase):
             "source " + CANARIES["note"]: "source other",
             "garmin GET wellness-service": "garmin GET wellness-service",
             "garmin GET " + CANARIES["display"]: "garmin GET other",
-            "garmin GET jane-runner-smith": "garmin GET other",       # a display-name-shaped segment
+            "garmin GET jane-runner-smith": "garmin GET other",  # a display-name-shaped segment
             "garmin GET latest": "garmin GET other",
             "job index_day": "job index_day",
             "job delete_everything": "job other",
@@ -228,8 +278,10 @@ class Allowlist(unittest.TestCase):
             self.assertEqual(t.clean_span_name(raw), want, raw)
 
     def test_bytes_bucket(self):
-        self.assertEqual([t.bytes_bucket(n) for n in (0, 1023, 1024, 5000, 20000, 70000, 10**6, -1, True)],
-                         ["lt_1k", "lt_1k", "1k_4k", "4k_16k", "16k_64k", "64k_256k", "ge_256k", "lt_1k", "lt_1k"])
+        self.assertEqual(
+            [t.bytes_bucket(n) for n in (0, 1023, 1024, 5000, 20000, 70000, 10**6, -1, True)],
+            ["lt_1k", "lt_1k", "1k_4k", "4k_16k", "16k_64k", "64k_256k", "ge_256k", "lt_1k", "lt_1k"],
+        )
         for b in ("lt_1k", "ge_256k"):
             self.assertEqual(t.clean_attrs({"coach.answer_bytes_bucket": b}), {"coach.answer_bytes_bucket": b})
 
@@ -266,9 +318,18 @@ class TablesAgree(unittest.TestCase):
         self.assertEqual(t.REFUSED_ENV_PREFIXES, (fc.REFUSED_OTEL_PREFIX,))
         self.assertEqual(t.OTLP_ENV_PREFIX, fc.REFUSED_OTEL_EXPORTER_PREFIX)
         self.assertEqual(set(t.OTLP_ENV_ALLOWED), set(fc.ALLOWED_OTEL_EXPORTER))
-        env = dict.fromkeys([*fc.REFUSED_OTEL, *fc.ALLOWED_OTEL_EXPORTER, "OTEL_PYTHON_LOG_CORRELATION",
-                             "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "OTEL_EXPORTER_OTLP_TRACES_HEADERS",
-                             "OTEL_SDK_DISABLED", "PATH"], "x")
+        env = dict.fromkeys(
+            [
+                *fc.REFUSED_OTEL,
+                *fc.ALLOWED_OTEL_EXPORTER,
+                "OTEL_PYTHON_LOG_CORRELATION",
+                "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT",
+                "OTEL_EXPORTER_OTLP_TRACES_HEADERS",
+                "OTEL_SDK_DISABLED",
+                "PATH",
+            ],
+            "x",
+        )
         self.assertEqual(t.refused_env(env), fc._refused_otel(env))
         self.assertEqual(len(t.refused_env(env)), len(fc.REFUSED_OTEL) + 3)
 
@@ -280,8 +341,10 @@ class TablesAgree(unittest.TestCase):
 
 class Headers(unittest.TestCase):
     def test_parse(self):
-        self.assertEqual(t.parse_headers("Authorization=Basic%20abc,x-langfuse-ingestion-version=4"),
-                         {"Authorization": "Basic abc", "x-langfuse-ingestion-version": "4"})
+        self.assertEqual(
+            t.parse_headers("Authorization=Basic%20abc,x-langfuse-ingestion-version=4"),
+            {"Authorization": "Basic abc", "x-langfuse-ingestion-version": "4"},
+        )
         for bad in (None, "", "novalue", "Author ization=x", "a="):
             self.assertEqual(t.parse_headers(bad), {}, bad)
 
@@ -290,8 +353,12 @@ class Headers(unittest.TestCase):
         import feature_config
 
         raw = "Authorization=Basic%20abc,X_Scope_OrgID=tenant1"
-        self.assertEqual(feature_config.problems({"TRACING": "on", "OTEL_EXPORTER_OTLP_ENDPOINT": "https://o.example",
-                                                  "OTEL_EXPORTER_OTLP_HEADERS": raw}), [])
+        self.assertEqual(
+            feature_config.problems(
+                {"TRACING": "on", "OTEL_EXPORTER_OTLP_ENDPOINT": "https://o.example", "OTEL_EXPORTER_OTLP_HEADERS": raw}
+            ),
+            [],
+        )
         self.assertEqual(t.parse_headers(raw), {"Authorization": "Basic abc", "X_Scope_OrgID": "tenant1"})
         self.assertEqual(t.take_headers({}, raw=raw), {"Authorization": "Basic abc", "X_Scope_OrgID": "tenant1"})
 
@@ -306,9 +373,12 @@ class Headers(unittest.TestCase):
             self.assertNotIn(secret, tool_errors.redact(f"failed with {secret} here"))
 
     def test_take_removes_and_registers_the_per_signal_headers(self):
-        env = {"OTEL_EXPORTER_OTLP_HEADERS": "Authorization=Basic%20mainvalue1",
-               "OTEL_EXPORTER_OTLP_TRACES_HEADERS": "x-scope=tracesecret1",
-               "OTEL_EXPORTER_OTLP_METRICS_HEADERS": "x-scope=metricsecret1", "OTHER": "1"}
+        env = {
+            "OTEL_EXPORTER_OTLP_HEADERS": "Authorization=Basic%20mainvalue1",
+            "OTEL_EXPORTER_OTLP_TRACES_HEADERS": "x-scope=tracesecret1",
+            "OTEL_EXPORTER_OTLP_METRICS_HEADERS": "x-scope=metricsecret1",
+            "OTHER": "1",
+        }
         self.assertEqual(t.take_headers(env), {"Authorization": "Basic mainvalue1"})
         self.assertEqual(env, {"OTHER": "1"})
         for secret in ("tracesecret1", "metricsecret1", "x-scope=tracesecret1"):
@@ -320,11 +390,22 @@ class Headers(unittest.TestCase):
         self.assertEqual(env, {})
 
     def test_endpoint(self):
-        for ok in ("https://otlp-gateway-prod-eu-west-2.grafana.net/otlp", "https://h.example:4318",
-                   "http://127.0.0.1:4318", "http://localhost:9"):
+        for ok in (
+            "https://otlp-gateway-prod-eu-west-2.grafana.net/otlp",
+            "https://h.example:4318",
+            "http://127.0.0.1:4318",
+            "http://localhost:9",
+        ):
             self.assertTrue(t.endpoint_ok(ok), ok)
-        for bad in ("http://otlp.example", "https://u:p@h.example", "https://h.example/?k=v", "ftp://h", "", None,
-                    "https://h.example/#x"):
+        for bad in (
+            "http://otlp.example",
+            "https://u:p@h.example",
+            "https://h.example/?k=v",
+            "ftp://h",
+            "",
+            None,
+            "https://h.example/#x",
+        ):
             self.assertFalse(t.endpoint_ok(bad), bad)
         self.assertEqual(t.signal_url("https://h.example/otlp/", "traces"), "https://h.example/otlp/v1/traces")
 
@@ -341,23 +422,29 @@ class LogCollapse(unittest.TestCase):
         with self.assertLogs(out, "WARNING") as cm:
             for _ in range(5):
                 self.assertFalse(f.filter(self.record(fail, "traces", 401, CANARIES["bearer"])))
-            self.assertFalse(f.filter(self.record("Transient error %s encountered", CANARIES["display"],
-                                                  level=logging.WARNING)))
+            self.assertFalse(
+                f.filter(self.record("Transient error %s encountered", CANARIES["display"], level=logging.WARNING))
+            )
             self.assertFalse(f.filter(self.record(fail, "traces", None, "ConnectionError(" + CANARIES["email"])))
-            self.assertFalse(f.filter(self.record("Failed to export %s batch due to timeout, max retries or shutdown.",
-                                                  "traces")))
+            self.assertFalse(
+                f.filter(self.record("Failed to export %s batch due to timeout, max retries or shutdown.", "traces"))
+            )
             now[0] = 601
             f.filter(self.record(fail, "traces", 401, "x"))
-        self.assertEqual(cm.output, [
-            "WARNING:test_telemetry.collapse:telemetry: export failed: http_401",
-            "WARNING:test_telemetry.collapse:telemetry: export failed: connection",
-            "WARNING:test_telemetry.collapse:telemetry: export failed: timeout",
-            "WARNING:test_telemetry.collapse:telemetry: export failed: http_401",
-        ])
+        self.assertEqual(
+            cm.output,
+            [
+                "WARNING:test_telemetry.collapse:telemetry: export failed: http_401",
+                "WARNING:test_telemetry.collapse:telemetry: export failed: connection",
+                "WARNING:test_telemetry.collapse:telemetry: export failed: timeout",
+                "WARNING:test_telemetry.collapse:telemetry: export failed: http_401",
+            ],
+        )
         self.assertEqual(f.counts["http_401"], 6)
 
 
 # --- with the SDK ---------------------------------------------------------------------------------------
+
 
 class _Capture:
     """A stdlib OTLP receiver on 127.0.0.1: keeps every request's path, headers and raw body."""
@@ -414,6 +501,7 @@ class _MemMetrics:
 
             def shutdown(self, timeout_millis=30000, **kw):
                 return None
+
         return Mem()
 
 
@@ -444,13 +532,25 @@ class SdkBase(unittest.TestCase):
 
 class SpansAndFilter(SdkBase):
     def test_our_span_has_only_allowed_attributes(self):
-        with t.span("tool get_daily_status", {"coach.range_days": 7, "user.email": CANARIES["email"]},
-                    tool="get_daily_status", caller="tool", bogus=CANARIES["hrv"]) as s:
+        with t.span(
+            "tool get_daily_status",
+            {"coach.range_days": 7, "user.email": CANARIES["email"]},
+            tool="get_daily_status",
+            caller="tool",
+            bogus=CANARIES["hrv"],
+        ) as s:
             s.set(outcome="ok", answer_bytes_bucket=t.bytes_bucket(3000))
         got = self.by_name()["tool get_daily_status"]
-        self.assertEqual(dict(got.attributes), {"coach.range_days": 7, "coach.tool": "get_daily_status",
-                                                "coach.caller": "tool", "coach.outcome": "ok",
-                                                "coach.answer_bytes_bucket": "1k_4k"})
+        self.assertEqual(
+            dict(got.attributes),
+            {
+                "coach.range_days": 7,
+                "coach.tool": "get_daily_status",
+                "coach.caller": "tool",
+                "coach.outcome": "ok",
+                "coach.answer_bytes_bucket": "1k_4k",
+            },
+        )
 
     def test_strict_span_raises_on_unknown_key(self):
         with Strict(), self.assertRaises(ValueError):
@@ -462,18 +562,25 @@ class SpansAndFilter(SdkBase):
         from opentelemetry.trace import StatusCode
 
         tracer = trace.get_tracer("mcp-python-sdk")
-        with tracer.start_as_current_span("tools/call " + CANARIES["tool"], kind=trace.SpanKind.SERVER,
-                                          attributes={"jsonrpc.request.id": CANARIES["request_id"],
-                                                      "gen_ai.tool.name": CANARIES["tool"],
-                                                      "mcp.method.name": "tools/call",
-                                                      "url.full": "https://x/" + CANARIES["display"]}) as sp:
+        with tracer.start_as_current_span(
+            "tools/call " + CANARIES["tool"],
+            kind=trace.SpanKind.SERVER,
+            attributes={
+                "jsonrpc.request.id": CANARIES["request_id"],
+                "gen_ai.tool.name": CANARIES["tool"],
+                "mcp.method.name": "tools/call",
+                "url.full": "https://x/" + CANARIES["display"],
+            },
+        ) as sp:
             sp.add_event("note", {"text": CANARIES["note"]})
             sp.record_exception(ValueError(CANARIES["hrv"]))
             sp.set_status(StatusCode.ERROR, CANARIES["hrv"])
             sp.set_attribute("error.type", "ValueError")
         got = self.by_name()["tools/call other"]
-        self.assertEqual(dict(got.attributes), {"gen_ai.tool.name": "other", "mcp.method.name": "tools/call",
-                                                "error.type": "exception"})
+        self.assertEqual(
+            dict(got.attributes),
+            {"gen_ai.tool.name": "other", "mcp.method.name": "tools/call", "error.type": "exception"},
+        )
         self.assertEqual(got.events, ())
         self.assertEqual(got.status.status_code, StatusCode.ERROR)
         self.assertIsNone(got.status.description)
@@ -502,8 +609,10 @@ class SpansAndFilter(SdkBase):
         ctx = extract({"traceparent": foreign, "baggage": "k=" + CANARIES["baggage"]})
         self.assertIsNone(baggage.get_baggage("k", ctx))
         from opentelemetry import trace
-        with trace.get_tracer("mcp-python-sdk").start_as_current_span("tools/call get_daily_status", context=ctx,
-                                                                      kind=trace.SpanKind.SERVER):
+
+        with trace.get_tracer("mcp-python-sdk").start_as_current_span(
+            "tools/call get_daily_status", context=ctx, kind=trace.SpanKind.SERVER
+        ):
             with t.span("tool get_daily_status"):
                 pass
         spans = self.by_name()
@@ -537,9 +646,11 @@ class SpansAndFilter(SdkBase):
 
     def test_bind_context_carries_parent_into_a_thread(self):
         with t.span("tool get_daily_status"):
+
             def work():
                 with t.span("source sleep", source="sleep"):
                     pass
+
             th = threading.Thread(target=t.bind_context(work))
             th.start()
             th.join()
@@ -576,8 +687,9 @@ class Metrics(SdkBase):
     def test_exemplars_off_and_attributes_filtered(self):
         with t.span("tool get_daily_status"):
             t.metric_observe("coach.tool.duration", 0.3, tool="get_daily_status")
-            t.metric_count("coach.tool.calls", attrs={"user.email": CANARIES["email"]}, tool="get_daily_status",
-                           outcome="ok")
+            t.metric_count(
+                "coach.tool.calls", attrs={"user.email": CANARIES["email"]}, tool="get_daily_status", outcome="ok"
+            )
             t.metric_gauge("coach.history.lag_days", 2)
             t.metric_count("coach.secret.metric", 1)
         pts = self.points()
@@ -585,8 +697,9 @@ class Metrics(SdkBase):
         for name, dps in pts.items():
             for dp in dps:
                 self.assertEqual(list(dp.exemplars), [], name)
-        self.assertEqual(dict(pts["coach.tool.calls"][0].attributes),
-                         {"coach.tool": "get_daily_status", "coach.outcome": "ok"})
+        self.assertEqual(
+            dict(pts["coach.tool.calls"][0].attributes), {"coach.tool": "get_daily_status", "coach.outcome": "ok"}
+        )
         self.assertEqual(list(pts["coach.tool.duration"][0].explicit_bounds), list(t.DURATION_BUCKETS))
 
     def test_filter_drops_point_with_foreign_keys(self):
@@ -594,8 +707,9 @@ class Metrics(SdkBase):
         t._S.instruments["coach.tool.calls"].add(1, {"coach.tool": "get_daily_status", "note": CANARIES["note"]})
         t.metric_count("coach.tool.calls", tool="get_weekly_status", outcome="ok")
         pts = self.points()["coach.tool.calls"]
-        self.assertEqual([dict(p.attributes) for p in pts],
-                         [{"coach.tool": "get_weekly_status", "coach.outcome": "ok"}])
+        self.assertEqual(
+            [dict(p.attributes) for p in pts], [{"coach.tool": "get_weekly_status", "coach.outcome": "ok"}]
+        )
 
     def test_strict_unknown_metric_raises(self):
         with Strict(), self.assertRaises(ValueError):
@@ -640,8 +754,11 @@ class WireCanary(unittest.TestCase):
         from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import ExportTraceServiceRequest
 
         token = base64.b64encode(("123456:" + CANARIES["otlp_token"]).encode()).decode()
-        env = {"OTEL_EXPORTER_OTLP_HEADERS": "Authorization=Basic%20" + token, "GARMIN_AUTH": "key",
-               "PATH": os.environ.get("PATH", "")}
+        env = {
+            "OTEL_EXPORTER_OTLP_HEADERS": "Authorization=Basic%20" + token,
+            "GARMIN_AUTH": "key",
+            "PATH": os.environ.get("PATH", ""),
+        }
         t.register_tools(["get_daily_status"])
         with mock.patch.dict(os.environ, env, clear=False), _grab_logs() as logs:
             t.setup(cfg(tracing=True, otlp_endpoint=self.rx.url + "/otlp"), os.environ)
@@ -663,8 +780,9 @@ class WireCanary(unittest.TestCase):
         self.assertIn(b"tool get_daily_status", raw)
         paths = {p for p, _, _ in self.rx.requests}
         self.assertEqual(paths, {"/otlp/v1/traces", "/otlp/v1/metrics"})
-        self.assertEqual({h.get("authorization") or h.get("Authorization") for _, h, _ in self.rx.requests},
-                         {"Basic " + token})
+        self.assertEqual(
+            {h.get("authorization") or h.get("Authorization") for _, h, _ in self.rx.requests}, {"Basic " + token}
+        )
 
         keys, res_keys, names = set(), set(), set()
         for path, _, body in self.rx.requests:
@@ -689,8 +807,9 @@ class WireCanary(unittest.TestCase):
                         for m in sm.metrics:
                             self.assertIn(m.name, t.METRICS)
                             self.assertFalse(m.name.startswith("otel."))
-                            for dp in list(m.sum.data_points) + list(m.histogram.data_points) + list(
-                                    m.gauge.data_points):
+                            for dp in (
+                                list(m.sum.data_points) + list(m.histogram.data_points) + list(m.gauge.data_points)
+                            ):
                                 keys |= {a.key for a in dp.attributes}
                                 self.assertEqual(len(dp.exemplars), 0)
         self.assertLessEqual(keys, set(t.ALLOWED_ATTRS) | set(t._METRIC_ONLY))
@@ -701,8 +820,13 @@ class WireCanary(unittest.TestCase):
 
     def _plant(self):
         c = CANARIES
-        with t.span("tool get_daily_status", {"note": c["note"], "coach.range_days": c["date"]},
-                    tool="get_daily_status", caller="tool", mode="key") as s:
+        with t.span(
+            "tool get_daily_status",
+            {"note": c["note"], "coach.range_days": c["date"]},
+            tool="get_daily_status",
+            caller="tool",
+            mode="key",
+        ) as s:
             s.set({"user.display": c["display"], "coach.error.ref": c["hrv"]}, outcome="ok")
             with t.span("garmin GET " + c["display"], endpoint_family=c["display"], status_code=200):
                 pass
@@ -725,8 +849,11 @@ class WireCanary(unittest.TestCase):
 
         ctx = extract({"traceparent": "00-" + "1" * 32 + "-" + "2" * 16 + "-01", "baggage": "b=" + c["baggage"]})
         with trace.get_tracer("mcp-python-sdk").start_as_current_span(
-                "tools/call " + c["tool"], context=ctx, kind=trace.SpanKind.SERVER,
-                attributes={"jsonrpc.request.id": c["request_id"], "gen_ai.tool.name": c["tool"]}) as sp:
+            "tools/call " + c["tool"],
+            context=ctx,
+            kind=trace.SpanKind.SERVER,
+            attributes={"jsonrpc.request.id": c["request_id"], "gen_ai.tool.name": c["tool"]},
+        ) as sp:
             sp.record_exception(RuntimeError(c["note"]))
             sp.add_event(c["email"])
             sp.set_status(StatusCode.ERROR, c["display"])
@@ -759,6 +886,7 @@ class WireCanary(unittest.TestCase):
                     await client.call_tool(c["tool"], {"note": c["date"]})
                 except Exception:  # noqa: BLE001 - only the span matters here
                     pass
+
         asyncio.run(run())
 
 
@@ -805,9 +933,12 @@ class DeadBackend(unittest.TestCase):
         from opentelemetry.metrics import NoOpMeterProvider
 
         noop = NoOpMeterProvider()
-        t.start([OTLPSpanExporter(endpoint=url + "/v1/traces", timeout=t.EXPORT_TIMEOUT_S, meter_provider=noop)],
-                [OTLPMetricExporter(endpoint=url + "/v1/metrics", timeout=t.EXPORT_TIMEOUT_S, meter_provider=noop)],
-                schedule_delay_ms=10, metric_interval_ms=200)
+        t.start(
+            [OTLPSpanExporter(endpoint=url + "/v1/traces", timeout=t.EXPORT_TIMEOUT_S, meter_provider=noop)],
+            [OTLPMetricExporter(endpoint=url + "/v1/metrics", timeout=t.EXPORT_TIMEOUT_S, meter_provider=noop)],
+            schedule_delay_ms=10,
+            metric_interval_ms=200,
+        )
 
     def check(self, url, wait_for_failure=False):
         """wait_for_failure: wait (up to EXPORT_TIMEOUT_S more) for the first export-failure line, for a

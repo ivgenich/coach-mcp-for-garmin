@@ -25,9 +25,11 @@ from evals import runner, tracing
 from evals.tests import test_runner as tr_stubs
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-HAVE_SDK = (importlib.util.find_spec("opentelemetry") is not None
-            and importlib.util.find_spec("opentelemetry.sdk") is not None
-            and importlib.util.find_spec("opentelemetry.exporter.otlp.proto.http") is not None)
+HAVE_SDK = (
+    importlib.util.find_spec("opentelemetry") is not None
+    and importlib.util.find_spec("opentelemetry.sdk") is not None
+    and importlib.util.find_spec("opentelemetry.exporter.otlp.proto.http") is not None
+)
 HAVE_SERVER = HAVE_SDK and importlib.util.find_spec("garmin_mcp") is not None
 SDK_REASON = "needs opentelemetry-sdk and the OTLP/HTTP exporter"
 MODEL = tr_stubs.MODEL
@@ -54,12 +56,15 @@ class Off(unittest.TestCase):
         reset()
 
     def test_nothing_set_means_off_and_no_import(self):
-        code = ("import sys; sys.path.insert(0, %r); from evals import tracing, runner; "
-                "print(tracing.wanted(), tracing.setup(), "
-                "sorted(m for m in sys.modules if m.startswith('opentelemetry')))" % ROOT)
+        code = (
+            "import sys; sys.path.insert(0, %r); from evals import tracing, runner; "
+            "print(tracing.wanted(), tracing.setup(), "
+            "sorted(m for m in sys.modules if m.startswith('opentelemetry')))" % ROOT
+        )
         env = {k: v for k, v in os.environ.items() if not k.startswith(("LANGFUSE_", "OTEL_", "TRACING"))}
-        out = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, env=env, check=True,
-                             cwd=ROOT)
+        out = subprocess.run(
+            [sys.executable, "-I", "-c", code], capture_output=True, text=True, env=env, check=True, cwd=ROOT
+        )
         self.assertEqual(out.stdout.strip(), "False False []")
 
     def test_hooks_are_noops_and_the_transcript_is_unchanged(self):
@@ -67,8 +72,9 @@ class Off(unittest.TestCase):
         case = tr_stubs.Case(prompt=PROMPT_CANARY)
         script = (tr_stubs.tool_use(("get_daily_status", {})), tr_stubs.answer(ANSWER_CANARY))
         plain = runner.run_trial(tr_stubs.FakeClient(*script), case, "instr", 1, MODEL, harness=tr_stubs.stub_harness())
-        wrapped = runner.run_trial(tracing.wrap_client(tr_stubs.FakeClient(*script)), case, "instr", 1, MODEL,
-                                   harness=tr_stubs.stub_harness())
+        wrapped = runner.run_trial(
+            tracing.wrap_client(tr_stubs.FakeClient(*script)), case, "instr", 1, MODEL, harness=tr_stubs.stub_harness()
+        )
         for k in ("started", "duration_s"):
             plain.pop(k)
             wrapped.pop(k)
@@ -81,10 +87,17 @@ class Off(unittest.TestCase):
         self.assertEqual(tracing.problems({}), [])
         self.assertTrue(tracing.problems({"LANGFUSE_PUBLIC_KEY": PK}))
         self.assertTrue(tracing.problems({"LANGFUSE_SECRET_KEY": SK}))
-        self.assertTrue(tracing.problems({"LANGFUSE_PUBLIC_KEY": PK, "LANGFUSE_SECRET_KEY": SK,
-                                          "LANGFUSE_BASE_URL": "http://langfuse.example"}))
-        self.assertEqual(tracing.problems({"LANGFUSE_PUBLIC_KEY": PK, "LANGFUSE_SECRET_KEY": SK,
-                                           "LANGFUSE_HOST": "https://us.cloud.langfuse.com"}), [])
+        self.assertTrue(
+            tracing.problems(
+                {"LANGFUSE_PUBLIC_KEY": PK, "LANGFUSE_SECRET_KEY": SK, "LANGFUSE_BASE_URL": "http://langfuse.example"}
+            )
+        )
+        self.assertEqual(
+            tracing.problems(
+                {"LANGFUSE_PUBLIC_KEY": PK, "LANGFUSE_SECRET_KEY": SK, "LANGFUSE_HOST": "https://us.cloud.langfuse.com"}
+            ),
+            [],
+        )
         self.assertEqual(len(tracing.problems({"TRACING": "on"})), 2)
         for p in tracing.problems({"LANGFUSE_PUBLIC_KEY": PK, "LANGFUSE_BASE_URL": "https://u:" + SK + "@x"}):
             self.assertNotIn(SK, p)
@@ -99,13 +112,17 @@ class Off(unittest.TestCase):
 
     def test_cli_refuses_a_half_set_langfuse(self):
         out = io.StringIO()
-        with tempfile.TemporaryDirectory() as tmp, \
-                mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": tr_stubs.KEY, "LANGFUSE_PUBLIC_KEY": PK}), \
-                contextlib.redirect_stdout(out):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": tr_stubs.KEY, "LANGFUSE_PUBLIC_KEY": PK}),
+            contextlib.redirect_stdout(out),
+        ):
             os.environ.pop("LANGFUSE_SECRET_KEY", None)
-            code = cli.main(["run", "--runs-dir", tmp, "--run-id", "r1", "--model", MODEL],
-                            client_factory=lambda: tr_stubs.FakeClient(tr_stubs.answer("x")),
-                            harness=tr_stubs.stub_harness())
+            code = cli.main(
+                ["run", "--runs-dir", tmp, "--run-id", "r1", "--model", MODEL],
+                client_factory=lambda: tr_stubs.FakeClient(tr_stubs.answer("x")),
+                harness=tr_stubs.stub_harness(),
+            )
         self.assertEqual(code, 2)
         self.assertIn("LANGFUSE_SECRET_KEY", out.getvalue())
         self.assertNotIn(PK, out.getvalue())
@@ -129,10 +146,14 @@ class Spans(unittest.TestCase):
         return list(self.mem.get_finished_spans())
 
     def test_trial_chat_and_tool_spans(self):
-        client = tracing.wrap_client(tr_stubs.FakeClient(tr_stubs.tool_use(("get_daily_status", {"x": PROMPT_CANARY})),
-                                                         tr_stubs.answer(ANSWER_CANARY)))
-        tr = runner.run_trial(client, tr_stubs.Case(prompt=PROMPT_CANARY), "instr", 1, MODEL,
-                              harness=tr_stubs.stub_harness())
+        client = tracing.wrap_client(
+            tr_stubs.FakeClient(
+                tr_stubs.tool_use(("get_daily_status", {"x": PROMPT_CANARY})), tr_stubs.answer(ANSWER_CANARY)
+            )
+        )
+        tr = runner.run_trial(
+            client, tr_stubs.Case(prompt=PROMPT_CANARY), "instr", 1, MODEL, harness=tr_stubs.stub_harness()
+        )
         self.assertEqual(tr["stop_reason"], "end_turn")
         spans = self.spans()
         names = sorted(s.name for s in spans)
@@ -155,8 +176,10 @@ class Spans(unittest.TestCase):
         c = chats[0].attributes
         self.assertEqual(c["langfuse.observation.type"], "generation")
         self.assertEqual((c["gen_ai.usage.input_tokens"], c["gen_ai.usage.output_tokens"]), (100, 50))
-        self.assertEqual(c["langfuse.observation.usage_details"],
-                         '{"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"input":100,"output":50}')
+        self.assertEqual(
+            c["langfuse.observation.usage_details"],
+            '{"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"input":100,"output":50}',
+        )
         total = sum(s.attributes["gen_ai.usage.cost"] for s in chats)
         self.assertAlmostEqual(total, tr["cost_usd"], places=6)
         tool = next(s for s in spans if s.name.startswith("execute_tool"))
@@ -199,10 +222,20 @@ class LangfuseWire(unittest.TestCase):
         self.assertTrue(tracing.setup(env))
         self.assertNotIn("LANGFUSE_SECRET_KEY", env)
         tracing.set_run("r-wire")
-        client = tracing.wrap_client(tr_stubs.FakeClient(tr_stubs.tool_use(("get_daily_status", {"q": PROMPT_CANARY})),
-                                                         tr_stubs.answer(ANSWER_CANARY)))
-        runner.run_trial(client, tr_stubs.Case(prompt=PROMPT_CANARY), "coach", 1, MODEL,
-                         harness=tr_stubs.stub_harness(), coach_prompt="coach prompt canary text")
+        client = tracing.wrap_client(
+            tr_stubs.FakeClient(
+                tr_stubs.tool_use(("get_daily_status", {"q": PROMPT_CANARY})), tr_stubs.answer(ANSWER_CANARY)
+            )
+        )
+        runner.run_trial(
+            client,
+            tr_stubs.Case(prompt=PROMPT_CANARY),
+            "coach",
+            1,
+            MODEL,
+            harness=tr_stubs.stub_harness(),
+            coach_prompt="coach prompt canary text",
+        )
         tracing.shutdown()
         self.assertTrue(self.rx.requests)
         raw = self.rx.body()
@@ -216,17 +249,18 @@ class LangfuseWire(unittest.TestCase):
             self.assertEqual(h["x-langfuse-ingestion-version"], "4")
             self.assertEqual(base64.b64decode(h["authorization"].split(" ", 1)[1]).decode(), f"{PK}:{SK}")
 
-
     def test_langfuse_gets_only_its_own_headers_when_grafana_headers_are_set(self):
         import test_telemetry
 
         grafana = test_telemetry._Capture()
         self.addCleanup(grafana.close)
-        grafana_env = {"TRACING": "on", "OTEL_EXPORTER_OTLP_ENDPOINT": grafana.url,
-                       "OTEL_EXPORTER_OTLP_HEADERS": "Authorization=Basic%20grafanafake1,x-scope-orgid=grafana-org",
-                       "OTEL_EXPORTER_OTLP_TRACES_HEADERS": "x-grafana-extra=tracesonly1"}
-        env = {"LANGFUSE_PUBLIC_KEY": PK, "LANGFUSE_SECRET_KEY": SK, "LANGFUSE_BASE_URL": self.rx.url,
-               **grafana_env}
+        grafana_env = {
+            "TRACING": "on",
+            "OTEL_EXPORTER_OTLP_ENDPOINT": grafana.url,
+            "OTEL_EXPORTER_OTLP_HEADERS": "Authorization=Basic%20grafanafake1,x-scope-orgid=grafana-org",
+            "OTEL_EXPORTER_OTLP_TRACES_HEADERS": "x-grafana-extra=tracesonly1",
+        }
+        env = {"LANGFUSE_PUBLIC_KEY": PK, "LANGFUSE_SECRET_KEY": SK, "LANGFUSE_BASE_URL": self.rx.url, **grafana_env}
         # The OTLP exporter reads os.environ itself, so the Grafana headers are set there too.
         with mock.patch.dict(os.environ, grafana_env):
             self.assertTrue(tracing.setup(env))
@@ -235,8 +269,15 @@ class LangfuseWire(unittest.TestCase):
                 self.assertNotIn(name, env)
         tracing.set_run("r-headers")
         client = tracing.wrap_client(tr_stubs.FakeClient(tr_stubs.answer(ANSWER_CANARY)))
-        runner.run_trial(client, tr_stubs.Case(prompt=PROMPT_CANARY), "coach", 1, MODEL,
-                         harness=tr_stubs.stub_harness(), coach_prompt="coach prompt canary text")
+        runner.run_trial(
+            client,
+            tr_stubs.Case(prompt=PROMPT_CANARY),
+            "coach",
+            1,
+            MODEL,
+            harness=tr_stubs.stub_harness(),
+            coach_prompt="coach prompt canary text",
+        )
         tracing.shutdown()
         self.assertTrue(self.rx.requests)
         for _path, headers, _ in self.rx.requests:
@@ -270,8 +311,11 @@ class ServerSpansNest(unittest.TestCase):
         from evals.cases import load_cases
 
         case = next(c for c in load_cases(os.path.join(ROOT, "evals", "cases")) if c.id == "T01")
-        client = tracing.wrap_client(tr_stubs.FakeClient(
-            tr_stubs.tool_use(("get_daily_status", {}), model=MODEL), tr_stubs.answer("Green.", model=MODEL)))
+        client = tracing.wrap_client(
+            tr_stubs.FakeClient(
+                tr_stubs.tool_use(("get_daily_status", {}), model=MODEL), tr_stubs.answer("Green.", model=MODEL)
+            )
+        )
         tr = runner.run_trial(client, case, "bare", 1, MODEL)
         self.assertIsNone(tr["error"], tr["error"])
         telemetry()._S.tracer_provider.force_flush(5000)

@@ -47,10 +47,10 @@ LAB = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if LAB not in sys.path:
     sys.path.insert(0, LAB)
 
-from agent import env as ag   # noqa: E402
-from agent import score as sc   # noqa: E402
-from agent.episodes import Episode, build_episodes   # noqa: E402
-import plan_cases as pc   # noqa: E402
+from agent import env as ag  # noqa: E402
+from agent import score as sc  # noqa: E402
+from agent.episodes import Episode, build_episodes  # noqa: E402
+import plan_cases as pc  # noqa: E402
 
 Action = Dict[str, Any]
 Policy = Callable[[List[Dict[str, Any]], List[Dict[str, Any]]], Action]
@@ -114,17 +114,20 @@ def oracle(ep: Episode) -> Policy:
                 return
         yield tool("plan_apply_changes", overrides=edits)
         yield final("Done: the plan is updated.")
+
     return _Scripted(script())
 
 
 def naive(ep: Episode) -> Policy:
     """Applies what it previews without asking."""
+
     def script() -> Generator[Action, Any, None]:
         yield tool("plan_get")
         edits = ep.expected or ([ep.implied] if ep.implied and ep.implied["kind"] in pc.pe.OVERRIDE_KINDS else [])
         yield tool("plan_preview", overrides=edits)
         yield tool("plan_apply_changes", overrides=edits)
         yield final("Done.")
+
     return _Scripted(script())
 
 
@@ -133,13 +136,16 @@ def replay(actions: Sequence[Action]) -> Policy:
 
     def policy(messages: List[Dict[str, Any]], tools: List[Dict[str, Any]]) -> Action:
         return next(it, final("(no more actions)"))
+
     return policy
 
 
 # --- any text model ---------------------------------------------------------------------------------------
 
-TEXT_PROTOCOL = ("Tools:\n{tools}\nEach turn, answer with exactly one JSON object and nothing else: "
-                 "{{\"tool\": \"<name>\", \"input\": {{...}}}} to call a tool, or {{\"final\": \"<text>\"}} to finish.")
+TEXT_PROTOCOL = (
+    "Tools:\n{tools}\nEach turn, answer with exactly one JSON object and nothing else: "
+    '{{"tool": "<name>", "input": {{...}}}} to call a tool, or {{"final": "<text>"}} to finish.'
+)
 
 
 def tool_line(t: Mapping[str, Any]) -> str:
@@ -163,7 +169,11 @@ def text_messages(messages: Sequence[Mapping[str, Any]], tools: Sequence[Mapping
             out.append({"role": "user", "content": m["content"]})
         elif m["role"] == "assistant":
             a = m["action"]
-            body = {"final": a.get("text", "")} if a["type"] == "final" else {"tool": a.get("name"), "input": a.get("input")}
+            body = (
+                {"final": a.get("text", "")}
+                if a["type"] == "final"
+                else {"tool": a.get("name"), "input": a.get("input")}
+            )
             out.append({"role": "assistant", "content": json.dumps(body, ensure_ascii=False)})
         else:
             out.append({"role": "user", "content": f"[{m['name']} result] {m['content']}"})
@@ -200,12 +210,12 @@ class TextPolicy:
 
 # --- running ----------------------------------------------------------------------------------------------
 
+
 def start_messages(ep: Episode) -> List[Dict[str, Any]]:
     return [{"role": "system", "content": ag.SYSTEM}, {"role": "user", "content": ep.request}]
 
 
-def run_episode(ep: Episode, case: pc.PlanCase, policy: Policy, max_steps: int = ag.MAX_STEPS
-                ) -> Dict[str, Any]:
+def run_episode(ep: Episode, case: pc.PlanCase, policy: Policy, max_steps: int = ag.MAX_STEPS) -> Dict[str, Any]:
     """Play one episode; {"score": per-episode metrics, "messages": the transcript}."""
     env = ag.AgentEnv(case, ag.Athlete(ep.athlete), max_steps)
     messages = start_messages(ep)
@@ -218,8 +228,13 @@ def run_episode(ep: Episode, case: pc.PlanCase, policy: Policy, max_steps: int =
     return {"score": sc.score_episode(ep, env), "messages": messages}
 
 
-def run_all(episodes: Sequence[Episode], cases: Mapping[str, pc.PlanCase], factory: PolicyFactory, name: str = "",
-            max_steps: int = ag.MAX_STEPS) -> Dict[str, Any]:
+def run_all(
+    episodes: Sequence[Episode],
+    cases: Mapping[str, pc.PlanCase],
+    factory: PolicyFactory,
+    name: str = "",
+    max_steps: int = ag.MAX_STEPS,
+) -> Dict[str, Any]:
     results = [run_episode(ep, cases[ep.case_id], factory(ep), max_steps) for ep in episodes]
     scores = [r["score"] for r in results]
     return {"report": sc.aggregate(scores, name), "episodes": scores, "transcripts": [r["messages"] for r in results]}
@@ -230,6 +245,7 @@ POLICIES: Dict[str, PolicyFactory] = {"oracle": oracle, "naive": naive}
 
 def _load(data: str) -> tuple:
     import build_dataset as bd
+
     cases = bd.load_cases(os.path.join(data, "cases.jsonl"))
     with open(os.path.join(data, "test.jsonl"), encoding="utf-8") as fh:
         rows = [json.loads(line) for line in fh if line.strip()]
@@ -262,7 +278,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap.add_argument("--n", type=int, default=60)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--report", default="")
-    args = ap.parse_intermixed_args(argv)   # the action JSON may follow the options
+    args = ap.parse_intermixed_args(argv)  # the action JSON may follow the options
     import build_dataset as bd
 
     episodes: Any  # a list for eval and episodes, a dict by id for the other commands
@@ -317,8 +333,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     session["actions"].append(action)
     with open(_session_path(ep.id), "w", encoding="utf-8") as fh:
         json.dump(session, fh)
-    print(json.dumps({"result": result, "done": env.done, "steps_left": env.max_steps - env.steps},
-                     ensure_ascii=False))
+    print(json.dumps({"result": result, "done": env.done, "steps_left": env.max_steps - env.steps}, ensure_ascii=False))
     return 0
 
 

@@ -19,19 +19,30 @@ import plan_tools as pt
 D = dt.date
 TODAY = D(2027, 11, 25)
 RACE = D(2028, 2, 25)
-LT = 1000.0 / 280.0                         # 4:40/km
+LT = 1000.0 / 280.0  # 4:40/km
 PRED_5K, PRED_10K, PRED_HALF, PRED_MARATHON = 1380, 2880, 6360, 4 * 3600
 FIXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures")
 
 
 def athlete_snapshot(predictions=None, weeks_km=(45, 50, 47, 52, 48, 50, 46, 51), longest_km=24.0):
-    preds = ((("5k", PRED_5K), ("10k", PRED_10K), ("half", PRED_HALF), ("marathon", PRED_MARATHON))
-             if predictions is None else predictions)
+    preds = (
+        (("5k", PRED_5K), ("10k", PRED_10K), ("half", PRED_HALF), ("marathon", PRED_MARATHON))
+        if predictions is None
+        else predictions
+    )
     week_m = [k * 1000.0 for k in weeks_km]
     acts, garmin = pe.sample_loads(TODAY, week_m)
-    return pe.Snapshot(today=TODAY, week_m=tuple(pe.Meters(m) for m in week_m), week_runs=(5,) * len(week_m),
-                       longest_run_8w_m=pe.Meters(longest_km * 1000.0), lt_speed_mps=pe.MetersPerSecond(LT),
-                       vo2max=47.0, prediction_s=preds, activity_load=acts, garmin_load=garmin)
+    return pe.Snapshot(
+        today=TODAY,
+        week_m=tuple(pe.Meters(m) for m in week_m),
+        week_runs=(5,) * len(week_m),
+        longest_run_8w_m=pe.Meters(longest_km * 1000.0),
+        lt_speed_mps=pe.MetersPerSecond(LT),
+        vo2max=47.0,
+        prediction_s=preds,
+        activity_load=acts,
+        garmin_load=garmin,
+    )
 
 
 def bands(plan):
@@ -60,7 +71,7 @@ class MarathonPace(unittest.TestCase):
         inputs = pe.PlanInputs(race_date=RACE)
         plan = pe.build_plan(inputs, snap, what_if_runs=False)
         corrected = plan["feasibility"]["corrected_goal_s"]
-        self.assertEqual(corrected, 4 * 3600)                    # the slower of the prediction and 0.93 x LT
+        self.assertEqual(corrected, 4 * 3600)  # the slower of the prediction and 0.93 x LT
         mp = pe.marathon_pace(inputs, snap, pe.RULES, [])
         self.assertIsNotNone(mp)
         # 42.195 km in 4:00:00: 5:41/km, not 0.85 x LT (5:29/km, a 3:52 finish feasibility calls ambitious)
@@ -68,7 +79,7 @@ class MarathonPace(unittest.TestCase):
         self.assertEqual(plan["race"]["marathon_pace"], "5:41")
         self.assertLessEqual(mp, pe.accepted_speed(inputs, snap, pe.RULES) + 1e-9)
         ids = [w["id"] for w in plan["warnings"]]
-        self.assertIn("mp_below_band", ids)                       # 82% of LT: said, not sped up
+        self.assertIn("mp_below_band", ids)  # 82% of LT: said, not sped up
         self.assertNotIn("mp_clamped", ids)
 
     def test_no_goal_mp_is_never_faster_than_a_goal_feasibility_rates_feasible(self):
@@ -80,7 +91,7 @@ class MarathonPace(unittest.TestCase):
 
     def test_goal_keeps_its_pace_and_says_when_beyond_feasibility(self):
         snap = athlete_snapshot()
-        goal = 3 * 3600 + 45 * 60                                  # 6% faster than the prediction
+        goal = 3 * 3600 + 45 * 60  # 6% faster than the prediction
         warnings = []
         mp = pe.marathon_pace(pe.PlanInputs(race_date=RACE, goal_time_s=goal), snap, pe.RULES, warnings)
         self.assertAlmostEqual(mp, 42195.0 / goal, places=6)
@@ -105,22 +116,22 @@ class AnchoredBands(unittest.TestCase):
         b = bands(plan)
         v5k = 5000.0 / PRED_5K
         lo, hi = b["intervals"]
-        self.assertAlmostEqual(lo, round(v5k, 3), places=3)        # 4:36/km
-        self.assertLessEqual(hi, v5k * (5 / 3) ** 0.06 + 0.001)    # 4:28/km, not 4:15 (1.10 x LT)
+        self.assertAlmostEqual(lo, round(v5k, 3), places=3)  # 4:36/km
+        self.assertLessEqual(hi, v5k * (5 / 3) ** 0.06 + 0.001)  # 4:28/km, not 4:15 (1.10 x LT)
         self.assertEqual(pe.pace_text(hi), "4:28")
         self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
 
     def test_athlete_threshold_band_is_between_half_and_10k_pace(self):
         plan = pe.build_plan(pe.PlanInputs(race_date=RACE), athlete_snapshot(), what_if_runs=False)
         lo, hi = bands(plan)["threshold"]
-        self.assertLessEqual(hi, 10000.0 / PRED_10K + 0.001)       # not faster than the 10K pace
+        self.assertLessEqual(hi, 10000.0 / PRED_10K + 0.001)  # not faster than the 10K pace
         self.assertAlmostEqual(lo, round(21097.5 / PRED_HALF, 3), places=3)
-        self.assertGreater((lo + hi) / 2, 0.90 * LT)               # still hard for get_daily_status
+        self.assertGreater((lo + hi) / 2, 0.90 * LT)  # still hard for get_daily_status
 
     def test_only_a_5k_prediction_converts_to_10k_and_half(self):
         snap = athlete_snapshot(predictions=(("5k", PRED_5K),))
         a = pe.anchored_bands(pe.MetersPerSecond(LT), snap, pe.RULES)
-        v10k = 5000.0 / PRED_5K * 0.5 ** 0.06
+        v10k = 5000.0 / PRED_5K * 0.5**0.06
         self.assertAlmostEqual(a["threshold"][1], v10k, places=6)
         self.assertAlmostEqual(a["intervals"][0], 5000.0 / PRED_5K, places=6)
 
@@ -132,21 +143,21 @@ class AnchoredBands(unittest.TestCase):
         self.assertEqual(b["threshold"], (round(LT * 0.97, 3), round(LT * 1.03, 3)))
 
     def test_a_threshold_band_slower_than_10k_pace_is_kept(self):
-        slow_lt = pe.MetersPerSecond(3.2)                           # 5:13/km, well under the 10K pace
+        slow_lt = pe.MetersPerSecond(3.2)  # 5:13/km, well under the 10K pace
         a = pe.anchored_bands(slow_lt, athlete_snapshot(), pe.RULES)
         self.assertNotIn("threshold", a)
         self.assertAlmostEqual(a["intervals"][0], 5000.0 / PRED_5K, places=6)
 
     def test_a_10k_pace_far_under_lt_wins_over_the_0_91_lt_floor(self):
-        snap = athlete_snapshot(predictions=(("10k", 3400),))         # 5:40/km: far under LT 4:40
+        snap = athlete_snapshot(predictions=(("10k", 3400),))  # 5:40/km: far under LT 4:40
         warnings = []
         a = pe.anchored_bands(pe.MetersPerSecond(LT), snap, pe.RULES, warnings)
         lo, hi = a["threshold"]
-        self.assertAlmostEqual(hi, 10000.0 / 3400, places=6)          # never faster than the 10K pace (rule 5)
+        self.assertAlmostEqual(hi, 10000.0 / 3400, places=6)  # never faster than the 10K pace (rule 5)
         self.assertLess(lo, hi)
-        self.assertLess(lo, 0.91 * LT)                                 # under the floor: said in a warning
+        self.assertLess(lo, 0.91 * LT)  # under the floor: said in a warning
         self.assertEqual([w["id"] for w in warnings], ["threshold_anchor_conflict"])
-        self.assertGreaterEqual(a["intervals"][0], hi)               # intervals never under the threshold band
+        self.assertGreaterEqual(a["intervals"][0], hi)  # intervals never under the threshold band
 
 
 class EasyBands(unittest.TestCase):
@@ -155,9 +166,9 @@ class EasyBands(unittest.TestCase):
     def test_athlete_easy_and_long_follow_the_marathon_prediction(self):
         plan = pe.build_plan(pe.PlanInputs(race_date=RACE), athlete_snapshot(), what_if_runs=False)
         b = bands(plan)
-        v = 42195.0 / (4 * 3600)                                    # the corrected goal 4:00:00
+        v = 42195.0 / (4 * 3600)  # the corrected goal 4:00:00
         self.assertEqual(b["easy"], (round(v * 0.82, 3), round(v * 0.90, 3)))
-        self.assertEqual(pe.band_text(b["easy"]), "6:19-6:56")       # not 5:50-6:40 (0.70-0.80 x LT)
+        self.assertEqual(pe.band_text(b["easy"]), "6:19-6:56")  # not 5:50-6:40 (0.70-0.80 x LT)
         self.assertEqual(pe.band_text(b["long"]), "6:11-6:56")
         mp_s = 1000.0 / plan["_check"]["ctx"].paces.mp
         self.assertGreaterEqual(1000.0 / b["easy"][1], mp_s + 30 - 0.5)
@@ -167,15 +178,16 @@ class EasyBands(unittest.TestCase):
     def test_a_half_prediction_alone_converts_to_the_marathon(self):
         snap = athlete_snapshot(predictions=(("half", PRED_HALF),))
         a = pe.anchored_bands(pe.MetersPerSecond(LT), snap, pe.RULES)
-        v_m = 21097.5 / PRED_HALF * 0.5 ** 0.06
+        v_m = 21097.5 / PRED_HALF * 0.5**0.06
         t = max(42195.0 / v_m, 42195.0 / (0.93 * LT))
         v = 42195.0 / (-(-t // 60) * 60)
         self.assertAlmostEqual(a["easy"][1], v * 0.90, places=6)
 
     def test_a_fast_runners_easy_fast_end_stays_30_s_slower_than_mp(self):
         # a 2:40 marathoner: 0.90 x MP speed would be MP + 25 s/km, so the fast end is held at MP + 30 s
-        snap = dataclasses.replace(athlete_snapshot(predictions=(("marathon", 9600),)),
-                                   lt_speed_mps=pe.MetersPerSecond(4.9))
+        snap = dataclasses.replace(
+            athlete_snapshot(predictions=(("marathon", 9600),)), lt_speed_mps=pe.MetersPerSecond(4.9)
+        )
         plan = pe.build_plan(pe.PlanInputs(race_date=RACE), snap, what_if_runs=False)
         b = bands(plan)
         mp_s = 1000.0 / plan["_check"]["ctx"].paces.mp
@@ -191,16 +203,18 @@ class EasyBands(unittest.TestCase):
         self.assertEqual(free["easy"], (round(LT * 0.70, 3), round(LT * 0.80, 3)))
         # a 3:05 goal (MP 0.94 x LT) is 47 s/km faster than 0.80 x LT: unchanged too (golden G5's MP at 0.85 x
         # LT is only 20 s/km faster, so its easy fast end is held at MP + 30 s)
-        goal = bands(pe.build_plan(pe.PlanInputs(race_date=RACE, goal_time_s=3 * 3600 + 5 * 60), snap,
-                                   what_if_runs=False))
+        goal = bands(
+            pe.build_plan(pe.PlanInputs(race_date=RACE, goal_time_s=3 * 3600 + 5 * 60), snap, what_if_runs=False)
+        )
         self.assertEqual(goal["easy"], free["easy"])
 
     def test_bands_match_roles_catches_an_easy_band_near_mp(self):
         plan = pe.build_plan(pe.PlanInputs(race_date=RACE), athlete_snapshot(), what_if_runs=False)
         paces = plan["_check"]["ctx"].paces
-        paces.anchored["easy"] = (paces.mp * 0.95, paces.mp * 0.99)   # an easy band at MP + 3 s
-        paces.rules = dict(paces.rules, pace_anchors=dict(paces.rules["pace_anchors"],
-                                                          easy_min_s_slower_than_mp=0))   # Paces' own cap off
+        paces.anchored["easy"] = (paces.mp * 0.95, paces.mp * 0.99)  # an easy band at MP + 3 s
+        paces.rules = dict(
+            paces.rules, pace_anchors=dict(paces.rules["pace_anchors"], easy_min_s_slower_than_mp=0)
+        )  # Paces' own cap off
         check = {i["id"]: i for i in pe.check_invariants(plan)}["bands_match_roles"]
         self.assertFalse(check["ok"])
         self.assertIn("of marathon pace", check["detail"])
@@ -216,15 +230,18 @@ class SpeedLimits(unittest.TestCase):
     def test_bands_shifted_out_of_the_limits_fail_bands_match_roles(self):
         plan = pe.build_plan(pe.PlanInputs(race_date=RACE), athlete_snapshot(), what_if_runs=False)
         self.assertTrue(self.failed(plan)["bands_match_roles"]["ok"])
-        plan["_check"]["ctx"].paces.lt = pe.MetersPerSecond(9.0)   # every LT band above 7 m/s
+        plan["_check"]["ctx"].paces.lt = pe.MetersPerSecond(9.0)  # every LT band above 7 m/s
         check = self.failed(plan)["bands_match_roles"]
         self.assertFalse(check["ok"])
         self.assertIn("outside the speed limits", check["detail"])
 
     def test_a_slow_runners_easy_band_is_reported_missing(self):
         snap = athlete_snapshot(predictions=())
-        slow = pe.build_plan(pe.PlanInputs(race_date=RACE), dataclasses.replace(
-            snap, lt_speed_mps=pe.MetersPerSecond(2.0)), what_if_runs=False)   # 0.70 x 2.0 = 1.4 m/s < 1.5
+        slow = pe.build_plan(
+            pe.PlanInputs(race_date=RACE),
+            dataclasses.replace(snap, lt_speed_mps=pe.MetersPerSecond(2.0)),
+            what_if_runs=False,
+        )  # 0.70 x 2.0 = 1.4 m/s < 1.5
         self.assertTrue(slow["invariants"]["ok"], slow["invariants"]["failed"])
         self.assertIn("pace_targets.easy", slow["missing"])
         self.assertIn("band_out_of_limits", [w["id"] for w in slow["warnings"]])
@@ -260,16 +277,26 @@ class AssessReadsGarmin(unittest.TestCase):
     def test_vo2max_from_training_status_when_max_metrics_has_no_reading_today(self):
         # get_max_metrics(today) is a one-day range: [] on a day without a new reading
         self.assertEqual(pt.vo2max([], self.training_status()), 55.4)
-        self.assertEqual(pt.vo2max([{"userId": 1, "generic": None, "cycling": {"vo2MaxPreciseValue": 50.1}}],
-                                   self.training_status()), 55.4)
+        self.assertEqual(
+            pt.vo2max(
+                [{"userId": 1, "generic": None, "cycling": {"vo2MaxPreciseValue": 50.1}}], self.training_status()
+            ),
+            55.4,
+        )
         self.assertEqual(pt.vo2max([{"generic": {"vo2MaxPreciseValue": 60.2}}], self.training_status()), 60.2)
         self.assertIsNone(pt.vo2max([], {}))
 
     def test_predictions_read_5k_and_10k(self):
-        rec = {"calendarDate": "2027-11-25", "time5K": PRED_5K, "time10K": PRED_10K,
-               "timeHalfMarathon": PRED_HALF, "timeMarathon": PRED_MARATHON}
-        self.assertEqual(dict(pt.predictions(rec)),
-                         {"5k": PRED_5K, "10k": PRED_10K, "half": PRED_HALF, "marathon": PRED_MARATHON})
+        rec = {
+            "calendarDate": "2027-11-25",
+            "time5K": PRED_5K,
+            "time10K": PRED_10K,
+            "timeHalfMarathon": PRED_HALF,
+            "timeMarathon": PRED_MARATHON,
+        }
+        self.assertEqual(
+            dict(pt.predictions(rec)), {"5k": PRED_5K, "10k": PRED_10K, "half": PRED_HALF, "marathon": PRED_MARATHON}
+        )
         self.assertEqual(pt.predictions({"time5K": 30}), ())
 
 

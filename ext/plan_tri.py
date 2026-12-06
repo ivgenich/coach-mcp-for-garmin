@@ -34,7 +34,7 @@ from typing import Any, Dict, Iterable, Iterator, List, Mapping, Optional, Seque
 import plan_sports
 from plan_engine import WEEKDAYS, Meters, MetersPerSecond, Seconds, hms
 
-TRI_SPORTS: Tuple[str, ...] = ("swim", "bike", "run")   # the race's order; shares and legs follow it
+TRI_SPORTS: Tuple[str, ...] = ("swim", "bike", "run")  # the race's order; shares and legs follow it
 
 RULES: Dict[str, Any] = {
     "triathlon": {
@@ -55,15 +55,21 @@ RULES: Dict[str, Any] = {
         # race_estimate's fallbacks for a missing (None, zero, negative or not finite) input. They are this
         # module's assumptions for a mid-pack age-group athlete, not measured medians: swim 2:10 per 100 m, bike
         # 28.8 km/h, run off the bike 5:45 per km, transitions T1 + T2 together 5 minutes.
-        "fallback": {"swim_pace_s_per_100m": 130.0, "bike_mps": 8.0, "run_mps": 1000.0 / 345.0,
-                     "transitions_s": 300.0},
+        "fallback": {"swim_pace_s_per_100m": 130.0, "bike_mps": 8.0, "run_mps": 1000.0 / 345.0, "transitions_s": 300.0},
         # brick_run minutes: build weeks from `build_min` growing by `step_min` a week to `build_max_min`; peak
         # weeks up to `peak_max_min` (45) for 70.3 and full, else `build_max_min` (30). The plan's numbers
         # ("Bricks": 15-30 min, up to 45 min in peak weeks for 70.3 and full); the 5-minute step is this module's.
         # 70.3 and full (owner's Claude-app test, 2d): after 30 min the build's brick run grows `step_min` every
         # `build_long_every` build weeks up to `peak_max_min`, and a peak week never runs less than the build's last
-        "brick": {"build_min": 15, "step_min": 5, "build_max_min": 30, "peak_max_min": 45, "build_long_every": 2,
-                  "long_peak_presets": ["70.3", "full"], "phases": ["build", "peak"]},
+        "brick": {
+            "build_min": 15,
+            "step_min": 5,
+            "build_max_min": 30,
+            "peak_max_min": 45,
+            "build_long_every": 2,
+            "long_peak_presets": ["70.3", "full"],
+            "phases": ["build", "peak"],
+        },
         # week_layout_candidates: at most this many search nodes (placements tried), then no_week_layout; at most
         # this many sessions a day (fixed ones included), quality sessions a sport a week.
         "layout": {"max_nodes": 20000, "max_sessions_per_day": 2, "max_quality_per_sport": 3},
@@ -93,14 +99,18 @@ class Legs:
 class TriPreset:
     name: str
     legs: Legs
-    share: Mapping[str, float]   # swim, bike, run; sums to 1
+    share: Mapping[str, float]  # swim, bike, run; sums to 1
     peak_hours: float
 
 
 def _preset(name: str, raw: Mapping[str, Any]) -> TriPreset:
     swim, bike, run = (float(x) for x in raw["legs"])
-    return TriPreset(name, Legs(Meters(swim), Meters(bike), Meters(run)),
-                     dict(zip(TRI_SPORTS, (float(x) for x in raw["share"]))), float(raw["peak_hours"]))
+    return TriPreset(
+        name,
+        Legs(Meters(swim), Meters(bike), Meters(run)),
+        dict(zip(TRI_SPORTS, (float(x) for x in raw["share"]))),
+        float(raw["peak_hours"]),
+    )
 
 
 # In order of length; nearest_preset breaks a tie toward the earlier (shorter) one.
@@ -135,8 +145,11 @@ def validate_legs(legs: Legs) -> Legs:
 def legs_json(legs: Legs) -> Dict[str, Any]:
     """The legs as the answer shows them (the race block of a plan and of plan_assess): the swim in whole metres,
     the bike and run in km (1.2.0 app test: a sprint's 750 m swim read 0.8 km when every leg was in km)."""
-    return {"swim_m": int(round(float(legs.swim_m))), "bike_km": round(float(legs.bike_m) / 1000.0, 1),
-            "run_km": round(float(legs.run_m) / 1000.0, 1)}
+    return {
+        "swim_m": int(round(float(legs.swim_m))),
+        "bike_km": round(float(legs.bike_m) / 1000.0, 1),
+        "run_km": round(float(legs.run_m) / 1000.0, 1),
+    }
 
 
 def legs_text(legs: Legs) -> str:
@@ -155,17 +168,18 @@ def parse_legs(text: str) -> Legs:
         raise TriInputError(_LEGS_TEXT)
     values: List[float] = []
     for p in parts:
-        if not all(c.isdigit() or c == "." for c in p):   # no sign, exponent, "nan" or "inf"
+        if not all(c.isdigit() or c == "." for c in p):  # no sign, exponent, "nan" or "inf"
             raise TriInputError(_LEGS_TEXT)
         try:
             values.append(float(p))
         except ValueError:
             raise TriInputError(_LEGS_TEXT) from None
-    swim, bike, run = (round(v * 1000.0, 1) for v in values)   # 1.001 km is 1001.0 m, not 1000.9999999999999
+    swim, bike, run = (round(v * 1000.0, 1) for v in values)  # 1.001 km is 1001.0 m, not 1000.9999999999999
     return validate_legs(Legs(Meters(swim), Meters(bike), Meters(run)))
 
 
 # --- race time -------------------------------------------------------------------------------------------------
+
 
 @dataclasses.dataclass(frozen=True)
 class RaceEstimate:
@@ -174,7 +188,7 @@ class RaceEstimate:
     bike_s: Seconds
     run_s: Seconds
     transitions_s: Seconds
-    fallbacks: Tuple[str, ...]   # the inputs that took RULES fallback values, in argument order
+    fallbacks: Tuple[str, ...]  # the inputs that took RULES fallback values, in argument order
 
 
 def _or_fallback(value: Optional[float], name: str) -> float:
@@ -184,9 +198,13 @@ def _or_fallback(value: Optional[float], name: str) -> float:
     return float(_TRI["fallback"][name])
 
 
-def race_estimate(legs: Legs, swim_pace_s_per_100m: Optional[float] = None,
-                  bike_mps: Optional[MetersPerSecond] = None, run_mps: Optional[MetersPerSecond] = None,
-                  transitions: Optional[Seconds] = None) -> RaceEstimate:
+def race_estimate(
+    legs: Legs,
+    swim_pace_s_per_100m: Optional[float] = None,
+    bike_mps: Optional[MetersPerSecond] = None,
+    run_mps: Optional[MetersPerSecond] = None,
+    transitions: Optional[Seconds] = None,
+) -> RaceEstimate:
     """The race time of `legs`: swim distance at the swim pace, bike and run distances at their speeds, plus the
     transitions (T1 + T2 together). A missing input (None, zero, negative or not finite; transitions: None,
     negative or not finite, 0 is kept) takes its RULES fallback and is named in `fallbacks`."""
@@ -206,8 +224,14 @@ def race_estimate(legs: Legs, swim_pace_s_per_100m: Optional[float] = None,
     swim_s = float(legs.swim_m) / 100.0 * pace
     bike_s = float(legs.bike_m) / bike
     run_s = float(legs.run_m) / run
-    return RaceEstimate(Seconds(swim_s + bike_s + run_s + trans), Seconds(swim_s), Seconds(bike_s),
-                        Seconds(run_s), Seconds(trans), tuple(used))
+    return RaceEstimate(
+        Seconds(swim_s + bike_s + run_s + trans),
+        Seconds(swim_s),
+        Seconds(bike_s),
+        Seconds(run_s),
+        Seconds(trans),
+        tuple(used),
+    )
 
 
 def estimate_text(legs: Legs, est: RaceEstimate) -> str:
@@ -216,6 +240,7 @@ def estimate_text(legs: Legs, est: RaceEstimate) -> str:
     transitions 5 min assumed". A sport with no recorded activity with a distance takes this module's fallback,
     named as assumed. 1.2.0 app test: the text said "with assumed speeds (transitions 5 min)" and named no speed;
     with a fallback it named the fallback but never the recorded speeds beside it."""
+
     def mmss(seconds: float) -> str:
         s = int(round(seconds))
         return f"{s // 60}:{s % 60:02d}"
@@ -223,9 +248,11 @@ def estimate_text(legs: Legs, est: RaceEstimate) -> str:
     def listed(items: List[str]) -> str:
         return (", ".join(items[:-1]) + " and " if len(items) > 1 else "") + items[-1]
 
-    named = (("swim_pace_s_per_100m", f"swim {mmss(float(est.swim_s) / (float(legs.swim_m) / 100.0))}/100 m"),
-             ("bike_mps", f"bike {round(float(legs.bike_m) / float(est.bike_s) * 3.6, 1)} km/h"),
-             ("run_mps", f"run {mmss(float(est.run_s) / (float(legs.run_m) / 1000.0))}/km"))
+    named = (
+        ("swim_pace_s_per_100m", f"swim {mmss(float(est.swim_s) / (float(legs.swim_m) / 100.0))}/100 m"),
+        ("bike_mps", f"bike {round(float(legs.bike_m) / float(est.bike_s) * 3.6, 1)} km/h"),
+        ("run_mps", f"run {mmss(float(est.run_s) / (float(legs.run_m) / 1000.0))}/km"),
+    )
     recorded = [text for name, text in named if name not in est.fallbacks]
     assumed = [text for name, text in named if name in est.fallbacks]
     parts = []
@@ -233,21 +260,31 @@ def estimate_text(legs: Legs, est: RaceEstimate) -> str:
         parts.append(f"{listed(recorded)} from the recent activities")
     if assumed:
         parts.append(f"{listed(assumed)} assumed, with no recorded activity of the sport")
-    parts.append(f"transitions {int(round(float(est.transitions_s) / 60.0))} min"
-                 + (" assumed" if "transitions_s" in est.fallbacks else ""))
+    parts.append(
+        f"transitions {int(round(float(est.transitions_s) / 60.0))} min"
+        + (" assumed" if "transitions_s" in est.fallbacks else "")
+    )
     return f"the race takes about {hms(int(round(float(est.total_s))))}: " + "; ".join(parts)
 
 
-def estimate_race_s(legs: Legs, swim_pace_s_per_100m: Optional[float] = None,
-                    bike_mps: Optional[MetersPerSecond] = None, run_mps: Optional[MetersPerSecond] = None,
-                    transitions: Optional[Seconds] = None) -> Seconds:
+def estimate_race_s(
+    legs: Legs,
+    swim_pace_s_per_100m: Optional[float] = None,
+    bike_mps: Optional[MetersPerSecond] = None,
+    run_mps: Optional[MetersPerSecond] = None,
+    transitions: Optional[Seconds] = None,
+) -> Seconds:
     """race_estimate's total in seconds (same fallbacks)."""
     return race_estimate(legs, swim_pace_s_per_100m, bike_mps, run_mps, transitions).total_s
 
 
-def nearest_preset(legs: Legs, swim_pace_s_per_100m: Optional[float] = None,
-                   bike_mps: Optional[MetersPerSecond] = None, run_mps: Optional[MetersPerSecond] = None,
-                   transitions: Optional[Seconds] = None) -> str:
+def nearest_preset(
+    legs: Legs,
+    swim_pace_s_per_100m: Optional[float] = None,
+    bike_mps: Optional[MetersPerSecond] = None,
+    run_mps: Optional[MetersPerSecond] = None,
+    transitions: Optional[Seconds] = None,
+) -> str:
     """The preset whose estimated race time (the same speeds and transitions, fallbacks included) is nearest to
     that of `legs`, by time ratio (|log(t / t_preset)|, as step A's nearest prediction is by distance ratio).
     A tie goes to the shorter preset."""
@@ -263,20 +300,26 @@ def nearest_preset(legs: Legs, swim_pace_s_per_100m: Optional[float] = None,
 
 # --- peak volume split -----------------------------------------------------------------------------------------
 
+
 @dataclasses.dataclass(frozen=True)
 class PeakSplit:
-    total_hours: float                 # min(preset hours, all-sport history x ceiling)
-    hours: Mapping[str, float]         # per planned sport: min(share x total, own history x ceiling)
-    limited_by: Mapping[str, str]      # per planned sport: "share" or "history"
-    new_sports: Tuple[str, ...]        # planned sports with no history (peak 0 here; step D's sport_new rule)
-    bike_s: Optional[Seconds]          # the plan's units: bike in seconds, swim and run in metres
+    total_hours: float  # min(preset hours, all-sport history x ceiling)
+    hours: Mapping[str, float]  # per planned sport: min(share x total, own history x ceiling)
+    limited_by: Mapping[str, str]  # per planned sport: "share" or "history"
+    new_sports: Tuple[str, ...]  # planned sports with no history (peak 0 here; step D's sport_new rule)
+    bike_s: Optional[Seconds]  # the plan's units: bike in seconds, swim and run in metres
     swim_m: Optional[Meters]
     run_m: Optional[Meters]
 
 
-def split_peak(preset_name: str, history_hours_by_sport: Mapping[str, float], peak_ceiling: float,
-               sports: Sequence[str] = TRI_SPORTS, swim_pace_s_per_100m: Optional[float] = None,
-               run_mps: Optional[MetersPerSecond] = None) -> PeakSplit:
+def split_peak(
+    preset_name: str,
+    history_hours_by_sport: Mapping[str, float],
+    peak_ceiling: float,
+    sports: Sequence[str] = TRI_SPORTS,
+    swim_pace_s_per_100m: Optional[float] = None,
+    run_mps: Optional[MetersPerSecond] = None,
+) -> PeakSplit:
     """The peak week's volume per planned sport (Volume model, "Triathlon presets").
 
     history_hours_by_sport: hours a week per sport of the history the plan reads (the biggest full week of the
@@ -312,14 +355,18 @@ def split_peak(preset_name: str, history_hours_by_sport: Mapping[str, float], pe
     pace = _or_fallback(swim_pace_s_per_100m, "swim_pace_s_per_100m")
     speed = _or_fallback(run_mps, "run_mps")
     return PeakSplit(
-        total_hours=total, hours=hours, limited_by=limited,
+        total_hours=total,
+        hours=hours,
+        limited_by=limited,
         new_sports=tuple(s for s in TRI_SPORTS if s in sports and hist(s) == 0.0),
         bike_s=Seconds(hours["bike"] * 3600.0) if "bike" in hours else None,
         swim_m=Meters(hours["swim"] * 3600.0 / pace * 100.0) if "swim" in hours else None,
-        run_m=Meters(hours["run"] * 3600.0 * speed) if "run" in hours else None)
+        run_m=Meters(hours["run"] * 3600.0 * speed) if "run" in hours else None,
+    )
 
 
 # --- bricks ----------------------------------------------------------------------------------------------------
+
 
 def brick_cap(phase: str, preset_name: str) -> int:
     """The longest brick run of a phase in minutes (0: the phase has no brick): 30, a 70.3's and a full's 45 (in
@@ -351,7 +398,7 @@ def brick_run(phase: str, preset_name: str, week_index: int, build_weeks: int = 
         ramp = int(b["build_min"]) + int(b["step_min"]) * i
         if ramp <= first or cap <= first:
             return min(cap, ramp)
-        reach = (first - int(b["build_min"])) // int(b["step_min"])   # the index that reaches 30
+        reach = (first - int(b["build_min"])) // int(b["step_min"])  # the index that reaches 30
         return min(cap, first + int(b["step_min"]) * ((i - reach) // int(b["build_long_every"])))
     if cap > first:
         # verifier of final7 (V2-F5): from the build's last brick (15 min without one), +5 a peak week; it was
@@ -388,6 +435,7 @@ def brick_problems(sessions: Iterable[Tuple[dt.date, str, float]], cap_min: floa
 
 # --- week layout -----------------------------------------------------------------------------------------------
 
+
 @dataclasses.dataclass(frozen=True)
 class FixedSession:
     """A calendar session the plan does not schedule (another sport's plan, a club ride, TrainingPeaks).
@@ -395,6 +443,7 @@ class FixedSession:
     session of its day, not toward the spacing). hard: a hard or long session. brick: a brick (or a triathlon)
     on that day, so no hard session of any sport goes on the day before or after (step D passes the previous
     week's brick and the race this way)."""
+
     date: dt.date
     sport: str
     hard: bool
@@ -426,6 +475,7 @@ class WeekSpec:
     on each side of it (the fixed sessions there); the long pair is two of them, so the days around it hold no
     hard session (owner's Claude-app test, D-hard). 0: no such limit. A run of calendar days alone is never the
     layout's."""
+
     week_start: dt.date
     sports: Tuple[str, ...]
     quality: Mapping[str, int] = dataclasses.field(default_factory=dict)
@@ -445,9 +495,9 @@ class WeekSpec:
 
 @dataclasses.dataclass(frozen=True)
 class WeekLayout:
-    long_days: Mapping[str, int]                  # sport -> weekday
-    quality_days: Mapping[str, Tuple[int, ...]]   # sport -> ascending weekdays
-    brick_day: Optional[int]                      # the weekday of the ride + brick run
+    long_days: Mapping[str, int]  # sport -> weekday
+    quality_days: Mapping[str, Tuple[int, ...]]  # sport -> ascending weekdays
+    brick_day: Optional[int]  # the weekday of the ride + brick run
 
     def sessions(self) -> List[Tuple[int, str, str]]:
         """(weekday, slot, kind) of every placed session, by weekday then slot order; kind: long, quality,
@@ -468,14 +518,17 @@ class WeekLayout:
 @dataclasses.dataclass(frozen=True)
 class LayoutResult:
     layout: Optional[WeekLayout]
-    reason: Optional[str]   # "no_week_layout: <why>" when layout is None
-    nodes: int              # placements tried
+    reason: Optional[str]  # "no_week_layout: <why>" when layout is None
+    nodes: int  # placements tried
 
 
 # The fixed day order of the search, per item (a fixed long_day or brick_day replaces it): the long ride
 # Saturday first, the long run Sunday first, then Monday to Friday; swims and quality sessions Monday to Sunday.
-_LONG_ORDER: Dict[str, Tuple[int, ...]] = {"bike": (5, 6, 0, 1, 2, 3, 4), "run": (6, 5, 0, 1, 2, 3, 4),
-                                           "swim": (0, 1, 2, 3, 4, 5, 6)}
+_LONG_ORDER: Dict[str, Tuple[int, ...]] = {
+    "bike": (5, 6, 0, 1, 2, 3, 4),
+    "run": (6, 5, 0, 1, 2, 3, 4),
+    "swim": (0, 1, 2, 3, 4, 5, 6),
+}
 _WEEK = range(7)
 
 
@@ -532,10 +585,10 @@ def _allowed(spec: WeekSpec, sport: str) -> Set[int]:
 @dataclasses.dataclass
 class _Day:
     sessions: int = 0
-    sports: Set[str] = dataclasses.field(default_factory=set)   # run, bike, swim (a brick run is "run")
-    hard: Set[str] = dataclasses.field(default_factory=set)     # its hard sessions' groups (land, water, other, brick)
-    long: Optional[str] = None   # the sport of the planned long ride (its brick too) or long run there
-    planned: List["_Item"] = dataclasses.field(default_factory=list)   # the search's sessions placed there
+    sports: Set[str] = dataclasses.field(default_factory=set)  # run, bike, swim (a brick run is "run")
+    hard: Set[str] = dataclasses.field(default_factory=set)  # its hard sessions' groups (land, water, other, brick)
+    long: Optional[str] = None  # the sport of the planned long ride (its brick too) or long run there
+    planned: List["_Item"] = dataclasses.field(default_factory=list)  # the search's sessions placed there
 
 
 def _calendar(spec: WeekSpec) -> Dict[int, _Day]:
@@ -559,15 +612,19 @@ def _calendar(spec: WeekSpec) -> Dict[int, _Day]:
 
 @dataclasses.dataclass(frozen=True)
 class _Item:
-    sport: str       # the session's sport ("bike" for a brick)
-    kind: str        # "long", "long+brick" (the long ride with the brick run), "brick" or "quality"
+    sport: str  # the session's sport ("bike" for a brick)
+    kind: str  # "long", "long+brick" (the long ride with the brick run), "brick" or "quality"
     days: Tuple[int, ...]
     after: int = -1  # a quality item: the index of the same sport's previous quality item (its day must be later)
 
     @property
     def label(self) -> str:
-        return {"long": f"long {self.sport}", "long+brick": "long ride with the brick",
-                "brick": "brick", "quality": f"{self.sport} quality session"}[self.kind]
+        return {
+            "long": f"long {self.sport}",
+            "long+brick": "long ride with the brick",
+            "brick": "brick",
+            "quality": f"{self.sport} quality session",
+        }[self.kind]
 
 
 def _items(spec: WeekSpec) -> List[_Item]:
@@ -584,8 +641,9 @@ def _items(spec: WeekSpec) -> List[_Item]:
             return (spec.long_day[sport],)
         return _LONG_ORDER[sport]
 
-    brick_with_long = spec.brick and "bike" in longs and (
-        spec.brick_day is None or spec.long_day.get("bike") == spec.brick_day)
+    brick_with_long = (
+        spec.brick and "bike" in longs and (spec.brick_day is None or spec.long_day.get("bike") == spec.brick_day)
+    )
     if "bike" in longs:
         if brick_with_long and spec.brick_day is not None:
             items.append(_Item("bike", "long+brick", (spec.brick_day,)))
@@ -597,7 +655,7 @@ def _items(spec: WeekSpec) -> List[_Item]:
         if sport in longs:
             items.append(_Item(sport, "long", long_days(sport)))
     later: List[_Item] = []
-    if lead:   # the first sport's long session and quality sessions, then the others' long sessions
+    if lead:  # the first sport's long session and quality sessions, then the others' long sessions
         later = [it for it in items if it.sport not in lead]
         items = [it for it in items if it.sport in lead]
     for sport in lead + tuple(x for x in ("bike", "run", "swim") if x not in lead):
@@ -621,18 +679,18 @@ def _fits(item: _Item, d: int, days: Mapping[int, _Day], spec: WeekSpec, max_per
         return False
     if day.sessions + need > max_per_day or any(s in day.sports for s in sports):
         return False
-    if day.hard and not (spec.swim_share and _shares(item, day)):   # one hard session a day (a brick is one)
+    if day.hard and not (spec.swim_share and _shares(item, day)):  # one hard session a day (a brick is one)
         return False
     group = _group(item.sport)
     for n in (d - 1, d + 1):
         nh = days[n].hard
         if not nh or _long_pair(spec, item, days[n], n > d):
             continue
-        if brick or "brick" in nh:   # no other hard session the day before or after a brick
+        if brick or "brick" in nh:  # no other hard session the day before or after a brick
             return False
-        if group in nh:   # D5: land against land, water against water
+        if group in nh:  # D5: land against land, water against water
             return False
-    if spec.max_hard_run and _hard_run(days, d) > spec.max_hard_run:   # D-hard: no third hard day in a row
+    if spec.max_hard_run and _hard_run(days, d) > spec.max_hard_run:  # D-hard: no third hard day in a row
         return False
     return True
 
@@ -679,8 +737,9 @@ def _swim_share_pair(kinds: Iterable[Tuple[str, str]]) -> bool:
     """True when (sport, kind) of a day's two planned hard sessions are a long swim and one bike or run quality
     session (WeekSpec.swim_share)."""
     pair = sorted(kinds)
-    return (len(pair) == 2 and ("swim", "long") in pair
-            and any(k == "quality" and sp in ("bike", "run") for sp, k in pair))
+    return (
+        len(pair) == 2 and ("swim", "long") in pair and any(k == "quality" and sp in ("bike", "run") for sp, k in pair)
+    )
 
 
 def _shares(item: _Item, day: _Day) -> bool:
@@ -689,8 +748,7 @@ def _shares(item: _Item, day: _Day) -> bool:
     if len(day.planned) != 1:
         return False
     other = day.planned[0]
-    return day.hard == {_group(other.sport)} and _swim_share_pair([(item.sport, item.kind),
-                                                                  (other.sport, other.kind)])
+    return day.hard == {_group(other.sport)} and _swim_share_pair([(item.sport, item.kind), (other.sport, other.kind)])
 
 
 def _hard_of(item: _Item) -> str:
@@ -721,8 +779,9 @@ def _unplace(item: _Item, d: int, days: Dict[int, _Day]) -> None:
         day.sports.discard(item.sport)
     day.planned.remove(item)
     day.hard = {_hard_of(x) for x in day.planned}
-    day.long = next((x.sport for x in day.planned if x.kind in ("long", "long+brick")
-                     and x.sport in ("bike", "run")), None)
+    day.long = next(
+        (x.sport for x in day.planned if x.kind in ("long", "long+brick") and x.sport in ("bike", "run")), None
+    )
 
 
 def _layout_of(items: Sequence[_Item], chosen: Sequence[int]) -> WeekLayout:
@@ -748,8 +807,7 @@ def iter_week_layouts(spec: WeekSpec, max_nodes: Optional[int] = None) -> Iterat
             yield layout
 
 
-def _search(spec: WeekSpec,
-            max_nodes: Optional[int]) -> Iterator[Tuple[Optional[WeekLayout], Tuple[int, str]]]:
+def _search(spec: WeekSpec, max_nodes: Optional[int]) -> Iterator[Tuple[Optional[WeekLayout], Tuple[int, str]]]:
     """Yields (layout, (nodes, reason)) per layout found; a final (None, (nodes, reason)) when the search ends
     (reason: the session stuck at the deepest level, or the node bound).
 
@@ -814,7 +872,7 @@ def _search(spec: WeekSpec,
             note_stuck(i, i)
 
     for variant in variants:
-        items = variant   # the closures read the current variant
+        items = variant  # the closures read the current variant
         for layout in dfs(0):
             yield layout, (state["nodes"], "")
         if state["bound"]:
@@ -822,8 +880,10 @@ def _search(spec: WeekSpec,
     if state["bound"]:
         why = f"the search stopped after {limit} placements"
     else:
-        why = (f"no day fits the {stuck_label[0]} with the rest days, allowed days, calendar sessions, "
-               f"{per_day} sessions a day, one hard session a day and the hard-day spacing")
+        why = (
+            f"no day fits the {stuck_label[0]} with the rest days, allowed days, calendar sessions, "
+            f"{per_day} sessions a day, one hard session a day and the hard-day spacing"
+        )
     yield None, (state["nodes"], why)
 
 
@@ -871,19 +931,21 @@ def layout_problems(spec: WeekSpec, layout: WeekLayout) -> List[str]:
             problems.append("brick not on brick_day (or the long ride's day)")
     # day table: (sport, hard group or None, is_planned) per day -2..8
     table: Dict[int, List[Tuple[str, Optional[str], bool]]] = {d: [] for d in range(-2, 9)}
-    kinds: Dict[int, List[Tuple[str, str]]] = {d: [] for d in range(-2, 9)}   # the planned (sport, kind)
+    kinds: Dict[int, List[Tuple[str, str]]] = {d: [] for d in range(-2, 9)}  # the planned (sport, kind)
     for f in spec.fixed:
         d = (f.date - spec.week_start).days
         if d in table:
-            table[d].append((f.sport, "brick" if f.brick else (_group(f.sport) or "other") if f.hard else None,
-                             False))
+            table[d].append((f.sport, "brick" if f.brick else (_group(f.sport) or "other") if f.hard else None, False))
     for d, slot, kind in layout.sessions():
         if not 0 <= d <= 6:
             problems.append("a session outside the week")
             continue
         sport = "run" if slot == "brick" else slot
-        hard = "brick" if kind in ("brick", "brick_ride") or (kind == "long" and d == layout.brick_day
-                                                                and sport == "bike") else _group(sport)
+        hard = (
+            "brick"
+            if kind in ("brick", "brick_ride") or (kind == "long" and d == layout.brick_day and sport == "bike")
+            else _group(sport)
+        )
         table[d].append((sport, hard, True))
         kinds[d].append((sport, kind))
     # Calendar facts alone are never a problem of the layout: a day is checked when it holds a planned
@@ -908,8 +970,12 @@ def layout_problems(spec: WeekSpec, layout: WeekLayout) -> List[str]:
         if len(spts) != len(set(spts)):
             problems.append(f"{name}: two sessions of one sport")
         hard_count = sum(1 for _, h, _ in entries if h is not None and h != "brick")
-        shared = (spec.swim_share and hard_count == 2 and all(p for _, h, p in entries if h is not None)
-                  and _swim_share_pair(kinds[d]))
+        shared = (
+            spec.swim_share
+            and hard_count == 2
+            and all(p for _, h, p in entries if h is not None)
+            and _swim_share_pair(kinds[d])
+        )
         if hard_count + (1 if "brick" in every[d] else 0) > 1 and not shared:
             problems.append(f"{name}: more than one hard session")
 
@@ -917,15 +983,19 @@ def layout_problems(spec: WeekSpec, layout: WeekLayout) -> List[str]:
     # long session as its only hard session and no calendar session there is hard
     long_at = {sport: d for sport, d in layout.long_days.items() if sport in ("bike", "run")}
 
-    def paired(a: int, b: int) -> bool:   # the long ride on a, the long run on b (the day after); run_ride_pair: or
+    def paired(a: int, b: int) -> bool:  # the long ride on a, the long run on b (the day after); run_ride_pair: or
         # the long run on a, the long ride on b
         if not spec.long_pair or len(long_at) != 2:
             return False
-        if (long_at["bike"], long_at["run"]) != (a, b) and not (spec.run_ride_pair
-                                                                and (long_at["run"], long_at["bike"]) == (a, b)):
+        if (long_at["bike"], long_at["run"]) != (a, b) and not (
+            spec.run_ride_pair and (long_at["run"], long_at["bike"]) == (a, b)
+        ):
             return False
-        return all(sum(1 for _, h, p in table[x] if h is not None and p) == (2 if x == layout.brick_day else 1)
-                   and not any(h is not None and not p for _, h, p in table[x]) for x in (a, b))
+        return all(
+            sum(1 for _, h, p in table[x] if h is not None and p) == (2 if x == layout.brick_day else 1)
+            and not any(h is not None and not p for _, h, p in table[x])
+            for x in (a, b)
+        )
 
     def clash(x: Set[str], y: Set[str]) -> Optional[str]:
         if x & {"land", "brick"} and y & {"land", "brick"}:
@@ -943,7 +1013,8 @@ def layout_problems(spec: WeekSpec, layout: WeekLayout) -> List[str]:
         if why:
             problems.append(f"days {d} and {d + 1}: {why}")
     if spec.max_hard_run:
-        for first, last in hard_runs([d for d in table if every[d]], [d for d in table if planned_hard[d]],
-                                     spec.max_hard_run):
+        for first, last in hard_runs(
+            [d for d in table if every[d]], [d for d in table if planned_hard[d]], spec.max_hard_run
+        ):
             problems.append(f"days {first} to {last}: more than {spec.max_hard_run} hard days in a row")
     return problems

@@ -24,8 +24,9 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 
 
 def load():
-    spec = importlib.util.spec_from_file_location("ci_unittest_parallel_under_test",
-                                                  os.path.join(ROOT, "scripts", "ci-unittest.py"))
+    spec = importlib.util.spec_from_file_location(
+        "ci_unittest_parallel_under_test", os.path.join(ROOT, "scripts", "ci-unittest.py")
+    )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -57,8 +58,9 @@ class Deal(unittest.TestCase):
     def setUp(self):
         self.units = units(40) + units(5, "scripts/tests")
         # Uneven on purpose: a few long modules and many short ones.
-        self.timings = {cu.unit_key(u): float((i * 37) % 11 + (60 if i % 13 == 0 else 1))
-                        for i, u in enumerate(self.units)}
+        self.timings = {
+            cu.unit_key(u): float((i * 37) % 11 + (60 if i % 13 == 0 else 1)) for i, u in enumerate(self.units)
+        }
 
     def test_every_unit_lands_in_exactly_one_slot(self):
         for bins in (1, 2, 3, 4, 7, 10, 45, 60):
@@ -92,13 +94,17 @@ class Deal(unittest.TestCase):
         # as nothing it would have joined test_b and test_c.
         slots, lines = printed(cu.deal, [a, b, c, new], timings, 2)
         self.assertEqual(slots, [[a, c], [b, new]])
-        note = ("ext/test_new has no recorded seconds for this leg: the deal weighs it as the median module "
-                "(6.0s). Add its row to scripts/ci-unittest-timings.json from the CI job's log "
-                '(group "Seconds per module on this runner")')
+        note = (
+            "ext/test_new has no recorded seconds for this leg: the deal weighs it as the median module "
+            "(6.0s). Add its row to scripts/ci-unittest-timings.json from the CI job's log "
+            '(group "Seconds per module on this runner")'
+        )
         self.assertEqual(lines, ["ci-unittest: NOTE: " + note])
         # On GitHub Actions the same text is also a warning annotation on the run.
-        self.assertEqual(printed(cu.deal, [a, b, c, new], timings, 2, github=True)[1],
-                         ["ci-unittest: NOTE: " + note, "::warning title=ci-unittest timings::" + note])
+        self.assertEqual(
+            printed(cu.deal, [a, b, c, new], timings, 2, github=True)[1],
+            ["ci-unittest: NOTE: " + note, "::warning title=ci-unittest timings::" + note],
+        )
 
     def test_a_deal_of_known_modules_or_a_quiet_one_names_nothing(self):
         self.assertEqual(printed(cu.deal, self.units, self.timings, 4, github=True)[1], [])
@@ -108,20 +114,27 @@ class Deal(unittest.TestCase):
         slots, lines = printed(cu.deal, self.units, {}, 4)
         self.assertEqual(sorted(map(len, slots)), [11, 11, 11, 12])
         self.assertEqual(len(lines), cu.UNTIMED_SHOWN + 1)
-        self.assertIn("ext/test_m000 has no recorded seconds for this leg: the deal weighs it as the median "
-                      f"module ({cu.DEFAULT_SECONDS:.1f}s)", lines[0])
-        self.assertEqual(lines[-1], f"ci-unittest: NOTE: and {45 - cu.UNTIMED_SHOWN} more modules have no "
-                                    "recorded seconds for this leg")
+        self.assertIn(
+            "ext/test_m000 has no recorded seconds for this leg: the deal weighs it as the median "
+            f"module ({cu.DEFAULT_SECONDS:.1f}s)",
+            lines[0],
+        )
+        self.assertEqual(
+            lines[-1],
+            f"ci-unittest: NOTE: and {45 - cu.UNTIMED_SHOWN} more modules have no recorded seconds for this leg",
+        )
         # GitHub shows at most 10 warning annotations of a step and drops the rest: the line for the rest
         # must be one of the 10, whether 10 modules or more have no seconds.
         for count in (10, 11, 45):
             with self.subTest(untimed=count):
-                lines = printed(cu.deal, self.units, {cu.unit_key(u): 2.0 for u in self.units[count:]}, 4,
-                                github=True)[1]
+                lines = printed(cu.deal, self.units, {cu.unit_key(u): 2.0 for u in self.units[count:]}, 4, github=True)[
+                    1
+                ]
                 warnings = [line for line in lines if line.startswith("::warning ")]
                 self.assertLessEqual(len(warnings), 10)
-                self.assertIn(f"::warning title=ci-unittest timings::and {count - cu.UNTIMED_SHOWN} more modules",
-                              warnings[-1])
+                self.assertIn(
+                    f"::warning title=ci-unittest timings::and {count - cu.UNTIMED_SHOWN} more modules", warnings[-1]
+                )
 
     def test_units_that_must_stay_together_share_a_slot(self):
         group = [self.units[3], self.units[17], self.units[40], ("ext", "test_not_here")]
@@ -146,8 +159,9 @@ class Shards(unittest.TestCase):
         for n in (1, 2, 3, 5):
             for jobs in (1, 4):
                 with self.subTest(shards=n, jobs=jobs):
-                    seen = [u for i in range(1, n + 1) for slot in cu.plan(all_units, timings, jobs, (i, n))
-                            for u in slot]
+                    seen = [
+                        u for i in range(1, n + 1) for slot in cu.plan(all_units, timings, jobs, (i, n)) for u in slot
+                    ]
                     self.assertEqual(sorted(seen), sorted(all_units))
 
     def test_a_shard_is_the_same_every_time_and_uses_at_most_jobs_slots(self):
@@ -191,8 +205,7 @@ class Shards(unittest.TestCase):
             for jobs, shard in ((4, None), (10, None), (4, (1, 2)), (4, (2, 2))):
                 with self.subTest(leg=leg, jobs=jobs, shard=shard):
                     slots = printed(cu.plan, cut, timings, jobs, shard)[0]
-                    self.assertEqual(len([u for slot in slots for u in slot]),
-                                     len({u for slot in slots for u in slot}))
+                    self.assertEqual(len([u for slot in slots for u in slot]), len({u for slot in slots for u in slot}))
             seen = sorted(u for i in (1, 2) for slot in printed(cu.plan, cut, timings, 4, (i, 2))[0] for u in slot)
             self.assertEqual(seen, sorted(cut))
             # The parts of a module are all its parts: 0..of-1, each once.
@@ -207,18 +220,34 @@ class Shards(unittest.TestCase):
 
     def test_how_many_parts(self):
         units_ = [("ext", "test_" + n) for n in ("short", "edge", "over", "long", "huge", "new", "db")]
-        timings = {"ext/test_short": 3.0, "ext/test_edge": cu.SPLIT_SECONDS, "ext/test_over": cu.SPLIT_SECONDS + 1,
-                   "ext/test_long": 3.5 * cu.SPLIT_SECONDS, "ext/test_huge": 1000 * cu.SPLIT_SECONDS,
-                   "ext/test_db": 5 * cu.SPLIT_SECONDS}
+        timings = {
+            "ext/test_short": 3.0,
+            "ext/test_edge": cu.SPLIT_SECONDS,
+            "ext/test_over": cu.SPLIT_SECONDS + 1,
+            "ext/test_long": 3.5 * cu.SPLIT_SECONDS,
+            "ext/test_huge": 1000 * cu.SPLIT_SECONDS,
+            "ext/test_db": 5 * cu.SPLIT_SECONDS,
+        }
         cut = cu.split_units(units_, timings, [("ext", "test_db")])
         count = {u[1]: (u[3] if len(u) == 4 else 1) for u in cut}
-        self.assertEqual(count, {"test_short": 1, "test_edge": 1, "test_over": 2, "test_long": 4,
-                                 "test_huge": cu.MAX_PARTS, "test_new": 1, "test_db": 1})
+        self.assertEqual(
+            count,
+            {
+                "test_short": 1,
+                "test_edge": 1,
+                "test_over": 2,
+                "test_long": 4,
+                "test_huge": cu.MAX_PARTS,
+                "test_new": 1,
+                "test_db": 1,
+            },
+        )
         self.assertEqual(cu.unit_key(("ext", "test_over", 1, 2)), "ext/test_over")
         self.assertEqual(cu.unit_label(("ext", "test_over", 1, 2)), "ext/test_over[2/2]")
         # A part weighs its share of the module: two parts of a 31-second module fit beside each other.
-        self.assertAlmostEqual(cu.expected_seconds([u for u in cut if u[1] == "test_over"], timings),
-                               cu.SPLIT_SECONDS + 1)
+        self.assertAlmostEqual(
+            cu.expected_seconds([u for u in cut if u[1] == "test_over"], timings), cu.SPLIT_SECONDS + 1
+        )
 
     def test_database_modules_are_found_by_what_they_read(self):
         found = cu.database_units(cu.all_units())
@@ -245,8 +274,9 @@ class Timings(unittest.TestCase):
         # modules had no row before 1.2.4). Each line names the module and where its row comes from.
         gaps = cu.timings_gaps(cu.TIMINGS)
         if gaps:
-            self.fail("scripts/ci-unittest-timings.json does not fit the test modules discovery finds:\n"
-                      + "\n".join(gaps))
+            self.fail(
+                "scripts/ci-unittest-timings.json does not fit the test modules discovery finds:\n" + "\n".join(gaps)
+            )
 
     def test_a_missing_or_stale_row_is_named_with_where_its_seconds_come_from(self):
         tmp = tempfile.mkdtemp(prefix="ci-unittest-test-")
@@ -256,15 +286,20 @@ class Timings(unittest.TestCase):
         rows = {"ext/test_a": 1.0, "scripts/tests/test_new": 2.0}
         with open(path, "w", encoding="utf-8") as f:
             json.dump({"stdlib": rows, "full": {"ext/test_a": 1.0, "ext/test_gone": 3.0}, "fulll": rows}, f)
-        source = ('from the log of the "{}" job of a CI run, group "Seconds per module on this runner '
-                  '(the {} table of scripts/ci-unittest-timings.json)"')
-        self.assertEqual(cu.timings_gaps(path, units_), [
-            "'fulll' is no table the runner reads (stdlib, full, database): delete it",
-            'the full table has no row for scripts/tests/test_new: add "scripts/tests/test_new": <seconds> '
-            + source.format("tests (full)", "full"),
-            "the full table has a row for ext/test_gone, which is no test module now: delete the row",
-            "the database table is missing: copy it whole " + source.format("tests (postgres)", "database"),
-        ])
+        source = (
+            'from the log of the "{}" job of a CI run, group "Seconds per module on this runner '
+            '(the {} table of scripts/ci-unittest-timings.json)"'
+        )
+        self.assertEqual(
+            cu.timings_gaps(path, units_),
+            [
+                "'fulll' is no table the runner reads (stdlib, full, database): delete it",
+                'the full table has no row for scripts/tests/test_new: add "scripts/tests/test_new": <seconds> '
+                + source.format("tests (full)", "full"),
+                "the full table has a row for ext/test_gone, which is no test module now: delete the row",
+                "the database table is missing: copy it whole " + source.format("tests (postgres)", "database"),
+            ],
+        )
         with open(path, "w", encoding="utf-8") as f:
             json.dump({"stdlib": rows, "full": rows, "database": rows}, f)
         self.assertEqual(cu.timings_gaps(path, units_), [])
@@ -283,13 +318,18 @@ class Timings(unittest.TestCase):
             with self.subTest(table=table):
                 start = workflow.index(f"\n    name: {job}\n")
                 end = workflow.find("\n  tests-", start + 1)
-                step = workflow[start:end if end != -1 else len(workflow)]
-                step = step[step.index("scripts/ci-unittest.py"):]
+                step = workflow[start : end if end != -1 else len(workflow)]
+                step = step[step.index("scripts/ci-unittest.py") :]
                 self.assertIn('--write-timings "$RUNNER_TEMP/timings.json" || code=$?\n', step)
-                self.assertIn(f'echo "::group::Seconds per module on this runner (the {table} table of '
-                              'scripts/ci-unittest-timings.json)"\n', step)
-                self.assertIn('cat "$RUNNER_TEMP/timings.json" || true\n          echo "::endgroup::"\n'
-                              '          exit "$code"\n', step)
+                self.assertIn(
+                    f'echo "::group::Seconds per module on this runner (the {table} table of '
+                    'scripts/ci-unittest-timings.json)"\n',
+                    step,
+                )
+                self.assertIn(
+                    'cat "$RUNNER_TEMP/timings.json" || true\n          echo "::endgroup::"\n          exit "$code"\n',
+                    step,
+                )
 
     def test_a_missing_or_broken_file_is_no_timings(self):
         tmp = tempfile.mkdtemp(prefix="ci-unittest-test-")
@@ -306,8 +346,14 @@ class Timings(unittest.TestCase):
         self.addCleanup(shutil.rmtree, tmp)
         path = os.path.join(tmp, "t.json")
         with open(path, "w", encoding="utf-8") as f:
-            json.dump({"full": {"ext/test_a": 1.0, "ext/test_pg": 0.1}, "database": {"ext/test_pg": 40.0},
-                       "stdlib": {"ext/test_a": 2.0}}, f)
+            json.dump(
+                {
+                    "full": {"ext/test_a": 1.0, "ext/test_pg": 0.1},
+                    "database": {"ext/test_pg": 40.0},
+                    "stdlib": {"ext/test_a": 2.0},
+                },
+                f,
+            )
         self.assertEqual(cu.load_timings(path, "database"), {"ext/test_a": 1.0, "ext/test_pg": 40.0})
         self.assertEqual(cu.load_timings(path, "full"), {"ext/test_a": 1.0, "ext/test_pg": 0.1})
         with mock.patch.dict(os.environ, {cu.DATABASE_ENV: "postgresql://x"}):
@@ -324,16 +370,27 @@ class Timings(unittest.TestCase):
         cu.write_timings(path, "stdlib", {"ext/test_b": 0.004, "ext/test_a": 1.26})
         cu.write_timings(path, "stdlib", {"ext/test_c": 3.0})
         with open(path, encoding="utf-8") as f:
-            self.assertEqual(json.load(f), {"full": {"ext/test_a": 12.3},
-                                            "stdlib": {"ext/test_a": 1.3, "ext/test_b": 0.1, "ext/test_c": 3.0}})
+            self.assertEqual(
+                json.load(f),
+                {"full": {"ext/test_a": 12.3}, "stdlib": {"ext/test_a": 1.3, "ext/test_b": 0.1, "ext/test_c": 3.0}},
+            )
 
 
 class Modules(unittest.TestCase):
     def test_the_modules_are_the_files_discovery_loads(self):
         tmp = tempfile.mkdtemp(prefix="ci-unittest-test-")
         self.addCleanup(shutil.rmtree, tmp)
-        for path in ("test_b.py", "test_a.py", "helper.py", "test-bad-name.py", "test_notes.txt",
-                     "pkg/__init__.py", "pkg/test_c.py", "pkg/test_a.py", "plain/test_d.py"):
+        for path in (
+            "test_b.py",
+            "test_a.py",
+            "helper.py",
+            "test-bad-name.py",
+            "test_notes.txt",
+            "pkg/__init__.py",
+            "pkg/test_c.py",
+            "pkg/test_a.py",
+            "plain/test_d.py",
+        ):
             os.makedirs(os.path.dirname(os.path.join(tmp, path)), exist_ok=True)
             with open(os.path.join(tmp, path), "w", encoding="utf-8") as f:
                 f.write("")
@@ -348,17 +405,26 @@ class CommandLine(unittest.TestCase):
         self.assertEqual(cu.parse_args([]).module_timeout, cu.MODULE_TIMEOUT)
 
     def test_a_bad_value_is_a_usage_error(self):
-        for argv in (["--jobs", "0"], ["--shard", "0/3"], ["--shard", "4/3"], ["--shard", "x"],
-                     ["--module-timeout", "0"], ["--suite", "nope"], ["extra"]):
+        for argv in (
+            ["--jobs", "0"],
+            ["--shard", "0/3"],
+            ["--shard", "4/3"],
+            ["--shard", "x"],
+            ["--module-timeout", "0"],
+            ["--suite", "nope"],
+            ["extra"],
+        ):
             with self.subTest(argv=argv), redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as raised:
                 cu.parse_args(argv)
             self.assertEqual(raised.exception.code, 2)
 
     def test_jobs_1_runs_each_suite_whole_and_more_jobs_run_workers(self):
-        with mock.patch.object(cu, "preflight", return_value=[]), \
-                mock.patch.object(cu, "run_serial", return_value=0) as serial, \
-                mock.patch.object(cu, "run_parallel", return_value=0) as parallel, \
-                mock.patch.object(cu, "cpu_count", return_value=6):
+        with (
+            mock.patch.object(cu, "preflight", return_value=[]),
+            mock.patch.object(cu, "run_serial", return_value=0) as serial,
+            mock.patch.object(cu, "run_parallel", return_value=0) as parallel,
+            mock.patch.object(cu, "cpu_count", return_value=6),
+        ):
             cu.main(["--jobs", "1"])
             self.assertEqual((serial.call_count, parallel.call_count), (1, 0))
             cu.main([])
@@ -368,7 +434,7 @@ class CommandLine(unittest.TestCase):
             self.assertEqual((serial.call_count, parallel.call_count), (1, 2))
 
 
-OK = '''
+OK = """
 import os
 import tempfile
 import unittest
@@ -384,35 +450,50 @@ class Ok(unittest.TestCase):
         self.assertEqual(os.environ["TMPDIR"], tmp)
         with open(os.path.join(tmp, "left-behind"), "w") as f:  # the runner removes the folder
             f.write(tmp)
-'''
+"""
 ALSO_OK = "import unittest\n\n\nclass Also(unittest.TestCase):\n    def test_two(self):\n        pass\n"
-FAILS = ("import unittest\n\n\nclass Bad(unittest.TestCase):\n    def test_bad(self):\n"
-         "        print('printed before failing')\n        self.assertEqual('left', 'right')\n")
-CRASHES = ("import os\nimport unittest\n\n\nclass Crash(unittest.TestCase):\n    def test_crash(self):\n"
-           "        os._exit(7)\n")
-HANGS = ("import time\nimport unittest\n\n\nclass Hang(unittest.TestCase):\n    def test_hang(self):\n"
-         "        time.sleep(120)\n")
-SKIPS = ("import unittest\n\n\nclass Skip(unittest.TestCase):\n"
-         "    @unittest.skip('needs hypothesis')\n    def test_allowed(self):\n        pass\n\n"
-         "    @unittest.skip('not in the mood')\n    def test_not_allowed(self):\n        pass\n")
-ALLOWED_SKIP = ("import unittest\n\n\nclass Skip(unittest.TestCase):\n"
-                "    @unittest.skip('needs hypothesis')\n    def test_allowed(self):\n        pass\n")
+FAILS = (
+    "import unittest\n\n\nclass Bad(unittest.TestCase):\n    def test_bad(self):\n"
+    "        print('printed before failing')\n        self.assertEqual('left', 'right')\n"
+)
+CRASHES = (
+    "import os\nimport unittest\n\n\nclass Crash(unittest.TestCase):\n    def test_crash(self):\n        os._exit(7)\n"
+)
+HANGS = (
+    "import time\nimport unittest\n\n\nclass Hang(unittest.TestCase):\n    def test_hang(self):\n"
+    "        time.sleep(120)\n"
+)
+SKIPS = (
+    "import unittest\n\n\nclass Skip(unittest.TestCase):\n"
+    "    @unittest.skip('needs hypothesis')\n    def test_allowed(self):\n        pass\n\n"
+    "    @unittest.skip('not in the mood')\n    def test_not_allowed(self):\n        pass\n"
+)
+ALLOWED_SKIP = (
+    "import unittest\n\n\nclass Skip(unittest.TestCase):\n"
+    "    @unittest.skip('needs hypothesis')\n    def test_allowed(self):\n        pass\n"
+)
 BROKEN_IMPORT = "import a_module_that_does_not_exist_anywhere\n"
 # A failure, an error and a class fixture's error, and then the process dies (or hangs) in a later test.
-FAILS_THEN = ("import os\nimport time\nimport unittest\n\n\n"
-              "class A(unittest.TestCase):\n    def test_1_bad(self):\n        self.assertEqual(1, 2, 'one is not two')\n\n"
-              "    def test_2_raises(self):\n        raise KeyError('lost')\n\n\n"
-              "class B(unittest.TestCase):\n    @classmethod\n    def setUpClass(cls):\n        raise RuntimeError('fixture')\n\n"
-              "    def test_3(self):\n        pass\n\n\n"
-              "class C(unittest.TestCase):\n    def test_4_ends(self):\n        %s\n")
+FAILS_THEN = (
+    "import os\nimport time\nimport unittest\n\n\n"
+    "class A(unittest.TestCase):\n    def test_1_bad(self):\n        self.assertEqual(1, 2, 'one is not two')\n\n"
+    "    def test_2_raises(self):\n        raise KeyError('lost')\n\n\n"
+    "class B(unittest.TestCase):\n    @classmethod\n    def setUpClass(cls):\n        raise RuntimeError('fixture')\n\n"
+    "    def test_3(self):\n        pass\n\n\n"
+    "class C(unittest.TestCase):\n    def test_4_ends(self):\n        %s\n"
+)
 # test_1 stops the run (as an interrupt does): test_2 is loaded and never starts.
-STOPS = ("import unittest\n\n\nclass Stop(unittest.TestCase):\n"
-         "    def test_1(self):\n        self._outcome.result.stop()\n\n    def test_2(self):\n        pass\n")
+STOPS = (
+    "import unittest\n\n\nclass Stop(unittest.TestCase):\n"
+    "    def test_1(self):\n        self._outcome.result.stop()\n\n    def test_2(self):\n        pass\n"
+)
 # One skip for the whole class, raised by its fixture: unittest starts none of its tests.
-CLASS_SKIP = ("import unittest\n\n\nclass Skipped(unittest.TestCase):\n    @classmethod\n    def setUpClass(cls):\n"
-              "        raise unittest.SkipTest('needs hypothesis')\n\n    def test_1(self):\n        pass\n\n"
-              "    def test_2(self):\n        pass\n")
-LEAKS = '''
+CLASS_SKIP = (
+    "import unittest\n\n\nclass Skipped(unittest.TestCase):\n    @classmethod\n    def setUpClass(cls):\n"
+    "        raise unittest.SkipTest('needs hypothesis')\n\n    def test_1(self):\n        pass\n\n"
+    "    def test_2(self):\n        pass\n"
+)
+LEAKS = """
 import threading
 import unittest
 
@@ -424,7 +505,7 @@ class Fixture(unittest.TestCase):
 
     def test_one(self):
         pass
-'''
+"""
 
 
 class Run(unittest.TestCase):
@@ -447,23 +528,33 @@ class Run(unittest.TestCase):
                 json.dump({"stdlib": timings}, f)
         out = io.StringIO()
         suite = (os.path.join(tmp, start) if start else tmp, tmp)
-        with mock.patch.object(cu, "SUITES", {"tmp": suite}), mock.patch.object(cu, "REQUIRED", {"tmp"}), \
-                redirect_stdout(out), redirect_stderr(io.StringIO()):
-            code = cu.run_parallel(False, "stdlib", jobs, timeout=timeout,
-                                   timings_path=os.path.join(tmp, "timings.json"), **kwargs)
+        with (
+            mock.patch.object(cu, "SUITES", {"tmp": suite}),
+            mock.patch.object(cu, "REQUIRED", {"tmp"}),
+            redirect_stdout(out),
+            redirect_stderr(io.StringIO()),
+        ):
+            code = cu.run_parallel(
+                False, "stdlib", jobs, timeout=timeout, timings_path=os.path.join(tmp, "timings.json"), **kwargs
+            )
         return code, out.getvalue()
 
     def test_a_long_module_runs_in_parts_in_two_workers_and_every_test_runs_once(self):
         tmp = tempfile.mkdtemp(prefix="ci-unittest-test-")
         self.addCleanup(shutil.rmtree, tmp)
-        source = ("import os\nimport unittest\n\n\nclass Five(unittest.TestCase):\n"
-                  "    @classmethod\n    def setUpClass(cls):\n        cls.ready = True\n\n"
-                  + "".join(f"    def test_{n}(self):\n        self.assertTrue(self.ready)\n"
-                            f"        open(os.path.join({tmp!r}, '{n}-' + str(os.getpid())), 'w').close()\n\n"
-                            for n in "abcde"))
+        source = (
+            "import os\nimport unittest\n\n\nclass Five(unittest.TestCase):\n"
+            "    @classmethod\n    def setUpClass(cls):\n        cls.ready = True\n\n"
+            + "".join(
+                f"    def test_{n}(self):\n        self.assertTrue(self.ready)\n"
+                f"        open(os.path.join({tmp!r}, '{n}-' + str(os.getpid())), 'w').close()\n\n"
+                for n in "abcde"
+            )
+        )
         path = os.path.join(tmp, "written.json")
-        code, out = self.run_parallel({"long": source}, timings={"tmp/test_cup_long": 1.5 * cu.SPLIT_SECONDS},
-                                      write_to=path)
+        code, out = self.run_parallel(
+            {"long": source}, timings={"tmp/test_cup_long": 1.5 * cu.SPLIT_SECONDS}, write_to=path
+        )
         self.assertEqual(code, 0, out)
         self.assertIn("1 of 1 modules in 2 workers", out)
         self.assertIn("worker 1/2: 1 modules, ran 3 in", out)  # tests a, c, e
@@ -472,17 +563,20 @@ class Run(unittest.TestCase):
         ran = sorted(name for name in os.listdir(tmp) if "-" in name)
         self.assertEqual([name[0] for name in ran], list("abcde"))  # each test once
         self.assertEqual(len({name[2:] for name in ran}), 2)  # in two processes
-        self.assertEqual({name[2:] for name in ran if name[0] in "ace"}.isdisjoint(
-            {name[2:] for name in ran if name[0] in "bd"}), True)
+        self.assertEqual(
+            {name[2:] for name in ran if name[0] in "ace"}.isdisjoint({name[2:] for name in ran if name[0] in "bd"}),
+            True,
+        )
         with open(path, encoding="utf-8") as f:  # one number for the module: the sum of its parts
             self.assertEqual(list(json.load(f)["stdlib"]), ["tmp/test_cup_long"])
 
     def test_a_worker_imports_from_the_working_directory_as_python_m_has_it(self):
         # The ext suite's layout: the tests in tests/, the modules they test in the working directory.
-        uses = ("import unittest\n\nimport cup_helper\n\n\nclass Uses(unittest.TestCase):\n"
-                "    def test_it(self):\n        self.assertEqual(cup_helper.VALUE, 7)\n")
-        code, out = self.run_parallel({"a": uses, "b": OK}, helpers={"cup_helper.py": "VALUE = 7\n"},
-                                      start="tests")
+        uses = (
+            "import unittest\n\nimport cup_helper\n\n\nclass Uses(unittest.TestCase):\n"
+            "    def test_it(self):\n        self.assertEqual(cup_helper.VALUE, 7)\n"
+        )
+        code, out = self.run_parallel({"a": uses, "b": OK}, helpers={"cup_helper.py": "VALUE = 7\n"}, start="tests")
         self.assertEqual(code, 0, out)
         self.assertIn(": ran 3, failures 0, errors 0", out)  # OK has two tests
 
@@ -523,8 +617,9 @@ class Run(unittest.TestCase):
         self.assertIn("CRASHED: the worker ended with exit status 7 in test_cup_b", out)
         self.assertIn("did not finish: test_cup_b", out)
         # The other worker's tests still count; the crashed worker's are lost, and the suite says why.
-        self.assertIn(": ran 2, failures 0, errors 0, skipped 0 (allowed 0, unexpected 0): "
-                      "FAIL (1 worker crashed)", out)
+        self.assertIn(
+            ": ran 2, failures 0, errors 0, skipped 0 (allowed 0, unexpected 0): FAIL (1 worker crashed)", out
+        )
 
     def test_a_crash_in_a_shared_worker_names_the_modules_it_never_reached(self):
         code, out = self.run_parallel({"a": CRASHES, "b": OK, "c": ALSO_OK}, jobs=1)
@@ -541,8 +636,10 @@ class Run(unittest.TestCase):
         self.assertIn("before that, ERROR: test_cup_b.A.test_2_raises\n", out)
         self.assertIn("KeyError: 'lost'", out)
         self.assertIn("before that, ERROR: setUpClass (test_cup_b.B)\n", out)
-        self.assertIn(": ran 2, failures 1, errors 2, skipped 0 (allowed 0, unexpected 0): "
-                      "FAIL (1 worker crashed; tests failed)", out)
+        self.assertIn(
+            ": ran 2, failures 1, errors 2, skipped 0 (allowed 0, unexpected 0): FAIL (1 worker crashed; tests failed)",
+            out,
+        )
 
     def test_what_failed_before_a_timeout_is_kept_too(self):
         code, out = self.run_parallel({"a": OK, "b": FAILS_THEN % "time.sleep(600)"}, timeout=3.0)
@@ -562,8 +659,9 @@ class Run(unittest.TestCase):
         code, out = self.run_parallel({"a": OK, "b": STOPS})
         self.assertEqual(code, 1, out)
         self.assertIn("ci-unittest: tmp: LOADED BUT NOT RUN: test_cup_b.Stop.test_2\n", out)
-        self.assertIn(": ran 3, failures 0, errors 0, skipped 0 (allowed 0, unexpected 0): "
-                      "FAIL (1 loaded tests did not run)", out)
+        self.assertIn(
+            ": ran 3, failures 0, errors 0, skipped 0 (allowed 0, unexpected 0): FAIL (1 loaded tests did not run)", out
+        )
 
     def test_one_skip_for_a_whole_class_accounts_for_its_tests(self):
         code, out = self.run_parallel({"a": OK, "b": CLASS_SKIP})
@@ -573,15 +671,22 @@ class Run(unittest.TestCase):
 
     def test_the_parts_of_a_module_must_add_up_to_the_module(self):
         done = {"status": "done"}
-        self.assertEqual(cu.part_gaps([dict(done, loaded={"m": [9, 5], "n": [2, 2]}), dict(done, loaded={"m": [9, 4]})],
-                                      True), [])
-        self.assertEqual(cu.part_gaps([dict(done, loaded={"m": [9, 5]}), dict(done, loaded={"m": [9, 3]})], True),
-                         ["m: discovery loads 9 tests, the workers ran parts of 8"])
-        self.assertEqual(cu.part_gaps([dict(done, loaded={"m": [9, 5]}), dict(done, loaded={"m": [8, 4]})], True),
-                         ["m: its workers loaded different numbers of tests (8, 9)"])
+        self.assertEqual(
+            cu.part_gaps([dict(done, loaded={"m": [9, 5], "n": [2, 2]}), dict(done, loaded={"m": [9, 4]})], True), []
+        )
+        self.assertEqual(
+            cu.part_gaps([dict(done, loaded={"m": [9, 5]}), dict(done, loaded={"m": [9, 3]})], True),
+            ["m: discovery loads 9 tests, the workers ran parts of 8"],
+        )
+        self.assertEqual(
+            cu.part_gaps([dict(done, loaded={"m": [9, 5]}), dict(done, loaded={"m": [8, 4]})], True),
+            ["m: its workers loaded different numbers of tests (8, 9)"],
+        )
         # One shard of several holds only some parts; a worker that did not finish reported nothing.
         self.assertEqual(cu.part_gaps([dict(done, loaded={"m": [9, 5]})], False), [])
-        self.assertEqual(cu.part_gaps([dict(done, loaded={"m": [9, 5]}), {"status": "crashed", "loaded": {}}], True), [])
+        self.assertEqual(
+            cu.part_gaps([dict(done, loaded={"m": [9, 5]}), {"status": "crashed", "loaded": {}}], True), []
+        )
 
     def test_a_worker_that_leaves_no_coverage_data_fails_the_run(self):
         tmp = tempfile.mkdtemp(prefix="ci-unittest-test-")
@@ -591,31 +696,44 @@ class Run(unittest.TestCase):
             code, out = self.run_parallel({"a": OK, "b": ALSO_OK})
         self.assertEqual(code, 1, out)
         self.assertIn("NO COVERAGE DATA: the worker finished but left no data file beside " + base, out)
-        self.assertIn(": ran 3, failures 0, errors 0, skipped 0 (allowed 0, unexpected 0): "
-                      "FAIL (2 workers left no coverage data)", out)
-        with mock.patch.object(cu, "coverage_base", return_value=base), \
-                mock.patch.object(cu, "coverage_data_left", return_value=True) as left:
+        self.assertIn(
+            ": ran 3, failures 0, errors 0, skipped 0 (allowed 0, unexpected 0): "
+            "FAIL (2 workers left no coverage data)",
+            out,
+        )
+        with (
+            mock.patch.object(cu, "coverage_base", return_value=base),
+            mock.patch.object(cu, "coverage_data_left", return_value=True) as left,
+        ):
             code, out = self.run_parallel({"a": OK, "b": ALSO_OK})
         self.assertEqual(code, 0, out)
         self.assertEqual([call.args[0] for call in left.call_args_list], [base, base])
         # A worker that crashed is reported as crashed, not as a missing data file.
-        with mock.patch.object(cu, "coverage_base", return_value=base), \
-                mock.patch.object(cu, "coverage_data_left", return_value=True):
+        with (
+            mock.patch.object(cu, "coverage_base", return_value=base),
+            mock.patch.object(cu, "coverage_data_left", return_value=True),
+        ):
             code, out = self.run_parallel({"a": CRASHES})
         self.assertIn("FAIL (1 worker crashed; no tests ran)", out)
 
     def test_which_file_a_measured_worker_must_leave(self):
         self.assertIsNone(cu.coverage_base({}))
         self.assertIsNone(cu.coverage_base({"COVERAGE_FILE": "/x/.coverage"}))  # not under coverage
-        self.assertEqual(cu.coverage_base({"COVERAGE_PROCESS_CONFIG": "[run]", "COVERAGE_FILE": "/x/.coverage"}),
-                         "/x/.coverage")
+        self.assertEqual(
+            cu.coverage_base({"COVERAGE_PROCESS_CONFIG": "[run]", "COVERAGE_FILE": "/x/.coverage"}), "/x/.coverage"
+        )
         self.assertEqual(cu.coverage_base({"COVERAGE_PROCESS_START": "pyproject.toml"}), os.path.abspath(".coverage"))
         tmp = tempfile.mkdtemp(prefix="ci-unittest-test-")
         self.addCleanup(shutil.rmtree, tmp)
         base = os.path.join(tmp, ".coverage")
         # The names coverage 7.17 writes (measured in the full leg's venv), and the older shape.
-        for name in (".coverage", ".coverage.Host-Name_local.pid1234.Xyc6S51x.HNQIp837rWOh", ".coverage.host.412.Xx",
-                     "other.host.pid41.Xx.y", ".coverage.host.pid5.5"):
+        for name in (
+            ".coverage",
+            ".coverage.Host-Name_local.pid1234.Xyc6S51x.HNQIp837rWOh",
+            ".coverage.host.412.Xx",
+            "other.host.pid41.Xx.y",
+            ".coverage.host.pid5.5",
+        ):
             open(os.path.join(tmp, name), "w").close()
         self.assertTrue(cu.coverage_data_left(base, 1234))
         self.assertTrue(cu.coverage_data_left(base, 412))
@@ -668,8 +786,12 @@ class Run(unittest.TestCase):
         ran = {}
         for i in (1, 2):
             out = io.StringIO()
-            with mock.patch.object(cu, "SUITES", {"one": (first, first), "two": (second, second)}), \
-                    mock.patch.object(cu, "REQUIRED", {"one", "two"}), redirect_stdout(out), redirect_stderr(io.StringIO()):
+            with (
+                mock.patch.object(cu, "SUITES", {"one": (first, first), "two": (second, second)}),
+                mock.patch.object(cu, "REQUIRED", {"one", "two"}),
+                redirect_stdout(out),
+                redirect_stderr(io.StringIO()),
+            ):
                 code = cu.run_parallel(False, "stdlib", 2, shard=(i, 2), timings_path=os.path.join(first, "none.json"))
             out = out.getvalue()
             self.assertEqual(code, 0, out)
@@ -695,12 +817,14 @@ class Run(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertIn("ci-unittest: stdlib leg: tmp/test_cup_b is in no shard", out)
         self.assertIn("stdlib leg: FAIL (the shards", out)
+
         def everywhere(units_, timings, bins, together=(), quiet=False):
             return [list(units_)] * bins
 
         with mock.patch.object(cu, "deal", everywhere):
-            self.assertEqual(cu.shard_gaps(all_units, {}, 2),
-                             ["tmp/test_cup_a is in 2 shards", "tmp/test_cup_b is in 2 shards"])
+            self.assertEqual(
+                cu.shard_gaps(all_units, {}, 2), ["tmp/test_cup_a is in 2 shards", "tmp/test_cup_b is in 2 shards"]
+            )
 
     def test_a_shard_runs_only_its_modules_and_the_shards_run_them_all(self):
         modules = {"a": OK, "b": ALSO_OK, "c": ALSO_OK.replace("Also", "Third")}
@@ -735,17 +859,22 @@ class Stopped(unittest.TestCase):
         self.addCleanup(shutil.rmtree, tmp)
         mark = os.path.join(tmp, "worker.pid")
         with open(os.path.join(tmp, "test_cup_waits.py"), "w", encoding="utf-8") as f:
-            f.write("import os\nimport time\nimport unittest\n\n\nclass Waits(unittest.TestCase):\n"
-                    f"    def test_waits(self):\n        open({mark!r}, 'w').write(str(os.getpid()))\n"
-                    "        time.sleep(120)\n")
+            f.write(
+                "import os\nimport time\nimport unittest\n\n\nclass Waits(unittest.TestCase):\n"
+                f"    def test_waits(self):\n        open({mark!r}, 'w').write(str(os.getpid()))\n"
+                "        time.sleep(120)\n"
+            )
         # A parent of its own: the same script, with the throwaway folder as its only suite.
-        code = ("import importlib.util, sys\n"
-                f"spec = importlib.util.spec_from_file_location('cu', {os.path.join(ROOT, 'scripts', 'ci-unittest.py')!r})\n"
-                "cu = importlib.util.module_from_spec(spec)\nspec.loader.exec_module(cu)\n"
-                f"cu.SUITES = {{'tmp': ({tmp!r}, {tmp!r})}}\ncu.REQUIRED = {{'tmp'}}\n"
-                f"sys.exit(cu.run_parallel(False, 'stdlib', 2, timings_path={os.path.join(tmp, 'none.json')!r}))\n")
-        parent = subprocess.Popen([sys.executable, "-B", "-c", code], stdout=subprocess.DEVNULL,
-                                  stderr=subprocess.DEVNULL)
+        code = (
+            "import importlib.util, sys\n"
+            f"spec = importlib.util.spec_from_file_location('cu', {os.path.join(ROOT, 'scripts', 'ci-unittest.py')!r})\n"
+            "cu = importlib.util.module_from_spec(spec)\nspec.loader.exec_module(cu)\n"
+            f"cu.SUITES = {{'tmp': ({tmp!r}, {tmp!r})}}\ncu.REQUIRED = {{'tmp'}}\n"
+            f"sys.exit(cu.run_parallel(False, 'stdlib', 2, timings_path={os.path.join(tmp, 'none.json')!r}))\n"
+        )
+        parent = subprocess.Popen(
+            [sys.executable, "-B", "-c", code], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+        )
         self.addCleanup(parent.wait)
         self.addCleanup(parent.kill)
         deadline = time.monotonic() + 30

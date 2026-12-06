@@ -50,16 +50,43 @@ LOGIN_WAIT_S = 30.0
 MODES = ("full", "key")
 # The modules upstream's main() configures with the Garmin client, in its order.
 UPSTREAM_MODULES = (
-    "activity_management", "health_wellness", "user_profile", "devices",
-    "gear_management", "weight_management", "challenges", "training", "workouts",
-    "data_management", "womens_health", "nutrition", "workout_builders", "courses",
-    "activity_analysis", "calendar_events",
+    "activity_management",
+    "health_wellness",
+    "user_profile",
+    "devices",
+    "gear_management",
+    "weight_management",
+    "challenges",
+    "training",
+    "workouts",
+    "data_management",
+    "womens_health",
+    "nutrition",
+    "workout_builders",
+    "courses",
+    "activity_analysis",
+    "calendar_events",
 )
 # Settings a server run may see; any other value the eval process has is removed for the run.
-_CLEARED_ENV = ("GARMIN_ENABLED_TOOLS", "GARMIN_DISABLED_TOOLS", "GARMIN_TOOL_PROFILE", "GARMIN_MCP_HTTP_TOKEN",
-                "GARMIN_PERSONAL_API_KEY", "GARMIN_PERSONAL_API_BASE_URL", "GARMIN_IS_CN", "GARMIN_KEY_TOKEN_CACHE",
-                "EDGE_CLIENT_IP_HEADER", "PUBLIC_URL", "RAILWAY_PUBLIC_DOMAIN", "OWNER_SECRET", "MCP_BEARER_TOKEN",
-                "AUTH_DB", "ALLOWED_REDIRECT_URIS", "GARMIN_EMAIL", "GARMIN_PASSWORD")
+_CLEARED_ENV = (
+    "GARMIN_ENABLED_TOOLS",
+    "GARMIN_DISABLED_TOOLS",
+    "GARMIN_TOOL_PROFILE",
+    "GARMIN_MCP_HTTP_TOKEN",
+    "GARMIN_PERSONAL_API_KEY",
+    "GARMIN_PERSONAL_API_BASE_URL",
+    "GARMIN_IS_CN",
+    "GARMIN_KEY_TOKEN_CACHE",
+    "EDGE_CLIENT_IP_HEADER",
+    "PUBLIC_URL",
+    "RAILWAY_PUBLIC_DOMAIN",
+    "OWNER_SECRET",
+    "MCP_BEARER_TOKEN",
+    "AUTH_DB",
+    "ALLOWED_REDIRECT_URIS",
+    "GARMIN_EMAIL",
+    "GARMIN_PASSWORD",
+)
 _QUIET_LOGGERS = ("mcp", "garmin_mcp", "garminconnect", "garmin_personal_api", "httpx", "anyio")
 
 _ONE_SERVER = threading.Lock()
@@ -88,9 +115,10 @@ def ext_modules():
     import tool_errors
     import weekly_status
 
-    return dataclasses.make_dataclass("Ext", ["launch", "key_mode", "status_common", "tool_errors",
-                                              "weekly_status", "server_instructions", "mcp2_compat"])(
-        launch, key_mode, status_common, tool_errors, weekly_status, server_instructions, mcp2_compat)
+    return dataclasses.make_dataclass(
+        "Ext",
+        ["launch", "key_mode", "status_common", "tool_errors", "weekly_status", "server_instructions", "mcp2_compat"],
+    )(launch, key_mode, status_common, tool_errors, weekly_status, server_instructions, mcp2_compat)
 
 
 def frozen_now(now, tz):
@@ -106,8 +134,10 @@ def clock_line(now, tz):
     moment = frozen_now(now, tz) if isinstance(now, str) else now.astimezone(ZoneInfo(tz))
     offset = moment.strftime("%z")
     offset = f"UTC{offset[:3]}:{offset[3:]}" if offset else "UTC"
-    return (f"Current date and time: {moment.strftime('%A')}, {moment.day} {moment.strftime('%B %Y')}, "
-            f"{moment.strftime('%H:%M')} ({tz}, {offset}).")
+    return (
+        f"Current date and time: {moment.strftime('%A')}, {moment.day} {moment.strftime('%B %Y')}, "
+        f"{moment.strftime('%H:%M')} ({tz}, {offset})."
+    )
 
 
 class _Loop:
@@ -139,7 +169,7 @@ class Server:
     def __init__(self, mcp_server, loop, log, mode, now, tz, timeout, elicit=None):
         self._server = mcp_server
         self._elicit = elicit
-        self.elicitations = []   # the confirmation forms the server asked the client (their messages)
+        self.elicitations = []  # the confirmation forms the server asked the client (their messages)
         self._loop = loop
         self._log = log
         self.mode = mode
@@ -151,11 +181,12 @@ class Server:
     async def _discover(self):
         from mcp.client import Client
 
-        async with Client(self._server, mode="auto") as client:   # the 2026 discover result names the instructions
+        async with Client(self._server, mode="auto") as client:  # the 2026 discover result names the instructions
             instructions = client.session.discover_result.instructions or ""
             listed = await client.list_tools()
-        tools = [{"name": t.name, "description": t.description or "", "input_schema": t.input_schema}
-                 for t in listed.tools]
+        tools = [
+            {"name": t.name, "description": t.description or "", "input_schema": t.input_schema} for t in listed.tools
+        ]
         return tools, instructions
 
     def _client(self):
@@ -197,8 +228,11 @@ class Server:
         parts = []
         for block in result.content or ():
             text = getattr(block, "text", None)
-            parts.append(text if getattr(block, "type", None) == "text" and isinstance(text, str)
-                         else f"[{getattr(block, 'type', 'unknown')} content]")
+            parts.append(
+                text
+                if getattr(block, "type", None) == "text" and isinstance(text, str)
+                else f"[{getattr(block, 'type', 'unknown')} content]"
+            )
         return ToolOutcome(text="\n".join(parts), is_error=bool(result.is_error))
 
     @property
@@ -238,15 +272,17 @@ def start_server(mode, state, now, tz, *, timeout=CALL_TIMEOUT_S, history="off",
     if plan not in plan_fixture.FIXTURES or (plan != "off" and mode != "full"):
         raise ValueError(f"plan must be one of {plan_fixture.FIXTURES} (memory in full mode only), got {plan!r}")
     if writes not in plan_fixture.WRITES_FIXTURES or (writes != "off" and plan != "memory"):
-        raise ValueError(f"writes must be one of {plan_fixture.WRITES_FIXTURES} (not off only with "
-                         f"plan='memory'), got {writes!r}")
+        raise ValueError(
+            f"writes must be one of {plan_fixture.WRITES_FIXTURES} (not off only with plan='memory'), got {writes!r}"
+        )
     moment = frozen_now(now, tz)
     if not _ONE_SERVER.acquire(blocking=False):
         raise RuntimeError("an eval server is already running in this process (one at a time)")
     try:
         with contextlib.ExitStack() as stack:
-            yield _start(stack, mode, state if state is not None else empty_state(), moment, tz, timeout, history,
-                         plan, writes)
+            yield _start(
+                stack, mode, state if state is not None else empty_state(), moment, tz, timeout, history, plan, writes
+            )
     finally:
         _ONE_SERVER.release()
 
@@ -258,8 +294,7 @@ def _start(stack, mode, state, moment, tz, timeout, history="off", plan="off", w
     from mcp.server.mcpserver import MCPServer
 
     keyed = mode == "key"
-    env = {"GARMIN_AUTH": mode, "GARMIN_MCP_TRANSPORT": "stdio", "GARMIN_MCP_STATELESS_HTTP": "false",
-           "REPORT_TZ": tz}
+    env = {"GARMIN_AUTH": mode, "GARMIN_MCP_TRANSPORT": "stdio", "GARMIN_MCP_STATELESS_HTTP": "false", "REPORT_TZ": tz}
     stack.enter_context(mock.patch.dict(os.environ, env))
     for name in _CLEARED_ENV:
         os.environ.pop(name, None)
@@ -283,15 +318,29 @@ def _start(stack, mode, state, moment, tz, timeout, history="off", plan="off", w
     store = plan_fixture.install(stack, ext.launch, writes, plan) if plan != "off" else None
 
     # Upstream's globals and launch's, restored when the server stops.
-    saved = (courses.register_tools, tool_annotations.READ_ONLY_TOOLS, tool_annotations.ADDITIVE_TOOLS,
-             tool_annotations.DESTRUCTIVE_TOOLS, tool_annotations.IDEMPOTENT_TOOLS, garmin_mcp.FastMCP,
-             garmin_mcp.init_api, tool_annotations.LOCAL_ONLY_TOOLS)
+    saved = (
+        courses.register_tools,
+        tool_annotations.READ_ONLY_TOOLS,
+        tool_annotations.ADDITIVE_TOOLS,
+        tool_annotations.DESTRUCTIVE_TOOLS,
+        tool_annotations.IDEMPOTENT_TOOLS,
+        garmin_mcp.FastMCP,
+        garmin_mcp.init_api,
+        tool_annotations.LOCAL_ONLY_TOOLS,
+    )
     clients = {name: getattr(getattr(garmin_mcp, name), "garmin_client", None) for name in UPSTREAM_MODULES}
 
     def restore():
-        (courses.register_tools, tool_annotations.READ_ONLY_TOOLS, tool_annotations.ADDITIVE_TOOLS,
-         tool_annotations.DESTRUCTIVE_TOOLS, tool_annotations.IDEMPOTENT_TOOLS, garmin_mcp.FastMCP,
-         garmin_mcp.init_api, tool_annotations.LOCAL_ONLY_TOOLS) = saved
+        (
+            courses.register_tools,
+            tool_annotations.READ_ONLY_TOOLS,
+            tool_annotations.ADDITIVE_TOOLS,
+            tool_annotations.DESTRUCTIVE_TOOLS,
+            tool_annotations.IDEMPOTENT_TOOLS,
+            garmin_mcp.FastMCP,
+            garmin_mcp.init_api,
+            tool_annotations.LOCAL_ONLY_TOOLS,
+        ) = saved
         for name, client in clients.items():
             getattr(garmin_mcp, name).garmin_client = client
         ext.launch._AUTH, ext.launch._KEY_MODE = None, False
@@ -312,8 +361,11 @@ def _start(stack, mode, state, moment, tz, timeout, history="off", plan="off", w
         else:
             start = garmin_mcp._PendingGarminClient.start
             client = fake_garmin.RecordingClient(fake_garmin.FakeGarmin(state), log)
-            boot.enter_context(mock.patch.object(garmin_mcp._PendingGarminClient, "start",
-                                                 lambda pending, login: start(pending, lambda: client)))
+            boot.enter_context(
+                mock.patch.object(
+                    garmin_mcp._PendingGarminClient, "start", lambda pending, login: start(pending, lambda: client)
+                )
+            )
         try:
             ext.launch.main([])
         finally:
@@ -325,12 +377,14 @@ def _start(stack, mode, state, moment, tz, timeout, history="off", plan="off", w
         while pending.login_state() == "pending" and time.monotonic() < deadline:
             time.sleep(0.01)
     if pending.login_state() != "ready" or len(served) != 1:
-        raise RuntimeError(f"the eval server did not start (login {pending.login_state()}, "
-                           f"{len(served)} server(s) built)")
+        raise RuntimeError(
+            f"the eval server did not start (login {pending.login_state()}, {len(served)} server(s) built)"
+        )
     loop = _Loop()
     stack.callback(loop.close)
-    srv = Server(served[0], loop, log, mode, moment, tz, timeout,
-                 elicit=plan_fixture.decline if writes == "declined" else None)
+    srv = Server(
+        served[0], loop, log, mode, moment, tz, timeout, elicit=plan_fixture.decline if writes == "declined" else None
+    )
     srv.plan_store = store  # type: ignore[attr-defined]  # the MemoryPlanStore of plan="memory" (tests move its clock), else None
     if writes == "committed":
         plan_fixture.seed(srv.call)
@@ -348,8 +402,12 @@ def _key_install(key_mode, state, log):
     def install(key, cache_file=None, **kwargs):
         import garmin_mcp
 
-        tokens = real_install(key, cache_file, authenticator=fake_garmin.FakeAuthenticator(time.time),
-                              http=fake_garmin.FakePersonalApiHttp(state, log.slot))
+        tokens = real_install(
+            key,
+            cache_file,
+            authenticator=fake_garmin.FakeAuthenticator(time.time),
+            http=fake_garmin.FakePersonalApiHttp(state, log.slot),
+        )
         key_login = garmin_mcp.init_api
 
         def init_api(email=None, password=None):

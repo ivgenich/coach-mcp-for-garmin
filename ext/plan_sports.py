@@ -21,9 +21,9 @@ from typing import Any, Dict, Mapping, Optional, Tuple
 @dataclasses.dataclass(frozen=True)
 class SportSpec:
     sport: str
-    unit: str    # "m" or "s"
-    slot: str    # its session-key slot
-    group: str   # hard-day spacing group: "land" (run, bike) or "water" (swim)
+    unit: str  # "m" or "s"
+    slot: str  # its session-key slot
+    group: str  # hard-day spacing group: "land" (run, bike) or "water" (swim)
 
 
 SPORTS: Dict[str, SportSpec] = {
@@ -37,8 +37,14 @@ SPORTS: Dict[str, SportSpec] = {
 SESSION_SLOTS: Tuple[str, ...] = ("run", "race", "b", "bike", "swim", "brick")
 
 # The sport a slot's sessions are; None: a race slot, whose sport is the race's own.
-SLOT_SPORT: Dict[str, Optional[str]] = {"run": "run", "race": None, "b": None, "bike": "bike", "swim": "swim",
-                                        "brick": "run"}
+SLOT_SPORT: Dict[str, Optional[str]] = {
+    "run": "run",
+    "race": None,
+    "b": None,
+    "bike": "bike",
+    "swim": "swim",
+    "brick": "run",
+}
 
 
 def spec(sport: str) -> SportSpec:
@@ -80,8 +86,15 @@ def session_sport(session: Mapping[str, Any], slot: Optional[str] = None, *, by_
 
 # The sport each B race kind (plan_engine.B_RACE_KINDS) is raced in, "tri" for a triathlon. A stored B race session
 # (role b_race, slot "b") carries no "sport": the engine stores its kind in "structure".
-B_RACE_KIND_SPORT: Dict[str, str] = {"run": "run", "bike": "bike", "swim": "swim", "tri_full": "tri",
-                                     "tri_half": "tri", "tri_olympic": "tri", "tri_sprint": "tri"}
+B_RACE_KIND_SPORT: Dict[str, str] = {
+    "run": "run",
+    "bike": "bike",
+    "swim": "swim",
+    "tri_full": "tri",
+    "tri_half": "tri",
+    "tri_olympic": "tri",
+    "tri_sprint": "tri",
+}
 
 
 def b_race_sport(session: Mapping[str, Any]) -> str:

@@ -50,16 +50,24 @@ class StoreContract:
         raise NotImplementedError
 
     def test_meta_keys_are_history_stores(self):
-        self.assertEqual((ps.META_SALT, ps.META_ACCOUNT, ps.META_MISMATCH),
-                         (hs.META_SALT, hs.META_ACCOUNT, hs.META_MISMATCH))
+        self.assertEqual(
+            (ps.META_SALT, ps.META_ACCOUNT, ps.META_MISMATCH), (hs.META_SALT, hs.META_ACCOUNT, hs.META_MISMATCH)
+        )
 
     def setUp(self):
         self.store = self.make()
         self.fp = self.store.account_fp("123456")
 
     def save(self, plan_id=None, content="a", fp=None, race=RACE):
-        return self.store.save_preview(fp or self.fp, plan_id, race, 1, {"race_date": race.isoformat()},
-                                       {"weeks": [], "content": content}, h(content))
+        return self.store.save_preview(
+            fp or self.fp,
+            plan_id,
+            race,
+            1,
+            {"race_date": race.isoformat()},
+            {"weeks": [], "content": content},
+            h(content),
+        )
 
     def test_fingerprint_is_stable_and_one_way(self):
         self.assertRegex(self.fp, r"^[0-9a-f]{64}$")
@@ -89,14 +97,18 @@ class StoreContract:
         # (no new version), and a later basis never replaces it
         pid, _, _ = self.save()
         body = {"weeks": [], "content": "a", "basis": {"km0_m": 40000.0}}
-        self.assertEqual(self.store.save_preview(self.fp, pid, RACE, 1, {"race_date": RACE.isoformat()}, body,
-                                                 h("a")), (pid, 1, False))
+        self.assertEqual(
+            self.store.save_preview(self.fp, pid, RACE, 1, {"race_date": RACE.isoformat()}, body, h("a")),
+            (pid, 1, False),
+        )
         row = self.store.get_plan(self.fp, pid)["version_row"]
         self.assertEqual(row["body"]["basis"], {"km0_m": 40000.0})
         self.assertEqual((row["body"]["content"], row["content_hash"]), ("a", h("a")))
         body["basis"] = {"km0_m": 1.0}
-        self.assertEqual(self.store.save_preview(self.fp, pid, RACE, 1, {"race_date": RACE.isoformat()}, body,
-                                                 h("a")), (pid, 1, False))
+        self.assertEqual(
+            self.store.save_preview(self.fp, pid, RACE, 1, {"race_date": RACE.isoformat()}, body, h("a")),
+            (pid, 1, False),
+        )
         self.assertEqual(self.store.get_plan(self.fp, pid)["version_row"]["body"]["basis"], {"km0_m": 40000.0})
 
     def test_same_content_keeps_the_draft_alive(self):
@@ -145,14 +157,16 @@ class StoreContract:
         self.assertIsNone(self.store.get_plan(self.fp, "f" * 32))
 
     def test_values_are_checked_before_any_sql(self):
-        for args in (("short", None, RACE, 1, {}, {}, h("a")),
-                     (self.fp, "not-hex", RACE, 1, {}, {}, h("a")),
-                     (self.fp, None, "2027-03-05", 1, {}, {}, h("a")),
-                     (self.fp, None, RACE, 0, {}, {}, h("a")),
-                     (self.fp, None, RACE, True, {}, {}, h("a")),
-                     (self.fp, None, RACE, 1, [], {}, h("a")),
-                     (self.fp, None, RACE, 1, {}, {"x": float("nan")}, h("a")),
-                     (self.fp, None, RACE, 1, {}, {}, "abc")):
+        for args in (
+            ("short", None, RACE, 1, {}, {}, h("a")),
+            (self.fp, "not-hex", RACE, 1, {}, {}, h("a")),
+            (self.fp, None, "2027-03-05", 1, {}, {}, h("a")),
+            (self.fp, None, RACE, 0, {}, {}, h("a")),
+            (self.fp, None, RACE, True, {}, {}, h("a")),
+            (self.fp, None, RACE, 1, [], {}, h("a")),
+            (self.fp, None, RACE, 1, {}, {"x": float("nan")}, h("a")),
+            (self.fp, None, RACE, 1, {}, {}, "abc"),
+        ):
             with self.subTest(args=str(args)[:60]):
                 with self.assertRaises(ValueError) as cm:
                     self.store.save_preview(*args)
@@ -183,16 +197,22 @@ class StoreContract:
     # --- Stage 3: tracking links and feedback ---
 
     def link(self, key="20261202-run", day=dt.date(2026, 12, 1), status="done", activity=101, role="easy"):
-        return {"workout_key": key, "date_local": day, "role": role, "dto_hash": h(key),
-                "linked_activity_id": activity, "link_status": status}
+        return {
+            "workout_key": key,
+            "date_local": day,
+            "role": role,
+            "dto_hash": h(key),
+            "linked_activity_id": activity,
+            "link_status": status,
+        }
 
     def test_tracked_plan_is_the_accounts_active_plan(self):
         self.assertIsNone(self.store.tracked_plan(self.fp))
         first, _, _ = self.save(content="x")
         other = self.store.account_fp("654321")
         foreign, _, _ = self.save(content="y", fp=other)
-        self.assertIsNone(self.store.tracked_plan(self.fp))          # a draft is never tracked
-        self.assertEqual(self.store.get_plan(self.fp)["plan_id"], first)   # plan_get still gives it
+        self.assertIsNone(self.store.tracked_plan(self.fp))  # a draft is never tracked
+        self.assertEqual(self.store.get_plan(self.fp)["plan_id"], first)  # plan_get still gives it
         self.store.move_plan(first, "active")
         self.store.move_plan(foreign, "active")
         self.assertEqual(self.store.tracked_plan(self.fp)["plan_id"], first)
@@ -204,27 +224,45 @@ class StoreContract:
     def test_links_are_upserted_as_local_rows(self):
         pid, _, _ = self.save()
         self.assertEqual(self.store.links(pid), [])
-        self.assertEqual(self.store.save_links(pid, 1, [self.link(), self.link("20300220-run", dt.date(2026, 12, 6),
-                                                                              "missed", None, "long")]), 2)
+        self.assertEqual(
+            self.store.save_links(
+                pid, 1, [self.link(), self.link("20300220-run", dt.date(2026, 12, 6), "missed", None, "long")]
+            ),
+            2,
+        )
         rows = {r["workout_key"]: r for r in self.store.links(pid)}
         self.assertEqual(rows["20261202-run"]["state"], ps.LOCAL_STATE)
-        self.assertEqual((rows["20261202-run"]["link_status"], rows["20261202-run"]["linked_activity_id"]), ("done", 101))
+        self.assertEqual(
+            (rows["20261202-run"]["link_status"], rows["20261202-run"]["linked_activity_id"]), ("done", 101)
+        )
         self.assertIsNone(rows["20261202-run"]["garmin_workout_id"])
         self.assertIsNotNone(rows["20261202-run"]["link_checked_at"])
         self.assertEqual(rows["20300220-run"]["link_status"], "missed")
         self.store.save_links(pid, 2, [self.link(day=dt.date(2026, 12, 2), status="partial_late", activity=102)])
         rows = {r["workout_key"]: r for r in self.store.links(pid)}
-        self.assertEqual((rows["20261202-run"]["link_status"], rows["20261202-run"]["linked_activity_id"],
-                          rows["20261202-run"]["date_local"], rows["20261202-run"]["version"]),
-                         ("partial_late", 102, dt.date(2026, 12, 2), 2))
+        self.assertEqual(
+            (
+                rows["20261202-run"]["link_status"],
+                rows["20261202-run"]["linked_activity_id"],
+                rows["20261202-run"]["date_local"],
+                rows["20261202-run"]["version"],
+            ),
+            ("partial_late", 102, dt.date(2026, 12, 2), 2),
+        )
         self.assertEqual(self.store.live_workouts(), 0)
         self.assertEqual(len(self.store.workouts(pid)), 2)
 
     def test_link_values_are_checked_before_any_sql(self):
         pid, _, _ = self.save()
-        bad = [dict(workout_key="x; drop"), dict(date_local="2026-12-01"), dict(role="Easy run"),
-               dict(dto_hash="nothex"), dict(linked_activity_id=-1), dict(linked_activity_id=True),
-               dict(link_status="great")]
+        bad = [
+            dict(workout_key="x; drop"),
+            dict(date_local="2026-12-01"),
+            dict(role="Easy run"),
+            dict(dto_hash="nothex"),
+            dict(linked_activity_id=-1),
+            dict(linked_activity_id=True),
+            dict(link_status="great"),
+        ]
         for change in bad:
             with self.subTest(change=change):
                 with self.assertRaises(ValueError) as cm:
@@ -242,11 +280,18 @@ class StoreContract:
         self.assertFalse(self.store.save_feedback(pid, "20261202-run", 6, 3, "calf", True))
         self.assertTrue(self.store.save_feedback(pid, "20261203-run", 7, 0, "none", False))
         rows = self.store.feedback(pid)
-        self.assertEqual([(r["workout_key"], r["rpe"], r["pain"], r["pain_location"], r["sharp"]) for r in rows],
-                         [("20261202-run", 6, 3, "calf", True), ("20261203-run", 7, 0, "none", False)])
-        for args in (("20261202-run", 0, 0, "none", False), ("20261202-run", 5, 11, "none", False),
-                     ("20261202-run", 5, 1, "left knee", False), ("20261202-run", 5, 1, "knee", "yes"),
-                     ("bad key", 5, 0, "none", False), ("20261202-run", True, 0, "none", False)):
+        self.assertEqual(
+            [(r["workout_key"], r["rpe"], r["pain"], r["pain_location"], r["sharp"]) for r in rows],
+            [("20261202-run", 6, 3, "calf", True), ("20261203-run", 7, 0, "none", False)],
+        )
+        for args in (
+            ("20261202-run", 0, 0, "none", False),
+            ("20261202-run", 5, 11, "none", False),
+            ("20261202-run", 5, 1, "left knee", False),
+            ("20261202-run", 5, 1, "knee", "yes"),
+            ("bad key", 5, 0, "none", False),
+            ("20261202-run", True, 0, "none", False),
+        ):
             with self.subTest(args=args):
                 with self.assertRaises(ValueError) as cm:
                     self.store.save_feedback(pid, *args)
@@ -254,20 +299,52 @@ class StoreContract:
         with self.assertRaises(ps.PlanNotFound):
             self.store.save_feedback("a" * 32, "20261202-run", 4, 0, "none", False)
 
-
     def test_a_preview_of_an_active_plan_is_a_proposal(self):
         # 1.1.1: adopt=False on an active plan stores the version without moving current_version; the same
         # content again stores nothing; adopt_version makes it current; an accepted change (adopt=True) moves it
         pid, v1, _ = self.save(content="a")
         self.store.move_plan(pid, "active")
-        self.assertEqual(self.store.save_preview(self.fp, pid, RACE, 1, {"race_date": RACE.isoformat()},
-                                                 {"weeks": [], "content": "b"}, h("b"), adopt=False), (pid, 2, True))
+        self.assertEqual(
+            self.store.save_preview(
+                self.fp,
+                pid,
+                RACE,
+                1,
+                {"race_date": RACE.isoformat()},
+                {"weeks": [], "content": "b"},
+                h("b"),
+                adopt=False,
+            ),
+            (pid, 2, True),
+        )
         row = self.store.get_plan(self.fp, pid)
         self.assertEqual((row["current_version"], row["latest_version"], row["version_row"]["version"]), (1, 2, 1))
-        self.assertEqual(self.store.save_preview(self.fp, pid, RACE, 1, {"race_date": RACE.isoformat()},
-                                                 {"weeks": [], "content": "b"}, h("b"), adopt=False), (pid, 2, False))
-        self.assertEqual(self.store.save_preview(self.fp, pid, RACE, 1, {"race_date": RACE.isoformat()},
-                                                 {"weeks": [], "content": "a"}, h("a"), adopt=False), (pid, 1, False))
+        self.assertEqual(
+            self.store.save_preview(
+                self.fp,
+                pid,
+                RACE,
+                1,
+                {"race_date": RACE.isoformat()},
+                {"weeks": [], "content": "b"},
+                h("b"),
+                adopt=False,
+            ),
+            (pid, 2, False),
+        )
+        self.assertEqual(
+            self.store.save_preview(
+                self.fp,
+                pid,
+                RACE,
+                1,
+                {"race_date": RACE.isoformat()},
+                {"weeks": [], "content": "a"},
+                h("a"),
+                adopt=False,
+            ),
+            (pid, 1, False),
+        )
         self.assertEqual(self.store.tracked_plan(self.fp)["current_version"], 1)
         self.assertFalse(self.store.adopt_version(pid, 1))
         self.assertTrue(self.store.adopt_version(pid, 2))
@@ -276,19 +353,36 @@ class StoreContract:
         self.assertEqual((row["current_version"], row["latest_version"], row["version_row"]["version"]), (2, 2, 2))
         with self.assertRaises(ps.PlanNotFound):
             self.store.adopt_version(pid, 9)
-        self.assertEqual(self.save(pid, content="c")[1:], (3, True))   # adopt=True (an accepted change)
+        self.assertEqual(self.save(pid, content="c")[1:], (3, True))  # adopt=True (an accepted change)
         self.assertEqual(self.store.get_plan(self.fp, pid)["current_version"], 3)
         # a draft's preview is current at once, adopt or not; adopt_version leaves a draft alone
         draft, _v, _c = self.save(content="d")
-        self.assertEqual(self.store.save_preview(self.fp, draft, RACE, 1, {"race_date": RACE.isoformat()},
-                                                 {"weeks": [], "content": "e"}, h("e"), adopt=False), (draft, 2, True))
+        self.assertEqual(
+            self.store.save_preview(
+                self.fp,
+                draft,
+                RACE,
+                1,
+                {"race_date": RACE.isoformat()},
+                {"weeks": [], "content": "e"},
+                h("e"),
+                adopt=False,
+            ),
+            (draft, 2, True),
+        )
         self.assertEqual(self.store.get_plan(self.fp, draft)["current_version"], 2)
 
     def test_feedback_on_every_sports_key(self):
         # v4: a ride, a swim and a brick run take feedback like a run, with the swim and bike pain locations
         pid, _, _ = self.save()
-        for key, loc in (("20261202-bike", "neck"), ("20261203-swim", "shoulder"), ("20261202-brick", "calf"),
-                         ("20261204-swim", "upper_back"), ("20261205-bike", "wrist"), ("20261206-swim", "elbow")):
+        for key, loc in (
+            ("20261202-bike", "neck"),
+            ("20261203-swim", "shoulder"),
+            ("20261202-brick", "calf"),
+            ("20261204-swim", "upper_back"),
+            ("20261205-bike", "wrist"),
+            ("20261206-swim", "elbow"),
+        ):
             with self.subTest(key=key):
                 self.assertTrue(self.store.save_feedback(pid, key, 5, 2, loc, False))
         self.assertEqual(len(self.store.feedback(pid)), 6)
@@ -299,14 +393,21 @@ class StoreContract:
         def body(sessions):
             return {"weeks": [{"sessions": [{"key": k, "date": d} for k, d in sessions]}]}
 
-        ok = body([("20261202-bike", "2026-12-02"), ("20261202-brick", "2026-12-02"),
-                   ("20261203-swim", "2026-12-03"), ("20261203-run", "2026-12-03")])
+        ok = body(
+            [
+                ("20261202-bike", "2026-12-02"),
+                ("20261202-brick", "2026-12-02"),
+                ("20261203-swim", "2026-12-03"),
+                ("20261203-run", "2026-12-03"),
+            ]
+        )
         pid, version, changed = self.store.save_preview(self.fp, None, RACE, 4, {}, ok, h("multi"))
         self.assertEqual((version, changed), (1, True))
-        for sessions in ([("20261202-bike", "2026-12-02"), ("20261202-brick", "2026-12-02"),
-                          ("20261202-swim", "2026-12-02")],
-                         [("20261202-run", "2026-12-02"), ("20261202-brick", "2026-12-02")],
-                         [("20261202-swim", "2026-12-02"), ("20261202-swim", "2026-12-02")]):
+        for sessions in (
+            [("20261202-bike", "2026-12-02"), ("20261202-brick", "2026-12-02"), ("20261202-swim", "2026-12-02")],
+            [("20261202-run", "2026-12-02"), ("20261202-brick", "2026-12-02")],
+            [("20261202-swim", "2026-12-02"), ("20261202-swim", "2026-12-02")],
+        ):
             with self.subTest(sessions=sessions):
                 with self.assertRaisesRegex(ValueError, r"^plans: a day holds too many sessions \(2026-12-02: "):
                     self.store.save_preview(self.fp, pid, RACE, 4, {}, body(sessions), h(str(sessions)))
@@ -325,14 +426,14 @@ class StoreContract:
         self.assertEqual(row(), (8, 5, "knee", True))
         self.assertFalse(self.store.save_feedback(pid, "20261202-run", sharp=False))
         self.assertEqual(row(), (8, 5, "knee", False))
-        self.assertFalse(self.store.save_feedback(pid, "20261202-run", pain=0))   # pain 0 clears the location
+        self.assertFalse(self.store.save_feedback(pid, "20261202-run", pain=0))  # pain 0 clears the location
         self.assertEqual(row(), (8, 0, "none", False))
-        for kw in ({}, {"pain": 2}, {"pain_location": "calf"}, {"sharp": True}):   # not a whole record
+        for kw in ({}, {"pain": 2}, {"pain_location": "calf"}, {"sharp": True}):  # not a whole record
             with self.subTest(kw=kw):
                 with self.assertRaises(ps.FeedbackError):
                     self.store.save_feedback(pid, "20261202-run", **kw)
         self.assertEqual(row(), (8, 0, "none", False))
-        with self.assertRaises(ps.FeedbackError):   # a first record needs rpe
+        with self.assertRaises(ps.FeedbackError):  # a first record needs rpe
             self.store.save_feedback(pid, "20261203-run", pain=2, pain_location="calf")
         self.assertEqual(len(self.store.feedback(pid)), 1)
 
@@ -373,23 +474,40 @@ class WriteContract(StoreContract):
         self.store.finish_token(token, "done", {"status": "done", "written": [{"key": "20261202-run"}]})
         self.assertFalse(self.store.claim_token(token))
         row = self.store.token_row(token, pid, "commit")
-        self.assertEqual((row["status"], row["result"]), ("done", {"status": "done",
-                                                                  "written": [{"key": "20261202-run"}]}))
+        self.assertEqual(
+            (row["status"], row["result"]), ("done", {"status": "done", "written": [{"key": "20261202-run"}]})
+        )
 
     def test_workout_rows_of_every_slot(self):
         # v4: a ride, a swim and a brick run are stored rows like a run (the sport is read from the key)
         pid, version, _ = self.save()
         keys = ["20261202-bike", "20261202-brick", "20261203-swim", "20261203-run", "20261204-bike~abcdef01-2"]
         for key in keys:
-            self.store.put_workout(pid, {"workout_key": key, "version": version, "date_local": dt.date(2026, 12, 2),
-                                         "role": "easy", "dto_hash": h(key), "state": "scheduled",
-                                         "garmin_workout_id": 100 + len(key), "garmin_schedule_id": None})
+            self.store.put_workout(
+                pid,
+                {
+                    "workout_key": key,
+                    "version": version,
+                    "date_local": dt.date(2026, 12, 2),
+                    "role": "easy",
+                    "dto_hash": h(key),
+                    "state": "scheduled",
+                    "garmin_workout_id": 100 + len(key),
+                    "garmin_schedule_id": None,
+                },
+            )
         self.assertEqual(sorted(r["workout_key"] for r in self.store.write_rows(pid)), sorted(keys))
 
     def test_workout_rows_and_plan_moves(self):
         pid, version, _ = self.save()
-        row = {"workout_key": "20261202-run", "version": version, "date_local": dt.date(2026, 12, 2), "role": "easy",
-               "dto_hash": h("dto"), "state": "pending"}
+        row = {
+            "workout_key": "20261202-run",
+            "version": version,
+            "date_local": dt.date(2026, 12, 2),
+            "role": "easy",
+            "dto_hash": h("dto"),
+            "state": "pending",
+        }
         self.store.put_workout(pid, row)
         self.store.put_workout(pid, {**row, "state": "scheduled", "garmin_workout_id": 11, "garmin_schedule_id": 12})
         self.store.put_workout(pid, {**row, "workout_key": "20261202-run~abcdef01", "state": "deleted"})
@@ -417,9 +535,9 @@ class WriteContract(StoreContract):
         self.store.move_plan(old, "active")
         new, _, _ = self.save(content="y")
         with self.assertRaises(ps.PlanConflict):
-            self.store.move_plan(new, "active")                    # no day: the plain check
+            self.store.move_plan(new, "active")  # no day: the plain check
         with self.assertRaises(ps.PlanConflict):
-            self.store.move_plan(new, "active", today=race)        # race day itself: not passed yet
+            self.store.move_plan(new, "active", today=race)  # race day itself: not passed yet
         self.store.move_plan(new, "active", today=race + dt.timedelta(days=1))
         ended = self.store.get_plan(self.fp, old)
         self.assertEqual(ended["status"], "finished")
@@ -433,10 +551,10 @@ class WriteContract(StoreContract):
         self.assertEqual(self.store.finish_past(RACE + dt.timedelta(days=1)), 0)
         # Kept 392 days after it ended, then dropped with its rows.
         ended_at = self.store.get_plan(self.fp, old)["ended_at"]
-        self.assertEqual(self.store.retention(ended_at + dt.timedelta(days=ps.ENDED_DAYS) - dt.timedelta(hours=1))
-                         ["plans"], 0)
-        self.assertGreaterEqual(self.store.retention(ended_at + dt.timedelta(days=ps.ENDED_DAYS, hours=1))["plans"],
-                                1)
+        self.assertEqual(
+            self.store.retention(ended_at + dt.timedelta(days=ps.ENDED_DAYS) - dt.timedelta(hours=1))["plans"], 0
+        )
+        self.assertGreaterEqual(self.store.retention(ended_at + dt.timedelta(days=ps.ENDED_DAYS, hours=1))["plans"], 1)
         self.assertIsNone(self.store.get_plan(self.fp, old))
 
     def test_a_finished_plan_is_a_draft_again_only_with_reopen_since(self):
@@ -450,8 +568,16 @@ class WriteContract(StoreContract):
 
         def again(since=None, plan_id=pid):
             later = end + dt.timedelta(days=84)
-            return self.store.save_preview(self.fp, plan_id, later, 1, {"race_date": later.isoformat()},
-                                           {"weeks": [], "content": "y"}, h("y"), reopen_since=since)
+            return self.store.save_preview(
+                self.fp,
+                plan_id,
+                later,
+                1,
+                {"race_date": later.isoformat()},
+                {"weeks": [], "content": "y"},
+                h("y"),
+                reopen_since=since,
+            )
 
         with self.assertRaises(ps.PlanNotFound):
             again()
@@ -462,9 +588,11 @@ class WriteContract(StoreContract):
             again("2026-11-01")
         self.assertEqual(again(end), (pid, 2, True))
         row = self.store.get_plan(self.fp, pid)
-        self.assertEqual((row["status"], row["current_version"], row["ended_at"], row["race_date"]),
-                         ("draft", 2, None, end + dt.timedelta(days=84)))
-        self.store.move_plan(pid, "active")   # and it starts again like any draft
+        self.assertEqual(
+            (row["status"], row["current_version"], row["ended_at"], row["race_date"]),
+            ("draft", 2, None, end + dt.timedelta(days=84)),
+        )
+        self.store.move_plan(pid, "active")  # and it starts again like any draft
         self.assertEqual(self.store.get_plan(self.fp, pid)["status"], "active")
         gone, _, _ = self.save(content="z", race=end)
         self.store.move_plan(gone, "cancelled")
@@ -489,16 +617,27 @@ class WriteContract(StoreContract):
     def test_live_workouts_from_a_day_counts_what_cleanup_deletes(self):
         pid, version, _ = self.save()
         day = dt.date(2026, 12, 2)
-        for key, state, wid, when in (("20261202-run", "scheduled", 11, day),
-                                      ("20261205-run", "scheduled", 12, day - dt.timedelta(days=1)),   # past
-                                      ("20300213-run", "unscheduled", 13, day),
-                                      ("20300214-run", "deleted", 14, day),
-                                      ("20300215-run", "unknown", None, day),                         # no id
-                                      ("20300216-run", "scheduled", 16, day),                         # linked
-                                      ("20261202-run~abcdef01-2", "scheduled", 15, day)):
-            self.store.put_workout(pid, {"workout_key": key, "version": version, "date_local": when,
-                                         "role": "easy", "dto_hash": h(key), "state": state,
-                                         "garmin_workout_id": wid})
+        for key, state, wid, when in (
+            ("20261202-run", "scheduled", 11, day),
+            ("20261205-run", "scheduled", 12, day - dt.timedelta(days=1)),  # past
+            ("20300213-run", "unscheduled", 13, day),
+            ("20300214-run", "deleted", 14, day),
+            ("20300215-run", "unknown", None, day),  # no id
+            ("20300216-run", "scheduled", 16, day),  # linked
+            ("20261202-run~abcdef01-2", "scheduled", 15, day),
+        ):
+            self.store.put_workout(
+                pid,
+                {
+                    "workout_key": key,
+                    "version": version,
+                    "date_local": when,
+                    "role": "easy",
+                    "dto_hash": h(key),
+                    "state": state,
+                    "garmin_workout_id": wid,
+                },
+            )
         self.store.save_links(pid, version, [self.link(key="20300216-run", day=day, activity=77)])
         self.assertEqual(self.store.live_workouts(on_or_after=day), 3)
         self.assertEqual(self.store.live_workouts(on_or_after=day + dt.timedelta(days=1)), 0)
@@ -511,54 +650,81 @@ class WriteContract(StoreContract):
         self.store.move_plan(active, "active")
         self.save(content="z")
         self.assertEqual(self.store.tracked_plan(self.fp)["plan_id"], active)
-        self.store.move_plan(active, "cancelled")                     # the drafts left are not tracked
+        self.store.move_plan(active, "cancelled")  # the drafts left are not tracked
         self.assertIsNone(self.store.tracked_plan(self.fp))
 
     def test_a_garmin_row_keeps_its_state_and_date(self):
         pid, _, _ = self.save()
-        self.store.put_workout(pid, {"workout_key": "20261202-run", "version": 1, "date_local": dt.date(2026, 12, 1),
-                                     "role": "easy", "dto_hash": h("dto"), "state": "scheduled",
-                                     "garmin_workout_id": 9001})
+        self.store.put_workout(
+            pid,
+            {
+                "workout_key": "20261202-run",
+                "version": 1,
+                "date_local": dt.date(2026, 12, 1),
+                "role": "easy",
+                "dto_hash": h("dto"),
+                "state": "scheduled",
+                "garmin_workout_id": 9001,
+            },
+        )
         self.store.save_links(pid, 2, [self.link(day=dt.date(2026, 12, 3))])
         row = self.store.links(pid)[0]
-        self.assertEqual((row["state"], row["date_local"], row["version"], row["link_status"],
-                          row["garmin_workout_id"]), ("scheduled", dt.date(2026, 12, 1), 1, "done", 9001))
+        self.assertEqual(
+            (row["state"], row["date_local"], row["version"], row["link_status"], row["garmin_workout_id"]),
+            ("scheduled", dt.date(2026, 12, 1), 1, "done", 9001),
+        )
         self.assertEqual(self.store.live_workouts(), 1)
 
     def test_a_commit_takes_over_a_local_row_and_keeps_its_link(self):
         pid, _, _ = self.save()
         self.store.save_links(pid, 1, [self.link(status="done_early", activity=55)])
-        self.store.put_workout(pid, {"workout_key": "20261202-run", "version": 2, "date_local": dt.date(2026, 12, 2),
-                                     "role": "easy", "dto_hash": h("dto"), "state": "pending"})
+        self.store.put_workout(
+            pid,
+            {
+                "workout_key": "20261202-run",
+                "version": 2,
+                "date_local": dt.date(2026, 12, 2),
+                "role": "easy",
+                "dto_hash": h("dto"),
+                "state": "pending",
+            },
+        )
         row = self.store.write_rows(pid)[0]
-        self.assertEqual((row["state"], row["version"], row["date_local"], row["link_status"],
-                          row["linked_activity_id"]), ("pending", 2, dt.date(2026, 12, 2), "done_early", 55))
+        self.assertEqual(
+            (row["state"], row["version"], row["date_local"], row["link_status"], row["linked_activity_id"]),
+            ("pending", 2, dt.date(2026, 12, 2), "done_early", 55),
+        )
         self.assertEqual(len(self.store.write_rows(pid)), 1)
 
     # --- Stage 4: plan_changes -------------------------------------------------------------------------------
 
     def change(self, n, kind="repeat_volume", km=40.0):
-        return {"change_id": "c%016x" % n, "kind": kind, "from_value": {"value": {"km": 50.0}, "rule": "A1"},
-                "to_value": {"value": {"km": km}, "edits": [{"op": "cap_week", "week_start": "2026-12-07",
-                                                             "km": km}]},
-                "reason": "You ran 60% of this week's due km.", "evidence": {"metric": "completion_pct",
-                                                                             "value": 60.0, "threshold": 70}}
+        return {
+            "change_id": "c%016x" % n,
+            "kind": kind,
+            "from_value": {"value": {"km": 50.0}, "rule": "A1"},
+            "to_value": {"value": {"km": km}, "edits": [{"op": "cap_week", "week_start": "2026-12-07", "km": km}]},
+            "reason": "You ran 60% of this week's due km.",
+            "evidence": {"metric": "completion_pct", "value": 60.0, "threshold": 70},
+        }
 
     def test_changes_round_trip_and_move_forward_only(self):
         pid, _, _ = self.save()
         week = dt.date(2026, 11, 30)
         rows = self.store.save_changes(pid, week, [self.change(1), self.change(2, "early_deload")])
-        self.assertEqual([(r["change_id"], r["status"]) for r in rows],
-                         [("c%016x" % 1, "proposed"), ("c%016x" % 2, "proposed")])
+        self.assertEqual(
+            [(r["change_id"], r["status"]) for r in rows], [("c%016x" % 1, "proposed"), ("c%016x" % 2, "proposed")]
+        )
         self.assertEqual(rows[0]["to_value"]["edits"][0]["km"], 40.0)
         self.assertEqual((rows[0]["week_start"], rows[0]["kind"]), (week, "repeat_volume"))
         self.assertEqual(self.store.set_change_status(pid, ["c%016x" % 1], "approved"), 1)
-        self.assertEqual(self.store.set_change_status(pid, ["c%016x" % 1], "proposed"), 0)   # never back
+        self.assertEqual(self.store.set_change_status(pid, ["c%016x" % 1], "proposed"), 0)  # never back
         self.assertEqual(self.store.set_change_status(pid, ["c%016x" % 1, "c%016x" % 9], "applied"), 1)
         # A review again: the applied one keeps its values; a proposed one not proposed again is removed.
         rows = self.store.save_changes(pid, week, [self.change(1, km=30.0), self.change(3)])
-        self.assertEqual([(r["change_id"], r["status"]) for r in rows],
-                         [("c%016x" % 1, "applied"), ("c%016x" % 3, "proposed")])
+        self.assertEqual(
+            [(r["change_id"], r["status"]) for r in rows], [("c%016x" % 1, "applied"), ("c%016x" % 3, "proposed")]
+        )
         self.assertEqual(rows[0]["to_value"]["value"]["km"], 40.0)
         self.assertEqual([r["change_id"] for r in self.store.changes_of(pid, ["c%016x" % 3])], ["c%016x" % 3])
         self.assertEqual(self.store.changes_of(pid, week_start=dt.date(2026, 12, 7)), [])
@@ -569,8 +735,12 @@ class WriteContract(StoreContract):
     def test_changes_are_checked(self):
         pid, _, _ = self.save()
         week = dt.date(2026, 11, 30)
-        for bad in ({**self.change(1), "kind": "raise_volume"}, {**self.change(1), "change_id": "x1"},
-                    {**self.change(1), "reason": "bad\nline"}, {**self.change(1), "to_value": {"x": "y" * 9000}}):
+        for bad in (
+            {**self.change(1), "kind": "raise_volume"},
+            {**self.change(1), "change_id": "x1"},
+            {**self.change(1), "reason": "bad\nline"},
+            {**self.change(1), "to_value": {"x": "y" * 9000}},
+        ):
             with self.subTest(bad=str(bad)[:40]), self.assertRaises(ValueError):
                 self.store.save_changes(pid, week, [bad])
         with self.assertRaises(ValueError):
@@ -592,6 +762,7 @@ class MemoryStore(WriteContract, unittest.TestCase):
         self.clock.now += dt.timedelta(days=ps.ENDED_DAYS + 1)
         self.store.retention()
         self.assertEqual(self.store.feedback_rows, {})
+
     def later(self):
         self.clock.now += dt.timedelta(minutes=1)
 
@@ -622,10 +793,16 @@ class MemoryStore(WriteContract, unittest.TestCase):
 
     def test_live_workouts_counts_only_live_states(self):
         pid, _, _ = self.save()
-        self.store.workout_rows[(pid, "20300220-run")] = {"workout_key": "20300220-run", "state": "scheduled",
-                                                      "date_local": RACE}
-        self.store.workout_rows[(pid, "20261202-run")] = {"workout_key": "20261202-run", "state": "deleted",
-                                                    "date_local": RACE}
+        self.store.workout_rows[(pid, "20300220-run")] = {
+            "workout_key": "20300220-run",
+            "state": "scheduled",
+            "date_local": RACE,
+        }
+        self.store.workout_rows[(pid, "20261202-run")] = {
+            "workout_key": "20261202-run",
+            "state": "deleted",
+            "date_local": RACE,
+        }
         self.assertEqual(self.store.live_workouts(), 1)
         self.assertEqual([r["workout_key"] for r in self.store.workouts(pid)], ["20261202-run", "20300220-run"])
 
@@ -645,21 +822,38 @@ class Helpers(unittest.TestCase):
         def s(key, date=None):
             return {"key": key, **({"date": date} if date else {})}
 
-        self.assertEqual(ps.day_session_problems(body(s("20261202-bike"), s("20261202-brick"), s("20261203-swim"),
-                                                      s("20261203-run"), s("20261204-race"))), [])
-        self.assertEqual(ps.day_session_problems(body(s("20261202-run"), s("20261202-brick"))),
-                         ["2026-12-02: more than one run (a brick run counts as the day's run)"])
-        self.assertEqual(ps.day_session_problems(body(s("20261202-swim"), s("20261202-bike"), s("20261202-brick"))),
-                         ["2026-12-02: more than 2 sessions"])
+        self.assertEqual(
+            ps.day_session_problems(
+                body(s("20261202-bike"), s("20261202-brick"), s("20261203-swim"), s("20261203-run"), s("20261204-race"))
+            ),
+            [],
+        )
+        self.assertEqual(
+            ps.day_session_problems(body(s("20261202-run"), s("20261202-brick"))),
+            ["2026-12-02: more than one run (a brick run counts as the day's run)"],
+        )
+        self.assertEqual(
+            ps.day_session_problems(body(s("20261202-swim"), s("20261202-bike"), s("20261202-brick"))),
+            ["2026-12-02: more than 2 sessions"],
+        )
         # counted by the key's day: a moved session (its key kept) next to a fresh one on one date is stored
         self.assertEqual(ps.day_session_problems(body(s("20261202-run"), s("20261203-run", "2026-12-02"))), [])
-        self.assertEqual(ps.day_session_problems(body(s("20261202-run", "2026-12-05"), s("20261202-brick"))),
-                         ["2026-12-02: more than one run (a brick run counts as the day's run)"])
-        self.assertEqual(ps.day_session_problems(body(s("20261202-run"), s("20261202-run")))[0],
-                         "2026-12-02: a session key appears twice")
+        self.assertEqual(
+            ps.day_session_problems(body(s("20261202-run", "2026-12-05"), s("20261202-brick"))),
+            ["2026-12-02: more than one run (a brick run counts as the day's run)"],
+        )
+        self.assertEqual(
+            ps.day_session_problems(body(s("20261202-run"), s("20261202-run")))[0],
+            "2026-12-02: a session key appears twice",
+        )
         # old keys, foreign shapes and empty bodies are not this check's business
-        for odd in ({}, {"weeks": None}, {"weeks": [{"sessions": [s("w03-long"), s("w03-long"), s("w03-e1"),
-                                                                  "x", None]}]}, [], None):
+        for odd in (
+            {},
+            {"weeks": None},
+            {"weeks": [{"sessions": [s("w03-long"), s("w03-long"), s("w03-e1"), "x", None]}]},
+            [],
+            None,
+        ):
             self.assertEqual(ps.day_session_problems(odd), [])
         ps.check_day_sessions(body(s("20261202-bike"), s("20261202-brick")))
         with self.assertRaisesRegex(ValueError, "too many sessions"):
@@ -791,7 +985,7 @@ class PostgresStore(WriteContract, unittest.TestCase):
         return ps.PgPlanStore(DB_URL)
 
     def later(self):
-        time.sleep(0.01)   # updated_at is the transaction's now()
+        time.sleep(0.01)  # updated_at is the transaction's now()
 
     def set_meta(self, key, value):
         self.history.meta_set(key, value)
@@ -830,8 +1024,9 @@ class ProtocolIsComplete(unittest.TestCase):
         for cls in stores:
             self.assertEqual(proto - public(cls), set(), cls.__name__)
             for name in sorted(proto):
-                self.assertEqual(params(getattr(cls, name)), params(getattr(ps.PlanStore, name)),
-                                 f"{cls.__name__}.{name}")
+                self.assertEqual(
+                    params(getattr(cls, name)), params(getattr(ps.PlanStore, name)), f"{cls.__name__}.{name}"
+                )
         # a method both stores have is in the Protocol; one store's own extras are these
         self.assertEqual(public(stores[0]) & public(stores[1]) - proto, set())
         self.assertEqual(public(ps.MemoryPlanStore) - proto, {"set_status"})
@@ -917,8 +1112,7 @@ class DatabaseCause(unittest.TestCase):
             with store.transaction() as conn:
                 store._rows(conn, "SELECT %s", (self.SECRET,))
 
-        self.check(call, "plans: database error", "StoreError 57014 QueryCanceled", "57014",
-                   "QueryCanceled")
+        self.check(call, "plans: database error", "StoreError 57014 QueryCanceled", "57014", "QueryCanceled")
 
     def test_a_connection_error_has_no_sqlstate(self):
         store = self.store(connect_error=_FakeDriverError(f"could not connect to {self.SECRET}"))
@@ -927,8 +1121,9 @@ class DatabaseCause(unittest.TestCase):
             with store.transaction():
                 pass
 
-        self.check(call, "plans: cannot connect to the database", "StoreError _FakeDriverError", None,
-                   "_FakeDriverError")
+        self.check(
+            call, "plans: cannot connect to the database", "StoreError _FakeDriverError", None, "_FakeDriverError"
+        )
 
     def test_a_sqlstate_that_is_not_five_code_characters_is_dropped(self):
         class Odd(_FakeDriverError):

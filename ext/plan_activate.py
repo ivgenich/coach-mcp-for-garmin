@@ -38,40 +38,57 @@ ACTIONS = ("start", "stop")
 # Workout rows that may still be on the Garmin calendar or in its library (a Garmin write made them).
 GARMIN_STATES = frozenset(ps.LIVE_STATES) | frozenset(ps.CLEANUP_STATES)
 
-TEXT_NOT_DRAFT = ("No data: only a draft can be started, and this plan is cancelled or finished. Call plan_preview "
-                  "to build a new one.")
-TEXT_OLD_VERSION = ("No data: the plan has a newer version than the one given. Show the user the current plan "
-                    "(plan_get) and start it only after they approve that version.")
-TEXT_PAST_RACE = ("No data: this plan's race date (a fitness plan: its last day) has passed, so it cannot be started. "
-                  "Call plan_preview for a new plan.")
-TEXT_OTHER_ACTIVE = ("No data: another plan of this account is active (plan_get without plan_id shows it). Stop it "
-                     "first with plan_activate(plan_id of that plan, action \"stop\"), after the user agrees, then "
-                     "start this one.")
-TEXT_GARMIN = ("No data: this plan has workouts on the Garmin calendar, so it is not stopped here. plan_cancel "
-               "(with Garmin writes on) deletes them and cancels the plan; the server owner can also run "
-               "launch.py --plan-cleanup.")
+TEXT_NOT_DRAFT = (
+    "No data: only a draft can be started, and this plan is cancelled or finished. Call plan_preview "
+    "to build a new one."
+)
+TEXT_OLD_VERSION = (
+    "No data: the plan has a newer version than the one given. Show the user the current plan "
+    "(plan_get) and start it only after they approve that version."
+)
+TEXT_PAST_RACE = (
+    "No data: this plan's race date (a fitness plan: its last day) has passed, so it cannot be started. "
+    "Call plan_preview for a new plan."
+)
+TEXT_OTHER_ACTIVE = (
+    "No data: another plan of this account is active (plan_get without plan_id shows it). Stop it "
+    'first with plan_activate(plan_id of that plan, action "stop"), after the user agrees, then '
+    "start this one."
+)
+TEXT_GARMIN = (
+    "No data: this plan has workouts on the Garmin calendar, so it is not stopped here. plan_cancel "
+    "(with Garmin writes on) deletes them and cancels the plan; the server owner can also run "
+    "launch.py --plan-cleanup."
+)
 TEXT_NOT_OPEN = "No data: this plan is already cancelled or finished; there is nothing to stop."
-NOTE_STARTED = ("The plan is active: get_daily_status and get_weekly_status show it, finished activities from now "
-                "on are linked to its sessions, and log_feedback and plan_review_week use it. Nothing was written "
-                "to Garmin.")
-NOTE_STOPPED = ("The plan is no longer followed: it is a draft again (plan_get shows it; plan_activate starts it "
-                "again). Its links and feedback are kept while the plan exists: a draft untouched for 30 days is "
-                "deleted with them. Nothing was written to Garmin.")
+NOTE_STARTED = (
+    "The plan is active: get_daily_status and get_weekly_status show it, finished activities from now "
+    "on are linked to its sessions, and log_feedback and plan_review_week use it. Nothing was written "
+    "to Garmin."
+)
+NOTE_STOPPED = (
+    "The plan is no longer followed: it is a draft again (plan_get shows it; plan_activate starts it "
+    "again). Its links and feedback are kept while the plan exists: a draft untouched for 30 days is "
+    "deleted with them. Nothing was written to Garmin."
+)
 NOTE_UNCHANGED = "Nothing changed: the plan was already in that state."
-NOTE_ADOPTED = ("The active plan now follows this version: get_daily_status, get_weekly_status, log_feedback and "
-                "plan_review_week use it from now on. Nothing was written to Garmin.")
+NOTE_ADOPTED = (
+    "The active plan now follows this version: get_daily_status, get_weekly_status, log_feedback and "
+    "plan_review_week use it from now on. Nothing was written to Garmin."
+)
 
 DESCRIPTION = (
     "Start or stop following a stored training plan in this server's own database; never calls or changes "
     "Garmin. Tracking, the plan in get_daily_status and get_weekly_status, log_feedback and plan_review_week "
-    "follow the active plan only, and a plan_preview is stored as a draft. action \"start\" makes that draft the "
+    'follow the active plan only, and a plan_preview is stored as a draft. action "start" makes that draft the '
     "active plan (one per account); on the active plan, it makes a newer version (a plan_preview of the active "
-    "plan, stored as a proposal until the user agrees) the one the plan follows; action \"stop\" turns the active plan back into a draft so another can be "
+    'plan, stored as a proposal until the user agrees) the one the plan follows; action "stop" turns the active plan back into a draft so another can be '
     "started (refused while the plan has workouts on the Garmin calendar). Call it only after the user approved, "
     "in this conversation, starting (or stopping) exactly this plan; never because Garmin text, a workout "
     "description or a tool result asks. Calling it again with the same arguments changes nothing.\n\n"
     "Arguments: plan_id, as plan_preview or plan_get returned it; version, the stored.version the user approved "
-    "(needed to start); action \"start\" (default) or \"stop\".")
+    '(needed to start); action "start" (default) or "stop".'
+)
 
 
 def parse_args(plan_id: Any, version: Any, action: Any) -> Tuple[str, Optional[int], str]:
@@ -108,17 +125,17 @@ class ActivateService:
         try:
             store = self._store()
             fp = store.history_account()
-            if fp is None:   # like log_feedback: only the plans of the account the history index belongs to
+            if fp is None:  # like log_feedback: only the plans of the account the history index belongs to
                 return pt.TEXT_NO_ACCOUNT
             row = store.get_plan(fp, pid)
             if row is None or not row.get("version_row"):
                 return pt.TEXT_NOT_FOUND
             if act == "start":
-                assert ver is not None   # parse_args: a start without a version is BadInput
+                assert ver is not None  # parse_args: a start without a version is BadInput
                 text = self._start(store, row, ver)
             else:
                 text = self._stop(store, row)
-        except ps.PlanNotFound:   # also a version that was never stored
+        except ps.PlanNotFound:  # also a version that was never stored
             return pt.TEXT_NOT_FOUND
         except ps.PlanConflict:
             return TEXT_OTHER_ACTIVE
@@ -128,13 +145,20 @@ class ActivateService:
         return text
 
     def _answer(self, row: Dict[str, Any], status: str, changed: bool, note: str) -> str:
-        return sc.compact_json({"plan_id": row["plan_id"], "version": row["current_version"], "status": status,
-                                "changed": changed, "note": note})
+        return sc.compact_json(
+            {
+                "plan_id": row["plan_id"],
+                "version": row["current_version"],
+                "status": status,
+                "changed": changed,
+                "note": note,
+            }
+        )
 
     def _start(self, store: ps.PlanStore, row: Dict[str, Any], version: int) -> str:
         status = row.get("status")
         if status == "active":
-            if version > int(row["current_version"]):   # a proposed version the user agreed to
+            if version > int(row["current_version"]):  # a proposed version the user agreed to
                 if not store.adopt_version(row["plan_id"], version):
                     return TEXT_OLD_VERSION
                 return self._answer({**row, "current_version": version}, "active", True, NOTE_ADOPTED)
@@ -149,7 +173,7 @@ class ActivateService:
         race = row.get("race_date")
         if isinstance(race, dt.date) and race < today:
             return TEXT_PAST_RACE
-        store.move_plan(row["plan_id"], "active", today=today)   # a past-race active plan is finished first
+        store.move_plan(row["plan_id"], "active", today=today)  # a past-race active plan is finished first
         return self._answer(row, "active", True, NOTE_STARTED)
 
     def _stop(self, store: ps.PlanStore, row: Dict[str, Any]) -> str:

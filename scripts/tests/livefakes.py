@@ -36,7 +36,7 @@ def temp_dir(test):
     return path
 
 
-_FAKE_RAILWAY = r'''
+_FAKE_RAILWAY = r"""
 import json, os, sys, time
 SPEC = {spec!r}
 LOG = {log!r}
@@ -81,7 +81,7 @@ for i, rule in enumerate(spec.get("rules", [])):
     sys.exit(step.get("exit", 0))
 sys.stderr.write("fake railway: no rule for this command\n")
 sys.exit(97)
-'''
+"""
 
 
 def write_executable(folder, name, body):
@@ -170,8 +170,7 @@ class StubServer:
 def git_env(extra=None):
     """An environment for git that ignores the user's and the system's git config."""
     env = dict(os.environ)
-    env.update({"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1", "GIT_TERMINAL_PROMPT": "0",
-                "TZ": "UTC"})
+    env.update({"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1", "GIT_TERMINAL_PROMPT": "0", "TZ": "UTC"})
     for k in ("GIT_AUTHOR_DATE", "GIT_COMMITTER_DATE", "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"):
         env.pop(k, None)
     if extra:
@@ -192,8 +191,9 @@ class GitRepo:
         self.git("config", "--local", "tag.gpgsign", "false")
 
     def git(self, *args, env=None):
-        proc = subprocess.run(["git", "-C", self.path] + list(args), capture_output=True, text=True,
-                              env=git_env(env), check=False)
+        proc = subprocess.run(
+            ["git", "-C", self.path] + list(args), capture_output=True, text=True, env=git_env(env), check=False
+        )
         if proc.returncode != 0:
             raise AssertionError(f"git {args[0]} failed: {proc.stderr.strip()}")
         return proc.stdout
@@ -234,13 +234,19 @@ def release_image_files(version="1.0.0"):
     return {
         "compose.yaml": f"services:\n  app:\n    image: ${{COACH_IMAGE:-{image}:{version}}}\n",
         "compose.history.yaml": f"x-history-image: &history-image ${{COACH_HISTORY_IMAGE:-{image}-history:{version}}}\n",
-        "render.yaml": (f"services:\n  - type: web\n    runtime: image\n    image:\n      url: {image}:{version}\n"
-                        "    envVars:\n      - key: OWNER_SECRET\n        generateValue: true\n"),
+        "render.yaml": (
+            f"services:\n  - type: web\n    runtime: image\n    image:\n      url: {image}:{version}\n"
+            "    envVars:\n      - key: OWNER_SECRET\n        generateValue: true\n"
+        ),
         "fly.toml": f'[build]\n  image = "{image}:{version}"\n[env]\n  GARMIN_AUTH = "full"\n',
-        "deploy/coolify/compose.yaml": (f"services:\n  app:\n    image: {image}:{version}\n    environment:\n"
-                                        "      OWNER_SECRET: ${SERVICE_PASSWORD_64_OWNERSECRET}\n"),
-        "deploy/railway/TEMPLATES.md": (f"Image `{image}:{version}`.\n\n| Variable | Value |\n|---|---|\n"
-                                        "| `OWNER_SECRET` | `${{secret(48, \"abcdefghijklmnopqrstuvwxyz0123456789\")}}` |\n"),
+        "deploy/coolify/compose.yaml": (
+            f"services:\n  app:\n    image: {image}:{version}\n    environment:\n"
+            "      OWNER_SECRET: ${SERVICE_PASSWORD_64_OWNERSECRET}\n"
+        ),
+        "deploy/railway/TEMPLATES.md": (
+            f"Image `{image}:{version}`.\n\n| Variable | Value |\n|---|---|\n"
+            '| `OWNER_SECRET` | `${{secret(48, "abcdefghijklmnopqrstuvwxyz0123456789")}}` |\n'
+        ),
     }
 
 
@@ -271,6 +277,13 @@ def good_repo(path, version="1.0.0", changelog_day=None):
 
 def run_script(script, args, env=None, timeout=60, cwd=None):
     """(exit code, stdout + stderr) of `python -B script args`."""
-    proc = subprocess.run([sys.executable, "-B", script] + list(args), capture_output=True, text=True,
-                          env=env, timeout=timeout, cwd=cwd or ROOT, stdin=subprocess.DEVNULL)
+    proc = subprocess.run(
+        [sys.executable, "-B", script] + list(args),
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=timeout,
+        cwd=cwd or ROOT,
+        stdin=subprocess.DEVNULL,
+    )
     return proc.returncode, proc.stdout + proc.stderr

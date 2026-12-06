@@ -36,7 +36,7 @@ HAVE_UPSTREAM = importlib.util.find_spec("garmin_mcp") is not None and mcp2_comp
 UPSTREAM_SKIP = "needs upstream garmin_mcp on mcp 2.x"
 D = dt.date
 _BUILT: Dict[str, Dict[str, Any]] = {}
-WORK = (pe.Meters(6000.0), pe.Meters(2000.0))   # a quality session's work and rep length
+WORK = (pe.Meters(6000.0), pe.Meters(2000.0))  # a quality session's work and rep length
 
 
 def _blocked_g1() -> pe.PlanInputs:
@@ -72,8 +72,15 @@ def session(plan: Dict[str, Any], key: str) -> pe.Session:
     return next(s for w in plan["_check"]["weeks"] for s in w.sessions if s.key == key)
 
 
-def remake(plan: Dict[str, Any], key: str, *, role: Optional[str] = None, km: Optional[float] = None,
-           date: Optional[dt.date] = None, add_km: float = 0.0) -> pe.Session:
+def remake(
+    plan: Dict[str, Any],
+    key: str,
+    *,
+    role: Optional[str] = None,
+    km: Optional[float] = None,
+    date: Optional[dt.date] = None,
+    add_km: float = 0.0,
+) -> pe.Session:
     """Replace session `key` with one of the given role, distance and date (the rest kept), built by the
     engine's own make_session so its steps are what the engine would write."""
     ctx = plan["_check"]["ctx"]
@@ -83,8 +90,9 @@ def remake(plan: Dict[str, Any], key: str, *, role: Optional[str] = None, km: Op
                 continue
             r = role or s.role
             dist = pe.Meters(km * 1000.0 if km is not None else s.distance + add_km * 1000.0)
-            new = pe.make_session(s.key, date or s.date, r, dist, ctx.paces, ctx.rules,
-                                  work=WORK if r in pe.QUALITY_ROLES else None)
+            new = pe.make_session(
+                s.key, date or s.date, r, dist, ctx.paces, ctx.rules, work=WORK if r in pe.QUALITY_ROLES else None
+            )
             w.sessions[i] = new
             w.sessions.sort(key=lambda x: (x.date, x.key))
             return new
@@ -93,8 +101,9 @@ def remake(plan: Dict[str, Any], key: str, *, role: Optional[str] = None, km: Op
 
 def add(plan: Dict[str, Any], number: int, key: str, day: dt.date, role: str, km: float) -> pe.Session:
     ctx = plan["_check"]["ctx"]
-    s = pe.make_session(key, day, role, pe.Meters(km * 1000.0), ctx.paces, ctx.rules,
-                        work=WORK if role in pe.QUALITY_ROLES else None)
+    s = pe.make_session(
+        key, day, role, pe.Meters(km * 1000.0), ctx.paces, ctx.rules, work=WORK if role in pe.QUALITY_ROLES else None
+    )
     w = week(plan, number)
     w.sessions.append(s)
     w.sessions.sort(key=lambda x: (x.date, x.key))
@@ -114,8 +123,10 @@ class Mutation(unittest.TestCase):
     def caught(self, plan: Dict[str, Any], rule: str) -> None:
         after = results(plan)
         self.assertIn(rule, after)
-        self.assertFalse(after[rule]["ok"], f"{rule} does not catch the edit; failed: "
-                                            f"{sorted(k for k, v in after.items() if not v['ok'])}")
+        self.assertFalse(
+            after[rule]["ok"],
+            f"{rule} does not catch the edit; failed: {sorted(k for k, v in after.items() if not v['ok'])}",
+        )
         self.assertTrue(after[rule]["detail"], f"{rule} fails without saying where")
 
 
@@ -126,22 +137,44 @@ class EveryInvariantIsCovered(unittest.TestCase):
         self.assertTrue(all(results(fresh(n))[r]["ok"] for n in ("G1", "G4", "G5") for r in ENGINE_INVARIANTS))
 
     def test_each_invariant_has_a_mutation(self):
-        names = {n for cls in (Volume, LongRuns, Intensity, Calendar, BRaceAndTaper, Acwr) for n in dir(cls)
-                 if n.startswith("test_")}
+        names = {
+            n
+            for cls in (Volume, LongRuns, Intensity, Calendar, BRaceAndTaper, Acwr)
+            for n in dir(cls)
+            if n.startswith("test_")
+        }
         for rule in ENGINE_INVARIANTS:
             self.assertTrue(any(rule in n for n in names), f"no mutation test names {rule}")
 
 
-ENGINE_INVARIANTS = ("growth_cap", "no_makeup", "deload_cadence", "deload_depth", "deload_lower", "long_cap",
-                     "long_step", "peak_long_timing", "easy_share", "peak_ceiling", "no_adjacent_hard", "bands_match_roles",
-                     "b_windows", "a_taper", "last_quality", "rest_days", "one_run_per_day", "acwr_cap",
-                     "calendar_counted", "long_said")
+ENGINE_INVARIANTS = (
+    "growth_cap",
+    "no_makeup",
+    "deload_cadence",
+    "deload_depth",
+    "deload_lower",
+    "long_cap",
+    "long_step",
+    "peak_long_timing",
+    "easy_share",
+    "peak_ceiling",
+    "no_adjacent_hard",
+    "bands_match_roles",
+    "b_windows",
+    "a_taper",
+    "last_quality",
+    "rest_days",
+    "one_run_per_day",
+    "acwr_cap",
+    "calendar_counted",
+    "long_said",
+)
 
 
 class Volume(Mutation):
     def test_growth_cap_g1_easy_run_pushes_the_week_over_8_percent(self):
         plan = self.start("G1", "growth_cap")
-        remake(plan, "20280105-run", add_km=10)   # week 6 follows normal week 5
+        remake(plan, "20280105-run", add_km=10)  # week 6 follows normal week 5
         self.caught(plan, "growth_cap")
 
     def test_growth_cap_g4_easy_run_pushes_the_week_over_8_percent(self):
@@ -151,22 +184,22 @@ class Volume(Mutation):
 
     def test_no_makeup_g1_week_after_the_deload_makes_up_its_km(self):
         plan = self.start("G1", "no_makeup")
-        remake(plan, "20271229-run", add_km=12)   # week 5 follows deload week 4
+        remake(plan, "20271229-run", add_km=12)  # week 5 follows deload week 4
         self.caught(plan, "no_makeup")
 
     def test_no_makeup_g4_week_after_the_deload_makes_up_its_km(self):
         plan = self.start("G4", "no_makeup")
-        remake(plan, "20280126-run", add_km=12)   # week 9 follows deload week 8
+        remake(plan, "20280126-run", add_km=12)  # week 9 follows deload week 8
         self.caught(plan, "no_makeup")
 
     def test_deload_cadence_g4_deload_relabelled_normal(self):
         plan = self.start("G4", "deload_cadence")
-        week(plan, 4).kind = "normal"   # weeks 1-7 now all normal
+        week(plan, 4).kind = "normal"  # weeks 1-7 now all normal
         self.caught(plan, "deload_cadence")
 
     def test_deload_cadence_g5_deload_relabelled_normal(self):
         plan = self.start("G5", "deload_cadence")
-        week(plan, 8).kind = "normal"   # weeks 5-11 now all normal
+        week(plan, 8).kind = "normal"  # weeks 5-11 now all normal
         self.caught(plan, "deload_cadence")
 
     def test_deload_depth_g1_deload_week_at_full_volume(self):
@@ -181,17 +214,17 @@ class Volume(Mutation):
 
     def test_deload_lower_g1_deload_week_above_the_week_before(self):
         plan = self.start("G1", "deload_lower")
-        remake(plan, "20271222-run", add_km=30)   # deload week 4 over normal week 3
+        remake(plan, "20271222-run", add_km=30)  # deload week 4 over normal week 3
         self.caught(plan, "deload_lower")
 
     def test_peak_ceiling_g4_peak_week_over_the_ceiling(self):
         plan = self.start("G4", "peak_ceiling")
-        remake(plan, "20280223-run", add_km=10)   # week 13 is at the 73 km ceiling
+        remake(plan, "20280223-run", add_km=10)  # week 13 is at the 73 km ceiling
         self.caught(plan, "peak_ceiling")
 
     def test_peak_ceiling_g1_peak_week_over_the_ceiling(self):
         plan = self.start("G1", "peak_ceiling")
-        remake(plan, "20280209-run", add_km=10)   # week 11 is at the 65 km ceiling
+        remake(plan, "20280209-run", add_km=10)  # week 11 is at the 65 km ceiling
         self.caught(plan, "peak_ceiling")
 
 
@@ -203,47 +236,47 @@ class LongRuns(Mutation):
 
     def test_long_cap_g4_long_run_over_max_long_km_only(self):
         plan = self.start("G4", "long_cap")
-        remake(plan, "20280130-run", km=33.5)   # 32 km max_long_km; the 2 km step (34 km) still allows it
+        remake(plan, "20280130-run", km=33.5)  # 32 km max_long_km; the 2 km step (34 km) still allows it
         self.caught(plan, "long_cap")
 
     def test_long_step_g1_long_run_3_km_over_the_longest_so_far(self):
         plan = self.start("G1", "long_step")
-        remake(plan, "20271212-run", km=21.6 + 3)   # week 1's 21.6 km is the longest before it
+        remake(plan, "20271212-run", km=21.6 + 3)  # week 1's 21.6 km is the longest before it
         self.caught(plan, "long_step")
 
     def test_long_step_g4_deload_long_run_over_the_peak_long_run(self):
         plan = self.start("G4", "long_step")
-        remake(plan, "20280123-run", km=34.0)   # a reduced week's long run above every normal week's
+        remake(plan, "20280123-run", km=34.0)  # a reduced week's long run above every normal week's
         self.caught(plan, "long_step")
 
     # Was a known gap (long_step compared with the longest long run so far): the step now counts from the
     # last normal week's long run as placed, so a 39% jump after a short week is caught.
     def test_long_step_g4_39_percent_jump_after_a_travel_gap_week(self):
         plan = self.start("G4", "long_step")
-        remake(plan, "20280206-run", km=23.0)   # a short week (travel): long run 23 km
-        self.assertAlmostEqual(session(plan, "20280213-run").distance / 23000.0, 32.0 / 23.0)   # +39% next week
+        remake(plan, "20280206-run", km=23.0)  # a short week (travel): long run 23 km
+        self.assertAlmostEqual(session(plan, "20280213-run").distance / 23000.0, 32.0 / 23.0)  # +39% next week
         self.caught(plan, "long_step")
 
     def test_long_said_g4_deload_long_run_made_easy_with_no_word(self):
         plan = self.start("G4", "long_said")
         w = next(w for w in plan["_check"]["weeks"] if w.kind == "deload")
         long_run = next(s for s in w.sessions if s.role == "long")
-        remake(plan, long_run.key, role="easy")   # the deload's long run gone, and no warning says why
+        remake(plan, long_run.key, role="easy")  # the deload's long run gone, and no warning says why
         self.caught(plan, "long_said")
 
     def test_peak_long_timing_g1_long_run_in_the_last_21_days(self):
         plan = self.start("G1", "peak_long_timing")
-        remake(plan, "20280220-run", km=30.0)   # 5 days before the race
+        remake(plan, "20280220-run", km=30.0)  # 5 days before the race
         self.caught(plan, "peak_long_timing")
 
     def test_peak_long_timing_g4_long_run_in_the_last_21_days(self):
         plan = self.start("G4", "peak_long_timing")
-        remake(plan, "20280305-run", km=32.0)   # 12 days before the race
+        remake(plan, "20280305-run", km=32.0)  # 12 days before the race
         self.caught(plan, "peak_long_timing")
 
     def test_peak_long_timing_g1_long_run_inside_the_b_window(self):
         plan = self.start("G1", "peak_long_timing")
-        remake(plan, "20280130-run", role="long", km=16.0)   # the day after the recovery starts
+        remake(plan, "20280130-run", role="long", km=16.0)  # the day after the recovery starts
         self.caught(plan, "peak_long_timing")
 
 
@@ -276,22 +309,22 @@ class Intensity(Mutation):
 
     def test_no_adjacent_hard_g1_threshold_the_day_before_the_long_run(self):
         plan = self.start("G1", "no_adjacent_hard")
-        remake(plan, "20280108-run", role="threshold")   # Saturday, long run on Sunday
+        remake(plan, "20280108-run", role="threshold")  # Saturday, long run on Sunday
         self.caught(plan, "no_adjacent_hard")
 
     def test_no_adjacent_hard_g4_threshold_the_day_after_intervals(self):
         plan = self.start("G4", "no_adjacent_hard")
-        remake(plan, "20280112-run", role="threshold")   # Wednesday between Tuesday's and Thursday's quality
+        remake(plan, "20280112-run", role="threshold")  # Wednesday between Tuesday's and Thursday's quality
         self.caught(plan, "no_adjacent_hard")
 
     def test_no_adjacent_hard_g5_threshold_next_to_a_fixed_hard_session(self):
         plan = self.start("G5", "no_adjacent_hard")
-        remake(plan, "20271216-run", role="threshold")   # Thu 16 Dec, the fixed hard run is on Wed 15 Dec
+        remake(plan, "20271216-run", role="threshold")  # Thu 16 Dec, the fixed hard run is on Wed 15 Dec
         self.caught(plan, "no_adjacent_hard")
 
     def test_no_adjacent_hard_g1_threshold_the_day_after_the_b_race(self):
         plan = self.start("G1", "no_adjacent_hard")
-        remake(plan, "20280129-run", role="threshold")   # Sat 29 Jan, the B race on Fri 28 Jan
+        remake(plan, "20280129-run", role="threshold")  # Sat 29 Jan, the B race on Fri 28 Jan
         self.caught(plan, "no_adjacent_hard")
 
     def test_no_adjacent_hard_g1_threshold_the_day_before_the_a_race(self):
@@ -321,17 +354,17 @@ class Intensity(Mutation):
     # fails a band out of the limits unless it is listed as missing (pace_targets.<band>).
     def test_bands_match_roles_g1_bands_shifted_out_of_the_speed_limits(self):
         plan = self.start("G1", "bands_match_roles")
-        plan["_check"]["ctx"].paces.lt = pe.MetersPerSecond(9.0)   # every band now above 7 m/s
+        plan["_check"]["ctx"].paces.lt = pe.MetersPerSecond(9.0)  # every band now above 7 m/s
         self.caught(plan, "bands_match_roles")
 
     def test_last_quality_g1_threshold_two_days_before_the_race(self):
         plan = self.start("G1", "last_quality")
-        remake(plan, "20280223-run", role="threshold")   # Wed 23 Feb, race Fri 25 Feb
+        remake(plan, "20280223-run", role="threshold")  # Wed 23 Feb, race Fri 25 Feb
         self.caught(plan, "last_quality")
 
     def test_last_quality_g4_threshold_two_days_before_the_race(self):
         plan = self.start("G4", "last_quality")
-        remake(plan, "20280315-run", role="threshold")   # Wed 15 Mar, race Fri 17 Mar
+        remake(plan, "20280315-run", role="threshold")  # Wed 15 Mar, race Fri 17 Mar
         self.caught(plan, "last_quality")
 
 
@@ -354,12 +387,12 @@ class Calendar(Mutation):
 
     def test_one_run_per_day_g1_second_run_on_a_day(self):
         plan = self.start("G1", "one_run_per_day")
-        add(plan, 6, pe.session_key(D(2028, 1, 5)), D(2028, 1, 5), "easy", 5.0)   # an easy run is already on Wed 5 Jan
+        add(plan, 6, pe.session_key(D(2028, 1, 5)), D(2028, 1, 5), "easy", 5.0)  # an easy run is already on Wed 5 Jan
         self.caught(plan, "one_run_per_day")
 
     def test_one_run_per_day_g4_second_run_on_a_day(self):
         plan = self.start("G4", "one_run_per_day")
-        remake(plan, "20280108-run", date=D(2028, 1, 5))   # onto the Wednesday easy run's day
+        remake(plan, "20280108-run", date=D(2028, 1, 5))  # onto the Wednesday easy run's day
         self.caught(plan, "one_run_per_day")
 
     def test_calendar_counted_g5_long_run_in_the_week_of_the_calendar_long_run(self):
@@ -370,7 +403,7 @@ class Calendar(Mutation):
 
     def test_one_run_per_day_g5_run_on_the_fixed_run_day(self):
         plan = self.start("G5", "one_run_per_day")
-        remake(plan, "20271214-run", date=D(2027, 12, 15))   # the fixed TrainingPeaks run
+        remake(plan, "20271214-run", date=D(2027, 12, 15))  # the fixed TrainingPeaks run
         self.caught(plan, "one_run_per_day")
 
 
@@ -387,13 +420,13 @@ class BRaceAndTaper(Mutation):
 
     def test_b_windows_g1_easy_run_over_the_mini_taper_cap(self):
         plan = self.start("G1", "b_windows")
-        remake(plan, "20280125-run", role="easy", km=12.0)   # Tue 25 Jan, in the mini-taper before the B race
+        remake(plan, "20280125-run", role="easy", km=12.0)  # Tue 25 Jan, in the mini-taper before the B race
         self.caught(plan, "b_windows")
 
     def test_b_windows_g1_long_run_too_soon_after_the_b_race(self):
         plan = self.start("G1", "b_windows")
-        remake(plan, "20280201-run", date=D(2028, 2, 6))   # the long run's Sunday and Tuesday change places:
-        remake(plan, "20280206-run", date=D(2028, 2, 1))   # 4 days after the B race
+        remake(plan, "20280201-run", date=D(2028, 2, 6))  # the long run's Sunday and Tuesday change places:
+        remake(plan, "20280206-run", date=D(2028, 2, 1))  # 4 days after the B race
         self.caught(plan, "b_windows")
 
     def test_a_taper_g1_taper_week_at_full_volume(self):
@@ -415,14 +448,14 @@ class Acwr(Mutation):
 
     def test_acwr_cap_g1_easy_run_raises_a_free_weeks_ratio(self):
         plan = self.start("G1", "acwr_cap")
-        remake(plan, "20280209-run", add_km=25)   # week 11 is neither held nor at its floor
+        remake(plan, "20280209-run", add_km=25)  # week 11 is neither held nor at its floor
         self.caught(plan, "acwr_cap")
 
     # Was a known gap (acwr_cap skipped held weeks): a held day is exempt only while nothing is left to cut.
     def test_acwr_cap_g1_ratio_raising_day_in_a_held_week(self):
         plan = self.start("G1", "acwr_cap")
         self.assertTrue(week(plan, 9).acwr_held)
-        remake(plan, "20280125-run", add_km=6)   # Tue 25 Jan, the mini-taper before the B race
+        remake(plan, "20280125-run", add_km=6)  # Tue 25 Jan, the mini-taper before the B race
         self.caught(plan, "acwr_cap")
 
     # As above, G5's held week 3 (the heavy TrainingPeaks week).
@@ -462,8 +495,11 @@ def _rebanded(st: pe.Step, band: str) -> pe.Step:
 
 def _says_not_enforced(entry: Dict[str, Any]) -> bool:
     status = str(entry.get("status", ""))
-    return (entry.get("enforced") is False or status.replace("-", "_") == "not_enforced"
-            or "not enforced" in str(entry.get("detail", "")).lower())
+    return (
+        entry.get("enforced") is False
+        or status.replace("-", "_") == "not_enforced"
+        or "not enforced" in str(entry.get("detail", "")).lower()
+    )
 
 
 def answer(name: str) -> Dict[str, Any]:
@@ -516,6 +552,7 @@ class UpstreamChecks(unittest.TestCase):
     def test_dto_valid_g1_distance_step_with_no_distance(self):
         def edit(plan: Dict[str, Any]) -> None:
             first_of(plan, "easy")["steps"][0]["distance_m"] = 0
+
         self.assert_ok_then("G1", "dto_valid", edit)
 
     def test_cross_engine_g1_threshold_labelled_easy(self):
@@ -524,6 +561,7 @@ class UpstreamChecks(unittest.TestCase):
                 for s in w["sessions"]:
                     if s["role"] == "threshold":
                         s["hard_or_long"] = False
+
         self.assert_ok_then("G1", "cross_engine", edit)
 
     def test_cross_engine_g5_long_run_labelled_easy(self):
@@ -532,6 +570,7 @@ class UpstreamChecks(unittest.TestCase):
                 for s in w["sessions"]:
                     if s["role"] == "long":
                         s["hard_or_long"] = False
+
         self.assert_ok_then("G5", "cross_engine", edit)
 
 

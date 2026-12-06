@@ -18,13 +18,13 @@ class CaseResult:
     case_id: str
     variant: str
     group: str
-    trials: int          # trials run (one grade each, ungraded ones included); the case's count when none ran
-    graded: int          # trials with a grade (not error / truncated)
+    trials: int  # trials run (one grade each, ungraded ones included); the case's count when none ran
+    graded: int  # trials with a grade (not error / truncated)
     passes: int
     required: int
     all_trials_must_pass: bool
     passed: bool
-    status: str          # pass | fail | incomplete
+    status: str  # pass | fail | incomplete
     pass_at_1: float | None
     pass_all: bool | None
     failed_checks: dict  # check name -> number of graded trials where it failed
@@ -67,12 +67,20 @@ def aggregate(case, grades) -> CaseResult:
         status = "incomplete"
     variant = _get(grades[0], "variant", "") if grades else ""
     return CaseResult(
-        case_id=str(_get(case, "id", "")), variant=str(variant or ""), group=str(_get(case, "group", "")),
-        trials=planned, graded=len(graded), passes=passes, required=required, all_trials_must_pass=all_must,
-        passed=status == "pass", status=status,
+        case_id=str(_get(case, "id", "")),
+        variant=str(variant or ""),
+        group=str(_get(case, "group", "")),
+        trials=planned,
+        graded=len(graded),
+        passes=passes,
+        required=required,
+        all_trials_must_pass=all_must,
+        passed=status == "pass",
+        status=status,
         pass_at_1=(passes / len(graded)) if graded else None,
         pass_all=(passes == len(graded)) if graded else None,
-        failed_checks=failed)
+        failed_checks=failed,
+    )
 
 
 def wilson(successes, n, z=1.96):

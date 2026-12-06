@@ -35,19 +35,26 @@ HOURS = (5.5, 6.0, 5.0, 6.5, 5.8, 6.2, 5.6, 6.4)
 GOLDEN = {
     "G9": {
         "note": "Rules v4 step B: a fictional cyclist, 160 km gran fondo with an FTP of 245 W, about 6 h a week, "
-                "recorded training loads (the load cap enforced).",
-        "inputs": pe.PlanInputs(race_date=D(2028, 4, 15), sport="bike", race_distance="custom",
-                                distance_m=160000.0, plan_sports=("bike",)),
+        "recorded training loads (the load cap enforced).",
+        "inputs": pe.PlanInputs(
+            race_date=D(2028, 4, 15), sport="bike", race_distance="custom", distance_m=160000.0, plan_sports=("bike",)
+        ),
         "snapshot": pb.sample_snapshot(TODAY, HOURS, 3.5, ftp_w=245, loads={}),
     },
     "G10": {
         "note": "Rules v4 step B: a fictional cyclist with no FTP (cycling heart-rate zones, threshold 158 bpm), "
-                "100 km in 3:45, about 4 h a week, no recorded training load (the load cap only reported).",
-        "inputs": pe.PlanInputs(race_date=D(2028, 3, 18), sport="bike", race_distance="custom",
-                                distance_m=100000.0, goal_time_s=3 * 3600 + 45 * 60, plan_sports=("bike",),
-                                bike_days=(1, 3, 5, 6), bike_quality=1),
-        "snapshot": pb.sample_snapshot(TODAY, (3.5, 4.0, 3.8, 4.2, 3.6, 4.4, 4.0, 4.1), 2.5, lthr=158,
-                                       zones=True),
+        "100 km in 3:45, about 4 h a week, no recorded training load (the load cap only reported).",
+        "inputs": pe.PlanInputs(
+            race_date=D(2028, 3, 18),
+            sport="bike",
+            race_distance="custom",
+            distance_m=100000.0,
+            goal_time_s=3 * 3600 + 45 * 60,
+            plan_sports=("bike",),
+            bike_days=(1, 3, 5, 6),
+            bike_quality=1,
+        ),
+        "snapshot": pb.sample_snapshot(TODAY, (3.5, 4.0, 3.8, 4.2, 3.6, 4.4, 4.0, 4.1), 2.5, lthr=158, zones=True),
     },
 }
 
@@ -96,27 +103,41 @@ class GoldenWriting(unittest.TestCase):
         for name in ("test_plan_engine", "test_plan_bike", "test_plan_multi", "test_plan_swim", "test_plan_fitness"):
             with open(os.path.join(here, name + ".py"), encoding="utf-8") as fh:
                 tree = ast.parse(fh.read())
-            callers = [node.name for node in tree.body if isinstance(node, (ast.FunctionDef, ast.ClassDef))
-                       for sub in ast.walk(node)
-                       if isinstance(sub, ast.Call) and getattr(sub.func, "id", None) == "_write_golden"]
-            top = [node for node in tree.body if not isinstance(node, (ast.FunctionDef, ast.ClassDef))
-                   for sub in ast.walk(node)
-                   if isinstance(sub, ast.Call) and getattr(sub.func, "id", None) == "_write_golden"]
+            callers = [
+                node.name
+                for node in tree.body
+                if isinstance(node, (ast.FunctionDef, ast.ClassDef))
+                for sub in ast.walk(node)
+                if isinstance(sub, ast.Call) and getattr(sub.func, "id", None) == "_write_golden"
+            ]
+            top = [
+                node
+                for node in tree.body
+                if not isinstance(node, (ast.FunctionDef, ast.ClassDef))
+                for sub in ast.walk(node)
+                if isinstance(sub, ast.Call) and getattr(sub.func, "id", None) == "_write_golden"
+            ]
             self.assertEqual((name, callers, top), (name, ["setUpModule"], []))
         with tempfile.TemporaryDirectory() as tmp:
             module = sys.modules[__name__]
             stored_dir = GOLDEN_DIR
-            with mock.patch.object(module, "GOLDEN_DIR", os.path.join(tmp, "plan")), \
-                    mock.patch.dict(os.environ, {"PLAN_GOLDEN_WRITE": "1"}):
+            with (
+                mock.patch.object(module, "GOLDEN_DIR", os.path.join(tmp, "plan")),
+                mock.patch.dict(os.environ, {"PLAN_GOLDEN_WRITE": "1"}),
+            ):
                 setUpModule()
                 written = sorted(os.listdir(os.path.join(tmp, "plan")))
                 self.assertEqual(written, sorted(f"{name.lower()}.json" for name in GOLDEN))
                 for file_name in written:
-                    with open(os.path.join(tmp, "plan", file_name), "rb") as new, \
-                            open(os.path.join(stored_dir, file_name), "rb") as stored:
+                    with (
+                        open(os.path.join(tmp, "plan", file_name), "rb") as new,
+                        open(os.path.join(stored_dir, file_name), "rb") as stored,
+                    ):
                         self.assertEqual(new.read(), stored.read(), file_name)
-            with mock.patch.object(module, "GOLDEN_DIR", os.path.join(tmp, "off")), \
-                    mock.patch.dict(os.environ, {"PLAN_GOLDEN_WRITE": ""}):
+            with (
+                mock.patch.object(module, "GOLDEN_DIR", os.path.join(tmp, "off")),
+                mock.patch.dict(os.environ, {"PLAN_GOLDEN_WRITE": ""}),
+            ):
                 setUpModule()
             self.assertFalse(os.path.exists(os.path.join(tmp, "off")))
 
@@ -137,8 +158,15 @@ class GoldenBikePlans(unittest.TestCase):
                 plan = build(name)
                 self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
                 ids = set(plan["invariants"]["checked"])
-                for rule in ("growth_cap", "long_cap", "easy_share", "a_taper", "last_quality",
-                             "one_session_per_sport_per_day", "slot_matches_sport"):
+                for rule in (
+                    "growth_cap",
+                    "long_cap",
+                    "easy_share",
+                    "a_taper",
+                    "last_quality",
+                    "one_session_per_sport_per_day",
+                    "slot_matches_sport",
+                ):
                     self.assertIn(rule, ids)
 
     def test_rules_version_is_the_engines(self):
@@ -313,6 +341,7 @@ class BikeDto(unittest.TestCase):
     def test_a_bad_power_target_is_a_problem(self):
         plan = pe.plan_answer(build("G9"))
         dto = copy.deepcopy([d for s, d in plan_dto.session_dtos(plan) if s["role"] == "sweetspot"][0])
+
         def walk(steps):
             for st in steps:
                 yield st
@@ -361,8 +390,16 @@ class BikeDto(unittest.TestCase):
 
 class BikeTools(unittest.TestCase):
     def test_bike_arguments(self):
-        i = pt.plan_inputs(TODAY, "2028-04-15", sport="bike", distance_km="160", bike_days="tue,thu,sat,sun",
-                           long_ride_day="sat", bike_quality=1, max_long_ride_min="240")
+        i = pt.plan_inputs(
+            TODAY,
+            "2028-04-15",
+            sport="bike",
+            distance_km="160",
+            bike_days="tue,thu,sat,sun",
+            long_ride_day="sat",
+            bike_quality=1,
+            max_long_ride_min="240",
+        )
         self.assertEqual((i.sport, i.race_distance, i.distance_m), ("bike", "custom", 160000.0))
         self.assertEqual(i.bike_days, (1, 3, 5, 6))
         self.assertEqual((i.long_ride_day, i.bike_quality, i.max_long_ride_min), (5, 1, 240.0))
@@ -372,17 +409,24 @@ class BikeTools(unittest.TestCase):
     def test_ride_days_are_never_default_rest_days(self):
         i = pt.plan_inputs(TODAY, "2028-04-15", sport="bike", distance_km="100", bike_days="mon,wed,sat")
         self.assertEqual(i.rest_days, (4,))
-        j = pt.plan_inputs(TODAY, "2028-04-15", sport="bike", distance_km="100", bike_days="mon,wed",
-                           run_days="tue,thu")
+        j = pt.plan_inputs(
+            TODAY, "2028-04-15", sport="bike", distance_km="100", bike_days="mon,wed", run_days="tue,thu"
+        )
         self.assertFalse(set(j.rest_days) & {0, 2})
-        k = pt.plan_inputs(TODAY, "2028-04-15", sport="bike", distance_km="100", bike_days="mon,wed",
-                           rest_days="mon")
+        k = pt.plan_inputs(TODAY, "2028-04-15", sport="bike", distance_km="100", bike_days="mon,wed", rest_days="mon")
         self.assertEqual(k.rest_days, (0,))
 
     def test_bike_refusals_never_echo(self):
-        cases = [{"distance_km": "5"}, {"distance_km": "secret"}, {"race_distance": "half"},
-                 {"bike_quality": 4}, {"max_long_ride_min": "secret"}, {"long_ride_day": "secret"},
-                 {"plan_sports": "secret"}, {"sport": "secret"}]
+        cases = [
+            {"distance_km": "5"},
+            {"distance_km": "secret"},
+            {"race_distance": "half"},
+            {"bike_quality": 4},
+            {"max_long_ride_min": "secret"},
+            {"long_ride_day": "secret"},
+            {"plan_sports": "secret"},
+            {"sport": "secret"},
+        ]
         for case in cases:
             with self.subTest(case=case):
                 with self.assertRaises(pt.BadInput) as cm:
@@ -391,12 +435,25 @@ class BikeTools(unittest.TestCase):
 
     def test_sport_history_counts_rides_in_seconds(self):
         first = pe.monday(TODAY) - dt.timedelta(days=56)
-        acts = [{"activityType": {"typeKey": "virtual_ride"}, "duration": 3600.0,
-                 "startTimeLocal": f"{(first + dt.timedelta(days=1)).isoformat()} 07:00:00"},
-                {"activityType": {"typeKey": "road_biking"}, "duration": 7200.0, "distance": 60000.0,
-                 "startTimeLocal": f"{(first + dt.timedelta(days=50)).isoformat()} 07:00:00"},
-                {"activityType": {"typeKey": "running"}, "duration": 3000.0, "distance": 10000.0,
-                 "startTimeLocal": f"{(first + dt.timedelta(days=2)).isoformat()} 07:00:00"}]
+        acts = [
+            {
+                "activityType": {"typeKey": "virtual_ride"},
+                "duration": 3600.0,
+                "startTimeLocal": f"{(first + dt.timedelta(days=1)).isoformat()} 07:00:00",
+            },
+            {
+                "activityType": {"typeKey": "road_biking"},
+                "duration": 7200.0,
+                "distance": 60000.0,
+                "startTimeLocal": f"{(first + dt.timedelta(days=50)).isoformat()} 07:00:00",
+            },
+            {
+                "activityType": {"typeKey": "running"},
+                "duration": 3000.0,
+                "distance": 10000.0,
+                "startTimeLocal": f"{(first + dt.timedelta(days=2)).isoformat()} 07:00:00",
+            },
+        ]
         week, count, biggest = pt.sport_history(acts, TODAY, "bike")
         self.assertEqual(week[0], 3600.0)
         self.assertEqual(week[7], 7200.0)
@@ -405,14 +462,17 @@ class BikeTools(unittest.TestCase):
         self.assertEqual(pt.run_history(acts, TODAY)[2], 10000.0)
 
     def test_bike_thresholds(self):
-        self.assertEqual(pt.bike_thresholds(None, {"functionalThresholdPower": 250, "sport": "CYCLING"}, None)[0],
-                         250)
-        lt = {"power": {"functionalThresholdPower": 300, "sport": "RUNNING"},
-              "speed_and_heart_rate": {"heartRateCycling": 160}}
+        self.assertEqual(pt.bike_thresholds(None, {"functionalThresholdPower": 250, "sport": "CYCLING"}, None)[0], 250)
+        lt = {
+            "power": {"functionalThresholdPower": 300, "sport": "RUNNING"},
+            "speed_and_heart_rate": {"heartRateCycling": 160},
+        }
         self.assertEqual(pt.bike_thresholds(lt, None, None), (None, 160, False))
         lt2 = {"power": {"functionalThresholdPower": 230, "sport": "CYCLING"}}
-        zones = [{"sport": "DEFAULT", "lactateThresholdHeartRateUsed": 170},
-                 {"sport": "CYCLING", "lactateThresholdHeartRateUsed": 155}]
+        zones = [
+            {"sport": "DEFAULT", "lactateThresholdHeartRateUsed": 170},
+            {"sport": "CYCLING", "lactateThresholdHeartRateUsed": 155},
+        ]
         self.assertEqual(pt.bike_thresholds(lt2, None, zones), (230, 155, True))
 
     def test_only_a_bike_plan_reads_the_ftp(self):
@@ -427,14 +487,28 @@ class BikeTracking(unittest.TestCase):
     def body(self):
         week = D(2026, 11, 30)
         sessions = [
-            {"key": "20261201-bike", "date": "2026-12-01", "role": "easy", "km": 0.0, "minutes": 60,
-             "sport": "bike"},
+            {"key": "20261201-bike", "date": "2026-12-01", "role": "easy", "km": 0.0, "minutes": 60, "sport": "bike"},
             {"key": "20261201-run", "date": "2026-12-01", "role": "easy", "km": 8.0, "minutes": 48},
-            {"key": "20261203-bike", "date": "2026-12-03", "role": "sweetspot", "km": 0.0, "minutes": 90,
-             "sport": "bike"},
+            {
+                "key": "20261203-bike",
+                "date": "2026-12-03",
+                "role": "sweetspot",
+                "km": 0.0,
+                "minutes": 90,
+                "sport": "bike",
+            },
         ]
-        return {"weeks": [{"week": 1, "start": week.isoformat(), "end": (week + dt.timedelta(days=6)).isoformat(),
-                           "sessions": sessions}], "content_hash": "x"}
+        return {
+            "weeks": [
+                {
+                    "week": 1,
+                    "start": week.isoformat(),
+                    "end": (week + dt.timedelta(days=6)).isoformat(),
+                    "sessions": sessions,
+                }
+            ],
+            "content_hash": "x",
+        }
 
     def test_sessions_carry_their_sport(self):
         out = {s["key"]: s["sport"] for s in tr.plan_sessions(self.body())}
@@ -448,28 +522,35 @@ class BikeTracking(unittest.TestCase):
     def links(self, activities):
         sessions = tr.plan_sessions(self.body())
         acts = tr.normalize_activities(activities, dt.timezone.utc)
-        out = tr.compute_links(sessions, [], acts, {}, first=D(2026, 11, 30), last=D(2026, 12, 6),
-                               not_before=None, today=D(2026, 12, 10))
+        out = tr.compute_links(
+            sessions, [], acts, {}, first=D(2026, 11, 30), last=D(2026, 12, 6), not_before=None, today=D(2026, 12, 10)
+        )
         return {r["workout_key"]: (r["link_status"], r["linked_activity_id"]) for r in out}
 
     @staticmethod
     def act(aid, day, sport, minutes, km=None):
-        out = {"activityId": aid, "activityType": {"typeKey": sport}, "startTimeLocal": f"{day} 07:00:00",
-               "duration": minutes * 60.0}
+        out = {
+            "activityId": aid,
+            "activityType": {"typeKey": sport},
+            "startTimeLocal": f"{day} 07:00:00",
+            "duration": minutes * 60.0,
+        }
         if km is not None:
             out["distance"] = km * 1000.0
         return out
 
     def test_a_planned_ride_is_not_the_run_replaced(self):
-        out = self.links([self.act(301, "2026-12-01", "road_biking", 65, 30.0),
-                          self.act(302, "2026-12-03", "indoor_cycling", 92)])
+        out = self.links(
+            [self.act(301, "2026-12-01", "road_biking", 65, 30.0), self.act(302, "2026-12-03", "indoor_cycling", 92)]
+        )
         self.assertEqual(out["20261201-bike"], ("done", 301))
         self.assertEqual(out["20261201-run"], ("missed", None))
         self.assertEqual(out["20261203-bike"], ("done", 302))
 
     def test_a_run_matches_the_run_and_a_short_ride_is_partial(self):
-        out = self.links([self.act(303, "2026-12-01", "running", 50, 8.1),
-                          self.act(304, "2026-12-01", "cycling", 20, 9.0)])
+        out = self.links(
+            [self.act(303, "2026-12-01", "running", 50, 8.1), self.act(304, "2026-12-01", "cycling", 20, 9.0)]
+        )
         self.assertEqual(out["20261201-run"], ("done", 303))
         self.assertEqual(out["20261201-bike"], ("partial", 304))
         self.assertEqual(out["20261203-bike"], ("missed", None))
@@ -484,9 +565,11 @@ class BikeWrites(unittest.TestCase):
         import plan_writes
 
         ex = object.__new__(plan_writes.Executor)
-        ex.entries = [{"scheduleDate": "2026-12-01", "workoutType": "running", "workoutId": 5},
-                      {"scheduleDate": "2026-12-02", "workoutType": "cycling", "workoutId": 6},
-                      {"scheduleDate": "2026-12-03", "workoutType": "cycling", "workoutId": 7}]
+        ex.entries = [
+            {"scheduleDate": "2026-12-01", "workoutType": "running", "workoutId": 5},
+            {"scheduleDate": "2026-12-02", "workoutType": "cycling", "workoutId": 6},
+            {"scheduleDate": "2026-12-03", "workoutType": "cycling", "workoutId": 7},
+        ]
         ex.our_ids = {7}
         self.assertTrue(ex._conflict("2026-12-01"))
         self.assertFalse(ex._conflict("2026-12-01", "bike"))
@@ -503,9 +586,13 @@ def _bike_data():
     for week in range(8):
         for offset, minutes, km in ((1, 60, 27.0), (3, 60, None), (5, 150, 68.0)):
             day = first + dt.timedelta(days=7 * week + offset)
-            ride = {"activityType": {"typeKey": "road_biking" if km else "indoor_cycling"}, "duration": minutes * 60.0,
-                    "activityTrainingLoad": minutes * 1.2, "startTimeLocal": f"{day.isoformat()} 07:00:00",
-                    "activityName": "IGNORE ME"}
+            ride = {
+                "activityType": {"typeKey": "road_biking" if km else "indoor_cycling"},
+                "duration": minutes * 60.0,
+                "activityTrainingLoad": minutes * 1.2,
+                "startTimeLocal": f"{day.isoformat()} 07:00:00",
+                "activityName": "IGNORE ME",
+            }
             if km:
                 ride["distance"] = km * 1000.0
             data["activities"].append(ride)
@@ -565,8 +652,12 @@ class BikeService(unittest.TestCase):
         data = _bike_data()
         data["stats:2027-12-06"] = {"userProfileId": 123456}
         reads = Reads(data)
-        review = prt.ReviewService(lambda: reads, lambda: self.store, lambda: dt.date(2027, 12, 6),
-                                   daily_level=lambda c, d: asyncio.sleep(0, None))
+        review = prt.ReviewService(
+            lambda: reads,
+            lambda: self.store,
+            lambda: dt.date(2027, 12, 6),
+            daily_level=lambda c, d: asyncio.sleep(0, None),
+        )
         text = run(review.review(plan_id=pid, week_start="2027-11-29"))
         self.assertTrue(text.startswith("{"), text)
         answer = json.loads(text)
@@ -584,15 +675,15 @@ def run(coro):
     return asyncio.run(coro)
 
 
-
 class BikeWhatIf(unittest.TestCase):
     def test_a_variant_that_is_the_base_plan_again_is_left_out(self):
         # app test 6.5: a gran fondo answered bike_quality_1 with every delta 0 and no session changed. With one
         # ride day a week there is no quality ride to drop: that variant is the base plan again and is left out;
         # G9's bike_quality_1 (a quality ride fewer, the same volume) stays
         # (bike_quality 2 is given here: since rules v5 one ride day's default is 1, test_plan_engine_122)
-        one_day = dataclasses.replace(GOLDEN["G9"]["inputs"], bike_days=(5,), rest_days=(0, 1, 2, 3, 4, 6),
-                                      bike_quality=2)
+        one_day = dataclasses.replace(
+            GOLDEN["G9"]["inputs"], bike_days=(5,), rest_days=(0, 1, 2, 3, 4, 6), bike_quality=2
+        )
         snap = GOLDEN["G9"]["snapshot"]
         base = pe.build_plan(one_day, snap)
         self.assertEqual(base["what_if"], [])
@@ -632,8 +723,11 @@ class EventLongRideLeavesRoom(unittest.TestCase):
 
     def test_small_weeks_hold_their_target_and_deloads_stay_below(self):
         snap = pm.sample_snapshot(D(2026, 11, 25), [0] * 8, [1.0] * 8, [0] * 8)
-        plan = pe.build_plan(pe.PlanInputs(race_date=D(2027, 3, 14), sport="bike", race_distance="custom",
-                                           distance_m=40000.0), snap, what_if_runs=False)
+        plan = pe.build_plan(
+            pe.PlanInputs(race_date=D(2027, 3, 14), sport="bike", race_distance="custom", distance_m=40000.0),
+            snap,
+            what_if_runs=False,
+        )
         self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
         weeks = [w for w in plan["weeks"] if w["kind"] != "week0"]
         for w in weeks:
@@ -664,20 +758,39 @@ class BRaceMarkerIsTheAthletes(unittest.TestCase):
     def test_a_b_race_on_a_rest_weekday(self):
         for kind in ("run", "bike", "tri_sprint"):
             with self.subTest(kind=kind):
-                plan = self.plan(pe.PlanInputs(
-                    race_date=D(2027, 6, 12), sport="bike", race_distance="custom", distance_m=120000.0,
-                    rest_days=(5,), run_days=(0, 1, 2, 3, 4, 6), long_run_day=6,
-                    b_races=(pe.BRace(D(2027, 4, 17), kind),)), self.SNAP_H)
+                plan = self.plan(
+                    pe.PlanInputs(
+                        race_date=D(2027, 6, 12),
+                        sport="bike",
+                        race_distance="custom",
+                        distance_m=120000.0,
+                        rest_days=(5,),
+                        run_days=(0, 1, 2, 3, 4, 6),
+                        long_run_day=6,
+                        b_races=(pe.BRace(D(2027, 4, 17), kind),),
+                    ),
+                    self.SNAP_H,
+                )
                 self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
                 on_day = [s for w in plan["weeks"] for s in w["sessions"] if s["date"] == "2027-04-17"]
                 self.assertEqual([s["role"] for s in on_day], ["b_race"])
 
     def test_a_hard_calendar_ride_the_day_before_a_b_race(self):
-        plan = self.plan(pe.PlanInputs(
-            race_date=D(2027, 2, 22), sport="bike", race_distance="custom", distance_m=90000.0, rest_days=(1,),
-            run_days=(0, 2, 3, 4, 5, 6), long_run_day=3, bike_days=(0, 2, 4, 6),
-            b_races=(pe.BRace(D(2027, 1, 8), "bike"),)), (5.0,) * 8,
-            fixed=(pe.FixedSession(D(2027, 1, 7), "bike", hard=True, minutes=60.0),))
+        plan = self.plan(
+            pe.PlanInputs(
+                race_date=D(2027, 2, 22),
+                sport="bike",
+                race_distance="custom",
+                distance_m=90000.0,
+                rest_days=(1,),
+                run_days=(0, 2, 3, 4, 5, 6),
+                long_run_day=3,
+                bike_days=(0, 2, 4, 6),
+                b_races=(pe.BRace(D(2027, 1, 8), "bike"),),
+            ),
+            (5.0,) * 8,
+            fixed=(pe.FixedSession(D(2027, 1, 7), "bike", hard=True, minutes=60.0),),
+        )
         self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
         # the B race still counts as a hard day: no planned hard ride the day after it
         after = [s for w in plan["weeks"] for s in w["sessions"] if s["date"] == "2027-01-09" and s["hard_or_long"]]
@@ -691,13 +804,24 @@ class RebuildKeepsANewRider(unittest.TestCase):
     (150 min > 130 min)."""
 
     def test_a_rebuild_keeps_the_new_sport_start(self):
-        fixed = (pe.FixedSession(D(2026, 12, 12), "bike", long=True, minutes=60.0),
-                 pe.FixedSession(D(2026, 12, 17), "bike", minutes=45.0))
-        snap = pm.sample_snapshot(D(2026, 11, 25), [60.0] * 8, [0.0] * 8, [0.0] * 8, fixed=fixed, lt_pace_s=340,
-                                  ftp_w=280, loads=False)
-        inputs = pe.PlanInputs(race_date=D(2027, 3, 13), sport="bike", race_distance="custom", distance_m=180000.0,
-                               rest_days=(0,), run_days=(1, 2, 3, 4, 5, 6), long_run_day=6, long_ride_day=6,
-                               bike_quality=2)
+        fixed = (
+            pe.FixedSession(D(2026, 12, 12), "bike", long=True, minutes=60.0),
+            pe.FixedSession(D(2026, 12, 17), "bike", minutes=45.0),
+        )
+        snap = pm.sample_snapshot(
+            D(2026, 11, 25), [60.0] * 8, [0.0] * 8, [0.0] * 8, fixed=fixed, lt_pace_s=340, ftp_w=280, loads=False
+        )
+        inputs = pe.PlanInputs(
+            race_date=D(2027, 3, 13),
+            sport="bike",
+            race_distance="custom",
+            distance_m=180000.0,
+            rest_days=(0,),
+            run_days=(1, 2, 3, 4, 5, 6),
+            long_run_day=6,
+            long_ride_day=6,
+            bike_quality=2,
+        )
         first = pe.build_plan(inputs, snap, what_if_runs=False)
         prior = json.loads(json.dumps(dict(pe.plan_answer(first), basis=pe.plan_basis(first)), default=str))
         self.assertEqual(prior["basis"]["v0_raw_s"], 0.0)

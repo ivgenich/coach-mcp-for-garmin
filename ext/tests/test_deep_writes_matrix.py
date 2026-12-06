@@ -38,7 +38,7 @@ WRITE_FAULTS = {
     "id_negative": (lambda: answer(lambda i: {"workoutId": -i, "workoutScheduleId": -i}), NO_ID),
     "id_text": (lambda: answer(lambda i: {"workoutId": "abc", "workoutScheduleId": "abc"}), NO_ID),
     "id_list": (lambda: answer(lambda i: {"workoutId": [i], "workoutScheduleId": [i]}), NO_ID),
-    "id_too_big": (lambda: answer(lambda i: {"workoutId": 10 ** 19, "workoutScheduleId": 10 ** 19}), NO_ID),
+    "id_too_big": (lambda: answer(lambda i: {"workoutId": 10**19, "workoutScheduleId": 10**19}), NO_ID),
     "answer_is_a_list": (lambda: answer(lambda i: [{"workoutId": i}]), NO_ID),
     "id_as_string": (lambda: answer(lambda i: {"workoutId": str(i), "workoutScheduleId": str(i)}), OK),
 }
@@ -67,7 +67,7 @@ class CommitMatrix(b.DeepBase):
         self.assertNotIn(p, self.garmin.faults[step], "the fault was hit")
         rows = self.rows(pid)
         key = KEYS[p - 1]
-        done_before = KEYS[:p - 1]
+        done_before = KEYS[: p - 1]
         if cls in (RATE, NEVER):
             self.assertEqual(out["status"], "partial", out)
             self.assertEqual(out["retry_after_s"], RETRY[cls])
@@ -102,11 +102,11 @@ class CommitMatrix(b.DeepBase):
             self.assertEqual(len(self.garmin.library), n_lib)
             self.assertEqual(len(self.garmin.calendar), 2)
             self.assertEqual(self.token_status(c["token"]), "partial")
-            again = self.commit(pid, c["token"])   # Garmin takes it this time
+            again = self.commit(pid, c["token"])  # Garmin takes it this time
             self.assertEqual(again["status"], "done", again)
             self.assert_no_double_writes()
             return
-        else:   # OK, or a schedule answer without a usable entry id
+        else:  # OK, or a schedule answer without a usable entry id
             self.assertEqual(out["status"], "done", out)
             self.assertEqual(rows[key]["state"], "scheduled")
             if step == "schedule" and cls == NO_ID:
@@ -155,12 +155,14 @@ class CancelMatrix(b.DeepBase):
             return
         self.assertEqual(out["status"], "partial", out)
         self.assertEqual(self.store.get_plan(self.fp, pid)["status"], "active", "the plan stays open")
-        self.assertEqual([d["key"] for d in out["deleted"]], [k for k in (KEYS[:p - 1] if cls != REJECTED else KEYS)
-                                                              if k != key])
+        self.assertEqual(
+            [d["key"] for d in out["deleted"]], [k for k in (KEYS[: p - 1] if cls != REJECTED else KEYS) if k != key]
+        )
         self.assertEqual(rows[key]["state"], "unscheduling" if step == "unschedule" else "deleting")
         if cls == REJECTED:
-            self.assertEqual(out["failed"], [{"key": key, "date": rows[key]["date_local"].isoformat(),
-                                              "role": rows[key]["role"]}])
+            self.assertEqual(
+                out["failed"], [{"key": key, "date": rows[key]["date_local"].isoformat(), "role": rows[key]["role"]}]
+            )
             self.assertIsNone(out["retry_after_s"])
             self.assertIn("Garmin Connect", out["note"])
             self.assertEqual(out["remaining"], 0)
@@ -265,11 +267,16 @@ class ReadFaults(b.DeepBase):
             "profile_blank": ("get_stats", lambda d: {"userProfileId": "  "}, "other_account"),
             "stats_none": ("get_stats", lambda d: None, "garmin_unreadable"),
             "calendar_none": ("query_garmin_graphql", lambda q: None, "calendar_unreadable"),
-            "calendar_errors": ("query_garmin_graphql", lambda q: {"errors": [{"message": "x"}]},
-                                "calendar_unreadable"),
-            "calendar_not_a_list": ("query_garmin_graphql",
-                                    lambda q: {"data": {"workoutScheduleSummariesScalar": {"x": 1}}},
-                                    "calendar_unreadable"),
+            "calendar_errors": (
+                "query_garmin_graphql",
+                lambda q: {"errors": [{"message": "x"}]},
+                "calendar_unreadable",
+            ),
+            "calendar_not_a_list": (
+                "query_garmin_graphql",
+                lambda q: {"data": {"workoutScheduleSummariesScalar": {"x": 1}}},
+                "calendar_unreadable",
+            ),
         }
         for name, (attr, fn, reason) in cases.items():
             with self.subTest(case=name):
@@ -293,8 +300,12 @@ class LibraryFaults(b.DeepBase):
         return pid, c
 
     def test_a_failed_listing_keeps_the_row_unknown_and_uploads_nothing(self):
-        for name, exc in (("connect_timeout", b.ConnectTimeout("c")), ("read_timeout", b.ReadTimeout("r")),
-                          ("5xx", http(502)), ("4xx", http(400))):
+        for name, exc in (
+            ("connect_timeout", b.ConnectTimeout("c")),
+            ("read_timeout", b.ReadTimeout("r")),
+            ("5xx", http(502)),
+            ("4xx", http(400)),
+        ):
             with self.subTest(fault=name):
                 self.reset()
                 pid, c = self.unknown_upload()
@@ -309,8 +320,12 @@ class LibraryFaults(b.DeepBase):
                 self.assert_no_double_writes(1)
 
     def test_a_rate_limited_listing_stops_the_call(self):
-        pid, c = self.preview(sessions=[b.session("20261202-run", b.TODAY + dt.timedelta(days=1)),
-                                        b.session("20261205-run", b.TODAY + dt.timedelta(days=3))])
+        pid, c = self.preview(
+            sessions=[
+                b.session("20261202-run", b.TODAY + dt.timedelta(days=1)),
+                b.session("20261205-run", b.TODAY + dt.timedelta(days=3)),
+            ]
+        )
         self.garmin.faults["upload"] = {1: after(b.ReadTimeout("read"))}
         self.assertEqual(self.commit(pid, c["token"])["status"], "unknown")
         self.clock.advance(minutes=3)

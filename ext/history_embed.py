@@ -80,10 +80,18 @@ BGE_SMALL = ModelSpec(
     repo="Xenova/bge-small-en-v1.5",
     revision="ea104dacec62c0de699686887e3f920caeb4f3e3",
     files=(
-        ModelFile("onnx/model_quantized.onnx", "model.onnx",
-                  "6c9c6101a956d62dfb5e7190c538226c0c5bb9cb27b651234b6df063ee7dbfe4", 34014426),
-        ModelFile("tokenizer.json", "tokenizer.json",
-                  "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66", 711396),
+        ModelFile(
+            "onnx/model_quantized.onnx",
+            "model.onnx",
+            "6c9c6101a956d62dfb5e7190c538226c0c5bb9cb27b651234b6df063ee7dbfe4",
+            34014426,
+        ),
+        ModelFile(
+            "tokenizer.json",
+            "tokenizer.json",
+            "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
+            711396,
+        ),
     ),
 )
 
@@ -92,10 +100,18 @@ MINILM_RERANKER = ModelSpec(
     repo="Xenova/ms-marco-MiniLM-L-6-v2",
     revision="a09144355adeed5f58c8ed011d209bf8ee5a1fec",
     files=(
-        ModelFile("onnx/model_quantized.onnx", "model.onnx",
-                  "e9d8ebf845c413e981c175bfe49a3bfa9b3dcce2a3ba54875ee5df5a58639fbe", 23143499),
-        ModelFile("tokenizer.json", "tokenizer.json",
-                  "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66", 711396),
+        ModelFile(
+            "onnx/model_quantized.onnx",
+            "model.onnx",
+            "e9d8ebf845c413e981c175bfe49a3bfa9b3dcce2a3ba54875ee5df5a58639fbe",
+            23143499,
+        ),
+        ModelFile(
+            "tokenizer.json",
+            "tokenizer.json",
+            "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
+            711396,
+        ),
     ),
 )
 
@@ -151,8 +167,13 @@ def _default_fetch(url: str, dest: str, max_bytes: int) -> None:
             out.write(block)
 
 
-def ensure_model(spec: ModelSpec, root: str = MODEL_ROOT, *, now: Callable[[], float] = time.time,
-                 fetch: Callable[[str, str, int], None] = _default_fetch) -> Dict[str, str]:
+def ensure_model(
+    spec: ModelSpec,
+    root: str = MODEL_ROOT,
+    *,
+    now: Callable[[], float] = time.time,
+    fetch: Callable[[str, str, int], None] = _default_fetch,
+) -> Dict[str, str]:
     """The verified local paths of spec's files, {local name: path}; downloads what is missing.
 
     Every file is hashed on every call (the int8 model takes about 0.1 s). A file whose hash
@@ -223,8 +244,9 @@ def ensure_model(spec: ModelSpec, root: str = MODEL_ROOT, *, now: Callable[[], f
 class _OnnxModel:
     """A tokenizer + an onnxruntime session, loaded lazily under a lock. Thread-safe after load."""
 
-    def __init__(self, spec: ModelSpec, root: str, fetch: Optional[Callable] = None,
-                 now: Callable[[], float] = time.time):
+    def __init__(
+        self, spec: ModelSpec, root: str, fetch: Optional[Callable] = None, now: Callable[[], float] = time.time
+    ):
         self.spec, self.root, self.fetch, self.now = spec, root, fetch, now
         self._lock = threading.Lock()
         self._session = None
@@ -249,8 +271,9 @@ class _OnnxModel:
                 opts.intra_op_num_threads = 1
                 opts.inter_op_num_threads = 1
                 opts.log_severity_level = 3
-                self._session = onnxruntime.InferenceSession(paths["model.onnx"], sess_options=opts,
-                                                             providers=["CPUExecutionProvider"])
+                self._session = onnxruntime.InferenceSession(
+                    paths["model.onnx"], sess_options=opts, providers=["CPUExecutionProvider"]
+                )
                 self._tokenizer = tok
             return self._session, self._tokenizer
 
@@ -285,11 +308,17 @@ def _class(name: str) -> type:
         return _CLASSES[name]
 
     if name == "embeddings":
+
         class OnnxEmbeddings(_embeddings_base()):  # type: ignore[misc]  # LangChain's class, imported on first use
             """LangChain Embeddings over the local int8 bge-small model (CLS pooling, L2-normalised)."""
 
-            def __init__(self, root: str = MODEL_ROOT, spec: ModelSpec = BGE_SMALL, fetch: Optional[Callable] = None,
-                         now: Callable[[], float] = time.time):
+            def __init__(
+                self,
+                root: str = MODEL_ROOT,
+                spec: ModelSpec = BGE_SMALL,
+                fetch: Optional[Callable] = None,
+                now: Callable[[], float] = time.time,
+            ):
                 self._model = _OnnxModel(spec, root, fetch, now)
 
             def load(self) -> None:
@@ -301,7 +330,7 @@ def _class(name: str) -> type:
                 _, tok = self._model.load()
                 out: List[List[float]] = []
                 for i in range(0, len(texts), BATCH):
-                    hidden = self._model.run(tok.encode_batch(list(texts[i:i + BATCH])))
+                    hidden = self._model.run(tok.encode_batch(list(texts[i : i + BATCH])))
                     cls = hidden[:, 0, :]
                     norm = np.linalg.norm(cls, axis=1, keepdims=True)
                     norm[norm == 0] = 1.0
@@ -316,11 +345,17 @@ def _class(name: str) -> type:
 
         _CLASSES[name] = OnnxEmbeddings
     elif name == "cross_encoder":
+
         class OnnxCrossEncoder(_cross_encoder_base()):  # type: ignore[misc]  # LangChain's class, imported on first use
             """LangChain BaseCrossEncoder over the local int8 ms-marco MiniLM model (higher = more relevant)."""
 
-            def __init__(self, root: str = MODEL_ROOT, spec: ModelSpec = MINILM_RERANKER,
-                         fetch: Optional[Callable] = None, now: Callable[[], float] = time.time):
+            def __init__(
+                self,
+                root: str = MODEL_ROOT,
+                spec: ModelSpec = MINILM_RERANKER,
+                fetch: Optional[Callable] = None,
+                now: Callable[[], float] = time.time,
+            ):
                 self._model = _OnnxModel(spec, root, fetch, now)
 
             def score(self, text_pairs: List[Tuple[str, str]]) -> List[float]:
@@ -328,7 +363,7 @@ def _class(name: str) -> type:
                 scores: List[float] = []
                 pairs = [(str(q)[:MAX_QUERY_CHARS], str(d)) for q, d in text_pairs]
                 for i in range(0, len(pairs), BATCH):
-                    logits = self._model.run(tok.encode_batch(pairs[i:i + BATCH]))
+                    logits = self._model.run(tok.encode_batch(pairs[i : i + BATCH]))
                     scores.extend(float(x) for x in logits.reshape(-1))
                 return scores
 

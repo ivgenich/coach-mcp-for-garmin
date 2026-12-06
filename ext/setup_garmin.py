@@ -61,33 +61,46 @@ import tool_errors
 
 log = logging.getLogger("garmin_ext.setup")
 
-KIND_LOGIN = "garmin_login"          # setup_attempts.kind: one password submit that reached Garmin
-KIND_KEY = "garmin_key"              # ... one Personal API key check (setup_page's key form)
-OUT_SUBMIT = "submit"                # setup_attempts.outcome
-OUT_RATE_LIMITED = "rate_limited"    # ... Garmin answered with its rate limit: logins stop for a while
+KIND_LOGIN = "garmin_login"  # setup_attempts.kind: one password submit that reached Garmin
+KIND_KEY = "garmin_key"  # ... one Personal API key check (setup_page's key form)
+OUT_SUBMIT = "submit"  # setup_attempts.outcome
+OUT_RATE_LIMITED = "rate_limited"  # ... Garmin answered with its rate limit: logins stop for a while
 
-LOGIN_CAPS: Tuple[Tuple[float, int], ...] = ((900.0, 3), (86400.0, 6))   # (window seconds, password submits)
-KEY_CAPS: Tuple[Tuple[float, int], ...] = ((900.0, 5), (86400.0, 12))    # (window seconds, key checks)
+LOGIN_CAPS: Tuple[Tuple[float, int], ...] = ((900.0, 3), (86400.0, 6))  # (window seconds, password submits)
+KEY_CAPS: Tuple[Tuple[float, int], ...] = ((900.0, 5), (86400.0, 12))  # (window seconds, key checks)
 MFA_TRIES = 3
 MFA_TTL = 600.0
-STOP_FIRST = 3600.0                  # no page login for an hour after a Garmin rate limit
-STOP_SECOND = 86400.0                # ... for a day after a second one within 24 hours
+STOP_FIRST = 3600.0  # no page login for an hour after a Garmin rate limit
+STOP_SECOND = 86400.0  # ... for a day after a second one within 24 hours
 EMAIL_MAX, PASSWORD_MAX, CODE_MAX = 254, 256, 12
-OWNER_NAME = "owner"                 # the user name the owner-secret forms file the secret under
+OWNER_NAME = "owner"  # the user name the owner-secret forms file the secret under
 
 DONE, NEEDS_MFA, REFUSED, BUSY, CLOSED, CAPPED, FAILED, NO_LOGIN = (
-    "done", "needs_mfa", "refused", "busy", "closed", "capped", "failed", "no_login")
+    "done",
+    "needs_mfa",
+    "refused",
+    "busy",
+    "closed",
+    "capped",
+    "failed",
+    "no_login",
+)
 
 TEXT_OWNER_SECRET = "This looks like the owner secret, not your Garmin password. Nothing was sent to Garmin."
 TEXT_BAD_INPUT = "Type your Garmin email address and your Garmin password. Nothing was sent to Garmin."
 TEXT_BUSY = "A Garmin login is already running. Reload this page in a minute."
-TEXT_BUSY_OTHER = ("Another setup session started a Garmin login and has not typed its code yet. Nothing was sent "
-                   "to Garmin. That login ends ten minutes after its password; then log in with the form below. "
-                   "To end it now, press Sign out everywhere and sign in again.")
-TEXT_CLOSED = ("Garmin is limiting logins for this account. This page is closed for Garmin logins until {when}. "
-               "More tries now make the limit longer.")
-TEXT_CAPPED = ("Too many Garmin login tries from this page. To protect your Garmin account, the next one is "
-               "possible at {when}.")
+TEXT_BUSY_OTHER = (
+    "Another setup session started a Garmin login and has not typed its code yet. Nothing was sent "
+    "to Garmin. That login ends ten minutes after its password; then log in with the form below. "
+    "To end it now, press Sign out everywhere and sign in again."
+)
+TEXT_CLOSED = (
+    "Garmin is limiting logins for this account. This page is closed for Garmin logins until {when}. "
+    "More tries now make the limit longer."
+)
+TEXT_CAPPED = (
+    "Too many Garmin login tries from this page. To protect your Garmin account, the next one is possible at {when}."
+)
 TEXT_WRONG_PASSWORD = "Garmin did not accept this email and password."
 TEXT_WRONG_CODE = "Garmin did not accept this code. Tries left: {left}."
 TEXT_NO_TRIES = "Garmin did not accept this code. Start again with your email and password."
@@ -112,6 +125,7 @@ class Attempts(Protocol):
 class Outcome:
     """How a step ended: `kind` is one of the names above, `text` the fixed line for the page, `codes_left`
     the MFA tries that remain (NEEDS_MFA), `until` when the page opens again (CLOSED, CAPPED; epoch seconds)."""
+
     kind: str
     text: str = ""
     codes_left: int = 0
@@ -125,7 +139,7 @@ class _Pending:
     state: Any
     created_at: float
     codes_left: int
-    timer: Any = None       # the threading.Timer that drops it after MFA_TTL
+    timer: Any = None  # the threading.Timer that drops it after MFA_TTL
 
 
 def when_text(epoch: float) -> str:
@@ -145,8 +159,9 @@ def closed_until(attempts: Attempts, now: float) -> Optional[float]:
     return until if until > now else None
 
 
-def rate_limited(attempts: Attempts, now: float, on_rate_limit: Optional[Callable[[], None]] = None,
-                 what: str = "Garmin rate limit") -> Outcome:
+def rate_limited(
+    attempts: Attempts, now: float, on_rate_limit: Optional[Callable[[], None]] = None, what: str = "Garmin rate limit"
+) -> Outcome:
     """Garmin answered a login or a key check with its rate limit: record it (closed_until starts the stop),
     run `on_rate_limit` (the call guard's cooldown) and return the CLOSED outcome."""
     attempts.add_setup_attempt(KIND_LOGIN, OUT_RATE_LIMITED)
@@ -190,7 +205,8 @@ def classify(exc: BaseException) -> str:
             limited = False
         return "rate_limited" if limited else "no_answer"
     if isinstance(exc, (OSError, TimeoutError)) or any(
-            name.endswith(("ConnectionError", "Timeout", "TimeoutError")) for name in names):
+        name.endswith(("ConnectionError", "Timeout", "TimeoutError")) for name in names
+    ):
         return "no_answer"
     return "other"
 
@@ -210,7 +226,7 @@ def token_time(token_path: str) -> Optional[float]:
     """When the token file was last written (its mtime), or None without one. garminconnect rewrites it on
     every refresh, so this is the last refresh, not the login."""
     path = token_path
-    if os.path.isdir(path) or not path.endswith(".json"):      # garminconnect's rule (garmin_guard.token_file)
+    if os.path.isdir(path) or not path.endswith(".json"):  # garminconnect's rule (garmin_guard.token_file)
         path = os.path.join(path, garmin_guard.TOKEN_FILE_NAME)
     try:
         return os.stat(path).st_mtime
@@ -247,11 +263,18 @@ class GarminLogin:
     the call guard's; `on_tokens()` runs after new tokens were written (the restart), `on_rate_limit()`
     after Garmin's rate limit (the call guard's cooldown). `clock` gives epoch seconds."""
 
-    def __init__(self, *, attempts: Attempts, token_path: str, make_client: Callable[[str, str], Any],
-                 is_owner_secret: Callable[[str], bool], refresh_lock: Any = None,
-                 on_tokens: Optional[Callable[[], None]] = None,
-                 on_rate_limit: Optional[Callable[[], None]] = None,
-                 clock: Callable[[], float] = time.time) -> None:
+    def __init__(
+        self,
+        *,
+        attempts: Attempts,
+        token_path: str,
+        make_client: Callable[[str, str], Any],
+        is_owner_secret: Callable[[str], bool],
+        refresh_lock: Any = None,
+        on_tokens: Optional[Callable[[], None]] = None,
+        on_rate_limit: Optional[Callable[[], None]] = None,
+        clock: Callable[[], float] = time.time,
+    ) -> None:
         self._attempts = attempts
         self._token_path = token_path
         self._make_client = make_client
@@ -260,8 +283,8 @@ class GarminLogin:
         self._on_tokens = on_tokens
         self._on_rate_limit = on_rate_limit
         self._clock = clock
-        self._lock = threading.Lock()          # one Garmin step at a time; held until the thread ends
-        self._state_lock = threading.Lock()    # guards _pending and _last
+        self._lock = threading.Lock()  # one Garmin step at a time; held until the thread ends
+        self._state_lock = threading.Lock()  # guards _pending and _last
         self._pending: Optional[_Pending] = None
         self._last: Optional[Tuple[float, Outcome]] = None
 
@@ -332,8 +355,13 @@ class GarminLogin:
         if self._is_owner_secret(password) or email.strip().lower() == OWNER_NAME:
             return Outcome(REFUSED, TEXT_OWNER_SECRET)
         address = email.strip()
-        if ("@" not in address or len(address) > EMAIL_MAX or not password or len(password) > PASSWORD_MAX
-                or any(ch < " " or ch == "\x7f" for ch in address)):
+        if (
+            "@" not in address
+            or len(address) > EMAIL_MAX
+            or not password
+            or len(password) > PASSWORD_MAX
+            or any(ch < " " or ch == "\x7f" for ch in address)
+        ):
             return Outcome(REFUSED, TEXT_BAD_INPUT)
         return None
 
@@ -409,7 +437,7 @@ class GarminLogin:
             if pending is None:
                 return Outcome(NO_LOGIN, TEXT_NO_LOGIN)
             if not code.isascii() or not code.isdigit() or len(code) > CODE_MAX:
-                return Outcome(NEEDS_MFA, TEXT_BAD_CODE, codes_left=pending.codes_left)   # not sent, not counted
+                return Outcome(NEEDS_MFA, TEXT_BAD_CODE, codes_left=pending.codes_left)  # not sent, not counted
             until = closed_until(self._attempts, self._clock())
             if until is not None:
                 self.cancel(session)
@@ -470,7 +498,7 @@ class GarminLogin:
             # return_on_mfa skips the profile load, so a blocked run can end without a session.
             log.warning("setup: Garmin login failed (no_answer, the login ended without a session)")
             return Outcome(FAILED, TEXT_NO_ANSWER)
-        token_lock = getattr(client, "_token_lock", None)    # an RLock; garminconnect 0.3.2 has none
+        token_lock = getattr(client, "_token_lock", None)  # an RLock; garminconnect 0.3.2 has none
         refresh_lock = self._refresh_lock
         try:
             with token_lock if token_lock is not None else contextlib.nullcontext():
@@ -491,6 +519,5 @@ class GarminLogin:
             try:
                 self._on_tokens()
             except Exception as exc:  # noqa: BLE001 - the tokens are saved; a restart by hand still loads them
-                log.warning("setup: the restart after the Garmin login could not be scheduled (%s)",
-                            type(exc).__name__)
+                log.warning("setup: the restart after the Garmin login could not be scheduled (%s)", type(exc).__name__)
         return Outcome(DONE, TEXT_DONE)

@@ -121,8 +121,12 @@ class DeepRaw:
             fault = self._fault("upload")
             with self.g.lock:
                 wid = self.g.next_id()
-                self.g.library[wid] = {"workoutId": wid, "workoutName": json["workoutName"],
-                                       "description": json.get("description"), "dto": json}
+                self.g.library[wid] = {
+                    "workoutId": wid,
+                    "workoutName": json["workoutName"],
+                    "description": json.get("description"),
+                    "dto": json,
+                }
             return self._finish(fault, {"workoutId": wid, "workoutName": json["workoutName"]}, wid)
         m = re.fullmatch(r"workout-service/schedule/(\d+)", path)
         assert m, path
@@ -134,8 +138,15 @@ class DeepRaw:
                 raise http(404)
             sid = self.g.next_id()
             w = self.g.library[wid]
-            self.g.calendar.append({"workoutId": wid, "scheduleDate": json["date"], "workoutName": w["workoutName"],
-                                    "workoutType": "running", "scheduledWorkoutId": sid})
+            self.g.calendar.append(
+                {
+                    "workoutId": wid,
+                    "scheduleDate": json["date"],
+                    "workoutName": w["workoutName"],
+                    "workoutType": "running",
+                    "scheduledWorkoutId": sid,
+                }
+            )
         return self._finish(fault, {"workoutScheduleId": sid, "workout": {"workoutId": wid}}, sid)
 
     def delete(self, domain, path, timeout=None, **kwargs):
@@ -150,8 +161,9 @@ class DeepRaw:
         n = int(m.group(2))
         if step == "delete" and n in self.g.reject_delete_ids:
             raise http(400)
-        if step == "unschedule" and any(e.get("scheduledWorkoutId") == n and e.get("workoutId") in self.g.reject_delete_ids
-                                        for e in self.g.calendar):
+        if step == "unschedule" and any(
+            e.get("scheduledWorkoutId") == n and e.get("workoutId") in self.g.reject_delete_ids for e in self.g.calendar
+        ):
             raise http(400)
         fault = self._fault(step)
         with self.g.lock:
@@ -176,9 +188,9 @@ class DeepGarmin(tpw.FakeGarmin):
         self.counts = {}
         self.write_log = []
         self.mono = mono
-        self.reject_delete_ids = set()   # Garmin refuses (400) deleting or unscheduling these workouts
+        self.reject_delete_ids = set()  # Garmin refuses (400) deleting or unscheduling these workouts
         self.on_write = None
-        self.library_answer = None     # a callable replacing get_workouts' answer once (malformed listings)
+        self.library_answer = None  # a callable replacing get_workouts' answer once (malformed listings)
 
     def get_workouts(self, start, limit):
         self._read("library")
@@ -186,7 +198,7 @@ class DeepGarmin(tpw.FakeGarmin):
             fn, self.library_answer = self.library_answer, None
             return fn()
         with self.lock:
-            return [{k: v for k, v in w.items() if k != "dto"} for w in self.library.values()][start:start + limit]
+            return [{k: v for k, v in w.items() if k != "dto"} for w in self.library.values()][start : start + limit]
 
     def uploads(self):
         return [c for c in self.write_log if c[0] == "upload"]
@@ -260,17 +272,23 @@ class DeepBase(unittest.TestCase):
 
         opts = {"sleep": self.sleep, "join_s": 0.3, "clock": lambda: self.mono[0], **options}
         st = store if store is not None else self.store
-        return pw.WriteService(lambda: self.garmin, lambda: st, lambda: TODAY,
-                               may_write=lambda: self.may_write, confirm=confirm, executor_options=opts)
+        return pw.WriteService(
+            lambda: self.garmin,
+            lambda: st,
+            lambda: TODAY,
+            may_write=lambda: self.may_write,
+            confirm=confirm,
+            executor_options=opts,
+        )
 
     def preview(self, sessions=None, plan_id=None, content="a", days=14, fixed=(), lt=None, store=None):
         st = store if store is not None else self.store
         answer_ = plan_answer(sessions if sessions is not None else default_sessions(), content)
-        pid, version, _changed = st.save_preview(self.fp, plan_id, dt.date(2027, 3, 5), 1, {"x": 1}, answer_,
-                                                 answer_["content_hash"])
+        pid, version, _changed = st.save_preview(
+            self.fp, plan_id, dt.date(2027, 3, 5), 1, {"x": 1}, answer_, answer_["content_hash"]
+        )
         snap = types.SimpleNamespace(fixed=fixed, lt_speed_mps=lt)
-        commit = pw.commit_section(st, answer_, snap, {"plan_id": pid, "version": version}, TODAY, days,
-                                   self.profile)
+        commit = pw.commit_section(st, answer_, snap, {"plan_id": pid, "version": version}, TODAY, days, self.profile)
         return pid, commit
 
     def commit(self, pid, token, svc=None):

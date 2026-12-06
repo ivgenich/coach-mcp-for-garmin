@@ -29,8 +29,16 @@ PG_SKIP = "needs psycopg and COACH_TEST_DATABASE_URL (Postgres with pgvector)"
 
 
 def day(**kw):
-    n = {"mode": "full", "sleep_seconds": 27000, "hrv": 60, "sessions": 1, "run_sessions": 1,
-         "run_seconds": 3600.0, "run_meters": 10000.0, "missing": []}
+    n = {
+        "mode": "full",
+        "sleep_seconds": 27000,
+        "hrv": 60,
+        "sessions": 1,
+        "run_sessions": 1,
+        "run_seconds": 3600.0,
+        "run_meters": 10000.0,
+        "missing": [],
+    }
     n.update(kw)
     return n
 
@@ -94,8 +102,9 @@ class StoreContract:
         s = self.store
         s.upsert_day(FP, D, day(hrv=60, hrv_7d=58, rhr=48, stress_avg=30), True)
         # hrv answered with no reading this time: its fields become null; stats failed: its fields stay.
-        s.upsert_day(FP, D, day(hrv=None, hrv_7d=None, rhr=None, stress_avg=None, missing=["stats"]), True,
-                     rechecked=True)
+        s.upsert_day(
+            FP, D, day(hrv=None, hrv_7d=None, rhr=None, stress_avg=None, missing=["stats"]), True, rechecked=True
+        )
         n = s.days(FP, D, D)[0]["numbers"]
         self.assertEqual((n["hrv"], n["hrv_7d"]), (None, None))
         self.assertEqual((n["rhr"], n["stress_avg"]), (48, 30))
@@ -142,7 +151,7 @@ class StoreContract:
         with self.assertRaises(ValueError):
             s.upsert_day("not-a-fingerprint", D, day(), False)
         with self.assertRaises(ValueError):
-            s.upsert_week(FP, D, week(), False)          # not a Monday
+            s.upsert_week(FP, D, week(), False)  # not a Monday
         with self.assertRaises(hx.NotAllowed):
             s.upsert_week(FP, MONDAY, {"flags": ["made_up"]}, False)
         self.assertEqual(s.days(FP, D, D), [])
@@ -163,8 +172,9 @@ class StoreContract:
         self.assertTrue(s.upsert_week(FP, MONDAY, week(), True))
         self.assertFalse(s.upsert_week(FP, MONDAY, week(), True))
         rows = s.weeks(FP, MONDAY, MONDAY)
-        self.assertEqual((rows[0]["start"], rows[0]["end"], rows[0]["final"]),
-                         (MONDAY, MONDAY + dt.timedelta(days=6), True))
+        self.assertEqual(
+            (rows[0]["start"], rows[0]["end"], rows[0]["final"]), (MONDAY, MONDAY + dt.timedelta(days=6), True)
+        )
         self.assertEqual(rows[0]["numbers"]["level"], "green")
 
     def test_meta(self):
@@ -222,8 +232,9 @@ class StoreContract:
         s.upsert_day(FP, D, day(), False)
         s.upsert_week(FP, MONDAY - dt.timedelta(days=7), week(), True)
         c = s.coverage()
-        self.assertEqual((c["days"], c["days_with_data"], c["empty_days"], c["final_days"], c["weeks"]),
-                         (3, 2, 1, 2, 1))
+        self.assertEqual(
+            (c["days"], c["days_with_data"], c["empty_days"], c["final_days"], c["weeks"]), (3, 2, 1, 2, 1)
+        )
         self.assertEqual((c["from"], c["to"], c["last_final_day"]), ("2026-03-14", "2026-03-18", "2026-03-15"))
         self.assertEqual(c["weeks_to"], "2026-03-15")
 
@@ -260,8 +271,11 @@ class DocVectorsMigration(unittest.TestCase):
         self.assertIn("002_doc_vectors.sql", files)
         with open(files["002_doc_vectors.sql"], encoding="utf-8") as fh:
             text = fh.read()
-        body = [s.strip() for s in "\n".join(line for line in text.splitlines()
-                                             if not line.startswith("--")).split(";") if s.strip()]
+        body = [
+            s.strip()
+            for s in "\n".join(line for line in text.splitlines() if not line.startswith("--")).split(";")
+            if s.strip()
+        ]
         try:
             import history_retrieval
         except ImportError as exc:  # history_retrieval imports only the standard library at module level
@@ -329,11 +343,14 @@ class PostgresStore(StoreContract, unittest.TestCase):
         """Migration 004 is a no-op since 1.2.4. A database that recorded version 4 with its old body (data
         updates only, no DDL) skips the file; a fresh one runs SELECT 1. Both record the same versions and hold
         the same tables and columns."""
+
         def shape():
             with self.store.transaction() as c:
                 versions = c.execute("SELECT version FROM history.schema_migrations ORDER BY 1").fetchall()
-                columns = c.execute("SELECT table_name, column_name, data_type FROM information_schema.columns "
-                                    "WHERE table_schema = 'history' ORDER BY 1, 2").fetchall()
+                columns = c.execute(
+                    "SELECT table_name, column_name, data_type FROM information_schema.columns "
+                    "WHERE table_schema = 'history' ORDER BY 1, 2"
+                ).fetchall()
             return versions, columns
 
         fresh = shape()
@@ -352,21 +369,30 @@ class PostgresStore(StoreContract, unittest.TestCase):
         self.store.upsert_day(FP, D, day(hrv=canary % 200, sleep_seconds=canary), True)
         self.store.meta_set("canary", str(canary))
         with self.store.transaction() as c:
-            c.execute("CREATE TABLE IF NOT EXISTS langchain_pg_collection (uuid uuid PRIMARY KEY, name text, "
-                      "cmetadata jsonb)")
-            c.execute("CREATE TABLE IF NOT EXISTS langchain_pg_embedding (id text PRIMARY KEY, collection_id uuid, "
-                      "document text, cmetadata jsonb)")
-            c.execute("INSERT INTO langchain_pg_collection VALUES "
-                      "('00000000-0000-0000-0000-000000000001', %s, '{}') ON CONFLICT DO NOTHING",
-                      (hs.COLLECTION_NAME,))
-            c.execute("INSERT INTO langchain_pg_embedding VALUES ('x', '00000000-0000-0000-0000-000000000001', "
-                      "%s, '{}') ON CONFLICT DO NOTHING", (f"sleep {canary}",))
+            c.execute(
+                "CREATE TABLE IF NOT EXISTS langchain_pg_collection (uuid uuid PRIMARY KEY, name text, cmetadata jsonb)"
+            )
+            c.execute(
+                "CREATE TABLE IF NOT EXISTS langchain_pg_embedding (id text PRIMARY KEY, collection_id uuid, "
+                "document text, cmetadata jsonb)"
+            )
+            c.execute(
+                "INSERT INTO langchain_pg_collection VALUES "
+                "('00000000-0000-0000-0000-000000000001', %s, '{}') ON CONFLICT DO NOTHING",
+                (hs.COLLECTION_NAME,),
+            )
+            c.execute(
+                "INSERT INTO langchain_pg_embedding VALUES ('x', '00000000-0000-0000-0000-000000000001', "
+                "%s, '{}') ON CONFLICT DO NOTHING",
+                (f"sleep {canary}",),
+            )
         out = self.store.forget_all()
         self.assertEqual(out["collection_rows"], 1)
         with self.store.transaction() as c:
             self.assertIsNone(c.execute("SELECT to_regnamespace('history')").fetchone()[0])
-            hits = c.execute("SELECT count(*) FROM langchain_pg_embedding WHERE document LIKE %s",
-                             (f"%{canary}%",)).fetchone()[0]
+            hits = c.execute(
+                "SELECT count(*) FROM langchain_pg_embedding WHERE document LIKE %s", (f"%{canary}%",)
+            ).fetchone()[0]
             self.assertEqual(hits, 0)
             c.execute("DROP TABLE langchain_pg_embedding, langchain_pg_collection")
 
@@ -376,9 +402,12 @@ class PostgresStore(StoreContract, unittest.TestCase):
         old_id, keep_id = history_docs.doc_id("day", old), history_docs.doc_id("day", D)
         with self.store.transaction() as c:
             for lid in (old_id, keep_id):
-                c.execute("INSERT INTO history.doc_vectors (langchain_id, content, embedding, doc_key, kind, "
-                          "start_date, end_date, account_fp, embed_model) VALUES (%s, 'x', "
-                          "array_fill(0.1::real, ARRAY[384])::vector, 'k', 'day', 's', 'e', %s, 'm')", (lid, FP))
+                c.execute(
+                    "INSERT INTO history.doc_vectors (langchain_id, content, embedding, doc_key, kind, "
+                    "start_date, end_date, account_fp, embed_model) VALUES (%s, 'x', "
+                    "array_fill(0.1::real, ARRAY[384])::vector, 'k', 'day', 's', 'e', %s, 'm')",
+                    (lid, FP),
+                )
         out = self.store.retention(MONDAY)
         self.assertEqual(out["vectors"], 1)
         with self.store.transaction() as c:
@@ -388,8 +417,9 @@ class PostgresStore(StoreContract, unittest.TestCase):
     def test_jsonb_round_trip_keeps_types(self):
         self.store.upsert_day(FP, D, day(resp_sleep_avg=14.5), False)
         n = self.store.days(FP, D, D)[0]["numbers"]
-        self.assertEqual(json.dumps(n, sort_keys=True), json.dumps(hx.check_numbers("day", day(resp_sleep_avg=14.5)),
-                                                                   sort_keys=True))
+        self.assertEqual(
+            json.dumps(n, sort_keys=True), json.dumps(hx.check_numbers("day", day(resp_sleep_avg=14.5)), sort_keys=True)
+        )
 
 
 class _FakeDriverError(Exception):
@@ -471,8 +501,7 @@ class DatabaseCause(unittest.TestCase):
             with store.transaction() as conn:
                 store._rows(conn, "SELECT %s", (self.SECRET,))
 
-        self.check(call, "history: database error", "StoreError 57014 QueryCanceled", "57014",
-                   "QueryCanceled")
+        self.check(call, "history: database error", "StoreError 57014 QueryCanceled", "57014", "QueryCanceled")
 
     def test_a_connection_error_has_no_sqlstate(self):
         store = self.store(connect_error=_FakeDriverError(f"could not connect to {self.SECRET}"))
@@ -481,8 +510,9 @@ class DatabaseCause(unittest.TestCase):
             with store.transaction():
                 pass
 
-        self.check(call, "history: cannot connect to the database", "StoreError _FakeDriverError", None,
-                   "_FakeDriverError")
+        self.check(
+            call, "history: cannot connect to the database", "StoreError _FakeDriverError", None, "_FakeDriverError"
+        )
 
     def test_a_sqlstate_that_is_not_five_code_characters_is_dropped(self):
         class Odd(_FakeDriverError):

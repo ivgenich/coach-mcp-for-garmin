@@ -90,14 +90,18 @@ def check_responses(responses, label):
         raise StateError(f"{label}: responses must be an object")
     for method, answers in responses.items():
         if method not in fake_garmin.METHODS:
-            raise StateError(f"{label}: responses names {method!r}, which no tool of this server calls "
-                             "(see evals/harness/README.md for the method list)")
+            raise StateError(
+                f"{label}: responses names {method!r}, which no tool of this server calls "
+                "(see evals/harness/README.md for the method list)"
+            )
         if not isinstance(answers, dict):
             raise StateError(f"{label}: responses[{method!r}] must be an object keyed by argument")
         for arg, answer in answers.items():
             if isinstance(answer, dict) and FAULT_KEY in answer and answer[FAULT_KEY] not in FAULT_GROUPS:
-                raise StateError(f"{label}: responses[{method!r}][{arg!r}] has an unknown {FAULT_KEY} "
-                                 f"{answer[FAULT_KEY]!r}; one of {', '.join(FAULT_GROUPS)}")
+                raise StateError(
+                    f"{label}: responses[{method!r}][{arg!r}] has an unknown {FAULT_KEY} "
+                    f"{answer[FAULT_KEY]!r}; one of {', '.join(FAULT_GROUPS)}"
+                )
 
 
 def parse_write_fault(value):

@@ -27,7 +27,7 @@ import worker
 
 TZ_NAME = "Europe/Athens"
 TZ = ZoneInfo(TZ_NAME)
-TODAY = dt.date(2026, 3, 25)          # a Wednesday
+TODAY = dt.date(2026, 3, 25)  # a Wednesday
 NOW = dt.datetime(2026, 3, 25, 14, 0, tzinfo=TZ)
 ACCOUNT_START = dt.date(2026, 2, 2)
 PROFILE = 4242424242
@@ -57,7 +57,7 @@ class FakeAthlete:
     def __init__(self, start=ACCOUNT_START, profile=PROFILE):
         self.start, self.profile = start, profile
         self.calls = []
-        self.fail = {}                 # (method, iso day) or method -> exception
+        self.fail = {}  # (method, iso day) or method -> exception
         self.lock = threading.Lock()
 
     def _enter(self, name, day):
@@ -74,25 +74,45 @@ class FakeAthlete:
         self._enter("get_stats", day)
         if not self._has(day):
             return {}
-        return {"calendarDate": day, "userProfileId": self.profile, "displayName": CANARY_NAME,
-                "restingHeartRate": 50, "lastSevenDaysAvgRestingHeartRate": 50, "averageStressLevel": 30,
-                "bodyBatteryHighestValue": 80, "bodyBatteryLowestValue": 20}
+        return {
+            "calendarDate": day,
+            "userProfileId": self.profile,
+            "displayName": CANARY_NAME,
+            "restingHeartRate": 50,
+            "lastSevenDaysAvgRestingHeartRate": 50,
+            "averageStressLevel": 30,
+            "bodyBatteryHighestValue": 80,
+            "bodyBatteryLowestValue": 20,
+        }
 
     def get_sleep_data(self, day):
         self._enter("get_sleep_data", day)
         if not self._has(day):
             return {"dailySleepDTO": {"calendarDate": None}}
         d = dt.date.fromisoformat(day)
-        return {"dailySleepDTO": {"calendarDate": day, "sleepTimeSeconds": 5 * 3600 if d.day % 5 == 0 else 7 * 3600,
-                                  "userProfilePK": self.profile, "sleepScores": {"overall": {"value": 80}}}}
+        return {
+            "dailySleepDTO": {
+                "calendarDate": day,
+                "sleepTimeSeconds": 5 * 3600 if d.day % 5 == 0 else 7 * 3600,
+                "userProfilePK": self.profile,
+                "sleepScores": {"overall": {"value": 80}},
+            }
+        }
 
     def get_hrv_data(self, day):
         self._enter("get_hrv_data", day)
         if not self._has(day):
             return None
-        return {"userProfilePk": self.profile, "hrvSummary": {
-            "calendarDate": day, "weeklyAvg": 60, "lastNightAvg": 58, "status": "BALANCED",
-            "baseline": {"lowUpper": 45, "balancedLow": 50, "balancedUpper": 70}}}
+        return {
+            "userProfilePk": self.profile,
+            "hrvSummary": {
+                "calendarDate": day,
+                "weeklyAvg": 60,
+                "lastNightAvg": 58,
+                "status": "BALANCED",
+                "baseline": {"lowUpper": 45, "balancedLow": 50, "balancedUpper": 70},
+            },
+        }
 
     def connectapi(self, path, params=None):
         day = params["startDate"]
@@ -103,13 +123,27 @@ class FakeAthlete:
         d = dt.date.fromisoformat(day)
         acts = []
         if d.weekday() in (1, 3):
-            acts.append({"activityId": 900000 + d.toordinal(), "activityName": CANARY_NAME,
-                         "activityType": {"typeKey": "running"}, "startTimeLocal": f"{day} 07:00:00",
-                         "duration": 3600.0, "distance": 10000.0})
+            acts.append(
+                {
+                    "activityId": 900000 + d.toordinal(),
+                    "activityName": CANARY_NAME,
+                    "activityType": {"typeKey": "running"},
+                    "startTimeLocal": f"{day} 07:00:00",
+                    "duration": 3600.0,
+                    "distance": 10000.0,
+                }
+            )
         if d.weekday() == 5:
-            acts.append({"activityId": 800000 + d.toordinal(), "activityName": CANARY_NAME,
-                         "activityType": {"typeKey": "road_biking"}, "startTimeLocal": f"{day} 08:00:00",
-                         "duration": 3 * 3600.0, "distance": 90000.0})
+            acts.append(
+                {
+                    "activityId": 800000 + d.toordinal(),
+                    "activityName": CANARY_NAME,
+                    "activityType": {"typeKey": "road_biking"},
+                    "startTimeLocal": f"{day} 08:00:00",
+                    "duration": 3 * 3600.0,
+                    "distance": 90000.0,
+                }
+            )
         return acts
 
     def get_training_status(self, day):
@@ -146,10 +180,18 @@ class Harness(unittest.TestCase):
         self.garmin = FakeAthlete()
         self.vectors = mock.Mock()
         handlers = {}
-        hj.register_jobs(lambda kind, fn, garmin=True, prepare=None:
-                         handlers.__setitem__(kind, worker.Handler(fn, garmin, prepare)))
-        self.worker = worker.Worker(self.queue, store=self.store, garmin=self.garmin, handlers=handlers,
-                                    clock=self.clock, heartbeat_s=0, worker_id="w-test")
+        hj.register_jobs(
+            lambda kind, fn, garmin=True, prepare=None: handlers.__setitem__(kind, worker.Handler(fn, garmin, prepare))
+        )
+        self.worker = worker.Worker(
+            self.queue,
+            store=self.store,
+            garmin=self.garmin,
+            handlers=handlers,
+            clock=self.clock,
+            heartbeat_s=0,
+            worker_id="w-test",
+        )
 
     def run_all(self, limit=5000):
         n = 0
@@ -171,16 +213,24 @@ class Harness(unittest.TestCase):
         self.queue.enqueue(kind, key, payload)
 
     def rows(self, kind=None, status=None):
-        return [r for r in self.queue.rows() if (kind is None or r.kind == kind)
-                and (status is None or r.status == status)]
+        return [
+            r for r in self.queue.rows() if (kind is None or r.kind == kind) and (status is None or r.status == status)
+        ]
 
     def fp(self):
         return self.store.meta_get(hs.META_ACCOUNT)
 
     def ctx(self, job_payload, attempts=0):
         job = types.SimpleNamespace(payload=job_payload, attempts=attempts)
-        return job, worker.Context(store=self.store, queue=self.queue, guard=None, garmin=self.garmin,
-                                   telemetry=None, worker_id="w-test", conn=None)
+        return job, worker.Context(
+            store=self.store,
+            queue=self.queue,
+            guard=None,
+            garmin=self.garmin,
+            telemetry=None,
+            worker_id="w-test",
+            conn=None,
+        )
 
 
 class Backfill(Harness):
@@ -200,7 +250,7 @@ class Backfill(Harness):
         self.assertEqual(len(fetched), len(set(fetched)))
         self.assertEqual(fetched[0], yesterday.isoformat())
         self.assertEqual(len(self.garmin.calls), 4 * len(days))
-        self.assertEqual(self.garmin.names("get_training_status"), [])      # key mode
+        self.assertEqual(self.garmin.names("get_training_status"), [])  # key mode
         # final: older than 3 days; empty before the account started
         for r in days:
             self.assertEqual(r["final"], r["date"] <= TODAY - dt.timedelta(days=3), r["date"])
@@ -246,16 +296,21 @@ class Backfill(Harness):
                 self.garmin.fail[(name, d.isoformat())] = err
         self.enqueue("sweep", "sweep:1", {})
         self.run_until_idle(rounds=3 * len(bad) + 5)
-        self.assertEqual(self.store.meta_get(hs.META_BACKFILL_FLOOR),
-                         (ACCOUNT_START - dt.timedelta(days=hx.EMPTY_STOP_DAYS)).isoformat())
+        self.assertEqual(
+            self.store.meta_get(hs.META_BACKFILL_FLOOR),
+            (ACCOUNT_START - dt.timedelta(days=hx.EMPTY_STOP_DAYS)).isoformat(),
+        )
         rows = {r["date"]: r for r in self.store.days(self.fp(), bad[0], bad[-1])}
         self.assertEqual(sorted(rows), bad)
         for r in rows.values():
             self.assertFalse(r["final"], r["date"])
             self.assertEqual(sorted(r["numbers"]["missing"]), sorted(hx.SOURCES))
         # 3 tries each (the first two are retried with backoff), then stored open.
-        self.assertEqual(len(self.garmin.names("get_stats")) - len(self.store.days(self.fp(), bad[0] - dt.timedelta(
-            days=400), TODAY)), 2 * len(bad))
+        self.assertEqual(
+            len(self.garmin.names("get_stats"))
+            - len(self.store.days(self.fp(), bad[0] - dt.timedelta(days=400), TODAY)),
+            2 * len(bad),
+        )
         # Garmin is back: each sweep fetches a few of the open days again, until all are final.
         self.garmin.fail.clear()
         for n in range(1, 10):
@@ -360,7 +415,7 @@ class Backfill(Harness):
         self.garmin.start = TODAY - dt.timedelta(days=8)
         self.enqueue("sweep", "sweep:1", {})
         self.run_all()
-        self.garmin.start = TODAY - dt.timedelta(days=12)      # late sync of 4 days
+        self.garmin.start = TODAY - dt.timedelta(days=12)  # late sync of 4 days
         calls = len(self.garmin.calls)
         self.enqueue("sweep", "sweep:2", {"late": True})
         self.run_all()
@@ -390,8 +445,10 @@ class Failures(Harness):
         self.clock.t += jobqueue.COOLDOWN_S["rate_limited"] + 1
         self.run_all()
         self.assertEqual(len(self.store.days(self.fp(), dt.date.fromisoformat(bad), dt.date.fromisoformat(bad))), 1)
-        self.assertEqual(self.store.meta_get(hs.META_BACKFILL_FLOOR),
-                         (ACCOUNT_START - dt.timedelta(days=hx.EMPTY_STOP_DAYS)).isoformat())
+        self.assertEqual(
+            self.store.meta_get(hs.META_BACKFILL_FLOOR),
+            (ACCOUNT_START - dt.timedelta(days=hx.EMPTY_STOP_DAYS)).isoformat(),
+        )
 
     def test_guard_block_passes_through_to_the_worker(self):
         self.garmin.fail["get_stats"] = garmin_guard.GuardBlocked("quiet_window", self.clock.t + 600)
@@ -424,8 +481,9 @@ class Failures(Harness):
     def test_a_403_is_not_retried_and_the_day_can_be_final(self):
         # tool_errors groups a 403 with the 5xx answers; it does not go away on a retry.
         self.garmin.fail["get_hrv_data"] = tws.GarminConnectConnectionError(
-            "API client error (403): 403 Client Error: Forbidden")
-        job, ctx = self.ctx({"date": "2026-03-10"})          # first attempt: no retry, no exception
+            "API client error (403): 403 Client Error: Forbidden"
+        )
+        job, ctx = self.ctx({"date": "2026-03-10"})  # first attempt: no retry, no exception
         hj.index_day(job, ctx)
         row = self.store.days(self.fp(), dt.date(2026, 3, 10), dt.date(2026, 3, 10))[0]
         self.assertTrue(row["final"])
@@ -447,10 +505,11 @@ class Failures(Harness):
             hj.index_day(job, ctx)
 
     def test_no_data_is_an_answer_on_the_fetch_path_and_in_the_stored_row(self):
-        day = ACCOUNT_START - dt.timedelta(days=3)          # Garmin has nothing that day
+        day = ACCOUNT_START - dt.timedelta(days=3)  # Garmin has nothing that day
         self.garmin.fail[("get_hrv_data", day.isoformat())] = tws.GarminConnectConnectionError(
-            "API client error (404): 404 Client Error: Not Found")
-        self.enqueue("index_day", "index_day:a", {"date": "2026-03-10"})   # sets the account fingerprint
+            "API client error (404): 404 Client Error: Not Found"
+        )
+        self.enqueue("index_day", "index_day:a", {"date": "2026-03-10"})  # sets the account fingerprint
         self.run_all()
         job, ctx = self.ctx({"date": day.isoformat()})
         _payloads, degraded, answered = hj.fetch_day(ctx, job, day)
@@ -463,12 +522,12 @@ class Failures(Harness):
         self.assertFalse(hx.is_answered_empty({"mode": "key", "missing": ["hrv"]}))
 
     def test_a_day_that_changed_after_the_prepare_step_is_deferred_not_fetched(self):
-        self.enqueue("index_day", "index_day:a", {"date": "2026-03-10"})   # sets the account fingerprint
+        self.enqueue("index_day", "index_day:a", {"date": "2026-03-10"})  # sets the account fingerprint
         self.run_all()
         calls = len(self.garmin.calls)
-        day = "2026-03-11"                                   # not stored: prepare would have fetched it
+        day = "2026-03-11"  # not stored: prepare would have fetched it
         job, ctx = self.ctx({"date": day})
-        ctx.prepared = {"day": day, "fetched": None}         # what prepare returns for a day already final
+        ctx.prepared = {"day": day, "fetched": None}  # what prepare returns for a day already final
         with self.assertRaises(jobqueue.Defer) as cm:
             hj.index_day(job, ctx)
         self.assertEqual(cm.exception.group, "prepare_stale")
@@ -501,8 +560,10 @@ class Failures(Harness):
             self.enqueue("index_day", "index_day:b", {"date": "2026-03-11"})
             self.run_all()
         self.assertEqual(self.store.meta_get(hs.META_INDEX_MODE), "mixed")
-        self.assertEqual([hj.index_mode(a, b) for a, b in ((None, "full"), ("full", "full"), ("mixed", "key"))],
-                         ["full", "full", "mixed"])
+        self.assertEqual(
+            [hj.index_mode(a, b) for a, b in ((None, "full"), ("full", "full"), ("mixed", "key"))],
+            ["full", "full", "mixed"],
+        )
 
     def test_garmin_calls_run_before_the_jobs_transaction(self):
         state = {"open": False, "in_txn_calls": 0}
@@ -552,10 +613,14 @@ class Weeks(Harness):
         d = first
         while d <= last:
             self.store.meta_set(hs.META_ACCOUNT, "f" * 64)
-            payloads = {"stats": self.garmin.get_stats(d.isoformat()), "sleep": self.garmin.get_sleep_data(
-                d.isoformat()), "hrv": self.garmin.get_hrv_data(d.isoformat()) or {},
-                "activities": self.garmin.connectapi(FakeAthlete.garmin_connect_activities,
-                                                     params={"startDate": d.isoformat(), "endDate": d.isoformat()})}
+            payloads = {
+                "stats": self.garmin.get_stats(d.isoformat()),
+                "sleep": self.garmin.get_sleep_data(d.isoformat()),
+                "hrv": self.garmin.get_hrv_data(d.isoformat()) or {},
+                "activities": self.garmin.connectapi(
+                    FakeAthlete.garmin_connect_activities, params={"startDate": d.isoformat(), "endDate": d.isoformat()}
+                ),
+            }
             self.store.upsert_day("f" * 64, d, hx.day_numbers(d, payloads, TZ, self.mode), final)
             d += dt.timedelta(days=1)
         self.garmin.calls.clear()
@@ -599,8 +664,9 @@ class Weeks(Harness):
         self.assertIn("embed_doc:day:2026-03-15", embeds)
 
     def test_scheduled_sweep_is_late_on_mondays(self):
-        self.assertEqual(hj.scheduled_jobs(self.store, dt.date(2026, 3, 23)),
-                         [("sweep", "sweep:2026-03-23", {"late": True})])
+        self.assertEqual(
+            hj.scheduled_jobs(self.store, dt.date(2026, 3, 23)), [("sweep", "sweep:2026-03-23", {"late": True})]
+        )
         self.assertEqual(hj.scheduled_jobs(self.store, TODAY)[0][2], {"late": False})
 
 
@@ -619,8 +685,15 @@ class Retention(Harness):
     def test_register_jobs(self):
         got = {}
         hj.register_jobs(lambda kind, fn, garmin=True, prepare=None: got.__setitem__(kind, (garmin, prepare)))
-        self.assertEqual(got, {"index_day": (True, hj.prepare_index_day), "build_week": (True, hj.prepare_build_week),
-                               "sweep": (False, None), "rebuild": (False, None)})
+        self.assertEqual(
+            got,
+            {
+                "index_day": (True, hj.prepare_index_day),
+                "build_week": (True, hj.prepare_build_week),
+                "sweep": (False, None),
+                "rebuild": (False, None),
+            },
+        )
         self.assertIn("history_jobs", worker.HANDLER_MODULES)
 
 

@@ -34,8 +34,20 @@ import garmin_guard
 import garmin_paths
 import server_instructions
 
-from test_launch_support import (enabled_tools, fake_db_url, fake_modules, FULL, HAVE_UPSTREAM, key_env,
-                                 KEY_MODE_TOOL_NAMES, load_launch, quiet, Stubs, UPSTREAM_MODULES, UpstreamCase)
+from test_launch_support import (
+    enabled_tools,
+    fake_db_url,
+    fake_modules,
+    FULL,
+    HAVE_UPSTREAM,
+    key_env,
+    KEY_MODE_TOOL_NAMES,
+    load_launch,
+    quiet,
+    Stubs,
+    UPSTREAM_MODULES,
+    UpstreamCase,
+)
 
 SWITCHES = ("HISTORY_SEARCH", "PLAN_TOOLS", "PLAN_TRACKING", "PLAN_WRITES")
 # None: unset. Every spelling a person might type; on/off match after strip() and lower().
@@ -45,14 +57,42 @@ AUTHS = ("full", "key", " KEY ", "Full")
 
 # The default tool list (GARMIN_AUTH=full, every switch off), pinned from the main branch (1.0.5), with
 # compare_periods (1.2.4).
-MAIN_DEFAULT_TOOLS = frozenset({
-    "get_activities", "get_activities_by_date", "get_activity", "get_activity_splits", "get_activity_hr_in_timezones",
-    "get_activity_power_in_timezones", "get_activity_fit_data", "get_scheduled_workouts", "get_workout_by_id",
-    "get_courses", "get_course_details", "get_course_profile", "get_daily_status", "get_weekly_status", "get_stats",
-    "get_sleep_summary", "get_sleep_summary_range", "get_hrv_trend", "get_body_battery", "get_weekly_stress",
-    "get_training_readiness", "get_training_status", "get_training_load_trend", "get_vo2max_trend",
-    "get_endurance_score", "get_lactate_threshold", "get_cycling_ftp", "get_heart_rate_zones",
-    "get_race_predictions", "get_personal_record", "get_progress_summary_between_dates", "compare_periods"})
+MAIN_DEFAULT_TOOLS = frozenset(
+    {
+        "get_activities",
+        "get_activities_by_date",
+        "get_activity",
+        "get_activity_splits",
+        "get_activity_hr_in_timezones",
+        "get_activity_power_in_timezones",
+        "get_activity_fit_data",
+        "get_scheduled_workouts",
+        "get_workout_by_id",
+        "get_courses",
+        "get_course_details",
+        "get_course_profile",
+        "get_daily_status",
+        "get_weekly_status",
+        "get_stats",
+        "get_sleep_summary",
+        "get_sleep_summary_range",
+        "get_hrv_trend",
+        "get_body_battery",
+        "get_weekly_stress",
+        "get_training_readiness",
+        "get_training_status",
+        "get_training_load_trend",
+        "get_vo2max_trend",
+        "get_endurance_score",
+        "get_lactate_threshold",
+        "get_cycling_ftp",
+        "get_heart_rate_zones",
+        "get_race_predictions",
+        "get_personal_record",
+        "get_progress_summary_between_dates",
+        "compare_periods",
+    }
+)
 # SHA-256 of main's INSTRUCTIONS and INSTRUCTIONS_KEY (1.0.5, plus 1.2.4's compare_periods sentence): the
 # switches off must keep them word for word.
 MAIN_INSTRUCTIONS_SHA256 = "cf55a15e1e9b78f1f085055c76b8d1b3c92f58d1277f04c8e098c30b7c816f4b"
@@ -66,9 +106,13 @@ APPLY = frozenset({"plan_apply_changes"})
 FEEDBACK = frozenset({"log_feedback", "plan_activate"})
 WRITE_TOOLS = GARMIN_WRITES | APPLY | FEEDBACK
 # (readOnly, destructive, idempotent, openWorld) as launch.py and SECURITY.md specify them.
-WRITE_HINTS = {"plan_commit": (False, False, True, True), "plan_cancel": (False, True, True, True),
-               "plan_apply_changes": (False, True, True, True), "log_feedback": (False, False, True, False),
-               "plan_activate": (False, False, True, False)}
+WRITE_HINTS = {
+    "plan_commit": (False, False, True, True),
+    "plan_cancel": (False, True, True, True),
+    "plan_apply_changes": (False, True, True, True),
+    "log_feedback": (False, False, True, False),
+    "plan_activate": (False, False, True, False),
+}
 
 
 def sha(text):
@@ -121,8 +165,14 @@ def oracle(env):
     if tracking and not tools:
         errors.append(feature_config.ERR_P_TRACKING_NEEDS)
     plan = tools and history and auth == "full" and role == "app"
-    return errors, {"history": history, "role": role, "garmin_auth": auth, "plan_tools": plan,
-                    "plan_writes": plan and writes, "plan_tracking": plan and tracking}
+    return errors, {
+        "history": history,
+        "role": role,
+        "garmin_auth": auth,
+        "plan_tools": plan,
+        "plan_writes": plan and writes,
+        "plan_tracking": plan and tracking,
+    }
 
 
 def matrix(values=SWITCH_VALUES, roles=ROLES, auths=AUTHS):
@@ -153,11 +203,19 @@ class FeatureConfigMatrix(unittest.TestCase):
             cfg = feature_config.load(env)
             got = {name: getattr(cfg, name) for name in want}
             if got_errors != want_errors or got != want:
-                wrong.append((sorted((k, v) for k, v in env.items() if k in SWITCHES + ("ROLE", "GARMIN_AUTH")),
-                              got_errors, want_errors, got, want))
+                wrong.append(
+                    (
+                        sorted((k, v) for k, v in env.items() if k in SWITCHES + ("ROLE", "GARMIN_AUTH")),
+                        got_errors,
+                        want_errors,
+                        got,
+                        want,
+                    )
+                )
             # Never a write without the whole chain, whatever the errors say.
-            if cfg.plan_writes and not (cfg.plan_tools and cfg.history and cfg.garmin_auth == "full"
-                                        and cfg.role == "app"):
+            if cfg.plan_writes and not (
+                cfg.plan_tools and cfg.history and cfg.garmin_auth == "full" and cfg.role == "app"
+            ):
                 wrong.append(("plan_writes without its chain", env))
             if cfg.plan_tracking and not cfg.plan_tools:
                 wrong.append(("plan_tracking without plan_tools", env))
@@ -168,7 +226,7 @@ class FeatureConfigMatrix(unittest.TestCase):
         wrong = []
         for env in matrix(SWITCH_VALUES, ROLES, AUTHS):
             if sum(1 for n in SWITCHES if env.get(n) not in (None, "", "off", "on")) > 1:
-                continue   # every odd spelling alone, with every other switch in its plain forms
+                continue  # every odd spelling alone, with every other switch in its plain forms
             env = {**self.base, **env}
             want_errors, want = oracle(env)
             cfg = feature_config.load(env)
@@ -193,10 +251,12 @@ class FeatureConfigMatrix(unittest.TestCase):
             (on, "history search on, plan tools on"),
             ({**on, "PLAN_WRITES": "on"}, "history search on, plan tools on, plan writes on"),
             ({**on, "PLAN_TRACKING": "ON"}, "history search on, plan tools on, plan tracking on"),
-            ({**on, "PLAN_WRITES": " on", "PLAN_TRACKING": "on "},
-             "history search on, plan tools on, plan writes on, plan tracking on"),
+            (
+                {**on, "PLAN_WRITES": " on", "PLAN_TRACKING": "on "},
+                "history search on, plan tools on, plan writes on, plan tracking on",
+            ),
             ({**on, "ROLE": "worker", "PLAN_TOOLS": "off"}, "ROLE=worker, history search on"),
-            ({**on, "GARMIN_AUTH": "key"}, "history search on"),   # an invalid plan switch is off in load()
+            ({**on, "GARMIN_AUTH": "key"}, "history search on"),  # an invalid plan switch is off in load()
         )
         for env, want in cases:
             with self.subTest(env=sorted(env)):
@@ -205,8 +265,14 @@ class FeatureConfigMatrix(unittest.TestCase):
     def test_the_plan_writes_note_only_with_the_whole_chain(self):
         on = {**self.base, "GARMIN_AUTH": "full", "HISTORY_SEARCH": "on", "PLAN_TOOLS": "on", "PLAN_WRITES": "on"}
         self.assertIn(feature_config.NOTE_PLAN_WRITES, feature_config.load(on).notes)
-        for change in ({"PLAN_TOOLS": "off"}, {"HISTORY_SEARCH": "off"}, {"GARMIN_AUTH": "key"},
-                       {"ROLE": "worker"}, {"PLAN_WRITES": "off"}, {"PLAN_WRITES": "yes"}):
+        for change in (
+            {"PLAN_TOOLS": "off"},
+            {"HISTORY_SEARCH": "off"},
+            {"GARMIN_AUTH": "key"},
+            {"ROLE": "worker"},
+            {"PLAN_WRITES": "off"},
+            {"PLAN_WRITES": "yes"},
+        ):
             with self.subTest(change=sorted(change.items())):
                 self.assertNotIn(feature_config.NOTE_PLAN_WRITES, feature_config.load({**on, **change}).notes)
 
@@ -215,8 +281,7 @@ class FeatureConfigMatrix(unittest.TestCase):
             def get(self, *args):
                 raise RuntimeError("TEST-ONLY secret value")
 
-        self.assertEqual(feature_config.problems(Boom()),
-                         ["the feature settings could not be checked: RuntimeError"])
+        self.assertEqual(feature_config.problems(Boom()), ["the feature settings could not be checked: RuntimeError"])
         cfg = feature_config.load(Boom())
         self.assertEqual((cfg.history, cfg.plan_tools, cfg.plan_writes, cfg.plan_tracking), (False,) * 4)
 
@@ -226,7 +291,7 @@ class DefaultsPinnedToMain(unittest.TestCase):
 
     def test_baked_list(self):
         self.assertEqual(frozenset(enabled_tools()), MAIN_DEFAULT_TOOLS)
-        self.assertEqual(len(enabled_tools()), len(MAIN_DEFAULT_TOOLS))   # no duplicates
+        self.assertEqual(len(enabled_tools()), len(MAIN_DEFAULT_TOOLS))  # no duplicates
 
     def test_instructions_are_mains_word_for_word(self):
         self.assertEqual(sha(server_instructions.INSTRUCTIONS), MAIN_INSTRUCTIONS_SHA256)
@@ -245,13 +310,16 @@ class DefaultsPinnedToMain(unittest.TestCase):
 
     def test_the_default_check_config_line_is_mains(self):
         launch = load_launch(self, Stubs().modules)
-        with mock.patch.object(launch, "allowed_tools", return_value=MAIN_DEFAULT_TOOLS), \
-                contextlib.redirect_stderr(io.StringIO()) as err:
+        with (
+            mock.patch.object(launch, "allowed_tools", return_value=MAIN_DEFAULT_TOOLS),
+            contextlib.redirect_stderr(io.StringIO()) as err,
+        ):
             code = launch._check_config_cli({**FULL, "REPORT_TZ": "UTC"})
         self.assertEqual((code, err.getvalue()), (0, "launch: config OK (32 read-only tools)\n"))
 
 
 # --- upstream: --check-config, the allowed tools and their annotations ---------------------------------------
+
 
 def expected_tools(cfg, key):
     """The tool set the documented rules give a valid app configuration."""
@@ -272,9 +340,16 @@ def expected_tools(cfg, key):
 
 def expected_ok_line(cfg, key):
     tools = expected_tools(cfg, key)
-    summary = ", ".join(part for part, on in (
-        ("history search on", cfg["history"]), ("plan tools on", cfg["plan_tools"]),
-        ("plan writes on", cfg["plan_writes"]), ("plan tracking on", cfg["plan_tracking"])) if on)
+    summary = ", ".join(
+        part
+        for part, on in (
+            ("history search on", cfg["history"]),
+            ("plan tools on", cfg["plan_tools"]),
+            ("plan writes on", cfg["plan_writes"]),
+            ("plan tracking on", cfg["plan_tracking"]),
+        )
+        if on
+    )
     extra = f"; {summary}" if summary else ""
     if tools & FEEDBACK:
         extra = f"; log_feedback and plan_activate write only the app's database{extra}"
@@ -307,8 +382,10 @@ class CheckConfigMatrix(UpstreamCase):
         return out
 
     def run_cli(self, env):
-        with mock.patch.object(self.launch, "_has_module", return_value=True), \
-                contextlib.redirect_stderr(io.StringIO()) as err:
+        with (
+            mock.patch.object(self.launch, "_has_module", return_value=True),
+            contextlib.redirect_stderr(io.StringIO()) as err,
+        ):
             code = self.launch._check_config_cli(env)
         return code, err.getvalue().splitlines()
 
@@ -325,14 +402,21 @@ class CheckConfigMatrix(UpstreamCase):
             else:
                 want = (0, [expected_ok_line(cfg, cfg["garmin_auth"] == "key")])
             if (code, lines) != want:
-                wrong.append((sorted((k, v) for k, v in env.items() if k in SWITCHES + ("ROLE", "GARMIN_AUTH")),
-                              (code, lines), want))
+                wrong.append(
+                    (
+                        sorted((k, v) for k, v in env.items() if k in SWITCHES + ("ROLE", "GARMIN_AUTH")),
+                        (code, lines),
+                        want,
+                    )
+                )
         self.assertEqual(wrong[:3], [])
 
     def test_a_feature_without_its_packages(self):
         env = self.env_for({"GARMIN_AUTH": "full", "HISTORY_SEARCH": "on", "PLAN_TOOLS": "on", "PLAN_WRITES": "on"})
-        with mock.patch.object(self.launch, "_has_module", return_value=False), \
-                contextlib.redirect_stderr(io.StringIO()) as err:
+        with (
+            mock.patch.object(self.launch, "_has_module", return_value=False),
+            contextlib.redirect_stderr(io.StringIO()) as err,
+        ):
             code = self.launch._check_config_cli(env)
         self.assertEqual((code, err.getvalue().splitlines()), (1, ["launch: config error: " + feature_config.ERR_H11]))
 
@@ -346,13 +430,25 @@ class AllowedToolsAndHints(UpstreamCase):
         self.key = key_env(self)
         self.base = {"REPORT_TZ": "UTC", "DATABASE_URL": fake_db_url(), "HISTORY_TOKEN_KEY": token_key()}
         a = self.annotations
-        self.saved = (a.READ_ONLY_TOOLS, a.ADDITIVE_TOOLS, a.DESTRUCTIVE_TOOLS, a.IDEMPOTENT_TOOLS,
-                      a.LOCAL_ONLY_TOOLS, self.courses.register_tools)
+        self.saved = (
+            a.READ_ONLY_TOOLS,
+            a.ADDITIVE_TOOLS,
+            a.DESTRUCTIVE_TOOLS,
+            a.IDEMPOTENT_TOOLS,
+            a.LOCAL_ONLY_TOOLS,
+            self.courses.register_tools,
+        )
 
     def restore(self):
         a = self.annotations
-        (a.READ_ONLY_TOOLS, a.ADDITIVE_TOOLS, a.DESTRUCTIVE_TOOLS, a.IDEMPOTENT_TOOLS, a.LOCAL_ONLY_TOOLS,
-         self.courses.register_tools) = self.saved
+        (
+            a.READ_ONLY_TOOLS,
+            a.ADDITIVE_TOOLS,
+            a.DESTRUCTIVE_TOOLS,
+            a.IDEMPOTENT_TOOLS,
+            a.LOCAL_ONLY_TOOLS,
+            self.courses.register_tools,
+        ) = self.saved
 
     def valid_envs(self):
         for env in matrix(("off", "on"), (None,), ("full", "key")):
@@ -377,10 +473,14 @@ class AllowedToolsAndHints(UpstreamCase):
                 launch.patch(garmin_auth="key" if key else "full")
                 for name in sorted(allowed):
                     hints = self.annotations.annotations_for(name)
-                    self.assertIsNotNone(hints, name)       # nothing served unannotated
+                    self.assertIsNotNone(hints, name)  # nothing served unannotated
                     if name in WRITE_TOOLS:
-                        got = (hints.read_only_hint, hints.destructive_hint, hints.idempotent_hint,
-                               hints.open_world_hint)
+                        got = (
+                            hints.read_only_hint,
+                            hints.destructive_hint,
+                            hints.idempotent_hint,
+                            hints.open_world_hint,
+                        )
                         self.assertEqual(got, WRITE_HINTS[name], name)
                     else:
                         self.assertTrue(hints.read_only_hint, name)
@@ -390,7 +490,7 @@ class AllowedToolsAndHints(UpstreamCase):
                     hints = self.annotations.annotations_for(name)
                     self.assertTrue(hints is None or not hints.read_only_hint, name)
                 self.assertFalse(WRITE_TOOLS & self.annotations.READ_ONLY_TOOLS)
-        self.assertEqual(seen, 8)   # full: 6 (history off; on; +plan; x writes x tracking), key: 2
+        self.assertEqual(seen, 8)  # full: 6 (history off; on; +plan; x writes x tracking), key: 2
 
     def test_default_equals_main(self):
         launch = load_launch(self, Stubs().modules)
@@ -416,6 +516,7 @@ class AllowedToolsAndHints(UpstreamCase):
 
 # --- upstream: the server launch.main() builds ---------------------------------------------------------------
 
+
 def fake_guard_pg():
     module = types.ModuleType("garmin_guard_pg")
     module.PgSharedState = lambda dsn, tz, live=False: garmin_guard.MemoryState()
@@ -440,8 +541,15 @@ class ServedMatrix(UpstreamCase):
         import garmin_mcp
 
         a = self.annotations
-        self.pristine = (self.courses.register_tools, garmin_mcp.FastMCP, a.READ_ONLY_TOOLS, a.ADDITIVE_TOOLS,
-                         a.DESTRUCTIVE_TOOLS, a.IDEMPOTENT_TOOLS, a.LOCAL_ONLY_TOOLS)
+        self.pristine = (
+            self.courses.register_tools,
+            garmin_mcp.FastMCP,
+            a.READ_ONLY_TOOLS,
+            a.ADDITIVE_TOOLS,
+            a.DESTRUCTIVE_TOOLS,
+            a.IDEMPOTENT_TOOLS,
+            a.LOCAL_ONLY_TOOLS,
+        )
 
     def serve(self, env):
         import garmin_mcp
@@ -450,8 +558,15 @@ class ServedMatrix(UpstreamCase):
 
         # Each main() starts from upstream as imported: patch() and gate() wrap what the last run left.
         a = self.annotations
-        (self.courses.register_tools, garmin_mcp.FastMCP, a.READ_ONLY_TOOLS, a.ADDITIVE_TOOLS,
-         a.DESTRUCTIVE_TOOLS, a.IDEMPOTENT_TOOLS, a.LOCAL_ONLY_TOOLS) = self.pristine
+        (
+            self.courses.register_tools,
+            garmin_mcp.FastMCP,
+            a.READ_ONLY_TOOLS,
+            a.ADDITIVE_TOOLS,
+            a.DESTRUCTIVE_TOOLS,
+            a.IDEMPOTENT_TOOLS,
+            a.LOCAL_ONLY_TOOLS,
+        ) = self.pristine
         garmin_paths.allow_plan_writes(())
         launch = load_launch(self)
         self.addCleanup(setattr, sys, "stdout", sys.stdout)
@@ -462,8 +577,15 @@ class ServedMatrix(UpstreamCase):
         full_env = {"GARMIN_MCP_TRANSPORT": "stdio", "GARMIN_MCP_STATELESS_HTTP": "false", **env}
         with contextlib.ExitStack() as stack:
             stack.enter_context(mock.patch.dict(os.environ, full_env))
-            for name in ("GARMIN_ENABLED_TOOLS", "GARMIN_DISABLED_TOOLS", "GARMIN_PERSONAL_API_KEY",
-                         "GARMIN_KEY_TOKEN_CACHE", "ROLE", "HISTORY_FORGET", "TRACING") + SWITCHES:
+            for name in (
+                "GARMIN_ENABLED_TOOLS",
+                "GARMIN_DISABLED_TOOLS",
+                "GARMIN_PERSONAL_API_KEY",
+                "GARMIN_KEY_TOKEN_CACHE",
+                "ROLE",
+                "HISTORY_FORGET",
+                "TRACING",
+            ) + SWITCHES:
                 if name not in env:
                     os.environ.pop(name, None)
             stack.enter_context(mock.patch.object(garmin_mcp._PendingGarminClient, "start", lambda s, login: None))
@@ -510,32 +632,46 @@ class ServedMatrix(UpstreamCase):
                     ann = tool.annotations
                     self.assertIsNotNone(ann, name)
                     if name in WRITE_TOOLS:
-                        self.assertEqual((ann.read_only_hint, ann.destructive_hint, ann.idempotent_hint,
-                                          ann.open_world_hint), WRITE_HINTS[name], name)
+                        self.assertEqual(
+                            (ann.read_only_hint, ann.destructive_hint, ann.idempotent_hint, ann.open_world_hint),
+                            WRITE_HINTS[name],
+                            name,
+                        )
                     else:
                         self.assertTrue(ann.read_only_hint, name)
                         self.assertFalse(ann.destructive_hint, name)
                 if key:
                     want = server_instructions.INSTRUCTIONS_KEY
                 elif cfg["plan_writes"]:
-                    want = (server_instructions.INSTRUCTIONS_PLAN_TRACKING if cfg["plan_tracking"]
-                            else server_instructions.INSTRUCTIONS_PLAN)
-                elif cfg["plan_tracking"]:   # log_feedback writes the app's database
+                    want = (
+                        server_instructions.INSTRUCTIONS_PLAN_TRACKING
+                        if cfg["plan_tracking"]
+                        else server_instructions.INSTRUCTIONS_PLAN
+                    )
+                elif cfg["plan_tracking"]:  # log_feedback writes the app's database
                     want = server_instructions.INSTRUCTIONS_TRACKING
                 else:
                     want = server_instructions.INSTRUCTIONS
                 self.assertEqual(server.instructions, want)
                 self.assertEqual(kinds, frozenset(garmin_paths.WRITE_PATHS) if cfg["plan_writes"] else frozenset())
                 if not cfg["plan_tools"]:
-                    self.assertEqual(sha(server.instructions),
-                                     MAIN_KEYMODE_INSTRUCTIONS_DIGEST if key else MAIN_INSTRUCTIONS_SHA256)
+                    self.assertEqual(
+                        sha(server.instructions), MAIN_KEYMODE_INSTRUCTIONS_DIGEST if key else MAIN_INSTRUCTIONS_SHA256
+                    )
                 garmin_paths.allow_plan_writes(())
 
     def test_narrowing_keeps_the_write_tools_and_their_guards(self):
         """GARMIN_ENABLED_TOOLS narrows the read tools only: the switch-on write tools stay, with their hints,
         the plan instructions and the admitted write kinds."""
-        env = {**self.base, "GARMIN_AUTH": "full", "HISTORY_SEARCH": "on", "PLAN_TOOLS": "on", "PLAN_WRITES": "on",
-               "PLAN_TRACKING": "on", "GARMIN_ENABLED_TOOLS": "plan_get,get_stats"}
+        env = {
+            **self.base,
+            "GARMIN_AUTH": "full",
+            "HISTORY_SEARCH": "on",
+            "PLAN_TOOLS": "on",
+            "PLAN_WRITES": "on",
+            "PLAN_TRACKING": "on",
+            "GARMIN_ENABLED_TOOLS": "plan_get,get_stats",
+        }
         launch, server, stderr, kinds = self.serve(env)
         tools = {t.name: t for t in asyncio.run(server.list_tools())}
         self.assertEqual(set(tools), {"plan_get", "get_stats"} | GARMIN_WRITES | APPLY | FEEDBACK)

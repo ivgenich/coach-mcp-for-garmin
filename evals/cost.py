@@ -61,8 +61,12 @@ def usage_cost(model: str, usage) -> float:
     """US dollars for one call of model with this usage."""
     p_in, p_out, p_read, p_write = price(model)
     u = usage_dict(usage)
-    return (u["input_tokens"] * p_in + u["output_tokens"] * p_out
-            + u["cache_read_input_tokens"] * p_read + u["cache_creation_input_tokens"] * p_write) / 1_000_000
+    return (
+        u["input_tokens"] * p_in
+        + u["output_tokens"] * p_out
+        + u["cache_read_input_tokens"] * p_read
+        + u["cache_creation_input_tokens"] * p_write
+    ) / 1_000_000
 
 
 def add_usage(total: dict[str, int], usage) -> dict[str, int]:
@@ -98,7 +102,8 @@ class Budget:
         if projected > self.max_usd:
             raise BudgetExceeded(
                 f"stopped before the next call: ${self.spent:.4f} spent, about ${projected:.4f} after it, "
-                f"cap ${self.max_usd:.2f} (--max-usd)")
+                f"cap ${self.max_usd:.2f} (--max-usd)"
+            )
 
     def charge(self, model: str, usage) -> float:
         """Add one finished call; returns its cost."""

@@ -107,8 +107,10 @@ def build_guard(features, environ):
             try:
                 state = module.PgSharedState(features.database_url, status_common.zone(zone), live=True)
             except Exception as exc:  # noqa: BLE001
-                log.warning("call guard: the shared state could not be opened (%s); this process's copy is used",
-                            type(exc).__name__)
+                log.warning(
+                    "call guard: the shared state could not be opened (%s); this process's copy is used",
+                    type(exc).__name__,
+                )
                 state = None
     # Its table is created by the history startup thread (start_catch_up), after history_store's migrations.
     return garmin_guard.GarminGuard(state, zone=zone)
@@ -118,10 +120,13 @@ FORGET_REFUSED_LIVE = (
     "history forget: REFUSED, nothing was removed: %d workout(s) the training plans wrote to Garmin may still be "
     "on the calendar, and forgetting drops the plan records (and the install tag) that find them. Run "
     "`python ext/launch.py --plan-cleanup` first (docs/training-plan.md), then redeploy with HISTORY_FORGET=yes "
-    "still set")
-FORGET_UNCHECKED = ("history forget: FAILED, nothing was removed: the training plans' workouts on Garmin could not "
-                    "be counted (%s); check DATABASE_URL and the Postgres service, then redeploy with "
-                    "HISTORY_FORGET=yes still set")
+    "still set"
+)
+FORGET_UNCHECKED = (
+    "history forget: FAILED, nothing was removed: the training plans' workouts on Garmin could not "
+    "be counted (%s); check DATABASE_URL and the Postgres service, then redeploy with "
+    "HISTORY_FORGET=yes still set"
+)
 
 
 def live_plan_workouts(features):
@@ -137,7 +142,7 @@ def live_plan_workouts(features):
         return 0
     try:
         today = status_common.today_local(status_common.zone())
-    except ValueError:   # REPORT_TZ unset or unknown: a day earlier counts more, never fewer
+    except ValueError:  # REPORT_TZ unset or unknown: a day earlier counts more, never fewer
         today = datetime.datetime.now(datetime.timezone.utc).date() - datetime.timedelta(days=1)
     return int(store.live_workouts(on_or_after=today))
 
@@ -161,31 +166,38 @@ def forget_history(features):
         log.error(FORGET_REFUSED_LIVE, live)
         return False
     removed, ok = [], True
-    steps = (("history_store", lambda m: m.PgHistoryStore(features.database_url).forget_all()),
-             ("history_retrieval", lambda m: m.forget(features)),
-             ("history_embed", lambda m: m.forget_caches()))
+    steps = (
+        ("history_store", lambda m: m.PgHistoryStore(features.database_url).forget_all()),
+        ("history_retrieval", lambda m: m.forget(features)),
+        ("history_embed", lambda m: m.forget_caches()),
+    )
     for module_name, step in steps:
         try:
             module = importlib.import_module(module_name)
         except ImportError:
             if module_name == "history_store":
-                log.error("history forget: FAILED (the history modules are not in this image); build it with "
-                          "HISTORY=1")
+                log.error("history forget: FAILED (the history modules are not in this image); build it with HISTORY=1")
                 return False
             continue
         try:
             removed.append(removed_text(step(module), module_name))
         except Exception as exc:  # noqa: BLE001
             ok = False
-            log.error("history forget: FAILED in %s (%s); check DATABASE_URL and the Postgres service, then "
-                      "redeploy with HISTORY_FORGET=yes still set", module_name, type(exc).__name__)
+            log.error(
+                "history forget: FAILED in %s (%s); check DATABASE_URL and the Postgres service, then "
+                "redeploy with HISTORY_FORGET=yes still set",
+                module_name,
+                type(exc).__name__,
+            )
             if module_name == "history_store":
                 return False
     log.warning("history forget: removed %s", "; ".join(r for r in removed if r) or "nothing (already empty)")
     if ok:
-        log.warning("history forget: done. Now delete HISTORY_FORGET from the app and the worker; with "
-                    "HISTORY_SEARCH=on the history is built again from Garmin. Postgres backups may still hold "
-                    "copies: check your Railway backup settings (docs/history-search.md#forgetting)")
+        log.warning(
+            "history forget: done. Now delete HISTORY_FORGET from the app and the worker; with "
+            "HISTORY_SEARCH=on the history is built again from Garmin. Postgres backups may still hold "
+            "copies: check your Railway backup settings (docs/history-search.md#forgetting)"
+        )
     return ok
 
 
@@ -246,12 +258,15 @@ def run_role(features):
     try:
         module = importlib.import_module(name)
     except Exception as exc:  # noqa: BLE001
-        print(f"launch: ROLE={features.role} cannot start: {name}.py could not be imported "
-              f"({type(exc).__name__}); build the image with HISTORY=1", file=sys.stderr)
+        print(
+            f"launch: ROLE={features.role} cannot start: {name}.py could not be imported "
+            f"({type(exc).__name__}); build the image with HISTORY=1",
+            file=sys.stderr,
+        )
         return 1
     setup_logging = getattr(module, "configure_logging", None)
     if callable(setup_logging):
-        setup_logging()      # as when worker.py / enqueue.py run as a script: the library records hidden
+        setup_logging()  # as when worker.py / enqueue.py run as a script: the library records hidden
     code = module.main()
     return code if isinstance(code, int) else 0
 
@@ -268,8 +283,9 @@ def app_garmin_client():
     for _ in range(5):
         if obj is None:
             return None
-        if callable(getattr(type(obj), "_token_expires_soon", None)) and \
-                callable(getattr(type(obj), "_refresh_session", None)):
+        if callable(getattr(type(obj), "_token_expires_soon", None)) and callable(
+            getattr(type(obj), "_refresh_session", None)
+        ):
             return obj
         inner = vars(obj) if hasattr(obj, "__dict__") else {}
         obj = inner.get("_client", inner.get("client"))
@@ -286,8 +302,9 @@ def start_token_publisher(features, environ, refresh):
         import worker_garmin
 
         store = worker_garmin.PgTokenStore(features.database_url, features.history_token_key)
-        publisher = worker_garmin.TokenPublisher(store, (environ.get("GARMINTOKENS") or "/data/tokens").strip(),
-                                                 refresh=refresh)
+        publisher = worker_garmin.TokenPublisher(
+            store, (environ.get("GARMINTOKENS") or "/data/tokens").strip(), refresh=refresh
+        )
 
         def run():
             try:
@@ -305,9 +322,11 @@ def start_token_publisher(features, environ, refresh):
 
 TOKEN_CLEANUP_HISTORY_OFF = "history search is off"
 TOKEN_CLEANUP_KEY_MODE = "history search runs in key mode"
-TOKEN_CLEANUP_NO_DRIVER = ("history search is off: a Garmin token stored by an earlier full-mode history setup "
-                           "could not be checked or deleted, because this image has no database driver (psycopg); "
-                           "build it with HISTORY=1 once, or delete the history.garmin_token table by hand")
+TOKEN_CLEANUP_NO_DRIVER = (
+    "history search is off: a Garmin token stored by an earlier full-mode history setup "
+    "could not be checked or deleted, because this image has no database driver (psycopg); "
+    "build it with HISTORY=1 once, or delete the history.garmin_token table by hand"
+)
 
 
 def start_token_cleanup(features, reason=TOKEN_CLEANUP_HISTORY_OFF, *, has_module=has_module):

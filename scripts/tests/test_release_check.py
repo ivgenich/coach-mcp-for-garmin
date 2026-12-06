@@ -40,8 +40,9 @@ class Base(unittest.TestCase):
     def rc(self, *extra, deny=True, env=None, version="1.0.0"):
         args = ["--version", version, "--repo", self.repo.path] + (["--denylist", self.deny] if deny else [])
         before = self.repo.state()
-        code, out = livefakes.run_script(livefakes.RELEASE_CHECK, args + list(extra), env=env or self.env(),
-                                         timeout=120)
+        code, out = livefakes.run_script(
+            livefakes.RELEASE_CHECK, args + list(extra), env=env or self.env(), timeout=120
+        )
         self.assertEqual(self.repo.state(), before, "release-check changed the repository")
         return code, out
 
@@ -62,20 +63,30 @@ class GoodRepoTest(Base):
         self.assertEqual(code, 0, out)
         for rid in ALL_IDS:
             self.assertEqual(self.status(out, rid), "PASS", out)
-        self.assertIn('PASS R1 version: ext/version.py VERSION is 1.0.0', out)
-        self.assertIn(f'PASS R2 changelog: "## [Unreleased]" and "## [1.0.0] - {self.repo.head_utc_day()}" '
-                      "(the UTC date of HEAD's commit)", out)
+        self.assertIn("PASS R1 version: ext/version.py VERSION is 1.0.0", out)
+        self.assertIn(
+            f'PASS R2 changelog: "## [Unreleased]" and "## [1.0.0] - {self.repo.head_utc_day()}" '
+            "(the UTC date of HEAD's commit)",
+            out,
+        )
         self.assertRegex(out, r"PASS R3 git: on branch main, working tree clean, HEAD [0-9a-f]{7}\n")
         self.assertIn("PASS R4 tag: v1.0.0 does not exist yet", out)
         self.assertIn("INFO R5 remotes: 0 (this script never pushes)", out)
-        self.assertIn("PASS R6 identity: repo-local user.email is a GitHub noreply address; every author and "
-                      "committer email in 2 commits is one too; every date offset in the 2 commits of HEAD's "
-                      "history is +0000", out)
-        self.assertIn("PASS R7 tracked files: .gitignore, LICENSE, README.md, CHANGELOG.md, SECURITY.md present; "
-                      "nothing of the forbidden kinds", out)
+        self.assertIn(
+            "PASS R6 identity: repo-local user.email is a GitHub noreply address; every author and "
+            "committer email in 2 commits is one too; every date offset in the 2 commits of HEAD's "
+            "history is +0000",
+            out,
+        )
+        self.assertIn(
+            "PASS R7 tracked files: .gitignore, LICENSE, README.md, CHANGELOG.md, SECURITY.md present; "
+            "nothing of the forbidden kinds",
+            out,
+        )
         self.assertIn("PASS R8 secrets: gitleaks 8.30.1 found nothing in the HEAD tree or the history", out)
-        self.assertIn("PASS R9 personal details: 2 denylist entries, 0 hits in the HEAD tree, commit metadata and "
-                      "history", out)
+        self.assertIn(
+            "PASS R9 personal details: 2 denylist entries, 0 hits in the HEAD tree, commit metadata and history", out
+        )
         self.assertIn("PASS R10 modes: 2 scripts are executable in the index", out)
         self.assertTrue(out.rstrip().endswith("RESULT: PASS (ready to tag v1.0.0)"), out)
         code, out = self.rc("--expect-tag")
@@ -118,12 +129,14 @@ class FailureTest(Base):
         self.assertEqual(self.status(out, "R2"), "FAIL")
 
     def test_version_file_forms(self):
-        cases = [('"""Version."""\nVERSION = "1.0.0"\n', "PASS"),
-                 ('raise SystemExit("imported")\nVERSION = "1.0.0"\n', "PASS"),
-                 ('VERSION = "1.0.0"\nVERSION = "1.0.0"\n', "FAIL"),
-                 ("VERSION = 100\n", "FAIL"),
-                 ('VERSION = "1.0"\n', "FAIL"),
-                 ("X = 1\n", "FAIL")]
+        cases = [
+            ('"""Version."""\nVERSION = "1.0.0"\n', "PASS"),
+            ('raise SystemExit("imported")\nVERSION = "1.0.0"\n', "PASS"),
+            ('VERSION = "1.0.0"\nVERSION = "1.0.0"\n', "FAIL"),
+            ("VERSION = 100\n", "FAIL"),
+            ('VERSION = "1.0"\n', "FAIL"),
+            ("X = 1\n", "FAIL"),
+        ]
         for text, want in cases:
             with self.subTest(text=text):
                 self.repo.write("ext/version.py", text)
@@ -135,11 +148,13 @@ class FailureTest(Base):
 
     def test_changelog(self):
         day = self.repo.head_utc_day()
-        cases = [(f"# Changelog\n\n## [1.0.0] - {day}\n", 'no line "## [Unreleased]"'),
-                 ("## [Unreleased]\n\n## [1.0.0] - 2000-01-02\n", "has the date 2000-01-02, not"),
-                 (f"## [Unreleased]\n\n## [1.0.0] - {day} [YANKED]\n", "[YANKED]"),
-                 (f"## [Unreleased]\n\n## [0.9.0] - {day}\n## [1.0.0] - {day}\n", "is not"),
-                 ("## [Unreleased]\n", "no release heading")]
+        cases = [
+            (f"# Changelog\n\n## [1.0.0] - {day}\n", 'no line "## [Unreleased]"'),
+            ("## [Unreleased]\n\n## [1.0.0] - 2000-01-02\n", "has the date 2000-01-02, not"),
+            (f"## [Unreleased]\n\n## [1.0.0] - {day} [YANKED]\n", "[YANKED]"),
+            (f"## [Unreleased]\n\n## [0.9.0] - {day}\n## [1.0.0] - {day}\n", "is not"),
+            ("## [Unreleased]\n", "no release heading"),
+        ]
         for text, needle in cases:
             with self.subTest(needle=needle):
                 self.repo.write("CHANGELOG.md", text)
@@ -186,8 +201,19 @@ class FailureTest(Base):
         self.assertNotIn("person@example.net", out)
 
     def test_forbidden_files(self):
-        for rel in (".env", "x.sqlite", "__pycache__/a.pyc", "tunnel.env", "prod.env", "garmin_tokens.base64",
-                    "garmin-key/token.json", ".env.local", "deep/tokens/x.json", "a.token", ".DS_Store"):
+        for rel in (
+            ".env",
+            "x.sqlite",
+            "__pycache__/a.pyc",
+            "tunnel.env",
+            "prod.env",
+            "garmin_tokens.base64",
+            "garmin-key/token.json",
+            ".env.local",
+            "deep/tokens/x.json",
+            "a.token",
+            ".DS_Store",
+        ):
             with self.subTest(rel=rel):
                 repo = livefakes.good_repo(os.path.join(self.tmp, "r-" + str(abs(hash(rel)))))
                 repo.write(rel, "fake\n")
@@ -226,8 +252,7 @@ class FailureTest(Base):
         self.repo.sync_changelog()
         self.assertIn("160000 ", self.repo.git("ls-files", "-s", ".claude"))
         code, out = self.rc()
-        self.assertIn("1 gitlinks (a submodule or a nested repository, mode 160000): .claude/worktrees/agent-x",
-                      out)
+        self.assertIn("1 gitlinks (a submodule or a nested repository, mode 160000): .claude/worktrees/agent-x", out)
         self.assertOnlyFails(out, "R7")
 
     def test_env_example_and_missing_required(self):
@@ -243,10 +268,14 @@ class FailureTest(Base):
         image = "ghcr.io/ivgenich/coach-mcp-for-garmin"
 
         def write(app="1.0.0", history="1.0.0"):
-            self.repo.write("compose.yaml", "# ghcr.io/in/a-comment:latest\nservices:\n  app:\n"
-                            "    image: ${COACH_IMAGE:-%s:%s}\n" % (image, app))
-            self.repo.write("compose.history.yaml", "x-history-image: &history-image "
-                            "${COACH_HISTORY_IMAGE:-%s-history:%s}\n" % (image, history))
+            self.repo.write(
+                "compose.yaml",
+                "# ghcr.io/in/a-comment:latest\nservices:\n  app:\n    image: ${COACH_IMAGE:-%s:%s}\n" % (image, app),
+            )
+            self.repo.write(
+                "compose.history.yaml",
+                "x-history-image: &history-image ${COACH_HISTORY_IMAGE:-%s-history:%s}\n" % (image, history),
+            )
             self.repo.commit("compose")
             self.repo.sync_changelog()
             return self.rc()
@@ -257,7 +286,9 @@ class FailureTest(Base):
         self.assertEqual(code, 0, out)
         self.assertIn("PASS R11 images: compose.yaml and compose.history.yaml name the published images at 1.0.0", out)
         code, out = write(app="0.9.9")
-        self.assertIn("FAIL R11 images: compose.yaml names %s:0.9.9, not ${COACH_IMAGE:-%s:1.0.0}" % (image, image), out)
+        self.assertIn(
+            "FAIL R11 images: compose.yaml names %s:0.9.9, not ${COACH_IMAGE:-%s:1.0.0}" % (image, image), out
+        )
         self.assertOnlyFails(out, "R11")
         for bad in ("latest", "1.0", "1.0.0-rc.1"):
             with self.subTest(history=bad):
@@ -284,8 +315,9 @@ class FailureTest(Base):
         self.repo.commit("rm")
         self.repo.sync_changelog()
         code, out = self.rc()
-        self.assertIn("FAIL R11 images: compose.yaml is not in the HEAD tree; compose.history.yaml is not in the "
-                      "HEAD tree", out)
+        self.assertIn(
+            "FAIL R11 images: compose.yaml is not in the HEAD tree; compose.history.yaml is not in the HEAD tree", out
+        )
         self.assertOnlyFails(out, "R11")
 
     def test_a_missing_template_fails(self):
@@ -321,15 +353,21 @@ class CommitIdTest(Base):
         branch = self.branch_commit()
         released = self.repo.git("rev-parse", "HEAD~1").strip()
         self.repo.write("docs/evals.md", f"# Evals\n\nRun before on `{branch[:7]}` and after.\n")
-        self.repo.write("ext/notes.py", f"# fixed after {released[:9]} (the release before)\n"
-                                        "UUID = '0f8fad5b-d9cb-469f-a165-70867728950e'  # not a commit here\n"
-                                        f"PIN = '{'ab' * 32}'  # a sha256, too long to be an id\n")
+        self.repo.write(
+            "ext/notes.py",
+            f"# fixed after {released[:9]} (the release before)\n"
+            "UUID = '0f8fad5b-d9cb-469f-a165-70867728950e'  # not a commit here\n"
+            f"PIN = '{'ab' * 32}'  # a sha256, too long to be an id\n",
+        )
         self.repo.commit("docs")
         self.repo.sync_changelog()
         code, out = self.rc()
-        self.assertIn(f"FAIL R13 commit ids: 1 tracked line names a commit outside HEAD's history (a branch "
-                      f"commit id does not survive the squash; name the release or describe the change): "
-                      f"docs/evals.md:3 ({branch[:7]})", out)
+        self.assertIn(
+            f"FAIL R13 commit ids: 1 tracked line names a commit outside HEAD's history (a branch "
+            f"commit id does not survive the squash; name the release or describe the change): "
+            f"docs/evals.md:3 ({branch[:7]})",
+            out,
+        )
         self.assertOnlyFails(out, "R13")
         self.repo.write("docs/evals.md", "# Evals\n\nRun before on the v0.9.0 tag and after.\n")
         self.repo.commit("docs")
@@ -368,9 +406,12 @@ class KnownWebMergeTest(Base):
     def r6_in_process(self, known):
         args = ["--version", "1.0.0", "--repo", self.repo.path, "--denylist", self.deny]
         buf = io.StringIO()
-        with mock.patch.dict(os.environ, self.env(), clear=True), \
-                mock.patch.object(self.mod, "KNOWN_WEB_MERGES", frozenset(known)), \
-                contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
+        with (
+            mock.patch.dict(os.environ, self.env(), clear=True),
+            mock.patch.object(self.mod, "KNOWN_WEB_MERGES", frozenset(known)),
+            contextlib.redirect_stdout(buf),
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
             try:
                 self.mod.main(args)
             except SystemExit:
@@ -379,8 +420,9 @@ class KnownWebMergeTest(Base):
 
     def test_exempt_commit_passes_and_others_fail(self):
         self.repo.write("web.txt", "w\n")
-        self.repo.commit("web merge", env={"GIT_AUTHOR_EMAIL": "person@example.net",
-                                           "GIT_COMMITTER_EMAIL": "person@example.net"})
+        self.repo.commit(
+            "web merge", env={"GIT_AUTHOR_EMAIL": "person@example.net", "GIT_COMMITTER_EMAIL": "person@example.net"}
+        )
         web = self.repo.git("rev-parse", "HEAD").strip()
         out = self.r6_in_process({web})
         self.assertEqual(self.status(out, "R6"), "PASS", out)
@@ -394,8 +436,12 @@ class KnownWebMergeTest(Base):
         self.assertNotIn("person@example.net", out)
 
     def test_r9_skips_only_the_identity_of_an_exempt_commit(self):
-        person = {"GIT_AUTHOR_NAME": "Person Example", "GIT_AUTHOR_EMAIL": "person@example.net",
-                  "GIT_COMMITTER_NAME": "Person Example", "GIT_COMMITTER_EMAIL": "person@example.net"}
+        person = {
+            "GIT_AUTHOR_NAME": "Person Example",
+            "GIT_AUTHOR_EMAIL": "person@example.net",
+            "GIT_COMMITTER_NAME": "Person Example",
+            "GIT_COMMITTER_EMAIL": "person@example.net",
+        }
         self.write_deny(["person@example.net", "Person Example", "Zq Secret Word"])
         self.repo.write("web.txt", "w\n")
         self.repo.commit("web merge", env=person)
@@ -403,8 +449,9 @@ class KnownWebMergeTest(Base):
         out = self.r6_in_process({web})
         self.assertEqual(self.status(out, "R9"), "PASS", out)
         out = self.r6_in_process(set())
-        self.assertIn("FAIL R9 personal details: entry #1 found in commit metadata; entry #2 found in commit "
-                      "metadata", out)
+        self.assertIn(
+            "FAIL R9 personal details: entry #1 found in commit metadata; entry #2 found in commit metadata", out
+        )
         # The exempt commit's message and diff are still read.
         self.repo.write("web2.txt", "Zq Secret Word\n")
         self.repo.commit("web merge 2, thanks Person Example", env=person)
@@ -427,12 +474,14 @@ class DateTest(Base):
         self.repo.commit("late", env={"GIT_AUTHOR_DATE": when, "GIT_COMMITTER_DATE": when})
         code, out = self.rc()
         self.assertEqual(self.status(out, "R2"), "PASS", out)
-        self.assertIn("FAIL R6 identity: 1 of 3 commits of HEAD's history carry a local time zone offset; commit "
-                      "with TZ=UTC", out)
+        self.assertIn(
+            "FAIL R6 identity: 1 of 3 commits of HEAD's history carry a local time zone offset; commit with TZ=UTC", out
+        )
         self.assertNotIn("+1400", out)
         self.repo.write("CHANGELOG.md", "## [Unreleased]\n\n## [1.0.0] - 2026-11-18\n")
-        self.repo.git("commit", "-q", "-a", "--amend", "--no-edit",
-                      env={"GIT_AUTHOR_DATE": when, "GIT_COMMITTER_DATE": when})
+        self.repo.git(
+            "commit", "-q", "-a", "--amend", "--no-edit", env={"GIT_AUTHOR_DATE": when, "GIT_COMMITTER_DATE": when}
+        )
         code, out = self.rc()
         self.assertEqual(self.status(out, "R2"), "FAIL", out)
 
@@ -441,8 +490,9 @@ class DateTest(Base):
         self.repo.commit("tokyo", env={"TZ": "Asia/Tokyo"})
         self.repo.sync_changelog()
         code, out = self.rc()
-        self.assertIn("FAIL R6 identity: 1 of 4 commits of HEAD's history carry a local time zone offset; commit "
-                      "with TZ=UTC", out)
+        self.assertIn(
+            "FAIL R6 identity: 1 of 4 commits of HEAD's history carry a local time zone offset; commit with TZ=UTC", out
+        )
         self.assertNotIn("+0900", out)
 
     def test_tag_zone_and_tagger(self):
@@ -472,8 +522,11 @@ class OffsetScopeTest(Base):
         self.repo.sync_changelog()
         code, out = self.rc()
         self.assertEqual(code, 0, out)
-        self.assertRegex(out, r"PASS R6 identity: .* every date offset in the [12] commits since v0\.9\.0 is "
-                              r"\+0000\n")
+        self.assertRegex(
+            out,
+            r"PASS R6 identity: .* every date offset in the [12] commits since v0\.9\.0 is "
+            r"\+0000\n",
+        )
         # the release tag itself is not the previous tag
         self.repo.git("tag", "-a", "v1.0.0", "-m", "1.0.0")
         code, out = self.rc("--expect-tag")
@@ -508,6 +561,7 @@ class OffsetScopeTest(Base):
 
     def test_baseline_is_a_full_commit_id(self):
         import importlib.util
+
         spec = importlib.util.spec_from_file_location("release_check", livefakes.RELEASE_CHECK)
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
@@ -554,8 +608,11 @@ class DenylistTest(Base):
         inside = os.path.join(self.repo.path, "deny.txt")
         with open(inside, "w") as f:
             f.write("x\n")
-        code, out = livefakes.run_script(livefakes.RELEASE_CHECK, ["--version", "1.0.0", "--repo", self.repo.path,
-                                                                   "--denylist", inside], env=self.env())
+        code, out = livefakes.run_script(
+            livefakes.RELEASE_CHECK,
+            ["--version", "1.0.0", "--repo", self.repo.path, "--denylist", inside],
+            env=self.env(),
+        )
         self.assertEqual(code, 2, out)
         self.assertIn("release-check: keep the denylist outside the repository", out)
 
@@ -592,8 +649,11 @@ class HistoryOkTest(Base):
     def test_the_old_tagged_copy_passes_and_an_unmarked_entry_still_fails(self):
         code, out = self.r9()
         self.assertEqual(code, 0, out)
-        self.assertIn("PASS R9 personal details: 2 denylist entries, 0 hits in the HEAD tree, commit metadata and "
-                      "history (1 history-ok: searched only in the commits since v0.9.1)", out)
+        self.assertIn(
+            "PASS R9 personal details: 2 denylist entries, 0 hits in the HEAD tree, commit metadata and "
+            "history (1 history-ok: searched only in the commits since v0.9.1)",
+            out,
+        )
         self.write_deny(["Jane Example", self.value])
         code, out = self.r9()
         self.assertIn("FAIL R9 personal details: entry #2 found in history", out)
@@ -657,8 +717,11 @@ class HistoryOkTest(Base):
                 self.write_deny(["Jane Example", line])
                 code, out = self.r9()
                 self.assertEqual(code, 2, out)
-                self.assertIn("release-check: denylist entry #2 starts like history-ok: but not exactly: write the "
-                              "prefix as history-ok:", out)
+                self.assertIn(
+                    "release-check: denylist entry #2 starts like history-ok: but not exactly: write the "
+                    "prefix as history-ok:",
+                    out,
+                )
 
 
 class GitleaksTest(Base):
@@ -666,15 +729,15 @@ class GitleaksTest(Base):
         empty = os.path.join(self.tmp, "empty")
         os.mkdir(empty)
         git_dir = os.path.dirname(shutil.which("git"))
-        code, out = self.rc(env=self.env(path=empty + os.pathsep + git_dir) | {"PATH": empty + os.pathsep +
-                                                                               git_dir})
+        code, out = self.rc(env=self.env(path=empty + os.pathsep + git_dir) | {"PATH": empty + os.pathsep + git_dir})
         self.assertIn("FAIL R8 secrets: gitleaks is not installed (brew install gitleaks)", out)
         self.assertOnlyFails(out, "R8")
 
     def test_finding(self):
         planted = "AKIA" + "Z" * 16
-        livefakes.write_fake_gitleaks(self.bin, 1, {"RuleID": "aws-access-token", "File": "x.txt",
-                                                    "Secret": planted, "Match": planted})
+        livefakes.write_fake_gitleaks(
+            self.bin, 1, {"RuleID": "aws-access-token", "File": "x.txt", "Secret": planted, "Match": planted}
+        )
         code, out = self.rc()
         self.assertIn("FAIL R8 secrets: gitleaks found something (", out)
         self.assertIn("aws-access-token in x.txt", out)
@@ -729,8 +792,12 @@ RAILWAY_OK = """Image `ghcr.io/ivgenich/coach-mcp-for-garmin:1.0.0`.
 | `OWNER_SECRET` | `${{secret(48, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")}}` | |
 | `HISTORY_TOKEN_KEY` | `${{app.HISTORY_TOKEN_KEY}}` | |
 """
-GOOD = {"render.yaml": RENDER_OK, "fly.toml": FLY_OK, "deploy/coolify/compose.yaml": COOLIFY_OK,
-        "deploy/railway/TEMPLATES.md": RAILWAY_OK}
+GOOD = {
+    "render.yaml": RENDER_OK,
+    "fly.toml": FLY_OK,
+    "deploy/coolify/compose.yaml": COOLIFY_OK,
+    "deploy/railway/TEMPLATES.md": RAILWAY_OK,
+}
 
 
 class TemplateTest(unittest.TestCase):
@@ -750,37 +817,53 @@ class TemplateTest(unittest.TestCase):
     def test_the_image_version(self):
         for rel, text in GOOD.items():
             with self.subTest(rel=rel):
-                self.assertEqual(self.problems(rel, text, "1.0.1"),
-                                 [f"{rel} names the image at 1.0.0, not 1.0.1"])
+                self.assertEqual(self.problems(rel, text, "1.0.1"), [f"{rel} names the image at 1.0.0, not 1.0.1"])
                 for tag in ("latest", "1.0"):
-                    self.assertEqual(self.problems(rel, text.replace(":1.0.0", ":" + tag)),
-                                     [f"{rel} names the image at {tag}, not 1.0.0"])
-                self.assertEqual(self.problems(rel, text.replace(":1.0.0", "")),
-                                 [f"{rel} names the image at (no tag), not 1.0.0"])
+                    self.assertEqual(
+                        self.problems(rel, text.replace(":1.0.0", ":" + tag)),
+                        [f"{rel} names the image at {tag}, not 1.0.0"],
+                    )
+                self.assertEqual(
+                    self.problems(rel, text.replace(":1.0.0", "")), [f"{rel} names the image at (no tag), not 1.0.0"]
+                )
 
     def test_forbidden_settings(self):
-        rows = {"render.yaml": "      - key: {name}\n        value: x\n",
-                "fly.toml": "  {name} = \"x\"\n",
-                "deploy/coolify/compose.yaml": "      {name}: x\n",
-                "deploy/railway/TEMPLATES.md": "| `{name}` | `x` | |\n"}
-        for name in ("MCP_BEARER_TOKEN", "ALLOWED_REDIRECT_URIS", "ALLOWED_ORIGINS", "ORIGIN_CHECK", "PLAN_WRITES",
-                     "GARMIN_PERSONAL_API_KEY", "SETUP_PAGE", "EDGE_CLIENT_IP_HEADER", "GARMIN_EMAIL",
-                     "GARMIN_PASSWORD_FILE"):
+        rows = {
+            "render.yaml": "      - key: {name}\n        value: x\n",
+            "fly.toml": '  {name} = "x"\n',
+            "deploy/coolify/compose.yaml": "      {name}: x\n",
+            "deploy/railway/TEMPLATES.md": "| `{name}` | `x` | |\n",
+        }
+        for name in (
+            "MCP_BEARER_TOKEN",
+            "ALLOWED_REDIRECT_URIS",
+            "ALLOWED_ORIGINS",
+            "ORIGIN_CHECK",
+            "PLAN_WRITES",
+            "GARMIN_PERSONAL_API_KEY",
+            "SETUP_PAGE",
+            "EDGE_CLIENT_IP_HEADER",
+            "GARMIN_EMAIL",
+            "GARMIN_PASSWORD_FILE",
+        ):
             for rel, row in rows.items():
                 with self.subTest(name=name, rel=rel):
                     text = GOOD[rel] + row.format(name=name)
                     self.assertIn(f"{rel} sets {name}, which a template must not set", self.problems(rel, text))
         # Coolify's own X-Real-IP is the one exception; any other header there is refused.
-        self.assertEqual(self.problems("deploy/coolify/compose.yaml",
-                                       COOLIFY_OK.replace("X-Real-IP", "CF-Connecting-IP")),
-                         ["deploy/coolify/compose.yaml sets EDGE_CLIENT_IP_HEADER, which a template must not set"])
+        self.assertEqual(
+            self.problems("deploy/coolify/compose.yaml", COOLIFY_OK.replace("X-Real-IP", "CF-Connecting-IP")),
+            ["deploy/coolify/compose.yaml sets EDGE_CLIENT_IP_HEADER, which a template must not set"],
+        )
 
     def test_a_literal_secret_is_refused_without_showing_it(self):
         literal = "TEST-ONLY-" + "x7Kq" * 8
-        cases = {"render.yaml": RENDER_OK.replace("generateValue: true", f"value: {literal}"),
-                 "fly.toml": FLY_OK + f'  OWNER_SECRET = "{literal}"\n',
-                 "deploy/coolify/compose.yaml": COOLIFY_OK.replace("${SERVICE_PASSWORD_64_OWNERSECRET}", literal),
-                 "deploy/railway/TEMPLATES.md": RAILWAY_OK.replace("${{app.HISTORY_TOKEN_KEY}}", literal)}
+        cases = {
+            "render.yaml": RENDER_OK.replace("generateValue: true", f"value: {literal}"),
+            "fly.toml": FLY_OK + f'  OWNER_SECRET = "{literal}"\n',
+            "deploy/coolify/compose.yaml": COOLIFY_OK.replace("${SERVICE_PASSWORD_64_OWNERSECRET}", literal),
+            "deploy/railway/TEMPLATES.md": RAILWAY_OK.replace("${{app.HISTORY_TOKEN_KEY}}", literal),
+        }
         for rel, text in cases.items():
             with self.subTest(rel=rel):
                 problems = self.problems(rel, text)
@@ -788,16 +871,23 @@ class TemplateTest(unittest.TestCase):
                 self.assertNotIn(literal, " ".join(problems))
 
     def test_railway_secret_needs_its_alphabet(self):
-        text = RAILWAY_OK.replace('${{secret(48, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")}}',
-                                  "${{secret(48)}}")
+        text = RAILWAY_OK.replace(
+            '${{secret(48, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")}}', "${{secret(48)}}"
+        )
         problems = self.problems("deploy/railway/TEMPLATES.md", text)
         self.assertIn("deploy/railway/TEMPLATES.md calls secret() without naming its alphabet", problems)
 
     def test_owner_secret_must_be_generated(self):
         for rel in ("render.yaml", "deploy/coolify/compose.yaml", "deploy/railway/TEMPLATES.md"):
             with self.subTest(rel=rel):
-                text = "\n".join(line for line in GOOD[rel].splitlines()
-                                 if "OWNER_SECRET" not in line and "generateValue" not in line) + "\n"
+                text = (
+                    "\n".join(
+                        line
+                        for line in GOOD[rel].splitlines()
+                        if "OWNER_SECRET" not in line and "generateValue" not in line
+                    )
+                    + "\n"
+                )
                 self.assertIn(f"{rel} does not generate OWNER_SECRET", self.problems(rel, text))
 
     def test_comments_do_not_count(self):
@@ -807,8 +897,9 @@ class TemplateTest(unittest.TestCase):
     def test_this_repository_s_templates_pass_at_the_compose_version(self):
         # The templates move with compose.yaml's image tag (docs/maintenance.md, Release).
         with open(os.path.join(ROOT, "compose.yaml"), encoding="utf-8") as f:
-            pinned = re.search(r"\$\{COACH_IMAGE:-ghcr\.io/ivgenich/coach-mcp-for-garmin:(\d+\.\d+\.\d+)\}",
-                               f.read()).group(1)
+            pinned = re.search(
+                r"\$\{COACH_IMAGE:-ghcr\.io/ivgenich/coach-mcp-for-garmin:(\d+\.\d+\.\d+)\}", f.read()
+            ).group(1)
         ok, detail = self.rc.check_templates(ROOT, pinned)
         self.assertTrue(ok, detail)
         self.assertIn("4 deploy templates", detail)
@@ -816,8 +907,9 @@ class TemplateTest(unittest.TestCase):
     def test_r12_in_a_release_run(self):
         repo = livefakes.good_repo(os.path.join(livefakes.temp_dir(self), "repo"))
         ok, detail = self.rc.check_templates(repo.path, "1.0.0")
-        self.assertEqual((ok, detail), (True, "4 deploy templates name the images at 1.0.0 and set nothing they "
-                                              "must not"))
+        self.assertEqual(
+            (ok, detail), (True, "4 deploy templates name the images at 1.0.0 and set nothing they must not")
+        )
 
     def test_a_missing_template_is_a_problem(self):
         # deploy/railway/TEMPLATES.md is read by no other test: R12 is its only guard (scan V3-N03).
@@ -833,11 +925,13 @@ class TemplateTest(unittest.TestCase):
 class StaticTest(unittest.TestCase):
     def test_python310_and_usage(self):
         import ast
+
         with open(livefakes.RELEASE_CHECK, encoding="utf-8") as f:
             text = f.read()
         ast.parse(text, feature_version=(3, 10))
-        self.assertIn("python3 scripts/release-check.py --version 1.0.0 [--denylist FILE] [--expect-tag] "
-                      "[--since COMMIT]", text)
+        self.assertIn(
+            "python3 scripts/release-check.py --version 1.0.0 [--denylist FILE] [--expect-tag] [--since COMMIT]", text
+        )
         self.assertNotRegex(text, r"\b(push|commit|tag -a)\b.*check=True")
 
 

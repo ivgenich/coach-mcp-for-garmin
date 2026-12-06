@@ -55,11 +55,17 @@ MAX_POLL_S = 30.0
 REAP_S = 60.0
 MAX_PAUSE_S = 900.0
 NOT_RETRIED = frozenset({tool_errors.BAD_INPUT, tool_errors.NO_DATA})
-TOKEN_STALE = "token_stale"     # worker_garmin.TOKEN_STALE: jobs wait for the app's Garmin token
-STALE_LOG_S = 3600.0            # the token_stale WARNING at most this often
+TOKEN_STALE = "token_stale"  # worker_garmin.TOKEN_STALE: jobs wait for the app's Garmin token
+STALE_LOG_S = 3600.0  # the token_stale WARNING at most this often
 # Modules that may register job handlers; each one that exists and has register_jobs(register) is called.
-HANDLER_MODULES = ("history_jobs", "history_extract", "history_docs", "history_store", "history_embed",
-                   "history_retrieval")
+HANDLER_MODULES = (
+    "history_jobs",
+    "history_extract",
+    "history_docs",
+    "history_store",
+    "history_embed",
+    "history_retrieval",
+)
 
 
 class Permanent(Exception):
@@ -79,7 +85,9 @@ class Handler:
 
 _HANDLERS: dict = {}
 _LOCK = threading.Lock()
-_STALE_LOGGED: dict[str, Optional[float]] = {"at": None}     # when the token_stale WARNING was last logged (all worker threads)
+_STALE_LOGGED: dict[str, Optional[float]] = {
+    "at": None
+}  # when the token_stale WARNING was last logged (all worker threads)
 
 
 def register(kind: str, handler: Callable, *, garmin: bool = True, prepare: Optional[Callable] = None) -> None:
@@ -118,12 +126,13 @@ class Context:
     worker_id: str
     job: Any = None
     conn: Any = None
-    vectors: Any = None          # a LangChain VectorStore, when the worker has one (sweep's retention deletes)
-    prepared: Any = None         # what the kind's prepare step returned (its Garmin answers)
+    vectors: Any = None  # a LangChain VectorStore, when the worker has one (sweep's retention deletes)
+    prepared: Any = None  # what the kind's prepare step returned (its Garmin answers)
     lost: threading.Event = dataclasses.field(default_factory=threading.Event)
 
 
 # --- telemetry, never in the way ----------------------------------------------------------------------------------
+
 
 def _span_accepts(fn, name) -> bool:
     try:
@@ -145,8 +154,11 @@ def job_span(telemetry, job):
     if not callable(span_fn):
         yield None
         return
-    attrs = {"coach.job.kind": job.kind, "coach.job.attempt": job.attempts + 1,
-             "coach.queue.wait_s": round(job.wait_s, 3)}
+    attrs = {
+        "coach.job.kind": job.kind,
+        "coach.job.attempt": job.attempts + 1,
+        "coach.queue.wait_s": round(job.wait_s, 3),
+    }
     kwargs = {}
     try:
         if job.traceparent:
@@ -199,6 +211,7 @@ def record_queue_stats(telemetry, stats: dict) -> None:
 
 # --- the loop -------------------------------------------------------------------------------------------------------
 
+
 def _is_guard_block(exc) -> bool:
     return type(exc).__name__ == "GuardBlocked" and hasattr(exc, "group")
 
@@ -208,17 +221,18 @@ def _is_permanent(exc) -> bool:
     of it as `worker` (then the classes differ): matched by name and its fixed `group`."""
     if isinstance(exc, Permanent):
         return True
-    return (any(cls.__name__ == "Permanent" and cls.__module__ in ("worker", "__main__")
-                for cls in type(exc).__mro__)
-            and isinstance(getattr(exc, "group", None), str))
+    return any(
+        cls.__name__ == "Permanent" and cls.__module__ in ("worker", "__main__") for cls in type(exc).__mro__
+    ) and isinstance(getattr(exc, "group", None), str)
 
 
 def _is_defer(exc) -> bool:
     """jobqueue.Defer (TokenStale too), also from a second copy of jobqueue: matched by name and `seconds`."""
     if isinstance(exc, jobqueue.Defer):
         return True
-    return (any(cls.__name__ == "Defer" and cls.__module__ == "jobqueue" for cls in type(exc).__mro__)
-            and isinstance(getattr(exc, "seconds", None), (int, float)))
+    return any(cls.__name__ == "Defer" and cls.__module__ == "jobqueue" for cls in type(exc).__mro__) and isinstance(
+        getattr(exc, "seconds", None), (int, float)
+    )
 
 
 def new_worker_id(n: int = 0) -> str:
@@ -228,10 +242,23 @@ def new_worker_id(n: int = 0) -> str:
 class Worker:
     """One claim-run-finish loop. Several may share a queue (threads or processes)."""
 
-    def __init__(self, queue, *, store=None, guard=None, garmin=None, telemetry=None, worker_id=None,
-                 handlers: Optional[dict] = None, clock: Callable[[], float] = time.time,
-                 heartbeat_s: float = jobqueue.HEARTBEAT_S, reap_s: float = REAP_S, poll_s: float = POLL_S,
-                 stop: Optional[threading.Event] = None, vectors=None):
+    def __init__(
+        self,
+        queue,
+        *,
+        store=None,
+        guard=None,
+        garmin=None,
+        telemetry=None,
+        worker_id=None,
+        handlers: Optional[dict] = None,
+        clock: Callable[[], float] = time.time,
+        heartbeat_s: float = jobqueue.HEARTBEAT_S,
+        reap_s: float = REAP_S,
+        poll_s: float = POLL_S,
+        stop: Optional[threading.Event] = None,
+        vectors=None,
+    ):
         self.queue = queue
         self.vectors = vectors
         self.store, self.guard, self.garmin, self.telemetry = store, guard, garmin, telemetry
@@ -244,7 +271,7 @@ class Worker:
         self._last_reap: Optional[float] = None
         self.garmin_paused_until = 0.0
         self.stop_event = stop or threading.Event()
-        self.outcomes: list = []        # (job id, kind, outcome) for tests and logs
+        self.outcomes: list = []  # (job id, kind, outcome) for tests and logs
 
     def handlers(self) -> dict:
         return dict(self._handlers) if self._handlers is not None else registered()
@@ -297,11 +324,19 @@ class Worker:
         if job is None:
             return False
         handler = handlers.get(job.kind)
-        if handler is None:   # registered when claimed, removed since: someone else's job
+        if handler is None:  # registered when claimed, removed since: someone else's job
             self.queue.defer(job, 60.0, "internal")
             return True
-        ctx = Context(store=self.store, queue=self.queue, guard=self.guard, garmin=self.garmin,
-                      telemetry=self.telemetry, worker_id=self.worker_id, job=job, vectors=self.vectors)
+        ctx = Context(
+            store=self.store,
+            queue=self.queue,
+            guard=self.guard,
+            garmin=self.garmin,
+            telemetry=self.telemetry,
+            worker_id=self.worker_id,
+            job=job,
+            vectors=self.vectors,
+        )
         bind = getattr(self.garmin, "for_job", None) if self.garmin is not None else None
         if callable(bind):
             # This job's client: its short guard waits stop when the job loses its lease or the worker stops.
@@ -309,8 +344,9 @@ class Worker:
         done = threading.Event()
         beat = None
         if self._heartbeat_s and self._heartbeat_s > 0:
-            beat = threading.Thread(target=self._heartbeat, args=(job, ctx, done), daemon=True,
-                                    name=f"heartbeat-{job.id}")
+            beat = threading.Thread(
+                target=self._heartbeat, args=(job, ctx, done), daemon=True, name=f"heartbeat-{job.id}"
+            )
             beat.start()
         try:
             with job_span(self.telemetry, job) as span:
@@ -321,8 +357,13 @@ class Worker:
             if beat is not None:
                 beat.join(timeout=5)
         self.outcomes.append((job.id, job.kind, outcome))
-        _metric(self.telemetry, "count", "coach.jobs", 1,
-                {"coach.job.kind": job.kind, "coach.job.status": _SPAN_STATUS.get(outcome, "retry")})
+        _metric(
+            self.telemetry,
+            "count",
+            "coach.jobs",
+            1,
+            {"coach.job.kind": job.kind, "coach.job.status": _SPAN_STATUS.get(outcome, "retry")},
+        )
         _metric(self.telemetry, "observe", "coach.queue.wait", round(job.wait_s, 3), {"coach.job.kind": job.kind})
         return True
 
@@ -361,8 +402,16 @@ class Worker:
             group = tool_errors.classify_exception(exc)[0]
             status = self.queue.fail(job, group, retryable=group not in NOT_RETRIED)
             level = logging.WARNING if status == jobqueue.FAILED else logging.INFO
-            log.log(level, "worker: job %s (%s) attempt %d failed: group=%s type=%s -> %s", job.id, job.kind,
-                    job.attempts + 1, group, type(exc).__name__, status)
+            log.log(
+                level,
+                "worker: job %s (%s) attempt %d failed: group=%s type=%s -> %s",
+                job.id,
+                job.kind,
+                job.attempts + 1,
+                group,
+                type(exc).__name__,
+                status,
+            )
             return status or "lost", group
 
     def _log_stale(self, seconds: float) -> None:
@@ -373,9 +422,13 @@ class Worker:
             if last is not None and 0 <= now - last < STALE_LOG_S:
                 return
             _STALE_LOGGED["at"] = now
-        log.warning("worker: Garmin jobs wait %.0f s: no usable Garmin token from the app (group=%s). Check "
-                    "that the app runs with HISTORY_SEARCH=on, the same HISTORY_TOKEN_KEY and a working Garmin "
-                    "login", seconds, TOKEN_STALE)
+        log.warning(
+            "worker: Garmin jobs wait %.0f s: no usable Garmin token from the app (group=%s). Check "
+            "that the app runs with HISTORY_SEARCH=on, the same HISTORY_TOKEN_KEY and a working Garmin "
+            "login",
+            seconds,
+            TOKEN_STALE,
+        )
 
     def _blocked(self, job, exc) -> tuple:
         group = jobqueue.clean_group(getattr(exc, "group", None))
@@ -410,6 +463,7 @@ class Worker:
 
 
 # --- the service ------------------------------------------------------------------------------------------------------
+
 
 def load_handlers(modules=HANDLER_MODULES) -> list:
     """Import each handler module that exists and call its register_jobs(register). Returns the names loaded."""
@@ -532,13 +586,14 @@ def main(argv=None, environ=None) -> int:
     try:
         import history_retrieval
 
-        vectors = history_retrieval.worker_vectors(dsn)   # deletes vector rows by id; no model needed
+        vectors = history_retrieval.worker_vectors(dsn)  # deletes vector rows by id; no model needed
     except Exception as exc:  # noqa: BLE001 - the sweep then skips vector deletes (history_jobs logs it)
         log.warning("worker: no vector store for retention deletes (%s)", type(exc).__name__)
     loaded = load_handlers()
     kinds = sorted(registered())
-    log.info("worker: on, %d thread(s), handlers from %s, kinds %s", n, ",".join(loaded) or "none",
-             ",".join(kinds) or "none")
+    log.info(
+        "worker: on, %d thread(s), handlers from %s, kinds %s", n, ",".join(loaded) or "none", ",".join(kinds) or "none"
+    )
     if not kinds:
         print("worker: config error: no job handlers are registered", file=sys.stderr)
         _shutdown(tele)
@@ -552,8 +607,19 @@ def main(argv=None, environ=None) -> int:
 
     signal.signal(signal.SIGTERM, on_signal)
     signal.signal(signal.SIGINT, on_signal)
-    workers = [Worker(queue, store=store, guard=guard, garmin=garmin, telemetry=tele, worker_id=new_worker_id(i),
-                      stop=stop, vectors=vectors) for i in range(n)]
+    workers = [
+        Worker(
+            queue,
+            store=store,
+            guard=guard,
+            garmin=garmin,
+            telemetry=tele,
+            worker_id=new_worker_id(i),
+            stop=stop,
+            vectors=vectors,
+        )
+        for i in range(n)
+    ]
     threads = [threading.Thread(target=w.run, name=f"worker-{i}") for i, w in enumerate(workers)]
     for t in threads:
         t.start()
@@ -570,8 +636,11 @@ def _startup_failed(exc: BaseException) -> None:
     driver class (StoreError.label()). Never the message: it can hold the database host."""
     label = getattr(exc, "label", None)
     what = label() if callable(label) else type(exc).__name__
-    log.error("worker: start-up failed (%s): the database did not answer or a migration failed; "
-              "the worker exits with status 1", what)
+    log.error(
+        "worker: start-up failed (%s): the database did not answer or a migration failed; "
+        "the worker exits with status 1",
+        what,
+    )
 
 
 def _shutdown(tele) -> None:
@@ -585,8 +654,9 @@ def configure_logging() -> None:
     (log_privacy: garminconnect logs a failed call with the display name in the path and Garmin's answer)."""
     import log_privacy
 
-    logging.basicConfig(level=logging.INFO, handlers=[
-        log_privacy.LevelStreamHandler("%(asctime)s %(levelname)s %(name)s: %(message)s")])
+    logging.basicConfig(
+        level=logging.INFO, handlers=[log_privacy.LevelStreamHandler("%(asctime)s %(levelname)s %(name)s: %(message)s")]
+    )
     log_privacy.install()
 
 
@@ -595,4 +665,5 @@ if __name__ == "__main__":
     # Run the importable module, not this __main__ copy: the handler modules `import worker`, and their
     # worker.Permanent must be the class the loop catches.
     import worker as _w
+
     sys.exit(_w.main())

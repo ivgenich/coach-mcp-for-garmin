@@ -32,8 +32,16 @@ import garmin_paths
 import plan_store as ps
 import plan_writes as pw
 import test_deep_writes_base as b
-from test_launch_support import (fake_db_url, fake_modules, FULL, HAVE_UPSTREAM, load_launch, quiet,
-                                 UPSTREAM_MODULES, UpstreamCase)
+from test_launch_support import (
+    fake_db_url,
+    fake_modules,
+    FULL,
+    HAVE_UPSTREAM,
+    load_launch,
+    quiet,
+    UPSTREAM_MODULES,
+    UpstreamCase,
+)
 
 
 def token_key():
@@ -84,27 +92,48 @@ class ServedConfirmation(UpstreamCase):
         for name in UPSTREAM_MODULES:
             module = getattr(garmin_mcp, name)
             self.addCleanup(setattr, module, "garmin_client", getattr(module, "garmin_client", None))
-        env = {**FULL, "GARMIN_MCP_TRANSPORT": "stdio", "GARMIN_MCP_STATELESS_HTTP": "false", "REPORT_TZ": "UTC",
-               "HISTORY_SEARCH": "on", "PLAN_TOOLS": "on", "PLAN_WRITES": "on", "DATABASE_URL": fake_db_url(),
-               "HISTORY_TOKEN_KEY": token_key()}
+        env = {
+            **FULL,
+            "GARMIN_MCP_TRANSPORT": "stdio",
+            "GARMIN_MCP_STATELESS_HTTP": "false",
+            "REPORT_TZ": "UTC",
+            "HISTORY_SEARCH": "on",
+            "PLAN_TOOLS": "on",
+            "PLAN_WRITES": "on",
+            "DATABASE_URL": fake_db_url(),
+            "HISTORY_TOKEN_KEY": token_key(),
+        }
         served = []
         start = garmin_mcp._PendingGarminClient.start
         # For the life of the test: the in-memory store, the day, and the claude.ai stand-ins (as the evals
         # harness): the caller's token carries plan:write; no spacing between writes.
-        for target, attribute, value in ((plan_tools, "store_from_config", lambda cfg: self.store),
-                                         (plan_tools, "_today", lambda: b.TODAY),
-                                         (plan_confirm, "caller_may_write", lambda: True),
-                                         (pw, "SPACING_S", 0)):
+        for target, attribute, value in (
+            (plan_tools, "store_from_config", lambda cfg: self.store),
+            (plan_tools, "_today", lambda: b.TODAY),
+            (plan_confirm, "caller_may_write", lambda: True),
+            (pw, "SPACING_S", 0),
+        ):
             patcher = mock.patch.object(target, attribute, value)
             patcher.start()
             self.addCleanup(patcher.stop)
         with contextlib.ExitStack() as stack:
             stack.enter_context(mock.patch.dict(os.environ, env))
-            for name in ("GARMIN_ENABLED_TOOLS", "GARMIN_DISABLED_TOOLS", "GARMIN_PERSONAL_API_KEY",
-                         "GARMIN_KEY_TOKEN_CACHE", "ROLE", "HISTORY_FORGET", "TRACING", "PLAN_TRACKING"):
+            for name in (
+                "GARMIN_ENABLED_TOOLS",
+                "GARMIN_DISABLED_TOOLS",
+                "GARMIN_PERSONAL_API_KEY",
+                "GARMIN_KEY_TOKEN_CACHE",
+                "ROLE",
+                "HISTORY_FORGET",
+                "TRACING",
+                "PLAN_TRACKING",
+            ):
                 os.environ.pop(name, None)
-            stack.enter_context(mock.patch.object(garmin_mcp._PendingGarminClient, "start",
-                                                  lambda pending, login: start(pending, lambda: self.garmin)))
+            stack.enter_context(
+                mock.patch.object(
+                    garmin_mcp._PendingGarminClient, "start", lambda pending, login: start(pending, lambda: self.garmin)
+                )
+            )
             stack.enter_context(mock.patch.object(MCPServer, "run", lambda s, *a, **k: served.append(s)))
             stack.enter_context(mock.patch.object(key_mode, "install", lambda *a, **k: None))
             stack.enter_context(mock.patch.object(garmin_guard, "install_refresh_lock", lambda *a, **k: True))
@@ -125,11 +154,13 @@ class ServedConfirmation(UpstreamCase):
 
     def preview(self, content="a"):
         answer = b.plan_answer(b.default_sessions(), content)
-        pid, version, _ = self.store.save_preview(self.fp, None, dt.date(2027, 3, 5), 1, {"x": 1}, answer,
-                                                  answer["content_hash"])
+        pid, version, _ = self.store.save_preview(
+            self.fp, None, dt.date(2027, 3, 5), 1, {"x": 1}, answer, answer["content_hash"]
+        )
         snap = types.SimpleNamespace(fixed=(), lt_speed_mps=None)
-        commit = pw.commit_section(self.store, answer, snap, {"plan_id": pid, "version": version}, b.TODAY, 14,
-                                   b.PROFILE)
+        commit = pw.commit_section(
+            self.store, answer, snap, {"plan_id": pid, "version": version}, b.TODAY, 14, b.PROFILE
+        )
         return pid, commit
 
     def answering(self, choice=None, action="accept"):
@@ -164,6 +195,7 @@ class ServedConfirmation(UpstreamCase):
         """Drive tools/call by hand on one 2026 connection whose client declares form elicitation (the callback
         is never called: allow_input_required hands each InputRequiredResult back). steps is a list of
         fn(session, last) -> awaitable; returns the list of results (an exception counts as a result)."""
+
         async def go():
             out = []
             async with self.client("auto", self.answering()) as client:
@@ -188,8 +220,7 @@ class ServedConfirmation(UpstreamCase):
 
     def test_accept_through_the_input_required_round(self):
         pid, commit = self.preview()
-        out = self.call("plan_commit", {"plan_id": pid, "commit_token": commit["token"]},
-                        callback=self.answering())
+        out = self.call("plan_commit", {"plan_id": pid, "commit_token": commit["token"]}, callback=self.answering())
         self.assertEqual((out["status"], out["confirmed_by"]), ("done", "elicitation"), out)
         ((message, schema),) = self.asked
         self.assertTrue(message.startswith("Add 3 training-plan workouts to your Garmin Connect calendar?"), message)
@@ -199,8 +230,11 @@ class ServedConfirmation(UpstreamCase):
 
     def test_decline_and_cancel_write_nothing_and_keep_the_token(self):
         pid, commit = self.preview()
-        for callback in (self.answering(action="decline"), self.answering(action="cancel"),
-                         self.answering(choice="Don't add")):
+        for callback in (
+            self.answering(action="decline"),
+            self.answering(action="cancel"),
+            self.answering(choice="Don't add"),
+        ):
             with self.subTest():
                 out = self.call("plan_commit", {"plan_id": pid, "commit_token": commit["token"]}, callback=callback)
                 self.assertEqual((out["status"], out["written"], out["confirmed_by"]), ("declined", [], None))
@@ -218,33 +252,42 @@ class ServedConfirmation(UpstreamCase):
         yes = {"confirm": mcp_types.ElicitResult(action="accept", content={"confirm": "Add them"})}
         guard_outcomes = []
         real_after = self.launch._GUARD.after_outcome
-        self.launch._GUARD.after_outcome = lambda caller, group: (guard_outcomes.append(group),
-                                                                  real_after(caller, group))[1]
+        self.launch._GUARD.after_outcome = lambda caller, group: (
+            guard_outcomes.append(group),
+            real_after(caller, group),
+        )[1]
         self.addCleanup(setattr, self.launch._GUARD, "after_outcome", real_after)
 
         def call(arguments, **kwargs):
-            return lambda session, last: session.call_tool("plan_commit", arguments, allow_input_required=True,
-                                                           **kwargs)
+            return lambda session, last: session.call_tool(
+                "plan_commit", arguments, allow_input_required=True, **kwargs
+            )
 
         def again(arguments, responses, state=None):
             return lambda session, last: session.call_tool(
-                "plan_commit", arguments, allow_input_required=True, input_responses=responses,
-                request_state=last.request_state if state is None else state)
+                "plan_commit",
+                arguments,
+                allow_input_required=True,
+                input_responses=responses,
+                request_state=last.request_state if state is None else state,
+            )
 
         other_pid, other = self.preview(content="b")
-        results = self.rounds([
-            call(args),                                         # round 1
-            call(args, input_responses=yes),                    # a forged answer with no state: asked again
-            again(args, yes, state="v1.forged"),                # a state the SDK did not seal: refused
-            call(args),                                         # round 1 again
-            again({"plan_id": other_pid, "commit_token": other["token"]}, yes),   # other arguments: refused
-            call(args),
-            again(args, {"confirm": mcp_types.ElicitResult(action="accept", content={"confirm": True})}),
-            call(args),
-            again(args, None),                                  # no answer at all
-            call(args),
-            again(args, yes),                                   # the real round 2
-        ])
+        results = self.rounds(
+            [
+                call(args),  # round 1
+                call(args, input_responses=yes),  # a forged answer with no state: asked again
+                again(args, yes, state="v1.forged"),  # a state the SDK did not seal: refused
+                call(args),  # round 1 again
+                again({"plan_id": other_pid, "commit_token": other["token"]}, yes),  # other arguments: refused
+                call(args),
+                again(args, {"confirm": mcp_types.ElicitResult(action="accept", content={"confirm": True})}),
+                call(args),
+                again(args, None),  # no answer at all
+                call(args),
+                again(args, yes),  # the real round 2
+            ]
+        )
         first = results[0]
         self.assertIsInstance(first, mcp_types.InputRequiredResult)
         request = first.input_requests["confirm"]
@@ -270,20 +313,30 @@ class ServedConfirmation(UpstreamCase):
         import mcp_types
 
         pid, commit = self.preview()
-        (first,) = self.rounds([lambda session, last: session.call_tool(
-            "plan_commit", {"plan_id": pid, "commit_token": commit["token"]}, allow_input_required=True)])
+        (first,) = self.rounds(
+            [
+                lambda session, last: session.call_tool(
+                    "plan_commit", {"plan_id": pid, "commit_token": commit["token"]}, allow_input_required=True
+                )
+            ]
+        )
         self.assertIsInstance(first, mcp_types.InputRequiredResult)
         self.assertEqual(self.garmin.calls, [])
         self.assertEqual(self.token_status(commit["token"]), "issued")
 
     def test_cancel_with_a_token(self):
         pid, commit = self.preview()
-        self.assertEqual(self.call("plan_commit", {"plan_id": pid, "commit_token": commit["token"]},
-                                   callback=self.answering())["status"], "done")
+        self.assertEqual(
+            self.call("plan_commit", {"plan_id": pid, "commit_token": commit["token"]}, callback=self.answering())[
+                "status"
+            ],
+            "done",
+        )
         preview = self.call("plan_cancel", {"plan_id": pid})
         token = preview["cancel"]["token"]
-        out = self.call("plan_cancel", {"plan_id": pid, "cancel_token": token},
-                        callback=self.answering(choice="Don't remove"))
+        out = self.call(
+            "plan_cancel", {"plan_id": pid, "cancel_token": token}, callback=self.answering(choice="Don't remove")
+        )
         self.assertEqual(out["status"], "declined")
         out = self.call("plan_cancel", {"plan_id": pid, "cancel_token": token}, callback=self.answering())
         self.assertEqual((out["status"], out["confirmed_by"]), ("done", "elicitation"), out)
@@ -298,14 +351,18 @@ class ServedConfirmation(UpstreamCase):
 
     def test_legacy_protocol_asks_with_the_same_enum(self):
         pid, commit = self.preview()
-        out = self.call("plan_commit", {"plan_id": pid, "commit_token": commit["token"]}, mode="legacy",
-                        callback=self.answering(choice="Don't add"))
+        out = self.call(
+            "plan_commit",
+            {"plan_id": pid, "commit_token": commit["token"]},
+            mode="legacy",
+            callback=self.answering(choice="Don't add"),
+        )
         self.assertEqual(out["status"], "declined")
-        out = self.call("plan_commit", {"plan_id": pid, "commit_token": commit["token"]}, mode="legacy",
-                        callback=self.answering())
+        out = self.call(
+            "plan_commit", {"plan_id": pid, "commit_token": commit["token"]}, mode="legacy", callback=self.answering()
+        )
         self.assertEqual((out["status"], out["confirmed_by"]), ("done", "elicitation"), out)
-        self.assertEqual([s["properties"]["confirm"]["enum"] for _m, s in self.asked],
-                         [["Don't add", "Add them"]] * 2)
+        self.assertEqual([s["properties"]["confirm"]["enum"] for _m, s in self.asked], [["Don't add", "Add them"]] * 2)
 
     def test_the_output_schema_is_that_of_a_text_answer(self):
         tools = {t.name: t for t in asyncio.run(self.server.list_tools())}

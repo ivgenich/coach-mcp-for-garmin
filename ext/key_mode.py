@@ -41,52 +41,80 @@ log = logging.getLogger("garmin_ext.key_mode")
 
 # --- names and constants -------------------------------------------------------------------------------------
 
-AUTH_ENV = "GARMIN_AUTH"                       # values: "full" | "key"
+AUTH_ENV = "GARMIN_AUTH"  # values: "full" | "key"
 MODE_FULL = "full"
 MODE_KEY = "key"
 KEY_ENV = "GARMIN_PERSONAL_API_KEY"
-CACHE_ENV = "GARMIN_KEY_TOKEN_CACHE"           # internal; the Dockerfile sets /data/garmin-key/token.json
-CACHE_DIR_NAME = "garmin-key"                  # the cache file's folder must have this name
-DEFAULT_CACHE = "~/.config/garmin-key/token.json"   # only when CACHE_ENV is unset (outside the image)
+CACHE_ENV = "GARMIN_KEY_TOKEN_CACHE"  # internal; the Dockerfile sets /data/garmin-key/token.json
+CACHE_DIR_NAME = "garmin-key"  # the cache file's folder must have this name
+DEFAULT_CACHE = "~/.config/garmin-key/token.json"  # only when CACHE_ENV is unset (outside the image)
 BASE_URL_ENV = "GARMIN_PERSONAL_API_BASE_URL"  # refused, and removed from os.environ in key mode
 IS_CN_ENV = "GARMIN_IS_CN"
 OFFICIAL_BASE_URL = "https://personal.connectapi.garmin.com"
-KEY_MIN, KEY_MAX = 20, 512                     # shorter is a paste that did not land, not a key
-KEY_RE = re.compile(r"[!-~]{20,512}")          # fullmatch, after strip(); KEY_MIN to KEY_MAX characters
-_KEY_CHARS_RE = re.compile(r"[!-~]+")          # a key's characters, any length
-TOKEN_RE = re.compile(r"[A-Za-z0-9_-]+={0,2}(?:\.[A-Za-z0-9_-]+={0,2}){2}")   # fullmatch, and 20 <= len <= 8192
+KEY_MIN, KEY_MAX = 20, 512  # shorter is a paste that did not land, not a key
+KEY_RE = re.compile(r"[!-~]{20,512}")  # fullmatch, after strip(); KEY_MIN to KEY_MAX characters
+_KEY_CHARS_RE = re.compile(r"[!-~]+")  # a key's characters, any length
+TOKEN_RE = re.compile(r"[A-Za-z0-9_-]+={0,2}(?:\.[A-Za-z0-9_-]+={0,2}){2}")  # fullmatch, and 20 <= len <= 8192
 TOKEN_MIN, TOKEN_MAX = 20, 8192
 REFUSED_LATCH_S = 900
-REFRESH_WINDOW_S = 3600                        # a token with less left is replaced (the library's own window)
-SHORT_TOKEN_S = 23 * 3600                      # a new token that lasts less: the key itself expires then
-HELD_MARGIN_S = 300                            # a failed refresh keeps the held token while more than this is left
-HELD_RETRY_S = 60                              # ... and asks Garmin again only after this long
-KEY_MODE_TOOLS = frozenset({
-    "get_activities", "get_activities_by_date", "get_activity", "get_activity_fit_data",
-    "get_stats", "get_sleep_summary", "get_sleep_summary_range", "get_hrv_trend", "get_body_battery",
-    "get_heart_rate_zones", "get_vo2max_trend", "get_daily_status", "get_weekly_status", "compare_periods"})
+REFRESH_WINDOW_S = 3600  # a token with less left is replaced (the library's own window)
+SHORT_TOKEN_S = 23 * 3600  # a new token that lasts less: the key itself expires then
+HELD_MARGIN_S = 300  # a failed refresh keeps the held token while more than this is left
+HELD_RETRY_S = 60  # ... and asks Garmin again only after this long
+KEY_MODE_TOOLS = frozenset(
+    {
+        "get_activities",
+        "get_activities_by_date",
+        "get_activity",
+        "get_activity_fit_data",
+        "get_stats",
+        "get_sleep_summary",
+        "get_sleep_summary_range",
+        "get_hrv_trend",
+        "get_body_battery",
+        "get_heart_rate_zones",
+        "get_vo2max_trend",
+        "get_daily_status",
+        "get_weekly_status",
+        "compare_periods",
+    }
+)
 
 # --- config error lines (4.2; printed by launch as "launch: config error: <line>"; never a secret value) -------
 
-ERR_AUTH_UNSET = ("GARMIN_AUTH is not set: set it to full (log in to Garmin once with your email and password; "
-                  "every tool) or key (a Garmin Personal API key; fewer tools and less data), then restart the server")
+ERR_AUTH_UNSET = (
+    "GARMIN_AUTH is not set: set it to full (log in to Garmin once with your email and password; "
+    "every tool) or key (a Garmin Personal API key; fewer tools and less data), then restart the server"
+)
 ERR_AUTH_INVALID = "GARMIN_AUTH must be full or key; the value set is neither (it is not shown)"
-ERR_KEY_MISSING = ("GARMIN_AUTH=key needs GARMIN_PERSONAL_API_KEY: make a Personal API key in Garmin Connect on the "
-                   "web and set it as this variable")
-ERR_KEY_INVALID = ("GARMIN_PERSONAL_API_KEY has spaces, line breaks or other characters a key cannot have, or is "
-                   "longer than 512 characters: copy the key again from Garmin Connect")
-ERR_KEY_SHORT = ("GARMIN_PERSONAL_API_KEY is shorter than 20 characters, so it is not a whole key: copy the key again "
-                 "from Garmin Connect")
-ERR_KEY_UNUSED = ("GARMIN_PERSONAL_API_KEY is set but GARMIN_AUTH=full does not use it: delete the variable or leave "
-                  "it empty, or set GARMIN_AUTH=key")
-ERR_BASE_URL = ("GARMIN_PERSONAL_API_BASE_URL is not supported: this server only talks to Garmin's own host; delete "
-                "the variable")
+ERR_KEY_MISSING = (
+    "GARMIN_AUTH=key needs GARMIN_PERSONAL_API_KEY: make a Personal API key in Garmin Connect on the "
+    "web and set it as this variable"
+)
+ERR_KEY_INVALID = (
+    "GARMIN_PERSONAL_API_KEY has spaces, line breaks or other characters a key cannot have, or is "
+    "longer than 512 characters: copy the key again from Garmin Connect"
+)
+ERR_KEY_SHORT = (
+    "GARMIN_PERSONAL_API_KEY is shorter than 20 characters, so it is not a whole key: copy the key again "
+    "from Garmin Connect"
+)
+ERR_KEY_UNUSED = (
+    "GARMIN_PERSONAL_API_KEY is set but GARMIN_AUTH=full does not use it: delete the variable or leave "
+    "it empty, or set GARMIN_AUTH=key"
+)
+ERR_BASE_URL = (
+    "GARMIN_PERSONAL_API_BASE_URL is not supported: this server only talks to Garmin's own host; delete the variable"
+)
 ERR_IS_CN = "GARMIN_IS_CN is not supported with GARMIN_AUTH=key; delete it, or set GARMIN_AUTH=full"
 # The tool policy's line (launch.resolve_tools with available=KEY_MODE_TOOLS); <name> comes from launch._shown().
-ERR_TOOL_NOT_IN_KEY_MODE = ("GARMIN_ENABLED_TOOLS: {name} is not available with GARMIN_AUTH=key; remove it, or set "
-                            "GARMIN_AUTH=full")
-ERR_CACHE_PATH = ("GARMIN_KEY_TOKEN_CACHE must be an absolute path to a .json file in a folder named garmin-key (the "
-                  "value is not shown); the image sets /data/garmin-key/token.json, so delete the variable")
+ERR_TOOL_NOT_IN_KEY_MODE = (
+    "GARMIN_ENABLED_TOOLS: {name} is not available with GARMIN_AUTH=key; remove it, or set GARMIN_AUTH=full"
+)
+ERR_CACHE_PATH = (
+    "GARMIN_KEY_TOKEN_CACHE must be an absolute path to a .json file in a folder named garmin-key (the "
+    "value is not shown); the image sets /data/garmin-key/token.json, so delete the variable"
+)
 ERR_CACHE_WRITE = "GARMIN_KEY_TOKEN_CACHE: cannot write {folder} ({strerror}); mount a writable volume at /data"
 
 # --- exception texts; the tool_errors table reads them --------------------------------------------------------
@@ -97,7 +125,7 @@ TEXT_RATE_LIMITED = "Garmin rate limit hit (HTTP 429)"
 TEXT_NOT_FOUND = "no data from Garmin (HTTP 404)"
 TEXT_ACTIVITY_FORBIDDEN = "no data from Garmin (HTTP 403 for this activity)"
 TEXT_EMPTY_FILE = "no data from Garmin (empty activity file)"
-TEXT_EMPTY_ANSWER = "no data from Garmin (empty answer)"   # get_stats on an empty day, as garminconnect raises
+TEXT_EMPTY_ANSWER = "no data from Garmin (empty answer)"  # get_stats on an empty day, as garminconnect raises
 TEXT_BAD_REQUEST = "Garmin rejected the request (api error 400)"
 TEXT_REQUEST_FAILED = "Garmin Connect request failed (api error {code})"
 TEXT_NO_ANSWER = "Garmin Connect did not answer (HTTP {code})"
@@ -111,10 +139,11 @@ LOG_ON = "garmin key mode: on, token cache %s"
 LOG_NEW_TOKEN = "garmin key mode: new access token, valid until %s"
 LOG_CACHED_TOKEN = "garmin key mode: access token from the cache, valid until %s"
 LOG_TOKEN_REFUSED = "garmin key mode: Garmin refused the access token (HTTP 401); asking for a new one"
-LOG_KEY_EXPIRES = ("garmin key mode: the Personal API key expires at %s; make a new key in Garmin Connect before "
-                   "then")
-LOG_KEY_REFUSED = ("garmin key mode: Garmin refused the Personal API key (HTTP %d); make a new key in Garmin Connect, "
-                   "set GARMIN_PERSONAL_API_KEY and restart")
+LOG_KEY_EXPIRES = "garmin key mode: the Personal API key expires at %s; make a new key in Garmin Connect before then"
+LOG_KEY_REFUSED = (
+    "garmin key mode: Garmin refused the Personal API key (HTTP %d); make a new key in Garmin Connect, "
+    "set GARMIN_PERSONAL_API_KEY and restart"
+)
 LOG_FIRST_FAILED = "garmin key mode: the first token request failed (%s); tool calls will try again"
 LOG_FAILED = "garmin key mode: token request failed (%s)"
 LOG_HELD = "garmin key mode: using the held access token, valid until %s, until a token request works"
@@ -125,6 +154,7 @@ HOOK_TEXT = "init_api(email, password)"
 
 
 # --- exceptions ----------------------------------------------------------------------------------------------
+
 
 class KeyModeError(tool_errors.KnownFailure):
     """Base of key mode's failures: one fixed message argument, so upstream's copy.copy() keeps type and text."""
@@ -165,6 +195,7 @@ def _not_in_key_mode(name):
 
 # --- configuration -------------------------------------------------------------------------------------------
 
+
 def _value(environ, name):
     """The variable's value stripped of surrounding spaces; "" when unset ("set" = non-empty after stripping)."""
     raw = environ.get(name)
@@ -189,8 +220,7 @@ def key_too_short(key):
 
 def token_ok(token):
     """True when `token` can go into an Authorization header: TOKEN_RE (three base64url parts), 20-8,192 chars."""
-    return (isinstance(token, str) and TOKEN_MIN <= len(token) <= TOKEN_MAX
-            and TOKEN_RE.fullmatch(token) is not None)
+    return isinstance(token, str) and TOKEN_MIN <= len(token) <= TOKEN_MAX and TOKEN_RE.fullmatch(token) is not None
 
 
 def _path_ok(path):
@@ -198,8 +228,12 @@ def _path_ok(path):
         return False
     if any(ord(ch) < 32 or ord(ch) == 127 for ch in path):
         return False
-    return (os.path.normpath(path) == path and path.endswith(".json") and len(os.path.basename(path)) > 5
-            and os.path.basename(os.path.dirname(path)) == CACHE_DIR_NAME)
+    return (
+        os.path.normpath(path) == path
+        and path.endswith(".json")
+        and len(os.path.basename(path)) > 5
+        and os.path.basename(os.path.dirname(path)) == CACHE_DIR_NAME
+    )
 
 
 def cache_path(environ):
@@ -350,8 +384,11 @@ def _describe(exc):
     try:
         mro = type(exc).__mro__
         names = {getattr(cls, "__name__", "") for cls in mro}
-        requests_names = {getattr(cls, "__name__", "") for cls in mro
-                          if str(getattr(cls, "__module__", "") or "").split(".")[0] == "requests"}
+        requests_names = {
+            getattr(cls, "__name__", "")
+            for cls in mro
+            if str(getattr(cls, "__module__", "") or "").split(".")[0] == "requests"
+        }
         type_name = (_TYPE_JUNK_RE.sub("", type(exc).__name__) or "Error")[:40]
     except Exception:  # noqa: BLE001 - an odd class: treat it as a bug
         return _Failure("other", exc=exc)
@@ -402,8 +439,11 @@ def _data_failure(failure, activity):
         if status == 404:
             return KeyModeNoData(TEXT_NOT_FOUND)
         if status == 403:
-            return KeyModeNoData(TEXT_ACTIVITY_FORBIDDEN) if activity else KeyModeGarminError(
-                TEXT_REQUEST_FAILED.format(code=403))
+            return (
+                KeyModeNoData(TEXT_ACTIVITY_FORBIDDEN)
+                if activity
+                else KeyModeGarminError(TEXT_REQUEST_FAILED.format(code=403))
+            )
         if status == 400:
             return KeyModeBadRequest(TEXT_BAD_REQUEST)
         if 500 <= status <= 599:
@@ -452,6 +492,7 @@ def _expiry_ok(expires_at):
 
 
 # --- token manager -------------------------------------------------------------------------------------------
+
 
 class TokenManager:
     """Holds the access token for `key`; one lock around every token request.
@@ -581,6 +622,7 @@ class TokenManager:
 # --- garminconnect's validators (the same bad-input texts in both modes) -------------------------------------
 # The three copies below have the texts of garminconnect 0.3.2 and of 0.3.21 (they did not change between them).
 
+
 def _date_format(date_str, param_name="date"):
     """garminconnect's _validate_date_format (used when garminconnect is not installed)."""
     if not isinstance(date_str, str):
@@ -625,8 +667,12 @@ def _validators():
         try:
             import garminconnect as gc
 
-            _VALIDATORS = (gc._validate_date_format, gc._validate_positive_integer,
-                           gc._validate_non_negative_integer, gc.MAX_ACTIVITY_LIMIT)
+            _VALIDATORS = (
+                gc._validate_date_format,
+                gc._validate_positive_integer,
+                gc._validate_non_negative_integer,
+                gc.MAX_ACTIVITY_LIMIT,
+            )
         except (ImportError, AttributeError):
             _VALIDATORS = _LOCAL_VALIDATORS
     return _VALIDATORS
@@ -692,9 +738,20 @@ class KeyModeGarmin:
 
     garmin_connect_activities = _ACTIVITIES_PATH
     garmin_connect_metrics_url = _METRICS_PATH
-    _IMPLEMENTED = ("connectapi", "get_activities", "get_activity", "download_activity", "get_stats",
-                    "get_user_summary", "get_sleep_data", "get_hrv_data", "get_body_battery", "get_weigh_ins",
-                    "get_body_composition", "get_user_profile")
+    _IMPLEMENTED = (
+        "connectapi",
+        "get_activities",
+        "get_activity",
+        "download_activity",
+        "get_stats",
+        "get_user_summary",
+        "get_sleep_data",
+        "get_hrv_data",
+        "get_body_battery",
+        "get_weigh_ins",
+        "get_body_composition",
+        "get_user_profile",
+    )
 
     def __init__(self, tokens, http):
         self._tokens = tokens
@@ -824,8 +881,9 @@ class KeyModeGarmin:
     def get_body_battery(self, startdate, enddate=None):
         startdate = _date(startdate, "startdate")
         enddate = startdate if enddate is None else _date(enddate, "enddate")
-        return self._get("/wellness-service/wellness/bodyBattery/reports/daily",
-                         {"startDate": startdate, "endDate": enddate})
+        return self._get(
+            "/wellness-service/wellness/bodyBattery/reports/daily", {"startDate": startdate, "endDate": enddate}
+        )
 
     def get_user_profile(self):
         """No data: the Personal API serves no user settings. Upstream's get_vo2max_trend asks for them only when
@@ -859,6 +917,7 @@ class KeyModeGarmin:
 
 
 # --- Garmin's client (imported only here, in key mode) -------------------------------------------------------
+
 
 def _library():
     import garmin_personal_api
@@ -909,8 +968,9 @@ class _LibraryHttp:
 def library_authenticator(cache_file, *, session=None, clock=time.time):
     """Garmin's PersonalApiAuthenticator on its own session, caching at `cache_file`, base URL forced."""
     lib = _library()
-    auth = lib.PersonalApiAuthenticator(session=session if session is not None else _session(),
-                                        bearer_token_cache_file=cache_file, clock=clock)
+    auth = lib.PersonalApiAuthenticator(
+        session=session if session is not None else _session(), bearer_token_cache_file=cache_file, clock=clock
+    )
     auth.base_url = OFFICIAL_BASE_URL
     return auth
 
@@ -921,11 +981,14 @@ def _check_hook(garmin_mcp):
     try:
         source = inspect.getsource(garmin_mcp.main)
     except (AttributeError, OSError, TypeError) as exc:
-        raise RuntimeError("key_mode: cannot read garmin_mcp.main's source; the key-mode login hook needs a new "
-                           "place") from exc
+        raise RuntimeError(
+            "key_mode: cannot read garmin_mcp.main's source; the key-mode login hook needs a new place"
+        ) from exc
     if HOOK_TEXT not in source or not callable(getattr(garmin_mcp, "init_api", None)):
-        raise RuntimeError("key_mode: upstream no longer logs in through init_api(email, password); the key-mode "
-                           "login hook needs a new place")
+        raise RuntimeError(
+            "key_mode: upstream no longer logs in through init_api(email, password); the key-mode "
+            "login hook needs a new place"
+        )
 
 
 def login(tokens, http):
@@ -974,8 +1037,10 @@ def install(key, cache_file=None, *, authenticator=None, http=None, clock=time.t
     return tokens
 
 
-LOG_NO_KEY = ("garmin key mode: no Personal API key yet. Open the setup page (%s) and enter it; until then every "
-              "tool answers that the Garmin login is missing")
+LOG_NO_KEY = (
+    "garmin key mode: no Personal API key yet. Open the setup page (%s) and enter it; until then every "
+    "tool answers that the Garmin login is missing"
+)
 
 
 def install_without_key(setup_url="/setup"):
@@ -1006,8 +1071,9 @@ def probe_key(key, *, authenticator=None, clock=time.time):
         folder = os.path.join(tmp, CACHE_DIR_NAME)
         _make_private_folder(folder)
         cache_file = os.path.join(folder, "token.json")
-        auth = authenticator(cache_file) if authenticator is not None else library_authenticator(cache_file,
-                                                                                                  clock=clock)
+        auth = (
+            authenticator(cache_file) if authenticator is not None else library_authenticator(cache_file, clock=clock)
+        )
         try:
             TokenManager(key, cache_file, authenticator=auth, clock=clock).token()
         finally:
@@ -1070,7 +1136,11 @@ def selfcheck():
     for name in KeyModeGarmin._IMPLEMENTED:
         if not callable(getattr(garminconnect.Garmin, name, None)) or not callable(getattr(KeyModeGarmin, name)):
             fail(f"garminconnect.Garmin has no {name}()")
-    for name in ("_validate_date_format", "_validate_positive_integer", "_validate_non_negative_integer",
-                 "MAX_ACTIVITY_LIMIT"):
+    for name in (
+        "_validate_date_format",
+        "_validate_positive_integer",
+        "_validate_non_negative_integer",
+        "MAX_ACTIVITY_LIMIT",
+    ):
         if not hasattr(garminconnect, name):
             fail(f"garminconnect has no {name}")

@@ -32,9 +32,22 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 import plan_engine as pe
 
 # The rules checked on the plan as built (a reduce-only edit's sessions as they were) instead of as it is.
-COMPARATIVE = frozenset({"growth_cap", "no_makeup", "deload_depth", "a_taper", "long_cap", "long_step",
-                         "easy_share", "peak_ceiling", "peak_long_timing", "deload_cadence", "acwr_cap",
-                         "b_windows"})
+COMPARATIVE = frozenset(
+    {
+        "growth_cap",
+        "no_makeup",
+        "deload_depth",
+        "a_taper",
+        "long_cap",
+        "long_step",
+        "easy_share",
+        "peak_ceiling",
+        "peak_long_timing",
+        "deload_cadence",
+        "acwr_cap",
+        "b_windows",
+    }
+)
 CAP_KINDS = ("cap_week_km", "cap_km", "cap_long")
 Refusal = Tuple[str, Any, Any]
 
@@ -44,18 +57,18 @@ class SportOps:
     """What the edits need from one sport's planner."""
 
     sport: str
-    unit: str                                                     # the Override field: "minutes" or "m"
-    size: Callable[[pe.Session], float]                           # a session's size in that unit
-    resize: Callable[[pe.Session, float], Optional[pe.Session]]   # the session (same role) at a smaller size
-    easy: Callable[[pe.Session], Optional[pe.Session]]            # an easy session no larger than it
-    min_size: float                                               # the shortest session the plan plans
+    unit: str  # the Override field: "minutes" or "m"
+    size: Callable[[pe.Session], float]  # a session's size in that unit
+    resize: Callable[[pe.Session, float], Optional[pe.Session]]  # the session (same role) at a smaller size
+    easy: Callable[[pe.Session], Optional[pe.Session]]  # an easy session no larger than it
+    min_size: float  # the shortest session the plan plans
     day_ok: Callable[[pe.Session, dt.date, pe.Week, Sequence[pe.Session]], Optional[Refusal]]
-    problems: Callable[[List[pe.Week]], List[Dict[str, Any]]]    # the invariants with "problems"
+    problems: Callable[[List[pe.Week]], List[Dict[str, Any]]]  # the invariants with "problems"
     quality_roles: Tuple[str, ...]
-    resizable: Tuple[str, ...] = ("easy", "long")                 # the roles cap_km may shorten
+    resizable: Tuple[str, ...] = ("easy", "long")  # the roles cap_km may shorten
     # after an edit that moves a session: the load cap's cuts again where the move raised the planned ratio
     reenforce: Optional[Callable[[List[pe.Week]], None]] = None
-    easy_share_min: float = 0.80                                  # the sport's easy share (override_relaxed's text)
+    easy_share_min: float = 0.80  # the sport's easy share (override_relaxed's text)
 
 
 def mine(s: pe.Session, ops: SportOps) -> bool:
@@ -70,23 +83,25 @@ def as_built(weeks: Sequence[pe.Week], ctx: pe.Context) -> List[pe.Week]:
     out = []
     for w in weeks:
         c = copy.copy(w)
-        sessions = [dataclasses.replace(ctx.cap_as[s.key], date=s.date) if s.key in ctx.cap_as else s
-                    for s in w.sessions]
+        sessions = [
+            dataclasses.replace(ctx.cap_as[s.key], date=s.date) if s.key in ctx.cap_as else s for s in w.sessions
+        ]
         sessions += [g for gw, g in ctx.cap_ghosts.values() if gw.start == w.start]
         c.sessions = sorted(sessions, key=lambda s: (s.date, s.key))
         out.append(c)
     return out
 
 
-def merged(weeks: List[pe.Week], ctx: pe.Context, problems: Callable[[List[pe.Week]], List[Dict[str, Any]]]
-           ) -> List[Dict[str, Any]]:
+def merged(
+    weeks: List[pe.Week], ctx: pe.Context, problems: Callable[[List[pe.Week]], List[Dict[str, Any]]]
+) -> List[Dict[str, Any]]:
     """The invariants of the plan: the COMPARATIVE rules on the plan as built, the others on the plan as it is."""
     actual = problems(weeks)
     if not ctx.cap_as and not ctx.cap_ghosts:
         return actual
     view = as_built(weeks, ctx)
     saved = ctx.cap_as, ctx.cap_ghosts
-    ctx.cap_as, ctx.cap_ghosts = {}, {}   # the view holds them already (the load cap would count them twice)
+    ctx.cap_as, ctx.cap_ghosts = {}, {}  # the view holds them already (the load cap would count them twice)
     try:
         built = {i["id"]: i for i in problems(view)}
     finally:
@@ -103,18 +118,22 @@ def relaxed_set(weeks: Sequence[pe.Week], ops: SportOps) -> Set[Tuple[str, str]]
     return {p for p in _problem_set(ops.problems(list(weeks))) if p[0] in COMPARATIVE}
 
 
-def apply(weeks: List[pe.Week], ctx: pe.Context, ops: SportOps, relaxed: bool = True
-          ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+def apply(
+    weeks: List[pe.Week], ctx: pe.Context, ops: SportOps, relaxed: bool = True
+) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
     """The inputs' overrides on the finished plan, one at a time and in order: ([applied edits], [refused edits
     {edit, rule, value, limit}]). The applied ones are also in ctx.applied_overrides (plan_tools stores those).
     relaxed: the warning override_relaxed on the final plan (plan_engine.relaxed_warnings; False: the caller
     warns, plan_multi after all its sports' edits)."""
     applied: List[Dict[str, Any]] = []
     refused: List[Dict[str, Any]] = []
-    base = relaxed_set(weeks, ops) if relaxed and any(o.kind in pe.REDUCE_ONLY_OVERRIDES
-                                                      for o in ctx.inputs.overrides) else None
+    base = (
+        relaxed_set(weeks, ops)
+        if relaxed and any(o.kind in pe.REDUCE_ONLY_OVERRIDES for o in ctx.inputs.overrides)
+        else None
+    )
     reduced: List[Tuple[pe.Override, Optional[dt.date], Set[Tuple[str, str]]]] = []
-    running = set(base) if base is not None else set()   # the relaxed problems after the edits so far
+    running = set(base) if base is not None else set()  # the relaxed problems after the edits so far
     for o in ctx.inputs.overrides:
         saved = [copy.deepcopy(w.sessions) for w in weeks]
         saved_from = [(w.acwr_from, w.acwr_held, copy.deepcopy(w.acwr_ops), w.acwr_first) for w in weeks]
@@ -133,7 +152,7 @@ def apply(weeks: List[pe.Week], ctx: pe.Context, ops: SportOps, relaxed: bool = 
                 elif now[key] is not s:
                     ctx.cap_as.setdefault(key, s)
         elif ok and ops.reenforce is not None:
-            ops.reenforce(weeks)   # a moved session can raise a later day's planned ratio: only ever cuts
+            ops.reenforce(weeks)  # a moved session can raise a later day's planned ratio: only ever cuts
         if ok:
             after = sorted(_problem_set(merged(weeks, ctx, ops.problems)) - before)
             if after:
@@ -143,8 +162,9 @@ def apply(weeks: List[pe.Week], ctx: pe.Context, ops: SportOps, relaxed: bool = 
                 ctx.cap_as, ctx.cap_ghosts = saved_cap
                 del ctx.warnings[saved_warnings:]
                 rule = after[0][0]
-                refused.append(pe._refuse(o, rule, "; ".join([p for r, p in after if r == rule][:5]),
-                                          "the plan's rules"))
+                refused.append(
+                    pe._refuse(o, rule, "; ".join([p for r, p in after if r == rule][:5]), "the plan's rules")
+                )
                 continue
             if base is not None:
                 # owner's second live test (N3): what this edit added, so override_relaxed names its own
@@ -162,8 +182,9 @@ def apply(weeks: List[pe.Week], ctx: pe.Context, ops: SportOps, relaxed: bool = 
     return applied, refused
 
 
-def _find(weeks: Sequence[pe.Week], ops: SportOps, key: str = "", day: Optional[dt.date] = None
-          ) -> Optional[Tuple[pe.Week, pe.Session]]:
+def _find(
+    weeks: Sequence[pe.Week], ops: SportOps, key: str = "", day: Optional[dt.date] = None
+) -> Optional[Tuple[pe.Week, pe.Session]]:
     for w in weeks:
         for s in w.sessions:
             if mine(s, ops) and ((key and s.key == key) or (not key and day is not None and s.date == day)):
@@ -190,8 +211,9 @@ def _amount(o: pe.Override, ops: SportOps) -> Tuple[Optional[float], Optional[Re
     return float(value), None
 
 
-def _apply_one(weeks: List[pe.Week], ctx: pe.Context, ops: SportOps, o: pe.Override
-               ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+def _apply_one(
+    weeks: List[pe.Week], ctx: pe.Context, ops: SportOps, o: pe.Override
+) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
     why = _refusal(weeks, ctx, ops, o)
     for w in weeks:
         w.sessions.sort(key=lambda s: (s.date, s.key))
@@ -232,8 +254,11 @@ def _refusal(weeks: List[pe.Week], ctx: pe.Context, ops: SportOps, o: pe.Overrid
         if race is not None:
             return (pe.RACE_SESSION_RULE, o.key or race.date.isoformat(), pe.RACE_SESSION_LIMIT)
         if found is None:
-            return ("unknown_session", o.key or (o.date.isoformat() if o.date else None),
-                    f"a session key (or a day with {pe.a_an(ops.sport)} session) of this plan")
+            return (
+                "unknown_session",
+                o.key or (o.date.isoformat() if o.date else None),
+                f"a session key (or a day with {pe.a_an(ops.sport)} session) of this plan",
+            )
         w, s = found
         if _past(s, ctx):
             return ("past_day", s.date.isoformat(), ctx.snapshot.today.isoformat())
@@ -325,11 +350,13 @@ def _refusal(weeks: List[pe.Week], ctx: pe.Context, ops: SportOps, o: pe.Overrid
     return None
 
 
-def _cap_week(w: pe.Week, limit: float, ctx: pe.Context, ops: SportOps,
-              until: Optional[dt.date] = None) -> Optional[Refusal]:
+def _cap_week(
+    w: pe.Week, limit: float, ctx: pe.Context, ops: SportOps, until: Optional[dt.date] = None
+) -> Optional[Refusal]:
     """Week w's sessions of the sport cut to `limit`: the easy ones first (the longest first; one that would go
     under min_size is dropped), then the long one (dropped under min_size), then the quality ones from the last.
     The sessions up to today (and up to `until`) count but are never cut."""
+
     def total() -> float:
         return sum(ops.size(s) for s in w.sessions if mine(s, ops))
 
@@ -348,7 +375,7 @@ def _cap_week(w: pe.Week, limit: float, ctx: pe.Context, ops: SportOps,
         if pick is not None:
             new_size = ops.size(pick) - excess
             new = ops.resize(pick, new_size) if new_size >= ops.min_size - 1e-6 else None
-            if new is not None and ops.size(new) >= ops.size(pick) - 1e-6:   # no smaller step: drop it
+            if new is not None and ops.size(new) >= ops.size(pick) - 1e-6:  # no smaller step: drop it
                 new = None
             _replace(w, pick, new)
             continue
@@ -366,7 +393,7 @@ def _cap_week(w: pe.Week, limit: float, ctx: pe.Context, ops: SportOps,
 # after the review day to the cap with the same order as the review's cut (apply_review_cap), counts the week at
 # its cut size in the volume chain, and stores the caps again in its own plan_basis (basis_caps).
 
-REVIEW_UNITS: Dict[str, str] = {"bike": "min", "swim": "m"}   # the review's unit per sport (SportOps.unit's)
+REVIEW_UNITS: Dict[str, str] = {"bike": "min", "swim": "m"}  # the review's unit per sport (SportOps.unit's)
 
 
 def review_cap_keys(sport: str) -> Tuple[str, str]:

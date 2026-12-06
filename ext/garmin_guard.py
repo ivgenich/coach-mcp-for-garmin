@@ -62,12 +62,12 @@ CALLERS = (TOOL, WORKER)
 RATE_LIMITED, LOGIN = "rate_limited", "login"
 WORKER_PAUSE = {RATE_LIMITED: 6 * 3600, LOGIN: 24 * 3600}
 LIVE_PAUSE = {RATE_LIMITED: 15 * 60, LOGIN: 0}
-LIVE_QUIET = 60          # seconds a worker waits after a live call
-HEARTBEAT_EVERY = 20     # a running live call rewrites the heartbeat this often (well within LIVE_QUIET)
-SHARED_READ_EVERY = 15   # the live path rereads the shared cooldown at most this often
-BUCKET_SPACING = 5.0     # seconds between two worker calls, all workers together
+LIVE_QUIET = 60  # seconds a worker waits after a live call
+HEARTBEAT_EVERY = 20  # a running live call rewrites the heartbeat this often (well within LIVE_QUIET)
+SHARED_READ_EVERY = 15  # the live path rereads the shared cooldown at most this often
+BUCKET_SPACING = 5.0  # seconds between two worker calls, all workers together
 BUCKET_DAILY_MAX = 300
-QUIET_START_HOUR, QUIET_END_HOUR = 22, 12   # workers call Garmin only from 12:00 to 22:00 local
+QUIET_START_HOUR, QUIET_END_HOUR = 22, 12  # workers call Garmin only from 12:00 to 22:00 local
 # GuardBlocked.group for the refusals that are no Garmin outcome.
 COOLDOWN = "cooldown"
 LIVE_BUSY = "live_busy"
@@ -93,6 +93,7 @@ class GuardBlocked(Exception):
 class TokenDecision(NamedTuple):
     """take_token_decision()'s answer: ok, the reason when not (one of TOKEN_REASONS) and the earliest epoch
     second a new try can succeed (None when ok)."""
+
     ok: bool
     reason: str
     retry_at: Optional[float]
@@ -133,7 +134,7 @@ class MemoryState:
         self._clock = clock
         self._zone = zone if zone is not None else datetime.timezone.utc
         self._lock = threading.Lock()
-        self._cooldowns: Dict[str, float] = {}   # one slot per group: group -> until
+        self._cooldowns: Dict[str, float] = {}  # one slot per group: group -> until
         self._live: Optional[float] = None
         self._last_token: Optional[float] = None
         self._day: Optional[int] = None
@@ -167,7 +168,7 @@ class MemoryState:
 
     def take_token_decision(self, now: float) -> TokenDecision:
         with self._lock:
-            day = datetime.datetime.fromtimestamp(now, self._zone).date().toordinal()   # the local day
+            day = datetime.datetime.fromtimestamp(now, self._zone).date().toordinal()  # the local day
             if day != self._day:
                 self._day, self._day_count = day, 0
             if self._day_count >= BUCKET_DAILY_MAX:
@@ -242,8 +243,14 @@ class GarminGuard:
     name for the workers' quiet window (default REPORT_TZ, else UTC); `clock` the epoch-seconds clock (tests
     pass a fake)."""
 
-    def __init__(self, state: Optional[SharedState] = None, *, zone: Optional[str] = None,
-                 clock: Callable[[], float] = time.time, shared: Optional[SharedState] = None) -> None:
+    def __init__(
+        self,
+        state: Optional[SharedState] = None,
+        *,
+        zone: Optional[str] = None,
+        clock: Callable[[], float] = time.time,
+        shared: Optional[SharedState] = None,
+    ) -> None:
         if state is None:
             state = shared  # the keyword garmin_guard_pg's callers use
         if zone is None:
@@ -271,8 +278,9 @@ class GarminGuard:
             first = not self._logged_shared_error
             self._logged_shared_error = True
         if first:
-            log.warning("call guard: the shared state failed (%s); live calls use this process's copy",
-                        type(exc).__name__)
+            log.warning(
+                "call guard: the shared state failed (%s); live calls use this process's copy", type(exc).__name__
+            )
 
     def _shared_ok(self) -> None:
         with self._lock:
@@ -368,9 +376,13 @@ class GarminGuard:
                         self._shared_failed(exc)
                     with self._lock:
                         self._shared_read_at = None  # reread next time
-                log.warning("call guard: Garmin %s from a %s call; workers pause %d h%s", group,
-                            caller if caller in CALLERS else "other", WORKER_PAUSE[group] // 3600,
-                            f", live calls {LIVE_PAUSE[group] // 60} min" if LIVE_PAUSE[group] else "")
+                log.warning(
+                    "call guard: Garmin %s from a %s call; workers pause %d h%s",
+                    group,
+                    caller if caller in CALLERS else "other",
+                    WORKER_PAUSE[group] // 3600,
+                    f", live calls {LIVE_PAUSE[group] // 60} min" if LIVE_PAUSE[group] else "",
+                )
             elif group is None and caller == TOOL:
                 # Only the login slot ends: a rate limit's block and pause stay.
                 self._memory.clear_cooldown(LOGIN)
@@ -407,8 +419,9 @@ class GarminGuard:
         with self._lock:
             self._live_in_flight += 1
             if self._shared and (self._beat_thread is None or not self._beat_thread.is_alive()):
-                thread = self._beat_thread = threading.Thread(target=self._beat_loop, name="garmin-guard-live",
-                                                              daemon=True)
+                thread = self._beat_thread = threading.Thread(
+                    target=self._beat_loop, name="garmin-guard-live", daemon=True
+                )
         self._beat()
         if thread is not None:
             thread.start()
@@ -477,6 +490,7 @@ def _live_until(until: Optional[float], group: Optional[str]) -> float:
 
 # --- full mode's token refresh -------------------------------------------------------------------------
 
+
 def _tag(fn: Any, **attributes: Any) -> None:
     """Set `attributes` on the wrapper function `fn` (the markers that make each install idempotent, and
     __wrapped__), which a function's static type does not declare."""
@@ -526,7 +540,7 @@ def install_refresh_lock(lock: Any, on_refreshed: Optional[Callable[[object], No
 
 # --- full mode's token file ----------------------------------------------------------------------------
 
-TOKEN_FILE_NAME = "garmin_tokens.json"   # the name garminconnect gives the file inside a token folder
+TOKEN_FILE_NAME = "garmin_tokens.json"  # the name garminconnect gives the file inside a token folder
 TOKEN_FILE_MODE = 0o600
 TOKEN_FOLDER_MODE = 0o700
 
@@ -546,7 +560,7 @@ def write_private_atomic(path: Any, text: str) -> None:
     temporary file is removed when anything fails; the error propagates."""
     folder = os.path.dirname(os.fspath(path)) or "."
     new_fd, tmp = tempfile.mkstemp(dir=folder, prefix="." + os.path.basename(os.fspath(path)) + ".", suffix=".tmp")
-    fd: Optional[int] = new_fd   # None once os.fdopen() owns it
+    fd: Optional[int] = new_fd  # None once os.fdopen() owns it
     try:
         os.fchmod(new_fd, TOKEN_FILE_MODE)
         with os.fdopen(new_fd, "w", encoding="utf-8") as handle:
@@ -593,8 +607,10 @@ def _superseded(client: Any) -> bool:
         return False
     if not _DUMP_OWNER["warned"]:
         _DUMP_OWNER["warned"] = True
-        log.warning("call guard: a Garmin token write of the old login was skipped; the setup page wrote a "
-                    "new login and the server restarts to load it")
+        log.warning(
+            "call guard: a Garmin token write of the old login was skipped; the setup page wrote a "
+            "new login and the server restarts to load it"
+        )
     return True
 
 
@@ -631,7 +647,7 @@ def install_atomic_token_dump() -> bool:
         if _superseded(self):
             return
         try:
-            target = resolve(path)   # garminconnect's: ValueError for a symlinked token path
+            target = resolve(path)  # garminconnect's: ValueError for a symlinked token path
             lock = getattr(self, "_token_lock", None)
             if lock is not None:
                 with lock:
@@ -657,7 +673,7 @@ def install_atomic_token_dump() -> bool:
 
 # --- full mode's library retries -------------------------------------------------------------------------
 
-_SEND = threading.local()        # .state: the _run_request call in hand; .scope: the profile load in hand
+_SEND = threading.local()  # .state: the _run_request call in hand; .scope: the profile load in hand
 _NAME_WARNED = {"done": False}
 PROFILE_LOADERS = ("_load_social_profile", "_load_profile_and_settings")
 
@@ -708,9 +724,9 @@ def _one_send(session: Any) -> None:
     session.request = request
 
 
-STALE_AFTER_S = 60.0             # an API session idle this long gets new connections for its next call
+STALE_AFTER_S = 60.0  # an API session idle this long gets new connections for its next call
 _POOL_LOCK = threading.Lock()
-_POOL_USE: Dict[int, List[float]] = {}   # id(session) -> [calls in flight, monotonic time of the last use]
+_POOL_USE: Dict[int, List[float]] = {}  # id(session) -> [calls in flight, monotonic time of the last use]
 _pool_clock = time.monotonic
 
 
@@ -785,10 +801,13 @@ def warn_display_name(name: Any) -> None:
         return
     if problem and not _NAME_WARNED["done"]:
         _NAME_WARNED["done"] = True
-        log.warning("garmin path guard: this Garmin account's display name holds %s, which a request path may "
-                    "not hold: every tool that reads by display name (the daily summary, sleep, personal "
-                    "records and others) answers \"Invalid input\". Change the display name in Garmin "
-                    "Connect (Settings, Profile), then restart the server", problem)
+        log.warning(
+            "garmin path guard: this Garmin account's display name holds %s, which a request path may "
+            "not hold: every tool that reads by display name (the daily summary, sleep, personal "
+            'records and others) answers "Invalid input". Change the display name in Garmin '
+            "Connect (Settings, Profile), then restart the server",
+            problem,
+        )
 
 
 def _install_one_profile_attempt(garminconnect: Any) -> bool:
@@ -808,6 +827,7 @@ def _install_one_profile_attempt(garminconnect: Any) -> bool:
     if cls is None or not callable(judge) or not all(callable(getattr(cls, name, None)) for name in PROFILE_LOADERS):
         return False
     if not getattr(judge, "_coach_one_attempt", False):
+
         @functools.wraps(judge)
         def _profile_fetch_error(exc: Any, what: Any, final: Any) -> Any:
             return judge(exc, what, final or getattr(_SEND, "scope", None) is not None)
@@ -907,7 +927,7 @@ def install_no_retries() -> bool:
         _install_one_send(importlib.import_module(garminconnect.__name__ + ".client"))
         _install_one_profile_attempt(garminconnect)
     except ImportError:
-        pass    # a library without a client module has neither loop
+        pass  # a library without a client module has neither loop
     except Exception as exc:  # noqa: BLE001 - check_retry_hooks() is what fails a build for a moved loop
         log.warning("call guard: garminconnect's profile and 401 re-sends were not bounded (%s)", type(exc).__name__)
     if getattr(original, "_coach_no_retries", False):

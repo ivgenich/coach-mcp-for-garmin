@@ -15,6 +15,7 @@ from typing import Any
 try:
     from hypothesis import HealthCheck, assume, example, given, settings
     from hypothesis import strategies as st
+
     HAVE_HYPOTHESIS = True
 except ImportError:  # the property classes are skipped; the stand-ins only let their modules load
     HAVE_HYPOTHESIS = False
@@ -36,12 +37,14 @@ except ImportError:  # the property classes are skipped; the stand-ins only let 
     def given(*args: Any, **kwargs: Any) -> Any:
         def keep(fn: Any) -> Any:
             return fn
+
         return keep
 
     settings = example = given
 
     def assume(condition: Any) -> bool:
         return True
+
 
 NEEDS_HYPOTHESIS = "needs hypothesis"
 

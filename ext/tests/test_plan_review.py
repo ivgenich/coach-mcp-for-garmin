@@ -14,15 +14,21 @@ import plan_review as pr
 import test_plan_fitness as tpf
 
 PID = "a" * 32
-W = dt.date(2027, 11, 29)            # the reviewed week
+W = dt.date(2027, 11, 29)  # the reviewed week
 PREV = W - dt.timedelta(days=7)
 NEXT = W + dt.timedelta(days=7)
-TODAY = NEXT                         # the Monday after the reviewed week
+TODAY = NEXT  # the Monday after the reviewed week
 
 
 def _s(key, day, role, km, minutes):
-    return {"key": key, "date": day.isoformat(), "role": role, "km": km, "minutes": minutes,
-            "hard_or_long": role not in ("easy", "strides")}
+    return {
+        "key": key,
+        "date": day.isoformat(),
+        "role": role,
+        "km": km,
+        "minutes": minutes,
+        "hard_or_long": role not in ("easy", "strides"),
+    }
 
 
 def _k(start, days):
@@ -30,12 +36,18 @@ def _k(start, days):
 
 
 def _week(n, start, scale=1.0):
-    return {"week": n, "start": start.isoformat(), "end": (start + dt.timedelta(days=6)).isoformat(),
-            "kind": "normal", "sessions": [
-                _s(_k(start, 1), start + dt.timedelta(days=1), "easy", round(10 * scale, 1), 60),
-                _s(_k(start, 2), start + dt.timedelta(days=2), "threshold", round(10 * scale, 1), 50),
-                _s(_k(start, 4), start + dt.timedelta(days=4), "easy", round(10 * scale, 1), 60),
-                _s(_k(start, 6), start + dt.timedelta(days=6), "long", round(20 * scale, 1), 120)]}
+    return {
+        "week": n,
+        "start": start.isoformat(),
+        "end": (start + dt.timedelta(days=6)).isoformat(),
+        "kind": "normal",
+        "sessions": [
+            _s(_k(start, 1), start + dt.timedelta(days=1), "easy", round(10 * scale, 1), 60),
+            _s(_k(start, 2), start + dt.timedelta(days=2), "threshold", round(10 * scale, 1), 50),
+            _s(_k(start, 4), start + dt.timedelta(days=4), "easy", round(10 * scale, 1), 60),
+            _s(_k(start, 6), start + dt.timedelta(days=6), "long", round(20 * scale, 1), 120),
+        ],
+    }
 
 
 def body():
@@ -59,8 +71,9 @@ class Review(unittest.TestCase):
         self.today = TODAY
 
     def review(self, **kw):
-        return pr.review_week(PID, body(), W, self.today, self.links, self.linked, self.runs, self.feedback,
-                              kw.get("health", self.health))
+        return pr.review_week(
+            PID, body(), W, self.today, self.links, self.linked, self.runs, self.feedback, kw.get("health", self.health)
+        )
 
     def kinds(self, **kw):
         return sorted((c["rule"], c["kind"]) for c in self.review(**kw)["changes"])
@@ -76,9 +89,9 @@ class Review(unittest.TestCase):
         self.assertEqual(out["rules_version"], pr.REVIEW_RULES_VERSION)
 
     def test_a1_completion_boundary(self):
-        self.run_km("20271205-run", 5.0)          # 35 of 50 km: exactly 70%
+        self.run_km("20271205-run", 5.0)  # 35 of 50 km: exactly 70%
         self.assertEqual(self.kinds(), [])
-        self.run_km("20271205-run", 4.9)          # 69.8%
+        self.run_km("20271205-run", 4.9)  # 69.8%
         out = self.review()
         (c,) = out["changes"]
         self.assertEqual((c["rule"], c["kind"]), ("A1", "repeat_volume"))
@@ -88,16 +101,17 @@ class Review(unittest.TestCase):
         self.assertTrue(c["change_id"].startswith("c") and len(c["change_id"]) == 17)
 
     def test_open_sessions_are_not_due(self):
-        self.links["20271205-run"] = None          # not settled yet: neither due nor done
+        self.links["20271205-run"] = None  # not settled yet: neither due nor done
         out = self.review()
         self.assertEqual(out["metrics"]["due_km"], 30.0)
         self.assertEqual(out["changes"], [])
 
     def test_a2_hrv_or_short_nights(self):
-        self.assertEqual(self.kinds(health=pr.Health(flags=("hrv_down",), hrv_7d=50.0, hrv_28d=55.0)),
-                         [("A2", "early_deload")])
+        self.assertEqual(
+            self.kinds(health=pr.Health(flags=("hrv_down",), hrv_7d=50.0, hrv_28d=55.0)), [("A2", "early_deload")]
+        )
         c = self.review(health=pr.Health(flags=("short_nights",), short_nights=3))["changes"][0]
-        self.assertEqual(c["to"]["km"], 39.0)   # 0.78 x 50
+        self.assertEqual(c["to"]["km"], 39.0)  # 0.78 x 50
         self.assertEqual(c["evidence"]["metric"], "short_nights")
         self.assertEqual(self.kinds(health=pr.Health(short_nights=2)), [])
 
@@ -105,11 +119,11 @@ class Review(unittest.TestCase):
         self.assertEqual(self.kinds(health=pr.Health(acwr=1.9)), [])
         for key in ("20271130-run", "20271203-run"):
             self.feedback[key] = pr.Feedback(6, 0, False)
-        self.assertEqual(self.kinds(health=pr.Health(acwr=1.3)), [])        # not above 1.3
-        c = self.review(health=pr.Health(acwr=1.31))["changes"][0]           # with easy RPE 6
+        self.assertEqual(self.kinds(health=pr.Health(acwr=1.3)), [])  # not above 1.3
+        c = self.review(health=pr.Health(acwr=1.31))["changes"][0]  # with easy RPE 6
         self.assertEqual((c["rule"], c["evidence"]["metric"]), ("A2", "acwr"))
         self.assertEqual(c["evidence"]["also"][0]["metric"], "easy_rpe_mean")
-        self.feedback["20271203-run"] = pr.Feedback(5, 0, False)                   # mean 5.5
+        self.feedback["20271203-run"] = pr.Feedback(5, 0, False)  # mean 5.5
         self.assertEqual(self.kinds(health=pr.Health(acwr=1.31)), [])
 
     def test_acwr_is_cited_beside_hrv(self):
@@ -135,11 +149,11 @@ class Review(unittest.TestCase):
         self.assertEqual(band["to"], {"slowdown": 0.03})
         cut = next(c for c in self.review()["changes"] if c["kind"] == "cut_week")
         self.assertEqual(cut["to"]["km"], 49.5)
-        self.feedback["20271126-run"] = pr.Feedback(5, 0, False)    # last week 5.5
+        self.feedback["20271126-run"] = pr.Feedback(5, 0, False)  # last week 5.5
         self.assertEqual(self.kinds(), [])
 
     def test_a5_quality_above_target(self):
-        planned = 10000 / (50 * 60)                            # 3.333 m/s
+        planned = 10000 / (50 * 60)  # 3.333 m/s
         aid = self.linked["20271201-run"]
         self.feedback["20271201-run"] = pr.Feedback(5, 0, False)
         self.runs[aid] = pr.Run(pr.Km(10.0), pe.MetersPerSecond(planned * 1.02 + 1e-6))
@@ -176,7 +190,7 @@ class Review(unittest.TestCase):
         self.assertEqual((c["rule"], c["kind"], c["edits"]), ("A6", "pain_advice", []))
         self.assertIn("physiotherapist or doctor", c["advice"])
         self.assertEqual(c["evidence"]["value"], 8)
-        b["weeks"] = b["weeks"][:2]          # no next week at all
+        b["weeks"] = b["weeks"][:2]  # no next week at all
         out = pr.review_week(PID, b, W, self.today, self.links, self.linked, self.runs, self.feedback, self.health)
         self.assertEqual([c["kind"] for c in out["changes"]], ["pain_advice"])
 
@@ -184,19 +198,19 @@ class Review(unittest.TestCase):
         for s in body()["weeks"][1]["sessions"]:
             self.links[s["key"]] = "missed"
         for s in body()["weeks"][0]["sessions"]:
-            self.run_km(s["key"], s["km"] * 0.8)                 # last week: 40 km done
+            self.run_km(s["key"], s["km"] * 0.8)  # last week: 40 km done
         c = next(c for c in self.review()["changes"] if c["rule"] == "A7")
-        self.assertEqual(c["to"]["km"], 44.0)                   # 1.10 x 40
+        self.assertEqual(c["to"]["km"], 44.0)  # 1.10 x 40
         self.assertEqual(c["evidence"], {"metric": "last_done_week_km", "value": 40.0, "threshold": 1.1})
-        self.links["20271130-run"] = "done"                          # not a missed week
+        self.links["20271130-run"] = "done"  # not a missed week
         self.assertNotIn("A7", {c["rule"] for c in self.review()["changes"]})
 
     def test_a8_red_day_with_quality_today(self):
-        self.today = NEXT + dt.timedelta(days=2)               # 20300508-run's day
+        self.today = NEXT + dt.timedelta(days=2)  # 20300508-run's day
         self.assertEqual(self.kinds(health=pr.Health(today_level="yellow")), [])
         c = self.review(health=pr.Health(today_level="red"))["changes"][0]
         self.assertEqual((c["rule"], c["kind"]), ("A8", "easy_today"))
-        self.today = NEXT + dt.timedelta(days=1)               # an easy day
+        self.today = NEXT + dt.timedelta(days=1)  # an easy day
         self.assertEqual(self.kinds(health=pr.Health(today_level="red")), [])
 
     def test_no_change_raises_and_no_change_for_an_ended_next_week(self):
@@ -217,8 +231,11 @@ class Review(unittest.TestCase):
         self.assertNotEqual(a["change_id"], pr.change_id(PID, PREV, "A1", "repeat_volume"))
 
 
-INPUTS = pe.PlanInputs(race_date=dt.date(2028, 2, 25), goal_time_s=3 * 3600 + 52 * 60,
-                       b_races=(pe.BRace(dt.date(2028, 1, 28), "tri_half"),))
+INPUTS = pe.PlanInputs(
+    race_date=dt.date(2028, 2, 25),
+    goal_time_s=3 * 3600 + 52 * 60,
+    b_races=(pe.BRace(dt.date(2028, 1, 28), "tri_half"),),
+)
 REVIEW_DAY = dt.date(2027, 12, 5)
 
 
@@ -268,29 +285,60 @@ class Accept(unittest.TestCase):
         self.assertEqual(pr.done_km(body(), {key: "partial"}, {key: 9}, run)[key], 6.5)
 
     def test_inputs_round_trip(self):
-        full = dataclasses.replace(INPUTS, overrides=(pe.Override("cap_week_km", week_start=W, km=30.0),
-                                                      pe.Override("long_run_day", week_start=W, weekday=5)),
-                                   easy_band_slowdown=0.03, course_id=12)
+        full = dataclasses.replace(
+            INPUTS,
+            overrides=(
+                pe.Override("cap_week_km", week_start=W, km=30.0),
+                pe.Override("long_run_day", week_start=W, weekday=5),
+            ),
+            easy_band_slowdown=0.03,
+            course_id=12,
+        )
         self.assertEqual(pr.inputs_from_echo(full.echo()), full)
 
     def test_inputs_round_trip_every_field_every_sport(self):
         """Review 1.2.0 RUN-4/TW-4: inputs_from_echo dropped tri_preset, legs_m and brick_day. EVERY sets each
         PlanInputs field off its default (a field added later fails here until it is set and read back)."""
         every = dict(
-            race_date=dt.date(2028, 6, 4), race_distance="custom", goal_time_s=5 * 3600 + 30 * 60,
+            race_date=dt.date(2028, 6, 4),
+            race_distance="custom",
+            goal_time_s=5 * 3600 + 30 * 60,
             b_races=(pe.BRace(dt.date(2028, 4, 2), "tri_olympic"), pe.BRace(dt.date(2028, 3, 5), "run")),
-            run_days=(0, 2, 3, 5), rest_days=(1, 4, 6), long_run_day=3, quality_per_week=1, max_long_km=24.5,
+            run_days=(0, 2, 3, 5),
+            rest_days=(1, 4, 6),
+            long_run_day=3,
+            quality_per_week=1,
+            max_long_km=24.5,
             blocked_dates=(dt.date(2028, 1, 1), dt.date(2028, 2, 2)),
-            overrides=(pe.Override("cap_km", key="20280105-run", km=8.0, sport="run"),
-                       pe.Override("cap_week_km", week_start=dt.date(2028, 1, 3), minutes=300.0, sport="bike"),
-                       pe.Override("cap_long", date=dt.date(2028, 1, 9), m=2000.0, sport="swim"),
-                       pe.Override("long_run_day", week_start=dt.date(2028, 1, 10), weekday=0),
-                       pe.Override("swap", date=dt.date(2028, 1, 11), date_b=dt.date(2028, 1, 12))),
-            long_share=0.45, course_id=77, easy_band_slowdown=0.03, sport="tri", distance_m=51500.0,
-            plan_sports=("swim", "bike", "run"), bike_days=(0, 2, 5), long_ride_day=5, bike_quality=1,
-            max_long_ride_min=240.0, swim_days=(0, 3), long_swim_day=3, swim_quality=1, max_long_swim_m=3000.0,
-            swim_threshold_s=105.0, pool_length_m=22.86, tri_preset="70.3", legs_m=(1500.0, 40000.0, 10000.0),
-            brick_day=5, quality_given=("run", "swim"), long_swim_day_given=True)
+            overrides=(
+                pe.Override("cap_km", key="20280105-run", km=8.0, sport="run"),
+                pe.Override("cap_week_km", week_start=dt.date(2028, 1, 3), minutes=300.0, sport="bike"),
+                pe.Override("cap_long", date=dt.date(2028, 1, 9), m=2000.0, sport="swim"),
+                pe.Override("long_run_day", week_start=dt.date(2028, 1, 10), weekday=0),
+                pe.Override("swap", date=dt.date(2028, 1, 11), date_b=dt.date(2028, 1, 12)),
+            ),
+            long_share=0.45,
+            course_id=77,
+            easy_band_slowdown=0.03,
+            sport="tri",
+            distance_m=51500.0,
+            plan_sports=("swim", "bike", "run"),
+            bike_days=(0, 2, 5),
+            long_ride_day=5,
+            bike_quality=1,
+            max_long_ride_min=240.0,
+            swim_days=(0, 3),
+            long_swim_day=3,
+            swim_quality=1,
+            max_long_swim_m=3000.0,
+            swim_threshold_s=105.0,
+            pool_length_m=22.86,
+            tri_preset="70.3",
+            legs_m=(1500.0, 40000.0, 10000.0),
+            brick_day=5,
+            quality_given=("run", "swim"),
+            long_swim_day_given=True,
+        )
         default = pe.PlanInputs(race_date=dt.date(2000, 1, 1))
         # 1.2.2: a fitness plan's own fields stand in for the race fields (its echo has none), so they have their
         # own case below instead of a place in EVERY
@@ -303,22 +351,48 @@ class Accept(unittest.TestCase):
         cases = {
             "every": pe.PlanInputs(**every),
             "run custom": pe.PlanInputs(race_date=dt.date(2028, 6, 4), race_distance="custom", distance_m=15000.0),
-            "bike": pe.PlanInputs(race_date=dt.date(2028, 6, 4), sport="bike", race_distance="custom",
-                                  distance_m=90000.0, plan_sports=("bike",), long_ride_day=0, bike_quality=0),
-            "swim": pe.PlanInputs(race_date=dt.date(2028, 6, 4), sport="swim", race_distance="custom",
-                                  distance_m=3800.0, swim_days=(), long_swim_day=0, swim_quality=0),
-            "tri preset": pe.PlanInputs(race_date=dt.date(2028, 6, 4), sport="tri", tri_preset="olympic",
-                                        brick_day=0),
-            "tri legs": pe.PlanInputs(race_date=dt.date(2028, 6, 4), sport="tri",
-                                      legs_m=(1900.0, 90000.0, 21100.0), brick_day=6),
+            "bike": pe.PlanInputs(
+                race_date=dt.date(2028, 6, 4),
+                sport="bike",
+                race_distance="custom",
+                distance_m=90000.0,
+                plan_sports=("bike",),
+                long_ride_day=0,
+                bike_quality=0,
+            ),
+            "swim": pe.PlanInputs(
+                race_date=dt.date(2028, 6, 4),
+                sport="swim",
+                race_distance="custom",
+                distance_m=3800.0,
+                swim_days=(),
+                long_swim_day=0,
+                swim_quality=0,
+            ),
+            "tri preset": pe.PlanInputs(race_date=dt.date(2028, 6, 4), sport="tri", tri_preset="olympic", brick_day=0),
+            "tri legs": pe.PlanInputs(
+                race_date=dt.date(2028, 6, 4), sport="tri", legs_m=(1900.0, 90000.0, 21100.0), brick_day=6
+            ),
             "run+bike": pe.PlanInputs(race_date=dt.date(2028, 6, 4), plan_sports=("run", "bike"), bike_days=(1, 3)),
             # F6 (verifier of final6): a long_swim_day of Sunday the athlete gave is listed and read back as given
-            "swim, a given sun": pe.PlanInputs(race_date=dt.date(2028, 6, 4), sport="swim", race_distance="custom",
-                                               distance_m=1500.0, long_swim_day=6, long_swim_day_given=True),
-            "fitness": tpf.make_inputs(dt.date(2028, 6, 4), ("run", "bike", "swim"),
-                                       sport_hours=(("swim", 1.5), ("bike", 4.0), ("run", 2.5)),
-                                       bike_days=(0, 2, 5), swim_days=(0, 3), quality_per_week=1,
-                                       quality_given=("run",), blocked_dates=(dt.date(2028, 2, 2),)),
+            "swim, a given sun": pe.PlanInputs(
+                race_date=dt.date(2028, 6, 4),
+                sport="swim",
+                race_distance="custom",
+                distance_m=1500.0,
+                long_swim_day=6,
+                long_swim_day_given=True,
+            ),
+            "fitness": tpf.make_inputs(
+                dt.date(2028, 6, 4),
+                ("run", "bike", "swim"),
+                sport_hours=(("swim", 1.5), ("bike", 4.0), ("run", 2.5)),
+                bike_days=(0, 2, 5),
+                swim_days=(0, 3),
+                quality_per_week=1,
+                quality_given=("run",),
+                blocked_dates=(dt.date(2028, 2, 2),),
+            ),
             "fitness, rides alone": tpf.make_inputs(dt.date(2028, 6, 4), ("bike",), 5.0, bike_quality=0),
         }
         for f in fitness_only:
@@ -328,9 +402,13 @@ class Accept(unittest.TestCase):
                 stored = json.loads(json.dumps(inputs.echo()))
                 self.assertEqual(pr.inputs_from_echo(stored), inputs)
                 self.assertEqual(pr.inputs_from_echo(stored).echo(), inputs.echo())
-        import plan_tools as pt   # the review's repro: the stored triathlon inputs check again
-        for kw in (dict(tri_preset="olympic", brick_day="sat"), dict(legs="1.9,90,21.1", brick_day="sat"),
-                   dict(tri_preset="70.3", quality_per_week=2, swim_quality="2")):   # F5: quality_given
+        import plan_tools as pt  # the review's repro: the stored triathlon inputs check again
+
+        for kw in (
+            dict(tri_preset="olympic", brick_day="sat"),
+            dict(legs="1.9,90,21.1", brick_day="sat"),
+            dict(tri_preset="70.3", quality_per_week=2, swim_quality="2"),
+        ):  # F5: quality_given
             with self.subTest(**kw):
                 inputs = pt.plan_inputs(dt.date(2026, 11, 29), race_date="2027-06-14", sport="tri", **kw)
                 stored = pr.inputs_from_echo(json.loads(json.dumps(inputs.echo())))
@@ -344,16 +422,21 @@ class Accept(unittest.TestCase):
             with self.subTest(today=today):
                 limit = stored_week["planned_km"] - 6
                 new, accepted, refused, applied = pr.apply_changes(
-                    self.stored, [self.change("c" + "1" * 16, {"op": "cap_week", "week_start": start, "km": limit})],
-                    today)
+                    self.stored,
+                    [self.change("c" + "1" * 16, {"op": "cap_week", "week_start": start, "km": limit})],
+                    today,
+                )
                 cut = [s["date"] for s in stored_week["sessions"] if s["date"] > today.isoformat()]
                 self.assertEqual(refused, [])
                 self.assert_only(new, set(cut), today)
                 week = self.week(new, start)
                 # The runs up to today count as planned (no done km given); only later ones were cut.
                 if applied:
-                    self.assertLessEqual(week["planned_km"], max(limit, sum(
-                        s["km"] for s in stored_week["sessions"] if s["date"] <= today.isoformat())) + 0.05)
+                    self.assertLessEqual(
+                        week["planned_km"],
+                        max(limit, sum(s["km"] for s in stored_week["sessions"] if s["date"] <= today.isoformat()))
+                        + 0.05,
+                    )
                     self.assertNotEqual(new["content_hash"], self.stored["content_hash"])
                 for s in stored_week["sessions"]:
                     if s["date"] <= today.isoformat():
@@ -379,15 +462,21 @@ class Accept(unittest.TestCase):
         quality = [s for s in week["sessions"] if s["role"] in pe.QUALITY_ROLES]
         for today in (dt.date(2027, 12, 13), dt.date(2027, 12, 15)):
             with self.subTest(today=today):
-                changes = [self.change("c" + "1" * 16, {"op": "cap_week", "week_start": nxt,
-                                                        "km": round(week["planned_km"] * 0.78, 1)}, kind="early_deload"),
-                           self.change("c" + "2" * 16, {"op": "easy_quality", "week_start": nxt}, kind="drop_quality")]
+                changes = [
+                    self.change(
+                        "c" + "1" * 16,
+                        {"op": "cap_week", "week_start": nxt, "km": round(week["planned_km"] * 0.78, 1)},
+                        kind="early_deload",
+                    ),
+                    self.change("c" + "2" * 16, {"op": "easy_quality", "week_start": nxt}, kind="drop_quality"),
+                ]
                 new, accepted, refused, applied = pr.apply_changes(self.stored, changes, today)
                 self.assertEqual(refused, [])
                 new_week = self.week(new, nxt)
                 self.assertLess(new_week["planned_km"], week["planned_km"])
-                later_quality = [s for s in new_week["sessions"] if s["role"] in pe.QUALITY_ROLES
-                                 and s["date"] > today.isoformat()]
+                later_quality = [
+                    s for s in new_week["sessions"] if s["role"] in pe.QUALITY_ROLES and s["date"] > today.isoformat()
+                ]
                 self.assertEqual(later_quality, [])
                 self.assertIn("c" + "1" * 16, applied)
                 if any(s["date"] > today.isoformat() for s in quality):
@@ -397,7 +486,8 @@ class Accept(unittest.TestCase):
         q = next(s for w in self.stored["weeks"] for s in w["sessions"] if s["role"] in pe.QUALITY_ROLES)
         today = dt.date.fromisoformat(q["date"])
         new, accepted, refused, applied = pr.apply_changes(
-            self.stored, [self.change("c" + "3" * 16, {"op": "easy_day", "date": q["date"]}, kind="easy_today")], today)
+            self.stored, [self.change("c" + "3" * 16, {"op": "easy_day", "date": q["date"]}, kind="easy_today")], today
+        )
         self.assertEqual(applied, ["c" + "3" * 16])
         same = self.sessions(new)[q["key"]]
         self.assertEqual((same["role"], same["km"], same["date"]), ("easy", q["km"], q["date"]))
@@ -406,7 +496,8 @@ class Accept(unittest.TestCase):
     def test_the_easy_band_slows_only_later_easy_and_long_runs(self):
         today = dt.date(2027, 12, 8)
         new, _acc, _ref, applied = pr.apply_changes(
-            self.stored, [self.change("c" + "4" * 16, {"op": "easy_band", "slowdown": 0.03}, kind="easy_band")], today)
+            self.stored, [self.change("c" + "4" * 16, {"op": "easy_band", "slowdown": 0.03}, kind="easy_band")], today
+        )
         self.assertEqual(applied, ["c" + "4" * 16])
         self.assertEqual(new["inputs"]["easy_band_slowdown"], 0.03)
         old, now = self.sessions(self.stored), self.sessions(new)
@@ -431,11 +522,13 @@ class Accept(unittest.TestCase):
         # The daily report calls a run of 75 minutes or more long: a slower band must not make an easy run long.
         today = dt.date(2027, 12, 8)
         stored = copy.deepcopy(self.stored)
-        later = [s for w in stored["weeks"] for s in w["sessions"]
-                 if s["role"] == "easy" and s["date"] > today.isoformat()]
+        later = [
+            s for w in stored["weeks"] for s in w["sessions"] if s["role"] == "easy" and s["date"] > today.isoformat()
+        ]
         later[0]["km"] = 14.0
         new, _acc, _ref, applied = pr.apply_changes(
-            stored, [self.change("c" + "4" * 16, {"op": "easy_band", "slowdown": 0.05}, kind="easy_band")], today)
+            stored, [self.change("c" + "4" * 16, {"op": "easy_band", "slowdown": 0.05}, kind="easy_band")], today
+        )
         self.assertEqual(applied, ["c" + "4" * 16])
         for s in self.sessions(new).values():
             if s["role"] == "easy" and s["date"] > today.isoformat():
@@ -449,11 +542,14 @@ class Accept(unittest.TestCase):
         # (3 h for a marathon): a long run that fit 3 h at the stored band is shortened to fit at the slower one
         today = dt.date(2027, 12, 8)
         stored = copy.deepcopy(self.stored)
-        later = [s for w in stored["weeks"] for s in w["sessions"] if s["role"] == "long" and s["date"] > today.isoformat()]
+        later = [
+            s for w in stored["weeks"] for s in w["sessions"] if s["role"] == "long" and s["date"] > today.isoformat()
+        ]
         slow = pr._bands(stored)["long"][0]
-        later[0]["km"] = int(10800 * slow / 100) / 10   # 3 h at the stored slow edge, 100 m down
+        later[0]["km"] = int(10800 * slow / 100) / 10  # 3 h at the stored slow edge, 100 m down
         new, _acc, _ref, applied = pr.apply_changes(
-            stored, [self.change("c" + "4" * 16, {"op": "easy_band", "slowdown": 0.05}, kind="easy_band")], today)
+            stored, [self.change("c" + "4" * 16, {"op": "easy_band", "slowdown": 0.05}, kind="easy_band")], today
+        )
         self.assertEqual(applied, ["c" + "4" * 16])
         for s in self.sessions(new).values():
             if s["role"] == "long" and s["date"] > today.isoformat():
@@ -467,21 +563,26 @@ class Accept(unittest.TestCase):
         week = self.week(self.stored, "2027-12-06")
         long = next(s for s in week["sessions"] if s["role"] == "long")
         new, _acc, refused, applied = pr.apply_changes(
-            self.stored, [self.change("c" + "5" * 16, {"op": "cap_long", "week_start": "2027-12-06",
-                                                        "km": long["km"] - 3})], today)
+            self.stored,
+            [self.change("c" + "5" * 16, {"op": "cap_long", "week_start": "2027-12-06", "km": long["km"] - 3})],
+            today,
+        )
         self.assertEqual((refused, applied), ([], ["c" + "5" * 16]))
         self.assertLessEqual(self.sessions(new)[long["key"]]["km"], long["km"] - 3 + 0.05)
         self.assertEqual(set(pr.patch_problems(new, today)) - set(pr.patch_problems(self.stored, today)), set())
         _new, _acc, refused, applied = pr.apply_changes(
-            self.stored, [self.change("c" + "6" * 16, {"op": "cap_long", "week_start": "2027-12-06", "km": 2.0})],
-            today)
+            self.stored, [self.change("c" + "6" * 16, {"op": "cap_long", "week_start": "2027-12-06", "km": 2.0})], today
+        )
         self.assertEqual((refused[0]["rule"], applied), ("easy_min_km", []))
 
     def test_a_refused_lower_cap_falls_back_to_the_next(self):
         """caps: a cap so low it breaks the easy share is refused; the other cap of the week still applies,
         in either order."""
-        week = next(w for w in self.stored["weeks"] if w["kind"] == "normal"
-                    and any(s["role"] in pe.QUALITY_ROLES for s in w["sessions"]))
+        week = next(
+            w
+            for w in self.stored["weeks"]
+            if w["kind"] == "normal" and any(s["role"] in pe.QUALITY_ROLES for s in w["sessions"])
+        )
         start = week["start"]
         today = dt.date.fromisoformat(start) - dt.timedelta(days=1)
         quality = next(s for s in week["sessions"] if s["role"] in pe.QUALITY_ROLES)
@@ -506,9 +607,11 @@ class Accept(unittest.TestCase):
         self.assertEqual(new["weeks"], self.stored["weeks"])
 
     def test_bad_and_unknown_edits_are_refused(self):
-        bad = [self.change("c" + "1" * 16, {"op": "raise_week", "week_start": "2027-12-06"}),
-               self.change("c" + "2" * 16, {"op": "cap_week", "week_start": "2027-12-06"}),
-               self.change("c" + "3" * 16, {"op": "easy_day", "date": "2027-11-30"})]
+        bad = [
+            self.change("c" + "1" * 16, {"op": "raise_week", "week_start": "2027-12-06"}),
+            self.change("c" + "2" * 16, {"op": "cap_week", "week_start": "2027-12-06"}),
+            self.change("c" + "3" * 16, {"op": "easy_day", "date": "2027-11-30"}),
+        ]
         _new, accepted, refused, applied = pr.apply_changes(self.stored, bad, REVIEW_DAY)
         self.assertEqual([r["rule"] for r in refused], ["unknown_edit", "bad_edit", "past_day"])
         self.assertEqual((accepted, applied), ([], []))
@@ -542,19 +645,29 @@ class EngineOverrides(unittest.TestCase):
         base = pe.build_plan(INPUTS, snap, what_if_runs=False)
         long = next(s for w in base["weeks"] for s in w["sessions"] if s["role"] == "long")
         day = dt.date.fromisoformat(long["date"])
-        up = pe.build_plan(dataclasses.replace(INPUTS, overrides=(pe.Override("cap_km", date=day, km=long["km"] + 3),)),
-                           snap, what_if_runs=False)
+        up = pe.build_plan(
+            dataclasses.replace(INPUTS, overrides=(pe.Override("cap_km", date=day, km=long["km"] + 3),)),
+            snap,
+            what_if_runs=False,
+        )
         self.assertEqual(up["overrides"]["refused"][0]["rule"], "raises_load")
-        steps = tuple(pe.Override("cap_km", date=dt.date.fromisoformat(d), km=k)
-                      for d, k in reversed(_long_steps(base, long["date"], long["km"] - 2)))
+        steps = tuple(
+            pe.Override("cap_km", date=dt.date.fromisoformat(d), km=k)
+            for d, k in reversed(_long_steps(base, long["date"], long["km"] - 2))
+        )
         self.assertTrue(steps and all(o.kind == "cap_km" for o in steps))
-        down = pe.build_plan(dataclasses.replace(INPUTS, overrides=steps + (pe.Override("cap_km", key=long["key"],
-                                                                                        km=long["km"] - 2),)),
-                             snap, what_if_runs=False)
+        down = pe.build_plan(
+            dataclasses.replace(INPUTS, overrides=steps + (pe.Override("cap_km", key=long["key"], km=long["km"] - 2),)),
+            snap,
+            what_if_runs=False,
+        )
         self.assertEqual(down["overrides"]["refused"], [])
         q = next(s for w in base["weeks"] for s in w["sessions"] if s["role"] in pe.QUALITY_ROLES)
-        bad = pe.build_plan(dataclasses.replace(INPUTS, overrides=(pe.Override("cap_km", key=q["key"], km=3.0),)),
-                            snap, what_if_runs=False)
+        bad = pe.build_plan(
+            dataclasses.replace(INPUTS, overrides=(pe.Override("cap_km", key=q["key"], km=3.0),)),
+            snap,
+            what_if_runs=False,
+        )
         self.assertEqual(bad["overrides"]["refused"][0]["rule"], "cap_km_role")
 
     def test_slowdown_out_of_range(self):

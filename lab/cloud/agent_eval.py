@@ -41,7 +41,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     else:
         episodes = build_episodes(common.read_jsonl(os.path.join(args.data, "test.jsonl")), cases, args.n)
     if args.limit:
-        episodes = episodes[:args.limit]
+        episodes = episodes[: args.limit]
     model, tok = common.load_model(args.model, args.adapter)
     batch_generate = common.make_generate(model, tok, max_new_tokens=args.max_new_tokens)
     policy = agent_run.TextPolicy(lambda msgs: batch_generate([msgs])[0])
@@ -52,10 +52,16 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     with open(args.out, "w", encoding="utf-8") as fh:
         json.dump(out, fh, indent=1, ensure_ascii=False)
     if common.setup_mlflow(args.mlruns):
-        import mlflow   # type: ignore[import-not-found]
+        import mlflow  # type: ignore[import-not-found]
+
         with mlflow.start_run(run_name=f"agent-eval-{name}"):
-            mlflow.log_metrics({k: float(v) for k, v in out["report"].items()
-                                if isinstance(v, (int, float)) and not isinstance(v, bool)})
+            mlflow.log_metrics(
+                {
+                    k: float(v)
+                    for k, v in out["report"].items()
+                    if isinstance(v, (int, float)) and not isinstance(v, bool)
+                }
+            )
             mlflow.log_artifact(args.out)
     return 0
 

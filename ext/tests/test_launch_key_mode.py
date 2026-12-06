@@ -26,28 +26,61 @@ import server_instructions
 import version
 import tool_errors
 
-from test_launch_support import (A2, A3, call_tools, captured_records, ConfigCommandRunner, DOCKERFILE_FILE,
-    enabled_tools, ENTRYPOINT_FILE, ERAS, fake_key, handshake, HAVE_STATUS_MODULES, HAVE_UPSTREAM, key_env,
-    KEY_MODE_TOOL_NAMES, load_launch, read, RealServerCase, ROOT, serve_key_mode, sign_in_env, Stubs, temp_dir,
-    tool_error_records, UPSTREAM_MODULES, UpstreamCase)
+from test_launch_support import (
+    A2,
+    A3,
+    call_tools,
+    captured_records,
+    ConfigCommandRunner,
+    DOCKERFILE_FILE,
+    enabled_tools,
+    ENTRYPOINT_FILE,
+    ERAS,
+    fake_key,
+    handshake,
+    HAVE_STATUS_MODULES,
+    HAVE_UPSTREAM,
+    key_env,
+    KEY_MODE_TOOL_NAMES,
+    load_launch,
+    read,
+    RealServerCase,
+    ROOT,
+    serve_key_mode,
+    sign_in_env,
+    Stubs,
+    temp_dir,
+    tool_error_records,
+    UPSTREAM_MODULES,
+    UpstreamCase,
+)
 
 # launch.py's serverInfo title and websiteUrl.
 TITLE = "Coach MCP for Garmin"
 WEBSITE = "https://github.com/ivgenich/coach-mcp-for-garmin"
 
-AUTH_UNSET = ("GARMIN_AUTH is not set: set it to full (log in to Garmin once with your email and password; every "
-              "tool) or key (a Garmin Personal API key; fewer tools and less data), then restart the server")
+AUTH_UNSET = (
+    "GARMIN_AUTH is not set: set it to full (log in to Garmin once with your email and password; every "
+    "tool) or key (a Garmin Personal API key; fewer tools and less data), then restart the server"
+)
 AUTH_INVALID = "GARMIN_AUTH must be full or key; the value set is neither (it is not shown)"
-KEY_MISSING = ("GARMIN_AUTH=key needs GARMIN_PERSONAL_API_KEY: make a Personal API key in Garmin Connect on the web "
-               "and set it as this variable")
-KEY_UNUSED = ("GARMIN_PERSONAL_API_KEY is set but GARMIN_AUTH=full does not use it: delete the variable or leave it "
-              "empty, or set GARMIN_AUTH=key")
-NOT_IN_KEY_MODE = ("GARMIN_ENABLED_TOOLS: get_training_status is not available with GARMIN_AUTH=key; remove it, or "
-                   "set GARMIN_AUTH=full")
-E1 = ("EDGE_CLIENT_IP_HEADER is set but empty: delete the variable (on Railway, Render and Fly.io the server picks "
-      "the platform's header) or set CF-Connecting-IP (Docker Compose behind a Cloudflare Tunnel)")
-E2 = ("EDGE_CLIENT_IP_HEADER must be X-Real-IP, CF-Connecting-IP or Fly-Client-IP; the value set is none of "
-      "them")
+KEY_MISSING = (
+    "GARMIN_AUTH=key needs GARMIN_PERSONAL_API_KEY: make a Personal API key in Garmin Connect on the web "
+    "and set it as this variable"
+)
+KEY_UNUSED = (
+    "GARMIN_PERSONAL_API_KEY is set but GARMIN_AUTH=full does not use it: delete the variable or leave it "
+    "empty, or set GARMIN_AUTH=key"
+)
+NOT_IN_KEY_MODE = (
+    "GARMIN_ENABLED_TOOLS: get_training_status is not available with GARMIN_AUTH=key; remove it, or "
+    "set GARMIN_AUTH=full"
+)
+E1 = (
+    "EDGE_CLIENT_IP_HEADER is set but empty: delete the variable (on Railway, Render and Fly.io the server picks "
+    "the platform's header) or set CF-Connecting-IP (Docker Compose behind a Cloudflare Tunnel)"
+)
+E2 = "EDGE_CLIENT_IP_HEADER must be X-Real-IP, CF-Connecting-IP or Fly-Client-IP; the value set is none of them"
 KEY_OK = "launch: config OK ({} read-only tools, Garmin Personal API key)"
 
 
@@ -110,13 +143,18 @@ class KeyModeCheckConfig(unittest.TestCase):
         cache = os.path.join(temp_dir(self), "garmin-key", "token.json")
         for value in ("full", " Full ", "FULL"):
             with self.subTest(value=value):
-                self.assertEqual(self.cli({"REPORT_TZ": "UTC", "GARMIN_AUTH": value}),
-                                 (0, ["launch: config OK (1 read-only tools)"]))
+                self.assertEqual(
+                    self.cli({"REPORT_TZ": "UTC", "GARMIN_AUTH": value}), (0, ["launch: config OK (1 read-only tools)"])
+                )
         for value in ("key", " KEY ", "Key"):
             with self.subTest(value=value):
                 key = fake_key()
-                env = {"REPORT_TZ": "UTC", "GARMIN_AUTH": value, "GARMIN_PERSONAL_API_KEY": key,
-                       "GARMIN_KEY_TOKEN_CACHE": cache}
+                env = {
+                    "REPORT_TZ": "UTC",
+                    "GARMIN_AUTH": value,
+                    "GARMIN_PERSONAL_API_KEY": key,
+                    "GARMIN_KEY_TOKEN_CACHE": cache,
+                }
                 code, lines = self.cli(env)
                 self.assertEqual((code, lines), (0, [KEY_OK.format(1)]))
                 self.assertNotIn(key, "".join(lines))
@@ -124,18 +162,27 @@ class KeyModeCheckConfig(unittest.TestCase):
 
     def test_key_settings(self):
         key = fake_key()
-        self.assertEqual(self.cli({"REPORT_TZ": "UTC", "GARMIN_AUTH": "key"}),
-                         (1, ["launch: config error: " + KEY_MISSING]))
-        self.assertEqual(self.cli({"REPORT_TZ": "UTC", "GARMIN_AUTH": "full", "GARMIN_PERSONAL_API_KEY": key}),
-                         (1, ["launch: config error: " + KEY_UNUSED]))
+        self.assertEqual(
+            self.cli({"REPORT_TZ": "UTC", "GARMIN_AUTH": "key"}), (1, ["launch: config error: " + KEY_MISSING])
+        )
+        self.assertEqual(
+            self.cli({"REPORT_TZ": "UTC", "GARMIN_AUTH": "full", "GARMIN_PERSONAL_API_KEY": key}),
+            (1, ["launch: config error: " + KEY_UNUSED]),
+        )
         # An empty or all-space key counts as unset in both modes.
-        self.assertEqual(self.cli({"REPORT_TZ": "UTC", "GARMIN_AUTH": "full", "GARMIN_PERSONAL_API_KEY": "  "}),
-                         (0, ["launch: config OK (1 read-only tools)"]))
+        self.assertEqual(
+            self.cli({"REPORT_TZ": "UTC", "GARMIN_AUTH": "full", "GARMIN_PERSONAL_API_KEY": "  "}),
+            (0, ["launch: config OK (1 read-only tools)"]),
+        )
 
     def test_order_tool_policy_mode_report_tz_edge_sign_in(self):
         self.allowed_tools.side_effect = self.launch.ConfigError(["a tool problem"])
-        env = sign_in_env(os.path.join(temp_dir(self), "auth.sqlite"), PUBLIC_URL="http://example.com/mcp",
-                          GARMIN_AUTH=None, EDGE_CLIENT_IP_HEADER="")
+        env = sign_in_env(
+            os.path.join(temp_dir(self), "auth.sqlite"),
+            PUBLIC_URL="http://example.com/mcp",
+            GARMIN_AUTH=None,
+            EDGE_CLIENT_IP_HEADER="",
+        )
         env = {k: v for k, v in env.items() if v is not None}
         allowed, errors = self.launch.check_config(env)
         self.assertEqual(allowed, frozenset())
@@ -158,16 +205,21 @@ class KeyModeCheckConfig(unittest.TestCase):
         for mode_env in ({"GARMIN_AUTH": "full"}, key_env(self)):
             for value, lines in (("X-Real-IP", []), (" CF-Connecting-IP ", []), ("", [E1]), (sentinel, [E2])):
                 with self.subTest(mode=mode_env["GARMIN_AUTH"], value=value):
-                    errors = self.launch.check_config({**mode_env, "REPORT_TZ": "UTC",
-                                                       "EDGE_CLIENT_IP_HEADER": value})[1]
+                    errors = self.launch.check_config({**mode_env, "REPORT_TZ": "UTC", "EDGE_CLIENT_IP_HEADER": value})[
+                        1
+                    ]
                     self.assertEqual(errors, lines)
                     self.assertNotIn(sentinel, "".join(errors))
 
-
     def test_print_edge_header_names_the_platform_header_on_success_only(self):
         # entrypoint.sh exports what --check-config --print-edge-header prints; stdout holds nothing else.
-        platforms = ({}, {"RAILWAY_SERVICE_ID": "svc"}, {"RENDER": "true", "RENDER_SERVICE_ID": "srv"},
-                     {"FLY_APP_NAME": "app", "FLY_MACHINE_ID": "m"}, {"EDGE_CLIENT_IP_HEADER": "CF-Connecting-IP"})
+        platforms = (
+            {},
+            {"RAILWAY_SERVICE_ID": "svc"},
+            {"RENDER": "true", "RENDER_SERVICE_ID": "srv"},
+            {"FLY_APP_NAME": "app", "FLY_MACHINE_ID": "m"},
+            {"EDGE_CLIENT_IP_HEADER": "CF-Connecting-IP"},
+        )
         expected = ("X-Real-IP", "X-Real-IP", "CF-Connecting-IP", "Fly-Client-IP", "CF-Connecting-IP")
         for env, header in zip(platforms, expected):
             with self.subTest(env=env):
@@ -178,9 +230,12 @@ class KeyModeCheckConfig(unittest.TestCase):
                 with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()):
                     self.assertEqual(self.launch._check_config_cli(full), 0)
                 self.assertEqual(out.getvalue(), "")
-        for env in ({"EDGE_CLIENT_IP_HEADER": "Fly-Client-IP"}, {"REPORT_TZ": ""},
-                    {"RENDER": "true", "RENDER_SERVICE_ID": "srv", "EDGE_CLIENT_IP_HEADER": "X-Real-IP"},
-                    {"RAILWAY_SERVICE_ID": "svc", "FLY_APP_NAME": "app", "FLY_MACHINE_ID": "m"}):
+        for env in (
+            {"EDGE_CLIENT_IP_HEADER": "Fly-Client-IP"},
+            {"REPORT_TZ": ""},
+            {"RENDER": "true", "RENDER_SERVICE_ID": "srv", "EDGE_CLIENT_IP_HEADER": "X-Real-IP"},
+            {"RAILWAY_SERVICE_ID": "svc", "FLY_APP_NAME": "app", "FLY_MACHINE_ID": "m"},
+        ):
             with self.subTest(refused=env):
                 full = {"GARMIN_AUTH": "full", "REPORT_TZ": "UTC", **env}
                 with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()):
@@ -254,9 +309,16 @@ class KeyModeMain(UpstreamCase):
         self.assertEqual(stubs.key_mode, {"daily_status": True, "weekly_status": True})
         self.assertEqual(server.instructions, server_instructions.INSTRUCTIONS_KEY)
         self.assertEqual((server.name, server.version), ("coach-mcp-for-garmin", version.VERSION))
-        self.assertEqual(mcp2_compat._server_overrides,
-                         {"name": "coach-mcp-for-garmin", "title": TITLE, "website_url": WEBSITE,
-                          "version": version.VERSION, "instructions": server_instructions.INSTRUCTIONS_KEY})
+        self.assertEqual(
+            mcp2_compat._server_overrides,
+            {
+                "name": "coach-mcp-for-garmin",
+                "title": TITLE,
+                "website_url": WEBSITE,
+                "version": version.VERSION,
+                "instructions": server_instructions.INSTRUCTIONS_KEY,
+            },
+        )
         ((key, cache_file, seen, _),) = installed
         self.assertEqual((key, cache_file), (env["GARMIN_PERSONAL_API_KEY"], env["GARMIN_KEY_TOKEN_CACHE"]))
         # Gone from the environment before install() runs; the cache path stays (internal, not a secret).
@@ -284,13 +346,17 @@ class KeyModeMain(UpstreamCase):
         self.assertEqual(len(asyncio.run(server.list_tools())), 32)
 
     def test_main_refuses_a_missing_mode_or_key(self):
-        for env, line in (({}, AUTH_UNSET), ({"GARMIN_AUTH": "key"}, KEY_MISSING),
-                          ({"GARMIN_AUTH": "nope"}, AUTH_INVALID)):
+        for env, line in (
+            ({}, AUTH_UNSET),
+            ({"GARMIN_AUTH": "key"}, KEY_MISSING),
+            ({"GARMIN_AUTH": "nope"}, AUTH_INVALID),
+        ):
             with self.subTest(env=env):
                 _, stubs, server, installed, err, code = self.serve(env)
                 self.assertEqual((server, code, installed), (None, 1, []))
-                self.assertEqual([x for x in err.splitlines() if x.startswith("launch:")],
-                                 ["launch: config error: " + line])
+                self.assertEqual(
+                    [x for x in err.splitlines() if x.startswith("launch:")], ["launch: config error: " + line]
+                )
                 self.assertEqual(stubs.calls, [], "nothing is patched before the mode is known")
 
     def test_patch_refuses_an_unknown_mode(self):
@@ -308,8 +374,9 @@ class HttpError(Exception):
         self.status_code = status_code
 
 
-@unittest.skipUnless(HAVE_UPSTREAM and HAVE_STATUS_MODULES,
-                     "needs upstream garmin_mcp and ext/daily_status.py, weekly_status.py")
+@unittest.skipUnless(
+    HAVE_UPSTREAM and HAVE_STATUS_MODULES, "needs upstream garmin_mcp and ext/daily_status.py, weekly_status.py"
+)
 class KeyModeServer(RealServerCase):
     """The real launch.main() server in key mode with the real key_mode.install() and a fake authenticator
     that refuses the key (Garmin's token endpoint answering 401): no network, no Garmin client library needed."""
@@ -392,8 +459,11 @@ class KeyModeServer(RealServerCase):
                 self.assertEqual((info.name, info.version), ("coach-mcp-for-garmin", version.VERSION))
                 self.assertEqual(set(tools), KEY_MODE_TOOL_NAMES)
                 with captured_records() as records:
-                    answered = call_tools(server, mode, [("get_stats", {"date": "2026-11-10"}),
-                                                         ("get_daily_status", {}), ("get_weekly_status", {})])
+                    answered = call_tools(
+                        server,
+                        mode,
+                        [("get_stats", {"date": "2026-11-10"}), ("get_daily_status", {}), ("get_weekly_status", {})],
+                    )
                 for result in answered:
                     self.assertTrue(result.is_error)
                     self.assertEqual([block.text for block in result.content], [login])
@@ -415,12 +485,17 @@ class KeyModeFiles(unittest.TestCase):
     def test_entrypoint_mode_case(self):
         text = read(ENTRYPOINT_FILE)
         start = text.index('case "$(printf')
-        block = text[start:text.index("esac", start) + 4]
+        block = text[start : text.index("esac", start) + 4]
         for value, expected in (("key", "yes"), (" KEY ", "yes"), ("Key\n", "yes"), ("full", "no"), ("", "no")):
             with self.subTest(value=value):
-                proc = subprocess.run(["sh", "-c", 'set -eu\n' + block + '\nprintf %s "$key_mode"'],
-                                      env={"PATH": os.environ.get("PATH", ""), "GARMIN_AUTH": value},
-                                      stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30)
+                proc = subprocess.run(
+                    ["sh", "-c", "set -eu\n" + block + '\nprintf %s "$key_mode"'],
+                    env={"PATH": os.environ.get("PATH", ""), "GARMIN_AUTH": value},
+                    stdin=subprocess.DEVNULL,
+                    capture_output=True,
+                    text=True,
+                    timeout=30,
+                )
                 self.assertEqual((proc.returncode, proc.stdout), (0, expected), proc.stderr)
 
     def test_entrypoint_leaves_the_token_cache_alone(self):
@@ -436,13 +511,13 @@ class KeyModeFiles(unittest.TestCase):
         text = read(DOCKERFILE_FILE)
         self.assertIn("COPY config/garmin-key-client.txt /tmp/garmin-key-client.txt", text)
         self.assertIn("pip install --require-hashes --no-deps -r /tmp/garmin-key-client.txt", text)
-        install_c = text[text.index("pip install"):text.index("--require-hashes")]
+        install_c = text[text.index("pip install") : text.index("--require-hashes")]
         self.assertNotIn("garmin-connect-personal-api-python", install_c)
         self.assertNotIn("HEALTHCHECK", text)
         lines = text.splitlines()
         i = lines.index("# hadolint ignore=DL3064")
         env_block = []
-        for line in lines[i + 1:]:
+        for line in lines[i + 1 :]:
             env_block.append(line)
             if not line.endswith("\\"):
                 break

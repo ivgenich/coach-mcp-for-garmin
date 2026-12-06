@@ -93,8 +93,14 @@ _MARKER = "__garmin_mcp2_compat__"
 # run_sse_async must build their app through streamable_http_app() and
 # sse_app(), which the adapter overrides to add the ASGI middleware.
 _REQUIRED_METHODS = (
-    "tool", "resource", "custom_route", "run", "list_tools", "run_streamable_http_async",
-    "streamable_http_app", "sse_app",
+    "tool",
+    "resource",
+    "custom_route",
+    "run",
+    "list_tools",
+    "run_streamable_http_async",
+    "streamable_http_app",
+    "sse_app",
 )
 _HTTP_KWARGS = ("host", "port", "streamable_http_path", "json_response", "stateless_http", "transport_security")
 _SSE_KWARGS = ("host", "port", "sse_path", "message_path", "transport_security")
@@ -164,14 +170,18 @@ def set_asgi_middleware(*middleware):
     for item in middleware:
         if isinstance(item, tuple):
             if len(item) != 2:
-                raise TypeError(f"mcp2_compat: a middleware entry must be a class or a (class, options) pair, got {item!r}")
+                raise TypeError(
+                    f"mcp2_compat: a middleware entry must be a class or a (class, options) pair, got {item!r}"
+                )
             cls, options = item
         else:
             cls, options = item, {}
         if not isinstance(cls, type):
             raise TypeError(f"mcp2_compat: ASGI middleware must be a class, got {cls!r}")
         if not isinstance(options, dict) or not all(isinstance(key, str) for key in options):
-            raise TypeError(f"mcp2_compat: options for {cls.__name__} must be a dict of keyword arguments, got {options!r}")
+            raise TypeError(
+                f"mcp2_compat: options for {cls.__name__} must be a dict of keyword arguments, got {options!r}"
+            )
         entries.append((cls, dict(options)))
     _asgi_middleware[:] = entries
 
@@ -421,8 +431,11 @@ def _keep_error_text(fn, passthrough, ToolError, find_context_parameter=None):
 
     on_tool_loop = False
     if is_async_callable(fn):
-        on_tool_loop = (find_context_parameter is not None and find_context_parameter(fn) is None
-                        and not getattr(fn, SERVER_LOOP_MARKER, False))
+        on_tool_loop = (
+            find_context_parameter is not None
+            and find_context_parameter(fn) is None
+            and not getattr(fn, SERVER_LOOP_MARKER, False)
+        )
 
         @functools.wraps(fn)
         async def wrapper(*args, **kwargs):

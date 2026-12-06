@@ -25,6 +25,7 @@ A quick check before a commit, not CI: the whole set runs with scripts/ci-local.
 Standard library only; Python 3.10 or newer. Exit status 0, also when nothing is selected; 2 when git
 cannot name the change.
 """
+
 from __future__ import annotations
 
 import ast
@@ -47,11 +48,18 @@ def git(*args: str) -> str:
 def changed_files(base: str | None) -> tuple[str, list[str]]:
     """(the merge base's short name, the changed paths): commits since it, the working tree, new files."""
     if base is None:
-        base = "origin/main" if subprocess.run(["git", "-C", ROOT, "rev-parse", "-q", "--verify", "origin/main"],
-                                               capture_output=True, check=False).returncode == 0 else "main"
+        base = (
+            "origin/main"
+            if subprocess.run(
+                ["git", "-C", ROOT, "rev-parse", "-q", "--verify", "origin/main"], capture_output=True, check=False
+            ).returncode
+            == 0
+            else "main"
+        )
     point = git("merge-base", base, "HEAD").strip()
-    names = git("diff", "--name-only", "-z", point).split("\0") + \
-        git("ls-files", "-z", "--others", "--exclude-standard").split("\0")
+    names = git("diff", "--name-only", "-z", point).split("\0") + git(
+        "ls-files", "-z", "--others", "--exclude-standard"
+    ).split("\0")
     return f"{base} ({point[:10]})", sorted({n for n in names if n})
 
 
@@ -73,8 +81,11 @@ def loads(text: str, names: set[str]) -> set[str]:
             found.update(alias.name.split(".")[0] for alias in node.names)
         elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
             found.add(node.module.split(".")[0])
-        elif isinstance(node, ast.Call) and node.args and \
-                getattr(node.func, "attr", getattr(node.func, "id", "")) in ("import_module", "__import__"):
+        elif (
+            isinstance(node, ast.Call)
+            and node.args
+            and getattr(node.func, "attr", getattr(node.func, "id", "")) in ("import_module", "__import__")
+        ):
             first = node.args[0]
             if isinstance(first, ast.Constant) and isinstance(first.value, str):
                 found.add(first.value.split(".")[0])
@@ -95,8 +106,14 @@ def select(changed: list[str], sources: dict[str, str]) -> tuple[list[str], list
         module = path in sources or path in gone
         if module:
             name = os.path.basename(path)[:-3]
-            hit = {t for t in tests if name in direct[t] or named(f"test_{name}", os.path.basename(t)[:-3])
-                   or os.path.basename(t).startswith(f"test_{name}_") or named(f"{name}.py", sources[t])}
+            hit = {
+                t
+                for t in tests
+                if name in direct[t]
+                or named(f"test_{name}", os.path.basename(t)[:-3])
+                or os.path.basename(t).startswith(f"test_{name}_")
+                or named(f"{name}.py", sources[t])
+            }
         else:
             base, folder = os.path.basename(path), os.path.basename(os.path.dirname(path))
             hit = {t for t in tests if base in sources[t]}
@@ -104,8 +121,13 @@ def select(changed: list[str], sources: dict[str, str]) -> tuple[list[str], list
             if not hit and os.path.dirname(os.path.dirname(path)) and os.path.dirname(path) not in MODULES:
                 hit = {t for t in tests if named(folder, sources[t])}
         chosen |= hit
-        notes.append(f"{path}: {len(hit)} test module(s)" if hit else
-                     f"{path}: no test loads or names it" if module else f"{path}: no test names it")
+        notes.append(
+            f"{path}: {len(hit)} test module(s)"
+            if hit
+            else f"{path}: no test loads or names it"
+            if module
+            else f"{path}: no test names it"
+        )
     return sorted(chosen), notes
 
 

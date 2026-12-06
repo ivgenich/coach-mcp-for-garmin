@@ -72,9 +72,17 @@ ERROR_LOG_EVERY_S = 600.0
 
 # Variables that could add exporters or attributes past the allowlist, or print spans to the logs.
 # feature_config reports them (ERR_T*); setup() also refuses to start while any is set.
-REFUSED_ENV = ("OTEL_RESOURCE_ATTRIBUTES", "OTEL_SERVICE_NAME", "OTEL_TRACES_EXPORTER", "OTEL_METRICS_EXPORTER",
-               "OTEL_LOGS_EXPORTER", "OTEL_METRICS_EXEMPLAR_FILTER", "OTEL_TRACES_SAMPLER", "OTEL_TRACES_SAMPLER_ARG",
-               "OTEL_PROPAGATORS")
+REFUSED_ENV = (
+    "OTEL_RESOURCE_ATTRIBUTES",
+    "OTEL_SERVICE_NAME",
+    "OTEL_TRACES_EXPORTER",
+    "OTEL_METRICS_EXPORTER",
+    "OTEL_LOGS_EXPORTER",
+    "OTEL_METRICS_EXEMPLAR_FILTER",
+    "OTEL_TRACES_SAMPLER",
+    "OTEL_TRACES_SAMPLER_ARG",
+    "OTEL_PROPAGATORS",
+)
 REFUSED_ENV_PREFIXES = ("OTEL_PYTHON_",)
 HEADERS_ENV = "OTEL_EXPORTER_OTLP_HEADERS"
 # Every other OTEL_EXPORTER_OTLP_* variable is refused (feature_config.REFUSED_OTEL does the same): the OTLP
@@ -83,21 +91,53 @@ HEADERS_ENV = "OTEL_EXPORTER_OTLP_HEADERS"
 OTLP_ENV_PREFIX = "OTEL_EXPORTER_OTLP_"
 OTLP_ENV_ALLOWED = ("OTEL_EXPORTER_OTLP_ENDPOINT", HEADERS_ENV)
 # The per-signal header variables: take_headers removes them from the environment with the main one.
-SIGNAL_HEADERS_ENV = ("OTEL_EXPORTER_OTLP_TRACES_HEADERS", "OTEL_EXPORTER_OTLP_METRICS_HEADERS",
-                      "OTEL_EXPORTER_OTLP_LOGS_HEADERS")
+SIGNAL_HEADERS_ENV = (
+    "OTEL_EXPORTER_OTLP_TRACES_HEADERS",
+    "OTEL_EXPORTER_OTLP_METRICS_HEADERS",
+    "OTEL_EXPORTER_OTLP_LOGS_HEADERS",
+)
 
 
 # The Garmin API path families a "garmin GET <family>" span and garmin.endpoint_family may name
 # (launch.GARMIN_ENDPOINT_FAMILIES is the same list); anything else is "other".
-GARMIN_ENDPOINT_FAMILIES = frozenset((
-    "activity-service", "activitylist-service", "adhocchallenge-service", "badge-service",
-    "badgechallenge-service", "biometric-service", "bloodpressure-service", "calendar-service", "course-service",
-    "device-service", "download-service", "fitnessage-service", "fitnessstats-service", "gcs-golfcommunity",
-    "gear-service", "goal-service", "graphql-gateway", "hrv-service", "lifestylelogging-service",
-    "metrics-service", "mobile-gateway", "nutrition-service", "periodichealth-service", "personalrecord-service",
-    "sleep-service", "trainingplan-service", "upload-service", "userprofile-service", "userstats-service",
-    "usersummary-service", "web-gateway", "weight-service", "wellness-service", "workout-service",
-))
+GARMIN_ENDPOINT_FAMILIES = frozenset(
+    (
+        "activity-service",
+        "activitylist-service",
+        "adhocchallenge-service",
+        "badge-service",
+        "badgechallenge-service",
+        "biometric-service",
+        "bloodpressure-service",
+        "calendar-service",
+        "course-service",
+        "device-service",
+        "download-service",
+        "fitnessage-service",
+        "fitnessstats-service",
+        "gcs-golfcommunity",
+        "gear-service",
+        "goal-service",
+        "graphql-gateway",
+        "hrv-service",
+        "lifestylelogging-service",
+        "metrics-service",
+        "mobile-gateway",
+        "nutrition-service",
+        "periodichealth-service",
+        "personalrecord-service",
+        "sleep-service",
+        "trainingplan-service",
+        "upload-service",
+        "userprofile-service",
+        "userstats-service",
+        "usersummary-service",
+        "web-gateway",
+        "weight-service",
+        "wellness-service",
+        "workout-service",
+    )
+)
 
 
 def _refused(name) -> bool:
@@ -121,13 +161,31 @@ TOOL_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 _KNOWN_TOOLS: frozenset = frozenset()
 _KNOWN_LOCK = threading.Lock()
 
-MCP_METHODS = frozenset({
-    "initialize", "notifications/initialized", "notifications/cancelled", "notifications/progress",
-    "notifications/roots/list_changed", "ping", "server/discover", "tools/list", "tools/call",
-    "resources/list", "resources/templates/list", "resources/read", "resources/subscribe",
-    "resources/unsubscribe", "prompts/list", "prompts/get", "completion/complete", "logging/setLevel",
-    "sampling/createMessage", "elicitation/create", "roots/list",
-})
+MCP_METHODS = frozenset(
+    {
+        "initialize",
+        "notifications/initialized",
+        "notifications/cancelled",
+        "notifications/progress",
+        "notifications/roots/list_changed",
+        "ping",
+        "server/discover",
+        "tools/list",
+        "tools/call",
+        "resources/list",
+        "resources/templates/list",
+        "resources/read",
+        "resources/subscribe",
+        "resources/unsubscribe",
+        "prompts/list",
+        "prompts/get",
+        "completion/complete",
+        "logging/setLevel",
+        "sampling/createMessage",
+        "elicitation/create",
+        "roots/list",
+    }
+)
 JOB_KINDS = ("index_day", "build_week", "embed_doc", "sweep", "rebuild")
 CHANNELS = ("vector", "keyword", "numbers", "rerank")
 BYTES_BUCKETS = ((1024, "lt_1k"), (4096, "1k_4k"), (16384, "4k_16k"), (65536, "16k_64k"), (262144, "64k_256k"))
@@ -170,6 +228,7 @@ def _int(lo, hi):
         if isinstance(v, bool) or not isinstance(v, int):
             return _DROP
         return v if lo <= v <= hi else _DROP
+
     return check
 
 
@@ -178,6 +237,7 @@ def _float(lo, hi):
         if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
             return _DROP
         return float(v) if lo <= v <= hi else _DROP
+
     return check
 
 
@@ -231,6 +291,7 @@ def _json_numbers(keys):
             if isinstance(x, bool) or not isinstance(x, (int, float)) or not math.isfinite(x) or x < 0:
                 return _DROP
         return json.dumps({k: data[k] for k in sorted(data)}, separators=(",", ":"))
+
     return check
 
 
@@ -260,8 +321,9 @@ ALLOWED_ATTRS = {
     "coach.tool": _tool,
     "coach.error_group": _enum(*ERROR_GROUPS),
     "coach.mode": _enum("full", "key"),
-    "coach.outcome": _enum("ok", "error", "skipped", "missing", "timeout", "blocked", "retry", "done",
-                           "failed", "empty", "hit", "miss"),
+    "coach.outcome": _enum(
+        "ok", "error", "skipped", "missing", "timeout", "blocked", "retry", "done", "failed", "empty", "hit", "miss"
+    ),
     "coach.answer_bytes_bucket": _enum(*(name for _, name in BYTES_BUCKETS), BYTES_BUCKET_TOP),
     "coach.range_days": _int(0, 400),
     "coach.job.kind": _enum(*JOB_KINDS),
@@ -296,8 +358,18 @@ ALLOWED_ATTRS = {
     "coach.eval.passed": _bool,
     "coach.eval.cost_usd": _float(0, 1000),
     "coach.eval.run_id": _pattern(r"[A-Za-z0-9._-]{1,80}"),
-    "coach.eval.stop_reason": _enum("end_turn", "tool_use", "max_tokens", "refusal", "pause_turn", "stop_sequence",
-                                    "max_turns", "budget", "harness_error", "error"),
+    "coach.eval.stop_reason": _enum(
+        "end_turn",
+        "tool_use",
+        "max_tokens",
+        "refusal",
+        "pause_turn",
+        "stop_sequence",
+        "max_turns",
+        "budget",
+        "harness_error",
+        "error",
+    ),
     # Langfuse's OTLP mapping (eval traces only)
     "langfuse.observation.type": _enum("span", "generation", "tool", "agent", "evaluator"),
     "langfuse.observation.model.name": _pattern(MODEL_RE.pattern),
@@ -310,14 +382,26 @@ ALLOWED_ATTRS = {
 
 # Short keyword names for the common keys: span("x", caller="tool") == span("x", {"coach.caller": "tool"}).
 ALIASES = {
-    "caller": "coach.caller", "tool": "coach.tool", "error_group": "coach.error_group", "mode": "coach.mode",
-    "outcome": "coach.outcome", "answer_bytes_bucket": "coach.answer_bytes_bucket",
-    "range_days": "coach.range_days", "job_kind": "coach.job.kind", "job_status": "coach.job.status",
-    "job_attempt": "coach.job.attempt", "queue_wait_s": "coach.queue.wait_s",
-    "result_count": "coach.history.result_count", "channels": "coach.history.channels",
-    "lag_days": "coach.history.lag_days", "remote_parent": "coach.remote_parent", "error_ref": "coach.error.ref",
-    "source": "coach.source.name", "token_source": "coach.garmin.token_source",
-    "retry_after_401": "coach.garmin.retry_after_401", "endpoint_family": "garmin.endpoint_family",
+    "caller": "coach.caller",
+    "tool": "coach.tool",
+    "error_group": "coach.error_group",
+    "mode": "coach.mode",
+    "outcome": "coach.outcome",
+    "answer_bytes_bucket": "coach.answer_bytes_bucket",
+    "range_days": "coach.range_days",
+    "job_kind": "coach.job.kind",
+    "job_status": "coach.job.status",
+    "job_attempt": "coach.job.attempt",
+    "queue_wait_s": "coach.queue.wait_s",
+    "result_count": "coach.history.result_count",
+    "channels": "coach.history.channels",
+    "lag_days": "coach.history.lag_days",
+    "remote_parent": "coach.remote_parent",
+    "error_ref": "coach.error.ref",
+    "source": "coach.source.name",
+    "token_source": "coach.garmin.token_source",
+    "retry_after_401": "coach.garmin.retry_after_401",
+    "endpoint_family": "garmin.endpoint_family",
     "status_code": "http.response.status_code",
 }
 
@@ -357,7 +441,7 @@ def clean_span_name(name) -> str:
     if name in MCP_METHODS or _FIXED_NAME_RE.fullmatch(name):
         return name
     if name.startswith("MCP send "):
-        method, _, target = name[len("MCP send "):].partition(" ")
+        method, _, target = name[len("MCP send ") :].partition(" ")
         method = method if method in MCP_METHODS else "other"
         return f"MCP send {method}" + (f" {tool_label(target)}" if target and method == "tools/call" else "")
     head, _, rest = name.partition(" ")
@@ -402,6 +486,7 @@ def valid_traceparent(value) -> bool:
 
 
 # --- headers (secret) ----------------------------------------------------------------------------------
+
 
 def parse_headers(raw) -> dict:
     """OTEL_EXPORTER_OTLP_HEADERS ("k=v,k2=v2", values URL-encoded) as a dict; {} when empty or malformed.
@@ -477,6 +562,7 @@ def signal_url(endpoint, signal) -> str:
 
 # --- export-error log collapse (pure logging) ----------------------------------------------------------
 
+
 class CollapseExportErrors(logging.Filter):
     """On the "opentelemetry" loggers: swallow every record, and instead write one fixed WARNING per kind
     ("telemetry: export failed: http_401") on garmin_ext.telemetry at most once per `every` seconds. The
@@ -535,10 +621,15 @@ def _install_log_collapse() -> None:
     if _COLLAPSE is not None:
         return
     _COLLAPSE = CollapseExportErrors()
-    for name in ("opentelemetry", "opentelemetry.exporter", "opentelemetry.sdk",
-                 "opentelemetry.exporter.otlp.common.http", "opentelemetry.sdk._shared_internal",
-                 "opentelemetry.exporter.otlp.proto.http.trace_exporter",
-                 "opentelemetry.exporter.otlp.proto.http.metric_exporter"):
+    for name in (
+        "opentelemetry",
+        "opentelemetry.exporter",
+        "opentelemetry.sdk",
+        "opentelemetry.exporter.otlp.common.http",
+        "opentelemetry.sdk._shared_internal",
+        "opentelemetry.exporter.otlp.proto.http.trace_exporter",
+        "opentelemetry.exporter.otlp.proto.http.metric_exporter",
+    ):
         lg = logging.getLogger(name)
         lg.addFilter(_COLLAPSE)
     # Handlers on the root logger see records of child loggers whose own filters did not run for them
@@ -552,6 +643,7 @@ def _install_log_collapse() -> None:
 
 
 # --- state ---------------------------------------------------------------------------------------------
+
 
 class _State:
     def __init__(self):
@@ -592,28 +684,63 @@ TOKEN_BUCKETS = (100, 1000, 5000, 10000, 20000, 50000, 100000, 200000)
 # braces adds nothing: coach.tool.calls -> coach_tool_calls_total, coach.tool.duration ->
 # coach_tool_duration_seconds_bucket. docs/tracing.md lists them.
 METRICS = {
-    "coach.tool.calls": ("counter", "{call}", "Tool calls by outcome",
-                         ("coach.tool", "coach.outcome", "coach.error_group", "coach.mode"), None),
+    "coach.tool.calls": (
+        "counter",
+        "{call}",
+        "Tool calls by outcome",
+        ("coach.tool", "coach.outcome", "coach.error_group", "coach.mode"),
+        None,
+    ),
     "coach.tool.duration": ("histogram", "s", "Tool call duration", ("coach.tool", "coach.mode"), DURATION_BUCKETS),
     "coach.tool.answer.size": ("histogram", "By", "Tool answer size", ("coach.tool",), SIZE_BUCKETS),
-    "coach.garmin.requests": ("counter", "{request}", "Garmin calls by caller and outcome",
-                              ("coach.caller", "coach.outcome", "coach.error_group", "coach.mode"), None),
-    "coach.garmin.request.duration": ("histogram", "s", "Garmin call duration",
-                                      ("coach.caller", "coach.mode"), DURATION_BUCKETS),
-    "coach.garmin.cooldown.active": ("gauge", "{state}", "1 while the shared Garmin cooldown is on",
-                                     ("coach.error_group",), None),
+    "coach.garmin.requests": (
+        "counter",
+        "{request}",
+        "Garmin calls by caller and outcome",
+        ("coach.caller", "coach.outcome", "coach.error_group", "coach.mode"),
+        None,
+    ),
+    "coach.garmin.request.duration": (
+        "histogram",
+        "s",
+        "Garmin call duration",
+        ("coach.caller", "coach.mode"),
+        DURATION_BUCKETS,
+    ),
+    "coach.garmin.cooldown.active": (
+        "gauge",
+        "{state}",
+        "1 while the shared Garmin cooldown is on",
+        ("coach.error_group",),
+        None,
+    ),
     "coach.garmin.token": ("counter", "{lookup}", "Key-mode token source", ("coach.garmin.token_source",), None),
-    "coach.status.sources": ("counter", "{source}", "Status sources by outcome",
-                             ("coach.source.name", "coach.outcome"), None),
+    "coach.status.sources": (
+        "counter",
+        "{source}",
+        "Status sources by outcome",
+        ("coach.source.name", "coach.outcome"),
+        None,
+    ),
     "coach.history.lag_days": ("gauge", "d", "Days between yesterday and the newest indexed day", (), None),
-    "coach.history.searches": ("counter", "{search}", "History tool calls",
-                               ("coach.tool", "coach.outcome", "coach.history.channels"), None),
+    "coach.history.searches": (
+        "counter",
+        "{search}",
+        "History tool calls",
+        ("coach.tool", "coach.outcome", "coach.history.channels"),
+        None,
+    ),
     "coach.jobs": ("counter", "{job}", "Job state changes", ("coach.job.kind", "coach.job.status"), None),
     "coach.queue.depth": ("gauge", "{job}", "Jobs by status", ("coach.job.status",), None),
     "coach.queue.oldest_age": ("gauge", "s", "Age of the oldest queued job", (), None),
     "coach.queue.wait": ("histogram", "s", "Queue wait before a job starts", ("coach.job.kind",), WAIT_BUCKETS),
-    "gen_ai.client.token.usage": ("histogram", "{token}", "Tokens per model call (evals)",
-                                  ("gen_ai.token.type", "gen_ai.request.model"), TOKEN_BUCKETS),
+    "gen_ai.client.token.usage": (
+        "histogram",
+        "{token}",
+        "Tokens per model call (evals)",
+        ("gen_ai.token.type", "gen_ai.request.model"),
+        TOKEN_BUCKETS,
+    ),
     "coach.eval.cost": ("counter", "{USD}", "Eval spend", ("gen_ai.request.model", "coach.eval.variant"), None),
 }
 # metric-only key
@@ -668,6 +795,7 @@ def metric_gauge(name, value, *, attrs=None, **kw) -> None:
 
 
 # --- spans ---------------------------------------------------------------------------------------------
+
 
 class _NoopSpan:
     def set(self, attrs=None, **kw):
@@ -729,9 +857,14 @@ def span(name, attrs=None, *, parent=None, links=None, kind="internal", **kw):
         clean = clean_attrs(_expand(attrs, kw))
         ctx = _parent_context(parent) if valid_traceparent(parent) else None
         cm = _S.tracer.start_as_current_span(
-            name, context=ctx, kind=getattr(trace.SpanKind, (kind if kind in _KINDS else "internal").upper()),
-            attributes=clean, links=[lk for lk in (links or ()) if lk is not None],
-            record_exception=False, set_status_on_exception=False)
+            name,
+            context=ctx,
+            kind=getattr(trace.SpanKind, (kind if kind in _KINDS else "internal").upper()),
+            attributes=clean,
+            links=[lk for lk in (links or ()) if lk is not None],
+            record_exception=False,
+            set_status_on_exception=False,
+        )
         otel_span = cm.__enter__()
     except ValueError:
         if STRICT:
@@ -799,18 +932,27 @@ def bind_context(fn):
 
     def run(*a, **k):
         return ctx.run(fn, *a, **k)
+
     return run
 
 
 # --- SDK parts (imported only when on) -------------------------------------------------------------------
+
 
 def _sdk_classes():
     """Classes built on SDK base classes; defined lazily so the module imports without the SDK."""
     from opentelemetry.context import Context
     from opentelemetry.propagators.textmap import TextMapPropagator
     from opentelemetry.sdk.metrics.export import (
-        Gauge, Histogram, Metric, MetricExporter, MetricExportResult, MetricsData, ResourceMetrics,
-        ScopeMetrics, Sum,
+        Gauge,
+        Histogram,
+        Metric,
+        MetricExporter,
+        MetricExportResult,
+        MetricsData,
+        ResourceMetrics,
+        ScopeMetrics,
+        Sum,
     )
     from opentelemetry.sdk.trace import ReadableSpan, SpanProcessor
     from opentelemetry.sdk.trace.export import SpanExporter, SpanExportResult
@@ -833,11 +975,19 @@ def _sdk_classes():
             if "gen_ai.tool.name" in attrs:
                 attrs["gen_ai.tool.name"] = tool_label(attrs["gen_ai.tool.name"])
             return ReadableSpan(
-                name=clean_span_name(s.name), context=s.context, parent=s.parent, resource=resource,
-                attributes=_clean_quiet(attrs), events=(),
-                links=tuple(Link(lk.context) for lk in (s.links or ())), kind=s.kind,
-                status=Status(s.status.status_code), start_time=s.start_time, end_time=s.end_time,
-                instrumentation_scope=scope_of(s.instrumentation_scope))
+                name=clean_span_name(s.name),
+                context=s.context,
+                parent=s.parent,
+                resource=resource,
+                attributes=_clean_quiet(attrs),
+                events=(),
+                links=tuple(Link(lk.context) for lk in (s.links or ())),
+                kind=s.kind,
+                status=Status(s.status.status_code),
+                start_time=s.start_time,
+                end_time=s.end_time,
+                instrumentation_scope=scope_of(s.instrumentation_scope),
+            )
 
         def export(self, spans):
             try:
@@ -857,8 +1007,10 @@ def _sdk_classes():
         """Keeps only METRICS names; drops a data point whose attributes fail its allowlist; no exemplars."""
 
         def __init__(self, inner, resource):
-            super().__init__(preferred_temporality=getattr(inner, "_preferred_temporality", None),
-                             preferred_aggregation=getattr(inner, "_preferred_aggregation", None))
+            super().__init__(
+                preferred_temporality=getattr(inner, "_preferred_temporality", None),
+                preferred_aggregation=getattr(inner, "_preferred_aggregation", None),
+            )
             self.inner, self.resource = inner, resource
 
         def rebuild(self, data):
@@ -971,8 +1123,9 @@ def _install_global(trace) -> None:
             return self._real().start_as_current_span(*a, **k)
 
     class Provider(trace.TracerProvider):
-        def get_tracer(self, instrumenting_module_name, instrumenting_library_version=None, schema_url=None,
-                       attributes=None):
+        def get_tracer(
+            self, instrumenting_module_name, instrumenting_library_version=None, schema_url=None, attributes=None
+        ):
             return Forwarding((instrumenting_module_name, instrumenting_library_version))
 
     trace.set_tracer_provider(Provider())
@@ -1000,16 +1153,27 @@ def _resource(role, environment):
     except ImportError:
         ver = "0.0.0"
     mode = os.environ.get("GARMIN_AUTH")
-    raw = {"service.name": SERVICE_NAME, "service.version": ver, "deployment.environment.name": environment,
-           "coach.role": role}
+    raw = {
+        "service.name": SERVICE_NAME,
+        "service.version": ver,
+        "deployment.environment.name": environment,
+        "coach.role": role,
+    }
     if mode in ("full", "key"):
         raw["coach.mode"] = mode
     return Resource(_clean_quiet(raw, RESOURCE_ATTRS))  # the constructor reads no OTEL_* variable
 
 
-def start(span_exporters, metric_exporters=(), *, role="app", environment="production",
-          schedule_delay_ms=SCHEDULE_DELAY_MS, metric_interval_ms=METRIC_INTERVAL_MS,
-          set_global=True) -> bool:
+def start(
+    span_exporters,
+    metric_exporters=(),
+    *,
+    role="app",
+    environment="production",
+    schedule_delay_ms=SCHEDULE_DELAY_MS,
+    metric_interval_ms=METRIC_INTERVAL_MS,
+    set_global=True,
+) -> bool:
     """Turn telemetry on with these SDK exporters (each wrapped in the export filter). setup() calls it with
     the OTLP exporters; evals/tracing.py and the tests call it with theirs. True when on."""
     with _S.lock:
@@ -1028,27 +1192,49 @@ def start(span_exporters, metric_exporters=(), *, role="app", environment="produ
         span_filter, metric_filter, ignore_inbound, marker = _sdk_classes()
         resource = _resource(role, environment)
         noop_meter = NoOpMeterProvider()
-        tp = TracerProvider(sampler=ALWAYS_ON, resource=resource, shutdown_on_exit=False,
-                            span_limits=SpanLimits(max_attributes=32, max_events=0, max_links=8,
-                                                   max_attribute_length=256),
-                            meter_provider=noop_meter)
+        tp = TracerProvider(
+            sampler=ALWAYS_ON,
+            resource=resource,
+            shutdown_on_exit=False,
+            span_limits=SpanLimits(max_attributes=32, max_events=0, max_links=8, max_attribute_length=256),
+            meter_provider=noop_meter,
+        )
         tp.add_span_processor(marker())
         for exp in span_exporters:
-            tp.add_span_processor(BatchSpanProcessor(
-                span_filter(exp, resource), max_queue_size=QUEUE_SIZE, schedule_delay_millis=schedule_delay_ms,
-                max_export_batch_size=BATCH_SIZE, export_timeout_millis=EXPORT_TIMEOUT_S * 1000,
-                meter_provider=noop_meter))
-        readers = [PeriodicExportingMetricReader(metric_filter(exp, resource), export_interval_millis=metric_interval_ms,
-                                                 export_timeout_millis=10000) for exp in metric_exporters]
-        views = [View(instrument_name=name, aggregation=ExplicitBucketHistogramAggregation(spec[4]))
-                 for name, spec in METRICS.items() if spec[0] == "histogram"]
-        mp = MeterProvider(metric_readers=readers, resource=resource, exemplar_filter=AlwaysOffExemplarFilter(),
-                           shutdown_on_exit=False, views=views)
+            tp.add_span_processor(
+                BatchSpanProcessor(
+                    span_filter(exp, resource),
+                    max_queue_size=QUEUE_SIZE,
+                    schedule_delay_millis=schedule_delay_ms,
+                    max_export_batch_size=BATCH_SIZE,
+                    export_timeout_millis=EXPORT_TIMEOUT_S * 1000,
+                    meter_provider=noop_meter,
+                )
+            )
+        readers = [
+            PeriodicExportingMetricReader(
+                metric_filter(exp, resource), export_interval_millis=metric_interval_ms, export_timeout_millis=10000
+            )
+            for exp in metric_exporters
+        ]
+        views = [
+            View(instrument_name=name, aggregation=ExplicitBucketHistogramAggregation(spec[4]))
+            for name, spec in METRICS.items()
+            if spec[0] == "histogram"
+        ]
+        mp = MeterProvider(
+            metric_readers=readers,
+            resource=resource,
+            exemplar_filter=AlwaysOffExemplarFilter(),
+            shutdown_on_exit=False,
+            views=views,
+        )
         meter = mp.get_meter(SCOPE_NAME)
         instruments = {}
         for name, (kind, unit, desc, _, _) in METRICS.items():
-            make = {"counter": meter.create_counter, "histogram": meter.create_histogram,
-                    "gauge": meter.create_gauge}[kind]
+            make = {"counter": meter.create_counter, "histogram": meter.create_histogram, "gauge": meter.create_gauge}[
+                kind
+            ]
             instruments[name] = make(name, unit=unit, description=desc)
         if set_global:
             _install_global(trace)  # the mcp SDK's spans use the global provider
@@ -1087,10 +1273,12 @@ def setup(cfg, environ=None) -> None:
         from opentelemetry.metrics import NoOpMeterProvider
 
         noop = NoOpMeterProvider()
-        spans = OTLPSpanExporter(endpoint=signal_url(endpoint, "traces"), headers=headers, timeout=EXPORT_TIMEOUT_S,
-                                 meter_provider=noop)
-        metrics = OTLPMetricExporter(endpoint=signal_url(endpoint, "metrics"), headers=headers,
-                                     timeout=EXPORT_TIMEOUT_S, meter_provider=noop)
+        spans = OTLPSpanExporter(
+            endpoint=signal_url(endpoint, "traces"), headers=headers, timeout=EXPORT_TIMEOUT_S, meter_provider=noop
+        )
+        metrics = OTLPMetricExporter(
+            endpoint=signal_url(endpoint, "metrics"), headers=headers, timeout=EXPORT_TIMEOUT_S, meter_provider=noop
+        )
         role = getattr(cfg, "role", "app")
         start([spans], [metrics], role=role if role in ("app", "worker", "enqueue") else "app")
         log.info("telemetry: on (OTLP/HTTP)")
@@ -1110,10 +1298,14 @@ def shutdown(cap_s=SHUTDOWN_CAP_S) -> None:
         return
 
     def stop():
-        for fn in (lambda: tp.force_flush(int(cap_s * 1000)), tp.shutdown,
-                   lambda: mp.shutdown(timeout_millis=cap_s * 1000)):
+        for fn in (
+            lambda: tp.force_flush(int(cap_s * 1000)),
+            tp.shutdown,
+            lambda: mp.shutdown(timeout_millis=cap_s * 1000),
+        ):
             with contextlib.suppress(Exception):
                 fn()
+
     t = threading.Thread(target=stop, name="telemetry-shutdown", daemon=True)
     t.start()
     t.join(cap_s)
@@ -1131,10 +1323,27 @@ def selfcheck() -> list[str]:
         from opentelemetry.sdk.trace import ReadableSpan
         from opentelemetry.sdk.trace.export import BatchSpanProcessor
 
-        for cls, params in ((ReadableSpan, ("name", "context", "parent", "resource", "attributes", "events", "links",
-                                            "kind", "status", "start_time", "end_time", "instrumentation_scope")),
-                            (OTLPSpanExporter, ("endpoint", "headers", "timeout", "meter_provider")),
-                            (BatchSpanProcessor, ("max_queue_size", "export_timeout_millis", "meter_provider"))):
+        for cls, params in (
+            (
+                ReadableSpan,
+                (
+                    "name",
+                    "context",
+                    "parent",
+                    "resource",
+                    "attributes",
+                    "events",
+                    "links",
+                    "kind",
+                    "status",
+                    "start_time",
+                    "end_time",
+                    "instrumentation_scope",
+                ),
+            ),
+            (OTLPSpanExporter, ("endpoint", "headers", "timeout", "meter_provider")),
+            (BatchSpanProcessor, ("max_queue_size", "export_timeout_millis", "meter_provider")),
+        ):
             have = inspect.signature(cls.__init__).parameters
             missing = [p for p in params if p not in have]
             if missing:

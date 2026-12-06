@@ -54,8 +54,14 @@ class Bundle(unittest.TestCase):
             with zipfile.ZipFile(zpath) as z:
                 z.extractall(run_dir)
             env = {k: v for k, v in os.environ.items() if not k.startswith("PYTHON")}
-            out = subprocess.run([sys.executable, "-I", "-S", "-c", PROBE], cwd=run_dir, env=env,
-                                 capture_output=True, text=True, timeout=300)
+            out = subprocess.run(
+                [sys.executable, "-I", "-S", "-c", PROBE],
+                cwd=run_dir,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=300,
+            )
             self.assertEqual(out.returncode, 0, out.stderr[-2000:])
             self.assertIn("bundle ok", out.stdout)
 

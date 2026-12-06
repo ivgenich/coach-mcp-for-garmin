@@ -38,8 +38,7 @@ import auth_store
 import garmin_guard
 import setup_garmin
 import setup_keys
-from test_setup_garmin import (FakeClock, GarminConnectAuthenticationError, Logs, World,
-                               secret_forms)
+from test_setup_garmin import FakeClock, GarminConnectAuthenticationError, Logs, World, secret_forms
 
 
 def _mcp_major():
@@ -61,8 +60,7 @@ if HAVE_MCP2:  # the pages need Starlette and the SDK; the standard-library leg 
 PUBLIC = "https://coach.example.com"
 LOCAL = "http://localhost:8080"
 FORM = "application/x-www-form-urlencoded"
-SETUP_CSP = ("default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; "
-             "form-action 'self'")
+SETUP_CSP = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
 PAGE_HEADERS = {
     "cache-control": "no-store",
     "pragma": "no-cache",
@@ -90,7 +88,7 @@ class FakeRestarter:
     def __init__(self):
         self.how = "manual"
         self.calls = []
-        self.pending = False        # the dashboard as a fresh process shows it; the Restarting test sets it
+        self.pending = False  # the dashboard as a fresh process shows it; the Restarting test sets it
 
     def after_login(self):
         self.calls.append("login")
@@ -153,17 +151,28 @@ class PageCase(unittest.TestCase):
             raise self.probe_error
 
     def build(self, owner_secret=None):
-        config = auth_config.AuthConfig(public_url=self.public, owner_secret=owner_secret or self.owner_secret,
-                                        db_path=self.db_path)
+        config = auth_config.AuthConfig(
+            public_url=self.public, owner_secret=owner_secret or self.owner_secret, db_path=self.db_path
+        )
         auth = owner_auth.build(config, clock=self.clock)
         self.addCleanup(auth.provider.store.close)
         page = setup_page.build(
-            config, auth.provider.store, mode=self.mode, token_path=self.tokens, make_client=self.world.make,
-            refresh_lock=self.world.refresh_lock, key_from_env=self.key_from_env, probe_key=self.probe,
-            key_ok=lambda key: key.startswith("gk_") and len(key) >= 20, key_cache=os.path.join(self.tmp, "t.json"),
-            login_state=lambda: "failed", restarter=self.restarter, clock=self.clock)
+            config,
+            auth.provider.store,
+            mode=self.mode,
+            token_path=self.tokens,
+            make_client=self.world.make,
+            refresh_lock=self.world.refresh_lock,
+            key_from_env=self.key_from_env,
+            probe_key=self.probe,
+            key_ok=lambda key: key.startswith("gk_") and len(key) >= 20,
+            key_cache=os.path.join(self.tmp, "t.json"),
+            login_state=lambda: "failed",
+            restarter=self.restarter,
+            clock=self.clock,
+        )
         if page.login is not None:
-            self.addCleanup(page.login.cancel)      # a waiting login's timer thread ends with the test
+            self.addCleanup(page.login.cancel)  # a waiting login's timer thread ends with the test
         return auth, page
 
     def new_client(self, auth=None, page=None):
@@ -189,8 +198,11 @@ class PageCase(unittest.TestCase):
         response = client.request(method, path, headers=sent, content=body)
         # What the browser got, for the leak checks: the body and every header but Set-Cookie (the one place
         # a session id is meant to travel).
-        self.bodies.append(response.text + "\n" + "\n".join(f"{k}: {v}" for k, v in response.headers.items()
-                                                            if k.lower() != "set-cookie"))
+        self.bodies.append(
+            response.text
+            + "\n"
+            + "\n".join(f"{k}: {v}" for k, v in response.headers.items() if k.lower() != "set-cookie")
+        )
         return response
 
     def get(self, path, cookie=None, **kwargs):
@@ -204,8 +216,7 @@ class PageCase(unittest.TestCase):
         response = self.post("/setup/signin", {"username": "owner", "secret": secret or self.owner_secret}, **kwargs)
         self.assertEqual(response.status_code, 303, response.status_code)
         self.assertEqual(response.headers["location"], "/setup")
-        (value,) = re.findall(re.escape(self.page.cookie_name) + r"=([A-Za-z0-9_-]+);",
-                              response.headers["set-cookie"])
+        (value,) = re.findall(re.escape(self.page.cookie_name) + r"=([A-Za-z0-9_-]+);", response.headers["set-cookie"])
         return value
 
     def csrf(self, cookie):
@@ -215,8 +226,9 @@ class PageCase(unittest.TestCase):
         return {"csrf": self.csrf(cookie), **fields}
 
     def garmin(self, cookie, **extra):
-        return self.post("/setup/garmin", self.form(cookie, garmin_email=self.email, garmin_password=self.password,
-                                                    **extra), cookie)
+        return self.post(
+            "/setup/garmin", self.form(cookie, garmin_email=self.email, garmin_password=self.password, **extra), cookie
+        )
 
     def garmin_calls(self):
         return [call[0] for call in self.world.calls if call[0] != "make"]
@@ -232,8 +244,16 @@ class PageCase(unittest.TestCase):
         """No log line and no answer (body or header) holds a secret of this test, in any spelling."""
         logged = self.logs.text()
         answered = "\n".join(self.bodies)
-        for value in (self.owner_secret, self.email, self.password, self.code, self.key, self.world.state_marker,
-                      self.world.token, *more):
+        for value in (
+            self.owner_secret,
+            self.email,
+            self.password,
+            self.code,
+            self.key,
+            self.world.state_marker,
+            self.world.token,
+            *more,
+        ):
             for form in secret_forms(value):
                 self.assertNotIn(form, logged)
                 self.assertNotIn(form, answered)
@@ -282,8 +302,11 @@ class SignIn(PageCase):
         response = self.post("/setup/signin", {"username": "owner", "secret": self.owner_secret})
         self.assertEqual((response.status_code, response.headers["location"]), (303, "/setup"))
         cookie = response.headers["set-cookie"]
-        match = re.fullmatch(r"__Host-coach_setup=([A-Za-z0-9_-]{43}); Path=/; Max-Age=1800; HttpOnly; "
-                             r"SameSite=Strict; Secure", cookie)
+        match = re.fullmatch(
+            r"__Host-coach_setup=([A-Za-z0-9_-]{43}); Path=/; Max-Age=1800; HttpOnly; "
+            r"SameSite=Strict; Secure",
+            cookie,
+        )
         self.assertIsNotNone(match, "cookie flags")
         self.assertEqual(response.headers["strict-transport-security"], "max-age=31536000")
         self.assertEqual(response.headers["cache-control"], "no-store")
@@ -304,10 +327,18 @@ class SignIn(PageCase):
 
     def test_fetch_metadata_and_origin_on_the_sign_in(self):
         good = {"username": "owner", "secret": self.owner_secret}
-        refused = ({"Sec-Fetch-Site": "cross-site"}, {"Sec-Fetch-Site": "same-site"}, {"Sec-Fetch-Site": "none"},
-                   {"Sec-Fetch-Site": "cross-site", "Origin": PUBLIC}, {}, {"Origin": "null"},
-                   {"Origin": "https://evil.example.com"}, {"Origin": "http://coach.example.com"},
-                   {"Origin": PUBLIC + ":8443"}, {"Origin": "https://sub.coach.example.com"})
+        refused = (
+            {"Sec-Fetch-Site": "cross-site"},
+            {"Sec-Fetch-Site": "same-site"},
+            {"Sec-Fetch-Site": "none"},
+            {"Sec-Fetch-Site": "cross-site", "Origin": PUBLIC},
+            {},
+            {"Origin": "null"},
+            {"Origin": "https://evil.example.com"},
+            {"Origin": "http://coach.example.com"},
+            {"Origin": PUBLIC + ":8443"},
+            {"Origin": "https://sub.coach.example.com"},
+        )
         for headers in refused:
             with self.subTest(headers=headers):
                 response = self.post("/setup/signin", good, headers=headers)
@@ -322,11 +353,11 @@ class SignIn(PageCase):
         ok = urlencode({"username": "owner", "secret": self.owner_secret})
         big = self.send("POST", "/setup/signin", headers=SAME_ORIGIN, body=ok + "&pad=" + "x" * 8200)
         self.assertEqual(big.status_code, 413)
-        json_post = self.send("POST", "/setup/signin", body=ok,
-                              headers={**SAME_ORIGIN, "Content-Type": "application/json"})
+        json_post = self.send(
+            "POST", "/setup/signin", body=ok, headers={**SAME_ORIGIN, "Content-Type": "application/json"}
+        )
         self.assertEqual(json_post.status_code, 400)
-        many = self.send("POST", "/setup/signin", headers=SAME_ORIGIN,
-                         body=ok + "".join(f"&f{i}=1" for i in range(10)))
+        many = self.send("POST", "/setup/signin", headers=SAME_ORIGIN, body=ok + "".join(f"&f{i}=1" for i in range(10)))
         self.assertEqual(many.status_code, 400)
         self.assertEqual(self.store.list_setup_sessions(), [])
 
@@ -342,7 +373,7 @@ class SignIn(PageCase):
     def test_a_session_ends_30_minutes_after_sign_in_and_is_never_extended(self):
         cookie = self.sign_in()
         self.clock.advance(1799)
-        self.assertIn("Sign out everywhere", self.get("/setup", cookie).text)     # using it does not extend it
+        self.assertIn("Sign out everywhere", self.get("/setup", cookie).text)  # using it does not extend it
         self.clock.advance(1)
         self.assertIn('action="/setup/signin"', self.get("/setup", cookie).text)
         self.assertEqual(self.post("/setup/cancel", self.form(cookie), cookie).status_code, 403)
@@ -366,8 +397,7 @@ class SignIn(PageCase):
         first = self.sign_in()
         second = self.sign_in(cookie=first)
         self.assertNotEqual(first, second)
-        self.assertEqual([row["id_hash"] for row in self.store.list_setup_sessions()],
-                         [auth_store.hash_secret(second)])
+        self.assertEqual([row["id_hash"] for row in self.store.list_setup_sessions()], [auth_store.hash_secret(second)])
 
     def test_a_changed_owner_secret_ends_every_session(self):
         cookie = self.sign_in()
@@ -384,12 +414,14 @@ class SignIn(PageCase):
         for _ in range(3):
             self.post("/setup/signin", {"secret": "nope"})
         cookie = self.sign_in()
-        self.assertIn("Wrong owner secrets typed on this page in the last hour: 3, from 1 address.",
-                      self.get("/setup", cookie).text)
+        self.assertIn(
+            "Wrong owner secrets typed on this page in the last hour: 3, from 1 address.",
+            self.get("/setup", cookie).text,
+        )
         self.clock.advance(3600)
         with mock.patch.object(setup_page.log, "warning") as warning:
             self.get("/setup")
-        warning.assert_not_called()          # nothing in the last hour: no summary
+        warning.assert_not_called()  # nothing in the last hour: no summary
 
 
 class LoopbackHttp(PageCase):
@@ -398,12 +430,18 @@ class LoopbackHttp(PageCase):
     def test_a_local_run_gets_a_plain_cookie_and_no_hsts(self):
         response = self.post("/setup/signin", {"secret": self.owner_secret})
         self.assertEqual(response.status_code, 303)
-        self.assertRegex(response.headers["set-cookie"],
-                         r"^coach_setup=[A-Za-z0-9_-]{43}; Path=/; Max-Age=1800; HttpOnly; SameSite=Strict$")
+        self.assertRegex(
+            response.headers["set-cookie"],
+            r"^coach_setup=[A-Za-z0-9_-]{43}; Path=/; Max-Age=1800; HttpOnly; SameSite=Strict$",
+        )
         self.assertNotIn("strict-transport-security", response.headers)
         self.assertNotIn("strict-transport-security", self.get("/setup").headers)
-        self.assertEqual(self.post("/setup/signin", {"secret": self.owner_secret},
-                                   headers={"Origin": "http://localhost:8081"}).status_code, 403)
+        self.assertEqual(
+            self.post(
+                "/setup/signin", {"secret": self.owner_secret}, headers={"Origin": "http://localhost:8081"}
+            ).status_code,
+            403,
+        )
 
 
 class PostChecks(PageCase):
@@ -427,12 +465,18 @@ class PostChecks(PageCase):
                     self.assertEqual(response.status_code, 403)
                     self.assertIn("is refused", response.text)
         self.assertEqual(self.world.calls, [])
-        self.assertEqual(len(self.store.list_setup_sessions()), 2)       # nobody was signed out
+        self.assertEqual(len(self.store.list_setup_sessions()), 2)  # nobody was signed out
 
     def test_a_valid_token_from_another_site_is_still_refused(self):
         cookie = self.sign_in()
-        for headers in ({"Sec-Fetch-Site": "cross-site"}, {"Sec-Fetch-Site": "same-site"},
-                        {"Sec-Fetch-Site": "none"}, {}, {"Origin": "null"}, {"Origin": "https://evil.example.com"}):
+        for headers in (
+            {"Sec-Fetch-Site": "cross-site"},
+            {"Sec-Fetch-Site": "same-site"},
+            {"Sec-Fetch-Site": "none"},
+            {},
+            {"Origin": "null"},
+            {"Origin": "https://evil.example.com"},
+        ):
             for path in POST_PATHS[1:]:
                 with self.subTest(headers=headers, path=path):
                     response = self.post(path, self.form(cookie), cookie, headers=headers)
@@ -479,8 +523,14 @@ class OtherRoutesIgnoreTheCookie(PageCase):
     def test_mcp_and_consent_do_not_take_a_setup_session(self):
         cookie = self.sign_in()
         with self.new_client() as client:
-            mcp = self.send("POST", "/mcp", cookie=cookie, client=client, body="{}",
-                            headers={"Content-Type": "application/json", "Accept": "application/json"})
+            mcp = self.send(
+                "POST",
+                "/mcp",
+                cookie=cookie,
+                client=client,
+                body="{}",
+                headers={"Content-Type": "application/json", "Accept": "application/json"},
+            )
         self.assertEqual(mcp.status_code, 401)
         consent = self.get("/consent", cookie)
         self.assertEqual(consent.status_code, 400)
@@ -489,13 +539,17 @@ class OtherRoutesIgnoreTheCookie(PageCase):
     def test_each_page_refuses_the_other_pages_form(self):
         cookie = self.sign_in()
         # The setup sign-in form (and a setup session) posted to /consent approves nothing.
-        consent = self.post("/consent", {"username": "owner", "secret": self.owner_secret, "action": "approve",
-                                         "csrf": self.csrf(cookie)}, cookie)
+        consent = self.post(
+            "/consent",
+            {"username": "owner", "secret": self.owner_secret, "action": "approve", "csrf": self.csrf(cookie)},
+            cookie,
+        )
         self.assertEqual(consent.status_code, 400)
         self.assertIn("expired or was already used", consent.text)
         # The consent form's fields posted to a setup route do nothing without the session's token.
-        setup = self.post("/setup/garmin", {"req": "x", "username": "owner", "secret": self.owner_secret,
-                                            "action": "approve"}, cookie)
+        setup = self.post(
+            "/setup/garmin", {"req": "x", "username": "owner", "secret": self.owner_secret, "action": "approve"}, cookie
+        )
         self.assertEqual(setup.status_code, 403)
         self.assertEqual(self.world.calls, [])
         # The consent page has no form-action; the setup page pins it to this server.
@@ -516,8 +570,9 @@ class GarminLoginFromThePage(PageCase):
         path = os.path.join(self.tokens, garmin_guard.TOKEN_FILE_NAME)
         self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o600)
         self.assertEqual(self.restarter.calls, ["login"])
-        self.assertEqual(self.world.calls, [("make", self.email, self.password),
-                                            ("login", self.email, self.password, True)])
+        self.assertEqual(
+            self.world.calls, [("make", self.email, self.password), ("login", self.email, self.password, True)]
+        )
         done = self.get("/setup/done", cookie)
         self.assertEqual(done.status_code, 200)
         self.assertIn('<meta http-equiv="refresh" content="8;url=/setup">', done.text)
@@ -532,8 +587,8 @@ class GarminLoginFromThePage(PageCase):
         self.assertIn('name="mfa_code" autocomplete="one-time-code" inputmode="numeric"', response.text)
         self.assertIn('action="/setup/cancel"', response.text)
         self.assertNotIn("garmin_password", response.text)
-        self.assertEqual(sorted(os.listdir(self.tmp)), ["auth.sqlite"])      # nothing on disk between the steps
-        self.assertIn('name="mfa_code"', self.get("/setup", cookie).text)    # a reload keeps the code form
+        self.assertEqual(sorted(os.listdir(self.tmp)), ["auth.sqlite"])  # nothing on disk between the steps
+        self.assertIn('name="mfa_code"', self.get("/setup", cookie).text)  # a reload keeps the code form
         other = self.sign_in()
         self.assertNotIn('name="mfa_code"', self.get("/setup", other).text)
         self.assertEqual(self.post("/setup/mfa", self.form(other, mfa_code=self.code), other).status_code, 400)
@@ -566,9 +621,11 @@ class GarminLoginFromThePage(PageCase):
             self.assertIn("needs the owner secret again", response.text)
         self.assertEqual(self.world.calls, [])
         self.assertEqual(self.store.setup_attempt_times(setup_garmin.KIND_LOGIN, 0), [])
-        self.assertEqual([r.getMessage() for r in self.logs.records if r.levelno == logging.WARNING],
-                         ["setup: step-up refused from testclient"] * 3)
-        self.assertIn("Sign out everywhere", self.get("/setup", cookie).text)       # the session stays
+        self.assertEqual(
+            [r.getMessage() for r in self.logs.records if r.levelno == logging.WARNING],
+            ["setup: step-up refused from testclient"] * 3,
+        )
+        self.assertIn("Sign out everywhere", self.get("/setup", cookie).text)  # the session stays
         with open(path, encoding="utf-8") as handle:
             self.assertEqual(handle.read(), "old tokens")
         response = self.garmin(cookie, owner_secret=self.owner_secret)
@@ -592,12 +649,14 @@ class GarminLoginFromThePage(PageCase):
 
     def test_the_owner_secret_typed_as_the_garmin_password_never_reaches_garmin(self):
         cookie = self.sign_in()
-        response = self.post("/setup/garmin", self.form(cookie, garmin_email=self.email,
-                                                        garmin_password=self.owner_secret), cookie)
+        response = self.post(
+            "/setup/garmin", self.form(cookie, garmin_email=self.email, garmin_password=self.owner_secret), cookie
+        )
         self.assertEqual(response.status_code, 400)
         self.assertIn("This looks like the owner secret, not your Garmin password.", response.text)
-        response = self.post("/setup/garmin", self.form(cookie, garmin_email="owner",
-                                                        garmin_password=self.password), cookie)
+        response = self.post(
+            "/setup/garmin", self.form(cookie, garmin_email="owner", garmin_password=self.password), cookie
+        )
         self.assertEqual(response.status_code, 400)
         self.assertEqual(self.world.calls, [])
         self.assertEqual(self.store.setup_attempt_times(setup_garmin.KIND_LOGIN, 0), [])
@@ -624,7 +683,7 @@ class GarminLoginFromThePage(PageCase):
         self.assertNotIn('name="garmin_password"', dashboard)
         busy = self.garmin(cookie)
         self.assertEqual((busy.status_code, busy.headers["location"]), (303, "/setup"))
-        self.assertEqual(self.garmin_calls(), ["login"])            # no second Garmin call
+        self.assertEqual(self.garmin_calls(), ["login"])  # no second Garmin call
         self.world.gate.set()
         for _ in range(200):
             if not self.page.login.running():
@@ -666,7 +725,7 @@ class GarminLoginFromThePage(PageCase):
         self.assertIn('<meta http-equiv="refresh" content="5;url=/setup">', page)
         self.assertNotIn("<form", page)
         self.assertNotIn("Log in again", page)
-        self.page.login_state = lambda: "ready"     # the new process would not be pending; a ready one is done
+        self.page.login_state = lambda: "ready"  # the new process would not be pending; a ready one is done
         self.assertIn("Garmin login", self.get("/setup", cookie).text)
         self.restarter.how = "self"
         self.page.login_state = lambda: "failed"
@@ -764,15 +823,14 @@ class KeyMode(PageCase):
         closed = self.store_key(cookie)
         self.assertEqual(closed.status_code, 429)
         self.assertIn("Garmin is limiting logins for this account.", closed.text)
-        self.assertEqual(len(self.store.setup_attempt_times(setup_garmin.KIND_LOGIN, 0,
-                                                            setup_garmin.OUT_RATE_LIMITED)), 1)
+        self.assertEqual(
+            len(self.store.setup_attempt_times(setup_garmin.KIND_LOGIN, 0, setup_garmin.OUT_RATE_LIMITED)), 1
+        )
         self.assertEqual(events, ["rate_limit"])
-        self.assertIn("WARNING setup: Garmin rate limit at the key check; page logins closed until",
-                      self.logs.text())
+        self.assertIn("WARNING setup: Garmin rate limit at the key check; page logins closed until", self.logs.text())
         self.assertEqual((len(self.probed), self.store_key(cookie).status_code), (6, 429))
-        self.assertEqual(len(self.probed), 6)                       # the stop holds: no second check
-        self.assertIn("The last key check from this page: Garmin is limiting logins",
-                      self.get("/setup", cookie).text)
+        self.assertEqual(len(self.probed), 6)  # the stop holds: no second check
+        self.assertIn("The last key check from this page: Garmin is limiting logins", self.get("/setup", cookie).text)
 
     def test_a_key_check_that_outlives_the_request_shows_on_the_dashboard(self):
         gate, started = threading.Event(), threading.Event()
@@ -802,7 +860,7 @@ class KeyMode(PageCase):
                 break
             threading.Event().wait(0.01)
         self.assertFalse(self.page.key_lock.locked())
-        self.assertEqual(self.probed, [self.key])                   # one check, no second
+        self.assertEqual(self.probed, [self.key])  # one check, no second
         dashboard = self.get("/setup", cookie).text
         self.assertIn("The last key check from this page: Garmin did not answer", dashboard)
         self.assertIn('name="garmin_key"', dashboard)
@@ -826,8 +884,10 @@ class KeyMode(PageCase):
         with self.assertLogs("garmin_ext.setup", "WARNING") as logs:
             _, page = self.build()
         self.assertIn("the Personal API key expires on", logs.output[0])
-        self.assertIn('<p class="warn">You said this key expires on', setup_page._key_section(
-            page, {"id_hash": auth_store.hash_secret(cookie)}))
+        self.assertIn(
+            '<p class="warn">You said this key expires on',
+            setup_page._key_section(page, {"id_hash": auth_store.hash_secret(cookie)}),
+        )
 
 
 class KeyFromTheEnvironment(PageCase):
@@ -848,8 +908,11 @@ class KeyFromTheEnvironment(PageCase):
 class Connector(PageCase):
     def test_the_url_is_public_urls_whatever_the_request_says(self):
         cookie = self.sign_in()
-        response = self.get("/setup/connector", cookie, headers={
-            "Host": "evil.example.com", "X-Forwarded-Host": "evil.example.com", "X-Forwarded-Proto": "http"})
+        response = self.get(
+            "/setup/connector",
+            cookie,
+            headers={"Host": "evil.example.com", "X-Forwarded-Host": "evil.example.com", "X-Forwarded-Proto": "http"},
+        )
         self.assertEqual(response.status_code, 200)
         self.assertIn('<input id="url" value="https://coach.example.com/mcp" readonly', response.text)
         self.assertNotIn("evil.example.com", response.text)
@@ -862,14 +925,16 @@ class Connector(PageCase):
         digest = base64.b64encode(hashlib.sha256(script.encode("utf-8")).digest()).decode("ascii")
         self.assertEqual(response.headers["content-security-policy"], SETUP_CSP + f"; script-src 'sha256-{digest}'")
         self.assertNotIn("unsafe-inline' 'sha", response.headers["content-security-policy"])
-        self.assertNotRegex(response.text, r"\son[a-z]+=")           # no inline handlers
+        self.assertNotRegex(response.text, r"\son[a-z]+=")  # no inline handlers
         self.assertNotIn("<script", self.get("/setup", cookie).text)
         self.assertNotIn("script-src", self.get("/setup", cookie).headers["content-security-policy"])
 
     def test_the_claude_link_carries_the_url_percent_encoded(self):
-        self.assertEqual(setup_page.connector_link("https://coach.example.com/mcp"),
-                         "https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName="
-                         "Coach%20MCP%20for%20Garmin&connectorUrl=https%3A%2F%2Fcoach.example.com%2Fmcp")
+        self.assertEqual(
+            setup_page.connector_link("https://coach.example.com/mcp"),
+            "https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName="
+            "Coach%20MCP%20for%20Garmin&connectorUrl=https%3A%2F%2Fcoach.example.com%2Fmcp",
+        )
         self.assertEqual(setup_page.CONNECTOR_NAME, setup_page.PRODUCT_NAME)
         cookie = self.sign_in()
         text = self.get("/setup/connector", cookie).text
@@ -901,15 +966,24 @@ class FetchSiteOk(unittest.TestCase):
 
     def test_setup_rules(self):
         self.assertTrue(self.check("same-origin", None))
-        self.assertTrue(self.check(" Same-Origin ", "https://evil.example.com"))    # the browser's own verdict
+        self.assertTrue(self.check(" Same-Origin ", "https://evil.example.com"))  # the browser's own verdict
         for site in ("same-site", "cross-site", "none", "", "bogus"):
             self.assertFalse(self.check(site, PUBLIC), site)
         self.assertTrue(self.check(None, PUBLIC))
         self.assertTrue(self.check(None, PUBLIC + "/"))
         self.assertTrue(self.check(None, "HTTPS://COACH.EXAMPLE.COM:443"))
-        for origin in (None, "", "null", "https://evil.example.com", "http://coach.example.com",
-                       "https://coach.example.com:8443", "https://coach.example.com.evil.example",
-                       "https://user@coach.example.com", "https://coach.example.com/path", "coach.example.com"):
+        for origin in (
+            None,
+            "",
+            "null",
+            "https://evil.example.com",
+            "http://coach.example.com",
+            "https://coach.example.com:8443",
+            "https://coach.example.com.evil.example",
+            "https://user@coach.example.com",
+            "https://coach.example.com/path",
+            "coach.example.com",
+        ):
             self.assertFalse(self.check(None, origin), origin)
 
     def test_consent_rules_are_unchanged(self):
@@ -978,14 +1052,15 @@ class WrongSecretLog(unittest.TestCase):
         self.assertEqual(wrong.counts(), (30, 4))
         with mock.patch.object(setup_page.log, "warning") as warning:
             wrong.summarize()
-        warning.assert_not_called()                 # not an hour yet
+        warning.assert_not_called()  # not an hour yet
         clock.advance(3599)
         with self.assertLogs("garmin_ext.setup", "WARNING") as logs:
             clock.advance(1)
             wrong.add("203.0.113.9", "wrong owner secret")
             wrong.summarize()
-        self.assertEqual(logs.output[-1], "WARNING:garmin_ext.setup:setup: 1 wrong owner secrets in the last hour "
-                                          "from 1 addresses")
+        self.assertEqual(
+            logs.output[-1], "WARNING:garmin_ext.setup:setup: 1 wrong owner secrets in the last hour from 1 addresses"
+        )
         self.assertEqual(wrong.counts(), (1, 1))
 
 

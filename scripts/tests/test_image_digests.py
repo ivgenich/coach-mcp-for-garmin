@@ -3,6 +3,7 @@
 Standard library only; no Docker and no network: setup.sh runs against test_setup_script.py's fake docker,
 with `docker image inspect`, `docker pull` and `docker tag` answered by a wrapper of this file.
 """
+
 import os
 import re
 import shutil
@@ -48,8 +49,10 @@ class DigestFile(unittest.TestCase):
         text = read(os.path.join(ROOT, "docs", "maintenance.md"))
         self.assertTrue("`config/image-digests.txt` on `main`" in text, "docs/maintenance.md: no release step for it")
         # The lines are the release run's own "pinned:" lines.
-        self.assertIn('echo "- pinned: \\`$NAME:$VERSION@$DIGEST\\`"',
-                      read(os.path.join(ROOT, ".github", "workflows", "release-image.yml")))
+        self.assertIn(
+            'echo "- pinned: \\`$NAME:$VERSION@$DIGEST\\`"',
+            read(os.path.join(ROOT, ".github", "workflows", "release-image.yml")),
+        )
 
 
 @unittest.skipUnless(setup.BASH, "needs bash on PATH")
@@ -68,8 +71,14 @@ class PullByDigest(unittest.TestCase):
             shutil.copy(os.path.join(ROOT, name), self.box.path(name))
         self.key = setup.fake_key()
         self.token = setup.fake_token()
-        self.answers = {"SETUP_NONINTERACTIVE": "1", "SETUP_HOST": setup.HOST, "SETUP_AUTH": "key",
-                        "SETUP_TZ": "Europe/London", "SETUP_KEY": self.key, "SETUP_TUNNEL_TOKEN": self.token}
+        self.answers = {
+            "SETUP_NONINTERACTIVE": "1",
+            "SETUP_HOST": setup.HOST,
+            "SETUP_AUTH": "key",
+            "SETUP_TZ": "Europe/London",
+            "SETUP_KEY": self.key,
+            "SETUP_TUNNEL_TOKEN": self.token,
+        }
         compose = read(os.path.join(ROOT, "compose.yaml"))
         self.version = re.search(re.escape(IMAGE) + r":(\d+\.\d+\.\d+)\}", compose).group(1)
 

@@ -17,16 +17,22 @@ TODAY = D(2027, 11, 24)
 
 
 def _tri(preset, race, snap, **kw):
-    return pe.plan_answer(pe.build_plan(pe.PlanInputs(race_date=race, sport="tri", race_distance=preset,
-                                                      tri_preset=preset, **kw), snap, what_if_runs=False))
+    return pe.plan_answer(
+        pe.build_plan(
+            pe.PlanInputs(race_date=race, sport="tri", race_distance=preset, tri_preset=preset, **kw),
+            snap,
+            what_if_runs=False,
+        )
+    )
 
 
 class PeakCappedDatedWhereTheCeilingHolds(unittest.TestCase):
     """V2-3: with a triathlon's ramp, peak_capped was dated at the first week growth alone would pass the
     ceiling, months before the ramp let a week reach it, so it said "held at X" on weeks planned well under X."""
 
-    SNAP = pm.sample_snapshot(TODAY, [30, 32, 29, 31, 30, 32, 31, 30], [3.0, 3.5, 3.0, 3.2, 3.0, 3.4, 3.1, 3.2],
-                              [4000] * 8, swim_pace_s=120.0)
+    SNAP = pm.sample_snapshot(
+        TODAY, [30, 32, 29, 31, 30, 32, 31, 30], [3.0, 3.5, 3.0, 3.2, 3.0, 3.4, 3.1, 3.2], [4000] * 8, swim_pace_s=120.0
+    )
 
     def test_the_dated_week_targets_the_held_value(self):
         for preset, race in (("70.3", D(2028, 6, 4)), ("full", D(2028, 7, 2))):
@@ -42,8 +48,11 @@ class PeakCappedDatedWhereTheCeilingHolds(unittest.TestCase):
                     target = w["target_km"] if sport == "run" else w["sports"][sport]["target"]
                     self.assertEqual(target, held, (w["week"], target))
                     earlier = [v for v in plan["weeks"] if v["kind"] == "normal" and v["start"] < w["start"]]
-                    self.assertTrue(all((v["target_km"] if sport == "run" else v["sports"][sport]["target"]) < held
-                                        for v in earlier))
+                    self.assertTrue(
+                        all(
+                            (v["target_km"] if sport == "run" else v["sports"][sport]["target"]) < held for v in earlier
+                        )
+                    )
 
 
 class LegPeakCheckHeldByThePresetShare(unittest.TestCase):
@@ -80,8 +89,9 @@ class AcwrUnplannedNamesEverySource(unittest.TestCase):
         w = pe.acwr_unplanned_warning([(D(2027, 1, 18), 2.34)], [], 1.3, "run")
         self.assertIsNotNone(w)
         self.assertNotIn("alone", w["detail"])
-        self.assertIn("the recorded load, the Garmin calendar's sessions or a B race's modelled load take it there",
-                      w["detail"])
+        self.assertIn(
+            "the recorded load, the Garmin calendar's sessions or a B race's modelled load take it there", w["detail"]
+        )
         self.assertTrue(w["detail"].endswith(": 2027-01-18 (2.34)"), w["detail"])
 
 
@@ -92,13 +102,17 @@ class RaceDayEditsInAPlanOfSeveralSports(unittest.TestCase):
     def test_easy_and_cap_long_on_the_race_day_are_race_sessions(self):
         race = D(2027, 4, 18)
         snap = pm.sample_snapshot(D(2026, 11, 25), [30] * 8, [4] * 8, [3000] * 8)
-        for name, kw in (("tri", dict(sport="tri", race_distance="olympic", tri_preset="olympic")),
-                         ("run+swim", dict(race_distance="10k", plan_sports=("run", "swim")))):
-            for o in (pe.Override("easy", date=race), pe.Override("cap_long", date=race, km=5.0),
-                      pe.Override("cap_km", date=race, km=5.0)):
+        for name, kw in (
+            ("tri", dict(sport="tri", race_distance="olympic", tri_preset="olympic")),
+            ("run+swim", dict(race_distance="10k", plan_sports=("run", "swim"))),
+        ):
+            for o in (
+                pe.Override("easy", date=race),
+                pe.Override("cap_long", date=race, km=5.0),
+                pe.Override("cap_km", date=race, km=5.0),
+            ):
                 with self.subTest(plan=name, kind=o.kind):
-                    plan = pe.build_plan(pe.PlanInputs(race_date=race, overrides=(o,), **kw), snap,
-                                         what_if_runs=False)
+                    plan = pe.build_plan(pe.PlanInputs(race_date=race, overrides=(o,), **kw), snap, what_if_runs=False)
                     refused = plan["overrides"]["refused"]
                     self.assertEqual([(r["rule"], r["value"]) for r in refused], [("race_session", "2027-04-18")])
 
@@ -126,8 +140,9 @@ class DefaultSwimDaysKeepTheRestDaysRunDaysImply(unittest.TestCase):
     def test_run_days_alone_still_imply_rest_days(self):
         i = self._inputs(sport="tri", tri_preset="olympic", race_distance="olympic", run_days="mon,tue,wed,thu,fri")
         self.assertEqual(i.rest_days, (5, 6))
-        i = self._inputs(sport="tri", tri_preset="olympic", race_distance="olympic", run_days="mon,wed,fri",
-                         bike_days="tue,sat")
+        i = self._inputs(
+            sport="tri", tri_preset="olympic", race_distance="olympic", run_days="mon,wed,fri", bike_days="tue,sat"
+        )
         self.assertEqual(i.rest_days, (3, 6))
 
     def test_default_swim_days_stay_out_of_the_rest_days_while_one_remains(self):
@@ -135,8 +150,9 @@ class DefaultSwimDaysKeepTheRestDaysRunDaysImply(unittest.TestCase):
         self.assertEqual(i.rest_days, (4,))
 
     def test_given_swim_days_are_never_rest_days(self):
-        i = self._inputs(race_distance="10k", plan_sports="run,swim", run_days="tue,thu,sat,sun",
-                         swim_days="mon,wed,fri")
+        i = self._inputs(
+            race_distance="10k", plan_sports="run,swim", run_days="tue,thu,sat,sun", swim_days="mon,wed,fri"
+        )
         self.assertEqual(i.rest_days, ())
 
     def test_default_swims_with_no_day_left_still_get_their_days(self):
@@ -151,13 +167,18 @@ class TextNits(unittest.TestCase):
 
     def test_an_out_of_reach_goal_names_one_pace(self):
         from test_plan_engine import _snap
+
         snap = _snap(TODAY, (40, 42, 38, 44, 41, 43, 40, 44), 14.0, lt=4.2, predictions=(("5k", 20 * 60 + 15),))
-        plan = pe.build_plan(pe.PlanInputs(race_date=D(2028, 2, 13), race_distance="5k", goal_time_s=17 * 60),
-                             snap, what_if_runs=False)
-        self.assertEqual(plan["feasibility"]["corrected_goal"], "0:20:00")   # app test 8g: 0:21:00 before
+        plan = pe.build_plan(
+            pe.PlanInputs(race_date=D(2028, 2, 13), race_distance="5k", goal_time_s=17 * 60), snap, what_if_runs=False
+        )
+        self.assertEqual(plan["feasibility"]["corrected_goal"], "0:20:00")  # app test 8g: 0:21:00 before
         text = next(w["detail"] for w in plan["warnings"] if w["id"] == "goal_beyond_feasible")
-        self.assertEqual(text, "goal pace 3:24/km is out of reach (a goal check fails): 5K race-pace steps use the "
-                               "corrected goal 0:20:00 (4:00/km)")
+        self.assertEqual(
+            text,
+            "goal pace 3:24/km is out of reach (a goal check fails): 5K race-pace steps use the "
+            "corrected goal 0:20:00 (4:00/km)",
+        )
 
     def test_overrides_not_carried_agrees_in_number(self):
         carried = [{"kind": "rest", "date": "2028-01-0%d" % d} for d in (3, 4, 5)]
@@ -166,10 +187,13 @@ class TextNits(unittest.TestCase):
             answer = {"overrides": {"refused": [{"edit": e, "rule": "x"} for e in lost]}, "warnings": []}
             pt._carried_answer(answer, carried, [])
             return next(w["detail"] for w in answer["warnings"] if w["id"] == "overrides_not_carried")
-        self.assertIn("2 of the 3 edits of the stored version no longer fit the rebuilt plan and are not",
-                      said(carried[:2]))
-        self.assertIn("1 of the 3 edits of the stored version no longer fits the rebuilt plan and is not",
-                      said(carried[:1]))
+
+        self.assertIn(
+            "2 of the 3 edits of the stored version no longer fit the rebuilt plan and are not", said(carried[:2])
+        )
+        self.assertIn(
+            "1 of the 3 edits of the stored version no longer fits the rebuilt plan and is not", said(carried[:1])
+        )
 
 
 class RampedRideWeekShortOfItsTargetSaysSo(unittest.TestCase):
@@ -177,23 +201,36 @@ class RampedRideWeekShortOfItsTargetSaysSo(unittest.TestCase):
     leftover under one 45-minute easy ride, so the rides ended up to 14% under target week after week; rule 2
     counts such a leftover as ridden, and no warning said so."""
 
-    SNAP = dataclasses.replace(pm.sample_snapshot(TODAY, [40] * 8, [4.5] * 8, [4300] * 8, swim_pace_s=120.0),
-                               longest_ride_8w_s=pe.Seconds(3.5 * 3600))
+    SNAP = dataclasses.replace(
+        pm.sample_snapshot(TODAY, [40] * 8, [4.5] * 8, [4300] * 8, swim_pace_s=120.0),
+        longest_ride_8w_s=pe.Seconds(3.5 * 3600),
+    )
 
     def test_every_ride_week_over_ten_percent_short_is_said(self):
         plan = _tri("70.3", D(2028, 6, 4), self.SNAP)
         self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
         said = {d for x in plan["warnings"] if x["id"] == "volume_capped" for d in x["dates"]}
-        short = [w for w in plan["weeks"] if w["kind"] == "normal"
-                 and w["sports"]["bike"]["planned"] < 0.9 * w["sports"]["bike"]["target"]]
+        short = [
+            w
+            for w in plan["weeks"]
+            if w["kind"] == "normal" and w["sports"]["bike"]["planned"] < 0.9 * w["sports"]["bike"]["target"]
+        ]
         self.assertTrue(short)
         self.assertEqual([w["start"] for w in short if w["start"] not in said], [])
         w = short[0]
-        text = next(x["detail"] for x in plan["warnings"] if x["id"] == "volume_capped" and x["dates"] == [w["start"]]
-                    and "the rides stop" in x["detail"])
+        text = next(
+            x["detail"]
+            for x in plan["warnings"]
+            if x["id"] == "volume_capped" and x["dates"] == [w["start"]] and "the rides stop" in x["detail"]
+        )
         b = w["sports"]["bike"]
-        self.assertTrue(text.startswith(f"week {w['week']}: the rides stop at {b['planned']} of {b['target']} min: "
-                                        f"the long ride ({b['long']} min) and 1 quality ride ("), text)
+        self.assertTrue(
+            text.startswith(
+                f"week {w['week']}: the rides stop at {b['planned']} of {b['target']} min: "
+                f"the long ride ({b['long']} min) and 1 quality ride ("
+            ),
+            text,
+        )
         self.assertTrue(text.endswith("under one 45-minute easy ride, so the week has no easy ride"), text)
 
 
@@ -205,13 +242,21 @@ class HeldLongRunCostsOnlyItsCut(unittest.TestCase):
 
     def test_the_easy_runs_keep_their_km_beside_a_held_run(self):
         from test_plan_engine import GOLDEN
+
         case = GOLDEN["G7"]
         race = case["inputs"].race_date
-        inputs = dataclasses.replace(case["inputs"], b_races=(pe.BRace(race - dt.timedelta(days=22), "tri_sprint"),),
-                                     quality_per_week=1, max_long_km=12.0)
+        inputs = dataclasses.replace(
+            case["inputs"],
+            b_races=(pe.BRace(race - dt.timedelta(days=22), "tri_sprint"),),
+            quality_per_week=1,
+            max_long_km=12.0,
+        )
         plan = pe.build_plan(inputs, case["snapshot"], what_if_runs=False)
-        held = [x["dates"][0] for x in plan["warnings"] if x["id"] == "b_race_capped"
-                and ("held at" in x["detail"] or "easy run of" in x["detail"])]
+        held = [
+            x["dates"][0]
+            for x in plan["warnings"]
+            if x["id"] == "b_race_capped" and ("held at" in x["detail"] or "easy run of" in x["detail"])
+        ]
         self.assertTrue(held)
         roomy = 0
         for w in plan["weeks"]:
@@ -235,13 +280,25 @@ class HeldWeekWithNoLongRunIsNoMissingLongRun(unittest.TestCase):
     the race". Such a week is not clean for that count."""
 
     def test_a_short_plan_whose_only_normal_week_is_held(self):
-        inputs = pe.PlanInputs(race_date=D(2026, 12, 21), race_distance="5k",
-                               b_races=(pe.BRace(D(2026, 12, 11), "tri_full"),), run_days=(0, 1, 2),
-                               rest_days=(3, 4, 5, 6), long_run_day=0, quality_per_week=0, max_long_km=6.0,
-                               long_share=0.5)
-        snap = pe.Snapshot(today=D(2026, 11, 25), week_m=tuple(pe.Meters(m) for m in (8000.0,) * 7 + (12297.0,)),
-                           week_runs=(4,) * 8, longest_run_8w_m=pe.Meters(5715.0), lt_speed_mps=None,
-                           prediction_s=(("marathon", 13200), ("half", 6300)))
+        inputs = pe.PlanInputs(
+            race_date=D(2026, 12, 21),
+            race_distance="5k",
+            b_races=(pe.BRace(D(2026, 12, 11), "tri_full"),),
+            run_days=(0, 1, 2),
+            rest_days=(3, 4, 5, 6),
+            long_run_day=0,
+            quality_per_week=0,
+            max_long_km=6.0,
+            long_share=0.5,
+        )
+        snap = pe.Snapshot(
+            today=D(2026, 11, 25),
+            week_m=tuple(pe.Meters(m) for m in (8000.0,) * 7 + (12297.0,)),
+            week_runs=(4,) * 8,
+            longest_run_8w_m=pe.Meters(5715.0),
+            lt_speed_mps=None,
+            prediction_s=(("marathon", 13200), ("half", 6300)),
+        )
         plan = pe.build_plan(inputs, snap, what_if_runs=False)
         self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
 
@@ -254,27 +311,54 @@ class LongStepCountsFromTheLongRunAsBuilt(unittest.TestCase):
 
     def test_a_capped_long_run_does_not_reset_the_step(self):
         from test_plan_engine import long_step_problems
-        inputs = pe.PlanInputs(race_date=D(2027, 2, 15), race_distance="marathon",
-                               b_races=(pe.BRace(D(2027, 1, 18), "tri_half"),), run_days=(0, 1, 2, 3),
-                               rest_days=(4, 5, 6), long_run_day=0, quality_per_week=0, max_long_km=24.0,
-                               long_share=0.5, overrides=(pe.Override("cap_long", date=D(2027, 1, 4), km=6.0),))
-        snap = pe.Snapshot(today=D(2026, 11, 25), week_m=tuple(pe.Meters(m) for m in (8000.0,) * 7 + (50344.0,)),
-                           week_runs=(4,) * 8, longest_run_8w_m=pe.Meters(5000.0), lt_speed_mps=None,
-                           prediction_s=(("marathon", 13200), ("half", 6300)))
+
+        inputs = pe.PlanInputs(
+            race_date=D(2027, 2, 15),
+            race_distance="marathon",
+            b_races=(pe.BRace(D(2027, 1, 18), "tri_half"),),
+            run_days=(0, 1, 2, 3),
+            rest_days=(4, 5, 6),
+            long_run_day=0,
+            quality_per_week=0,
+            max_long_km=24.0,
+            long_share=0.5,
+            overrides=(pe.Override("cap_long", date=D(2027, 1, 4), km=6.0),),
+        )
+        snap = pe.Snapshot(
+            today=D(2026, 11, 25),
+            week_m=tuple(pe.Meters(m) for m in (8000.0,) * 7 + (50344.0,)),
+            week_runs=(4,) * 8,
+            longest_run_8w_m=pe.Meters(5000.0),
+            lt_speed_mps=None,
+            prediction_s=(("marathon", 13200), ("half", 6300)),
+        )
         plan = pe.plan_answer(pe.build_plan(inputs, snap, what_if_runs=False))
         self.assertEqual(len(plan["overrides"]["applied"]), 1)
         self.assertEqual(long_step_problems(plan), [])
 
     def test_a_week_capped_to_nothing_does_not_lower_the_step(self):
         from test_plan_engine import long_step_problems
-        inputs = pe.PlanInputs(race_date=D(2027, 2, 1), race_distance="marathon",
-                               b_races=(pe.BRace(D(2026, 12, 28), "tri_half"),), run_days=(0, 1, 2, 3, 4),
-                               rest_days=(5, 6), long_run_day=0, quality_per_week=0, max_long_km=24.0,
-                               long_share=0.5, overrides=(pe.Override("cap_week_km", week_start=D(2026, 12, 14),
-                                                                      km=0.0),))
-        snap = pe.Snapshot(today=D(2026, 11, 25), week_m=tuple(pe.Meters(m) for m in (8000.0,) * 7 + (70947.0,)),
-                           week_runs=(4,) * 8, longest_run_8w_m=pe.Meters(5000.0), lt_speed_mps=None,
-                           prediction_s=(("marathon", 13200), ("half", 6300)))
+
+        inputs = pe.PlanInputs(
+            race_date=D(2027, 2, 1),
+            race_distance="marathon",
+            b_races=(pe.BRace(D(2026, 12, 28), "tri_half"),),
+            run_days=(0, 1, 2, 3, 4),
+            rest_days=(5, 6),
+            long_run_day=0,
+            quality_per_week=0,
+            max_long_km=24.0,
+            long_share=0.5,
+            overrides=(pe.Override("cap_week_km", week_start=D(2026, 12, 14), km=0.0),),
+        )
+        snap = pe.Snapshot(
+            today=D(2026, 11, 25),
+            week_m=tuple(pe.Meters(m) for m in (8000.0,) * 7 + (70947.0,)),
+            week_runs=(4,) * 8,
+            longest_run_8w_m=pe.Meters(5000.0),
+            lt_speed_mps=None,
+            prediction_s=(("marathon", 13200), ("half", 6300)),
+        )
         plan = pe.plan_answer(pe.build_plan(inputs, snap, what_if_runs=False))
         self.assertEqual(len(plan["overrides"]["applied"]), 1)
         self.assertEqual(long_step_problems(plan), [])

@@ -1,6 +1,6 @@
 """Tests for history_docs (fixed-template texts, tags, metadata). Standard library only:
 
-    cd ext && python3 -m unittest discover -s tests -t tests -p test_history_docs.py -v
+cd ext && python3 -m unittest discover -s tests -t tests -p test_history_docs.py -v
 """
 
 from __future__ import annotations
@@ -21,22 +21,60 @@ MONDAY = dt.date(2026, 3, 16)
 
 
 def week(**kw):
-    n = {"mode": "full", "rules_version": 1, "level": "yellow", "flags": ["hrv_down", "short_nights"],
-         "missing": ["plan", "gear", "long_session"], "hrv_avg_7d": 51.0, "hrv_avg_28d": 58.0, "hrv_delta_ms": -7.0,
-         "hrv_status": "UNBALANCED", "sleep_avg_h": 6.13, "sleep_nights": 7, "nights_under_6h": 3,
-         "total_hours": 9.37, "prev_total_hours": 7.0, "change_pct": 34.0, "sessions": 6, "days_with_data": 7,
-         "bike_hours": 6.41, "bike_km": 181.3, "bike_sessions": 3, "run_hours": 2.96, "run_km": 31.7,
-         "run_sessions": 3, "swim_sessions": 0, "other_sessions": 0, "acwr_status": "HIGH", "acwr": 1.41,
-         "stress_avg": 33.3}
+    n = {
+        "mode": "full",
+        "rules_version": 1,
+        "level": "yellow",
+        "flags": ["hrv_down", "short_nights"],
+        "missing": ["plan", "gear", "long_session"],
+        "hrv_avg_7d": 51.0,
+        "hrv_avg_28d": 58.0,
+        "hrv_delta_ms": -7.0,
+        "hrv_status": "UNBALANCED",
+        "sleep_avg_h": 6.13,
+        "sleep_nights": 7,
+        "nights_under_6h": 3,
+        "total_hours": 9.37,
+        "prev_total_hours": 7.0,
+        "change_pct": 34.0,
+        "sessions": 6,
+        "days_with_data": 7,
+        "bike_hours": 6.41,
+        "bike_km": 181.3,
+        "bike_sessions": 3,
+        "run_hours": 2.96,
+        "run_km": 31.7,
+        "run_sessions": 3,
+        "swim_sessions": 0,
+        "other_sessions": 0,
+        "acwr_status": "HIGH",
+        "acwr": 1.41,
+        "stress_avg": 33.3,
+    }
     n.update(kw)
     return hx.check_numbers("week", n)
 
 
 def day(**kw):
-    n = {"mode": "key", "sleep_seconds": 5 * 3600 + 17, "hrv": 43, "hrv_7d": 58, "hrv_status": "LOW",
-         "hrv_balanced_low": 55, "rhr": 51, "rhr_7d": 50, "stress_avg": 61, "sessions": 2, "run_sessions": 1,
-         "run_seconds": 5000.0, "run_meters": 16000.0, "bike_sessions": 1, "bike_seconds": 3700.0,
-         "bike_meters": 31000.0, "missing": []}
+    n = {
+        "mode": "key",
+        "sleep_seconds": 5 * 3600 + 17,
+        "hrv": 43,
+        "hrv_7d": 58,
+        "hrv_status": "LOW",
+        "hrv_balanced_low": 55,
+        "rhr": 51,
+        "rhr_7d": 50,
+        "stress_avg": 61,
+        "sessions": 2,
+        "run_sessions": 1,
+        "run_seconds": 5000.0,
+        "run_meters": 16000.0,
+        "bike_sessions": 1,
+        "bike_seconds": 3700.0,
+        "bike_meters": 31000.0,
+        "missing": [],
+    }
     n.update(kw)
     return hx.check_numbers("day", n)
 
@@ -62,8 +100,10 @@ class Texts(unittest.TestCase):
         self.assertIn("Load not available.", doc["page_content"])
 
     def test_day_text(self):
-        doc = hd.day_document({"date": dt.date(2026, 3, 18), "numbers": day(), "final": True, "empty": False},
-                              prev=day(sleep_seconds=5 * 3600))
+        doc = hd.day_document(
+            {"date": dt.date(2026, 3, 18), "numbers": day(), "final": True, "empty": False},
+            prev=day(sleep_seconds=5 * 3600),
+        )
         text = doc["page_content"]
         self.assertTrue(text.startswith("Day 2026-03-18, Wednesday. Level red."))
         self.assertIn("sleep_debt", text)
@@ -81,12 +121,22 @@ class Tags(unittest.TestCase):
             self.assertIn(tag, tags)
         self.assertNotIn("run_heavy", tags)
         self.assertNotIn("gap", tags)
-        self.assertEqual(tags, [t for t in hd.WEEK_TAGS if t in tags])   # fixed order
+        self.assertEqual(tags, [t for t in hd.WEEK_TAGS if t in tags])  # fixed order
 
     def test_taper_rest_gap_drop(self):
         before = [week(total_hours=10.0), week(total_hours=12.0)]
-        taper = hd.week_tags(week(total_hours=5.0, level="green", flags=[], change_pct=-50.0, prev_total_hours=10.0,
-                                  bike_hours=1.0, nights_under_6h=0), before)
+        taper = hd.week_tags(
+            week(
+                total_hours=5.0,
+                level="green",
+                flags=[],
+                change_pct=-50.0,
+                prev_total_hours=10.0,
+                bike_hours=1.0,
+                nights_under_6h=0,
+            ),
+            before,
+        )
         self.assertIn("taper", taper)
         self.assertIn("volume_drop", taper)
         rest = hd.week_tags(week(total_hours=1.0, sleep_nights=2, days_with_data=3, flags=[], level="green"))
@@ -113,8 +163,9 @@ class Metadata(unittest.TestCase):
         doc = hd.week_document({"start": MONDAY, "numbers": week(), "final": False})
         meta = doc["metadata"]
         json.dumps(meta)
-        self.assertEqual((meta["kind"], meta["start"], meta["end"], meta["final"]),
-                         ("week", "2026-03-16", "2026-03-22", False))
+        self.assertEqual(
+            (meta["kind"], meta["start"], meta["end"], meta["final"]), ("week", "2026-03-16", "2026-03-22", False)
+        )
         self.assertEqual(meta["sports"], ["run", "bike"])
         self.assertEqual(meta["text_version"], hd.TEXT_VERSION)
         self.assertTrue(set(meta["numbers"]) <= set(hx.WEEK_FIELDS))

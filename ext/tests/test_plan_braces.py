@@ -32,6 +32,7 @@ RUN_INPUTS = pe.PlanInputs(race_date=D(2027, 4, 18), goal_time_s=4 * 3600)
 
 def run_snap():
     from test_plan_engine import _shape_snap
+
     return _shape_snap()
 
 
@@ -59,12 +60,20 @@ class BRaceRules(unittest.TestCase):
     def test_kinds_and_numbers(self):
         self.assertEqual(pe.B_RACE_KINDS, ("tri_full", "tri_half", "run") + NEW_KINDS)
         r = pe.RULES
-        self.assertEqual({k: r["b_recovery_days"][k] for k in NEW_KINDS},
-                         {"tri_sprint": 3, "tri_olympic": 4, "bike": 4, "swim": 2})
-        self.assertEqual(r["b_race_v4"], {"mini_taper_days": {"tri_sprint": 3, "tri_olympic": 4, "bike": 3, "swim": 2},
-                                          "minutes": {"tri_sprint": 90, "tri_olympic": 165, "bike": 180, "swim": 60}})
-        self.assertEqual({k: r["b_race"]["long_after_of_peak"][k] for k in NEW_KINDS},
-                         {"tri_sprint": 0.80, "tri_olympic": 0.75, "bike": 0.75, "swim": 0.85})
+        self.assertEqual(
+            {k: r["b_recovery_days"][k] for k in NEW_KINDS}, {"tri_sprint": 3, "tri_olympic": 4, "bike": 4, "swim": 2}
+        )
+        self.assertEqual(
+            r["b_race_v4"],
+            {
+                "mini_taper_days": {"tri_sprint": 3, "tri_olympic": 4, "bike": 3, "swim": 2},
+                "minutes": {"tri_sprint": 90, "tri_olympic": 165, "bike": 180, "swim": 60},
+            },
+        )
+        self.assertEqual(
+            {k: r["b_race"]["long_after_of_peak"][k] for k in NEW_KINDS},
+            {"tri_sprint": 0.80, "tri_olympic": 0.75, "bike": 0.75, "swim": 0.85},
+        )
         # the acwr rules echo of every stored plan stays as it was
         self.assertEqual(r["acwr"]["b_race_minutes"], {"tri_full": 750, "tri_half": 330, "run": 120})
 
@@ -124,7 +133,7 @@ class BRacesPerSport(unittest.TestCase):
             with self.subTest(kind=kind):
                 plan = g9(b_races=(pe.BRace(D(2028, 2, 6), kind),))
                 self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
-                if kind == "swim":   # D5: a swim B race does not shape the rides
+                if kind == "swim":  # D5: a swim B race does not shape the rides
                     self.assertEqual(plan["b_races"], [])
                     self.assertIn("b_race_other_sport", warning_ids(plan))
                     self.assertEqual(plan["weeks"], base["weeks"])
@@ -133,32 +142,40 @@ class BRacesPerSport(unittest.TestCase):
                 self.assertIn("b_windows", plan["invariants"]["checked"])
                 week = next(w for w in plan["weeks"] if w["start"] == "2028-01-31")
                 self.assertEqual(week["kind"], "b_race")
-                self.assertLess(week["sports"]["bike"]["planned_min"],
-                                next(w for w in base["weeks"] if w["start"] == "2028-01-31")["sports"]["bike"]["planned_min"])
-        self.assertNotIn("b_windows", base["invariants"]["checked"])   # the B-race-free plans' list stays
+                self.assertLess(
+                    week["sports"]["bike"]["planned_min"],
+                    next(w for w in base["weeks"] if w["start"] == "2028-01-31")["sports"]["bike"]["planned_min"],
+                )
+        self.assertNotIn("b_windows", base["invariants"]["checked"])  # the B-race-free plans' list stays
 
     def test_bike_long_ride_around_a_b_race(self):
         plan = g9(b_races=(pe.BRace(D(2028, 2, 6), "bike"),))
         longs = {s["date"]: s["minutes"] for s in sessions(plan) if s["role"] == "long"}
         # (G9's peak long ride before the window: 320 min since its long ride builds toward the event, 1.2.0 app test)
-        self.assertLessEqual(longs["2028-01-29"], 0.70 * 320)   # 8 days before: 0.70 x the peak long ride
+        self.assertLessEqual(longs["2028-01-29"], 0.70 * 320)  # 8 days before: 0.70 x the peak long ride
         self.assertIn("2028-01-29", [d for w in plan["warnings"] if w["id"] == "b_race_capped" for d in w["dates"]])
-        self.assertLessEqual(longs["2028-02-12"], 0.75 * 320)   # the first one after a bike B race: 0.75 x
+        self.assertLessEqual(longs["2028-02-12"], 0.75 * 320)  # the first one after a bike B race: 0.75 x
         full = g9(b_races=(pe.BRace(D(2028, 2, 6), "tri_full"),))
-        after = [d for d in (s["date"] for s in sessions(full) if s["role"] == "long") if "2028-02-06" < d < "2028-02-16"]
-        self.assertEqual(after, [])   # a full-distance triathlon: no long ride within 10 days
+        after = [
+            d for d in (s["date"] for s in sessions(full) if s["role"] == "long") if "2028-02-06" < d < "2028-02-16"
+        ]
+        self.assertEqual(after, [])  # a full-distance triathlon: no long ride within 10 days
 
     def test_the_bike_hold_names_its_b_race(self):
         # 1.2.0 app test: the ride's b_race_capped said only "around a B race"; it names the race and how, as the
         # run's does (plan_engine.b_long_reason)
         full = g9(b_races=(pe.BRace(D(2028, 2, 6), "tri_full"),))
         texts = {d: w["detail"] for w in full["warnings"] if w["id"] == "b_race_capped" for d in w["dates"]}
-        self.assertEqual(texts["2028-01-29"], "the long ride is held at 220 min, 8 days before the full-distance "
-                                              "triathlon B race on 2028-02-06; the minutes taken off are not made "
-                                              "up")
+        self.assertEqual(
+            texts["2028-01-29"],
+            "the long ride is held at 220 min, 8 days before the full-distance "
+            "triathlon B race on 2028-02-06; the minutes taken off are not made "
+            "up",
+        )
         self.assertIn("the first long ride after the full-distance triathlon B race on 2028-02-06", texts["2028-02-19"])
-        self.assertEqual(texts["2028-02-03"], "easy rides around the full-distance triathlon B race on 2028-02-06 "
-                                              "are at most 60 min")
+        self.assertEqual(
+            texts["2028-02-03"], "easy rides around the full-distance triathlon B race on 2028-02-06 are at most 60 min"
+        )
         self.assertFalse([t for t in texts.values() if "around a B race" in t])
 
     def test_swim_plan(self):
@@ -167,7 +184,7 @@ class BRacesPerSport(unittest.TestCase):
             with self.subTest(kind=kind):
                 plan = g11(b_races=(pe.BRace(D(2028, 1, 21), kind),))
                 self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
-                if kind in ("run", "bike"):   # D5: a run or bike B race does not shape the swims
+                if kind in ("run", "bike"):  # D5: a run or bike B race does not shape the swims
                     self.assertEqual(plan["b_races"], [])
                     self.assertIn("b_race_other_sport", warning_ids(plan))
                     self.assertEqual(plan["weeks"], base["weeks"])
@@ -176,6 +193,7 @@ class BRacesPerSport(unittest.TestCase):
 
     def test_run_plan(self):
         from test_plan_engine import _shape_inputs
+
         base = build(_shape_inputs(), run_snap())
         for kind in pe.B_RACE_KINDS:
             with self.subTest(kind=kind):
@@ -193,7 +211,9 @@ class BRacesPerSport(unittest.TestCase):
         weeks = plan["_check"]["weeks"]
         w = next(x for x in weeks if x.start == D(2028, 1, 31))
         easy = next(s for s in w.sessions if s.date == D(2028, 2, 4) or s.date == D(2028, 2, 5))
-        w.sessions[w.sessions.index(easy)] = plan_multi.pb.make_ride(easy.key, easy.date, "threshold", work=(2, 600, 300))
+        w.sessions[w.sessions.index(easy)] = plan_multi.pb.make_ride(
+            easy.key, easy.date, "threshold", work=(2, 600, 300)
+        )
         failed = {i["id"]: i["detail"] for i in plan_multi.check_plan(plan) if not i["ok"]}
         self.assertIn("b_windows", failed)
         self.assertIn("threshold ride in a B window", failed["b_windows"])
@@ -212,36 +232,60 @@ class BikeOverrides(unittest.TestCase):
     def test_each_kind(self):
         base = g9()
         cases = [
-            (O("cap_week_km", week_start=D(2028, 1, 24), minutes=460), "2028-01-24",
-             lambda w: w["sports"]["bike"]["planned_min"] <= 460),
-            (O("cap_long", date=D(2028, 2, 5), minutes=180, sport="bike"), "2028-01-31",
-             lambda w: w["sports"]["bike"]["long_min"] == 180),
-            (O("cap_km", date=D(2028, 2, 2), minutes=45), "2028-01-31",
-             lambda w: any(s["date"] == "2028-02-02" and s["minutes"] == 45 for s in w["sessions"])),
-            (O("easy", date=D(2028, 2, 1)), "2028-01-31",
-             lambda w: any(s["date"] == "2028-02-01" and s["role"] == "easy" for s in w["sessions"])),
-            (O("rest", date=D(2028, 2, 2)), "2028-01-31",
-             lambda w: not any(s["date"] == "2028-02-02" for s in w["sessions"])),
+            (
+                O("cap_week_km", week_start=D(2028, 1, 24), minutes=460),
+                "2028-01-24",
+                lambda w: w["sports"]["bike"]["planned_min"] <= 460,
+            ),
+            (
+                O("cap_long", date=D(2028, 2, 5), minutes=180, sport="bike"),
+                "2028-01-31",
+                lambda w: w["sports"]["bike"]["long_min"] == 180,
+            ),
+            (
+                O("cap_km", date=D(2028, 2, 2), minutes=45),
+                "2028-01-31",
+                lambda w: any(s["date"] == "2028-02-02" and s["minutes"] == 45 for s in w["sessions"]),
+            ),
+            (
+                O("easy", date=D(2028, 2, 1)),
+                "2028-01-31",
+                lambda w: any(s["date"] == "2028-02-01" and s["role"] == "easy" for s in w["sessions"]),
+            ),
+            (
+                O("rest", date=D(2028, 2, 2)),
+                "2028-01-31",
+                lambda w: not any(s["date"] == "2028-02-02" for s in w["sessions"]),
+            ),
             # (1.2.0 app test: G9's long ride builds toward its event, so that week holds one easy ride, not two)
             (O("move", key="20280202-bike", date=D(2028, 2, 1)), "2028-01-31", None),
-            (O("swap", date=D(2028, 1, 19), date_b=D(2028, 1, 20)), "2028-01-17",
-             lambda w: [s["minutes"] for s in w["sessions"] if s["date"] in ("2028-01-19", "2028-01-20")] == [50, 50]),
-            (O("long_run_day", week_start=D(2028, 1, 17), weekday=6), "2028-01-17",
-             lambda w: any(s["date"] == "2028-01-23" and s["role"] == "long" for s in w["sessions"])),
+            (
+                O("swap", date=D(2028, 1, 19), date_b=D(2028, 1, 20)),
+                "2028-01-17",
+                lambda w: (
+                    [s["minutes"] for s in w["sessions"] if s["date"] in ("2028-01-19", "2028-01-20")] == [50, 50]
+                ),
+            ),
+            (
+                O("long_run_day", week_start=D(2028, 1, 17), weekday=6),
+                "2028-01-17",
+                lambda w: any(s["date"] == "2028-01-23" and s["role"] == "long" for s in w["sessions"]),
+            ),
         ]
         for edit, start, check in cases:
             with self.subTest(edit=edit.kind):
                 plan = g9(overrides=(edit,))
                 self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
-                if edit.kind == "move":   # an easy ride already on that day
+                if edit.kind == "move":  # an easy ride already on that day
                     self.assertEqual(plan["overrides"]["refused"][0]["rule"], "one_session_per_sport_per_day")
                     continue
                 self.assertEqual(plan["overrides"]["applied"], [edit.echo()], plan["overrides"]["refused"])
                 week = self.week(plan, start)
                 if check is not None:
                     self.assertTrue(check(week), week)
-                self.assertLessEqual(week["sports"]["bike"]["planned_min"],
-                                     self.week(base, start)["sports"]["bike"]["planned_min"])
+                self.assertLessEqual(
+                    week["sports"]["bike"]["planned_min"], self.week(base, start)["sports"]["bike"]["planned_min"]
+                )
                 self.assertEqual(plan["_check"]["ctx"].applied_overrides, [edit])
 
     def test_refusals(self):
@@ -278,8 +322,12 @@ class BikeOverrides(unittest.TestCase):
 
     def test_a_rule_break_is_undone(self):
         # the threshold ride moved next to the long ride: two hard days in a row
-        plan = g9(overrides=(O("swap", date=D(2028, 2, 2), date_b=D(2028, 2, 3)),
-                             O("move", key="20280203-bike", date=D(2028, 2, 4))))
+        plan = g9(
+            overrides=(
+                O("swap", date=D(2028, 2, 2), date_b=D(2028, 2, 3)),
+                O("move", key="20280203-bike", date=D(2028, 2, 4)),
+            )
+        )
         refused = [r["rule"] for r in plan["overrides"]["refused"]]
         self.assertTrue(refused)
         self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
@@ -290,8 +338,10 @@ class BikeOverrides(unittest.TestCase):
         self.assertEqual(len(plan["overrides"]["applied"]), 1)
         self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
         self.assertIn("override_relaxed", warning_ids(plan))
-        self.assertEqual(self.week(plan, "2028-01-31")["sports"]["bike"]["long_min"],
-                         self.week(g9(), "2028-01-31")["sports"]["bike"]["long_min"])
+        self.assertEqual(
+            self.week(plan, "2028-01-31")["sports"]["bike"]["long_min"],
+            self.week(g9(), "2028-01-31")["sports"]["bike"]["long_min"],
+        )
 
 
 class SwimOverrides(unittest.TestCase):
@@ -343,32 +393,46 @@ class SwimOverrides(unittest.TestCase):
 class RunAndTools(unittest.TestCase):
     def test_run_plan_refuses_other_sports_edits(self):
         from test_plan_engine import _shape_inputs
+
         inputs = _shape_inputs()
-        plan = build(dataclasses.replace(inputs, overrides=(O("rest", date=D(2028, 1, 25), sport="bike"),
-                                                            O("cap_week_km", week_start=D(2028, 1, 24), minutes=200))),
-                     run_snap())
+        plan = build(
+            dataclasses.replace(
+                inputs,
+                overrides=(
+                    O("rest", date=D(2028, 1, 25), sport="bike"),
+                    O("cap_week_km", week_start=D(2028, 1, 24), minutes=200),
+                ),
+            ),
+            run_snap(),
+        )
         self.assertEqual([r["rule"] for r in plan["overrides"]["refused"]], ["not_for_sport", "not_for_sport"])
         same = build(dataclasses.replace(inputs, overrides=(O("rest", date=D(2028, 1, 25), sport="run"),)), run_snap())
         plain = build(dataclasses.replace(inputs, overrides=(O("rest", date=D(2028, 1, 25)),)), run_snap())
         self.assertEqual(same["weeks"], plain["weeks"])
 
     def test_parse_overrides(self):
-        got = pt.parse_overrides('[{"kind": "cap_long", "date": "2028-02-05", "minutes": 180, "sport": "bike"},'
-                                 ' {"kind": "cap_week_km", "week_start": "2028-01-31", "m": 9000}]')
+        got = pt.parse_overrides(
+            '[{"kind": "cap_long", "date": "2028-02-05", "minutes": 180, "sport": "bike"},'
+            ' {"kind": "cap_week_km", "week_start": "2028-01-31", "m": 9000}]'
+        )
         self.assertEqual(got[0], O("cap_long", date=D(2028, 2, 5), minutes=180.0, sport="bike"))
         self.assertEqual(got[1], O("cap_week_km", week_start=D(2028, 1, 31), m=9000.0))
         self.assertEqual(got[0].echo(), {"kind": "cap_long", "date": "2028-02-05", "sport": "bike", "minutes": 180.0})
-        for bad in ('[{"kind": "rest", "date": "2028-02-05", "sport": "rowing"}]',
-                    '[{"kind": "cap_long", "date": "2028-02-05", "minutes": -1}]',
-                    '[{"kind": "cap_long", "date": "2028-02-05", "m": true}]',
-                    '[{"kind": "cap_long", "date": "2028-02-05"}]'):
+        for bad in (
+            '[{"kind": "rest", "date": "2028-02-05", "sport": "rowing"}]',
+            '[{"kind": "cap_long", "date": "2028-02-05", "minutes": -1}]',
+            '[{"kind": "cap_long", "date": "2028-02-05", "m": true}]',
+            '[{"kind": "cap_long", "date": "2028-02-05"}]',
+        ):
             with self.subTest(bad=bad):
                 with self.assertRaises(pt.BadInput):
                     pt.parse_overrides(bad)
 
     def test_echo_round_trip(self):
-        inputs = dataclasses.replace(BIKE["G9"]["inputs"], overrides=(
-            O("cap_long", date=D(2028, 2, 5), minutes=180.0, sport="bike"), O("rest", date=D(2028, 2, 2))))
+        inputs = dataclasses.replace(
+            BIKE["G9"]["inputs"],
+            overrides=(O("cap_long", date=D(2028, 2, 5), minutes=180.0, sport="bike"), O("rest", date=D(2028, 2, 2))),
+        )
         back = plan_review.inputs_from_echo(inputs.echo())
         self.assertEqual(back.overrides, inputs.overrides)
 
@@ -380,13 +444,13 @@ class RunAndTools(unittest.TestCase):
 
 # --- property: no accepted edit raises a week's load or its long session -------------------------------------------
 
+
 def _loads(plan, sport):
     """{week start: (planned, long)} in the sport's unit."""
     out = {}
     for w in plan["weeks"]:
         v = w["sports"][sport]
-        out[w["start"]] = ((v["planned_min"], v["long_min"] or 0) if sport == "bike"
-                           else (v["planned"], v["long"] or 0))
+        out[w["start"]] = (v["planned_min"], v["long_min"] or 0) if sport == "bike" else (v["planned"], v["long"] or 0)
     return out
 
 
@@ -429,15 +493,20 @@ def edits_case(draw):
             out.append(O(kind, week_start=start, **{unit: round(planned * frac)}))
         elif kind == "long_run_day":
             out.append(O(kind, week_start=start, weekday=other.weekday()))
-        else:   # cap_km, cap_long
+        else:  # cap_km, cap_long
             out.append(O(kind, date=day, **{unit: round((size or 0) * frac)}))
     return sport, tuple(out)
 
 
 @unittest.skipUnless(HAVE_HYPOTHESIS, "needs hypothesis")
 class OverrideProperties(unittest.TestCase):
-    @settings(max_examples=25, deadline=None, derandomize=True, database=None,
-              suppress_health_check=[HealthCheck.too_slow, HealthCheck.filter_too_much])
+    @settings(
+        max_examples=25,
+        deadline=None,
+        derandomize=True,
+        database=None,
+        suppress_health_check=[HealthCheck.too_slow, HealthCheck.filter_too_much],
+    )
     @given(edits_case())
     def test_edits_never_add_load(self, case):
         sport, edits = case

@@ -45,40 +45,62 @@ RULES: Dict[str, Any] = {
     "history_weeks": 8,
     "peak_ceiling": {"of_max_week": 1.3, "over_v0_s": 10800},
     # a new sport: under 1 h a week, the plan starts at 1:30 and grows by 30 min a normal week (warning sport_new)
-    "min_v0_s": 3600, "start_v0_s": 5400, "new_step_s": 1800,
+    "min_v0_s": 3600,
+    "start_v0_s": 5400,
+    "new_step_s": 1800,
     # the long ride: <= min(max(0.45 x the week, the longest ride of the last 8 weeks), the last normal week's
     # long ride + 20 min, the event's cap, max_long_ride_min); with no ride of 45 min or more, it steps from 1 h;
     # long_event_share (1.2.0 app test): the event's duration counts in the first part up to this share of the week
-    "long_share": 0.45, "long_event_share": 0.60, "long_step_s": 1200, "long_start_s": 3600,
+    "long_share": 0.45,
+    "long_event_share": 0.60,
+    "long_step_s": 1200,
+    "long_start_s": 3600,
     # the event's long-ride cap: a distance under 100 km 4 h, under 150 km 5 h, else 6 h; an event given by its
     # duration only (no distance): under 3:30 4 h, under 5:30 5 h, else 6 h
-    "long_cap_by_km": [[100.0, 14400], [150.0, 18000]], "long_cap_by_s": [[12600, 14400], [19800, 18000]],
+    "long_cap_by_km": [[100.0, 14400], [150.0, 18000]],
+    "long_cap_by_s": [[12600, 14400], [19800, 18000]],
     "long_cap_max_s": 21600,
     # no long ride within 14 days of the A race above 0.80 x the peak long ride
-    "late_long_days": 14, "late_long_of_peak": 0.80,
-    "easy_min_s": 2700, "easy_max_s": 5400, "round_s": 300,
-    "warmup_s": 900, "cooldown_s": 600,
+    "late_long_days": 14,
+    "late_long_of_peak": 0.80,
+    "easy_min_s": 2700,
+    "easy_max_s": 5400,
+    "round_s": 300,
+    "warmup_s": 900,
+    "cooldown_s": 600,
     # quality work per ride, at most this share of the week's ride time
     "dose_caps": {"sweetspot": 0.11, "threshold": 0.09, "intervals": 0.07},
-    "sessions": {"sweetspot": {"reps": [3, 2], "rep_s": [1200, 960, 720], "rest_s": 300},
-                 "threshold": {"reps": [2], "rep_s": [1200, 900], "rest_s": 300},
-                 "intervals": {"reps": [5, 4, 3], "rep_s": [240], "rest_s": 240}},
+    "sessions": {
+        "sweetspot": {"reps": [3, 2], "rep_s": [1200, 960, 720], "rest_s": 300},
+        "threshold": {"reps": [2], "rep_s": [1200, 900], "rest_s": 300},
+        "intervals": {"reps": [5, 4, 3], "rep_s": [240], "rest_s": 240},
+    },
     "short": {"sweetspot": [2, 600, 300], "threshold": [2, 600, 300], "intervals": [3, 180, 180]},
     # an ACWR cut (rule 12) takes reps off down to these
     "min_reps": {"sweetspot": 2, "threshold": 1, "intervals": 3},
-    "power_pct": {"easy": [56, 75], "long": [56, 75], "sweetspot": [88, 94], "threshold": [95, 105],
-                  "intervals": [106, 120]},
+    "power_pct": {
+        "easy": [56, 75],
+        "long": [56, 75],
+        "sweetspot": [88, 94],
+        "threshold": [95, 105],
+        "intervals": [106, 120],
+    },
     "hr_zone": {"easy": 2, "long": 2, "sweetspot": 3, "threshold": 4, "intervals": 5},
     # the quality kinds by phase (as the run's quality_mix: base, the first half of its weeks the first entry)
-    "quality_mix": {"base": [["sweetspot"], ["sweetspot", "threshold"]],
-                    "build": [["sweetspot", "threshold"], ["threshold", "intervals"]],
-                    "peak": [["threshold", "sweetspot"]], "taper": [["threshold_short"]],
-                    "race": [["intervals_short"]]},
+    "quality_mix": {
+        "base": [["sweetspot"], ["sweetspot", "threshold"]],
+        "build": [["sweetspot", "threshold"], ["threshold", "intervals"]],
+        "peak": [["threshold", "sweetspot"]],
+        "taper": [["threshold_short"]],
+        "race": [["intervals_short"]],
+    },
     "easy_share_min": 0.80,
     "last_quality_days_before_race": 3,
     "feasibility": {"min_weeks": 6, "min_v0_s": 7200, "min_long_of_event": 0.6, "min_peak_of_event": 1.5},
     # the inputs: a bike event of 20 to 400 km, or a duration from 0:30 to 17:00; a long-ride limit of 1 to 6 h
-    "event_km": [20.0, 400.0], "event_s": [1800, 61200], "max_long_ride_min": [60, 360],
+    "event_km": [20.0, 400.0],
+    "event_s": [1800, 61200],
+    "max_long_ride_min": [60, 360],
     "acwr_cut_step": 0.05,
     # v4 (step E): an easy ride inside a B race's window (its mini-taper and recovery days) is at most 60 min
     "b_window_easy_max_s": 3600,
@@ -86,6 +108,7 @@ RULES: Dict[str, Any] = {
 
 
 # --- targets ----------------------------------------------------------------------------------------------------
+
 
 @dataclasses.dataclass(frozen=True)
 class Targets:
@@ -125,6 +148,7 @@ def target_text(t: Optional[Tuple[str, Any]]) -> Optional[str]:
 
 # --- rides --------------------------------------------------------------------------------------------------------
 
+
 def floor_s(seconds: float) -> float:
     step = float(RULES["round_s"])
     return float(math.floor(seconds / step + 1e-9) * step)
@@ -141,8 +165,11 @@ def quality_steps(role: str, reps: int, rep_s: float, rest_s: float) -> Tuple[pe
     work = pe.Step("interval", "time", float(rep_s), role)
     if reps == 1:
         return (warm, work, cool)
-    return (warm, pe.Step("repeat", times=reps, children=(work, pe.Step("recovery", "time", float(rest_s), None))),
-            cool)
+    return (
+        warm,
+        pe.Step("repeat", times=reps, children=(work, pe.Step("recovery", "time", float(rest_s), None))),
+        cool,
+    )
 
 
 def quality_work(role: str, week_s: float, short: bool = False) -> Optional[Tuple[int, float, float]]:
@@ -163,8 +190,9 @@ def quality_work(role: str, week_s: float, short: bool = False) -> Optional[Tupl
     return None if best is None else (best[1], best[2], float(spec["rest_s"]))
 
 
-def make_ride(key: str, day: dt.date, role: str, seconds: float = 0.0,
-              work: Optional[Tuple[int, float, float]] = None) -> pe.Session:
+def make_ride(
+    key: str, day: dt.date, role: str, seconds: float = 0.0, work: Optional[Tuple[int, float, float]] = None
+) -> pe.Session:
     """A ride: an easy or long one of `seconds`, a quality one from its work (reps, rep s, rest s)."""
     if role in QUALITY_ROLES and work is not None:
         steps = quality_steps(role, work[0], work[1], work[2])
@@ -175,6 +203,7 @@ def make_ride(key: str, day: dt.date, role: str, seconds: float = 0.0,
 
 def ride_seconds(s: pe.Session) -> float:
     """A ride's planned seconds (its timed steps); 0 for one without steps."""
+
     def walk(steps: Sequence[pe.Step], times: int) -> float:
         total = 0.0
         for st in steps:
@@ -183,11 +212,13 @@ def ride_seconds(s: pe.Session) -> float:
             elif st.end == "time":
                 total += float(st.value) * times
         return total
+
     return walk(s.steps, 1)
 
 
 def quality_seconds(s: pe.Session) -> float:
     """The seconds of a ride's work steps at a quality band."""
+
     def walk(steps: Sequence[pe.Step], times: int) -> float:
         total = 0.0
         for st in steps:
@@ -196,6 +227,7 @@ def quality_seconds(s: pe.Session) -> float:
             elif st.kind == "interval" and st.band in QUALITY_ROLES and st.end == "time":
                 total += float(st.value) * times
         return total
+
     return walk(s.steps, 1)
 
 
@@ -212,6 +244,7 @@ def reps_of(s: pe.Session) -> Tuple[int, float, float]:
 
 
 # --- the event -------------------------------------------------------------------------------------------------
+
 
 def ride_speed(snap: pe.Snapshot) -> Optional[float]:
     """The recorded rides' mean speed (m/s): their metres over their seconds (indoor and virtual rides with a
@@ -231,8 +264,11 @@ def event_seconds(inputs: pe.PlanInputs, snap: pe.Snapshot) -> Tuple[Optional[fl
         return float(inputs.goal_time_s), "the goal time"
     speed = ride_speed(snap)
     if inputs.distance_m and speed:
-        return float(inputs.distance_m) / speed, f"{round(float(inputs.distance_m) / 1000.0, 1)} km at the " \
-                                                 f"recorded rides' mean speed {round(speed * 3.6, 1)} km/h"
+        return (
+            float(inputs.distance_m) / speed,
+            f"{round(float(inputs.distance_m) / 1000.0, 1)} km at the "
+            f"recorded rides' mean speed {round(speed * 3.6, 1)} km/h",
+        )
     return None, None
 
 
@@ -250,6 +286,7 @@ def long_cap_s(inputs: pe.PlanInputs, event_s: Optional[float]) -> float:
 
 
 # --- the answer ------------------------------------------------------------------------------------------------
+
 
 def minutes(seconds: float) -> int:
     return int(round(float(seconds) / 60.0))
@@ -274,6 +311,7 @@ def structure_text(s: pe.Session, targets: Targets) -> str:
         what = {"warmup": "warm-up", "cooldown": "cool-down", "recovery": "easy spin"}.get(st.kind, st.band or "ride")
         text = target_text(targets.of(st.band)) if st.kind != "recovery" else None
         return f"{minutes(st.value)} min {what}" + (f" at {text}" if text else "")
+
     return ", ".join(one(st) for st in s.steps)
 
 
@@ -282,17 +320,35 @@ def session_json(s: pe.Session, targets: Targets, race_km: Optional[float] = Non
     from the steps, "target" the main step's target text, and sport "bike"."""
     if s.raw is not None:
         return copy.deepcopy(dict(s.raw))
-    if s.role == "b_race":   # v4 (step E): a B race of any sport, as the run and swim plans show it
-        return {"key": s.key, "date": s.date.isoformat(), "weekday": pe.WEEKDAYS[s.date.weekday()], "role": s.role,
-                "km": 0.0, "minutes": None, "pace": None, "hard_or_long": True, "structure": s.note, "steps": []}
+    if s.role == "b_race":  # v4 (step E): a B race of any sport, as the run and swim plans show it
+        return {
+            "key": s.key,
+            "date": s.date.isoformat(),
+            "weekday": pe.WEEKDAYS[s.date.weekday()],
+            "role": s.role,
+            "km": 0.0,
+            "minutes": None,
+            "pace": None,
+            "hard_or_long": True,
+            "structure": s.note,
+            "steps": [],
+        }
     secs = ride_seconds(s)
     main = next((st for st in pe._leaves(s.steps) if st.kind == "interval"), None)
     out: Dict[str, Any] = {
-        "key": s.key, "date": s.date.isoformat(), "weekday": pe.WEEKDAYS[s.date.weekday()], "role": s.role,
-        "km": race_km if s.role == "race" else None, "minutes": minutes(secs) if secs > 0 else None, "pace": None,
+        "key": s.key,
+        "date": s.date.isoformat(),
+        "weekday": pe.WEEKDAYS[s.date.weekday()],
+        "role": s.role,
+        "km": race_km if s.role == "race" else None,
+        "minutes": minutes(secs) if secs > 0 else None,
+        "pace": None,
         "target": target_text(targets.of(main.band)) if main is not None and s.role != "race" else None,
-        "hard_or_long": s.hard_or_long, "structure": structure_text(s, targets) if s.steps else s.note,
-        "steps": [step_json(st, targets) for st in s.steps], "sport": SPORT}
+        "hard_or_long": s.hard_or_long,
+        "structure": structure_text(s, targets) if s.steps else s.note,
+        "steps": [step_json(st, targets) for st in s.steps],
+        "sport": SPORT,
+    }
     if s.advice:
         out["note"] = s.advice
     return out
@@ -306,20 +362,25 @@ def session_json(s: pe.Session, targets: Targets, race_km: Optional[float] = Non
 # 5-13 days before a B race at most 0.70 x the peak long ride so far; the first one after it at most the kind's
 # long_after_of_peak (0.60 after a full-distance triathlon, which also waits 10 days).
 
+
 def b_ref_s(weeks: Sequence[pe.Week], day: dt.date, race_date: dt.date, longest: float) -> float:
     """Rule 7's reference for a long ride on `day`: the longest long ride of a normal week dated before `day` and
     at least late_long_days before the A race; before one, the longest of the 8 weeks' longest ride and the long
     rides before `day`."""
     longs = [(s, w.kind) for w in weeks for s in w.sessions if s.role == "long" and s.sport == SPORT and s.date < day]
-    peak = [ride_seconds(s) for s, kind in longs if kind == "normal"
-            and (race_date - s.date).days >= int(RULES["late_long_days"])]
+    peak = [
+        ride_seconds(s)
+        for s, kind in longs
+        if kind == "normal" and (race_date - s.date).days >= int(RULES["late_long_days"])
+    ]
     if peak:
         return max(peak)
     return max([float(longest)] + [ride_seconds(s) for s, _k in longs])
 
 
-def b_window_side_s(rules: Mapping[str, Any], bw: pe.BWindow, day: dt.date, long_days: Sequence[dt.date]
-                    ) -> Optional[str]:
+def b_window_side_s(
+    rules: Mapping[str, Any], bw: pe.BWindow, day: dt.date, long_days: Sequence[dt.date]
+) -> Optional[str]:
     """Rule 7's dates for a long ride on `day` around the B race of `bw` (b_long_limit_s's windows): "before"
     5-13 days before the B race (of any kind), "after" after it when no long ride of `long_days` (the plan's long
     rides, the one on `day` left out) lies between the race and `day`, None outside both."""
@@ -332,14 +393,18 @@ def b_window_side_s(rules: Mapping[str, Any], bw: pe.BWindow, day: dt.date, long
     return None
 
 
-def b_long_limit_s(ctx: pe.Context, day: dt.date, weeks: Sequence[pe.Week], ref: float,
-                   skip: Optional[pe.Session] = None) -> Tuple[Optional[float], Optional[pe.BRace]]:
+def b_long_limit_s(
+    ctx: pe.Context, day: dt.date, weeks: Sequence[pe.Week], ref: float, skip: Optional[pe.Session] = None
+) -> Tuple[Optional[float], Optional[pe.BRace]]:
     """(the longest the long ride on `day` may be, or None; the B race it is too soon after, or None)."""
     br = ctx.rules["b_race"]
     limit: Optional[float] = None
     soon: Optional[pe.BRace] = None
-    longs = [s.date for w in weeks for s in w.sessions if s.role == "long" and s.sport == SPORT and s is not skip] \
-        if ctx.windows else []
+    longs = (
+        [s.date for w in weeks for s in w.sessions if s.role == "long" and s.sport == SPORT and s is not skip]
+        if ctx.windows
+        else []
+    )
     for bw in ctx.windows:
         b = bw.race
         before = (b.date - day).days
@@ -381,8 +446,9 @@ def b_long_reason_s(ctx: pe.Context, day: dt.date, weeks: Sequence[pe.Week]) -> 
     return best[1] if best is not None else ""
 
 
-def b_window_problems(ctx: pe.Context, weeks: Sequence[pe.Week], longest: float, last_normal_of: Mapping[int, float],
-                      eps: float) -> List[str]:
+def b_window_problems(
+    ctx: pe.Context, weeks: Sequence[pe.Week], longest: float, last_normal_of: Mapping[int, float], eps: float
+) -> List[str]:
     """The b_windows invariant of a bike plan: no ride on a B race day, only easy rides (at most
     b_window_easy_max_s) in a window, rule 7's long rides, and a B week's ride time at most its factor x the last
     normal week (last_normal_of: week number -> the last normal week's base before it)."""
@@ -398,28 +464,43 @@ def b_window_problems(ctx: pe.Context, weeks: Sequence[pe.Week], longest: float,
                 if s.role != "easy":
                     out.append(f"{s.date.isoformat()}: {s.role} ride in a B window")
                 elif ride_seconds(s) > float(RULES["b_window_easy_max_s"]) + eps:
-                    out.append(f"{s.date.isoformat()}: {minutes(ride_seconds(s))} min in a B window > "
-                               f"{minutes(float(RULES['b_window_easy_max_s']))} min")
+                    out.append(
+                        f"{s.date.isoformat()}: {minutes(ride_seconds(s))} min in a B window > "
+                        f"{minutes(float(RULES['b_window_easy_max_s']))} min"
+                    )
             if s.role == "long":
                 limit, soon = b_long_limit_s(ctx, s.date, weeks, b_ref_s(weeks, s.date, race_date, longest), skip=s)
                 if soon is not None:
-                    out.append(f"{s.date.isoformat()}: a long ride {(s.date - soon.date).days} days after {pe.a_an(soon.kind)}")
+                    out.append(
+                        f"{s.date.isoformat()}: a long ride {(s.date - soon.date).days} days after {pe.a_an(soon.kind)}"
+                    )
                 if limit is not None and ride_seconds(s) > limit + eps:
-                    out.append(f"{s.date.isoformat()}: long ride {minutes(ride_seconds(s))} min around a B race > "
-                               f"{minutes(limit)} min")
+                    out.append(
+                        f"{s.date.isoformat()}: long ride {minutes(ride_seconds(s))} min around a B race > "
+                        f"{minutes(limit)} min"
+                    )
         if w.kind == "b_race" and not w.history and w.number in last_normal_of:
             planned = sum(ride_seconds(s) for s in w.sessions if s.counts and s.sport == SPORT)
             if planned > last_normal_of[w.number] * w.factor + eps:
-                out.append(f"week {w.number}: " + pe.over_text(planned / 60.0, last_normal_of[w.number] * w.factor
-                                                               / 60.0, "min"))
+                out.append(
+                    f"week {w.number}: "
+                    + pe.over_text(planned / 60.0, last_normal_of[w.number] * w.factor / 60.0, "min")
+                )
     return out
 
 
 # --- sample data (tests and selfcheck) --------------------------------------------------------------------------
 
-def sample_rides(today: dt.date, week_h: Sequence[float], *, speed_kmh: float = 27.0, lpm: float = 1.2,
-                 garmin_gap: float = 0.03, run_min: float = 0.0
-                 ) -> Tuple[Tuple[pe.ActivityLoad, ...], Tuple[pe.GarminLoad, ...]]:
+
+def sample_rides(
+    today: dt.date,
+    week_h: Sequence[float],
+    *,
+    speed_kmh: float = 27.0,
+    lpm: float = 1.2,
+    garmin_gap: float = 0.03,
+    run_min: float = 0.0,
+) -> Tuple[Tuple[pe.ActivityLoad, ...], Tuple[pe.GarminLoad, ...]]:
     """Representative recorded rides for the full weeks before today's (oldest first, hours a week): Tuesday and
     Thursday 20% each (Thursday indoors, no distance), Saturday 40%, Sunday 20%, at speed_kmh; an optional weekly
     run; and Garmin's acute/chronic on the check days, the model's ratio raised by garmin_gap."""
@@ -430,11 +511,25 @@ def sample_rides(today: dt.date, week_h: Sequence[float], *, speed_kmh: float = 
         for offset, share, outdoor in ((1, 0.2, True), (3, 0.2, False), (5, 0.4, True), (6, 0.2, True)):
             secs = float(h) * 3600.0 * share
             meters = secs * speed_kmh / 3.6 if outdoor else 0.0
-            acts.append(pe.ActivityLoad(start + dt.timedelta(days=offset), SPORT, pe.Seconds(secs),
-                                        round(secs / 60.0 * lpm, 1), pe.Meters(meters)))
+            acts.append(
+                pe.ActivityLoad(
+                    start + dt.timedelta(days=offset),
+                    SPORT,
+                    pe.Seconds(secs),
+                    round(secs / 60.0 * lpm, 1),
+                    pe.Meters(meters),
+                )
+            )
         if run_min:
-            acts.append(pe.ActivityLoad(start + dt.timedelta(days=2), "run", pe.Seconds(run_min * 60.0),
-                                        round(run_min * 1.5, 1), pe.Meters(run_min * 60.0 * 2.8)))
+            acts.append(
+                pe.ActivityLoad(
+                    start + dt.timedelta(days=2),
+                    "run",
+                    pe.Seconds(run_min * 60.0),
+                    round(run_min * 1.5, 1),
+                    pe.Meters(run_min * 60.0 * 2.8),
+                )
+            )
     daily: Dict[dt.date, float] = {}
     for a in acts:
         daily[a.date] = daily.get(a.date, 0.0) + a.load
@@ -448,13 +543,29 @@ def sample_rides(today: dt.date, week_h: Sequence[float], *, speed_kmh: float = 
     return tuple(acts), tuple(garmin)
 
 
-def sample_snapshot(today: dt.date, week_h: Sequence[float], longest_h: float, *, ftp_w: Optional[int] = None,
-                    lthr: Optional[int] = None, zones: bool = False, loads: Optional[Mapping[str, Any]] = None,
-                    fixed: Sequence[pe.FixedSession] = ()) -> pe.Snapshot:
+def sample_snapshot(
+    today: dt.date,
+    week_h: Sequence[float],
+    longest_h: float,
+    *,
+    ftp_w: Optional[int] = None,
+    lthr: Optional[int] = None,
+    zones: bool = False,
+    loads: Optional[Mapping[str, Any]] = None,
+    fixed: Sequence[pe.FixedSession] = (),
+) -> pe.Snapshot:
     """A Snapshot of a cyclist: hours a week (oldest first), the longest ride (h), FTP or cycling LTHR; loads:
     sample_rides() keyword arguments, None for no recorded training load (the rides' history still counts)."""
     acts, garmin = sample_rides(today, week_h, **dict(loads or {})) if loads is not None else ((), ())
-    return pe.Snapshot(today=today, bike_week_s=tuple(pe.Seconds(h * 3600.0) for h in week_h),
-                       bike_week_rides=(4,) * len(week_h), longest_ride_8w_s=pe.Seconds(longest_h * 3600.0),
-                       ftp_w=ftp_w, bike_lthr=lthr, bike_hr_zones=zones, activity_load=acts, garmin_load=garmin,
-                       fixed=tuple(fixed))
+    return pe.Snapshot(
+        today=today,
+        bike_week_s=tuple(pe.Seconds(h * 3600.0) for h in week_h),
+        bike_week_rides=(4,) * len(week_h),
+        longest_ride_8w_s=pe.Seconds(longest_h * 3600.0),
+        ftp_w=ftp_w,
+        bike_lthr=lthr,
+        bike_hr_zones=zones,
+        activity_load=acts,
+        garmin_load=garmin,
+        fixed=tuple(fixed),
+    )

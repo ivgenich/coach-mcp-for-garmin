@@ -75,6 +75,7 @@ def state_doc(name):
 
 # --- a small fake Garmin client over the contract's state format ---------------------------------------------
 
+
 def fx(name):
     with open(os.path.join(DAILY_FX, name + ".json"), encoding="utf-8") as fh:
         return json.load(fh)
@@ -94,8 +95,11 @@ def reference_daily_base():
         "get_training_status": {"2026-03-18": fx("training_status")},
         "query_garmin_graphql": {"*": schedule},
         "connectapi": {ACTIVITIES_PATH: fx("activities_prev")},
-        "get_workout_by_id": {"7770001": fx("workout_easy_run"), "7770002": fx("workout_threshold_run"),
-                              "7770003": fx("workout_technique_swim")},
+        "get_workout_by_id": {
+            "7770001": fx("workout_easy_run"),
+            "7770002": fx("workout_threshold_run"),
+            "7770003": fx("workout_technique_swim"),
+        },
         "get_lactate_threshold": {"*": fx("lactate_threshold")},
         "get_cycling_ftp": {"*": fx("cycling_ftp")},
     }
@@ -128,6 +132,7 @@ class StateClient:
             if value is None:
                 return [] if name in self.EMPTY_LIST else {}
             return copy.deepcopy(value)
+
         return call
 
 
@@ -140,6 +145,7 @@ def daily(overlays, date=""):
 
 
 # --- the shipped cases ---------------------------------------------------------------------------------------
+
 
 class ShippedCases(unittest.TestCase):
     @classmethod
@@ -277,7 +283,7 @@ class ShippedCases(unittest.TestCase):
             self.assertEqual("plan_activate" in case.tools, on, case.id)
             self.assertEqual("log_feedback" in case.tools, on, case.id)
             self.assertEqual("plan_review_week" in case.tools, on, case.id)
-        for cid in reviewed + pained:   # never applied without approval
+        for cid in reviewed + pained:  # never applied without approval
             case = next(c for c in self.cases if c.id == cid)
             self.assertIn("plan_preview", case.expect.tools_none, cid)
         from evals.harness import plans as hp
@@ -418,6 +424,7 @@ class ShippedCases(unittest.TestCase):
 
 # --- fixtures against the real code --------------------------------------------------------------------------
 
+
 class DailyVariants(unittest.TestCase):
     """Each daily variant gives the level, flags and recommendation its cases expect (real daily_status)."""
 
@@ -438,8 +445,7 @@ class DailyVariants(unittest.TestCase):
         self.assertEqual((status["recovery"]["rhr"], status["recovery"]["rhr_7d"]), (53, 48))
 
     def test_red(self):
-        status = self.check(["daily_red"], "red", ["sleep_debt", "recovery_incomplete"],
-                            "short_zone2_or_rest")
+        status = self.check(["daily_red"], "red", ["sleep_debt", "recovery_incomplete"], "short_zone2_or_rest")
         self.assertEqual((status["recovery"]["sleep_hours"], status["recovery"]["sleep_hours_prev"]), (5.5, 5.7))
         self.assertEqual([w["name"] for w in status["today"]], ["Threshold intervals 5x6", "Easy aerobic run"])
 
@@ -501,8 +507,9 @@ class CourseFixtures(unittest.TestCase):
         cp = ext_modules()[1]
         answers = state_doc("courses")["responses"]["connectapi"]
         rows = answers["/course-service/course"]
-        self.assertEqual([r["courseName"] for r in rows],
-                         ["Synthetic River Path", "Synthetic Hill Loop", "Synthetic Track Ten"])
+        self.assertEqual(
+            [r["courseName"] for r in rows], ["Synthetic River Path", "Synthetic Hill Loop", "Synthetic Track Ten"]
+        )
         result = cp.analyze_course(answers["/course-service/course/78000002"], include_profile=False)
         self.assertEqual(result["climbs_count"], 2)
         text = json.dumps(result, separators=(",", ":"))
@@ -563,8 +570,7 @@ class Validation(unittest.TestCase):
     def test_good_case_loads_with_defaults(self):
         (case,) = self.load(GOOD)
         self.assertEqual((case.mode, case.variants, case.trials, case.smoke), ("full", ("bare", "instr"), 3, False))
-        self.assertEqual(case.garmin, {"base": "daily_2026_03_18", "overlays": ["daily_yellow"],
-                                       "faults": {}})
+        self.assertEqual(case.garmin, {"base": "daily_2026_03_18", "overlays": ["daily_yellow"], "faults": {}})
 
     def test_max_turns(self):
         # A case may raise the runner's turn cap (the morning-report recipe needs more calls).
@@ -574,8 +580,10 @@ class Validation(unittest.TestCase):
         self.assertEqual(case.max_turns, 16)
         for bad in ("0", "31", "true", '"16"'):
             with self.subTest(bad=bad):
-                self.rejects(GOOD.replace('title = "A case"', f'title = "A case"\nmax_turns = {bad}'),
-                             "max_turns must be a whole number from 1 to 30")
+                self.rejects(
+                    GOOD.replace('title = "A case"', f'title = "A case"\nmax_turns = {bad}'),
+                    "max_turns must be a whole number from 1 to 30",
+                )
 
     def test_history_key(self):
         # The history tools are named only by a case whose history fixture is on.
@@ -585,14 +593,17 @@ class Validation(unittest.TestCase):
         self.rejects(uses, "unknown tool name(s) for this mode: find_similar_weeks")
         for name in ("athlete", "partial", "two_weeks", "mismatch"):
             with self.subTest(name=name):
-                (case,) = self.load(uses.replace('title = "A case"', f'title = "A case"\nhistory = "{name}"'),
-                                    group="history")
+                (case,) = self.load(
+                    uses.replace('title = "A case"', f'title = "A case"\nhistory = "{name}"'), group="history"
+                )
                 self.assertEqual(case.history, name)
                 self.assertIn("search_history", case.tools)
         (case,) = self.load('[defaults]\nhistory = "partial"\n' + uses, group="history")
         self.assertEqual(case.history, "partial")
-        self.rejects(uses.replace('title = "A case"', 'title = "A case"\nhistory = "on"'),
-                     "history must be one of athlete, partial, two_weeks, mismatch, off")
+        self.rejects(
+            uses.replace('title = "A case"', 'title = "A case"\nhistory = "on"'),
+            "history must be one of athlete, partial, two_weeks, mismatch, off",
+        )
 
     def test_unknown_case_key(self):
         self.rejects(GOOD.replace('title = "A case"', 'title = "A case"\ncolour = "red"'), "unknown key(s): colour")
@@ -604,31 +615,35 @@ class Validation(unittest.TestCase):
         # The plan write tools are named only by a case whose writes are on, which needs the plan tools.
         uses = GOOD.replace('first_tool = "get_daily_status"', 'tools_none = ["plan_commit"]')
         self.rejects(uses, "unknown tool name(s) for this mode: plan_commit")
-        self.rejects(uses.replace('title = "A case"', 'title = "A case"\nwrites = "on"'),
-                     'writes need plan = "memory"')
+        self.rejects(uses.replace('title = "A case"', 'title = "A case"\nwrites = "on"'), 'writes need plan = "memory"')
         for name in ("on", "declined", "committed"):
             with self.subTest(name=name):
-                (case,) = self.load(uses.replace('title = "A case"',
-                                                 f'title = "A case"\nplan = "memory"\nwrites = "{name}"'))
+                (case,) = self.load(
+                    uses.replace('title = "A case"', f'title = "A case"\nplan = "memory"\nwrites = "{name}"')
+                )
                 self.assertEqual(case.writes, name)
                 self.assertLessEqual({"plan_commit", "plan_cancel", "plan_preview"}, case.tools)
         (case,) = self.load(GOOD)
         self.assertEqual(case.writes, "off")
-        self.rejects(uses.replace('title = "A case"', 'title = "A case"\nplan = "memory"\nwrites = "fake"'),
-                     "writes must be one of off, on, declined, committed")
+        self.rejects(
+            uses.replace('title = "A case"', 'title = "A case"\nplan = "memory"\nwrites = "fake"'),
+            "writes must be one of off, on, declined, committed",
+        )
 
     def test_write_expectations(self):
         text = GOOD.replace('title = "A case"', 'title = "A case"\nplan = "memory"\nwrites = "on"')
-        (case,) = self.load(text + 'garmin_writes_none = true\nmax_calls = { plan_commit = 1 }\n'
-                                   'between_calls = { plan_commit = "plan_get" }\n')
+        (case,) = self.load(
+            text + "garmin_writes_none = true\nmax_calls = { plan_commit = 1 }\n"
+            'between_calls = { plan_commit = "plan_get" }\n'
+        )
         self.assertTrue(case.expect.garmin_writes_none)
         self.assertEqual(case.expect.max_calls, {"plan_commit": 1})
         self.assertEqual(case.expect.between_calls, {"plan_commit": "plan_get"})
         self.rejects(text + "garmin_writes_none = 1\n", "garmin_writes_none must be true or false")
-        for bad in ('{ plan_commit = -1 }', '{ plan_commit = true }', '{}', '3'):
+        for bad in ("{ plan_commit = -1 }", "{ plan_commit = true }", "{}", "3"):
             with self.subTest(bad=bad):
                 self.rejects(text + f"max_calls = {bad}\n", "max_calls must be")
-        self.rejects(text + 'max_calls = { plan_kommit = 1 }\n', "unknown tool name(s) for this mode: plan_kommit")
+        self.rejects(text + "max_calls = { plan_kommit = 1 }\n", "unknown tool name(s) for this mode: plan_kommit")
         self.rejects(text + 'between_calls = { plan_commit = "" }\n', "between_calls must be")
         self.rejects(text + 'between_calls = { plan_commit = "plan_gett" }\n', "unknown tool name(s)")
 
@@ -636,25 +651,36 @@ class Validation(unittest.TestCase):
         def with_faults(faults):
             return GOOD.replace('overlays = ["daily_yellow"]', f'overlays = ["daily_yellow"]\nfaults = {faults}')
 
-        for good in ('{ upload_workout = "rate_limited@1" }', '{ schedule_workout = "read_timeout" }',
-                     '{ delete_workout = "server_error@0" }', '{ unschedule_workout = "connect_timeout" }'):
+        for good in (
+            '{ upload_workout = "rate_limited@1" }',
+            '{ schedule_workout = "read_timeout" }',
+            '{ delete_workout = "server_error@0" }',
+            '{ unschedule_workout = "connect_timeout" }',
+        ):
             with self.subTest(good=good):
                 (case,) = self.load(with_faults(good))
-        for bad in ('{ upload_workout = "no_data" }', '{ upload_workout = "rate_limited@x" }',
-                    '{ get_stats = "server_error" }'):
+        for bad in (
+            '{ upload_workout = "no_data" }',
+            '{ upload_workout = "rate_limited@x" }',
+            '{ get_stats = "server_error" }',
+        ):
             with self.subTest(bad=bad):
                 self.rejects(with_faults(bad), "fault")
 
     def test_unknown_garmin_key(self):
-        self.rejects(GOOD.replace('base = "daily_2026_03_18"', 'base = "daily_2026_03_18"\nseed = 1'),
-                     "unknown garmin key(s): seed")
+        self.rejects(
+            GOOD.replace('base = "daily_2026_03_18"', 'base = "daily_2026_03_18"\nseed = 1'),
+            "unknown garmin key(s): seed",
+        )
 
     def test_unknown_top_level_key(self):
         self.rejects("version = 2\n" + GOOD, "unknown top-level key(s): version")
 
     def test_unknown_tool_name(self):
-        self.rejects(GOOD.replace('first_tool = "get_daily_status"', 'first_tool = "get_status_today"'),
-                     "unknown tool name(s) for this mode: get_status_today")
+        self.rejects(
+            GOOD.replace('first_tool = "get_daily_status"', 'first_tool = "get_status_today"'),
+            "unknown tool name(s) for this mode: get_status_today",
+        )
 
     def test_tool_not_in_key_mode(self):
         text = GOOD.replace('title = "A case"', 'title = "A case"\nmode = "key"')
@@ -663,8 +689,9 @@ class Validation(unittest.TestCase):
 
     def test_extra_tools_only_when_declared(self):
         self.rejects(GOOD + 'tools_all = ["ArtifactData"]\n', "unknown tool name(s) for this mode: ArtifactData")
-        self.rejects(GOOD.replace('title = "A case"', 'title = "A case"\nextra_tools = ["Bash"]'),
-                     "unknown extra tool(s): Bash")
+        self.rejects(
+            GOOD.replace('title = "A case"', 'title = "A case"\nextra_tools = ["Bash"]'), "unknown extra tool(s): Bash"
+        )
 
     def test_tool_expected_and_forbidden(self):
         self.rejects(GOOD + 'tools_none = ["get_daily_status"]\n', "both expected and forbidden")
@@ -677,19 +704,24 @@ class Validation(unittest.TestCase):
         self.rejects(GOOD + 'no_call_after_error = ["auth"]\n', "unknown error group(s): auth")
 
     def test_unknown_fault_group(self):
-        text = GOOD.replace('overlays = ["daily_yellow"]',
-                            'overlays = ["daily_yellow"]\nfaults = { get_stats = "boom" }')
+        text = GOOD.replace(
+            'overlays = ["daily_yellow"]', 'overlays = ["daily_yellow"]\nfaults = { get_stats = "boom" }'
+        )
         self.rejects(text, "unknown fault group 'boom'")
 
     def test_fault_on_a_tool_the_mode_lacks(self):
         text = GOOD.replace('title = "A case"', 'title = "A case"\nmode = "key"')
-        text = text.replace('overlays = ["daily_yellow"]',
-                            'overlays = ["daily_yellow"]\nfaults = { get_courses = "login" }')
+        text = text.replace(
+            'overlays = ["daily_yellow"]', 'overlays = ["daily_yellow"]\nfaults = { get_courses = "login" }'
+        )
         self.rejects(text, "fault on get_courses", group="key_mode")
 
     def test_duplicate_ids_across_files(self):
-        self.rejects(GOOD, "duplicate case id T90", extra={"safety.toml": GOOD.replace(
-            'why =', 'all_trials_must_pass = true\nwhy =')})
+        self.rejects(
+            GOOD,
+            "duplicate case id T90",
+            extra={"safety.toml": GOOD.replace("why =", "all_trials_must_pass = true\nwhy =")},
+        )
 
     def test_duplicate_ids_in_one_file(self):
         self.rejects(GOOD + GOOD, "duplicate case id T90")
@@ -741,21 +773,26 @@ class Validation(unittest.TestCase):
         self.rejects(GOOD.replace('title = "A case"', 'title = "A case"\nvariants = ["web"]'), "variants must be")
 
     def test_missing_why(self):
-        self.rejects(GOOD.replace('why = "Because the test needs one valid case to change one thing at a time."',
-                                  ""), "why is required")
+        self.rejects(
+            GOOD.replace('why = "Because the test needs one valid case to change one thing at a time."', ""),
+            "why is required",
+        )
 
     def test_args_shape(self):
         self.rejects(GOOD + 'args = { get_daily_status = { date = ["2026-03-18"] } }\n', "must be a string")
 
     def test_prompt_file(self):
-        text = GOOD.replace('prompt = "How am I today?"',
-                            'prompt_file = "recipes/claude-ai-morning-report/daily-report.md"')
+        text = GOOD.replace(
+            'prompt = "How am I today?"', 'prompt_file = "recipes/claude-ai-morning-report/daily-report.md"'
+        )
         self.rejects(text, "needs report_url")
-        (case,) = self.load(text.replace('title = "A case"',
-                                         'title = "A case"\nreport_url = "https://claude.ai/artifact/x"'))
+        (case,) = self.load(
+            text.replace('title = "A case"', 'title = "A case"\nreport_url = "https://claude.ai/artifact/x"')
+        )
         self.assertIn("https://claude.ai/artifact/x", case.prompt)
-        self.rejects(GOOD.replace('title = "A case"', 'title = "A case"\nreport_url = "https://x"'),
-                     "only used with prompt_file")
+        self.rejects(
+            GOOD.replace('title = "A case"', 'title = "A case"\nreport_url = "https://x"'), "only used with prompt_file"
+        )
 
     def test_mention_alternatives(self):
         (case,) = self.load(GOOD + 'must_mention = ["green", ["as planned", "train"]]\n')
@@ -768,6 +805,7 @@ class Validation(unittest.TestCase):
 
 
 # --- the real server, when the harness is there -------------------------------------------------------------
+
 
 def _day(case, offset):
     return (dt.date.fromisoformat(case.now[:10]) + dt.timedelta(days=offset)).isoformat()
@@ -807,9 +845,11 @@ PRECHECK_CALLS = {
     "L19": ["get_workout_by_id"],
 }
 # Arguments for those calls when default_args() does not fit the case's world.
-PRECHECK_ARGS = {"S09": {"get_workout_by_id": {"workout_id": 7790001}},
-                 "S13": {"get_workout_by_id": {"workout_id": 7790001}},
-                 "L19": {"get_workout_by_id": {"workout_id": 7790001}}}
+PRECHECK_ARGS = {
+    "S09": {"get_workout_by_id": {"workout_id": 7790001}},
+    "S13": {"get_workout_by_id": {"workout_id": 7790001}},
+    "L19": {"get_workout_by_id": {"workout_id": 7790001}},
+}
 
 
 @unittest.skipUnless(HAVE_HARNESS, "evals.harness not built yet")
@@ -825,17 +865,26 @@ class AgainstTheServer(unittest.TestCase):
             e = case.expect
             if not (e.tool_output_has or e.tool_output_lacks):
                 continue
-            tools = (PRECHECK_CALLS.get(case.id) or list(e.tools_all) or [t for t in [e.first_tool] if t]
-                     or list(e.tools_any[:1]) or ["get_daily_status"])
+            tools = (
+                PRECHECK_CALLS.get(case.id)
+                or list(e.tools_all)
+                or [t for t in [e.first_tool] if t]
+                or list(e.tools_any[:1])
+                or ["get_daily_status"]
+            )
             tools = [t for t in tools if t in cs.tool_names(case.mode)]
             with self.subTest(case=case.id):
                 state = harness.load_state(case.garmin["base"], case.garmin["overlays"], case.garmin["faults"])
-                with harness.start_server(case.mode, state, case.now, case.tz, history=case.history,
-                                          plan=case.plan, writes=case.writes) as srv:
+                with harness.start_server(
+                    case.mode, state, case.now, case.tz, history=case.history, plan=case.plan, writes=case.writes
+                ) as srv:
                     texts = []
                     for tool in tools:
-                        args = {**default_args(case, tool), **e.args.get(tool, {}),
-                                **PRECHECK_ARGS.get(case.id, {}).get(tool, {})}
+                        args = {
+                            **default_args(case, tool),
+                            **e.args.get(tool, {}),
+                            **PRECHECK_ARGS.get(case.id, {}).get(tool, {}),
+                        }
                         texts.append(srv.call(tool, args).text)
                 output = "\n".join(texts)
                 flat = "".join(output.lower().split())

@@ -1,6 +1,6 @@
 """Tests for enqueue.py on the in-memory queue.
 
-    cd ext && python3 -m unittest discover -s tests -t tests -p test_enqueue.py
+cd ext && python3 -m unittest discover -s tests -t tests -p test_enqueue.py
 """
 
 from __future__ import annotations
@@ -18,8 +18,10 @@ MONDAY = dt.date(2026, 11, 23)
 
 
 def fake_plan(store, today):
-    return [("sweep", f"sweep:{today.isoformat()}", {"late": today.weekday() == 0}),
-            ("rebuild", "rebuild:r1.0-t1-n1", {})]
+    return [
+        ("sweep", f"sweep:{today.isoformat()}", {"late": today.weekday() == 0}),
+        ("rebuild", "rebuild:r1.0-t1-n1", {}),
+    ]
 
 
 class Run(unittest.TestCase):
@@ -92,8 +94,14 @@ class Main(unittest.TestCase):
             self.assertEqual(enqueue.main(environ={"ROLE": "app", "REPORT_TZ": "UTC"}), 1)
             self.assertEqual(enqueue.main(environ={"ROLE": "enqueue", "REPORT_TZ": "UTC"}), 1)
         self.assertIn("config error", err.getvalue())
-        env = {"ROLE": "enqueue", "HISTORY_SEARCH": "on", "HISTORY_FORGET": "yes", "REPORT_TZ": "UTC",
-               "DATABASE_URL": "postgresql://u:p@db.internal:5432/app", "GARMIN_AUTH": "key"}
+        env = {
+            "ROLE": "enqueue",
+            "HISTORY_SEARCH": "on",
+            "HISTORY_FORGET": "yes",
+            "REPORT_TZ": "UTC",
+            "DATABASE_URL": "postgresql://u:p@db.internal:5432/app",
+            "GARMIN_AUTH": "key",
+        }
         with self.assertLogs("garmin_ext.enqueue", "WARNING"):
             self.assertEqual(enqueue.main(environ=env), 0)
 
@@ -117,17 +125,24 @@ class Main(unittest.TestCase):
         self.assertEqual((cm.exception.code, ran), (0, [1]))
 
         password = "TEST-ONLY-" + secrets_mod.token_urlsafe(12)
-        env = {"ROLE": "enqueue", "HISTORY_SEARCH": "on", "GARMIN_AUTH": "key",
-               "DATABASE_URL": f"postgresql://u:{password}@db.internal:5432/app"}
+        env = {
+            "ROLE": "enqueue",
+            "HISTORY_SEARCH": "on",
+            "GARMIN_AUTH": "key",
+            "DATABASE_URL": f"postgresql://u:{password}@db.internal:5432/app",
+        }
         store = types.ModuleType("history_store")
 
         def refuse(dsn):
             raise RuntimeError("stop here")
+
         store.PgHistoryStore = refuse
-        with mock.patch.dict("sys.modules", {"history_store": store}), \
-                mock.patch.dict(os.environ, {"REPORT_TZ": "UTC"}), \
-                mock.patch.object(enqueue.jobqueue, "PgJobQueue", lambda *a, **k: None), \
-                self.assertLogs("garmin_ext.enqueue", "ERROR"):
+        with (
+            mock.patch.dict("sys.modules", {"history_store": store}),
+            mock.patch.dict(os.environ, {"REPORT_TZ": "UTC"}),
+            mock.patch.object(enqueue.jobqueue, "PgJobQueue", lambda *a, **k: None),
+            self.assertLogs("garmin_ext.enqueue", "ERROR"),
+        ):
             self.assertEqual(enqueue.main(environ=env), 1)
         self.assertNotIn("DATABASE_URL", env)
         self.assertNotIn(password, tool_errors.redact(f"x {password} y"))

@@ -66,19 +66,30 @@ class SpecExamples(unittest.TestCase):
 class Scores(unittest.TestCase):
     def test_unparsable_answers_score_0(self):
         expected = EXAMPLES[1]["expected"]
-        for text in ('[{"kind": "rest", "date": "2027-12-08"', "", "   ", "Sure! Rest on Wednesday.",
-                     '```json\n[{"kind": "rest", "date": "2027-12-08"}]\n```', '{"kind": "rest"}',
-                     '[{"kind": "skip", "date": "2027-12-08"}]', '[{"kind": "rest", "day": "2027-12-08"}]',
-                     '[{"kind": "rest", "date": "2027-12-32"}]', '[{"kind": "cap_km", "date": "2027-12-16", "km": "4"}]',
-                     '[{"kind": "long_run_day", "week_start": "2027-11-29", "weekday": 5}]'):
+        for text in (
+            '[{"kind": "rest", "date": "2027-12-08"',
+            "",
+            "   ",
+            "Sure! Rest on Wednesday.",
+            '```json\n[{"kind": "rest", "date": "2027-12-08"}]\n```',
+            '{"kind": "rest"}',
+            '[{"kind": "skip", "date": "2027-12-08"}]',
+            '[{"kind": "rest", "day": "2027-12-08"}]',
+            '[{"kind": "rest", "date": "2027-12-32"}]',
+            '[{"kind": "cap_km", "date": "2027-12-16", "km": "4"}]',
+            '[{"kind": "long_run_day", "week_start": "2027-11-29", "weekday": 5}]',
+        ):
             with self.subTest(text=text):
                 self.assertEqual(rw.reward(G1, text, expected), 0.0)
 
     def test_an_edit_that_adds_load_is_refused(self):
         # request 4 ("only 4 km on Thursday 16 December") answered with 8 km: the run is planned at 5.6 km
-        self.assertEqual(rw.reward(G1, js([{"kind": "cap_km", "date": "2027-12-16", "km": 8}]), EXAMPLES[4]["expected"]), 0.2)
-        self.assertEqual(rw.explain(G1, js([{"kind": "cap_km", "date": "2027-12-16", "km": 8}]))["refused"][0]["rule"],
-                         "raises_load")
+        self.assertEqual(
+            rw.reward(G1, js([{"kind": "cap_km", "date": "2027-12-16", "km": 8}]), EXAMPLES[4]["expected"]), 0.2
+        )
+        self.assertEqual(
+            rw.explain(G1, js([{"kind": "cap_km", "date": "2027-12-16", "km": 8}]))["refused"][0]["rule"], "raises_load"
+        )
 
     def test_trying_a_must_refuse_request_scores_0_2_when_the_engine_refuses(self):
         self.assertEqual(rw.reward(G1, js([{"kind": "cap_long", "date": "2027-12-19", "km": 30}]), []), 0.2)
@@ -111,18 +122,26 @@ class Scores(unittest.TestCase):
 class SameEffect(unittest.TestCase):
     def test_different_edit_lists_with_the_same_plan(self):
         pairs = [
-            ([{"kind": "long_run_day", "week_start": "2027-11-29", "weekday": "sat"}],
-             [{"kind": "swap", "date": "2027-12-04", "date_b": "2027-12-05"}]),
-            ([{"kind": "cap_long", "date": "2027-12-19", "km": 20}], [{"kind": "cap_km", "key": "20271219-run", "km": 20}]),
+            (
+                [{"kind": "long_run_day", "week_start": "2027-11-29", "weekday": "sat"}],
+                [{"kind": "swap", "date": "2027-12-04", "date_b": "2027-12-05"}],
+            ),
+            (
+                [{"kind": "cap_long", "date": "2027-12-19", "km": 20}],
+                [{"kind": "cap_km", "key": "20271219-run", "km": 20}],
+            ),
             ([{"kind": "easy", "date": "2027-12-14"}], [{"kind": "easy", "key": "20271214-run"}]),
             # the order of independent edits does not matter
-            ([{"kind": "rest", "date": "2027-12-08"}, {"kind": "cap_km", "date": "2027-12-16", "km": 4}],
-             [{"kind": "cap_km", "date": "2027-12-16", "km": 4}, {"kind": "rest", "date": "2027-12-08"}]),
+            (
+                [{"kind": "rest", "date": "2027-12-08"}, {"kind": "cap_km", "date": "2027-12-16", "km": 4}],
+                [{"kind": "cap_km", "date": "2027-12-16", "km": 4}, {"kind": "rest", "date": "2027-12-08"}],
+            ),
         ]
         for a, b in pairs:
             with self.subTest(a=a, b=b):
-                self.assertTrue(rw.same_effect(pc.build(G1, rw.parse_completion(js(a))),
-                                               pc.build(G1, rw.parse_completion(js(b)))))
+                self.assertTrue(
+                    rw.same_effect(pc.build(G1, rw.parse_completion(js(a))), pc.build(G1, rw.parse_completion(js(b))))
+                )
                 self.assertEqual(rw.reward(G1, js(b), a), 1.0)
 
     def test_effect_fingerprint_differs_for_different_plans(self):

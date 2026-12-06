@@ -18,9 +18,15 @@ import client_probe as cp
 from test_launch_support import captured_records, ERAS, handshake, RealServerCase
 
 EXT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # ext/: the modules under test
-INIT = {"protocolVersion": "2025-11-25", "clientInfo": {"name": "claude-ai", "version": "0.1.0"},
-        "capabilities": {"elicitation": {"form": {}, "url": {}}, "roots": {"listChanged": True},
-                         "extensions": {"io.modelcontextprotocol/ui": {"mimeTypes": ["text/html"]}}}}
+INIT = {
+    "protocolVersion": "2025-11-25",
+    "clientInfo": {"name": "claude-ai", "version": "0.1.0"},
+    "capabilities": {
+        "elicitation": {"form": {}, "url": {}},
+        "roots": {"listChanged": True},
+        "extensions": {"io.modelcontextprotocol/ui": {"mimeTypes": ["text/html"]}},
+    },
+}
 
 
 def run(probe, ctx, result):
@@ -33,9 +39,12 @@ def run(probe, ctx, result):
 class Line(unittest.TestCase):
     def test_initialize_line(self):
         text = cp.describe(INIT["clientInfo"], "2025-11-25", "2025-11-25", INIT["capabilities"], "initialize")
-        self.assertEqual(text, "client: name=claude-ai version=0.1.0 protocol=2025-11-25 requested=2025-11-25 "
-                               "via=initialize capabilities=elicitation(form,url) "
-                               "extensions(io.modelcontextprotocol/ui) roots(listChanged)")
+        self.assertEqual(
+            text,
+            "client: name=claude-ai version=0.1.0 protocol=2025-11-25 requested=2025-11-25 "
+            "via=initialize capabilities=elicitation(form,url) "
+            "extensions(io.modelcontextprotocol/ui) roots(listChanged)",
+        )
 
     def test_names_only_never_values(self):
         caps = {"experimental": {"x": {"token": "s3cret-value"}}, "sampling": {"tools": {"secret": 1}}}
@@ -84,17 +93,26 @@ class Middleware(unittest.TestCase):
         def ctx(name, method="tools/call", request_id=1, version="2026-07-28"):
             params = types.SimpleNamespace(client_info={"name": name, "version": "1"})
             session = types.SimpleNamespace(client_params=params, client_capabilities={"elicitation": {"form": {}}})
-            return types.SimpleNamespace(method=method, params={}, request_id=request_id, protocol_version=version,
-                                         session=session)
+            return types.SimpleNamespace(
+                method=method, params={}, request_id=request_id, protocol_version=version, session=session
+            )
 
         with captured_records("garmin_ext.client_probe") as records:
-            for c in (ctx("a"), ctx("a"), ctx("a", request_id=None), ctx("b"), ctx("c"),
-                      ctx("d", version="2025-11-25")):
+            for c in (
+                ctx("a"),
+                ctx("a"),
+                ctx("a", request_id=None),
+                ctx("b"),
+                ctx("c"),
+                ctx("d", version="2025-11-25"),
+            ):
                 run(probe, c, {})
         lines = [r.getMessage() for r in records]
         self.assertEqual(len(lines), 3)
-        self.assertIn("name=a version=1 protocol=2026-07-28 requested=2026-07-28 via=envelope "
-                      "capabilities=elicitation(form)", lines[0])
+        self.assertIn(
+            "name=a version=1 protocol=2026-07-28 requested=2026-07-28 via=envelope capabilities=elicitation(form)",
+            lines[0],
+        )
         self.assertIn("name=b", lines[1])
         self.assertIn("no more until the server restarts", lines[2])
 
@@ -111,8 +129,10 @@ class Middleware(unittest.TestCase):
         with captured_records("garmin_ext.client_probe") as records:
             self.assertEqual(run(probe, Broken(), {"ok": 1}), {"ok": 1})
             self.assertEqual(run(probe, types.SimpleNamespace(method="initialize", params=INIT), {}), {})
-        self.assertEqual([(r.levelname, r.getMessage()) for r in records],
-                         [("WARNING", "client probe: off after an unexpected RuntimeError")])
+        self.assertEqual(
+            [(r.levelname, r.getMessage()) for r in records],
+            [("WARNING", "client probe: off after an unexpected RuntimeError")],
+        )
 
     def test_install(self):
         self.assertFalse(cp.install(object()))

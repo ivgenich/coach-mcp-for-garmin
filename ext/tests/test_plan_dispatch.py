@@ -20,8 +20,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 EXT = os.path.dirname(HERE)  # ext/: the modules under test
 ENGINE = os.path.join(EXT, "plan_engine.py")
 ENTRY = "_planner"
-PLANNERS = {"fitness": "plan_fitness", "multi": "plan_multi", "swim": "plan_swim", "ride": "plan_ride",
-            "bike": "plan_bike"}
+PLANNERS = {
+    "fitness": "plan_fitness",
+    "multi": "plan_multi",
+    "swim": "plan_swim",
+    "ride": "plan_ride",
+    "bike": "plan_bike",
+}
 
 
 def _planner_imports() -> list:
@@ -64,8 +69,11 @@ print(json.dumps(sorted(m for m in sys.modules if m.startswith("plan_"))))
 class TestOneEntry(unittest.TestCase):
     def test_only_the_entry_imports_a_planner(self):
         found = _planner_imports()
-        self.assertEqual([(owner, m) for owner, m in found if owner != ENTRY and m != "plan_sports"], [],
-                         "plan_engine reaches another planner through _planner() only")
+        self.assertEqual(
+            [(owner, m) for owner, m in found if owner != ENTRY and m != "plan_sports"],
+            [],
+            "plan_engine reaches another planner through _planner() only",
+        )
         self.assertEqual([m for owner, m in found if owner is None], ["plan_sports"])
         self.assertEqual(sorted(m for owner, m in found if owner == ENTRY), sorted(PLANNERS.values()))
 
@@ -81,8 +89,14 @@ class TestOneEntry(unittest.TestCase):
 
 class TestRunPlanLoadsNoOtherPlanner(unittest.TestCase):
     def test_a_run_plan_leaves_the_other_planners_unloaded(self):
-        out = subprocess.run([sys.executable, "-B", "-c", _PROBE, EXT, HERE], capture_output=True, text=True,
-                             check=True, cwd=EXT, timeout=300)
+        out = subprocess.run(
+            [sys.executable, "-B", "-c", _PROBE, EXT, HERE],
+            capture_output=True,
+            text=True,
+            check=True,
+            cwd=EXT,
+            timeout=300,
+        )
         loaded = set(json.loads(out.stdout.strip().splitlines()[-1]))
         self.assertIn("plan_engine", loaded)
         self.assertEqual(loaded & set(PLANNERS.values()), set(), loaded)

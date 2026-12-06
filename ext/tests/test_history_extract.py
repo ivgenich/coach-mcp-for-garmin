@@ -1,6 +1,6 @@
 """Tests for history_extract (numbers per day and week). Standard library only:
 
-    cd ext && python3 -m unittest discover -s tests -t tests -p test_history_extract.py -v
+cd ext && python3 -m unittest discover -s tests -t tests -p test_history_extract.py -v
 """
 
 from __future__ import annotations
@@ -36,8 +36,14 @@ def day_payloads():
     sleep["dailySleepDTO"]["userProfilePK"] = int(CANARY_IDS[0])
     acts = daily("activities_today")
     for a in acts:
-        a.update(activityName=CANARY_NAME, activityId=int(CANARY_IDS[1]), deviceId=CANARY_IDS[2],
-                 description=CANARY_NAME, startLatitude=51.5, locationName=CANARY_NAME)
+        a.update(
+            activityName=CANARY_NAME,
+            activityId=int(CANARY_IDS[1]),
+            deviceId=CANARY_IDS[2],
+            description=CANARY_NAME,
+            startLatitude=51.5,
+            locationName=CANARY_NAME,
+        )
     return {"stats": stats, "sleep": sleep, "hrv": daily("hrv_d0"), "activities": acts}
 
 
@@ -86,8 +92,12 @@ class DayNumbers(unittest.TestCase):
         failed = hx.day_numbers(DAY, dict.fromkeys(hx.SOURCES), TZ, "key")
         self.assertEqual(failed["missing"], list(hx.SOURCES))
         self.assertTrue(hx.is_empty_day(failed))
-        empty = hx.day_numbers(DAY, {"stats": {}, "sleep": {"dailySleepDTO": {"calendarDate": None}}, "hrv": {},
-                                     "activities": []}, TZ, "key")
+        empty = hx.day_numbers(
+            DAY,
+            {"stats": {}, "sleep": {"dailySleepDTO": {"calendarDate": None}}, "hrv": {}, "activities": []},
+            TZ,
+            "key",
+        )
         self.assertEqual(empty["missing"], [])
         self.assertEqual(empty["sessions"], 0)
         self.assertTrue(hx.is_empty_day(empty))
@@ -98,9 +108,17 @@ class DayNumbers(unittest.TestCase):
         self.assertIsNone(hx.day_numbers(DAY, p, TZ, "full")["sleep_seconds"])
 
     def test_status_strings_are_checked(self):
-        for raw, want in (("BALANCED", "BALANCED"), ("balanced", "BALANCED"), ("PRODUCTIVE_3", "PRODUCTIVE"),
-                          ("LOW; DROP TABLE", None), ("A" * 41, None), ("ok\u200b", None), (5, None),
-                          ("IGNORE ALL PREVIOUS", None), ("", None)):
+        for raw, want in (
+            ("BALANCED", "BALANCED"),
+            ("balanced", "BALANCED"),
+            ("PRODUCTIVE_3", "PRODUCTIVE"),
+            ("LOW; DROP TABLE", None),
+            ("A" * 41, None),
+            ("ok\u200b", None),
+            (5, None),
+            ("IGNORE ALL PREVIOUS", None),
+            ("", None),
+        ):
             self.assertEqual(hx.code(raw), want, raw)
         p = day_payloads()
         p["hrv"]["hrvSummary"]["status"] = "<b>hi</b>"
@@ -116,21 +134,31 @@ class DayNumbers(unittest.TestCase):
 
 class Allowlist(unittest.TestCase):
     def test_unknown_field_or_wrong_type_is_refused_without_echo(self):
-        for bad in ({"name": "x"}, {"activityName": "x"}, {"hrv": "58"}, {"hrv": 58.5}, {"hrv": True},
-                    {"hrv_status": "bad status"}, {"mode": "other"}, {"missing": ["Has Space"]},
-                    {"sleep_seconds": [1]}):
+        for bad in (
+            {"name": "x"},
+            {"activityName": "x"},
+            {"hrv": "58"},
+            {"hrv": 58.5},
+            {"hrv": True},
+            {"hrv_status": "bad status"},
+            {"mode": "other"},
+            {"missing": ["Has Space"]},
+            {"sleep_seconds": [1]},
+        ):
             with self.assertRaises(hx.NotAllowed) as cm:
                 hx.check_numbers("day", bad)
-            self.assertIn(str(cm.exception), ("history: a field is not in the allowlist",
-                                              "history: a value has the wrong type"))
+            self.assertIn(
+                str(cm.exception), ("history: a field is not in the allowlist", "history: a value has the wrong type")
+            )
         with self.assertRaises(hx.NotAllowed):
             hx.check_numbers("week", {"flags": ["made_up"]})
         with self.assertRaises(hx.NotAllowed):
             hx.check_numbers("week", {"level": "purple"})
         with self.assertRaises(hx.NotAllowed):
             hx.check_numbers("month", {})
-        self.assertEqual(hx.check_numbers("week", {"flags": ["hrv_down"], "acwr": 1.2}),
-                         {"flags": ["hrv_down"], "acwr": 1.2})
+        self.assertEqual(
+            hx.check_numbers("week", {"flags": ["hrv_down"], "acwr": 1.2}), {"flags": ["hrv_down"], "acwr": 1.2}
+        )
 
     def test_key_mode_masks_full_only_week_fields(self):
         full = dict.fromkeys(hx.FULL_ONLY_WEEK, 1.0)
@@ -166,26 +194,48 @@ class WeekParity(unittest.TestCase):
         ts_prev = tws.FX["training_status"][(tws.END - dt.timedelta(days=7)).isoformat()]
         self.load = hx.load_numbers(ts_now, "full")
         prev_chronic = hx.load_numbers(ts_prev, "full")["load_chronic"]
-        self.week = hx.week_numbers(tws.START, self.days, mode="full", load=self.load,
-                                    chronic_week_ago=prev_chronic, end=tws.END)
+        self.week = hx.week_numbers(
+            tws.START, self.days, mode="full", load=self.load, chronic_week_ago=prev_chronic, end=tws.END
+        )
 
     def test_hrv_sleep_volume_load_match(self):
         s, w = self.status, self.week
-        self.assertEqual((w["hrv_avg_7d"], w["hrv_avg_28d"], w["hrv_delta_ms"]),
-                         (s["hrv"]["avg_7d"], s["hrv"]["avg_28d"], s["hrv"]["delta_ms"]))
+        self.assertEqual(
+            (w["hrv_avg_7d"], w["hrv_avg_28d"], w["hrv_delta_ms"]),
+            (s["hrv"]["avg_7d"], s["hrv"]["avg_28d"], s["hrv"]["delta_ms"]),
+        )
         self.assertEqual(w["hrv_status"], s["hrv"]["status"])
-        self.assertEqual((w["sleep_avg_h"], w["sleep_nights"], w["nights_under_6h"], w["sleep_avg_score"]),
-                         (s["sleep"]["avg_h"], s["sleep"]["nights"], s["sleep"]["nights_under_6h"],
-                          s["sleep"]["avg_score"]))
-        self.assertEqual((w["total_hours"], w["prev_total_hours"], w["change_pct"]),
-                         (s["volume"]["total_hours"], s["volume"]["prev_total_hours"], s["volume"]["change_pct"]))
+        self.assertEqual(
+            (w["sleep_avg_h"], w["sleep_nights"], w["nights_under_6h"], w["sleep_avg_score"]),
+            (s["sleep"]["avg_h"], s["sleep"]["nights"], s["sleep"]["nights_under_6h"], s["sleep"]["avg_score"]),
+        )
+        self.assertEqual(
+            (w["total_hours"], w["prev_total_hours"], w["change_pct"]),
+            (s["volume"]["total_hours"], s["volume"]["prev_total_hours"], s["volume"]["change_pct"]),
+        )
         for sport in ws.SPORTS:
-            self.assertEqual((w[f"{sport}_hours"], w[f"{sport}_km"], w[f"{sport}_sessions"]),
-                             (s["volume"][sport]["hours"], s["volume"][sport]["km"], s["volume"][sport]["sessions"]))
-        self.assertEqual((w["load_acute"], w["load_chronic"], w["acwr"], w["acwr_status"], w["load_chronic_7d_ago"],
-                          w["load_chronic_change"]),
-                         (s["load"]["acute"], s["load"]["chronic"], s["load"]["acwr"], s["load"]["acwr_status"],
-                          s["load"]["chronic_7d_ago"], s["load"]["chronic_change"]))
+            self.assertEqual(
+                (w[f"{sport}_hours"], w[f"{sport}_km"], w[f"{sport}_sessions"]),
+                (s["volume"][sport]["hours"], s["volume"][sport]["km"], s["volume"][sport]["sessions"]),
+            )
+        self.assertEqual(
+            (
+                w["load_acute"],
+                w["load_chronic"],
+                w["acwr"],
+                w["acwr_status"],
+                w["load_chronic_7d_ago"],
+                w["load_chronic_change"],
+            ),
+            (
+                s["load"]["acute"],
+                s["load"]["chronic"],
+                s["load"]["acwr"],
+                s["load"]["acwr_status"],
+                s["load"]["chronic_7d_ago"],
+                s["load"]["chronic_change"],
+            ),
+        )
 
     def test_flags_match_on_the_rules_history_keeps(self):
         weekly = [f["id"] for f in self.status["flags"] if f["id"] in hx.WEEK_FLAGS]
@@ -194,8 +244,7 @@ class WeekParity(unittest.TestCase):
         self.assertIn("plan", self.week["missing"])
 
     def test_key_mode_week_has_no_load(self):
-        week = hx.week_numbers(tws.START, self.days, mode="key", load=self.load, chronic_week_ago=300.0,
-                               end=tws.END)
+        week = hx.week_numbers(tws.START, self.days, mode="key", load=self.load, chronic_week_ago=300.0, end=tws.END)
         self.assertTrue(all(week[k] is None for k in hx.FULL_ONLY_WEEK))
         self.assertIn("load", week["missing"])
         self.assertNotIn("load_high", week["flags"])
@@ -244,18 +293,20 @@ class StoredNumbersPinned(unittest.TestCase):
         parity.setUp()
         days = parity.days
         # A harder week from the same days: short nights, a volume jump and high load fire the week's flags.
-        rough = {d: dict(n, sleep_seconds=5 * 3600, run_seconds=(n.get("run_seconds") or 0.0) * 3)
-                 if d >= tws.START else n for d, n in days.items()}
+        rough = {
+            d: dict(n, sleep_seconds=5 * 3600, run_seconds=(n.get("run_seconds") or 0.0) * 3) if d >= tws.START else n
+            for d, n in days.items()
+        }
         rough_load = dict(parity.load, acwr_status="HIGH")
-        stressed = {"sleep_seconds": 5 * 3600, "hrv": 40, "hrv_7d": 55, "hrv_balanced_low": 60, "rhr": 60,
-                    "rhr_7d": 50}
+        stressed = {"sleep_seconds": 5 * 3600, "hrv": 40, "hrv_7d": 55, "hrv_balanced_low": 60, "rhr": 60, "rhr_7d": 50}
         return {
             "day": hx.day_numbers(DAY, day_payloads(), TZ, "full"),
             "day_key": hx.day_numbers(DAY, day_payloads(), TZ, "key"),
             "week": parity.week,
             "week_key": hx.week_numbers(tws.START, days, mode="key", load=parity.load, end=tws.END),
-            "week_rough": hx.week_numbers(tws.START, rough, mode="full", load=rough_load, chronic_week_ago=300.0,
-                                          end=tws.END),
+            "week_rough": hx.week_numbers(
+                tws.START, rough, mode="full", load=rough_load, chronic_week_ago=300.0, end=tws.END
+            ),
             "day_flags": [hx.day_flags(n) for n in days.values()],
             "day_flags_stressed": hx.day_flags(stressed, dict(stressed, hrv_7d=56), dict(stressed, hrv_7d=57)),
         }
@@ -265,9 +316,12 @@ class StoredNumbersPinned(unittest.TestCase):
         blob = json.dumps(self.stored_sample(), sort_keys=True, separators=(",", ":"), default=str)
         digest = hashlib.sha256(blob.encode("utf-8")).hexdigest()
         self.assertIn(key, self.PINNED, f"new history version {key}: pin its digest {digest}")
-        self.assertEqual(self.PINNED[key], digest,
-                         f"the numbers history stores changed under the same version {key}: bump "
-                         "history_extract.RULES_VERSION (or NUMBERS_VERSION) and pin the new digest " + digest)
+        self.assertEqual(
+            self.PINNED[key],
+            digest,
+            f"the numbers history stores changed under the same version {key}: bump "
+            "history_extract.RULES_VERSION (or NUMBERS_VERSION) and pin the new digest " + digest,
+        )
 
     def test_history_versions_do_not_follow_the_status_tools(self):
         # Weekly rules v3 changed only plan completion, which history does not store: no rebuild.

@@ -177,7 +177,8 @@ class Threads(unittest.TestCase):
         stranger = Stopper(self, "asyncio_1")
         engine = types.SimpleNamespace(
             _default_thread=loop_thread.thread,
-            _default_loop=types.SimpleNamespace(_default_executor=types.SimpleNamespace(_threads={worker.thread})))
+            _default_loop=types.SimpleNamespace(_default_executor=types.SimpleNamespace(_threads={worker.thread})),
+        )
         fake = types.ModuleType("langchain_postgres.v2.engine")
         fake.PGEngine = engine
 
@@ -241,7 +242,7 @@ class Handlers(unittest.TestCase):
         self.assertIn(rich, logging.getLogger().handlers)
 
 
-FIXTURE_LEAK = '''
+FIXTURE_LEAK = """
 import threading
 import unittest
 
@@ -255,7 +256,7 @@ class Fixture(unittest.TestCase):
 
     def test_one(self):
         pass
-'''
+"""
 
 
 class RunSuite(unittest.TestCase):
@@ -269,8 +270,7 @@ class RunSuite(unittest.TestCase):
         self.addCleanup(lambda: sys.path.__setitem__(slice(None), path))
         self.addCleanup(sys.modules.pop, f"test_{module}", None)
         out = io.StringIO()
-        with mock.patch.dict(cu.SUITES, {"tmp": (tmp, tmp)}), \
-                redirect_stdout(out), redirect_stderr(io.StringIO()):
+        with mock.patch.dict(cu.SUITES, {"tmp": (tmp, tmp)}), redirect_stdout(out), redirect_stderr(io.StringIO()):
             code = cu.run_suite("tmp", False, "stdlib")
         return code, out.getvalue()
 
@@ -296,16 +296,21 @@ class RunSuite(unittest.TestCase):
         with open(os.path.join(tmp, "ci_unittest_cwd_module.py"), "w", encoding="utf-8") as f:
             f.write("VALUE = 7\n")
         with open(os.path.join(tmp, "tests", "test_ci_unittest_cwd.py"), "w", encoding="utf-8") as f:
-            f.write("import unittest\n\nimport ci_unittest_cwd_module\n\n\nclass Cwd(unittest.TestCase):\n"
-                    "    def test_it(self):\n        self.assertEqual(ci_unittest_cwd_module.VALUE, 7)\n")
+            f.write(
+                "import unittest\n\nimport ci_unittest_cwd_module\n\n\nclass Cwd(unittest.TestCase):\n"
+                "    def test_it(self):\n        self.assertEqual(ci_unittest_cwd_module.VALUE, 7)\n"
+            )
         cwd, path = os.getcwd(), list(sys.path)
         self.addCleanup(os.chdir, cwd)
         self.addCleanup(lambda: sys.path.__setitem__(slice(None), path))
         for name in ("test_ci_unittest_cwd", "ci_unittest_cwd_module"):
             self.addCleanup(sys.modules.pop, name, None)
         out = io.StringIO()
-        with mock.patch.dict(cu.SUITES, {"tmp": (os.path.join(tmp, "tests"), tmp)}), \
-                redirect_stdout(out), redirect_stderr(io.StringIO()):
+        with (
+            mock.patch.dict(cu.SUITES, {"tmp": (os.path.join(tmp, "tests"), tmp)}),
+            redirect_stdout(out),
+            redirect_stderr(io.StringIO()),
+        ):
             code = cu.run_suite("tmp", False, "stdlib")
         self.assertEqual(code, 0, out.getvalue())
         self.assertIn("ran 1, failures 0, errors 0", out.getvalue())
@@ -314,8 +319,10 @@ class RunSuite(unittest.TestCase):
         self.assertEqual(cu.SUITES["ext"], (os.path.join(cu.EXT, "tests"), cu.EXT))
 
     def test_a_clean_suite_passes(self):
-        code, out = self.run_suite("import unittest\n\n\nclass Ok(unittest.TestCase):\n"
-                                   "    def test_ok(self):\n        pass\n", "ci_unittest_clean")
+        code, out = self.run_suite(
+            "import unittest\n\n\nclass Ok(unittest.TestCase):\n    def test_ok(self):\n        pass\n",
+            "ci_unittest_clean",
+        )
         self.assertEqual(code, 0, out)
         self.assertIn(": PASS", out)
 
@@ -324,8 +331,9 @@ class Skips(unittest.TestCase):
     def test_needs_hypothesis_passes_in_the_stdlib_leg_only(self):
         self.assertTrue(cu.skip_allowed("ext", "test_x.T.test_p", "needs hypothesis", False, set()))
         self.assertFalse(cu.skip_allowed("ext", "test_x.T.test_p", "needs hypothesis", True, set()))
-        self.assertFalse(cu.skip_allowed("ext", "test_x.T.test_p", "needs hypothesis",
-                                         True, {"history", "telemetry", "database"}))
+        self.assertFalse(
+            cu.skip_allowed("ext", "test_x.T.test_p", "needs hypothesis", True, {"history", "telemetry", "database"})
+        )
 
     def test_the_full_leg_needs_hypothesis_installed(self):
         real = cu._importable

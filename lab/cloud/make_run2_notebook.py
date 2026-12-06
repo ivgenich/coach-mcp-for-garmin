@@ -160,7 +160,7 @@ def agents(c):
             agent(c, name, model)
 '''
 
-SMOKE = '''if RUN_SMOKE:
+SMOKE = """if RUN_SMOKE:
     S = config(smoke=True)
     shutil.rmtree("smoke", ignore_errors=True)
     for label, fn in (("start", start), ("data", data), ("sft2", sft2), ("grpo2", grpo2), ("agents", agents)):
@@ -171,9 +171,9 @@ SMOKE = '''if RUN_SMOKE:
         assert os.path.exists(f"smoke/reports/agent-{m}.json"), f"smoke wrote no agent-{m}"
     shutil.rmtree("smoke/runs")
     print(f"SMOKE OK in {sum(v for k, v in TIMES.items() if k.startswith('smoke/')):.0f} min: the full run can start")
-F = config(smoke=False)'''
+F = config(smoke=False)"""
 
-RESULTS = '''os.makedirs("reports", exist_ok=True)
+RESULTS = """os.makedirs("reports", exist_ok=True)
 with open("reports/run_info.json", "w") as fh:
     json.dump({"run": 2, "gpu": GPU, "gpu_gb": round(GPU_GB), "student": STUDENT_MODEL,
                "start": "run 1 grpo (base + sft + grpo adapters)", "paraphraser": PARAPHRASE_MODEL,
@@ -192,10 +192,10 @@ for f in sorted(glob.glob("reports/*.json")):
     if s:
         print(os.path.basename(f), {k: s.get(k) for k in keys if k in s})
 print("minutes per stage:", TIMES)
-# RunPod: download results2.zip now, then TERMINATE the pod (a stopped pod still bills its disk).'''
+# RunPod: download results2.zip now, then TERMINATE the pod (a stopped pod still bills its disk)."""
 
 
-JOIN = r'''# (a) Rejoin the bundle when it was uploaded in parts (a browser upload of ~10 MB at a time): lab_bundle.zip.part-*
+JOIN = r"""# (a) Rejoin the bundle when it was uploaded in parts (a browser upload of ~10 MB at a time): lab_bundle.zip.part-*
 # plus lab_bundle.zip.sha256, written by `split -b 9500000 lab_bundle.zip lab_bundle.zip.part-`
 import glob
 import hashlib
@@ -215,16 +215,18 @@ for d in ("/workspace", "/", "/content", os.getcwd()):
         assert h.hexdigest() == want, f"bundle parts do not match lab_bundle.zip.sha256 ({len(parts)} parts)"
         os.replace(target + ".tmp", target)
         print(f"joined {len(parts)} parts into {target}")
-'''
+"""
 
 
 def setup_cells(src: dict) -> list:
     """lab_pipeline.ipynb's settings, install and unpack cells, with run 2's switches."""
     cells = src["cells"]
     settings = "".join(cells[1]["source"])
-    old = ("RUN_BASELINE, RUN_PARAPHRASE, RUN_SFT, RUN_GRPO, RUN_AGENT_EVAL = True, True, True, True, True\n"
-           "GRPO_RESUME = False                                 # True: continue GRPO from its last checkpoint "
-           "(runs/grpo)\n")
+    old = (
+        "RUN_BASELINE, RUN_PARAPHRASE, RUN_SFT, RUN_GRPO, RUN_AGENT_EVAL = True, True, True, True, True\n"
+        "GRPO_RESUME = False                                 # True: continue GRPO from its last checkpoint "
+        "(runs/grpo)\n"
+    )
     assert old in settings, "lab_pipeline.ipynb's settings cell changed: update make_run2_notebook.py"
     settings = settings.replace(old, "")
     unpack = "".join(cells[3]["source"])
@@ -245,24 +247,34 @@ def build() -> dict:
     with open(SRC, encoding="utf-8") as fh:
         src = json.load(fh)
     settings, install, unpack = setup_cells(src)
-    parts = [("markdown", INTRO), ("code", JOIN), ("code", settings), ("code", install), ("code", unpack), ("code", STAGES),
-             ("markdown", "## Smoke run\n\nEvery stage on a tiny subset with the real models (about 15 minutes)."),
-             ("code", SMOKE),
-             ("markdown", "Run 1's model, rebuilt and scored again (agent eval with the edit kinds in the tool "
-                          "lines)."),
-             ("code", 'timed(F, "start", start)'),
-             ("markdown", "Casual paraphrases, oracle agent episodes, replay sample, GRPO pool."),
-             ("code", 'timed(F, "data", data)'),
-             ("markdown", "SFT on agent turns + casual + replay, from run 1's model (LoRA, 1 epoch)."),
-             ("code", 'timed(F, "sft2", sft2)'),
-             ("markdown", "GRPO on the rows the SFT-2 model still gets wrong."),
-             ("code", 'timed(F, "grpo2", grpo2)'),
-             ("markdown", "Agent evals of the new models (the same 60 held-out episodes as run 1)."),
-             ("code", 'timed(F, "agents", agents)'),
-             ("markdown", "## Results"),
-             ("code", RESULTS)]
-    return {"cells": [cell(k, t, i) for i, (k, t) in enumerate(parts)], "metadata": src["metadata"],
-            "nbformat": src["nbformat"], "nbformat_minor": src["nbformat_minor"]}
+    parts = [
+        ("markdown", INTRO),
+        ("code", JOIN),
+        ("code", settings),
+        ("code", install),
+        ("code", unpack),
+        ("code", STAGES),
+        ("markdown", "## Smoke run\n\nEvery stage on a tiny subset with the real models (about 15 minutes)."),
+        ("code", SMOKE),
+        ("markdown", "Run 1's model, rebuilt and scored again (agent eval with the edit kinds in the tool lines)."),
+        ("code", 'timed(F, "start", start)'),
+        ("markdown", "Casual paraphrases, oracle agent episodes, replay sample, GRPO pool."),
+        ("code", 'timed(F, "data", data)'),
+        ("markdown", "SFT on agent turns + casual + replay, from run 1's model (LoRA, 1 epoch)."),
+        ("code", 'timed(F, "sft2", sft2)'),
+        ("markdown", "GRPO on the rows the SFT-2 model still gets wrong."),
+        ("code", 'timed(F, "grpo2", grpo2)'),
+        ("markdown", "Agent evals of the new models (the same 60 held-out episodes as run 1)."),
+        ("code", 'timed(F, "agents", agents)'),
+        ("markdown", "## Results"),
+        ("code", RESULTS),
+    ]
+    return {
+        "cells": [cell(k, t, i) for i, (k, t) in enumerate(parts)],
+        "metadata": src["metadata"],
+        "nbformat": src["nbformat"],
+        "nbformat_minor": src["nbformat_minor"],
+    }
 
 
 def main(argv=None) -> int:

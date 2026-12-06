@@ -67,10 +67,19 @@ CONSTRAINTS = "constraints.txt"
 DOCKERFILE = "Dockerfile"
 PYPI_JSON = "https://pypi.org/pypi/{name}/{version}/json"
 COOLDOWN_DAYS = 14
-PYTHON_MINOR = 12   # the image's Python (FULL_PYTHON in ci.yml); lock.sh refuses another one
+PYTHON_MINOR = 12  # the image's Python (FULL_PYTHON in ci.yml); lock.sh refuses another one
 # The cross-platform resolve the history and test files' headers describe.
-LINUX_TARGET = ("--platform", "manylinux_2_28_x86_64", "--platform", "manylinux2014_x86_64",
-                "--python-version", f"3.{PYTHON_MINOR}", "--implementation", "cp", "--only-binary=:all:")
+LINUX_TARGET = (
+    "--platform",
+    "manylinux_2_28_x86_64",
+    "--platform",
+    "manylinux2014_x86_64",
+    "--python-version",
+    f"3.{PYTHON_MINOR}",
+    "--implementation",
+    "cp",
+    "--only-binary=:all:",
+)
 
 # name -> recipe. requirements: what pip resolves ("@dockerfile": the quoted list of the Dockerfile's
 # `pip install -c /tmp/constraints.txt` re-check; "name==" takes the version from constraints.txt, or from
@@ -79,24 +88,67 @@ LINUX_TARGET = ("--platform", "manylinux_2_28_x86_64", "--platform", "manylinux2
 # pinned_alone: packages added without their dependencies, at the file's own pin. cooldown: `--upgrade`
 # adds --uploaded-prior-to. oneline: "name==version --hash=..." on one line (the key client's file).
 RECIPES = {
-    "tools": {"file": "scripts/lock-tools.txt", "requirements": ("pip==", "pip-tools=="), "scope": "all",
-              "cooldown": True},
-    "build": {"file": "config/requirements-build.txt", "requirements": ("hatchling", "setuptools", "wheel"),
-              "scope": "image", "cooldown": True},
-    "core": {"file": "config/requirements-core.txt", "requirements": ("@dockerfile",), "constrained": True,
-             "scope": "image", "minus": ("telemetry", "key")},
-    "key": {"file": "config/garmin-key-client.txt", "requirements": ("garmin-connect-personal-api-python==",),
-            "constrained": True, "no_deps": True, "scope": "image", "oneline": True},
-    "telemetry": {"file": "config/requirements-telemetry.txt",
-                  "requirements": ("opentelemetry-sdk==", "opentelemetry-exporter-otlp-proto-http=="),
-                  "constrained": True, "scope": "all", "minus": ("core",)},
-    "history": {"file": "config/requirements-history.txt",
-                "requirements": ("langchain-core", "langchain-classic", "langchain-postgres", "onnxruntime", "numpy",
-                                 "psycopg[binary]", "pgvector"),
-                "constrained": True, "target": LINUX_TARGET, "scope": "posix", "minus": ("core",),
-                "pinned_alone": ("tokenizers",), "cooldown": True},
-    "test": {"file": "config/requirements-test.txt", "requirements": ("coverage", "hypothesis"),
-             "constrained": True, "target": LINUX_TARGET, "scope": "posix", "minus": ("core",), "cooldown": True},
+    "tools": {
+        "file": "scripts/lock-tools.txt",
+        "requirements": ("pip==", "pip-tools=="),
+        "scope": "all",
+        "cooldown": True,
+    },
+    "build": {
+        "file": "config/requirements-build.txt",
+        "requirements": ("hatchling", "setuptools", "wheel"),
+        "scope": "image",
+        "cooldown": True,
+    },
+    "core": {
+        "file": "config/requirements-core.txt",
+        "requirements": ("@dockerfile",),
+        "constrained": True,
+        "scope": "image",
+        "minus": ("telemetry", "key"),
+    },
+    "key": {
+        "file": "config/garmin-key-client.txt",
+        "requirements": ("garmin-connect-personal-api-python==",),
+        "constrained": True,
+        "no_deps": True,
+        "scope": "image",
+        "oneline": True,
+    },
+    "telemetry": {
+        "file": "config/requirements-telemetry.txt",
+        "requirements": ("opentelemetry-sdk==", "opentelemetry-exporter-otlp-proto-http=="),
+        "constrained": True,
+        "scope": "all",
+        "minus": ("core",),
+    },
+    "history": {
+        "file": "config/requirements-history.txt",
+        "requirements": (
+            "langchain-core",
+            "langchain-classic",
+            "langchain-postgres",
+            "onnxruntime",
+            "numpy",
+            "psycopg[binary]",
+            "pgvector",
+        ),
+        "constrained": True,
+        "target": LINUX_TARGET,
+        "scope": "posix",
+        "minus": ("core",),
+        "pinned_alone": ("tokenizers",),
+        "cooldown": True,
+    },
+    "test": {
+        "file": "config/requirements-test.txt",
+        "requirements": ("coverage", "hypothesis"),
+        "constrained": True,
+        "target": LINUX_TARGET,
+        "scope": "posix",
+        "minus": ("core",),
+        "cooldown": True,
+    },
 }
 PIP_COMPILE = {
     "ci": (".github/ci-requirements.txt", ".github/ci-requirements.in"),
@@ -107,8 +159,10 @@ ORDER = ("tools", "build", "core", "key", "telemetry", "history", "test", "ci", 
 
 PIN_RE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)==([^\s\\;]+)")
 HASH_RE = re.compile(r"--hash=sha256:([0-9a-f]{64})")
-WHEEL_RE = re.compile(r"^(?P<name>.+?)-(?P<version>[^-]+)(?:-(?P<build>\d[^-]*))?-(?P<py>[^-]+)-(?P<abi>[^-]+)"
-                      r"-(?P<plat>[^-]+)\.whl$")
+WHEEL_RE = re.compile(
+    r"^(?P<name>.+?)-(?P<version>[^-]+)(?:-(?P<build>\d[^-]*))?-(?P<py>[^-]+)-(?P<abi>[^-]+)"
+    r"-(?P<plat>[^-]+)\.whl$"
+)
 IMAGE_ARCHES = ("_x86_64", "_aarch64")
 
 
@@ -152,6 +206,7 @@ def dockerfile_requirements(text: str) -> list[str]:
 
 # --- which of a version's files a Python 3.12 could install -------------------------------------------------
 
+
 def wheel_tags(filename: str):
     """(python tags, abi tags, platform tags) of a wheel file name, or None."""
     m = WHEEL_RE.match(filename)
@@ -161,7 +216,7 @@ def wheel_tags(filename: str):
 
 
 def wheel_kind(pys: list[str], abis: list[str]) -> str:
-    """"cp": built for CPython 3.12 itself; "abi3": the stable ABI of 3.12 or older; "pure": any Python 3;
+    """ "cp": built for CPython 3.12 itself; "abi3": the stable ABI of 3.12 or older; "pure": any Python 3;
     "": a Python 3.12 cannot install it."""
     own = f"cp3{PYTHON_MINOR}"
     if own in pys and own in abis:
@@ -233,13 +288,25 @@ class PyPI:
 
 # --- one hashed file ----------------------------------------------------------------------------------
 
-def resolve(requirements: list[str], constraint_files: list[str], extra: tuple[str, ...],
-            work: str) -> dict[str, tuple[str, str]]:
+
+def resolve(
+    requirements: list[str], constraint_files: list[str], extra: tuple[str, ...], work: str
+) -> dict[str, tuple[str, str]]:
     """{normalised name: (version, the name in the package's metadata)} of pip's real resolve of
     `requirements` (nothing is installed)."""
     report = os.path.join(work, "report.json")
-    cmd = [sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "--quiet", "--dry-run",
-           "--ignore-installed", "--report", report]
+    cmd = [
+        sys.executable,
+        "-m",
+        "pip",
+        "install",
+        "--disable-pip-version-check",
+        "--quiet",
+        "--dry-run",
+        "--ignore-installed",
+        "--report",
+        report,
+    ]
     for path in constraint_files:
         cmd += ["-c", path]
     if extra:
@@ -259,8 +326,7 @@ def body_text(pins: dict[str, tuple[str, str]], hashes: dict[str, list[str]], on
         if oneline:
             out.append(f"{name}=={version} " + " ".join(f"--hash=sha256:{h}" for h in hashes[name]) + "\n")
         else:
-            out.append(f"{name}=={version} \\\n"
-                       + " \\\n".join(f"    --hash=sha256:{h}" for h in hashes[name]) + "\n")
+            out.append(f"{name}=={version} \\\n" + " \\\n".join(f"    --hash=sha256:{h}" for h in hashes[name]) + "\n")
     return "".join(out)
 
 
@@ -313,8 +379,10 @@ def build_hashed(name: str, pypi: PyPI, work: str, upgrade: bool, today: datetim
         except (OSError, ValueError, KeyError) as exc:
             raise ValueError(f"{recipe['file']}: {pkg}=={version}: {exc}") from exc
         if age < COOLDOWN_DAYS:
-            say(f"NOTE: {recipe['file']}: {pkg}=={version} was uploaded {age} days ago, inside the "
-                f"{COOLDOWN_DAYS}-day cooldown (.github/dependabot.yml): the owner decides about an exception")
+            say(
+                f"NOTE: {recipe['file']}: {pkg}=={version} was uploaded {age} days ago, inside the "
+                f"{COOLDOWN_DAYS}-day cooldown (.github/dependabot.yml): the owner decides about an exception"
+            )
     return header + body_text(pins, hashes, bool(recipe.get("oneline")))
 
 
@@ -331,7 +399,7 @@ def build_compiled(name: str, work: str, upgrade: bool) -> str:
     cmd = [tool, "--quiet", *PIP_COMPILE_ARGS, f"--output-file={out_rel}", in_rel]
     if upgrade:
         cmd.insert(1, "--upgrade")
-    env = {k: v for k, v in os.environ.items() if k != "CUSTOM_COMPILE_COMMAND"}   # the header names the real command
+    env = {k: v for k, v in os.environ.items() if k != "CUSTOM_COMPILE_COMMAND"}  # the header names the real command
     done = subprocess.run(cmd, cwd=copy, capture_output=True, text=True, check=False, env=env)
     if done.returncode != 0:
         raise ValueError(f"pip-compile failed for {out_rel}:\n" + done.stderr.strip()[-2000:])
@@ -343,8 +411,13 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Regenerate or check the hash-pinned requirements files.")
     parser.add_argument("names", nargs="*", metavar="NAME", help="which files (default: all): " + ", ".join(ORDER))
     parser.add_argument("--check", action="store_true", help="write nothing; exit 1 when a file would change")
-    parser.add_argument("--upgrade", action="append", default=[], metavar="NAME",
-                        help="let this file's own packages move (two-week cooldown); may repeat")
+    parser.add_argument(
+        "--upgrade",
+        action="append",
+        default=[],
+        metavar="NAME",
+        help="let this file's own packages move (two-week cooldown); may repeat",
+    )
     parser.add_argument("--cache", help="a folder for PyPI's JSON answers (default: a temporary one)")
     args = parser.parse_args(argv)
     unknown = [n for n in args.names + args.upgrade if n not in ORDER]

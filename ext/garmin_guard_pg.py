@@ -48,16 +48,22 @@ T = TypeVar("T")
 
 SPACING_S = 5.0
 DAY_CAP = 300
-WINDOW_START = 12             # local hour, inclusive
-WINDOW_END = 22               # local hour, exclusive
+WINDOW_START = 12  # local hour, inclusive
+WINDOW_END = 22  # local hour, exclusive
 LIVE_GAP_S = 60.0
-LIVE_WRITE_S = 10.0           # the live heartbeat reaches the database at most this often (unless forced)
-REFRESH_S = 15.0              # the live path's copy of the shared row is at most this old (when asked)
+LIVE_WRITE_S = 10.0  # the live heartbeat reaches the database at most this often (unless forced)
+REFRESH_S = 15.0  # the live path's copy of the shared row is at most this old (when asked)
 
 # Why take_token_decision() said no (fixed names, the same as garmin_guard's GuardBlocked groups where they
 # overlap).
 OK, WINDOW, COOLDOWN, LIVE, SPACING, DAY_CAP_REACHED = (
-    "ok", "quiet_window", "cooldown", "live_busy", "bucket", "daily_cap")
+    "ok",
+    "quiet_window",
+    "cooldown",
+    "live_busy",
+    "bucket",
+    "daily_cap",
+)
 
 # The cooldown groups, each with its own column (garmin_guard's RATE_LIMITED and LOGIN).
 COOLDOWN_GROUPS = ("rate_limited", "login")
@@ -86,7 +92,7 @@ INSERT INTO history.guard_state (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
 
 @dataclasses.dataclass
 class State:
-    cooldowns: Dict[str, float] = dataclasses.field(default_factory=dict)   # group -> until, one slot each
+    cooldowns: Dict[str, float] = dataclasses.field(default_factory=dict)  # group -> until, one slot each
     last_live_at: Optional[float] = None
     last_token_at: Optional[float] = None
     day_key: Optional[dt.date] = None
@@ -97,7 +103,7 @@ class State:
 class Decision:
     ok: bool
     reason: str
-    retry_at: Optional[float]     # the earliest time a new try can succeed
+    retry_at: Optional[float]  # the earliest time a new try can succeed
 
 
 def _local(now: float, tz: ZoneInfo) -> dt.datetime:
@@ -115,8 +121,15 @@ def next_window_start(now: float, tz: ZoneInfo) -> float:
     return dt.datetime.combine(day, dt.time(WINDOW_START), tzinfo=tz).timestamp()
 
 
-def decide(state: State, now: float, tz: ZoneInfo, *, spacing_s: float = SPACING_S, day_cap: int = DAY_CAP,
-           live_gap_s: float = LIVE_GAP_S) -> Decision:
+def decide(
+    state: State,
+    now: float,
+    tz: ZoneInfo,
+    *,
+    spacing_s: float = SPACING_S,
+    day_cap: int = DAY_CAP,
+    live_gap_s: float = LIVE_GAP_S,
+) -> Decision:
     """May a worker make one Garmin call at `now`? On yes, `state` is updated (the token is taken)."""
     if not window_open(now, tz):
         return Decision(False, WINDOW, next_window_start(now, tz))
@@ -158,14 +171,21 @@ def _longest(cooldowns: Dict[str, float]) -> Tuple[Optional[float], Optional[str
 class LocalSharedState:
     """The same rules in one process, under a lock (tests; PgSharedState's copy)."""
 
-    def __init__(self, tz: ZoneInfo, *, clock: Callable[[], float] = time.time, spacing_s: float = SPACING_S,
-                 day_cap: int = DAY_CAP, live_gap_s: float = LIVE_GAP_S) -> None:
+    def __init__(
+        self,
+        tz: ZoneInfo,
+        *,
+        clock: Callable[[], float] = time.time,
+        spacing_s: float = SPACING_S,
+        day_cap: int = DAY_CAP,
+        live_gap_s: float = LIVE_GAP_S,
+    ) -> None:
         self.tz = tz
         self._clock = clock
         self._lock = threading.Lock()
         self.state = State()
         self._limits: Dict[str, Any] = {"spacing_s": spacing_s, "day_cap": day_cap, "live_gap_s": live_gap_s}
-        self.granted: List[float] = []        # tests: the time of every token handed out
+        self.granted: List[float] = []  # tests: the time of every token handed out
 
     def get_cooldowns(self) -> Dict[str, float]:
         """{group: until} of the cooldowns still running."""
@@ -205,11 +225,12 @@ class LocalSharedState:
         return self.take_token_decision(now).ok
 
 
-_SQL_READ = ("SELECT cooldown_until, cooldown_group, last_live_at, last_token_at, day_key, day_count, "
-             "rate_limited_until, login_until FROM history.guard_state WHERE id = 1")
+_SQL_READ = (
+    "SELECT cooldown_until, cooldown_group, last_live_at, last_token_at, day_key, day_count, "
+    "rate_limited_until, login_until FROM history.guard_state WHERE id = 1"
+)
 _SQL_LOCK = _SQL_READ + " FOR UPDATE"
-_SQL_TAKE = ("UPDATE history.guard_state SET last_token_at = %(t)s, day_key = %(d)s, day_count = %(n)s "
-             "WHERE id = 1")
+_SQL_TAKE = "UPDATE history.guard_state SET last_token_at = %(t)s, day_key = %(d)s, day_count = %(n)s WHERE id = 1"
 
 
 def _sql_cooldown(group: str) -> str:
@@ -219,21 +240,27 @@ def _sql_cooldown(group: str) -> str:
     slots = ", ".join(
         f"{column} = GREATEST({column}, CASE WHEN cooldown_group = '{other}' THEN cooldown_until END"
         + (", %(u)s)" if other == group else ")")
-        for other, column in _COLUMN.items())
-    return (f"UPDATE history.guard_state SET {slots}, "
-            "cooldown_group = CASE WHEN cooldown_until IS NULL OR cooldown_until < %(u)s "
-            "THEN %(g)s ELSE cooldown_group END, cooldown_until = GREATEST(COALESCE(cooldown_until, %(u)s), %(u)s) "
-            "WHERE id = 1")
+        for other, column in _COLUMN.items()
+    )
+    return (
+        f"UPDATE history.guard_state SET {slots}, "
+        "cooldown_group = CASE WHEN cooldown_until IS NULL OR cooldown_until < %(u)s "
+        "THEN %(g)s ELSE cooldown_group END, cooldown_until = GREATEST(COALESCE(cooldown_until, %(u)s), %(u)s) "
+        "WHERE id = 1"
+    )
 
 
 _SQL_COOLDOWN = {group: _sql_cooldown(group) for group in COOLDOWN_GROUPS}
-_SQL_CLEAR = {group: (
-    f"UPDATE history.guard_state SET {column} = NULL, "
-    "cooldown_until = CASE WHEN cooldown_group = %(g)s THEN NULL ELSE cooldown_until END, "
-    "cooldown_group = CASE WHEN cooldown_group = %(g)s THEN NULL ELSE cooldown_group END "
-    "WHERE id = 1") for group, column in _COLUMN.items()}
-_SQL_LIVE = ("UPDATE history.guard_state SET last_live_at = GREATEST(COALESCE(last_live_at, %(t)s), %(t)s) "
-             "WHERE id = 1")
+_SQL_CLEAR = {
+    group: (
+        f"UPDATE history.guard_state SET {column} = NULL, "
+        "cooldown_until = CASE WHEN cooldown_group = %(g)s THEN NULL ELSE cooldown_until END, "
+        "cooldown_group = CASE WHEN cooldown_group = %(g)s THEN NULL ELSE cooldown_group END "
+        "WHERE id = 1"
+    )
+    for group, column in _COLUMN.items()
+}
+_SQL_LIVE = "UPDATE history.guard_state SET last_live_at = GREATEST(COALESCE(last_live_at, %(t)s), %(t)s) WHERE id = 1"
 
 
 def _row_state(row: Any) -> State:
@@ -243,7 +270,7 @@ def _row_state(row: Any) -> State:
     for group, until in zip(COOLDOWN_GROUPS, (row[6], row[7])):
         if until is not None:
             _merge_cooldown(state, until, group)
-    if row[0] is not None and row[1] in _COLUMN:      # the 1.2.3 pair, written by an older process
+    if row[0] is not None and row[1] in _COLUMN:  # the 1.2.3 pair, written by an older process
         _merge_cooldown(state, row[0], row[1])
     return state
 
@@ -255,9 +282,17 @@ _STOP = object()
 class PgSharedState:
     """SharedState in history.guard_state. `live=True` for the MCP server (never waits on Postgres)."""
 
-    def __init__(self, dsn: str, tz: ZoneInfo, *, live: bool = False, clock: Callable[[], float] = time.time,
-                 connect: Optional[Callable[[], Any]] = None, spacing_s: float = SPACING_S,
-                 day_cap: int = DAY_CAP) -> None:
+    def __init__(
+        self,
+        dsn: str,
+        tz: ZoneInfo,
+        *,
+        live: bool = False,
+        clock: Callable[[], float] = time.time,
+        connect: Optional[Callable[[], Any]] = None,
+        spacing_s: float = SPACING_S,
+        day_cap: int = DAY_CAP,
+    ) -> None:
         if connect is None:
             if not isinstance(dsn, str) or not dsn:
                 raise ValueError("garmin_guard_pg: DATABASE_URL is not set")
@@ -265,6 +300,7 @@ class PgSharedState:
 
             def connect() -> Any:
                 return jobqueue.connect(dsn, application_name="coach-mcp-guard")
+
         self.tz = tz
         self._live = live
         self._clock = clock
@@ -307,7 +343,7 @@ class PgSharedState:
                 self._thread = threading.Thread(target=self._loop, name="garmin-guard-pg", daemon=True)
                 self._thread.start()
         try:
-            cast("queue_mod.Queue[Any]", self._jobs).put_nowait(fn)   # set with the thread, above
+            cast("queue_mod.Queue[Any]", self._jobs).put_nowait(fn)  # set with the thread, above
         except queue_mod.Full:
             pass
 
@@ -328,7 +364,7 @@ class PgSharedState:
 
     def _loop(self) -> None:
         while True:
-            fn = cast("queue_mod.Queue[Any]", self._jobs).get()   # set before this thread started
+            fn = cast("queue_mod.Queue[Any]", self._jobs).get()  # set before this thread started
             if fn is _STOP:
                 return
             try:
@@ -336,8 +372,10 @@ class PgSharedState:
             except Exception as exc:  # noqa: BLE001 - any DB failure: the copy stays in charge
                 if not self._logged:
                     self._logged = True
-                    log.warning("garmin guard: shared state unavailable (%s); live calls use this process's copy",
-                                type(exc).__name__)
+                    log.warning(
+                        "garmin guard: shared state unavailable (%s); live calls use this process's copy",
+                        type(exc).__name__,
+                    )
 
     def _do(self, fn: Callable[[Any], Any]) -> None:
         if self._live:
@@ -371,6 +409,7 @@ class PgSharedState:
         def ddl(c: Any) -> None:
             c.execute(jobqueue.MIGRATE_LOCK)
             c.execute(GUARD_DDL)
+
         self._run(ddl)
 
     def get_cooldowns(self) -> Dict[str, float]:
@@ -382,7 +421,7 @@ class PgSharedState:
         return self.local.get_cooldown()
 
     def set_cooldown(self, until: float, group: str) -> None:
-        self.local.set_cooldown(until, group)      # raises ValueError for another group
+        self.local.set_cooldown(until, group)  # raises ValueError for another group
         self._do(lambda c: c.execute(_SQL_COOLDOWN[group], {"u": float(until), "g": group}))
 
     def clear_cooldown(self, group: str) -> None:
@@ -413,7 +452,7 @@ class PgSharedState:
         def take(c: Any) -> Decision:
             state = _row_state(c.execute(_SQL_LOCK).fetchone())
             if own_live is not None and (state.last_live_at is None or own_live > state.last_live_at):
-                state.last_live_at = own_live      # an app+worker process knows its own live calls first
+                state.last_live_at = own_live  # an app+worker process knows its own live calls first
             d = decide(state, now, self.tz, **self._limits)
             if d.ok:
                 c.execute(_SQL_TAKE, {"t": state.last_token_at, "d": state.day_key, "n": state.day_count})

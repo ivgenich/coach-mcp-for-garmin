@@ -1,9 +1,9 @@
 """The single-step prompt the student model sees, shared by SFT, GRPO and evaluation (one place, so they match).
 
-  messages(row)    [system, user]: the rules, then the plan summary and the request
-  target(row)      the answer text: the expected edits as a JSON list
-  as_text(c)       a completion as plain text (TRL passes a string or a list of chat messages); nothing is
-                   stripped or repaired: the reward stays strict
+messages(row)    [system, user]: the rules, then the plan summary and the request
+target(row)      the answer text: the expected edits as a JSON list
+as_text(c)       a completion as plain text (TRL passes a string or a list of chat messages); nothing is
+                 stripped or repaired: the reward stays strict
 """
 
 from __future__ import annotations
@@ -28,8 +28,10 @@ def user_text(plan_summary: str, request: str) -> str:
 
 
 def messages(row: Mapping[str, Any]) -> List[Dict[str, str]]:
-    return [{"role": "system", "content": SYSTEM},
-            {"role": "user", "content": user_text(row["plan_summary"], row["request"])}]
+    return [
+        {"role": "system", "content": SYSTEM},
+        {"role": "user", "content": user_text(row["plan_summary"], row["request"])},
+    ]
 
 
 def target(row: Mapping[str, Any]) -> str:
