@@ -529,11 +529,12 @@ G1-G8 (plans of runs alone) keep their weeks: they change only in `rules_version
   that the shorter ones kept (G14's week 1, whose cut is the one it had). The warning `fewer_run_days` names
   the weeks: "16 week(s) plan fewer, longer easy runs than their free run days would hold (weeks 1-12, 16, 20,
   24 and 28): split over every free run day the easy runs would be under 6 km each, so the same km are on fewer
-  run days; the long run, a quality run and a brick run stay as they are". Taper, race and B weeks and week 0
-  keep their split (their short runs are those weeks' own), and so does every plan that is not a triathlon (a
-  plan of runs, a race with a supporting sport, a fitness plan): the 4 km minimum above. A blocked date still
-  drops the run it would have had (rule 11), now a longer one when it is one of the fewer runs
-  (`blocked_run_dropped` names the week and the km). Goldens: G13
+  run days; the long run, a quality run and a brick run stay as they are" ([rules v7](#plan-rules-v7) adds the
+  weeks of any kind whose easy runs only the 4 km easy minimum merges, G14's weeks 1 and 4 among them). Taper,
+  race and B weeks and week 0 keep their split (their short runs are those weeks' own), and so does every plan
+  that is not a triathlon (a plan of runs, a race with a supporting sport, a fitness plan): the 4 km minimum
+  above. A blocked date still drops the run it would have had (rule 11), now a longer one when it is one of the
+  fewer runs (`blocked_run_dropped` names the week and the km). Goldens: G13
   weeks 2, 3 and 5 (3 x 5.5 km to 8.3 and 8.2 km; 2 x 4.7 km to 9.5 km); G14 18 weeks (weeks 2-3, 5, 7, 9-11,
   13-15, 17-19 and 21-25: three runs of about 5 km to two of 7.4 to 7.8 km, two of 4.0 to 5.5 km to one of 8.1
   to 11.0 km; its peak week 38.3 km for 38.1); G15 16 weeks (weeks 1-12 and the deloads 16, 20, 24 and 28:
