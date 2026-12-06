@@ -1264,7 +1264,7 @@ class EndToEnd(unittest.TestCase):
             list(out),
             ["kind", "rules_version", "date", "weekday_en", "generated_at", "tz", "level", "level_en",
              "recommendation", "recommendation_en", "recovery", "load", "today", "today_done", "tomorrow", "flags",
-             "missing", "thresholds", "thresholds_athlete", "thresholds_read", "sources"],
+             "in_range", "missing", "thresholds", "thresholds_athlete", "thresholds_read", "sources"],
         )
         self.assertEqual((out["kind"], out["rules_version"], out["date"], out["weekday_en"]),
                          ("daily_status", 3, DAY, "Wednesday"))
@@ -2099,8 +2099,8 @@ class DebugOutput(unittest.TestCase):
 # file's FakeClient (both interpreters gave the same sets); a change to them is a change to the public API.
 DAILY_KEYS = frozenset({
     "kind", "rules_version", "date", "weekday_en", "generated_at", "tz", "level", "level_en", "recommendation",
-    "recommendation_en", "recovery", "load", "today", "today_done", "tomorrow", "flags", "missing", "thresholds",
-    "thresholds_athlete", "thresholds_read", "sources"})
+    "recommendation_en", "recovery", "load", "today", "today_done", "tomorrow", "flags", "in_range", "missing",
+    "thresholds", "thresholds_athlete", "thresholds_read", "sources"})
 PROBE_KEYS = frozenset({"kind", "date", "generated_at", "tz", "sleep_synced", "sleep_end_local", "readiness_ready",
                         "sources"})
 RECOVERY_KEYS = frozenset({

@@ -20,6 +20,10 @@ The tool returns JSON with:
   Garmin has none). `null` when the activity search failed. No rule reads it; the report
   text shows it as one "Done today" line.
 - `flags` (which rules fired) and `missing` (which values Garmin had none for).
+- `in_range` (1.2.4): the ids of the rules that had every value they read and fired no flag, in
+  the rules' order, so an answer can say what was checked and is fine. A rule with a missing
+  value is in neither list, and `recovery_incomplete` is checked only on a hard or long day. No
+  rule reads it.
 - `plan`, only with plan tracking on (`PLAN_TRACKING=on`, see
   [Training plans](training-plan.md)): today's session of the stored training plan, or
   `null` without an active plan (a draft is never shown), outside its weeks, or when its database read failed. See "Training plan" below.
@@ -56,6 +60,14 @@ one as `missed` or `replaced`; the weekly status does. It then adds:
   it in `plan` alone (the owner's app test looked for `plans` on such a day: that is by design).
 - `today[i].plan` (`workout_key`, `role`) on each of today's calendar workouts that is the
   plan's own, of any sport.
+- `plan_context` (1.2.4), on a day inside the plan's weeks: `week` of `weeks`, the week's
+  `phase` and `week_kind` (as plan_get shows them), `races` (the A race and B races still
+  ahead: `race` A or B, `date`, `days_to`, a B race's `kind`), a fitness plan's `block_end` and
+  `days_to_block_end`, `last_pain` (the latest feedback with pain above 0 or sharp pain, on or
+  before the day: `date` the session was done, `workout_key`, `pain`, `sharp`, and
+  `progression_hold`, true at pain 4 or more or sharp pain, log_feedback's test) and `pain_cap`
+  (whether the [pain cap](#pain-cap) applies today). It is read from the stored plan and its
+  feedback and changes nothing: the same flags, level and recommendation come without it.
 
 The report text adds one "Plan" line (with `plans`, each session in turn; a swim's distance in metres). The plan is read from the server's database, never
 from Garmin, and it is best effort: when the database does not answer within 3 seconds, or
@@ -67,7 +79,7 @@ long when the plan marks them so (its long and quality sessions), done once trac
 them, and `recommendation_plan` lists their `workout_key`s. A session whose Garmin workout is
 on the calendar counts once, as that calendar workout. Before 1.2.0's app test a plan without
 plan writes got `no_planned_workout` on its hard days. Since rules version 3, the
-[pain cap](#pain-cap): pain you logged with `log_feedback`. `plan` and `pain_cap` are never
+[pain cap](#pain-cap): pain you logged with `log_feedback`. `plan`, `plan_context` and `pain_cap` are never
 listed in `missing`. In key mode and in the probe there is no plan and no pain cap.
 
 Garmin writes several Training Readiness readings a day. `recovery.readiness` (and its

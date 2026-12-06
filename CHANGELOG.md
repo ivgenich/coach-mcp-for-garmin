@@ -23,6 +23,12 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ### Changed
 
+- `get_daily_status` says why, in two new answer fields that no rule reads: `in_range`, the rules that had
+  every value they read and fired no flag (about 120 bytes), and, with plan tracking on and on a day inside
+  the plan's weeks, `plan_context`: the week of the plan and its phase, the A and B races ahead with the days
+  to each, a fitness block's end, the last pain logged (and whether it was at the progression-hold level) and
+  whether the pain cap applies today. Flags, levels, recommendations and rules version 3 are unchanged; a
+  test compares every answer with and without them ([Daily status](docs/daily-status.md)).
 - Release check R6: the "Release 1.2.3" squash commit joins the "Release 1.2.0" one in
   `KNOWN_WEB_MERGES` (`gh pr merge --squash` merges through GitHub's API, which stamped the account's
   personal address and local time on it while "Keep my email addresses private" was off; `main` refuses a

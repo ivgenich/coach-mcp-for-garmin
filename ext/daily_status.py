@@ -1120,6 +1120,7 @@ def evaluate_rules(
     today: Optional[List[Dict[str, Any]]],
     hrv_trend: Optional[List[Optional[Tuple[int, int]]]] = None,
     thresholds: Dict[str, Any] = THRESHOLDS,
+    in_range: Optional[List[str]] = None,
 ) -> Tuple[List[Dict[str, str]], List[str]]:
     """Daily rules v1 -> (flags, missing input paths).
 
@@ -1127,10 +1128,16 @@ def evaluate_rules(
     status paths. hrv_trend holds Garmin's (weeklyAvg, balancedLow) per day,
     the report day first; the earlier days have no field of their own in the
     status, so they are reported as "hrv_trend.d-1", "hrv_trend.d-2".
+
+    in_range (1.2.4, an answer field only): a list the ids of the rules that
+    had every input and did not fire are appended to, in rule order. It
+    changes no flag; recovery_incomplete is checked only on a hard or long
+    day, so on an easy day it is in neither list.
     """
     t = thresholds
     flags: List[Dict[str, str]] = []
     missing: List[str] = []
+    quiet: List[str] = in_range if in_range is not None else []
 
     def need(*inputs: Tuple[str, Any]) -> bool:
         absent = [path for path, value in inputs if value is None]
@@ -1142,6 +1149,8 @@ def evaluate_rules(
     if need(("recovery.hrv", hrv), ("recovery.hrv_7d", hrv_7d)):
         if hrv <= hrv_7d - t["hrv_drop_ms"]:
             flags.append(_flag("low_hrv", t))
+        else:
+            quiet.append("low_hrv")
 
     hrv_range = r.get("hrv_range")
     balanced_low = hrv_range.get("balanced_low") if isinstance(hrv_range, dict) else None
@@ -1156,24 +1165,34 @@ def evaluate_rules(
         points = cast(List[Tuple[Any, Any]], [(hrv_7d, balanced_low)] + earlier)
         if all(weekly < low for weekly, low in points):
             flags.append(_flag("hrv_low_trend", t))
+        else:
+            quiet.append("hrv_low_trend")
 
     rhr, rhr_7d = r.get("rhr"), r.get("rhr_7d")
     if need(("recovery.rhr", rhr), ("recovery.rhr_7d", rhr_7d)):
         if rhr >= rhr_7d + t["rhr_rise_bpm"]:
             flags.append(_flag("high_rhr", t))
+        else:
+            quiet.append("high_rhr")
 
     slept, slept_prev = r.get("sleep_hours"), r.get("sleep_hours_prev")
     debt = False
     if need(("recovery.sleep_hours", slept), ("recovery.sleep_hours_prev", slept_prev)):
         debt = slept < t["sleep_h"] and slept_prev < t["sleep_h"]
+        if not debt:
+            quiet.append("sleep_debt")
     if need(("recovery.sleep_hours", slept)) and slept < t["sleep_h"] and not debt:
         flags.append(_flag("short_sleep", t))
+    elif slept is not None and slept >= t["sleep_h"]:
+        quiet.append("short_sleep")
     if debt:
         flags.append(_flag("sleep_debt", t))
 
     readiness = r.get("readiness")
     if need(("recovery.readiness", readiness)) and readiness < t["readiness"]:
         flags.append(_flag("low_readiness", t))
+    elif readiness is not None:
+        quiet.append("low_readiness")
 
     # load_spike: Garmin's own status when it sends one, else the ratio.
     # load_rising: the ratio alone, whatever the status says short of a
@@ -1185,13 +1204,19 @@ def evaluate_rules(
         if status in ACWR_SPIKE_STATUSES:
             spike = True
             flags.append(_flag("load_spike", t, by_status=True))
+        else:
+            quiet.append("load_spike")
     else:
         need(("load.acwr_status", None))
         if acwr is not None and acwr > t["acwr_red"]:
             spike = True
             flags.append(_flag("load_spike", t))
+        elif acwr is not None:
+            quiet.append("load_spike")
     if not spike and need(("load.acwr", acwr)) and acwr > t["acwr_yellow"]:
         flags.append(_flag("load_rising", t))
+    elif not spike and acwr is not None:
+        quiet.append("load_rising")
 
     # Garmin's calendar has a date but no clock time, so the design's
     # "recovery time longer than the time until the workout" is approximated
@@ -1201,6 +1226,8 @@ def evaluate_rules(
         recovery_hours = r.get("recovery_hours")
         if need(("recovery.recovery_hours", recovery_hours)) and recovery_hours >= t["recovery_h"]:
             flags.append(_flag("recovery_incomplete", t))
+        elif recovery_hours is not None:
+            quiet.append("recovery_incomplete")
     return flags, missing
 
 
@@ -1340,7 +1367,9 @@ def daily_status_from(
     days = int(thresholds["hrv_trend_days"])
     trend = [hrv_trend_point(payloads.get("hrv"))]
     trend += [hrv_trend_point(payloads.get(f"hrv_d{i}")) for i in range(1, days)]
-    flags, rule_missing = evaluate_rules(recovery, load_out, today, trend, thresholds)
+    in_range: List[str] = []
+    flags, rule_missing = evaluate_rules(recovery, load_out, today, trend, thresholds, in_range)
+    in_range.sort(key=list(FLAG_LEVELS).index)
     level = level_of(flags, recovery)
     code = recommend(level, flags, today)
 
@@ -1362,6 +1391,8 @@ def daily_status_from(
         "today_done": extract_sessions(payloads.get("activities_today"), start=True),
         "tomorrow": tomorrow,
         "flags": flags,
+        # 1.2.4: the rules that had every input and fired no flag (evaluate_rules); never read by the rules.
+        "in_range": in_range,
         "missing": [],
         "thresholds": copy.deepcopy(thresholds),
         "thresholds_athlete": athlete_out(athlete),
@@ -1819,6 +1850,8 @@ _TODAY_PLAN_KEYS = ("workout_key", "date", "role", "sport", "planned_km", "plann
 _PLAN_SESSION_KEYS = ("workout_key", "role", "sport", "planned_km", "planned_min", "link_status")
 # pain_cap: the session whose feedback set the cap and that feedback (plan_tracking.recent_pain).
 _PAIN_KEYS = ("workout_key", "date", "role", "sport", "pain", "pain_location", "sharp")
+# plan_context (1.2.4): the week of the plan, its phase and kind (plan_tracking.plan_context).
+_CONTEXT_KEYS = ("week", "weeks", "phase", "week_kind")
 # Pain at or above this, or sharp pain (plan_tracking.PAIN_CAP; log_feedback's progression_hold, review rule A6).
 PAIN_CAP_THRESHOLD = 4
 
@@ -1927,6 +1960,22 @@ def pain_cap_out(value: Any) -> Optional[Dict[str, Any]]:
     return out
 
 
+def plan_context_out(value: Any) -> Optional[Dict[str, Any]]:
+    """plan_tracking.plan_context()'s answer with its documented keys only (anything but a dict: None)."""
+    if not isinstance(value, dict):
+        return None
+    out = {key: value.get(key) for key in _CONTEXT_KEYS}
+    out["races"] = [{k: r[k] for k in ("race", "date", "kind", "days_to") if k in r}
+                    for r in value.get("races") or [] if isinstance(r, dict)]
+    for key in ("block_end", "days_to_block_end"):
+        if key in value:   # a fitness plan only
+            out[key] = value[key]
+    pain = value.get("last_pain")
+    out["last_pain"] = ({k: pain.get(k) for k in ("date", "workout_key", "pain", "sharp", "progression_hold")}
+                        if isinstance(pain, dict) else None)
+    return out
+
+
 def apply_pain_cap(status: Dict[str, Any], pain: Dict[str, Any],
                    planned: Optional[List[Dict[str, Any]]] = None) -> None:
     """Rules v3: cap the recommendation of a full daily status for the logged pain (pain_cap_out's form) and
@@ -1948,7 +1997,7 @@ def apply_pain_cap(status: Dict[str, Any], pain: Dict[str, Any],
 def _daily_plan_lookup(module: Any, store: Any, day: dt.date, zone: ZoneInfo, payloads: Dict[str, Any],
                        scheduled: Optional[List[Dict[str, Any]]], today_ids: List[int], today: dt.date
                        ) -> Optional[Tuple[Optional[Dict[str, Any]], Dict[int, Dict[str, Any]],
-                                       List[Dict[str, Any]], Optional[Dict[str, Any]]]]:
+                                       List[Dict[str, Any]], Optional[Dict[str, Any]], Optional[Dict[str, Any]]]]:
     pid = profile_id(payloads)
     account = module.account_fp(store, pid) if pid is not None else None
     if not account:
@@ -1966,7 +2015,9 @@ def _daily_plan_lookup(module: Any, store: Any, day: dt.date, zone: ZoneInfo, pa
     reader = getattr(module, "day_sessions", None)
     sessions = reader(store, account, day, state=state) if reader is not None else []
     pain = pain_cap_out(module.recent_pain(store, account, day, state=state))
-    return session, ours, [s for s in sessions or [] if isinstance(s, dict)], pain
+    where = getattr(module, "plan_context", None)
+    context = plan_context_out(where(store, account, day, state=state)) if where is not None else None
+    return session, ours, [s for s in sessions or [] if isinstance(s, dict)], pain, context
 
 
 def plan_planned(sessions: Sequence[Mapping[str, Any]], ours: Mapping[int, Mapping[str, Any]],
@@ -2000,8 +2051,11 @@ async def add_plan(status: Dict[str, Any], day: dt.date, zone: ZoneInfo, payload
                             PLAN_TIMEOUT_S)
     if found is None:
         return
-    session, ours, sessions, pain = found
+    session, ours, sessions, pain, context = found
     status["plan"] = session
+    if session is not None and context is not None:
+        # 1.2.4: where today sits in the plan, and whether the pain cap applies today; never read by the rules
+        status["plan_context"] = {**context, "pain_cap": pain is not None}
     for workout, workout_id in zip(status.get("today") or [], ids):
         if workout_id is not None and workout_id in ours:
             workout["plan"] = ours[workout_id]
@@ -2339,7 +2393,9 @@ def register_tools(app: Any, get_client: Callable[[], Any], key_mode: bool = Fal
         recommendation is advice, not a decision. "pain_cap" (plan tracking
         only) means the athlete logged pain of 4 or more, or sharp pain, for
         yesterday's or today's plan session: say so, say whether it capped
-        the recommendation ("capped") and pass on its advice_en.
+        the recommendation ("capped") and pass on its advice_en. "in_range"
+        lists the rules checked that found nothing; "plan_context" (plan
+        tracking only) gives the plan's week, phase, races ahead and last pain.
 
         Args:
             date: YYYY-MM-DD; empty means today in the server's time zone.

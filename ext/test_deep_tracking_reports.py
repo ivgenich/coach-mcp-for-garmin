@@ -118,9 +118,11 @@ def join_plan_threads(gate=None):
             thread.join(10)
 
 
-def stable(status):
+def stable(status, context=True):
     status = dict(status)
     status.pop("sources", None)   # call timings
+    if not context:
+        status.pop("plan_context", None)   # 1.2.4: its last_pain shows any logged pain, capped or not
     return sc.compact_json(status)
 
 
@@ -501,18 +503,28 @@ class DailyPainCap(Quiet):
 
     def test_pain_3_not_sharp_is_no_cap(self):
         data = self.hard_day(day(2))
-        before = stable(build_daily(data, when=day(2), text_format="markdown"))
+        before = stable(build_daily(data, when=day(2), text_format="markdown"), context=False)
         self.feedback("20261201-run", pain=3, where="calf")
         self.feedback("20261202-run", pain=0)
-        self.assertEqual(stable(build_daily(data, when=day(2), text_format="markdown")), before)
+        out = build_daily(data, when=day(2), text_format="markdown")
+        self.assertEqual(stable(out, context=False), before)
+        self.assertEqual(out["plan_context"]["last_pain"], {"date": "2026-12-01", "workout_key": "20261201-run",
+                                                            "pain": 3, "sharp": False, "progression_hold": False})
+        self.assertFalse(out["plan_context"]["pain_cap"])
 
     def test_pain_3_days_ago_is_no_cap(self):
         data = self.hard_day(day(3))
-        before = stable(build_daily(data, when=day(3), text_format="markdown"))
+        before = stable(build_daily(data, when=day(3), text_format="markdown"), context=False)
         self.feedback("20261130-run", pain=8, sharp=True)          # day(0), three days before day(3)
-        self.assertEqual(stable(build_daily(data, when=day(3), text_format="markdown")), before)
+        out = build_daily(data, when=day(3), text_format="markdown")
+        self.assertEqual(stable(out, context=False), before)
+        self.assertEqual((out["plan_context"]["last_pain"]["date"], out["plan_context"]["last_pain"]["progression_hold"],
+                          out["plan_context"]["pain_cap"]), ("2026-11-30", True, False))
         self.feedback("20261202-run", pain=4)                      # yesterday: caps
-        self.assertEqual(build_daily(data, when=day(3))["pain_cap"]["workout_key"], "20261202-run")
+        out = build_daily(data, when=day(3))
+        self.assertEqual(out["pain_cap"]["workout_key"], "20261202-run")
+        self.assertEqual((out["plan_context"]["last_pain"]["date"], out["plan_context"]["pain_cap"]),
+                         ("2026-12-02", True))
 
     def test_the_worst_feedback_of_the_window_is_shown(self):
         self.feedback("20261201-run", pain=4, where="calf")
