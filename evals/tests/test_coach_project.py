@@ -23,6 +23,7 @@ DAILY_STATUS = os.path.join(REPO, "ext", "daily_status.py")
 PLAN_TOOLS = os.path.join(REPO, "ext", "plan_tools.py")
 WEEKLY_STATUS = os.path.join(REPO, "ext", "weekly_status.py")
 COMPARE_PERIODS = os.path.join(REPO, "ext", "compare_periods.py")
+MORNING_ROUTINE = os.path.join(REPO, "recipes", "claude-ai-morning-report", "daily-report.md")
 # The log_feedback arguments the debrief names (1.2.5: date and clear for a session that is not the plan's).
 LOG_FEEDBACK_ARGS = {"workout_key", "date", "clear"}
 # The "My details" placeholders the owner fills in; a release may add one, never drop one (their filled-in copy
@@ -103,6 +104,15 @@ class TodaysLevel(unittest.TestCase):
         server = read(os.path.join(REPO, "ext", "server_instructions.py"))
         self.assertIn('"Should I train hard today?" -> get_daily_status', server)
         self.assertLess(self.text.index('- "How am I today?"'), self.text.index("## Today's level"))
+
+    def test_morning_routine_summary_keeps_in_range_values_in_range(self) -> None:
+        # The morning routine's summary_en says the same as the Project (rank 14), in its step 3, not in its hard
+        # rules: a value whose rule in_range lists is never called low.
+        routine = read(MORNING_ROUTINE)
+        steps = routine.split("Steps:", 1)[1]
+        flat = " ".join(steps.split("`stored_at`", 1)[0].split())
+        self.assertIn("A value whose rule is in `in_range` is within range: never call it low.", flat)
+        self.assertNotIn("in_range", routine.split("Hard rules:", 1)[1].split("Steps:", 1)[0])
 
 
 class AfterASession(unittest.TestCase):

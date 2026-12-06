@@ -67,7 +67,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
   red-flag symptom still comes first (the
   1.2.4 baselines' judge, not yet calibrated, found 21 of 48 answers re-deciding). "Should I go hard today?"
   goes to `get_daily_status` first, as the server instructions say, with readiness and Body Battery only for
-  detail. Paste the new `instructions.md` into your Project.
+  detail. The morning routine's `summary_en` never calls such a value low either. Paste the new
+  `instructions.md` into your Project.
 - Coach Project: one "After a session" section for every session the athlete did (a coach's TrainingPeaks
   workout, another calendar workout, an unplanned one, or a server-plan session), where the plan-only feedback
   question was. Claude asks once for effort and pain (also in a morning check-in after a session yesterday) and
