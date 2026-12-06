@@ -235,7 +235,7 @@ def setup_cells(src: dict) -> list:
 
 
 def cell(kind: str, text: str, i: int) -> dict:
-    c = {"id": f"run2-{i:02d}", "cell_type": kind, "metadata": {}, "source": text.splitlines(keepends=True)}
+    c: dict = {"id": f"run2-{i:02d}", "cell_type": kind, "metadata": {}, "source": text.splitlines(keepends=True)}
     if kind == "code":
         c.update(execution_count=None, outputs=[])
     return c

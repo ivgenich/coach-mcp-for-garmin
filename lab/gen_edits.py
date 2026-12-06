@@ -69,6 +69,7 @@ def _addr(rng: random.Random, s: Mapping[str, Any]) -> Dict[str, Any]:
 
 def sample_edit(rng: random.Random, base: Base, kind: str) -> Optional[Dict[str, Any]]:
     """One edit of `kind` with arguments taken from the base plan, or None when the plan has nothing for it."""
+    weeks: list  # week dicts for cap_week_km, (week, sessions, days) for long_run_day
     if kind == "rest":
         return {"kind": "rest", "date": rng.choice(base.sessions)["date"]}
     if kind == "easy":

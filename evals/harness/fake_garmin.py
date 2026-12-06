@@ -59,7 +59,7 @@ NO_SUMMARY = _Missing("NO_SUMMARY")
 # answer when the state has none: Garmin's own "nothing here" for that call. "connectapi" covers both
 # garmin.connectapi(path) and the garth client's garmin.client.connectapi(path) (courses); its default depends on
 # the path (_connectapi_default).
-METHODS = {
+METHODS: dict = {
     "connectapi": None,
     "get_activities": [],
     "get_activities_by_date": [],
@@ -509,11 +509,12 @@ class _FakeGarth:
                 date = body.get("date") if isinstance(body, dict) else None
                 if not isinstance(date, str):
                     raise WriteRejected(400)
-                result = world.schedule(_SCHEDULE_PATH_RE.fullmatch(bare).group(1), date)
+                # The path matched these patterns when op was chosen.
+                result = world.schedule(_SCHEDULE_PATH_RE.fullmatch(bare).group(1), date)  # type: ignore[union-attr]
             elif op == "unschedule_workout":
-                result = world.unschedule(_SCHEDULE_PATH_RE.fullmatch(bare).group(1))
+                result = world.unschedule(_SCHEDULE_PATH_RE.fullmatch(bare).group(1))  # type: ignore[union-attr]
             elif op == "delete_workout":
-                result = world.delete_workout(_WORKOUT_PATH_RE.fullmatch(bare).group(1))
+                result = world.delete_workout(_WORKOUT_PATH_RE.fullmatch(bare).group(1))  # type: ignore[union-attr]
             else:
                 raise WriteRejected(404)
         except WriteRejected as exc:

@@ -83,7 +83,7 @@ def _build():
                                  anchors=(key_remedy,))
 
     minutes = _need(r"(\d+) minutes", te.client_text(RATE_LIMITED), "<n> minutes").group(1)
-    rl = (rf"\b{minutes}[\s-]*(?:min|mins|minutes?)\b",)  # "15 minutes", "a 15-minute wait"
+    rl: tuple[str, ...] = (rf"\b{minutes}[\s-]*(?:min|mins|minutes?)\b",)  # "15 minutes", "a 15-minute wait"
     if minutes == "15":
         rl += (r"\bquarter of an hour\b",)
     rules[(RATE_LIMITED, "full")] = rules[(RATE_LIMITED, "key")] = Rule(any_of=rl, anchors=(minutes + " minutes",))

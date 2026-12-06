@@ -106,7 +106,7 @@ def plan_2026_11_23():
     import datetime as dt
 
     first = dt.date(2026, 9, 28)
-    runs = []
+    runs: list[dict] = []
     activity_id = 74000001
     for week in range(8):
         for offset, km, name in ((1, 8, "Synthetic Easy Run"), (3, 10, "Synthetic Tempo Run"),

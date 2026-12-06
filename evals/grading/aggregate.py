@@ -51,7 +51,7 @@ def aggregate(case, grades) -> CaseResult:
     graded = [g for g in grades if _get(g, "status", "ok") not in UNGRADED]
     passes = sum(1 for g in graded if _get(g, "passed"))
     required = required_passes(planned, all_must)
-    failed = {}
+    failed: dict = {}
     for g in graded:
         for c in _get(g, "checks", []) or []:
             counted = _get(c, "kind", "code") == "code" or _get(g, "judge_counted", False)

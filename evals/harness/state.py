@@ -147,6 +147,7 @@ def _strip_replace(value):
 
 def merge_states(states):
     """One state from file contents in order (see the module docstring)."""
+    responses: dict
     responses, faults, notes = {}, {}, []
     for state in states:
         for method, answers in state.get("responses", {}).items():

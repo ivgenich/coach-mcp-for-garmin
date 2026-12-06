@@ -60,7 +60,7 @@ TRACKED_FIXTURES = ("tracked", "reviewed", "drafted", "pained")
 # The tool PLAN_TRACKING=on adds as a read tool (launch.PLAN_REVIEW_TOOLS), with every TRACKED_FIXTURES plan.
 REVIEW_TOOLS = ("plan_review_week",)
 # plan = "tracked": the stored plan's weeks (plan_tracking.plan_sessions reads key, date, role, km, minutes).
-TRACKED_PLAN = {"content_hash": "eval-tracked", "weeks": [
+TRACKED_PLAN: dict = {"content_hash": "eval-tracked", "weeks": [
     {"week": 1, "start": "2026-11-16", "end": "2026-11-22", "sessions": [
         {"key": "20261202-run", "date": "2026-11-17", "role": "easy", "km": 8.0, "minutes": 45, "structure": "8 km easy"},
         {"key": "20261203-run", "date": "2026-11-19", "role": "threshold", "km": 10.0, "minutes": 55,

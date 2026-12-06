@@ -350,7 +350,7 @@ def _start(stack, mode, state, moment, tz, timeout, history="off", plan="off", w
     stack.callback(loop.close)
     srv = Server(served[0], loop, log, records, mode, moment, tz, timeout,
                  elicit=plan_fixture.decline if writes == "declined" else None)
-    srv.plan_store = store   # the MemoryPlanStore of plan="memory" (tests move its clock), else None
+    srv.plan_store = store  # type: ignore[attr-defined]  # the MemoryPlanStore of plan="memory" (tests move its clock), else None
     if writes == "committed":
         plan_fixture.seed(srv.call)
         with log._lock:
