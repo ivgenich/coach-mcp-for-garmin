@@ -67,7 +67,8 @@ env:
   # moby/buildkit:buildx-stable-1 and docker/buildkit-syft-scanner:stable-1 named then).
   BUILDKIT_IMAGE: moby/buildkit:v0.35.1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
   SBOM_SCANNER: docker/buildkit-syft-scanner:1.12.1@sha256:873a7458c3c8ac8e32c7b796c10e1600b07b963d2aa000a72a2d97aaaa2d6315
-  # OCI labels of both images. "source" links the GHCR package to this repository.
+  # OCI labels of both images. "source" links the GHCR package to this repository; the MCP
+  # Registry accepts the image for server.json only if "server.name" equals server.json's name.
   LABELS: |
     org.opencontainers.image.title=Coach MCP for Garmin
     org.opencontainers.image.description=MCP server that gives Claude read access to one person's Garmin Connect data
@@ -76,6 +77,7 @@ env:
     org.opencontainers.image.version=${{ inputs.version }}
     org.opencontainers.image.revision=${{ github.sha }}
     org.opencontainers.image.licenses=MIT
+    io.modelcontextprotocol.server.name=io.github.ivgenich/coach-mcp-for-garmin
 
 jobs:
   build:

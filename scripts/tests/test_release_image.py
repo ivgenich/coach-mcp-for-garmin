@@ -503,6 +503,9 @@ class ReleaseChecks(unittest.TestCase):
         self.assertEqual(got["org.opencontainers.image.version"], "${{ inputs.version }}")
         self.assertEqual(got["org.opencontainers.image.revision"], "${{ github.sha }}")
         self.assertEqual(got["org.opencontainers.image.licenses"], "MIT")
+        # The MCP Registry checks this label against server.json's name before it lists the image.
+        with open(os.path.join(ROOT, "server.json"), encoding="utf-8") as f:
+            self.assertEqual(got["io.modelcontextprotocol.server.name"], json.load(f)["name"])
         self.assertTrue(read(os.path.join(ROOT, "LICENSE")).startswith("MIT License"))
         build = "\n".join(jobs(BUILD)["build"])
         self.assertEqual(build.count("labels: ${{ env.LABELS }}"), 4)

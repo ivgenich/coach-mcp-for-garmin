@@ -1217,6 +1217,90 @@ class PyprojectVersion(unittest.TestCase):
         self.assertRegex(text, r'(?m)^requires-python = ">=3\.10"$')
 
 
+class ServerJson(unittest.TestCase):
+    """version: server.json (the MCP Registry entry) names the release's version and image; its texts agree with
+    the server's serverInfo and with .env.example."""
+
+    def setUp(self):
+        self.cc = load()
+        with open(os.path.join(ROOT, "server.json"), encoding="utf-8") as f:
+            self.entry = json.load(f)
+
+    def write(self, path, entry):
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(entry, f)
+
+    def test_a_different_version_or_image_is_a_problem(self):
+        good = {"version": "1.2.3", "packages": [{"registryType": "oci",
+                                                   "identifier": self.cc.IMAGE + ":1.2.3"}]}
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "server.json")
+            with mock.patch.object(self.cc, "SERVER_JSON", path):
+                (problem,) = self.cc.server_json_problems("1.2.3")
+                self.assertIn("cannot read server.json", problem)
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write("{")
+                (problem,) = self.cc.server_json_problems("1.2.3")
+                self.assertIn("cannot read server.json", problem)
+                self.write(path, good)
+                self.assertEqual(self.cc.server_json_problems("1.2.3"), [])
+                for entry, want in (
+                        ({**good, "version": "1.2.2"}, "server.json's version is 1.2.2"),
+                        ({**good, "packages": [{"registryType": "oci", "identifier": self.cc.IMAGE + ":1.2.2"}]},
+                         "it names " + self.cc.IMAGE + ":1.2.2"),
+                        ({**good, "packages": [{"registryType": "oci", "identifier": self.cc.IMAGE + ":latest"}]},
+                         ":latest"),
+                        ({**good, "packages": []}, "it names none"),
+                        ({**good, "packages": good["packages"] * 2}, "must name one OCI package")):
+                    with self.subTest(want=want):
+                        self.write(path, entry)
+                        (problem,) = self.cc.server_json_problems("1.2.3")
+                        self.assertIn(want, problem)
+
+    def test_the_repository_keeps_it_equal(self):
+        version, problem = self.cc.read_version()
+        self.assertEqual(problem, "")
+        self.assertEqual(self.cc.server_json_problems(version), [])
+
+    def test_the_entry_matches_the_server(self):
+        entry = self.entry
+        self.assertTrue(entry["$schema"].startswith("https://static.modelcontextprotocol.io/schemas/"))
+        self.assertRegex(entry["name"], r"^[a-zA-Z0-9.-]+/[a-zA-Z0-9._-]+$")
+        self.assertLessEqual(len(entry["description"]), 100)
+        with open(os.path.join(ROOT, "ext", "launch.py"), encoding="utf-8") as f:
+            launch = f.read()
+        constants = dict(re.findall(r'(?m)^(SERVER_TITLE|SERVER_URL) = "([^"]*)"$', launch))
+        self.assertEqual(entry["title"], constants["SERVER_TITLE"])
+        self.assertEqual(entry["websiteUrl"], constants["SERVER_URL"])
+        self.assertEqual(entry["repository"], {"url": constants["SERVER_URL"], "source": "github"})
+        self.assertEqual(entry["name"], "io.github." + constants["SERVER_URL"].split("github.com/", 1)[1])
+        # Every person deploys their own server: the remote is a template on the host they chose.
+        (remote,) = entry["remotes"]
+        self.assertEqual(remote["url"], "https://{host}/mcp")
+        self.assertTrue(remote["variables"]["host"]["isRequired"])
+        self.assertNotIn("default", remote["variables"]["host"])
+
+    def test_the_variables_are_the_servers(self):
+        (package,) = self.entry["packages"]
+        env = {v["name"]: v for v in package["environmentVariables"]}
+        with open(os.path.join(ROOT, ".env.example"), encoding="utf-8") as f:
+            example = f.read()
+        # .env.example's required settings are required here too, and every name here is a real setting.
+        required = set(re.findall(r"(?m)^# Required\b(?:[^\n]*\n#[^\n]*)*\n([A-Z_]+)=", example))
+        self.assertEqual(required, {"OWNER_SECRET", "GARMIN_AUTH", "REPORT_TZ"})
+        for name, var in env.items():
+            with self.subTest(name=name):
+                self.assertRegex(example, r"(?m)^#? ?%s=" % name)
+                if name in required:
+                    self.assertTrue(var.get("isRequired"))
+        self.assertLessEqual(required, set(env))
+        # GARMIN_AUTH has no default: the server refuses to start without it (README, "Garmin modes").
+        self.assertNotIn("default", env["GARMIN_AUTH"])
+        self.assertEqual(env["GARMIN_AUTH"]["choices"], ["full", "key"])
+        self.assertTrue(env["OWNER_SECRET"].get("isSecret"))
+        self.assertNotIn("default", env["REPORT_TZ"])
+
+
 class UpstreamLag(unittest.TestCase):
     """upstream-lag: canned answers of GitHub's compare API and PyPI; no request leaves the machine."""
 

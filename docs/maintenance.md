@@ -309,8 +309,9 @@ a pass.
 ## Release (for maintainers)
 
 Set `VERSION` in `ext/version.py` to the new version (the release check fails if it
-differs), and `version` in `pyproject.toml`'s `[project]` table to the same (CI's
-`scripts/ci-checks.py version` fails while they differ), then run `scripts/release-check.py` before tagging (its header lists the checks). Commit and tag
+differs), and `version` in `pyproject.toml`'s `[project]` table to the same, and in `server.json`
+both `version` and the image tag in `packages` (CI's `scripts/ci-checks.py version` fails while they
+differ), then run `scripts/release-check.py` before tagging (its header lists the checks). Commit and tag
 with `TZ=UTC` and your GitHub noreply address: the check refuses local time zone offsets on
 commits made after the previous release tag (before the first tag, after the baseline commit
 named in the script; `--since COMMIT` overrides it), and on the tag itself. Add a
@@ -457,6 +458,25 @@ the smoke test ran. A dry run that builds and tests both
 images on both platforms and pushes nothing: **Actions**, **Release image**, **Run workflow** (it
 asks for no approval and its token cannot write a package). GitHub offers that button only once
 the workflow file is on the default branch.
+
+### The MCP Registry entry
+
+`server.json` describes the server for the [MCP Registry](https://registry.modelcontextprotocol.io):
+its name `io.github.ivgenich/coach-mcp-for-garmin`, the remote as a template on the host each person
+deploys to, and the published image. The registry lists the image only if the image carries the label
+`io.modelcontextprotocol.server.name` with that same name; the release workflow sets it on both images.
+So publish an entry only after the release's images are out (images of 1.2.3 and older have no label).
+Publishing is the owner's step, with the registry's
+[mcp-publisher](https://github.com/modelcontextprotocol/registry) tool, from a checkout of the release
+tag:
+
+```sh
+mcp-publisher login github
+mcp-publisher publish
+```
+
+The GitHub login proves the `io.github.ivgenich/` namespace. A published version cannot be changed:
+fix forward with the next release.
 
 ### OpenSSF Scorecard
 

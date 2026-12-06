@@ -34,6 +34,7 @@ Some files stay at the root because their tools look for them there:
   look there.
 - `LICENSE`, `NOTICE`, `README.md`, `SECURITY.md`, `CONTRIBUTING.md`, `CHANGELOG.md`: GitHub
   conventions.
+- `server.json`: the MCP Registry entry, which `mcp-publisher` reads at the root.
 
 ## Quick checks
 
