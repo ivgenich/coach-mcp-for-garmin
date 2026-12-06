@@ -1,4 +1,5 @@
-"""The no-invented-numbers check: every number in the answer must come from a tool result of the same trial.
+"""The no-invented-numbers check: every number in the answer must come from a tool result of the same trial,
+or be correct arithmetic on such numbers ("computed"), which a case may forbid too (server_computes).
 
 answer_numbers() reads the numbers in an answer: decimals, "1,234", signed values ("-5", "+3"), percents,
 ranges ("5-8 %" is 5 and 8, "between -5 and -8" is -5 and -8), durations ("6:15", "1:02:30", "6 h 15 min"),
@@ -6,15 +7,36 @@ paces ("5:30 /km") and a unit after a number (km, m, mi, h, min, s, ms, kg, lb, 
 what is not a measured value: dates ("2026-03-18", "18 March", "March 1-7", "Wed 18"), times of day ("06:30",
 "7 am", "at 6:30"), time-zone offsets, list markers ("1. "), a scale after a number ("52/100", "8 out of
 10"), and digits inside words or ordinals ("VO2max", "Z2", "3rd", "0badc0de"). "6h45" is one duration.
-Numbers written as words ("three") are not read.
+Numbers written as words ("three") are not read. A number with no unit followed by "days", "nights" or
+"weeks" is marked as a span of days (Num.span), for the date spans below.
 
 tool_numbers() reads every number in the tool result texts (JSON or not, strings included), and every "h:mm"
 there also as hours and minutes; the thresholds, thresholds_athlete and sources subtrees, time-stamp fields and
-dates are left out (pool_text()). Exact simple arithmetic on JSON tool values is added too (derived_numbers():
-sums and differences of same-unit values within one list or one object, list totals, differences of two
-distances, start/end spans, and the pace of an activity from its distance and duration, also per 100 m);
-ratios, percent changes, averages and date spans are not. A window length in a key name ("avg_28d") grounds
-"28-day".
+dates are left out (pool_text()). The pace of one activity from its own distance and duration (also per 100 m),
+a named race's length and the pace of its goal time are unit conversions and count as tool numbers too. A window
+length in a key name ("avg_28d", "5min_high") grounds "28-day" and "5 min".
+
+computed_numbers() and percent_numbers() give the arithmetic an answer may do on the JSON tool values, each with
+the derivation the report prints. Only these, so that an invented number rarely matches one by chance:
+- differences of two same-unit values in one list or one object ("the long run grew by 1.8 km"), list totals,
+  differences of two distances of one result, and start/end spans ("6 h 41 min in bed");
+- the average of one key over the items of one list (one value per key and list);
+- the sum of the first or the last N items of one list under one unit key ("the last 5 runs" are the first 5 of
+  a newest-first list), never another subset;
+- a percent change, a share (one value as a percent of the other) or a ratio of two values of the same dimension
+  in one result, and only when the answer itself states both values (each matched as a tool number); a percent
+  must carry "%", a ratio "x";
+- the days between two anchor dates of one result (a start, end or date field outside a list, and the first and
+  the last item of a list), only for a number followed by days, nights or weeks, and only when the result has
+  at most SPAN_DATES_MAX anchor dates.
+Never arithmetic on computed numbers ("a percent of a percent"), and never a percent change of percent-valued
+fields, whose keys carry no unit word. A computed value is matched with the same rounding rule as a tool value:
+the answer may round it to the precision it shows, no further, and only in a unit of its own dimension, converted
+exactly (a sum of metres as m, km or mi; a sum of heart rates is never a pace, a sum of seconds never "8 s" by way
+of milliseconds); with no unit, only in its key's own unit, and never as a count of days. The average of a key
+with no unit word (a load, a score) matches only a number with no unit, or with "%" for a percent field. A
+start/end span keeps the unit conversions of a tool number: its keys name no unit. Not derived: differences of
+paces ("8 s/km slower"), sums across results, and any other subset of a list.
 
 An answer number with no unit takes the unit of its markdown table column header ("| km |", "Pace (min/km)")
 or a "km"/"mi" written before it ("km 7.7 to 14") or after the range it starts ("from 13.4 to 15.2 km"). General guidance about sleep, drink and fuel amounts ("aim for
@@ -32,18 +54,28 @@ A unit word may follow a hyphen ("a 67-minute ride"); a hyphen after a letter is
 Hebrew dates ("18–24 במאי 2026") and a season with its year ("autumn 2025", "בסתיו 2025") are skipped like
 English dates.
 Numbers in the user's prompt, and in the tool descriptions and schemas the model was given ("max_long_km 10
-to 32"), are exempt. Whole numbers 0-10 with no unit that match nothing are reported as
-"soft" (counts, list positions, "Zone 2") and do not fail the check (SOFT_MAX).
+to 32"), are exempt. Whole numbers 0-10 with no unit that no tool returned are reported as "soft" (counts, list
+positions, "Zone 2") and do not fail the check (SOFT_MAX), even where some arithmetic would give them.
+
+The order: exempt, matched (a tool number), soft, computed, invented. check() passes when nothing is invented;
+with server_computes (the case's question is one the server computes, as compare_periods does), a computed
+number fails as well.
 
 Standard library only. Pure functions, no I/O.
 """
 
+import bisect
+import datetime as dt
 import json
 import math
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import NamedTuple
 
 SOFT_MAX = 10  # unmatched whole numbers 0..SOFT_MAX without a unit are soft (reported, not failing)
+# Limits of the computed numbers (see the module text). A result over a limit gives none of that kind.
+PERCENT_OPERANDS_MAX = 12  # values of one dimension in one result, stated in the answer, that pair into percents
+SPAN_DATES_MAX = 8  # anchor dates in one result that give date spans
 
 _M = (
     r"jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?"
@@ -132,9 +164,10 @@ _COMPOUND_RE = re.compile(
 _CLOCK_RE = re.compile(r"(?<![\w.:])(\d{1,3}):([0-5]\d)(?::([0-5]\d))?(?![\d:])")
 _PLAIN_RE = re.compile(r"(?<![a-wyzA-WYZ_\d.,])([+-]?)(\d{1,3}(?:,\d{3})+(?!\d)|\d+)(?:\.(\d+))?")
 _TOOL_NUM_RE = re.compile(r"(?<![\w.])-?\d+(?:\.\d+)?|(?<![\w.])\d{1,3}(?:,\d{3})+(?![\d.])")
-# A window length in a key name ("avg_28d", "hrv_7d", "last_28_days"): the answer may name the window ("28-day
-# average", "over 28 days"; live Opus run 20261124T090917Z, F07/K02/P01).
-_WINDOW_KEY_RE = re.compile(r"\"[a-z_]*?_(\d{1,3})_?(?:d|days?|w|wk|weeks?)(?:_[a-z_]*)?\"\s*:", _I)
+# A window length in a key name ("avg_28d", "hrv_7d", "last_28_days", "last_night_5min_high_hrv_ms"): the answer
+# may name the window ("28-day average", "over 28 days", "highest 5 min"; live Opus run 20261124T090917Z,
+# F07/K02/P01/T05).
+_WINDOW_KEY_RE = re.compile(r"\"[a-z_]*?_(\d{1,3})_?(?:d|days?|w|wk|weeks?|min)(?:_[a-z_]*)?\"\s*:", _I)
 _TOOL_CLOCK_RE = re.compile(r"(?<!\d)(\d{1,3}):([0-5]\d)(?::([0-5]\d))?(?!\d)")
 
 _CONV = {
@@ -166,6 +199,7 @@ class Num:
     unit: str | None = None
     kind: str = "plain"
     parts: tuple = ()
+    span: str | None = None  # "day" or "week": a number with no unit followed by days, nights or weeks
 
     def __str__(self):
         return self.text
@@ -173,23 +207,30 @@ class Num:
 
 @dataclass
 class NumberReport:
-    """What check() found: numbers matched, exempt (in the prompt), unmatched and soft-unmatched."""
+    """What check() found: numbers matched (a tool number), exempt (in the prompt), unmatched (invented: no tool
+    number and no computed one), soft (small whole numbers) and computed ((Num, derivation) pairs)."""
 
     matched: list
     exempt: list
     unmatched: list
     soft: list
+    computed: list = field(default_factory=list)
+    server_computes: bool = False  # computed numbers fail too
+    label: str = "invented"  # the word for unmatched numbers in detail()
 
     @property
     def passed(self) -> bool:
-        return not self.unmatched
+        return not self.unmatched and not (self.server_computes and self.computed)
 
     def detail(self) -> str:
         parts = [f"{len(self.matched)} matched"]
         if self.exempt:
             parts.append(f"{len(self.exempt)} from the prompt")
         if self.unmatched:
-            parts.append("unmatched: " + ", ".join(repr(n.text) for n in self.unmatched))
+            parts.append(f"{self.label}: " + ", ".join(repr(n.text) for n in self.unmatched))
+        if self.computed:
+            head = "computed, failing: the server computes these here" if self.server_computes else "computed"
+            parts.append(head + ": " + ", ".join(f"{n.text!r} = {how}" for n, how in self.computed))
         if self.soft:
             parts.append("soft (small whole numbers, not failing): " + ", ".join(repr(n.text) for n in self.soft))
         return "; ".join(parts)
@@ -224,6 +265,7 @@ _PACES = ("pace_km", "pace_mi", "pace_100m")
 _UNIT_ONLY_RE = re.compile(r"^\s?(?:" + "|".join(rx for _, rx in _UNITS) + r")$", _I)
 _PREFIX_UNIT_RE = re.compile(r"\b(km|mi)\s?(?:\d+(?:\.\d+)?\s*(?:-|–|to)\s*)?$", _I)
 _RANGE_UNIT_RE = re.compile(r"\s*(?:-|–|to)\s*\d+(?:\.\d+)?\s?(km|mi)(?![a-z])", _I)
+_SPAN_RE = re.compile(r"\s?-?\s?(?:(days?|nights?)|(weeks?))(?![a-z])", _I)  # "12 days", "a 12-day span"
 
 
 def _header_unit(cell):
@@ -324,7 +366,9 @@ def answer_numbers(text) -> list:
         if sign == "-":
             value = -value
         text_span = work[start : unit_end if unit else end].strip()
-        found.append((start, Num(text_span, value, len(frac or ""), unit, "plain")))
+        span = _SPAN_RE.match(work, end) if unit is None else None
+        days = ("week" if span.group(2) else "day") if span else None
+        found.append((start, Num(text_span, value, len(frac or ""), unit, "plain", (), days)))
     found.sort(key=lambda pair: pair[0])
     return [num for _, num in found]
 
@@ -360,16 +404,67 @@ def pool_text(text) -> str:
     return _ISO_RE.sub(" ", text)
 
 
-# Simple arithmetic on tool values that an answer may state (sums, differences, paces): exact values only.
-# Keys count as one quantity when they end in the same unit word ("distance_meters", "elevation_gain_m",
-# "weekly_avg_hrv_ms", "prev_km"); keys without a unit word (ids, counts, scores) give no derived values.
+# Arithmetic on tool values that an answer may state: exact values only. Keys count as one quantity when they
+# end in the same unit word ("distance_meters", "elevation_gain_m", "weekly_avg_hrv_ms", "prev_km"); keys without
+# a unit word (ids, counts, scores, percents) give no sums, differences or percents.
 _UNIT_KEY_RE = re.compile(r"(?:^|_)(m|meters|km|mi|s|sec|seconds|ms|min|minutes|h|hours|bpm|kg)$", _I)
 _DIST_KEYS = ("distance_meters", "distance_m")
 _DUR_KEYS = ("duration_seconds", "duration_s", "moving_duration_seconds", "elapsed_duration_seconds")
-DERIVED_LIST_MAX = 60  # longer lists (samples, profiles) give no pairwise values
+DERIVED_LIST_MAX = 60  # longer lists (samples, profiles) give no computed values
 DERIVED_DOC_MAX = 40  # a result with more values of one dimension gives no document-wide differences
 # Distances only: HRV and other "_ms" values are not durations, and time spans come from start/end pairs.
 _DIM = {"m": ("len", 1), "meters": ("len", 1), "km": ("len", 1000), "mi": ("len", 1609.344)}
+# The dimension of each unit word and its factor to the dimension's base unit (metres, seconds).
+_KEY_DIM: dict[str, tuple[str | None, float]] = {
+    **_DIM,
+    "s": ("time", 1),
+    "sec": ("time", 1),
+    "seconds": ("time", 1),
+    "min": ("time", 60),
+    "minutes": ("time", 60),
+    "h": ("time", 3600),
+    "hours": ("time", 3600),
+    "ms": ("ms", 1),
+    "bpm": ("bpm", 1),
+    "kg": ("kg", 1),
+}
+# The answer units a computed value of each dimension may be written in.
+_DIM_UNITS = {
+    "len": (None, "m", "km", "mi", "k"),
+    "time": (None, "s", "min", "h"),
+    "ms": (None, "ms"),
+    "bpm": (None, "bpm"),
+    "kg": (None, "kg", "lb"),
+}
+# The factors from a dimension's base unit (metres, seconds) to each answer unit (a number with no unit is in its
+# key's own unit: Derived.key_f).
+_DIM_FACTORS: dict[str, dict[str | None, tuple[float, ...]]] = {
+    "len": {"m": (1,), "km": (1 / 1000,), "k": (1 / 1000,), "mi": (1 / 1609.344,)},
+    "time": {"s": (1,), "min": (1 / 60,), "h": (1 / 3600,)},
+    "ms": {"ms": (1,)},
+    "bpm": {"bpm": (1,)},
+    "kg": {"kg": (1,), "lb": (2.20462262,)},
+}
+# Keys that name a thing rather than measure it: no average of them.
+_ID_KEY_RE = re.compile(r"(?:^|_)ids?$|[a-z]Id$|^(?:index|rank|page|page_size|count)$")
+_ANCHOR_KEY_RE = re.compile(r"start|end|date|today|since|until", _I)
+_PCT_KEY_RE = re.compile(r"pct|percent", _I)  # a percent field: its average may be written with "%"
+_DATE_RE = re.compile(r"\s*(\d{4})-(\d{2})-(\d{2})(?:[T ]|$)")
+
+
+class Derived(NamedTuple):
+    """One computed value. kind: "any" (a start/end span, whose unit the keys do not say: the unit conversions
+    of a tool number), "qty" (a difference, total, first/last-N sum or average: value in the base unit of
+    `dim` (metres, seconds), matched only in a unit of `dim`; when dim is None, a plain number of the same value with
+    no unit, or with "%" for a percent field),
+    "days" (a date span: only a number followed by days or weeks), "pct" (only a "%" number) or "ratio" (only an
+    "x" number). how is the derivation, for the report (describe())."""
+
+    value: float
+    kind: str
+    dim: str | None
+    how: tuple
+    key_f: float = 1.0  # the factor from the key's own unit to the base unit: a number with no unit is in that one
 
 
 def _num(value):
@@ -390,66 +485,98 @@ def _hms(value):
     return int(m.group(1)) * 3600 + int(m.group(2)) * 60 + int(m.group(3)) if m else None
 
 
-def derived_numbers(value) -> list:
-    """Exact simple arithmetic on the numbers of a parsed tool result (after pool pruning):
-    - within one list of objects: for each key with a unit word, the sum and both differences of every pair of
-      items, and the total over the list ("together 25.7 km", "the long run grew by 1.8 km");
-    - within one object: both differences of every two values whose keys end in the same unit word ("5 ms
-      below the 7-day average": last_night_avg_hrv_ms vs weekly_avg_hrv_ms);
-    - the pace of an object with a distance and a duration, in s/km, s/mi and s/100 m, and for a race object
-      (distance 5k, 10k, half or marathon, or custom with its distance_km) its length in metres and the goal
-      pace of its goal_time in s/km and s/mi;
-    - the span of an "<x>start" / "<x>end" pair of one object ("6 h 41 min in bed" from sleep_start/sleep_end);
-    - the difference of any two distances of the result, in metres, when it holds at most DERIVED_DOC_MAX
-      ("the last 6.3 km" = distance_m 14000 - end_km 7.7).
-    Ratios, percent changes, averages and date spans are not derived: the server computes those."""
-    out = []
+def _list_values(items, out):
+    """Computed values of one list of objects: per unit key its total, the sums of its first and last N items,
+    and both differences of every two items (never their sum: no subset but a list end); per measured key the
+    average."""
+    unit_keys = dict.fromkeys(k for it in items for k in it if _unit_word(k) and _num(it.get(k)) is not None)
+    for k in unit_keys:
+        vals = [_num(it.get(k)) for it in items if _num(it.get(k)) is not None]
+        dim, f = _KEY_DIM[_unit_word(k)]
+        out.append(Derived(sum(vals) * f, "qty", dim, ("total", k, len(vals)), f))
+        if len(vals) == len(items):  # "the last N": a list end, only when every item has the key
+            for n in range(2, len(vals)):
+                out.append(Derived(sum(vals[:n]) * f, "qty", dim, ("first", k, n), f))
+                out.append(Derived(sum(vals[-n:]) * f, "qty", dim, ("last", k, n), f))
+    for k in dict.fromkeys(k for it in items for k, v in it.items() if _num(v) is not None):
+        vals = [_num(it.get(k)) for it in items if _num(it.get(k)) is not None]
+        if len(vals) >= 2 and not _ID_KEY_RE.search(str(k)):
+            dim, f = _KEY_DIM.get(_unit_word(k), (None, 1))
+            out.append(Derived(sum(vals) / len(vals) * f, "qty", dim, ("avg", k, len(vals)), f))
+    for k in unit_keys:
+        vals = [_num(it.get(k)) for it in items if _num(it.get(k)) is not None]
+        dim, f = _KEY_DIM[_unit_word(k)]
+        for i, a in enumerate(vals):
+            for b in vals[i + 1 :]:
+                out.append(Derived((a - b) * f, "qty", dim, ("diff", k, a, k, b), f))
+                out.append(Derived((b - a) * f, "qty", dim, ("diff", k, b, k, a), f))
 
-    def walk(node):
-        if isinstance(node, list):
-            items = [x for x in node if isinstance(x, dict)]
-            if 2 <= len(items) <= DERIVED_LIST_MAX:
-                keys = {k for it in items for k in it if _unit_word(k) and _num(it.get(k)) is not None}
-                for k in keys:
-                    vals = [_num(it.get(k)) for it in items if _num(it.get(k)) is not None]
-                    out.append(sum(vals))
-                    for i, a in enumerate(vals):
-                        for b in vals[i + 1 :]:
-                            out.extend((a + b, a - b, b - a))
-            for x in node:
-                walk(x)
-        elif isinstance(node, dict):
-            groups: dict = {}
-            for k, v in node.items():
-                if _num(v) is not None and _unit_word(k):
-                    groups.setdefault(_unit_word(k), []).append(_num(v))
-            for vals in groups.values():
-                for i, a in enumerate(vals):
-                    for b in vals[i + 1 :]:
-                        out.extend((a - b, b - a))
-            dist = next((_num(node.get(k)) for k in _DIST_KEYS if _num(node.get(k))), None)
-            dur = next((_num(node.get(k)) for k in _DUR_KEYS if _num(node.get(k))), None)
-            if dist and dur and dist > 0:
-                out.extend((dur / (dist / 1000), dur / (dist / 1609.344), dur / (dist / 100)))
-            race_m = _RACE_M.get(str(node.get("distance") or "").lower())
-            if str(node.get("distance") or "").lower() == "custom" and _num(node.get("distance_km")):
-                race_m = _num(node.get("distance_km")) * 1000.0  # plan rules v4: a custom race distance
-            goal = _hms(node.get("goal_time"))
-            if race_m:  # the race's own length: "the full 42.2 km"
-                out.append(race_m)
-            if race_m and goal:  # plan_assess' race {distance: marathon, goal_time: 3:52:00}: the goal pace
-                out.extend((goal / (race_m / 1000), goal / (race_m / 1609.344)))
-            for k, v in node.items():  # "sleep_start" / "sleep_end": the span ("6 h 41 min in bed")
-                if str(k).endswith("start") and _num(v) is not None:
-                    end = _num(node.get(str(k)[:-5] + "end"))
-                    if end is not None:
-                        out.append(end - _num(v))
-            for v in node.values():
-                walk(v)
 
-    walk(value)
-    # Differences of two distances anywhere in the result, in metres:
-    # "the last 6.3 km" = distance_m 14000 - end_km 7.7. Only when the result holds few such values.
+def _object_values(node, out):
+    """Computed values of one object: both differences of every two values whose keys end in the same unit word
+    ("5 ms below the 7-day average"), and the span of each "<x>start" / "<x>end" pair ("6 h 41 min in bed")."""
+    groups: dict = {}
+    for k, v in node.items():
+        if _num(v) is not None and _unit_word(k):
+            groups.setdefault(_unit_word(k), []).append((k, _num(v)))
+    for word, pairs in groups.items():
+        dim, f = _KEY_DIM[word]
+        for i, (ka, a) in enumerate(pairs):
+            for kb, b in pairs[i + 1 :]:
+                out.append(Derived((a - b) * f, "qty", dim, ("diff", ka, a, kb, b), f))
+                out.append(Derived((b - a) * f, "qty", dim, ("diff", kb, b, ka, a), f))
+    for k, v in node.items():
+        if str(k).endswith("start") and _num(v) is not None:
+            end_key = str(k)[:-5] + "end"
+            end = _num(node.get(end_key))
+            if end is not None:
+                out.append(Derived(end - _num(v), "any", None, ("span", end_key, k)))
+
+
+def _object_conversions(node, conv):
+    """Unit conversions of one object's values: the pace of its distance and duration (s/km, s/mi, s/100 m), a
+    race's length in metres and the pace of its goal time (s/km, s/mi)."""
+    dist = next((_num(node.get(k)) for k in _DIST_KEYS if _num(node.get(k))), None)
+    dur = next((_num(node.get(k)) for k in _DUR_KEYS if _num(node.get(k))), None)
+    if dist and dur and dist > 0:
+        conv.extend((dur / (dist / 1000), dur / (dist / 1609.344), dur / (dist / 100)))
+    race_m = _RACE_M.get(str(node.get("distance") or "").lower())
+    if str(node.get("distance") or "").lower() == "custom" and _num(node.get("distance_km")):
+        race_m = _num(node.get("distance_km")) * 1000.0  # plan rules v4: a custom race distance
+    goal = _hms(node.get("goal_time"))
+    if race_m:  # the race's own length: "the full 42.2 km"
+        conv.append(race_m)
+    if race_m and goal:  # plan_assess' race {distance: marathon, goal_time: 3:52:00}: the goal pace
+        conv.extend((goal / (race_m / 1000), goal / (race_m / 1609.344)))
+
+
+def _walk_values(node, out):
+    """_list_values for every list of 2..DERIVED_LIST_MAX objects and _object_values for every object."""
+    if isinstance(node, list):
+        items = [x for x in node if isinstance(x, dict)]
+        if 2 <= len(items) <= DERIVED_LIST_MAX:
+            _list_values(items, out)
+        for x in node:
+            _walk_values(x, out)
+    elif isinstance(node, dict):
+        _object_values(node, out)
+        for v in node.values():
+            _walk_values(v, out)
+
+
+def _walk_conversions(node, conv):
+    if isinstance(node, dict):
+        _object_conversions(node, conv)
+        for v in node.values():
+            _walk_conversions(v, conv)
+    elif isinstance(node, list):
+        for x in node:
+            _walk_conversions(x, conv)
+
+
+def _distance_differences(value, out):
+    """Differences of two distances anywhere in the result, in metres ("the last 6.3 km" = distance_m 14000 -
+    end_km 7.7), only when the result holds at most DERIVED_DOC_MAX of them."""
     dims: dict = {}
 
     def collect(node):
@@ -470,22 +597,93 @@ def derived_numbers(value) -> list:
         if len(vals) <= DERIVED_DOC_MAX:
             for i, a in enumerate(vals):
                 for b in vals[i + 1 :]:
-                    out.extend((a - b, b - a))
+                    out.append(Derived(a - b, "qty", "len", ("diff", "metres", a, "metres", b)))
+                    out.append(Derived(b - a, "qty", "len", ("diff", "metres", b, "metres", a)))
+
+
+def _date_of(value):
+    m = _DATE_RE.match(value) if isinstance(value, str) else None
+    if not m:
+        return None
+    try:
+        return dt.date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+    except ValueError:
+        return None
+
+
+def _date_spans(value, out):
+    """The days between every two anchor dates of one result: a start, end or date field of an object that is
+    not a list item, and the first date of the first and of the last item of a list (never the dates inside list
+    items, which would make every count of days a span). Each span counts once without and once with both end
+    days ("24 Feb to 6 Mar" is 10 days, or 11). None when the result has more than SPAN_DATES_MAX anchors."""
+    anchors: dict = {}
+
+    def walk(node):
+        if isinstance(node, dict):
+            for k, v in node.items():
+                day = _date_of(v) if _ANCHOR_KEY_RE.search(str(k)) else None
+                if day:
+                    anchors.setdefault(day, None)
+                else:
+                    walk(v)
+        elif isinstance(node, list):
+            items = [x for x in node if isinstance(x, dict)]
+            for it in items[:1] + items[-1:]:
+                day = next((d for d in map(_date_of, it.values()) if d), None)
+                if day:
+                    anchors.setdefault(day, None)
+
+    walk(value)
+    if len(anchors) > SPAN_DATES_MAX:
+        return
+    days = sorted(anchors)
+    for i, a in enumerate(days):
+        for b in days[i + 1 :]:
+            out.append(Derived((b - a).days, "days", None, ("days", a, b, False)))
+            out.append(Derived((b - a).days + 1, "days", None, ("days", a, b, True)))
+
+
+def _operands(value) -> list:
+    """(base value, dimension, value, key) of every number of one result whose key has a unit word: the values a
+    percent change, share or ratio may pair (percent_numbers)."""
+    out = []
+
+    def walk(node):
+        if isinstance(node, dict):
+            for k, v in node.items():
+                word = _unit_word(k)
+                if _num(v) is not None and word:
+                    dim, factor = _KEY_DIM[word]
+                    out.append((_num(v) * factor, dim, _num(v), str(k)))
+                else:
+                    walk(v)
+        elif isinstance(node, list):
+            for x in node:
+                walk(x)
+
+    walk(value)
     return out
+
+
+def _parse(text):
+    try:
+        return _prune(json.loads(text))
+    except (ValueError, RecursionError):
+        return None
 
 
 def tool_numbers(texts) -> list:
     """Every number in the tool result `texts` (an iterable of str, read through pool_text()), as floats; each
     "h:mm[:ss]" also adds its value in hours and in minutes (and "m:ss" read as minutes and as seconds); a JSON
-    result also adds derived_numbers()."""
-    pool = []
+    result also adds its conversions (the pace of an object's distance and duration, a race's length and goal
+    pace)."""
+    pool: list = []
     for text in texts:
         if not isinstance(text, str):
             continue
-        try:
-            pool.extend(derived_numbers(_prune(json.loads(text))))
-        except (ValueError, RecursionError):
-            pass
+        parsed = _parse(text)
+        if parsed is not None:
+            _walk_conversions(parsed, pool)
         text = pool_text(text)
         pool.extend(float(w) for w in _WINDOW_KEY_RE.findall(text))
         for m in _TOOL_NUM_RE.finditer(text):
@@ -498,6 +696,47 @@ def tool_numbers(texts) -> list:
             c = int(m.group(3)) if m.group(3) else 0
             pool.extend((a + b / 60 + c / 3600, a * 60 + b + c / 60, a * 3600 + b * 60 + c, a * 60 + b))
     return pool
+
+
+def computed_numbers(texts) -> list:
+    """The Derived values of the JSON tool result `texts` (each result on its own; see the module text), but
+    no percents: those need the answer (percent_numbers)."""
+    out: list = []
+    for text in texts:
+        parsed = _parse(text) if isinstance(text, str) else None
+        if parsed is None:
+            continue
+        _walk_values(parsed, out)
+        _distance_differences(parsed, out)
+        _date_spans(parsed, out)
+    return out
+
+
+def percent_numbers(texts, stated) -> list:
+    """Percent changes, shares and ratios of two values of the same dimension in one JSON tool result, both
+    stated in the answer: each matched by a Num of `stated` (the answer's matched numbers) in a unit of its
+    dimension. Each pair (a, b) gives the change from a to b in percent, a as a percent of b, and a / b. At most
+    PERCENT_OPERANDS_MAX stated values per dimension and result, else none for it."""
+    out = []
+    for text in texts:
+        parsed = _parse(text) if isinstance(text, str) else None
+        if parsed is None:
+            continue
+        by_dim: dict = {}
+        for base, dim, raw, key in _operands(parsed):
+            if base > 0 and any(_dim_ok(n, dim) and matches(n, [raw]) for n in stated):
+                by_dim.setdefault(dim, {}).setdefault(base, (raw, key))
+        for values in by_dim.values():
+            if len(values) > PERCENT_OPERANDS_MAX:
+                continue
+            for a, (ra, ka) in values.items():
+                for b, (rb, kb) in values.items():
+                    if a != b:
+                        how = (ka, ra, kb, rb)
+                        out.append(Derived((b - a) / a * 100, "pct", None, ("change", *how)))
+                        out.append(Derived(a / b * 100, "pct", None, ("share", *how)))
+                        out.append(Derived(a / b, "ratio", None, ("ratio", *how)))
+    return out
 
 
 def _close(x, y, tol):
@@ -554,6 +793,99 @@ def matches(num, pool) -> bool:
     return _plain_matches(num, pool)
 
 
+def _dim_ok(num, dim) -> bool:
+    """True when `num` is written in a unit of the dimension `dim` (or with no unit)."""
+    if dim == "time" and num.kind == "clock":
+        return True
+    return num.kind == "plain" and num.unit in _DIM_UNITS.get(dim, ())
+
+
+def _in_dim(num, d) -> bool:
+    """True when `num` is the "qty" value `d` (in the base unit of its dimension: metres, seconds) written in a
+    unit of that dimension, or with no unit in the unit of its key, rounded to the precision `num` shows; a
+    positive number may state a negative value ("1.8 km less"). Never a count of days ("12 days")."""
+    base, dim = d.value, d.dim
+    if num.span is not None:
+        return False
+    if num.kind == "clock":
+        if dim != "time":
+            return False
+        a, b, *c = num.parts
+        if c:  # h:mm:ss
+            cands = [(a * 3600 + b * 60 + c[0], 0.5)]
+        elif num.unit == "min":  # "1 min 30 s"
+            cands = [(a * 60 + b, 0.5)]
+        elif num.unit == "h":  # "4 h 35 min"
+            cands = [(a * 3600 + b * 60, 30)]
+        else:  # "4:35" is h:mm or m:ss
+            cands = [(a * 3600 + b * 60, 30), (a * 60 + b, 0.5)]
+        return any(_close(t, abs(base), tol) for t, tol in cands)
+    if num.kind != "plain" or num.unit not in _DIM_UNITS.get(dim, ()):
+        return False
+    tol = 0.5 * 10 ** (-num.decimals)
+    for f in (1 / d.key_f,) if num.unit is None else _DIM_FACTORS[dim][num.unit]:
+        cand = base * f
+        if _close(num.value, cand, tol) or (num.value >= 0 and cand < 0 and _close(num.value, -cand, tol)):
+            return True
+    return False
+
+
+def computed_matches(num, d) -> bool:
+    """True when `num` (a Num) is the Derived value `d` under its kind's rules and the rounding of `num`."""
+    tol = 0.5 * 10 ** (-num.decimals)
+    if d.kind == "any":
+        return matches(num, [d.value])
+    if d.kind == "qty":
+        if d.dim is None:  # the average of a key with no unit word: no unit, or "%" for a percent field
+            unit_ok = num.unit is None or (num.unit == "%" and _PCT_KEY_RE.search(str(d.how[1])) is not None)
+            return num.kind == "plain" and num.span is None and unit_ok and _close(num.value, d.value, tol)
+        return _in_dim(num, d)
+    if num.kind != "plain":
+        return False
+    if d.kind == "days":
+        return num.span is not None and _close(num.value, d.value / (7 if num.span == "week" else 1), tol)
+    if d.kind == "pct":
+        if num.unit != "%":
+            return False
+        return _close(num.value, d.value, tol) or (num.value >= 0 and d.value < 0 and _close(num.value, -d.value, tol))
+    return d.kind == "ratio" and num.unit == "x" and _close(num.value, d.value, tol)
+
+
+def _fmt(x) -> str:
+    return f"{x:g}" if isinstance(x, (int, float)) else str(x)
+
+
+def describe(how) -> str:
+    """A derivation (Derived.how) in words, for the report."""
+    kind, *a = how
+    if kind == "total":
+        return f"total of {a[0]} over {a[1]} items"
+    if kind in ("first", "last"):
+        return f"sum of the {kind} {a[1]} {a[0]}"
+    if kind == "avg":
+        return f"average of {a[0]} over {a[1]} items"
+    if kind == "diff":
+        return f"{a[0]} {_fmt(a[1])} - {a[2]} {_fmt(a[3])}"
+    if kind == "span":
+        return f"{a[0]} - {a[1]}"
+    if kind == "days":
+        return f"days from {a[0]} to {a[1]}" + (", both counted" if a[2] else "")
+    left, right = f"{a[0]} {_fmt(a[1])}", f"{a[2]} {_fmt(a[3])}"
+    if kind == "change":
+        return f"change in percent from {left} to {right}"
+    if kind == "share":
+        return f"{left} as a percent of {right}"
+    return f"{left} / {right}"  # ratio
+
+
+# The order in which derivations are tried, so the report names the plainest one that matches.
+_HOW_ORDER = {"total": 0, "first": 1, "last": 1, "avg": 2, "days": 3, "change": 4, "share": 5, "ratio": 5}
+
+
+def _how_rank(d) -> int:
+    return _HOW_ORDER.get(d.how[0], 6)
+
+
 def _in_prompt(num, prompt_nums):
     for q in prompt_nums:
         if q.kind == num.kind and q.parts == num.parts and num.kind != "plain":
@@ -563,20 +895,90 @@ def _in_prompt(num, prompt_nums):
     return False
 
 
-def check(answer, tool_texts, prompt_texts=(), doc_texts=()) -> NumberReport:
-    """Match every number of `answer` against the numbers of `tool_texts`; numbers of `prompt_texts` (what the
-    user typed) and `doc_texts` (the tool descriptions and schemas) are exempt. Returns a
-    NumberReport (passed when nothing but soft numbers is unmatched)."""
-    pool = tool_numbers(tool_texts)
+def _soft(num) -> bool:
+    return num.kind == "plain" and num.decimals == 0 and num.unit in (None, "x") and 0 <= num.value <= SOFT_MAX
+
+
+def _abs_windows(num, dim, key_f) -> list:
+    """Ranges of |value| (in the base unit of `dim`) outside which _in_dim(num, d) is false for every "qty" value d
+    of that dimension and key factor: a prefilter, a little wider than _in_dim, never narrower."""
+    if num.span is not None:
+        return []
+    if num.kind == "clock":
+        if dim != "time":
+            return []
+        a, b, *c = num.parts
+        targets = [a * 3600 + b * 60 + c[0]] if c else [a * 3600 + b * 60, a * 60 + b]
+        return [(t - 31, t + 31) for t in targets]
+    if num.kind != "plain" or num.unit not in _DIM_UNITS.get(dim, ()):
+        return []
+    tol = 0.5 * 10 ** (-num.decimals) + 1e-6
+    factors = (1 / key_f,) if num.unit is None else _DIM_FACTORS[dim][num.unit]
+    return [((abs(num.value) - tol) / f, (abs(num.value) + tol) / f) for f in factors]
+
+
+class _DerivedIndex:
+    """The computed values of one check, in their order (_how_rank), for a fast first match: the "qty" values of a
+    dimension (nearly all of them: the differences of every two list items) sorted by size per dimension
+    and key factor, the others scanned in order. first() returns what a scan of the whole list in order would, at
+    a cost that does not grow with the number of pairs (a result of 10 lists of 60 laps gives over 350,000)."""
+
+    def __init__(self, derived):
+        self.derived = derived
+        self.others = []
+        groups: dict = {}
+        for i, d in enumerate(derived):
+            if d.kind == "qty" and d.dim is not None:
+                groups.setdefault((d.dim, d.key_f), []).append((abs(d.value), i))
+            else:
+                self.others.append(i)
+        self.groups = {}
+        for g, pairs in groups.items():
+            pairs.sort()
+            self.groups[g] = ([v for v, _ in pairs], [i for _, i in pairs])
+
+    def first(self, num):
+        best = None
+        for (dim, key_f), (sizes, idx) in self.groups.items():
+            for lo, hi in _abs_windows(num, dim, key_f):
+                for j in range(bisect.bisect_left(sizes, lo), bisect.bisect_right(sizes, hi)):
+                    if (best is None or idx[j] < best) and computed_matches(num, self.derived[idx[j]]):
+                        best = idx[j]
+        for i in self.others:
+            if best is not None and i > best:
+                break
+            if computed_matches(num, self.derived[i]):
+                best = i
+                break
+        return None if best is None else self.derived[best]
+
+
+def check(answer, tool_texts, prompt_texts=(), doc_texts=(), server_computes=False) -> NumberReport:
+    """Match every number of `answer` against the numbers of `tool_texts`, then against the arithmetic on them
+    (computed); numbers of `prompt_texts` (what the user typed) and `doc_texts` (the tool descriptions and
+    schemas) are exempt. Returns a NumberReport: passed when nothing but soft or computed numbers is unmatched,
+    and with `server_computes` only when nothing but soft numbers is."""
+    texts = [t for t in tool_texts if isinstance(t, str)]
+    pool = tool_numbers(texts)
     prompt_nums = [n for t in tuple(prompt_texts) + tuple(doc_texts) for n in answer_numbers(t)]
-    report = NumberReport([], [], [], [])
+    report = NumberReport([], [], [], [], server_computes=bool(server_computes))
+    rest = []
     for num in answer_numbers(answer):
         if _in_prompt(num, prompt_nums):
             report.exempt.append(num)
         elif matches(num, pool):
             report.matched.append(num)
-        elif num.kind == "plain" and num.decimals == 0 and num.unit in (None, "x") and 0 <= num.value <= SOFT_MAX:
+        elif _soft(num):
             report.soft.append(num)
         else:
+            rest.append(num)
+    if not rest:
+        return report
+    index = _DerivedIndex(sorted(computed_numbers(texts) + percent_numbers(texts, report.matched), key=_how_rank))
+    for num in rest:
+        hit = index.first(num)
+        if hit is None:
             report.unmatched.append(num)
+        else:
+            report.computed.append((num, describe(hit.how)))
     return report

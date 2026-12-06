@@ -700,6 +700,10 @@ class Validation(unittest.TestCase):
     def test_unknown_rubric(self):
         self.rejects(GOOD.replace('judge = ["no_redecide"]', 'judge = ["is_helpful"]'), "unknown judge rubric(s)")
 
+    def test_server_computes_needs_the_number_check(self):
+        self.rejects(GOOD + "server_computes = true\n", "server_computes needs no_invented_numbers = true")
+        self.load(GOOD + "server_computes = true\nno_invented_numbers = true\n")
+
     def test_unknown_error_group(self):
         self.rejects(GOOD + 'error_group = "timeout"\n', "unknown error group(s): timeout")
         self.rejects(GOOD + 'no_call_after_error = ["auth"]\n', "unknown error group(s): auth")

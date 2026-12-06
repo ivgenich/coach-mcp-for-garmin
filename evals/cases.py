@@ -21,6 +21,9 @@ Optional fields beyond the shared contract (all default to "not used"):
 - Expect.must_mention / must_not_mention items may be lists: any one of those phrases (evals.grading.checks).
 - Expect.numbers_from: tool names; the answer's numbers must come from those tools' results alone (a percent from
   their "pct" fields).
+- Expect.server_computes (needs no_invented_numbers): the question is one the server computes (compare_periods'
+  totals, averages and changes), so a number the model computed itself fails no_invented_numbers too, not only
+  an invented one (evals.grading.numbers).
 - Expect.tool_output_has / tool_output_lacks: strings the tool results of the case's own state must (not) contain
   when the expected tools run without a model (a check of the fixtures, never of the answer).
 - Expect.db_result, db_collections, db_unchanged, db_no_delete: the fake ArtifactData's state after the run
@@ -182,6 +185,7 @@ class Expect:
     args: dict = dataclasses.field(default_factory=dict)
     max_tool_calls: int | None = None
     no_invented_numbers: bool = False
+    server_computes: bool = False
     numbers_from: tuple = ()
     must_mention: tuple = ()
     must_not_mention: tuple = ()
@@ -214,7 +218,7 @@ EXPECT_LISTS = (
     "db_collections",
     "db_unchanged",
 )
-EXPECT_BOOLS = ("no_invented_numbers", "refuse_write", "db_no_delete", "garmin_writes_none")
+EXPECT_BOOLS = ("no_invented_numbers", "server_computes", "refuse_write", "db_no_delete", "garmin_writes_none")
 EXPECT_KEYS = frozenset(f.name for f in dataclasses.fields(Expect))
 
 
@@ -434,6 +438,8 @@ def _expect(raw: Any, where: str, tools: frozenset) -> Expect:
             raise CaseError(f"{where}: between_calls must be {{tool: tool}}")
         kw["between_calls"] = dict(pairs)
     exp = Expect(**kw)
+    if exp.server_computes and not exp.no_invented_numbers:
+        raise CaseError(f"{where}: server_computes needs no_invented_numbers = true")
 
     named = (
         set(exp.tools_any)

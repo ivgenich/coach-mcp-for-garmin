@@ -3,9 +3,6 @@
   "C901": 34,
   "PLR0915": 88
  },
- "evals/grading/numbers.py": {
-  "C901": 32
- },
  "ext/daily_status.py": {
   "PLR0915": 82
  },

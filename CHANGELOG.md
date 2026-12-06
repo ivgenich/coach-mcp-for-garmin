@@ -51,6 +51,10 @@ and so what a MAJOR, MINOR or PATCH release may change:
   wording is version 2, fixed before the first labels; the judge prompt has a version and a hash, stored with
   each judged row, label and calibrated item; `evals.judge.rejudge` judges a run's transcripts again (with
   `--max-usd` and `--dry-run`), and the labeller gains `--yes-sample`.
+- Evals: the number check reports correct arithmetic on tool numbers (a sum, an average, a percent change of two
+  stated values, a date span) as "computed", apart from "invented", and names how it was computed; computed
+  numbers pass, except in cases marked `server_computes` (P03, P04), whose question `compare_periods` answers.
+  The 2026-11-24 baselines are graded again: no trial changes its result ([docs/evals.md](docs/evals.md#the-number-check)).
 
 ### Fixed
 
