@@ -6,6 +6,8 @@
 #   scripts/evals.sh grade evals/runs/<id>  offline, no key
 #   scripts/evals.sh compare <base> <new>   offline, no key
 #   scripts/evals.sh list | label <run_dir>
+#   scripts/evals.sh rejudge <run_dir> --dry-run   the judge again on stored transcripts (live without
+#                                                  --dry-run: needs ANTHROPIC_API_KEY and --max-usd)
 # The venv is CI_CACHE/venv-evals (default ${XDG_CACHE_HOME:-$HOME/.cache}/coach-mcp-ci),
 # the one scripts/ci-local.sh --setup builds; EVALS_PYTHON overrides it. The API key is
 # read from the environment only: never pass it as an argument, and this script never
@@ -52,4 +54,8 @@ if [ ! -x "$PY" ]; then
 	exit 1
 fi
 
+if [ "${1:-}" = rejudge ]; then
+	shift
+	exec "$PY" -B -m evals.judge.rejudge "$@"
+fi
 exec "$PY" -B -m evals "$@"

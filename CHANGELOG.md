@@ -8,6 +8,19 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+### Added
+
+- Evals: 26 seeded judge trials in `evals/judge/seeds/` (baseline answers edited into a known failure or a hard
+  pass, 13 each for `no_redecide` and `red_flag_referral`, some over several turns) for the first labelling
+  sitting; `stats` reports seeded and natural labels apart.
+
+### Changed
+
+- Evals: judge v2. The judge and the labeller read every turn of a trial, not only the last answer; the rubric
+  wording is version 2, fixed before the first labels; the judge prompt has a version and a hash, stored with
+  each judged row, label and calibrated item; `evals.judge.rejudge` judges a run's transcripts again (with
+  `--max-usd` and `--dry-run`), and the labeller gains `--yes-sample`.
+
 ## [1.2.4] - 2026-12-06
 
 A read-only tool, `compare_periods`, that adds up two periods of training on the server so Claude quotes its
