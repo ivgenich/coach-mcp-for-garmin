@@ -1087,7 +1087,11 @@ class TriathlonEasyRunsAreNotVeryShort(unittest.TestCase):
         cases += [(tf.GOLDEN[n]["inputs"], tf.GOLDEN[n]["snapshot"]) for n in ("G18", "G19")]
         for inputs, snapshot in cases:
             plan = build(inputs, snapshot)
-            self.assertEqual(warnings_of(plan, "fewer_run_days"), [])
+            # rules v7 (1.2.4): a plan of runs (G1) names the weeks whose runs the 4 km easy minimum merges, never
+            # by the triathlon's 6 km
+            for x in warnings_of(plan, "fewer_run_days"):
+                self.assertIs(inputs, te.GOLDEN["G1"]["inputs"])
+                self.assertIn("under the 4 km easy minimum", x["detail"])
             self.assertFalse(any(w.easy_runs_fewer for w in plan["_check"]["weeks"]))
         on = pe.plan_answer(build(half, snap))
         off = pe.plan_answer(pe.build_plan(half, snap, self.OFF, what_if_runs=False))

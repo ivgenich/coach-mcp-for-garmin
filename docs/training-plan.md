@@ -139,12 +139,13 @@ The Claude project instructions repeat this ([recipes/coach-project/instructions
 
 ## Plan rules v7
 
-`RULES_VERSION = 7` in `ext/plan_engine.py` (release 1.2.4). Rules v7 are [v6](#plan-rules-v6) with two fixes:
-the plan-engine finding the 1.2.3 app test left open, and one from the 1.2.4 scan. A plan stored under v6 says
-`rules_changed` until it is previewed again. The first changes sessions in a run's base deload after base weeks of
-strides; G2, G4, G5, G7 and G13 change in that week (below), and every golden in `rules_version` and
-`content_hash`. The second changes only plans with an edit that eases a ride or swim and a later edit that moves
-a session; no golden changes.
+`RULES_VERSION = 7` in `ext/plan_engine.py` (release 1.2.4). Rules v7 are [v6](#plan-rules-v6) with three
+fixes: the plan-engine finding the 1.2.3 app test left open, one from the 1.2.4 scan, and one the first left in
+G2. A plan stored under v6 says `rules_changed` until it is previewed again. The first changes sessions in a run's
+base deload after base weeks of strides; G2, G4, G5, G7 and G13 change in that week (below), and every golden in
+`rules_version` and `content_hash`. The second changes only plans with an edit that eases a ride or swim and a
+later edit that moves a session; no golden changes. The third changes a plan of runs' week whose easy or strides
+run would be longer than its long run (G2's week 4) and adds warnings (G1, G2, G3 and G6).
 
 - **A base deload brings in no new quality kind.** Base weeks run the quality mix's first kind (strides) in
   the first half of the base phase and its second (threshold) after; a deload keeps the first kind of its week.
@@ -156,8 +157,9 @@ a session; no golden changes.
   and the week layout gives such a deload's run no hard slot. Not the bike's base deload (its first kind is
   sweet spot either way) nor the swim's (one base kind). The deload's target is as before (its planned km move
   by 0.2 km at most, by the sessions' rounding), split as in a week of strides: G2's week 4 (15.2 km on three
-  run days) was a 5.0 km threshold run, a 4.0 km easy run and a 6.2 km long run, and is a 7.6 km strides run
-  and a 7.5 km long run (two easy runs would be under the 4 km easy minimum); G4, G5 and G7 run strides and
+  run days) was a 5.0 km threshold run, a 4.0 km easy run and a 6.2 km long run, and is a 7.5 km strides run
+  and a 7.6 km long run (two easy runs would be under the 4 km easy minimum; the third item below); G4, G5 and
+  G7 run strides and
   three easy runs of 5.4-5.9 km beside the same long run; G13's run is strides, an easy run and the long run,
   and `fewer_run_days` names its week 4 too. A build or peak deload keeps its threshold run.
 - **The load cap never cuts a session you eased, in every sport (rule 12).** An edit that only reduces load
@@ -174,6 +176,27 @@ a session; no golden changes.
   by an edit is not "another easy" session for a drop (as for runs), the week's first ride counts a ride
   already done this week (as for runs and swims), `acwr_cut` says what an edited ride or swim is now (as for
   runs), and `acwr_marginal` has the run plan's text in every sport.
+- **No easy or strides run is longer than the week's long run, and a run day left empty is said (a plan of runs).**
+  After the first fix G2's base deload (15.2 km on three run days) was a 7.6 km strides run beside a 7.5 km long
+  run, and nothing said why its third run day had no run: the easy km split over two runs would be 3.8 km each,
+  under the 4 km easy minimum, so they are one run. A triathlon's run already had both rules (`_cap_at_long_run`,
+  `fewer_run_days`). Now in a plan of runs the long run takes what an easy or strides run of the week's split has
+  over it (not in a week with a blocked date, whose runs rule 11 holds), 100 m at a time from the longest such run,
+  so the week keeps its km, up to the long run's own caps (`plan_engine._long_most`: a normal week's long target; a
+  reduced week's share of the week, the distance's longest long run, the time cap and the long run it scales; and
+  the calendar's room, rule 3's late limit and rule 7's B-race limit on its day): G2's week 4 is a 7.5 km strides
+  run and a 7.6 km long run. What the long run cannot take stays on the easy runs (cutting them to the long run
+  cost a marathon's early weeks 1-3 km each), and the new warning `easy_longer_than_long` names each such week with
+  both runs' km ("1 week(s) plan an easy or strides run longer than the long run (week 3: 7.2 km, the long run 7.1
+  km): the long run is at its own caps (rule 3, rule 7 around a B race) or the load cap cut it, so the week's km
+  stay on the easy runs"); no golden plan has one, G2's what-if variant `long_share_0.35` does (its long runs held
+  at 35% of the week). `fewer_run_days` now also names a plan of runs' weeks whose easy runs are fewer than their
+  free run days because each would be under the easy minimum ("1 week(s) plan fewer easy runs than their free run
+  days would hold (week 4): split over every free run day the easy runs would be under the 4 km easy minimum, so
+  the same km are on fewer run days; the long run and the quality runs stay as they are"): G1's week 5, G2's week
+  4, G3's weeks 4-5 and G6's weeks 4 and 7. A plan of several sports keeps its own rules (a triathlon's above; the
+  run beside another sport's race and a fitness plan's run are unchanged: G17's weeks 1 and 4 still have an easy
+  run 0.1-0.2 km longer than the long run, and say nothing).
 
 ## Plan rules v6
 

@@ -3660,17 +3660,7 @@ def support_ramp(mp: MultiPlan) -> List[Dict[str, Any]]:
     return out
 
 
-def week_numbers_text(numbers: Sequence[int]) -> str:
-    """Week numbers as a warning says them: "week 4", "weeks 1-3, 5 and 7"."""
-    spans: List[List[int]] = []
-    for n in sorted(set(numbers)):
-        if spans and n == spans[-1][1] + 1:
-            spans[-1][1] = n
-        else:
-            spans.append([n, n])
-    parts = [str(a) if a == b else f"{a}-{b}" for a, b in spans]
-    said = parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + " and " + parts[-1]
-    return f"week{'s' if len(spans) > 1 or spans[0][0] != spans[0][1] else ''} {said}"
+week_numbers_text = pe.week_numbers_text
 
 
 def fewer_run_days(mp: MultiPlan) -> List[Dict[str, Any]]:
