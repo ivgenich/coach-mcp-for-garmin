@@ -78,7 +78,8 @@ itself (the run refuses). One trial per case by default; `--trials 3` for a rele
 ## Run it
 
 Live runs cost money and are only started by hand. Once, build the Python environment
-(Python 3.12 with this repo's pins and the hashed `anthropic` pin):
+(Python 3.12 with this repo's pins, the hashed `anthropic` pin and the history pins the history
+cases need):
 
 ```bash
 scripts/evals.sh setup        # or scripts/ci-local.sh --setup, which builds it too
