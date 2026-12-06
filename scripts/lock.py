@@ -44,7 +44,9 @@ normalised name (lower case, "-") in the order of the names the packages give th
 ("typing-inspection" before "typing_extensions": the order the files always had); hashes are sorted by
 value. So the output does not depend on the order PyPI or pip returns.
 
-The two pip-compile files are rewritten with the command in their headers, run from the repository root.
+The two pip-compile files are rewritten with the command in their headers, run from the repository root, plus
+`--no-reuse-hashes` (pip-compile leaves it out of the header): pip-compile would otherwise keep the hashes a pin
+already has in the file, so a pin edited by hand would keep its old version's hashes and `--check` would say "same".
 
 Standard library only (plus the pip and pip-compile of the environment it runs in).
 """
@@ -396,7 +398,7 @@ def build_compiled(name: str, work: str, upgrade: bool) -> str:
     for rel in (out_rel, in_rel, CONSTRAINTS):
         os.makedirs(os.path.dirname(os.path.join(copy, rel)), exist_ok=True)
         shutil.copyfile(os.path.join(ROOT, rel), os.path.join(copy, rel))
-    cmd = [tool, "--quiet", *PIP_COMPILE_ARGS, f"--output-file={out_rel}", in_rel]
+    cmd = [tool, "--quiet", "--no-reuse-hashes", *PIP_COMPILE_ARGS, f"--output-file={out_rel}", in_rel]
     if upgrade:
         cmd.insert(1, "--upgrade")
     env = {k: v for k, v in os.environ.items() if k != "CUSTOM_COMPILE_COMMAND"}  # the header names the real command
