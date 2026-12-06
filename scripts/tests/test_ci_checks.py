@@ -633,8 +633,8 @@ class InstallFull(unittest.TestCase):
 
     def test_an_index_install_before_the_hashed_one_fails(self):
         run = (
-            self.GUARD + "pip install --no-deps " + self.UPSTREAM + " \\\n    && export PIP_NO_INDEX=1 \\\n"
-            "    && pip install -c /tmp/constraints.txt mcp==2.3.0 \\\n"
+            self.GUARD + "pip install --require-hashes --no-deps " + self.UPSTREAM + " \\\n    && export PIP_NO_INDEX=1 \\\n"
+            "    && pip install -c /tmp/constraints.txt --require-hashes mcp==2.3.0 \\\n"
             "    && pip install --require-hashes --no-deps -r /tmp/requirements-core.txt\n"
         )
         with self.assertRaisesRegex(ValueError, "hashed packages before"):
@@ -643,8 +643,8 @@ class InstallFull(unittest.TestCase):
     def test_the_check_must_run_without_the_index(self):
         run = (
             self.GUARD + "pip install --require-hashes --no-deps -r /tmp/requirements-core.txt \\\n"
-            "    && pip install --no-deps " + self.UPSTREAM + " \\\n"
-            "    && pip install -c /tmp/constraints.txt mcp==2.3.0\n"
+            "    && pip install --require-hashes --no-deps " + self.UPSTREAM + " \\\n"
+            "    && pip install -c /tmp/constraints.txt --require-hashes mcp==2.3.0\n"
         )
         with self.assertRaisesRegex(ValueError, "PIP_NO_INDEX=1"):
             self.cc.dockerfile_installs(self.dockerfile(run))
@@ -664,35 +664,68 @@ class InstallFull(unittest.TestCase):
         # Without the fragment, or without the ARG, CI refuses the Dockerfile.
         tail = (
             " \\\n    && pip install --require-hashes --no-deps -r /tmp/requirements-core.txt \\\n"
-            "    && export PIP_NO_INDEX=1 \\\n    && pip install -c /tmp/constraints.txt mcp==2.3.0\n"
+            "    && export PIP_NO_INDEX=1 \\\n    && pip install -c /tmp/constraints.txt --require-hashes mcp==2.3.0\n"
         )
         unhashed = (
-            self.GUARD + 'pip install --no-deps "garmin-mcp @ https://github.com/Taxuspt/garmin_mcp/archive/'
+            self.GUARD + 'pip install --require-hashes --no-deps "garmin-mcp @ https://github.com/Taxuspt/garmin_mcp/archive/'
             '${GARMIN_MCP_REF}.tar.gz"' + tail
         )
         with self.assertRaisesRegex(ValueError, "SHA-256"):
             self.cc.dockerfile_installs(self.dockerfile(unhashed))
-        hashed = self.GUARD + "pip install --no-deps " + self.UPSTREAM + tail
+        hashed = self.GUARD + "pip install --require-hashes --no-deps " + self.UPSTREAM + tail
         self.assertTrue(self.cc.dockerfile_installs(self.dockerfile(hashed)))
         with self.assertRaisesRegex(ValueError, "GARMIN_MCP_SHA256"):
             self.cc.dockerfile_installs(self.dockerfile(hashed).replace(f"ARG GARMIN_MCP_SHA256={self.SHA}\n", ""))
+
+    def test_both_installs_without_an_index_file_say_require_hashes(self):
+        """The upstream URL and the offline re-check must say --require-hashes too: pip then refuses the URL
+        without its #sha256= (an empty fragment included), and OpenSSF Scorecard counts every install pinned."""
+        head = self.GUARD + "pip install --require-hashes --no-deps -r /tmp/requirements-build.txt \\\n    && "
+        good_up = "pip install --require-hashes --no-deps --no-build-isolation " + self.UPSTREAM
+        hashed = " \\\n    && pip install --require-hashes --no-deps -r /tmp/requirements-core.txt \\\n"
+        good_c = "    && export PIP_NO_INDEX=1 \\\n    && pip install -c /tmp/constraints.txt --require-hashes mcp==2.3.0\n"
+        self.assertTrue(self.cc.dockerfile_installs(self.dockerfile(head + good_up + hashed + good_c)))
+        cases = (
+            ("upstream", good_up.replace("--require-hashes ", ""), good_c, "pip install --require-hashes --no-deps"),
+            ("upstream, flag last", good_up.replace("--require-hashes ", "") + " --require-hashes", good_c, "nothing else"),
+            ("re-check", good_up, good_c.replace(" --require-hashes", ""), "-c /tmp/constraints.txt --require-hashes"),
+            ("re-check, flag last", good_up, good_c.replace(" --require-hashes mcp==2.3.0", " mcp==2.3.0 --require-hashes"),
+             "-c /tmp/constraints.txt --require-hashes"),
+            ("re-check, no list", good_up, good_c.replace(" mcp==2.3.0", ""), "<requirements>"),
+        )
+        for name, up, c, message in cases:
+            with self.subTest(name), self.assertRaisesRegex(ValueError, re.escape(message)):
+                self.cc.dockerfile_installs(self.dockerfile(head + up + hashed + c))
+        # The repo's Dockerfile: no pip install without --require-hashes, whatever its form.
+        with open(os.path.join(ROOT, "Dockerfile"), encoding="utf-8") as f:
+            joined = re.sub(r"\\\n", " ", f.read())
+        installs = [
+            " ".join(part.split())
+            for line in joined.splitlines()
+            if line.startswith("RUN ")
+            for part in re.split(r"&&|;|\bthen\b", line[4:])
+            if " ".join(part.split()).startswith("pip install")
+        ]
+        self.assertGreaterEqual(len(installs), 7, installs)
+        for words in installs:
+            self.assertIn(" --require-hashes", words)
 
     def test_an_empty_sha256_build_argument_stops_the_build(self):
         """`--build-arg GARMIN_MCP_SHA256=` (or an empty Railway variable) leaves `#sha256=` in the URL, and pip
         then installs any bytes: the RUN that installs upstream must first stop unless the value is 64 hex."""
         tail = (
             " \\\n    && pip install --require-hashes --no-deps -r /tmp/requirements-core.txt \\\n"
-            "    && export PIP_NO_INDEX=1 \\\n    && pip install -c /tmp/constraints.txt mcp==2.3.0\n"
+            "    && export PIP_NO_INDEX=1 \\\n    && pip install -c /tmp/constraints.txt --require-hashes mcp==2.3.0\n"
         )
-        guarded = self.GUARD + "pip install --no-deps " + self.UPSTREAM + tail
+        guarded = self.GUARD + "pip install --require-hashes --no-deps " + self.UPSTREAM + tail
         self.assertTrue(self.cc.dockerfile_installs(self.dockerfile(guarded)))
-        unguarded = "RUN pip install --no-deps " + self.UPSTREAM + tail
-        weak = self.GUARD.replace("exit 1;", "true;") + "pip install --no-deps " + self.UPSTREAM + tail
-        bypassed = "RUN true || " + self.GUARD[4:] + "pip install --no-deps " + self.UPSTREAM + tail
+        unguarded = "RUN pip install --require-hashes --no-deps " + self.UPSTREAM + tail
+        weak = self.GUARD.replace("exit 1;", "true;") + "pip install --require-hashes --no-deps " + self.UPSTREAM + tail
+        bypassed = "RUN true || " + self.GUARD[4:] + "pip install --require-hashes --no-deps " + self.UPSTREAM + tail
         elsewhere = (
             self.GUARD + "pip install --require-hashes --no-deps -r /tmp/requirements-core.txt\n"
-            "RUN pip install --no-deps " + self.UPSTREAM + " \\\n    && export PIP_NO_INDEX=1 \\\n"
-            "    && pip install -c /tmp/constraints.txt mcp==2.3.0\n"
+            "RUN pip install --require-hashes --no-deps " + self.UPSTREAM + " \\\n    && export PIP_NO_INDEX=1 \\\n"
+            "    && pip install -c /tmp/constraints.txt --require-hashes mcp==2.3.0\n"
         )
         for name, run in (("unguarded", unguarded), ("weak", weak), ("bypassed", bypassed), ("elsewhere", elsewhere)):
             with self.subTest(name), self.assertRaisesRegex(ValueError, "64 hex characters"):

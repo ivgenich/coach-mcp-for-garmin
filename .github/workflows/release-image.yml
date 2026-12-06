@@ -291,6 +291,7 @@ jobs:
           [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::no index digest"; exit 1; }
           echo "digest=$digest" >>"$GITHUB_OUTPUT"
       - name: Attest the build provenance of the index
+        id: attest
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-name: ${{ env.NAME }}
@@ -356,6 +357,21 @@ jobs:
             echo "- digest: \`$DIGEST\`"
             echo "- pinned: \`$NAME:$VERSION@$DIGEST\`"
           } >>"$GITHUB_STEP_SUMMARY"
+      # The release file: Sigstore's bundle of the index's provenance, signed above. The GitHub Release is
+      # made by hand after this run and is immutable once published, so its files go in when it is created
+      # (docs/maintenance.md, "Releasing the images"). The verify job checks the file as a user would.
+      - name: Keep the provenance bundle as the release file
+        env:
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/release-files"
+          cp "$BUNDLE" "$RUNNER_TEMP/release-files/${NAME##*/}-$VERSION.provenance.sigstore.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-files${{ matrix.suffix }}
+          path: ${{ runner.temp }}/release-files/
+          if-no-files-found: error
+          retention-days: 30
 
   verify:
     # What a user sees: no login. It fails while a package is still private (the first release:
@@ -410,4 +426,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh attestation verify "oci://$NAME@$DIGEST" --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "$WORKFLOW_PATH" --source-ref "$GITHUB_REF" --deny-self-hosted-runners
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-files${{ matrix.suffix }}
+          path: ${{ runner.temp }}/release-files
+      - name: The release file is the attestation of this image, from this workflow at this tag
+        env:
+          DIGEST: ${{ steps.pull.outputs.digest }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          file="$RUNNER_TEMP/release-files/${NAME##*/}-$VERSION.provenance.sigstore.json"
+          gh attestation verify "oci://$NAME@$DIGEST" --bundle "$file" --repo "$GITHUB_REPOSITORY" \
             --signer-workflow "$WORKFLOW_PATH" --source-ref "$GITHUB_REF" --deny-self-hosted-runners

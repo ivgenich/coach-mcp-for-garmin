@@ -545,6 +545,38 @@ class ReleaseChecks(unittest.TestCase):
         merge = "\n".join(self.jobs["merge"])
         self.assertIn('[ "$platforms" = "linux/amd64 linux/arm64" ]', merge)
 
+    def test_the_release_file_is_the_signed_provenance_bundle_kept_after_the_tags(self):
+        """The GitHub Release gets one file per image: the Sigstore bundle of the index's provenance. Releases are
+        immutable once published, so the run keeps it as an artifact for the owner to attach. OpenSSF Scorecard's
+        Signed-Releases check counts only releases with files, and a name ending .sigstore.json as signed."""
+        found, at = self.merge_steps()
+        self.assertIn("        id: attest\n", found[at("actions/attest@")])
+        keep, upload = at("Keep the provenance bundle"), at("actions/upload-artifact@")
+        # Last, after X.Y and latest: an artifact upload that fails never holds a release back.
+        self.assertEqual([keep, upload], [len(found) - 2, len(found) - 1])
+        self.assertLess(at("Put X.Y and latest"), keep)
+        self.assertIn("          BUNDLE: ${{ steps.attest.outputs.bundle-path }}\n", found[keep])
+        self.assertIn(
+            'cp "$BUNDLE" "$RUNNER_TEMP/release-files/${NAME##*/}-$VERSION.provenance.sigstore.json"', found[keep]
+        )
+        for line in (
+            "name: release-files${{ matrix.suffix }}",
+            "path: ${{ runner.temp }}/release-files/",
+            "if-no-files-found: error",
+        ):
+            self.assertIn("          " + line + "\n", found[upload])
+        # The verify job, with no login, checks that file against the pulled image, this workflow and this tag.
+        vsteps = steps(self.jobs["verify"])
+        (download,) = [i for i, step in enumerate(vsteps) if "actions/download-artifact@" in step]
+        self.assertIn("          name: release-files${{ matrix.suffix }}\n", vsteps[download])
+        check = vsteps[download + 1]
+        self.assertIn('file="$RUNNER_TEMP/release-files/${NAME##*/}-$VERSION.provenance.sigstore.json"', check)
+        self.assertIn(
+            'gh attestation verify "oci://$NAME@$DIGEST" --bundle "$file" --repo "$GITHUB_REPOSITORY" \\\n'
+            '            --signer-workflow "$WORKFLOW_PATH" --source-ref "$GITHUB_REF" --deny-self-hosted-runners',
+            check,
+        )
+
     def test_attestation_and_signature_are_on_the_digest(self):
         found = steps(self.jobs["merge"])
         (attest,) = [step for step in found if "actions/attest@" in step]

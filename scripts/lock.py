@@ -197,10 +197,11 @@ def pins_of(text: str) -> dict[str, str]:
 
 
 def dockerfile_requirements(text: str) -> list[str]:
-    """The quoted requirements of the Dockerfile's offline re-check (`pip install -c /tmp/constraints.txt ...`)."""
-    m = re.search(r"pip install -c /tmp/constraints\.txt((?:\s*\\\n\s*\"[^\"\n]+\")+)", text)
+    """The quoted requirements of the Dockerfile's offline re-check
+    (`pip install -c /tmp/constraints.txt --require-hashes ...`)."""
+    m = re.search(r"pip install -c /tmp/constraints\.txt --require-hashes((?:\s*\\\n\s*\"[^\"\n]+\")+)", text)
     if not m:
-        raise ValueError("Dockerfile: the `pip install -c /tmp/constraints.txt` list was not found")
+        raise ValueError("Dockerfile: the `pip install -c /tmp/constraints.txt --require-hashes` list was not found")
     return re.findall(r"\"([^\"\n]+)\"", m.group(1))
 
 
