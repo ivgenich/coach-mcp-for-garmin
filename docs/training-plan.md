@@ -203,7 +203,9 @@ G2, G3, G6 and G17-G19).
   was a 6.6 km strides run beside a 6.4 km long run and is 6.5 and 6.5 km; its week 1 keeps a 7.2 km strides run
   beside a 7.1 km long run, which is at its long target (half of the week's 14.3 km), and `easy_longer_than_long`
   names it; `fewer_run_days` names G17's weeks 1-4, 7 and 9-12, G18's weeks 1-7 and 9 and G19's weeks 4-8. A
-  triathlon's run keeps its own rules above, one `fewer_run_days` (the fewer, longer runs), never a second one.
+  triathlon's run keeps its own rules above, one `fewer_run_days` (the fewer, longer runs), never a second one, so
+  a triathlon week whose easy runs only the 4 km easy minimum merges is not named yet (G14's week 4: two easy runs
+  of 5.8 km on five free run days); naming it needs a new text for that one warning.
 
 ## Plan rules v6
 
