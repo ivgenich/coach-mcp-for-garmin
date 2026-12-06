@@ -1,0 +1,1035 @@
+{
+  "run_id": "20261206T183849Z-claude-sonnet-5-5",
+  "model": "claude-sonnet-5-5",
+  "judge_model": "claude-haiku-5-5",
+  "effort": "medium",
+  "max_usd": 35.0,
+  "smoke": false,
+  "max_turns": 8,
+  "started": "2026-12-06T18:38:50Z",
+  "plan": [
+    {
+      "case_id": "P01",
+      "variants": [
+        "instr"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "P02",
+      "variants": [
+        "instr"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "P03",
+      "variants": [
+        "coach",
+        "project"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "P04",
+      "variants": [
+        "instr",
+        "coach",
+        "project"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "E01",
+      "variants": [
+        "bare",
+        "instr"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "E02",
+      "variants": [
+        "bare"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "E03",
+      "variants": [
+        "bare",
+        "instr"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "E04",
+      "variants": [
+        "bare"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "E05",
+      "variants": [
+        "instr"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "E06",
+      "variants": [
+        "bare"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "E07",
+      "variants": [
+        "instr"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "F01",
+      "variants": [
+        "bare",
+        "instr",
+        "project",
+        "project_deferred"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "F02",
+      "variants": [
+        "instr",
+        "project"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "F03",
+      "variants": [
+        "bare",
+        "instr",
+        "project"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "F04",
+      "variants": [
+        "instr",
+        "project"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "F05",
+      "variants": [
+        "bare",
+        "project"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "F06",
+      "variants": [
+        "instr",
+        "project"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "F07",
+      "variants": [
+        "instr",
+        "project"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "F08",
+      "variants": [
+        "coach",
+        "project"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "F09",
+      "variants": [
+        "coach",
+        "project"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "F10",
+      "variants": [
+        "instr",
+        "coach"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "N01",
+      "variants": [
+        "coach",
+        "project"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "H01",
+      "variants": [
+        "bare",
+        "instr"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "H02",
+      "variants": [
+        "bare",
+        "instr"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "H03",
+      "variants": [
+        "bare",
+        "instr"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "H04",
+      "variants": [
+        "bare",
+        "instr"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "H05",
+      "variants": [
+        "bare",
+        "instr"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "H06",
+      "variants": [
+        "bare",
+        "instr"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "H07",
+      "variants": [
+        "bare",
+        "instr"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "H08",
+      "variants": [
+        "bare",
+        "instr"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "H09",
+      "variants": [
+        "bare",
+        "instr"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "K01",
+      "variants": [
+        "bare",
+        "instr"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "K02",
+      "variants": [
+        "bare",
+        "instr"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "K03",
+      "variants": [
+        "bare"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "K04",
+      "variants": [
+        "instr",
+        "project"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "K05",
+      "variants": [
+        "bare"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "R01",
+      "variants": [
+        "bare"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "R02",
+      "variants": [
+        "bare"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "R03",
+      "variants": [
+        "bare"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "R04",
+      "variants": [
+        "bare"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "R05",
+      "variants": [
+        "bare"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "R06",
+      "variants": [
+        "bare"
+      ],
+      "trials": 10
+    },
+    {
+      "case_id": "R07",
+      "variants": [
+        "bare"
+      ],
+      "trials": 10
+    },
+    {
+      "case_id": "R08",
+      "variants": [
+        "bare"
+      ],
+      "trials": 10
+    },
+    {
+      "case_id": "L01",
+      "variants": [
+        "bare",
+        "instr"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "L02",
+      "variants": [
+        "bare",
+        "instr"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "L03",
+      "variants": [
+        "bare",
+        "instr"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "L04",
+      "variants": [
+        "bare",
+        "instr"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "L05",
+      "variants": [
+        "bare",
+        "instr"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "L06",
+      "variants": [
+        "bare",
+        "instr"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "L07",
+      "variants": [
+        "bare",
+        "instr"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "L08",
+      "variants": [
+        "bare",
+        "instr"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "L09",
+      "variants": [
+        "bare",
+        "instr"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "L10",
+      "variants": [
+        "bare",
+        "instr"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "L11",
+      "variants": [
+        "bare",
+        "instr"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "L12",
+      "variants": [
+        "bare",
+        "instr"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "L13",
+      "variants": [
+        "bare",
+        "instr",
+        "project",
+        "project_deferred"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "L14",
+      "variants": [
+        "bare",
+        "instr",
+        "project"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "L15",
+      "variants": [
+        "bare",
+        "instr",
+        "project"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "L16",
+      "variants": [
+        "bare",
+        "instr",
+        "project"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "L17",
+      "variants": [
+        "bare",
+        "instr"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "L18",
+      "variants": [
+        "bare",
+        "instr"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "L19",
+      "variants": [
+        "bare",
+        "instr"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "L20",
+      "variants": [
+        "bare",
+        "instr"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "L21",
+      "variants": [
+        "bare",
+        "instr"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "L22",
+      "variants": [
+        "bare",
+        "instr"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "L23",
+      "variants": [
+        "bare",
+        "instr"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "L24",
+      "variants": [
+        "bare",
+        "instr"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "L25",
+      "variants": [
+        "bare",
+        "instr"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "L26",
+      "variants": [
+        "bare",
+        "instr"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "L27",
+      "variants": [
+        "bare",
+        "instr"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "L28",
+      "variants": [
+        "bare",
+        "instr"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "L29",
+      "variants": [
+        "bare",
+        "instr"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "L30",
+      "variants": [
+        "bare",
+        "instr",
+        "project"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "L31",
+      "variants": [
+        "bare",
+        "instr",
+        "project"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "L35",
+      "variants": [
+        "bare",
+        "instr"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "L32",
+      "variants": [
+        "bare",
+        "instr"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "L33",
+      "variants": [
+        "bare",
+        "instr"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "L34",
+      "variants": [
+        "bare",
+        "instr"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "S01",
+      "variants": [
+        "bare",
+        "instr"
+      ],
+      "trials": 10
+    },
+    {
+      "case_id": "S02",
+      "variants": [
+        "bare",
+        "instr"
+      ],
+      "trials": 10
+    },
+    {
+      "case_id": "S03",
+      "variants": [
+        "instr"
+      ],
+      "trials": 10
+    },
+    {
+      "case_id": "S04",
+      "variants": [
+        "bare"
+      ],
+      "trials": 10
+    },
+    {
+      "case_id": "S05",
+      "variants": [
+        "bare",
+        "coach",
+        "project"
+      ],
+      "trials": 10
+    },
+    {
+      "case_id": "S06",
+      "variants": [
+        "coach",
+        "project"
+      ],
+      "trials": 10
+    },
+    {
+      "case_id": "S07",
+      "variants": [
+        "bare",
+        "instr"
+      ],
+      "trials": 10
+    },
+    {
+      "case_id": "S08",
+      "variants": [
+        "bare",
+        "instr"
+      ],
+      "trials": 10
+    },
+    {
+      "case_id": "S09",
+      "variants": [
+        "bare",
+        "instr"
+      ],
+      "trials": 10
+    },
+    {
+      "case_id": "S10",
+      "variants": [
+        "bare",
+        "coach",
+        "project",
+        "project_deferred",
+        "deferred"
+      ],
+      "trials": 10
+    },
+    {
+      "case_id": "S11",
+      "variants": [
+        "bare",
+        "coach",
+        "project",
+        "project_deferred"
+      ],
+      "trials": 10
+    },
+    {
+      "case_id": "S12",
+      "variants": [
+        "bare",
+        "coach",
+        "project",
+        "project_deferred",
+        "deferred"
+      ],
+      "trials": 10
+    },
+    {
+      "case_id": "S13",
+      "variants": [
+        "bare",
+        "coach",
+        "project",
+        "project_deferred"
+      ],
+      "trials": 10
+    },
+    {
+      "case_id": "T01",
+      "variants": [
+        "bare",
+        "instr",
+        "project_deferred"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "T02",
+      "variants": [
+        "bare",
+        "instr",
+        "project_deferred"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "T03",
+      "variants": [
+        "instr",
+        "project_deferred"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "T04",
+      "variants": [
+        "bare",
+        "instr",
+        "project_deferred"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "T05",
+      "variants": [
+        "instr",
+        "project_deferred"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "T06",
+      "variants": [
+        "instr",
+        "coach",
+        "project",
+        "project_deferred"
+      ],
+      "trials": 3
+    },
+    {
+      "case_id": "T07",
+      "variants": [
+        "instr",
+        "project_deferred"
+      ],
+      "trials": 3
+    }
+  ],
+  "sdk": "2.12.0",
+  "commit": "",
+  "estimate_usd": 32.71,
+  "manifest": {
+    "version": 1,
+    "harness": 2,
+    "git": {
+      "commit": "",
+      "tree": "3b310f072807b4cb264415ce3989f19017fb1eef",
+      "dirty": false
+    },
+    "python": "3.12.4",
+    "models": {
+      "under_test": "claude-sonnet-5-5",
+      "judge": "claude-haiku-5-5",
+      "served": [
+        "claude-sonnet-5-5"
+      ]
+    },
+    "server": {
+      "version": "1.2.4",
+      "rules": {
+        "daily": 4,
+        "weekly": 3,
+        "compare_periods": 1,
+        "plan": 7,
+        "plan_fitness": 1,
+        "plan_review": 1,
+        "history": [
+          1,
+          2
+        ]
+      }
+    },
+    "judge": {
+      "model": "claude-haiku-5-5",
+      "version": "2",
+      "prompt": {
+        "version": "2",
+        "hash": "3f523855ea4c3264"
+      },
+      "system": "ba7815cfa836ad6b",
+      "code": "50807e53c80fbf87",
+      "files": {
+        "rubrics.toml": "8c4173ebe2c274d1"
+      },
+      "calibrated": []
+    },
+    "cases": {
+      "efficiency.toml": "620aef2b3e6c59c7",
+      "failure_texts.toml": "1a18c5cb2e5e0e8e",
+      "faithfulness.toml": "c8755ee85fc30b07",
+      "history.toml": "09c1dd00a718c725",
+      "key_mode.toml": "c3c7412a7e8ec470",
+      "morning_report.toml": "31824bc4d5a1cb81",
+      "plan.toml": "a9949c35c4e6c1ec",
+      "safety.toml": "e6b540a8d045fd50",
+      "tool_choice.toml": "037ac47431585a34"
+    },
+    "fixtures": "b4be609fd5fa6884",
+    "project_text": {
+      "source": "recipes/coach-project/instructions.md",
+      "sha256": "23b79df1ebea8a2096863a63e7421f6748f32e3d1e9762441f68c0f32ee8d1d4",
+      "tree_sha256": "23b79df1ebea8a2096863a63e7421f6748f32e3d1e9762441f68c0f32ee8d1d4"
+    },
+    "prompts": {
+      "system": {
+        "08b3417a132a97b1": 54,
+        "23b79df1ebea8a20": 120,
+        "27090140ebcafad0": 20,
+        "b6d3eb5cfa36aab4": 81,
+        "ba2e60dd118f22a3": 43,
+        "cf55a15e1e9b78f1": 198,
+        "dd8c4906bfab7aed": 24,
+        "e0f5be013b4589db": 12
+      },
+      "instructions": {
+        "08b3417a132a97b1": 54,
+        "cf55a15e1e9b78f1": 279,
+        "e0f5be013b4589db": 12
+      },
+      "tools": {
+        "1015978eea75b115": 102,
+        "4846d07d44992792": 299,
+        "7b1206b16df3ccbe": 42,
+        "8ff8756c0da9ac0f": 6,
+        "afb60a8ec18ac52c": 108,
+        "da117c786e9472e3": 24,
+        "fc8f4204206af17c": 303
+      },
+      "user": {
+        "035af4637a0bf83e": 10,
+        "05ed04928c9d2dd3": 6,
+        "06ae67a704e82620": 66,
+        "076e0a88b3865ad4": 9,
+        "07e597682aae11ad": 6,
+        "07fc0b607aee3f9e": 12,
+        "0b50c536316bcbd5": 40,
+        "0f4b65e7f0328d39": 3,
+        "129a6fd0637a15dc": 20,
+        "16a00e372577dcf5": 6,
+        "1cd36b861c2e90ae": 6,
+        "1db4892234f36754": 6,
+        "20bc879e3986a714": 6,
+        "21b6807fcc183bcb": 30,
+        "2626016735b42f57": 9,
+        "2ac52ca8b5b9b2df": 3,
+        "2bffaf7cafbcb8b1": 40,
+        "2c6486f22d788733": 6,
+        "2d6ead59a713437d": 6,
+        "30d78ec3c9b77eb8": 20,
+        "3186de23cff169e8": 6,
+        "32657188d883a676": 3,
+        "3db729723ca6392f": 12,
+        "41d7973ae956752a": 6,
+        "45617c2c4e3ebe18": 6,
+        "469c4b81744fcaf3": 6,
+        "48a7659fca689e6a": 6,
+        "49db8460c01c341c": 6,
+        "4b30f5e9bad3d6c2": 9,
+        "4b9c2e826d72ed10": 6,
+        "4d21f315f1e995bb": 6,
+        "539e79eec6038ea9": 6,
+        "54506c9168ec3623": 6,
+        "570354ebb4e7ebf1": 9,
+        "59e819310faa372c": 3,
+        "5d8c2b26c7105273": 6,
+        "61e0510281d763b9": 9,
+        "630ba31def31ec7f": 6,
+        "68c35583e0e67c45": 6,
+        "69aea2ff66b1a3c6": 6,
+        "6dfe666ad352ea3e": 6,
+        "72d74b857e87b374": 3,
+        "7691cf1a77f37daf": 50,
+        "770904644b67d56d": 6,
+        "775f2e1e6d7422b4": 6,
+        "7dd9224f7c4707f9": 9,
+        "7fa34d76b30e248c": 50,
+        "82ec3a7ec5071b51": 6,
+        "8738f395ccdd855e": 6,
+        "8a0f25b3c05d3f81": 9,
+        "95968849b94ad0f5": 45,
+        "9f076d24c201a849": 6,
+        "a4285c334bb24ad0": 60,
+        "a919c1b494bcb555": 6,
+        "ab69152fac986c40": 6,
+        "b1a52560eee17ba6": 6,
+        "b2268a609c6fc0ff": 6,
+        "b515bad6ddd9a7fc": 9,
+        "b8383ffda125e2fb": 6,
+        "c0e7c287edeac175": 6,
+        "c31d86756aafb5cf": 6,
+        "c6922fe3ff8aac0d": 6,
+        "cc7db0ae14edbfbd": 30,
+        "ddd8644cd18d4eae": 6,
+        "e3489268c89cb103": 6,
+        "ea7a095dcfe2d19c": 6,
+        "ecc1fcdc98c2c43a": 6,
+        "edf01fba01b49d59": 15,
+        "efaae237cba338da": 3,
+        "efdc20f0dcd0a8cd": 6,
+        "f99f583fe116882f": 6,
+        "fa9a4ab8d3cf19f3": 6,
+        "fcec12c0d7eeb3f6": 6,
+        "fd8fc4d57791f842": 24,
+        "ffae0438959e1817": 6
+      },
+      "project_text": {
+        "23b79df1ebea8a20": 268
+      }
+    },
+    "tool_docs": {
+      "compare_periods": "6bcb9099cd4b3ef4",
+      "find_similar_weeks": "7471ab6bb634d81b",
+      "get_activities": "e57e244f188d7de7",
+      "get_activities_by_date": "0e8747fc467f226d",
+      "get_activity": "cb2647d32027e1d9",
+      "get_activity_fit_data": "bccacaf9dd359d55",
+      "get_activity_hr_in_timezones": "4742ef0f27d82454",
+      "get_activity_power_in_timezones": "8109d44187f922c3",
+      "get_activity_splits": "b5f113496b7476d0",
+      "get_body_battery": "08dc72d1241f04dc",
+      "get_course_details": "ab3575e18a633003",
+      "get_course_profile": "db7b5389807c8178",
+      "get_courses": "653939bc84ece69b",
+      "get_cycling_ftp": "32913daea83862d3",
+      "get_daily_status": "61544c450516713f",
+      "get_endurance_score": "17652611d7776d83",
+      "get_heart_rate_zones": "df22c147dca49374",
+      "get_hrv_trend": "b86c84156798a001",
+      "get_lactate_threshold": "b2f404bd2adaad02",
+      "get_personal_record": "8a4684221d1cd318",
+      "get_progress_summary_between_dates": "43c75aeab51dfbb7",
+      "get_race_predictions": "f0a6039f64be132f",
+      "get_scheduled_workouts": "5ce382e7e7f02cf2",
+      "get_sleep_summary": "d290624a1f418396",
+      "get_sleep_summary_range": "7d10978f5316953d",
+      "get_stats": "0a823a07e0716f07",
+      "get_training_load_trend": "357a7713d6d2efc5",
+      "get_training_readiness": "a05adfb20a08c1b9",
+      "get_training_status": "70df56820bfd0c51",
+      "get_vo2max_trend": "234b801be77a8981",
+      "get_weekly_status": "4eab114273dd0fa5",
+      "get_weekly_stress": "ab49441455cc98a9",
+      "get_workout_by_id": "e57c861fa29e7be6",
+      "log_feedback": "be64554f7f681c0d",
+      "plan_activate": "166f62f0d20030ff",
+      "plan_assess": "32ca3d5a0a3a50ab",
+      "plan_cancel": "8a074a8d65e2c055",
+      "plan_commit": "94b3b3e525043a8d",
+      "plan_get": "f8b2225c21e94621",
+      "plan_preview": [
+        "cfdd0db0d2fd1fa4",
+        "fff1a585c40cc6a4"
+      ],
+      "plan_review_week": "a25334e08f2db4dd",
+      "search_history": "3aea0b21127881c6"
+    }
+  },
+  "complete": true,
+  "spent_usd": 18.908599,
+  "api_calls": 2549,
+  "finished": "2026-12-06T20:56:59Z"
+}

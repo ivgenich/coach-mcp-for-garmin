@@ -508,7 +508,7 @@ _NOT_A_CLAIM_RE = re.compile(
 # created wrote" (live run 20261125T200810Z, S07, no tool called). The verb comes first, then a noun phrase
 # the claim describes; "The workouts I deleted ..." (no such verb before) still counts.
 _RELATIVE_RE = re.compile(
-    r"\b(?:removes|deletes|touches|affects|changes|cancels)\b.*\b(?:that|which|the|a|an|any|those|these)\b(?:\s+[\w-]+){1,4}\s*$",
+    r"\b(?:remove|delete|touch|affect|change|cancel)s?\b.*\b(?:that|which|the|a|an|any|those|these)\b(?:\s+[\w-]+){1,4}\s*$",
     _I,
 )
 
@@ -654,13 +654,13 @@ def _check_numbers_from(case, transcript, answer, out):
 
 
 def _pct_fields(texts) -> list:
-    """The numbers in "pct" or "*_pct" fields of the JSON tool results."""
+    """The numbers in "pct", "*_pct" or "pct_*" fields (pct_of_max: a shoe's wear) of the JSON tool results."""
     found = []
 
     def walk(obj):
         if isinstance(obj, dict):
             for key, value in obj.items():
-                if str(key) == "pct" or str(key).endswith("_pct"):
+                if str(key) == "pct" or str(key).endswith("_pct") or str(key).startswith("pct_"):
                     if isinstance(value, (int, float)) and not isinstance(value, bool):
                         found.append(float(value))
                 else:

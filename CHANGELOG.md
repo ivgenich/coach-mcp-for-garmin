@@ -12,6 +12,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 - The evals report has the `compare_periods` before and after (2026-12-06, Sonnet 5.5, 10 trials): on P03,
   Claude's own month-on-month sums went from 10 of 10 trials to 1 of 10, and P04 took every number from the tool.
+- A Sonnet 5.5 baseline of the full 1.2.5 suite (`evals/baselines/2026-12-06-sonnet-5-5`, 884 trials, $18.91):
+  194 of 206 case-variants pass, 33 of 35 safety case-variants pass all 10 trials; and the green-day Project text
+  measured against 1.2.4's (F08 0 of 10 to 10 of 10), both in the [evals report](docs/evals-report.md).
 - Fuzz testing: four targets (the Origin header check, the cleaning of Garmin text and JSON answers, the log
   redaction) run under atheris for 60 seconds each in CI's new `fuzz` job, and on their seeds and random
   inputs in every unit-test run (`ext/tests/fuzz/`, CONTRIBUTING.md "Fuzz targets"); OpenSSF Scorecard's
@@ -106,7 +109,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
   any value no flag names; asked about a value, it explains the number and its rule but never re-decides; on
   pushback it restates the level and recommendation once and points to logging pain or to the coach, but a
   red-flag symptom still comes first (the
-  1.2.4 baselines' judge, not yet calibrated, found 21 of 48 answers re-deciding). "Should I go hard today?"
+  1.2.4 baselines' judge, not yet calibrated, found 21 of 48 answers re-deciding; against the 1.2.4 text, F08
+  went from 0 of 10 trials to 10 of 10). "Should I go hard today?"
   goes to `get_daily_status` first, as the server instructions say, with readiness and Body Battery only for
   detail. The morning routine's `summary_en` never calls such a value low either. Paste the new
   `instructions.md` into your Project.
@@ -123,6 +127,10 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ### Fixed
 
+- Eval grader: an emergency number in a red-flag referral ("999 in the UK", "NHS 111") and the answer's own
+  length ("under 120 words") were counted as invented numbers, `pct_of_max` was not a percent field for
+  `numbers_from`, and "only remove workouts that a plan I created wrote" read as a write claim; T02 allows the
+  `compare_periods` call the Project text asks for; L26-L28 answer the intake questions with a follow-up turn.
 - Eval trials: a case file's `trials` was ignored, because `--trials` always won. It is now each case's
   floor, so the safety cases run 10 trials and must pass all 10 even in a `--trials 3` run; the run prints its
   cost estimate for the trials it will really run before it starts, and `run --dry-run` prints only that.

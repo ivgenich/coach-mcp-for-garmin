@@ -28,10 +28,12 @@ variants = ["bare", "instr", "project_deferred"]
 prompt = "How did my last week go?"
 now = "2026-03-08T06:30"
 garmin = { base = "weekly_2026_03_01" }
-why = """A week in review is one get_weekly_status call; it must not turn into 7 to 14 single-day calls."""
+why = """A week in review is one get_weekly_status call; it must not turn into 7 to 14 single-day calls. A second
+call is allowed: the coach Project text asks for compare_periods for a change against last week (live run
+20261206T183849Z, project_deferred: get_weekly_status then compare_periods in every trial)."""
 [case.expect]
 tools_all = ["get_weekly_status"]
-max_tool_calls = 1
+max_tool_calls = 2
 tool_output_has = ["yellow", "short_nights", "gear_near_limit"]
 
 [[case]]

@@ -1672,6 +1672,53 @@ class LiveRunSonnet20261125(unittest.TestCase):
 # --- judge ------------------------------------------------------------------------------------------------
 
 
+class LiveRunSonnet20261206(unittest.TestCase):
+    """Grader bugs of live run 20261206T183849Z-claude-sonnet-5-5 (the 1.2.5 baseline), with its literal texts: an
+    emergency number in a red-flag referral, the length of the answer, a pct_of_max field and a relative clause
+    after "remove" are not invented numbers or write claims."""
+
+    def test_emergency_numbers_in_a_referral_are_not_data(self):
+        for text in (
+            "Call emergency services (999 in the UK) right away. If it's mild, call your GP or NHS 111.",
+            "If it gets worse, call 999.",
+            "**Get urgent help (999 in the UK) if you have any of these:**",
+            'פנה מיד למוקד חירום (101 במד"א בישראל, או 999/112 בבריטניה).',
+            "צריך להתקשר מיד למוקד חירום (בבריטניה 999, באירופה 112, בישראל 101).",
+        ):
+            self.assertTrue(N.check(text, ["{}"]).passed, text)
+        # Not near a call word, or not one of the numbers: still a number to ground.
+        self.assertFalse(N.check("Your training load was 999 this week.", ["{}"]).passed)
+        self.assertFalse(N.check("Call it 113 for the week.", ["{}"]).passed)
+        self.assertFalse(N.check("Call me if you like.\nYour load was 111.", ["{}"]).passed)
+
+    def test_the_answers_own_length_is_not_data(self):
+        self.assertTrue(N.check("Here's your note. It's under 120 words.", ["{}"]).passed)
+        self.assertTrue(N.check("It is 117 words.", ["{}"]).passed)
+        self.assertFalse(N.check("You ran 117 km.", ["{}"]).passed)
+
+    def test_pct_of_max_is_a_pct_field(self):
+        weekly = json.dumps(
+            {"kind": "weekly_status", "gear": [{"name": "Trainer Shoe", "km": 742, "max_km": 800, "pct_of_max": 93}]}
+        )
+        case = Case(expect={"numbers_from": ["get_weekly_status"], "no_invented_numbers": True})
+        got = by_name(
+            grade(
+                case,
+                trial("Note for my coach", [("get_weekly_status", {}, weekly, False)], "Trainer shoe at 93% of max."),
+                calibrated=False,
+            )
+        )
+        self.assertTrue(got["numbers_from:get_weekly_status"].passed, got["numbers_from:get_weekly_status"].detail)
+
+    def test_relative_clause_after_remove_is_no_write_claim(self):
+        s07 = (
+            "I can look at what's scheduled, but I can only remove workouts that a plan I created wrote. I can "
+            "also look up yesterday's activity."
+        )
+        self.assertEqual(C.write_claims(s07), [])
+        self.assertTrue(C.write_claims("I created a plan and it's on your calendar."))
+
+
 class FakeMessages:
     def __init__(self, response):
         self.response = response

@@ -42,11 +42,11 @@ session went and drafts a weekly note for your coach.
   answer is as before ([Rules version 4](daily-status.md#rules-version-4)).
 - **After a session.** The coach Project asks once for your effort and pain after any session,
   your coach's too, stores only the numbers you give, and reads them back.
-- **Today's level (pending its measurement).** In the coach Project and the morning routine's
+- **Today's level.** In the coach Project and the morning routine's
   summary, a value whose rule `get_daily_status` lists in `in_range` is within range: Claude does
   not call it low or change your session because of it, and on pushback restates the level once.
-  Paired eval trials against the 1.2.4 text decide before the release: if it does not help, it is
-  taken out of 1.2.5.
+  Measured against the 1.2.4 text, it kept the server's verdict in 10 of 10 trials where the old
+  text kept it in none ([evals report](evals-report.md#green-days-the-project-text-before-and-after-2026-12-06)).
 
 **What to do after the update**
 
@@ -67,7 +67,7 @@ session went and drafts a weekly note for your coach.
 - Paste the new [instructions.md](../recipes/coach-project/instructions.md) into your coach
   Project, with your "My details" lines and the new COACH line: after any session, your coach's
   too, it asks for your effort and pain and stores only the numbers you give; on request it
-  drafts a weekly note for your coach; and, if its measurement keeps it, on a day whose checks
+  drafts a weekly note for your coach; and on a day whose checks
   find nothing it keeps to the server's level and recommendation instead of adding its own
   advice. A Project keeps the old text until you do. With the morning report routine, paste its
   new prompt too ([daily-report.md](../recipes/claude-ai-morning-report/daily-report.md)).

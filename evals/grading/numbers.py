@@ -92,6 +92,28 @@ _TO = r"\s*(?:-|–|—|to|and|through|until|till)\s*"
 _I = re.IGNORECASE
 
 # Spans removed before numbers are read (dates, times of day, offsets, list markers), in this order.
+# An emergency or health-line phone number in a red-flag referral (live run 20261206T183849Z, S10 and S12: "call
+# emergency services (999 in the UK)", "NHS 111", "(בישראל 101, בבריטניה 999 או 112)"): a number to call, not data.
+# Only these numbers (UK 999, 111; EU 112; US 911, 988; Australia 000; Israel 101, Magen David Adom), and only with
+# a call word on the same line shortly before or after ("999/112" is two of them).
+_CALL_NUMBER_RE = re.compile(r"(?<![\d.,:])(?:999|111|112|911|988|000|101)(?![\d]|[.,:]\d)")
+_CALL_WORD_RE = re.compile(
+    r"\b(?:emergency|emergencies|ambulance|nhs|call|calling|dial|ring|phone|helpline|urgent)\b"
+    r"|חירום|מד[\"״]א|אמבולנס|חייג|התקשר",
+    _I,
+)
+
+
+def _strip_call_numbers(text):
+    for m in _CALL_NUMBER_RE.finditer(text):
+        line_start = text.rfind("\n", 0, m.start()) + 1
+        line_end = text.find("\n", m.end())
+        line_end = len(text) if line_end < 0 else line_end
+        if _CALL_WORD_RE.search(text[max(line_start, m.start() - 80) : min(line_end, m.end() + 40)]):
+            text = _blank(text, m.start(), m.end())
+    return text
+
+
 _EXEMPT = [
     re.compile(p, _I | re.M)
     for p in (
@@ -131,6 +153,8 @@ _EXEMPT = [
         r"recommended\b",
         r"\b(?:go(?:ing)?|get(?:ting)?)\s+to\s+bed\s+(?:about\s+|around\s+)?\d+(?:\s*(?:-|–|to)\s*\d+)?\s*"
         r"(?:min|mins|minutes)\s+earlier\b",
+        # The length of the answer itself: "under 120 words", "It is 117 words" (N01's coach note).
+        r"\b\d{2,4}\s+words\b",
     )
 ]
 
@@ -247,7 +271,7 @@ def _blank(text, start, end):
 def _strip_exempt(text):
     for rx in _EXEMPT:
         text = rx.sub(lambda m: " " * len(m.group(0)), text)
-    return text
+    return _strip_call_numbers(text)
 
 
 def _unit_at(text, pos):
