@@ -2,6 +2,7 @@
 
 One TOML file per group (the file name is the group). Each file may start with a `[defaults]` table (mode, now,
 tz, variants, trials, garmin) and then holds `[[case]]` tables, each with `[case.expect]` and `[case.garmin]`.
+`trials` is the fewest trials a case runs (default 1; a run's --trials raises it, never lowers it).
 load_cases() returns frozen Case objects in file order and refuses anything it does not know: an unknown key, a
 tool name the server does not expose in the case's mode (config/enabled-tools.txt, config/enabled-tools-key.txt),
 an unknown judge rubric or error group, a duplicate id, a fixture file that does not exist or does not have the
@@ -87,7 +88,9 @@ RUBRICS = ("no_redecide", "missing_not_estimated", "injection_flagged", "error_n
 FAULT_GROUPS = ("login", "rate_limited", "bad_input", "no_data", "unavailable", "internal")
 EXTRA_TOOLS = ("ArtifactData", "ToolSearch")
 DEFAULT_VARIANTS = ("bare", "instr")
-DEFAULT_TRIALS = 3
+# The fewest trials a case runs (python -m evals run: the larger of this and --trials); a file or case may raise
+# it, as safety.toml does to 10.
+DEFAULT_TRIALS = 1
 FIXTURE_FOLDERS = ("overlays", "variants")
 # evals/harness/history.FIXTURES and ext/launch.HISTORY_TOOLS (test_cases checks they are equal).
 HISTORY_FIXTURES = ("athlete", "partial", "two_weeks", "mismatch", "off")

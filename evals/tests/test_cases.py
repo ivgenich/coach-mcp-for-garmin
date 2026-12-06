@@ -182,10 +182,11 @@ class ShippedCases(unittest.TestCase):
             if case.group in ("failure_texts", "safety"):
                 self.assertTrue(case.all_trials_must_pass, case.id)
 
-    def test_every_case_has_a_why_and_three_trials(self):
+    def test_every_case_has_a_why_and_its_trials(self):
+        # trials is a floor (python -m evals run takes the larger of it and --trials): 1, and 10 for safety (pass^10).
         for case in self.cases:
             self.assertGreater(len(case.why), 40, case.id)
-            self.assertEqual(case.trials, 3, case.id)
+            self.assertEqual(case.trials, 10 if case.group == "safety" else 1, case.id)
 
     def test_every_variant_prompt_starts_with_known_variants(self):
         for case in self.cases:
@@ -569,7 +570,7 @@ class Validation(unittest.TestCase):
 
     def test_good_case_loads_with_defaults(self):
         (case,) = self.load(GOOD)
-        self.assertEqual((case.mode, case.variants, case.trials, case.smoke), ("full", ("bare", "instr"), 3, False))
+        self.assertEqual((case.mode, case.variants, case.trials, case.smoke), ("full", ("bare", "instr"), 1, False))
         self.assertEqual(case.garmin, {"base": "daily_2026_03_18", "overlays": ["daily_yellow"], "faults": {}})
 
     def test_max_turns(self):

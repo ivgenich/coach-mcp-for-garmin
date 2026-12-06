@@ -64,7 +64,7 @@ class Case:
     variants: tuple = ("bare", "instr")
     garmin: dict = dataclasses.field(default_factory=lambda: {"base": "daily_2026_03_18", "overlays": [], "faults": {}})
     smoke: bool = True
-    trials: int = 3
+    trials: int = 1  # a floor, as in evals/cases.py
     all_trials_must_pass: bool = False
     why: str = "test"
     expect: Expect = Expect()

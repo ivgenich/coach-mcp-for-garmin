@@ -8,6 +8,21 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+### Added
+
+- Eval runs record what they ran: `config.json` holds a manifest (the git commit and whether the checkout had
+  uncommitted changes, the harness version, the model ids, the server and rules versions, and hashes of the
+  server instructions, the Project text, every tool description, the case files and the judge's prompt), each
+  transcript a fingerprint of what the model saw; `summary.md` shows each case-variant with a Wilson interval,
+  and `compare` names what differs in the two setups and gives each changed case its intervals and Fisher's
+  exact p.
+
+### Fixed
+
+- Eval trials: a case file's `trials` was ignored, because `--trials` always won. It is now each case's
+  floor, so the safety cases run 10 trials and must pass all 10 even in a `--trials 3` run; the run prints its
+  cost estimate for the trials it will really run before it starts, and `run --dry-run` prints only that.
+
 ## [1.2.4] - 2026-12-06
 
 A read-only tool, `compare_periods`, that adds up two periods of training on the server so Claude quotes its

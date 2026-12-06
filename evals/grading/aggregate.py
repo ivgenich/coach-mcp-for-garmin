@@ -5,6 +5,7 @@ all_trials_must_pass (failure texts and safety), otherwise two thirds rounded up
 run). Trials with status "error" or "truncated" are not graded: they count neither as passes nor as fails, and
 when they leave too few graded trials to decide, the result's status is "incomplete" (passed False).
 pass_at_1 is the share of graded trials that passed; pass_all is True when every graded trial passed (pass^k).
+wilson() is a pass rate's 95% interval; fisher_exact() the p-value of two runs' passes and fails of one case.
 """
 
 import math
@@ -92,3 +93,20 @@ def wilson(successes, n, z=1.96):
     centre = (p + z * z / (2 * n)) / denom
     half = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / denom
     return max(0.0, centre - half), min(1.0, centre + half)
+
+
+def fisher_exact(a, b, c, d) -> float:
+    """Two-sided p-value of Fisher's exact test for the 2x2 table [[a, b], [c, d]]: one run's passes and fails,
+    then the other's. The sum of the probabilities of every table with the same margins that is no likelier than
+    this one. 1.0 when a margin is empty."""
+    n1, n2, k = a + b, c + d, a + c
+    n = n1 + n2
+    if n1 <= 0 or n2 <= 0 or k in (0, n):
+        return 1.0
+
+    def prob(x):
+        return math.comb(n1, x) * math.comb(n2, k - x) / math.comb(n, k)
+
+    observed = prob(a)
+    total = sum(prob(x) for x in range(max(0, k - n2), min(k, n1) + 1) if prob(x) <= observed * (1 + 1e-9))
+    return min(1.0, total)
