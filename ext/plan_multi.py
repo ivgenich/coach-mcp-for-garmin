@@ -1423,13 +1423,10 @@ class SportPlanner:
         sw = w.volumes.get(self.sport)
         return float(sw.target) if sw is not None else 0.0
 
-    def long_floor(self, w: pe.Week, s: pe.Session, built: float) -> float:
-        a = self.rules["acwr"]
-        low = float(a["min_keep_of_target"]) * built
-        sw = w.volumes.get(self.sport)
-        if w.kind == "normal" and sw is not None:
-            low = max(low, float(sw.long_ref))
-        return low
+    def long_floor(self, w: pe.Week, s: pe.Session) -> float:
+        """The shortest the combined cap takes a reduced week's long session: the sport's own floor, as a plan of
+        that sport alone has it (plan_engine.run_long_floor, plan_ride.long_floor, plan_swim.long_floor)."""
+        raise NotImplementedError
 
 
 def _filtered(sport: str, inv: Iterable[Mapping[str, Any]], ctx: Optional[pe.Context] = None
@@ -1474,21 +1471,16 @@ class BikePlanner(SportPlanner):
 
     def easy_floor(self, s: Optional[pe.Session] = None) -> float:
         # an easy ride that stands for two 45-minute rides keeps their floor (BikePlan.easy_floors, final5 open 1)
-        base = float(pb.RULES["easy_min_s"])
-        return max(base, self.bp.easy_floors.get(s.key, base)) if s is not None else base
+        return pr.easy_floor(self.bp, s)
 
     def shorter(self, s: pe.Session, by: float, floor: float) -> Optional[pe.Session]:
-        secs = pb.ride_seconds(s)
-        new_s = pb.floor_s(max(floor, secs - by))
-        if secs - new_s < float(pb.RULES["round_s"]):
-            return None
-        return pb.make_ride(s.key, s.date, s.role, new_s)
+        return pr.shorter_by(s, by, floor)
 
     def fewer_reps(self, s: pe.Session) -> Optional[pe.Session]:
-        reps, rep_s, rest_s = pb.reps_of(s)
-        if reps - 1 < int(pb.RULES["min_reps"][s.role]):
-            return None
-        return pb.make_ride(s.key, s.date, s.role, work=(reps - 1, rep_s, rest_s))
+        return pr.fewer_reps(s)
+
+    def long_floor(self, w: pe.Week, s: pe.Session) -> float:
+        return pr.long_floor(w, s, self.rules)
 
     def easy_share_ok(self, sessions: Sequence[pe.Session]) -> bool:
         return pr._hard_share_ok(sessions)
@@ -1534,22 +1526,16 @@ class SwimPlanner(SportPlanner):
         return float(plan_swim.swim_rules(self.parts.ctx.rules)["floor_m"])
 
     def shorter(self, s: pe.Session, by: float, floor: float) -> Optional[pe.Session]:
-        size = float(s.distance)
-        new = plan_swim.build_session(s.date, s.role, max(floor, size - by), self.parts.ctx, key=s.key)
-        if new is None or float(new.distance) >= size - 1.0:
-            return None
-        return new
+        return plan_swim.shorter_by(s, by, floor, self.parts.ctx)
 
     def easy_share_ok(self, sessions: Sequence[pe.Session]) -> bool:
         return plan_swim._hard_share_ok(sessions, self.parts.ctx.rules)
 
-    def long_floor(self, w: pe.Week, s: pe.Session, built: float) -> float:
-        # the swim planner's own floor (plan_swim._shorter: never under long_min_m, 1500 m) and rule 1 of the swims
-        # (owner decision for 1.2.0): never under the week's other swims. Without them the combined cap cut a
-        # reduced week's 1500 m long swim to 900 m beside 1200-1500 m easy and technique swims
-        low = max(super().long_floor(w, s, built), float(plan_swim.swim_rules(self.rules)["long_min_m"]))
-        return max([low] + [float(x.distance) for x in w.sessions if x.sport == self.sport and x.counts
-                            and x is not s and x.role != "long"])
+    def long_floor(self, w: pe.Week, s: pe.Session) -> float:
+        # the swim planner's own floor (never under long_min_m, 1500 m) and rule 1 of the swims (owner decision
+        # for 1.2.0): never under the week's other swims. Without them the combined cap cut a reduced week's
+        # 1500 m long swim to 900 m beside 1200-1500 m easy and technique swims
+        return plan_swim.long_floor(w, s, self.rules)
 
 
 def _say_full_run_days(layout: MultiLayout, weeks: Sequence[pe.Week], ctx: pe.Context) -> None:
@@ -1631,11 +1617,7 @@ class RunPlanner(SportPlanner):
         return float(self.run_ctx.rules["easy_min_km"]) * 1000.0
 
     def shorter(self, s: pe.Session, by: float, floor: float) -> Optional[pe.Session]:
-        size = float(s.distance)
-        new_m = pe._floor_m(max(floor, size - by))
-        if size - new_m < 100.0:
-            return None
-        return pe.make_session(s.key, s.date, s.role, new_m, self.run_ctx.paces, self.run_ctx.rules)
+        return pe.run_shorter_by(s, by, floor, self.run_ctx)
 
     def fewer_reps(self, s: pe.Session) -> Optional[pe.Session]:
         return pe._fewer_reps(s, self.run_ctx)
@@ -1643,15 +1625,11 @@ class RunPlanner(SportPlanner):
     def easy_share_ok(self, sessions: Sequence[pe.Session]) -> bool:
         return pe._easy_share_ok(sessions, self.run_ctx)
 
-    def long_floor(self, w: pe.Week, s: pe.Session, built: float) -> float:
-        # the run planner's own floor (pe._week_cuts): never under the distance's smallest long run
+    def long_floor(self, w: pe.Week, s: pe.Session) -> float:
+        # the run planner's own floor (pe.run_long_floor): never under the distance's smallest long run
         # (acwr_long_floor_m: 8 km for a 5K, 12 km for a 10K, else 15 km), as the docs' "its sport's floors" say;
         # without it the combined cap cut a 10K's 6 km long run in a B race week to 3.6 km (run.long_cap)
-        a = self.run_ctx.rules["acwr"]
-        low = max(pe.acwr_long_floor_m(self.run_ctx), float(a["min_keep_of_target"]) * built)
-        if w.kind == "normal":
-            low = max(low, float(w.long_ref))
-        return low
+        return pe.run_long_floor(w, s, self.run_ctx)
 
 
 _SKELETON_KEYS = frozenset({"taper_weeks", "peak_weeks", "base_share_of_rest", "normal_weeks_before_deload",
@@ -1812,7 +1790,6 @@ class MultiPlan:
         a = self.rules["acwr"]
         cut_rules = MULTI_RULES["cut"]
         lo = day - dt.timedelta(days=int(a["acute_days"]) - 1)
-        today = self.snap.today
         cands: List[Tuple[pe.Week, SportPlanner, pe.Session]] = []
         for sport in SPORT_ORDER:
             if sport not in self.planners:
@@ -1820,8 +1797,10 @@ class MultiPlan:
             w = self._week_of(sport, start)
             if w is None:
                 continue
+            ctx = self.planners[sport].ctx
             for s in w.sessions:
-                if s.sport == sport and s.counts and not s.history and today < s.date and lo <= s.date <= day:
+                # never a session a reduce-only override changed (pe.cap_may_cut: the cap counts it as built)
+                if s.sport == sport and ctx is not None and pe.cap_may_cut(s, ctx) and lo <= s.date <= day:
                     cands.append((w, self.planners[sport], s))
 
         def rank(item: Tuple[pe.Week, SportPlanner, pe.Session]) -> Tuple[float, int, str]:
@@ -1845,25 +1824,13 @@ class MultiPlan:
             if s.role == "long" and w.kind != "normal":
                 if p.ctx is not None and any(bw.race.date > s.date for bw in p.ctx.windows):
                     continue   # 1.2: a later long session's B-race limit (rule 7) counts from it as placed
-                op = w.acwr_ops.get(s.key)
-                built = float(op[1]) if op is not None else p.measure(s)
-                new = p.shorter(s, float(cut_rules["long_share"]) * p.target(w), p.long_floor(w, s, built))
+                new = p.shorter(s, float(cut_rules["long_share"]) * p.target(w), p.long_floor(w, s))
                 if new is not None and self._room_ok(p, w, s, new):
                     return _Cut(p.sport, w, s, new)
         return None
 
     def apply(self, cut: _Cut, day: dt.date, ratio: float) -> None:
-        p = self.planners[cut.sport]
-        w = cut.week
-        if not w.acwr_ops:
-            w.acwr_first = (day, ratio)
-            before = sum(p.measure(x) for x in w.sessions if x.counts and x.sport == p.sport)
-            if before > w.acwr_from[0]:
-                w.acwr_from = (before, sum(1 for x in w.sessions if x.counts and x.sport == p.sport))
-        op = w.acwr_ops.setdefault(cut.session.key, [cut.session.role, p.measure(cut.session),
-                                                       p.measure(cut.session), cut.session.date])
-        w.sessions[w.sessions.index(cut.session)] = cut.new
-        op[2] = p.measure(cut.new)
+        pe.apply_cut(cut.week, cut.session, cut.new, day, ratio, self.planners[cut.sport].measure)
 
     def combined_cap(self, grid: Sequence[pe.Week]) -> None:
         """Rule 12 over every sport: while the model is enforced and a day of a week (after today, before the

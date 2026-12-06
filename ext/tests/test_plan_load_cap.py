@@ -16,7 +16,6 @@ import unittest
 
 import plan_engine as pe
 import test_plan_bike as tpb
-import test_plan_engine as tpe
 import test_plan_multi as tpm
 import test_plan_swim as tps
 
@@ -81,11 +80,6 @@ class OneCutFinder(unittest.TestCase):
         for mod, name in ((plan_ride, "_cuts"), (plan_swim, "week_cuts")):
             self.assertFalse(hasattr(mod, name), f"{mod.__name__}.{name} is its own copy of the cut finder")
         self.assertTrue(callable(pe.cap_cuts))
-
-    def test_run_golden_g1_unchanged_by_the_shared_cuts(self):
-        # the goldens' own tests compare every golden; this one only keeps the run's case in this module's view
-        plan = pe.plan_answer(pe.build_plan(tpe.GOLDEN["G1"]["inputs"], tpe.GOLDEN["G1"]["snapshot"]))
-        self.assertEqual(plan["rules_version"], 7)
 
 
 if __name__ == "__main__":

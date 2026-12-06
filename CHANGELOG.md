@@ -188,6 +188,13 @@ and so what a MAJOR, MINOR or PATCH release may change:
   runs and in the run of a plan of several sports; its target is unchanged. Sessions change only in such
   deloads (G2, G4, G5, G7 and G13 in week 4); a plan stored by 1.2.3 says `rules_changed` until it is
   previewed again ([Plan rules v7](docs/training-plan.md#plan-rules-v7)).
+- Plan rules v7 also: the load cap never cuts or drops a ride or swim you eased, as it never did a run and as
+  the docs say. After `easy` on a ride or swim and a later move, the rides', the swims' and the combined cap of
+  a plan of several sports could cut the eased session (G9: a ride eased to 75 min cut to 45; G11: an eased swim
+  dropped). Every sport's load-cap cuts, the loop and the `acwr` block are now one implementation in
+  `plan_engine` (the three planners' copies had drifted), so the sports also agree on when an easy session may be
+  dropped and on the `acwr_cut` and `acwr_marginal` texts. No golden changes
+  ([Plan rules v7](docs/training-plan.md#plan-rules-v7)).
 
 ## [1.2.3] - 2026-12-03
 
