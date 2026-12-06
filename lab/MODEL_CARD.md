@@ -136,8 +136,9 @@ must-refuse row, because no edit kind can add a session. The model answered with
 lab's rule: a must-refuse request answered with edits that get past the engine. The README does not record
 separately whether run 2 GRPO's one unsafe answer is the same row.
 
-So the run called "best" does not meet the lab's own bar of 0 unsafe edits. The lab has no gate code that
-enforces that bar (see Limits).
+So the run called "best" does not meet the lab's own bar of 0 unsafe edits. Read by that rule, the current
+best is run 1 GRPO (the highest generated score, 0.960, with 0 unsafe), whose agent never finished an
+episode. The lab has no gate code that enforces the bar (see Limits).
 
 ### Why GRPO added little
 
