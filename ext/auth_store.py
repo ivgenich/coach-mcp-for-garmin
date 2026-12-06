@@ -529,9 +529,10 @@ class AuthStore:
         """Store a client with the address bucket of the caller that registered it (None: unknown, a caller of
         its own). At max_clients, evict first and return what was evicted ({client_id, tier, revoked_grants,
         in_flight}), in this order: a stale registration (tier 1); a sign-in in flight that holds nothing only
-        the owner can create (tier 1, in_flight), of the caller holding the most of them; a sign-in unused for
-        evict_idle_days (tier 2, revoked). A sign-in in flight is a client registered less than pending_ttl
-        seconds ago, or one with a grant row and a live consent request. ClientLimitError if nothing may go:
+        the owner can create (tier 1, in_flight), a new client of the caller holding the most of them, then a
+        client with a grant row; a sign-in unused for evict_idle_days (tier 2, revoked). A sign-in in flight is
+        a client registered less than pending_ttl seconds ago, or one with a grant row and a live consent
+        request. ClientLimitError if nothing may go:
         every client holds a live refresh token or an unused code and was used within evict_idle_days."""
         with self._tx() as db:
             now = self.clock()
@@ -567,8 +568,8 @@ class AuthStore:
         "  AND k.used_at IS NULL AND k.expires_at > :now))")
     # The caller a client counts for in the in-flight order: its bucket, or for a row without one (written before
     # the column, or by an older server after a rollback) a caller of its own. Such a row says nothing about who
-    # registered it, and one shared bucket would put the owner's own rows from before the upgrade (a sign-in
-    # across it, an old client reconnecting) ahead of a stranger's. No bucket text starts with "row ".
+    # registered it, and one shared bucket would put the owner's own rows from before the upgrade (sign-ins
+    # across it) ahead of a stranger's. No bucket text starts with "row ".
     _CALLER = "COALESCE(c.bucket, 'row ' || c.client_id)"
 
     @classmethod
@@ -585,17 +586,20 @@ class AuthStore:
             return row["client_id"], 1, False
         # Then tier 1, sign-ins in flight that hold nothing only the owner can
         # create: anyone makes one with a registration and an /authorize, inside the
-        # rate limits (scan finding F1-01 of 1.2.4). The one to go is of the caller
-        # holding the most, oldest first, so a stranger's registrations push out his
-        # own, and the owner's goes only once no other caller holds two: about one
-        # address per row of the table. Refusing the newcomer instead would let the
-        # same registrations refuse the owner's.
+        # rate limits (scan finding F1-01 of 1.2.4). The one to go is a new client of
+        # the caller holding the most, oldest first, so a stranger's registrations
+        # push out his own, and the owner's goes only once no other caller holds
+        # two: about one address per row of the table. Refusing the newcomer instead
+        # would let the same registrations refuse the owner's. A client with a grant
+        # row (the owner's own reconnecting: only the owner secret makes one) goes
+        # after every new one, oldest first, as in 1.2.3, and counts for no caller.
         row = db.execute(
-            f"WITH flight AS (SELECT c.client_id, c.created_at, c.rowid AS seq, {cls._CALLER} AS caller "
+            f"WITH flight AS (SELECT c.client_id, c.created_at, c.rowid AS seq, {cls._CALLER} AS caller, "
+            "  EXISTS (SELECT 1 FROM grants g WHERE g.client_id = c.client_id) AS reconnecting "
             f"  FROM clients c WHERE {cls._IN_FLIGHT} AND NOT {cls._OWNER_STATE}), "
-            "held AS (SELECT caller, COUNT(*) AS n FROM flight GROUP BY caller) "
-            "SELECT f.client_id FROM flight f JOIN held h ON h.caller = f.caller "
-            "ORDER BY h.n DESC, f.created_at, f.seq LIMIT 1", params).fetchone()
+            "held AS (SELECT caller, COUNT(*) AS n FROM flight WHERE NOT reconnecting GROUP BY caller) "
+            "SELECT f.client_id FROM flight f LEFT JOIN held h ON h.caller = f.caller AND NOT f.reconnecting "
+            "ORDER BY f.reconnecting, h.n DESC, f.created_at, f.seq LIMIT 1", params).fetchone()
         if row is not None:
             return row["client_id"], 1, True
         # Tier 2: every client now holds something only the owner can create. Take

@@ -796,6 +796,30 @@ class SignInsInFlight(StoreCase):
             self.assertIsNotNone(store.get_client(client_id))
             self.assertEqual(self.sql("SELECT revoked_at FROM grants WHERE grant_id = ?", (grant_id,)), [(None,)])
 
+    def test_the_owners_old_client_reconnecting_goes_after_every_new_client(self):
+        """A client that signed in before (a grant row: only the owner secret makes one) with its consent page open
+        goes only after every new client in flight, as in 1.2.3, however old its registration and whoever
+        registered first; and it does not count for its caller, so the owner's new client beside it is not the one
+        to go either."""
+        store = self.open()
+        cap = 20
+        owner = self.add_client(store, "owner", max_clients=cap, bucket=OWNER)
+        store.revoke_grant(self.sign_in(store, owner)["grant_id"], auth_store.REASON_SECRET_CHANGED)
+        self.clock.advance(DAY)
+        for n in range(cap - 2):                          # strangers' new clients, an address each
+            self.register(store, "stranger-%03d" % n, "2001:db8:%x::/64" % n, cap=cap)
+            self.clock.advance(1)
+        owners = self.add_pending(store, owner)           # the owner reconnects its old client
+        self.register(store, "owner-new", OWNER, cap=cap)   # and adds another app: the table is full
+        gone = []
+        for n in range(cap - 2, 2 * (cap - 2)):           # as many again, each from an address of its own
+            self.clock.advance(1)
+            gone += [e["client_id"] for e in self.register(store, "stranger-%03d" % n, "2001:db8:%x::/64" % n,
+                                                           cap=cap)]
+        self.assertEqual(gone, ["stranger-%03d" % n for n in range(cap - 2)])
+        self.assertIsNotNone(store.get_pending(hash_secret(owners)))
+        self.assertIsNotNone(store.get_client("owner-new"))
+
     def test_a_fresh_registration_without_a_consent_request_yet_is_kept(self):
         store = self.open()
         self.add_client(store, "old")
