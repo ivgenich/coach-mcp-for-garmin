@@ -380,7 +380,8 @@ class LongRunYields(unittest.TestCase):
         self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
         week = weeks_of(plan, "deload")[0]
         self.assertGreaterEqual(week["planned_km"], week["target_km"] - 0.5)
-        self.assertEqual(sorted(s["role"] for s in week["sessions"]), ["easy", "long", "threshold"])
+        # the first deload is in base, after base weeks of strides: it runs strides too (rules v7)
+        self.assertEqual(sorted(s["role"] for s in week["sessions"]), ["easy", "long", "strides"])
 
     def test_a_long_run_that_cannot_yield_enough_goes_and_says_so(self):
         snap = pm.sample_snapshot(TODAY, [7, 8, 7, 8, 7, 8, 7, 8], [0] * 8, [0] * 8)

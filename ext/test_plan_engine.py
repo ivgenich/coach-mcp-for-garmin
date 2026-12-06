@@ -772,7 +772,8 @@ class Acwr(unittest.TestCase):
         self.assertGreaterEqual(w3["planned_km"], round(0.6 * (w3["target_km"] - 29.1), 1))
         self.assertIsNone(w3["long_km"])
         w4 = next(w for w in plan["weeks"] if w["week"] == 4)
-        self.assertEqual(w4["planned_km"], 39.8)
+        # rules v7: the base deload runs strides (39.8 km with v6's threshold run, by the sessions' rounding)
+        self.assertEqual((w4["target_km"], w4["planned_km"]), (40.0, 40.0))
         self.assertIn("acwr_cap", plan["invariants"]["checked"])
         self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
         ids = [w["id"] for w in plan["warnings"]]

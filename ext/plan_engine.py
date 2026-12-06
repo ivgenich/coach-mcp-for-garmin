@@ -210,7 +210,8 @@ RULES: Dict[str, Any] = {
     # v4: the quality kinds of each phase (assign_quality), by the week's index in its phase: base, the first
     # half of its weeks the first entry, the rest the second; build and peak, the entries in turn; taper and race
     # week, the first. "<role>_short" is a shorter session of that role (taper_mp_km for marathon pace; threshold
-    # 1 km reps, at most 3; intervals 400 m reps, 3 to 6). A deload keeps the first kind, a B week none.
+    # 1 km reps, at most 3; intervals 400 m reps, 3 to 6). A deload keeps the first kind (a base deload: the kind
+    # of the normal base week before it, v7), a B week none.
     "quality_mix": {"base": [["strides"], ["threshold"]], "build": [["threshold", "mp"], ["threshold", "intervals"]],
                     "peak": [["threshold", "mp"]], "taper": [["mp_short"]], "race": [["strides"]]},
     "feasibility": {
@@ -2209,6 +2210,11 @@ def assign_quality(weeks: List[Week], ctx: Context) -> None:
     entries in turn; taper and race weeks the first. A deload keeps the first kind, a B week none, and
     quality_per_week takes the first ones (race week: its hard kinds; with 0, strides instead).
 
+    A base deload runs the kind of the normal base week before it (the first entry before any; rules v7, the
+    owner's 1.2.3 app test, card 3.4): the deload counts in the first half, so with three normal weeks and a
+    deload in a base of six the change to threshold fell on the deload, the plan's first threshold run in a
+    reduced week after three weeks of strides. The normal weeks keep their kinds.
+
     rotate_one_quality (1.2.0 live test B4, a plan of several sports: plan_multi._run_rules): with one quality
     run a week, a build or peak week takes the phase's threshold and interval kinds in turn (marathon pace stays
     out: a triathlon's run is not run at a standalone race's pace) instead of the first kind every week; before,
@@ -2218,6 +2224,7 @@ def assign_quality(weeks: List[Week], ctx: Context) -> None:
     base_n = sum(1 for w in weeks if w.phase == "base")
     seen = {"base": 0, "build": 0, "peak": 0}
     turn = 0   # the normal build and peak weeks with a quality run so far (rotate_one_quality)
+    base_ran: Optional[Tuple[str, ...]] = None   # the kinds of the last normal base week (rules v7)
     for w in weeks:
         q: Tuple[str, ...] = ()
         if w.phase in seen:
@@ -2225,6 +2232,10 @@ def assign_quality(weeks: List[Week], ctx: Context) -> None:
             i = seen[w.phase]
             if w.phase == "base":
                 q = tuple(entries[0] if i < (base_n + 1) // 2 or len(entries) < 2 else entries[1])
+                if w.kind == "normal":
+                    base_ran = q
+                elif w.kind == "deload":
+                    q = base_ran if base_ran is not None else tuple(entries[0])
             else:
                 q = tuple(entries[i % len(entries)])
                 kinds = list(dict.fromkeys(k for group in entries for k in group if k in ("threshold", "intervals")))
