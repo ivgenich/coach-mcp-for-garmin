@@ -98,6 +98,10 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - Code cleanup, no behaviour change: 12 names nothing used and an unused ride fixture
   (`bike_zones_readback.json`) are gone; `bad_input_text` lives once, in `tool_errors` (it had three
   copies), and `text_hygiene.is_int` is the one int-but-not-bool check (`tool_errors` had its own).
+- Code cleanup in the planners and the Garmin call guard, no behaviour change: four names that nothing, or only
+  tests, used are gone (`plan_engine.check_acwr`, `plan_review.Ratio`, `plan_tri.brick_ok`,
+  `GarminGuard.live_in_flight`); `plan_fitness.make_inputs`, which only tests called, moved into the tests; and
+  five parameters the planners never read are dropped.
 - The image carries the license texts: this project's LICENSE and NOTICE under
   `/usr/share/licenses/coach-mcp-for-garmin/`, and Caddy's Apache 2.0 license under `/usr/share/licenses/caddy/`
   (vendored as `licenses/caddy/LICENSE`, tested against the Dockerfile's caddy tag); NOTICE now names Caddy.
