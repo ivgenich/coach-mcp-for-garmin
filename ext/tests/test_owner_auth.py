@@ -259,16 +259,22 @@ class SignInCase(unittest.TestCase):
 
     # --- the OAuth flow, step by step ------------------------------------------------------
 
-    def post_register(self, **fields):
+    def post_register(self, *, caller=None, peer=None, **fields):
+        """POST /register. With `caller`, it comes as Caddy forwards it: X-Client-IP from a loopback peer (or from
+        `peer`). Otherwise from the test client's own peer ("testclient", which is no address)."""
         body = {"redirect_uris": [CALLBACK], "client_name": "Claude",
                 "token_endpoint_auth_method": "client_secret_post",
                 "grant_types": ["authorization_code", "refresh_token"], "response_types": ["code"],
                 "scope": "offline_access"}
         body.update(fields)
-        return self.client.post("/register", json={k: v for k, v in body.items() if v is not None})
+        body = {k: v for k, v in body.items() if v is not None}
+        if caller is None and peer is None:
+            return self.client.post("/register", json=body)
+        via = TestClient(self.client.app, base_url=BASE, follow_redirects=False, client=(peer or "127.0.0.1", 50000))
+        return via.post("/register", json=body, headers={"X-Client-IP": caller} if caller else {})
 
-    def register(self, **fields):
-        response = self.post_register(**fields)
+    def register(self, *, caller=None, **fields):
+        response = self.post_register(caller=caller, **fields)
         self.assertEqual(response.status_code, 201, why(response))
         return response.json()
 
@@ -796,6 +802,34 @@ class RegistrationFilterAsgi(unittest.TestCase):
                 self.assertIs(seen[0]["scope"], scope)
                 self.assertEqual(seen[0]["messages"][0]["body"], b"x" * 100)
 
+    def test_the_callers_bucket_is_known_while_its_registration_runs(self):
+        """register_client stores it with the client (F1-01): auth_http.bucket_key of client_ip, as the /register
+        rate limit counts the caller; set for POST /register only, and reset after it."""
+        seen = []
+
+        async def app(scope, receive, send):
+            seen.append(owner_auth.REGISTRATION_BUCKET.get())
+            await send({"type": "http.response.start", "status": 204, "headers": []})
+            await send({"type": "http.response.body", "body": b""})
+
+        async def receive():
+            return {"type": "http.request", "body": b"{}", "more_body": False}
+
+        async def send(message):
+            pass
+
+        middleware = owner_auth.RegistrationFilter(app)
+
+        async def requests():   # one task, as one connection's requests: a value left set would show
+            for method, path in (("POST", "/register"), ("POST", "/token"), ("GET", "/register")):
+                await middleware({"type": "http", "method": method, "path": path, "client": ("127.0.0.1", 5000),
+                                  "headers": [(b"x-client-ip", b"2001:db8:1:2::9")]}, receive, send)
+
+        with mock.patch.object(owner_auth.log, "info"):
+            asyncio.run(requests())
+        self.assertEqual(seen, ["2001:db8:1:2::/64", None, None])
+        self.assertIsNone(owner_auth.REGISTRATION_BUCKET.get())
+
 
 class ExtraRedirects(SignInCase):
     """ALLOWED_REDIRECT_URIS entries match after pydantic's normalization."""
@@ -875,8 +909,8 @@ class ExtraRedirectOriginOnly(SignInCase):
 
 
 class Eviction(SignInCase):
-    """MAX_CLIENTS with eviction: stale registrations first (tier 1), then 7-day idle ones; a sign-in in flight
-    never."""
+    """MAX_CLIENTS with eviction: stale registrations first (tier 1), then sign-ins in flight of the caller holding
+    the most, then 7-day idle ones (tier 2); a registration is refused only when every client holds a live sign-in."""
 
     def test_an_idle_client_is_evicted_at_the_cap(self):
         with mock.patch.object(auth_config, "MAX_CLIENTS", 3):
@@ -903,6 +937,8 @@ class Eviction(SignInCase):
                                                    "error_description": "too many registered clients; try again later"})
             self.clock.advance(86400 + 120)
             self.register()
+        self.assertIn("dcr: registration refused: every registered client holds a sign-in used in the last 7 days",
+                      self.logs.auth_lines("WARNING"))
         gone = older["client"]["client_id"]
         self.assertIsNone(self.store.get_client(gone))
         self.assertIn("token: grant revoked for client %s (client evicted)" % gone, self.logs.auth_lines("WARNING"))
@@ -913,47 +949,69 @@ class Eviction(SignInCase):
     def test_strangers_signing_in_cannot_push_out_an_idle_owner(self):
         # V1-3: registering and opening a consent request need no secret, so a
         # stranger's clients never push tier 2 onto the owner's grant: while they
-        # are sign-ins in flight the table refuses, then they go at tier 1.
+        # are sign-ins in flight the stranger's own go, then they go at tier 1.
         with mock.patch.object(auth_config, "MAX_CLIENTS", 3):
             owner = self.sign_in()
             self.clock.advance(8 * 86400)                  # the owner has not used Claude for 8 days
             strangers = []
-            for _ in range(2):
-                strangers.append(self.register())
+            for _ in range(4):
+                strangers.append(self.register(caller="198.51.100.66"))
                 self.start(strangers[-1])                  # a consent request nobody approves
                 self.clock.advance(1)
-            refused = self.post_register()
-            self.assertEqual((refused.status_code, refused.json()["error_description"]),
-                             (400, "too many registered clients; try again later"))
             self.clock.advance(auth_config.PENDING_TTL)
-            later = self.register()
+            later = self.register(caller="198.51.100.66")
         self.assertIsNotNone(self.store.get_client(owner["client"]["client_id"]))
         self.assertEqual([self.store.get_client(c["client_id"]) is not None for c in strangers + [later]],
-                         [False, True, True])
+                         [False, False, False, True, True])
         self.assertFalse([line for line in self.logs.auth_lines("WARNING") if "client evicted" in line])
+        self.assertIn("dcr: evicted client %s, a sign-in in progress of the caller holding the most in the full "
+                      "client table" % strangers[0]["client_id"], self.logs.auth_lines("WARNING"))
         self.rotate(owner["client"], owner["tokens"]["refresh_token"])
 
     def test_a_sign_in_in_progress_survives_strangers_registering(self):
-        """Scan finding 7 (1.2.4): strangers' registrations pushed the owner's new client out of a full table, and
-        its consent page then failed. A sign-in in flight is kept; the strangers are refused, and the owner's
-        sign-in finishes."""
+        """Scan finding F1-01 (1.2.4): strangers' registrations pushed the owner's new client out of a full table,
+        and its consent page then failed; refusing them instead refused the owner's too. A sign-in in flight now
+        goes only from the caller holding the most: the strangers' registrations all pass and push out their own,
+        and the owner's sign-in finishes."""
         with mock.patch.object(auth_config, "MAX_CLIENTS", 4):
             for _ in range(3):
                 self.register()                            # earlier registrations, stale by now
             self.clock.advance(auth_config.PENDING_TTL + 1)
-            flow = self.start(self.register())             # the owner's consent page is open
+            owner_client = self.register(caller="203.0.113.9")
+            flow = self.start(owner_client)                # the owner's consent page is open
             codes = []
-            for _ in range(10):
+            for n in range(10):                            # two strangers' /64s, five each
                 self.clock.advance(1)
-                response = self.post_register()
+                response = self.post_register(caller="2001:db8:0:%x::5" % (n % 2))
                 codes.append(response.status_code)
                 if response.status_code == 201:
                     self.start(response.json())
-            self.assertEqual(codes, [201] * 3 + [400] * 7)
+            self.assertEqual(codes, [201] * 10)
+            another = self.register(caller="203.0.113.9")  # the owner's second app: never refused either
             response = self.exchange(self.approve(flow))
         self.assertEqual(response.status_code, 200, why(response))
-        self.assertIn("dcr: registration refused: the client table is full of sign-ins in progress or in use",
-                      self.logs.auth_lines("WARNING"))
+        self.assertIsNotNone(self.store.get_client(another["client_id"]))
+        self.assertEqual(self.sql("SELECT bucket, COUNT(*) FROM clients GROUP BY bucket ORDER BY bucket"),
+                         [("2001:db8:0:1::/64", 1), ("2001:db8::/64", 1), ("203.0.113.9", 2)])
+        self.assertFalse([line for line in self.logs.auth_lines("WARNING") if "registration refused" in line])
+
+    def test_the_callers_bucket_is_stored_with_the_client(self):
+        """The /register rate limit's bucket (auth_http.bucket_key of client_ip): an IPv4 address, an IPv6 /64;
+        X-Client-IP counts only from a loopback peer (Caddy)."""
+        cases = (("2001:db8:1:2:3:4:5:6", "2001:db8:1:2::/64"), ("::ffff:192.0.2.7", "192.0.2.7"),
+                 ("160.79.104.10", "160.79.104.10"))      # an Anthropic egress address is its own, as in the limit
+        for caller, bucket in cases:
+            with self.subTest(caller=caller):
+                client = self.register(caller=caller)
+                self.assertEqual(self.sql("SELECT bucket FROM clients WHERE client_id = ?", client["client_id"]),
+                                 [(bucket,)])
+        client = self.register()                           # the test client's peer: no address, so as it is
+        self.assertEqual(self.sql("SELECT bucket FROM clients WHERE client_id = ?", client["client_id"]),
+                         [("testclient",)])
+        response = self.post_register(caller="192.0.2.99", peer="198.51.100.4")   # not Caddy: header ignored
+        self.assertEqual(response.status_code, 201, why(response))
+        self.assertEqual(self.sql("SELECT bucket FROM clients WHERE client_id = ?", response.json()["client_id"]),
+                         [("198.51.100.4",)])
 
 
 # --- authorization --------------------------------------------------------------------------------
