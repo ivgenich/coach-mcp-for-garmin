@@ -22,8 +22,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
 ### Changed
 
 - `lab/README.md` says what exists: no release gate in code and no model registry (the rule of 0 unsafe edits
-  is checked by reading the reports, and no run meets it yet), no serving outside the notebook, and a new run
-  must rebuild its data on plan rules v6.
+  is checked by reading the reports: by it run 1 GRPO is the current best, and neither run 2 model, with 1
+  unsafe persona answer each, replaces it), no serving outside the notebook, and a new run must rebuild its
+  data on plan rules v6.
 - Release check R6: the "Release 1.2.3" squash commit joins the "Release 1.2.0" one in
   `KNOWN_WEB_MERGES` (`gh pr merge --squash` merges through GitHub's API, which stamped the account's
   personal address and local time on it while "Keep my email addresses private" was off; `main` refuses a
