@@ -116,14 +116,15 @@ To trace eval runs in Langfuse, add `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`
 
 Prices per million tokens: Opus 5.5 $4 in / $20 out, cache reads $0.20; Sonnet 5.5 $2 / $10,
 cache reads $0.10. Measured on the 2026-11-24 baselines (40 cases and 53 case-variants, 3 trials
-each, before the history and plan cases): $2.64 for 159 Sonnet trials (about $0.017 a trial) and $6.13 for 159 Opus trials
-(about $0.039). A plan trial costs more, about $0.045-0.05 on Sonnet: the plan tools answer with
-whole plans. The full-suite rows below are estimates from those per-trial costs.
+each, before the history and plan cases): $2.64 for 159 Sonnet trials (about $0.017 a trial) and
+$6.13 for 159 Opus trials (about $0.039). A plan trial costs more, an estimated $0.045-0.05 on
+Sonnet: the plan tools answer with whole plans. The rows below are estimates from those per-trial
+costs.
 
 | Run | Trials | Sonnet 5.5 (default) | Opus 5.5 |
 |---|---|---|---|
 | one trial (cached) | 1 | ~$0.02 | ~$0.04 |
-| smoke (6 cases, 1 trial) | 6 | ~$0.2 | ~$0.5 |
+| smoke (6 cases, 9 case-variants, 1 trial each) | 9 | ~$0.2 | ~$0.5 |
 | full (86 cases, 145 case-variants, 1 trial each: the default) | 145 | ~$4.5 | ~$10 |
 | release baseline (`--trials 3`) | 435 | ~$13.5 | ~$31 |
 
