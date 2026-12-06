@@ -155,11 +155,6 @@ and so what a MAJOR, MINOR or PATCH release may change:
   run from the measured per-trial cost.
 - Tests and fixtures moved to ext/tests/ (script and edge tests to scripts/tests/); run one module with
   `cd ext && python3 -m unittest discover -s tests -t tests -p test_x.py`.
-- Railway: `scripts/deploy.sh` uploads 3 MB, not 11: `.railwayignore` also leaves out what the Dockerfile never
-  reads (the tests and their fixtures, the scripts, the docs, CI, the deploy templates and compose files, and the
-  root files for people and tools). A test keeps the upload to what the build reads.
-- Release check R11 and R12 fail when a compose file or deploy template they read is missing from the release
-  tree (they passed, so a moved or renamed one would have been released unchecked).
 
 ### Security
 
@@ -174,19 +169,13 @@ and so what a MAJOR, MINOR or PATCH release may change:
   base image's Debian openssl 3.5.9 (fixed in Debian on the day of the first scan, not yet in the python image)
   until 12 December.
   ([Image scan findings](docs/maintenance.md#image-scan-findings-for-maintainers))
-- Docker: Caddy no longer gets the database password once history search is turned off. `setup.sh` keeps
-  `POSTGRES_PASSWORD` in `.env` for the kept database volume, compose hands the app every line of `.env`, and
-  Caddy starts with the app's environment minus its known secrets, a list that had `PGPASSWORD` but not
-  `POSTGRES_PASSWORD`. `entrypoint.sh` now unsets it too, and CI's compose test checks it.
-- pip-audit also reads the five pinned requirements files it skipped: the CI tools, the eval harness, the lock
-  tools, the image build's backends and the lab notebook; a test keeps every new pinned file in the audit. Its
-  first run found 30 advisories in `filelock` 4.2.10, which pip-audit itself installs in CI: the CI tools now
-  take `filelock` 4.3.0.
-- Logs: the `tool error:` line no longer carries the Garmin display name or the dates asked for. A failed
-  Garmin request's text (a connection error quotes its URL) kept the request path and its query string,
-  `/usersummary-service/usersummary/daily/<display name>?calendarDate=<date>`, against the promise of no
-  Garmin value and no query string in a log line. A Garmin request path now keeps only its service
-  (`/usersummary-service/…`), and any other URL or path loses its query string.
+- Docker and CI: Caddy no longer gets `POSTGRES_PASSWORD` once history search is turned off (`.env` keeps it
+  for the kept database volume); `entrypoint.sh` unsets it with the other secrets, and CI's compose test checks
+  it. pip-audit also reads the five pinned requirements files it skipped (the CI tools, the eval harness, the
+  lock tools, the image build's backends and the lab notebook), and a test keeps every new pinned file in the
+  audit; the CI tools take `filelock` 4.3.0 (4.2.10 had 30 advisories). `scripts/deploy.sh` uploads 3 MB to
+  Railway, not 11 (`.railwayignore` leaves out what the Dockerfile never reads; a test keeps it so), and
+  release-check R11 and R12 fail when a compose file or deploy template they read is missing.
 
 ### Fixed
 
@@ -206,16 +195,13 @@ and so what a MAJOR, MINOR or PATCH release may change:
   runs and in the run of a plan of several sports; its target is unchanged. Sessions change only in such
   deloads (G2, G4, G5, G7 and G13 in week 4); a plan stored by 1.2.3 says `rules_changed` until it is
   previewed again ([Plan rules v7](docs/training-plan.md#plan-rules-v7)).
-- Docs: `ext/README.md` and two comments in `launch.py` said the answer cleaner skips 3 tools; it skips all 15 of
-  the repository's own tools (`launch.OWN_TOOLS`). The README now names them and says how each keeps Garmin
-  text out of its answer or cleans it itself, and a test keeps the count and the names equal to the code.
-- SECURITY.md: a refresh retry within 30 seconds gets the same new pair back while the new refresh token is
-  unused, as the code checks; it said the whole pair (the new access token may already have been used).
-- Plan writes: after a `plan_commit` that stopped mid-write (the container replaced during a redeploy), a new
-  `plan_preview` said "every session of the window is already on Garmin" while one session was not on the
-  calendar. It now says that an earlier commit stopped before Garmin confirmed those sessions, names their
-  dates, and says how they are settled (that token again, or any later commit of the plan), with a log line.
-  A commit that stops and cannot store its partial answer either now logs that too (it was silent).
+- Logs and docs: the `tool error:` line no longer carries the Garmin display name or the dates asked for: a
+  Garmin request path keeps only its service (`/usersummary-service/…`) and any other URL or path loses its
+  query string. After a `plan_commit` that stopped mid-write (a redeploy), `plan_preview` no longer says every
+  session of the window is on Garmin: it names the dates still unconfirmed and how to settle them, and a commit
+  that cannot store its partial answer now logs it. `ext/README.md` names the 15 own tools the answer cleaner
+  skips (it said 3), and SECURITY.md says the 30-second refresh retry checks the new refresh token, not the
+  whole pair.
 
 ## [1.2.3] - 2026-12-03
 
