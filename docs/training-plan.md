@@ -3,7 +3,7 @@
 With `PLAN_TOOLS=on` the server builds a plan for a race from your own Garmin numbers by fixed, versioned rules,
 and shows it: weeks, sessions, pace bands, warnings and the checks that every rule holds. A race can be a run from
 3 km to the marathon (5K, 10K, half, marathon or a custom distance), a bike event, a swim event or a triathlon,
-and a plan can hold several sports ([Plan rules v6](#plan-rules-v6)).
+and a plan can hold several sports ([Plan rules v7](#plan-rules-v7)).
 The read tools only preview. With `PLAN_WRITES=on` too, `plan_commit` and `plan_cancel` write the plan's own
 workouts to the Garmin calendar after the user approved (see [How plan writes behave](#how-plan-writes-behave)).
 With `PLAN_TRACKING=on` the server also tracks the active plan's sessions against your activities (`plan_activate`
@@ -136,6 +136,28 @@ The tool descriptions give the chat model two roles; neither decides a number.
   critic reports the refusal instead of working around it.
 
 The Claude project instructions repeat this ([recipes/coach-project/instructions.md](../recipes/coach-project/instructions.md)).
+
+## Plan rules v7
+
+`RULES_VERSION = 7` in `ext/plan_engine.py` (release 1.2.4). Rules v7 are [v6](#plan-rules-v6) with one fix, the
+plan-engine finding the 1.2.3 app test left open. A plan stored under v6 says `rules_changed` until it is
+previewed again. It changes sessions in a run's base deload after base weeks of strides; G2, G4, G5, G7 and G13
+change in that week (below), and every golden in `rules_version` and `content_hash`.
+
+- **A base deload brings in no new quality kind.** Base weeks run the quality mix's first kind (strides) in
+  the first half of the base phase and its second (threshold) after; a deload keeps the first kind of its week.
+  The deload counted in that half, so with three normal weeks and a deload in a base of five or six weeks the
+  change to threshold fell on the deload: a half marathon ran strides in weeks 1-3 and its first threshold run in week
+  4, a reduced week (the owner's 1.2.3 app test, card 3.4). A base deload now runs the kind of the normal base
+  week before it, strides before any (`plan_engine.assign_quality`), so a plan's first threshold run is in a
+  normal week; the normal weeks keep their kinds. In a plan of several sports the run planner does the same,
+  and the week layout gives such a deload's run no hard slot. Not the bike's base deload (its first kind is
+  sweet spot either way) nor the swim's (one base kind). The deload's target is as before (its planned km move
+  by 0.2 km at most, by the sessions' rounding), split as in a week of strides: G2's week 4 (15.2 km on three
+  run days) was a 5.0 km threshold run, a 4.0 km easy run and a 6.2 km long run, and is a 7.6 km strides run
+  and a 7.5 km long run (two easy runs would be under the 4 km easy minimum); G4, G5 and G7 run strides and
+  three easy runs of 5.4-5.9 km beside the same long run; G13's run is strides, an easy run and the long run,
+  and `fewer_run_days` names its week 4 too. A build or peak deload keeps its threshold run.
 
 ## Plan rules v6
 
@@ -808,7 +830,8 @@ Riegel's formula (t2 = t1 x (d2/d1)^1.06). The answer's `race` adds `distance_km
   1:47, over its 1:45, while the cap read 0.70 x LT, 5:57/km; it is 17.3 km now).
 - The quality kinds come from the distance's `quality_mix`; the marathon and half table is v3's. A short
   session (`<role>_short`) is a shorter one of that role: marathon pace at most 5 km, threshold in 1 km reps
-  (at most 3), intervals in 400 m reps (3 to 6). A deload keeps the first kind, a B week none, and
+  (at most 3), intervals in 400 m reps (3 to 6). A deload keeps the first kind (a base deload: the kind of the
+  normal base week before it, [rules v7](#plan-rules-v7)), a B week none, and
   `quality_per_week` keeps the first ones (in race week: its hard kinds; with 0, strides instead).
 - A 5K or 10K plan plans no marathon-pace session. Its `mp` band is the race pace, used by the race's own step;
   a goal slower than the sanity band's lower end keeps its own pace (it is not raised to the band, as a
@@ -1992,9 +2015,10 @@ plan without recorded load (`missing: training_load`) has v1's weeks.
 ## Plan rules v1
 
 Plans stored with `rules_version` 1 were built by these rules alone. The current rules,
-`RULES_VERSION = 6` in `ext/plan_engine.py`, keep every rule below and add the ACWR cap ([Plan rules
+`RULES_VERSION = 7` in `ext/plan_engine.py`, keep every rule below and add the ACWR cap ([Plan rules
 v3](#plan-rules-v3)), any race distance and sport ([Plan rules v4](#plan-rules-v4)) and the review fixes of
-[Plan rules v5](#plan-rules-v5) and [Plan rules v6](#plan-rules-v6); every number below is in its
+[Plan rules v5](#plan-rules-v5), [Plan rules v6](#plan-rules-v6) and [Plan rules v7](#plan-rules-v7); every
+number below is in its
 `RULES` (a 5K, 10K or custom race's own numbers in `RULES["by_distance"]`).
 
 1. Weeks run Monday to Sunday. A new plan's week 1 starts next Monday (today when today is a Monday); the

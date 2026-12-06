@@ -1,4 +1,4 @@
-"""The coach critic's overrides on a bike or swim plan (plan rules v6; since v4 step E, 1.2.0). Pure and standard library only.
+"""The coach critic's overrides on a bike or swim plan (plan rules v7; since v4 step E, 1.2.0). Pure and standard library only.
 
 plan_engine.apply_overrides edits a run plan; this module edits the sessions of one other sport with the same
 kinds and the same promise: an edit can move a session within its week or reduce one, never add load, and an

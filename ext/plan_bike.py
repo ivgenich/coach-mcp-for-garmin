@@ -1,4 +1,4 @@
-"""The bike half of the plan rules v6 (since v4 step B, 1.2.0): rules, the ride library and its targets. Pure, standard library.
+"""The bike half of the plan rules v7 (since v4 step B, 1.2.0): rules, the ride library and its targets. Pure, standard library.
 
 plan_ride builds a plan for a bike A race (a gran fondo, a time trial, a long ride) with these pieces; a run plan
 never loads this module (plan_engine reads its RULES only for a bike plan's what-if, through _planner). A ride is

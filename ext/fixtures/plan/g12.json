@@ -36,7 +36,7 @@
   },
   "assumptions": [],
   "b_races": [],
-  "content_hash": "e3a56bbc85eaaf16d9105d0de6e3033a5829bea867dea087d7fe0bcf2ede6c83",
+  "content_hash": "7223508d3f6904425e7eecd283fcf7d1efcf7f7e626a78584baaaa4d94ea898f",
   "feasibility": {
    "checks": [
     {
@@ -156,7 +156,7 @@
    "goal_time": null,
    "sport": "swim"
   },
-  "rules_version": 6,
+  "rules_version": 7,
   "start": {
    "longest_swim_8w_m": 1800,
    "pool": {

@@ -205,6 +205,45 @@ class GoldenPlans(unittest.TestCase):
                 self.assertNotIn(near.isoformat(), hard)
 
 
+def base_deload_new_kinds(plan):
+    """[(week, kinds)] of each base deload whose runs hold a quality kind (threshold, intervals, marathon pace)
+    that no normal base week before it ran: a deload brings in no new kind (rules v7). Shared with
+    test_plan_multi, whose goldens run the same assign_quality."""
+    out, ran = [], set()
+    for w in pe.plan_answer(plan)["weeks"]:
+        if w.get("phase") != "base":
+            continue
+        kinds = {s["role"] for s in w["sessions"]
+                 if (s.get("sport") or "run") == "run" and s["role"] in pe.QUALITY_ROLES}
+        if w["kind"] == "deload" and kinds - ran:
+            out.append((w["week"], sorted(kinds - ran)))
+        elif w["kind"] == "normal":
+            ran |= kinds
+    return out
+
+
+class BaseDeloadQuality(unittest.TestCase):
+    """Rules v7 (1.2.4; the owner's 1.2.3 app test, card 3.4): a half marathon ran strides in base weeks 1-3
+    and its first threshold run in week 4, a deload. Base weeks run the quality mix's first kind (strides) in
+    their first half and the second (threshold) after, and the deload counted in that half, so with three
+    normal weeks and a deload in a base of five or six the change to threshold fell on the deload. A base
+    deload now runs the kind of the normal base week before it."""
+
+    def test_g2s_first_threshold_run_is_in_a_normal_week(self):
+        weeks = {w["week"]: w for w in pe.plan_answer(build("G2"))["weeks"]}
+        roles = {n: [s["role"] for s in weeks[n]["sessions"]] for n in (3, 4, 5)}
+        self.assertEqual((weeks[4]["phase"], weeks[4]["kind"]), ("base", "deload"))
+        self.assertIn("strides", roles[4])
+        self.assertNotIn("threshold", roles[4])
+        self.assertNotIn("threshold", roles[3])
+        self.assertIn("threshold", roles[5])
+
+    def test_no_base_deload_brings_in_a_new_kind(self):
+        for name in GOLDEN:
+            with self.subTest(plan=name):
+                self.assertEqual(base_deload_new_kinds(build(name)), [])
+
+
 # --- rules -----------------------------------------------------------------------------------------------------
 
 class Rules(unittest.TestCase):
@@ -733,7 +772,8 @@ class Acwr(unittest.TestCase):
         self.assertGreaterEqual(w3["planned_km"], round(0.6 * (w3["target_km"] - 29.1), 1))
         self.assertIsNone(w3["long_km"])
         w4 = next(w for w in plan["weeks"] if w["week"] == 4)
-        self.assertEqual(w4["planned_km"], 39.8)
+        # rules v7: the base deload runs strides (39.8 km with v6's threshold run, by the sessions' rounding)
+        self.assertEqual((w4["target_km"], w4["planned_km"]), (40.0, 40.0))
         self.assertIn("acwr_cap", plan["invariants"]["checked"])
         self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
         ids = [w["id"] for w in plan["warnings"]]
@@ -1238,7 +1278,7 @@ class BRaceWindow(unittest.TestCase):
             "long_after_min_days": {"tri_full": 10, "tri_half": 0, "run": 0, "tri_sprint": 0, "tri_olympic": 0,
                                     "bike": 0, "swim": 0},
             "long_after_of_last": {"tri_half": 0.75}, "long_after_fallback_of_cap": [0.65, 0.75]})
-        self.assertEqual(pe.RULES_VERSION, 6)
+        self.assertEqual(pe.RULES_VERSION, 7)
 
     def test_long_run_before_a_b_race_is_held_and_not_made_up(self):
         b_day, long_day = D(2028, 1, 28), "2028-01-21"   # a Friday B race: the long run 7 days before it

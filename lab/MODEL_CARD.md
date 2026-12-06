@@ -160,9 +160,10 @@ left agent success at 55/60 and added one apply-without-yes: within the noise, a
 - **No serving.** The model ran only in the notebook, for its evals; nothing measured its latency or cost
   against Claude.
 - **The engine has moved on.** Both runs used the engine as it was before 1.2.0's last fixes. Plan rules are
-  now v6 (`RULES_VERSION` in `ext/plan_engine.py`, since 1.2.3). Under 1.2.0, persona row B-8 became an
-  agent-only no-change row. **`lab/data` must be rebuilt on plan rules v6 before any new run**, and its scores
-  are not comparable with the table above.
+  now v7 (`RULES_VERSION` in `ext/plan_engine.py`, since 1.2.4). Under 1.2.0, persona row B-8 became an
+  agent-only no-change row; under v7, persona rows A-9, A-42 and B-4 name a threshold run that is now strides
+  (their expected edits still apply). **`lab/data` must be rebuilt on plan rules v7 before any new run**, and its
+  scores are not comparable with the table above.
 
 ## Reproduce
 

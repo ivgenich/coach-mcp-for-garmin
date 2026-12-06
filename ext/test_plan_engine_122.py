@@ -123,10 +123,12 @@ class DeloadHoldsNoQualityItsBlockHadNone(unittest.TestCase):
         self.assertEqual(len(said), 1, plan["warnings"])
         deloads = {w["start"] for w in weeks_of(plan, "deload")}
         self.assertTrue(set(said[0]["dates"]) <= deloads and said[0]["dates"])
-        # the run, the race's own sport, keeps its deload threshold run: its normal weeks have quality runs (the
-        # first deload's too, after base weeks of strides: they asked for no hard slot)
+        # the run, the race's own sport, keeps its deload quality run: a build or peak deload its threshold run
+        # (its normal weeks have quality runs), and the base deload (rules v7) the strides of the base weeks of
+        # strides before it (v6 ran the plan's first threshold run there)
         for w in weeks_of(plan, "deload"):
-            self.assertTrue(any(s["role"] == "threshold" and not s.get("sport") for s in w["sessions"]), w["start"])
+            role = "strides" if w["phase"] == "base" else "threshold"
+            self.assertTrue(any(s["role"] == role and not s.get("sport") for s in w["sessions"]), w["start"])
 
     def test_the_goldens_keep_a_deload_quality_session_their_normal_weeks_have(self):
         for name in ("G13", "G14", "G15", "G16"):
@@ -444,7 +446,7 @@ class BlockedDateTakesOnlyItsOwnRun(unittest.TestCase):
         free = build(BLOCK_10K, snap)
         blocked = build(dataclasses.replace(BLOCK_10K, blocked_dates=(D(2027, 12, 25),)), snap)   # a Saturday
         self.assertNotIn("sat", [d for d, _r, _k in run_sessions(free, 4)])
-        self.assertIn(("thu", "easy", 4.0), run_sessions(free, 4))
+        self.assertIn(("wed", "easy", 4.7), run_sessions(free, 4))
         self.assertEqual(run_sessions(blocked, 4), run_sessions(free, 4))
         self.assertTrue(blocked["invariants"]["ok"], blocked["invariants"]["failed"])
 
@@ -460,8 +462,11 @@ class BlockedDateTakesOnlyItsOwnRun(unittest.TestCase):
     def test_a_blocked_easy_day_takes_that_run_alone(self):
         snap = block_10k_snapshot()
         free = build(BLOCK_10K, snap)
-        blocked = build(dataclasses.replace(BLOCK_10K, blocked_dates=(D(2027, 12, 23),)), snap)   # the easy Thursday
-        self.assertEqual(run_sessions(blocked, 4), [s for s in run_sessions(free, 4) if s[0] != "thu"])
+        # the easy Wednesday (rules v7: week 4, a base deload, runs strides on Tuesday, so its easy run is the
+        # next day; v6's threshold run put it on Thursday)
+        blocked = build(dataclasses.replace(BLOCK_10K, blocked_dates=(D(2027, 12, 22),)), snap)
+        self.assertIn(("wed", "easy", 4.7), run_sessions(free, 4))
+        self.assertEqual(run_sessions(blocked, 4), [s for s in run_sessions(free, 4) if s[0] != "wed"])
         self.assertTrue(blocked["invariants"]["ok"], blocked["invariants"]["failed"])
 
 
@@ -475,17 +480,17 @@ class BlockedRunIsSaid(unittest.TestCase):
         free = build(BLOCK_10K, snap)
         self.assertEqual(warnings_of(free, "blocked_run_dropped"), [])
         self.assertIn(("tue", "strides", 5.2), run_sessions(free, 1))
-        blocked = build(dataclasses.replace(BLOCK_10K, blocked_dates=(D(2027, 11, 30), D(2027, 12, 23))), snap)
+        blocked = build(dataclasses.replace(BLOCK_10K, blocked_dates=(D(2027, 11, 30), D(2027, 12, 22))), snap)
         said = warnings_of(blocked, "blocked_run_dropped")
         self.assertEqual(len(said), 1, said)
-        self.assertEqual(said[0]["dates"], ["2027-11-30", "2027-12-23"])
+        self.assertEqual(said[0]["dates"], ["2027-11-30", "2027-12-22"])
         self.assertEqual(said[0]["detail"], (
             "2 week(s) lose a run to a blocked date (week 1: the 5.2 km strides run on 2027-11-30; week 4: the "
-            "4.0 km run on 2027-12-23): a blocked date drops the run of its day and no other day makes up its km"))
+            "4.7 km run on 2027-12-22): a blocked date drops the run of its day and no other day makes up its km"))
         weeks = {w["week"]: w for w in pe.plan_answer(blocked)["weeks"]}
         was = {w["week"]: w for w in pe.plan_answer(free)["weeks"]}
         self.assertAlmostEqual(was[1]["planned_km"] - weeks[1]["planned_km"], 5.2, places=1)
-        self.assertAlmostEqual(was[4]["planned_km"] - weeks[4]["planned_km"], 4.0, places=1)
+        self.assertAlmostEqual(was[4]["planned_km"] - weeks[4]["planned_km"], 4.7, places=1)
         self.assertNotIn("strides", [r for _d, r, _k in run_sessions(blocked, 1)])
 
     def test_a_blocked_day_without_a_run_says_nothing(self):

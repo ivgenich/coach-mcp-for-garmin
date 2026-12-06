@@ -81,7 +81,7 @@
    }
   ],
   "b_races": [],
-  "content_hash": "162bd3816dd56112485804e7b5313bf574fb7504c1e3915bb9b64ffc56f76ec8",
+  "content_hash": "d04e3ae91e3724a9a4887c1e757d9ca0a8333d0ad5e361899915173502129511",
   "feasibility": {
    "checks": [
     {
@@ -188,7 +188,7 @@
    "goal_time": null,
    "sport": "bike"
   },
-  "rules_version": 6,
+  "rules_version": 7,
   "start": {
    "bike_min0": 360,
    "ftp_w": 245,

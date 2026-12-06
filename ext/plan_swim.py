@@ -1,4 +1,4 @@
-"""The swim planner (plan rules v6; since v4 step C, 1.2.0): a plan to a swim A race, built by fixed, versioned rules.
+"""The swim planner (plan rules v7; since v4 step C, 1.2.0): a plan to a swim A race, built by fixed, versioned rules.
 
 Pure and standard library only, like plan_engine. plan_multi.build_multi hands a swim A race here; the answer has
 the run plan's shape (plan_engine.build_plan), and docs/training-plan.md ("Plan rules v4", the swim part) says the
