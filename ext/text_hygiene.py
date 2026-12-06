@@ -25,6 +25,7 @@ that is not a str comes back unchanged (name_or_none() gives None for it).
 import json
 import re
 import unicodedata
+from typing import TypeGuard
 
 NAME_MAX = 100
 DESCRIPTION_MAX = 2000  # could drop to 500 once descriptions are returned only on request
@@ -158,7 +159,7 @@ def _char_pass(text):
     return _phase2(_phase1(text))
 
 
-def is_int(value):
+def is_int(value: object) -> TypeGuard[int]:
     """True for an int that is not a bool (tool_errors uses it too)."""
     return isinstance(value, int) and not isinstance(value, bool)
 
@@ -311,7 +312,7 @@ def _html_spans(folded):
             if next_nl < 0:
                 next_nl = n
         if next_gt < next_nl:
-            end = _PARENS_RE.match(folded, next_gt + 1).end()
+            end = _PARENS_RE.match(folded, next_gt + 1).end()  # type: ignore[union-attr]  # matches "": never None
             yield m.start(), end, None
             pos = end
         else:  # the line ends before its next ">"
@@ -500,7 +501,7 @@ def clean_tool_answer(text):
     used, so a cleaned tree is never dropped for the raw text."""
     if not isinstance(text, str):
         return text
-    start = _JSON_SPACE_RE.match(text).end()
+    start = _JSON_SPACE_RE.match(text).end()  # type: ignore[union-attr]  # matches "": never None
     if text[start:start + 1] not in ("{", "["):
         return text
     try:

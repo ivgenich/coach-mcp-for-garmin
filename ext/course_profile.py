@@ -20,7 +20,7 @@ which answers each with a fixed text.
 
 import json
 import math
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 import status_common as sc
 import text_hygiene as th
@@ -108,7 +108,7 @@ def _grades(grid: List[Tuple[float, float]]) -> List[float]:
     return out
 
 
-def _summarize_climb(grid, grades, start: int, end: int) -> Dict[str, Any]:
+def _summarize_climb(grid: List[Tuple[float, float]], grades: List[float], start: int, end: int) -> Dict[str, Any]:
     length = grid[end][0] - grid[start][0]
     gain = grid[end][1] - grid[start][1]
     ascent = sum(max(0.0, grid[i + 1][1] - grid[i][1]) for i in range(start, end))
@@ -220,7 +220,7 @@ def analyze_course(
     result: Dict[str, Any] = {
         "course_id": data.get("courseId"),
         "name": th.name_or_none(data.get("courseName")),
-        "activity": (activity_names or {}).get(type_pk, type_pk),
+        "activity": (activity_names or {}).get(type_pk, type_pk),  # type: ignore[arg-type]  # None finds no name
         "distance_m": round(points[-1][0] - points[0][0]),
         "elevation_gain_m": _round_or_none(data.get("elevationGainMeter")),
         "elevation_loss_m": _round_or_none(data.get("elevationLossMeter")),
@@ -240,11 +240,11 @@ def analyze_course(
     return result
 
 
-def _round_or_none(value):
+def _round_or_none(value: Any) -> Optional[int]:
     return round(value) if isinstance(value, (int, float)) else None
 
 
-def register_tools(app, get_client, activity_names=None):
+def register_tools(app: Any, get_client: Callable[[], Any], activity_names: Optional[Dict[int, str]] = None) -> Any:
     """Register get_course_profile on upstream's (filtered) app.
 
     get_client returns upstream's configured Garmin client at call time.

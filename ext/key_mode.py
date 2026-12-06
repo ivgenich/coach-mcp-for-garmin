@@ -512,7 +512,7 @@ class TokenManager:
         fingerprint = hashlib.sha256(f"{base}\0{self._key}".encode()).hexdigest()
         token, expires = data.get("access_token"), data.get("expires_at")
         if data.get("fingerprint") == fingerprint and token_ok(token) and _expiry_ok(expires):
-            self._token, self._expires = token, float(expires)
+            self._token, self._expires = token, float(expires)  # type: ignore[arg-type]  # _expiry_ok: a number
 
     def _keep_held(self, now):
         """A refresh failed (not a refused key) while the held token is still good: keep it, retry later."""
@@ -554,7 +554,7 @@ class TokenManager:
             if self._held(now):
                 return self._keep_held(now)
             raise KeyModeGarminError(TEXT_BAD_TOKEN) from None
-        expires = float(expires)
+        expires = float(expires)  # type: ignore[arg-type]  # _expiry_ok: a number
         self._refused_until = None
         self._retry_at, self._holding = 0.0, False
         if before is not None and before == token:
@@ -1053,7 +1053,7 @@ def selfcheck():
         auth.close()
         params = inspect.signature(lib.PersonalApiAuthenticator.obtain_token).parameters
     except Exception:  # noqa: BLE001
-        params = {}
+        params = {}  # type: ignore[assignment]  # only read with `in`
     if "api_key" not in params:
         fail("PersonalApiAuthenticator(bearer_token_cache_file=...).obtain_token(api_key) no longer works")
     for name in ("get", "download_activity"):

@@ -50,7 +50,7 @@ import json
 import re
 import unicodedata
 import urllib.parse
-from typing import Iterable, Optional
+from typing import Any, Callable, Iterable, Optional
 
 import tool_errors
 
@@ -268,7 +268,7 @@ VERSION_DETAIL = "version must be a whole number from 1 to 1000000 (0: not given
 ACTION_DETAIL = "action must be start, stop or empty"
 
 
-ARGUMENT_CHECKS = {
+ARGUMENT_CHECKS: dict[str, dict[str, tuple[Callable[[Any], bool], Any]]] = {
     "get_workout_by_id": {"workout_id": (_workout_id_ok, tool_errors.GENERIC_DETAIL)},
     "get_vo2max_trend": {"start_date": (_iso_date_ok, tool_errors.DATE_DETAIL),
                          "end_date": (_iso_date_ok, tool_errors.DATE_DETAIL)},
@@ -347,7 +347,7 @@ def _dot_segment(segment):
 
 def _without_dot_segments(route):
     """`route` with "." and ".." segments resolved (RFC 3986 5.2.4, as urllib3 does before sending)."""
-    out = []
+    out: list[str] = []
     for segment in route.split("/"):
         if segment == ".":
             continue
@@ -427,7 +427,7 @@ WRITE_PATHS = {
     "unschedule": ("DELETE", re.compile(rf"workout-service/schedule/{_ID}", re.ASCII)),
     "delete": ("DELETE", re.compile(rf"workout-service/workout/{_ID}", re.ASCII)),
 }
-_ALLOWED_WRITES = {"kinds": frozenset()}
+_ALLOWED_WRITES: dict[str, frozenset[str]] = {"kinds": frozenset()}
 METHOD_REFUSED_TEXT = "a Garmin request was refused: this server sends only reads and the plan's own workout writes"
 
 
@@ -511,8 +511,8 @@ def path_guarded_run_request(original):
         check_garmin_request(method, path, kwargs)
         return original(self, method, path, *args, **kwargs)
 
-    _run_request._coach_path_guard = True
-    _run_request.__wrapped__ = original
+    _run_request._coach_path_guard = True  # type: ignore[attr-defined]  # a marker on the wrapper
+    _run_request.__wrapped__ = original  # type: ignore[attr-defined]
     return _run_request
 
 

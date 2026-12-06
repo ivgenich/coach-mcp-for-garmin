@@ -417,7 +417,7 @@ def classify_text(text) -> tuple:
 
 def _chain(exc):
     """exc, then each __cause__ (else __context__ when not suppressed); at most 6 links, stops on a repeat."""
-    chain = []
+    chain: list[BaseException] = []
     seen = set()
     link = exc
     while isinstance(link, BaseException) and id(link) not in seen and len(chain) < _CHAIN_MAX:
@@ -541,6 +541,7 @@ _FIELD_JUNK_RE = re.compile(r"[^A-Za-z0-9_.\[\]]")
 
 
 def _field(loc):
+    parts: list | tuple
     if loc is None:
         parts = ()
     elif isinstance(loc, (list, tuple)):
@@ -670,7 +671,7 @@ _SPACES_RE = re.compile(" {2,}")
 _CUT_STOPS = (" ", "\"", "'", "&", ",", ";", "<", ">")
 # Exact secret values redact() always hides (register_secret()), longest first. A tuple swapped whole under a lock,
 # so redact() reads it without one.
-_SECRETS = ()
+_SECRETS: tuple[str, ...] = ()
 _SECRET_MIN = 8
 _SECRETS_LOCK = threading.Lock()
 _SCOPED: dict = {}   # value -> how many open secret_scope() blocks hold it (never a value registered for good)
@@ -723,7 +724,7 @@ def secret_scope(*values):
                     _SECRETS = tuple(s for s in _SECRETS if s != value)
 
 
-def _hide_secrets(line):
+def _hide_secrets(line: str) -> str:
     for secret in _SECRETS:
         if secret in line:
             line = line.replace(secret, "<redacted>")

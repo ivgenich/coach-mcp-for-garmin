@@ -81,6 +81,15 @@
         --update rewrites the table from what it measures: use it after a
         function shrank (the check says so), or after a merge changed a
         listed file, and read the diff: a number goes down, never up.
+    python -B scripts/ci-checks.py mypy-loose [--mypy PATH] [--report]
+        mypy's second, looser pass: every Python file of ext/, evals/ and
+        lab/ that is no test and not in mypy.ini's strict `files` list is
+        checked with check_untyped_defs (MYPY_LOOSE_CONFIG: mypy.ini's
+        python_version, the ext modules found by name, other imports followed silently, no
+        installed package read). The list is computed here, so a new module
+        is checked by the strict list or by this pass, never by neither. It
+        runs mypy (--mypy, $MYPY, or `mypy` on PATH) and fails on any error;
+        --report prints them and passes.
     python -B scripts/ci-checks.py image-tags --tag vX.Y.Z [--output FILE]
         For .github/workflows/release-image.yml, before anything is built:
         the tag is vX.Y.Z with no suffix (a pre-release tag publishes
@@ -171,6 +180,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import configparser
 import datetime as dt
 import json
 import os
@@ -1197,6 +1207,103 @@ def cmd_complexity(args) -> int:
     return finish("complexity", problems)
 
 
+MYPY_INI = os.path.join(ROOT, "mypy.ini")
+# The trees the loose pass covers: every Python file there that is not a test (test_*.py, or under a tests/
+# folder) and not in mypy.ini's strict `files` list. scripts/ is not covered yet.
+MYPY_LOOSE_TREES = ("ext/", "evals/", "lab/")
+# The loose pass: the bodies of unannotated functions are checked too (check_untyped_defs), nothing has to
+# be annotated. Like mypy.ini it finds the ext modules by name (evals and lab import them so) and follows
+# every other import silently; its python_version is mypy.ini's (mypy_loose_config), so the two never differ.
+# no_site_packages: the installed packages (upstream, mcp, the eval and lab packages) are never read, so the
+# result is the same in CI's lint venv and in a full one; they are Any. No warn_unused_ignores: an ignore a
+# strict check needs (no-any-return), or one for a missing import (lab's training packages), is unused here.
+# cache_dir: nothing is written into the repository.
+MYPY_LOOSE_CONFIG = """[mypy]
+python_version = {python_version}
+mypy_path = ext
+check_untyped_defs = True
+ignore_missing_imports = True
+follow_imports = silent
+no_site_packages = True
+warn_redundant_casts = True
+cache_dir = /dev/null
+"""
+
+
+def mypy_strict_files(mypy_ini: str) -> list[str]:
+    """The `files` of mypy.ini's [mypy] section: the modules the strict check covers."""
+    parser = configparser.ConfigParser()
+    parser.read_string(mypy_ini)
+    files = parser.get("mypy", "files", fallback="")
+    return [f.strip() for f in files.replace("\n", ",").split(",") if f.strip()]
+
+
+def mypy_loose_config(mypy_ini: str) -> str:
+    """MYPY_LOOSE_CONFIG with mypy.ini's python_version; ValueError when mypy.ini sets none."""
+    parser = configparser.ConfigParser()
+    parser.read_string(mypy_ini)
+    version = parser.get("mypy", "python_version", fallback="").strip()
+    if not re.fullmatch(r"3\.\d+", version):
+        raise ValueError(f"mypy.ini's python_version is {version or 'not set'}, not 3.N")
+    return MYPY_LOOSE_CONFIG.format(python_version=version)
+
+
+def mypy_loose_files(tracked: list[str], strict: list[str]) -> list[str]:
+    """The files the loose pass checks: the Python files of MYPY_LOOSE_TREES that are no test and not in the
+    strict list. So every module there is checked by one of the two, never by neither or both."""
+    skip = set(strict)
+    out = []
+    for rel in tracked:
+        parts = rel.split("/")
+        if not rel.endswith(".py") or not rel.startswith(MYPY_LOOSE_TREES) or rel in skip:
+            continue
+        if parts[-1].startswith("test_") or "tests" in parts[:-1]:
+            continue
+        out.append(rel)
+    return sorted(out)
+
+
+def cmd_mypy_loose(args) -> int:
+    try:
+        ini = read(MYPY_INI)
+        strict = mypy_strict_files(ini)
+        config_text = mypy_loose_config(ini)
+    except (OSError, configparser.Error, ValueError) as e:
+        return finish("mypy-loose", [f"cannot read mypy.ini's files list and python_version: {e}"])
+    if not strict:
+        return finish("mypy-loose", ["mypy.ini lists no files: the strict list is the loose pass's complement"])
+    missing = [rel for rel in strict if not os.path.isfile(os.path.join(ROOT, rel))]
+    if missing:
+        return finish("mypy-loose", [f"mypy.ini lists {rel}, which does not exist" for rel in missing])
+    files = [rel for rel in mypy_loose_files(git_files(), strict) if os.path.isfile(os.path.join(ROOT, rel))]
+    mypy = args.mypy or os.environ.get("MYPY") or shutil.which("mypy")
+    if not mypy:
+        return finish("mypy-loose", ["no mypy: install it (.github/ci-requirements.txt), or pass --mypy PATH"])
+    with tempfile.TemporaryDirectory(prefix="mypy-loose-") as tmp:
+        config = os.path.join(tmp, "mypy-loose.ini")
+        with open(config, "w", encoding="utf-8") as f:
+            f.write(config_text)
+        try:
+            r = subprocess.run([mypy, "--config-file", config, *files], cwd=ROOT, capture_output=True, text=True,
+                               check=False)
+        except OSError as e:
+            return finish("mypy-loose", [f"cannot run {mypy}: {e.strerror or e}"])
+    errors = [line for line in r.stdout.splitlines() if ": error:" in line]
+    for line in r.stdout.splitlines():
+        if ": error:" in line or ": note:" in line:
+            print(line, flush=True)
+    say(f"mypy-loose: {len(files)} files of {', '.join(t.rstrip('/') for t in MYPY_LOOSE_TREES)} outside "
+        f"mypy.ini's strict list, checked with check_untyped_defs")
+    problems = [f"{len(errors)} mypy error(s), listed above"] if errors else []
+    if r.returncode not in (0, 1) or (r.returncode == 1 and not errors):
+        problems.append("mypy did not answer as expected: " + " ".join((r.stderr or r.stdout).split())[:300])
+    if problems and not args.report:
+        return finish("mypy-loose", problems)
+    for p in problems:
+        say(f"mypy-loose: report only: {p}")
+    return finish("mypy-loose", [])
+
+
 def caddy_images(dockerfile: str, compose_caddy: str) -> tuple[list[str], list[str]]:
     """The caddy image references (tag@digest) of the Dockerfile's `FROM ... AS caddy` and of compose.caddy.yaml
     (edge-config and edge: one per service)."""
@@ -1923,6 +2030,9 @@ def main() -> int:
     s = sub.add_parser("complexity")
     s.add_argument("--ruff", help="the ruff to run (default: $RUFF, then ruff on PATH)")
     s.add_argument("--update", action="store_true", help="rewrite ruff-ratchet.json from what ruff measures")
+    s = sub.add_parser("mypy-loose")
+    s.add_argument("--mypy", help="the mypy to run (default: $MYPY, then mypy on PATH)")
+    s.add_argument("--report", action="store_true", help="print the errors but pass")
     sub.add_parser("audit")
     sub.add_parser("licenses")
     s = sub.add_parser("upstream-lag")
@@ -1939,7 +2049,7 @@ def main() -> int:
             "text-scan": cmd_text_scan,
             "pin-drift": cmd_pin_drift, "version": cmd_version, "compose": cmd_compose,
             "image-tags": cmd_image_tags, "audit": cmd_audit, "licenses": cmd_licenses,
-            "complexity": cmd_complexity, "upstream-lag": cmd_upstream_lag,
+            "complexity": cmd_complexity, "mypy-loose": cmd_mypy_loose, "upstream-lag": cmd_upstream_lag,
             "image-scan": cmd_image_scan, "identity": cmd_identity}[args.cmd](args)
 
 

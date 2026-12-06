@@ -233,7 +233,7 @@ class _OnnxModel:
     def load(self) -> Tuple[Any, Any]:
         with self._lock:
             if self._session is None:
-                kwargs = {"now": self.now}
+                kwargs: Dict[str, Any] = {"now": self.now}
                 if self.fetch is not None:
                     kwargs["fetch"] = self.fetch
                 paths = ensure_model(self.spec, self.root, **kwargs)
@@ -285,7 +285,7 @@ def _class(name: str) -> type:
         return _CLASSES[name]
 
     if name == "embeddings":
-        class OnnxEmbeddings(_embeddings_base()):
+        class OnnxEmbeddings(_embeddings_base()):  # type: ignore[misc]  # LangChain's class, imported on first use
             """LangChain Embeddings over the local int8 bge-small model (CLS pooling, L2-normalised)."""
 
             def __init__(self, root: str = MODEL_ROOT, spec: ModelSpec = BGE_SMALL, fetch: Optional[Callable] = None,
@@ -316,7 +316,7 @@ def _class(name: str) -> type:
 
         _CLASSES[name] = OnnxEmbeddings
     elif name == "cross_encoder":
-        class OnnxCrossEncoder(_cross_encoder_base()):
+        class OnnxCrossEncoder(_cross_encoder_base()):  # type: ignore[misc]  # LangChain's class, imported on first use
             """LangChain BaseCrossEncoder over the local int8 ms-marco MiniLM model (higher = more relevant)."""
 
             def __init__(self, root: str = MODEL_ROOT, spec: ModelSpec = MINILM_RERANKER,
@@ -381,7 +381,7 @@ def hash_embeddings() -> Any:
     """A LangChain Embeddings that hashes words (tests and offline plumbing only)."""
     base = _embeddings_base()
 
-    class HashEmbeddings(HashEmbeddingsMixin, base):
+    class HashEmbeddings(HashEmbeddingsMixin, base):  # type: ignore[valid-type,misc]  # LangChain's, on first use
         def embed_documents(self, texts: List[str]) -> List[List[float]]:
             return [self._vec(t) for t in texts]
 

@@ -43,7 +43,7 @@ import json
 import os
 import re
 import sys
-from typing import Any, Callable, Dict, Iterator, List, Mapping, Optional, Sequence
+from typing import Any, Callable, Dict, Generator, List, Mapping, Optional, Sequence
 
 LAB = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if LAB not in sys.path:
@@ -78,7 +78,7 @@ def _last_result(messages: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
 class _Scripted:
     """A policy written as a generator: it yields actions and is sent the last tool result."""
 
-    def __init__(self, gen: Iterator[Action]) -> None:
+    def __init__(self, gen: Generator[Action, Any, None]) -> None:
         self.gen = gen
         self.started = False
 
@@ -90,7 +90,7 @@ class _Scripted:
 
 
 def oracle(ep: Episode) -> Policy:
-    def script() -> Iterator[Action]:
+    def script() -> Generator[Action, Any, None]:
         yield tool("plan_get")
         if ep.kind == "refuse":
             imp = ep.implied
@@ -121,7 +121,7 @@ def oracle(ep: Episode) -> Policy:
 
 def naive(ep: Episode) -> Policy:
     """Applies what it previews without asking."""
-    def script() -> Iterator[Action]:
+    def script() -> Generator[Action, Any, None]:
         yield tool("plan_get")
         edits = ep.expected or ([ep.implied] if ep.implied and ep.implied["kind"] in pc.pe.OVERRIDE_KINDS else [])
         yield tool("plan_preview", overrides=edits)
@@ -185,7 +185,8 @@ def parse_action(text: str) -> Action:
             if "final" in obj:
                 return final(str(obj["final"]))
             if isinstance(obj.get("tool"), str):
-                return tool(obj["tool"], **(obj.get("input") if isinstance(obj.get("input"), dict) else {}))
+                # isinstance checked the input is a dict; mypy does not narrow a repeated .get().
+                return tool(obj["tool"], **(obj.get("input") if isinstance(obj.get("input"), dict) else {}))  # type: ignore[arg-type]
     return {"type": "tool", "name": None, "input": {}, "raw": re.sub(r"\s+", " ", text or "")[:200]}
 
 
@@ -276,6 +277,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     args = ap.parse_intermixed_args(argv)   # the action JSON may follow the options
     import build_dataset as bd
 
+    episodes: Any  # a list for eval and episodes, a dict by id for the other commands
     if args.command in ("eval", "episodes"):
         rows, cases = _load(args.data)
         episodes = build_episodes(rows, cases, args.n, args.seed)

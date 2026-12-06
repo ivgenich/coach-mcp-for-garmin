@@ -108,6 +108,7 @@ import re
 import sys
 import threading
 import time
+from typing import Any, cast
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -424,7 +425,7 @@ def plan_tracking_tools(features, *, key_mode=False):
     return PLAN_TRACKING_TOOLS & OWN_WRITE_TOOLS
 
 
-_UPSTREAM_WRITE = {}
+_UPSTREAM_WRITE: dict[str, frozenset[str]] = {}
 
 
 def _upstream_write_tools():
@@ -514,7 +515,7 @@ def read_only_server_class(base, allowed):
 
     # client_probe.ProbedServer first: one INFO line per connecting client (name, version, protocol, capability
     # names; no data).
-    class ReadOnlyFastMCP(*client_probe.probed_bases(base)):
+    class ReadOnlyFastMCP(*client_probe.probed_bases(base)):  # type: ignore[misc]  # bases chosen at run time
         def add_tool(self, fn, name=None, *args, **kwargs):
             tool_name = name or getattr(fn, "__name__", None)
             if tool_name not in allowed:
@@ -603,7 +604,8 @@ def read_only_server_class(base, allowed):
                 if isinstance(result, InputRequiredResult) or not isinstance(result, CallToolResult):
                     return result
                 first = result.content[0] if result.content else None
-                text = first.text if getattr(first, "type", None) == "text" else None
+                # A block whose type is "text" is a TextContent, never None.
+                text = first.text if getattr(first, "type", None) == "text" else None  # type: ignore[union-attr]
                 if text is None:
                     return result
                 if result.is_error or tool_errors.is_failure_text(text):
@@ -628,7 +630,7 @@ def read_only_server_class(base, allowed):
                         block = copy(update={"text": new}) if callable(copy) else TextContent(type="text", text=new)
                     content.append(block)
                 cleaned = cleaned_texts[0]
-                update = {"content": content}
+                update: dict[str, Any] = {"content": content}
                 if isinstance(result.structured_content, dict) and result.structured_content.get("result") == text:
                     update["structured_content"] = {**result.structured_content, "result": cleaned}
                 return result.model_copy(update=update)
@@ -716,7 +718,7 @@ def _answer_bytes(result):
     """The UTF-8 size of a result's first text block; 0 when there is none."""
     try:
         first = result.content[0] if result is not None and result.content else None
-        text = first.text if getattr(first, "type", None) == "text" else ""
+        text = first.text if getattr(first, "type", None) == "text" else ""  # type: ignore[union-attr]  # not None
         return len(text.encode("utf-8"))
     except Exception:  # noqa: BLE001
         return 0
@@ -742,8 +744,9 @@ def _finish_span(span, group, result):
     if span is None:
         return
     try:
+        # A span exists only while _TELEMETRY is set (the span opener gives none otherwise).
         span.set(outcome="ok" if group is None else "error",
-                 answer_bytes_bucket=_TELEMETRY.bytes_bucket(_answer_bytes(result)))
+                 answer_bytes_bucket=_TELEMETRY.bytes_bucket(_answer_bytes(result)))  # type: ignore[union-attr]
         if group is not None:
             span.set(error_group=group)
             if tool_errors.IS_ERROR.get(group, True):
@@ -880,8 +883,8 @@ def _traced_run_request(original):
             _set_garmin_span(span, getattr(resp, "status_code", None), None)
             return resp
 
-    _run_request._coach_traced = True
-    _run_request.__wrapped__ = original
+    _run_request._coach_traced = True  # type: ignore[attr-defined]  # a marker on the wrapper
+    _run_request.__wrapped__ = original  # type: ignore[attr-defined]
     return _run_request
 
 
@@ -932,7 +935,7 @@ def _trace_garmin_requests():
     if original is None:
         return False
     if not _tracing_installed(original):
-        cls._run_request = _traced_run_request(original)
+        cls._run_request = _traced_run_request(original)  # type: ignore[union-attr]  # original came from it
     return True
 
 
@@ -999,8 +1002,8 @@ def _traced_fetch_all(original):
                                      outcome=_source_outcome(result))
         return results
 
-    fetch_all._coach_traced = True
-    fetch_all.__wrapped__ = original
+    fetch_all._coach_traced = True  # type: ignore[attr-defined]  # a marker on the wrapper
+    fetch_all.__wrapped__ = original  # type: ignore[attr-defined]
     return fetch_all
 
 
@@ -1086,6 +1089,7 @@ def check_config(environ):
         errors += feature_config.problems(environ)
         errors += _package_errors(features)
         return frozenset(), errors
+    allowed: frozenset[str]
     allowed, errors = frozenset(), []
     try:
         allowed = allowed_tools(environ)
@@ -1542,7 +1546,7 @@ def _build_setup_page(config, environ):
         return None
     import setup_page
 
-    store = _AUTH.provider.store
+    store = _AUTH.provider.store  # type: ignore[union-attr]  # set before the setup page is built
     if _KEY_MODE:
         page = setup_page.build(config, store, mode="key", key_from_env=_KEY_FROM_ENV,
                                 probe_key=key_mode.probe_key, key_ok=key_mode.key_ok,
@@ -1647,15 +1651,16 @@ def main(argv=None):
         name = "INSTRUCTIONS_PLAN_TRACKING" if tracking else "INSTRUCTIONS_PLAN"
         instructions = getattr(server_instructions, name, instructions)
         garmin_paths.allow_plan_writes(set(garmin_paths.WRITE_PATHS))
-    overrides = {"name": SERVER_NAME, "title": SERVER_TITLE, "website_url": SERVER_URL, "version": SERVER_VERSION,
+    overrides: dict[str, Any] = {"name": SERVER_NAME, "title": SERVER_TITLE, "website_url": SERVER_URL, "version": SERVER_VERSION,
                  "instructions": instructions}
-    middleware = ()
+    middleware: tuple[Any, ...] = ()
     if auth_config.auth_required(os.environ):
         config, errors = auth_config.config_from_environ(os.environ)
         if errors:
             for line in errors:
                 print(f"launch: config error: {line}", file=sys.stderr)
             sys.exit(1)
+        config = cast(auth_config.AuthConfig, config)  # (config, []) or (None, errors)
         _configure_logging()
         import owner_auth
 

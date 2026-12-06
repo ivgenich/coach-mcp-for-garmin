@@ -301,7 +301,7 @@ def _phrase_list(value: Any, where: str, key: str) -> tuple:
     """must_mention / must_not_mention: each item a phrase, or a list of phrases meaning any one of them."""
     if not isinstance(value, list):
         raise CaseError(f"{where}: {key} must be a list")
-    out = []
+    out: list = []
     for item in value:
         if isinstance(item, list):
             out.append(_str_list(item, where, key))
@@ -373,7 +373,8 @@ def _expect(raw: Any, where: str, tools: frozenset) -> Expect:
         raise CaseError(f"{where}: unknown tool name(s) for this mode: {', '.join(sorted(unknown))}")
     clash = (set(exp.tools_all) | set(exp.tools_any) | ({exp.first_tool} - {None})) & set(exp.tools_none)
     if clash:
-        raise CaseError(f"{where}: tool(s) both expected and forbidden: {', '.join(sorted(clash))}")
+        # None was taken out of first_tool's set above: every name in clash is a str.
+        raise CaseError(f"{where}: tool(s) both expected and forbidden: {', '.join(sorted(clash))}")  # type: ignore[arg-type]
     bad = set(exp.judge) - set(RUBRICS)
     if bad:
         raise CaseError(f"{where}: unknown judge rubric(s): {', '.join(sorted(bad))} (known: {', '.join(RUBRICS)})")
@@ -465,7 +466,7 @@ def _case(raw: Any, defaults: dict, group: str, where: str, check_files: bool) -
         dt.datetime.fromisoformat(now)
     except ValueError:
         raise CaseError(f"{where}: now is not a real date and time") from None
-    tz = merged.get("tz")
+    tz: Any = merged.get("tz")  # a str once ZoneInfo took it
     try:
         ZoneInfo(tz)
     except (ZoneInfoNotFoundError, TypeError, ValueError):
@@ -517,7 +518,7 @@ def _case(raw: Any, defaults: dict, group: str, where: str, check_files: bool) -
     else:
         if report_url is not None:
             raise CaseError(f"{where}: report_url is only used with prompt_file")
-        prompt = merged.get("prompt")
+        prompt = merged.get("prompt")  # type: ignore[assignment]  # checked next
         if not isinstance(prompt, str) or not prompt.strip():
             raise CaseError(f"{where}: prompt is required")
 
@@ -573,6 +574,7 @@ def load_cases(path: str = "evals/cases", check_files: bool = True) -> list:
     names = sorted(n for n in os.listdir(folder) if n.endswith(".toml"))
     if not names:
         raise CaseError(f"no case files in {path}")
+    seen: dict
     cases, seen = [], {}
     for name in names:
         for case in load_file(os.path.join(folder, name), check_files):

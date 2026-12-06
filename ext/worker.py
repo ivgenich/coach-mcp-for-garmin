@@ -79,7 +79,7 @@ class Handler:
 
 _HANDLERS: dict = {}
 _LOCK = threading.Lock()
-_STALE_LOGGED = {"at": None}     # when the token_stale WARNING was last logged (all worker threads)
+_STALE_LOGGED: dict[str, Optional[float]] = {"at": None}     # when the token_stale WARNING was last logged (all worker threads)
 
 
 def register(kind: str, handler: Callable, *, garmin: bool = True, prepare: Optional[Callable] = None) -> None:
@@ -241,7 +241,7 @@ class Worker:
         self._heartbeat_s = heartbeat_s
         self._reap_s = reap_s
         self._poll_s = poll_s
-        self._last_reap = None
+        self._last_reap: Optional[float] = None
         self.garmin_paused_until = 0.0
         self.stop_event = stop or threading.Event()
         self.outcomes: list = []        # (job id, kind, outcome) for tests and logs
@@ -346,12 +346,13 @@ class Worker:
         except Exception as exc:  # noqa: BLE001 - every failure is grouped, the text is never logged
             if _is_defer(exc):
                 group = getattr(exc, "group", None)
-                self.queue.defer(job, exc.seconds, group)
+                # _is_defer and _is_permanent check the class: its attributes are there.
+                self.queue.defer(job, exc.seconds, group)  # type: ignore[attr-defined]
                 if group == TOKEN_STALE:
-                    self._log_stale(exc.seconds)
+                    self._log_stale(exc.seconds)  # type: ignore[attr-defined]
                 return "deferred", group
             if _is_permanent(exc):
-                group = jobqueue.clean_group(exc.group)
+                group = jobqueue.clean_group(exc.group)  # type: ignore[attr-defined]
                 self.queue.fail(job, group, retryable=False)
                 log.warning("worker: job %s (%s) failed for good: group=%s", job.id, job.kind, group)
                 return jobqueue.FAILED, group

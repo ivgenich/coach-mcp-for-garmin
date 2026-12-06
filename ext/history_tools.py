@@ -27,7 +27,7 @@ import json
 import logging
 import re
 import threading
-from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple, cast, overload
 
 import text_hygiene
 import tool_errors
@@ -182,6 +182,10 @@ def _monday(day: dt.date) -> dt.date:
     return day - dt.timedelta(days=day.weekday())
 
 
+@overload
+def _iso(value: None) -> None: ...
+@overload
+def _iso(value: Any) -> str: ...  # a date, datetime or ISO text
 def _iso(value: Any) -> Optional[str]:
     if value is None:
         return None
@@ -421,6 +425,7 @@ class HistoryService:
         fp, text = self._account()
         if text:
             return text
+        fp = cast(str, fp)  # _account() gives a fingerprint when it gives no text
         weeks = self._weeks(fp)
         if not weeks:
             return TEXT_EMPTY
@@ -454,7 +459,7 @@ class HistoryService:
             return text
         except _db_errors() as exc:  # a fixed text, no detail; anything else is a bug for launch's wrapper
             return self._db_failure(exc)
-        results = []
+        results: List[Dict[str, Any]] = []
         for d in found:
             start = d.metadata["start"]
             if start in by_start and start in docs:
@@ -462,7 +467,7 @@ class HistoryService:
                                                  d.metadata))
         _metric("find_similar_weeks", "ok" if results else "empty", used)
         ref_n = reference["numbers"]
-        answer = {"kind": "similar_weeks", "index": index,
+        answer: Dict[str, Any] = {"kind": "similar_weeks", "index": index,
                   "reference": {"start": ref_start, "end": (_d(ref_start) + dt.timedelta(days=6)).isoformat(),
                                 "level": ref_n.get("level"), "flags": list(ref_n.get("flags") or []),
                                 "numbers": _pick(ref_n, WEEK_NUMBERS), "final": bool(reference.get("final"))},
@@ -502,6 +507,7 @@ class HistoryService:
         fp, text = self._account()
         if text:
             return text
+        fp = cast(str, fp)  # _account() gives a fingerprint when it gives no text
         weeks = self._weeks(fp)
         if not weeks and kind == "week":
             return TEXT_EMPTY
@@ -550,7 +556,7 @@ class HistoryService:
             ranked = hr.relevance_floor(ranked, contents, tokens, k)
         if order == "newest" or not words:
             ranked = sorted(ranked, reverse=True)
-        results = []
+        results: List[Dict[str, Any]] = []
         for start in ranked[:k]:
             md = docs[start]["metadata"]
             meta = dict(metas.get(start, {}))
@@ -569,7 +575,7 @@ class HistoryService:
             if not index.get("complete") and index.get("from"):
                 text += " " + TEXT_PARTIAL.format(start=index["from"], end=index.get("to") or index["from"])
             return text
-        answer = {"kind": "history_search", "index": index, "search": {"kind": kind, "flags": wanted,
+        answer: Dict[str, Any] = {"kind": "history_search", "index": index, "search": {"kind": kind, "flags": wanted,
                                                                        "order": order, "words": len(tokens)},
                   "results": results, "note": NOTE}
         if words and not tokens:
@@ -634,7 +640,8 @@ def _match_why(numbers: Mapping[str, Any], matched_on: Sequence[str], kind: str)
     """'text match (total_hours 5.0, sleep_avg_h 7.1, hrv_delta_ms -2.0)': how the result was found and its
     main stored numbers. Built from the stored numbers only, never from the query text."""
     how = [w for w in ("keywords", "meaning") if w in matched_on]
-    label = {("keywords",): "text match", ("meaning",): "meaning match"}.get(tuple(how), "text and meaning match")
+    # The keys are 1-tuples; tuple(how) may be longer, and then .get() gives the default.
+    label = {("keywords",): "text match", ("meaning",): "meaning match"}.get(tuple(how), "text and meaning match")  # type: ignore[arg-type]
     keys = [key for key in MAIN_NUMBERS.get(kind, ()) if numbers.get(key) is not None]
     if not keys:
         keys = [key for key in numbers if numbers.get(key) is not None][:3]

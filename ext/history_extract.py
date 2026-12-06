@@ -95,7 +95,7 @@ for _sport in SPORTS:
 FULL_ONLY_WEEK = ("load_acute", "load_chronic", "acwr", "acwr_status", "load_chronic_7d_ago",
                   "load_chronic_change", "load_optimal_min", "load_optimal_max", "vo2max_run", "vo2max_bike",
                   "training_status", "training_balance")
-FULL_ONLY_DAY: tuple = ()
+FULL_ONLY_DAY: tuple[str, ...] = ()
 # Week fields kept from the stored training-status answer when a week is rebuilt without Garmin calls.
 STORED_LOAD_FIELDS = ("load_acute", "load_chronic", "acwr", "acwr_status", "load_optimal_min", "load_optimal_max",
                       "vo2max_run", "vo2max_bike", "training_status", "training_balance")
@@ -156,6 +156,7 @@ def _check_value(kind: str, value: Any, known_flags: Iterable[str]) -> bool:
 def check_numbers(kind: str, numbers: Mapping[str, Any]) -> Dict[str, Any]:
     """A copy of numbers when every field is in the allowlist of kind ("day" or "week") with a value of its
     type; raises NotAllowed otherwise. The message names neither the field's value nor the field."""
+    flags: tuple[str, ...]
     if kind == "day":
         fields, flags = DAY_FIELDS, ()
     elif kind == "week":
@@ -191,7 +192,7 @@ def _int(value: Any) -> Optional[int]:
     return int(round(v)) if v is not None else None
 
 
-def _activity_list(raw: Any) -> Optional[list]:
+def _activity_list(raw: Any) -> Optional[List[Any]]:
     if isinstance(raw, dict):
         raw = raw.get("activityList") or raw.get("activities") or []
     return raw if isinstance(raw, list) else None
@@ -300,10 +301,10 @@ def _mean(values: Iterable[Any], ndigits: int = 1) -> Optional[float]:
     return round(sum(got) / len(got), ndigits) if got else None
 
 
-def _pseudo_activities(days: Mapping[dt.date, Mapping[str, Any]], first: dt.date, last: dt.date) -> List[dict]:
+def _pseudo_activities(days: Mapping[dt.date, Mapping[str, Any]], first: dt.date, last: dt.date) -> List[Dict[str, Any]]:
     """weekly_status.volume_section's input rebuilt from per-day totals: one entry per session, the day's
     sport totals on the first entry, so the counts and the sums are the ones Garmin's list gives."""
-    acts: List[dict] = []
+    acts: List[Dict[str, Any]] = []
     day = first
     while day <= last:
         n = days.get(day) or {}
@@ -437,7 +438,7 @@ def day_flags(numbers: Mapping[str, Any], prev: Optional[Mapping[str, Any]] = No
         "readiness": None, "recovery_hours": None,
     }
 
-    def point(n: Mapping[str, Any]):
+    def point(n: Mapping[str, Any]) -> tuple[Any, Any] | None:
         w, low = n.get("hrv_7d"), n.get("hrv_balanced_low")
         return (w, low) if w is not None and low is not None else None
 

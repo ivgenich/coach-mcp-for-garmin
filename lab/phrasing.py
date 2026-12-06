@@ -144,6 +144,8 @@ def session_en(rng: random.Random, s: Mapping[str, Any], v: PlanView) -> str:
 
 
 def clause_en(rng: random.Random, e: Mapping[str, Any], v: PlanView) -> str:
+    # The edit names a session the plan has (build_dataset picked it there): never None below.
+    s: Any
     k = e["kind"]
     day = lambda iso, prep="": date_en(rng, dt.date.fromisoformat(iso), v, prep)   # noqa: E731
     if k == "rest":
@@ -171,10 +173,11 @@ def clause_en(rng: random.Random, e: Mapping[str, Any], v: PlanView) -> str:
                                f"Can I do {session_en(rng, sa, v)} {day(e['date_b'], 'on')} and "
                                f"{session_en(rng, sb, v)} {day(e['date'], 'on')}?"))
         full, empty = (sa, e["date_b"]) if sa is not None else (sb, e["date"])
-        return rng.choice((f"Do {session_en(rng, full, v)} {day(empty, 'on')} instead.",
+        # One of the two days has a session (build_dataset picked the swap so).
+        return rng.choice((f"Do {session_en(rng, full, v)} {day(empty, 'on')} instead.",  # type: ignore[arg-type]
                            f"Swap {day(e['date'])} and {day(e['date_b'])}."))
     if k == "easy":
-        S = session_en(rng, v.session(e), v)
+        S = session_en(rng, v.session(e), v)  # type: ignore[arg-type]  # see the top of the function
         return rng.choice((f"Make {S} an easy run.", f"Turn {S} into an easy run.",
                            f"My legs are tired: {S} should be easy.", f"Downgrade {S} to an easy run.",
                            f"Can {S} be just an easy run?"))
@@ -259,6 +262,7 @@ def km_he(km: float) -> str:
 
 
 def clause_he(rng: random.Random, e: Mapping[str, Any], v: PlanView) -> str:
+    s: Any  # as in clause_en
     k = e["kind"]
     if k == "rest":
         D = date_he(rng, dt.date.fromisoformat(e["date"]), v)
@@ -315,7 +319,9 @@ def request(rng: random.Random, edits: Sequence[Mapping[str, Any]], v: PlanView,
 
 def negative_request(rng: random.Random, kind: str, info: Mapping[str, Any], v: PlanView, lang: str = "en") -> str:
     """info: the session `s`, a date `d`, a week `w`, km `km` as build_dataset picked them for `kind`."""
-    s = info.get("s")
+    s: Any = info.get("s")  # there for the kinds that use it
+    D: Any  # date_he's and week_he's dicts in Hebrew, a str in English
+    W: Any
     if lang == "he":
         if kind in ("longer_long", "longer_run"):
             D = date_he(rng, dt.date.fromisoformat(s["date"]), v)

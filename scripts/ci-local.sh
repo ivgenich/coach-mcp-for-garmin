@@ -28,8 +28,9 @@
 # packages of an image built with HISTORY=1 (tests-history). Both also get the
 # test-only pins (config/requirements-test.txt: coverage, hypothesis); tests-full
 # runs under coverage and fails under the floor in pyproject.toml (coverage data in
-# CI_CACHE). The type check (mypy, strict, the modules in mypy.ini) runs from
-# venv-tools. The Postgres tests
+# CI_CACHE). The type checks (mypy, strict, the modules in mypy.ini; then
+# scripts/ci-checks.py mypy-loose, check_untyped_defs on the rest of ext/, evals/
+# and lab/) run from venv-tools. The Postgres tests
 # need a database: they run only when COACH_TEST_DATABASE_URL is set (CI's
 # Postgres job sets it) and are reported as allowed skips otherwise.
 set -euo pipefail
@@ -166,8 +167,10 @@ lint_steps() {
 	fi
 	if [ -x "$TOOLS/bin/mypy" ]; then
 		step mypy "$TOOLS/bin/mypy"
+		step mypy-loose "$(any_python)" -B scripts/ci-checks.py mypy-loose --mypy "$TOOLS/bin/mypy"
 	else
 		skip mypy "no mypy in the tools venv (run --setup)"
+		skip mypy-loose "no mypy in the tools venv (run --setup)"
 	fi
 }
 

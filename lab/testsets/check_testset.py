@@ -72,6 +72,8 @@ class Checker:
 
     def row_errors(self, row: Dict[str, Any]) -> List[str]:
         errs: List[str] = []
+        score: float | str  # a reward, or "error <text>"
+        alt_score: float | str
         missing = [f for f in FIELDS if f not in row]
         extra = sorted(set(row) - set(FIELDS) - set(OPTIONAL))
         if missing:
@@ -153,7 +155,8 @@ class Checker:
                 row.setdefault("_where", f"{os.path.basename(path)}:{n}")
                 rows.append(row)
         ids = collections.Counter(r.get("id") for r in rows)
-        for dup in sorted(i for i, c in ids.items() if c > 1):
+        # Ids are str (a row without one fails its field check); the Counter's key type says Optional.
+        for dup in sorted(i for i, c in ids.items() if c > 1):  # type: ignore[type-var]
             failures.append(f"id {dup!r} is used {ids[dup]} times")
         for row in rows:
             where = row.pop("_where")

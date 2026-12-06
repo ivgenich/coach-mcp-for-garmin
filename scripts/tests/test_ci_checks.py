@@ -1548,6 +1548,111 @@ class Complexity(unittest.TestCase):
         self.assertNotIn("Traceback", r.stderr)
 
 
+class MypyLoose(unittest.TestCase):
+    """mypy-loose: the complement of mypy.ini's strict list, over ext, evals and lab (tests left out)."""
+
+    def setUp(self):
+        self.cc = load()
+
+    def test_the_strict_list_is_read_from_mypy_ini(self):
+        ini = "[mypy]\npython_version = 3.10\nfiles =\n    ext/a.py,\n    ext/b.py\nstrict = True\n"
+        self.assertEqual(self.cc.mypy_strict_files(ini), ["ext/a.py", "ext/b.py"])
+        self.assertEqual(self.cc.mypy_strict_files("[mypy]\nfiles = ext/a.py, ext/c.py\n"), ["ext/a.py", "ext/c.py"])
+        self.assertEqual(self.cc.mypy_strict_files("[mypy]\nstrict = True\n"), [])
+
+    def test_the_loose_config_takes_mypy_ini_s_python_version(self):
+        config = self.cc.mypy_loose_config("[mypy]\npython_version = 3.11\nfiles = ext/a.py\n")
+        self.assertIn("\npython_version = 3.11\n", config)
+        self.assertIn("\ncheck_untyped_defs = True\n", config)
+        with open(os.path.join(ROOT, "mypy.ini"), encoding="utf-8") as f:
+            self.assertIn("\npython_version = 3.10\n", self.cc.mypy_loose_config(f.read()))
+        with self.assertRaises(ValueError):
+            self.cc.mypy_loose_config("[mypy]\nfiles = ext/a.py\n")
+
+    def test_the_loose_list_is_the_complement_without_tests(self):
+        tracked = ["ext/a.py", "ext/b.py", "ext/test_a.py", "ext/fixtures/x.json", "ext/README.md",
+                   "evals/runner.py", "evals/tests/fakes.py", "evals/tests/test_cases.py", "evals/grading/judge.py",
+                   "lab/reward.py", "lab/test_reward.py", "lab/cloud/common.py", "lab/testsets/check_testset.py",
+                   "scripts/ci-checks.py", "scripts/tests/test_ci_checks.py", "setup.py"]
+        self.assertEqual(self.cc.mypy_loose_files(tracked, ["ext/a.py"]),
+                         ["evals/grading/judge.py", "evals/runner.py", "ext/b.py", "lab/cloud/common.py",
+                          "lab/reward.py", "lab/testsets/check_testset.py"])
+
+    def test_every_ext_module_is_checked_by_exactly_one_pass(self):
+        with open(os.path.join(ROOT, "mypy.ini"), encoding="utf-8") as f:
+            strict = self.cc.mypy_strict_files(f.read())
+        tracked = self.cc.git_files()
+        loose = self.cc.mypy_loose_files(tracked, strict)
+        self.assertFalse(set(strict) & set(loose))
+        for rel in strict:
+            with self.subTest(strict=rel):
+                self.assertIn(rel, tracked)
+        modules = {rel for rel in tracked if rel.startswith("ext/") and rel.endswith(".py")
+                   and not os.path.basename(rel).startswith("test_")}
+        self.assertTrue(modules)
+        self.assertEqual(modules, (set(strict) | set(loose)) & modules)
+
+    def test_ci_and_the_local_run_both_run_the_loose_pass(self):
+        with open(os.path.join(ROOT, ".github", "workflows", "ci.yml"), encoding="utf-8") as f:
+            self.assertRegex(f.read(), r"\n        run: python -B scripts/ci-checks\.py mypy-loose(?: --report)?\n")
+        with open(os.path.join(ROOT, "scripts", "ci-local.sh"), encoding="utf-8") as f:
+            local = f.read()
+        self.assertEqual(local.count("-B scripts/ci-checks.py mypy-loose"), 1)
+        self.assertIn('skip mypy-loose "no mypy in the tools venv (run --setup)"', local)
+
+    def run_with(self, mypy, *extra):
+        return subprocess.run([shutil.which("python3") or "python3", "-B", os.path.join(ROOT, "scripts", "ci-checks.py"),
+                               "mypy-loose", "--mypy", mypy, *extra], capture_output=True, text=True,
+                              env=dict(os.environ, MYPY=""))
+
+    def stub(self, body):
+        tmp = tempfile.mkdtemp(prefix="ci-checks-mypy-")
+        self.addCleanup(shutil.rmtree, tmp)
+        path = os.path.join(tmp, "mypy")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("#!/bin/sh\n" + body)
+        os.chmod(path, 0o755)
+        return path
+
+    def test_without_mypy_the_command_fails_and_says_so(self):
+        r = self.run_with(os.path.join(ROOT, "no-such-mypy"))
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("mypy-loose: FAIL", r.stdout)
+        self.assertNotIn("Traceback", r.stderr)
+
+    @unittest.skipIf(os.name == "nt", "a /bin/sh stub")
+    def test_an_error_fails_and_report_mode_only_prints_it(self):
+        mypy = self.stub('echo "ext/x.py:1: error: Bad  [misc]"; echo "Found 1 error in 1 file"; exit 1\n')
+        r = self.run_with(mypy)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("ext/x.py:1: error: Bad  [misc]", r.stdout)
+        self.assertIn("mypy-loose: FAIL", r.stdout)
+        r = self.run_with(mypy, "--report")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("mypy-loose: PASS", r.stdout)
+
+    @unittest.skipIf(os.name == "nt", "a /bin/sh stub")
+    def test_the_stub_gets_the_loose_config_and_the_files(self):
+        # The stub answers in mypy's note format, which the command prints.
+        mypy = self.stub('[ "$1" = --config-file ] && grep -qx "check_untyped_defs = True" "$2" '
+                         '&& grep -qx "no_site_packages = True" "$2" && echo "x.py:1: note: LOOSE CONFIG"\n'
+                         'shift 2; for f in "$@"; do echo "x.py:1: note: FILE $f"; done; exit 0\n')
+        r = self.run_with(mypy)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("note: LOOSE CONFIG", r.stdout)
+        self.assertIn("note: FILE ext/launch.py\n", r.stdout)
+        self.assertIn("note: FILE evals/runner.py\n", r.stdout)
+        self.assertNotIn("note: FILE ext/plan_engine.py\n", r.stdout)  # strict
+        self.assertNotIn("note: FILE ext/test_", r.stdout)
+        self.assertIn("mypy-loose: PASS", r.stdout)
+
+    @unittest.skipIf(os.name == "nt", "a /bin/sh stub")
+    def test_a_crash_is_no_pass(self):
+        r = self.run_with(self.stub('echo "mypy: can\'t read file" >&2; exit 2\n'))
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("mypy did not answer as expected", r.stdout)
+
+
 def grype_match(vid, severity="High", state="fixed", versions=("2.0",), related=(), name="pkg", version="1.0",
                 kind="deb"):
     return {"vulnerability": {"id": vid, "severity": severity, "fix": {"state": state, "versions": list(versions)}},
