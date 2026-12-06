@@ -30,6 +30,17 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - `log_feedback` takes a `date` (yesterday or today) for a session that is not the plan's own, such as a coach's
   TrainingPeaks workout: effort and pain are stored by day with no plan needed (migration 005, kept 392 days,
   `clear` removes one day), and `get_weekly_status` shows the week's as `feedback_by_date`.
+- Coach Project: a "Note for my coach" section. On request Claude drafts a weekly note for the athlete to read
+  and send to a human coach: English, under 120 words, the week's numbers only as `get_weekly_status` and
+  `compare_periods` return them, what the athlete said about pain or illness in their own words and marked as
+  theirs, no diagnosis and no change to the sessions, and the last line "Drafted with Claude". It needs no
+  server plan. "My details" gains a COACH line; with a coach named there, Claude offers the note at the end of
+  a week in review.
+- Coach Project: a privacy and memory step. The recipe's README, checked on 2026-12-06 and linked to the help
+  articles, says to turn model training off, leave "Include sensitive topics in memory" off, and turn off "Use
+  account memory" for the Project (claude.ai has no switch that turns memory off for a whole Project; a chat can
+  start with memory off). A "Memory and tone" section tells Claude to keep only preferences in memory, never
+  health numbers, symptoms, pain or injuries, and gives a "data only" answer on request.
 
 ### Changed
 
@@ -49,6 +60,23 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - Daily status rules version 4 (old: 3): pain of 4 or more, or sharp pain, logged by date for yesterday or
   today caps `get_daily_status`'s recommendation as plan-session pain does, with or without a plan; `pain_cap`
   gains `source` (`plan_session` or `logged_by_date`). Without such a record every answer is v3's.
+- Coach Project: a "Today's level" section. A value whose rule `get_daily_status` lists in `in_range` is within
+  range, so Claude does not call it low or suggest changing today's or tomorrow's session because of it, or of
+  any value no flag names; asked about a value, it explains the number and its rule but never re-decides; on
+  pushback it restates the level and recommendation once and points to logging pain or to the coach, but a
+  red-flag symptom still comes first (the
+  1.2.4 baselines' judge, not yet calibrated, found 21 of 48 answers re-deciding). "Should I go hard today?"
+  goes to `get_daily_status` first, as the server instructions say, with readiness and Body Battery only for
+  detail. Paste the new `instructions.md` into your Project.
+- Coach Project: one "After a session" section for every session the athlete did (a coach's TrainingPeaks
+  workout, another calendar workout, an unplanned one, or a server-plan session), where the plan-only feedback
+  question was. Claude asks once for effort and pain (also in a morning check-in after a session yesterday) and
+  stores only the numbers given with `log_feedback`: a plan session by its key, any other by `date` (the new
+  argument; on a server without it Claude says only plan sessions can be stored). Words get one question with
+  the scale, never a guessed number; fields Claude had to work out are read back before storing; the stored
+  values are repeated in one line with an offer to correct them; `pain_cap` is reported for any recent session.
+  In the weekly plan review, on pushback Claude says once what declining a change means, then does what the
+  athlete decides and never accepts or drops a change on its own.
 
 ### Fixed
 

@@ -5,7 +5,7 @@
 What a release means for you, the athlete and the owner of the server. Every change, with the
 numbers, is in [CHANGELOG.md](../CHANGELOG.md).
 
-### 1.2.5
+### 1.2.5 (not released yet)
 
 **Changed**
 
@@ -16,6 +16,18 @@ numbers, is in [CHANGELOG.md](../CHANGELOG.md).
   still on the calendar. `pain_cap` gains `source` (`plan_session` or `logged_by_date`), and its
   advice names no plan session. Flags and levels never change, and without such a record every
   answer is as before ([Rules version 4](daily-status.md#rules-version-4)).
+
+**What to do after the update**
+
+- Paste the new [instructions.md](../recipes/coach-project/instructions.md) into your coach
+  Project, with your "My details" lines and the new COACH line: on a day whose checks find
+  nothing, Claude keeps to the server's level and recommendation instead of adding its own
+  advice; after any session, your coach's too, it asks for your effort and pain and stores only
+  the numbers you give; and on request it drafts a weekly note for your coach. A Project keeps
+  the old text until you do.
+- Once, on claude.ai: the [privacy and memory](../recipes/coach-project/README.md#privacy-and-memory)
+  settings, so your chats are not used for model training and health details stay out of
+  Claude's memory.
 
 ### 1.2.4: comparing two periods, red flags, and plan rules version 7
 

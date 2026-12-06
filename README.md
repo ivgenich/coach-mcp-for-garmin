@@ -135,7 +135,8 @@ server, with their own Garmin login or key and their own owner secret.
   sign, the tool descriptions and the coach Project tell it to give no training advice for the day
   and to send you to a doctor: an instruction to the model, not a guarantee.
 - **What leaves your server.** Your AI client receives the data you ask about and sends it to its
-  provider, for example Anthropic for Claude, under that provider's terms and your settings. Your
+  provider, for example Anthropic for Claude, under that provider's terms and your settings
+  ([the coach Project's privacy step](recipes/coach-project/README.md#privacy-and-memory)). Your
   host carries the traffic. The server itself calls only Garmin. It sends no telemetry by
   default; optional tracing never sends health values, and optional history search downloads its
   embedding model's public files from huggingface.co and runs the model on your server
