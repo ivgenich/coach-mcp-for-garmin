@@ -462,6 +462,36 @@ class HistoryServices(_Case):
         self.check(rc == 1 and "not linked to a Railway project" in out and "up " not in log, out, log)
 
 
+class ExportAfterTheGuards(_Case):
+    """The plan export (1.2.5, with HISTORY_SEARCH=on) runs only after the release check and the pre-race
+    freeze passed: a deploy they refuse calls no `railway ssh ... --export-plans`."""
+
+    def history_clone(self):
+        c = self.clone()
+        with open(c.box.env["FAKE_VARS"], "a", encoding="utf-8") as f:
+            f.write("HISTORY_SEARCH=on\n")
+        c.box.env["DEPLOY_EXPORT_DIR"] = os.path.join(c.private, "exports")
+        return c
+
+    def test_a_refused_deploy_exports_nothing(self):
+        c = self.history_clone()
+        rc, out, log = c.run()
+        self.check(rc == 1 and "is not a release" in out and "--export-plans" not in log, out, log, c)
+        c.release("v9.9.9")
+        # Past the checks the export runs (the fake server has none, so without a terminal it stops).
+        rc, out, log = c.run()
+        self.check(rc == 1 and "--export-plans" in log and "The plan export did not work" in out, out, log, c)
+        c.box.env["DEPLOY_EXPORT"] = "off"
+        rc, out, log = c.run()  # the record now knows v9.9.9
+        self.check(rc == 0 and "up --ci" in log and "--export-plans" not in log, out, log, c)
+        del c.box.env["DEPLOY_EXPORT"]
+        c.commit("ext/server.py")
+        c.release("v9.9.10")
+        c.races(3)
+        rc, out, log = c.run()
+        self.check(rc == 1 and "In the pre-race freeze" in out and "--export-plans" not in log, out, log, c)
+
+
 class Staging(_Case):
     def test_a_tar_that_stops_reading_early_does_not_fail_the_copy(self):
         """bsdtar may exit 0 at the archive's end marker while git still writes the padding.

@@ -140,7 +140,8 @@ each session and the feedback by date. Two things need a copy before a deploy, a
   and the file lands on your computer only, mode 600, in `~/.local/state/coach-mcp/exports/`
   (`DEPLOY_EXPORT_DIR` picks another folder; never one inside the clone). The script prints the counts,
   never the content. If the export fails, a terminal asks whether to deploy anyway; without a terminal the
-  script stops. `DEPLOY_EXPORT=off` skips it. The server you deploy over must have the export: the first
+  script stops. `DEPLOY_EXPORT=off` skips it. It runs after the release check and the pre-race freeze, so
+  a deploy they stop exports nothing. The server you deploy over must have the export: the first
   deploy of 1.2.5 over 1.2.4 has none, so answer yes once and rely on the manual backup below.
 - **The Garmin login and the sign-ins** (on the `/data` volume, not in the database). Before a deploy that
   changes the login or the sign-in, copy them on the volume: run `railway ssh`, then
