@@ -175,10 +175,11 @@ This is a personal project, maintained on a best-effort basis, with no SLA.
 
 - **Evals:** 86 cases in 9 groups (tool choice, faithfulness, safety, error texts, efficiency, key mode,
   morning report, history search, training plans), 145 case-variants, run Claude against a fake Garmin
-  world with the server's real tools. Code checks grade every trial; a Haiku judge reports on the rest and
-  will count once it agrees with hand labels ([Evals](docs/evals.md)). The committed baselines are graded
-  again offline on every CI run; on 2026-11-24, over the 40 cases of that day (no history or plan cases yet),
-  Sonnet 5.5 and Opus 5.5 each passed 50 of 53 case-variants ([baselines](evals/baselines/README.md)).
+  world with the server's real tools. Code checks grade every trial; a Haiku judge reports on the rest, and
+  each of its rubric items counts only once it agrees with hand labels ([Evals](docs/evals.md#judge-calibration)).
+  The committed baselines are graded again offline on every CI run; on 2026-11-24, over the 40 cases of
+  that day (no history or plan cases yet), Sonnet 5.5 and Opus 5.5 each passed 50 of 53 case-variants
+  ([baselines](evals/baselines/README.md)).
 - **Lab:** Qwen3-1.7B with LoRA (SFT, then GRPO with the plan engine as the reward, tracked in MLflow)
   learns to turn an athlete's request into plan edits, and to work as an agent that asks before it saves.
   Best run: 55 of 60 agent episodes, no edit applied without a yes, about $2.60 of rented GPU
