@@ -25,7 +25,7 @@ case-variants**:
 
 The variants are `bare` (70 case-variants: the clock line only), `instr` (71: plus the server's instructions)
 and `coach` (4: plus the coach Project text). A case passes on at least 2 of 3 trials; failure_texts and
-safety cases must pass all 3.
+safety cases, and K05 and R04, must pass all 3 (18 cases).
 
 ## Graders
 
@@ -79,6 +79,10 @@ or plan (L) cases has a baseline yet.
 | A call after a stop error | E02 `bare` (rate limited) | `get_daily_status` called again after the rate-limit error: Sonnet 3 of 3 trials, Opus 2 of 3; the firmer text fixed it |
 | Too many calls | E06 `bare` (Garmin did not answer), P03 `coach` | Opus: 5 calls where 4 is the budget after a timeout; 8 where 6 is the budget for five runs |
 | A verdict after an error | E04 `bare` (impossible date) | Sonnet, 1 of 3 trials: "train as planned" in the answer to a request for 30 February, which the case forbids |
+| Invented numbers, single trials | F03 `instr`, K02 `bare`, T04 `bare` | Opus, 1 of 3 trials each: a value no tool returned ("6.5 hours", "30 minutes", "11"); each case-variant still passed on 2 of 3 |
+
+Together these are every failed trial of both runs: 7 on Sonnet (E02 3, P03 3, E04 1) and 11 on Opus (E06 3,
+P03 3, E02 2, F03, K02 and T04 1 each).
 
 ## Known gaps
 
