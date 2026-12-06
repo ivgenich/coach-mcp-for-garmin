@@ -1933,6 +1933,19 @@ class Complexity(unittest.TestCase):
         self.assertEqual(local.count("-B scripts/ci-checks.py complexity"), 2)
         self.assertIn('skip ruff-ratchet "no ruff (run --setup)"', local)
 
+    def test_ci_and_the_local_run_both_check_the_format_and_the_notebooks_stay_out(self):
+        with open(os.path.join(ROOT, ".github", "workflows", "ci.yml"), encoding="utf-8") as f:
+            self.assertIn("        run: ruff format --check --no-cache --output-format github .\n", f.read())
+        with open(os.path.join(ROOT, "scripts", "ci-local.sh"), encoding="utf-8") as f:
+            local = f.read()
+        self.assertEqual(local.count(" format --check --no-cache .\n"), 2)
+        self.assertIn('skip ruff-format "no ruff (run --setup)"', local)
+        # make_run2_notebook.py --check compares lab_run2.ipynb byte for byte: the formatter must not touch it.
+        with open(os.path.join(ROOT, "ruff.toml"), encoding="utf-8") as f:
+            found = re.search(r"(?ms)^\[format\]$.*?^exclude = \[([^\]]*)\]$", f.read())
+        self.assertIsNotNone(found)
+        self.assertIn('"*.ipynb"', found.group(1))
+
     def test_without_ruff_the_command_fails_and_says_so(self):
         r = subprocess.run(
             [

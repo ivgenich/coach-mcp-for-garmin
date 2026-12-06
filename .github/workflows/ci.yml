@@ -283,6 +283,8 @@ jobs:
           echo "$RUNNER_TEMP/bin" >>"$GITHUB_PATH"
       - name: ruff
         run: ruff check --no-cache --output-format github .
+      - name: ruff format (ruff.toml's [format]; `ruff format .` fixes a file it names)
+        run: ruff format --check --no-cache --output-format github .
       - name: ruff, each file ruff.toml lets over its size limits against its own recorded size and the ceiling
         run: python -B scripts/ci-checks.py complexity
       - name: mypy, strict, on the modules mypy.ini lists

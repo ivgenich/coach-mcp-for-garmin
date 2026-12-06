@@ -50,6 +50,7 @@ Python 3.10 or newer. Run only what your change needs:
   touches, then ruff and mypy (the strict modules of `mypy.ini`, then `scripts/ci-checks.py mypy-loose`
   on the rest of `ext/`, `evals/` and `lab/`). Also `python3 -B scripts/ci-checks.py complexity` when
   you change Python code.
+- After a Python change: `ruff format` on the changed files (the pinned ruff; CI runs `ruff format --check .`).
 - When plan code changes: the Hypothesis modules `ext/tests/test_properties_plan_*.py` at their default
   number of examples.
 - The golden plans `ext/tests/fixtures/plan/g*.json` (their `content_hash`) change only on purpose, in a

@@ -53,6 +53,7 @@ is not the full set: a test that reaches your change only through another module
   `python3 -B scripts/ci-checks.py complexity` (no file that `ruff.toml` lets over the size limits grows
   past its own recorded size, `ruff-ratchet.json`, and no function there past the repository's ceiling,
   `SIZE_CEILING` in that script). Shell scripts pass `shellcheck`.
+- Layout: `ruff format .` with the ruff `.github/ci-requirements.txt` pins; CI runs `ruff format --check`.
 - Types: `mypy` passes (strict, on the modules `mypy.ini` lists in `files`), and so does
   `python3 -B scripts/ci-checks.py mypy-loose` (`check_untyped_defs` on every other module of `ext/`,
   `evals/` and `lab/`, tests left out). A new module is checked by one of the two; add it to `mypy.ini`

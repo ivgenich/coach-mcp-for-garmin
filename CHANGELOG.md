@@ -8,6 +8,14 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+### Changed
+
+- The Python code is laid out by `ruff format` (ruff.toml's new `[format]`: line length 120; the lab
+  notebooks and Markdown left out). No behaviour changes: every file's syntax tree is the same but for
+  whitespace in 15 docstrings that nothing reads, and the tool list and server instructions are the same
+  byte for byte. CI's lint job and `scripts/ci-local.sh` run `ruff format --check`; docs/maintenance.md
+  says how to skip the pass in `git blame`.
+
 ## [1.2.4] - 2026-12-06
 
 A read-only tool, `compare_periods`, that adds up two periods of training on the server so Claude quotes its

@@ -407,6 +407,18 @@ commit abc1234" in a doc or a comment); name the release, or describe the change
 `scripts/release-check.py` (R13) fails when a tracked file names a commit that git knows here and
 that is not in the release commit's history.
 
+The same goes for a format pass. 1.2.5 ran `ruff format` over every Python file; on `main` that is
+part of the "Release 1.2.5" commit, together with the rest of 1.2.5, so there is no commit of its own
+to name. Skip it in `git blame` by a name that lasts instead:
+
+- On `main`: `git blame --ignore-rev v1.2.5 -- <file>` skips the whole 1.2.5 release commit (the
+  format pass and every other 1.2.5 change); `git blame v1.2.4 -- <file>` shows the file before it.
+- On a release branch, before the squash, a format pass is one commit whose message starts with
+  `Format pass:` and holds only `ruff format`'s output. Skip every such commit by that message:
+  `git blame --ignore-revs-file <(git log --format=%H --grep='^Format pass:') -- <file>` (bash or zsh).
+
+A later pass, after a ruff update that changes the layout, is again such a commit.
+
 Two GitHub account settings (Settings, Emails) back this up: **Keep my email addresses private**
 (GitHub then uses the noreply address for what it commits on your behalf) and **Block command line
 pushes that expose my email** (a push whose commits carry your private address is refused).

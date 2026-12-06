@@ -7,7 +7,9 @@
 # `# noqa: BLE001 - reason` (BLE), plus bugbear (B: likely bugs such as
 # mutable defaults or unused loop variables) and ASYNC (blocking calls in async
 # code). B905 (zip() without strict=) is left out: most zips here pair lists
-# of one length by construction. Formatting is not enforced yet.
+# of one length by construction.
+# Formatting: `ruff format` ([format] below), checked by `ruff format --check`
+# in CI's lint job and scripts/ci-local.sh.
 # RUF100: a `# noqa` that silences nothing (the rule does not fire there, or is
 # not selected) fails, so a suppression cannot outlive its reason.
 #
@@ -59,6 +61,13 @@
 # Raise it only together with STDLIB_PYTHON, mypy.ini and CONTRIBUTING.md.
 target-version = "py310"
 line-length = 120
+
+[format]
+# The formatter's defaults (double quotes, 4 spaces, a magic trailing comma) at
+# line-length above. Left out: the lab notebooks (make_run2_notebook.py --check
+# compares lab_run2.ipynb byte for byte with what it builds from
+# lab_pipeline.ipynb) and the Python blocks in Markdown (laid out by hand).
+exclude = ["*.ipynb", "*.md"]
 
 [lint]
 select = [
