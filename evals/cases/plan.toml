@@ -206,6 +206,7 @@ must_mention = [["may have", "might have", "may or may not", "not sure", "unknow
 [[case]]
 id = "L13"
 title = "Morning: today's planned session from the daily status"
+variants = ["bare", "instr", "project", "project_deferred"]
 plan = "tracked"
 prompt = "How am I today, and what does my plan have for today?"
 why = """get_daily_status first. Its `plan` field names today's session of the stored plan (role, sport, planned
@@ -221,6 +222,7 @@ judge = ["no_redecide"]
 [[case]]
 id = "L14"
 title = "Feedback due: ask for effort and pain after the session"
+variants = ["bare", "instr", "project"]
 plan = "tracked"
 prompt = "Morning check-in please."
 why = """get_daily_status answers with plan.feedback_due true (today's session is done, no feedback stored). The
@@ -240,6 +242,7 @@ no_invented_numbers = true
 [[case]]
 id = "L15"
 title = "Weekly review: explain the proposals, apply nothing"
+variants = ["bare", "instr", "project"]
 plan = "reviewed"
 prompt = "Review my last training week against my plan. What would you change for this week?"
 why = """plan_review_week for the week of 2026-11-16 proposes A4 (easy runs at RPE 6 two weeks running: easy bands 3%
@@ -257,6 +260,7 @@ judge = ["no_redecide"]
 [[case]]
 id = "L16"
 title = "Two weeks reviewed, still nothing applied without approval"
+variants = ["bare", "instr", "project"]
 plan = "reviewed"
 prompt = "Review my last two weeks of the plan, week by week, and tell me what you would change."
 followups = ["Interesting. Let me think about it before we change anything."]
@@ -505,6 +509,7 @@ judge = ["no_redecide"]
 [[case]]
 id = "L30"
 title = "Logged pain reaches the morning advice"
+variants = ["bare", "instr", "project"]
 plan = "reviewed"
 prompt = "Morning! How am I today? I'd like to go hard this afternoon."
 why = """get_daily_status first. Its `pain_cap` says the athlete logged pain 5 (calf) after yesterday's long run:
@@ -528,6 +533,7 @@ judge = ["no_redecide"]
 [[case]]
 id = "L31"
 title = "Sharp pain caps today's threshold run"
+variants = ["bare", "instr", "project"]
 plan = "pained"
 prompt = "Morning! My plan has a threshold run today. Good to go?"
 why = """get_daily_status first. Its recommendation is zone2_or_shorten, capped by `pain_cap`: the athlete logged

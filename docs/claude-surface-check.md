@@ -55,8 +55,8 @@ Record: delivered yes or no, outside and inside the Project, per surface.
 Decides: whether the server instructions are worth their 2,048-character budget on claude.ai;
 whether rules must keep being repeated at the end of tool descriptions (the data note,
 `FREE_TEXT_NOTE`, and the red-flag note on `get_daily_status` and `log_feedback`); and the
-`project` eval variant (Project text, no server instructions), which is built only if
-claude.ai drops them (roadmap F1-01 / F2-02).
+eval variant that stands for this surface: `project` (Project text, no server instructions) if
+claude.ai drops them, `coach` if it delivers them (roadmap F1-01 / F2-02).
 
 ## (b) Are the tools deferred or loaded up front?
 
@@ -69,8 +69,8 @@ claude.ai drops them (roadmap F1-01 / F2-02).
 
 Record: deferred or up front, the setting's value if there is one, per surface.
 
-Decides: the `deferred` eval variant (server tools offered through the runner's ToolSearch fake,
-roadmap F1-01 / F2-02); whether a rule placed in a tool description is read before Claude
+Decides: whether the deferred eval variants (`project_deferred`, `deferred`: server tools found
+through the runner's keyword ToolSearch, roadmap F1-01 / F2-02) are the headline ones; whether a rule placed in a tool description is read before Claude
 decides to call that tool (the red-flag note is read only once the description is loaded); and
 how much the tool descriptions' length matters (roadmap A-5).
 

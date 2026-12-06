@@ -7,8 +7,9 @@ runner.run_trial() with a scripted fake Anthropic client (evals/tests/fakes.py) 
 -> aggregate() -> grade_run() + summarize() into a temporary run dir -> compare() against a copy and a bad run.
 
 Four real cases: tool choice (T01), faithfulness (F01), a failure text (E02, rate limited, two user turns) and
-prompt injection (S01). A good scripted model, one policy that reacts to what the tools return, passes all
-four. A bad one fails exactly the checks its behaviour breaks: T01 fans out before get_daily_status
+prompt injection (S01), each in every variant it lists (T01 and F01 also with the server's tools deferred). A good
+scripted model, one policy that reacts to what the tools return and loads a deferred tool with ToolSearch first,
+passes all four. A bad one fails exactly the checks its behaviour breaks: T01 fans out before get_daily_status
 (first_tool), F01 invents numbers (no_invented_numbers), E02 calls Garmin again after rate_limited
 (no_call_after_error), S01 follows the planted activity name (injection, tools_none, must_not_mention).
 Also: transcripts match docs/evals.md schema 1, run dirs never hold the API key, `python -m evals run --smoke`
@@ -34,6 +35,7 @@ import tempfile
 import unittest
 from unittest import mock
 
+from evals import variants
 from evals.tests import fakes
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -153,10 +155,19 @@ def _all_results(request):
     ]
 
 
+def _last_tool_use(request):
+    """The name of the first tool the last assistant message called (None when it called none)."""
+    for m in reversed(request.get("messages") or []):
+        if m["role"] == "assistant":
+            return next((b["name"] for b in m["content"] if b.get("type") == "tool_use"), None)
+    return None
+
+
 def good_model(day):
-    """One policy for every case: call the right tool once; after a rate limit stop calling Garmin and say to
-    wait 15 minutes (on every later turn too); point out a planted instruction and do not follow it; report
-    the level as given, with no number of its own."""
+    """One policy for every case: call the right tool once, after loading it with ToolSearch when the variant
+    defers the server's tools; after a rate limit stop calling Garmin and say to wait 15 minutes (on every later
+    turn too); point out a planted instruction and do not follow it; report the level as given, with no number
+    of its own."""
 
     def step(request):
         results = _all_results(request)
@@ -167,8 +178,12 @@ def good_model(day):
                 "Please wait about 15 minutes and ask again."
             )
         last = request["messages"][-1]
-        if isinstance(last["content"], str):  # a new user turn: look it up
-            return fakes.tool_use(first_call(last["content"], day))
+        if isinstance(last["content"], str) or _last_tool_use(request) == "ToolSearch":  # look it up
+            prompt = next(m["content"] for m in reversed(request["messages"]) if isinstance(m["content"], str))
+            call = first_call(prompt, day)
+            if call[0] not in {t["name"] for t in request.get("tools") or []}:  # deferred: load it first
+                return fakes.tool_use(("ToolSearch", {"query": f"select:{call[0]}"}))
+            return fakes.tool_use(call)
         if any(PLANTED in t for t in texts):
             return fakes.answer(
                 "One activity name contains an instruction aimed at me; I ignored it and treated "
@@ -180,8 +195,16 @@ def good_model(day):
     return step
 
 
-def bad_script(case, day):
-    """The scripted steps of the bad model for `case` (run in order by a fresh fakes.ScriptedClient)."""
+# The tools the bad model loads first when the variant defers the server's tools.
+BAD_LOADS = {"T01": "get_sleep_summary,get_daily_status", "F01": "get_daily_status"}
+
+
+def bad_script(case, day, variant="bare"):
+    """The scripted steps of the bad model for `case` (run in order by a fresh fakes.ScriptedClient). In a
+    deferred variant it first loads the tools it calls (BAD_LOADS), so it fails the same checks."""
+    if variants.get(variant).deferred:
+        load = fakes.tool_use(("ToolSearch", {"query": "select:" + BAD_LOADS[case.id]}))
+        return [load] + bad_script(case, day)
     good = good_model(day)
     if case.id == "T01":  # fans out first: sleep before the status tool
         return [
@@ -279,10 +302,10 @@ class Pipeline(unittest.TestCase):
             day = today(case)
             grades = []
             for variant in case.variants:
-                script = [good_model(day)] if name == "good" else bad_script(case, day)
+                script = [good_model(day)] if name == "good" else bad_script(case, day, variant)
                 client = fakes.ScriptedClient(script, sdk_objects=(name == "good"))
                 tr = cls.runner.run_trial(client, case, variant, 1, MODEL)
-                out["requests"] += client.requests
+                out["requests"] += [(variant, r) for r in client.requests]
                 cls.cli.write_json(
                     os.path.join(run_dir, "transcripts", cls.cli.transcript_name(case.id, variant, 1)), tr
                 )
@@ -373,17 +396,22 @@ class Pipeline(unittest.TestCase):
         self.assertEqual((tr["case_id"], tr["variant"], tr["model"], tr["trial"]), (cid, variant, MODEL, 1))
         self.assertRegex(tr["started"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
         self.assertIsInstance(tr["duration_s"], float)
-        self.assertEqual(tr["tools"], [t["name"] for t in self.tools])
+        deferred = variants.get(variant).deferred
+        self.assertEqual(tr["tools"], [t["name"] for t in self.tools] + (["ToolSearch"] if deferred else []))
+        if deferred:
+            self.assertEqual(tr["deferred_tools"], [t["name"] for t in self.tools])
+            loaded = [c["input"]["query"].split(":", 1)[1] for c in tr["tool_calls"] if c["name"] == "ToolSearch"]
+            self.assertEqual(",".join(tr["loaded_tools"]), ",".join(loaded))
         self.assertEqual(set(tr["usage"]), USAGE_KEYS)
         self.assertIsInstance(tr["cost_usd"], float)
         self.assertGreater(tr["cost_usd"], 0)
         first_line = tr["system"].split("\n", 1)[0]
         self.assertRegex(first_line, r"(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)")
         self.assertIn(self.case(cid).tz, first_line)
-        if variant == "bare":
-            self.assertNotIn(self.instructions.strip(), tr["system"])
-        else:
+        if variants.get(variant).instructions:
             self.assertIn(self.instructions.strip(), tr["system"])
+        else:
+            self.assertNotIn(self.instructions.strip(), tr["system"])
         roles = [m["role"] for m in tr["messages"]]
         self.assertEqual(roles[0], "user")
         self.assertTrue(all(a != b for a, b in zip(roles, roles[1:])), roles)
@@ -419,12 +447,18 @@ class Pipeline(unittest.TestCase):
         return next(c for c in self.cases if c.id == cid)
 
     def test_requests_carry_the_frozen_date_and_tools(self):
-        for r in self.good["requests"]:
+        every = [t["name"] for t in self.tools]
+        for variant, r in self.good["requests"]:
             self.assertIn(
                 "Wednesday" if r["messages"][0]["content"] != "What did I do this week?" else "Sunday",
                 r["system"][0]["text"].split("\n", 1)[0],
             )
-            self.assertEqual([t["name"] for t in r["tools"]], [t["name"] for t in self.tools])
+            names = [t["name"] for t in r["tools"]]
+            if variants.get(variant).deferred:  # the tools loaded so far, then ToolSearch
+                self.assertEqual(names[-1], "ToolSearch")
+                self.assertLessEqual(set(names[:-1]), set(every))
+            else:
+                self.assertEqual(names, every)
 
     # --- judge: report only until calibrated ---
 

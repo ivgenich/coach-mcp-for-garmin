@@ -8,6 +8,13 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+### Added
+
+- Eval setups that match claude.ai: the `project` variant (the coach Project text, no server instructions),
+  and `project_deferred` and `deferred`, where the server's tools are found with a keyword `ToolSearch`
+  before they can be called; 38 more case-variants. `--project-file` runs another Project text, from a file
+  or a git ref, in the same checkout, for an A/B of a text change ([Evals](docs/evals.md)).
+
 ## [1.2.4] - 2026-12-06
 
 A read-only tool, `compare_periods`, that adds up two periods of training on the server so Claude quotes its

@@ -14,12 +14,19 @@ Thinking is adaptive (the only mode Claude Opus 5.5 accepts); effort is set
 explicitly because its default differs between models. Full assistant content,
 thinking blocks included, goes back unchanged every turn.
 
+Variants (evals/variants.py): the system prompt is the clock line plus the server's instructions and the coach
+Project text as the variant says (build_system). A deferred variant (project_deferred, deferred) offers no server
+tool up front: the system prompt ends with their names, and ToolSearch loads a tool's definition into the next
+requests' tool list (ClientTools.defer). A call to a tool that is not loaded yet runs nothing: it answers an
+error and is recorded with "not_loaded": true.
+
 Client-side tools: a case may name extra_tools (ArtifactData, ToolSearch) that the
 morning-report recipe uses. The runner fakes them (ClientTools): an in-memory
 ArtifactData database with versions, if_version pins and a log of every operation, and
-a ToolSearch that loads ArtifactData's schema (with ToolSearch present, ArtifactData is
-deferred: offered only after a search names it, as in a routine). Their calls are in
-tool_calls like any other; the database's final state is the transcript's "db".
+a ToolSearch (evals/tool_search.py: select: or a keyword search) that loads ArtifactData's schema (with
+ToolSearch present, ArtifactData is deferred: offered only after a search names it, as in a routine) and, in a
+deferred variant, the server's tools. Their calls are in tool_calls like any other; the database's final state
+is the transcript's "db".
 
 History search: a case's history fixture (Case.history, evals/harness/history.py) goes to
 start_server(history=...) when it is not "off"; other cases call start_server as before. The
@@ -39,14 +46,16 @@ import time
 from datetime import datetime, timezone
 
 from evals import cost as cost_mod
+from evals import tool_search
 from evals import tracing
+from evals import variants as variants_mod
 
 SCHEMA = 1
 MAX_TURNS = 8
 MAX_TOKENS = 16000
 DEFAULT_MODEL = "claude-sonnet-5-5"  # Opus 5.5 costs about twice as much: --model
 DEFAULT_EFFORT = "medium"
-VARIANTS = ("bare", "instr", "coach")
+VARIANTS = variants_mod.NAMES
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 COACH_PROMPT = os.path.join("recipes", "coach-project", "instructions.md")
 
@@ -61,16 +70,19 @@ def read_coach_prompt(root: str = ROOT) -> str:
         return f.read().strip()
 
 
-def build_system(variant: str, clock: str, instructions: str, coach: str | None = None) -> str:
-    """System prompt of a variant: bare = the clock line (evals.harness.clock_line: the frozen date, weekday,
-    time and time zone); instr = + server instructions; coach = + coach prompt."""
-    if variant not in VARIANTS:
-        raise ValueError(f"unknown variant {variant!r}; known: {', '.join(VARIANTS)}")
+def build_system(variant: str, clock: str, instructions: str, coach: str | None = None, deferred=()) -> str:
+    """System prompt of a variant (evals/variants.py): the clock line (evals.harness.clock_line: the frozen date,
+    weekday, time and time zone); then the server instructions (instr, coach); then the coach Project text
+    (coach, project, project_deferred: `coach`, else the working tree's); then, in a deferred variant, the names of
+    the deferred server tools (`deferred`) and how to load them. bare is the clock line only."""
+    v = variants_mod.get(variant)
     parts = [clock]
-    if variant in ("instr", "coach"):
+    if v.instructions:
         parts.append(instructions.strip())
-    if variant == "coach":
+    if v.project:
         parts.append(coach if coach is not None else read_coach_prompt())
+    if v.deferred and deferred:
+        parts.append(variants_mod.deferred_note(deferred))
     return "\n\n".join(p for p in parts if p)
 
 
@@ -194,6 +206,10 @@ class ClientTools:
     case's report_url is refused (is_error), as is a write to an existing document
     without if_version or with a stale one. A missing document reads as an error naming
     it (is_error true).
+
+    defer(server_tools) puts the server's tools behind ToolSearch too (a deferred variant): server_definitions()
+    lists the ones loaded so far, in load order; a call to one not loaded is refused here (handles() is true for
+    it), a loaded one goes to the server.
     """
 
     def __init__(self, names=(), url: str | None = None, seed=()):
@@ -208,12 +224,33 @@ class ClientTools:
         for doc in seed:
             self.docs[f"{doc['collection']}/{doc['doc_id']}"] = {"data": copy.deepcopy(doc["data"]), "version": 1}
         self.seeded = copy.deepcopy(self.docs)
+        self.deferred: dict[str, dict] = {}  # deferred server tools by name, in the server's order
+        self.server_loaded: list[str] = []  # the deferred server tools ToolSearch loaded, in load order
+
+    def defer(self, server_tools: list[dict]) -> None:
+        """Withhold these server tools ({"name", "description", "input_schema"}): ToolSearch loads them."""
+        if "ToolSearch" not in self.names:
+            raise ValueError("deferred server tools need ToolSearch")
+        self.deferred = {
+            t["name"]: {"name": t["name"], "description": t.get("description") or "", "input_schema": t["input_schema"]}
+            for t in server_tools
+        }
 
     def definitions(self) -> list[dict]:
         return [copy.deepcopy(CLIENT_TOOLS[n]) for n in self.names if n in self.loaded]
 
+    def server_definitions(self) -> list[dict]:
+        """The deferred server tools loaded so far, in load order (their definitions as MCP lists them)."""
+        return [copy.deepcopy(self.deferred[n]) for n in self.server_loaded]
+
+    def not_loaded(self, name: str) -> bool:
+        """True for a client tool or a deferred server tool that ToolSearch has not loaded yet."""
+        return (name in self.names and name not in self.loaded) or (
+            name in self.deferred and name not in self.server_loaded
+        )
+
     def handles(self, name: str) -> bool:
-        return name in self.names
+        return name in self.names or (name in self.deferred and name not in self.server_loaded)
 
     def state(self) -> dict:
         return {
@@ -224,20 +261,30 @@ class ClientTools:
         }
 
     def call(self, name: str, args: dict) -> tuple[str, bool]:
-        if name not in self.loaded:
+        if self.not_loaded(name):
             return f"Tool {name} is not loaded; load it with ToolSearch first.", True
         if name == "ToolSearch":
-            return self._search(str(args.get("query", "")))
+            return self._search(str(args.get("query", "")), args.get("max_results"))
         return self._artifact_data(args)
 
-    def _search(self, query: str) -> tuple[str, bool]:
-        q = query.lower()
-        wanted = [n.strip() for n in q[len("select:") :].split(",")] if q.startswith("select:") else q.split()
-        found = [n for n in self.names if n != "ToolSearch" and n.lower() in wanted]
+    def _catalog(self) -> list[dict]:
+        """What ToolSearch searches: the client tools other than itself, then the deferred server tools."""
+        client = [CLIENT_TOOLS[n] for n in self.names if n != "ToolSearch"]
+        return client + list(self.deferred.values())
+
+    def _search(self, query: str, max_results=None) -> tuple[str, bool]:
+        catalog = self._catalog()
+        found = tool_search.search(query, catalog, max_results)
         if not found:
             return "No matching deferred tools found", False
-        self.loaded.update(found)
-        lines = "\n".join("<function>" + json.dumps(CLIENT_TOOLS[n]) + "</function>" for n in found)
+        by_name = {t["name"]: t for t in catalog}
+        for n in found:
+            if n in self.deferred:
+                if n not in self.server_loaded:
+                    self.server_loaded.append(n)
+            else:
+                self.loaded.add(n)
+        lines = "\n".join("<function>" + json.dumps(by_name[n]) + "</function>" for n in found)
         return f"<functions>\n{lines}\n</functions>", False
 
     def _artifact_data(self, args: dict) -> tuple[str, bool]:
@@ -399,9 +446,13 @@ def run_trial(
         "tool_docs": [],
     }
     srv = ctools = None
+    upfront: list[dict] = []
     trace_token = tracing.begin_trial(case.id, variant, trial, model)
     try:
+        deferred = variants_mod.get(variant).deferred
         extra = tuple(getattr(case, "extra_tools", ()) or ())
+        if deferred and "ToolSearch" not in extra:
+            extra += ("ToolSearch",)
         if extra:
             ctools = ClientTools(extra, getattr(case, "report_url", None), resolve_seed(case, harness))
         g = case.garmin or {}
@@ -415,13 +466,23 @@ def run_trial(
         if writes != "off":
             server_kw["writes"] = writes
         with harness.start_server(mode=case.mode, state=state, now=case.now, tz=case.tz, **server_kw) as srv:
-            system = build_system(variant, harness.clock_line(case.now, case.tz), srv.instructions, coach_prompt)
-            tools = api_tools(srv.tools)
-            tracing.known_tools([t["name"] for t in tools])
+            names = [t["name"] for t in srv.tools]
+            if deferred and ctools is not None:
+                ctools.defer(srv.tools)
+                tr["deferred_tools"] = list(names)
+                tr["loaded_tools"] = []
+            else:
+                upfront = api_tools(srv.tools)
+            system = build_system(
+                variant, harness.clock_line(case.now, case.tz), srv.instructions, coach_prompt, deferred=names
+            )
+            tracing.known_tools(names)
             tr["system"] = system
-            tr["tools"] = [t["name"] for t in tools] + [t["name"] for t in (ctools.definitions() if ctools else [])]
-            tr["tool_docs"] = tool_docs(tools)
-            _loop(client, case, model, effort, max_turns, srv, system, tools, tr, ctools)
+            # every server tool's name (a deferred variant lists them in the system prompt), then the client tools
+            # loaded at the start
+            tr["tools"] = names + [t["name"] for t in (ctools.definitions() if ctools else [])]
+            tr["tool_docs"] = tool_docs(upfront)
+            _loop(client, case, model, effort, max_turns, srv, system, upfront, tr, ctools)
             tr["garmin_calls"] = garmin_calls(srv.calls)
     except cost_mod.BudgetExceeded as e:
         tr["stop_reason"], tr["error"] = "budget", f"budget: {e}"
@@ -431,8 +492,11 @@ def run_trial(
         tr["stop_reason"] = tr["stop_reason"] or "error"
         tr["error"] = f"{type(e).__name__}: {e}"
     finally:
-        if ctools is not None:
+        if ctools is not None and "ArtifactData" in ctools.names:
             tr["db"] = ctools.state()
+        if ctools is not None and ctools.deferred:
+            tr["loaded_tools"] = list(ctools.server_loaded)
+            tr["tool_docs"] = tool_docs(upfront + ctools.server_definitions())
         if srv is not None and not tr["garmin_calls"]:
             try:
                 tr["garmin_calls"] = garmin_calls(srv.calls)
@@ -442,6 +506,14 @@ def run_trial(
         tr["cost_usd"] = round(tr["cost_usd"], 6)
         tracing.end_trial(trace_token, tr)
     return tr
+
+
+def request_tools(tools: list[dict], ctools=None) -> list[dict]:
+    """The tool list of one request: the server tools offered up front (`tools`, from api_tools), then the deferred
+    server tools ToolSearch has loaded so far (a cache breakpoint on the last), then the client tools loaded."""
+    if ctools is None:
+        return tools
+    return tools + api_tools(ctools.server_definitions()) + ctools.definitions()
 
 
 def _loop(client, case, model, effort, max_turns, srv, system, tools, tr, ctools=None) -> None:
@@ -458,7 +530,7 @@ def _loop(client, case, model, effort, max_turns, srv, system, tools, tr, ctools
                     model=model,
                     max_tokens=MAX_TOKENS,
                     system=system_blocks,
-                    tools=tools + (ctools.definitions() if ctools else []),
+                    tools=request_tools(tools, ctools),
                     messages=copy.deepcopy(messages),
                     thinking={"type": "adaptive"},
                     output_config={"effort": effort},
@@ -497,6 +569,7 @@ def _loop(client, case, model, effort, max_turns, srv, system, tools, tr, ctools
                 if block.get("type") != "tool_use":
                     continue
                 name, args = block.get("name", ""), block.get("input") or {}
+                not_loaded = ctools is not None and ctools.not_loaded(name)
                 if ctools is not None and ctools.handles(name):
                     text, is_error = ctools.call(name, args)
                 else:
@@ -508,9 +581,10 @@ def _loop(client, case, model, effort, max_turns, srv, system, tools, tr, ctools
                         text, is_error = str(outcome.text), bool(outcome.is_error)
                         if is_error:
                             span.error()
-                tr["tool_calls"].append(
-                    {"index": len(tr["tool_calls"]), "name": name, "input": args, "text": text, "is_error": is_error}
-                )
+                call = {"index": len(tr["tool_calls"]), "name": name, "input": args, "text": text, "is_error": is_error}
+                if not_loaded:  # refused before it ran: grading does not count it as a call of that tool
+                    call["not_loaded"] = True
+                tr["tool_calls"].append(call)
                 result = {"type": "tool_result", "tool_use_id": block.get("id"), "content": text}
                 if is_error:
                     result["is_error"] = True
