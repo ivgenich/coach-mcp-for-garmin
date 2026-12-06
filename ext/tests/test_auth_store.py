@@ -743,7 +743,8 @@ class SignInsInFlight(StoreCase):
         evicted = self.register(store, "owner-retry", OWNER)
         self.assertEqual([(e["client_id"].split("-")[0], e["in_flight"]) for e in evicted], [("stranger", True)])
         held = dict(self.sql("SELECT bucket, COUNT(*) FROM clients GROUP BY bucket"))
-        self.assertEqual(held.pop(OWNER), 3)              # working, new, retry
+        self.assertEqual(held.pop(OWNER), 2)              # new, retry
+        self.assertEqual(held.pop(None), 1)               # working: its bucket was cleared an hour after it registered
         self.assertEqual((sorted(held), sum(held.values())), (sorted(TEN_48S), cap - 3))
         self.assertLessEqual(max(held.values()) - min(held.values()), 1)
 
@@ -916,6 +917,26 @@ class ClientBuckets(StoreCase):
         self.add_client(store, "long", bucket="x" * 100)
         self.assertEqual(self.sql("SELECT client_id, bucket FROM clients ORDER BY client_id"),
                          [("long", "x" * 64), ("none", None), ("v6", "2001:db8:1::/48")])
+
+    def test_the_purge_clears_a_bucket_an_hour_after_its_registration(self):
+        """add_client reads a bucket only while its client is a new sign-in in flight (PENDING_TTL), so the caller's
+        address is not kept after BUCKET_KEEP: the next purge clears it, and the eviction order is unchanged."""
+        self.assertGreaterEqual(auth_store.BUCKET_KEEP, auth_config.PENDING_TTL)
+        store = self.open()
+        self.add_client(store, "old", bucket=STRANGER)
+        self.clock.advance(auth_store.BUCKET_KEEP - 1)
+        self.add_client(store, "new", bucket=OWNER)
+        store.purge()
+        self.assertEqual(self.sql("SELECT client_id, bucket FROM clients ORDER BY client_id"),
+                         [("new", OWNER), ("old", STRANGER)])
+        self.clock.advance(1)
+        store.purge()
+        self.assertEqual(self.sql("SELECT client_id, bucket FROM clients ORDER BY client_id"),
+                         [("new", OWNER), ("old", None)])
+        self.clock.advance(auth_store.BUCKET_KEEP)
+        self.add_client(store, "next", bucket=OWNER)      # a write purges too (every PURGE_EVERY seconds)
+        self.assertEqual(self.sql("SELECT client_id, bucket FROM clients ORDER BY client_id"),
+                         [("new", None), ("next", OWNER), ("old", None)])
 
     def test_an_older_file_gets_the_column_and_keeps_its_rows(self):
         self.open_as_older_server().close()

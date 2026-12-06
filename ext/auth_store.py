@@ -7,7 +7,8 @@ What is kept, and how:
 
     clients   registered OAuth clients, with the client secret as issued (the
               SDK compares it in plain text; a client secret alone gets no token)
-              and the address bucket of the caller that registered each one
+              and, for its first hour, the address bucket of the caller that
+              registered it
     pending   consent requests waiting for the owner secret
     codes     authorization codes, single use, 5 minutes
     grants    one per approved sign-in: a token family that is revoked as a whole
@@ -56,6 +57,7 @@ EMPTY_GRANT_KEEP = 86400                  # a grant with no tokens left goes aft
 SETUP_SESSION_TTL = 1800                  # a setup-page session: 30 minutes from sign-in, never extended
 SETUP_MAX_SESSIONS = 3                    # live setup sessions; one more sign-in ends the oldest
 SETUP_ATTEMPT_KEEP = 86400                # setup_attempts rows stay 24 h (the longest window that counts them)
+BUCKET_KEEP = 3600                        # a client's address bucket stays 1 h (add_client reads it for 10 minutes)
 SETUP_SALT_BYTES = 16
 SETUP_SALT_KEY = "setup_kdf_salt"
 
@@ -145,6 +147,8 @@ SCHEMA = (
 # passes auth_http.eviction_key: an IPv4 address, an IPv6 /48), for the eviction order in add_client; NULL in a row
 # written before it. Rows from pre-release 1.2.4 builds may hold an IPv6 /64 (no release wrote one) and need no
 # migration: add_client reads the bucket of a new sign-in in flight only, registered within the last PENDING_TTL.
+# Since nothing reads it later, the purge clears it BUCKET_KEEP after the registration (a caller's address is not
+# kept for good, in the file or its backups; the eviction order is the same).
 ADDED_COLUMNS = (
     ("clients", "bucket", "TEXT"),
 )
@@ -406,6 +410,9 @@ class AuthStore:
                    "(SELECT grant_id FROM grants))")
         db.execute("DELETE FROM setup_sessions WHERE expires_at <= ?", (now,))
         db.execute("DELETE FROM setup_attempts WHERE at <= ?", (now - SETUP_ATTEMPT_KEEP,))
+        if ("clients", "bucket", "TEXT") in ADDED_COLUMNS:   # (not in the tests' older server)
+            db.execute("UPDATE clients SET bucket = NULL WHERE bucket IS NOT NULL AND created_at <= ?",
+                       (now - BUCKET_KEEP,))
         self._last_purge = now
 
     def counts(self) -> Tuple[int, int]:
