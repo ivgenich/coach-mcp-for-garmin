@@ -167,7 +167,7 @@ lint_steps() {
 	fi
 	if [ -x "$TOOLS/bin/mypy" ]; then
 		step mypy "$TOOLS/bin/mypy"
-		step mypy-loose "$(any_python)" -B scripts/ci-checks.py mypy-loose --report --mypy "$TOOLS/bin/mypy"
+		step mypy-loose "$(any_python)" -B scripts/ci-checks.py mypy-loose --mypy "$TOOLS/bin/mypy"
 	else
 		skip mypy "no mypy in the tools venv (run --setup)"
 		skip mypy-loose "no mypy in the tools venv (run --setup)"

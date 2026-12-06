@@ -276,7 +276,7 @@ jobs:
       - name: mypy, strict, on the modules mypy.ini lists
         run: mypy
       - name: mypy, check_untyped_defs, on the rest of ext, evals and lab (the modules mypy.ini does not list)
-        run: python -B scripts/ci-checks.py mypy-loose --report
+        run: python -B scripts/ci-checks.py mypy-loose
       - name: shellcheck
         run: git ls-files -z --cached --others --exclude-standard -- '*.sh' | xargs -0 shellcheck
       - name: hadolint
