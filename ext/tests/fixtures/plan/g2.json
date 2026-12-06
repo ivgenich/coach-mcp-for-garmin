@@ -35,7 +35,7 @@
    }
   },
   "b_races": [],
-  "content_hash": "59eefc5e166ed92e1067673a1ccf7680634eee7e73273da318f27ce55f0730da",
+  "content_hash": "fb3e623f00737a4fd06bbd0a6a3f024cbfa98ba444b0684e69eb206ebc0bf08b",
   "feasibility": {
    "checks": [
     {
@@ -166,6 +166,13 @@
     ],
     "detail": "easy runs stop at the easy cap (10.2 km), so the week ends below its target",
     "id": "volume_capped"
+   },
+   {
+    "dates": [
+     "2027-12-20"
+    ],
+    "detail": "1 week(s) plan fewer easy runs than their free run days would hold (week 4): split over every free run day the easy runs would be under the 4 km easy minimum, so the same km are on fewer run days; the long run and the quality runs stay as they are",
+    "id": "fewer_run_days"
    },
    {
     "dates": [],
@@ -524,7 +531,7 @@
    {
     "end": "2027-12-26",
     "kind": "deload",
-    "long_km": 7.5,
+    "long_km": 7.6,
     "phase": "base",
     "planned_km": 15.1,
     "sessions": [
@@ -532,13 +539,13 @@
       "date": "2027-12-21",
       "hard_or_long": false,
       "key": "20271221-run",
-      "km": 7.6,
-      "minutes": 54,
+      "km": 7.5,
+      "minutes": 53,
       "pace": "6:52-7:33",
       "role": "strides",
       "steps": [
        {
-        "distance_m": 6200,
+        "distance_m": 6100,
         "pace": "6:52-7:33",
         "speed_mps": [
          2.209,
@@ -566,20 +573,20 @@
         "type": "repeat"
        }
       ],
-      "structure": "6.2 km easy at 6:52-7:33/km, 6 x (100 m strides at 4:44-4:58/km, 60 s jog)",
+      "structure": "6.1 km easy at 6:52-7:33/km, 6 x (100 m strides at 4:44-4:58/km, 60 s jog)",
       "weekday": "tue"
      },
      {
       "date": "2027-12-26",
       "hard_or_long": true,
       "key": "20271226-run",
-      "km": 7.5,
-      "minutes": 53,
+      "km": 7.6,
+      "minutes": 54,
       "pace": "6:43-7:33",
       "role": "long",
       "steps": [
        {
-        "distance_m": 7500,
+        "distance_m": 7600,
         "pace": "6:43-7:33",
         "speed_mps": [
          2.209,
@@ -588,7 +595,7 @@
         "type": "interval"
        }
       ],
-      "structure": "7.5 km long at 6:43-7:33/km",
+      "structure": "7.6 km long at 6:43-7:33/km",
       "weekday": "sun"
      }
     ],
@@ -1834,8 +1841,11 @@
     "peak_long_km": 10.0,
     "variant": "long_share_0.35",
     "verdict": "ambitious",
-    "warnings_added": [],
+    "warnings_added": [
+     "easy_longer_than_long"
+    ],
     "warnings_removed": [
+     "fewer_run_days",
      "peak_capped"
     ]
    },
@@ -1854,7 +1864,9 @@
     "variant": "long_share_0.45",
     "verdict": "ambitious",
     "warnings_added": [],
-    "warnings_removed": []
+    "warnings_removed": [
+     "fewer_run_days"
+    ]
    }
   ]
  }

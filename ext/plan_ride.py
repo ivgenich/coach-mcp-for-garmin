@@ -1019,200 +1019,85 @@ def week0(bp: BikePlan) -> Optional[pe.Week]:
     return w
 
 
-# --- the planned ACWR (rule 12) ----------------------------------------------------------------------------------
+# --- the planned ACWR (rule 12): plan_engine's one load cap with the rides' part --------------------------------
 
-def _cuts(bp: BikePlan, w: pe.Week, day: dt.date) -> List[Tuple[pe.Session, Optional[pe.Session]]]:
-    """The cuts of week w that lower the planned ratio on `day`, best first: its rides in the 7 days ending on it
-    (after today, not carried), never taking the week under 0.6 x its target. First shorter rides, the largest
-    cut for its length first: a quality ride one rep shorter (down to RULES min_reps), the long ride (only while
-    the plan is built) 5% of the week's target shorter (not under 0.6 x it as built, nor in a normal week the last
-    normal week's long ride), an easy ride 5% shorter (not under 45 min); each only while the week keeps 80% of its
-    time easy. Then an easy ride dropped, only while the week keeps another one and never its first ride."""
-    r = bp.ctx.rules
-    a = r["acwr"]
-    br = pb.RULES
-    today = bp.today
-    lo = day - dt.timedelta(days=int(a["acute_days"]) - 1)
-    v = sw(w)
-    room = planned_s(w) - float(a["min_keep_of_target"]) * (v.target - v.cal_credit)
-    cut = pb.floor_s(min(float(br["acwr_cut_step"]) * v.target, room))
-    shorter: List[Tuple[Tuple[float, str], pe.Session, pe.Session]] = []
-    drops: List[Tuple[Tuple[float, str], pe.Session]] = []
-    rides = [s for s in w.sessions if s.counts and s.sport == pb.SPORT and not s.history]
-    first = min((s.date for s in rides), default=None)
-    for s in rides:
-        if not (today < s.date and lo <= s.date <= day):
-            continue
-        secs = pb.ride_seconds(s)
-        new: Optional[pe.Session] = None
-        if s.role in pb.QUALITY_ROLES:
-            reps, rep_s, rest_s = pb.reps_of(s)
-            if reps - 1 >= int(br["min_reps"][s.role]):
-                new = pb.make_ride(s.key, s.date, s.role, work=(reps - 1, rep_s, rest_s))
-        elif cut >= float(br["round_s"]) and (s.role == "easy" or (s.role == "long" and not bp.built)):
-            if s.role == "long":
-                op = w.acwr_ops.get(s.key)
-                low = float(a["min_keep_of_target"]) * (float(op[1]) if op is not None else secs)
-                if w.kind == "normal":
-                    low = max(low, v.long_ref)
-            else:
-                low = float(br["easy_min_s"])
-            new_s = pb.floor_s(max(low, secs - cut))
-            if secs - new_s >= float(br["round_s"]):
-                new = pb.make_ride(s.key, s.date, s.role, new_s)
-        if new is not None and secs - pb.ride_seconds(new) <= room + EPS_S:
-            rest = [new if x is s else x for x in w.sessions]
-            if _hard_share_ok(rest) or not _hard_share_ok(w.sessions):
-                shorter.append(((-(secs - pb.ride_seconds(new)) / secs, s.key), s, new))
-        if s.role == "easy" and secs <= room + EPS_S and sum(1 for x in rides if x.role == "easy") >= 2 \
-                and first is not None and s.date > first:
-            rest = [x for x in w.sessions if x is not s]
-            if _hard_share_ok(rest) or not _hard_share_ok(w.sessions):
-                drops.append(((secs, s.key), s))
-    return ([(s, n) for _k, s, n in sorted(shorter, key=lambda x: x[0])]
-            + [(s, None) for _k, s in sorted(drops, key=lambda x: x[0])])
+RIDE_NAMES = {"easy": "easy ride", "long": "long ride", "sweetspot": "sweet spot", "threshold": "threshold",
+              "intervals": "intervals"}
 
 
-def _owned_days(bp: BikePlan, w: pe.Week) -> List[Tuple[dt.date, float]]:
-    days = [w.start + dt.timedelta(days=i) for i in range(13 if bp.built else 7)]
-    return [(d, r) for d, r, owner in pe.acwr_cap_days(bp.ctx.all_weeks, bp.ctx, days) if owner is w]
+def easy_floor(bp: BikePlan, s: Optional[pe.Session] = None) -> float:
+    """The shortest a load-cap cut takes an easy ride: 45 min, or the floor of the 45-minute rides a longer one
+    stands for (BikePlan.easy_floors, a plan of several sports: final5 open 1)."""
+    base = float(pb.RULES["easy_min_s"])
+    return max(base, bp.easy_floors.get(s.key, base)) if s is not None else base
+
+
+def long_floor(w: pe.Week, s: pe.Session, rules: Mapping[str, Any]) -> float:
+    """The shortest a load-cap cut takes a long ride: min_keep_of_target x it as built and, in a normal week, the
+    last normal week's long ride (the next weeks' long rides step from it)."""
+    low = float(rules["acwr"]["min_keep_of_target"]) * pe.cap_built(w, s, pb.ride_seconds)
+    if w.kind == "normal":
+        low = max(low, sw(w).long_ref)
+    return low
+
+
+def shorter_by(s: pe.Session, by: float, floor: float) -> Optional[pe.Session]:
+    """Ride s about `by` seconds shorter in whole round_s steps, not under `floor`; None under one step."""
+    secs = pb.ride_seconds(s)
+    new_s = pb.floor_s(max(floor, secs - by))
+    if secs - new_s < float(pb.RULES["round_s"]):
+        return None
+    return pb.make_ride(s.key, s.date, s.role, new_s)
+
+
+def fewer_reps(s: pe.Session) -> Optional[pe.Session]:
+    """A quality ride one rep shorter, or None at RULES min_reps."""
+    reps, rep_s, rest_s = pb.reps_of(s)
+    if reps - 1 < int(pb.RULES["min_reps"][s.role]):
+        return None
+    return pb.make_ride(s.key, s.date, s.role, work=(reps - 1, rep_s, rest_s))
+
+
+def _shorter(bp: BikePlan, w: pe.Week, s: pe.Session, cut: float, long_ok: bool) -> Optional[pe.Session]:
+    """A ride as the load cap shortens it: a quality ride one rep shorter, an easy ride `cut` shorter (not under
+    easy_floor), the long ride (long_ok: only while the plan is built) `cut` shorter (not under long_floor)."""
+    if s.role in pb.QUALITY_ROLES:
+        return fewer_reps(s)
+    if cut < float(pb.RULES["round_s"]):
+        return None
+    if s.role == "easy":
+        return shorter_by(s, cut, easy_floor(bp, s))
+    if s.role == "long" and long_ok:
+        return shorter_by(s, cut, long_floor(w, s, bp.ctx.rules))
+    return None
+
+
+def cap_sport(bp: BikePlan) -> pe.CapSport:
+    """The rides' part of plan_engine's load cap."""
+    return pe.CapSport(
+        sport=pb.SPORT, unit="min", noun="ride time", session_noun="ride", measure=pb.ride_seconds, shown=pb.minutes,
+        target=lambda w: sw(w).target, credit=lambda w: sw(w).cal_credit, rounded=pb.floor_s,
+        shorter=lambda w, s, cut, long_ok: _shorter(bp, w, s, cut, long_ok), share_ok=_hard_share_ok,
+        drop_roles=("easy",), built=lambda: bp.built, cut_step=float(pb.RULES["acwr_cut_step"]), names=RIDE_NAMES,
+        same_within=float(pb.RULES["round_s"]) / 2.0)
 
 
 def enforce_acwr(bp: BikePlan, w: pe.Week) -> bool:
-    """Rule 12 for week w: while the model is enforced and a day w answers for is above the limit, take the best
-    cut for the highest such day that has one; held (warning acwr_floor) when none is left. Never raises a ride."""
-    model = bp.ctx.load
-    w.acwr_held = False
-    if model is None or not model.enforced:
-        return False
-    limit = float(bp.ctx.rules["acwr"]["max"])
-    cut_any = False
-    for _ in range(400):
-        over = [(d, r) for d, r in _owned_days(bp, w) if r > limit + 1e-9]
-        if not over:
-            break
-        for d, r in sorted(over, key=lambda x: (-x[1], x[0])):
-            options = _cuts(bp, w, d)
-            if options:
-                s, new = options[0]
-                if not w.acwr_ops:
-                    w.acwr_first = (d, r)
-                    before = planned_s(w)
-                    if before > w.acwr_from[0]:
-                        w.acwr_from = (before, sum(1 for x in w.sessions if x.counts and x.sport == pb.SPORT))
-                op = w.acwr_ops.setdefault(s.key, [s.role, pb.ride_seconds(s), pb.ride_seconds(s), s.date])
-                if new is None:
-                    w.sessions.remove(s)
-                    op[2] = 0.0
-                else:
-                    w.sessions[w.sessions.index(s)] = new
-                    op[2] = pb.ride_seconds(new)
-                cut_any = True
-                break
-        else:
-            w.acwr_held = True
-            break
-    return cut_any
-
-
-def acwr_held(bp: BikePlan, weeks: Sequence[pe.Week]) -> Tuple[List[Tuple[dt.date, float, pe.Week]], List[str]]:
-    """plan_engine.acwr_held with the rides' cuts: ([(day, ratio, owner)] above the limit with no cut left,
-    [problems]: such days that still have a cut)."""
-    return pe.acwr_held(weeks, bp.ctx, cuts_left=lambda d, owner: _cuts(bp, owner, d))
+    """Rule 12 for week w's rides (plan_engine.enforce_cap)."""
+    return pe.enforce_cap(cap_sport(bp), w, bp.ctx)
 
 
 def acwr_answer(bp: BikePlan, weeks: Sequence[pe.Week]) -> Dict[str, Any]:
-    """The answer's "acwr" block (plan_engine.acwr_answer's keys) with the bike's cut texts."""
-    ctx = bp.ctx
-    model = ctx.load
-    a = ctx.rules["acwr"]
-    rules_echo = {k: a[k] for k in sorted(a)}
-    if model is None:   # pragma: no cover - build_multi always builds one
-        return {"enforced": False, "rules": rules_echo}
-    loads = pe.day_loads(weeks, ctx)
-    top: Optional[Tuple[float, dt.date]] = None
-    over: List[dt.date] = []
-    over_r: List[Tuple[dt.date, float]] = []
-    for w in weeks:
-        for d in w.days():
-            if not bp.today < d < bp.inputs.race_date:
-                continue
-            ratio = pe.acwr_on(d, loads, ctx.rules)
-            if ratio is None:
-                continue
-            if top is None or ratio > top[0] + 1e-12:
-                top = (ratio, d)
-            if ratio > float(a["max"]) + 1e-9:
-                over.append(d)
-                over_r.append((d, ratio))
-    cuts = []
-    names = {"easy": "easy ride", "long": "long ride", "sweetspot": "sweet spot", "threshold": "threshold",
-             "intervals": "intervals"}
-    for w in weeks:
-        if not w.acwr_ops or w.acwr_first is None:
-            continue
-        taken = sum(op[1] - op[2] for op in w.acwr_ops.values())
-        cuts.append({"week": w.number, "from_min": pb.minutes(w.acwr_from[0]),
-                     "to_min": pb.minutes(w.acwr_from[0] - taken), "date": w.acwr_first[0].isoformat(),
-                     "ratio": round(w.acwr_first[1], 2)})
-        parts = []
-        for key in sorted(w.acwr_ops, key=lambda k: (w.acwr_ops[k][3], k)):
-            role, was, now, day = w.acwr_ops[key]
-            what = f"{names.get(role, role)} {day.isoformat()}"
-            parts.append(f"{what} dropped" if now <= 0 else f"{what} {pb.minutes(was)} -> {pb.minutes(now)} min")
-        c = cuts[-1]
-        ctx.warnings.append({"id": "acwr_cut", "dates": [w.start.isoformat()],
-                             "detail": f"ride time cut from {c['from_min']} to {c['to_min']} min ({', '.join(parts)}): "
-                                       f"the planned acute:chronic ratio reached {c['ratio']} on {c['date']} "
-                                       f"(limit {a['max']})"})
-    model.cuts = cuts
-    cap_top: Optional[Tuple[float, dt.date]] = None
-    held: List[Tuple[dt.date, float, pe.Week]] = []
-    if model.enforced:
-        cap_days = pe.acwr_cap_days(weeks, ctx)
-        for d, ratio, _o in cap_days:
-            if cap_top is None or ratio > cap_top[0] + 1e-12:
-                cap_top = (ratio, d)
-        unplanned = pe.acwr_unplanned_warning(over_r, (d for d, _r, _o in cap_days), a["max"], "ride",
-                                              pe.has_race(ctx.rules))
-        if unplanned is not None:
-            ctx.warnings.append(unplanned)
-        edited = pe.acwr_edited_warning(over_r, cap_days, a["max"], ctx, "ride")
-        if edited is not None:
-            ctx.warnings.append(edited)
-        held, _bad = acwr_held(bp, weeks)
-        for w in weeks:
-            days = [(d, ratio) for d, ratio, owner in held if owner is w]
-            if days:
-                ctx.warnings.append({"id": "acwr_floor", "dates": [d.isoformat() for d, _r in days],
-                                     "detail": f"the planned acute:chronic ratio stays above {a['max']} (up to "
-                                               f"{round(max(x for _d, x in days), 2)}) with nothing of week "
-                                               f"{w.number} left to cut for it (quality at its fewest reps, easy "
-                                               f"rides at 45 min, one easy ride and the week's first ride kept, 80% "
-                                               f"of the time easy, the week not under {a['min_keep_of_target']} x "
-                                               f"its target)"
-                                               + pe.acwr_calendar_clause(
-                                                   (f for fs in ctx.fixed.values() for f in fs),
-                                                   (d for d, _r in days), int(a["acute_days"]))})
-    else:
-        ctx.warnings.append({"id": "acwr_not_enforced", "dates": [], "detail": str(model.reason)})
-    gap = model.deciding_gap
-    if gap is not None and abs(gap - float(a["track_tolerance"])) <= float(a["marginal_band"]) + 1e-9:
-        ctx.warnings.append({"id": "acwr_marginal", "dates": [],
-                             "detail": f"the cap is {'enforced' if model.enforced else 'not enforced'} by a small "
-                                       f"margin: the deciding check's gap between the model's and Garmin's ratio is "
-                                       f"{round(gap, 3)} against the {a['track_tolerance']} tolerance"})
-    if not model.enforced and over:
-        ctx.warnings.append({"id": "acwr_high", "dates": [d.isoformat() for d in over],
-                             "detail": f"the planned acute:chronic ratio passes {a['max']} on {len(over)} days (up "
-                                       f"to {round(top[0], 2) if top else None}); not enforced"})
-    return {"enforced": model.enforced, "reason": model.reason, "rules": rules_echo,
-            "load_per_min": {k: round(v, 3) for k, v in model.lpm.items()},
-            "checks": model.checks, "b_races": pe.b_race_loads(ctx.windows, model, ctx.rules), "cuts": cuts,
-            "planned_max": {"ratio": round(top[0], 2), "date": top[1].isoformat()} if top else None,
-            "days_over": len(over),
-            "cap_max": {"ratio": round(cap_top[0], 2), "date": cap_top[1].isoformat()} if cap_top else None,
-            "held": [{"date": d.isoformat(), "ratio": round(x, 2)} for d, x, _o in held]}
+    """The answer's "acwr" block (plan_engine.cap_answer, cuts in minutes) and its warnings."""
+    a = bp.ctx.rules["acwr"]
+
+    def floor_detail(w: pe.Week, days: List[Tuple[dt.date, float]]) -> str:
+        return (f"the planned acute:chronic ratio stays above {a['max']} (up to {round(max(x for _d, x in days), 2)}) "
+                f"with nothing of week {w.number} left to cut for it (quality at its fewest reps, easy rides at 45 "
+                f"min, one easy ride and the week's first ride kept, 80% of the time easy, the week not under "
+                f"{a['min_keep_of_target']} x its target)")
+
+    return pe.cap_answer(cap_sport(bp), weeks, bp.ctx, floor_detail)
 
 
 # --- invariants -------------------------------------------------------------------------------------------------
@@ -1404,7 +1289,7 @@ def bike_invariants(bp: BikePlan, weeks: Sequence[pe.Week]) -> List[Dict[str, An
         out.append({"id": "acwr_cap", "ok": True, "not_enforced": True,
                     "detail": f"not enforced: {model.reason if model is not None else None}"})
     else:
-        held, bad = acwr_held(bp, weeks)
+        held, bad = pe.acwr_held(weeks, bp.ctx, cap_sport(bp))
         add("acwr_cap", bad)
         if held:
             out[-1]["held"] = [f"{d.isoformat()}: ratio {round(x, 2)}" for d, x, _o in held]

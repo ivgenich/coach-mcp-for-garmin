@@ -1287,11 +1287,6 @@ def load_model(snap: pe.Snapshot, ctx: pe.Context) -> pe.LoadModel:
     return dataclasses.replace(model, enforced=reason is None, reason=reason, deciding_gap=deciding)
 
 
-def _cap_days(weeks: Sequence[pe.Week], ctx: pe.Context, days: Optional[List[dt.date]] = None
-              ) -> List[Tuple[dt.date, float, pe.Week]]:
-    return pe.acwr_cap_days(weeks, ctx, days)
-
-
 def _hard_share_ok(sessions: Sequence[pe.Session], rules: Mapping[str, Any]) -> bool:
     hard, total = week_hard_m(sessions)
     return not pe.easy_share_over(hard, total, float(swim_rules(rules)["easy_share_min"]))
@@ -1320,203 +1315,87 @@ def _leaves(steps: Sequence[pe.Step], times: int = 1) -> List[Tuple[pe.Step, int
     return out
 
 
+def long_floor(w: pe.Week, s: pe.Session, rules: Mapping[str, Any]) -> float:
+    """The shortest a load-cap cut takes a long swim: min_keep_of_target x it as built, long_min_m, in a normal
+    week the last normal week's long swim, and (rule 1 of the swims) the week's other swims: the long swim stays
+    the week's longest (a cut of the window may leave the week's other swims outside it as they were)."""
+    sr = swim_rules(rules)
+    low = max(float(rules["acwr"]["min_keep_of_target"]) * pe.cap_built(w, s, lambda x: float(x.distance)),
+              float(sr["long_min_m"]))
+    if w.kind == "normal":
+        low = max(low, float(w.volumes[SPORT].long_ref))
+    return max([low] + [float(x.distance) for x in w.sessions if x.sport == SPORT and x.counts
+                        and x is not s and x.role != "long"])
+
+
+def shorter_by(s: pe.Session, by: float, floor: float, ctx: pe.Context) -> Optional[pe.Session]:
+    """Swim s (same role) about `by` metres shorter, not under `floor`; None when it is not at least 1 m shorter."""
+    size = float(s.distance)
+    new = build_session(s.date, s.role, max(floor, size - by), ctx, key=s.key)
+    if new is None or float(new.distance) >= size - 1.0:
+        return None
+    return new
+
+
 def _shorter(s: pe.Session, w: pe.Week, ctx: pe.Context, cut: float, long_ok: bool) -> Optional[pe.Session]:
     """Session s cut by about `cut` metres (an easy swim not under floor_m; a quality swim's easy part, else one rep
-    fewer; the long swim, long_ok only, not under 0.6 x it as built nor a normal week's long_ref), or None."""
+    fewer; the long swim, long_ok only, not under long_floor), or None."""
     sr = swim_rules(ctx.rules)
-    setup = setup_of_ctx(ctx)
     if s.role in EASY_SWIMS:
-        new_m = max(float(sr["floor_m"]), float(s.distance) - cut)
-        new = build_session(s.date, s.role, new_m, ctx, key=s.key)
-    elif s.role == "long" and long_ok:
-        built = float(w.acwr_ops[s.key][1]) if s.key in w.acwr_ops else float(s.distance)
-        low = max(float(ctx.rules["acwr"]["min_keep_of_target"]) * built, float(sr["long_min_m"]))
-        if w.kind == "normal":
-            low = max(low, float(w.volumes[SPORT].long_ref))
-        # rule 1 of the swims: the long swim stays the week's longest swim (a cut of the window may leave the
-        # week's other swims outside it as they were)
-        low = max([low] + [float(x.distance) for x in w.sessions if x.sport == SPORT and x.counts
-                           and x is not s and x.role != "long"])
-        new = build_session(s.date, "long", max(low, float(s.distance) - cut), ctx, key=s.key)
-    elif s.role in QUALITY_SWIMS:
-        easy = [st for st in s.steps if st.kind == "interval" and st.band == "easy"]
-        rep = next((st for st in s.steps if st.kind == "repeat"), None)
-        if easy:
-            left = max(0.0, _units(easy[0].value - cut, setup))
-            steps = tuple(st for st in s.steps if st is not easy[0]) if left <= 0 else tuple(
-                _st("interval", left, setup, "easy") if st is easy[0] else st for st in s.steps)
-        elif rep is not None and rep.times - 1 >= int(sr[s.role]["reps"][0]):
-            steps = tuple(dataclasses.replace(st, times=st.times - 1) if st is rep else st for st in s.steps)
-        else:
-            return None
-        new = make_swim(s.date, s.role, steps, s.key)
+        return shorter_by(s, cut, float(sr["floor_m"]), ctx)
+    if s.role == "long" and long_ok:
+        return shorter_by(s, cut, long_floor(w, s, ctx.rules), ctx)
+    if s.role not in QUALITY_SWIMS:
+        return None
+    setup = setup_of_ctx(ctx)
+    easy = [st for st in s.steps if st.kind == "interval" and st.band == "easy"]
+    rep = next((st for st in s.steps if st.kind == "repeat"), None)
+    if easy:
+        left = max(0.0, _units(easy[0].value - cut, setup))
+        steps = tuple(st for st in s.steps if st is not easy[0]) if left <= 0 else tuple(
+            _st("interval", left, setup, "easy") if st is easy[0] else st for st in s.steps)
+    elif rep is not None and rep.times - 1 >= int(sr[s.role]["reps"][0]):
+        steps = tuple(dataclasses.replace(st, times=st.times - 1) if st is rep else st for st in s.steps)
     else:
         return None
+    new = make_swim(s.date, s.role, steps, s.key)
     if new is None or new.distance >= s.distance - 1.0:
         return None
     return new
 
 
-def week_cuts(weeks: Sequence[pe.Week], ctx: pe.Context, day: dt.date, owner: pe.Week,
-              long_ok: bool) -> List[Tuple[pe.Week, pe.Session, Optional[pe.Session]]]:
-    """The cuts of week `owner` that lower the planned ratio on `day`, best first: its swims in the 7 days ending on
-    `day` (after today), never the week under 0.6 x its target nor its work above 30% of its metres; shorter swims
-    first (the largest share of its length first), then dropping an easy swim (not the week's first, only while
-    another easy swim stays)."""
-    a = ctx.rules["acwr"]
-    today = ctx.snapshot.today
-    lo = day - dt.timedelta(days=int(a["acute_days"]) - 1)
-    w = owner
-    target = float(w.volumes[SPORT].target)
-    planned = math.fsum(float(s.distance) for s in w.sessions if s.counts and s.sport == SPORT)
-    room = planned - float(a["min_keep_of_target"]) * (target - w.volumes[SPORT].cal_credit)
-    cut = math.floor(min(float(a["cut_step"]) * target, room) / 100.0 + 1e-9) * 100.0
-    shorter: List[Tuple[Tuple[float, str], pe.Session, pe.Session]] = []
-    drops: List[Tuple[Tuple[float, str], pe.Session]] = []
-    swims = [s for s in w.sessions if s.counts and s.sport == SPORT]
-    for s in swims:
-        if not today < s.date or not lo <= s.date <= day or s.history:
-            continue
-        if cut >= 100.0:
-            new = _shorter(s, w, ctx, cut, long_ok)
-            if new is not None and s.distance - new.distance <= room + EPS:
-                rest = [new if x is s else x for x in w.sessions]
-                if _hard_share_ok(rest, ctx.rules) or not _hard_share_ok(w.sessions, ctx.rules):
-                    shorter.append(((-(s.distance - new.distance) / s.distance, s.key), s, new))
-        if s.role in EASY_SWIMS and s.distance <= room + EPS \
-                and sum(1 for x in swims if x.role in EASY_SWIMS) >= 2 and s.date > min(x.date for x in swims):
-            rest = [x for x in w.sessions if x is not s]
-            if _hard_share_ok(rest, ctx.rules) or not _hard_share_ok(w.sessions, ctx.rules):
-                drops.append(((float(s.distance), s.key), s))
-    out: List[Tuple[pe.Week, pe.Session, Optional[pe.Session]]] = [(w, s, n) for _k, s, n in sorted(shorter, key=lambda x: x[0])]
-    return out + [(w, s, None) for _k, s in sorted(drops, key=lambda x: x[0])]
-
-
-def _owned_days(w: pe.Week, ctx: pe.Context, built: bool) -> List[dt.date]:
-    days = [w.start + dt.timedelta(days=i) for i in range(13 if built else 7)]
-    return [d for d, _r, owner in _cap_days(ctx.all_weeks, ctx, days) if owner is w]
+def cap_sport(ctx: pe.Context, built: bool = True) -> pe.CapSport:
+    """The swims' part of plan_engine's load cap (built False: while the plan is built, the long swim may be cut)."""
+    return pe.CapSport(
+        sport=SPORT, unit="m", noun="swim metres", session_noun="swim", measure=lambda s: float(s.distance),
+        shown=lambda m: int(round(m)), target=lambda w: float(w.volumes[SPORT].target),
+        credit=lambda w: float(w.volumes[SPORT].cal_credit),
+        rounded=lambda m: math.floor(m / 100.0 + 1e-9) * 100.0,
+        shorter=lambda w, s, cut, long_ok: _shorter(s, w, ctx, cut, long_ok) if cut >= 100.0 else None,
+        share_ok=lambda sessions: _hard_share_ok(sessions, ctx.rules), drop_roles=tuple(EASY_SWIMS),
+        built=lambda: built, cut_step=float(ctx.rules["acwr"]["cut_step"]))
 
 
 def enforce(w: pe.Week, ctx: pe.Context, built: bool = False) -> None:
-    """Rule 12 for week w's swims (plan_engine.enforce_acwr's loop with week_cuts)."""
-    model = ctx.load
-    w.acwr_held = False
-    if model is None or not model.enforced or w.history:
+    """Rule 12 for week w's swims (plan_engine.enforce_cap); a week already over (history) is left as it is."""
+    if w.history:
+        w.acwr_held = False
         return
-    limit = float(ctx.rules["acwr"]["max"])
-    for _ in range(400):
-        over = [(d, r) for d, r, owner in _cap_days(ctx.all_weeks, ctx, _owned_days(w, ctx, built))
-                if r > limit + 1e-9]
-        if not over:
-            return
-        for d, r in sorted(over, key=lambda x: (-x[1], x[0])):
-            options = week_cuts(ctx.all_weeks, ctx, d, w, not built)
-            if options:
-                cw, s, new = options[0]
-                pe._apply_cut(cw, s, new, d, r)
-                break
-        else:
-            w.acwr_held = True
-            return
-
-
-def acwr_held(weeks: Sequence[pe.Week], ctx: pe.Context) -> Tuple[List[Tuple[dt.date, float, pe.Week]], List[str]]:
-    """plan_engine.acwr_held with the swims' cap days and cuts."""
-    return pe.acwr_held(weeks, ctx, cap_days=lambda: _cap_days(weeks, ctx),
-                        cuts_left=lambda d, owner: week_cuts(weeks, ctx, d, owner, False))
+    pe.enforce_cap(cap_sport(ctx, built), w, ctx)
 
 
 def acwr_answer(weeks: Sequence[pe.Week], ctx: pe.Context) -> Dict[str, Any]:
-    """The answer's "acwr" block (plan_engine.acwr_answer's shape, cuts in metres) and its warnings."""
-    model = ctx.load
+    """The answer's "acwr" block (plan_engine.cap_answer, cuts in metres) and its warnings."""
     a = ctx.rules["acwr"]
-    rules_echo = {k: a[k] for k in sorted(a)}
-    assert model is not None
-    loads = pe.day_loads(weeks, ctx)
-    top: Optional[Tuple[float, dt.date]] = None
-    over: List[dt.date] = []
-    over_r: List[Tuple[dt.date, float]] = []
-    for w in weeks:
-        for d in pe._report_days(w, ctx):
-            r = pe.acwr_on(d, loads, ctx.rules)
-            if r is None:
-                continue
-            if top is None or r > top[0] + 1e-12:
-                top = (r, d)
-            if r > float(a["max"]) + 1e-9:
-                over.append(d)
-                over_r.append((d, r))
-    cuts = []
-    for w in weeks:
-        if not w.acwr_ops or w.acwr_first is None:
-            continue
-        taken = math.fsum(op[1] - op[2] for op in w.acwr_ops.values())
-        cut = {"week": w.number, "from_m": int(round(w.acwr_from[0])), "to_m": int(round(w.acwr_from[0] - taken)),
-               "date": w.acwr_first[0].isoformat(), "ratio": round(w.acwr_first[1], 2)}
-        cuts.append(cut)
-        parts = ", ".join(f"{op[0]} {op[3].isoformat()} " + ("dropped" if op[2] <= 0 else
-                                                             f"{int(round(op[1]))} -> {int(round(op[2]))} m")
-                          for _k, op in sorted(w.acwr_ops.items(), key=lambda x: (x[1][3], x[0])))
-        ctx.warnings.append({"id": "acwr_cut", "dates": [w.start.isoformat()],
-                             "detail": f"swim metres cut from {cut['from_m']} to {cut['to_m']} m ({parts}): the "
-                                       f"planned acute:chronic ratio reached {cut['ratio']} on {cut['date']} "
-                                       f"(limit {a['max']})"})
-    model.cuts = cuts
-    cap_top: Optional[Tuple[float, dt.date]] = None
-    held: List[Tuple[dt.date, float, pe.Week]] = []
-    if model.enforced:
-        cap_days = _cap_days(weeks, ctx)
-        for d, r, _o in cap_days:
-            if cap_top is None or r > cap_top[0] + 1e-12:
-                cap_top = (r, d)
-        unplanned = pe.acwr_unplanned_warning(over_r, (d for d, _r, _o in cap_days), a["max"], "swim",
-                                              pe.has_race(ctx.rules))
-        if unplanned is not None:
-            ctx.warnings.append(unplanned)
-        edited = pe.acwr_edited_warning(over_r, cap_days, a["max"], ctx, "swim")
-        if edited is not None:
-            ctx.warnings.append(edited)
-        held, _bad = acwr_held(weeks, ctx)
-        for w in weeks:
-            days = [(d, r) for d, r, owner in held if owner is w]
-            if days:
-                ctx.warnings.append({"id": "acwr_floor", "dates": [d.isoformat() for d, _r in days],
-                                     "detail": f"the planned acute:chronic ratio stays above {a['max']} (up to "
-                                               f"{round(max(r for _d, r in days), 2)}) with nothing of week "
-                                               f"{w.number} left to cut for it (easy swims at "
-                                               f"{int(swim_rules(ctx.rules)['floor_m'])} m, quality swims at their "
-                                               f"fewest reps, the long swim not under the last normal week's, one "
-                                               f"easy swim and the week's first swim kept, the week not under "
-                                               f"{a['min_keep_of_target']} x its target)"
-                                               + pe.acwr_calendar_clause(
-                                                   (f for fs in ctx.fixed.values() for f in fs),
-                                                   (d for d, _r in days), int(a["acute_days"]))})
-    else:
-        ctx.warnings.append({"id": "acwr_not_enforced", "dates": [], "detail": str(model.reason)})
-    # review R2 (1.2.2): acwr_marginal, as a run or bike plan says it (a swim plan never did)
-    gap = model.deciding_gap
-    if gap is not None and abs(gap - float(a["track_tolerance"])) <= float(a["marginal_band"]) + 1e-9:
-        ctx.warnings.append({"id": "acwr_marginal", "dates": [],
-                             "detail": f"the cap is {'enforced' if model.enforced else 'not enforced'} by a small "
-                                       f"margin: the deciding check's gap between the model's and Garmin's ratio is "
-                                       f"{round(gap, 3)} against the {a['track_tolerance']} tolerance"})
-    if not model.enforced and over:
-        ctx.warnings.append({"id": "acwr_high", "dates": [d.isoformat() for d in over],
-                             "detail": f"the planned acute:chronic ratio passes {a['max']} on {len(over)} "
-                                       f"days (up to {round(top[0], 2) if top else None}); not enforced"})
-    b_loads = []
-    rate = model.lpm.get("all")
-    for bw in ctx.windows:
-        mins = pe.b_race_minutes(bw.race, model, ctx.rules)
-        b_loads.append({"date": bw.race.date.isoformat(), "kind": bw.race.kind, "minutes": int(round(mins)),
-                        "load": int(round(mins * rate)) if rate is not None else None})
-    return {"enforced": model.enforced, "reason": model.reason, "rules": rules_echo,
-            "load_per_min": {k: round(v, 3) for k, v in model.lpm.items()},
-            "checks": model.checks, "b_races": b_loads, "cuts": cuts,
-            "planned_max": {"ratio": round(top[0], 2), "date": top[1].isoformat()} if top else None,
-            "days_over": len(over),
-            "cap_max": {"ratio": round(cap_top[0], 2), "date": cap_top[1].isoformat()} if cap_top else None,
-            "held": [{"date": d.isoformat(), "ratio": round(r, 2)} for d, r, _o in held]}
+
+    def floor_detail(w: pe.Week, days: List[Tuple[dt.date, float]]) -> str:
+        return (f"the planned acute:chronic ratio stays above {a['max']} (up to {round(max(r for _d, r in days), 2)}) "
+                f"with nothing of week {w.number} left to cut for it (easy swims at "
+                f"{int(swim_rules(ctx.rules)['floor_m'])} m, quality swims at their fewest reps, the long swim not "
+                f"under the last normal week's, one easy swim and the week's first swim kept, the week not under "
+                f"{a['min_keep_of_target']} x its target)")
+
+    return pe.cap_answer(cap_sport(ctx), weeks, ctx, floor_detail)
 
 
 # --- the plan ---------------------------------------------------------------------------------------------------
@@ -2371,7 +2250,7 @@ def invariant_problems(plan: Mapping[str, Any], rules: Mapping[str, Any] = pe.RU
         reason = ctx.load.reason if ctx.load is not None else None
         out.append({"id": "acwr_cap", "ok": True, "not_enforced": True, "detail": f"not enforced: {reason}"})
     else:
-        held, bad = acwr_held(weeks, ctx)
+        held, bad = pe.acwr_held(weeks, ctx, cap_sport(ctx))
         add("acwr_cap", bad)
         if held:
             out[-1]["held"] = [f"{d.isoformat()}: ratio {round(r, 2)}" for d, r, _o in held]
