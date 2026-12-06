@@ -190,8 +190,9 @@ the owner only.
   for 7 days on Hobby and 30 on Pro; upgrading a plan brings older logs back, so Railway stores
   them for longer ([Railway](https://docs.railway.com/observability/logs), checked November
   2026). The server's logs keep no tokens, secrets or query strings; a failed tool call logs its
-  original error with tokens, passwords, keys and emails removed. An internal error also logs a
-  traceback, which is not filtered.
+  original error with tokens, passwords, keys and emails removed, and a Garmin request path cut to
+  its service (the rest can hold your Garmin display name and the dates asked for). An internal
+  error also logs a traceback, which is not filtered.
 - **Nothing else, unless you turn it on.** With the default settings the server calls only Garmin.
   It sends no analytics or telemetry: the MCP SDK's OpenTelemetry hooks get no exporter until you
   set `TRACING=on`, so they do nothing. With `TRACING=on` it also sends traces and metrics to the

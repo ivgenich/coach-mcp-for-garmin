@@ -182,6 +182,11 @@ and so what a MAJOR, MINOR or PATCH release may change:
   tools, the image build's backends and the lab notebook; a test keeps every new pinned file in the audit. Its
   first run found 30 advisories in `filelock` 4.2.10, which pip-audit itself installs in CI: the CI tools now
   take `filelock` 4.3.0.
+- Logs: the `tool error:` line no longer carries the Garmin display name or the dates asked for. A failed
+  Garmin request's text (a connection error quotes its URL) kept the request path and its query string,
+  `/usersummary-service/usersummary/daily/<display name>?calendarDate=<date>`, against the promise of no
+  Garmin value and no query string in a log line. A Garmin request path now keeps only its service
+  (`/usersummary-service/…`), and any other URL or path loses its query string.
 
 ### Fixed
 
