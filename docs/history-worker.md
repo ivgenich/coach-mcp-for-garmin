@@ -4,8 +4,8 @@ History search (`HISTORY_SEARCH=on`, see [history-search.md](history-search.md))
 index in the background. The work runs as jobs in a Postgres queue, done by a separate
 worker service, and a small scheduler adds the day's jobs once a day. This page explains how
 that works and how to set up the two extra services on Railway: you create them and set their
-variables in the dashboard, then deploy them from your clone with the Railway CLI, the same way
-`scripts/deploy.sh` deploys the app. With Docker, `scripts/setup.sh` sets up the same services in
+variables in the dashboard, then deploy them from your clone with `scripts/deploy.sh --worker`
+and `--scheduler`. With Docker, `scripts/setup.sh` sets up the same services in
 one step: [On Docker](#on-docker).
 
 With history search off (the default) none of this exists: no worker, no scheduler, no
@@ -38,10 +38,24 @@ updates the database tables when it starts.
 
 Do these in order, in the folder of your clone that `scripts/deploy.sh` deploys from.
 
-The worker and the scheduler are deployed with `railway up`, which uploads the folder it runs
-in as it is (less what `.gitignore` and `.railwayignore` name), local files included. Upload the
-committed files of the app's commit instead, from a temporary folder, as `scripts/deploy.sh`
-does for the app (commit or put aside your changes first: `git status` shows none):
+Deploy the worker and the scheduler with `scripts/deploy.sh`, from the same checkout as the app:
+
+```bash
+./scripts/deploy.sh --worker
+./scripts/deploy.sh --scheduler
+```
+
+It uploads the committed files of the checked-out commit from a temporary folder, as it does for
+the app, with the same checks: a release only unless you add `--not-a-release`, the
+[pre-race freeze](maintenance.md#the-pre-race-freeze) for each service on its own, and a line in
+the deploy record ([What deploy.sh deploys](deploy-railway.md#what-deploysh-deploys)). It
+changes no variable and no setting of these services: you set those in the dashboard (below).
+The worker's upload waits until Railway reports it live; the scheduler's returns once the build
+is queued (it is a cron service): watch its build in the dashboard. The services must be named
+`worker` and `scheduler`.
+
+By hand, without deploy.sh, the same upload is the command below. No check covers it: not the
+release check, not the pre-race freeze, and nothing is recorded.
 
 ```bash
 stage="$(mktemp -d)" && git archive HEAD | tar -x -C "$stage" \
@@ -71,13 +85,12 @@ For the scheduler, use `--detach --service scheduler` in place of `--ci --servic
    - Optional: `WORKER_CONCURRENCY` (1 to 4, default 1). More threads only help the
      embedding work: Garmin calls share one bucket whatever the number of workers.
    - In Settings, Networking: no domain. No volume. Replicas: 1 is enough.
-   - Then deploy it from your clone with the command above (`--ci --service worker`).
+   - Then deploy it from your clone: `./scripts/deploy.sh --worker`.
 4. **Scheduler.** New, Empty Service again, named `scheduler`. Its variables: `REPORT_TZ`,
    `HISTORY=1`, `HISTORY_SEARCH=on`, `DATABASE_URL` = `${{Postgres.DATABASE_URL}}` and
    `ROLE=enqueue`. No `GARMIN_AUTH`, Garmin key or token key: it never calls Garmin. In
    Settings, Cron Schedule: for example `15 9 * * *` (09:15 UTC daily). Deploy it from your
-   clone with the command above and `--detach --service scheduler`, then watch its build in
-   the dashboard.
+   clone with `./scripts/deploy.sh --scheduler`, then watch its build in the dashboard.
    The time hardly matters: the worker calls Garmin only from 12:00 to 22:00 in `REPORT_TZ`,
    and the jobs say "index what is missing", not "index this hour".
 5. Check the logs: the worker says `worker: on, 1 thread(s), handlers from ...`; the
@@ -235,9 +248,8 @@ DELETE FROM history.jobs WHERE status = 'failed' AND key = 'index_day:2026-11-23
   needs none: it holds no state, and Caddy (PID 1) stops at once, which ends the server with
   it.
 - **Update.** Deploy the same commit to all three: in your clone, `./scripts/deploy.sh` (the
-  app), then the worker and the scheduler with the command under
-  [Set it up on Railway](#set-it-up-on-railway) (`--ci --service worker`, then
-  `--detach --service scheduler`).
+  app), then `./scripts/deploy.sh --worker` and `./scripts/deploy.sh --scheduler`
+  ([Set it up on Railway](#set-it-up-on-railway)).
 - **Pause indexing.** Remove the worker service, or set its replicas to 0. Jobs wait in the
   queue.
 - **Forget.** Set `HISTORY_FORGET=yes` on the app, the worker and the scheduler (see

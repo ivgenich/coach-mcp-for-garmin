@@ -809,6 +809,7 @@ CASES = {
         ("Knee", "knee ", " knee", "lower back", "lower-back", "kne", "forearm", "\u043a", 1, None),
     ),
     "sharp": ((True, False), (0, 1, "true", "false", None, "")),
+    "clear": ((True, False), (0, 1, "true", "false", None, "")),  # 1.2.5: log_feedback's date form
     "week_start": (("", "2026-11-02"), ("2026-02-30", "2026-11-02T00:00", "x", 0)),
     "version": ((0, 1, 7, 1_000_000), (-1, 1_000_001, True, False, 1.0, "1", None, 10**30)),
     "action": (("", "start", "stop"), ("Start", "STOP", " start", "start ", "go", "cancel", 1, None, True)),
@@ -921,9 +922,11 @@ class ArgumentChecks(unittest.TestCase):
                     if (
                         argument
                         in ("cancel_token", "plan_id", "accept_changes", "pain_location", "week_start", "race_date")
-                        and value == ""
-                    ):
-                        continue  # optional (race_date since 1.2.2: a fitness plan has none; plan_tools asks for it)
+                        or (tool, argument) in (("log_feedback", "workout_key"), ("log_feedback", "date"))
+                    ) and value == "":
+                        # optional (race_date since 1.2.2: a fitness plan has none; log_feedback since 1.2.5 takes
+                        # workout_key or date: plan_tools asks for what is missing)
+                        continue
                     if argument in ("accept_changes", "overrides") and isinstance(value, str) and not value.strip():
                         continue  # optional: blank means no changes accepted, no edits
                     with self.subTest(tool=tool, argument=argument, bad=repr(value)[:40]):

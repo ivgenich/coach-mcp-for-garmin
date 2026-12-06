@@ -5,6 +5,76 @@
 What a release means for you, the athlete and the owner of the server. Every change, with the
 numbers, is in [CHANGELOG.md](../CHANGELOG.md).
 
+### 1.2.5 (not released yet)
+
+1.2.5 lets you log effort and pain for any session, your coach's too, and daily status rules
+version 4 cap today's advice on that pain. `deploy.sh` deploys released versions only, guards the
+days before a race, and saves your plans before each upload. The coach Project asks how every
+session went and drafts a weekly note for your coach.
+
+**New**
+
+- **Log pain for any session.** With plan tracking on, `log_feedback` takes a `date` (yesterday or
+  today) for a session that is not one of the server plan's: your coach's TrainingPeaks workout,
+  another calendar workout or an unplanned one. It stores your effort and pain for that day (kept
+  392 days; `clear` removes a day), and `get_weekly_status` shows the week's as
+  `feedback_by_date` ([Feedback by date](training-plan.md#feedback-by-date)).
+- **deploy.sh deploys releases, and guards race week.** On Railway it deploys a `vX.Y.Z` release
+  tag on `main` only (`--not-a-release` deploys another commit), records each deploy on your
+  computer, and in the 10 days before a race stops a deploy that changes the server unless you
+  give a reason with `--freeze-override` ([The pre-race freeze](maintenance.md#the-pre-race-freeze)).
+  `--worker` and `--scheduler` deploy the history services with the same checks.
+- **A plan export before each deploy.** With history search on, `deploy.sh` saves your plans and
+  feedback as a file on your computer before it uploads; `launch.py --import-plans` adds them back
+  ([Back up before a deploy](maintenance.md#back-up-before-a-deploy-railway)).
+- **A weekly note for your coach.** In the coach Project, on request: English, under 120 words,
+  numbers only from the tools, your own words marked as yours, and "Drafted with Claude" at the end.
+  You read it and send it; Claude sends nothing.
+
+**Changed**
+
+- **Daily status rules version 4 (old: 3): pain you log for a coach's session caps the advice.** With
+  plan tracking on, pain of 4 or more, or sharp pain, that you log by date (`log_feedback` with
+  `date`, for yesterday or today) now caps `get_daily_status`'s recommendation the way pain after a
+  plan session does, with or without a plan: no hard session today while a hard or long workout is
+  still on the calendar. `pain_cap` gains `source` (`plan_session` or `logged_by_date`), and its
+  advice names no plan session. Flags and levels never change, and without such a record every
+  answer is as before ([Rules version 4](daily-status.md#rules-version-4)).
+- **After a session.** The coach Project asks once for your effort and pain after any session,
+  your coach's too, stores only the numbers you give, and reads them back.
+- **Today's level (pending its measurement).** In the coach Project and the morning routine's
+  summary, a value whose rule `get_daily_status` lists in `in_range` is within range: Claude does
+  not call it low or change your session because of it, and on pushback restates the level once.
+  Paired eval trials against the 1.2.4 text decide before the release: if it does not help, it is
+  taken out of 1.2.5.
+
+**What to do after the update**
+
+- Deploy before your race's freeze window. Railway with `deploy.sh`: write your race dates file
+  first, check out the release (`git fetch --tags origin`, then `git checkout v1.2.5`), and deploy
+  the app, then `--worker` and `--scheduler`, so the record knows each service
+  ([The pre-race freeze](maintenance.md#the-pre-race-freeze)). With history search on, a server on
+  1.2.4 has no plan export yet: answer yes once when `deploy.sh` asks to go on without it. The
+  update only adds a table; for a copy of the database first, use the Postgres service's backups
+  on Railway.
+- Migration 005: with history search on, the server adds the table for feedback by date
+  (`history.day_feedback`) by itself when it starts; nothing to do. Rolling back to 1.2.4
+  is safe: it never reads that table, and pain logged by date then caps nothing until you update
+  again. Once 1.2.5 runs, check the plan export once on Railway
+  ([Back up before a deploy](maintenance.md#back-up-before-a-deploy-railway)).
+- Open the connector in claude.ai and choose **Refresh tools list**, so `log_feedback`'s `date`
+  and `clear` appear.
+- Paste the new [instructions.md](../recipes/coach-project/instructions.md) into your coach
+  Project, with your "My details" lines and the new COACH line: after any session, your coach's
+  too, it asks for your effort and pain and stores only the numbers you give; on request it
+  drafts a weekly note for your coach; and, if its measurement keeps it, on a day whose checks
+  find nothing it keeps to the server's level and recommendation instead of adding its own
+  advice. A Project keeps the old text until you do. With the morning report routine, paste its
+  new prompt too ([daily-report.md](../recipes/claude-ai-morning-report/daily-report.md)).
+- Once, on claude.ai: the [privacy and memory](../recipes/coach-project/README.md#privacy-and-memory)
+  settings, so your chats are not used for model training and health details stay out of
+  Claude's memory.
+
 ### 1.2.4: comparing two periods, red flags, and plan rules version 7
 
 1.2.4 adds a tool that adds up your training of two periods and compares them, so Claude quotes
@@ -254,13 +324,22 @@ to your Garmin calendar unless the owner has turned Garmin writes on and you app
 ## Versions
 
 Releases follow [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html) and are listed,
-newest first, in [CHANGELOG.md](../CHANGELOG.md). For a version MAJOR.MINOR.PATCH:
+newest first, in [CHANGELOG.md](../CHANGELOG.md). This is the rule each release is numbered by (the
+other pages point here). For a version MAJOR.MINOR.PATCH:
 
-- **PATCH** (1.0.1): fixes only. Nothing in the public API changes.
-- **MINOR** (1.1.0): new things that keep the public API working, such as a new tool, a new
-  optional argument, a new field in a status, or a change in the daily or weekly rules.
+- **PATCH** (1.2.5): fixes, and additions that keep everything built on the
+  [public API](#the-public-api) working: a new read-only tool, a new optional argument, a new field in
+  an answer, or a new rules version (a status or plan `RULES_VERSION` goes up, and the CHANGELOG lists
+  the old and the new values). 1.2.1 (daily rules version 3) and 1.2.4 (`compare_periods`, plan rules
+  version 7) were patches.
+- **MINOR** (1.1.0, 1.2.0): a new area of the server, such as the training plans (1.1.0) or plans for
+  every sport (1.2.0), or a new write tool, which always comes behind its own setting, off by default.
 - **MAJOR** (2.0.0): a change that can break what you built on the public API. The CHANGELOG then
   says what to change.
+
+So a patch can change the advice: with a new rules version, the same data can get another level or
+recommendation. Read the CHANGELOG before you update. A service deployed from the Railway template
+installs patches by itself ([Updates with the template](deploy-railway.md#updates-with-the-template)).
 
 The server reports its version to clients as `serverInfo.version`. Each release has a
 `vX.Y.Z` tag and an entry on the repository's **Releases** page, and from 1.2.2 on two container
@@ -273,7 +352,8 @@ releases: they are there for tools that follow a line, not for this setup.
 You may rely on these; only a MAJOR release breaks them:
 
 1. **Tool names and arguments**: the names, types and defaults of each tool's arguments.
-2. **The default tool list of each mode**: removing a tool from it is MAJOR; adding one is MINOR.
+2. **The default tool list of each mode**: removing a tool from it is MAJOR; adding a read-only tool
+   is PATCH ([Versions](#versions)).
 3. **The JSON of `get_daily_status` and `get_weekly_status`**: every field name, the values of
    `level` and `recommendation`, the flag names, and what each means.
 4. **`RULES_VERSION`**: each status carries it as `rules_version`. Any change to a rule or a
@@ -346,7 +426,9 @@ claude.ai and choose **Refresh tools list** ([Tools](tools.md)).
 
 Roll back if a new version misbehaves: redeploy the previous deployment or image. On
 Railway: dashboard → the service → **Deployments** → the last deployment from before the
-change → **Redeploy**. The `/data` volume (Garmin login) is untouched.
+change → **Redeploy**. The `/data` volume (Garmin login) is untouched. deploy.sh's record does not
+see that redeploy, nor a rollback to a release before 1.2.5: after one, delete that service's lines
+from the record ([The pre-race freeze](maintenance.md#the-pre-race-freeze)).
 
 With Docker: `./scripts/setup.sh --upgrade <previous tag>`; the upgrade printed this command
 with the tag you came from. It starts the previous release's image again: an exact version stays

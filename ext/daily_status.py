@@ -59,7 +59,9 @@ import text_hygiene as th
 
 # v2 (1.2.0): the plan's sessions not on the calendar count as planned workouts (plan_planned).
 # v3 (1.2.1): the pain cap (apply_pain_cap) on the recommendation; flags, levels and thresholds as in v1.
-RULES_VERSION = 3
+# v4 (1.2.5): the pain cap also reads the pain logged by date (log_feedback's date form, plan_tracking.recent_day_pain),
+# with or without an active plan; pain_cap.source says which. Without such a record every answer is v3's.
+RULES_VERSION = 4
 
 log = logging.getLogger("garmin_ext.plans")
 
@@ -121,13 +123,22 @@ RECOMMENDATION_EN: Dict[Any, str] = {
 # done_today when more than one workout was planned (and all were done).
 DONE_TODAY_PLURAL_EN = "Today's workouts are already done."
 # The pain cap (rules v3, PLAN_TRACKING=on; apply_pain_cap): the codes it leaves as they are (already Zone 2 or
-# less), and its advice, in the words of log_feedback's progression_hold and the weekly review's A6.
+# less), and its advice, in the words of log_feedback's progression_hold and the weekly review's A6. Rules v4: the
+# pain's source (pain_cap.source) and the advice for pain logged by date, which names no plan session.
 PAIN_CAP_KEEPS = frozenset({"zone2_or_shorten", "short_zone2_or_rest"})
+PAIN_FROM_PLAN = "plan_session"
+PAIN_BY_DATE = "logged_by_date"
 PAIN_CAP_ADVICE_EN = (
     "Pain of 4 or more, or sharp pain, after a recent plan session: no hard session today. If "
     "it persists or is sharp, see a physiotherapist or doctor. Training guidance, not medical "
     "advice."
 )
+PAIN_CAP_ADVICE_BY_DATE_EN = (
+    "Pain of 4 or more, or sharp pain, logged for yesterday or today: no hard session today, and tell "
+    "the coach who sets the sessions. If it persists or is sharp, see a physiotherapist or doctor. "
+    "Training guidance, not medical advice."
+)
+PAIN_CAP_ADVICE: Dict[str, str] = {PAIN_FROM_PLAN: PAIN_CAP_ADVICE_EN, PAIN_BY_DATE: PAIN_CAP_ADVICE_BY_DATE_EN}
 # Red flags, stop and refer: the fixed referral sentence (it names no condition) and the short rule that ends
 # get_daily_status' and log_feedback's descriptions, so Claude reads it where no Project or server instructions
 # arrive. The coach Project (recipes/coach-project/instructions.md, ## Health) holds the same sentence; tests
@@ -1363,8 +1374,9 @@ def recommendation_en(code: str, today: Optional[List[Dict[str, Any]]]) -> str:
 
 
 def pain_capped(code: str, level: str, today: Optional[List[Dict[str, Any]]], plan_hard_left: bool) -> str:
-    """Rules v3, the pain cap: the recommendation when the athlete logged pain of 4 or more, or sharp pain, for
-    a plan session of yesterday or today (plan_tracking.recent_pain).
+    """Rules v3 and v4, the pain cap: the recommendation when the athlete logged pain of 4 or more, or sharp pain,
+    for a plan session of yesterday or today (plan_tracking.recent_pain) or, since v4, by date for yesterday or
+    today (plan_tracking.recent_day_pain). The same table for both sources.
 
     Only when a hard or long session is still to do today, on Garmin's calendar as recommend() reads it (an
     unknown calendar counts as hard) or the plan's own session of today (plan_hard_left): a code that allows
@@ -2006,8 +2018,11 @@ async def build_daily_status(
 # sessions not on the calendar count as planned workouts (plan_planned, recommendation_plan); since
 # RULES_VERSION 3 (1.2.1) the pain cap: when the athlete logged pain of 4 or more, or sharp pain, with
 # log_feedback for a plan session of yesterday or today (plan_tracking.recent_pain), the recommendation is
-# capped (pain_capped) and the answer says why in "pain_cap". Without that feedback, and whenever the plan
-# section is left out, the pain cap leaves the recommendation as it is.
+# capped (pain_capped) and the answer says why in "pain_cap". Since RULES_VERSION 4 (1.2.5) the cap also reads
+# the pain logged by date for yesterday or today (log_feedback's date form, plan_tracking.recent_day_pain), with
+# or without an active plan; of a plan session's and a date's record the stronger sets the one cap
+# (stronger_pain). Without that feedback, and whenever the plan section is left out (the switch off, no account
+# id, a lookup slower than PLAN_TIMEOUT_S), the pain cap leaves the recommendation as it is.
 
 _T = TypeVar("_T")
 _TODAY_PLAN_KEYS = (
@@ -2023,7 +2038,8 @@ _TODAY_PLAN_KEYS = (
 )
 # v4: each session of `plans` (a day with more than one session: a swim and a run, a brick's ride and run).
 _PLAN_SESSION_KEYS = ("workout_key", "role", "sport", "planned_km", "planned_min", "link_status")
-# pain_cap: the session whose feedback set the cap and that feedback (plan_tracking.recent_pain).
+# pain_cap: the session whose feedback set the cap and that feedback (plan_tracking.recent_pain); rules v4: for a
+# record by date (plan_tracking.recent_day_pain) workout_key, role and sport are None. "source" comes first.
 _PAIN_KEYS = ("workout_key", "date", "role", "sport", "pain", "pain_location", "sharp")
 # plan_context (1.2.4): the week of the plan, its phase and kind (plan_tracking.plan_context).
 _CONTEXT_KEYS = ("week", "weeks", "phase", "week_kind")
@@ -2131,13 +2147,40 @@ def plan_activities(payloads: Mapping[str, Any], day: dt.date, zone: dt.tzinfo) 
 
 
 def pain_cap_out(value: Any) -> Optional[Dict[str, Any]]:
-    """plan_tracking.recent_pain()'s answer with its documented keys only (anything but a dict: None)."""
+    """plan_tracking.recent_pain()'s answer with its documented keys only, source plan_session (anything but a
+    dict: None)."""
     if not isinstance(value, dict):
         return None
-    out = {key: value.get(key) for key in _PAIN_KEYS}
+    out: Dict[str, Any] = {"source": PAIN_FROM_PLAN, **{key: value.get(key) for key in _PAIN_KEYS}}
     out["sharp"] = bool(out["sharp"])
     out["hard_left"] = bool(value.get("hard_left"))
     return out
+
+
+def day_pain_out(value: Any) -> Optional[Dict[str, Any]]:
+    """Rules v4: plan_tracking.recent_day_pain()'s answer in pain_cap_out's form, source logged_by_date; a record
+    by date names no session, so workout_key, role and sport are None (anything but a dict: None)."""
+    if not isinstance(value, dict):
+        return None
+    out: Dict[str, Any] = {"source": PAIN_BY_DATE, **{key: None for key in _PAIN_KEYS}}
+    out.update({key: value.get(key) for key in ("date", "pain", "pain_location")})
+    out["sharp"] = bool(value.get("sharp"))
+    out["hard_left"] = bool(value.get("hard_left"))
+    return out
+
+
+def stronger_pain(plan: Optional[Dict[str, Any]], by_date: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """Rules v4: the one pain behind the cap when a plan session's feedback and a record by date both reach it:
+    the higher pain, then sharp, then the later date (recent_pain's order); a tie keeps the plan session's. The
+    cap is applied once, so two records never cap twice. Either alone is returned as it is."""
+    if plan is None or by_date is None:
+        return plan if plan is not None else by_date
+
+    def strength(p: Dict[str, Any]) -> Tuple[float, bool, str]:
+        pain = sc.num(p.get("pain"))
+        return (pain if pain is not None else -1.0, bool(p.get("sharp")), str(p.get("date") or ""))
+
+    return by_date if strength(by_date) > strength(plan) else plan
 
 
 def plan_context_out(value: Any) -> Optional[Dict[str, Any]]:
@@ -2165,22 +2208,26 @@ def plan_context_out(value: Any) -> Optional[Dict[str, Any]]:
 def apply_pain_cap(
     status: Dict[str, Any], pain: Dict[str, Any], planned: Optional[List[Dict[str, Any]]] = None
 ) -> None:
-    """Rules v3: cap the recommendation of a full daily status for the logged pain (pain_cap_out's form) and
-    add "pain_cap": the session and its feedback, the threshold, whether the cap changed the recommendation
-    (`capped`), the code the table gave (`recommendation_uncapped`) and the advice. `planned`: today's planned
-    workouts as the recommendation read them when rule v2 added the plan's off-calendar sessions (else today)."""
+    """Rules v3 and v4: cap the recommendation of a full daily status for the logged pain (pain_cap_out's or
+    day_pain_out's form) and add "pain_cap": its source, the session (none for a record by date) and its
+    feedback, the threshold, whether the cap changed the recommendation (`capped`), the code the table gave
+    (`recommendation_uncapped`) and the source's advice. `planned`: today's planned workouts as the
+    recommendation read them when rule v2 added the plan's off-calendar sessions (else today). Flags and level
+    are never touched."""
     before = status.get("recommendation")
     today = planned if planned is not None else status.get("today")
     code = pain_capped(str(before), str(status.get("level")), today, pain["hard_left"])
     if code != before:
         status["recommendation"] = code
         status["recommendation_en"] = recommendation_en(code, today)
+    source = pain.get("source") or PAIN_FROM_PLAN
     status["pain_cap"] = {
+        "source": source,
         **{key: pain[key] for key in _PAIN_KEYS},
         "threshold": PAIN_CAP_THRESHOLD,
         "capped": code != before,
         "recommendation_uncapped": before,
-        "advice_en": PAIN_CAP_ADVICE_EN,
+        "advice_en": PAIN_CAP_ADVICE.get(source, PAIN_CAP_ADVICE_EN),
     }
 
 
@@ -2219,6 +2266,9 @@ def _daily_plan_lookup(
     reader = getattr(module, "day_sessions", None)
     sessions = reader(store, account, day, state=state) if reader is not None else []
     pain = pain_cap_out(module.recent_pain(store, account, day, state=state))
+    by_date = getattr(module, "recent_day_pain", None)  # rules v4: with or without a plan (state None)
+    if by_date is not None:
+        pain = stronger_pain(pain, day_pain_out(by_date(store, account, day, state=state)))
     where = getattr(module, "plan_context", None)
     context = plan_context_out(where(store, account, day, state=state)) if where is not None else None
     return session, ours, [s for s in sessions or [] if isinstance(s, dict)], pain, context
@@ -2291,7 +2341,8 @@ async def add_plan(
         status["recommendation_en"] = recommendation_en(code, planned)
         status["recommendation_plan"] = [str(x["plan"]) for x in extra]
     if pain is not None:
-        # rules v3: the pain cap reads the same planned workouts as the recommendation (calendar + plan_planned)
+        # rules v3 and v4: the pain cap reads the same planned workouts as the recommendation (calendar +
+        # plan_planned), whichever source the pain has
         apply_pain_cap(status, pain, list(today_list) + extra if extra and today_list is not None else None)
 
 
@@ -2462,6 +2513,11 @@ def _pain_txt(pain: Dict[str, Any], short: bool = False) -> str:
         parts.append("sharp")
     if short:
         return f"{', '.join(parts)}: no hard session today; see a physiotherapist or doctor if it persists"
+    if pain.get("source") == PAIN_BY_DATE:  # rules v4: no session to name
+        return (
+            f"{', '.join(parts)}, logged for {pain.get('date')}: no hard session today; "
+            "if it persists or is sharp, see a physiotherapist or doctor"
+        )
     role = str(pain.get("role") or "session").replace("_", " ")
     sport = "" if role == "brick ride" else " " + _sport_txt(pain)
     return (
@@ -2624,10 +2680,11 @@ def register_tools(app: Any, get_client: Callable[[], Any], key_mode: bool = Fal
         field is listed in "missing"): say so instead of guessing. The
         recommendation is advice, not a decision. "pain_cap" (plan tracking
         only) means the athlete logged pain of 4 or more, or sharp pain, for
-        yesterday's or today's plan session: say so, say whether it capped
-        the recommendation ("capped") and pass on its advice_en. "in_range"
-        lists the rules checked that found nothing; "plan_context" (plan
-        tracking only) gives the plan's week, phase, races ahead and last pain.
+        yesterday or today ("source": a plan session, or logged by date):
+        say so, say whether it capped the recommendation ("capped") and pass
+        on its advice_en. "in_range" lists the rules checked that found
+        nothing; "plan_context" (plan tracking only) gives the plan's week,
+        phase, races ahead and last pain.
 
         Red flags: if the athlete tells you in this chat of chest pain or
         pressure, fainting or near-fainting, palpitations, fever, shortness of

@@ -130,6 +130,83 @@ it: `railway variable delete MCP_BEARER_TOKEN`.
 `GARMIN_AUTH` is required (`full` or `key`, no default). Copies from before 1.0.0: set
 `GARMIN_AUTH=full` before you update, or the server does not start.
 
+## Back up before a deploy (Railway)
+
+With history search on, the Postgres database holds your training plans, the feedback you logged after
+each session and the feedback by date. Two things need a copy before a deploy, and they are in two places:
+
+- **The plans and the feedback** (in the database). From 1.2.5 on, `./scripts/deploy.sh` exports them
+  before each upload when `HISTORY_SEARCH=on`: the running server writes them as JSON over `railway ssh`,
+  and the file lands on your computer only, mode 600, in `~/.local/state/coach-mcp/exports/`
+  (`DEPLOY_EXPORT_DIR` picks another folder; never one inside the clone). The script prints the counts,
+  never the content. If the export fails, a terminal asks whether to deploy anyway; without a terminal the
+  script stops. `DEPLOY_EXPORT=off` skips it. It runs after the release check and the pre-race freeze, so
+  a deploy they stop exports nothing. The server you deploy over must have the export: the first
+  deploy of 1.2.5 over 1.2.4 has none, so answer yes once. That deploy only adds a table (migration 005)
+  and changes no plan or feedback row; for a copy of the database first, use the Postgres service's
+  backups on Railway ([History worker](history-worker.md#set-it-up-on-railway) says where to turn them on).
+- **The Garmin login and the sign-ins** (on the `/data` volume, not in the database). Before a deploy that
+  changes the login or the sign-in, copy them on the volume: run `railway ssh`, then
+
+  ```bash
+  umask 077
+  cp -a /data/tokens /data/tokens.bak
+  python -c "import sqlite3; sqlite3.connect('/data/auth.sqlite').backup(sqlite3.connect('/data/auth.sqlite.bak'))"
+  ```
+
+  Delete the copies once the new version has run for a week without a rollback.
+
+The file holds health numbers (effort, pain and where it hurts) and the salt of your account's
+fingerprint: keep it like a password manager export. Never put it in the repository, an issue or a chat. It
+holds no token, no history days or vectors (the worker fetches those from Garmin again), no sign-in and no
+Garmin login.
+
+By hand, from your computer (the export is what deploy.sh runs; use your service's name):
+
+```bash
+(umask 077; railway ssh --service coach-mcp-for-garmin -- python /opt/garmin-ext/launch.py --export-plans - > plans.json)
+railway ssh --service coach-mcp-for-garmin -- python /opt/garmin-ext/launch.py --import-plans - < plans.json
+```
+
+The export is one line of JSON; a terminal on the server can add a line of counts next to it, which the
+import skips. On the server itself, `--export-plans FILE` writes a file with mode 600.
+
+**Not yet tried on Railway.** The export and the import were tested with a stand-in for the Railway CLI
+only. Three things about `railway ssh` have not been checked on a real service:
+
+1. that `railway ssh ... --export-plans - > plans.json` passes what the server prints through to the file
+   on your computer (deploy.sh's export relies on it too);
+2. that `railway ssh ... --import-plans - < plans.json` passes the file to the server; a terminal on the
+   server may cut a long line, and then the import says `plans file: not JSON` and changes nothing;
+3. that a command run over `railway ssh` sees the service's `DATABASE_URL`; if not, both say
+   `DATABASE_URL is not set` and change nothing.
+
+Check them once, after 1.2.5 runs on your server and outside a race freeze:
+
+1. Run the export command above. `grep -c '"format":"coach-mcp-plans"' plans.json` prints 1 when the file
+   holds the export (it prints no health number).
+2. Run the import command above with that file. The database already has every row, so it prints
+   `plans import: added plans 0 of ...` with 0 added in every table, and changes nothing.
+3. If the export holds no such line, or the import says `not JSON` or `DATABASE_URL is not set`, the
+   transport does not work: deploy with `DEPLOY_EXPORT=off`, back the database up another way, and open an
+   issue with the message only, never the file.
+
+The import adds only the rows the database does not have, so running it twice adds nothing the second time
+and never overwrites a newer row. It first creates the tables when the database is empty. Import the newest
+export: an older file also adds back what was removed since (a plan the retention removed, a proposal
+the weekly review dropped). It refuses, and changes nothing, when:
+
+- a value in the file is not valid (it names the table, the row and the column, never the value);
+- the database has another fingerprint salt: a new database the server has already used. Wait until the
+  history worker has indexed a day (a few minutes after the first start; the import says when it has not),
+  then run it again with `--rebind-account`: the file's plans and feedback move to this database's account;
+- the file belongs to another Garmin account than the database's;
+- the database already has another active plan of the same account.
+
+A full restore on a new Postgres: deploy with the new `DATABASE_URL`, run the import (with
+`--rebind-account` if it asks for it), then check `plan_get` in Claude. `plan_get` shows the plans once the
+history worker has indexed its first day.
+
 ## Uninstall and revoke
 
 1. **Remove the connector from Claude.** On claude.ai: **Customize → Connectors**, select the
@@ -163,6 +240,52 @@ it: `railway variable delete MCP_BEARER_TOKEN`.
    at your tracing service and revoke its token.
 5. **Optional:** delete the Claude chats that hold your health data, the routines and the page of
    the morning report recipe, and the owner secret in your password manager.
+
+## The pre-race freeze
+
+Railway with deploy.sh only. In the 10 days before a race, through race day, `scripts/deploy.sh`
+stops a deploy that would change what your server runs, so the coach you read every morning does
+not change in race week.
+
+1. Write your race dates in a private file on the computer you deploy from, one date
+   (`YYYY-MM-DD`) a line; text after the date, blank lines and `# comments` are ignored:
+
+   ```
+   2027-04-11  B race
+   2027-06-20  A race
+   ```
+
+   The default path is `~/.config/coach-mcp/race-dates`; `DEPLOY_RACE_DATES` sets another. Keep
+   it outside your clone: deploy.sh stops when it is inside, where git could commit it. The
+   script never prints a date or a line of the file, and never writes them anywhere.
+2. Deploy once before the window, so the record knows what each service runs
+   ([What deploy.sh deploys](deploy-railway.md#what-deploysh-deploys)).
+
+In the window, deploy.sh compares the commit you deploy with the last deploy of the same service
+in the record (the app, the worker and the scheduler each have their own). It goes on when every
+file that differs is in `docs/`, `recipes/`, `evals/`, `lab/`, `.github/`, `ext/tests/`,
+`scripts/tests/`, a `scripts/ci-*` file, `README.md`, `CHANGELOG.md`, `CONTRIBUTING.md`,
+`SECURITY.md`, `AGENTS.md`, `CLAUDE.md` or a lint settings file (`ruff.toml`, `ruff-ratchet.json`,
+`mypy.ini`, `.gitleaks.toml`): none of these reaches the running server. Otherwise it stops,
+lists up to 10 of the other files and changes nothing. It also stops in the window when it cannot
+tell what changes: no deploy of that service in the record (on this computer), the last deployed
+commit is not in this clone (`git fetch origin`), or a line of the dates file is not a date.
+
+To deploy anyway, add `--freeze-override "reason"`, for example
+`./scripts/deploy.sh --freeze-override "Garmin login fix, cannot wait"`. The reason (one line, up
+to 200 characters) is written to the deploy record, with the time, the service and the commit,
+before anything changes; with no reason the script stops. Outside the window the override is not
+used and not recorded.
+
+With no dates file, or none of its lines a date, there is no freeze: deploy.sh says so once and
+goes on. A first deploy (a new service) is never checked. Deploys made by hand with `railway up`,
+from the dashboard, or by the Railway template are not covered.
+
+Neither is a rollback to a release older than 1.2.5: it runs that release's own deploy.sh, which
+has no release check and no freeze and records nothing. The record then still names the newer
+commit, so the next freeze check would compare with a commit the server no longer runs. After such
+a rollback, delete that service's lines from the record: in the window the next deploy then stops
+until you override it, and outside it the next deploy starts the record again.
 
 ## Upstream update (for maintainers)
 

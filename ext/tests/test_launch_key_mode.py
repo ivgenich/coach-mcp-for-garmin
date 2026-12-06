@@ -537,7 +537,11 @@ class KeyModeFiles(unittest.TestCase):
         self.assertIsNotNone(match, req)
         constraints = read(os.path.join(ROOT, "constraints.txt"))
         self.assertRegex(constraints, rf"(?m)^garmin-connect-personal-api-python=={re.escape(match.group(1))}$")
-        self.assertRegex(constraints, r"(?m)^certifi==2026\.10\.23$")
+        # certifi stays at or above the fix of PYSEC-2026-4320 (2026.10.18); a newer release may replace it.
+        certifi = re.search(r"(?m)^certifi==(\d+)\.(\d+)\.(\d+)$", constraints)
+        self.assertIsNotNone(certifi, "constraints.txt pins no certifi")
+        assert certifi is not None
+        self.assertGreaterEqual(tuple(int(part) for part in certifi.groups()), (2026, 10, 18))
         self.assertRegex(constraints, r"(?m)^garminconnect==0\.3\.21$")
 
 

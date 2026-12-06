@@ -50,9 +50,10 @@ the history template, Postgres stays on Railway's private network: add no TCP pr
 The template turns on Railway's image auto-updates for patch releases (`X.Y.Z` to `X.Y.Z+1`),
 in the night window (02:00-06:00 UTC). Auto-updates install new patch images without the
 signature check in [Verify the image](deploy-docker.md#verify-the-image). Turn them off if you
-want to verify first: the service's **Settings**, **Source**, auto updates. A minor or major
-release (new tools or settings) is never installed by itself: after reading the
-[CHANGELOG](../CHANGELOG.md), change the image tag in the service's **Settings**, **Source**.
+want to verify first: the service's **Settings**, **Source**, auto updates. A patch can add a
+read-only tool or a new rules version ([Versions](updates.md#versions)). A minor or major release
+is never installed by itself: after reading the [CHANGELOG](../CHANGELOG.md), change the image
+tag in the service's **Settings**, **Source**.
 
 The volume keeps the Garmin login and the sign-ins across updates. Railway backs up a volume
 before an update only on the Pro plan; on Hobby, keep your own copy of what matters: the owner
@@ -134,6 +135,23 @@ agent folders) never reach Railway. Before it changes anything it stops when a t
 changes that are not committed, since they would not be deployed: commit them, or put them aside
 with `git stash push`, and run it again. It needs git and a Railway CLI that has
 `railway up --path-as-root` (5.x).
+
+### What deploy.sh deploys
+
+A release only. It stops, before it calls Railway, unless the checked-out commit is the commit of
+an annotated `vX.Y.Z` tag (every release has one; a lightweight tag made by hand does not count)
+that is on `origin/main` in your clone; it prints the tag it deploys
+(`Release v1.2.4 (on origin/main).`). A clone checked out at a release tag passes. If it says the
+tag is not on `origin/main` here, run `git fetch --tags origin` first. To deploy a commit that is
+not a release (your own change, say), add `--not-a-release`.
+
+It records each deploy on your computer, one line each: the UTC time, the project, the service,
+the commit and its release tag (or `not-a-release`). The record is `~/.local/state/coach-mcp/deploys.log`
+(under `$XDG_STATE_HOME` when that is set; `DEPLOY_RECORD` sets another path), readable by you only. The
+[pre-race freeze](maintenance.md#the-pre-race-freeze) compares with it.
+
+The history worker and scheduler ([History worker](history-worker.md)) are deployed the same way,
+with the same checks: `./scripts/deploy.sh --worker` and `./scripts/deploy.sh --scheduler`.
 
 The project and service are named `coach-mcp-for-garmin`; for another service name, put
 `DEPLOY_SERVICE=<name>` in front of every run, not only the first.
@@ -230,9 +248,9 @@ Both are off by default, and nothing changes until you set their variables (tabl
 - **History search** needs three more services in the same Railway project: a Postgres with the
   `vector` extension (private network only), a worker (this repository again, with `ROLE=worker`)
   and a cron service (`ROLE=enqueue`, once a day). Set `HISTORY=1` and `HISTORY_SEARCH=on` on all
-  three, and deploy them from your clone, the same commit as the app, with the committed files
-  only, as deploy.sh does for the app ([History worker](history-worker.md#set-it-up-on-railway)
-  has the steps and the command); [History search](history-search.md) says what is stored and how
+  three, and deploy them from your clone, the same commit as the app, with
+  `./scripts/deploy.sh --worker` and `--scheduler` ([History worker](history-worker.md#set-it-up-on-railway)
+  has the steps); [History search](history-search.md) says what is stored and how
   to delete it.
 
 The worker and the cron service run no web server: give them no domain, no volume and no health

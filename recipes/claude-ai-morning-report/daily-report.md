@@ -94,7 +94,8 @@ Steps:
    - `summary_en`: one or two short, plain English sentences saying what
      drove the level, using only numbers that appear in the JSON, no
      advice beyond `recommendation_en`, and never the name of a workout,
-     activity or piece of gear. With flags, name what they point at. With
+     activity or piece of gear. With flags, name what they point at. A value
+     whose rule is in `in_range` is within range: never call it low. With
      level `incomplete`, say that the data is not complete yet (sleep, HRV or
      readiness not synced) and the level is not set. Only with level `green`
      and no flags, say that all the metrics are within range.

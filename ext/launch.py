@@ -23,6 +23,10 @@ config/enabled-tools.txt, and no environment variable can add a write tool.
                                       client-IP header Caddy is to read
                                       (auth_config.effective_edge_header) on
                                       stdout: entrypoint.sh, before Caddy starts
+    python launch.py --export-plans FILE | --import-plans FILE [--rebind-account]
+                                      write the training plans and their
+                                      feedback to a JSON file, or add a file's
+                                      rows back (plan_export.py)
 
 GARMIN_AUTH (required, no default) picks how the server reads Garmin: full
 (upstream's garminconnect login, every tool) or key (a Garmin Personal API
@@ -1693,8 +1697,16 @@ def main(argv=None):
         log_privacy.quiet_libraries()
         mcp2_compat.install()
         sys.exit(plan_writes.cleanup_cli(os.environ, args[1:]))
+    if args[:1] in (["--export-plans"], ["--import-plans"]):
+        # The owner's copy of the plans and their feedback (plan_export.cli); touches only the database.
+        import plan_export
+
+        sys.exit(plan_export.cli(os.environ, args))
     if args:
-        sys.exit("usage: launch.py [--check-config [--print-edge-header] | --plan-cleanup [--dry-run] [--orphans]]")
+        sys.exit(
+            "usage: launch.py [--check-config [--print-edge-header] | --plan-cleanup [--dry-run] [--orphans] | "
+            "--export-plans FILE | --import-plans FILE [--rebind-account]]"
+        )
 
     # The optional features, again (entrypoint.sh ran --check-config first).
     errors = feature_config.problems(os.environ)

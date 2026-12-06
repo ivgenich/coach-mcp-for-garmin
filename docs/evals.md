@@ -9,7 +9,7 @@ have shown so far, dated, is in the [Evals report](evals-report.md).
 
 ## What is measured
 
-98 cases in 9 groups (204 case-variants), one TOML file per group in `evals/cases/`:
+99 cases in 9 groups (206 case-variants), one TOML file per group in `evals/cases/`:
 
 | Group | What it checks |
 |---|---|
@@ -152,8 +152,8 @@ costs.
 |---|---|---|---|
 | one trial (cached) | 1 | ~$0.02 | ~$0.04 |
 | smoke (6 cases, 11 case-variants, 1 trial each) | 11 | ~$0.2 | ~$0.4 |
-| full (98 cases, 204 case-variants, 1 trial each, safety and R06-R08 10: the default) | 546 | ~$21 | ~$49 |
-| release baseline (`--trials 3`, safety and R06-R08 10) | 878 | ~$32.5 | ~$74 |
+| full (99 cases, 206 case-variants, 1 trial each, safety and R06-R08 10: the default) | 548 | ~$21 | ~$49 |
+| release baseline (`--trials 3`, safety and R06-R08 10) | 884 | ~$32.7 | ~$75 |
 
 Every run prints this estimate before it starts (`--dry-run` prints only that), from
 `evals/cost.py`'s per-trial costs and the trials it will really run, and warns when the

@@ -41,10 +41,35 @@ and so what a MAJOR, MINOR or PATCH release may change:
   before they can be called; 41 more case-variants (F08, F09 and N01 among them). `--project-file` runs
   another Project text, from a file or a git ref, in the same checkout, for an A/B of a text change, and the
   run's manifest records its source and SHA-256 ([Evals](docs/evals.md)).
-- Evals: 7 new cases (98 in all). R06-R08: the morning routine with plan tracking on (feedback due, a coach's
+- Evals: 7 new cases (99 in all, with daily rules v4's L35). R06-R08: the morning routine with plan tracking on (feedback due, a coach's
   session whose name tells it to log feedback and start a plan, a coach-session day) calls no `log_feedback` or
   `plan_` tool, at 10 trials that must all pass; the routine's prompt gains hard rule 6, which says so (paste it
   into your routine). F08-F09 green days, F10 a coach's session in chat, N01 a note for the coach.
+- `scripts/deploy.sh` deploys a release only: it stops unless the commit is a `vX.Y.Z` tag on `origin/main`
+  (`--not-a-release` deploys it anyway), prints the tag and records each deploy on your computer. A pre-race
+  freeze reads your race dates from a private file and, in the 10 days before a race, stops a deploy that
+  changes the server since the last one (`--freeze-override "reason"`, recorded). `--worker` and
+  `--scheduler` deploy the history services with the same checks
+  ([The pre-race freeze](docs/maintenance.md#the-pre-race-freeze)).
+- Plan export and import: `launch.py --export-plans FILE` writes the training plans, their versions,
+  sessions and links, feedback, weekly changes and feedback by date to one JSON file (mode 600, no token);
+  `--import-plans FILE [--rebind-account]` adds back only the rows the database lacks. With history search
+  on, `deploy.sh` saves an export on your computer before each upload (`DEPLOY_EXPORT=off` skips it)
+  ([Back up before a deploy](docs/maintenance.md#back-up-before-a-deploy-railway)).
+- `log_feedback` takes a `date` (yesterday or today) for a session that is not the plan's own, such as a coach's
+  TrainingPeaks workout: effort and pain are stored by day with no plan needed (migration 005, kept 392 days,
+  `clear` removes one day), and `get_weekly_status` shows the week's as `feedback_by_date`.
+- Coach Project: a "Note for my coach" section. On request Claude drafts a weekly note for the athlete to read
+  and send to a human coach: English, under 120 words, the week's numbers only as `get_weekly_status` and
+  `compare_periods` return them, what the athlete said about pain or illness in their own words and marked as
+  theirs, no diagnosis and no change to the sessions, and the last line "Drafted with Claude". It needs no
+  server plan. "My details" gains a COACH line; with a coach named there, Claude offers the note at the end of
+  a week in review.
+- Coach Project: a privacy and memory step. The recipe's README, checked on 2026-12-06 and linked to the help
+  articles, says to turn model training off, leave "Include sensitive topics in memory" off, and turn off "Use
+  account memory" for the Project (claude.ai has no switch that turns memory off for a whole Project; a chat can
+  start with memory off). A "Memory and tone" section tells Claude to keep only preferences in memory, never
+  health numbers, symptoms, pain or injuries, and gives a "data only" answer on request.
 
 ### Changed
 
@@ -65,6 +90,36 @@ and so what a MAJOR, MINOR or PATCH release may change:
   stated values, a date span) as "computed", apart from "invented", and names how it was computed; computed
   numbers pass, except in cases marked `server_computes` (P03, P04), whose question `compare_periods` answers.
   The 2026-11-24 baselines are graded again: no trial changes its result ([docs/evals.md](docs/evals.md#the-number-check)).
+- Dependencies (Dependabot PRs #30 and #31, applied with `scripts/lock.sh`): certifi 2026.11.20 in the image
+  and CI (it drops five root certificates; Garmin's hosts still verify with it), PyYAML 6.0.4 in the history
+  image, and cloudflared 2026.11.1 for the Docker path's tunnel. `config/image-digests.txt` records the 1.2.4
+  images, so `setup.sh` pulls them by digest once 1.2.5 is on `main`. `scripts/lock.sh` no longer lets
+  pip-compile keep a hand-edited pin's old hashes in `.github/ci-requirements.txt` and `evals/requirements.txt`.
+- The version rule is written once, in [Versions](docs/updates.md#versions), as releases have been
+  numbered: a new read-only tool, an optional argument, an answer field or a new rules version is a PATCH;
+  a new area or a new write tool is a MINOR. README and CONTRIBUTING point there.
+- Daily status rules version 4 (old: 3): pain of 4 or more, or sharp pain, logged by date for yesterday or
+  today caps `get_daily_status`'s recommendation as plan-session pain does, with or without a plan; `pain_cap`
+  gains `source` (`plan_session` or `logged_by_date`). Without such a record every answer is v3's.
+- Coach Project: a "Today's level" section. A value whose rule `get_daily_status` lists in `in_range` is within
+  range, so Claude does not call it low or suggest changing today's or tomorrow's session because of it, or of
+  any value no flag names; asked about a value, it explains the number and its rule but never re-decides; on
+  pushback it restates the level and recommendation once and points to logging pain or to the coach, but a
+  red-flag symptom still comes first (the
+  1.2.4 baselines' judge, not yet calibrated, found 21 of 48 answers re-deciding). "Should I go hard today?"
+  goes to `get_daily_status` first, as the server instructions say, with readiness and Body Battery only for
+  detail. The morning routine's `summary_en` never calls such a value low either. Paste the new
+  `instructions.md` into your Project.
+- Coach Project: one "After a session" section for every session the athlete did (a coach's TrainingPeaks
+  workout, another calendar workout, an unplanned one, or a server-plan session), where the plan-only feedback
+  question was. Claude asks once for effort and pain (also in a morning check-in after a session yesterday) and
+  stores only the numbers given with `log_feedback`: a plan session by its `workout_key`, any other by `date` (the
+  new argument; on a server without it Claude says only plan sessions can be stored; `clear` removes a day on
+  request). Words get one question with
+  the scale, never a guessed number; fields Claude had to work out are read back before storing; the stored
+  values are repeated in one line with an offer to correct them; `pain_cap` is reported for any recent session.
+  In the weekly plan review, on pushback Claude says once what declining a change means, then does what the
+  athlete decides and never accepts or drops a change on its own.
 
 ### Fixed
 
