@@ -469,7 +469,7 @@ def sweep(job: Any, ctx: Any) -> None:
     today = _now().date()
     yesterday = today - dt.timedelta(days=1)
     fp = store.meta_get(hs.META_ACCOUNT, conn=conn)
-    removed = store.retention(fp or "", today - dt.timedelta(days=hx.RETENTION_DAYS))
+    removed = store.retention(today - dt.timedelta(days=hx.RETENTION_DAYS))
     _vectors_delete(ctx, removed.get("doc_ids") or [])
     _plan_retention(store, today)
     if not fp:

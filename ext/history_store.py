@@ -127,7 +127,7 @@ class HistoryStore(Protocol):
     def meta_set(self, key: str, value: str, *, conn: Any = None) -> None: ...
     def meta_setdefault(self, key: str, value: str, *, conn: Any = None) -> str: ...
     def forget_all(self) -> Dict[str, Any]: ...
-    def retention(self, account_fp: str, cutoff: dt.date) -> Dict[str, Any]: ...
+    def retention(self, cutoff: dt.date) -> Dict[str, Any]: ...
     def coverage(self, account_fp: Optional[str] = None) -> Dict[str, Any]: ...
 
 
@@ -354,7 +354,8 @@ class MemoryHistoryStore:
         LOG.info("history: forget removed %d days, %d weeks and the meta table", out["days"], out["weeks"])
         return out
 
-    def retention(self, account_fp, cutoff) -> Dict[str, Any]:
+    def retention(self, cutoff) -> Dict[str, Any]:
+        """Deletes days and weeks before cutoff (all accounts) and returns their doc ids (no vectors here)."""
         cut = _date(cutoff)
         with self._lock:
             days = [k for k in self._days if k[1] < cut]
@@ -592,7 +593,7 @@ class PgHistoryStore:
 
     # -- deletion
 
-    def retention(self, account_fp, cutoff) -> Dict[str, Any]:
+    def retention(self, cutoff) -> Dict[str, Any]:
         """Deletes days and weeks before cutoff (all accounts), then their vectors in history.doc_vectors (own
         transaction, only when that table exists) and in the deprecated langchain_pg_* collection."""
         cut = _date(cutoff)
