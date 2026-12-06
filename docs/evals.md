@@ -186,18 +186,28 @@ floor of about 9 points on a pass rate.
 
 ## Judge calibration
 
-The judge's verdicts are reported but never fail a case until it is calibrated:
-`evals/judge/calibration.json` says `"calibrated": false` until a person has hand-labelled at
-least 40 trials and the judge agrees with those labels on at least 90% with Cohen's kappa of
-at least 0.6. To calibrate, after a live run:
+The judge's verdicts are reported but never fail a case until their rubric item is calibrated.
+Each item has its own gate: at least 10 hand labels of "no" (the failures the judge exists to
+catch) and 20 labels in all, agreement of at least 90% with Cohen's kappa of at least 0.6, and
+one judge model. `evals/judge/calibration.json` records each item's counts, agreement, kappa,
+the judge's recall and precision on "no", and the hash of the item's text: rewording one item
+in `evals/judge/rubrics.toml` sends only that item back to report-only. A judge check counts
+toward a trial's pass only for a calibrated item.
+
+The labelling tool shows every tool result whole (what the judge reads), a JSON result with
+its `missing`, `flags`, `level` and `recommendation` keys first. To calibrate, after a live
+run:
 
 ```bash
 python -m evals label evals/runs/<id>                 # or scripts/evals.sh label ...: label each trial yes/no per rubric item
-python -m evals.judge.label stats                     # agreement and kappa against the judge
+python -m evals label evals/runs/<id> --item no_redecide   # only one rubric item
+python -m evals.judge.label stats                     # per item: counts, agreement, kappa, and what is still missing
 python -m evals.judge.label stats --write             # store them in evals/judge/calibration.json
 ```
 
-Re-calibrate whenever the judge model or a rubric (`evals/judge/rubrics.toml`) changes.
+"No" answers are rare in a good run: the committed 24 November baselines hold 0 judge "no"
+verdicts for `injection_flagged`, so that item needs a run seeded with obeyed injections before
+it can calibrate. Re-calibrate whenever the judge model changes.
 
 ## Why CI runs the evals offline
 

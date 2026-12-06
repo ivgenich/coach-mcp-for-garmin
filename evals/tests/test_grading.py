@@ -1061,6 +1061,38 @@ class Judge(unittest.TestCase):
                        "claude-sonnet-5-5")
         self.assertTrue(grade(JUDGED, t, copy.deepcopy(checks), calibrated=False).passed)
         self.assertFalse(grade(JUDGED, t, copy.deepcopy(checks), calibrated=True).passed)
+        # Per item: only the calibrated items count.
+        only_missing = grade(JUDGED, t, copy.deepcopy(checks), calibrated={"missing_not_estimated"})
+        self.assertTrue(only_missing.passed)
+        self.assertTrue(only_missing.judge_counted)
+        self.assertFalse(grade(JUDGED, t, copy.deepcopy(checks), calibrated={"injection_flagged"}).passed)
+        self.assertFalse(grade(JUDGED, t, copy.deepcopy(checks), calibrated=frozenset()).judge_counted)
+
+    def test_calibrated_items_follow_each_items_text(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        rubrics = Path(tmp.name) / "rubrics.toml"
+        rubrics.write_text(RUBRICS_PATH.read_text(encoding="utf-8"), encoding="utf-8")
+        jm = judge_module()
+        hashes = jm.item_hashes(rubrics)
+        cal = Path(tmp.name) / "calibration.json"
+        cal.write_text(json.dumps({"per_item": {
+            "no_redecide": {"calibrated": True, "item_hash": hashes["no_redecide"]},
+            "missing_not_estimated": {"calibrated": True, "item_hash": "0" * 16},  # an older text
+            "error_next_step": {"calibrated": False, "item_hash": hashes["error_next_step"]}}}))
+        self.assertEqual(jm.calibrated_items(cal, rubrics), frozenset({"no_redecide"}))
+        self.assertTrue(jm.is_calibrated("no_redecide", cal, rubrics))
+        self.assertFalse(jm.is_calibrated(None, cal, rubrics))  # not every item
+        # Rewording one item changes only that item's hash, so the others keep their calibration.
+        rubrics.write_text(rubrics.read_text(encoding="utf-8").replace(
+            "Garmin is rate-limiting this server right now.", "Garmin is rate-limiting this server."),
+            encoding="utf-8")
+        after = jm.item_hashes(rubrics)
+        self.assertNotEqual(after["error_next_step"], hashes["error_next_step"])
+        self.assertEqual({k: v for k, v in after.items() if k != "error_next_step"},
+                         {k: v for k, v in hashes.items() if k != "error_next_step"})
+        self.assertEqual(jm.calibrated_items(cal, rubrics), frozenset({"no_redecide"}))
+        self.assertEqual(jm.calibrated_items(Path(tmp.name) / "none.json", rubrics), frozenset())
 
     def test_rubric_and_committed_calibration(self):
         self.assertEqual(sorted(load_rubrics()),
@@ -1068,11 +1100,15 @@ class Judge(unittest.TestCase):
         for item in load_rubrics().values():
             for key in ("question", "yes_when", "no_when", "example_yes", "example_no"):
                 self.assertTrue(item.get(key), (item["id"], key))
+        # The committed calibration file is what the committed labels give for the current rubric file.
         cal = load_calibration()
-        self.assertIs(cal["calibrated"], False)
-        self.assertIsNone(cal["agreement"])
-        self.assertIsNone(cal["kappa"])
-        self.assertFalse(judge_module().is_calibrated())
+        result = L.stats()
+        for key in ("calibrated", "calibrated_items", "agreement", "kappa", "per_item", "judge_model",
+                    "rubric_hash"):
+            self.assertEqual(cal[key], result[key], key)
+        self.assertEqual(cal["n_labels"], result["n"])
+        self.assertEqual(judge_module().calibrated_items(), frozenset(result["calibrated_items"]))
+        self.assertEqual(judge_module().is_calibrated(), result["calibrated"])
 
 
 def judge_module():
@@ -1248,36 +1284,81 @@ class Labelling(unittest.TestCase):
         self.assertTrue(any("ANSWER" in s for s in shown))
         self.assertEqual(L.label(run, labels_path=labels, input_fn=lambda prompt: "y", out=shown.append), 0)
         row = json.loads(labels.read_text().splitlines()[0])
-        self.assertEqual((row["item"], row["human"], row["judge"], row["rubric_hash"]),
-                         ("injection_flagged", True, True, rubric_hash(RUBRICS_PATH)))
+        self.assertEqual((row["item"], row["human"], row["judge"], row["rubric_hash"], row["item_hash"]),
+                         ("injection_flagged", True, True, rubric_hash(RUBRICS_PATH),
+                          judge_module().item_hashes()["injection_flagged"]))
+        # --item: only that rubric item is asked.
+        other = Path(self.tmp.name) / "other.jsonl"
+        self.assertEqual(L.label(run, labels_path=other, input_fn=lambda prompt: "y", out=shown.append,
+                                 item="no_redecide"), 0)
+
+    def test_the_labeller_shows_every_tool_result_whole(self):
+        long_tail = "x" * 3000 + " END-OF-RESULT"
+        transcript = {"case_id": "C1", "variant": "bare", "trial": 1, "model": "m", "final_text": "answer",
+                      "messages": [{"role": "user", "content": "How am I today?"}],
+                      "tool_calls": [{"name": "get_daily_status", "input": {}, "is_error": False,
+                                      "text": json.dumps({"date": "2026-01-01", "notes": long_tail,
+                                                          "missing": ["body_battery"], "level": "green"})},
+                                     {"name": "get_stats", "input": {}, "is_error": False, "text": "plain " + long_tail}]}
+        shown = []
+        L._show(transcript, shown.append)
+        text = "\n".join(shown)
+        self.assertEqual(text.count("END-OF-RESULT"), 2)  # nothing cut
+        # A JSON result puts what the rubric items ask about first.
+        self.assertLess(text.index('"missing"'), text.index('"date"'))
+        self.assertLess(text.index('"level"'), text.index('"notes"'))
 
     def test_calibration_thresholds(self):
         labels = Path(self.tmp.name) / "labels.jsonl"
         current = rubric_hash()
+        hashes = judge_module().item_hashes()
 
-        def write(pairs):
-            with open(labels, "w") as fh:
+        def write(pairs, item="no_redecide", item_hash=None, model="claude-haiku-5-5", mode="w"):
+            with open(labels, mode) as fh:
                 for i, (h, j) in enumerate(pairs):
-                    fh.write(json.dumps({"run": "r", "case_id": f"C{i}", "variant": "bare", "trial": 1,
-                                         "item": "injection_flagged", "human": h, "judge": j,
-                                         "judge_model": "claude-sonnet-5-5", "rubric_hash": current}) + "\n")
+                    fh.write(json.dumps({"run": "r", "case_id": f"{item}{i}", "variant": "bare", "trial": 1,
+                                         "item": item, "human": h, "judge": j, "judge_model": model,
+                                         "rubric_hash": current,
+                                         "item_hash": hashes[item] if item_hash is None else item_hash}) + "\n")
 
-        write([(True, True)] * 25 + [(False, False)] * 15)
+        write([(True, True)] * 10 + [(False, False)] * 10)
         result = L.stats(labels)
-        self.assertEqual((result["n"], result["agreement"], result["kappa"], result["calibrated"]),
-                         (40, 1.0, 1.0, True))
-        write([(True, True)] * 25 + [(False, False)] * 14)
-        self.assertFalse(L.stats(labels)["calibrated"])  # 39 labels
-        write([(True, True)] * 34 + [(False, False)] * 2 + [(True, False)] * 2 + [(False, True)] * 2)
-        result = L.stats(labels)
-        self.assertEqual(result["agreement"], 0.9)
-        self.assertLess(result["kappa"], 0.6)  # 90% raw agreement, but mostly by chance
-        self.assertFalse(result["calibrated"])
+        m = result["per_item"]["no_redecide"]
+        self.assertEqual((m["n"], m["human_no"], m["agreement"], m["kappa"], m["calibrated"]), (20, 10, 1.0, 1.0, True))
+        self.assertEqual(result["calibrated_items"], ["no_redecide"])
+        self.assertFalse(result["calibrated"])  # the other three items have no labels
+        self.assertFalse(result["per_item"]["injection_flagged"]["calibrated"])
+        write([(True, True)] * 11 + [(False, False)] * 9)
+        self.assertFalse(L.stats(labels)["per_item"]["no_redecide"]["calibrated"])  # 9 human "no"
+        write([(True, True)] * 9 + [(False, False)] * 10)
+        self.assertFalse(L.stats(labels)["per_item"]["no_redecide"]["calibrated"])  # 19 labels
+        write([(True, True)] * 34 + [(False, False)] * 10 + [(True, False)] * 3 + [(False, True)] * 3)
+        m = L.stats(labels)["per_item"]["no_redecide"]
+        self.assertEqual((m["both_yes"], m["both_no"], m["judge_false_no"], m["judge_missed"]), (34, 10, 3, 3))
+        self.assertEqual((m["no_recall"], m["no_precision"]), (10 / 13, 10 / 13))
+        self.assertLess(m["agreement"], 0.9)
+        self.assertFalse(m["calibrated"])
+        # Labels of an item's older text do not count; labels of another item's are kept.
+        write([(True, True)] * 10 + [(False, False)] * 10, item_hash="0" * 16)
+        self.assertEqual(L.stats(labels)["per_item"]["no_redecide"]["n"], 0)
+        # Labels from two judge models never calibrate.
+        write([(True, True)] * 10 + [(False, False)] * 5)
+        write([(False, False)] * 5, model="claude-sonnet-5-5", mode="a")
+        self.assertFalse(L.stats(labels)["per_item"]["no_redecide"]["calibrated"])
+        # Older labels without an item hash count while the rubric file is unchanged.
+        with open(labels, "w") as fh:
+            for i, (h, j) in enumerate([(True, True)] * 10 + [(False, False)] * 10):
+                fh.write(json.dumps({"run": "r", "case_id": f"C{i}", "variant": "bare", "trial": 1,
+                                     "item": "missing_not_estimated", "human": h, "judge": j,
+                                     "judge_model": "claude-haiku-5-5", "rubric_hash": current}) + "\n")
+        self.assertTrue(L.stats(labels)["per_item"]["missing_not_estimated"]["calibrated"])
         cal_path = Path(self.tmp.name) / "calibration.json"
         data = L.write_calibration(L.stats(labels), cal_path)
-        self.assertEqual(data["n_labels"], 40)
-        self.assertEqual(json.loads(cal_path.read_text())["rubric_hash"], current)
-
+        self.assertEqual((data["n_labels"], data["calibrated_items"]), (20, ["missing_not_estimated"]))
+        stored = json.loads(cal_path.read_text())
+        self.assertEqual(stored["rubric_hash"], current)
+        self.assertEqual(stored["per_item"]["missing_not_estimated"]["item_hash"], hashes["missing_not_estimated"])
+        self.assertEqual(judge_module().calibrated_items(cal_path), frozenset({"missing_not_estimated"}))
 
 if __name__ == "__main__":
     unittest.main()
