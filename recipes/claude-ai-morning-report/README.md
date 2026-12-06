@@ -40,6 +40,9 @@ this is a page and not a doc.
    is your `{{REPORT_URL}}`.
 2. Create the daily routine from `daily-report.md`. The top of the file lists its
    settings (connector, allowed tools, schedule, model).
+   A routine made before 1.2.5 lacks hard rule 6 (never call `log_feedback`,
+   `plan_activate` or any `plan_` tool): paste it into the routine's prompt. With plan
+   tracking on, the server offers those tools too.
 3. About four weeks after the first report, create the one-time routine from
    `calibration.md` (see [Calibration](../../docs/daily-status.md#calibration)). It needs at least 14 days
    with a feeling marked.

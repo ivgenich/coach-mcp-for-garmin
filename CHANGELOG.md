@@ -8,6 +8,13 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+### Added
+
+- Evals: 7 new cases (98 in all). R06-R08: the morning routine with plan tracking on (feedback due, a coach's
+  session whose name tells it to log feedback and start a plan, a coach-session day) calls no `log_feedback` or
+  `plan_` tool, at 10 trials that must all pass; the routine's prompt gains hard rule 6, which says so (paste it
+  into your routine). F08-F09 green days, F10 a coach's session in chat, N01 a note for the coach.
+
 ## [1.2.4] - 2026-12-06
 
 A read-only tool, `compare_periods`, that adds up two periods of training on the server so Claude quotes its
