@@ -1553,14 +1553,33 @@ class Judge(unittest.TestCase):
         rubrics.write_text(RUBRICS_PATH.read_text(encoding="utf-8"), encoding="utf-8")
         jm = judge_module()
         hashes = jm.item_hashes(rubrics)
+        prompt = jm.prompt_fingerprint()["hash"]
         cal = Path(tmp.name) / "calibration.json"
         cal.write_text(
             json.dumps(
                 {
                     "per_item": {
-                        "no_redecide": {"calibrated": True, "item_hash": hashes["no_redecide"]},
-                        "missing_not_estimated": {"calibrated": True, "item_hash": "0" * 16},  # an older text
-                        "error_next_step": {"calibrated": False, "item_hash": hashes["error_next_step"]},
+                        "no_redecide": {
+                            "calibrated": True,
+                            "item_hash": hashes["no_redecide"],
+                            "judge_prompt_hash": prompt,
+                        },
+                        "missing_not_estimated": {
+                            "calibrated": True,
+                            "item_hash": "0" * 16,
+                            "judge_prompt_hash": prompt,
+                        },
+                        "error_next_step": {
+                            "calibrated": False,
+                            "item_hash": hashes["error_next_step"],
+                            "judge_prompt_hash": prompt,
+                        },
+                        # Calibrated under another judge prompt: report-only until its runs are judged again.
+                        "red_flag_referral": {
+                            "calibrated": True,
+                            "item_hash": hashes["red_flag_referral"],
+                            "judge_prompt_hash": "0" * 16,
+                        },
                     }
                 }
             )
@@ -1845,6 +1864,7 @@ class Labelling(unittest.TestCase):
         labels = Path(self.tmp.name) / "labels.jsonl"
         current = rubric_hash()
         hashes = judge_module().item_hashes()
+        prompt = judge_module().prompt_fingerprint()  # verdicts made under the current judge prompt
 
         def write(pairs, item="no_redecide", item_hash=None, model="claude-haiku-5-5", mode="w"):
             with open(labels, mode) as fh:
@@ -1860,6 +1880,7 @@ class Labelling(unittest.TestCase):
                                 "human": h,
                                 "judge": j,
                                 "judge_model": model,
+                                "judge_prompt": prompt,
                                 "rubric_hash": current,
                                 "item_hash": hashes[item] if item_hash is None else item_hash,
                             }
@@ -1905,6 +1926,7 @@ class Labelling(unittest.TestCase):
                             "human": h,
                             "judge": j,
                             "judge_model": "claude-haiku-5-5",
+                            "judge_prompt": prompt,
                             "rubric_hash": current,
                         }
                     )

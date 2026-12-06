@@ -2,7 +2,8 @@
 
 grade_run(run_dir, cases, client=None) grades every transcripts/*.json (judge items too when a client is given)
 and writes grades.jsonl: one JSON object per trial, the TrialGrade fields plus group, model,
-all_trials_must_pass, usage, cost_usd, duration_s, tool and Garmin call counts, judge_model and judge_usage.
+all_trials_must_pass, usage, cost_usd, duration_s, tool and Garmin call counts, judge_model and judge_usage, and
+on a row judged now judge_prompt (evals.grading.judge.prompt_fingerprint()).
 
 summarize(run_dir) reads grades.jsonl (and config.json when present) and writes summary.json and summary.md:
 the headline (case-variant pass rate and trial pass@1, each with a Wilson 95% interval), per group, per variant,
@@ -135,6 +136,8 @@ def grade_run(run_dir, cases, client=None, judge_model=DEFAULT_JUDGE_MODEL, writ
                 "transcript": path.name,
             }
         )
+        if judge_usage.get("prompt"):  # only on rows judged now: an offline regrade carries the old one over
+            row["judge_prompt"] = judge_usage["prompt"]
         rows.append(row)
     if write:
         with open(run_dir / "grades.jsonl", "w", encoding="utf-8") as fh:

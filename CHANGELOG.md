@@ -32,6 +32,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
   transcript a fingerprint of what the model saw; `summary.md` shows each case-variant with a Wilson interval,
   and `compare` names what differs in the two setups and gives each changed case and check rate its
   intervals and Fisher's exact p.
+- Evals: 26 seeded judge trials in `evals/judge/seeds/` (baseline answers edited into a known failure or a hard
+  pass, 13 each for `no_redecide` and `red_flag_referral`, some over several turns) for the first labelling
+  sitting; `stats` reports seeded and natural labels apart.
 
 ### Changed
 
@@ -44,6 +47,10 @@ and so what a MAJOR, MINOR or PATCH release may change:
   or removed; the Postgres job no longer runs the history eval tests and the in-memory gate a second time; the
   1.2.0 section of this file lists its review rounds in short (in full at tag v1.2.0); stale numbers left
   `ruff.toml`'s comments.
+- Evals: judge v2. The judge and the labeller read every turn of a trial, not only the last answer; the rubric
+  wording is version 2, fixed before the first labels; the judge prompt has a version and a hash, stored with
+  each judged row, label and calibrated item; `evals.judge.rejudge` judges a run's transcripts again (with
+  `--max-usd` and `--dry-run`), and the labeller gains `--yes-sample`.
 
 ### Fixed
 

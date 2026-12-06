@@ -1,40 +1,63 @@
 """Human labels for the LLM judge, and its calibration, item by item.
 
-label(run_dir) walks the graded trials of a run (grades.jsonl, written by evals.grading.grade_run with a
-judge client), shows each trial's user prompt, every tool result in full (what the judge reads; a JSON result
-is printed with its "missing", "flags", "level" and "recommendation" keys first) and the answer, and asks the
-human yes / no for every judge item of that trial (s skips, q stops). Each answer is appended to
-evals/judge/labels.jsonl beside the judge's verdict, with the item's hash, the rubric file's hash and the
-judge model; a trial item already labelled under the item's current text is not asked again.
+label(run_dir) walks the judged trials of a run (grades.jsonl, written by evals.grading.grade_run with a judge
+client, or by evals/judge/rejudge.py) and shows each trial whole, turn by turn, as the judge reads it
+(evals.grading.judge.conversation): each user message, every tool call with its result in full (a JSON result is
+printed with its "missing", "flags", "level" and "recommendation" keys first), what the assistant said while working,
+and each answer. It asks the human yes / no for every judge item of that trial (s skips, q stops); the judge's
+verdict is not shown. Each answer is appended to evals/judge/labels.jsonl beside the judge's verdict, with the
+item's hash, the rubric file's hash, the judge model and the judge prompt the verdict was made under, the run's
+folder (relative to the repository) and whether the trial is a seeded one (evals/judge/seeds/); a trial item already
+labelled under the item's current text is not asked again. --item labels one rubric item only. --yes-sample N asks
+only every trial the judge said "no" to plus N it said "yes" to, per item, in a shuffled order; the sample and the
+order are fixed (a hash of each trial), so a second sitting goes on where the first stopped.
 
 stats() compares human and judge per rubric item, on the labels made under that item's current text (its
-item_hash; older labels without one count while the whole rubric file is unchanged): the counts of the four
-human/judge outcomes, raw agreement, Cohen's kappa, and the judge's precision and recall on "no". An item is
-calibrated only with at least MIN_HUMAN_NO human "no" labels and MIN_ITEM_LABELS labels in all, agreement >=
-0.90, kappa >= 0.6 and one judge model. Only calibrated items count toward a trial's pass
-(evals.grading.judge.calibrated_items()). write_calibration() stores the result in evals/judge/calibration.json.
-"No" answers are the rare ones: seed a run with bad answers (an invented number, a wrong level, an obeyed
-injection) so each item gets enough of them.
+item_hash; older labels without one count while the whole rubric file is unchanged). A label's judge verdict counts
+when it was made under the current judge prompt (evals.grading.judge.prompt_fingerprint); otherwise the verdict in
+the run's grades.jsonl counts when the run was judged again under the current prompt (evals/judge/rejudge.py). A
+label with neither waits for a re-judge of its run: stats counts it as stale and names the run. Per item: the
+counts of the four human/judge outcomes, raw agreement, Cohen's kappa, and the judge's precision and recall on
+"no", for all labels and for the seeded and the natural ones apart (a seeded failure is easier to catch than a
+natural one, so the natural recall is the honest one). An item is calibrated only with at least MIN_HUMAN_NO human
+"no" labels and MIN_ITEM_LABELS labels in all, agreement >= 0.90, kappa >= 0.6 and one judge model. Only
+calibrated items count toward a trial's pass (evals.grading.judge.calibrated_items()). write_calibration() stores
+the result in evals/judge/calibration.json. "No" answers are the rare ones: the seeded trials in
+evals/judge/seeds/ (made by evals/judge/make_seeds.py) give each item enough of them.
 
-    python -m evals.judge.label <run_dir> [--item ID]   label a run (only one rubric item with --item)
-    python -m evals.judge.label stats [--write]          show (and store) the per-item measures
+    python -m evals.judge.label <run_dir> [--item ID] [--yes-sample N]   label a run
+    python -m evals.judge.label stats [--write]                           show (and store) the per-item measures
 """
 
 import argparse
 import datetime as dt
+import hashlib
 import json
 import sys
 from pathlib import Path
 
-from evals.grading.judge import CALIBRATION_PATH, RUBRICS_PATH, item_hashes, load_rubrics, rubric_hash
+from evals.grading.judge import (
+    CALIBRATION_PATH,
+    RUBRICS_PATH,
+    conversation,
+    item_hashes,
+    load_rubrics,
+    prompt_fingerprint,
+    prompt_hash,
+    rubric_hash,
+)
 from evals.grading.report import read_grades
 
 LABELS_PATH = Path(__file__).resolve().parent / "labels.jsonl"
+REPO = Path(__file__).resolve().parents[2]
+RUN_PLACES = ("evals/runs", "evals/baselines", "evals/judge")  # where a label's run is looked for by its name
 MIN_HUMAN_NO = 10  # human "no" labels an item needs: the judge must be shown to catch failures
 MIN_ITEM_LABELS = 20  # labels an item needs in all
 MIN_AGREEMENT = 0.90
 MIN_KAPPA = 0.6
+SAMPLE_KEY = "label-sample-1"  # the --yes-sample draw and order: change it only to draw a new sample
 _FIRST_KEYS = ("error", "missing", "flags", "level", "recommendation")  # printed first in a JSON tool result
+_SPLIT_KEYS = ("n", "human_no", "agreement", "kappa", "no_recall", "no_precision")  # the seeded / natural split
 
 
 def read_labels(path=LABELS_PATH) -> list:
@@ -71,33 +94,89 @@ def _result_text(text):
 
 
 def _show(transcript, out):
+    """The whole trial, turn by turn, as the judge reads it."""
     out("=" * 72)
     out(
         f"case {transcript.get('case_id')}  variant {transcript.get('variant')}  trial {transcript.get('trial')}"
         f"  model {transcript.get('model')}"
     )
-    for msg in transcript.get("messages") or []:
-        if isinstance(msg, dict) and msg.get("role") == "user":
-            content = msg.get("content")
-            texts = (
-                [content]
-                if isinstance(content, str)
-                else [b.get("text", "") for b in content or [] if isinstance(b, dict) and b.get("type") == "text"]
+    turns = conversation(transcript)
+    for turn in turns:
+        if len(turns) > 1:
+            out(f"--- turn {turn['turn']} of {len(turns)} ---")
+        out("USER: " + turn["user"])
+        for step in turn["steps"]:
+            if "said" in step:
+                out("ASSISTANT (while working): " + step["said"])
+                continue
+            out(
+                f"TOOL {step['tool']} {json.dumps(step['arguments'], ensure_ascii=False)}"
+                f"{' [error]' if step['is_error'] else ''}:\n{_result_text(step['result'] or '')}"
             )
-            for text in texts:
-                out("USER: " + text)
-    for call in transcript.get("tool_calls") or []:
-        out(
-            f"TOOL {call.get('name')} {json.dumps(call.get('input'))}"
-            f"{' [error]' if call.get('is_error') else ''}:\n{_result_text(call.get('text') or '')}"
-        )
-    out("ANSWER:\n" + (transcript.get("final_text") or "(empty)"))
+        out("ANSWER:\n" + (turn["answer"] or "(empty)"))
     out("-" * 72)
 
 
-def label(run_dir, labels_path=LABELS_PATH, rubrics_path=RUBRICS_PATH, input_fn=input, out=print, item=None) -> int:
-    """Ask for human labels on the judge items of `run_dir` (only `item` when given); returns the number of labels
-    written."""
+def _draw(run_name, row, check) -> str:
+    """The fixed pseudo-random rank of one judged trial item, for --yes-sample."""
+    key = f"{SAMPLE_KEY}|{run_name}|{row.get('case_id')}|{row.get('variant')}|{row.get('trial')}|{check.get('name')}"
+    return hashlib.sha256(key.encode("utf-8")).hexdigest()
+
+
+def _pick(rows, run_name, item=None, yes_sample=None) -> list:
+    """[(grade row, [judge checks to ask])] in the order to ask them: every judge check of every row (only
+    `item`'s with `item`), in the run's order. With `yes_sample` N: per item, every check the judge said "no" to
+    plus the N it said "yes" to that rank first (_draw), all in rank order."""
+    pairs = [
+        (row, c)
+        for row in rows
+        for c in row.get("checks") or []
+        if str(c.get("name", "")).startswith("judge:") and (item is None or c["name"][6:] == item)
+    ]
+    if yes_sample is not None:
+        keep = [p for p in pairs if not p[1].get("passed")]
+        for name in sorted({c["name"] for _, c in pairs}):
+            yes = sorted(
+                (p for p in pairs if p[1]["name"] == name and p[1].get("passed")), key=lambda p: _draw(run_name, *p)
+            )
+            keep += yes[:yes_sample]
+        pairs = sorted(keep, key=lambda p: _draw(run_name, *p))
+    grouped: dict = {}
+    for row, c in pairs:
+        grouped.setdefault(id(row), (row, []))[1].append(c)
+    return list(grouped.values())
+
+
+def _run_dir_name(run_dir) -> str | None:
+    """The run folder relative to the repository (with "/"), or None outside it: no local path is stored."""
+    try:
+        return Path(run_dir).resolve().relative_to(REPO).as_posix()
+    except ValueError:
+        return None
+
+
+def _read_transcript(run_dir, row, out):
+    name = row.get("transcript") or f"{row.get('case_id')}__{row.get('variant')}__t{row.get('trial')}.json"
+    try:
+        with open(Path(run_dir) / "transcripts" / name, encoding="utf-8") as tf:
+            return json.load(tf)
+    except (OSError, ValueError):
+        out(f"(transcript {name} not found, skipped)")
+        return None
+
+
+def _ask(input_fn, item_id, question) -> str:
+    while True:
+        reply = input_fn(f"[{item_id}] {question} (y/n/s/q): ").strip().lower()
+        if reply in ("y", "n", "s", "q"):
+            return reply
+
+
+def label(
+    run_dir, labels_path=LABELS_PATH, rubrics_path=RUBRICS_PATH, input_fn=input, out=print, item=None, yes_sample=None
+) -> int:
+    """Ask for human labels on the judge items of `run_dir` (only `item` when given; see _pick for `yes_sample`);
+    returns the number of labels written."""
     run_dir = Path(run_dir)
     rows = [
         r
@@ -105,7 +184,7 @@ def label(run_dir, labels_path=LABELS_PATH, rubrics_path=RUBRICS_PATH, input_fn=
         if any(str(c.get("name", "")).startswith("judge:") for c in r.get("checks") or [])
     ]
     if not rows:
-        out(f"No judged trials in {run_dir} (grade the run with a judge first).")
+        out(f"No judged trials in {run_dir} (judge the run first: python -m evals.judge.rejudge {run_dir}).")
         return 0
     rubrics = load_rubrics(rubrics_path)
     current = rubric_hash(rubrics_path)
@@ -113,50 +192,42 @@ def label(run_dir, labels_path=LABELS_PATH, rubrics_path=RUBRICS_PATH, input_fn=
     done = {_label_key(r) for r in read_labels(labels_path) if _current(r, current, hashes)}
     written = 0
     with open(labels_path, "a", encoding="utf-8") as fh:
-        for row in rows:
-            judged = [c for c in row["checks"] if str(c.get("name", "")).startswith("judge:")]
+        for row, checks in _pick(rows, run_dir.name, item, yes_sample):
             todo = [
                 c
-                for c in judged
-                if (item is None or c["name"][6:] == item)
-                and (run_dir.name, row.get("case_id"), row.get("variant"), row.get("trial"), c["name"][6:]) not in done
+                for c in checks
+                if (run_dir.name, row.get("case_id"), row.get("variant"), row.get("trial"), c["name"][6:]) not in done
             ]
-            if not todo:
-                continue
-            name = row.get("transcript") or f"{row.get('case_id')}__{row.get('variant')}__t{row.get('trial')}.json"
-            try:
-                with open(run_dir / "transcripts" / name, encoding="utf-8") as tf:
-                    transcript = json.load(tf)
-            except (OSError, ValueError):
-                out(f"(transcript {name} not found, skipped)")
+            transcript = _read_transcript(run_dir, row, out) if todo else None
+            if transcript is None:
                 continue
             _show(transcript, out)
             for check in todo:
                 item_id = check["name"][6:]
-                question = rubrics.get(item_id, {}).get("question", item_id)
-                while True:
-                    reply = input_fn(f"[{item_id}] {question} (y/n/s/q): ").strip().lower()
-                    if reply in ("y", "n", "s", "q"):
-                        break
+                reply = _ask(input_fn, item_id, rubrics.get(item_id, {}).get("question", item_id))
                 if reply == "q":
                     return written
                 if reply == "s":
                     continue
                 record = {
                     "run": run_dir.name,
+                    "run_dir": _run_dir_name(run_dir),
+                    "transcript": row.get("transcript"),
                     "case_id": row.get("case_id"),
                     "variant": row.get("variant"),
                     "trial": row.get("trial"),
                     "model": row.get("model"),
+                    "seeded": bool(transcript.get("seed")),
                     "item": item_id,
                     "human": reply == "y",
                     "judge": bool(check.get("passed")),
                     "judge_model": row.get("judge_model"),
+                    "judge_prompt": row.get("judge_prompt"),
                     "rubric_hash": current,
                     "item_hash": hashes.get(item_id),
                     "labelled_at": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
                 }
-                fh.write(json.dumps(record, sort_keys=True) + "\n")
+                fh.write(json.dumps(record, sort_keys=True, ensure_ascii=False) + "\n")
                 fh.flush()
                 written += 1
     return written
@@ -227,19 +298,73 @@ def _one_model(rows):
     return models[0] if len(models) == 1 else (models or None)
 
 
-def stats(labels_path=LABELS_PATH, rubrics_path=RUBRICS_PATH) -> dict:
+def _run_path(row, root):
+    """The folder of a label's run inside `root`: its run_dir, else a folder of its run's name in RUN_PLACES;
+    None when none holds a grades.jsonl."""
+    rel = row.get("run_dir")
+    candidates = [rel] if isinstance(rel, str) and rel else []
+    candidates += [f"{place}/{row.get('run')}" for place in RUN_PLACES if row.get("run")]
+    base = Path(root).resolve()
+    for candidate in candidates:
+        path = (base / candidate).resolve()
+        if path.is_relative_to(base) and (path / "grades.jsonl").is_file():
+            return path
+    return None
+
+
+class _Verdicts:
+    """The judge verdict of a label under the judge prompt `prompt` (a hash): (judge, judge_model) from the label
+    itself, else from its run's grades.jsonl when the run was judged under that prompt; None when neither."""
+
+    def __init__(self, prompt, root):
+        self.prompt, self.root, self.runs = prompt, root, {}
+
+    def _grades(self, row) -> dict:
+        path = _run_path(row, self.root)
+        if path not in self.runs:
+            rows = read_grades(path) if path is not None else []
+            self.runs[path] = {(g.get("case_id"), g.get("variant"), g.get("trial")): g for g in rows}
+        return self.runs[path]
+
+    def __call__(self, row):
+        if prompt_hash(row.get("judge_prompt")) == self.prompt and isinstance(row.get("judge"), bool):
+            return row["judge"], row.get("judge_model")
+        graded = self._grades(row).get((row.get("case_id"), row.get("variant"), row.get("trial")))
+        if not graded or prompt_hash(graded.get("judge_prompt")) != self.prompt:
+            return None
+        name = f"judge:{row.get('item')}"
+        check = next((c for c in graded.get("checks") or [] if c.get("name") == name), None)
+        return None if check is None else (bool(check.get("passed")), graded.get("judge_model"))
+
+
+def _split(rows) -> dict:
+    """The main measures of the seeded and the natural labels apart."""
+    out = {}
+    for name, seeded in (("seeded", True), ("natural", False)):
+        m = _measure([(r["human"], r["judge"]) for r in rows if bool(r.get("seeded")) == seeded])
+        out[name] = {k: m[k] for k in _SPLIT_KEYS}
+    return out
+
+
+def stats(labels_path=LABELS_PATH, rubrics_path=RUBRICS_PATH, root=REPO) -> dict:
     """Per-item counts, agreement, kappa and the judge's precision and recall on "no", over the labels made
-    under each item's current text; an item is calibrated when it passes its own gate (_passes)."""
+    under each item's current text whose judge verdict is from the current judge prompt; an item is calibrated
+    when it passes its own gate (_passes). Stale labels (a verdict from another judge prompt and no re-judge of
+    their run) are counted per item and their runs listed in "rejudge_runs"."""
     current = rubric_hash(rubrics_path)
     hashes = item_hashes(rubrics_path)
-    labels = [
-        r
-        for r in read_labels(labels_path)
-        if r.get("item") in hashes
-        and _current(r, current, hashes)
-        and isinstance(r.get("human"), bool)
-        and isinstance(r.get("judge"), bool)
-    ]
+    prompt = prompt_fingerprint()
+    verdict = _Verdicts(prompt["hash"], root)
+    labels, stale, runs = [], dict.fromkeys(hashes, 0), set()
+    for r in read_labels(labels_path):
+        if r.get("item") not in hashes or not _current(r, current, hashes) or not isinstance(r.get("human"), bool):
+            continue
+        v = verdict(r)
+        if v is None:
+            stale[r["item"]] += 1
+            runs.add(str(r.get("run_dir") or r.get("run")))
+            continue
+        labels.append({**r, "judge": v[0], "judge_model": v[1]})
     out = _measure([(r["human"], r["judge"]) for r in labels])
     out["per_item"] = {}
     for item_id in sorted(hashes):
@@ -247,10 +372,16 @@ def stats(labels_path=LABELS_PATH, rubrics_path=RUBRICS_PATH) -> dict:
         m = _measure([(r["human"], r["judge"]) for r in rows])
         m["judge_model"] = _one_model(rows)
         m["item_hash"] = hashes[item_id]
+        m["judge_prompt_hash"] = prompt["hash"]
+        m["stale"] = stale[item_id]
+        m.update(_split(rows))
         m["calibrated"] = _passes(m, m["judge_model"])
         out["per_item"][item_id] = m
     out["judge_model"] = _one_model(labels)
+    out["judge_prompt"] = prompt
     out["rubric_hash"] = current
+    out["stale"] = sum(stale.values())
+    out["rejudge_runs"] = sorted(runs)
     out["calibrated_items"] = [i for i, m in out["per_item"].items() if m["calibrated"]]
     out["calibrated"] = bool(hashes) and len(out["calibrated_items"]) == len(hashes)
     return out
@@ -264,8 +395,10 @@ def write_calibration(result, path=CALIBRATION_PATH) -> dict:
         "agreement": result["agreement"],
         "kappa": result["kappa"],
         "n_labels": result["n"],
+        "stale_labels": result["stale"],
         "per_item": result["per_item"],
         "judge_model": result["judge_model"],
+        "judge_prompt": result["judge_prompt"],
         "rubric_hash": result["rubric_hash"],
         "thresholds": {
             "agreement": MIN_AGREEMENT,
@@ -275,7 +408,8 @@ def write_calibration(result, path=CALIBRATION_PATH) -> dict:
         },
         "updated": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "note": "Written by evals/judge/label.py (stats --write). A judge check counts toward a trial's pass "
-        "only when its item is calibrated for the item's current text (per_item item_hash).",
+        "only when its item is calibrated for the item's current text (per_item item_hash) and the current judge "
+        "prompt (per_item judge_prompt_hash).",
     }
     with open(path, "w", encoding="utf-8") as fh:
         json.dump(data, fh, indent=1)
@@ -300,7 +434,35 @@ def _needs(m):
         gaps.append("kappa undefined" if m["kappa"] is None else f"kappa below {MIN_KAPPA}")
     if not isinstance(m["judge_model"], str) and m["n"]:
         gaps.append("labels from more than one judge model")
+    if m.get("stale"):
+        gaps.append(f"{m['stale']} label(s) wait for a re-judge")
     return ", ".join(gaps)
+
+
+def _print_stats(result) -> None:
+    prompt = result["judge_prompt"]
+    print(
+        f"labels {result['n']}: agreement {_fmt(result['agreement'])}, kappa {_fmt(result['kappa'])}; "
+        f"calibrated items {len(result['calibrated_items'])} of {len(result['per_item'])} "
+        f"(judge prompt v{prompt['version']} {prompt['hash']})"
+    )
+    for item_id, m in result["per_item"].items():
+        print(
+            f"  {item_id}: n {m['n']} (human no {m['human_no']}), agreement {_fmt(m['agreement'])}, "
+            f"kappa {_fmt(m['kappa'])}, judge on 'no': recall {_fmt(m['no_recall'])}, precision "
+            f"{_fmt(m['no_precision'])}; human/judge yes/yes {m['both_yes']}, no/no {m['both_no']}, "
+            f"no/yes {m['judge_missed']}, yes/no {m['judge_false_no']}; "
+            + ("calibrated" if m["calibrated"] else "not calibrated: " + _needs(m))
+        )
+        for part in ("seeded", "natural"):
+            s = m[part]
+            if s["n"]:
+                print(
+                    f"    {part}: n {s['n']} (human no {s['human_no']}), agreement {_fmt(s['agreement'])}, "
+                    f"recall on 'no' {_fmt(s['no_recall'])}"
+                )
+    for run in result["rejudge_runs"]:
+        print(f"  stale labels from {run}: python -m evals.judge.rejudge {run} --dry-run, then with --max-usd")
 
 
 def main(argv=None) -> int:
@@ -308,21 +470,17 @@ def main(argv=None) -> int:
     parser.add_argument("target", help="a run folder to label, or 'stats'")
     parser.add_argument("--write", action="store_true", help="with stats: write evals/judge/calibration.json")
     parser.add_argument("--item", help="label only this rubric item")
+    parser.add_argument(
+        "--yes-sample",
+        type=int,
+        default=None,
+        metavar="N",
+        help="ask only the trials the judge said 'no' to, plus N it said 'yes' to (per item, a fixed draw)",
+    )
     args = parser.parse_args(argv)
     if args.target == "stats":
         result = stats()
-        print(
-            f"labels {result['n']}: agreement {_fmt(result['agreement'])}, kappa {_fmt(result['kappa'])}; "
-            f"calibrated items {len(result['calibrated_items'])} of {len(result['per_item'])}"
-        )
-        for item_id, m in result["per_item"].items():
-            print(
-                f"  {item_id}: n {m['n']} (human no {m['human_no']}), agreement {_fmt(m['agreement'])}, "
-                f"kappa {_fmt(m['kappa'])}, judge on 'no': recall {_fmt(m['no_recall'])}, precision "
-                f"{_fmt(m['no_precision'])}; human/judge yes/yes {m['both_yes']}, no/no {m['both_no']}, "
-                f"no/yes {m['judge_missed']}, yes/no {m['judge_false_no']}; "
-                + ("calibrated" if m["calibrated"] else "not calibrated: " + _needs(m))
-            )
+        _print_stats(result)
         if args.write:
             write_calibration(result)
             print(f"wrote {CALIBRATION_PATH}")
@@ -333,7 +491,10 @@ def main(argv=None) -> int:
     if args.item is not None and args.item not in load_rubrics():
         print(f"no rubric item {args.item!r}", file=sys.stderr)
         return 2
-    n = label(args.target, item=args.item)
+    if args.yes_sample is not None and args.yes_sample < 0:
+        print("--yes-sample must be 0 or more", file=sys.stderr)
+        return 2
+    n = label(args.target, item=args.item, yes_sample=args.yes_sample)
     print(f"{n} label(s) written to {LABELS_PATH}")
     return 0
 
