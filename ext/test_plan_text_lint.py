@@ -26,7 +26,7 @@ BIKE_H = [3, 3.5, 3, 4, 3.5, 4, 3.5, 4]
 SWIM_M = [3000, 3500, 3000, 3500, 3200, 3600, 3400, 3600]
 
 # the modules whose strings become plan answers, warnings and refusals
-TEXT_MODULES = ("plan_engine.py", "plan_multi.py", "plan_swim.py", "plan_bike.py", "plan_tri.py",
+TEXT_MODULES = ("plan_engine.py", "plan_multi.py", "plan_ride.py", "plan_swim.py", "plan_bike.py", "plan_tri.py",
                 "plan_sport_overrides.py", "plan_tools.py", "plan_review.py", "plan_review_tools.py",
                 "plan_tracking.py", "plan_sports.py", "plan_fitness.py")
 HARD_ARTICLE = re.compile(r"\b[aA]n? \{")

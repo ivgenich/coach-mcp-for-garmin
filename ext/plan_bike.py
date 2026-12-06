@@ -1,6 +1,6 @@
 """The bike half of the plan rules v6 (since v4 step B, 1.2.0): rules, the ride library and its targets. Pure, standard library.
 
-plan_multi builds a plan for a bike A race (a gran fondo, a time trial, a long ride) with these pieces; the run
+plan_ride builds a plan for a bike A race (a gran fondo, a time trial, a long ride) with these pieces; the run
 planner (plan_engine) never imports this module. A ride is a plan_engine.Session with sport "bike", no distance
 (0 m) and timed steps: its volume is counted in seconds (plan_sports: unit "s") and shown in minutes.
 

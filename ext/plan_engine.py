@@ -287,7 +287,7 @@ RULES: Dict[str, Any] = {
 FALLBACK_JOG_MPS = MetersPerSecond(2.5)
 EPS_M = 1.0   # rounding slack for the invariants, in metres
 # a long run yields (shorter, else none) to one easy run when the week's other km are under one and over this share of
-# the week (fill_week; plan_multi's cut_long_yield_share for the rides)
+# the week (fill_week; plan_ride's cut_long_yield_share for the rides)
 LONG_YIELD_SHARE = 0.10
 
 
@@ -1577,7 +1577,7 @@ def calendar_week(w: Week, ctx: Context) -> bool:
 
 # --- calendar stand-ins (1.2.0 app test 1.5, owner decision D-cal) --------------------------------------------
 # A long calendar session of a sport is the week's long session of that sport, and a hard one one of its quality
-# sessions: the planners (the run's fill_week, plan_multi.fill_week for the rides, plan_swim.fill_week) place no
+# sessions: the planners (the run's fill_week, plan_ride.fill_week for the rides, plan_swim.fill_week) place no
 # other long session of the sport that week nor within CALENDAR_LONG_GAP_DAYS of it, and one quality session fewer
 # per hard calendar session, each said in a warning that names the calendar date (calendar_long, calendar_quality).
 # The long session's share of the week stays off the easy sessions (the calendar one stands in for it). Before, a
@@ -4789,7 +4789,7 @@ def acwr_held(weeks: Sequence[Week], ctx: Context, *,
     [problems]: such days that still have a cut). Nothing while the ratio is not enforced. For every sport's
     planner: the runs' cap days and cuts (acwr_cap_days, _cut_options) unless a sport gives its own, cap_days()
     for the (day, ratio, owner) series and cuts_left(day, owner) for what is still there to cut (the rides'
-    plan_multi._cuts, the swims' plan_swim._cap_days and week_cuts); it was written out once per sport."""
+    plan_ride._cuts, the swims' plan_swim._cap_days and week_cuts); it was written out once per sport."""
     model = ctx.load
     if model is None or not model.enforced:
         return [], []
@@ -6676,8 +6676,8 @@ def _sport_goal_bounds(inputs: PlanInputs) -> Tuple[int, int]:
 def _sport_quality(inputs: PlanInputs) -> Tuple[str, int]:
     if inputs.sport == "swim":
         return "swim_quality", int(inputs.swim_quality)
-    import plan_multi
-    return "bike_quality", int(plan_multi.bike_quality(inputs))
+    import plan_ride
+    return "bike_quality", int(plan_ride.bike_quality(inputs))
 
 
 def what_if_sport(inputs: PlanInputs, snap: Snapshot, base: Mapping[str, Any],

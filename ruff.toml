@@ -97,6 +97,7 @@ max-statements = 80
 # Only the rule a file is over is lifted; `scripts/ci-checks.py complexity`
 # still caps it at the repository's largest and at the file's own.
 "ext/plan_multi.py" = ["C901", "PLR0915"]            # 70 / 227 (build_combined; 73 / 233 on 1 Dec)
+"ext/plan_ride.py" = ["C901", "PLR0915"]             # 39 / 137 (bike_invariants; out of plan_multi.py in 1.2.4)
 "ext/plan_engine.py" = ["C901", "PLR0915"]           # 67 / 193
 "ext/plan_swim.py" = ["C901", "PLR0915"]             # 55 / 189
 "ext/weekly_status.py" = ["C901", "PLR0915"]         # 41 / 147

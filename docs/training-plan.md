@@ -240,7 +240,7 @@ others change warnings only. G1-G19 change only in
   fitness deload with one ride day, or whose other ride days each hold two sessions already, held its long ride
   only and ended under its target with no word (the long ride gives way to an easy ride only where a day can
   take one). It now says "week 4: the rides stop at 100 of 115 min: the long ride (100 min) leave 15 min, under
-  one 45-minute easy ride, so the deload has no easy ride" (`plan_multi._say_small_leftover`). Report only; no
+  one 45-minute easy ride, so the deload has no easy ride" (`plan_ride._say_small_leftover`). Report only; no
   golden has such a deload.
 - **A deload's easy ride with no event duration.** A ride target is not rounded: 237 min of rides a week make
   a deload of 184.86 min, and its 140-min long ride left 44.86 min, which the plan shows as 45 but is under the
@@ -249,7 +249,7 @@ others change warnings only. G1-G19 change only in
   needs the rides' speed; rides recorded without a distance give none, so a fitness plan of run and bike held
   that long ride alone in its build deloads (140 of 185 min) while its base deload rode 135 min and an easy
   ride. Without an event duration a deload whose leftover is one easy ride at the whole minute now yields the
-  same way: the long ride 135 min and a 45-minute easy ride (`plan_multi._event_long_yields`). A deload that
+  same way: the long ride 135 min and a 45-minute easy ride (`plan_ride._event_long_yields`). A deload that
   still holds no easy ride says so when it ends 15 min or more under its target (under the tenth of the week
   a normal week's small leftover needs too), and one whose ride days its long
   and quality rides all take says "the long ride (140 min) and 1 quality ride (59 min) take every ride day, so
@@ -279,7 +279,7 @@ G1-G8 (plans of runs alone) keep their weeks: they change only in `rules_version
   of its week, and the weekly km at most ..." (G15: text only).
 - **The long ride after a B race (C5).** A long ride rule 7 limits (5-13 days before a B race, or the first
   after one) is no longer the reference of the next 20-minute step, as the run's rule 3 already had it
-  (`plan_multi.step_counts`, the run's `plan_engine.step_counts`). Before, the hold before the B race set the
+  (`plan_ride.step_counts`, the run's `plan_engine.step_counts`). Before, the hold before the B race set the
   step, so the long rides after the race rebuilt from it 20 minutes a week, under the long rides before it,
   and no warning said why. G16: 175 min, the hold's 120 min, the first one after the race 125 min, then 180,
   185 and 185 min (before: 140, 160 and 180); the easy rides of those weeks give the minutes.
@@ -387,8 +387,8 @@ G1-G8 (plans of runs alone) keep their weeks: they change only in `rules_version
   days apart". G1-G8 are unchanged (G5's calendar week holds no long run).
 - **A bike A race on three ride days or fewer plans one quality ride a week (owner's decision 1).** When
   `bike_quality` is not given and the plan has 3 ride days or fewer (`bike_days`, else `run_days`, minus
-  `rest_days`; `plan_multi.FEW_RIDE_DAYS`), the default is 1 quality ride a week, not 2
-  (`plan_multi.default_bike_quality`), in a bike race's plan of rides and in one with runs or swims beside it.
+  `rest_days`; `plan_ride.FEW_RIDE_DAYS`), the default is 1 quality ride a week, not 2
+  (`plan_ride.default_bike_quality`), in a bike race's plan of rides and in one with runs or swims beside it.
   Before, a gran fondo on Tuesday, Thursday and Saturday planned two quality rides and the long ride every
   normal week: no easy ride, and each week ended short of its target (`volume_capped` "every ride day holds a
   long or quality ride ..."). A count the athlete gives is kept, 2 too, with that warning as before; 4 ride
@@ -846,7 +846,7 @@ answer; a run never does.
 
 A plan for a bike A race (`sport` `bike`, step B of 1.2.0) schedules rides only (`plan_sports` `bike`, the
 default for a bike race): a run or swim on the calendar stays a fixed session, as a TrainingPeaks workout does
-in a run plan. The rules live in `ext/plan_bike.py` (`RULES`) and the planner in `ext/plan_multi.py`; a run
+in a run plan. The rules live in `ext/plan_bike.py` (`RULES`) and the planner in `ext/plan_ride.py`; a run
 plan never reaches them (`plan_engine.multisport`), so G1-G8 are unchanged byte for byte.
 
 - **The event.** `distance_km` from 20 to 400, or the expected duration as `goal_time` (0:30:00 to 17:00:00);

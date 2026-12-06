@@ -79,6 +79,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
   `owner_auth`) and the Garmin call guard (`garmin_guard`, `garmin_guard_pg`), with type-only changes. The
   guard's shared state now declares the `force` its heartbeat takes, and the guard no longer falls back to an
   unforced heartbeat on a `TypeError`.
+- The bike planner moved from `ext/plan_multi.py` to its own module, `ext/plan_ride.py`; `plan_multi` keeps the
+  entries and the coordinator of the plans of several sports. Plans are unchanged (the golden plans are
+  identical).
 
 ### Security
 

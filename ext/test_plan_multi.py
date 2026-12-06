@@ -20,6 +20,7 @@ import plan_bike as pb
 import plan_engine as pe
 import plan_fitness as pf
 import plan_multi as pm
+import plan_ride as pr
 import plan_swim
 import plan_tools as pt
 import plan_tri
@@ -300,7 +301,7 @@ class Coordinator(unittest.TestCase):
     def test_one_generic_volume_chain(self):
         self.assertFalse(hasattr(pm, "BikePlanner") and not hasattr(pe, "assign_targets_for"))
         import inspect
-        self.assertIn("pe.assign_targets_for(", inspect.getsource(pm.assign_targets_for))
+        self.assertIn("pe.assign_targets_for(", inspect.getsource(pr.assign_targets_for))
 
     def test_load_cap_cuts_and_holds_with_a_sudden_drop(self):
         snap = pm.sample_snapshot(TODAY, [40, 42, 40, 44, 30, 20, 15, 10], [5, 5, 5, 5, 2, 1, 1, 1],
@@ -1681,7 +1682,7 @@ class RideLeftoverIsNoStall(unittest.TestCase):
         self.assertEqual((bike["target"], bike["planned"], bike["long"]), (181, 175, 85))
         rides = plan["_check"]["multi"].planners["bike"]
         built = next(w for w in rides.weeks if w.number == 1)
-        self.assertAlmostEqual(pm.sw(built).credit / 60.0, 6.0, delta=1.0)
+        self.assertAlmostEqual(pr.sw(built).credit / 60.0, 6.0, delta=1.0)
         self.assertTrue(any(w["id"] == "quality_too_small" and w["dates"][0] >= "2026-11-30"
                             and w["dates"][0] < "2026-12-07" for w in plan["warnings"]))
         self.assertTrue(any(w["id"] == "long_ride_shortened" for w in plan["warnings"]))
@@ -1794,9 +1795,9 @@ class TriathlonLegFeasibility(unittest.TestCase):
         bp = plan["_check"]["multi"].planners["bike"].bp
         bp = dataclasses.replace(bp, event_s=bp.ceiling / float(pb.RULES["feasibility"]["min_peak_of_event"]))
         peak = {c["ok"]
-                for c in pm.feasibility(bp, 20, bp.ceiling - 360.0, bp.cap)["checks"] if c["id"] == "peak_min"}
+                for c in pr.feasibility(bp, 20, bp.ceiling - 360.0, bp.cap)["checks"] if c["id"] == "peak_min"}
         self.assertEqual(peak, {True})
-        short = [c for c in pm.feasibility(bp, 20, bp.ceiling - 3600.0, bp.cap)["checks"] if c["id"] == "peak_min"]
+        short = [c for c in pr.feasibility(bp, 20, bp.ceiling - 3600.0, bp.cap)["checks"] if c["id"] == "peak_min"]
         self.assertFalse(short[0]["ok"])
 
     def test_a_full_on_a_small_base_is_ambitious_with_the_numbers(self):
@@ -2021,7 +2022,7 @@ class RerunBaseMixAndGivenCountAreSaid(unittest.TestCase):
 
     def test_the_sessions_do_not_change(self):
         plan = self.gran_fondo(bike_quality=2)
-        with unittest.mock.patch.object(pm, "_say_base_mix"), unittest.mock.patch.object(pm, "count_given",
+        with unittest.mock.patch.object(pr, "_say_base_mix"), unittest.mock.patch.object(pr, "count_given",
                                                                                         return_value=False):
             bare = self.gran_fondo(bike_quality=2)
         self.assertEqual([w["sessions"] for w in pe.plan_answer(plan)["weeks"]],
