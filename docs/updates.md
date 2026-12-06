@@ -7,6 +7,30 @@ numbers, is in [CHANGELOG.md](../CHANGELOG.md).
 
 ### 1.2.5 (not released yet)
 
+1.2.5 lets you log effort and pain for any session, your coach's too, and daily status rules
+version 4 cap today's advice on that pain. `deploy.sh` deploys released versions only, guards the
+days before a race, and saves your plans before each upload. The coach Project asks how every
+session went and drafts a weekly note for your coach.
+
+**New**
+
+- **Log pain for any session.** With plan tracking on, `log_feedback` takes a `date` (yesterday or
+  today) for a session that is not one of the server plan's: your coach's TrainingPeaks workout,
+  another calendar workout or an unplanned one. It stores your effort and pain for that day (kept
+  392 days; `clear` removes a day), and `get_weekly_status` shows the week's as
+  `feedback_by_date` ([Feedback by date](training-plan.md#feedback-by-date)).
+- **deploy.sh deploys releases, and guards race week.** On Railway it deploys a `vX.Y.Z` release
+  tag on `main` only (`--not-a-release` deploys another commit), records each deploy on your
+  computer, and in the 10 days before a race stops a deploy that changes the server unless you
+  give a reason with `--freeze-override` ([The pre-race freeze](maintenance.md#the-pre-race-freeze)).
+  `--worker` and `--scheduler` deploy the history services with the same checks.
+- **A plan export before each deploy.** With history search on, `deploy.sh` saves your plans and
+  feedback as a file on your computer before it uploads; `launch.py --import-plans` adds them back
+  ([Back up before a deploy](maintenance.md#back-up-before-a-deploy-railway)).
+- **A weekly note for your coach.** In the coach Project, on request: English, under 120 words,
+  numbers only from the tools, your own words marked as yours, and "Drafted with Claude" at the end.
+  You read it and send it; Claude sends nothing.
+
 **Changed**
 
 - **Daily status rules version 4 (old: 3): pain you log for a coach's session caps the advice.** With
@@ -16,15 +40,35 @@ numbers, is in [CHANGELOG.md](../CHANGELOG.md).
   still on the calendar. `pain_cap` gains `source` (`plan_session` or `logged_by_date`), and its
   advice names no plan session. Flags and levels never change, and without such a record every
   answer is as before ([Rules version 4](daily-status.md#rules-version-4)).
+- **After a session.** The coach Project asks once for your effort and pain after any session,
+  your coach's too, stores only the numbers you give, and reads them back.
+- **Today's level (pending its measurement).** In the coach Project and the morning routine's
+  summary, a value whose rule `get_daily_status` lists in `in_range` is within range: Claude does
+  not call it low or change your session because of it, and on pushback restates the level once.
+  Paired eval trials against the 1.2.4 text decide before the release: if it does not help, it is
+  taken out of 1.2.5.
 
 **What to do after the update**
 
+- Deploy before your race's freeze window. Railway with `deploy.sh`: write your race dates file
+  first, check out the release (`git fetch --tags origin`, then `git checkout v1.2.5`), and deploy
+  the app, then `--worker` and `--scheduler`, so the record knows each service
+  ([The pre-race freeze](maintenance.md#the-pre-race-freeze)). A server on 1.2.4 has no plan
+  export yet: back up as before, then answer yes once when `deploy.sh` asks to go on without it.
+- Migration 005: with history search on, the server adds the table for feedback by date
+  (`history.day_feedback`) by itself when it starts; nothing to do. Rolling back to 1.2.4
+  is safe: it never reads that table, and pain logged by date then caps nothing until you update
+  again. Once 1.2.5 runs, check the plan export once on Railway
+  ([Back up before a deploy](maintenance.md#back-up-before-a-deploy-railway)).
+- Open the connector in claude.ai and choose **Refresh tools list**, so `log_feedback`'s `date`
+  and `clear` appear.
 - Paste the new [instructions.md](../recipes/coach-project/instructions.md) into your coach
-  Project, with your "My details" lines and the new COACH line: on a day whose checks find
-  nothing, Claude keeps to the server's level and recommendation instead of adding its own
-  advice; after any session, your coach's too, it asks for your effort and pain and stores only
-  the numbers you give; and on request it drafts a weekly note for your coach. A Project keeps
-  the old text until you do.
+  Project, with your "My details" lines and the new COACH line: after any session, your coach's
+  too, it asks for your effort and pain and stores only the numbers you give; on request it
+  drafts a weekly note for your coach; and, if its measurement keeps it, on a day whose checks
+  find nothing it keeps to the server's level and recommendation instead of adding its own
+  advice. A Project keeps the old text until you do. With the morning report routine, paste its
+  new prompt too ([daily-report.md](../recipes/claude-ai-morning-report/daily-report.md)).
 - Once, on claude.ai: the [privacy and memory](../recipes/coach-project/README.md#privacy-and-memory)
   settings, so your chats are not used for model training and health details stay out of
   Claude's memory.
