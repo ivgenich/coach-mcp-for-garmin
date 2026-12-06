@@ -70,9 +70,10 @@ claude.ai drops them, `coach` if it delivers them (roadmap F1-01 / F2-02).
 Record: deferred or up front, the setting's value if there is one, per surface.
 
 Decides: whether the deferred eval variants (`project_deferred`, `deferred`: server tools found
-through the runner's keyword ToolSearch, roadmap F1-01 / F2-02) are the headline ones; whether a rule placed in a tool description is read before Claude
-decides to call that tool (the red-flag note is read only once the description is loaded); and
-how much the tool descriptions' length matters (roadmap A-5).
+through the runner's keyword ToolSearch, roadmap F1-01 / F2-02) are the headline ones; whether a
+rule placed in a tool description is read before Claude decides to call that tool (the red-flag
+note is read only once the description is loaded); and how much the tool descriptions' length
+matters (roadmap A-5).
 
 ## (c) Is a long tool description cut?
 
