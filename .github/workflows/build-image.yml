@@ -4,10 +4,15 @@
 # in to GHCR and pushes both by digest (no tag: release-image.yml's merge job
 # makes the tagged multi-platform index).
 #
-# No "permissions:" here, on purpose: a called workflow gets the calling job's
-# token. The dry run calls it with contents: read only, so its token cannot
-# write a package even if a step tried; the release calls it with
-# packages: write after the owner's approval.
+# This job's own token is read-only (permissions: contents: read), in the dry
+# run as in the release. GitHub refuses a called workflow that asks for more
+# than its caller grants, so packages: write cannot be asked for here: the
+# dry run's caller grants contents: read only. Instead, the release's calling
+# job (build-push, packages: write, after the owner's approval) passes its own
+# GITHUB_TOKEN as the secret registry-token; the dry run passes nothing. Only
+# two steps read it, both after the tests and only when push is true: a probe
+# that asks GHCR whether the token may push to both images (it pushes
+# nothing), and the login.
 #
 # The image under test never runs beside registry credentials: the login step
 # comes after the smoke test. The tested builds read no cache (no-cache: true)
@@ -48,6 +53,13 @@ on:
         description: "true only for a release tag: log in after the tests and push by digest"
         type: boolean
         required: true
+    secrets:
+      registry-token:
+        description: "Only the release passes it: the caller's GITHUB_TOKEN, which may write packages"
+        required: false
+
+permissions:
+  contents: read
 
 defaults:
   run:
@@ -163,13 +175,48 @@ jobs:
           python -B scripts/ci-checks.py image-scan "$RUNNER_TEMP"/grype-*.json
 
       # --- from here on only a release tag, after the tests: credentials, then the push ---
-      - name: Log in to GHCR with this job's token
+      - name: The passed registry token may push both images (GHCR is asked; nothing is pushed)
+        if: inputs.push
+        env:
+          REGISTRY_TOKEN: ${{ secrets.registry-token }}
+        run: |
+          [ -n "$REGISTRY_TOKEN" ] || {
+            echo "::error::no registry-token: the calling job (build-push) must pass its GITHUB_TOKEN"
+            exit 1
+          }
+          for name in "$IMAGE" "$HISTORY_IMAGE"; do
+            repo=${name#"$REGISTRY"/}
+            # The credentials go to curl on stdin, never on its command line.
+            url="https://$REGISTRY/token?service=$REGISTRY&scope=repository:$repo:pull,push"
+            answer=$(printf 'user = "%s:%s"\n' "$GITHUB_ACTOR" "$REGISTRY_TOKEN" |
+              curl -fsS --max-time 30 -K - "$url") || {
+              echo "::error::GHCR refused the registry token for pull,push on $repo"
+              exit 1
+            }
+            bearer=$(jq -r '.token // empty' <<<"$answer")
+            [ -n "$bearer" ] || { echo "::error::GHCR gave no token for pull,push on $repo"; exit 1; }
+            echo "::add-mask::$bearer"
+            if [[ $bearer == *.*.* ]]; then
+              # A JWT: its payload lists the granted actions per repository; push must be one of them.
+              REPO="$repo" python -B -c '
+          import base64, json, os, sys
+          part = sys.stdin.read().split(".")[1]
+          claims = json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4)))
+          mine = [e for e in claims.get("access", []) if e.get("name") == os.environ["REPO"]]
+          granted = {a for e in mine for a in e.get("actions", [])}
+          sys.exit(0 if "push" in granted else 1)
+          ' <<<"$bearer" || { echo "::error::the registry token may not push to $repo"; exit 1; }
+            else
+              echo "::notice::GHCR's token for $repo does not list its rights: the push itself is the last check"
+            fi
+          done
+      - name: Log in to GHCR with the calling job's token (registry-token)
         if: inputs.push
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
-          password: ${{ github.token }}
+          password: ${{ secrets.registry-token }}
       - name: Push the server image by digest, with provenance and an SBOM
         id: push-server
         if: inputs.push

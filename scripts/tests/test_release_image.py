@@ -192,13 +192,60 @@ class Permissions(unittest.TestCase):
         for banned in ("contents: write", "write-all", "actions: write", "pull-requests:", "artifact-metadata"):
             self.assertNotIn(banned, code)
 
-    def test_build_image_takes_the_callers_token_and_asks_for_no_more(self):
-        code = "\n".join(text.code_lines(read(BUILD)))
-        self.assertNotIn("permissions:", code)
-        for name in ("build-test", "build-push"):
-            with self.subTest(job=name):
-                self.assertIn("    uses: " + LOCAL, self.jobs[name])
-                self.assertNotIn("secrets:", "\n".join(self.jobs[name]))  # nothing inherited or passed
+    def test_build_image_has_a_read_only_token_and_only_the_release_passes_it_one(self):
+        """build-image.yml's own token is contents: read in both modes (OpenSSF Scorecard, Token-Permissions);
+        only build-push passes its GITHUB_TOKEN, as the secret registry-token, and only the probe and the login
+        read it."""
+        build = read(BUILD)
+        self.assertEqual(text.blocks(build, 0)["permissions"], ["  contents: read"])
+        self.assertEqual(text.blocks("\n".join(jobs(BUILD)["build"]), 4).get("permissions"), None)
+        code = "\n".join(text.code_lines(build))
+        self.assertEqual(code.count("permissions:"), 1)
+        self.assertIn(
+            "    secrets:\n      registry-token:\n"
+            "        description: \"Only the release passes it: the caller's GITHUB_TOKEN, which may write packages\"\n"
+            "        required: false\n",
+            build,
+        )
+        readers = [step for step in steps(jobs(BUILD)["build"]) if "secrets." in step]
+        self.assertEqual(len(readers), 2)
+        probe, login = readers
+        self.assertIn("          REGISTRY_TOKEN: ${{ secrets.registry-token }}\n", probe)
+        self.assertIn("docker/login-action@", login)
+        self.assertIn("          password: ${{ secrets.registry-token }}\n", login)
+        for step in readers:
+            self.assertIn("\n        if: inputs.push\n", step)
+            self.assertEqual(re.findall(r"secrets\.[\w-]+", step), ["secrets.registry-token"])
+        self.assertEqual(re.findall(r"secrets\.[\w-]+", code), ["secrets.registry-token"] * 2)
+        self.assertNotIn("github.token", code)
+        self.assertNotIn("secrets: inherit", "\n".join(text.code_lines(read(RELEASE))))
+        self.assertIn("    uses: " + LOCAL, self.jobs["build-test"])
+        self.assertNotIn("secrets:", "\n".join(self.jobs["build-test"]))  # the dry run passes nothing
+        self.assertIn("    uses: " + LOCAL, self.jobs["build-push"])
+        passed = text.blocks("\n".join(self.jobs["build-push"]), 4)["secrets"]
+        self.assertEqual(
+            [line for line in passed if not line.lstrip().startswith("#")],
+            ["      registry-token: ${{ secrets.GITHUB_TOKEN }}"],
+        )
+
+    def test_the_probe_asks_ghcr_for_push_on_both_images_and_never_shows_a_token(self):
+        (probe,) = [step for step in steps(jobs(BUILD)["build"]) if "REGISTRY_TOKEN: " in step]
+        script = probe.split("        run: |\n", 1)[1]
+        self.assertIn('for name in "$IMAGE" "$HISTORY_IMAGE"; do', script)
+        self.assertIn('url="https://$REGISTRY/token?service=$REGISTRY&scope=repository:$repo:pull,push"', script)
+        # The credentials go to curl on stdin, never on its command line.
+        self.assertIn('curl -fsS --max-time 30 -K - "$url")', script)
+        self.assertIn('echo "::add-mask::$bearer"', script)
+        self.assertIn('"push" in granted', script)
+        self.assertNotIn("-u ", script)
+        for banned in ("docker push", "--push", "PUT ", "POST", "-X ", "--data", "blobs/uploads"):
+            self.assertNotIn(banned, script)
+        # Nothing echoed holds the token, the registry's answer or the bearer token, but the mask itself.
+        for said in re.findall(r'echo "([^"]*)"', script):
+            if not said.startswith("::add-mask::"):
+                for value in ("$REGISTRY_TOKEN", "$answer", "$bearer"):
+                    self.assertNotIn(value, said)
+        self.assertEqual(script.count("::add-mask::"), 1)
 
     def test_release_image_is_the_only_workflow_that_can_publish(self):
         for name in sorted(os.listdir(WORKFLOWS)):
@@ -213,9 +260,14 @@ class Permissions(unittest.TestCase):
         for path in (RELEASE, BUILD):
             code = "\n".join(text.code_lines(read(path)))
             with self.subTest(file=os.path.basename(path)):
-                for banned in ("secrets.", "secret-files", "secret-envs", "--secret", "ssh:"):
+                for banned in ("secret-files", "secret-envs", "--secret", "ssh:"):
                     self.assertNotIn(banned, code)
-                self.assertEqual(set(re.findall(r"password: (.+)", code)), {"${{ github.token }}"})
+        # The one secret of release-image.yml is build-push's own GITHUB_TOKEN, handed on to build-image.yml.
+        release = "\n".join(text.code_lines(read(RELEASE)))
+        self.assertEqual(re.findall(r"secrets\.[\w-]+", release), ["secrets.GITHUB_TOKEN"])
+        self.assertEqual(set(re.findall(r"password: (.+)", release)), {"${{ github.token }}"})
+        build = "\n".join(text.code_lines(read(BUILD)))
+        self.assertEqual(re.findall(r"password: (.+)", build), ["${{ secrets.registry-token }}"])
 
     def test_every_checkout_drops_its_credentials_and_every_job_has_a_time_limit(self):
         for path in (RELEASE, BUILD):
@@ -277,8 +329,10 @@ class DryRun(unittest.TestCase):
     def test_every_step_that_touches_the_registry_needs_push(self):
         found = steps(jobs(BUILD)["build"])
         names = [re.search(r"(?:name: (.+)|uses: (\S+))", step).group(0) for step in found]
-        first = next(i for i, step in enumerate(found) if "docker/login-action@" in step)
+        first = next(i for i, step in enumerate(found) if "secrets.registry-token" in step)  # the probe
+        login = next(i for i, step in enumerate(found) if "docker/login-action@" in step)
         smoke = next(i for i, step in enumerate(found) if "scripts/ci-smoke.sh" in step)
+        self.assertEqual(login, first + 1, names)
         self.assertLess(smoke, first, names)  # the image under test never runs beside registry credentials
         for i, step in enumerate(found):
             with self.subTest(step=names[i]):

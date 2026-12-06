@@ -8,6 +8,10 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+- The image build workflow (`build-image.yml`) declares a read-only token (`contents: read`); the release
+  passes it a token that may write packages as the secret `registry-token`, which only the login and a probe of
+  its push rights read (OpenSSF Scorecard, Token-Permissions).
+
 ## [1.2.4] - 2026-12-06
 
 A read-only tool, `compare_periods`, that adds up two periods of training on the server so Claude quotes its

@@ -21,7 +21,10 @@
 #   build-push  build-image.yml on each platform: build, the container smoke
 #               test (it runs as non-root and answers /healthz), then log in
 #               and push by digest with provenance and an SBOM; the pushed
-#               image must have the tested image's layers.
+#               image must have the tested image's layers. build-image.yml's
+#               own token is read-only: this job passes its GITHUB_TOKEN
+#               (packages: write) as the secret registry-token, which only
+#               the login and a probe before it read.
 #   merge       one multi-platform index per image, first under X.Y.Z alone
 #               and never over an existing X.Y.Z (scripts/release-image.py
 #               guard). It attests and signs the index digest and verifies
@@ -33,13 +36,15 @@
 #               this tag.
 # Started by hand (workflow_dispatch) it is a dry run: check and build-test
 # only. It builds and tests both images on both platforms, never logs in to a
-# registry and never pushes; no job of a dry run has packages: write.
+# registry and never pushes; no job of a dry run has packages: write, and
+# build-test passes build-image.yml no registry-token.
 #
 # These checks catch mistakes. The security controls are GitHub settings no
 # workflow file can change: a tag ruleset for v* and the required reviewer of
 # the "release" environment (docs/maintenance.md).
 # Every action is pinned to a full commit SHA, as in ci.yml; nothing here uses
-# a secret but the job's own GITHUB_TOKEN, and there is no shared build cache.
+# a secret but the jobs' own GITHUB_TOKEN (build-push hands its own on to
+# build-image.yml), and there is no shared build cache.
 name: Release image
 
 on:
@@ -171,7 +176,8 @@ jobs:
         run: echo "Approved - publishing $VERSION (tags as of the check - $TAGS; the merge job works them out again)"
 
   build-test:
-    # The dry run: the same build and smoke test, with a token that cannot write a package.
+    # The dry run: the same build and smoke test, with a token that cannot write a package, and no
+    # registry-token.
     name: build and test, no push (${{ matrix.arch }})
     needs: check
     if: github.event_name == 'workflow_dispatch'
@@ -213,6 +219,9 @@ jobs:
       arch: ${{ matrix.arch }}
       version: ${{ needs.check.outputs.version }}
       push: true
+    secrets:
+      # build-image.yml's own token is contents: read only; the login there uses this job's token.
+      registry-token: ${{ secrets.GITHUB_TOKEN }}
 
   merge:
     name: index, tags, attestation and signature (${{ matrix.variant }})
