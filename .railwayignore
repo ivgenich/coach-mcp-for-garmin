@@ -1,8 +1,9 @@
 # Files `railway up` leaves out of the upload. scripts/deploy.sh uploads a
 # `git archive` of the commit, so only committed files reach this list; a
 # manual `railway up` from a clone also leaves out what .gitignore names. None
-# of them is used by the Dockerfile; .dockerignore keeps the rest of the image
-# minimal.
+# of them is used by the Dockerfile, which copies named paths only; what it
+# copies stays in (scripts/tests/test_edge_files.py checks both ways), and
+# .dockerignore keeps the rest of the image minimal.
 evals/
 dashboards/
 recipes/
@@ -15,3 +16,40 @@ CLAUDE.md
 # The model lab and its generated data, bundles, reports and MLflow runs.
 lab/
 **/mlruns/
+# The tests and their fixtures, ext/'s notes, the scripts, the docs and CI.
+ext/tests/
+ext/README.md
+scripts/
+docs/
+.github/
+# The deploy templates and the compose files: the platforms read them, the
+# image never does. config/ files the Dockerfile does not copy.
+deploy/
+render.yaml
+fly.toml
+compose.yaml
+compose.caddy.yaml
+compose.history.yaml
+compose.build.yaml
+compose.history-build.yaml
+config/edge.Caddyfile
+config/enabled-tools-key.txt
+config/image-digests.txt
+config/requirements-test.txt
+# Root files for people and tools: the docs, the project metadata and the MCP
+# Registry entry, the linters' and type checker's settings, the editor and git
+# attribute files, and the settings template (.env and its kin too, should a
+# manual upload from a clone carry one).
+README.md
+CHANGELOG.md
+SECURITY.md
+CONTRIBUTING.md
+pyproject.toml
+server.json
+ruff.toml
+ruff-ratchet.json
+mypy.ini
+.gitleaks.toml
+.editorconfig
+.gitattributes
+.env*

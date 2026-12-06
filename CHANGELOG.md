@@ -155,6 +155,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
   run from the measured per-trial cost.
 - Tests and fixtures moved to ext/tests/ (script and edge tests to scripts/tests/); run one module with
   `cd ext && python3 -m unittest discover -s tests -t tests -p test_x.py`.
+- Railway: `scripts/deploy.sh` uploads 3 MB, not 11: `.railwayignore` also leaves out what the Dockerfile never
+  reads (the tests and their fixtures, the scripts, the docs, CI, the deploy templates and compose files, and the
+  root files for people and tools). A test keeps the upload to what the build reads.
 
 ### Security
 
