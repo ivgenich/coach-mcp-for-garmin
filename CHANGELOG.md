@@ -56,6 +56,10 @@ and so what a MAJOR, MINOR or PATCH release may change:
   and fails unless its `grades.jsonl`, `summary.json` and `summary.md` equal the run's own byte for byte, naming
   each file that differs and its first changed row; CI and `scripts/ci-local.sh` run it on every baseline (all
   four pass today), so a meant grader change regrades the baselines in the same commit ([Evals](docs/evals.md)).
+- The history and plan stores open their Postgres connections with the limits every other history connection
+  has: a 5-second connect timeout (it was 10 seconds, so a database that did not answer held a tool call twice
+  as long as the job queue or the call guard) and a name in `pg_stat_activity` (`coach-mcp-history`,
+  `coach-mcp-plans`), as the queue, the guard and the token store name theirs.
 - `lab/README.md` says what exists: no release gate in code and no model registry (the rule of 0 unsafe edits
   is checked by reading the reports: by it run 1 GRPO is the current best, and neither run 2 model, with 1
   unsafe persona answer each, replaces it), no serving outside the notebook, and a new run must rebuild its
@@ -207,6 +211,15 @@ and so what a MAJOR, MINOR or PATCH release may change:
   gets `rate_limited_until` and `login_until` at startup; the old pair is still read and written, so an older
   process next to this one or a rollback keeps working): a login error never ends or shortens a rate limit's
   block, a rate limit never ends a login pause, and a working tool call ends only the login pause.
+- Plan writes read the day, the token and the plan again under the plan's lock, after the user's
+  confirmation: a `plan_cancel` accepted just after local midnight keeps the workout that became today's; a
+  token another call finished meanwhile replays its stored answer instead of running again and storing an
+  empty one over it; a token first used after its 30-minute window closed during the confirmation is
+  `expired`. Both plan stores claim a token only while it is not finished. `get_weekly_status`, and the weekly
+  plan review that reads it, take a weekly HRV average or balanced range of 0 as no value, as
+  `get_daily_status` does, not as 0 ms (it raised `hrv_down` and an early deload). The daily status counts the
+  time since a readiness row that has only the watch's clock in real hours, not an hour off on the night the
+  clocks change. No rule, threshold or rules version changes.
 - `get_lactate_threshold` (upstream's) calls Garmin's threshold power `functional_threshold_power_watts`
   whatever its sport, so a running threshold power (often what Garmin keeps) read as a cycling FTP. When the
   record's `sport` is `RUNNING`, the answer now also gives it as `running_threshold_power_watts`, and the

@@ -370,8 +370,12 @@ class ShippedCases(unittest.TestCase):
         self.assertLessEqual(frozenset(cs.PLAN_WRITE_TOOLS), launch.OWN_WRITE_TOOLS)
 
     def test_fault_groups_are_tool_errors_groups(self):
+        from evals.harness import state as hs
+
         tool_errors = ext_modules()[3]
         self.assertEqual(tuple(cs.FAULT_GROUPS), tuple(tool_errors.GROUPS))
+        # the harness's own copy, which checks a case's faults (scan V3-L01)
+        self.assertEqual(sorted(hs.FAULT_GROUPS), sorted(tool_errors.GROUPS))
 
     def test_key_mode_cases_name_only_key_mode_tools(self):
         key_tools = cs.tool_names("key")

@@ -631,6 +631,17 @@ class Units(unittest.TestCase):
             with self.assertRaises(pw.BadInput):
                 pw.parse_change_ids(bad)
 
+    def test_a_zero_weekly_hrv_is_no_value_not_an_hrv_drop(self):
+        """The review reads Garmin's 0 as the daily status does: no value, so no hrv_down and no early deload
+        (scan V2-N02)."""
+        week_start, today = dt.date(2027, 11, 22), dt.date(2027, 11, 30)
+        end = week_start + dt.timedelta(days=6)
+        data = {f"hrv@{(end - dt.timedelta(days=back)).isoformat()}": {"hrvSummary": {"weeklyAvg": avg}}
+                for back, avg in zip((0, 7, 14, 21), (0, 52, 51, 53))}
+        health = prt.health_of(data, week_start, today)
+        self.assertEqual((health.hrv_7d, health.hrv_28d), (None, 52))
+        self.assertNotIn("hrv_down", health.flags)
+
     def test_argument_checks(self):
         check = garmin_paths.ARGUMENT_CHECKS
         ok = "c" + "a" * 16

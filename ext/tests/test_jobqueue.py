@@ -95,11 +95,22 @@ class Timeouts(unittest.TestCase):
 
         import history_retrieval as hr
         import history_store as hs
+        import plan_store as ps
+
+        class Conn:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_exc):
+                return False
+
+            def close(self):
+                pass
 
         seen = []
         fake = types.ModuleType("psycopg")
         fake.Error = Exception
-        fake.connect = lambda dsn, **kw: seen.append(kw) or "conn"
+        fake.connect = lambda dsn, **kw: seen.append(kw) or Conn()
         fake_json = types.ModuleType("psycopg.types.json")
         fake_json.Jsonb = dict
         with mock.patch.dict(sys.modules, {"psycopg": fake, "psycopg.types": types.ModuleType("psycopg.types"),
@@ -108,10 +119,18 @@ class Timeouts(unittest.TestCase):
             store._connect()
             store._connect(autocommit=True, statement_timeout_ms=0)
             hr._pg_connect("postgresql://h/db")
+            with ps.PgPlanStore("postgresql://h/db").transaction():
+                pass
         self.assertEqual([kw["options"] for kw in seen],
-                         [jobqueue.pg_options(), jobqueue.pg_options(0), jobqueue.pg_options()])
+                         [jobqueue.pg_options(), jobqueue.pg_options(0), jobqueue.pg_options(), jobqueue.pg_options()])
         self.assertEqual(hr._engine_connect_args(), {"connect_timeout": jobqueue.CONNECT_TIMEOUT_S,
                                                      "options": jobqueue.pg_options()})
+        # The two stores wait as long as the queue and the guard (scan F4-05: they waited 10 s) and name their
+        # connections in pg_stat_activity, as jobqueue.connect's callers do.
+        stores = [seen[0], seen[1], seen[3]]
+        self.assertEqual([kw["connect_timeout"] for kw in stores], [jobqueue.CONNECT_TIMEOUT_S] * 3)
+        self.assertEqual([kw.get("application_name") for kw in stores],
+                         ["coach-mcp-history", "coach-mcp-history", "coach-mcp-plans"])
 
 
 class MemoryQueue(unittest.TestCase):

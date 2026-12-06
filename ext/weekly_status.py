@@ -246,17 +246,24 @@ def _mask_keys(obj: Any) -> Any:
 
 # --- parsing raw Garmin payloads ----------------------------------------------
 
+def _pos(value: Any) -> Optional[float]:
+    """A number above 0, else None: Garmin sends 0 or a negative for "no value" (daily_status._pos_int)."""
+    v = sc.num(value)
+    return v if v is not None and v > 0 else None
+
+
 def parse_hrv(raw: Any) -> Dict[str, Any]:
-    """hrvSummary of /hrv-service/hrv/{date} (upstream training.py:798-812)."""
+    """hrvSummary of /hrv-service/hrv/{date} (upstream training.py:798-812). The numbers read as the daily
+    status reads them: 0 is no value, never a measured 0 ms."""
     summary = sc.dig(raw, "hrvSummary")
     summary = summary if isinstance(summary, dict) else {}
     baseline = summary.get("baseline")
     base = baseline if isinstance(baseline, dict) else {}
     return {
-        "weekly_avg": sc.num(summary.get("weeklyAvg")),
+        "weekly_avg": _pos(summary.get("weeklyAvg")),
         "status": _str(summary.get("status")),
-        "balanced_low": sc.num(base.get("balancedLow")),
-        "balanced_upper": sc.num(base.get("balancedUpper")),
+        "balanced_low": _pos(base.get("balancedLow")),
+        "balanced_upper": _pos(base.get("balancedUpper")),
     }
 
 

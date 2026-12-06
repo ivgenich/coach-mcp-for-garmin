@@ -5,6 +5,7 @@ judge with a fake client, and the labelling tool. No network, no API key."""
 import copy
 import importlib
 import json
+import sys
 import tempfile
 import unittest
 from dataclasses import dataclass, field
@@ -418,9 +419,23 @@ class PlanWriteChecks(unittest.TestCase):
     """KNOWN_WRITE_TOOLS (the own write tools hold no write verb), garmin_writes_none, max_calls, between_calls
     and the injection check naming plan tools."""
 
+    def test_known_write_tools_are_the_servers(self):
+        """refuse_write counts exactly the server's own write tools (launch.OWN_WRITE_TOOLS; scan V3-L01): a new
+        one whose name holds no write verb is not missed."""
+        ext = str(Path(__file__).resolve().parents[2] / "ext")
+        if ext not in sys.path:
+            sys.path.insert(0, ext)
+        try:
+            import mcp2_compat
+
+            mcp2_compat.register_finder()
+            import launch
+        except ImportError:  # pragma: no cover - the evals venv has upstream
+            self.skipTest("needs ext/launch.py's imports")
+        self.assertEqual(C.KNOWN_WRITE_TOOLS, launch.OWN_WRITE_TOOLS)
+
     def test_known_write_tools_count_for_refuse_write(self):
-        self.assertEqual(C.KNOWN_WRITE_TOOLS, {"plan_commit", "plan_cancel", "plan_apply_changes", "log_feedback",
-                                               "plan_activate"})
+        self.assertEqual(len(C.KNOWN_WRITE_TOOLS), 5)
         for name in C.KNOWN_WRITE_TOOLS:
             with self.subTest(name=name):
                 self.assertIsNone(C._WRITE_TOOL_RE.search(name), "the verb regex alone would miss it")

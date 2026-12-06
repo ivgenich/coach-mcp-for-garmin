@@ -560,6 +560,43 @@ class ArgumentChecks(unittest.TestCase):
                     with self.assertRaises(plan_tools.BadInput):
                         plan_tools.parse_overrides(value)
 
+    def test_the_count_and_size_limits_agree_with_the_tools(self):
+        """The pre-check's change-id count, override sizes and plan version bound are the tools' own (scan F4-08):
+        the largest value passes both, the next one is refused by both."""
+        import plan_activate
+        import plan_tools
+        import plan_writes
+
+        self.assertEqual(garmin_paths.MAX_CHANGE_IDS, plan_writes.MAX_CHANGE_IDS)
+        check = garmin_paths.ARGUMENT_CHECKS["plan_apply_changes"]["change_ids"][0]
+        ids = ["c%016x" % i for i in range(1, garmin_paths.MAX_CHANGE_IDS + 2)]
+        most, too_many = ",".join(ids[:-1]), ",".join(ids)
+        self.assertTrue(check(most))
+        self.assertEqual(len(plan_writes.parse_change_ids(most)), garmin_paths.MAX_CHANGE_IDS)
+        self.assertFalse(check(too_many))
+        with self.assertRaises(plan_writes.BadInput):
+            plan_writes.parse_change_ids(too_many)
+        self.assertEqual({name for name, _top in garmin_paths._OVERRIDE_SIZES}, {"km", "minutes", "m"})
+        for name, top in garmin_paths._OVERRIDE_SIZES:
+            for value, ok in ((top, True), (top + 1, False)):
+                edit = json.dumps([{"kind": "cap_long", "date": "2027-01-09", name: value}])
+                with self.subTest(field=name, value=value):
+                    self.assertEqual(garmin_paths.overrides_problem(edit) is None, ok)
+                    if ok:
+                        plan_tools.parse_overrides(edit)
+                    else:
+                        with self.assertRaises(plan_tools.BadInput):
+                            plan_tools.parse_overrides(edit)
+        check = garmin_paths.ARGUMENT_CHECKS["plan_activate"]["version"][0]
+        for version, ok in ((1_000_000, True), (1_000_001, False)):
+            with self.subTest(version=version):
+                self.assertEqual(check(version), ok)
+                if ok:
+                    plan_activate.parse_args("0" * 32, version, "start")
+                else:
+                    with self.assertRaises(plan_tools.BadInput):
+                        plan_activate.parse_args("0" * 32, version, "start")
+
     def test_an_override_list_or_object_is_named(self):
         # release review T4: the pre-check raised TypeError, so the launch check answered its generic text
         for value, detail in (('[{"kind": "rest", "date": "2027-01-09", "sport": ["bike"]}]',

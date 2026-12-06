@@ -405,19 +405,21 @@ class PgHistoryStore:
     """HistoryStore on Postgres (psycopg 3). One short connection per call, or the caller's `conn` (the job's
     transaction, so a job's rows and its follow-up jobs commit together)."""
 
-    def __init__(self, dsn: str, *, connect_timeout: int = 10) -> None:
+    def __init__(self, dsn: str) -> None:
         if not isinstance(dsn, str) or not dsn.strip():
             raise ValueError("history: DATABASE_URL is empty")
         self._dsn = dsn
-        self._timeout = connect_timeout
         self._psycopg, self._Jsonb = _psycopg()
 
     def __repr__(self) -> str:  # never the URL
         return "PgHistoryStore()"
 
     def _connect(self, autocommit: bool = False, statement_timeout_ms: int = jobqueue.STATEMENT_TIMEOUT_MS):
+        """A connection with the limits every history connection carries (jobqueue: connect timeout, statement,
+        lock and idle-in-transaction limits), named in pg_stat_activity."""
         try:
-            return self._psycopg.connect(self._dsn, autocommit=autocommit, connect_timeout=self._timeout,
+            return self._psycopg.connect(self._dsn, autocommit=autocommit, connect_timeout=jobqueue.CONNECT_TIMEOUT_S,
+                                         application_name="coach-mcp-history",
                                          options=jobqueue.pg_options(statement_timeout_ms))
         except self._psycopg.Error as exc:
             raise _db_error("history: cannot connect to the database", exc) from None

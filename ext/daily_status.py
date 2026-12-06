@@ -623,7 +623,9 @@ def extract_readiness(
     if hours is not None and is_today and hours > 0:
         taken = snapshot_time(newest, zone)
         if taken is not None:
-            elapsed = (now - taken).total_seconds() / 3600
+            # In UTC: two datetimes of one ZoneInfo subtract as wall clocks, an hour off across a DST change
+            # (a row with only timestampLocal is in the report's zone, as `now` is).
+            elapsed = (now.astimezone(dt.timezone.utc) - taken.astimezone(dt.timezone.utc)).total_seconds() / 3600
             if elapsed > 0:
                 hours = max(0.0, hours - elapsed)
     out["recovery_hours"] = round(float(hours), 1) if hours is not None else None

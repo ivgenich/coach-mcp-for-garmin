@@ -147,7 +147,7 @@ class PlanStore(Protocol):
     def issue_token(self, plan_id: str, version: int, action: str, ops: Dict[str, Any]
                     ) -> Tuple[str, dt.datetime]: ...
     def token_row(self, token: str, plan_id: str, action: str) -> Dict[str, Any]: ...
-    def claim_token(self, token: str) -> None: ...
+    def claim_token(self, token: str) -> bool: ...
     def finish_token(self, token: str, status: str, result: Dict[str, Any]) -> None: ...
     def write_rows(self, plan_id: str) -> List[Dict[str, Any]]: ...
     def all_write_rows(self) -> List[Dict[str, Any]]: ...
@@ -420,6 +420,8 @@ def _utcnow() -> dt.datetime:
 TOKEN_RE = re.compile(r"(ct|at|xt)1\.[A-Za-z0-9_-]{32}", re.ASCII)
 TOKEN_PREFIXES = {"commit": "ct1", "apply": "at1", "cancel": "xt1"}
 TOKEN_STATUSES = ("issued", "running", "partial", "done", "expired")
+# claim_token moves only these to running: never a token another call finished (done) or one retired (expired).
+CLAIMABLE = ("issued", "running", "partial")
 TOKEN_FIRST_USE = dt.timedelta(minutes=30)
 TOKEN_RESUME = dt.timedelta(hours=24)
 # A session key is the day the plan placed the session and its slot (plan_engine.session_key): it does not move
@@ -883,12 +885,17 @@ class MemoryPlanStore:
             row = copy.deepcopy(self.tokens.get(h))
         return _token_checked(row, pid, action, self._clock())
 
-    def claim_token(self, token: str) -> None:
+    def claim_token(self, token: str) -> bool:
+        """Mark the token running (its first use starts the resume window). False, and nothing changes, when
+        the token is no longer CLAIMABLE: another call finished it meanwhile."""
         h, now = token_hash(check_token(token)), self._clock()
         with self._lock:
             row = self.tokens[h]
+            if row["status"] not in CLAIMABLE:
+                return False
             first = row["first_used_at"] or now
             row.update(status="running", first_used_at=first, expires_at=first + TOKEN_RESUME)
+            return True
 
     def finish_token(self, token: str, status: str, result: Dict[str, Any]) -> None:
         h, status, result, now = token_hash(check_token(token)), _token_status(status), _json(result, "result"), \
@@ -962,11 +969,10 @@ def _psycopg() -> Tuple[Any, Any]:
 class PgPlanStore:
     """PlanStore on Postgres (psycopg 3); the tables come from history_store's migrations (003)."""
 
-    def __init__(self, dsn: str, *, connect_timeout: int = 10) -> None:
+    def __init__(self, dsn: str) -> None:
         if not isinstance(dsn, str) or not dsn.strip():
             raise ValueError("plans: DATABASE_URL is empty")
         self._dsn = dsn
-        self._timeout = connect_timeout
         self._psycopg, self._Jsonb = _psycopg()
 
     def __repr__(self) -> str:  # never the URL
@@ -976,8 +982,9 @@ class PgPlanStore:
     def transaction(self) -> Iterator[Any]:
         import jobqueue
 
-        try:
-            conn = self._psycopg.connect(self._dsn, connect_timeout=self._timeout,
+        try:   # the limits every history connection carries (jobqueue), named in pg_stat_activity
+            conn = self._psycopg.connect(self._dsn, connect_timeout=jobqueue.CONNECT_TIMEOUT_S,
+                                         application_name="coach-mcp-plans",
                                          options=jobqueue.pg_options(jobqueue.STATEMENT_TIMEOUT_MS))
         except self._psycopg.Error as exc:
             raise _db_error("plans: cannot connect to the database", exc) from None
@@ -1199,12 +1206,13 @@ class PgPlanStore:
             row["ops"], row["result"] = _loads(row["ops"]), _loads(row["result"])
         return _token_checked(row, pid, action, _utcnow())
 
-    def claim_token(self, token: str) -> None:
+    def claim_token(self, token: str) -> bool:
         h, now = token_hash(check_token(token)), _utcnow()
         with self.transaction() as c:
-            self._rows(c, f"UPDATE {SCHEMA}.plan_tokens SET status = 'running', first_used_at = "
-                          "coalesce(first_used_at, %s), expires_at = coalesce(first_used_at, %s) + %s "
-                          "WHERE token_hash = %s", (now, now, TOKEN_RESUME, h))
+            return bool(self._rows(c, f"UPDATE {SCHEMA}.plan_tokens SET status = 'running', first_used_at = "
+                                      "coalesce(first_used_at, %s), expires_at = coalesce(first_used_at, %s) + %s "
+                                      "WHERE token_hash = %s AND status = ANY(%s) RETURNING 1",
+                                   (now, now, TOKEN_RESUME, h, list(CLAIMABLE))))
 
     def finish_token(self, token: str, status: str, result: Dict[str, Any]) -> None:
         h, status, result = token_hash(check_token(token)), _token_status(status), _json(result, "result")

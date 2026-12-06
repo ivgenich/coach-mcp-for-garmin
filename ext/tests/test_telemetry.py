@@ -256,6 +256,28 @@ class EndpointFamily(unittest.TestCase):
             self.assertRegex(name, r"^[a-z]+(-service|-gateway)$|^gcs-golfcommunity$")
 
 
+class TablesAgree(unittest.TestCase):
+    """telemetry's own copies of two tables say what feature_config and jobqueue say (scan F4-09)."""
+
+    def test_refused_variables_are_feature_configs(self):
+        import feature_config as fc
+
+        self.assertEqual(set(t.REFUSED_ENV), set(fc.REFUSED_OTEL))
+        self.assertEqual(t.REFUSED_ENV_PREFIXES, (fc.REFUSED_OTEL_PREFIX,))
+        self.assertEqual(t.OTLP_ENV_PREFIX, fc.REFUSED_OTEL_EXPORTER_PREFIX)
+        self.assertEqual(set(t.OTLP_ENV_ALLOWED), set(fc.ALLOWED_OTEL_EXPORTER))
+        env = dict.fromkeys([*fc.REFUSED_OTEL, *fc.ALLOWED_OTEL_EXPORTER, "OTEL_PYTHON_LOG_CORRELATION",
+                             "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "OTEL_EXPORTER_OTLP_TRACES_HEADERS",
+                             "OTEL_SDK_DISABLED", "PATH"], "x")
+        self.assertEqual(t.refused_env(env), fc._refused_otel(env))
+        self.assertEqual(len(t.refused_env(env)), len(fc.REFUSED_OTEL) + 3)
+
+    def test_job_kinds_are_the_queues(self):
+        import jobqueue
+
+        self.assertEqual(set(t.JOB_KINDS), set(jobqueue.KINDS))
+
+
 class Headers(unittest.TestCase):
     def test_parse(self):
         self.assertEqual(t.parse_headers("Authorization=Basic%20abc,x-langfuse-ingestion-version=4"),

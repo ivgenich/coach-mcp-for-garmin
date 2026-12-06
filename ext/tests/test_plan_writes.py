@@ -208,6 +208,7 @@ class Base(unittest.TestCase):
         self.confirm_answer = "unsupported"
         self.confirm_calls = []
         self.confirm_binds = []
+        self.during_confirm = None     # an async hook run while the confirmation is open (the user's wait)
         self.may_write = True
         self.mono = [0.0]
         self.day = TODAY               # the service's today (the store's clock moves apart)
@@ -221,6 +222,9 @@ class Base(unittest.TestCase):
         async def confirm(ctx, **summary):
             self.confirm_binds.append(summary.pop("bind", None))
             self.confirm_calls.append(summary)
+            hook, self.during_confirm = self.during_confirm, None
+            if hook is not None:
+                await hook()
             if isinstance(self.confirm_answer, BaseException):
                 raise self.confirm_answer
             return self.confirm_answer
@@ -1071,6 +1075,80 @@ class Guards(Base):
         self.assertIn(wid, self.garmin.library, "plan_cancel deleted today's workout")
         self.assertEqual(len(out["deleted"]), 2)
         self.assertEqual(self.store.get_plan(self.fp, pid)["status"], "cancelled")
+
+    def test_midnight_during_the_confirmation_keeps_the_new_today(self):
+        """The day is read again under the lock, after the user's answer: a cancel accepted just after local
+        midnight keeps the workout that became today's (scan F1-02)."""
+        pid, c = self.preview()
+        self.assertEqual(self.commit(pid, c["token"])["status"], "done")
+        wid = self.rows(pid)["20261202-run"]["garmin_workout_id"]
+        prev = self.cancel(pid)
+        self.assertEqual(len(prev["cancel"]["ops"]), 3)
+
+        async def midnight():
+            self.day = TODAY + dt.timedelta(days=1)
+
+        self.confirm_answer, self.during_confirm = "accepted", midnight
+        out = self.cancel(pid, prev["cancel"]["token"])
+        self.assertEqual(out["status"], "done", out)
+        self.assertIn(wid, self.garmin.library, "plan_cancel deleted the workout that became today's")
+        self.assertEqual(out["kept"], [{"key": "20261202-run", "date": "2026-12-02", "role": "easy",
+                                        "reason": "today"}])
+        self.assertEqual(len(out["deleted"]), 2)
+
+    def test_a_token_finished_while_its_confirmation_was_open_is_replayed(self):
+        """One token sent twice: the first call finishes while the second's confirmation is open. The second reads
+        the token again under the lock and replays the stored answer: no Garmin call, the stored result kept
+        (scan F1-03). An active plan: the first call leaves its status and version as they were."""
+        pid, _c = self.preview()
+        self.store.move_plan(pid, "active", today=TODAY)
+        _p, c = self.preview(plan_id=pid)                # same content, same version: issued while active
+        first, calls = {}, []
+
+        async def other_call():
+            first.update(json.loads(await self.svc.commit(plan_id=pid, commit_token=c["token"])))
+            calls.append(len(self.garmin.calls))
+
+        self.confirm_answer, self.during_confirm = "accepted", other_call
+        second = self.commit(pid, c["token"])
+        self.assertEqual((first["status"], len(first["written"])), ("done", 3), first)
+        self.assertEqual(len(self.garmin.calls), calls[0], "the second call read Garmin again")
+        self.assertTrue(second.pop("replayed", False), second)
+        self.assertEqual(second, first)
+        stored = self.store.tokens[ps.token_hash(c["token"])]
+        self.assertEqual((stored["status"], stored["result"]), ("done", first))
+
+    def test_a_token_finished_elsewhere_before_the_claim_is_replayed(self):
+        """The claim is conditional on both stores: a token finished after the check under the lock (by a call the
+        process's lock does not cover) is not run again; its stored answer is replayed."""
+        pid, c = self.preview()
+        elsewhere = {"status": "done", "plan_id": pid, "confirmed_by": "token", "written": [], "remaining": 0}
+        claim = self.store.claim_token
+
+        def finished_first(token):
+            self.store.finish_token(token, "done", elsewhere)
+            return claim(token)
+
+        self.store.claim_token = finished_first
+        out = self.commit(pid, c["token"])
+        self.assertTrue(out.pop("replayed", False), out)
+        self.assertEqual(out, elsewhere)
+        self.assertEqual(self.garmin.writes(), [])
+        self.assertEqual(self.store.tokens[ps.token_hash(c["token"])]["result"], elsewhere)
+
+    def test_a_first_use_after_the_window_closed_during_the_confirmation_is_refused(self):
+        """First use within 30 minutes of issue (SECURITY.md) counts when the write starts, not when the call
+        arrived (scan F1-03)."""
+        pid, c = self.preview()
+
+        async def late():
+            self.clock.advance(minutes=31)
+
+        self.confirm_answer, self.during_confirm = "accepted", late
+        out = self.commit(pid, c["token"])
+        self.assertEqual((out["status"], out.get("reason")), ("refused", "expired"), out)
+        self.assertEqual(self.garmin.calls, [])
+        self.assertEqual(self.store.tokens[ps.token_hash(c["token"])]["status"], "issued")
 
     def test_a_cancel_token_run_on_the_next_day_keeps_the_new_today(self):
         pid, c = self.preview()

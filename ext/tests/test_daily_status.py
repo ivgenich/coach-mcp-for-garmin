@@ -582,6 +582,18 @@ class RecoveryHours(unittest.TestCase):
         now = dt.datetime(2026, 3, 18, 8, 58, 41, tzinfo=TZ)
         self.assertEqual(readiness([snapshot("2026-03-18T05:58:41.0", 540)], now=now)["recovery_hours"], 6.0)
 
+    def test_elapsed_time_across_a_dst_change_counts_real_hours(self):
+        """A row with only the watch's wall clock, read in the report's zone: the elapsed time is real hours,
+        also across the night the clocks go forward (scan V2-N03)."""
+        berlin, day = ZoneInfo("Europe/Berlin"), "2027-03-28"     # 02:00 becomes 03:00 that night
+        local_only = snapshot("2027-03-28T01:30:00.0", 600, date=day)
+        with_gmt = dict(local_only, timestamp="2027-03-28T00:30:00.0")
+        now = dt.datetime(2027, 3, 28, 3, 30, tzinfo=berlin)       # one real hour after the row
+        for snap in (local_only, with_gmt):
+            with self.subTest(gmt="timestamp" in snap):
+                out = ds.extract_readiness([snap], day, zone=berlin, now=now, is_today=True)
+                self.assertEqual(out["recovery_hours"], 9.0)
+
     def test_naive_now_is_read_in_the_report_zone(self):
         out = run(ds.build_daily_status(FakeClient(), DAY, tz=TZ_NAME, now=dt.datetime(2026, 3, 18, 8, 58, 41)))
         self.assertEqual(out["recovery"]["recovery_hours"], 6.0)
