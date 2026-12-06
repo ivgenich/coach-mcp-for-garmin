@@ -365,7 +365,9 @@ class MainServesOnlyReadOnlyTools(UpstreamCase):
     def test_bad_env_stops_the_server_before_it_serves(self):
         for env, needle in (({"GARMIN_ENABLED_TOOLS": "get_stats,delete_activity"}, "delete_activity is a write tool"),
                             ({"GARMIN_ENABLED_TOOLS": "get_stat"}, "get_stat is an unknown tool"),
-                            ({"GARMIN_DISABLED_TOOLS": "get_stats"}, "GARMIN_DISABLED_TOOLS is no longer supported")):
+                            ({"GARMIN_DISABLED_TOOLS": "get_stats"}, "GARMIN_DISABLED_TOOLS is no longer supported"),
+                            ({"GARMIN_TOOL_PROFILE": "activities"}, "GARMIN_TOOL_PROFILE is not supported"),
+                            ({"GARMIN_MCP_HTTP_TOKEN": fake_secret()}, "GARMIN_MCP_HTTP_TOKEN is not supported")):
             with self.subTest(env=env):
                 tools, err, code = self.serve(env)
                 self.assertEqual((tools, code), (None, 1))
@@ -504,6 +506,22 @@ class ToolPolicy(unittest.TestCase):
 
     def test_disabled_tools_is_refused(self):
         self.assert_refused(self.resolve(GARMIN_DISABLED_TOOLS="get_stats"), "GARMIN_DISABLED_TOOLS is no longer supported")
+
+    def test_upstreams_tool_profile_and_http_token_are_refused(self):
+        # GARMIN_TOOL_PROFILE would add a tool subset (write tools too) to the allowlist main() hands upstream;
+        # GARMIN_MCP_HTTP_TOKEN would put upstream's shared-secret check in front of the sign-in's pages.
+        token = fake_secret()
+        for env, needle in (({"GARMIN_TOOL_PROFILE": "coach"}, "GARMIN_TOOL_PROFILE is not supported"),
+                            ({"GARMIN_TOOL_PROFILE": " all "}, "GARMIN_TOOL_PROFILE is not supported"),
+                            ({"GARMIN_MCP_HTTP_TOKEN": token}, "GARMIN_MCP_HTTP_TOKEN is not supported")):
+            with self.subTest(env=sorted(env)):
+                result = self.resolve(**env)
+                self.assert_refused(result, needle)
+                self.assertNotIn(token, " ".join(result[1]))
+        both = self.resolve(GARMIN_TOOL_PROFILE="coach", GARMIN_MCP_HTTP_TOKEN=token)
+        self.assert_refused(both, "GARMIN_TOOL_PROFILE is not supported", "GARMIN_MCP_HTTP_TOKEN is not supported")
+        for blank in ("", "  "):
+            self.assertEqual(self.resolve(GARMIN_TOOL_PROFILE=blank, GARMIN_MCP_HTTP_TOKEN=blank)[1], [])
 
     def test_file_naming_a_write_or_unknown_tool_is_an_error(self):
         self.assert_refused(self.resolve(baked=SAMPLE_BAKED + ["set_fit_download_dir", "get_nothing"]),

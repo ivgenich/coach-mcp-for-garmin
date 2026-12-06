@@ -233,7 +233,9 @@ SERVER_VERSION = version.VERSION
 # GARMIN_ENABLED_TOOLS may only NARROW that list: a name in it that is a write
 # tool, an unknown name, or a read-only tool the file leaves out stops the
 # server at startup. GARMIN_DISABLED_TOOLS is refused (it used to be the way
-# to hide tools; ignoring it silently would expose tools someone meant to hide).
+# to hide tools; ignoring it silently would expose tools someone meant to hide),
+# and so are upstream's GARMIN_TOOL_PROFILE and GARMIN_MCP_HTTP_TOKEN
+# (REFUSED_UPSTREAM_SETTINGS).
 # Two gates apply the result: upstream's own allowlist filter (main() sets
 # GARMIN_ENABLED_TOOLS to exactly the allowed set) and gate(), which makes
 # upstream's server class refuse any other tool even if upstream's filter
@@ -249,6 +251,18 @@ TOOL_NAME_SHAPE = re.compile(r"[a-z][a-z0-9]*(?:_[a-z][a-z0-9]*)+")
 TOOL_NAME_SHAPE_MAX = 200
 ERR_ENTRY_NOT_SHOWN = (f"GARMIN_ENABLED_TOOLS: an entry is not a tool name (it is not shown); "
                        f"the variable can only narrow the read-only list in {FILE_LABEL}")
+# Upstream settings this server refuses (a set, non-blank value stops the start; the value is never shown).
+# GARMIN_TOOL_PROFILE (upstream #450) adds a built-in tool subset, write tools included, to the allowlist main()
+# hands upstream, past this server's own list. GARMIN_MCP_HTTP_TOKEN (upstream #451) puts a shared-secret check in
+# front of every HTTP path, the sign-in's consent and setup pages and its OAuth endpoints included.
+REFUSED_UPSTREAM_SETTINGS = (
+    ("GARMIN_TOOL_PROFILE",
+     f"GARMIN_TOOL_PROFILE is not supported; delete it, and to hide tools set GARMIN_ENABLED_TOOLS to the subset "
+     f"of {FILE_LABEL} to keep"),
+    ("GARMIN_MCP_HTTP_TOKEN",
+     "GARMIN_MCP_HTTP_TOKEN is not supported (its value is not shown); delete it: this server has its own "
+     "sign-in, and MCP_BEARER_TOKEN is its static bearer header"),
+)
 
 
 class ConfigError(Exception):
@@ -324,6 +338,7 @@ def resolve_tools(environ, baked, read_only, write=frozenset(), available=None):
             "GARMIN_DISABLED_TOOLS is no longer supported; delete it, and to hide tools set "
             f"GARMIN_ENABLED_TOOLS to the subset of {FILE_LABEL} to keep"
         )
+    errors += [line for name, line in REFUSED_UPSTREAM_SETTINGS if (environ.get(name) or "").strip()]
 
     # Parsed as upstream parses it (comma-separated, case-insensitive);
     # unset or blank means the whole baked list.

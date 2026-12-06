@@ -26,6 +26,11 @@ only the tools marked `yes` in the `key` column below, the names in
 (and `deploy.sh` stops before deploying). Delete it:
 `railway variable delete GARMIN_DISABLED_TOOLS`.
 
+Upstream's `GARMIN_TOOL_PROFILE` (built-in tool subsets) and `GARMIN_MCP_HTTP_TOKEN` (a
+shared-secret header in front of every HTTP path) are refused the same way: a set value
+stops the server at startup, and the log line never shows the value. This server has its
+own tool list (above) and its own sign-in; `MCP_BEARER_TOKEN` is its static bearer header.
+
 `get_course_profile`, `get_daily_status` and `get_weekly_status` are not upstream's: this
 repo adds them from `ext/` (see [ext/README.md](../ext/README.md)). After adding a tool, open the Garmin
 connector on claude.ai (Customize → Connectors), choose **Refresh tools list** from the
