@@ -114,10 +114,11 @@ These are filled by the 1.2.4 work, with their dates. Nothing here has been run 
   |---|---|---|---|---|
   | Sonnet 5.5, 2026-12-DD | Pending | Pending | Pending | Pending |
 
-- **Pending: the compute-tool before-and-after.** The same model and cases (P03 and the cases that change
-  adds), 3 trials each, once on the rc before the compute tool and once after, compared case by case with
-  `scripts/evals.sh compare`. The question: does `no_invented_numbers` stop failing on P03 when the server
-  computes the totals and changes?
+- **Pending: the compute-tool before-and-after.** P03, F01, F03, F05 and F06 on Sonnet 5.5, 10 trials each, on
+  the `v1.2.3` tag (before `compare_periods`) and on 1.2.4, and P04 on 1.2.4 only, compared case by case with
+  `scripts/evals.sh compare` ([Before and after](evals.md#before-and-after-compare_periods-and-the-daily-why-fields-124)).
+  The question: does `no_invented_numbers` stop failing on P03 when the server computes the totals and
+  changes?
 - **Pending: the claude.ai surface check.** The owner's check, on the web and the phone, of whether the server's
   instructions arrive, whether the tools are deferred, and what a custom connector gets. Its answers decide
   whether a Project-only or deferred-tools variant is needed.
