@@ -2,7 +2,7 @@
 launch.main() builds (PLAN_WRITES=on, the launch patch path, call_tool's wrapper, the call guard, mcp2_compat and
 the SDK's request-state boundary), called in process with the SDK Client.
 
-    cd ext && python -m unittest test_deep_writes_served
+    cd ext && python -m unittest discover -s tests -t tests -p test_deep_writes_served.py
 
 - protocol 2026-07-28 (Client mode "auto"): the input-required round. The Client's elicitation_callback answers
   the form and the Client calls the tool again by itself; client.session.call_tool(allow_input_required=True)

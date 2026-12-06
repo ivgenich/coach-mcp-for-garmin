@@ -1,7 +1,7 @@
 """Tests for launch.py: the description notes and the answer additions for upstream's tools (tool_answers.py,
 re-exported by launch.py).
 
-    cd ext && python -m unittest test_launch_answers
+    cd ext && python -m unittest discover -s tests -t tests -p test_launch_answers.py
 
 Shared helpers: test_launch_support.py.
 """

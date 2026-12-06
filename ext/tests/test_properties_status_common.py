@@ -1,6 +1,6 @@
 """Property-based tests (Hypothesis) for status_common's matching and path ids:
 
-    python3 -m unittest discover -s ext -p "test_properties_*.py" -v
+    cd ext && python3 -m unittest discover -s tests -t tests -p "test_properties_*.py" -v
 
 Skipped ("needs hypothesis") where hypothesis is not installed. Runs are
 derandomized and keep no example database, so CI sees the same examples

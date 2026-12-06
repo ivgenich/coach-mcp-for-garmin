@@ -1,6 +1,6 @@
 """Tests for mcp2_compat: upstream's FastMCP calls work on mcp 2.x MCPServer.
 
-    python -m unittest discover -s ext -p "test_mcp2_compat*.py" -v
+    cd ext && python -m unittest discover -s tests -t tests -p "test_mcp2_compat*.py" -v
 
 Skipped without mcp 2.x (the py3.10/3.12 venvs may carry mcp 1.x or none);
 the version-check and middleware-entry tests run everywhere because they mock

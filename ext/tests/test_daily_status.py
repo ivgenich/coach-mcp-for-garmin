@@ -1,6 +1,6 @@
 """Tests for daily_status. Standard library only:
 
-    python3 -m unittest discover -s ext -p "test_daily_status*.py" -v
+    cd ext && python3 -m unittest discover -s tests -t tests -p "test_daily_status*.py" -v
 
 Fixtures in fixtures/daily_status/ are synthetic payloads in Garmin's raw
 shapes. Tests that need upstream garmin_mcp (workout curation, selfcheck)

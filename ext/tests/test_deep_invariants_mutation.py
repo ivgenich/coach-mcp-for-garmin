@@ -10,7 +10,7 @@ A mutation the invariant does not catch today is an expected failure marked "# K
 stays green and the gaps are listed. Remove the marker once the check is fixed (an unexpected success fails
 the CI run, so a fixed check cannot go unnoticed).
 
-    cd ext && python3 -m unittest test_deep_invariants_mutation -v
+    cd ext && python3 -m unittest discover -s tests -t tests -p test_deep_invariants_mutation.py -v
 
 The engine checks are standard library only. dto_valid and cross_engine (plan_dto: upstream garmin_mcp's step
 validators and daily_status' classifier) are skipped ("needs upstream ...") without upstream.

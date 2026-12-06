@@ -1,6 +1,6 @@
 """Property-based tests (Hypothesis) for a bike A race (plan_multi, plan_bike, rules v4 step B):
 
-    python3 -m unittest discover -s ext -p "test_properties_plan_multi.py" -v
+    cd ext && python3 -m unittest discover -s tests -t tests -p "test_properties_plan_multi.py" -v
 
 Skipped ("needs hypothesis") where hypothesis is not installed. Runs are derandomized, keep no example
 database and stay bounded (max_examples), so CI sees the same examples every time. The properties: no

@@ -1,6 +1,6 @@
 """Property-based tests (Hypothesis) for plan_review.inputs_from_echo:
 
-    python3 -m unittest discover -s ext -p "test_properties_plan_review.py" -v
+    cd ext && python3 -m unittest discover -s tests -t tests -p "test_properties_plan_review.py" -v
 
 Skipped ("needs hypothesis") where hypothesis is not installed. Runs are derandomized, keep no example
 database and stay bounded (max_examples), so CI sees the same examples every time. The property: any PlanInputs

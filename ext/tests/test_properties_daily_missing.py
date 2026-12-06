@@ -1,6 +1,6 @@
 """Property-based tests (Hypothesis) for the daily answer's "missing" list:
 
-    python3 -m unittest discover -s ext -p "test_properties_*.py" -v
+    cd ext && python3 -m unittest discover -s tests -t tests -p "test_properties_*.py" -v
 
 missing_paths() is checked on generated answers, and daily_status_from() on
 the synthetic fixtures with sources failed, emptied or with fields nulled.

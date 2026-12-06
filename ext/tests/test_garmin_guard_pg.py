@@ -1,7 +1,7 @@
 """Tests for garmin_guard_pg.py: the rules (decide), the in-memory state, PgSharedState on a fake connection, and
 the real Postgres row only with COACH_TEST_DATABASE_URL.
 
-    python3 -m unittest test_garmin_guard_pg        (from ext/)
+    cd ext && python3 -m unittest discover -s tests -t tests -p test_garmin_guard_pg.py
 """
 
 from __future__ import annotations

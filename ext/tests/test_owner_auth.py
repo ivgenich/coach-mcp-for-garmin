@@ -1,6 +1,6 @@
 """Tests for owner_auth: the built-in single-owner sign-in (OAuth 2.1).
 
-    python -m unittest test_owner_auth -v     (from ext/, on the mcp 2.x venv)
+    cd ext && python -m unittest discover -s tests -t tests -p test_owner_auth.py -v     (on the mcp 2.x venv)
 
 Every HTTP test drives the real SDK app, MCPServer(...).streamable_http_app()
 with register_routes() and the RegistrationFilter, through starlette's

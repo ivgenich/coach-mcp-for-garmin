@@ -1,6 +1,6 @@
 """Tests for version.py: this project's version, one line.
 
-    python -m unittest test_version -v      (from ext/)
+    cd ext && python -m unittest discover -s tests -t tests -p test_version.py -v
 
 Standard library only. DOCS's and LIVE's checks read the file with the regex below, without MULTILINE, and CI
 reads it with ast; serverInfo.version comes from it (test_launch.py checks what the server serves).

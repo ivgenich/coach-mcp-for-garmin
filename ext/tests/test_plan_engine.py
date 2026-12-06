@@ -1,8 +1,8 @@
-"""plan_engine: the rules v2, the golden plans (ext/fixtures/plan/), overrides, feasibility and invariants.
+"""plan_engine: the rules v2, the golden plans (ext/tests/fixtures/plan/), overrides, feasibility and invariants.
 
 Standard library only. The golden plans are rebuilt byte for byte; after a deliberate rule change, rewrite
-them with PLAN_GOLDEN_WRITE=1 python -m unittest test_plan_engine and review the diff (RULES_VERSION goes up
-when a plan for the same inputs changes).
+them with `cd ext && PLAN_GOLDEN_WRITE=1 python -m unittest discover -s tests -t tests -p test_plan_engine.py` and
+review the diff (RULES_VERSION goes up when a plan for the same inputs changes).
 """
 
 from __future__ import annotations

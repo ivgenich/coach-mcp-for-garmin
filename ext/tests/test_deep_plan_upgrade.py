@@ -9,7 +9,7 @@
 3. the plan read before the user's confirmation is read again under the plan's lock: a plan stopped, or a new
    version stored, while the confirmation waited writes nothing.
 
-    cd ext && REQUIRE_UPSTREAM=1 python -B -m unittest test_deep_plan_upgrade -v
+    cd ext && REQUIRE_UPSTREAM=1 python -B -m unittest discover -s tests -t tests -p test_deep_plan_upgrade.py -v
 """
 
 from __future__ import annotations

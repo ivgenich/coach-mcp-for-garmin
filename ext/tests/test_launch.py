@@ -2,7 +2,7 @@
 read-only tools are ever registered, and with a network transport main() and
 --check-config wire in the built-in sign-in.
 
-    python -m unittest discover -s ext -p "test_launch*.py" -v
+    cd ext && python -m unittest discover -s tests -t tests -p "test_launch*.py" -v
 
 Many tests need upstream garmin_mcp (the image, or a venv with the pinned
 commit) and are skipped without it; the read-only policy rules (ToolPolicy,

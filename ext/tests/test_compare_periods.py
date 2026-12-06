@@ -1,6 +1,6 @@
 """Tests for compare_periods. Standard library only:
 
-    python3 -m unittest test_compare_periods -v      (from ext/)
+    cd ext && python3 -m unittest discover -s tests -t tests -p test_compare_periods.py -v
 
 The activities are synthetic, in Garmin's activity-search shape: two weeks of a triathlete (2026-02-23 ..
 2026-03-08), local start times in Europe/Athens.

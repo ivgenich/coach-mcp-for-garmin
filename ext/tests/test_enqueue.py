@@ -1,6 +1,6 @@
 """Tests for enqueue.py on the in-memory queue.
 
-    python3 -m unittest test_enqueue        (from ext/)
+    cd ext && python3 -m unittest discover -s tests -t tests -p test_enqueue.py
 """
 
 from __future__ import annotations

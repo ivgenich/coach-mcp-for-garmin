@@ -1,6 +1,6 @@
 """Tests for plan_confirm: the plan:write scope check and the elicitation yes/no.
 
-    python -m unittest test_plan_confirm -v     (from ext/)
+    cd ext && python -m unittest discover -s tests -t tests -p test_plan_confirm.py -v
 
 confirm() and summary() run on the standard library with a fake session, and so
 does the input-required round's state (minted and checked here); the round's

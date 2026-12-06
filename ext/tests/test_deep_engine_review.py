@@ -2,7 +2,7 @@
 engine-built stored plan on a Monday, Wednesday, Saturday and Sunday (docs/training-plan.md, "Plan review
 rules v1" and "Weekly review").
 
-    cd ext && python3 -m unittest test_deep_engine_review -v
+    cd ext && python3 -m unittest discover -s tests -t tests -p test_deep_engine_review.py -v
 
 Standard library only.
 """

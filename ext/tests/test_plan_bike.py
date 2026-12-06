@@ -2,8 +2,9 @@
 plan_tracking and plan_writes. Standard library only (the DTO checks skip without upstream).
 
 The golden plans G9 (a 160 km gran fondo with an FTP) and G10 (a 100 km ride with no FTP, cycling heart-rate
-zones only) are fictional athletes. Rewrite them with PLAN_GOLDEN_WRITE=1 python -m unittest test_plan_bike
-and review the diff.
+zones only) are fictional athletes. Rewrite them with
+`cd ext && PLAN_GOLDEN_WRITE=1 python -m unittest discover -s tests -t tests -p test_plan_bike.py` and review the
+diff.
 """
 
 from __future__ import annotations

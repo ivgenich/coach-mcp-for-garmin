@@ -1,7 +1,7 @@
 """Property-based tests (Hypothesis) for a stored plan rebuilt on a later day (plan_engine.build_plan(born=...,
 history=...), rule 1):
 
-    python3 -m unittest discover -s ext -p "test_properties_plan_rebuild.py" -v
+    cd ext && python3 -m unittest discover -s tests -t tests -p "test_properties_plan_rebuild.py" -v
 
 For any plan the engine builds, rebuilt with the same inputs on any later day before the race (the stored
 version with its plan_basis, as plan_tools stores it; the history weeks moved on as the athlete ran the plan):

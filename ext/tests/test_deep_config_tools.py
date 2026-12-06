@@ -4,7 +4,7 @@ A baked list or GARMIN_ENABLED_TOOLS naming a write tool (this repo's or upstrea
 an unknown tool, a look-alike or a secret is an error that serves nothing; narrowing never adds a tool and
 never takes away a switch's write tool or its guards.
 
-    cd ext && python -m unittest test_deep_config_tools
+    cd ext && python -m unittest discover -s tests -t tests -p test_deep_config_tools.py
 """
 
 from __future__ import annotations

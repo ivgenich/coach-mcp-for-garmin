@@ -1,8 +1,8 @@
 """Deep test phase: randomized plans, overrides and weekly reviews (Hypothesis), checked by the engine's own
 invariants and by test_deep_engine_matrix's independent oracle.
 
-    cd ext && python3 -m unittest test_deep_engine_properties -v
-    DEEP_EXAMPLES=20000 python3 -m unittest test_deep_engine_properties   # the heavy run
+    cd ext && python3 -m unittest discover -s tests -t tests -p test_deep_engine_properties.py -v
+    cd ext && DEEP_EXAMPLES=20000 python3 -m unittest discover -s tests -t tests -p test_deep_engine_properties.py   # the heavy run
 
 Skipped ("needs hypothesis") where hypothesis is not installed. Derandomized, no example database, so every
 run sees the same examples; the default (DEEP_EXAMPLES unset) is a fast run. Cases cover every profile of the

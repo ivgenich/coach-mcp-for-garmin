@@ -1,7 +1,7 @@
 """Tests for own_data: the leftover processes of app are stopped, then /data is given to app without following
 a link. Standard library only:
 
-    cd ext && python3 -m unittest test_own_data -v
+    cd ext && python3 -m unittest discover -s tests -t tests -p test_own_data.py -v
 """
 
 from __future__ import annotations

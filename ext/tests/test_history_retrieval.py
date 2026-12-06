@@ -2,7 +2,7 @@
 exclusion window), RRF, the LangChain composition (EnsembleRetriever over vector, keyword and numbers),
 LangSmith forced off, the keyword SQL, the embed_doc job, forget and the worker's vector deleter.
 
-    cd ext && python3 -m unittest test_history_retrieval -v
+    cd ext && python3 -m unittest discover -s tests -t tests -p test_history_retrieval.py -v
 
 The pure parts are standard library. The LangChain parts need the history packages
 (config/requirements-history.txt); the Postgres tests need COACH_TEST_DATABASE_URL (CI's pgvector service).

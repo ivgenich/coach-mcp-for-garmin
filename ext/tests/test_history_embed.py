@@ -1,7 +1,7 @@
 """Tests for history_embed: the pinned model download (hash check, 24 h back-off), and the LangChain
 Embeddings / BaseCrossEncoder classes over a fake ONNX session.
 
-    cd ext && python3 -m unittest test_history_embed -v
+    cd ext && python3 -m unittest discover -s tests -t tests -p test_history_embed.py -v
 
 The download tests are standard library only. The class tests need the history packages
 (config/requirements-history.txt) and skip without them; they never download the real model.

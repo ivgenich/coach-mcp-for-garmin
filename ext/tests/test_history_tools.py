@@ -2,7 +2,7 @@
 followed_by, missing, index), flags and order, key mode, database failures, privacy of logs, text hygiene
 and registration.
 
-    cd ext && python3 -m unittest test_history_tools -v
+    cd ext && python3 -m unittest discover -s tests -t tests -p test_history_tools.py -v
 
 The store is history_store.MemoryHistoryStore filled by evals/history/athlete.py (the same synthetic athlete
 as the retrieval evals). Searches need the history packages (config/requirements-history.txt) and skip

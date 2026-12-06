@@ -196,7 +196,7 @@ FIXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures")
 
 
 def golden_session(name, role):
-    """The first session of `role` (with steps) in golden `name` (ext/fixtures/plan): a real session shape."""
+    """The first session of `role` (with steps) in golden `name` (ext/tests/fixtures/plan): a real session shape."""
     with open(os.path.join(FIXTURES, "plan", f"{name}.json"), encoding="ascii") as fh:
         plan = json.load(fh)["plan"]
     return copy.deepcopy(next(s for w in plan["weeks"] for s in w["sessions"] if s["role"] == role and s["steps"]))

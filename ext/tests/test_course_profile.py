@@ -1,6 +1,6 @@
 """Tests for course_profile. Standard library only:
 
-    python3 -m unittest discover -s ext -v
+    cd ext && python3 -m unittest discover -s tests -t tests -v
 """
 
 import json

@@ -1,7 +1,7 @@
 """Tests for launch.py: the argument checks before Garmin and the Garmin request path guard (garmin_paths.py,
 re-exported by launch.py), on its own and through the server.
 
-    cd ext && python -m unittest test_launch_paths
+    cd ext && python -m unittest discover -s tests -t tests -p test_launch_paths.py
 
 Shared helpers: test_launch_support.py.
 """

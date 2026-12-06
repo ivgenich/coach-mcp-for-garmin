@@ -11,7 +11,7 @@ documented rules (feature_config's module docstring, SECURITY.md "How plan write
   process admits (upstream);
 - the default configuration against pinned lists and hashes taken from the main branch.
 
-    cd ext && python -m unittest test_deep_config_matrix
+    cd ext && python -m unittest discover -s tests -t tests -p test_deep_config_matrix.py
 """
 
 from __future__ import annotations

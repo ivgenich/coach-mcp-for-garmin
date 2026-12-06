@@ -1,6 +1,6 @@
 """Tests for worker_garmin.py: the sealed token, the publisher, the stored-token client and the guard wrapper.
 
-    python3 -m unittest test_worker_garmin        (from ext/)
+    cd ext && python3 -m unittest discover -s tests -t tests -p test_worker_garmin.py
 """
 
 from __future__ import annotations

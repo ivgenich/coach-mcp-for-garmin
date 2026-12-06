@@ -1,9 +1,10 @@
-"""plan_swim (plan rules v4, step C): the swim goldens G11 and G12 (ext/fixtures/plan/), the threshold estimate, the
-pool, the sessions, the swim invariants, a rebuilt swim plan, the swim DTO against spike S1's shape and the tool
+"""plan_swim (plan rules v4, step C): the swim goldens G11 and G12 (ext/tests/fixtures/plan/), the threshold estimate,
+the pool, the sessions, the swim invariants, a rebuilt swim plan, the swim DTO against spike S1's shape and the tool
 inputs. Standard library only.
 
-After a deliberate rule change, rewrite the goldens with PLAN_GOLDEN_WRITE=1 python -m unittest test_plan_swim and
-review the diff (the run goldens are test_plan_engine's).
+After a deliberate rule change, rewrite the goldens with
+`cd ext && PLAN_GOLDEN_WRITE=1 python -m unittest discover -s tests -t tests -p test_plan_swim.py` and review the diff
+(the run goldens are test_plan_engine's).
 """
 
 from __future__ import annotations

@@ -1,7 +1,7 @@
 """Tests for worker.py on the in-memory queue: dispatch, failures, leases, the outbox, tracing, stopping, and
 three workers sharing one Garmin token bucket.
 
-    python3 -m unittest test_worker        (from ext/)
+    cd ext && python3 -m unittest discover -s tests -t tests -p test_worker.py
 """
 
 from __future__ import annotations

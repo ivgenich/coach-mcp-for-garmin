@@ -1,7 +1,7 @@
 """Tests for launch.py: the one-line log records and uvicorn's log split (launch_logging.py, re-exported by
 launch.py).
 
-    cd ext && python -m unittest test_launch_logging
+    cd ext && python -m unittest discover -s tests -t tests -p test_launch_logging.py
 
 Shared helpers: test_launch_support.py.
 """

@@ -1,8 +1,8 @@
 """Tests for key_mode (GARMIN_AUTH=key).
 
-Fakes only, no network. Run from ext/:
+Fakes only, no network. Run:
 
-    python3 -m unittest test_key_mode -v
+    cd ext && python3 -m unittest discover -s tests -t tests -p test_key_mode.py -v
 
 The tests that need Garmin's own client (garmin-connect-personal-api-python, Python 3.12) or upstream garmin_mcp
 skip on the stdlib leg with a reason starting "needs "; CI's full leg installs both and allows no skip.

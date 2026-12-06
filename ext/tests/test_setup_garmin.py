@@ -1,6 +1,6 @@
 """Tests for setup_garmin: the Garmin login the setup page runs, and its limits.
 
-    python -m unittest test_setup_garmin -v     (from ext/; standard library only)
+    cd ext && python -m unittest discover -s tests -t tests -p test_setup_garmin.py -v     (standard library only)
 
 Garmin is a fake class: no network, no real account. Every email, password,
 code and owner secret is a fake value made at run time; the MFA code is a

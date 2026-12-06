@@ -1,7 +1,7 @@
 """Tests for garmin_guard.py: the cooldown, live calls first, the shared bucket, the quiet window and the
 refresh lock.
 
-    python -m unittest discover -s ext -p "test_garmin_guard*.py" -v
+    cd ext && python -m unittest discover -s tests -t tests -p "test_garmin_guard*.py" -v
 
 Standard library only: a fake clock, MemoryState, and a fake shared state that two guards (two "processes")
 use together. garminconnect's refresh is replaced by a stand-in class when garminconnect is missing.

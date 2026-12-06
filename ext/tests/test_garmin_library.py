@@ -1,6 +1,6 @@
 """What this repository relies on in the INSTALLED garminconnect (the full test leg; the image pins 0.3.21).
 
-    cd ext && python -m unittest test_garmin_library
+    cd ext && python -m unittest discover -s tests -t tests -p test_garmin_library.py
 
 Every test here builds a real garminconnect.Garmin whose HTTP session is a recorder with scripted answers, and
 refuses any socket: nothing reaches Garmin. They pin the points where a garminconnect upgrade can change this

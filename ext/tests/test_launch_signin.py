@@ -1,7 +1,7 @@
 """Tests for launch.py: the built-in sign-in: main() and --check-config with a network transport (SignInMain
 runs main() with a stand-in for owner_auth and with the real one).
 
-    cd ext && python -m unittest test_launch_signin
+    cd ext && python -m unittest discover -s tests -t tests -p test_launch_signin.py
 
 Shared helpers: test_launch_support.py.
 """

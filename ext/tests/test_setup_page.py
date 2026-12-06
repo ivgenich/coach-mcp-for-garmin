@@ -1,6 +1,6 @@
 """Tests for setup_page (and secure_form): the browser setup page at /setup.
 
-    python -m unittest test_setup_page -v     (from ext/, on the mcp 2.x venv)
+    cd ext && python -m unittest discover -s tests -t tests -p test_setup_page.py -v     (on the mcp 2.x venv)
 
 Every HTTP test drives the real SDK app, MCPServer(...).streamable_http_app()
 with owner_auth's and setup_page's routes, through starlette's TestClient: no

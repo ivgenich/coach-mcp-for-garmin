@@ -2,7 +2,7 @@
 flag) and "plan_context" (where today sits in the tracked plan). Both are answer fields only: every flag,
 level and recommendation must be what it was without them. Standard library only:
 
-    python3 -m unittest test_daily_context -v      (from ext/)
+    cd ext && python3 -m unittest discover -s tests -t tests -p test_daily_context.py -v
 """
 
 from __future__ import annotations

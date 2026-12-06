@@ -1,7 +1,7 @@
 """Tests for auth_http: the sign-in rate limits, the client IP and the access-log
 redaction. Standard library only, so they run on every leg.
 
-    python -m unittest test_auth_http -v
+    cd ext && python -m unittest discover -s tests -t tests -p test_auth_http.py -v
 """
 
 from __future__ import annotations

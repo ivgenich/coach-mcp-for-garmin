@@ -2,7 +2,7 @@
 scripts/test-connector.sh, compose.yaml, the ignore files, .env.example, and the
 docs (README.md, docs/, SECURITY.md, CHANGELOG.md, ext/README.md, recipes/).
 
-    python -m unittest discover -s ext -p "test_edge_files*.py" -v
+    python -m unittest discover -s scripts/tests -t scripts/tests -p "test_edge_files*.py" -v
 
 Standard library only. When a caddy binary is found, `caddy validate` and
 `caddy adapt` also run on the Caddyfile (neither starts a listener); without

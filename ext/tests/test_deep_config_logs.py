@@ -1,7 +1,7 @@
 """Deep tests (release test phase): failing plan tool calls log no row values, and a caller without the
 plan:write scope (here: no auth context at all) never reaches the store or Garmin through a write tool.
 
-    cd ext && python -m unittest test_deep_config_logs
+    cd ext && python -m unittest discover -s tests -t tests -p test_deep_config_logs.py
 
 Standard library only: the real plan_tools / plan_writes registration with a fake store and a fake Garmin
 client; the tool functions are called directly.

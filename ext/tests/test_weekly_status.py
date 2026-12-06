@@ -1,6 +1,6 @@
 """Tests for weekly_status. Standard library only:
 
-    python3 -m unittest discover -s ext -p "test_weekly_status*.py" -v
+    cd ext && python3 -m unittest discover -s tests -t tests -p "test_weekly_status*.py" -v
 
 The fixtures in fixtures/weekly_status/ are synthetic payloads in Garmin's raw
 shapes (week 2026-03-01 .. 2026-03-07). Tests that need upstream garmin_mcp

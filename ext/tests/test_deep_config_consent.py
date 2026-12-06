@@ -5,7 +5,7 @@ page that offers it, over a same-origin form with the owner secret; a client nev
 refresh never widens; a plan:write in a code, grant or token row without its write_consent row is dropped;
 the static bearer and a request without an auth context never write.
 
-    cd ext && python -m unittest test_deep_config_consent
+    cd ext && python -m unittest discover -s tests -t tests -p test_deep_config_consent.py
 
 Needs mcp 2.x (the standard-library leg skips every test). Reuses test_owner_auth's SignInCase harness.
 """

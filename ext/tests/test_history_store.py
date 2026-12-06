@@ -1,7 +1,7 @@
 """Tests for history_store on the in-memory store, plus the shared contract run against Postgres when
 COACH_TEST_DATABASE_URL is set and psycopg is installed (CI's pgvector service). Standard library only:
 
-    cd ext && python3 -m unittest test_history_store -v
+    cd ext && python3 -m unittest discover -s tests -t tests -p test_history_store.py -v
 """
 
 from __future__ import annotations

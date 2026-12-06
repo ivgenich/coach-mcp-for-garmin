@@ -2,7 +2,7 @@
 argument checks before Garmin (garmin_paths.py), fuzzed with hostile values, with and without the plan writes,
 and in the history worker.
 
-    cd ext && python -m unittest test_deep_config_paths
+    cd ext && python -m unittest discover -s tests -t tests -p test_deep_config_paths.py
 
 Standard library only, except the classes that drive launch's ReadOnlyFastMCP (upstream garmin_mcp on mcp 2.x)
 and the one that asks requests which body it sends. A test marked expectedFailure exposes a defect (its

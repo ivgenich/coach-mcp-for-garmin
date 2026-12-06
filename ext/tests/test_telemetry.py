@@ -1,6 +1,6 @@
 """Tests for telemetry: off by default, the allowlist, the export filter, the wire-bytes canary, a dead backend.
 
-    cd ext && python -m unittest test_telemetry -v
+    cd ext && python -m unittest discover -s tests -t tests -p test_telemetry.py -v
 
 The value checks, header handling, log collapse and the off path need only the standard library and run on
 the stdlib leg. The SDK tests need opentelemetry-sdk and the OTLP/HTTP exporter

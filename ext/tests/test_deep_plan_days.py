@@ -2,7 +2,7 @@
 committed again and again, runs appear and are linked, overrides, a weekly review, blocked dates, a cancel and
 --plan-cleanup happen, and after EVERY step a set of invariants is checked on the fake Garmin.
 
-    cd ext && REQUIRE_UPSTREAM=1 python -B -m unittest test_deep_plan_days -v
+    cd ext && REQUIRE_UPSTREAM=1 python -B -m unittest discover -s tests -t tests -p test_deep_plan_days.py -v
 
 Why: every other plan test builds and writes on the same day. A plan rebuilt on a later day must not delete and
 upload again the sessions that did not change, must not skip new ones, must not delete what is only outside the

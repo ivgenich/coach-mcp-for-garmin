@@ -1,6 +1,6 @@
 """Tests for auth_store: the sign-in records in sqlite.
 
-    python -m unittest discover -s ext -p "test_auth_store*.py" -v
+    cd ext && python -m unittest discover -s tests -t tests -p "test_auth_store*.py" -v
 
 Standard library only; runs on Python 3.10+. Files go to a temporary
 directory (TMPDIR). Fake clocks start at time.time() and only move forward.

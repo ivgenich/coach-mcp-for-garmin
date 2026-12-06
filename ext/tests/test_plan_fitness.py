@@ -3,8 +3,9 @@ there. Standard library only.
 
 The golden plans G17 (runs alone, 4 h a week from a small base), G18 (runs, rides and swims, 8 h a week) and G19
 (runs and rides already at the target: it holds) are fictional athletes (plan_multi.sample_snapshot). Rewrite them
-with PLAN_FITNESS_GOLDEN_WRITE=1 python -m unittest test_plan_fitness and review the diff (its own variable; the
-other golden modules rewrite theirs on PLAN_GOLDEN_WRITE, each from its own setUpModule).
+with `cd ext && PLAN_FITNESS_GOLDEN_WRITE=1 python -m unittest discover -s tests -t tests -p test_plan_fitness.py`
+and review the diff (its own variable; the other golden modules rewrite theirs on PLAN_GOLDEN_WRITE, each from its
+own setUpModule).
 """
 
 from __future__ import annotations

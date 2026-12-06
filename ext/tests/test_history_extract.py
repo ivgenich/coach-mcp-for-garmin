@@ -1,6 +1,6 @@
 """Tests for history_extract (numbers per day and week). Standard library only:
 
-    cd ext && python3 -m unittest test_history_extract -v
+    cd ext && python3 -m unittest discover -s tests -t tests -p test_history_extract.py -v
 """
 
 from __future__ import annotations

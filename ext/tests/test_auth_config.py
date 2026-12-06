@@ -1,6 +1,6 @@
 """Tests for auth_config: the sign-in constants and the environment check.
 
-    python -m unittest discover -s ext -p "test_auth_config*.py" -v
+    cd ext && python -m unittest discover -s tests -t tests -p "test_auth_config*.py" -v
 
 Standard library only; runs on Python 3.10+. Every secret here is a fake
 made at run time and is never printed.

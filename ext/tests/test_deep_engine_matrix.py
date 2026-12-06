@@ -1,7 +1,7 @@
 """Deep test phase: plan_engine over a scenario matrix, checked by its own invariants and by an independent
 oracle of the documented rules (docs/training-plan.md, "Plan rules v1" and "v2").
 
-    cd ext && python3 -m unittest test_deep_engine_matrix -v
+    cd ext && python3 -m unittest discover -s tests -t tests -p test_deep_engine_matrix.py -v
 
 Standard library only. The oracle (check_plan) reads only build_plan's JSON answer and the inputs, never the
 engine's bookkeeping, so a rule the engine and its own check_invariants() both get wrong still shows up here.

@@ -1,6 +1,6 @@
 """Property-based tests (Hypothesis) for plan_swim (plan rules v4, step C):
 
-    python3 -m unittest discover -s ext -p "test_properties_plan_swim.py" -v
+    cd ext && python3 -m unittest discover -s tests -t tests -p "test_properties_plan_swim.py" -v
 
 Skipped ("needs hypothesis") where hypothesis is not installed. Derandomized, no example database, and a bounded
 max_examples (the CI full leg is close to its time limit). For random swim distances, day sets, pools, thresholds,

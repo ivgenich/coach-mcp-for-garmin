@@ -1,7 +1,7 @@
 """Tests for launch.py: the optional features in launch.py: their config check, _setup_features(), the
 token refresh hook, the history tools and ROLE dispatch (feature_startup.py).
 
-    cd ext && python -m unittest test_launch_features
+    cd ext && python -m unittest discover -s tests -t tests -p test_launch_features.py
 
 Shared helpers: test_launch_support.py.
 """

@@ -1,6 +1,6 @@
 """Property-based tests (Hypothesis) for plan_engine:
 
-    python3 -m unittest discover -s ext -p "test_properties_plan_engine.py" -v
+    cd ext && python3 -m unittest discover -s tests -t tests -p "test_properties_plan_engine.py" -v
 
 Skipped ("needs hypothesis") where hypothesis is not installed. Runs are derandomized and keep no example
 database, so CI sees the same examples every time. The properties: no invariant fails for any input the

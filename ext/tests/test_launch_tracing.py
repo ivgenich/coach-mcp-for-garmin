@@ -1,6 +1,6 @@
 """Tests for launch.py: the tracing hooks and the call guard inside call_tool().
 
-    cd ext && python -m unittest test_launch_tracing
+    cd ext && python -m unittest discover -s tests -t tests -p test_launch_tracing.py
 
 Shared helpers: test_launch_support.py.
 """

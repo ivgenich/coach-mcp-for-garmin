@@ -1,6 +1,6 @@
 """Tests for server_instructions: the instructions sent at the handshake and the data note on tool descriptions.
 
-    python -m unittest test_server_instructions -v      (from ext/)
+    cd ext && python -m unittest discover -s tests -t tests -p test_server_instructions.py -v
 
 Standard library only, so these run on Python 3.10 without the SDK or upstream. test_launch.py checks what the
 real server serves: the instructions in both protocol eras and the note at the end of the 10 descriptions.

@@ -1,6 +1,6 @@
 """Plan rules v4, step E: B races of every sport and the overrides of bike and swim plans.
 
-    cd ext && python3 -m unittest test_plan_braces -v
+    cd ext && python3 -m unittest discover -s tests -t tests -p test_plan_braces.py -v
 
 B races: tri_sprint, tri_olympic, bike and swim join tri_full, tri_half and run; each kind's recovery days, mini-taper
 days, long-session limits and estimated minutes; D5 decides which sports a B race shapes (a run or bike B race the

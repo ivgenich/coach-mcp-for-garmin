@@ -1,7 +1,7 @@
 """Tests for history_jobs: the handlers run by worker.Worker on MemoryJobQueue + MemoryHistoryStore against a
 fake Garmin athlete. Standard library only:
 
-    cd ext && python3 -m unittest test_history_jobs -v
+    cd ext && python3 -m unittest discover -s tests -t tests -p test_history_jobs.py -v
 """
 
 from __future__ import annotations

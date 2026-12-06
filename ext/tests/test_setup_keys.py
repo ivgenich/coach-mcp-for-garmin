@@ -1,6 +1,6 @@
 """Tests for setup_keys: the setup page's keys and the sealed Personal API key.
 
-    python -m unittest test_setup_keys -v     (from ext/)
+    cd ext && python -m unittest discover -s tests -t tests -p test_setup_keys.py -v
 
 The derivation and the CSRF token are standard library only. The sealing
 tests need the `cryptography` package and skip without it (the

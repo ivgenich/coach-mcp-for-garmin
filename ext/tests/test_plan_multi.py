@@ -3,8 +3,9 @@ than one sport. Standard library only.
 
 The golden plans G13 (a sprint, all three sports), G14 (a 70.3 with plan_sports run,bike: the swims stay on the
 Garmin calendar as fixed sessions), G15 (a full distance) and G16 (a 70.3 with an olympic B race and an override,
-1.2) are fictional athletes. Rewrite them with PLAN_GOLDEN_WRITE=1 python -m unittest test_plan_multi and review
-the diff.
+1.2) are fictional athletes. Rewrite them with
+`cd ext && PLAN_GOLDEN_WRITE=1 python -m unittest discover -s tests -t tests -p test_plan_multi.py` and review the
+diff.
 """
 
 from __future__ import annotations

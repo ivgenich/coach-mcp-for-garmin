@@ -2,7 +2,7 @@
 ACWR (rules v2 item 12: the 2-of-3 tracking rule, B-race load, the floor, the days a cut can lower),
 feasibility verdicts and corrected_goal_s at their boundaries, what_if and assess.
 
-    cd ext && python3 -m unittest test_deep_engine_rules -v
+    cd ext && python3 -m unittest discover -s tests -t tests -p test_deep_engine_rules.py -v
 
 Standard library only. Every plan built here is also checked by test_deep_engine_matrix's oracle.
 """

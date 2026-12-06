@@ -1,7 +1,7 @@
 """Tests for launch.py: key mode (GARMIN_AUTH=key): the tool policy, the config check, main() and the
 server with Garmin's Personal API key.
 
-    cd ext && python -m unittest test_launch_key_mode
+    cd ext && python -m unittest discover -s tests -t tests -p test_launch_key_mode.py
 
 Shared helpers: test_launch_support.py.
 """

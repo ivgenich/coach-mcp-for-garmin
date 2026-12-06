@@ -1,6 +1,6 @@
 """Tests for client_probe.py: the INFO line naming each connecting MCP client (the surface probe, 1.2.4).
 
-    cd ext && python -m unittest test_client_probe
+    cd ext && python -m unittest discover -s tests -t tests -p test_client_probe.py
 
 The line's parts and the middleware run on the standard library; the last class runs the server launch.main()
 builds and connects the official client in both protocol eras (needs upstream and the SDK).

@@ -1,6 +1,6 @@
 """Tests for jobqueue.py: the in-memory queue always, the Postgres queue only with COACH_TEST_DATABASE_URL.
 
-    python3 -m unittest test_jobqueue        (from ext/)
+    cd ext && python3 -m unittest discover -s tests -t tests -p test_jobqueue.py
 """
 
 from __future__ import annotations

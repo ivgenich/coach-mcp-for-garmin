@@ -1,6 +1,6 @@
 """Tests for feature_config.py: the tracing and history-search settings and their --check-config lines.
 
-    python -m unittest discover -s ext -p "test_feature_config*.py" -v
+    cd ext && python -m unittest discover -s tests -t tests -p "test_feature_config*.py" -v
 
 Standard library only. Every secret here is a fake made at run time.
 """

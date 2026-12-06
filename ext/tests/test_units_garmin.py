@@ -1,6 +1,6 @@
 """Unit assumptions pinned to recorded-shape fixtures:
 
-    python3 -m unittest discover -s ext -p "test_units_*.py" -v
+    cd ext && python3 -m unittest discover -s tests -t tests -p "test_units_*.py" -v
 
 Garmin answers the same quantity in different units on different endpoints:
 fitnessstats (get_progress_summary_between_dates) sums durations in
