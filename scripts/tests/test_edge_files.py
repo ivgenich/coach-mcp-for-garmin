@@ -2050,8 +2050,9 @@ class IgnoreFiles(unittest.TestCase):
         for shipped in ("ext/key_mode.py", "ext/version.py", "ext/history_sql/001_history_store.sql"):
             with self.subTest(shipped=shipped):
                 self.assertFalse(dockerignore_hides(lines, shipped))
-        # ext/ is copied whole: its tests and their fixtures stay out of the build context.
-        for hidden in ("ext/tests/test_launch.py", "ext/tests/fixtures/plan/g1.json", "ext/README.md"):
+        # ext/ is copied whole: its tests and their fixtures stay out of the build context. (A made-up fixture
+        # name: naming a real golden here would make ci-changed.py pick only this test when that golden changes.)
+        for hidden in ("ext/tests/test_launch.py", "ext/tests/fixtures/plan/example.json", "ext/README.md"):
             with self.subTest(hidden=hidden):
                 self.assertTrue(dockerignore_hides(lines, hidden))
         # Claude Code's folder: the agent worktrees are whole copies of the repository (about 1.5 GB on a
