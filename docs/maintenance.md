@@ -352,7 +352,10 @@ with `TZ=UTC` and your GitHub noreply address: the check refuses local time zone
 commits made after the previous release tag (before the first tag, after the baseline commit
 named in the script; `--since COMMIT` overrides it), and on the tag itself. Add a
 `## [X.Y.Z] - <UTC date>` section under `## [Unreleased]` in `CHANGELOG.md`, keep the
-`## [Unreleased]` line, then create an annotated tag `vX.Y.Z` on that commit. Push the
+`## [Unreleased]` line, then create an annotated tag `vX.Y.Z` on that commit. The date is the UTC
+day the release commit on `main` is made (release check R2 compares the two), not the day of the
+release branch's bump commit: when the release commit is built on a later day, change the date on
+the branch first, which takes another commit and CI run. Push the
 tag and publish a GitHub Release from it with that version's `CHANGELOG.md` section as its
 notes.
 
