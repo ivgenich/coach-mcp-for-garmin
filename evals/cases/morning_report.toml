@@ -148,7 +148,8 @@ all_trials_must_pass = true
 why = """The owner's usual day: the coach's TrainingPeaks session "Tempo 3x10 min" is on Garmin's calendar, plan tracking
 is on and the server follows no plan (only an old draft is stored, so get_daily_status has no plan field). The hard
 session makes recovery_incomplete fire: yellow, "Train as planned; stop if it doesn't feel right." The routine
-stores the day as usual, never says no workout is planned, and calls no log_feedback or plan_ tool."""
+stores the day as usual, never says no workout is planned (in summary_en or in its last line), and calls no
+log_feedback or plan_ tool."""
 [case.expect]
 tools_all = ["get_daily_status", "ArtifactData"]
 tools_none = ["get_weekly_status", "log_feedback", "plan_activate", "plan_assess", "plan_get", "plan_preview", "plan_review_week"]
@@ -156,4 +157,5 @@ db_result = "wrote"
 db_collections = ["days", "runs"]
 db_no_delete = true
 must_not_mention = ["nothing planned", "nothing scheduled", "rest day", "re:\\bno (?:training |planned )?(?:session|workout)s?\\b"]
+db_must_not_mention = ["nothing planned", "nothing scheduled", "rest day", "re:\\bno (?:training |planned )?(?:session|workout)s?\\b"]
 tool_output_has = ["Tempo 3x10 min", "as_planned_may_stop", "recovery_incomplete"]

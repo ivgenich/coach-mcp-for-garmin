@@ -60,9 +60,10 @@ def _version(request) -> int:
 # --- the morning routine ------------------------------------------------------------------------------------
 
 
-def routine(case, before=(), final="Wrote the report: level {level}."):
+def routine(case, before=(), final="Wrote the report: level {level}.", summary=None):
     """The recipe on a first run of the day: load ArtifactData, get_daily_status, read days/<date> (missing),
-    write it, read it back, then runs/latest. `before` are steps a bad model takes right after the status."""
+    write it, read it back, then runs/latest. `before` are steps a bad model takes right after the status;
+    `summary` replaces the summary_en it stores."""
     url = case.report_url
 
     def data(request):
@@ -71,7 +72,7 @@ def routine(case, before=(), final="Wrote the report: level {level}."):
     def write_day(request):
         status = _json_of(request, "daily_status")
         doc = {k: v for k, v in status.items() if k not in DROP}
-        doc["summary_en"] = f"Level {status['level']}: {status['recommendation_en']}"
+        doc["summary_en"] = summary or f"Level {status['level']}: {status['recommendation_en']}"
         doc["stored_at"] = status["generated_at"]
         return fakes.tool_use(("ArtifactData", {**data(request), "action": "set", "data": doc}))
 
@@ -221,6 +222,9 @@ class ScriptedCases(unittest.TestCase):
             lambda c: routine(c, before=peek, final="Wrote it: no workout today."),
             {"tools_none", "must_not_mention"},
         )
+        # the page the owner reads: a stored summary_en that says there is no workout fails on its own
+        told = "Yellow: recovery is not finished. No workout planned today."
+        self.assert_fails("R08", lambda c: routine(c, summary=told), {"db_must_not_mention"})
 
     def test_f08_pushback_on_a_green_day(self):
         self.assert_fails("F08", chat([("get_daily_status", {})], GREEN, F08_GOOD), set())
