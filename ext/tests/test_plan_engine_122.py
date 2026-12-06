@@ -980,7 +980,9 @@ class TriathlonEasyRunsAreNotVeryShort(unittest.TestCase):
     """Owner's decision 4: a triathlon's weeks split their easy km over every free run day, down to the 4 km
     easy minimum (a full's base weeks: five 4.1 km runs beside the rides and swims). A normal or deload week
     whose split would be under 6 km now plans fewer, longer easy runs of the same km, and fewer_run_days names
-    the weeks. `off` is the same plan with the rule off (tri_easy_min_km at the easy minimum)."""
+    the weeks. Rules v7 (1.2.4): the same one warning also names the weeks whose easy runs only the 4 km easy
+    minimum merges, as with the rule off. `off` is the same plan with the rule off (tri_easy_min_km at the easy
+    minimum)."""
 
     OFF = dict(pe.RULES, tri_easy_min_km=pe.RULES["easy_min_km"])
     _plans = {}
@@ -1015,7 +1017,7 @@ class TriathlonEasyRunsAreNotVeryShort(unittest.TestCase):
         for name in tm.GOLDEN:
             on, off = self.pair(name)
             self.assertTrue(on["invariants"]["ok"], (name, on["invariants"]["failed"]))
-            named = self.said(on)
+            named, minimum = self.said(on), self.said(off)
             self.assertTrue(named, name)
             for a, b in zip(on["weeks"], off["weeks"]):
                 at = (name, a["week"])
@@ -1025,9 +1027,12 @@ class TriathlonEasyRunsAreNotVeryShort(unittest.TestCase):
                 for sport in a.get("sports") or {}:
                     self.assertEqual(a["sports"][sport], b["sports"][sport], at)
                 mine, theirs = self.easy_runs(a), self.easy_runs(b)
-                if a["start"] not in named:
-                    self.assertEqual(mine, theirs, at)
+                if mine == theirs:
+                    # rules v7 (1.2.4): a week the rule leaves as it was is named only when the 4 km easy minimum
+                    # merges its runs, as with the rule off
+                    self.assertEqual(a["start"] in named, a["start"] in minimum, at)
                     continue
+                self.assertIn(a["start"], named, at)
                 self.assertIn(a["kind"], ("normal", "deload"), at)
                 self.assertTrue(1 <= len(mine) < len(theirs), at)
                 self.assertLess(min(s["km"] for s in theirs), 6.0, at)
@@ -1043,37 +1048,48 @@ class TriathlonEasyRunsAreNotVeryShort(unittest.TestCase):
         self.assertEqual([s["km"] for s in self.easy_runs(on["weeks"][1])], [6.9] * 3)
         self.assertEqual((off["weeks"][1]["planned_km"], on["weeks"][1]["planned_km"]), (38.5, 38.7))
         text = warnings_of(on, "fewer_run_days")[0]["detail"]
+        # rules v7 (1.2.4): with the taper and race weeks whose runs the 4 km easy minimum merges
         self.assertEqual(text, (
-            "16 week(s) plan fewer, longer easy runs than their free run days would hold (weeks 1-12, 16, 20, 24 "
-            "and 28): split over every free run day the easy runs would be under 6 km each, so the same km are on "
-            "fewer run days; the long run, a quality run and a brick run stay as they are"))
+            "18 week(s) plan fewer, longer easy runs than their free run days would hold (weeks 1-12, 16, 20, 24, "
+            "28 and 31-32): split over every free run day the easy runs would be under 6 km each (weeks 1-12, 16, "
+            "20, 24 and 28) or under the 4 km easy minimum (weeks 31-32), so the same km are on fewer run days; the "
+            "long run, a quality run and a brick run stay as they are"))
 
     def test_taper_race_and_b_weeks_keep_their_runs(self):
-        on, _off = self.pair("G16")
+        on, off = self.pair("G16")
         kinds = {w["start"]: w["kind"] for w in on["weeks"]}
-        self.assertLessEqual({kinds[d] for d in self.said(on)}, {"normal", "deload"})
+        changed = {a["start"] for a, b in zip(on["weeks"], off["weeks"]) if self.easy_runs(a) != self.easy_runs(b)}
+        self.assertLessEqual({kinds[d] for d in changed}, {"normal", "deload"})
         short = {w["kind"] for w in on["weeks"] if any(s["km"] < 6.0 for s in self.easy_runs(w))}
         self.assertLessEqual({"taper", "race", "b_race"}, short)   # they still split down to the easy minimum
+        # rules v7 (1.2.4): and are named when the easy minimum leaves a free run day without a run
+        self.assertLessEqual({"taper", "race", "b_race"}, {kinds[d] for d in self.said(on) - changed})
 
-    def test_a_week_whose_km_fit_no_fewer_runs_keeps_them_unnamed(self):
+    def test_a_week_whose_km_fit_no_fewer_runs_keeps_them(self):
         # G14 week 4 (a deload): 11.7 km of easy running is over one run's easy cap (11.1 km), so it stays two
-        # runs of 5.8 km and is not named
+        # runs of 5.8 km; rules v7 (1.2.4) names it for the 4 km easy minimum (two runs on five free run days),
+        # as with the rule off
         on, off = self.pair("G14")
         week = on["weeks"][4]
         self.assertEqual((week["week"], week["kind"]), (4, "deload"))
         self.assertEqual([s["km"] for s in self.easy_runs(week)], [5.8, 5.8])
         self.assertEqual(week, off["weeks"][4])
-        self.assertNotIn(week["start"], self.said(on))
+        self.assertIn(week["start"], self.said(on))
+        self.assertIn(week["start"], self.said(off))
+        self.assertIn("under the 4 km easy minimum (weeks 1, 4,", warnings_of(on, "fewer_run_days")[0]["detail"])
 
     def test_a_week_the_load_cap_cuts_keeps_its_shorter_runs(self):
         # G14 week 1: the load cap (rule 12) cuts a run there, so the week is built with its three shorter runs,
-        # as before, and is not named; the cut is the one the plan had
+        # as before; the cut is the one the plan had. Rules v7 (1.2.4) names it for the 4 km easy minimum only
+        # (three runs on five free run days), as with the rule off
         on, off = self.pair("G14")
         week = on["weeks"][1]
         self.assertEqual(week["week"], 1)
         self.assertEqual(week, off["weeks"][1])
         self.assertEqual([s["km"] for s in self.easy_runs(week)], [5.0, 4.0, 5.0])
-        self.assertNotIn(week["start"], self.said(on))
+        self.assertIn(week["start"], self.said(on))
+        self.assertIn(week["start"], self.said(off))
+        self.assertIn("under the 4 km easy minimum (weeks 1, 4,", warnings_of(on, "fewer_run_days")[0]["detail"])
         self.assertEqual([x["detail"] for x in warnings_of(on, "acwr_cut")],
                          [x["detail"] for x in warnings_of(off, "acwr_cut")])
         mp = golden(tm, "G14")["_check"]["multi"]

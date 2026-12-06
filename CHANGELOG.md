@@ -265,8 +265,10 @@ and so what a MAJOR, MINOR or PATCH release may change:
   was a 7.6 km strides run beside a 7.5 km long run, its third run day empty and unsaid; now a 7.5 km strides run
   and a 7.6 km long run, the week's km unchanged. A fitness plan's run and a run beside another sport's race had
   the same gap (G17's deload: a 6.6 km strides run beside a 6.4 km long run, now 6.5 and 6.5 km). `fewer_run_days`
-  names such weeks in every plan that is no triathlon (G1, G2, G3, G6 and G17-G19; a triathlon keeps its own one),
-  and the new warning `easy_longer_than_long` names a week whose long run could not take it (G17's week 1)
+  names such weeks in every plan with runs (G1, G2, G3, G6 and G17-G19); a triathlon's one `fewer_run_days`, which
+  named only its fewer, longer runs of 6 km or more, now names them too, in weeks of any kind, and gives each
+  reason its weeks (G13-G16; G14's deload of two 5.8 km runs on five free run days said nothing). The new warning
+  `easy_longer_than_long` names a week whose long run could not take it (G17's week 1)
   ([Plan rules v7](docs/training-plan.md#plan-rules-v7)).
 - Logs and docs: the `tool error:` line no longer carries the Garmin display name or the dates asked for: a
   Garmin request path keeps only its service (`/usersummary-service/…`) and any other URL or path loses its
