@@ -1162,8 +1162,9 @@ class UpstreamToolsOnTheToolLoop(ShimState):
         self.assertTrue(result.is_error)
         self.assertEqual([block.text for block in result.content], [tool_errors.client_text(tool_errors.LOGIN)])
         self.assertEqual(threads, [mcp2_compat.TOOL_LOOP_THREAD_NAME])
+        # The connection's own line (client_probe: one per connecting client) is not the call's.
         lines = [(r.levelno, r.getMessage()) for r in records
-                 if r.levelno >= logging.INFO and r.name != "garmin_ext.guard"]
+                 if r.levelno >= logging.INFO and r.name not in ("garmin_ext.guard", "garmin_ext.client_probe")]
         self.assertEqual(len(lines), 1, lines)
         self.assertEqual(lines[0][0], logging.WARNING)
         self.assertTrue(lines[0][1].startswith("tool error: tool=get_activities group=login: "), lines[0][1])

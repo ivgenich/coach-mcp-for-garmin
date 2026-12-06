@@ -115,6 +115,7 @@ sys.path.insert(0, HERE)
 import auth_config  # noqa: E402
 import auth_http  # noqa: E402
 import auth_store  # noqa: E402
+import client_probe  # noqa: E402
 import course_profile  # noqa: E402
 import feature_config  # noqa: E402
 import feature_startup  # noqa: E402
@@ -495,7 +496,9 @@ def read_only_server_class(base, allowed):
     """
     allowed = frozenset(allowed)
 
-    class ReadOnlyFastMCP(base):
+    # client_probe.ProbedServer first: one INFO line per connecting client (name, version, protocol, capability
+    # names; no data).
+    class ReadOnlyFastMCP(*client_probe.probed_bases(base)):
         def add_tool(self, fn, name=None, *args, **kwargs):
             tool_name = name or getattr(fn, "__name__", None)
             if tool_name not in allowed:

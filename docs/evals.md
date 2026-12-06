@@ -37,6 +37,9 @@ the model:
 | `instr` | the clock line and the server's instructions | claude.ai on the web, Claude Code connected directly |
 | `coach` | as `instr`, plus `recipes/coach-project/instructions.md` | a claude.ai Project with the coach prompt |
 
+Which surface really gets what is not verified yet: [Claude surface check](claude-surface-check.md)
+is the manual pass that settles it before new variants are added.
+
 Every variant's system prompt starts with one line giving the frozen date, weekday, time and
 time zone of the case, as claude.ai does. The harness writes it (`evals.harness.clock_line`),
 for example:

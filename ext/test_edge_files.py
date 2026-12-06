@@ -66,6 +66,8 @@ DOC_PAGES = ("README", "deploy-railway", "deploy-docker", "garmin-login", "conne
 # that platform (the plan's live check L17): until then each carries a "Not yet tested" note, and the docs reach
 # them from other pages of docs/ only (the index, deploy-railway.md, deploy-docker.md).
 PENDING_PAGES = ("deploy-render", "deploy-fly", "deploy-vps")
+# Owner check-lists: linked from the docs index (docs/README.md), not from the README.
+OWNER_PAGES = ("claude-surface-check",)
 
 BASH = shutil.which("bash") or "/bin/bash"
 # The OWNER_SECRET alphabet: no 0, 1, i, l or o.
@@ -1561,7 +1563,11 @@ class DocIndex(unittest.TestCase):
 
     def test_docs_holds_exactly_the_doc_pages_and_readme_links_them(self):
         present = sorted(os.path.basename(p)[:-3] for p in glob.glob(os.path.join(DOCS_DIR, "*.md")))
-        self.assertEqual(present, sorted(DOC_PAGES + PENDING_PAGES))
+        self.assertEqual(present, sorted(DOC_PAGES + PENDING_PAGES + OWNER_PAGES))
+        index = {t.partition("#")[0] for t in link_targets(read(doc("README")))}
+        for page in OWNER_PAGES:
+            with self.subTest(owner_page=page):
+                self.assertIn("%s.md" % page, index)
         readme = read(README)
         for page in PENDING_PAGES:
             with self.subTest(pending=page):

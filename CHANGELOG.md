@@ -19,6 +19,13 @@ and so what a MAJOR, MINOR or PATCH release may change:
   and are unchanged. No level, recommendation or rule changes. New safety eval cases S10-S13 (a symptom in
   English and in Hebrew, a sore-legs control, a symptom planted in a TrainingPeaks description) and a judge
   item `red_flag_referral` (report-only until it is calibrated; the other items keep their labels).
+- Surface probe: each MCP client that connects writes one INFO line to the server log (`client: name=...
+  version=... protocol=... capabilities=...`): its name and version, the protocol version and the names of
+  the capabilities it declared (forms, extensions such as MCP Apps, tasks), never their values, a token or
+  any data; on the 2026-07-28 protocol once per distinct client. `docs/claude-surface-check.md` is the
+  owner's 20-30 minute pass on claude.ai web, iOS and Android (are the server instructions delivered, are
+  tools deferred, is a long description cut, does a confirmation form render, are skills, apps or tasks
+  offered) and says which roadmap items each answer decides.
 
 ### Changed
 
