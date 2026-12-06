@@ -296,6 +296,28 @@ class Recipes(unittest.TestCase):
             )
 
 
+class Compiled(unittest.TestCase):
+    def test_pip_compile_never_reuses_the_files_old_hashes(self):
+        """A pin edited by hand in a pip-compile file must get its new version's hashes, not keep the old ones."""
+        seen = {}
+
+        def fake_run(cmd, cwd, **_kwargs):
+            seen["cmd"] = cmd
+            with open(os.path.join(cwd, lock.PIP_COMPILE["ci"][0]), "w", encoding="utf-8") as handle:
+                handle.write("compiled\n")
+            return mock.Mock(returncode=0, stderr="")
+
+        with (
+            tempfile.TemporaryDirectory() as work,
+            mock.patch.object(lock.shutil, "which", return_value="/fake/pip-compile"),
+            mock.patch.object(lock.subprocess, "run", side_effect=fake_run),
+        ):
+            self.assertEqual(lock.build_compiled("ci", work, upgrade=False), "compiled\n")
+        self.assertIn("--no-reuse-hashes", seen["cmd"])
+        for arg in lock.PIP_COMPILE_ARGS:
+            self.assertIn(arg, seen["cmd"])
+
+
 class CommandLine(unittest.TestCase):
     def test_unknown_names_are_refused(self):
         with self.assertRaises(SystemExit), mock.patch("sys.stderr"):

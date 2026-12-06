@@ -41,6 +41,9 @@
 # Re-checked 17 Nov 2026: garmin-connect-personal-api-python 1.0.0 adds no other
 # package (it needs requests>=2.31,<3); certifi raised to 2026.10.23 for
 # PYSEC-2026-4320 (fixed in 2026.10.18).
+# 6 Dec 2026 (1.2.5, Dependabot PR #31): certifi 2026.11.20, which drops five
+# root certificates (Buypass Class 2 and 3, QuoVadis Root CA 1 G3 and 3 G3,
+# Certigna); Garmin's sign-in and API hosts still verify with it.
 #
 # 24 Nov 2026: the OpenTelemetry SDK and OTLP/HTTP exporter (TRACING=on,
 # docs/tracing.md) are in every image, installed by hash from
@@ -51,7 +54,7 @@
 annotated-types==0.8.0
 anyio==4.16.0
 attrs==26.1.0
-certifi==2026.10.23
+certifi==2026.11.20
 cffi==2.1.1
 charset-normalizer==3.4.1
 click==8.5.1
