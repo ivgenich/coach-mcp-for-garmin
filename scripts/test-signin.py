@@ -283,11 +283,22 @@ class SignInCheck:
 
     # --- HTTP -------------------------------------------------------------------
 
-    def http(self, method, target, *, ip, headers=None, body=None, form=None, json_body=None,
-             client_ip_header=None, timeout=None) -> Resp:
+    def http(
+        self,
+        method,
+        target,
+        *,
+        ip,
+        headers=None,
+        body=None,
+        form=None,
+        json_body=None,
+        client_ip_header=None,
+        timeout=None,
+    ) -> Resp:
         """One request on a fresh connection; redirects are never followed."""
         if target.startswith(self.base + "/"):
-            target = target[len(self.base):]
+            target = target[len(self.base) :]
         if not target.startswith("/"):
             raise Broken(f"refusing a request outside --base ({method})")
         hdrs = {"User-Agent": "coach-mcp-test-signin/1", "X-Real-IP": ip, "X-Client-IP": client_ip_header or ip}
@@ -388,15 +399,30 @@ class SignInCheck:
 
     @staticmethod
     def dcr_body(redirect_uris, method="client_secret_post", name="test-signin", **extra) -> dict:
-        body = {"client_name": name, "redirect_uris": list(redirect_uris), "grant_types": list(GRANTS),
-                "response_types": ["code"]}
+        body = {
+            "client_name": name,
+            "redirect_uris": list(redirect_uris),
+            "grant_types": list(GRANTS),
+            "response_types": ["code"],
+        }
         if method is not None:
             body["token_endpoint_auth_method"] = method
         body.update(extra)
         return body
 
-    def authorize(self, client_id, redirect_uri, challenge, state, *, ip, resource=DEFAULT, scope=SCOPE,
-                  method="S256", omit_challenge=False) -> Resp:
+    def authorize(
+        self,
+        client_id,
+        redirect_uri,
+        challenge,
+        state,
+        *,
+        ip,
+        resource=DEFAULT,
+        scope=SCOPE,
+        method="S256",
+        omit_challenge=False,
+    ) -> Resp:
         params = [("response_type", "code"), ("client_id", client_id), ("redirect_uri", redirect_uri)]
         if not omit_challenge:
             params.append(("code_challenge", challenge))
@@ -419,8 +445,9 @@ class SignInCheck:
         self.keep("pending_id", req)
         return req
 
-    def consent_post(self, req, *, ip, secret, action="approve", site="same-origin", client_ip_header=None,
-                     headers=None) -> Resp:
+    def consent_post(
+        self, req, *, ip, secret, action="approve", site="same-origin", client_ip_header=None, headers=None
+    ) -> Resp:
         form = {"req": req, "username": "owner", "secret": secret}
         if action is not None:
             form["action"] = action
@@ -452,8 +479,12 @@ class SignInCheck:
         loc = r.header("location")
         q = self.query(loc)
         self.keep("code", q.get("code"))
-        if r.status not in (302, 303) or not loc.startswith(p.redirect_uri + "?") or not q.get("code") \
-                or q.get("state") != p.state:
+        if (
+            r.status not in (302, 303)
+            or not loc.startswith(p.redirect_uri + "?")
+            or not q.get("code")
+            or q.get("state") != p.state
+        ):
             raise Broken(f"consent approve gave HTTP {r.status}")
         return q["code"]
 
@@ -465,8 +496,14 @@ class SignInCheck:
         return r
 
     def exchange(self, client: dict, p: Pending, code: str, ip: str, *, verifier=None, client_secret=DEFAULT) -> Resp:
-        data = {"grant_type": "authorization_code", "code": code, "redirect_uri": p.redirect_uri,
-                "client_id": client["client_id"], "code_verifier": verifier or p.verifier, "resource": self.mcp_url}
+        data = {
+            "grant_type": "authorization_code",
+            "code": code,
+            "redirect_uri": p.redirect_uri,
+            "client_id": client["client_id"],
+            "code_verifier": verifier or p.verifier,
+            "resource": self.mcp_url,
+        }
         secret = client.get("client_secret") if client_secret is DEFAULT else client_secret
         if secret:
             data["client_secret"] = secret
@@ -510,7 +547,10 @@ class SignInCheck:
         r = self.mcp(None, "initialize", INIT_PARAMS, ip=self.ip())
         www = r.header("www-authenticate")
         want = f'resource_metadata="{self.base}/.well-known/oauth-protected-resource/mcp"'
-        return r.status == 401 and want in www, f"HTTP {r.status}; WWW-Authenticate has resource_metadata: {yn(want in www)}"
+        return (
+            r.status == 401 and want in www,
+            f"HTTP {r.status}; WWW-Authenticate has resource_metadata: {yn(want in www)}",
+        )
 
     def s2(self):
         r = self.http("GET", "/.well-known/oauth-protected-resource/mcp", ip=self.ip())
@@ -519,8 +559,10 @@ class SignInCheck:
         as_ok = j.get("authorization_servers") == [self.base]
         if r.status == 200:
             self.prm = j
-        return (r.status == 200 and res_ok and as_ok,
-                f"HTTP {r.status}; resource is <base>/mcp: {yn(res_ok)}; authorization_servers is [<base>]: {yn(as_ok)}")
+        return (
+            r.status == 200 and res_ok and as_ok,
+            f"HTTP {r.status}; resource is <base>/mcp: {yn(res_ok)}; authorization_servers is [<base>]: {yn(as_ok)}",
+        )
 
     def s3(self):
         r = self.http("GET", "/.well-known/oauth-protected-resource", ip=self.ip())
@@ -532,27 +574,42 @@ class SignInCheck:
         j = r.obj()
         servers = (self.prm or {}).get("authorization_servers") or [None]
         endpoints = {k: v for k, v in j.items() if k.endswith("_endpoint")}
-        problems = [name for name, ok in (
-            ("issuer", j.get("issuer") == self.base and j.get("issuer") == servers[0]),
-            ("authorization_endpoint", j.get("authorization_endpoint") == self.base + "/authorize"),
-            ("token_endpoint", j.get("token_endpoint") == self.base + "/token"),
-            ("registration_endpoint", j.get("registration_endpoint") == self.base + "/register"),
-            ("endpoints under base", bool(endpoints) and all(
-                isinstance(v, str) and v.startswith(self.base + "/") for v in endpoints.values())),
-            ("code_challenge_methods_supported", j.get("code_challenge_methods_supported") == ["S256"]),
-            ("scopes_supported", j.get("scopes_supported") == [SCOPE]),
-            ("no client_id_metadata_document_supported", "client_id_metadata_document_supported" not in j),
-            ("authorization_response_iss_parameter_supported",
-             j.get("authorization_response_iss_parameter_supported") is True),
-            ("token_endpoint_auth_methods_supported", j.get("token_endpoint_auth_methods_supported") == AUTH_METHODS),
-        ) if not ok]
-        detail = f"HTTP {r.status}; " + ("all 10 items as expected" if not problems else "wrong: " + ", ".join(problems))
+        problems = [
+            name
+            for name, ok in (
+                ("issuer", j.get("issuer") == self.base and j.get("issuer") == servers[0]),
+                ("authorization_endpoint", j.get("authorization_endpoint") == self.base + "/authorize"),
+                ("token_endpoint", j.get("token_endpoint") == self.base + "/token"),
+                ("registration_endpoint", j.get("registration_endpoint") == self.base + "/register"),
+                (
+                    "endpoints under base",
+                    bool(endpoints)
+                    and all(isinstance(v, str) and v.startswith(self.base + "/") for v in endpoints.values()),
+                ),
+                ("code_challenge_methods_supported", j.get("code_challenge_methods_supported") == ["S256"]),
+                ("scopes_supported", j.get("scopes_supported") == [SCOPE]),
+                ("no client_id_metadata_document_supported", "client_id_metadata_document_supported" not in j),
+                (
+                    "authorization_response_iss_parameter_supported",
+                    j.get("authorization_response_iss_parameter_supported") is True,
+                ),
+                (
+                    "token_endpoint_auth_methods_supported",
+                    j.get("token_endpoint_auth_methods_supported") == AUTH_METHODS,
+                ),
+            )
+            if not ok
+        ]
+        detail = f"HTTP {r.status}; " + (
+            "all 10 items as expected" if not problems else "wrong: " + ", ".join(problems)
+        )
         return r.status == 200 and not problems, detail
 
     def s5(self):
         ip = self.ip()
-        body = self.dcr_body([CLAUDE_CALLBACK], name="Claude", scope="claudeai offline_access",
-                             grant_types=GRANTS + [JWT_BEARER])
+        body = self.dcr_body(
+            [CLAUDE_CALLBACK], name="Claude", scope="claudeai offline_access", grant_types=GRANTS + [JWT_BEARER]
+        )
         r, j = self.register(body, ip)
         grants_ok = j.get("grant_types") == GRANTS
         scope_ok = j.get("scope") == SCOPE
@@ -560,8 +617,10 @@ class SignInCheck:
         ok = r.status == 201 and grants_ok and scope_ok and secret_ok
         if r.status == 201 and j.get("client_id") and secret_ok:
             self.client = j
-        detail = (f"HTTP {r.status} ({r.error}); grant_types narrowed to the two: {yn(grants_ok)}; "
-                  f"scope is offline_access: {yn(scope_ok)}; client_secret set: {yn(secret_ok)}")
+        detail = (
+            f"HTTP {r.status} ({r.error}); grant_types narrowed to the two: {yn(grants_ok)}; "
+            f"scope is offline_access: {yn(scope_ok)}; client_secret set: {yn(secret_ok)}"
+        )
         if self.client is None:
             # Keep going with a plain registration, so the later checks still run.
             r2, j2 = self.register(self.dcr_body([CLAUDE_CALLBACK], name="Claude"), ip)
@@ -574,13 +633,16 @@ class SignInCheck:
         r, j = self.register(self.dcr_body([CLAUDE_CALLBACK], method="client_secret_basic"), self.ip())
         method_ok = j.get("token_endpoint_auth_method") == "client_secret_post"
         secret_ok = bool(j.get("client_secret"))
-        return (r.status == 201 and method_ok and secret_ok,
-                f"HTTP {r.status} ({r.error}); auth method rewritten to client_secret_post: {yn(method_ok)}; "
-                f"client_secret set: {yn(secret_ok)}")
+        return (
+            r.status == 201 and method_ok and secret_ok,
+            f"HTTP {r.status} ({r.error}); auth method rewritten to client_secret_post: {yn(method_ok)}; "
+            f"client_secret set: {yn(secret_ok)}",
+        )
 
     def s6(self):
-        r, j = self.register(self.dcr_body([LOOPBACK_REGISTERED], method="none", name="test-signin loopback"),
-                             self.ip())
+        r, j = self.register(
+            self.dcr_body([LOOPBACK_REGISTERED], method="none", name="test-signin loopback"), self.ip()
+        )
         no_key = "client_secret" not in j
         if r.status == 201 and j.get("client_id"):
             self.loop_client = j
@@ -588,16 +650,22 @@ class SignInCheck:
 
     def s7(self):
         ip = self.ip()
-        cases = (("https://evil.example/cb", "foreign https"), ("http://example.com/cb", "non-loopback http"),
-                 ("javascript:alert(1)", "javascript"), ("cursor://x/cb", "custom scheme"),
-                 ("http://localhost:1/callback#frag", "loopback with fragment"))
+        cases = (
+            ("https://evil.example/cb", "foreign https"),
+            ("http://example.com/cb", "non-loopback http"),
+            ("javascript:alert(1)", "javascript"),
+            ("cursor://x/cb", "custom scheme"),
+            ("http://localhost:1/callback#frag", "loopback with fragment"),
+        )
         bad = []
         for uri, label in cases:
             r, _ = self.register(self.dcr_body([uri]), ip)
             if r.status != 400 or r.error != "invalid_redirect_uri":
                 bad.append(f"{label}: HTTP {r.status} ({r.error})")
         n = len(cases) - len(bad)
-        return not bad, f"{n}/{len(cases)} refused with 400 invalid_redirect_uri" + ("; " + "; ".join(bad) if bad else "")
+        return not bad, f"{n}/{len(cases)} refused with 400 invalid_redirect_uri" + (
+            "; " + "; ".join(bad) if bad else ""
+        )
 
     def s8(self):
         body = self.dcr_body(["https://evil.example/cb"], client_name="x" * 70000)
@@ -606,13 +674,16 @@ class SignInCheck:
 
     def s9(self):
         ip = self.ip()
-        r1, j1 = self.register(self.dcr_body([CLAUDE_CALLBACK], grant_types=["authorization_code", "client_credentials"]),
-                               ip)
+        r1, j1 = self.register(
+            self.dcr_body([CLAUDE_CALLBACK], grant_types=["authorization_code", "client_credentials"]), ip
+        )
         r2, j2 = self.register(self.dcr_body([CLAUDE_CALLBACK], grant_types=["authorization_code"]), ip)
         a = r1.status == 201 and j1.get("grant_types") == GRANTS
         b = r2.status == 201 and j2.get("grant_types") == GRANTS
-        return a and b, (f"with client_credentials: HTTP {r1.status} ({r1.error}), narrowed to the two: {yn(a)}; "
-                         f"authorization_code alone: HTTP {r2.status} ({r2.error}), both grants: {yn(b)}")
+        return a and b, (
+            f"with client_credentials: HTTP {r1.status} ({r1.error}), narrowed to the two: {yn(a)}; "
+            f"authorization_code alone: HTTP {r2.status} ({r2.error}), both grants: {yn(b)}"
+        )
 
     def s10(self):
         client = self.need(self.client, "the S5 client")
@@ -624,8 +695,10 @@ class SignInCheck:
         nostore = "no-store" in r.header("cache-control").lower()
         if r.status == 302 and req:
             self.main = Pending(req, state, verifier, CLAUDE_CALLBACK, loc)
-        return (r.status == 302 and bool(req) and nostore,
-                f"HTTP {r.status} ({r.error}); to <base>/consent?req=: {yn(req)}; Cache-Control no-store: {yn(nostore)}")
+        return (
+            r.status == 302 and bool(req) and nostore,
+            f"HTTP {r.status} ({r.error}); to <base>/consent?req=: {yn(req)}; Cache-Control no-store: {yn(nostore)}",
+        )
 
     def consent_page_checks(self, r: Resp, phrases):
         """Problems with a consent page answer (6.3.5): headers, CSP, no script, the given phrases."""
@@ -641,8 +714,11 @@ class SignInCheck:
         if csp != CONSENT_CSP:
             extra = sorted(d.split()[0] for d in csp - CONSENT_CSP)
             missing = sorted(d.split()[0] for d in CONSENT_CSP - csp)
-            problems.append("CSP" + (f" extra {','.join(extra)}" if extra else "")
-                            + (f" missing {','.join(missing)}" if missing else ""))
+            problems.append(
+                "CSP"
+                + (f" extra {','.join(extra)}" if extra else "")
+                + (f" missing {','.join(missing)}" if missing else "")
+            )
         if r.has("cross-origin-opener-policy"):
             problems.append("has COOP")
         if r.has("set-cookie"):
@@ -657,10 +733,17 @@ class SignInCheck:
         p = self.need(self.main, "S10's consent link")
         r = self.http("GET", p.consent_url, ip=self.ip())
         problems = self.consent_page_checks(
-            r, (self.host, "(not verified)", "claude.ai", "If someone sent you this link"))
-        return (r.status == 200 and not problems,
-                f"HTTP {r.status}; " + ("headers, CSP (no form-action) and page text as expected" if not problems
-                                        else "wrong: " + "; ".join(problems)))
+            r, (self.host, "(not verified)", "claude.ai", "If someone sent you this link")
+        )
+        return (
+            r.status == 200 and not problems,
+            f"HTTP {r.status}; "
+            + (
+                "headers, CSP (no form-action) and page text as expected"
+                if not problems
+                else "wrong: " + "; ".join(problems)
+            ),
+        )
 
     def s12(self):
         ip = self.ip()
@@ -675,16 +758,20 @@ class SignInCheck:
         state_ok = q.get("state") == p.state and "code" not in q
         after = self.http("GET", p.consent_url, ip=ip)
         ok = statuses == [403, 403, 303] and denied and state_ok and after.status == 400
-        return ok, (f"wrong secret x3: HTTP {', '.join(map(str, statuses))}; third redirects with "
-                    f"error=access_denied: {yn(denied)}, state matches: {yn(state_ok)}; GET afterwards HTTP {after.status}")
+        return ok, (
+            f"wrong secret x3: HTTP {', '.join(map(str, statuses))}; third redirects with "
+            f"error=access_denied: {yn(denied)}, state matches: {yn(state_ok)}; GET afterwards HTTP {after.status}"
+        )
 
     def s13(self):
         p = self.need(self.main, "S10's consent link")
         ip = self.ip()
         r = self.consent_post(p.req, ip=ip, secret=self.owner_secret, site="cross-site")
         again = self.http("GET", p.consent_url, ip=ip)
-        return (r.status == 403 and again.status == 200,
-                f"cross-site POST HTTP {r.status}; request still usable (GET HTTP {again.status})")
+        return (
+            r.status == 403 and again.status == 200,
+            f"cross-site POST HTTP {r.status}; request still usable (GET HTTP {again.status})",
+        )
 
     def s14(self):
         p = self.need(self.main, "S10's consent link")
@@ -699,8 +786,10 @@ class SignInCheck:
             self.main_code = q["code"]
         iss_ok = q.get("iss") == self.base  # RFC 9207: exactly the metadata's issuer
         ok = r.status == 303 and to_cb and bool(q.get("code")) and state_ok and iss_ok and nostore
-        return ok, (f"HTTP {r.status}; to the claude.ai callback: {yn(to_cb)}; code: {yn(q.get('code'))}; "
-                    f"state matches: {yn(state_ok)}; iss is <base>: {yn(iss_ok)}; no-store: {yn(nostore)}")
+        return ok, (
+            f"HTTP {r.status}; to the claude.ai callback: {yn(to_cb)}; code: {yn(q.get('code'))}; "
+            f"state matches: {yn(state_ok)}; iss is <base>: {yn(iss_ok)}; no-store: {yn(nostore)}"
+        )
 
     def s15(self):
         p = self.need(self.main, "S10's consent link")
@@ -715,8 +804,10 @@ class SignInCheck:
         q = self.query(loc)
         denied = loc.startswith(CLAUDE_CALLBACK + "?") and q.get("error") == "access_denied" and "code" not in q
         state_ok = q.get("state") == p.state
-        return (r.status == 303 and denied and state_ok,
-                f"HTTP {r.status}; error=access_denied: {yn(denied)}; state matches: {yn(state_ok)}")
+        return (
+            r.status == 303 and denied and state_ok,
+            f"HTTP {r.status}; error=access_denied: {yn(denied)}; state matches: {yn(state_ok)}",
+        )
 
     def s17(self):
         r = self.http("GET", "/consent?req=unknown-" + secrets.token_hex(8), ip=self.ip())
@@ -726,14 +817,20 @@ class SignInCheck:
         client = self.need(self.client, "the S5 client")
         _, challenge = self.pkce()
         state = self.new_state()
-        r = self.authorize(client["client_id"], CLAUDE_CALLBACK, challenge, state, ip=self.ip(),
-                           resource="https://evil.example/mcp")
+        r = self.authorize(
+            client["client_id"], CLAUDE_CALLBACK, challenge, state, ip=self.ip(), resource="https://evil.example/mcp"
+        )
         loc = r.header("location")
         q = self.query(loc)
-        ok = (r.status == 302 and loc.startswith(CLAUDE_CALLBACK + "?") and q.get("error") == "invalid_target"
-              and q.get("state") == state)
-        return ok, (f"HTTP {r.status}; error={error_code(q.get('error'))}; "
-                    f"state matches: {yn(q.get('state') == state)}")
+        ok = (
+            r.status == 302
+            and loc.startswith(CLAUDE_CALLBACK + "?")
+            and q.get("error") == "invalid_target"
+            and q.get("state") == state
+        )
+        return ok, (
+            f"HTTP {r.status}; error={error_code(q.get('error'))}; state matches: {yn(q.get('state') == state)}"
+        )
 
     def s19(self):
         client = self.need(self.client, "the S5 client")
@@ -747,18 +844,26 @@ class SignInCheck:
             r = self.authorize(client["client_id"], CLAUDE_CALLBACK, ch, state, ip=ip, **kw)
             loc = r.header("location")
             q = self.query(loc)
-            if not (r.status == 302 and loc.startswith(CLAUDE_CALLBACK + "?") and q.get("error") == "invalid_request"
-                    and "/consent?req=" not in loc):
+            if not (
+                r.status == 302
+                and loc.startswith(CLAUDE_CALLBACK + "?")
+                and q.get("error") == "invalid_request"
+                and "/consent?req=" not in loc
+            ):
                 bad.append(f"{label}: HTTP {r.status}, to consent: {yn('/consent?req=' in loc)}")
-        return not bad, (f"{len(cases) - len(bad)}/{len(cases)} redirected with error=invalid_request, no consent link"
-                         + ("; " + "; ".join(bad) if bad else ""))
+        return not bad, (
+            f"{len(cases) - len(bad)}/{len(cases)} redirected with error=invalid_request, no consent link"
+            + ("; " + "; ".join(bad) if bad else "")
+        )
 
     def s20(self):
         client = self.need(self.client, "the S5 client")
         _, challenge = self.pkce()
         r = self.authorize(client["client_id"], "https://evil.example/cb", challenge, self.new_state(), ip=self.ip())
-        return (r.status == 400 and not r.has("location"),
-                f"HTTP {r.status} ({r.error}); Location: {yn(r.has('location'))}")
+        return (
+            r.status == 400 and not r.has("location"),
+            f"HTTP {r.status} ({r.error}); Location: {yn(r.has('location'))}",
+        )
 
     def s21(self):
         client = self.need(self.loop_client, "the S6 loopback client")
@@ -770,25 +875,33 @@ class SignInCheck:
         loc = r.header("location")
         q = self.query(loc)
         self.keep("code", q.get("code"))
-        back = r.status == 303 and loc.startswith(LOOPBACK_USED + "?") and bool(q.get("code")) \
+        back = (
+            r.status == 303
+            and loc.startswith(LOOPBACK_USED + "?")
+            and bool(q.get("code"))
             and q.get("state") == p.state
+        )
         t = None
         if q.get("code"):  # Claude Code's next step: the code for tokens, no client secret
             t = self.exchange(client, p, q["code"], ip)
         tok_ok = t is not None and t.status == 200 and bool(t.obj().get("access_token"))
         ok = page.status == 200 and not problems and back and tok_ok
-        return ok, (f"registered :1, used :54321: consent page HTTP {page.status}"
-                    + ("" if not problems else " (wrong: " + "; ".join(problems) + ")")
-                    + f"; approve HTTP {r.status}, back to that callback with code and state: {yn(back)}"
-                    + f"; token exchange without a client secret HTTP {t.status if t else '-'}")
+        return ok, (
+            f"registered :1, used :54321: consent page HTTP {page.status}"
+            + ("" if not problems else " (wrong: " + "; ".join(problems) + ")")
+            + f"; approve HTTP {r.status}, back to that callback with code and state: {yn(back)}"
+            + f"; token exchange without a client secret HTTP {t.status if t else '-'}"
+        )
 
     def s22(self):
         client = self.need(self.loop_client, "the S6 loopback client")
         ip = self.ip()
         _, challenge = self.pkce()
         out = []
-        for label, uri in (("other path", "http://localhost:54321/other"), ("127.0.0.1 for localhost",
-                                                                           "http://127.0.0.1:1/callback")):
+        for label, uri in (
+            ("other path", "http://localhost:54321/other"),
+            ("127.0.0.1 for localhost", "http://127.0.0.1:1/callback"),
+        ):
             r = self.authorize(client["client_id"], uri, challenge, self.new_state(), ip=ip)
             out.append((label, r.status, r.has("location")))
         ok = all(s == 400 and not has_loc for _, s, has_loc in out)
@@ -801,13 +914,22 @@ class SignInCheck:
         r = self.exchange(client, p, code, self.ip())
         j = r.obj()
         nostore = "no-store" in r.header("cache-control").lower()
-        ok = (r.status == 200 and j.get("token_type") == "Bearer" and j.get("expires_in") == 3600
-              and bool(j.get("refresh_token")) and j.get("scope") == SCOPE and nostore and bool(j.get("access_token")))
+        ok = (
+            r.status == 200
+            and j.get("token_type") == "Bearer"
+            and j.get("expires_in") == 3600
+            and bool(j.get("refresh_token"))
+            and j.get("scope") == SCOPE
+            and nostore
+            and bool(j.get("access_token"))
+        )
         if r.status == 200 and j.get("access_token") and j.get("refresh_token"):
             self.main_tokens = j
-        return ok, (f"HTTP {r.status} ({r.error}); token_type Bearer: {yn(j.get('token_type') == 'Bearer')}; "
-                    f"expires_in 3600: {yn(j.get('expires_in') == 3600)}; refresh_token: {yn(j.get('refresh_token'))}; "
-                    f"scope offline_access: {yn(j.get('scope') == SCOPE)}; no-store: {yn(nostore)}")
+        return ok, (
+            f"HTTP {r.status} ({r.error}); token_type Bearer: {yn(j.get('token_type') == 'Bearer')}; "
+            f"expires_in 3600: {yn(j.get('expires_in') == 3600)}; refresh_token: {yn(j.get('refresh_token'))}; "
+            f"scope offline_access: {yn(j.get('scope') == SCOPE)}; no-store: {yn(nostore)}"
+        )
 
     def s24(self):
         ip = self.ip()
@@ -817,8 +939,10 @@ class SignInCheck:
         second = self.exchange(client, p, code, ip)
         after = self.mcp_status(at, ip) if at else None
         ok = first.status == 200 and second.status == 400 and second.error == "invalid_grant" and after == 401
-        return ok, (f"first exchange HTTP {first.status}; replay HTTP {second.status} ({second.error}); "
-                    f"that sign-in's access token on /mcp afterwards HTTP {after if after is not None else '-'}")
+        return ok, (
+            f"first exchange HTTP {first.status}; replay HTTP {second.status} ({second.error}); "
+            f"that sign-in's access token on /mcp afterwards HTTP {after if after is not None else '-'}"
+        )
 
     def s25(self):
         ip = self.ip()
@@ -843,9 +967,11 @@ class SignInCheck:
         count_ok = len(tools) == self.args.expect_tools
         known = self.expect_names is None or names <= self.expect_names
         ok = self.rpc_ok(init) and note.status in (200, 202) and tl.status == 200 and count_ok and known
-        return ok, (f"initialize HTTP {init.status}; initialized HTTP {note.status}; tools/list HTTP {tl.status}, "
-                    f"{len(tools)} tools (expected {self.args.expect_tools}); every name in {self.tools_label}: "
-                    + ("not checked (file missing)" if self.expect_names is None else yn(known)))
+        return ok, (
+            f"initialize HTTP {init.status}; initialized HTTP {note.status}; tools/list HTTP {tl.status}, "
+            f"{len(tools)} tools (expected {self.args.expect_tools}); every name in {self.tools_label}: "
+            + ("not checked (file missing)" if self.expect_names is None else yn(known))
+        )
 
     def s28(self):
         client = self.need(self.client, "the S5 client")
@@ -853,26 +979,36 @@ class SignInCheck:
         ip = self.ip()
         r = self.refresh(client, tokens["refresh_token"], ip)
         j = r.obj()
-        new_pair = (bool(j.get("access_token")) and bool(j.get("refresh_token"))
-                    and j.get("access_token") != tokens["access_token"]
-                    and j.get("refresh_token") != tokens["refresh_token"])
+        new_pair = (
+            bool(j.get("access_token"))
+            and bool(j.get("refresh_token"))
+            and j.get("access_token") != tokens["access_token"]
+            and j.get("refresh_token") != tokens["refresh_token"]
+        )
         works = self.mcp_status(j["access_token"], ip) if j.get("access_token") else None
         if r.status == 200 and new_pair:
             self.rotated = (tokens["refresh_token"], j)
-        return (r.status == 200 and new_pair and works == 200,
-                f"HTTP {r.status} ({r.error}); new access and refresh tokens: {yn(new_pair)}; "
-                f"new access token on /mcp HTTP {works if works is not None else '-'}")
+        return (
+            r.status == 200 and new_pair and works == 200,
+            f"HTTP {r.status} ({r.error}); new access and refresh tokens: {yn(new_pair)}; "
+            f"new access token on /mcp HTTP {works if works is not None else '-'}",
+        )
 
     def s29(self):
         client = self.need(self.client, "the S5 client")
         old_rt, new = self.need(self.rotated, "S28's rotation")
         ip = self.ip()
         replays = [self.refresh(client, old_rt, ip) for _ in range(2)]
-        same = [r.status == 200 and r.obj().get("access_token") == new["access_token"]
-                and r.obj().get("refresh_token") == new["refresh_token"] for r in replays]
-        return all(same), ("replaying the previous refresh token twice: "
-                           + "; ".join(f"HTTP {r.status} ({r.error}), same pair as S28: {yn(s)}"
-                                       for r, s in zip(replays, same)))
+        same = [
+            r.status == 200
+            and r.obj().get("access_token") == new["access_token"]
+            and r.obj().get("refresh_token") == new["refresh_token"]
+            for r in replays
+        ]
+        return all(same), (
+            "replaying the previous refresh token twice: "
+            + "; ".join(f"HTTP {r.status} ({r.error}), same pair as S28: {yn(s)}" for r, s in zip(replays, same))
+        )
 
     def s30(self):
         client = self.need(self.client, "the S5 client")
@@ -883,11 +1019,19 @@ class SignInCheck:
         replay = self.refresh(client, old_rt, ip)
         at = self.mcp_status(newest["access_token"], ip) if newest.get("access_token") else None
         rt = self.refresh(client, newest["refresh_token"], ip) if newest.get("refresh_token") else None
-        ok = (step.status == 200 and replay.status == 400 and replay.error == "invalid_grant" and at == 401
-              and rt is not None and rt.status == 400)
-        return ok, (f"RT2 to RT3 HTTP {step.status}; then RT1 replay HTTP {replay.status} ({replay.error}); "
-                    f"grant revoked: newest access on /mcp HTTP {at if at is not None else '-'}, "
-                    f"newest refresh HTTP {rt.status if rt else '-'}")
+        ok = (
+            step.status == 200
+            and replay.status == 400
+            and replay.error == "invalid_grant"
+            and at == 401
+            and rt is not None
+            and rt.status == 400
+        )
+        return ok, (
+            f"RT2 to RT3 HTTP {step.status}; then RT1 replay HTTP {replay.status} ({replay.error}); "
+            f"grant revoked: newest access on /mcp HTTP {at if at is not None else '-'}, "
+            f"newest refresh HTTP {rt.status if rt else '-'}"
+        )
 
     def s31(self):
         client = self.need(self.client, "the S5 client")
@@ -895,7 +1039,10 @@ class SignInCheck:
         tokens = self.sign_in(ip)
         r = self.refresh(client, tokens["refresh_token"], ip, scope="other")
         self.live_token = tokens["access_token"]
-        return r.status == 400 and r.error == "invalid_scope", f"refresh asking for scope=other: HTTP {r.status} ({r.error})"
+        return (
+            r.status == 400 and r.error == "invalid_scope",
+            f"refresh asking for scope=other: HTTP {r.status} ({r.error})",
+        )
 
     def s32(self):
         client = self.need(self.client, "the S5 client")
@@ -904,13 +1051,18 @@ class SignInCheck:
             tokens = self.need(self.rotated, "S28's tokens")[1]
         else:
             tokens = self.sign_in(ip)
-        data = {"token": tokens["refresh_token"], "client_id": client["client_id"],
-                "client_secret": client["client_secret"]}
+        data = {
+            "token": tokens["refresh_token"],
+            "client_id": client["client_id"],
+            "client_secret": client["client_secret"],
+        }
         rv = self.http("POST", "/revoke", ip=ip, form=data)
         at = self.mcp_status(tokens["access_token"], ip)
         rt = self.refresh(client, tokens["refresh_token"], ip)
-        return (rv.status == 200 and at == 401 and rt.status == 400,
-                f"revoke HTTP {rv.status}; its access token on /mcp HTTP {at}; refresh afterwards HTTP {rt.status}")
+        return (
+            rv.status == 200 and at == 401 and rt.status == 400,
+            f"revoke HTTP {rv.status}; its access token on /mcp HTTP {at}; refresh afterwards HTTP {rt.status}",
+        )
 
     def s33(self):
         if not self.static_bearer:
@@ -929,24 +1081,33 @@ class SignInCheck:
         token = self.need(self.live_token, "S31's access token")
         ip = self.ip()
         control = self.initialize_ok(token, ip)
-        r = self.http("POST", "/mcp?" + urlencode({"access_token": token}), ip=ip,
-                      headers={"Accept": "application/json, text/event-stream"},
-                      json_body={"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": INIT_PARAMS})
-        return (r.status == 401 and control.status == 200,
-                f"token in ?access_token= without the header: HTTP {r.status} (same token in the header: HTTP {control.status})")
+        r = self.http(
+            "POST",
+            "/mcp?" + urlencode({"access_token": token}),
+            ip=ip,
+            headers={"Accept": "application/json, text/event-stream"},
+            json_body={"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": INIT_PARAMS},
+        )
+        return (
+            r.status == 401 and control.status == 200,
+            f"token in ?access_token= without the header: HTTP {r.status} (same token in the header: HTTP {control.status})",
+        )
 
     def s47(self):
         # Behind Railway, the last X-Forwarded-For hop is the edge, the same for
         # every caller; it must never decide the rate-limit bucket.
         hop = {"X-Forwarded-For": EDGE_HOP}
-        callers = [self.consent_post("junk", ip=self.ip(), secret="x", headers=hop).status
-                   for _ in range(CONSENT_LIMIT + 1)]
+        callers = [
+            self.consent_post("junk", ip=self.ip(), secret="x", headers=hop).status for _ in range(CONSENT_LIMIT + 1)
+        ]
         ip = self.ip()
         one = [self.consent_post("junk", ip=ip, secret="x", headers=hop).status for _ in range(CONSENT_LIMIT + 1)]
         ok = 429 not in callers and 429 not in one[:-1] and one[-1] == 429
-        return ok, (f"{CONSENT_LIMIT + 1} callers, each one POST /consent with X-Forwarded-For {EDGE_HOP}: "
-                    f"HTTP {tally(callers)}; one caller {CONSENT_LIMIT + 1} times: HTTP {tally(one[:-1])}, "
-                    f"then {one[-1]}")
+        return ok, (
+            f"{CONSENT_LIMIT + 1} callers, each one POST /consent with X-Forwarded-For {EDGE_HOP}: "
+            f"HTTP {tally(callers)}; one caller {CONSENT_LIMIT + 1} times: HTTP {tally(one[:-1])}, "
+            f"then {one[-1]}"
+        )
 
     def s48(self):
         # Methods no client needs; before the fix they reached the SDK's handlers
@@ -954,34 +1115,57 @@ class SignInCheck:
         client = self.need(self.client, "the S5 client")
         ip = self.ip()
         _, challenge = self.pkce()
-        form = {"response_type": "code", "client_id": client["client_id"], "redirect_uri": CLAUDE_CALLBACK,
-                "code_challenge": challenge, "code_challenge_method": "S256", "state": self.new_state(),
-                "scope": SCOPE, "resource": self.mcp_url}
-        tries = [("HEAD", "/authorize", {"form": form}, "GET, POST"),
-                 ("OPTIONS", "/register", {"json_body": self.dcr_body([CLAUDE_CALLBACK], name="test-signin S48")},
-                  "POST"),
-                 ("OPTIONS", "/token", {"form": {"grant_type": "refresh_token", "refresh_token": "junk",
-                                                 "client_id": client["client_id"]}}, "POST"),
-                 ("OPTIONS", "/revoke", {"form": {"token": "junk", "client_id": client["client_id"]}}, "POST")]
+        form = {
+            "response_type": "code",
+            "client_id": client["client_id"],
+            "redirect_uri": CLAUDE_CALLBACK,
+            "code_challenge": challenge,
+            "code_challenge_method": "S256",
+            "state": self.new_state(),
+            "scope": SCOPE,
+            "resource": self.mcp_url,
+        }
+        tries = [
+            ("HEAD", "/authorize", {"form": form}, "GET, POST"),
+            ("OPTIONS", "/register", {"json_body": self.dcr_body([CLAUDE_CALLBACK], name="test-signin S48")}, "POST"),
+            (
+                "OPTIONS",
+                "/token",
+                {"form": {"grant_type": "refresh_token", "refresh_token": "junk", "client_id": client["client_id"]}},
+                "POST",
+            ),
+            ("OPTIONS", "/revoke", {"form": {"token": "junk", "client_id": client["client_id"]}}, "POST"),
+        ]
         seen, ok = [], True
         for method, path, body, allow in tries:
             r = self.http(method, path, ip=ip, **body)
             right = r.status == 405 and r.header("allow") == allow and not r.obj().get("client_id")
             ok = ok and right
-            seen.append(f"{method} {path}: HTTP {r.status}, Allow {'as expected' if r.header('allow') == allow else 'wrong'}")
-        pre = self.http("OPTIONS", "/register", ip=ip,
-                        headers={"Origin": "https://app.example.com", "Access-Control-Request-Method": "POST"})
+            seen.append(
+                f"{method} {path}: HTTP {r.status}, Allow {'as expected' if r.header('allow') == allow else 'wrong'}"
+            )
+        pre = self.http(
+            "OPTIONS",
+            "/register",
+            ip=ip,
+            headers={"Origin": "https://app.example.com", "Access-Control-Request-Method": "POST"},
+        )
         want = 200
         registered = bool(pre.obj().get("client_id"))
         ok = ok and pre.status == want and not registered
-        seen.append(f"CORS preflight OPTIONS /register: HTTP {pre.status} (expected {want}), "
-                    f"client registered: {yn(registered)}")
+        seen.append(
+            f"CORS preflight OPTIONS /register: HTTP {pre.status} (expected {want}), "
+            f"client registered: {yn(registered)}"
+        )
         return ok, "; ".join(seen)
 
     def s40(self):
         r = self.http("GET", "/" + secrets.token_hex(32) + "/mcp", ip=self.ip())
         want = 410 if self.args.via_caddy else 404
-        return r.status == want, f"GET /<64 hex>/mcp: HTTP {r.status} (expected {want} {'through Caddy' if self.args.via_caddy else 'direct'})"
+        return (
+            r.status == want,
+            f"GET /<64 hex>/mcp: HTTP {r.status} (expected {want} {'through Caddy' if self.args.via_caddy else 'direct'})",
+        )
 
     def consent_padding(self, size: int, ip: str) -> Resp:
         form = {"req": "x", "username": "owner", "secret": "x", "action": "approve", "pad": "a" * size}
@@ -993,8 +1177,10 @@ class SignInCheck:
         if not self.args.via_caddy:
             return small.status == 413, f"10 KB POST /consent direct: HTTP {small.status} (from Python)"
         big = self.consent_padding(20 * 1024, ip)
-        return (big.status == 413 and small.status == 413,
-                f"20 KB POST /consent: HTTP {big.status} (Caddy's cap); 10 KB: HTTP {small.status} (Python's cap)")
+        return (
+            big.status == 413 and small.status == 413,
+            f"20 KB POST /consent: HTTP {big.status} (Caddy's cap); 10 KB: HTTP {small.status} (Python's cap)",
+        )
 
     def s42(self):
         ip = self.ip()
@@ -1012,24 +1198,34 @@ class SignInCheck:
             return None, "Caddy only"
         server = sorted({s for s, has_server, _ in self.edge if has_server})
         via = sorted({s for s, _, has_via in self.edge if has_via})
-        return (not server and not via,
-                f"{len(self.edge)} responses so far; with Server: {len([e for e in self.edge if e[1]])}"
-                + (f" (HTTP {', '.join(map(str, server))})" if server else "")
-                + f"; with Via: {len([e for e in self.edge if e[2]])}"
-                + (f" (HTTP {', '.join(map(str, via))})" if via else ""))
+        return (
+            not server and not via,
+            f"{len(self.edge)} responses so far; with Server: {len([e for e in self.edge if e[1]])}"
+            + (f" (HTTP {', '.join(map(str, server))})" if server else "")
+            + f"; with Via: {len([e for e in self.edge if e[2]])}"
+            + (f" (HTTP {', '.join(map(str, via))})" if via else ""),
+        )
 
     def s44(self):
         ip = self.ip()
         h = self.http("GET", "/healthz", ip=ip)
         rz = self.http("GET", "/readyz", ip=ip)
-        return h.status == 200 and rz.status == 503, f"/healthz HTTP {h.status}; /readyz HTTP {rz.status} (no Garmin login)"
+        return (
+            h.status == 200 and rz.status == 503,
+            f"/healthz HTTP {h.status}; /readyz HTTP {rz.status} (no Garmin login)",
+        )
 
     def s45(self):
         ip = self.ip()
         token = self.live_token or self.sign_in(ip)["access_token"]
         t0 = time.monotonic()
-        r = self.mcp(token, "tools/call", {"name": "get_activities", "arguments": {"limit": 1}}, ip=ip,
-                     timeout=TOOL_CALL_BUDGET + 5)
+        r = self.mcp(
+            token,
+            "tools/call",
+            {"name": "get_activities", "arguments": {"limit": 1}},
+            ip=ip,
+            timeout=TOOL_CALL_BUDGET + 5,
+        )
         took = time.monotonic() - t0
         result = r.rpc().get("result") or {}
         content = result.get("content")
@@ -1041,8 +1237,10 @@ class SignInCheck:
         # Step 1.3's wrapper turns upstream's login text into isError with the fixed login message.
         fixed = text.startswith(LOGIN_PREFIX) and "garmin-mcp-auth" in text and "Error retrieving" not in text
         ok = r.status == 200 and took <= TOOL_CALL_BUDGET and is_error and n_blocks == 1 and fixed
-        return ok, (f"get_activities limit=1: HTTP {r.status} in {took:.1f}s (budget {TOOL_CALL_BUDGET:.0f}s); "
-                    f"isError: {yn(is_error)}; blocks: {n_blocks} (want 1); fixed login text: {yn(fixed)}")
+        return ok, (
+            f"get_activities limit=1: HTTP {r.status} in {took:.1f}s (budget {TOOL_CALL_BUDGET:.0f}s); "
+            f"isError: {yn(is_error)}; blocks: {n_blocks} (want 1); fixed login text: {yn(fixed)}"
+        )
 
     def s46(self):
         if not self.args.run_protocol:
@@ -1058,16 +1256,24 @@ class SignInCheck:
 
     def protocol_command(self) -> list:
         """S46's test-protocol.py command line: no secret in it (the token goes in the environment)."""
-        return ([self.args.protocol_python, PROTOCOL_SCRIPT, "--url", self.mcp_url,
-                 "--expect-tools", str(self.args.expect_tools), "--tools-file", self.args.tools_file]
-                + shlex.split(self.args.protocol_args or ""))
+        return [
+            self.args.protocol_python,
+            PROTOCOL_SCRIPT,
+            "--url",
+            self.mcp_url,
+            "--expect-tools",
+            str(self.args.expect_tools),
+            "--tools-file",
+            self.args.tools_file,
+        ] + shlex.split(self.args.protocol_args or "")
 
     def run_protocol(self, token: str):
         env = {k: v for k, v in os.environ.items() if k not in ("OWNER_SECRET", "MCP_BEARER_TOKEN")}
         env["MCP_BEARER_TOKEN"] = token  # the fresh OAuth access token: environment only, never argv
         try:
-            proc = subprocess.run(self.protocol_command(), env=env, stdin=subprocess.DEVNULL, capture_output=True,
-                                  text=True, timeout=600)
+            proc = subprocess.run(
+                self.protocol_command(), env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=600
+            )
         except subprocess.TimeoutExpired:
             return False, "test-protocol.py did not finish in 600s"
         except OSError as e:
@@ -1076,11 +1282,15 @@ class SignInCheck:
         for line in lines:
             if line.startswith("FAIL"):
                 print(f"INFO S46 test-protocol.py: {self.scrub(line.strip())[:300]}", flush=True)
-        summary = next((ln.strip() for ln in reversed(lines) if "checks passed" in ln),
-                       next((ln.strip() for ln in reversed(lines) if ln.strip()), "no output"))
-        return (proc.returncode == 0,
-                f"test-protocol.py --url <base>/mcp with a fresh OAuth access token: exit {proc.returncode}; "
-                f"{summary[:200]}")
+        summary = next(
+            (ln.strip() for ln in reversed(lines) if "checks passed" in ln),
+            next((ln.strip() for ln in reversed(lines) if ln.strip()), "no output"),
+        )
+        return (
+            proc.returncode == 0,
+            f"test-protocol.py --url <base>/mcp with a fresh OAuth access token: exit {proc.returncode}; "
+            f"{summary[:200]}",
+        )
 
     def revoke_own(self, client: dict, tokens: dict, ip: str) -> bool:
         """Revoke a sign-in this run made (as S32 does); True when its access token is refused afterwards."""
@@ -1095,16 +1305,19 @@ class SignInCheck:
 
     def s36(self):
         ip, other = self.ip(), self.ip()
-        statuses = [self.consent_post("junk-" + secrets.token_hex(4), ip=ip, secret="x").status
-                    for _ in range(CONSENT_LIMIT)]
+        statuses = [
+            self.consent_post("junk-" + secrets.token_hex(4), ip=ip, secret="x").status for _ in range(CONSENT_LIMIT)
+        ]
         last = self.consent_post("junk", ip=ip, secret="x")
         retry = last.header("retry-after").strip()
         retry_ok = retry.isdigit() and int(retry) >= 1
         nostore = "no-store" in last.header("cache-control").lower()
         o = self.consent_post("junk", ip=other, secret="x")
         ok = 429 not in statuses and last.status == 429 and retry_ok and nostore and o.status != 429
-        return ok, (f"{CONSENT_LIMIT} POSTs: HTTP {tally(statuses)}; #{CONSENT_LIMIT + 1}: HTTP {last.status}, "
-                    f"Retry-After: {yn(retry_ok)}, no-store: {yn(nostore)}; another IP: HTTP {o.status}")
+        return ok, (
+            f"{CONSENT_LIMIT} POSTs: HTTP {tally(statuses)}; #{CONSENT_LIMIT + 1}: HTTP {last.status}, "
+            f"Retry-After: {yn(retry_ok)}, no-store: {yn(nostore)}; another IP: HTTP {o.status}"
+        )
 
     def s37(self):
         ip = self.ip()
@@ -1132,7 +1345,8 @@ class SignInCheck:
         return ordinary and wide_ok and bulk_ok, (
             f"one ordinary IP: {REGISTER_LIMIT} POSTs HTTP {tally(statuses)}, #{REGISTER_LIMIT + 1} HTTP {last.status}; "
             f"one IP in 160.79.104.0/21: {WIDE_REGISTER} POSTs HTTP {tally(wide)}; "
-            f"{BULK_CLIENTS} registrations over {ips} fresh IPs (past the 200-client cap): HTTP {tally(created)}")
+            f"{BULK_CLIENTS} registrations over {ips} fresh IPs (past the 200-client cap): HTTP {tally(created)}"
+        )
 
     def s39(self):
         if not self.args.via_caddy:
@@ -1143,16 +1357,21 @@ class SignInCheck:
             spoof = self.ip()  # a different caller-sent X-Client-IP every time
             statuses.append(self.consent_post("junk", ip=ip, secret="x", client_ip_header=spoof).status)
         ok = 429 not in statuses[:-1] and statuses[-1] == 429
-        return ok, (f"{CONSENT_LIMIT + 1} POSTs from one X-Real-IP, each with another X-Client-IP: "
-                    f"HTTP {tally(statuses[:-1])}, then {statuses[-1]} (the bucket follows X-Real-IP: {yn(ok)})")
+        return ok, (
+            f"{CONSENT_LIMIT + 1} POSTs from one X-Real-IP, each with another X-Client-IP: "
+            f"HTTP {tally(statuses[:-1])}, then {statuses[-1]} (the bucket follows X-Real-IP: {yn(ok)})"
+        )
 
     # --- run --------------------------------------------------------------------------
 
     def run(self) -> int:
         a = self.args
-        print(f"INFO setup base {self.base}; {'live smoke subset' if a.live else 'local, every check'}; "
-              f"{'through Caddy' if a.via_caddy else 'direct'}; expecting {a.expect_tools} tools; "
-              f"static bearer {'set' if self.static_bearer else 'not set'}", flush=True)
+        print(
+            f"INFO setup base {self.base}; {'live smoke subset' if a.live else 'local, every check'}; "
+            f"{'through Caddy' if a.via_caddy else 'direct'}; expecting {a.expect_tools} tools; "
+            f"static bearer {'set' if self.static_bearer else 'not set'}",
+            flush=True,
+        )
         for cid in ORDER:
             if a.live and cid not in live_subset(a):
                 continue
@@ -1169,15 +1388,21 @@ class SignInCheck:
             self.say("INFO" if ok is None else "PASS" if ok else "FAIL", cid, detail)
         fails = [cid for cid, status in self.results if status == "FAIL"]
         count = Counter(status for _, status in self.results)
-        print(f"\n{count['PASS']} PASS, {count['FAIL']} FAIL, {count['INFO']} INFO"
-              + (f"; FAILED: {' '.join(fails)}" if fails else ""), flush=True)
+        print(
+            f"\n{count['PASS']} PASS, {count['FAIL']} FAIL, {count['INFO']} INFO"
+            + (f"; FAILED: {' '.join(fails)}" if fails else ""),
+            flush=True,
+        )
         return 1 if fails else 0
 
     def report(self) -> dict:
         count = Counter(status for _, status in self.results)
-        return {"script": "test-signin", "mode": "live" if self.args.live else "local",
-                "counts": {"PASS": count["PASS"], "FAIL": count["FAIL"], "INFO": count["INFO"]},
-                "results": [{"id": cid, "status": status, "detail": detail} for cid, status, detail in self.details]}
+        return {
+            "script": "test-signin",
+            "mode": "live" if self.args.live else "local",
+            "counts": {"PASS": count["PASS"], "FAIL": count["FAIL"], "INFO": count["INFO"]},
+            "results": [{"id": cid, "status": status, "detail": detail} for cid, status, detail in self.details],
+        }
 
     def write_report(self, path: str) -> None:
         write_private_json(path, self.report())
@@ -1207,30 +1432,49 @@ def write_private_json(path: str, data) -> None:
 
 def normalize_base(p: argparse.ArgumentParser, value: str) -> str:
     parts = urlsplit(value.strip())
-    if parts.scheme not in ("http", "https") or not parts.hostname or parts.query or parts.fragment \
-            or parts.username or parts.password or parts.path not in ("", "/"):
+    if (
+        parts.scheme not in ("http", "https")
+        or not parts.hostname
+        or parts.query
+        or parts.fragment
+        or parts.username
+        or parts.password
+        or parts.path not in ("", "/")
+    ):
         p.error("--base must be the server's origin, e.g. https://your-app.up.railway.app (no path)")
     return f"{parts.scheme}://{parts.netloc}"
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0],
-                                formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = argparse.ArgumentParser(
+        description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     p.add_argument("--base", required=True, help="the server's origin, as PUBLIC_URL (no path)")
     p.add_argument("--via-caddy", action="store_true", help="--base is the local Caddy edge (adds S39-S43)")
     p.add_argument("--live", action="store_true", help="a real deployment: the smoke subset only")
-    p.add_argument("--expect-tools", type=int, default=None,
-                   help="tools the server must list (default: the count of names in --tools-file)")
-    p.add_argument("--tools-file", default=ENABLED_TOOLS_FILE,
-                   help="tool names S27 expects (default: config/enabled-tools.txt)")
+    p.add_argument(
+        "--expect-tools",
+        type=int,
+        default=None,
+        help="tools the server must list (default: the count of names in --tools-file)",
+    )
+    p.add_argument(
+        "--tools-file", default=ENABLED_TOOLS_FILE, help="tool names S27 expects (default: config/enabled-tools.txt)"
+    )
     p.add_argument("--secrets-out", help="write the secret values this run saw here (JSON, 0600)")
     p.add_argument("--timeout", type=float, default=30.0, help="seconds per request (default 30)")
     p.add_argument("--run-protocol", action="store_true", help="S46: run scripts/test-protocol.py with a fresh token")
-    p.add_argument("--protocol-python", default=sys.executable,
-                   help="python with mcp 2.3.0 for --run-protocol (default: this python)")
-    p.add_argument("--protocol-args", default="",
-                   help='extra arguments for scripts/test-protocol.py in S46, as one shell-quoted string, '
-                        'e.g. "--expect-version 1.0.0 --no-preview"')
+    p.add_argument(
+        "--protocol-python",
+        default=sys.executable,
+        help="python with mcp 2.3.0 for --run-protocol (default: this python)",
+    )
+    p.add_argument(
+        "--protocol-args",
+        default="",
+        help="extra arguments for scripts/test-protocol.py in S46, as one shell-quoted string, "
+        'e.g. "--expect-version 1.0.0 --no-preview"',
+    )
     p.add_argument("--report", help="also write each check's ID, status and detail as JSON to FILE (mode 0600)")
     return p
 

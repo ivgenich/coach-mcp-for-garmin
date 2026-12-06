@@ -33,9 +33,14 @@ from test_hyp_support import assume, given, HAVE_HYPOTHESIS, HealthCheck, NEEDS_
 
 mcp2_compat.register_finder()
 HAVE_UPSTREAM = importlib.util.find_spec("garmin_mcp") is not None and mcp2_compat._mcp_major() == "2"
-PROPS = dict(max_examples=80, deadline=None, derandomize=True, database=None,
-             suppress_health_check=[HealthCheck.too_slow, HealthCheck.filter_too_much])
-BASE = dt.date(2027, 11, 22)   # a Monday; the build day is any day of that week
+PROPS = dict(
+    max_examples=80,
+    deadline=None,
+    derandomize=True,
+    database=None,
+    suppress_health_check=[HealthCheck.too_slow, HealthCheck.filter_too_much],
+)
+BASE = dt.date(2027, 11, 22)  # a Monday; the build day is any day of that week
 SPORT_MAX = pf.FITNESS_RULES["sport_hours_max"]
 SLACK = {"run": 0.1, "bike": 1.0, "swim": 100.0}
 
@@ -76,12 +81,18 @@ def fitness_case(draw, defaults=False):
             if sport in sports and draw(st.integers(0, 3)) == 0:
                 fields[name] = draw(st.integers(0, 1))
                 counts.append(sport)
-    fields["quality_given"] = tuple(sorted(counts))   # as the echo lists them
+    fields["quality_given"] = tuple(sorted(counts))  # as the echo lists them
     inputs = tpf.make_inputs(pf.end_for(today, draw(st.integers(4, 24))), sports, hours, sport_hours=own, **fields)
     snap = pm.sample_snapshot(
-        today, _history(draw, 70.0), _history(draw, 12.0), _history(draw, 9000.0),
-        lt_pace_s=draw(st.sampled_from([None, 240.0, 300.0, 380.0])), ftp_w=draw(st.sampled_from([None, 210])),
-        swim_pace_s=draw(st.sampled_from([95.0, 120.0, 170.0])), loads=draw(st.integers(0, 3)) > 0)
+        today,
+        _history(draw, 70.0),
+        _history(draw, 12.0),
+        _history(draw, 9000.0),
+        lt_pace_s=draw(st.sampled_from([None, 240.0, 300.0, 380.0])),
+        ftp_w=draw(st.sampled_from([None, 210])),
+        swim_pace_s=draw(st.sampled_from([95.0, 120.0, 170.0])),
+        loads=draw(st.integers(0, 3)) > 0,
+    )
     return inputs, snap
 
 
@@ -89,7 +100,7 @@ def build(inputs, snap):
     try:
         return pe.build_plan(inputs, snap, what_if_runs=False)
     except pe.PlanError:
-        assume(False)   # a quality count or long day the athlete gave that no week fits: no_week_layout, as documented
+        assume(False)  # a quality count or long day the athlete gave that no week fits: no_week_layout, as documented
         raise
 
 
@@ -117,8 +128,16 @@ class FitnessPlanProperties(unittest.TestCase):
         plan = build(*case)
         self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
         ids = plan["invariants"]["checked"] + [x["id"] for x in plan["invariants"]["not_enforced"]]
-        for rule in ("fitness.no_race", "fitness.block", "fitness.target", "max_sessions_per_day", "one_hard_per_day",
-                     "no_adjacent_hard", "rest_days", "acwr_cap"):
+        for rule in (
+            "fitness.no_race",
+            "fitness.block",
+            "fitness.target",
+            "max_sessions_per_day",
+            "one_hard_per_day",
+            "no_adjacent_hard",
+            "rest_days",
+            "acwr_cap",
+        ):
             self.assertIn(rule, ids)
         self.assertFalse([i for i in ids if i.rsplit(".", 1)[-1] in pf.RACE_ONLY_INVARIANTS])
         for sport in case[0].plan_sports:
@@ -128,7 +147,7 @@ class FitnessPlanProperties(unittest.TestCase):
     @settings(**PROPS)
     @given(fitness_case(defaults=True))
     def test_a_plan_with_the_default_quality_counts_always_builds(self, case):
-        plan = pe.build_plan(*case, what_if_runs=False)   # no PlanError: a defaulted count steps down instead
+        plan = pe.build_plan(*case, what_if_runs=False)  # no PlanError: a defaulted count steps down instead
         self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
 
     @settings(**PROPS)
@@ -175,13 +194,15 @@ class FitnessPlanProperties(unittest.TestCase):
                 else:
                     self.assertLessEqual(target, last + SLACK[sport], (sport, week))
             self.assertLessEqual(entry["block_peak"], top + SLACK[sport])
-            if entry["reached_week"] is None:   # said one of three ways: how many weeks more, a fixed cap, or
+            if entry["reached_week"] is None:  # said one of three ways: how many weeks more, a fixed cap, or
                 # (1.2.2 review) `held`: the sport's days hold no more, so no number of weeks reaches the target
                 # 1.2.3 app test: a fixed cap the block ends under says it too, against the cap (weeks_more or held)
                 more = sum(k in entry for k in ("weeks_more", "held"))
                 if "capped_at" in entry:
-                    short = 0 < entry["block_peak"] < entry["capped_at"] - SLACK[sport] - 1e-6 and float(
-                        entry["start"]) < entry["capped_at"] - SLACK[sport] - 1e-6
+                    short = (
+                        0 < entry["block_peak"] < entry["capped_at"] - SLACK[sport] - 1e-6
+                        and float(entry["start"]) < entry["capped_at"] - SLACK[sport] - 1e-6
+                    )
                     self.assertEqual(more, int(short), entry)
                 else:
                     self.assertEqual(more, 1, entry)
@@ -261,8 +282,9 @@ def race_case(draw):
     if kind == "run":
         inputs = pe.PlanInputs(race_date=race, race_distance=draw(st.sampled_from(["5k", "10k", "half", "marathon"])))
     elif kind == "bike":
-        inputs = pe.PlanInputs(race_date=race, sport="bike", race_distance="custom", distance_m=90000.0,
-                               plan_sports=("bike",))
+        inputs = pe.PlanInputs(
+            race_date=race, sport="bike", race_distance="custom", distance_m=90000.0, plan_sports=("bike",)
+        )
     elif kind == "swim":
         inputs = pe.PlanInputs(race_date=race, sport="swim", race_distance="custom", distance_m=1900.0)
     elif kind == "tri":
@@ -285,8 +307,23 @@ class RacePlansUnchanged(unittest.TestCase):
     def test_a_race_plan_never_calls_into_plan_fitness(self, case):
         inputs, snap = case
         plain = pe.build_plan(inputs, snap, what_if_runs=False)
-        names = [n for n in ("build", "skeleton", "set_ceilings", "echo", "check_inputs", "assess", "block_end",
-                             "fitness_rules", "split", "start_snapshot", "finish", "invariants")]
+        names = [
+            n
+            for n in (
+                "build",
+                "skeleton",
+                "set_ceilings",
+                "echo",
+                "check_inputs",
+                "assess",
+                "block_end",
+                "fitness_rules",
+                "split",
+                "start_snapshot",
+                "finish",
+                "invariants",
+            )
+        ]
         patches = [mock.patch.object(pf, n, _never) for n in names]
         for p in patches:
             p.start()

@@ -17,8 +17,16 @@ import os
 import unittest
 
 import plan_engine as pe
-from test_properties_plan_engine import (HAVE_HYPOTHESIS, NEEDS_HYPOTHESIS, PROPS, _first_long_after_problems,
-                                         gap_case, given, settings, st)
+from test_properties_plan_engine import (
+    HAVE_HYPOTHESIS,
+    NEEDS_HYPOTHESIS,
+    PROPS,
+    _first_long_after_problems,
+    gap_case,
+    given,
+    settings,
+    st,
+)
 
 REBUILD_PROPS = dict(PROPS, max_examples=max(100, int(os.environ.get("DEEP_EXAMPLES") or 0)))
 
@@ -35,7 +43,8 @@ def born_of(body):
     and with a session that Monday."""
     first = next(dt.date.fromisoformat(w["start"]) for w in body["weeks"] if w["week"] == 1)
     early = any(w["week"] == 0 for w in body["weeks"]) or any(
-        s["date"] == first.isoformat() for w in body["weeks"] for s in w["sessions"])
+        s["date"] == first.isoformat() for w in body["weeks"] for s in w["sessions"]
+    )
     return first - dt.timedelta(days=1) if early else first
 
 
@@ -59,12 +68,20 @@ class RebuildProperties(unittest.TestCase):
         if today <= snap.today:
             return
         week_m = snap.week_m
-        if moved_on:   # the athlete ran the plan: its weeks are in Garmin's history now (they never raise it)
-            ran = [pe.Meters(w["planned_km"] * 1000.0) for w in body["weeks"]
-                   if dt.date.fromisoformat(w["end"]) < pe.monday(today)]
+        if moved_on:  # the athlete ran the plan: its weeks are in Garmin's history now (they never raise it)
+            ran = [
+                pe.Meters(w["planned_km"] * 1000.0)
+                for w in body["weeks"]
+                if dt.date.fromisoformat(w["end"]) < pe.monday(today)
+            ]
             week_m = tuple((list(snap.week_m) + ran)[-8:])
-        again = pe.build_plan(inputs, dataclasses.replace(snap, today=today, week_m=week_m), what_if_runs=False,
-                              born=born_of(body), history=body)
+        again = pe.build_plan(
+            inputs,
+            dataclasses.replace(snap, today=today, week_m=week_m),
+            what_if_runs=False,
+            born=born_of(body),
+            history=body,
+        )
         inv = again["invariants"]
         self.assertTrue(inv["ok"], inv["failed"])
         self.assertNotIn("history", inv)
@@ -86,9 +103,11 @@ class RebuildProperties(unittest.TestCase):
             if not after or after[0] <= today.isoformat():
                 continue
             day = dt.date.fromisoformat(after[0])
-            self.assertEqual(pe.b_long_limit(ctx1, day, again["_check"]["weeks"])[0],
-                             pe.b_long_limit(ctx0, day, first["_check"]["weeks"])[0], day)
-
+            self.assertEqual(
+                pe.b_long_limit(ctx1, day, again["_check"]["weeks"])[0],
+                pe.b_long_limit(ctx0, day, first["_check"]["weeks"])[0],
+                day,
+            )
 
     @settings(**REBUILD_PROPS)
     @given(gap_case(), st.integers(1, 140), st.data())
@@ -105,17 +124,28 @@ class RebuildProperties(unittest.TestCase):
             return
         days = tuple(sorted(data.draw(st.sets(st.integers(0, 6), min_size=3, max_size=7))))
         new = dataclasses.replace(
-            inputs, run_days=days, rest_days=tuple(sorted(set(range(7)) - set(days))),
-            long_run_day=data.draw(st.sampled_from(days)), quality_per_week=data.draw(st.integers(0, 2)))
+            inputs,
+            run_days=days,
+            rest_days=tuple(sorted(set(range(7)) - set(days))),
+            long_run_day=data.draw(st.sampled_from(days)),
+            quality_per_week=data.draw(st.integers(0, 2)),
+        )
         sessions = [s for w in body["weeks"] for s in w["sessions"] if s["role"] not in ("race", "b_race")]
-        if sessions and data.draw(st.booleans()):   # an edit of a stored session, often one now in the past
+        if sessions and data.draw(st.booleans()):  # an edit of a stored session, often one now in the past
             s = data.draw(st.sampled_from(sessions))
-            edit = data.draw(st.sampled_from((
-                pe.Override("easy", key=s["key"]), pe.Override("rest", date=dt.date.fromisoformat(s["date"])),
-                pe.Override("move", key=s["key"], date=dt.date.fromisoformat(s["date"]) + dt.timedelta(days=1)))))
+            edit = data.draw(
+                st.sampled_from(
+                    (
+                        pe.Override("easy", key=s["key"]),
+                        pe.Override("rest", date=dt.date.fromisoformat(s["date"])),
+                        pe.Override("move", key=s["key"], date=dt.date.fromisoformat(s["date"]) + dt.timedelta(days=1)),
+                    )
+                )
+            )
             new = dataclasses.replace(new, overrides=(edit,))
-        again = pe.build_plan(new, dataclasses.replace(snap, today=today), what_if_runs=False,
-                              born=born_of(body), history=body)
+        again = pe.build_plan(
+            new, dataclasses.replace(snap, today=today), what_if_runs=False, born=born_of(body), history=body
+        )
         self.assertTrue(again["invariants"]["ok"], again["invariants"]["failed"])
         answer = pe.plan_answer(again)
         keys = [s["key"] for w in answer["weeks"] for s in w["sessions"]]

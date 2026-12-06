@@ -53,8 +53,13 @@ def curated_progress(raw, request):
         row = stats.get(metric)
         if row and row.get("count", 0) > 0:
             by_type[sport] = {k: row.get(k) for k in ("count", "sum", "avg", "min", "max")}
-    return {"metric": metric, "start_date": request["start_date"], "end_date": request["end_date"],
-            "stats_by_activity_type": by_type, "count_of_activities": sum(v["count"] for v in by_type.values())}
+    return {
+        "metric": metric,
+        "start_date": request["start_date"],
+        "end_date": request["end_date"],
+        "stats_by_activity_type": by_type,
+        "count_of_activities": sum(v["count"] for v in by_type.values()),
+    }
 
 
 def with_additions(name):
@@ -70,10 +75,12 @@ class ProgressSummaryUnits(unittest.TestCase):
     (-> *_m = /100)."""
 
     def test_notes_name_the_units_they_pin(self):
-        for name, words in (("progress_summary_movingDuration", ("movingDuration", "milliseconds")),
-                            ("progress_summary_duration", ("duration", "milliseconds")),
-                            ("progress_summary_elevationGain", ("elevationGain", "centimeters")),
-                            ("progress_summary_distance", ("distance", "centimeters"))):
+        for name, words in (
+            ("progress_summary_movingDuration", ("movingDuration", "milliseconds")),
+            ("progress_summary_duration", ("duration", "milliseconds")),
+            ("progress_summary_elevationGain", ("elevationGain", "centimeters")),
+            ("progress_summary_distance", ("distance", "centimeters")),
+        ):
             note = recorded(name)[1]
             for word in words:
                 self.assertIn(word, note, name)
@@ -82,8 +89,7 @@ class ProgressSummaryUnits(unittest.TestCase):
         out = with_additions("progress_summary_movingDuration")
         self.assertEqual(out["unit"], "ms")
         run = out["stats_by_activity_type"]["running"]
-        self.assertEqual((run["sum_s"], run["avg_s"], run["min_s"], run["max_s"]),
-                         (17470.4, 2911.7, 1712.4, 5268.9))
+        self.assertEqual((run["sum_s"], run["avg_s"], run["min_s"], run["max_s"]), (17470.4, 2911.7, 1712.4, 5268.9))
         self.assertEqual(run["sum"], 17470400.0)  # Garmin's raw value stays as it was
         self.assertEqual(out["stats_by_activity_type"]["cycling"]["max_s"], 10620.3)
         # 4:51:10 of running in three weeks, 6 runs between 28 min and 1:28 h: plausible only as ms.
@@ -115,8 +121,11 @@ class ProgressSummaryUnits(unittest.TestCase):
         # The activity list gives the same climbs in meters.
         acts, _ = recorded("activity_list")
         self.assertIn(run["max_m"], [a["elevationGain"] for a in acts])
-        self.assertAlmostEqual(ride["max_m"], next(a["elevationGain"] for a in acts
-                                                   if a["activityType"]["typeKey"] == "road_biking"), delta=0.5)
+        self.assertAlmostEqual(
+            ride["max_m"],
+            next(a["elevationGain"] for a in acts if a["activityType"]["typeKey"] == "road_biking"),
+            delta=0.5,
+        )
 
     def test_distance_is_centimeters(self):
         out = with_additions("progress_summary_distance")
@@ -141,6 +150,7 @@ class ProgressSummaryUnits(unittest.TestCase):
                 def register(fn):
                     tools[fn.__name__] = fn
                     return fn
+
                 return register
 
         for name in ("progress_summary_movingDuration", "progress_summary_elevationGain"):
@@ -226,8 +236,13 @@ class PoolUnits(unittest.TestCase):
     def test_daily_classify_reads_the_curated_pool_unit(self):
         # Upstream's curated workout keeps pool_length_unit as text; with no estimate the steps give the km.
         steps = [{"type": "interval", "end_condition": "distance", "end_condition_value": 100.0}] * 20
-        cur = {"name": "w", "sport": "swimming", "pool_length": 25.0, "pool_length_unit": "yard",
-               "segments": [{"order": 1, "sport": "swimming", "steps": steps}]}
+        cur = {
+            "name": "w",
+            "sport": "swimming",
+            "pool_length": 25.0,
+            "pool_length_unit": "yard",
+            "segments": [{"order": 1, "sport": "swimming", "steps": steps}],
+        }
         entry = {"scheduleDate": "2026-11-18", "workoutName": "Swim", "workoutType": "swimming"}
         self.assertEqual(ds.classify_workout(entry, cur)["km"], 2.0)  # 20 x 100 m, in the yard pool too
 
@@ -238,8 +253,13 @@ class TimeUnits(unittest.TestCase):
 
     def test_parse_garmin_time(self):
         expect = dt.datetime(2026, 11, 22, 8, 0, 5)
-        for text in ("2026-11-22 08:00:05", "2026-11-22T08:00:05", "2026-11-22T08:00:05.0",
-                     "2026-11-22 08:00:05.123456", " 2026-11-22 08:00:05"):
+        for text in (
+            "2026-11-22 08:00:05",
+            "2026-11-22T08:00:05",
+            "2026-11-22T08:00:05.0",
+            "2026-11-22 08:00:05.123456",
+            " 2026-11-22 08:00:05",
+        ):
             self.assertEqual(sc.parse_garmin_time(text), expect, text)
         self.assertEqual(sc.parse_garmin_time("2026-11-22 08:00"), dt.datetime(2026, 11, 22, 8, 0))
         for bad in ("2026-11-22", "2026-13-01 08:00:00", "2026-11-22 25:00:00", "yesterday", "", None, 1763798400000):
@@ -260,23 +280,32 @@ class TimeUnits(unittest.TestCase):
         late_gmt = {"startTimeGMT": "2026-11-22 23:30:00"}
         self.assertEqual(sc.activity_times(late_gmt, TZ), (dt.date(2026, 11, 23), dt.datetime(2026, 11, 23, 1, 30)))
         # A one-day query: the list's day wins over the GMT time read in the zone.
-        self.assertEqual(sc.activity_times(late_gmt, TZ, dt.date(2026, 11, 22)),
-                         (dt.date(2026, 11, 22), dt.datetime(2026, 11, 23, 1, 30)))
+        self.assertEqual(
+            sc.activity_times(late_gmt, TZ, dt.date(2026, 11, 22)),
+            (dt.date(2026, 11, 22), dt.datetime(2026, 11, 23, 1, 30)),
+        )
         # startTimeLocal wins, even a date alone; the queried day is only the GMT fallback.
-        self.assertEqual(sc.activity_times({"startTimeLocal": "2026-11-21 23:50:00", **late_gmt}, utc,
-                                           dt.date(2026, 11, 22)),
-                         (dt.date(2026, 11, 21), dt.datetime(2026, 11, 21, 23, 50)))
+        self.assertEqual(
+            sc.activity_times({"startTimeLocal": "2026-11-21 23:50:00", **late_gmt}, utc, dt.date(2026, 11, 22)),
+            (dt.date(2026, 11, 21), dt.datetime(2026, 11, 21, 23, 50)),
+        )
         self.assertEqual(sc.activity_times({"startTimeLocal": "2026-11-21"}, utc), (dt.date(2026, 11, 21), None))
         self.assertEqual(sc.activity_times({}, utc), (None, None))
-        self.assertEqual(sc.activity_times({"startTimeGMT": "bad"}, utc, dt.date(2026, 11, 22)),
-                         (dt.date(2026, 11, 22), None))
+        self.assertEqual(
+            sc.activity_times({"startTimeGMT": "bad"}, utc, dt.date(2026, 11, 22)), (dt.date(2026, 11, 22), None)
+        )
         self.assertEqual(sc.activity_times({"startTimeLocal": "bad", "startTimeGMT": "bad"}, utc), (None, None))
 
     def test_weekly_and_daily_read_the_same_day(self):
         # A GMT-only activity late in the evening GMT: the weekly report (no queried day) reads it in the zone,
         # the daily one (asked for that local day) keeps it on that day.
-        act = {"activityId": 1, "activityType": {"typeKey": "running"}, "startTimeGMT": "2026-11-18 21:00:00",
-               "duration": 1800.0, "distance": 5000.0}
+        act = {
+            "activityId": 1,
+            "activityType": {"typeKey": "running"},
+            "startTimeGMT": "2026-11-18 21:00:00",
+            "duration": 1800.0,
+            "distance": 5000.0,
+        }
         parsed = ws.parse_activities([act], TZ)
         self.assertEqual((parsed[0]["date"], parsed[0]["start_local"]), (dt.date(2026, 11, 18), "2026-11-18 23:00:00"))
         self.assertEqual(ds.completion_activities([act], TZ, dt.date(2026, 11, 18))[0]["date"], "2026-11-18")
@@ -323,8 +352,9 @@ class SteadinessUnits(unittest.TestCase):
         acts, _ = recorded("activity_list")
         ride = next(a for a in acts if a["activityType"]["typeKey"] == "road_biking")
         session, _ = recorded("fit_session_ride")
-        self.assertEqual((session["total_ascent_m"], session["total_timer_time_s"]),
-                         (ride["elevationGain"], ride["duration"]))
+        self.assertEqual(
+            (session["total_ascent_m"], session["total_timer_time_s"]), (ride["elevationGain"], ride["duration"])
+        )
         self.assertEqual((session["avg_power_w"], session["normalized_power_w"]), (ride["avgPower"], ride["normPower"]))
 
     def test_details_elevation_is_meters(self):

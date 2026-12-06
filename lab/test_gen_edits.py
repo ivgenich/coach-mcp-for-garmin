@@ -10,7 +10,7 @@ import plan_cases as pc
 import reward as rw
 
 
-FAST = ("G2", "G3", "G8")   # the quickest plans to build; the generator code is the same for every case
+FAST = ("G2", "G3", "G8")  # the quickest plans to build; the generator code is the same for every case
 
 
 class Generator(unittest.TestCase):

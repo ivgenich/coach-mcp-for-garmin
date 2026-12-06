@@ -30,10 +30,24 @@ from typing import List, Optional, Sequence
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 ENGINE_FILES = (
-    "course_profile.py", "daily_status.py", "mcp2_compat.py", "plan_bike.py", "plan_dto.py", "plan_engine.py",
-    "plan_fitness.py", "plan_sport_overrides.py", "plan_sports.py", "plan_store.py", "plan_swim.py",
-    "plan_tools.py", "plan_tracking.py", "plan_tri.py", "status_common.py", "test_plan_engine.py",
-    "text_hygiene.py", "tool_errors.py",
+    "course_profile.py",
+    "daily_status.py",
+    "mcp2_compat.py",
+    "plan_bike.py",
+    "plan_dto.py",
+    "plan_engine.py",
+    "plan_fitness.py",
+    "plan_sport_overrides.py",
+    "plan_sports.py",
+    "plan_store.py",
+    "plan_swim.py",
+    "plan_tools.py",
+    "plan_tracking.py",
+    "plan_tri.py",
+    "status_common.py",
+    "test_plan_engine.py",
+    "text_hygiene.py",
+    "tool_errors.py",
 )
 DATA_FILES = ("cases.jsonl", "train.jsonl", "val.jsonl", "test.jsonl")
 OPTIONAL_DATA = ("episodes.jsonl", "train_para.jsonl", "persona.jsonl", "real.jsonl")
@@ -109,8 +123,11 @@ def make(out: str, data: Optional[str] = os.path.join(HERE, "data"), start: Opti
         missing = [f for f in DATA_FILES if not os.path.exists(os.path.join(data, f))]
         if missing:
             raise SystemExit(f"no {', '.join(missing)} in {data}: run lab/build_dataset.py first (or --no-data)")
-        members += [(os.path.join(data, f), f"lab/data/{f}") for f in DATA_FILES + OPTIONAL_DATA
-                    if os.path.exists(os.path.join(data, f))]
+        members += [
+            (os.path.join(data, f), f"lab/data/{f}")
+            for f in DATA_FILES + OPTIONAL_DATA
+            if os.path.exists(os.path.join(data, f))
+        ]
     extra = start_members(start) if start else []
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
@@ -127,8 +144,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap.add_argument("--no-data", action="store_true")
     ap.add_argument("--out", default=os.path.join(HERE, "dist", "lab_bundle.zip"))
     ap.add_argument("--check", action="store_true", help="only check ENGINE_FILES against the real imports")
-    ap.add_argument("--start", default="", help="run 1's results.zip: its LoRA adapters go in as lab/start/ "
-                    "(for lab_run2.ipynb)")
+    ap.add_argument(
+        "--start", default="", help="run 1's results.zip: its LoRA adapters go in as lab/start/ (for lab_run2.ipynb)"
+    )
     args = ap.parse_args(argv)
     if args.check:
         found = imported_engine_files()

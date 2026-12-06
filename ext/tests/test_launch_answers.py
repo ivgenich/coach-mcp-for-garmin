@@ -19,8 +19,18 @@ import mcp2_compat
 import server_instructions
 import tool_errors
 
-from test_launch_support import (answers, call_tools, ERAS, EXT, FakeServer, HAVE_UPSTREAM, load_launch, quiet,
-    RATE_TEXT, Stubs)
+from test_launch_support import (
+    answers,
+    call_tools,
+    ERAS,
+    EXT,
+    FakeServer,
+    HAVE_UPSTREAM,
+    load_launch,
+    quiet,
+    RATE_TEXT,
+    Stubs,
+)
 
 
 class DescriptionNoteAtRegistration(unittest.TestCase):
@@ -44,19 +54,27 @@ class DescriptionNoteAtRegistration(unittest.TestCase):
             """Daily stats."""
 
         launch = load_launch(self, Stubs().modules)
-        server = launch.read_only_server_class(Recorder, {"get_activities", "get_stats", "get_courses",
-                                                          "get_vo2max_trend"})()
+        server = launch.read_only_server_class(
+            Recorder, {"get_activities", "get_stats", "get_courses", "get_vo2max_trend"}
+        )()
         note = "\n\n" + server_instructions.FREE_TEXT_NOTE
         server.tool()(get_activities)  # the docstring, as the SDK would use it
         server.tool()(get_stats)  # not a free-text tool
         server.tool(name="get_courses", description="Saved courses.  \n")(get_stats)  # an explicit description
         server.tool(name="get_vo2max_trend")(get_stats)  # a tool note only
         # The docstring loses its indentation, so the noted descriptions stay under 2,048 characters.
-        self.assertEqual(server.added, [("get_activities", "List activities.\n\nArgs:\n    limit: How many.\n\n"
-                                         + launch.TOOL_NOTES["get_activities"] + note),
-                                        ("get_stats", None),
-                                        ("get_courses", "Saved courses." + note),
-                                        ("get_vo2max_trend", "Daily stats.\n\n" + launch.TOOL_NOTES["get_vo2max_trend"])])
+        self.assertEqual(
+            server.added,
+            [
+                (
+                    "get_activities",
+                    "List activities.\n\nArgs:\n    limit: How many.\n\n" + launch.TOOL_NOTES["get_activities"] + note,
+                ),
+                ("get_stats", None),
+                ("get_courses", "Saved courses." + note),
+                ("get_vo2max_trend", "Daily stats.\n\n" + launch.TOOL_NOTES["get_vo2max_trend"]),
+            ],
+        )
         self.assertIn("band for acute load", launch.TOOL_NOTES["get_training_status"])
         self.assertIn("band for acute load", launch.TOOL_NOTES["get_training_load_trend"])
         for name, text in launch.TOOL_NOTES.items():
@@ -77,6 +95,7 @@ def upstream_training_answer(tool, client, **arguments):
             def register(fn):
                 tools[fn.__name__] = fn
                 return fn
+
             return register
 
     saved = training.garmin_client
@@ -90,16 +109,31 @@ def upstream_training_answer(tool, client, **arguments):
 
 # Made-up fitnessstats rows in the units Garmin answers them (centimeters, milliseconds, calories x 4.19).
 PROGRESS_ROWS = {
-    "distance": {"running": {"count": 5, "sum": 3104354.0, "avg": 620870.8, "min": 402200.0, "max": 1003954.0},
-                 "cycling": {"count": 1, "sum": 2210000.0, "avg": 2210000.0, "min": 2210000.0, "max": 2210000.0}},
+    "distance": {
+        "running": {"count": 5, "sum": 3104354.0, "avg": 620870.8, "min": 402200.0, "max": 1003954.0},
+        "cycling": {"count": 1, "sum": 2210000.0, "avg": 2210000.0, "min": 2210000.0, "max": 2210000.0},
+    },
     "duration": {"running": {"count": 5, "sum": 10748244.0, "avg": 2149648.8, "min": 1400000.0, "max": 3900244.0}},
     "elevationGain": {"running": {"count": 5, "sum": 129300.0, "avg": 25860.0, "min": 0.0, "max": 51300.0}},
-    "calories": {"running": {"count": 5, "sum": 2104.0113 * 4.19, "avg": 420.80226 * 4.19,
-                             "min": 300.4 * 4.19, "max": 700.6 * 4.19}},
+    "calories": {
+        "running": {
+            "count": 5,
+            "sum": 2104.0113 * 4.19,
+            "avg": 420.80226 * 4.19,
+            "min": 300.4 * 4.19,
+            "max": 700.6 * 4.19,
+        }
+    },
 }
-LOAD_DTO = {"dailyTrainingLoadAcute": 612.0, "dailyTrainingLoadChronic": 455.0,
-            "dailyAcuteChronicWorkloadRatio": 1.3, "acwrStatus": "OPTIMAL", "acwrPercent": 62,
-            "minTrainingLoadChronic": 364.0, "maxTrainingLoadChronic": 682.5}
+LOAD_DTO = {
+    "dailyTrainingLoadAcute": 612.0,
+    "dailyTrainingLoadChronic": 455.0,
+    "dailyAcuteChronicWorkloadRatio": 1.3,
+    "acwrStatus": "OPTIMAL",
+    "acwrPercent": 62,
+    "minTrainingLoadChronic": 364.0,
+    "maxTrainingLoadChronic": 682.5,
+}
 
 
 class TrainingClient:
@@ -113,23 +147,49 @@ class TrainingClient:
         return [{"deviceId": 3400000001, "primaryDevice": True, "displayName": "Sample Watch"}]
 
     def get_training_status(self, date):
-        return {"mostRecentTrainingStatus": {"latestTrainingStatusData": {"3400000001": {
-                    "deviceId": 3400000001, "calendarDate": date, "trainingStatus": 4, "sport": "RUNNING",
-                    "trainingStatusFeedbackPhrase": "PRODUCTIVE_1", "fitnessTrend": 2,
-                    "primaryTrainingDevice": True, "acuteTrainingLoadDTO": dict(LOAD_DTO)}}},
-                "mostRecentVO2Max": {"generic": {"vo2MaxValue": 53.0, "vo2MaxPreciseValue": 53.4}}}
+        return {
+            "mostRecentTrainingStatus": {
+                "latestTrainingStatusData": {
+                    "3400000001": {
+                        "deviceId": 3400000001,
+                        "calendarDate": date,
+                        "trainingStatus": 4,
+                        "sport": "RUNNING",
+                        "trainingStatusFeedbackPhrase": "PRODUCTIVE_1",
+                        "fitnessTrend": 2,
+                        "primaryTrainingDevice": True,
+                        "acuteTrainingLoadDTO": dict(LOAD_DTO),
+                    }
+                }
+            },
+            "mostRecentVO2Max": {"generic": {"vo2MaxValue": 53.0, "vo2MaxPreciseValue": 53.4}},
+        }
 
     def __init__(self, power_sport="RUNNING"):
         self.power_sport = power_sport
 
     def get_lactate_threshold(self, latest=True, start_date=None, end_date=None):
         if not latest:
-            return {"speed": [{"from": start_date, "value": 0.4, "series": "running"}],
-                    "power": [{"from": start_date, "value": 345, "series": "running"}]}
-        return {"speed_and_heart_rate": {"speed": 0.40277665, "heartRate": 159, "heartRateCycling": 157,
-                                         "calendarDate": "2026-10-23T07:56:13.523"},
-                "power": {"functionalThresholdPower": 345, "weight": 62.0, "powerToWeight": 5.56,
-                          "sport": self.power_sport, "calendarDate": "2026-10-23T07:46:58.0", "isStale": False}}
+            return {
+                "speed": [{"from": start_date, "value": 0.4, "series": "running"}],
+                "power": [{"from": start_date, "value": 345, "series": "running"}],
+            }
+        return {
+            "speed_and_heart_rate": {
+                "speed": 0.40277665,
+                "heartRate": 159,
+                "heartRateCycling": 157,
+                "calendarDate": "2026-10-23T07:56:13.523",
+            },
+            "power": {
+                "functionalThresholdPower": 345,
+                "weight": 62.0,
+                "powerToWeight": 5.56,
+                "sport": self.power_sport,
+                "calendarDate": "2026-10-23T07:46:58.0",
+                "isStale": False,
+            },
+        }
 
 
 @unittest.skipUnless(HAVE_UPSTREAM, "needs mcp 2.x and upstream garmin_mcp")
@@ -141,8 +201,13 @@ class AnswerAdditions(unittest.TestCase):
         self.launch = load_launch(self, Stubs().modules)
 
     def progress(self, metric):
-        return upstream_training_answer("get_progress_summary_between_dates", TrainingClient(),
-                                        start_date="2026-11-01", end_date="2026-11-23", metric=metric)
+        return upstream_training_answer(
+            "get_progress_summary_between_dates",
+            TrainingClient(),
+            start_date="2026-11-01",
+            end_date="2026-11-23",
+            metric=metric,
+        )
 
     def assert_only_added(self, before, after):
         if isinstance(before, dict):
@@ -186,10 +251,11 @@ class AnswerAdditions(unittest.TestCase):
         self.assertEqual((after["optimal_acute_load_min"], after["optimal_acute_load_max"]), (364.0, 682.5))
         keys = list(after)
         at = keys.index("optimal_chronic_load_max")
-        self.assertEqual(keys[at + 1:at + 3], ["optimal_acute_load_min", "optimal_acute_load_max"])
+        self.assertEqual(keys[at + 1 : at + 3], ["optimal_acute_load_min", "optimal_acute_load_max"])
 
-        raw = upstream_training_answer("get_training_load_trend", TrainingClient(),
-                                       start_date="2026-11-21", end_date="2026-11-23")
+        raw = upstream_training_answer(
+            "get_training_load_trend", TrainingClient(), start_date="2026-11-21", end_date="2026-11-23"
+        )
         text = add("get_training_load_trend", raw)
         after = json.loads(text)
         self.assert_only_added(json.loads(raw), after)
@@ -209,46 +275,77 @@ class AnswerAdditions(unittest.TestCase):
         self.assertEqual(keys[keys.index("functional_threshold_power_watts") + 1], "running_threshold_power_watts")
         self.assertEqual(text, json.dumps(after, indent=2))
         # A cycling record is an FTP, and the history answer names no sport: both stay as upstream wrote them.
-        for raw in (upstream_training_answer("get_lactate_threshold", TrainingClient(power_sport="CYCLING")),
-                    upstream_training_answer("get_lactate_threshold", TrainingClient(), start_date="2026-10-01",
-                                             end_date="2026-10-31")):
+        for raw in (
+            upstream_training_answer("get_lactate_threshold", TrainingClient(power_sport="CYCLING")),
+            upstream_training_answer(
+                "get_lactate_threshold", TrainingClient(), start_date="2026-10-01", end_date="2026-10-31"
+            ),
+        ):
             with self.subTest(raw=raw[:40]):
                 self.assertIs(add("get_lactate_threshold", raw), raw)
         self.assertIn("running_threshold_power_watts", self.launch.TOOL_NOTES["get_lactate_threshold"])
 
     def test_present_fields_are_never_doubled_or_overwritten(self):
         add = self.launch.add_to_answer
-        fixed = json.dumps({"metric": "distance", "unit": "m", "stats_by_activity_type": {
-            "running": {"count": 1, "sum": 31043.5, "avg": 31043.5, "min": 31043.5, "max": 31043.5}}}, indent=2)
+        fixed = json.dumps(
+            {
+                "metric": "distance",
+                "unit": "m",
+                "stats_by_activity_type": {
+                    "running": {"count": 1, "sum": 31043.5, "avg": 31043.5, "min": 31043.5, "max": 31043.5}
+                },
+            },
+            indent=2,
+        )
         self.assertIs(add("get_progress_summary_between_dates", fixed), fixed)  # an upstream fix: left alone
-        status = json.dumps({"optimal_chronic_load_min": 364.0, "optimal_chronic_load_max": 682.5,
-                             "optimal_acute_load_min": 1.0, "optimal_acute_load_max": 2.0})
+        status = json.dumps(
+            {
+                "optimal_chronic_load_min": 364.0,
+                "optimal_chronic_load_max": 682.5,
+                "optimal_acute_load_min": 1.0,
+                "optimal_acute_load_max": 2.0,
+            }
+        )
         self.assertIs(add("get_training_status", status), status)
-        partly = json.dumps({"optimal_chronic_load_min": 364.0, "optimal_chronic_load_max": 682.5,
-                             "optimal_acute_load_min": 1.0})
+        partly = json.dumps(
+            {"optimal_chronic_load_min": 364.0, "optimal_chronic_load_max": 682.5, "optimal_acute_load_min": 1.0}
+        )
         self.assertEqual(json.loads(add("get_training_status", partly))["optimal_acute_load_min"], 1.0)
         self.assertEqual(json.loads(add("get_training_status", partly))["optimal_acute_load_max"], 682.5)
         compact = json.dumps({"optimal_chronic_load_min": 3.0}, separators=(",", ":"))
-        self.assertEqual(add("get_training_status", compact), '{"optimal_chronic_load_min":3.0,'
-                                                              '"optimal_acute_load_min":3.0}')
+        self.assertEqual(
+            add("get_training_status", compact), '{"optimal_chronic_load_min":3.0,"optimal_acute_load_min":3.0}'
+        )
 
     def test_unexpected_shapes_and_other_tools_come_back_unchanged(self):
         add = self.launch.add_to_answer
-        cases = [("get_progress_summary_between_dates", text) for text in (
-            "No progress summary found for distance between 2026-11-01 and 2026-11-23.",
-            "[1, 2]", "{not json", json.dumps({"metric": "steps", "stats_by_activity_type": {}}),
-            json.dumps({"metric": "distance", "stats_by_activity_type": []}),
-            json.dumps({"metric": "distance", "stats_by_activity_type": {"running": 5}}),
-            json.dumps({"metric": "distance", "stats_by_activity_type": {"running": {"sum": "x"}}}))]
-        cases += [("get_lactate_threshold", json.dumps({"sport": "RUNNING", "functional_threshold_power_watts": "x"})),
-                  ("get_lactate_threshold", json.dumps({"sport": "RUNNING", "functional_threshold_power_watts": 345,
-                                                        "running_threshold_power_watts": 340})),
-                  ("get_lactate_threshold", json.dumps({"sport": None, "functional_threshold_power_watts": 345})),
-                  ("get_training_status", json.dumps({"acute_load": 612.0})),
-                  ("get_training_load_trend", json.dumps({"trend": "none"})),
-                  ("get_training_load_trend", json.dumps({"trend": [{"atl": 1.0}, 7]})),
-                  ("get_activity", json.dumps({"optimal_chronic_load_min": 3.0})),
-                  ("get_training_status", None)]
+        cases = [
+            ("get_progress_summary_between_dates", text)
+            for text in (
+                "No progress summary found for distance between 2026-11-01 and 2026-11-23.",
+                "[1, 2]",
+                "{not json",
+                json.dumps({"metric": "steps", "stats_by_activity_type": {}}),
+                json.dumps({"metric": "distance", "stats_by_activity_type": []}),
+                json.dumps({"metric": "distance", "stats_by_activity_type": {"running": 5}}),
+                json.dumps({"metric": "distance", "stats_by_activity_type": {"running": {"sum": "x"}}}),
+            )
+        ]
+        cases += [
+            ("get_lactate_threshold", json.dumps({"sport": "RUNNING", "functional_threshold_power_watts": "x"})),
+            (
+                "get_lactate_threshold",
+                json.dumps(
+                    {"sport": "RUNNING", "functional_threshold_power_watts": 345, "running_threshold_power_watts": 340}
+                ),
+            ),
+            ("get_lactate_threshold", json.dumps({"sport": None, "functional_threshold_power_watts": 345})),
+            ("get_training_status", json.dumps({"acute_load": 612.0})),
+            ("get_training_load_trend", json.dumps({"trend": "none"})),
+            ("get_training_load_trend", json.dumps({"trend": [{"atl": 1.0}, 7]})),
+            ("get_activity", json.dumps({"optimal_chronic_load_min": 3.0})),
+            ("get_training_status", None),
+        ]
         for name, text in cases:
             with self.subTest(text=text):
                 self.assertIs(add(name, text), text)
@@ -265,9 +362,9 @@ class AnswerAdditions(unittest.TestCase):
         raw = self.progress("distance")
         status = upstream_training_answer("get_training_status", TrainingClient(), date="2026-11-23")
         for mode in ERAS:
-            progress, training, failed = call_tools(server, mode, [(names[0], {"text": raw}),
-                                                                   (names[1], {"text": status}),
-                                                                   (names[1], {"text": RATE_TEXT})])
+            progress, training, failed = call_tools(
+                server, mode, [(names[0], {"text": raw}), (names[1], {"text": status}), (names[1], {"text": RATE_TEXT})]
+            )
             with self.subTest(mode=mode):
                 (text,) = [block.text for block in progress.content]
                 self.assertEqual(text, self.launch.add_to_answer(names[0], raw))
@@ -276,8 +373,9 @@ class AnswerAdditions(unittest.TestCase):
                 (text,) = [block.text for block in training.content]
                 self.assertIn('"optimal_acute_load_max": 682.5', text)
                 self.assertIsNone(training.structured_content)
-                self.assertEqual([block.text for block in failed.content],
-                                 [tool_errors.client_text(tool_errors.RATE_LIMITED)])
+                self.assertEqual(
+                    [block.text for block in failed.content], [tool_errors.client_text(tool_errors.RATE_LIMITED)]
+                )
 
 
 class OwnToolsInTheReadme(unittest.TestCase):
@@ -289,7 +387,7 @@ class OwnToolsInTheReadme(unittest.TestCase):
         with open(os.path.join(EXT, "README.md"), encoding="utf-8") as f:
             readme = f.read()
         start = readme.index("- The wrapper leaves the answers of this repository's ")
-        bullet = readme[start:readme.index("\n- Every other tool", start)]
+        bullet = readme[start : readme.index("\n- Every other tool", start)]
         count = int(re.match(r"- The wrapper leaves the answers of this repository's (\d+) own tools", bullet).group(1))
         self.assertEqual(count, len(launch.OWN_TOOLS))
         named = set(re.findall(r"`([a-z_]+)`", bullet.split("):", 1)[1].split(".", 1)[0]))

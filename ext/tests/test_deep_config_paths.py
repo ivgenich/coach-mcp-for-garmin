@@ -24,8 +24,16 @@ import feature_config
 import garmin_paths
 import tool_errors
 
-from test_launch_support import (captured_records, FULL, HAVE_UPSTREAM, load_launch, quiet, Stubs, tool_error_records,
-                                 UpstreamCase)
+from test_launch_support import (
+    captured_records,
+    FULL,
+    HAVE_UPSTREAM,
+    load_launch,
+    quiet,
+    Stubs,
+    tool_error_records,
+    UpstreamCase,
+)
 
 EXT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # ext/: the modules under test
 GRAPHQL = garmin_paths.GRAPHQL_PATH
@@ -49,49 +57,126 @@ class PathGuardFuzz(unittest.TestCase):
 
     ACCEPTED = (
         "usersummary-service/usersummary/daily/MyName",
-        "/usersummary-service/usersummary/daily/MyName",          # one leading slash: garminconnect strips it
-        "usersummary-service/usersummary/daily/My Name",          # a display name with a plain space
-        "personalrecord-service/personalrecord/prs/\xcdvar",    # a non-ASCII letter
-        "personalrecord-service/personalrecord/prs/E\u0301va",    # a combining accent
-        "personalrecord-service/personalrecord/prs/\u0430dmin",   # Cyrillic a: a letter, cannot change structure
-        "activity-service/activity/123/",                         # a trailing slash
-        "activity-service/activity/.hidden",                      # a dot that is not a segment
+        "/usersummary-service/usersummary/daily/MyName",  # one leading slash: garminconnect strips it
+        "usersummary-service/usersummary/daily/My Name",  # a display name with a plain space
+        "personalrecord-service/personalrecord/prs/\xcdvar",  # a non-ASCII letter
+        "personalrecord-service/personalrecord/prs/E\u0301va",  # a combining accent
+        "personalrecord-service/personalrecord/prs/\u0430dmin",  # Cyrillic a: a letter, cannot change structure
+        "activity-service/activity/123/",  # a trailing slash
+        "activity-service/activity/.hidden",  # a dot that is not a segment
         # garminconnect 0.3.10 and later percent-encode the display name: an escape counts as its character.
         "usersummary-service/usersummary/daily/My%20Name",
         "personalrecord-service/personalrecord/prs/%C3%8Dvar",
         "personalrecord-service/personalrecord/prs/E%CC%81va",
         "usersummary-service/usersummary/daily/a%40b%2Ec",
-        "Activity-Service/Activity/1",                            # case is Garmin's business, not structure
+        "Activity-Service/Activity/1",  # case is Garmin's business, not structure
         # ".." inside a name is no dot segment: a display name such as first..last keeps working (1.2.2)
-        "usersummary-service/usersummary/daily/first..last", "usersummary-service/usersummary/daily/first%2E%2Elast",
-        "a/..b", "a/b..", "a/b..c..d/e", "a/..b;x",
-        "a" * 20000,                                              # very long, still plain
+        "usersummary-service/usersummary/daily/first..last",
+        "usersummary-service/usersummary/daily/first%2E%2Elast",
+        "a/..b",
+        "a/b..",
+        "a/b..c..d/e",
+        "a/..b;x",
+        "a" * 20000,  # very long, still plain
     )
     REFUSED = (
-        "", ".", "..", "./a", "a/.", "a/./b", "a/..", "a/../b", "../userprofile-service/x",
+        "",
+        ".",
+        "..",
+        "./a",
+        "a/.",
+        "a/./b",
+        "a/..",
+        "a/../b",
+        "../userprofile-service/x",
         "workout-service/fbt-adaptive/x-/../../../userprofile-service/userprofile",
-        "a/...", "a/..../b",                           # a longer run of dots is no name either
+        "a/...",
+        "a/..../b",  # a longer run of dots is no name either
         # a dot segment with a path parameter or spaces: some servers cut ";..." off, or trim, before they resolve
-        "a/..;/b", "a/..;x=1/b", "a/.;/b", "a/%2e%2e;/b", "a/%2e%2e%3bx/b", "a/ ../b", "a/.. /b", "a/%20..%20/b",
-        "a/ . /b", "..;", "a/..;",
-        "a/%2e%2e/b", "a/%2E%2E/b", "a%2Fb", "a%2fb", "a/%252e%252e", "%", "a/%00",
-        "a/%2e/b", "a%23b", "a%3Fb", "a%5Cb", "a%0Ab", "a%25", "a%ff", "a%c3", "a%zz", "a%2", "a%E2%80%8Bb",
-        "a%EF%BC%8E%EF%BC%8E/b", "a%20/../b",
+        "a/..;/b",
+        "a/..;x=1/b",
+        "a/.;/b",
+        "a/%2e%2e;/b",
+        "a/%2e%2e%3bx/b",
+        "a/ ../b",
+        "a/.. /b",
+        "a/%20..%20/b",
+        "a/ . /b",
+        "..;",
+        "a/..;",
+        "a/%2e%2e/b",
+        "a/%2E%2E/b",
+        "a%2Fb",
+        "a%2fb",
+        "a/%252e%252e",
+        "%",
+        "a/%00",
+        "a/%2e/b",
+        "a%23b",
+        "a%3Fb",
+        "a%5Cb",
+        "a%0Ab",
+        "a%25",
+        "a%ff",
+        "a%c3",
+        "a%zz",
+        "a%2",
+        "a%E2%80%8Bb",
+        "a%EF%BC%8E%EF%BC%8E/b",
+        "a%20/../b",
         # A query in the path, the ones garminconnect 0.3.2 wrote itself included (0.3.10+ pass params=).
         "biometric-service/biometric/latestLactateThreshold?sport=RUNNING",
         "wellness-service/wellness/dailyEvents?calendarDate=2026-11-01",
-        "gear-service/gear/filterGear?userProfilePk=1&start=0&limit=10", "a?", "?",
-        "a//b", "//a", "a/b//", "///",
-        "a#frag", "a/#", "#",
-        "a\\b", "a\\..\\b",
-        "a?x=1", "a?sport", "a?sport=", "a?sport=x&", "a?sport=x&y=1", "a?sport=x?y", "a?sport=x=y",
-        "a?sport=x/../../b", "a?sport=" + "x" * 65, "a?Sport=x", "a?sport=x#y", "a?sport=x y",
-        "a\tb", "a\nb", "a\rb", "a\x00b", "a\x7fb", "a\x0bb", "a\x0cb",
-        "a\xa0b", "a\u2003b", "a\u3000b", "a\u2028b", "a\u2029b",           # unicode spaces and separators
-        "a\uff0e\uff0e/b", "a\u2024\u2024/b", "a\uff0fb", "a\u2215b", "a\u2044b", "a\u29f8b",   # look-alikes
-        "a\ufe52b", "a\u200bb", "a\u200eb", "a\u202eb", "a\ufeffb",          # small dot, invisibles, bidi, BOM
-        "a\U0001f600b",                                                        # an emoji is no letter
-        "a/" + "../" * 5000 + "b", "a" * 20000 + "/..",
+        "gear-service/gear/filterGear?userProfilePk=1&start=0&limit=10",
+        "a?",
+        "?",
+        "a//b",
+        "//a",
+        "a/b//",
+        "///",
+        "a#frag",
+        "a/#",
+        "#",
+        "a\\b",
+        "a\\..\\b",
+        "a?x=1",
+        "a?sport",
+        "a?sport=",
+        "a?sport=x&",
+        "a?sport=x&y=1",
+        "a?sport=x?y",
+        "a?sport=x=y",
+        "a?sport=x/../../b",
+        "a?sport=" + "x" * 65,
+        "a?Sport=x",
+        "a?sport=x#y",
+        "a?sport=x y",
+        "a\tb",
+        "a\nb",
+        "a\rb",
+        "a\x00b",
+        "a\x7fb",
+        "a\x0bb",
+        "a\x0cb",
+        "a\xa0b",
+        "a\u2003b",
+        "a\u3000b",
+        "a\u2028b",
+        "a\u2029b",  # unicode spaces and separators
+        "a\uff0e\uff0e/b",
+        "a\u2024\u2024/b",
+        "a\uff0fb",
+        "a\u2215b",
+        "a\u2044b",
+        "a\u29f8b",  # look-alikes
+        "a\ufe52b",
+        "a\u200bb",
+        "a\u200eb",
+        "a\u202eb",
+        "a\ufeffb",  # small dot, invisibles, bidi, BOM
+        "a\U0001f600b",  # an emoji is no letter
+        "a/" + "../" * 5000 + "b",
+        "a" * 20000 + "/..",
     )
 
     def test_accepted(self):
@@ -139,11 +224,40 @@ class MethodAllowlistWritesOff(unittest.TestCase):
                 self.assertTrue(garmin_paths.garmin_method_ok(verb, "activitylist-service/activities"))
 
     def test_every_other_verb_is_refused_on_every_path(self):
-        paths = ("workout-service/workout", "workout-service/workout/1", "workout-service/schedule/1",
-                 "/workout-service/workout", "activity-service/activity/1", GRAPHQL, "userprofile-service/x",
-                 "upload-service/upload", "")
-        verbs = ("POST", "post", "PUT", "put", "PATCH", "DELETE", "delete", "HEAD", "head", "OPTIONS", "TRACE",
-                 "CONNECT", "PROPFIND", "GET ", " GET", "G\u0395T", "GET\n", "", None, b"GET", 0)
+        paths = (
+            "workout-service/workout",
+            "workout-service/workout/1",
+            "workout-service/schedule/1",
+            "/workout-service/workout",
+            "activity-service/activity/1",
+            GRAPHQL,
+            "userprofile-service/x",
+            "upload-service/upload",
+            "",
+        )
+        verbs = (
+            "POST",
+            "post",
+            "PUT",
+            "put",
+            "PATCH",
+            "DELETE",
+            "delete",
+            "HEAD",
+            "head",
+            "OPTIONS",
+            "TRACE",
+            "CONNECT",
+            "PROPFIND",
+            "GET ",
+            " GET",
+            "G\u0395T",
+            "GET\n",
+            "",
+            None,
+            b"GET",
+            0,
+        )
         for verb in verbs:
             for path in paths:
                 if path == GRAPHQL and str(verb).upper() == "POST":
@@ -157,15 +271,19 @@ class MethodAllowlistWritesOff(unittest.TestCase):
         with self.assertRaises(garmin_paths.GarminMethodRefused) as cm:
             garmin_paths.check_garmin_request("POST", "workout-service/workout", {"json": {"workoutName": "x"}})
         self.assertEqual(str(cm.exception), garmin_paths.METHOD_REFUSED_TEXT)
-        self.assertNotIn("workout", str(cm.exception).split(":")[0] + "x")   # fixed text, never the path
+        self.assertNotIn("workout", str(cm.exception).split(":")[0] + "x")  # fixed text, never the path
         garmin_paths.check_garmin_request("GET", "workout-service/workout/1", {})
 
     def test_the_guarded_run_request_never_calls_garmin_for_a_refused_write(self):
         sent = []
         guarded = garmin_paths.path_guarded_run_request(lambda self, m, p, *a, **k: sent.append((m, p)) or "ok")
-        for method, path in (("POST", "workout-service/workout"), ("DELETE", "workout-service/workout/1"),
-                             ("DELETE", "workout-service/schedule/1"), ("POST", "workout-service/schedule/1"),
-                             ("PUT", "workout-service/workout/1")):
+        for method, path in (
+            ("POST", "workout-service/workout"),
+            ("DELETE", "workout-service/workout/1"),
+            ("DELETE", "workout-service/schedule/1"),
+            ("POST", "workout-service/schedule/1"),
+            ("PUT", "workout-service/workout/1"),
+        ):
             with self.subTest(method=method, path=path), self.assertRaises(garmin_paths.GarminMethodRefused):
                 guarded(object(), method, path, json={})
         self.assertEqual(sent, [])
@@ -180,33 +298,56 @@ class MethodAllowlistWritesOn(unittest.TestCase):
         writes(self, ALL_KINDS)
 
     def test_the_four_writes_pass(self):
-        for method, path in (("POST", "workout-service/workout"), ("post", "/workout-service/workout"),
-                             ("POST", "workout-service/schedule/1"), ("DELETE", "workout-service/schedule/42"),
-                             ("DELETE", "workout-service/workout/" + "9" * 19), ("delete", "workout-service/workout/7")):
+        for method, path in (
+            ("POST", "workout-service/workout"),
+            ("post", "/workout-service/workout"),
+            ("POST", "workout-service/schedule/1"),
+            ("DELETE", "workout-service/schedule/42"),
+            ("DELETE", "workout-service/workout/" + "9" * 19),
+            ("delete", "workout-service/workout/7"),
+        ):
             with self.subTest(method=method, path=path):
                 self.assertTrue(garmin_paths.garmin_method_ok(method, path, {}))
                 garmin_paths.check_garmin_request(method, path, {})
 
     def test_near_misses_are_refused(self):
         refused = (
-            ("PUT", "workout-service/workout/1"), ("PATCH", "workout-service/workout/1"),
-            ("POST", "workout-service/workout/1"), ("POST", "workout-service/workout/"),
-            ("POST", "workout-service/workouts"), ("POST", "Workout-Service/Workout"),
-            ("POST", "workout-service/workout?x=1"), ("POST", "workout-service/workout#x"),
-            ("POST", "workout-service/workout\n"), ("POST", " workout-service/workout"),
-            ("POST", "workout-service/workout/../workout"), ("POST", "workout-service//workout"),
-            ("DELETE", "workout-service/workout"), ("DELETE", "workout-service/workout/0"),
-            ("DELETE", "workout-service/workout/01"), ("DELETE", "workout-service/workout/-1"),
-            ("DELETE", "workout-service/workout/+1"), ("DELETE", "workout-service/workout/1.0"),
-            ("DELETE", "workout-service/workout/" + "9" * 20), ("DELETE", "workout-service/workout/\uff11"),
-            ("DELETE", "workout-service/workout/\u0661"), ("DELETE", "workout-service/workout/1/"),
-            ("DELETE", "workout-service/workout/1/x"), ("DELETE", "workout-service/workout/1?x=1"),
-            ("DELETE", "workout-service/schedule"), ("DELETE", "workout-service/schedule/0"),
-            ("POST", "workout-service/schedule"), ("POST", "workout-service/schedule/1/2"),
-            ("DELETE", "userprofile-service/userprofile/1"), ("DELETE", "activity-service/activity/1"),
-            ("POST", "upload-service/upload"), ("POST", "activity-service/activity"),
-            ("HEAD", "workout-service/workout"), ("OPTIONS", "workout-service/workout"),
-            ("DELETE", "workout-service/fbt-adaptive/1"), ("POST", "trainingplan-service/trainingplan"),
+            ("PUT", "workout-service/workout/1"),
+            ("PATCH", "workout-service/workout/1"),
+            ("POST", "workout-service/workout/1"),
+            ("POST", "workout-service/workout/"),
+            ("POST", "workout-service/workouts"),
+            ("POST", "Workout-Service/Workout"),
+            ("POST", "workout-service/workout?x=1"),
+            ("POST", "workout-service/workout#x"),
+            ("POST", "workout-service/workout\n"),
+            ("POST", " workout-service/workout"),
+            ("POST", "workout-service/workout/../workout"),
+            ("POST", "workout-service//workout"),
+            ("DELETE", "workout-service/workout"),
+            ("DELETE", "workout-service/workout/0"),
+            ("DELETE", "workout-service/workout/01"),
+            ("DELETE", "workout-service/workout/-1"),
+            ("DELETE", "workout-service/workout/+1"),
+            ("DELETE", "workout-service/workout/1.0"),
+            ("DELETE", "workout-service/workout/" + "9" * 20),
+            ("DELETE", "workout-service/workout/\uff11"),
+            ("DELETE", "workout-service/workout/\u0661"),
+            ("DELETE", "workout-service/workout/1/"),
+            ("DELETE", "workout-service/workout/1/x"),
+            ("DELETE", "workout-service/workout/1?x=1"),
+            ("DELETE", "workout-service/schedule"),
+            ("DELETE", "workout-service/schedule/0"),
+            ("POST", "workout-service/schedule"),
+            ("POST", "workout-service/schedule/1/2"),
+            ("DELETE", "userprofile-service/userprofile/1"),
+            ("DELETE", "activity-service/activity/1"),
+            ("POST", "upload-service/upload"),
+            ("POST", "activity-service/activity"),
+            ("HEAD", "workout-service/workout"),
+            ("OPTIONS", "workout-service/workout"),
+            ("DELETE", "workout-service/fbt-adaptive/1"),
+            ("POST", "trainingplan-service/trainingplan"),
         )
         for method, path in refused:
             with self.subTest(method=method, path=repr(path)):
@@ -215,9 +356,12 @@ class MethodAllowlistWritesOn(unittest.TestCase):
                     garmin_paths.check_garmin_request(method, path, {})
 
     def test_each_kind_admits_only_its_own_shape(self):
-        shapes = {"create": ("POST", "workout-service/workout"), "schedule": ("POST", "workout-service/schedule/1"),
-                  "unschedule": ("DELETE", "workout-service/schedule/1"),
-                  "delete": ("DELETE", "workout-service/workout/1")}
+        shapes = {
+            "create": ("POST", "workout-service/workout"),
+            "schedule": ("POST", "workout-service/schedule/1"),
+            "unschedule": ("DELETE", "workout-service/schedule/1"),
+            "delete": ("DELETE", "workout-service/workout/1"),
+        }
         for kind in shapes:
             garmin_paths.allow_plan_writes({kind})
             for other, (method, path) in shapes.items():
@@ -247,24 +391,54 @@ class GraphQLReadCheck(unittest.TestCase):
     never widen what the gateway admits."""
 
     READS = (
-        "query { a }", "query{a}", "  \n\t query { a }", "query Q { a }", "query ($d: String) { a(d: $d) }",
-        'query { a(s: "mutation { b }") }', 'query { a(s: "subscription") }',
-        'query { a(s: """mutation { b }""") }', 'query { a(s: """x \\""" mutation""") }',
-        "query { a } # mutation { b }", "query { a } # subscription\n", "# mutation\nquery { a }",
+        "query { a }",
+        "query{a}",
+        "  \n\t query { a }",
+        "query Q { a }",
+        "query ($d: String) { a(d: $d) }",
+        'query { a(s: "mutation { b }") }',
+        'query { a(s: "subscription") }',
+        'query { a(s: """mutation { b }""") }',
+        'query { a(s: """x \\""" mutation""") }',
+        "query { a } # mutation { b }",
+        "query { a } # subscription\n",
+        "# mutation\nquery { a }",
         "query { mutations mutationCount is_mutation subscriptionId }",
-        'query { a(s: "\\"mutation\\"") }', 'query { a(s: "#") } # "',
-        "query { a }\n" + "# x\n" * 1000, "query {" + " a" * 100000 + " }",
+        'query { a(s: "\\"mutation\\"") }',
+        'query { a(s: "#") } # "',
+        "query { a }\n" + "# x\n" * 1000,
+        "query {" + " a" * 100000 + " }",
     )
     WRITES_OR_JUNK = (
-        "mutation { b }", " mutation{b}", "query { a } mutation { b }", "query { a }\nmutation { b }",
-        "query{a}\nsubscription{b}", "subscription { b }", 'query { a(s: "x") } mutation { b }',
-        'query { a(s: "\\"") } mutation { b }', 'query { a(s: "\\\\") } mutation { b }',
-        'query { a(s: "unterminated mutation { b }', 'query { a(s: """unterminated mutation { b }',
-        'query { a(s: "x\nmutation { b }") }', 'query { a } # x "\nmutation { b } "',
-        'query { a } # """\nmutation { b } """', 'query { a(s: "\\"\\"\\"") } mutation { b }',
-        'query{a}"""x"""mutation{b}', "query { a }\u2028mutation { b }", "query{a},mutation{b}",
-        "{ a }", "QUERY { a }", "Query { a }", "\ufeffquery { a }", ",query { a }", "", "   ", "q",
-        "# query\nmutation { b }", "#\nmutation{b}", 'mutation { b } # query',
+        "mutation { b }",
+        " mutation{b}",
+        "query { a } mutation { b }",
+        "query { a }\nmutation { b }",
+        "query{a}\nsubscription{b}",
+        "subscription { b }",
+        'query { a(s: "x") } mutation { b }',
+        'query { a(s: "\\"") } mutation { b }',
+        'query { a(s: "\\\\") } mutation { b }',
+        'query { a(s: "unterminated mutation { b }',
+        'query { a(s: """unterminated mutation { b }',
+        'query { a(s: "x\nmutation { b }") }',
+        'query { a } # x "\nmutation { b } "',
+        'query { a } # """\nmutation { b } """',
+        'query { a(s: "\\"\\"\\"") } mutation { b }',
+        'query{a}"""x"""mutation{b}',
+        "query { a }\u2028mutation { b }",
+        "query{a},mutation{b}",
+        "{ a }",
+        "QUERY { a }",
+        "Query { a }",
+        "\ufeffquery { a }",
+        ",query { a }",
+        "",
+        "   ",
+        "q",
+        "# query\nmutation { b }",
+        "#\nmutation{b}",
+        "mutation { b } # query",
     )
 
     def check(self, body, kwargs=None):
@@ -282,37 +456,66 @@ class GraphQLReadCheck(unittest.TestCase):
 
     def test_body_shape(self):
         refused = (
-            {}, {"json": None}, {"json": "query { a }"}, {"json": b'{"query":"query{a}"}'},
-            {"json": [{"query": "query { a }"}]}, {"json": [{"query": "query { a }"}, {"query": "mutation { b }"}]},
-            {"json": {"query": None}}, {"json": {"query": 1}}, {"json": {"query": ["query { a }"]}},
-            {"json": {}}, {"json": {"variables": {}}},
-            gql("query { a }", operationName="Q"), gql("query Q { a } mutation M { b }", operationName="Q"),
-            gql("query { a }", operationName=0), gql("query { a }", operationName=[]),
-            gql("query { a }", extensions={"persistedQuery": {"sha256Hash": "x"}}), gql("query { a }", id="1"),
-            gql("query { a }", Query="mutation { b }"), {"data": '{"query": "query { a }"}'},
+            {},
+            {"json": None},
+            {"json": "query { a }"},
+            {"json": b'{"query":"query{a}"}'},
+            {"json": [{"query": "query { a }"}]},
+            {"json": [{"query": "query { a }"}, {"query": "mutation { b }"}]},
+            {"json": {"query": None}},
+            {"json": {"query": 1}},
+            {"json": {"query": ["query { a }"]}},
+            {"json": {}},
+            {"json": {"variables": {}}},
+            gql("query { a }", operationName="Q"),
+            gql("query Q { a } mutation M { b }", operationName="Q"),
+            gql("query { a }", operationName=0),
+            gql("query { a }", operationName=[]),
+            gql("query { a }", extensions={"persistedQuery": {"sha256Hash": "x"}}),
+            gql("query { a }", id="1"),
+            gql("query { a }", Query="mutation { b }"),
+            {"data": '{"query": "query { a }"}'},
             {"files": {"f": b"x"}},
         )
         for kwargs in refused:
             with self.subTest(kwargs=repr(kwargs)[:80]):
                 self.assertFalse(garmin_paths.garmin_method_ok("POST", GRAPHQL, kwargs))
-        for kwargs in (gql("query { a }", operationName=None), gql("query { a }", operationName=""),
-                       gql("query ($x: Int) { a(x: $x) }", variables={"x": "mutation { b }"})):
+        for kwargs in (
+            gql("query { a }", operationName=None),
+            gql("query { a }", operationName=""),
+            gql("query ($x: Int) { a(x: $x) }", variables={"x": "mutation { b }"}),
+        ):
             with self.subTest(kwargs=repr(kwargs)[:80]):
                 self.assertTrue(garmin_paths.garmin_method_ok("POST", GRAPHQL, kwargs))
         self.assertFalse(garmin_paths.garmin_method_ok("POST", GRAPHQL, None))
 
     def test_other_verbs_and_paths_to_the_gateway(self):
-        for method, path in (("PUT", GRAPHQL), ("DELETE", GRAPHQL), ("PATCH", GRAPHQL),
-                             ("POST", GRAPHQL + "/"), ("POST", "graphql-gateway/graphql?x=1"),
-                             ("POST", "Graphql-Gateway/graphql"), ("POST", "graphql-gateway/graphql/x"),
-                             ("POST", "graphql-gateway"), ("POST", "web-gateway/graphql")):
+        for method, path in (
+            ("PUT", GRAPHQL),
+            ("DELETE", GRAPHQL),
+            ("PATCH", GRAPHQL),
+            ("POST", GRAPHQL + "/"),
+            ("POST", "graphql-gateway/graphql?x=1"),
+            ("POST", "Graphql-Gateway/graphql"),
+            ("POST", "graphql-gateway/graphql/x"),
+            ("POST", "graphql-gateway"),
+            ("POST", "web-gateway/graphql"),
+        ):
             with self.subTest(method=method, path=path):
                 self.assertFalse(garmin_paths.garmin_method_ok(method, path, gql("query { a }")))
         self.assertTrue(garmin_paths.garmin_method_ok("post", "/" + GRAPHQL, gql("query { a }")))
 
     def test_hostile_bodies_are_fast(self):
-        bodies = ['"""' + "\\" * 50000, '"' + "\\" * 50000, '"""' + '""' * 50000, "#" * 100000,
-                  '"""' + '\\"""' * 20000, '"' * 100000, "query{a}" + '"a' * 50000, "query{" + "{" * 100000]
+        bodies = [
+            '"""' + "\\" * 50000,
+            '"' + "\\" * 50000,
+            '"""' + '""' * 50000,
+            "#" * 100000,
+            '"""' + '\\"""' * 20000,
+            '"' * 100000,
+            "query{a}" + '"a' * 50000,
+            "query{" + "{" * 100000,
+        ]
         started = time.monotonic()
         for body in bodies:
             garmin_paths.graphql_read_ok({"query": body})
@@ -325,8 +528,11 @@ class GraphQLReadCheck(unittest.TestCase):
         self.assertFalse(self.check("# x\rmutation { b }\nquery { a }"))
 
     def test_a_read_json_cannot_ride_with_a_data_body(self):
-        self.assertFalse(garmin_paths.garmin_method_ok(
-            "POST", GRAPHQL, {"json": {"query": "query { a }"}, "data": '{"query": "mutation { b }"}'}))
+        self.assertFalse(
+            garmin_paths.garmin_method_ok(
+                "POST", GRAPHQL, {"json": {"query": "query { a }"}, "data": '{"query": "mutation { b }"}'}
+            )
+        )
 
 
 @unittest.skipUnless(HAVE_REQUESTS, "needs requests")
@@ -337,8 +543,12 @@ class WhatRequestsSends(unittest.TestCase):
     def test_data_wins_over_json(self):
         import requests
 
-        prepared = requests.Request("POST", "https://connectapi.garmin.com/" + GRAPHQL,
-                                    json={"query": "query { a }"}, data='{"query": "mutation { b }"}').prepare()
+        prepared = requests.Request(
+            "POST",
+            "https://connectapi.garmin.com/" + GRAPHQL,
+            json={"query": "query { a }"},
+            data='{"query": "mutation { b }"}',
+        ).prepare()
         body = prepared.body if isinstance(prepared.body, str) else prepared.body.decode()
         self.assertIn("mutation", body)
         self.assertNotIn("query { a }", body)
@@ -350,8 +560,16 @@ class WorkerNeverWrites(unittest.TestCase):
     error."""
 
     def test_no_worker_module_admits_writes(self):
-        for name in ("worker.py", "worker_garmin.py", "enqueue.py", "history_jobs.py", "jobqueue.py",
-                     "history_store.py", "history_extract.py", "feature_startup.py"):
+        for name in (
+            "worker.py",
+            "worker_garmin.py",
+            "enqueue.py",
+            "history_jobs.py",
+            "jobqueue.py",
+            "history_store.py",
+            "history_extract.py",
+            "feature_startup.py",
+        ):
             with self.subTest(module=name), open(os.path.join(EXT, name), encoding="utf-8") as f:
                 self.assertNotIn("allow_plan_writes", f.read())
 
@@ -360,9 +578,14 @@ class WorkerNeverWrites(unittest.TestCase):
         import secrets
 
         writes(self, ())
-        env = {**FULL, "ROLE": "worker", "HISTORY_SEARCH": "on", "REPORT_TZ": "UTC",
-               "DATABASE_URL": "postgresql://u:TEST-ONLY@db.example.internal/x",
-               "HISTORY_TOKEN_KEY": base64.urlsafe_b64encode(secrets.token_bytes(32)).decode()}
+        env = {
+            **FULL,
+            "ROLE": "worker",
+            "HISTORY_SEARCH": "on",
+            "REPORT_TZ": "UTC",
+            "DATABASE_URL": "postgresql://u:TEST-ONLY@db.example.internal/x",
+            "HISTORY_TOKEN_KEY": base64.urlsafe_b64encode(secrets.token_bytes(32)).decode(),
+        }
         for role in ("worker", "enqueue"):
             launch = load_launch(self, Stubs().modules)
             seen = []
@@ -371,8 +594,12 @@ class WorkerNeverWrites(unittest.TestCase):
                 seen.append((features.role, garmin_paths.allowed_write_kinds(), features.plan_writes))
                 return 0
 
-            with self.subTest(role=role), mock.patch.dict(os.environ, {**env, "ROLE": role}, clear=True), \
-                    mock.patch.object(launch, "_run_role", run_role), self.assertRaises(SystemExit) as cm:
+            with (
+                self.subTest(role=role),
+                mock.patch.dict(os.environ, {**env, "ROLE": role}, clear=True),
+                mock.patch.object(launch, "_run_role", run_role),
+                self.assertRaises(SystemExit) as cm,
+            ):
                 launch.main([])
             self.assertEqual(cm.exception.code, 0)
             self.assertEqual(seen, [(role, frozenset(), False)])
@@ -381,10 +608,13 @@ class WorkerNeverWrites(unittest.TestCase):
             for extra in ({"PLAN_WRITES": "on"}, {"PLAN_TOOLS": "on", "PLAN_WRITES": "on"}, {"PLAN_TOOLS": "on"}):
                 launch = load_launch(self, Stubs().modules)
                 ran = mock.Mock(return_value=0)
-                with self.subTest(role=role, extra=sorted(extra)), \
-                        mock.patch.dict(os.environ, {**env, "ROLE": role, **extra}, clear=True), \
-                        mock.patch.object(launch, "_run_role", ran), mock.patch("sys.stderr"), \
-                        self.assertRaises(SystemExit) as cm:
+                with (
+                    self.subTest(role=role, extra=sorted(extra)),
+                    mock.patch.dict(os.environ, {**env, "ROLE": role, **extra}, clear=True),
+                    mock.patch.object(launch, "_run_role", ran),
+                    mock.patch("sys.stderr"),
+                    self.assertRaises(SystemExit) as cm,
+                ):
                     launch.main([])
                 self.assertEqual(cm.exception.code, 1)
                 ran.assert_not_called()
@@ -404,89 +634,255 @@ TOKEN_BODY = "A" * 10 + "z" * 10 + "0123456789" + "-_"
 assert len(TOKEN_BODY) == 32
 CHANGE = "c" + "0123456789abcdef"
 # Hostile values every string argument refuses, whatever its rule.
-HOSTILE = ("' OR 1=1 --", "1; DROP TABLE plans; --", "\x00", "a\x00", "x" * 100000, "\u202e", "../", "%2e%2e",
-           "${jndi:ldap://x}", "<script>", "\n", " ", "\t", "\ufeff", None, [], {}, 1.5, object())
+HOSTILE = (
+    "' OR 1=1 --",
+    "1; DROP TABLE plans; --",
+    "\x00",
+    "a\x00",
+    "x" * 100000,
+    "\u202e",
+    "../",
+    "%2e%2e",
+    "${jndi:ldap://x}",
+    "<script>",
+    "\n",
+    " ",
+    "\t",
+    "\ufeff",
+    None,
+    [],
+    {},
+    1.5,
+    object(),
+)
 
 # tool -> argument -> (accepted values, refused values). Every argument of ARGUMENT_CHECKS must have a row here.
 CASES = {
-    "date": (("2026-11-01", "2024-02-29", "0001-01-01", "9999-12-31"),
-             ("2026-02-29", "2026-02-30", "2026-13-01", "2026-00-10", "2026-11-00", "0000-01-01", "20261101",
-              "2026-11-01T00:00", "2026-11-01 ", " 2026-11-01", "2026-11-01\n", "2026-1-01", "26-11-01",
-              "\uff12\uff10\uff12\uff16-11-01", "\u0662\u0660\u0662\u0666-11-01", "2026/11/01", "2026-11-01/x",
-              "2026-11-01?x", "2026-11-01#x", "", 20261101, True)),
-    "plan_id": (("", HEX32), (HEX32.upper(), HEX32[:31], HEX32 + "0", "g" * 32, HEX32[:31] + "\n", " " + HEX32[:31],
-                             "0x" + HEX32[:30], 1, 0, False, HEX32[:31] + "\u0430")),
-    "course_id": (("", "0", "1", "123456789012345", 0, 1, 10 ** 15 - 1),
-                  ("00", "01", "-1", "+1", "1.0", "1e3", "1234567890123456", "0x1f", " 1", "1 ", "\uff11", "\u0661",
-                   10 ** 15, -1, True, False, 1.0, "1/../../x")),
-    "accept_changes": (("", CHANGE, CHANGE + "," + CHANGE, CHANGE + ";" + CHANGE, " " + CHANGE + " , " + CHANGE,
-                        ",".join([CHANGE] * 20)),
-                       (",", " , ", ";", "c" + "0" * 15, "c" + "0" * 17, "C" + "0" * 16, "c" + "G" * 16,
-                        "c" + "A" * 16, ",".join([CHANGE] * 21), CHANGE + ",x", CHANGE + "\x00", 1)),
-    "change_ids": ((CHANGE, CHANGE + "," + CHANGE, ",".join([CHANGE] * 20)),
-                   ("", " ", ",", ",".join([CHANGE] * 21), "c" + "0" * 15, CHANGE.upper(), 1)),
-    "commit_token": (("ct1." + TOKEN_BODY,),
-                     ("xt1." + TOKEN_BODY, "at1." + TOKEN_BODY, "CT1." + TOKEN_BODY, "ct2." + TOKEN_BODY,
-                      "ct1." + TOKEN_BODY[:31], "ct1." + TOKEN_BODY + "A", "ct1." + TOKEN_BODY[:31] + "=",
-                      "ct1." + TOKEN_BODY[:31] + "\n", "ct1" + TOKEN_BODY, "ct1." + TOKEN_BODY[:31] + "\u0430", "")),
-    "cancel_token": (("", "xt1." + TOKEN_BODY),
-                     ("ct1." + TOKEN_BODY, "at1." + TOKEN_BODY, "xt1." + TOKEN_BODY[:31], "xt1." + TOKEN_BODY + "x",
-                      "xt1." + TOKEN_BODY[:31] + "+", "XT1." + TOKEN_BODY)),
-    "apply_token": (("at1." + TOKEN_BODY,),
-                    ("", "ct1." + TOKEN_BODY, "xt1." + TOKEN_BODY, "at1." + TOKEN_BODY[:31], "at1." + TOKEN_BODY[:31] + ".")),
-    "workout_key": (("20261206-run", "20270305-race", "20270205-b", "20261130-run"),
-                    ("w03-long", "2026126-run", "202612060-run", "20261206-", "20261206-long", "20261206-RUN",
-                     "20261206_run", "20261206-ru n", "20261206-run\n", "20261206-run~0123abcd", "", "x0261206-run",
-                     "2026-12-06-run", 20261206)),
-    "rpe": ((1, 5, 10), (0, 11, -1, True, False, 5.0, "5", None, 10 ** 30)),
+    "date": (
+        ("2026-11-01", "2024-02-29", "0001-01-01", "9999-12-31"),
+        (
+            "2026-02-29",
+            "2026-02-30",
+            "2026-13-01",
+            "2026-00-10",
+            "2026-11-00",
+            "0000-01-01",
+            "20261101",
+            "2026-11-01T00:00",
+            "2026-11-01 ",
+            " 2026-11-01",
+            "2026-11-01\n",
+            "2026-1-01",
+            "26-11-01",
+            "\uff12\uff10\uff12\uff16-11-01",
+            "\u0662\u0660\u0662\u0666-11-01",
+            "2026/11/01",
+            "2026-11-01/x",
+            "2026-11-01?x",
+            "2026-11-01#x",
+            "",
+            20261101,
+            True,
+        ),
+    ),
+    "plan_id": (
+        ("", HEX32),
+        (
+            HEX32.upper(),
+            HEX32[:31],
+            HEX32 + "0",
+            "g" * 32,
+            HEX32[:31] + "\n",
+            " " + HEX32[:31],
+            "0x" + HEX32[:30],
+            1,
+            0,
+            False,
+            HEX32[:31] + "\u0430",
+        ),
+    ),
+    "course_id": (
+        ("", "0", "1", "123456789012345", 0, 1, 10**15 - 1),
+        (
+            "00",
+            "01",
+            "-1",
+            "+1",
+            "1.0",
+            "1e3",
+            "1234567890123456",
+            "0x1f",
+            " 1",
+            "1 ",
+            "\uff11",
+            "\u0661",
+            10**15,
+            -1,
+            True,
+            False,
+            1.0,
+            "1/../../x",
+        ),
+    ),
+    "accept_changes": (
+        (
+            "",
+            CHANGE,
+            CHANGE + "," + CHANGE,
+            CHANGE + ";" + CHANGE,
+            " " + CHANGE + " , " + CHANGE,
+            ",".join([CHANGE] * 20),
+        ),
+        (
+            ",",
+            " , ",
+            ";",
+            "c" + "0" * 15,
+            "c" + "0" * 17,
+            "C" + "0" * 16,
+            "c" + "G" * 16,
+            "c" + "A" * 16,
+            ",".join([CHANGE] * 21),
+            CHANGE + ",x",
+            CHANGE + "\x00",
+            1,
+        ),
+    ),
+    "change_ids": (
+        (CHANGE, CHANGE + "," + CHANGE, ",".join([CHANGE] * 20)),
+        ("", " ", ",", ",".join([CHANGE] * 21), "c" + "0" * 15, CHANGE.upper(), 1),
+    ),
+    "commit_token": (
+        ("ct1." + TOKEN_BODY,),
+        (
+            "xt1." + TOKEN_BODY,
+            "at1." + TOKEN_BODY,
+            "CT1." + TOKEN_BODY,
+            "ct2." + TOKEN_BODY,
+            "ct1." + TOKEN_BODY[:31],
+            "ct1." + TOKEN_BODY + "A",
+            "ct1." + TOKEN_BODY[:31] + "=",
+            "ct1." + TOKEN_BODY[:31] + "\n",
+            "ct1" + TOKEN_BODY,
+            "ct1." + TOKEN_BODY[:31] + "\u0430",
+            "",
+        ),
+    ),
+    "cancel_token": (
+        ("", "xt1." + TOKEN_BODY),
+        (
+            "ct1." + TOKEN_BODY,
+            "at1." + TOKEN_BODY,
+            "xt1." + TOKEN_BODY[:31],
+            "xt1." + TOKEN_BODY + "x",
+            "xt1." + TOKEN_BODY[:31] + "+",
+            "XT1." + TOKEN_BODY,
+        ),
+    ),
+    "apply_token": (
+        ("at1." + TOKEN_BODY,),
+        ("", "ct1." + TOKEN_BODY, "xt1." + TOKEN_BODY, "at1." + TOKEN_BODY[:31], "at1." + TOKEN_BODY[:31] + "."),
+    ),
+    "workout_key": (
+        ("20261206-run", "20270305-race", "20270205-b", "20261130-run"),
+        (
+            "w03-long",
+            "2026126-run",
+            "202612060-run",
+            "20261206-",
+            "20261206-long",
+            "20261206-RUN",
+            "20261206_run",
+            "20261206-ru n",
+            "20261206-run\n",
+            "20261206-run~0123abcd",
+            "",
+            "x0261206-run",
+            "2026-12-06-run",
+            20261206,
+        ),
+    ),
+    "rpe": ((1, 5, 10), (0, 11, -1, True, False, 5.0, "5", None, 10**30)),
     "pain": ((0, 5, 10), (-1, 11, True, 0.0, "0", None)),
-    "pain_location": (("", "none", "knee", "lower_back", "other"),
-                      ("Knee", "knee ", " knee", "lower back", "lower-back", "kne", "forearm", "\u043a", 1, None)),
+    "pain_location": (
+        ("", "none", "knee", "lower_back", "other"),
+        ("Knee", "knee ", " knee", "lower back", "lower-back", "kne", "forearm", "\u043a", 1, None),
+    ),
     "sharp": ((True, False), (0, 1, "true", "false", None, "")),
     "week_start": (("", "2026-11-02"), ("2026-02-30", "2026-11-02T00:00", "x", 0)),
-    "version": ((0, 1, 7, 1_000_000), (-1, 1_000_001, True, False, 1.0, "1", None, 10 ** 30)),
+    "version": ((0, 1, 7, 1_000_000), (-1, 1_000_001, True, False, 1.0, "1", None, 10**30)),
     "action": (("", "start", "stop"), ("Start", "STOP", " start", "start ", "go", "cancel", 1, None, True)),
-    "overrides": (("", "[]", '[{"kind": "cap_long", "date": "2027-01-15", "km": 15.5}]',
-                   '[{"kind": "cap_long", "key": "20270115-run", "km": 15}]',
-                   '[{"kind": "rest", "date": "2026-12-01"}, {"kind": "long_run_day", "week_start": "2026-12-07", '
-                   '"weekday": "sat"}, {"kind": "swap", "date": "2026-12-01", "date_b": "2026-12-02"}]',
-                   '[{"kind": "cap_week_km", "week_start": "2026-12-07", "km": 0}]',
-                   '[{"kind": "easy", "key": "20261216-run"}]', json.dumps([{"kind": "rest", "date": "2026-12-01"}] * 20),
-                   # 1.2 (app test 6.1): the v4 fields of a ride's or a swim's edit pass here too
-                   '[{"kind": "cap_long", "date": "2027-01-16", "minutes": 120}]',
-                   '[{"kind": "cap_long", "date": "2027-01-16", "minutes": 120, "sport": "bike"}]',
-                   '[{"kind": "cap_long", "key": "20270116-bike", "km": 40, "sport": "bike"}]',
-                   '[{"kind": "cap_long", "date": "2027-01-17", "m": 2500, "sport": "swim"}]',
-                   '[{"kind": "rest", "date": "2026-12-01", "sport": "run"}]'),
-                  ("{}", '{"kind": "rest"}', "[1]", '[{"kind": "grow"}]', '[{"kind": "rest", "extra": 1}]',
-                   '[{"kind": "cap_long", "date": "2027-01-16", "minutes": 1001}]',
-                   '[{"kind": "cap_long", "date": "2027-01-16", "m": -1}]',
-                   '[{"kind": "cap_long", "date": "2027-01-16", "minutes": "120"}]',
-                   '[{"kind": "rest", "date": "2026-12-01", "sport": "row"}]',
-                   # release review T4: a kind or sport that is a list or an object raised TypeError (unhashable)
-                   '[{"kind": "rest", "date": "2027-01-09", "sport": ["bike"]}]',
-                   '[{"kind": "rest", "date": "2027-01-09", "sport": {"bike": 1}}]',
-                   '[{"kind": ["rest"], "date": "2027-01-09"}]', '[{"kind": {"rest": 1}, "date": "2027-01-09"}]',
-                   '[{"kind": "cap_long", "date": "2027-01-15"}]', '[{"kind": "cap_long", "km": 15}]',
-                   '[{"kind": "cap_long", "date": "2027-02-30", "km": 15}]',
-                   '[{"kind": "cap_long", "date": "2027-01-15", "km": "15"}]',
-                   '[{"kind": "cap_long", "date": "2027-01-15", "km": true}]',
-                   '[{"kind": "cap_long", "date": "2027-01-15", "km": 301}]',
-                   '[{"kind": "cap_long", "date": "2027-01-15", "km": -1}]',
-                   '[{"kind": "cap_long", "date": "2027-01-15", "km": NaN}]',
-                   '[{"kind": "easy", "key": "../x"}]', '[{"kind": "easy", "key": "W03-Q1"}]',
-                   '[{"kind": "long_run_day", "week_start": "2026-12-07", "weekday": "funday"}]',
-                   # 1.2.2: a real weekday name, not any word that starts like one (plan_tools' parser)
-                   '[{"kind": "long_run_day", "week_start": "2026-12-07", "weekday": "sunny"}]',
-                   '[{"kind": "long_run_day", "week_start": "2026-12-07", "weekday": "monthly"}]',
-                   '[{"kind": "long_run_day", "week_start": "2026-12-07", "weekday": "tuesdays"}]',
-                   '[{"kind": "long_run_day", "week_start": "2026-12-07", "weekday": "su"}]',
-                   '[{"kind": "long_run_day", "week_start": "2026-12-07", "weekday": 5}]',
-                   json.dumps([{"kind": "rest", "date": "2026-12-01"}] * 21), "[" * 5000, 1, b"[]")),
+    "overrides": (
+        (
+            "",
+            "[]",
+            '[{"kind": "cap_long", "date": "2027-01-15", "km": 15.5}]',
+            '[{"kind": "cap_long", "key": "20270115-run", "km": 15}]',
+            '[{"kind": "rest", "date": "2026-12-01"}, {"kind": "long_run_day", "week_start": "2026-12-07", '
+            '"weekday": "sat"}, {"kind": "swap", "date": "2026-12-01", "date_b": "2026-12-02"}]',
+            '[{"kind": "cap_week_km", "week_start": "2026-12-07", "km": 0}]',
+            '[{"kind": "easy", "key": "20261216-run"}]',
+            json.dumps([{"kind": "rest", "date": "2026-12-01"}] * 20),
+            # 1.2 (app test 6.1): the v4 fields of a ride's or a swim's edit pass here too
+            '[{"kind": "cap_long", "date": "2027-01-16", "minutes": 120}]',
+            '[{"kind": "cap_long", "date": "2027-01-16", "minutes": 120, "sport": "bike"}]',
+            '[{"kind": "cap_long", "key": "20270116-bike", "km": 40, "sport": "bike"}]',
+            '[{"kind": "cap_long", "date": "2027-01-17", "m": 2500, "sport": "swim"}]',
+            '[{"kind": "rest", "date": "2026-12-01", "sport": "run"}]',
+        ),
+        (
+            "{}",
+            '{"kind": "rest"}',
+            "[1]",
+            '[{"kind": "grow"}]',
+            '[{"kind": "rest", "extra": 1}]',
+            '[{"kind": "cap_long", "date": "2027-01-16", "minutes": 1001}]',
+            '[{"kind": "cap_long", "date": "2027-01-16", "m": -1}]',
+            '[{"kind": "cap_long", "date": "2027-01-16", "minutes": "120"}]',
+            '[{"kind": "rest", "date": "2026-12-01", "sport": "row"}]',
+            # release review T4: a kind or sport that is a list or an object raised TypeError (unhashable)
+            '[{"kind": "rest", "date": "2027-01-09", "sport": ["bike"]}]',
+            '[{"kind": "rest", "date": "2027-01-09", "sport": {"bike": 1}}]',
+            '[{"kind": ["rest"], "date": "2027-01-09"}]',
+            '[{"kind": {"rest": 1}, "date": "2027-01-09"}]',
+            '[{"kind": "cap_long", "date": "2027-01-15"}]',
+            '[{"kind": "cap_long", "km": 15}]',
+            '[{"kind": "cap_long", "date": "2027-02-30", "km": 15}]',
+            '[{"kind": "cap_long", "date": "2027-01-15", "km": "15"}]',
+            '[{"kind": "cap_long", "date": "2027-01-15", "km": true}]',
+            '[{"kind": "cap_long", "date": "2027-01-15", "km": 301}]',
+            '[{"kind": "cap_long", "date": "2027-01-15", "km": -1}]',
+            '[{"kind": "cap_long", "date": "2027-01-15", "km": NaN}]',
+            '[{"kind": "easy", "key": "../x"}]',
+            '[{"kind": "easy", "key": "W03-Q1"}]',
+            '[{"kind": "long_run_day", "week_start": "2026-12-07", "weekday": "funday"}]',
+            # 1.2.2: a real weekday name, not any word that starts like one (plan_tools' parser)
+            '[{"kind": "long_run_day", "week_start": "2026-12-07", "weekday": "sunny"}]',
+            '[{"kind": "long_run_day", "week_start": "2026-12-07", "weekday": "monthly"}]',
+            '[{"kind": "long_run_day", "week_start": "2026-12-07", "weekday": "tuesdays"}]',
+            '[{"kind": "long_run_day", "week_start": "2026-12-07", "weekday": "su"}]',
+            '[{"kind": "long_run_day", "week_start": "2026-12-07", "weekday": 5}]',
+            json.dumps([{"kind": "rest", "date": "2026-12-01"}] * 21),
+            "[" * 5000,
+            1,
+            b"[]",
+        ),
+    ),
 }
 COLUMN = {"race_date": "date", "start_date": "date", "end_date": "date"}
-PLAN_TOOL_NAMES = frozenset({"plan_assess", "plan_preview", "plan_get", "log_feedback", "plan_commit", "plan_cancel",
-                             "plan_review_week", "plan_apply_changes", "plan_activate"})
+PLAN_TOOL_NAMES = frozenset(
+    {
+        "plan_assess",
+        "plan_preview",
+        "plan_get",
+        "log_feedback",
+        "plan_commit",
+        "plan_cancel",
+        "plan_review_week",
+        "plan_apply_changes",
+        "plan_activate",
+    }
+)
 
 
 def cases_for(argument):
@@ -505,7 +901,7 @@ class ArgumentChecks(unittest.TestCase):
 
     def test_every_plan_tool_has_a_row(self):
         launch = load_launch(self, Stubs().modules)
-        plan_tools = (launch.PLAN_READ_TOOLS | launch.PLAN_REVIEW_TOOLS | launch.OWN_WRITE_TOOLS)
+        plan_tools = launch.PLAN_READ_TOOLS | launch.PLAN_REVIEW_TOOLS | launch.OWN_WRITE_TOOLS
         self.assertEqual(plan_tools, PLAN_TOOL_NAMES)
         for tool in plan_tools:
             with self.subTest(tool=tool):
@@ -522,11 +918,14 @@ class ArgumentChecks(unittest.TestCase):
                         self.assertTrue(check(value))
                         self.assertIsNone(garmin_paths.refused_argument(tool, {argument: value}))
                 for value in tuple(bad) + tuple(v for v in HOSTILE if not (argument == "sharp" and v is None)):
-                    if argument in ("cancel_token", "plan_id", "accept_changes", "pain_location", "week_start",
-                                    "race_date") and value == "":
-                        continue   # optional (race_date since 1.2.2: a fitness plan has none; plan_tools asks for it)
+                    if (
+                        argument
+                        in ("cancel_token", "plan_id", "accept_changes", "pain_location", "week_start", "race_date")
+                        and value == ""
+                    ):
+                        continue  # optional (race_date since 1.2.2: a fitness plan has none; plan_tools asks for it)
                     if argument in ("accept_changes", "overrides") and isinstance(value, str) and not value.strip():
-                        continue   # optional: blank means no changes accepted, no edits
+                        continue  # optional: blank means no changes accepted, no edits
                     with self.subTest(tool=tool, argument=argument, bad=repr(value)[:40]):
                         self.assertFalse(check(value))
                         want = detail(value) if callable(detail) else detail
@@ -544,17 +943,21 @@ class ArgumentChecks(unittest.TestCase):
         # One weekday parser: what this check lets through is exactly what plan_tools.parse_weekday takes.
         self.assertEqual(garmin_paths.WEEKDAY_NAMES, frozenset(plan_tools._WEEKDAY_NAMES))
         for word in ("Sunday", " thurs ", "WEDS", "sat"):
-            self.assertIsNone(garmin_paths.overrides_problem(json.dumps(
-                [{"kind": "long_run_day", "week_start": "2026-12-07", "weekday": word}])), word)
+            self.assertIsNone(
+                garmin_paths.overrides_problem(
+                    json.dumps([{"kind": "long_run_day", "week_start": "2026-12-07", "weekday": word}])
+                ),
+                word,
+            )
             plan_tools.parse_weekday(word, "weekday")
-        self.assertEqual(garmin_paths._OVERRIDE_FIELDS, frozenset(plan_tools._OVERRIDE_FIELDS))   # 1.2 (app 6.1)
+        self.assertEqual(garmin_paths._OVERRIDE_FIELDS, frozenset(plan_tools._OVERRIDE_FIELDS))  # 1.2 (app 6.1)
         check = garmin_paths.ARGUMENT_CHECKS["plan_preview"]["overrides"][0]
         good, bad = cases_for("overrides")
-        for value in good:   # what the check lets through, plan_tools parses
+        for value in good:  # what the check lets through, plan_tools parses
             with self.subTest(value=value[:40]):
                 plan_tools.parse_overrides(value)
         for value in bad:
-            if isinstance(value, str) and "W03" not in value:   # (a key's exact format is plan_tools' check)
+            if isinstance(value, str) and "W03" not in value:  # (a key's exact format is plan_tools' check)
                 with self.subTest(value=value[:40]):
                     self.assertFalse(check(value))
                     with self.assertRaises(plan_tools.BadInput):
@@ -599,29 +1002,43 @@ class ArgumentChecks(unittest.TestCase):
 
     def test_an_override_list_or_object_is_named(self):
         # release review T4: the pre-check raised TypeError, so the launch check answered its generic text
-        for value, detail in (('[{"kind": "rest", "date": "2027-01-09", "sport": ["bike"]}]',
-                               garmin_paths.OVERRIDE_SPORT_DETAIL),
-                              ('[{"kind": ["rest"], "date": "2027-01-09"}]', garmin_paths.OVERRIDE_FIELDS_DETAIL)):
+        for value, detail in (
+            ('[{"kind": "rest", "date": "2027-01-09", "sport": ["bike"]}]', garmin_paths.OVERRIDE_SPORT_DETAIL),
+            ('[{"kind": ["rest"], "date": "2027-01-09"}]', garmin_paths.OVERRIDE_FIELDS_DETAIL),
+        ):
             with self.subTest(value=value):
                 self.assertEqual(garmin_paths.overrides_problem(value), detail)
-                self.assertEqual(garmin_paths.refused_argument("plan_preview", {"overrides": value}),
-                                 ("overrides", detail))
+                self.assertEqual(
+                    garmin_paths.refused_argument("plan_preview", {"overrides": value}), ("overrides", detail)
+                )
 
     def test_workout_ids(self):
         check = garmin_paths.ARGUMENT_CHECKS["get_workout_by_id"]["workout_id"][0]
-        for value in (1, 10 ** 19 - 1, "1", "9" * 19, "01234567-89ab-cdef-0123-456789ABCDEF"):
+        for value in (1, 10**19 - 1, "1", "9" * 19, "01234567-89ab-cdef-0123-456789ABCDEF"):
             with self.subTest(good=value):
                 self.assertTrue(check(value))
-        for value in (0, -1, 10 ** 19, True, "0", "01", "9" * 20, "x-/../../../userprofile-service", "-",
-                      "01234567-89ab-cdef-0123-456789abcdeg", "01234567-89ab-cdef-0123-456789abcdef\n",
-                      "{01234567-89ab-cdef-0123-456789abcdef}", 1.0) + HOSTILE:
+        for value in (
+            0,
+            -1,
+            10**19,
+            True,
+            "0",
+            "01",
+            "9" * 20,
+            "x-/../../../userprofile-service",
+            "-",
+            "01234567-89ab-cdef-0123-456789abcdeg",
+            "01234567-89ab-cdef-0123-456789abcdef\n",
+            "{01234567-89ab-cdef-0123-456789abcdef}",
+            1.0,
+        ) + HOSTILE:
             with self.subTest(bad=repr(value)[:40]):
                 self.assertFalse(check(value))
 
     def test_the_first_bad_argument_in_table_order_is_named(self):
         bad = {"plan_id": "X", "commit_token": "X"}
         self.assertEqual(garmin_paths.refused_argument("plan_commit", bad)[0], "plan_id")
-        self.assertIsNone(garmin_paths.refused_argument("plan_commit", {}))                 # absent: the SDK's job
+        self.assertIsNone(garmin_paths.refused_argument("plan_commit", {}))  # absent: the SDK's job
         self.assertIsNone(garmin_paths.refused_argument("plan_commit", None))
         self.assertIsNone(garmin_paths.refused_argument("plan_commit", [("plan_id", "X")]))
         self.assertIsNone(garmin_paths.refused_argument("no_such_tool", {"plan_id": "X"}))
@@ -689,8 +1106,10 @@ class RefusedBeforeTheCall(UpstreamCase):
         for tool, checks in garmin_paths.ARGUMENT_CHECKS.items():
             for argument in checks:
                 for value in HOSTILE_MARKED:
-                    with self.subTest(tool=tool, argument=argument, value=repr(value)[:30]), \
-                            captured_records() as records:
+                    with (
+                        self.subTest(tool=tool, argument=argument, value=repr(value)[:30]),
+                        captured_records() as records,
+                    ):
                         result = self.call(tool, {argument: value})
                         self.assertTrue(result.is_error)
                         text = result.content[0].text
@@ -719,16 +1138,20 @@ class RefusedBeforeTheCall(UpstreamCase):
         # 1.2 (app test 6.1/6.4): a bike session's cap_long (minutes, or km with sport) was refused here with
         # "check the arguments against the tool description"; it now reaches plan_preview, whose own rules answer
         quiet(self, "mcp")
-        for edit in ({"kind": "cap_long", "date": "2027-01-16", "minutes": 120},
-                     {"kind": "cap_long", "date": "2027-01-16", "km": 40, "sport": "bike"}):
+        for edit in (
+            {"kind": "cap_long", "date": "2027-01-16", "minutes": 120},
+            {"kind": "cap_long", "date": "2027-01-16", "km": 40, "sport": "bike"},
+        ):
             with self.subTest(edit=edit):
                 result = self.call("plan_preview", {"race_date": "2027-04-15", "overrides": json.dumps([edit])})
                 self.assertFalse(result.is_error, result.content[0].text)
         self.assertEqual(self.ran, ["plan_preview"] * 2)
         with captured_records():
             result = self.call("plan_preview", {"overrides": '[{"kind": "cap_long", "date": "2027-01-16"}]'})
-            self.assertEqual(result.content[0].text, tool_errors.client_text(tool_errors.BAD_INPUT,
-                                                                              detail=garmin_paths.CAP_LONG_DETAIL))
+            self.assertEqual(
+                result.content[0].text,
+                tool_errors.client_text(tool_errors.BAD_INPUT, detail=garmin_paths.CAP_LONG_DETAIL),
+            )
             result = self.call("plan_get", {"plan_id": "x"})
             self.assertIn("plan_id must be", result.content[0].text)
 
@@ -738,8 +1161,10 @@ class RefusedBeforeTheCall(UpstreamCase):
         def broken(value):
             raise RuntimeError(MARK)
 
-        with mock.patch.dict(garmin_paths.ARGUMENT_CHECKS, {"plan_get": {"plan_id": (broken, "x")}}), \
-                captured_records() as records:
+        with (
+            mock.patch.dict(garmin_paths.ARGUMENT_CHECKS, {"plan_get": {"plan_id": (broken, "x")}}),
+            captured_records() as records,
+        ):
             result = self.call("plan_get", {"plan_id": HEX32})
         self.assertTrue(result.is_error)
         self.assertEqual(self.ran, [])

@@ -56,10 +56,8 @@ class Rules(unittest.TestCase):
     def test_window_is_local_time_across_dst(self):
         ny = ZoneInfo("America/New_York")
         # 2026-11-01 is the US DST end: 12:00 local is 17:00 UTC (it was 16:00 UTC the day before).
-        self.assertFalse(decide(State(), dt.datetime(2026, 11, 1, 16, 30, tzinfo=dt.timezone.utc).timestamp(),
-                                ny).ok)
-        self.assertTrue(decide(State(), dt.datetime(2026, 11, 1, 17, 0, tzinfo=dt.timezone.utc).timestamp(),
-                               ny).ok)
+        self.assertFalse(decide(State(), dt.datetime(2026, 11, 1, 16, 30, tzinfo=dt.timezone.utc).timestamp(), ny).ok)
+        self.assertTrue(decide(State(), dt.datetime(2026, 11, 1, 17, 0, tzinfo=dt.timezone.utc).timestamp(), ny).ok)
         d = decide(State(), dt.datetime(2026, 10, 31, 2, 30, tzinfo=dt.timezone.utc).timestamp(), ny)
         self.assertEqual(d.retry_at, dt.datetime(2026, 10, 31, 12, tzinfo=ny).timestamp())
 
@@ -109,7 +107,7 @@ class Local(unittest.TestCase):
         s.clear_cooldown("login")
         self.assertEqual(s.get_cooldown(), (NOON + 60 + 6 * 3600, "rate_limited"))
         s.set_cooldown(NOON + 86400, "login")
-        s.set_cooldown(NOON + 3600, "rate_limited")     # an earlier end never shortens a slot
+        s.set_cooldown(NOON + 3600, "rate_limited")  # an earlier end never shortens a slot
         self.assertEqual(s.get_cooldowns()["rate_limited"], NOON + 60 + 6 * 3600)
 
     def test_threads_never_exceed_the_bucket(self):
@@ -153,6 +151,7 @@ class Local(unittest.TestCase):
 
 
 # --- PgSharedState on a fake connection ----------------------------------------------------------------------------
+
 
 class FakeDB:
     """One guard_state row; execute() understands the module's own statements. The row: cooldown_until,
@@ -214,7 +213,7 @@ class FakeConn:
             db.row[3], db.row[4], db.row[5] = params["t"], params["d"], params["n"]
         elif sql in g._SQL_COOLDOWN.values():
             self.db.test.assertIs(sql, g._SQL_COOLDOWN[params["g"]])
-            for group, slot in db.SLOT.items():     # GREATEST(slot, the old pair's until for that group, ...)
+            for group, slot in db.SLOT.items():  # GREATEST(slot, the old pair's until for that group, ...)
                 values = [db.row[slot], db.row[0] if db.row[1] == group else None]
                 values.append(params["u"] if group == params["g"] else None)
                 values = [v for v in values if v is not None]
@@ -367,12 +366,12 @@ class PgOnFake(unittest.TestCase):
         wk = garmin_guard.GarminGuard(shared=worker_state, zone="Europe/Berlin", clock=self.clock)
         app.live_call_started()
         self.clock.advance(90)
-        app.refresh_live()                    # the background thread's step
+        app.refresh_live()  # the background thread's step
         with self.assertRaises(garmin_guard.GuardBlocked) as cm:
             wk.before_call("worker")
         self.assertEqual(cm.exception.group, garmin_guard.LIVE_BUSY)
         self.clock.advance(5)
-        app.live_call_finished()              # 5 s after the last write: written anyway (forced)
+        app.live_call_finished()  # 5 s after the last write: written anyway (forced)
         self.assertEqual(self.db.row[2], NOON + 95)
         self.clock.advance(59)
         with self.assertRaises(garmin_guard.GuardBlocked):
@@ -384,9 +383,10 @@ class PgOnFake(unittest.TestCase):
         """The Decision's reason and retry time reach GuardBlocked (not 'bucket' 5 s later)."""
         import garmin_guard
 
-        for state in (LocalSharedState(TZ, clock=Clock(NOON), day_cap=3),
-                      g.PgSharedState("postgresql://fake", TZ, connect=FakeDB().connect, day_cap=3,
-                                      clock=Clock(NOON))):
+        for state in (
+            LocalSharedState(TZ, clock=Clock(NOON), day_cap=3),
+            g.PgSharedState("postgresql://fake", TZ, connect=FakeDB().connect, day_cap=3, clock=Clock(NOON)),
+        ):
             clock = state._clock
             guard = garmin_guard.GarminGuard(shared=state, zone="Europe/Berlin", clock=clock)
             with self.subTest(state=type(state).__name__):
@@ -395,8 +395,9 @@ class PgOnFake(unittest.TestCase):
                     clock.advance(g.SPACING_S)
                 with self.assertRaises(garmin_guard.GuardBlocked) as cm:
                     guard.before_call("worker")
-                self.assertEqual((cm.exception.group, cm.exception.until),
-                                 (garmin_guard.DAILY_CAP, at(2026, 11, 25, 12)))
+                self.assertEqual(
+                    (cm.exception.group, cm.exception.until), (garmin_guard.DAILY_CAP, at(2026, 11, 25, 12))
+                )
                 clock.advance(1)
                 with self.assertRaises(garmin_guard.GuardBlocked) as cm:
                     guard.before_call("worker")
@@ -404,7 +405,7 @@ class PgOnFake(unittest.TestCase):
 
     def test_live_path_never_waits_on_the_database(self):
         s = self.make(live=True)
-        self.db.gate = threading.Event()     # every connect blocks until set
+        self.db.gate = threading.Event()  # every connect blocks until set
         t0 = time.monotonic()
         s.set_cooldown(NOON + 100, "rate_limited")
         s.heartbeat_live()
@@ -429,9 +430,9 @@ class PgOnFake(unittest.TestCase):
 
     def test_close_ends_the_background_thread_after_the_queued_writes(self):
         s = self.make(live=True)
-        s.close()                             # no thread yet: nothing to stop
+        s.close()  # no thread yet: nothing to stop
         s = self.make(live=True)
-        self.db.gate = threading.Event()      # the first write blocks until set
+        self.db.gate = threading.Event()  # the first write blocks until set
         s.set_cooldown(NOON + 100, "rate_limited")
         thread = s._thread
         self.assertTrue(thread.is_alive())
@@ -439,8 +440,8 @@ class PgOnFake(unittest.TestCase):
         s.close()
         self.assertFalse(thread.is_alive())
         self.assertEqual(self.db.row[0], NOON + 100, "the queued write ran before the thread ended")
-        s.close()                             # idempotent
-        s.clear_cooldown("rate_limited")      # after close: the local copy only, no new thread
+        s.close()  # idempotent
+        s.clear_cooldown("rate_limited")  # after close: the local copy only, no new thread
         self.assertFalse(s._thread.is_alive())
         self.assertEqual(s.get_cooldown(), (None, None))
         self.assertEqual(self.db.row[0], NOON + 100, "nothing is written after close()")
@@ -470,9 +471,11 @@ class PgReal(unittest.TestCase):
         self.s = g.PgSharedState(DSN, TZ, clock=self.clock)
         self.s.migrate()
         with jobqueue.connect(DSN, autocommit=True) as c:
-            c.execute("UPDATE history.guard_state SET cooldown_until = NULL, cooldown_group = NULL, "
-                      "rate_limited_until = NULL, login_until = NULL, "
-                      "last_live_at = NULL, last_token_at = NULL, day_key = NULL, day_count = 0 WHERE id = 1")
+            c.execute(
+                "UPDATE history.guard_state SET cooldown_until = NULL, cooldown_group = NULL, "
+                "rate_limited_until = NULL, login_until = NULL, "
+                "last_live_at = NULL, last_token_at = NULL, day_key = NULL, day_count = 0 WHERE id = 1"
+            )
 
     def test_bucket_across_threads(self):
         granted, lock = [], threading.Lock()
@@ -515,10 +518,12 @@ class PgReal(unittest.TestCase):
 
         with jobqueue.connect(DSN, autocommit=True) as c:
             c.execute("ALTER TABLE history.guard_state DROP COLUMN rate_limited_until, DROP COLUMN login_until")
-            c.execute("UPDATE history.guard_state SET cooldown_until = %(u)s, cooldown_group = 'rate_limited' "
-                      "WHERE id = 1", {"u": NOON + 3600})
+            c.execute(
+                "UPDATE history.guard_state SET cooldown_until = %(u)s, cooldown_group = 'rate_limited' WHERE id = 1",
+                {"u": NOON + 3600},
+            )
         self.s.migrate()
-        self.s.migrate()                      # idempotent
+        self.s.migrate()  # idempotent
         self.assertEqual(self.s.get_cooldowns(), {"rate_limited": NOON + 3600})
         self.s.set_cooldown(NOON + 86400, "login")
         self.assertEqual(self.s.get_cooldowns(), {"rate_limited": NOON + 3600, "login": NOON + 86400})

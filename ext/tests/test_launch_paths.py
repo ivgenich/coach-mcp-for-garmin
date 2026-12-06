@@ -19,9 +19,24 @@ import garmin_paths
 import mcp2_compat
 import tool_errors
 
-from test_launch_support import (call_tools, captured_records, ERAS, fake_garmin_session, fake_secret, HAVE_UPSTREAM,
-    keep_own_attr, keep_tracing_hooks, LINE_RE, load_launch, quiet, RealServerCase, Stubs, tool_error_records,
-    UpstreamCase, without_request_hooks)
+from test_launch_support import (
+    call_tools,
+    captured_records,
+    ERAS,
+    fake_garmin_session,
+    fake_secret,
+    HAVE_UPSTREAM,
+    keep_own_attr,
+    keep_tracing_hooks,
+    LINE_RE,
+    load_launch,
+    quiet,
+    RealServerCase,
+    Stubs,
+    tool_error_records,
+    UpstreamCase,
+    without_request_hooks,
+)
 
 # The property-based tests (PathGuardProperties) need Hypothesis; the full CI leg installs it.
 HAVE_HYPOTHESIS = importlib.util.find_spec("hypothesis") is not None
@@ -37,13 +52,20 @@ class CallerValuesThroughTheServer(RealServerCase):
         # refuses is bad input with the number detail, even when it holds the login words.
         login = tool_errors.client_text(tool_errors.LOGIN)
         number = tool_errors.client_text(tool_errors.BAD_INPUT, detail=tool_errors.NUMBER_DETAIL)
-        cases = (("1" * 47, login, tool_errors.LOGIN), ("x\ngarmin login", number, tool_errors.BAD_INPUT),
-                 ("1:2", number, tool_errors.BAD_INPUT), ("rate limit " + "a" * 5000, number, tool_errors.BAD_INPUT))
+        cases = (
+            ("1" * 47, login, tool_errors.LOGIN),
+            ("x\ngarmin login", number, tool_errors.BAD_INPUT),
+            ("1:2", number, tool_errors.BAD_INPUT),
+            ("rate limit " + "a" * 5000, number, tool_errors.BAD_INPUT),
+        )
         server = self.serve()
         for mode in ERAS:
             with captured_records() as records:
-                results = call_tools(server, mode, [("get_activity_fit_data", {"activity_id": activity_id})
-                                                    for activity_id, _, _ in cases])
+                results = call_tools(
+                    server,
+                    mode,
+                    [("get_activity_fit_data", {"activity_id": activity_id}) for activity_id, _, _ in cases],
+                )
             lines = tool_error_records(records)
             self.assertEqual(len(lines), len(cases))
             for (activity_id, text, group), result, record in zip(cases, results, lines):
@@ -62,12 +84,15 @@ class CallerValuesThroughTheServer(RealServerCase):
                 (result,) = call_tools(server, mode, [("get_activities", {"limit": value})])
             with self.subTest(mode=mode):
                 self.assertTrue(result.is_error)
-                self.assertEqual([block.text for block in result.content],
-                                 [tool_errors.client_text(tool_errors.BAD_INPUT,
-                                                          detail="limit must be a whole number")])
+                self.assertEqual(
+                    [block.text for block in result.content],
+                    [tool_errors.client_text(tool_errors.BAD_INPUT, detail="limit must be a whole number")],
+                )
                 (record,) = tool_error_records(records)
-                self.assertEqual(record.getMessage(), "tool error: tool=get_activities group=bad_input: "
-                                                      "ValidationError: limit must be a whole number")
+                self.assertEqual(
+                    record.getMessage(),
+                    "tool error: tool=get_activities group=bad_input: ValidationError: limit must be a whole number",
+                )
                 self.assertEqual([r.getMessage() for r in records if value in r.getMessage()], [])
 
 
@@ -76,34 +101,105 @@ class CallerValuesThroughTheServer(RealServerCase):
 TRAVERSAL_ID = "x-/../../../userprofile-service/userprofile/personal-information"
 CANONICAL_UUID = "0f8fad5b-d9cb-469f-a165-70867728950e"
 # Each would reach a Garmin path as given: upstream's get_workout_by_id takes any id holding "-" for a UUID.
-BAD_WORKOUT_IDS = (TRAVERSAL_ID, "x-%2f..", "x-/%2e%2e/a", "x-?a=1", "x-#f", "123\n", CANONICAL_UUID + "\n",
-                   True, 0, -1, "1 2", "0123", 1.5, None, 10 ** 19, "١٢٣")
+BAD_WORKOUT_IDS = (
+    TRAVERSAL_ID,
+    "x-%2f..",
+    "x-/%2e%2e/a",
+    "x-?a=1",
+    "x-#f",
+    "123\n",
+    CANONICAL_UUID + "\n",
+    True,
+    0,
+    -1,
+    "1 2",
+    "0123",
+    1.5,
+    None,
+    10**19,
+    "١٢٣",
+)
 GOOD_WORKOUT_IDS = (123, "123", CANONICAL_UUID)
 # date.fromisoformat() on Python 3.12 accepts the first three; the regex refuses all of them.
-BAD_DATES = ("20261101/x", "20261101?x", "20261101#x", "2026-W01-1", "20260101", "2026-02-30", "2026-11-01\n",
-             "٢٠٢٦-11-01", 20261101)
-BAD_PATHS = (TRAVERSAL_ID, "workout-service/fbt-adaptive/x-%2f..", "a/%2e%2e/b", "workout-service/x-?a=1",
-             "workout-service/x-#f", "workout-service/123\n", "a//b", "a\\b", "a/./b", "./a", "a/.", "a\tb",
-             "a/\u00a0b", "a/\uff0e\uff0e/b", "a/\uff0fb", "a/\u2024\u2024/b", "a/\x7f", "", "metrics-service/metrics/maxmet/daily/20261101?x/2026-11-10",
-             # A query in the path: garminconnect 0.3.2 wrote these itself; 0.3.10 and later pass params=.
-             "/biometric-service/stats/lactateThresholdSpeed/range/2026-01-01/2026-02-01"
-             "?sport=RUNNING&aggregation=daily&aggregationStrategy=LATEST",
-             "/wellness-service/wellness/dailyEvents?calendarDate=2026-11-01", "a/b?start=0&limit=20", "a/b?",
-             # A percent-escape is read as the character it stands for, and an escaped slash is never allowed.
-             "a%2Fb", "a%2fb", "a/%2E%2E/b", "a/%2e/b", "%2e%2e", "a%3Fb=1", "a%23b", "a%5Cb", "a%0Ab", "a%09b",
-             "a%00b", "a%7Fb", "a%25b", "a%252e%252e", "a%", "a%zz", "a%2", "a%FFb", "a%C3b", "a%C2%A0b",
-             "a%EF%BC%8Fb", "a%2F%2Fb", "a/%20/../b")
-GOOD_PATHS = ("/course-service/course/1", "workout-service/workout/123",
-              f"workout-service/fbt-adaptive/{CANONICAL_UUID}",
-              "/biometric-service/stats/lactateThresholdSpeed/range/2026-01-01/2026-02-01",
-              # garminconnect puts the owner's display name in some paths: a space or a letter such as "Í"
-              # must pass (requests percent-encodes them; neither changes the path's structure).
-              "/usersummary-service/usersummary/daily/My Name", "/personalrecord-service/personalrecord/prs/Ívar",
-              "/personalrecord-service/personalrecord/prs/E\u0301va",
-              # garminconnect 0.3.10 and later percent-encode the display name themselves.
-              "/usersummary-service/usersummary/daily/My%20Name", "/personalrecord-service/personalrecord/prs/%C3%8Dvar",
-              "/personalrecord-service/personalrecord/prs/E%CC%81va", "/usersummary-service/usersummary/daily/a%40b.c",
-              "/usersummary-service/usersummary/daily/first%2Elast")
+BAD_DATES = (
+    "20261101/x",
+    "20261101?x",
+    "20261101#x",
+    "2026-W01-1",
+    "20260101",
+    "2026-02-30",
+    "2026-11-01\n",
+    "٢٠٢٦-11-01",
+    20261101,
+)
+BAD_PATHS = (
+    TRAVERSAL_ID,
+    "workout-service/fbt-adaptive/x-%2f..",
+    "a/%2e%2e/b",
+    "workout-service/x-?a=1",
+    "workout-service/x-#f",
+    "workout-service/123\n",
+    "a//b",
+    "a\\b",
+    "a/./b",
+    "./a",
+    "a/.",
+    "a\tb",
+    "a/\u00a0b",
+    "a/\uff0e\uff0e/b",
+    "a/\uff0fb",
+    "a/\u2024\u2024/b",
+    "a/\x7f",
+    "",
+    "metrics-service/metrics/maxmet/daily/20261101?x/2026-11-10",
+    # A query in the path: garminconnect 0.3.2 wrote these itself; 0.3.10 and later pass params=.
+    "/biometric-service/stats/lactateThresholdSpeed/range/2026-01-01/2026-02-01"
+    "?sport=RUNNING&aggregation=daily&aggregationStrategy=LATEST",
+    "/wellness-service/wellness/dailyEvents?calendarDate=2026-11-01",
+    "a/b?start=0&limit=20",
+    "a/b?",
+    # A percent-escape is read as the character it stands for, and an escaped slash is never allowed.
+    "a%2Fb",
+    "a%2fb",
+    "a/%2E%2E/b",
+    "a/%2e/b",
+    "%2e%2e",
+    "a%3Fb=1",
+    "a%23b",
+    "a%5Cb",
+    "a%0Ab",
+    "a%09b",
+    "a%00b",
+    "a%7Fb",
+    "a%25b",
+    "a%252e%252e",
+    "a%",
+    "a%zz",
+    "a%2",
+    "a%FFb",
+    "a%C3b",
+    "a%C2%A0b",
+    "a%EF%BC%8Fb",
+    "a%2F%2Fb",
+    "a/%20/../b",
+)
+GOOD_PATHS = (
+    "/course-service/course/1",
+    "workout-service/workout/123",
+    f"workout-service/fbt-adaptive/{CANONICAL_UUID}",
+    "/biometric-service/stats/lactateThresholdSpeed/range/2026-01-01/2026-02-01",
+    # garminconnect puts the owner's display name in some paths: a space or a letter such as "Í"
+    # must pass (requests percent-encodes them; neither changes the path's structure).
+    "/usersummary-service/usersummary/daily/My Name",
+    "/personalrecord-service/personalrecord/prs/Ívar",
+    "/personalrecord-service/personalrecord/prs/E\u0301va",
+    # garminconnect 0.3.10 and later percent-encode the display name themselves.
+    "/usersummary-service/usersummary/daily/My%20Name",
+    "/personalrecord-service/personalrecord/prs/%C3%8Dvar",
+    "/personalrecord-service/personalrecord/prs/E%CC%81va",
+    "/usersummary-service/usersummary/daily/a%40b.c",
+    "/usersummary-service/usersummary/daily/first%2Elast",
+)
 
 
 class RefusedPath:
@@ -145,13 +241,24 @@ class PathRules(RefusedPath, unittest.TestCase):
 
     def test_an_escape_is_read_as_its_character(self):
         ok = self.launch.garmin_path_ok
-        for raw, escaped in (("a/My Name", "a/My%20Name"), ("a/\u00cdvar", "a/%C3%8Dvar"), ("a/x@y", "a/x%40y"),
-                             ("a/b.c", "a/b%2Ec"), ("a/b", "a/%62")):
+        for raw, escaped in (
+            ("a/My Name", "a/My%20Name"),
+            ("a/\u00cdvar", "a/%C3%8Dvar"),
+            ("a/x@y", "a/x%40y"),
+            ("a/b.c", "a/b%2Ec"),
+            ("a/b", "a/%62"),
+        ):
             with self.subTest(escaped=escaped):
                 self.assertTrue(ok(raw))
                 self.assertTrue(ok(escaped))
-        for raw, escaped in (("a/../b", "a/%2e%2e/b"), ("a#b", "a%23b"), ("a\\b", "a%5cb"), ("a\nb", "a%0ab"),
-                             ("a/\uff0fb", "a/%EF%BC%8Fb"), ("a/./b", "a/%2E/b")):
+        for raw, escaped in (
+            ("a/../b", "a/%2e%2e/b"),
+            ("a#b", "a%23b"),
+            ("a\\b", "a%5cb"),
+            ("a\nb", "a%0ab"),
+            ("a/\uff0fb", "a/%EF%BC%8Fb"),
+            ("a/./b", "a/%2E/b"),
+        ):
             with self.subTest(escaped=escaped):
                 self.assertFalse(ok(raw))
                 self.assertFalse(ok(escaped))
@@ -163,7 +270,9 @@ class PathRules(RefusedPath, unittest.TestCase):
     def test_the_refusal_is_bad_input_raised_wrapped_or_answered(self):
         refused = self.launch.GarminPathRefused()
         self.assertNotIn("..", str(refused))
-        self.assertEqual(tool_errors.classify_exception(refused)[:2], (tool_errors.BAD_INPUT, tool_errors.GENERIC_DETAIL))
+        self.assertEqual(
+            tool_errors.classify_exception(refused)[:2], (tool_errors.BAD_INPUT, tool_errors.GENERIC_DETAIL)
+        )
         try:
             try:
                 raise refused
@@ -171,16 +280,19 @@ class PathRules(RefusedPath, unittest.TestCase):
                 raise ConnectionError(f"Connection error: {exc}") from exc
         except ConnectionError as wrapped:
             self.assertEqual(tool_errors.classify_exception(wrapped)[0], tool_errors.BAD_INPUT)
-        self.assertEqual(tool_errors.classify_text(f"Error retrieving workout: Connection error: {refused}"),
-                         (tool_errors.BAD_INPUT, tool_errors.GENERIC_DETAIL))
+        self.assertEqual(
+            tool_errors.classify_text(f"Error retrieving workout: Connection error: {refused}"),
+            (tool_errors.BAD_INPUT, tool_errors.GENERIC_DETAIL),
+        )
 
     def test_argument_checks(self):
         refused = self.launch.refused_argument
         for value in BAD_WORKOUT_IDS:
             with self.subTest(workout_id=value):
-                self.assertEqual(refused("get_workout_by_id", {"workout_id": value}),
-                                 ("workout_id", tool_errors.GENERIC_DETAIL))
-        for value in GOOD_WORKOUT_IDS + (CANONICAL_UUID.upper(), 10 ** 19 - 1):
+                self.assertEqual(
+                    refused("get_workout_by_id", {"workout_id": value}), ("workout_id", tool_errors.GENERIC_DETAIL)
+                )
+        for value in GOOD_WORKOUT_IDS + (CANONICAL_UUID.upper(), 10**19 - 1):
             with self.subTest(workout_id=value):
                 self.assertIsNone(refused("get_workout_by_id", {"workout_id": value, "raw": True}))
         good = {"start_date": "2026-11-01", "end_date": "2026-11-10"}
@@ -188,8 +300,9 @@ class PathRules(RefusedPath, unittest.TestCase):
         for field in good:
             for value in BAD_DATES:
                 with self.subTest(field=field, value=value):
-                    self.assertEqual(refused("get_vo2max_trend", {**good, field: value}),
-                                     (field, tool_errors.DATE_DETAIL))
+                    self.assertEqual(
+                        refused("get_vo2max_trend", {**good, field: value}), (field, tool_errors.DATE_DETAIL)
+                    )
         # plan_preview's course_id goes into the course read's path: digits only (rules v2 race pacing)
         preview = {"race_date": "2027-03-05"}
         for value in ("", "0", "4242", 4242, 0, "1" * 15):
@@ -197,10 +310,12 @@ class PathRules(RefusedPath, unittest.TestCase):
                 self.assertIsNone(refused("plan_preview", {**preview, "course_id": value}))
                 if value not in ("", "0", 0):
                     self.assertTrue(garmin_paths.garmin_path_ok(f"course-service/course/{value}"))
-        for value in (TRAVERSAL_ID, "../1", "-1", "01", "1" * 16, 10 ** 15, -1, True, 1.5, None):
+        for value in (TRAVERSAL_ID, "../1", "-1", "01", "1" * 16, 10**15, -1, True, 1.5, None):
             with self.subTest(course_id=value):
-                self.assertEqual(refused("plan_preview", {**preview, "course_id": value}),
-                                 ("course_id", garmin_paths.COURSE_ID_DETAIL))
+                self.assertEqual(
+                    refused("plan_preview", {**preview, "course_id": value}),
+                    ("course_id", garmin_paths.COURSE_ID_DETAIL),
+                )
         # Absent arguments are the SDK's to report; other tools have no row.
         self.assertIsNone(refused("get_workout_by_id", {}))
         self.assertIsNone(refused("get_stats", {"date": TRAVERSAL_ID}))
@@ -235,8 +350,10 @@ def fake_garmin(test):
     keep_tracing_hooks(test)  # restores Client._run_request
     keep_own_attr(test, garminconnect.Garmin, "__init__")  # patch() turns the library's retries off
     fake_garmin_session(test, GarminClient, Session)
-    for patcher in (mock.patch.object(socket.socket, "connect", refuse),
-                    mock.patch.object(socket, "getaddrinfo", refuse)):
+    for patcher in (
+        mock.patch.object(socket.socket, "connect", refuse),
+        mock.patch.object(socket, "getaddrinfo", refuse),
+    ):
         patcher.start()
         test.addCleanup(patcher.stop)
     garmin = garminconnect.Garmin()
@@ -260,9 +377,12 @@ class PathGuardOnTheClient(RefusedPath, UpstreamCase):
     def test_every_api_method_refuses_a_bad_path_and_sends_nothing(self):
         from garminconnect import GarminConnectConnectionError
 
-        calls = (lambda p: self.garmin.client.connectapi(p), lambda p: self.garmin.client.download(p),
-                 lambda p: self.garmin.client.request("GET", "connectapi", p),
-                 lambda p: self.garmin.client.post("connectapi", p, json={}))
+        calls = (
+            lambda p: self.garmin.client.connectapi(p),
+            lambda p: self.garmin.client.download(p),
+            lambda p: self.garmin.client.request("GET", "connectapi", p),
+            lambda p: self.garmin.client.post("connectapi", p, json={}),
+        )
         for path in BAD_PATHS:
             for call in calls:
                 with self.subTest(path=path), self.assert_refused():
@@ -324,7 +444,7 @@ class PathGuardOnTheClient(RefusedPath, UpstreamCase):
 
         # The installed garminconnect still has the hook (under the guard setUp installed): a bump that drops
         # or renames Client._run_request fails here, loudly, as well as in the build check below.
-        self.assertIn("_run_request", vars(GarminClient))      # the guard, set on Client itself
+        self.assertIn("_run_request", vars(GarminClient))  # the guard, set on Client itself
         self.assertTrue(garmin_paths.path_guard_installed(GarminClient._run_request))
         self.launch._check_path_guard_hook()
         # Every class that defines it: Client (0.3.2, and the guard on any version) and the mixin (0.3.19+).
@@ -351,8 +471,10 @@ class PathGuardOnTheClient(RefusedPath, UpstreamCase):
         with mock.patch.object(GarminClient, "connectapi", lambda self, path, **kw: None):
             with self.assertRaisesRegex(RuntimeError, "path guard needs a new hook"):
                 self.launch._check_path_guard_hook()
-        with mock.patch.object(GarminClient, "post", lambda self, _domain, path, **kw: self._api_call("POST", path)), \
-                mock.patch.object(GarminClient, "_api_call", lambda self, method, path, **kw: None, create=True):
+        with (
+            mock.patch.object(GarminClient, "post", lambda self, _domain, path, **kw: self._api_call("POST", path)),
+            mock.patch.object(GarminClient, "_api_call", lambda self, method, path, **kw: None, create=True),
+        ):
             # A write method that goes through a helper which no longer reaches _run_request.
             with self.assertRaisesRegex(RuntimeError, "path guard needs a new hook"):
                 self.launch._check_path_guard_hook()
@@ -379,8 +501,9 @@ class PathGuardOnTheClient(RefusedPath, UpstreamCase):
         guard = mock.Mock()
         guard.cooldown.return_value = (None, None)
         with mock.patch.object(self.launch, "_GUARD", guard):
-            results = call_tools(server, "legacy", [("catches", {"workout_id": TRAVERSAL_ID}),
-                                                    ("raises", {"workout_id": "x-/%2e%2e/a"})])
+            results = call_tools(
+                server, "legacy", [("catches", {"workout_id": TRAVERSAL_ID}), ("raises", {"workout_id": "x-/%2e%2e/a"})]
+            )
         expected = tool_errors.client_text(tool_errors.BAD_INPUT, detail=tool_errors.GENERIC_DETAIL)
         for result in results:
             self.assertTrue(result.is_error)
@@ -413,8 +536,9 @@ class ArgumentChecksThroughTheServer(RealServerCase):
     def test_bad_workout_ids_never_reach_the_guard_or_garmin(self):
         expected = tool_errors.client_text(tool_errors.BAD_INPUT, detail=tool_errors.GENERIC_DETAIL)
         with captured_records() as records:
-            results = call_tools(self.server, "legacy",
-                                 [("get_workout_by_id", {"workout_id": value}) for value in BAD_WORKOUT_IDS])
+            results = call_tools(
+                self.server, "legacy", [("get_workout_by_id", {"workout_id": value}) for value in BAD_WORKOUT_IDS]
+            )
         for value, result in zip(BAD_WORKOUT_IDS, results):
             with self.subTest(workout_id=value):
                 self.assertTrue(result.is_error)
@@ -428,8 +552,9 @@ class ArgumentChecksThroughTheServer(RealServerCase):
         self.assertFalse(any("userprofile" in line for line in lines), lines)
 
     def test_good_workout_ids_reach_garmin(self):
-        results = call_tools(self.server, "legacy",
-                             [("get_workout_by_id", {"workout_id": value}) for value in GOOD_WORKOUT_IDS])
+        results = call_tools(
+            self.server, "legacy", [("get_workout_by_id", {"workout_id": value}) for value in GOOD_WORKOUT_IDS]
+        )
         expected = tool_errors.client_text(tool_errors.BAD_INPUT, detail=tool_errors.GENERIC_DETAIL)
         for result in results:
             self.assertNotEqual([block.text for block in result.content], [expected])
@@ -440,8 +565,9 @@ class ArgumentChecksThroughTheServer(RealServerCase):
         self.assertEqual(self.guard.before_call.call_count, 3)
 
     def test_vo2max_dates(self):
-        expected = tool_errors.client_text(tool_errors.BAD_INPUT, detail=tool_errors.DATE_DETAIL,
-                                            today=self.launch._today_iso())
+        expected = tool_errors.client_text(
+            tool_errors.BAD_INPUT, detail=tool_errors.DATE_DETAIL, today=self.launch._today_iso()
+        )
         calls = [("get_vo2max_trend", {"start_date": value, "end_date": "2026-11-10"}) for value in BAD_DATES]
         calls += [("get_vo2max_trend", {"start_date": "2026-11-01", "end_date": value}) for value in BAD_DATES]
         for (_, arguments), result in zip(calls, call_tools(self.server, "legacy", calls)):
@@ -450,8 +576,9 @@ class ArgumentChecksThroughTheServer(RealServerCase):
                 self.assertEqual([block.text for block in result.content], [expected])
         self.assertEqual(self.garmin_requests, [])
         self.guard.before_call.assert_not_called()
-        (result,) = call_tools(self.server, "legacy",
-                               [("get_vo2max_trend", {"start_date": "2026-11-01", "end_date": "2026-11-10"})])
+        (result,) = call_tools(
+            self.server, "legacy", [("get_vo2max_trend", {"start_date": "2026-11-01", "end_date": "2026-11-10"})]
+        )
         self.assertNotEqual([block.text for block in result.content], [expected])
         self.assertTrue(self.garmin_requests)
         self.assertTrue(all(".." not in url and "?x" not in url for url in self.garmin_requests))
@@ -590,7 +717,7 @@ class PathGuardHookLayouts(unittest.TestCase):
         import sys
 
         def shipped(function, name="garminconnect.client"):
-            function.__module__ = name      # as if the library's module defined it
+            function.__module__ = name  # as if the library's module defined it
             return function
 
         def stream(self, path):
@@ -601,21 +728,39 @@ class PathGuardHookLayouts(unittest.TestCase):
             return session.request("GET", path)
 
         def proxied(self, path):
-            return self.client.request("GET", "connect", path)       # Client.request: through the hook
+            return self.client.request("GET", "connect", path)  # Client.request: through the hook
 
         for label, client_class, _mixin in self.LAYOUTS:
             self.use(client_class)
             module = sys.modules["garminconnect.client"]
             garmin_paths.check_path_guard_hook()
             for attach, function, uses in (
-                    (lambda f: mock.patch.object(module, "stream", shipped(f), create=True), stream,
-                     "garminconnect.client:" + stream.__qualname__ + " uses self._api_session.request"),
-                    (lambda f: mock.patch.object(module, "Extra", type("Extra", (), {
-                        "__module__": "garminconnect.client", "quick": shipped(f)}), create=True), quick,
-                     "uses session.request"),
-                    (lambda f: mock.patch.object(module, "Extra", type("Extra", (), {
-                        "__module__": "garminconnect.client", "quick": staticmethod(shipped(f))}), create=True), quick,
-                     "uses session.request")):
+                (
+                    lambda f: mock.patch.object(module, "stream", shipped(f), create=True),
+                    stream,
+                    "garminconnect.client:" + stream.__qualname__ + " uses self._api_session.request",
+                ),
+                (
+                    lambda f: mock.patch.object(
+                        module,
+                        "Extra",
+                        type("Extra", (), {"__module__": "garminconnect.client", "quick": shipped(f)}),
+                        create=True,
+                    ),
+                    quick,
+                    "uses session.request",
+                ),
+                (
+                    lambda f: mock.patch.object(
+                        module,
+                        "Extra",
+                        type("Extra", (), {"__module__": "garminconnect.client", "quick": staticmethod(shipped(f))}),
+                        create=True,
+                    ),
+                    quick,
+                    "uses session.request",
+                ),
+            ):
                 with self.subTest(layout=label, uses=uses), attach(function):
                     with self.assertRaises(RuntimeError) as cm:
                         garmin_paths.check_path_guard_hook()
@@ -629,7 +774,7 @@ class PathGuardHookLayouts(unittest.TestCase):
             stream.__module__ = __name__
             with mock.patch.object(module, "stream", stream, create=True):
                 garmin_paths.check_path_guard_hook()
-        self.assertEqual(garmin_paths._session_uses(len), [])    # no Python source: nothing to read
+        self.assertEqual(garmin_paths._session_uses(len), [])  # no Python source: nothing to read
 
     def test_the_hook_is_found_and_the_guard_set_on_client_on_both_layouts(self):
         for label, client_class, mixin in self.LAYOUTS:
@@ -641,18 +786,22 @@ class PathGuardHookLayouts(unittest.TestCase):
                 self.assertIs(garmin_paths.client_attr(client_class, "_run_request"), original)
                 garmin_paths.check_path_guard_hook()
                 garmin_paths.install_path_guard()
-                guarded = vars(client_class)["_run_request"]       # on Client itself
+                guarded = vars(client_class)["_run_request"]  # on Client itself
                 self.assertTrue(garmin_paths.path_guard_installed(guarded))
                 self.assertIs(guarded.__wrapped__, original)
-                self.assertIs(vars(mixin)["_run_request"], mixin_method)    # the mixin class is left alone
+                self.assertIs(vars(mixin)["_run_request"], mixin_method)  # the mixin class is left alone
                 garmin_paths.install_path_guard()
-                self.assertIs(vars(client_class)["_run_request"], guarded)   # once
-                garmin_paths.check_path_guard_hook()               # also with the guard on
+                self.assertIs(vars(client_class)["_run_request"], guarded)  # once
+                garmin_paths.check_path_guard_hook()  # also with the guard on
                 client = client_class()
-                for call in (lambda p: client.connectapi(p), lambda p: client.download(p),
-                             lambda p: client.request("GET", "connectapi", p),
-                             lambda p: client.post("connectapi", p), lambda p: client.put("connectapi", p),
-                             lambda p: client.delete("connectapi", p)):
+                for call in (
+                    lambda p: client.connectapi(p),
+                    lambda p: client.download(p),
+                    lambda p: client.request("GET", "connectapi", p),
+                    lambda p: client.post("connectapi", p),
+                    lambda p: client.put("connectapi", p),
+                    lambda p: client.delete("connectapi", p),
+                ):
                     with self.assertRaises(garmin_paths.GarminPathRefused):
                         call("a/../b")
                 with self.assertRaises(garmin_paths.GarminMethodRefused):
@@ -674,8 +823,13 @@ class PathGuardHookLayouts(unittest.TestCase):
                         step()
                     kinds, fn = [], vars(client_class)["_run_request"]
                     while getattr(fn, "__wrapped__", None) is not None:
-                        kinds.append("guard" if getattr(fn, "_coach_path_guard", False) else
-                                     "trace" if getattr(fn, "_coach_traced", False) else "other")
+                        kinds.append(
+                            "guard"
+                            if getattr(fn, "_coach_path_guard", False)
+                            else "trace"
+                            if getattr(fn, "_coach_traced", False)
+                            else "other"
+                        )
                         fn = fn.__wrapped__
                     self.assertEqual(sorted(kinds), ["guard", "trace"])
                     launch._check_path_guard_hook()
@@ -688,7 +842,7 @@ class PathGuardHookLayouts(unittest.TestCase):
         self.use(_MixinClient)
         garmin_paths.check_path_guard_hook()
         broken = (
-            ("_resolve_url", lambda self, path: "https://connectapi.garmin.com/" + path),   # no lstrip of the path
+            ("_resolve_url", lambda self, path: "https://connectapi.garmin.com/" + path),  # no lstrip of the path
             ("_api_call", lambda self, method, path, **kwargs: self.session.request(method, path)),
             ("download", lambda self, path, **kwargs: self.session.get(path)),
             ("_run_request", lambda self, method, url, **kwargs: None),
@@ -699,7 +853,7 @@ class PathGuardHookLayouts(unittest.TestCase):
                     garmin_paths.check_path_guard_hook()
                 with self.assertRaisesRegex(RuntimeError, "path guard needs a new hook"):
                     garmin_paths.install_path_guard()
-        self.assertNotIn("_run_request", vars(_MixinClient))    # a failed check installs nothing
+        self.assertNotIn("_run_request", vars(_MixinClient))  # a failed check installs nothing
         with mock.patch.object(_GarminBase, "connectapi", lambda self, path, **kwargs: self.http.get(path)):
             with self.assertRaisesRegex(RuntimeError, "path guard needs a new hook"):
                 garmin_paths.check_path_guard_hook()
@@ -736,8 +890,11 @@ class PathGuardProperties(unittest.TestCase):
         word = st.from_regex(r"[A-Za-z0-9_-]{1,20}", fullmatch=True)
         name = st.text(alphabet=st.characters(categories=("Lu", "Ll", "Lo")), min_size=1, max_size=10)
         segment = st.one_of(word, st.builds(lambda a, b: f"{a} {b}", name, name), name)
-        return st.builds(lambda lead, parts: lead + "/".join(parts), st.sampled_from(("", "/")),
-                         st.lists(segment, min_size=1, max_size=8))
+        return st.builds(
+            lambda lead, parts: lead + "/".join(parts),
+            st.sampled_from(("", "/")),
+            st.lists(segment, min_size=1, max_size=8),
+        )
 
     def pathish(self):
         st = self.strategies()
@@ -746,14 +903,15 @@ class PathGuardProperties(unittest.TestCase):
     def test_plain_routes_pass_and_a_query_never_does(self):
         st = self.strategies()
         value = st.from_regex(r"[A-Za-z0-9_.:-]{1,64}", fullmatch=True)
-        name = st.sampled_from(("sport", "aggregation", "aggregationStrategy", "calendarDate", "userProfilePk",
-                                "start", "limit", "x"))
+        name = st.sampled_from(
+            ("sport", "aggregation", "aggregationStrategy", "calendarDate", "userProfilePk", "start", "limit", "x")
+        )
         pair = st.builds(lambda n, v: f"{n}={v}", name, value)
         query = st.one_of(st.just(""), st.lists(pair, min_size=0, max_size=4).map(lambda ps: "?" + "&".join(ps)))
 
         def prop(route, query):
             path = route + query
-            if query:   # even the names garminconnect 0.3.2 wrote into its own paths
+            if query:  # even the names garminconnect 0.3.2 wrote into its own paths
                 self.assertFalse(garmin_paths.garmin_path_ok(path), path)
                 return
             self.assertTrue(garmin_paths.garmin_path_ok(path), path)
@@ -784,12 +942,11 @@ class PathGuardProperties(unittest.TestCase):
                 return
             try:
                 route.encode("utf-8")
-            except UnicodeEncodeError:   # a lone surrogate has no UTF-8 form
+            except UnicodeEncodeError:  # a lone surrogate has no UTF-8 form
                 return
             encoded = encode(route, picks)
             self.assertEqual(urllib.parse.unquote(encoded, errors="strict"), route)
-            self.assertEqual(garmin_paths.garmin_path_ok(encoded), garmin_paths.garmin_path_ok(route),
-                             (route, encoded))
+            self.assertEqual(garmin_paths.garmin_path_ok(encoded), garmin_paths.garmin_path_ok(route), (route, encoded))
             if "/" in route:
                 hidden = route.replace("/", "%2F", 1)
                 self.assertFalse(garmin_paths.garmin_path_ok(hidden), hidden)
@@ -823,8 +980,10 @@ class PathGuardProperties(unittest.TestCase):
 
     def test_a_control_or_lookalike_character_refuses_the_path(self):
         st = self.strategies()
-        odd = st.one_of(st.characters(categories=("Cc", "Cf", "Zl", "Zp")),
-                        st.sampled_from(("\t", "\n", "\u00a0", "\u2007", "\uff0e", "\uff0f", "\u2024", "\u2215")))
+        odd = st.one_of(
+            st.characters(categories=("Cc", "Cf", "Zl", "Zp")),
+            st.sampled_from(("\t", "\n", "\u00a0", "\u2007", "\uff0e", "\uff0f", "\u2024", "\u2215")),
+        )
 
         def prop(args):
             route, index, ch = args
@@ -853,14 +1012,15 @@ class PathGuardProperties(unittest.TestCase):
                 return
             url = f"https://{GARMIN_HOST}/{path.lstrip('/')}"
             parts = urllib.parse.urlsplit(url)
-            self.assertEqual((parts.scheme, parts.netloc, parts.fragment, parts.query),
-                             ("https", GARMIN_HOST, "", ""), repr(path))
+            self.assertEqual(
+                (parts.scheme, parts.netloc, parts.fragment, parts.query), ("https", GARMIN_HOST, "", ""), repr(path)
+            )
             self.assertEqual(parts.path, "/" + path.lstrip("/"), repr(path))
             # The route the path names once its escapes are read (a percent-encoded display name).
             route = urllib.parse.unquote(path, errors="strict").lstrip("/")
             self.assertFalse({".", ".."} & set(route.split("/")), repr(path))
             self.assertNotIn("", route.split("/")[:-1], repr(path))
-            self.assertEqual(route.count("/"), path.lstrip("/").count("/"), repr(path))   # no hidden slash
+            self.assertEqual(route.count("/"), path.lstrip("/").count("/"), repr(path))  # no hidden slash
             if PreparedRequest is not None:
                 prepared = PreparedRequest()
                 prepared.prepare_url(url, None)
@@ -878,8 +1038,14 @@ class PathGuardProperties(unittest.TestCase):
 
     def test_never_raises_and_check_agrees_for_any_value(self):
         st = self.strategies()
-        values = st.one_of(self.pathish(), st.binary(max_size=20), st.integers(), st.none(), st.floats(),
-                           st.lists(st.text(max_size=5), max_size=3))
+        values = st.one_of(
+            self.pathish(),
+            st.binary(max_size=20),
+            st.integers(),
+            st.none(),
+            st.floats(),
+            st.lists(st.text(max_size=5), max_size=3),
+        )
 
         def prop(value):
             ok = garmin_paths.garmin_path_ok(value)
@@ -924,8 +1090,15 @@ class PathGuardProperties(unittest.TestCase):
         builds an upstream path the guard lets through too, and ids out of range are refused."""
         st = self.strategies()
         uuid = st.uuids().map(str)
-        ids = st.one_of(st.integers(), st.integers(1, garmin_paths._ID_MAX).map(str), uuid,
-                        uuid.map(str.upper), self.pathish(), st.booleans(), st.floats())
+        ids = st.one_of(
+            st.integers(),
+            st.integers(1, garmin_paths._ID_MAX).map(str),
+            uuid,
+            uuid.map(str.upper),
+            self.pathish(),
+            st.booleans(),
+            st.floats(),
+        )
         dates = st.one_of(st.dates().map(lambda d: d.isoformat()), self.pathish(), st.integers())
 
         def id_prop(value):

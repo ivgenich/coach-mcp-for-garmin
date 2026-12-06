@@ -19,7 +19,17 @@ sys.path.insert(0, EXT)
 
 import auth_config as ac
 from auth_config import (
-    ERR_A1, ERR_A2, ERR_A3, ERR_A4, ERR_A5, ERR_A6, ERR_A7, ERR_A8, ERR_A9, ERR_A11, ERR_A12,
+    ERR_A1,
+    ERR_A2,
+    ERR_A3,
+    ERR_A4,
+    ERR_A5,
+    ERR_A6,
+    ERR_A7,
+    ERR_A8,
+    ERR_A9,
+    ERR_A11,
+    ERR_A12,
 )
 
 
@@ -86,8 +96,9 @@ class Defaults(unittest.TestCase):
         self.assertEqual(config.host, "coach.example.com")
 
     def test_constants(self):
-        self.assertEqual(ac.CLAUDE_CALLBACKS, ("https://claude.ai/api/mcp/auth_callback",
-                                               "https://claude.com/api/mcp/auth_callback"))
+        self.assertEqual(
+            ac.CLAUDE_CALLBACKS, ("https://claude.ai/api/mcp/auth_callback", "https://claude.com/api/mcp/auth_callback")
+        )
         self.assertEqual(ac.GRANT_TYPES, ("authorization_code", "refresh_token"))
         self.assertEqual(ac.VALID_SCOPES, ("offline_access",))
         self.assertEqual((ac.ACCESS_TTL, ac.REFRESH_TTL, ac.REFRESH_REUSE_GRACE), (3600, 30 * 86400, 30))
@@ -96,16 +107,20 @@ class Defaults(unittest.TestCase):
         # V1-3: every stored client may hold its full share of consent requests,
         # so strangers' clients can never fill the table and refuse the owner's.
         self.assertGreaterEqual(ac.MAX_PENDING, ac.MAX_CLIENTS * ac.MAX_PENDING_PER_CLIENT)
-        self.assertEqual((ac.MAX_EXTRA_REDIRECTS, ac.MAX_STATE_LEN, ac.MAX_SCOPE_LEN, ac.EVICT_IDLE_DAYS),
-                         (10, 1024, 512, 7))
+        self.assertEqual(
+            (ac.MAX_EXTRA_REDIRECTS, ac.MAX_STATE_LEN, ac.MAX_SCOPE_LEN, ac.EVICT_IDLE_DAYS), (10, 1024, 512, 7)
+        )
         self.assertEqual(ac.CONSENT_PATH, "/consent")
         self.assertEqual(ac.ROOT_PRM_PATH, "/.well-known/oauth-protected-resource")
         self.assertEqual(ac.MCP_PATH, "/mcp")
 
     def test_static_bearer_and_extras_kept(self):
         token = fake_secret()
-        env = good_env(MCP_BEARER_TOKEN=token, AUTH_DB="/tmp/x/auth.sqlite",
-                       ALLOWED_REDIRECT_URIS=" https://a.example/cb , ,https://B.example/cb?x=1,")
+        env = good_env(
+            MCP_BEARER_TOKEN=token,
+            AUTH_DB="/tmp/x/auth.sqlite",
+            ALLOWED_REDIRECT_URIS=" https://a.example/cb , ,https://B.example/cb?x=1,",
+        )
         config, errors = ac.config_from_environ(env)
         self.assertEqual(errors, [])
         self.assertEqual(config.static_bearer, token)
@@ -143,12 +158,12 @@ class PublicUrl(unittest.TestCase):
         cases = {
             "https://Coach.Example.COM/": "https://coach.example.com",
             "HTTPS://coach.example.com": "https://coach.example.com",
-            "https://coach.example.com:443": "https://coach.example.com",   # default port dropped
+            "https://coach.example.com:443": "https://coach.example.com",  # default port dropped
             "https://coach.example.com:443/": "https://coach.example.com",
             "https://coach.example.com:8443": "https://coach.example.com:8443",
             "  https://coach.example.com  ": "https://coach.example.com",
             "http://127.0.0.1:8334": "http://127.0.0.1:8334",
-            "http://localhost:80": "http://localhost",                      # default port dropped
+            "http://localhost:80": "http://localhost",  # default port dropped
             "http://LOCALHOST:8000/": "http://localhost:8000",
             "http://[::1]:8000": "http://[::1]:8000",
             "https://your-app.up.railway.app": "https://your-app.up.railway.app",
@@ -162,13 +177,17 @@ class PublicUrl(unittest.TestCase):
         self.check(None, "https://your-app.up.railway.app", RAILWAY_PUBLIC_DOMAIN=" Your-App.up.railway.app ")
         self.check("", "https://your-app.up.railway.app", RAILWAY_PUBLIC_DOMAIN="your-app.up.railway.app")
         # PUBLIC_URL wins (a custom domain).
-        self.check("https://coach.example.com", "https://coach.example.com",
-                   RAILWAY_PUBLIC_DOMAIN="your-app.up.railway.app")
+        self.check(
+            "https://coach.example.com", "https://coach.example.com", RAILWAY_PUBLIC_DOMAIN="your-app.up.railway.app"
+        )
 
     def test_platform_address_fallback(self):
         self.check(None, "https://coach-mcp-for-garmin.onrender.com", **RENDER_ENV)
-        self.check(None, "https://coach-mcp-for-garmin.onrender.com",
-                   **{**RENDER_ENV, "RENDER_EXTERNAL_URL": " https://Coach-MCP-for-Garmin.onrender.com/ "})
+        self.check(
+            None,
+            "https://coach-mcp-for-garmin.onrender.com",
+            **{**RENDER_ENV, "RENDER_EXTERNAL_URL": " https://Coach-MCP-for-Garmin.onrender.com/ "},
+        )
         self.check(None, "https://coach-mcp-for-garmin.fly.dev", **FLY_ENV)
         self.check(None, "https://coach-mcp-for-garmin.up.railway.app", **RAILWAY_ENV)
         # PUBLIC_URL wins on every platform (a custom domain).
@@ -176,19 +195,26 @@ class PublicUrl(unittest.TestCase):
             with self.subTest(env=env):
                 self.check("https://coach.example.com", "https://coach.example.com", **env)
         # Each platform reads only its own variable: a Railway domain copied onto Render or Fly.io is not used.
-        _, errors = ac.config_from_environ(good_env(PUBLIC_URL=None, RENDER="true", RENDER_SERVICE_ID="srv",
-                                                    RAILWAY_PUBLIC_DOMAIN="x.up.railway.app"))
+        _, errors = ac.config_from_environ(
+            good_env(PUBLIC_URL=None, RENDER="true", RENDER_SERVICE_ID="srv", RAILWAY_PUBLIC_DOMAIN="x.up.railway.app")
+        )
         self.assertEqual(errors, [ERR_A1])
-        config, errors = ac.config_from_environ(good_env(PUBLIC_URL=None, RAILWAY_PUBLIC_DOMAIN="x.up.railway.app",
-                                                         **FLY_ENV))
+        config, errors = ac.config_from_environ(
+            good_env(PUBLIC_URL=None, RAILWAY_PUBLIC_DOMAIN="x.up.railway.app", **FLY_ENV)
+        )
         self.assertEqual((config.public_url, errors), ("https://coach-mcp-for-garmin.fly.dev", []))
 
     def test_platform_address_must_pass_a2_and_a3(self):
-        for url, expected in (("http://coach-mcp-for-garmin.onrender.com", [ERR_A2]), ("http://127.0.0.1:10000", [ERR_A2]),
-                              ("https://coach-mcp-for-garmin.onrender.com/path", [ERR_A3]), ("coach-mcp-for-garmin", [ERR_A2, ERR_A3])):
+        for url, expected in (
+            ("http://coach-mcp-for-garmin.onrender.com", [ERR_A2]),
+            ("http://127.0.0.1:10000", [ERR_A2]),
+            ("https://coach-mcp-for-garmin.onrender.com/path", [ERR_A3]),
+            ("coach-mcp-for-garmin", [ERR_A2, ERR_A3]),
+        ):
             with self.subTest(url=url):
-                _, errors = ac.config_from_environ(good_env(PUBLIC_URL=None, **{**RENDER_ENV,
-                                                                                "RENDER_EXTERNAL_URL": url}))
+                _, errors = ac.config_from_environ(
+                    good_env(PUBLIC_URL=None, **{**RENDER_ENV, "RENDER_EXTERNAL_URL": url})
+                )
                 self.assertEqual(errors, expected)
         for name, expected in (("bad name", [ERR_A3]), ("x/y", [ERR_A3]), ("user@x", [ERR_A3])):
             with self.subTest(fly=name):
@@ -239,11 +265,11 @@ class PublicUrl(unittest.TestCase):
     def test_a2_scheme(self):
         cases = {
             "http://example.com": [ERR_A2],
-            "http://127.0.0.2:80": [ERR_A2],          # only the three loopback names
+            "http://127.0.0.2:80": [ERR_A2],  # only the three loopback names
             "ftp://coach.example.com": [ERR_A2],
-            "coach.example.com": [ERR_A2, ERR_A3],    # no scheme: also no host
+            "coach.example.com": [ERR_A2, ERR_A3],  # no scheme: also no host
             "http://example.com/mcp": [ERR_A2, ERR_A3],
-            "http://[::1": [ERR_A2, ERR_A3],          # unparseable
+            "http://[::1": [ERR_A2, ERR_A3],  # unparseable
         }
         for value, expected in cases.items():
             with self.subTest(value=value):
@@ -289,14 +315,14 @@ class OwnerSecret(unittest.TestCase):
     def test_a5_shape(self):
         base = "abcdefghijklmnopqrstuvwxyz0123456789"
         for secret in (
-            base[:31],                         # too short
-            (base * 8)[:257],                  # too long
-            " " + base,                        # leading space
-            base + " ",                        # trailing space
-            "   ",                             # blank
-            base[:20] + "\t" + base[:20],      # tab is not printable
+            base[:31],  # too short
+            (base * 8)[:257],  # too long
+            " " + base,  # leading space
+            base + " ",  # trailing space
+            "   ",  # blank
+            base[:20] + "\t" + base[:20],  # tab is not printable
             base[:20] + "\n" + base[:20],
-            base[:30] + "éé",        # not ASCII
+            base[:30] + "éé",  # not ASCII
             base[:30] + "\x7f\x7f",
         ):
             with self.subTest(length=len(secret)):
@@ -306,13 +332,13 @@ class OwnerSecret(unittest.TestCase):
         base = "abcdefghijklmnopqrstuvwxyz0123456789"
         self.assertEqual(self.errors(base[:32]), [])
         self.assertEqual(self.errors((base * 8)[:256]), [])
-        self.assertEqual(self.errors("a b c d e f g h i j k l m n o p q"), [])   # inner spaces are fine
+        self.assertEqual(self.errors("a b c d e f g h i j k l m n o p q"), [])  # inner spaces are fine
 
     def test_a6_only_after_a5(self):
         self.assertEqual(self.errors("ab" * 16), [ERR_A6])
-        self.assertEqual(self.errors("abcdefghijk" * 3), [ERR_A6])    # 11 distinct characters
-        self.assertEqual(self.errors("abcdefghijkl" * 3), [])         # 12
-        self.assertEqual(self.errors("ab" * 10), [ERR_A5])            # A5 wins, A6 not checked
+        self.assertEqual(self.errors("abcdefghijk" * 3), [ERR_A6])  # 11 distinct characters
+        self.assertEqual(self.errors("abcdefghijkl" * 3), [])  # 12
+        self.assertEqual(self.errors("ab" * 10), [ERR_A5])  # A5 wins, A6 not checked
 
     def test_a7_same_as_bearer(self):
         secret = fake_secret()
@@ -321,7 +347,7 @@ class OwnerSecret(unittest.TestCase):
         # 10 different characters: a valid bearer, a too simple owner secret.
         ten = "q7xk2m9wz4zw7q4kx92mk9mzq2w74xm4z9xq7k2w"
         self.assertEqual(self.errors(ten, MCP_BEARER_TOKEN=ten), [ERR_A6])
-        spaced = "a b c d e f g h i j k l m n o p q"   # a valid owner secret, not a valid bearer
+        spaced = "a b c d e f g h i j k l m n o p q"  # a valid owner secret, not a valid bearer
         self.assertEqual(self.errors(spaced, MCP_BEARER_TOKEN=spaced), [ERR_A8])
 
 
@@ -330,15 +356,29 @@ class StaticBearer(unittest.TestCase):
         return ac.config_from_environ(good_env(MCP_BEARER_TOKEN=token))[1]
 
     def test_a8(self):
-        for token in ("a" * 31, "a" * 513, "bad token" * 5, "a" * 40 + "+", "a" * 40 + "/", "a" * 40 + "=",
-                      " " + "a" * 40, "a" * 40 + "\n", "é" * 40):
+        for token in (
+            "a" * 31,
+            "a" * 513,
+            "bad token" * 5,
+            "a" * 40 + "+",
+            "a" * 40 + "/",
+            "a" * 40 + "=",
+            " " + "a" * 40,
+            "a" * 40 + "\n",
+            "é" * 40,
+        ):
             with self.subTest(length=len(token)):
                 self.assertEqual(self.errors(token), [ERR_A8])
 
     def test_valid(self):
-        for token in ("q7xk2m9wz4zw7q4kx92mk9mzq2w74xm4z9xq7k2w", "Kq3vZ8pW1xLr7NdY0sHf4cJm9bTg6uEa.~_-",
-                      ("Kq3vZ8pW1xLr7NdY0sHf4cJm9bTg6uEaQ2wR5yI-" + secrets.token_urlsafe(384))[:512],
-                      secrets.token_urlsafe(32), secrets.token_hex(32), secrets.token_hex(16)):
+        for token in (
+            "q7xk2m9wz4zw7q4kx92mk9mzq2w74xm4z9xq7k2w",
+            "Kq3vZ8pW1xLr7NdY0sHf4cJm9bTg6uEa.~_-",
+            ("Kq3vZ8pW1xLr7NdY0sHf4cJm9bTg6uEaQ2wR5yI-" + secrets.token_urlsafe(384))[:512],
+            secrets.token_urlsafe(32),
+            secrets.token_hex(32),
+            secrets.token_hex(16),
+        ):
             with self.subTest(length=len(token)):
                 self.assertEqual(self.errors(token), [])
 
@@ -349,7 +389,7 @@ class StaticBearer(unittest.TestCase):
                 self.assertEqual(self.errors(token), [ERR_A8])
         self.assertEqual((ac.STATIC_BEARER_MIN_DISTINCT, ac.STATIC_BEARER_MIN_DISTINCT_SHORT), (10, 7))
         self.assertIn("at least 7 of them different (10 from 64 characters)", ERR_A8)
-        for token in ("abcdef" * 6, "a1b2c3" * 11):   # 6 different characters, short and long
+        for token in ("abcdef" * 6, "a1b2c3" * 11):  # 6 different characters, short and long
             with self.subTest(token=token[:12]):
                 self.assertEqual(self.errors(token), [ERR_A8])
 
@@ -367,10 +407,19 @@ class StaticBearer(unittest.TestCase):
     def test_a8_repeats_runs_and_common_words(self):
         # Security review N-3: 10 different characters, yet trivially guessable. Runs (abc, 987, aaa), a stretch
         # repeated from earlier in the token and a common password word count as one piece each, case ignored.
-        for token in ("0123456789" * 4, "passwordpasswordpassword12345678", "a" * 31 + "bcdefghij",
-                      "abcdefghij" * 4, "0123456789" * 51 + "ab", "Az09._~-bc" * 4, "PasswordPassword2026Password2026",
-                      "abcdefghijklmnopqrstuvwxyz012345", "zyxwvutsrqponmlkjihgfedcba987654",
-                      "qwertyQWERTYasdfASDFzxcvZXCV1234567890", "TokenSecretAdminLogin-coach-garmin-test"):
+        for token in (
+            "0123456789" * 4,
+            "passwordpasswordpassword12345678",
+            "a" * 31 + "bcdefghij",
+            "abcdefghij" * 4,
+            "0123456789" * 51 + "ab",
+            "Az09._~-bc" * 4,
+            "PasswordPassword2026Password2026",
+            "abcdefghijklmnopqrstuvwxyz012345",
+            "zyxwvutsrqponmlkjihgfedcba987654",
+            "qwertyQWERTYasdfASDFzxcvZXCV1234567890",
+            "TokenSecretAdminLogin-coach-garmin-test",
+        ):
             with self.subTest(token=token[:12]):
                 self.assertGreaterEqual(len(set(token)), ac.STATIC_BEARER_MIN_DISTINCT)
                 self.assertLess(ac.bearer_pieces(token), ac.STATIC_BEARER_MIN_PIECES)
@@ -379,9 +428,9 @@ class StaticBearer(unittest.TestCase):
 
     def test_bearer_pieces(self):
         self.assertEqual(ac.bearer_pieces("abc"), 1)
-        self.assertEqual(ac.bearer_pieces("ab"), 2)            # a run needs 3 characters
-        self.assertEqual(ac.bearer_pieces("abab" * 2), 3)      # a, b, then "ababab" repeats from the start
-        self.assertEqual(ac.bearer_pieces("x9PASSWORDq"), 4)   # case ignored
+        self.assertEqual(ac.bearer_pieces("ab"), 2)  # a run needs 3 characters
+        self.assertEqual(ac.bearer_pieces("abab" * 2), 3)  # a, b, then "ababab" repeats from the start
+        self.assertEqual(ac.bearer_pieces("x9PASSWORDq"), 4)  # case ignored
         self.assertEqual(ac.bearer_pieces("k2q8"), 4)
 
     def test_generated_urlsafe_and_short_hex_tokens_pass(self):
@@ -399,8 +448,18 @@ class StaticBearer(unittest.TestCase):
 
 class AuthDb(unittest.TestCase):
     def test_a9(self):
-        for value in ("relative.sqlite", "data/auth.sqlite", "/data/", "/", " /data/auth.sqlite",
-                      "/data/auth.sqlite ", "/data/..", "/data/.", "/data/a\x00b", "~/auth.sqlite"):
+        for value in (
+            "relative.sqlite",
+            "data/auth.sqlite",
+            "/data/",
+            "/",
+            " /data/auth.sqlite",
+            "/data/auth.sqlite ",
+            "/data/..",
+            "/data/.",
+            "/data/a\x00b",
+            "~/auth.sqlite",
+        ):
             with self.subTest(value=value):
                 config, errors = ac.config_from_environ(good_env(AUTH_DB=value))
                 self.assertIsNone(config)
@@ -417,21 +476,32 @@ class Origins(unittest.TestCase):
     def test_defaults(self):
         config, errors = ac.config_from_environ(good_env())
         self.assertEqual((errors, config.extra_origins, config.origin_check), ([], (), True))
-        self.assertEqual(config.allowed_origins,
-                         frozenset({"https://coach.example.com", "https://claude.ai", "https://claude.com"}))
+        self.assertEqual(
+            config.allowed_origins, frozenset({"https://coach.example.com", "https://claude.ai", "https://claude.com"})
+        )
         self.assertEqual(ac.CLAUDE_ORIGINS, ("https://claude.ai", "https://claude.com"))
 
     def test_entries_are_normalized_and_deduplicated(self):
-        config, errors = ac.config_from_environ(good_env(
-            ALLOWED_ORIGINS=" HTTP://LocalHost:6274 , ,https://App.example.com:443/,https://app.example.com"))
+        config, errors = ac.config_from_environ(
+            good_env(ALLOWED_ORIGINS=" HTTP://LocalHost:6274 , ,https://App.example.com:443/,https://app.example.com")
+        )
         self.assertEqual(errors, [])
         self.assertEqual(config.extra_origins, ("http://localhost:6274", "https://app.example.com"))
         self.assertIn("http://localhost:6274", config.allowed_origins)
 
     def test_bad_entries_are_numbered_without_the_value(self):
-        for value in ("bad.example", "https://bad.example/path", "ftp://bad.example", "null",
-                      "https://u@bad.example", "https://bad.example?x", "https://bad.example:0",
-                      "https://bad.example:99999", "https://bad host", "*"):
+        for value in (
+            "bad.example",
+            "https://bad.example/path",
+            "ftp://bad.example",
+            "null",
+            "https://u@bad.example",
+            "https://bad.example?x",
+            "https://bad.example:0",
+            "https://bad.example:99999",
+            "https://bad host",
+            "*",
+        ):
             with self.subTest(value=value):
                 config, errors = ac.config_from_environ(good_env(ALLOWED_ORIGINS="https://ok.example," + value))
                 self.assertIsNone(config)
@@ -472,9 +542,16 @@ class Origins(unittest.TestCase):
             "http://localhost:80": "http://localhost",
             "http://[::1]:8000": "http://[::1]:8000",
             "https://claude.ai/": "https://claude.ai",
-            "null": None, "": None, "https://claude.ai//": None, "https://claude.ai#x": None,
-            "https://claude.ai\n": None, "https://[::1": None, "https://claude.ai:x": None, "file:///x": None,
-            "https://cl%61ude.ai": None, "https://" + "a" * 600: None,
+            "null": None,
+            "": None,
+            "https://claude.ai//": None,
+            "https://claude.ai#x": None,
+            "https://claude.ai\n": None,
+            "https://[::1": None,
+            "https://claude.ai:x": None,
+            "file:///x": None,
+            "https://cl%61ude.ai": None,
+            "https://" + "a" * 600: None,
         }
         for raw, expected in cases.items():
             with self.subTest(raw=raw[:30]):
@@ -557,13 +634,17 @@ class NoSecretInErrors(unittest.TestCase):
     def test_no_error_line_carries_a_secret(self):
         owner, token = fake_secret(), fake_secret()
         environments = [
-            good_env(OWNER_SECRET=owner, MCP_BEARER_TOKEN=owner),                        # A7
-            good_env(OWNER_SECRET=owner + " ", MCP_BEARER_TOKEN=token + "!"),            # A5, A8
-            good_env(OWNER_SECRET=" " + owner, MCP_BEARER_TOKEN="x" + token + " "),      # A5, A8
-            good_env(OWNER_SECRET=owner[:31], MCP_BEARER_TOKEN=token[:31]),              # A5, A8
-            good_env(OWNER_SECRET=owner + "é", PUBLIC_URL="http://" + owner,
-                     AUTH_DB=owner, ALLOWED_REDIRECT_URIS="http://" + token + "/cb," + owner),
-            good_env(OWNER_SECRET=owner * 7, MCP_BEARER_TOKEN=token * 13),               # too long
+            good_env(OWNER_SECRET=owner, MCP_BEARER_TOKEN=owner),  # A7
+            good_env(OWNER_SECRET=owner + " ", MCP_BEARER_TOKEN=token + "!"),  # A5, A8
+            good_env(OWNER_SECRET=" " + owner, MCP_BEARER_TOKEN="x" + token + " "),  # A5, A8
+            good_env(OWNER_SECRET=owner[:31], MCP_BEARER_TOKEN=token[:31]),  # A5, A8
+            good_env(
+                OWNER_SECRET=owner + "é",
+                PUBLIC_URL="http://" + owner,
+                AUTH_DB=owner,
+                ALLOWED_REDIRECT_URIS="http://" + token + "/cb," + owner,
+            ),
+            good_env(OWNER_SECRET=owner * 7, MCP_BEARER_TOKEN=token * 13),  # too long
         ]
         for env in environments:
             _, errors = ac.config_from_environ(env)
@@ -573,19 +654,45 @@ class NoSecretInErrors(unittest.TestCase):
                     self.assertNotIn(value, line)
 
     def test_never_raises(self):
-        weird = ["", " ", "\x00", "http://[::1", "https://[", "https://:80", "https://a:b:c", "☃" * 100,
-                 "https://" + "a" * 5000, "%", "https://x:-1", "https://x:1.5", "[::1]", "//x"]
+        weird = [
+            "",
+            " ",
+            "\x00",
+            "http://[::1",
+            "https://[",
+            "https://:80",
+            "https://a:b:c",
+            "☃" * 100,
+            "https://" + "a" * 5000,
+            "%",
+            "https://x:-1",
+            "https://x:1.5",
+            "[::1]",
+            "//x",
+        ]
         for value in weird:
-            for key in ("PUBLIC_URL", "RAILWAY_PUBLIC_DOMAIN", "OWNER_SECRET", "MCP_BEARER_TOKEN", "AUTH_DB",
-                        "ALLOWED_REDIRECT_URIS", "GARMIN_MCP_TRANSPORT", "ALLOWED_ORIGINS", "ORIGIN_CHECK"):
+            for key in (
+                "PUBLIC_URL",
+                "RAILWAY_PUBLIC_DOMAIN",
+                "OWNER_SECRET",
+                "MCP_BEARER_TOKEN",
+                "AUTH_DB",
+                "ALLOWED_REDIRECT_URIS",
+                "GARMIN_MCP_TRANSPORT",
+                "ALLOWED_ORIGINS",
+                "ORIGIN_CHECK",
+            ):
                 with self.subTest(key=key, value=value[:20]):
                     config, errors = ac.config_from_environ(good_env(**{key: value}))
                     self.assertTrue(config is None or not errors)
                     self.assertIsInstance(errors, list)
 
 
-
-RENDER_ENV = {"RENDER": "true", "RENDER_SERVICE_ID": "srv-test", "RENDER_EXTERNAL_URL": "https://coach-mcp-for-garmin.onrender.com"}
+RENDER_ENV = {
+    "RENDER": "true",
+    "RENDER_SERVICE_ID": "srv-test",
+    "RENDER_EXTERNAL_URL": "https://coach-mcp-for-garmin.onrender.com",
+}
 FLY_ENV = {"FLY_APP_NAME": "coach-mcp-for-garmin", "FLY_MACHINE_ID": "machine-test"}
 RAILWAY_ENV = {"RAILWAY_SERVICE_ID": "svc", "RAILWAY_PUBLIC_DOMAIN": "coach-mcp-for-garmin.up.railway.app"}
 PLATFORM_ENVS = {"railway": RAILWAY_ENV, "render": RENDER_ENV, "fly": FLY_ENV, None: {}}
@@ -597,23 +704,34 @@ class EdgeHeader(unittest.TestCase):
     def test_texts(self):
         self.assertEqual(ac.EDGE_ENV, "EDGE_CLIENT_IP_HEADER")
         self.assertEqual(ac.EDGE_HEADERS, ("X-Real-IP", "CF-Connecting-IP", "Fly-Client-IP"))
-        self.assertEqual(ac.ERR_E1, "EDGE_CLIENT_IP_HEADER is set but empty: delete the variable (on Railway, Render "
-                                    "and Fly.io the server picks the platform's header) or set CF-Connecting-IP "
-                                    "(Docker Compose behind a Cloudflare Tunnel)")
-        self.assertEqual(ac.ERR_E2, "EDGE_CLIENT_IP_HEADER must be X-Real-IP, CF-Connecting-IP or Fly-Client-IP; the "
-                                    "value set is none of them")
-        self.assertEqual(ac.ERR_E3.format(header="CF-Connecting-IP", platform="Railway", default="X-Real-IP"),
-                         "EDGE_CLIENT_IP_HEADER=CF-Connecting-IP cannot be trusted on Railway: its edge does not "
-                         "overwrite that header, so a caller could forge it and get past the sign-in rate limits. "
-                         "Delete the variable (the server then reads X-Real-IP)")
+        self.assertEqual(
+            ac.ERR_E1,
+            "EDGE_CLIENT_IP_HEADER is set but empty: delete the variable (on Railway, Render "
+            "and Fly.io the server picks the platform's header) or set CF-Connecting-IP "
+            "(Docker Compose behind a Cloudflare Tunnel)",
+        )
+        self.assertEqual(
+            ac.ERR_E2,
+            "EDGE_CLIENT_IP_HEADER must be X-Real-IP, CF-Connecting-IP or Fly-Client-IP; the value set is none of them",
+        )
+        self.assertEqual(
+            ac.ERR_E3.format(header="CF-Connecting-IP", platform="Railway", default="X-Real-IP"),
+            "EDGE_CLIENT_IP_HEADER=CF-Connecting-IP cannot be trusted on Railway: its edge does not "
+            "overwrite that header, so a caller could forge it and get past the sign-in rate limits. "
+            "Delete the variable (the server then reads X-Real-IP)",
+        )
         self.assertTrue(ac.ERR_E4.startswith("EDGE_CLIENT_IP_HEADER=Fly-Client-IP is only for Fly.io"))
         for text in (ac.ERR_E1, ac.ERR_E2, ac.ERR_E3, ac.ERR_E4, ac.ERR_P1, ERR_A1, ERR_A4):
             self.assertTrue(text.isascii() and text.isprintable(), text)
 
     def test_the_matrix(self):
         # Every platform times every header: only the platform's own edge header passes there.
-        allowed = {"railway": {"X-Real-IP"}, "render": {"CF-Connecting-IP"}, "fly": {"Fly-Client-IP"},
-                   None: {"X-Real-IP", "CF-Connecting-IP"}}
+        allowed = {
+            "railway": {"X-Real-IP"},
+            "render": {"CF-Connecting-IP"},
+            "fly": {"Fly-Client-IP"},
+            None: {"X-Real-IP", "CF-Connecting-IP"},
+        }
         for where, env in PLATFORM_ENVS.items():
             for header in ac.EDGE_HEADERS:
                 with self.subTest(platform=where, header=header):
@@ -624,8 +742,14 @@ class EdgeHeader(unittest.TestCase):
                     elif where is None:
                         self.assertEqual(errors, [ac.ERR_E4])
                     else:
-                        self.assertEqual(errors, [ac.ERR_E3.format(header=header, platform=ac.PLATFORM_NAMES[where],
-                                                                   default=ac.EDGE_DEFAULTS[where])])
+                        self.assertEqual(
+                            errors,
+                            [
+                                ac.ERR_E3.format(
+                                    header=header, platform=ac.PLATFORM_NAMES[where], default=ac.EDGE_DEFAULTS[where]
+                                )
+                            ],
+                        )
 
     def test_defaults_per_platform(self):
         expected = {"railway": "X-Real-IP", "render": "CF-Connecting-IP", "fly": "Fly-Client-IP", None: "X-Real-IP"}
@@ -645,17 +769,28 @@ class EdgeHeader(unittest.TestCase):
                     self.assertEqual(header, ac.EDGE_DEFAULTS[where])
 
     def test_accepted(self):
-        for env in ({}, {"EDGE_CLIENT_IP_HEADER": "X-Real-IP"}, {"EDGE_CLIENT_IP_HEADER": " CF-Connecting-IP "},
-                    {"EDGE_CLIENT_IP_HEADER": "X-Real-IP", "RAILWAY_PROJECT_ID": "p"},
-                    {"EDGE_CLIENT_IP_HEADER": "CF-Connecting-IP", "RAILWAY_PROJECT_ID": " "}):
+        for env in (
+            {},
+            {"EDGE_CLIENT_IP_HEADER": "X-Real-IP"},
+            {"EDGE_CLIENT_IP_HEADER": " CF-Connecting-IP "},
+            {"EDGE_CLIENT_IP_HEADER": "X-Real-IP", "RAILWAY_PROJECT_ID": "p"},
+            {"EDGE_CLIENT_IP_HEADER": "CF-Connecting-IP", "RAILWAY_PROJECT_ID": " "},
+        ):
             with self.subTest(env=env):
                 self.assertEqual(ac.edge_header_errors(env), [])
 
     def test_refused(self):
         sentinel = "TEST-ONLY-" + secrets.token_hex(8)
-        cases = [("", ac.ERR_E1), ("   ", ac.ERR_E1), ("x-real-ip", ac.ERR_E2), ("X-Forwarded-For", ac.ERR_E2),
-                 ("fly-client-ip", ac.ERR_E2), ("True-Client-IP", ac.ERR_E2),
-                 ("X-Real-IP CF-Connecting-IP", ac.ERR_E2), (sentinel, ac.ERR_E2)]
+        cases = [
+            ("", ac.ERR_E1),
+            ("   ", ac.ERR_E1),
+            ("x-real-ip", ac.ERR_E2),
+            ("X-Forwarded-For", ac.ERR_E2),
+            ("fly-client-ip", ac.ERR_E2),
+            ("True-Client-IP", ac.ERR_E2),
+            ("X-Real-IP CF-Connecting-IP", ac.ERR_E2),
+            (sentinel, ac.ERR_E2),
+        ]
         for value, expected in cases:
             for where, env in PLATFORM_ENVS.items():
                 with self.subTest(value=value, platform=where):
@@ -665,14 +800,18 @@ class EdgeHeader(unittest.TestCase):
         for name in ac.RAILWAY_DEPLOYMENT_VARS:
             with self.subTest(railway=name):
                 env = {"EDGE_CLIENT_IP_HEADER": "CF-Connecting-IP", name: "x"}
-                self.assertEqual(ac.edge_header_errors(env), [ac.ERR_E3.format(
-                    header="CF-Connecting-IP", platform="Railway", default="X-Real-IP")])
+                self.assertEqual(
+                    ac.edge_header_errors(env),
+                    [ac.ERR_E3.format(header="CF-Connecting-IP", platform="Railway", default="X-Real-IP")],
+                )
 
     def test_more_than_one_platform_is_refused_never_guessed(self):
-        for names, env in (("Railway, Render", {**RAILWAY_ENV, **RENDER_ENV}),
-                           ("Railway, Fly.io", {**RAILWAY_ENV, **FLY_ENV}),
-                           ("Render, Fly.io", {**RENDER_ENV, **FLY_ENV}),
-                           ("Railway, Render, Fly.io", {**RAILWAY_ENV, **RENDER_ENV, **FLY_ENV})):
+        for names, env in (
+            ("Railway, Render", {**RAILWAY_ENV, **RENDER_ENV}),
+            ("Railway, Fly.io", {**RAILWAY_ENV, **FLY_ENV}),
+            ("Render, Fly.io", {**RENDER_ENV, **FLY_ENV}),
+            ("Railway, Render, Fly.io", {**RAILWAY_ENV, **RENDER_ENV, **FLY_ENV}),
+        ):
             for header in (None,) + ac.EDGE_HEADERS:
                 with self.subTest(names=names, header=header):
                     full = dict(env) if header is None else {**env, "EDGE_CLIENT_IP_HEADER": header}
@@ -692,11 +831,19 @@ class EdgeHeader(unittest.TestCase):
         self.assertEqual(ac.platform(RENDER_ENV), "render")
         self.assertEqual(ac.platform(FLY_ENV), "fly")
         # Each platform needs all of its own variables, with the exact value where one is fixed.
-        for env in ({"RENDER": "true"}, {"RENDER_SERVICE_ID": "srv"}, {"RENDER": "false", "RENDER_SERVICE_ID": "srv"},
-                    {"RENDER": "1", "RENDER_SERVICE_ID": "srv"}, {"RENDER": "true", "RENDER_SERVICE_ID": " "},
-                    {"FLY_APP_NAME": "x"}, {"FLY_MACHINE_ID": "m"}, {"FLY_APP_NAME": " ", "FLY_MACHINE_ID": "m"},
-                    {"RENDER_EXTERNAL_URL": "https://x.onrender.com"}, {"RAILWAY_PUBLIC_DOMAIN": "x.up.railway.app"},
-                    {"FLY_REGION": "ams"}):
+        for env in (
+            {"RENDER": "true"},
+            {"RENDER_SERVICE_ID": "srv"},
+            {"RENDER": "false", "RENDER_SERVICE_ID": "srv"},
+            {"RENDER": "1", "RENDER_SERVICE_ID": "srv"},
+            {"RENDER": "true", "RENDER_SERVICE_ID": " "},
+            {"FLY_APP_NAME": "x"},
+            {"FLY_MACHINE_ID": "m"},
+            {"FLY_APP_NAME": " ", "FLY_MACHINE_ID": "m"},
+            {"RENDER_EXTERNAL_URL": "https://x.onrender.com"},
+            {"RAILWAY_PUBLIC_DOMAIN": "x.up.railway.app"},
+            {"FLY_REGION": "ams"},
+        ):
             with self.subTest(env=env):
                 self.assertIsNone(ac.platform(env))
                 self.assertFalse(ac.on_platform(env))
@@ -721,8 +868,14 @@ class EdgeHeader(unittest.TestCase):
 
 class SetupPageSwitch(unittest.TestCase):
     def test_on_by_default_off_only_when_said(self):
-        for value, expected in ((None, True), ("", True), ("on", True), (" ON ", True), ("off", False),
-                                (" Off ", False)):
+        for value, expected in (
+            (None, True),
+            ("", True),
+            ("on", True),
+            (" ON ", True),
+            ("off", False),
+            (" Off ", False),
+        ):
             with self.subTest(value=value):
                 config, errors = ac.config_from_environ(good_env(SETUP_PAGE=value))
                 self.assertEqual(errors, [])
@@ -732,8 +885,9 @@ class SetupPageSwitch(unittest.TestCase):
     def test_any_other_value_is_refused_last(self):
         for value in ("yes", "0", "false", "on off"):
             self.assertEqual(ac.config_from_environ(good_env(SETUP_PAGE=value))[1], [ac.ERR_A16])
-        self.assertEqual(ac.config_from_environ(good_env(SETUP_PAGE="no", ORIGIN_CHECK="no"))[1],
-                         [ac.ERR_A15, ac.ERR_A16])
+        self.assertEqual(
+            ac.config_from_environ(good_env(SETUP_PAGE="no", ORIGIN_CHECK="no"))[1], [ac.ERR_A15, ac.ERR_A16]
+        )
 
     def test_the_paths(self):
         self.assertEqual(ac.SETUP_PATHS, ac.SETUP_GET_PATHS + ac.SETUP_POST_PATHS)

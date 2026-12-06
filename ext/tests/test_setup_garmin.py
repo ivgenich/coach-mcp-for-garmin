@@ -101,7 +101,7 @@ class FakeGarmin:
     def __init__(self, world, email=None, password=None):
         self.world = world
         self.client = FakeClient(world)
-        self.username, self.password = email, password       # as garminconnect's Garmin.__init__ keeps them
+        self.username, self.password = email, password  # as garminconnect's Garmin.__init__ keeps them
         world.garmins.append(self)
 
     def resume_login(self, state, code):
@@ -178,12 +178,17 @@ class Case(unittest.TestCase):
         self.login = self.make_login()
 
     def make_login(self, store=None):
-        login = GarminLogin(attempts=store or self.store, token_path=self.tokens, make_client=self.world.make,
-                            is_owner_secret=lambda text: text == self.owner_secret,
-                            refresh_lock=self.world.refresh_lock,
-                            on_tokens=lambda: self.events.append("tokens"),
-                            on_rate_limit=lambda: self.events.append("rate_limit"), clock=self.clock)
-        self.addCleanup(login.cancel)       # a waiting login's timer thread ends with the test
+        login = GarminLogin(
+            attempts=store or self.store,
+            token_path=self.tokens,
+            make_client=self.world.make,
+            is_owner_secret=lambda text: text == self.owner_secret,
+            refresh_lock=self.world.refresh_lock,
+            on_tokens=lambda: self.events.append("tokens"),
+            on_rate_limit=lambda: self.events.append("rate_limit"),
+            clock=self.clock,
+        )
+        self.addCleanup(login.cancel)  # a waiting login's timer thread ends with the test
         return login
 
     def garmin_calls(self):
@@ -194,8 +199,14 @@ class Case(unittest.TestCase):
 
     def assert_no_secret_logged(self):
         text = self.logs.text()
-        for value in (self.email, self.password, self.code, self.owner_secret, self.world.state_marker,
-                      self.world.token):
+        for value in (
+            self.email,
+            self.password,
+            self.code,
+            self.owner_secret,
+            self.world.state_marker,
+            self.world.token,
+        ):
             for form in secret_forms(value):
                 self.assertNotIn(form, text)
 
@@ -204,8 +215,9 @@ class PasswordStep(Case):
     def test_success_without_mfa_writes_the_tokens(self):
         out = self.login.submit_password("s1", self.email, self.password)
         self.assertEqual((out.kind, out.text), (setup_garmin.DONE, setup_garmin.TEXT_DONE))
-        self.assertEqual(self.world.calls, [("make", self.email, self.password),
-                                            ("login", self.email, self.password, True)])
+        self.assertEqual(
+            self.world.calls, [("make", self.email, self.password), ("login", self.email, self.password, True)]
+        )
         with open(self.token_file(), encoding="utf-8") as handle:
             self.assertEqual(json.load(handle), {"token": self.world.token})
         self.assertEqual(stat.S_IMODE(os.stat(self.token_file()).st_mode), 0o600)
@@ -243,14 +255,17 @@ class PasswordStep(Case):
         self.assertEqual(self.events, [])
         self.assertEqual(self.world.locks_at_dump, [])
         # The exception's text held the email: the log has the class name only.
-        self.assertIn("WARNING setup: Garmin login failed (credentials, GarminConnectAuthenticationError)",
-                      self.logs.text())
+        self.assertIn(
+            "WARNING setup: Garmin login failed (credentials, GarminConnectAuthenticationError)", self.logs.text()
+        )
         self.assert_no_secret_logged()
 
     def test_no_answer_and_other_errors_give_fixed_texts(self):
-        for error, text in ((GarminConnectConnectionError("boom " + self.email), setup_garmin.TEXT_NO_ANSWER),
-                            (ConnectionError("x"), setup_garmin.TEXT_NO_ANSWER),
-                            (TimeoutError("x"), setup_garmin.TEXT_NO_ANSWER)):
+        for error, text in (
+            (GarminConnectConnectionError("boom " + self.email), setup_garmin.TEXT_NO_ANSWER),
+            (ConnectionError("x"), setup_garmin.TEXT_NO_ANSWER),
+            (TimeoutError("x"), setup_garmin.TEXT_NO_ANSWER),
+        ):
             with self.subTest(error=type(error).__name__):
                 self.world.login_error = error
                 out = self.make_login().submit_password("s1", self.email, self.password)
@@ -307,13 +322,15 @@ class PasswordStep(Case):
 
 class OwnerSecretNeverReachesGarmin(Case):
     def test_refusals_make_no_garmin_call_and_count_nothing(self):
-        cases = ((self.email, self.owner_secret, setup_garmin.TEXT_OWNER_SECRET),
-                 ("owner", self.password, setup_garmin.TEXT_OWNER_SECRET),
-                 (" Owner ", self.password, setup_garmin.TEXT_OWNER_SECRET),
-                 ("not-an-address", self.password, setup_garmin.TEXT_BAD_INPUT),
-                 (self.email, "", setup_garmin.TEXT_BAD_INPUT),
-                 ("a@b\n.example", self.password, setup_garmin.TEXT_BAD_INPUT),
-                 (self.email, "p" * 257, setup_garmin.TEXT_BAD_INPUT))
+        cases = (
+            (self.email, self.owner_secret, setup_garmin.TEXT_OWNER_SECRET),
+            ("owner", self.password, setup_garmin.TEXT_OWNER_SECRET),
+            (" Owner ", self.password, setup_garmin.TEXT_OWNER_SECRET),
+            ("not-an-address", self.password, setup_garmin.TEXT_BAD_INPUT),
+            (self.email, "", setup_garmin.TEXT_BAD_INPUT),
+            ("a@b\n.example", self.password, setup_garmin.TEXT_BAD_INPUT),
+            (self.email, "p" * 257, setup_garmin.TEXT_BAD_INPUT),
+        )
         for email, password, text in cases:
             with self.subTest(text=text, email=len(email), password=len(password)):
                 out = self.login.submit_password("s1", email, password)
@@ -343,7 +360,7 @@ class Mfa(Case):
         out = self.login.submit_code("s1", f" {self.code[:3]} {self.code[3:]} ")
         self.assertEqual(out.kind, setup_garmin.DONE)
         self.assertEqual(self.world.calls[-1], ("resume", self.code))
-        self.assertEqual(self.world.states, [{"cookies": [self.world.state_marker]}])   # the same object, in memory
+        self.assertEqual(self.world.states, [{"cookies": [self.world.state_marker]}])  # the same object, in memory
         self.assertTrue(os.path.exists(self.token_file()))
         self.assertIsNone(self.login.codes_left("s1"))
         self.assertEqual(self.events, ["tokens"])
@@ -363,8 +380,10 @@ class Mfa(Case):
         self.start()
         self.world.code_errors = [GarminConnectAuthenticationError("Widget MFA failed")] * 3
         first = self.login.submit_code("s1", self.code)
-        self.assertEqual((first.kind, first.text, first.codes_left),
-                         (setup_garmin.NEEDS_MFA, setup_garmin.TEXT_WRONG_CODE.format(left=2), 2))
+        self.assertEqual(
+            (first.kind, first.text, first.codes_left),
+            (setup_garmin.NEEDS_MFA, setup_garmin.TEXT_WRONG_CODE.format(left=2), 2),
+        )
         second = self.login.submit_code("s1", self.code)
         self.assertEqual(second.codes_left, 1)
         third = self.login.submit_code("s1", self.code)
@@ -380,8 +399,9 @@ class Mfa(Case):
         self.start()
         for bad in ("", "12ab56", self.owner_secret, "1" * 13, "１２３４５６"):
             out = self.login.submit_code("s1", bad)
-            self.assertEqual((out.kind, out.text, out.codes_left),
-                             (setup_garmin.NEEDS_MFA, setup_garmin.TEXT_BAD_CODE, 3))
+            self.assertEqual(
+                (out.kind, out.text, out.codes_left), (setup_garmin.NEEDS_MFA, setup_garmin.TEXT_BAD_CODE, 3)
+            )
         self.assertEqual(self.garmin_calls(), ["login"])
 
     def test_the_code_step_ends_after_ten_minutes(self):
@@ -390,7 +410,7 @@ class Mfa(Case):
         self.assertEqual(self.login.codes_left("s1"), 3)
         self.clock.advance(1)
         self.login.purge()
-        self.assertIsNone(self.login._pending)      # the client object, with Garmin's session cookies, is gone
+        self.assertIsNone(self.login._pending)  # the client object, with Garmin's session cookies, is gone
         out = self.login.submit_code("s1", self.code)
         self.assertEqual(out.kind, setup_garmin.NO_LOGIN)
         self.assertEqual(self.garmin_calls(), ["login"])
@@ -408,7 +428,7 @@ class Mfa(Case):
         timer = self.login._pending.timer
         self.assertTrue(timer.daemon)
         timer.join(5)
-        self.assertIsNone(self.login._pending)      # no purge(), codes_left() or submit ran meanwhile
+        self.assertIsNone(self.login._pending)  # no purge(), codes_left() or submit ran meanwhile
         self.assertEqual(self.login.submit_code("s1", self.code).kind, setup_garmin.NO_LOGIN)
         self.assertEqual(self.garmin_calls(), ["login"])
 
@@ -429,7 +449,7 @@ class Mfa(Case):
         self.assertIsNone(self.login._pending)
         self.assertEqual(self.login.submit_code("s1", self.code).kind, setup_garmin.NO_LOGIN)
         self.start()
-        self.assertTrue(self.login.cancel())        # sign out everywhere
+        self.assertTrue(self.login.cancel())  # sign out everywhere
         self.assertIsNone(self.login._pending)
 
     def test_another_session_cannot_take_over_or_replace_a_waiting_login(self):
@@ -452,8 +472,7 @@ class Mfa(Case):
         self.start()
         self.world.code_errors = [GarminConnectConnectionError("timeout")]
         out = self.login.submit_code("s1", self.code)
-        self.assertEqual((out.kind, out.text, out.codes_left),
-                         (setup_garmin.NEEDS_MFA, setup_garmin.TEXT_NO_ANSWER, 2))
+        self.assertEqual((out.kind, out.text, out.codes_left), (setup_garmin.NEEDS_MFA, setup_garmin.TEXT_NO_ANSWER, 2))
         self.assertEqual(self.login.submit_code("s1", self.code).kind, setup_garmin.DONE)
 
 
@@ -461,8 +480,9 @@ class OneAtATime(Case):
     def test_a_second_submit_is_busy_until_the_first_thread_ends(self):
         self.world.gate = threading.Event()
         results = []
-        thread = threading.Thread(target=lambda: results.append(
-            self.login.submit_password("s1", self.email, self.password)))
+        thread = threading.Thread(
+            target=lambda: results.append(self.login.submit_password("s1", self.email, self.password))
+        )
         thread.start()
         self.addCleanup(thread.join, 10)
         self.addCleanup(self.world.gate.set)
@@ -551,9 +571,15 @@ class Caps(Case):
         class ReadTimeout(Exception):
             pass
 
-        for error, group in ((Sub("x"), "rate_limited"), (GarminConnectAuthenticationError("x"), "credentials"),
-                             (GarminConnectConnectionError("x"), "no_answer"), (ReadTimeout(), "no_answer"),
-                             (OSError("x"), "no_answer"), (ValueError("429"), "other"), (KeyError("x"), "other")):
+        for error, group in (
+            (Sub("x"), "rate_limited"),
+            (GarminConnectAuthenticationError("x"), "credentials"),
+            (GarminConnectConnectionError("x"), "no_answer"),
+            (ReadTimeout(), "no_answer"),
+            (OSError("x"), "no_answer"),
+            (ValueError("429"), "other"),
+            (KeyError("x"), "other"),
+        ):
             self.assertEqual(setup_garmin.classify(error), group, type(error).__name__)
 
 
@@ -587,9 +613,9 @@ class SupersededDump(unittest.TestCase):
             self.assertTrue(garmin_guard._superseded(old))
         self.assertEqual(len(logs.output), 1)
         with mock.patch.object(garmin_guard.log, "warning") as warning:
-            self.assertTrue(garmin_guard._superseded(old))      # one line, not one per refresh
+            self.assertTrue(garmin_guard._superseded(old))  # one line, not one per refresh
         warning.assert_not_called()
-        self.assertIs(garmin_guard.supersede_dumps(None), new)    # the previous owner, to put back
+        self.assertIs(garmin_guard.supersede_dumps(None), new)  # the previous owner, to put back
         self.assertFalse(garmin_guard._superseded(old))
         self.assertIsNone(garmin_guard.supersede_dumps(None))
 

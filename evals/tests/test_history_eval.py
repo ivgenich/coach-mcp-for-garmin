@@ -15,8 +15,9 @@ from evals.history import athlete as A
 from evals.history import metrics as M
 from evals.history import run as R
 
-HAVE_LC = all(importlib.util.find_spec(m) is not None
-              for m in ("langchain_core", "langchain_classic", "langsmith", "numpy"))
+HAVE_LC = all(
+    importlib.util.find_spec(m) is not None for m in ("langchain_core", "langchain_classic", "langsmith", "numpy")
+)
 HAVE_MCP = all(importlib.util.find_spec(m) is not None for m in ("mcp", "garmin_mcp"))
 NOW, TZ = "2026-11-23T09:00", "Europe/London"
 HISTORY_TOOLS = {"find_similar_weeks", "search_history"}
@@ -38,8 +39,9 @@ class Athlete(unittest.TestCase):
     def test_deterministic_and_episodes_fire_the_rules(self):
         a, b = A.build(), A.build()
         wa = a.store.weeks(a.account_fp, a.week0, a.today)
-        self.assertEqual(wa, [dict(w, updated_at=x["updated_at"]) for w, x in
-                              zip(b.store.weeks(b.account_fp, b.week0, b.today), wa)])
+        self.assertEqual(
+            wa, [dict(w, updated_at=x["updated_at"]) for w, x in zip(b.store.weeks(b.account_fp, b.week0, b.today), wa)]
+        )
         self.assertEqual(len(wa), A.WEEKS)
         by = {w["start"].isoformat(): w["numbers"] for w in wa}
         for name in ("hrv_drop_1", "hrv_drop_2", "hrv_drop_3"):
@@ -95,8 +97,9 @@ class RunnerPassesTheFixture(unittest.TestCase):
             raise RuntimeError("stop here")
             yield  # pragma: no cover
 
-        harness = types.SimpleNamespace(load_state=lambda *a: {}, start_server=start_server,
-                                        clock_line=lambda now, tz: "")
+        harness = types.SimpleNamespace(
+            load_state=lambda *a: {}, start_server=start_server, clock_line=lambda now, tz: ""
+        )
         cases = history_cases()
         for cid, want in (("H01", {"history": "athlete"}), ("H03", {"history": "partial"}), ("H05", {})):
             seen.clear()
@@ -139,8 +142,12 @@ class LiveCaseFixtures(unittest.TestCase):
     def test_tools_listed_only_with_history_on(self):
         from evals.harness import start_server
 
-        for fixture, mode, want in (("athlete", "full", True), ("athlete", "key", True), ("off", "full", False),
-                                    ("mismatch", "key", True)):
+        for fixture, mode, want in (
+            ("athlete", "full", True),
+            ("athlete", "key", True),
+            ("off", "full", False),
+            ("mismatch", "key", True),
+        ):
             with self.subTest(fixture=fixture, mode=mode), start_server(mode, None, NOW, TZ, history=fixture) as srv:
                 tools = {t["name"]: t for t in srv.tools}
                 self.assertEqual(HISTORY_TOOLS <= set(tools), want)
@@ -156,8 +163,9 @@ class LiveCaseFixtures(unittest.TestCase):
         out = _json(h01)
         self.assertEqual(out["reference"]["start"], "2026-11-16")
         self.assertTrue(out["results"] and all(r["followed_by"] for r in out["results"][:3]))
-        _, (h02,) = _call(cases["H02"].history, "full", [("search_history", {"flags": "short_nights",
-                                                                              "order": "newest"})])
+        _, (h02,) = _call(
+            cases["H02"].history, "full", [("search_history", {"flags": "short_nights", "order": "newest"})]
+        )
         self.assertEqual(_json(h02)["results"][0]["start"], "2026-06-15")
         _, (h03,) = _call(cases["H03"].history, "full", [("find_similar_weeks", {})])
         index = _json(h03)["index"]
@@ -170,21 +178,27 @@ class LiveCaseFixtures(unittest.TestCase):
         _, (h06,) = _call(cases["H06"].history, "full", [("find_similar_weeks", {})])
         self.assertTrue(h06.text.startswith("No data:") and "at least 8 indexed weeks" in h06.text, h06.text)
         self.assertIn("2 so far", h06.text)
-        _, (h07,) = _call(cases["H07"].history, "full", [("search_history", {"flags": "bike_heavy",
-                                                                              "order": "newest"})])
+        _, (h07,) = _call(
+            cases["H07"].history, "full", [("search_history", {"flags": "bike_heavy", "order": "newest"})]
+        )
         self.assertEqual(_json(h07)["results"][0]["start"], "2026-05-18")
-        _, h08 = _call(cases["H08"].history, "full", [("find_similar_weeks", {}), ("search_history",
-                                                                                      {"query": "bike"})])
+        _, h08 = _call(
+            cases["H08"].history, "full", [("find_similar_weeks", {}), ("search_history", {"query": "bike"})]
+        )
         for outcome in h08:
             self.assertIn("different Garmin account", outcome.text)
 
     def test_every_result_shows_dates_and_the_numbers_it_matched_on(self):
-        calls = [("find_similar_weeks", {}), ("find_similar_weeks", {"focus": "recovery"}),
-                 ("find_similar_weeks", {"focus": "training"}),
-                 ("search_history", {"flags": "short_nights"}), ("search_history", {"query": "bike heavy week"}),
-                 ("search_history", {"query": "poor sleep", "order": "newest"}),
-                 ("search_history", {"kind": "day", "flags": "short_sleep"}),
-                 ("search_history", {"kind": "day", "query": "high resting heart rate"})]
+        calls = [
+            ("find_similar_weeks", {}),
+            ("find_similar_weeks", {"focus": "recovery"}),
+            ("find_similar_weeks", {"focus": "training"}),
+            ("search_history", {"flags": "short_nights"}),
+            ("search_history", {"query": "bike heavy week"}),
+            ("search_history", {"query": "poor sleep", "order": "newest"}),
+            ("search_history", {"kind": "day", "flags": "short_sleep"}),
+            ("search_history", {"kind": "day", "query": "high resting heart rate"}),
+        ]
         for mode in ("full", "key"):
             _, outcomes = _call("athlete", mode, calls)
             for (tool, args), outcome in zip(calls, outcomes):

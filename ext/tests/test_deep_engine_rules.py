@@ -19,7 +19,7 @@ import plan_engine as pe
 from test_deep_engine_matrix import PROFILES, TODAY, Oracle, build, check_plan, snapshot
 
 D = dt.date
-RACE = D(2027, 3, 21)   # a Sunday, 16 plan weeks from TODAY (Wednesday 2026-11-25)
+RACE = D(2027, 3, 21)  # a Sunday, 16 plan weeks from TODAY (Wednesday 2026-11-25)
 
 
 def _day(text: str) -> dt.date:
@@ -44,15 +44,17 @@ class OverrideBase(Oracle):
         for wa, wb in zip(self.base["weeks"], a["weeks"]):
             self.assertLessEqual(wb["planned_km"], wa["planned_km"] + 0.05, wb["start"])
             self.assertLessEqual(wb["long_km"] or 0.0, wa["long_km"] or 0.0, wb["start"])
-            self.assertLessEqual(sum(1 for s in wb["sessions"] if s["role"] in pe.QUALITY_ROLES),
-                                 sum(1 for s in wa["sessions"] if s["role"] in pe.QUALITY_ROLES))
+            self.assertLessEqual(
+                sum(1 for s in wb["sessions"] if s["role"] in pe.QUALITY_ROLES),
+                sum(1 for s in wa["sessions"] if s["role"] in pe.QUALITY_ROLES),
+            )
         return a, {s["key"]: s for w in a["weeks"] for s in w["sessions"]}
 
     def refused(self, o: pe.Override, rule: str) -> Dict[str, Any]:
         a, now = self.edit(o)
         self.assertEqual(a["overrides"]["applied"], [], o)
         self.assertEqual([r["rule"] for r in a["overrides"]["refused"]], [rule], a["overrides"]["refused"])
-        self.assertEqual(a["weeks"], self.base["weeks"])   # a refused edit leaves no trace
+        self.assertEqual(a["weeks"], self.base["weeks"])  # a refused edit leaves no trace
         self.assertEqual(a["overrides"]["refused"][0]["edit"], o.echo())
         return a
 
@@ -79,16 +81,24 @@ class OverridesApplied(OverrideBase):
         w = self.a_normal_week()
         taken = {s["date"] for s in w["sessions"]}
         e = self.key(w, "easy")
-        free = [d for d in (_day(w["start"]) + dt.timedelta(days=i) for i in range(7))
-                if d.isoformat() not in taken and d.weekday() not in self.inputs.rest_days]
+        free = [
+            d
+            for d in (_day(w["start"]) + dt.timedelta(days=i) for i in range(7))
+            if d.isoformat() not in taken and d.weekday() not in self.inputs.rest_days
+        ]
         self.assertTrue(free)
         now = self.applied(pe.Override("move", key=e, date=free[0]))
         self.assertEqual(now[e]["date"], free[0].isoformat())
         self.assertEqual(now[e]["km"], self.sessions[e]["km"])
 
     def test_swap_two_easy_days_and_swap_back(self):
-        w = next(w for w in self.base["weeks"] if w["kind"] == "normal" and w["phase"] == "build"
-                 and sum(1 for s in w["sessions"] if s["role"] in ("easy", "strides")) >= 2)
+        w = next(
+            w
+            for w in self.base["weeks"]
+            if w["kind"] == "normal"
+            and w["phase"] == "build"
+            and sum(1 for s in w["sessions"] if s["role"] in ("easy", "strides")) >= 2
+        )
         easy = [s for s in w["sessions"] if s["role"] in ("easy", "strides")]
         a, b = _day(easy[0]["date"]), _day(easy[1]["date"])
         now = self.applied(pe.Override("swap", date=a, date_b=b))
@@ -100,8 +110,11 @@ class OverridesApplied(OverrideBase):
         w = self.a_normal_week()
         taken = {s["date"] for s in w["sessions"]}
         e = next(s for s in w["sessions"] if s["role"] == "easy")
-        empty = next(d for d in (_day(w["start"]) + dt.timedelta(days=i) for i in range(7))
-                     if d.isoformat() not in taken and d.weekday() not in self.inputs.rest_days)
+        empty = next(
+            d
+            for d in (_day(w["start"]) + dt.timedelta(days=i) for i in range(7))
+            if d.isoformat() not in taken and d.weekday() not in self.inputs.rest_days
+        )
         now = self.applied(pe.Override("swap", date=_day(e["date"]), date_b=empty))
         self.assertEqual(now[e["key"]]["date"], empty.isoformat())
 
@@ -139,8 +152,9 @@ class OverridesApplied(OverrideBase):
         relaxed = [x for x in a["warnings"] if x["id"] == "override_relaxed"]
         self.assertEqual([x["dates"] for x in relaxed], [[w["start"], w["end"]]])
         self.assertIn("easy_share", relaxed[0]["detail"])
-        for w, _a, now in self.try_each(lambda w: pe.Override("rest", date=_day(self.sessions[self.key(w, "easy")]["date"])),
-                                        self.normal_weeks()):
+        for w, _a, now in self.try_each(
+            lambda w: pe.Override("rest", date=_day(self.sessions[self.key(w, "easy")]["date"])), self.normal_weeks()
+        ):
             self.assertNotIn(self.key(w, "easy"), now)
 
     def test_easy(self):
@@ -148,25 +162,30 @@ class OverridesApplied(OverrideBase):
         now = self.applied(pe.Override("easy", key=q))
         self.assertEqual(now[q]["role"], "easy")
         self.assertLessEqual(now[q]["km"], self.sessions[q]["km"])
-        for w, _a, now in self.try_each(lambda w: pe.Override("easy", date=_day(self.sessions[self.key(w, "long")]["date"])),
-                                        self.normal_weeks()):
+        for w, _a, now in self.try_each(
+            lambda w: pe.Override("easy", date=_day(self.sessions[self.key(w, "long")]["date"])), self.normal_weeks()
+        ):
             lg = self.key(w, "long")
             self.assertEqual(now[lg]["role"], "easy")
             self.assertLessEqual(now[lg]["km"], min(14.0, self.sessions[lg]["km"]))
 
     def test_cap_km(self):
-        for w, _a, now in self.try_each(lambda w: pe.Override("cap_km", key=self.key(w, "easy"), km=4.0),
-                                        self.normal_weeks()):
+        for w, _a, now in self.try_each(
+            lambda w: pe.Override("cap_km", key=self.key(w, "easy"), km=4.0), self.normal_weeks()
+        ):
             self.assertEqual(now[self.key(w, "easy")]["km"], 4.0)
         lg = self.key(self.a_normal_week(), "long")
         now = self.applied(pe.Override("cap_km", date=_day(self.sessions[lg]["date"]), km=self.sessions[lg]["km"]))
         self.assertEqual(now[lg]["km"], self.sessions[lg]["km"])
 
     def test_cap_week_km(self):
-        for w, a, _now in self.try_each(lambda w: pe.Override("cap_week_km", week_start=_day(w["start"]),
-                                                              km=w["planned_km"] - 10), self.normal_weeks()):
-            self.assertLessEqual(next(x for x in a["weeks"] if x["start"] == w["start"])["planned_km"],
-                                 w["planned_km"] - 10 + 0.05)
+        for w, a, _now in self.try_each(
+            lambda w: pe.Override("cap_week_km", week_start=_day(w["start"]), km=w["planned_km"] - 10),
+            self.normal_weeks(),
+        ):
+            self.assertLessEqual(
+                next(x for x in a["weeks"] if x["start"] == w["start"])["planned_km"], w["planned_km"] - 10 + 0.05
+            )
         w = self.a_normal_week()
         a, _ = self.edit(pe.Override("cap_week_km", week_start=_day(w["start"]), km=w["planned_km"]))
         self.assertEqual(a["weeks"], self.base["weeks"])
@@ -177,8 +196,9 @@ class OverridesApplied(OverrideBase):
         a, _ = self.edit(zero)
         self.assertEqual(a["overrides"]["refused"], [])
         later = [(x["start"], x["planned_km"], x["long_km"]) for x in a["weeks"] if x["start"] > w["end"]]
-        self.assertEqual(later, [(x["start"], x["planned_km"], x["long_km"]) for x in self.base["weeks"]
-                                 if x["start"] > w["end"]])
+        self.assertEqual(
+            later, [(x["start"], x["planned_km"], x["long_km"]) for x in self.base["weeks"] if x["start"] > w["end"]]
+        )
         relaxed = [x for x in a["warnings"] if x["id"] == "override_relaxed"]
         self.assertEqual([x["dates"] for x in relaxed], [[w["start"], w["end"]]])
         # capping the next long run as well still applies
@@ -197,7 +217,7 @@ class OverridesApplied(OverrideBase):
         sat = _day(w["start"]) + dt.timedelta(days=5)
         before = [s for s in w["sessions"] if s["date"] == sat.isoformat()]
         a, now = self.edit(pe.Override("long_run_day", week_start=_day(w["start"]), weekday=5))
-        if a["overrides"]["refused"]:   # the Friday or Sunday next to it may be hard
+        if a["overrides"]["refused"]:  # the Friday or Sunday next to it may be hard
             self.assertEqual(a["overrides"]["refused"][0]["rule"], "no_adjacent_hard")
             return
         self.assertEqual(now[lg]["date"], sat.isoformat())
@@ -229,10 +249,14 @@ class OverridesRefused(OverrideBase):
             (pe.Override("move", key=e), "date_required"),
             (pe.Override("move", key="20401105-run", date=start), "unknown_session"),
             (pe.Override("move", key="", date=start), "unknown_session"),
-            (pe.Override("move", key=self.key(self.base["weeks"][-1], "race"), date=RACE - dt.timedelta(days=1)),
-             "race_session"),   # live test A13: the race's own key is no unknown session
-            (pe.Override("move", key=q, date=_day(self.sessions[lg]["date"]) - dt.timedelta(days=1)),
-             "no_adjacent_hard"),
+            (
+                pe.Override("move", key=self.key(self.base["weeks"][-1], "race"), date=RACE - dt.timedelta(days=1)),
+                "race_session",
+            ),  # live test A13: the race's own key is no unknown session
+            (
+                pe.Override("move", key=q, date=_day(self.sessions[lg]["date"]) - dt.timedelta(days=1)),
+                "no_adjacent_hard",
+            ),
         ]
         for o, rule in cases:
             with self.subTest(o=o.echo()):
@@ -241,9 +265,11 @@ class OverridesRefused(OverrideBase):
     def test_move_to_a_blocked_date_a_past_day_and_a_fixed_run(self):
         w = self.a_normal_week()
         e = self.key(w, "easy")
-        free = next(d for d in (_day(w["start"]) + dt.timedelta(days=i) for i in range(7))
-                    if d.isoformat() not in {s["date"] for s in w["sessions"]}
-                    and d.weekday() not in self.inputs.rest_days)
+        free = next(
+            d
+            for d in (_day(w["start"]) + dt.timedelta(days=i) for i in range(7))
+            if d.isoformat() not in {s["date"] for s in w["sessions"]} and d.weekday() not in self.inputs.rest_days
+        )
         # blocked: the date is blocked in the inputs (the plan is rebuilt with it, the edit refused)
         self.inputs = dataclasses.replace(self.inputs, blocked_dates=(free,))
         self.base = pe.plan_answer(build(self.inputs, self.snap))
@@ -271,21 +297,30 @@ class OverridesRefused(OverrideBase):
         self.sessions = {s["key"]: s for w in self.base["weeks"] for s in w["sessions"]}
         mini = _day(self.base["b_races"][0]["mini_taper"][0])
         w = next(x for x in self.base["weeks"] if x["start"] <= mini.isoformat() <= x["end"])
-        hard = [s for s in w["sessions"] if s["hard_or_long"] and s["role"] != "b_race"
-                and s["date"] < mini.isoformat()]
+        hard = [
+            s for s in w["sessions"] if s["hard_or_long"] and s["role"] != "b_race" and s["date"] < mini.isoformat()
+        ]
         for s in hard:
             with self.subTest(key=s["key"]):
                 self.refused(pe.Override("move", key=s["key"], date=mini), "b_window")
         # the long run of the last normal week before the taper, moved later into the last 21 days
-        late_week = next(x for x in self.base["weeks"] if x["kind"] == "normal"
-                         and (RACE - _day(x["end"])).days < 21 + 7 and any(s["role"] == "long" for s in x["sessions"]))
+        late_week = next(
+            x
+            for x in self.base["weeks"]
+            if x["kind"] == "normal"
+            and (RACE - _day(x["end"])).days < 21 + 7
+            and any(s["role"] == "long" for s in x["sessions"])
+        )
         lg = self.key(late_week, "long")
         later = _day(late_week["end"])
-        if (RACE - _day(self.sessions[lg]["date"])).days >= 21 > (RACE - later).days \
-                and self.sessions[lg]["date"] != later.isoformat():
+        if (RACE - _day(self.sessions[lg]["date"])).days >= 21 > (RACE - later).days and self.sessions[lg][
+            "date"
+        ] != later.isoformat():
             a, _ = self.edit(pe.Override("move", key=lg, date=later))
-            self.assertIn(a["overrides"]["refused"][0]["rule"] if a["overrides"]["refused"] else "applied",
-                          ("peak_long_timing", "no_adjacent_hard", "one_run_per_day", "applied"))
+            self.assertIn(
+                a["overrides"]["refused"][0]["rule"] if a["overrides"]["refused"] else "applied",
+                ("peak_long_timing", "no_adjacent_hard", "one_run_per_day", "applied"),
+            )
 
     def test_swap_refusals(self):
         w = self.a_normal_week()
@@ -298,8 +333,10 @@ class OverridesRefused(OverrideBase):
             (pe.Override("swap", date=_day(lg["date"])), "two_dates_required"),
             (pe.Override("swap", date=rest_day, date_b=TODAY - dt.timedelta(days=1)), "nothing_to_swap"),
             (pe.Override("swap", date=_day(lg["date"]), date_b=rest_day), "rest_days"),
-            (pe.Override("swap", date=_day(q["date"]), date_b=_day(q["date"]) + dt.timedelta(days=7)),
-             "move_within_week"),
+            (
+                pe.Override("swap", date=_day(q["date"]), date_b=_day(q["date"]) + dt.timedelta(days=7)),
+                "move_within_week",
+            ),
             (pe.Override("swap", date=RACE, date_b=RACE - dt.timedelta(days=1)), "race_day"),
         ]
         for o, rule in cases:
@@ -309,8 +346,11 @@ class OverridesRefused(OverrideBase):
     def test_rest_easy_cap_refusals(self):
         w = self.a_normal_week()
         e, q, lg = self.key(w, "easy"), self.key(w, "threshold"), self.key(w, "long")
-        empty = next(d for d in (_day(w["start"]) + dt.timedelta(days=i) for i in range(7))
-                     if d.isoformat() not in {s["date"] for s in w["sessions"]})
+        empty = next(
+            d
+            for d in (_day(w["start"]) + dt.timedelta(days=i) for i in range(7))
+            if d.isoformat() not in {s["date"] for s in w["sessions"]}
+        )
         cases = [
             (pe.Override("rest", date=empty), "no_run_that_day"),
             (pe.Override("rest", date=TODAY - dt.timedelta(days=3)), "no_run_that_day"),
@@ -339,13 +379,18 @@ class OverridesRefused(OverrideBase):
     def test_conflicting_overrides(self):
         w = self.a_normal_week()
         e = self.sessions[self.key(w, "easy")]
-        free = next(d for d in (_day(w["start"]) + dt.timedelta(days=i) for i in range(7))
-                    if d.isoformat() not in {s["date"] for s in w["sessions"]}
-                    and d.weekday() not in self.inputs.rest_days)
+        free = next(
+            d
+            for d in (_day(w["start"]) + dt.timedelta(days=i) for i in range(7))
+            if d.isoformat() not in {s["date"] for s in w["sessions"]} and d.weekday() not in self.inputs.rest_days
+        )
         # move, then rest the old day (nothing left there) and the new day (applied: a reduce-only edit under 80%
         # easy only warns, override_relaxed)
-        a, now = self.edit(pe.Override("move", key=e["key"], date=free), pe.Override("rest", date=_day(e["date"])),
-                           pe.Override("rest", date=free))
+        a, now = self.edit(
+            pe.Override("move", key=e["key"], date=free),
+            pe.Override("rest", date=_day(e["date"])),
+            pe.Override("rest", date=free),
+        )
         self.assertEqual([x["kind"] for x in a["overrides"]["applied"]], ["move", "rest"])
         self.assertEqual([r["rule"] for r in a["overrides"]["refused"]], ["no_run_that_day"])
         self.assertNotIn(e["key"], now)
@@ -353,14 +398,18 @@ class OverridesRefused(OverrideBase):
         # rest, then move the removed session
         base_week = next(x for x in self.base["weeks"] if x["kind"] == "normal" and x["phase"] == "base")
         e0 = self.sessions[self.key(base_week, "easy")]
-        a, now = self.edit(pe.Override("rest", date=_day(e0["date"])),
-                           pe.Override("move", key=e0["key"], date=_day(e0["date"]) + dt.timedelta(days=1)))
+        a, now = self.edit(
+            pe.Override("rest", date=_day(e0["date"])),
+            pe.Override("move", key=e0["key"], date=_day(e0["date"]) + dt.timedelta(days=1)),
+        )
         self.assertEqual([r["rule"] for r in a["overrides"]["refused"]], ["unknown_session"])
         # a lower week cap, then a higher one: the higher one would raise the capped week
         bw = base_week
         start = _day(bw["start"])
-        a, _ = self.edit(pe.Override("cap_week_km", week_start=start, km=bw["planned_km"] - 15),
-                         pe.Override("cap_week_km", week_start=start, km=bw["planned_km"] - 5))
+        a, _ = self.edit(
+            pe.Override("cap_week_km", week_start=start, km=bw["planned_km"] - 15),
+            pe.Override("cap_week_km", week_start=start, km=bw["planned_km"] - 5),
+        )
         self.assertEqual([r["rule"] for r in a["overrides"]["refused"]], ["raises_load"])
         # easy then cap_km on the eased session
         q = self.key(w, "threshold")
@@ -386,13 +435,15 @@ class OverridesRefused(OverrideBase):
                         self.assertEqual(x["dates"], [w["start"], w["end"]])
 
     def test_no_override_puts_a_run_after_the_a_race(self):
-        race = D(2027, 3, 17)   # a Wednesday: the race week has runs on Tuesday only
+        race = D(2027, 3, 17)  # a Wednesday: the race week has runs on Tuesday only
         self.inputs = dataclasses.replace(self.inputs, race_date=race)
         self.base = pe.plan_answer(build(self.inputs, self.snap))
         last = self.base["weeks"][-1]
         e = next(s for s in last["sessions"] if s["role"] not in ("race",))
-        for o in (pe.Override("move", key=e["key"], date=race + dt.timedelta(days=1)),
-                  pe.Override("swap", date=_day(e["date"]), date_b=race + dt.timedelta(days=3))):
+        for o in (
+            pe.Override("move", key=e["key"], date=race + dt.timedelta(days=1)),
+            pe.Override("swap", date=_day(e["date"]), date_b=race + dt.timedelta(days=3)),
+        ):
             with self.subTest(o=o.echo()):
                 plan = pe.plan_answer(build(dataclasses.replace(self.inputs, overrides=(o,)), self.snap))
                 after = [s for w in plan["weeks"] for s in w["sessions"] if s["date"] > race.isoformat()]
@@ -401,10 +452,16 @@ class OverridesRefused(OverrideBase):
 
 # --- the planned ACWR (rules v2 item 12) ---------------------------------------------------------------------------
 
+
 class AcwrModel(Oracle):
-    def plan(self, loads: Optional[Dict[str, Any]], garmin: Optional[Tuple[pe.GarminLoad, ...]] = None,
-             fixed: Tuple[pe.FixedSession, ...] = (), b_races: Tuple[pe.BRace, ...] = (),
-             prof: str = "club40") -> Tuple[pe.PlanInputs, pe.Snapshot, Dict[str, Any]]:
+    def plan(
+        self,
+        loads: Optional[Dict[str, Any]],
+        garmin: Optional[Tuple[pe.GarminLoad, ...]] = None,
+        fixed: Tuple[pe.FixedSession, ...] = (),
+        b_races: Tuple[pe.BRace, ...] = (),
+        prof: str = "club40",
+    ) -> Tuple[pe.PlanInputs, pe.Snapshot, Dict[str, Any]]:
         snap = snapshot(TODAY, PROFILES[prof], loads=loads, fixed=fixed)
         if garmin is not None:
             snap = dataclasses.replace(snap, garmin_load=garmin)
@@ -439,10 +496,19 @@ class AcwrModel(Oracle):
         self.assertEqual(plan["acwr"]["cuts"], [])
 
     def test_two_of_three_rule_at_the_0_15_boundary(self):
-        cases = {(0.0, 0.0, 0.0): True, (0.14, 0.14, 0.14): True, (0.149, -0.149, 0.5): True,
-                 (0.0, 0.5, 0.0): True, (0.5, 0.0, 0.0): True, (0.0, 0.0, 0.5): True,
-                 (0.5, 0.5, 0.0): False, (0.0, 0.5, -0.5): False, (0.16, 0.16, 0.16): False,
-                 (0.16, -0.16, 0.0): False, (0.3, 0.3, 0.3): False}
+        cases = {
+            (0.0, 0.0, 0.0): True,
+            (0.14, 0.14, 0.14): True,
+            (0.149, -0.149, 0.5): True,
+            (0.0, 0.5, 0.0): True,
+            (0.5, 0.0, 0.0): True,
+            (0.0, 0.0, 0.5): True,
+            (0.5, 0.5, 0.0): False,
+            (0.0, 0.5, -0.5): False,
+            (0.16, 0.16, 0.16): False,
+            (0.16, -0.16, 0.0): False,
+            (0.3, 0.3, 0.3): False,
+        }
         for gaps, enforced in cases.items():
             with self.subTest(gaps=gaps):
                 _i, _s, plan = self.plan({}, garmin=self.garmin_with_gaps(gaps))
@@ -494,8 +560,11 @@ class AcwrModel(Oracle):
 
     def test_heavy_fixed_rides_cut_down_to_the_floor(self):
         first = pe.week1_start(TODAY)
-        rides = tuple(pe.FixedSession(first + dt.timedelta(days=7 * k + d), "bike", False, True, 300.0)
-                      for k in (1, 2, 5) for d in (0, 2, 4))
+        rides = tuple(
+            pe.FixedSession(first + dt.timedelta(days=7 * k + d), "bike", False, True, 300.0)
+            for k in (1, 2, 5)
+            for d in (0, 2, 4)
+        )
         inputs, snap, held = self.plan({}, fixed=rides)
         _i, _s2, free = self.plan({}, fixed=rides, garmin=())
         self.assertTrue(held["acwr"]["enforced"])
@@ -509,8 +578,8 @@ class AcwrModel(Oracle):
             self.assertLessEqual(wa["planned_km"], wb["planned_km"] + 0.15)
             if w.number in cut:
                 self.assertGreaterEqual(pe._planned(w), 0.6 * float(w.target) - pe.EPS_M)
-            self.assertLessEqual(wa["long_km"] or 0, wb["long_km"] or 0, wa["start"])   # never a longer long run
-            if any(s["role"] in ("easy", "strides") for s in wb["sessions"]):   # an easy run stays
+            self.assertLessEqual(wa["long_km"] or 0, wb["long_km"] or 0, wa["start"])  # never a longer long run
+            if any(s["role"] in ("easy", "strides") for s in wb["sessions"]):  # an easy run stays
                 self.assertTrue(any(s["role"] in ("easy", "strides") for s in wa["sessions"]), wa["start"])
         # on every day the cap acts on: at or under 1.3, unless it is reported held (nothing left to cut)
         held_days = {h["date"] for h in held["acwr"]["held"]}
@@ -526,7 +595,7 @@ class AcwrModel(Oracle):
         _i, _s, plan = self.plan({}, fixed=ride)
         weeks, ctx = plan["_check"]["weeks"], plan["_check"]["ctx"]
         runs = {s.date for w in weeks for s in w.sessions if s.counts and s.date > TODAY}
-        for d, _r, owner in pe.acwr_cap_days(weeks, ctx):   # a planned run of the owner week in the 7 days
+        for d, _r, owner in pe.acwr_cap_days(weeks, ctx):  # a planned run of the owner week in the 7 days
             window = [d - dt.timedelta(days=i) for i in range(7)]
             self.assertTrue(any(x in runs for x in window), d)
             self.assertTrue(any(s.date in window for s in owner.sessions if s.counts), d)
@@ -534,13 +603,15 @@ class AcwrModel(Oracle):
         _i, _s, plan = self.plan({}, b_races=b)
         weeks, ctx = plan["_check"]["weeks"], plan["_check"]["ctx"]
         mini = [s.date for w in weeks for s in w.sessions if D(2027, 1, 24) <= s.date < D(2027, 1, 30) and s.counts]
-        self.assertTrue(mini)   # its mini-taper runs can lower it: the B race day is a day the cap acts on
+        self.assertTrue(mini)  # its mini-taper runs can lower it: the B race day is a day the cap acts on
         self.assertIn(D(2027, 1, 30), [d for d, _r, _o in pe.acwr_cap_days(weeks, ctx)])
 
     def test_heavy_load_across_profiles_holds_every_rule(self):
         first = pe.week1_start(TODAY)
-        rides = tuple(pe.FixedSession(first + dt.timedelta(days=d), "bike", d % 3 == 0, d % 3 == 1, 200.0)
-                      for d in range(0, 70, 2))
+        rides = tuple(
+            pe.FixedSession(first + dt.timedelta(days=d), "bike", d % 3 == 0, d % 3 == 1, 200.0)
+            for d in range(0, 70, 2)
+        )
         for name in ("beginner15", "club40", "runner60", "runner90", "very_slow", "no_lt"):
             for gap in (0.0, 0.1, 0.3):
                 with self.subTest(profile=name, gap=gap):
@@ -551,22 +622,43 @@ class AcwrModel(Oracle):
 
 # --- feasibility, what_if, assess ---------------------------------------------------------------------------------
 
+
 class Feasibility(unittest.TestCase):
-    def feas(self, dist: str = "marathon", goal: Optional[int] = None, pred: Optional[int] = None,
-             lt: Optional[float] = None, weeks: Optional[int] = 16, peak: Optional[float] = 60.0,
-             long: Optional[float] = 30.0, km0: Optional[float] = 40.0) -> Dict[str, Any]:
-        snap = pe.Snapshot(today=TODAY, lt_speed_mps=pe.MetersPerSecond(lt) if lt else None,
-                           prediction_s=((dist, pred),) if pred else ())
-        return pe.feasibility(pe.PlanInputs(race_date=RACE, race_distance=dist, goal_time_s=goal), snap, weeks,
-                              peak, long, km0)
+    def feas(
+        self,
+        dist: str = "marathon",
+        goal: Optional[int] = None,
+        pred: Optional[int] = None,
+        lt: Optional[float] = None,
+        weeks: Optional[int] = 16,
+        peak: Optional[float] = 60.0,
+        long: Optional[float] = 30.0,
+        km0: Optional[float] = 40.0,
+    ) -> Dict[str, Any]:
+        snap = pe.Snapshot(
+            today=TODAY,
+            lt_speed_mps=pe.MetersPerSecond(lt) if lt else None,
+            prediction_s=((dist, pred),) if pred else (),
+        )
+        return pe.feasibility(
+            pe.PlanInputs(race_date=RACE, race_distance=dist, goal_time_s=goal), snap, weeks, peak, long, km0
+        )
 
     def check(self, f: Dict[str, Any], cid: str) -> Dict[str, Any]:
         return next(c for c in f["checks"] if c["id"] == cid)
 
     def test_prediction_boundaries_3_and_7_percent(self):
         pred = 14000
-        for pct, verdict in ((0.0, "feasible"), (2.9, "feasible"), (3.0, "feasible"), (3.1, "ambitious"),
-                             (6.9, "ambitious"), (7.0, "ambitious"), (7.1, "unrealistic"), (-5.0, "feasible")):
+        for pct, verdict in (
+            (0.0, "feasible"),
+            (2.9, "feasible"),
+            (3.0, "feasible"),
+            (3.1, "ambitious"),
+            (6.9, "ambitious"),
+            (7.0, "ambitious"),
+            (7.1, "unrealistic"),
+            (-5.0, "feasible"),
+        ):
             goal = round(pred * (1 - pct / 100))
             with self.subTest(pct=pct):
                 f = self.feas(goal=goal, pred=pred)
@@ -597,12 +689,15 @@ class Feasibility(unittest.TestCase):
         self.assertEqual(self.feas(goal=f["corrected_goal_s"], pred=13000, lt=3.7)["verdict"], "feasible")
         self.assertNotEqual(self.feas(goal=f["corrected_goal_s"] - 60, pred=13000, lt=3.7)["verdict"], "feasible")
         # without a goal: the slower of the prediction and 0.93 x LT, up to the whole minute
-        self.assertEqual(self.feas(pred=13000, lt=3.7)["corrected_goal_s"],
-                         int(math.ceil(max(13000, 42195 / (0.93 * 3.7)) / 60) * 60))
+        self.assertEqual(
+            self.feas(pred=13000, lt=3.7)["corrected_goal_s"],
+            int(math.ceil(max(13000, 42195 / (0.93 * 3.7)) / 60) * 60),
+        )
         self.assertEqual(self.feas(pred=12001)["corrected_goal_s"], 12060)
         self.assertEqual(self.feas(pred=12000)["corrected_goal_s"], 12000)
-        self.assertEqual(self.feas(dist="half", lt=4.0)["corrected_goal_s"],
-                         int(math.ceil(21097.5 / (0.97 * 4.0) / 60) * 60))
+        self.assertEqual(
+            self.feas(dist="half", lt=4.0)["corrected_goal_s"], int(math.ceil(21097.5 / (0.97 * 4.0) / 60) * 60)
+        )
         self.assertIsNone(self.feas()["corrected_goal_s"])
         f = self.feas(goal=12600)
         self.assertEqual(sorted(f["missing"]), ["goal_vs_prediction", "goal_vs_threshold"])
@@ -637,20 +732,24 @@ class WhatIfAndAssess(Oracle):
     def test_what_if_variants_and_their_invariants(self):
         for name in ("beginner15", "club40", "runner90", "no_lt", "very_slow"):
             snap = snapshot(TODAY, PROFILES[name], loads={})
-            for goal, expect in ((12600, ["goal_minus_5min", "goal_plus_5min", "long_share_0.35", "long_share_0.45"]),
-                                 (None, ["long_share_0.35", "long_share_0.45"]),
-                                 (3700, ["goal_plus_5min", "long_share_0.35", "long_share_0.45"]),
-                                 (8 * 3600 - 100, ["goal_minus_5min", "long_share_0.35", "long_share_0.45"])):
+            for goal, expect in (
+                (12600, ["goal_minus_5min", "goal_plus_5min", "long_share_0.35", "long_share_0.45"]),
+                (None, ["long_share_0.35", "long_share_0.45"]),
+                (3700, ["goal_plus_5min", "long_share_0.35", "long_share_0.45"]),
+                (8 * 3600 - 100, ["goal_minus_5min", "long_share_0.35", "long_share_0.45"]),
+            ):
                 with self.subTest(profile=name, goal=goal):
                     plan = build(pe.PlanInputs(race_date=RACE, goal_time_s=goal), snap, what_if=True)
                     self.assertEqual([v["variant"] for v in plan["what_if"]], expect)
                     for v in plan["what_if"]:
                         self.assertTrue(v["invariants_ok"], v)
-                        self.assertEqual(v["delta_peak_km"],
-                                         round((v["peak_km"] or 0) - (plan["summary"]["peak_km"] or 0), 1))
+                        self.assertEqual(
+                            v["delta_peak_km"], round((v["peak_km"] or 0) - (plan["summary"]["peak_km"] or 0), 1)
+                        )
                     shares = {v["variant"]: v for v in plan["what_if"]}
-                    self.assertLessEqual(shares["long_share_0.35"]["peak_long_km"] or 0,
-                                         shares["long_share_0.45"]["peak_long_km"] or 0)
+                    self.assertLessEqual(
+                        shares["long_share_0.35"]["peak_long_km"] or 0, shares["long_share_0.45"]["peak_long_km"] or 0
+                    )
 
     def test_assess(self):
         snap = snapshot(TODAY, PROFILES["club40"])

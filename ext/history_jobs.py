@@ -56,13 +56,13 @@ LOG = logging.getLogger("garmin_ext.history")
 KINDS = ("index_day", "build_week", "sweep", "rebuild")
 LATE_SWEEP_DAYS = 30
 RECENT_DAYS = hx.FINAL_AFTER_DAYS
-CASCADE_WEEKS = 3                 # the HRV 28-day average reads 3 weeks back
-NOT_FINAL_WAIT_S = 6 * 3600       # build_week whose days are not final yet
-DEGRADE_FROM_ATTEMPT = 2          # 0-based attempts: from the 3rd try Garmin unavailable is stored as missing
+CASCADE_WEEKS = 3  # the HRV 28-day average reads 3 weeks back
+NOT_FINAL_WAIT_S = 6 * 3600  # build_week whose days are not final yet
+DEGRADE_FROM_ATTEMPT = 2  # 0-based attempts: from the 3rd try Garmin unavailable is stored as missing
 STOP_GROUPS = (tool_errors.LOGIN, tool_errors.RATE_LIMITED)
-REFETCH_PER_SWEEP = 5             # older non-final days fetched again per sweep (4 Garmin calls each)
-PROBE_DAYS = (7, 21, 49, 98)      # days before the backfill floor each sweep checks once for older data
-PREPARE_LOST_WAIT_S = 60          # the day's row changed between the prepare step and the transaction
+REFETCH_PER_SWEEP = 5  # older non-final days fetched again per sweep (4 Garmin calls each)
+PROBE_DAYS = (7, 21, 49, 98)  # days before the backfill floor each sweep checks once for older data
+PREPARE_LOST_WAIT_S = 60  # the day's row changed between the prepare step and the transaction
 # tool_errors puts an HTTP 403 in the unavailable group with the 5xx answers. A 403 does not go away on a retry:
 # it is a failed source, never retried. These are tool_errors' own 403 / 5xx spellings.
 _HTTP_403 = re.compile(r"api error 403(?!\d)|\(403\)", re.IGNORECASE)
@@ -79,6 +79,7 @@ def _mode() -> str:
 
 
 # --- worker glue ------------------------------------------------------------------------------------------------
+
 
 def _permanent(group: str) -> Exception:
     import worker
@@ -177,7 +178,7 @@ class _Calls:
                 self.degraded = True
             self.groups.append(group)
             if group == tool_errors.NO_DATA:
-                return None              # answered with nothing: method() / activities() give {} / []
+                return None  # answered with nothing: method() / activities() give {} / []
             return _FAILED
 
     @property
@@ -198,6 +199,7 @@ class _Calls:
 
 
 # --- index_day --------------------------------------------------------------------------------------------------
+
 
 def _floor(store: Any, today: dt.date, conn: Any) -> dt.date:
     floor = today - dt.timedelta(days=hx.BACKFILL_DAYS)
@@ -261,11 +263,11 @@ def index_day(job: Any, ctx: Any) -> None:
                 # The prepare step found the day final and fetched nothing, and the row has changed since (it was
                 # removed or reopened). Garmin is never called inside the transaction: run the job again shortly.
                 raise _defer(PREPARE_LOST_WAIT_S, "prepare_stale")
-            fetched = fetch_day(ctx, job, day)   # called directly (no prepare step, no worker transaction)
+            fetched = fetch_day(ctx, job, day)  # called directly (no prepare step, no worker transaction)
         payloads, degraded, answered = fetched
         pid = hx.profile_id(payloads)
         if pid is not None:
-            fp, status = hs.account_check(store, pid)      # its own transaction: a mismatch flag must stay
+            fp, status = hs.account_check(store, pid)  # its own transaction: a mismatch flag must stay
             if status == hs.ACCOUNT_MISMATCH:
                 raise _permanent("account_mismatch")
         if fp:
@@ -314,8 +316,12 @@ def _after_day(ctx: Any, fp: str, day: dt.date, empty_day: bool) -> None:
     monday = hx.week_start(day)
     rows = store.days(fp, monday, monday + dt.timedelta(days=6), conn=conn)
     if len(rows) == 7 and all(r["final"] for r in rows):
-        _enqueue(ctx, "build_week", f"build_week:{monday.isoformat()}",
-                 {"start": monday.isoformat(), "cascade": CASCADE_WEEKS, "fetch_load": True})
+        _enqueue(
+            ctx,
+            "build_week",
+            f"build_week:{monday.isoformat()}",
+            {"start": monday.isoformat(), "cascade": CASCADE_WEEKS, "fetch_load": True},
+        )
 
 
 def _older_data(store: Any, fp: Optional[str], day: dt.date, today: dt.date, conn: Any) -> bool:
@@ -357,6 +363,7 @@ def _probe_found_data(ctx: Any, fp: str, today: dt.date) -> None:
 
 # --- build_week -------------------------------------------------------------------------------------------------
 
+
 def _stored_load(numbers: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     if not numbers or numbers.get("mode") != "full":
         return None
@@ -364,8 +371,9 @@ def _stored_load(numbers: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     return load if any(v is not None for v in load.values()) else None
 
 
-def compute_week(store: Any, fp: str, start: dt.date, mode: str, load: Optional[Dict[str, Any]],
-                 today: dt.date, conn: Any = None) -> tuple[Any, ...]:
+def compute_week(
+    store: Any, fp: str, start: dt.date, mode: str, load: Optional[Dict[str, Any]], today: dt.date, conn: Any = None
+) -> tuple[Any, ...]:
     """(numbers, final) of the week starting `start` from its stored days."""
     end = start + dt.timedelta(days=6)
     rows = store.days(fp, start - dt.timedelta(days=28), end, conn=conn)
@@ -428,11 +436,16 @@ def build_week(job: Any, ctx: Any) -> None:
     cascade = int(p.get("cascade") or 0)
     nxt = start + dt.timedelta(days=7)
     if cascade > 0 and store.weeks(fp, nxt, nxt, conn=conn):
-        _enqueue(ctx, "build_week", f"build_week:{nxt.isoformat()}",
-                 {"start": nxt.isoformat(), "cascade": cascade - 1, "fetch_load": False})
+        _enqueue(
+            ctx,
+            "build_week",
+            f"build_week:{nxt.isoformat()}",
+            {"start": nxt.isoformat(), "cascade": cascade - 1, "fetch_load": False},
+        )
 
 
 # --- sweep ------------------------------------------------------------------------------------------------------
+
 
 def _vectors_delete(ctx: Any, ids: List[str]) -> None:
     store = getattr(ctx, "vectors", None)
@@ -473,8 +486,9 @@ def sweep(job: Any, ctx: Any) -> None:
     _vectors_delete(ctx, removed.get("doc_ids") or [])
     _plan_retention(store, today)
     if not fp:
-        _enqueue(ctx, "index_day", f"index_day:{yesterday.isoformat()}",
-                 {"date": yesterday.isoformat(), "backfill": True})
+        _enqueue(
+            ctx, "index_day", f"index_day:{yesterday.isoformat()}", {"date": yesterday.isoformat(), "backfill": True}
+        )
         return
     floor = _floor(store, today, conn)
     recent_from = today - dt.timedelta(days=RECENT_DAYS)
@@ -495,9 +509,10 @@ def sweep(job: Any, ctx: Any) -> None:
     # Older days still not final (Garmin was unavailable for a source on every attempt): a few each day, the
     # ones never fetched again first, then the newest; a day already fetched again only on the late sweep, so a
     # day Garmin keeps failing costs a few calls a week, not a day.
-    still_open = sorted((d for d, r in rows.items() if d < recent_from and not r["final"]
-                         and (p.get("late") or not r["rechecked"])),
-                        key=lambda d: (rows[d]["rechecked"], -d.toordinal()))
+    still_open = sorted(
+        (d for d, r in rows.items() if d < recent_from and not r["final"] and (p.get("late") or not r["rechecked"])),
+        key=lambda d: (rows[d]["rechecked"], -d.toordinal()),
+    )
     for d in still_open[:REFETCH_PER_SWEEP]:
         _enqueue(ctx, "index_day", f"index_day:{d.isoformat()}", {"date": d.isoformat(), "recheck": True})
         queued += 1
@@ -505,8 +520,11 @@ def sweep(job: Any, ctx: Any) -> None:
     if p.get("late"):
         late_from = today - dt.timedelta(days=LATE_SWEEP_DAYS)
         for d, r in sorted(rows.items()):
-            if late_from <= d < recent_from and not r["rechecked"] and (
-                    r["empty"] or not r["final"] or r["numbers"].get("missing")):
+            if (
+                late_from <= d < recent_from
+                and not r["rechecked"]
+                and (r["empty"] or not r["final"] or r["numbers"].get("missing"))
+            ):
                 _enqueue(ctx, "index_day", f"index_day:{d.isoformat()}", {"date": d.isoformat(), "recheck": True})
                 queued += 1
     weeks = {w["start"]: w for w in store.weeks(fp, hx.week_start(floor), today, conn=conn)}
@@ -516,15 +534,23 @@ def sweep(job: Any, ctx: Any) -> None:
         if all(r is not None and r["final"] for r in week_days):
             w = weeks.get(monday)
             if w is None or not w["final"]:
-                _enqueue(ctx, "build_week", f"build_week:{monday.isoformat()}",
-                         {"start": monday.isoformat(), "cascade": CASCADE_WEEKS, "fetch_load": True})
+                _enqueue(
+                    ctx,
+                    "build_week",
+                    f"build_week:{monday.isoformat()}",
+                    {"start": monday.isoformat(), "cascade": CASCADE_WEEKS, "fetch_load": True},
+                )
                 queued += 1
         monday += dt.timedelta(days=7)
     finals = [d for d, r in rows.items() if r["final"]]
     if finals:
         _gauge(ctx, "coach.history.lag_days", max(0, (yesterday - max(finals)).days))
-    LOG.info("history: sweep queued %d job(s), retention removed %d day(s) and %d week(s)", queued,
-             removed.get("days", 0), removed.get("weeks", 0))
+    LOG.info(
+        "history: sweep queued %d job(s), retention removed %d day(s) and %d week(s)",
+        queued,
+        removed.get("days", 0),
+        removed.get("weeks", 0),
+    )
 
 
 def _probe_floor(ctx: Any, fp: str, today: dt.date, late: bool = False) -> int:
@@ -550,17 +576,22 @@ def _probe_floor(ctx: Any, fp: str, today: dt.date, late: bool = False) -> int:
             _enqueue(ctx, "index_day", f"index_day:{d.isoformat()}", {"date": d.isoformat(), "probe": True})
             queued += 1
         elif not rows[0]["final"] and (late or not rows[0]["rechecked"]):
-            _enqueue(ctx, "index_day", f"index_day:{d.isoformat()}",
-                     {"date": d.isoformat(), "probe": True, "recheck": True})
+            _enqueue(
+                ctx, "index_day", f"index_day:{d.isoformat()}", {"date": d.isoformat(), "probe": True, "recheck": True}
+            )
             queued += 1
     return queued
 
 
 # --- rebuild ----------------------------------------------------------------------------------------------------
 
+
 def versions() -> Dict[str, str]:
-    return {hs.META_RULES: f"{hx.RULES_VERSION[0]}.{hx.RULES_VERSION[1]}",
-            hs.META_TEXT: str(history_docs.TEXT_VERSION), hs.META_NUMBERS: str(hx.NUMBERS_VERSION)}
+    return {
+        hs.META_RULES: f"{hx.RULES_VERSION[0]}.{hx.RULES_VERSION[1]}",
+        hs.META_TEXT: str(history_docs.TEXT_VERSION),
+        hs.META_NUMBERS: str(hx.NUMBERS_VERSION),
+    }
 
 
 def needs_rebuild(store: Any) -> bool:
@@ -592,6 +623,7 @@ def rebuild(job: Any, ctx: Any) -> None:
 
 
 # --- scheduling -------------------------------------------------------------------------------------------------
+
 
 def scheduled_jobs(store: Any, today: Optional[dt.date] = None) -> List[tuple[Any, ...]]:
     """[(kind, key, payload)] the scheduler (ROLE=enqueue) and the app's startup enqueue: the daily sweep (a

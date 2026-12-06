@@ -62,9 +62,14 @@ class Defaults(unittest.TestCase):
                     self.assertFalse(cfg.tracing or cfg.history)
 
     def test_off_ignores_the_features_other_settings(self):
-        env = {"OTEL_EXPORTER_OTLP_ENDPOINT": "ftp://x", "OTEL_EXPORTER_OTLP_HEADERS": "\x01",
-               "OTEL_SERVICE_NAME": "x", "WORKER_CONCURRENCY": "99", "HISTORY_TOKEN_KEY": "short",
-               "DATABASE_URL": "mysql://x"}
+        env = {
+            "OTEL_EXPORTER_OTLP_ENDPOINT": "ftp://x",
+            "OTEL_EXPORTER_OTLP_HEADERS": "\x01",
+            "OTEL_SERVICE_NAME": "x",
+            "WORKER_CONCURRENCY": "99",
+            "HISTORY_TOKEN_KEY": "short",
+            "DATABASE_URL": "mysql://x",
+        }
         self.assertEqual(fc.problems(env), [])
         cfg = fc.load(env)
         self.assertFalse(cfg.tracing)
@@ -72,10 +77,15 @@ class Defaults(unittest.TestCase):
 
     def test_features_off_ignores_values_the_old_server_ignored(self):
         """With both features off, settings the server before them never read refuse nothing."""
-        for env in ({"OTEL_SDK_DISABLED": "maybe"}, {"ROLE": "web"}, {"ROLE": "scheduler", "TRACING": "off"},
-                    {"HISTORY_FORGET": "no"}, {"HISTORY_FORGET": "true", "HISTORY_SEARCH": "off"},
-                    {"OTEL_SDK_DISABLED": "1", "ROLE": "x", "HISTORY_FORGET": "0"},
-                    {"OTEL_EXPORTER_OTLP_TRACES_HEADERS": "a=b", "OTEL_EXPORTER_OTLP_TIMEOUT": "5"}):
+        for env in (
+            {"OTEL_SDK_DISABLED": "maybe"},
+            {"ROLE": "web"},
+            {"ROLE": "scheduler", "TRACING": "off"},
+            {"HISTORY_FORGET": "no"},
+            {"HISTORY_FORGET": "true", "HISTORY_SEARCH": "off"},
+            {"OTEL_SDK_DISABLED": "1", "ROLE": "x", "HISTORY_FORGET": "0"},
+            {"OTEL_EXPORTER_OTLP_TRACES_HEADERS": "a=b", "OTEL_EXPORTER_OTLP_TIMEOUT": "5"},
+        ):
             with self.subTest(env=env):
                 self.assertEqual(fc.problems(env), [])
                 cfg = fc.load(env)
@@ -100,13 +110,25 @@ class Tracing(unittest.TestCase):
         self.assertEqual(fc.problems(tracing_env(OTEL_EXPORTER_OTLP_ENDPOINT=" ")), [fc.ERR_T2])
 
     def test_endpoint_shape(self):
-        for bad in ("http://otlp.example.com", "otlp.example.com", "https://", "https://user:pw@h.example.com",
-                    "https://h.example.com/?x=1", "https://h.example.com/#x", "https://h.example.com:0",
-                    "https://h .example.com", "ftp://h.example.com"):
+        for bad in (
+            "http://otlp.example.com",
+            "otlp.example.com",
+            "https://",
+            "https://user:pw@h.example.com",
+            "https://h.example.com/?x=1",
+            "https://h.example.com/#x",
+            "https://h.example.com:0",
+            "https://h .example.com",
+            "ftp://h.example.com",
+        ):
             with self.subTest(bad=bad):
                 self.assertEqual(fc.problems(tracing_env(OTEL_EXPORTER_OTLP_ENDPOINT=bad)), [fc.ERR_T3])
-        for good in ("http://127.0.0.1:4318", "http://localhost:4318", "http://[::1]:4318",
-                     "https://otlp-gateway-prod-eu-west-2.grafana.net/otlp"):
+        for good in (
+            "http://127.0.0.1:4318",
+            "http://localhost:4318",
+            "http://[::1]:4318",
+            "https://otlp-gateway-prod-eu-west-2.grafana.net/otlp",
+        ):
             with self.subTest(good=good):
                 self.assertEqual(fc.problems(tracing_env(OTEL_EXPORTER_OTLP_ENDPOINT=good)), [])
 
@@ -142,16 +164,26 @@ class Tracing(unittest.TestCase):
     def test_refused_otel_variables(self):
         env = tracing_env(OTEL_SERVICE_NAME="x", OTEL_RESOURCE_ATTRIBUTES="a=b", OTEL_PYTHON_LOG_CORRELATION="true")
         lines = fc.problems(env)
-        self.assertEqual(lines, [fc.ERR_T5.format(name="OTEL_RESOURCE_ATTRIBUTES"),
-                                 fc.ERR_T5.format(name="OTEL_SERVICE_NAME"),
-                                 fc.ERR_T5.format(name="OTEL_PYTHON_LOG_CORRELATION")])
+        self.assertEqual(
+            lines,
+            [
+                fc.ERR_T5.format(name="OTEL_RESOURCE_ATTRIBUTES"),
+                fc.ERR_T5.format(name="OTEL_SERVICE_NAME"),
+                fc.ERR_T5.format(name="OTEL_PYTHON_LOG_CORRELATION"),
+            ],
+        )
         # Off: not refused (nothing reads them).
         self.assertEqual(fc.problems({"OTEL_SERVICE_NAME": "x"}), [])
 
     def test_every_otlp_exporter_variable_but_endpoint_and_headers_is_refused(self):
-        names = ("OTEL_EXPORTER_OTLP_TRACES_HEADERS", "OTEL_EXPORTER_OTLP_METRICS_HEADERS",
-                 "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "OTEL_EXPORTER_OTLP_PROTOCOL", "OTEL_EXPORTER_OTLP_TIMEOUT",
-                 "OTEL_EXPORTER_OTLP_CERTIFICATE")
+        names = (
+            "OTEL_EXPORTER_OTLP_TRACES_HEADERS",
+            "OTEL_EXPORTER_OTLP_METRICS_HEADERS",
+            "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT",
+            "OTEL_EXPORTER_OTLP_PROTOCOL",
+            "OTEL_EXPORTER_OTLP_TIMEOUT",
+            "OTEL_EXPORTER_OTLP_CERTIFICATE",
+        )
         env = tracing_env(OTEL_EXPORTER_OTLP_HEADERS="Authorization=Basic%20abc", **{n: "x" for n in names})
         self.assertEqual(fc.problems(env), [fc.ERR_T5.format(name=n) for n in sorted(names)])
         self.assertEqual(fc.problems(tracing_env(OTEL_EXPORTER_OTLP_HEADERS="a=b")), [])
@@ -193,8 +225,14 @@ class History(unittest.TestCase):
 
     def test_database_url_shape_never_echoed(self):
         password = "TEST-ONLY-" + secrets.token_urlsafe(12)
-        for bad in (f"mysql://u:{password}@h/db", f"postgresql://u:{password}@/db", f"postgresql://u:{password}@h",
-                    f"postgresql://u:{password}@h:99999/db", f"postgresql://u:{password} @h/db", password):
+        for bad in (
+            f"mysql://u:{password}@h/db",
+            f"postgresql://u:{password}@/db",
+            f"postgresql://u:{password}@h",
+            f"postgresql://u:{password}@h:99999/db",
+            f"postgresql://u:{password} @h/db",
+            password,
+        ):
             with self.subTest(bad=bad.replace(password, "<pw>")):
                 lines = fc.problems(history_env(DATABASE_URL=bad))
                 self.assertEqual(lines, [fc.ERR_H3])
@@ -217,8 +255,11 @@ class History(unittest.TestCase):
 
     def test_token_key_shape(self):
         raw = secrets.token_bytes(32)
-        for good in (base64.urlsafe_b64encode(raw).decode(), base64.b64encode(raw).decode(),
-                     base64.urlsafe_b64encode(raw).decode().rstrip("=")):
+        for good in (
+            base64.urlsafe_b64encode(raw).decode(),
+            base64.b64encode(raw).decode(),
+            base64.urlsafe_b64encode(raw).decode().rstrip("="),
+        ):
             with self.subTest(good=good[:4]):
                 self.assertEqual(fc.problems(history_env(HISTORY_TOKEN_KEY=good)), [])
                 self.assertEqual(fc.load(history_env(HISTORY_TOKEN_KEY=good)).history_token_key, raw)
@@ -254,15 +295,19 @@ class History(unittest.TestCase):
                 self.assertEqual(lines, [fc.ERR_H12])
                 self.assertNotIn(bad, "".join(lines))
                 self.assertIsNone(fc.load(history_env(HISTORY_TOKEN_KEY=bad)).history_token_key)
-        good = bytes(range(16)) + bytes(16)      # 16 different byte values: the lowest accepted
+        good = bytes(range(16)) + bytes(16)  # 16 different byte values: the lowest accepted
         self.assertEqual(fc.problems(history_env(HISTORY_TOKEN_KEY=base64.b64encode(good).decode())), [])
 
     def test_typed_counting_and_repeated_keys_are_refused(self):
         """A typed phrase, the bytes 0..31 and a repeated block passed the 16-distinct-bytes test.
         The rule (weak_key) is the one worker_garmin.parse_token_key uses."""
         block = bytes.fromhex("9f3c51e2a87d06b4c2e95f1a3d7b08c6")
-        for raw in (b"0123456789abcdefghijklmnopqrstuv", b"my-secret-password-is-hunter2!!!", bytes(range(32)),
-                    block * 2):
+        for raw in (
+            b"0123456789abcdefghijklmnopqrstuv",
+            b"my-secret-password-is-hunter2!!!",
+            bytes(range(32)),
+            block * 2,
+        ):
             bad = base64.b64encode(raw).decode()
             with self.subTest(raw=raw[:4]):
                 self.assertTrue(fc.weak_key(raw))
@@ -273,8 +318,9 @@ class History(unittest.TestCase):
         for _ in range(50):
             raw = secrets.token_bytes(32)
             self.assertFalse(fc.weak_key(raw))
-            self.assertEqual(fc.load(history_env(HISTORY_TOKEN_KEY=base64.b64encode(raw).decode())).history_token_key,
-                             raw)
+            self.assertEqual(
+                fc.load(history_env(HISTORY_TOKEN_KEY=base64.b64encode(raw).decode())).history_token_key, raw
+            )
 
     def test_forget(self):
         self.assertTrue(fc.load(history_env(HISTORY_FORGET="yes")).history_forget)
@@ -331,8 +377,9 @@ class Plans(unittest.TestCase):
         self.assertEqual(cfg.summary(), "history search on, plan tools on, plan tracking on")
         self.assertEqual(fc.problems(history_env(PLAN_TRACKING="on")), [fc.ERR_P_TRACKING_NEEDS])
         self.assertFalse(fc.load(history_env(PLAN_TRACKING="on")).plan_tracking)
-        self.assertEqual(fc.problems(history_env(PLAN_TOOLS="on", PLAN_TRACKING="TEST-ONLY")),
-                         [fc.ERR_P_TRACKING_VALUE])
+        self.assertEqual(
+            fc.problems(history_env(PLAN_TOOLS="on", PLAN_TRACKING="TEST-ONLY")), [fc.ERR_P_TRACKING_VALUE]
+        )
         self.assertFalse(fc.load(history_env(PLAN_TOOLS="on", PLAN_TRACKING="on", GARMIN_AUTH="key")).plan_tracking)
         self.assertEqual(fc.problems(history_env(PLAN_TOOLS="off", PLAN_TRACKING="off")), [])
 
@@ -343,8 +390,11 @@ class Plans(unittest.TestCase):
         self.assertEqual(fc.problems(history_env(PLAN_TOOLS="on", GARMIN_AUTH="key")), [fc.ERR_P4])
         self.assertEqual(fc.problems(history_env(PLAN_TOOLS="on", ROLE="worker")), [fc.ERR_P6])
         self.assertEqual(fc.problems(history_env(PLAN_TOOLS="on", ROLE="enqueue")), [fc.ERR_P6])
-        for env in ({**FULL, "PLAN_TOOLS": "on"}, history_env(PLAN_TOOLS="on", GARMIN_AUTH="key"),
-                    history_env(PLAN_TOOLS="on", ROLE="worker")):
+        for env in (
+            {**FULL, "PLAN_TOOLS": "on"},
+            history_env(PLAN_TOOLS="on", GARMIN_AUTH="key"),
+            history_env(PLAN_TOOLS="on", ROLE="worker"),
+        ):
             self.assertFalse(fc.load(env).plan_tools)
 
     def test_lines_never_hold_values(self):
@@ -358,11 +408,22 @@ class Secrets(unittest.TestCase):
         token = "glc_" + secrets.token_urlsafe(30)
         basic = base64.b64encode(f"123456:{token}".encode()).decode()
         key = fake_key()
-        env = history_env(DATABASE_URL=db_url(password), HISTORY_TOKEN_KEY=key,
-                          **tracing_env(OTEL_EXPORTER_OTLP_HEADERS=f"Authorization=Basic%20{basic}"))
+        env = history_env(
+            DATABASE_URL=db_url(password),
+            HISTORY_TOKEN_KEY=key,
+            **tracing_env(OTEL_EXPORTER_OTLP_HEADERS=f"Authorization=Basic%20{basic}"),
+        )
         values = fc.secret_values(fc.load(env))
-        for needed in (env["DATABASE_URL"], password, password.replace("%2F", "/"), basic, f"123456:{token}", token,
-                       f"Basic%20{basic}", f"Basic {basic}"):
+        for needed in (
+            env["DATABASE_URL"],
+            password,
+            password.replace("%2F", "/"),
+            basic,
+            f"123456:{token}",
+            token,
+            f"Basic%20{basic}",
+            f"Basic {basic}",
+        ):
             with self.subTest(needed=needed[:12]):
                 self.assertIn(needed, values)
         self.assertTrue(any(v.rstrip("=") == key.rstrip("=") for v in values))
@@ -380,8 +441,12 @@ class Secrets(unittest.TestCase):
                 self.addCleanup(setattr, tool_errors, "_SECRETS", saved)
                 for value in fc.secret_values(fc.load(history_env(HISTORY_TOKEN_KEY=given))):
                     tool_errors.register_secret(value)
-                for shown in (raw.hex(), raw.hex().upper(), base64.b64encode(raw).decode(),
-                              base64.urlsafe_b64encode(raw).decode()):
+                for shown in (
+                    raw.hex(),
+                    raw.hex().upper(),
+                    base64.b64encode(raw).decode(),
+                    base64.urlsafe_b64encode(raw).decode(),
+                ):
                     record = logging.LogRecord("t", logging.INFO, __file__, 1, "key %s here", (shown,), None)
                     log_privacy.SecretFilter().filter(record)
                     self.assertNotIn(shown, record.getMessage())

@@ -97,18 +97,25 @@ def grade_run(run_dir, cases, client=None, judge_model=DEFAULT_JUDGE_MODEL, writ
                 judge_error = scrub(f"{type(e).__name__}: {e}")
         tg = grade(case, transcript, judge_checks)
         row = tg.to_dict()
-        row.update({
-            "group": _attr(case, "group", ""), "model": transcript.get("model"),
-            "all_trials_must_pass": bool(_attr(case, "all_trials_must_pass", False)),
-            "trials_planned": _attr(case, "trials", None),
-            "usage": transcript.get("usage") or {}, "cost_usd": transcript.get("cost_usd"),
-            "duration_s": transcript.get("duration_s"), "stop_reason": transcript.get("stop_reason"),
-            "tool_call_count": len(tool_calls(transcript)),
-            "garmin_call_count": len(transcript.get("garmin_calls") or []),
-            "judge_model": judge_usage.get("model"), "judge_usage": judge_usage.get("usage"),
-            "judge_cost_usd": judge_cost(judge_usage.get("model"), judge_usage.get("usage")),
-            "judge_error": judge_error, "transcript": path.name,
-        })
+        row.update(
+            {
+                "group": _attr(case, "group", ""),
+                "model": transcript.get("model"),
+                "all_trials_must_pass": bool(_attr(case, "all_trials_must_pass", False)),
+                "trials_planned": _attr(case, "trials", None),
+                "usage": transcript.get("usage") or {},
+                "cost_usd": transcript.get("cost_usd"),
+                "duration_s": transcript.get("duration_s"),
+                "stop_reason": transcript.get("stop_reason"),
+                "tool_call_count": len(tool_calls(transcript)),
+                "garmin_call_count": len(transcript.get("garmin_calls") or []),
+                "judge_model": judge_usage.get("model"),
+                "judge_usage": judge_usage.get("usage"),
+                "judge_cost_usd": judge_cost(judge_usage.get("model"), judge_usage.get("usage")),
+                "judge_error": judge_error,
+                "transcript": path.name,
+            }
+        )
         rows.append(row)
     if write:
         with open(run_dir / "grades.jsonl", "w", encoding="utf-8") as fh:
@@ -119,6 +126,7 @@ def grade_run(run_dir, cases, client=None, judge_model=DEFAULT_JUDGE_MODEL, writ
 
 # --- results ----------------------------------------------------------------------------------------------
 
+
 def case_results(rows) -> list:
     """CaseResult dicts per (case_id, variant) from grade rows, sorted by case and variant."""
     groups: dict = {}
@@ -127,8 +135,11 @@ def case_results(rows) -> list:
     out = []
     for (case_id, _variant), trials in sorted(groups.items(), key=lambda kv: (str(kv[0][0]), str(kv[0][1]))):
         first = trials[0]
-        case = {"id": case_id, "group": first.get("group", ""),
-                "all_trials_must_pass": first.get("all_trials_must_pass", False)}
+        case = {
+            "id": case_id,
+            "group": first.get("group", ""),
+            "all_trials_must_pass": first.get("all_trials_must_pass", False),
+        }
         out.append(aggregate(case, trials).to_dict())
     return out
 
@@ -142,9 +153,14 @@ def _rate(results, trials_rows):
     tl, th = wilson(tp, len(graded))
     must = [r for r in results if r["all_trials_must_pass"] and r["pass_all"] is not None]
     return {
-        "case_variants": n, "passed": passed, "pass_rate": (passed / n) if n else None, "pass_rate_ci95": [low, high],
-        "trials_graded": len(graded), "trial_passes": tp,
-        "pass_at_1": (tp / len(graded)) if graded else None, "pass_at_1_ci95": [tl, th],
+        "case_variants": n,
+        "passed": passed,
+        "pass_rate": (passed / n) if n else None,
+        "pass_rate_ci95": [low, high],
+        "trials_graded": len(graded),
+        "trial_passes": tp,
+        "pass_at_1": (tp / len(graded)) if graded else None,
+        "pass_at_1_ci95": [tl, th],
         "all_trials_cases": len(must),
         "pass_all_rate": (sum(1 for r in must if r["pass_all"]) / len(must)) if must else None,
         "incomplete": sum(1 for r in results if r["status"] == "incomplete"),
@@ -167,18 +183,20 @@ def build_summary(run_dir) -> dict:
     config = _read_json(run_dir / "config.json", {}) or {}
     results = case_results(rows)
     summary = {
-        "run": run_dir.name, "model": config.get("model") or next((r.get("model") for r in rows if r.get("model")),
-                                                                   None),
-        "judge_model": config.get("judge_model") or next((r.get("judge_model") for r in rows
-                                                          if r.get("judge_model")), None),
+        "run": run_dir.name,
+        "model": config.get("model") or next((r.get("model") for r in rows if r.get("model")), None),
+        "judge_model": config.get("judge_model")
+        or next((r.get("judge_model") for r in rows if r.get("judge_model")), None),
         "judge_counted": any(r.get("judge_counted") for r in rows),
         "trials": len(rows),
         "errors": sum(1 for r in rows if r.get("status") == "error"),
         "truncated": sum(1 for r in rows if r.get("status") == "truncated"),
         "refusals": sum(1 for r in rows if r.get("status") == "refusal"),
         "headline": _rate(results, rows),
-        "per_group": {}, "per_variant": {},
-        "tokens": _sum_usage(rows), "judge_tokens": _sum_usage(rows, "judge_usage"),
+        "per_group": {},
+        "per_variant": {},
+        "tokens": _sum_usage(rows),
+        "judge_tokens": _sum_usage(rows, "judge_usage"),
         "cost_usd": round(sum(float(r.get("cost_usd") or 0) for r in rows), 4),
         "judge_cost_usd": round(sum(float(r.get("judge_cost_usd") or 0) for r in rows), 4),
         "judge_errors": sum(1 for r in rows if r.get("judge_error")),
@@ -196,8 +214,16 @@ def build_summary(run_dir) -> dict:
             out[value] = entry
     worst = [r for r in results if not r["passed"]]
     worst.sort(key=lambda r: (r["pass_at_1"] if r["pass_at_1"] is not None else -1, r["case_id"], r["variant"]))
-    summary["worst"] = [{"case_id": r["case_id"], "variant": r["variant"], "status": r["status"],
-                         "pass_at_1": r["pass_at_1"], "failed_checks": r["failed_checks"]} for r in worst[:10]]
+    summary["worst"] = [
+        {
+            "case_id": r["case_id"],
+            "variant": r["variant"],
+            "status": r["status"],
+            "pass_at_1": r["pass_at_1"],
+            "failed_checks": r["failed_checks"],
+        }
+        for r in worst[:10]
+    ]
     return summary
 
 
@@ -210,8 +236,12 @@ def flips(base_results, new_results) -> dict:
     an incomplete result is neither pass nor fail and never flips."""
     base = {_key(r): r for r in base_results}
     new = {_key(r): r for r in new_results}
-    out = {"pass_to_fail": [], "fail_to_pass": [], "only_base": sorted(set(base) - set(new)),
-           "only_new": sorted(set(new) - set(base))}
+    out = {
+        "pass_to_fail": [],
+        "fail_to_pass": [],
+        "only_base": sorted(set(base) - set(new)),
+        "only_new": sorted(set(new) - set(base)),
+    }
     for k in sorted(set(base) & set(new)):
         b, n = base[k]["status"], new[k]["status"]
         if b == "pass" and n == "fail":
@@ -232,29 +262,44 @@ def _ci(pair):
 
 def render_md(summary) -> str:
     h = summary["headline"]
-    lines = [f"# Eval run {summary['run']}", "",
-             f"Model: {summary.get('model') or '-'}; judge: {summary.get('judge_model') or '-'}"
-             f" ({'counted' if summary.get('judge_counted') else 'report only'}).",
-             f"Trials: {summary['trials']} ({summary['errors']} errors, {summary['truncated']} truncated, "
-             f"{summary['refusals']} refusals). Cost: ${summary['total_cost_usd']:.2f} (model "
-             f"${summary['cost_usd']:.2f}, judge ${summary['judge_cost_usd']:.2f}). Judge errors: "
-             f"{summary['judge_errors']}. Tool calls: {summary['tool_calls']}.",
-             "",
-             f"**Cases passed: {h['passed']}/{h['case_variants']} = {_pct(h['pass_rate'])}{_ci(h['pass_rate_ci95'])}"
-             f"; pass@1 {_pct(h['pass_at_1'])}{_ci(h['pass_at_1_ci95'])}; pass^k of all-trials cases "
-             f"{_pct(h['pass_all_rate'])}.**", ""]
+    lines = [
+        f"# Eval run {summary['run']}",
+        "",
+        f"Model: {summary.get('model') or '-'}; judge: {summary.get('judge_model') or '-'}"
+        f" ({'counted' if summary.get('judge_counted') else 'report only'}).",
+        f"Trials: {summary['trials']} ({summary['errors']} errors, {summary['truncated']} truncated, "
+        f"{summary['refusals']} refusals). Cost: ${summary['total_cost_usd']:.2f} (model "
+        f"${summary['cost_usd']:.2f}, judge ${summary['judge_cost_usd']:.2f}). Judge errors: "
+        f"{summary['judge_errors']}. Tool calls: {summary['tool_calls']}.",
+        "",
+        f"**Cases passed: {h['passed']}/{h['case_variants']} = {_pct(h['pass_rate'])}{_ci(h['pass_rate_ci95'])}"
+        f"; pass@1 {_pct(h['pass_at_1'])}{_ci(h['pass_at_1_ci95'])}; pass^k of all-trials cases "
+        f"{_pct(h['pass_all_rate'])}.**",
+        "",
+    ]
     for title, table in (("Per group", summary["per_group"]), ("Per variant", summary["per_variant"])):
-        lines += [f"## {title}", "", "| | cases | passed | pass rate | pass@1 | pass^k (all-trials) | input tok | "
-                  "output tok | cost |", "|---|---|---|---|---|---|---|---|---|"]
+        lines += [
+            f"## {title}",
+            "",
+            "| | cases | passed | pass rate | pass@1 | pass^k (all-trials) | input tok | output tok | cost |",
+            "|---|---|---|---|---|---|---|---|---|",
+        ]
         for name, e in table.items():
-            lines.append(f"| {name} | {e['case_variants']} | {e['passed']} | {_pct(e['pass_rate'])} | "
-                         f"{_pct(e['pass_at_1'])} | {_pct(e['pass_all_rate'])} | {e['tokens']['input_tokens']} | "
-                         f"{e['tokens']['output_tokens']} | ${e['cost_usd']:.2f} |")
+            lines.append(
+                f"| {name} | {e['case_variants']} | {e['passed']} | {_pct(e['pass_rate'])} | "
+                f"{_pct(e['pass_at_1'])} | {_pct(e['pass_all_rate'])} | {e['tokens']['input_tokens']} | "
+                f"{e['tokens']['output_tokens']} | ${e['cost_usd']:.2f} |"
+            )
         lines.append("")
     t, j = summary["tokens"], summary["judge_tokens"]
-    lines += ["## Tokens", "", f"Model: {t['input_tokens']} in, {t['output_tokens']} out, "
-              f"{t['cache_read_input_tokens']} cache read, {t['cache_creation_input_tokens']} cache write. "
-              f"Judge: {j['input_tokens']} in, {j['output_tokens']} out.", ""]
+    lines += [
+        "## Tokens",
+        "",
+        f"Model: {t['input_tokens']} in, {t['output_tokens']} out, "
+        f"{t['cache_read_input_tokens']} cache read, {t['cache_creation_input_tokens']} cache write. "
+        f"Judge: {j['input_tokens']} in, {j['output_tokens']} out.",
+        "",
+    ]
     if summary["worst"]:
         lines += ["## Worst cases", "", "| case | variant | status | pass@1 | failed checks |", "|---|---|---|---|---|"]
         for w in summary["worst"]:
@@ -263,9 +308,13 @@ def render_md(summary) -> str:
         lines.append("")
     if summary.get("flipped") is not None:
         f = summary["flipped"]
-        lines += [f"## Flipped against {summary.get('baseline')}", "",
-                  "pass -> fail: " + (", ".join(f["pass_to_fail"]) or "none"),
-                  "fail -> pass: " + (", ".join(f["fail_to_pass"]) or "none"), ""]
+        lines += [
+            f"## Flipped against {summary.get('baseline')}",
+            "",
+            "pass -> fail: " + (", ".join(f["pass_to_fail"]) or "none"),
+            "fail -> pass: " + (", ".join(f["fail_to_pass"]) or "none"),
+            "",
+        ]
     return "\n".join(lines)
 
 
@@ -311,24 +360,32 @@ def compare(base_dir, new_dir) -> str:
     """A text report of what changed from run `base_dir` to run `new_dir`."""
     base, new = _load(base_dir), _load(new_dir)
     f = flips(base["cases"], new["cases"])
-    lines = [f"Compare {Path(base_dir).name} -> {Path(new_dir).name}",
-             f"models: {base.get('model')} -> {new.get('model')}", "",
-             "Flipped pass -> fail: " + (", ".join(f["pass_to_fail"]) or "none"),
-             "Flipped fail -> pass: " + (", ".join(f["fail_to_pass"]) or "none")]
+    lines = [
+        f"Compare {Path(base_dir).name} -> {Path(new_dir).name}",
+        f"models: {base.get('model')} -> {new.get('model')}",
+        "",
+        "Flipped pass -> fail: " + (", ".join(f["pass_to_fail"]) or "none"),
+        "Flipped fail -> pass: " + (", ".join(f["fail_to_pass"]) or "none"),
+    ]
     if f["only_base"]:
         lines.append("Only in base: " + ", ".join(f["only_base"]))
     if f["only_new"]:
         lines.append("Only in new: " + ", ".join(f["only_new"]))
     hb, hn = base["headline"], new["headline"]
-    for label, key in (("Pass rate", "pass_rate"), ("pass@1", "pass_at_1"),
-                       ("pass^k (all-trials cases)", "pass_all_rate")):
+    for label, key in (
+        ("Pass rate", "pass_rate"),
+        ("pass@1", "pass_at_1"),
+        ("pass^k (all-trials cases)", "pass_all_rate"),
+    ):
         lines.append(f"{label}: {_pct(hb[key])} -> {_pct(hn[key])} ({_delta(hb[key], hn[key])})")
     lines.insert(len(lines) - 3, "")
     for title, key in (("group", "per_group"), ("variant", "per_variant")):
         for name in sorted(set(base[key]) | set(new[key])):
             b, n = base[key].get(name, {}), new[key].get(name, {})
-            lines.append(f"{title} {name}: pass rate {_pct(b.get('pass_rate'))} -> {_pct(n.get('pass_rate'))} "
-                         f"({_delta(b.get('pass_rate'), n.get('pass_rate'))})")
+            lines.append(
+                f"{title} {name}: pass rate {_pct(b.get('pass_rate'))} -> {_pct(n.get('pass_rate'))} "
+                f"({_delta(b.get('pass_rate'), n.get('pass_rate'))})"
+            )
     for k in ("input_tokens", "output_tokens"):
         b, n = base["tokens"][k], new["tokens"][k]
         lines.append(f"{k}: {b} -> {n} ({_delta(b, n, False)})")

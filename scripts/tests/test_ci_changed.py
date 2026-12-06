@@ -2,6 +2,7 @@
 
 Standard library only. select() and loads() run on made-up sources; one test reads the repository's own.
 """
+
 import importlib.util
 import os
 import subprocess
@@ -44,8 +45,9 @@ class Select(unittest.TestCase):
 
     def test_a_test_module_is_itself_and_the_tests_that_load_it(self):
         self.assertEqual(self.chosen("ext/tests/test_beta.py"), ["ext/tests/test_beta.py"])
-        self.assertEqual(self.chosen("ext/tests/test_files.py"),
-                         ["ext/tests/test_files.py", "scripts/tests/test_tool.py"])
+        self.assertEqual(
+            self.chosen("ext/tests/test_files.py"), ["ext/tests/test_files.py", "scripts/tests/test_tool.py"]
+        )
 
     def test_a_helper_module_of_the_tests_is_the_tests_that_load_it(self):
         self.assertEqual(self.chosen("ext/tests/fakes.py"), ["ext/tests/test_beta.py"])
@@ -65,7 +67,9 @@ class Select(unittest.TestCase):
         # ext/retired.py is gone from the sources; test_old still imports it.
         chosen, notes = self.cc.select(["ext/retired.py", "scripts/tests/gone.py"], SOURCES)
         self.assertEqual(chosen, ["ext/tests/test_old.py"])
-        self.assertEqual(notes, ["ext/retired.py: 1 test module(s)", "scripts/tests/gone.py: no test loads or names it"])
+        self.assertEqual(
+            notes, ["ext/retired.py: 1 test module(s)", "scripts/tests/gone.py: no test loads or names it"]
+        )
 
     def test_only_direct_loads_count(self):
         # alpha loads beta, but test_alpha does not: it is left to the full run.
@@ -84,8 +88,10 @@ class Select(unittest.TestCase):
     def test_a_file_no_test_names_selects_nothing_and_says_so(self):
         chosen, notes = self.cc.select(["LICENSE", "ext/alpha.py", "ext/delta.py"], SOURCES)
         self.assertEqual(chosen, ["ext/tests/test_alpha.py", "ext/tests/test_alpha_edges.py"])
-        self.assertEqual(notes, ["LICENSE: no test names it", "ext/alpha.py: 2 test module(s)",
-                                 "ext/delta.py: no test loads or names it"])
+        self.assertEqual(
+            notes,
+            ["LICENSE: no test names it", "ext/alpha.py: 2 test module(s)", "ext/delta.py: no test loads or names it"],
+        )
 
     def test_a_file_that_does_not_parse_loads_everything(self):
         self.assertEqual(self.cc.loads("def (:\n", {"alpha", "beta"}), {"alpha", "beta"})
@@ -106,8 +112,9 @@ class Select(unittest.TestCase):
 
 class CommandLine(unittest.TestCase):
     def test_an_unknown_base_is_exit_status_2_and_one_line(self):
-        p = subprocess.run([sys.executable, "-B", SCRIPT, "no-such-ref-for-ci-changed"], capture_output=True,
-                           text=True, check=False)
+        p = subprocess.run(
+            [sys.executable, "-B", SCRIPT, "no-such-ref-for-ci-changed"], capture_output=True, text=True, check=False
+        )
         self.assertEqual(p.returncode, 2, p.stderr)
         self.assertEqual(p.stdout, "")
         self.assertIn("ci-changed: git cannot name the change", p.stderr)
@@ -121,7 +128,7 @@ class CommandLine(unittest.TestCase):
     def test_ci_local_runs_the_chosen_modules_then_the_lint_steps(self):
         with open(os.path.join(ROOT, "scripts", "ci-local.sh"), encoding="utf-8") as f:
             text = f.read()
-        mode = text[text.index('if [ "$CHANGED" = yes ]; then'):text.index('\nif have "$PY310"; then')]
+        mode = text[text.index('if [ "$CHANGED" = yes ]; then') : text.index('\nif have "$PY310"; then')]
         self.assertIn('chosen=$("$PY" -B scripts/ci-changed.py ${CHANGED_BASE:+"$CHANGED_BASE"}) || exit 2', mode)
         self.assertIn('tests_in_ext "$TEST_PY" "${ext_mods[@]}"', mode)
         self.assertIn('"$TEST_PY" -B -m unittest "${script_mods[@]}"', mode)

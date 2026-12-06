@@ -35,8 +35,9 @@ PARTIAL_WEEKS = 20
 NEW_USER_WEEKS = 2
 # What the in-memory search needs (history_retrieval's LangChain classes and the numbers channel).
 PACKAGES = ("langchain_core", "langchain_classic", "numpy")
-MISSING_TEXT = ("history cases need the history packages (pip install --require-hashes -r "
-                "config/requirements-history.txt)")
+MISSING_TEXT = (
+    "history cases need the history packages (pip install --require-hashes -r config/requirements-history.txt)"
+)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))

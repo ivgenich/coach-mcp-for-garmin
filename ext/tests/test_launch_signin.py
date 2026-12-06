@@ -29,8 +29,22 @@ import server_instructions
 import version
 import tool_errors
 
-from test_launch_support import (A2, A3, A5, A8, fake_secret, FULL, HAVE_UPSTREAM, KEY_VARS, load_launch,
-    sign_in_env, Stubs, temp_dir, UPSTREAM_MODULES, UpstreamCase)
+from test_launch_support import (
+    A2,
+    A3,
+    A5,
+    A8,
+    fake_secret,
+    FULL,
+    HAVE_UPSTREAM,
+    KEY_VARS,
+    load_launch,
+    sign_in_env,
+    Stubs,
+    temp_dir,
+    UPSTREAM_MODULES,
+    UpstreamCase,
+)
 
 # launch.py's serverInfo title and websiteUrl.
 TITLE = "Coach MCP for Garmin"
@@ -40,14 +54,31 @@ A12 = "GARMIN_MCP_TRANSPORT=sse cannot be used with the built-in sign-in: use st
 FRESH_START = "; deleting the file signs everyone out and starts fresh"
 # Every path the sign-in serves.
 SIGN_IN_PATHS = (
-    "/authorize", "/token", "/register", "/revoke", "/.well-known/oauth-authorization-server",
-    "/.well-known/oauth-protected-resource/mcp", "/mcp", "/consent", "/.well-known/oauth-protected-resource",
+    "/authorize",
+    "/token",
+    "/register",
+    "/revoke",
+    "/.well-known/oauth-authorization-server",
+    "/.well-known/oauth-protected-resource/mcp",
+    "/mcp",
+    "/consent",
+    "/.well-known/oauth-protected-resource",
 )
 # Sign-in settings a test may set; any other value the test runner happens to
 # have is cleared, so it cannot leak into a test.
-SIGN_IN_VARS = ("GARMIN_MCP_TRANSPORT", "PUBLIC_URL", "RAILWAY_PUBLIC_DOMAIN", "RAILWAY_PROJECT_ID",
-                "RAILWAY_ENVIRONMENT_ID", "RAILWAY_SERVICE_ID", "RAILWAY_DEPLOYMENT_ID", "OWNER_SECRET",
-                "MCP_BEARER_TOKEN", "AUTH_DB", "ALLOWED_REDIRECT_URIS")
+SIGN_IN_VARS = (
+    "GARMIN_MCP_TRANSPORT",
+    "PUBLIC_URL",
+    "RAILWAY_PUBLIC_DOMAIN",
+    "RAILWAY_PROJECT_ID",
+    "RAILWAY_ENVIRONMENT_ID",
+    "RAILWAY_SERVICE_ID",
+    "RAILWAY_DEPLOYMENT_ID",
+    "OWNER_SECRET",
+    "MCP_BEARER_TOKEN",
+    "AUTH_DB",
+    "ALLOWED_REDIRECT_URIS",
+)
 
 
 # --- The sign-in in main() ---------------------------------------------------
@@ -70,9 +101,11 @@ class FakeOwnerAuth:
         from mcp.server.auth.settings import AuthSettings
 
         self.calls = []
-        self.settings = AuthSettings(issuer_url="https://coach.example.com",
-                                     resource_server_url="https://coach.example.com/mcp",
-                                     validate_token_resource=True)
+        self.settings = AuthSettings(
+            issuer_url="https://coach.example.com",
+            resource_server_url="https://coach.example.com/mcp",
+            validate_token_resource=True,
+        )
         self.provider = object()
         self.module = types.ModuleType("owner_auth")
         self.module.build = self.build
@@ -143,10 +176,18 @@ def asgi_request(app, method, path, client_ip, extra_headers=(), body=b""):
         if body:
             headers.append((b"content-length", str(len(body)).encode()))
         scope = {
-            "type": "http", "asgi": {"version": "3.0", "spec_version": "2.3"}, "http_version": "1.1",
-            "method": method, "scheme": "http", "path": path, "raw_path": path.encode(), "root_path": "",
-            "query_string": b"", "headers": headers,
-            "client": ("127.0.0.1", 50000), "server": ("127.0.0.1", 8000),
+            "type": "http",
+            "asgi": {"version": "3.0", "spec_version": "2.3"},
+            "http_version": "1.1",
+            "method": method,
+            "scheme": "http",
+            "path": path,
+            "raw_path": path.encode(),
+            "root_path": "",
+            "query_string": b"",
+            "headers": headers,
+            "client": ("127.0.0.1", 50000),
+            "server": ("127.0.0.1", 8000),
         }
         await app(scope, receive, send)
         return sent
@@ -222,12 +263,12 @@ class SignInMain(UpstreamCase):
             served.append(server)
             self.run_environ = dict(os.environ)  # what uvicorn.Config would read
 
-        base = {"GARMIN_MCP_STATELESS_HTTP": "true", "GARMIN_MCP_HOST": "127.0.0.1", "GARMIN_MCP_PORT": "8331",
-                **FULL}
+        base = {"GARMIN_MCP_STATELESS_HTTP": "true", "GARMIN_MCP_HOST": "127.0.0.1", "GARMIN_MCP_PORT": "8331", **FULL}
         with contextlib.ExitStack() as stack:
             stack.enter_context(mock.patch.dict(os.environ, {**base, **env}))
-            for key in ("GARMIN_ENABLED_TOOLS", "GARMIN_DISABLED_TOOLS", "FORWARDED_ALLOW_IPS") + SIGN_IN_VARS \
-                    + KEY_VARS[1:]:
+            for key in (
+                ("GARMIN_ENABLED_TOOLS", "GARMIN_DISABLED_TOOLS", "FORWARDED_ALLOW_IPS") + SIGN_IN_VARS + KEY_VARS[1:]
+            ):
                 if key not in env:
                     os.environ.pop(key, None)
             stack.enter_context(mock.patch.object(garmin_mcp._PendingGarminClient, "start", lambda self, login: None))
@@ -259,26 +300,42 @@ class SignInMain(UpstreamCase):
         self.assertIsNone(code, err)
         self.assertEqual(fake.calls, ["build", "asgi_middleware", "register_routes"])
         config = fake.config
-        self.assertEqual((config.public_url, config.db_path, config.static_bearer),
-                         ("https://coach.example.com", self.db, bearer))
+        self.assertEqual(
+            (config.public_url, config.db_path, config.static_bearer), ("https://coach.example.com", self.db, bearer)
+        )
         self.assertIs(self.launch._AUTH, fake.auth)
         self.assertIs(fake.middleware_auth, fake.auth)
         # The overrides carry the instructions and the sign-in's settings and provider into the server.
-        self.assertEqual(mcp2_compat._server_overrides,
-                         {"name": "coach-mcp-for-garmin", "title": TITLE, "website_url": WEBSITE,
-                          "version": version.VERSION, "instructions": server_instructions.INSTRUCTIONS,
-                          "auth": fake.settings, "auth_server_provider": fake.provider})
+        self.assertEqual(
+            mcp2_compat._server_overrides,
+            {
+                "name": "coach-mcp-for-garmin",
+                "title": TITLE,
+                "website_url": WEBSITE,
+                "version": version.VERSION,
+                "instructions": server_instructions.INSTRUCTIONS,
+                "auth": fake.settings,
+                "auth_server_provider": fake.provider,
+            },
+        )
         self.assertEqual(server.instructions, server_instructions.INSTRUCTIONS)
         self.assertEqual(server.settings.auth, fake.settings)
         self.assertIs(server._auth_server_provider, fake.provider)
         # The rate limit first (outermost), the refused-bearer log, then owner_auth's middleware.
-        self.assertEqual(mcp2_compat._asgi_middleware,
-                         [(auth_http.SignInRateLimit, {"hsts_paths": ("/consent",)}), (auth_http.BearerRefusalLog, {}),
-                          (Tagged, {"tag": "registration filter"})])
+        self.assertEqual(
+            mcp2_compat._asgi_middleware,
+            [
+                (auth_http.SignInRateLimit, {"hsts_paths": ("/consent",)}),
+                (auth_http.BearerRefusalLog, {}),
+                (Tagged, {"tag": "registration filter"}),
+            ],
+        )
         # The courses hook adds the sign-in's routes to the app upstream's main() built.
         self.assertIs(fake.routes_auth, fake.auth)
         self.assertIs(fake.routes_app._app, server)
-        self.assertTrue(any(isinstance(f, auth_http.DropQueryString) for f in logging.getLogger("uvicorn.access").filters))
+        self.assertTrue(
+            any(isinstance(f, auth_http.DropQueryString) for f in logging.getLogger("uvicorn.access").filters)
+        )
         self.assertIn("sign-in: on, issuer https://coach.example.com, static bearer on", logs)
         for value in (bearer, env["OWNER_SECRET"]):
             self.assertNotIn(value, err + "\n".join(logs))
@@ -298,15 +355,23 @@ class SignInMain(UpstreamCase):
     def test_stdio_has_no_sign_in_and_clears_left_over_middleware(self):
         fake = FakeOwnerAuth()
         mcp2_compat.set_asgi_middleware((Tagged, {"tag": "left over"}))
-        server, err, code, _ = self.serve({"GARMIN_MCP_TRANSPORT": "stdio", "PUBLIC_URL": "http://example.com/mcp",
-                                           **FULL}, fake.module)
+        server, err, code, _ = self.serve(
+            {"GARMIN_MCP_TRANSPORT": "stdio", "PUBLIC_URL": "http://example.com/mcp", **FULL}, fake.module
+        )
         self.assertIsNone(code, err)
         self.assertEqual(fake.calls, [])
         self.assertIsNone(self.launch._AUTH)
         self.assertIsNone(server.settings.auth)
-        self.assertEqual(mcp2_compat._server_overrides,
-                         {"name": "coach-mcp-for-garmin", "title": TITLE, "website_url": WEBSITE,
-                          "version": version.VERSION, "instructions": server_instructions.INSTRUCTIONS})
+        self.assertEqual(
+            mcp2_compat._server_overrides,
+            {
+                "name": "coach-mcp-for-garmin",
+                "title": TITLE,
+                "website_url": WEBSITE,
+                "version": version.VERSION,
+                "instructions": server_instructions.INSTRUCTIONS,
+            },
+        )
         self.assertEqual(mcp2_compat._asgi_middleware, [])
 
     def test_main_with_the_real_owner_auth(self):
@@ -324,17 +389,24 @@ class SignInMain(UpstreamCase):
         self.assertLessEqual(set(SIGN_IN_PATHS), {getattr(route, "path", None) for route in app.routes})
         # The browser setup page is served beside the sign-in, and a 429 on its paths carries HSTS too.
         self.assertLessEqual(set(auth_config.SETUP_PATHS), {getattr(route, "path", None) for route in app.routes})
-        self.assertEqual(app.user_middleware[0].kwargs,
-                         {"hsts_paths": ("/consent",) + auth_config.SETUP_PATHS})
+        self.assertEqual(app.user_middleware[0].kwargs, {"hsts_paths": ("/consent",) + auth_config.SETUP_PATHS})
         self.assertEqual(self.launch._SETUP.mode, "full")
         self.assertIn("setup page: on at https://coach.example.com/setup", logs)
         # The adapter's hook: the rate limit outermost, then owner_auth's
         # registration filter, Origin check and iss parameter, all outside the
         # SDK's own authentication.
-        self.assertEqual([m.cls for m in app.user_middleware],
-                         [auth_http.SignInRateLimit, auth_http.BearerRefusalLog, owner_auth.RegistrationFilter,
-                          owner_auth.OriginCheck, owner_auth.IssuerParameter,
-                          AuthenticationMiddleware, AuthContextMiddleware])
+        self.assertEqual(
+            [m.cls for m in app.user_middleware],
+            [
+                auth_http.SignInRateLimit,
+                auth_http.BearerRefusalLog,
+                owner_auth.RegistrationFilter,
+                owner_auth.OriginCheck,
+                owner_auth.IssuerParameter,
+                AuthenticationMiddleware,
+                AuthContextMiddleware,
+            ],
+        )
         self.assertEqual(app.user_middleware[2].kwargs, owner_auth.asgi_middleware(self.launch._AUTH)[0][1])
         # Upstream's async tools take the tool loop on this path too.
         tool = server._tool_manager.get_tool("get_activities")
@@ -364,7 +436,7 @@ class SignInMain(UpstreamCase):
         paths = {getattr(route, "path", None) for route in app.routes}
         self.assertLessEqual(set(SIGN_IN_PATHS), paths)
         self.assertEqual({path for path in paths if path and path.startswith("/setup")}, set())
-        for path in auth_config.SETUP_PATHS:           # every one answers 404 (through the rate limit)
+        for path in auth_config.SETUP_PATHS:  # every one answers 404 (through the rate limit)
             for method in ("GET", "POST"):
                 self.assertEqual(asgi_request(app, method, path, "203.0.113.9")[0], 404, (method, path))
         self.assertEqual(app.user_middleware[0].kwargs, {"hsts_paths": ("/consent",)})
@@ -383,8 +455,10 @@ class SignInMain(UpstreamCase):
         self.addCleanup(setup_keys._MASTERS.clear)
         cache = os.path.join(temp_dir(self), "garmin-key", "token.json")
         env = sign_in_env(self.db, GARMIN_AUTH="key", GARMIN_KEY_TOKEN_CACHE=cache)
-        with mock.patch.object(auth_store, "SECRET_FP_ITERATIONS", 1000), \
-                mock.patch.object(key_mode, "install") as install:
+        with (
+            mock.patch.object(auth_store, "SECRET_FP_ITERATIONS", 1000),
+            mock.patch.object(key_mode, "install") as install,
+        ):
             server, err, code, logs = self.serve(env)
             self.assertIsNone(code, err)
             install.assert_not_called()
@@ -439,12 +513,13 @@ class SignInMain(UpstreamCase):
         with captured_logs() as lines, contextlib.redirect_stderr(io.StringIO()):
             callers = [asgi_request(served, "POST", "/consent", "203.0.113.%d" % n, hop)[0] for n in range(1, 22)]
             one = [asgi_request(served, "POST", "/consent", "203.0.113.99", hop)[0] for _ in range(21)]
-        self.assertEqual(set(callers), {400})                    # 21 callers, none limited
+        self.assertEqual(set(callers), {400})  # 21 callers, none limited
         self.assertEqual((set(one[:20]), one[20]), ({400}, 429))  # one caller still is
         # N-8: with an https PUBLIC_URL the consent page's 429 carries its HSTS as its other answers do
         status, headers = asgi_request(served, "POST", "/consent", "203.0.113.99", hop)
         self.assertEqual((status, headers.get(b"strict-transport-security")), (429, b"max-age=31536000"))
         import owner_auth
+
         self.assertEqual(auth_http.HSTS_VALUE, owner_auth.HSTS_VALUE)
         limited = [line for line in lines if line.startswith("rate limit:")]
         self.assertEqual(limited, [line for line in limited if " from 203.0.113.99, " in line])
@@ -456,10 +531,17 @@ class SignInMain(UpstreamCase):
         # and POST /token/ (307: method and body kept) to http://127.0.0.1:8000, off HTTPS.
         app = self.real_app()
         with captured_logs(), contextlib.redirect_stderr(io.StringIO()):
-            answers = {(method, path): asgi_request(app, method, path, "203.0.113.40")
-                       for method, path in (("GET", "/consent/"), ("GET", "/authorize/"), ("POST", "/token/"),
-                                            ("POST", "/register/"), ("POST", "/revoke/"),
-                                            ("GET", "/.well-known/oauth-authorization-server/"))}
+            answers = {
+                (method, path): asgi_request(app, method, path, "203.0.113.40")
+                for method, path in (
+                    ("GET", "/consent/"),
+                    ("GET", "/authorize/"),
+                    ("POST", "/token/"),
+                    ("POST", "/register/"),
+                    ("POST", "/revoke/"),
+                    ("GET", "/.well-known/oauth-authorization-server/"),
+                )
+            }
             exact = asgi_request(app, "GET", "/.well-known/oauth-authorization-server", "203.0.113.40")
         for where, (status, headers) in answers.items():
             with self.subTest(where=where):
@@ -471,42 +553,65 @@ class SignInMain(UpstreamCase):
         # The SDK's own 401 writes no line: a run of guesses at the static token must show in the log.
         app = self.real_app()
         guess = "guess-" + secrets.token_hex(16)
-        mcp = [("Authorization", "Bearer " + guess), ("Content-Type", "application/json"),
-               ("Accept", "application/json, text/event-stream")]
+        mcp = [
+            ("Authorization", "Bearer " + guess),
+            ("Content-Type", "application/json"),
+            ("Accept", "application/json, text/event-stream"),
+        ]
         body = b'{"jsonrpc":"2.0","id":1,"method":"ping"}'
         with captured_logs() as lines, contextlib.redirect_stderr(io.StringIO()):
             statuses = [asgi_request(app, "POST", "/mcp", "203.0.113.30", mcp, body)[0] for _ in range(30)]
             statuses.append(asgi_request(app, "POST", "/mcp", "203.0.113.31", mcp, body)[0])
         self.assertEqual(set(statuses), {401})
         refused = [line for line in lines if line.startswith("mcp: refused a bearer token")]
-        self.assertEqual(refused, [
-            "mcp: refused a bearer token from 203.0.113.30 (unknown, expired or revoked; logged once per address and hour)",
-            "mcp: refused a bearer token from 203.0.113.31 (unknown, expired or revoked; logged once per address and hour)"])
+        self.assertEqual(
+            refused,
+            [
+                "mcp: refused a bearer token from 203.0.113.30 (unknown, expired or revoked; logged once per address and hour)",
+                "mcp: refused a bearer token from 203.0.113.31 (unknown, expired or revoked; logged once per address and hour)",
+            ],
+        )
         self.assertNotIn(guess, "\n".join(lines))
 
     def test_methods_no_client_needs_get_405_before_the_sdk(self):
         # V1-2: HEAD /authorize reads the form as POST does, and an OPTIONS that
         # is not a CORS preflight reaches the /register handler.
         app = self.real_app()
-        form = ("response_type=code&client_id=x&code_challenge_method=S256&code_challenge=" + "c" * 43
-                + "&redirect_uri=https%3A%2F%2Fclaude.ai%2Fapi%2Fmcp%2Fauth_callback").encode()
-        registration = json.dumps({"redirect_uris": ["https://claude.ai/api/mcp/auth_callback"],
-                                   "client_name": "Claude", "token_endpoint_auth_method": "client_secret_post",
-                                   "grant_types": ["authorization_code", "refresh_token"],
-                                   "response_types": ["code"]}).encode()
+        form = (
+            "response_type=code&client_id=x&code_challenge_method=S256&code_challenge="
+            + "c" * 43
+            + "&redirect_uri=https%3A%2F%2Fclaude.ai%2Fapi%2Fmcp%2Fauth_callback"
+        ).encode()
+        registration = json.dumps(
+            {
+                "redirect_uris": ["https://claude.ai/api/mcp/auth_callback"],
+                "client_name": "Claude",
+                "token_endpoint_auth_method": "client_secret_post",
+                "grant_types": ["authorization_code", "refresh_token"],
+                "response_types": ["code"],
+            }
+        ).encode()
         with captured_logs(), contextlib.redirect_stderr(io.StringIO()):
-            head = asgi_request(app, "HEAD", "/authorize", "203.0.113.20",
-                                [("Content-Type", "application/x-www-form-urlencoded")], form)
-            options = asgi_request(app, "OPTIONS", "/register", "203.0.113.20",
-                                   [("Content-Type", "application/json")], registration)
-            preflight = asgi_request(app, "OPTIONS", "/register", "203.0.113.20",
-                                     [("Origin", "https://app.example.com"), ("Access-Control-Request-Method", "POST")])
-            registered = asgi_request(app, "POST", "/register", "203.0.113.20",
-                                      [("Content-Type", "application/json")], registration)
+            head = asgi_request(
+                app, "HEAD", "/authorize", "203.0.113.20", [("Content-Type", "application/x-www-form-urlencoded")], form
+            )
+            options = asgi_request(
+                app, "OPTIONS", "/register", "203.0.113.20", [("Content-Type", "application/json")], registration
+            )
+            preflight = asgi_request(
+                app,
+                "OPTIONS",
+                "/register",
+                "203.0.113.20",
+                [("Origin", "https://app.example.com"), ("Access-Control-Request-Method", "POST")],
+            )
+            registered = asgi_request(
+                app, "POST", "/register", "203.0.113.20", [("Content-Type", "application/json")], registration
+            )
         self.assertEqual((head[0], head[1].get(b"allow")), (405, b"GET, POST"))
         self.assertEqual((options[0], options[1].get(b"allow")), (405, b"POST"))
-        self.assertEqual(preflight[0], 200)             # the SDK's CORS layer answers it
-        self.assertEqual(registered[0], 201)            # the same body by POST registers
+        self.assertEqual(preflight[0], 200)  # the SDK's CORS layer answers it
+        self.assertEqual(registered[0], 201)  # the same body by POST registers
         self.assertEqual(self.launch._AUTH.provider.store.counts()[0], 1)
 
 
@@ -530,8 +635,13 @@ class SignInCheckConfig(unittest.TestCase):
             return self.launch.check_config(env), opened
 
     def test_no_sign_in_lines_without_a_network_transport(self):
-        bad = {"REPORT_TZ": "Europe/London", "PUBLIC_URL": "http://example.com/mcp", "OWNER_SECRET": fake_secret(6),
-               "MCP_BEARER_TOKEN": "not a token", "AUTH_DB": "relative/auth.sqlite"}
+        bad = {
+            "REPORT_TZ": "Europe/London",
+            "PUBLIC_URL": "http://example.com/mcp",
+            "OWNER_SECRET": fake_secret(6),
+            "MCP_BEARER_TOKEN": "not a token",
+            "AUTH_DB": "relative/auth.sqlite",
+        }
         for transport in (None, "", "stdio", " STDIO "):
             env = dict(bad) if transport is None else dict(bad, GARMIN_MCP_TRANSPORT=transport)
             with self.subTest(transport=transport):
@@ -541,8 +651,12 @@ class SignInCheckConfig(unittest.TestCase):
 
     def test_sign_in_errors_come_after_the_tool_and_report_tz_errors_in_order(self):
         self.allowed_tools.side_effect = self.launch.ConfigError(["a tool problem"])
-        env = sign_in_env(self.db, PUBLIC_URL="http://example.com/mcp", OWNER_SECRET=fake_secret(6),
-                          MCP_BEARER_TOKEN="TEST ONLY " + secrets.token_urlsafe(24))  # no REPORT_TZ
+        env = sign_in_env(
+            self.db,
+            PUBLIC_URL="http://example.com/mcp",
+            OWNER_SECRET=fake_secret(6),
+            MCP_BEARER_TOKEN="TEST ONLY " + secrets.token_urlsafe(24),
+        )  # no REPORT_TZ
         (allowed, errors), opened = self.check(env)
         self.assertEqual(allowed, frozenset())
         self.assertEqual(errors[0], "a tool problem")
@@ -567,8 +681,9 @@ class SignInCheckConfig(unittest.TestCase):
 
     def test_the_real_auth_db_check(self):
         # Valid settings: the file is created 0600, as the server would.
-        self.assertEqual(self.launch.check_config(sign_in_env(self.db, REPORT_TZ="UTC")),
-                         (frozenset({"get_stats"}), []))  # sign_in_env sets GARMIN_AUTH=full
+        self.assertEqual(
+            self.launch.check_config(sign_in_env(self.db, REPORT_TZ="UTC")), (frozenset({"get_stats"}), [])
+        )  # sign_in_env sets GARMIN_AUTH=full
         self.assertEqual(stat.S_IMODE(os.stat(self.db).st_mode), 0o600)
         # A path that cannot be a database file: one A13 line.
         blocked = os.path.join(self.db, "auth.sqlite")  # under a regular file

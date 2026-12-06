@@ -174,7 +174,7 @@ class EvictionKey(unittest.TestCase):
     def test_ipv6_by_48(self):
         one_48 = ("2001:db8:1::1", "2001:db8:1:2::1", "2001:db8:1:ab00::5", "2001:db8:1:ffff:ffff:ffff:ffff:ffff")
         self.assertEqual({auth_http.eviction_key(a) for a in one_48}, {"2001:db8:1::/48"})
-        self.assertEqual(len({auth_http.bucket_key(a) for a in one_48}), 4)   # four /64s for the rate limit
+        self.assertEqual(len({auth_http.bucket_key(a) for a in one_48}), 4)  # four /64s for the rate limit
         self.assertEqual(auth_http.eviction_key("2001:db8:2::1"), "2001:db8:2::/48")
         self.assertEqual(auth_http.eviction_key("2001:DB8:0:0:1::1"), "2001:db8::/48")
 
@@ -183,7 +183,7 @@ class EvictionKey(unittest.TestCase):
         there would count the owner's sign-in with other claude.ai users'."""
         self.assertEqual(auth_http.eviction_key(ANTHROPIC), ANTHROPIC)
         self.assertEqual(auth_http.eviction_key("::ffff:153.61.208.1"), "153.61.208.1")
-        v6 = ipaddress.ip_network("2001:db8:aa::/48")   # an IPv6 egress range, were one published, stays per /64
+        v6 = ipaddress.ip_network("2001:db8:aa::/48")  # an IPv6 egress range, were one published, stays per /64
         with mock.patch.object(auth_http, "_EGRESS_NETS", auth_http._EGRESS_NETS + (v6,)):
             self.assertEqual(auth_http.eviction_key("2001:db8:aa:1::5"), "2001:db8:aa:1::/64")
             self.assertEqual(auth_http.eviction_key("2001:db8:ab:1::5"), "2001:db8:ab::/48")
@@ -200,18 +200,32 @@ class DefaultRules(Case):
         rules = {(tuple(sorted(r.methods)), r.path): r for r in auth_http.DEFAULT_RULES}
         setup = {key: rule for key, rule in rules.items() if key[1].startswith("/setup")}
         rules = {key: rule for key, rule in rules.items() if key not in setup}
-        self.assertEqual(set(rules), {(("POST",), "/consent"), (("GET", "POST"), "/authorize"), (("POST",), "/register")})
+        self.assertEqual(
+            set(rules), {(("POST",), "/consent"), (("GET", "POST"), "/authorize"), (("POST",), "/register")}
+        )
         # The browser setup page: every path it serves has a rule, per IP, with no wider limit for anyone.
-        self.assertEqual({key: (rule.limit, rule.window_s) for key, rule in setup.items()}, {
-            (("POST",), "/setup/signin"): (10, 600.0), (("POST",), "/setup/garmin"): (5, 900.0),
-            (("POST",), "/setup/mfa"): (10, 600.0), (("POST",), "/setup/key"): (10, 600.0),
-            (("POST",), "/setup/cancel"): (30, 600.0), (("POST",), "/setup/signout"): (30, 600.0),
-            (("POST",), "/setup/signout-all"): (30, 600.0), (("GET", "HEAD"), "/setup"): (120, 600.0),
-            (("GET", "HEAD"), "/setup/done"): (120, 600.0), (("GET", "HEAD"), "/setup/connector"): (120, 600.0)})
+        self.assertEqual(
+            {key: (rule.limit, rule.window_s) for key, rule in setup.items()},
+            {
+                (("POST",), "/setup/signin"): (10, 600.0),
+                (("POST",), "/setup/garmin"): (5, 900.0),
+                (("POST",), "/setup/mfa"): (10, 600.0),
+                (("POST",), "/setup/key"): (10, 600.0),
+                (("POST",), "/setup/cancel"): (30, 600.0),
+                (("POST",), "/setup/signout"): (30, 600.0),
+                (("POST",), "/setup/signout-all"): (30, 600.0),
+                (("GET", "HEAD"), "/setup"): (120, 600.0),
+                (("GET", "HEAD"), "/setup/done"): (120, 600.0),
+                (("GET", "HEAD"), "/setup/connector"): (120, 600.0),
+            },
+        )
         self.assertEqual({path for _, path in setup}, set(auth_config.SETUP_PATHS))
         self.assertTrue(all(rule.wide_limit is None and rule.per_ip for rule in setup.values()))
-        consent, authorize, register = (rules[(("POST",), "/consent")], rules[(("GET", "POST"), "/authorize")],
-                                        rules[(("POST",), "/register")])
+        consent, authorize, register = (
+            rules[(("POST",), "/consent")],
+            rules[(("GET", "POST"), "/authorize")],
+            rules[(("POST",), "/register")],
+        )
         self.assertEqual((consent.limit, consent.window_s, consent.wide_limit), (20, 600.0, None))
         self.assertEqual((authorize.limit, authorize.window_s, authorize.wide_limit), (30, 600.0, None))
         self.assertEqual((register.limit, register.window_s, register.wide_limit), (20, 3600.0, 300))
@@ -230,8 +244,11 @@ class DefaultRules(Case):
 
     def test_authorize_30_per_10_minutes_get_and_post_together(self):
         mw = self.middleware()
-        self.assertEqual(self.statuses(mw, 15, method="GET", path="/authorize")
-                         + self.statuses(mw, 16, method="POST", path="/authorize"), [200] * 30 + [429])
+        self.assertEqual(
+            self.statuses(mw, 15, method="GET", path="/authorize")
+            + self.statuses(mw, 16, method="POST", path="/authorize"),
+            [200] * 30 + [429],
+        )
 
     def test_register_20_per_hour_for_an_ordinary_address(self):
         mw = self.middleware()
@@ -267,7 +284,12 @@ class DefaultRules(Case):
 
     def test_token_revoke_and_mcp_are_never_limited(self):
         mw = self.middleware()
-        for method, path in (("POST", "/token"), ("POST", "/revoke"), ("POST", "/mcp"), ("GET", "/.well-known/oauth-authorization-server")):
+        for method, path in (
+            ("POST", "/token"),
+            ("POST", "/revoke"),
+            ("POST", "/mcp"),
+            ("GET", "/.well-known/oauth-authorization-server"),
+        ):
             with self.subTest(path=path):
                 self.assertEqual(self.statuses(mw, 40, method=method, path=path), [200] * 40)
 
@@ -283,10 +305,13 @@ class Answer429(Case):
         self.assertEqual(headers["cache-control"], "no-store")
         self.assertEqual(headers["retry-after"], "500")  # 499.8 s left, rounded up
         self.assertEqual(headers["content-length"], str(len(body)))
-        self.assertEqual(json.loads(body), {
-            "error": "too_many_requests",
-            "error_description": "Too many sign-in requests. Try again in 500 seconds.",
-        })
+        self.assertEqual(
+            json.loads(body),
+            {
+                "error": "too_many_requests",
+                "error_description": "Too many sign-in requests. Try again in 500 seconds.",
+            },
+        )
 
     def test_hsts_only_on_the_paths_given(self):
         # N-8: without the Docker edge (Railway, a tunnel) a 429 on /consent had no HSTS, though every answer of the
@@ -298,7 +323,7 @@ class Answer429(Case):
         self.statuses(mw, 30, method="GET", path="/authorize")
         status, headers, _ = self.send(mw, http_scope(method="GET", path="/authorize"))
         self.assertEqual((status, headers.get("strict-transport-security")), (429, None))
-        plain = self.middleware()                             # the default: none (a loopback http PUBLIC_URL)
+        plain = self.middleware()  # the default: none (a loopback http PUBLIC_URL)
         self.statuses(plain, 20)
         status, headers, _ = self.send(plain, http_scope())
         self.assertEqual((status, headers.get("strict-transport-security")), (429, None))
@@ -326,7 +351,9 @@ class Answer429(Case):
         self.statuses(mw, 20)
         with self.assertLogs("garmin_ext.http", logging.WARNING) as logs:
             self.status(mw)
-        self.assertEqual(logs.output, [f"WARNING:garmin_ext.http:rate limit: POST /consent (per-ip) from {CALLER}, retry in 600s"])
+        self.assertEqual(
+            logs.output, [f"WARNING:garmin_ext.http:rate limit: POST /consent (per-ip) from {CALLER}, retry in 600s"]
+        )
 
 
 class SlidingWindow(Case):
@@ -361,40 +388,44 @@ class SlidingWindow(Case):
 
 class Buckets(Case):
     def test_per_ip_and_total_buckets(self):
-        rules = (Rule(frozenset({"POST"}), "/a", 3, 60.0, True),
-                 Rule(frozenset({"POST"}), "/b", 3, 60.0, False))
+        rules = (Rule(frozenset({"POST"}), "/a", 3, 60.0, True), Rule(frozenset({"POST"}), "/b", 3, 60.0, False))
         mw = self.middleware(rules)
         self.assertEqual(self.statuses(mw, 4, path="/a", ip=CALLER), [200, 200, 200, 429])
         self.assertEqual(self.statuses(mw, 3, path="/a", ip=OTHER), [200] * 3)
         # The total bucket is one for everyone.
-        self.assertEqual(self.statuses(mw, 2, path="/b", ip=CALLER) + self.statuses(mw, 2, path="/b", ip=OTHER),
-                         [200, 200, 200, 429])
+        self.assertEqual(
+            self.statuses(mw, 2, path="/b", ip=CALLER) + self.statuses(mw, 2, path="/b", ip=OTHER), [200, 200, 200, 429]
+        )
         with self.assertLogs("garmin_ext.http", logging.WARNING) as logs:
             self.status(mw, path="/b", ip="192.0.2.1")
         self.assertIn("rate limit: POST /b (total) from 192.0.2.1, retry in 60s", logs.output[0])
 
     def test_ipv6_callers_in_one_64_share_a_bucket(self):
         mw = self.middleware()
-        self.assertEqual(self.statuses(mw, 10, ip="2001:db8:1:2::1") + self.statuses(mw, 11, ip="2001:db8:1:2::abcd"),
-                         [200] * 20 + [429])
+        self.assertEqual(
+            self.statuses(mw, 10, ip="2001:db8:1:2::1") + self.statuses(mw, 11, ip="2001:db8:1:2::abcd"),
+            [200] * 20 + [429],
+        )
         self.assertEqual(self.status(mw, ip="2001:db8:1:3::1"), 200)
 
     def test_ipv4_mapped_caller_shares_the_ipv4_bucket(self):
         mw = self.middleware()
-        self.assertEqual(self.statuses(mw, 10, ip="::ffff:203.0.113.9") + self.statuses(mw, 11, ip=CALLER),
-                         [200] * 20 + [429])
+        self.assertEqual(
+            self.statuses(mw, 10, ip="::ffff:203.0.113.9") + self.statuses(mw, 11, ip=CALLER), [200] * 20 + [429]
+        )
 
     def test_without_a_trusted_header_every_caller_shares_the_peers_bucket(self):
         # Degraded but not spoofable: no X-Client-IP, so Caddy's own address.
         mw = self.middleware()
         self.assertEqual(self.statuses(mw, 10, ip=None) + self.statuses(mw, 11, ip="bad value"), [200] * 20 + [429])
         # A direct (non-loopback) peer cannot choose its bucket with the header.
-        self.assertEqual(self.statuses(mw, 10, ip="192.0.2.1", peer=OTHER)
-                         + self.statuses(mw, 11, ip="192.0.2.2", peer=OTHER), [200] * 20 + [429])
+        self.assertEqual(
+            self.statuses(mw, 10, ip="192.0.2.1", peer=OTHER) + self.statuses(mw, 11, ip="192.0.2.2", peer=OTHER),
+            [200] * 20 + [429],
+        )
 
     def test_a_request_full_in_one_rule_is_counted_in_none(self):
-        rules = (Rule(frozenset({"POST"}), "/x", 2, 60.0, True),
-                 Rule(frozenset({"POST"}), "/x", 5, 60.0, False))
+        rules = (Rule(frozenset({"POST"}), "/x", 2, 60.0, True), Rule(frozenset({"POST"}), "/x", 5, 60.0, False))
         mw = self.middleware(rules)
         self.assertEqual(self.statuses(mw, 3, ip=CALLER, path="/x"), [200, 200, 429])  # per-ip full at 2
         # The total rule counted only the two that passed: three more from others fit.
@@ -422,17 +453,29 @@ class PassThrough(Case):
     def test_other_methods_and_paths_pass(self):
         mw = self.middleware()
         self.statuses(mw, 20)  # /consent is full for this caller
-        for method, path in (("GET", "/consent"), ("HEAD", "/consent"), ("PUT", "/consent"), ("POST", "/consent/"),
-                             ("POST", "/Consent"), ("POST", "/consent/x"), ("DELETE", "/authorize"),
-                             ("GET", "/register"), ("POST", "/healthz")):
+        for method, path in (
+            ("GET", "/consent"),
+            ("HEAD", "/consent"),
+            ("PUT", "/consent"),
+            ("POST", "/consent/"),
+            ("POST", "/Consent"),
+            ("POST", "/consent/x"),
+            ("DELETE", "/authorize"),
+            ("GET", "/register"),
+            ("POST", "/healthz"),
+        ):
             with self.subTest(method=method, path=path):
                 self.assertEqual(self.status(mw, method=method, path=path), 200)
 
     def test_websocket_and_lifespan_scopes_pass(self):
         mw = self.middleware()
         self.statuses(mw, 20)
-        for scope in ({"type": "lifespan"}, {"type": "websocket", "path": "/consent", "headers": [], "client": (CALLER, 1)}):
+        for scope in (
+            {"type": "lifespan"},
+            {"type": "websocket", "path": "/consent", "headers": [], "client": (CALLER, 1)},
+        ):
             with self.subTest(scope=scope["type"]):
+
                 async def receive():
                     return {"type": "lifespan.startup"}
 
@@ -470,16 +513,26 @@ class BearerRefusals(Case):
     def test_one_line_per_address_and_never_the_token(self):
         mw = auth_http.BearerRefusalLog(Answer401())
         with self.assertLogs("garmin_ext.http", logging.WARNING) as logs:
-            statuses = [self.refuse(mw) for _ in range(150)] + [self.refuse(mw, ip=OTHER), self.refuse(mw, path="/mcp/")]
-        self.assertEqual(set(statuses), {401})   # the answer is the SDK's, unchanged
-        self.assertEqual([r.getMessage() for r in logs.records], [
-            "mcp: refused a bearer token from %s (unknown, expired or revoked; logged once per address and hour)" % CALLER,
-            "mcp: refused a bearer token from %s (unknown, expired or revoked; logged once per address and hour)" % OTHER,
-        ])
+            statuses = [self.refuse(mw) for _ in range(150)] + [
+                self.refuse(mw, ip=OTHER),
+                self.refuse(mw, path="/mcp/"),
+            ]
+        self.assertEqual(set(statuses), {401})  # the answer is the SDK's, unchanged
+        self.assertEqual(
+            [r.getMessage() for r in logs.records],
+            [
+                "mcp: refused a bearer token from %s (unknown, expired or revoked; logged once per address and hour)"
+                % CALLER,
+                "mcp: refused a bearer token from %s (unknown, expired or revoked; logged once per address and hour)"
+                % OTHER,
+            ],
+        )
         self.assertNotIn(self.TOKEN, "\n".join(logs.output))
 
     def line(self, ip):
-        return "mcp: refused a bearer token from %s (unknown, expired or revoked; logged once per address and hour)" % ip
+        return (
+            "mcp: refused a bearer token from %s (unknown, expired or revoked; logged once per address and hour)" % ip
+        )
 
     def test_capped_per_window_with_one_count_line(self):
         # N-4: past max_addresses a window counts the rest and gives one line with the count when it ends; the next
@@ -488,14 +541,21 @@ class BearerRefusals(Case):
         with self.assertLogs("garmin_ext.http", logging.WARNING) as logs:
             for n in range(10):
                 self.refuse(mw, ip="203.0.113.%d" % (n + 1))
-                self.refuse(mw, ip="203.0.113.%d" % (n + 1))      # the same address again: counted once
+                self.refuse(mw, ip="203.0.113.%d" % (n + 1))  # the same address again: counted once
             self.clock.advance(3600)
-            self.refuse(mw, ip="203.0.113.50")                     # a new address in the next window
-            self.refuse(mw, ip="203.0.113.1")                      # an old one: logged again, once per window
-        self.assertEqual([r.getMessage() for r in logs.records], [
-            self.line("203.0.113.1"), self.line("203.0.113.2"), self.line("203.0.113.3"),
-            "mcp: refused bearer tokens from 7 more addresses in 3600 s, not logged one by one",
-            self.line("203.0.113.50"), self.line("203.0.113.1")])
+            self.refuse(mw, ip="203.0.113.50")  # a new address in the next window
+            self.refuse(mw, ip="203.0.113.1")  # an old one: logged again, once per window
+        self.assertEqual(
+            [r.getMessage() for r in logs.records],
+            [
+                self.line("203.0.113.1"),
+                self.line("203.0.113.2"),
+                self.line("203.0.113.3"),
+                "mcp: refused bearer tokens from 7 more addresses in 3600 s, not logged one by one",
+                self.line("203.0.113.50"),
+                self.line("203.0.113.1"),
+            ],
+        )
         self.assertNotIn(self.TOKEN, "\n".join(logs.output))
 
     def test_the_count_line_comes_when_the_window_ends_without_another_refusal(self):
@@ -505,23 +565,33 @@ class BearerRefusals(Case):
             self.refuse(mw, ip="203.0.113.1")
             self.refuse(mw, ip="203.0.113.2")
             self.refuse(mw, ip="203.0.113.3")
-            self.loop.run_until_complete(asyncio.sleep(0.4))       # the timer fires; no refusal follows
-        self.assertEqual([r.getMessage() for r in logs.records], [
-            self.line("203.0.113.1"), "mcp: refused bearer tokens from 2 more addresses in 0.2 s, not logged one by one"])
+            self.loop.run_until_complete(asyncio.sleep(0.4))  # the timer fires; no refusal follows
+        self.assertEqual(
+            [r.getMessage() for r in logs.records],
+            [
+                self.line("203.0.113.1"),
+                "mcp: refused bearer tokens from 2 more addresses in 0.2 s, not logged one by one",
+            ],
+        )
 
     def test_remembered_addresses_are_bounded(self):
         mw = auth_http.BearerRefusalLog(Answer401(), max_addresses=10_000, seen_max=5, clock=self.clock)
         with self.assertLogs("garmin_ext.http", logging.WARNING) as logs:
             for n in range(20):
                 self.refuse(mw, ip="203.0.113.%d" % (n + 1))
-            self.refuse(mw, ip="203.0.113.20")                     # still remembered: no line
+            self.refuse(mw, ip="203.0.113.20")  # still remembered: no line
         self.assertEqual(len(logs.records), 20)
         self.assertEqual(len(mw._seen), 5)
 
     def test_only_a_401_with_a_token_on_mcp(self):
         logger = logging.getLogger("garmin_ext.http")
-        for app, kwargs in ((Answer401(200), {}), (Answer401(403), {}), (Answer401(), {"auth": False}),
-                            (Answer401(), {"path": "/token"}), (Answer401(), {"path": "/consent"})):
+        for app, kwargs in (
+            (Answer401(200), {}),
+            (Answer401(403), {}),
+            (Answer401(), {"auth": False}),
+            (Answer401(), {"path": "/token"}),
+            (Answer401(), {"path": "/consent"}),
+        ):
             with self.subTest(status=app.status, **kwargs), mock_warning(logger) as warned:
                 self.refuse(auth_http.BearerRefusalLog(app), **kwargs)
                 self.assertEqual(app.calls, 1)
@@ -530,6 +600,7 @@ class BearerRefusals(Case):
 
 def mock_warning(logger):
     from unittest import mock
+
     return mock.patch.object(logger, "warning")
 
 
@@ -537,8 +608,12 @@ class NotAllowed(Case):
     """V1-2: methods the SDK's sign-in routes take that no client needs get 405
     before any rule, and are counted nowhere."""
 
-    CASES = (("HEAD", "/authorize", "GET, POST"), ("OPTIONS", "/register", "POST"),
-             ("OPTIONS", "/token", "POST"), ("OPTIONS", "/revoke", "POST"))
+    CASES = (
+        ("HEAD", "/authorize", "GET, POST"),
+        ("OPTIONS", "/register", "POST"),
+        ("OPTIONS", "/token", "POST"),
+        ("OPTIONS", "/revoke", "POST"),
+    )
     PREFLIGHT = ((b"origin", b"https://app.example.com"), (b"access-control-request-method", b"POST"))
 
     def test_405_with_allow_and_the_app_is_not_called(self):
@@ -551,8 +626,9 @@ class NotAllowed(Case):
                 self.assertEqual(headers["content-type"], "application/json")
                 self.assertEqual(headers["cache-control"], "no-store")
                 self.assertEqual(headers["content-length"], str(len(body)))
-                self.assertEqual(json.loads(body), {"error": "invalid_request",
-                                                    "error_description": "method not allowed"})
+                self.assertEqual(
+                    json.loads(body), {"error": "invalid_request", "error_description": "method not allowed"}
+                )
         self.assertEqual(self.app.calls, 0)
 
     def test_counted_nowhere_and_never_429(self):
@@ -576,9 +652,16 @@ class NotAllowed(Case):
 
     def test_other_methods_on_those_paths_still_pass(self):
         mw = self.middleware()
-        for method, path in (("GET", "/authorize"), ("POST", "/authorize"), ("POST", "/register"),
-                             ("POST", "/token"), ("POST", "/revoke"), ("OPTIONS", "/authorize"),
-                             ("HEAD", "/register"), ("OPTIONS", "/.well-known/oauth-authorization-server")):
+        for method, path in (
+            ("GET", "/authorize"),
+            ("POST", "/authorize"),
+            ("POST", "/register"),
+            ("POST", "/token"),
+            ("POST", "/revoke"),
+            ("OPTIONS", "/authorize"),
+            ("HEAD", "/register"),
+            ("OPTIONS", "/.well-known/oauth-authorization-server"),
+        ):
             with self.subTest(method=method, path=path):
                 self.assertEqual(self.status(mw, method=method, path=path), 200)
 
@@ -605,8 +688,11 @@ class Redaction(unittest.TestCase):
         self.assertIn("/consent?[redacted]", record.getMessage())
 
     def test_records_without_a_query_or_of_another_shape_are_unchanged(self):
-        for record in (uvicorn_record("/mcp"), uvicorn_record("/a?b", args_count=4, msg="%s %s %s %s"),
-                       logging.LogRecord("x", logging.INFO, __file__, 1, "plain ? text", None, None)):
+        for record in (
+            uvicorn_record("/mcp"),
+            uvicorn_record("/a?b", args_count=4, msg="%s %s %s %s"),
+            logging.LogRecord("x", logging.INFO, __file__, 1, "plain ? text", None, None),
+        ):
             with self.subTest(msg=record.msg):
                 before = (record.msg, record.args)
                 self.assertTrue(auth_http.DropQueryString().filter(record))
@@ -646,9 +732,19 @@ access = logging.getLogger("uvicorn.access")
 print(which, sum(isinstance(f, auth_http.DropQueryString) for f in access.filters), file=sys.stderr)
 access.info('%s - "%s %s HTTP/%s" %d', "127.0.0.1:50000", "GET", "/authorize?state=STATE-VALUE&x=1", "1.1", 302)
 """
-        env = {k: v for k, v in os.environ.items() if k in ("PATH", "HOME", "TMPDIR", "PYTHONDONTWRITEBYTECODE", "PYTHONPYCACHEPREFIX")}
-        proc = subprocess.run([sys.executable, "-c", script, EXT], env=env, capture_output=True, text=True,
-                              stdin=subprocess.DEVNULL, timeout=60)
+        env = {
+            k: v
+            for k, v in os.environ.items()
+            if k in ("PATH", "HOME", "TMPDIR", "PYTHONDONTWRITEBYTECODE", "PYTHONPYCACHEPREFIX")
+        }
+        proc = subprocess.run(
+            [sys.executable, "-c", script, EXT],
+            env=env,
+            capture_output=True,
+            text=True,
+            stdin=subprocess.DEVNULL,
+            timeout=60,
+        )
         self.assertEqual(proc.returncode, 0, proc.stderr)
         which, count = proc.stderr.split()
         self.assertEqual(count, "1", which)

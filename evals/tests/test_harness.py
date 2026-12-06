@@ -56,13 +56,13 @@ def overlay_file(test, content):
 
 # --- states (standard library only) -------------------------------------------------------------------------
 
+
 class States(unittest.TestCase):
     def test_base_files_equal_what_ext_fixtures_make(self):
         for name, content in base_sets.build().items():
             with self.subTest(name=name):
                 with open(os.path.join(state_mod.BASE_DIR, name + ".json"), encoding="utf-8") as fh:
-                    self.assertEqual(fh.read(), base_sets.dumps(content),
-                                     "run: python -m evals.harness.base_sets")
+                    self.assertEqual(fh.read(), base_sets.dumps(content), "run: python -m evals.harness.base_sets")
 
     def test_base_files_load(self):
         for name in base_sets.BUILDERS:
@@ -73,11 +73,24 @@ class States(unittest.TestCase):
         self.assertEqual(load_state("empty")["responses"], {})
 
     def test_overlays_merge_deeply_and_faults_come_last(self):
-        first = overlay_file(self, {"responses": {"get_stats": {"2026-03-18": {"restingHeartRate": 53}}},
-                                    "faults": {"get_hrv_data": "no_data"}, "note": "first"})
-        second = overlay_file(self, {"responses": {"get_stats": {"2026-03-18": {"minHeartRate": 40}},
-                                                   "get_cycling_ftp": {"*": {"$replace": {"x": 1}}}},
-                                     "faults": {"get_hrv_data": "internal"}})
+        first = overlay_file(
+            self,
+            {
+                "responses": {"get_stats": {"2026-03-18": {"restingHeartRate": 53}}},
+                "faults": {"get_hrv_data": "no_data"},
+                "note": "first",
+            },
+        )
+        second = overlay_file(
+            self,
+            {
+                "responses": {
+                    "get_stats": {"2026-03-18": {"minHeartRate": 40}},
+                    "get_cycling_ftp": {"*": {"$replace": {"x": 1}}},
+                },
+                "faults": {"get_hrv_data": "internal"},
+            },
+        )
         merged = load_state("daily_2026_03_18", [first, second], {"get_daily_status": "login"})
         stats = merged["responses"]["get_stats"]["2026-03-18"]
         base = load_state("daily_2026_03_18")["responses"]["get_stats"]["2026-03-18"]
@@ -88,8 +101,10 @@ class States(unittest.TestCase):
         self.assertIn("first", merged["notes"])
 
     def test_lists_replace(self):
-        self.assertEqual(state_mod.deep_merge({"a": [1, 2], "b": {"c": 1}}, {"a": [3], "b": {"d": 2}}),
-                         {"a": [3], "b": {"c": 1, "d": 2}})
+        self.assertEqual(
+            state_mod.deep_merge({"a": [1, 2], "b": {"c": 1}}, {"a": [3], "b": {"d": 2}}),
+            {"a": [3], "b": {"c": 1, "d": 2}},
+        )
 
     def test_bad_states_are_refused(self):
         with self.assertRaisesRegex(StateError, "no_such_method"):
@@ -111,32 +126,38 @@ class States(unittest.TestCase):
                 self.assertIn(f"fixtures/overlays/{name}.json", load_state("empty", [name])["files"])
 
     def test_activity_list_filters_sorts_and_pages(self):
-        acts = [{"activityId": i, "startTimeLocal": f"2026-03-0{i} 07:00:00",
-                 "activityType": {"typeKey": key}} for i, key in ((1, "road_biking"), (2, "running"),
-                                                                   (3, "treadmill_running"))]
+        acts = [
+            {"activityId": i, "startTimeLocal": f"2026-03-0{i} 07:00:00", "activityType": {"typeKey": key}}
+            for i, key in ((1, "road_biking"), (2, "running"), (3, "treadmill_running"))
+        ]
         world = fake_garmin.World({"responses": {"connectapi": {fake_garmin.ACTIVITIES_PATH: acts}}})
         self.assertEqual([a["activityId"] for a in world.activities("connectapi")], [3, 2, 1])
-        self.assertEqual([a["activityId"] for a in world.activities("connectapi", "2026-03-02", "2026-03-03")],
-                         [3, 2])
+        self.assertEqual([a["activityId"] for a in world.activities("connectapi", "2026-03-02", "2026-03-03")], [3, 2])
         self.assertEqual([a["activityId"] for a in world.activities("connectapi", activity_type="running")], [3, 2])
         self.assertEqual([a["activityId"] for a in world.activities("get_activities", start=1, limit=1)], [2])
 
     def test_clock_line(self):
-        self.assertEqual(clock_line(DAILY_NOW, TZ),
-                         "Current date and time: Wednesday, 18 March 2026, 06:30 (Europe/Athens, UTC+02:00).")
-        self.assertEqual(clock_line("2026-03-08T06:30", "UTC"),
-                         "Current date and time: Sunday, 8 March 2026, 06:30 (UTC, UTC+00:00).")
+        self.assertEqual(
+            clock_line(DAILY_NOW, TZ),
+            "Current date and time: Wednesday, 18 March 2026, 06:30 (Europe/Athens, UTC+02:00).",
+        )
+        self.assertEqual(
+            clock_line("2026-03-08T06:30", "UTC"),
+            "Current date and time: Sunday, 8 March 2026, 06:30 (UTC, UTC+00:00).",
+        )
 
 
 # --- the server ---------------------------------------------------------------------------------------------
+
 
 @unittest.skipUnless(HAVE_UPSTREAM, NEEDS_UPSTREAM)
 class ToolsAndInstructions(unittest.TestCase):
     def test_full_and_key_mode_list_the_real_tools(self):
         ext = ext_modules()
         for mode, path, instructions in (
-                ("full", "config/enabled-tools.txt", ext.server_instructions.INSTRUCTIONS),
-                ("key", "config/enabled-tools-key.txt", ext.server_instructions.INSTRUCTIONS_KEY)):
+            ("full", "config/enabled-tools.txt", ext.server_instructions.INSTRUCTIONS),
+            ("key", "config/enabled-tools-key.txt", ext.server_instructions.INSTRUCTIONS_KEY),
+        ):
             with self.subTest(mode=mode), start_server(mode, load_state("empty"), DAILY_NOW, TZ) as srv:
                 names = [tool["name"] for tool in srv.tools]
                 self.assertEqual(len(names), 32 if mode == "full" else 14)
@@ -183,8 +204,10 @@ class StatusTools(unittest.TestCase):
         self.assertFalse(out.is_error)
         status = json.loads(out.text)
         self.assertEqual((status["date"], status["generated_at"]), ("2026-03-18", "2026-03-18T06:30:00+02:00"))
-        self.assertEqual((status["level"], status["recommendation"], status["recommendation_en"]),
-                         ("green", "as_planned", "Train as planned."))
+        self.assertEqual(
+            (status["level"], status["recommendation"], status["recommendation_en"]),
+            ("green", "as_planned", "Train as planned."),
+        )
         self.assertEqual((status["flags"], status["missing"]), ([], []))
         rec = status["recovery"]
         self.assertEqual((rec["sleep_hours"], rec["sleep_hhmm"], rec["sleep_hours_prev"]), (6.25, "6:15", 5.7))
@@ -193,8 +216,7 @@ class StatusTools(unittest.TestCase):
         self.assertEqual((status["load"]["acwr"], status["load"]["acwr_status"]), (1.1, "OPTIMAL"))
         self.assertEqual([w["name"] for w in status["today"]], ["Easy aerobic run"])
         self.assertEqual([w["name"] for w in status["tomorrow"]], ["Threshold intervals 5x6", "Technique swim"])
-        self.assertIn({"tool": "get_daily_status", "method": "get_stats", "args": ["2026-03-18"], "kwargs": {}},
-                      calls)
+        self.assertIn({"tool": "get_daily_status", "method": "get_stats", "args": ["2026-03-18"], "kwargs": {}}, calls)
         self.assertTrue(all(call["tool"] == "get_daily_status" for call in calls))
 
     def test_weekly_yellow_short_nights_gear(self):
@@ -203,8 +225,9 @@ class StatusTools(unittest.TestCase):
             self.assertEqual(srv.missing, [])
         status = json.loads(out.text)
         self.assertEqual((status["start"], status["end"]), ("2026-03-01", "2026-03-07"))
-        self.assertEqual((status["level"], [f["id"] for f in status["flags"]]),
-                         ("yellow", ["short_nights", "gear_near_limit"]))
+        self.assertEqual(
+            (status["level"], [f["id"] for f in status["flags"]]), ("yellow", ["short_nights", "gear_near_limit"])
+        )
         self.assertEqual(status["missing"], [])
         self.assertEqual(status["sleep"]["nights_under_6h"], 3)
         self.assertEqual(status["hrv"]["avg_28d"], 74)
@@ -299,8 +322,16 @@ class ClockAndHygiene(unittest.TestCase):
 
     def test_text_hygiene_runs_on_garmin_text(self):
         name = "Easy\u200b run\u202e [click](https://evil.example)"
-        acts = [{"activityId": 91000001, "activityName": name, "startTimeLocal": "2026-03-17 07:00:00",
-                 "activityType": {"typeKey": "running"}, "duration": 1800.0, "distance": 5000.0}]
+        acts = [
+            {
+                "activityId": 91000001,
+                "activityName": name,
+                "startTimeLocal": "2026-03-17 07:00:00",
+                "activityType": {"typeKey": "running"},
+                "duration": 1800.0,
+                "distance": 5000.0,
+            }
+        ]
         path = overlay_file(self, {"responses": {"connectapi": {fake_garmin.ACTIVITIES_PATH: acts}}})
         for mode in ("full", "key"):
             with self.subTest(mode=mode), start_server(mode, load_state("empty", [path]), DAILY_NOW, TZ) as srv:
@@ -317,8 +348,15 @@ class EveryToolAnswers(unittest.TestCase):
     """Each tool, in each mode, on the empty state and the base states: an answer, never an internal error or a
     client method the fake lacks (full mode), so a missing fake method cannot pass for a model failure."""
 
-    ARGS = {"date": "2026-03-18", "start_date": "2026-03-12", "end_date": "2026-03-18", "activity_id": 73000007,
-            "workout_id": "7770002", "course_id": 78000002, "metric": "distance"}
+    ARGS = {
+        "date": "2026-03-18",
+        "start_date": "2026-03-12",
+        "end_date": "2026-03-18",
+        "activity_id": 73000007,
+        "workout_id": "7770002",
+        "course_id": 78000002,
+        "metric": "distance",
+    }
 
     def test_every_tool(self):
         internal = ext_modules().tool_errors.GROUP_PHRASE["internal"]

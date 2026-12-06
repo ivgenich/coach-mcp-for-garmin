@@ -59,8 +59,7 @@ class G2BaseDeload(unittest.TestCase):
     def test_the_week_keeps_its_km(self):
         # the long run takes what the strides run had over it: the week's km do not drop
         self.assertEqual(self.week4["planned_km"], 15.1)
-        self.assertEqual(sorted((s["role"], s["km"]) for s in runs(self.week4)),
-                         [("long", 7.6), ("strides", 7.5)])
+        self.assertEqual(sorted((s["role"], s["km"]) for s in runs(self.week4)), [("long", 7.6), ("strides", 7.5)])
 
     def test_fewer_run_days_names_week_4(self):
         said = [x for x in self.plan["warnings"] if x["id"] == "fewer_run_days"]
@@ -132,10 +131,15 @@ class RunsOnAWeekLayout(unittest.TestCase):
     def test_a_run_beside_a_bike_race(self):
         # a gran fondo with runs from about 14 km a week: the run's deload (week 4) has a 6.9 km strides run
         # beside a long run held at half of the week, and its free run days hold fewer runs
-        inputs = pe.PlanInputs(race_date=D(2028, 4, 30), sport="bike", race_distance="custom", distance_m=110000.0,
-                               goal_time_s=4 * 3600, plan_sports=("bike", "run"))
-        plan = pe.plan_answer(pe.build_plan(inputs, pm.sample_snapshot(D(2027, 11, 24), [14] * 8, [4.0] * 8,
-                                                                       [0] * 8)))
+        inputs = pe.PlanInputs(
+            race_date=D(2028, 4, 30),
+            sport="bike",
+            race_distance="custom",
+            distance_m=110000.0,
+            goal_time_s=4 * 3600,
+            plan_sports=("bike", "run"),
+        )
+        plan = pe.plan_answer(pe.build_plan(inputs, pm.sample_snapshot(D(2027, 11, 24), [14] * 8, [4.0] * 8, [0] * 8)))
         self.assertEqual(unsaid_over(plan), [])
         week4 = next(w for w in plan["weeks"] if w["week"] == 4)
         self.assertEqual([x["dates"] for x in said_of(plan, "easy_longer_than_long")], [[week4["start"]]])
@@ -155,7 +159,7 @@ class RunsOnAWeekLayout(unittest.TestCase):
                 self.assertEqual(said_of(plan, "easy_longer_than_long"), [])
 
 
-TRI_TAIL = ("so the same km are on fewer run days; the long run, a quality run and a brick run stay as they are")
+TRI_TAIL = "so the same km are on fewer run days; the long run, a quality run and a brick run stay as they are"
 
 
 class TriathlonRunDaysTheEasyMinimumLeavesEmpty(unittest.TestCase):
@@ -179,8 +183,9 @@ class TriathlonRunDaysTheEasyMinimumLeavesEmpty(unittest.TestCase):
     def test_g14_week_4_is_named(self):
         plan = self.plans["G14"]
         week4 = next(w for w in plan["weeks"] if w["week"] == 4)
-        self.assertEqual(sorted((s["role"], s["km"]) for s in runs(week4)),
-                         [("easy", 5.8), ("long", 11.7), ("strides", 5.8)])
+        self.assertEqual(
+            sorted((s["role"], s["km"]) for s in runs(week4)), [("easy", 5.8), ("long", 11.7), ("strides", 5.8)]
+        )
         # G14 runs Tuesday to Sunday: three of its six run days have no run
         start, ran = D.fromisoformat(week4["start"]), {s["date"] for s in runs(week4)}
         empty = [d for d in (start + dt.timedelta(days=i) for i in range(1, 7)) if d.isoformat() not in ran]
@@ -195,19 +200,25 @@ class TriathlonRunDaysTheEasyMinimumLeavesEmpty(unittest.TestCase):
                 weeks = self.run_weeks(name)
                 longer = [w for w in weeks if w.easy_runs_fewer]
                 merged = [w for w in weeks if w.easy_runs_merged and not w.easy_runs_fewer]
-                self.assertTrue(longer and merged)   # every triathlon golden has weeks of both
+                self.assertTrue(longer and merged)  # every triathlon golden has weeks of both
                 said = said_of(self.plans[name], "fewer_run_days")
                 self.assertEqual(len(said), 1, said)
                 self.assertEqual(said[0]["dates"], sorted(w.start.isoformat() for w in longer + merged))
-                self.assertIn(f"under 6 km each ({pm.week_numbers_text([w.number for w in longer])}) or under the "
-                              f"4 km easy minimum ({pm.week_numbers_text([w.number for w in merged])}), "
-                              + TRI_TAIL, said[0]["detail"])
+                self.assertIn(
+                    f"under 6 km each ({pm.week_numbers_text([w.number for w in longer])}) or under the "
+                    f"4 km easy minimum ({pm.week_numbers_text([w.number for w in merged])}), " + TRI_TAIL,
+                    said[0]["detail"],
+                )
 
     def test_g14s_text(self):
-        self.assertEqual(said_of(self.plans["G14"], "fewer_run_days")[0]["detail"], (
-            "27 week(s) plan fewer, longer easy runs than their free run days would hold (weeks 1-27): split over "
-            "every free run day the easy runs would be under 6 km each (weeks 2-3, 5, 7, 9-11, 13-15, 17-19 and "
-            "21-25) or under the 4 km easy minimum (weeks 1, 4, 6, 8, 12, 16, 20 and 26-27), " + TRI_TAIL))
+        self.assertEqual(
+            said_of(self.plans["G14"], "fewer_run_days")[0]["detail"],
+            (
+                "27 week(s) plan fewer, longer easy runs than their free run days would hold (weeks 1-27): split over "
+                "every free run day the easy runs would be under 6 km each (weeks 2-3, 5, 7, 9-11, 13-15, 17-19 and "
+                "21-25) or under the 4 km easy minimum (weeks 1, 4, 6, 8, 12, 16, 20 and 26-27), " + TRI_TAIL
+            ),
+        )
 
     def test_only_decision_4s_weeks_keep_the_text(self):
         # the same G15 with no week the 4 km minimum alone merges: the text of rules v5
@@ -215,9 +226,13 @@ class TriathlonRunDaysTheEasyMinimumLeavesEmpty(unittest.TestCase):
         for w in mp.planners["run"].weeks:
             if not w.easy_runs_fewer:
                 w.easy_runs_merged = 0
-        self.assertEqual([x["detail"] for x in pm.fewer_run_days(mp)], [
-            "16 week(s) plan fewer, longer easy runs than their free run days would hold (weeks 1-12, 16, 20, 24 "
-            "and 28): split over every free run day the easy runs would be under 6 km each, " + TRI_TAIL])
+        self.assertEqual(
+            [x["detail"] for x in pm.fewer_run_days(mp)],
+            [
+                "16 week(s) plan fewer, longer easy runs than their free run days would hold (weeks 1-12, 16, 20, 24 "
+                "and 28): split over every free run day the easy runs would be under 6 km each, " + TRI_TAIL
+            ],
+        )
 
     def test_only_the_easy_minimums_weeks(self):
         # decision 4's rule off (tri_easy_min_km at the easy minimum): the weeks the 4 km minimum merges, its text
@@ -228,9 +243,12 @@ class TriathlonRunDaysTheEasyMinimumLeavesEmpty(unittest.TestCase):
         self.assertEqual(len(said), 1, said)
         week4 = next(w for w in plan["weeks"] if w["week"] == 4)
         self.assertIn(week4["start"], said[0]["dates"])
-        self.assertRegex(said[0]["detail"], r"^\d+ week\(s\) plan fewer easy runs than their free run days would "
-                                            r"hold \(weeks [^)]+\): split over every free run day the easy runs "
-                                            r"would be under the 4 km easy minimum, " + TRI_TAIL + "$")
+        self.assertRegex(
+            said[0]["detail"],
+            r"^\d+ week\(s\) plan fewer easy runs than their free run days would "
+            r"hold \(weeks [^)]+\): split over every free run day the easy runs "
+            r"would be under the 4 km easy minimum, " + TRI_TAIL + "$",
+        )
 
 
 if __name__ == "__main__":

@@ -38,10 +38,25 @@ HTML = "[html]"
 # --- character data ------------------------------------------------------------------------------------
 
 # Default_Ignorable_Code_Point, DerivedCoreProperties-18.0.0.txt.
-_DI = ((0x00AD, 0x00AD), (0x034F, 0x034F), (0x061C, 0x061C), (0x115F, 0x1160), (0x17B4, 0x17B5),
-       (0x180B, 0x180F), (0x200B, 0x200F), (0x202A, 0x202E), (0x2060, 0x206F), (0x3164, 0x3164),
-       (0xFE00, 0xFE0F), (0xFEFF, 0xFEFF), (0xFFA0, 0xFFA0), (0xFFF0, 0xFFF8), (0x1BCA0, 0x1BCA3),
-       (0x1D173, 0x1D17A), (0xE0000, 0xE0FFF))
+_DI = (
+    (0x00AD, 0x00AD),
+    (0x034F, 0x034F),
+    (0x061C, 0x061C),
+    (0x115F, 0x1160),
+    (0x17B4, 0x17B5),
+    (0x180B, 0x180F),
+    (0x200B, 0x200F),
+    (0x202A, 0x202E),
+    (0x2060, 0x206F),
+    (0x3164, 0x3164),
+    (0xFE00, 0xFE0F),
+    (0xFEFF, 0xFEFF),
+    (0xFFA0, 0xFFA0),
+    (0xFFF0, 0xFFF8),
+    (0x1BCA0, 0x1BCA3),
+    (0x1D173, 0x1D17A),
+    (0xE0000, 0xE0FFF),
+)
 # Not default-ignorable, still dropped: C0, DEL and C1, interlinear annotation, surrogates, the BMP
 # noncharacter block. Every other noncharacter ((cp & 0xFFFE) == 0xFFFE) is added below.
 _EXTRA = ((0x0000, 0x001F), (0x007F, 0x009F), (0xFFF9, 0xFFFB), (0xD800, 0xDFFF), (0xFDD0, 0xFDEF))
@@ -51,18 +66,37 @@ _BLANK = ((0x2800, 0x2800), (0x13430, 0x1343F))
 _SPACES = frozenset({0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x85, 0x2028, 0x2029})
 _ZS = frozenset({0x0020, 0x00A0, 0x1680, *range(0x2000, 0x200B), 0x202F, 0x205F, 0x3000})  # all 17 Zs
 # Coarse emoji test for the ZWJ and variation-selector rules (a superset of Extended_Pictographic).
-_EMOJIISH = ((0x00A9, 0x00A9), (0x00AE, 0x00AE), (0x203C, 0x2BFF), (0x3030, 0x3030), (0x303D, 0x303D),
-             (0x3297, 0x3297), (0x3299, 0x3299), (0x1F000, 0x1FAFF), (0x1FC00, 0x1FFFD))
+_EMOJIISH = (
+    (0x00A9, 0x00A9),
+    (0x00AE, 0x00AE),
+    (0x203C, 0x2BFF),
+    (0x3030, 0x3030),
+    (0x303D, 0x303D),
+    (0x3297, 0x3297),
+    (0x3299, 0x3299),
+    (0x1F000, 0x1FAFF),
+    (0x1FC00, 0x1FFFD),
+)
 # Scripts whose orthography uses ZWJ or ZWNJ between letters. By range, not unicodedata, so py3.10 and
 # py3.12 decide alike.
-_JOINING = ((0x0600, 0x08FF), (0x0900, 0x0DFF), (0x0F00, 0x0FFF), (0x1000, 0x109F), (0x1780, 0x17FF),
-            (0x1800, 0x18AF), (0xA8E0, 0xA8FF), (0xFB50, 0xFDFF), (0xFE70, 0xFEFC))
+_JOINING = (
+    (0x0600, 0x08FF),
+    (0x0900, 0x0DFF),
+    (0x0F00, 0x0FFF),
+    (0x1000, 0x109F),
+    (0x1780, 0x17FF),
+    (0x1800, 0x18AF),
+    (0xA8E0, 0xA8FF),
+    (0xFB50, 0xFDFF),
+    (0xFE70, 0xFEFC),
+)
 ZWNJ, ZWJ, VS15, VS16 = "\u200c", "\u200d", "\ufe0e", "\ufe0f"
 _KEYCAP, _CANCEL_TAG, _BLACK_FLAG = "\u20e3", "\U000e007f", "\U0001f3f4"
 _KEYCAP_BASES = frozenset("0123456789#*")
 # The only RGI emoji tag sequences (UTS #51): the flags of England, Scotland and Wales.
-_RGI_TAG_FLAGS = tuple("".join(chr(0xE0000 + ord(c)) for c in spec) + _CANCEL_TAG
-                       for spec in ("gbeng", "gbsct", "gbwls"))
+_RGI_TAG_FLAGS = tuple(
+    "".join(chr(0xE0000 + ord(c)) for c in spec) + _CANCEL_TAG for spec in ("gbeng", "gbsct", "gbwls")
+)
 _CONTEXT = frozenset({ZWNJ, ZWJ, VS15, VS16})  # kept by phase 1, decided by phase 2
 
 
@@ -93,8 +127,7 @@ def _char_class(ranges):
 
 _NONCHARACTERS = tuple((plane | 0xFFFE, plane | 0xFFFF) for plane in range(0, 0x110000, 0x10000))
 _SPACE_POINTS = (_SPACES | _ZS) - {0x20}  # a space is already a space
-_DROP_RANGES = _without(_DI + _EXTRA + _BLANK + _NONCHARACTERS,
-                        _SPACES | _ZS | {ord(c) for c in _CONTEXT})
+_DROP_RANGES = _without(_DI + _EXTRA + _BLANK + _NONCHARACTERS, _SPACES | _ZS | {ord(c) for c in _CONTEXT})
 _SPACE_RE = re.compile("[" + _char_class(sorted((p, p) for p in _SPACE_POINTS)) + "]")
 _DROP_RE = re.compile("[" + _char_class(_DROP_RANGES) + "]")
 _TAG_RE = re.compile("[\\U000e0000-\\U000e0fff]")
@@ -141,7 +174,8 @@ def _phase2(text):
         if ch == ZWJ:
             keep = prev not in ("", ZWJ, ZWNJ) and (
                 ((_emojiish(prev) or prev in (VS16, _KEYCAP, _CANCEL_TAG)) and _emojiish(nxt))
-                or (_joining(prev) and _joining(nxt)))
+                or (_joining(prev) and _joining(nxt))
+            )
         elif ch == ZWNJ:
             keep = prev not in ("", ZWJ, ZWNJ) and _joining(prev) and _joining(nxt)
         else:  # VS15 or VS16: once, right after an emoji or a keycap base
@@ -165,6 +199,7 @@ def is_int(value: object) -> TypeGuard[int]:
 
 
 # --- public text functions ---------------------------------------------------------------------------
+
 
 def clean_text(value, max_chars=None):
     """Full clean of one string: the character pass, runs of spaces collapsed, both ends trimmed, then cap()
@@ -194,11 +229,13 @@ def _continues(text, k):
     """True when text[k] belongs to the same visible unit as text[k - 1]."""
     ch, prev = text[k], text[k - 1]
     cp = ord(ch)
-    return (unicodedata.category(ch)[0] == "M"
-            or ch in _CONTEXT
-            or 0x1F3FB <= cp <= 0x1F3FF  # skin tones
-            or 0xE0020 <= cp <= 0xE007F  # tags
-            or prev in (ZWJ, ZWNJ))
+    return (
+        unicodedata.category(ch)[0] == "M"
+        or ch in _CONTEXT
+        or 0x1F3FB <= cp <= 0x1F3FF  # skin tones
+        or 0xE0020 <= cp <= 0xE007F  # tags
+        or prev in (ZWJ, ZWNJ)
+    )
 
 
 def _safe_end(text, end):
@@ -229,7 +266,7 @@ def cap(text, max_chars):
         return text
     if max_chars < 1:
         return ""
-    return text[:_safe_end(text, max_chars - 1)].rstrip() + ELLIPSIS
+    return text[: _safe_end(text, max_chars - 1)].rstrip() + ELLIPSIS
 
 
 def cut(text, n):
@@ -239,7 +276,7 @@ def cut(text, n):
         return text
     if n <= 0:
         return ""
-    return text[:_safe_end(text, n)]
+    return text[: _safe_end(text, n)]
 
 
 # Link forms. Matching runs on a copy with U+FF01-FF5E folded to ASCII (one to
@@ -263,19 +300,43 @@ def cut(text, n):
 #   scheme spelled with character references) into "] (", which no renderer reads as a link or an image.
 _IMAGE_RE = re.compile(r"!\[[^\[\]\n]*\]\([^()\[\n]*\)(?:\([^()\[\n]*\))*")
 _MD_LINK_RE = re.compile(r"\[([^\[\]\n]*)\]\([^()\[\n]*\)(?:\([^()\[\n]*\))*")
-_HTML_START_RE = re.compile(r"(?i)<\s*(?:/\s*)?(?:a|img|image|svg|iframe|frame|script|style|link|meta|base"
-                            r"|object|embed|video|audio|source|picture|form|input|body|html)\b")
+_HTML_START_RE = re.compile(
+    r"(?i)<\s*(?:/\s*)?(?:a|img|image|svg|iframe|frame|script|style|link|meta|base"
+    r"|object|embed|video|audio|source|picture|form|input|body|html)\b"
+)
 _PARENS_RE = re.compile(r"(?:\([^()\[\n]*\))*")
 _COLON = r"(?::|\\:|&(?:colon;|#0*58;?|#x0*3a;?))"
 _SLASH = r"(?:/|\\/|&(?:sol;|#0*47;?|#x0*2f;?))"
 _DOT = r"(?:\.|\\\.|&(?:period;|#0*46;?|#x0*2e;?))"
 _START = r"(?<![^\W_])"  # not right after a letter or a digit
-_URL_RE = re.compile(r"(?i)" + _START + r"(?:(?:https?|javascript|vbscript|mailto)" + _COLON
-                     + r"|(?:ftp|wss?|file)" + _COLON + _SLASH + _SLASH
-                     + r"|data" + _COLON + r"[\w.+/-]*(?:;[\w=.+-]+)*,)(?!\u2026)\S+"
-                     + r"|" + _START + r"www" + _DOT + r"(?!\u2026)\S+")
-_PROTO_REL_RE = re.compile(r"(?i)(?<![\w/\\])" + _SLASH + _SLASH + r"[\w-]+(?:" + _DOT + r"[\w-]+)*" + _DOT
-                           + r"(?:[^\W\d_][\w-]*|[0-9]+(?![\w-])|0x[0-9a-f]*(?![\w-]))\S*")
+_URL_RE = re.compile(
+    r"(?i)"
+    + _START
+    + r"(?:(?:https?|javascript|vbscript|mailto)"
+    + _COLON
+    + r"|(?:ftp|wss?|file)"
+    + _COLON
+    + _SLASH
+    + _SLASH
+    + r"|data"
+    + _COLON
+    + r"[\w.+/-]*(?:;[\w=.+-]+)*,)(?!\u2026)\S+"
+    + r"|"
+    + _START
+    + r"www"
+    + _DOT
+    + r"(?!\u2026)\S+"
+)
+_PROTO_REL_RE = re.compile(
+    r"(?i)(?<![\w/\\])"
+    + _SLASH
+    + _SLASH
+    + r"[\w-]+(?:"
+    + _DOT
+    + r"[\w-]+)*"
+    + _DOT
+    + r"(?:[^\W\d_][\w-]*|[0-9]+(?![\w-])|0x[0-9a-f]*(?![\w-]))\S*"
+)
 _OPENER_RE = re.compile(r"\]\(")
 _FULLWIDTH = {cp: cp - 0xFEE0 for cp in range(0xFF01, 0xFF5F)}
 _FULLWIDTH_RE = re.compile("[\uff01-\uff5e]")
@@ -287,6 +348,7 @@ def _regex_spans(rx):
     def spans(folded):
         for m in rx.finditer(folded):
             yield m.start(), m.end(), m
+
     return spans
 
 
@@ -320,16 +382,18 @@ def _html_spans(folded):
 
 
 def _markdown_link(m, original):
-    text = original[m.start(1):m.end(1)].strip()
+    text = original[m.start(1) : m.end(1)].strip()
     return f"{text} {LINK}" if text else LINK
 
 
-_LINK_PASSES = ((_regex_spans(_IMAGE_RE), lambda m, original: IMAGE),
-                (_regex_spans(_MD_LINK_RE), _markdown_link),
-                (_html_spans, lambda m, original: HTML),
-                (_regex_spans(_URL_RE), lambda m, original: LINK),
-                (_regex_spans(_PROTO_REL_RE), lambda m, original: LINK),
-                (_regex_spans(_OPENER_RE), lambda m, original: "] ("))
+_LINK_PASSES = (
+    (_regex_spans(_IMAGE_RE), lambda m, original: IMAGE),
+    (_regex_spans(_MD_LINK_RE), _markdown_link),
+    (_html_spans, lambda m, original: HTML),
+    (_regex_spans(_URL_RE), lambda m, original: LINK),
+    (_regex_spans(_PROTO_REL_RE), lambda m, original: LINK),
+    (_regex_spans(_OPENER_RE), lambda m, original: "] ("),
+)
 
 
 def _replace(spans, text, make):
@@ -382,8 +446,21 @@ def name_or_none(value, max_chars=NAME_MAX):
 
 # --- JSON answers ------------------------------------------------------------------------------------
 
-_FREE_TEXT_KEYS = frozenset({"name", "title", "description", "notes", "note", "label", "location", "comment",
-                             "comments", "training_plan", "customMakeModel"})
+_FREE_TEXT_KEYS = frozenset(
+    {
+        "name",
+        "title",
+        "description",
+        "notes",
+        "note",
+        "label",
+        "location",
+        "comment",
+        "comments",
+        "training_plan",
+        "customMakeModel",
+    }
+)
 _FREE_TEXT_SUFFIXES = ("_name", "Name", "_description", "Description", "_notes", "Notes")
 _LONG_TEXT_KEYS = frozenset({"description", "notes", "note", "comment", "comments"})
 _LONG_TEXT_SUFFIXES = ("_description", "Description", "_notes", "Notes")
@@ -502,7 +579,7 @@ def clean_tool_answer(text):
     if not isinstance(text, str):
         return text
     start = _JSON_SPACE_RE.match(text).end()  # type: ignore[union-attr]  # matches "": never None
-    if text[start:start + 1] not in ("{", "["):
+    if text[start : start + 1] not in ("{", "["):
         return text
     try:
         obj = json.loads(text)

@@ -74,28 +74,45 @@ _ERROR_MAX = 200
 # tool_errors table put in the "unavailable" group (login and rate limit are
 # always systemic; no data, bad input and internal errors never are).
 _SYSTEMIC_MARKERS = (
-    "authentication", "garmin login", "garmin-mcp-auth", "rate limit",
-    "toomanyrequests", "api error 429", "(429)", "returned 429", "api error 401",
-    "(401)", "api error 403", "(403)", "not authenticated", "timeout", "timed out",
-    "did not return within", "max retries exceeded",
-    "failed to establish a new connection", "name resolution",
-    "nodename nor servname", "name or service not known", "connection refused",
-    "connection reset", "connection aborted", "remote end closed",
+    "authentication",
+    "garmin login",
+    "garmin-mcp-auth",
+    "rate limit",
+    "toomanyrequests",
+    "api error 429",
+    "(429)",
+    "returned 429",
+    "api error 401",
+    "(401)",
+    "api error 403",
+    "(403)",
+    "not authenticated",
+    "timeout",
+    "timed out",
+    "did not return within",
+    "max retries exceeded",
+    "failed to establish a new connection",
+    "name resolution",
+    "nodename nor servname",
+    "name or service not known",
+    "connection refused",
+    "connection reset",
+    "connection aborted",
+    "remote end closed",
     "network is unreachable",
 )
-_UPSTREAM_HINTS = (
-    "garmin connect may be unreachable; check your network connection or try again later",
-)
+_UPSTREAM_HINTS = ("garmin connect may be unreachable; check your network connection or try again later",)
 # The source phrases (tool_errors.source_phrase) of the groups that end a report.
 _SYSTEMIC_PHRASES = frozenset(
-    tool_errors.source_phrase(group)
-    for group in (tool_errors.LOGIN, tool_errors.RATE_LIMITED, tool_errors.UNAVAILABLE)
+    tool_errors.source_phrase(group) for group in (tool_errors.LOGIN, tool_errors.RATE_LIMITED, tool_errors.UNAVAILABLE)
 )
 _TIMEOUT_PREFIX = "timeout after"  # fetch_all's own timeout: "timeout after 30s"
 # Log level of a failed source by group; internal errors log at ERROR with the traceback.
 _LOG_LEVELS = {
-    tool_errors.LOGIN: logging.WARNING, tool_errors.RATE_LIMITED: logging.WARNING,
-    tool_errors.UNAVAILABLE: logging.WARNING, tool_errors.BAD_INPUT: logging.INFO,
+    tool_errors.LOGIN: logging.WARNING,
+    tool_errors.RATE_LIMITED: logging.WARNING,
+    tool_errors.UNAVAILABLE: logging.WARNING,
+    tool_errors.BAD_INPUT: logging.INFO,
     tool_errors.NO_DATA: logging.DEBUG,
 }
 
@@ -120,14 +137,17 @@ class SystemicFailure(tool_errors.KnownFailure):
     would share (login, rate limit, network, stall); no other call was made.
     str() is the source phrase or fetch_all's 'timeout after Ns'."""
 
+
 # Key mode (GARMIN_AUTH=key, ext/key_mode.py): Garmin's Personal API has no
 # data for some sources. The status tools never call them: fetch_all(skip=...)
 # records each as "skipped: " + NOT_WITH_KEY, and every key-mode report carries
 # KEY_MODE_NOTE ("key_mode_note", and the last line of its markdown), because
 # claude.ai drops the server instructions that would otherwise explain the gaps.
 NOT_WITH_KEY = "not available with a Garmin Personal API key"
-KEY_MODE_NOTE = ("This server reads Garmin through a Personal API key, so training readiness, training status and "
-                 "load, planned workouts, devices and gear are not available and are listed as missing.")
+KEY_MODE_NOTE = (
+    "This server reads Garmin through a Personal API key, so training readiness, training status and "
+    "load, planned workouts, devices and gear are not available and are listed as missing."
+)
 
 # The report dates the tools accept: a year inside date.min and date.max (see report_date).
 REPORT_DATE_MIN = dt.date(2, 1, 1)
@@ -139,9 +159,9 @@ MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", 
 
 # --- time ---------------------------------------------------------------------
 
+
 def _tz_unset_error() -> str:
-    return (f"{TZ_ENV} is not set: set it to your IANA time zone name "
-            f"(for example {TZ_EXAMPLE}) and restart the server")
+    return f"{TZ_ENV} is not set: set it to your IANA time zone name (for example {TZ_EXAMPLE}) and restart the server"
 
 
 def _load_zone(name: Any) -> ZoneInfo:
@@ -214,8 +234,10 @@ def report_date(day: dt.date, name: str, value: Any) -> dt.date:
     detail.
     """
     if not REPORT_DATE_MIN <= day <= REPORT_DATE_MAX:
-        raise BadArgument(f"{name} must be YYYY-MM-DD between {REPORT_DATE_MIN.isoformat()} and "
-                          f"{REPORT_DATE_MAX.isoformat()}, got {value!r}")
+        raise BadArgument(
+            f"{name} must be YYYY-MM-DD between {REPORT_DATE_MIN.isoformat()} and "
+            f"{REPORT_DATE_MAX.isoformat()}, got {value!r}"
+        )
     return day
 
 
@@ -246,8 +268,7 @@ def failure_place(exc: BaseException) -> str:
     return f"{os.path.basename(code.co_filename)}:{tb.tb_lineno} {code.co_name}"
 
 
-def log_soft_failure(logger: logging.Logger, text: str, exc: BaseException,
-                     expected: Tuple[type, ...] = ()) -> None:
+def log_soft_failure(logger: logging.Logger, text: str, exc: BaseException, expected: Tuple[type, ...] = ()) -> None:
     """One log line for a failure that a best-effort reader answers around (the report goes on without that
     part). An `expected` class (a database that did not answer) is a warning with the class name, as before.
     Anything else is most likely a programming error or a changed shape (a KeyError, a TypeError): an ERROR
@@ -274,7 +295,7 @@ def en_weekday(d: dt.date, short: bool = False) -> str:
 
 # Hebrew, Arabic, Syriac, Thaana, NKo, Samaritan and their presentation forms
 # (U+FEFF, the byte order mark, is not right-to-left).
-_RTL_RE = re.compile("[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFC]")
+_RTL_RE = re.compile("[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]")
 
 
 def isolate(name: Any) -> Any:
@@ -298,7 +319,7 @@ def hours_to_hmm(hours: Any) -> Optional[str]:
 
 # --- report text (shared by daily_status and weekly_status) ---------------------
 
-NO_VALUE = "no data"   # a null value in the report text
+NO_VALUE = "no data"  # a null value in the report text
 _MD_SPECIAL_RE = re.compile(r"([\\`*_\[\]<>#|~])")
 
 
@@ -345,6 +366,7 @@ def num_txt(value: Any) -> str:
 
 
 # --- numbers and nested payloads ----------------------------------------------
+
 
 def num(value: Any) -> Optional[float]:
     """A real number, else None (bools, strings, NaN and None are not numbers)."""
@@ -467,8 +489,9 @@ def _iso_date(value: Any) -> Optional[dt.date]:
         return None
 
 
-def activity_times(activity: Mapping[str, Any], tz: dt.tzinfo,
-                   day: Optional[dt.date] = None) -> Tuple[Optional[dt.date], Optional[dt.datetime]]:
+def activity_times(
+    activity: Mapping[str, Any], tz: dt.tzinfo, day: Optional[dt.date] = None
+) -> Tuple[Optional[dt.date], Optional[dt.datetime]]:
     """(local start date, naive local start time) of an activity-list item.
 
     startTimeLocal is the watch's own wall clock, so it wins: its date is the
@@ -500,6 +523,7 @@ def activity_times(activity: Mapping[str, Any], tz: dt.tzinfo,
 
 # --- workout steps -------------------------------------------------------------
 
+
 def step_distance_m(step: Mapping[str, Any]) -> Optional[float]:
     """Length in meters of a workout step that ends on distance, else None.
 
@@ -522,6 +546,7 @@ def step_distance_m(step: Mapping[str, Any]) -> Optional[float]:
 
 
 # --- sports -------------------------------------------------------------------
+
 
 def sport_group(type_key: Any) -> str:
     """Garmin activity/workout type key -> run | bike | swim | other.
@@ -649,8 +674,9 @@ def match_completion_pairs(
         linked = item.get("activity_id")
         if linked is None:
             continue
-        index = next((i for i, act in enumerate(activities) if act.get("id") is not None and act.get("id") == linked),
-                     None)
+        index = next(
+            (i for i, act in enumerate(activities) if act.get("id") is not None and act.get("id") == linked), None
+        )
         gap = _signed_day_gap(activities[index].get("date"), item.get("date")) if index is not None else None
         pairs[n] = (index, gap if gap is not None else 0)
 
@@ -671,8 +697,9 @@ def match_completion_pairs(
     return pairs
 
 
-def _best_matching(rows: List[int], cols: List[int], gap_of: Callable[[int, int], Optional[int]],
-                   widest: int) -> Dict[int, int]:
+def _best_matching(
+    rows: List[int], cols: List[int], gap_of: Callable[[int, int], Optional[int]], widest: int
+) -> Dict[int, int]:
     """row -> col: the most pairs; among those the most with |gap| 0, then 1, ...; then the earlier row with
     the earlier column. Exact integer weights (one more pair outweighs any gap profile, one more pair at a
     smaller gap outweighs every larger gap, the gap profile outweighs the tie-break), solved as an assignment
@@ -680,23 +707,24 @@ def _best_matching(rows: List[int], cols: List[int], gap_of: Callable[[int, int]
     edges = {(r, c): g for r in rows for c in cols if (g := gap_of(r, c)) is not None}
     if not edges:
         return {}
-    rows = [r for r in rows if any((r, c) in edges for c in cols)]     # order kept: the tie-break reads it
+    rows = [r for r in rows if any((r, c) in edges for c in cols)]  # order kept: the tie-break reads it
     cols = [c for c in cols if any((r, c) in edges for r in rows)]
     n_rows, n_cols = len(rows), len(cols)
     base = n_cols + 1
-    tie_span = base ** n_rows                                   # every tie-break total is below it
+    tie_span = base**n_rows  # every tie-break total is below it
     level = [tie_span * (n_rows + 1) ** (widest - g) for g in range(widest + 1)]
     pair_bonus = tie_span * (n_rows + 1) ** (widest + 1)
 
     def profit(a: int, b: int, g: int) -> int:
         return int(pair_bonus + level[min(abs(g), widest)] + (n_cols - b) * base ** (n_rows - 1 - a))
 
-    top = max(profit(a, b, edges[(r, c)]) for a, r in enumerate(rows) for b, c in enumerate(cols)
-              if (r, c) in edges)
+    top = max(profit(a, b, edges[(r, c)]) for a, r in enumerate(rows) for b, c in enumerate(cols) if (r, c) in edges)
     forbidden = (n_rows + 1) * top + 1
-    width = n_cols + n_rows                                     # real columns, then the "no match" ones
-    cost = [[-profit(a, b, edges[(r, c)]) if (r, c) in edges else forbidden for b, c in enumerate(cols)]
-            + [0] * n_rows for a, r in enumerate(rows)]
+    width = n_cols + n_rows  # real columns, then the "no match" ones
+    cost = [
+        [-profit(a, b, edges[(r, c)]) if (r, c) in edges else forbidden for b, c in enumerate(cols)] + [0] * n_rows
+        for a, r in enumerate(rows)
+    ]
     # Hungarian method (1-based potentials u, v; col_row[j] = row assigned to column j).
     u = [0] * (n_rows + 1)
     v = [0] * (width + 1)
@@ -757,8 +785,9 @@ def match_completion_shifts(
     early = max_shift_days if max_early_days is None else max_early_days
     late = max_shift_days if max_late_days is None else max_late_days
     pairs = match_completion_pairs(scheduled, activities, max_early_days=early, max_late_days=late)
-    return [None if p is None else 0 if s.get("activity_id") is not None else abs(p[1])
-            for s, p in zip(scheduled, pairs)]
+    return [
+        None if p is None else 0 if s.get("activity_id") is not None else abs(p[1]) for s, p in zip(scheduled, pairs)
+    ]
 
 
 # --- fetching -----------------------------------------------------------------
@@ -819,6 +848,7 @@ def client_method(client: Any, name: str) -> Callable[..., Any]:
     so a wrapper would turn a rate limit or a network failure into an
     internal error.
     """
+
     def invoke(*args: Any, **kwargs: Any) -> Any:
         fn = getattr(client, name)
         if not callable(fn):
@@ -832,13 +862,15 @@ def client_method(client: Any, name: str) -> Callable[..., Any]:
 def activities_call(client: Any) -> Callable[..., Any]:
     """connectapi(<the client's activity search path, else ACTIVITIES_PATH>, **kwargs); the path is read in
     the worker thread too."""
+
     def invoke(**kwargs: Any) -> Any:
         try:
             path = getattr(client, "garmin_connect_activities", None)
         except Exception:  # noqa: BLE001 - fall back to garminconnect's path
             path = None
-        return client_method(client, "connectapi")(path if isinstance(path, str) and path else ACTIVITIES_PATH,
-                                                   **kwargs)
+        return client_method(client, "connectapi")(
+            path if isinstance(path, str) and path else ACTIVITIES_PATH, **kwargs
+        )
 
     invoke.__name__ = "connectapi"
     return invoke
@@ -875,7 +907,8 @@ def fetch_sync(fn: Callable[..., Any], *args: Any, **kwargs: Any) -> Dict[str, A
         result["ok"] = False
         result["error"] = tool_errors.source_phrase(group, ref)
         result["systemic"] = group in (tool_errors.LOGIN, tool_errors.RATE_LIMITED) or (
-            group == tool_errors.UNAVAILABLE and is_systemic_error(full))
+            group == tool_errors.UNAVAILABLE and is_systemic_error(full)
+        )
         result["group"] = group
         result["_failure"] = (group, ref, full, exc)
     result["ms"] = int((time.monotonic() - started) * 1000)
@@ -921,8 +954,13 @@ def _log_failure(source: str, group: str, ref: Optional[str], text: Any, exc: Op
     call, never caller text.
     """
     if group == tool_errors.INTERNAL:
-        log.error("status source failed: ref=%s source=%s group=internal: %s", ref, source,
-                  tool_errors.redact(text), exc_info=exc)
+        log.error(
+            "status source failed: ref=%s source=%s group=internal: %s",
+            ref,
+            source,
+            tool_errors.redact(text),
+            exc_info=exc,
+        )
         return
     level = _LOG_LEVELS.get(group, logging.WARNING)
     if log.isEnabledFor(level):
@@ -946,7 +984,7 @@ def unusable_answer(result: Dict[str, Any], source: str, why: str) -> Dict[str, 
 # source must start the guard's cooldown, also when the report still answers with what the other sources gave.
 # launch.py opens a capture around each tool call (capture_outcomes); fetch_all adds the group of every such
 # failed source to it; launch.py hands guard_group() of the captured groups to the guard.
-_COOLDOWN_GROUPS = (tool_errors.RATE_LIMITED, tool_errors.LOGIN)   # in order of precedence
+_COOLDOWN_GROUPS = (tool_errors.RATE_LIMITED, tool_errors.LOGIN)  # in order of precedence
 _OUTCOMES: "contextvars.ContextVar[Optional[Set[str]]]" = contextvars.ContextVar("coach_status_outcomes", default=None)
 
 
@@ -981,7 +1019,8 @@ def guard_group(groups: Iterable[Optional[str]]) -> Optional[str]:
 # One semaphore per event loop (an asyncio.Semaphore belongs to the loop it first waits on; tests run many
 # loops), shared by every fetch_all on that loop.
 _LOOP_SEMAPHORES: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore]" = (
-    weakref.WeakKeyDictionary())
+    weakref.WeakKeyDictionary()
+)
 
 
 def _process_semaphore(loop: asyncio.AbstractEventLoop) -> asyncio.Semaphore:
@@ -1046,9 +1085,7 @@ async def fetch_all(
             if budget <= 0:
                 return name, _skipped("report deadline reached")
             try:
-                res = await asyncio.wait_for(
-                    asyncio.to_thread(fetch_sync, fn, *args, **kwargs), budget
-                )
+                res = await asyncio.wait_for(asyncio.to_thread(fetch_sync, fn, *args, **kwargs), budget)
             except asyncio.TimeoutError:
                 res = {
                     "ok": False,
@@ -1100,7 +1137,7 @@ def data_of(result: Optional[Dict[str, Any]]) -> Any:
 def source_meta(results: Dict[str, Dict[str, Any]], names: Optional[Iterable[str]] = None) -> Dict[str, Dict[str, Any]]:
     """{name: {ok, fetched_at, ms[, error]}} for a report's "sources" field."""
     out: Dict[str, Dict[str, Any]] = {}
-    for name in (names if names is not None else results):
+    for name in names if names is not None else results:
         res = results.get(name)
         if res is None:
             continue

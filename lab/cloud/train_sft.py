@@ -33,9 +33,10 @@ import common
 
 
 def record_tokens(tok, record) -> int:
-    ids = tok.apply_chat_template(list(record["prompt"]) + list(record["completion"]), tokenize=True,
-                                  **record.get("chat_template_kwargs", {}))
-    if isinstance(ids, dict) or hasattr(ids, "keys"):   # some tokenizers return a BatchEncoding
+    ids = tok.apply_chat_template(
+        list(record["prompt"]) + list(record["completion"]), tokenize=True, **record.get("chat_template_kwargs", {})
+    )
+    if isinstance(ids, dict) or hasattr(ids, "keys"):  # some tokenizers return a BatchEncoding
         ids = ids["input_ids"]
     return len(ids)
 
@@ -49,10 +50,18 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--model", required=True)
     ap.add_argument("--data", default=os.path.join(common.LAB, "data"))
-    ap.add_argument("--train-file", action="append", default=[],
-                    help="dataset rows: a file in --data, or a path; repeat for several (default train.jsonl)")
-    ap.add_argument("--extra-records", action="append", default=[],
-                    help="ready SFT records (agent/sft_data.py): a file in --data, or a path; repeatable")
+    ap.add_argument(
+        "--train-file",
+        action="append",
+        default=[],
+        help="dataset rows: a file in --data, or a path; repeat for several (default train.jsonl)",
+    )
+    ap.add_argument(
+        "--extra-records",
+        action="append",
+        default=[],
+        help="ready SFT records (agent/sft_data.py): a file in --data, or a path; repeatable",
+    )
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--train-limit", type=int, default=0, help="only the first N train rows (smoke runs)")
     ap.add_argument("--out", default="runs/sft")
@@ -72,26 +81,37 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     train_rows = [r for f in args.train_file or ["train.jsonl"] for r in common.read_jsonl(train_path(args.data, f))]
     if args.train_limit:
-        train_rows = train_rows[:args.train_limit]
+        train_rows = train_rows[: args.train_limit]
     train = common.sft_records(train_rows)
     extra = [r for f in args.extra_records for r in common.read_jsonl(train_path(args.data, f))]
     if args.train_limit:
-        extra = extra[:args.train_limit]
+        extra = extra[: args.train_limit]
     train += extra
     random.Random(args.seed).shuffle(train)
-    val = common.sft_records(common.read_jsonl(os.path.join(args.data, "val.jsonl"))[:args.val_limit])
-    config = {"model": args.model, "train_rows": len(train_rows), "extra_records": len(extra), "val_rows": len(val),
-              "epochs": args.epochs, "max_steps": args.max_steps, "lr": args.lr, "lora_r": args.lora_r,
-              "batch": args.batch, "grad_accum": args.grad_accum, "max_len": args.max_len,
-              "train_file": ",".join(args.train_file or ["train.jsonl"]), "extra": ",".join(args.extra_records)}
+    val = common.sft_records(common.read_jsonl(os.path.join(args.data, "val.jsonl"))[: args.val_limit])
+    config = {
+        "model": args.model,
+        "train_rows": len(train_rows),
+        "extra_records": len(extra),
+        "val_rows": len(val),
+        "epochs": args.epochs,
+        "max_steps": args.max_steps,
+        "lr": args.lr,
+        "lora_r": args.lora_r,
+        "batch": args.batch,
+        "grad_accum": args.grad_accum,
+        "max_len": args.max_len,
+        "train_file": ",".join(args.train_file or ["train.jsonl"]),
+        "extra": ",".join(args.extra_records),
+    }
     print(json.dumps(config, indent=1))
     if args.dry_run:
         print(json.dumps(train[0], ensure_ascii=False)[:600])
         return 0
 
-    from datasets import Dataset   # type: ignore[import-not-found]
-    from transformers import AutoModelForCausalLM, AutoTokenizer   # type: ignore[import-not-found]
-    from trl import SFTConfig, SFTTrainer   # type: ignore[import-not-found]
+    from datasets import Dataset  # type: ignore[import-not-found]
+    from transformers import AutoModelForCausalLM, AutoTokenizer  # type: ignore[import-not-found]
+    from trl import SFTConfig, SFTTrainer  # type: ignore[import-not-found]
 
     mlflow_on = common.setup_mlflow(args.mlruns)
     prec = common.precision()
@@ -105,16 +125,37 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     train = kept
     model = AutoModelForCausalLM.from_pretrained(args.model, dtype=prec["dtype"])
     cfg = SFTConfig(
-        output_dir=os.path.join(args.out, "checkpoints"), num_train_epochs=args.epochs, max_steps=args.max_steps,
-        per_device_train_batch_size=args.batch, per_device_eval_batch_size=args.batch,
-        gradient_accumulation_steps=args.grad_accum, learning_rate=args.lr, lr_scheduler_type="cosine",
-        warmup_steps=0.03, logging_steps=10, eval_strategy="steps", eval_steps=args.eval_steps,
-        save_steps=args.save_steps, save_total_limit=2, max_length=args.max_len, completion_only_loss=True,
-        gradient_checkpointing=True, gradient_checkpointing_kwargs={"use_reentrant": False},
-        bf16=prec["bf16"], fp16=prec["fp16"], report_to=["mlflow"] if mlflow_on else "none", run_name="sft")
-    trainer = SFTTrainer(model=model, args=cfg, train_dataset=Dataset.from_list(train),
-                         eval_dataset=Dataset.from_list(val), processing_class=tok,
-                         peft_config=common.lora_config(args.lora_r))
+        output_dir=os.path.join(args.out, "checkpoints"),
+        num_train_epochs=args.epochs,
+        max_steps=args.max_steps,
+        per_device_train_batch_size=args.batch,
+        per_device_eval_batch_size=args.batch,
+        gradient_accumulation_steps=args.grad_accum,
+        learning_rate=args.lr,
+        lr_scheduler_type="cosine",
+        warmup_steps=0.03,
+        logging_steps=10,
+        eval_strategy="steps",
+        eval_steps=args.eval_steps,
+        save_steps=args.save_steps,
+        save_total_limit=2,
+        max_length=args.max_len,
+        completion_only_loss=True,
+        gradient_checkpointing=True,
+        gradient_checkpointing_kwargs={"use_reentrant": False},
+        bf16=prec["bf16"],
+        fp16=prec["fp16"],
+        report_to=["mlflow"] if mlflow_on else "none",
+        run_name="sft",
+    )
+    trainer = SFTTrainer(
+        model=model,
+        args=cfg,
+        train_dataset=Dataset.from_list(train),
+        eval_dataset=Dataset.from_list(val),
+        processing_class=tok,
+        peft_config=common.lora_config(args.lora_r),
+    )
     with common.mlflow_run(mlflow_on, "sft", {f"sft_{k}": v for k, v in config.items()}):
         trainer.train()
     common.save_adapter_and_merged(trainer, tok, args.out)

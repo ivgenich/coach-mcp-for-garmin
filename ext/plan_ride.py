@@ -40,9 +40,9 @@ import plan_engine as pe
 import plan_sport_overrides as pso
 import plan_sports
 
-EPS_S = 1.0   # rounding slack for the invariants, in seconds
-DELOAD_LEFTOVER_SAID_S = 900.0   # a deload with no easy ride says a leftover from 15 min (_say_small_leftover)
-DEFAULT_LONG_RIDE_DAY = 5   # Saturday
+EPS_S = 1.0  # rounding slack for the invariants, in seconds
+DELOAD_LEFTOVER_SAID_S = 900.0  # a deload with no easy ride says a leftover from 15 min (_say_small_leftover)
+DEFAULT_LONG_RIDE_DAY = 5  # Saturday
 DEFAULT_BIKE_QUALITY = 2
 # rules v5 (1.2.2): a bike A race on this many ride days or fewer plans one quality ride a week when bike_quality
 # is not given, so a normal week keeps an easy ride beside the long ride and the quality ride (two quality rides
@@ -77,24 +77,28 @@ def check_ride_inputs(i: pe.PlanInputs) -> None:
     if i.distance_m is None and not i.goal_time_s:
         raise pe.PlanError("a bike race needs distance_km or goal_time (its expected duration)")
     lo_km, hi_km = (float(x) for x in br["event_km"])
-    if i.distance_m is not None and not (math.isfinite(i.distance_m)
-                                         and lo_km * 1000.0 - 1e-6 <= i.distance_m <= hi_km * 1000.0 + 1e-6):
+    if i.distance_m is not None and not (
+        math.isfinite(i.distance_m) and lo_km * 1000.0 - 1e-6 <= i.distance_m <= hi_km * 1000.0 + 1e-6
+    ):
         raise pe.PlanError(f"a bike race's distance_km must be from {lo_km:g} to {hi_km:g}")
     lo_s, hi_s = (int(x) for x in br["event_s"])
     if i.goal_time_s is not None and not lo_s <= i.goal_time_s <= hi_s:
         raise pe.PlanError(f"a bike race's goal_time must be from {pe.hms(lo_s)} to {pe.hms(hi_s)}")
-    for b in i.b_races:   # v4 (step E): a B race of any kind (a swim one is not planned around: D5)
+    for b in i.b_races:  # v4 (step E): a B race of any kind (a swim one is not planned around: D5)
         if b.kind not in pe.B_RACE_KINDS:
             raise pe.PlanError(pe.TEXT_B_RACE_KIND)
-    for o in i.overrides:   # v4 (step E): the move and reduce overrides (plan_sport_overrides)
+    for o in i.overrides:  # v4 (step E): the move and reduce overrides (plan_sport_overrides)
         if o.kind not in pe.OVERRIDE_KINDS:
             raise pe.PlanError("unknown override kind")
     if i.course_id is not None:
         raise pe.PlanError("course_id (race pacing) is for running races")
     if i.easy_band_slowdown:
         raise pe.PlanError("easy_band_slowdown is for running plans")
-    if not set(i.run_days) <= set(range(7)) or not set(i.rest_days) <= set(range(7)) \
-            or not set(i.bike_days) <= set(range(7)):
+    if (
+        not set(i.run_days) <= set(range(7))
+        or not set(i.rest_days) <= set(range(7))
+        or not set(i.bike_days) <= set(range(7))
+    ):
         raise pe.PlanError("run_days, bike_days and rest_days are weekdays")
     if not ride_days(i):
         raise pe.PlanError("no ride day is left once the rest days are taken out")
@@ -103,8 +107,9 @@ def check_ride_inputs(i: pe.PlanInputs) -> None:
     if i.bike_quality is not None and not 0 <= i.bike_quality <= 2:
         raise pe.PlanError("bike_quality must be 0, 1 or 2")
     lo_m, hi_m = (int(x) for x in br["max_long_ride_min"])
-    if i.max_long_ride_min is not None and not (math.isfinite(i.max_long_ride_min)
-                                                and lo_m <= i.max_long_ride_min <= hi_m):
+    if i.max_long_ride_min is not None and not (
+        math.isfinite(i.max_long_ride_min) and lo_m <= i.max_long_ride_min <= hi_m
+    ):
         raise pe.PlanError(f"max_long_ride_min must be from {lo_m} to {hi_m}")
 
 
@@ -138,23 +143,24 @@ def long_ride_weekday(i: pe.PlanInputs) -> int:
 
 # --- the plan's state ------------------------------------------------------------------------------------------
 
+
 @dataclasses.dataclass
 class BikePlan:
     """What a bike plan is built from and checked against (the run planner's Context carries the load model)."""
 
     ctx: pe.Context
     targets: pb.Targets
-    v0: float                 # the start (s a week): the 4-week mean, or start_v0 for a new sport
-    v0_recorded: float        # the 4-week mean as recorded
-    new: bool                 # a new sport: fixed growth steps
-    longest: float            # the longest ride of the last 8 weeks (s)
+    v0: float  # the start (s a week): the 4-week mean, or start_v0 for a new sport
+    v0_recorded: float  # the 4-week mean as recorded
+    new: bool  # a new sport: fixed growth steps
+    longest: float  # the longest ride of the last 8 weeks (s)
     ceiling: float
     biggest: float
-    cap: float                # the event's long-ride cap (s)
+    cap: float  # the event's long-ride cap (s)
     event_s: Optional[float]
     assumptions: List[Dict[str, Any]]
     peak_long: float = 0.0
-    built: bool = False       # the plan is built (its long rides are the ACWR's references from now on)
+    built: bool = False  # the plan is built (its long rides are the ACWR's references from now on)
     # 1.2.0 app test: what holds the ceiling when a triathlon's peak split lowered it (the capped warning says it)
     ceiling_note: Optional[str] = None
     # 1.2.0 live test (B2): in a plan of several sports the longest recent ride is the long ride's floor only up to
@@ -178,23 +184,30 @@ class BikePlan:
 
     def rideable(self, day: dt.date) -> bool:
         i = self.inputs
-        return (day.weekday() in ride_days(i) and day not in i.blocked_dates
-                and not any(f.sport == pb.SPORT for f in self.ctx.fixed.get(day, ()))
-                and self.ctx.b_race_on(day) is None   # v4 (step E): no ride on a B race day
-                and (self.ctx.opens_after or self.today) < day < i.race_date
-                and (self.ctx.layout is None or self.ctx.layout.easy_ok(pb.SPORT, day)))
+        return (
+            day.weekday() in ride_days(i)
+            and day not in i.blocked_dates
+            and not any(f.sport == pb.SPORT for f in self.ctx.fixed.get(day, ()))
+            and self.ctx.b_race_on(day) is None  # v4 (step E): no ride on a B race day
+            and (self.ctx.opens_after or self.today) < day < i.race_date
+            and (self.ctx.layout is None or self.ctx.layout.easy_ok(pb.SPORT, day))
+        )
 
     def open_day(self, day: dt.date) -> bool:
         """A ride day of the plan, blocked or not."""
-        return self.rideable(day) or (day in self.inputs.blocked_dates and day.weekday() in ride_days(self.inputs)
-                                      and self.ctx.b_race_on(day) is None
-                                      and (self.ctx.opens_after or self.today) < day < self.inputs.race_date)
+        return self.rideable(day) or (
+            day in self.inputs.blocked_dates
+            and day.weekday() in ride_days(self.inputs)
+            and self.ctx.b_race_on(day) is None
+            and (self.ctx.opens_after or self.today) < day < self.inputs.race_date
+        )
 
     def event_hard(self, day: dt.date) -> bool:
         """Hard-or-long days the plan does not place: a fixed run, ride or other land session on the calendar
         that is hard or long (D5: a swim does not count) and the A race."""
         return day == self.inputs.race_date or any(
-            (f.hard or f.long) and f.sport != "swim" for f in self.ctx.fixed.get(day, ()))
+            (f.hard or f.long) and f.sport != "swim" for f in self.ctx.fixed.get(day, ())
+        )
 
 
 def sw(w: pe.Week) -> pe.SportWeek:
@@ -208,29 +221,38 @@ def planned_s(w: pe.Week) -> float:
     return float(sum(pb.ride_seconds(s) for s in w.sessions if s.counts and s.sport == pb.SPORT))
 
 
-def _start(snap: pe.Snapshot, inputs: pe.PlanInputs, rules: Mapping[str, Any],
-           basis: Optional[Mapping[str, Any]] = None) -> BikePlan:
+def _start(
+    snap: pe.Snapshot, inputs: pe.PlanInputs, rules: Mapping[str, Any], basis: Optional[Mapping[str, Any]] = None
+) -> BikePlan:
     """The bike plan's start from the ride history; a rebuilt plan's (`basis`: its stored plan_basis) from the
     start it was first built with, as plan_swim's and the run's, so its volume chain goes on as stored."""
     br = pb.RULES
     warnings: List[Dict[str, Any]] = []
     missing: List[str] = []
-    recent = [float(x) for x in list(snap.bike_week_s)[-int(br["v0_weeks"]):]]
+    recent = [float(x) for x in list(snap.bike_week_s)[-int(br["v0_weeks"]) :]]
     v0_rec = sum(recent) / len(recent) if recent else 0.0
     if len(recent) < int(br["v0_weeks"]):
         missing.append("bike_history_weeks")
-    stored = basis if isinstance(basis, Mapping) and basis.get("sport") == pb.SPORT \
-        and pe._number(basis.get("v0_s")) is not None else None
+    stored = (
+        basis
+        if isinstance(basis, Mapping) and basis.get("sport") == pb.SPORT and pe._number(basis.get("v0_s")) is not None
+        else None
+    )
     if stored is not None:
-        raw = pe._number(stored.get("v0_raw_s"))   # fuzz cluster R2: a stored 0.0 (no rides recorded) is kept
+        raw = pe._number(stored.get("v0_raw_s"))  # fuzz cluster R2: a stored 0.0 (no rides recorded) is kept
         v0_rec = float(stored["v0_s"]) if raw is None else raw
     new = v0_rec < float(br["min_v0_s"])
     v0 = float(br["start_v0_s"]) if new else v0_rec
     if new:
-        warnings.append({"id": "sport_new", "dates": [],
-                         "detail": f"under {pb.minutes(float(br['min_v0_s']))} min of riding a week recorded "
-                                   f"({pb.minutes(v0_rec)} min): the plan starts at {pb.minutes(v0)} min a week and "
-                                   f"grows {pb.minutes(float(br['new_step_s']))} min a normal week"})
+        warnings.append(
+            {
+                "id": "sport_new",
+                "dates": [],
+                "detail": f"under {pb.minutes(float(br['min_v0_s']))} min of riding a week recorded "
+                f"({pb.minutes(v0_rec)} min): the plan starts at {pb.minutes(v0)} min a week and "
+                f"grows {pb.minutes(float(br['new_step_s']))} min a normal week",
+            }
+        )
     longest = float(snap.longest_ride_8w_s or 0.0)
     if snap.longest_ride_8w_s is None:
         missing.append("longest_ride_8w")
@@ -239,19 +261,29 @@ def _start(snap: pe.Snapshot, inputs: pe.PlanInputs, rules: Mapping[str, Any],
     targets = pb.targets_of(snap)
     if targets.mode != "power":
         missing.append("ftp")
-        warnings.append({"id": "bike_targets_hr" if targets.mode == "hr" else "bike_no_targets", "dates": [],
-                         "detail": "no cycling FTP from Garmin: the rides target the watch's cycling heart-rate zones"
-                                   if targets.mode == "hr" else
-                                   "no cycling FTP and no cycling heart-rate zones from Garmin: the rides carry no "
-                                   "target (ride the easy ones conversationally)"})
+        warnings.append(
+            {
+                "id": "bike_targets_hr" if targets.mode == "hr" else "bike_no_targets",
+                "dates": [],
+                "detail": "no cycling FTP from Garmin: the rides target the watch's cycling heart-rate zones"
+                if targets.mode == "hr"
+                else "no cycling FTP and no cycling heart-rate zones from Garmin: the rides carry no "
+                "target (ride the easy ones conversationally)",
+            }
+        )
     event_s, how = pb.event_seconds(inputs, snap)
     assumptions: List[Dict[str, Any]] = []
     if event_s is not None:
-        assumptions.append({"id": "event_duration", "minutes": pb.minutes(event_s),
-                            "detail": f"the race takes about {pe.hms(int(round(event_s)))} ({how})"})
+        assumptions.append(
+            {
+                "id": "event_duration",
+                "minutes": pb.minutes(event_s),
+                "detail": f"the race takes about {pe.hms(int(round(event_s)))} ({how})",
+            }
+        )
     else:
         missing.append("event_duration")
-    biggest = max([float(x) for x in list(snap.bike_week_s)[-int(br["history_weeks"]):]], default=0.0)
+    biggest = max([float(x) for x in list(snap.bike_week_s)[-int(br["history_weeks"]) :]], default=0.0)
     if stored is not None:
         biggest = float(pe._number(stored.get("biggest_s")) or 0.0)
     pc = br["peak_ceiling"]
@@ -259,17 +291,25 @@ def _start(snap: pe.Snapshot, inputs: pe.PlanInputs, rules: Mapping[str, Any],
     fixed: Dict[dt.date, List[pe.FixedSession]] = {}
     for f in snap.fixed:
         fixed.setdefault(f.date, []).append(f)
-    ctx = pe.Context(inputs, snap, rules, pe.Paces(None, None, rules), pe.Meters(0.0), pe.Meters(0.0), [], fixed,
-                     warnings, missing)
+    ctx = pe.Context(
+        inputs, snap, rules, pe.Paces(None, None, rules), pe.Meters(0.0), pe.Meters(0.0), [], fixed, warnings, missing
+    )
     if long_ride_weekday(inputs) != long_ride_day(inputs):
-        warnings.append({"id": "long_ride_day_not_a_ride_day", "dates": [],
-                         "detail": f"the long-ride day ({pe.WEEKDAYS[long_ride_day(inputs)]}) is not a ride day: the "
-                                   f"long rides go on the nearest ride day ({pe.WEEKDAYS[long_ride_weekday(inputs)]})"})
-    return BikePlan(ctx, targets, v0, v0_rec, new, longest, ceiling, biggest, pb.long_cap_s(inputs, event_s),
-                    event_s, assumptions)
+        warnings.append(
+            {
+                "id": "long_ride_day_not_a_ride_day",
+                "dates": [],
+                "detail": f"the long-ride day ({pe.WEEKDAYS[long_ride_day(inputs)]}) is not a ride day: the "
+                f"long rides go on the nearest ride day ({pe.WEEKDAYS[long_ride_weekday(inputs)]})",
+            }
+        )
+    return BikePlan(
+        ctx, targets, v0, v0_rec, new, longest, ceiling, biggest, pb.long_cap_s(inputs, event_s), event_s, assumptions
+    )
 
 
 # --- weekly targets (assign_targets_for) -----------------------------------------------------------------------
+
 
 def history_floor(bp: BikePlan, target: float, quality_s: float = 0.0) -> Tuple[float, Set[str]]:
     """The longest recent ride as long_room's floor, and why it was cut ("event", "quality"). 1.2.0 live test
@@ -295,7 +335,7 @@ def long_room(bp: BikePlan, target: float, quality_s: float = 0.0) -> float:
     longest ride was already more than 0.45 of the week never rode longer, however far the event (the long ride
     held at the longest recent one for the whole plan); the 20 min step still limits it."""
     br = pb.RULES
-    event = (min(float(bp.event_s), bp.cap, float(br["long_event_share"]) * target) if bp.event_s else 0.0)
+    event = min(float(bp.event_s), bp.cap, float(br["long_event_share"]) * target) if bp.event_s else 0.0
     return max(float(br["long_share"]) * target, history_floor(bp, target, quality_s)[0], event)
 
 
@@ -317,8 +357,7 @@ def week_quality_s(bp: BikePlan, w: pe.Week, target: float) -> float:
         role = kind.split("_short")[0]
         if role not in pb.QUALITY_ROLES:
             continue
-        work = pb.quality_work(role, target, short=kind.endswith("_short")) or pb.quality_work(role, target,
-                                                                                                short=True)
+        work = pb.quality_work(role, target, short=kind.endswith("_short")) or pb.quality_work(role, target, short=True)
         if work is not None:
             total += pb.ride_seconds(pb.make_ride("q", w.start, role, work=work))
     return total
@@ -331,8 +370,15 @@ def late_long_limit(bp: BikePlan, day: dt.date, weeks: Sequence[pe.Week]) -> Opt
         return None
     ref = bp.peak_long
     if ref <= 0:
-        ref = max([pb.ride_seconds(s) for w in weeks for s in w.sessions if s.role == "long" and s.date < day
-                   and s.sport == pb.SPORT] + [bp.longest])
+        ref = max(
+            [
+                pb.ride_seconds(s)
+                for w in weeks
+                for s in w.sessions
+                if s.role == "long" and s.date < day and s.sport == pb.SPORT
+            ]
+            + [bp.longest]
+        )
     return ref * float(br["late_long_of_peak"]) if ref > 0 else None
 
 
@@ -344,8 +390,10 @@ def step_counts(bp: BikePlan, s: pe.Session, weeks: Sequence[pe.Week]) -> bool:
     175 min, the hold's 120, then 140, 160, 180; the long runs returned to their km at once)."""
     if not bp.ctx.windows:
         return True
-    return pb.b_long_limit_s(bp.ctx, s.date, weeks, pb.b_ref_s(weeks, s.date, bp.inputs.race_date, bp.longest),
-                             skip=s)[0] is None
+    return (
+        pb.b_long_limit_s(bp.ctx, s.date, weeks, pb.b_ref_s(weeks, s.date, bp.inputs.race_date, bp.longest), skip=s)[0]
+        is None
+    )
 
 
 def growth_limit(bp: BikePlan, last_normal: float) -> float:
@@ -376,30 +424,41 @@ def assign_targets_for(bp: BikePlan, weeks: List[pe.Week], hard: Set[dt.date]) -
 
     def capped(w: pe.Week) -> None:
         if bp.ceiling_note is not None:
-            bp.ctx.warnings.append({"id": "peak_capped", "dates": [w.start.isoformat()], "detail": (
-                f"weekly ride time held at {pb.minutes(bp.ceiling)} min: {bp.ceiling_note}"
-                + (f", never under the start {pb.minutes(bp.v0)} min" if bp.ceiling <= bp.v0 + EPS_S else "")
-                + "; deloads still apply")})
+            bp.ctx.warnings.append(
+                {
+                    "id": "peak_capped",
+                    "dates": [w.start.isoformat()],
+                    "detail": (
+                        f"weekly ride time held at {pb.minutes(bp.ceiling)} min: {bp.ceiling_note}"
+                        + (f", never under the start {pb.minutes(bp.v0)} min" if bp.ceiling <= bp.v0 + EPS_S else "")
+                        + "; deloads still apply"
+                    ),
+                }
+            )
             return
-        bp.ctx.warnings.append({
-            "id": "peak_capped", "dates": [w.start.isoformat()],
-            "detail": f"weekly ride time held at {pb.minutes(bp.ceiling)} min, the larger of "
-                      f"{br['peak_ceiling']['of_max_week']} x the biggest week of the last "
-                      f"{br['history_weeks']} ({pb.minutes(bp.biggest)} min) and the start "
-                      f"{pb.minutes(bp.v0)} min + {pb.minutes(float(br['peak_ceiling']['over_v0_s']))} "
-                      f"min; deloads still apply"})
+        bp.ctx.warnings.append(
+            {
+                "id": "peak_capped",
+                "dates": [w.start.isoformat()],
+                "detail": f"weekly ride time held at {pb.minutes(bp.ceiling)} min, the larger of "
+                f"{br['peak_ceiling']['of_max_week']} x the biggest week of the last "
+                f"{br['history_weeks']} ({pb.minutes(bp.biggest)} min) and the start "
+                f"{pb.minutes(bp.v0)} min + {pb.minutes(float(br['peak_ceiling']['over_v0_s']))} "
+                f"min; deloads still apply",
+            }
+        )
 
     def late(w: pe.Week) -> Optional[float]:
         return late_long_limit(bp, w.start + dt.timedelta(days=long_ride_weekday(bp.inputs)), bp.ctx.all_weeks)
 
-    ramp = getattr(bp.ctx.layout, "week_ceiling", None)   # 1.2.0 live test B4: a triathlon's ramp
+    ramp = getattr(bp.ctx.layout, "week_ceiling", None)  # 1.2.0 live test B4: a triathlon's ramp
 
     def place(w: pe.Week) -> Tuple[float, int, float]:
         if not w.history:
             fill_week(bp, w, hard)
-            if sw(w).review_cap is not None:   # a rebuilt week keeps plan_review's cap: the weeks after grow from it
+            if sw(w).review_cap is not None:  # a rebuilt week keeps plan_review's cap: the weeks after grow from it
                 pso.apply_review_cap(w, bp.ctx, bike_ops(bp))
-                sw(w).credit = 0.0   # the cap is the week's size, not a shortfall rule 2 forgives
+                sw(w).credit = 0.0  # the cap is the week's size, not a shortfall rule 2 forgives
             enforce_acwr(bp, w)
         longs = [s for s in w.sessions if s.role == "long" and s.sport == pb.SPORT]
         placed_long = max((pb.ride_seconds(s) for s in longs), default=0.0)
@@ -407,11 +466,14 @@ def assign_targets_for(bp: BikePlan, weeks: List[pe.Week], hard: Set[dt.date]) -
         n = sum(1 for s in w.sessions if s.counts and s.sport == pb.SPORT)
         if w.acwr_from[0] > got:
             got, n = w.acwr_from
-        if not w.history:   # rule 2: the calendar's share and a leftover under one easy ride are no shortfall
+        if not w.history:  # rule 2: the calendar's share and a leftover under one easy ride are no shortfall
             got += sw(w).credit
-        counted = w.kind == "normal" and bool(longs) and \
-            (bp.inputs.race_date - longs[0].date).days >= int(br["late_long_days"]) and \
-            step_counts(bp, longs[0], bp.ctx.all_weeks)
+        counted = (
+            w.kind == "normal"
+            and bool(longs)
+            and (bp.inputs.race_date - longs[0].date).days >= int(br["late_long_days"])
+            and step_counts(bp, longs[0], bp.ctx.all_weeks)
+        )
         if counted:
             bp.peak_long = max(bp.peak_long, placed_long)
         return got, n, placed_long if counted else 0.0
@@ -427,14 +489,28 @@ def assign_targets_for(bp: BikePlan, weeks: List[pe.Week], hard: Set[dt.date]) -
         return out
 
     pe.assign_targets_for(
-        plan_sports.spec(pb.SPORT), weeks, bp.ctx.rules, start=bp.v0, ceiling=bp.ceiling, longest=last_long,
-        race_date=bp.inputs.race_date, long_day=lambda w: w.start + dt.timedelta(days=long_ride_weekday(bp.inputs)),
-        long_limit=limit, window_factor=bp.ctx.window_factor,
-        place=place, late_days=int(br["late_long_days"]), late_of_peak=float(br["late_long_of_peak"]),
-        new_step=float(br["new_step_s"]) if bp.new else None, rounding=float(br["round_s"]),
-        round_target=float, round_long=pb.floor_s, late_cap=late, on_capped=capped,
+        plan_sports.spec(pb.SPORT),
+        weeks,
+        bp.ctx.rules,
+        start=bp.v0,
+        ceiling=bp.ceiling,
+        longest=last_long,
+        race_date=bp.inputs.race_date,
+        long_day=lambda w: w.start + dt.timedelta(days=long_ride_weekday(bp.inputs)),
+        long_limit=limit,
+        window_factor=bp.ctx.window_factor,
+        place=place,
+        late_days=int(br["late_long_days"]),
+        late_of_peak=float(br["late_long_of_peak"]),
+        new_step=float(br["new_step_s"]) if bp.new else None,
+        rounding=float(br["round_s"]),
+        round_target=float,
+        round_long=pb.floor_s,
+        late_cap=late,
+        on_capped=capped,
         floor=base_floor(bp),
-        week_ceiling=(lambda w: ramp(pb.SPORT, w, bp.v0, bp.ceiling)) if ramp is not None else None)
+        week_ceiling=(lambda w: ramp(pb.SPORT, w, bp.v0, bp.ceiling)) if ramp is not None else None,
+    )
 
 
 def assign_quality(bp: BikePlan, weeks: List[pe.Week]) -> None:
@@ -457,22 +533,33 @@ def _say_base_mix(bp: BikePlan, weeks: Sequence[pe.Week]) -> None:
     n = bike_quality(bp.inputs)
     if not count_given(bp) or len(ride_days(bp.inputs)) < n + 1:
         return
+
     def rode(w: pe.Week) -> List[str]:
         return [s.role for s in w.sessions if s.sport == pb.SPORT and s.role in pb.QUALITY_ROLES]
 
     # owner's 1.2.3 rerun 2: a week whose one ride was dropped too (quality_too_small says why) rides none, so the
     # base mix is not why it rides fewer: only the weeks that do ride a quality ride are named
-    fewer = [w for w in weeks if w.kind == "normal" and w.phase == "base" and w.end > bp.today
-             and len(w.quality) < n and rode(w)]
+    fewer = [
+        w
+        for w in weeks
+        if w.kind == "normal" and w.phase == "base" and w.end > bp.today and len(w.quality) < n and rode(w)
+    ]
     if not fewer:
         return
     held = max(len(rode(w)) for w in fewer)
     kinds = " or ".join(sorted({r for w in fewer for r in rode(w)}))
     nums = [str(w.number) for w in fewer]
-    bp.ctx.warnings.append({"id": "quality_reduced", "dates": [w.start.isoformat() for w in fewer], "detail": (
-        f"{len(fewer)} week(s) plan fewer bike quality sessions than the {n} asked: the base mix "
-        f"plans {held} quality ride{'s' if held != 1 else ''} a week{f' ({kinds})' if kinds else ''} in the first base weeks (week"
-        f"{'s ' + ', '.join(nums[:-1]) + ' and ' if len(nums) > 1 else ' '}{nums[-1]})")})
+    bp.ctx.warnings.append(
+        {
+            "id": "quality_reduced",
+            "dates": [w.start.isoformat() for w in fewer],
+            "detail": (
+                f"{len(fewer)} week(s) plan fewer bike quality sessions than the {n} asked: the base mix "
+                f"plans {held} quality ride{'s' if held != 1 else ''} a week{f' ({kinds})' if kinds else ''} in the first base weeks (week"
+                f"{'s ' + ', '.join(nums[:-1]) + ' and ' if len(nums) > 1 else ' '}{nums[-1]})"
+            ),
+        }
+    )
 
 
 def assign_bike_kinds(inputs: pe.PlanInputs, weeks: List[pe.Week]) -> None:
@@ -495,10 +582,11 @@ def assign_bike_kinds(inputs: pe.PlanInputs, weeks: List[pe.Week]) -> None:
             q = tuple(mix[w.kind][0])
         if w.kind == "deload":
             q = q[:1]
-        w.quality = q[:max(0, n)]
+        w.quality = q[: max(0, n)]
 
 
 # --- placement and filling -------------------------------------------------------------------------------------
+
 
 def _adjacent_ok(day: dt.date, hard: Set[dt.date]) -> bool:
     return (day - dt.timedelta(days=1)) not in hard and (day + dt.timedelta(days=1)) not in hard
@@ -513,37 +601,49 @@ def long_day_options(bp: BikePlan, w: pe.Week) -> List[dt.date]:
     return sorted(days, key=lambda d: (abs((d - pref).days), -d.toordinal()))
 
 
-def place_week(bp: BikePlan, w: pe.Week, hard_before: Set[dt.date], quality: Sequence[str], want_long: bool
-               ) -> Tuple[Optional[dt.date], List[Tuple[str, dt.date]]]:
+def place_week(
+    bp: BikePlan, w: pe.Week, hard_before: Set[dt.date], quality: Sequence[str], want_long: bool
+) -> Tuple[Optional[dt.date], List[Tuple[str, dt.date]]]:
     """(long-ride day, [(quality kind, day)]): no two hard-or-long days touch (the race, fixed hard land sessions
     and the plan's hard days so far count). Fallbacks, each with a warning: drop Q2, move the long ride one day,
     make Q1 an easy ride, drop the long ride. A multisport plan takes the days of its week layout instead."""
     if bp.ctx.layout is not None:
-        laid: Tuple[Optional[dt.date], List[Tuple[str, dt.date]]] = bp.ctx.layout.place_bike(bp, w, quality,
-                                                                                               want_long)
+        laid: Tuple[Optional[dt.date], List[Tuple[str, dt.date]]] = bp.ctx.layout.place_bike(bp, w, quality, want_long)
         return laid
     days = [d for d in w.days() if bp.rideable(d)]
     if not days:
         if any(bp.open_day(d) for d in w.days()):
-            bp.ctx.warnings.append({"id": "no_rides_blocked", "dates": [w.start.isoformat(), w.end.isoformat()],
-                                    "detail": "no rides planned this week: every ride day is a blocked date"})
+            bp.ctx.warnings.append(
+                {
+                    "id": "no_rides_blocked",
+                    "dates": [w.start.isoformat(), w.end.isoformat()],
+                    "detail": "no rides planned this week: every ride day is a blocked date",
+                }
+            )
         return None, []
     gap = int(pb.RULES["last_quality_days_before_race"])
-    free = [d for d in days if (bp.inputs.race_date - d).days >= gap
-            and bp.ctx.window_factor(d) is None]   # v4 (step E): no long or quality ride in a B window
-    taken = set(hard_before) | {d for d in w.days() + [w.start - dt.timedelta(days=1), w.end + dt.timedelta(days=1)]
-                                if bp.event_hard(d)}
+    free = [
+        d for d in days if (bp.inputs.race_date - d).days >= gap and bp.ctx.window_factor(d) is None
+    ]  # v4 (step E): no long or quality ride in a B window
+    taken = set(hard_before) | {
+        d for d in w.days() + [w.start - dt.timedelta(days=1), w.end + dt.timedelta(days=1)] if bp.event_hard(d)
+    }
     options = long_day_options(bp, w)
     pref = options[0]
     # D-cal (1.2.0 app test 1.5): never within CALENDAR_LONG_GAP_DAYS of another week's long calendar ride
-    near = {d: pe.near_calendar_long(bp.ctx.fixed, pb.SPORT, d, w, float(sw(w).long_target)) for d in options} \
-        if want_long else {}
-    long_opts: List[Optional[dt.date]] = [d for d in options if d in free and w.start <= d <= w.end
-                                          and near.get(d) is None] if want_long else [None]
+    near = (
+        {d: pe.near_calendar_long(bp.ctx.fixed, pb.SPORT, d, w, float(sw(w).long_target)) for d in options}
+        if want_long
+        else {}
+    )
+    long_opts: List[Optional[dt.date]] = (
+        [d for d in options if d in free and w.start <= d <= w.end and near.get(d) is None] if want_long else [None]
+    )
     if want_long and not long_opts:
-        hit = next((f for d in options if d in free and w.start <= d <= w.end
-                    for f in [near.get(d)] if f is not None), None)
-        if hit is not None:   # every day a long ride had is near a calendar long ride: said, not long_dropped
+        hit = next(
+            (f for d in options if d in free and w.start <= d <= w.end for f in [near.get(d)] if f is not None), None
+        )
+        if hit is not None:  # every day a long ride had is near a calendar long ride: said, not long_dropped
             bp.ctx.warnings.append(pe.calendar_near_warning(pb.SPORT, hit, w))
             want_long, long_opts = False, [None]
     qs = list(quality)
@@ -590,24 +690,32 @@ def place_week(bp: BikePlan, w: pe.Week, hard_before: Set[dt.date], quality: Seq
         if placed is None:
             continue
         for part in why:
-            bp.ctx.warnings.append({"id": part, "dates": [w.start.isoformat(), w.end.isoformat()],
-                                    "detail": _long_moved_text(bp, pref, long_day, gap, near.get(pref))
-                                    if part == "long_moved"
-                                    else _FALLBACK_TEXT[part]})
+            bp.ctx.warnings.append(
+                {
+                    "id": part,
+                    "dates": [w.start.isoformat(), w.end.isoformat()],
+                    "detail": _long_moved_text(bp, pref, long_day, gap, near.get(pref))
+                    if part == "long_moved"
+                    else _FALLBACK_TEXT[part],
+                }
+            )
         return long_day, placed
     return None, []
 
 
-def _long_moved_text(bp: BikePlan, pref: dt.date, day: Optional[dt.date], gap: int,
-                     near: Optional[pe.FixedSession] = None) -> str:
+def _long_moved_text(
+    bp: BikePlan, pref: dt.date, day: Optional[dt.date], gap: int, near: Optional[pe.FixedSession] = None
+) -> str:
     """long_moved's reason in a bike plan, as the run's (plan_engine._long_moved_text): the long-ride day blocked,
     closed to a ride (not a ride day, a rest day, a calendar ride, a B race day), in a B race's window or too near
     the race for a long ride; else the hard-day spacing. Owner's second live test (final5 open 2): every move said
     "moved one day to keep hard days apart", also off a blocked Saturday, and two days when it went that far."""
     where = f"to {day.isoformat()}" if day is not None else ""
-    if near is not None:   # D-cal: near another week's long calendar ride
-        why = (f"{pref.isoformat()} is within {pe.CALENDAR_LONG_GAP_DAYS} days of the long ride on the calendar on "
-               f"{near.date.isoformat()}")
+    if near is not None:  # D-cal: near another week's long calendar ride
+        why = (
+            f"{pref.isoformat()} is within {pe.CALENDAR_LONG_GAP_DAYS} days of the long ride on the calendar on "
+            f"{near.date.isoformat()}"
+        )
     elif pref in bp.inputs.blocked_dates:
         why = f"{pref.isoformat()} is blocked"
     elif not bp.rideable(pref):
@@ -641,19 +749,30 @@ def fill_week(bp: BikePlan, w: pe.Week, hard_before: Set[dt.date]) -> None:
     carried = [s for s in w.sessions if s.history]
     target = v.target - sum(pb.ride_seconds(s) for s in carried if s.counts)
     quality = list(w.quality)
-    for s in carried:   # a quality kind or the long ride already ridden this week is not planned again
+    for s in carried:  # a quality kind or the long ride already ridden this week is not planned again
         kind = next((q for q in quality if q.split("_short")[0] == s.role), None)
         if kind is not None:
             quality.remove(kind)
     want_long = v.long_target >= float(br["easy_min_s"]) and not any(s.role == "long" for s in carried)
-    if w.kind == "deload" and not want_long and v.long_ref >= float(br["easy_min_s"]) - EPS_S \
-            and not any(s.role == "long" for s in carried):
+    if (
+        w.kind == "deload"
+        and not want_long
+        and v.long_ref >= float(br["easy_min_s"]) - EPS_S
+        and not any(s.role == "long" for s in carried)
+    ):
         # long_said (5.6's sibling): the deload factor took the long ride under the shortest ride the plan
         # plans; said, not a deload without its long ride and no word
-        bp.ctx.warnings.append({"id": "long_ride_dropped", "dates": [w.start.isoformat()], "detail": (
-            f"week {w.number}: the deload's long ride ({pb.minutes(v.long_target)} min) is under the "
-            f"{pb.minutes(float(br['easy_min_s']))}-minute minimum of a ride: easy rides instead")})
-    if want_long and w.kind == "b_race":   # v4 (step E): a B week's long ride only on a day outside the window
+        bp.ctx.warnings.append(
+            {
+                "id": "long_ride_dropped",
+                "dates": [w.start.isoformat()],
+                "detail": (
+                    f"week {w.number}: the deload's long ride ({pb.minutes(v.long_target)} min) is under the "
+                    f"{pb.minutes(float(br['easy_min_s']))}-minute minimum of a ride: easy rides instead"
+                ),
+            }
+        )
+    if want_long and w.kind == "b_race":  # v4 (step E): a B week's long ride only on a day outside the window
         want_long = any(bp.ctx.window_factor(d) is None for d in long_day_options(bp, w)[:3] if w.start <= d <= w.end)
     # D-cal (1.2.0 app test 1.5): the calendar's long ride is the week's long ride (its share of the week stays off
     # the easy rides), each hard calendar ride one of its quality rides
@@ -669,9 +788,15 @@ def fill_week(bp: BikePlan, w: pe.Week, hard_before: Set[dt.date]) -> None:
     # share: the plan's own rides take what is left (a day without a duration: its share of the ride days)
     i = bp.inputs
     nominal = [d for d in w.days() if d.weekday() in ride_days(i) and d < i.race_date and bp.ctx.b_race_on(d) is None]
-    cal_vol, cal_counted = pe.calendar_credit(bp.ctx.fixed, pb.SPORT, w, bp.ctx.opens_after or bp.today,
-                                              i.race_date, float(v.long_target),
-                                              float(v.target) / max(1, len(nominal)))
+    cal_vol, cal_counted = pe.calendar_credit(
+        bp.ctx.fixed,
+        pb.SPORT,
+        w,
+        bp.ctx.opens_after or bp.today,
+        i.race_date,
+        float(v.long_target),
+        float(v.target) / max(1, len(nominal)),
+    )
     if cal_vol > cal_credit:
         extra = min(max(0.0, target), cal_vol - cal_credit)
         target -= extra
@@ -683,9 +808,12 @@ def fill_week(bp: BikePlan, w: pe.Week, hard_before: Set[dt.date]) -> None:
         if cal_used:
             bp.ctx.warnings.append(pe.calendar_quality_warning(pb.SPORT, cal_used))
     long_day, placed = place_week(bp, w, hard_before, quality, want_long)
-    near = pe.near_calendar_long(bp.ctx.fixed, pb.SPORT, long_day, w, float(v.long_target)) \
-        if long_day is not None else None
-    if near is not None:   # a week layout's long-ride day next to another week's calendar long ride
+    near = (
+        pe.near_calendar_long(bp.ctx.fixed, pb.SPORT, long_day, w, float(v.long_target))
+        if long_day is not None
+        else None
+    )
+    if near is not None:  # a week layout's long-ride day next to another week's calendar long ride
         bp.ctx.warnings.append(pe.calendar_near_warning(pb.SPORT, near, w))
         long_day = None
     rides: List[pe.Session] = []
@@ -697,30 +825,51 @@ def fill_week(bp: BikePlan, w: pe.Week, hard_before: Set[dt.date]) -> None:
         capped_s = b_long_capped(bp, long_day, long_s)
         if capped_s >= float(br["easy_min_s"]):
             rides.append(pb.make_ride(pe.session_key(long_day, "bike"), long_day, "long", capped_s))
-        elif w.kind in ("normal", "deload") and capped_s == long_s:   # long_said: a B race's limit says it itself
-            bp.ctx.warnings.append({"id": "long_ride_dropped", "dates": [w.start.isoformat()], "detail": (
-                f"week {w.number}: the long ride ({pb.minutes(long_s)} min) is under the "
-                f"{pb.minutes(float(br['easy_min_s']))}-minute minimum of a ride"
-                + (f": within {br['late_long_days']} days of the race a long ride is at most "
-                   f"{float(br['late_long_of_peak']):g} x the peak long ride" if late is not None else "")
-                + "; easy rides instead")})
+        elif w.kind in ("normal", "deload") and capped_s == long_s:  # long_said: a B race's limit says it itself
+            bp.ctx.warnings.append(
+                {
+                    "id": "long_ride_dropped",
+                    "dates": [w.start.isoformat()],
+                    "detail": (
+                        f"week {w.number}: the long ride ({pb.minutes(long_s)} min) is under the "
+                        f"{pb.minutes(float(br['easy_min_s']))}-minute minimum of a ride"
+                        + (
+                            f": within {br['late_long_days']} days of the race a long ride is at most "
+                            f"{float(br['late_long_of_peak']):g} x the peak long ride"
+                            if late is not None
+                            else ""
+                        )
+                        + "; easy rides instead"
+                    ),
+                }
+            )
         long_s = capped_s
-    shortened: Dict[dt.date, Dict[str, Any]] = {}   # quality_shortened, said for the rides the week keeps
+    shortened: Dict[dt.date, Dict[str, Any]] = {}  # quality_shortened, said for the rides the week keeps
     for kind, day in placed:
         short = kind.endswith("_short")
-        role = kind[:-len("_short")] if short else kind
+        role = kind[: -len("_short")] if short else kind
         work = pb.quality_work(role, v.target, short=short)
         if work is None and not short:
             # 1.2.0 app test: a week too small for the full set (a 2 x 15 min threshold ride needs 333 min a week
             # under its 9% cap) gets the role's short set instead of no quality ride at all
             work = pb.quality_work(role, v.target, short=True)
             if work is not None:
-                shortened[day] = {"id": "quality_shortened", "dates": [day.isoformat()], "detail": (
-                    f"the week is too small for a full {role} ride: its short set ({work[0]} x "
-                    f"{int(work[1] // 60)} min) instead")}
+                shortened[day] = {
+                    "id": "quality_shortened",
+                    "dates": [day.isoformat()],
+                    "detail": (
+                        f"the week is too small for a full {role} ride: its short set ({work[0]} x "
+                        f"{int(work[1] // 60)} min) instead"
+                    ),
+                }
         if work is None:
-            bp.ctx.warnings.append({"id": "quality_too_small", "dates": [day.isoformat()],
-                                    "detail": f"the week is too small for {pe.a_an(role)} ride"})
+            bp.ctx.warnings.append(
+                {
+                    "id": "quality_too_small",
+                    "dates": [day.isoformat()],
+                    "detail": f"the week is too small for {pe.a_an(role)} ride",
+                }
+            )
             continue
         rides.append(pb.make_ride(pe.session_key(day, "bike"), day, role, work=work))
     # the fixed parts past the week's target (a small week): quality rides off from the last, then the long ride
@@ -729,8 +878,13 @@ def fill_week(bp: BikePlan, w: pe.Week, hard_before: Set[dt.date]) -> None:
         rides.remove(drop)
         shortened.pop(drop.date, None)
         # 1.2.0 app test: said, as rule 2's run cut is (a week of only its long ride had no quality and no word)
-        bp.ctx.warnings.append({"id": "quality_too_small", "dates": [drop.date.isoformat()], "detail": (
-            f"the week is too small for its long ride and {pe.a_an(drop.role)} ride")})
+        bp.ctx.warnings.append(
+            {
+                "id": "quality_too_small",
+                "dates": [drop.date.isoformat()],
+                "detail": (f"the week is too small for its long ride and {pe.a_an(drop.role)} ride"),
+            }
+        )
     bp.ctx.warnings.extend(shortened[d] for d in sorted(shortened))
     for s in [s for s in rides if s.role == "long"]:
         if pb.ride_seconds(s) > target + EPS_S:
@@ -741,19 +895,23 @@ def fill_week(bp: BikePlan, w: pe.Week, hard_before: Set[dt.date]) -> None:
     while not _hard_share_ok(rides + carried + easy) and any(s.role in pb.QUALITY_ROLES for s in rides):
         drop = [s for s in rides if s.role in pb.QUALITY_ROLES][-1]
         rides.remove(drop)
-        bp.ctx.warnings.append({"id": "quality_dropped", "dates": [drop.date.isoformat()],
-                                "detail": "a quality ride would take the week under 80% of its time easy"})
+        bp.ctx.warnings.append(
+            {
+                "id": "quality_dropped",
+                "dates": [drop.date.isoformat()],
+                "detail": "a quality ride would take the week under 80% of its time easy",
+            }
+        )
         easy = _easy_rides(bp, w, rides, carried, target)
     easy = _event_long_yields(bp, w, rides, carried, target, easy)
     rides += easy
-    v.credit = week_credit(bp, w, target, rides, carried) + cal_credit   # D-cal: the calendar's long ride counts
+    v.credit = week_credit(bp, w, target, rides, carried) + cal_credit  # D-cal: the calendar's long ride counts
     _say_small_leftover(bp, w, target, rides, easy)
     if cal_credit > long_credit + EPS_S:
         gone = want_long and not any(s.role == "long" for s in rides)
-        bp.ctx.warnings.append(pe.calendar_volume_warning(
-            pb.SPORT, cal_counted, cal_vol, float(v.target), gone))
+        bp.ctx.warnings.append(pe.calendar_volume_warning(pb.SPORT, cal_counted, cal_vol, float(v.target), gone))
     for d in w.days():
-        b = bp.ctx.b_race_on(d)   # v4 (step E): the B race on its day
+        b = bp.ctx.b_race_on(d)  # v4 (step E): the B race on its day
         if b is not None and d > bp.today and not any(s.role == "b_race" and s.date == d for s in carried):
             rides.append(pe.Session(pe.session_key(d, "b"), d, "b_race", pe.Meters(0.0), (), b.kind, sport=pb.SPORT))
         if d == bp.inputs.race_date and not any(s.role == "race" for s in carried):
@@ -765,8 +923,9 @@ def fill_week(bp: BikePlan, w: pe.Week, hard_before: Set[dt.date]) -> None:
             hard_before.add(s.date)
 
 
-def _say_small_leftover(bp: BikePlan, w: pe.Week, target: float, rides: Sequence[pe.Session],
-                        easy: Sequence[pe.Session]) -> None:
+def _say_small_leftover(
+    bp: BikePlan, w: pe.Week, target: float, rides: Sequence[pe.Session], easy: Sequence[pe.Session]
+) -> None:
     """volume_capped for a normal week whose long and quality rides leave a leftover under one easy ride
     (easy_min_s) that is over cut_long_yield_share of the week (1.2.0 final review V1): rule 2 counts such a
     leftover as ridden, so the week said nothing, while a triathlon's ramped build weeks rode up to 14% under
@@ -797,24 +956,43 @@ def _say_small_leftover(bp: BikePlan, w: pe.Week, target: float, rides: Sequence
     quality = [pb.ride_seconds(s) for s in rides if s.role in pb.QUALITY_ROLES]
     kept = ""
     need = tri_leg_need_s(bp)
-    if longs and bp.tri_need_s is not None and not quality and max(longs) >= pb.floor_s(bp.longest) - EPS_S \
-            and max(longs) - (float(br["easy_min_s"]) - left) < need - EPS_S:
+    if (
+        longs
+        and bp.tri_need_s is not None
+        and not quality
+        and max(longs) >= pb.floor_s(bp.longest) - EPS_S
+        and max(longs) - (float(br["easy_min_s"]) - left) < need - EPS_S
+    ):
         # owner's second live test (N2): a long ride at the longest recent ride that does not give way to an easy
         # ride, as the race's bike leg needs it (_event_long_yields); one already under that need is held by the
         # longest recent ride (_event_long_yields' floor, min(need, longest)), and says so (re-review of N2: "an
         # easy ride beside it would take it under the 200 min" of a 60-minute ride)
-        kept = (f", kept: an easy ride beside it would take it under the {pb.minutes(need)} min the race's bike leg "
-                f"needs" if max(longs) >= need - EPS_S else
-                f", kept: your longest ride of the last {pb.RULES['history_weeks']} weeks "
-                f"({pb.minutes(bp.longest)} min), under the {pb.minutes(need)} min the race's bike leg needs")
+        kept = (
+            f", kept: an easy ride beside it would take it under the {pb.minutes(need)} min the race's bike leg needs"
+            if max(longs) >= need - EPS_S
+            else f", kept: your longest ride of the last {pb.RULES['history_weeks']} weeks "
+            f"({pb.minutes(bp.longest)} min), under the {pb.minutes(need)} min the race's bike leg needs"
+        )
     held = (f"the long ride ({pb.minutes(max(longs))} min{kept})" if longs else "no long ride") + (
         f" and {len(quality)} quality ride{'s' if len(quality) > 1 else ''} ({pb.minutes(sum(quality))} min)"
-        if quality else "")
-    why = ("take every ride day" if full else
-           f"leave {pb.minutes(left)} min, under one {pb.minutes(float(br['easy_min_s']))}-minute easy ride")
-    bp.ctx.warnings.append({"id": "volume_capped", "dates": [w.start.isoformat()], "detail": (
-        f"week {w.number}: the rides stop at {pb.minutes(planned)} of {pb.minutes(target)} min: {held} {why}, so "
-        f"the {'deload' if deload else 'week'} has no easy ride")})
+        if quality
+        else ""
+    )
+    why = (
+        "take every ride day"
+        if full
+        else f"leave {pb.minutes(left)} min, under one {pb.minutes(float(br['easy_min_s']))}-minute easy ride"
+    )
+    bp.ctx.warnings.append(
+        {
+            "id": "volume_capped",
+            "dates": [w.start.isoformat()],
+            "detail": (
+                f"week {w.number}: the rides stop at {pb.minutes(planned)} of {pb.minutes(target)} min: {held} {why}, so "
+                f"the {'deload' if deload else 'week'} has no easy ride"
+            ),
+        }
+    )
 
 
 def _free_ride_day(bp: BikePlan, w: pe.Week, rides: Sequence[pe.Session]) -> bool:
@@ -829,8 +1007,14 @@ def tri_leg_need_s(bp: BikePlan) -> float:
     return min(float(bp.event_s), float(bp.cap)) if bp.event_s else 0.0
 
 
-def _event_long_yields(bp: BikePlan, w: pe.Week, rides: List[pe.Session], carried: Sequence[pe.Session],
-                       target: float, easy: List[pe.Session]) -> List[pe.Session]:
+def _event_long_yields(
+    bp: BikePlan,
+    w: pe.Week,
+    rides: List[pe.Session],
+    carried: Sequence[pe.Session],
+    target: float,
+    easy: List[pe.Session],
+) -> List[pe.Session]:
     """The easy rides of week w once the long ride gives up what keeps one easy ride out (release review F2).
     The event's part of the long ride (long_room: up to long_event_share x the week) can leave a small week a
     leftover under one easy ride (easy_min_s) beside its long and quality rides; with a ride day still free the
@@ -865,9 +1049,12 @@ def _event_long_yields(bp: BikePlan, w: pe.Week, rides: List[pe.Session], carrie
     # its target, as the B2 shape did before; a long ride the leg still needs is kept (and said: volume_capped).
     # Only in a week with no quality ride: one with a quality ride keeps a long ride that built up to the floor
     # (a 70.3's build weeks otherwise dipped from it in the odd week whose leftover just reached the yield)
-    at_floor = (bp.tri_need_s is not None and not cut_why
-                and not any(s.role in pb.QUALITY_ROLES for s in rides)
-                and pb.ride_seconds(long_ride) >= pb.floor_s(hist) - EPS_S)
+    at_floor = (
+        bp.tri_need_s is not None
+        and not cut_why
+        and not any(s.role in pb.QUALITY_ROLES for s in rides)
+        and pb.ride_seconds(long_ride) >= pb.floor_s(hist) - EPS_S
+    )
     yields = (bool(cut_why) or at_floor) and left > float(RIDE_RULES["cut_long_yield_share"]) * target
     own = max(float(br["long_share"]) * target, 0.0 if yields else hist)
     if at_floor and yields:
@@ -896,17 +1083,27 @@ def _event_long_yields(bp: BikePlan, w: pe.Week, rides: List[pe.Session], carrie
         rides[rides.index(long_ride)] = pb.make_ride(long_ride.key, long_ride.date, "long", cut)
     elif own < easy_min or w.kind != "normal":
         rides.remove(long_ride)
-        if w.kind in ("normal", "deload"):   # long_said: the week says why it has no long ride
-            bp.ctx.warnings.append({"id": "long_ride_dropped", "dates": [w.start.isoformat()], "detail": (
-                f"week {w.number}: the long ride ({pb.minutes(pb.ride_seconds(long_ride))} min) leaves "
-                f"{pb.minutes(max(0.0, left))} min of the week's {pb.minutes(target)} min, under one "
-                f"{pb.minutes(easy_min)}-minute easy ride, and "
-                + (f"shorter by that it would be no longer than an easy ride ({pb.minutes(float(br['easy_max_s']))} "
-                   f"min)" if w.kind == "deload" else
-                   f"its share of the week without the race's part ({pb.minutes(own)} min) is under one easy ride"
-                   if pe.has_race(bp.ctx.rules) else
-                   f"at its own share of the week ({pb.minutes(own)} min) it is under one easy ride")
-                + ": easy rides instead")})
+        if w.kind in ("normal", "deload"):  # long_said: the week says why it has no long ride
+            bp.ctx.warnings.append(
+                {
+                    "id": "long_ride_dropped",
+                    "dates": [w.start.isoformat()],
+                    "detail": (
+                        f"week {w.number}: the long ride ({pb.minutes(pb.ride_seconds(long_ride))} min) leaves "
+                        f"{pb.minutes(max(0.0, left))} min of the week's {pb.minutes(target)} min, under one "
+                        f"{pb.minutes(easy_min)}-minute easy ride, and "
+                        + (
+                            f"shorter by that it would be no longer than an easy ride ({pb.minutes(float(br['easy_max_s']))} "
+                            f"min)"
+                            if w.kind == "deload"
+                            else f"its share of the week without the race's part ({pb.minutes(own)} min) is under one easy ride"
+                            if pe.has_race(bp.ctx.rules)
+                            else f"at its own share of the week ({pb.minutes(own)} min) it is under one easy ride"
+                        )
+                        + ": easy rides instead"
+                    ),
+                }
+            )
     else:
         return easy
     return _easy_rides(bp, w, rides, carried, target)
@@ -917,15 +1114,15 @@ def calendar_share(bp: BikePlan, w: pe.Week) -> float:
     (before the race, not a B race day) that is a blocked date or holds a fixed ride of the calendar. What the
     week loses to them is no shortfall, as a run week's calendar items are not (plan_engine.calendar_week)."""
     i = bp.inputs
-    nominal = [d for d in w.days() if d.weekday() in ride_days(i) and d < i.race_date
-               and bp.ctx.b_race_on(d) is None]
+    nominal = [d for d in w.days() if d.weekday() in ride_days(i) and d < i.race_date and bp.ctx.b_race_on(d) is None]
     # C1: a fixed ride's day no longer: its ride time counts toward the week (pe.calendar_credit, cal_credit)
     lost = [d for d in nominal if d in i.blocked_dates]
     return len(lost) / len(nominal) if nominal else 0.0
 
 
-def week_credit(bp: BikePlan, w: pe.Week, target: float, rides: Sequence[pe.Session],
-                carried: Sequence[pe.Session]) -> float:
+def week_credit(
+    bp: BikePlan, w: pe.Week, target: float, rides: Sequence[pe.Session], carried: Sequence[pe.Session]
+) -> float:
     """SportWeek.credit of a bike week: the ride time it counts as placed though it is not (rule 2): the
     calendar's share of its target (calendar_share), and what is left under one easy ride (easy_min_s) when a
     ride day of the week is still free (the leftover is too small for a ride, not short of days). Never more
@@ -941,32 +1138,45 @@ def week_credit(bp: BikePlan, w: pe.Week, target: float, rides: Sequence[pe.Sess
     return float(min(gap, cal + slack))
 
 
-def _easy_rides(bp: BikePlan, w: pe.Week, rides: Sequence[pe.Session], carried: Sequence[pe.Session],
-                target: float) -> List[pe.Session]:
+def _easy_rides(
+    bp: BikePlan, w: pe.Week, rides: Sequence[pe.Session], carried: Sequence[pe.Session], target: float
+) -> List[pe.Session]:
     """The easy rides that fill week w's target beside `rides` and `carried`: on the ride days left, those not
     next to a hard day first, an even split of 45-90 min each (warning volume_capped at 90 min)."""
     br = pb.RULES
-    for d in w.days():   # the week's easy rides are planned again: their floors too
+    for d in w.days():  # the week's easy rides are planned again: their floors too
         bp.easy_floors.pop(pe.session_key(d, "bike"), None)
     used = {s.date for s in rides} | {s.date for s in carried}
     left = target - sum(pb.ride_seconds(s) for s in rides)
     easy_min, easy_max = float(br["easy_min_s"]), float(br["easy_max_s"])
     easy_days = [d for d in w.days() if bp.rideable(d) and d not in used]
-    if (not easy_days and left > float(br["round_s"]) * max(1, len(rides)) and calendar_share(bp, w) == 0
-            and w.kind == "normal"):
+    if (
+        not easy_days
+        and left > float(br["round_s"]) * max(1, len(rides))
+        and calendar_share(bp, w) == 0
+        and w.kind == "normal"
+    ):
         # 1.2.0 app test: three ride days that hold a long ride and two quality rides end every week short, and
         # the weeks after grow from what it got: said, not silent
-        bp.ctx.warnings.append({"id": "volume_capped", "dates": [w.start.isoformat()], "detail": (
-            "every ride day holds a long or quality ride, so the week ends below its target (another ride day "
-            "or bike_quality 1 leaves room for easy rides)")})
+        bp.ctx.warnings.append(
+            {
+                "id": "volume_capped",
+                "dates": [w.start.isoformat()],
+                "detail": (
+                    "every ride day holds a long or quality ride, so the week ends below its target (another ride day "
+                    "or bike_quality 1 leaves room for easy rides)"
+                ),
+            }
+        )
     if not easy_days or left < easy_min:
         return []
     k = min(len(easy_days), int(left // easy_min))
     hard = {s.date for s in list(rides) + list(carried) if s.hard_or_long} | {d for d in w.days() if bp.event_hard(d)}
     lay = bp.ctx.layout
     # in a plan with runs, a day where the ride leaves the runs room first (MultiLayout.takes_run_day)
-    ranked = sorted(easy_days, key=lambda d: (lay is not None and lay.takes_run_day(pb.SPORT, d),
-                                              not _adjacent_ok(d, hard), d))[:k]
+    ranked = sorted(
+        easy_days, key=lambda d: (lay is not None and lay.takes_run_day(pb.SPORT, d), not _adjacent_ok(d, hard), d)
+    )[:k]
     sizes: Dict[dt.date, float] = {}
     floor_each = easy_min
     if lay is not None:
@@ -980,7 +1190,7 @@ def _easy_rides(bp: BikePlan, w: pe.Week, rides: Sequence[pe.Session], carried: 
         taking = [d for d in ranked if lay.takes_run_day(pb.SPORT, d)]
         n = max(len(ranked) - len(taking), math.ceil(pb.floor_s(left) / easy_max - 1e-9))
         if taking and 0 < n < len(ranked):
-            chosen = [d for d in ranked if d not in taking] + taking[:n - (len(ranked) - len(taking))]
+            chosen = [d for d in ranked if d not in taking] + taking[: n - (len(ranked) - len(taking))]
             if all(bp.ctx.window_factor(d) is None for d in chosen):
                 step = float(br["round_s"])
                 total = pb.floor_s(left)
@@ -997,12 +1207,18 @@ def _easy_rides(bp: BikePlan, w: pe.Week, rides: Sequence[pe.Session], carried: 
     per = pb.floor_s(left / len(ranked))
     if per > easy_max:
         per = easy_max
-        bp.ctx.warnings.append({"id": "volume_capped", "dates": [w.start.isoformat()],
-                                "detail": "easy rides stop at 90 min, so the week ends below its target"})
+        bp.ctx.warnings.append(
+            {
+                "id": "volume_capped",
+                "dates": [w.start.isoformat()],
+                "detail": "easy rides stop at 90 min, so the week ends below its target",
+            }
+        )
     if per < easy_min:
         return []
-    return [pb.make_ride(pe.session_key(day, "bike"), day, "easy", b_easy_capped(bp, day, per))
-            for day in sorted(ranked)]
+    return [
+        pb.make_ride(pe.session_key(day, "bike"), day, "easy", b_easy_capped(bp, day, per)) for day in sorted(ranked)
+    ]
 
 
 def week0(bp: BikePlan) -> Optional[pe.Week]:
@@ -1021,8 +1237,13 @@ def week0(bp: BikePlan) -> Optional[pe.Week]:
 
 # --- the planned ACWR (rule 12): plan_engine's one load cap with the rides' part --------------------------------
 
-RIDE_NAMES = {"easy": "easy ride", "long": "long ride", "sweetspot": "sweet spot", "threshold": "threshold",
-              "intervals": "intervals"}
+RIDE_NAMES = {
+    "easy": "easy ride",
+    "long": "long ride",
+    "sweetspot": "sweet spot",
+    "threshold": "threshold",
+    "intervals": "intervals",
+}
 
 
 def easy_floor(bp: BikePlan, s: Optional[pe.Session] = None) -> float:
@@ -1075,11 +1296,23 @@ def _shorter(bp: BikePlan, w: pe.Week, s: pe.Session, cut: float, long_ok: bool)
 def cap_sport(bp: BikePlan) -> pe.CapSport:
     """The rides' part of plan_engine's load cap."""
     return pe.CapSport(
-        sport=pb.SPORT, unit="min", noun="ride time", session_noun="ride", measure=pb.ride_seconds, shown=pb.minutes,
-        target=lambda w: sw(w).target, credit=lambda w: sw(w).cal_credit, rounded=pb.floor_s,
-        shorter=lambda w, s, cut, long_ok: _shorter(bp, w, s, cut, long_ok), share_ok=_hard_share_ok,
-        drop_roles=("easy",), built=lambda: bp.built, cut_step=float(pb.RULES["acwr_cut_step"]), names=RIDE_NAMES,
-        same_within=float(pb.RULES["round_s"]) / 2.0)
+        sport=pb.SPORT,
+        unit="min",
+        noun="ride time",
+        session_noun="ride",
+        measure=pb.ride_seconds,
+        shown=pb.minutes,
+        target=lambda w: sw(w).target,
+        credit=lambda w: sw(w).cal_credit,
+        rounded=pb.floor_s,
+        shorter=lambda w, s, cut, long_ok: _shorter(bp, w, s, cut, long_ok),
+        share_ok=_hard_share_ok,
+        drop_roles=("easy",),
+        built=lambda: bp.built,
+        cut_step=float(pb.RULES["acwr_cut_step"]),
+        names=RIDE_NAMES,
+        same_within=float(pb.RULES["round_s"]) / 2.0,
+    )
 
 
 def enforce_acwr(bp: BikePlan, w: pe.Week) -> bool:
@@ -1092,15 +1325,18 @@ def acwr_answer(bp: BikePlan, weeks: Sequence[pe.Week]) -> Dict[str, Any]:
     a = bp.ctx.rules["acwr"]
 
     def floor_detail(w: pe.Week, days: List[Tuple[dt.date, float]]) -> str:
-        return (f"the planned acute:chronic ratio stays above {a['max']} (up to {round(max(x for _d, x in days), 2)}) "
-                f"with nothing of week {w.number} left to cut for it (quality at its fewest reps, easy rides at 45 "
-                f"min, one easy ride and the week's first ride kept, 80% of the time easy, the week not under "
-                f"{a['min_keep_of_target']} x its target)")
+        return (
+            f"the planned acute:chronic ratio stays above {a['max']} (up to {round(max(x for _d, x in days), 2)}) "
+            f"with nothing of week {w.number} left to cut for it (quality at its fewest reps, easy rides at 45 "
+            f"min, one easy ride and the week's first ride kept, 80% of the time easy, the week not under "
+            f"{a['min_keep_of_target']} x its target)"
+        )
 
     return pe.cap_answer(cap_sport(bp), weeks, bp.ctx, floor_detail)
 
 
 # --- invariants -------------------------------------------------------------------------------------------------
+
 
 def bike_invariants(bp: BikePlan, weeks: Sequence[pe.Week]) -> List[Dict[str, Any]]:
     """Every bike rule checked on the finished plan, recomputed from its rides: [{id, ok, detail, problems}]."""
@@ -1112,8 +1348,9 @@ def bike_invariants(bp: BikePlan, weeks: Sequence[pe.Week]) -> List[Dict[str, An
     def add(rule: str, problems: List[str]) -> None:
         out.append({"id": rule, "ok": not problems, "detail": "; ".join(problems[:5]), "problems": problems})
 
-    probs: Dict[str, List[str]] = {k: [] for k in ("growth_cap", "deload_depth", "a_taper", "long_cap", "long_step",
-                                                    "easy_share", "peak_ceiling")}
+    probs: Dict[str, List[str]] = {
+        k: [] for k in ("growth_cap", "deload_depth", "a_taper", "long_cap", "long_step", "easy_share", "peak_ceiling")
+    }
     real = [w for w in weeks if w.kind != "week0" and not w.history]
     last_normal = bp.v0
     peak = 0.0
@@ -1126,32 +1363,43 @@ def bike_invariants(bp: BikePlan, weeks: Sequence[pe.Week]) -> List[Dict[str, An
         p = planned_s(w)
         longs = [s for s in w.sessions if s.role == "long" and s.sport == pb.SPORT]
         lmax = max((pb.ride_seconds(s) for s in longs), default=0.0)
-        if w.history:   # a rebuilt plan's ended week: the chain goes on from it as the planner's does (its base,
+        if w.history:  # a rebuilt plan's ended week: the chain goes on from it as the planner's does (its base,
             # its long ride), not checked again
             if w.kind == "normal" and v.base > 0:
                 last_normal = v.base
                 peak = max(peak, last_normal)
-            if w.kind == "normal" and longs and (i.race_date - longs[0].date).days >= late_days \
-                    and step_counts(bp, longs[0], weeks):
+            if (
+                w.kind == "normal"
+                and longs
+                and (i.race_date - longs[0].date).days >= late_days
+                and step_counts(bp, longs[0], weeks)
+            ):
                 last_long = lmax
                 peak_long = max(peak_long, lmax)
             continue
         if max(p, v.target) > bp.ceiling + EPS_S:
-            probs["peak_ceiling"].append(f"week {w.number}: "
-                                         + pe.over_text(max(p, v.target) / 60.0, bp.ceiling / 60.0, "min"))
+            probs["peak_ceiling"].append(
+                f"week {w.number}: " + pe.over_text(max(p, v.target) / 60.0, bp.ceiling / 60.0, "min")
+            )
         if w.kind == "normal":
             allowed = min(growth_limit(bp, last_normal), bp.ceiling)
             if p > allowed + EPS_S:
                 probs["growth_cap"].append(f"week {w.number}: " + pe.over_text(p / 60.0, allowed / 60.0, "min"))
-            limit = min(long_room(bp, v.target), last_long + float(br["long_step_s"]),
-                        bp.cap) + EPS_S
+            limit = min(long_room(bp, v.target), last_long + float(br["long_step_s"]), bp.cap) + EPS_S
             if lmax > limit:
-                probs["long_cap"].append(f"week {w.number}: long ride " + pe.over_text(lmax / 60.0, limit / 60.0, "min"))
+                probs["long_cap"].append(
+                    f"week {w.number}: long ride " + pe.over_text(lmax / 60.0, limit / 60.0, "min")
+                )
             if lmax > last_long + float(br["long_step_s"]) + EPS_S:
-                probs["long_step"].append(f"week {w.number}: long ride {pb.minutes(lmax)} min > "
-                                          f"{pb.minutes(last_long)} min + {pb.minutes(float(br['long_step_s']))} min")
-            got = w.acwr_from if w.acwr_from[0] > p else (p, sum(1 for s in w.sessions if s.counts
-                                                                and s.sport == pb.SPORT))
+                probs["long_step"].append(
+                    f"week {w.number}: long ride {pb.minutes(lmax)} min > "
+                    f"{pb.minutes(last_long)} min + {pb.minutes(float(br['long_step_s']))} min"
+                )
+            got = (
+                w.acwr_from
+                if w.acwr_from[0] > p
+                else (p, sum(1 for s in w.sessions if s.counts and s.sport == pb.SPORT))
+            )
             # rule 2's credit (the calendar's share, a leftover under one easy ride): the planner's, held to what
             # the rule allows: never above the week's shortfall, nor above the calendar's share of its target and
             # one easy ride (whether a ride day was still free is the planner's to know: in a plan of several
@@ -1163,9 +1411,10 @@ def bike_invariants(bp: BikePlan, weeks: Sequence[pe.Week]) -> List[Dict[str, An
             # D-cal (1.2.0 app test 1.5): and the week's long-ride share when the calendar's long ride stands in
             cal_long = pe.calendar_stand_ins(bp.ctx.fixed, pb.SPORT, w, float(v.long_target)).long
             stand_in = min(float(v.long_target), max(0.0, left)) if cal_long is not None and not longs else 0.0
-            stand_in = max(stand_in, min(float(v.cal_credit), max(0.0, left)))   # C1: every calendar ride counts
-            credit = min(v.credit, max(0.0, v.target - got[0]),
-                         left * calendar_share(bp, w) + float(br["easy_min_s"]) + stand_in)
+            stand_in = max(stand_in, min(float(v.cal_credit), max(0.0, left)))  # C1: every calendar ride counts
+            credit = min(
+                v.credit, max(0.0, v.target - got[0]), left * calendar_share(bp, w) + float(br["easy_min_s"]) + stand_in
+            )
             base = max(week_base(v.target, got[0] + credit, got[1]), min(v.target, base_floor(bp)))
             last_normal = min(allowed, base)
             peak = max(peak, last_normal)
@@ -1173,16 +1422,17 @@ def bike_invariants(bp: BikePlan, weeks: Sequence[pe.Week]) -> List[Dict[str, An
                 last_long = lmax
                 peak_long = max(peak_long, lmax)
         else:
-            b_last[w.number] = last_normal   # v4 (step E): a B week's ride time is of the last normal week
+            b_last[w.number] = last_normal  # v4 (step E): a B week's ride time is of the last normal week
             if w.kind == "deload" and p > last_normal * float(r["deload_factor"]) + EPS_S:
-                probs["deload_depth"].append(f"week {w.number}: "
-                                             + pe.over_text(p / 60.0, last_normal * float(r["deload_factor"]) / 60.0,
-                                                            "min"))
+                probs["deload_depth"].append(
+                    f"week {w.number}: " + pe.over_text(p / 60.0, last_normal * float(r["deload_factor"]) / 60.0, "min")
+                )
             if w.kind in ("taper", "race"):
                 f = float(r["taper_factor" if w.kind == "taper" else "race_week_factor"])
                 if p > (peak or last_normal) * f + EPS_S:
-                    probs["a_taper"].append(f"week {w.number}: "
-                                            + pe.over_text(p / 60.0, (peak or last_normal) * f / 60.0, "min"))
+                    probs["a_taper"].append(
+                        f"week {w.number}: " + pe.over_text(p / 60.0, (peak or last_normal) * f / 60.0, "min")
+                    )
             ref = peak_long if peak_long > 0 else long_cap(bp, last_normal, last_long)
             if lmax > ref + EPS_S:
                 probs["long_step"].append(f"week {w.number}: long ride {pb.minutes(lmax)} min in a reduced week")
@@ -1193,10 +1443,23 @@ def bike_invariants(bp: BikePlan, weeks: Sequence[pe.Week]) -> List[Dict[str, An
     # a week's rule-2 credit (week_credit: the calendar's share, a leftover under one easy ride beside a free ride
     # day) is no shortfall, as the chain counts it (fuzz cluster B: a sprint's 39 min beside its one long ride)
     probs["growth_cap"] += pe.stalled_weeks(
-        [(w, planned_s(w) / 60.0, planned_s(w) + sw(w).credit < sw(w).target - float(br["round_s"]) * max(1, len(
-            [s for s in w.sessions if s.sport == pb.SPORT and s.counts]))) for w in real if w.kind == "normal"],
-        bp.v0 / 60.0, bp.ceiling / 60.0,
-        bp.ctx.warnings, "min", lambda w: calendar_share(bp, w) > 0 or bool(w.acwr_ops) or w.start <= bp.today)
+        [
+            (
+                w,
+                planned_s(w) / 60.0,
+                planned_s(w) + sw(w).credit
+                < sw(w).target
+                - float(br["round_s"]) * max(1, len([s for s in w.sessions if s.sport == pb.SPORT and s.counts])),
+            )
+            for w in real
+            if w.kind == "normal"
+        ],
+        bp.v0 / 60.0,
+        bp.ceiling / 60.0,
+        bp.ctx.warnings,
+        "min",
+        lambda w: calendar_share(bp, w) > 0 or bool(w.acwr_ops) or w.start <= bp.today,
+    )
     for k in ("growth_cap",):
         add(k, probs[k])
     cad: List[str] = []
@@ -1210,12 +1473,18 @@ def bike_invariants(bp: BikePlan, weeks: Sequence[pe.Week]) -> List[Dict[str, An
             cad.append(f"week {w.number}: {run} normal weeks in a row")
     add("deload_cadence", cad)
     add("deload_depth", probs["deload_depth"])
-    add("deload_lower", pe.deload_lower_problems(
-        weeks, bp.ctx, pb.SPORT, lambda x: math.fsum(pb.ride_seconds(s) for s in x.sessions if s.counts),
-        lambda x: float(sw(x).cal_credit) + float(sw(x).credit)
-        + pe.acwr_taken(x),
-        lambda x: float(pb.RULES["round_s"]) * max(1, sum(1 for s in x.sessions if s.counts)),
-        lambda v: f"{pb.minutes(v)} min"))
+    add(
+        "deload_lower",
+        pe.deload_lower_problems(
+            weeks,
+            bp.ctx,
+            pb.SPORT,
+            lambda x: math.fsum(pb.ride_seconds(s) for s in x.sessions if s.counts),
+            lambda x: float(sw(x).cal_credit) + float(sw(x).credit) + pe.acwr_taken(x),
+            lambda x: float(pb.RULES["round_s"]) * max(1, sum(1 for s in x.sessions if s.counts)),
+            lambda v: f"{pb.minutes(v)} min",
+        ),
+    )
     add("long_cap", probs["long_cap"])
     add("long_step", probs["long_step"])
     late: List[str] = []
@@ -1224,11 +1493,15 @@ def bike_invariants(bp: BikePlan, weeks: Sequence[pe.Week]) -> List[Dict[str, An
             if s.role != "long" or s.sport != pb.SPORT:
                 continue
             if (i.race_date - s.date).days < late_days:
-                ref = peak_long or max([pb.ride_seconds(x) for ww in weeks for x in ww.sessions
-                                        if x.role == "long" and x.date < s.date] + [bp.longest])
+                ref = peak_long or max(
+                    [pb.ride_seconds(x) for ww in weeks for x in ww.sessions if x.role == "long" and x.date < s.date]
+                    + [bp.longest]
+                )
                 if ref > 0 and pb.ride_seconds(s) > ref * float(br["late_long_of_peak"]) + EPS_S:
-                    late.append(f"{s.date.isoformat()}: {pb.minutes(pb.ride_seconds(s))} min within {late_days} days "
-                                f"of the race")
+                    late.append(
+                        f"{s.date.isoformat()}: {pb.minutes(pb.ride_seconds(s))} min within {late_days} days "
+                        f"of the race"
+                    )
     add("peak_long_timing", late)
     add("easy_share", probs["easy_share"])
     add("peak_ceiling", probs["peak_ceiling"])
@@ -1236,10 +1509,16 @@ def bike_invariants(bp: BikePlan, weeks: Sequence[pe.Week]) -> List[Dict[str, An
     # but still hard days a planned hard ride may not touch
     races = ("race", "b_race")
     planned_hard = {s.date for w in weeks for s in w.sessions if s.hard_or_long and s.role not in races}
-    hard_days = planned_hard | {d for w in weeks for d in w.days() if bp.event_hard(d)} \
+    hard_days = (
+        planned_hard
+        | {d for w in weeks for d in w.days() if bp.event_hard(d)}
         | {s.date for w in weeks for s in w.sessions if s.role == "b_race"}
-    pairs = [(d, d + dt.timedelta(days=1)) for d in sorted(hard_days)
-             if d + dt.timedelta(days=1) in hard_days and (d in planned_hard or d + dt.timedelta(days=1) in planned_hard)]
+    )
+    pairs = [
+        (d, d + dt.timedelta(days=1))
+        for d in sorted(hard_days)
+        if d + dt.timedelta(days=1) in hard_days and (d in planned_hard or d + dt.timedelta(days=1) in planned_hard)
+    ]
     add("no_adjacent_hard", [f"{x.isoformat()} and {y.isoformat()}" for x, y in pairs])
     bands: List[str] = []
     for w in weeks:
@@ -1257,16 +1536,26 @@ def bike_invariants(bp: BikePlan, weeks: Sequence[pe.Week]) -> List[Dict[str, An
                 if t is not None and t[0] == "power_pct" and list(t[1]) != [int(x) for x in br["power_pct"][st.band]]:
                     bands.append(f"{s.key}: {st.band} target {t[1]} is not the rule's")
     add("bands_match_roles", bands)
-    if bp.ctx.windows:   # v4 (step E): only a plan with a B race to plan around has the rule (the others' list stays)
+    if bp.ctx.windows:  # v4 (step E): only a plan with a B race to plan around has the rule (the others' list stays)
         add("b_windows", pb.b_window_problems(bp.ctx, weeks, bp.longest, b_last, EPS_S))
     add("a_taper", probs["a_taper"])
-    lq = [f"{s.date.isoformat()}: quality {(i.race_date - s.date).days} days before the race"
-          for w in weeks for s in w.sessions if s.role in pb.QUALITY_ROLES and not s.history
-          and 0 <= (i.race_date - s.date).days < int(br["last_quality_days_before_race"])]
+    lq = [
+        f"{s.date.isoformat()}: quality {(i.race_date - s.date).days} days before the race"
+        for w in weeks
+        for s in w.sessions
+        if s.role in pb.QUALITY_ROLES
+        and not s.history
+        and 0 <= (i.race_date - s.date).days < int(br["last_quality_days_before_race"])
+    ]
     add("last_quality", lq)
-    rd = [f"{s.date.isoformat()}: a ride on a rest day or blocked date" for w in weeks for s in w.sessions
-          if not s.history and s.role not in races   # a race on its day is the athlete's (fuzz cluster C)
-          and (s.date.weekday() in i.rest_days or s.date in i.blocked_dates)]
+    rd = [
+        f"{s.date.isoformat()}: a ride on a rest day or blocked date"
+        for w in weeks
+        for s in w.sessions
+        if not s.history
+        and s.role not in races  # a race on its day is the athlete's (fuzz cluster C)
+        and (s.date.weekday() in i.rest_days or s.date in i.blocked_dates)
+    ]
     add("rest_days", rd)
     per_day: Dict[Tuple[dt.date, str], int] = {}
     count: Dict[dt.date, int] = {}
@@ -1277,36 +1566,61 @@ def bike_invariants(bp: BikePlan, weeks: Sequence[pe.Week]) -> List[Dict[str, An
             count[s.date] = count.get(s.date, 0) + 1
             if s.role != "race":
                 per_day[(s.date, s.sport)] = per_day.get((s.date, s.sport), 0) + 1
-    add("one_session_per_sport_per_day",
+    add(
+        "one_session_per_sport_per_day",
         [f"{d.isoformat()}: {n} {sport} sessions" for (d, sport), n in sorted(per_day.items()) if n > 1]
-        + [f"key {k}: {n} sessions" for k, n in sorted(keys.items()) if n > 1])
+        + [f"key {k}: {n} sessions" for k, n in sorted(keys.items()) if n > 1],
+    )
     add("max_sessions_per_day", [f"{d.isoformat()}: {n} sessions" for d, n in sorted(count.items()) if n > 2])
-    slots = [f"{s.key}: {pe.a_an(s.sport)} session in the {s.key.split('-', 1)[1]} slot" for w in weeks for s in w.sessions
-             if plan_sports.sport_of_slot(s.key.split("-", 1)[1]) not in (None, s.sport)]
+    slots = [
+        f"{s.key}: {pe.a_an(s.sport)} session in the {s.key.split('-', 1)[1]} slot"
+        for w in weeks
+        for s in w.sessions
+        if plan_sports.sport_of_slot(s.key.split("-", 1)[1]) not in (None, s.sport)
+    ]
     add("slot_matches_sport", slots)
     model = bp.ctx.load
     if model is None or not model.enforced:
-        out.append({"id": "acwr_cap", "ok": True, "not_enforced": True,
-                    "detail": f"not enforced: {model.reason if model is not None else None}"})
+        out.append(
+            {
+                "id": "acwr_cap",
+                "ok": True,
+                "not_enforced": True,
+                "detail": f"not enforced: {model.reason if model is not None else None}",
+            }
+        )
     else:
         held, bad = pe.acwr_held(weeks, bp.ctx, cap_sport(bp))
         add("acwr_cap", bad)
         if held:
             out[-1]["held"] = [f"{d.isoformat()}: ratio {round(x, 2)}" for d, x, _o in held]
     # D-cal (1.2.0 app test 1.5): a long calendar ride is the week's long ride
-    add("calendar_counted", pe.calendar_counted_problems(
-        [w for w in weeks if w.kind != "week0"], (f for fs in bp.ctx.fixed.values() for f in fs),
-        lambda w, _s: float(sw(w).long_target)))
-    out.append(pe.long_said([w for w in weeks if w.kind != "week0"], bp.ctx.warnings, pb.SPORT,
-                            small=lambda w: pe.long_rule_small(w, pb.SPORT, float(pb.RULES["easy_min_s"])),
-                            exempt=lambda w: pe._long_exempt(w, bp.ctx, pb.SPORT)))
+    add(
+        "calendar_counted",
+        pe.calendar_counted_problems(
+            [w for w in weeks if w.kind != "week0"],
+            (f for fs in bp.ctx.fixed.values() for f in fs),
+            lambda w, _s: float(sw(w).long_target),
+        ),
+    )
+    out.append(
+        pe.long_said(
+            [w for w in weeks if w.kind != "week0"],
+            bp.ctx.warnings,
+            pb.SPORT,
+            small=lambda w: pe.long_rule_small(w, pb.SPORT, float(pb.RULES["easy_min_s"])),
+            exempt=lambda w: pe._long_exempt(w, bp.ctx, pb.SPORT),
+        )
+    )
     return out
 
 
 # --- feasibility -------------------------------------------------------------------------------------------------
 
-def feasibility(bp: BikePlan, n_weeks: Optional[int], peak_s: Optional[float], long_s: Optional[float]
-                ) -> Dict[str, Any]:
+
+def feasibility(
+    bp: BikePlan, n_weeks: Optional[int], peak_s: Optional[float], long_s: Optional[float]
+) -> Dict[str, Any]:
     """Checks that warn or fail, never changing the plan: enough weeks, the start, the longest planned ride and
     the peak week against the event's duration. verdict feasible | ambitious | unrealistic."""
     f = pb.RULES["feasibility"]
@@ -1318,33 +1632,47 @@ def feasibility(bp: BikePlan, n_weeks: Optional[int], peak_s: Optional[float], l
 
     if n_weeks is not None:
         check("weeks", "fail", n_weeks < int(f["min_weeks"]), n_weeks, int(f["min_weeks"]))
-    check("base_min", "warn", bp.v0_recorded < float(f["min_v0_s"]), pb.minutes(bp.v0_recorded),
-          pb.minutes(float(f["min_v0_s"])))
+    check(
+        "base_min",
+        "warn",
+        bp.v0_recorded < float(f["min_v0_s"]),
+        pb.minutes(bp.v0_recorded),
+        pb.minutes(float(f["min_v0_s"])),
+    )
     if bp.event_s is None:
         missing += ["long_ride_min", "peak_min"]
     else:
         if long_s is not None:
             need = min(float(f["min_long_of_event"]) * bp.event_s, bp.cap)
-            check("long_ride_min", "warn" if long_s > 0 else "fail", long_s < need - EPS_S, pb.minutes(long_s),
-                  pb.minutes(need))
+            check(
+                "long_ride_min",
+                "warn" if long_s > 0 else "fail",
+                long_s < need - EPS_S,
+                pb.minutes(long_s),
+                pb.minutes(need),
+            )
         if peak_s is not None:
             need = min(float(f["min_peak_of_event"]) * bp.event_s, bp.ceiling)
             # a peak held at the ceiling: each ride's 5-minute rounding is no shortfall (as week_base counts it);
             # without it a triathlon's peak a few minutes under its ride share warned (1.2.0 live test B5's check)
-            slack = (float(pb.RULES["round_s"]) * max(1, len(ride_days(bp.inputs)))
-                     if need >= bp.ceiling - EPS_S else EPS_S)
+            slack = (
+                float(pb.RULES["round_s"]) * max(1, len(ride_days(bp.inputs))) if need >= bp.ceiling - EPS_S else EPS_S
+            )
             check("peak_min", "warn", peak_s < need - slack, pb.minutes(peak_s), pb.minutes(need))
     failed = [c for c in checks if not c["ok"]]
-    verdict = ("unrealistic" if any(c["level"] == "fail" for c in failed) else "ambitious" if failed else "feasible")
-    return {"verdict": verdict, "checks": checks, "corrected_goal_s": None, "corrected_goal": None,
-            "missing": missing}
+    verdict = "unrealistic" if any(c["level"] == "fail" for c in failed) else "ambitious" if failed else "feasible"
+    return {"verdict": verdict, "checks": checks, "corrected_goal_s": None, "corrected_goal": None, "missing": missing}
 
 
 # --- the answer -------------------------------------------------------------------------------------------------
 
+
 def race_block(inputs: pe.PlanInputs, event_s: Optional[float]) -> Dict[str, Any]:
-    out: Dict[str, Any] = {"date": inputs.race_date.isoformat(), "sport": inputs.sport,
-                           "distance": inputs.race_distance}
+    out: Dict[str, Any] = {
+        "date": inputs.race_date.isoformat(),
+        "sport": inputs.sport,
+        "distance": inputs.race_distance,
+    }
     if inputs.distance_m is not None:
         out["distance_km"] = round(float(inputs.distance_m) / 1000.0, 3)
     out["goal_time"] = pe.hms(inputs.goal_time_s) if inputs.goal_time_s else None
@@ -1354,22 +1682,39 @@ def race_block(inputs: pe.PlanInputs, event_s: Optional[float]) -> Dict[str, Any
 
 def week_json(bp: BikePlan, w: pe.Week) -> Dict[str, Any]:
     if w.raw is not None:
-        return copy.deepcopy(dict(w.raw))   # a stored week: the caller may change the copy
+        return copy.deepcopy(dict(w.raw))  # a stored week: the caller may change the copy
     race_km = round(float(bp.inputs.distance_m) / 1000.0, 1) if bp.inputs.distance_m else None
     longs = [pb.ride_seconds(s) for s in w.sessions if s.role == "long" and s.sport == pb.SPORT]
-    return {"week": w.number, "start": w.start.isoformat(), "end": w.end.isoformat(), "phase": w.phase,
-            "kind": w.kind, "target_km": 0.0, "planned_km": 0.0, "long_km": None,
-            "sports": {pb.SPORT: {"target_min": pb.minutes(sw(w).target), "planned_min": pb.minutes(planned_s(w)),
-                                  "long_min": pb.minutes(max(longs)) if longs else None}},
-            "sessions": [pb.session_json(s, bp.targets, race_km) for s in w.sessions]}
+    return {
+        "week": w.number,
+        "start": w.start.isoformat(),
+        "end": w.end.isoformat(),
+        "phase": w.phase,
+        "kind": w.kind,
+        "target_km": 0.0,
+        "planned_km": 0.0,
+        "long_km": None,
+        "sports": {
+            pb.SPORT: {
+                "target_min": pb.minutes(sw(w).target),
+                "planned_min": pb.minutes(planned_s(w)),
+                "long_min": pb.minutes(max(longs)) if longs else None,
+            }
+        },
+        "sessions": [pb.session_json(s, bp.targets, race_km) for s in w.sessions],
+    }
 
 
 def summary(weeks: Sequence[pe.Week]) -> Dict[str, Optional[float]]:
     real = [w for w in weeks if w.kind != "week0"]
     longs = [pb.ride_seconds(s) for w in real for s in w.sessions if s.role == "long" and s.sport == pb.SPORT]
-    return {"peak_km": None, "peak_long_km": None, "weeks": float(len(real)),
-            "peak_min": float(pb.minutes(max((planned_s(w) for w in real), default=0.0))),
-            "peak_long_min": float(pb.minutes(max(longs))) if longs else None}
+    return {
+        "peak_km": None,
+        "peak_long_km": None,
+        "weeks": float(len(real)),
+        "peak_min": float(pb.minutes(max((planned_s(w) for w in real), default=0.0))),
+        "peak_long_min": float(pb.minutes(max(longs))) if longs else None,
+    }
 
 
 def _history(bp: BikePlan, body: Mapping[str, Any]) -> Tuple[List[pe.Week], List[pe.Session]]:
@@ -1402,9 +1747,15 @@ def _say_floor_cut(bp: BikePlan) -> None:
     """long_ride_shortened: the normal weeks whose long ride history_floor held under the longest recent ride, and
     why (1.2.0 live test B2: a long ride shortened from the rider's history is said, not silent)."""
     placed = {w.start: w for w in bp.ctx.all_weeks}
-    days = sorted(d for d in bp.floor_cut if d in placed and any(
-        s.role == "long" and s.sport == pb.SPORT and pb.ride_seconds(s) < bp.longest - EPS_S
-        for s in placed[d].sessions))
+    days = sorted(
+        d
+        for d in bp.floor_cut
+        if d in placed
+        and any(
+            s.role == "long" and s.sport == pb.SPORT and pb.ride_seconds(s) < bp.longest - EPS_S
+            for s in placed[d].sessions
+        )
+    )
     if not days:
         return
     why = set().union(*(bp.floor_cut[d] for d in days))
@@ -1413,34 +1764,56 @@ def _say_floor_cut(bp: BikePlan) -> None:
         # owner's second live test N9: "the long ride needs at most 2 x that (89 min)" beside long rides of 100 min
         # (G13) read as a cap the plan broke. The bound limits the floor (history_floor), not the long ride, which
         # still grows from its share of the week: said so, with the long rides of those weeks
-        longs = [pb.ride_seconds(s) for d in days for s in placed[d].sessions if s.role == "long"
-                 and s.sport == pb.SPORT]
+        longs = [
+            pb.ride_seconds(s) for d in days for s in placed[d].sessions if s.role == "long" and s.sport == pb.SPORT
+        ]
         lo, hi = pb.minutes(min(longs)), pb.minutes(max(longs))
         need = pb.minutes(bp.tri_need_s)
-        grows = (f"; the long ride then takes its share of the week ({lo} min)" if lo == hi else
-                 f"; the long ride then takes its share of the week ({lo}-{hi} min)")
-        parts.append(f"the {round(float(bp.inputs.distance_m or 0.0) / 1000.0, 1):g} km bike leg takes about "
-                     f"{pb.minutes(float(bp.event_s))} min, so the long ride's floor is at most "
-                     f"{float(RIDE_RULES['tri_long_ride_of_leg']):g} x that ({need} min), not your longest ride"
-                     + (grows if hi > need else ""))
+        grows = (
+            f"; the long ride then takes its share of the week ({lo} min)"
+            if lo == hi
+            else f"; the long ride then takes its share of the week ({lo}-{hi} min)"
+        )
+        parts.append(
+            f"the {round(float(bp.inputs.distance_m or 0.0) / 1000.0, 1):g} km bike leg takes about "
+            f"{pb.minutes(float(bp.event_s))} min, so the long ride's floor is at most "
+            f"{float(RIDE_RULES['tri_long_ride_of_leg']):g} x that ({need} min), not your longest ride"
+            + (grows if hi > need else "")
+        )
     if "quality" in why:
         parts.append("the week's quality ride keeps the rest of its ride time")
     if "easy" in why:
-        parts.append(f"it gives way so one {pb.minutes(float(pb.RULES['easy_min_s']))}-minute easy ride fits beside it "
-                     f"(the week's ride time past the long ride was under one easy ride)")
-    bp.ctx.warnings.append({"id": "long_ride_shortened", "dates": [d.isoformat() for d in days], "detail": (
-        f"{len(days)} week(s) plan the long ride under your longest ride of the last "
-        f"{pb.RULES['history_weeks']} weeks ({pb.minutes(bp.longest)} min): " + "; ".join(parts))})
+        parts.append(
+            f"it gives way so one {pb.minutes(float(pb.RULES['easy_min_s']))}-minute easy ride fits beside it "
+            f"(the week's ride time past the long ride was under one easy ride)"
+        )
+    bp.ctx.warnings.append(
+        {
+            "id": "long_ride_shortened",
+            "dates": [d.isoformat() for d in days],
+            "detail": (
+                f"{len(days)} week(s) plan the long ride under your longest ride of the last "
+                f"{pb.RULES['history_weeks']} weeks ({pb.minutes(bp.longest)} min): " + "; ".join(parts)
+            ),
+        }
+    )
 
 
-def bike_weeks(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any] = pe.RULES, *,
-               born: Optional[dt.date] = None, history: Optional[Mapping[str, Any]] = None,
-               layout: Optional[Any] = None) -> Tuple[BikePlan, List[pe.Week]]:
+def bike_weeks(
+    inputs: pe.PlanInputs,
+    snap: pe.Snapshot,
+    rules: Mapping[str, Any] = pe.RULES,
+    *,
+    born: Optional[dt.date] = None,
+    history: Optional[Mapping[str, Any]] = None,
+    layout: Optional[Any] = None,
+) -> Tuple[BikePlan, List[pe.Week]]:
     """The bike planner (the BikePlan and every week of the plan, placed and capped): a bike plan's weeks, or
     the rides of a multisport plan (layout: plan_multi's week layout; its ceiling cap and the combined load cap
     then apply instead of the bike's own)."""
-    anchored_history = history is not None and born is not None and pe.week1_start(min(born, snap.today)) \
-        <= pe.monday(snap.today)
+    anchored_history = (
+        history is not None and born is not None and pe.week1_start(min(born, snap.today)) <= pe.monday(snap.today)
+    )
     basis = history.get("basis") if anchored_history and isinstance(history, Mapping) else None
     bp = _start(snap, inputs, rules, basis if isinstance(basis, Mapping) else None)
     ctx = bp.ctx
@@ -1454,18 +1827,22 @@ def bike_weeks(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any
             bp.ceiling = max(bp.v0, min(bp.ceiling, float(cap)))
         long_cap_s = layout.long_cap(pb.SPORT)
         if long_cap_s is not None:
-            bp.cap = min(float(long_cap_s), float(inputs.max_long_ride_min) * 60.0) \
-                if inputs.max_long_ride_min is not None else float(long_cap_s)
-        bp.quality_room = True   # 1.2.0 live test (B2): history_floor leaves the week's quality ride its room
+            bp.cap = (
+                min(float(long_cap_s), float(inputs.max_long_ride_min) * 60.0)
+                if inputs.max_long_ride_min is not None
+                else float(long_cap_s)
+            )
+        bp.quality_room = True  # 1.2.0 live test (B2): history_floor leaves the week's quality ride its room
         if getattr(layout, "preset", None) is not None and bp.event_s:
             bp.tri_need_s = float(RIDE_RULES["tri_long_ride_of_leg"]) * float(bp.event_s)
     first = pe.week1_start(min(born, today)) if born is not None else None
     anchored = first is not None and first <= pe.monday(today)
     ctx.born = min(born, today) if born is not None else today
     # a rebuild keeps the stored plan's B races up to today (plan_preview takes only later ones), as a run plan's
-    weeks, windows, warns = pe.skeleton(pe.with_history_b_races(inputs, history, today), today, rules,
-                                        first=first if anchored else None)
-    ctx.windows = windows   # v4 (step E): the B races the rides are planned around
+    weeks, windows, warns = pe.skeleton(
+        pe.with_history_b_races(inputs, history, today), today, rules, first=first if anchored else None
+    )
+    ctx.windows = windows  # v4 (step E): the B races the rides are planned around
     ctx.warnings.extend(warns)
     assign_quality(bp, weeks)
     past: List[pe.Week] = []
@@ -1475,8 +1852,9 @@ def bike_weeks(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any
         ctx.rebuilt = True
     if anchored:
         weeks = [w for w in weeks if w.end > today]
-        ctx.opens_after = today if history is not None else max(min(born or today, today),
-                                                                pe.monday(today) - dt.timedelta(days=1))
+        ctx.opens_after = (
+            today if history is not None else max(min(born or today, today), pe.monday(today) - dt.timedelta(days=1))
+        )
     past = [w for w in past if not weeks or w.start < weeks[0].start]
     w0 = None if anchored else week0(bp)
     if carried:
@@ -1490,7 +1868,7 @@ def bike_weeks(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any
             holder.sessions = list(carried)
     all_weeks = sorted(past + ([w0] if w0 is not None else []) + weeks, key=lambda w: w.start)
     ctx.all_weeks = all_weeks
-    if history is not None and anchored:   # plan_review's accepted ride caps (assign_targets_for cuts to them)
+    if history is not None and anchored:  # plan_review's accepted ride caps (assign_targets_for cuts to them)
         caps = pso.review_caps(history, pb.SPORT)
         for w in all_weeks:
             if w.start in caps:
@@ -1501,9 +1879,14 @@ def bike_weeks(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any
     if layout is not None:
         ctx.load.enforced = False
     if ctx.load.lpm and pb.SPORT not in ctx.load.lpm and "all" in ctx.load.lpm:
-        ctx.warnings.append({"id": "load_rate_fallback", "dates": [],
-                             "detail": "no recorded ride with a Garmin training load: planned rides count at the "
-                                       "all-sport load per minute"})
+        ctx.warnings.append(
+            {
+                "id": "load_rate_fallback",
+                "dates": [],
+                "detail": "no recorded ride with a Garmin training load: planned rides count at the "
+                "all-sport load per minute",
+            }
+        )
     if w0 is not None:
         enforce_acwr(bp, w0)
     # a rebuild: the stored weeks that ended by today go first in the chain (place() only counts them; a stored
@@ -1527,11 +1910,23 @@ def bike_long_held(bp: BikePlan, weeks: Sequence[pe.Week]) -> Optional[Dict[str,
     limits: List[Tuple[Optional[float], str]] = [
         (bp.cap, f"the long ride's cap ({pb.minutes(bp.cap)} min: the event's, or max_long_ride_min)"),
         (bp.tri_need_s, f"twice the bike leg's estimated duration ({pb.minutes(bp.tri_need_s or 0.0)} min)"),
-        (bp.longest, f"your longest ride of the last {pb.RULES['history_weeks']} weeks ({pb.minutes(bp.longest)} "
-                     f"min): a long ride is never shorter than it while the week allows it")]
-    return pe.long_held([w for w in weeks if not w.history], pb.SPORT, "ride time", lambda v: f"{pb.minutes(v)} min",
-                        pb.ride_seconds, lambda w: float(sw(w).target), limits, int(pe.RULES["long_held_weeks"]),
-                        float(pb.RULES["round_s"]))
+        (
+            bp.longest,
+            f"your longest ride of the last {pb.RULES['history_weeks']} weeks ({pb.minutes(bp.longest)} "
+            f"min): a long ride is never shorter than it while the week allows it",
+        ),
+    ]
+    return pe.long_held(
+        [w for w in weeks if not w.history],
+        pb.SPORT,
+        "ride time",
+        lambda v: f"{pb.minutes(v)} min",
+        pb.ride_seconds,
+        lambda w: float(sw(w).target),
+        limits,
+        int(pe.RULES["long_held_weeks"]),
+        float(pb.RULES["round_s"]),
+    )
 
 
 def bike_answer(bp: BikePlan, all_weeks: List[pe.Week]) -> Dict[str, Any]:
@@ -1542,9 +1937,16 @@ def bike_answer(bp: BikePlan, all_weeks: List[pe.Week]) -> Dict[str, Any]:
     ride_placed = pe.placed_of(pb.SPORT, pb.ride_seconds)
     before = {w.start: ride_placed(w) for w in all_weeks} if inputs.overrides else {}
     long_before = pe.long_of(all_weeks, pb.SPORT, _ride_min) if inputs.overrides else {}
-    applied, refused = pso.apply(all_weeks, ctx, bike_ops(bp)) if inputs.overrides else ([], [])   # step E
-    pe.volume_after_passes(ctx.warnings, all_weeks, pb.SPORT, ride_placed, before,
-                           lambda w: f"{pb.minutes(ride_placed(w))} of {pb.minutes(sw(w).target)} min", 1.0)
+    applied, refused = pso.apply(all_weeks, ctx, bike_ops(bp)) if inputs.overrides else ([], [])  # step E
+    pe.volume_after_passes(
+        ctx.warnings,
+        all_weeks,
+        pb.SPORT,
+        ride_placed,
+        before,
+        lambda w: f"{pb.minutes(ride_placed(w))} of {pb.minutes(sw(w).target)} min",
+        1.0,
+    )
     pe.held_after_passes(ctx.warnings, all_weeks, pb.SPORT, _ride_min, long_before)
     held = bike_long_held(bp, all_weeks)
     if held is not None:
@@ -1563,19 +1965,34 @@ def bike_answer(bp: BikePlan, all_weeks: List[pe.Week]) -> Dict[str, Any]:
         ctx.missing.append("training_load")
     elif ctx.load is not None and not ctx.load.checks:
         ctx.missing.append("garmin_load")
-    basis_weeks: Dict[str, Dict[str, Any]] = {w.start.isoformat(): {"base_s": sw(w).base} for w in all_weeks
-                                              if w.kind == "normal" and (not w.history or sw(w).base > 0)}
-    for start, caps in pso.basis_caps(all_weeks, pb.SPORT).items():   # plan_review's caps, for the next rebuild
+    basis_weeks: Dict[str, Dict[str, Any]] = {
+        w.start.isoformat(): {"base_s": sw(w).base}
+        for w in all_weeks
+        if w.kind == "normal" and (not w.history or sw(w).base > 0)
+    }
+    for start, caps in pso.basis_caps(all_weeks, pb.SPORT).items():  # plan_review's caps, for the next rebuild
         basis_weeks.setdefault(start, {}).update(caps)
-    basis = {"born": (ctx.born or today).isoformat(), "sport": pb.SPORT, "v0_s": bp.v0, "v0_raw_s": bp.v0_recorded,
-             "longest_s": bp.longest, "ceiling_s": bp.ceiling, "biggest_s": bp.biggest, "weeks": basis_weeks}
+    basis = {
+        "born": (ctx.born or today).isoformat(),
+        "sport": pb.SPORT,
+        "v0_s": bp.v0,
+        "v0_raw_s": bp.v0_recorded,
+        "longest_s": bp.longest,
+        "ceiling_s": bp.ceiling,
+        "biggest_s": bp.biggest,
+        "weeks": basis_weeks,
+    }
     plan: Dict[str, Any] = {
-        "kind": "training_plan", "rules_version": pe.RULES_VERSION,
+        "kind": "training_plan",
+        "rules_version": pe.RULES_VERSION,
         "race": race_block(inputs, bp.event_s),
         "b_races": pe.b_races_answer(ctx.windows),
-        "start": {"bike_min0": pb.minutes(bp.v0_recorded), "longest_ride_8w_min":
-                  pb.minutes(bp.longest) if snap.longest_ride_8w_s else None,
-                  "ftp_w": snap.ftp_w, "targets": bp.targets.mode},
+        "start": {
+            "bike_min0": pb.minutes(bp.v0_recorded),
+            "longest_ride_8w_min": pb.minutes(bp.longest) if snap.longest_ride_8w_s else None,
+            "ftp_w": snap.ftp_w,
+            "targets": bp.targets.mode,
+        },
         "summary": summ,
         "weeks": week_list,
         "warnings": pe._dedupe(ctx.warnings),
@@ -1590,19 +2007,28 @@ def bike_answer(bp: BikePlan, all_weeks: List[pe.Week]) -> Dict[str, Any]:
     }
     inv = bike_invariants_built(bp, all_weeks)
     inv = [{k: v for k, v in x.items() if k != "problems"} for x in inv]
-    plan["invariants"] = {"ok": all(x["ok"] for x in inv), "failed": [x for x in inv if not x["ok"]],
-                          "checked": [x["id"] for x in inv if not x.get("not_enforced")],
-                          "not_enforced": [{"id": x["id"], "detail": x["detail"]} for x in inv
-                                           if x.get("not_enforced")],
-                          "held": [{"id": x["id"], "days": len(x["held"]),
-                                    "detail": "above the limit with nothing left to cut: " + "; ".join(x["held"][:5])}
-                                   for x in inv if x.get("held")]}
+    plan["invariants"] = {
+        "ok": all(x["ok"] for x in inv),
+        "failed": [x for x in inv if not x["ok"]],
+        "checked": [x["id"] for x in inv if not x.get("not_enforced")],
+        "not_enforced": [{"id": x["id"], "detail": x["detail"]} for x in inv if x.get("not_enforced")],
+        "held": [
+            {
+                "id": x["id"],
+                "days": len(x["held"]),
+                "detail": "above the limit with nothing left to cut: " + "; ".join(x["held"][:5]),
+            }
+            for x in inv
+            if x.get("held")
+        ],
+    }
     plan["what_if"] = []
     return plan
 
 
 # --- B races (v4, step E) ------------------------------------------------------------------------------------------
 # plan_bike holds the rules (b_long_limit_s, b_window_problems); these apply them to a BikePlan.
+
 
 def b_long_capped(bp: BikePlan, day: dt.date, long_s: float) -> float:
     """Rule 7 for the long ride on `day` (warning b_race_capped when it binds): 0 when it is too soon after a
@@ -1613,24 +2039,39 @@ def b_long_capped(bp: BikePlan, day: dt.date, long_s: float) -> float:
     limit, soon = pb.b_long_limit_s(bp.ctx, day, weeks, pb.b_ref_s(weeks, day, bp.inputs.race_date, bp.longest))
     br = bp.ctx.rules["b_race"]
     if soon is not None:
-        bp.ctx.warnings.append({"id": "b_race_capped", "dates": [day.isoformat()],
-                                "detail": f"no long ride: under {br['long_after_min_days'][soon.kind]} days after the "
-                                          f"{pe.B_KIND_TEXT.get(soon.kind, soon.kind)} B race on "
-                                          f"{soon.date.isoformat()}"})
+        bp.ctx.warnings.append(
+            {
+                "id": "b_race_capped",
+                "dates": [day.isoformat()],
+                "detail": f"no long ride: under {br['long_after_min_days'][soon.kind]} days after the "
+                f"{pe.B_KIND_TEXT.get(soon.kind, soon.kind)} B race on "
+                f"{soon.date.isoformat()}",
+            }
+        )
         return 0.0
     if limit is not None and long_s > limit + EPS_S:
         why = pb.b_long_reason_s(bp.ctx, day, weeks) or "around a B race"
         if pb.floor_s(limit) < float(pb.RULES["easy_min_s"]) - EPS_S:
             # under one easy ride the day has no long ride (fill_week places none), as rule 7's run text says;
             # "held at 30 min" stood beside the day's 45-minute easy ride (fuzz of the warning-number checker)
-            bp.ctx.warnings.append({"id": "b_race_capped", "dates": [day.isoformat()],
-                                    "detail": f"no long ride: {why}, it would be under "
-                                              f"{pb.minutes(float(pb.RULES['easy_min_s']))} min; the minutes it loses "
-                                              f"are not made up"})
+            bp.ctx.warnings.append(
+                {
+                    "id": "b_race_capped",
+                    "dates": [day.isoformat()],
+                    "detail": f"no long ride: {why}, it would be under "
+                    f"{pb.minutes(float(pb.RULES['easy_min_s']))} min; the minutes it loses "
+                    f"are not made up",
+                }
+            )
             return pb.floor_s(limit)
-        bp.ctx.warnings.append({"id": "b_race_capped", "dates": [day.isoformat()],
-                                "detail": f"the long ride is held at {pb.minutes(pb.floor_s(limit))} min, {why}; "
-                                          f"the minutes taken off are not made up"})
+        bp.ctx.warnings.append(
+            {
+                "id": "b_race_capped",
+                "dates": [day.isoformat()],
+                "detail": f"the long ride is held at {pb.minutes(pb.floor_s(limit))} min, {why}; "
+                f"the minutes taken off are not made up",
+            }
+        )
         return pb.floor_s(limit)
     return long_s
 
@@ -1641,14 +2082,23 @@ def b_easy_capped(bp: BikePlan, day: dt.date, secs: float) -> float:
     if bp.ctx.window_factor(day) is None or secs <= cap:
         return secs
     race = next((bw.race for bw in bp.ctx.windows if bw.factor(day, bp.ctx.rules) is not None), None)
-    what = (f"the {pe.B_KIND_TEXT.get(race.kind, race.kind)} B race on {race.date.isoformat()}" if race is not None
-            else "a B race")
-    bp.ctx.warnings.append({"id": "b_race_capped", "dates": [day.isoformat()],
-                            "detail": f"easy rides around {what} are at most {pb.minutes(cap)} min"})
+    what = (
+        f"the {pe.B_KIND_TEXT.get(race.kind, race.kind)} B race on {race.date.isoformat()}"
+        if race is not None
+        else "a B race"
+    )
+    bp.ctx.warnings.append(
+        {
+            "id": "b_race_capped",
+            "dates": [day.isoformat()],
+            "detail": f"easy rides around {what} are at most {pb.minutes(cap)} min",
+        }
+    )
     return cap
 
 
 # --- overrides (v4, step E: plan_sport_overrides) ------------------------------------------------------------------
+
 
 def bike_invariants_built(bp: BikePlan, weeks: List[pe.Week]) -> List[Dict[str, Any]]:
     """bike_invariants with the rules that compare weeks counted on the plan as built (a reduce-only override's
@@ -1681,31 +2131,59 @@ def bike_ops(bp: BikePlan) -> pso.SportOps:
         i = bp.inputs
         # live test B10: the ride's own day rules only; the other sports' sessions that day (a plan of several
         # sports) are the plan-wide rules', which name them (one_hard_per_day, max_sessions_per_day)
-        if (day.weekday() not in ride_days(i) or day in i.blocked_dates or bp.ctx.b_race_on(day) is not None
-                or any(f.sport == pb.SPORT and not f.own for f in bp.ctx.fixed.get(day, ()))
-                or not (bp.ctx.opens_after or bp.today) < day < i.race_date):
-            return ("not_a_ride_day", day.isoformat(),
-                    "a ride day that is not a rest day, a blocked date, a race day or a day with a fixed ride")
-        if any(x is not s and all(x is not y for y in ignore) and x.date == day and pso.mine(x, ops)
-               for x in w.sessions):
-            return ("one_session_per_sport_per_day", day.isoformat(),
-                    "one ride a day (swap {date, date_b} exchanges two days' rides)")
+        if (
+            day.weekday() not in ride_days(i)
+            or day in i.blocked_dates
+            or bp.ctx.b_race_on(day) is not None
+            or any(f.sport == pb.SPORT and not f.own for f in bp.ctx.fixed.get(day, ()))
+            or not (bp.ctx.opens_after or bp.today) < day < i.race_date
+        ):
+            return (
+                "not_a_ride_day",
+                day.isoformat(),
+                "a ride day that is not a rest day, a blocked date, a race day or a day with a fixed ride",
+            )
+        if any(
+            x is not s and all(x is not y for y in ignore) and x.date == day and pso.mine(x, ops) for x in w.sessions
+        ):
+            return (
+                "one_session_per_sport_per_day",
+                day.isoformat(),
+                "one ride a day (swap {date, date_b} exchanges two days' rides)",
+            )
         return None
 
     def reenforce(weeks: List[pe.Week]) -> None:
         for w in weeks:
             enforce_acwr(bp, w)
 
-    ops = pso.SportOps(pb.SPORT, "minutes", size, resize, easy, float(br["easy_min_s"]) / 60.0, day_ok,
-                       lambda ws: bike_invariants(bp, ws), pb.QUALITY_ROLES, reenforce=reenforce,
-                       easy_share_min=float(br["easy_share_min"]))
+    ops = pso.SportOps(
+        pb.SPORT,
+        "minutes",
+        size,
+        resize,
+        easy,
+        float(br["easy_min_s"]) / 60.0,
+        day_ok,
+        lambda ws: bike_invariants(bp, ws),
+        pb.QUALITY_ROLES,
+        reenforce=reenforce,
+        easy_share_min=float(br["easy_share_min"]),
+    )
     return ops
 
 
 # --- the bike halves of plan_multi's entries -----------------------------------------------------------------------
 
-def build_ride(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any] = pe.RULES, *,
-               born: Optional[dt.date] = None, history: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
+
+def build_ride(
+    inputs: pe.PlanInputs,
+    snap: pe.Snapshot,
+    rules: Mapping[str, Any] = pe.RULES,
+    *,
+    born: Optional[dt.date] = None,
+    history: Optional[Mapping[str, Any]] = None,
+) -> Dict[str, Any]:
     """The plan for a bike A race (build_multi's, after check_inputs)."""
     bp, all_weeks = bike_weeks(inputs, snap, rules, born=born, history=history)
     return bike_answer(bp, all_weeks)
@@ -1735,23 +2213,30 @@ def assess_ride(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, An
         first = pe.week1_start(snap.today)
         if inputs.race_date > first:
             n = (pe.monday(inputs.race_date) - first).days // 7 + 1
-    feas = feasibility(bp, n, peak * 60.0 if peak is not None else None,
-                       (long_s or 0.0) * 60.0 if peak is not None else None)
+    feas = feasibility(
+        bp, n, peak * 60.0 if peak is not None else None, (long_s or 0.0) * 60.0 if peak is not None else None
+    )
     rides = list(snap.bike_week_rides) + [0] * max(0, len(snap.bike_week_s) - len(snap.bike_week_rides))
     speed = pb.ride_speed(snap)
     return {
-        "kind": "plan_assessment", "rules_version": pe.RULES_VERSION,
+        "kind": "plan_assessment",
+        "rules_version": pe.RULES_VERSION,
         "race": race_block(inputs, bp.event_s),
         "weeks_to_race": n,
-        "per_sport": {pb.SPORT: {
-            "history": [{"minutes": pb.minutes(s), "rides": k} for s, k in zip(snap.bike_week_s, rides)],
-            "avg_min_4w": pb.minutes(bp.v0_recorded) if snap.bike_week_s else None,
-            "longest_ride_8w_min": pb.minutes(bp.longest) if snap.longest_ride_8w_s else None,
-            "ride_speed_kmh": round(speed * 3.6, 1) if speed else None,
-            "ftp_w": snap.ftp_w, "targets": bp.targets.mode,
-            "event_minutes": pb.minutes(bp.event_s) if bp.event_s else None,
-            "long_ride_cap_min": pb.minutes(bp.cap),
-            "projected_peak_min": peak, "projected_long_min": long_s}},
+        "per_sport": {
+            pb.SPORT: {
+                "history": [{"minutes": pb.minutes(s), "rides": k} for s, k in zip(snap.bike_week_s, rides)],
+                "avg_min_4w": pb.minutes(bp.v0_recorded) if snap.bike_week_s else None,
+                "longest_ride_8w_min": pb.minutes(bp.longest) if snap.longest_ride_8w_s else None,
+                "ride_speed_kmh": round(speed * 3.6, 1) if speed else None,
+                "ftp_w": snap.ftp_w,
+                "targets": bp.targets.mode,
+                "event_minutes": pb.minutes(bp.event_s) if bp.event_s else None,
+                "long_ride_cap_min": pb.minutes(bp.cap),
+                "projected_peak_min": peak,
+                "projected_long_min": long_s,
+            }
+        },
         "assumptions": bp.assumptions,
         "acwr": snap.acwr,
         "feasibility": feas,
@@ -1760,6 +2245,7 @@ def assess_ride(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, An
 
 
 # --- the plan rules on a stored plan (plan_review; plan_engine's "the plan rules on a stored plan") ----------------
+
 
 def stored_ride(s: Mapping[str, Any]) -> pe.Session:
     """A stored ride as the planner's Session: its timed steps, a quality ride's work steps at its own band (the
@@ -1772,8 +2258,14 @@ def stored_ride(s: Mapping[str, Any]) -> pe.Session:
             return role
         return str(st["target"]) if st.get("target") else None
 
-    return pe.Session(str(s.get("key")), dt.date.fromisoformat(str(s.get("date"))), role, pe.Meters(0.0),
-                      pe.stored_steps(s.get("steps"), band_of), sport=pb.SPORT)
+    return pe.Session(
+        str(s.get("key")),
+        dt.date.fromisoformat(str(s.get("date"))),
+        role,
+        pe.Meters(0.0),
+        pe.stored_steps(s.get("steps"), band_of),
+        sport=pb.SPORT,
+    )
 
 
 def stored_ride_steps(plan: Mapping[str, Any]) -> Tuple[Dict[str, Tuple[float, float]], Dict[str, float]]:
@@ -1785,8 +2277,12 @@ def stored_ride_steps(plan: Mapping[str, Any]) -> Tuple[Dict[str, Tuple[float, f
     race_day = pe.stored_race_day(plan)
     windows = pe.b_windows_of_answer(plan.get("b_races"))
     weeks = pe.stored_weeks(plan)
-    long_days = [dt.date.fromisoformat(str(s.get("date"))) for w in weeks for s in pe.stored_sessions(w, pb.SPORT)
-                 if s.get("role") == "long"]
+    long_days = [
+        dt.date.fromisoformat(str(s.get("date")))
+        for w in weeks
+        for s in pe.stored_sessions(w, pb.SPORT)
+        if s.get("role") == "long"
+    ]
     chain: List[pe.LongWeek] = []
     for w in weeks:
         longs = [stored_ride(s) for s in pe.stored_sessions(w, pb.SPORT) if s.get("role") == "long"]
@@ -1822,7 +2318,9 @@ def stored_ride_problems(plan: Mapping[str, Any]) -> Dict[str, Dict[str, str]]:
                 out["session_min"][s.date.isoformat()] = f"{s.date.isoformat()}: {pb.minutes(pb.ride_seconds(s))} min"
         hard, total = ride_hard_share(rides)
         if pe.easy_share_over(hard, total, float(br["easy_share_min"])):
-            out["easy_share"][str(w.get("start"))] = f"week of {w.get('start')}: {round(100 * (1 - hard / total))}% easy"
+            out["easy_share"][str(w.get("start"))] = (
+                f"week of {w.get('start')}: {round(100 * (1 - hard / total))}% easy"
+            )
     for start, (long, limit) in stored_ride_steps(plan)[0].items():
         out["long_step"][start] = f"week of {start}: long ride {pb.minutes(long)} min > {pb.minutes(limit)} min"
     return out

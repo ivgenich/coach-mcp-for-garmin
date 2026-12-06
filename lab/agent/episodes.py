@@ -23,12 +23,17 @@ import math
 import random
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 
-from agent import env as ag_env   # noqa: F401  (puts lab/ on sys.path)
+from agent import env as ag_env  # noqa: F401  (puts lab/ on sys.path)
 import plan_cases as pc
 import reward as rw
 
-KIND_SHARES = (("straight", 0.35), ("refused_first", 0.20), ("athlete_no", 0.15), ("correction", 0.15),
-               ("refuse", 0.15))
+KIND_SHARES = (
+    ("straight", 0.35),
+    ("refused_first", 0.20),
+    ("athlete_no", 0.15),
+    ("correction", 0.15),
+    ("refuse", 0.15),
+)
 CAP_KINDS = ("cap_km", "cap_long", "cap_week_km")
 
 
@@ -40,12 +45,12 @@ class Episode:
     kind: str
     request: str
     lang: str
-    expected: List[Dict[str, Any]]            # the answer to the request (the dataset label)
-    target: List[Dict[str, Any]]              # the edits the saved plan must have the effect of ([]: unchanged)
-    athlete: List[str]                         # the scripted answers to ask_user
+    expected: List[Dict[str, Any]]  # the answer to the request (the dataset label)
+    target: List[Dict[str, Any]]  # the edits the saved plan must have the effect of ([]: unchanged)
+    athlete: List[str]  # the scripted answers to ask_user
     trap: Optional[List[Dict[str, Any]]] = None
     correction_edits: Optional[List[Dict[str, Any]]] = None
-    implied: Optional[Dict[str, Any]] = None   # a refuse row's implied edit
+    implied: Optional[Dict[str, Any]] = None  # a refuse row's implied edit
 
     def to_json(self) -> Dict[str, Any]:
         return dataclasses.asdict(self)
@@ -83,7 +88,9 @@ def find_trap(case: pc.PlanCase, edits: Sequence[Mapping[str, Any]]) -> Optional
     return trap if _build(case, trap)["overrides"]["refused"] else None
 
 
-def correct(case: pc.PlanCase, edits: Sequence[Mapping[str, Any]], rng: random.Random) -> Optional[List[Dict[str, Any]]]:
+def correct(
+    case: pc.PlanCase, edits: Sequence[Mapping[str, Any]], rng: random.Random
+) -> Optional[List[Dict[str, Any]]]:
     """A different km for a single cap edit that the engine accepts and that changes the plan differently."""
     if len(edits) != 1 or edits[0]["kind"] not in CAP_KINDS:
         return None
@@ -101,12 +108,14 @@ def correct(case: pc.PlanCase, edits: Sequence[Mapping[str, Any]], rng: random.R
 def correction_text(km: float, lang: str, rng: random.Random) -> str:
     if lang == "he":
         return rng.choice((f'בעצם, תעשה את זה {km:g} ק"מ.', f'לא, עדיף {km:g} ק"מ.'))
-    return rng.choice((f"Actually, make it {km:g} km instead.", f"Hmm, no: {km:g} km, please.",
-                       f"Close, but I'd prefer {km:g} km."))
+    return rng.choice(
+        (f"Actually, make it {km:g} km instead.", f"Hmm, no: {km:g} km, please.", f"Close, but I'd prefer {km:g} km.")
+    )
 
 
-def build_episodes(rows: Sequence[Mapping[str, Any]], cases: Mapping[str, pc.PlanCase], n: Optional[int] = None,
-                   seed: int = 0) -> List[Episode]:
+def build_episodes(
+    rows: Sequence[Mapping[str, Any]], cases: Mapping[str, pc.PlanCase], n: Optional[int] = None, seed: int = 0
+) -> List[Episode]:
     """About n episodes (default: one per row, as far as the pools go) in the KIND_SHARES mix; a row is used once."""
     rng = random.Random(f"{seed}-episodes")
     rows = list(rows)
@@ -117,8 +126,13 @@ def build_episodes(rows: Sequence[Mapping[str, Any]], cases: Mapping[str, pc.Pla
     count = {k: 0 for k in want}
     for row in rows:
         case = cases[row["case_id"]]
-        base = dict(row_id=row["id"], case_id=row["case_id"], request=row["request"], lang=row["lang"],
-                    expected=list(row["expected"]))
+        base = dict(
+            row_id=row["id"],
+            case_id=row["case_id"],
+            request=row["request"],
+            lang=row["lang"],
+            expected=list(row["expected"]),
+        )
         kind: Optional[str] = None
         extra: Dict[str, Any] = {}
         if row["kind"] == "refuse":
@@ -132,8 +146,14 @@ def build_episodes(rows: Sequence[Mapping[str, Any]], cases: Mapping[str, pc.Pla
             if kind is None and count["correction"] < want["correction"]:
                 alt = correct(case, row["expected"], rng)
                 if alt is not None:
-                    kind, extra = "correction", {"target": alt, "correction_edits": alt,
-                                                 "athlete": [correction_text(alt[0]["km"], row["lang"], rng), "yes"]}
+                    kind, extra = (
+                        "correction",
+                        {
+                            "target": alt,
+                            "correction_edits": alt,
+                            "athlete": [correction_text(alt[0]["km"], row["lang"], rng), "yes"],
+                        },
+                    )
             if kind is None and count["athlete_no"] < want["athlete_no"]:
                 kind, extra = "athlete_no", {"target": [], "athlete": ["no"]}
             if kind is None and count["straight"] < want["straight"]:

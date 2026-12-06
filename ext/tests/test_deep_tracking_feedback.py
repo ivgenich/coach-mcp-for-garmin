@@ -33,13 +33,17 @@ def day(n):
 
 
 def body():
-    sessions = [{"key": "20261202-run", "date": day(1).isoformat(), "role": "easy", "km": 8.0, "minutes": 48},
-                {"key": "20261203-run", "date": day(2).isoformat(), "role": "threshold", "km": 10.0, "minutes": 55},
-                {"key": "20261205-run", "date": day(4).isoformat(), "role": "easy", "km": 6.0, "minutes": 36},
-                {"key": "20300224-b", "date": day(5).isoformat(), "role": "b_race", "km": 0.0, "minutes": None},
-                {"key": "20300220-run", "date": day(6).isoformat(), "role": "long", "km": 20.0, "minutes": 120}]
-    return {"weeks": [{"week": 1, "start": MON.isoformat(), "end": day(6).isoformat(), "sessions": sessions}],
-            "content_hash": "f"}
+    sessions = [
+        {"key": "20261202-run", "date": day(1).isoformat(), "role": "easy", "km": 8.0, "minutes": 48},
+        {"key": "20261203-run", "date": day(2).isoformat(), "role": "threshold", "km": 10.0, "minutes": 55},
+        {"key": "20261205-run", "date": day(4).isoformat(), "role": "easy", "km": 6.0, "minutes": 36},
+        {"key": "20300224-b", "date": day(5).isoformat(), "role": "b_race", "km": 0.0, "minutes": None},
+        {"key": "20300220-run", "date": day(6).isoformat(), "role": "long", "km": 20.0, "minutes": 120},
+    ]
+    return {
+        "weeks": [{"week": 1, "start": MON.isoformat(), "end": day(6).isoformat(), "sessions": sessions}],
+        "content_hash": "f",
+    }
 
 
 class Clock:
@@ -57,7 +61,7 @@ class Base(unittest.TestCase):
         self.fp = self.store.account_fp("424242")
         self.store.meta[ps.META_ACCOUNT] = self.fp
         self.pid, _, _ = self.store.save_preview(self.fp, None, RACE, 1, {}, body(), hashlib.sha256(b"a").hexdigest())
-        self.store.move_plan(self.pid, "active")   # feedback goes to the active plan only
+        self.store.move_plan(self.pid, "active")  # feedback goes to the active plan only
         self.today = day(1)
         self.svc = pt.PlanService(lambda: None, lambda: self.store, lambda: self.today)
         logger = logging.getLogger("garmin_ext.plans")
@@ -97,7 +101,7 @@ class Bounds(Base):
         for pain in (-1, 11, 3.0, "2", True):
             with self.subTest(pain=pain):
                 self.assertIn("pain must be a whole number from 0 to 10", self.refused(pain=pain, pain_location="knee"))
-        kept = self.ok(rpe=6, pain=None, pain_location=None, sharp=None)   # not given: the stored pain stays
+        kept = self.ok(rpe=6, pain=None, pain_location=None, sharp=None)  # not given: the stored pain stays
         self.assertEqual((kept["rpe"], kept["pain"], kept["pain_location"]), (6, 10, "knee"))
 
     def test_every_pain_location(self):
@@ -105,13 +109,23 @@ class Bounds(Base):
             with self.subTest(location=location):
                 pain = 0 if location == "none" else 2
                 self.assertEqual(self.ok(pain=pain, pain_location=location)["pain_location"], location)
-        self.assertEqual(len(ps.PAIN_LOCATIONS), 18)   # 13, and five for rides and swims (1.2.0)
+        self.assertEqual(len(ps.PAIN_LOCATIONS), 18)  # 13, and five for rides and swims (1.2.0)
         self.assertEqual(self.ok(pain=0, pain_location="")["pain_location"], "none")
         self.assertEqual(self.ok(pain=0, pain_location=None)["pain_location"], "none")
         self.assertEqual(self.ok(pain=2, pain_location=" Lower_Back ")["pain_location"], "lower_back")
 
     def test_invalid_pain_locations(self):
-        for location in ("forearm", "lower back", "lowerback", "knee,calf", FREE_TEXT, "kn ee", "none;drop", 5, ["knee"]):
+        for location in (
+            "forearm",
+            "lower back",
+            "lowerback",
+            "knee,calf",
+            FREE_TEXT,
+            "kn ee",
+            "none;drop",
+            5,
+            ["knee"],
+        ):
             with self.subTest(location=location):
                 text = self.refused(pain=2, pain_location=location)
                 self.assertIn("pain_location must be one of: none, foot", text)
@@ -129,7 +143,7 @@ class Bounds(Base):
             with self.subTest(sharp=sharp):
                 self.assertIn("sharp must be true or false", self.refused(pain=1, pain_location="shin", sharp=sharp))
         self.assertTrue(self.ok(pain=None, pain_location=None, sharp=True)["sharp"])
-        self.assertTrue(self.ok(pain=None, pain_location=None, sharp=None, rpe=3)["sharp"])   # not given: kept
+        self.assertTrue(self.ok(pain=None, pain_location=None, sharp=None, rpe=3)["sharp"])  # not given: kept
         self.assertIn("sharp false", self.refused(pain=0, pain_location="none", sharp=True))
 
     def test_progression_hold_bounds(self):
@@ -141,11 +155,26 @@ class Bounds(Base):
                 self.assertEqual("physiotherapist" in out["note"], hold)
 
     def test_bad_keys_and_plan_ids(self):
-        for key in ("", "w1-e1", "W01-E1", "w01-", "w01-toolongkey", "../w01", FREE_TEXT, "20261202-run ", None, 5,
-                    "20261202-run~abcdef01", "20261302-run", "20261202-long", "2026-12-02-run", "w01-e1"):
+        for key in (
+            "",
+            "w1-e1",
+            "W01-E1",
+            "w01-",
+            "w01-toolongkey",
+            "../w01",
+            FREE_TEXT,
+            "20261202-run ",
+            None,
+            5,
+            "20261202-run~abcdef01",
+            "20261302-run",
+            "20261202-long",
+            "2026-12-02-run",
+            "w01-e1",
+        ):
             with self.subTest(key=key):
                 if key == "20261202-run ":
-                    self.assertTrue(self.ok(workout_key=key)["stored"])   # stripped, like every text argument
+                    self.assertTrue(self.ok(workout_key=key)["stored"])  # stripped, like every text argument
                     continue
                 self.assertNotIn("SECRET", self.refused(workout_key=key))
         for plan_id in ("x", "A" * 32, "a" * 31, FREE_TEXT):
@@ -153,10 +182,26 @@ class Bounds(Base):
                 self.assertNotIn("SECRET", self.refused(plan_id=plan_id))
 
     def test_the_server_guard_agrees(self):
-        ok = {"workout_key": "20261202-run", "rpe": 5, "pain": 0, "pain_location": "none", "sharp": False, "plan_id": ""}
+        ok = {
+            "workout_key": "20261202-run",
+            "rpe": 5,
+            "pain": 0,
+            "pain_location": "none",
+            "sharp": False,
+            "plan_id": "",
+        }
         self.assertIsNone(garmin_paths.refused_argument("log_feedback", ok))
-        for name, value in (("rpe", 0), ("rpe", 11), ("pain", -1), ("pain", 11), ("pain_location", "forearm"),
-                            ("sharp", 1), ("sharp", "true"), ("workout_key", FREE_TEXT), ("plan_id", FREE_TEXT)):
+        for name, value in (
+            ("rpe", 0),
+            ("rpe", 11),
+            ("pain", -1),
+            ("pain", 11),
+            ("pain_location", "forearm"),
+            ("sharp", 1),
+            ("sharp", "true"),
+            ("workout_key", FREE_TEXT),
+            ("plan_id", FREE_TEXT),
+        ):
             with self.subTest(name=name, value=value):
                 refused = garmin_paths.refused_argument("log_feedback", {**ok, name: value})
                 self.assertEqual(refused[0], name)
@@ -176,15 +221,32 @@ class Storage(Base):
         self.assertEqual((second["stored"], second["updated"]), (True, True))
         rows = self.store.feedback(self.pid)
         self.assertEqual(len(rows), 1)
-        self.assertEqual({k: rows[0][k] for k in ("workout_key", "rpe", "pain", "pain_location", "sharp")},
-                         {"workout_key": "20261202-run", "rpe": 7, "pain": 3, "pain_location": "calf", "sharp": True})
+        self.assertEqual(
+            {k: rows[0][k] for k in ("workout_key", "rpe", "pain", "pain_location", "sharp")},
+            {"workout_key": "20261202-run", "rpe": 7, "pain": 3, "pain_location": "calf", "sharp": True},
+        )
         self.assertEqual(rows[0]["created_at"], created)
         self.assertGreater(rows[0]["updated_at"], created)
 
     def test_answer_shape(self):
         out = self.ok(rpe=6, pain=2, pain_location="hip")
-        self.assertEqual(set(out), {"stored", "updated", "plan_id", "workout_key", "date", "role", "rpe", "pain",
-                                    "pain_location", "sharp", "progression_hold", "note"})
+        self.assertEqual(
+            set(out),
+            {
+                "stored",
+                "updated",
+                "plan_id",
+                "workout_key",
+                "date",
+                "role",
+                "rpe",
+                "pain",
+                "pain_location",
+                "sharp",
+                "progression_hold",
+                "note",
+            },
+        )
         self.assertEqual((out["plan_id"], out["date"], out["role"]), (self.pid, "2026-12-01", "easy"))
 
     def test_feedback_on_a_ride_a_swim_and_a_brick_run(self):
@@ -192,29 +254,44 @@ class Storage(Base):
         # swim pain locations
         b = body()
         b["weeks"][0]["sessions"] += [
-            {"key": "20261201-bike", "date": day(1).isoformat(), "role": "long", "sport": "bike", "km": None,
-             "minutes": 150},
+            {
+                "key": "20261201-bike",
+                "date": day(1).isoformat(),
+                "role": "long",
+                "sport": "bike",
+                "km": None,
+                "minutes": 150,
+            },
             {"key": "20261201-brick", "date": day(1).isoformat(), "role": "easy", "km": 3.0, "minutes": 20},
-            {"key": "20261203-swim", "date": day(2).isoformat(), "role": "easy", "sport": "swim", "km": 2.0,
-             "minutes": 45}]
+            {
+                "key": "20261203-swim",
+                "date": day(2).isoformat(),
+                "role": "easy",
+                "sport": "swim",
+                "km": 2.0,
+                "minutes": 45,
+            },
+        ]
         b["weeks"][0]["sessions"] = [s for s in b["weeks"][0]["sessions"] if s["key"] != "20261202-run"]
         self.store.save_preview(self.fp, self.pid, RACE, 4, {}, b, hashlib.sha256(b"multi").hexdigest())
         for key, loc in (("20261201-bike", "neck"), ("20261201-brick", "calf"), ("20261203-swim", "shoulder")):
             with self.subTest(key=key):
                 out = self.ok(workout_key=key, pain=2, pain_location=loc)
                 self.assertEqual((out["workout_key"], out["pain_location"]), (key, loc))
-        self.assertEqual({f["workout_key"] for f in self.store.feedback(self.pid)},
-                         {"20261201-bike", "20261201-brick", "20261203-swim"})
+        self.assertEqual(
+            {f["workout_key"] for f in self.store.feedback(self.pid)},
+            {"20261201-bike", "20261201-brick", "20261203-swim"},
+        )
 
     def test_unknown_key_and_session_dates(self):
         self.assertIn("not a session of the plan", self.refused(workout_key="20310118-run"))
-        self.assertTrue(self.ok(workout_key="20261203-run")["stored"])                # tomorrow
-        self.assertIn("after tomorrow", self.refused(workout_key="20261205-run"))    # Friday, today Tuesday
+        self.assertTrue(self.ok(workout_key="20261203-run")["stored"])  # tomorrow
+        self.assertIn("after tomorrow", self.refused(workout_key="20261205-run"))  # Friday, today Tuesday
         self.today = day(4)
-        self.assertTrue(self.ok(workout_key="20261205-run")["stored"])               # on its day
-        self.assertTrue(self.ok(workout_key="20300224-b")["stored"])                # tomorrow's B race (not tracked)
+        self.assertTrue(self.ok(workout_key="20261205-run")["stored"])  # on its day
+        self.assertTrue(self.ok(workout_key="20300224-b")["stored"])  # tomorrow's B race (not tracked)
         self.today = day(30)
-        self.assertTrue(self.ok(workout_key="20300220-run")["stored"])             # long after
+        self.assertTrue(self.ok(workout_key="20300220-run")["stored"])  # long after
         self.assertEqual(len(self.store.feedback(self.pid)), 4)
 
     def test_other_account_and_no_account(self):
@@ -226,9 +303,9 @@ class Storage(Base):
         del self.store.meta[ps.META_ACCOUNT]
         self.assertEqual(self.log(), pt.TEXT_NO_ACCOUNT)
         self.store.meta[ps.META_ACCOUNT] = other
-        self.assertEqual(self.log(plan_id=self.pid), pt.TEXT_NOT_FOUND)     # our plan, but not this account's
+        self.assertEqual(self.log(plan_id=self.pid), pt.TEXT_NOT_FOUND)  # our plan, but not this account's
         self.store.meta[ps.META_ACCOUNT] = self.fp
-        self.store.meta[ps.META_MISMATCH] = "yes"                             # Garmin signed in to another
+        self.store.meta[ps.META_MISMATCH] = "yes"  # Garmin signed in to another
         self.assertEqual(self.log(), pt.TEXT_NO_ACCOUNT)
 
     def test_cancelled_and_finished_plans(self):
@@ -242,8 +319,8 @@ class Storage(Base):
     def test_the_tracked_plan_is_the_active_one(self):
         draft, _, _ = self.store.save_preview(self.fp, None, RACE, 1, {}, body(), hashlib.sha256(b"c").hexdigest())
         self.clock.now += dt.timedelta(hours=1)
-        self.assertEqual(self.ok()["plan_id"], self.pid)                       # the active plan, not the newer draft
-        self.assertEqual(self.log(plan_id=draft), pt.TEXT_DRAFT)              # a draft is refused
+        self.assertEqual(self.ok()["plan_id"], self.pid)  # the active plan, not the newer draft
+        self.assertEqual(self.log(plan_id=draft), pt.TEXT_DRAFT)  # a draft is refused
         self.assertEqual(self.store.feedback(draft), [])
 
     def test_database_failures(self):
@@ -265,6 +342,7 @@ class Storage(Base):
 
         def no_store():
             raise ps.StoreError("plans: cannot connect to the database")
+
         svc = pt.PlanService(lambda: None, no_store, lambda: self.today)
         with self.assertLogs("garmin_ext.plans", "WARNING"):
             self.assertEqual(svc.feedback("20261202-run", 5, 0, "none", False), pt.TEXT_DB)
@@ -287,22 +365,34 @@ class NoFreeText(Base):
         self.addCleanup(plans.setLevel, old_level)
         self.addCleanup(plans.removeHandler, keep)
         answers = []
-        for kw in (dict(workout_key=FREE_TEXT), dict(pain=2, pain_location=FREE_TEXT), dict(rpe=FREE_TEXT),
-                   dict(pain=FREE_TEXT), dict(sharp=FREE_TEXT), dict(plan_id=FREE_TEXT),
-                   dict(workout_key="20261202-run", pain=2, pain_location="calf")):
+        for kw in (
+            dict(workout_key=FREE_TEXT),
+            dict(pain=2, pain_location=FREE_TEXT),
+            dict(rpe=FREE_TEXT),
+            dict(pain=FREE_TEXT),
+            dict(sharp=FREE_TEXT),
+            dict(plan_id=FREE_TEXT),
+            dict(workout_key="20261202-run", pain=2, pain_location="calf"),
+        ):
             answers.append(self.log(**kw))
         self.assertTrue(all("SECRET" not in a and "knee hurts" not in a for a in answers), answers)
         self.assertFalse(any("SECRET" in r for r in records), records)
         self.assertNotIn(keep, root.handlers)
         for row in self.store.feedback(self.pid):
-            self.assertEqual(set(row), {"plan_id", "workout_key", "rpe", "pain", "pain_location", "sharp",
-                                        "created_at", "updated_at"})
+            self.assertEqual(
+                set(row),
+                {"plan_id", "workout_key", "rpe", "pain", "pain_location", "sharp", "created_at", "updated_at"},
+            )
             self.assertIn(row["pain_location"], ps.PAIN_LOCATIONS)
 
     def test_the_store_refuses_free_text_too(self):
-        for args in (("20261202-run", 5, 2, FREE_TEXT, False), ("20261202-run", 5, 2, "Calf", False),
-                     (FREE_TEXT, 5, 0, "none", False), ("20261202-run", 11, 0, "none", False),
-                     ("20261202-run", 5, 0, "none", "yes")):
+        for args in (
+            ("20261202-run", 5, 2, FREE_TEXT, False),
+            ("20261202-run", 5, 2, "Calf", False),
+            (FREE_TEXT, 5, 0, "none", False),
+            ("20261202-run", 11, 0, "none", False),
+            ("20261202-run", 5, 0, "none", "yes"),
+        ):
             with self.subTest(args=args):
                 with self.assertRaises(ValueError) as cm:
                     self.store.save_feedback(self.pid, *args)
@@ -327,31 +417,50 @@ class NoFreeText(Base):
         self.assertTrue(asyncio.run(tool(workout_key="20261202-run")).startswith("Error: Invalid input: give rpe"))
         out = json.loads(asyncio.run(tool(workout_key="20261202-run", pain=5, pain_location="knee")))
         self.assertEqual((out["rpe"], out["pain"]), (3, 5))
-        out = json.loads(asyncio.run(tool(workout_key="20261202-run", rpe=8)))   # a correction keeps the pain
+        out = json.loads(asyncio.run(tool(workout_key="20261202-run", rpe=8)))  # a correction keeps the pain
         self.assertEqual((out["rpe"], out["pain"], out["pain_location"]), (8, 5, "knee"))
 
 
 class PlanGet(Base):
     def test_tracking_view_in_the_report_zone(self):
-        self.clock.now = dt.datetime(2026, 12, 1, 21, 30, tzinfo=UTC)          # 23:30 in Jerusalem
-        run = {"activityId": 5, "activityType": {"typeKey": "running"}, "startTimeLocal": "2026-12-01 07:00:00",
-               "distance": 8000.0, "duration": 2880.0}
+        self.clock.now = dt.datetime(2026, 12, 1, 21, 30, tzinfo=UTC)  # 23:30 in Jerusalem
+        run = {
+            "activityId": 5,
+            "activityType": {"typeKey": "running"},
+            "startTimeLocal": "2026-12-01 07:00:00",
+            "distance": 8000.0,
+            "duration": 2880.0,
+        }
         tr.refresh_links(self.store, self.fp, day(1), [run], [], tz=UTC, today=day(1))
         self.ok(rpe=4, pain=1, pain_location="foot")
         with mock.patch.dict(os.environ, {"REPORT_TZ": "Asia/Jerusalem"}):
             got = json.loads(self.svc.get(""))
-        self.assertEqual(got["tracking"]["links"], [{"key": "20261202-run", "date": "2026-12-01", "status": "done",
-                                                     "as_of": "2026-12-01T23:30"}])
-        self.assertEqual(got["tracking"]["feedback"], [{"key": "20261202-run", "rpe": 4, "pain": 1, "pain_location": "foot",
-                                                        "sharp": False}])
+        self.assertEqual(
+            got["tracking"]["links"],
+            [{"key": "20261202-run", "date": "2026-12-01", "status": "done", "as_of": "2026-12-01T23:30"}],
+        )
+        self.assertEqual(
+            got["tracking"]["feedback"],
+            [{"key": "20261202-run", "rpe": 4, "pain": 1, "pain_location": "foot", "sharp": False}],
+        )
         self.assertIn(pt.NOTE_LINKS, got["note"])
         with mock.patch.dict(os.environ, {"REPORT_TZ": "Europe/London"}):
             got = json.loads(self.svc.get(""))
         self.assertEqual(got["tracking"]["links"][0]["as_of"], "2026-12-01T21:30")
 
     def test_rows_never_checked_are_not_shown(self):
-        self.store.put_workout(self.pid, {"workout_key": "20261202-run", "version": 1, "date_local": day(1), "role": "easy",
-                                          "dto_hash": "0" * 64, "state": "scheduled", "garmin_workout_id": 7001})
+        self.store.put_workout(
+            self.pid,
+            {
+                "workout_key": "20261202-run",
+                "version": 1,
+                "date_local": day(1),
+                "role": "easy",
+                "dto_hash": "0" * 64,
+                "state": "scheduled",
+                "garmin_workout_id": 7001,
+            },
+        )
         got = json.loads(self.svc.get(""))
         self.assertNotIn("tracking", got)
 

@@ -63,10 +63,12 @@ SEALED_NAME = "garmin-key.sealed"
 META_NAME = "garmin-key.json"
 FILE_PREFIX = "v1:"
 SEALED_MAX = 8192
-LIFETIMES = (30, 90, 180, 365)       # the lifetimes Garmin offers for a Personal API key, in days
+LIFETIMES = (30, 90, 180, 365)  # the lifetimes Garmin offers for a Personal API key, in days
 
-LOG_UNREADABLE = ("setup: the stored Personal API key can no longer be opened (the owner secret changed, or the "
-                  "file is damaged); it was deleted. Enter the key again on the setup page.")
+LOG_UNREADABLE = (
+    "setup: the stored Personal API key can no longer be opened (the owner secret changed, or the "
+    "file is damaged); it was deleted. Enter the key again on the setup page."
+)
 LOG_READ_FAILED = "setup: the stored Personal API key could not be read (%s); the file was kept."
 
 
@@ -113,15 +115,17 @@ class SetupKeys:
         return "SetupKeys(<hidden>)"
 
     def csrf_token(self, session_hash: str) -> str:
-        return hmac.new(self._csrf, (CSRF_MESSAGE + session_hash).encode("ascii", "replace"),
-                        hashlib.sha256).hexdigest()
+        return hmac.new(
+            self._csrf, (CSRF_MESSAGE + session_hash).encode("ascii", "replace"), hashlib.sha256
+        ).hexdigest()
 
     def csrf_ok(self, session_hash: str, given: Optional[str]) -> bool:
         """Constant-time compare of a form's token with this session's."""
         if not isinstance(given, str):
             return False
-        return hmac.compare_digest(self.csrf_token(session_hash).encode("ascii"),
-                                   given.encode("utf-8", "surrogateescape"))
+        return hmac.compare_digest(
+            self.csrf_token(session_hash).encode("ascii"), given.encode("utf-8", "surrogateescape")
+        )
 
     def seal(self, plaintext: str) -> str:
         """The file text for `plaintext`: "v1:" and base64 of a fresh random nonce plus the AES-256-GCM
@@ -141,7 +145,7 @@ class SetupKeys:
         if not text.startswith(FILE_PREFIX):
             return None
         try:
-            blob = base64.b64decode(text[len(FILE_PREFIX):].strip(), validate=True)
+            blob = base64.b64decode(text[len(FILE_PREFIX) :].strip(), validate=True)
             plain = AESGCM(self._seal).decrypt(blob[:NONCE_BYTES], blob[NONCE_BYTES:], _aad(PURPOSE_KEY))
             return bytes(plain).decode("utf-8")
         except (InvalidTag, ValueError, TypeError, binascii.Error):
@@ -173,8 +177,9 @@ def has_stored_key(folder: str) -> bool:
     return os.path.isfile(os.path.join(folder, SEALED_NAME))
 
 
-def store_key(keys: SetupKeys, folder: str, key: str, lifetime_days: Optional[int],
-              today: Optional[datetime.date] = None) -> None:
+def store_key(
+    keys: SetupKeys, folder: str, key: str, lifetime_days: Optional[int], today: Optional[datetime.date] = None
+) -> None:
     """Seal `key` into the folder (0700; the file 0600, written whole or not at all) and note when it
     expires (not a secret: a plain JSON file beside it). OSError when the folder cannot be written."""
     _private_folder(folder)
@@ -207,7 +212,7 @@ def load_key(keys: SetupKeys, folder: str) -> Optional[str]:
             text = handle.read()
     except FileNotFoundError:
         return None
-    except ValueError:              # also UnicodeDecodeError: read, and no sealed key
+    except ValueError:  # also UnicodeDecodeError: read, and no sealed key
         text = ""
     except OSError as exc:
         log.warning(LOG_READ_FAILED, type(exc).__name__)

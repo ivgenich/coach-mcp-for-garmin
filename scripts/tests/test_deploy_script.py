@@ -201,10 +201,31 @@ def fake_key():
 
 def sandbox_git(root, *args):
     """git in the sandbox, with no user or system config (the sandbox's HOME is its own)."""
-    env = {"PATH": "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin", "HOME": root, "GIT_CONFIG_NOSYSTEM": "1",
-           "GIT_CONFIG_GLOBAL": os.devnull, "LC_ALL": "C"}
-    subprocess.run([GIT, "-C", root, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
-                    "-c", "commit.gpgsign=false", *args], env=env, check=True, capture_output=True, timeout=60)
+    env = {
+        "PATH": "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin",
+        "HOME": root,
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_CONFIG_GLOBAL": os.devnull,
+        "LC_ALL": "C",
+    }
+    subprocess.run(
+        [
+            GIT,
+            "-C",
+            root,
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.invalid",
+            "-c",
+            "commit.gpgsign=false",
+            *args,
+        ],
+        env=env,
+        check=True,
+        capture_output=True,
+        timeout=60,
+    )
 
 
 class _Sandbox:
@@ -248,19 +269,25 @@ class _Sandbox:
 
     def _start(self, extra):
         """The project and the folder link the fake CLI starts from (see FAKE_RAILWAY)."""
+
         def on(name):
             return bool(extra.get(name))
+
         here = os.path.realpath(self.root)
         name = extra.get("FAKE_LINKED_NAME") or extra.get("DEPLOY_SERVICE") or SERVICE
         services = [] if on("FAKE_NO_SERVICE") else [{"id": "s1", "name": name}]
         if extra.get("FAKE_LINKED_NAME") and extra.get("DEPLOY_SERVICE"):
             services.append({"id": "s2", "name": extra["DEPLOY_SERVICE"]})
         services.append({"id": "s9", "name": "other-app"})
-        volumes = [] if on("FAKE_NO_VOLUME") else [["other-app", "/data"]] if on("FAKE_OTHER_VOLUME") else [[name, "/data"]]
+        volumes = (
+            [] if on("FAKE_NO_VOLUME") else [["other-app", "/data"]] if on("FAKE_OTHER_VOLUME") else [[name, "/data"]]
+        )
         hc = ["other-app"] if on("FAKE_HC_OTHER") else [name] if on("FAKE_HC") else []
         state = {"project": {"id": "p1", "name": "test-project"}, "services": services, "volumes": volumes, "hc": hc}
-        conf = {"projects": {here: {"projectPath": here, "project": "p1", "service": "s1"}},
-                "user": {"token": "not-a-real-token"}}
+        conf = {
+            "projects": {here: {"projectPath": here, "project": "p1", "service": "s1"}},
+            "user": {"token": "not-a-real-token"},
+        }
         if on("FAKE_LINK_PARENT"):
             parent = os.path.dirname(here)
             conf["projects"] = {parent: dict(conf["projects"][here], projectPath=parent)}
@@ -306,8 +333,9 @@ def run(vars_text, extra, args=(), prepare=None, git=True, script=None, stdout_o
         if prepare is not None:
             prepare(box.root)
         path = box.script if script is None else script(box.root)
-        p = subprocess.run([BASH, path, *args], env=box.env, stdin=subprocess.DEVNULL,
-                           capture_output=True, text=True, timeout=60)
+        p = subprocess.run(
+            [BASH, path, *args], env=box.env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60
+        )
         return p.returncode, p.stdout if stdout_only else p.stdout + p.stderr, box.log()
     finally:
         box.close()
@@ -322,8 +350,15 @@ def run_pty(vars_text, extra, typed=None, args=(), answers=()):
     box = _Sandbox(vars_text, extra)
     master, slave = pty.openpty()
     try:
-        proc = subprocess.Popen([BASH, box.script, *args], env=box.env, stdin=slave, stdout=slave,
-                                stderr=slave, close_fds=True, start_new_session=True)
+        proc = subprocess.Popen(
+            [BASH, box.script, *args],
+            env=box.env,
+            stdin=slave,
+            stdout=slave,
+            stderr=slave,
+            close_fds=True,
+            start_new_session=True,
+        )
         os.close(slave)
         slave = None
         out = b""
@@ -367,8 +402,13 @@ class DeployScriptFakeRailway(unittest.TestCase):
     def setUp(self):
         self.secret_line = "OWNER_SECRET=" + fake_secret() + "\n"
         self.old_key = fake_key()
-        self.existing_key = ("GARMIN_AUTH=key\nREPORT_TZ=Europe/London\n" + self.secret_line
-                             + "GARMIN_PERSONAL_API_KEY=" + self.old_key + "\n")
+        self.existing_key = (
+            "GARMIN_AUTH=key\nREPORT_TZ=Europe/London\n"
+            + self.secret_line
+            + "GARMIN_PERSONAL_API_KEY="
+            + self.old_key
+            + "\n"
+        )
         self.existing_full = "GARMIN_AUTH=full\nREPORT_TZ=Europe/London\n" + self.secret_line
 
     def check(self, cond, out, log):
@@ -385,11 +425,19 @@ class DeployScriptFakeRailway(unittest.TestCase):
 
     def test_03_full_first_deploy(self):
         rc, out, log = run("", {"GARMIN_AUTH": "full", **TZ})
-        self.check(rc == 0 and "variable set --skip-deploys GARMIN_AUTH=full" in log
-                   and "variable set OWNER_SECRET --stdin" in log and "GARMIN_PERSONAL_API_KEY" not in log
-                   and "deploy.healthcheckPath /healthz" in log and "up --ci" in log
-                   and "garmin-mcp-auth --token-path /data/tokens" in out and "GARMINTOKENS=" not in log
-                   and "GARMIN_MCP_STATELESS_HTTP" not in log, out, log)
+        self.check(
+            rc == 0
+            and "variable set --skip-deploys GARMIN_AUTH=full" in log
+            and "variable set OWNER_SECRET --stdin" in log
+            and "GARMIN_PERSONAL_API_KEY" not in log
+            and "deploy.healthcheckPath /healthz" in log
+            and "up --ci" in log
+            and "garmin-mcp-auth --token-path /data/tokens" in out
+            and "GARMINTOKENS=" not in log
+            and "GARMIN_MCP_STATELESS_HTTP" not in log,
+            out,
+            log,
+        )
         # 3b: the health check step comes before the build.
         self.check(log.find("deploy.healthcheckPath") < log.find("up --ci"), out, log)
         self.check("Set to /healthz." in out and "Could not set it" not in out, out, log)
@@ -397,8 +445,15 @@ class DeployScriptFakeRailway(unittest.TestCase):
     def test_03c_health_check_edit_that_applies_nothing_is_not_reported_as_set(self):
         # Railway CLI 5.70 without a terminal: "No changes to apply", exit 0.
         rc, out, log = run("", {"GARMIN_AUTH": "full", **TZ, "FAKE_EDIT_NOOP": "1"})
-        self.check(rc == 0 and "deploy.healthcheckPath /healthz" in log and "Set to /healthz." not in out
-                   and "Healthcheck Path: /healthz" in out and "up --ci" in log, out, log)
+        self.check(
+            rc == 0
+            and "deploy.healthcheckPath /healthz" in log
+            and "Set to /healthz." not in out
+            and "Healthcheck Path: /healthz" in out
+            and "up --ci" in log,
+            out,
+            log,
+        )
 
     def test_04_key_mode_without_terminal_stops(self):
         rc, out, log = run("", {"GARMIN_AUTH": "key", **TZ})
@@ -408,9 +463,16 @@ class DeployScriptFakeRailway(unittest.TestCase):
     def test_05_key_mode_first_deploy_in_terminal(self):
         key = fake_key()
         rc, out, log = run_pty("", {"GARMIN_AUTH": "key", **TZ}, key)
-        self.check(rc == 0 and f"GARMIN_PERSONAL_API_KEY --stdin sha={sha12(key)} len={len(key)}" in log
-                   and key not in out and key not in log and "key mode needs no Garmin login" in out
-                   and "garmin-mcp-auth" not in out, out, log)
+        self.check(
+            rc == 0
+            and f"GARMIN_PERSONAL_API_KEY --stdin sha={sha12(key)} len={len(key)}" in log
+            and key not in out
+            and key not in log
+            and "key mode needs no Garmin login" in out
+            and "garmin-mcp-auth" not in out,
+            out,
+            log,
+        )
 
     @unittest.skipUnless(HAVE_PTY, "needs a pty (Linux or macOS)")
     def test_06_key_with_inner_space_refused(self):
@@ -423,24 +485,43 @@ class DeployScriptFakeRailway(unittest.TestCase):
         for short in ("v", "x" * 19):
             with self.subTest(len(short)):
                 rc, out, log = run_pty("", {"GARMIN_AUTH": "key", **TZ}, short)
-                self.check(rc == 1 and f"too short ({len(short)} characters" in out and "Nothing was deployed" in out
-                           and "variable set" not in log and "railway up" not in log, out, log)
+                self.check(
+                    rc == 1
+                    and f"too short ({len(short)} characters" in out
+                    and "Nothing was deployed" in out
+                    and "variable set" not in log
+                    and "railway up" not in log,
+                    out,
+                    log,
+                )
         key = "x" * 20
         rc, out, log = run_pty("", {"GARMIN_AUTH": "key", **TZ}, key)
         self.check(rc == 0 and f"GARMIN_PERSONAL_API_KEY --stdin sha={sha12(key)} len=20" in log, out, log)
 
     def test_07_key_mode_redeploy_keeps_key(self):
         rc, out, log = run(self.existing_key, {"FAKE_HC": "1"})
-        self.check(rc == 0 and "GARMIN_PERSONAL_API_KEY already set" in out
-                   and "GARMIN_PERSONAL_API_KEY --stdin" not in log and "environment edit" not in log
-                   and self.old_key not in out, out, log)
+        self.check(
+            rc == 0
+            and "GARMIN_PERSONAL_API_KEY already set" in out
+            and "GARMIN_PERSONAL_API_KEY --stdin" not in log
+            and "environment edit" not in log
+            and self.old_key not in out,
+            out,
+            log,
+        )
 
     @unittest.skipUnless(HAVE_PTY, "needs a pty (Linux or macOS)")
     def test_08_set_garmin_key_replaces_key(self):
         key = fake_key()
         rc, out, log = run_pty(self.existing_key, {}, key, args=("--set-garmin-key",))
-        self.check(rc == 0 and f"GARMIN_PERSONAL_API_KEY --stdin sha={sha12(key)}" in log
-                   and "delete the old key" in out and key not in out, out, log)
+        self.check(
+            rc == 0
+            and f"GARMIN_PERSONAL_API_KEY --stdin sha={sha12(key)}" in log
+            and "delete the old key" in out
+            and key not in out,
+            out,
+            log,
+        )
 
     def test_09_set_garmin_key_in_full_mode_stops(self):
         rc, out, log = run(self.existing_full, {}, args=("--set-garmin-key",))
@@ -453,8 +534,9 @@ class DeployScriptFakeRailway(unittest.TestCase):
     def test_11_bad_garmin_auth_on_railway_stops(self):
         junk = "bog" + "us"
         rc, out, log = run("GARMIN_AUTH=" + junk + "\nREPORT_TZ=Europe/London\n" + self.secret_line, {})
-        self.check(rc == 1 and "neither full nor key" in out and "variable set" not in log
-                   and junk not in out, out, log)
+        self.check(
+            rc == 1 and "neither full nor key" in out and "variable set" not in log and junk not in out, out, log
+        )
 
     def test_12_spaces_and_case_ignored_stored_lowercase(self):
         rc, out, log = run("", {"GARMIN_AUTH": " Full ", **TZ})
@@ -468,20 +550,27 @@ class DeployScriptFakeRailway(unittest.TestCase):
     def test_14_full_mode_with_key_on_railway_stops(self):
         vars_text = self.existing_full + "GARMIN_PERSONAL_API_KEY=" + self.old_key + "\n"
         rc, out, log = run(vars_text, {})
-        self.check(rc == 1 and "railway variable delete GARMIN_PERSONAL_API_KEY" in out
-                   and "variable set" not in log and "up --ci" not in log and self.old_key not in out, out, log)
+        self.check(
+            rc == 1
+            and "railway variable delete GARMIN_PERSONAL_API_KEY" in out
+            and "variable set" not in log
+            and "up --ci" not in log
+            and self.old_key not in out,
+            out,
+            log,
+        )
 
     def test_15_switch_key_to_full_while_key_set_stops(self):
         rc, out, log = run(self.existing_key, {"GARMIN_AUTH": "full"})
-        self.check(rc == 1 and "railway variable delete GARMIN_PERSONAL_API_KEY" in out
-                   and "variable set" not in log, out, log)
+        self.check(
+            rc == 1 and "railway variable delete GARMIN_PERSONAL_API_KEY" in out and "variable set" not in log, out, log
+        )
 
     @unittest.skipUnless(HAVE_PTY, "needs a pty (Linux or macOS)")
     def test_16_key_surrounding_spaces_dropped(self):
         key = fake_key()
         rc, out, log = run_pty("", {"GARMIN_AUTH": "key", **TZ}, "  " + key + " ")
-        self.check(rc == 0 and f"GARMIN_PERSONAL_API_KEY --stdin sha={sha12(key)} len={len(key)}" in log,
-                   out, log)
+        self.check(rc == 0 and f"GARMIN_PERSONAL_API_KEY --stdin sha={sha12(key)} len={len(key)}" in log, out, log)
 
     @unittest.skipUnless(HAVE_PTY, "needs a pty (Linux or macOS)")
     def test_17_key_over_512_characters_refused(self):
@@ -494,37 +583,55 @@ class DeployScriptFakeRailway(unittest.TestCase):
 
     def test_19_workspace_on_first_deploy_is_one_argument(self):
         workspace = "My " + "Workspace"
-        rc, out, log = run("", {"GARMIN_AUTH": "full", **TZ, "FAKE_UNLINKED": "1",
-                                "DEPLOY_WORKSPACE": workspace})
-        self.check(rc == 0 and f"init [--name] [coach-mcp-for-garmin] [--workspace] [{workspace}]" in log
-                   and workspace not in out, out, log)
+        rc, out, log = run("", {"GARMIN_AUTH": "full", **TZ, "FAKE_UNLINKED": "1", "DEPLOY_WORKSPACE": workspace})
+        self.check(
+            rc == 0
+            and f"init [--name] [coach-mcp-for-garmin] [--workspace] [{workspace}]" in log
+            and workspace not in out,
+            out,
+            log,
+        )
 
     def test_20_no_workspace_plain_init(self):
         rc, out, log = run("", {"GARMIN_AUTH": "full", **TZ, "FAKE_UNLINKED": "1"})
-        self.check(rc == 0 and "init [--name] [coach-mcp-for-garmin]\n" in log and "--workspace" not in log,
-                   out, log)
+        self.check(rc == 0 and "init [--name] [coach-mcp-for-garmin]\n" in log and "--workspace" not in log, out, log)
 
     def test_20b_first_deploy_adds_the_service(self):
         # railway init makes a project with no service: the script adds it.
         rc, out, log = run("", {"GARMIN_AUTH": "full", **TZ, "FAKE_UNLINKED": "1"})
-        self.check(rc == 0 and "add --service coach-mcp-for-garmin\n" in log and "up --ci" in log
-                   and "Could not read" not in out, out, log)
+        self.check(
+            rc == 0
+            and "add --service coach-mcp-for-garmin\n" in log
+            and "up --ci" in log
+            and "Could not read" not in out,
+            out,
+            log,
+        )
 
     def test_20c_linked_project_without_the_service_adds_it(self):
         rc, out, log = run("", {"GARMIN_AUTH": "full", **TZ, "FAKE_NO_SERVICE": "1"})
-        self.check(rc == 0 and "init" not in log and "add --service coach-mcp-for-garmin\n" in log
-                   and "up --ci" in log, out, log)
+        self.check(
+            rc == 0 and "init" not in log and "add --service coach-mcp-for-garmin\n" in log and "up --ci" in log,
+            out,
+            log,
+        )
 
     def test_21_linked_folder_workspace_unused(self):
         workspace = "ws-" + secrets.token_hex(4)
         rc, out, log = run(self.existing_full, {"DEPLOY_WORKSPACE": workspace})
-        self.check(rc == 0 and "init" not in log and "DEPLOY_WORKSPACE is not used" in out
-                   and workspace not in out, out, log)
+        self.check(
+            rc == 0 and "init" not in log and "DEPLOY_WORKSPACE is not used" in out and workspace not in out, out, log
+        )
 
     def test_22_missing_report_tz_hint_keeps_mode(self):
         rc, out, log = run("", {"GARMIN_AUTH": " KEY "})
-        self.check(rc == 1 and "GARMIN_AUTH=key REPORT_TZ=Europe/London ./scripts/deploy.sh" in out
-                   and "variable set" not in log, out, log)
+        self.check(
+            rc == 1
+            and "GARMIN_AUTH=key REPORT_TZ=Europe/London ./scripts/deploy.sh" in out
+            and "variable set" not in log,
+            out,
+            log,
+        )
 
     def test_22b_junk_garmin_auth_on_railway_never_shown_on_switch(self):
         # A key pasted into GARMIN_AUTH on Railway, then a re-run with key mode:
@@ -532,26 +639,45 @@ class DeployScriptFakeRailway(unittest.TestCase):
         junk = "Pk" + secrets.token_urlsafe(12) + "Qz"
         vars_text = self.existing_key.replace("GARMIN_AUTH=key", "GARMIN_AUTH=" + junk)
         rc, out, log = run(vars_text, {"GARMIN_AUTH": "key", "FAKE_HC": "1"})
-        self.check(rc == 0 and junk.lower() not in out.lower() and "GARMIN_AUTH changes to key" in out
-                   and "not shown" in out and "/data/tokens" not in out
-                   and "variable set --skip-deploys GARMIN_AUTH=key" in log, out, log)
+        self.check(
+            rc == 0
+            and junk.lower() not in out.lower()
+            and "GARMIN_AUTH changes to key" in out
+            and "not shown" in out
+            and "/data/tokens" not in out
+            and "variable set --skip-deploys GARMIN_AUTH=key" in log,
+            out,
+            log,
+        )
 
     def test_22c_switch_full_to_key_names_both_modes(self):
-        rc, out, log = run(self.existing_full + "GARMIN_PERSONAL_API_KEY=" + self.old_key + "\n",
-                           {"GARMIN_AUTH": "key", "FAKE_HC": "1"})
-        self.check(rc == 0 and "GARMIN_AUTH changes from full to key." in out
-                   and "railway ssh -- rm -rf /data/tokens" in out, out, log)
+        rc, out, log = run(
+            self.existing_full + "GARMIN_PERSONAL_API_KEY=" + self.old_key + "\n",
+            {"GARMIN_AUTH": "key", "FAKE_HC": "1"},
+        )
+        self.check(
+            rc == 0 and "GARMIN_AUTH changes from full to key." in out and "railway ssh -- rm -rf /data/tokens" in out,
+            out,
+            log,
+        )
 
     def test_22d_all_space_key_variable_counts_as_unset_in_full_mode(self):
         rc, out, log = run(self.existing_full + "GARMIN_PERSONAL_API_KEY=   \n", {"FAKE_HC": "1"})
         self.check(rc == 0 and "up --ci" in log and "does not start while it is set" not in out, out, log)
 
     def test_22e_all_space_key_variable_in_key_mode_without_terminal_stops(self):
-        vars_text = self.existing_key.replace("GARMIN_PERSONAL_API_KEY=" + self.old_key,
-                                              "GARMIN_PERSONAL_API_KEY=" + " \t ")
+        vars_text = self.existing_key.replace(
+            "GARMIN_PERSONAL_API_KEY=" + self.old_key, "GARMIN_PERSONAL_API_KEY=" + " \t "
+        )
         rc, out, log = run(vars_text, {"FAKE_HC": "1"})
-        self.check(rc == 1 and "GARMIN_AUTH=key needs GARMIN_PERSONAL_API_KEY" in out
-                   and "variable set" not in log and "up --ci" not in log, out, log)
+        self.check(
+            rc == 1
+            and "GARMIN_AUTH=key needs GARMIN_PERSONAL_API_KEY" in out
+            and "variable set" not in log
+            and "up --ci" not in log,
+            out,
+            log,
+        )
 
     def test_22f_all_space_report_tz_on_railway_counts_as_unset(self):
         vars_text = self.existing_full.replace("REPORT_TZ=Europe/London", "REPORT_TZ=   ")
@@ -565,101 +691,177 @@ class DeployScriptFakeRailway(unittest.TestCase):
     def test_22g_key_mode_stops_on_tools_key_mode_lacks(self):
         enabled = " Get_Activity_Splits , get_stats,,get_cycling_ftp ,get_activity_splits"
         rc, out, log = run(self.existing_key + "GARMIN_ENABLED_TOOLS=" + enabled + "\n", {"FAKE_HC": "1"})
-        self.check(rc == 1 and "names tools that GARMIN_AUTH=key does not have: get_activity_splits, get_cycling_ftp."
-                   in out and "config/enabled-tools-key.txt" in out and "keep GARMIN_AUTH=full" in out
-                   and "Nothing was deployed" in out and "get_stats" not in out
-                   and "variable set" not in log and "up --ci" not in log and "environment edit" not in log, out, log)
+        self.check(
+            rc == 1
+            and "names tools that GARMIN_AUTH=key does not have: get_activity_splits, get_cycling_ftp." in out
+            and "config/enabled-tools-key.txt" in out
+            and "keep GARMIN_AUTH=full" in out
+            and "Nothing was deployed" in out
+            and "get_stats" not in out
+            and "variable set" not in log
+            and "up --ci" not in log
+            and "environment edit" not in log,
+            out,
+            log,
+        )
 
     def test_22h_switch_full_to_key_stops_before_the_key_prompt(self):
         vars_text = self.existing_full + "GARMIN_ENABLED_TOOLS=get_stats,get_cycling_ftp\n"
         rc, out, log = run(vars_text, {"GARMIN_AUTH": "key"})
-        self.check(rc == 1 and "does not have: get_cycling_ftp." in out
-                   and "needs GARMIN_PERSONAL_API_KEY" not in out and "variable set" not in log
-                   and "up --ci" not in log, out, log)
+        self.check(
+            rc == 1
+            and "does not have: get_cycling_ftp." in out
+            and "needs GARMIN_PERSONAL_API_KEY" not in out
+            and "variable set" not in log
+            and "up --ci" not in log,
+            out,
+            log,
+        )
 
     def test_22i_an_entry_that_is_no_tool_name_is_never_shown(self):
         # Shaped like a pasted key, never like a tool name (the "-" sees to that).
         junk = "Pk-" + secrets.token_hex(12) + "Qz"
         rc, out, log = run(self.existing_key + "GARMIN_ENABLED_TOOLS=get_stats," + junk + "\n", {"FAKE_HC": "1"})
-        self.check(rc == 1 and "an entry that is not a tool name (it is not shown)" in out
-                   and junk.lower() not in out.lower() and "does not have:" not in out
-                   and "variable set" not in log and "up --ci" not in log, out, log)
+        self.check(
+            rc == 1
+            and "an entry that is not a tool name (it is not shown)" in out
+            and junk.lower() not in out.lower()
+            and "does not have:" not in out
+            and "variable set" not in log
+            and "up --ci" not in log,
+            out,
+            log,
+        )
 
     def test_22i2_a_mixed_case_entry_without_a_dash_is_never_shown(self):
         # Lower-cased, this would have the shape of a tool name.
         junk = "kP" + secrets.token_hex(8) + "_tY" + secrets.token_hex(8)
         rc, out, log = run(self.existing_key + "GARMIN_ENABLED_TOOLS=get_stats," + junk + "\n", {"FAKE_HC": "1"})
-        self.check(rc == 1 and "an entry that is not a tool name (it is not shown)" in out
-                   and junk.lower() not in out.lower() and "variable set" not in log and "up --ci" not in log,
-                   out, log)
+        self.check(
+            rc == 1
+            and "an entry that is not a tool name (it is not shown)" in out
+            and junk.lower() not in out.lower()
+            and "variable set" not in log
+            and "up --ci" not in log,
+            out,
+            log,
+        )
 
     def test_22i3_a_list_of_only_commas_is_refused(self):
         # The server refuses it ("names no tools"), so deploy.sh stops first.
         for value in (",", " , ,"):
             with self.subTest(value=value):
                 rc, out, log = run(self.existing_key + "GARMIN_ENABLED_TOOLS=" + value + "\n", {"FAKE_HC": "1"})
-                self.check(rc == 1 and "names no tools" in out
-                           and "variable set" not in log and "up --ci" not in log, out, log)
+                self.check(
+                    rc == 1 and "names no tools" in out and "variable set" not in log and "up --ci" not in log, out, log
+                )
 
     def test_22j_key_mode_tools_only_deploys_and_names_the_key_list(self):
         rc, out, log = run(self.existing_key + "GARMIN_ENABLED_TOOLS=get_stats, GET_DAILY_STATUS\n", {"FAKE_HC": "1"})
-        self.check(rc == 0 and "up --ci" in log
-                   and "it narrows config/enabled-tools-key.txt (key mode; every name must be in that file)" in out,
-                   out, log)
+        self.check(
+            rc == 0
+            and "up --ci" in log
+            and "it narrows config/enabled-tools-key.txt (key mode; every name must be in that file)" in out,
+            out,
+            log,
+        )
 
     def test_22k_full_mode_keeps_its_tools_and_names_the_full_list(self):
         enabled = ",".join(self.FULL_ONLY)
         rc, out, log = run(self.existing_full + "GARMIN_ENABLED_TOOLS=" + enabled + "\n", {"FAKE_HC": "1"})
-        self.check(rc == 0 and "up --ci" in log and "does not have" not in out
-                   and "it narrows config/enabled-tools.txt (every name must be in that file)" in out, out, log)
-
+        self.check(
+            rc == 0
+            and "up --ci" in log
+            and "does not have" not in out
+            and "it narrows config/enabled-tools.txt (every name must be in that file)" in out,
+            out,
+            log,
+        )
 
     def test_22l_upstream_pin_variables_on_railway_stop_before_any_change(self):
         # Railway passes service variables to the build: these would replace the Dockerfile's pins, and an
         # empty GARMIN_MCP_SHA256 used to turn pip's hash check off.
-        for name, value in (("GARMIN_MCP_SHA256", ""), ("GARMIN_MCP_SHA256", secrets.token_hex(32)),
-                            ("GARMIN_MCP_REF", secrets.token_hex(20))):
+        for name, value in (
+            ("GARMIN_MCP_SHA256", ""),
+            ("GARMIN_MCP_SHA256", secrets.token_hex(32)),
+            ("GARMIN_MCP_REF", secrets.token_hex(20)),
+        ):
             with self.subTest(name=name, empty=not value):
                 rc, out, log = run(self.existing_full + name + "=" + value + "\n", {"FAKE_HC": "1"})
-                self.check(rc == 1 and name + " is set on Railway" in out
-                           and "railway variable delete " + name in out and "Nothing was deployed" in out
-                           and (not value or value not in out)
-                           and "variable set" not in log and "up --ci" not in log and "volume" not in log, out, log)
+                self.check(
+                    rc == 1
+                    and name + " is set on Railway" in out
+                    and "railway variable delete " + name in out
+                    and "Nothing was deployed" in out
+                    and (not value or value not in out)
+                    and "variable set" not in log
+                    and "up --ci" not in log
+                    and "volume" not in log,
+                    out,
+                    log,
+                )
 
     # The linked project and service: printed first, checked before anything changes.
     def test_25_prints_the_linked_project_and_service(self):
         rc, out, log = run(self.existing_full, {"FAKE_HC": "1"})
-        self.check(rc == 0 and "Linked project: test-project" in out
-                   and "Linked service: coach-mcp-for-garmin" in out
-                   and out.index("Linked service:") < out.index("Volume at /data"), out, log)
+        self.check(
+            rc == 0
+            and "Linked project: test-project" in out
+            and "Linked service: coach-mcp-for-garmin" in out
+            and out.index("Linked service:") < out.index("Volume at /data"),
+            out,
+            log,
+        )
 
     def test_26_a_link_from_a_parent_folder_is_refused(self):
         rc, out, log = run(self.existing_full, {"FAKE_LINK_PARENT": "1"})
-        self.check(rc == 1 and "has no Railway link of its own" in out and "Nothing was changed" in out
-                   and "railway init --name coach-mcp-for-garmin" in out and log == "", out, log)
+        self.check(
+            rc == 1
+            and "has no Railway link of its own" in out
+            and "Nothing was changed" in out
+            and "railway init --name coach-mcp-for-garmin" in out
+            and log == "",
+            out,
+            log,
+        )
         # The reason: the parent's link names where the deploy goes. Since
         # `railway up` uploads only the staged archive, never "that whole folder".
-        self.check("deploy to that folder's project and service" in out and "upload that whole" not in out,
-                   out, log)
+        self.check("deploy to that folder's project and service" in out and "upload that whole" not in out, out, log)
 
     def test_27_another_linked_service_is_refused(self):
         rc, out, log = run(self.existing_full, {"FAKE_LINKED_NAME": "my-coach"})
-        self.check(rc == 1 and "linked to the service 'my-coach'" in out and "DEPLOY_SERVICE='my-coach'" in out
-                   and "railway service link coach-mcp-for-garmin" in out and log == "", out, log)
+        self.check(
+            rc == 1
+            and "linked to the service 'my-coach'" in out
+            and "DEPLOY_SERVICE='my-coach'" in out
+            and "railway service link coach-mcp-for-garmin" in out
+            and log == "",
+            out,
+            log,
+        )
         # Named, it deploys that service, and every call that changes it names it.
-        rc, out, log = run(self.existing_full, {"FAKE_LINKED_NAME": "my-coach", "DEPLOY_SERVICE": "my-coach",
-                                                "FAKE_HC": "1"})
+        rc, out, log = run(
+            self.existing_full, {"FAKE_LINKED_NAME": "my-coach", "DEPLOY_SERVICE": "my-coach", "FAKE_HC": "1"}
+        )
         self.check(rc == 0 and "up --ci --service my-coach" in log, out, log)
 
     def test_27b_a_linked_service_missing_from_the_project_is_refused(self):
         rc, out, log = run(self.existing_full, {"FAKE_LINK_GONE": "1"})
-        self.check(rc == 1 and "no longer in the project" in out and "Nothing was changed" in out
-                   and log == "", out, log)
+        self.check(
+            rc == 1 and "no longer in the project" in out and "Nothing was changed" in out and log == "", out, log
+        )
 
     def test_28_an_unlinked_existing_service_is_linked_not_added_again(self):
         rc, out, log = run(self.existing_full, {"FAKE_NO_SERVICE_LINK": "1", "FAKE_HC": "1"})
-        self.check(rc == 0 and "service link coach-mcp-for-garmin" in log and "add " not in log
-                   and "Linked service: none" in out and "up --ci" in log, out, log)
+        self.check(
+            rc == 0
+            and "service link coach-mcp-for-garmin" in log
+            and "add " not in log
+            and "Linked service: none" in out
+            and "up --ci" in log,
+            out,
+            log,
+        )
 
     def test_29_every_change_names_the_service(self):
         rc, out, log = run("", {"GARMIN_AUTH": "full", **TZ, "FAKE_NO_VOLUME": "1"})
@@ -667,21 +869,40 @@ class DeployScriptFakeRailway(unittest.TestCase):
         self.check(rc == 0 and lines, out, log)
         for line in lines:
             with self.subTest(line=line):
-                self.assertTrue("--service coach-mcp-for-garmin" in line or "svc=coach-mcp-for-garmin" in line
-                                or "--service s1 add --mount-path /data" in line, line)
+                self.assertTrue(
+                    "--service coach-mcp-for-garmin" in line
+                    or "svc=coach-mcp-for-garmin" in line
+                    or "--service s1 add --mount-path /data" in line,
+                    line,
+                )
 
     def test_30_another_services_volume_or_health_check_does_not_count(self):
         rc, out, log = run(self.existing_full, {"FAKE_OTHER_VOLUME": "1", "FAKE_HC_OTHER": "1"})
-        self.check(rc == 0 and "volume --service s1 add --mount-path /data" in log
-                   and "environment edit --service-config coach-mcp-for-garmin" in log, out, log)
+        self.check(
+            rc == 0
+            and "volume --service s1 add --mount-path /data" in log
+            and "environment edit --service-config coach-mcp-for-garmin" in log,
+            out,
+            log,
+        )
         rc, out, log = run(self.existing_full, {"FAKE_HC": "1"})
-        self.check(rc == 0 and "Already attached." in out and "Already /healthz." in out
-                   and "volume" not in log and "environment edit" not in log, out, log)
+        self.check(
+            rc == 0
+            and "Already attached." in out
+            and "Already /healthz." in out
+            and "volume" not in log
+            and "environment edit" not in log,
+            out,
+            log,
+        )
 
     # A first deploy checks its inputs before it creates anything.
     def test_31_first_deploy_without_inputs_creates_nothing(self):
-        for extra, needle in (({**TZ}, "GARMIN_AUTH is required"), ({"GARMIN_AUTH": "full"}, "REPORT_TZ is required"),
-                              ({"GARMIN_AUTH": "key", **TZ}, "needs GARMIN_PERSONAL_API_KEY")):
+        for extra, needle in (
+            ({**TZ}, "GARMIN_AUTH is required"),
+            ({"GARMIN_AUTH": "full"}, "REPORT_TZ is required"),
+            ({"GARMIN_AUTH": "key", **TZ}, "needs GARMIN_PERSONAL_API_KEY"),
+        ):
             for start in ("FAKE_UNLINKED", "FAKE_NO_SERVICE"):
                 with self.subTest(extra=extra, start=start):
                     rc, out, log = run("", {**extra, start: "1"})
@@ -689,20 +910,42 @@ class DeployScriptFakeRailway(unittest.TestCase):
 
     @unittest.skipUnless(HAVE_PTY, "needs a pty (Linux or macOS)")
     def test_32_first_deploy_in_a_terminal_asks_for_the_mode_and_zone(self):
-        rc, out, log = run_pty("", {"FAKE_UNLINKED": "1"}, answers=[
-            (MODE_PROMPT, "fu" + "lll"), (MODE_PROMPT, " Full "), (TZ_PROMPT, "Nowhere/Atlantis"),
-            (TZ_PROMPT, "Europe/London"), (LOGIN_PROMPT, "n")])
-        self.check(rc == 0 and "Type full or key." in out and "not a time zone name" in out
-                   and out.count("Nowhere/Atlantis") == 1 and out.count("fulll") == 1  # the terminal's echo only
-                   and log.index("variable set --skip-deploys GARMIN_AUTH=full") > log.index("init")
-                   and "REPORT_TZ=Europe/London" in log and "ssh" not in log
-                   and "garmin-mcp-auth --token-path /data/tokens" in out, out, log)
+        rc, out, log = run_pty(
+            "",
+            {"FAKE_UNLINKED": "1"},
+            answers=[
+                (MODE_PROMPT, "fu" + "lll"),
+                (MODE_PROMPT, " Full "),
+                (TZ_PROMPT, "Nowhere/Atlantis"),
+                (TZ_PROMPT, "Europe/London"),
+                (LOGIN_PROMPT, "n"),
+            ],
+        )
+        self.check(
+            rc == 0
+            and "Type full or key." in out
+            and "not a time zone name" in out
+            and out.count("Nowhere/Atlantis") == 1
+            and out.count("fulll") == 1  # the terminal's echo only
+            and log.index("variable set --skip-deploys GARMIN_AUTH=full") > log.index("init")
+            and "REPORT_TZ=Europe/London" in log
+            and "ssh" not in log
+            and "garmin-mcp-auth --token-path /data/tokens" in out,
+            out,
+            log,
+        )
 
     @unittest.skipUnless(HAVE_PTY, "needs a pty (Linux or macOS)")
     def test_33_full_first_deploy_offers_the_garmin_login(self):
         rc, out, log = run_pty("", {"GARMIN_AUTH": "full", **TZ}, answers=[(LOGIN_PROMPT, "")])
-        self.check(rc == 0 and "ssh --service coach-mcp-for-garmin -- garmin-mcp-auth --token-path /data/tokens"
-                   in log and log.index("up --ci") < log.index("ssh") and "Garmin login done." in out, out, log)
+        self.check(
+            rc == 0
+            and "ssh --service coach-mcp-for-garmin -- garmin-mcp-auth --token-path /data/tokens" in log
+            and log.index("up --ci") < log.index("ssh")
+            and "Garmin login done." in out,
+            out,
+            log,
+        )
         rc, out, log = run_pty("", {"GARMIN_AUTH": "full", **TZ, "FAKE_SSH_FAIL": "1"}, answers=[(LOGIN_PROMPT, "y")])
         self.check(rc == 0 and "The Garmin login did not finish" in out and "railway ssh" in out, out, log)
 
@@ -710,21 +953,37 @@ class DeployScriptFakeRailway(unittest.TestCase):
     def test_33b_ready_wait_after_the_login_and_in_key_mode(self):
         """In a terminal, key mode and a finished full-mode login wait for /readyz before 'add the connector'."""
         rc, out, log = run_pty("", {"GARMIN_AUTH": "full", **TZ}, answers=[(LOGIN_PROMPT, "")])
-        self.check(rc == 0 and "/readyz" in log and "The server is ready." in out
-                   and "Garmin login done. Now add the connector" in out, out, log)
+        self.check(
+            rc == 0
+            and "/readyz" in log
+            and "The server is ready." in out
+            and "Garmin login done. Now add the connector" in out,
+            out,
+            log,
+        )
         rc, out, log = run_pty("", {"GARMIN_AUTH": "key", **TZ}, fake_key())
-        self.check(rc == 0 and "/readyz" in log and "key mode needs no Garmin login. Now add the connector" in out,
-                   out, log)
-        rc, out, log = run_pty("", {"GARMIN_AUTH": "key", **TZ, "FAKE_READYZ": "fail", "DEPLOY_READY_WAIT_S": "4"},
-                               fake_key())
-        self.check(rc == 0 and "No 200 from /readyz yet" in out and "Wait ~30 s while the server loads" in out,
-                   out, log)
+        self.check(
+            rc == 0 and "/readyz" in log and "key mode needs no Garmin login. Now add the connector" in out, out, log
+        )
+        rc, out, log = run_pty(
+            "", {"GARMIN_AUTH": "key", **TZ, "FAKE_READYZ": "fail", "DEPLOY_READY_WAIT_S": "4"}, fake_key()
+        )
+        self.check(
+            rc == 0 and "No 200 from /readyz yet" in out and "Wait ~30 s while the server loads" in out, out, log
+        )
 
     def test_33c_no_ready_wait_without_a_terminal_or_a_login(self):
         rc, out, log = run(self.existing_full, {"FAKE_HC": "1"})
         self.check(rc == 0 and "curl" not in log and "Waiting for" not in out, out, log)
-        rc, out, log = run_pty("", {"GARMIN_AUTH": "full", **TZ, "FAKE_SSH_FAIL": "1"} if HAVE_PTY else {},
-                               answers=[(LOGIN_PROMPT, "y")]) if HAVE_PTY else (0, "", "")
+        rc, out, log = (
+            run_pty(
+                "",
+                {"GARMIN_AUTH": "full", **TZ, "FAKE_SSH_FAIL": "1"} if HAVE_PTY else {},
+                answers=[(LOGIN_PROMPT, "y")],
+            )
+            if HAVE_PTY
+            else (0, "", "")
+        )
         self.check(rc == 0 and "curl" not in log, out, log)
 
     @unittest.skipUnless(HAVE_PTY, "needs a pty (Linux or macOS)")
@@ -741,13 +1000,24 @@ class DeployScriptFakeRailway(unittest.TestCase):
     def test_36_settings_the_server_refuses_stop_before_any_change(self):
         # GARMIN_DISABLED_TOOLS, and upstream's tool profile and shared-secret header: the server would not start.
         token = fake_secret()
-        for name, value in (("GARMIN_DISABLED_TOOLS", "get_stats"), ("GARMIN_TOOL_PROFILE", "coach"),
-                            ("GARMIN_MCP_HTTP_TOKEN", token)):
+        for name, value in (
+            ("GARMIN_DISABLED_TOOLS", "get_stats"),
+            ("GARMIN_TOOL_PROFILE", "coach"),
+            ("GARMIN_MCP_HTTP_TOKEN", token),
+        ):
             with self.subTest(name=name):
                 rc, out, log = run(self.existing_full + f"{name}={value}\n", {})
-                self.check(rc == 1 and f"{name} is set on Railway" in out
-                           and f"railway variable delete {name}" in out and "Nothing was deployed." in out
-                           and "variable set" not in log and "up --ci" not in log and token not in out, out, log)
+                self.check(
+                    rc == 1
+                    and f"{name} is set on Railway" in out
+                    and f"railway variable delete {name}" in out
+                    and "Nothing was deployed." in out
+                    and "variable set" not in log
+                    and "up --ci" not in log
+                    and token not in out,
+                    out,
+                    log,
+                )
         rc, out, log = run(self.existing_full + "GARMIN_TOOL_PROFILE=\nGARMIN_MCP_HTTP_TOKEN=\n", {"FAKE_HC": "1"})
         self.check(rc == 0 and "is set on Railway" not in out and "up --ci" in log, out, log)
 
@@ -770,8 +1040,12 @@ class DeployScriptUploadsTheCommit(unittest.TestCase):
 
     def test_only_the_committed_files_are_uploaded(self):
         def clutter(root):
-            for rel in (".claude/worktrees/agent-x/ext/launch.py", ".claude/settings.local.json", "notes.txt",
-                        "scripts/untracked.sh"):
+            for rel in (
+                ".claude/worktrees/agent-x/ext/launch.py",
+                ".claude/settings.local.json",
+                "notes.txt",
+                "scripts/untracked.sh",
+            ):
                 os.makedirs(os.path.dirname(os.path.join(root, rel)) or root, exist_ok=True)
                 with open(os.path.join(root, rel), "w", encoding="utf-8") as f:
                     f.write("local only\n")
@@ -809,9 +1083,15 @@ class DeployScriptUploadsTheCommit(unittest.TestCase):
             with self.subTest(prepare=prepare.__name__):
                 # stdout alone: the file names go where the warnings around them go.
                 rc, out, log = run(self.vars_text, {"FAKE_HC": "1"}, prepare=prepare, stdout_only=True)
-                self.check(rc == 1 and "have changes that are not committed" in out
-                           and "config/enabled-tools.txt" in out and "Nothing was changed" in out
-                           and log == "", out, log)
+                self.check(
+                    rc == 1
+                    and "have changes that are not committed" in out
+                    and "config/enabled-tools.txt" in out
+                    and "Nothing was changed" in out
+                    and log == "",
+                    out,
+                    log,
+                )
 
     def test_an_untracked_file_alone_does_not_stop_it(self):
         def untracked(root):
@@ -823,8 +1103,9 @@ class DeployScriptUploadsTheCommit(unittest.TestCase):
 
     def test_not_a_git_clone_stops(self):
         rc, out, log = run(self.vars_text, {"FAKE_HC": "1"}, git=False)
-        self.check(rc == 1 and "not a git clone with a commit" in out and "Nothing was changed" in out
-                   and log == "", out, log)
+        self.check(
+            rc == 1 and "not a git clone with a commit" in out and "Nothing was changed" in out and log == "", out, log
+        )
 
     def test_a_folder_reached_by_another_case_of_its_name_deploys(self):
         # bash's `pwd -P` keeps the typed case (cd ~/dev/...), git and the CLI
@@ -836,10 +1117,19 @@ class DeployScriptUploadsTheCommit(unittest.TestCase):
             shutil.rmtree(probe, ignore_errors=True)
         if not insensitive:
             self.skipTest("needs a case-insensitive disk for the temporary folder")
-        rc, out, log = run(self.vars_text, {"FAKE_HC": "1"},
-                           script=lambda root: os.path.join(case_variant(root), "scripts", "deploy.sh"))
-        self.check(rc == 0 and "not a git clone" not in out and "no Railway link of its own" not in out
-                   and "up --ci --service coach-mcp-for-garmin --path-as-root " in log, out, log)
+        rc, out, log = run(
+            self.vars_text,
+            {"FAKE_HC": "1"},
+            script=lambda root: os.path.join(case_variant(root), "scripts", "deploy.sh"),
+        )
+        self.check(
+            rc == 0
+            and "not a git clone" not in out
+            and "no Railway link of its own" not in out
+            and "up --ci --service coach-mcp-for-garmin --path-as-root " in log,
+            out,
+            log,
+        )
 
     def test_a_subfolder_of_a_clone_is_not_its_top_level(self):
         # deploy.sh cds to the folder above scripts/: a copy of it one level
@@ -850,21 +1140,31 @@ class DeployScriptUploadsTheCommit(unittest.TestCase):
             sandbox_git(root, "add", "sub")
             sandbox_git(root, "commit", "-q", "-m", "nested")
 
-        rc, out, log = run(self.vars_text, {"FAKE_HC": "1"}, prepare=nest,
-                           script=lambda root: os.path.join(root, "sub", "scripts", "deploy.sh"))
+        rc, out, log = run(
+            self.vars_text,
+            {"FAKE_HC": "1"},
+            prepare=nest,
+            script=lambda root: os.path.join(root, "sub", "scripts", "deploy.sh"),
+        )
         self.check(rc == 1 and "not a git clone with a commit" in out and log == "", out, log)
 
     def test_a_long_cli_help_is_read_whole(self):
         # `railway up --help | grep -q` under pipefail: grep stops at the match,
         # the CLI dies writing to the closed pipe, and the check failed.
         rc, out, log = run(self.vars_text, {"FAKE_HC": "1", "FAKE_LONG_HELP": "1"})
-        self.check(rc == 0 and "no 'railway up --path-as-root'" not in out
-                   and "up --ci --service coach-mcp-for-garmin --path-as-root " in log, out, log)
+        self.check(
+            rc == 0
+            and "no 'railway up --path-as-root'" not in out
+            and "up --ci --service coach-mcp-for-garmin --path-as-root " in log,
+            out,
+            log,
+        )
 
     def test_a_cli_without_path_as_root_stops(self):
         rc, out, log = run(self.vars_text, {"FAKE_HC": "1", "FAKE_OLD_CLI": "1"})
-        self.check(rc == 1 and "no 'railway up --path-as-root'" in out and "Nothing was changed" in out
-                   and log == "", out, log)
+        self.check(
+            rc == 1 and "no 'railway up --path-as-root'" in out and "Nothing was changed" in out and log == "", out, log
+        )
 
 
 class DeployScriptStatic(unittest.TestCase):
@@ -872,8 +1172,11 @@ class DeployScriptStatic(unittest.TestCase):
         # bash 3.2 (macOS) writes here-string text to a temporary file.
         with open(DEPLOY, encoding="utf-8") as f:
             code = [line for line in f.read().splitlines() if not line.lstrip().startswith("#")]
-        bad = [line for line in code
-               if re.search(r'<<<\s*"?\$\{?(EXISTING|CLI_OUT|ENV_CONFIG|ENABLED_TOOLS|ENTRY|REST)\b', line)]
+        bad = [
+            line
+            for line in code
+            if re.search(r'<<<\s*"?\$\{?(EXISTING|CLI_OUT|ENV_CONFIG|ENABLED_TOOLS|ENTRY|REST)\b', line)
+        ]
         self.assertEqual(bad, [])
 
     def test_23c_no_stale_whole_folder_upload_reason(self):
@@ -902,10 +1205,16 @@ class DeployScriptStatic(unittest.TestCase):
             m = re.search(r"railway variable set\b.*?\b([A-Z_]+)(=| --stdin)", line)
             if m:
                 names.add(m.group(1))
-        self.assertEqual(names, {"GARMIN_AUTH", "REPORT_TZ", "GARMIN_PERSONAL_API_KEY", "OWNER_SECRET",
-                                 "MCP_BEARER_TOKEN"})
-        self.assertFalse([line for line in code if "railway" in line and "$GARMIN_KEY" in line
-                          and "printf '%s' \"$GARMIN_KEY\" |" not in line])
+        self.assertEqual(
+            names, {"GARMIN_AUTH", "REPORT_TZ", "GARMIN_PERSONAL_API_KEY", "OWNER_SECRET", "MCP_BEARER_TOKEN"}
+        )
+        self.assertFalse(
+            [
+                line
+                for line in code
+                if "railway" in line and "$GARMIN_KEY" in line and "printf '%s' \"$GARMIN_KEY\" |" not in line
+            ]
+        )
 
 
 if __name__ == "__main__":

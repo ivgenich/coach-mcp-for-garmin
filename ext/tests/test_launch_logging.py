@@ -22,7 +22,7 @@ from unittest import mock
 import tool_errors
 import feature_config
 
-from test_launch_support import (fake_db_url, fake_modules, keep_uvicorn_log_config, load_launch, Stubs)
+from test_launch_support import fake_db_url, fake_modules, keep_uvicorn_log_config, load_launch, Stubs
 
 
 class OneLineLogRecords(unittest.TestCase):
@@ -134,16 +134,24 @@ class OneLineLogRecords(unittest.TestCase):
         for transport in ("stdio", None):
             out, err = self.split_run(transport)
             self.assertEqual(out, [], transport)
-            self.assertEqual(err, ["INFO garmin_ext.auth: sign-in: on <redacted>",
-                                   "WARNING garmin_ext.auth: rate limited"], transport)
+            self.assertEqual(
+                err,
+                ["INFO garmin_ext.auth: sign-in: on <redacted>", "WARNING garmin_ext.auth: rate limited"],
+                transport,
+            )
 
     def test_a_role_run_sets_up_its_logging_first(self):
         order = []
-        module = types.SimpleNamespace(configure_logging=lambda: order.append("logging"),
-                                       main=lambda: order.append("main") or 0)
+        module = types.SimpleNamespace(
+            configure_logging=lambda: order.append("logging"), main=lambda: order.append("main") or 0
+        )
         fake_modules(self, worker=module)
-        self.assertEqual(self.launch._run_role(feature_config.load({"HISTORY_SEARCH": "on", "ROLE": "worker",
-                                                                     "DATABASE_URL": fake_db_url()})), 0)
+        self.assertEqual(
+            self.launch._run_role(
+                feature_config.load({"HISTORY_SEARCH": "on", "ROLE": "worker", "DATABASE_URL": fake_db_url()})
+            ),
+            0,
+        )
         self.assertEqual(order, ["logging", "main"])
 
 

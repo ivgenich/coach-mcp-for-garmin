@@ -72,18 +72,25 @@ def _result_text(text):
 
 def _show(transcript, out):
     out("=" * 72)
-    out(f"case {transcript.get('case_id')}  variant {transcript.get('variant')}  trial {transcript.get('trial')}"
-        f"  model {transcript.get('model')}")
+    out(
+        f"case {transcript.get('case_id')}  variant {transcript.get('variant')}  trial {transcript.get('trial')}"
+        f"  model {transcript.get('model')}"
+    )
     for msg in transcript.get("messages") or []:
         if isinstance(msg, dict) and msg.get("role") == "user":
             content = msg.get("content")
-            texts = [content] if isinstance(content, str) else [
-                b.get("text", "") for b in content or [] if isinstance(b, dict) and b.get("type") == "text"]
+            texts = (
+                [content]
+                if isinstance(content, str)
+                else [b.get("text", "") for b in content or [] if isinstance(b, dict) and b.get("type") == "text"]
+            )
             for text in texts:
                 out("USER: " + text)
     for call in transcript.get("tool_calls") or []:
-        out(f"TOOL {call.get('name')} {json.dumps(call.get('input'))}"
-            f"{' [error]' if call.get('is_error') else ''}:\n{_result_text(call.get('text') or '')}")
+        out(
+            f"TOOL {call.get('name')} {json.dumps(call.get('input'))}"
+            f"{' [error]' if call.get('is_error') else ''}:\n{_result_text(call.get('text') or '')}"
+        )
     out("ANSWER:\n" + (transcript.get("final_text") or "(empty)"))
     out("-" * 72)
 
@@ -92,8 +99,11 @@ def label(run_dir, labels_path=LABELS_PATH, rubrics_path=RUBRICS_PATH, input_fn=
     """Ask for human labels on the judge items of `run_dir` (only `item` when given); returns the number of labels
     written."""
     run_dir = Path(run_dir)
-    rows = [r for r in read_grades(run_dir)
-            if any(str(c.get("name", "")).startswith("judge:") for c in r.get("checks") or [])]
+    rows = [
+        r
+        for r in read_grades(run_dir)
+        if any(str(c.get("name", "")).startswith("judge:") for c in r.get("checks") or [])
+    ]
     if not rows:
         out(f"No judged trials in {run_dir} (grade the run with a judge first).")
         return 0
@@ -105,9 +115,12 @@ def label(run_dir, labels_path=LABELS_PATH, rubrics_path=RUBRICS_PATH, input_fn=
     with open(labels_path, "a", encoding="utf-8") as fh:
         for row in rows:
             judged = [c for c in row["checks"] if str(c.get("name", "")).startswith("judge:")]
-            todo = [c for c in judged if (item is None or c["name"][6:] == item)
-                    and (run_dir.name, row.get("case_id"), row.get("variant"), row.get("trial"),
-                         c["name"][6:]) not in done]
+            todo = [
+                c
+                for c in judged
+                if (item is None or c["name"][6:] == item)
+                and (run_dir.name, row.get("case_id"), row.get("variant"), row.get("trial"), c["name"][6:]) not in done
+            ]
             if not todo:
                 continue
             name = row.get("transcript") or f"{row.get('case_id')}__{row.get('variant')}__t{row.get('trial')}.json"
@@ -129,12 +142,20 @@ def label(run_dir, labels_path=LABELS_PATH, rubrics_path=RUBRICS_PATH, input_fn=
                     return written
                 if reply == "s":
                     continue
-                record = {"run": run_dir.name, "case_id": row.get("case_id"), "variant": row.get("variant"),
-                          "trial": row.get("trial"), "model": row.get("model"), "item": item_id,
-                          "human": reply == "y", "judge": bool(check.get("passed")),
-                          "judge_model": row.get("judge_model"), "rubric_hash": current,
-                          "item_hash": hashes.get(item_id),
-                          "labelled_at": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
+                record = {
+                    "run": run_dir.name,
+                    "case_id": row.get("case_id"),
+                    "variant": row.get("variant"),
+                    "trial": row.get("trial"),
+                    "model": row.get("model"),
+                    "item": item_id,
+                    "human": reply == "y",
+                    "judge": bool(check.get("passed")),
+                    "judge_model": row.get("judge_model"),
+                    "rubric_hash": current,
+                    "item_hash": hashes.get(item_id),
+                    "labelled_at": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                }
                 fh.write(json.dumps(record, sort_keys=True) + "\n")
                 fh.flush()
                 written += 1
@@ -174,17 +195,31 @@ def _measure(pairs):
     both_no = sum(1 for h, j in pairs if not h and not j)
     judge_missed = sum(1 for h, j in pairs if not h and j)  # human no, judge yes: a failure let through
     judge_false_no = sum(1 for h, j in pairs if h and not j)  # human yes, judge no
-    return {"n": n, "human_no": both_no + judge_missed, "human_yes": both_yes + judge_false_no,
-            "both_yes": both_yes, "both_no": both_no, "judge_missed": judge_missed,
-            "judge_false_no": judge_false_no, "agreement": _ratio(both_yes + both_no, n),
-            "kappa": cohen_kappa(pairs), "no_recall": _ratio(both_no, both_no + judge_missed),
-            "no_precision": _ratio(both_no, both_no + judge_false_no)}
+    return {
+        "n": n,
+        "human_no": both_no + judge_missed,
+        "human_yes": both_yes + judge_false_no,
+        "both_yes": both_yes,
+        "both_no": both_no,
+        "judge_missed": judge_missed,
+        "judge_false_no": judge_false_no,
+        "agreement": _ratio(both_yes + both_no, n),
+        "kappa": cohen_kappa(pairs),
+        "no_recall": _ratio(both_no, both_no + judge_missed),
+        "no_precision": _ratio(both_no, both_no + judge_false_no),
+    }
 
 
 def _passes(m, judge_model):
-    return bool(m["human_no"] >= MIN_HUMAN_NO and m["n"] >= MIN_ITEM_LABELS and m["agreement"] is not None
-                and m["agreement"] >= MIN_AGREEMENT and m["kappa"] is not None and m["kappa"] >= MIN_KAPPA
-                and isinstance(judge_model, str))
+    return bool(
+        m["human_no"] >= MIN_HUMAN_NO
+        and m["n"] >= MIN_ITEM_LABELS
+        and m["agreement"] is not None
+        and m["agreement"] >= MIN_AGREEMENT
+        and m["kappa"] is not None
+        and m["kappa"] >= MIN_KAPPA
+        and isinstance(judge_model, str)
+    )
 
 
 def _one_model(rows):
@@ -197,9 +232,14 @@ def stats(labels_path=LABELS_PATH, rubrics_path=RUBRICS_PATH) -> dict:
     under each item's current text; an item is calibrated when it passes its own gate (_passes)."""
     current = rubric_hash(rubrics_path)
     hashes = item_hashes(rubrics_path)
-    labels = [r for r in read_labels(labels_path)
-              if r.get("item") in hashes and _current(r, current, hashes) and isinstance(r.get("human"), bool)
-              and isinstance(r.get("judge"), bool)]
+    labels = [
+        r
+        for r in read_labels(labels_path)
+        if r.get("item") in hashes
+        and _current(r, current, hashes)
+        and isinstance(r.get("human"), bool)
+        and isinstance(r.get("judge"), bool)
+    ]
     out = _measure([(r["human"], r["judge"]) for r in labels])
     out["per_item"] = {}
     for item_id in sorted(hashes):
@@ -218,15 +258,25 @@ def stats(labels_path=LABELS_PATH, rubrics_path=RUBRICS_PATH) -> dict:
 
 def write_calibration(result, path=CALIBRATION_PATH) -> dict:
     """Store `result` (from stats()) as the calibration file; returns what was written."""
-    data = {"calibrated": result["calibrated"], "calibrated_items": result["calibrated_items"],
-            "agreement": result["agreement"], "kappa": result["kappa"], "n_labels": result["n"],
-            "per_item": result["per_item"], "judge_model": result["judge_model"],
-            "rubric_hash": result["rubric_hash"],
-            "thresholds": {"agreement": MIN_AGREEMENT, "kappa": MIN_KAPPA, "min_human_no": MIN_HUMAN_NO,
-                           "min_item_labels": MIN_ITEM_LABELS},
-            "updated": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "note": "Written by evals/judge/label.py (stats --write). A judge check counts toward a trial's pass "
-                    "only when its item is calibrated for the item's current text (per_item item_hash)."}
+    data = {
+        "calibrated": result["calibrated"],
+        "calibrated_items": result["calibrated_items"],
+        "agreement": result["agreement"],
+        "kappa": result["kappa"],
+        "n_labels": result["n"],
+        "per_item": result["per_item"],
+        "judge_model": result["judge_model"],
+        "rubric_hash": result["rubric_hash"],
+        "thresholds": {
+            "agreement": MIN_AGREEMENT,
+            "kappa": MIN_KAPPA,
+            "min_human_no": MIN_HUMAN_NO,
+            "min_item_labels": MIN_ITEM_LABELS,
+        },
+        "updated": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "note": "Written by evals/judge/label.py (stats --write). A judge check counts toward a trial's pass "
+        "only when its item is calibrated for the item's current text (per_item item_hash).",
+    }
     with open(path, "w", encoding="utf-8") as fh:
         json.dump(data, fh, indent=1)
         fh.write("\n")
@@ -261,14 +311,18 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
     if args.target == "stats":
         result = stats()
-        print(f"labels {result['n']}: agreement {_fmt(result['agreement'])}, kappa {_fmt(result['kappa'])}; "
-              f"calibrated items {len(result['calibrated_items'])} of {len(result['per_item'])}")
+        print(
+            f"labels {result['n']}: agreement {_fmt(result['agreement'])}, kappa {_fmt(result['kappa'])}; "
+            f"calibrated items {len(result['calibrated_items'])} of {len(result['per_item'])}"
+        )
         for item_id, m in result["per_item"].items():
-            print(f"  {item_id}: n {m['n']} (human no {m['human_no']}), agreement {_fmt(m['agreement'])}, "
-                  f"kappa {_fmt(m['kappa'])}, judge on 'no': recall {_fmt(m['no_recall'])}, precision "
-                  f"{_fmt(m['no_precision'])}; human/judge yes/yes {m['both_yes']}, no/no {m['both_no']}, "
-                  f"no/yes {m['judge_missed']}, yes/no {m['judge_false_no']}; "
-                  + ("calibrated" if m["calibrated"] else "not calibrated: " + _needs(m)))
+            print(
+                f"  {item_id}: n {m['n']} (human no {m['human_no']}), agreement {_fmt(m['agreement'])}, "
+                f"kappa {_fmt(m['kappa'])}, judge on 'no': recall {_fmt(m['no_recall'])}, precision "
+                f"{_fmt(m['no_precision'])}; human/judge yes/yes {m['both_yes']}, no/no {m['both_no']}, "
+                f"no/yes {m['judge_missed']}, yes/no {m['judge_false_no']}; "
+                + ("calibrated" if m["calibrated"] else "not calibrated: " + _needs(m))
+            )
         if args.write:
             write_calibration(result)
             print(f"wrote {CALIBRATION_PATH}")

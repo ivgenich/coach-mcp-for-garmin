@@ -90,18 +90,18 @@ RULES_VERSION = 3
 # Weekly rules v3 (v2 + plan completion over due workouts only, below): starting values, to calibrate
 # after a few weeks of use.
 THRESHOLDS: Dict[str, Any] = {
-    "hrv_drop_ms": 5,               # hrv_down: avg_7d <= avg_28d - 5 (or avg_7d < balanced_low)
-    "sleep_h": 6,                   # a night shorter than this is a short night
-    "short_nights": 3,              # short_nights: at least this many short nights
-    "volume_jump_ratio": 1.3,       # volume_jump: total_hours >= 1.3 x prev_total_hours ...
-    "volume_min_prev_h": 3,         # ... when prev_total_hours >= 3
+    "hrv_drop_ms": 5,  # hrv_down: avg_7d <= avg_28d - 5 (or avg_7d < balanced_low)
+    "sleep_h": 6,  # a night shorter than this is a short night
+    "short_nights": 3,  # short_nights: at least this many short nights
+    "volume_jump_ratio": 1.3,  # volume_jump: total_hours >= 1.3 x prev_total_hours ...
+    "volume_min_prev_h": 3,  # ... when prev_total_hours >= 3
     "load_high_status": ["HIGH", "VERY_HIGH"],  # load_high: Garmin's acwrStatus
-    "completion_pct": 70,           # low_completion: completion_pct < 70 ...
+    "completion_pct": 70,  # low_completion: completion_pct < 70 ...
     "completion_min_scheduled": 3,  # ... with at least 3 workouts scheduled
-    "gear_pct": 90,                 # gear_near_limit: pct_of_max >= 90
-    "long_session_min": 60,         # decoupling: the longest bike/run of at least 60 min
-    "decoupling_stable_pct": 5,     # |decoupling_pct| < 5: stable
-    "decoupling_large_pct": 10,     # |decoupling_pct| > 10: large drift
+    "gear_pct": 90,  # gear_near_limit: pct_of_max >= 90
+    "long_session_min": 60,  # decoupling: the longest bike/run of at least 60 min
+    "decoupling_stable_pct": 5,  # |decoupling_pct| < 5: stable
+    "decoupling_large_pct": 10,  # |decoupling_pct| > 10: large drift
 }
 
 LEVEL_EN = {"green": "Green", "yellow": "Yellow", "red": "Red", "incomplete": "Incomplete data"}
@@ -162,15 +162,26 @@ HRV_STATUS_EN = {"BALANCED": "balanced", "UNBALANCED": "unbalanced", "LOW": "low
 ACWR_STATUS_EN = {"LOW": "low", "OPTIMAL": "optimal", "HIGH": "high", "VERY_HIGH": "very high", "NONE": "none"}
 # Garmin's trainingStatusFeedbackPhrase without its variant suffix (RECOVERY_1 -> RECOVERY).
 TRAINING_STATUS_EN = {
-    "PRODUCTIVE": "productive", "MAINTAINING": "maintaining", "RECOVERY": "recovery",
-    "PEAKING": "peaking", "UNPRODUCTIVE": "unproductive", "DETRAINING": "detraining",
-    "OVERREACHING": "overreaching", "STRAINED": "strained", "NO_STATUS": "no status", "PAUSED": "paused",
+    "PRODUCTIVE": "productive",
+    "MAINTAINING": "maintaining",
+    "RECOVERY": "recovery",
+    "PEAKING": "peaking",
+    "UNPRODUCTIVE": "unproductive",
+    "DETRAINING": "detraining",
+    "OVERREACHING": "overreaching",
+    "STRAINED": "strained",
+    "NO_STATUS": "no status",
+    "PAUSED": "paused",
 }
 TRAINING_BALANCE_EN = {
-    "BALANCED": "balanced", "AEROBIC_LOW_SHORTAGE": "low aerobic shortage",
-    "AEROBIC_HIGH_SHORTAGE": "high aerobic shortage", "ANAEROBIC_SHORTAGE": "anaerobic shortage",
-    "AEROBIC_LOW_FOCUS": "low aerobic focus", "AEROBIC_HIGH_FOCUS": "high aerobic focus",
-    "ANAEROBIC_FOCUS": "anaerobic focus", "NO_DATA": "no data",
+    "BALANCED": "balanced",
+    "AEROBIC_LOW_SHORTAGE": "low aerobic shortage",
+    "AEROBIC_HIGH_SHORTAGE": "high aerobic shortage",
+    "ANAEROBIC_SHORTAGE": "anaerobic shortage",
+    "AEROBIC_LOW_FOCUS": "low aerobic focus",
+    "AEROBIC_HIGH_FOCUS": "high aerobic focus",
+    "ANAEROBIC_FOCUS": "anaerobic focus",
+    "NO_DATA": "no data",
 }
 GEAR_EN = {"shoes": "shoes", "bike": "bike"}
 
@@ -178,6 +189,7 @@ NO_DATA = "no data"
 
 
 # --- small helpers ------------------------------------------------------------
+
 
 def _str(value: Any) -> Optional[str]:
     return value.strip() if isinstance(value, str) and value.strip() else None
@@ -246,6 +258,7 @@ def _mask_keys(obj: Any) -> Any:
 
 # --- parsing raw Garmin payloads ----------------------------------------------
 
+
 def _pos(value: Any) -> Optional[float]:
     """A number above 0, else None: Garmin sends 0 or a negative for "no value" (daily_status._pos_int)."""
     v = sc.num(value)
@@ -301,16 +314,18 @@ def parse_activities(raw: Any, tz: Any) -> List[Dict[str, Any]]:
             continue
         start_local = started.strftime("%Y-%m-%d %H:%M:%S") if started is not None else None
         type_key = sc.dig(activity, "activityType", "typeKey")
-        out.append({
-            "id": aid,
-            "date": day,
-            "start_local": start_local,
-            "type": type_key,
-            "sport": sc.sport_group(type_key),
-            "name": th.name_or_none(activity.get("activityName")),
-            "seconds": max(0.0, float(sc.num(activity.get("duration")) or 0.0)),
-            "meters": max(0.0, float(sc.num(activity.get("distance")) or 0.0)),
-        })
+        out.append(
+            {
+                "id": aid,
+                "date": day,
+                "start_local": start_local,
+                "type": type_key,
+                "sport": sc.sport_group(type_key),
+                "name": th.name_or_none(activity.get("activityName")),
+                "seconds": max(0.0, float(sc.num(activity.get("duration")) or 0.0)),
+                "meters": max(0.0, float(sc.num(activity.get("distance")) or 0.0)),
+            }
+        )
     return out
 
 
@@ -368,8 +383,11 @@ def parse_training_status(raw: Any, devices: Any = None) -> Dict[str, Any]:
     return {
         "acute": sc.num(dto.get("dailyTrainingLoadAcute")),
         "chronic": sc.num(dto.get("dailyTrainingLoadChronic")),
-        "acwr": sc.acwr_ratio(dto.get("dailyTrainingLoadAcute"), dto.get("dailyTrainingLoadChronic"),
-                              dto.get("dailyAcuteChronicWorkloadRatio")),
+        "acwr": sc.acwr_ratio(
+            dto.get("dailyTrainingLoadAcute"),
+            dto.get("dailyTrainingLoadChronic"),
+            dto.get("dailyAcuteChronicWorkloadRatio"),
+        ),
         "acwr_status": _str(dto.get("acwrStatus")),
         # Despite the field names, Garmin's optimal band for the ACUTE load: about
         # 0.8x and 1.5x the chronic load (the edges of the optimal ACWR range).
@@ -403,9 +421,14 @@ def parse_schedule(raw: Any, start: dt.date, end: dt.date) -> Optional[List[Dict
         if day is None or not start <= day <= end:
             continue
         linked = item.get("associatedActivityId")
-        out.append({"date": day, "sport": sc.sport_group(item.get("workoutType")),
-                    "type": item.get("workoutType"),
-                    "activity_id": str(linked) if linked is not None else None})
+        out.append(
+            {
+                "date": day,
+                "sport": sc.sport_group(item.get("workoutType")),
+                "type": item.get("workoutType"),
+                "activity_id": str(linked) if linked is not None else None,
+            }
+        )
     return out
 
 
@@ -454,22 +477,29 @@ def parse_gear(raw: Any) -> List[Dict[str, Any]]:
             continue
         parts = (th.name_or_none(gear.get("gearMakeName")), th.name_or_none(gear.get("gearModelName")))
         make_model = th.cap(" ".join(p for p in parts if p), th.NAME_MAX)
-        name = (th.name_or_none(gear.get("displayName")) or th.name_or_none(gear.get("customMakeModel"))
-                or make_model or GEAR_EN[kind])
+        name = (
+            th.name_or_none(gear.get("displayName"))
+            or th.name_or_none(gear.get("customMakeModel"))
+            or make_model
+            or GEAR_EN[kind]
+        )
         max_m = sc.num(gear.get("maximumMeters"))
-        out.append({
-            "uuid": uuid,
-            "name": name,
-            "type": kind,
-            "max_m": max_m if max_m and max_m > 0 else None,
-            "begin": str(gear.get("dateBegin") or ""),
-        })
+        out.append(
+            {
+                "uuid": uuid,
+                "name": name,
+                "type": kind,
+                "max_m": max_m if max_m and max_m > 0 else None,
+                "begin": str(gear.get("dateBegin") or ""),
+            }
+        )
     out.sort(key=lambda g: g["begin"], reverse=True)
     out.sort(key=lambda g: g["max_m"] is None)
     return out
 
 
 # --- sections -----------------------------------------------------------------
+
 
 def hrv_section(weeks: List[Dict[str, Any]]) -> Dict[str, Any]:
     """weeks = parse_hrv() of end_date, -7, -14, -21 (HRV_WEEKS order)."""
@@ -527,9 +557,13 @@ def volume_section(acts: Optional[List[Dict[str, Any]]], start: dt.date, end: dt
         n, meters, seconds = _sport_block([a for a in this_week if a["sport"] == group])
         pn, pmeters, pseconds = _sport_block([a for a in prev_week if a["sport"] == group])
         out[group] = {
-            "sessions": n, "km": round(meters / 1000, 1), "hours": round(seconds / 3600, 2),
+            "sessions": n,
+            "km": round(meters / 1000, 1),
+            "hours": round(seconds / 3600, 2),
             "hhmm": sc.hours_to_hmm(seconds / 3600),
-            "prev_sessions": pn, "prev_km": round(pmeters / 1000, 1), "prev_hours": round(pseconds / 3600, 2),
+            "prev_sessions": pn,
+            "prev_km": round(pmeters / 1000, 1),
+            "prev_hours": round(pseconds / 3600, 2),
             "prev_hhmm": sc.hours_to_hmm(pseconds / 3600),
         }
     total = sum(a["seconds"] for a in this_week) / 3600
@@ -573,8 +607,13 @@ def fitness_section(now_ts: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-def plan_section(items: Optional[List[Dict[str, Any]]], acts: Optional[List[Dict[str, Any]]],
-                 start: dt.date, end: dt.date, today: Optional[dt.date] = None) -> Dict[str, Any]:
+def plan_section(
+    items: Optional[List[Dict[str, Any]]],
+    acts: Optional[List[Dict[str, Any]]],
+    start: dt.date,
+    end: dt.date,
+    today: Optional[dt.date] = None,
+) -> Dict[str, Any]:
     """{scheduled, due, completed, on_planned_day, moved, upcoming, done_early, linked, completion_pct}.
 
     For the week start..end. A workout is due when dated up to last =
@@ -591,8 +630,17 @@ def plan_section(items: Optional[List[Dict[str, Any]]], acts: Optional[List[Dict
     on_planned_day and moved stay null unless every due workout is linked.
     """
     if items is None:
-        return {"scheduled": None, "due": None, "completed": None, "on_planned_day": None, "moved": None,
-                "upcoming": None, "done_early": None, "linked": None, "completion_pct": None}
+        return {
+            "scheduled": None,
+            "due": None,
+            "completed": None,
+            "on_planned_day": None,
+            "moved": None,
+            "upcoming": None,
+            "done_early": None,
+            "linked": None,
+            "completion_pct": None,
+        }
     last = min(end, today) if today is not None else end
     scheduled = len(items)
     due = sum(1 for i in items if i["date"] <= last)
@@ -604,15 +652,31 @@ def plan_section(items: Optional[List[Dict[str, Any]]], acts: Optional[List[Dict
         due_linked = sum(1 for i in items if i["date"] <= last and i["activity_id"] is not None)
         completed = on_planned_day = due if due_linked == due else None
     else:
-        week = sorted((a for a in acts if start <= a["date"] <= last),
-                      key=lambda a: (a["date"], a.get("start_local") or ""))
+        week = sorted(
+            (a for a in acts if start <= a["date"] <= last), key=lambda a: (a["date"], a.get("start_local") or "")
+        )
         # A workout still ahead gets no sport, so no activity can match it; its Garmin link still pairs.
         pairs = sc.match_completion_pairs(
-            [{"date": i["date"].isoformat(), "sport": sc.completion_sport(i["type"]) if i["date"] <= last else None,
-              "activity_id": i["activity_id"]} for i in items],
-            [{"date": a["date"].isoformat(), "start": a.get("start_local"), "sport": sc.completion_sport(a["type"]),
-              "id": str(a["id"]) if a["id"] is not None else None} for a in week],
-            max_early_days=PLAN_EARLY_DAYS, max_late_days=PLAN_LATE_DAYS, not_before=start,
+            [
+                {
+                    "date": i["date"].isoformat(),
+                    "sport": sc.completion_sport(i["type"]) if i["date"] <= last else None,
+                    "activity_id": i["activity_id"],
+                }
+                for i in items
+            ],
+            [
+                {
+                    "date": a["date"].isoformat(),
+                    "start": a.get("start_local"),
+                    "sport": sc.completion_sport(a["type"]),
+                    "id": str(a["id"]) if a["id"] is not None else None,
+                }
+                for a in week
+            ],
+            max_early_days=PLAN_EARLY_DAYS,
+            max_late_days=PLAN_LATE_DAYS,
+            not_before=start,
         )
         done = [(i, p) for i, p in zip(items, pairs) if p is not None and i["date"] <= last]
         completed = len(done)
@@ -633,8 +697,12 @@ def plan_section(items: Optional[List[Dict[str, Any]]], acts: Optional[List[Dict
 
 def body_section(weighs: Optional[List[Dict[str, Any]]], start: dt.date, end: dt.date) -> Dict[str, Any]:
     out: Dict[str, Any] = {
-        "weight_kg": None, "weight_change_kg": None, "body_fat_pct": None,
-        "weighed_on": None, "weighed_on_en": None, "compared_with": None,
+        "weight_kg": None,
+        "weight_change_kg": None,
+        "body_fat_pct": None,
+        "weighed_on": None,
+        "weighed_on_en": None,
+        "compared_with": None,
     }
     if not weighs:
         return out
@@ -665,26 +733,30 @@ def gear_section(items: List[Dict[str, Any]]) -> Tuple[List[Dict[str, Any]], boo
             complete = False
         km = meters / 1000 if meters is not None else None
         max_km = item["max_m"] / 1000 if item.get("max_m") else None
-        out.append({
-            "name": item["name"],
-            "type": item["type"],
-            "km": sc.rnd(km),
-            "max_km": sc.rnd(max_km),
-            "pct_of_max": sc.rnd(km / max_km * 100) if km is not None and max_km else None,
-        })
+        out.append(
+            {
+                "name": item["name"],
+                "type": item["type"],
+                "km": sc.rnd(km),
+                "max_km": sc.rnd(max_km),
+                "pct_of_max": sc.rnd(km / max_km * 100) if km is not None and max_km else None,
+            }
+        )
     out.sort(key=lambda g: -(g["km"] or 0))
     out.sort(key=lambda g: -(g["pct_of_max"] if g["pct_of_max"] is not None else -1))
     return out, complete
 
 
-def pick_long_session(acts: Optional[List[Dict[str, Any]]], start: dt.date, end: dt.date,
-                      min_minutes: Optional[float] = None) -> Optional[Dict[str, Any]]:
+def pick_long_session(
+    acts: Optional[List[Dict[str, Any]]], start: dt.date, end: dt.date, min_minutes: Optional[float] = None
+) -> Optional[Dict[str, Any]]:
     """The week's longest bike or run lasting at least min_minutes, else None."""
     min_minutes = THRESHOLDS["long_session_min"] if min_minutes is None else min_minutes
     if not acts:
         return None
     candidates = [
-        a for a in acts
+        a
+        for a in acts
         if start <= a["date"] <= end and a["sport"] in ("bike", "run") and _ge(a["seconds"], min_minutes * 60)
     ]
     if not candidates:
@@ -692,8 +764,9 @@ def pick_long_session(acts: Optional[List[Dict[str, Any]]], start: dt.date, end:
     return max(candidates, key=lambda a: (a["seconds"], a["start_local"] or ""))
 
 
-def interpret_decoupling(pct: Optional[float], basis: str = "power",
-                         thresholds: Optional[Dict[str, Any]] = None) -> Tuple[Optional[str], Optional[str]]:
+def interpret_decoupling(
+    pct: Optional[float], basis: str = "power", thresholds: Optional[Dict[str, Any]] = None
+) -> Tuple[Optional[str], Optional[str]]:
     """(code, English) for a decoupling percentage with upstream's sign.
 
     Negative = heart rate rose relative to output over the session (drift).
@@ -719,8 +792,16 @@ def _is_indoor(*keys: Any) -> bool:
     return any(isinstance(k, str) and any(m in k.lower() for m in INDOOR_MARKERS) for k in keys)
 
 
-def effort_steady(sport: Any, type_key: Any = None, *, sub_sport: Any = None, avg_power: Any = None,
-                  normalized_power: Any = None, ascent_m: Any = None, seconds: Any = None) -> Optional[bool]:
+def effort_steady(
+    sport: Any,
+    type_key: Any = None,
+    *,
+    sub_sport: Any = None,
+    avg_power: Any = None,
+    normalized_power: Any = None,
+    ascent_m: Any = None,
+    seconds: Any = None,
+) -> Optional[bool]:
     """Was the effort even enough for a first-half / second-half decoupling? True / False / None (cannot tell).
 
     Indoor (activity type or FIT sub-sport) is steady. Outdoors every check the
@@ -779,7 +860,8 @@ def decoupling_from_details(details: Any, act: Optional[Dict[str, Any]] = None) 
         if isinstance(d, dict) and isinstance(d.get("metricsIndex"), int)
     }
     rows = [
-        r["metrics"] for r in details.get("activityDetailMetrics") or []
+        r["metrics"]
+        for r in details.get("activityDetailMetrics") or []
         if isinstance(r, dict) and isinstance(r.get("metrics"), list)
     ]
     hr_i = index.get("directHeartRate")
@@ -808,14 +890,19 @@ def decoupling_from_details(details: Any, act: Optional[Dict[str, Any]] = None) 
         if first <= 0:
             continue
         act = act or {}
-        steady = effort_steady(act.get("sport"), act.get("type"), seconds=act.get("seconds"),
-                               ascent_m=_details_ascent(rows, index.get("directElevation")))
+        steady = effort_steady(
+            act.get("sport"),
+            act.get("type"),
+            seconds=act.get("seconds"),
+            ascent_m=_details_ascent(rows, index.get("directElevation")),
+        )
         return {"pct": (second - first) / first * 100, "basis": basis, "samples": len(pairs), "steady": steady}
     return None
 
 
-def long_session_section(act: Optional[Dict[str, Any]], drift: Optional[Dict[str, Any]],
-                         thresholds: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, Any]]:
+def long_session_section(
+    act: Optional[Dict[str, Any]], drift: Optional[Dict[str, Any]], thresholds: Optional[Dict[str, Any]] = None
+) -> Optional[Dict[str, Any]]:
     if act is None:
         return None
     pct = sc.rnd(drift.get("pct"), 1) if drift else None
@@ -848,6 +935,7 @@ def long_session_section(act: Optional[Dict[str, Any]], drift: Optional[Dict[str
 
 # --- rules --------------------------------------------------------------------
 
+
 def _flag(fid: str, level: str, label: str) -> Dict[str, str]:
     return {"id": fid, "level": level, "label_en": label}
 
@@ -861,20 +949,34 @@ def evaluate_flags(status: Dict[str, Any], thresholds: Optional[Dict[str, Any]] 
     by_trend = a7 is not None and a28 is not None and a7 <= a28 - t["hrv_drop_ms"]
     by_baseline = a7 is not None and low is not None and a7 < low
     if by_trend:
-        flags.append(_flag("hrv_down", "yellow",
-                           f"HRV down: 7-day average {sc.num_txt(t['hrv_drop_ms'])} ms or more below the 28-day average"))
+        flags.append(
+            _flag(
+                "hrv_down",
+                "yellow",
+                f"HRV down: 7-day average {sc.num_txt(t['hrv_drop_ms'])} ms or more below the 28-day average",
+            )
+        )
     elif by_baseline:
         flags.append(_flag("hrv_down", "yellow", "HRV down: 7-day average below Garmin's balanced range"))
 
     short = (status.get("sleep") or {}).get("nights_under_6h")
     if short is not None and short >= t["short_nights"]:
-        flags.append(_flag("short_nights", "yellow",
-                           f"Short nights: {t['short_nights']} or more nights under {sc.num_txt(t['sleep_h'])} h"))
+        flags.append(
+            _flag(
+                "short_nights",
+                "yellow",
+                f"Short nights: {t['short_nights']} or more nights under {sc.num_txt(t['sleep_h'])} h",
+            )
+        )
 
     volume = status.get("volume") or {}
     total, prev = volume.get("total_hours"), volume.get("prev_total_hours")
-    if total is not None and prev is not None and _ge(prev, t["volume_min_prev_h"]) \
-            and _ge(total, t["volume_jump_ratio"] * prev):
+    if (
+        total is not None
+        and prev is not None
+        and _ge(prev, t["volume_min_prev_h"])
+        and _ge(total, t["volume_jump_ratio"] * prev)
+    ):
         jump = round((t["volume_jump_ratio"] - 1) * 100)
         flags.append(_flag("volume_jump", "yellow", f"Volume jump: {jump}% or more above last week"))
 
@@ -887,18 +989,26 @@ def evaluate_flags(status: Dict[str, Any], thresholds: Optional[Dict[str, Any]] 
     if due is None and plan.get("scheduled") is not None:  # a plan section without "due" (built by hand)
         due = plan["scheduled"] - (plan.get("upcoming") or 0)
     if due is not None and pct is not None and due >= t["completion_min_scheduled"] and pct < t["completion_pct"]:
-        flags.append(_flag("low_completion", "yellow",
-                           f"Low plan completion: under {t['completion_pct']}% of planned workouts"
-                           " done (within a day or two)"))
+        flags.append(
+            _flag(
+                "low_completion",
+                "yellow",
+                f"Low plan completion: under {t['completion_pct']}% of planned workouts done (within a day or two)",
+            )
+        )
 
     if any(g.get("pct_of_max") is not None and g["pct_of_max"] >= t["gear_pct"] for g in status.get("gear") or []):
-        flags.append(_flag("gear_near_limit", "yellow",
-                           f"Gear near end of life: {t['gear_pct']}% or more of its set maximum distance"))
+        flags.append(
+            _flag(
+                "gear_near_limit",
+                "yellow",
+                f"Gear near end of life: {t['gear_pct']}% or more of its set maximum distance",
+            )
+        )
     return flags
 
 
-def compute_level(flags: List[Dict[str, str]], *, hrv_missing: bool, sleep_missing: bool,
-                  volume_missing: bool) -> str:
+def compute_level(flags: List[Dict[str, str]], *, hrv_missing: bool, sleep_missing: bool, volume_missing: bool) -> str:
     """As the daily level: red flag -> red; HRV, sleep AND volume missing -> incomplete;
     >= 3 yellow -> red; 1-2 yellow -> yellow; else green."""
     if any(f.get("level") == "red" for f in flags):
@@ -913,11 +1023,14 @@ def compute_level(flags: List[Dict[str, str]], *, hrv_missing: bool, sleep_missi
 
 # --- fetching -----------------------------------------------------------------
 
+
 def key_mode_round1_skips(end: dt.date) -> FrozenSet[str]:
     """Key mode (GARMIN_AUTH=key): the round-1 sources Garmin's Personal API does not serve. They are never
     called; each reads "skipped: not available with a Garmin Personal API key", and activities runs first."""
-    return frozenset({"device_last_used", "devices", "schedule"} | {
-        f"training_status@{(end - dt.timedelta(days=back)).isoformat()}" for back in (0, 7)})
+    return frozenset(
+        {"device_last_used", "devices", "schedule"}
+        | {f"training_status@{(end - dt.timedelta(days=back)).isoformat()}" for back in (0, 7)}
+    )
 
 
 def _round1_calls(client: Any, start: dt.date, end: dt.date) -> Dict[str, sc.Call]:
@@ -936,17 +1049,22 @@ def _round1_calls(client: Any, start: dt.date, end: dt.date) -> Dict[str, sc.Cal
         day = start + dt.timedelta(days=offset)
         calls[f"sleep@{iso(day)}"] = sc.call(sc.client_method(client, "get_sleep_data"), iso(day))
     params = {
-        "startDate": iso(end - dt.timedelta(days=13)), "endDate": iso(end),
-        "start": "0", "limit": str(ACTIVITY_LIMIT),
+        "startDate": iso(end - dt.timedelta(days=13)),
+        "endDate": iso(end),
+        "start": "0",
+        "limit": str(ACTIVITY_LIMIT),
     }
     calls["activities"] = sc.call(sc.activities_call(client), params=params)
     for back in (0, 7):
         day = end - dt.timedelta(days=back)
         calls[f"training_status@{iso(day)}"] = sc.call(sc.client_method(client, "get_training_status"), iso(day))
-    calls["schedule"] = sc.call(sc.client_method(client, "query_garmin_graphql"),
-                                {"query": SCHEDULE_QUERY.format(start=iso(start), end=iso(end))})
-    calls["weigh_ins"] = sc.call(sc.client_method(client, "get_weigh_ins"),
-                                 iso(end - dt.timedelta(days=WEIGHT_LOOKBACK_DAYS - 1)), iso(end))
+    calls["schedule"] = sc.call(
+        sc.client_method(client, "query_garmin_graphql"),
+        {"query": SCHEDULE_QUERY.format(start=iso(start), end=iso(end))},
+    )
+    calls["weigh_ins"] = sc.call(
+        sc.client_method(client, "get_weigh_ins"), iso(end - dt.timedelta(days=WEIGHT_LOOKBACK_DAYS - 1)), iso(end)
+    )
     return calls
 
 
@@ -1011,14 +1129,23 @@ def _fit_drift(client: Any, activity_id: Any, act: Optional[Dict[str, Any]] = No
     session = session if isinstance(session, dict) else {}
     drift = session.get("hr_drift")
     act = act or {}
-    seconds = sc.num(session.get("total_timer_time_s")) or sc.num(session.get("total_elapsed_time_s")) \
-        or act.get("seconds")
+    seconds = (
+        sc.num(session.get("total_timer_time_s")) or sc.num(session.get("total_elapsed_time_s")) or act.get("seconds")
+    )
     avg_w, np_w, ascent = (sc.num(session.get(k)) for k in ("avg_power_w", "normalized_power_w", "total_ascent_m"))
     # None when the file has under 60 min of power + heart rate (e.g. no power).
     result = {
-        "pct": sc.num(sc.dig(drift, "hr_drift_pct")), "basis": "power",
-        "steady": effort_steady(act.get("sport"), act.get("type"), sub_sport=session.get("sub_sport"),
-                                avg_power=avg_w, normalized_power=np_w, ascent_m=ascent, seconds=seconds),
+        "pct": sc.num(sc.dig(drift, "hr_drift_pct")),
+        "basis": "power",
+        "steady": effort_steady(
+            act.get("sport"),
+            act.get("type"),
+            sub_sport=session.get("sub_sport"),
+            avg_power=avg_w,
+            normalized_power=np_w,
+            ascent_m=ascent,
+            seconds=seconds,
+        ),
         "variability_index": sc.rnd(np_w / avg_w, 3) if avg_w and np_w and avg_w > 0 else None,
         "ascent_m_per_h": sc.rnd(ascent / (seconds / 3600)) if ascent is not None and seconds else None,
     }
@@ -1026,8 +1153,9 @@ def _fit_drift(client: Any, activity_id: Any, act: Optional[Dict[str, Any]] = No
     return result
 
 
-async def _decoupling_chain(client: Any, act: Optional[Dict[str, Any]], started: float, key_mode: bool = False
-                            ) -> Tuple[Dict[str, Dict[str, Any]], Dict[str, Any], Optional[Dict[str, Any]]]:
+async def _decoupling_chain(
+    client: Any, act: Optional[Dict[str, Any]], started: float, key_mode: bool = False
+) -> Tuple[Dict[str, Dict[str, Any]], Dict[str, Any], Optional[Dict[str, Any]]]:
     """-> (source results, debug slims, {"pct", "basis", "steady", "source", ...} or None).
 
     FIT first (upstream's analysis); the details chart only when the FIT gave
@@ -1042,8 +1170,11 @@ async def _decoupling_chain(client: Any, act: Optional[Dict[str, Any]], started:
     activity_id = sc.path_int_id(act.get("id")) if act is not None else None
     if activity_id is None:
         return results, slims, None
-    res = await sc.fetch_all({"decoupling_fit": sc.call(_fit_drift, client, activity_id, act)},
-                             timeout_s=FIT_TIMEOUT_S, deadline_s=_left(started))
+    res = await sc.fetch_all(
+        {"decoupling_fit": sc.call(_fit_drift, client, activity_id, act)},
+        timeout_s=FIT_TIMEOUT_S,
+        deadline_s=_left(started),
+    )
     results.update(res)
     fit = sc.data_of(res["decoupling_fit"])
     slims["decoupling_fit"] = fit
@@ -1060,17 +1191,23 @@ async def _decoupling_chain(client: Any, act: Optional[Dict[str, Any]], started:
         results["decoupling_details"] = _skip(f"decoupling_fit failed: {error}"[:200])
         return results, slims, None
     res = await sc.fetch_all(
-        {"decoupling_details": sc.call(sc.client_method(client, "get_activity_details"), activity_id,
-                                       maxchart=DETAILS_MAX_CHART, maxpoly=0)},
-        timeout_s=CALL_TIMEOUT_S, deadline_s=_left(started))
+        {
+            "decoupling_details": sc.call(
+                sc.client_method(client, "get_activity_details"), activity_id, maxchart=DETAILS_MAX_CHART, maxpoly=0
+            )
+        },
+        timeout_s=CALL_TIMEOUT_S,
+        deadline_s=_left(started),
+    )
     results.update(res)
     drift = decoupling_from_details(sc.data_of(res["decoupling_details"]), act)
     slims["decoupling_details"] = drift
     return results, slims, (dict(drift, source="details") if drift else None)
 
 
-async def _gear_chain(client: Any, profile_number: Any, started: float, key_mode: bool = False
-                      ) -> Tuple[Dict[str, Dict[str, Any]], Dict[str, Any], Optional[List[Dict[str, Any]]]]:
+async def _gear_chain(
+    client: Any, profile_number: Any, started: float, key_mode: bool = False
+) -> Tuple[Dict[str, Dict[str, Any]], Dict[str, Any], Optional[List[Dict[str, Any]]]]:
     """-> (source results, debug slims, parse_gear() items with "stats" or None if the list failed)."""
     results: Dict[str, Dict[str, Any]] = {}
     slims: Dict[str, Any] = {}
@@ -1080,8 +1217,11 @@ async def _gear_chain(client: Any, profile_number: Any, started: float, key_mode
     if profile_number is None:
         results["gear"] = _skip("device_last_used gave no profile number")
         return results, slims, None
-    res = await sc.fetch_all({"gear": sc.call(sc.client_method(client, "get_gear"), profile_number)},
-                             timeout_s=CALL_TIMEOUT_S, deadline_s=_left(started))
+    res = await sc.fetch_all(
+        {"gear": sc.call(sc.client_method(client, "get_gear"), profile_number)},
+        timeout_s=CALL_TIMEOUT_S,
+        deadline_s=_left(started),
+    )
     results.update(res)
     raw = sc.data_of(res["gear"])
     if not isinstance(raw, list):
@@ -1090,8 +1230,10 @@ async def _gear_chain(client: Any, profile_number: Any, started: float, key_mode
     slims["gear"] = {"count": len(raw), "active_shoes_bikes": len(items)}
     if not items:
         return results, slims, []
-    calls = {f"gear_stats_{i}": sc.call(sc.client_method(client, "get_gear_stats"), item["uuid"])
-             for i, item in enumerate(items, 1)}
+    calls = {
+        f"gear_stats_{i}": sc.call(sc.client_method(client, "get_gear_stats"), item["uuid"])
+        for i, item in enumerate(items, 1)
+    }
     res = await sc.fetch_all(calls, timeout_s=CALL_TIMEOUT_S, concurrency=4, deadline_s=_left(started))
     results.update(res)
     for i, item in enumerate(items, 1):
@@ -1102,6 +1244,7 @@ async def _gear_chain(client: Any, profile_number: Any, started: float, key_mode
 
 
 # --- the report ---------------------------------------------------------------
+
 
 def _end_date(value: Any, current: dt.datetime) -> dt.date:
     if value is None or not str(value).strip():
@@ -1121,8 +1264,9 @@ def _activities_cut(raw: Any) -> bool:
     return isinstance(raw, list) and len(raw) >= ACTIVITY_LIMIT
 
 
-def _missing(status: Dict[str, Any], *, volume_ok: bool, plan_ok: bool, gear_ok: bool,
-             gear_complete: bool) -> List[str]:
+def _missing(
+    status: Dict[str, Any], *, volume_ok: bool, plan_ok: bool, gear_ok: bool, gear_complete: bool
+) -> List[str]:
     out: List[str] = []
     hrv = status["hrv"]
     out += [f"hrv.{k}" for k in ("avg_7d", "avg_28d", "status", "balanced_low", "balanced_upper") if hrv[k] is None]
@@ -1134,8 +1278,11 @@ def _missing(status: Dict[str, Any], *, volume_ok: bool, plan_ok: bool, gear_ok:
     if not volume_ok:
         out.append("volume")
     load = status["load"]
-    out += [f"load.{k}" for k in ("acute", "chronic", "acwr", "acwr_status", "chronic_7d_ago",
-                                  "optimal_min", "optimal_max") if load[k] is None]
+    out += [
+        f"load.{k}"
+        for k in ("acute", "chronic", "acwr", "acwr_status", "chronic_7d_ago", "optimal_min", "optimal_max")
+        if load[k] is None
+    ]
     if not plan_ok:
         out.append("plan")
     elif status["plan"]["completed"] is None:
@@ -1146,8 +1293,11 @@ def _missing(status: Dict[str, Any], *, volume_ok: bool, plan_ok: bool, gear_ok:
     elif long_session["decoupling_pct"] is None:
         out.append("long_session.decoupling_pct")
     fitness = status["fitness"]
-    out += [f"fitness.{k}" for k in ("vo2max_run", "vo2max_bike", "training_status", "training_balance")
-            if fitness[k] is None]
+    out += [
+        f"fitness.{k}"
+        for k in ("vo2max_run", "vo2max_bike", "training_status", "training_balance")
+        if fitness[k] is None
+    ]
     body = status["body"]
     if body["weight_kg"] is None:
         out.append("body.weight_kg")
@@ -1194,17 +1344,26 @@ def plan_counts_out(value: Any) -> Optional[Dict[str, Any]]:
         return None
     out: Dict[str, Any] = {key: value.get(key) for key in _PLAN_COUNT_KEYS}
     by_sport = value.get("by_sport")
-    if isinstance(by_sport, dict) and by_sport:   # v4: a multisport plan only (a single-sport plan's is as before)
-        out["by_sport"] = {str(sport): {key: counts.get(key) for key in _PLAN_COUNT_KEYS}
-                           for sport, counts in by_sport.items() if isinstance(counts, dict)}
-    if isinstance(value.get("block_ends"), str):   # 1.2.2: a fitness plan's block that ends within 7 days
+    if isinstance(by_sport, dict) and by_sport:  # v4: a multisport plan only (a single-sport plan's is as before)
+        out["by_sport"] = {
+            str(sport): {key: counts.get(key) for key in _PLAN_COUNT_KEYS}
+            for sport, counts in by_sport.items()
+            if isinstance(counts, dict)
+        }
+    if isinstance(value.get("block_ends"), str):  # 1.2.2: a fitness plan's block that ends within 7 days
         out["block_ends"] = value["block_ends"]
     return out
 
 
-async def plan_counts(data: Mapping[str, Any], start: dt.date, end: dt.date, zone: Any = None,
-                      today: Optional[dt.date] = None, *, activities_ok: bool = True,
-                      ) -> Tuple[bool, Optional[Dict[str, Any]]]:
+async def plan_counts(
+    data: Mapping[str, Any],
+    start: dt.date,
+    end: dt.date,
+    zone: Any = None,
+    today: Optional[dt.date] = None,
+    *,
+    activities_ok: bool = True,
+) -> Tuple[bool, Optional[Dict[str, Any]]]:
     """(found, the training plan's counts of the week start..end) with PLAN_TRACKING=on; (False, None) when the
     switch is off, the module is missing, there is no profile id, or the lookup failed or was slower than
     PLAN_TIMEOUT_S (daily_status.plan_call). First the plan's links are refreshed from the 14 days of
@@ -1225,9 +1384,18 @@ async def plan_counts(data: Mapping[str, Any], start: dt.date, end: dt.date, zon
         if not account:
             return None
         raw = data.get("activities")
-        state = module.refresh_links(store, account, end, _activity_items(raw) if activities_ok else None,
-                                     ds.schedule_entries(data.get("schedule")), first=end - dt.timedelta(days=13),
-                                     last=end, tz=zone, today=today, cut=activities_ok and _activities_cut(raw))
+        state = module.refresh_links(
+            store,
+            account,
+            end,
+            _activity_items(raw) if activities_ok else None,
+            ds.schedule_entries(data.get("schedule")),
+            first=end - dt.timedelta(days=13),
+            last=end,
+            tz=zone,
+            today=today,
+            cut=activities_ok and _activities_cut(raw),
+        )
         return (plan_counts_out(module.week_counts(store, account, start, state=state)),)
 
     found = await ds.plan_call(lookup, PLAN_TIMEOUT_S)
@@ -1264,9 +1432,13 @@ async def build_weekly_status(
     started = time.monotonic()
 
     first = "activities" if key_mode else "device_last_used"
-    results = await sc.fetch_all(_round1_calls(client, start, end), first=first,
-                                 timeout_s=CALL_TIMEOUT_S, deadline_s=_left(started),
-                                 skip=key_mode_round1_skips(end) if key_mode else frozenset())
+    results = await sc.fetch_all(
+        _round1_calls(client, start, end),
+        first=first,
+        timeout_s=CALL_TIMEOUT_S,
+        deadline_s=_left(started),
+        skip=key_mode_round1_skips(end) if key_mode else frozenset(),
+    )
     failed = sc.systemic_failure(results, first)
     if failed:
         raise sc.SystemicFailure(failed)
@@ -1298,8 +1470,10 @@ async def build_weekly_status(
     slim[f"training_status@{end.isoformat()}"] = ts_now
     slim[f"training_status@{week_ago}"] = ts_week_ago
     schedule = parse_schedule(data.get("schedule"), start, end) if results["schedule"].get("ok") else None
-    slim["schedule"] = {"in_week": len(schedule) if schedule is not None else None,
-                        "linked": sum(1 for s in schedule or [] if s["activity_id"] is not None)}
+    slim["schedule"] = {
+        "in_week": len(schedule) if schedule is not None else None,
+        "linked": sum(1 for s in schedule or [] if s["activity_id"] is not None),
+    }
     weighs = parse_weigh_ins(data.get("weigh_ins")) if results["weigh_ins"].get("ok") else None
     slim["weigh_ins"] = {"count": len(weighs) if weighs is not None else None}
     # It goes into get_gear's URL (?userProfilePk=...): anything but a positive integer counts as no number.
@@ -1341,20 +1515,29 @@ async def build_weekly_status(
         found, counts = await plan_counts(data, start, end, zone, current.date(), activities_ok=volume_ok)
         if found:
             items = list(status.items())
-            at = [k for k, _ in items].index("plan") + 1   # right after the calendar's "plan" section
+            at = [k for k, _ in items].index("plan") + 1  # right after the calendar's "plan" section
             status = dict(items[:at] + [("training_plan", counts)] + items[at:])
     if volume_cut:
         status["volume"]["change_pct"] = None
     flags = evaluate_flags(status)
     if volume_cut:
         flags = [f for f in flags if f["id"] != "volume_jump"]
-    level = compute_level(flags, hrv_missing=status["hrv"]["avg_7d"] is None,
-                          sleep_missing=not status["sleep"]["nights"], volume_missing=not volume_ok or volume_cut)
+    level = compute_level(
+        flags,
+        hrv_missing=status["hrv"]["avg_7d"] is None,
+        sleep_missing=not status["sleep"]["nights"],
+        volume_missing=not volume_ok or volume_cut,
+    )
     status["level"] = level
     status["level_en"] = LEVEL_EN[level]
     status["flags"] = flags
-    status["missing"] = _missing(status, volume_ok=volume_ok and not volume_cut, plan_ok=schedule is not None,
-                                 gear_ok=gear_items is not None, gear_complete=gear_complete)
+    status["missing"] = _missing(
+        status,
+        volume_ok=volume_ok and not volume_cut,
+        plan_ok=schedule is not None,
+        gear_ok=gear_items is not None,
+        gear_complete=gear_complete,
+    )
     status["thresholds"] = {k: (list(v) if isinstance(v, list) else v) for k, v in THRESHOLDS.items()}
     # Each error is a fixed phrase from status_common (never Garmin's text), so it holds no identifier.
     status["sources"] = sc.source_meta(results)
@@ -1363,10 +1546,13 @@ async def build_weekly_status(
     if include_sources:
         # Slims hold Garmin codes (activity types, training-status phrases) and the key paths Garmin's key
         # names; our answers skip the tool-call wrapper's cleaning, so the subtree is cleaned here.
-        status["debug"] = th.clean_json({
-            name: {"slim": slim.get(name), "keys": sc.key_paths(_mask_keys(sc.data_of(res)))}
-            for name, res in results.items() if res.get("ok")
-        })[0]
+        status["debug"] = th.clean_json(
+            {
+                name: {"slim": slim.get(name), "keys": sc.key_paths(_mask_keys(sc.data_of(res)))}
+                for name, res in results.items()
+                if res.get("ok")
+            }
+        )[0]
     if text_format:
         # No catch: a rendering bug reaches launch.py's tool-error wrapper, which logs its traceback.
         status["text"] = render_text(status, text_format)
@@ -1405,22 +1591,35 @@ def _count(count: Any, noun: str) -> str:
     return f"{sc.num_txt(count)} {noun}" + ("" if count == 1 else "s")
 
 
-
 def _training_plan_txt(training: Any, n: Callable[[Any], str]) -> str:
     """The text's "Training plan" line from status.training_plan ("" without planned sessions): the sessions
     done, the other counts, a multisport plan's done per sport, and a fitness plan's block_ends sentence."""
     if not (isinstance(training, dict) and training.get("planned")):
         return ""
     text = f"Training plan: {n(training.get('done'))} of {n(training['planned'])} sessions done"
-    extra = [f"{n(training[k])} {word}" for k, word in (
-        ("partial", "partly done"), ("moved", "moved"), ("replaced", "replaced"), ("missed", "missed"),
-        ("open", "still open")) if training.get(k)]
+    extra = [
+        f"{n(training[k])} {word}"
+        for k, word in (
+            ("partial", "partly done"),
+            ("moved", "moved"),
+            ("replaced", "replaced"),
+            ("missed", "missed"),
+            ("open", "still open"),
+        )
+        if training.get(k)
+    ]
     text += ", " + ", ".join(extra) if extra else ""
     by_sport = training.get("by_sport")
-    if isinstance(by_sport, dict) and by_sport:   # v4: a multisport plan's done per sport
-        text += " (" + ", ".join(
-            f"{_PLAN_SPORT_EN.get(sport, sport)} {n(c.get('done'))} of {n(c.get('planned'))}"
-            for sport, c in by_sport.items() if isinstance(c, dict)) + ")"
+    if isinstance(by_sport, dict) and by_sport:  # v4: a multisport plan's done per sport
+        text += (
+            " ("
+            + ", ".join(
+                f"{_PLAN_SPORT_EN.get(sport, sport)} {n(c.get('done'))} of {n(c.get('planned'))}"
+                for sport, c in by_sport.items()
+                if isinstance(c, dict)
+            )
+            + ")"
+        )
     if isinstance(training.get("block_ends"), str):
         text += ". " + training["block_ends"]
     return text
@@ -1463,8 +1662,10 @@ def _lines(status: Dict[str, Any], compact: bool) -> List[Tuple[str, List[Segmen
     if not sleep.get("nights"):
         item(f"Sleep: {NO_DATA}")
     else:
-        text = (f"Sleep: average {_hm(sleep.get('avg_hhmm'))} over {_count(sleep['nights'], 'night')}"
-                f" · under {n(t['sleep_h'])} h: {n(sleep.get('nights_under_6h'))}")
+        text = (
+            f"Sleep: average {_hm(sleep.get('avg_hhmm'))} over {_count(sleep['nights'], 'night')}"
+            f" · under {n(t['sleep_h'])} h: {n(sleep.get('nights_under_6h'))}"
+        )
         if sleep.get("avg_score") is not None:
             text += f" · average score {n(sleep['avg_score'])}"
         item(text)
@@ -1482,19 +1683,25 @@ def _lines(status: Dict[str, Any], compact: bool) -> List[Tuple[str, List[Segmen
             shown = True
             label = SPORT_EN[group].capitalize()
             if group == "other":
-                item(f"{label}: {_hm(g.get('hhmm'))} · {_count(g.get('sessions'), 'session')}"
-                     f" (last week: {_hm(g.get('prev_hhmm'))})")
+                item(
+                    f"{label}: {_hm(g.get('hhmm'))} · {_count(g.get('sessions'), 'session')}"
+                    f" (last week: {_hm(g.get('prev_hhmm'))})"
+                )
             else:
-                item(f"{label}: {n(g.get('km'))} km · {_hm(g.get('hhmm'))} · {_count(g.get('sessions'), 'session')}"
-                     f" (last week: {n(g.get('prev_km'))} km · {_hm(g.get('prev_hhmm'))})")
+                item(
+                    f"{label}: {n(g.get('km'))} km · {_hm(g.get('hhmm'))} · {_count(g.get('sessions'), 'session')}"
+                    f" (last week: {n(g.get('prev_km'))} km · {_hm(g.get('prev_hhmm'))})"
+                )
         if not shown:
             item("No activities in the last two weeks")
         text = f"Total: {_hm(volume.get('total_hhmm'))} h (last week: {_hm(volume.get('prev_total_hhmm'))}"
         text += f", {_signed(volume['change_pct'])}%)" if volume.get("change_pct") is not None else ")"
         item(text)
         if "volume" in (status.get("missing") or []):  # a full activity page: the oldest days may be cut off
-            item(f"Incomplete: Garmin's answer held {ACTIVITY_LIMIT} activities or more, so last week's "
-                 "numbers may be missing some")
+            item(
+                f"Incomplete: Garmin's answer held {ACTIVITY_LIMIT} activities or more, so last week's "
+                "numbers may be missing some"
+            )
 
     head("Load")
     load = status.get("load") or {}
@@ -1519,8 +1726,9 @@ def _lines(status: Dict[str, Any], compact: bool) -> List[Tuple[str, List[Segmen
         item("Plan: no workouts scheduled")
     elif plan.get("completed") is None:
         item(f"Plan: {n(plan['scheduled'])} scheduled · done: {NO_DATA}")
-    elif (due := plan.get("due") if plan.get("due") is not None
-          else plan["scheduled"] - (plan.get("upcoming") or 0)) == 0:
+    elif (
+        due := plan.get("due") if plan.get("due") is not None else plan["scheduled"] - (plan.get("upcoming") or 0)
+    ) == 0:
         text = f"Plan: {n(plan['scheduled'])} scheduled, all still ahead"
         if plan.get("done_early"):
             text += f" ({n(plan['done_early'])} already done)"
@@ -1564,8 +1772,10 @@ def _lines(status: Dict[str, Any], compact: bool) -> List[Tuple[str, List[Segmen
 
     head("Fitness, weight and gear")
     fitness = status.get("fitness") or {}
-    text = (f"VO2max run {n(fitness.get('vo2max_run'))} · bike {n(fitness.get('vo2max_bike'))}"
-            f" · training status: {fitness.get('training_status_en') or NO_DATA}")
+    text = (
+        f"VO2max run {n(fitness.get('vo2max_run'))} · bike {n(fitness.get('vo2max_bike'))}"
+        f" · training status: {fitness.get('training_status_en') or NO_DATA}"
+    )
     if not compact:
         text += f" · load balance: {fitness.get('training_balance_en') or NO_DATA}"
     item(text)
@@ -1577,10 +1787,11 @@ def _lines(status: Dict[str, Any], compact: bool) -> List[Tuple[str, List[Segmen
         if body.get("weight_change_kg") is not None:
             text += f", change {_signed(body['weight_change_kg'])} kg"
         item(text + ")")
-    worn = [g for g in status.get("gear") or []
-            if g.get("pct_of_max") is not None and g["pct_of_max"] >= t["gear_pct"]]
+    worn = [g for g in status.get("gear") or [] if g.get("pct_of_max") is not None and g["pct_of_max"] >= t["gear_pct"]]
     for g in worn[:3]:
-        item(f"Gear: {sc.isolate(_short(g.get('name')))} {n(g.get('km'))} of {n(g.get('max_km'))} km ({n(g['pct_of_max'])}%)")
+        item(
+            f"Gear: {sc.isolate(_short(g.get('name')))} {n(g.get('km'))} of {n(g.get('max_km'))} km ({n(g['pct_of_max'])}%)"
+        )
     if len(worn) > 3:
         item(f"Gear: {len(worn) - 3} more")
 
@@ -1596,7 +1807,9 @@ def _format(lines: List[Tuple[str, List[Segment]]]) -> str:
     """
     out: List[str] = []
     for kind, segs in lines:
-        body = "".join(f"**{sc.md_escape(text)}**" if is_bold and text else sc.md_escape(text) for text, is_bold in segs)
+        body = "".join(
+            f"**{sc.md_escape(text)}**" if is_bold and text else sc.md_escape(text) for text, is_bold in segs
+        )
         if kind != "item" and out:
             out.append("")
         out.append(("- " if kind == "item" else "") + body)
@@ -1622,6 +1835,7 @@ def render_text(status: Dict[str, Any], fmt: str = "markdown") -> str:
 
 
 # --- MCP tool -----------------------------------------------------------------
+
 
 def register_tools(app: Any, get_client: Callable[[], Any], key_mode: bool = False) -> Any:
     """Register get_weekly_status on upstream's (filtered) app.
@@ -1674,7 +1888,10 @@ def register_tools(app: Any, get_client: Callable[[], Any], key_mode: bool = Fal
         # client a fixed text.
         try:
             status = await build_weekly_status(
-                get_client(), end_date, include_sources=include_sources, text_format=text_format,
+                get_client(),
+                end_date,
+                include_sources=include_sources,
+                text_format=text_format,
                 key_mode=key_mode,
             )
         except (sc.BadArgument, sc.SystemicFailure) as exc:
@@ -1686,9 +1903,18 @@ def register_tools(app: Any, get_client: Callable[[], Any], key_mode: bool = Fal
 
 # Garmin client methods this module calls (checked by selfcheck at build time).
 _CLIENT_METHODS = (
-    "connectapi", "get_device_last_used", "get_devices", "get_hrv_data", "get_sleep_data",
-    "get_training_status", "query_garmin_graphql", "get_weigh_ins", "get_gear", "get_gear_stats",
-    "download_activity", "get_activity_details",
+    "connectapi",
+    "get_device_last_used",
+    "get_devices",
+    "get_hrv_data",
+    "get_sleep_data",
+    "get_training_status",
+    "query_garmin_graphql",
+    "get_weigh_ins",
+    "get_gear",
+    "get_gear_stats",
+    "download_activity",
+    "get_activity_details",
 )
 
 
@@ -1700,7 +1926,10 @@ def selfcheck() -> None:
     """
     from garminconnect import Garmin
     from garmin_mcp.activity_analysis import (  # noqa: F401 - _parse_fit runs both
-        FITPARSE_AVAILABLE, _compute_hr_drift, _extract_fit_bytes, _parse_fit,
+        FITPARSE_AVAILABLE,
+        _compute_hr_drift,
+        _extract_fit_bytes,
+        _parse_fit,
     )
     from garmin_mcp.training import _select_training_device  # noqa: F401
 

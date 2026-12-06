@@ -56,6 +56,7 @@ class Spy:
                     self.live[me] -= 1
                     if not self.live[me]:
                         del self.live[me]
+
         return spy
 
 
@@ -70,6 +71,7 @@ class OffTheLoop(tpt.Base):
         async def main():
             box["thread"] = threading.current_thread()
             box["out"] = await coro
+
         asyncio.run(main())
         return box["thread"], box["out"]
 
@@ -105,6 +107,7 @@ class OffTheLoop(tpt.Base):
                     now = time.perf_counter()
                     gaps.append(now - last)
                     last = now
+
             task = asyncio.create_task(ticker())
             with unittest.mock.patch.object(pe, "build_plan", slow):
                 out = await self.svc.preview(**tpt.ARGS)
@@ -123,7 +126,7 @@ class OffTheLoop(tpt.Base):
         spun = []
 
         def spin(*args, **kwargs):
-            if not spun:      # the first build only (its what-if variants call build_plan again)
+            if not spun:  # the first build only (its what-if variants call build_plan again)
                 end = time.perf_counter() + 0.5
                 n = 0
                 while time.perf_counter() < end:
@@ -139,8 +142,9 @@ class OffTheLoop(tpt.Base):
 
     def test_parallel_previews_build_one_at_a_time(self):
         async def main():
-            return await asyncio.gather(self.svc.preview(**tpt.ARGS), self.svc.preview(**tpt.ARGS),
-                                        self.svc.assess(**tpt.ARGS))
+            return await asyncio.gather(
+                self.svc.preview(**tpt.ARGS), self.svc.preview(**tpt.ARGS), self.svc.assess(**tpt.ARGS)
+            )
 
         outs = asyncio.run(main())
         self.assertTrue(all(json.loads(o)["kind"] in ("training_plan", "plan_assessment") for o in outs))
@@ -178,7 +182,7 @@ class CancelledCallKeepsTheQueue(unittest.TestCase):
                 await first
             second = asyncio.create_task(pt.off_loop(work, "second"))
             await asyncio.sleep(0.2)
-            waiting = not second.done()     # queued behind the first build's thread, which still runs
+            waiting = not second.done()  # queued behind the first build's thread, which still runs
             release.set()
             return waiting, await second
 
@@ -234,6 +238,7 @@ def ticking(coro_fn, tick=0.01):
                 now = time.perf_counter()
                 box["gaps"].append(now - last - tick)
                 last = now
+
         task = asyncio.create_task(ticker())
         await asyncio.sleep(3 * tick)
         try:
@@ -241,6 +246,7 @@ def ticking(coro_fn, tick=0.01):
         finally:
             stop.append(True)
             await task
+
     out = asyncio.run(main())
     return out, box["thread"], max(box["gaps"])
 
@@ -264,6 +270,7 @@ class ThreadStore:
                 self.calls.append((name, threading.current_thread()))
                 time.sleep(self.slow)
             return attr(*args, **kwargs)
+
         return call
 
 
@@ -291,8 +298,9 @@ class ReviewedPlan(unittest.TestCase):
         week0, week1 = ([s["key"] for s in w["sessions"] if s["role"] in ("easy", "strides")] for w in out["weeks"][:2])
         real.save_feedback(self.pid, week0[0], 6, 0, "none", False)
         real.save_feedback(self.pid, week1[0], 6, 5, "calf", False)
-        self.review_svc = prt.ReviewService(lambda: self.garmin, self._get_store, lambda: self.today,
-                                            daily_level=self._level)
+        self.review_svc = prt.ReviewService(
+            lambda: self.garmin, self._get_store, lambda: self.today, daily_level=self._level
+        )
         review = json.loads(asyncio.run(self.review_svc.review(plan_id=self.pid, week_start=tprt.WEEK.isoformat())))
         self.ids = [c["change_id"] for c in review["changes"]]
         self.assertTrue(self.ids, review)
@@ -317,15 +325,17 @@ class AcceptOffTheLoop(ReviewedPlan):
 
     def test_no_store_call_runs_on_the_loop(self):
         self.store.slow = 0.05
-        out, loop_thread, gap = ticking(lambda: self.plans.preview(plan_id=self.pid,
-                                                                   accept_changes=",".join(self.ids)))
+        out, loop_thread, gap = ticking(lambda: self.plans.preview(plan_id=self.pid, accept_changes=",".join(self.ids)))
         self.store.slow = 0.0
         acc = json.loads(out)
         self.assertEqual(sorted(acc["changes"]["accepted"]), sorted(self.ids))
         self.assertEqual(acc["stored"]["version"], 2)
         names = {name for name, _thread in self.store.calls}
-        self.assertTrue({"store getter", "history_account", "get_plan", "changes_of", "links",
-                         "account_fp", "save_preview"} <= names, names)
+        self.assertTrue(
+            {"store getter", "history_account", "get_plan", "changes_of", "links", "account_fp", "save_preview"}
+            <= names,
+            names,
+        )
         self.assertEqual([name for name, thread in self.store.calls if thread is loop_thread], [])
         self.assertLess(gap, 0.2)
 
@@ -334,10 +344,13 @@ class AcceptOffTheLoop(ReviewedPlan):
             raise ps.StoreError("synthetic")
 
         self.store.slow = 0.05
-        with unittest.mock.patch.object(self.store._real, "account_fp", down), \
-                unittest.mock.patch.object(self.store._real, "ready", lambda: True):
-            out, loop_thread, _gap = ticking(lambda: self.plans.preview(plan_id=self.pid,
-                                                                        accept_changes=",".join(self.ids)))
+        with (
+            unittest.mock.patch.object(self.store._real, "account_fp", down),
+            unittest.mock.patch.object(self.store._real, "ready", lambda: True),
+        ):
+            out, loop_thread, _gap = ticking(
+                lambda: self.plans.preview(plan_id=self.pid, accept_changes=",".join(self.ids))
+            )
         self.store.slow = 0.0
         self.assertEqual(out, pt.TEXT_DB)
         self.assertIn("ready", {name for name, _thread in self.store.calls})
@@ -353,10 +366,13 @@ class ReviewStoreErrorOffTheLoop(ReviewedPlan):
             raise ps.StoreError("synthetic")
 
         self.store.slow = 0.05
-        with unittest.mock.patch.object(self.store._real, "save_changes", down), \
-                unittest.mock.patch.object(self.store._real, "ready", lambda: False):
-            out, loop_thread, _gap = ticking(lambda: self.review_svc.review(plan_id=self.pid,
-                                                                            week_start=tprt.WEEK.isoformat()))
+        with (
+            unittest.mock.patch.object(self.store._real, "save_changes", down),
+            unittest.mock.patch.object(self.store._real, "ready", lambda: False),
+        ):
+            out, loop_thread, _gap = ticking(
+                lambda: self.review_svc.review(plan_id=self.pid, week_start=tprt.WEEK.isoformat())
+            )
         self.store.slow = 0.0
         self.assertEqual(out, pt.TEXT_STARTING)
         self.assertIn("ready", {name for name, _thread in self.store.calls})
@@ -385,13 +401,14 @@ class OneCpuStepAtATime(ReviewedPlan):
                     self.live[me] = self.live.get(me, 0) + 1
                     self.most = max(self.most, len(self.live))
                 try:
-                    time.sleep(0.15)     # widens each step, so two steps side by side cannot miss each other
+                    time.sleep(0.15)  # widens each step, so two steps side by side cannot miss each other
                     return _real(*args, **kwargs)
                 finally:
                     with guard:
                         self.live[me] -= 1
                         if not self.live[me]:
                             del self.live[me]
+
             patch = unittest.mock.patch.object(mod, name, step)
             patch.start()
             self.addCleanup(patch.stop)
@@ -402,11 +419,13 @@ class OneCpuStepAtATime(ReviewedPlan):
                 self.plans.preview(**tpt.ARGS),
                 self.plans.preview(plan_id=self.pid, accept_changes=",".join(self.ids)),
                 self.review_svc.review(plan_id=self.pid, week_start=tprt.WEEK.isoformat()),
-                self.plans.assess(**tpt.ARGS))
+                self.plans.assess(**tpt.ARGS),
+            )
 
         built, accepted, review, assessed = (json.loads(o) for o in asyncio.run(main()))
-        self.assertEqual((built["kind"], review["kind"], assessed["kind"]),
-                         ("training_plan", "plan_review", "plan_assessment"))
+        self.assertEqual(
+            (built["kind"], review["kind"], assessed["kind"]), ("training_plan", "plan_review", "plan_assessment")
+        )
         self.assertTrue(accepted["changes"]["accepted"], accepted)
         self.assertIn("apply", review)
         self.assertEqual(self.steps.count("patched"), 2, self.steps)
@@ -467,8 +486,10 @@ class BoundedQueue(tpt.Base):
         outs = asyncio.run(main())
         self.assertEqual(outs.count(pt.TEXT_BUSY), 1)
         self.assertTrue(pt.TEXT_BUSY.startswith("Error: plan builder busy"))
-        self.assertEqual(sorted(json.loads(o)["kind"] for o in outs if o != pt.TEXT_BUSY),
-                         ["training_plan"] * (pt.BUILD_QUEUE_MAX + 1))
+        self.assertEqual(
+            sorted(json.loads(o)["kind"] for o in outs if o != pt.TEXT_BUSY),
+            ["training_plan"] * (pt.BUILD_QUEUE_MAX + 1),
+        )
         self.assertEqual(len(builds), pt.BUILD_QUEUE_MAX + 1)
 
     def test_assess_answers_busy(self):
@@ -514,6 +535,7 @@ class CountingClient:
         def call(*args, **kwargs):
             self.calls.append(name)
             return attr(*args, **kwargs)
+
         return call
 
 
@@ -549,6 +571,7 @@ class SnapshotSpy:
         async def spy(*args, **kwargs):
             self.calls += 1
             return await real(*args, **kwargs)
+
         patch = unittest.mock.patch.object(pt, "fetch_snapshot", spy)
         patch.start()
         test.addCleanup(patch.stop)
@@ -595,15 +618,18 @@ class BusyBeforeGarminReviewedPlan(ReviewedPlan):
 
     def test_accept_answers_busy_before_any_garmin_or_store_read(self):
         self.store.slow = 0.001
-        out = asyncio.run(with_full_queue(lambda: self.plans.preview(plan_id=self.pid,
-                                                                     accept_changes=",".join(self.ids))))
-        self.assertEqual((out, self.counting.calls, self.snapshots.calls, self.store.calls),
-                         (pt.TEXT_BUSY, [], 0, []))
+        out = asyncio.run(
+            with_full_queue(lambda: self.plans.preview(plan_id=self.pid, accept_changes=",".join(self.ids)))
+        )
+        self.assertEqual((out, self.counting.calls, self.snapshots.calls, self.store.calls), (pt.TEXT_BUSY, [], 0, []))
 
     def test_review_apply_fetches_no_snapshot_when_busy(self):
         self.review_svc.apply_hook = pw.apply_section
-        out = json.loads(asyncio.run(with_full_queue(
-            lambda: self.review_svc.review(plan_id=self.pid, week_start=tprt.WEEK.isoformat()))))
+        out = json.loads(
+            asyncio.run(
+                with_full_queue(lambda: self.review_svc.review(plan_id=self.pid, week_start=tprt.WEEK.isoformat()))
+            )
+        )
         self.assertEqual(out["apply"], {"token": None, "why": prt.WHY_BUSY})
         self.assertEqual(self.snapshots.calls, 0)
 
@@ -615,7 +641,7 @@ class WhatIfWithEdits(tpt.Base):
 
     def test_a_preview_with_edits_builds_no_what_if_variants(self):
         base = json.loads(self.preview())
-        self.assertTrue(base["what_if"])                       # the run plan's variants, without edits
+        self.assertTrue(base["what_if"])  # the run plan's variants, without edits
         self.assertNotIn("what_if_skipped", [w["id"] for w in base["warnings"]])
         long_s = next(s for w in base["weeks"] if w["kind"] == "taper" for s in w["sessions"] if s["role"] == "long")
         edits = [{"kind": "cap_long", "date": long_s["date"], "km": 12.0}, {"kind": "rest", "date": tpt.RACE}]

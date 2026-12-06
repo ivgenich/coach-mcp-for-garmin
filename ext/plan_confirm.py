@@ -92,7 +92,7 @@ WRITE_SCOPE = "plan:write"
 # HTTP idle limits of the edge (Caddy, Railway). No answer in time = declined.
 CONFIRM_TIMEOUT_S = 180.0
 
-STATIC_CLIENT_ID = "static-bearer"   # owner_auth.STATIC_CLIENT_ID (not imported: that module needs mcp)
+STATIC_CLIENT_ID = "static-bearer"  # owner_auth.STATIC_CLIENT_ID (not imported: that module needs mcp)
 
 FIELD = "confirm"
 MAX_DATES_SHOWN = 14
@@ -105,14 +105,16 @@ STATE_TTL_S = 600.0
 STATE_SKEW_S = 60.0
 _STATE_PREFIX = "pc1."
 _STATE_MAX = 1024
-_STATE_KEY = secrets.token_bytes(32)   # this process only; never logged, never sent
+_STATE_KEY = secrets.token_bytes(32)  # this process only; never logged, never sent
 
 ConfirmResult = Literal["accepted", "declined", "unsupported"]
 
 _ADD = "Add {count} training-plan workout{s} to your Garmin Connect calendar?"
 _REMOVE = "Remove {count} training-plan workout{s} that this server added from your Garmin Connect calendar?"
-_BOTH = ("Add {count} training-plan workout{s} to your Garmin Connect calendar and remove {removes} that this "
-         "server added earlier?")
+_BOTH = (
+    "Add {count} training-plan workout{s} to your Garmin Connect calendar and remove {removes} that this "
+    "server added earlier?"
+)
 _ACTIONS = ("commit", "cancel", "apply")
 _APPLY_ONLY = "Change the training plan as approved (no workout on your Garmin Connect calendar changes)?"
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -173,8 +175,16 @@ def choices(*, action: str, count: int, removes: int = 0) -> Tuple[str, str]:
     return ("Don't add", "Add them")
 
 
-def summary(*, action: str, count: int, dates: List[str], roles: List[str], removes: int = 0,
-            remove_dates: Optional[List[str]] = None, remove_roles: Optional[List[str]] = None) -> str:
+def summary(
+    *,
+    action: str,
+    count: int,
+    dates: List[str],
+    roles: List[str],
+    removes: int = 0,
+    remove_dates: Optional[List[str]] = None,
+    remove_roles: Optional[List[str]] = None,
+) -> str:
     """The text the user sees. commit: `count` workouts to add on `dates` with `roles`, and `removes`
     workouts this server added earlier (replaced or dropped days) on `remove_dates` with `remove_roles`;
     apply (plan_apply_changes): as commit;
@@ -195,11 +205,13 @@ def summary(*, action: str, count: int, dates: List[str], roles: List[str], remo
     elif not removes:
         lines = [_ADD.format(count=count, s=s)] + _detail("", dates, roles)
     elif not count:
-        lines = [_REMOVE.format(count=removes, s="" if removes == 1 else "s")] + _detail("", remove_dates,
-                                                                                      remove_roles)
+        lines = [_REMOVE.format(count=removes, s="" if removes == 1 else "s")] + _detail("", remove_dates, remove_roles)
     else:
-        lines = ([_BOTH.format(count=count, s=s, removes=removes)] + _detail("Add", dates, roles)
-                 + _detail("Remove", remove_dates, remove_roles))
+        lines = (
+            [_BOTH.format(count=count, s=s, removes=removes)]
+            + _detail("Add", dates, roles)
+            + _detail("Remove", remove_dates, remove_roles)
+        )
     approve = choices(action=action, count=count, removes=removes)[1]
     lines.append(f'Choose "{approve}" only if you asked for this change in this conversation.')
     return "\n".join(lines)
@@ -212,8 +224,12 @@ def _schema(labels: Tuple[str, str]) -> Dict[str, Any]:
     return {
         "type": "object",
         "properties": {
-            FIELD: {"type": "string", "title": "Your answer", "enum": list(labels),
-                    "description": f'Choose "{labels[1]}" to change your Garmin Connect calendar as described.'},
+            FIELD: {
+                "type": "string",
+                "title": "Your answer",
+                "enum": list(labels),
+                "description": f'Choose "{labels[1]}" to change your Garmin Connect calendar as described.',
+            },
         },
         "required": [FIELD],
     }
@@ -275,7 +291,7 @@ def _protocol(ctx: Any) -> Optional[str]:
 def _input_required(ctx: Any) -> bool:
     """True when this request asks through the input-required round (protocol 2026-07-28 or later)."""
     version = _protocol(ctx)
-    return version is not None and version >= INPUT_REQUIRED_VERSION   # YYYY-MM-DD compares as text
+    return version is not None and version >= INPUT_REQUIRED_VERSION  # YYYY-MM-DD compares as text
 
 
 def _digest(value: Any) -> str:
@@ -301,14 +317,13 @@ def _state_matches(state: Any, key: str, message: str) -> bool:
     """True only for a state this process minted, unexpired, for this binding and this message."""
     if not isinstance(state, str) or not state.startswith(_STATE_PREFIX) or len(state) > _STATE_MAX:
         return False
-    payload, _sep, mac = state[len(_STATE_PREFIX):].partition(".")
+    payload, _sep, mac = state[len(_STATE_PREFIX) :].partition(".")
     if not payload or not hmac.compare_digest(mac.encode(), _mac(payload).encode()):
         return False
     try:
         claims = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
         minted = float(claims["t"])
-        same = (hmac.compare_digest(str(claims["b"]), key)
-                and hmac.compare_digest(str(claims["m"]), _digest(message)))
+        same = hmac.compare_digest(str(claims["b"]), key) and hmac.compare_digest(str(claims["m"]), _digest(message))
     except (ValueError, KeyError, TypeError):
         return False
     now = time.time()
@@ -338,8 +353,10 @@ def _ask(message: str, labels: Tuple[str, str], state: str) -> Any:
         import mcp_types
     except ImportError:
         return None
-    request = mcp_types.ElicitRequest(method="elicitation/create", params=mcp_types.ElicitRequestFormParams(
-        mode="form", message=message, requested_schema=_schema(labels)))
+    request = mcp_types.ElicitRequest(
+        method="elicitation/create",
+        params=mcp_types.ElicitRequestFormParams(mode="form", message=message, requested_schema=_schema(labels)),
+    )
     return mcp_types.InputRequiredResult(input_requests={FIELD: request}, request_state=state)
 
 
@@ -354,9 +371,18 @@ def is_input_required(value: Any) -> bool:
     return getattr(value, "result_type", None) == "input_required"
 
 
-async def confirm(ctx: Any, *, action: str, count: int, dates: List[str], roles: List[str], removes: int = 0,
-                  remove_dates: Optional[List[str]] = None, remove_roles: Optional[List[str]] = None,
-                  bind: str = "") -> Union[ConfirmResult, Any]:
+async def confirm(
+    ctx: Any,
+    *,
+    action: str,
+    count: int,
+    dates: List[str],
+    roles: List[str],
+    removes: int = 0,
+    remove_dates: Optional[List[str]] = None,
+    remove_roles: Optional[List[str]] = None,
+    bind: str = "",
+) -> Union[ConfirmResult, Any]:
     """Ask the user before a Garmin write.
 
     "accepted" only for action accept with the approving label; "declined" for anything else, an error or (on
@@ -366,8 +392,15 @@ async def confirm(ctx: Any, *, action: str, count: int, dates: List[str], roles:
     InputRequiredResult the tool returns as is (is_input_required()); round 2 reads the answer. `bind` is
     binding() of the call's action, plan_id and token (and change ids). Raises ValueError for arguments
     summary() refuses (a programming error, checked first)."""
-    message = summary(action=action, count=count, dates=dates, roles=roles, removes=removes,
-                      remove_dates=remove_dates, remove_roles=remove_roles)
+    message = summary(
+        action=action,
+        count=count,
+        dates=dates,
+        roles=roles,
+        removes=removes,
+        remove_dates=remove_dates,
+        remove_roles=remove_roles,
+    )
     labels = choices(action=action, count=count, removes=removes)
     session = _session_of(ctx)
     if session is None or not _supports_form(session):
@@ -396,9 +429,9 @@ async def confirm(ctx: Any, *, action: str, count: int, dates: List[str], roles:
         return "unsupported"
     try:
         result = await asyncio.wait_for(
-            session.elicit_form(message=message, requested_schema=_schema(labels),
-                                related_request_id=_request_id(ctx)),
-            timeout=CONFIRM_TIMEOUT_S)
+            session.elicit_form(message=message, requested_schema=_schema(labels), related_request_id=_request_id(ctx)),
+            timeout=CONFIRM_TIMEOUT_S,
+        )
     except asyncio.TimeoutError:
         log.info("plan confirm: no answer within %d s, counted as declined", int(CONFIRM_TIMEOUT_S))
         return "declined"

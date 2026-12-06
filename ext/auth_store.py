@@ -44,20 +44,20 @@ from contextlib import contextmanager
 from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
 SCHEMA_VERSION = 1
-SECRET_FP_ITERATIONS = 600_000            # tests patch it lower
+SECRET_FP_ITERATIONS = 600_000  # tests patch it lower
 FP_ALGORITHM = "pbkdf2_sha256"
 FP_SALT_BYTES = 16
-FP_MAX_ITERATIONS = 10_000_000            # bounds the work a damaged meta row can ask for
+FP_MAX_ITERATIONS = 10_000_000  # bounds the work a damaged meta row can ask for
 
-PURGE_EVERY = 600                         # seconds between purges during writes
-CODE_KEEP = 3600                          # used/expired codes stay 1 h past expiry (reuse detection)
-ACCESS_KEEP = 3600                        # expired access tokens stay 1 h
-REVOKED_KEEP = 30 * 86400                 # revoked grants stay 30 days
-EMPTY_GRANT_KEEP = 86400                  # a grant with no tokens left goes after 1 day
-SETUP_SESSION_TTL = 1800                  # a setup-page session: 30 minutes from sign-in, never extended
-SETUP_MAX_SESSIONS = 3                    # live setup sessions; one more sign-in ends the oldest
-SETUP_ATTEMPT_KEEP = 86400                # setup_attempts rows stay 24 h (the longest window that counts them)
-BUCKET_KEEP = 3600                        # a client's address bucket stays 1 h (add_client reads it for 10 minutes)
+PURGE_EVERY = 600  # seconds between purges during writes
+CODE_KEEP = 3600  # used/expired codes stay 1 h past expiry (reuse detection)
+ACCESS_KEEP = 3600  # expired access tokens stay 1 h
+REVOKED_KEEP = 30 * 86400  # revoked grants stay 30 days
+EMPTY_GRANT_KEEP = 86400  # a grant with no tokens left goes after 1 day
+SETUP_SESSION_TTL = 1800  # a setup-page session: 30 minutes from sign-in, never extended
+SETUP_MAX_SESSIONS = 3  # live setup sessions; one more sign-in ends the oldest
+SETUP_ATTEMPT_KEEP = 86400  # setup_attempts rows stay 24 h (the longest window that counts them)
+BUCKET_KEEP = 3600  # a client's address bucket stays 1 h (add_client reads it for 10 minutes)
 SETUP_SALT_BYTES = 16
 SETUP_SALT_KEY = "setup_kdf_salt"
 
@@ -149,12 +149,10 @@ SCHEMA = (
 # migration: add_client reads the bucket of a new sign-in in flight only, registered within the last PENDING_TTL.
 # Since nothing reads it later, the purge clears it BUCKET_KEEP after the registration (a caller's address is not
 # kept for good, in the file or its backups; the eviction order is the same).
-ADDED_COLUMNS = (
-    ("clients", "bucket", "TEXT"),
-)
-BUCKET_MAX_LEN = 64                       # longer text (no address is) is cut, as setup_sessions.ip is
+ADDED_COLUMNS = (("clients", "bucket", "TEXT"),)
+BUCKET_MAX_LEN = 64  # longer text (no address is) is cut, as setup_sessions.ip is
 
-WRITE_SCOPE = "plan:write"   # plan_confirm.WRITE_SCOPE (not imported: this module stays standard library only)
+WRITE_SCOPE = "plan:write"  # plan_confirm.WRITE_SCOPE (not imported: this module stays standard library only)
 
 # Revocation reasons (grants.revoked_reason).
 REASON_REFRESH_REUSE = "refresh token reuse"
@@ -295,8 +293,10 @@ def _consented(db: sqlite3.Connection, scopes: str, consent_id: Optional[str]) -
     words = (scopes or "").split()
     if WRITE_SCOPE not in words:
         return scopes
-    if consent_id is not None and db.execute("SELECT 1 FROM write_consent WHERE consent_id = ?",
-                                             (consent_id,)).fetchone() is not None:
+    if (
+        consent_id is not None
+        and db.execute("SELECT 1 FROM write_consent WHERE consent_id = ?", (consent_id,)).fetchone() is not None
+    ):
         return scopes
     return " ".join(w for w in words if w != WRITE_SCOPE)
 
@@ -312,7 +312,8 @@ class AuthStore:
         self._last_purge: Optional[float] = None
         _prepare_file(path)
         self._db: Optional[sqlite3.Connection] = sqlite3.connect(
-            path, timeout=10, isolation_level=None, check_same_thread=False)
+            path, timeout=10, isolation_level=None, check_same_thread=False
+        )
         try:
             self._db.row_factory = sqlite3.Row
             self._db.execute("PRAGMA journal_mode=DELETE")  # one file, even if someone switched it to WAL
@@ -400,19 +401,27 @@ class AuthStore:
         db.execute("DELETE FROM tokens WHERE kind = 'access' AND expires_at <= ?", (now - ACCESS_KEEP,))
         db.execute("DELETE FROM tokens WHERE kind = 'refresh' AND expires_at <= ?", (now,))
         old_revoked = now - REVOKED_KEEP
-        db.execute("DELETE FROM tokens WHERE grant_id IN (SELECT grant_id FROM grants "
-                   "WHERE revoked_at IS NOT NULL AND revoked_at <= ?)", (old_revoked,))
-        db.execute("DELETE FROM grants WHERE (revoked_at IS NOT NULL AND revoked_at <= ?) "
-                   "OR (created_at <= ? AND NOT EXISTS (SELECT 1 FROM tokens t WHERE t.grant_id = grants.grant_id))",
-                   (old_revoked, now - EMPTY_GRANT_KEEP))
-        db.execute("DELETE FROM write_consent WHERE (consent_id LIKE 'code:%' AND substr(consent_id, 6) NOT IN "
-                   "(SELECT code_hash FROM codes)) OR (consent_id LIKE 'grant:%' AND substr(consent_id, 7) NOT IN "
-                   "(SELECT grant_id FROM grants))")
+        db.execute(
+            "DELETE FROM tokens WHERE grant_id IN (SELECT grant_id FROM grants "
+            "WHERE revoked_at IS NOT NULL AND revoked_at <= ?)",
+            (old_revoked,),
+        )
+        db.execute(
+            "DELETE FROM grants WHERE (revoked_at IS NOT NULL AND revoked_at <= ?) "
+            "OR (created_at <= ? AND NOT EXISTS (SELECT 1 FROM tokens t WHERE t.grant_id = grants.grant_id))",
+            (old_revoked, now - EMPTY_GRANT_KEEP),
+        )
+        db.execute(
+            "DELETE FROM write_consent WHERE (consent_id LIKE 'code:%' AND substr(consent_id, 6) NOT IN "
+            "(SELECT code_hash FROM codes)) OR (consent_id LIKE 'grant:%' AND substr(consent_id, 7) NOT IN "
+            "(SELECT grant_id FROM grants))"
+        )
         db.execute("DELETE FROM setup_sessions WHERE expires_at <= ?", (now,))
         db.execute("DELETE FROM setup_attempts WHERE at <= ?", (now - SETUP_ATTEMPT_KEEP,))
-        if ("clients", "bucket", "TEXT") in ADDED_COLUMNS:   # (not in the tests' older server)
-            db.execute("UPDATE clients SET bucket = NULL WHERE bucket IS NOT NULL AND created_at <= ?",
-                       (now - BUCKET_KEEP,))
+        if ("clients", "bucket", "TEXT") in ADDED_COLUMNS:  # (not in the tests' older server)
+            db.execute(
+                "UPDATE clients SET bucket = NULL WHERE bucket IS NOT NULL AND created_at <= ?", (now - BUCKET_KEEP,)
+            )
         self._last_purge = now
 
     def counts(self) -> Tuple[int, int]:
@@ -423,7 +432,8 @@ class AuthStore:
             grants = db.execute(
                 "SELECT COUNT(*) FROM grants g WHERE g.revoked_at IS NULL AND EXISTS (SELECT 1 FROM tokens t "
                 "WHERE t.grant_id = g.grant_id AND t.kind = 'refresh' AND t.used_at IS NULL AND t.expires_at > ?)",
-                (now,)).fetchone()[0]
+                (now,),
+            ).fetchone()[0]
         return clients, grants
 
     # --- the owner secret --------------------------------------------------------
@@ -442,8 +452,10 @@ class AuthStore:
         fingerprint = _fingerprint(secret)  # slow on purpose: outside the lock
         with self._tx() as db:
             if stored is not None:
-                db.execute("UPDATE grants SET revoked_at = ?, revoked_reason = ? WHERE revoked_at IS NULL",
-                           (self.clock(), REASON_SECRET_CHANGED))
+                db.execute(
+                    "UPDATE grants SET revoked_at = ?, revoked_reason = ? WHERE revoked_at IS NULL",
+                    (self.clock(), REASON_SECRET_CHANGED),
+                )
                 db.execute("DELETE FROM pending")
                 db.execute("DELETE FROM codes WHERE used_at IS NULL")
                 db.execute("DELETE FROM setup_sessions")
@@ -470,34 +482,40 @@ class AuthStore:
             db.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", (SETUP_SALT_KEY, salt.hex()))
             return salt
 
-    def create_setup_session(self, id_hash: str, *, ip: str, ttl: float = SETUP_SESSION_TTL,
-                             max_live: int = SETUP_MAX_SESSIONS) -> Tuple[int, List[str]]:
+    def create_setup_session(
+        self, id_hash: str, *, ip: str, ttl: float = SETUP_SESSION_TTL, max_live: int = SETUP_MAX_SESSIONS
+    ) -> Tuple[int, List[str]]:
         """Store a new session (its id's hash only). Expired rows go first; then the oldest live ones, until
         this one is at most the `max_live`-th. Returns (live sessions now, the id hashes that were ended)."""
         with self._tx() as db:
             now = self.clock()
             db.execute("DELETE FROM setup_sessions WHERE expires_at <= ?", (now,))
-            live = [row["id_hash"] for row in db.execute(
-                "SELECT id_hash FROM setup_sessions ORDER BY created_at, rowid")]
-            ended = live[:max(len(live) - (max_live - 1), 0)]
+            live = [
+                row["id_hash"] for row in db.execute("SELECT id_hash FROM setup_sessions ORDER BY created_at, rowid")
+            ]
+            ended = live[: max(len(live) - (max_live - 1), 0)]
             for old in ended:
                 db.execute("DELETE FROM setup_sessions WHERE id_hash = ?", (old,))
-            db.execute("INSERT INTO setup_sessions (id_hash, created_at, expires_at, ip) VALUES (?, ?, ?, ?)",
-                       (id_hash, now, now + ttl, ip[:64]))
+            db.execute(
+                "INSERT INTO setup_sessions (id_hash, created_at, expires_at, ip) VALUES (?, ?, ?, ?)",
+                (id_hash, now, now + ttl, ip[:64]),
+            )
             return len(live) - len(ended) + 1, ended
 
     def get_setup_session(self, id_hash: str) -> Optional[Dict[str, Any]]:
         """The live session with this id hash, or None (unknown or expired)."""
         with self._read() as db:
-            row = db.execute("SELECT * FROM setup_sessions WHERE id_hash = ? AND expires_at > ?",
-                             (id_hash, self.clock())).fetchone()
+            row = db.execute(
+                "SELECT * FROM setup_sessions WHERE id_hash = ? AND expires_at > ?", (id_hash, self.clock())
+            ).fetchone()
         return _row(row)
 
     def list_setup_sessions(self) -> List[Dict[str, Any]]:
         """The live sessions, oldest first."""
         with self._read() as db:
-            rows = db.execute("SELECT * FROM setup_sessions WHERE expires_at > ? ORDER BY created_at, rowid",
-                              (self.clock(),)).fetchall()
+            rows = db.execute(
+                "SELECT * FROM setup_sessions WHERE expires_at > ? ORDER BY created_at, rowid", (self.clock(),)
+            ).fetchall()
         return [dict(row) for row in rows]
 
     def delete_setup_session(self, id_hash: str) -> bool:
@@ -512,8 +530,7 @@ class AuthStore:
     def add_setup_attempt(self, kind: str, outcome: str) -> None:
         """Record that the setup page asked Garmin for something now (`kind`: a login, a code, a key check)."""
         with self._tx() as db:
-            db.execute("INSERT INTO setup_attempts (at, kind, outcome) VALUES (?, ?, ?)",
-                       (self.clock(), kind, outcome))
+            db.execute("INSERT INTO setup_attempts (at, kind, outcome) VALUES (?, ?, ?)", (self.clock(), kind, outcome))
 
     def setup_attempt_times(self, kind: str, since: float, outcome: Optional[str] = None) -> List[float]:
         """When the attempts of `kind` (with `outcome`, when given) after `since` were made, oldest first."""
@@ -532,8 +549,16 @@ class AuthStore:
             row = db.execute("SELECT info_json FROM clients WHERE client_id = ?", (client_id,)).fetchone()
         return None if row is None else row["info_json"]
 
-    def add_client(self, client_id: str, info_json: str, *, max_clients: int, evict_idle_days: float,
-                   pending_ttl: float = 600.0, bucket: Optional[str] = None) -> List[Dict[str, Any]]:
+    def add_client(
+        self,
+        client_id: str,
+        info_json: str,
+        *,
+        max_clients: int,
+        evict_idle_days: float,
+        pending_ttl: float = 600.0,
+        bucket: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
         """Store a client with the address bucket of the caller that registered it (None: unknown, a caller of
         its own). At max_clients, evict first and return what was evicted ({client_id, tier, revoked_grants,
         in_flight}), in this order: a stale registration (tier 1); a sign-in in flight that holds nothing only
@@ -552,9 +577,10 @@ class AuthStore:
                     raise ClientLimitError("too many registered clients")
                 evicted.append(self._evict(db, *victim, now))
                 count -= 1
-            db.execute("INSERT INTO clients (client_id, info_json, created_at, last_used_at, bucket) "
-                       "VALUES (?, ?, ?, ?, ?)",
-                       (client_id, info_json, now, now, None if bucket is None else bucket[:BUCKET_MAX_LEN]))
+            db.execute(
+                "INSERT INTO clients (client_id, info_json, created_at, last_used_at, bucket) VALUES (?, ?, ?, ?, ?)",
+                (client_id, info_json, now, now, None if bucket is None else bucket[:BUCKET_MAX_LEN]),
+            )
         return evicted
 
     # A sign-in in flight: registered less than :young ago (claude.ai registers right before it opens
@@ -565,7 +591,8 @@ class AuthStore:
     _IN_FLIGHT = (
         "(c.created_at > :young OR (EXISTS (SELECT 1 FROM pending p "
         "  WHERE p.client_id = c.client_id AND p.expires_at > :now) "
-        "  AND EXISTS (SELECT 1 FROM grants g WHERE g.client_id = c.client_id)))")
+        "  AND EXISTS (SELECT 1 FROM grants g WHERE g.client_id = c.client_id)))"
+    )
     # What only the owner can create: an unused, unexpired refresh token in a grant that is not revoked, or an
     # unused, unexpired code.
     _OWNER_STATE = (
@@ -573,7 +600,8 @@ class AuthStore:
         "  WHERE t.client_id = c.client_id AND t.kind = 'refresh' AND t.used_at IS NULL "
         "  AND t.expires_at > :now AND g.revoked_at IS NULL) "
         " OR EXISTS (SELECT 1 FROM codes k WHERE k.client_id = c.client_id "
-        "  AND k.used_at IS NULL AND k.expires_at > :now))")
+        "  AND k.used_at IS NULL AND k.expires_at > :now))"
+    )
     # The caller a client counts for in the in-flight order: its bucket, or for a row without one (written before
     # the column, or by an older server after a rollback) a caller of its own. Such a row says nothing about who
     # registered it, and one shared bucket would put the owner's own rows from before the upgrade (sign-ins
@@ -581,15 +609,18 @@ class AuthStore:
     _CALLER = "COALESCE(c.bucket, 'row ' || c.client_id)"
 
     @classmethod
-    def _eviction_candidate(cls, db: sqlite3.Connection, now: float, idle_days: float,
-                            pending_ttl: float) -> Optional[Tuple[str, int, bool]]:
+    def _eviction_candidate(
+        cls, db: sqlite3.Connection, now: float, idle_days: float, pending_ttl: float
+    ) -> Optional[Tuple[str, int, bool]]:
         """(client_id, tier, in flight) of the client to evict next, or None if none may go."""
         # Tier 1, stale registrations first: no sign-in in flight and nothing only
         # the owner can create, least recently used first.
         params = {"now": now, "young": now - pending_ttl}
         row = db.execute(
             f"SELECT c.client_id FROM clients c WHERE NOT {cls._IN_FLIGHT} AND NOT {cls._OWNER_STATE} "
-            "ORDER BY c.last_used_at, c.created_at, c.rowid LIMIT 1", params).fetchone()
+            "ORDER BY c.last_used_at, c.created_at, c.rowid LIMIT 1",
+            params,
+        ).fetchone()
         if row is not None:
             return row["client_id"], 1, False
         # Then tier 1, sign-ins in flight that hold nothing only the owner can
@@ -607,7 +638,9 @@ class AuthStore:
             f"  FROM clients c WHERE {cls._IN_FLIGHT} AND NOT {cls._OWNER_STATE}), "
             "held AS (SELECT caller, COUNT(*) AS n FROM flight WHERE NOT reconnecting GROUP BY caller) "
             "SELECT f.client_id FROM flight f LEFT JOIN held h ON h.caller = f.caller AND NOT f.reconnecting "
-            "ORDER BY f.reconnecting, h.n DESC, f.created_at, f.seq LIMIT 1", params).fetchone()
+            "ORDER BY f.reconnecting, h.n DESC, f.created_at, f.seq LIMIT 1",
+            params,
+        ).fetchone()
         if row is not None:
             return row["client_id"], 1, True
         # Tier 2: every client now holds something only the owner can create. Take
@@ -616,7 +649,8 @@ class AuthStore:
         row = db.execute(
             "SELECT c.client_id, MAX(c.last_used_at, COALESCE((SELECT MAX(g.last_used_at) FROM grants g "
             "  WHERE g.client_id = c.client_id), c.last_used_at)) AS active "
-            "FROM clients c ORDER BY active, c.created_at, c.rowid LIMIT 1").fetchone()
+            "FROM clients c ORDER BY active, c.created_at, c.rowid LIMIT 1"
+        ).fetchone()
         if row is not None and row["active"] < now - idle_days * 86400:
             return row["client_id"], 2, False
         return None
@@ -625,28 +659,51 @@ class AuthStore:
     def _evict(db: sqlite3.Connection, client_id: str, tier: int, in_flight: bool, now: float) -> Dict[str, Any]:
         revoked = []
         if tier == 2:
-            revoked = [r[0] for r in db.execute(
-                "SELECT grant_id FROM grants WHERE client_id = ? AND revoked_at IS NULL", (client_id,))]
-            db.execute("UPDATE grants SET revoked_at = ?, revoked_reason = ? WHERE client_id = ? AND revoked_at IS NULL",
-                       (now, REASON_EVICTED, client_id))
+            revoked = [
+                r[0]
+                for r in db.execute(
+                    "SELECT grant_id FROM grants WHERE client_id = ? AND revoked_at IS NULL", (client_id,)
+                )
+            ]
+            db.execute(
+                "UPDATE grants SET revoked_at = ?, revoked_reason = ? WHERE client_id = ? AND revoked_at IS NULL",
+                (now, REASON_EVICTED, client_id),
+            )
         for table in ("tokens", "codes", "pending", "grants", "clients"):
             db.execute(f"DELETE FROM {table} WHERE client_id = ?", (client_id,))
         return {"client_id": client_id, "tier": tier, "revoked_grants": revoked, "in_flight": in_flight}
 
     # --- pending consent requests ----------------------------------------------------
 
-    def add_pending(self, *, pending_hash: str, client_id: str, redirect_uri: str, redirect_uri_explicit: bool,
-                    state: Optional[str], code_challenge: str, scopes: str, resource: str, ttl: float,
-                    max_pending: int, max_per_client: int) -> bool:
+    def add_pending(
+        self,
+        *,
+        pending_hash: str,
+        client_id: str,
+        redirect_uri: str,
+        redirect_uri_explicit: bool,
+        state: Optional[str],
+        code_challenge: str,
+        scopes: str,
+        resource: str,
+        ttl: float,
+        max_pending: int,
+        max_per_client: int,
+    ) -> bool:
         """Store a consent request and touch the client. Past max_per_client live rows,
         this client's own oldest go first. False (nothing stored or deleted) when the
         table already holds max_pending live rows: another client's row is never deleted."""
         try:
             with self._tx() as db:
                 now = self.clock()
-                own = [r[0] for r in db.execute(
-                    "SELECT pending_hash FROM pending WHERE client_id = ? AND expires_at > ? "
-                    "ORDER BY created_at, rowid", (client_id, now))]
+                own = [
+                    r[0]
+                    for r in db.execute(
+                        "SELECT pending_hash FROM pending WHERE client_id = ? AND expires_at > ? "
+                        "ORDER BY created_at, rowid",
+                        (client_id, now),
+                    )
+                ]
                 surplus = len(own) - max_per_client + 1
                 if surplus > 0:
                     db.executemany("DELETE FROM pending WHERE pending_hash = ?", [(h,) for h in own[:surplus]])
@@ -656,8 +713,19 @@ class AuthStore:
                 db.execute(
                     "INSERT INTO pending (pending_hash, client_id, redirect_uri, redirect_uri_explicit, state, "
                     "code_challenge, scopes, resource, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    (pending_hash, client_id, redirect_uri, int(bool(redirect_uri_explicit)), state,
-                     code_challenge, scopes, resource, now, now + ttl))
+                    (
+                        pending_hash,
+                        client_id,
+                        redirect_uri,
+                        int(bool(redirect_uri_explicit)),
+                        state,
+                        code_challenge,
+                        scopes,
+                        resource,
+                        now,
+                        now + ttl,
+                    ),
+                )
                 db.execute("UPDATE clients SET last_used_at = ? WHERE client_id = ?", (now, client_id))
         except _Rollback:
             return False
@@ -666,16 +734,18 @@ class AuthStore:
     def get_pending(self, pending_hash: str) -> Optional[Dict[str, Any]]:
         """A live (unexpired) consent request, or None."""
         with self._read() as db:
-            row = db.execute("SELECT * FROM pending WHERE pending_hash = ? AND expires_at > ?",
-                             (pending_hash, self.clock())).fetchone()
+            row = db.execute(
+                "SELECT * FROM pending WHERE pending_hash = ? AND expires_at > ?", (pending_hash, self.clock())
+            ).fetchone()
         return _row(row)
 
     def take_pending(self, pending_hash: str) -> Optional[Dict[str, Any]]:
         """Delete a live consent request and return it; None if it was not there (single use)."""
         with self._tx() as db:
             now = self.clock()
-            row = db.execute("SELECT * FROM pending WHERE pending_hash = ? AND expires_at > ?",
-                             (pending_hash, now)).fetchone()
+            row = db.execute(
+                "SELECT * FROM pending WHERE pending_hash = ? AND expires_at > ?", (pending_hash, now)
+            ).fetchone()
             if row is None:
                 return None
             cur = db.execute("DELETE FROM pending WHERE pending_hash = ? AND expires_at > ?", (pending_hash, now))
@@ -686,8 +756,9 @@ class AuthStore:
         at max_failures. None if the request is gone."""
         with self._tx() as db:
             now = self.clock()
-            row = db.execute("SELECT * FROM pending WHERE pending_hash = ? AND expires_at > ?",
-                             (pending_hash, now)).fetchone()
+            row = db.execute(
+                "SELECT * FROM pending WHERE pending_hash = ? AND expires_at > ?", (pending_hash, now)
+            ).fetchone()
             if row is None:
                 return None
             db.execute("UPDATE pending SET failures = failures + 1 WHERE pending_hash = ?", (pending_hash,))
@@ -697,8 +768,15 @@ class AuthStore:
                 db.execute("DELETE FROM pending WHERE pending_hash = ?", (pending_hash,))
             return failures, dict(row), deleted
 
-    def approve_pending(self, pending_hash: str, *, code_hash: str, code_ttl: float,
-                        scopes: Optional[str] = None, write_consent: bool = False) -> Optional[Dict[str, Any]]:
+    def approve_pending(
+        self,
+        pending_hash: str,
+        *,
+        code_hash: str,
+        code_ttl: float,
+        scopes: Optional[str] = None,
+        write_consent: bool = False,
+    ) -> Optional[Dict[str, Any]]:
         """Take the consent request and store a code made from it, in one transaction.
         The code gets `scopes` when given (what the owner approved on the consent page),
         else the scopes the request asked for; its plan:write counts only with
@@ -706,8 +784,9 @@ class AuthStore:
         already taken or expired."""
         with self._tx() as db:
             now = self.clock()
-            row = db.execute("SELECT * FROM pending WHERE pending_hash = ? AND expires_at > ?",
-                             (pending_hash, now)).fetchone()
+            row = db.execute(
+                "SELECT * FROM pending WHERE pending_hash = ? AND expires_at > ?", (pending_hash, now)
+            ).fetchone()
             if row is None:
                 return None
             cur = db.execute("DELETE FROM pending WHERE pending_hash = ? AND expires_at > ?", (pending_hash, now))
@@ -716,12 +795,23 @@ class AuthStore:
             db.execute(
                 "INSERT INTO codes (code_hash, client_id, redirect_uri, redirect_uri_explicit, code_challenge, "
                 "scopes, resource, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (code_hash, row["client_id"], row["redirect_uri"], row["redirect_uri_explicit"],
-                 row["code_challenge"], row["scopes"] if scopes is None else scopes, row["resource"], now,
-                 now + code_ttl))
+                (
+                    code_hash,
+                    row["client_id"],
+                    row["redirect_uri"],
+                    row["redirect_uri_explicit"],
+                    row["code_challenge"],
+                    row["scopes"] if scopes is None else scopes,
+                    row["resource"],
+                    now,
+                    now + code_ttl,
+                ),
+            )
             if write_consent:
-                db.execute("INSERT OR REPLACE INTO write_consent (consent_id, created_at) VALUES (?, ?)",
-                           ("code:" + code_hash, now))
+                db.execute(
+                    "INSERT OR REPLACE INTO write_consent (consent_id, created_at) VALUES (?, ?)",
+                    ("code:" + code_hash, now),
+                )
             return dict(row)
 
     # --- codes -------------------------------------------------------------------------
@@ -733,8 +823,17 @@ class AuthStore:
                 row["scopes"] = _consented(db, row["scopes"], "code:" + code_hash)
             return row
 
-    def exchange_code(self, *, code_hash: str, client_id: str, grant_id: str, access_hash: str, refresh_hash: str,
-                      access_ttl: float, refresh_ttl: float) -> Dict[str, Any]:
+    def exchange_code(
+        self,
+        *,
+        code_hash: str,
+        client_id: str,
+        grant_id: str,
+        access_hash: str,
+        refresh_hash: str,
+        access_ttl: float,
+        refresh_ttl: float,
+    ) -> Dict[str, Any]:
         """Use a code once and create its grant with an access and a refresh token.
 
         {"ok": True, "scopes", "resource"} or {"ok": False, "reason": "used" | "expired" | "missing",
@@ -744,23 +843,35 @@ class AuthStore:
             now = self.clock()
             cur = db.execute(
                 "UPDATE codes SET used_at = ?, grant_id = ? WHERE code_hash = ? AND client_id = ? "
-                "AND used_at IS NULL AND expires_at > ?", (now, grant_id, code_hash, client_id, now))
+                "AND used_at IS NULL AND expires_at > ?",
+                (now, grant_id, code_hash, client_id, now),
+            )
             if cur.rowcount == 1:
-                code = dict(db.execute("SELECT scopes, resource FROM codes WHERE code_hash = ?",
-                                       (code_hash,)).fetchone())
+                code = dict(
+                    db.execute("SELECT scopes, resource FROM codes WHERE code_hash = ?", (code_hash,)).fetchone()
+                )
                 code["scopes"] = _consented(db, code["scopes"], "code:" + code_hash)
                 if WRITE_SCOPE in code["scopes"].split():
-                    db.execute("INSERT OR REPLACE INTO write_consent (consent_id, created_at) VALUES (?, ?)",
-                               ("grant:" + grant_id, now))
-                db.execute("INSERT INTO grants (grant_id, client_id, scopes, resource, created_at, last_used_at) "
-                           "VALUES (?, ?, ?, ?, ?, ?)", (grant_id, client_id, code["scopes"], code["resource"], now, now))
-                self._insert_token(db, access_hash, "access", grant_id, client_id, code["scopes"], now, now + access_ttl)
-                self._insert_token(db, refresh_hash, "refresh", grant_id, client_id, code["scopes"], now,
-                                   now + refresh_ttl)
+                    db.execute(
+                        "INSERT OR REPLACE INTO write_consent (consent_id, created_at) VALUES (?, ?)",
+                        ("grant:" + grant_id, now),
+                    )
+                db.execute(
+                    "INSERT INTO grants (grant_id, client_id, scopes, resource, created_at, last_used_at) "
+                    "VALUES (?, ?, ?, ?, ?, ?)",
+                    (grant_id, client_id, code["scopes"], code["resource"], now, now),
+                )
+                self._insert_token(
+                    db, access_hash, "access", grant_id, client_id, code["scopes"], now, now + access_ttl
+                )
+                self._insert_token(
+                    db, refresh_hash, "refresh", grant_id, client_id, code["scopes"], now, now + refresh_ttl
+                )
                 db.execute("UPDATE clients SET last_used_at = ? WHERE client_id = ?", (now, client_id))
                 return {"ok": True, "scopes": code["scopes"], "resource": code["resource"]}
-            row = db.execute("SELECT client_id, used_at, expires_at, grant_id FROM codes WHERE code_hash = ?",
-                             (code_hash,)).fetchone()
+            row = db.execute(
+                "SELECT client_id, used_at, expires_at, grant_id FROM codes WHERE code_hash = ?", (code_hash,)
+            ).fetchone()
             if row is None or row["client_id"] != client_id:
                 return {"ok": False, "reason": "missing", "revoked": None}
             if row["used_at"] is not None:
@@ -773,11 +884,22 @@ class AuthStore:
     # --- tokens --------------------------------------------------------------------------
 
     @staticmethod
-    def _insert_token(db: sqlite3.Connection, token_hash: str, kind: str, grant_id: str, client_id: str,
-                      scopes: str, now: float, expires_at: float, parent_hash: Optional[str] = None) -> None:
-        db.execute("INSERT INTO tokens (token_hash, kind, grant_id, client_id, scopes, created_at, expires_at, "
-                   "parent_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                   (token_hash, kind, grant_id, client_id, scopes, now, expires_at, parent_hash))
+    def _insert_token(
+        db: sqlite3.Connection,
+        token_hash: str,
+        kind: str,
+        grant_id: str,
+        client_id: str,
+        scopes: str,
+        now: float,
+        expires_at: float,
+        parent_hash: Optional[str] = None,
+    ) -> None:
+        db.execute(
+            "INSERT INTO tokens (token_hash, kind, grant_id, client_id, scopes, created_at, expires_at, "
+            "parent_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (token_hash, kind, grant_id, client_id, scopes, now, expires_at, parent_hash),
+        )
 
     def get_token(self, token_hash: str, kind: str) -> Optional[Dict[str, Any]]:
         """A token row of this kind with its grant's resource and revoked_at, or None."""
@@ -785,14 +907,24 @@ class AuthStore:
             row = db.execute(
                 "SELECT t.*, g.resource AS resource, g.revoked_at AS revoked_at FROM tokens t "
                 "JOIN grants g ON g.grant_id = t.grant_id WHERE t.token_hash = ? AND t.kind = ?",
-                (token_hash, kind)).fetchone()
+                (token_hash, kind),
+            ).fetchone()
             out = _row(row)
             if out is not None:
                 out["scopes"] = _consented(db, out["scopes"], "grant:" + str(out["grant_id"]))
         return out
 
-    def rotate_refresh(self, *, old_hash: str, client_id: str, access_hash: str, refresh_hash: str,
-                       access_scopes: str, access_ttl: float, refresh_ttl: float) -> Optional[Dict[str, Any]]:
+    def rotate_refresh(
+        self,
+        *,
+        old_hash: str,
+        client_id: str,
+        access_hash: str,
+        refresh_hash: str,
+        access_scopes: str,
+        access_ttl: float,
+        refresh_ttl: float,
+    ) -> Optional[Dict[str, Any]]:
         """Use a refresh token once and issue its successors, in one transaction.
 
         None unless the token is this client's, unused, unexpired and in a live grant.
@@ -804,20 +936,38 @@ class AuthStore:
                 "UPDATE tokens SET used_at = ? WHERE token_hash = ? AND kind = 'refresh' AND client_id = ? "
                 "AND used_at IS NULL AND expires_at > ? "
                 "AND grant_id IN (SELECT grant_id FROM grants WHERE revoked_at IS NULL)",
-                (now, old_hash, client_id, now))
+                (now, old_hash, client_id, now),
+            )
             if cur.rowcount != 1:
                 return None
-            old = db.execute("SELECT t.grant_id, t.scopes, g.resource FROM tokens t "
-                             "JOIN grants g ON g.grant_id = t.grant_id WHERE t.token_hash = ?", (old_hash,)).fetchone()
-            self._insert_token(db, access_hash, "access", old["grant_id"], client_id, access_scopes, now,
-                               now + access_ttl)
-            self._insert_token(db, refresh_hash, "refresh", old["grant_id"], client_id, old["scopes"], now,
-                               now + refresh_ttl, parent_hash=old_hash)
+            old = db.execute(
+                "SELECT t.grant_id, t.scopes, g.resource FROM tokens t "
+                "JOIN grants g ON g.grant_id = t.grant_id WHERE t.token_hash = ?",
+                (old_hash,),
+            ).fetchone()
+            self._insert_token(
+                db, access_hash, "access", old["grant_id"], client_id, access_scopes, now, now + access_ttl
+            )
+            self._insert_token(
+                db,
+                refresh_hash,
+                "refresh",
+                old["grant_id"],
+                client_id,
+                old["scopes"],
+                now,
+                now + refresh_ttl,
+                parent_hash=old_hash,
+            )
             db.execute("UPDATE grants SET last_used_at = ? WHERE grant_id = ?", (now, old["grant_id"]))
             db.execute("UPDATE clients SET last_used_at = ? WHERE client_id = ?", (now, client_id))
-            return {"grant_id": old["grant_id"], "resource": old["resource"],
-                    "refresh_scopes": _consented(db, old["scopes"], "grant:" + str(old["grant_id"])),
-                    "access_expires_at": now + access_ttl, "refresh_expires_at": now + refresh_ttl}
+            return {
+                "grant_id": old["grant_id"],
+                "resource": old["resource"],
+                "refresh_scopes": _consented(db, old["scopes"], "grant:" + str(old["grant_id"])),
+                "access_expires_at": now + access_ttl,
+                "refresh_expires_at": now + refresh_ttl,
+            }
 
     def refresh_unused(self, token_hash: str) -> bool:
         """True while this refresh token is unused, unexpired and its grant is not revoked
@@ -826,13 +976,16 @@ class AuthStore:
             row = db.execute(
                 "SELECT 1 FROM tokens t JOIN grants g ON g.grant_id = t.grant_id WHERE t.token_hash = ? "
                 "AND t.kind = 'refresh' AND t.used_at IS NULL AND t.expires_at > ? AND g.revoked_at IS NULL",
-                (token_hash, self.clock())).fetchone()
+                (token_hash, self.clock()),
+            ).fetchone()
         return row is not None
 
     @staticmethod
     def _revoke(db: sqlite3.Connection, grant_id: str, reason: str, now: float) -> bool:
-        cur = db.execute("UPDATE grants SET revoked_at = ?, revoked_reason = ? WHERE grant_id = ? "
-                         "AND revoked_at IS NULL", (now, reason, grant_id))
+        cur = db.execute(
+            "UPDATE grants SET revoked_at = ?, revoked_reason = ? WHERE grant_id = ? AND revoked_at IS NULL",
+            (now, reason, grant_id),
+        )
         return cur.rowcount == 1
 
     def revoke_grant(self, grant_id: str, reason: str) -> Optional[str]:

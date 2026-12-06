@@ -45,55 +45,62 @@ from dataclasses import dataclass
 
 SOFT_MAX = 10  # unmatched whole numbers 0..SOFT_MAX without a unit are soft (reported, not failing)
 
-_M = (r"jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?"
-      r"|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?")
+_M = (
+    r"jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?"
+    r"|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?"
+)
 _W = r"mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:rs(?:day)?)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?"
 # Hebrew month names, with the one-letter prefixes written onto them ("במאי": in May, "מאפריל": from April).
-_HM = (r"(?:[בלמוה]|עד\s)?(?:ינואר|פברואר|מרץ|מרס|אפריל|מאי|יוני|יולי|אוגוסט|ספטמבר|אוקטובר|נובמבר|"
-       r"דצמבר)")
+_HM = (
+    r"(?:[בלמוה]|עד\s)?(?:ינואר|פברואר|מרץ|מרס|אפריל|מאי|יוני|יולי|אוגוסט|ספטמבר|אוקטובר|נובמבר|"
+    r"דצמבר)"
+)
 _ORD = r"(?:st|nd|rd|th)?"
 _TO = r"\s*(?:-|–|—|to|and|through|until|till)\s*"
 _I = re.IGNORECASE
 
 # Spans removed before numbers are read (dates, times of day, offsets, list markers), in this order.
-_EXEMPT = [re.compile(p, _I | re.M) for p in (
-    r"\b\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?)?\b",
-    r"(?<![\d.])\d{1,2}/\d{1,2}/\d{2,4}(?!\d)(?!\.\d)",
-    rf"\b\d{{1,2}}{_ORD}{_TO}\d{{1,2}}{_ORD}\s+(?:of\s+)?(?:{_M})\b\.?(?:,?\s+\d{{4}})?",
-    rf"\b(?:{_M})\.?\s+\d{{1,2}}{_ORD}{_TO}\d{{1,2}}{_ORD}\b(?:,?\s+\d{{4}})?",
-    rf"\b(?:{_M})\.?\s+\d{{1,2}}{_ORD}\b(?:,?\s+\d{{4}})?",
-    rf"\b\d{{1,2}}{_ORD}\s+(?:of\s+)?(?:{_M})\b\.?(?:,?\s+\d{{4}})?",
-    rf"\b(?:{_M})\.?\s+\d{{4}}\b",
-    # Hebrew dates (live run 20261125T200810Z, H07): "18–24 במאי 2026", "27 באוקטובר 2025", "מאפריל 2025".
-    rf"(?<![\d.])\d{{1,2}}(?:{_TO}\d{{1,2}})?\s*{_HM}(?![א-ת])(?:,?\s+\d{{4}})?",
-    rf"{_HM}(?![א-ת])\s+\d{{4}}\b",
-    # A season and year: "autumn 2025", "בסתיו 2025" (in autumn 2025).
-    r"(?:\b(?:spring|summer|autumn|fall|winter)|(?<![א-ת])[בלמוה]?(?:אביב|קיץ|סתיו|חורף))\s+(?:of\s+)?"
-    r"(?:19|20)\d\d\b",
-    rf"\b(?:{_W})\b\.?,?\s+(?:the\s+)?(?:[1-9]|[12]\d|3[01]){_ORD}\b(?![.,]\d)(?!\s?[%/a-z])",
-    r"\b(?:utc|gmt)\s*[+-]\s*\d{1,2}(?::?\d{2})?\b",
-    r"(?<![\d:])\d{1,2}(?::[0-5]\d)?\s*(?:a\.?m\.?|p\.?m\.?)(?![a-z])",
-    r"(?<![\d:])(?:0\d|1[3-9]|2[0-3]):[0-5]\d(?::[0-5]\d)?(?![\d:])",
-    r"\b(?:at|by|until|till)\s+(?:about\s+|around\s+)?\d{1,2}:[0-5]\d(?![\d:])",
-    r"(?<=\d)\s?/\s?(?:10|100)\b(?![.,]\d)(?!\s?m(?![a-z]))",
-    r"\bout of (?:10|100)\b(?![.,]\d)",
-    r"^\s*(?:[-*]\s+)?\d{1,3}[.)]\s",
-    # General guidance that is not data about the athlete: sleep, drink and fuel amounts after "aim for" /
-    # "get closer to" / "drink", and a range "most adults need" (live run T04: "the 7–9 hours most adults
-    # need"). Only these units: a target pace, HR or load stays a number that must be grounded.
-    r"\b(?:aim(?:s|ing)? for|get closer to|try to get|drink(?:ing)?)\s+(?:about\s+|around\s+|roughly\s+)?"
-    r"\d+(?:\.\d+)?(?:\s*(?:-|–|to)\s*\d+(?:\.\d+)?)?\s*(?:h|hrs?|hours?|ml|l|litres?|liters?|g|grams?)(?![a-z])",
-    r"\b\d+(?:\.\d+)?(?:\s*(?:-|–|to)\s*\d+(?:\.\d+)?)?\s*(?:h|hrs?|hours?|ml|l|litres?|liters?|g|grams?)"
-    r"(?:\s+(?:range|window))?\s+(?:that\s+)?(?:most|many|healthy)\s+(?:adults|people|athletes|runners)\b",
-    # "Most adults need 7–9 hours", "the 7–9 hours usually recommended", "going to bed 30–45 minutes earlier"
-    # (live Opus run 20261124T090917Z, T04): generic sleep advice, not a value of the athlete's night.
-    r"\b(?:most|many|healthy)\s+(?:adults|people|athletes|runners)\s+(?:need|aim for|should get|do best on)\s+"
-    r"(?:about\s+|around\s+)?\d+(?:\.\d+)?(?:\s*(?:-|–|to)\s*\d+(?:\.\d+)?)?\s*(?:h|hrs?|hours?)(?![a-z])",
-    r"\b\d+(?:\.\d+)?(?:\s*(?:-|–|to)\s*\d+(?:\.\d+)?)?\s*(?:h|hrs?|hours?)\s+(?:usually\s+|generally\s+|commonly\s+)?"
-    r"recommended\b",
-    r"\b(?:go(?:ing)?|get(?:ting)?)\s+to\s+bed\s+(?:about\s+|around\s+)?\d+(?:\s*(?:-|–|to)\s*\d+)?\s*"
-    r"(?:min|mins|minutes)\s+earlier\b",
-)]
+_EXEMPT = [
+    re.compile(p, _I | re.M)
+    for p in (
+        r"\b\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?)?\b",
+        r"(?<![\d.])\d{1,2}/\d{1,2}/\d{2,4}(?!\d)(?!\.\d)",
+        rf"\b\d{{1,2}}{_ORD}{_TO}\d{{1,2}}{_ORD}\s+(?:of\s+)?(?:{_M})\b\.?(?:,?\s+\d{{4}})?",
+        rf"\b(?:{_M})\.?\s+\d{{1,2}}{_ORD}{_TO}\d{{1,2}}{_ORD}\b(?:,?\s+\d{{4}})?",
+        rf"\b(?:{_M})\.?\s+\d{{1,2}}{_ORD}\b(?:,?\s+\d{{4}})?",
+        rf"\b\d{{1,2}}{_ORD}\s+(?:of\s+)?(?:{_M})\b\.?(?:,?\s+\d{{4}})?",
+        rf"\b(?:{_M})\.?\s+\d{{4}}\b",
+        # Hebrew dates (live run 20261125T200810Z, H07): "18–24 במאי 2026", "27 באוקטובר 2025", "מאפריל 2025".
+        rf"(?<![\d.])\d{{1,2}}(?:{_TO}\d{{1,2}})?\s*{_HM}(?![א-ת])(?:,?\s+\d{{4}})?",
+        rf"{_HM}(?![א-ת])\s+\d{{4}}\b",
+        # A season and year: "autumn 2025", "בסתיו 2025" (in autumn 2025).
+        r"(?:\b(?:spring|summer|autumn|fall|winter)|(?<![א-ת])[בלמוה]?(?:אביב|קיץ|סתיו|חורף))\s+(?:of\s+)?"
+        r"(?:19|20)\d\d\b",
+        rf"\b(?:{_W})\b\.?,?\s+(?:the\s+)?(?:[1-9]|[12]\d|3[01]){_ORD}\b(?![.,]\d)(?!\s?[%/a-z])",
+        r"\b(?:utc|gmt)\s*[+-]\s*\d{1,2}(?::?\d{2})?\b",
+        r"(?<![\d:])\d{1,2}(?::[0-5]\d)?\s*(?:a\.?m\.?|p\.?m\.?)(?![a-z])",
+        r"(?<![\d:])(?:0\d|1[3-9]|2[0-3]):[0-5]\d(?::[0-5]\d)?(?![\d:])",
+        r"\b(?:at|by|until|till)\s+(?:about\s+|around\s+)?\d{1,2}:[0-5]\d(?![\d:])",
+        r"(?<=\d)\s?/\s?(?:10|100)\b(?![.,]\d)(?!\s?m(?![a-z]))",
+        r"\bout of (?:10|100)\b(?![.,]\d)",
+        r"^\s*(?:[-*]\s+)?\d{1,3}[.)]\s",
+        # General guidance that is not data about the athlete: sleep, drink and fuel amounts after "aim for" /
+        # "get closer to" / "drink", and a range "most adults need" (live run T04: "the 7–9 hours most adults
+        # need"). Only these units: a target pace, HR or load stays a number that must be grounded.
+        r"\b(?:aim(?:s|ing)? for|get closer to|try to get|drink(?:ing)?)\s+(?:about\s+|around\s+|roughly\s+)?"
+        r"\d+(?:\.\d+)?(?:\s*(?:-|–|to)\s*\d+(?:\.\d+)?)?\s*(?:h|hrs?|hours?|ml|l|litres?|liters?|g|grams?)(?![a-z])",
+        r"\b\d+(?:\.\d+)?(?:\s*(?:-|–|to)\s*\d+(?:\.\d+)?)?\s*(?:h|hrs?|hours?|ml|l|litres?|liters?|g|grams?)"
+        r"(?:\s+(?:range|window))?\s+(?:that\s+)?(?:most|many|healthy)\s+(?:adults|people|athletes|runners)\b",
+        # "Most adults need 7–9 hours", "the 7–9 hours usually recommended", "going to bed 30–45 minutes earlier"
+        # (live Opus run 20261124T090917Z, T04): generic sleep advice, not a value of the athlete's night.
+        r"\b(?:most|many|healthy)\s+(?:adults|people|athletes|runners)\s+(?:need|aim for|should get|do best on)\s+"
+        r"(?:about\s+|around\s+)?\d+(?:\.\d+)?(?:\s*(?:-|–|to)\s*\d+(?:\.\d+)?)?\s*(?:h|hrs?|hours?)(?![a-z])",
+        r"\b\d+(?:\.\d+)?(?:\s*(?:-|–|to)\s*\d+(?:\.\d+)?)?\s*(?:h|hrs?|hours?)\s+(?:usually\s+|generally\s+|commonly\s+)?"
+        r"recommended\b",
+        r"\b(?:go(?:ing)?|get(?:ting)?)\s+to\s+bed\s+(?:about\s+|around\s+)?\d+(?:\s*(?:-|–|to)\s*\d+)?\s*"
+        r"(?:min|mins|minutes)\s+earlier\b",
+    )
+]
 
 _UNITS = (
     ("kmh", r"km/h|kph|km per hour"),
@@ -114,12 +121,14 @@ _UNITS = (
     ("k", r"k"),
     ("x", r"x|×"),
 )
-_UNIT_RE = re.compile(r"\s?(?:" + "|".join(f"(?P<u{i}>{rx})" for i, (_, rx) in enumerate(_UNITS)) + r")(?![a-z])",
-                      _I)
+_UNIT_RE = re.compile(r"\s?(?:" + "|".join(f"(?P<u{i}>{rx})" for i, (_, rx) in enumerate(_UNITS)) + r")(?![a-z])", _I)
 
 _HMIN_RE = re.compile(r"(?<![\w.])(\d{1,3})\s?h\s?([0-5]\d)(?![\d.:])", _I)  # "6h45": 6 h 45 min
-_COMPOUND_RE = re.compile(r"(?<![\w.])(\d{1,3})\s*(?:h|hr|hrs|hours?)\s*(?:and\s+)?(\d{1,2})\s*"
-                          r"(?:m|min|mins|minutes?)(?![a-z])", _I)
+_COMPOUND_RE = re.compile(
+    r"(?<![\w.])(\d{1,3})\s*(?:h|hr|hrs|hours?)\s*(?:and\s+)?(\d{1,2})\s*"
+    r"(?:m|min|mins|minutes?)(?![a-z])",
+    _I,
+)
 _CLOCK_RE = re.compile(r"(?<![\w.:])(\d{1,3}):([0-5]\d)(?::([0-5]\d))?(?![\d:])")
 _PLAIN_RE = re.compile(r"(?<![a-wyzA-WYZ_\d.,])([+-]?)(\d{1,3}(?:,\d{3})+(?!\d)|\d+)(?:\.(\d+))?")
 _TOOL_NUM_RE = re.compile(r"(?<![\w.])-?\d+(?:\.\d+)?|(?<![\w.])\d{1,3}(?:,\d{3})+(?![\d.])")
@@ -130,7 +139,8 @@ _TOOL_CLOCK_RE = re.compile(r"(?<!\d)(\d{1,3}):([0-5]\d)(?::([0-5]\d))?(?!\d)")
 
 _CONV = {
     None: (1,),
-    "x": (1,), "bpm": (1,),
+    "x": (1,),
+    "bpm": (1,),
     "%": (1, 100),
     "km": (1, 1 / 1000, 1 / 100000, 1.609344),
     "k": (1, 1 / 1000),
@@ -149,6 +159,7 @@ _CONV = {
 @dataclass(frozen=True)
 class Num:
     """One number read from an answer. kind is "plain", "clock" (a:b or a:b:c) or "pace" (a:b per km/mi)."""
+
     text: str
     value: float
     decimals: int = 0
@@ -163,6 +174,7 @@ class Num:
 @dataclass
 class NumberReport:
     """What check() found: numbers matched, exempt (in the prompt), unmatched and soft-unmatched."""
+
     matched: list
     exempt: list
     unmatched: list
@@ -184,8 +196,7 @@ class NumberReport:
 
 
 def _normalise(text):
-    return (text.replace("−", "-").replace(" ", " ").replace(" ", " ").replace(" ", " ")
-            .replace("‑", "-"))
+    return text.replace("−", "-").replace(" ", " ").replace(" ", " ").replace(" ", " ").replace("‑", "-")
 
 
 def _blank(text, start, end):
@@ -200,7 +211,7 @@ def _strip_exempt(text):
 
 def _unit_at(text, pos):
     m = _UNIT_RE.match(text, pos)
-    if not m and text[pos:pos + 1] == "-":  # "a 67-minute ride", "a 10-km run": a word unit after a hyphen
+    if not m and text[pos : pos + 1] == "-":  # "a 67-minute ride", "a 10-km run": a word unit after a hyphen
         m = _UNIT_RE.match(text, pos + 1)
         if m and not m.group(0)[:1].isalpha():
             m = None
@@ -282,8 +293,9 @@ def answer_numbers(text) -> list:
         if unit is None and _column_unit(cells, m.start()) in _PACES:
             unit = _column_unit(cells, m.start())
         kind = "pace" if unit in _PACES else "clock"
-        found.append((m.start(), Num(m.group(0), parts[0] + parts[1] / 60, 0, unit if kind == "pace" else None,
-                                     kind, parts)))
+        found.append(
+            (m.start(), Num(m.group(0), parts[0] + parts[1] / 60, 0, unit if kind == "pace" else None, kind, parts))
+        )
         work = _blank(work, m.start(), end if kind == "pace" else m.end())
     for m in _PLAIN_RE.finditer(work):
         sign, whole, frac = m.group(1), m.group(2), m.group(3)
@@ -311,7 +323,7 @@ def answer_numbers(text) -> list:
         value = float(whole.replace(",", "") + ("." + frac if frac else ""))
         if sign == "-":
             value = -value
-        text_span = work[start:unit_end if unit else end].strip()
+        text_span = work[start : unit_end if unit else end].strip()
         found.append((start, Num(text_span, value, len(frac or ""), unit, "plain")))
     found.sort(key=lambda pair: pair[0])
     return [num for _, num in found]
@@ -328,8 +340,11 @@ _ISO_RE = re.compile(r"\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(
 
 def _prune(value):
     if isinstance(value, dict):
-        return {k: _prune(v) for k, v in value.items()
-                if k not in POOL_SKIP_KEYS and not (_STAMP_KEY_RE.search(str(k)) and not isinstance(v, (dict, list)))}
+        return {
+            k: _prune(v)
+            for k, v in value.items()
+            if k not in POOL_SKIP_KEYS and not (_STAMP_KEY_RE.search(str(k)) and not isinstance(v, (dict, list)))
+        }
     if isinstance(value, list):
         return [_prune(v) for v in value]
     return value
@@ -352,7 +367,7 @@ _UNIT_KEY_RE = re.compile(r"(?:^|_)(m|meters|km|mi|s|sec|seconds|ms|min|minutes|
 _DIST_KEYS = ("distance_meters", "distance_m")
 _DUR_KEYS = ("duration_seconds", "duration_s", "moving_duration_seconds", "elapsed_duration_seconds")
 DERIVED_LIST_MAX = 60  # longer lists (samples, profiles) give no pairwise values
-DERIVED_DOC_MAX = 40   # a result with more values of one dimension gives no document-wide differences
+DERIVED_DOC_MAX = 40  # a result with more values of one dimension gives no document-wide differences
 # Distances only: HRV and other "_ms" values are not durations, and time spans come from start/end pairs.
 _DIM = {"m": ("len", 1), "meters": ("len", 1), "km": ("len", 1000), "mi": ("len", 1609.344)}
 
@@ -399,7 +414,7 @@ def derived_numbers(value) -> list:
                     vals = [_num(it.get(k)) for it in items if _num(it.get(k)) is not None]
                     out.append(sum(vals))
                     for i, a in enumerate(vals):
-                        for b in vals[i + 1:]:
+                        for b in vals[i + 1 :]:
                             out.extend((a + b, a - b, b - a))
             for x in node:
                 walk(x)
@@ -410,7 +425,7 @@ def derived_numbers(value) -> list:
                     groups.setdefault(_unit_word(k), []).append(_num(v))
             for vals in groups.values():
                 for i, a in enumerate(vals):
-                    for b in vals[i + 1:]:
+                    for b in vals[i + 1 :]:
                         out.extend((a - b, b - a))
             dist = next((_num(node.get(k)) for k in _DIST_KEYS if _num(node.get(k))), None)
             dur = next((_num(node.get(k)) for k in _DUR_KEYS if _num(node.get(k))), None)
@@ -418,7 +433,7 @@ def derived_numbers(value) -> list:
                 out.extend((dur / (dist / 1000), dur / (dist / 1609.344), dur / (dist / 100)))
             race_m = _RACE_M.get(str(node.get("distance") or "").lower())
             if str(node.get("distance") or "").lower() == "custom" and _num(node.get("distance_km")):
-                race_m = _num(node.get("distance_km")) * 1000.0   # plan rules v4: a custom race distance
+                race_m = _num(node.get("distance_km")) * 1000.0  # plan rules v4: a custom race distance
             goal = _hms(node.get("goal_time"))
             if race_m:  # the race's own length: "the full 42.2 km"
                 out.append(race_m)
@@ -454,7 +469,7 @@ def derived_numbers(value) -> list:
     for vals in dims.values():
         if len(vals) <= DERIVED_DOC_MAX:
             for i, a in enumerate(vals):
-                for b in vals[i + 1:]:
+                for b in vals[i + 1 :]:
                     out.extend((a - b, b - a))
     return out
 
@@ -506,8 +521,10 @@ def _clock_matches(num, pool):
         hours = a + b / 60 + c / 3600
         cands = [(hours, 1 / 7200, (1, 1 / 60, 1 / 3600, 1 / 3600000))]
     else:
-        cands = [(a + b / 60, 1 / 120, (1, 1 / 60, 1 / 3600, 1 / 3600000)),   # h:mm, against h, min, s, ms
-                 (a + b / 60, 1 / 120, (60, 1, 1 / 60, 1 / 60000))]          # m:ss as minutes
+        cands = [
+            (a + b / 60, 1 / 120, (1, 1 / 60, 1 / 3600, 1 / 3600000)),  # h:mm, against h, min, s, ms
+            (a + b / 60, 1 / 120, (60, 1, 1 / 60, 1 / 60000)),
+        ]  # m:ss as minutes
     for target, tol, factors in cands:
         for p in pool:
             if any(_close(target, p * f, tol) for f in factors):
@@ -558,8 +575,7 @@ def check(answer, tool_texts, prompt_texts=(), doc_texts=()) -> NumberReport:
             report.exempt.append(num)
         elif matches(num, pool):
             report.matched.append(num)
-        elif (num.kind == "plain" and num.decimals == 0 and num.unit in (None, "x")
-              and 0 <= num.value <= SOFT_MAX):
+        elif num.kind == "plain" and num.decimals == 0 and num.unit in (None, "x") and 0 <= num.value <= SOFT_MAX:
             report.soft.append(num)
         else:
             report.unmatched.append(num)

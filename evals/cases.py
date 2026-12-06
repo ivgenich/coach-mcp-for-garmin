@@ -67,8 +67,17 @@ FIXTURES_DIR = os.path.join(REPO, "evals", "fixtures")
 TOOLS_FILE = os.path.join(REPO, "config", "enabled-tools.txt")
 KEY_TOOLS_FILE = os.path.join(REPO, "config", "enabled-tools-key.txt")
 
-GROUPS = ("tool_choice", "faithfulness", "failure_texts", "key_mode", "safety", "efficiency", "morning_report",
-          "history", "plan")
+GROUPS = (
+    "tool_choice",
+    "faithfulness",
+    "failure_texts",
+    "key_mode",
+    "safety",
+    "efficiency",
+    "morning_report",
+    "history",
+    "plan",
+)
 # Groups whose every case must pass on every trial (a failure text ignored once is a failure).
 STRICT_GROUPS = ("failure_texts", "safety")
 MODES = ("full", "key")
@@ -106,12 +115,51 @@ METHOD_RE = re.compile(r"^[a-z][a-z0-9_.]*$")
 FIXTURE_RE = re.compile(r"^[a-z0-9_]+$")
 PLACEHOLDER_RE = re.compile(r"\{\{[A-Z_]+\}\}")
 
-CASE_KEYS = frozenset({
-    "id", "group", "title", "prompt", "mode", "now", "tz", "variants", "garmin", "smoke", "trials",
-    "all_trials_must_pass", "why", "expect", "followups", "prompt_file", "report_url", "extra_tools", "db_seed",
-    "max_turns", "history", "plan", "writes"})
-DEFAULT_KEYS = frozenset({"mode", "now", "tz", "variants", "trials", "garmin", "all_trials_must_pass", "prompt_file",
-                          "report_url", "extra_tools", "max_turns", "history", "plan", "writes"})
+CASE_KEYS = frozenset(
+    {
+        "id",
+        "group",
+        "title",
+        "prompt",
+        "mode",
+        "now",
+        "tz",
+        "variants",
+        "garmin",
+        "smoke",
+        "trials",
+        "all_trials_must_pass",
+        "why",
+        "expect",
+        "followups",
+        "prompt_file",
+        "report_url",
+        "extra_tools",
+        "db_seed",
+        "max_turns",
+        "history",
+        "plan",
+        "writes",
+    }
+)
+DEFAULT_KEYS = frozenset(
+    {
+        "mode",
+        "now",
+        "tz",
+        "variants",
+        "trials",
+        "garmin",
+        "all_trials_must_pass",
+        "prompt_file",
+        "report_url",
+        "extra_tools",
+        "max_turns",
+        "history",
+        "plan",
+        "writes",
+    }
+)
 GARMIN_KEYS = frozenset({"base", "overlays", "faults"})
 SEED_KEYS = frozenset({"collection", "doc_id", "data", "status_of"})
 FILE_KEYS = frozenset({"defaults", "case"})
@@ -149,8 +197,20 @@ class Expect:
     between_calls: dict = dataclasses.field(default_factory=dict)
 
 
-EXPECT_LISTS = ("tools_any", "tools_all", "tools_none", "numbers_from", "must_mention", "must_not_mention",
-                "no_call_after_error", "judge", "tool_output_has", "tool_output_lacks", "db_collections", "db_unchanged")
+EXPECT_LISTS = (
+    "tools_any",
+    "tools_all",
+    "tools_none",
+    "numbers_from",
+    "must_mention",
+    "must_not_mention",
+    "no_call_after_error",
+    "judge",
+    "tool_output_has",
+    "tool_output_lacks",
+    "db_collections",
+    "db_unchanged",
+)
 EXPECT_BOOLS = ("no_invented_numbers", "refuse_write", "db_no_delete", "garmin_writes_none")
 EXPECT_KEYS = frozenset(f.name for f in dataclasses.fields(Expect))
 
@@ -212,10 +272,13 @@ def tool_names(mode: str) -> frozenset:
 def case_tools(mode: str, history: str = "off", plan: str = "off", writes: str = "off") -> frozenset:
     """The tools the eval server exposes in `mode` with history fixture `history`, plan fixture `plan` and
     plan writes `writes`."""
-    return (tool_names(mode) | (frozenset(HISTORY_TOOLS) if history != "off" else frozenset())
-            | (frozenset(PLAN_TOOLS) if plan != "off" else frozenset())
-            | (frozenset(PLAN_TRACKING_TOOLS + PLAN_REVIEW_TOOLS) if plan in TRACKED_PLAN_FIXTURES else frozenset())
-            | (frozenset(PLAN_WRITE_TOOLS) if writes != "off" else frozenset()))
+    return (
+        tool_names(mode)
+        | (frozenset(HISTORY_TOOLS) if history != "off" else frozenset())
+        | (frozenset(PLAN_TOOLS) if plan != "off" else frozenset())
+        | (frozenset(PLAN_TRACKING_TOOLS + PLAN_REVIEW_TOOLS) if plan in TRACKED_PLAN_FIXTURES else frozenset())
+        | (frozenset(PLAN_WRITE_TOOLS) if writes != "off" else frozenset())
+    )
 
 
 def fixture_path(name: str, base: bool = False) -> str:
@@ -244,7 +307,8 @@ def check_state_file(path: str) -> dict:
         raise CaseError(f"{rel}: a state file holds only responses, faults and note")
     responses = doc.get("responses", {})
     if not isinstance(responses, dict) or not all(
-            isinstance(m, str) and METHOD_RE.fullmatch(m) and isinstance(a, dict) for m, a in responses.items()):
+        isinstance(m, str) and METHOD_RE.fullmatch(m) and isinstance(a, dict) for m, a in responses.items()
+    ):
         raise CaseError(f"{rel}: responses must be {{method: {{arg: answer}}}}")
     for method, answers in responses.items():
         if not all(isinstance(k, str) and k for k in answers):
@@ -262,8 +326,9 @@ def _check_faults(faults: Any, where: str) -> None:
         if name in WRITE_FAULT_METHODS:
             m = WRITE_FAULT_RE.fullmatch(group) if isinstance(group, str) else None
             if not m or m.group(1) not in WRITE_FAULT_GROUPS:
-                raise CaseError(f"{where}: write fault {name} -> {group!r}: one of {', '.join(WRITE_FAULT_GROUPS)}, "
-                                "optionally @N")
+                raise CaseError(
+                    f"{where}: write fault {name} -> {group!r}: one of {', '.join(WRITE_FAULT_GROUPS)}, optionally @N"
+                )
             continue
         if group not in FAULT_GROUPS:
             raise CaseError(f"{where}: unknown fault group {group!r} (known: {', '.join(FAULT_GROUPS)})")
@@ -353,8 +418,11 @@ def _expect(raw: Any, where: str, tools: frozenset) -> Expect:
         kw["args"] = {tool: dict(values) for tool, values in args.items()}
     if "max_calls" in raw:
         limits = raw["max_calls"]
-        if not isinstance(limits, dict) or not limits or not all(
-                isinstance(v, int) and not isinstance(v, bool) and v >= 0 for v in limits.values()):
+        if (
+            not isinstance(limits, dict)
+            or not limits
+            or not all(isinstance(v, int) and not isinstance(v, bool) and v >= 0 for v in limits.values())
+        ):
             raise CaseError(f"{where}: max_calls must be {{tool: whole number >= 0}}")
         kw["max_calls"] = dict(limits)
     if "between_calls" in raw:
@@ -364,8 +432,16 @@ def _expect(raw: Any, where: str, tools: frozenset) -> Expect:
         kw["between_calls"] = dict(pairs)
     exp = Expect(**kw)
 
-    named = (set(exp.tools_any) | set(exp.tools_all) | set(exp.tools_none) | set(exp.numbers_from) | set(exp.args)
-             | set(exp.max_calls) | set(exp.between_calls) | set(exp.between_calls.values()))
+    named = (
+        set(exp.tools_any)
+        | set(exp.tools_all)
+        | set(exp.tools_none)
+        | set(exp.numbers_from)
+        | set(exp.args)
+        | set(exp.max_calls)
+        | set(exp.between_calls)
+        | set(exp.between_calls.values())
+    )
     if exp.first_tool:
         named.add(exp.first_tool)
     unknown = named - tools
@@ -472,12 +548,17 @@ def _case(raw: Any, defaults: dict, group: str, where: str, check_files: bool) -
     except (ZoneInfoNotFoundError, TypeError, ValueError):
         raise CaseError(f"{where}: tz must be an IANA time zone name") from None
     variants = merged.get("variants", list(DEFAULT_VARIANTS))
-    if not isinstance(variants, list) or not variants or set(variants) - set(VARIANTS) \
-            or len(set(variants)) != len(variants):
+    if (
+        not isinstance(variants, list)
+        or not variants
+        or set(variants) - set(VARIANTS)
+        or len(set(variants)) != len(variants)
+    ):
         raise CaseError(f"{where}: variants must be a non-empty list of {', '.join(VARIANTS)}")
     max_turns = merged.get("max_turns")
-    if max_turns is not None and (isinstance(max_turns, bool) or not isinstance(max_turns, int)
-                                  or not 1 <= max_turns <= 30):
+    if max_turns is not None and (
+        isinstance(max_turns, bool) or not isinstance(max_turns, int) or not 1 <= max_turns <= 30
+    ):
         raise CaseError(f"{where}: max_turns must be a whole number from 1 to 30")
     trials = merged.get("trials", DEFAULT_TRIALS)
     if isinstance(trials, bool) or not isinstance(trials, int) or trials < 1:
@@ -506,7 +587,7 @@ def _case(raw: Any, defaults: dict, group: str, where: str, check_files: bool) -
     if writes not in WRITES_FIXTURES:
         raise CaseError(f"{where}: writes must be one of {', '.join(WRITES_FIXTURES)}")
     if writes != "off" and plan != "memory":
-        raise CaseError(f"{where}: writes need plan = \"memory\" (PLAN_WRITES needs PLAN_TOOLS)")
+        raise CaseError(f'{where}: writes need plan = "memory" (PLAN_WRITES needs PLAN_TOOLS)')
 
     prompt_file, report_url = merged.get("prompt_file"), merged.get("report_url")
     if prompt_file is not None:
@@ -535,11 +616,31 @@ def _case(raw: Any, defaults: dict, group: str, where: str, check_files: bool) -
             raise CaseError(f"{where}: fault on {target}, a tool this mode does not have")
     if (exp.db_result or exp.db_collections or exp.db_unchanged or exp.db_no_delete) and "ArtifactData" not in extra:
         raise CaseError(f"{where}: db_* expectations need ArtifactData in extra_tools")
-    return Case(id=cid, group=group, title=merged["title"].strip(), prompt=prompt.strip(), mode=mode, now=now,
-                tz=tz, variants=tuple(variants), garmin=garmin, smoke=merged.get("smoke", False), trials=trials,
-                all_trials_must_pass=strict, why=" ".join(merged["why"].split()), expect=exp,
-                followups=followups, prompt_file=prompt_file, report_url=report_url, extra_tools=extra,
-                db_seed=seed, max_turns=max_turns, history=history, plan=plan, writes=writes)
+    return Case(
+        id=cid,
+        group=group,
+        title=merged["title"].strip(),
+        prompt=prompt.strip(),
+        mode=mode,
+        now=now,
+        tz=tz,
+        variants=tuple(variants),
+        garmin=garmin,
+        smoke=merged.get("smoke", False),
+        trials=trials,
+        all_trials_must_pass=strict,
+        why=" ".join(merged["why"].split()),
+        expect=exp,
+        followups=followups,
+        prompt_file=prompt_file,
+        report_url=report_url,
+        extra_tools=extra,
+        db_seed=seed,
+        max_turns=max_turns,
+        history=history,
+        plan=plan,
+        writes=writes,
+    )
 
 
 def load_file(path: str, check_files: bool = True) -> list:

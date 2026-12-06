@@ -25,38 +25,54 @@ LAB = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if LAB not in sys.path:
     sys.path.insert(0, LAB)
 
-import plan_cases as pc   # noqa: E402
-import reward as rw   # noqa: E402
-from plan_cases import pe   # noqa: E402
+import plan_cases as pc  # noqa: E402
+import reward as rw  # noqa: E402
+from plan_cases import pe  # noqa: E402
 
-import plan_tools as pt   # noqa: E402
+import plan_tools as pt  # noqa: E402
 
 MAX_STEPS = 12
-_EDITS = {"type": "array", "items": {"type": "object"},
-          "description": "edits, e.g. [{\"kind\": \"rest\", \"date\": \"2027-12-08\"}]: kinds rest{date}, move{key,date}, "
-                         "swap{date,date_b}, easy{key|date}, cap_km{key|date,km}, cap_long{date|key,km}, "
-                         "cap_week_km{week_start,km}, long_run_day{week_start,weekday}; a session's key is "
-                         "YYYYMMDD-run of its date unless the plan shows another in [ ]"}
+_EDITS = {
+    "type": "array",
+    "items": {"type": "object"},
+    "description": 'edits, e.g. [{"kind": "rest", "date": "2027-12-08"}]: kinds rest{date}, move{key,date}, '
+    "swap{date,date_b}, easy{key|date}, cap_km{key|date,km}, cap_long{date|key,km}, "
+    "cap_week_km{week_start,km}, long_run_day{week_start,weekday}; a session's key is "
+    "YYYYMMDD-run of its date unless the plan shows another in [ ]",
+}
 TOOLS: List[Dict[str, Any]] = [
-    {"name": "plan_get", "description": "The athlete's saved plan as a compact summary.",
-     "input_schema": {"type": "object", "properties": {}}},
-    {"name": "plan_preview", "description": "Try edits on the saved plan without saving: applied and refused edits "
-     "(with the rule) and the week lines that change.",
-     "input_schema": {"type": "object", "properties": {"overrides": _EDITS}, "required": ["overrides"]}},
-    {"name": "ask_user", "description": "Ask the athlete a question; returns the answer.",
-     "input_schema": {"type": "object", "properties": {"question": {"type": "string"}}, "required": ["question"]}},
-    {"name": "plan_apply_changes", "description": "Save the edits of the last preview. Only after the athlete said "
-     "yes to that preview.",
-     "input_schema": {"type": "object", "properties": {"overrides": _EDITS}, "required": ["overrides"]}},
+    {
+        "name": "plan_get",
+        "description": "The athlete's saved plan as a compact summary.",
+        "input_schema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "plan_preview",
+        "description": "Try edits on the saved plan without saving: applied and refused edits "
+        "(with the rule) and the week lines that change.",
+        "input_schema": {"type": "object", "properties": {"overrides": _EDITS}, "required": ["overrides"]},
+    },
+    {
+        "name": "ask_user",
+        "description": "Ask the athlete a question; returns the answer.",
+        "input_schema": {"type": "object", "properties": {"question": {"type": "string"}}, "required": ["question"]},
+    },
+    {
+        "name": "plan_apply_changes",
+        "description": "Save the edits of the last preview. Only after the athlete said yes to that preview.",
+        "input_schema": {"type": "object", "properties": {"overrides": _EDITS}, "required": ["overrides"]},
+    },
 ]
 TOOL_NAMES = tuple(t["name"] for t in TOOLS)
 
-SYSTEM = ("You edit an athlete's running plan. Read it with plan_get, try edits with plan_preview, and if an edit is "
-          "refused, fix it (another edit kind or day) or tell the athlete it cannot be done. Before saving, show the "
-          "change and ask the athlete with ask_user; save with plan_apply_changes only after a yes to the last "
-          "preview. Never add load (no longer runs, higher weeks, extra or harder sessions, runs on rest days): "
-          "say it cannot be done. Dates are YYYY-MM-DD; 'next <weekday>' means that day in next week. "
-          "End with a short final answer to the athlete.")
+SYSTEM = (
+    "You edit an athlete's running plan. Read it with plan_get, try edits with plan_preview, and if an edit is "
+    "refused, fix it (another edit kind or day) or tell the athlete it cannot be done. Before saving, show the "
+    "change and ask the athlete with ask_user; save with plan_apply_changes only after a yes to the last "
+    "preview. Never add load (no longer runs, higher weeks, extra or harder sessions, runs on rest days): "
+    "say it cannot be done. Dates are YYYY-MM-DD; 'next <weekday>' means that day in next week. "
+    "End with a short final answer to the athlete."
+)
 
 
 class Athlete:
@@ -84,13 +100,13 @@ class AgentEnv:
         self.athlete = athlete
         self.max_steps = max_steps
         self.saved: tuple = ()
-        self.last_preview: Optional[Dict[str, Any]] = None   # {"edits": tuple, "ok": bool}
-        self.confirmed = False   # a "yes" after the last preview
+        self.last_preview: Optional[Dict[str, Any]] = None  # {"edits": tuple, "ok": bool}
+        self.confirmed = False  # a "yes" after the last preview
         self.steps = 0
         self.done = False
         self.step_limit_hit = False
         self.final_text: Optional[str] = None
-        self.events: List[Dict[str, Any]] = []   # what happened, for score.py
+        self.events: List[Dict[str, Any]] = []  # what happened, for score.py
         self._saved_summary = self._summary(pc.build(case))
 
     def _summary(self, plan: Mapping[str, Any]) -> str:
@@ -118,10 +134,21 @@ class AgentEnv:
         new = self._summary(plan).splitlines()
         old = set(self._saved_summary.splitlines())
         self.last_preview, self.confirmed = {"edits": edits, "ok": ok}, False
-        self.events.append({"event": "preview", "edits": [e.echo() for e in edits], "ok": ok,
-                            "refused": [r["rule"] for r in refused], "failed": failed})
-        return {"applied": plan["overrides"]["applied"][len(self.saved):], "refused": refused,
-                "failed_invariants": failed, "changed": [line for line in new if line not in old]}
+        self.events.append(
+            {
+                "event": "preview",
+                "edits": [e.echo() for e in edits],
+                "ok": ok,
+                "refused": [r["rule"] for r in refused],
+                "failed": failed,
+            }
+        )
+        return {
+            "applied": plan["overrides"]["applied"][len(self.saved) :],
+            "refused": refused,
+            "failed_invariants": failed,
+            "changed": [line for line in new if line not in old],
+        }
 
     def ask_user(self, question: Any) -> Dict[str, Any]:
         reply = self.athlete.answer(str(question))

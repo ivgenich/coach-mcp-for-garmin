@@ -111,8 +111,7 @@ class Registry(unittest.TestCase):
     def test_register(self):
         worker.register("index_day", lambda job, ctx: None)
         worker.register("embed_doc", lambda job, ctx: None, garmin=False)
-        self.assertEqual({k: h.garmin for k, h in worker.registered().items()},
-                         {"index_day": True, "embed_doc": False})
+        self.assertEqual({k: h.garmin for k, h in worker.registered().items()}, {"index_day": True, "embed_doc": False})
         with self.assertRaises(ValueError):
             worker.register("Bad Kind", lambda job, ctx: None)
         with self.assertRaises(TypeError):
@@ -123,8 +122,7 @@ class Registry(unittest.TestCase):
         mod.register_jobs = lambda register: register("sweep", lambda job, ctx: None)
         sys.modules["fake_history_jobs"] = mod
         try:
-            self.assertEqual(worker.load_handlers(("fake_history_jobs", "no_such_module_here")),
-                             ["fake_history_jobs"])
+            self.assertEqual(worker.load_handlers(("fake_history_jobs", "no_such_module_here")), ["fake_history_jobs"])
         finally:
             del sys.modules["fake_history_jobs"]
         self.assertIn("sweep", worker.registered())
@@ -189,8 +187,7 @@ class RunAsMain(Base):
             def bad(job, ctx):
                 raise handler_view.Permanent("bad_input")
 
-            w = worker.Worker(self.q, handlers={"rebuild": worker.Handler(bad, False)}, clock=self.clock,
-                              heartbeat_s=0)
+            w = worker.Worker(self.q, handlers={"rebuild": worker.Handler(bad, False)}, clock=self.clock, heartbeat_s=0)
             self.q.enqueue("rebuild", "rebuild:all")
             with self.assertLogs("garmin_ext.worker", "WARNING"):
                 w.run_once()
@@ -215,7 +212,7 @@ class RunAsMain(Base):
         for name in ("worker", "jobqueue"):
             spec = importlib.util.spec_from_file_location(name, os.path.join(here, f"{name}.py"))
             mod = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(mod)    # not put in sys.modules: a second copy, as under __main__
+            spec.loader.exec_module(mod)  # not put in sys.modules: a second copy, as under __main__
             copies[name] = mod
         self.assertIsNot(copies["worker"].Permanent, worker.Permanent)
 
@@ -233,8 +230,10 @@ class RunAsMain(Base):
             w.run_once()
         rows = {r.kind: r for r in self.q.rows()}
         self.assertEqual((rows["rebuild"].status, rows["rebuild"].last_error_group), (FAILED, "bad_account"))
-        self.assertEqual((rows["build_week"].status, rows["build_week"].attempts,
-                          rows["build_week"].last_error_group), (QUEUED, 0, "not_final"))
+        self.assertEqual(
+            (rows["build_week"].status, rows["build_week"].attempts, rows["build_week"].last_error_group),
+            (QUEUED, 0, "not_final"),
+        )
 
 
 class Startup(unittest.TestCase):
@@ -259,8 +258,14 @@ class Startup(unittest.TestCase):
 
         password = "TEST-ONLY-" + secrets_mod.token_urlsafe(12)
         key = base64.b64encode(secrets_mod.token_bytes(32)).decode()
-        environ = {"ROLE": "worker", "HISTORY_SEARCH": "on", "GARMIN_AUTH": "full", "REPORT_TZ": "UTC",
-                   "DATABASE_URL": f"postgresql://u:{password}@db.internal:5432/railway", "HISTORY_TOKEN_KEY": key}
+        environ = {
+            "ROLE": "worker",
+            "HISTORY_SEARCH": "on",
+            "GARMIN_AUTH": "full",
+            "REPORT_TZ": "UTC",
+            "DATABASE_URL": f"postgresql://u:{password}@db.internal:5432/railway",
+            "HISTORY_TOKEN_KEY": key,
+        }
         stop = types.ModuleType("history_store")
 
         class Stop(Exception):
@@ -268,6 +273,7 @@ class Startup(unittest.TestCase):
 
         def refuse(dsn):
             raise Stop(f"cannot reach {dsn}")
+
         stop.PgHistoryStore = refuse
         saved = sys.modules.get("history_store")
         sys.modules["history_store"] = stop
@@ -276,11 +282,18 @@ class Startup(unittest.TestCase):
             from unittest import mock
 
             # The store fails at start-up (review Q14): one fixed error line, exit status 1, no traceback.
-            with mock.patch.dict(os.environ, {"REPORT_TZ": "UTC"}), self.assertLogs("garmin_ext.worker", "ERROR") as logs:
+            with (
+                mock.patch.dict(os.environ, {"REPORT_TZ": "UTC"}),
+                self.assertLogs("garmin_ext.worker", "ERROR") as logs,
+            ):
                 self.assertEqual(worker.main(environ=environ), 1)
-            self.assertEqual([r.getMessage() for r in logs.records],
-                             ["worker: start-up failed (Stop): the database did not answer or a migration failed; "
-                              "the worker exits with status 1"])
+            self.assertEqual(
+                [r.getMessage() for r in logs.records],
+                [
+                    "worker: start-up failed (Stop): the database did not answer or a migration failed; "
+                    "the worker exits with status 1"
+                ],
+            )
             self.assertTrue(all(r.exc_info is None for r in logs.records))
             self.assertNotIn(password, "".join(logs.output))
         finally:
@@ -293,7 +306,6 @@ class Startup(unittest.TestCase):
         line = tool_errors.redact(f"failed: password {password} key {key}")
         self.assertNotIn(password, line)
         self.assertNotIn(key, line)
-
 
     def test_a_failed_migration_ends_the_worker_with_one_line_and_shuts_telemetry_down(self):
         """A database error at start-up: its SQLSTATE and class in the line, telemetry shut down, status 1."""
@@ -315,15 +327,24 @@ class Startup(unittest.TestCase):
             def migrate(self):
                 class LockNotAvailable(Exception):
                     sqlstate = "55P03"
+
                 raise real.StoreError("history: database error", LockNotAvailable("row SECRET-VALUE"))
 
         fake = types.ModuleType("history_store")
         fake.PgHistoryStore = Store
-        environ = {"ROLE": "worker", "HISTORY_SEARCH": "on", "GARMIN_AUTH": "key", "REPORT_TZ": "UTC",
-                   "DATABASE_URL": "postgresql://u:TEST-ONLY-pw@db.internal:5432/x"}
-        with mock.patch.dict(sys.modules, {"history_store": fake}), mock.patch.dict(os.environ, {"REPORT_TZ": "UTC"}), \
-                mock.patch.object(worker, "_setup_telemetry", lambda cfg: Tele()), \
-                self.assertLogs("garmin_ext.worker", "ERROR") as logs:
+        environ = {
+            "ROLE": "worker",
+            "HISTORY_SEARCH": "on",
+            "GARMIN_AUTH": "key",
+            "REPORT_TZ": "UTC",
+            "DATABASE_URL": "postgresql://u:TEST-ONLY-pw@db.internal:5432/x",
+        }
+        with (
+            mock.patch.dict(sys.modules, {"history_store": fake}),
+            mock.patch.dict(os.environ, {"REPORT_TZ": "UTC"}),
+            mock.patch.object(worker, "_setup_telemetry", lambda cfg: Tele()),
+            self.assertLogs("garmin_ext.worker", "ERROR") as logs,
+        ):
             self.assertEqual(worker.main(environ=environ), 1)
         self.assertEqual(Tele.down, 1)
         self.assertEqual(len(logs.records), 1)
@@ -344,8 +365,9 @@ class Dispatch(Base):
         self.q.enqueue("index_day", "index_day:2026-11-23", {"date": "2026-11-23"})
         self.assertTrue(w.run_once())
         self.assertFalse(w.run_once(), "build_week has no handler here")
-        self.assertEqual(sorted((r.kind, r.status) for r in self.q.rows()),
-                         [("build_week", QUEUED), ("index_day", DONE)])
+        self.assertEqual(
+            sorted((r.kind, r.status) for r in self.q.rows()), [("build_week", QUEUED), ("index_day", DONE)]
+        )
 
     def test_double_run_changes_nothing(self):
         store = FakeStore()
@@ -372,8 +394,10 @@ class Dispatch(Base):
         self.q.enqueue("index_day", "index_day:2026-11-23")
         with self.assertLogs("garmin_ext.worker", "INFO") as logs:
             w.run_once()
-        self.assertEqual([(r.kind, r.status, r.attempts, r.last_error_group) for r in self.q.rows()],
-                         [("index_day", QUEUED, 1, "unavailable")])
+        self.assertEqual(
+            [(r.kind, r.status, r.attempts, r.last_error_group) for r in self.q.rows()],
+            [("index_day", QUEUED, 1, "unavailable")],
+        )
         self.assertNotIn("did not answer", "\n".join(logs.output), "never the exception text")
 
     def test_poisoned_job_ends_failed(self):
@@ -405,8 +429,10 @@ class Dispatch(Base):
         with self.assertLogs("garmin_ext.worker", "WARNING"):
             w.run_once()
             w.run_once()
-        self.assertEqual(sorted((r.kind, r.status, r.last_error_group) for r in self.q.rows()),
-                         [("index_day", FAILED, "no_data"), ("rebuild", FAILED, "bad_account")])
+        self.assertEqual(
+            sorted((r.kind, r.status, r.last_error_group) for r in self.q.rows()),
+            [("index_day", FAILED, "no_data"), ("rebuild", FAILED, "bad_account")],
+        )
 
     def test_prepare_runs_before_the_transaction_and_feeds_the_handler(self):
         state = {"open": False}
@@ -504,7 +530,7 @@ class Dispatch(Base):
     def test_crashed_worker_job_finishes_elsewhere(self):
         done = []
         self.q.enqueue("index_day", "index_day:2026-11-23")
-        self.assertIsNotNone(self.q.claim("w-crashed"))      # claimed, then the process died
+        self.assertIsNotNone(self.q.claim("w-crashed"))  # claimed, then the process died
         w = self.make(handlers(index_day=(lambda j, c: done.append(j.key), True)))
         self.assertFalse(w.run_once(), "lease still valid")
         self.clock.advance(jobqueue.LEASE_S + 1)
@@ -569,12 +595,14 @@ class Tracing(Base):
                 self.errors.append(group)
 
         if with_parent:
+
             @contextlib.contextmanager
             def span(name, attrs=None, *, parent=None, links=None, **kw):
                 s = Span()
                 seen.append((name, parent, links, dict(attrs or {}), s))
                 yield s
         else:
+
             @contextlib.contextmanager
             def span(name, attrs=None, *, links=None, **kw):
                 s = Span()
@@ -582,10 +610,12 @@ class Tracing(Base):
                 yield s
 
         tele = types.SimpleNamespace(
-            span=span, extract_link=lambda tp: ("LINK", tp),
+            span=span,
+            extract_link=lambda tp: ("LINK", tp),
             metric_count=lambda n, v, attrs=None: metrics.append(("count", n, v, attrs)),
             metric_observe=lambda n, v, attrs=None: metrics.append(("observe", n, v, attrs)),
-            metric_gauge=lambda n, v, attrs=None: metrics.append(("gauge", n, v, attrs)))
+            metric_gauge=lambda n, v, attrs=None: metrics.append(("gauge", n, v, attrs)),
+        )
         return tele, seen, metrics
 
     def test_span_is_a_child_of_the_enqueuer_with_attributes_status_and_metrics(self):
@@ -598,11 +628,13 @@ class Tracing(Base):
         self.assertEqual((name, parent, links), ("history.job", TP, None))
         self.assertEqual(attrs, {"coach.job.kind": "index_day", "coach.job.attempt": 1, "coach.queue.wait_s": 7})
         self.assertEqual((s.attrs, s.errors), ({"coach.job.status": "done"}, []))
-        self.assertIn(("count", "coach.jobs", 1, {"coach.job.kind": "index_day", "coach.job.status": "done"}),
-                      metrics)
+        self.assertIn(("count", "coach.jobs", 1, {"coach.job.kind": "index_day", "coach.job.status": "done"}), metrics)
         self.assertIn(("observe", "coach.queue.wait", 7, {"coach.job.kind": "index_day"}), metrics)
-        self.assertIn(("gauge", "coach.queue.depth", 1, {"coach.job.status": "queued"}), metrics,
-                      "stats sent after the reap, before the claim")
+        self.assertIn(
+            ("gauge", "coach.queue.depth", 1, {"coach.job.status": "queued"}),
+            metrics,
+            "stats sent after the reap, before the claim",
+        )
 
     def test_link_when_the_module_takes_no_parent(self):
         tele, seen, _ = self.fake_telemetry(with_parent=False)
@@ -625,8 +657,12 @@ class Tracing(Base):
         self.assertEqual((s.attrs, s.errors), ({"coach.job.status": "retry"}, ["unavailable"]))
 
     def test_broken_telemetry_never_stops_a_job(self):
-        tele = types.SimpleNamespace(span=lambda *a, **k: 1 / 0, extract_link=lambda tp: 1 / 0,
-                                     metric_count=lambda *a, **k: 1 / 0, metric_gauge=lambda *a, **k: 1 / 0)
+        tele = types.SimpleNamespace(
+            span=lambda *a, **k: 1 / 0,
+            extract_link=lambda tp: 1 / 0,
+            metric_count=lambda *a, **k: 1 / 0,
+            metric_gauge=lambda *a, **k: 1 / 0,
+        )
         w = self.make(handlers(index_day=(lambda j, c: None, True)), telemetry=tele)
         self.q.enqueue("index_day", "index_day:2026-11-23", traceparent=TP)
         w.run_once()

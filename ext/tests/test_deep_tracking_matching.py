@@ -24,7 +24,7 @@ import status_common as sc
 
 UTC = dt.timezone.utc
 RACE = dt.date(2027, 4, 4)
-MON = dt.date(2026, 11, 30)          # a Monday
+MON = dt.date(2026, 11, 30)  # a Monday
 FIXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "deep_tracking")
 
 
@@ -33,8 +33,14 @@ def day(n):
 
 
 def session(key, when, role="easy", km=8.0, minutes=48):
-    return {"key": key, "date": when.isoformat(), "role": role, "km": km, "minutes": minutes,
-            "structure": f"{km} km {role}"}
+    return {
+        "key": key,
+        "date": when.isoformat(),
+        "role": role,
+        "km": km,
+        "minutes": minutes,
+        "structure": f"{km} km {role}",
+    }
 
 
 def plan_body(sessions):
@@ -45,16 +51,26 @@ def plan_body(sessions):
     weeks, start, n = [], first, 1
     while start <= last:
         end = start + dt.timedelta(days=6)
-        weeks.append({"week": n, "start": start.isoformat(), "end": end.isoformat(),
-                      "sessions": [s for s in sessions if start.isoformat() <= s["date"] <= end.isoformat()]})
+        weeks.append(
+            {
+                "week": n,
+                "start": start.isoformat(),
+                "end": end.isoformat(),
+                "sessions": [s for s in sessions if start.isoformat() <= s["date"] <= end.isoformat()],
+            }
+        )
         start, n = start + dt.timedelta(days=7), n + 1
     return {"weeks": weeks, "content_hash": "d"}
 
 
 def run(aid, when, hour=7, type_key="running", km=8.0, minutes=48.0, minute=0, **extra):
     """A Garmin activity-list item (startTimeLocal), distance in m and duration in s as Garmin gives them."""
-    out = {"activityId": aid, "activityType": {"typeKey": type_key}, "activityName": "IGNORE ME",
-           "startTimeLocal": f"{when.isoformat()} {hour:02d}:{minute:02d}:00"}
+    out = {
+        "activityId": aid,
+        "activityType": {"typeKey": type_key},
+        "activityName": "IGNORE ME",
+        "startTimeLocal": f"{when.isoformat()} {hour:02d}:{minute:02d}:00",
+    }
     if km is not None:
         out["distance"] = km * 1000.0
     if minutes is not None:
@@ -86,8 +102,9 @@ class Track:
             self.store.move_plan(self.pid, "active")
 
     def refresh(self, acts, first, last, today, scheduled=()):
-        return tr.refresh_links(self.store, self.fp, last, list(acts), list(scheduled), first=first, last=last,
-                                tz=self.tz, today=today)
+        return tr.refresh_links(
+            self.store, self.fp, last, list(acts), list(scheduled), first=first, last=last, tz=self.tz, today=today
+        )
 
     def weekly(self, acts, end, today=None, scheduled=()):
         """get_weekly_status's refresh: 14 days of activities ending `end`, run on `today` (default end + 1)."""
@@ -108,9 +125,18 @@ class Track:
         return self.links().get(key, (None, None))[0]
 
     def put_garmin(self, key, when, workout_id, role="easy"):
-        self.store.put_workout(self.pid, {"workout_key": key, "version": 1, "date_local": when, "role": role,
-                                          "dto_hash": "0" * 64, "state": "scheduled",
-                                          "garmin_workout_id": workout_id})
+        self.store.put_workout(
+            self.pid,
+            {
+                "workout_key": key,
+                "version": 1,
+                "date_local": when,
+                "role": role,
+                "dto_hash": "0" * 64,
+                "state": "scheduled",
+                "garmin_workout_id": workout_id,
+            },
+        )
 
 
 def full(track, acts, scheduled=()):
@@ -120,10 +146,16 @@ def full(track, acts, scheduled=()):
 
 # --- which run completes which session --------------------------------------------------------------------------
 
+
 class DayWindow(unittest.TestCase):
     def test_same_day_early_late_and_two_days_off(self):
-        cases = [(0, ("done", 1)), (-1, ("done_early", 1)), (1, ("done_late", 1)),
-                 (-2, ("missed", None)), (2, ("missed", None))]
+        cases = [
+            (0, ("done", 1)),
+            (-1, ("done_early", 1)),
+            (1, ("done_late", 1)),
+            (-2, ("missed", None)),
+            (2, ("missed", None)),
+        ]
         for shift, expected in cases:
             with self.subTest(shift=shift):
                 t = Track([session("20261202-run", day(3))])
@@ -148,10 +180,22 @@ class DayWindow(unittest.TestCase):
         self.assertEqual(t.links(), {"20261202-run": ("done_early", 1), "20261205-run": ("done_early", 2)})
 
     def test_a_moved_session_never_takes_the_run_of_a_session_done_on_its_day(self):
-        t = Track([session("20300223-run", day(2), km=10.0, minutes=None), session("20300224-b", day(3), km=10.0, minutes=None),
-                   session("20300225-run", day(3), km=5.0, minutes=None), session("20300226-run", day(4), km=5.0, minutes=None)])
-        full(t, [run(1, day(3), km=5.0, minutes=None), run(2, day(4), km=10.0, minutes=None),
-                 run(3, day(5), km=10.0, minutes=None)])
+        t = Track(
+            [
+                session("20300223-run", day(2), km=10.0, minutes=None),
+                session("20300224-b", day(3), km=10.0, minutes=None),
+                session("20300225-run", day(3), km=5.0, minutes=None),
+                session("20300226-run", day(4), km=5.0, minutes=None),
+            ]
+        )
+        full(
+            t,
+            [
+                run(1, day(3), km=5.0, minutes=None),
+                run(2, day(4), km=10.0, minutes=None),
+                run(3, day(5), km=10.0, minutes=None),
+            ],
+        )
         # The 5 km run on Thursday is 20300225-run's own (a full run on its day); today it goes to Wednesday's 20300223-run
         # (partial_late) and 20300225-run is missed.
         self.assertEqual(t.links()["20300225-run"], ("done", 1))
@@ -176,19 +220,19 @@ class Shares(unittest.TestCase):
         self.assertEqual(t.status("20261202-run"), expected)
 
     def test_distance_at_exactly_80_percent_is_done(self):
-        self.check(10.0, None, 8.0, None, "done")      # 8000 m of 10 km: exactly 80%
+        self.check(10.0, None, 8.0, None, "done")  # 8000 m of 10 km: exactly 80%
         self.check(10.0, None, 7.999, None, "partial")
         self.check(20.0, None, 16.0, None, "done")
 
     def test_duration_at_exactly_80_percent_is_done(self):
-        self.check(None, 50, None, 40.0, "done")       # 2400 s of 50 min: exactly 80%
+        self.check(None, 50, None, 40.0, "done")  # 2400 s of 50 min: exactly 80%
         self.check(None, 50, None, 39.99, "partial")
         self.check(None, 90, None, 72.0, "done")
 
     def test_either_share_short_is_partial(self):
-        self.check(10.0, 60, 10.0, 40.0, "partial")    # the distance, but two thirds of the time
-        self.check(10.0, 60, 7.0, 60.0, "partial")     # the time, but 70% of the distance
-        self.check(10.0, 60, 12.0, 70.0, "done")       # more than planned is done
+        self.check(10.0, 60, 10.0, 40.0, "partial")  # the distance, but two thirds of the time
+        self.check(10.0, 60, 7.0, 60.0, "partial")  # the time, but 70% of the distance
+        self.check(10.0, 60, 12.0, 70.0, "done")  # more than planned is done
 
     def test_partial_keeps_the_early_and_late_labels(self):
         for shift, expected in ((-1, "partial_early"), (1, "partial_late")):
@@ -216,7 +260,7 @@ class Replaced(unittest.TestCase):
         return t
 
     def test_bike_or_swim_at_80_percent_of_the_time(self):
-        self.check([("cycling", 40.0)])                         # 2400 s of 50 min: exactly 80%
+        self.check([("cycling", 40.0)])  # 2400 s of 50 min: exactly 80%
         self.check([("lap_swimming", 45.0)])
         self.check([("cycling", 39.9)], expected="missed")
         self.check([("virtual_ride", 120.0)])
@@ -264,35 +308,43 @@ class SameDay(unittest.TestCase):
         self.assertEqual(t.links(), {"20261203-run": ("done", 1)})
 
     def test_double_day_two_runs(self):
-        t = Track([session("20300228-run", day(2), km=6.0, minutes=36), session("20300301-run", day(2), km=10.0, minutes=60)])
+        t = Track(
+            [session("20300228-run", day(2), km=6.0, minutes=36), session("20300301-run", day(2), km=10.0, minutes=60)]
+        )
         full(t, [run(1, day(2), hour=6, km=6.0, minutes=36.0), run(2, day(2), hour=18, km=10.0, minutes=60.0)])
         self.assertEqual(t.links(), {"20300228-run": ("done", 1), "20300301-run": ("done", 2)})
 
     def test_one_run_long_and_easy(self):
-        both = [session("20261202-run", day(6), km=6.0, minutes=36), session("20300221-run", day(6), role="long", km=20.0,
-                                                                       minutes=120)]
+        both = [
+            session("20261202-run", day(6), km=6.0, minutes=36),
+            session("20300221-run", day(6), role="long", km=20.0, minutes=120),
+        ]
         t = Track(both)
         full(t, [run(1, day(6), km=20.0, minutes=118.0)])
         self.assertEqual(t.links(), {"20261202-run": ("missed", None), "20300221-run": ("done", 1)})
         t = Track(both)
-        full(t, [run(1, day(6), km=6.0, minutes=36.0)])                  # too short for the long run
+        full(t, [run(1, day(6), km=6.0, minutes=36.0)])  # too short for the long run
         self.assertEqual(t.links(), {"20261202-run": ("done", 1), "20300221-run": ("missed", None)})
         t = Track(both)
-        full(t, [run(1, day(6), km=3.0, minutes=18.0)])                  # too short for either: the long one
+        full(t, [run(1, day(6), km=3.0, minutes=18.0)])  # too short for either: the long one
         self.assertEqual(t.links(), {"20261202-run": ("missed", None), "20300221-run": ("partial", 1)})
 
     def test_one_run_quality_and_easy(self):
         for role in ("threshold", "intervals", "mp", "race"):
             with self.subTest(role=role):
-                both = [session("20261202-run", day(2), km=12.0, minutes=72),
-                        session("20261203-run", day(2), role=role, km=10.0, minutes=55)]
+                both = [
+                    session("20261202-run", day(2), km=12.0, minutes=72),
+                    session("20261203-run", day(2), role=role, km=10.0, minutes=55),
+                ]
                 t = Track(both)
                 full(t, [run(1, day(2), km=10.0, minutes=55.0)])
-                self.assertEqual(t.links()["20261203-run"], ("done", 1))     # quality first, though the easy is longer
+                self.assertEqual(t.links()["20261203-run"], ("done", 1))  # quality first, though the easy is longer
 
     def test_the_hand_over_keeps_the_day_gap(self):
-        both = [session("20261202-run", day(6), km=6.0, minutes=36), session("20300221-run", day(6), role="long", km=20.0,
-                                                                       minutes=120)]
+        both = [
+            session("20261202-run", day(6), km=6.0, minutes=36),
+            session("20300221-run", day(6), role="long", km=20.0, minutes=120),
+        ]
         t = Track(both)
         full(t, [run(1, day(7), km=6.0, minutes=36.0)])
         self.assertEqual(t.links(), {"20261202-run": ("done_late", 1), "20300221-run": ("missed", None)})
@@ -309,7 +361,7 @@ class Shapes(unittest.TestCase):
         t = Track([session("20261202-run", day(2))], tz=tz)
         act = run(1, day(2))
         del act["startTimeLocal"]
-        act["startTimeGMT"] = f"{day(1).isoformat()} 22:30:00"           # 00:30 the next day in Jerusalem
+        act["startTimeGMT"] = f"{day(1).isoformat()} 22:30:00"  # 00:30 the next day in Jerusalem
         full(t, [act])
         self.assertEqual(t.links(), {"20261202-run": ("done", 1)})
         t = Track([session("20261202-run", day(2))], tz=UTC)
@@ -336,8 +388,14 @@ class Shapes(unittest.TestCase):
         self.assertEqual(t.links(), {"20261202-run": ("done", 1)})
 
     def test_missing_distance_or_duration(self):
-        cases = [(None, 48.0, "done"), (None, 30.0, "partial"), (8.0, None, "done"), (5.0, None, "partial"),
-                 (None, None, "done"), (0.0, 0.0, "done")]
+        cases = [
+            (None, 48.0, "done"),
+            (None, 30.0, "partial"),
+            (8.0, None, "done"),
+            (5.0, None, "partial"),
+            (None, None, "done"),
+            (0.0, 0.0, "done"),
+        ]
         for km, minutes, expected in cases:
             with self.subTest(km=km, minutes=minutes):
                 t = Track([session("20261202-run", day(2), km=8.0, minutes=48)])
@@ -355,16 +413,34 @@ class Shapes(unittest.TestCase):
         self.assertEqual(t.links(), {"20261202-run": ("done", 1)})
 
     def test_every_run_type(self):
-        for type_key in ("running", "treadmill_running", "trail_running", "virtual_run", "indoor_running",
-                         "track_running", "street_running", "ultra_run", "obstacle_run"):
+        for type_key in (
+            "running",
+            "treadmill_running",
+            "trail_running",
+            "virtual_run",
+            "indoor_running",
+            "track_running",
+            "street_running",
+            "ultra_run",
+            "obstacle_run",
+        ):
             with self.subTest(type_key=type_key):
                 t = Track([session("20261202-run", day(2))])
                 full(t, [run(1, day(2), type_key=type_key)])
                 self.assertEqual(t.links(), {"20261202-run": ("done", 1)})
 
     def test_other_types_never_complete_a_run(self):
-        for type_key in ("walking", "hiking", "strength_training", "cycling", "lap_swimming", "yoga",
-                         "motorcycling", "", None):
+        for type_key in (
+            "walking",
+            "hiking",
+            "strength_training",
+            "cycling",
+            "lap_swimming",
+            "yoga",
+            "motorcycling",
+            "",
+            None,
+        ):
             with self.subTest(type_key=type_key):
                 t = Track([session("20261202-run", day(2), minutes=None)])
                 act = run(1, day(2), type_key=type_key)
@@ -375,10 +451,10 @@ class Shapes(unittest.TestCase):
 
     def test_bad_ids_are_skipped(self):
         t = Track([session("20261202-run", day(2))])
-        acts = [run(aid, day(2)) for aid in (None, True, 0, -5, "abc", "1" * 19, 2 ** 63)]
+        acts = [run(aid, day(2)) for aid in (None, True, 0, -5, "abc", "1" * 19, 2**63)]
         full(t, acts)
         self.assertEqual(t.links(), {"20261202-run": ("missed", None)})
-        full(t, [run("77", day(2))])                                       # digits as text are an id
+        full(t, [run("77", day(2))])  # digits as text are an id
         self.assertEqual(t.links(), {"20261202-run": ("done", 77)})
 
 
@@ -388,8 +464,14 @@ class GarminLink(unittest.TestCase):
         self.t.put_garmin("20261202-run", day(1), 9001)
 
     def entry(self, activity_id):
-        return [{"workoutId": 9001, "scheduleDate": day(1).isoformat(), "associatedActivityId": activity_id,
-                 "workoutName": "IGNORE ME"}]
+        return [
+            {
+                "workoutId": 9001,
+                "scheduleDate": day(1).isoformat(),
+                "associatedActivityId": activity_id,
+                "workoutName": "IGNORE ME",
+            }
+        ]
 
     def test_link_present_wins_whatever_the_dates(self):
         full(self.t, [run(1, day(1)), run(2, day(3))], self.entry(2))
@@ -418,21 +500,37 @@ class GarminLink(unittest.TestCase):
         self.assertEqual(self.t.links()["20261202-run"], ("done", 1))
 
     def test_junk_calendar_entries(self):
-        junk = ["x", None, {"workoutId": "abc", "associatedActivityId": 1}, {"workoutId": 9001},
-                {"workoutId": True, "associatedActivityId": 2}]
+        junk = [
+            "x",
+            None,
+            {"workoutId": "abc", "associatedActivityId": 1},
+            {"workoutId": 9001},
+            {"workoutId": True, "associatedActivityId": 2},
+        ]
         full(self.t, [run(1, day(1))], junk)
         self.assertEqual(self.t.links()["20261202-run"], ("done", 1))
 
 
 # --- when a session is settled, what a later refresh may change -------------------------------------------------
 
+
 class Settling(unittest.TestCase):
     def test_a_cut_list_settles_only_the_days_it_holds_whole(self):
         # A full newest-first page whose oldest item is Thursday: Thursday may have lost activities, Friday on
         # is whole. Tuesday's session stays open, Saturday's run counts, the next Wednesday's is missed.
         t = Track([session("20261202-run", day(1)), session("20261205-run", day(5)), session("20300323-run", day(9))])
-        tr.refresh_links(t.store, t.fp, day(13), [run(1, day(3)), run(2, day(5))], [], first=day(-7),
-                         last=day(13), tz=t.tz, today=day(20), cut=True)
+        tr.refresh_links(
+            t.store,
+            t.fp,
+            day(13),
+            [run(1, day(3)), run(2, day(5))],
+            [],
+            first=day(-7),
+            last=day(13),
+            tz=t.tz,
+            today=day(20),
+            cut=True,
+        )
         self.assertEqual(t.links(), {"20261205-run": ("done", 2), "20300323-run": ("missed", None)})
 
     def test_a_failed_search_settles_nothing_and_keeps_the_stored_links(self):
@@ -443,14 +541,14 @@ class Settling(unittest.TestCase):
 
     def test_missed_only_once_the_late_day_is_over(self):
         t = Track([session("20261202-run", day(2))])
-        t.refresh([], day(-11), day(3), today=day(3))                  # Thursday is not over
+        t.refresh([], day(-11), day(3), today=day(3))  # Thursday is not over
         self.assertEqual(t.links(), {})
         t.refresh([], day(-11), day(3), today=day(4))
         self.assertEqual(t.links(), {"20261202-run": ("missed", None)})
 
     def test_missed_needs_the_early_day_in_the_data(self):
         t = Track([session("20261202-run", day(2))])
-        t.refresh([], day(2), day(5), today=day(6))                    # Tuesday (the early day) not covered
+        t.refresh([], day(2), day(5), today=day(6))  # Tuesday (the early day) not covered
         self.assertEqual(t.links(), {})
         t.refresh([], day(1), day(5), today=day(6))
         self.assertEqual(t.links(), {"20261202-run": ("missed", None)})
@@ -469,16 +567,27 @@ class Settling(unittest.TestCase):
         self.assertEqual(t.links(), {"20261202-run": ("replaced", 10)})
 
     def test_daily_reports_alone_never_settle_a_week(self):
-        sessions = [session("20261202-run", day(1), minutes=50), session("20261203-run", day(2), role="threshold"),
-                    session("20261205-run", day(4)), session("20300221-run", day(6), role="long", km=18.0, minutes=110)]
+        sessions = [
+            session("20261202-run", day(1), minutes=50),
+            session("20261203-run", day(2), role="threshold"),
+            session("20261205-run", day(4)),
+            session("20300221-run", day(6), role="long", km=18.0, minutes=110),
+        ]
         acts = [run(10, day(1), type_key="cycling", km=None, minutes=70.0), run(11, day(5), km=8.0, minutes=48.0)]
         t = Track(sessions)
         for n in range(0, 14):
             t.daily(acts, day(n))
         self.assertEqual(t.links(), {"20261205-run": ("done_late", 11)})
         t.weekly(acts, day(13))
-        self.assertEqual(t.links(), {"20261202-run": ("replaced", 10), "20261203-run": ("missed", None),
-                                     "20261205-run": ("done_late", 11), "20300221-run": ("missed", None)})
+        self.assertEqual(
+            t.links(),
+            {
+                "20261202-run": ("replaced", 10),
+                "20261203-run": ("missed", None),
+                "20261205-run": ("done_late", 11),
+                "20300221-run": ("missed", None),
+            },
+        )
 
     def test_a_done_link_is_never_undone_by_fewer_days(self):
         t = Track([session("20261202-run", day(2))])
@@ -492,8 +601,12 @@ class Settling(unittest.TestCase):
         self.assertEqual(t.links(), {"20261202-run": ("done_early", 1)})
 
     def test_partial_and_replaced_also_stay(self):
-        t = Track([session("20261202-run", day(2), minutes=50), session("20300221-run", day(6), role="long", km=20.0,
-                                                                  minutes=120)])
+        t = Track(
+            [
+                session("20261202-run", day(2), minutes=50),
+                session("20300221-run", day(6), role="long", km=20.0, minutes=120),
+            ]
+        )
         acts = [run(10, day(2), type_key="cycling", km=None, minutes=60.0), run(11, day(6), km=10.0, minutes=60.0)]
         t.weekly(acts, day(8))
         expected = {"20261202-run": ("replaced", 10), "20300221-run": ("partial", 11)}
@@ -502,20 +615,26 @@ class Settling(unittest.TestCase):
         self.assertEqual(t.links(), expected)
 
     def test_a_draft_counts_nothing_and_its_activation_starts_the_count(self):
-        t = Track([session("20261202-run", day(1)), session("20261205-run", day(3))], created=dt.datetime(2026, 11, 29, 8, 0,
-                                                                                         tzinfo=UTC), active=False)
+        t = Track(
+            [session("20261202-run", day(1)), session("20261205-run", day(3))],
+            created=dt.datetime(2026, 11, 29, 8, 0, tzinfo=UTC),
+            active=False,
+        )
         acts = [run(1, day(1), hour=7), run(2, day(3), hour=7)]
-        self.assertIsNone(t.daily(acts, day(1)))                           # a draft is never tracked
+        self.assertIsNone(t.daily(acts, day(1)))  # a draft is never tracked
         self.assertEqual(t.links(), {})
-        t.clock.now = dt.datetime(2026, 12, 2, 12, 0, tzinfo=UTC)          # plan_commit on Wednesday noon
+        t.clock.now = dt.datetime(2026, 12, 2, 12, 0, tzinfo=UTC)  # plan_commit on Wednesday noon
         t.store.move_plan(t.pid, "active")
         t.weekly(acts, day(6))
         # Tuesday's run predates the activation and counts for nothing; Thursday's counts.
         self.assertEqual(t.links(), {"20261202-run": ("missed", None), "20261205-run": ("done", 2)})
 
     def test_activation_before_a_run_ignores_runs_before_it(self):
-        t = Track([session("20261202-run", day(2)), session("20261205-run", day(3))], created=dt.datetime(2026, 11, 29, 8, 0,
-                                                                                         tzinfo=UTC), active=False)
+        t = Track(
+            [session("20261202-run", day(2)), session("20261205-run", day(3))],
+            created=dt.datetime(2026, 11, 29, 8, 0, tzinfo=UTC),
+            active=False,
+        )
         t.clock.now = dt.datetime(2026, 12, 2, 12, 0, tzinfo=UTC)
         t.store.move_plan(t.pid, "active")
         t.weekly([run(1, day(2), hour=7), run(2, day(2), hour=13)], day(6))
@@ -549,24 +668,34 @@ class Settling(unittest.TestCase):
         self.assertEqual(t.links(), {"20261202-run": ("missed", None)})
 
     def test_a_daily_refresh_after_the_weekly_keeps_its_links(self):
-        t = Track([session("20300223-run", day(2), km=10.0, minutes=None), session("20300224-b", day(3), km=10.0, minutes=None),
-                   session("20300225-run", day(3), km=5.0, minutes=None), session("20300226-run", day(4), km=5.0, minutes=None)])
-        acts = [run(1, day(3), km=5.0, minutes=None), run(2, day(4), km=10.0, minutes=None),
-                run(3, day(5), km=10.0, minutes=None)]
+        t = Track(
+            [
+                session("20300223-run", day(2), km=10.0, minutes=None),
+                session("20300224-b", day(3), km=10.0, minutes=None),
+                session("20300225-run", day(3), km=5.0, minutes=None),
+                session("20300226-run", day(4), km=5.0, minutes=None),
+            ]
+        )
+        acts = [
+            run(1, day(3), km=5.0, minutes=None),
+            run(2, day(4), km=10.0, minutes=None),
+            run(3, day(5), km=10.0, minutes=None),
+        ]
         t.weekly(acts, day(6))
         weekly = t.links()
         # The weekly settles the same-day case as above: Thursday's 5 km run is 20300225-run's, 20300223-run is missed.
         self.assertEqual((weekly["20300223-run"], weekly["20300225-run"]), (("missed", None), ("done", 1)))
-        t.daily(acts, day(3))                         # get_daily_status(date=Thursday) after the weekly
+        t.daily(acts, day(3))  # get_daily_status(date=Thursday) after the weekly
         self.assertEqual(t.links(), weekly)
 
 
 # --- dates: time zones, DST weekends, the year boundary ----------------------------------------------------------
 
+
 class Dates(unittest.TestCase):
     def test_activation_is_read_in_the_report_zone(self):
         tz = ZoneInfo("Asia/Jerusalem")
-        created = dt.datetime(2026, 12, 2, 5, 30, tzinfo=UTC)               # 07:30 in Jerusalem
+        created = dt.datetime(2026, 12, 2, 5, 30, tzinfo=UTC)  # 07:30 in Jerusalem
         for hour, expected in ((7, ("missed", None)), (8, ("done", 1))):
             with self.subTest(hour=hour):
                 t = Track([session("20261202-run", day(2))], created=created, tz=tz)
@@ -576,59 +705,92 @@ class Dates(unittest.TestCase):
     def test_dst_weekends_gmt_only(self):
         cases = [
             # (zone, GMT start, session day, expected)
-            ("Europe/London", "2026-10-24 23:30:00", dt.date(2026, 10, 25), "done"),      # 00:30 BST Sunday
-            ("Europe/London", "2026-10-25 00:30:00", dt.date(2026, 10, 25), "done"),      # 01:30 BST
-            ("Europe/London", "2026-10-25 01:30:00", dt.date(2026, 10, 25), "done"),      # 01:30 GMT again
-            ("Europe/Berlin", "2026-03-28 23:30:00", dt.date(2026, 3, 29), "done"),       # 00:30 CET Sunday
+            ("Europe/London", "2026-10-24 23:30:00", dt.date(2026, 10, 25), "done"),  # 00:30 BST Sunday
+            ("Europe/London", "2026-10-25 00:30:00", dt.date(2026, 10, 25), "done"),  # 01:30 BST
+            ("Europe/London", "2026-10-25 01:30:00", dt.date(2026, 10, 25), "done"),  # 01:30 GMT again
+            ("Europe/Berlin", "2026-03-28 23:30:00", dt.date(2026, 3, 29), "done"),  # 00:30 CET Sunday
             ("Europe/Berlin", "2026-03-28 22:30:00", dt.date(2026, 3, 29), "done_early"),  # 23:30 CET Saturday
-            ("Asia/Jerusalem", "2026-03-26 22:30:00", dt.date(2026, 3, 27), "done"),      # 00:30 IST Friday
-            ("Asia/Jerusalem", "2026-10-24 21:30:00", dt.date(2026, 10, 25), "done"),     # 00:30 IDT Sunday
+            ("Asia/Jerusalem", "2026-03-26 22:30:00", dt.date(2026, 3, 27), "done"),  # 00:30 IST Friday
+            ("Asia/Jerusalem", "2026-10-24 21:30:00", dt.date(2026, 10, 25), "done"),  # 00:30 IDT Sunday
             ("Asia/Jerusalem", "2026-10-24 20:30:00", dt.date(2026, 10, 25), "done_early"),
         ]
         for zone, gmt, when, expected in cases:
             with self.subTest(zone=zone, gmt=gmt):
-                t = Track([session("20261202-run", when)], created=dt.datetime(2026, 1, 1, tzinfo=UTC), tz=ZoneInfo(zone))
-                act = {"activityId": 1, "activityType": {"typeKey": "running"}, "startTimeGMT": gmt,
-                       "distance": 8000.0, "duration": 2880.0}
-                t.refresh([act], when - dt.timedelta(days=7), when + dt.timedelta(days=3),
-                          today=when + dt.timedelta(days=4))
+                t = Track(
+                    [session("20261202-run", when)], created=dt.datetime(2026, 1, 1, tzinfo=UTC), tz=ZoneInfo(zone)
+                )
+                act = {
+                    "activityId": 1,
+                    "activityType": {"typeKey": "running"},
+                    "startTimeGMT": gmt,
+                    "distance": 8000.0,
+                    "duration": 2880.0,
+                }
+                t.refresh(
+                    [act], when - dt.timedelta(days=7), when + dt.timedelta(days=3), today=when + dt.timedelta(days=4)
+                )
                 self.assertEqual(t.status("20261202-run"), expected)
 
     def test_two_runs_in_the_repeated_hour(self):
         # London, 25 Oct 2026: 00:30 and 01:30 GMT both read 01:30 local; two runs, two sessions.
         tz = ZoneInfo("Europe/London")
         when = dt.date(2026, 10, 25)
-        t = Track([session("20300228-run", when, km=6.0, minutes=36), session("20300301-run", when, km=10.0, minutes=60)],
-                  created=dt.datetime(2026, 1, 1, tzinfo=UTC), tz=tz)
-        acts = [{"activityId": i, "activityType": {"typeKey": "running"}, "startTimeGMT": g, "distance": km * 1000,
-                 "duration": m * 60.0} for i, g, km, m in ((1, "2026-10-25 00:30:00", 6.0, 36),
-                                                           (2, "2026-10-25 01:30:00", 10.0, 60))]
+        t = Track(
+            [session("20300228-run", when, km=6.0, minutes=36), session("20300301-run", when, km=10.0, minutes=60)],
+            created=dt.datetime(2026, 1, 1, tzinfo=UTC),
+            tz=tz,
+        )
+        acts = [
+            {
+                "activityId": i,
+                "activityType": {"typeKey": "running"},
+                "startTimeGMT": g,
+                "distance": km * 1000,
+                "duration": m * 60.0,
+            }
+            for i, g, km, m in ((1, "2026-10-25 00:30:00", 6.0, 36), (2, "2026-10-25 01:30:00", 10.0, 60))
+        ]
         t.refresh(acts, when - dt.timedelta(days=7), when + dt.timedelta(days=3), today=when + dt.timedelta(days=4))
         self.assertEqual(t.links(), {"20300228-run": ("done", 1), "20300301-run": ("done", 2)})
 
     def test_year_boundary(self):
         dec31, jan1 = dt.date(2026, 12, 31), dt.date(2027, 1, 1)
-        t = Track([session("20351023-run", dec31), session("20351024-run", jan1 + dt.timedelta(days=1))],
-                  created=dt.datetime(2026, 12, 1, tzinfo=UTC))
+        t = Track(
+            [session("20351023-run", dec31), session("20351024-run", jan1 + dt.timedelta(days=1))],
+            created=dt.datetime(2026, 12, 1, tzinfo=UTC),
+        )
         t.weekly([run(1, jan1), run(2, jan1 + dt.timedelta(days=1))], dt.date(2027, 1, 3), today=dt.date(2027, 1, 4))
         self.assertEqual(t.links(), {"20351023-run": ("done_late", 1), "20351024-run": ("done", 2)})
         counts = tr.week_counts(t.store, t.fp, dt.date(2026, 12, 28))
         self.assertEqual((counts["planned"], counts["done"], counts["moved"], counts["open"]), (2, 2, 1, 0))
-        t2 = Track([session("20261202-run", jan1)], created=dt.datetime(2026, 12, 1, tzinfo=UTC),
-                   tz=ZoneInfo("Asia/Jerusalem"))
-        act = {"activityId": 7, "activityType": {"typeKey": "running"}, "startTimeGMT": "2026-12-31 22:30:00",
-               "distance": 8000.0, "duration": 2880.0}                     # 00:30 on 1 Jan in Jerusalem
+        t2 = Track(
+            [session("20261202-run", jan1)], created=dt.datetime(2026, 12, 1, tzinfo=UTC), tz=ZoneInfo("Asia/Jerusalem")
+        )
+        act = {
+            "activityId": 7,
+            "activityType": {"typeKey": "running"},
+            "startTimeGMT": "2026-12-31 22:30:00",
+            "distance": 8000.0,
+            "duration": 2880.0,
+        }  # 00:30 on 1 Jan in Jerusalem
         t2.weekly([act], dt.date(2027, 1, 3))
         self.assertEqual(t2.links(), {"20261202-run": ("done", 7)})
 
     def test_week_counts_from_any_weekday(self):
-        t = Track([session("20261202-run", day(1)), session("20261205-run", day(3)), session("20300221-run", day(6), role="long"),
-                   session("20300323-run", day(8))])
+        t = Track(
+            [
+                session("20261202-run", day(1)),
+                session("20261205-run", day(3)),
+                session("20300221-run", day(6), role="long"),
+                session("20300323-run", day(8)),
+            ]
+        )
         t.weekly([run(1, day(1)), run(2, day(4))], day(9), today=day(10))
         # A week Wednesday..Tuesday (the weekly report with end_date on a Tuesday).
         counts = tr.week_counts(t.store, t.fp, day(2))
-        self.assertEqual(counts, {"planned": 3, "done": 1, "partial": 0, "replaced": 0, "missed": 2, "open": 0,
-                                  "moved": 1})
+        self.assertEqual(
+            counts, {"planned": 3, "done": 1, "partial": 0, "replaced": 0, "missed": 2, "open": 0, "moved": 1}
+        )
         self.assertIsNone(tr.week_counts(t.store, t.fp, day(-14)))
 
 

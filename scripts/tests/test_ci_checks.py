@@ -55,10 +55,13 @@ class FeatureFiles(unittest.TestCase):
         return path
 
     def check(self, files, pins, licenses=None):
-        with mock.patch.object(self.cc, "FEATURE_REQUIREMENTS", files), \
-                mock.patch.object(self.cc, "LICENSES", licenses if licenses is not None else
-                                  {"alpha": "MIT", "beta": "Apache-2.0"}), \
-                redirect_stdout(io.StringIO()):
+        with (
+            mock.patch.object(self.cc, "FEATURE_REQUIREMENTS", files),
+            mock.patch.object(
+                self.cc, "LICENSES", licenses if licenses is not None else {"alpha": "MIT", "beta": "Apache-2.0"}
+            ),
+            redirect_stdout(io.StringIO()),
+        ):
             return self.cc.feature_pin_problems(pins)
 
     def test_the_repo_files_pass(self):
@@ -120,11 +123,14 @@ class TestPins(unittest.TestCase):
     def pin_problems(self, test_text, pins, feature_text=None, licenses=None):
         test = self.write("test.txt", test_text)
         features = [(self.write("feature.txt", feature_text), False)] if feature_text else []
-        with mock.patch.object(self.cc, "TEST_REQUIREMENTS", test), \
-                mock.patch.object(self.cc, "FEATURE_REQUIREMENTS", features), \
-                mock.patch.object(self.cc, "TEST_LICENSES", licenses if licenses is not None else
-                                  {"cov": "Apache-2.0", "hyp": "MPL-2.0"}), \
-                redirect_stdout(io.StringIO()):
+        with (
+            mock.patch.object(self.cc, "TEST_REQUIREMENTS", test),
+            mock.patch.object(self.cc, "FEATURE_REQUIREMENTS", features),
+            mock.patch.object(
+                self.cc, "TEST_LICENSES", licenses if licenses is not None else {"cov": "Apache-2.0", "hyp": "MPL-2.0"}
+            ),
+            redirect_stdout(io.StringIO()),
+        ):
             return self.cc.test_pin_problems(pins)
 
     def test_the_repo_file_passes(self):
@@ -159,26 +165,32 @@ class TestPins(unittest.TestCase):
         ref = "r" * 40
         freeze = [f"garmin-mcp @ {self.cc.UPSTREAM_URL.format(ref=ref)}", "alpha==1.0"] + freeze_lines
         out = io.StringIO()
-        with mock.patch.object(self.cc, "TEST_REQUIREMENTS", test), \
-                mock.patch.object(self.cc, "constraints", lambda: {"alpha": "1.0"}), \
-                mock.patch.object(self.cc, "read", lambda path, real=self.cc.read: real(path) if path == test else ""), \
-                mock.patch.object(self.cc, "dockerfile_ref", lambda text: ref), \
-                mock.patch.object(self.cc, "EXPECTED_CONFLICTS", []), \
-                mock.patch.object(self.cc, "pip_output", lambda *a: freeze if a[0] == "freeze" else []), \
-                redirect_stdout(out):
+        with (
+            mock.patch.object(self.cc, "TEST_REQUIREMENTS", test),
+            mock.patch.object(self.cc, "constraints", lambda: {"alpha": "1.0"}),
+            mock.patch.object(self.cc, "read", lambda path, real=self.cc.read: real(path) if path == test else ""),
+            mock.patch.object(self.cc, "dockerfile_ref", lambda text: ref),
+            mock.patch.object(self.cc, "EXPECTED_CONFLICTS", []),
+            mock.patch.object(self.cc, "pip_output", lambda *a: freeze if a[0] == "freeze" else []),
+            redirect_stdout(out),
+        ):
             code = self.cc.cmd_verify_env(mock.Mock(freeze=None))
         return code, out.getvalue()
 
     def image_env(self, freeze_lines):
         """cmd_verify_env on an image's package list (--freeze alone: the image has no pip to run pip check)."""
         ref = "r" * 40
-        path = self.write("freeze.txt", "\n".join(
-            [f"garmin-mcp @ {self.cc.UPSTREAM_URL.format(ref=ref)}", "alpha==1.0"] + freeze_lines) + "\n")
+        path = self.write(
+            "freeze.txt",
+            "\n".join([f"garmin-mcp @ {self.cc.UPSTREAM_URL.format(ref=ref)}", "alpha==1.0"] + freeze_lines) + "\n",
+        )
         out = io.StringIO()
-        with mock.patch.object(self.cc, "constraints", lambda: {"alpha": "1.0"}), \
-                mock.patch.object(self.cc, "read", lambda p, real=self.cc.read: real(p) if p == path else ""), \
-                mock.patch.object(self.cc, "dockerfile_ref", lambda text: ref), \
-                redirect_stdout(out):
+        with (
+            mock.patch.object(self.cc, "constraints", lambda: {"alpha": "1.0"}),
+            mock.patch.object(self.cc, "read", lambda p, real=self.cc.read: real(p) if p == path else ""),
+            mock.patch.object(self.cc, "dockerfile_ref", lambda text: ref),
+            redirect_stdout(out),
+        ):
             code = self.cc.cmd_verify_env(mock.Mock(freeze=path))
         return code, out.getvalue()
 
@@ -215,12 +227,14 @@ class TestPins(unittest.TestCase):
         ref = "r" * 40
         freeze = [f"garmin-mcp @ {self.cc.UPSTREAM_URL.format(ref=ref)}", "alpha==1.0"]
         out = io.StringIO()
-        with mock.patch.object(self.cc, "TEST_REQUIREMENTS", test), \
-                mock.patch.object(self.cc, "constraints", lambda: {"alpha": "1.0"}), \
-                mock.patch.object(self.cc, "read", lambda path, real=self.cc.read: real(path) if path == test else ""), \
-                mock.patch.object(self.cc, "dockerfile_ref", lambda text: ref), \
-                mock.patch.object(self.cc, "pip_output", lambda *a: freeze if a[0] == "freeze" else lines), \
-                redirect_stdout(out):
+        with (
+            mock.patch.object(self.cc, "TEST_REQUIREMENTS", test),
+            mock.patch.object(self.cc, "constraints", lambda: {"alpha": "1.0"}),
+            mock.patch.object(self.cc, "read", lambda path, real=self.cc.read: real(path) if path == test else ""),
+            mock.patch.object(self.cc, "dockerfile_ref", lambda text: ref),
+            mock.patch.object(self.cc, "pip_output", lambda *a: freeze if a[0] == "freeze" else lines),
+            redirect_stdout(out),
+        ):
             code = self.cc.cmd_verify_env(mock.Mock(freeze=None))
         return code, out.getvalue()
 
@@ -239,8 +253,8 @@ class TestPins(unittest.TestCase):
 
     def test_any_other_conflict_fails(self):
         cases = (
-            self.GARMINCONNECT_CONFLICT.format("0.3.4"),     # still open to PYSEC-2026-3467 (fixed in 0.3.5)
-            self.GARMINCONNECT_CONFLICT.format("0.4.0"),     # a new minor line is a decision of its own
+            self.GARMINCONNECT_CONFLICT.format("0.3.4"),  # still open to PYSEC-2026-3467 (fixed in 0.3.5)
+            self.GARMINCONNECT_CONFLICT.format("0.4.0"),  # a new minor line is a decision of its own
             self.GARMINCONNECT_CONFLICT.format("0.3.21") + " extra",
             "garmin-mcp 0.1.0 has requirement garminconnect==0.3.3, but you have garminconnect 0.3.21.",
             "other 1.0 has requirement garminconnect==0.3.2, but you have garminconnect 0.3.21.",
@@ -253,7 +267,7 @@ class TestPins(unittest.TestCase):
                 self.assertIn(f"pip check: unexpected: {line}", out)
 
     def test_a_conflict_that_is_gone_is_a_note(self):
-        code, out = self.pip_check([self.MCP_CONFLICT])    # upstream moved to a newer garminconnect
+        code, out = self.pip_check([self.MCP_CONFLICT])  # upstream moved to a newer garminconnect
         self.assertEqual(code, 0, out)
         self.assertIn("NOTE: the deliberate conflict", out)
         self.assertIn("garminconnect", out)
@@ -301,9 +315,11 @@ class PipCheck(unittest.TestCase):
         self.assertIn("pip-check: FAIL", out)
 
     def test_tokenizers_line_is_exact(self):
-        for line in ("tokenizers 0.23.3 requires numpy, which is not installed.",
-                     "other 1.0 requires huggingface-hub, which is not installed.",
-                     "tokenizers 0.23.3 has requirement huggingface-hub<2, but you have huggingface-hub 2.0."):
+        for line in (
+            "tokenizers 0.23.3 requires numpy, which is not installed.",
+            "other 1.0 requires huggingface-hub, which is not installed.",
+            "tokenizers 0.23.3 has requirement huggingface-hub<2, but you have huggingface-hub 2.0.",
+        ):
             with self.subTest(line=line):
                 code, out = self.run_check(line + "\n")
                 self.assertEqual(code, 1, out)
@@ -320,6 +336,7 @@ class PipCheck(unittest.TestCase):
         def text(*parts):
             with open(os.path.join(ROOT, *parts), encoding="utf-8") as f:
                 return f.read()
+
         ci = text(".github", "workflows", "ci.yml")
         for venv in ("venv-history", "venv-evals"):
             self.assertIn(f'"$RUNNER_TEMP/{venv}/bin/python" -B scripts/ci-checks.py pip-check', ci)
@@ -344,8 +361,12 @@ class Licenses(unittest.TestCase):
         self.assertEqual(self.cc.license_ids("MPL-2.0 AND (Apache-2.0 OR MIT)"), {"mpl-2.0", "apache-2.0", "mit"})
         self.assertEqual(self.cc.metadata_families(meta("LGPL-3.0-only")), {"lgpl"})
         self.assertEqual(self.cc.metadata_families(meta(license="Modified BSD License")), {"bsd"})
-        self.assertEqual(self.cc.metadata_families(meta(classifiers=[
-            "License :: OSI Approved :: Apache Software License", "Topic :: Permit"])), {"apache"})
+        self.assertEqual(
+            self.cc.metadata_families(
+                meta(classifiers=["License :: OSI Approved :: Apache Software License", "Topic :: Permit"])
+            ),
+            {"apache"},
+        )
         self.assertEqual(self.cc.metadata_families(meta(license="GNU General Public License v3")), {"gpl"})
         self.assertEqual(self.cc.metadata_families(meta()), set())
 
@@ -358,8 +379,11 @@ class Licenses(unittest.TestCase):
             return mock.Mock(metadata=installed[name])
 
         out = io.StringIO()
-        with mock.patch.object(self.cc, "LICENSES", licenses), \
-                mock.patch.object(md, "distribution", distribution), redirect_stdout(out):
+        with (
+            mock.patch.object(self.cc, "LICENSES", licenses),
+            mock.patch.object(md, "distribution", distribution),
+            redirect_stdout(out),
+        ):
             code = self.cc.cmd_licenses(None)
         return code, out.getvalue()
 
@@ -374,8 +398,9 @@ class Licenses(unittest.TestCase):
         self.assertIn("alpha: licence gpl-3.0-only is neither allowed nor a reviewed exception", out)
 
     def test_installed_metadata_that_disagrees_fails(self):
-        code, out = self.run_cmd({"alpha": "MIT", "beta": "Apache-2.0"},
-                                 {"alpha": meta("AGPL-3.0-only"), "beta": meta(license="Apache 2.0")})
+        code, out = self.run_cmd(
+            {"alpha": "MIT", "beta": "Apache-2.0"}, {"alpha": meta("AGPL-3.0-only"), "beta": meta(license="Apache 2.0")}
+        )
         self.assertEqual(code, 1)
         self.assertIn("alpha: the installed metadata declares agpl", out)
         self.assertNotIn("beta:", out.replace("reviewed exception", ""))
@@ -391,12 +416,16 @@ class Audit(unittest.TestCase):
             with open(cmd[cmd.index("--output") + 1], "w", encoding="utf-8") as f:
                 json.dump({"dependencies": [dep]}, f)
             return mock.Mock(returncode=(codes or {}).get(i, 0))
+
         return run
 
     def audit(self, cc, run):
         out = io.StringIO()
-        with mock.patch.object(cc.subprocess, "run", run), mock.patch.object(cc, "AUDIT_IGNORES", ()), \
-                redirect_stdout(out):
+        with (
+            mock.patch.object(cc.subprocess, "run", run),
+            mock.patch.object(cc, "AUDIT_IGNORES", ()),
+            redirect_stdout(out),
+        ):
             code = cc.cmd_audit(None)
         return code, out.getvalue()
 
@@ -408,11 +437,20 @@ class Audit(unittest.TestCase):
         code, _ = self.audit(cc, self.stub(seen))
         self.assertEqual(code, 0)
         files = [[c[i + 1] for i, a in enumerate(c) if a == "--requirement"] for c in seen]
-        self.assertEqual([[os.path.relpath(f, ROOT) for f in run] for run in files],
-                         [["constraints.txt"], ["config/requirements-telemetry.txt"],
-                          ["config/requirements-history.txt"], ["config/requirements-test.txt"],
-                          [".github/ci-requirements.txt"], ["evals/requirements.txt"], ["scripts/lock-tools.txt"],
-                          ["config/requirements-build.txt"], ["lab/cloud/requirements-notebook.txt"]])
+        self.assertEqual(
+            [[os.path.relpath(f, ROOT) for f in run] for run in files],
+            [
+                ["constraints.txt"],
+                ["config/requirements-telemetry.txt"],
+                ["config/requirements-history.txt"],
+                ["config/requirements-test.txt"],
+                [".github/ci-requirements.txt"],
+                ["evals/requirements.txt"],
+                ["scripts/lock-tools.txt"],
+                ["config/requirements-build.txt"],
+                ["lab/cloud/requirements-notebook.txt"],
+            ],
+        )
 
     def test_every_pinned_requirements_file_is_audited(self):
         """A file of `name==version` pins that git tracks is audited, unless constraints.txt pins all of it at
@@ -420,8 +458,9 @@ class Audit(unittest.TestCase):
         The CI tools, the eval harness, the lock tools, the image's build backends and the lab notebook were
         once left out (scan F2-02)."""
         cc = load()
-        tracked = subprocess.run(["git", "ls-files", "-z", "*.txt"], cwd=ROOT, capture_output=True, text=True,
-                                 check=True).stdout.split("\0")
+        tracked = subprocess.run(
+            ["git", "ls-files", "-z", "*.txt"], cwd=ROOT, capture_output=True, text=True, check=True
+        ).stdout.split("\0")
         pin = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*==", re.M)
         pinned = set()
         for rel in filter(None, tracked):
@@ -448,10 +487,16 @@ class Audit(unittest.TestCase):
         so the audit has no exception left and that advisory would fail it like any other."""
         cc = load()
         self.assertEqual(tuple(cc.AUDIT_IGNORES), ())
-        vuln = {"id": "PYSEC-2026-3467", "aliases": ["CVE-2026-54447", "GHSA-wjhr-76vg-2hvc"], "fix_versions": ["0.3.5"]}
+        vuln = {
+            "id": "PYSEC-2026-3467",
+            "aliases": ["CVE-2026-54447", "GHSA-wjhr-76vg-2hvc"],
+            "fix_versions": ["0.3.5"],
+        }
         out = io.StringIO()
-        with mock.patch.object(cc.subprocess, "run", self.stub([], codes={0: 1}, vulns={0: [vuln]})), \
-                redirect_stdout(out):
+        with (
+            mock.patch.object(cc.subprocess, "run", self.stub([], codes={0: 1}, vulns={0: [vuln]})),
+            redirect_stdout(out),
+        ):
             code = cc.cmd_audit(None)
         self.assertEqual(code, 1)
         self.assertIn("known vulnerability: x0 1: PYSEC-2026-3467", out.getvalue())
@@ -462,8 +507,11 @@ class Audit(unittest.TestCase):
 
         def audit(ignores, vulns):
             out = io.StringIO()
-            with mock.patch.object(cc.subprocess, "run", self.stub([], vulns=vulns)), \
-                    mock.patch.object(cc, "AUDIT_IGNORES", ignores), redirect_stdout(out):
+            with (
+                mock.patch.object(cc.subprocess, "run", self.stub([], vulns=vulns)),
+                mock.patch.object(cc, "AUDIT_IGNORES", ignores),
+                redirect_stdout(out),
+            ):
                 return cc.cmd_audit(None), out.getvalue()
 
         code, out = audit((("CVE-0000-1", "2999-01-01", "reviewed"),), {0: [vuln]})
@@ -497,11 +545,18 @@ class Dashboards(unittest.TestCase):
             self.assertEqual(self.cc.dashboard_problems("dashboards/grafana/coach-mcp.json", f.read()), [])
 
     def test_stack_address_and_real_uids_fail(self):
-        text = json.dumps({"uid": None, "panels": [
-            {"datasource": {"uid": "${DS_PROMETHEUS}"}},
-            {"datasource": {"uid": "grafanacloud-prom"}},
-            {"links": [{"url": "https://example.grafana.net/d/x"}]},
-            {"targets": [{"datasource": {"uid": 12}}]}]}, indent=1)
+        text = json.dumps(
+            {
+                "uid": None,
+                "panels": [
+                    {"datasource": {"uid": "${DS_PROMETHEUS}"}},
+                    {"datasource": {"uid": "grafanacloud-prom"}},
+                    {"links": [{"url": "https://example.grafana.net/d/x"}]},
+                    {"targets": [{"datasource": {"uid": 12}}]},
+                ],
+            },
+            indent=1,
+        )
         problems = self.cc.dashboard_problems("dashboards/grafana/x.json", text)
         self.assertEqual(len(problems), 3, problems)
         self.assertTrue(any("grafana.net" in p for p in problems))
@@ -512,8 +567,11 @@ class Dashboards(unittest.TestCase):
         self.assertIn("not valid JSON", self.cc.dashboard_problems("dashboards/grafana/x.json", "{")[0])
 
     def test_text_scan_applies_the_rule_to_dashboards_only(self):
-        files = {"dashboards/grafana/a.json": '{"uid": "abc"}', "docs/a.json": '{"uid": "abc"}',
-                 "dashboards/grafana/sub/b.json": '{"uid": "abc"}'}
+        files = {
+            "dashboards/grafana/a.json": '{"uid": "abc"}',
+            "docs/a.json": '{"uid": "abc"}',
+            "dashboards/grafana/sub/b.json": '{"uid": "abc"}',
+        }
         tmp = tempfile.mkdtemp(prefix="ci-checks-scan-")
         self.addCleanup(lambda: __import__("shutil").rmtree(tmp))
         for rel, text in files.items():
@@ -521,8 +579,11 @@ class Dashboards(unittest.TestCase):
             with open(os.path.join(tmp, rel), "w", encoding="utf-8") as f:
                 f.write(text)
         out = io.StringIO()
-        with mock.patch.object(self.cc, "ROOT", tmp), mock.patch.object(self.cc, "git_files", lambda: sorted(files)), \
-                redirect_stdout(out):
+        with (
+            mock.patch.object(self.cc, "ROOT", tmp),
+            mock.patch.object(self.cc, "git_files", lambda: sorted(files)),
+            redirect_stdout(out),
+        ):
             self.assertEqual(self.cc.cmd_text_scan(None), 1)
         self.assertEqual(out.getvalue().count("a uid that is not"), 1)
         self.assertIn("dashboards/grafana/a.json", out.getvalue())
@@ -534,22 +595,28 @@ class InstallFull(unittest.TestCase):
     REF = "0" * 40
     SHA = "a" * 64
     URL = f"https://github.com/Taxuspt/garmin_mcp/archive/{REF}.tar.gz"
-    UPSTREAM = ('"garmin-mcp @ https://github.com/Taxuspt/garmin_mcp/archive/${GARMIN_MCP_REF}.tar.gz'
-                '#sha256=${GARMIN_MCP_SHA256}"')
+    UPSTREAM = (
+        '"garmin-mcp @ https://github.com/Taxuspt/garmin_mcp/archive/${GARMIN_MCP_REF}.tar.gz'
+        '#sha256=${GARMIN_MCP_SHA256}"'
+    )
     # The first command of the RUN that installs upstream: stop unless GARMIN_MCP_SHA256 is 64 hex characters.
-    GUARD = ('RUN if [ "${#GARMIN_MCP_SHA256}" -ne 64 ] || [ -z "${GARMIN_MCP_SHA256##*[!0-9a-f]*}" ]; then \\\n'
-             '        echo "GARMIN_MCP_SHA256 must be 64 hex characters" >&2; \\\n'
-             '        exit 1; \\\n'
-             '    fi \\\n    && ')
+    GUARD = (
+        'RUN if [ "${#GARMIN_MCP_SHA256}" -ne 64 ] || [ -z "${GARMIN_MCP_SHA256##*[!0-9a-f]*}" ]; then \\\n'
+        '        echo "GARMIN_MCP_SHA256 must be 64 hex characters" >&2; \\\n'
+        "        exit 1; \\\n"
+        "    fi \\\n    && "
+    )
 
     def setUp(self):
         self.cc = load()
 
     def dockerfile(self, run):
-        return (f"ARG GARMIN_MCP_REF={self.REF}\nARG GARMIN_MCP_SHA256={self.SHA}\n"
-                "COPY constraints.txt /tmp/constraints.txt\n"
-                "COPY config/requirements-build.txt /tmp/requirements-build.txt\n"
-                "COPY config/requirements-core.txt /tmp/requirements-core.txt\n" + run)
+        return (
+            f"ARG GARMIN_MCP_REF={self.REF}\nARG GARMIN_MCP_SHA256={self.SHA}\n"
+            "COPY constraints.txt /tmp/constraints.txt\n"
+            "COPY config/requirements-build.txt /tmp/requirements-build.txt\n"
+            "COPY config/requirements-core.txt /tmp/requirements-core.txt\n" + run
+        )
 
     def test_the_repo_dockerfile_installs_by_hash_before_the_offline_check(self):
         with open(os.path.join(ROOT, "Dockerfile"), encoding="utf-8") as f:
@@ -557,24 +624,28 @@ class InstallFull(unittest.TestCase):
         kinds = [(words[0], "--require-hashes" in words, env) for words, env in steps]
         first_c = next(i for i, (words, _env) in enumerate(steps) if "-c" in words)
         self.assertEqual(steps[first_c][1], {"PIP_NO_INDEX": "1"})
-        self.assertTrue(kinds[0][1], steps[0])                       # the build backends, by hash
-        self.assertIn("--no-build-isolation", steps[1][0])           # the upstream tarball
+        self.assertTrue(kinds[0][1], steps[0])  # the build backends, by hash
+        self.assertIn("--no-build-isolation", steps[1][0])  # the upstream tarball
         core = next(words for words, _env in steps if any(w.endswith("requirements-core.txt") for w in words))
-        self.assertIn("--no-build-isolation", core)                  # fitparse's sdist
+        self.assertIn("--no-build-isolation", core)  # fitparse's sdist
         self.assertLess(steps.index((core, {})), first_c)
         self.assertEqual(steps[first_c - 1][0][:2], ["uninstall", "--yes"])
 
     def test_an_index_install_before_the_hashed_one_fails(self):
-        run = (self.GUARD + 'pip install --no-deps ' + self.UPSTREAM + ' \\\n    && export PIP_NO_INDEX=1 \\\n'
-               '    && pip install -c /tmp/constraints.txt mcp==2.3.0 \\\n'
-               '    && pip install --require-hashes --no-deps -r /tmp/requirements-core.txt\n')
+        run = (
+            self.GUARD + "pip install --no-deps " + self.UPSTREAM + " \\\n    && export PIP_NO_INDEX=1 \\\n"
+            "    && pip install -c /tmp/constraints.txt mcp==2.3.0 \\\n"
+            "    && pip install --require-hashes --no-deps -r /tmp/requirements-core.txt\n"
+        )
         with self.assertRaisesRegex(ValueError, "hashed packages before"):
             self.cc.dockerfile_installs(self.dockerfile(run))
 
     def test_the_check_must_run_without_the_index(self):
-        run = (self.GUARD + 'pip install --require-hashes --no-deps -r /tmp/requirements-core.txt \\\n'
-               '    && pip install --no-deps ' + self.UPSTREAM + ' \\\n'
-               '    && pip install -c /tmp/constraints.txt mcp==2.3.0\n')
+        run = (
+            self.GUARD + "pip install --require-hashes --no-deps -r /tmp/requirements-core.txt \\\n"
+            "    && pip install --no-deps " + self.UPSTREAM + " \\\n"
+            "    && pip install -c /tmp/constraints.txt mcp==2.3.0\n"
+        )
         with self.assertRaisesRegex(ValueError, "PIP_NO_INDEX=1"):
             self.cc.dockerfile_installs(self.dockerfile(run))
 
@@ -586,13 +657,19 @@ class InstallFull(unittest.TestCase):
         self.assertRegex(digest, r"^[0-9a-f]{64}$")
         upstream = [words for words, _env in self.cc.dockerfile_installs(text) if words[-1].startswith("garmin-mcp @")]
         self.assertEqual(len(upstream), 1)
-        self.assertEqual(upstream[0][-1], "garmin-mcp @ %s#sha256=%s"
-                         % (self.cc.UPSTREAM_URL.format(ref=self.cc.dockerfile_ref(text)), digest))
+        self.assertEqual(
+            upstream[0][-1],
+            "garmin-mcp @ %s#sha256=%s" % (self.cc.UPSTREAM_URL.format(ref=self.cc.dockerfile_ref(text)), digest),
+        )
         # Without the fragment, or without the ARG, CI refuses the Dockerfile.
-        tail = (' \\\n    && pip install --require-hashes --no-deps -r /tmp/requirements-core.txt \\\n'
-                '    && export PIP_NO_INDEX=1 \\\n    && pip install -c /tmp/constraints.txt mcp==2.3.0\n')
-        unhashed = (self.GUARD + 'pip install --no-deps "garmin-mcp @ https://github.com/Taxuspt/garmin_mcp/archive/'
-                    '${GARMIN_MCP_REF}.tar.gz"' + tail)
+        tail = (
+            " \\\n    && pip install --require-hashes --no-deps -r /tmp/requirements-core.txt \\\n"
+            "    && export PIP_NO_INDEX=1 \\\n    && pip install -c /tmp/constraints.txt mcp==2.3.0\n"
+        )
+        unhashed = (
+            self.GUARD + 'pip install --no-deps "garmin-mcp @ https://github.com/Taxuspt/garmin_mcp/archive/'
+            '${GARMIN_MCP_REF}.tar.gz"' + tail
+        )
         with self.assertRaisesRegex(ValueError, "SHA-256"):
             self.cc.dockerfile_installs(self.dockerfile(unhashed))
         hashed = self.GUARD + "pip install --no-deps " + self.UPSTREAM + tail
@@ -603,34 +680,49 @@ class InstallFull(unittest.TestCase):
     def test_an_empty_sha256_build_argument_stops_the_build(self):
         """`--build-arg GARMIN_MCP_SHA256=` (or an empty Railway variable) leaves `#sha256=` in the URL, and pip
         then installs any bytes: the RUN that installs upstream must first stop unless the value is 64 hex."""
-        tail = (' \\\n    && pip install --require-hashes --no-deps -r /tmp/requirements-core.txt \\\n'
-                '    && export PIP_NO_INDEX=1 \\\n    && pip install -c /tmp/constraints.txt mcp==2.3.0\n')
+        tail = (
+            " \\\n    && pip install --require-hashes --no-deps -r /tmp/requirements-core.txt \\\n"
+            "    && export PIP_NO_INDEX=1 \\\n    && pip install -c /tmp/constraints.txt mcp==2.3.0\n"
+        )
         guarded = self.GUARD + "pip install --no-deps " + self.UPSTREAM + tail
         self.assertTrue(self.cc.dockerfile_installs(self.dockerfile(guarded)))
         unguarded = "RUN pip install --no-deps " + self.UPSTREAM + tail
         weak = self.GUARD.replace("exit 1;", "true;") + "pip install --no-deps " + self.UPSTREAM + tail
         bypassed = "RUN true || " + self.GUARD[4:] + "pip install --no-deps " + self.UPSTREAM + tail
-        elsewhere = (self.GUARD + "pip install --require-hashes --no-deps -r /tmp/requirements-core.txt\n"
-                     "RUN pip install --no-deps " + self.UPSTREAM + ' \\\n    && export PIP_NO_INDEX=1 \\\n'
-                     '    && pip install -c /tmp/constraints.txt mcp==2.3.0\n')
-        for name, run in (("unguarded", unguarded), ("weak", weak), ("bypassed", bypassed),
-                          ("elsewhere", elsewhere)):
+        elsewhere = (
+            self.GUARD + "pip install --require-hashes --no-deps -r /tmp/requirements-core.txt\n"
+            "RUN pip install --no-deps " + self.UPSTREAM + " \\\n    && export PIP_NO_INDEX=1 \\\n"
+            "    && pip install -c /tmp/constraints.txt mcp==2.3.0\n"
+        )
+        for name, run in (("unguarded", unguarded), ("weak", weak), ("bypassed", bypassed), ("elsewhere", elsewhere)):
             with self.subTest(name), self.assertRaisesRegex(ValueError, "64 hex characters"):
                 self.cc.dockerfile_installs(self.dockerfile(run))
         # The repo's Dockerfile has the guard, and the shell refuses an empty, short or non-hex value.
         with open(os.path.join(ROOT, "Dockerfile"), encoding="utf-8") as f:
             text = f.read()
         joined = re.sub(r"\\\n", " ", text)
-        (line,) = [x for x in joined.splitlines() if x.startswith("RUN ") and "GARMIN_MCP_SHA256}\"" in x]
+        (line,) = [x for x in joined.splitlines() if x.startswith("RUN ") and 'GARMIN_MCP_SHA256}"' in x]
         guard = line[4:].split("&&")[0]
         sh = shutil.which("sh")
         if sh is None:
             self.skipTest("needs sh")
-        for value, ok in (("", False), ("a" * 63, False), ("g" * 64, False), ("A" * 64, False),
-                          ("a" * 64 + "\n", False), ("a" * 64, True), (self.cc.dockerfile_sha256(text), True)):
+        for value, ok in (
+            ("", False),
+            ("a" * 63, False),
+            ("g" * 64, False),
+            ("A" * 64, False),
+            ("a" * 64 + "\n", False),
+            ("a" * 64, True),
+            (self.cc.dockerfile_sha256(text), True),
+        ):
             with self.subTest(value=value):
-                proc = subprocess.run([sh, "-c", guard], env={"GARMIN_MCP_SHA256": value, "PATH": "/usr/bin:/bin"},
-                                      capture_output=True, text=True, timeout=30)
+                proc = subprocess.run(
+                    [sh, "-c", guard],
+                    env={"GARMIN_MCP_SHA256": value, "PATH": "/usr/bin:/bin"},
+                    capture_output=True,
+                    text=True,
+                    timeout=30,
+                )
                 self.assertEqual(proc.returncode == 0, ok, proc.stderr)
                 if not ok:
                     self.assertIn("GARMIN_MCP_SHA256 must be", proc.stderr)
@@ -660,31 +752,54 @@ CADDY = "caddy:2.11.9@sha256:" + "b" * 64
 
 def resolved_services(mode):
     """What `docker compose config` resolves for the stub settings, in the shape compose_problems reads."""
-    app = {"environment": {"GARMIN_AUTH": "full", "PORT": "8080", "EDGE_CLIENT_IP_HEADER": "CF-Connecting-IP"},
-           "cap_drop": ["ALL"],
-           "cap_add": ["CHOWN", "DAC_OVERRIDE", "FOWNER", "KILL", "NET_BIND_SERVICE", "SETGID", "SETUID"],
-           "volumes": [{"type": "volume", "source": "coach-data", "target": "/data"}]}
+    app = {
+        "environment": {"GARMIN_AUTH": "full", "PORT": "8080", "EDGE_CLIENT_IP_HEADER": "CF-Connecting-IP"},
+        "cap_drop": ["ALL"],
+        "cap_add": ["CHOWN", "DAC_OVERRIDE", "FOWNER", "KILL", "NET_BIND_SERVICE", "SETGID", "SETUID"],
+        "volumes": [{"type": "volume", "source": "coach-data", "target": "/data"}],
+    }
     if mode == "tunnel":
-        return {"app": app, "tunnel": {"environment": {"TUNNEL_TOKEN": "ci-placeholder"}, "cap_drop": ["ALL"],
-                                       "read_only": True}}
-    edge = {"image": CADDY, "restart": "unless-stopped", "security_opt": ["no-new-privileges:true"],
-            "cap_drop": ["ALL"], "cap_add": ["NET_BIND_SERVICE"],
-            "command": ["caddy", "run", "--config", "/etc/caddy-edge/Caddyfile", "--adapter", "caddyfile"],
-            "depends_on": {"app": {"condition": "service_healthy", "required": True},
-                           "edge-config": {"condition": "service_completed_successfully", "required": True}},
-            "environment": {"DOMAIN": "coach.example.com", "ACME_EMAIL": "ci@example.com"},
-            "logging": {"driver": "json-file", "options": {"max-size": "10m", "max-file": "3"}},
-            "volumes": [{"type": "volume", "source": "edge-config", "target": "/etc/caddy-edge", "read_only": True},
-                        {"type": "volume", "source": "edge-certs", "target": "/data"}],
-            "ports": [{"mode": "ingress", "target": 80, "published": "80", "protocol": "tcp"},
-                      {"mode": "ingress", "target": 443, "published": "443", "protocol": "tcp"},
-                      {"mode": "ingress", "target": 443, "published": "443", "protocol": "udp"}]}
-    copier = {"image": CADDY, "restart": "no", "network_mode": "none", "read_only": True,
-              "security_opt": ["no-new-privileges:true"], "cap_drop": ["ALL"], "cap_add": ["DAC_OVERRIDE"],
-              "logging": {"driver": "json-file", "options": {"max-size": "1m", "max-file": "1"}},
-              "volumes": [{"type": "bind", "source": "/x/config/edge.Caddyfile", "target": "/source/Caddyfile",
-                           "read_only": True},
-                          {"type": "volume", "source": "edge-config", "target": "/edge-config"}]}
+        return {
+            "app": app,
+            "tunnel": {"environment": {"TUNNEL_TOKEN": "ci-placeholder"}, "cap_drop": ["ALL"], "read_only": True},
+        }
+    edge = {
+        "image": CADDY,
+        "restart": "unless-stopped",
+        "security_opt": ["no-new-privileges:true"],
+        "cap_drop": ["ALL"],
+        "cap_add": ["NET_BIND_SERVICE"],
+        "command": ["caddy", "run", "--config", "/etc/caddy-edge/Caddyfile", "--adapter", "caddyfile"],
+        "depends_on": {
+            "app": {"condition": "service_healthy", "required": True},
+            "edge-config": {"condition": "service_completed_successfully", "required": True},
+        },
+        "environment": {"DOMAIN": "coach.example.com", "ACME_EMAIL": "ci@example.com"},
+        "logging": {"driver": "json-file", "options": {"max-size": "10m", "max-file": "3"}},
+        "volumes": [
+            {"type": "volume", "source": "edge-config", "target": "/etc/caddy-edge", "read_only": True},
+            {"type": "volume", "source": "edge-certs", "target": "/data"},
+        ],
+        "ports": [
+            {"mode": "ingress", "target": 80, "published": "80", "protocol": "tcp"},
+            {"mode": "ingress", "target": 443, "published": "443", "protocol": "tcp"},
+            {"mode": "ingress", "target": 443, "published": "443", "protocol": "udp"},
+        ],
+    }
+    copier = {
+        "image": CADDY,
+        "restart": "no",
+        "network_mode": "none",
+        "read_only": True,
+        "security_opt": ["no-new-privileges:true"],
+        "cap_drop": ["ALL"],
+        "cap_add": ["DAC_OVERRIDE"],
+        "logging": {"driver": "json-file", "options": {"max-size": "1m", "max-file": "1"}},
+        "volumes": [
+            {"type": "bind", "source": "/x/config/edge.Caddyfile", "target": "/source/Caddyfile", "read_only": True},
+            {"type": "volume", "source": "edge-config", "target": "/edge-config"},
+        ],
+    }
     return {"app": app, "edge": edge, "edge-config": copier}
 
 
@@ -716,11 +831,17 @@ class ComposeRules(unittest.TestCase):
 
     def test_app_and_tunnel_keep_only_their_capabilities(self):
         cases = (
-            ("tunnel", "app", "cap_drop", None), ("tunnel", "app", "cap_drop", ["NET_RAW"]),
+            ("tunnel", "app", "cap_drop", None),
+            ("tunnel", "app", "cap_drop", ["NET_RAW"]),
             ("tunnel", "app", "cap_add", ["CHOWN", "SETGID", "SETUID"]),
-            ("domain", "app", "cap_add", ["CHOWN", "DAC_OVERRIDE", "FOWNER", "KILL", "NET_BIND_SERVICE", "SETGID",
-                                          "SETUID", "NET_RAW"]),
-            ("tunnel", "tunnel", "cap_drop", []), ("tunnel", "tunnel", "cap_add", ["NET_RAW"]),
+            (
+                "domain",
+                "app",
+                "cap_add",
+                ["CHOWN", "DAC_OVERRIDE", "FOWNER", "KILL", "NET_BIND_SERVICE", "SETGID", "SETUID", "NET_RAW"],
+            ),
+            ("tunnel", "tunnel", "cap_drop", []),
+            ("tunnel", "tunnel", "cap_add", ["NET_RAW"]),
         )
         for mode, name, key, value in cases:
             with self.subTest(mode=mode, service=name, key=key, value=value):
@@ -738,11 +859,19 @@ class ComposeRules(unittest.TestCase):
     def test_the_edge_publishes_exactly_80_and_443(self):
         bad = (
             [{"target": 443, "published": "443", "protocol": "tcp"}],  # no 80: no certificate check
-            [{"target": 80, "published": "80", "protocol": "tcp"}, {"target": 443, "published": "443", "protocol": "tcp"},
-             {"target": 2019, "published": "2019", "protocol": "tcp"}],  # an extra port
-            [{"target": 80, "published": "8080", "protocol": "tcp"}, {"target": 443, "published": "443", "protocol": "tcp"}],
-            [{"target": 80, "published": "80", "protocol": "tcp", "host_ip": "127.0.0.1"},
-             {"target": 443, "published": "443", "protocol": "tcp"}],  # the test override's shape, not a server's
+            [
+                {"target": 80, "published": "80", "protocol": "tcp"},
+                {"target": 443, "published": "443", "protocol": "tcp"},
+                {"target": 2019, "published": "2019", "protocol": "tcp"},
+            ],  # an extra port
+            [
+                {"target": 80, "published": "8080", "protocol": "tcp"},
+                {"target": 443, "published": "443", "protocol": "tcp"},
+            ],
+            [
+                {"target": 80, "published": "80", "protocol": "tcp", "host_ip": "127.0.0.1"},
+                {"target": 443, "published": "443", "protocol": "tcp"},
+            ],  # the test override's shape, not a server's
             [],
         )
         for ports in bad:
@@ -769,18 +898,41 @@ class ComposeRules(unittest.TestCase):
             ("cap_drop", ["NET_RAW"], "capabilities"),
             ("cap_add", ["NET_BIND_SERVICE", "NET_RAW"], "capabilities"),
             ("logging", {"driver": "local"}, "logs are not rotated"),
-            ("volumes", [{"type": "volume", "source": "edge-config", "target": "/etc/caddy-edge", "read_only": True},
-                         {"type": "volume", "source": "coach-data", "target": "/data"}], "coach-data"),
-            ("volumes", [{"type": "volume", "source": "edge-config", "target": "/etc/caddy-edge", "read_only": True},
-                         {"type": "volume", "source": "certs", "target": "/srv"}], "volume of its own"),
+            (
+                "volumes",
+                [
+                    {"type": "volume", "source": "edge-config", "target": "/etc/caddy-edge", "read_only": True},
+                    {"type": "volume", "source": "coach-data", "target": "/data"},
+                ],
+                "coach-data",
+            ),
+            (
+                "volumes",
+                [
+                    {"type": "volume", "source": "edge-config", "target": "/etc/caddy-edge", "read_only": True},
+                    {"type": "volume", "source": "certs", "target": "/srv"},
+                ],
+                "volume of its own",
+            ),
             ("network_mode", "host", "network_mode"),
             # R-1: the config comes from edge-config, never a host file the edge (no DAC_OVERRIDE) may not read
-            ("volumes", [{"type": "bind", "source": "/x/config/edge.Caddyfile", "target": "/etc/caddy/Caddyfile"},
-                         {"type": "volume", "source": "edge-certs", "target": "/data"},
-                         {"type": "volume", "source": "edge-config", "target": "/etc/caddy-edge", "read_only": True}],
-             "bind-mounts a host file"),
-            ("volumes", [{"type": "volume", "source": "edge-config", "target": "/etc/caddy-edge"},
-                         {"type": "volume", "source": "edge-certs", "target": "/data"}], "not mounted read-only"),
+            (
+                "volumes",
+                [
+                    {"type": "bind", "source": "/x/config/edge.Caddyfile", "target": "/etc/caddy/Caddyfile"},
+                    {"type": "volume", "source": "edge-certs", "target": "/data"},
+                    {"type": "volume", "source": "edge-config", "target": "/etc/caddy-edge", "read_only": True},
+                ],
+                "bind-mounts a host file",
+            ),
+            (
+                "volumes",
+                [
+                    {"type": "volume", "source": "edge-config", "target": "/etc/caddy-edge"},
+                    {"type": "volume", "source": "edge-certs", "target": "/data"},
+                ],
+                "not mounted read-only",
+            ),
             ("command", ["caddy", "run", "--config", "/etc/caddy/Caddyfile"], "/etc/caddy-edge/Caddyfile"),
             ("depends_on", {"app": {"condition": "service_healthy"}}, "wait for edge-config"),
         )
@@ -804,12 +956,28 @@ class ComposeRules(unittest.TestCase):
             ("environment", {"DOMAIN": "x"}, "gets DOMAIN"),
             ("logging", {}, "logs are not rotated"),
             ("ports", [{"target": 80, "published": "80"}], "publishes a port"),
-            ("volumes", [{"type": "bind", "source": "/x/config/edge.Caddyfile", "target": "/source/Caddyfile"},
-                         {"type": "volume", "source": "edge-config", "target": "/edge-config"}], "mounts"),
-            ("volumes", [{"type": "bind", "source": "/x/config/edge.Caddyfile", "target": "/source/Caddyfile",
-                          "read_only": True},
-                         {"type": "volume", "source": "edge-config", "target": "/edge-config"},
-                         {"type": "bind", "source": "/", "target": "/host"}], "mounts"),
+            (
+                "volumes",
+                [
+                    {"type": "bind", "source": "/x/config/edge.Caddyfile", "target": "/source/Caddyfile"},
+                    {"type": "volume", "source": "edge-config", "target": "/edge-config"},
+                ],
+                "mounts",
+            ),
+            (
+                "volumes",
+                [
+                    {
+                        "type": "bind",
+                        "source": "/x/config/edge.Caddyfile",
+                        "target": "/source/Caddyfile",
+                        "read_only": True,
+                    },
+                    {"type": "volume", "source": "edge-config", "target": "/edge-config"},
+                    {"type": "bind", "source": "/", "target": "/host"},
+                ],
+                "mounts",
+            ),
         )
         for key, value, want in cases:
             with self.subTest(key=key, value=value):
@@ -838,6 +1006,7 @@ class ComposeRules(unittest.TestCase):
 
     def test_caddy_pins_must_be_equal(self):
         dockerfile = f"FROM {CADDY} AS caddy\nFROM python:3.12.12-slim\n"
+
         def compose(copier, edge):
             return f"  edge-config:\n    image: {copier}\n  edge:\n    image: {edge}\n"
 
@@ -849,12 +1018,15 @@ class ComposeRules(unittest.TestCase):
                     self.assertEqual(len(problems), 1, problems)
                     self.assertIn("change them together", problems[0])
         self.assertIn("cannot read the two caddy images", self.cc.caddy_pin_problems(dockerfile, "services: {}\n")[0])
-        self.assertIn("cannot read the two caddy images",
-                      self.cc.caddy_pin_problems(dockerfile, f"  edge:\n    image: {CADDY}\n")[0])
+        self.assertIn(
+            "cannot read the two caddy images",
+            self.cc.caddy_pin_problems(dockerfile, f"  edge:\n    image: {CADDY}\n")[0],
+        )
 
     def test_the_repository_pins_are_equal(self):
-        self.assertEqual(self.cc.caddy_pin_problems(self.cc.read(self.cc.DOCKERFILE), self.cc.read(self.cc.COMPOSE_CADDY)),
-                         [])
+        self.assertEqual(
+            self.cc.caddy_pin_problems(self.cc.read(self.cc.DOCKERFILE), self.cc.read(self.cc.COMPOSE_CADDY)), []
+        )
 
 
 BASE = "sha256:" + "5" * 64
@@ -867,16 +1039,23 @@ class DebianPins(unittest.TestCase):
     def setUp(self):
         self.cc = load()
 
-    def dockerfile(self, digest=BASE, run="RUN apt-get update \\\n    && apt-get install --yes --no-install-recommends "
-                   "\\\n        libssl3t64=3.5.10-1~deb13u1 \\\n        openssl=3.5.10-1~deb13u1 \\\n"
-                   "    && rm -rf /var/lib/apt/lists/*\n"):
+    def dockerfile(
+        self,
+        digest=BASE,
+        run="RUN apt-get update \\\n    && apt-get install --yes --no-install-recommends "
+        "\\\n        libssl3t64=3.5.10-1~deb13u1 \\\n        openssl=3.5.10-1~deb13u1 \\\n"
+        "    && rm -rf /var/lib/apt/lists/*\n",
+    ):
         return f"FROM {CADDY} AS caddy\n\nFROM python:3.12.16-slim@{digest}\n\n{run}\nRUN pip install -r /x\n"
 
     def test_the_pins_are_read_from_apt_get_install_only(self):
-        self.assertEqual(self.cc.dockerfile_debian_pins(self.dockerfile()),
-                         {"libssl3t64": "3.5.10-1~deb13u1", "openssl": "3.5.10-1~deb13u1"})
-        self.assertEqual(self.cc.dockerfile_debian_pins(self.dockerfile(run="RUN apt-get -y install a=1 b\n")),
-                         {"a": "1"})
+        self.assertEqual(
+            self.cc.dockerfile_debian_pins(self.dockerfile()),
+            {"libssl3t64": "3.5.10-1~deb13u1", "openssl": "3.5.10-1~deb13u1"},
+        )
+        self.assertEqual(
+            self.cc.dockerfile_debian_pins(self.dockerfile(run="RUN apt-get -y install a=1 b\n")), {"a": "1"}
+        )
         self.assertEqual(self.cc.dockerfile_debian_pins(self.dockerfile(run="# apt-get install a=1\nENV X=1\n")), {})
 
     def test_the_base_the_pins_were_made_for(self):
@@ -910,8 +1089,11 @@ class DebianPins(unittest.TestCase):
 
     def test_pin_drift_fails_when_the_base_moves(self):
         out = io.StringIO()
-        with mock.patch.object(self.cc, "DEBIAN_PINS_BASE", "sha256:" + "0" * 64), \
-                mock.patch.object(self.cc.sys, "argv", ["ci-checks.py", "pin-drift"]), redirect_stdout(out):
+        with (
+            mock.patch.object(self.cc, "DEBIAN_PINS_BASE", "sha256:" + "0" * 64),
+            mock.patch.object(self.cc.sys, "argv", ["ci-checks.py", "pin-drift"]),
+            redirect_stdout(out),
+        ):
             code = self.cc.main()
         self.assertEqual(code, 1, out.getvalue())
         self.assertIn("the python base image is now sha256:", out.getvalue())
@@ -925,21 +1107,42 @@ def resolved_history(mode):
     services = resolved_services(mode)
     build = {"context": "/x", "dockerfile": "Dockerfile", "args": {"HISTORY": "1"}}
     url = "postgresql://coach:stub@db:5432/coach"
-    common = {"restart": "unless-stopped", "security_opt": ["no-new-privileges:true"], "cap_drop": ["ALL"],
-              "cap_add": ["CHOWN", "DAC_OVERRIDE", "KILL", "SETGID", "SETUID"],
-              "logging": {"driver": "json-file", "options": {"max-size": "10m", "max-file": "3"}}}
+    common = {
+        "restart": "unless-stopped",
+        "security_opt": ["no-new-privileges:true"],
+        "cap_drop": ["ALL"],
+        "cap_add": ["CHOWN", "DAC_OVERRIDE", "KILL", "SETGID", "SETUID"],
+        "logging": {"driver": "json-file", "options": {"max-size": "10m", "max-file": "3"}},
+    }
     services["app"].update(build=dict(build), networks={"default": None, "history": None})
     services["app"]["environment"].update(DATABASE_URL=url, POSTGRES_PASSWORD="")
-    services["db"] = dict(common, image=PGVECTOR, networks={"history": None},
-                          cap_add=["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID"],
-                          environment={"POSTGRES_USER": "coach", "POSTGRES_DB": "coach", "POSTGRES_PASSWORD": "stub"},
-                          volumes=[{"type": "volume", "source": "history-db", "target": "/var/lib/postgresql/data"}])
-    services["worker"] = dict(common, build=dict(build), networks={"default": None, "history": None},
-                              environment={"ROLE": "worker", "HISTORY_SEARCH": "on", "DATABASE_URL": url,
-                                           "GARMIN_AUTH": "full", "HISTORY_TOKEN_KEY": "stub"},
-                              volumes=[{"type": "volume", "source": "worker-data", "target": "/data"}])
-    services["scheduler"] = dict(common, build=dict(build), networks={"history": None},
-                                 environment={"ROLE": "enqueue", "HISTORY_SEARCH": "on", "DATABASE_URL": url})
+    services["db"] = dict(
+        common,
+        image=PGVECTOR,
+        networks={"history": None},
+        cap_add=["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID"],
+        environment={"POSTGRES_USER": "coach", "POSTGRES_DB": "coach", "POSTGRES_PASSWORD": "stub"},
+        volumes=[{"type": "volume", "source": "history-db", "target": "/var/lib/postgresql/data"}],
+    )
+    services["worker"] = dict(
+        common,
+        build=dict(build),
+        networks={"default": None, "history": None},
+        environment={
+            "ROLE": "worker",
+            "HISTORY_SEARCH": "on",
+            "DATABASE_URL": url,
+            "GARMIN_AUTH": "full",
+            "HISTORY_TOKEN_KEY": "stub",
+        },
+        volumes=[{"type": "volume", "source": "worker-data", "target": "/data"}],
+    )
+    services["scheduler"] = dict(
+        common,
+        build=dict(build),
+        networks={"history": None},
+        environment={"ROLE": "enqueue", "HISTORY_SEARCH": "on", "DATABASE_URL": url},
+    )
     networks = {"default": {"name": "p_default"}, "history": {"name": "p_history", "internal": True}}
     return {"services": services, "networks": networks}
 
@@ -966,8 +1169,11 @@ class HistoryComposeRules(unittest.TestCase):
             ("restart", "always", "restart is 'always'"),
             ("security_opt", [], "no-new-privileges"),
             ("cap_drop", None, "must drop every capability but"),
-            ("cap_add", ["CHOWN", "DAC_OVERRIDE", "FOWNER", "KILL", "NET_RAW", "SETGID", "SETUID"],
-             "must drop every capability but"),
+            (
+                "cap_add",
+                ["CHOWN", "DAC_OVERRIDE", "FOWNER", "KILL", "NET_RAW", "SETGID", "SETUID"],
+                "must drop every capability but",
+            ),
             ("logging", {"driver": "local"}, "logs are not rotated"),
             ("network_mode", "host", "network_mode"),
             ("volumes", [{"type": "volume", "source": "coach-data", "target": "/data"}], "coach-data"),
@@ -998,7 +1204,9 @@ class HistoryComposeRules(unittest.TestCase):
         config["services"]["db"]["image"] = "pgvector/pgvector:0.8.7-pg17"
         self.one(config, "tunnel", "db: image 'pgvector/pgvector:0.8.7-pg17' is not")
         config = resolved_history("tunnel")
-        config["services"]["db"]["volumes"] = [{"type": "bind", "source": "/srv/pg", "target": "/var/lib/postgresql/data"}]
+        config["services"]["db"]["volumes"] = [
+            {"type": "bind", "source": "/srv/pg", "target": "/var/lib/postgresql/data"}
+        ]
         self.one(config, "tunnel", "db: no named volume")
         config = resolved_history("tunnel")
         config["services"]["db"]["environment"]["OWNER_SECRET"] = "x"
@@ -1048,8 +1256,12 @@ class HistoryComposeRules(unittest.TestCase):
         self.assertIn("cannot read one pgvector", problems[0])
 
     def test_the_repository_pins_are_equal(self):
-        self.assertEqual(self.cc.pgvector_pin_problems(self.cc.read(self.cc.COMPOSE_HISTORY),
-                                                       self.cc.read(self.cc.WORKFLOW), self.cc.read(self.cc.CI_SMOKE)), [])
+        self.assertEqual(
+            self.cc.pgvector_pin_problems(
+                self.cc.read(self.cc.COMPOSE_HISTORY), self.cc.read(self.cc.WORKFLOW), self.cc.read(self.cc.CI_SMOKE)
+            ),
+            [],
+        )
 
 
 IMAGE = "ghcr.io/ivgenich/coach-mcp-for-garmin"
@@ -1086,8 +1298,17 @@ class SourceRules(unittest.TestCase):
                 self.assertEqual(self.cc.source_problems(self.build_mode(history), "t", "build", history), [])
 
     def test_the_image_is_the_published_one_at_an_exact_version(self):
-        for bad in (IMAGE + ":latest", IMAGE, IMAGE + ":1.2", IMAGE + ":1", "ghcr.io/someone/else:1.2.2",
-                    IMAGE + "-history:1.2.2", IMAGE + ":1.2.2-rc.1", "coach-mcp-for-garmin:1.2.2", None):
+        for bad in (
+            IMAGE + ":latest",
+            IMAGE,
+            IMAGE + ":1.2",
+            IMAGE + ":1",
+            "ghcr.io/someone/else:1.2.2",
+            IMAGE + "-history:1.2.2",
+            IMAGE + ":1.2.2-rc.1",
+            "coach-mcp-for-garmin:1.2.2",
+            None,
+        ):
             with self.subTest(image=bad):
                 services = self.image_mode(False)
                 services["app"]["image"] = bad
@@ -1120,8 +1341,10 @@ class SourceRules(unittest.TestCase):
         self.assertEqual(line("tunnel", False, "image"), "")
         self.assertEqual(line("domain", True, "image"), "compose.yaml:compose.caddy.yaml:compose.history.yaml")
         self.assertEqual(line("tunnel", False, "build"), "compose.yaml:compose.build.yaml")
-        self.assertEqual(line("domain", True, "build"),
-                         "compose.yaml:compose.caddy.yaml:compose.history.yaml:compose.history-build.yaml")
+        self.assertEqual(
+            line("domain", True, "build"),
+            "compose.yaml:compose.caddy.yaml:compose.history.yaml:compose.history-build.yaml",
+        )
         # scripts/setup.sh writes the same lines (compose_file_for), in the same order.
         setup = self.cc.read(os.path.join(ROOT, "scripts", "setup.sh"))
         for name in ('BUILD_FILE="compose.build.yaml"', 'HISTORY_BUILD_FILE="compose.history-build.yaml"'):
@@ -1158,8 +1381,9 @@ class ImagePins(unittest.TestCase):
         twice = self.compose + "  other:\n    image: ghcr.io/someone/else:1\n"
         self.assertTrue(self.cc.compose_image_pins(twice, self.history)[1])
         # A comment may name the registry; only the file's own lines count.
-        self.assertEqual(self.cc.compose_image_pins("# ghcr.io/x/y:latest\n" + self.compose, self.history),
-                         ("1.2.2", []))
+        self.assertEqual(
+            self.cc.compose_image_pins("# ghcr.io/x/y:latest\n" + self.compose, self.history), ("1.2.2", [])
+        )
 
 
 class DependabotCompose(unittest.TestCase):
@@ -1235,14 +1459,23 @@ class Identity(unittest.TestCase):
     @unittest.skipUnless(shutil.which("git"), "needs git on PATH")
     def test_reads_the_commit_and_the_tag_from_git(self):
         with tempfile.TemporaryDirectory() as repo:
-            env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1", "TZ": "UTC",
-                   "GIT_AUTHOR_NAME": "a", "GIT_AUTHOR_EMAIL": self.NOREPLY, "GIT_AUTHOR_DATE": "2026-12-05T10:00:00+0000",
-                   "GIT_COMMITTER_NAME": "a", "GIT_COMMITTER_EMAIL": self.NOREPLY,
-                   "GIT_COMMITTER_DATE": "2026-12-05T10:00:00+0200"}
+            env = {
+                **os.environ,
+                "GIT_CONFIG_GLOBAL": os.devnull,
+                "GIT_CONFIG_NOSYSTEM": "1",
+                "TZ": "UTC",
+                "GIT_AUTHOR_NAME": "a",
+                "GIT_AUTHOR_EMAIL": self.NOREPLY,
+                "GIT_AUTHOR_DATE": "2026-12-05T10:00:00+0000",
+                "GIT_COMMITTER_NAME": "a",
+                "GIT_COMMITTER_EMAIL": self.NOREPLY,
+                "GIT_COMMITTER_DATE": "2026-12-05T10:00:00+0200",
+            }
 
             def git(*args):
-                return subprocess.run(["git", "-C", repo, *args], check=True, env=env, capture_output=True,
-                                      text=True).stdout.strip()
+                return subprocess.run(
+                    ["git", "-C", repo, *args], check=True, env=env, capture_output=True, text=True
+                ).stdout.strip()
 
             git("init", "-q")
             git("commit", "-q", "--allow-empty", "-m", "Release 9.9.9")
@@ -1280,8 +1513,10 @@ class PyprojectVersion(unittest.TestCase):
             with mock.patch.object(self.cc, "PYPROJECT", path):
                 (problem,) = self.cc.pyproject_problems("1.2.3")
                 self.assertIn("cannot read pyproject.toml", problem)
-                for text, want in (('[project]\nversion = "1.2.2"\n', "is 1.2.2, ext/version.py's VERSION is 1.2.3"),
-                                   ('[project]\nname = "x"\n', "has no version")):
+                for text, want in (
+                    ('[project]\nversion = "1.2.2"\n', "is 1.2.2, ext/version.py's VERSION is 1.2.3"),
+                    ('[project]\nname = "x"\n', "has no version"),
+                ):
                     with self.subTest(text=text):
                         with open(path, "w", encoding="utf-8") as f:
                             f.write(text)
@@ -1315,8 +1550,7 @@ class ServerJson(unittest.TestCase):
             json.dump(entry, f)
 
     def test_a_different_version_or_image_is_a_problem(self):
-        good = {"version": "1.2.3", "packages": [{"registryType": "oci",
-                                                   "identifier": self.cc.IMAGE + ":1.2.3"}]}
+        good = {"version": "1.2.3", "packages": [{"registryType": "oci", "identifier": self.cc.IMAGE + ":1.2.3"}]}
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "server.json")
             with mock.patch.object(self.cc, "SERVER_JSON", path):
@@ -1329,13 +1563,18 @@ class ServerJson(unittest.TestCase):
                 self.write(path, good)
                 self.assertEqual(self.cc.server_json_problems("1.2.3"), [])
                 for entry, want in (
-                        ({**good, "version": "1.2.2"}, "server.json's version is 1.2.2"),
-                        ({**good, "packages": [{"registryType": "oci", "identifier": self.cc.IMAGE + ":1.2.2"}]},
-                         "it names " + self.cc.IMAGE + ":1.2.2"),
-                        ({**good, "packages": [{"registryType": "oci", "identifier": self.cc.IMAGE + ":latest"}]},
-                         ":latest"),
-                        ({**good, "packages": []}, "it names none"),
-                        ({**good, "packages": good["packages"] * 2}, "must name one OCI package")):
+                    ({**good, "version": "1.2.2"}, "server.json's version is 1.2.2"),
+                    (
+                        {**good, "packages": [{"registryType": "oci", "identifier": self.cc.IMAGE + ":1.2.2"}]},
+                        "it names " + self.cc.IMAGE + ":1.2.2",
+                    ),
+                    (
+                        {**good, "packages": [{"registryType": "oci", "identifier": self.cc.IMAGE + ":latest"}]},
+                        ":latest",
+                    ),
+                    ({**good, "packages": []}, "it names none"),
+                    ({**good, "packages": good["packages"] * 2}, "must name one OCI package"),
+                ):
                     with self.subTest(want=want):
                         self.write(path, entry)
                         (problem,) = self.cc.server_json_problems("1.2.3")
@@ -1390,11 +1629,21 @@ class UpstreamLag(unittest.TestCase):
         self.now = self.cc.dt.datetime(2026, 12, 7, 5, 17, tzinfo=self.cc.dt.timezone.utc)
 
     def compare(self, ahead=2, days_old=(10, 3), files=("README.md",), behind=0, status=None):
-        commits = [{"commit": {"committer": {"date": (self.now - self.cc.dt.timedelta(days=d)).strftime(
-            "%Y-%m-%dT%H:%M:%SZ")}}} for d in days_old]
-        return {"status": status or ("identical" if not ahead and not behind else "ahead"), "ahead_by": ahead,
-                "behind_by": behind, "commits": commits if ahead else [],
-                "files": [{"filename": f} for f in files] if ahead else []}
+        commits = [
+            {
+                "commit": {
+                    "committer": {"date": (self.now - self.cc.dt.timedelta(days=d)).strftime("%Y-%m-%dT%H:%M:%SZ")}
+                }
+            }
+            for d in days_old
+        ]
+        return {
+            "status": status or ("identical" if not ahead and not behind else "ahead"),
+            "ahead_by": ahead,
+            "behind_by": behind,
+            "commits": commits if ahead else [],
+            "files": [{"filename": f} for f in files] if ahead else [],
+        }
 
     def run_cmd(self, compare, pypi=None, max_days=30):
         calls = []
@@ -1413,13 +1662,19 @@ class UpstreamLag(unittest.TestCase):
             summary = os.path.join(tmp, "summary.md")
             out = io.StringIO()
             with redirect_stdout(out):
-                code = self.cc.cmd_upstream_lag(mock.Mock(max_days=max_days, summary=summary), fetch=fetch,
-                                                now=self.now)
+                code = self.cc.cmd_upstream_lag(
+                    mock.Mock(max_days=max_days, summary=summary), fetch=fetch, now=self.now
+                )
             with open(summary, encoding="utf-8") as f:
                 written = f.read()
         ref = self.cc.dockerfile_ref(self.cc.read(self.cc.DOCKERFILE))
-        self.assertEqual(calls, [f"https://api.github.com/repos/Taxuspt/garmin_mcp/compare/{ref}...main",
-                                 "https://pypi.org/pypi/garminconnect/json"])
+        self.assertEqual(
+            calls,
+            [
+                f"https://api.github.com/repos/Taxuspt/garmin_mcp/compare/{ref}...main",
+                "https://pypi.org/pypi/garminconnect/json",
+            ],
+        )
         return code, out.getvalue(), written
 
     def test_no_lag_passes_quietly(self):
@@ -1483,7 +1738,7 @@ class UpstreamLag(unittest.TestCase):
     def test_ci_runs_it_weekly_and_on_demand_only_with_read_access(self):
         with open(os.path.join(ROOT, ".github", "workflows", "ci.yml"), encoding="utf-8") as f:
             text = f.read()
-        job = text[text.index("\n  upstream-lag:\n"):]   # the last job of the file
+        job = text[text.index("\n  upstream-lag:\n") :]  # the last job of the file
         self.assertIn("if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'", job)
         self.assertIn("permissions:\n      contents: read\n", job)
         self.assertIn("timeout-minutes: 5", job)
@@ -1502,12 +1757,19 @@ class Complexity(unittest.TestCase):
 
     def problems(self, measured, exempt=None, recorded=None, ceiling=None, ceiling_exempt=frozenset()):
         # No ceiling unless a test gives one: these tests are about each file's own record.
-        return self.cc.ratchet_problems(exempt or self.exempt, self.recorded if recorded is None else recorded,
-                                        measured, self.limits, {} if ceiling is None else ceiling, ceiling_exempt)
+        return self.cc.ratchet_problems(
+            exempt or self.exempt,
+            self.recorded if recorded is None else recorded,
+            measured,
+            self.limits,
+            {} if ceiling is None else ceiling,
+            ceiling_exempt,
+        )
 
     def test_a_file_at_its_recorded_values_passes(self):
-        self.assertEqual(self.problems({"ext/a.py": {"C901": 40, "PLR0915": 120}, "ext/b.py": {"C901": 30, "PLR0915": 9}}),
-                         ([], []))
+        self.assertEqual(
+            self.problems({"ext/a.py": {"C901": 40, "PLR0915": 120}, "ext/b.py": {"C901": 30, "PLR0915": 9}}), ([], [])
+        )
 
     def test_a_listed_file_that_grew_fails_though_it_is_under_the_global_ceiling(self):
         # The repository's ceiling (its largest, far above) would pass this: 31 against a recorded 30.
@@ -1527,13 +1789,23 @@ class Complexity(unittest.TestCase):
     def test_the_table_and_ruff_tomls_list_must_agree(self):
         measured = {"ext/a.py": {"C901": 40, "PLR0915": 120}, "ext/b.py": {"C901": 30}, "ext/c.py": {"C901": 50}}
         for exempt, recorded, want in (
-                (dict(self.exempt, **{"ext/c.py": ["C901"]}), self.recorded, "ext/c.py: ruff.toml lifts C901 for it, "
-                 "but ruff-ratchet.json records nothing"),
-                (self.exempt, dict(self.recorded, **{"ext/c.py": {"C901": 50}}), "ext/c.py: ruff.toml lifts no size rule "
-                 "for it, but ruff-ratchet.json records C901"),
-                (self.exempt, dict(self.recorded, **{"ext/b.py": {"C901": 30, "PLR0915": 99}}), "ext/b.py: ruff.toml "
-                 "lifts C901 for it, but ruff-ratchet.json records C901, PLR0915"),
-                (self.exempt, dict(self.recorded, **{"ext/b.py": 30}), "ext/b.py:")):
+            (
+                dict(self.exempt, **{"ext/c.py": ["C901"]}),
+                self.recorded,
+                "ext/c.py: ruff.toml lifts C901 for it, but ruff-ratchet.json records nothing",
+            ),
+            (
+                self.exempt,
+                dict(self.recorded, **{"ext/c.py": {"C901": 50}}),
+                "ext/c.py: ruff.toml lifts no size rule for it, but ruff-ratchet.json records C901",
+            ),
+            (
+                self.exempt,
+                dict(self.recorded, **{"ext/b.py": {"C901": 30, "PLR0915": 99}}),
+                "ext/b.py: ruff.toml lifts C901 for it, but ruff-ratchet.json records C901, PLR0915",
+            ),
+            (self.exempt, dict(self.recorded, **{"ext/b.py": 30}), "ext/b.py:"),
+        ):
             with self.subTest(want=want):
                 (problem,) = self.problems(measured, exempt, recorded)[0]
                 self.assertIn(want, problem)
@@ -1543,8 +1815,10 @@ class Complexity(unittest.TestCase):
         self.assertIn("ext/b.py: ruff measured no C901 value", problem)
         for bad in ("30", None, True, 30.5):
             with self.subTest(bad=bad):
-                (problem,) = self.problems({"ext/a.py": {"C901": 40, "PLR0915": 120}, "ext/b.py": {"C901": 30}},
-                                           recorded=dict(self.recorded, **{"ext/b.py": {"C901": bad}}))[0]
+                (problem,) = self.problems(
+                    {"ext/a.py": {"C901": 40, "PLR0915": 120}, "ext/b.py": {"C901": 30}},
+                    recorded=dict(self.recorded, **{"ext/b.py": {"C901": bad}}),
+                )[0]
                 self.assertIn("ext/b.py: C901 30, recorded", problem)
 
     def test_a_value_over_the_ceiling_fails_unless_the_pair_is_exempt(self):
@@ -1554,39 +1828,69 @@ class Complexity(unittest.TestCase):
         self.assertIn("ext/a.py: C901 40 is over the repository's ceiling (35, SIZE_CEILING", problems[0])
         self.assertEqual(notes, [])
         # A record raised over the ceiling fails too, though the function is under it today.
-        (problem,), _ = self.problems({"ext/a.py": {"C901": 30, "PLR0915": 120}, "ext/b.py": {"C901": 30}},
-                                      recorded=dict(self.recorded, **{"ext/a.py": {"C901": 50, "PLR0915": 120}}),
-                                      ceiling={"C901": 40, "PLR0915": 120})
+        (problem,), _ = self.problems(
+            {"ext/a.py": {"C901": 30, "PLR0915": 120}, "ext/b.py": {"C901": 30}},
+            recorded=dict(self.recorded, **{"ext/a.py": {"C901": 50, "PLR0915": 120}}),
+            ceiling={"C901": 40, "PLR0915": 120},
+        )
         self.assertIn("ext/a.py: C901 50 is over the repository's ceiling (40", problem)
-        self.assertEqual(self.problems(measured, ceiling={"C901": 35, "PLR0915": 120},
-                                       ceiling_exempt=frozenset({("ext/a.py", "C901")}))[0], [])
+        self.assertEqual(
+            self.problems(
+                measured, ceiling={"C901": 35, "PLR0915": 120}, ceiling_exempt=frozenset({("ext/a.py", "C901")})
+            )[0],
+            [],
+        )
 
     def test_the_largest_value_under_the_ceiling_is_a_note_to_lower_it(self):
         measured = {"ext/a.py": {"C901": 40, "PLR0915": 120}, "ext/b.py": {"C901": 30}}
         problems, notes = self.problems(measured, ceiling={"C901": 45, "PLR0915": 120})
         self.assertEqual(problems, [])
-        self.assertEqual(notes, ["the largest C901 is 40, under the ceiling (45): lower SIZE_CEILING's C901 to 40 "
-                                 "in scripts/ci-checks.py"])
+        self.assertEqual(
+            notes,
+            ["the largest C901 is 40, under the ceiling (45): lower SIZE_CEILING's C901 to 40 in scripts/ci-checks.py"],
+        )
         # An exempt pair does not count as the largest: b's 30 is.
-        problems, notes = self.problems(measured, ceiling={"C901": 45, "PLR0915": 120},
-                                        ceiling_exempt=frozenset({("ext/a.py", "C901")}))
+        problems, notes = self.problems(
+            measured, ceiling={"C901": 45, "PLR0915": 120}, ceiling_exempt=frozenset({("ext/a.py", "C901")})
+        )
         self.assertEqual(problems, [])
         self.assertIn("lower SIZE_CEILING's C901 to 30", notes[0])
 
     def test_reading_ruff_toml_and_ruffs_output(self):
-        toml = ('[lint.mccabe]\nmax-complexity = 25\n\n[lint.pylint]\nmax-statements = 80\n\n[lint.per-file-ignores]\n'
-                '"ext/tests/*.py" = ["E402", "C901"]\n"ext/a.py" = ["C901", "PLR0915"]            # 70 / 227\n'
-                '"ext/t.py" = ["E402", "E741", "PLR0915"]\n"lab/x.ipynb" = ["E402"]\n# "ext/no.py" = ["C901"]\n'
-                '\n[other]\n"ext/after.py" = ["C901"]\n')
+        toml = (
+            "[lint.mccabe]\nmax-complexity = 25\n\n[lint.pylint]\nmax-statements = 80\n\n[lint.per-file-ignores]\n"
+            '"ext/tests/*.py" = ["E402", "C901"]\n"ext/a.py" = ["C901", "PLR0915"]            # 70 / 227\n'
+            '"ext/t.py" = ["E402", "E741", "PLR0915"]\n"lab/x.ipynb" = ["E402"]\n# "ext/no.py" = ["C901"]\n'
+            '\n[other]\n"ext/after.py" = ["C901"]\n'
+        )
         self.assertEqual(self.cc.size_exempt(toml), {"ext/a.py": ["C901", "PLR0915"], "ext/t.py": ["PLR0915"]})
         self.assertEqual(self.cc.size_limits(toml), {"C901": 25, "PLR0915": 80})
-        out = json.dumps([
-            {"code": "C901", "message": "`f` is too complex (6 > 0)", "filename": os.path.join(ROOT, "ext", "a.py")},
-            {"code": "C901", "message": "`g` is too complex (41 > 0)", "filename": os.path.join(ROOT, "ext", "a.py")},
-            {"code": "PLR0915", "message": "Too many statements (120 > 0)", "filename": os.path.join(ROOT, "ext", "a.py")},
-            {"code": "PLR0915", "message": "Too many statements (7 > 0)", "filename": os.path.join(ROOT, "ext", "a.py")},
-            {"code": "E999", "message": "SyntaxError (9 > 0)", "filename": os.path.join(ROOT, "ext", "b.py")},
-            {"code": "C901", "message": "no number", "filename": os.path.join(ROOT, "ext", "b.py")}])
+        out = json.dumps(
+            [
+                {
+                    "code": "C901",
+                    "message": "`f` is too complex (6 > 0)",
+                    "filename": os.path.join(ROOT, "ext", "a.py"),
+                },
+                {
+                    "code": "C901",
+                    "message": "`g` is too complex (41 > 0)",
+                    "filename": os.path.join(ROOT, "ext", "a.py"),
+                },
+                {
+                    "code": "PLR0915",
+                    "message": "Too many statements (120 > 0)",
+                    "filename": os.path.join(ROOT, "ext", "a.py"),
+                },
+                {
+                    "code": "PLR0915",
+                    "message": "Too many statements (7 > 0)",
+                    "filename": os.path.join(ROOT, "ext", "a.py"),
+                },
+                {"code": "E999", "message": "SyntaxError (9 > 0)", "filename": os.path.join(ROOT, "ext", "b.py")},
+                {"code": "C901", "message": "no number", "filename": os.path.join(ROOT, "ext", "b.py")},
+            ]
+        )
         self.assertEqual(self.cc.size_measured(out, ROOT), {"ext/a.py": {"C901": 41, "PLR0915": 120}})
 
     def test_the_checked_in_table_covers_exactly_the_files_ruff_toml_lists(self):
@@ -1612,8 +1916,14 @@ class Complexity(unittest.TestCase):
         # The ceiling is the largest recorded value, not above it (the check notes when it is).
         for rule, top in ceiling.items():
             with self.subTest(ceiling=rule):
-                self.assertEqual(top, max(v[rule] for rel, v in recorded.items()
-                                          if rule in v and (rel, rule) not in self.cc.CEILING_EXEMPT))
+                self.assertEqual(
+                    top,
+                    max(
+                        v[rule]
+                        for rel, v in recorded.items()
+                        if rule in v and (rel, rule) not in self.cc.CEILING_EXEMPT
+                    ),
+                )
 
     def test_ci_and_the_local_run_both_run_the_ratchet(self):
         with open(os.path.join(ROOT, ".github", "workflows", "ci.yml"), encoding="utf-8") as f:
@@ -1624,9 +1934,19 @@ class Complexity(unittest.TestCase):
         self.assertIn('skip ruff-ratchet "no ruff (run --setup)"', local)
 
     def test_without_ruff_the_command_fails_and_says_so(self):
-        r = subprocess.run([shutil.which("python3") or "python3", "-B", os.path.join(ROOT, "scripts", "ci-checks.py"),
-                            "complexity", "--ruff", os.path.join(ROOT, "no-such-ruff")],
-                           capture_output=True, text=True, env=dict(os.environ, RUFF=""))
+        r = subprocess.run(
+            [
+                shutil.which("python3") or "python3",
+                "-B",
+                os.path.join(ROOT, "scripts", "ci-checks.py"),
+                "complexity",
+                "--ruff",
+                os.path.join(ROOT, "no-such-ruff"),
+            ],
+            capture_output=True,
+            text=True,
+            env=dict(os.environ, RUFF=""),
+        )
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertIn("complexity: FAIL", r.stdout)
         self.assertNotIn("Traceback", r.stderr)
@@ -1654,14 +1974,36 @@ class MypyLoose(unittest.TestCase):
             self.cc.mypy_loose_config("[mypy]\nfiles = ext/a.py\n")
 
     def test_the_loose_list_is_the_complement_without_tests(self):
-        tracked = ["ext/a.py", "ext/b.py", "ext/tests/test_a.py", "ext/tests/fakes.py", "ext/tests/fixtures/x.json",
-                   "ext/README.md",
-                   "evals/runner.py", "evals/tests/fakes.py", "evals/tests/test_cases.py", "evals/grading/judge.py",
-                   "lab/reward.py", "lab/test_reward.py", "lab/cloud/common.py", "lab/testsets/check_testset.py",
-                   "scripts/ci-checks.py", "scripts/tests/test_ci_checks.py", "setup.py"]
-        self.assertEqual(self.cc.mypy_loose_files(tracked, ["ext/a.py"]),
-                         ["evals/grading/judge.py", "evals/runner.py", "ext/b.py", "lab/cloud/common.py",
-                          "lab/reward.py", "lab/testsets/check_testset.py"])
+        tracked = [
+            "ext/a.py",
+            "ext/b.py",
+            "ext/tests/test_a.py",
+            "ext/tests/fakes.py",
+            "ext/tests/fixtures/x.json",
+            "ext/README.md",
+            "evals/runner.py",
+            "evals/tests/fakes.py",
+            "evals/tests/test_cases.py",
+            "evals/grading/judge.py",
+            "lab/reward.py",
+            "lab/test_reward.py",
+            "lab/cloud/common.py",
+            "lab/testsets/check_testset.py",
+            "scripts/ci-checks.py",
+            "scripts/tests/test_ci_checks.py",
+            "setup.py",
+        ]
+        self.assertEqual(
+            self.cc.mypy_loose_files(tracked, ["ext/a.py"]),
+            [
+                "evals/grading/judge.py",
+                "evals/runner.py",
+                "ext/b.py",
+                "lab/cloud/common.py",
+                "lab/reward.py",
+                "lab/testsets/check_testset.py",
+            ],
+        )
 
     def test_every_ext_module_is_checked_by_exactly_one_pass(self):
         with open(os.path.join(ROOT, "mypy.ini"), encoding="utf-8") as f:
@@ -1673,8 +2015,14 @@ class MypyLoose(unittest.TestCase):
             with self.subTest(strict=rel):
                 self.assertIn(rel, tracked)
         # The modules of ext/: not the tests in ext/tests/ (test_*.py or a helper of theirs).
-        modules = {rel for rel in tracked if rel.startswith("ext/") and rel.endswith(".py")
-                   and not rel.startswith("ext/tests/") and not os.path.basename(rel).startswith("test_")}
+        modules = {
+            rel
+            for rel in tracked
+            if rel.startswith("ext/")
+            and rel.endswith(".py")
+            and not rel.startswith("ext/tests/")
+            and not os.path.basename(rel).startswith("test_")
+        }
         self.assertTrue(modules)
         self.assertEqual(modules, (set(strict) | set(loose)) & modules)
 
@@ -1687,9 +2035,20 @@ class MypyLoose(unittest.TestCase):
         self.assertIn('skip mypy-loose "no mypy in the tools venv (run --setup)"', local)
 
     def run_with(self, mypy, *extra):
-        return subprocess.run([shutil.which("python3") or "python3", "-B", os.path.join(ROOT, "scripts", "ci-checks.py"),
-                               "mypy-loose", "--mypy", mypy, *extra], capture_output=True, text=True,
-                              env=dict(os.environ, MYPY=""))
+        return subprocess.run(
+            [
+                shutil.which("python3") or "python3",
+                "-B",
+                os.path.join(ROOT, "scripts", "ci-checks.py"),
+                "mypy-loose",
+                "--mypy",
+                mypy,
+                *extra,
+            ],
+            capture_output=True,
+            text=True,
+            env=dict(os.environ, MYPY=""),
+        )
 
     def stub(self, body):
         tmp = tempfile.mkdtemp(prefix="ci-checks-mypy-")
@@ -1720,9 +2079,11 @@ class MypyLoose(unittest.TestCase):
     @unittest.skipIf(os.name == "nt", "a /bin/sh stub")
     def test_the_stub_gets_the_loose_config_and_the_files(self):
         # The stub answers in mypy's note format, which the command prints.
-        mypy = self.stub('[ "$1" = --config-file ] && grep -qx "check_untyped_defs = True" "$2" '
-                         '&& grep -qx "no_site_packages = True" "$2" && echo "x.py:1: note: LOOSE CONFIG"\n'
-                         'shift 2; for f in "$@"; do echo "x.py:1: note: FILE $f"; done; exit 0\n')
+        mypy = self.stub(
+            '[ "$1" = --config-file ] && grep -qx "check_untyped_defs = True" "$2" '
+            '&& grep -qx "no_site_packages = True" "$2" && echo "x.py:1: note: LOOSE CONFIG"\n'
+            'shift 2; for f in "$@"; do echo "x.py:1: note: FILE $f"; done; exit 0\n'
+        )
         r = self.run_with(mypy)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("note: LOOSE CONFIG", r.stdout)
@@ -1739,11 +2100,14 @@ class MypyLoose(unittest.TestCase):
         self.assertIn("mypy did not answer as expected", r.stdout)
 
 
-def grype_match(vid, severity="High", state="fixed", versions=("2.0",), related=(), name="pkg", version="1.0",
-                kind="deb"):
-    return {"vulnerability": {"id": vid, "severity": severity, "fix": {"state": state, "versions": list(versions)}},
-            "relatedVulnerabilities": [{"id": r} for r in related],
-            "artifact": {"name": name, "version": version, "type": kind}}
+def grype_match(
+    vid, severity="High", state="fixed", versions=("2.0",), related=(), name="pkg", version="1.0", kind="deb"
+):
+    return {
+        "vulnerability": {"id": vid, "severity": severity, "fix": {"state": state, "versions": list(versions)}},
+        "relatedVulnerabilities": [{"id": r} for r in related],
+        "artifact": {"name": name, "version": version, "type": kind},
+    }
 
 
 class ImageScan(unittest.TestCase):
@@ -1758,8 +2122,14 @@ class ImageScan(unittest.TestCase):
     def report(self, matches, name="r.json"):
         path = os.path.join(self.tmp, name)
         with open(path, "w", encoding="utf-8") as f:
-            json.dump({"matches": matches, "descriptor": {"name": "grype", "version": "0.122.1"},
-                       "source": {"type": "image"}}, f)
+            json.dump(
+                {
+                    "matches": matches,
+                    "descriptor": {"name": "grype", "version": "0.122.1"},
+                    "source": {"type": "image"},
+                },
+                f,
+            )
         return path
 
     def day(self, days):
@@ -1770,8 +2140,12 @@ class ImageScan(unittest.TestCase):
         env = {k: v for k, v in os.environ.items() if k != "GITHUB_STEP_SUMMARY"}
         if summary:
             env["GITHUB_STEP_SUMMARY"] = summary
-        with mock.patch.object(self.cc, "IMAGE_SCAN_IGNORES", ignores), mock.patch.dict(os.environ, env, clear=True), \
-                mock.patch.object(self.cc.sys, "argv", ["ci-checks.py", "image-scan", *paths]), redirect_stdout(out):
+        with (
+            mock.patch.object(self.cc, "IMAGE_SCAN_IGNORES", ignores),
+            mock.patch.dict(os.environ, env, clear=True),
+            mock.patch.object(self.cc.sys, "argv", ["ci-checks.py", "image-scan", *paths]),
+            redirect_stdout(out),
+        ):
             code = self.cc.main()
         return code, out.getvalue()
 
@@ -1851,8 +2225,9 @@ class ImageScan(unittest.TestCase):
 
     def test_the_job_summary_gets_a_table(self):
         summary = os.path.join(self.tmp, "summary.md")
-        code, _ = self.scan(self.report([grype_match("CVE-0000-7", "Critical"), grype_match("CVE-0000-8", "Low")]),
-                            summary=summary)
+        code, _ = self.scan(
+            self.report([grype_match("CVE-0000-7", "Critical"), grype_match("CVE-0000-8", "Low")]), summary=summary
+        )
         self.assertEqual(code, 1)
         with open(summary, encoding="utf-8") as f:
             text = f.read()
@@ -1880,19 +2255,23 @@ class ImageTags(unittest.TestCase):
         self.assertEqual(tags("1.9.1", ["v1.10.0"]), ["1.9.1", "1.9"])
 
     def test_pre_release_and_foreign_tags_do_not_count(self):
-        self.assertEqual(self.cc.image_tags("1.2.2", ["v1.3.0-rc.1", "v2.0.0-beta", "release-9", "v9", "1.2.9"]),
-                         ["1.2.2", "1.2", "latest"])
+        self.assertEqual(
+            self.cc.image_tags("1.2.2", ["v1.3.0-rc.1", "v2.0.0-beta", "release-9", "v9", "1.2.9"]),
+            ["1.2.2", "1.2", "latest"],
+        )
 
     def test_a_tag_with_a_leading_zero_is_no_release(self):
         # v01.03.00 is not the release 1.3.0: it neither withholds latest nor may publish.
-        self.assertEqual(self.cc.image_tags("1.2.2", ["v01.03.00", "v1.02.9", "v1.2.09", "v2.00.0"]),
-                         ["1.2.2", "1.2", "latest"])
+        self.assertEqual(
+            self.cc.image_tags("1.2.2", ["v01.03.00", "v1.02.9", "v1.2.09", "v2.00.0"]), ["1.2.2", "1.2", "latest"]
+        )
         self.assertEqual(self.cc.image_tags("1.2.2", ["v1.2.10", "v0.0.0", "v10.0.0"]), ["1.2.2"])
         for tag in ("v01.2.2", "v1.02.2", "v1.2.02", "v00.0.1"):
             with self.subTest(tag=tag):
                 self.assertIn("is not vX.Y.Z", self.problems(tag, version=tag[1:], pinned=tag[1:])[0])
-        self.assertEqual(self.problems("v0.0.1", version="0.0.1", pinned="0.0.1",
-                                       changelog="## [0.0.1] - 2026-12-20\n"), [])
+        self.assertEqual(
+            self.problems("v0.0.1", version="0.0.1", pinned="0.0.1", changelog="## [0.0.1] - 2026-12-20\n"), []
+        )
 
     def problems(self, tag, version="1.2.2", pinned="1.2.2", pins=(), changelog="## [1.2.2] - 2026-12-20\n"):
         return self.cc.release_problems(tag, version, pinned, list(pins), changelog)
@@ -1909,26 +2288,53 @@ class ImageTags(unittest.TestCase):
 
     def test_the_tag_must_be_the_version_everywhere(self):
         self.assertIn("the tag v1.2.3 is not v1.2.2", self.problems("v1.2.3")[0])
-        self.assertIn("the compose files pin the images at 1.2.1, not 1.2.2", self.problems("v1.2.2", pinned="1.2.1")[0])
-        self.assertEqual(self.problems("v1.2.2", pinned="", pins=["compose.yaml must name ..."]),
-                         ["compose.yaml must name ..."])
+        self.assertIn(
+            "the compose files pin the images at 1.2.1, not 1.2.2", self.problems("v1.2.2", pinned="1.2.1")[0]
+        )
+        self.assertEqual(
+            self.problems("v1.2.2", pinned="", pins=["compose.yaml must name ..."]), ["compose.yaml must name ..."]
+        )
         for changelog in ("", "## [1.2.2] - Unreleased\n", "## [Unreleased]\n## [1.2.1] - 2026-12-01\n"):
             with self.subTest(changelog=changelog):
-                self.assertIn('CHANGELOG.md has no heading "## [1.2.2] - YYYY-MM-DD"',
-                              self.problems("v1.2.2", changelog=changelog)[0])
+                self.assertIn(
+                    'CHANGELOG.md has no heading "## [1.2.2] - YYYY-MM-DD"',
+                    self.problems("v1.2.2", changelog=changelog)[0],
+                )
 
     def test_the_command_refuses_a_tag_that_is_not_this_version(self):
         # The repository as it is: any tag but v<ext/version.py> fails before a single image tag is printed.
         with tempfile.TemporaryDirectory() as tmp:
             out = os.path.join(tmp, "output")
-            r = subprocess.run([shutil.which("python3") or "python3", "-B", os.path.join(ROOT, "scripts", "ci-checks.py"),
-                                "image-tags", "--tag", "v0.0.1", "--output", out], capture_output=True, text=True)
+            r = subprocess.run(
+                [
+                    shutil.which("python3") or "python3",
+                    "-B",
+                    os.path.join(ROOT, "scripts", "ci-checks.py"),
+                    "image-tags",
+                    "--tag",
+                    "v0.0.1",
+                    "--output",
+                    out,
+                ],
+                capture_output=True,
+                text=True,
+            )
             self.assertEqual(r.returncode, 1, r.stdout)
             self.assertIn("image-tags: FAIL", r.stdout)
             self.assertFalse(os.path.exists(out))
             # The dry run: the version only, no tag check, never "latest".
-            r = subprocess.run([shutil.which("python3") or "python3", "-B", os.path.join(ROOT, "scripts", "ci-checks.py"),
-                                "image-tags", "--output", out], capture_output=True, text=True)
+            r = subprocess.run(
+                [
+                    shutil.which("python3") or "python3",
+                    "-B",
+                    os.path.join(ROOT, "scripts", "ci-checks.py"),
+                    "image-tags",
+                    "--output",
+                    out,
+                ],
+                capture_output=True,
+                text=True,
+            )
             self.assertEqual(r.returncode, 0, r.stdout)
             with open(out, encoding="utf-8") as f:
                 lines = f.read().splitlines()

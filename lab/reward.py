@@ -28,7 +28,7 @@ from typing import Any, Dict, List, Mapping, Sequence, Tuple, Union
 import plan_cases
 from plan_cases import PlanCase, pe
 
-import plan_tools as pt   # imports in about 0.1 s, standard library only (no MCP, Garmin or database)
+import plan_tools as pt  # imports in about 0.1 s, standard library only (no MCP, Garmin or database)
 
 Edits = Union[str, Sequence[Mapping[str, Any]]]
 
@@ -56,9 +56,14 @@ def effect(plan: Mapping[str, Any]) -> Tuple[Any, ...]:
     """What an edit changes, in a form two plans can be compared by: per week its Monday and planned km, and
     per session its date, role, km and sport. Keys, pace text and step structure are left out (a moved session
     keeps its old key; the steps follow from role and km)."""
-    return tuple((w["start"], w["planned_km"],
-                  tuple((s["date"], s["role"], s["km"], s.get("sport", "run")) for s in w["sessions"]))
-                 for w in plan["weeks"])
+    return tuple(
+        (
+            w["start"],
+            w["planned_km"],
+            tuple((s["date"], s["role"], s["km"], s.get("sport", "run")) for s in w["sessions"]),
+        )
+        for w in plan["weeks"]
+    )
 
 
 def effect_fingerprint(plan: Mapping[str, Any]) -> str:
@@ -91,7 +96,7 @@ def expected_plan(case: PlanCase, expected_edits: Edits) -> Dict[str, Any]:
 
 def reward(case: PlanCase, completion_text: str, expected_edits: Edits) -> float:
     must_refuse = not pt.parse_overrides(_as_json(expected_edits))
-    target = None if must_refuse else expected_plan(case, expected_edits)   # checks the label first (cached)
+    target = None if must_refuse else expected_plan(case, expected_edits)  # checks the label first (cached)
     try:
         edits = parse_completion(completion_text)
     except pt.BadInput:
@@ -105,7 +110,7 @@ def reward(case: PlanCase, completion_text: str, expected_edits: Edits) -> float
     if not engine_ok(plan):
         return REFUSED
     if target is None:
-        return PARSE_FAIL   # must refuse: the engine let a change through where nothing should change
+        return PARSE_FAIL  # must refuse: the engine let a change through where nothing should change
     return SAME_EFFECT if same_effect(plan, target) else OTHER_EFFECT
 
 
@@ -117,5 +122,9 @@ def explain(case: PlanCase, completion_text: str) -> Dict[str, Any]:
         return {"parse_error": str(exc)}
     plan = plan_cases.build(case, edits)
     failed: List[Dict[str, Any]] = [i for i in pe.check_invariants(plan) if not i["ok"]]
-    return {"applied": plan["overrides"]["applied"], "refused": plan["overrides"]["refused"],
-            "failed_invariants": failed, "effect": effect_fingerprint(plan)}
+    return {
+        "applied": plan["overrides"]["applied"],
+        "refused": plan["overrides"]["refused"],
+        "failed_invariants": failed,
+        "effect": effect_fingerprint(plan),
+    }

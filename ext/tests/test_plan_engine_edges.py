@@ -48,12 +48,26 @@ class CapacityRoundingAllowance(unittest.TestCase):
         today = D(2026, 11, 25)
         week_m = (8000.0, 8000.0, 8000.0, 8000.0, 60146.0, 8000.0, 45273.0, 70947.0)
         acts, garmin = pe.sample_loads(today, week_m, garmin_gap=0.0, run_lpm=1.0, bike_min=0)
-        self.inputs = pe.PlanInputs(race_date=D(2027, 1, 11), run_days=tuple(range(7)), rest_days=(),
-                                    long_run_day=0, quality_per_week=1, max_long_km=24.0,
-                                    blocked_dates=(D(2026, 12, 7),), long_share=0.5)
-        self.snap = pe.Snapshot(today=today, week_m=week_m, week_runs=(4,) * 8, longest_run_8w_m=19500.0,
-                                lt_speed_mps=pe.MetersPerSecond(3.0), prediction_s=PREDICTIONS,
-                                activity_load=acts, garmin_load=garmin)
+        self.inputs = pe.PlanInputs(
+            race_date=D(2027, 1, 11),
+            run_days=tuple(range(7)),
+            rest_days=(),
+            long_run_day=0,
+            quality_per_week=1,
+            max_long_km=24.0,
+            blocked_dates=(D(2026, 12, 7),),
+            long_share=0.5,
+        )
+        self.snap = pe.Snapshot(
+            today=today,
+            week_m=week_m,
+            week_runs=(4,) * 8,
+            longest_run_8w_m=19500.0,
+            lt_speed_mps=pe.MetersPerSecond(3.0),
+            prediction_s=PREDICTIONS,
+            activity_load=acts,
+            garmin_load=garmin,
+        )
 
     def test_the_cap_never_raises_a_target(self):
         held_plan, held = _answer(self.inputs, self.snap)
@@ -75,11 +89,23 @@ class BlockedDateMovesNoKm(unittest.TestCase):
     """2: rule 11, a day the week leaves without a run gets none when a blocked date takes another day's."""
 
     def test_the_week_after_a_triathlon_does_not_move_its_run(self):
-        inputs = pe.PlanInputs(race_date=D(2027, 1, 11), b_races=(pe.BRace(D(2026, 12, 7), "tri_full"),),
-                               run_days=(0, 1, 2), rest_days=(3, 4, 5, 6), long_run_day=0, quality_per_week=0,
-                               max_long_km=24.0, long_share=0.5)
-        snap = pe.Snapshot(today=D(2026, 11, 25), week_m=(8000.0,) * 8, week_runs=(4,) * 8,
-                           longest_run_8w_m=5000.0, prediction_s=PREDICTIONS)
+        inputs = pe.PlanInputs(
+            race_date=D(2027, 1, 11),
+            b_races=(pe.BRace(D(2026, 12, 7), "tri_full"),),
+            run_days=(0, 1, 2),
+            rest_days=(3, 4, 5, 6),
+            long_run_day=0,
+            quality_per_week=0,
+            max_long_km=24.0,
+            long_share=0.5,
+        )
+        snap = pe.Snapshot(
+            today=D(2026, 11, 25),
+            week_m=(8000.0,) * 8,
+            week_runs=(4,) * 8,
+            longest_run_8w_m=5000.0,
+            prediction_s=PREDICTIONS,
+        )
         _, base = _answer(inputs, snap)
         week = next(w for w in base["weeks"] if w["start"] == "2026-12-14")
         self.assertEqual([(s["date"], s["role"]) for s in week["sessions"]], [("2026-12-15", "easy")])
@@ -99,17 +125,29 @@ class EarlyLongRunCleanWeeks(unittest.TestCase):
     """3: a marathon on Mondays only with a 10 km long-run cap: the one normal week 21+ days out has no long run
     for a reason the plan does not choose, and every invariant holds."""
 
-    SNAP = dict(week_m=(7000.0, 8000.0, 6000.0, 7500.0, 8500.0, 7000.0, 7500.0, 8000.0), week_runs=(4,) * 8,
-                longest_run_8w_m=7000.0, lt_speed_mps=3.0, prediction_s=(("marathon", 9000), ("half", 4000)))
+    SNAP = dict(
+        week_m=(7000.0, 8000.0, 6000.0, 7500.0, 8500.0, 7000.0, 7500.0, 8000.0),
+        week_runs=(4,) * 8,
+        longest_run_8w_m=7000.0,
+        lt_speed_mps=3.0,
+        prediction_s=(("marathon", 9000), ("half", 4000)),
+    )
 
     def _inputs(self, race, **kw):
-        return pe.PlanInputs(race_date=race, run_days=(0,), rest_days=(), long_run_day=0, quality_per_week=0,
-                             max_long_km=10.0, long_share=0.2, **kw)
+        return pe.PlanInputs(
+            race_date=race,
+            run_days=(0,),
+            rest_days=(),
+            long_run_day=0,
+            quality_per_week=0,
+            max_long_km=10.0,
+            long_share=0.2,
+            **kw,
+        )
 
     def test_rule_7_turns_the_long_run_easy_after_a_full_triathlon(self):
         blocked = tuple(D(2026, 11, 23) + dt.timedelta(days=i) for i in range(7))
-        inputs = self._inputs(D(2026, 12, 28), b_races=(pe.BRace(D(2026, 11, 28), "tri_full"),),
-                              blocked_dates=blocked)
+        inputs = self._inputs(D(2026, 12, 28), b_races=(pe.BRace(D(2026, 11, 28), "tri_full"),), blocked_dates=blocked)
         plan, a = _answer(inputs, pe.Snapshot(today=D(2026, 11, 23), **self.SNAP))
         self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
         week = next(w for w in a["weeks"] if w["start"] == "2026-12-07")
@@ -118,8 +156,9 @@ class EarlyLongRunCleanWeeks(unittest.TestCase):
     def test_a_fixed_long_run_the_day_before_takes_the_long_run(self):
         blocked = tuple(D(2026, 12, 7) + dt.timedelta(days=i) for i in range(7))
         inputs = self._inputs(D(2026, 12, 21), blocked_dates=blocked)
-        snap = pe.Snapshot(today=D(2026, 11, 24), fixed=(pe.FixedSession(D(2026, 11, 29), "run", False, True),),
-                           **self.SNAP)
+        snap = pe.Snapshot(
+            today=D(2026, 11, 24), fixed=(pe.FixedSession(D(2026, 11, 29), "run", False, True),), **self.SNAP
+        )
         plan, a = _answer(inputs, snap)
         self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
         week = next(w for w in a["weeks"] if w["start"] == "2026-11-30")
@@ -141,14 +180,26 @@ class BlockedDateEvenSplitRounding(unittest.TestCase):
     comparison with what that plan placed waits for the even split's rounding decision."""
 
     def setUp(self):
-        self.inputs = pe.PlanInputs(race_date=D(2027, 1, 25), run_days=(0, 1, 2), rest_days=(3, 4, 5, 6),
-                                    long_run_day=0, quality_per_week=0, max_long_km=24.0)
-        self.snap = pe.Snapshot(today=D(2026, 11, 25), week_m=(8000.0,) * 7 + (39704.0,), week_runs=(4,) * 8,
-                                longest_run_8w_m=5000.0, prediction_s=PREDICTIONS,
-                                fixed=(pe.FixedSession(D(2026, 11, 30), "run", False, True, None),))
+        self.inputs = pe.PlanInputs(
+            race_date=D(2027, 1, 25),
+            run_days=(0, 1, 2),
+            rest_days=(3, 4, 5, 6),
+            long_run_day=0,
+            quality_per_week=0,
+            max_long_km=24.0,
+        )
+        self.snap = pe.Snapshot(
+            today=D(2026, 11, 25),
+            week_m=(8000.0,) * 7 + (39704.0,),
+            week_runs=(4,) * 8,
+            longest_run_8w_m=5000.0,
+            prediction_s=PREDICTIONS,
+            fixed=(pe.FixedSession(D(2026, 11, 30), "run", False, True, None),),
+        )
         _, self.base = _answer(self.inputs, self.snap)
-        edited_plan, self.edited = _answer(dataclasses.replace(self.inputs, blocked_dates=(D(2026, 11, 30),)),
-                                           self.snap)
+        edited_plan, self.edited = _answer(
+            dataclasses.replace(self.inputs, blocked_dates=(D(2026, 11, 30),)), self.snap
+        )
         self.assertTrue(edited_plan["invariants"]["ok"], edited_plan["invariants"]["failed"])
 
     def test_never_past_the_targets_of_the_plan_without_it(self):
@@ -168,10 +219,22 @@ class BlockedDateRelayout(unittest.TestCase):
     it leaves free."""
 
     def test_blocking_the_quality_day_keeps_the_layout(self):
-        inputs = pe.PlanInputs(race_date=D(2026, 12, 7), run_days=(0, 1, 2), rest_days=(3, 4, 5, 6),
-                               long_run_day=1, quality_per_week=1, max_long_km=24.0, long_share=0.5)
-        snap = pe.Snapshot(today=D(2026, 11, 25), week_m=(8000.0,) * 8, week_runs=(4,) * 8,
-                           longest_run_8w_m=5000.0, prediction_s=PREDICTIONS)
+        inputs = pe.PlanInputs(
+            race_date=D(2026, 12, 7),
+            run_days=(0, 1, 2),
+            rest_days=(3, 4, 5, 6),
+            long_run_day=1,
+            quality_per_week=1,
+            max_long_km=24.0,
+            long_share=0.5,
+        )
+        snap = pe.Snapshot(
+            today=D(2026, 11, 25),
+            week_m=(8000.0,) * 8,
+            week_runs=(4,) * 8,
+            longest_run_8w_m=5000.0,
+            prediction_s=PREDICTIONS,
+        )
         _, base = _answer(inputs, snap)
         edited_plan, edited = _answer(dataclasses.replace(inputs, blocked_dates=(D(2026, 12, 2),)), snap)
         self.assertTrue(edited_plan["invariants"]["ok"], edited_plan["invariants"]["failed"])

@@ -38,7 +38,8 @@ FITNESS_RULES_VERSION = 1
 
 FITNESS_RULES: Dict[str, Any] = {
     # a block's length in weeks (the `weeks` input) and its default
-    "block_weeks": 12, "block_weeks_range": [4, 24],
+    "block_weeks": 12,
+    "block_weeks_range": [4, 24],
     # race_date = the block's last day + this: at least every planner's late_long_days and last-quality gap, so
     # none of those rules sees a week of the block (test_plan_fitness checks it against the three rule sets)
     "horizon_days": 14,
@@ -81,21 +82,31 @@ RACE_ONLY_MISSING = ("marathon_pace", "event_duration", "goal_vs_threshold", "go
 # plan_assess' per-sport history without the lead sport's race numbers (Garmin's race prediction, the event's time)
 RACE_ONLY_HISTORY = ("prediction", "event_minutes")
 UNIT = {"run": "km", "bike": "min", "swim": "m"}
-SPEED_FROM = {"easy": "the middle of your easy pace band", "recent": "your recent mean",
-              "assumed": "assumed: no recorded speed"}
-ORDER = ("swim", "bike", "run")   # plan_sports as the tools store it (plan_tri.TRI_SPORTS)
+SPEED_FROM = {
+    "easy": "the middle of your easy pace band",
+    "recent": "your recent mean",
+    "assumed": "assumed: no recorded speed",
+}
+ORDER = ("swim", "bike", "run")  # plan_sports as the tools store it (plan_tri.TRI_SPORTS)
 
 TEXT_SPORTS = "a fitness plan needs plan_sports: run, bike or swim, each once (for example run,bike)"
-TEXT_HOURS = ("a fitness plan needs target_hours, the hours a week to reach over the planned sports: from "
-              "{lo:g} to {hi:g}")
-TEXT_RACE_FIELDS = ("a fitness plan has no race: leave out race_date, race_distance, distance_km, goal_time, "
-                    "b_races, course_id, tri_preset, legs and brick_day")
-TEXT_SPORT_HOURS = ("sport_hours gives hours a week for every planned sport and no other (for example "
-                    "run:2,bike:3), each at least {lo:g}, at most {run:g} for run, {bike:g} for bike and "
-                    "{swim:g} for swim")
+TEXT_HOURS = (
+    "a fitness plan needs target_hours, the hours a week to reach over the planned sports: from {lo:g} to {hi:g}"
+)
+TEXT_RACE_FIELDS = (
+    "a fitness plan has no race: leave out race_date, race_distance, distance_km, goal_time, "
+    "b_races, course_id, tri_preset, legs and brick_day"
+)
+TEXT_SPORT_HOURS = (
+    "sport_hours gives hours a week for every planned sport and no other (for example "
+    "run:2,bike:3), each at least {lo:g}, at most {run:g} for run, {bike:g} for bike and "
+    "{swim:g} for swim"
+)
 TEXT_SUM = "sport_hours must add up to target_hours (or leave target_hours out)"
-TEXT_QUALITY = ("a fitness plan plans at most {n} quality session a week per sport: quality_per_week, "
-                "bike_quality and swim_quality are 0 or {n}")
+TEXT_QUALITY = (
+    "a fitness plan plans at most {n} quality session a week per sport: quality_per_week, "
+    "bike_quality and swim_quality are 0 or {n}"
+)
 
 
 # the longest long run of a fitness plan: the cap of the distance its runs are sized for (plan_multi MULTI_RULES
@@ -132,8 +143,11 @@ def lead_fields(sports: Sequence[str]) -> Dict[str, Any]:
     lead = lead_sport(sports)
     if lead == "run":
         return {"sport": "run", "race_distance": str(pm.MULTI_RULES["support_run_distance"]), "distance_m": None}
-    return {"sport": lead, "race_distance": "custom",
-            "distance_m": float(pm.MULTI_RULES["support_bike_m" if lead == "bike" else "support_swim_m"])}
+    return {
+        "sport": lead,
+        "race_distance": "custom",
+        "distance_m": float(pm.MULTI_RULES["support_bike_m" if lead == "bike" else "support_swim_m"]),
+    }
 
 
 def run_numbers(i: pe.PlanInputs) -> pe.PlanInputs:
@@ -145,20 +159,22 @@ def run_numbers(i: pe.PlanInputs) -> pe.PlanInputs:
 
 
 def _run_quality_default(i: pe.PlanInputs) -> bool:
-    return "run" not in i.quality_given and i.quality_per_week == 2   # plan_multi._defaulted
+    return "run" not in i.quality_given and i.quality_per_week == 2  # plan_multi._defaulted
 
 
 def run_quality_from_echo(raw: Mapping[str, Any]) -> int:
     """PlanInputs.quality_per_week of a stored fitness echo: the default (2) for the default's echo (1, not in
     quality_given) and for a plan without runs, else the count echoed."""
     value = raw.get("quality_per_week")
-    if value is None or ("run" not in (raw.get("quality_given") or ()) and int(value) == int(
-            FITNESS_RULES["quality_max"])):
+    if value is None or (
+        "run" not in (raw.get("quality_given") or ()) and int(value) == int(FITNESS_RULES["quality_max"])
+    ):
         return 2
     return int(value)
 
 
 # --- the inputs: checks, echo ------------------------------------------------------------------------------------
+
 
 def check_inputs(i: pe.PlanInputs) -> None:
     """A fitness plan's inputs (PlanError with a fixed text), then every planned sport's own checks."""
@@ -171,9 +187,15 @@ def check_inputs(i: pe.PlanInputs) -> None:
     if not sports or any(s not in plan_sports.SPORTS for s in sports) or len(set(sports)) != len(sports):
         raise pe.PlanError(TEXT_SPORTS)
     lead = lead_fields(sports)
-    if (i.goal_time_s is not None or i.b_races or i.course_id is not None or i.tri_preset is not None
-            or i.legs_m is not None or i.brick_day is not None
-            or any(getattr(i, k) != v for k, v in lead.items())):
+    if (
+        i.goal_time_s is not None
+        or i.b_races
+        or i.course_id is not None
+        or i.tri_preset is not None
+        or i.legs_m is not None
+        or i.brick_day is not None
+        or any(getattr(i, k) != v for k, v in lead.items())
+    ):
         raise pe.PlanError(TEXT_RACE_FIELDS)
     lo, hi = (float(x) for x in fr["target_hours"])
     if i.target_hours is None or not math.isfinite(i.target_hours) or not lo <= i.target_hours <= hi:
@@ -181,19 +203,27 @@ def check_inputs(i: pe.PlanInputs) -> None:
     s_lo, s_max = float(fr["sport_hours_min"]), fr["sport_hours_max"]
     if i.sport_hours:
         given = dict(i.sport_hours)
-        if len(given) != len(i.sport_hours) or set(given) != set(sports) or not all(
-                math.isfinite(h) and s_lo <= h <= float(s_max[s]) for s, h in given.items()):
+        if (
+            len(given) != len(i.sport_hours)
+            or set(given) != set(sports)
+            or not all(math.isfinite(h) and s_lo <= h <= float(s_max[s]) for s, h in given.items())
+        ):
             raise pe.PlanError(TEXT_SPORT_HOURS.format(lo=s_lo, **s_max))
         if abs(math.fsum(given.values()) - i.target_hours) > 0.051:
             raise pe.PlanError(TEXT_SUM)
     elif i.target_hours < s_lo * len(sports) - 1e-9:
-        raise pe.PlanError(f"target_hours must be at least {s_lo * len(sports):g} for {len(sports)} sports "
-                           f"(each sport at least {s_lo:g} a week)")
+        raise pe.PlanError(
+            f"target_hours must be at least {s_lo * len(sports):g} for {len(sports)} sports "
+            f"(each sport at least {s_lo:g} a week)"
+        )
     elif len(sports) == 1 and i.target_hours > float(s_max[sports[0]]) + 1e-9:
         raise pe.PlanError(f"target_hours for {sports[0]} alone is at most {float(s_max[sports[0]]):g}")
     q_max = int(fr["quality_max"])
-    counts = {"run": i.quality_per_week if "run" in i.quality_given else 0, "bike": i.bike_quality or 0,
-              "swim": i.swim_quality if "swim" in i.quality_given else 0}
+    counts = {
+        "run": i.quality_per_week if "run" in i.quality_given else 0,
+        "bike": i.bike_quality or 0,
+        "swim": i.swim_quality if "swim" in i.quality_given else 0,
+    }
     if any(n > q_max for n in counts.values()) or any(s not in sports for s in i.quality_given):
         raise pe.PlanError(TEXT_QUALITY.format(n=q_max))
     if block_end(i).weekday() != 6:
@@ -203,8 +233,18 @@ def check_inputs(i: pe.PlanInputs) -> None:
 
 
 # the race fields of PlanInputs.echo a fitness plan's echo leaves out (it has no race)
-_RACE_ECHO = ("race_date", "race_distance", "goal_time_s", "b_races", "sport", "distance_m", "course_id",
-              "tri_preset", "legs_m", "brick_day")
+_RACE_ECHO = (
+    "race_date",
+    "race_distance",
+    "goal_time_s",
+    "b_races",
+    "sport",
+    "distance_m",
+    "course_id",
+    "tri_preset",
+    "legs_m",
+    "brick_day",
+)
 
 
 def echo(i: pe.PlanInputs, race_echo: Mapping[str, Any]) -> Dict[str, Any]:
@@ -233,11 +273,13 @@ def echo_fields(raw: Mapping[str, Any]) -> Dict[str, Any]:
     if raw.get("goal") != GOAL or not sports or any(s not in plan_sports.SPORTS for s in sports):
         raise ValueError("not a fitness plan's inputs")
     hours = raw.get("sport_hours")
-    return {"goal": GOAL, "race_date": horizon(dt.date.fromisoformat(str(raw["end_date"]))),
-            "target_hours": float(raw["target_hours"]),
-            "sport_hours": tuple((s, float(hours[s])) for s in ORDER if s in hours)
-            if isinstance(hours, Mapping) else (),
-            **lead_fields(sports)}
+    return {
+        "goal": GOAL,
+        "race_date": horizon(dt.date.fromisoformat(str(raw["end_date"]))),
+        "target_hours": float(raw["target_hours"]),
+        "sport_hours": tuple((s, float(hours[s])) for s in ORDER if s in hours) if isinstance(hours, Mapping) else (),
+        **lead_fields(sports),
+    }
 
 
 def is_fitness(plan_or_inputs: Any) -> bool:
@@ -250,8 +292,13 @@ def is_fitness(plan_or_inputs: Any) -> bool:
 
 # --- the block's weeks --------------------------------------------------------------------------------------------
 
-def skeleton(inputs: pe.PlanInputs, today: dt.date, rules: Mapping[str, Any], first: Optional[dt.date] = None,
-             ) -> Tuple[List[pe.Week], List[pe.BWindow], List[Dict[str, Any]]]:
+
+def skeleton(
+    inputs: pe.PlanInputs,
+    today: dt.date,
+    rules: Mapping[str, Any],
+    first: Optional[dt.date] = None,
+) -> Tuple[List[pe.Week], List[pe.BWindow], List[Dict[str, Any]]]:
     """plan_engine.skeleton for a fitness block: the weeks from `first` to the block's last week, the first
     base_weeks of the grid base weeks and the rest build weeks, a deload after every normal_weeks_before_deload
     normal weeks (the race plans' cadence); no peak, taper or race week and no B window. The grid depends only on
@@ -278,6 +325,7 @@ def skeleton(inputs: pe.PlanInputs, today: dt.date, rules: Mapping[str, Any], fi
 
 # --- the split: each sport's share of the target, in its own unit ---------------------------------------------------
 
+
 @dataclasses.dataclass(frozen=True)
 class Split:
     """hours: each planned sport's target hours a week; basis: given | history | even | single (one sport);
@@ -285,6 +333,7 @@ class Split:
     own unit (run and swim metres, bike seconds) at the speed the split used (speed: m/s, None for the bike;
     speed_from: easy, the middle of the plan's easy-run band | recent, the recorded mean | assumed, a fallback
     with nothing recorded)."""
+
     hours: Dict[str, float]
     basis: str
     recent: Dict[str, float]
@@ -293,8 +342,9 @@ class Split:
     speed_from: Dict[str, str]
 
 
-def _speeds(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any]
-            ) -> Tuple[Dict[str, Optional[float]], Dict[str, str]]:
+def _speeds(
+    inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any]
+) -> Tuple[Dict[str, Optional[float]], Dict[str, str]]:
     """The speed that turns each sport's hours into its unit. The runs: the middle of the easy band the plan
     will show (most of the plan's running is easy, so a week at the target takes about the target's time), else
     the recorded mean run speed, else plan_tri's fallback. The swims: the recorded mean swim speed, else the
@@ -309,17 +359,18 @@ def _speeds(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any]
     easy: Optional[float] = None
     if "run" in inputs.plan_sports and snap.lt_speed_mps:
         try:
-            ctx = pe.context(pm.sub_inputs(inputs, "run"), start_snapshot(inputs, snap, rules)[0],
-                             pm._run_rules(rules))
+            ctx = pe.context(pm.sub_inputs(inputs, "run"), start_snapshot(inputs, snap, rules)[0], pm._run_rules(rules))
             easy = ctx.paces.mid("easy")
         except pe.PlanError:
             easy = None
     run = pm._run_speed(snap)
-    out["run"], src["run"] = ((float(easy), "easy") if easy else (float(run), "recent") if run
-                              else (float(fb["run_mps"]), "assumed"))
+    out["run"], src["run"] = (
+        (float(easy), "easy") if easy else (float(run), "recent") if run else (float(fb["run_mps"]), "assumed")
+    )
     swim = plan_swim.mean_speed(snap)
-    out["swim"], src["swim"] = ((float(swim), "recent") if swim
-                                else (100.0 / float(fb["swim_pace_s_per_100m"]), "assumed"))
+    out["swim"], src["swim"] = (
+        (float(swim), "recent") if swim else (100.0 / float(fb["swim_pace_s_per_100m"]), "assumed")
+    )
     return out, src
 
 
@@ -340,17 +391,23 @@ def split(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any] = p
     else:
         basis = "history" if math.fsum(recent.values()) > 0 else "even"
         low = max(float(fr["split_min_share"]) * total, float(fr["sport_hours_min"]))
-        hours = _shared(total, recent, {s: low for s in sports},
-                        {s: float(fr["sport_hours_max"][s]) for s in sports})
+        hours = _shared(total, recent, {s: low for s in sports}, {s: float(fr["sport_hours_max"][s]) for s in sports})
     speed, speed_from = _speeds(inputs, snap, rules)
-    step = {"run": 100.0, "bike": 60.0, "swim": 100.0}   # whole 100 m, whole minutes
+    step = {"run": 100.0, "bike": 60.0, "swim": 100.0}  # whole 100 m, whole minutes
     ceiling = {s: round(hours[s] * 3600.0 * (speed[s] or 1.0) / step[s]) * step[s] for s in sports}
-    return Split(hours, basis, recent, ceiling, {s: speed[s] for s in sports},
-                 {s: speed_from[s] for s in sports if s in speed_from})
+    return Split(
+        hours,
+        basis,
+        recent,
+        ceiling,
+        {s: speed[s] for s in sports},
+        {s: speed_from[s] for s in sports if s in speed_from},
+    )
 
 
-def _shared(total: float, weights: Mapping[str, float], low: Mapping[str, float], high: Mapping[str, float]
-            ) -> Dict[str, float]:
+def _shared(
+    total: float, weights: Mapping[str, float], low: Mapping[str, float], high: Mapping[str, float]
+) -> Dict[str, float]:
     """`total` shared by `weights` (equally when they are all 0), each share held between its `low` and `high`:
     a share under its floor takes the floor and one over its limit the limit, and the others share what is left
     by their weights again. check_inputs keeps the floors and limits within the total."""
@@ -367,7 +424,7 @@ def _shared(total: float, weights: Mapping[str, float], low: Mapping[str, float]
         for s in out_of:
             fixed[s] = min(max(given[s], low[s]), high[s])
         free -= out_of
-    spare = total - math.fsum(fixed.values())   # every sport fixed before the total was shared out
+    spare = total - math.fsum(fixed.values())  # every sport fixed before the total was shared out
     room = {s: (high[s] - fixed[s]) if spare > 0 else (fixed[s] - low[s]) for s in fixed}
     if abs(spare) > 1e-9 and math.fsum(room.values()) > 0:
         fixed = {s: fixed[s] + spare * room[s] / math.fsum(room.values()) for s in fixed}
@@ -400,11 +457,16 @@ def fitness_rules(rules: Mapping[str, Any], inputs: pe.PlanInputs, sp: Split) ->
     notes = {}
     for s in inputs.plan_sports:
         at = _pace(s, sp.speed[s])
-        notes[s] = (f"your fitness target for the {pe.CALENDAR_NOUN[s]}s, {round(sp.hours[s], 1):g} h of "
-                    f"{round(float(inputs.target_hours or 0.0), 1):g} h a week"
-                    + (f" (at {at})" if at else ""))
-    out["fitness"] = {"base_weeks": int(FITNESS_RULES["base_weeks"]), "ceilings": dict(sp.ceiling),
-                      "notes": notes, "swim_week_max_m": float(FITNESS_RULES["swim_week_max_m"])}
+        notes[s] = (
+            f"your fitness target for the {pe.CALENDAR_NOUN[s]}s, {round(sp.hours[s], 1):g} h of "
+            f"{round(float(inputs.target_hours or 0.0), 1):g} h a week" + (f" (at {at})" if at else "")
+        )
+    out["fitness"] = {
+        "base_weeks": int(FITNESS_RULES["base_weeks"]),
+        "ceilings": dict(sp.ceiling),
+        "notes": notes,
+        "swim_week_max_m": float(FITNESS_RULES["swim_week_max_m"]),
+    }
     mix = dict(out["quality_mix"])
     mix["base"] = [["strides"]]
     out["quality_mix"] = mix
@@ -436,9 +498,16 @@ def set_ceilings(layout: Any, rules: Mapping[str, Any], weeks: Sequence[pe.Week]
 
 # --- the plan ---------------------------------------------------------------------------------------------------
 
-def build(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any] = pe.RULES, *,
-          what_if_runs: bool = True, born: Optional[dt.date] = None,
-          history: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
+
+def build(
+    inputs: pe.PlanInputs,
+    snap: pe.Snapshot,
+    rules: Mapping[str, Any] = pe.RULES,
+    *,
+    what_if_runs: bool = True,
+    born: Optional[dt.date] = None,
+    history: Optional[Mapping[str, Any]] = None,
+) -> Dict[str, Any]:
     """The fitness plan for `inputs` on `snap` as a JSON-ready dict (plan_engine.build_plan hands over): the
     coordinator's plan under fitness_rules, with `fitness` in place of `race` and `b_races`, its own feasibility,
     invariants and what-if variants."""
@@ -449,15 +518,16 @@ def build(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any] = p
     fr = fitness_rules(rules, inputs, sp)
     planned_from, new = start_snapshot(inputs, snap, rules)
     plan = pm.build_combined(inputs, planned_from, fr, born=born, history=history)
-    plan["_check"]["multi"].snap = snap   # the recorded weeks (plan_assess' history), not the run start
+    plan["_check"]["multi"].snap = snap  # the recorded weeks (plan_assess' history), not the run start
     plan["warnings"] = new + list(plan["warnings"])
     out = finish(plan, inputs, sp, fr)
     out["what_if"] = what_if(inputs, snap, out, rules, born, history) if what_if_runs else []
     return out
 
 
-def start_snapshot(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any]
-                   ) -> Tuple[pe.Snapshot, List[Dict[str, Any]]]:
+def start_snapshot(
+    inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any]
+) -> Tuple[pe.Snapshot, List[Dict[str, Any]]]:
     """The snapshot the plan is built from, and the warning that says so: a runner whose recent weeks (the mean
     of the last km0_weeks) are under run_start_km, none recorded too, starts at run_start_km a week (two runs of
     the easy minimum), as a new rider or swimmer starts at the planner's own start (warning sport_new). Under
@@ -469,9 +539,14 @@ def start_snapshot(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str,
     start = float(FITNESS_RULES["run_start_km"]) * 1000.0
     if "run" not in inputs.plan_sports or mean >= start:
         return snap, []
-    said = {"id": "sport_new", "dates": [], "detail": (
-        f"under {pe.km(pe.Meters(start)):g} km of running a week recorded ({pe.km(pe.Meters(mean)):g} km): the "
-        f"runs start at {pe.km(pe.Meters(start)):g} km a week")}
+    said = {
+        "id": "sport_new",
+        "dates": [],
+        "detail": (
+            f"under {pe.km(pe.Meters(start)):g} km of running a week recorded ({pe.km(pe.Meters(mean)):g} km): the "
+            f"runs start at {pe.km(pe.Meters(start)):g} km a week"
+        ),
+    }
     weeks = tuple([pe.Meters(start)] * int(rules["history_weeks"]))
     return dataclasses.replace(snap, week_m=weeks, week_runs=tuple([2] * len(weeks))), [said]
 
@@ -485,35 +560,46 @@ def finish(plan: Dict[str, Any], inputs: pe.PlanInputs, sp: Split, fr: Mapping[s
     mp = plan["_check"]["multi"]
     block = fitness_block(plan, inputs, sp, mp)
     out: Dict[str, Any] = {}
-    for k, v in plan.items():   # `fitness` where a race plan has `race`
+    for k, v in plan.items():  # `fitness` where a race plan has `race`
         out[k] = v
         if k == "rules_version":
             out["fitness"] = block
     out["warnings"] = pe._dedupe(list(out["warnings"]) + fitness_warnings(block, inputs, sp))
     # no race: the lead sport's planner still names the event it is sized for (a 60 km ride's duration)
-    out["assumptions"] = [a for a in out.get("assumptions") or [] if a.get("id") not in RACE_ONLY_ASSUMPTIONS] \
-        + assumptions(inputs, sp)
+    out["assumptions"] = [
+        a for a in out.get("assumptions") or [] if a.get("id") not in RACE_ONLY_ASSUMPTIONS
+    ] + assumptions(inputs, sp)
     out["missing"] = [m for m in out.get("missing") or [] if m not in RACE_ONLY_MISSING]
     out["feasibility"] = feasibility(block, out["warnings"])
     acwr = out.get("acwr")
-    if isinstance(acwr, dict):   # the load cap's answer without its B race fields
+    if isinstance(acwr, dict):  # the load cap's answer without its B race fields
         acwr = {k: v for k, v in acwr.items() if k != "b_races"}
         if isinstance(acwr.get("rules"), Mapping):
             acwr["rules"] = {k: v for k, v in acwr["rules"].items() if k != "b_race_minutes"}
         out["acwr"] = acwr
-    out["content_hash"] = pe.content_hash(pe.RULES_VERSION, {**out["inputs"], "fitness_rules": FITNESS_RULES_VERSION},
-                                          out["weeks"])
+    out["content_hash"] = pe.content_hash(
+        pe.RULES_VERSION, {**out["inputs"], "fitness_rules": FITNESS_RULES_VERSION}, out["weeks"]
+    )
     inner = out["_check"]["invariants"]
     out["_check"]["invariants"] = lambda _plan, _rules, _as_built: invariants(
-        inner(_plan, fr, _as_built), _plan, inputs, sp, mp)
+        inner(_plan, fr, _as_built), _plan, inputs, sp, mp
+    )
     inv = [{k: v for k, v in x.items() if k != "problems"} for x in out["_check"]["invariants"](out, fr, True)]
-    out["invariants"] = {"ok": all(x["ok"] for x in inv), "failed": [x for x in inv if not x["ok"]],
-                         "checked": [x["id"] for x in inv if not x.get("not_enforced")],
-                         "not_enforced": [{"id": x["id"], "detail": x["detail"]} for x in inv
-                                          if x.get("not_enforced")],
-                         "held": [{"id": x["id"], "days": len(x["held"]),
-                                   "detail": "above the limit with nothing left to cut: " + "; ".join(x["held"][:5])}
-                                  for x in inv if x.get("held")]}
+    out["invariants"] = {
+        "ok": all(x["ok"] for x in inv),
+        "failed": [x for x in inv if not x["ok"]],
+        "checked": [x["id"] for x in inv if not x.get("not_enforced")],
+        "not_enforced": [{"id": x["id"], "detail": x["detail"]} for x in inv if x.get("not_enforced")],
+        "held": [
+            {
+                "id": x["id"],
+                "days": len(x["held"]),
+                "detail": "above the limit with nothing left to cut: " + "; ".join(x["held"][:5]),
+            }
+            for x in inv
+            if x.get("held")
+        ],
+    }
     return out
 
 
@@ -546,7 +632,7 @@ def fitness_block(plan: Mapping[str, Any], inputs: pe.PlanInputs, sp: Split, mp:
     """The answer's `fitness`: the target, the block and per sport the target (hours and the sport's unit), the
     recent hours, the start, what the block's weeks reach and the first week at the target (None: not in this
     block; then weeks_more, the fewest further weeks the growth cap and the deloads need)."""
-    g = float(mp.rules["growth_max"])   # every sport's weekly growth cap (assign_targets_for)
+    g = float(mp.rules["growth_max"])  # every sport's weekly growth cap (assign_targets_for)
     cadence = int(mp.rules["normal_weeks_before_deload"])
     by: Dict[str, Any] = {}
     for sport in pe_sport_order(inputs.plan_sports):
@@ -558,33 +644,44 @@ def fitness_block(plan: Mapping[str, Any], inputs: pe.PlanInputs, sp: Split, mp:
         level = target - float(FITNESS_RULES["reached_slack"][sport]) - 1e-9
         reached = next((int(w["week"]) for w, v in normal if float(v["target"] or 0.0) >= level), None)
         if start is not None and start >= level:
-            reached = 0   # at the target (or over it) before the block: it holds from week 1
+            reached = 0  # at the target (or over it) before the block: it holds from week 1
         entry: Dict[str, Any] = {
-            "target_hours": round(sp.hours[sport], 2), "unit": UNIT[sport], "target": target,
-            "recent_hours": round(sp.recent[sport], 2), "start": start, "block_peak": peak,
-            "reached_week": reached}
+            "target_hours": round(sp.hours[sport], 2),
+            "unit": UNIT[sport],
+            "target": target,
+            "recent_hours": round(sp.recent[sport], 2),
+            "start": start,
+            "block_peak": peak,
+            "reached_week": reached,
+        }
         fixed = fixed_cap(sport, mp.rules)
         if reached is None and fixed is not None and target > fixed + 1e-9:
-            entry["capped_at"] = fixed   # no later block reaches the target either
+            entry["capped_at"] = fixed  # no later block reaches the target either
             # 1.2.3 app test: a block that ends under the cap too says how far it is from the cap (the weeks
             # grow toward it), with the weeks more counted against it
             level = fixed - float(FITNESS_RULES["reached_slack"][sport]) - 1e-9
             if peak >= level or (start is not None and start >= level):
-                level = 0.0   # the block reaches the cap: nothing more to say
+                level = 0.0  # the block reaches the cap: nothing more to say
         if reached is None and 0 < peak < level and _short_at_end(sport, mp):
-            entry["held"] = True   # its days hold no more: no number of further weeks reaches the target
+            entry["held"] = True  # its days hold no more: no number of further weeks reaches the target
         elif reached is None and 0 < peak < level:
             normals = max(1, int(math.ceil(math.log(max(level / peak, 1.0)) / math.log(1.0 + g) - 1e-9)))
             entry["weeks_more"] = normals + (normals - 1) // cadence
-        if reached is None:   # target_beyond_block's "its biggest week plans": what the sessions add up to
+        if reached is None:  # target_beyond_block's "its biggest week plans": what the sessions add up to
             entry["block_planned"] = max((float(v.get("planned") or 0.0) for _w, v in rows), default=0.0)
         by[sport] = entry
     end = block_end(inputs)
     weeks = [w for w in plan["weeks"] if w.get("kind") != "week0"]
-    hours = [round(math.fsum(float(s.get("minutes") or 0.0) for s in w.get("sessions") or []) / 60.0, 1)
-             for w in weeks]
-    return {"rules": FITNESS_RULES_VERSION, "target_hours": inputs.target_hours, "split": sp.basis,
-            "end_date": end.isoformat(), "weeks": len(weeks), "planned_hours": hours, "by_sport": by}
+    hours = [round(math.fsum(float(s.get("minutes") or 0.0) for s in w.get("sessions") or []) / 60.0, 1) for w in weeks]
+    return {
+        "rules": FITNESS_RULES_VERSION,
+        "target_hours": inputs.target_hours,
+        "split": sp.basis,
+        "end_date": end.isoformat(),
+        "weeks": len(weeks),
+        "planned_hours": hours,
+        "by_sport": by,
+    }
 
 
 def _short_at_end(sport: str, mp: Any) -> bool:
@@ -598,7 +695,7 @@ def _short_at_end(sport: str, mp: Any) -> bool:
         return False
     if sport == "run":
         return float(last.base) < float(last.target) - 100.0
-    v = last.volumes.get(sport)   # a week that places its target has exactly that base (assign_targets_for)
+    v = last.volumes.get(sport)  # a week that places its target has exactly that base (assign_targets_for)
     return v is not None and float(v.base) < float(v.target) - 1e-6
 
 
@@ -636,29 +733,56 @@ def fitness_warnings(block: Mapping[str, Any], inputs: pe.PlanInputs, sp: Split)
         unit = e["unit"]
         capped = e.get("capped_at") is not None
         if capped:
-            out.append({"id": "target_capped", "dates": [], "detail": (
-                f"the {noun}s' target of {e['target']:g} {unit} a week ({round(sp.hours[sport], 1):g} h) is over "
-                f"the most a fitness plan plans of them in a week, {e['capped_at']:g} {unit}: the {noun}s grow "
-                f"toward that and hold there; give the other sports more of the hours (sport_hours)")})
+            out.append(
+                {
+                    "id": "target_capped",
+                    "dates": [],
+                    "detail": (
+                        f"the {noun}s' target of {e['target']:g} {unit} a week ({round(sp.hours[sport], 1):g} h) is over "
+                        f"the most a fitness plan plans of them in a week, {e['capped_at']:g} {unit}: the {noun}s grow "
+                        f"toward that and hold there; give the other sports more of the hours (sport_hours)"
+                    ),
+                }
+            )
         if e["reached_week"] is None and (not capped or e.get("weeks_more") or e.get("held")):
             # 1.2.3 app test: a capped sport whose block ends under the cap says it too, against the cap
-            goal = (f"{e['capped_at']:g} {unit} a week, the most a fitness plan plans of them," if capped else
-                    f"their target of {e['target']:g} {unit} a week ({round(sp.hours[sport], 1):g} h)")
-            out.append({"id": "target_beyond_block", "dates": [block["end_date"]], "detail": (
-                f"the {noun}s do not reach {goal} in this block: its biggest week plans "
-                f"{e.get('block_planned', e['block_peak']):g} {unit}; "
-                + (f"the {noun} days of the last weeks hold no more than they plan (volume_capped names the "
-                   f"weeks and what holds them), so more weeks alone do not reach "
-                   f"{'it' if capped else 'the target'}: another {noun} day a week leaves room" if e.get("held") else
-                   f"each sport grows by its weekly growth cap and never past its own ceiling from your recent "
-                   f"weeks, with a deload every {int(pe.RULES['normal_weeks_before_deload']) + 1}th week"
-                   + (f"; at least {e['weeks_more']} more week(s) after it" if e.get("weeks_more") else "")
-                   + ". Preview the plan again when the block ends: the next block starts from the weeks you did"))})
+            goal = (
+                f"{e['capped_at']:g} {unit} a week, the most a fitness plan plans of them,"
+                if capped
+                else f"their target of {e['target']:g} {unit} a week ({round(sp.hours[sport], 1):g} h)"
+            )
+            out.append(
+                {
+                    "id": "target_beyond_block",
+                    "dates": [block["end_date"]],
+                    "detail": (
+                        f"the {noun}s do not reach {goal} in this block: its biggest week plans "
+                        f"{e.get('block_planned', e['block_peak']):g} {unit}; "
+                        + (
+                            f"the {noun} days of the last weeks hold no more than they plan (volume_capped names the "
+                            f"weeks and what holds them), so more weeks alone do not reach "
+                            f"{'it' if capped else 'the target'}: another {noun} day a week leaves room"
+                            if e.get("held")
+                            else f"each sport grows by its weekly growth cap and never past its own ceiling from your recent "
+                            f"weeks, with a deload every {int(pe.RULES['normal_weeks_before_deload']) + 1}th week"
+                            + (f"; at least {e['weeks_more']} more week(s) after it" if e.get("weeks_more") else "")
+                            + ". Preview the plan again when the block ends: the next block starts from the weeks you did"
+                        )
+                    ),
+                }
+            )
         elif e["reached_week"] == 0 and e["start"] is not None and e["start"] > e["target"]:
-            out.append({"id": "target_at_start", "dates": [], "detail": (
-                f"your recent {noun}s ({e['start']:g} {unit} a week) are already over the target's {noun} share "
-                f"({e['target']:g} {unit}, {round(sp.hours[sport], 1):g} h): the plan holds your recent volume, "
-                f"it never plans a normal week under the start")})
+            out.append(
+                {
+                    "id": "target_at_start",
+                    "dates": [],
+                    "detail": (
+                        f"your recent {noun}s ({e['start']:g} {unit} a week) are already over the target's {noun} share "
+                        f"({e['target']:g} {unit}, {round(sp.hours[sport], 1):g} h): the plan holds your recent volume, "
+                        f"it never plans a normal week under the start"
+                    ),
+                }
+            )
     return out
 
 
@@ -667,14 +791,24 @@ def assumptions(inputs: pe.PlanInputs, sp: Split) -> List[Dict[str, Any]]:
     parts = []
     for sport in pe_sport_order(inputs.plan_sports):
         at = _pace(sport, sp.speed[sport])
-        parts.append(f"{sport} {round(sp.hours[sport], 1):g} h = {_amount(sport, sp.ceiling[sport])}"
-                     + (f" at {at} ({SPEED_FROM[sp.speed_from[sport]]})" if at else ""))
-    how = {"given": " shared as you gave them", "even": " shared equally (no recent activity of the planned sports)",
-           "history": f" shared by your recent weeks' hours per sport, no sport under "
-                      f"{int(round(100 * float(FITNESS_RULES['split_min_share'])))}% or "
-                      f"{float(FITNESS_RULES['sport_hours_min']):g} h", "single": ""}[sp.basis]
-    return [{"id": "fitness_split", "detail": (
-        f"{round(float(inputs.target_hours or 0.0), 1):g} h a week{how}: " + "; ".join(parts))}]
+        parts.append(
+            f"{sport} {round(sp.hours[sport], 1):g} h = {_amount(sport, sp.ceiling[sport])}"
+            + (f" at {at} ({SPEED_FROM[sp.speed_from[sport]]})" if at else "")
+        )
+    how = {
+        "given": " shared as you gave them",
+        "even": " shared equally (no recent activity of the planned sports)",
+        "history": f" shared by your recent weeks' hours per sport, no sport under "
+        f"{int(round(100 * float(FITNESS_RULES['split_min_share'])))}% or "
+        f"{float(FITNESS_RULES['sport_hours_min']):g} h",
+        "single": "",
+    }[sp.basis]
+    return [
+        {
+            "id": "fitness_split",
+            "detail": (f"{round(float(inputs.target_hours or 0.0), 1):g} h a week{how}: " + "; ".join(parts)),
+        }
+    ]
 
 
 def feasibility(block: Mapping[str, Any], warnings: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
@@ -683,9 +817,17 @@ def feasibility(block: Mapping[str, Any], warnings: Sequence[Mapping[str, Any]])
     plans what the safety rules allow."""
     checks: List[Dict[str, Any]] = []
     for sport, e in block["by_sport"].items():
-        checks.append({"id": "target_reached", "sport": sport, "level": "warn", "ok": e["reached_week"] is not None,
-                       # 1.2.3 app test: a capped sport's limit is the cap the weeks grow toward, not its target
-                       "value": e["block_peak"], "limit": min(e["target"], e.get("capped_at") or e["target"])})
+        checks.append(
+            {
+                "id": "target_reached",
+                "sport": sport,
+                "level": "warn",
+                "ok": e["reached_week"] is not None,
+                # 1.2.3 app test: a capped sport's limit is the cap the weeks grow toward, not its target
+                "value": e["block_peak"],
+                "limit": min(e["target"], e.get("capped_at") or e["target"]),
+            }
+        )
     if any(w["id"] == "sport_new" for w in warnings):
         checks.append({"id": "base_min", "level": "warn", "ok": False, "value": None, "limit": None})
     failed = [c for c in checks if not c["ok"]]
@@ -694,15 +836,16 @@ def feasibility(block: Mapping[str, Any], warnings: Sequence[Mapping[str, Any]])
 
 # --- invariants -----------------------------------------------------------------------------------------------
 
-def invariants(inner: Sequence[Mapping[str, Any]], plan: Mapping[str, Any], inputs: pe.PlanInputs, sp: Split,
-               mp: Any) -> List[Dict[str, Any]]:
+
+def invariants(
+    inner: Sequence[Mapping[str, Any]], plan: Mapping[str, Any], inputs: pe.PlanInputs, sp: Split, mp: Any
+) -> List[Dict[str, Any]]:
     """The coordinator's invariants without the race-only ones (a taper, the peak long session's timing, the last
     quality session before the race, the B windows), then the fitness plan's own:
     fitness.no_race (no race or B race session, no taper, race or B week, phases base and build only, no session
     after end_date), fitness.block (the deload cadence of the block's own grid) and fitness.target (no week of a
     sport targets or plans more than the larger of its start and its share of the target)."""
-    out = [dict(x) for x in inner
-           if str(x["id"]).rsplit(".", 1)[-1] not in RACE_ONLY_INVARIANTS]
+    out = [dict(x) for x in inner if str(x["id"]).rsplit(".", 1)[-1] not in RACE_ONLY_INVARIANTS]
     end = block_end(inputs).isoformat()
     race: List[str] = []
     for w in plan["weeks"]:
@@ -735,11 +878,15 @@ def invariants(inner: Sequence[Mapping[str, Any]], plan: Mapping[str, Any], inpu
             if w.get("history"):
                 continue
             n = max(1, sum(1 for s in w.get("sessions") or [] if _sport_of(s) == sport))
-            for name, value, eps in (("targets", v.get("target"), slack[sport]),
-                                     ("plans", v.get("planned"), slack[sport] * n)):
+            for name, value, eps in (
+                ("targets", v.get("target"), slack[sport]),
+                ("plans", v.get("planned"), slack[sport] * n),
+            ):
                 if value is not None and float(value) > cap + eps + 1e-6:
-                    over.append(f"week {w.get('week')}: {name} {float(value):g} {UNIT[sport]} of {sport}, over "
-                                f"{cap:g} {UNIT[sport]}")
+                    over.append(
+                        f"week {w.get('week')}: {name} {float(value):g} {UNIT[sport]} of {sport}, over "
+                        f"{cap:g} {UNIT[sport]}"
+                    )
 
     def item(rule: str, problems: List[str]) -> Dict[str, Any]:
         return {"id": rule, "ok": not problems, "detail": "; ".join(problems[:5]), "problems": problems}
@@ -753,8 +900,15 @@ def _sport_of(s: Mapping[str, Any]) -> str:
 
 # --- what-if and assess ---------------------------------------------------------------------------------------
 
-def what_if(inputs: pe.PlanInputs, snap: pe.Snapshot, base: Mapping[str, Any], rules: Mapping[str, Any],
-            born: Optional[dt.date], history: Optional[Mapping[str, Any]]) -> List[Dict[str, Any]]:
+
+def what_if(
+    inputs: pe.PlanInputs,
+    snap: pe.Snapshot,
+    base: Mapping[str, Any],
+    rules: Mapping[str, Any],
+    born: Optional[dt.date],
+    history: Optional[Mapping[str, Any]],
+) -> List[Dict[str, Any]]:
     """The variants of a fitness plan: the target what_if_hours lower and higher (the athlete's own split scaled
     with it), each with what the block then reaches per sport and its verdict. A variant the inputs' limits
     refuse is left out."""
@@ -764,18 +918,33 @@ def what_if(inputs: pe.PlanInputs, snap: pe.Snapshot, base: Mapping[str, Any], r
     total = float(inputs.target_hours or 0.0)
     for name, hours in ((f"hours_minus_{step:g}", total - step), (f"hours_plus_{step:g}", total + step)):
         scaled = tuple((s, round(h * hours / total, 2)) for s, h in inputs.sport_hours) if total > 0 else ()
-        other = dataclasses.replace(inputs, target_hours=round(math.fsum(h for _s, h in scaled), 2) if scaled
-                                    else hours, sport_hours=scaled, overrides=())
+        other = dataclasses.replace(
+            inputs,
+            target_hours=round(math.fsum(h for _s, h in scaled), 2) if scaled else hours,
+            sport_hours=scaled,
+            overrides=(),
+        )
         try:
             plan = build(other, snap, rules, what_if_runs=False, born=born, history=history)
         except pe.PlanError:
             continue
-        out.append({"variant": name, "target_hours": other.target_hours,
-                    "verdict": plan["feasibility"]["verdict"],
-                    "by_sport": {s: {"unit": e["unit"], "target": e["target"], "block_peak": e["block_peak"],
-                                     "reached_week": e["reached_week"]}
-                                 for s, e in plan["fitness"]["by_sport"].items()},
-                    "invariants_ok": bool(plan["invariants"]["ok"])})
+        out.append(
+            {
+                "variant": name,
+                "target_hours": other.target_hours,
+                "verdict": plan["feasibility"]["verdict"],
+                "by_sport": {
+                    s: {
+                        "unit": e["unit"],
+                        "target": e["target"],
+                        "block_peak": e["block_peak"],
+                        "reached_week": e["reached_week"],
+                    }
+                    for s, e in plan["fitness"]["by_sport"].items()
+                },
+                "invariants_ok": bool(plan["invariants"]["ok"]),
+            }
+        )
     return out
 
 
@@ -787,8 +956,11 @@ def assess(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any] = 
     check_inputs(inputs)
     missing: List[str] = []
     per_sport: Dict[str, Any] = {}
-    block: Dict[str, Any] = {"rules": FITNESS_RULES_VERSION, "target_hours": inputs.target_hours,
-                             "end_date": block_end(inputs).isoformat()}
+    block: Dict[str, Any] = {
+        "rules": FITNESS_RULES_VERSION,
+        "target_hours": inputs.target_hours,
+        "end_date": block_end(inputs).isoformat(),
+    }
     feas: Dict[str, Any] = {"verdict": "ambitious", "checks": [], "missing": []}
     notes: List[Dict[str, Any]] = []
     n: Optional[int] = None
@@ -797,12 +969,23 @@ def assess(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any] = 
         block, feas, notes = plan["fitness"], plan["feasibility"], plan["assumptions"]
         n = int(block["weeks"])
         mp = plan["_check"]["multi"]
-        per_sport = {sport: {**{k: v for k, v in pm.sport_history(mp, sport).items() if k not in RACE_ONLY_HISTORY},
-                             **entry} if sport in mp.planners else entry
-                     for sport, entry in plan["summary"]["by_sport"].items()}
+        per_sport = {
+            sport: {**{k: v for k, v in pm.sport_history(mp, sport).items() if k not in RACE_ONLY_HISTORY}, **entry}
+            if sport in mp.planners
+            else entry
+            for sport, entry in plan["summary"]["by_sport"].items()
+        }
         missing = list(plan["missing"])
     except pe.PlanError as exc:
         missing.append(f"plan: {exc}")
-    return {"kind": "plan_assessment", "rules_version": pe.RULES_VERSION, "fitness": block, "weeks": n,
-            "per_sport": per_sport, "assumptions": notes, "acwr": snap.acwr, "feasibility": feas,
-            "missing": sorted(set(missing + list(feas.get("missing") or [])))}
+    return {
+        "kind": "plan_assessment",
+        "rules_version": pe.RULES_VERSION,
+        "fitness": block,
+        "weeks": n,
+        "per_sport": per_sport,
+        "assumptions": notes,
+        "acwr": snap.acwr,
+        "feasibility": feas,
+        "missing": sorted(set(missing + list(feas.get("missing") or []))),
+    }

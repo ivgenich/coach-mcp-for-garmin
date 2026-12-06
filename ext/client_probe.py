@@ -98,9 +98,11 @@ def describe(client_info: Any, protocol: Any, requested: Any, capabilities: Any,
     """The log line for one client."""
     info = _plain(client_info)
     info = info if isinstance(info, Mapping) else {}
-    return (f"client: name={clean_name(info.get('name'))} version={clean_name(info.get('version'))} "
-            f"protocol={clean_protocol(protocol)} requested={clean_protocol(requested)} via={via} "
-            f"capabilities={capability_names(capabilities)}")
+    return (
+        f"client: name={clean_name(info.get('name'))} version={clean_name(info.get('version'))} "
+        f"protocol={clean_protocol(protocol)} requested={clean_protocol(requested)} via={via} "
+        f"capabilities={capability_names(capabilities)}"
+    )
 
 
 def _modern(version: Any) -> bool:
@@ -133,8 +135,13 @@ class ClientProbe:
             params = getattr(ctx, "params", None)
             params = params if isinstance(params, Mapping) else {}
             negotiated = result.get("protocolVersion") if isinstance(result, Mapping) else None
-            text = describe(params.get("clientInfo"), negotiated, params.get("protocolVersion"),
-                            params.get("capabilities"), "initialize")
+            text = describe(
+                params.get("clientInfo"),
+                negotiated,
+                params.get("protocolVersion"),
+                params.get("capabilities"),
+                "initialize",
+            )
             log.info("%s", text)
             return text
         if getattr(ctx, "request_id", None) is None:  # a notification
@@ -145,8 +152,13 @@ class ClientProbe:
         if session is None or not _modern(version):
             return None
         client_params = getattr(session, "client_params", None)
-        text = describe(getattr(client_params, "client_info", None), version, version,
-                        getattr(session, "client_capabilities", None), "envelope")
+        text = describe(
+            getattr(client_params, "client_info", None),
+            version,
+            version,
+            getattr(session, "client_capabilities", None),
+            "envelope",
+        )
         with self._lock:
             if text in self._seen or len(self._seen) >= self._max:
                 return None

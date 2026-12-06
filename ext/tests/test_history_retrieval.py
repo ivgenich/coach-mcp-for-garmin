@@ -21,16 +21,20 @@ from unittest import mock
 
 import history_retrieval as hr
 
-HAVE_LC = all(importlib.util.find_spec(m) is not None
-              for m in ("langchain_core", "langchain_classic", "langsmith", "numpy"))
+HAVE_LC = all(
+    importlib.util.find_spec(m) is not None for m in ("langchain_core", "langchain_classic", "langsmith", "numpy")
+)
 LC_SKIP = "needs the history packages (config/requirements-history.txt)"
 DB_URL = os.environ.get("COACH_TEST_DATABASE_URL", "")
-HAVE_PG = HAVE_LC and importlib.util.find_spec("psycopg") is not None and \
-    importlib.util.find_spec("langchain_postgres") is not None
+HAVE_PG = (
+    HAVE_LC
+    and importlib.util.find_spec("psycopg") is not None
+    and importlib.util.find_spec("langchain_postgres") is not None
+)
 PG_SKIP = "needs COACH_TEST_DATABASE_URL (a Postgres with pgvector) and the history packages"
 FP = "b" * 64
 MONDAY = dt.date(2026, 1, 5)
-CANARY = '"NEAR(x) text:canary* -- ; DROP TABLE x; \'quote\''
+CANARY = "\"NEAR(x) text:canary* -- ; DROP TABLE x; 'quote'"
 
 
 def weeks(n=12, start=MONDAY, override=None):
@@ -38,11 +42,24 @@ def weeks(n=12, start=MONDAY, override=None):
     out = []
     for i in range(n):
         s = start + dt.timedelta(days=7 * i)
-        nums = {"hrv_avg_7d": 60 + (i % 3), "hrv_delta_ms": (i % 4) - 2, "sleep_avg_h": 7.0 + (i % 5) / 10,
-                "nights_under_6h": 0, "sleep_avg_score": 78 + i % 4, "rhr_avg": 47 + (i % 2),
-                "stress_avg": 27 + (i % 3), "total_hours": 8 + (i % 4), "change_pct": (i % 5) * 5 - 10,
-                "sessions": 6 + (i % 2), "run_hours": 3 + (i % 3) / 2, "bike_hours": 4 + (i % 2),
-                "swim_hours": 0.7 + (i % 2) / 4, "other_hours": 0.0, "level": "green", "flags": []}
+        nums = {
+            "hrv_avg_7d": 60 + (i % 3),
+            "hrv_delta_ms": (i % 4) - 2,
+            "sleep_avg_h": 7.0 + (i % 5) / 10,
+            "nights_under_6h": 0,
+            "sleep_avg_score": 78 + i % 4,
+            "rhr_avg": 47 + (i % 2),
+            "stress_avg": 27 + (i % 3),
+            "total_hours": 8 + (i % 4),
+            "change_pct": (i % 5) * 5 - 10,
+            "sessions": 6 + (i % 2),
+            "run_hours": 3 + (i % 3) / 2,
+            "bike_hours": 4 + (i % 2),
+            "swim_hours": 0.7 + (i % 2) / 4,
+            "other_hours": 0.0,
+            "level": "green",
+            "flags": [],
+        }
         nums.update(override.get(i, {}))
         out.append({"start": s, "end": s + dt.timedelta(days=6), "numbers": nums, "final": True})
     return out
@@ -57,7 +74,11 @@ class QuerySafety(unittest.TestCase):
         self.assertEqual(hr.query_tokens("A" * 100), ["a" * 32])
         self.assertEqual(len(hr.query_tokens(" ".join(f"w{i}" for i in range(40)))), hr.MAX_TOKENS)
         self.assertEqual(hr.query_tokens("bike bike BIKE"), ["bike"])
-        self.assertEqual(hr.query_tokens("\u05e9\u05d1\u05d5\u05e2 \u05e8\u05db\u05d9\u05d1\u05d4 \u05db\u05d1\u05d3"), [], "Hebrew leaves no keyword tokens")
+        self.assertEqual(
+            hr.query_tokens("\u05e9\u05d1\u05d5\u05e2 \u05e8\u05db\u05d9\u05d1\u05d4 \u05db\u05d1\u05d3"),
+            [],
+            "Hebrew leaves no keyword tokens",
+        )
         self.assertEqual(hr.query_tokens(None), [])
 
     def test_tsquery_text_only_joins_safe_tokens(self):
@@ -119,10 +140,17 @@ class NumbersChannel(unittest.TestCase):
 
 class Metadata(unittest.TestCase):
     def test_normalise(self):
-        m = hr.normalise_metadata({"kind": "week", "start_date": "2026-01-05", "end_date": "2026-01-11",
-                                   "langchain_metadata": json.dumps({"tags": ["taper"]})})
-        self.assertEqual((m["start"], m["end"], m["doc_id"], m["tags"]),
-                         ("2026-01-05", "2026-01-11", "week:2026-01-05", ["taper"]))
+        m = hr.normalise_metadata(
+            {
+                "kind": "week",
+                "start_date": "2026-01-05",
+                "end_date": "2026-01-11",
+                "langchain_metadata": json.dumps({"tags": ["taper"]}),
+            }
+        )
+        self.assertEqual(
+            (m["start"], m["end"], m["doc_id"], m["tags"]), ("2026-01-05", "2026-01-11", "week:2026-01-05", ["taper"])
+        )
         self.assertEqual(hr.doc_uuid(FP, "week:2026-01-05"), hr.doc_uuid(FP, "week:2026-01-05"))
 
     def test_dsn_forms(self):
@@ -152,11 +180,23 @@ class FakeConn:
 class KeywordSQL(unittest.TestCase):
     def test_query_is_bound_never_in_sql(self):
         # The row layout of the real table: kind and the dates live in their own columns, not in the JSON.
-        conn = FakeConn(rows=[("week:2026-01-05", "week", "2026-01-05", "2026-01-11", "Week text",
-                               json.dumps({"tags": ["bike"]}), 0.5)])
+        conn = FakeConn(
+            rows=[
+                (
+                    "week:2026-01-05",
+                    "week",
+                    "2026-01-05",
+                    "2026-01-11",
+                    "Week text",
+                    json.dumps({"tags": ["bike"]}),
+                    0.5,
+                )
+            ]
+        )
         backend = hr.PgKeywordBackend("postgres://x", connect=lambda dsn: conn)
-        hits = backend.search(hr.query_tokens(CANARY), kind="week", account_fp=FP, date_from="0001-01-01",
-                              date_to="9999-12-31", k=5)
+        hits = backend.search(
+            hr.query_tokens(CANARY), kind="week", account_fp=FP, date_from="0001-01-01", date_to="9999-12-31", k=5
+        )
         sql, params = conn.calls[0]
         self.assertNotIn("canary", sql)
         self.assertEqual(sql, hr._KEYWORD_SQL)
@@ -190,10 +230,18 @@ def docs_for(rows):
     out = []
     for i, r in enumerate(rows):
         s = r["start"].isoformat()
-        out.append(Document(page_content=f"Week {s}. Training {'heavy bike' if i in (0, 9) else 'moderate'}. "
-                                         f"Tags: {tags.get(i, 'none')}.",
-                            metadata={"kind": "week", "start": s, "end": r["end"].isoformat(),
-                                      "tags": [tags[i]] if i in tags else []}))
+        out.append(
+            Document(
+                page_content=f"Week {s}. Training {'heavy bike' if i in (0, 9) else 'moderate'}. "
+                f"Tags: {tags.get(i, 'none')}.",
+                metadata={
+                    "kind": "week",
+                    "start": s,
+                    "end": r["end"].isoformat(),
+                    "tags": [tags[i]] if i in tags else [],
+                },
+            )
+        )
     return out
 
 
@@ -210,8 +258,9 @@ class Composition(unittest.TestCase):
         req = hr.SearchRequest(text="heavy bike", k=5)
         found, used = hr.search(self.index, self.rows, req)
         self.assertEqual(used, ["vector", "keyword"])
-        self.assertIn(found[0].metadata["start"], (self.rows[0]["start"].isoformat(),
-                                                   self.rows[9]["start"].isoformat()))
+        self.assertIn(
+            found[0].metadata["start"], (self.rows[0]["start"].isoformat(), self.rows[9]["start"].isoformat())
+        )
         self.assertTrue(set(found[0].metadata["matched_on"]) <= {"vector", "keyword"})
         retriever, _ = hr.build_retriever(self.index, self.rows, req)
         from langchain_classic.retrievers import EnsembleRetriever
@@ -230,7 +279,11 @@ class Composition(unittest.TestCase):
             self.assertIn("why", d.metadata)
 
     def test_hebrew_runs_vector_only(self):
-        _, used = hr.search(self.index, self.rows, hr.SearchRequest(text="\u05e9\u05d1\u05d5\u05e2 \u05e8\u05db\u05d9\u05d1\u05d4 \u05db\u05d1\u05d3"))
+        _, used = hr.search(
+            self.index,
+            self.rows,
+            hr.SearchRequest(text="\u05e9\u05d1\u05d5\u05e2 \u05e8\u05db\u05d9\u05d1\u05d4 \u05db\u05d1\u05d3"),
+        )
         self.assertEqual(used, ["vector"])
 
     def test_nothing_runnable(self):
@@ -274,8 +327,10 @@ class LangSmithOff(unittest.TestCase):
         from langchain_core.tracers.context import _tracing_v2_is_enabled
 
         env = {"LANGSMITH_TRACING": "true", "LANGCHAIN_TRACING_V2": "true", "LANGSMITH_API_KEY": "lsv2-canary"}
-        with mock.patch.dict(os.environ, env), \
-                mock.patch.object(langsmith.Client, "__init__", side_effect=AssertionError("LangSmith client")):
+        with (
+            mock.patch.dict(os.environ, env),
+            mock.patch.object(langsmith.Client, "__init__", side_effect=AssertionError("LangSmith client")),
+        ):
             ls_utils.get_env_var.cache_clear()
             rows = weeks(12)
             index = hr.MemoryDocIndex(history_embed.hash_embeddings(), FP)
@@ -296,13 +351,26 @@ class EmbedDocJob(unittest.TestCase):
 
         self.store = hs.MemoryHistoryStore()
         self.store.meta_set(hs.META_ACCOUNT, FP)
-        day = {"mode": "full", "sleep_seconds": 7 * 3600, "hrv": 60, "hrv_7d": 60, "rhr": 47, "rhr_7d": 47,
-               "stress_avg": 25, "sessions": 1, "run_sessions": 1, "run_seconds": 3600.0, "run_meters": 10000.0,
-               "missing": []}
+        day = {
+            "mode": "full",
+            "sleep_seconds": 7 * 3600,
+            "hrv": 60,
+            "hrv_7d": 60,
+            "rhr": 47,
+            "rhr_7d": 47,
+            "stress_avg": 25,
+            "sessions": 1,
+            "run_sessions": 1,
+            "run_seconds": 3600.0,
+            "run_meters": 10000.0,
+            "missing": [],
+        }
         for i in range(35):
             self.store.upsert_day(FP, MONDAY - dt.timedelta(days=28) + dt.timedelta(days=i), day, True)
-        days = {r["date"]: r["numbers"] for r in self.store.days(FP, MONDAY - dt.timedelta(days=28), MONDAY
-                                                                    + dt.timedelta(days=6))}
+        days = {
+            r["date"]: r["numbers"]
+            for r in self.store.days(FP, MONDAY - dt.timedelta(days=28), MONDAY + dt.timedelta(days=6))
+        }
         self.store.upsert_week(FP, MONDAY, hx.week_numbers(MONDAY, days, mode="full"), True)
         self.index = hr.MemoryDocIndex(history_embed.hash_embeddings(), FP)
         self.ctx = types.SimpleNamespace(store=self.store, conn=None, doc_index=self.index)
@@ -355,8 +423,9 @@ class EmbedDocJob(unittest.TestCase):
             os.environ.pop("DATABASE_URL", None)
             self.assertEqual(hr._ctx_dsn(types.SimpleNamespace(store=store)), "postgres://from-the-store")
             vectors = types.SimpleNamespace(dsn="postgresql://from-the-vectors")
-            self.assertEqual(hr._ctx_dsn(types.SimpleNamespace(store=self.store, vectors=vectors)),
-                             "postgresql://from-the-vectors")
+            self.assertEqual(
+                hr._ctx_dsn(types.SimpleNamespace(store=self.store, vectors=vectors)), "postgresql://from-the-vectors"
+            )
             with mock.patch.object(hr, "doc_index", lambda dsn, fp: seen.append(dsn) or self.index):
                 ctx = types.SimpleNamespace(store=self.store, conn=None, vectors=vectors)
                 hr.embed_doc(self.job(kind="week", start=MONDAY.isoformat()), ctx)
@@ -429,8 +498,9 @@ class Postgres(unittest.TestCase):
         import psycopg
 
         with psycopg.connect(hr._pg_dsn(DB_URL)) as c:
-            n = c.execute(f"SELECT count(*) FROM {hr.SCHEMA}.{hr.DOC_TABLE} WHERE account_fp = %s",
-                          (self.fp,)).fetchone()[0]
+            n = c.execute(
+                f"SELECT count(*) FROM {hr.SCHEMA}.{hr.DOC_TABLE} WHERE account_fp = %s", (self.fp,)
+            ).fetchone()[0]
         self.assertEqual(n, len(self.docs))
 
     def test_filters_and_delete(self):

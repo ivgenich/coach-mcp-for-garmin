@@ -30,8 +30,16 @@ def usage(i=100, o=50, r=0, w=0) -> dict:
 
 
 def _response(content, stop, model, use):
-    return {"id": f"msg_fake_{next(_ids):04d}", "type": "message", "role": "assistant", "model": model,
-            "content": content, "stop_reason": stop, "stop_sequence": None, "usage": use or usage()}
+    return {
+        "id": f"msg_fake_{next(_ids):04d}",
+        "type": "message",
+        "role": "assistant",
+        "model": model,
+        "content": content,
+        "stop_reason": stop,
+        "stop_sequence": None,
+        "usage": use or usage(),
+    }
 
 
 def tool_use(*calls, model=MODEL, thinking=True, text=None, use=None) -> dict:
@@ -196,4 +204,5 @@ def judge_answer(verdicts: dict | None = None, model=JUDGE_MODEL):
         ids = judge_ids(request) or list(verdicts)
         items = [{"id": i, "verdict": "yes" if verdicts.get(i, True) else "no", "reason": "scripted"} for i in ids]
         return answer(json.dumps({"items": items}), model=model)
+
     return step

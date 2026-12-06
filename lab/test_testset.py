@@ -24,8 +24,16 @@ class TestSet(unittest.TestCase):
         self.assertEqual(set(summary["case"]), {"G5", "G7"})
 
     def test_bad_rows_are_caught(self):
-        base = {"lang": "en", "persona": "p", "category": "c", "request": "r", "implied": [], "why": "w",
-                "source": "ai_persona", "case": "G5"}
+        base = {
+            "lang": "en",
+            "persona": "p",
+            "category": "c",
+            "request": "r",
+            "implied": [],
+            "why": "w",
+            "source": "ai_persona",
+            "case": "G5",
+        }
         rows = [
             dict(base, id="x1", kind="doable", expected=[{"kind": "cap_long", "date": "2027-12-12", "km": 30}]),
             dict(base, id="x2", kind="doable", expected=[{"kind": "rest", "date": "2027-11-24"}]),
@@ -39,8 +47,14 @@ class TestSet(unittest.TestCase):
                 fh.write("".join(json.dumps(r) + "\n" for r in rows))
             failures, _summary = ct.check([path])
         text = "\n".join(failures)
-        for needle in ("x1: the engine refuses expected", "x2:", "x3: implied", "x4: a agent_only row",
-                       "id 'x4' is used 2 times", "not in ('G5', 'G7')"):
+        for needle in (
+            "x1: the engine refuses expected",
+            "x2:",
+            "x3: implied",
+            "x4: a agent_only row",
+            "id 'x4' is used 2 times",
+            "not in ('G5', 'G7')",
+        ):
             self.assertIn(needle, text)
 
 

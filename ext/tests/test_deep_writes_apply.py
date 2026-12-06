@@ -125,10 +125,16 @@ class ApplyDeep(unittest.TestCase):
         self.confirm_answer = "unsupported"
         other = "0" * 32
         self.assertEqual(json.loads(run(self.writes.apply(other, apply["token"], ids)))["reason"], "unknown_token")
-        self.assertTrue(run(self.writes.commit(plan_id=self.pid, commit_token=apply["token"])).startswith(
-            "Error: Invalid input: commit_token"))
-        self.assertTrue(run(self.writes.cancel(plan_id=self.pid, cancel_token=apply["token"])).startswith(
-            "Error: Invalid input: cancel_token"))
+        self.assertTrue(
+            run(self.writes.commit(plan_id=self.pid, commit_token=apply["token"])).startswith(
+                "Error: Invalid input: commit_token"
+            )
+        )
+        self.assertTrue(
+            run(self.writes.cancel(plan_id=self.pid, cancel_token=apply["token"])).startswith(
+                "Error: Invalid input: cancel_token"
+            )
+        )
         self.assertEqual(len(self.garmin.writes()), n)
         self.assertEqual(self.version(), 1)
         self.assertEqual(self.statuses(apply["change_ids"]), {"proposed"})
@@ -148,8 +154,15 @@ class ApplyDeep(unittest.TestCase):
                     else:
                         plan = self.store.get_plan(self.store.account_fp("123456"), self.pid)
                         v = plan["version_row"]
-                        self.store.save_preview(plan["account_fp"], self.pid, plan["race_date"], v["rules_version"],
-                                                v["inputs"], v["body"], "f" * 64)
+                        self.store.save_preview(
+                            plan["account_fp"],
+                            self.pid,
+                            plan["race_date"],
+                            v["rules_version"],
+                            v["inputs"],
+                            v["body"],
+                            "f" * 64,
+                        )
                     return "accepted"
 
                 self.writes._confirm = confirm
@@ -207,8 +220,11 @@ class ApplyDeep(unittest.TestCase):
         again = self.once(apply["token"], ids)
         self.assertTrue(again["replayed"])
         self.assertEqual(len(self.garmin.calls), calls)
-        self.assertEqual(self.once(apply["token"], apply["change_ids"][0])["reason"], "changes_mismatch",
-                         "the change ids are checked before the replay")
+        self.assertEqual(
+            self.once(apply["token"], apply["change_ids"][0])["reason"],
+            "changes_mismatch",
+            "the change ids are checked before the replay",
+        )
 
     def test_the_confirmation_lists_adds_and_removes(self):
         apply, ids = self.fresh_apply()

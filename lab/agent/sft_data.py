@@ -23,17 +23,20 @@ LAB = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if LAB not in sys.path:
     sys.path.insert(0, LAB)
 
-from agent import env as ag   # noqa: E402
-from agent import run   # noqa: E402
-from agent.episodes import build_episodes   # noqa: E402
+from agent import env as ag  # noqa: E402
+from agent import run  # noqa: E402
+from agent.episodes import build_episodes  # noqa: E402
 
-CHAT_TEMPLATE_KWARGS: Dict[str, Any] = {"enable_thinking": False}   # as lab/cloud/common.py
+CHAT_TEMPLATE_KWARGS: Dict[str, Any] = {"enable_thinking": False}  # as lab/cloud/common.py
 
 
 def action_text(action: Mapping[str, Any]) -> str:
     """An action as the text protocol writes it (run.text_messages renders earlier assistant turns the same way)."""
-    body = {"final": action.get("text", "")} if action["type"] == "final" else \
-        {"tool": action.get("name"), "input": action.get("input")}
+    body = (
+        {"final": action.get("text", "")}
+        if action["type"] == "final"
+        else {"tool": action.get("name"), "input": action.get("input")}
+    )
     return json.dumps(body, ensure_ascii=False)
 
 
@@ -44,21 +47,30 @@ def transcript_records(messages: Sequence[Mapping[str, Any]]) -> List[Dict[str, 
         if m["role"] != "assistant":
             continue
         prompt = run.text_messages(messages[:k], ag.TOOLS)
-        out.append({"prompt": prompt, "completion": [{"role": "assistant", "content": action_text(m["action"])}],
-                    "chat_template_kwargs": dict(CHAT_TEMPLATE_KWARGS)})
+        out.append(
+            {
+                "prompt": prompt,
+                "completion": [{"role": "assistant", "content": action_text(m["action"])}],
+                "chat_template_kwargs": dict(CHAT_TEMPLATE_KWARGS),
+            }
+        )
     return out
 
 
 def check_rows(rows: Sequence[Mapping[str, Any]]) -> None:
     import build_dataset as bd
-    bad = [r["id"] for r in rows if r.get("split") == "test" or any(
-        str(r["case_id"]).startswith(f) or (r.get("meta") or {}).get("base") == f for f in bd.TEST_FAMILIES)]
+
+    bad = [
+        r["id"]
+        for r in rows
+        if r.get("split") == "test"
+        or any(str(r["case_id"]).startswith(f) or (r.get("meta") or {}).get("base") == f for f in bd.TEST_FAMILIES)
+    ]
     if bad:
         raise SystemExit(f"agent SFT data must come from train rows only; got {len(bad)} others, e.g. {bad[:3]}")
 
 
-def build(rows: Sequence[Mapping[str, Any]], cases: Mapping[str, Any], n: int, seed: int = 0
-          ) -> Dict[str, Any]:
+def build(rows: Sequence[Mapping[str, Any]], cases: Mapping[str, Any], n: int, seed: int = 0) -> Dict[str, Any]:
     """{"records", "episodes", "report"}: the oracle's episodes on the rows and their records."""
     check_rows(rows)
     episodes = build_episodes(rows, cases, n, seed)
@@ -78,6 +90,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap.add_argument("--out", default="")
     args = ap.parse_args(argv)
     import build_dataset as bd
+
     rows: List[Dict[str, Any]] = []
     for f in args.rows or ["train.jsonl"]:
         path = f if os.path.dirname(f) else os.path.join(args.data, f)

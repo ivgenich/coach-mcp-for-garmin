@@ -66,7 +66,21 @@ from collections import OrderedDict, deque
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
-from typing import Any, Awaitable, Callable, Deque, Dict, FrozenSet, Iterable, Iterator, List, Optional, Sequence, Set, Tuple
+from typing import (
+    Any,
+    Awaitable,
+    Callable,
+    Deque,
+    Dict,
+    FrozenSet,
+    Iterable,
+    Iterator,
+    List,
+    Optional,
+    Sequence,
+    Set,
+    Tuple,
+)
 from urllib.parse import quote, urlsplit
 
 from mcp.server.auth.json_response import PydanticJSONResponse
@@ -108,16 +122,24 @@ CONSENT_MAX_FIELDS = 10
 CLIENT_NAME_MAX = 80
 LOG_VALUE_MAX = 120
 REPLAY_MAX_ENTRIES = 1024
-LOOPBACK_URL_HOSTS = frozenset({"127.0.0.1", "localhost", "[::1]"})   # as pydantic spells them
+LOOPBACK_URL_HOSTS = frozenset({"127.0.0.1", "localhost", "[::1]"})  # as pydantic spells them
 
-REDIRECT_HELP = ("allowed: the claude.ai or claude.com callback, ALLOWED_REDIRECT_URIS, "
-                 "or http://127.0.0.1|localhost|[::1] on any port")
+REDIRECT_HELP = (
+    "allowed: the claude.ai or claude.com callback, ALLOWED_REDIRECT_URIS, "
+    "or http://127.0.0.1|localhost|[::1] on any port"
+)
 REDIRECT_NO_LONGER_ALLOWED = "redirect_uri is registered but no longer allowed; " + REDIRECT_HELP
-CONSENT_CSP = secure_form.CONSENT_CSP   # no form-action: the approval redirects to the app's callback
+CONSENT_CSP = secure_form.CONSENT_CSP  # no form-action: the approval redirects to the app's callback
 SELFCHECK_PATHS = (
-    "/authorize", "/token", "/register", "/revoke",
-    "/.well-known/oauth-authorization-server", "/.well-known/oauth-protected-resource/mcp",
-    auth_config.MCP_PATH, auth_config.CONSENT_PATH, auth_config.ROOT_PRM_PATH,
+    "/authorize",
+    "/token",
+    "/register",
+    "/revoke",
+    "/.well-known/oauth-authorization-server",
+    "/.well-known/oauth-protected-resource/mcp",
+    auth_config.MCP_PATH,
+    auth_config.CONSENT_PATH,
+    auth_config.ROOT_PRM_PATH,
 )
 
 _S256_CHALLENGE = re.compile(r"[A-Za-z0-9_-]{43}")
@@ -160,8 +182,7 @@ def _is_loopback(url: AnyUrl) -> bool:
 def _loopback_key(url: AnyUrl) -> Tuple[Any, ...]:
     # Everything but the port. A registered "http://localhost" has an empty path
     # and a requested "http://localhost:5555" has "/": the same here.
-    return (url.scheme, (url.host or "").lower(), url.path or "/", url.query, url.fragment,
-            url.username, url.password)
+    return (url.scheme, (url.host or "").lower(), url.path or "/", url.query, url.fragment, url.username, url.password)
 
 
 def _normal(url: Any) -> Optional[str]:
@@ -195,7 +216,7 @@ def _shown_name(name: Any) -> str:
 
 def _cut(value: Any) -> str:
     text = repr(value)
-    return text if len(text) <= LOG_VALUE_MAX else text[:LOG_VALUE_MAX - 3] + "..."
+    return text if len(text) <= LOG_VALUE_MAX else text[: LOG_VALUE_MAX - 3] + "..."
 
 
 def _exact_redirects(config: AuthConfig) -> FrozenSet[str]:
@@ -206,8 +227,10 @@ def _exact_redirects(config: AuthConfig) -> FrozenSet[str]:
             allowed.add(str(AnyUrl(uri)))
         except ValidationError:
             # auth_config checked the shape; pydantic is stricter about hosts.
-            log.warning("sign-in: ALLOWED_REDIRECT_URIS entry %d is not a valid URL; ignored",
-                        n - len(auth_config.CLAUDE_CALLBACKS))
+            log.warning(
+                "sign-in: ALLOWED_REDIRECT_URIS entry %d is not a valid URL; ignored",
+                n - len(auth_config.CLAUDE_CALLBACKS),
+            )
     return frozenset(allowed)
 
 
@@ -288,8 +311,9 @@ class OwnerAuthProvider:
     """OAuthAuthorizationServerProvider for one owner (SDK/server/auth/provider.py:146;
     structural typing, no subclassing). Records live in AuthStore."""
 
-    def __init__(self, config: AuthConfig, store: AuthStore,
-                 writes_offered: Optional[Callable[[], bool]] = None) -> None:
+    def __init__(
+        self, config: AuthConfig, store: AuthStore, writes_offered: Optional[Callable[[], bool]] = None
+    ) -> None:
         self.config = config
         self.store = store
         # Whether the consent page offers plan:write: PLAN_WRITES as feature_config reads
@@ -333,7 +357,7 @@ class OwnerAuthProvider:
         except ValidationError:
             # Never let the error (it quotes the record, client secret included) reach a log.
             return None
-        client._redirect_allowed = self.redirect_allowed   # today's allowlist, not the one at registration
+        client._redirect_allowed = self.redirect_allowed  # today's allowlist, not the one at registration
         return client
 
     async def register_client(self, client_info: OAuthClientInformationFull) -> None:
@@ -341,34 +365,47 @@ class OwnerAuthProvider:
         if not uris or not all(self.redirect_allowed(u) for u in uris):
             raise RegistrationError("invalid_redirect_uri", REDIRECT_HELP)
         if not set(client_info.grant_types or []) <= set(auth_config.GRANT_TYPES):
-            raise RegistrationError("invalid_client_metadata",
-                                    "grant_types: only authorization_code and refresh_token")
+            raise RegistrationError("invalid_client_metadata", "grant_types: only authorization_code and refresh_token")
         try:
-            evicted = self.store.add_client(client_info.client_id, client_info.model_dump_json(),
-                                            max_clients=auth_config.MAX_CLIENTS,
-                                            evict_idle_days=auth_config.EVICT_IDLE_DAYS,
-                                            pending_ttl=auth_config.PENDING_TTL, bucket=REGISTRATION_BUCKET.get())
+            evicted = self.store.add_client(
+                client_info.client_id,
+                client_info.model_dump_json(),
+                max_clients=auth_config.MAX_CLIENTS,
+                evict_idle_days=auth_config.EVICT_IDLE_DAYS,
+                pending_ttl=auth_config.PENDING_TTL,
+                bucket=REGISTRATION_BUCKET.get(),
+            )
         except auth_store.ClientLimitError:
-            log.warning("dcr: registration refused: every registered client holds a sign-in used in the last %g days",
-                        auth_config.EVICT_IDLE_DAYS)
+            log.warning(
+                "dcr: registration refused: every registered client holds a sign-in used in the last %g days",
+                auth_config.EVICT_IDLE_DAYS,
+            )
             raise RegistrationError("invalid_client_metadata", "too many registered clients; try again later") from None
         for gone in evicted:
             for _ in gone["revoked_grants"]:
                 log.warning("token: grant revoked for client %s (%s)", gone["client_id"], auth_store.REASON_EVICTED)
             if gone["in_flight"]:
-                log.warning("dcr: evicted client %s, a sign-in in progress of the caller holding the most in the "
-                            "full client table", gone["client_id"])
+                log.warning(
+                    "dcr: evicted client %s, a sign-in in progress of the caller holding the most in the "
+                    "full client table",
+                    gone["client_id"],
+                )
             else:
                 log.info("dcr: evicted idle client %s", gone["client_id"])
         stored, _ = self.store.counts()
-        log.info("dcr: registered client %s (%s), auth method %s, %d clients stored", client_info.client_id,
-                 _shown_name(client_info.client_name), client_info.token_endpoint_auth_method, stored)
+        log.info(
+            "dcr: registered client %s (%s), auth method %s, %d clients stored",
+            client_info.client_id,
+            _shown_name(client_info.client_name),
+            client_info.token_endpoint_auth_method,
+            stored,
+        )
 
     # authorization
 
     def _bind_resource(self, requested: Optional[str]) -> str:
         if requested is None:
-            return self.config.resource_url   # clients SHOULD send it; bind to us anyway
+            return self.config.resource_url  # clients SHOULD send it; bind to us anyway
         canonical = _canonical(requested)
         if canonical is None or canonical != _canonical(self.config.resource_url):
             raise AuthorizeError("invalid_target", "unknown resource")
@@ -379,25 +416,34 @@ class OwnerAuthProvider:
         if not _S256_CHALLENGE.fullmatch(params.code_challenge or ""):
             raise AuthorizeError("invalid_request", "code_challenge must be a 43-character S256 value")
         scopes = " ".join(params.scopes or [])
-        if (params.state is not None and len(params.state) > auth_config.MAX_STATE_LEN) \
-                or len(scopes) > auth_config.MAX_SCOPE_LEN:
+        if (params.state is not None and len(params.state) > auth_config.MAX_STATE_LEN) or len(
+            scopes
+        ) > auth_config.MAX_SCOPE_LEN:
             raise AuthorizeError("invalid_request", "state or scope too long")
         pending = secrets.token_urlsafe(32)
         stored = self.store.add_pending(
-            pending_hash=hash_secret(pending), client_id=client.client_id, redirect_uri=str(params.redirect_uri),
-            redirect_uri_explicit=params.redirect_uri_provided_explicitly, state=params.state,
-            code_challenge=params.code_challenge, scopes=scopes, resource=resource,
-            ttl=auth_config.PENDING_TTL, max_pending=auth_config.MAX_PENDING,
-            max_per_client=auth_config.MAX_PENDING_PER_CLIENT)
-        if not stored:   # never delete another client's sign-in to make room
+            pending_hash=hash_secret(pending),
+            client_id=client.client_id,
+            redirect_uri=str(params.redirect_uri),
+            redirect_uri_explicit=params.redirect_uri_provided_explicitly,
+            state=params.state,
+            code_challenge=params.code_challenge,
+            scopes=scopes,
+            resource=resource,
+            ttl=auth_config.PENDING_TTL,
+            max_pending=auth_config.MAX_PENDING,
+            max_per_client=auth_config.MAX_PENDING_PER_CLIENT,
+        )
+        if not stored:  # never delete another client's sign-in to make room
             raise AuthorizeError("temporarily_unavailable", "too many sign-ins in progress; try again in a few minutes")
         log.info("authorize: client %s, redirect host %s", client.client_id, _host_of(str(params.redirect_uri)))
         return f"{self.config.consent_url}?req={pending}"
 
     # codes
 
-    async def load_authorization_code(self, client: OAuthClientInformationFull,
-                                      authorization_code: str) -> Optional[AuthorizationCode]:
+    async def load_authorization_code(
+        self, client: OAuthClientInformationFull, authorization_code: str
+    ) -> Optional[AuthorizationCode]:
         row = self.store.get_code(hash_secret(authorization_code))
         if row is None or row["client_id"] != client.client_id:
             return None
@@ -409,7 +455,7 @@ class OwnerAuthProvider:
         return AuthorizationCode(
             code=authorization_code,
             scopes=_split(row["scopes"]),
-            expires_at=row["expires_at"],   # the SDK checks expiry; exchange checks it again
+            expires_at=row["expires_at"],  # the SDK checks expiry; exchange checks it again
             client_id=row["client_id"],
             code_challenge=row["code_challenge"],
             redirect_uri=AnyUrl(row["redirect_uri"]),
@@ -418,24 +464,37 @@ class OwnerAuthProvider:
             subject=SUBJECT,
         )
 
-    async def exchange_authorization_code(self, client: OAuthClientInformationFull,
-                                          authorization_code: AuthorizationCode) -> OAuthToken:
+    async def exchange_authorization_code(
+        self, client: OAuthClientInformationFull, authorization_code: AuthorizationCode
+    ) -> OAuthToken:
         access, refresh = "at_" + secrets.token_urlsafe(32), "rt_" + secrets.token_urlsafe(32)
         result = self.store.exchange_code(
-            code_hash=hash_secret(authorization_code.code), client_id=client.client_id,
-            grant_id=secrets.token_hex(16), access_hash=hash_secret(access), refresh_hash=hash_secret(refresh),
-            access_ttl=auth_config.ACCESS_TTL, refresh_ttl=auth_config.REFRESH_TTL)
+            code_hash=hash_secret(authorization_code.code),
+            client_id=client.client_id,
+            grant_id=secrets.token_hex(16),
+            access_hash=hash_secret(access),
+            refresh_hash=hash_secret(refresh),
+            access_ttl=auth_config.ACCESS_TTL,
+            refresh_ttl=auth_config.REFRESH_TTL,
+        )
         if not result["ok"]:
-            if result["revoked"]:   # lost a race with another exchange of the same code
-                log.warning("token: grant revoked for client %s (%s)", result["revoked"][1],
-                            auth_store.REASON_CODE_REUSE)
+            if result["revoked"]:  # lost a race with another exchange of the same code
+                log.warning(
+                    "token: grant revoked for client %s (%s)", result["revoked"][1], auth_store.REASON_CODE_REUSE
+                )
             if result["reason"] == "expired":
                 raise TokenError("invalid_grant", "authorization code has expired")
             raise TokenError("invalid_grant", "authorization code already used")
-        log.info("token: code exchanged for client %s (auth method %s)", client.client_id,
-                 client.token_endpoint_auth_method)
-        return OAuthToken(access_token=access, token_type="Bearer", expires_in=auth_config.ACCESS_TTL,
-                          scope=result["scopes"] or None, refresh_token=refresh)
+        log.info(
+            "token: code exchanged for client %s (auth method %s)", client.client_id, client.token_endpoint_auth_method
+        )
+        return OAuthToken(
+            access_token=access,
+            token_type="Bearer",
+            expires_in=auth_config.ACCESS_TTL,
+            scope=result["scopes"] or None,
+            refresh_token=refresh,
+        )
 
     # refresh tokens: rotation with an idempotent replay window
 
@@ -468,7 +527,9 @@ class OwnerAuthProvider:
         while len(self._replay) > REPLAY_MAX_ENTRIES:
             self._replay.popitem(last=False)
 
-    async def load_refresh_token(self, client: OAuthClientInformationFull, refresh_token: str) -> Optional[RefreshToken]:
+    async def load_refresh_token(
+        self, client: OAuthClientInformationFull, refresh_token: str
+    ) -> Optional[RefreshToken]:
         token_hash = hash_secret(refresh_token)
         with self._lock:
             row = self.store.get_token(token_hash, "refresh")
@@ -480,11 +541,18 @@ class OwnerAuthProvider:
                 # A rotated-away refresh token came back: a copy exists somewhere.
                 self._revoke(row["grant_id"], auth_store.REASON_REFRESH_REUSE)
                 return None
-        return RefreshToken(token=refresh_token, client_id=row["client_id"], scopes=_split(row["scopes"]),
-                            expires_at=int(row["expires_at"]), resource=row["resource"], subject=SUBJECT)
+        return RefreshToken(
+            token=refresh_token,
+            client_id=row["client_id"],
+            scopes=_split(row["scopes"]),
+            expires_at=int(row["expires_at"]),
+            resource=row["resource"],
+            subject=SUBJECT,
+        )
 
-    async def exchange_refresh_token(self, client: OAuthClientInformationFull, refresh_token: RefreshToken,
-                                     scopes: List[str]) -> OAuthToken:
+    async def exchange_refresh_token(
+        self, client: OAuthClientInformationFull, refresh_token: RefreshToken, scopes: List[str]
+    ) -> OAuthToken:
         old_hash = hash_secret(refresh_token.token)
         access, refresh = "at_" + secrets.token_urlsafe(32), "rt_" + secrets.token_urlsafe(32)
         access_scopes = " ".join(scopes)
@@ -492,15 +560,26 @@ class OwnerAuthProvider:
         # with no await, so a concurrent duplicate sees an unused token or the entry.
         with self._lock:
             rotated = self.store.rotate_refresh(
-                old_hash=old_hash, client_id=client.client_id, access_hash=hash_secret(access),
-                refresh_hash=hash_secret(refresh), access_scopes=access_scopes,
-                access_ttl=auth_config.ACCESS_TTL, refresh_ttl=auth_config.REFRESH_TTL)
+                old_hash=old_hash,
+                client_id=client.client_id,
+                access_hash=hash_secret(access),
+                refresh_hash=hash_secret(refresh),
+                access_scopes=access_scopes,
+                access_ttl=auth_config.ACCESS_TTL,
+                refresh_ttl=auth_config.REFRESH_TTL,
+            )
             now = self.clock()
             if rotated is not None:
-                token = OAuthToken(access_token=access, token_type="Bearer", expires_in=auth_config.ACCESS_TTL,
-                                   scope=access_scopes or None, refresh_token=refresh)
-                self._replay_put(old_hash, _Replay(token, rotated["access_expires_at"], client.client_id, now,
-                                                   hash_secret(refresh)))
+                token = OAuthToken(
+                    access_token=access,
+                    token_type="Bearer",
+                    expires_in=auth_config.ACCESS_TTL,
+                    scope=access_scopes or None,
+                    refresh_token=refresh,
+                )
+                self._replay_put(
+                    old_hash, _Replay(token, rotated["access_expires_at"], client.client_id, now, hash_secret(refresh))
+                )
                 replay = None
             else:
                 replay = self._replay_for(old_hash, client.client_id)
@@ -512,8 +591,11 @@ class OwnerAuthProvider:
         if replay is None:
             log.info("token: refresh for client %s", client.client_id)
             return token
-        log.warning("token: refresh token reused within %ds; returned the same pair for client %s",
-                    int(now - replay.rotated_at), client.client_id)
+        log.warning(
+            "token: refresh token reused within %ds; returned the same pair for client %s",
+            int(now - replay.rotated_at),
+            client.client_id,
+        )
         remaining = max(int(replay.access_expires_at - now), 0)
         return replay.token.model_copy(update={"expires_in": remaining})
 
@@ -524,17 +606,29 @@ class OwnerAuthProvider:
         if static is not None and _same_secret(token, static):
             # The opt-in header bearer. Header only: the SDK's BearerAuthBackend
             # reads nothing but the Authorization header.
-            return AccessToken(token=token, client_id=STATIC_CLIENT_ID, scopes=[], expires_at=None,
-                               resource=self.config.resource_url, subject=SUBJECT)
+            return AccessToken(
+                token=token,
+                client_id=STATIC_CLIENT_ID,
+                scopes=[],
+                expires_at=None,
+                resource=self.config.resource_url,
+                subject=SUBJECT,
+            )
         row = self.store.get_token(hash_secret(token), "access")
         if row is None or row["revoked_at"] is not None or row["expires_at"] <= self.clock():
             return None
-        return AccessToken(token=token, client_id=row["client_id"], scopes=_split(row["scopes"]),
-                           expires_at=int(row["expires_at"]), resource=row["resource"] or None, subject=SUBJECT)
+        return AccessToken(
+            token=token,
+            client_id=row["client_id"],
+            scopes=_split(row["scopes"]),
+            expires_at=int(row["expires_at"]),
+            resource=row["resource"] or None,
+            subject=SUBJECT,
+        )
 
     async def revoke_token(self, token: Any) -> None:
         if getattr(token, "client_id", None) == STATIC_CLIENT_ID:
-            return   # the static bearer is rotated in Railway, not here
+            return  # the static bearer is rotated in Railway, not here
         static = self.config.static_bearer
         if static is not None and _same_secret(token.token, static):
             return
@@ -556,8 +650,9 @@ class OwnerAuth:
     provider: "OwnerAuthProvider"
 
 
-def build(config: AuthConfig, *, clock: Callable[[], float] = time.time,
-          writes_offered: Optional[Callable[[], bool]] = None) -> OwnerAuth:
+def build(
+    config: AuthConfig, *, clock: Callable[[], float] = time.time, writes_offered: Optional[Callable[[], bool]] = None
+) -> OwnerAuth:
     """Open the sign-in database and make the SDK settings and the provider.
     `clock` is for tests (a fake clock that starts at time.time()); so is `writes_offered`
     (default: PLAN_WRITES from the environment, read on every consent page)."""
@@ -568,16 +663,18 @@ def build(config: AuthConfig, *, clock: Callable[[], float] = time.time,
         settings = AuthSettings(
             issuer_url=config.public_url,
             resource_server_url=config.resource_url,
-            validate_token_resource=True,   # unset means False plus a warning (SDK/server/auth/settings.py)
+            validate_token_resource=True,  # unset means False plus a warning (SDK/server/auth/settings.py)
             client_registration_options=ClientRegistrationOptions(
-                enabled=True, valid_scopes=list(auth_config.VALID_SCOPES),
-                default_scopes=list(auth_config.VALID_SCOPES)),   # no client secret expiry (RG-3)
+                enabled=True, valid_scopes=list(auth_config.VALID_SCOPES), default_scopes=list(auth_config.VALID_SCOPES)
+            ),  # no client secret expiry (RG-3)
             revocation_options=RevocationOptions(enabled=True),
             required_scopes=None,
         )
         if str(settings.issuer_url) != config.public_url or str(settings.resource_server_url) != config.resource_url:
-            raise RuntimeError(f"owner_auth: the SDK spells PUBLIC_URL {config.public_url} as {settings.issuer_url}; "
-                               "set PUBLIC_URL to that spelling")
+            raise RuntimeError(
+                f"owner_auth: the SDK spells PUBLIC_URL {config.public_url} as {settings.issuer_url}; "
+                "set PUBLIC_URL to that spelling"
+            )
         provider = OwnerAuthProvider(config, store, writes_offered)
         clients, grants = store.counts()
         log.info("sign-in: database ready (%d clients, %d live grants)", clients, grants)
@@ -598,9 +695,14 @@ def register_routes(app: Any, auth: OwnerAuth) -> None:
 def asgi_middleware(auth: OwnerAuth) -> List[Tuple[type, Dict[str, Any]]]:
     """The ASGI middleware this sign-in needs, for mcp2_compat.set_asgi_middleware (first = outermost)."""
     return [
-        (RegistrationFilter, {"allowed_grants": auth_config.GRANT_TYPES,
-                              "valid_scopes": auth_config.VALID_SCOPES,
-                              "max_body": REGISTRATION_MAX_BODY}),
+        (
+            RegistrationFilter,
+            {
+                "allowed_grants": auth_config.GRANT_TYPES,
+                "valid_scopes": auth_config.VALID_SCOPES,
+                "max_body": REGISTRATION_MAX_BODY,
+            },
+        ),
         (OriginCheck, {"allowed": auth.config.allowed_origins, "enabled": auth.config.origin_check}),
         (IssuerParameter, {"issuer": auth.config.public_url, "consent_url": auth.config.consent_url}),
     ]
@@ -609,8 +711,9 @@ def asgi_middleware(auth: OwnerAuth) -> List[Tuple[type, Dict[str, Any]]]:
 def _root_resource_metadata(auth: OwnerAuth) -> Endpoint:
     # The AuthSettings URLs keep their exact spelling (no trailing slash), so
     # this JSON equals the SDK's document at .../oauth-protected-resource/mcp.
-    metadata = ProtectedResourceMetadata(resource=auth.settings.resource_server_url,
-                                         authorization_servers=[auth.settings.issuer_url])
+    metadata = ProtectedResourceMetadata(
+        resource=auth.settings.resource_server_url, authorization_servers=[auth.settings.issuer_url]
+    )
 
     async def root_resource_metadata(request: Request) -> Response:
         return PydanticJSONResponse(content=metadata, headers={"Cache-Control": "public, max-age=3600"})
@@ -622,7 +725,7 @@ def _root_resource_metadata(auth: OwnerAuth) -> Endpoint:
 
 # The page itself, its headers and the form reader are secure_form's, shared with the setup page.
 _REDIRECT_HEADERS = {"Cache-Control": "no-store", "Pragma": "no-cache", "Referrer-Policy": "no-referrer"}
-HSTS_VALUE = secure_form.HSTS_VALUE   # HSTS on the page where the owner secret is typed (see secure_form)
+HSTS_VALUE = secure_form.HSTS_VALUE  # HSTS on the page where the owner secret is typed (see secure_form)
 
 
 _WRITE_STYLE = (
@@ -637,8 +740,11 @@ def _page(title: str, body: str, status: int, extra_style: str = "") -> HTMLResp
 
 
 def _expired_page() -> HTMLResponse:
-    return _page("Sign-in link expired",
-                 "<p>This sign-in link expired or was already used. Start again from your Claude app.</p>", 400)
+    return _page(
+        "Sign-in link expired",
+        "<p>This sign-in link expired or was already used. Start again from your Claude app.</p>",
+        400,
+    )
 
 
 def _message_page(status: int, title: str, text: str) -> HTMLResponse:
@@ -669,8 +775,14 @@ def _client_name(store: AuthStore, client_id: str) -> Tuple[bool, Optional[str]]
     return True, name if isinstance(name, str) else None
 
 
-def _form_page(auth: OwnerAuth, pending_id: str, row: Dict[str, Any], client_name: Optional[str],
-               error: Optional[str] = None, status: int = 200) -> HTMLResponse:
+def _form_page(
+    auth: OwnerAuth,
+    pending_id: str,
+    row: Dict[str, Any],
+    client_name: Optional[str],
+    error: Optional[str] = None,
+    status: int = 200,
+) -> HTMLResponse:
     redirect_uri = row["redirect_uri"]
     target = _host_of(redirect_uri)
     try:
@@ -678,8 +790,10 @@ def _form_page(auth: OwnerAuth, pending_id: str, row: Dict[str, Any], client_nam
     except ValidationError:
         loopback = False
     if loopback:
-        where = (f'<p class="warn">This sign-in returns to a program on this computer (<b>{html.escape(target)}</b>), '
-                 "such as Claude Code. Approve only if you started it here just now.</p>")
+        where = (
+            f'<p class="warn">This sign-in returns to a program on this computer (<b>{html.escape(target)}</b>), '
+            "such as Claude Code. Approve only if you started it here just now.</p>"
+        )
     else:
         where = f"<p>After you approve, your browser goes back to <b>{html.escape(target)}</b>.</p>"
     name = _plain(client_name, CLIENT_NAME_MAX) if client_name and client_name.strip() else "an app with no name"
@@ -687,8 +801,7 @@ def _form_page(auth: OwnerAuth, pending_id: str, row: Dict[str, Any], client_nam
     alert = f'<p class="error" role="alert">{html.escape(error)}</p>' if error else ""
     writes = auth.provider.writes_offered()
     if writes:
-        access = ("This gives read-only access to your Garmin data on this server, unless you tick "
-                  "the box below.")
+        access = "This gives read-only access to your Garmin data on this server, unless you tick the box below."
         write_box = (
             "<fieldset>"
             f'<label class="check"><input type="checkbox" name="{WRITE_FIELD}" value="yes">'
@@ -762,8 +875,9 @@ async def _consent_post(auth: OwnerAuth, store: AuthStore, request: Request) -> 
     if not secure_form.form_media_ok(request):
         return _message_page(400, "Bad request", "Send the sign-in form from the page.")
     # 3. A browser marks a form posted from another site.
-    if not secure_form.fetch_site_ok(request.headers.get("sec-fetch-site"), None, auth.config.public_url,
-                                     allow_none=True, origin_fallback=False):
+    if not secure_form.fetch_site_ok(
+        request.headers.get("sec-fetch-site"), None, auth.config.public_url, allow_none=True, origin_fallback=False
+    ):
         return _message_page(403, "Refused", "A sign-in form posted from another site is refused.")
     # 4. Parse.
     try:
@@ -786,8 +900,11 @@ async def _consent_post(auth: OwnerAuth, store: AuthStore, request: Request) -> 
         if taken is None:
             return _expired_page()
         log.info("consent: denied for client %s", taken["client_id"])
-        return _redirect(construct_redirect_uri(taken["redirect_uri"], error="access_denied", state=taken["state"],
-                                                iss=auth.config.public_url))
+        return _redirect(
+            construct_redirect_uri(
+                taken["redirect_uri"], error="access_denied", state=taken["state"], iss=auth.config.public_url
+            )
+        )
     # 7. A scripted submit without the button still approves.
     if action is None and secret:
         action = "approve"
@@ -801,23 +918,35 @@ async def _consent_post(auth: OwnerAuth, store: AuthStore, request: Request) -> 
         failures, failed_row, deleted = counted
         log.warning("consent: wrong owner secret (%d of %d)", failures, auth_config.MAX_SECRET_FAILURES)
         if deleted:
-            return _redirect(construct_redirect_uri(failed_row["redirect_uri"], error="access_denied",
-                                                    state=failed_row["state"], iss=auth.config.public_url))
+            return _redirect(
+                construct_redirect_uri(
+                    failed_row["redirect_uri"],
+                    error="access_denied",
+                    state=failed_row["state"],
+                    iss=auth.config.public_url,
+                )
+            )
         _, name = _client_name(store, failed_row["client_id"])
         return _form_page(auth, pending_id, failed_row, name, error="Wrong secret.", status=403)
     # 9. Approved: take the request and mint the code in one transaction. plan:write only from
     #    the box, and only while the page offers it (PLAN_WRITES is read again here).
     write = first(WRITE_FIELD) == "yes" and auth.provider.writes_offered()
     code = "ac_" + secrets.token_urlsafe(32)
-    taken = store.approve_pending(pending_hash, code_hash=hash_secret(code), code_ttl=auth_config.CODE_TTL,
-                                  scopes=approved_scopes(row["scopes"], write), write_consent=write)
+    taken = store.approve_pending(
+        pending_hash,
+        code_hash=hash_secret(code),
+        code_ttl=auth_config.CODE_TTL,
+        scopes=approved_scopes(row["scopes"], write),
+        write_consent=write,
+    )
     if taken is None:
         return _expired_page()
     log.info("consent: approved for client %s%s", taken["client_id"], " with plan:write" if write else "")
     # The OAuth parameters come from the stored request, never from the form. iss (RFC 9207) is the
     # issuer exactly as the metadata names it: AuthSettings keeps PUBLIC_URL's spelling (build()).
-    return _redirect(construct_redirect_uri(taken["redirect_uri"], code=code, state=taken["state"],
-                                            iss=auth.config.public_url))
+    return _redirect(
+        construct_redirect_uri(taken["redirect_uri"], code=code, state=taken["state"], iss=auth.config.public_url)
+    )
 
 
 # --- /register body filter (ASGI) -------------------------------------------------------------
@@ -840,9 +969,14 @@ class RegistrationFilter:
     names the caller's address bucket (auth_http.eviction_key of client_ip).
     """
 
-    def __init__(self, app: Any, *, allowed_grants: Sequence[str] = auth_config.GRANT_TYPES,
-                 valid_scopes: Sequence[str] = auth_config.VALID_SCOPES,
-                 max_body: int = REGISTRATION_MAX_BODY) -> None:
+    def __init__(
+        self,
+        app: Any,
+        *,
+        allowed_grants: Sequence[str] = auth_config.GRANT_TYPES,
+        valid_scopes: Sequence[str] = auth_config.VALID_SCOPES,
+        max_body: int = REGISTRATION_MAX_BODY,
+    ) -> None:
         self.app = app
         self.allowed_grants = tuple(allowed_grants)
         self.valid_scopes = tuple(valid_scopes)
@@ -872,7 +1006,7 @@ class RegistrationFilter:
                 trailing = message
                 break
             body.extend(message.get("body", b""))
-            if len(body) > self.max_body:   # counted as streamed, not from Content-Length
+            if len(body) > self.max_body:  # counted as streamed, not from Content-Length
                 await _registration_too_large(send)
                 return
             if not message.get("more_body", False):
@@ -889,18 +1023,22 @@ class RegistrationFilter:
         if rewritten is not None:
             body = bytearray(rewritten)
             scope = dict(scope)
-            scope["headers"] = [(k, v) for k, v in scope.get("headers", [])
-                                if k.lower() not in (b"content-length", b"transfer-encoding")]
+            scope["headers"] = [
+                (k, v)
+                for k, v in scope.get("headers", [])
+                if k.lower() not in (b"content-length", b"transfer-encoding")
+            ]
             scope["headers"].append((b"content-length", str(len(body)).encode("ascii")))
         # Replay the body once, then pass receive() through so http.disconnect still arrives.
-        await self.app(scope, _replaying(receive, [{"type": "http.request", "body": bytes(body), "more_body": False}]),
-                       send)
+        await self.app(
+            scope, _replaying(receive, [{"type": "http.request", "body": bytes(body), "more_body": False}]), send
+        )
 
     def _rewrite(self, body: bytes) -> Optional[bytes]:
         """The narrowed body, or None to pass the original unchanged."""
         try:
             data = json.loads(body.decode("utf-8"))
-        except (ValueError, RecursionError):   # not UTF-8, not JSON, or nested too deep
+        except (ValueError, RecursionError):  # not UTF-8, not JSON, or nested too deep
             return None
         if not isinstance(data, dict):
             return None
@@ -911,13 +1049,13 @@ class RegistrationFilter:
         changed: List[str] = []
 
         if isinstance(asked_grants, list) and "authorization_code" in asked_grants:
-            grants = list(self.allowed_grants)   # exactly these two
+            grants = list(self.allowed_grants)  # exactly these two
             dropped += [f"grant {g}" for g in asked_grants if g not in grants]
             if asked_grants != grants:
                 data["grant_types"] = grants
                 if any(g not in asked_grants for g in grants):
                     changed.append("grant_types")
-        if asked_method == "client_secret_basic":   # the SDK needs client_id in the /token form
+        if asked_method == "client_secret_basic":  # the SDK needs client_id in the /token form
             data["token_endpoint_auth_method"] = "client_secret_post"
             changed.append("client_secret_basic->client_secret_post")
         if isinstance(asked_scope, str):
@@ -931,13 +1069,21 @@ class RegistrationFilter:
             if kept:
                 data["scope"] = " ".join(kept)
             else:
-                del data["scope"]   # the SDK then assigns the default scopes
+                del data["scope"]  # the SDK then assigns the default scopes
 
         uris = data.get("redirect_uris")
         hosts = [_origin_of(u) for u in uris[:10]] if isinstance(uris, list) else None
-        log.info("dcr: request client_name=%s auth_method=%s grant_types=%s scope=%s redirect_hosts=%s "
-                 "dropped=%s rewritten=%s", _cut(data.get("client_name")), _cut(asked_method), _cut(asked_grants),
-                 _cut(asked_scope), _cut(hosts), _cut(dropped), _cut(changed))
+        log.info(
+            "dcr: request client_name=%s auth_method=%s grant_types=%s scope=%s redirect_hosts=%s "
+            "dropped=%s rewritten=%s",
+            _cut(data.get("client_name")),
+            _cut(asked_method),
+            _cut(asked_grants),
+            _cut(asked_scope),
+            _cut(hosts),
+            _cut(dropped),
+            _cut(changed),
+        )
         try:
             return json.dumps(data, ensure_ascii=False).encode("utf-8")
         except (ValueError, TypeError, RecursionError):
@@ -979,11 +1125,17 @@ def _replaying(receive: Receive, messages: List[Message]) -> Receive:
 
 async def _registration_too_large(send: Send) -> None:
     body = b'{"error":"invalid_client_metadata","error_description":"registration request too large"}'
-    await send({"type": "http.response.start", "status": 413, "headers": [
-        (b"content-type", b"application/json"),
-        (b"content-length", str(len(body)).encode("ascii")),
-        (b"cache-control", b"no-store"),
-    ]})
+    await send(
+        {
+            "type": "http.response.start",
+            "status": 413,
+            "headers": [
+                (b"content-type", b"application/json"),
+                (b"content-length", str(len(body)).encode("ascii")),
+                (b"cache-control", b"no-store"),
+            ],
+        }
+    )
     await send({"type": "http.response.body", "body": body})
 
 
@@ -991,7 +1143,7 @@ async def _registration_too_large(send: Send) -> None:
 
 
 ORIGIN_REFUSED_BODY = b'{"error":"forbidden","error_description":"Origin not allowed"}'
-ORIGIN_LOG_MAX = 50   # distinct refused origins logged per process, so a flood cannot fill the log
+ORIGIN_LOG_MAX = 50  # distinct refused origins logged per process, so a flood cannot fill the log
 
 
 class OriginCheck:
@@ -1025,15 +1177,20 @@ class OriginCheck:
             await self.app(scope, receive, send)
             return
         if self.enabled:
-            refused = [raw for raw in origins
-                       if auth_config.normal_origin(raw.decode("latin-1")) not in self.allowed]
+            refused = [raw for raw in origins if auth_config.normal_origin(raw.decode("latin-1")) not in self.allowed]
             if refused:
                 self._log_refused(refused[0].decode("latin-1"))
-                await send({"type": "http.response.start", "status": 403, "headers": [
-                    (b"content-type", b"application/json"),
-                    (b"content-length", str(len(ORIGIN_REFUSED_BODY)).encode("ascii")),
-                    (b"cache-control", b"no-store"),
-                ]})
+                await send(
+                    {
+                        "type": "http.response.start",
+                        "status": 403,
+                        "headers": [
+                            (b"content-type", b"application/json"),
+                            (b"content-length", str(len(ORIGIN_REFUSED_BODY)).encode("ascii")),
+                            (b"cache-control", b"no-store"),
+                        ],
+                    }
+                )
                 await send({"type": "http.response.body", "body": ORIGIN_REFUSED_BODY})
                 return
         scope = dict(scope)
@@ -1088,8 +1245,10 @@ class IssuerParameter:
     def _authorize_sender(self, send: Send) -> Send:
         async def sender(message: Message) -> None:
             if message.get("type") == "http.response.start" and message.get("status") in (302, 303):
-                headers = [(name, self._with_iss(value) if name.lower() == b"location" else value)
-                           for name, value in message.get("headers", [])]
+                headers = [
+                    (name, self._with_iss(value) if name.lower() == b"location" else value)
+                    for name, value in message.get("headers", [])
+                ]
                 message = {**message, "headers": headers}
             await send(message)
 
@@ -1112,15 +1271,16 @@ class IssuerParameter:
             nonlocal start
             kind = message.get("type")
             if kind == "http.response.start" and message.get("status") == 200:
-                start = message   # held until the body is complete
+                start = message  # held until the body is complete
                 return
             if kind == "http.response.body" and start is not None:
                 body.extend(message.get("body", b""))
                 if message.get("more_body", False):
                     return
                 new_body = self._add_flag(bytes(body))
-                headers = [(name, value) for name, value in start.get("headers", [])
-                           if name.lower() != b"content-length"]
+                headers = [
+                    (name, value) for name, value in start.get("headers", []) if name.lower() != b"content-length"
+                ]
                 headers.append((b"content-length", str(len(new_body)).encode("ascii")))
                 await send({**start, "headers": headers})
                 await send({"type": "http.response.body", "body": new_body})
@@ -1175,13 +1335,18 @@ def _selfcheck() -> None:
         if not callable(getattr(OAuthClientInformationFull, name, None)):
             raise RuntimeError(f"owner_auth selfcheck: OAuthClientInformationFull has no {name}()")
     with tempfile.TemporaryDirectory(prefix="owner-auth-selfcheck-") as tmp, _quiet():
-        config = AuthConfig(public_url="https://selfcheck.invalid",
-                            owner_secret="selfcheck-" + secrets.token_urlsafe(24),
-                            db_path=os.path.join(tmp, "auth.sqlite"))
+        config = AuthConfig(
+            public_url="https://selfcheck.invalid",
+            owner_secret="selfcheck-" + secrets.token_urlsafe(24),
+            db_path=os.path.join(tmp, "auth.sqlite"),
+        )
         auth = build(config)
         try:
-            wanted = [name for name, value in vars(OAuthAuthorizationServerProvider).items()
-                      if not name.startswith("_") and callable(value)]
+            wanted = [
+                name
+                for name, value in vars(OAuthAuthorizationServerProvider).items()
+                if not name.startswith("_") and callable(value)
+            ]
             missing = [name for name in wanted if not inspect.iscoroutinefunction(getattr(auth.provider, name, None))]
             if missing:
                 raise RuntimeError(f"owner_auth selfcheck: the provider lacks {', '.join(missing)}")

@@ -84,7 +84,7 @@ class MergedWeek(RebuildCase):
         weeks, ctx = plan["_check"]["weeks"], plan["_check"]["ctx"]
         w = next(x for x in weeks if x.start == D(2027, 12, 27))
         new = next(s for s in w.sessions if s.date > self.today and s.role == "long")
-        new.date = self.today + dt.timedelta(days=1)   # the long run the day after today's MP session
+        new.date = self.today + dt.timedelta(days=1)  # the long run the day after today's MP session
         self.assertEqual(ctx.snapshot.today, self.today)
         inv, kept = pe.merged_invariants(plan)
         failed = {i["id"] for i in inv if not i["ok"]}
@@ -101,22 +101,35 @@ class MergedWeek(RebuildCase):
         self.assertIn("history_rule", [w["id"] for w in plan["warnings"]])
 
     def test_an_edit_of_a_kept_day_is_refused(self):
-        new = dataclasses.replace(self.new, overrides=(pe.Override("easy", key="20271228-run"),
-                                                       pe.Override("rest", date=self.today)))
+        new = dataclasses.replace(
+            self.new, overrides=(pe.Override("easy", key="20271228-run"), pe.Override("rest", date=self.today))
+        )
         plan = pt.build_rebuilt(new, self.snap, self.body)
         self.assertEqual([r["rule"] for r in plan["overrides"]["refused"]], ["past_day", "past_day"])
-        self.assertEqual(week(pe.plan_answer(plan), "2027-12-27")["sessions"][:3],
-                         week(self.body, "2027-12-27")["sessions"][:3])
+        self.assertEqual(
+            week(pe.plan_answer(plan), "2027-12-27")["sessions"][:3], week(self.body, "2027-12-27")["sessions"][:3]
+        )
 
 
 class PastDaysAreNoRunDays(RebuildCase):
     def test_rule_4_never_asks_for_an_easy_run_on_a_day_up_to_today(self):
         # a property example: built on a Monday (week 1 from Tuesday), rebuilt on Tuesday with Tuesday as the
         # long-run day; Wednesday is the only day left, so the week has no easy run, and that keeps rule 4
-        inputs = pe.PlanInputs(race_date=D(2027, 12, 6), run_days=(0, 2, 3), rest_days=(1, 4, 5, 6), long_run_day=0,
-                               quality_per_week=0, max_long_km=24.0)
-        snap = pe.Snapshot(today=D(2027, 11, 29), week_m=(8000.0,) * 8, week_runs=(4,) * 8,
-                           longest_run_8w_m=pe.Meters(5000.0), prediction_s=(("marathon", 13200), ("half", 6300)))
+        inputs = pe.PlanInputs(
+            race_date=D(2027, 12, 6),
+            run_days=(0, 2, 3),
+            rest_days=(1, 4, 5, 6),
+            long_run_day=0,
+            quality_per_week=0,
+            max_long_km=24.0,
+        )
+        snap = pe.Snapshot(
+            today=D(2027, 11, 29),
+            week_m=(8000.0,) * 8,
+            week_runs=(4,) * 8,
+            longest_run_8w_m=pe.Meters(5000.0),
+            prediction_s=(("marathon", 13200), ("half", 6300)),
+        )
         body = stored(pe.build_plan(inputs, snap, what_if_runs=False))
         new = dataclasses.replace(inputs, run_days=(0, 1, 2), rest_days=(3, 4, 5, 6), long_run_day=1)
         plan = pt.build_rebuilt(new, dataclasses.replace(snap, today=D(2027, 11, 30)), body)
@@ -152,16 +165,18 @@ class BRaceReference(RebuildCase):
         # plan_preview takes only B races after today: the stored plan's B race still counts
         for b_races in (inputs.b_races, ()):
             with self.subTest(b_races=b_races):
-                plan = pt.build_rebuilt(dataclasses.replace(inputs, b_races=b_races),
-                                        dataclasses.replace(snap, today=D(2028, 1, 29)), body)
+                plan = pt.build_rebuilt(
+                    dataclasses.replace(inputs, b_races=b_races), dataclasses.replace(snap, today=D(2028, 1, 29)), body
+                )
                 answer = self.assert_merged_ok(plan)
                 after = next(s for s in runs(answer) if s["role"] == "long" and s["date"] > "2028-01-28")
                 self.assertLessEqual(after["km"], round(0.75 * 18.3, 1))
                 self.assertEqual(after["km"], 13.7)
                 self.assertIn("up to 13.7 km", after["note"])
                 self.assertEqual([b["date"] for b in answer["b_races"]], ["2028-01-28"])
-                self.assertEqual(answer["inputs"]["b_races"], [{"date": b.date.isoformat(), "kind": b.kind}
-                                                               for b in b_races])
+                self.assertEqual(
+                    answer["inputs"]["b_races"], [{"date": b.date.isoformat(), "kind": b.kind} for b in b_races]
+                )
 
 
 class Volume(RebuildCase):
@@ -177,16 +192,19 @@ class Volume(RebuildCase):
         done[0] = 47.0
         self.week_m = tuple(pe.Meters(k * 1000.0) for k in ([45, 48, 40, 50, 46, 52, 44, 50] + done)[-8:])
         longest = max(w["long_km"] or 0 for w in self.body["weeks"] if w["start"] < "2027-12-27")
-        self.later = dataclasses.replace(self.snap, today=D(2027, 12, 28), week_m=self.week_m,
-                                         longest_run_8w_m=pe.Meters(longest * 1000.0))
+        self.later = dataclasses.replace(
+            self.snap, today=D(2027, 12, 28), week_m=self.week_m, longest_run_8w_m=pe.Meters(longest * 1000.0)
+        )
 
     def test_the_volume_goes_on_from_the_stored_weeks(self):
-        for body in (self.body, {k: v for k, v in self.body.items() if k != "basis"}):   # a pre-basis plan too
+        for body in (self.body, {k: v for k, v in self.body.items() if k != "basis"}):  # a pre-basis plan too
             with self.subTest(basis="basis" in body):
                 plan = pt.build_rebuilt(self.inputs, self.later, body)
                 answer = self.assert_merged_ok(plan)
-                self.assertEqual([(w["start"], w["target_km"], w["long_km"]) for w in answer["weeks"]],
-                                 [(w["start"], w["target_km"], w["long_km"]) for w in self.body["weeks"]])
+                self.assertEqual(
+                    [(w["start"], w["target_km"], w["long_km"]) for w in answer["weeks"]],
+                    [(w["start"], w["target_km"], w["long_km"]) for w in self.body["weeks"]],
+                )
                 self.assertEqual(answer["summary"], self.body["summary"])
 
     def test_the_peak_ceiling_never_counts_the_plans_own_weeks(self):
@@ -209,8 +227,9 @@ class SwapThenRebuild(RebuildCase):
         body = stored(pe.build_plan(inputs, snap, what_if_runs=False))
         monday = dataclasses.replace(snap, today=D(2028, 1, 17))
         tue, sun = D(2028, 1, 18), D(2028, 1, 23)
-        swapped = pt.build_rebuilt(dataclasses.replace(inputs, overrides=(pe.Override("swap", date=tue, date_b=sun),)),
-                                   monday, body)
+        swapped = pt.build_rebuilt(
+            dataclasses.replace(inputs, overrides=(pe.Override("swap", date=tue, date_b=sun),)), monday, body
+        )
         self.assertEqual(len(swapped["overrides"]["applied"]), 1, swapped["overrides"])
         body2 = stored(swapped)
         on_tue = next(s for s in runs(body2) if s["date"] == tue.isoformat())
@@ -233,8 +252,9 @@ class PlanTools(unittest.TestCase):
 
     def test_the_stored_born_day_wins(self):
         # built on a Sunday with no session on week 1's Monday (a blocked date): not a plan built that Monday
-        inputs = pe.PlanInputs(race_date=D(2028, 3, 19), blocked_dates=(D(2027, 11, 29),), run_days=(0, 1, 2, 3, 5, 6),
-                               rest_days=(4,))
+        inputs = pe.PlanInputs(
+            race_date=D(2028, 3, 19), blocked_dates=(D(2027, 11, 29),), run_days=(0, 1, 2, 3, 5, 6), rest_days=(4,)
+        )
         _i, snap = g("G1", today=D(2027, 11, 28))
         plan = pe.build_plan(inputs, snap, what_if_runs=False)
         body = stored(plan)
@@ -254,13 +274,26 @@ def moved_on(snap, body, today):
 def changed_weeks(a, b):
     """(start, target km before, after) of every week that differs in any way."""
     A, B = {w["start"]: w for w in a["weeks"]}, {w["start"]: w for w in b["weeks"]}
-    return [(k, (A.get(k) or {}).get("target_km"), (B.get(k) or {}).get("target_km"))
-            for k in sorted(set(A) | set(B)) if A.get(k) != B.get(k)]
+    return [
+        (k, (A.get(k) or {}).get("target_km"), (B.get(k) or {}).get("target_km"))
+        for k in sorted(set(A) | set(B))
+        if A.get(k) != B.get(k)
+    ]
 
 
 def review_cap(body, week_start, km, today):
-    patched, _accepted, _refused, applied = pr.apply_changes(body, [{"change_id": "c1", "kind": "repeat_volume", "edits": [
-        {"op": "cap_week", "week_start": week_start, "km": km}]}], today, None)
+    patched, _accepted, _refused, applied = pr.apply_changes(
+        body,
+        [
+            {
+                "change_id": "c1",
+                "kind": "repeat_volume",
+                "edits": [{"op": "cap_week", "week_start": week_start, "km": km}],
+            }
+        ],
+        today,
+        None,
+    )
     assert applied == ["c1"], applied
     return patched
 
@@ -284,7 +317,7 @@ class ReviewCut(RebuildCase):
         entry = self.patched["basis"]["weeks"][self.CAPPED]
         self.assertLessEqual(entry["base_m"], self.cut["planned_km"] * 1000.0 + 1)
         self.assertEqual((entry["cap_m"], entry["cap_from"]), (self.cap_km * 1000.0, "2027-12-26"))
-        self.assertNotIn("cap_m", self.body["basis"]["weeks"][self.CAPPED])   # the reviewed version is unchanged
+        self.assertNotIn("cap_m", self.body["basis"]["weeks"][self.CAPPED])  # the reviewed version is unchanged
 
     def test_the_week_after_the_cut_grows_from_it(self):
         today = D(2028, 1, 4)
@@ -294,7 +327,9 @@ class ReviewCut(RebuildCase):
         self.assertEqual(week(answer, self.CAPPED), self.cut)
         self.assertLessEqual(week(answer, "2028-01-03")["planned_km"], round(self.cut["planned_km"] * 1.08, 1) + 0.05)
         # the next rebuild goes on from the same chain (the basis this one stores keeps the cut base)
-        again = pt.build_rebuilt(self.inputs, dataclasses.replace(snap, today=today + dt.timedelta(days=1)), stored(plan))
+        again = pt.build_rebuilt(
+            self.inputs, dataclasses.replace(snap, today=today + dt.timedelta(days=1)), stored(plan)
+        )
         self.assertEqual(changed_weeks(answer, pe.plan_answer(again)), [])
 
     def test_a_rebuild_before_or_in_the_capped_week_keeps_the_cut(self):
@@ -304,19 +339,27 @@ class ReviewCut(RebuildCase):
                 answer = self.assert_merged_ok(plan)
                 self.assertEqual(week(answer, self.CAPPED)["sessions"], self.cut["sessions"])
                 # the weeks before it as stored; the ones after grow from it (rule 2), not from the km before the cut
-                self.assertEqual([w for w in answer["weeks"] if w["start"] <= self.CAPPED],
-                                 [w for w in self.patched["weeks"] if w["start"] <= self.CAPPED])
-                self.assertLessEqual(week(answer, "2028-01-03")["planned_km"],
-                                     round(self.cut["planned_km"] * 1.08, 1) + 0.05)
-                self.assertEqual(pe.plan_basis(plan)["weeks"][self.CAPPED]["cap_m"],
-                                 self.patched["basis"]["weeks"][self.CAPPED]["cap_m"])
+                self.assertEqual(
+                    [w for w in answer["weeks"] if w["start"] <= self.CAPPED],
+                    [w for w in self.patched["weeks"] if w["start"] <= self.CAPPED],
+                )
+                self.assertLessEqual(
+                    week(answer, "2028-01-03")["planned_km"], round(self.cut["planned_km"] * 1.08, 1) + 0.05
+                )
+                self.assertEqual(
+                    pe.plan_basis(plan)["weeks"][self.CAPPED]["cap_m"],
+                    self.patched["basis"]["weeks"][self.CAPPED]["cap_m"],
+                )
 
     def test_a_plan_stored_before_the_basis_counts_the_cut_too(self):
         old = {k: v for k, v in self.body.items() if k != "basis"}
         patched = review_cap(old, self.CAPPED, self.cut["planned_km"], D(2027, 12, 26))
         today = D(2028, 1, 4)
-        plan = pt.build_rebuilt(self.inputs, dataclasses.replace(self.snap, today=today,
-                                                                 week_m=moved_on(self.snap, patched, today)), patched)
+        plan = pt.build_rebuilt(
+            self.inputs,
+            dataclasses.replace(self.snap, today=today, week_m=moved_on(self.snap, patched, today)),
+            patched,
+        )
         answer = self.assert_merged_ok(plan)
         self.assertLessEqual(week(answer, "2028-01-03")["planned_km"], round(self.cut["planned_km"] * 1.08, 1) + 0.05)
 
@@ -333,16 +376,23 @@ class DistanceChange(RebuildCase):
                 body = stored(pe.build_plan(inputs, snap, what_if_runs=False))
                 today = snap.today + dt.timedelta(days=13)
                 b = body["basis"]
-                half = dataclasses.replace(inputs, race_distance="half", goal_time_s=None,
-                                           b_races=tuple(x for x in inputs.b_races if x.date > today))
+                half = dataclasses.replace(
+                    inputs,
+                    race_distance="half",
+                    goal_time_s=None,
+                    b_races=tuple(x for x in inputs.b_races if x.date > today),
+                )
                 plan = pt.build_rebuilt(half, dataclasses.replace(snap, today=today), body)
                 self.assert_merged_ok(plan)
                 ceiling = max(1.2 * b["biggest_m"], b["km0_m"] + 18000.0)
                 self.assertAlmostEqual(pe.plan_ceiling(plan["_check"]["ctx"])[0], ceiling)
                 self.assertLessEqual(plan["summary"]["peak_km"], pe.km(ceiling))
                 # back to the marathon: the plan's own marathon ceiling again
-                back = pt.build_rebuilt(dataclasses.replace(half, race_distance="marathon"),
-                                        dataclasses.replace(snap, today=today + dt.timedelta(days=1)), stored(plan))
+                back = pt.build_rebuilt(
+                    dataclasses.replace(half, race_distance="marathon"),
+                    dataclasses.replace(snap, today=today + dt.timedelta(days=1)),
+                    stored(plan),
+                )
                 self.assertAlmostEqual(pe.plan_ceiling(back["_check"]["ctx"])[0], b["ceiling_m"])
 
 
@@ -356,9 +406,15 @@ class OverrideOnRebuild(RebuildCase):
         inputs, snap0 = g("G4")
         snap = dataclasses.replace(snap0, today=snap0.today + dt.timedelta(days=3))
         body = stored(pe.build_plan(inputs, snap, what_if_runs=False))
-        new = dataclasses.replace(inputs, run_days=(0, 1, 2, 4, 6), rest_days=(3, 5), long_run_day=4,
-                                  quality_per_week=1, blocked_dates=(D(2028, 2, 14), D(2028, 2, 15), D(2028, 2, 20)),
-                                  overrides=(pe.Override("cap_week_km", week_start=D(2028, 2, 28), km=38.0),))
+        new = dataclasses.replace(
+            inputs,
+            run_days=(0, 1, 2, 4, 6),
+            rest_days=(3, 5),
+            long_run_day=4,
+            quality_per_week=1,
+            blocked_dates=(D(2028, 2, 14), D(2028, 2, 15), D(2028, 2, 20)),
+            overrides=(pe.Override("cap_week_km", week_start=D(2028, 2, 28), km=38.0),),
+        )
         plan = pt.build_rebuilt(new, dataclasses.replace(snap, today=D(2028, 2, 12)), body)
         self.assertIn("easy_share", [h["id"] for h in plan["invariants"]["history"]])
         self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
@@ -370,8 +426,13 @@ class OverrideOnRebuild(RebuildCase):
         # built) that takes week B's easy runs away adds "week B: no easy run" and is refused and undone
         inputs, snap = g("G1")
         first = pe.build_plan(inputs, snap, what_if_runs=False)
-        normal = [w.start for w in first["_check"]["weeks"] if w.kind == "normal"
-                  and any(s.role in ("easy", "strides") for s in w.sessions) and any(s.role == "long" for s in w.sessions)]
+        normal = [
+            w.start
+            for w in first["_check"]["weeks"]
+            if w.kind == "normal"
+            and any(s.role in ("easy", "strides") for s in w.sessions)
+            and any(s.role == "long" for s in w.sessions)
+        ]
         swap = pe.Override("swap", date=normal[0], date_b=normal[0] + dt.timedelta(days=1))
         plan = pe.build_plan(dataclasses.replace(inputs, overrides=(swap,)), snap, what_if_runs=False)
         weeks, ctx = plan["_check"]["weeks"], plan["_check"]["ctx"]
@@ -409,25 +470,38 @@ class PlanStoredBeforeTheBasis(RebuildCase):
         return inputs, snap, body
 
     def test_a_same_input_rebuild_plans_no_day_differently(self):
-        for name, today in (("G5", D(2027, 11, 29)), ("G1", D(2028, 1, 16)), ("G5", D(2027, 12, 27)),
-                            ("G4", D(2028, 1, 8)), ("G2", D(2027, 12, 19))):
+        for name, today in (
+            ("G5", D(2027, 11, 29)),
+            ("G1", D(2028, 1, 16)),
+            ("G5", D(2027, 12, 27)),
+            ("G4", D(2028, 1, 8)),
+            ("G2", D(2027, 12, 19)),
+        ):
             with self.subTest(name, today=today):
                 inputs, snap, body = self.old_body(name)
                 b_races = tuple(x for x in inputs.b_races if x.date > today)
-                plan = pt.build_rebuilt(dataclasses.replace(inputs, b_races=b_races),
-                                        dataclasses.replace(snap, today=today, week_m=moved_on(snap, body, today)), body)
+                plan = pt.build_rebuilt(
+                    dataclasses.replace(inputs, b_races=b_races),
+                    dataclasses.replace(snap, today=today, week_m=moved_on(snap, body, today)),
+                    body,
+                )
                 self.assertEqual(changed_weeks(body, pe.plan_answer(plan)), [])
 
     def test_the_first_rebuild_stores_the_basis(self):
         inputs, snap, body = self.old_body("G1")
         store = ps.MemoryPlanStore()
         fp = store.account_fp("12345")
-        pid, _v, _c = store.save_preview(fp, None, inputs.race_date, pe.RULES_VERSION, inputs.echo(), body,
-                                         body["content_hash"])
+        pid, _v, _c = store.save_preview(
+            fp, None, inputs.race_date, pe.RULES_VERSION, inputs.echo(), body, body["content_hash"]
+        )
         plan = pt.build_rebuilt(inputs, dataclasses.replace(snap, today=snap.today + dt.timedelta(days=1)), body)
         answer = dict(pe.plan_answer(plan), basis=pe.plan_basis(plan))
-        self.assertEqual(store.save_preview(fp, pid, inputs.race_date, pe.RULES_VERSION, inputs.echo(), answer,
-                                            answer["content_hash"]), (pid, 1, False))
+        self.assertEqual(
+            store.save_preview(
+                fp, pid, inputs.race_date, pe.RULES_VERSION, inputs.echo(), answer, answer["content_hash"]
+            ),
+            (pid, 1, False),
+        )
         self.assertEqual(store.get_plan(fp, pid)["version_row"]["body"]["basis"], answer["basis"])
 
 

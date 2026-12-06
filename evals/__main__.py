@@ -81,6 +81,7 @@ def _grading():
 
 # --- run ------------------------------------------------------------------------------
 
+
 def select(cases, ids: list[str] | None, smoke: bool, variants: list[str] | None, trials: int | None):
     """[(case, variants, trials)] for this run; unknown ids raise ValueError."""
     by_id = {c.id: c for c in cases}
@@ -122,8 +123,10 @@ def cmd_run(args, client_factory=None, harness=None) -> int:
         say(f"refused: unknown variant in {','.join(args.variants)}; known: {', '.join(runner.VARIANTS)}")
         return 2
     if not os.environ.get(KEY_ENV):
-        say(f"refused: a live run needs {KEY_ENV} in the environment (never as an argument). "
-            "Offline commands (grade, compare, list) need no key.")
+        say(
+            f"refused: a live run needs {KEY_ENV} in the environment (never as an argument). "
+            "Offline commands (grade, compare, list) need no key."
+        )
         return 2
     for problem in tracing.problems():
         say(f"refused: {problem}")
@@ -149,11 +152,18 @@ def cmd_run(args, client_factory=None, harness=None) -> int:
         say("eval traces: on (docs/tracing.md, Eval runs)")
     coach = runner.read_coach_prompt() if any("coach" in vs for _, vs, _ in plan) else None
     config = {
-        "run_id": run_id, "model": model, "judge_model": judge_model, "effort": args.effort,
-        "max_usd": args.max_usd, "smoke": args.smoke, "max_turns": runner.MAX_TURNS,
+        "run_id": run_id,
+        "model": model,
+        "judge_model": judge_model,
+        "effort": args.effort,
+        "max_usd": args.max_usd,
+        "smoke": args.smoke,
+        "max_turns": runner.MAX_TURNS,
         "started": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "plan": [{"case_id": c.id, "variants": vs, "trials": n} for c, vs, n in plan],
-        "sdk": _sdk_version(), "commit": os.environ.get("GITHUB_SHA", ""), "complete": False,
+        "sdk": _sdk_version(),
+        "commit": os.environ.get("GITHUB_SHA", ""),
+        "complete": False,
     }
     write_json(os.path.join(run_dir, "config.json"), config)
     total = sum(len(vs) * n for _, vs, n in plan)
@@ -163,12 +173,22 @@ def cmd_run(args, client_factory=None, harness=None) -> int:
     for case, vs, n in plan:
         for variant in vs:
             for trial in range(1, n + 1):
-                tr = runner.run_trial(client, case, variant, trial, model, effort=args.effort,
-                                      max_turns=getattr(case, "max_turns", None) or runner.MAX_TURNS,
-                                      harness=harness, coach_prompt=coach)
+                tr = runner.run_trial(
+                    client,
+                    case,
+                    variant,
+                    trial,
+                    model,
+                    effort=args.effort,
+                    max_turns=getattr(case, "max_turns", None) or runner.MAX_TURNS,
+                    harness=harness,
+                    coach_prompt=coach,
+                )
                 write_json(os.path.join(run_dir, "transcripts", transcript_name(case.id, variant, trial)), tr)
-                say(f"{case.id} {variant} t{trial}: {tr['stop_reason']}, {len(tr['tool_calls'])} tool calls, "
-                    f"${tr['cost_usd']:.4f}" + (f", error: {tr['error']}" if tr["error"] else ""))
+                say(
+                    f"{case.id} {variant} t{trial}: {tr['stop_reason']}, {len(tr['tool_calls'])} tool calls, "
+                    f"${tr['cost_usd']:.4f}" + (f", error: {tr['error']}" if tr["error"] else "")
+                )
                 if tr["stop_reason"] == "budget":
                     stopped = True
                     break
@@ -183,8 +203,9 @@ def cmd_run(args, client_factory=None, harness=None) -> int:
         cases = {c.id: c for c, _, _ in plan}
         needs_judge = any(getattr(getattr(c, "expect", None), "judge", None) for c in cases.values())
         try:
-            rows = grading.grade_run(run_dir, cases, client=client if needs_judge and not stopped else None,
-                                     judge_model=judge_model)
+            rows = grading.grade_run(
+                run_dir, cases, client=client if needs_judge and not stopped else None, judge_model=judge_model
+            )
         except cost_mod.BudgetExceeded as e:
             say(f"judge stopped: {e}; grading with code checks only")
             stopped = True
@@ -195,8 +216,12 @@ def cmd_run(args, client_factory=None, harness=None) -> int:
         grading.summarize(run_dir)
 
     tracing.shutdown()
-    config.update(complete=not stopped, spent_usd=round(budget.spent, 6), api_calls=budget.calls,
-                  finished=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
+    config.update(
+        complete=not stopped,
+        spent_usd=round(budget.spent, 6),
+        api_calls=budget.calls,
+        finished=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    )
     write_json(os.path.join(run_dir, "config.json"), config)
     say(f"spent ${budget.spent:.4f} in {budget.calls} API calls; results in {run_dir}")
     if stopped:
@@ -204,8 +229,10 @@ def cmd_run(args, client_factory=None, harness=None) -> int:
         return 3
     errored = [tr for _, tr in done if tr.get("error")]
     if errored:
-        say(f"{len(errored)} of {len(done)} trials ended in an error (see each transcript's error): "
-            "those measured nothing")
+        say(
+            f"{len(errored)} of {len(done)} trials ended in an error (see each transcript's error): "
+            "those measured nothing"
+        )
         return 1
     return 0
 
@@ -220,6 +247,7 @@ def _sdk_version() -> str:
 
 
 # --- offline commands ----------------------------------------------------------------
+
 
 def _old_grades(path: str) -> dict:
     """The rows of an existing grades.jsonl by transcript file name ({} when there is none)."""
@@ -282,7 +310,9 @@ def _grade_check(args) -> int:
             committed, graded = os.path.join(run_dir, name), os.path.join(copy, name)
             if not os.path.isfile(committed) or not os.path.isfile(graded):
                 if os.path.isfile(committed) != os.path.isfile(graded):
-                    differs.append(f"{name} is {'missing from the run' if os.path.isfile(graded) else 'no longer written'}")
+                    differs.append(
+                        f"{name} is {'missing from the run' if os.path.isfile(graded) else 'no longer written'}"
+                    )
                 continue
             with open(committed, "rb") as f:
                 old = f.read()
@@ -293,8 +323,10 @@ def _grade_check(args) -> int:
     for line in differs:
         say(f"{run_dir}: {line}")
     if differs:
-        say(f"{run_dir}: grading the transcripts again does not give the committed files; if a grader change "
-            "is meant, grade the run again in place (scripts/evals.sh grade <run_dir>) and commit the result")
+        say(
+            f"{run_dir}: grading the transcripts again does not give the committed files; if a grader change "
+            "is meant, grade the run again in place (scripts/evals.sh grade <run_dir>) and commit the result"
+        )
         return 1
     say(f"{run_dir}: {', '.join(CHECKED_FILES)} the same as committed")
     return 0
@@ -339,8 +371,11 @@ def cmd_grade(args) -> int:
         prev = old.get(row.get("transcript") or transcript_name(row["case_id"], row["variant"], row["trial"]))
         if not prev:
             continue
-        judged = [grading.Check(**{k: v for k, v in c.items() if k in check_fields})
-                  for c in prev.get("checks", []) if c.get("kind") == "judge"]
+        judged = [
+            grading.Check(**{k: v for k, v in c.items() if k in check_fields})
+            for c in prev.get("checks", [])
+            if c.get("kind") == "judge"
+        ]
         if judged:
             with open(os.path.join(tdir, row["transcript"]), encoding="utf-8") as f:
                 tr = json.load(f)
@@ -378,8 +413,10 @@ def cmd_label(args) -> int:
 
 def cmd_list(args) -> int:
     for c in load_cases(args.cases_dir):
-        say(f"{c.id:5} {c.group:16} {c.mode:4} {','.join(c.variants):18} {'smoke' if c.smoke else '     '} "
-            f"x{c.trials}  {c.title}")
+        say(
+            f"{c.id:5} {c.group:16} {c.mode:4} {','.join(c.variants):18} {'smoke' if c.smoke else '     '} "
+            f"x{c.trials}  {c.title}"
+        )
     return 0
 
 
@@ -396,10 +433,17 @@ def parser() -> argparse.ArgumentParser:
     r.add_argument("--cases", type=_csv, help="case ids, comma separated")
     r.add_argument("--variants", type=_csv, help="bare,instr,coach (default: each case's own)")
     r.add_argument("--model", default=runner.DEFAULT_MODEL)
-    r.add_argument("--judge-model", default=None,
-                   help=f"default {DEFAULT_JUDGE} ({ALT_JUDGE} when the model under test is {DEFAULT_JUDGE})")
-    r.add_argument("--trials", type=int, default=DEFAULT_TRIALS,
-                   help=f"trials per case and variant (default {DEFAULT_TRIALS}; 3 for a release baseline)")
+    r.add_argument(
+        "--judge-model",
+        default=None,
+        help=f"default {DEFAULT_JUDGE} ({ALT_JUDGE} when the model under test is {DEFAULT_JUDGE})",
+    )
+    r.add_argument(
+        "--trials",
+        type=int,
+        default=DEFAULT_TRIALS,
+        help=f"trials per case and variant (default {DEFAULT_TRIALS}; 3 for a release baseline)",
+    )
     r.add_argument("--max-usd", type=float, default=DEFAULT_MAX_USD, help="stop before the run costs more")
     r.add_argument("--effort", default=runner.DEFAULT_EFFORT, choices=["low", "medium", "high", "xhigh", "max"])
     r.add_argument("--run-id", default=None, help=argparse.SUPPRESS)
@@ -407,8 +451,11 @@ def parser() -> argparse.ArgumentParser:
     g = sub.add_parser("grade", help="grade a run's transcripts again, offline")
     g.add_argument("run_dir")
     g.add_argument("--out", default=None, help="copy the run here first and grade the copy")
-    g.add_argument("--check", action="store_true",
-                   help="grade a temporary copy and fail unless its grades.jsonl and summaries equal the run's own")
+    g.add_argument(
+        "--check",
+        action="store_true",
+        help="grade a temporary copy and fail unless its grades.jsonl and summaries equal the run's own",
+    )
     c = sub.add_parser("compare", help="cases that flipped between two graded runs")
     c.add_argument("base")
     c.add_argument("new")

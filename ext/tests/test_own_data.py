@@ -34,7 +34,7 @@ class Processes(unittest.TestCase):
         self.add(1, status(0))
         self.add(20, status(10001))
         self.add(21, status(10001, "Z (zombie)"))
-        self.add(22, "Name:\tx\nState:\tS\nUid:\t0\t10001\t0\t0\n")   # effective uid app
+        self.add(22, "Name:\tx\nState:\tS\nUid:\t0\t10001\t0\t0\n")  # effective uid app
         self.add(23, "garbage")
         os.makedirs(os.path.join(self.proc, "self"))
         self.assertEqual(sorted(own_data.user_pids(10001, self.proc)), [20, 22])
@@ -58,14 +58,17 @@ class Processes(unittest.TestCase):
         def sleep(s):
             t[0] += 1.0
 
-        self.assertFalse(own_data.stop_user(10001, self.proc, kill=lambda p, s: None, clock=lambda: t[0],
-                                            sleep=sleep, wait_s=3))
+        self.assertFalse(
+            own_data.stop_user(10001, self.proc, kill=lambda p, s: None, clock=lambda: t[0], sleep=sleep, wait_s=3)
+        )
 
     def test_main_does_not_walk_while_processes_are_left(self):
-        with mock.patch.object(own_data, "stop_user", return_value=False), \
-                mock.patch.object(own_data, "own_tree") as walk, \
-                mock.patch.object(own_data.pwd, "getpwnam", return_value=mock.Mock(pw_uid=10001, pw_gid=10001)), \
-                mock.patch("sys.stderr"):
+        with (
+            mock.patch.object(own_data, "stop_user", return_value=False),
+            mock.patch.object(own_data, "own_tree") as walk,
+            mock.patch.object(own_data.pwd, "getpwnam", return_value=mock.Mock(pw_uid=10001, pw_gid=10001)),
+            mock.patch("sys.stderr"),
+        ):
             self.assertEqual(own_data.main([]), 1)
         walk.assert_not_called()
 
@@ -105,13 +108,16 @@ class Tree(unittest.TestCase):
 
         def tracked_open(name, flags, *args, **kwargs):
             fd = real_open(name, flags, *args, **kwargs)
-            if flags & os.O_NOFOLLOW:            # _chown_file's opens (the walk's own have no O_NOFOLLOW)
+            if flags & os.O_NOFOLLOW:  # _chown_file's opens (the walk's own have no O_NOFOLLOW)
                 self.assertIsNotNone(kwargs.get("dir_fd"))
                 opened.append(name)
             return fd
 
-        with mock.patch.object(own_data.os, "fchown", fchown), mock.patch.object(own_data.os, "chown", chown), \
-                mock.patch.object(own_data.os, "open", tracked_open):
+        with (
+            mock.patch.object(own_data.os, "fchown", fchown),
+            mock.patch.object(own_data.os, "chown", chown),
+            mock.patch.object(own_data.os, "open", tracked_open),
+        ):
             result = own_data.own_tree(top or self.data, self.uid if uid is None else uid, 0)
         return result, opened
 
@@ -119,8 +125,8 @@ class Tree(unittest.TestCase):
         (changed, failed), opened = self.run_tree()
         self.assertEqual(failed, 0)
         names = sorted(n for kind, n in self.changed if kind == "name")
-        self.assertEqual(names, ["dirlink", "symlink"])           # the links themselves, never their targets
-        self.assertEqual(sorted(opened), ["auth.sqlite", "garmin_tokens.json"])   # "linked" has 2 hard links
+        self.assertEqual(names, ["dirlink", "symlink"])  # the links themselves, never their targets
+        self.assertEqual(sorted(opened), ["auth.sqlite", "garmin_tokens.json"])  # "linked" has 2 hard links
         fds = [n for kind, n in self.changed if kind == "fd"]
         # data/, tokens/, auth.sqlite, garmin_tokens.json; "linked" has a second hard link and is left alone
         self.assertEqual(len(fds), 4)

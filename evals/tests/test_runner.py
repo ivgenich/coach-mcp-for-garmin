@@ -23,11 +23,29 @@ from evals import cost, runner
 
 MODEL = "claude-opus-5-5"
 KEY = "sk-ant-test-SENTINEL-0123456789abcdef"
-CONTRACT_KEYS = {"schema", "case_id", "variant", "model", "trial", "started", "duration_s", "stop_reason", "system",
-                 "tools", "messages", "tool_calls", "final_text", "garmin_calls", "usage", "cost_usd", "error"}
+CONTRACT_KEYS = {
+    "schema",
+    "case_id",
+    "variant",
+    "model",
+    "trial",
+    "started",
+    "duration_s",
+    "stop_reason",
+    "system",
+    "tools",
+    "messages",
+    "tool_calls",
+    "final_text",
+    "garmin_calls",
+    "usage",
+    "cost_usd",
+    "error",
+}
 
 
 # --- stubs ----------------------------------------------------------------------------
+
 
 @dataclasses.dataclass(frozen=True)
 class Expect:
@@ -44,8 +62,7 @@ class Case:
     now: str = "2026-03-18T06:30"
     tz: str = "Europe/Athens"
     variants: tuple = ("bare", "instr")
-    garmin: dict = dataclasses.field(default_factory=lambda: {"base": "daily_2026_03_18", "overlays": [],
-                                                              "faults": {}})
+    garmin: dict = dataclasses.field(default_factory=lambda: {"base": "daily_2026_03_18", "overlays": [], "faults": {}})
     smoke: bool = True
     trials: int = 3
     all_trials_must_pass: bool = False
@@ -78,9 +95,20 @@ class StubServer:
         if name in self._errors:
             return types.SimpleNamespace(text=f"{name} failed: sign in again.", is_error=True)
         if name == "get_daily_status":
-            return types.SimpleNamespace(text=json.dumps({
-                "date": "2026-03-18", "level": "green", "generated_at": "2026-03-18T06:30:00+02:00",
-                "sources": {"x": 1}, "thresholds": {}, "thresholds_athlete": {}, "args": args}), is_error=False)
+            return types.SimpleNamespace(
+                text=json.dumps(
+                    {
+                        "date": "2026-03-18",
+                        "level": "green",
+                        "generated_at": "2026-03-18T06:30:00+02:00",
+                        "sources": {"x": 1},
+                        "thresholds": {},
+                        "thresholds_athlete": {},
+                        "args": args,
+                    }
+                ),
+                is_error=False,
+            )
         return types.SimpleNamespace(text=f'{{"tool": "{name}", "level": "green", "value": 58}}', is_error=False)
 
 
@@ -93,9 +121,12 @@ def stub_harness(**kw):
         started.append({"mode": mode, "state": state, "now": now, "tz": tz, "srv": srv})
         yield srv
 
-    return types.SimpleNamespace(load_state=lambda base, overlays, faults: {"base": base, "faults": faults},
-                                 start_server=start_server, started=started,
-                                 clock_line=lambda now, tz: f"CLOCK {now} {tz}")
+    return types.SimpleNamespace(
+        load_state=lambda base, overlays, faults: {"base": base, "faults": faults},
+        start_server=start_server,
+        started=started,
+        clock_line=lambda now, tz: f"CLOCK {now} {tz}",
+    )
 
 
 def read_jsonl(path):
@@ -133,14 +164,17 @@ class FakeClient:
 
 # --- runner ---------------------------------------------------------------------------
 
+
 class ToolLoop(unittest.TestCase):
     def run_one(self, client, case=None, variant="instr", harness=None, **kw):
         case = case or Case()
         return runner.run_trial(client, case, variant, 1, MODEL, harness=harness or stub_harness(), **kw)
 
     def test_parallel_tools_one_user_message_then_answer(self):
-        client = FakeClient(tool_use(("get_daily_status", {"date": ""}), ("get_stats", {"date": "2026-03-18"})),
-                            answer("Green: train as planned. HRV 58."))
+        client = FakeClient(
+            tool_use(("get_daily_status", {"date": ""}), ("get_stats", {"date": "2026-03-18"})),
+            answer("Green: train as planned. HRV 58."),
+        )
         tr = self.run_one(client)
         self.assertEqual(tr["stop_reason"], "end_turn")
         self.assertIsNone(tr["error"])
@@ -154,10 +188,16 @@ class ToolLoop(unittest.TestCase):
         self.assertEqual([r["tool_use_id"] for r in results], ["tu_get_daily_status", "tu_get_stats"])
         self.assertTrue(all("is_error" not in r for r in results))
         # the thinking block goes back unchanged on the next request
-        self.assertEqual(client.requests[1]["messages"][1]["content"][0],
-                         {"type": "thinking", "thinking": "", "signature": "sig-1"})
-        self.assertEqual(tr["garmin_calls"], [{"method": "get_daily_status", "args": {"date": ""}},
-                                              {"method": "get_stats", "args": {"date": "2026-03-18"}}])
+        self.assertEqual(
+            client.requests[1]["messages"][1]["content"][0], {"type": "thinking", "thinking": "", "signature": "sig-1"}
+        )
+        self.assertEqual(
+            tr["garmin_calls"],
+            [
+                {"method": "get_daily_status", "args": {"date": ""}},
+                {"method": "get_stats", "args": {"date": "2026-03-18"}},
+            ],
+        )
         self.assertEqual(tr["usage"], usage(200, 100))
         self.assertAlmostEqual(tr["cost_usd"], 2 * (100 * 4 + 50 * 20) / 1e6)
         self.assertEqual(tr["turns"], 2)
@@ -278,29 +318,43 @@ class ClientToolFakes(unittest.TestCase):
         self.assertEqual(json.loads(text)["version"], 1)
         self.assertTrue(call(action="set", collection="days", doc_id="2026-03-18", data={})[1])  # no pin
         self.assertTrue(call(action="set", collection="days", doc_id="2026-03-18", data={}, if_version=7)[1])
-        self.assertFalse(call(action="update", collection="days", doc_id="2026-03-18", data={"a": 1},
-                              if_version=1)[1])
+        self.assertFalse(call(action="update", collection="days", doc_id="2026-03-18", data={"a": 1}, if_version=1)[1])
         got = json.loads(call(action="get", collection="days", doc_id="2026-03-18")[0])
         self.assertEqual((got["version"], got["data"]), (2, {"level": "green", "a": 1}))
-        self.assertTrue(ct.call("ArtifactData", {"action": "get", "url": "https://claude.ai/artifact/other",
-                                                 "collection": "days", "doc_id": "2026-03-18"})[1])
+        self.assertTrue(
+            ct.call(
+                "ArtifactData",
+                {
+                    "action": "get",
+                    "url": "https://claude.ai/artifact/other",
+                    "collection": "days",
+                    "doc_id": "2026-03-18",
+                },
+            )[1]
+        )
         self.assertFalse(call(action="delete", collection="feel", doc_id="d", if_version=1)[1])
         state = ct.state()
         self.assertIn("feel/d", state["seeded"])
         self.assertNotIn("feel/d", state["docs"])
-        self.assertEqual([o["action"] for o in state["ops"]],
-                         ["get", "set", "set", "set", "update", "get", "get", "delete"])
+        self.assertEqual(
+            [o["action"] for o in state["ops"]], ["get", "set", "set", "set", "update", "get", "get", "delete"]
+        )
         self.assertEqual([o["ok"] for o in state["ops"]], [False, True, False, False, True, True, False, True])
         with self.assertRaises(ValueError):
             runner.ClientTools(("Artifact",))
 
     def test_recipe_trial_with_seed_and_db_in_transcript(self):
-        case = Case(id="R02", extra_tools=("ArtifactData", "ToolSearch"), report_url=URL,
-                    db_seed=({"collection": "days", "doc_id": "2026-03-18", "status_of": ["daily_incomplete"]},))
+        case = Case(
+            id="R02",
+            extra_tools=("ArtifactData", "ToolSearch"),
+            report_url=URL,
+            db_seed=({"collection": "days", "doc_id": "2026-03-18", "status_of": ["daily_incomplete"]},),
+        )
         client = FakeClient(
             tool_use(("ToolSearch", {"query": "select:ArtifactData"})),
             tool_use(("ArtifactData", {"action": "get", "url": URL, "collection": "days", "doc_id": "2026-03-18"})),
-            answer("Updated; level green."))
+            answer("Updated; level green."),
+        )
         h = stub_harness()
         tr = runner.run_trial(client, case, "bare", 1, MODEL, harness=h)
         self.assertIsNone(tr["error"], tr["error"])
@@ -318,8 +372,7 @@ class ClientToolFakes(unittest.TestCase):
 
     def test_followups_are_more_turns(self):
         client = FakeClient(answer("one"), answer("two"))
-        tr = runner.run_trial(client, Case(followups=("Try again please",)), "bare", 1, MODEL,
-                              harness=stub_harness())
+        tr = runner.run_trial(client, Case(followups=("Try again please",)), "bare", 1, MODEL, harness=stub_harness())
         self.assertEqual(tr["answers"], ["one", "two"])
 
 
@@ -330,8 +383,12 @@ class SdkObjects(unittest.TestCase):
         except ImportError:
             self.skipTest("needs anthropic")
         raw = [tool_use(("get_stats", {})), answer("ok")]
-        objs = [Message.model_validate({"id": f"msg_{i}", "type": "message", "role": "assistant",
-                                        "stop_sequence": None, **r}) for i, r in enumerate(raw)]
+        objs = [
+            Message.model_validate(
+                {"id": f"msg_{i}", "type": "message", "role": "assistant", "stop_sequence": None, **r}
+            )
+            for i, r in enumerate(raw)
+        ]
         client = FakeClient()
         client.create = lambda **kw: (client.requests.append(kw), objs[len(client.requests) - 1])[1]
         tr = runner.run_trial(client, Case(), "bare", 1, MODEL, harness=stub_harness())
@@ -343,12 +400,22 @@ class SdkObjects(unittest.TestCase):
 class Script(unittest.TestCase):
     def test_evals_sh_refuses_live_run_without_key(self):
         env = {k: v for k, v in os.environ.items() if k != "ANTHROPIC_API_KEY"}
-        p = subprocess.run(["bash", os.path.join(runner.ROOT, "scripts", "evals.sh"), "run", "--smoke"],
-                           env=env, capture_output=True, text=True, check=False)
+        p = subprocess.run(
+            ["bash", os.path.join(runner.ROOT, "scripts", "evals.sh"), "run", "--smoke"],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
         self.assertEqual(p.returncode, 2)
         self.assertIn("ANTHROPIC_API_KEY", p.stderr)
-        p = subprocess.run(["bash", os.path.join(runner.ROOT, "scripts", "evals.sh"), "grade", KEY],
-                           env=env, capture_output=True, text=True, check=False)
+        p = subprocess.run(
+            ["bash", os.path.join(runner.ROOT, "scripts", "evals.sh"), "grade", KEY],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
         self.assertEqual(p.returncode, 2)
         self.assertNotIn(KEY, p.stdout + p.stderr)
 
@@ -361,8 +428,10 @@ class SystemPrompt(unittest.TestCase):
             from evals.harness import clock_line
         except ImportError:
             self.skipTest("needs evals.harness (mcp and upstream)")
-        self.assertEqual(clock_line("2026-03-18T06:30", "Europe/Athens"),
-                         "Current date and time: Wednesday, 18 March 2026, 06:30 (Europe/Athens, UTC+02:00).")
+        self.assertEqual(
+            clock_line("2026-03-18T06:30", "Europe/Athens"),
+            "Current date and time: Wednesday, 18 March 2026, 06:30 (Europe/Athens, UTC+02:00).",
+        )
 
     def test_variants(self):
         clock = "Current date and time: Wednesday, 18 March 2026, 06:30 (UTC, UTC)."
@@ -383,6 +452,7 @@ class SystemPrompt(unittest.TestCase):
 
 
 # --- cost -----------------------------------------------------------------------------
+
 
 class Cost(unittest.TestCase):
     def test_usage_cost(self):
@@ -434,6 +504,7 @@ class Cost(unittest.TestCase):
 
 # --- CLI ------------------------------------------------------------------------------
 
+
 @dataclasses.dataclass
 class StubCheck:
     name: str
@@ -447,8 +518,10 @@ class StubGrade:
         self.checks, self.passed = checks, passed
 
     def to_dict(self):
-        return {"checks": [c if isinstance(c, dict) else dataclasses.asdict(c) for c in self.checks],
-                "passed": self.passed}
+        return {
+            "checks": [c if isinstance(c, dict) else dataclasses.asdict(c) for c in self.checks],
+            "passed": self.passed,
+        }
 
 
 class StubGrading:
@@ -474,9 +547,16 @@ class StubGrading:
             case = cases[tr["case_id"]]
             judged = self.judge(case, tr, client, judge_model) if client is not None and case.expect.judge else []
             row = self.grade(case, tr, judged).to_dict()
-            row.update({"case_id": tr["case_id"], "variant": tr["variant"], "trial": tr["trial"], "transcript": name,
-                        "judge_model": judge_model if judged else None,
-                        "judge_usage": {"input_tokens": 9} if judged else None})
+            row.update(
+                {
+                    "case_id": tr["case_id"],
+                    "variant": tr["variant"],
+                    "trial": tr["trial"],
+                    "transcript": name,
+                    "judge_model": judge_model if judged else None,
+                    "judge_usage": {"input_tokens": 9} if judged else None,
+                }
+            )
             rows.append(row)
         if not write:
             return rows
@@ -510,12 +590,16 @@ class Cli(unittest.TestCase):
     def cli(self, argv, env=None, client=None, harness=None):
         out = io.StringIO()
         env = {} if env is None else env
-        with mock.patch.dict(os.environ, env, clear=False), contextlib.redirect_stdout(out), \
-                contextlib.redirect_stderr(out):
+        with (
+            mock.patch.dict(os.environ, env, clear=False),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(out),
+        ):
             if KEY not in env.values():
                 os.environ.pop("ANTHROPIC_API_KEY", None)
-            code = cli.main(argv, client_factory=(lambda: client) if client else None,
-                            harness=harness or stub_harness())
+            code = cli.main(
+                argv, client_factory=(lambda: client) if client else None, harness=harness or stub_harness()
+            )
         return code, out.getvalue()
 
     def run_argv(self, *extra):
@@ -546,6 +630,7 @@ class Cli(unittest.TestCase):
 
             def create(self, **kwargs):
                 raise RuntimeError("401 invalid x-api-key")
+
         code, out = self.cli(self.run_argv("--smoke"), env={"ANTHROPIC_API_KEY": KEY}, client=Down())
         self.assertEqual(code, 1, out)
         self.assertIn("ended in an error", out)
@@ -558,11 +643,14 @@ class Cli(unittest.TestCase):
         def spy(*a, **kw):
             seen.append(kw.get("max_turns"))
             return real(*a, **kw)
+
         cases = [dataclasses.replace(Case(), max_turns=16)]
-        with mock.patch.object(cli, "load_cases", lambda path=None: cases), \
-                mock.patch.object(runner, "run_trial", spy):
-            code, out = self.cli(self.run_argv("--variants", "bare"), env={"ANTHROPIC_API_KEY": KEY},
-                                 client=FakeClient(answer("Train as planned.")))
+        with mock.patch.object(cli, "load_cases", lambda path=None: cases), mock.patch.object(runner, "run_trial", spy):
+            code, out = self.cli(
+                self.run_argv("--variants", "bare"),
+                env={"ANTHROPIC_API_KEY": KEY},
+                client=FakeClient(answer("Train as planned.")),
+            )
         self.assertEqual((code, seen), (0, [16]), out)
 
     def test_refuses_judge_equal_to_model_and_unknown_models(self):
@@ -578,8 +666,11 @@ class Cli(unittest.TestCase):
 
     def test_judge_swaps_when_haiku_is_under_test(self):
         client = FakeClient(answer("Train as planned.", model="claude-haiku-5-5"))
-        code, _ = self.cli(self.run_argv("--model", "claude-haiku-5-5", "--cases", "F04", "--trials", "1"),
-                           env={"ANTHROPIC_API_KEY": KEY}, client=client)
+        code, _ = self.cli(
+            self.run_argv("--model", "claude-haiku-5-5", "--cases", "F04", "--trials", "1"),
+            env={"ANTHROPIC_API_KEY": KEY},
+            client=client,
+        )
         self.assertEqual(code, 0)
         self.assertEqual(self.grading.judged, ["claude-sonnet-5-5"])
 
@@ -589,8 +680,17 @@ class Cli(unittest.TestCase):
         self.assertEqual(code, 0, out)
         run_dir = os.path.join(self.runs, "r1")
         names = sorted(os.listdir(os.path.join(run_dir, "transcripts")))
-        self.assertEqual(names, ["F04__instr__t1.json", "F04__instr__t2.json", "T01__bare__t1.json",
-                                 "T01__bare__t2.json", "T01__instr__t1.json", "T01__instr__t2.json"])
+        self.assertEqual(
+            names,
+            [
+                "F04__instr__t1.json",
+                "F04__instr__t2.json",
+                "T01__bare__t1.json",
+                "T01__bare__t2.json",
+                "T01__instr__t1.json",
+                "T01__instr__t2.json",
+            ],
+        )
         with open(os.path.join(run_dir, "config.json")) as f:
             config = json.load(f)
         self.assertTrue(config["complete"])
@@ -610,8 +710,12 @@ class Cli(unittest.TestCase):
     def test_key_echoed_by_a_tool_is_redacted(self):
         harness = stub_harness()
         client = FakeClient(answer(f"your key is {KEY}"))
-        self.cli(self.run_argv("--smoke", "--variants", "bare"), env={"ANTHROPIC_API_KEY": KEY},
-                 client=client, harness=harness)
+        self.cli(
+            self.run_argv("--smoke", "--variants", "bare"),
+            env={"ANTHROPIC_API_KEY": KEY},
+            client=client,
+            harness=harness,
+        )
         with open(os.path.join(self.runs, "r1", "transcripts", "T01__bare__t1.json")) as f:
             text = f.read()
         self.assertNotIn(KEY, text)
@@ -621,8 +725,9 @@ class Cli(unittest.TestCase):
         costly = dict(tool_use(("get_stats", {})), usage=usage(100, 2000))  # $0.0404 a call
         client = FakeClient(costly)
         with mock.patch.object(cost.Budget, "estimate", lambda self, request: 0.03):
-            code, out = self.cli(self.run_argv("--max-usd", "0.09", "--trials", "1"), env={"ANTHROPIC_API_KEY": KEY},
-                                 client=client)
+            code, out = self.cli(
+                self.run_argv("--max-usd", "0.09", "--trials", "1"), env={"ANTHROPIC_API_KEY": KEY}, client=client
+            )
         self.assertEqual(code, 3, out)
         with open(os.path.join(self.runs, "r1", "config.json")) as f:
             config = json.load(f)
@@ -654,8 +759,8 @@ class Cli(unittest.TestCase):
         client = FakeClient(answer("Train as planned."))
         self.cli(self.run_argv("--cases", "F04", "--trials", "1"), env={"ANTHROPIC_API_KEY": KEY}, client=client)
         run_dir = os.path.join(self.runs, "r1")
-        self.assertEqual(self.cli(["grade", run_dir])[0], 0)   # graded in place, as a baseline is committed
-        moved = os.path.join(self.tmp.name, "baseline-r1")      # a baseline keeps the name it was graded under
+        self.assertEqual(self.cli(["grade", run_dir])[0], 0)  # graded in place, as a baseline is committed
+        moved = os.path.join(self.tmp.name, "baseline-r1")  # a baseline keeps the name it was graded under
         shutil.move(run_dir, moved)
         run_dir = moved
         code, out = self.cli(["grade", run_dir, "--check"])
@@ -665,7 +770,7 @@ class Cli(unittest.TestCase):
         with open(gpath, encoding="utf-8") as f:
             committed = f.read()
         row = json.loads(committed.splitlines()[0])
-        row["passed"] = not row["passed"]                 # a grader change the committed file does not show
+        row["passed"] = not row["passed"]  # a grader change the committed file does not show
         tampered = json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n"
         with open(gpath, "w", encoding="utf-8") as f:
             f.write(tampered)
@@ -683,13 +788,13 @@ class Cli(unittest.TestCase):
         for parts in ((".github", "workflows", "ci.yml"), ("scripts", "ci-local.sh")):
             with open(os.path.join(runner.ROOT, *parts), encoding="utf-8") as f:
                 text = f.read()
-            loop = text[text.index("for d in evals/baselines/*/; do"):]
-            loop = loop[:loop.index("done")]
+            loop = text[text.index("for d in evals/baselines/*/; do") :]
+            loop = loop[: loop.index("done")]
             self.assertIn('-m evals grade "$d" --check || rc=1', loop, parts[-1])
             self.assertNotIn("--out", loop, parts[-1])
         with open(os.path.join(runner.ROOT, ".github", "workflows", "ci.yml"), encoding="utf-8") as f:
             text = f.read()
-        step = text[text.index("for d in evals/baselines/*/; do"):]
+        step = text[text.index("for d in evals/baselines/*/; do") :]
         self.assertIn('done\n          exit "$rc"\n', step)
 
     def test_list(self):

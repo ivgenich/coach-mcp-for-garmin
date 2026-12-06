@@ -22,14 +22,22 @@ ACTIVITIES_PATH = "/activitylist-service/activities/search/activities"
 
 class GarminConnectTooManyRequestsError(Exception):
     """Same name and module as garminconnect's (the tool-error table reads the module)."""
+
     __module__ = "garminconnect.exceptions"
 
 
 def _status(acute, chronic):
     """A training-status answer as Garmin gives it (one primary device)."""
-    return {"mostRecentTrainingStatus": {"latestTrainingStatusData": {"1": {
-        "primaryTrainingDevice": True,
-        "acuteTrainingLoadDTO": {"dailyTrainingLoadAcute": acute, "dailyTrainingLoadChronic": chronic}}}}}
+    return {
+        "mostRecentTrainingStatus": {
+            "latestTrainingStatusData": {
+                "1": {
+                    "primaryTrainingDevice": True,
+                    "acuteTrainingLoadDTO": {"dailyTrainingLoadAcute": acute, "dailyTrainingLoadChronic": chronic},
+                }
+            }
+        }
+    }
 
 
 def _course_payload(km_total=42.2, climb=(10.0, 12.0, 60.0)):
@@ -49,14 +57,32 @@ def default_data():
     for week in range(8):
         for i, km in enumerate((8, 10, 8, 14)):
             day = first + dt.timedelta(days=7 * week + 2 * i)
-            runs.append({"activityType": {"typeKey": "running"}, "distance": km * 1000.0,
-                         "duration": km * 300.0, "activityTrainingLoad": km * 8.0,
-                         "startTimeLocal": f"{day.isoformat()} 07:00:00", "activityName": "IGNORE ME"})
-    runs.append({"activityType": {"typeKey": "trail_running"}, "distance": 19600.0,
-                 "startTimeLocal": f"{(first + dt.timedelta(days=48)).isoformat()} 07:00:00"})
-    runs.append({"activityType": {"typeKey": "cycling"}, "distance": 90000.0, "duration": 10800.0,
-                 "activityTrainingLoad": 180.0,
-                 "startTimeLocal": f"{(first + dt.timedelta(days=20)).isoformat()} 07:00:00"})
+            runs.append(
+                {
+                    "activityType": {"typeKey": "running"},
+                    "distance": km * 1000.0,
+                    "duration": km * 300.0,
+                    "activityTrainingLoad": km * 8.0,
+                    "startTimeLocal": f"{day.isoformat()} 07:00:00",
+                    "activityName": "IGNORE ME",
+                }
+            )
+    runs.append(
+        {
+            "activityType": {"typeKey": "trail_running"},
+            "distance": 19600.0,
+            "startTimeLocal": f"{(first + dt.timedelta(days=48)).isoformat()} 07:00:00",
+        }
+    )
+    runs.append(
+        {
+            "activityType": {"typeKey": "cycling"},
+            "distance": 90000.0,
+            "duration": 10800.0,
+            "activityTrainingLoad": 180.0,
+            "startTimeLocal": f"{(first + dt.timedelta(days=20)).isoformat()} 07:00:00",
+        }
+    )
     return {
         f"stats:{TODAY.isoformat()}": {"userProfileId": 123456},
         "activities": runs,
@@ -68,12 +94,26 @@ def default_data():
         f"training_status:{(TODAY - dt.timedelta(days=14)).isoformat()}": _status(330, 360),
         f"training_status:{(TODAY - dt.timedelta(days=28)).isoformat()}": _status(300, 360),
         "course:4242": _course_payload(),
-        "schedule": {"data": {"workoutScheduleSummariesScalar": [
-            {"scheduleDate": "2027-12-15", "workoutName": "VO2 intervals", "workoutType": "running",
-             "estimatedDurationInSecs": 3600, "isRestDay": False},
-            {"scheduleDate": "2027-12-18", "workoutName": "Coach Long run", "workoutType": "running",
-             "estimatedDistanceInMeters": 20000, "workoutId": 8801},
-        ]}},
+        "schedule": {
+            "data": {
+                "workoutScheduleSummariesScalar": [
+                    {
+                        "scheduleDate": "2027-12-15",
+                        "workoutName": "VO2 intervals",
+                        "workoutType": "running",
+                        "estimatedDurationInSecs": 3600,
+                        "isRestDay": False,
+                    },
+                    {
+                        "scheduleDate": "2027-12-18",
+                        "workoutName": "Coach Long run",
+                        "workoutType": "running",
+                        "estimatedDistanceInMeters": 20000,
+                        "workoutId": 8801,
+                    },
+                ]
+            }
+        },
     }
 
 
@@ -100,7 +140,7 @@ class FakeClient:
     def connectapi(self, path, params=None):
         if path.startswith("/course-service/course/"):
             return self._serve("course:" + path.rsplit("/", 1)[1], {})
-        if path == pt.HR_ZONES_PATH:   # v4: a bike plan's cycling heart-rate zones
+        if path == pt.HR_ZONES_PATH:  # v4: a bike plan's cycling heart-rate zones
             return self._serve("hr_zones", [])
         assert path == ACTIVITIES_PATH, path
         self.params.append(params)
@@ -196,10 +236,20 @@ class Assess(Base):
         self.assertEqual(self.client.calls[0], f"stats:{TODAY.isoformat()}")
 
     def test_bad_arguments_never_echo_the_value(self):
-        cases = [{"race_date": "2027-02-30"}, {"race_date": "soon secret"}, {"race_date": "2027-11-29"},
-                 {"race_distance": "ultra secret"}, {"goal_time": "fast secret"}, {"b_races": "2028-01-28:rowing"},
-                 {"b_races": "2029-01-01:run"}, {"run_days": "funday"}, {"quality_per_week": 5},
-                 {"max_long_km": "x"}, {"long_run_day": "secret"}, {"rest_days": "mon,tue,wed,thu,fri,sat,sun"}]
+        cases = [
+            {"race_date": "2027-02-30"},
+            {"race_date": "soon secret"},
+            {"race_date": "2027-11-29"},
+            {"race_distance": "ultra secret"},
+            {"goal_time": "fast secret"},
+            {"b_races": "2028-01-28:rowing"},
+            {"b_races": "2029-01-01:run"},
+            {"run_days": "funday"},
+            {"quality_per_week": 5},
+            {"max_long_km": "x"},
+            {"long_run_day": "secret"},
+            {"rest_days": "mon,tue,wed,thu,fri,sat,sun"},
+        ]
         for case in cases:
             with self.subTest(case=case):
                 out = self.assess(**case)
@@ -208,8 +258,11 @@ class Assess(Base):
         self.assertEqual(self.client.calls, [])
 
     def test_systemic_failure_answers_like_the_status_tools(self):
-        self.client.fail = {f"stats:{TODAY.isoformat()}": GarminConnectTooManyRequestsError(
-            "Garmin rate limit hit: 429. Wait a few minutes")}
+        self.client.fail = {
+            f"stats:{TODAY.isoformat()}": GarminConnectTooManyRequestsError(
+                "Garmin rate limit hit: 429. Wait a few minutes"
+            )
+        }
         self.assertEqual(self.assess(), "Error: Garmin rate limit")
         self.assertEqual(self.client.calls, [f"stats:{TODAY.isoformat()}"])
 
@@ -228,17 +281,24 @@ class Assess(Base):
         prev = json.loads(self.preview(blocked_dates=trip))
         self.assertEqual(out["projected_peak_km"], prev["summary"]["peak_km"])
         self.assertEqual(out["projected_long_km"], prev["summary"]["peak_long_km"])
-        self.assertEqual(prev["summary"]["peak_km"], max(w["planned_km"] for w in prev["weeks"]
-                                                         if w["kind"] != "week0"))
-        self.assertNotEqual((out["projected_peak_km"], out["projected_long_km"]),
-                            (free["projected_peak_km"], free["projected_long_km"]))
+        self.assertEqual(
+            prev["summary"]["peak_km"], max(w["planned_km"] for w in prev["weeks"] if w["kind"] != "week0")
+        )
+        self.assertNotEqual(
+            (out["projected_peak_km"], out["projected_long_km"]), (free["projected_peak_km"], free["projected_long_km"])
+        )
         for bad in ("2027-02-30", "soon secret"):
             text = self.assess(blocked_dates=bad)
             self.assertTrue(text.startswith("Error: Invalid input: "), text)
             self.assertNotIn("secret", text)
         added = {}
-        pt.register(lambda fn, name=None, description=None, **kw: added.__setitem__(name, (fn, description)), None,
-                    lambda: FakeClient(), store=ps.MemoryPlanStore(), today=lambda: TODAY)
+        pt.register(
+            lambda fn, name=None, description=None, **kw: added.__setitem__(name, (fn, description)),
+            None,
+            lambda: FakeClient(),
+            store=ps.MemoryPlanStore(),
+            today=lambda: TODAY,
+        )
         self.assertIn("blocked_dates", added["plan_assess"][0].__code__.co_varnames)
         self.assertIn("blocked_dates", added["plan_assess"][1])
 
@@ -337,8 +397,9 @@ class Preview(Base):
         first = json.loads(self.preview())
         pid = first["stored"]["plan_id"]
         b_races = ARGS["b_races"] + ",2028-02-05:run"
-        out = json.loads(self.preview(plan_id=pid, b_races=b_races,
-                                      overrides=json.dumps([{"kind": "rest", "date": RACE}])))
+        out = json.loads(
+            self.preview(plan_id=pid, b_races=b_races, overrides=json.dumps([{"kind": "rest", "date": RACE}]))
+        )
         self.assertEqual(out["stored"], {"plan_id": pid, "version": 2, "changed": True})
         self.assertEqual([r["rule"] for r in out["overrides"]["refused"]], ["race_day"])
         self.assertIn({"date": "2028-02-05", "kind": "run"}, out["inputs"]["b_races"])
@@ -377,17 +438,25 @@ class Preview(Base):
         out = json.loads(self.preview(overrides=json.dumps([{"kind": "cap_long", "date": long_s["date"], "km": 12}])))
         self.assertEqual(out["overrides"]["refused"], [])
         self.assertEqual(next(s for w in out["weeks"] for s in w["sessions"] if s["key"] == long_s["key"])["km"], 12.0)
-        for value in ('[{"kind": "cap_long", "km": 12}]', '[{"kind": "cap_long", "date": "2028-01-07"}]',
-                      '[{"kind": "cap_long", "date": "2028-01-07", "km": "12"}]',
-                      '[{"kind": "cap_long", "date": "soon", "km": 12}]'):
+        for value in (
+            '[{"kind": "cap_long", "km": 12}]',
+            '[{"kind": "cap_long", "date": "2028-01-07"}]',
+            '[{"kind": "cap_long", "date": "2028-01-07", "km": "12"}]',
+            '[{"kind": "cap_long", "date": "soon", "km": 12}]',
+        ):
             with self.subTest(value=value):
                 self.assertTrue(self.preview(overrides=value).startswith("Error: Invalid input: "))
 
     def test_bad_overrides(self):
-        for value in ("not json", "{}", '[{"kind": "grow"}]', '[{"kind": "easy", "key": "../x"}]',
-                      '[{"kind": "cap_week_km", "week_start": "2027-12-06", "km": -1}]',
-                      '[{"kind": "easy", "key": "20300220-run", "extra": 1}]',
-                      json.dumps([{"kind": "rest", "date": "2027-11-30"}] * 21)):
+        for value in (
+            "not json",
+            "{}",
+            '[{"kind": "grow"}]',
+            '[{"kind": "easy", "key": "../x"}]',
+            '[{"kind": "cap_week_km", "week_start": "2027-12-06", "km": -1}]',
+            '[{"kind": "easy", "key": "20300220-run", "extra": 1}]',
+            json.dumps([{"kind": "rest", "date": "2027-11-30"}] * 21),
+        ):
             with self.subTest(value=value[:40]):
                 self.assertTrue(self.preview(overrides=value).startswith("Error: Invalid input: "))
 
@@ -456,8 +525,14 @@ class PreviewWithWrites(Base):
 
     def test_writes_on_tool_takes_course_id(self):
         added = {}
-        pt.register(lambda fn, name=None, description=None, **kw: added.setdefault(name, fn), None,
-                    lambda: self.client, writes=True, store=self.store, today=lambda: TODAY)
+        pt.register(
+            lambda fn, name=None, description=None, **kw: added.setdefault(name, fn),
+            None,
+            lambda: self.client,
+            writes=True,
+            store=self.store,
+            today=lambda: TODAY,
+        )
         out = json.loads(run(added["plan_preview"](**ARGS, course_id="4242")))
         self.assertEqual(out["race_pacing"]["course_id"], 4242)
         self.assertIn("commit", out)
@@ -489,7 +564,7 @@ class Get(Base):
 
     def test_a_draft_is_shown_and_says_it_is_not_tracked(self):
         stored = json.loads(self.preview())["stored"]
-        out = json.loads(self.svc.get(""))   # plan_get still gives the latest draft
+        out = json.loads(self.svc.get(""))  # plan_get still gives the latest draft
         self.assertEqual((out["stored"]["plan_id"], out["stored"]["status"]), (stored["plan_id"], "draft"))
         self.assertIn(pt.NOTE_DRAFT, out["note"])
         self.store.move_plan(stored["plan_id"], "active")
@@ -510,7 +585,7 @@ class Get(Base):
 
     def test_only_the_history_accounts_plans(self):
         stored = json.loads(self.preview())["stored"]
-        self.store.meta[ps.META_ACCOUNT] = self.store.account_fp("999999")   # another Garmin account
+        self.store.meta[ps.META_ACCOUNT] = self.store.account_fp("999999")  # another Garmin account
         self.assertEqual(self.svc.get(""), pt.TEXT_NO_PLAN)
         self.assertEqual(self.svc.get(stored["plan_id"]), pt.TEXT_NOT_FOUND)
         self.store.meta[ps.META_ACCOUNT] = self.store.account_fp("123456")
@@ -535,8 +610,7 @@ class Get(Base):
         out = json.loads(self.svc.get(""))
         self.assertTrue(out["stored"]["rules_changed"])
         # app test 0.2: the server's rules version is shown beside the stored one
-        self.assertEqual((out["stored"]["rules_version"], out["stored"]["server_rules_version"]),
-                         (2, pe.RULES_VERSION))
+        self.assertEqual((out["stored"]["rules_version"], out["stored"]["server_rules_version"]), (2, pe.RULES_VERSION))
         self.assertIn(f"version 2; the server's rules are now version {pe.RULES_VERSION}", out["note"])
 
     def test_without_a_plan_id_the_active_plan_else_the_latest_draft(self):
@@ -556,6 +630,7 @@ class Registration(unittest.TestCase):
         def adder(fn, name=None, description=None, **kwargs):
             self.added[name] = (fn, description)
             return fn
+
         self.adder = adder
 
     def test_three_read_tools_and_the_write_tools_only_with_writes(self):
@@ -564,8 +639,9 @@ class Registration(unittest.TestCase):
         self.assertNotIn("commit_days", self.added["plan_preview"][0].__code__.co_varnames)
         self.assertNotIn("plan_commit", self.added["plan_preview"][1])
         self.added.clear()
-        pt.register(self.adder, None, lambda: FakeClient(), writes=True, store=ps.MemoryPlanStore(),
-                    today=lambda: TODAY)
+        pt.register(
+            self.adder, None, lambda: FakeClient(), writes=True, store=ps.MemoryPlanStore(), today=lambda: TODAY
+        )
         self.assertEqual(sorted(self.added), sorted(pt.TOOL_NAMES + ("plan_cancel", "plan_commit")))
         self.assertIn("commit_days", self.added["plan_preview"][0].__code__.co_varnames)
         self.assertIn("plan_commit", self.added["plan_preview"][1])
@@ -596,6 +672,7 @@ class Registration(unittest.TestCase):
     def test_store_from_config_is_built_once(self):
         class Cfg:
             database_url = "postgresql://u:p@h/db"
+
         made = []
         orig = ps.PgPlanStore
         pt._STORE.clear()
@@ -621,18 +698,41 @@ class Parsing(unittest.TestCase):
     def test_a_weekday_is_a_real_name_or_abbreviation(self):
         """Only the three letters, the full name or a usual abbreviation, in any case (review Q17: the first
         three letters alone made "sunny" Sunday and "monthly" Monday)."""
-        names = (("mon", "Monday"), ("TUE", "tues", "Tuesday"), ("wed", "Weds", "WEDNESDAY"),
-                 ("thu", "thur", "Thurs", "thursday"), ("Fri", "friday"), ("sat", " Saturday "), ("sun", "Sunday"))
+        names = (
+            ("mon", "Monday"),
+            ("TUE", "tues", "Tuesday"),
+            ("wed", "Weds", "WEDNESDAY"),
+            ("thu", "thur", "Thurs", "thursday"),
+            ("Fri", "friday"),
+            ("sat", " Saturday "),
+            ("sun", "Sunday"),
+        )
         for day, forms in enumerate(names):
             for form in forms:
                 self.assertEqual(pt.parse_weekday(form, "long_run_day"), day, form)
-        for bad in ("sunny", "monthly", "saturn", "friend", "wedding", "thunder", "tuesdays", "su", "s", "", None,
-                    "mon.", "mon tue", "0", 6):
+        for bad in (
+            "sunny",
+            "monthly",
+            "saturn",
+            "friend",
+            "wedding",
+            "thunder",
+            "tuesdays",
+            "su",
+            "s",
+            "",
+            None,
+            "mon.",
+            "mon tue",
+            "0",
+            6,
+        ):
             with self.subTest(bad=bad):
                 with self.assertRaises(pt.BadInput) as raised:
                     pt.parse_weekday(bad, "long_run_day")
-                self.assertEqual(str(raised.exception),
-                                 "long_run_day must be a weekday name: mon, tue, wed, thu, fri, sat or sun")
+                self.assertEqual(
+                    str(raised.exception), "long_run_day must be a weekday name: mon, tue, wed, thu, fri, sat or sun"
+                )
         self.assertEqual(pt.parse_days("Sunday, mon; Thurs", "run_days"), (0, 3, 6))
         with self.assertRaises(pt.BadInput):
             pt.parse_days("mon, sunny", "run_days")
@@ -640,8 +740,14 @@ class Parsing(unittest.TestCase):
     def test_rest_days_not_given_are_in_no_sports_day_list(self):
         # 1.2.0 live test A2: run Tue/Thu/Sat/Sun and swim Mon/Wed/Fri with no rest_days failed with "no swim day
         # is left once the rest days are taken out" (every non-run day was made a rest day, the swim days too)
-        i = pt.plan_inputs(TODAY, "2028-03-05", race_distance="10k", plan_sports="run,swim",
-                           run_days="tue,thu,sat,sun", swim_days="mon,wed,fri")
+        i = pt.plan_inputs(
+            TODAY,
+            "2028-03-05",
+            race_distance="10k",
+            plan_sports="run,swim",
+            run_days="tue,thu,sat,sun",
+            swim_days="mon,wed,fri",
+        )
         self.assertEqual(i.rest_days, ())
         self.assertEqual(i.swim_days, (0, 2, 4))
         # swim_days not given: the swims' default days (tue, thu, sat, sun) are no rest day either
@@ -649,25 +755,42 @@ class Parsing(unittest.TestCase):
         self.assertEqual(j.rest_days, (4,))
         # rest days the athlete gave still win, and the error names the arguments
         with self.assertRaises(pt.BadInput) as cm:
-            pt.plan_inputs(TODAY, "2028-03-05", race_distance="10k", plan_sports="run,swim",
-                           run_days="tue,thu,sat,sun", swim_days="mon,wed,fri", rest_days="mon,wed,fri")
-        self.assertEqual(str(cm.exception), "no swim day is left once the rest days are taken out: every day of "
-                                            "swim_days (mon, wed, fri) is in rest_days (mon, wed, fri); give other "
-                                            "swim_days or rest_days")
+            pt.plan_inputs(
+                TODAY,
+                "2028-03-05",
+                race_distance="10k",
+                plan_sports="run,swim",
+                run_days="tue,thu,sat,sun",
+                swim_days="mon,wed,fri",
+                rest_days="mon,wed,fri",
+            )
+        self.assertEqual(
+            str(cm.exception),
+            "no swim day is left once the rest days are taken out: every day of "
+            "swim_days (mon, wed, fri) is in rest_days (mon, wed, fri); give other "
+            "swim_days or rest_days",
+        )
         with self.assertRaises(pt.BadInput) as cm:
-            pt.plan_inputs(TODAY, "2028-03-05", race_distance="10k", plan_sports="run,swim",
-                           rest_days="tue,thu,sat,sun")
+            pt.plan_inputs(
+                TODAY, "2028-03-05", race_distance="10k", plan_sports="run,swim", rest_days="tue,thu,sat,sun"
+            )
         self.assertIn("swim_days (not given, so tue, thu, sat, sun) is in rest_days", str(cm.exception))
         with self.assertRaises(pt.BadInput) as cm:
             pt.plan_inputs(TODAY, "2028-03-05", race_distance="10k", run_days="mon,tue", rest_days="mon,tue")
         self.assertIn("every day of run_days (mon, tue) is in rest_days (mon, tue)", str(cm.exception))
 
     def test_goal_b_races_blocked(self):
-        i = pt.plan_inputs(TODAY, RACE, goal_time="3:29:59", b_races="2028-01-28:tri_full; 2028-01-09",
-                           blocked_dates="2027-12-23,2027-12-23,2027-12-30")
+        i = pt.plan_inputs(
+            TODAY,
+            RACE,
+            goal_time="3:29:59",
+            b_races="2028-01-28:tri_full; 2028-01-09",
+            blocked_dates="2027-12-23,2027-12-23,2027-12-30",
+        )
         self.assertEqual(i.goal_time_s, 3 * 3600 + 29 * 60 + 59)
-        self.assertEqual([(b.date.isoformat(), b.kind) for b in i.b_races],
-                         [("2028-01-09", "tri_half"), ("2028-01-28", "tri_full")])
+        self.assertEqual(
+            [(b.date.isoformat(), b.kind) for b in i.b_races], [("2028-01-09", "tri_half"), ("2028-01-28", "tri_full")]
+        )
         self.assertEqual(len(i.blocked_dates), 2)
 
     def test_race_distances_and_distance_km(self):
@@ -679,19 +802,24 @@ class Parsing(unittest.TestCase):
                 self.assertIsNone(i.distance_m)
         custom = pt.plan_inputs(TODAY, RACE, race_distance="custom", distance_km="15")
         self.assertEqual((custom.distance_m, custom.rules_distance), (15000.0, "10k"))
-        self.assertEqual(pt.plan_inputs(TODAY, RACE, race_distance="custom", distance_km=42.195).rules_distance,
-                         "marathon")
+        self.assertEqual(
+            pt.plan_inputs(TODAY, RACE, race_distance="custom", distance_km=42.195).rules_distance, "marathon"
+        )
         self.assertEqual(pt.plan_inputs(TODAY, RACE, race_distance="5k", max_long_km=6).max_long_km, 6.0)
-        bad = [(dict(race_distance="50k"), "race_distance must be 5k, 10k, half, marathon or custom"),
-               (dict(race_distance="custom"), "race_distance custom needs distance_km, a number of km from 3 to 42.195"),
-               (dict(race_distance="custom", distance_km="nan"),
-                "race_distance custom needs distance_km, a number of km from 3 to 42.195"),
-               (dict(race_distance="custom", distance_km="50"), pe.TEXT_ULTRA),
-               (dict(race_distance="custom", distance_km="2.5"), "distance_km must be from 3 to 42.195"),
-               (dict(race_distance="10k", distance_km="10"), "distance_km is only for race_distance custom"),
-               (dict(race_distance="5k", max_long_km=5), "max_long_km must be from 6 to 32"),
-               (dict(race_distance="half", max_long_km=8), "max_long_km must be from 10 to 32"),
-               (dict(race_distance="5k", goal_time="2:00:00"), "goal_time must be from 0:10:00 to 1:30:00")]
+        bad = [
+            (dict(race_distance="50k"), "race_distance must be 5k, 10k, half, marathon or custom"),
+            (dict(race_distance="custom"), "race_distance custom needs distance_km, a number of km from 3 to 42.195"),
+            (
+                dict(race_distance="custom", distance_km="nan"),
+                "race_distance custom needs distance_km, a number of km from 3 to 42.195",
+            ),
+            (dict(race_distance="custom", distance_km="50"), pe.TEXT_ULTRA),
+            (dict(race_distance="custom", distance_km="2.5"), "distance_km must be from 3 to 42.195"),
+            (dict(race_distance="10k", distance_km="10"), "distance_km is only for race_distance custom"),
+            (dict(race_distance="5k", max_long_km=5), "max_long_km must be from 6 to 32"),
+            (dict(race_distance="half", max_long_km=8), "max_long_km must be from 10 to 32"),
+            (dict(race_distance="5k", goal_time="2:00:00"), "goal_time must be from 0:10:00 to 1:30:00"),
+        ]
         for kw, text in bad:
             with self.subTest(**kw), self.assertRaises(pt.BadInput) as cm:
                 pt.plan_inputs(TODAY, RACE, **kw)
@@ -702,8 +830,9 @@ class Parsing(unittest.TestCase):
         self.assertEqual(pt.predictions("x"), ())
         self.assertIsNone(pt.vo2max([{"generic": {"vo2MaxValue": 400}}]))
         self.assertEqual(pt.vo2max({"generic": {"vo2MaxValue": 50}}), 50)
-        weeks, runs, longest = pt.run_history([{"activityType": {"typeKey": "running"}, "distance": 5000,
-                                                "startTimeLocal": "bad"}, "junk"], TODAY)
+        weeks, runs, longest = pt.run_history(
+            [{"activityType": {"typeKey": "running"}, "distance": 5000, "startTimeLocal": "bad"}, "junk"], TODAY
+        )
         self.assertEqual((sum(weeks), sum(runs), longest), (0, 0, None))
 
     def test_snapshot_failure_of_schedule(self):
@@ -722,29 +851,46 @@ class FinalDays(unittest.TestCase):
 
     @staticmethod
     def answer(*sessions):
-        return {"invariants": {"ok": True, "failed": []},
-                "weeks": [{"week": 1, "sessions": [dict(key=k, date=f"{k[:4]}-{k[4:6]}-{k[6:8]}", **extra)
-                                                   for k, extra in sessions]}]}
+        return {
+            "invariants": {"ok": True, "failed": []},
+            "weeks": [
+                {
+                    "week": 1,
+                    "sessions": [dict(key=k, date=f"{k[:4]}-{k[4:6]}-{k[6:8]}", **extra) for k, extra in sessions],
+                }
+            ],
+        }
 
     def failed(self, answer):
         pt.check_final_days(answer)
         return {i["id"]: i["detail"] for i in answer["invariants"]["failed"]}
 
     def test_legal_multisport_days_pass(self):
-        a = self.answer(("20271130-run", {}), ("20271130-swim", {"sport": "swim"}),
-                        ("20271201-bike", {"sport": "bike"}), ("20271201-swim", {"sport": "swim"}),
-                        ("20271204-bike", {"sport": "bike"}), ("20271204-brick", {"sport": "run"}),
-                        ("20271205-run", {}))
+        a = self.answer(
+            ("20271130-run", {}),
+            ("20271130-swim", {"sport": "swim"}),
+            ("20271201-bike", {"sport": "bike"}),
+            ("20271201-swim", {"sport": "swim"}),
+            ("20271204-bike", {"sport": "bike"}),
+            ("20271204-brick", {"sport": "run"}),
+            ("20271205-run", {}),
+        )
         self.assertEqual(self.failed(a), {})
         self.assertTrue(a["invariants"]["ok"])
 
     def test_two_runs_three_sessions_or_a_key_twice_fail(self):
-        cases = [((("20271130-run", {}), ("20271130-brick", {"sport": "run"})), "2027-11-30: 2 runs"),
-                 ((("20271130-run", {}), ("20271130-race", {})), "2027-11-30: 2 runs"),
-                 ((("20271130-run", {}), ("20271130-bike", {"sport": "bike"}), ("20271130-swim", {"sport": "swim"})),
-                  "2027-11-30: 3 sessions"),
-                 ((("20271130-swim", {"sport": "swim"}), ("20271130-swim", {"sport": "swim"})),
-                  "key 20271130-swim: 2 sessions")]
+        cases = [
+            ((("20271130-run", {}), ("20271130-brick", {"sport": "run"})), "2027-11-30: 2 runs"),
+            ((("20271130-run", {}), ("20271130-race", {})), "2027-11-30: 2 runs"),
+            (
+                (("20271130-run", {}), ("20271130-bike", {"sport": "bike"}), ("20271130-swim", {"sport": "swim"})),
+                "2027-11-30: 3 sessions",
+            ),
+            (
+                (("20271130-swim", {"sport": "swim"}), ("20271130-swim", {"sport": "swim"})),
+                "key 20271130-swim: 2 sessions",
+            ),
+        ]
         for sessions, detail in cases:
             with self.subTest(detail=detail):
                 a = self.answer(*sessions)
@@ -756,43 +902,58 @@ class FinalDays(unittest.TestCase):
         # "structure"), and a swim B race day that also holds the easy run counted as 2 runs
         for kind in pe.B_RACE_KINDS:
             with self.subTest(kind=kind):
-                a = self.answer(("20270206-b", {"role": "b_race", "structure": kind}),
-                                ("20270206-run", {"role": "easy"}))
+                a = self.answer(
+                    ("20270206-b", {"role": "b_race", "structure": kind}), ("20270206-run", {"role": "easy"})
+                )
                 runs = "2027-02-06: 2 runs" in self.failed(a).get("one_run_per_day", "")
                 self.assertEqual(runs, kind == "run" or kind.startswith("tri_"))
-        a = self.answer(("20270206-b", {"role": "b_race", "structure": "bike"}),
-                        ("20270206-swim", {"sport": "swim", "role": "easy"}))
+        a = self.answer(
+            ("20270206-b", {"role": "b_race", "structure": "bike"}),
+            ("20270206-swim", {"sport": "swim", "role": "easy"}),
+        )
         self.assertEqual(self.failed(a), {})
 
     def test_a_rebuilt_plan_with_a_swim_b_race_keeps_its_token(self):
         # the repro: a half with swims and a swim B race on a run day, rebuilt a week later
-        inputs = pe.PlanInputs(race_date=dt.date(2027, 4, 18), race_distance="half", run_days=(1, 2, 3, 5, 6),
-                               rest_days=(0, 4), long_run_day=6, b_races=(pe.BRace(dt.date(2027, 2, 6), "swim"),),
-                               plan_sports=("run", "swim"))
+        inputs = pe.PlanInputs(
+            race_date=dt.date(2027, 4, 18),
+            race_distance="half",
+            run_days=(1, 2, 3, 5, 6),
+            rest_days=(0, 4),
+            long_run_day=6,
+            b_races=(pe.BRace(dt.date(2027, 2, 6), "swim"),),
+            plan_sports=("run", "swim"),
+        )
         today = dt.date(2026, 11, 25)
-        snap = pe.Snapshot(today=today, week_m=(pe.Meters(40000.0),) * 8, week_runs=(5,) * 8,
-                           longest_run_8w_m=pe.Meters(14000.0), lt_speed_mps=pe.MetersPerSecond(3.4),
-                           prediction_s=(("half", 6300),))
+        snap = pe.Snapshot(
+            today=today,
+            week_m=(pe.Meters(40000.0),) * 8,
+            week_runs=(5,) * 8,
+            longest_run_8w_m=pe.Meters(14000.0),
+            lt_speed_mps=pe.MetersPerSecond(3.4),
+            prediction_s=(("half", 6300),),
+        )
         plan = pt.build_rebuilt(inputs, snap, None)
         prior = pe.plan_answer(plan)
         prior["basis"] = pe.plan_basis(plan)
         day = sorted(s["key"] for w in prior["weeks"] for s in w["sessions"] if s["date"] == "2027-02-06")
         self.assertEqual(day, ["20270206-b", "20270206-run"])
-        again = pe.plan_answer(pt.build_rebuilt(inputs, dataclasses.replace(snap, today=dt.date(2026, 12, 2)),
-                                                prior))
+        again = pe.plan_answer(pt.build_rebuilt(inputs, dataclasses.replace(snap, today=dt.date(2026, 12, 2)), prior))
         pt.check_final_days(again)
         self.assertTrue(again["invariants"]["ok"], again["invariants"])
 
     def test_a_rebuilt_triathlon_plan_keeps_its_token(self):
-        import plan_multi as pm   # the repro of TW-1: a stored 70.3 plan rebuilt the next day
+        import plan_multi as pm  # the repro of TW-1: a stored 70.3 plan rebuilt the next day
+
         today = dt.date(2026, 11, 25)
         inputs = pe.PlanInputs(race_date=dt.date(2027, 6, 6), sport="tri", race_distance="70.3", tri_preset="70.3")
         plan = pt.build_rebuilt(inputs, pm.sample_snapshot(today, [30] * 8, [5] * 8, [4000] * 8), None)
         prior = pe.plan_answer(plan)
         prior["basis"] = pe.plan_basis(plan)
         later = today + dt.timedelta(days=1)
-        again = pe.plan_answer(pt.build_rebuilt(inputs, pm.sample_snapshot(later, [30] * 8, [5] * 8, [4000] * 8),
-                                                prior))
+        again = pe.plan_answer(
+            pt.build_rebuilt(inputs, pm.sample_snapshot(later, [30] * 8, [5] * 8, [4000] * 8), prior)
+        )
         self.assertTrue(again["invariants"]["ok"], again["invariants"])
         pt.check_final_days(again)
         self.assertTrue(again["invariants"]["ok"], again["invariants"])
@@ -818,8 +979,10 @@ class LoadsAndPacing(Base):
         self.assertEqual(out["acwr"], 0.69)
 
     def test_failed_training_status_means_not_enforced(self):
-        self.client.fail = {f"training_status:{TODAY.isoformat()}": RuntimeError("boom"),
-                            f"training_status:{(TODAY - dt.timedelta(days=14)).isoformat()}": RuntimeError("boom")}
+        self.client.fail = {
+            f"training_status:{TODAY.isoformat()}": RuntimeError("boom"),
+            f"training_status:{(TODAY - dt.timedelta(days=14)).isoformat()}": RuntimeError("boom"),
+        }
         with self.assertLogs("garmin_ext.status", "WARNING"):
             out = json.loads(self.preview())
         self.assertFalse(out["acwr"]["enforced"])
@@ -857,23 +1020,43 @@ class LoadsAndPacing(Base):
         self.assertEqual(pt.parse_course_id(17), 17)
 
     def test_parsers(self):
-        acts = pt.activity_loads([
-            "junk", {"startTimeLocal": "2027-11-19 07:00:00", "duration": 0, "activityTrainingLoad": 5},
-            {"startTimeLocal": "2027-11-19 07:00:00", "duration": 600, "activityTrainingLoad": None},
-            {"startTimeLocal": "2020-01-01 07:00:00", "duration": 600, "activityTrainingLoad": 5},
-            {"activityType": {"typeKey": "lap_swimming"}, "startTimeLocal": "2027-11-19 07:00:00",
-             "duration": 1800, "activityTrainingLoad": 30, "distance": 2000}], TODAY)
+        acts = pt.activity_loads(
+            [
+                "junk",
+                {"startTimeLocal": "2027-11-19 07:00:00", "duration": 0, "activityTrainingLoad": 5},
+                {"startTimeLocal": "2027-11-19 07:00:00", "duration": 600, "activityTrainingLoad": None},
+                {"startTimeLocal": "2020-01-01 07:00:00", "duration": 600, "activityTrainingLoad": 5},
+                {
+                    "activityType": {"typeKey": "lap_swimming"},
+                    "startTimeLocal": "2027-11-19 07:00:00",
+                    "duration": 1800,
+                    "activityTrainingLoad": 30,
+                    "distance": 2000,
+                },
+            ],
+            TODAY,
+        )
         self.assertEqual([(a.sport, a.load, a.meters) for a in acts], [("swim", 30.0, 2000.0)])
         self.assertEqual(pt.garmin_loads({"training_status": _status(100, 0)}, TODAY), ())
-        self.assertEqual(pt.garmin_loads({"training_status": _status(100, 90)}, TODAY),
-                         (pe.GarminLoad(TODAY, 100.0, 90.0),))
+        self.assertEqual(
+            pt.garmin_loads({"training_status": _status(100, 90)}, TODAY), (pe.GarminLoad(TODAY, 100.0, 90.0),)
+        )
         self.assertIsNone(pt.course_of("x"))
         self.assertIsNone(pt.course_of({"geoPoints": [{"distance": 0, "elevation": 3}]}))
         course = pt.course_of(_course_payload())
         self.assertEqual(course.distance_m, 42200.0)
         self.assertEqual(len(course.climbs), 1)
-        fixed = pt.fixed_sessions([{"scheduleDate": "2027-12-15", "workoutName": "Ride", "workoutType": "cycling",
-                                    "estimatedDurationInSecs": 7200}], {})
+        fixed = pt.fixed_sessions(
+            [
+                {
+                    "scheduleDate": "2027-12-15",
+                    "workoutName": "Ride",
+                    "workoutType": "cycling",
+                    "estimatedDurationInSecs": 7200,
+                }
+            ],
+            {},
+        )
         self.assertEqual(fixed[0].minutes, 120.0)
 
 
@@ -882,8 +1065,13 @@ class DescriptionsNameTheCalendarRules(unittest.TestCase):
     toward volume, the long session and quality) or D-hard (at most 2 hard or long days in a row)."""
 
     def test_the_preview_description_says_both(self):
-        for said in ("at most 2 days in a row hold a hard or long session", "calendar_volume", "calendar_long",
-                     "calendar_quality", "never cuts them"):
+        for said in (
+            "at most 2 days in a row hold a hard or long session",
+            "calendar_volume",
+            "calendar_long",
+            "calendar_quality",
+            "never cuts them",
+        ):
             self.assertIn(said, pt.PREVIEW_DESCRIPTION)
 
 

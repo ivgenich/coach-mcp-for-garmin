@@ -57,9 +57,11 @@ TOKEN_STALE = "token_stale"
 PUBLISH_EVERY_S = 300.0
 TOKEN_MAX = 64 * 1024
 
-ERR_TOKEN_KEY = ("HISTORY_TOKEN_KEY must be 32 random bytes in base64 or in hex (make one with: "
-                 "python3 -c \"import os,base64;print(base64.b64encode(os.urandom(32)).decode())\"); "
-                 "the value set is not that (it is not shown)")
+ERR_TOKEN_KEY = (
+    "HISTORY_TOKEN_KEY must be 32 random bytes in base64 or in hex (make one with: "
+    'python3 -c "import os,base64;print(base64.b64encode(os.urandom(32)).decode())"); '
+    "the value set is not that (it is not shown)"
+)
 
 # The token table's migrations are this idempotent DDL (both the app and the worker run it at start). Earlier
 # builds also wrote an unkeyed digest of the token that nothing read (NOT NULL). This build no longer writes it
@@ -85,25 +87,27 @@ BEGIN
 END
 $$;
 """
-_SQL_PUT = ("INSERT INTO history.garmin_token (id, nonce, sealed, updated_at) "
-            "VALUES (1, %(n)s, %(s)s, now()) ON CONFLICT (id) DO UPDATE SET nonce = EXCLUDED.nonce, "
-            "sealed = EXCLUDED.sealed, updated_at = now()")
+_SQL_PUT = (
+    "INSERT INTO history.garmin_token (id, nonce, sealed, updated_at) "
+    "VALUES (1, %(n)s, %(s)s, now()) ON CONFLICT (id) DO UPDATE SET nonce = EXCLUDED.nonce, "
+    "sealed = EXCLUDED.sealed, updated_at = now()"
+)
 _SQL_GET = "SELECT nonce, sealed FROM history.garmin_token WHERE id = 1"
 _SQL_TOKEN_TABLE = "SELECT to_regclass('history.garmin_token')"
 _SQL_DELETE = "DELETE FROM history.garmin_token WHERE id = 1"
-PROFILE_WAIT_S = 900.0         # the profile named no display name: the job waits, nothing is stored
+PROFILE_WAIT_S = 900.0  # the profile named no display name: the job waits, nothing is stored
 PROFILE_MISSING = "profile_missing"
 
 # GuardedGarmin: the guard refusals waited out inside a job, and for how long at most.
 INLINE_WAIT_GROUPS = ("bucket", "live_busy")
-INLINE_WAIT_MAX_S = 30.0       # one wait
-INLINE_WAIT_TOTAL_S = 300.0    # all the waits of one call (then the refusal goes to the worker loop)
+INLINE_WAIT_MAX_S = 30.0  # one wait
+INLINE_WAIT_TOTAL_S = 300.0  # all the waits of one call (then the refusal goes to the worker loop)
 READ_PREFIXES = ("get_", "download_")
 READ_METHODS = ("connectapi",)
 # connectapi takes only these keywords (the handlers pass params=); get_* / download_* never take these.
 CONNECTAPI_KWARGS = ("params",)
 WRITE_KWARGS = ("data", "json", "files", "headers", "method")
-WAIT_SLICE_S = 0.5             # a guard wait checks the lost-lease and stop flags this often
+WAIT_SLICE_S = 0.5  # a guard wait checks the lost-lease and stop flags this often
 
 
 class TokenStale(jobqueue.Defer):
@@ -123,12 +127,13 @@ class ProfileMissing(jobqueue.Defer):
 
 # --- the sealed token ---------------------------------------------------------------------------------------------
 
+
 def parse_token_key(text) -> bytes:
     """HISTORY_TOKEN_KEY as 32 bytes. ValueError(ERR_TOKEN_KEY) for anything else (the value is never shown)."""
     if not isinstance(text, str) or not text.strip():
         raise ValueError(ERR_TOKEN_KEY)
     raw = text.strip()
-    if feature_config.TOKEN_KEY_HEX_RE.fullmatch(raw):   # 64 hex digits (Railway's template makes these)
+    if feature_config.TOKEN_KEY_HEX_RE.fullmatch(raw):  # 64 hex digits (Railway's template makes these)
         key = bytes.fromhex(raw)
         if feature_config.weak_key(key):
             raise ValueError(ERR_TOKEN_KEY)
@@ -140,7 +145,7 @@ def parse_token_key(text) -> bytes:
             continue
         if len(key) == 32:
             if feature_config.weak_key(key):
-                break           # not random (see feature_config.weak_key): refused like a wrong length
+                break  # not random (see feature_config.weak_key): refused like a wrong length
             return key
     raise ValueError(ERR_TOKEN_KEY)
 
@@ -175,6 +180,7 @@ class PgTokenStore:
 
             def connect():
                 return jobqueue.connect(dsn, application_name="coach-mcp-token")
+
         self._connect = connect
 
     def __repr__(self):
@@ -192,6 +198,7 @@ class PgTokenStore:
         def ddl(c):
             c.execute(jobqueue.MIGRATE_LOCK)
             c.execute(TOKEN_DDL)
+
         self._run(ddl)
 
     def put(self, token_text: str) -> None:
@@ -222,6 +229,7 @@ def delete_stored_token(dsn, *, connect: Optional[Callable] = None) -> bool:
 
             def connect():
                 return jobqueue.connect(dsn, application_name="coach-mcp-token")
+
         c = connect()
         try:
             with c.transaction():
@@ -242,6 +250,7 @@ def delete_stored_token(dsn, *, connect: Optional[Callable] = None) -> bool:
 
 # --- app side: publish the token ----------------------------------------------------------------------------------
 
+
 class TokenPublisher:
     """In the app (full mode, history on): copies the Garmin token file to the store when it changes.
 
@@ -249,8 +258,9 @@ class TokenPublisher:
     of its own client, under its refresh lock, so an idle app still keeps the stored token fresh). start() runs it
     every PUBLISH_EVERY_S in a daemon thread. Errors log one fixed line (the class name), never the token."""
 
-    def __init__(self, store, token_dir: str, *, refresh: Optional[Callable[[], None]] = None,
-                 every_s: float = PUBLISH_EVERY_S):
+    def __init__(
+        self, store, token_dir: str, *, refresh: Optional[Callable[[], None]] = None, every_s: float = PUBLISH_EVERY_S
+    ):
         self._store = store
         self._path = os.path.join(token_dir, TOKEN_FILE)
         self._refresh = refresh
@@ -293,6 +303,7 @@ class TokenPublisher:
             while not self._stop.is_set():
                 self.publish_once()
                 self._stop.wait(self._every)
+
         self._thread = threading.Thread(target=loop, name="history-token-publish", daemon=True)
         self._thread.start()
 
@@ -302,7 +313,7 @@ class TokenPublisher:
 
 # --- worker side: full mode -----------------------------------------------------------------------------------------
 
-_WARNED: dict = {}      # one-time warnings already logged
+_WARNED: dict = {}  # one-time warnings already logged
 
 
 def _no_refresh():
@@ -321,7 +332,7 @@ def _garminconnect_factory():
     import garmin_paths
 
     garmin_paths.install_path_guard()
-    garmin_guard.install_no_retries()   # one job call is one Garmin call: the bucket counts them
+    garmin_guard.install_no_retries()  # one job call is one Garmin call: the bucket counts them
     return garminconnect.Garmin()
 
 
@@ -349,8 +360,9 @@ class StoredTokenGarmin:
             # garminconnect renamed its private expiry check (selfcheck() fails the image build for this).
             if not _WARNED.get("no_expiry_check"):
                 _WARNED["no_expiry_check"] = True
-                log.warning("worker garmin: garminconnect has no Client._token_expires_soon; the stored token "
-                            "cannot be used")
+                log.warning(
+                    "worker garmin: garminconnect has no Client._token_expires_soon; the stored token cannot be used"
+                )
             return True
         try:
             return bool(check())
@@ -379,7 +391,7 @@ class StoredTokenGarmin:
                 raise TokenStale() from None
             if self._expiring(garmin):
                 raise TokenStale()
-            garmin.client._refresh_session = _no_refresh   # the app owns the login
+            garmin.client._refresh_session = _no_refresh  # the app owns the login
             self._garmin = garmin
             return garmin
 
@@ -398,7 +410,7 @@ class StoredTokenGarmin:
         garmin.full_name = ""
         import garmin_guard
 
-        garmin_guard.warn_display_name(garmin.display_name)   # one WARNING when the guard refuses the name
+        garmin_guard.warn_display_name(garmin.display_name)  # one WARNING when the guard refuses the name
         with self._lock:
             if self._garmin is garmin:
                 self._profile_loaded = True
@@ -409,7 +421,7 @@ class StoredTokenGarmin:
             self.load_profile()
             garmin = self.ready()
         if not getattr(garmin, "display_name", None):
-            raise ProfileMissing()   # never call with display_name None (URLs would read .../None)
+            raise ProfileMissing()  # never call with display_name None (URLs would read .../None)
         return getattr(garmin, name)(*args, **kwargs)
 
 
@@ -442,6 +454,7 @@ def selfcheck() -> None:
 
 
 # --- the guard around every call ------------------------------------------------------------------------------------
+
 
 def _is_guard_block(exc) -> bool:
     return type(exc).__name__ == "GuardBlocked"
@@ -520,7 +533,7 @@ class _Core:
             self.wait(wait)
             waited += wait
             if self.ending():
-                raise blocked    # the job lost its lease or the worker stops: the worker loop takes it
+                raise blocked  # the job lost its lease or the worker stops: the worker loop takes it
 
     def guarded(self, fn):
         self.admit()
@@ -548,8 +561,17 @@ class GuardedGarmin:
 
     __slots__ = ("_core",)
 
-    def __init__(self, inner, guard, caller: str = "worker", *, clock: Callable[[], float] = time.time,
-                 sleep: Optional[Callable[[float], None]] = None, lost=None, stop=None):
+    def __init__(
+        self,
+        inner,
+        guard,
+        caller: str = "worker",
+        *,
+        clock: Callable[[], float] = time.time,
+        sleep: Optional[Callable[[float], None]] = None,
+        lost=None,
+        stop=None,
+    ):
         object.__setattr__(self, "_core", _Core(inner, guard, caller, clock, sleep, lost, stop))
 
     def __getattribute__(self, name):
@@ -577,10 +599,10 @@ class GuardedGarmin:
             _get_only(name, args, kwargs)
             ready = getattr(inner, "ready", None)
             if callable(ready):
-                ready()          # TokenStale before a token is taken
+                ready()  # TokenStale before a token is taken
             if isinstance(inner, StoredTokenGarmin):
                 if inner.profile_pending():
-                    core.guarded(inner.load_profile)     # its own call, its own token
+                    core.guarded(inner.load_profile)  # its own call, its own token
                 return core.guarded(lambda: inner.call(name, *args, **kwargs))
             return core.guarded(lambda: getattr(inner, name)(*args, **kwargs))
 
@@ -589,6 +611,7 @@ class GuardedGarmin:
 
 
 # --- building it from the environment ---------------------------------------------------------------------------------
+
 
 def _key_cache(environ) -> str:
     import key_mode

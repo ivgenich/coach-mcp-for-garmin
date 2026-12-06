@@ -29,23 +29,50 @@ TEXT_VERSION = 1
 DOC_NAMESPACE = uuid.UUID("6f3c2a4e-9b1d-5c7e-8a2f-0d4b6e8c1a3f")
 
 WEEK_TAGS = (
-    "run_heavy", "bike_heavy", "swim_heavy", "volume_jump", "volume_drop", "taper", "rest_week", "no_training",
-    "load_high", "load_low", "hrv_down", "hrv_low", "sleep_debt", "sleep_good", "high_stress", "recovery_low",
+    "run_heavy",
+    "bike_heavy",
+    "swim_heavy",
+    "volume_jump",
+    "volume_drop",
+    "taper",
+    "rest_week",
+    "no_training",
+    "load_high",
+    "load_low",
+    "hrv_down",
+    "hrv_low",
+    "sleep_debt",
+    "sleep_good",
+    "high_stress",
+    "recovery_low",
     "gap",
 )
 DAY_TAGS = (
-    "short_sleep", "sleep_debt", "long_sleep", "low_hrv", "hrv_low_trend", "high_rhr", "high_stress",
-    "rest_day", "run_day", "bike_day", "swim_day", "other_day", "long_session", "double_day", "partial",
+    "short_sleep",
+    "sleep_debt",
+    "long_sleep",
+    "low_hrv",
+    "hrv_low_trend",
+    "high_rhr",
+    "high_stress",
+    "rest_day",
+    "run_day",
+    "bike_day",
+    "swim_day",
+    "other_day",
+    "long_session",
+    "double_day",
+    "partial",
 )
 TAG_RULES = {
-    "heavy_share": 0.6,        # <sport>_heavy: the sport is >= 60% of the week's hours ...
-    "heavy_min_h": 4,          # ... and at least 4 h
-    "volume_drop_pct": -30,    # volume_drop: change_pct <= -30 with prev_total_hours >= 3
-    "taper_ratio": 0.6,        # taper: hours <= 60% of the mean of the 2-4 weeks before, level not red
-    "rest_week_h": 2,          # rest_week: under 2 h of training
-    "sleep_good_h": 7.5,       # sleep_good: average >= 7.5 h over >= 5 nights
-    "high_stress": 51,         # Garmin's "high" stress band starts at 51
-    "gap_days": 4,             # gap: fewer than 4 days with data or nights synced
+    "heavy_share": 0.6,  # <sport>_heavy: the sport is >= 60% of the week's hours ...
+    "heavy_min_h": 4,  # ... and at least 4 h
+    "volume_drop_pct": -30,  # volume_drop: change_pct <= -30 with prev_total_hours >= 3
+    "taper_ratio": 0.6,  # taper: hours <= 60% of the mean of the 2-4 weeks before, level not red
+    "rest_week_h": 2,  # rest_week: under 2 h of training
+    "sleep_good_h": 7.5,  # sleep_good: average >= 7.5 h over >= 5 nights
+    "high_stress": 51,  # Garmin's "high" stress band starts at 51
+    "gap_days": 4,  # gap: fewer than 4 days with data or nights synced
     "long_sleep_h": 8,
 }
 
@@ -56,6 +83,7 @@ def doc_id(kind: str, start: Any) -> str:
 
 
 # --- bands (words, never exact numbers) -----------------------------------------------------------------------
+
 
 def _hours_band(hours: Optional[float]) -> str:
     if hours is None:
@@ -115,6 +143,7 @@ def _words(ids: Sequence[str]) -> str:
 
 
 # --- tags -----------------------------------------------------------------------------------------------------
+
 
 def week_tags(n: Mapping[str, Any], before: Sequence[Mapping[str, Any]] = ()) -> List[str]:
     """Tags of a week from its numbers and the numbers of up to 4 weeks before it (newest first)."""
@@ -184,6 +213,7 @@ def day_tags(n: Mapping[str, Any], flags: Sequence[str]) -> List[str]:
 
 # --- texts ----------------------------------------------------------------------------------------------------
 
+
 def _sports_text(n: Mapping[str, Any], unit: str) -> str:
     parts = []
     for sport in hx.SPORTS:
@@ -205,11 +235,16 @@ def week_text(start: dt.date, n: Mapping[str, Any], tags: Sequence[str]) -> str:
     if n.get("total_hours") is None:
         lines.append("Training volume unknown.")
     else:
-        lines.append(f"Training {_hours_band(n.get('total_hours'))}, {_change_band(n.get('change_pct'))}"
-                     f" on the week before: {_sports_text(n, 'week')}.")
+        lines.append(
+            f"Training {_hours_band(n.get('total_hours'))}, {_change_band(n.get('change_pct'))}"
+            f" on the week before: {_sports_text(n, 'week')}."
+        )
     status = n.get("acwr_status")
-    lines.append(f"Load {_ACWR_WORDS.get(status, 'not available')}." if n.get("mode") == "full" and status
-                 else "Load not available.")
+    lines.append(
+        f"Load {_ACWR_WORDS.get(status, 'not available')}."
+        if n.get("mode") == "full" and status
+        else "Load not available."
+    )
     lines.append(f"Tags: {' '.join(tags) if tags else 'none'}.")
     return " ".join(lines)
 
@@ -230,6 +265,7 @@ def day_text(day: dt.date, n: Mapping[str, Any], flags: Sequence[str], level: st
 
 # --- documents ------------------------------------------------------------------------------------------------
 
+
 def _scalar_numbers(n: Mapping[str, Any]) -> Dict[str, Any]:
     return {k: v for k, v in n.items() if not isinstance(v, list) and k != "mode"}
 
@@ -243,18 +279,27 @@ def week_document(row: Mapping[str, Any], before: Sequence[Mapping[str, Any]] = 
         "id": doc_id("week", start),
         "page_content": week_text(start, n, tags),
         "metadata": {
-            "kind": "week", "start": start.isoformat(), "end": (start + dt.timedelta(days=6)).isoformat(),
-            "mode": n.get("mode"), "level": n.get("level"), "flags": list(n.get("flags") or []), "tags": tags,
-            "sports": [s for s in hx.SPORTS if n.get(f"{s}_sessions")], "final": bool(row.get("final")),
+            "kind": "week",
+            "start": start.isoformat(),
+            "end": (start + dt.timedelta(days=6)).isoformat(),
+            "mode": n.get("mode"),
+            "level": n.get("level"),
+            "flags": list(n.get("flags") or []),
+            "tags": tags,
+            "sports": [s for s in hx.SPORTS if n.get(f"{s}_sessions")],
+            "final": bool(row.get("final")),
             "coverage": {"nights": n.get("sleep_nights") or 0, "days": n.get("days_with_data") or 0},
-            "rules_version": n.get("rules_version"), "text_version": TEXT_VERSION,
-            "missing": list(n.get("missing") or []), "numbers": _scalar_numbers(n),
+            "rules_version": n.get("rules_version"),
+            "text_version": TEXT_VERSION,
+            "missing": list(n.get("missing") or []),
+            "numbers": _scalar_numbers(n),
         },
     }
 
 
-def day_document(row: Mapping[str, Any], prev: Optional[Mapping[str, Any]] = None,
-                 prev2: Optional[Mapping[str, Any]] = None) -> Optional[Dict[str, Any]]:
+def day_document(
+    row: Mapping[str, Any], prev: Optional[Mapping[str, Any]] = None, prev2: Optional[Mapping[str, Any]] = None
+) -> Optional[Dict[str, Any]]:
     """row = a store day row; prev / prev2 = the numbers of the 1 and 2 days before. None for an empty day."""
     if row.get("empty"):
         return None
@@ -266,17 +311,26 @@ def day_document(row: Mapping[str, Any], prev: Optional[Mapping[str, Any]] = Non
         "id": doc_id("day", day),
         "page_content": day_text(day, n, derived["flags"], derived["level"], tags),
         "metadata": {
-            "kind": "day", "start": day.isoformat(), "end": day.isoformat(), "mode": n.get("mode"),
-            "level": derived["level"], "flags": derived["flags"], "tags": tags,
-            "sports": [s for s in hx.SPORTS if n.get(f"{s}_sessions")], "final": bool(row.get("final")),
-            "rules_version": hx.RULES_VERSION[0], "text_version": TEXT_VERSION,
-            "missing": list(n.get("missing") or []), "numbers": _scalar_numbers(n),
+            "kind": "day",
+            "start": day.isoformat(),
+            "end": day.isoformat(),
+            "mode": n.get("mode"),
+            "level": derived["level"],
+            "flags": derived["flags"],
+            "tags": tags,
+            "sports": [s for s in hx.SPORTS if n.get(f"{s}_sessions")],
+            "final": bool(row.get("final")),
+            "rules_version": hx.RULES_VERSION[0],
+            "text_version": TEXT_VERSION,
+            "missing": list(n.get("missing") or []),
+            "numbers": _scalar_numbers(n),
         },
     }
 
 
-def build_document(store: hs.HistoryStore, account_fp: str, kind: str, start: Any, *,
-                   conn: Any = None) -> Optional[Dict[str, Any]]:
+def build_document(
+    store: hs.HistoryStore, account_fp: str, kind: str, start: Any, *, conn: Any = None
+) -> Optional[Dict[str, Any]]:
     """The document of one stored day or week (reads its neighbours from the store), or None when the row is
     missing or the day is empty. For the embed_doc job."""
     start = hs._date(start)

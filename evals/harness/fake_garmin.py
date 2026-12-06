@@ -102,12 +102,27 @@ RANGE_METHODS = frozenset({"get_body_battery", "get_endurance_score", "get_progr
 ACTIVITY_LIST_METHODS = ("get_activities_by_date", "get_activities")
 # Arguments garminconnect checks the same way in every method that has them.
 _DATE_PARAMS = frozenset({"cdate", "startdate", "enddate", "end", "date"})
-_ID_METHODS = frozenset({"get_activity", "get_activity_splits", "get_activity_hr_in_timezones",
-                         "get_activity_power_in_timezones", "get_workout_by_id", "get_activity_details"})
+_ID_METHODS = frozenset(
+    {
+        "get_activity",
+        "get_activity_splits",
+        "get_activity_hr_in_timezones",
+        "get_activity_power_in_timezones",
+        "get_workout_by_id",
+        "get_activity_details",
+    }
+)
 # Sport families of garminconnect's activityType filter (a parent type matches its children).
 _TYPE_FAMILIES = {
-    "running": ("running", "treadmill_running", "trail_running", "track_running", "street_running",
-                "indoor_running", "virtual_run"),
+    "running": (
+        "running",
+        "treadmill_running",
+        "trail_running",
+        "track_running",
+        "street_running",
+        "indoor_running",
+        "virtual_run",
+    ),
     "cycling": ("cycling", "road_biking", "virtual_ride", "indoor_cycling", "mountain_biking", "gravel_cycling"),
     "swimming": ("swimming", "lap_swimming", "open_water_swimming"),
 }
@@ -159,8 +174,12 @@ def _item_day(item):
 def _in_range(items, start, end):
     if not isinstance(items, list):
         return items
-    return [item for item in items if _item_day(item) is None
-            or ((start is None or _item_day(item) >= start) and (end is None or _item_day(item) <= end))]
+    return [
+        item
+        for item in items
+        if _item_day(item) is None
+        or ((start is None or _item_day(item) >= start) and (end is None or _item_day(item) <= end))
+    ]
 
 
 def decode_answer(answer):
@@ -173,8 +192,14 @@ def decode_answer(answer):
 
 
 # The fields of a get_workouts item the fake answers (Garmin's list carries no steps).
-_LIBRARY_KEYS = ("workoutId", "workoutName", "description", "sportType", "estimatedDurationInSecs",
-                 "estimatedDistanceInMeters")
+_LIBRARY_KEYS = (
+    "workoutId",
+    "workoutName",
+    "description",
+    "sportType",
+    "estimatedDurationInSecs",
+    "estimatedDistanceInMeters",
+)
 
 
 class World:
@@ -182,7 +207,7 @@ class World:
 
     def __init__(self, state):
         self.responses = (state or {}).get("responses", {})
-        self.workouts = {}   # workout id -> the workout JSON as created (with its workoutId)
+        self.workouts = {}  # workout id -> the workout JSON as created (with its workoutId)
         self.schedules = {}  # calendar entry id -> {"workoutId", "date"}
         self._ids = [FIRST_WORKOUT_ID, FIRST_SCHEDULE_ID]
         self._write_lock = threading.Lock()
@@ -208,8 +233,11 @@ class World:
             sid = self._ids[1]
             self._ids[1] += 1
             self.schedules[sid] = {"workoutId": wid, "date": str(date)[:10]}
-            return {"workoutScheduleId": sid, "calendarDate": str(date)[:10],
-                    "workout": copy.deepcopy(self.workouts.get(wid) or {"workoutId": wid})}
+            return {
+                "workoutScheduleId": sid,
+                "calendarDate": str(date)[:10],
+                "workout": copy.deepcopy(self.workouts.get(wid) or {"workoutId": wid}),
+            }
 
     def unschedule(self, schedule_id):
         with self._write_lock:
@@ -232,10 +260,12 @@ class World:
         answer, _ = self.lookup("get_workouts", "*")
         older = list(decode_answer(answer) or []) if answer is not None else []
         with self._write_lock:
-            items = [{k: copy.deepcopy(v) for k, v in w.items() if k in _LIBRARY_KEYS}
-                     for _, w in sorted(self.workouts.items(), reverse=True)]
+            items = [
+                {k: copy.deepcopy(v) for k, v in w.items() if k in _LIBRARY_KEYS}
+                for _, w in sorted(self.workouts.items(), reverse=True)
+            ]
         items += older
-        return items[int(start):int(start) + int(limit)]
+        return items[int(start) : int(start) + int(limit)]
 
     def schedule_entries(self):
         """The calendar entries the fake's own writes made, as workoutScheduleSummariesScalar items."""
@@ -243,12 +273,19 @@ class World:
             out = []
             for sid, entry in sorted(self.schedules.items()):
                 w = self.workouts.get(entry["workoutId"]) or {}
-                out.append({"scheduleDate": entry["date"], "workoutName": w.get("workoutName"),
-                            "workoutType": ((w.get("sportType") or {}).get("sportTypeKey") or "running"),
-                            "estimatedDurationInSecs": w.get("estimatedDurationInSecs"),
-                            "estimatedDistanceInMeters": w.get("estimatedDistanceInMeters"),
-                            "isRestDay": False, "workoutId": entry["workoutId"], "scheduledWorkoutId": sid,
-                            "associatedActivityId": None})
+                out.append(
+                    {
+                        "scheduleDate": entry["date"],
+                        "workoutName": w.get("workoutName"),
+                        "workoutType": ((w.get("sportType") or {}).get("sportTypeKey") or "running"),
+                        "estimatedDurationInSecs": w.get("estimatedDurationInSecs"),
+                        "estimatedDistanceInMeters": w.get("estimatedDistanceInMeters"),
+                        "isRestDay": False,
+                        "workoutId": entry["workoutId"],
+                        "scheduledWorkoutId": sid,
+                        "associatedActivityId": None,
+                    }
+                )
             return out
 
     def lookup(self, method, key):
@@ -291,8 +328,9 @@ class World:
             items = []
         if not isinstance(items, list):
             return items
-        return sorted(items, key=lambda a: str(a.get("startTimeLocal") or "") if isinstance(a, dict) else "",
-                      reverse=True)
+        return sorted(
+            items, key=lambda a: str(a.get("startTimeLocal") or "") if isinstance(a, dict) else "", reverse=True
+        )
 
     def activities(self, method, start_date=None, end_date=None, activity_type=None, start=0, limit=None):
         """Activities as Garmin's search answers them: by start date (local), type family, then the page."""
@@ -302,10 +340,9 @@ class World:
         items = _in_range(items, _day(start_date), _day(end_date)) if (start_date or end_date) else items
         if activity_type:
             family = _TYPE_FAMILIES.get(str(activity_type), (str(activity_type),))
-            items = [a for a in items if isinstance(a, dict)
-                     and (a.get("activityType") or {}).get("typeKey") in family]
+            items = [a for a in items if isinstance(a, dict) and (a.get("activityType") or {}).get("typeKey") in family]
         start = int(start or 0)
-        return items[start:start + int(limit)] if limit is not None else items[start:]
+        return items[start : start + int(limit)] if limit is not None else items[start:]
 
     # -- connectapi paths and GraphQL
 
@@ -313,8 +350,14 @@ class World:
         params = params or {}
         bare = "/" + path.lstrip("/") if isinstance(path, str) else path
         if bare == ACTIVITIES_PATH:
-            return self.activities("connectapi", params.get("startDate"), params.get("endDate"),
-                                   params.get("activityType"), params.get("start") or 0, params.get("limit"))
+            return self.activities(
+                "connectapi",
+                params.get("startDate"),
+                params.get("endDate"),
+                params.get("activityType"),
+                params.get("start") or 0,
+                params.get("limit"),
+            )
         answers = self.responses.get("connectapi", {})
         for key in (path, bare, bare.lstrip("/")):
             if key in answers:
@@ -342,8 +385,11 @@ class World:
         if root == SCHEDULE_ROOT and isinstance(data, dict) and isinstance(data.get(SCHEDULE_ROOT), list):
             data[SCHEDULE_ROOT] = data[SCHEDULE_ROOT] + self.schedule_entries()
         if dates and isinstance(data, dict) and isinstance(data.get(SCHEDULE_ROOT), list):
-            data[SCHEDULE_ROOT] = [e for e in data[SCHEDULE_ROOT] if not isinstance(e, dict)
-                                   or dates.group(1) <= str(e.get("scheduleDate") or "")[:10] <= dates.group(2)]
+            data[SCHEDULE_ROOT] = [
+                e
+                for e in data[SCHEDULE_ROOT]
+                if not isinstance(e, dict) or dates.group(1) <= str(e.get("scheduleDate") or "")[:10] <= dates.group(2)
+            ]
         return value
 
 
@@ -358,6 +404,7 @@ def _connectapi_default(path):
 
 
 # --- full mode ---------------------------------------------------------------------------------------------
+
 
 def _garminconnect():
     import garminconnect
@@ -392,16 +439,21 @@ def full_mode_exception(group):
     """The exception garminconnect raises for a Garmin failure of `group` (what Garmin's HTTP answer, or a read
     timeout for unavailable, becomes in garminconnect.Garmin.connectapi; the texts and classes of 0.3.21), or a
     plain RuntimeError for internal (a bug, not Garmin)."""
-    from garminconnect import (GarminConnectAuthenticationError, GarminConnectConnectionError,
-                               GarminConnectTooManyRequestsError)
+    from garminconnect import (
+        GarminConnectAuthenticationError,
+        GarminConnectConnectionError,
+        GarminConnectTooManyRequestsError,
+    )
 
     return {
         "login": lambda: GarminConnectAuthenticationError("Authentication failed: API Error 401 - Unauthorized"),
         "rate_limited": lambda: GarminConnectTooManyRequestsError("Rate limit exceeded: API Error 429"),
         "no_data": lambda: _with_response(
-            _not_found_error()("API call client error (404): API Error 404 - Not Found"), 404),
+            _not_found_error()("API call client error (404): API Error 404 - Not Found"), 404
+        ),
         "bad_input": lambda: _with_response(
-            GarminConnectConnectionError("API call client error (400): API Error 400 - Bad Request"), 400),
+            GarminConnectConnectionError("API call client error (400): API Error 400 - Bad Request"), 400
+        ),
         "unavailable": lambda: GarminConnectConnectionError("Connection error: Read timed out (read timeout=30)"),
         "internal": lambda: RuntimeError("synthetic internal failure (eval fault)"),
     }[group]()
@@ -495,7 +547,7 @@ class _FakeGarth:
         op = write_op("client." + verb.lower(), ("connectapi", bare), {"json": body})
         world = self._world
         try:
-            if op is None:   # a GraphQL read through the raw client
+            if op is None:  # a GraphQL read through the raw client
                 result = world.graphql(body)
             elif op == "upload_workout":
                 result = world.create_workout(body)
@@ -548,8 +600,9 @@ class FakeGarmin:
         gc = _garminconnect()
         workout_id = gc._validate_positive_integer(int(workout_id), "workout_id")
         date_str = gc._validate_date_format(date_str, "date_str")
-        return self.client.post("connectapi", f"/workout-service/schedule/{workout_id}", json={"date": date_str},
-                                api=True)
+        return self.client.post(
+            "connectapi", f"/workout-service/schedule/{workout_id}", json={"date": date_str}, api=True
+        )
 
     def unschedule_workout(self, scheduled_workout_id):
         gc = _garminconnect()
@@ -593,8 +646,9 @@ class FakeGarmin:
         if name == "get_workouts":
             return self._world.library(params["start"], params["limit"])
         if name == "get_activities":
-            return self._world.activities(name, activity_type=params.get("activitytype"),
-                                          start=params["start"], limit=params["limit"])
+            return self._world.activities(
+                name, activity_type=params.get("activitytype"), start=params["start"], limit=params["limit"]
+            )
         if name == "get_activities_by_date":
             first = params.get("startdate")
             answer, wildcard = self._world.lookup(name, first)
@@ -615,7 +669,7 @@ def _check(gc, name, params):
     if name in _ID_METHODS:
         key = "workout_id" if name == "get_workout_by_id" else "activity_id"
         coerce = getattr(_garminconnect_common(), "_coerce_positive_id", None)
-        if coerce is not None:      # 0.3.18 and later: "1.9" is refused, not cut to 1
+        if coerce is not None:  # 0.3.18 and later: "1.9" is refused, not cut to 1
             coerce(params[key], key)
         else:
             gc._validate_positive_integer(int(params[key]), key)
@@ -627,6 +681,7 @@ def _check(gc, name, params):
 
 
 # --- key mode ----------------------------------------------------------------------------------------------
+
 
 class HttpError(Exception):
     """Stands in for garmin_personal_api's HttpError: key mode reads only its class name and status_code."""
@@ -709,8 +764,14 @@ class FakePersonalApiHttp:
     def _get(self, path, params):
         world = self._world
         if path == ACTIVITIES_PATH:
-            return world.activities("connectapi", params.get("startDate"), params.get("endDate"),
-                                    params.get("activityType"), params.get("start") or 0, params.get("limit"))
+            return world.activities(
+                "connectapi",
+                params.get("startDate"),
+                params.get("endDate"),
+                params.get("activityType"),
+                params.get("start") or 0,
+                params.get("limit"),
+            )
         m = _ACTIVITY_RE.fullmatch(path)
         if m:
             return world.answer("get_activity", m.group(1))
@@ -748,6 +809,7 @@ def _key_value(value):
 
 # --- the call log and the faults (both modes) --------------------------------------------------------------
 
+
 class CallLog:
     """What the fake was asked, and which faults apply. Shared by the server and the RecordingClient."""
 
@@ -755,8 +817,9 @@ class CallLog:
         self.faults = dict(faults or {})
         self.key_mode = key_mode
         # Faults on a Garmin write: (group, how many writes pass first), counted per write.
-        self.write_faults = {name: parse_write_fault(self.faults.pop(name))
-                             for name in WRITE_METHODS if name in self.faults}
+        self.write_faults = {
+            name: parse_write_fault(self.faults.pop(name)) for name in WRITE_METHODS if name in self.faults
+        }
         self.write_counts = {}
         self.calls = []
         self.missing = []
@@ -767,9 +830,10 @@ class CallLog:
     def fault_for(self, method, args, kwargs):
         names = [method]
         if method.startswith("client."):
-            names.append(method[len("client."):])
-        if method in ACTIVITY_LIST_METHODS or (method == "connectapi" and args
-                                               and "/" + str(args[0]).lstrip("/") == ACTIVITIES_PATH):
+            names.append(method[len("client.") :])
+        if method in ACTIVITY_LIST_METHODS or (
+            method == "connectapi" and args and "/" + str(args[0]).lstrip("/") == ACTIVITIES_PATH
+        ):
             names.append("get_activities_by_date")
         if self.tool:
             names.append(self.tool)
@@ -779,8 +843,7 @@ class CallLog:
         return None
 
     def record(self, method, args, kwargs):
-        entry = {"tool": self.tool, "method": method, "args": json_safe(list(args)),
-                 "kwargs": json_safe(kwargs)}
+        entry = {"tool": self.tool, "method": method, "args": json_safe(list(args)), "kwargs": json_safe(kwargs)}
         with self._lock:
             self.calls.append(entry)
 
@@ -798,7 +861,7 @@ class CallLog:
             group, after = self.write_faults[op]
             if count > after:
                 if group == "read_timeout":
-                    fn(*args, **kwargs)   # the write lands; its answer is lost
+                    fn(*args, **kwargs)  # the write lands; its answer is lost
                 raise write_exception(group)
         group = self.fault_for(method, args, kwargs)
         if group is None:

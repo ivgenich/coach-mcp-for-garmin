@@ -18,14 +18,25 @@ from unittest import mock
 import feature_config
 import key_mode
 
-from test_launch_support import (enabled_tools, fake_db_url, FULL, HAVE_UPSTREAM, key_env, KEY_MODE_TOOL_NAMES,
-                                 load_launch, Stubs, UpstreamCase)
+from test_launch_support import (
+    enabled_tools,
+    fake_db_url,
+    FULL,
+    HAVE_UPSTREAM,
+    key_env,
+    KEY_MODE_TOOL_NAMES,
+    load_launch,
+    Stubs,
+    UpstreamCase,
+)
 
 EXT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # ext/: the modules under test
 KEY_FILE = os.path.join(EXT, os.pardir, "config", "enabled-tools-key.txt")
 OWN_WRITES = frozenset({"plan_commit", "plan_cancel", "plan_apply_changes", "log_feedback", "plan_activate"})
-SWITCH_TOOLS = frozenset({"find_similar_weeks", "search_history", "plan_assess", "plan_preview", "plan_get",
-                          "plan_review_week"}) | OWN_WRITES
+SWITCH_TOOLS = (
+    frozenset({"find_similar_weeks", "search_history", "plan_assess", "plan_preview", "plan_get", "plan_review_week"})
+    | OWN_WRITES
+)
 NOT_SHOWN = "GARMIN_ENABLED_TOOLS: an entry is not a tool name (it is not shown)"
 
 
@@ -73,9 +84,12 @@ class ResolveTools(unittest.TestCase):
         return self.launch.resolve_tools(environ, baked, self.READ, self.WRITE, available)
 
     def test_baked_list_errors(self):
-        for baked, word in ((["get_stats", "plan_commit"], "a write tool"), (["get_stats", "delete_activity"],
-                            "a write tool"), (["get_stats", "made_up_tool"], "not a known read-only tool"),
-                            (["get_stats", "log_feedback"], "a write tool")):
+        for baked, word in (
+            (["get_stats", "plan_commit"], "a write tool"),
+            (["get_stats", "delete_activity"], "a write tool"),
+            (["get_stats", "made_up_tool"], "not a known read-only tool"),
+            (["get_stats", "log_feedback"], "a write tool"),
+        ):
             with self.subTest(baked=baked):
                 allowed, errors = self.resolve({}, baked)
                 self.assertEqual(allowed, frozenset())
@@ -86,12 +100,19 @@ class ResolveTools(unittest.TestCase):
 
     def test_enabled_tools_errors(self):
         cases = {
-            "plan_commit": "plan_commit is a write tool", "PLAN_COMMIT": "plan_commit is a write tool",
-            " plan_commit ": "plan_commit is a write tool", "delete_activity": "delete_activity is a write tool",
-            "log_feedback": "log_feedback is a write tool", "plan_get": "plan_get is not in config/enabled-tools.txt",
-            "made_up_tool": "made_up_tool is an unknown tool", "Made_Up_Tool": NOT_SHOWN,
-            "plan_c\u043emmit": NOT_SHOWN, "plan_commit\u200b": "'plan_commit\\u200b' is an unknown tool", "sk-" + "A" * 40: NOT_SHOWN,
-            "get_stats;rm -rf /": NOT_SHOWN, "a" * 300 + "_b": NOT_SHOWN,
+            "plan_commit": "plan_commit is a write tool",
+            "PLAN_COMMIT": "plan_commit is a write tool",
+            " plan_commit ": "plan_commit is a write tool",
+            "delete_activity": "delete_activity is a write tool",
+            "log_feedback": "log_feedback is a write tool",
+            "plan_get": "plan_get is not in config/enabled-tools.txt",
+            "made_up_tool": "made_up_tool is an unknown tool",
+            "Made_Up_Tool": NOT_SHOWN,
+            "plan_c\u043emmit": NOT_SHOWN,
+            "plan_commit\u200b": "'plan_commit\\u200b' is an unknown tool",
+            "sk-" + "A" * 40: NOT_SHOWN,
+            "get_stats;rm -rf /": NOT_SHOWN,
+            "a" * 300 + "_b": NOT_SHOWN,
         }
         for value, want in cases.items():
             with self.subTest(value=repr(value)[:40]):
@@ -113,8 +134,9 @@ class ResolveTools(unittest.TestCase):
                 self.assertEqual(self.resolve(env), (frozenset({"get_stats", "get_activity"}), []))
 
     def test_narrowing_only_narrows(self):
-        self.assertEqual(self.resolve({"GARMIN_ENABLED_TOOLS": "GET_STATS, get_stats ,get_stats"}),
-                         (frozenset({"get_stats"}), []))
+        self.assertEqual(
+            self.resolve({"GARMIN_ENABLED_TOOLS": "GET_STATS, get_stats ,get_stats"}), (frozenset({"get_stats"}), [])
+        )
         allowed, errors = self.resolve({"GARMIN_ENABLED_TOOLS": "get_stats"}, available={"get_activity"})
         self.assertEqual(allowed, frozenset())
         self.assertEqual(errors, [key_mode.ERR_TOOL_NOT_IN_KEY_MODE.format(name="get_stats")])
@@ -136,8 +158,13 @@ class AllowedToolsWithLists(UpstreamCase):
         super().setUp()
         self.launch = load_launch(self, Stubs().modules)
         self.base = {**FULL, "REPORT_TZ": "UTC", "DATABASE_URL": fake_db_url(), "HISTORY_TOKEN_KEY": token_key()}
-        self.all_on = {**self.base, "HISTORY_SEARCH": "on", "PLAN_TOOLS": "on", "PLAN_WRITES": "on",
-                       "PLAN_TRACKING": "on"}
+        self.all_on = {
+            **self.base,
+            "HISTORY_SEARCH": "on",
+            "PLAN_TOOLS": "on",
+            "PLAN_WRITES": "on",
+            "PLAN_TRACKING": "on",
+        }
 
     def allowed(self, env, baked=None):
         if baked is None:
@@ -156,7 +183,7 @@ class AllowedToolsWithLists(UpstreamCase):
         for name in sorted(SWITCH_TOOLS) + upstream_writes[:5] + ["made_up_tool"]:
             for env in (self.base, self.all_on):
                 if env is self.all_on and name in SWITCH_TOOLS - OWN_WRITES:
-                    continue   # with its switch on, a read tool in the file is just listed twice
+                    continue  # with its switch on, a read tool in the file is just listed twice
                 with self.subTest(name=name, on=env is self.all_on):
                     errors = self.errors(env, enabled_tools() + [name])
                     self.assertEqual(len(errors), 1, errors)
@@ -171,9 +198,12 @@ class AllowedToolsWithLists(UpstreamCase):
                     self.assertIn(f"GARMIN_ENABLED_TOOLS: {name} is a write tool", "\n".join(errors))
 
     def test_enabled_tools_cannot_name_a_switch_tool_whose_switch_is_off(self):
-        cases = (({}, "search_history"), ({"HISTORY_SEARCH": "on"}, "plan_get"),
-                 ({"HISTORY_SEARCH": "on", "PLAN_TOOLS": "on"}, "plan_review_week"),
-                 ({"HISTORY_SEARCH": "on", "PLAN_TOOLS": "on", "GARMIN_AUTH": "key"}, "plan_get"))
+        cases = (
+            ({}, "search_history"),
+            ({"HISTORY_SEARCH": "on"}, "plan_get"),
+            ({"HISTORY_SEARCH": "on", "PLAN_TOOLS": "on"}, "plan_review_week"),
+            ({"HISTORY_SEARCH": "on", "PLAN_TOOLS": "on", "GARMIN_AUTH": "key"}, "plan_get"),
+        )
         for switches, name in cases:
             env = {**self.base, **switches}
             if env["GARMIN_AUTH"] == "key":
@@ -206,8 +236,10 @@ class AllowedToolsWithLists(UpstreamCase):
 
         secret = "TEST-ONLY-" + secrets.token_urlsafe(24)
         env = {**self.all_on, "GARMIN_ENABLED_TOOLS": f"plan_commit,{secret},get_stats"}
-        with mock.patch.object(self.launch, "_has_module", return_value=True), \
-                contextlib.redirect_stderr(io.StringIO()) as err:
+        with (
+            mock.patch.object(self.launch, "_has_module", return_value=True),
+            contextlib.redirect_stderr(io.StringIO()) as err,
+        ):
             code = self.launch._check_config_cli(env)
         out = err.getvalue()
         self.assertEqual(code, 1)

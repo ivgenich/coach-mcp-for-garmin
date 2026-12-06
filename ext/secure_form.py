@@ -30,7 +30,7 @@ from starlette.responses import HTMLResponse
 
 import auth_config
 
-CONSENT_CSP = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'"   # no form-action
+CONSENT_CSP = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'"  # no form-action
 # The setup page only ever posts to and redirects within this server, so it also pins form-action (the
 # consent page cannot: its approval redirects to the Claude app's callback).
 SETUP_CSP = CONSENT_CSP + "; form-action 'self'"
@@ -75,8 +75,16 @@ class FormError(Exception):
         super().__init__(kind)
 
 
-def page(title: str, body: str, status: int, extra_style: str = "", *, csp: str = CONSENT_CSP,
-         extra_headers: Optional[Mapping[str, str]] = None, head: str = "") -> HTMLResponse:
+def page(
+    title: str,
+    body: str,
+    status: int,
+    extra_style: str = "",
+    *,
+    csp: str = CONSENT_CSP,
+    extra_headers: Optional[Mapping[str, str]] = None,
+    head: str = "",
+) -> HTMLResponse:
     """One HTML document: `title` (escaped here) as the title and the heading, `body` as HTML the caller
     already escaped, with the page headers. `csp` replaces the policy, `extra_headers` adds headers, `head`
     is extra HTML for <head> (the caller's own fixed markup, never request data)."""
@@ -132,8 +140,9 @@ def first(fields: Mapping[str, List[str]], name: str) -> Optional[str]:
     return values[0] if values else None
 
 
-def fetch_site_ok(site: Optional[str], origin: Optional[str], public_url: str, *, allow_none: bool,
-                  origin_fallback: bool) -> bool:
+def fetch_site_ok(
+    site: Optional[str], origin: Optional[str], public_url: str, *, allow_none: bool, origin_fallback: bool
+) -> bool:
     """Whether a POST with this Sec-Fetch-Site and Origin header may be a form the page itself posted.
 
     With Sec-Fetch-Site: only "same-origin" passes, and "none" (a typed URL, a bookmark) when `allow_none`.

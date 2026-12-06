@@ -63,14 +63,26 @@ def register(store, *, writes=True, tracking=True, may_write=None):
     def adder(fn, name=None, description=None, **kwargs):
         tools[name or fn.__name__] = fn
 
-    env = {"GARMIN_AUTH": "full", "HISTORY_SEARCH": "on", "PLAN_TOOLS": "on",
-           "PLAN_WRITES": "on" if writes else "off", "PLAN_TRACKING": "on" if tracking else "off",
-           "DATABASE_URL": "postgresql://u:TEST-ONLY@db.example.internal/x"}
+    env = {
+        "GARMIN_AUTH": "full",
+        "HISTORY_SEARCH": "on",
+        "PLAN_TOOLS": "on",
+        "PLAN_WRITES": "on" if writes else "off",
+        "PLAN_TRACKING": "on" if tracking else "off",
+        "DATABASE_URL": "postgresql://u:TEST-ONLY@db.example.internal/x",
+    }
     cfg = feature_config.load(env)
     garmin = GarminSpy()
     options = {} if may_write is None else {"may_write": may_write}
-    plan_tools.register(adder, cfg, lambda: garmin, writes=writes, store=store, today=lambda: dt.date(2026, 11, 25),
-                        write_options=options)
+    plan_tools.register(
+        adder,
+        cfg,
+        lambda: garmin,
+        writes=writes,
+        store=store,
+        today=lambda: dt.date(2026, 11, 25),
+        write_options=options,
+    )
     return tools, garmin
 
 
@@ -88,13 +100,19 @@ class FailingCallsLogNoValues(unittest.TestCase):
             tools, garmin = register(store, may_write=lambda: True)
             calls = {
                 "plan_get": {"plan_id": ""},
-                "log_feedback": {"workout_key": "20300220-run", "rpe": 5, "pain": 0, "pain_location": "none",
-                                 "sharp": False, "plan_id": ""},
+                "log_feedback": {
+                    "workout_key": "20300220-run",
+                    "rpe": 5,
+                    "pain": 0,
+                    "pain_location": "none",
+                    "sharp": False,
+                    "plan_id": "",
+                },
                 "plan_commit": {"plan_id": HEX32, "commit_token": "ct1." + TOKEN_BODY},
                 "plan_cancel": {"plan_id": HEX32, "cancel_token": "xt1." + TOKEN_BODY},
             }
             if error is ValueError:
-                calls.pop("plan_get")   # plan_get catches StoreError only; others are the server's internal error
+                calls.pop("plan_get")  # plan_get catches StoreError only; others are the server's internal error
             for name, arguments in calls.items():
                 with self.subTest(error=error.__name__, tool=name), captured_records("garmin_ext") as records:
                     try:
@@ -119,14 +137,19 @@ class NoAuthContextNeverWrites(unittest.TestCase):
         store = FailingStore()
         tools, garmin = register(store)
         self.assertLessEqual({"plan_commit", "plan_cancel", "plan_apply_changes"}, set(tools))
-        for name, arguments in (("plan_commit", {"plan_id": HEX32, "commit_token": "ct1." + TOKEN_BODY}),
-                                ("plan_cancel", {"plan_id": HEX32, "cancel_token": "xt1." + TOKEN_BODY}),
-                                ("plan_apply_changes", {"plan_id": HEX32, "apply_token": "at1." + TOKEN_BODY,
-                                                        "change_ids": "c" + "0" * 16})):
+        for name, arguments in (
+            ("plan_commit", {"plan_id": HEX32, "commit_token": "ct1." + TOKEN_BODY}),
+            ("plan_cancel", {"plan_id": HEX32, "cancel_token": "xt1." + TOKEN_BODY}),
+            (
+                "plan_apply_changes",
+                {"plan_id": HEX32, "apply_token": "at1." + TOKEN_BODY, "change_ids": "c" + "0" * 16},
+            ),
+        ):
             with self.subTest(tool=name):
                 answer = json.loads(call(tools[name], **arguments))
-                self.assertEqual((answer.get("status"), answer.get("reason")), ("refused", "no_write_permission"),
-                                 answer)
+                self.assertEqual(
+                    (answer.get("status"), answer.get("reason")), ("refused", "no_write_permission"), answer
+                )
         self.assertEqual([c for c in store.calls if c != "ready"], [])
         self.assertEqual(garmin.calls, [])
 
@@ -148,7 +171,7 @@ class NoAuthContextNeverWrites(unittest.TestCase):
             try:
                 answer = call(tools["plan_commit"], plan_id=HEX32, commit_token="ct1." + TOKEN_BODY)
             except RuntimeError:
-                answer = None   # raised to launch's wrapper: an internal error, still no write
+                answer = None  # raised to launch's wrapper: an internal error, still no write
         if answer is not None:
             self.assertNotIn(MARK, answer)
         self.assertEqual([c for c in store.calls if c != "ready"], [])

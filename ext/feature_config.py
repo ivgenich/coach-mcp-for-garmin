@@ -70,9 +70,17 @@ SECRET_ENVS = (OTLP_HEADERS_ENV, DATABASE_URL_ENV, TOKEN_KEY_ENV)
 # OpenTelemetry variables the server sets itself: one of them set by hand
 # could add a resource attribute, an exporter or a sampler the export filter
 # was not written for.
-REFUSED_OTEL = ("OTEL_RESOURCE_ATTRIBUTES", "OTEL_TRACES_EXPORTER", "OTEL_METRICS_EXPORTER", "OTEL_LOGS_EXPORTER",
-                "OTEL_SERVICE_NAME", "OTEL_METRICS_EXEMPLAR_FILTER", "OTEL_TRACES_SAMPLER",
-                "OTEL_TRACES_SAMPLER_ARG", "OTEL_PROPAGATORS")
+REFUSED_OTEL = (
+    "OTEL_RESOURCE_ATTRIBUTES",
+    "OTEL_TRACES_EXPORTER",
+    "OTEL_METRICS_EXPORTER",
+    "OTEL_LOGS_EXPORTER",
+    "OTEL_SERVICE_NAME",
+    "OTEL_METRICS_EXEMPLAR_FILTER",
+    "OTEL_TRACES_SAMPLER",
+    "OTEL_TRACES_SAMPLER_ARG",
+    "OTEL_PROPAGATORS",
+)
 REFUSED_OTEL_PREFIX = "OTEL_PYTHON_"
 # Every OTEL_EXPORTER_OTLP_* variable is refused too (per-signal endpoints, headers, certificates, protocol,
 # timeout, compression: the exporters are configured in code), except these two.
@@ -80,8 +88,8 @@ REFUSED_OTEL_EXPORTER_PREFIX = "OTEL_EXPORTER_OTLP_"
 ALLOWED_OTEL_EXPORTER = ("OTEL_EXPORTER_OTLP_ENDPOINT", "OTEL_EXPORTER_OTLP_HEADERS")
 HEADERS_MAX = 2048
 TOKEN_KEY_BYTES = 32
-TOKEN_KEY_MIN_DISTINCT = 16   # a random 32-byte key has about 30 distinct byte values
-TOKEN_KEY_MAX_PERIOD = 16     # a key made of one block repeated, the block this long or shorter, is refused
+TOKEN_KEY_MIN_DISTINCT = 16  # a random 32-byte key has about 30 distinct byte values
+TOKEN_KEY_MAX_PERIOD = 16  # a key made of one block repeated, the block this long or shorter, is refused
 # An OTLP header name: an HTTP token (RFC 9110 tchar), at most 64 characters, after URL-decoding.
 HEADER_NAME_RE = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]{1,64}")
 CONCURRENCY_MAX = 4
@@ -91,35 +99,48 @@ LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1")
 # --- the --check-config lines (launch.py prefixes "launch: config error: ") -------
 
 ERR_T1 = "TRACING must be off or on (the default is off)"
-ERR_T2 = ("TRACING=on needs OTEL_EXPORTER_OTLP_ENDPOINT: set it to your tracing service's OTLP https URL, "
-          "or set TRACING=off")
-ERR_T3 = ("OTEL_EXPORTER_OTLP_ENDPOINT must be an https:// URL with a host and no user info, query or fragment "
-          "(http:// only for 127.0.0.1, localhost or [::1], and never on Railway, Render or Fly.io)")
-ERR_T4 = ("OTEL_EXPORTER_OTLP_HEADERS must be name=value pairs separated by commas, printable ASCII, "
-          "each name an HTTP header name (letters, digits and !#$%&'*+-.^_`|~), "
-          "at most 2048 characters (the value is not shown)")
-ERR_T5 = ("{name} is set by this server itself and cannot be changed: delete the variable "
-          "(see docs/tracing.md)")
-ERR_T6 = ("OTEL_SDK_DISABLED must be true or false; with TRACING=on, true keeps tracing off")
+ERR_T2 = (
+    "TRACING=on needs OTEL_EXPORTER_OTLP_ENDPOINT: set it to your tracing service's OTLP https URL, or set TRACING=off"
+)
+ERR_T3 = (
+    "OTEL_EXPORTER_OTLP_ENDPOINT must be an https:// URL with a host and no user info, query or fragment "
+    "(http:// only for 127.0.0.1, localhost or [::1], and never on Railway, Render or Fly.io)"
+)
+ERR_T4 = (
+    "OTEL_EXPORTER_OTLP_HEADERS must be name=value pairs separated by commas, printable ASCII, "
+    "each name an HTTP header name (letters, digits and !#$%&'*+-.^_`|~), "
+    "at most 2048 characters (the value is not shown)"
+)
+ERR_T5 = "{name} is set by this server itself and cannot be changed: delete the variable (see docs/tracing.md)"
+ERR_T6 = "OTEL_SDK_DISABLED must be true or false; with TRACING=on, true keeps tracing off"
 ERR_H1 = "HISTORY_SEARCH must be off or on (the default is off)"
-ERR_H2 = ("HISTORY_SEARCH=on needs DATABASE_URL: on Railway add a Postgres service and set DATABASE_URL to "
-          "its reference variable ${{Postgres.DATABASE_URL}}; or set HISTORY_SEARCH=off")
-ERR_H3 = ("DATABASE_URL must be a postgresql:// or postgres:// URL with a host and a database name "
-          "(the value is not shown)")
+ERR_H2 = (
+    "HISTORY_SEARCH=on needs DATABASE_URL: on Railway add a Postgres service and set DATABASE_URL to "
+    "its reference variable ${{Postgres.DATABASE_URL}}; or set HISTORY_SEARCH=off"
+)
+ERR_H3 = (
+    "DATABASE_URL must be a postgresql:// or postgres:// URL with a host and a database name (the value is not shown)"
+)
 ERR_H4 = "ROLE must be app, worker or enqueue (the default is app)"
 ERR_H5 = "ROLE={role} runs the history jobs and needs HISTORY_SEARCH=on"
 ERR_H6 = "HISTORY_FORGET must be yes, or unset to keep the stored history"
-ERR_H7 = ("HISTORY_TOKEN_KEY must be 32 random bytes in base64 (44 characters) or in hex (64 characters; the "
-          "value is not shown); "
-          "make one with: python3 -c \"import base64, secrets; "
-          "print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())\"")
-ERR_H8 = ("HISTORY_SEARCH=on with GARMIN_AUTH=full needs HISTORY_TOKEN_KEY, the same value on the app and the "
-          "worker: the worker reads the Garmin login from the database with it (see docs/history-worker.md)")
+ERR_H7 = (
+    "HISTORY_TOKEN_KEY must be 32 random bytes in base64 (44 characters) or in hex (64 characters; the "
+    "value is not shown); "
+    'make one with: python3 -c "import base64, secrets; '
+    'print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())"'
+)
+ERR_H8 = (
+    "HISTORY_SEARCH=on with GARMIN_AUTH=full needs HISTORY_TOKEN_KEY, the same value on the app and the "
+    "worker: the worker reads the Garmin login from the database with it (see docs/history-worker.md)"
+)
 ERR_H9 = "WORKER_CONCURRENCY must be a whole number from 1 to 4 (the default is 1)"
 ERR_H10 = "HISTORY_FORGET=yes needs DATABASE_URL: there is no database to delete the history from"
-ERR_H12 = ("HISTORY_TOKEN_KEY is not random (typed text, a repeated pattern or a counting sequence; the value is "
-           "not shown): make a new one "
-           "with: python3 -c \"import base64, secrets; print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())\"")
+ERR_H12 = (
+    "HISTORY_TOKEN_KEY is not random (typed text, a repeated pattern or a counting sequence; the value is "
+    "not shown): make a new one "
+    'with: python3 -c "import base64, secrets; print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())"'
+)
 # launch.check_config() adds these when the image lacks a turned-on feature's packages.
 ERR_P1 = "PLAN_TOOLS must be off or on (the default is off)"
 ERR_P2 = "PLAN_WRITES must be off or on (the default is off)"
@@ -129,18 +150,24 @@ ERR_P5 = "PLAN_WRITES=on needs PLAN_TOOLS=on"
 ERR_P_TRACKING_VALUE = "PLAN_TRACKING must be off or on (the default is off)"
 ERR_P_TRACKING_NEEDS = "PLAN_TRACKING=on needs PLAN_TOOLS=on"
 ERR_P6 = "PLAN_TOOLS and PLAN_WRITES are read by ROLE=app only: leave them unset on the worker and enqueue services"
-ERR_T7 = ("TRACING=on needs the OpenTelemetry SDK, which this image does not have: build the image from this "
-          "repository's Dockerfile, which always installs config/requirements-telemetry.txt")
-ERR_H11 = ("HISTORY_SEARCH=on (or HISTORY_FORGET=yes) needs the history packages, which this image does not have: "
-           "build it with the build argument HISTORY=1 (Railway: add the service variable HISTORY=1 and redeploy)")
+ERR_T7 = (
+    "TRACING=on needs the OpenTelemetry SDK, which this image does not have: build the image from this "
+    "repository's Dockerfile, which always installs config/requirements-telemetry.txt"
+)
+ERR_H11 = (
+    "HISTORY_SEARCH=on (or HISTORY_FORGET=yes) needs the history packages, which this image does not have: "
+    "build it with the build argument HISTORY=1 (Railway: add the service variable HISTORY=1 and redeploy)"
+)
 # The modules ERR_H11 looks for (find_spec, never imported by the check).
 HISTORY_PACKAGES = ("psycopg", "langchain_postgres")
 
 # Information lines (launch.py logs them at startup; never errors).
 NOTE_SDK_DISABLED = "tracing: off, because OTEL_SDK_DISABLED=true"
 NOTE_TRACING_OFF_SETTINGS = "tracing: off; OTEL_EXPORTER_OTLP_* settings are set but not used"
-NOTE_PLAN_WRITES = ("training plans: PLAN_WRITES=on: plan_commit and plan_cancel may write the plan's own workouts "
-                    "to the Garmin calendar, only for callers whose sign-in carries the plan:write consent")
+NOTE_PLAN_WRITES = (
+    "training plans: PLAN_WRITES=on: plan_commit and plan_cancel may write the plan's own workouts "
+    "to the Garmin calendar, only for callers whose sign-in carries the plan:write consent"
+)
 NOTE_HISTORY_OFF_DATABASE = "history search: off; DATABASE_URL is set but only used to forget (HISTORY_FORGET=yes)"
 
 
@@ -239,8 +266,7 @@ def parse_header_pairs(raw) -> Optional[dict]:
             continue
         name, sep, value = part.partition("=")
         name, value = urllib.parse.unquote(name).strip(), urllib.parse.unquote(value).strip()
-        if (not sep or not value or not HEADER_NAME_RE.fullmatch(name)
-                or not all(" " <= ch <= "~" for ch in value)):
+        if not sep or not value or not HEADER_NAME_RE.fullmatch(name) or not all(" " <= ch <= "~" for ch in value):
             return None
         out[name] = value
     return out
@@ -305,16 +331,25 @@ def weak_key(key: bytes) -> bool:
         return True
     if len(key) > 2 and len({(b - a) % 256 for a, b in zip(key, key[1:])}) == 1:
         return True
-    return any(all(key[i] == key[i - p] for i in range(p, len(key)))
-               for p in range(1, min(TOKEN_KEY_MAX_PERIOD, len(key) - 1) + 1))
+    return any(
+        all(key[i] == key[i - p] for i in range(p, len(key)))
+        for p in range(1, min(TOKEN_KEY_MAX_PERIOD, len(key) - 1) + 1)
+    )
 
 
 def _refused_otel(env: Mapping[str, str]) -> List[str]:
     """The refused OTEL_* names set in `env`, sorted: REFUSED_OTEL, OTEL_PYTHON_* and OTEL_EXPORTER_OTLP_* except
     ALLOWED_OTEL_EXPORTER."""
-    return sorted(n for n in env if isinstance(n, str) and (
-        n in REFUSED_OTEL or n.startswith(REFUSED_OTEL_PREFIX)
-        or (n.startswith(REFUSED_OTEL_EXPORTER_PREFIX) and n not in ALLOWED_OTEL_EXPORTER)))
+    return sorted(
+        n
+        for n in env
+        if isinstance(n, str)
+        and (
+            n in REFUSED_OTEL
+            or n.startswith(REFUSED_OTEL_PREFIX)
+            or (n.startswith(REFUSED_OTEL_EXPORTER_PREFIX) and n not in ALLOWED_OTEL_EXPORTER)
+        )
+    )
 
 
 def _concurrency(raw: str) -> Optional[int]:
@@ -344,7 +379,7 @@ def _parse(env: Mapping[str, str]) -> Tuple[FeatureConfig, List[str]]:
     disabled_raw = _value(env, SDK_DISABLED_ENV).lower()
     sdk_disabled = disabled_raw == "true"
     if tracing and disabled_raw not in ("", "true", "false"):
-        errors.append(ERR_T6)   # with tracing off the value changes nothing (and the old server ignored it)
+        errors.append(ERR_T6)  # with tracing off the value changes nothing (and the old server ignored it)
     endpoint = _value(env, OTLP_ENDPOINT_ENV)
     headers = env.get(OTLP_HEADERS_ENV) or ""
     if tracing:
@@ -372,7 +407,7 @@ def _parse(env: Mapping[str, str]) -> Tuple[FeatureConfig, List[str]]:
     if role not in ROLES:
         if history:
             errors.append(ERR_H4)
-        role = "app"   # with history off the old server ignored ROLE; an unknown value runs the app
+        role = "app"  # with history off the old server ignored ROLE; an unknown value runs the app
     elif role != "app" and not history:
         errors.append(ERR_H5.format(role=role))
 
@@ -381,7 +416,7 @@ def _parse(env: Mapping[str, str]) -> Tuple[FeatureConfig, List[str]]:
     forget_raw = _value(env, FORGET_ENV).lower()
     forget = forget_raw == "yes"
     if forget_raw not in ("", "yes") and history:
-        errors.append(ERR_H6)   # with history off only yes does something; other values are ignored
+        errors.append(ERR_H6)  # with history off only yes does something; other values are ignored
     if history and not db_url:
         errors.append(ERR_H2)
     elif db_url and not db_ok and (history or forget):

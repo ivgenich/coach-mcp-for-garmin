@@ -27,9 +27,21 @@ BIKE_H = [3, 3.5, 3, 4, 3.5, 4, 3.5, 4]
 SWIM_M = [3000, 3500, 3000, 3500, 3200, 3600, 3400, 3600]
 
 # the modules whose strings become plan answers, warnings and refusals
-TEXT_MODULES = ("plan_engine.py", "plan_multi.py", "plan_ride.py", "plan_swim.py", "plan_bike.py", "plan_tri.py",
-                "plan_sport_overrides.py", "plan_tools.py", "plan_review.py", "plan_review_tools.py",
-                "plan_tracking.py", "plan_sports.py", "plan_fitness.py")
+TEXT_MODULES = (
+    "plan_engine.py",
+    "plan_multi.py",
+    "plan_ride.py",
+    "plan_swim.py",
+    "plan_bike.py",
+    "plan_tri.py",
+    "plan_sport_overrides.py",
+    "plan_tools.py",
+    "plan_review.py",
+    "plan_review_tools.py",
+    "plan_tracking.py",
+    "plan_sports.py",
+    "plan_fitness.py",
+)
 HARD_ARTICLE = re.compile(r"\b[aA]n? \{")
 A_BEFORE_VOWEL = re.compile(r"\ba [aeiouAEIOU]\w")
 AN_BEFORE_CONSONANT = re.compile(r"\ban (?!mp\b|MP\b|[aeiouAEIOU8])\w")
@@ -52,11 +64,15 @@ def texts(plan):
 
 def lint(text):
     problems = []
-    for name, rx in (("a before a vowel", A_BEFORE_VOWEL), ("an before a consonant", AN_BEFORE_CONSONANT),
-                     ("yards at a per-100-m pace", YD_WITH_M_PACE), ("metres at a per-100-yd pace", M_WITH_YD_PACE)):
+    for name, rx in (
+        ("a before a vowel", A_BEFORE_VOWEL),
+        ("an before a consonant", AN_BEFORE_CONSONANT),
+        ("yards at a per-100-m pace", YD_WITH_M_PACE),
+        ("metres at a per-100-yd pace", M_WITH_YD_PACE),
+    ):
         m = rx.search(text)
         if m:
-            problems.append(f"{name}: ...{text[max(0, m.start() - 40):m.end() + 40]}...")
+            problems.append(f"{name}: ...{text[max(0, m.start() - 40) : m.end() + 40]}...")
     return problems
 
 
@@ -68,21 +84,73 @@ def fictional_plans():
     small = pm.sample_snapshot(TODAY, [12] * 8, [1.5] * 8, [1500] * 8)
     cases = [
         (pe.PlanInputs(race_date=D(2028, 3, 12), sport="tri", race_distance="sprint", tri_preset="sprint"), snap),
-        (pe.PlanInputs(race_date=D(2028, 3, 12), sport="tri", race_distance="sprint", tri_preset="sprint",
-                       bike_quality=2, quality_given=("bike",)), small),
-        (pe.PlanInputs(race_date=D(2028, 6, 4), sport="tri", race_distance="70.3", tri_preset="70.3",
-                       b_races=(pe.BRace(D(2028, 4, 23), "tri_olympic"),)), snap),
-        (pe.PlanInputs(race_date=D(2028, 4, 16), sport="swim", race_distance="custom", distance_m=3800.0,
-                       pool_length_m=22.86, goal_time_s=3600), snap),
-        (pe.PlanInputs(race_date=D(2028, 4, 16), sport="swim", race_distance="custom", distance_m=1500.0,
-                       pool_length_m=25.0, swim_days=(1, 3), swim_quality=2), small),
-        (pe.PlanInputs(race_date=D(2028, 3, 5), race_distance="10k", b_races=(pe.BRace(D(2028, 2, 13), "bike"),)),
-         snap),
-        (pe.PlanInputs(race_date=D(2028, 4, 30), race_distance="half",
-                       b_races=(pe.BRace(D(2028, 3, 26), "tri_half"), pe.BRace(D(2028, 2, 20), "tri_olympic"))),
-         snap),
-        (pe.PlanInputs(race_date=D(2028, 5, 7), sport="bike", race_distance="custom", distance_m=120000.0,
-                       bike_days=(1, 3, 5), long_ride_day=5), snap),
+        (
+            pe.PlanInputs(
+                race_date=D(2028, 3, 12),
+                sport="tri",
+                race_distance="sprint",
+                tri_preset="sprint",
+                bike_quality=2,
+                quality_given=("bike",),
+            ),
+            small,
+        ),
+        (
+            pe.PlanInputs(
+                race_date=D(2028, 6, 4),
+                sport="tri",
+                race_distance="70.3",
+                tri_preset="70.3",
+                b_races=(pe.BRace(D(2028, 4, 23), "tri_olympic"),),
+            ),
+            snap,
+        ),
+        (
+            pe.PlanInputs(
+                race_date=D(2028, 4, 16),
+                sport="swim",
+                race_distance="custom",
+                distance_m=3800.0,
+                pool_length_m=22.86,
+                goal_time_s=3600,
+            ),
+            snap,
+        ),
+        (
+            pe.PlanInputs(
+                race_date=D(2028, 4, 16),
+                sport="swim",
+                race_distance="custom",
+                distance_m=1500.0,
+                pool_length_m=25.0,
+                swim_days=(1, 3),
+                swim_quality=2,
+            ),
+            small,
+        ),
+        (
+            pe.PlanInputs(race_date=D(2028, 3, 5), race_distance="10k", b_races=(pe.BRace(D(2028, 2, 13), "bike"),)),
+            snap,
+        ),
+        (
+            pe.PlanInputs(
+                race_date=D(2028, 4, 30),
+                race_distance="half",
+                b_races=(pe.BRace(D(2028, 3, 26), "tri_half"), pe.BRace(D(2028, 2, 20), "tri_olympic")),
+            ),
+            snap,
+        ),
+        (
+            pe.PlanInputs(
+                race_date=D(2028, 5, 7),
+                sport="bike",
+                race_distance="custom",
+                distance_m=120000.0,
+                bike_days=(1, 3, 5),
+                long_ride_day=5,
+            ),
+            snap,
+        ),
     ]
     return [pe.plan_answer(pe.build_plan(i, s, what_if_runs=False)) for i, s in cases]
 

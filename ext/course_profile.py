@@ -42,8 +42,7 @@ _EARTH_RADIUS_M = 6371000.0
 def _haversine_m(a: Dict[str, Any], b: Dict[str, Any]) -> float:
     lat1, lon1 = math.radians(a["latitude"]), math.radians(a["longitude"])
     lat2, lon2 = math.radians(b["latitude"]), math.radians(b["longitude"])
-    h = (math.sin((lat2 - lat1) / 2) ** 2
-         + math.cos(lat1) * math.cos(lat2) * math.sin((lon2 - lon1) / 2) ** 2)
+    h = math.sin((lat2 - lat1) / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin((lon2 - lon1) / 2) ** 2
     return 2 * _EARTH_RADIUS_M * math.asin(math.sqrt(h))
 
 
@@ -121,7 +120,7 @@ def _summarize_climb(grid: List[Tuple[float, float]], grades: List[float], start
         "elevation_gain_m": round(gain),
         "total_ascent_m": round(ascent),
         "avg_grade_pct": round(gain / length * 100, 1) if length > 0 else None,
-        "max_grade_pct": round(max(grades[start:end + 1]), 1),
+        "max_grade_pct": round(max(grades[start : end + 1]), 1),
     }
 
 

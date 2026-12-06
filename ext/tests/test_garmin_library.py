@@ -55,7 +55,7 @@ class Session:
 
     def __init__(self):
         self.sent = []
-        self.headers = []     # each request's headers, in the order of `sent`
+        self.headers = []  # each request's headers, in the order of `sent`
         self.script = []
 
     def request(self, method, url, headers=None, **kwargs):
@@ -77,7 +77,7 @@ def keep_hooks(test):
     for name in ("_run_request", "_refresh_session", "dump"):
         without_wrappers(test, Client, name)
     without_wrappers(test, garminconnect.Garmin, "__init__")
-    for name in gg.PROFILE_LOADERS:      # install_no_retries() bounds the profile loads too
+    for name in gg.PROFILE_LOADERS:  # install_no_retries() bounds the profile loads too
         if hasattr(garminconnect.Garmin, name):
             without_wrappers(test, garminconnect.Garmin, name)
     try:
@@ -85,8 +85,9 @@ def keep_hooks(test):
     except ImportError:
         base = None
     if base is not None and hasattr(base, "_profile_fetch_error"):
-        patcher = mock.patch.object(base, "_profile_fetch_error",
-                                    getattr(base._profile_fetch_error, "__wrapped__", base._profile_fetch_error))
+        patcher = mock.patch.object(
+            base, "_profile_fetch_error", getattr(base._profile_fetch_error, "__wrapped__", base._profile_fetch_error)
+        )
         patcher.start()
         test.addCleanup(patcher.stop)
     warned = dict(gg._NAME_WARNED)
@@ -106,14 +107,14 @@ def real_garmin(test, display_name="MyName"):
 
     session = Session()
     patchers = [mock.patch.object(socket.socket, "connect", refuse), mock.patch.object(socket, "getaddrinfo", refuse)]
-    if hasattr(Client, "_fresh_api_session"):   # garminconnect 0.3.2: a new session for every call
+    if hasattr(Client, "_fresh_api_session"):  # garminconnect 0.3.2: a new session for every call
         patchers.append(mock.patch.object(Client, "_fresh_api_session", lambda client: session))
     for patcher in patchers:
         patcher.start()
         test.addCleanup(patcher.stop)
     garmin = garminconnect.Garmin()
-    garmin.client._api_session = session        # 0.3.3 and later: one session per client
-    garmin.client.di_token = fake_secret(24)    # not a JWT: never "expires soon", so no refresh is tried
+    garmin.client._api_session = session  # 0.3.3 and later: one session per client
+    garmin.client.di_token = fake_secret(24)  # not a JWT: never "expires soon", so no refresh is tried
     garmin.display_name, garmin.unit_system = display_name, "metric"
     return garmin, session
 
@@ -132,8 +133,19 @@ class Hooks(unittest.TestCase):
         garmin_paths.check_path_guard_hook()
         hook = garmin_paths.client_attr(Client, "_run_request")
         self.assertTrue(callable(hook))
-        for name in ("connectapi", "download", "request", "post", "put", "delete", "dump", "dumps", "loads",
-                     "_refresh_session", "_token_expires_soon"):
+        for name in (
+            "connectapi",
+            "download",
+            "request",
+            "post",
+            "put",
+            "delete",
+            "dump",
+            "dumps",
+            "loads",
+            "_refresh_session",
+            "_token_expires_soon",
+        ):
             with self.subTest(name=name):
                 self.assertTrue(callable(garmin_paths.client_attr(Client, name)))
         with self.assertRaises(KeyError):
@@ -158,14 +170,16 @@ class Hooks(unittest.TestCase):
             return session.request("DELETE", "https://connectapi.garmin.com/" + path)
 
         def harmless(self, path):
-            return self.client.request("GET", "connectapi", path)     # the library's own guarded API
+            return self.client.request("GET", "connectapi", path)  # the library's own guarded API
 
         import garminconnect
 
-        for owner, function, uses in ((transport.ApiTransportMixin, stream, "self._api_session.request"),
-                                      (Client, stream, "self._api_session.request"),
-                                      (garminconnect.Garmin, fast_delete, "session.request")):
-            function.__module__ = transport.__name__        # as if the library shipped it
+        for owner, function, uses in (
+            (transport.ApiTransportMixin, stream, "self._api_session.request"),
+            (Client, stream, "self._api_session.request"),
+            (garminconnect.Garmin, fast_delete, "session.request"),
+        ):
+            function.__module__ = transport.__name__  # as if the library shipped it
             with mock.patch.object(owner, function.__name__, function, create=True):
                 with self.subTest(owner=owner.__name__), self.assertRaises(RuntimeError) as cm:
                     garmin_paths.check_path_guard_hook()
@@ -182,30 +196,36 @@ class Hooks(unittest.TestCase):
         import garminconnect
 
         gg.check_retry_hooks()
-        with mock.patch.object(base, "_profile_fetch_error", lambda exc, what: None), \
-                self.assertRaisesRegex(RuntimeError, "garminconnect changed where it retries"):
+        with (
+            mock.patch.object(base, "_profile_fetch_error", lambda exc, what: None),
+            self.assertRaisesRegex(RuntimeError, "garminconnect changed where it retries"),
+        ):
             gg.check_retry_hooks()
-        with mock.patch.object(garminconnect.Garmin, "_load_social_profile", lambda self: None), \
-                self.assertRaisesRegex(RuntimeError, "_load_social_profile"):
+        with (
+            mock.patch.object(garminconnect.Garmin, "_load_social_profile", lambda self: None),
+            self.assertRaisesRegex(RuntimeError, "_load_social_profile"),
+        ):
             gg.check_retry_hooks()
 
     def test_the_guard_is_set_on_client_itself_once(self):
         from garminconnect.client import Client
 
         garmin_paths.install_path_guard()
-        guarded = vars(Client)["_run_request"]      # on Client, whichever class defines the original
+        guarded = vars(Client)["_run_request"]  # on Client, whichever class defines the original
         self.assertTrue(garmin_paths.path_guard_installed(guarded))
         garmin_paths.install_path_guard()
         self.assertIs(vars(Client)["_run_request"], guarded)
-        garmin_paths.check_path_guard_hook()        # still passes with the guard on
+        garmin_paths.check_path_guard_hook()  # still passes with the guard on
 
     def test_guard_and_tracing_stack_in_either_order(self):
         from garminconnect.client import Client
         from test_launch_support import load_launch, Stubs
 
         launch = load_launch(self, Stubs().modules)
-        for first, second in ((launch._install_path_guard, launch._trace_garmin_requests),
-                              (launch._trace_garmin_requests, launch._install_path_guard)):
+        for first, second in (
+            (launch._install_path_guard, launch._trace_garmin_requests),
+            (launch._trace_garmin_requests, launch._install_path_guard),
+        ):
             with self.subTest(first=first.__name__):
                 without_wrappers(self, Client, "_run_request")
                 first()
@@ -215,8 +235,13 @@ class Hooks(unittest.TestCase):
                 wrappers = []
                 fn = vars(Client)["_run_request"]
                 while getattr(fn, "__wrapped__", None) is not None:
-                    wrappers.append("guard" if getattr(fn, "_coach_path_guard", False) else
-                                    "trace" if getattr(fn, "_coach_traced", False) else "other")
+                    wrappers.append(
+                        "guard"
+                        if getattr(fn, "_coach_path_guard", False)
+                        else "trace"
+                        if getattr(fn, "_coach_traced", False)
+                        else "other"
+                    )
                     fn = fn.__wrapped__
                 self.assertEqual(sorted(wrappers), ["guard", "trace"])
                 garmin_paths.check_path_guard_hook()
@@ -229,9 +254,14 @@ class Hooks(unittest.TestCase):
         garmin_paths.install_path_guard()
         garmin, session = real_garmin(self)
         client = garmin.client
-        for call in (lambda p: client.connectapi(p), lambda p: client.download(p),
-                     lambda p: client.request("GET", "connectapi", p), lambda p: client.post("connectapi", p, json={}),
-                     lambda p: client.put("connectapi", p, json={}), lambda p: client.delete("connectapi", p)):
+        for call in (
+            lambda p: client.connectapi(p),
+            lambda p: client.download(p),
+            lambda p: client.request("GET", "connectapi", p),
+            lambda p: client.post("connectapi", p, json={}),
+            lambda p: client.put("connectapi", p, json={}),
+            lambda p: client.delete("connectapi", p),
+        ):
             with self.assertRaises(garmin_paths.GarminPathRefused):
                 call("a/../b")
         # A write is refused by the method allowlist even on a plain path (PLAN_WRITES is off here).
@@ -239,8 +269,9 @@ class Hooks(unittest.TestCase):
             client.post("connectapi", "/workout-service/workout", json={})
         self.assertEqual(session.sent, [])
         client.connectapi("/course-service/course/1")
-        self.assertEqual([(m, u.split("garmin.com", 1)[1]) for m, u, _ in session.sent],
-                         [("GET", "/course-service/course/1")])
+        self.assertEqual(
+            [(m, u.split("garmin.com", 1)[1]) for m, u, _ in session.sent], [("GET", "/course-service/course/1")]
+        )
 
 
 @unittest.skipUnless(HAVE_GARMINCONNECT, NEEDS)
@@ -256,16 +287,18 @@ class NoRetries(unittest.TestCase):
         import requests
 
         self.assertTrue(gg.install_no_retries())
-        self.assertTrue(gg.install_no_retries())    # twice: one wrapper
+        self.assertTrue(gg.install_no_retries())  # twice: one wrapper
         self.assertFalse(hasattr(garminconnect.Garmin.__init__.__wrapped__, "_coach_no_retries"))
         self.assertEqual(garminconnect.Garmin().retry_attempts, 0)
         if "retry_attempts" in garminconnect.Garmin.__init__.__wrapped__.__code__.co_varnames:
-            self.assertEqual(garminconnect.Garmin(retry_attempts=3).retry_attempts, 0)   # whatever the caller asks
+            self.assertEqual(garminconnect.Garmin(retry_attempts=3).retry_attempts, 0)  # whatever the caller asks
         for failure in (Response(503), Response(500), requests.ConnectionError("reset"), requests.Timeout("slow")):
             garmin, session = real_garmin(self)
             session.script = [failure, Response(200, {"late": True})]
-            with self.subTest(failure=type(failure).__name__), \
-                    self.assertRaises(garminconnect.GarminConnectConnectionError) as cm:
+            with (
+                self.subTest(failure=type(failure).__name__),
+                self.assertRaises(garminconnect.GarminConnectConnectionError) as cm,
+            ):
                 garmin.connectapi("/course-service/course/1")
             self.assertEqual(len(session.sent), 1)
             self.assertEqual(tool_errors.classify_exception(cm.exception)[0], tool_errors.UNAVAILABLE)
@@ -291,14 +324,21 @@ class NoRetries(unittest.TestCase):
         garmin_paths.install_path_guard()
         garmin_paths.allow_plan_writes({"create"})
         self.addCleanup(garmin_paths.allow_plan_writes, ())
-        for call in (lambda g: g.get_stats("2026-11-01"), lambda g: g.client.connectapi("/course-service/course/1"),
-                     lambda g: g.client.post("connectapi", "/workout-service/workout", json={"a": 1}, api=True)):
+        for call in (
+            lambda g: g.get_stats("2026-11-01"),
+            lambda g: g.client.connectapi("/course-service/course/1"),
+            lambda g: g.client.post("connectapi", "/workout-service/workout", json={"a": 1}, api=True),
+        ):
             garmin, session = real_garmin(self)
             refreshed = []
             garmin.client._refresh_session = lambda: refreshed.append(1)
             session.script = [Response(401), Response(200, {"second": True})]
-            with self.subTest(call=call), self.assertRaises(
-                    (garminconnect.GarminConnectAuthenticationError, garminconnect.GarminConnectConnectionError)) as cm:
+            with (
+                self.subTest(call=call),
+                self.assertRaises(
+                    (garminconnect.GarminConnectAuthenticationError, garminconnect.GarminConnectConnectionError)
+                ) as cm,
+            ):
                 call(garmin)
             self.assertEqual((len(session.sent), refreshed), (1, [1]))
             self.assertEqual(tool_errors.classify_exception(cm.exception)[0], tool_errors.LOGIN)
@@ -328,8 +368,11 @@ class NoRetries(unittest.TestCase):
         self.assertTrue(gg.install_no_retries())
         for failure in (Response(500), Response(503), requests.ReadTimeout("slow"), requests.ConnectionError("reset")):
             garmin, session = self.unnamed([failure] * 3)
-            with self.subTest(failure=type(failure).__name__), mock.patch.object(base.time, "sleep") as sleep, \
-                    self.assertRaises(garminconnect.GarminConnectConnectionError):
+            with (
+                self.subTest(failure=type(failure).__name__),
+                mock.patch.object(base.time, "sleep") as sleep,
+                self.assertRaises(garminconnect.GarminConnectConnectionError),
+            ):
                 garmin.get_stats("2026-11-01")
             self.assertEqual((len(session.sent), sleep.call_count), (1, 0))
         # A profile that names nobody: the library asks three times, gets the one answer three times, and goes
@@ -339,8 +382,9 @@ class NoRetries(unittest.TestCase):
             garmin.get_stats("2026-11-01")
         self.assertEqual(len(session.sent), 1)
         # And one that does: the profile request, then the data request.
-        garmin, session = self.unnamed([Response(200, {"displayName": "MyName"}),
-                                        Response(200, {"totalSteps": 1, "privacyProtected": False})])
+        garmin, session = self.unnamed(
+            [Response(200, {"displayName": "MyName"}), Response(200, {"totalSteps": 1, "privacyProtected": False})]
+        )
         garmin.get_stats("2026-11-01")
         self.assertEqual([url.rsplit("/", 1)[1] for _, url, _ in session.sent], ["socialProfile", "MyName"])
 
@@ -350,13 +394,26 @@ class NoRetries(unittest.TestCase):
 
         self.assertTrue(gg.install_no_retries())
         for script, sent, error in (
-                ([Response(503)] * 6, 1, garminconnect.GarminConnectConnectionError),
-                ([Response(200, {"displayName": "MyName"}), Response(502), Response(502), Response(502)], 2,
-                 garminconnect.GarminConnectConnectionError),
-                ([Response(200, {"displayName": "MyName"}), Response(200, {"no": "userData"})] + [Response(200)] * 4,
-                 2, garminconnect.GarminConnectAuthenticationError),
-                ([Response(200, {"displayName": "MyName"}), Response(200, {"userData": {"measurementSystem": "metric"}})],
-                 2, None)):
+            ([Response(503)] * 6, 1, garminconnect.GarminConnectConnectionError),
+            (
+                [Response(200, {"displayName": "MyName"}), Response(502), Response(502), Response(502)],
+                2,
+                garminconnect.GarminConnectConnectionError,
+            ),
+            (
+                [Response(200, {"displayName": "MyName"}), Response(200, {"no": "userData"})] + [Response(200)] * 4,
+                2,
+                garminconnect.GarminConnectAuthenticationError,
+            ),
+            (
+                [
+                    Response(200, {"displayName": "MyName"}),
+                    Response(200, {"userData": {"measurementSystem": "metric"}}),
+                ],
+                2,
+                None,
+            ),
+        ):
             garmin, session = self.unnamed(script)
             with self.subTest(sent=sent, error=error), mock.patch.object(base.time, "sleep") as sleep:
                 if error is None:
@@ -372,8 +429,10 @@ class NoRetries(unittest.TestCase):
         from garminconnect.api import base
 
         garmin, session = self.unnamed([Response(500)] * 3)
-        with mock.patch.object(base.time, "sleep") as sleep, \
-                self.assertRaises(garminconnect.GarminConnectConnectionError):
+        with (
+            mock.patch.object(base.time, "sleep") as sleep,
+            self.assertRaises(garminconnect.GarminConnectConnectionError),
+        ):
             garmin.get_stats("2026-11-01")
         self.assertEqual((len(session.sent), sleep.call_count), (3, 2))
         garmin, session = real_garmin(self)
@@ -381,7 +440,7 @@ class NoRetries(unittest.TestCase):
         session.script = [Response(401), Response(401)]
         with self.assertRaises(garminconnect.GarminConnectAuthenticationError):
             garmin.get_stats("2026-11-01")
-        self.assertEqual(len(session.sent), 2)      # the same token, twice
+        self.assertEqual(len(session.sent), 2)  # the same token, twice
 
     def test_without_the_hook_the_library_would_retry(self):
         """The reason for the hook: garminconnect 0.3.3 and later send a failed call up to 4 times."""
@@ -393,8 +452,10 @@ class NoRetries(unittest.TestCase):
         self.assertEqual(garmin.retry_attempts, 3)
         session.script = [Response(503), Response(503), Response(503), Response(503)]
         module = sys.modules[type(garmin).connectapi.__module__]
-        with mock.patch.object(module.time, "sleep") as sleep, \
-                self.assertRaises(garminconnect.GarminConnectConnectionError):
+        with (
+            mock.patch.object(module.time, "sleep") as sleep,
+            self.assertRaises(garminconnect.GarminConnectConnectionError),
+        ):
             garmin.connectapi("/course-service/course/1")
         self.assertEqual((len(session.sent), sleep.call_count), (4, 3))
 
@@ -410,21 +471,33 @@ class ErrorGroups(unittest.TestCase):
         garmin_paths.install_path_guard()
 
     # A 401 goes out once too: the refresh below changes nothing, and the same token is not sent again.
-    CASES = ((401, tool_errors.LOGIN, 1), (429, tool_errors.RATE_LIMITED, 1), (404, tool_errors.NO_DATA, 1),
-             (400, tool_errors.BAD_INPUT, 1), (403, tool_errors.UNAVAILABLE, 1), (500, tool_errors.UNAVAILABLE, 1),
-             (503, tool_errors.UNAVAILABLE, 1), (409, tool_errors.INTERNAL, 1), (427, tool_errors.RATE_LIMITED, 1))
+    CASES = (
+        (401, tool_errors.LOGIN, 1),
+        (429, tool_errors.RATE_LIMITED, 1),
+        (404, tool_errors.NO_DATA, 1),
+        (400, tool_errors.BAD_INPUT, 1),
+        (403, tool_errors.UNAVAILABLE, 1),
+        (500, tool_errors.UNAVAILABLE, 1),
+        (503, tool_errors.UNAVAILABLE, 1),
+        (409, tool_errors.INTERNAL, 1),
+        (427, tool_errors.RATE_LIMITED, 1),
+    )
 
     def test_the_words_of_garmins_answer_never_pick_the_group(self):
         """G4: the library appends the answer's message to its own text."""
-        for status, said, group in ((500, "Unauthorized", tool_errors.UNAVAILABLE),
-                                    (403, "User is not authenticated", tool_errors.UNAVAILABLE),
-                                    (400, "rate limit exceeded", tool_errors.BAD_INPUT),
-                                    (404, "authentication failed", tool_errors.NO_DATA),
-                                    (500, "see (401)", tool_errors.UNAVAILABLE),
-                                    (409, "Too Many Requests (429)", tool_errors.INTERNAL)):
-            for call in (lambda g: g.connectapi("/course-service/course/1"),
-                         lambda g: g.client.connectapi("/course-service/course/1"),
-                         lambda g: g.get_stats("2026-11-01")):
+        for status, said, group in (
+            (500, "Unauthorized", tool_errors.UNAVAILABLE),
+            (403, "User is not authenticated", tool_errors.UNAVAILABLE),
+            (400, "rate limit exceeded", tool_errors.BAD_INPUT),
+            (404, "authentication failed", tool_errors.NO_DATA),
+            (500, "see (401)", tool_errors.UNAVAILABLE),
+            (409, "Too Many Requests (429)", tool_errors.INTERNAL),
+        ):
+            for call in (
+                lambda g: g.connectapi("/course-service/course/1"),
+                lambda g: g.client.connectapi("/course-service/course/1"),
+                lambda g: g.get_stats("2026-11-01"),
+            ):
                 garmin, session = real_garmin(self)
                 session.script = [Response(status, {"message": said})]
                 with self.subTest(status=status, said=said), self.assertRaises(Exception) as cm:
@@ -440,11 +513,17 @@ class ErrorGroups(unittest.TestCase):
             def json(self):
                 raise requests.exceptions.JSONDecodeError("Expecting value", "", 0)
 
-        for failure in (requests.exceptions.ChunkedEncodingError("Connection broken: IncompleteRead(0 bytes read)"),
-                        requests.exceptions.SSLError(""), requests.exceptions.SSLError("certificate verify failed"),
-                        requests.exceptions.ContentDecodingError(""), NotJson(200)):
-            for call in (lambda g: g.client.connectapi("/course-service/course/1"),
-                         lambda g: g.connectapi("/course-service/course/1")):
+        for failure in (
+            requests.exceptions.ChunkedEncodingError("Connection broken: IncompleteRead(0 bytes read)"),
+            requests.exceptions.SSLError(""),
+            requests.exceptions.SSLError("certificate verify failed"),
+            requests.exceptions.ContentDecodingError(""),
+            NotJson(200),
+        ):
+            for call in (
+                lambda g: g.client.connectapi("/course-service/course/1"),
+                lambda g: g.connectapi("/course-service/course/1"),
+            ):
                 garmin, session = real_garmin(self)
                 session.script = [failure]
                 with self.subTest(failure=type(failure).__name__), self.assertRaises(Exception) as cm:
@@ -457,13 +536,18 @@ class ErrorGroups(unittest.TestCase):
 
         for status, group, requests_sent in self.CASES:
             garmin, session = real_garmin(self)
-            garmin.client._refresh_session = lambda: None    # a 401 is sent again once after a refresh
+            garmin.client._refresh_session = lambda: None  # a 401 is sent again once after a refresh
             session.script = [Response(status, {"message": "Garmin says no"})] * 2
             with self.subTest(status=status), self.assertRaises(Exception) as cm:  # typed below
                 garmin.connectapi("/course-service/course/1")
-            self.assertIsInstance(cm.exception, (garminconnect.GarminConnectConnectionError,
-                                                 garminconnect.GarminConnectAuthenticationError,
-                                                 garminconnect.GarminConnectTooManyRequestsError))
+            self.assertIsInstance(
+                cm.exception,
+                (
+                    garminconnect.GarminConnectConnectionError,
+                    garminconnect.GarminConnectAuthenticationError,
+                    garminconnect.GarminConnectTooManyRequestsError,
+                ),
+            )
             self.assertEqual(tool_errors.classify_exception(cm.exception)[0], group)
             self.assertEqual(len(session.sent), requests_sent)
 
@@ -500,10 +584,11 @@ class ErrorGroups(unittest.TestCase):
         for wrapper in (garmin.connectapi, garmin.download):
             with self.assertRaises(garminconnect.GarminConnectConnectionError) as cm:
                 wrapper("workout-service/fbt-adaptive/x-/../../userprofile-service/userprofile")
-            self.assertEqual(tool_errors.classify_exception(cm.exception)[:2],
-                             (tool_errors.BAD_INPUT, tool_errors.GENERIC_DETAIL))
+            self.assertEqual(
+                tool_errors.classify_exception(cm.exception)[:2], (tool_errors.BAD_INPUT, tool_errors.GENERIC_DETAIL)
+            )
             with self.assertRaises(garminconnect.GarminConnectConnectionError) as cm:
-                wrapper("metrics-service/metrics/maxmet/daily/2026-11-01?x=1")   # the guard, before the library's own
+                wrapper("metrics-service/metrics/maxmet/daily/2026-11-01?x=1")  # the guard, before the library's own
             self.assertEqual(tool_errors.classify_exception(cm.exception)[0], tool_errors.BAD_INPUT)
             self.assertNotIn("maxmet", tool_errors.classify_exception(cm.exception)[3])
         self.assertEqual(session.sent, [])
@@ -514,9 +599,10 @@ class ErrorGroups(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(ValueError) as cm:
                 garmin.get_activity(value)
             if value == 1.9 and "whole number" not in str(cm.exception):
-                continue    # garminconnect 0.3.2 cut 1.9 to 1 and sent it
-            self.assertEqual(tool_errors.classify_exception(tool_errors.KnownFailure(str(cm.exception)))[0],
-                             tool_errors.BAD_INPUT)
+                continue  # garminconnect 0.3.2 cut 1.9 to 1 and sent it
+            self.assertEqual(
+                tool_errors.classify_exception(tool_errors.KnownFailure(str(cm.exception)))[0], tool_errors.BAD_INPUT
+            )
         self.assertLessEqual(len(session.sent), 1)
 
 
@@ -535,25 +621,50 @@ class Paths(unittest.TestCase):
     def test_a_display_name_with_a_space_or_an_accent_keeps_working(self):
         import urllib.parse
 
-        for name in ("MyName", "My Name", "Ívar", "first.last", "a_b-c~d", "name@example.com", "O'Brien",
-                     "first..last", "a..", "..b", "a...b"):      # ".." inside a name is no dot segment (G5)
+        for name in (
+            "MyName",
+            "My Name",
+            "Ívar",
+            "first.last",
+            "a_b-c~d",
+            "name@example.com",
+            "O'Brien",
+            "first..last",
+            "a..",
+            "..b",
+            "a...b",
+        ):  # ".." inside a name is no dot segment (G5)
             garmin, session = real_garmin(self, display_name=name)
             session.script = [Response(200, {"totalSteps": 1, "privacyProtected": False})]
             with self.subTest(name=name):
                 garmin.get_stats("2026-11-01")
                 (path,) = self.sent_paths(session)
                 self.assertTrue(garmin_paths.garmin_path_ok(path))
-                self.assertEqual(urllib.parse.unquote(path),
-                                 "/usersummary-service/usersummary/daily/" + name)
+                self.assertEqual(urllib.parse.unquote(path), "/usersummary-service/usersummary/daily/" + name)
                 garmin.get_personal_record()
-                self.assertEqual(urllib.parse.unquote(self.sent_paths(session)[-1]),
-                                 "/personalrecord-service/personalrecord/prs/" + name)
+                self.assertEqual(
+                    urllib.parse.unquote(self.sent_paths(session)[-1]),
+                    "/personalrecord-service/personalrecord/prs/" + name,
+                )
 
     def test_a_display_name_that_would_change_the_path_is_refused(self):
         import garminconnect
 
-        for name in ("a/../../userprofile-service", "..", ".", "...", "a/b", "a?b=c", "a#b", "a\\b", "50%", "a\nb",
-                     "..;", "..;x", " .. "):
+        for name in (
+            "a/../../userprofile-service",
+            "..",
+            ".",
+            "...",
+            "a/b",
+            "a?b=c",
+            "a#b",
+            "a\\b",
+            "50%",
+            "a\nb",
+            "..;",
+            "..;x",
+            " .. ",
+        ):
             garmin, session = real_garmin(self, display_name=name)
             with self.subTest(name=name), self.assertRaises(garminconnect.GarminConnectConnectionError) as cm:
                 garmin.get_stats("2026-11-01")
@@ -568,7 +679,7 @@ class Paths(unittest.TestCase):
             session.script = [Response(200, {"displayName": name}), Response(200, {"displayName": name})]
             with self.subTest(name=name), self.assertLogs("garmin_ext.guard", "WARNING") as logs:
                 garmin._load_social_profile()
-                garmin._load_social_profile()        # the second load of the process says nothing more
+                garmin._load_social_profile()  # the second load of the process says nothing more
                 logging.getLogger("garmin_ext.guard").warning("end")
             self.assertEqual(len(logs.records), 2)
             said = logs.records[0].getMessage()
@@ -592,7 +703,7 @@ class Paths(unittest.TestCase):
         for path in paths:
             with self.subTest(path=path):
                 self.assertTrue(garmin_paths.garmin_path_ok(path))
-        if hasattr(garmin, "get_user_timezone"):    # 0.3.19 and later
+        if hasattr(garmin, "get_user_timezone"):  # 0.3.19 and later
             self.assertEqual([p for p in paths if "?" in p], [])
             # "today" follows the Garmin profile's time zone: one profile request per client, then cached.
             zone = [p for p in paths if p.startswith("/userprofile-service/userprofile/personal-information/")]
@@ -613,7 +724,7 @@ class Paths(unittest.TestCase):
         self.assertEqual(set(answer), {"speed_and_heart_rate", "power"})
         self.assertEqual(len(session.sent), 3)
         garmin.get_lactate_threshold()
-        self.assertEqual(len(session.sent), 5)      # the lookup is not tried again
+        self.assertEqual(len(session.sent), 5)  # the lookup is not tried again
 
 
 @unittest.skipUnless(HAVE_GARMINCONNECT, NEEDS)
@@ -644,14 +755,14 @@ class TokenFile(unittest.TestCase):
         with open(target, encoding="utf-8") as handle:
             self.assertEqual(set(json.load(handle)), {"di_token", "di_refresh_token", "di_client_id"})
         other = Client()
-        other.load(folder)          # the format the library itself reads (and 0.3.2 wrote)
+        other.load(folder)  # the format the library itself reads (and 0.3.2 wrote)
         self.assertEqual(other.di_refresh_token, self.client.di_refresh_token)
 
     def test_a_token_file_written_by_0_3_2_loads(self):
         from garminconnect.client import Client
 
         target = os.path.join(self.dir, "garmin_tokens.json")
-        with open(target, "w", encoding="utf-8") as handle:     # 0.3.2: Path.write_text(json.dumps(...))
+        with open(target, "w", encoding="utf-8") as handle:  # 0.3.2: Path.write_text(json.dumps(...))
             handle.write(json.dumps({"di_token": "t", "di_refresh_token": "r", "di_client_id": "c"}))
         client = Client()
         client.load(self.dir)
@@ -666,7 +777,7 @@ class TokenFile(unittest.TestCase):
         self.client.dumps = lambda: (held.append(lock._is_owned()), original())[1]
         self.client.dump(self.dir)
         self.assertEqual(held, [True])
-        with lock:                  # an RLock: the library's refresh calls dump() while it holds it
+        with lock:  # an RLock: the library's refresh calls dump() while it holds it
             self.client.dump(self.dir)
         self.assertEqual(held, [True, True])
 
@@ -682,8 +793,9 @@ class TokenFile(unittest.TestCase):
         with self.assertLogs("garmin_ext.guard", "WARNING") as logs, self.assertRaises(ValueError):
             self.client.dump(link)
         self.assertEqual(os.listdir(real), [])
-        self.assertEqual([r.getMessage() for r in logs.records],
-                         ["call guard: the Garmin token file was not written (ValueError)"])
+        self.assertEqual(
+            [r.getMessage() for r in logs.records], ["call guard: the Garmin token file was not written (ValueError)"]
+        )
         self.assertNotIn(self.dir, logs.output[0])
 
     def test_a_refresh_rewrites_the_token_file_through_the_wrapper(self):
@@ -740,8 +852,10 @@ class RefreshLockOrder(unittest.TestCase):
             except Exception as exc:  # noqa: BLE001 - reported below
                 errors.append(exc)
 
-        threads = [threading.Thread(target=tool, name="tool", daemon=True),
-                   threading.Thread(target=publisher, name="publisher", daemon=True)]
+        threads = [
+            threading.Thread(target=tool, name="tool", daemon=True),
+            threading.Thread(target=publisher, name="publisher", daemon=True),
+        ]
         for thread in threads:
             thread.start()
         for thread in threads:
@@ -785,9 +899,13 @@ class LogPrivacy(unittest.TestCase):
         with self.assertRaises(garminconnect.GarminConnectConnectionError):
             garmin.get_stats("2026-11-01")
         text = stream.getvalue()
-        self.assertEqual(text.splitlines(), [
-            "ERROR garmin_ext.garmin_library garmin library: one ERROR line of garminconnect was hidden "
-            "(it may quote a Garmin path or answer); exception GarminConnectConnectionError"])
+        self.assertEqual(
+            text.splitlines(),
+            [
+                "ERROR garmin_ext.garmin_library garmin library: one ERROR line of garminconnect was hidden "
+                "(it may quote a Garmin path or answer); exception GarminConnectConnectionError"
+            ],
+        )
         for private in (name, "Private", "usersummary", "secret answer", "Traceback"):
             self.assertNotIn(private, text)
 

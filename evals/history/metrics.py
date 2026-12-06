@@ -23,8 +23,9 @@ def reciprocal_rank(ranked: Sequence[str], relevant: Dict[str, int]) -> float:
 
 def ndcg_at(ranked: Sequence[str], relevant: Dict[str, int], k: int = 5) -> float:
     """nDCG with gain 2^grade - 1 and a log2(rank + 1) discount."""
+
     def dcg(grades: Sequence[int]) -> float:
-        return sum((2 ** g - 1) / math.log2(i + 1) for i, g in enumerate(grades, start=1))
+        return sum((2**g - 1) / math.log2(i + 1) for i, g in enumerate(grades, start=1))
 
     ideal = dcg(sorted(relevant.values(), reverse=True)[:k])
     if ideal == 0:

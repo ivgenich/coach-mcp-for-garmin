@@ -34,26 +34,44 @@ import threading
 import text_hygiene
 
 LOGIN, RATE_LIMITED, BAD_INPUT, NO_DATA, UNAVAILABLE, INTERNAL = (
-    "login", "rate_limited", "bad_input", "no_data", "unavailable", "internal")
+    "login",
+    "rate_limited",
+    "bad_input",
+    "no_data",
+    "unavailable",
+    "internal",
+)
 GROUPS = (LOGIN, RATE_LIMITED, BAD_INPUT, NO_DATA, UNAVAILABLE, INTERNAL)
 IS_ERROR = {LOGIN: True, RATE_LIMITED: True, BAD_INPUT: True, NO_DATA: False, UNAVAILABLE: True, INTERNAL: True}
-GROUP_PHRASE = {LOGIN: "Garmin login missing or expired", RATE_LIMITED: "Garmin rate limit",
-                BAD_INPUT: "Invalid input", NO_DATA: "No data:", UNAVAILABLE: "Garmin Connect did not answer",
-                INTERNAL: "Internal server error"}
+GROUP_PHRASE = {
+    LOGIN: "Garmin login missing or expired",
+    RATE_LIMITED: "Garmin rate limit",
+    BAD_INPUT: "Invalid input",
+    NO_DATA: "No data:",
+    UNAVAILABLE: "Garmin Connect did not answer",
+    INTERNAL: "Internal server error",
+}
 # The head may hold colons and runs up to 200 characters, matched lazily, so a caller value before the colon
 # cannot hide a failure.
 FAILURE_RE = re.compile(r"^Error(?: [^\n]{1,200}?)?: ")
-PLAIN_FAILURE_PREFIXES = ("Invalid date format:", "Date range too large", "end_date must be on or after start_date",
-                          "Provide both start_date and end_date", "Unexpected response format",
-                          "fitparse library is not installed")
+PLAIN_FAILURE_PREFIXES = (
+    "Invalid date format:",
+    "Date range too large",
+    "end_date must be on or after start_date",
+    "Provide both start_date and end_date",
+    "Unexpected response format",
+    "fitparse library is not installed",
+)
 # Upstream failure texts that write the caller's value before their colon, known by how they start whatever that
 # value holds (a long id, a colon, a line break): the FIT tools (UP/activity_analysis.py:1835, :1946).
 ECHO_FAILURE_PREFIXES = ("Error downloading FIT data for activity ",)
 # Upstream's _GarminProxy adds a hint after the failure; the rows never read one (upstream #456 added the last two,
 # after "Garmin rejected the request (HTTP NNN)" and "Garmin Connect server error").
-UPSTREAM_HINTS = ("Garmin Connect may be unreachable; check your network connection or try again later",
-                  "Check the request arguments and account permissions",
-                  "Garmin returned a server error; try again later")
+UPSTREAM_HINTS = (
+    "Garmin Connect may be unreachable; check your network connection or try again later",
+    "Check the request arguments and account permissions",
+    "Garmin returned a server error; try again later",
+)
 
 # Bad-input details.
 DETAIL_UNKNOWN_TOOL = "there is no tool with that name; check the tool list"
@@ -74,10 +92,13 @@ DETAIL_MAX = 200  # a longer detail is cut to 197 characters and "..."
 # pydantic error type -> the words after the field name.
 _PROBLEM_WORDS = {
     "missing": "is required",
-    "int_parsing": "must be a whole number", "int_type": "must be a whole number",
+    "int_parsing": "must be a whole number",
+    "int_type": "must be a whole number",
     "int_from_float": "must be a whole number",
-    "float_parsing": "must be a number", "float_type": "must be a number",
-    "bool_parsing": "must be true or false", "bool_type": "must be true or false",
+    "float_parsing": "must be a number",
+    "float_type": "must be a number",
+    "bool_parsing": "must be true or false",
+    "bool_type": "must be true or false",
     "string_type": "must be text",
     "date_parsing": "must be a date written YYYY-MM-DD",
     "date_from_datetime_parsing": "must be a date written YYYY-MM-DD",
@@ -86,35 +107,51 @@ _OTHER_PROBLEM = "has an invalid value"
 
 # Client texts: ASCII, at most 300 characters.
 _CLIENT_TEXTS = {
-    LOGIN: ("Error: Garmin login missing or expired. This server cannot read Garmin data until its owner signs in to "
-            "Garmin again: run garmin-mcp-auth on the server, then restart it. Retrying will not help until then."),
-    RATE_LIMITED: ("Error: Garmin rate limit. Garmin is refusing requests from this server for now. Stop calling "
-                   "Garmin tools for at least 15 minutes, even if the user asks you to try again: each call can extend "
-                   "the block. Tell the user to try again in 15 minutes or later."),
+    LOGIN: (
+        "Error: Garmin login missing or expired. This server cannot read Garmin data until its owner signs in to "
+        "Garmin again: run garmin-mcp-auth on the server, then restart it. Retrying will not help until then."
+    ),
+    RATE_LIMITED: (
+        "Error: Garmin rate limit. Garmin is refusing requests from this server for now. Stop calling "
+        "Garmin tools for at least 15 minutes, even if the user asks you to try again: each call can extend "
+        "the block. Tell the user to try again in 15 minutes or later."
+    ),
     BAD_INPUT: "Error: Invalid input: {detail}. Fix the arguments and call the tool again.",
-    NO_DATA: ("No data: Garmin has nothing for this request. Check the id or the date (ids come from get_activities, "
-              "get_scheduled_workouts or get_courses); repeating the same call will not help."),
-    UNAVAILABLE: ("Error: Garmin Connect did not answer (a timeout, a network problem or an error on Garmin's side). "
-                  "Retry this call at most once; if it fails again, stop calling Garmin tools and tell the user. "
-                  "Try again in a few minutes."),
-    INTERNAL: ("Error: Internal server error (ref {ref}). Retrying once later may help. If it fails again, tell the "
-               "user; the server owner can find the details in the server log under this ref."),
+    NO_DATA: (
+        "No data: Garmin has nothing for this request. Check the id or the date (ids come from get_activities, "
+        "get_scheduled_workouts or get_courses); repeating the same call will not help."
+    ),
+    UNAVAILABLE: (
+        "Error: Garmin Connect did not answer (a timeout, a network problem or an error on Garmin's side). "
+        "Retry this call at most once; if it fails again, stop calling Garmin tools and tell the user. "
+        "Try again in a few minutes."
+    ),
+    INTERNAL: (
+        "Error: Internal server error (ref {ref}). Retrying once later may help. If it fails again, tell the "
+        "user; the server owner can find the details in the server log under this ref."
+    ),
 }
 # Key mode (GARMIN_AUTH=key) changes two texts only, after their first words: the login remedy is
 # a new Personal API key, and the no-data hint names no tool key mode lacks. The other four groups are shared.
 _KEY_MODE_TEXTS = {
-    LOGIN: ("Error: Garmin login missing or expired. This server cannot read Garmin data until its owner makes a new "
-            "Personal API key in Garmin Connect and sets it on the server. Retrying will not help until then."),
-    NO_DATA: ("No data: Garmin has nothing for this request. Check the id or the date (ids come from get_activities "
-              "or get_activities_by_date); repeating the same call will not help."),
+    LOGIN: (
+        "Error: Garmin login missing or expired. This server cannot read Garmin data until its owner makes a new "
+        "Personal API key in Garmin Connect and sets it on the server. Retrying will not help until then."
+    ),
+    NO_DATA: (
+        "No data: Garmin has nothing for this request. Check the id or the date (ids come from get_activities "
+        "or get_activities_by_date); repeating the same call will not help."
+    ),
 }
 # The plan write tools (plan_commit, plan_cancel; PLAN_WRITES=on): a failure that reaches launch's _failure() may
 # come after a write landed, so no text says "retry". Every group but bad input (refused before Garmin).
 WRITE_SUFFIX = "Some Garmin changes may have been made: call plan_get before calling this tool again."
 _WRITE_TEXTS = {
     LOGIN: "Error: Garmin login missing or expired; the server owner must sign in to Garmin again. " + WRITE_SUFFIX,
-    RATE_LIMITED: ("Error: Garmin rate limit. Stop calling Garmin tools for at least 15 minutes, even if the user asks. "
-                   + WRITE_SUFFIX),
+    RATE_LIMITED: (
+        "Error: Garmin rate limit. Stop calling Garmin tools for at least 15 minutes, even if the user asks. "
+        + WRITE_SUFFIX
+    ),
     NO_DATA: "No data: the plan's write could not run. " + WRITE_SUFFIX,
     UNAVAILABLE: "Error: Garmin Connect did not answer. Do not retry now. " + WRITE_SUFFIX,
     INTERNAL: "Error: Internal server error (ref {ref}); tell the user. " + WRITE_SUFFIX,
@@ -132,11 +169,14 @@ def write_client_text(group, *, ref=None) -> str:
         return _WRITE_TEXTS[INTERNAL].format(ref=ref)
     return _WRITE_TEXTS[group]
 
+
 # A date Garmin has no sleep for (for example a night that has not synced yet). Upstream's get_sleep_summary then
 # answers an empty JSON object, or one with only nulls, which tells the model nothing; launch answers this instead.
-NO_SLEEP_TEXT = ("No data: Garmin has no sleep recorded for this date. If the night just ended, the watch may not have "
-                 "synced yet: sync it in the Garmin Connect app and ask again later. Repeating the call right away "
-                 "will not help.")
+NO_SLEEP_TEXT = (
+    "No data: Garmin has no sleep recorded for this date. If the night just ended, the watch may not have "
+    "synced yet: sync it in the Garmin Connect app and ask again later. Repeating the call right away "
+    "will not help."
+)
 NO_SLEEP_LOG = "no data from Garmin (empty sleep summary)"
 _SLEEP_SUMMARY_MAX = 4000  # upstream's summary is about 350 bytes
 
@@ -154,9 +194,13 @@ def is_empty_sleep_summary(text) -> bool:
 
 
 # Source phrases for a status report's sources[*].error.
-_SOURCE_PHRASES = {LOGIN: "Garmin login missing or expired", RATE_LIMITED: "Garmin rate limit",
-                   BAD_INPUT: "invalid input", NO_DATA: "no data from Garmin",
-                   UNAVAILABLE: "Garmin Connect did not answer"}
+_SOURCE_PHRASES = {
+    LOGIN: "Garmin login missing or expired",
+    RATE_LIMITED: "Garmin rate limit",
+    BAD_INPUT: "invalid input",
+    NO_DATA: "no data from Garmin",
+    UNAVAILABLE: "Garmin Connect did not answer",
+}
 _INTERNAL_PHRASE = "internal error"
 
 _REF_RE = re.compile(r"[0-9a-f]{8}")
@@ -171,49 +215,90 @@ class KnownFailure(Exception):
 
 # --- the table, top to bottom ----------------------------------------------------------------------------
 
-_L1 = re.compile(r"garmin login|garmin-mcp-auth|garmin authentication failed|authentication failed"
-                 r"|authenticationerror|not authenticated|unauthori[sz]ed|refresh token|token exchange failed"
-                 r"|api error 401(?!\d)|\(401\)|mfa required", _I)
+_L1 = re.compile(
+    r"garmin login|garmin-mcp-auth|garmin authentication failed|authentication failed"
+    r"|authenticationerror|not authenticated|unauthori[sz]ed|refresh token|token exchange failed"
+    r"|api error 401(?!\d)|\(401\)|mfa required",
+    _I,
+)
 
 _TABLE = (
     (_L1, LOGIN, None),
-    (re.compile(r"rate limit|toomanyrequests|too many requests|api error 429(?!\d)|\(429\)|returned 429(?!\d)"
-                r"|429 in json", _I), RATE_LIMITED, None),
+    (
+        re.compile(
+            r"rate limit|toomanyrequests|too many requests|api error 429(?!\d)|\(429\)|returned 429(?!\d)"
+            r"|429 in json",
+            _I,
+        ),
+        RATE_LIMITED,
+        None,
+    ),
     (re.compile(r"api error 404(?!\d)|\(404\)", _I), NO_DATA, None),
     (re.compile(r"api error (?:403|5\d\d)(?!\d)|\((?:403|5\d\d)\)", _I), UNAVAILABLE, None),
     (re.compile(r"api error 400(?!\d)|\(400\)", _I), BAD_INPUT, GARMIN_400_DETAIL),
     (re.compile(r"\bunknown tool:", _I), BAD_INPUT, DETAIL_UNKNOWN_TOOL),
     (re.compile(r"date range too large \(\d+ days?\)\. maximum is (\d{1,4}) days", _I), BAD_INPUT, RANGE_MAX_DETAIL),
     (re.compile(r"cannot be more than one year before", _I), BAD_INPUT, RANGE_DETAIL),
-    (re.compile(r"must be on or after start_date|start ?date cannot be after end ?date", _I), BAD_INPUT,
-     ORDER_DETAIL),
-    (re.compile(r"provide both start_date and end_date|must either provide all parameters or no parameters", _I),
-     BAD_INPUT, BOTH_DATES_DETAIL),
-    (re.compile(r"yyyy-mm-dd|invalid date format|invalid (?:start_?date|end_?date|cdate|date)\b"
-                r"|day is out of range for month|month must be in 1\.\.12", _I), BAD_INPUT, DATE_DETAIL),
+    (re.compile(r"must be on or after start_date|start ?date cannot be after end ?date", _I), BAD_INPUT, ORDER_DETAIL),
+    (
+        re.compile(r"provide both start_date and end_date|must either provide all parameters or no parameters", _I),
+        BAD_INPUT,
+        BOTH_DATES_DETAIL,
+    ),
+    (
+        re.compile(
+            r"yyyy-mm-dd|invalid date format|invalid (?:start_?date|end_?date|cdate|date)\b"
+            r"|day is out of range for month|month must be in 1\.\.12",
+            _I,
+        ),
+        BAD_INPUT,
+        DATE_DETAIL,
+    ),
     (re.compile(r"text_format must be", _I), BAD_INPUT, TEXT_FORMAT_DETAIL),
     (re.compile(r"limit cannot exceed (\d{1,6})", _I), BAD_INPUT, LIMIT_DETAIL),
-    (re.compile(r"invalid literal for int\(\)|must be an integer|must be a positive integer|must be a number"
-                r"|must be a whole number, got: ", _I),   # garminconnect 0.3.18+: an id such as 1.9
-     BAD_INPUT, NUMBER_DETAIL),
-    (re.compile(r"must be positive|must be non-negative|must be between|must be one of|must be an int in", _I),
-     BAD_INPUT, RANGE_VALUE_DETAIL),
+    (
+        re.compile(
+            r"invalid literal for int\(\)|must be an integer|must be a positive integer|must be a number"
+            r"|must be a whole number, got: ",
+            _I,
+        ),  # garminconnect 0.3.18+: an id such as 1.9
+        BAD_INPUT,
+        NUMBER_DETAIL,
+    ),
+    (
+        re.compile(r"must be positive|must be non-negative|must be between|must be one of|must be an int in", _I),
+        BAD_INPUT,
+        RANGE_VALUE_DETAIL,
+    ),
     (re.compile(r"\binvalid input\b", _I), BAD_INPUT, GENERIC_DETAIL),
-    (re.compile(r"no data received from server|not found or missing geopoints|fewer than two points with elevation"
-                r"|empty fit download|no data from garmin|\bno data:", _I), NO_DATA, None),
-    (re.compile(r"connection error|did not return within|did not answer|timed out|timeout|max retries exceeded"
-                r"|failed to establish a new connection|name resolution|nodename nor servname"
-                r"|name or service not known|connection refused|connection reset|connection aborted"
-                r"|remote end closed|network is unreachable|service unavailable|bad gateway|gateway time-?out"
-                r"|garmin connect server error"   # upstream's proxy for a 5xx (#456), when no status follows
-                # The same failures as the raw client raises them, with no "Connection error:" in front (the
-                # plan's writes and the course read use it): a broken or cut answer, a TLS failure, and a
-                # 200 whose body is no JSON (requests' JSONDecodeError; json's own is this server's bug and
-                # never reaches the table).
-                r"|connection broken|chunkedencodingerror|incompleteread|incomplete read|contentdecodingerror"
-                r"|protocolerror|sslerror|certificate verify failed|\bssl: |jsondecodeerror"
-                r"|expecting value: line \d+ column \d+", _I),
-     UNAVAILABLE, None),
+    (
+        re.compile(
+            r"no data received from server|not found or missing geopoints|fewer than two points with elevation"
+            r"|empty fit download|no data from garmin|\bno data:",
+            _I,
+        ),
+        NO_DATA,
+        None,
+    ),
+    (
+        re.compile(
+            r"connection error|did not return within|did not answer|timed out|timeout|max retries exceeded"
+            r"|failed to establish a new connection|name resolution|nodename nor servname"
+            r"|name or service not known|connection refused|connection reset|connection aborted"
+            r"|remote end closed|network is unreachable|service unavailable|bad gateway|gateway time-?out"
+            r"|garmin connect server error"  # upstream's proxy for a 5xx (#456), when no status follows
+            # The same failures as the raw client raises them, with no "Connection error:" in front (the
+            # plan's writes and the course read use it): a broken or cut answer, a TLS failure, and a
+            # 200 whose body is no JSON (requests' JSONDecodeError; json's own is this server's bug and
+            # never reaches the table).
+            r"|connection broken|chunkedencodingerror|incompleteread|incomplete read|contentdecodingerror"
+            r"|protocolerror|sslerror|certificate verify failed|\bssl: |jsondecodeerror"
+            r"|expecting value: line \d+ column \d+",
+            _I,
+        ),
+        UNAVAILABLE,
+        None,
+    ),
 )
 
 # Texts this repository or upstream writes for a bad argument, recognised by how they start (re.match on the
@@ -227,8 +312,10 @@ _ANCHORED = (
     (re.compile(r"(?:error: )?text_format must be", _I), TEXT_FORMAT_DETAIL),
     (re.compile(r"(?:error: )?end_date must be on or after start_date", _I), ORDER_DETAIL),
     (re.compile(r"(?:error: )?provide both start_date and end_date", _I), BOTH_DATES_DETAIL),
-    (re.compile(r"(?:error: )?invalid input: ([ -~]{1,200}?)\. fix the arguments and call the tool again\.", _I),
-     None),  # the detail is the captured text
+    (
+        re.compile(r"(?:error: )?invalid input: ([ -~]{1,200}?)\. fix the arguments and call the tool again\.", _I),
+        None,
+    ),  # the detail is the captured text
     (re.compile(r"(?:error: )?invalid input:", _I), GENERIC_DETAIL),
 )
 
@@ -241,7 +328,9 @@ _HINTS_RE = re.compile("|".join(re.escape(h) for h in UPSTREAM_HINTS), _I)
 _QUOTED_ECHO_RE = re.compile(
     r"(, got |invalid literal for int\(\) with base \d+: |isoformat string: |time data "
     r"|could not convert string to float: |\binvalid [a-z_]+ )"
-    r"(?:'(?:[^'\\]|\\.?)*(?:'|\Z)|\"(?:[^\"\\]|\\.?)*(?:\"|\Z))", _I)
+    r"(?:'(?:[^'\\]|\\.?)*(?:'|\Z)|\"(?:[^\"\\]|\\.?)*(?:\"|\Z))",
+    _I,
+)
 _TAIL_ECHO_RE = re.compile(r"(, got: |\bunknown tool: ).*", _I | re.S)
 _UNKNOWN_TOOL_START_RE = re.compile(r"unknown tool:", _I)
 # The FIT tools' first step is int(activity_id): a numeric id comes back as digits, which pick no group, and any
@@ -254,8 +343,16 @@ _LINK_TEXT_MAX = 2000  # each exception message in a chain text is cut to this
 _CHAIN_MAX = 6
 # garmin_personal_api is Garmin's official Personal API client (key mode): an exception of it that slips
 # past key_mode's mapping is still read by the table.
-_GARMIN_MODULES = ("garminconnect", "garth", "requests", "urllib3", "httpx", "httpcore", "curl_cffi",
-                   "garmin_personal_api")
+_GARMIN_MODULES = (
+    "garminconnect",
+    "garth",
+    "requests",
+    "urllib3",
+    "httpx",
+    "httpcore",
+    "curl_cffi",
+    "garmin_personal_api",
+)
 
 
 def _safe_str(value):
@@ -319,10 +416,13 @@ def _anchored(prepared):
 # text is the library's (or upstream's copy of it); a number further on may be Garmin's.
 # This repository's own texts with a status in them (key mode's "... (HTTP 403 for this activity)") are not
 # among these: their words are ours and pick the group as before.
-_STATUS_TEXT_RE = re.compile(r"\bapi error (\d{3})(?!\d)|\bclient error \((\d{3})\)"
-                             r"|\b(?:token rejected|rate limited) \(http (\d{3})\)"
-                             r"|\bgarmin rejected the request \(http (\d{3})\)"
-                             r"|\bfailed to retrieve [a-z ]{1,40}: http (\d{3})(?!\d)", _I)
+_STATUS_TEXT_RE = re.compile(
+    r"\bapi error (\d{3})(?!\d)|\bclient error \((\d{3})\)"
+    r"|\b(?:token rejected|rate limited) \(http (\d{3})\)"
+    r"|\bgarmin rejected the request \(http (\d{3})\)"
+    r"|\bfailed to retrieve [a-z ]{1,40}: http (\d{3})(?!\d)",
+    _I,
+)
 
 
 def _status_group(status):
@@ -378,8 +478,11 @@ def is_failure_text(text) -> bool:
     if not isinstance(text, str):
         return False
     head = text.lstrip()
-    return (FAILURE_RE.match(head[:210]) is not None
-            or head.startswith(PLAIN_FAILURE_PREFIXES) or head.startswith(ECHO_FAILURE_PREFIXES))
+    return (
+        FAILURE_RE.match(head[:210]) is not None
+        or head.startswith(PLAIN_FAILURE_PREFIXES)
+        or head.startswith(ECHO_FAILURE_PREFIXES)
+    )
 
 
 def _int_echo_failure(text):
@@ -395,8 +498,9 @@ def _long_id_echo(text):
     4,300 digits, and any length before Python 3.10.7), so the id reaches Garmin and Garmin's words land after it:
     past classify_text()'s window, where no group could be read."""
     head = text.lstrip()
-    return any(head.startswith(prefix) and _LONG_ID_RE.match(head, len(prefix)) is not None
-               for prefix in ECHO_FAILURE_PREFIXES)
+    return any(
+        head.startswith(prefix) and _LONG_ID_RE.match(head, len(prefix)) is not None for prefix in ECHO_FAILURE_PREFIXES
+    )
 
 
 def classify_text(text) -> tuple:
@@ -414,6 +518,7 @@ def classify_text(text) -> tuple:
 
 
 # --- exceptions --------------------------------------------------------------------------------------
+
 
 def _chain(exc):
     """exc, then each __cause__ (else __context__ when not suppressed); at most 6 links, stops on a repeat."""
@@ -510,9 +615,12 @@ def classify_exception(exc) -> tuple:
             detail = validation_detail(_validation_errors(link))
             return BAD_INPUT, detail, root, f"ValidationError: {detail}"
 
-    if (_named(root, "ToolError") and _attr(root, "__cause__") is None
-            and (_attr(root, "__suppress_context__", False) or _attr(root, "__context__") is None)
-            and _UNKNOWN_TOOL_START_RE.match(messages[-1].lstrip())):
+    if (
+        _named(root, "ToolError")
+        and _attr(root, "__cause__") is None
+        and (_attr(root, "__suppress_context__", False) or _attr(root, "__context__") is None)
+        and _UNKNOWN_TOOL_START_RE.match(messages[-1].lstrip())
+    ):
         return BAD_INPUT, DETAIL_UNKNOWN_TOOL, root, text
 
     origin_index = next((i for i, link in enumerate(chain) if not _is_wrapper(link)), len(chain) - 1)
@@ -549,7 +657,7 @@ def _field(loc):
     else:
         parts = (loc,)
     name = ".".join(_safe_str(part) for part in itertools.islice(parts, 16))
-    name = _FIELD_JUNK_RE.sub("", name)[:text_hygiene.ECHO_MAX]
+    name = _FIELD_JUNK_RE.sub("", name)[: text_hygiene.ECHO_MAX]
     return name or "an argument"
 
 
@@ -565,7 +673,7 @@ def _first_errors(errors):
 
 
 def _cut_detail(detail):
-    return detail if len(detail) <= DETAIL_MAX else detail[:DETAIL_MAX - 3] + "..."
+    return detail if len(detail) <= DETAIL_MAX else detail[: DETAIL_MAX - 3] + "..."
 
 
 def validation_detail(errors) -> str:
@@ -663,14 +771,23 @@ def new_ref() -> str:
 # character), so a long path is read once, not once per slash.
 _ELLIPSIS = text_hygiene.ELLIPSIS
 _REDACT = (
-    (re.compile(r"/([a-z][a-z0-9]*(?:-[a-z0-9]+)*-(?:service|gateway))(?=[/?])[^\s\"'<>()\[\]{},;]*"),
-     r"/\1/" + _ELLIPSIS),
-    (re.compile(r"(?<![\w.~%/:-])((?:https?://[\w.-]+(?::\d+)?)?/[\w.~%/-]*)\?[^\s\"'<>()\[\]{}]*"),
-     r"\1?" + _ELLIPSIS),
+    (
+        re.compile(r"/([a-z][a-z0-9]*(?:-[a-z0-9]+)*-(?:service|gateway))(?=[/?])[^\s\"'<>()\[\]{},;]*"),
+        r"/\1/" + _ELLIPSIS,
+    ),
+    (
+        re.compile(r"(?<![\w.~%/:-])((?:https?://[\w.-]+(?::\d+)?)?/[\w.~%/-]*)\?[^\s\"'<>()\[\]{}]*"),
+        r"\1?" + _ELLIPSIS,
+    ),
     (re.compile(r"(?i)\bapikey\s+[^\s\"'&,;<>]+"), "ApiKey <redacted>"),
     (re.compile(r"(?i)\bbearer\s+[\w.~+/=-]+"), "Bearer <redacted>"),
-    (re.compile(r"(?i)(access_token|refresh_token|id_token|client_secret|password|secret|token|api_?key)"
-                r"(\\?[\"']?\s*[:=]\s*\\?[\"']?)([^\s\"'&,;<>]+)"), r"\1\2<redacted>"),
+    (
+        re.compile(
+            r"(?i)(access_token|refresh_token|id_token|client_secret|password|secret|token|api_?key)"
+            r"(\\?[\"']?\s*[:=]\s*\\?[\"']?)([^\s\"'&,;<>]+)"
+        ),
+        r"\1\2<redacted>",
+    ),
     (re.compile(r"(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+"), "<email>"),
     (re.compile(r"[A-Za-z0-9_\-.~+=]{40,}"), "<redacted>"),
     (re.compile(r"(?i)rate limit:"), "rate limit -"),
@@ -678,13 +795,13 @@ _REDACT = (
 _SPACES_RE = re.compile(" {2,}")
 # No secret the patterns know holds one of these (pattern 2's value stops at them). When redact() cuts its input,
 # everything after the last of them goes: it may be the start of a secret the patterns no longer recognise.
-_CUT_STOPS = (" ", "\"", "'", "&", ",", ";", "<", ">")
+_CUT_STOPS = (" ", '"', "'", "&", ",", ";", "<", ">")
 # Exact secret values redact() always hides (register_secret()), longest first. A tuple swapped whole under a lock,
 # so redact() reads it without one.
 _SECRETS: tuple[str, ...] = ()
 _SECRET_MIN = 8
 _SECRETS_LOCK = threading.Lock()
-_SCOPED: dict = {}   # value -> how many open secret_scope() blocks hold it (never a value registered for good)
+_SCOPED: dict = {}  # value -> how many open secret_scope() blocks hold it (never a value registered for good)
 
 
 def register_secret(value) -> None:
@@ -695,7 +812,7 @@ def register_secret(value) -> None:
     if not isinstance(value, str) or len(value) < _SECRET_MIN:
         return
     with _SECRETS_LOCK:
-        _SCOPED.pop(value, None)   # held by a secret_scope() block: registered for good from now on
+        _SCOPED.pop(value, None)  # held by a secret_scope() block: registered for good from now on
         if value not in _SECRETS:
             _SECRETS = tuple(sorted(_SECRETS + (value,), key=len, reverse=True))
 
@@ -716,7 +833,7 @@ def secret_scope(*values):
             if value in _SCOPED:
                 _SCOPED[value] += 1
             elif value in _SECRETS:
-                continue                      # registered for good: not ours to remove
+                continue  # registered for good: not ours to remove
             else:
                 _SCOPED[value] = 1
                 _SECRETS = tuple(sorted(_SECRETS + (value,), key=len, reverse=True))
@@ -727,7 +844,7 @@ def secret_scope(*values):
         with _SECRETS_LOCK:
             for value in mine:
                 if value not in _SCOPED:
-                    continue                  # register_secret() took it over meanwhile
+                    continue  # register_secret() took it over meanwhile
                 _SCOPED[value] -= 1
                 if _SCOPED[value] <= 0:
                     del _SCOPED[value]
@@ -763,7 +880,7 @@ def redact(text, limit=2000) -> str:
     line = _hide_secrets(line)
     if clipped:
         stop = max(line.rfind(ch) for ch in _CUT_STOPS)
-        line = line[:stop + 1] + text_hygiene.ELLIPSIS
+        line = line[: stop + 1] + text_hygiene.ELLIPSIS
     for rx, repl in _REDACT:
         line = rx.sub(repl, line)
     line = _SPACES_RE.sub(" ", line).strip(" ")

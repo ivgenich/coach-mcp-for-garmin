@@ -65,22 +65,53 @@ MIN_SECRET_LEN = 8
 REDACTED = "[redacted]"
 
 AUTH_METHODS = ("none", "client_secret_post", "client_secret_basic", "private_key_jwt")
-GRANT_TYPES = ("authorization_code", "refresh_token", "urn:ietf:params:oauth:grant-type:jwt-bearer",
-               "client_credentials")
+GRANT_TYPES = (
+    "authorization_code",
+    "refresh_token",
+    "urn:ietf:params:oauth:grant-type:jwt-bearer",
+    "client_credentials",
+)
 SCOPES = ("offline_access",)
 REDIRECT_HOSTS = ("https://claude.ai", "https://claude.com", "http://localhost", "http://127.0.0.1")
 GROUPS = ("login", "bad_input", "rate_limited", "unavailable", "no_data", "internal")
 KEY_GROUPS = ("login", "rate_limited", "bad_input", "unavailable", "no_data", "internal")
-REVOKE_REASONS = (("revoked by client", "client"), ("refresh token reuse", "refresh reuse"),
-                  ("authorization code reuse", "code reuse"), ("owner secret changed", "secret changed"),
-                  ("client evicted", "evicted"))
-DEPLOY_STATUSES = ("SUCCESS", "FAILED", "CRASHED", "REMOVED", "BUILDING", "DEPLOYING", "INITIALIZING",
-                   "QUEUED", "WAITING", "SLEEPING", "SKIPPED", "REMOVING")
+REVOKE_REASONS = (
+    ("revoked by client", "client"),
+    ("refresh token reuse", "refresh reuse"),
+    ("authorization code reuse", "code reuse"),
+    ("owner secret changed", "secret changed"),
+    ("client evicted", "evicted"),
+)
+DEPLOY_STATUSES = (
+    "SUCCESS",
+    "FAILED",
+    "CRASHED",
+    "REMOVED",
+    "BUILDING",
+    "DEPLOYING",
+    "INITIALIZING",
+    "QUEUED",
+    "WAITING",
+    "SLEEPING",
+    "SKIPPED",
+    "REMOVING",
+)
 DEPLOY_DONE_BAD = ("FAILED", "CRASHED", "REMOVED")
 
 NAME_RE = re.compile(r"^[A-Za-z0-9._ -]{1,64}$")
-KNOWN_CLIENT_NAMES = frozenset(("claude", "claude code", "claude-code", "claude desktop", "claude.ai",
-                                "claude for chrome", "mcp inspector", "mcp-inspector", "test-signin"))
+KNOWN_CLIENT_NAMES = frozenset(
+    (
+        "claude",
+        "claude code",
+        "claude-code",
+        "claude desktop",
+        "claude.ai",
+        "claude for chrome",
+        "mcp inspector",
+        "mcp-inspector",
+        "test-signin",
+    )
+)
 CLIENT_NAME_RE = re.compile(r"^[A-Za-z0-9 ._-]{1,40}$")
 URL_IN_ARG_RE = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://[^\s/?#'\"]+")
 # http:host, https:/host, https:///host or https:\\host: curl may still take a host from them,
@@ -99,10 +130,19 @@ IPV4_LIKE_RE = re.compile(r"\d{1,3}\.\d{1,3}\.\d{1,3}")
 TOKEN_LIKE_RE = re.compile(r"[A-Za-z0-9_-]{16,}")
 LEVEL_PREFIX = r"^\s*(?:(?:DEBUG|INFO|WARNING|ERROR|CRITICAL)\b[:\s]*(?:[\w.]+:\s*)?)?"
 
-DOC_NETS = [ipaddress.ip_network(n) for n in ("192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24",
-                                              "2001:db8::/32")]
-PRIVATE_NETS = [ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16",
-                                                  "100.64.0.0/10", "fc00::/7", "fe80::/10", "169.254.0.0/16")]
+DOC_NETS = [ipaddress.ip_network(n) for n in ("192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24", "2001:db8::/32")]
+PRIVATE_NETS = [
+    ipaddress.ip_network(n)
+    for n in (
+        "10.0.0.0/8",
+        "172.16.0.0/12",
+        "192.168.0.0/16",
+        "100.64.0.0/10",
+        "fc00::/7",
+        "fe80::/10",
+        "169.254.0.0/16",
+    )
+]
 LOOPBACK_NETS = [ipaddress.ip_network(n) for n in ("127.0.0.0/8", "::1/128")]
 ADDRESS_CLASSES = ("public", "documentation", "private", "loopback")
 
@@ -138,6 +178,7 @@ def timeout_for(default):
 
 # ---------------------------------------------------------------- railway calls
 
+
 class Railway:
     """Runs the `railway` CLI in one folder. Every call after the first needs a passed guard."""
 
@@ -154,8 +195,14 @@ class Railway:
         if exe is None:
             raise Failed("CLI missing")
         try:
-            proc = subprocess.run([exe] + list(args), cwd=self.folder, capture_output=True, text=True,
-                                  timeout=timeout_for(timeout), stdin=subprocess.DEVNULL)
+            proc = subprocess.run(
+                [exe] + list(args),
+                cwd=self.folder,
+                capture_output=True,
+                text=True,
+                timeout=timeout_for(timeout),
+                stdin=subprocess.DEVNULL,
+            )
         except subprocess.TimeoutExpired:
             raise Failed("timeout") from None
         except OSError:
@@ -164,9 +211,11 @@ class Railway:
 
     def guard(self, allow_unlinked=False, quiet=False):
         """Prints PASS/FAIL. Returns True when linked to the expected project (or unlinked and allowed)."""
+
         def say(line):
             if not quiet or not line.startswith("PASS"):
                 print(line)
+
         try:
             code, out, err = self.call(["status", "--json"], timeout=30, need_guard=False)
         except Failed as e:
@@ -270,6 +319,7 @@ class Redactor:
 
 # ---------------------------------------------------------------- guard, url
 
+
 def cmd_guard(rw, args):
     return 0 if rw.guard(allow_unlinked=args.allow_unlinked) else 2
 
@@ -293,6 +343,7 @@ def cmd_url(rw, args):
 
 
 # ---------------------------------------------------------------- run
+
 
 def hosts_ok(argv, allowed_host):
     """True when every URL in argv names allowed_host (case-insensitive)."""
@@ -371,8 +422,10 @@ def cmd_run(rw, args):
     variables = read_variables_or_exit(rw, "run")
     token = variables.get("MCP_BEARER_TOKEN", "")
     if not token:
-        print(f"FAIL run: no MCP_BEARER_TOKEN on Railway. Create one: DEPLOY_SERVICE={rw.project} "
-              "./scripts/deploy.sh --rotate-token")
+        print(
+            f"FAIL run: no MCP_BEARER_TOKEN on Railway. Create one: DEPLOY_SERVICE={rw.project} "
+            "./scripts/deploy.sh --rotate-token"
+        )
         return 2
     url = public_url(variables)
     allowed = urllib.parse.urlsplit(url).hostname if url else None
@@ -391,21 +444,37 @@ def cmd_run(rw, args):
             return 2
     secrets_ = secret_values(variables)
     redact = Redactor(list(secrets_.values()) + [token] + filled)
-    env = {k: v for k, v in os.environ.items()
-           if k not in ("OWNER_SECRET", "MCP_BEARER_TOKEN") and not k.startswith("GARMIN_")}
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k not in ("OWNER_SECRET", "MCP_BEARER_TOKEN") and not k.startswith("GARMIN_")
+    }
     env["MCP_BEARER_TOKEN"] = token
     env["PYTHONUNBUFFERED"] = "1"
     n = len(set(secrets_.values()) | {token})
-    print(f"INFO run: MCP_BEARER_TOKEN from Railway is in the command's environment (not shown); "
-          f"output filtered for {n} secret values", flush=True)
+    print(
+        f"INFO run: MCP_BEARER_TOKEN from Railway is in the command's environment (not shown); "
+        f"output filtered for {n} secret values",
+        flush=True,
+    )
     try:
-        proc = subprocess.Popen(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                                encoding="utf-8", errors="replace", bufsize=1)
+        proc = subprocess.Popen(
+            command,
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            bufsize=1,
+        )
     except OSError:
         print("FAIL run: the command could not be started. Nothing was run.")
         return 2
-    threads = [threading.Thread(target=_pump, args=(proc.stdout, sys.stdout, redact)),
-               threading.Thread(target=_pump, args=(proc.stderr, sys.stderr, redact))]
+    threads = [
+        threading.Thread(target=_pump, args=(proc.stdout, sys.stdout, redact)),
+        threading.Thread(target=_pump, args=(proc.stderr, sys.stderr, redact)),
+    ]
     for t in threads:
         t.start()
     code = proc.wait()
@@ -416,6 +485,7 @@ def cmd_run(rw, args):
 
 
 # ---------------------------------------------------------------- logs
+
 
 def address_class(text):
     try:
@@ -444,8 +514,13 @@ def shown_client_name(value):
     """A DCR client_name is caller text: shown only when it is a known client's name."""
     if value is None:
         return "none"
-    if (isinstance(value, str) and CLIENT_NAME_RE.match(value) and not IPV4_LIKE_RE.search(value)
-            and not TOKEN_LIKE_RE.search(value) and value.lower() in KNOWN_CLIENT_NAMES):
+    if (
+        isinstance(value, str)
+        and CLIENT_NAME_RE.match(value)
+        and not IPV4_LIKE_RE.search(value)
+        and not TOKEN_LIKE_RE.search(value)
+        and value.lower() in KNOWN_CLIENT_NAMES
+    ):
         return value
     return "other"
 
@@ -469,8 +544,12 @@ def redirect_origin(origin):
 def authorize_host(text):
     host = text.strip().lower()
     base = host.rsplit(":", 1)[0] if host.count(":") == 1 else host
-    return {"claude.ai": "https://claude.ai", "claude.com": "https://claude.com", "localhost": "http://localhost",
-            "127.0.0.1": "http://127.0.0.1"}.get(base, "other")
+    return {
+        "claude.ai": "https://claude.ai",
+        "claude.com": "https://claude.com",
+        "localhost": "http://localhost",
+        "127.0.0.1": "http://127.0.0.1",
+    }.get(base, "other")
 
 
 def counted(counter, names=None, zero_ok=True):
@@ -500,8 +579,10 @@ def _rx(body):
 
 
 RX = {
-    "dcr_request": _rx(r"dcr: request client_name=(.*) auth_method=(.*) grant_types=(.*) scope=(.*) "
-                       r"redirect_hosts=(.*) dropped=(.*) rewritten=(.*)$"),
+    "dcr_request": _rx(
+        r"dcr: request client_name=(.*) auth_method=(.*) grant_types=(.*) scope=(.*) "
+        r"redirect_hosts=(.*) dropped=(.*) rewritten=(.*)$"
+    ),
     "dcr_registered": _rx(r"dcr: registered client "),
     "authorize": _rx(r"authorize: client \S+, redirect host (\S+)"),
     "consent_approved": _rx(r"consent: approved for client "),
@@ -522,10 +603,12 @@ KEY_RX = {
     "cache": re.compile(LEVEL_PREFIX + r"garmin key mode: access token from the cache", re.I),
     "refused401": re.compile(LEVEL_PREFIX + r"garmin key mode: garmin refused the access token \(http 401\)", re.I),
     "expiry": re.compile(LEVEL_PREFIX + r"garmin key mode: the personal api key expires at", re.I),
-    "key_refused": re.compile(LEVEL_PREFIX + r"garmin key mode: garmin refused the personal api key "
-                              r"\(http ([0-9]{3})\)", re.I),
-    "first_failed": re.compile(LEVEL_PREFIX + r"garmin key mode: the first token request failed \(([a-z_]+)\)",
-                               re.I),
+    "key_refused": re.compile(
+        LEVEL_PREFIX + r"garmin key mode: garmin refused the personal api key "
+        r"\(http ([0-9]{3})\)",
+        re.I,
+    ),
+    "first_failed": re.compile(LEVEL_PREFIX + r"garmin key mode: the first token request failed \(([a-z_]+)\)", re.I),
     "later_failed": re.compile(LEVEL_PREFIX + r"garmin key mode: token request failed \(([a-z_]+)\)", re.I),
     "mode_fixed": re.compile(LEVEL_PREFIX + r"garmin key mode: token cache file mode fixed to 0600", re.I),
 }
@@ -589,8 +672,12 @@ def is_railway_health_check(req, uri, address_cls):
     edge header and its client_ip is the TCP peer (seen on Railway: from
     100.64.0.0/10). A caller's request through the edge never looks like
     this, and a broken client_ip would show on every other path too."""
-    return (address_cls in ("private", "loopback") and req.get("method") == "GET" and uri == "/healthz"
-            and req.get("client_ip") == req.get("remote_ip"))
+    return (
+        address_cls in ("private", "loopback")
+        and req.get("method") == "GET"
+        and uri == "/healthz"
+        and req.get("client_ip") == req.get("remote_ip")
+    )
 
 
 def scan_secrets(text, values):
@@ -604,13 +691,47 @@ def scan_secrets(text, values):
 
 def summarize_logs(deploy_text, http_text, secrets_, since, tools):
     """(lines, failed) for the logs subcommand. Never puts raw log text in a line."""
-    c = {k: {} for k in ("client_name", "auth_method", "grants", "scope", "dcr_redirect", "authorize_hosts",
-                          "exchange_methods", "revoke_reasons", "rate_classes", "caddy_classes")}
-    n = dict.fromkeys(("dcr_request", "dcr_registered", "authorize", "consent_approved", "consent_denied",
-                       "consent_wrong", "code_exchanged", "refresh", "reused", "revoked", "secret_changed",
-                       "rate_limit", "caddy", "caddy_health", "caddy_redacted_authorize", "caddy_other_query",
-                       "location",
-                       "req_headers", "app", "app_query", "app_bad_query"), 0)
+    c = {
+        k: {}
+        for k in (
+            "client_name",
+            "auth_method",
+            "grants",
+            "scope",
+            "dcr_redirect",
+            "authorize_hosts",
+            "exchange_methods",
+            "revoke_reasons",
+            "rate_classes",
+            "caddy_classes",
+        )
+    }
+    n = dict.fromkeys(
+        (
+            "dcr_request",
+            "dcr_registered",
+            "authorize",
+            "consent_approved",
+            "consent_denied",
+            "consent_wrong",
+            "code_exchanged",
+            "refresh",
+            "reused",
+            "revoked",
+            "secret_changed",
+            "rate_limit",
+            "caddy",
+            "caddy_health",
+            "caddy_redacted_authorize",
+            "caddy_other_query",
+            "location",
+            "req_headers",
+            "app",
+            "app_query",
+            "app_bad_query",
+        ),
+        0,
+    )
     bearer = set()
     tool_errors = {g: {} for g in GROUPS}
     other_group = 0
@@ -751,8 +872,12 @@ def summarize_logs(deploy_text, http_text, secrets_, since, tools):
             n_http_query += 1
             for name, _ in urllib.parse.parse_qsl(path.partition("?")[2], keep_blank_values=True):
                 lname = name.lower()
-                if (lname == "code" or lname == "key" or lname.endswith("_key")
-                        or any(w in lname for w in ("token", "secret", "password"))):
+                if (
+                    lname == "code"
+                    or lname == "key"
+                    or lname.endswith("_key")
+                    or any(w in lname for w in ("token", "secret", "password"))
+                ):
                     sensitive += 1
                 bump(qnames, name if QUERY_NAME_RE.match(name) else "other")
 
@@ -762,18 +887,25 @@ def summarize_logs(deploy_text, http_text, secrets_, since, tools):
 
     L = []
     L.append(f"== sign-in (deploy log, since {since})")
-    L.append(f"dcr requests: {n['dcr_request']} | client_name: {counted(c['client_name'])} | auth_method: "
-             f"{counted(c['auth_method'])} | grant_types: "
-             f"{counted(c['grants'], ['authorization_code', 'refresh_token', 'other'])} | scope: "
-             f"{counted(c['scope'])} | redirect hosts: {counted(c['dcr_redirect'])}")
-    L.append(f"dcr registered: {n['dcr_registered']} | authorize: {n['authorize']} (redirect hosts: "
-             f"{counted(c['authorize_hosts'], list(REDIRECT_HOSTS) + ['other'])})")
-    L.append(f"consent: approved {n['consent_approved']}, denied {n['consent_denied']}, "
-             f"wrong secret {n['consent_wrong']}")
+    L.append(
+        f"dcr requests: {n['dcr_request']} | client_name: {counted(c['client_name'])} | auth_method: "
+        f"{counted(c['auth_method'])} | grant_types: "
+        f"{counted(c['grants'], ['authorization_code', 'refresh_token', 'other'])} | scope: "
+        f"{counted(c['scope'])} | redirect hosts: {counted(c['dcr_redirect'])}"
+    )
+    L.append(
+        f"dcr registered: {n['dcr_registered']} | authorize: {n['authorize']} (redirect hosts: "
+        f"{counted(c['authorize_hosts'], list(REDIRECT_HOSTS) + ['other'])})"
+    )
+    L.append(
+        f"consent: approved {n['consent_approved']}, denied {n['consent_denied']}, wrong secret {n['consent_wrong']}"
+    )
     reasons = counted(c["revoke_reasons"])
-    L.append(f"token: code exchanged {n['code_exchanged']} (auth method: {counted(c['exchange_methods'])}) | "
-             f"refresh {n['refresh']} | reused {n['reused']} | revoked {n['revoked']} "
-             f"(reason: {'none' if reasons == '0' else reasons})")
+    L.append(
+        f"token: code exchanged {n['code_exchanged']} (auth method: {counted(c['exchange_methods'])}) | "
+        f"refresh {n['refresh']} | reused {n['reused']} | revoked {n['revoked']} "
+        f"(reason: {'none' if reasons == '0' else reasons})"
+    )
     if bearer:
         signin = "sign-in: on, static bearer " + " and ".join(sorted(bearer))
     else:
@@ -788,37 +920,48 @@ def summarize_logs(deploy_text, http_text, secrets_, since, tools):
 
     def codes(d, word):
         return f"{word}: " + (", ".join(sorted(d)) if d else "none")
-    L.append(f"on: {key['on']} | new access token: {key['new']} | access token from the cache: {key['cache']} | "
-             f"access token refused (401): {key['refused401']} | key refused: {key['key_refused']} "
-             f"({codes(key_codes, 'HTTP codes')}) | first token request failed: {key['first_failed']} "
-             f"({codes(first_groups, 'groups')}) | later token request failed: {key['later_failed']} "
-             f"({codes(later_groups, 'groups')}) | key expiry warning: {'yes' if key['expiry'] else 'no'} | "
-             f"cache file mode fixed: {key['mode_fixed']}")
+
+    L.append(
+        f"on: {key['on']} | new access token: {key['new']} | access token from the cache: {key['cache']} | "
+        f"access token refused (401): {key['refused401']} | key refused: {key['key_refused']} "
+        f"({codes(key_codes, 'HTTP codes')}) | first token request failed: {key['first_failed']} "
+        f"({codes(first_groups, 'groups')}) | later token request failed: {key['later_failed']} "
+        f"({codes(later_groups, 'groups')}) | key expiry warning: {'yes' if key['expiry'] else 'no'} | "
+        f"cache file mode fixed: {key['mode_fixed']}"
+    )
     L.append("== rate limits")
     L.append(f"lines: {n['rate_limit']} | caller address: {counted(c['rate_classes'], list(ADDRESS_CLASSES))}")
     L.append("== edge (Caddy access log)")
-    L.append(f"entries: {n['caddy']} | client_ip: {counted(c['caddy_classes'], list(ADDRESS_CLASSES))} | "
-             f"/authorize with ?REDACTED: {n['caddy_redacted_authorize']}, with any other query: "
-             f"{n['caddy_other_query']} | Location kept: {n['location']} | request headers kept: {n['req_headers']}"
-             f" | Railway health checks: {n['caddy_health']} (GET /healthz from its own network; not in client_ip)")
+    L.append(
+        f"entries: {n['caddy']} | client_ip: {counted(c['caddy_classes'], list(ADDRESS_CLASSES))} | "
+        f"/authorize with ?REDACTED: {n['caddy_redacted_authorize']}, with any other query: "
+        f"{n['caddy_other_query']} | Location kept: {n['location']} | request headers kept: {n['req_headers']}"
+        f" | Railway health checks: {n['caddy_health']} (GET /healthz from its own network; not in client_ip)"
+    )
     L.append("== app access lines")
-    L.append(f"lines: {n['app']} | with a query: {n['app_query']} | every query shown as ?[redacted]: "
-             f"{'yes' if not n['app_bad_query'] else 'no'}")
+    L.append(
+        f"lines: {n['app']} | with a query: {n['app_query']} | every query shown as ?[redacted]: "
+        f"{'yes' if not n['app_bad_query'] else 'no'}"
+    )
     L.append("== Railway HTTP log (T11)")
     shown_fields = sorted(fields)
     field_text = ", ".join(shown_fields[:12]) + (", ..." if len(shown_fields) > 12 else "")
     names_text = ", ".join(sorted(k for k in qnames if k != "other"))
     if qnames.get("other"):
         names_text = (names_text + ", " if names_text else "") + f"other {qnames['other']}"
-    L.append(f"entries: {n_http} | fields: {field_text or 'none'} | status: "
-             f"{counted(statuses, ['2xx', '3xx', '4xx', '5xx'])} | paths with a query: {n_http_query} | "
-             f"query parameter names: {names_text or 'none'} | sensitive names (code, token, secret, password, "
-             f"key): {sensitive if sensitive else 'none'}")
+    L.append(
+        f"entries: {n_http} | fields: {field_text or 'none'} | status: "
+        f"{counted(statuses, ['2xx', '3xx', '4xx', '5xx'])} | paths with a query: {n_http_query} | "
+        f"query parameter names: {names_text or 'none'} | sensitive names (code, token, secret, password, "
+        f"key): {sensitive if sensitive else 'none'}"
+    )
     L.append("== leak scan")
     names = ", ".join(secrets_) if secrets_ else "none"
-    L.append(f"secret values checked: {len(secrets_)} ({names}) | found in deploy log: {len(in_deploy)}"
-             f"{' (' + ', '.join(in_deploy) + ')' if in_deploy else ''} | found in HTTP log: {len(in_http)}"
-             f"{' (' + ', '.join(in_http) + ')' if in_http else ''}")
+    L.append(
+        f"secret values checked: {len(secrets_)} ({names}) | found in deploy log: {len(in_deploy)}"
+        f"{' (' + ', '.join(in_deploy) + ')' if in_deploy else ''} | found in HTTP log: {len(in_http)}"
+        f"{' (' + ', '.join(in_http) + ')' if in_http else ''}"
+    )
 
     if in_deploy or in_http:
         failed.append("a secret value is in a log")
@@ -835,8 +978,7 @@ def summarize_logs(deploy_text, http_text, secrets_, since, tools):
     if sensitive:
         failed.append("a sensitive query parameter name is in Railway's HTTP log")
     if tool_errors["internal"]:
-        L.append(f"WARN internal tool errors: {sum(tool_errors['internal'].values())} "
-                 "(see the Railway log; refs only)")
+        L.append(f"WARN internal tool errors: {sum(tool_errors['internal'].values())} (see the Railway log; refs only)")
     for why in failed:
         L.append(f"FAIL {why}")
     L.append("RESULT: FAIL" if failed else "RESULT: PASS")
@@ -881,6 +1023,7 @@ def cmd_logs(rw, args):
 
 
 # ---------------------------------------------------------------- deploys
+
 
 def find_entries(data):
     """The deployment entries: the list itself, or the first list of objects inside an object."""
@@ -949,8 +1092,10 @@ def deploy_summary(text):
         newest, age = entries[0], ""
     status = entry_status(newest)
     others = sum(v for k, v in counts.items() if k not in ("SUCCESS", "FAILED"))
-    line = (f"deployments: {len(entries)} (SUCCESS {counts.get('SUCCESS', 0)}, FAILED {counts.get('FAILED', 0)}, "
-            f"other {others}) | newest: {status}{age}")
+    line = (
+        f"deployments: {len(entries)} (SUCCESS {counts.get('SUCCESS', 0)}, FAILED {counts.get('FAILED', 0)}, "
+        f"other {others}) | newest: {status}{age}"
+    )
     return line, status
 
 
@@ -985,6 +1130,7 @@ def cmd_deploys(rw, args):
 
 
 # ---------------------------------------------------------------- healthcheck
+
 
 def find_key(node, key, out):
     if isinstance(node, dict):
@@ -1023,6 +1169,7 @@ def cmd_healthcheck(rw, args):
 
 # ---------------------------------------------------------------- metrics
 
+
 def _numbers(node):
     """Every number in a series: a list of numbers, or of objects with a value."""
     out = []
@@ -1055,19 +1202,34 @@ def _metric(data, words):
         key, node = stack.pop(0)
         lk = key.lower()
         if isinstance(node, dict):
-            label = next((node[f] for f in LABEL_FIELDS if isinstance(node.get(f), str)
-                          and any(w in node[f].lower() for w in words)), None)
+            label = next(
+                (
+                    node[f]
+                    for f in LABEL_FIELDS
+                    if isinstance(node.get(f), str) and any(w in node[f].lower() for w in words)
+                ),
+                None,
+            )
             if label is not None:
                 lk = label.lower()
         if any(w in lk for w in words):
             hint = "gb" if "gb" in lk else "mb" if "mb" in lk else "byte" if "byte" in lk else ""
             if isinstance(node, dict):
-                avg = next((node[k] for k in ("avg", "average", "mean", "value") if isinstance(node.get(k), (int, float))),
-                           None)
+                avg = next(
+                    (node[k] for k in ("avg", "average", "mean", "value") if isinstance(node.get(k), (int, float))),
+                    None,
+                )
                 mx = next((node[k] for k in ("max", "peak") if isinstance(node.get(k), (int, float))), None)
                 unit = node.get("unit") if isinstance(node.get("unit"), str) else ""
-                hint = hint or ("gb" if unit.lower() == "gb" else "mb" if unit.lower() == "mb"
-                                else "byte" if "byte" in unit.lower() else "")
+                hint = hint or (
+                    "gb"
+                    if unit.lower() == "gb"
+                    else "mb"
+                    if unit.lower() == "mb"
+                    else "byte"
+                    if "byte" in unit.lower()
+                    else ""
+                )
                 if avg is None and mx is None:
                     for k in ("values", "series", "points", "data", "measurements"):
                         nums = _numbers(node.get(k))
@@ -1128,19 +1290,24 @@ def metrics_lines(text, since):
     cpu_cost = round(cpu_avg * PRICE_VCPU, 2)
     vol_cost = round(vol / 1000.0 * PRICE_GB_VOLUME, 2)
     total = round(mem_avg / 1000.0 * PRICE_GB_RAM + cpu_avg * PRICE_VCPU + vol / 1000.0 * PRICE_GB_VOLUME, 2)
-    lines.append(f"metrics (since {since}): memory avg {mem_avg:.0f} MB, max {mem_max:.0f} MB | CPU avg "
-                 f"{cpu_avg:.2f} vCPU, max {cpu_max:.2f} | volume {vol:.0f} MB")
-    lines.append(f"monthly at this use (from about {human_since(since)} of use, not a monthly bill): memory "
-                 f"${mem_cost:.2f} + CPU ${cpu_cost:.2f} + volume ${vol_cost:.2f} = ${total:.2f}; Railway Hobby is "
-                 "$5 a month and includes $5 of usage")
+    lines.append(
+        f"metrics (since {since}): memory avg {mem_avg:.0f} MB, max {mem_max:.0f} MB | CPU avg "
+        f"{cpu_avg:.2f} vCPU, max {cpu_max:.2f} | volume {vol:.0f} MB"
+    )
+    lines.append(
+        f"monthly at this use (from about {human_since(since)} of use, not a monthly bill): memory "
+        f"${mem_cost:.2f} + CPU ${cpu_cost:.2f} + volume ${vol_cost:.2f} = ${total:.2f}; Railway Hobby is "
+        "$5 a month and includes $5 of usage"
+    )
     return lines, 0
 
 
 def cmd_metrics(rw, args):
     require_guard(rw)
     try:
-        code, out, _ = rw.call(["metrics", "--cpu", "--memory", "--volume", "--since", args.since, "--json"],
-                               timeout=120)
+        code, out, _ = rw.call(
+            ["metrics", "--cpu", "--memory", "--volume", "--since", args.since, "--json"], timeout=120
+        )
     except Failed as e:
         print(f"FAIL metrics: railway metrics did not run ({e})")
         return 1
@@ -1150,6 +1317,7 @@ def cmd_metrics(rw, args):
 
 
 # ---------------------------------------------------------------- ssh
+
 
 def token_hits(listing):
     """(files checked, hit paths) from `find / -xdev -type f` output; /data is skipped."""
@@ -1162,8 +1330,9 @@ def token_hits(listing):
         if path == "/data" or path.startswith("/data/"):
             continue
         segments = [s for s in path.split("/") if s]
-        if (any(fnmatch.fnmatchcase(s, p) for s in segments for p in TOKEN_PATTERNS)
-                or fnmatch.fnmatchcase(path, TOKEN_PATH_PATTERN)):
+        if any(fnmatch.fnmatchcase(s, p) for s in segments for p in TOKEN_PATTERNS) or fnmatch.fnmatchcase(
+            path, TOKEN_PATH_PATTERN
+        ):
             hits.append(path)
     return checked, hits
 
@@ -1208,8 +1377,10 @@ def cmd_ssh(rw, args):
             folder = modes.get("/data/garmin-key", "missing")
             token = modes.get("/data/garmin-key/token.json", "missing")
             ok = folder == "700" and token == "600"
-            print(f"{'PASS' if ok else 'FAIL'} ssh cache-modes: /data/garmin-key {folder}, "
-                  f"/data/garmin-key/token.json {token} (expected 700 and 600)")
+            print(
+                f"{'PASS' if ok else 'FAIL'} ssh cache-modes: /data/garmin-key {folder}, "
+                f"/data/garmin-key/token.json {token} (expected 700 and 600)"
+            )
             return 0 if ok else 1
         code, out = ssh(rw, FIND_WORDS, timeout=300)
         checked, hits = token_hits(out)
@@ -1217,16 +1388,20 @@ def cmd_ssh(rw, args):
             return ssh_fail(f"exit {code}, no file listed")
         if args.probe == "token-copies":
             if hits:
-                print(f"FAIL ssh token-copies: {len(hits)} Garmin token files outside /data ({checked} files "
-                      f"checked), in: {folders(hits)}")
+                print(
+                    f"FAIL ssh token-copies: {len(hits)} Garmin token files outside /data ({checked} files "
+                    f"checked), in: {folders(hits)}"
+                )
                 return 1
             print(f"PASS ssh token-copies: no Garmin token file outside /data ({checked} files checked)")
             return 0
         # wipe-garmin
         bad = [h for h in hits if not SAFE_PATH_RE.match(h)]
         if bad:
-            print(f"FAIL ssh wipe-garmin: {len(bad)} token file paths have unexpected characters; nothing was "
-                  "removed (delete them by hand)")
+            print(
+                f"FAIL ssh wipe-garmin: {len(bad)} token file paths have unexpected characters; nothing was "
+                "removed (delete them by hand)"
+            )
             return 2
         if not rw.guard(quiet=True):
             return 2
@@ -1239,17 +1414,21 @@ def cmd_ssh(rw, args):
             print("FAIL ssh wipe-garmin: the check after the removal did not run; run it again")
             return 1
         if left or hits2:
-            print(f"FAIL ssh wipe-garmin: still there: {', '.join(sorted(left)) or 'none'} in /data, "
-                  f"{len(hits2)} token files outside /data")
+            print(
+                f"FAIL ssh wipe-garmin: still there: {', '.join(sorted(left)) or 'none'} in /data, "
+                f"{len(hits2)} token files outside /data"
+            )
             return 1
-        print("PASS ssh wipe-garmin: /data/tokens and /data/garmin-key are gone and no token file is left "
-              "outside /data")
+        print(
+            "PASS ssh wipe-garmin: /data/tokens and /data/garmin-key are gone and no token file is left outside /data"
+        )
         return 0
     except Failed as e:
         return ssh_fail(str(e))
 
 
 # ---------------------------------------------------------------- probe-ip
+
 
 def cmd_probe_ip(rw, args):
     require_guard(rw)
@@ -1258,8 +1437,12 @@ def cmd_probe_ip(rw, args):
         print("FAIL probe-ip: neither PUBLIC_URL nor RAILWAY_PUBLIC_DOMAIN is set on Railway")
         return 2
     path = "/probe/" + secrets.token_hex(8)
-    headers = {"X-Real-IP": PLANTED[0][0], "X-Forwarded-For": PLANTED[1][0], "CF-Connecting-IP": PLANTED[2][0],
-               "User-Agent": "live-check probe-ip"}
+    headers = {
+        "X-Real-IP": PLANTED[0][0],
+        "X-Forwarded-For": PLANTED[1][0],
+        "CF-Connecting-IP": PLANTED[2][0],
+        "User-Agent": "live-check probe-ip",
+    }
     sent = 0
     for _ in range(3):
         req = urllib.request.Request(url + path, headers=headers, method="GET")
@@ -1272,8 +1455,10 @@ def cmd_probe_ip(rw, args):
             sent += 1
         except (urllib.error.URLError, OSError, ValueError):
             pass
-    print("INFO probe-ip: 3 requests to a random /probe/ path with planted X-Real-IP, X-Forwarded-For and "
-          "CF-Connecting-IP")
+    print(
+        "INFO probe-ip: 3 requests to a random /probe/ path with planted X-Real-IP, X-Forwarded-For and "
+        "CF-Connecting-IP"
+    )
     if sent == 0:
         print("FAIL probe-ip: the probe requests could not be sent; run probe-ip again")
         return 1
@@ -1305,26 +1490,35 @@ def cmd_probe_ip(rw, args):
     for addr, header in PLANTED:
         if addr in found:
             if header == "X-Real-IP":
-                print(f"FAIL probe-ip: {head}; client_ip is the planted X-Real-IP: yes (Railway passes a client's own "
-                      "X-Real-IP through, so per-caller rate limits can be dodged)")
+                print(
+                    f"FAIL probe-ip: {head}; client_ip is the planted X-Real-IP: yes (Railway passes a client's own "
+                    "X-Real-IP through, so per-caller rate limits can be dodged)"
+                )
             else:
-                print(f"FAIL probe-ip: {head}; client_ip is the planted {header}: yes (Caddy reads a header the caller "
-                      "writes)")
+                print(
+                    f"FAIL probe-ip: {head}; client_ip is the planted {header}: yes (Caddy reads a header the caller "
+                    "writes)"
+                )
             return 1
     classes = sorted({address_class(a) for a in found})
     for cls in ("private", "loopback"):
         if cls in classes:
-            print(f"FAIL probe-ip: {head}; client_ip class: {cls} (Railway's internal hop; every caller would share one "
-                  "rate-limit bucket)")
+            print(
+                f"FAIL probe-ip: {head}; client_ip class: {cls} (Railway's internal hop; every caller would share one "
+                "rate-limit bucket)"
+            )
             return 1
     if classes != ["public"]:
-        print(f"FAIL probe-ip: {head}; client_ip class: {', '.join(c if c in ADDRESS_CLASSES else 'other' for c in classes)}")
+        print(
+            f"FAIL probe-ip: {head}; client_ip class: {', '.join(c if c in ADDRESS_CLASSES else 'other' for c in classes)}"
+        )
         return 1
     print(f"PASS probe-ip: {head}; client_ip is a planted address: no; client_ip class: public")
     return 0
 
 
 # ---------------------------------------------------------------- data-shape
+
 
 def label_of(path):
     base = os.path.basename(path)
@@ -1395,15 +1589,19 @@ def shape_table(name, text):
     lines = [f"== {name}: isError {is_error}, {len(text)} chars, JSON {'yes' if is_json else 'no'}"]
     if not is_json:
         return lines, None
-    lines.append(f"{'key':<20} {'strings':>8} {'max len':>8} {'at 100':>7} {'at 500':>7} {'[link]':>7} "
-                 f"{'[image]':>8} {'[html]':>7} {'invisible':>10}")
+    lines.append(
+        f"{'key':<20} {'strings':>8} {'max len':>8} {'at 100':>7} {'at 500':>7} {'[link]':>7} "
+        f"{'[image]':>8} {'[html]':>7} {'invisible':>10}"
+    )
     for key, values in sorted(strings_by_key(data).items()):
         if not any(len(s) > 20 for s in values):
             continue
-        lines.append(f"{key:<20} {len(values):>8} {max(len(s) for s in values):>8} "
-                     f"{sum(at_cap(s, 100, 0) for s in values):>7} {sum(at_cap(s, 500, 100) for s in values):>7} "
-                     f"{sum(MARKS[0] in s for s in values):>7} {sum(MARKS[1] in s for s in values):>8} "
-                     f"{sum(MARKS[2] in s for s in values):>7} {sum(invisible_count(s) for s in values):>10}")
+        lines.append(
+            f"{key:<20} {len(values):>8} {max(len(s) for s in values):>8} "
+            f"{sum(at_cap(s, 100, 0) for s in values):>7} {sum(at_cap(s, 500, 100) for s in values):>7} "
+            f"{sum(MARKS[0] in s for s in values):>7} {sum(MARKS[1] in s for s in values):>8} "
+            f"{sum(MARKS[2] in s for s in values):>7} {sum(invisible_count(s) for s in values):>10}"
+        )
     return lines, data
 
 
@@ -1458,8 +1656,10 @@ def cmd_data_shape(args):
                     old = {p for p in earlier[label] if isinstance(p, str)}
                     here = sorted(set(paths) - old)
                     there = sorted(old - set(paths))
-                    compare_lines.append(f"compare {label}: only here {len(here)} ({', '.join(here[:20])}) | only "
-                                         f"in {os.path.basename(args.compare)} {len(there)} ({', '.join(there[:20])})")
+                    compare_lines.append(
+                        f"compare {label}: only here {len(here)} ({', '.join(here[:20])}) | only "
+                        f"in {os.path.basename(args.compare)} {len(there)} ({', '.join(there[:20])})"
+                    )
         for x in compare_lines:
             print(x)
         for label, key in required:
@@ -1486,22 +1686,33 @@ def _delete(paths):
 
 # ---------------------------------------------------------------- main
 
+
 def build_parser():
     common = argparse.ArgumentParser(add_help=False)
-    common.add_argument("--dir", default=argparse.SUPPRESS, help="folder whose Railway link is used (default: "
-                        "this repository)")
-    common.add_argument("--project", default=argparse.SUPPRESS,
-                        help=f"one of {PROJECTS_ENV} (default: the first; {PROJECTS_ENV} defaults to "
-                        f"{','.join(DEFAULT_PROJECTS)})")
-    p = argparse.ArgumentParser(prog="live-check.py", parents=[common],
-                                description="Staging helper for a throwaway Railway deployment (no secret shown).")
+    common.add_argument(
+        "--dir", default=argparse.SUPPRESS, help="folder whose Railway link is used (default: this repository)"
+    )
+    common.add_argument(
+        "--project",
+        default=argparse.SUPPRESS,
+        help=f"one of {PROJECTS_ENV} (default: the first; {PROJECTS_ENV} defaults to {','.join(DEFAULT_PROJECTS)})",
+    )
+    p = argparse.ArgumentParser(
+        prog="live-check.py",
+        parents=[common],
+        description="Staging helper for a throwaway Railway deployment (no secret shown).",
+    )
     sub = p.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("guard", parents=[common], help="check the folder's Railway link")
     s.add_argument("--allow-unlinked", action="store_true", help="pass when the folder is not linked (first deploy)")
     sub.add_parser("url", parents=[common], help="print the project's public URL")
     s = sub.add_parser("run", parents=[common], help="run a command with MCP_BEARER_TOKEN from Railway")
-    s.add_argument("--fill", action="append", metavar="NAME=FILE:KEY",
-                   help="replace @NAME@ in the command with the first digits value of KEY in FILE (never shown)")
+    s.add_argument(
+        "--fill",
+        action="append",
+        metavar="NAME=FILE:KEY",
+        help="replace @NAME@ in the command with the first digits value of KEY in FILE (never shown)",
+    )
     s.add_argument("command", nargs=argparse.REMAINDER, help="-- <command> [args...]")
     s = sub.add_parser("logs", parents=[common], help="summarize the deploy and HTTP logs")
     s.add_argument("--since", default="60m")
@@ -1540,8 +1751,9 @@ def main(argv=None):
     args = build_parser().parse_args(argv)
     allowed = allowed_projects()
     if allowed is None:
-        print(f"live-check: {PROJECTS_ENV} must be a comma list of Railway project names (letters, digits, "
-              "'.', '_', '-')")
+        print(
+            f"live-check: {PROJECTS_ENV} must be a comma list of Railway project names (letters, digits, '.', '_', '-')"
+        )
         return 2
     project = getattr(args, "project", allowed[0])
     if project not in allowed:
@@ -1554,8 +1766,17 @@ def main(argv=None):
         print("live-check: --dir is not a folder")
         return 2
     rw = Railway(folder, project)
-    handlers = {"guard": cmd_guard, "url": cmd_url, "run": cmd_run, "logs": cmd_logs, "deploys": cmd_deploys,
-                "healthcheck": cmd_healthcheck, "metrics": cmd_metrics, "ssh": cmd_ssh, "probe-ip": cmd_probe_ip}
+    handlers = {
+        "guard": cmd_guard,
+        "url": cmd_url,
+        "run": cmd_run,
+        "logs": cmd_logs,
+        "deploys": cmd_deploys,
+        "healthcheck": cmd_healthcheck,
+        "metrics": cmd_metrics,
+        "ssh": cmd_ssh,
+        "probe-ip": cmd_probe_ip,
+    }
     try:
         return handlers[args.cmd](rw, args)
     except Refused as e:

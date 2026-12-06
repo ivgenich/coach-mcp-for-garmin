@@ -70,12 +70,33 @@ MAD_SCALE = 1.4826
 FOCUSES = ("overall", "recovery", "training")
 # The stored week numbers (history_extract.WEEK_FIELDS) the numbers channel compares. Context fields (the
 # 28-day HRV average, Garmin's balanced range, last week's hours, nights synced) are not the week's state.
-RECOVERY_FEATURES = ("hrv_avg_7d", "hrv_delta_ms", "sleep_avg_h", "nights_under_6h", "sleep_avg_score", "rhr_avg",
-                     "stress_avg", "body_battery_high_avg")
-TRAINING_FEATURES = ("total_hours", "change_pct", "sessions", "run_hours", "bike_hours", "swim_hours",
-                     "other_hours", "acwr", "load_acute", "load_chronic_change")
-FOCUS_FEATURES = {"overall": RECOVERY_FEATURES + TRAINING_FEATURES, "recovery": RECOVERY_FEATURES,
-                  "training": TRAINING_FEATURES}
+RECOVERY_FEATURES = (
+    "hrv_avg_7d",
+    "hrv_delta_ms",
+    "sleep_avg_h",
+    "nights_under_6h",
+    "sleep_avg_score",
+    "rhr_avg",
+    "stress_avg",
+    "body_battery_high_avg",
+)
+TRAINING_FEATURES = (
+    "total_hours",
+    "change_pct",
+    "sessions",
+    "run_hours",
+    "bike_hours",
+    "swim_hours",
+    "other_hours",
+    "acwr",
+    "load_acute",
+    "load_chronic_change",
+)
+FOCUS_FEATURES = {
+    "overall": RECOVERY_FEATURES + TRAINING_FEATURES,
+    "recovery": RECOVERY_FEATURES,
+    "training": TRAINING_FEATURES,
+}
 
 SCHEMA = "history"
 DOC_TABLE = "doc_vectors"
@@ -171,6 +192,7 @@ def no_tracing():
 
 # ---------------------------------------------------------------- query text
 
+
 def query_tokens(text: Any) -> List[str]:
     """The query's words as [a-z0-9]+ tokens: lower case, at most MAX_TOKENS of at most
     MAX_TOKEN_CHARS characters, duplicates dropped. Nothing else of the text survives."""
@@ -193,6 +215,7 @@ def tsquery_text(tokens: Sequence[str]) -> str:
 
 
 # ---------------------------------------------------------------- numbers channel (pure)
+
 
 def _date(value: Any) -> dt.date:
     if isinstance(value, dt.datetime):
@@ -259,9 +282,15 @@ def _fmt(v: float) -> str:
     return str(int(v)) if float(v).is_integer() else f"{v:.1f}"
 
 
-def numeric_rank(reference: Mapping[str, Any], rows: Sequence[Mapping[str, Any]], focus: str = "overall", *,
-                 exclude_weeks: int = EXCLUDE_WEEKS, date_from: Optional[str] = None,
-                 date_to: Optional[str] = None) -> List[NumericMatch]:
+def numeric_rank(
+    reference: Mapping[str, Any],
+    rows: Sequence[Mapping[str, Any]],
+    focus: str = "overall",
+    *,
+    exclude_weeks: int = EXCLUDE_WEEKS,
+    date_from: Optional[str] = None,
+    date_to: Optional[str] = None,
+) -> List[NumericMatch]:
     """Weeks ranked by robust-z distance to `reference` (rows are week dicts with start and numbers).
 
     Raises NotEnoughHistory when fewer than MIN_WEEKS weeks (the reference included) have at least
@@ -301,6 +330,7 @@ def numeric_rank(reference: Mapping[str, Any], rows: Sequence[Mapping[str, Any]]
 
 # ---------------------------------------------------------------- documents
 
+
 def doc_key(kind: str, start: Any) -> str:
     return f"{kind}:{_date(start).isoformat()}"
 
@@ -329,8 +359,10 @@ def normalise_metadata(meta: Mapping[str, Any]) -> Dict[str, Any]:
     return m
 
 
-_STOP = frozenset("a an and are as at be by for from had has have i in is it its me my of on or the this to was "
-                  "were what when where which with did do does like last time week weeks day days".split())
+_STOP = frozenset(
+    "a an and are as at be by for from had has have i in is it its me my of on or the this to was "
+    "were what when where which with did do does like last time week weeks day days".split()
+)
 
 
 def _stem(tok: str) -> str:
@@ -348,15 +380,14 @@ def _doc_terms(text: str) -> List[str]:
     return [_stem(t) for t in re.findall(r"[a-z0-9]+", text.lower().replace("_", " "))]
 
 
-def relevance_floor(ranked: Sequence[str], contents: Mapping[str, str], tokens: Sequence[str],
-                    pool: int) -> List[str]:
+def relevance_floor(ranked: Sequence[str], contents: Mapping[str, str], tokens: Sequence[str], pool: int) -> List[str]:
     """The results of a word search that are relevant enough to be re-sorted by date (order=newest).
 
     ranked: result keys in relevance order; contents: every searched document's text by key (the document
     frequencies are counted over all of them). Keeps the first `pool` results, then only those holding the
     rarest query term that any document holds, so a common word ("week", "bike") alone does not qualify a
     result. When no query term is in any document (a meaning-only match), the first `pool` results stay."""
-    top = list(ranked[:max(0, pool)])
+    top = list(ranked[: max(0, pool)])
     terms = {_stem(t) for t in tokens if t not in _STOP}
     if not top or not terms:
         return top
@@ -382,8 +413,9 @@ class MemoryKeywordBackend:
             m = normalise_metadata(d.metadata)
             self.docs[m["doc_id"]] = (d, _doc_terms(d.page_content))
 
-    def search(self, tokens: Sequence[str], *, kind: str, account_fp: str, date_from: str, date_to: str,
-               k: int) -> List[Tuple[Any, float]]:
+    def search(
+        self, tokens: Sequence[str], *, kind: str, account_fp: str, date_from: str, date_to: str, k: int
+    ) -> List[Tuple[Any, float]]:
         terms = {_stem(t) for t in tokens if t not in _STOP}
         if not terms or not self.docs:
             return []
@@ -441,8 +473,9 @@ class PgKeywordBackend:
         self.dsn = _pg_dsn(dsn)
         self._connect = connect
 
-    def search(self, tokens: Sequence[str], *, kind: str, account_fp: str, date_from: str, date_to: str,
-               k: int) -> List[Tuple[Any, float]]:
+    def search(
+        self, tokens: Sequence[str], *, kind: str, account_fp: str, date_from: str, date_to: str, k: int
+    ) -> List[Tuple[Any, float]]:
         q = tsquery_text(tokens)
         if not q:
             return []
@@ -454,8 +487,10 @@ class PgKeywordBackend:
             else:
                 conn = self._connect(self.dsn)
             with conn:
-                rows = conn.execute(_KEYWORD_SQL, {"q": q, "fp": account_fp, "kind": kind, "date_from": date_from,
-                                                   "date_to": date_to, "k": int(k)}).fetchall()
+                rows = conn.execute(
+                    _KEYWORD_SQL,
+                    {"q": q, "fp": account_fp, "kind": kind, "date_from": date_from, "date_to": date_to, "k": int(k)},
+                ).fetchall()
         except Exception:  # noqa: BLE001 - never log the query or the driver's text
             log.warning("history keyword search: %s", DB_ERROR_TEXT)
             raise HistoryUnavailable("database") from None
@@ -500,16 +535,32 @@ def _classes() -> Dict[str, Any]:
             exclude_weeks: int = EXCLUDE_WEEKS
 
             def _get_relevant_documents(self, query: str, *, run_manager: Any = None) -> List[Any]:
-                matches = numeric_rank(self.reference, self.rows, self.focus, exclude_weeks=self.exclude_weeks,
-                                       date_from=self.date_from, date_to=self.date_to)
+                matches = numeric_rank(
+                    self.reference,
+                    self.rows,
+                    self.focus,
+                    exclude_weeks=self.exclude_weeks,
+                    date_from=self.date_from,
+                    date_to=self.date_to,
+                )
                 docs = []
                 for m in matches[: self.k]:
                     start = _date(m.row["start"]).isoformat()
-                    docs.append(Document(page_content=f"week {start}", metadata={
-                        "doc_id": doc_key("week", start), "kind": "week", "start": start,
-                        "end": _date(m.row.get("end") or (_date(start) + dt.timedelta(days=6))).isoformat(),
-                        "distance": round(m.distance, 4), "similarity": m.similarity, "why": m.why,
-                        "channel": "numbers"}))
+                    docs.append(
+                        Document(
+                            page_content=f"week {start}",
+                            metadata={
+                                "doc_id": doc_key("week", start),
+                                "kind": "week",
+                                "start": start,
+                                "end": _date(m.row.get("end") or (_date(start) + dt.timedelta(days=6))).isoformat(),
+                                "distance": round(m.distance, 4),
+                                "similarity": m.similarity,
+                                "why": m.why,
+                                "channel": "numbers",
+                            },
+                        )
+                    )
                 return docs
 
         class KeywordRetriever(BaseRetriever):
@@ -523,8 +574,14 @@ def _classes() -> Dict[str, Any]:
             k: int = FETCH_K
 
             def _get_relevant_documents(self, query: str, *, run_manager: Any = None) -> List[Any]:
-                hits = self.backend.search(query_tokens(query), kind=self.kind, account_fp=self.account_fp,
-                                           date_from=self.date_from, date_to=self.date_to, k=self.k)
+                hits = self.backend.search(
+                    query_tokens(query),
+                    kind=self.kind,
+                    account_fp=self.account_fp,
+                    date_from=self.date_from,
+                    date_to=self.date_to,
+                    k=self.k,
+                )
                 docs = []
                 for d, score in hits:
                     m = normalise_metadata(d.metadata)
@@ -571,7 +628,8 @@ def _classes() -> Dict[str, Any]:
                         if name not in found[key]:
                             found[key].append(name)
                         extra.setdefault(key, {}).update(
-                            {k: v for k, v in d.metadata.items() if k in ("why", "distance", "similarity")})
+                            {k: v for k, v in d.metadata.items() if k in ("why", "distance", "similarity")}
+                        )
                 fused = self.weighted_reciprocal_rank(lists)
                 out = []
                 for d in fused:
@@ -583,9 +641,13 @@ def _classes() -> Dict[str, Any]:
                     out.append(Document(page_content=d.page_content, metadata=m))
                 return out
 
-        _CLASSES.update(NumericWeekRetriever=NumericWeekRetriever, KeywordRetriever=KeywordRetriever,
-                        FilteredVectorRetriever=FilteredVectorRetriever,
-                        ChannelEnsembleRetriever=ChannelEnsembleRetriever, Document=Document)
+        _CLASSES.update(
+            NumericWeekRetriever=NumericWeekRetriever,
+            KeywordRetriever=KeywordRetriever,
+            FilteredVectorRetriever=FilteredVectorRetriever,
+            ChannelEnsembleRetriever=ChannelEnsembleRetriever,
+            Document=Document,
+        )
         return _CLASSES
 
 
@@ -596,6 +658,7 @@ def __getattr__(name: str) -> Any:  # history_retrieval.NumericWeekRetriever etc
 
 
 # ---------------------------------------------------------------- telemetry (optional)
+
 
 def _telemetry() -> Any:
     try:
@@ -629,6 +692,7 @@ def _set(sp: Any, key: str, value: Any) -> None:
 
 
 # ---------------------------------------------------------------- document indexes
+
 
 class MemoryDocIndex:
     """Documents in a LangChain InMemoryVectorStore plus the in-memory keyword twin (tests, offline evals)."""
@@ -692,8 +756,9 @@ def _engine(dsn: str) -> Any:
     url = _sqlalchemy_url(dsn)
     with _ENGINE_LOCK:
         if url not in _ENGINES:
-            _ENGINES[url] = PGEngine.from_connection_string(url=url, pool_pre_ping=True, pool_size=2,
-                                                            max_overflow=2, connect_args=_engine_connect_args())
+            _ENGINES[url] = PGEngine.from_connection_string(
+                url=url, pool_pre_ping=True, pool_size=2, max_overflow=2, connect_args=_engine_connect_args()
+            )
         return _ENGINES[url]
 
 
@@ -732,9 +797,13 @@ class PgDocIndex:
 
                 try:
                     self._store = PGVectorStore.create_sync(
-                        engine=_engine(self.dsn), table_name=DOC_TABLE, schema_name=SCHEMA,
-                        embedding_service=self.embeddings, metadata_columns=list(DOC_METADATA_COLUMNS),
-                        index_query_options=HNSWQueryOptions(ef_search=100))
+                        engine=_engine(self.dsn),
+                        table_name=DOC_TABLE,
+                        schema_name=SCHEMA,
+                        embedding_service=self.embeddings,
+                        metadata_columns=list(DOC_METADATA_COLUMNS),
+                        index_query_options=HNSWQueryOptions(ef_search=100),
+                    )
                 except Exception:  # noqa: BLE001
                     log.warning("history vector store: %s", DB_ERROR_TEXT)
                     raise HistoryUnavailable("database") from None
@@ -746,8 +815,14 @@ class PgDocIndex:
         for d in docs:
             m = normalise_metadata(d.metadata)
             row = {k: v for k, v in m.items() if k not in ("start", "end", "doc_id")}
-            row.update(doc_key=m["doc_id"], kind=m["kind"], start_date=m["start"], end_date=m.get("end", m["start"]),
-                       account_fp=self.account_fp, embed_model=self.embed_model)
+            row.update(
+                doc_key=m["doc_id"],
+                kind=m["kind"],
+                start_date=m["start"],
+                end_date=m.get("end", m["start"]),
+                account_fp=self.account_fp,
+                embed_model=self.embed_model,
+            )
             prepared.append(Document(page_content=d.page_content, metadata=row))
             ids.append(str(d.id) if getattr(d, "id", None) else doc_uuid(self.account_fp, m["doc_id"]))
         if not prepared:
@@ -775,8 +850,13 @@ class PgDocIndex:
             raise HistoryUnavailable("database") from None
 
     def vector_retriever(self, *, kind: str, date_from: str, date_to: str, k: int = FETCH_K) -> Any:
-        flt = {"$and": [{"account_fp": {"$eq": self.account_fp}}, {"kind": {"$eq": kind}},
-                        {"start_date": {"$between": [date_from, date_to]}}]}
+        flt = {
+            "$and": [
+                {"account_fp": {"$eq": self.account_fp}},
+                {"kind": {"$eq": kind}},
+                {"start_date": {"$between": [date_from, date_to]}},
+            ]
+        }
         return _classes()["FilteredVectorRetriever"](store=_GuardedStore(self), store_filter=flt, k=k)
 
     def keyword_backend(self) -> Any:
@@ -801,6 +881,7 @@ class _GuardedStore:
 
 # ---------------------------------------------------------------- composition
 
+
 @dataclasses.dataclass
 class SearchRequest:
     kind: str = "week"
@@ -815,8 +896,9 @@ class SearchRequest:
     rerank: bool = RERANK
 
 
-def build_retriever(index: Any, week_rows: Sequence[Mapping[str, Any]], req: SearchRequest,
-                    cross_encoder: Any = None) -> Tuple[Any, List[str]]:
+def build_retriever(
+    index: Any, week_rows: Sequence[Mapping[str, Any]], req: SearchRequest, cross_encoder: Any = None
+) -> Tuple[Any, List[str]]:
     """The LangChain retriever for this request and the names of the channels it uses.
 
     Channels run only when they can: vector needs text and a vector store, keyword needs at least one
@@ -829,31 +911,47 @@ def build_retriever(index: Any, week_rows: Sequence[Mapping[str, Any]], req: Sea
             retrievers.append(vr)
             names.append("vector")
     if "keyword" in req.channels and query_tokens(req.text):
-        retrievers.append(c["KeywordRetriever"](backend=index.keyword_backend(), kind=req.kind,
-                                                account_fp=getattr(index, "account_fp", ""),
-                                                date_from=req.date_from, date_to=req.date_to))
+        retrievers.append(
+            c["KeywordRetriever"](
+                backend=index.keyword_backend(),
+                kind=req.kind,
+                account_fp=getattr(index, "account_fp", ""),
+                date_from=req.date_from,
+                date_to=req.date_to,
+            )
+        )
         names.append("keyword")
     if "numbers" in req.channels and req.reference is not None and req.kind == "week":
-        retrievers.append(c["NumericWeekRetriever"](rows=[dict(r) for r in week_rows], reference=dict(req.reference),
-                                                    focus=req.focus, date_from=req.date_from, date_to=req.date_to,
-                                                    exclude_weeks=req.exclude_weeks))
+        retrievers.append(
+            c["NumericWeekRetriever"](
+                rows=[dict(r) for r in week_rows],
+                reference=dict(req.reference),
+                focus=req.focus,
+                date_from=req.date_from,
+                date_to=req.date_to,
+                exclude_weeks=req.exclude_weeks,
+            )
+        )
         names.append("numbers")
     if not retrievers:
         return None, []
-    retriever = c["ChannelEnsembleRetriever"](retrievers=retrievers, weights=[1.0] * len(retrievers), c=RRF_K,
-                                              id_key="doc_id", channel_names=names)
+    retriever = c["ChannelEnsembleRetriever"](
+        retrievers=retrievers, weights=[1.0] * len(retrievers), c=RRF_K, id_key="doc_id", channel_names=names
+    )
     if req.rerank and cross_encoder is not None:
         from langchain_classic.retrievers import ContextualCompressionRetriever
         from langchain_classic.retrievers.document_compressors import CrossEncoderReranker
 
         retriever = ContextualCompressionRetriever(
             base_compressor=CrossEncoderReranker(model=cross_encoder, top_n=max(req.k * 4, 20)),
-            base_retriever=retriever)
+            base_retriever=retriever,
+        )
     return retriever, names
 
 
-def search(index: Any, week_rows: Sequence[Mapping[str, Any]], req: SearchRequest,
-           cross_encoder: Any = None) -> Tuple[List[Any], List[str]]:
+def search(
+    index: Any, week_rows: Sequence[Mapping[str, Any]], req: SearchRequest, cross_encoder: Any = None
+) -> Tuple[List[Any], List[str]]:
     """Run the fused search: (documents in rank order with metadata doc_id/start/end/matched_on/..., channels).
 
     Excludes the reference week and the EXCLUDE_WEEKS around it from every channel. Raises
@@ -995,8 +1093,7 @@ class VectorRows:
             with conn:
                 if conn.execute("SELECT to_regclass(%s)", (f"{SCHEMA}.{DOC_TABLE}",)).fetchone()[0] is None:
                     return 0
-                cur = conn.execute(f"DELETE FROM {SCHEMA}.{DOC_TABLE} WHERE langchain_id = ANY(%s::uuid[])",
-                                   (clean,))
+                cur = conn.execute(f"DELETE FROM {SCHEMA}.{DOC_TABLE} WHERE langchain_id = ANY(%s::uuid[])", (clean,))
                 return cur.rowcount or 0
         except Exception:  # noqa: BLE001
             log.warning("history vector delete: %s", DB_ERROR_TEXT)

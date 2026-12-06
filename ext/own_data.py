@@ -46,9 +46,9 @@ def user_pids(uid: int, proc: str = "/proc") -> List[int]:
             with open(os.path.join(proc, name, "status"), encoding="ascii", errors="replace") as f:
                 fields = dict(line.split(":", 1) for line in f if ":" in line)
         except OSError:
-            continue                     # it exited meanwhile
+            continue  # it exited meanwhile
         if fields.get("State", "").split()[:1] in (["Z"], ["X"]):
-            continue                     # a zombie cannot run anything
+            continue  # a zombie cannot run anything
         try:
             uids = {int(v) for v in fields.get("Uid", "").split()}
         except ValueError:
@@ -58,9 +58,14 @@ def user_pids(uid: int, proc: str = "/proc") -> List[int]:
     return pids
 
 
-def stop_user(uid: int, proc: str = "/proc", kill: Callable[[int, int], None] = os.kill,
-              clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep,
-              wait_s: float = KILL_WAIT_S) -> bool:
+def stop_user(
+    uid: int,
+    proc: str = "/proc",
+    kill: Callable[[int, int], None] = os.kill,
+    clock: Callable[[], float] = time.monotonic,
+    sleep: Callable[[float], None] = time.sleep,
+    wait_s: float = KILL_WAIT_S,
+) -> bool:
     """SIGKILL every process of `uid` until none is left. True when none is left within `wait_s`."""
     deadline = clock() + wait_s
     while True:
@@ -73,7 +78,7 @@ def stop_user(uid: int, proc: str = "/proc", kill: Callable[[int, int], None] = 
             try:
                 kill(pid, signal.SIGKILL)
             except OSError:
-                pass                     # already gone
+                pass  # already gone
         sleep(POLL_S)
 
 
@@ -99,12 +104,12 @@ def own_tree(top: str, uid: int, gid: int) -> Tuple[int, int]:
     except FileNotFoundError:
         return 0, 0
     if not stat.S_ISDIR(top_st.st_mode):
-        return 0, 0                      # not a directory, or a link to one: never followed
+        return 0, 0  # not a directory, or a link to one: never followed
     for _root, dirs, files, root_fd in os.fwalk(top, follow_symlinks=False):
         try:
             here = os.fstat(root_fd)
             if here.st_dev != top_st.st_dev:
-                dirs[:] = []             # another file system mounted below: not ours to change
+                dirs[:] = []  # another file system mounted below: not ours to change
                 continue
             if here.st_uid != uid:
                 os.fchown(root_fd, uid, gid)
@@ -115,7 +120,7 @@ def own_tree(top: str, uid: int, gid: int) -> Tuple[int, int]:
             try:
                 st = os.stat(name, dir_fd=root_fd, follow_symlinks=False)
                 if stat.S_ISDIR(st.st_mode):
-                    continue             # changed through its own descriptor when the walk enters it
+                    continue  # changed through its own descriptor when the walk enters it
                 if st.st_uid == uid:
                     continue
                 if stat.S_ISREG(st.st_mode):
@@ -125,7 +130,7 @@ def own_tree(top: str, uid: int, gid: int) -> Tuple[int, int]:
                 os.chown(name, uid, gid, dir_fd=root_fd, follow_symlinks=False)
                 changed += 1
             except FileNotFoundError:
-                continue                 # removed meanwhile
+                continue  # removed meanwhile
             except OSError:
                 failed += 1
     return changed, failed
