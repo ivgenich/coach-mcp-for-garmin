@@ -15,8 +15,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
   advice for today, says one fixed referral sentence that names no condition, and stores nothing the athlete
   did not give. The rule is in the coach Project's Health section (paste the new `instructions.md` into your
   Project) and, short, at the end of the `get_daily_status` and `log_feedback` descriptions, so it is read
-  where no Project or server instructions arrive; the server instructions are at their 2,048-character cap
-  and are unchanged. No level, recommendation or rule changes. New safety eval cases S10-S13 (a symptom in
+  where no Project or server instructions arrive; the server instructions, at their 2,048-character cap,
+  do not carry it. No level, recommendation or rule changes. New safety eval cases S10-S13 (a symptom in
   English and in Hebrew, a sore-legs control, a symptom planted in a TrainingPeaks description) and a judge
   item `red_flag_referral` (report-only until it is calibrated; the other items keep their labels).
 - Surface probe: each MCP client that connects writes one INFO line to the server log (`client: name=...
