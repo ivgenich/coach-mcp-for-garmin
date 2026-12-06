@@ -71,8 +71,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - Coach Project: one "After a session" section for every session the athlete did (a coach's TrainingPeaks
   workout, another calendar workout, an unplanned one, or a server-plan session), where the plan-only feedback
   question was. Claude asks once for effort and pain (also in a morning check-in after a session yesterday) and
-  stores only the numbers given with `log_feedback`: a plan session by its key, any other by `date` (the new
-  argument; on a server without it Claude says only plan sessions can be stored). Words get one question with
+  stores only the numbers given with `log_feedback`: a plan session by its `workout_key`, any other by `date` (the
+  new argument; on a server without it Claude says only plan sessions can be stored; `clear` removes a day on
+  request). Words get one question with
   the scale, never a guessed number; fields Claude had to work out are read back before storing; the stored
   values are repeated in one line with an offer to correct them; `pain_cap` is reported for any recent session.
   In the weekly plan review, on pushback Claude says once what declining a change means, then does what the

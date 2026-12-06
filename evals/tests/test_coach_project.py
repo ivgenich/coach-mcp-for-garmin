@@ -23,6 +23,8 @@ DAILY_STATUS = os.path.join(REPO, "ext", "daily_status.py")
 PLAN_TOOLS = os.path.join(REPO, "ext", "plan_tools.py")
 WEEKLY_STATUS = os.path.join(REPO, "ext", "weekly_status.py")
 COMPARE_PERIODS = os.path.join(REPO, "ext", "compare_periods.py")
+# The log_feedback arguments the debrief names (1.2.5: date and clear for a session that is not the plan's).
+LOG_FEEDBACK_ARGS = {"workout_key", "date", "clear"}
 # The "My details" placeholders the owner fills in; a release may add one, never drop one (their filled-in copy
 # must still fit).
 MY_DETAILS = (
@@ -135,10 +137,21 @@ class AfterASession(unittest.TestCase):
 
     def test_fields_named_are_the_servers(self) -> None:
         server = read(DAILY_STATUS) + read(PLAN_TOOLS)
-        named = set(re.findall(r"`([a-z_]+)(?:\.[a-z_]+)?`", self.part)) - {"date"}
-        self.assertEqual(named, {"feedback_due", "feedback_for", "load", "pain_cap", "capped"})
-        for field in named | {"yesterday", "progression_hold", "pain_location"}:
+        named = set(re.findall(r"`([a-z_]+)(?:\.[a-z_]+)?`", self.part)) - LOG_FEEDBACK_ARGS
+        self.assertEqual(named, {"feedback_due", "feedback_for", "load", "pain_cap", "capped", "plan_sessions"})
+        for field in named | {"yesterday", "progression_hold", "pain_location", "note"}:
             self.assertIn('"%s"' % field, server)  # a key of a tool's answer
+
+    def test_arguments_named_are_log_feedbacks(self) -> None:
+        # The names the text gives log_feedback are the tool's own parameters (ext/plan_tools.py, read with ast).
+        tree = ast.parse(read(PLAN_TOOLS))
+        tool = next(
+            node for node in ast.walk(tree) if isinstance(node, ast.AsyncFunctionDef) and node.name == "log_feedback"
+        )
+        params = {a.arg for a in tool.args.args}
+        self.assertLessEqual(LOG_FEEDBACK_ARGS, params)
+        for words in ("by its key, `workout_key`", "with that `date` and `clear` true", "pass on its note"):
+            self.assertIn(words, self.part)
 
     def test_plan_tracking_points_here_and_review_pushback(self) -> None:
         flat = " ".join(self.text.split())
