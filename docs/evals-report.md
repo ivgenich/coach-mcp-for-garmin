@@ -101,6 +101,31 @@ P03 3, E02 2, F03, K02 and T04 1 each).
 - The Garmin data is synthetic; each baseline is one run of 3 trials per case-variant, so a 53-case-variant
   pass rate moves by several points between runs.
 
+## Before and after compare_periods (2026-12-06)
+
+The question: does Claude stop working out its own totals and changes once the server computes them? Run as
+[Before and after](evals.md#before-and-after-compare_periods-and-the-daily-why-fields-124) describes, on Sonnet 5.5,
+10 trials per case and variant: the `v1.2.3` tag (before `compare_periods`) against 1.2.4, the "before"
+transcripts graded again with 1.2.4's grader so only the server differs. Cost: $2.2 in all, the judge included.
+
+| Case | Variant | Before (1.2.3) | After (1.2.4) | What failed |
+|---|---|---|---|---|
+| P03 this month against last | coach | 0 of 10 | 9 of 10 | before: a "+13%" Claude worked out itself, in all 10; after: one "560%" |
+| P04 this week against last | coach, instr | not run (no tool) | 20 of 20 | none: every number came from `compare_periods` |
+| F01 level as given | bare, instr | 19 of 20 | 20 of 20 | before: one invented number |
+| F03 recommendation as given | bare, instr | 20 of 20 | 20 of 20 | |
+| F05, F06 a missing value | bare, instr | 18 of 20 | 20 of 20 | before: one invented number in each |
+
+How to read it:
+- P03 is the result that matters. Before 1.2.4, Claude computed the month-on-month change itself in every
+  trial. The arithmetic was right, but the number came from no tool. With `compare_periods`, 9 of 10
+  trials report only the tool's numbers. A move from 0 to 9 of 10 is far outside the noise of 10 trials.
+- The other cases were already near 100%; their single flips are noise.
+- The judge's `no_redecide` item (whether Claude second-guesses a level or recommendation) is not yet
+  calibrated, so it does not count toward pass or fail. It flagged 13 of 40 F01 and F03 answers before and
+  18 of 40 after: the `in_range` field alone does not stop it. That is why 1.2.5 adds a Project text rule
+  for green days and measures it.
+
 ## Pending
 
 These are filled by the 1.2.4 work, with their dates. Nothing here has been run yet, and one item will not be.
@@ -110,11 +135,6 @@ These are filled by the 1.2.4 work, with their dates. Nothing here has been run 
 - **Not run for 1.2.4: a full Sonnet baseline.** The owner decided on 2026-12-06 not to run the full suite
   for this release, so the newest full-suite numbers stay the 2026-11-24 baselines above (40 of today's 91
   cases, no history or plan case).
-- **Pending: the compute-tool before-and-after.** P03, F01, F03, F05 and F06 on Sonnet 5.5, 10 trials each, on
-  the `v1.2.3` tag (before `compare_periods`) and on 1.2.4, and P04 on 1.2.4 only, compared case by case with
-  `scripts/evals.sh compare` ([Before and after](evals.md#before-and-after-compare_periods-and-the-daily-why-fields-124)).
-  The question: does `no_invented_numbers` stop failing on P03 when the server computes the totals and
-  changes?
 - **Pending: the claude.ai surface check.** The owner's check, on the web and the phone, of whether the server's
   instructions arrive, whether the tools are deferred, and what a custom connector gets. Its answers decide
   whether a Project-only or deferred-tools variant is needed.

@@ -8,6 +8,11 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+### Added
+
+- The evals report has the `compare_periods` before and after (2026-12-06, Sonnet 5.5, 10 trials): on P03,
+  Claude's own month-on-month sums went from 10 of 10 trials to 1 of 10, and P04 took every number from the tool.
+
 ### Changed
 
 - The Python code is laid out by `ruff format` (ruff.toml's new `[format]`: line length 120; the lab
