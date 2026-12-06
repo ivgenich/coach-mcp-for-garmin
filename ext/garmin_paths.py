@@ -50,7 +50,7 @@ import json
 import re
 import unicodedata
 import urllib.parse
-from typing import Iterable
+from typing import Iterable, Optional
 
 import tool_errors
 
@@ -394,7 +394,7 @@ _NAME_PROBLEMS = (("%", "a percent sign"), ("#", "a hash sign"), ("?", "a questi
                   ("\\", "a backslash"))
 
 
-def display_name_problem(name):
+def display_name_problem(name: object) -> Optional[str]:
     """Why the guard refuses a path that holds the display name `name` (percent-encoded, as garminconnect 0.3.10
     and later put it there), in words that never quote the name; None when such a path passes, or `name` is
     no text."""
