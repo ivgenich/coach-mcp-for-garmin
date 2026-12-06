@@ -917,7 +917,7 @@ class DebianPins(unittest.TestCase):
         self.assertIn("the python base image is now sha256:", out.getvalue())
 
 
-PGVECTOR ="pgvector/pgvector:0.8.7-pg17@sha256:" + "e" * 64
+PGVECTOR = "pgvector/pgvector:0.8.7-pg17@sha256:" + "e" * 64
 
 
 def resolved_history(mode):
