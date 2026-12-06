@@ -201,6 +201,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
   runs and in the run of a plan of several sports; its target is unchanged. Sessions change only in such
   deloads (G2, G4, G5, G7 and G13 in week 4); a plan stored by 1.2.3 says `rules_changed` until it is
   previewed again ([Plan rules v7](docs/training-plan.md#plan-rules-v7)).
+- Docs: `ext/README.md` and two comments in `launch.py` said the answer cleaner skips 3 tools; it skips all 15 of
+  the repository's own tools (`launch.OWN_TOOLS`). The README now names them and says how each keeps Garmin
+  text out of its answer or cleans it itself, and a test keeps the count and the names equal to the code.
 
 ## [1.2.3] - 2026-12-03
 

@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
+import re
 import unittest
 from unittest import mock
 
@@ -17,8 +19,8 @@ import mcp2_compat
 import server_instructions
 import tool_errors
 
-from test_launch_support import (answers, call_tools, ERAS, FakeServer, HAVE_UPSTREAM, load_launch, quiet, RATE_TEXT,
-    Stubs)
+from test_launch_support import (answers, call_tools, ERAS, EXT, FakeServer, HAVE_UPSTREAM, load_launch, quiet,
+    RATE_TEXT, Stubs)
 
 
 class DescriptionNoteAtRegistration(unittest.TestCase):
@@ -276,6 +278,24 @@ class AnswerAdditions(unittest.TestCase):
                 self.assertIsNone(training.structured_content)
                 self.assertEqual([block.text for block in failed.content],
                                  [tool_errors.client_text(tool_errors.RATE_LIMITED)])
+
+
+class OwnToolsInTheReadme(unittest.TestCase):
+    """ext/README.md counts and names the tools whose answers the wrapper leaves uncleaned (launch.OWN_TOOLS): it said
+    3 while the code left 15 alone (scan F1-04). Standard library only."""
+
+    def test_the_count_and_the_names_match_own_tools(self):
+        launch = load_launch(self, Stubs().modules)
+        with open(os.path.join(EXT, "README.md"), encoding="utf-8") as f:
+            readme = f.read()
+        start = readme.index("- The wrapper leaves the answers of this repository's ")
+        bullet = readme[start:readme.index("\n- Every other tool", start)]
+        count = int(re.match(r"- The wrapper leaves the answers of this repository's (\d+) own tools", bullet).group(1))
+        self.assertEqual(count, len(launch.OWN_TOOLS))
+        named = set(re.findall(r"`([a-z_]+)`", bullet.split("):", 1)[1].split(".", 1)[0]))
+        self.assertEqual(named, set(launch.OWN_TOOLS))
+        with open(os.path.join(EXT, "launch.py"), encoding="utf-8") as f:
+            self.assertNotRegex(f.read(), r"(?i)\b(3|three) tools\b")
 
 
 if __name__ == "__main__":
