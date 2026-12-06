@@ -9,18 +9,6 @@
     "source": "github"
   },
   "websiteUrl": "https://github.com/ivgenich/coach-mcp-for-garmin",
-  "remotes": [
-    {
-      "type": "streamable-http",
-      "url": "https://{host}/mcp",
-      "variables": {
-        "host": {
-          "description": "The host name of the server you deployed for yourself (each person runs their own; the README's Quickstart), e.g. your-app.up.railway.app",
-          "isRequired": true
-        }
-      }
-    }
-  ],
   "packages": [
     {
       "registryType": "oci",

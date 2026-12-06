@@ -462,8 +462,8 @@ the workflow file is on the default branch.
 ### The MCP Registry entry
 
 `server.json` describes the server for the [MCP Registry](https://registry.modelcontextprotocol.io):
-its name `io.github.ivgenich/coach-mcp-for-garmin`, the remote as a template on the host each person
-deploys to, and the published image. The registry lists the image only if the image carries the label
+its name `io.github.ivgenich/coach-mcp-for-garmin` and the published image. It lists no `remotes`:
+there is no shared hosted server, each person deploys their own (the README's Quickstart). The registry lists the image only if the image carries the label
 `io.modelcontextprotocol.server.name` with that same name; the release workflow sets it on both images.
 So publish an entry only after the release's images are out (images of 1.2.3 and older have no label).
 Publishing is the owner's step, with the registry's

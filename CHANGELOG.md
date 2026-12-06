@@ -66,8 +66,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
   release model and what an agent must not do); `CLAUDE.md` points to it, and a committed `.claude/settings.json`
   sets `TZ=UTC` and keeps agents' Read tool away from `.env`, `tunnel.env`, `tokens/`, `backups/`, `garmin-key/`
   and token files. `.dockerignore` and `.railwayignore` leave the new files out.
-- `server.json` describes the server for the MCP Registry (`io.github.ivgenich/coach-mcp-for-garmin`: the remote
-  as a template on your own host, and the image on GHCR), and the published images carry the matching
+- `server.json` describes the server for the MCP Registry (`io.github.ivgenich/coach-mcp-for-garmin`: the image
+  on GHCR, no remote, since each person runs their own server), and the published images carry the matching
   `io.modelcontextprotocol.server.name` label; CI keeps its version equal to the release's. Publishing the
   entry is a maintainer step after the release ([Maintenance](docs/maintenance.md#the-mcp-registry-entry)).
 - README: a "For engineers" section (the evals and their baselines, the model-training lab, the signed images
