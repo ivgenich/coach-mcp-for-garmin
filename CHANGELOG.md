@@ -30,10 +30,20 @@ and so what a MAJOR, MINOR or PATCH release may change:
   never imports), its data and their labelling bias, SFT and GRPO, the recorded cost, the results with their
   uncertainty, the one unsafe persona answer, why GRPO added little, and that a new run must rebuild its data
   on plan rules v6.
-- An evals report ([Evals report](docs/evals-report.md)), dated 2026-12-06: what the 86 cases measure, the
+- An evals report ([Evals report](docs/evals-report.md)), dated 2026-12-06: what the 91 cases measure, the
   graders and the judge's per-item calibration, the 2026-11-24 Sonnet 5.5 and Opus 5.5 baselines with Wilson
   intervals, their failures by kind, the known gaps, and marked places for the 1.2.4 results. The docs index
   and docs/evals.md link it.
+- A read-only tool, `compare_periods`, adds up training on the server: per sport and in total, the sessions,
+  km, hours, average and longest session, duration-weighted average heart rate, load and pace or speed of a
+  date range (default: the last 7 days) against another (default: the same number of days right before), and
+  each change as a difference and a whole percent, with the activities it counted and the days without one.
+  A period whose activity search failed or filled its page has no totals, and a metric some sessions lack
+  (load) is null and listed in `missing`, never estimated. It makes the same activity search as
+  `get_weekly_status`, under the same call guard, in full and key mode. The server instructions and the
+  coach Project send sums, averages and changes to it instead of the model's own arithmetic (eval case P03
+  invented a "+13%" and a "52.9 km"); to fit the sentence, the first paragraphs of the plan and tracking
+  instructions list Garmin's data more briefly ([Tools](docs/tools.md)).
 
 ### Changed
 
@@ -41,6 +51,17 @@ and so what a MAJOR, MINOR or PATCH release may change:
   is checked by reading the reports: by it run 1 GRPO is the current best, and neither run 2 model, with 1
   unsafe persona answer each, replaces it), no serving outside the notebook, and a new run must rebuild its
   data on plan rules v6.
+- Evals: case P04 asks how this week compares with last and passes only when every number of the answer is in
+  `compare_periods`' result (a new code check, `numbers_from`, the no-invented-numbers test with only the
+  named tools' results as the pool, and a percent only from their `pct` fields). P03 may use the tool. [Evals](docs/evals.md) holds the owner's
+  paired before/after live run, not run yet: P03, F01, F03, F05 and F06 10 times each on `1c3fa91` and on
+  this change, P04 after only, about $2.5 on Sonnet 5.5 (`evals/cost.py` over the 2026-11-24 baseline).
+- `get_daily_status` says why, in two new answer fields that no rule reads: `in_range`, the rules that had
+  every value they read and fired no flag (about 120 bytes), and, with plan tracking on and on a day inside
+  the plan's weeks, `plan_context`: the week of the plan and its phase, the A and B races ahead with the days
+  to each, a fitness block's end, the last pain logged (and whether it was at the progression-hold level) and
+  whether the pain cap applies today. Flags, levels, recommendations and rules version 3 are unchanged; a
+  test compares every answer with and without them ([Daily status](docs/daily-status.md)).
 - Release check R6: the "Release 1.2.3" squash commit joins the "Release 1.2.0" one in
   `KNOWN_WEB_MERGES` (`gh pr merge --squash` merges through GitHub's API, which stamped the account's
   personal address and local time on it while "Keep my email addresses private" was off; `main` refuses a

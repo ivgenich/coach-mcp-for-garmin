@@ -116,6 +116,7 @@ import auth_config  # noqa: E402
 import auth_http  # noqa: E402
 import auth_store  # noqa: E402
 import client_probe  # noqa: E402
+import compare_periods  # noqa: E402
 import course_profile  # noqa: E402
 import feature_config  # noqa: E402
 import feature_startup  # noqa: E402
@@ -154,7 +155,7 @@ _KEY_MODE = False
 # registration. All of this repo's tools are read-only; a tool missing from
 # this set would register unannotated (and the read-only policy below would
 # refuse to expose it).
-EXTRA_READ_ONLY_TOOLS = frozenset({"get_course_profile", "get_daily_status", "get_weekly_status"})
+EXTRA_READ_ONLY_TOOLS = frozenset({"compare_periods", "get_course_profile", "get_daily_status", "get_weekly_status"})
 # The history-search tools (history_tools.py): read-only, they read only
 # Postgres and never call Garmin. They join the allowed list only with
 # HISTORY_SEARCH=on (allowed_tools()), outside config/enabled-tools.txt, and
@@ -1219,6 +1220,7 @@ def patch(garmin_auth="full"):
         app = course_profile.register_tools(app, get_client, activity_names)
         daily_status.register_tools(app, get_client, key_mode=keyed)
         weekly_status.register_tools(app, get_client, key_mode=keyed)
+        compare_periods.register_tools(app, get_client)
         if _history_tools_wanted(_FEATURES):
             _register_history_tools(app, _FEATURES)
         if _plan_tools_wanted(_FEATURES):

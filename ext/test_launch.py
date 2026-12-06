@@ -801,8 +801,8 @@ class ToolErrorText(unittest.TestCase):
 # hiding failures again shows up here.
 HIDDEN_FAILURES = {}
 HIDDEN_GARMIN_ERRORS = dict(HIDDEN_FAILURES)
-# A failed first Garmin call ends these two reports with an error.
-STATUS_TOOLS = ("get_daily_status", "get_weekly_status")
+# A failed first Garmin call ends these reports with an error (compare_periods: 1.2.4).
+STATUS_TOOLS = ("get_daily_status", "get_weekly_status", "compare_periods")
 INTERNAL_TEXT_RE = re.compile(r"Error: Internal server error \(ref ([0-9a-f]{8})\)\. .+")
 HOOK_ERROR = ("launch: mcp's MCPServer no longer sends tools/call through call_tool(name, arguments, context); "
               "the tool-error wrapper in read_only_server_class() needs a new hook")
@@ -1270,7 +1270,7 @@ class ServedTexts(RealServerCase):
             tools, without = handshake(server, mode)[2], handshake(plain, mode)[2]
             served[mode] = {name: tool.description for name, tool in tools.items()}
             self.assertEqual(set(tools), set(enabled_tools()))
-            self.assertEqual((len(tools), set(without)), (31, set(tools)))
+            self.assertEqual((len(tools), set(without)), (32, set(tools)))
             for name, tool in sorted(tools.items()):
                 with self.subTest(mode=mode, tool=name):
                     self.assertIs(tool.annotations.read_only_hint, True)

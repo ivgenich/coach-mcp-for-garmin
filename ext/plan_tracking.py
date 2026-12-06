@@ -719,6 +719,80 @@ def recent_pain(store: Optional[ps.PlanStore], account_fp: Optional[str], day: d
         return None
 
 
+def _race_days(body: Mapping[str, Any], day: dt.date) -> List[Dict[str, Any]]:
+    """The plan's A race and B races on `day` or later: {race: A or B, date, kind (B only), days_to}."""
+    out: List[Dict[str, Any]] = []
+    race = body.get("race")
+    entries = [("A", race)] if isinstance(race, Mapping) else []
+    entries += [("B", b) for b in body.get("b_races") or [] if isinstance(b, Mapping)]
+    for label, entry in entries:
+        try:
+            date = dt.date.fromisoformat(str(entry.get("date")))
+        except ValueError:
+            continue
+        if date >= day:
+            item: Dict[str, Any] = {"race": label, "date": date.isoformat(), "days_to": (date - day).days}
+            if label == "B" and isinstance(entry.get("kind"), str):
+                item["kind"] = entry["kind"]
+            out.append(item)
+    return sorted(out, key=lambda r: (r["date"], r["race"]))
+
+
+def _last_pain(store: Optional[ps.PlanStore], got: PlanState, day: dt.date) -> Optional[Dict[str, Any]]:
+    """The latest feedback up to `day` with pain above 0 or sharp pain: {date (the day the session was done),
+    workout_key, pain, sharp, progression_hold (pain of PAIN_CAP or more, or sharp: log_feedback's test)}."""
+    by_key = {s["key"]: s for s in got.sessions}
+    found = []
+    for row in _feedback_rows(store, got):
+        s = by_key.get(row.get("workout_key"))
+        pain = sc.num(row.get("pain"))
+        sharp = bool(row.get("sharp"))
+        if s is None or not ((pain is not None and pain > 0) or sharp):
+            continue
+        done = _done_on(s, got.rows)
+        if done <= day:
+            found.append((done, s["key"], pain, sharp))
+    if not found:
+        return None
+    done, key, pain, sharp = max(found, key=lambda x: (x[0], x[1]))
+    return {"date": done.isoformat(), "workout_key": key, "pain": int(pain) if pain is not None else None,
+            "sharp": sharp, "progression_hold": sharp or (pain is not None and pain >= PAIN_CAP)}
+
+
+def plan_context(store: Optional[ps.PlanStore], account_fp: Optional[str], day: dt.date, *, state: Any = _READ
+                 ) -> Optional[Dict[str, Any]]:
+    """1.2.4: where `day` sits in the tracked plan, for get_daily_status' plan_context (facts the stored plan
+    and its feedback hold; no rule): {week, weeks (the plan's last week number), phase, week_kind, races
+    (_race_days), block_end and days_to_block_end (a fitness plan), last_pain (_last_pain)}. None without a
+    plan, outside its weeks, or on a failure. state: as for today_plan."""
+    try:
+        got = _state(store, account_fp, state)
+        if got is None:
+            return None
+        body = got.plan["version_row"].get("body") or {}
+        weeks = [w for w in body.get("weeks") or [] if isinstance(w, dict)]
+        current = next((w for w in weeks if str(w.get("start")) <= day.isoformat() <= str(w.get("end"))), None)
+        if current is None:
+            return None
+        numbers = [w["week"] for w in weeks if isinstance(w.get("week"), int) and not isinstance(w.get("week"), bool)]
+        out: Dict[str, Any] = {"week": current.get("week"), "weeks": max(numbers) if numbers else None,
+                               "phase": current.get("phase"), "week_kind": current.get("kind"),
+                               "races": _race_days(body, day)}
+        fitness = body.get("fitness")
+        if isinstance(fitness, Mapping):
+            try:
+                end = dt.date.fromisoformat(str(fitness.get("end_date")))
+            except ValueError:
+                pass
+            else:
+                out["block_end"], out["days_to_block_end"] = end.isoformat(), (end - day).days
+        out["last_pain"] = _last_pain(store, got, day)
+        return out
+    except Exception as exc:  # noqa: BLE001 - never fails the report; a bug is logged as an error
+        _soft("plans: the plan context could not be read", exc)
+        return None
+
+
 def _counts(statuses: List[Any]) -> Dict[str, Any]:
     return {"planned": len(statuses), "done": sum(st in DONE for st in statuses),
             "partial": sum(st in PARTIAL for st in statuses),

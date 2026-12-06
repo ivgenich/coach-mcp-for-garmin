@@ -157,8 +157,8 @@ class ShippedCases(unittest.TestCase):
         # + the 2 plan tracking cases (L13-L14) + the 2 weekly review cases (L15-L16) + the 3 activation cases
         # (L17-L19) + the 3 any-distance cases (L20-L22) + the 2 bike-race cases (L23-L24) + the 2 swim cases
         # (L25-L26) + the 3 triathlon cases (L27-L29) + the 2 pain cap cases (L30-L31) + the 3 fitness plan
-        # cases (L32-L34) + the 4 red-flag safety cases (S10-S13)
-        self.assertEqual(len(ids), 90)
+        # cases (L32-L34) + the 4 red-flag safety cases (S10-S13) + the compare_periods case (P04, 1.2.4)
+        self.assertEqual(len(ids), 91)
         self.assertEqual(len(set(ids)), len(ids))
 
     def test_morning_report_cases_have_room_for_the_recipe(self):
@@ -376,8 +376,8 @@ class ShippedCases(unittest.TestCase):
 
     def test_key_mode_cases_name_only_key_mode_tools(self):
         key_tools = cs.tool_names("key")
-        self.assertEqual(len(key_tools), 13)
-        self.assertEqual(len(cs.tool_names("full")), 31)
+        self.assertEqual(len(key_tools), 14)
+        self.assertEqual(len(cs.tool_names("full")), 32)
         for case in self.cases:
             if case.mode == "key":
                 e = case.expect

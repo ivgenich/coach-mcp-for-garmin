@@ -9,9 +9,9 @@ tool policy and the effect annotations apply to them like any upstream tool.
 they import or moves a sign-in route fails the build, not the live server.
 
 Tool policy (read-only, enforced in `launch.py`): the allowed set is the read-only tools
-(upstream's `tool_annotations.READ_ONLY_TOOLS` plus the three below, minus any name
+(upstream's `tool_annotations.READ_ONLY_TOOLS` plus the four below, minus any name
 upstream lists as a write tool) that are listed in `config/enabled-tools.txt`, which is
-baked into the image. In key mode the tools are further narrowed to the 13 that Garmin's
+baked into the image. In key mode the tools are further narrowed to the 14 that Garmin's
 Personal API can serve (`config/enabled-tools-key.txt`, equal to `key_mode.KEY_MODE_TOOLS`);
 `GARMIN_ENABLED_TOOLS` naming any other tool stops the server at startup.
 `GARMIN_ENABLED_TOOLS` can only narrow that set: every name in it
@@ -49,6 +49,7 @@ the server will (`auth_store.check_writable`). No line ever contains a secret.
 | `get_course_profile` | A course's climbs (start/end km, length, gain, average and steepest-100 m grade) and an elevation profile thinned to ~500 points. Upstream's `get_course_details` counts the geo points but returns none. |
 | `get_daily_status` | One day's status: a level (green, yellow, red, incomplete), a recommendation for today's planned workout, recovery metrics each beside your own baseline, training load, today's and tomorrow's planned workouts classed hard (relative to your lactate threshold and FTP, reported under `thresholds_athlete`) or long and marked done when a linked or same-day same-sport activity exists, the flags that fired and what data is missing. Done workouts no longer count for the hard-day rules; when all of today's are done the recommendation is `done_today`. Every number and decision is computed on the server by fixed rules ([Daily status rules v3](../docs/daily-status.md#daily-status-rules-v3)). `probe=true` only checks whether last night's sleep and Training Readiness have synced (2 Garmin calls); `text_format="markdown"` adds the English report text. Read-only. |
 | `get_weekly_status` | The 7 days ending `end_date` (default yesterday) against the 7 before: HRV trend, sleep, volume per sport, load, planned-workout completion over the workouts already due (linked by Garmin or matched by a same-sport activity from 1 day before to 2 days after the planned day, with how many were done on the planned day and how many still ahead are already linked), the week's long session, fitness, weight, gear mileage, flags. `text_format="markdown"` adds the English report text. Read-only. |
+| `compare_periods` | Totals, averages and changes between two date ranges (default: the last 7 days against the 7 before), per sport and in total: sessions, km, hours, average and longest session, duration-weighted average heart rate, load, pace or speed, and change = period minus baseline with a whole percent; the activities it counted and the days without one. A period whose activity search failed or filled its page has no totals and is listed in `missing`; a metric some sessions lack is null, never estimated. So a model reports sums instead of doing its own arithmetic. Read-only; key mode too. |
 
 Climbs on a course are found by distance (a course has no timing), using the same 100 m
 grade window and 3% start threshold as upstream's time-based detection on recorded rides;
@@ -82,6 +83,7 @@ a climb ends after 300 m below the threshold.
 | `status_common.py` | Shared helpers: time zone (`REPORT_TZ`, required; `check_report_tz`), parallel Garmin calls with timeouts, rounding, error cleaning, matching planned workouts to activities |
 | `daily_status.py` | `get_daily_status`: the rules (`THRESHOLDS`, `RULES_VERSION`) and `render_text` |
 | `weekly_status.py` | `get_weekly_status`, same layout |
+| `compare_periods.py` | `compare_periods`: its rules (`RULES_VERSION`) in the module's docstring. Standard library only |
 | `history_extract.py` | History search (off by default): the numbers stored per day and per week, from the status tools' own parsers and weekly rules; the field allowlist (`DAY_FIELDS`, `WEEK_FIELDS`, `check_numbers`), Garmin status codes checked against `^[A-Z_]{1,40}$`, empty and final days, key-mode masks. Never names, ids, notes or GPS. Standard library only |
 | `history_store.py` | History search: `HistoryStore` with `MemoryHistoryStore` (tests) and `PgHistoryStore` (Postgres schema `history`, psycopg 3 imported only there); idempotent upserts, versioned SQL migrations in `history_sql/`, the account fingerprint (HMAC of the Garmin profile id with a stored salt), retention, and `forget_all` (drops the schema and the LangChain collection, then `VACUUM`) |
 | `history_docs.py` | History search: the fixed-template English text, tags and metadata of each day and week document LangChain indexes; no model writes any of it. Standard library only (LangChain only in `to_langchain`) |

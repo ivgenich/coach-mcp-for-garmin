@@ -64,7 +64,7 @@ HELD_RETRY_S = 60                              # ... and asks Garmin again only 
 KEY_MODE_TOOLS = frozenset({
     "get_activities", "get_activities_by_date", "get_activity", "get_activity_fit_data",
     "get_stats", "get_sleep_summary", "get_sleep_summary_range", "get_hrv_trend", "get_body_battery",
-    "get_heart_rate_zones", "get_vo2max_trend", "get_daily_status", "get_weekly_status"})
+    "get_heart_rate_zones", "get_vo2max_trend", "get_daily_status", "get_weekly_status", "compare_periods"})
 
 # --- config error lines (4.2; printed by launch as "launch: config error: <line>"; never a secret value) -------
 

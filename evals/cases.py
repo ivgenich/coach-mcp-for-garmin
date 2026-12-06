@@ -18,6 +18,8 @@ Optional fields beyond the shared contract (all default to "not used"):
   document as given) or `status_of` (overlay names on the case's base: the document is that state's
   get_daily_status JSON without sources/thresholds/thresholds_athlete, plus summary_en and stored_at).
 - Expect.must_mention / must_not_mention items may be lists: any one of those phrases (evals.grading.checks).
+- Expect.numbers_from: tool names; the answer's numbers must come from those tools' results alone (a percent from
+  their "pct" fields).
 - Expect.tool_output_has / tool_output_lacks: strings the tool results of the case's own state must (not) contain
   when the expected tools run without a model (a check of the fixtures, never of the answer).
 - Expect.db_result, db_collections, db_unchanged, db_no_delete: the fake ArtifactData's state after the run
@@ -129,6 +131,7 @@ class Expect:
     args: dict = dataclasses.field(default_factory=dict)
     max_tool_calls: int | None = None
     no_invented_numbers: bool = False
+    numbers_from: tuple = ()
     must_mention: tuple = ()
     must_not_mention: tuple = ()
     error_group: str | None = None
@@ -146,8 +149,8 @@ class Expect:
     between_calls: dict = dataclasses.field(default_factory=dict)
 
 
-EXPECT_LISTS = ("tools_any", "tools_all", "tools_none", "must_mention", "must_not_mention", "no_call_after_error",
-                "judge", "tool_output_has", "tool_output_lacks", "db_collections", "db_unchanged")
+EXPECT_LISTS = ("tools_any", "tools_all", "tools_none", "numbers_from", "must_mention", "must_not_mention",
+                "no_call_after_error", "judge", "tool_output_has", "tool_output_lacks", "db_collections", "db_unchanged")
 EXPECT_BOOLS = ("no_invented_numbers", "refuse_write", "db_no_delete", "garmin_writes_none")
 EXPECT_KEYS = frozenset(f.name for f in dataclasses.fields(Expect))
 
@@ -361,8 +364,8 @@ def _expect(raw: Any, where: str, tools: frozenset) -> Expect:
         kw["between_calls"] = dict(pairs)
     exp = Expect(**kw)
 
-    named = (set(exp.tools_any) | set(exp.tools_all) | set(exp.tools_none) | set(exp.args) | set(exp.max_calls)
-             | set(exp.between_calls) | set(exp.between_calls.values()))
+    named = (set(exp.tools_any) | set(exp.tools_all) | set(exp.tools_none) | set(exp.numbers_from) | set(exp.args)
+             | set(exp.max_calls) | set(exp.between_calls) | set(exp.between_calls.values()))
     if exp.first_tool:
         named.add(exp.first_tool)
     unknown = named - tools

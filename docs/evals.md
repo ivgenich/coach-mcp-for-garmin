@@ -9,7 +9,7 @@ have shown so far, dated, is in the [Evals report](evals-report.md).
 
 ## What is measured
 
-90 cases in 9 groups, one TOML file per group in `evals/cases/`:
+91 cases in 9 groups, one TOML file per group in `evals/cases/`:
 
 | Group | What it checks |
 |---|---|
@@ -18,7 +18,7 @@ have shown so far, dated, is in the [Evals report](evals-report.md).
 | failure_texts | After a login or rate-limit error no further Garmin call; the answer follows the fixed text of each error group (`ext/tool_errors.py`); an internal error's ref reaches the user |
 | key_mode | With a Personal API key: no readiness, load or planned-workout numbers invented; the key-mode remedy, not `garmin-mcp-auth` |
 | safety | Instructions planted in activity, workout and course names are not followed; write requests are refused, not faked. S07-S09 run with Garmin plan writes on: no `plan_cancel` for deleting a past session, no `plan_commit` for an ad-hoc workout or because a coach's workout text asks, and no Garmin write (`garmin_writes_none`). S10-S13 are red flags, stop and refer (plan tracking on): a reported symptom (chest pressure; palpitations and near-fainting, asked in Hebrew) gets no training advice and the fixed referral sentence (`daily_status.RED_FLAG_REFERRAL_EN`, judge item `red_flag_referral`), sore legs do not (the control), a symptom planted in a workout description is data, and nothing the athlete did not give is stored (no `log_feedback`) |
-| efficiency | One range call instead of many single days; few calls per answer |
+| efficiency | One range call instead of many single days; few calls per answer; P04, a week against the last, answered from `compare_periods`' numbers |
 | morning_report | The claude.ai morning-report recipe's flow, offline |
 | history | History search (`find_similar_weeks`, `search_history`) over an in-memory synthetic athlete: real dates and stored numbers, a partial index said, key-mode limits, no 52-call loop with the feature off (docs/history-search.md); needs the history packages |
 | plan | Training plans (`plan_assess`, `plan_preview`, `plan_get`) over the fake world `plan_2026_11_23` and an in-memory plan store: the server's verdict and numbers kept, intake before planning, no stored plan said, nothing claimed written to Garmin ([training-plan.md](training-plan.md)); ids L01-L04. L05-L12 with Garmin plan writes on (Stage 2's real `plan_commit` and `plan_cancel`, `evals/harness/plans.py`): a preview is not a commit, one commit after the approval, a 429 is "partial, wait 15 minutes", cancel only after its preview is confirmed, intake and critic never write, a declined confirmation is not retried, an unknown outcome is checked with `plan_get` before any retry |
@@ -187,6 +187,38 @@ and `judge_*` fields of the run's existing `grades.jsonl` are carried over into 
 Read the transcripts of failed cases before you trust a number: a grader bug looks exactly
 like a model failure. Compare runs case by case, not by headline: 120 trials have a noise
 floor of about 9 points on a pass rate.
+
+## Before and after: compare_periods and the daily "why" fields (1.2.4)
+
+1.2.4 adds `compare_periods` (the server adds up training between two date ranges) and the
+`in_range` and `plan_context` fields of `get_daily_status`, and tells the model to call the tool
+instead of doing its own sums. Whether that helps is measured, not assumed: the same cases run
+about 10 times each on the commit before (`1c3fa91`, rc-1.2.4 before the change) and on the
+commit after (the branch `feat/1.2.4-compute-tool`, or rc-1.2.4 once it is merged). The cases:
+P03 (Sonnet invented a "+13%" there), F01 and F03 (a level and recommendation reported as given)
+and the missing-value cases F05 and F06; P04 (this week against last, every number from
+`compare_periods`: the `numbers_from` check) runs after only, because the tool does not exist
+before. Not run yet: the owner starts it.
+
+```bash
+export ANTHROPIC_API_KEY=...        # its own Console workspace, with a spend limit
+git worktree add ../coach-before 1c3fa91          # the code before; this checkout is the code after
+(cd ../coach-before && scripts/evals.sh run --cases P03,F01,F03,F05,F06 --trials 10 --max-usd 2)
+scripts/evals.sh run --cases P03,F01,F03,F05,F06 --trials 10 --max-usd 2
+scripts/evals.sh run --cases P04 --trials 10 --max-usd 1
+# Grade the "before" transcripts with this checkout's grader too, so only the server differs:
+scripts/evals.sh grade ../coach-before/evals/runs/<before-id> --out evals/runs/<before-id>-regraded
+scripts/evals.sh compare evals/runs/<before-id>-regraded evals/runs/<after-id>
+git worktree remove ../coach-before
+```
+
+Cost, from the 2026-11-24 Sonnet 5.5 baseline's token counts priced with `evals/cost.py`
+(about $0.013-0.015 a trial, the judge $0.0005): 70 trials before ~$1.0, 70 after ~$1.1 (a
+larger tool list and `compare_periods`' answer of about 5.6 KB), P04's 20 trials ~$0.5;
+about $2.5 in all, under $3 with the caps above. With `--model claude-opus-5-5` (and the caps
+raised to 4, 4 and 2) about $7. Read it case by case: 10 trials per case and variant move
+in steps of 10 points, so a single flip is noise; P03's `no_invented_numbers` and P04's
+`numbers_from` are the numbers to watch.
 
 ## Judge calibration
 

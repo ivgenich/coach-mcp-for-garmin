@@ -28,6 +28,8 @@ get_course_profile
 # Daily status (this repo's ext/: computed level, flags, recommendation)
 get_daily_status
 get_weekly_status
+# Totals, averages and changes between two date ranges (this repo's ext/)
+compare_periods
 
 # Daily summary, sleep & recovery
 get_stats

@@ -43,7 +43,8 @@ SWITCH_VALUES = (None, "", "off", "OFF", " Off ", "on", "ON", " On\t", "yes", "1
 ROLES = (None, "app", "worker", "enqueue", "APP", " Worker ")
 AUTHS = ("full", "key", " KEY ", "Full")
 
-# The default tool list (GARMIN_AUTH=full, every switch off), pinned from the main branch (1.0.5).
+# The default tool list (GARMIN_AUTH=full, every switch off), pinned from the main branch (1.0.5), with
+# compare_periods (1.2.4).
 MAIN_DEFAULT_TOOLS = frozenset({
     "get_activities", "get_activities_by_date", "get_activity", "get_activity_splits", "get_activity_hr_in_timezones",
     "get_activity_power_in_timezones", "get_activity_fit_data", "get_scheduled_workouts", "get_workout_by_id",
@@ -51,10 +52,11 @@ MAIN_DEFAULT_TOOLS = frozenset({
     "get_sleep_summary", "get_sleep_summary_range", "get_hrv_trend", "get_body_battery", "get_weekly_stress",
     "get_training_readiness", "get_training_status", "get_training_load_trend", "get_vo2max_trend",
     "get_endurance_score", "get_lactate_threshold", "get_cycling_ftp", "get_heart_rate_zones",
-    "get_race_predictions", "get_personal_record", "get_progress_summary_between_dates"})
-# SHA-256 of main's INSTRUCTIONS and INSTRUCTIONS_KEY (1.0.5): the switches off must keep them word for word.
-MAIN_INSTRUCTIONS_SHA256 = "67eb21f6a72ddc8acf66f3d61ab58a751bb55352b69d60b11187fe42b997eb3a"
-MAIN_KEYMODE_INSTRUCTIONS_DIGEST = "1ed32c8deb27045fef1287e83e6d7b26d9889904e0190bb0ec82241a0115674f"
+    "get_race_predictions", "get_personal_record", "get_progress_summary_between_dates", "compare_periods"})
+# SHA-256 of main's INSTRUCTIONS and INSTRUCTIONS_KEY (1.0.5, plus 1.2.4's compare_periods sentence): the
+# switches off must keep them word for word.
+MAIN_INSTRUCTIONS_SHA256 = "cf55a15e1e9b78f1f085055c76b8d1b3c92f58d1277f04c8e098c30b7c816f4b"
+MAIN_KEYMODE_INSTRUCTIONS_DIGEST = "e0f5be013b4589db4acf4c5b55aa32d357e94ded8d89d724d1807211689b2b6f"
 
 HISTORY_TOOLS = frozenset({"find_similar_weeks", "search_history"})
 PLAN_READ = frozenset({"plan_assess", "plan_get", "plan_preview"})
@@ -246,7 +248,7 @@ class DefaultsPinnedToMain(unittest.TestCase):
         with mock.patch.object(launch, "allowed_tools", return_value=MAIN_DEFAULT_TOOLS), \
                 contextlib.redirect_stderr(io.StringIO()) as err:
             code = launch._check_config_cli({**FULL, "REPORT_TZ": "UTC"})
-        self.assertEqual((code, err.getvalue()), (0, "launch: config OK (31 read-only tools)\n"))
+        self.assertEqual((code, err.getvalue()), (0, "launch: config OK (32 read-only tools)\n"))
 
 
 # --- upstream: --check-config, the allowed tools and their annotations ---------------------------------------

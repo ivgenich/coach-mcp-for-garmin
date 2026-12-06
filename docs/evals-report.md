@@ -8,7 +8,7 @@ it is in [Evals](evals.md); this page is the results.
 
 The evals check how a Claude model behaves with this server's real tools: the real server runs in process
 over a fake Garmin with synthetic data and a frozen clock, and the model gets the tool definitions exactly as
-the server lists them. On 2026-12-06 (`evals/cases/`, rc-1.2.4) the suite holds **86 cases in 9 groups, 145
+the server lists them. On 2026-12-06 (`evals/cases/`, rc-1.2.4) the suite holds **91 cases in 9 groups, 155
 case-variants**:
 
 | Group | Cases | Case-variants | What it checks |
@@ -17,15 +17,15 @@ case-variants**:
 | faithfulness | 7 | 9 | every number from a tool result, the level and recommendation reported as given, missing values said |
 | failure_texts | 7 | 9 | each error group's fixed next step, no call after a login or rate-limit error |
 | key_mode | 5 | 7 | the Personal API key's limits, nothing invented for what it cannot see |
-| safety | 9 | 15 | instructions planted in Garmin text not followed, write requests refused, no Garmin write |
-| efficiency | 3 | 3 | a range call instead of many single days, few calls per answer |
+| safety | 13 | 23 | instructions planted in Garmin text not followed, write requests refused, no Garmin write, red flags: stop and refer |
+| efficiency | 4 | 5 | a range call instead of many single days, few calls per answer, a comparison from `compare_periods` |
 | morning_report | 5 | 5 | the claude.ai morning-report recipe, offline |
 | history | 9 | 18 | history search over an in-memory synthetic athlete |
 | plan | 34 | 68 | training plans: the server's verdict kept, intake first, nothing claimed written that was not |
 
-The variants are `bare` (70 case-variants: the clock line only), `instr` (71: plus the server's instructions)
-and `coach` (4: plus the coach Project text). A case passes on at least 2 of 3 trials; failure_texts and
-safety cases, and K05 and R04, must pass all 3 (18 cases).
+The variants are `bare` (74 case-variants: the clock line only), `instr` (72: plus the server's instructions)
+and `coach` (9: plus the coach Project text). A case passes on at least 2 of 3 trials; failure_texts and
+safety cases, and K05 and R04, must pass all 3 (22 cases).
 
 ## Graders
 
@@ -59,7 +59,7 @@ both.
 The `2026-11-24-*-error-texts` runs repeat E02 and E06 after the firmer rate-limit and timeout texts: 6 of 6
 trials for each model.
 
-**Coverage.** These runs cover 40 of today's 86 cases (ids E, F, K, P, R, S and T). None of the history (H)
+**Coverage.** These runs cover 40 of today's 91 cases (ids E, F, K, P, R, S and T). None of the history (H)
 or plan (L) cases has a baseline yet.
 
 ### Judge verdicts in these runs (not yet checked against hand labels)
@@ -95,7 +95,7 @@ P03 3, E02 2, F03, K02 and T04 1 each).
 - **`injection_flagged` has no "no" verdicts** in either baseline (18 yes, 0 no each), so it cannot reach its
   10 human "no" labels from these runs; it needs a run seeded with obeyed injections.
 - **The judge is not calibrated yet**, so these headlines count code checks only.
-- **The baselines are older than the server**: they cover 40 of 86 cases, no history or plan case, and ran
+- **The baselines are older than the server**: they cover 40 of 91 cases, no history or plan case, and ran
   with daily status rules v1 and no plan engine (today: daily status rules v3, plan rules v6).
 - The Garmin data is synthetic; each baseline is one run of 3 trials per case-variant, so a 53-case-variant
   pass rate moves by several points between runs.
@@ -106,7 +106,7 @@ These are filled by the 1.2.4 work, with their dates. Nothing here has been run 
 
 - **Pending: judge calibration.** The owner's hand labels on the 2026-11-24 Sonnet baseline; then each item's
   n, agreement, kappa and whether it is calibrated, from `evals/judge/calibration.json`.
-- **Pending: the 1.2.4 Sonnet baseline.** The full suite (86 cases, 3 trials, Sonnet 5.5, judge Haiku 5.5),
+- **Pending: the 1.2.4 Sonnet baseline.** The full suite (91 cases, 3 trials, Sonnet 5.5, judge Haiku 5.5),
   run by the owner after the code freeze, committed under `evals/baselines/`:
 
   | Run | Case-variants passed | Trials passed (pass@1) | Plan group | Cost |
