@@ -214,7 +214,8 @@ descriptions and upstream garmin_mcp a2ca5fc's read-tool fixes; see the
 P03 (Sonnet invented a "+13%" there), F01 and F03 (a level and recommendation reported as given)
 and the missing-value cases F05 and F06; P04 (this week against last, every number from
 `compare_periods`: the `numbers_from` check) runs after only, because the tool does not exist
-before. Not run yet: the owner starts it.
+before. Run on 2026-12-06: the results are in the
+[evals report](evals-report.md#before-and-after-compare_periods-2026-12-06).
 
 ```bash
 export ANTHROPIC_API_KEY=...        # its own Console workspace, with a spend limit
