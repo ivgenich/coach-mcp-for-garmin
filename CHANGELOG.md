@@ -18,7 +18,7 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - Fuzz testing: four targets (the Origin header check, the cleaning of Garmin text and JSON answers, the log
   redaction) run under atheris for 60 seconds each in CI's new `fuzz` job, and on their seeds and random
   inputs in every unit-test run (`ext/tests/fuzz/`, CONTRIBUTING.md "Fuzz targets"); OpenSSF Scorecard's
-  Fuzzing check now passes.
+  Fuzzing check now passes. docs/maintenance.md says what to do when the fuzz job fails on a release.
 - Evals: what to run when claude.ai's model changes, a fixed set of 9 cases at 3 trials (the red-flag cases
   at 10) with a $12 cap, or the Project setup alone for about $2.3, by hand only
   ([docs/evals.md](docs/evals.md#when-the-claude-model-changes)).
