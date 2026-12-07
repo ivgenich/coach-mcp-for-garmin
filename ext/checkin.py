@@ -43,7 +43,7 @@ SYMPTOMS = ("none", "nose_throat", "chest_fever_aches")
 PAIN_LOCATIONS = ps.PAIN_LOCATIONS
 CHECKIN_DAYS = 90  # a record goes once its day is more than 90 days before today (UTC)
 PAIN_CAP = 4  # pain of 4 or more (or sharp) caps the day, as log_feedback's pain does
-CAPS = ("rest", "no_hard", "shorten_with_flag")
+CAPS = ("rest", "no_hard", "shorten")
 
 ERR_FEEL = "feel must be a whole number from 1 to 5"
 ERR_LEGS = "legs must be fresh, normal, heavy or sore"
@@ -194,7 +194,7 @@ def cutoff(now: dt.datetime) -> dt.date:
 def record_caps(record: Optional[Mapping[str, Any]]) -> List[str]:
     """The caps a record sets for its date's get_daily_status, in precedence order (CAPS): "rest" for chest,
     fever or aches; "no_hard" for pain of PAIN_CAP or more, sharp pain, or nose-and-throat symptoms;
-    "shorten_with_flag" for feel 1 or 2 (it shortens only on a day a sensor flag fired). [] for none."""
+    "shorten" for feel 1 or 2 (it shortens only on a day a sensor flag fired). [] for none."""
     if not record:
         return []
     out = []
@@ -205,7 +205,7 @@ def record_caps(record: Optional[Mapping[str, Any]]) -> List[str]:
     if pain_cap or record.get("sharp") is True or record.get("symptoms") == "nose_throat":
         out.append("no_hard")
     if record.get("feel") in (1, 2):
-        out.append("shorten_with_flag")
+        out.append("shorten")
     return out
 
 

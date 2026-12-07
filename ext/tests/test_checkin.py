@@ -159,12 +159,12 @@ class Caps(unittest.TestCase):
         self.assertEqual(self.caps(symptoms="nose_throat"), ["no_hard"])
         self.assertEqual(self.caps(pain=4, pain_location="knee", sharp=False), ["no_hard"])
         self.assertEqual(self.caps(pain=1, pain_location="knee", sharp=True), ["no_hard"])
-        self.assertEqual(self.caps(feel=1), ["shorten_with_flag"])
-        self.assertEqual(self.caps(feel=2), ["shorten_with_flag"])
+        self.assertEqual(self.caps(feel=1), ["shorten"])
+        self.assertEqual(self.caps(feel=2), ["shorten"])
         self.assertEqual(self.caps(feel=3), [])
         self.assertEqual(
             self.caps(feel=2, symptoms="chest_fever_aches", pain=7, pain_location="hip", sharp=True),
-            ["rest", "no_hard", "shorten_with_flag"],
+            ["rest", "no_hard", "shorten"],
         )
 
     def test_legs_cap_nothing(self):
@@ -412,6 +412,15 @@ class CheckinFor(unittest.TestCase):
         params = list(inspect.signature(checkin.checkin_for).parameters)
         self.assertEqual(params, ["account_hint", "day"])
         self.assertEqual(list(inspect.signature(checkin.enabled).parameters), [])
+
+    def test_the_cap_names_are_daily_status_caps(self):
+        import daily_status
+
+        self.assertEqual(checkin.CAPS, daily_status.CAP_KINDS)
+        self.assertEqual(frozenset(checkin.SYMPTOMS), daily_status.CHECKIN_SYMPTOMS)
+        self.assertEqual(frozenset(checkin.LEGS), daily_status.CHECKIN_LEGS)
+        self.assertEqual(checkin.FIELDS, daily_status.CHECKIN_KEYS)
+        self.assertEqual(checkin.PAIN_CAP, daily_status.PAIN_CAP_THRESHOLD)
 
     def test_the_words_daily_status_expects(self):
         self.assertEqual(checkin.SYMPTOMS, ("none", "nose_throat", "chest_fever_aches"))

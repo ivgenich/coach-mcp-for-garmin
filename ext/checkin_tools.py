@@ -65,7 +65,7 @@ NOTE_STORED = (
 CAP_NOTES = {
     "rest": "Chest, fever or body aches: get_daily_status advises rest on this date.",
     "no_hard": "get_daily_status advises easy only on this date: no hard session.",
-    "shorten_with_flag": "Feel 1 or 2: get_daily_status advises a shorter session on this date if a sensor flag fired.",
+    "shorten": "Feel 1 or 2: get_daily_status advises a shorter session on this date if a sensor flag fired.",
 }
 NOTE_CAPS_END = "Training guidance, not medical advice."
 NOTE_CLEARED = "The check-in stored for this date was removed."

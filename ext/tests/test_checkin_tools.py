@@ -132,7 +132,7 @@ class LogCheckin(Case):
             out["checkin"],
             {"feel": 2, "legs": "heavy", "symptoms": "nose_throat", "pain": 0, "pain_location": "none", "sharp": False},
         )
-        self.assertEqual(out["caps"], ["no_hard", "shorten_with_flag"])
+        self.assertEqual(out["caps"], ["no_hard", "shorten"])
         self.assertEqual(
             out["read_back_en"], "Stored for 2026-12-07: feel 2 of 5, legs heavy, nose and throat only, no pain."
         )
@@ -397,6 +397,35 @@ class RecordFor(Case):
         self.store.meta[cs.META_ACCOUNT] = self.store.account_fp(PROFILE)
         self.store.save(self.store.account_fp(PROFILE), TODAY, {"feel": 5})
         self.assertEqual(checkin.checkin_for(None, TODAY)["feel"], 5)
+
+
+class DailyStatusReadsIt(unittest.TestCase):
+    """daily_status' check-in adapter (rules v5) on the real checkin module: on, it gets checkin_for and reads
+    the stored record of the report date in its own form; off, no reader."""
+
+    def test_the_adapter_end_to_end(self):
+        self.addCleanup(checkin.configure, None)
+        self.assertIsNone(ds.checkin_reader())
+        store = cs.MemoryCheckinStore()
+        store.meta[cs.META_ACCOUNT] = store.account_fp(PROFILE)
+        ct.register(lambda fn, name, description: fn, None, store=store, today=lambda: TODAY)
+        store.save(store.account_fp(PROFILE), TODAY, {"feel": 2, "symptoms": "nose_throat", "pain": 0})
+        reader = ds.checkin_reader()
+        self.assertIs(reader, checkin.checkin_for)
+        self.assertEqual(
+            ds._read_checkin(reader, None, TODAY),
+            (
+                {
+                    "feel": 2,
+                    "legs": None,
+                    "symptoms": "nose_throat",
+                    "pain": 0,
+                    "pain_location": "none",
+                    "sharp": False,
+                },
+            ),
+        )
+        self.assertEqual(ds._read_checkin(reader, PROFILE, TODAY - dt.timedelta(days=1)), (None,))
 
 
 class Registered(unittest.TestCase):

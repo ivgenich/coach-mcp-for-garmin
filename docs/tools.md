@@ -175,7 +175,7 @@ the table itself at startup ([History search: check-ins](history-search.md#check
   `pain_location` (the list `log_feedback` uses) and `sharp`. `date` is empty for today or yesterday's date
   for a correction. A second call for the same day changes only the fields it gives: the answer lists
   `changed`, `kept` and `not_answered`, the `caps` the record sets for that day's `get_daily_status`
-  (`rest`, `no_hard`, `shorten_with_flag`) and `read_back_en`, one line to read back. A pain above 0 needs
+  (`rest`, `no_hard`, `shorten`, the names its `caps` uses) and `read_back_en`, one line to read back. A pain above 0 needs
   its location and sharp (given now or stored before); the server never guesses them. `clear` with a date
   removes that day's check-in, `clear_all` every check-in. Its description tells Claude to read the fields
   back and store only after your yes, and to send chest pain, fainting, palpitations or shortness of breath
