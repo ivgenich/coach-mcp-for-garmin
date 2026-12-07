@@ -295,6 +295,10 @@ before. Details a report may depend on:
   that no row owns are deleted only with `--orphans`, and only those on the calendar today or later,
   never on an earlier day and never linked to an activity. `HISTORY_FORGET=yes` is refused while such
   workouts remain, since it drops the records that find them.
+- **The plan import trusts its file.** `launch.py --import-plans` checks each value's form, not where
+  it came from, and the database row is the authority: an edited export can, for example, make
+  `--plan-cleanup` delete a coach's workout that has no marker. Only the owner can run the import (a
+  shell on the server), so keep exports private and import only files you exported yourself.
 
 ## How the plan tools behave
 
@@ -323,8 +327,8 @@ Off by default (`PLAN_TOOLS=on`). Details a report may depend on:
 - **Feedback by date (1.2.5).** With `PLAN_TRACKING=on`, `log_feedback` with `date` stores rpe, pain, a
   location from the fixed list and sharp for yesterday or today, one record per account and day, numbers
   only (never free text or symptoms). It is kept 392 days after its day, `clear` removes one day, and
-  `HISTORY_FORGET=yes` drops it with the schema. Like the plan path it is annotated additive and
-  idempotent, though `clear` removes the record of one day.
+  `HISTORY_FORGET=yes` drops it with the schema. Since `clear` removes the record of one day,
+  `log_feedback` is annotated destructive (and idempotent); before 1.2.5 it was annotated additive.
 - **Arguments are checked before Garmin is.** `plan_review_week` refuses a `week_start` outside the
   plan (or more than 800 days back), an unknown `plan_id`, a missing open plan and an account the
   history index has not recorded before any Garmin call; before 1.2.0 it sent its 15 reads first,

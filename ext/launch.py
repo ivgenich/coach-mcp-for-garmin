@@ -174,8 +174,10 @@ PLAN_READ_TOOLS = frozenset({"plan_assess", "plan_get", "plan_preview"})
 # The plan tracking write tools (PLAN_TRACKING=on, which needs PLAN_TOOLS=on): log_feedback (RPE and pain) and
 # plan_activate (start or stop following a stored plan) write only the app's own database, never Garmin. They
 # join the allowed list only from the switch (allowed_tools()), never from config/enabled-tools.txt or
-# GARMIN_ENABLED_TOOLS, and patch() then annotates them additive, idempotent and local-only (never read-only).
+# GARMIN_ENABLED_TOOLS, and patch() then annotates them idempotent and local-only (never read-only): plan_activate
+# additive, log_feedback destructive (its `clear` removes a day's record, and a new value replaces an old one).
 PLAN_TRACKING_TOOLS = frozenset({"log_feedback", "plan_activate"})
+TRACKING_EFFECTS = {"log_feedback": "DESTRUCTIVE_TOOLS", "plan_activate": "ADDITIVE_TOOLS"}
 # The weekly review (Stage 4, PLAN_TRACKING=on): plan_review_week reads Garmin and the plan database and stores
 # its proposals in the app's own database, nothing the user sees in Garmin or in the plan (the same bookkeeping
 # as get_daily_status refreshing the links), so it is a read tool: hinted read-only, in OWN_READ_TOOLS. It joins
@@ -188,7 +190,7 @@ OWN_READ_TOOLS = EXTRA_READ_ONLY_TOOLS | HISTORY_TOOLS | PLAN_READ_TOOLS | PLAN_
 # The plan write tools. Never merged into READ_ONLY_TOOLS, and never named in config/enabled-tools.txt or
 # GARMIN_ENABLED_TOOLS (both stay errors). PLAN_WRITE_TOOLS join the allowed list only with PLAN_WRITES=on and
 # PLAN_TRACKING_TOOLS only with PLAN_TRACKING=on (allowed_tools()); patch() then merges them into upstream's
-# effect sets (WRITE_EFFECTS; log_feedback additive, idempotent and local-only) so their hints are right.
+# effect sets (WRITE_EFFECTS; TRACKING_EFFECTS, idempotent and local-only) so their hints are right.
 # plan_apply_changes (Stage 4) joins only with PLAN_WRITES=on and PLAN_TRACKING=on (its token comes from
 # plan_review_week): destructive (it replaces the plan's own workouts) and idempotent (a done token replays).
 OWN_WRITE_TOOLS = frozenset({"log_feedback", "plan_activate", "plan_apply_changes", "plan_cancel", "plan_commit"})
@@ -472,6 +474,18 @@ def _merge_write_effects(tool_annotations, tracking=False):
         setattr(tool_annotations, effect, getattr(tool_annotations, effect) | {name})
         if idempotent:
             tool_annotations.IDEMPOTENT_TOOLS = tool_annotations.IDEMPOTENT_TOOLS | {name}
+
+
+def _merge_tracking_effects(tool_annotations, tracking):
+    """PLAN_TRACKING=on: log_feedback and plan_activate are idempotent and local-only (they write only the app's
+    database); plan_activate is additive, log_feedback destructive (TRACKING_EFFECTS). Nothing changes without."""
+    if not tracking:
+        return
+    for name in tracking:
+        effect = TRACKING_EFFECTS[name]
+        setattr(tool_annotations, effect, getattr(tool_annotations, effect) | {name})
+    tool_annotations.IDEMPOTENT_TOOLS = tool_annotations.IDEMPOTENT_TOOLS | tracking
+    tool_annotations.LOCAL_ONLY_TOOLS = tool_annotations.LOCAL_ONLY_TOOLS | tracking
 
 
 # --- Argument checks and the Garmin request path guard (garmin_paths.py) --------------------------------------
@@ -1333,14 +1347,8 @@ def patch(garmin_auth="full"):
     _upstream_write_tools()  # the snapshot, before anything below changes upstream's write sets
     if getattr(_FEATURES, "plan_writes", False) and not keyed:
         _merge_write_effects(tool_annotations, tracking=bool(plan_tracking_tools(_FEATURES, key_mode=keyed)))
-    # PLAN_TRACKING=on: log_feedback and plan_activate are additive, idempotent and local-only (they write only
-    # the app's database).
     # With the switches off the upstream sets stay untouched.
-    tracking = plan_tracking_tools(_FEATURES, key_mode=keyed)
-    if tracking:
-        tool_annotations.ADDITIVE_TOOLS = tool_annotations.ADDITIVE_TOOLS | tracking
-        tool_annotations.IDEMPOTENT_TOOLS = tool_annotations.IDEMPOTENT_TOOLS | tracking
-        tool_annotations.LOCAL_ONLY_TOOLS = tool_annotations.LOCAL_ONLY_TOOLS | tracking
+    _merge_tracking_effects(tool_annotations, plan_tracking_tools(_FEATURES, key_mode=keyed))
     courses.register_tools = register_tools
     _keep_tools_on_the_loop()
     if not keyed:

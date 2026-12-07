@@ -8,7 +8,8 @@ Both need DATABASE_URL (history search's Postgres). The file holds every plan of
 status, with its versions (the inputs and the engine's answer), its sessions and their links to finished
 activities (plan_workouts, with the server's own Garmin workout ids), the feedback after a session
 (plan_feedback), the weekly changes (plan_changes), the feedback by date (day_feedback, migration 005) when the
-database has that table, and two meta values: the salt of the account fingerprint and the plan install tag.
+database has that table, and three meta values: the salt of the account fingerprint, the plan install tag and
+the account the database's history index belongs to (account_fp, None before the worker has indexed a day).
 It never holds a commit, apply or cancel token, the history days and weeks or their vectors (the worker
 fetches them from Garmin again), the sign-ins or the Garmin login (those are on /data, not in the database).
 It does hold health numbers: keep it private (mode 600, never in the repository or a chat).
@@ -24,8 +25,13 @@ Into a database with no salt yet the import copies the file's salt (and its inst
 next fingerprint of the same Garmin account matches the imported rows. A database with another salt (a new
 database the server has already used) is refused, unless --rebind-account: then the file's rows move to the
 account the database's history index belongs to (meta account_fp, set once the history worker has indexed a
-day). A file of another account than the database's is refused. The import never sets account_fp: the
-history worker does, from Garmin's own answer.
+day). A file with rows of several accounts (the old server signed in to another Garmin account once) moves
+only the rows of its own history index's account (the file's meta account_fp) and leaves the others out:
+moving them too would give one person another account's plans and health numbers. Without that meta value
+such a file is refused with --rebind-account; into a database that has no salt yet it imports without the
+flag, every account kept as it was. Without --rebind-account a file with no row of the database's account is
+refused (a file of another account); rows of other accounts in a file that has the database's own keep their
+account. The import never sets account_fp: the history worker does, from Garmin's own answer.
 
 Both stores: MemoryPlanStore (tests and evals: its dicts) and PgPlanStore (SQL on its own connections).
 Every text this module prints or raises is fixed: counts, table and column names, never a value.
@@ -45,7 +51,7 @@ import plan_store as ps
 FORMAT = "coach-mcp-plans"
 FORMAT_VERSION = 1
 _TAG_RE = re.compile(r"[0-9a-f]{8}")  # plan_store.install_tag: 4 random bytes in hex
-META_KEYS = (ps.META_SALT, ps.META_INSTALL_TAG)
+META_KEYS = (ps.META_SALT, ps.META_INSTALL_TAG, ps.META_ACCOUNT)  # the import writes only the first two
 DAY_TABLE = "day_feedback"  # migration 005 (1.2.5): read and written only where the table exists
 USAGE = "usage: launch.py --export-plans FILE | --import-plans FILE [--rebind-account]   (FILE - is stdout or stdin)"
 MAX_FILE_BYTES = 200_000_000
@@ -274,7 +280,7 @@ CHECKS: Dict[str, Dict[str, Callable[[Any], Any]]] = {
         "garmin_workout_id": _or_none(_whole(1, ps.MAX_GARMIN_ID)),
         "garmin_schedule_id": _or_none(_whole(1, ps.MAX_GARMIN_ID)),
         "state_changed_at": _time,
-        "linked_activity_id": _or_none(_whole(1, 2**63 - 1)),
+        "linked_activity_id": _or_none(_whole(1, ps.MAX_GARMIN_ID)),
         "link_status": _or_none(_one_of(ps.LINK_STATUSES)),
         "link_checked_at": _or_none(_time),
     },
@@ -328,7 +334,7 @@ def check_document(doc: Any) -> Tuple[Dict[str, List[Dict[str, Any]]], Dict[str,
     if not isinstance(meta_in, dict):
         raise ImportRefused("plans file: meta is missing")
     meta: Dict[str, Optional[str]] = {}
-    for key, pattern in ((ps.META_SALT, ps.HASH_RE), (ps.META_INSTALL_TAG, _TAG_RE)):
+    for key, pattern in ((ps.META_SALT, ps.HASH_RE), (ps.META_INSTALL_TAG, _TAG_RE), (ps.META_ACCOUNT, ps.FP_RE)):
         value = meta_in.get(key)
         if value is not None and not (isinstance(value, str) and pattern.fullmatch(value)):
             raise ImportRefused(f"plans file: meta {key} is not valid")
@@ -362,6 +368,30 @@ def _plan_accounts(tables: Mapping[str, List[Dict[str, Any]]], new_fp: str) -> N
         row["account_fp"] = new_fp
 
 
+def _keep_account(tables: Dict[str, List[Dict[str, Any]]], fp: str) -> None:
+    """Leave out every row that does not belong to account `fp` (its plans and their rows, its day feedback)."""
+    plans = {p["plan_id"] for p in tables["plans"] if p["account_fp"] == fp}
+    for table in PLAN_TABLES:
+        tables[table] = [r for r in tables[table] if r["plan_id"] in plans]
+    if DAY_TABLE in tables:
+        tables[DAY_TABLE] = [r for r in tables[DAY_TABLE] if r["account_fp"] == fp]
+
+
+def _rebind(tables: Dict[str, List[Dict[str, Any]]], meta: Mapping[str, Optional[str]], account: str) -> None:
+    """--rebind-account: the file's rows move to the database's account. A file of several accounts moves only
+    the rows of its own history index's account (meta account_fp); the rows of the others are left out."""
+    if len(_accounts(tables)) > 1:
+        own = meta.get(ps.META_ACCOUNT)
+        if own is None or own not in _accounts(tables):
+            raise ImportRefused(
+                "import: the file has rows of several Garmin accounts and does not say which one is its server's "
+                "(meta account_fp), so --rebind-account cannot pick one. Import it without --rebind-account into "
+                "a new database before the server first starts there"
+            )
+        _keep_account(tables, own)
+    _plan_accounts(tables, account)
+
+
 def resolve_accounts(
     tables: Dict[str, List[Dict[str, Any]]],
     meta: Mapping[str, Optional[str]],
@@ -369,8 +399,9 @@ def resolve_accounts(
     rebind: bool,
 ) -> Dict[str, str]:
     """Check the file's accounts against the database's meta (`target`: its fp_salt, plan_install_tag and
-    account_fp), rebind the rows when asked, and return the meta values the import adds (only keys the
-    database does not have). ImportRefused when the rows would not belong to the database's account."""
+    account_fp), rebind the rows when asked (_rebind: it may leave rows out), and return the meta values the
+    import adds (only keys the database does not have). ImportRefused when the rows would not belong to the
+    database's account."""
     salt, have_salt = meta.get(ps.META_SALT), target.get(ps.META_SALT)
     account, accounts = target.get(ps.META_ACCOUNT), _accounts(tables)
     if rebind:
@@ -379,15 +410,13 @@ def resolve_accounts(
                 "import: --rebind-account needs the account of this database's history index; it is set once "
                 "the history worker has indexed a day (wait for it, then run this again)"
             )
-        if len(accounts) > 1:
-            raise ImportRefused("import: --rebind-account takes a file of one account; this one has more")
-        _plan_accounts(tables, account)
+        _rebind(tables, meta, account)
     elif have_salt and salt and have_salt != salt:
         raise ImportRefused(
             "import: this database has another fingerprint salt (another install, or the server already used "
             "this new database): run it again with --rebind-account to move the rows to this database's account"
         )
-    elif account and accounts - {account}:
+    elif account and accounts and account not in accounts:
         raise ImportRefused("import: the file's rows belong to another Garmin account than this database's")
     add = {}
     if not have_salt and salt and not rebind:
@@ -458,13 +487,9 @@ def export_data(store: Any) -> Dict[str, Any]:
     return document(tables, meta)
 
 
-def _counts(tables: Mapping[str, List[Any]], added: Mapping[str, int]) -> Dict[str, Tuple[int, int]]:
-    return {t: (added.get(t, 0), len(rows)) for t, rows in tables.items()}
-
-
 def _memory_import(
     store: ps.MemoryPlanStore, tables: Dict[str, List[Dict[str, Any]]], meta: Mapping[str, Optional[str]], rebind: bool
-) -> Dict[str, Tuple[int, int]]:
+) -> Dict[str, int]:
     with store._lock:
         days = getattr(store, "day_feedback_rows", None)
         if DAY_TABLE in tables and tables[DAY_TABLE] and not isinstance(days, dict):
@@ -497,12 +522,12 @@ def _memory_import(
                     added[table] = added.get(table, 0) + 1
         for k, v in add_meta.items():
             store.meta.setdefault(k, v)
-    return _counts(tables, added)
+    return added
 
 
 def _pg_import(
     store: ps.PgPlanStore, tables: Dict[str, List[Dict[str, Any]]], meta: Mapping[str, Optional[str]], rebind: bool
-) -> Dict[str, Tuple[int, int]]:
+) -> Dict[str, int]:
     jsonb = store._Jsonb
     added: Dict[str, int] = {}
     with store.transaction() as c:
@@ -534,16 +559,20 @@ def _pg_import(
                 values = tuple(jsonb(row[k]) if k in JSON_COLUMNS else row[k] for k in cols)
                 if store._rows(c, sql, values):
                     added[table] = added.get(table, 0) + 1
-    return _counts(tables, added)
+    return added
 
 
 def import_data(store: Any, doc: Any, *, rebind: bool = False) -> Dict[str, Tuple[int, int]]:
-    """Add the file's rows the store does not have; {table: (added, rows in the file)}. ImportRefused (and
-    nothing changed) when the file or the accounts do not allow it."""
+    """Add the file's rows the store does not have; {table: (added, rows in the file)}: a row --rebind-account
+    leaves out counts as not added. ImportRefused (and nothing changed) when the file or the accounts do not
+    allow it."""
     tables, meta = check_document(doc)
+    sizes = {t: len(rows) for t, rows in tables.items()}
     if _is_memory(store):
-        return _memory_import(store, tables, meta, rebind)
-    return _pg_import(store, tables, meta, rebind)
+        added = _memory_import(store, tables, meta, rebind)
+    else:
+        added = _pg_import(store, tables, meta, rebind)
+    return {t: (added.get(t, 0), n) for t, n in sizes.items()}
 
 
 # --- launch.py --export-plans / --import-plans ----------------------------------------------------------------

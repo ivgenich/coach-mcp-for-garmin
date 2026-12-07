@@ -554,7 +554,7 @@ TOKEN_RESUME = dt.timedelta(hours=24)
 SESSION_KEY_RE = re.compile(r"[0-9]{8}-(run|race|b|bike|swim|brick)", re.ASCII)
 WORKOUT_KEY_RE = re.compile(r"[0-9]{8}-(run|race|b|bike|swim|brick)(~[0-9a-f]{8}(-[1-9][0-9]{0,2})?)?", re.ASCII)
 ROLE_RE = re.compile(r"[a-z_]{1,16}", re.ASCII)
-MAX_GARMIN_ID = 10**19 - 1
+MAX_GARMIN_ID = 2**63 - 1  # the bigint columns of plan_workouts (003) hold no larger id
 
 # --- sessions per day (v4, 1.2.0) ------------------------------------------------------------------------------
 # A day of a plan holds at most one session per key slot, at most one run (slots "run" and "brick" together: the

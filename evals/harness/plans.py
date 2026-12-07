@@ -12,7 +12,7 @@ The store's history.meta records the world's Garmin account (as the history inde
 finds the drafts plan_preview stored. Standard library only.
 
 A case with plan = "tracked" runs as "memory" with PLAN_TRACKING=on too: launch's features read plan_tracking
-on, so launch serves log_feedback (hinted additive, idempotent, local-only) and plan_tools.register points
+on, so launch serves log_feedback (hinted destructive, idempotent, local-only) and plan_tools.register points
 plan_tracking.configured_store() at the same memory store, which get_daily_status and get_weekly_status then
 read. The store holds TRACKED_PLAN, active since 2026-11-16: yesterday's long run (2026-11-22, which the world's
 14 km run completes, so its feedback is due) and today's easy run (2026-11-23, not run yet).
