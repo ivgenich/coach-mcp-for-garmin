@@ -8,8 +8,9 @@ Change a price here, nowhere else.
 
 The guard (Budget) stops a run BEFORE a call whose projected cost would take the run
 over its cap. A call's cost is only known after it returns, so the projection is the
-call's worst case: its whole input uncached, from the size of the request (about 3.5
-characters per token), plus its max_tokens of output (4,000 when the request sets none).
+call's worst case: its whole input at the cache-write price (1.25x input: the runner marks
+its prompt for caching), from the size of the request (about 3.5 characters per token), plus
+its max_tokens of output (4,000 when the request sets none).
 
 estimate_run() is the cost a run is printed with before it starts (and that --dry-run
 prints alone): its trials priced at the measured cost of a trial (TRIAL_USD).
@@ -130,12 +131,13 @@ class Budget:
 
     def estimate(self, request: dict) -> float:
         """Projected cost of the call request (the kwargs of messages.create)."""
-        # The worst case of this call: its whole input uncached plus every output token it may use. A tool
+        # The worst case of this call: its whole input written to the cache (the runner marks its prompt with
+        # cache_control, and a cache write costs 1.25x the input price) plus every output token it may use. A tool
         # loop's calls grow, so the costliest call so far is no bound; this keeps --max-usd a hard stop.
-        p_in, p_out, _, _ = price(request.get("model", ""))
+        p_in, p_out, _, p_write = price(request.get("model", ""))
         size = len(json.dumps({k: request.get(k) for k in ("tools", "system", "messages")}, default=str))
         out_tokens = request.get("max_tokens") or FIRST_CALL_OUTPUT_TOKENS
-        return (size / CHARS_PER_TOKEN * p_in + out_tokens * p_out) / 1_000_000
+        return (size / CHARS_PER_TOKEN * max(p_in, p_write) + out_tokens * p_out) / 1_000_000
 
     def check(self, request: dict) -> None:
         """BudgetExceeded when the projected call would cross the cap."""

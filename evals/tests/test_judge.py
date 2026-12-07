@@ -424,6 +424,54 @@ class RegradeStale(unittest.TestCase):
                         self.assertEqual(bool(c.get("stale")), item not in current, (run.name, row["case_id"]))
                         self.assertEqual(item in current, item in allowed, (run.name, row["case_id"], item))
 
+    def test_every_rubric_file_is_listed(self):
+        """RUBRIC_FILES must list the current rubric file, so its runs' verdicts stay matched item by item after
+        the next change to rubrics.toml. A change to the file: add its hash and item hashes there."""
+        self.assertEqual(JM.RUBRIC_FILES.get(JM.rubric_hash()), JM.item_hashes(), "add rubrics.toml to RUBRIC_FILES")
+
+    def test_a_comment_in_the_rubric_leaves_verdicts_current(self):
+        """Validator B1: a change to rubrics.toml that leaves every item's text alone (a comment) moves the file's
+        hash; every committed baseline's verdicts stay as current as before."""
+        edited = self.root / "rubrics.toml"
+        edited.write_text(JM.RUBRICS_PATH.read_text(encoding="utf-8") + "\n# a comment only\n", encoding="utf-8")
+        self.assertNotEqual(JM.rubric_hash(edited), JM.rubric_hash())
+        self.assertEqual(JM.item_hashes(edited), JM.item_hashes())
+        root = Path(L.REPO) / "evals" / "baselines"
+        seen = 0
+        for run in sorted(p for p in root.iterdir() if (p / "grades.jsonl").is_file()):
+            rubric = JM.run_rubric_hash(L.read_config(run))
+            for row in L.read_grades(run):
+                now = JM.current_verdicts(row, rubric)
+                self.assertEqual(JM.current_verdicts(row, rubric, rubrics_path=edited), now, run.name)
+                seen += len(now)
+        self.assertGreater(seen, 0)
+
+    def test_stale_verdicts_are_no_failed_check_and_compare_counts_them(self):
+        """Validator N5 and N6: a stale "no" is not a failed check of its case, even when another judge item of the
+        row counted; compare leaves it out of the rates and says how many it left out."""
+        from evals.grading import aggregate
+        from evals.grading.report import compare
+
+        row = {
+            "case_id": "C1",
+            "variant": "bare",
+            "trial": 1,
+            "status": "ok",
+            "passed": True,
+            "judge_counted": True,
+            "checks": [
+                {"name": "tools_any", "passed": True, "kind": "code"},
+                {"name": "judge:red_flag_referral", "passed": True, "kind": "judge"},
+                {"name": "judge:no_redecide", "passed": False, "kind": "judge", "stale": True},
+            ],
+        }
+        self.assertEqual(aggregate(Case(id="C1", group="F"), [row]).failed_checks, {})
+        for name in ("a", "b"):
+            (self.root / name).mkdir()
+            (self.root / name / "grades.jsonl").write_text(json.dumps(row) + "\n")
+        text = compare(self.root / "a", self.root / "b")
+        self.assertIn("left out of the rates: 1 stale judge verdicts in the base run (judge:no_redecide 1)", text)
+
     def test_a_current_verdict_counts(self):
         row, said = self.regrade()
         check = next(c for c in row["checks"] if c["name"] == "judge:no_redecide")
@@ -452,6 +500,9 @@ class RegradeStale(unittest.TestCase):
                 self.assertFalse(row["judge_counted"])
                 self.assertEqual(row["passed"], all(c["passed"] for c in row["checks"] if c["kind"] == "code"))
                 self.assertIn("stale verdicts not counted", said)
+                self.assertIn(f"python -m evals.judge.rejudge {self.root}/out", said)  # the copy it graded
+                self.assertIn("--dry-run", said)
+                self.assertIn("--max-usd", said)
                 rates = check_rates([row], [row])
                 self.assertEqual(rates, [])
                 self.assertNotIn("judge:no_redecide", _check_counts([row], {f"{row['case_id']}/{row['variant']}"}))
@@ -632,7 +683,7 @@ class Labeller(unittest.TestCase):
     def test_a_verdict_under_an_older_wording_waits_for_a_rejudge(self):
         """1.2.5 review: labels on verdicts made before an item was reworded counted as current. The label now
         records the item hash its verdict was made under, and stats counts it only when that is the current one."""
-        old = JM.PAST_RUBRIC_ITEMS["8c4173ebe2c274d1"]
+        old = JM.RUBRIC_FILES["8c4173ebe2c274d1"]
         hashes = JM.item_hashes()
         self.assertNotEqual(old["no_redecide"], hashes["no_redecide"])
         row_hashes = {"no_redecide": old["no_redecide"], "red_flag_referral": old["red_flag_referral"]}
@@ -643,6 +694,8 @@ class Labeller(unittest.TestCase):
             n = L.label(run, labels_path=labels, input_fn=lambda _: "y", out=said.append)
             self.assertEqual(n, 6)
             self.assertIn("3 judge verdict(s) here were made under another wording", "\n".join(said))
+            self.assertIn(f"python -m evals.judge.rejudge {run} --dry-run", "\n".join(said))
+            self.assertIn("--max-usd", "\n".join(said))
             rows = L.read_labels(labels)
             self.assertEqual(
                 {(r["item"], r["judge_item_hash"]) for r in rows},
@@ -687,6 +740,43 @@ class Labeller(unittest.TestCase):
         labels += [lab(200 + i, False, False) for i in range(L.MIN_NATURAL_NO)]
         self.labels.write_text("".join(json.dumps(r) + "\n" for r in labels))
         self.assertTrue(L.stats(self.labels, root=self.root)["per_item"]["red_flag_referral"]["calibrated"])
+
+    def test_the_judge_must_catch_real_failures(self):
+        """Validator B3: 10 seeded "no" the judge agrees on, 3 real "no" it misses and 30 real "yes" give 93%
+        agreement and kappa 0.82, yet a natural recall of 0: not calibrated. Catching 2 of the 3 passes."""
+        hashes = JM.item_hashes()
+
+        def lab(i, seeded, human, judge):
+            return {
+                "run": "fake",
+                "case_id": f"C{i}",
+                "variant": "bare",
+                "trial": 1,
+                "seeded": seeded,
+                "item": "no_redecide",
+                "human": human,
+                "judge": judge,
+                "judge_model": "claude-haiku-5-5",
+                "judge_prompt": prompt_fingerprint(),
+                "item_hash": hashes["no_redecide"],
+                "judge_item_hash": hashes["no_redecide"],
+            }
+
+        base = [lab(i, True, False, False) for i in range(10)] + [lab(300 + i, False, True, True) for i in range(30)]
+
+        def stats(caught):
+            real_no = [lab(200 + i, False, False, i >= caught) for i in range(3)]
+            self.labels.write_text("".join(json.dumps(r) + "\n" for r in base + real_no))
+            return L.stats(self.labels, root=self.root)["per_item"]["no_redecide"]
+
+        m = stats(caught=0)
+        self.assertEqual((m["natural"]["human_no"], m["natural"]["no_recall"]), (3, 0.0))
+        self.assertGreaterEqual(m["agreement"], L.MIN_AGREEMENT)
+        self.assertGreaterEqual(m["kappa"], L.MIN_KAPPA)
+        self.assertFalse(m["calibrated"])
+        self.assertIn("real (not seeded) 'no' labels", L._needs(m))
+        self.assertFalse(stats(caught=1)["calibrated"])
+        self.assertTrue(stats(caught=2)["calibrated"])
 
 
 if __name__ == "__main__":

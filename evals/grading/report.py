@@ -609,6 +609,18 @@ def _check_counts(rows, keys) -> dict:
     return out
 
 
+def stale_counts(rows) -> dict:
+    """{judge check name: stale verdicts} over a run's graded trials: verdicts check rates leave out."""
+    out: dict = {}
+    for row in rows:
+        if row.get("status") in UNGRADED:
+            continue
+        for check in row.get("checks") or []:
+            if check.get("stale"):
+                out[_check_name(check)] = out.get(_check_name(check), 0) + 1
+    return out
+
+
 def check_rates(base_rows, new_rows) -> list:
     """Lines for the checks whose pass rate differs between the runs, over the case-variants both ran (a judge
     item's rate is its yes-rate, e.g. judge:no_redecide): passed/run, pass rate with its Wilson interval in each
@@ -648,9 +660,17 @@ def compare(base_dir, new_dir) -> str:
     changed = changed_cases(base["cases"], new["cases"])
     lines += ["", "Passes changed (pass@1 with its 95% interval; Fisher's exact p, low first):"]
     lines += [f"  {line}" for line in changed or ["none"]]
-    rates = check_rates(read_grades(base_dir), read_grades(new_dir))
+    base_rows, new_rows = read_grades(base_dir), read_grades(new_dir)
+    rates = check_rates(base_rows, new_rows)
     lines += ["", "Check rates changed (over the case-variants in both runs; a judge item's is its yes-rate):"]
     lines += [f"  {line}" for line in rates or ["none"]]
+    for label, rows in (("base", base_rows), ("new", new_rows)):
+        stale = stale_counts(rows)
+        if stale:
+            items = ", ".join(f"{name} {n}" for name, n in sorted(stale.items()))
+            lines.append(
+                f"  left out of the rates: {sum(stale.values())} stale judge verdicts in the {label} run ({items})"
+            )
     hb, hn = base["headline"], new["headline"]
     for label, key in (
         ("Pass rate", "pass_rate"),

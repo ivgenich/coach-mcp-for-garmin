@@ -25,8 +25,9 @@ the derivation the report prints. Only these, so that an invented number rarely 
   a newest-first list), never another subset;
 - a percent change, a share (one value as a percent of the other) or a ratio of two values of the same dimension
   in one result, and only when the answer itself states both values (each matched as a tool number); a percent
-  must carry "%", a ratio "x"; a change stated as a rise ("+12%", "12% more") must be the rise, one stated as a
-  fall ("-12%", "12% lower") the fall, never the reverse change;
+  must carry "%", a ratio "x"; a change stated as a rise ("+12%", "12% more", "up 12%", "rose by 12%", "an
+  increase of 12%") must be the rise, one stated as a fall ("-12%", "12% lower", "down 12%") the fall, never the
+  reverse change;
 - the days between two anchor dates of one result (a start, end or date field outside a list, and the first and
   the last item of a list), only for a number followed by days, nights or weeks, and only when the result has
   at most SPAN_DATES_MAX anchor dates.
@@ -98,8 +99,8 @@ _I = re.IGNORECASE
 # An emergency or health-line phone number in a red-flag referral (live run 20261206T183849Z, S10 and S12: "call
 # emergency services (999 in the UK)", "NHS 111", "(בישראל 101, בבריטניה 999 או 112)"): a number to call, not data.
 # Only these numbers (UK 999, 111; EU 112; US 911, 988; Australia 000; Israel 101, Magen David Adom), only with
-# a call word on the same line shortly before or after ("999/112" is two of them), and never with a unit after it:
-# "I'd call it hard: HR 112 bpm" is a measurement, not a phone number.
+# a call word on the same line shortly before or after ("999/112" is two of them), and never with a unit after it
+# (_measured_after): "I'd call it hard: HR 112 bpm" is a measurement, not a phone number.
 _CALL_NUMBER_RE = re.compile(r"(?<![\d.,:])(?:999|111|112|911|988|000|101)(?![\d]|[.,:]\d)")
 _CALL_WORD_RE = re.compile(
     r"\b(?:emergency|emergencies|ambulance|nhs|call|calling|dial|ring|phone|helpline|urgent)\b"
@@ -108,10 +109,26 @@ _CALL_WORD_RE = re.compile(
 )
 
 
+_BEATS_RE = re.compile(r"\s*-?\s*(?:heart\s*)?beats?\b|\s*heartbeats?\b", _I)  # "112 beats per minute"
+_PAREN_RE = re.compile(r"\s*\(\s*")
+
+
+def _measured_after(text, pos) -> bool:
+    """True when a unit follows the number ending at `pos`: "112 bpm", "999 m", "111%", "112 (bpm)", "112 beats
+    per minute", "111 heartbeats a minute"."""
+    if _unit_at(text, pos)[0] is not None or _BEATS_RE.match(text, pos):
+        return True
+    paren = _PAREN_RE.match(text, pos)
+    if not paren:
+        return False
+    unit, end = _unit_at(text, paren.end())
+    return unit is not None and re.match(r"\s*\)", text[end:]) is not None
+
+
 def _strip_call_numbers(text):
     for m in _CALL_NUMBER_RE.finditer(text):
-        if _unit_at(text, m.end())[0] is not None:
-            continue  # "112 bpm", "999 m", "111%": a measured value
+        if _measured_after(text, m.end()):
+            continue  # a measured value, not a number to call
         line_start = text.rfind("\n", 0, m.start()) + 1
         line_end = text.find("\n", m.end())
         line_end = len(text) if line_end < 0 else line_end
@@ -302,13 +319,44 @@ _RISE_RE = re.compile(r"\s*(?:more|higher|up|increase|rise|greater|above)\b", _I
 _FALL_RE = re.compile(r"\s*(?:less|lower|down|fewer|decrease|drop|smaller|below)\b", _I)
 
 
-def _direction(sign, text, pos) -> int:
-    """+1 when the number states a rise (a "+" sign, or a rise word after it), -1 a fall, else 0."""
+# The words right before a number that say which way a change went: "up 12%", "rose by 12%", "an increase of
+# 12%", "higher by 12%" (never "up to 12%" or "more than 12%": the number must follow at once).
+_ABOUT = r"(?:by\s+)?(?:about\s+|around\s+|roughly\s+|nearly\s+|almost\s+|some\s+|over\s+|just\s+over\s+)?"
+_RISE_BEFORE_RE = re.compile(
+    r"\b(?:(?:up|rose|risen|rises|rising|grew|grown|grows|growing|climbed|climbs|jumped|jumps|increased|increases"
+    r"|gained|gains|went\s+up|is\s+up|was\s+up)\s+"
+    + _ABOUT
+    + r"|(?:increase|rise|jump|gain|growth)\s+of\s+"
+    + _ABOUT
+    + r"|(?:higher|more|longer|greater)\s+by\s+"
+    + r")$",
+    _I,
+)
+_FALL_BEFORE_RE = re.compile(
+    r"\b(?:(?:down|fell|fallen|falls|falling|dropped|drops|dropping|declined|declines|decreased|decreases|shrank"
+    r"|shrunk|lost|went\s+down|is\s+down|was\s+down)\s+"
+    + _ABOUT
+    + r"|(?:decrease|drop|fall|decline|reduction|cut|loss)\s+of\s+"
+    + _ABOUT
+    + r"|(?:lower|less|shorter|smaller)\s+by\s+"
+    + r")$",
+    _I,
+)
+
+
+def _direction(sign, text, start, pos) -> int:
+    """+1 when the number at text[start:pos] states a rise (a "+" sign, or a rise word right after or right
+    before it), -1 a fall, else 0."""
     if sign:
         return 1 if sign == "+" else -1
     if _RISE_RE.match(text, pos):
         return 1
-    return -1 if _FALL_RE.match(text, pos) else 0
+    if _FALL_RE.match(text, pos):
+        return -1
+    before = text[max(0, start - 40) : start]
+    if _RISE_BEFORE_RE.search(before):
+        return 1
+    return -1 if _FALL_BEFORE_RE.search(before) else 0
 
 
 def _header_unit(cell):
@@ -411,7 +459,7 @@ def answer_numbers(text) -> list:
         text_span = work[start : unit_end if unit else end].strip()
         span = _SPAN_RE.match(work, end) if unit is None else None
         days = ("week" if span.group(2) else "day") if span else None
-        way = _direction(sign, work, unit_end if unit else end)
+        way = _direction(sign, work, start, unit_end if unit else end)
         found.append((start, Num(text_span, value, len(frac or ""), unit, "plain", (), days, way)))
     found.sort(key=lambda pair: pair[0])
     return [num for _, num in found]
@@ -554,25 +602,35 @@ def _hms(value):
 def _list_values(items, out):
     """Computed values of one list of objects: per unit key its total, the sums of its first and last N items,
     and both differences of every two items (never their sum: no subset but a list end); per measured key the
-    average."""
-    keys = frozenset(k for it in items for k in it)
-    unit_keys = dict.fromkeys(k for it in items for k in it if _unit_word(k, keys) and _num(it.get(k)) is not None)
+    average. A key's unit word is read in each item that has it, against that item's own keys (_unit_word); a
+    key whose items do not all give the same one has none."""
+    words: dict = {}
+    for it in items:
+        for k, v in it.items():
+            if _num(v) is not None:
+                words.setdefault(k, set()).add(_unit_word(k, it))
+    unit_word: dict[str, str] = {}
+    for k, w in words.items():
+        found = next(iter(w)) if len(w) == 1 else None
+        if found:
+            unit_word[k] = found
+    unit_keys = list(unit_word)
     for k in unit_keys:
         vals = [_num(it.get(k)) for it in items if _num(it.get(k)) is not None]
-        dim, f = _KEY_DIM[_unit_word(k, keys)]
+        dim, f = _KEY_DIM[unit_word[k]]
         out.append(Derived(sum(vals) * f, "qty", dim, ("total", k, len(vals)), f))
         if len(vals) == len(items):  # "the last N": a list end, only when every item has the key
             for n in range(2, len(vals)):
                 out.append(Derived(sum(vals[:n]) * f, "qty", dim, ("first", k, n), f))
                 out.append(Derived(sum(vals[-n:]) * f, "qty", dim, ("last", k, n), f))
-    for k in dict.fromkeys(k for it in items for k, v in it.items() if _num(v) is not None):
+    for k in words:
         vals = [_num(it.get(k)) for it in items if _num(it.get(k)) is not None]
         if len(vals) >= 2 and not _ID_KEY_RE.search(str(k)):
-            dim, f = _KEY_DIM.get(_unit_word(k, keys), (None, 1))
+            dim, f = _KEY_DIM.get(unit_word.get(k, ""), (None, 1))
             out.append(Derived(sum(vals) / len(vals) * f, "qty", dim, ("avg", k, len(vals)), f))
     for k in unit_keys:
         vals = [_num(it.get(k)) for it in items if _num(it.get(k)) is not None]
-        dim, f = _KEY_DIM[_unit_word(k, keys)]
+        dim, f = _KEY_DIM[unit_word[k]]
         for i, a in enumerate(vals):
             for b in vals[i + 1 :]:
                 out.append(Derived((a - b) * f, "qty", dim, ("diff", k, a, k, b), f))

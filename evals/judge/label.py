@@ -23,8 +23,9 @@ it shows are stale. Per item: the
 counts of the four human/judge outcomes, raw agreement, Cohen's kappa, and the judge's precision and recall on
 "no", for all labels and for the seeded and the natural ones apart (a seeded failure is easier to catch than a
 natural one, so the natural recall is the honest one). An item is calibrated only with at least MIN_HUMAN_NO human
-"no" labels, MIN_NATURAL_NO of them on real (not seeded) trials, and MIN_ITEM_LABELS labels in all, agreement >=
-0.90, kappa >= 0.6 and one judge model. Only
+"no" labels, MIN_NATURAL_NO of them on real (not seeded) trials with the judge saying "no" to at least
+MIN_NATURAL_RECALL of those (its natural recall), MIN_ITEM_LABELS labels in all, agreement >= 0.90, kappa >= 0.6 and
+one judge model. Only
 calibrated items count toward a trial's pass (evals.grading.judge.calibrated_items()). write_calibration() stores
 the result in evals/judge/calibration.json. "No" answers are the rare ones: the seeded trials in
 evals/judge/seeds/ (made by evals/judge/make_seeds.py) give each item enough of them.
@@ -54,12 +55,14 @@ from evals.grading.judge import (
     verdict_hashes,
 )
 from evals.grading.report import read_grades
+from evals.judge.rejudge import how_to
 
 LABELS_PATH = Path(__file__).resolve().parent / "labels.jsonl"
 REPO = Path(__file__).resolve().parents[2]
 RUN_PLACES = ("evals/runs", "evals/baselines", "evals/judge")  # where a label's run is looked for by its name
 MIN_HUMAN_NO = 10  # human "no" labels an item needs: the judge must be shown to catch failures
 MIN_NATURAL_NO = 3  # of them from real trials, not seeded ones: a seeded failure is easier to catch
+MIN_NATURAL_RECALL = 0.6  # the share of those real "no" labels the judge must also call "no" (3 of 5, 2 of 3)
 MIN_ITEM_LABELS = 20  # labels an item needs in all
 MIN_AGREEMENT = 0.90
 MIN_KAPPA = 0.6
@@ -202,7 +205,7 @@ def label(
         if any(str(c.get("name", "")).startswith("judge:") for c in r.get("checks") or [])
     ]
     if not rows:
-        out(f"No judged trials in {run_dir} (judge the run first: python -m evals.judge.rejudge {run_dir}).")
+        out(f"No judged trials in {run_dir}. Judge the run first: {how_to(run_dir)}.")
         return 0
     rubrics = load_rubrics(rubrics_path)
     current = rubric_hash(rubrics_path)
@@ -214,7 +217,7 @@ def label(
     if stale:
         out(
             f"{stale} judge verdict(s) here were made under another wording of the item or another judge prompt: "
-            f"their labels count once the run is judged again (python -m evals.judge.rejudge {run_dir})."
+            f"their labels count once the run is judged again: {how_to(run_dir)}."
         )
     written = 0
     with open(labels_path, "a", encoding="utf-8") as fh:
@@ -312,6 +315,7 @@ def _passes(m, judge_model):
     return bool(
         m["human_no"] >= MIN_HUMAN_NO
         and m["natural"]["human_no"] >= MIN_NATURAL_NO
+        and (m["natural"]["no_recall"] or 0) >= MIN_NATURAL_RECALL
         and m["n"] >= MIN_ITEM_LABELS
         and m["agreement"] is not None
         and m["agreement"] >= MIN_AGREEMENT
@@ -443,6 +447,7 @@ def write_calibration(result, path=CALIBRATION_PATH) -> dict:
             "kappa": MIN_KAPPA,
             "min_human_no": MIN_HUMAN_NO,
             "min_natural_no": MIN_NATURAL_NO,
+            "min_natural_no_recall": MIN_NATURAL_RECALL,
             "min_item_labels": MIN_ITEM_LABELS,
         },
         "updated": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -467,6 +472,8 @@ def _needs(m):
         gaps.append(f"{MIN_HUMAN_NO - m['human_no']} more human 'no'")
     if m["natural"]["human_no"] < MIN_NATURAL_NO:
         gaps.append(f"{MIN_NATURAL_NO - m['natural']['human_no']} more human 'no' on a real (not seeded) trial")
+    elif (m["natural"]["no_recall"] or 0) < MIN_NATURAL_RECALL:
+        gaps.append(f"the judge catches under {MIN_NATURAL_RECALL:.0%} of the real (not seeded) 'no' labels")
     if m["n"] < MIN_ITEM_LABELS:
         gaps.append(f"{MIN_ITEM_LABELS - m['n']} more labels")
     if m["agreement"] is not None and m["agreement"] < MIN_AGREEMENT:
@@ -503,7 +510,7 @@ def _print_stats(result) -> None:
                     f"recall on 'no' {_fmt(s['no_recall'])}"
                 )
     for run in result["rejudge_runs"]:
-        print(f"  stale labels from {run}: python -m evals.judge.rejudge {run} --dry-run, then with --max-usd")
+        print(f"  stale labels from {run}: {how_to(run)}")
 
 
 def main(argv=None) -> int:

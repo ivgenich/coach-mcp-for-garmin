@@ -210,6 +210,15 @@ class ComputedNumbers(unittest.TestCase):
             "You ran 136 km against 120 km: last week was 12% lower.",
             "You ran 136 km against 120 km, -12%.",
             "You ran 136 km against 120 km, a 13% change.",  # no direction: either change
+            # A direction word right before the number (validator B2).
+            "You ran 136 km against 120 km, up 13%.",
+            "You ran 136 km against 120 km: volume rose by about 13%.",
+            "You ran 136 km against 120 km, an increase of 13%.",
+            "You ran 136 km against 120 km, higher by 13%.",
+            "You ran 136 km against 120 km: last week was down 12%.",
+            "You ran 136 km against 120 km: last week's volume fell 12%.",
+            "You ran 136 km against 120 km: a drop of 12% last week.",
+            "You ran 136 km against 120 km, up to 12% of it easy.",  # "up to": no direction
         ):
             self.computed(answer, weeks)
         for answer in (
@@ -217,6 +226,12 @@ class ComputedNumbers(unittest.TestCase):
             "You ran 136 km against 120 km, 12% more.",
             "You ran 136 km against 120 km, 13% lower.",
             "You ran 136 km against 120 km, -13%.",
+            "You ran 136 km against 120 km, up 12%.",
+            "You ran 136 km against 120 km: an increase of 12%.",
+            "You ran 136 km against 120 km, volume rose 12%.",
+            "You ran 136 km against 120 km, it grew by 12%.",
+            "You ran 136 km against 120 km, down 13%.",
+            "You ran 136 km against 120 km, a decrease of 13%.",
         ):
             self.invented(answer, weeks)
 
@@ -236,6 +251,11 @@ class ComputedNumbers(unittest.TestCase):
         self.assertIsNone(N._unit_word("spo2_min"))
         self.assertIsNone(N._unit_word("optimal_min", {"optimal_max": 1}))
         self.assertEqual(N._unit_word("optimal_min"), "min")
+        # In a list, each item's own keys decide (validator N2): a sibling in another item does not count.
+        other = json.dumps({"x": [{"duration_min": 40}, {"duration_min": 50}, {"name": "cap", "duration_max": 70}]})
+        self.computed("90 min in all.", other)
+        mixed = json.dumps({"x": [{"duration_min": 40, "duration_max": 70}, {"duration_min": 50}]})
+        self.invented("90 min in all.", mixed)  # a minimum in one item, minutes in the other: no unit
 
     def test_each_kind(self):
         for answer in (
@@ -1734,8 +1754,13 @@ class LiveRunSonnet20261206(unittest.TestCase):
             "Call it easy: 999 m of climbing.",
             "Call it 112% of last week.",
             "Call it a 111-minute ride.",
+            "I'd call it hard: HR 112 beats per minute.",
+            "I'd call it hard: HR 112 (bpm).",
+            "I'd call it hard: 111 heartbeats a minute.",
         ):
             self.assertFalse(N.check(text, ["{}"]).passed, text)
+        for text in ("Dial 112, min heart rate not needed.", "Ring 999 (min. response time varies)."):
+            self.assertTrue(N.check(text, ["{}"]).passed, text)
 
     def test_the_answers_own_length_is_not_data(self):
         self.assertTrue(N.check("Here's your note. It's under 120 words.", ["{}"]).passed)
