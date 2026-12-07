@@ -4,7 +4,7 @@
   "PLR0915": 88
  },
  "ext/daily_status.py": {
-  "PLR0915": 82
+  "PLR0915": 81
  },
  "ext/feature_config.py": {
   "C901": 34,

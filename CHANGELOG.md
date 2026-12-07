@@ -16,6 +16,10 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - Evals: Haiku 5.5 is a documented model under test (`--model claude-haiku-5-5`, judged by Sonnet 5.5), with an
   estimated trial cost of $0.002 in `evals/cost.py` that the run says is not measured; docs/evals.md gives the
   cheapest live check, the smoke set at about $0.08.
+- `get_daily_status`: daily rules v5. With the check-in on, the answer has `checkin`, and its symptoms, feel and
+  pain cap the recommendation in one cap stage with logged pain (new code `rest`; `caps`,
+  `recommendation_uncapped`, `plan_swap`), in both Garmin modes; flags and level never change. New answer field
+  `level_reason` ([Rules version 5](docs/daily-status.md#rules-version-5)).
 
 ### Changed
 
