@@ -50,7 +50,22 @@ import logging
 import re
 import threading
 import time
-from typing import Any, Callable, Dict, FrozenSet, Iterator, List, Mapping, Optional, Sequence, Tuple, TypeVar, cast
+from typing import (
+    Any,
+    Callable,
+    Collection,
+    Dict,
+    FrozenSet,
+    Iterator,
+    List,
+    Mapping,
+    NamedTuple,
+    Optional,
+    Sequence,
+    Tuple,
+    TypeVar,
+    cast,
+)
 from zoneinfo import ZoneInfo
 
 import mcp2_compat
@@ -61,7 +76,9 @@ import text_hygiene as th
 # v3 (1.2.1): the pain cap (apply_pain_cap) on the recommendation; flags, levels and thresholds as in v1.
 # v4 (1.2.5): the pain cap also reads the pain logged by date (log_feedback's date form, plan_tracking.recent_day_pain),
 # with or without an active plan; pain_cap.source says which. Without such a record every answer is v3's.
-RULES_VERSION = 4
+# v5 (1.3.0): one cap stage (apply_caps) in both modes: the morning check-in (CHECKIN=on) as a third pain source and
+# its symptoms and feel; the new code "rest"; caps, recommendation_uncapped, plan_swap and level_reason in the answer.
+RULES_VERSION = 5
 
 log = logging.getLogger("garmin_ext.plans")
 
@@ -119,15 +136,19 @@ RECOMMENDATION_EN: Dict[Any, str] = {
     "no_planned_workout": "No workout planned today.",
     "no_recovery_data": "No sleep or readiness data; decide by feel.",
     "done_today": "Today's workout is already done.",
+    # rules v5: only the check-in's chest, fever or aches cap gives it (apply_caps)
+    "rest": "Rest today.",
 }
 # done_today when more than one workout was planned (and all were done).
 DONE_TODAY_PLURAL_EN = "Today's workouts are already done."
 # The pain cap (rules v3, PLAN_TRACKING=on; apply_pain_cap): the codes it leaves as they are (already Zone 2 or
 # less), and its advice, in the words of log_feedback's progression_hold and the weekly review's A6. Rules v4: the
 # pain's source (pain_cap.source) and the advice for pain logged by date, which names no plan session.
-PAIN_CAP_KEEPS = frozenset({"zone2_or_shorten", "short_zone2_or_rest"})
+# Rules v5: "rest" stays too, and the check-in's pain is a third source.
+PAIN_CAP_KEEPS = frozenset({"zone2_or_shorten", "short_zone2_or_rest", "rest"})
 PAIN_FROM_PLAN = "plan_session"
 PAIN_BY_DATE = "logged_by_date"
+PAIN_FROM_CHECKIN = "checkin"
 PAIN_CAP_ADVICE_EN = (
     "Pain of 4 or more, or sharp pain, after a recent plan session: no hard session today. If "
     "it persists or is sharp, see a physiotherapist or doctor. Training guidance, not medical "
@@ -138,7 +159,15 @@ PAIN_CAP_ADVICE_BY_DATE_EN = (
     "the coach who sets the sessions. If it persists or is sharp, see a physiotherapist or doctor. "
     "Training guidance, not medical advice."
 )
-PAIN_CAP_ADVICE: Dict[str, str] = {PAIN_FROM_PLAN: PAIN_CAP_ADVICE_EN, PAIN_BY_DATE: PAIN_CAP_ADVICE_BY_DATE_EN}
+PAIN_CAP_ADVICE_CHECKIN_EN = (
+    "Pain of 4 or more, or sharp pain, in the check-in: no hard session today, and tell the coach who sets the "
+    "sessions. If it persists or is sharp, see a physiotherapist or doctor. Training guidance, not medical advice."
+)
+PAIN_CAP_ADVICE: Dict[str, str] = {
+    PAIN_FROM_PLAN: PAIN_CAP_ADVICE_EN,
+    PAIN_BY_DATE: PAIN_CAP_ADVICE_BY_DATE_EN,
+    PAIN_FROM_CHECKIN: PAIN_CAP_ADVICE_CHECKIN_EN,
+}
 # Red flags, stop and refer: the fixed referral sentence (it names no condition) and the short rule that ends
 # get_daily_status' and log_feedback's descriptions, so Claude reads it where no Project or server instructions
 # arrive. The coach Project (recipes/coach-project/instructions.md, ## Health) holds the same sentence; tests
@@ -153,6 +182,40 @@ RED_FLAG_NOTE = (
     'no training advice and store nothing they did not give; say: "' + RED_FLAG_REFERRAL_EN + '" '
     "Logged pain is not a red flag: pass on pain_cap's advice."
 )
+
+# Rules v5 (1.3.0), the morning check-in (CHECKIN=on, ext/checkin.py). The fields of a record (null: not answered)
+# and the values each may hold; anything else reads as not answered. The two symptom groups are the IOC 2022
+# consensus' "above the neck" and "below the neck or systemic" groups; the names say groups, not conditions.
+CHECKIN_KEYS = ("feel", "legs", "symptoms", "pain", "pain_location", "sharp")
+CHECKIN_LEGS = frozenset({"fresh", "normal", "heavy", "sore"})
+SYMPTOMS_NONE = "none"
+SYMPTOMS_ABOVE = "nose_throat"
+SYMPTOMS_BELOW = "chest_fever_aches"
+CHECKIN_SYMPTOMS = frozenset({SYMPTOMS_NONE, SYMPTOMS_ABOVE, SYMPTOMS_BELOW})
+_PAIN_LOCATION_RE = re.compile(r"[a-z][a-z_]{0,39}")
+# The caps (apply_caps), strongest first, and where each comes from (caps[].source).
+CAP_REST = "rest"
+CAP_NO_HARD = "no_hard"
+CAP_SHORTEN = "shorten"
+CAP_KINDS = (CAP_REST, CAP_NO_HARD, CAP_SHORTEN)
+CAP_SOURCE_SYMPTOMS = "checkin_symptoms"
+CAP_SOURCE_FEEL = "checkin_feel"
+CAP_SOURCE_OF_PAIN = {PAIN_FROM_PLAN: PAIN_FROM_PLAN, PAIN_BY_DATE: PAIN_BY_DATE, PAIN_FROM_CHECKIN: "checkin_pain"}
+# Feel 1 or 2 of 5 with a flag: these codes become "shorten"; every other code stays.
+FEEL_LOW = (1, 2)
+SHORTEN_CAP_FROM = frozenset({"as_planned", "as_planned_may_stop", "no_recovery_data"})
+CAP_ADVICE_REST_EN = RED_FLAG_REFERRAL_EN + " Training guidance, not medical advice."
+CAP_ADVICE_NOSE_THROAT_EN = (
+    "Nose and throat symptoms only: easy only today, no hard session. If symptoms spread below the neck (chest, "
+    "fever, aches) or get worse, rest and see a doctor. If a coach sets your sessions, tell them. Training "
+    "guidance, not medical advice."
+)
+CAP_ADVICE_FEEL_EN = (
+    "Feel 1 or 2 of 5 in the check-in, and a rule flagged your recovery: shorten today's session. Training "
+    "guidance, not medical advice."
+)
+# The A8 pointer (plan_swap): the weekly review proposes the swap; get_daily_status changes nothing.
+PLAN_SWAP_CAPS = frozenset({CAP_REST, CAP_NO_HARD})
 
 FLAG_LEVELS = {
     "low_hrv": "yellow",
@@ -1964,8 +2027,7 @@ async def _full(
         athlete_needed=tuple(needed),
         key_mode=key_mode,
     )
-    if not key_mode:
-        await add_plan(status, day, zone, payloads, entries, planned[d0], now)
+    await finish_status(status, day, zone, payloads, entries, planned[d0], now, key_mode)
     status["sources"] = {
         **sc.source_meta(results, calls),
         **sc.source_meta(details, detail_calls),
@@ -2043,7 +2105,9 @@ async def build_daily_status(
 # the pain logged by date for yesterday or today (log_feedback's date form, plan_tracking.recent_day_pain), with
 # or without an active plan; of a plan session's and a date's record the stronger sets the one cap
 # (stronger_pain). Without that feedback, and whenever the plan section is left out (the switch off, no account
-# id, a lookup slower than PLAN_TIMEOUT_S), the pain cap leaves the recommendation as it is.
+# id, a lookup slower than PLAN_TIMEOUT_S), the pain cap leaves the recommendation as it is. Since RULES_VERSION 5
+# (1.3.0) add_plan hands its pain and the plan's hard session back, and one cap stage (apply_caps, in
+# finish_status) applies them with the morning check-in's caps, in both modes.
 
 _T = TypeVar("_T")
 _TODAY_PLAN_KEYS = (
@@ -2096,11 +2160,25 @@ def profile_id(payloads: Mapping[str, Any]) -> Optional[str]:
     return None
 
 
-async def plan_call(work: Callable[[], _T], timeout_s: float) -> Optional[_T]:
+# plan_call's log lines (fixed texts) by lookup: when it raised, when it was slower than its limit.
+_LOOKUP_LOGS = {
+    "plan": (
+        "plans: the plan lookup failed",
+        "plans: the plan lookup took longer than %ss; the report has no plan section",
+    ),
+    "checkin": (
+        "checkin: the check-in lookup failed",
+        "checkin: the check-in lookup took longer than %ss; the report has no check-in",
+    ),
+}
+
+
+async def plan_call(work: Callable[[], _T], timeout_s: float, what: str = "plan") -> Optional[_T]:
     """work() in a daemon thread, awaited at most timeout_s: its result, or None when it raised or was slower.
 
     A daemon thread, not the loop's executor: a stuck database call must hold up neither the answer nor the
-    process shutdown."""
+    process shutdown. what ("plan" or "checkin") picks the log lines and names the thread."""
+    failed, slow = _LOOKUP_LOGS[what]
     loop = asyncio.get_running_loop()
     done: "asyncio.Future[Optional[_T]]" = loop.create_future()
 
@@ -2114,17 +2192,17 @@ async def plan_call(work: Callable[[], _T], timeout_s: float) -> Optional[_T]:
             value = work()
         except Exception as exc:  # noqa: BLE001 - no plan section, never a failed report
             # plan_tracking's readers answer around a database failure themselves: what reaches here is a bug
-            sc.log_soft_failure(log, "plans: the plan lookup failed", exc)
+            sc.log_soft_failure(log, failed, exc)
         try:
             loop.call_soon_threadsafe(settle, value)
         except RuntimeError:  # the loop has closed: nobody waits any more
             pass
 
-    threading.Thread(target=run, name="plan-status", daemon=True).start()
+    threading.Thread(target=run, name=f"{what}-status", daemon=True).start()
     try:
         return await asyncio.wait_for(done, timeout=max(0.0, timeout_s))
     except asyncio.TimeoutError:
-        log.warning("plans: the plan lookup took longer than %ss; the report has no plan section", timeout_s)
+        log.warning(slow, timeout_s)
         return None
 
 
@@ -2194,14 +2272,174 @@ def stronger_pain(plan: Optional[Dict[str, Any]], by_date: Optional[Dict[str, An
     """Rules v4: the one pain behind the cap when a plan session's feedback and a record by date both reach it:
     the higher pain, then sharp, then the later date (recent_pain's order); a tie keeps the plan session's. The
     cap is applied once, so two records never cap twice. Either alone is returned as it is."""
-    if plan is None or by_date is None:
-        return plan if plan is not None else by_date
+    return strongest_pain(plan, by_date)
+
+
+def strongest_pain(*pains: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """Rules v5: the one pain behind the cap among plan feedback, feedback by date and the check-in (pass them in
+    that order): the higher pain, then sharp, then the later date; on a full tie the earlier argument wins (the
+    plan session names the session). None when every one is None."""
 
     def strength(p: Dict[str, Any]) -> Tuple[float, bool, str]:
         pain = sc.num(p.get("pain"))
         return (pain if pain is not None else -1.0, bool(p.get("sharp")), str(p.get("date") or ""))
 
-    return by_date if strength(by_date) > strength(plan) else plan
+    best: Optional[Dict[str, Any]] = None
+    for pain in pains:
+        if pain is not None and (best is None or strength(pain) > strength(best)):
+            best = pain
+    return best
+
+
+def _small_int(value: Any, low: int, high: int) -> Optional[int]:
+    """An int in [low, high] (never a bool), else None."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        return None
+    return value if low <= value <= high else None
+
+
+def checkin_out(value: Any) -> Optional[Dict[str, Any]]:
+    """Rules v5: a stored check-in with its documented fields only (CHECKIN_KEYS), each null when not answered or
+    not one of its values (anything but a dict: None). Enums and small integers only, so no text reaches the
+    answer."""
+    if not isinstance(value, Mapping):
+        return None
+    legs, symptoms, where = value.get("legs"), value.get("symptoms"), value.get("pain_location")
+    sharp = value.get("sharp")
+    return {
+        "feel": _small_int(value.get("feel"), 1, 5),
+        "legs": legs if isinstance(legs, str) and legs in CHECKIN_LEGS else None,
+        "symptoms": symptoms if isinstance(symptoms, str) and symptoms in CHECKIN_SYMPTOMS else None,
+        "pain": _small_int(value.get("pain"), 0, 10),
+        "pain_location": where if isinstance(where, str) and _PAIN_LOCATION_RE.fullmatch(where) else None,
+        "sharp": sharp if isinstance(sharp, bool) else None,
+    }
+
+
+def checkin_pain_out(checkin: Optional[Mapping[str, Any]], date: Any, hard_left: bool) -> Optional[Dict[str, Any]]:
+    """Rules v5: the check-in's pain in pain_cap_out's form, source "checkin", when it reaches the cap (pain of 4
+    or more, or sharp: true); it names no session and counts for the report's date only. Else None."""
+    if not checkin:
+        return None
+    pain, sharp = checkin.get("pain"), checkin.get("sharp") is True
+    if not ((isinstance(pain, int) and pain >= PAIN_CAP_THRESHOLD) or sharp):
+        return None
+    out: Dict[str, Any] = {"source": PAIN_FROM_CHECKIN, **{key: None for key in _PAIN_KEYS}}
+    out.update({"date": date, "pain": pain, "pain_location": checkin.get("pain_location"), "sharp": sharp})
+    out["hard_left"] = hard_left
+    return out
+
+
+def caps_for(
+    code: str,
+    level: str,
+    today: Optional[List[Dict[str, Any]]],
+    hard_left: bool,
+    flagged: bool,
+    checkin: Optional[Mapping[str, Any]],
+    pain: Optional[Mapping[str, Any]],
+) -> Tuple[str, List[Dict[str, Any]]]:
+    """Daily status rules v5, the cap stage: (the capped code, the caps in precedence order).
+
+    code is the table's (after rule v2); today the planned workouts it read; hard_left the plan's own hard or long
+    session still to do today; flagged whether any flag fired; checkin a checkin_out() record; pain the one
+    pain behind the cap (strongest_pain). In this order, each on the code the one before left, so a code only
+    moves down (red flags in the chat stay a model rule, RED_FLAG_NOTE, ahead of all of them):
+    1. symptoms chest_fever_aches: rest (every code, done_today and no_planned_workout too);
+    2. pain: the pain table (pain_capped), "rest" kept;
+    3. symptoms nose_throat only: the same table;
+    4. feel 1 or 2 with a flag: as_planned, as_planned_may_stop and no_recovery_data become shorten.
+    Each cap that applies is listed, with changed true when it moved the code. Flags and level are never read
+    for anything else and never changed."""
+    items: List[Dict[str, Any]] = []
+
+    def step(cap: str, source: str, new: str, advice: str) -> None:
+        nonlocal code
+        items.append({"cap": cap, "source": source, "changed": new != code, "advice_en": advice})
+        code = new
+
+    symptoms = checkin.get("symptoms") if checkin else None
+    if symptoms == SYMPTOMS_BELOW:
+        step(CAP_REST, CAP_SOURCE_SYMPTOMS, "rest", CAP_ADVICE_REST_EN)
+    if pain is not None:
+        source = str(pain.get("source") or PAIN_FROM_PLAN)
+        new = pain_capped(code, level, today, hard_left)
+        step(CAP_NO_HARD, CAP_SOURCE_OF_PAIN.get(source, source), new, PAIN_CAP_ADVICE.get(source, PAIN_CAP_ADVICE_EN))
+    if symptoms == SYMPTOMS_ABOVE:
+        step(CAP_NO_HARD, CAP_SOURCE_SYMPTOMS, pain_capped(code, level, today, hard_left), CAP_ADVICE_NOSE_THROAT_EN)
+    if checkin and checkin.get("feel") in FEEL_LOW and flagged:
+        step(CAP_SHORTEN, CAP_SOURCE_FEEL, "shorten" if code in SHORTEN_CAP_FROM else code, CAP_ADVICE_FEEL_EN)
+    return code, items
+
+
+def _put_after(status: Dict[str, Any], anchor: str, fields: Mapping[str, Any]) -> None:
+    """Set fields in status right after the key anchor (answer order), in place."""
+    items = [(k, v) for k, v in status.items() if k not in fields]
+    at = next((i + 1 for i, (k, _) in enumerate(items) if k == anchor), len(items))
+    status.clear()
+    status.update(items[:at] + list(fields.items()) + items[at:])
+
+
+def apply_caps(
+    status: Dict[str, Any],
+    pain: Optional[Dict[str, Any]] = None,
+    checkin: Any = None,
+    planned: Optional[List[Dict[str, Any]]] = None,
+    plan_hard_left: bool = False,
+    swap_key: Optional[str] = None,
+) -> None:
+    """Daily status rules v5: the one cap stage of a full status, in place (caps_for).
+
+    pain: plan feedback and feedback by date, merged (strongest_pain); checkin: the stored check-in of the
+    report's date (its pain joins as the third source); planned: today's planned workouts as the
+    recommendation read them (rule v2), else today; plan_hard_left: the plan's own hard or long session still to
+    do today; swap_key: that session's workout_key. When a cap applies: "recommendation_uncapped" (the table's
+    code) and "caps" after recommendation_en, "pain_cap" as in v4 (capped: whether the pain moved the code), and
+    "plan_swap", a pointer to the weekly review's A8, when a rest or no-hard cap meets the plan's own hard or
+    long session. Running it twice gives the same answer. Flags, level and in_range are never touched."""
+    base = str(status["recommendation_uncapped"] if "caps" in status else status.get("recommendation"))
+    for key in ("caps", "recommendation_uncapped", "plan_swap"):
+        status.pop(key, None)
+    today = planned if planned is not None else status.get("today")
+    record = checkin_out(checkin)
+    hard_left = plan_hard_left or bool(pain and pain.get("hard_left"))
+    merged = strongest_pain(pain, checkin_pain_out(record, status.get("date"), hard_left))
+    level = str(status.get("level"))
+    code, items = caps_for(base, level, today, hard_left, bool(status.get("flags")), record, merged)
+    if code != status.get("recommendation"):
+        status["recommendation"] = code
+        status["recommendation_en"] = recommendation_en(code, today)
+    if not items:
+        return
+    _put_after(status, "recommendation_en", {"recommendation_uncapped": base, "caps": items})
+    if merged is not None:
+        source = str(merged.get("source") or PAIN_FROM_PLAN)
+        moved = next(i["changed"] for i in items if i["source"] == CAP_SOURCE_OF_PAIN.get(source, source))
+        status["pain_cap"] = {
+            "source": source,
+            **{key: merged[key] for key in _PAIN_KEYS},
+            "threshold": PAIN_CAP_THRESHOLD,
+            "capped": moved,
+            "recommendation_uncapped": base,
+            "advice_en": PAIN_CAP_ADVICE.get(source, PAIN_CAP_ADVICE_EN),
+        }
+    if swap_key and any(i["cap"] in PLAN_SWAP_CAPS for i in items):
+        status["plan_swap"] = {"rule": "A8", "workout_key": swap_key, "next": "plan_review_week"}
+
+
+def apply_pain_cap(
+    status: Dict[str, Any], pain: Dict[str, Any], planned: Optional[List[Dict[str, Any]]] = None
+) -> None:
+    """Rules v3 and v4: cap the recommendation of a full daily status for the logged pain alone (pain_cap_out's or
+    day_pain_out's form); since v5 apply_caps with that pain and no check-in."""
+    apply_caps(status, pain, planned=planned)
+
+
+def strongest_cap(status: Mapping[str, Any]) -> Optional[str]:
+    """The strongest cap kind of a daily status (CAP_KINDS order: rest, no_hard, shorten), changed or not; None
+    without caps. For the weekly review's A8 (a rest or no-hard cap day)."""
+    kinds = {c.get("cap") for c in status.get("caps") or [] if isinstance(c, Mapping)}
+    return next((kind for kind in CAP_KINDS if kind in kinds), None)
 
 
 def plan_context_out(value: Any) -> Optional[Dict[str, Any]]:
@@ -2224,32 +2462,6 @@ def plan_context_out(value: Any) -> Optional[Dict[str, Any]]:
         else None
     )
     return out
-
-
-def apply_pain_cap(
-    status: Dict[str, Any], pain: Dict[str, Any], planned: Optional[List[Dict[str, Any]]] = None
-) -> None:
-    """Rules v3 and v4: cap the recommendation of a full daily status for the logged pain (pain_cap_out's or
-    day_pain_out's form) and add "pain_cap": its source, the session (none for a record by date) and its
-    feedback, the threshold, whether the cap changed the recommendation (`capped`), the code the table gave
-    (`recommendation_uncapped`) and the source's advice. `planned`: today's planned workouts as the
-    recommendation read them when rule v2 added the plan's off-calendar sessions (else today). Flags and level
-    are never touched."""
-    before = status.get("recommendation")
-    today = planned if planned is not None else status.get("today")
-    code = pain_capped(str(before), str(status.get("level")), today, pain["hard_left"])
-    if code != before:
-        status["recommendation"] = code
-        status["recommendation_en"] = recommendation_en(code, today)
-    source = pain.get("source") or PAIN_FROM_PLAN
-    status["pain_cap"] = {
-        "source": source,
-        **{key: pain[key] for key in _PAIN_KEYS},
-        "threshold": PAIN_CAP_THRESHOLD,
-        "capped": code != before,
-        "recommendation_uncapped": before,
-        "advice_en": PAIN_CAP_ADVICE.get(source, PAIN_CAP_ADVICE_EN),
-    }
 
 
 def _daily_plan_lookup(
@@ -2321,6 +2533,30 @@ def plan_planned(
     return out
 
 
+class PlanFacts(NamedTuple):
+    """What add_plan hands the cap stage (apply_caps): the logged pain (plan feedback and feedback by date,
+    merged), today's planned workouts as the recommendation read them (None: the calendar's), whether the plan's
+    own hard or long session is still to do today, and that session's workout_key (the A8 pointer)."""
+
+    pain: Optional[Dict[str, Any]]
+    planned: Optional[List[Dict[str, Any]]]
+    hard_left: bool
+    swap_key: Optional[str]
+
+
+def plan_swap_key(
+    sessions: Sequence[Mapping[str, Any]], first_roles: Collection[str], done: Collection[str]
+) -> Optional[str]:
+    """The workout_key of the plan's first quality session or long run of the day not yet done or partly done
+    (hard_or_long as the plan marks it, or a role plan_tracking.FIRST_ROLES names), else None."""
+    for s in sessions:
+        key = s.get("workout_key")
+        hard = bool(s.get("hard_or_long")) or s.get("role") in first_roles
+        if hard and key and s.get("link_status") not in done:
+            return str(key)
+    return None
+
+
 async def add_plan(
     status: Dict[str, Any],
     day: dt.date,
@@ -2329,11 +2565,13 @@ async def add_plan(
     entries: Optional[List[Dict[str, Any]]],
     today_entries: Optional[List[Dict[str, Any]]],
     now: Optional[dt.datetime] = None,
-) -> None:
-    """Add "plan" and today[i].plan to a full daily status when the plan switch is on (see above)."""
+) -> Optional[PlanFacts]:
+    """Add "plan" and today[i].plan to a full daily status when the plan switch is on (see above); the pain and
+    the plan's hard session go back to the cap stage (rules v5: apply_caps, run once in finish_status). None
+    when there is no plan section."""
     module, store = plan_tracking_store()
     if store is None:
-        return
+        return None
     ids = [sc.path_int_id(e.get("workoutId")) for e in today_entries or []]
     wanted = [i for i in ids if i is not None]
     today = sc.local_now(zone, now).date()
@@ -2341,7 +2579,7 @@ async def add_plan(
         lambda: _daily_plan_lookup(module, store, day, zone, payloads, entries, wanted, today), PLAN_TIMEOUT_S
     )
     if found is None:
-        return
+        return None
     session, ours, sessions, pain, context = found
     status["plan"] = session
     if session is not None and context is not None:
@@ -2353,6 +2591,7 @@ async def add_plan(
     today_list = status.get("today")
     done = tuple(getattr(module, "DONE", ())) + tuple(getattr(module, "PARTIAL", ()))
     extra = plan_planned(sessions, ours, ids, done)
+    planned: Optional[List[Dict[str, Any]]] = None
     if extra and today_list is not None:
         # rules v2 (9a): the plan's sessions not on the calendar are today's planned workouts too, so a plan
         # without plan writes gets the advice for its hard day (before: no_planned_workout on an empty calendar)
@@ -2361,10 +2600,87 @@ async def add_plan(
         status["recommendation"] = code
         status["recommendation_en"] = recommendation_en(code, planned)
         status["recommendation_plan"] = [str(x["plan"]) for x in extra]
-    if pain is not None:
-        # rules v3 and v4: the pain cap reads the same planned workouts as the recommendation (calendar +
-        # plan_planned), whichever source the pain has
-        apply_pain_cap(status, pain, list(today_list) + extra if extra and today_list is not None else None)
+    # rules v3 to v5: the caps read the same planned workouts as the recommendation (calendar + plan_planned)
+    swap = plan_swap_key(sessions, frozenset(getattr(module, "FIRST_ROLES", ())), done)
+    return PlanFacts(pain, planned, swap is not None, swap)
+
+
+# --- the morning check-in (CHECKIN=on) and the cap stage -------------------------------------------------------
+#
+# Rules v5 (1.3.0). ext/checkin.py (the check-in lane) stores the athlete's morning check-in. The adapter below is
+# the only place that knows it: checkin_reader() imports it lazily and gives its reader while the switch is on;
+# a missing module, the switch off or any failure there is "no check-in" (no "checkin" key, no check-in caps).
+# The reader runs in a daemon thread under PLAN_TIMEOUT_S, beside the plan lookup; a failure or a timeout is one
+# fixed log line and the report without the check-in.
+
+# (account hint, report date) -> the stored record of that date or None. The hint is the Garmin profile id of
+# the day's answers (None when they carry none, as in key mode): checkin.py binds the account itself.
+CheckinReader = Callable[[Optional[str], dt.date], Any]
+
+
+def checkin_reader() -> Optional[CheckinReader]:
+    """checkin.checkin_for while the check-in switch is on (checkin.enabled()), else None. No database access."""
+    try:
+        module = importlib.import_module("checkin")
+    except ImportError:
+        return None
+    try:
+        reader = cast(CheckinReader, module.checkin_for)
+        on = bool(module.enabled())
+    except Exception as exc:  # noqa: BLE001 - no check-in, never a failed report
+        sc.log_soft_failure(log, "checkin: the check-in reader is not available", exc)
+        return None
+    return reader if on else None
+
+
+def _read_checkin(reader: CheckinReader, account: Optional[str], day: dt.date) -> Tuple[Optional[Dict[str, Any]]]:
+    """The reader's record for day as checkin_out() keeps it, in a 1-tuple (plan_call's None means it failed). A
+    record that names another date is no record: a check-in caps its own date only."""
+    value = reader(account, day)
+    when = value.get("date", value.get("day")) if isinstance(value, Mapping) else None
+    if when is not None and str(when) != day.isoformat():
+        return (None,)
+    return (checkin_out(value),)
+
+
+async def checkin_lookup(day: dt.date, payloads: Mapping[str, Any]) -> Tuple[bool, Optional[Dict[str, Any]]]:
+    """(whether the answer shows "checkin", the record or None). (False, None) with the switch off, on a failure
+    and on a timeout."""
+    reader = checkin_reader()
+    if reader is None:
+        return False, None
+    account = profile_id(payloads)
+    found = await plan_call(lambda: _read_checkin(reader, account, day), PLAN_TIMEOUT_S, what="checkin")
+    return (False, None) if found is None else (True, found[0])
+
+
+async def _no_plan() -> Optional[PlanFacts]:
+    return None
+
+
+async def finish_status(
+    status: Dict[str, Any],
+    day: dt.date,
+    zone: ZoneInfo,
+    payloads: Dict[str, Any],
+    entries: Optional[List[Dict[str, Any]]],
+    today_entries: Optional[List[Dict[str, Any]]],
+    now: dt.datetime,
+    key_mode: bool,
+) -> None:
+    """The last steps of a full status (rules v5): the plan section (full mode only, add_plan) and the check-in
+    (both modes, checkin_lookup) side by side, then the one cap stage (apply_caps)."""
+    plan = _no_plan() if key_mode else add_plan(status, day, zone, payloads, entries, today_entries, now)
+    facts, (shown, record) = await asyncio.gather(plan, checkin_lookup(day, payloads))
+    if shown:
+        status["checkin"] = record
+    if facts is None:
+        apply_caps(status, checkin=record)
+    else:
+        apply_caps(status, facts.pain, record, facts.planned, facts.hard_left, facts.swap_key)
+    context = status.get("plan_context")
+    if isinstance(context, dict) and "pain_cap" in status:  # the check-in's pain counts too
+        context["pain_cap"] = True
 
 
 # --- text ---------------------------------------------------------------------
@@ -2534,6 +2850,11 @@ def _pain_txt(pain: Dict[str, Any], short: bool = False) -> str:
         parts.append("sharp")
     if short:
         return f"{', '.join(parts)}: no hard session today; see a physiotherapist or doctor if it persists"
+    if pain.get("source") == PAIN_FROM_CHECKIN:  # rules v5: the morning check-in's pain
+        return (
+            f"{', '.join(parts)}, in the check-in: no hard session today; "
+            "if it persists or is sharp, see a physiotherapist or doctor"
+        )
     if pain.get("source") == PAIN_BY_DATE:  # rules v4: no session to name
         return (
             f"{', '.join(parts)}, logged for {pain.get('date')}: no hard session today; "
@@ -2545,6 +2866,42 @@ def _pain_txt(pain: Dict[str, Any], short: bool = False) -> str:
         f"{', '.join(parts)} after the {role}{sport} planned for {pain.get('date')}: no hard session today; "
         "if it persists or is sharp, see a physiotherapist or doctor"
     )
+
+
+_SYMPTOMS_EN = {
+    SYMPTOMS_NONE: "no cold symptoms",
+    SYMPTOMS_ABOVE: "nose and throat",
+    SYMPTOMS_BELOW: "chest, fever or aches",
+}
+_CAP_EN = {CAP_REST: "rest today", CAP_NO_HARD: "easy only today", CAP_SHORTEN: "shorten the session"}
+
+
+def _checkin_txt(status: Mapping[str, Any]) -> Optional[str]:
+    """The "Check-in" line (rules v5): the fields answered, then the strongest cap the check-in's symptoms or feel
+    set ("Check-in: feel 2, legs heavy, nose and throat; easy only today"). Its pain shows here only when the
+    "Pain" line does not show it. None without a stored check-in."""
+    record = status.get("checkin")
+    if not isinstance(record, Mapping):
+        return None
+    parts = []
+    if record.get("feel") is not None:
+        parts.append(f"feel {record['feel']}")
+    if record.get("legs"):
+        parts.append(f"legs {record['legs']}")
+    if record.get("symptoms") in _SYMPTOMS_EN:
+        parts.append(_SYMPTOMS_EN[record["symptoms"]])
+    pain_cap = status.get("pain_cap")
+    pain_shown = isinstance(pain_cap, Mapping) and pain_cap.get("source") == PAIN_FROM_CHECKIN
+    if record.get("pain") is not None and not pain_shown:
+        parts.append("no pain" if record["pain"] == 0 else f"pain {record['pain']}")
+    text = "Check-in: " + (", ".join(parts) if parts else "nothing answered")
+    kinds = {
+        c.get("cap")
+        for c in status.get("caps") or []
+        if isinstance(c, Mapping) and c.get("source") in (CAP_SOURCE_SYMPTOMS, CAP_SOURCE_FEEL)
+    }
+    strongest = next((kind for kind in CAP_KINDS if kind in kinds), None)
+    return text + (f"; {_CAP_EN[strongest]}" if strongest else "")
 
 
 def _daily_lines(status: Dict[str, Any], f: _Fmt, compact: int) -> Tuple[str, List[Tuple[str, str]]]:
@@ -2608,6 +2965,9 @@ def _daily_lines(status: Dict[str, Any], f: _Fmt, compact: int) -> Tuple[str, Li
             lines.append(("done", f.esc("Done today: " + shown + (f"; {extra} more" if extra > 0 else ""))))
     rec_text = status.get("recommendation_en") or RECOMMENDATION_EN.get(status.get("recommendation"), NO_VALUE)
     lines.append(("recommendation", f"Recommendation: {f.bold(rec_text)}"))
+    checkin = _checkin_txt(status)
+    if checkin:
+        lines.append(("checkin", f.esc(checkin)))
     pain = status.get("pain_cap")
     if isinstance(pain, dict):
         lines.append(("pain", f.esc(_pain_txt(pain, short=compact >= 1))))
@@ -2660,7 +3020,7 @@ def render_text(status: Dict[str, Any], fmt: str = "markdown") -> str:
     # Rare with Garmin data (compact 2 has no names, at most two workouts per
     # line and the short pain line; a red day with most flags, a two-session
     # plan day and a pain cap gets here); kept so the limit holds whatever the
-    # input. The pain and recommendation lines are never dropped.
+    # input. The pain, check-in and recommendation lines are never dropped.
     for key in ("yesterday", "done", "tomorrow", "today", "plan"):
         pairs = [(k, line) for k, line in pairs if k != key]
         text = f.join(title, [line for _, line in pairs]) + end
@@ -2697,15 +3057,15 @@ def register_tools(app: Any, get_client: Callable[[], Any], key_mode: bool = Fal
         (rules_version; thresholds are in the result). Report them as given:
         do not recompute, re-threshold or change them, and add no numbers
         that are not in the result. HRV and resting HR are compared with the
-        athlete's own 7-day averages. null means Garmin has no value yet (the
-        field is listed in "missing"): say so instead of guessing. The
-        recommendation is advice, not a decision. "pain_cap" (plan tracking
-        only) means the athlete logged pain of 4 or more, or sharp pain, for
-        yesterday or today ("source": a plan session, or logged by date):
-        say so, say whether it capped the recommendation ("capped") and pass
-        on its advice_en. "in_range" lists the rules checked that found
-        nothing; "plan_context" (plan tracking only) gives the plan's week,
-        phase, races ahead and last pain.
+        athlete's own 7-day averages. null means Garmin has no value yet
+        (listed in "missing"): say so, never guess. The recommendation is
+        advice, not a decision. "level_reason" says why the level is what it
+        is. "caps": what capped the recommendation (the athlete's check-in or
+        logged pain): pass on each advice_en; "pain_cap" names the pain.
+        "checkin": the athlete's morning check-in; null: none stored, so you
+        may offer one, never fill one in. "plan_swap": offer plan_review_week's
+        swap; change nothing. "in_range" lists the rules that found nothing;
+        "plan_context" gives the plan's week, phase and races.
 
         Red flags: if the athlete tells you in this chat of chest pain or
         pressure, fainting or near-fainting, palpitations, fever, shortness of
@@ -2717,12 +3077,11 @@ def register_tools(app: Any, get_client: Callable[[], Any], key_mode: bool = Fal
 
         Args:
             date: YYYY-MM-DD; empty means today in the server's time zone.
-            include_sources: Add per-source payload key paths (automation and
-                debugging only).
+            include_sources: Add per-source payload key paths (debugging only).
             probe: Only check whether last night's sleep and Training
                 Readiness have synced (automation only).
-            text_format: "markdown" adds a ready-made English summary in
-                "text"; empty adds none.
+            text_format: "markdown" adds an English summary in "text"; empty
+                adds none.
         """
         # Only a bad argument and a failed first call answer as text here. Anything else is a bug: it
         # propagates to launch.py's tool-error wrapper, which logs the traceback under a ref and gives the
