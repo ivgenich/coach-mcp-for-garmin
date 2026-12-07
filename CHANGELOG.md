@@ -8,6 +8,10 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+- `scripts/deploy.sh --worker` and `--scheduler` take the service names from `DEPLOY_WORKER_SERVICE` and
+  `DEPLOY_SCHEDULER_SERVICE` (default `worker` and `scheduler`), as `DEPLOY_SERVICE` names the app, and
+  the script refuses a service name with a control character or a leading `-` before it calls Railway.
+
 ## [1.2.8] - 2026-12-07
 
 A docs release: the README's first screen. The server is the same as 1.2.7's; there is nothing to do but

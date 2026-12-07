@@ -51,8 +51,19 @@ the app, with the same checks: a release only unless you add `--not-a-release`, 
 the deploy record ([What deploy.sh deploys](deploy-railway.md#what-deploysh-deploys)). It
 changes no variable and no setting of these services: you set those in the dashboard (below).
 The worker's upload waits until Railway reports it live; the scheduler's returns once the build
-is queued (it is a cron service): watch its build in the dashboard. The services must be named
-`worker` and `scheduler`.
+is queued (it is a cron service): watch its build in the dashboard. By default the services are
+named `worker` and `scheduler`. For other names, put `DEPLOY_WORKER_SERVICE=<name>` in front of
+`--worker` and `DEPLOY_SCHEDULER_SERVICE=<name>` in front of `--scheduler`, on every run:
+
+```bash
+DEPLOY_WORKER_SERVICE=coach-mcp-worker ./scripts/deploy.sh --worker
+DEPLOY_SCHEDULER_SERVICE=coach-mcp-scheduler ./scripts/deploy.sh --scheduler
+```
+
+The deploy record and the pre-race freeze know each service by that name. The script stops,
+with nothing changed, when the project has no service of that name, when the name has a tab or
+another control character, starts with `-`, starts or ends with a space, is longer than 100
+characters, or is the app's name.
 
 By hand, without deploy.sh, the same upload is the command below. No check covers it: not the
 release check, not the pre-race freeze, and nothing is recorded.
@@ -72,8 +83,9 @@ For the scheduler, use `--detach --service scheduler` in place of `--ci --servic
    `DATABASE_URL` = `${{Postgres.DATABASE_URL}}` (a reference variable: pick it from the
    list). With `GARMIN_AUTH=full` also add `HISTORY_TOKEN_KEY` (below). Then run
    `./scripts/deploy.sh`, which builds the app again with `HISTORY=1`.
-3. **Worker.** In the project: New, Empty Service, and name it `worker`. Create it in the
-   dashboard, not with `railway add`, which would link your folder to the new service (then
+3. **Worker.** In the project: New, Empty Service, and name it `worker` (another name needs
+   `DEPLOY_WORKER_SERVICE`, above). Create it in the dashboard, not with `railway add`, which
+   would link your folder to the new service (then
    `railway service link coach-mcp-for-garmin` links it back). Before the first deploy, in
    Variables, use "Shared variables" or copy from the app: `GARMIN_AUTH`, `REPORT_TZ`,
    `HISTORY=1`, `HISTORY_SEARCH=on`, `DATABASE_URL` = `${{Postgres.DATABASE_URL}}`, then add
@@ -86,8 +98,8 @@ For the scheduler, use `--detach --service scheduler` in place of `--ci --servic
      embedding work: Garmin calls share one bucket whatever the number of workers.
    - In Settings, Networking: no domain. No volume. Replicas: 1 is enough.
    - Then deploy it from your clone: `./scripts/deploy.sh --worker`.
-4. **Scheduler.** New, Empty Service again, named `scheduler`. Its variables: `REPORT_TZ`,
-   `HISTORY=1`, `HISTORY_SEARCH=on`, `DATABASE_URL` = `${{Postgres.DATABASE_URL}}` and
+4. **Scheduler.** New, Empty Service again, named `scheduler` (or another name with
+   `DEPLOY_SCHEDULER_SERVICE`). Its variables: `REPORT_TZ`, `HISTORY=1`, `HISTORY_SEARCH=on`, `DATABASE_URL` = `${{Postgres.DATABASE_URL}}` and
    `ROLE=enqueue`. No `GARMIN_AUTH`, Garmin key or token key: it never calls Garmin. In
    Settings, Cron Schedule: for example `15 9 * * *` (09:15 UTC daily). Deploy it from your
    clone with `./scripts/deploy.sh --scheduler`, then watch its build in the dashboard.
