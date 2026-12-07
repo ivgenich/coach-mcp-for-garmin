@@ -711,6 +711,21 @@ asks for no approval and its token cannot write a package). The dry run never pu
 show that the release's push is allowed: only a release run does. GitHub offers that button only once
 the workflow file is on the default branch.
 
+**A change to how the images are published.** A change to `release-image.yml` or `build-image.yml`
+that touches a `permissions:` block, a `secrets:` block, the registry login or a push step is tested
+only by a release run: CI and the dry run never push, and the tests in
+`scripts/tests/test_release_image.py` check what the file says, not what GitHub does with it. 1.2.5 lost
+its images to such a change (`build-image.yml`'s read-only token, see the 1.2.6 entry in CHANGELOG.md).
+For such a change:
+
+1. Name in its pull request or commit the GitHub documentation that says the new setup works, quoted, for
+   a reusable workflow's token in particular. A reason that is not in GitHub's docs is a guess.
+2. Release it alone: a patch release with that change and nothing else, before a release with server
+   changes, so a refused push costs one patch number and no feature release waits on it.
+
+A tag such as `v1.2.7-rc1` cannot rehearse it: the workflow starts on it, but its check job wants
+`vX.Y.Z` equal to `ext/version.py` and stops before anything is built or pushed.
+
 ### The MCP Registry entry
 
 `server.json` describes the server for the [MCP Registry](https://registry.modelcontextprotocol.io):

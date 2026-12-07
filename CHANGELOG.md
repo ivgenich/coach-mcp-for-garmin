@@ -8,6 +8,12 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+### Changed
+
+- docs/maintenance.md, "Releasing the images": a change to how the images are published (a
+  `permissions:` or `secrets:` block, the registry login, a push step) is tested only by a release run, so
+  it ships alone in a patch release, with the GitHub documentation it relies on named.
+
 ## [1.2.6] - 2026-12-07
 
 1.2.5 with its image release fixed: 1.2.5's images were never published, so 1.2.6 is the first release
