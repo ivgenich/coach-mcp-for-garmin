@@ -1331,15 +1331,34 @@ def evaluate_rules(
     return flags, missing
 
 
-def level_of(flags: List[Dict[str, str]], recovery: Dict[str, Any]) -> str:
-    if any(f.get("level") == "red" for f in flags):
-        return "red"
+def _flag_ids(flags: Sequence[Mapping[str, Any]], level: str) -> List[str]:
+    """The ids of the flags of one level, in FLAG_LEVELS order (an unknown id last, as given)."""
+    order = list(FLAG_LEVELS)
+    ids = [str(f["id"]) for f in flags if f.get("level") == level and isinstance(f.get("id"), str)]
+    return sorted(ids, key=lambda i: order.index(i) if i in order else len(order))
+
+
+def level_and_reason(flags: Sequence[Mapping[str, Any]], recovery: Mapping[str, Any]) -> Tuple[str, Dict[str, Any]]:
+    """The day's level and why (1.3.0, "level_reason"): {code, flags}, flags the ids the deciding branch counted.
+
+    One function holds the branches, so level_of and level_reason never drift: any red flag -> red (red_flag);
+    otherwise sleep and readiness both missing -> incomplete (no_sleep_or_readiness); otherwise 3 or more yellow
+    flags -> red (three_yellow_flags), 1-2 -> yellow (yellow_flags), none -> green (no_flags)."""
+    reds = [f for f in flags if f.get("level") == "red"]
+    if reds:
+        return "red", {"code": "red_flag", "flags": _flag_ids(flags, "red")}
     if recovery.get("sleep_hours") is None and recovery.get("readiness") is None:
-        return "incomplete"
+        return "incomplete", {"code": "no_sleep_or_readiness", "flags": []}
     yellows = sum(1 for f in flags if f.get("level") == "yellow")
     if yellows >= 3:
-        return "red"
-    return "yellow" if yellows else "green"
+        return "red", {"code": "three_yellow_flags", "flags": _flag_ids(flags, "yellow")}
+    if yellows:
+        return "yellow", {"code": "yellow_flags", "flags": _flag_ids(flags, "yellow")}
+    return "green", {"code": "no_flags", "flags": []}
+
+
+def level_of(flags: Sequence[Mapping[str, Any]], recovery: Mapping[str, Any]) -> str:
+    return level_and_reason(flags, recovery)[0]
 
 
 def recommend(level: str, flags: List[Dict[str, str]], today: Optional[List[Dict[str, Any]]]) -> str:
@@ -1478,7 +1497,7 @@ def daily_status_from(
     in_range: List[str] = []
     flags, rule_missing = evaluate_rules(recovery, load_out, today, trend, thresholds, in_range)
     in_range.sort(key=list(FLAG_LEVELS).index)
-    level = level_of(flags, recovery)
+    level, level_reason = level_and_reason(flags, recovery)
     code = recommend(level, flags, today)
 
     status: Dict[str, Any] = {
@@ -1490,6 +1509,8 @@ def daily_status_from(
         "tz": zone.key,
         "level": level,
         "level_en": LEVEL_EN[level],
+        # 1.3.0: which branch of the level rule decided, and the flags it counted; never read by the rules.
+        "level_reason": level_reason,
         "recommendation": code,
         "recommendation_en": recommendation_en(code, today),
         "recovery": recovery,

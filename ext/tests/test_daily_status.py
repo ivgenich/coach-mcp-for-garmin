@@ -1535,6 +1535,7 @@ class EndToEnd(unittest.TestCase):
                 "tz",
                 "level",
                 "level_en",
+                "level_reason",
                 "recommendation",
                 "recommendation_en",
                 "recovery",
@@ -2583,6 +2584,7 @@ DAILY_KEYS = frozenset(
         "tz",
         "level",
         "level_en",
+        "level_reason",
         "recommendation",
         "recommendation_en",
         "recovery",
@@ -3722,6 +3724,47 @@ class PlanSection(unittest.TestCase):
         with self.assertLogs(ds.log, "WARNING"):
             self.assertIsNone(run(main()))
         join_plan_threads(gate)  # the thread now finds the loop closed and ends quietly
+
+
+# --- level_reason (1.3.0) ----------------------------------------------------------------------------------------
+
+
+class LevelReason(unittest.TestCase):
+    def test_each_branch(self):
+        rec, empty = recovery(), recovery(sleep_hours=None, readiness=None)
+        cases = [
+            # flags (as given), recovery -> (level, code, flags)
+            ([], rec, ("green", "no_flags", [])),
+            (["short_sleep"], rec, ("yellow", "yellow_flags", ["short_sleep"])),
+            (["recovery_incomplete", "low_hrv"], rec, ("yellow", "yellow_flags", ["low_hrv", "recovery_incomplete"])),
+            (
+                ["low_readiness", "short_sleep", "low_hrv"],
+                rec,
+                ("red", "three_yellow_flags", ["low_hrv", "short_sleep", "low_readiness"]),
+            ),
+            (["load_spike", "short_sleep", "sleep_debt"], rec, ("red", "red_flag", ["sleep_debt", "load_spike"])),
+            ([], empty, ("incomplete", "no_sleep_or_readiness", [])),
+            (["high_rhr"], empty, ("incomplete", "no_sleep_or_readiness", [])),
+            # a red flag wins over missing data
+            (["hrv_low_trend", "high_rhr"], empty, ("red", "red_flag", ["hrv_low_trend"])),
+        ]
+        for ids, r, (level, code, counted) in cases:
+            with self.subTest(ids=ids, recovery=r is rec):
+                flags = [flag(i) for i in ids]
+                self.assertEqual(ds.level_and_reason(flags, r), (level, {"code": code, "flags": counted}))
+                self.assertEqual(ds.level_of(flags, r), level)
+
+    def test_in_the_answer(self):
+        out = build()
+        self.assertEqual(list(out)[7:10], ["level_en", "level_reason", "recommendation"])
+        self.assertEqual(out["level_reason"], {"code": "no_flags", "flags": []})
+        # a hard session today with 8.5 h of recovery left: one yellow flag
+        data = default_data()
+        data["schedule"]["data"]["workoutScheduleSummariesScalar"][1]["scheduleDate"] = DAY
+        out = build(FakeClient(data))
+        self.assertEqual(out["level"], "yellow")
+        self.assertEqual(out["level_reason"], {"code": "yellow_flags", "flags": ["recovery_incomplete"]})
+        self.assertNotIn("level_reason", build(probe=True))
 
 
 if __name__ == "__main__":

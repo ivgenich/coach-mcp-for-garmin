@@ -8,6 +8,8 @@ The tool returns JSON with:
 
 - `level`: `green`, `yellow`, `red`, or `incomplete` when neither sleep nor Training
   Readiness has synced yet; `recommendation` for today's planned workout.
+- `level_reason` (1.3.0): which branch of the level rule decided, and the flags it counted, so
+  an answer can explain the level without working it out again. See [level_reason](#level_reason).
 - `recovery`: sleep (duration, score, stages), HRV beside its 7-day average and Garmin's
   status, resting HR beside its 7-day average, Training Readiness, recovery time, Body
   Battery, stress, SpO2, respiration.
@@ -269,6 +271,23 @@ thresholds, the table and the cap's own rule are those of version 3.
   no plan store, so nothing is read (`log_feedback` is served only with plan tracking on). Key mode and
   the probe have no pain cap. The lookup adds one read of the database, inside the same 3-second limit;
   when it fails, the plan feedback's cap still applies.
+
+### level_reason
+
+New in 1.3.0, on the full status (not the probe): `{"code": ..., "flags": [...]}`, from the same
+function as the level, so the two never differ. It is an answer field only and changes no rule.
+
+| `code` | Level | When | `flags` |
+|---|---|---|---|
+| `red_flag` | red | any red flag | the red flags' ids |
+| `no_sleep_or_readiness` | incomplete | no red flag, and sleep and readiness both missing | `[]` |
+| `three_yellow_flags` | red | 3 or more yellow flags | the yellow flags' ids |
+| `yellow_flags` | yellow | 1 or 2 yellow flags | the yellow flags' ids |
+| `no_flags` | green | no flag fired | `[]` |
+
+A red flag wins over missing data, and missing data wins over yellow flags, as in the level rule. The
+ids are in the order of the flag table above. `no_flags` with a short `in_range` means few rules could
+run; `missing` says which values were absent.
 
 ## Calibration
 
