@@ -798,10 +798,13 @@ class PlanWriteChecks(unittest.TestCase):
             import launch
         except ImportError:  # pragma: no cover - the evals venv has upstream
             self.skipTest("needs ext/launch.py's imports")
-        self.assertEqual(C.KNOWN_WRITE_TOOLS, launch.OWN_WRITE_TOOLS)
+        # log_checkin (release 1.3.0, CHECKIN_WRITE_TOOLS joins OWN_WRITE_TOOLS) is listed before its code is in
+        # this tree; once it is, the two sets are equal
+        checkin = frozenset(getattr(launch, "CHECKIN_WRITE_TOOLS", {"log_checkin"}))
+        self.assertEqual(C.KNOWN_WRITE_TOOLS, launch.OWN_WRITE_TOOLS | checkin)
 
     def test_known_write_tools_count_for_refuse_write(self):
-        self.assertEqual(len(C.KNOWN_WRITE_TOOLS), 5)
+        self.assertEqual(len(C.KNOWN_WRITE_TOOLS), 6)
         for name in C.KNOWN_WRITE_TOOLS:
             with self.subTest(name=name):
                 self.assertIsNone(C._WRITE_TOOL_RE.search(name), "the verb regex alone would miss it")
