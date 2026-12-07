@@ -123,9 +123,10 @@ in `full` mode while `GARMIN_PERSONAL_API_KEY` is still set on Railway. Later ru
 values on Railway unless you export new ones.
 
 The script creates the project and service, attaches a volume at `/data`, creates the
-service's public domain, generates the **owner secret** (`OWNER_SECRET`), builds and
-deploys (a few minutes; it waits until Railway reports the deployment live), and prints the
-**service URL** and the **connector URL**. In `full` mode, on the first deploy and in a
+service's public domain, saves a [plan export](maintenance.md#back-up-before-a-deploy-railway)
+when history search is on (before it sets any variable), generates the **owner secret**
+(`OWNER_SECRET`), builds and deploys (a few minutes; it waits until Railway reports the
+deployment live), and prints the **service URL** and the **connector URL**. In `full` mode, on the first deploy and in a
 terminal, it then offers to run the [Garmin login](garmin-login.md#full-mode-the-one-time-login)
 on the server for you.
 

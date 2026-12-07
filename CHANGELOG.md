@@ -18,7 +18,7 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - Fuzz testing: four targets (the Origin header check, the cleaning of Garmin text and JSON answers, the log
   redaction) run under atheris for 60 seconds each in CI's new `fuzz` job, and on their seeds and random
   inputs in every unit-test run (`ext/tests/fuzz/`, CONTRIBUTING.md "Fuzz targets"); OpenSSF Scorecard's
-  Fuzzing check now passes.
+  Fuzzing check now passes. docs/maintenance.md says what to do when the fuzz job fails on a release.
 - Evals: what to run when claude.ai's model changes, a fixed set of 9 cases at 3 trials (the red-flag cases
   at 10) with a $12 cap, or the Project setup alone for about $2.3, by hand only
   ([docs/evals.md](docs/evals.md#when-the-claude-model-changes)).
@@ -29,7 +29,7 @@ and so what a MAJOR, MINOR or PATCH release may change:
   champion only with 0 unsafe edits on the test and persona sets and +0.01 mean reward on the same data), a
   model registry, `lab/registry.json` (run 1 GRPO stays the champion; both run 2 models are rejected), and the
   dataset and the persona set's words rebuilt on plan rules v7, with a fingerprint the evals and the gate
-  check. No new training run.
+  check; the gate takes a report only when it scored its whole split (no `--limit`). No new training run.
 - Eval runs record what they ran: `config.json` holds a manifest (the git commit and whether the checkout had
   uncommitted changes, the harness version, the model ids, the server and rules versions, and hashes of the
   server instructions, the Project text, every tool description, the case files and the judge's prompt), each
@@ -58,7 +58,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
   sessions and links, feedback, weekly changes and feedback by date to one JSON file (mode 600, no token);
   `--import-plans FILE [--rebind-account]` adds back only the rows the database lacks; with several Garmin
   accounts in the file, `--rebind-account` moves only the old server's own account. With history search
-  on, `deploy.sh` saves an export on your computer before each upload (`DEPLOY_EXPORT=off` skips it)
+  on, `deploy.sh` saves an export on your computer before it sets any variable or uploads, and leaves no
+  half-written file on Ctrl-C (`DEPLOY_EXPORT=off` skips it)
   ([Back up before a deploy](docs/maintenance.md#back-up-before-a-deploy-railway)).
 - `log_feedback` takes a `date` (yesterday or today) for a session that is not the plan's own, such as a coach's
   TrainingPeaks workout: effort and pain are stored by day with no plan needed (migration 005, kept 392 days,

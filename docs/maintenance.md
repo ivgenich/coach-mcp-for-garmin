@@ -141,8 +141,10 @@ each session and the feedback by date. Two things need a copy before a deploy, a
   (`DEPLOY_EXPORT_DIR` picks another folder; never one inside the clone). The script prints the counts,
   never the content. If the export fails, a terminal asks whether to deploy anyway; without a terminal the
   script stops. `DEPLOY_EXPORT=off` skips it. It runs after the release check and the pre-race freeze, so
-  a deploy they stop exports nothing. The server you deploy over must have the export: the first
-  deploy of 1.2.5 over 1.2.4 has none, so answer yes once. That deploy only adds a table (migration 005)
+  a deploy they stop exports nothing, and before the script sets any service variable: the old server
+  answers it with its old secrets, and when it stops there no secret or token has changed. Ctrl-C during
+  the export leaves no part of the file behind. The server you deploy over must have the export: the
+  first deploy of 1.2.5 over 1.2.4 has none, so answer yes once. That deploy only adds a table (migration 005)
   and changes no plan or feedback row; for a copy of the database first, use the Postgres service's
   backups on Railway ([History worker](history-worker.md#set-it-up-on-railway) says where to turn them on).
 - **The Garmin login and the sign-ins** (on the `/data` volume, not in the database). Before a deploy that
@@ -661,6 +663,18 @@ that is the reminder):
    side by side; that job waits (at most 70 minutes) until a CI run on exactly the tagged commit has
    passed, and fails the release if every CI run on it ended without passing. The release workflow's
    own checks cover the version, the build and the smoke test, not the unit tests.
+
+   CI's `fuzz` job tries new random inputs on each run, so it can fail on one run of a commit and pass
+   on another. A fuzz failure in one CI run alone does not stop the release when the other run on the
+   same commit (the push to `main`, or the tag's) passed; look at its input all the same. When the
+   fuzz job failed in every CI run on the commit, this job fails and nothing is published. Either way,
+   download the failing input (`gh run download <CI run id> -n fuzz-failures`; a file
+   `<target>-crash-<sha1>` or `<target>-timeout-<sha1>`) and replay it from `ext/`:
+   `PYTHONPATH=tests/fuzz python3 -B -c 'import sys, fuzz_targets; fuzz_targets.TARGETS[sys.argv[1]](open(sys.argv[2], "rb").read())' <target> <file>`.
+   If it fails there, it is a bug: fix it as [CONTRIBUTING.md](../CONTRIBUTING.md#fuzz-targets) says
+   and release the fix as a new patch version (the tag stays). If it passes (a time-out on a slow
+   runner, say), run CI's failed jobs again (`gh run rerun <CI run id> --failed`); once CI passed, run
+   the release workflow's failed jobs again (`gh run rerun <release run id> --failed`).
 2. Then approve the waiting `owner approval` job (the `release` environment): GitHub asks only after
    CI passed. Until then no job that can write a package has started.
 3. When the run is green, copy the two `pinned:` lines from the run's summary (version and
