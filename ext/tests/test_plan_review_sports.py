@@ -257,6 +257,25 @@ class SportReview(unittest.TestCase):
         self.assertTrue(pr.quality_today(self.body, self.today))
         self.assertFalse(pr.quality_today(self.body, self.today + dt.timedelta(days=1)))
 
+    def test_a8_on_a_no_hard_cap_eases_a_quality_session_but_no_long_one(self):
+        # review rules v2: a rest or no_hard cap eases today's quality ride or swim; the long session swap is the
+        # long run's only (owner's decision Q4)
+        self.today = NEXT + dt.timedelta(days=2)
+        self.assertEqual(self.kinds(health=pr.Health(today_caps=("shorten",))), [])
+        c = self.change("A8", health=pr.Health(today_level="green", today_caps=("no_hard",)))
+        self.assertEqual(c["evidence"], {"metric": "daily_cap", "value": "no_hard", "threshold": "no_hard"})
+        self.assertEqual(c["edits"], [{"op": "easy_day", "sport": self.SPORT, "date": self.today.isoformat()}])
+        long_day = next(
+            dt.date.fromisoformat(s["date"])
+            for w in self.body["weeks"]
+            for s in w["sessions"]
+            if s["role"] == "long" and s["date"] >= NEXT.isoformat()
+        )
+        self.today = long_day
+        self.assertEqual(self.kinds(health=pr.Health(today_caps=("rest",))), [])
+        self.assertTrue(pr.a8_today(self.body, NEXT + dt.timedelta(days=2)))
+        self.assertFalse(pr.a8_today(self.body, long_day))  # no long run in a ride or swim plan
+
     def test_change_ids_name_the_sport(self):
         self.links[self.key(1, 3)] = "missed"
         a = self.change("A1")

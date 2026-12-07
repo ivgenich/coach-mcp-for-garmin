@@ -459,6 +459,8 @@ def review_case(draw: Any) -> Tuple[Dict[str, Any], dt.date, dt.date, Any, Any, 
         short_nights=draw(st.one_of(st.none(), st.integers(0, 7))),
         acwr=draw(st.one_of(st.none(), st.floats(0.5, 2.0))),
         today_level=draw(st.sampled_from((None, "green", "yellow", "red"))),
+        # review rules v2: daily_status' caps (rest and no_hard trigger A8, shorten never does)
+        today_caps=tuple(c for c in ("rest", "no_hard", "shorten") if draw(st.booleans())),
     )
     return body, week, today, links, linked, runs, fb, health
 
@@ -481,8 +483,10 @@ class ReviewProperties(unittest.TestCase):
             for e in c["edits"]:
                 if "week_start" in e:
                     self.assertEqual(e["week_start"], nxt.isoformat())
-                if e["op"] == "easy_day":
+                if e["op"] in ("easy_day", "easy_long_day"):
                     self.assertEqual(e["date"], today.isoformat())
+            if c["rule"] == "A8" and not (health.today_level == "red" and c["edits"][0]["op"] == "easy_day"):
+                self.assertIsNotNone(pr.a8_cap(health))
         pains = [
             f
             for k, f in fb.items()

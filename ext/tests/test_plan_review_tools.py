@@ -154,7 +154,7 @@ class Flow(unittest.TestCase):
     def test_review_proposes_and_nothing_changes_until_approved(self):
         writes_before = len(self.garmin.writes())
         out = self.review(week_start="2027-11-29")
-        self.assertEqual((out["kind"], out["rules_version"], out["week_start"]), ("plan_review", 1, "2027-11-29"))
+        self.assertEqual((out["kind"], out["rules_version"], out["week_start"]), ("plan_review", 2, "2027-11-29"))
         rules = {c["rule"] for c in out["changes"]}
         self.assertIn("A4", rules)  # easy RPE 6 two weeks running
         self.assertEqual(out["metrics"]["completion_pct"], 0.0)
@@ -537,6 +537,93 @@ class RedDay(Flow):
         q = next(s for w in body["weeks"] for s in w["sessions"] if s["key"] == "20271214-run")
         self.assertEqual(q["role"], "easy")
 
+    def _sessions(self):
+        body = self.store.get_plan(self.store.account_fp("123456"), self.pid)["version_row"]["body"]
+        return [s for w in body["weeks"] for s in w["sessions"]]
+
+    def _quiet_feedback(self):
+        for r in self.store.feedback(self.pid):  # no other rule fires
+            self.store.save_feedback(self.pid, r["workout_key"], 3, 0, "none", False)
+
+    def test_a_no_hard_cap_eases_todays_quality_session(self):
+        # review rules v2: the daily reader's caps (daily rules v5) trigger A8 on a day that is not red
+        self._quiet_feedback()
+        self.today = dt.date(2027, 12, 14)
+        self.clock.advance(days=8)
+        asked = []
+
+        async def reader(client, day):
+            asked.append(day)
+            return "green", ("no_hard",)
+
+        self.review_svc._daily_level = reader
+        out = self.review(week_start="2027-11-29")
+        self.assertEqual(asked, [self.today])
+        self.assertEqual([c["rule"] for c in out["changes"]], ["A8"])
+        c = out["changes"][0]
+        self.assertEqual(c["evidence"], {"metric": "daily_cap", "value": "no_hard", "threshold": "no_hard"})
+        self.assertEqual((out["metrics"]["today_level"], out["metrics"]["today_caps"]), ("green", ["no_hard"]))
+        self.assertEqual(out["apply"]["dates"], ["2027-12-14"])
+
+    def test_a_shorten_cap_or_none_changes_nothing(self):
+        self._quiet_feedback()
+        self.today = dt.date(2027, 12, 14)
+        self.clock.advance(days=8)
+        for answer in (("yellow", ("shorten",)), ("green", ()), (None, ()), "yellow", None):
+            with self.subTest(answer=answer):
+                self.level = answer
+                out = self.review(week_start="2027-11-29")
+                self.assertEqual(out["changes"], [])
+
+    def test_the_daily_status_is_read_only_on_a_quality_or_long_run_day(self):
+        self._quiet_feedback()
+        self.today = min(
+            dt.date.fromisoformat(s["date"])
+            for s in self._sessions()
+            if s["role"] == "easy" and s["date"] >= "2027-12-13"
+        )
+        self.clock.advance(days=(self.today - REVIEW).days + 2)
+        asked = []
+
+        async def reader(client, day):
+            asked.append(day)
+            return "red", ("rest",)
+
+        self.review_svc._daily_level = reader
+        out = self.review(week_start="2027-11-29")
+        self.assertEqual((asked, out["changes"]), ([], []))
+        self.assertEqual((out["metrics"]["today_level"], out["metrics"]["today_caps"]), (None, []))
+
+    def test_a_rest_cap_on_the_long_run_day_proposes_an_easy_run_and_applies_it(self):
+        # owner's decision Q4 (1.3.0): on a rest or no_hard day the long run is swapped too, only on approval
+        self._quiet_feedback()
+        long = min(
+            (s for s in self._sessions() if s["role"] == "long" and s["date"] >= "2027-12-06"), key=lambda s: s["date"]
+        )
+        long_key = long["key"]
+        self.today = dt.date.fromisoformat(long["date"])
+        self.clock.advance(days=(self.today - REVIEW).days + 2)
+        self.level = "red"  # a red level alone never swaps a long run
+        self.assertEqual([c for c in self.review(week_start="2027-11-29")["changes"] if c["rule"] == "A8"], [])
+        self.level = ("yellow", ("rest",))
+        out = self.review(week_start="2027-11-29")
+        a8 = [c for c in out["changes"] if c["rule"] == "A8"]
+        self.assertEqual([c["kind"] for c in a8], ["easy_today"])
+        c = a8[0]
+        self.assertEqual((c["from"]["role"], c["to"]["role"]), ("long", "easy"))
+        self.assertEqual(c["evidence"], {"metric": "daily_cap", "value": "rest", "threshold": "no_hard"})
+        fp = self.store.account_fp("123456")
+        self.assertEqual(self.store.get_plan(fp, self.pid)["current_version"], 1)  # only proposed
+        # the review's apply token covers every proposed change; approve the A8 swap alone through plan_preview
+        accepted = json.loads(run(self.plans.preview(plan_id=self.pid, accept_changes=c["change_id"])))
+        self.assertEqual(accepted["changes"]["applied"], [c["change_id"]], accepted["changes"])
+        self.assertEqual(self.store.get_plan(fp, self.pid)["current_version"], 1)  # a proposal until activated
+        new = next(s for w in accepted["weeks"] for s in w["sessions"] if s["key"] == long_key)
+        self.assertEqual(new["role"], "easy")
+        self.assertLessEqual(new["km"], c["to"]["max_km"])
+        self.assertLessEqual(new["minutes"], pe.RULES["easy_max_min"])
+        self.assertLess(new["km"], long["km"])
+
 
 def _sport_data(sport):
     """The fake Garmin's reads for a bike or swim plan: 8 weeks of rides (indoor ones included) or pool swims."""
@@ -721,6 +808,42 @@ class Units(unittest.TestCase):
         health = prt.health_of(data, week_start, today)
         self.assertEqual((health.hrv_7d, health.hrv_28d), (None, 52))
         self.assertNotIn("hrv_down", health.flags)
+
+    def test_caps_of_and_the_daily_reader_shapes(self):
+        caps = [
+            {"cap": "no_hard", "source": "checkin_symptoms", "changed": True, "advice_en": "x"},
+            {"cap": "shorten", "source": "checkin_feel", "changed": False, "advice_en": "y"},
+            {"cap": "no_hard", "source": "plan_session", "changed": False, "advice_en": "z"},
+            {"source": "odd"},
+            "rest",
+        ]
+        self.assertEqual(prt.caps_of({"caps": caps}), ("no_hard", "shorten"))
+        self.assertEqual(prt.caps_of({"level": "red"}), ())
+        self.assertEqual(prt.caps_of({"caps": None}), ())
+        self.assertEqual(prt.daily_today_of(("red", ("rest",))), ("red", ("rest",)))
+        self.assertEqual(prt.daily_today_of((None, ["no_hard", 3])), (None, ("no_hard",)))
+        self.assertEqual(prt.daily_today_of("yellow"), ("yellow", ()))
+        self.assertEqual(prt.daily_today_of(None), (None, ()))
+
+    def test_default_daily_level_reads_level_and_caps_from_one_status(self):
+        calls = []
+
+        async def build(client, date):
+            calls.append(date)
+            return {"level": "yellow", "caps": [{"cap": "rest", "source": "checkin_symptoms", "changed": True}]}
+
+        with unittest.mock.patch.object(prt.ds, "build_daily_status", build):
+            got = asyncio.run(prt.default_daily_level(object(), dt.date(2027, 12, 14)))
+        self.assertEqual((got, calls), (("yellow", ("rest",)), ["2027-12-14"]))
+
+        async def broken(client, date):
+            raise RuntimeError("no daily status today")
+
+        with unittest.mock.patch.object(prt.ds, "build_daily_status", broken):
+            with self.assertLogs("garmin_ext.plans", "INFO") as logs:
+                got = asyncio.run(prt.default_daily_level(object(), dt.date(2027, 12, 14)))
+        self.assertEqual(got, (None, ()))
+        self.assertNotIn("no daily status today", "\n".join(logs.output))
 
     def test_argument_checks(self):
         check = garmin_paths.ARGUMENT_CHECKS

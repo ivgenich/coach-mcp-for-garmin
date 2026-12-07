@@ -6,6 +6,7 @@ from __future__ import annotations
 import copy
 import dataclasses
 import datetime as dt
+import hashlib
 import json
 import unittest
 
@@ -212,6 +213,68 @@ class Review(unittest.TestCase):
         self.assertEqual((c["rule"], c["kind"]), ("A8", "easy_today"))
         self.today = NEXT + dt.timedelta(days=1)  # an easy day
         self.assertEqual(self.kinds(health=pr.Health(today_level="red")), [])
+
+    def test_a8_on_a_rest_or_no_hard_cap_with_quality_today(self):
+        # review rules v2: daily_status' caps rest and no_hard trigger A8 too; shorten never does
+        self.today = NEXT + dt.timedelta(days=2)
+        for caps, cap in ((("no_hard",), "no_hard"), (("rest",), "rest"), (("shorten", "no_hard"), "no_hard")):
+            with self.subTest(caps=caps):
+                out = self.review(health=pr.Health(today_level="green", today_caps=caps))
+                c = out["changes"][0]
+                self.assertEqual((c["rule"], c["kind"]), ("A8", "easy_today"))
+                self.assertEqual(c["evidence"], {"metric": "daily_cap", "value": cap, "threshold": "no_hard"})
+                self.assertIn(f"(cap {cap}: {pr.CAP_WORDS[cap]})", c["reason"])
+                self.assertEqual(c["edits"], [{"op": "easy_day", "date": self.today.isoformat()}])
+                self.assertEqual(out["metrics"]["today_caps"], list(caps))
+        self.assertEqual(self.kinds(health=pr.Health(today_level="yellow", today_caps=("shorten",))), [])
+        self.assertEqual(self.kinds(health=pr.Health(today_caps=("unknown",))), [])
+        # both: the red level's evidence and reason, the cap beside it
+        c = self.review(health=pr.Health(today_level="red", today_caps=("rest",)))["changes"][0]
+        self.assertEqual(
+            c["evidence"],
+            {
+                "metric": "daily_level",
+                "value": "red",
+                "threshold": "red",
+                "also": [{"metric": "daily_cap", "value": "rest", "threshold": "no_hard"}],
+            },
+        )
+        self.assertTrue(c["reason"].startswith("Today's daily status is red (rule level red), so today's threshold"))
+        # an easy day: nothing to ease
+        self.today = NEXT + dt.timedelta(days=1)
+        self.assertEqual(self.kinds(health=pr.Health(today_caps=("rest",))), [])
+
+    def test_a8_long_run_only_on_a_cap(self):
+        # owner's decision Q4 (1.3.0): on a rest or no_hard day the long run is swapped too; a red level alone, or
+        # a shorten cap, leaves it
+        self.today = NEXT + dt.timedelta(days=6)  # next week's long run (22 km)
+        self.assertEqual(self.kinds(health=pr.Health(today_level="red")), [])
+        self.assertEqual(self.kinds(health=pr.Health(today_caps=("shorten",))), [])
+        c = self.review(health=pr.Health(today_level="red", today_caps=("no_hard",)))["changes"][0]
+        key = _k(NEXT, 6)
+        self.assertEqual((c["rule"], c["kind"]), ("A8", "easy_today"))
+        self.assertEqual(c["from"], {"key": key, "date": self.today.isoformat(), "role": "long"})
+        # this test plan has no pace bands: the easy run keeps the long run's length
+        self.assertEqual(c["to"], {"key": key, "date": self.today.isoformat(), "role": "easy", "max_km": 22.0})
+        self.assertEqual(c["evidence"], {"metric": "daily_cap", "value": "no_hard", "threshold": "no_hard"})
+        self.assertEqual(c["edits"], [{"op": "easy_long_day", "date": self.today.isoformat()}])
+        self.assertIn("today's long run becomes an easy run of at most 22.0 km", c["reason"])
+        self.assertEqual(c["change_id"], pr.change_id(PID, W, "A8", "easy_today"))
+
+    def test_review_rules_v2_changes_every_change_id(self):
+        # the id hashes the rules version (owner's decision Q2, 1.3.0): a v1 id never matches a v2 one
+        self.assertEqual(pr.REVIEW_RULES_VERSION, 2)
+        self.assertEqual(
+            pr.change_id(PID, W, "A8", "easy_today"),
+            "c" + hashlib.sha256(f"{PID}|{W.isoformat()}|A8|easy_today|v2".encode("ascii")).hexdigest()[:16],
+        )
+
+    def test_a8_cap_reads_only_rest_and_no_hard(self):
+        self.assertIsNone(pr.a8_cap(pr.Health()))
+        self.assertIsNone(pr.a8_cap(pr.Health(today_caps=("shorten",))))
+        self.assertEqual(pr.a8_cap(pr.Health(today_caps=("no_hard", "rest"))), "rest")  # the strictest
+        self.assertEqual(pr.a8_cap(pr.Health(today_caps=("shorten", "no_hard"))), "no_hard")
+        self.assertIsNone(pr.a8_cap(pr.Health(today_caps=("rest",)), {"red_level": "red"}))  # rules without caps
 
     def test_no_change_raises_and_no_change_for_an_ended_next_week(self):
         self.links["20271205-run"] = "missed"
@@ -492,6 +555,40 @@ class Accept(unittest.TestCase):
         same = self.sessions(new)[q["key"]]
         self.assertEqual((same["role"], same["km"], same["date"]), ("easy", q["km"], q["date"]))
         self.assert_only(new, {q["date"]}, today - dt.timedelta(days=1))
+
+    def test_a8_long_run_becomes_an_easy_run_under_the_easy_cap(self):
+        # review rules v2: the long run today becomes an easy run of at most easy_max_min at the easy band's middle
+        long = next(
+            s
+            for w in self.stored["weeks"]
+            for s in w["sessions"]
+            if s["role"] == "long" and s["km"] >= 16 and w["kind"] == "normal"
+        )
+        today = dt.date.fromisoformat(long["date"])
+        mid = sum(pr._bands(self.stored)["easy"]) / 2
+        cap_km = int(mid * pe.RULES["easy_max_min"] * 60 / 100) / 10
+        self.assertLess(cap_km, long["km"])
+        self.assertEqual(pr._easy_long_m(self.stored, long["km"]), cap_km * 1000)
+        edit = {"op": "easy_long_day", "date": long["date"]}
+        new, accepted, refused, applied = pr.apply_changes(
+            self.stored, [self.change("c" + "5" * 16, edit, kind="easy_today")], today
+        )
+        self.assertEqual((applied, refused), (["c" + "5" * 16], []))
+        same = self.sessions(new)[long["key"]]
+        self.assertEqual((same["role"], same["km"], same["date"]), ("easy", cap_km, long["date"]))
+        self.assertLessEqual(same["km"] * 1000 / mid, pe.RULES["easy_max_min"] * 60 + 1e-6)
+        # only today's run changes, and a later long run at most gets shorter (the step from the last long run)
+        self.assert_only(new, {long["date"]}, today - dt.timedelta(days=1))
+        # a past day is refused, a day without a long run changes nothing
+        _n, _a, refused, applied = pr.apply_changes(
+            self.stored, [self.change("c" + "5" * 16, edit, kind="easy_today")], today + dt.timedelta(days=1)
+        )
+        self.assertEqual((applied, [r["rule"] for r in refused]), ([], ["past_day"]))
+        other = {"op": "easy_long_day", "date": (today - dt.timedelta(days=1)).isoformat()}
+        _n, accepted, _r, applied = pr.apply_changes(
+            self.stored, [self.change("c" + "5" * 16, other, kind="easy_today")], today - dt.timedelta(days=1)
+        )
+        self.assertEqual((accepted, applied), (["c" + "5" * 16], []))
 
     def test_the_easy_band_slows_only_later_easy_and_long_runs(self):
         today = dt.date(2027, 12, 8)
