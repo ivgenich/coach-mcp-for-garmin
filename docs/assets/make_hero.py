@@ -215,7 +215,13 @@ def draw_card(content: dict[str, Any], scale: float) -> Image.Image:
     d.text((px(x0 + 32), px(y + 90)), content["recommendation"], font=font("bold", 36 * s), fill=TEXT, anchor="ls")
     y += box_h + 26
 
-    d.text((px(x0), px(y + 12)), "Example with sample data", font=font("regular", 20 * s), fill=DIM, anchor="lm")
+    d.text(
+        (px(x0), px(y + 12)),
+        "Illustration with sample data: your numbers will differ",
+        font=font("regular", 20 * s),
+        fill=DIM,
+        anchor="lm",
+    )
     height = y + 24 + pad - 18
 
     # The card itself, under everything drawn so far.

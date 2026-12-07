@@ -8,9 +8,11 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
-- The README opens with a picture of a daily status answer, made from sample data (the daily status test
-  fixtures) by `docs/assets/make_hero.py`, which also draws `docs/assets/social-preview.png` for GitHub's social
-  preview.
+### Changed
+
+- The README opens with a one-line pitch, a picture of a daily status answer made from sample data (the daily
+  status test fixtures) by `docs/assets/make_hero.py`, and a table of questions to ask; the MCP explanation
+  follows it. The same script draws `docs/assets/social-preview.png` for GitHub's social preview.
 
 ## [1.2.7] - 2026-12-07
 
