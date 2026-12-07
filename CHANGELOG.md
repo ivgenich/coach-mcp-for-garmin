@@ -8,6 +8,14 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+### Added
+
+- `scripts/evals.sh label todo`: per judge rubric item, the "no" labels and labels its gate still needs, the
+  likely failures the baselines and seeds hold, and the commands to label them; an item with too few failures is
+  "cannot calibrate yet" ([Judge calibration](docs/evals.md#judge-calibration)).
+
+### Changed
+
 - `scripts/deploy.sh --worker` and `--scheduler` take the service names from `DEPLOY_WORKER_SERVICE` and
   `DEPLOY_SCHEDULER_SERVICE` (default `worker` and `scheduler`), as `DEPLOY_SERVICE` names the app, and
   the script refuses a service name with a control character or a leading `-` before it calls Railway.

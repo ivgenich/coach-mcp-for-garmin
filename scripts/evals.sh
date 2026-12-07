@@ -6,7 +6,8 @@
 #   scripts/evals.sh run --dry-run [...]    the plan and its cost estimate, no key, no call
 #   scripts/evals.sh grade evals/runs/<id>  offline, no key
 #   scripts/evals.sh compare <base> <new>   offline, no key
-#   scripts/evals.sh list | label <run_dir>
+#   scripts/evals.sh list
+#   scripts/evals.sh label todo | stats | <run_dir> [--item ID] [--yes-sample N]   hand labels for the judge
 #   scripts/evals.sh rejudge <run_dir> --dry-run   the judge again on stored transcripts (live without
 #                                                  --dry-run: needs ANTHROPIC_API_KEY and --max-usd)
 # The venv is CI_CACHE/venv-evals (default ${XDG_CACHE_HOME:-$HOME/.cache}/coach-mcp-ci),
@@ -62,5 +63,9 @@ fi
 if [ "${1:-}" = rejudge ]; then
 	shift
 	exec "$PY" -B -m evals.judge.rejudge "$@"
+fi
+if [ "${1:-}" = label ]; then
+	shift
+	exec "$PY" -B -m evals.judge.label "$@"
 fi
 exec "$PY" -B -m evals "$@"

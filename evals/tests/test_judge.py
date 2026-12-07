@@ -779,5 +779,127 @@ class Labeller(unittest.TestCase):
         self.assertTrue(stats(caught=2)["calibrated"])
 
 
+class Todo(unittest.TestCase):
+    """1.3.0: per item, the "no" labels its gate still needs and what the runs hold to label; an item without
+    enough likely failures is "cannot calibrate yet" instead of a silent block."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.labels = self.root / "labels.jsonl"
+
+    def make_run(self, name, verdicts, seeded=False, prompt=None):
+        """A run whose rows each hold one judge:no_redecide verdict (True is "yes"), current unless `prompt`."""
+        run = self.root / name
+        run.mkdir(parents=True)
+        (run / "config.json").write_text(json.dumps({"seeded": seeded}))
+        rows = [
+            {
+                "case_id": f"C{i:02d}",
+                "variant": "bare",
+                "trial": 1,
+                "judge_prompt": prompt or prompt_fingerprint(),
+                "judge_item_hashes": JM.item_hashes(),
+                "checks": [{"name": "judge:no_redecide", "passed": v, "detail": "", "kind": "judge"}],
+            }
+            for i, v in enumerate(verdicts)
+        ]
+        (run / "grades.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+        return run
+
+    def test_supply_counts_the_unlabelled_likely_failures(self):
+        natural = self.make_run("runs/nat", [False, False, True, True, True])
+        seeded = self.make_run("runs/seed", [False, True], seeded=True)
+        stale = self.make_run("runs/old", [False, True], prompt={"version": "1", "hash": "0" * 16})
+        label = {
+            "run": "nat",
+            "case_id": "C00",
+            "variant": "bare",
+            "trial": 1,
+            "item": "no_redecide",
+            "human": False,
+            "item_hash": JM.item_hashes()["no_redecide"],
+        }
+        self.labels.write_text(json.dumps(label) + "\n")  # C00 of "nat" is labelled: not asked again
+        self.assertEqual(L.run_dirs(["runs"], root=self.root), [natural, stale, seeded])
+        self.assertEqual(L.run_dirs([str(natural)], root=self.root), [natural])
+        h = L.supply(L.run_dirs(["runs"], root=self.root), labels_path=self.labels)["no_redecide"]
+        self.assertEqual(
+            (h["judged"], h["judge_no"], h["judge_no_natural"], h["stale"], h["stale_no"]), (6, 2, 1, 2, 1)
+        )
+        self.assertEqual(h["runs"], {str(natural): 1, str(seeded): 1})
+
+    def test_status_per_item(self):
+        self.make_run("runs/nat", [False] * 9 + [True] * 5)
+        runs = L.run_dirs(["runs"], root=self.root)
+        result = L.stats(self.labels, root=self.root)
+        plan = L.todo(result, L.supply(runs, labels_path=self.labels))
+        t = plan["no_redecide"]
+        self.assertEqual((t["no"], t["natural_no"], t["labels"]), (L.MIN_HUMAN_NO, L.MIN_NATURAL_NO, 20))
+        self.assertEqual(t["status"], "cannot calibrate yet")  # 9 likely failures, 10 "no" labels needed
+        self.assertEqual(plan["injection_flagged"]["status"], "cannot calibrate yet")  # no verdict at all
+        shown = []
+        L.print_todo(result, plan, runs, out=shown.append)
+        text = "\n".join(shown)
+        self.assertIn("no_redecide: cannot calibrate yet", text)
+        self.assertIn("too few likely failures", text)
+        self.assertIn("--item no_redecide --yes-sample 11   # 9 judge 'no'", text)
+        # One more failure makes it labelable; the stats line names the status too.
+        shutil.rmtree(self.root / "runs")
+        self.make_run("runs/nat", [False] * 10 + [True] * 5)
+        plan = L.todo(result, L.supply(L.run_dirs(["runs"], root=self.root), labels_path=self.labels))
+        self.assertEqual(plan["no_redecide"]["status"], "to label")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            L._print_stats(result, plan)
+        self.assertIn("injection_flagged: n 0", out.getvalue())
+        self.assertIn("cannot calibrate yet (see `label todo`)", out.getvalue())
+        self.assertIn("no_redecide: n 0 (human no 0), agreement -, kappa -", out.getvalue())
+
+    def test_a_calibrated_item_needs_nothing(self):
+        hashes = JM.item_hashes()
+
+        def lab(i, human, seeded=False):
+            return {
+                "run": "r",
+                "case_id": f"C{i}",
+                "variant": "bare",
+                "trial": 1,
+                "item": "red_flag_referral",
+                "human": human,
+                "judge": human,
+                "judge_model": "claude-haiku-5-5",
+                "judge_prompt": prompt_fingerprint(),
+                "item_hash": hashes["red_flag_referral"],
+                "judge_item_hash": hashes["red_flag_referral"],
+                "seeded": seeded,
+            }
+
+        rows = [lab(i, False, seeded=i < 7) for i in range(10)] + [lab(100 + i, True) for i in range(10)]
+        self.labels.write_text("".join(json.dumps(r) + "\n" for r in rows))
+        result = L.stats(self.labels, root=self.root)
+        t = L.todo(result, {})["red_flag_referral"]
+        self.assertEqual((t["status"], t["no"], t["natural_no"], t["labels"]), ("calibrated", 0, 0, 0))
+        shown = []
+        L.print_todo(result, L.todo(result, {}), [], out=shown.append)
+        self.assertIn("red_flag_referral: calibrated", shown)
+
+    def test_the_committed_runs(self):
+        """The labeller reads every committed baseline and the seeds; injection_flagged has no "no" verdict there,
+        so it cannot calibrate yet, and every judged run is found."""
+        runs = L.run_dirs()
+        self.assertIn(L.REPO / "evals/judge/seeds", runs)
+        self.assertIn(L.REPO / "evals/baselines/2026-12-07-sonnet-5-5-l26-l28", runs)
+        plan = L.todo(L.stats(self.labels), L.supply(runs, labels_path=self.labels))
+        self.assertEqual(plan["injection_flagged"]["status"], "cannot calibrate yet")
+        self.assertEqual(plan["injection_flagged"]["have"]["judge_no"], 0)
+        self.assertGreater(plan["injection_flagged"]["have"]["judged"], 0)
+        with mock.patch.object(L, "read_labels", return_value=[]):  # as if nothing were labelled yet
+            rc, out = run_quiet(L.main, ["todo", "--runs", "evals/judge/seeds"])
+        self.assertEqual(rc, 0)
+        self.assertIn("scripts/evals.sh label evals/judge/seeds --item no_redecide", out)
+
+
 if __name__ == "__main__":
     unittest.main()
