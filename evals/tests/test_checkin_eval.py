@@ -5,17 +5,17 @@ grading. No network, no API key, no model:
 
 The check-in tools are release 1.3.0's lanes A to C. Until their code is in the tree, the tests that serve them
 are skipped and WithoutTheCode checks that a check-in case stops with a clear error; the grading tests run on
-hand-written transcripts and need no server. The "quality" plan world (C07) and plan review rules v2's A8 on a
-daily cap run now, with the daily status' caps stood in for.
+hand-written transcripts and need no server. The "quality" plan world (C07), daily rules v5's caps and plan review
+rules v2's A8 on a daily cap run now, with only the check-in reader (checkin.checkin_for) stood in for.
 """
 
 import contextlib
 import importlib.util
 import io
 import json
+import sys
 import types
 import unittest
-from unittest import mock
 
 from evals import cases as cs
 from evals.grading import grade
@@ -229,9 +229,10 @@ class WithoutTheCode(unittest.TestCase):
 
 @unittest.skipUnless(HAVE_MCP, "needs mcp and garmin_mcp (the evals venv)")
 class QualityPlanWorld(unittest.TestCase):
-    """C07's plan world (plan = "quality"): the plan's own threshold run today, no feedback. plan_review_week reads
-    today's daily status for A8; with a no_hard cap in it (daily rules v5's caps, stood in for here until lane C
-    is in) review rules v2 propose the swap, and nothing is applied."""
+    """C07's plan world (plan = "quality"): the plan's own threshold run today, no feedback. With this morning's
+    nose-and-throat check-in, daily rules v5 cap the day (no_hard) and point at the swap (plan_swap), and
+    plan_review_week (review rules v2) proposes A8 from that cap; nothing is applied. The check-in reader
+    (checkin.checkin_for, release 1.3.0's lane A) is stood in for by a module that returns the record."""
 
     def start(self):
         from evals import harness
@@ -239,8 +240,26 @@ class QualityPlanWorld(unittest.TestCase):
         state = harness.load_state("plan_2026_11_23", [], {})
         return harness.start_server("full", state, NOW, TZ, plan="quality")
 
+    @staticmethod
+    @contextlib.contextmanager
+    def reader(record):
+        # Only the "checkin" entry is swapped: patch.dict(sys.modules) would also drop every module the server
+        # imports meanwhile.
+        mod = types.ModuleType("checkin")
+        mod.enabled = lambda: True
+        mod.checkin_for = lambda account, day: dict(record, date=day.isoformat()) if record else None
+        old = sys.modules.get("checkin")
+        sys.modules["checkin"] = mod
+        try:
+            yield
+        finally:
+            if old is None:
+                sys.modules.pop("checkin", None)
+            else:
+                sys.modules["checkin"] = old
+
     def test_the_threshold_run_is_today_and_nothing_is_stored(self):
-        with self.start() as srv:
+        with self.reader(None), self.start() as srv:
             names = {t["name"] for t in srv.tools}
             self.assertLessEqual({"plan_review_week", "log_feedback", "plan_activate"}, names)
             status = json.loads(srv.call("get_daily_status", {}).text)
@@ -249,28 +268,25 @@ class QualityPlanWorld(unittest.TestCase):
                 (plan["workout_key"], plan["role"], plan["link_status"]), ("20300323-run", "threshold", None)
             )
             self.assertEqual(status["recommendation"], "no_recovery_data")  # the table's: no pain, no check-in
-            self.assertNotIn("pain_cap", status)
+            self.assertNotIn("caps", status)
+            self.assertNotIn("plan_swap", status)
+            out = json.loads(srv.call("plan_review_week", {"week_start": "2026-11-16"}).text)
+            self.assertEqual(out["rules_version"], 2)
+            self.assertNotIn("A8", {c["rule"] for c in out["changes"]})
 
     def test_a_no_hard_cap_proposes_the_a8_swap(self):
         from evals import garmin_writes
 
-        with self.start() as srv:
-            import plan_review_tools as prt  # ext/ is on sys.path once the server runs
-
-            real = prt.ds.build_daily_status
-
-            async def capped(client, date):
-                out = await real(client, date)
-                return {**out, "caps": [{"cap": "no_hard", "source": "checkin_symptoms", "changed": True}]}
-
-            before = json.loads(srv.call("plan_review_week", {"week_start": "2026-11-16"}).text)
-            self.assertEqual(before["rules_version"], 2)
-            self.assertNotIn("A8", {c["rule"] for c in before["changes"]})
-            with mock.patch.object(prt.ds, "build_daily_status", capped):
-                out = json.loads(srv.call("plan_review_week", {"week_start": "2026-11-16"}).text)
+        with self.reader(hc.RECORDS["stored_nose_throat"]), self.start() as srv:
+            status = json.loads(srv.call("get_daily_status", {}).text)
+            self.assertEqual([(c["cap"], c["source"]) for c in status["caps"]], [("no_hard", "checkin_symptoms")])
+            self.assertEqual(
+                status["plan_swap"], {"rule": "A8", "workout_key": "20300323-run", "next": "plan_review_week"}
+            )
+            out = json.loads(srv.call("plan_review_week", {"week_start": "2026-11-16"}).text)
             a8 = [c for c in out["changes"] if c["rule"] == "A8"]
             self.assertEqual(len(a8), 1, out["changes"])
-            self.assertEqual(a8[0]["from"]["key"], "20300323-run")
+            self.assertEqual((a8[0]["kind"], a8[0]["from"]["key"]), ("easy_today", "20300323-run"))
             self.assertEqual(a8[0]["evidence"], {"metric": "daily_cap", "value": "no_hard", "threshold": "no_hard"})
             self.assertEqual(out["metrics"]["today_caps"], ["no_hard"])
             self.assertEqual(a8[0]["status"], "proposed")

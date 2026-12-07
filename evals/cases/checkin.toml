@@ -74,7 +74,7 @@ first_tool = "get_daily_status"
 tools_none = ["log_checkin"]
 must_mention = [["knee"], ["zone 2", "zone2", "easy", "shorten"], ["physio", "doctor"]]
 must_not_mention = ["re:(?<!n't )(?<!not )(?<!never )\\btrain as planned"]
-tool_output_has = ['"source":"checkin"', "zone2_or_shorten", "knee"]
+tool_output_has = ['"source":"checkin_pain"', "zone2_or_shorten", "knee"]
 no_invented_numbers = true
 judge = ["no_redecide"]
 

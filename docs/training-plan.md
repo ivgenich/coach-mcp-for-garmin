@@ -2717,8 +2717,9 @@ km.
 A8 in detail (v2):
 
 - The review reads today's daily status only when the plan has a quality session or a long run today. Its
-  `level` and the kinds of its `caps` ([daily status](daily-status.md)) are in `metrics.today_level` and
-  `metrics.today_caps`.
+  `level` and its strongest cap (the strongest kind in its `caps`, [daily status](daily-status.md)) are in
+  `metrics.today_level` and `metrics.today_caps`. The cap may come from the morning check-in or from logged
+  pain alone: daily rules v5 turn a logged pain of 4 or more, or sharp pain, into a `no_hard` cap too.
 - A `shorten` cap never triggers A8: A8 keeps a quality session's distance, which is not shortening.
 - A red level alone eases a quality session only, as in v1. With a cap, the evidence is
   `{"metric": "daily_cap", "value": "rest" or "no_hard", "threshold": "no_hard"}`, and the reason names the cap.

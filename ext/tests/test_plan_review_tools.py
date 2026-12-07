@@ -817,7 +817,10 @@ class Units(unittest.TestCase):
             {"source": "odd"},
             "rest",
         ]
-        self.assertEqual(prt.caps_of({"caps": caps}), ("no_hard", "shorten"))
+        # the strongest cap only (daily_status.strongest_cap): a bare string is not an item
+        self.assertEqual(prt.caps_of({"caps": caps}), ("no_hard",))
+        self.assertEqual(prt.caps_of({"caps": caps + [{"cap": "rest", "source": "checkin_symptoms"}]}), ("rest",))
+        self.assertEqual(prt.caps_of({"caps": caps[1:2]}), ("shorten",))
         self.assertEqual(prt.caps_of({"level": "red"}), ())
         self.assertEqual(prt.caps_of({"caps": None}), ())
         self.assertEqual(prt.daily_today_of(("red", ("rest",))), ("red", ("rest",)))

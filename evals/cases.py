@@ -562,6 +562,27 @@ def _seed(raw: Any, where: str, check_files: bool) -> tuple:
     return tuple(out)
 
 
+def _fixtures(merged: dict, mode: str, where: str) -> tuple[str, str, str, str]:
+    """The case's history, plan, writes and checkin fixtures, each checked."""
+    named = []
+    for key, allowed in (
+        ("history", HISTORY_FIXTURES),
+        ("plan", PLAN_FIXTURES),
+        ("writes", WRITES_FIXTURES),
+        ("checkin", CHECKIN_FIXTURES),
+    ):
+        value = merged.get(key, "off")
+        if value not in allowed:
+            raise CaseError(f"{where}: {key} must be one of {', '.join(allowed)}")
+        named.append(value)
+    history, plan, writes, checkin = named
+    if plan != "off" and mode != "full":
+        raise CaseError(f"{where}: plan cases run in full mode (the plan tools need GARMIN_AUTH=full)")
+    if writes != "off" and plan != "memory":
+        raise CaseError(f'{where}: writes need plan = "memory" (PLAN_WRITES needs PLAN_TOOLS)')
+    return history, plan, writes, checkin
+
+
 def _case(raw: Any, defaults: dict, group: str, where: str, check_files: bool) -> Case:
     if not isinstance(raw, dict):
         raise CaseError(f"{where}: every [[case]] must be a table")
@@ -624,22 +645,7 @@ def _case(raw: Any, defaults: dict, group: str, where: str, check_files: bool) -
     if bad:
         raise CaseError(f"{where}: unknown extra tool(s): {', '.join(sorted(bad))}")
     followups = _str_list(merged.get("followups", []), where, "followups")
-    history = merged.get("history", "off")
-    if history not in HISTORY_FIXTURES:
-        raise CaseError(f"{where}: history must be one of {', '.join(HISTORY_FIXTURES)}")
-    plan = merged.get("plan", "off")
-    if plan not in PLAN_FIXTURES:
-        raise CaseError(f"{where}: plan must be one of {', '.join(PLAN_FIXTURES)}")
-    if plan != "off" and mode != "full":
-        raise CaseError(f"{where}: plan cases run in full mode (the plan tools need GARMIN_AUTH=full)")
-    writes = merged.get("writes", "off")
-    if writes not in WRITES_FIXTURES:
-        raise CaseError(f"{where}: writes must be one of {', '.join(WRITES_FIXTURES)}")
-    if writes != "off" and plan != "memory":
-        raise CaseError(f'{where}: writes need plan = "memory" (PLAN_WRITES needs PLAN_TOOLS)')
-    checkin = merged.get("checkin", "off")
-    if checkin not in CHECKIN_FIXTURES:
-        raise CaseError(f"{where}: checkin must be one of {', '.join(CHECKIN_FIXTURES)}")
+    history, plan, writes, checkin = _fixtures(merged, mode, where)
 
     prompt_file, report_url = merged.get("prompt_file"), merged.get("report_url")
     if prompt_file is not None:

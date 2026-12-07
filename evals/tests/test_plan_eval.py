@@ -447,7 +447,7 @@ class LiveCaseFixtures(unittest.TestCase):
                 [(w["name"], w["class"], w["completed"]) for w in status["today"]],
                 [("Threshold 3x8", "hard_or_long", False)],
             )
-            self.assertEqual((status["recommendation"], status["rules_version"]), ("zone2_or_shorten", 4))
+            self.assertEqual((status["recommendation"], status["rules_version"]), ("zone2_or_shorten", 5))
             pain = status["pain_cap"]
             self.assertEqual(
                 {k: pain[k] for k in pain if k != "advice_en"},

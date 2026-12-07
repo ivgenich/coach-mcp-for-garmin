@@ -306,15 +306,10 @@ DailyToday = Tuple[Optional[str], Tuple[str, ...]]
 
 
 def caps_of(status: Mapping[str, Any]) -> Tuple[str, ...]:
-    """The kinds of a daily status' caps (daily rules v5: "caps", each {"cap", "source", "changed", "advice_en"}),
-    in its order, each once; () when it has none (rules before v5, or no cap today)."""
-    raw = status.get("caps")
-    out: List[str] = []
-    for item in raw if isinstance(raw, list) else []:
-        cap = item.get("cap") if isinstance(item, Mapping) else None
-        if isinstance(cap, str) and cap not in out:
-            out.append(cap)
-    return tuple(out)
+    """The cap kind A8 reads from a daily status: daily_status.strongest_cap() (rules v5: the strongest of its
+    "caps" items, rest, no_hard or shorten), as a 1-tuple; () when it has none (no cap today)."""
+    cap = ds.strongest_cap(status)
+    return (cap,) if cap else ()
 
 
 def daily_today_of(value: Any) -> DailyToday:
