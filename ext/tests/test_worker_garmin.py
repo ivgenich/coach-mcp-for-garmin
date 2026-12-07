@@ -1,6 +1,6 @@
 """Tests for worker_garmin.py: the sealed token, the publisher, the stored-token client and the guard wrapper.
 
-    cd ext && python3 -m unittest discover -s tests -t tests -p test_worker_garmin.py
+cd ext && python3 -m unittest discover -s tests -t tests -p test_worker_garmin.py
 """
 
 from __future__ import annotations
@@ -39,8 +39,16 @@ class Key(unittest.TestCase):
     def test_parse(self):
         self.assertEqual(wg.parse_token_key(KEY_TEXT), KEY)
         self.assertEqual(wg.parse_token_key(base64.urlsafe_b64encode(KEY).decode().rstrip("=")), KEY)
-        for bad in (None, "", "   ", "short", base64.b64encode(b"x" * 16).decode(), "%%%%",
-                    base64.b64encode(bytes(32)).decode(), base64.b64encode(b"ab" * 16).decode()):
+        for bad in (
+            None,
+            "",
+            "   ",
+            "short",
+            base64.b64encode(b"x" * 16).decode(),
+            "%%%%",
+            base64.b64encode(bytes(32)).decode(),
+            base64.b64encode(b"ab" * 16).decode(),
+        ):
             with self.subTest(bad=bad):
                 with self.assertRaises(ValueError) as cm:
                     wg.parse_token_key(bad)
@@ -61,8 +69,15 @@ class Key(unittest.TestCase):
         repeated 16-byte block passed. The rule is feature_config.weak_key, shared with --check-config."""
         import feature_config
 
-        for raw in (b"0123456789abcdefghijklmnopqrstuv", b"my-secret-password-is-hunter2!!!", bytes(range(32)),
-                    bytes(range(31, -1, -1)), bytes(range(0, 96, 3)), KEY[:16] * 2, KEY[:8] * 4):
+        for raw in (
+            b"0123456789abcdefghijklmnopqrstuv",
+            b"my-secret-password-is-hunter2!!!",
+            bytes(range(32)),
+            bytes(range(31, -1, -1)),
+            bytes(range(0, 96, 3)),
+            KEY[:16] * 2,
+            KEY[:8] * 4,
+        ):
             text = base64.b64encode(raw).decode()
             with self.subTest(raw=raw[:4]):
                 self.assertEqual(len(raw), 32)
@@ -246,8 +261,10 @@ class SelfCheck(unittest.TestCase):
             mod = types.ModuleType("garminconnect.client")
             mod.Client = type("Client", (), names)
             pkg.client = mod
-            with self.subTest(missing=missing), \
-                    unittest.mock.patch.dict(sys.modules, {"garminconnect": pkg, "garminconnect.client": mod}):
+            with (
+                self.subTest(missing=missing),
+                unittest.mock.patch.dict(sys.modules, {"garminconnect": pkg, "garminconnect.client": mod}),
+            ):
                 with self.assertRaises(RuntimeError) as cm:
                     wg.selfcheck()
                 self.assertIn(missing, str(cm.exception))
@@ -290,10 +307,10 @@ class PathGuard(unittest.TestCase):
         # garminconnect logs the refused call (log_privacy would turn it into one ERROR line): not in test output.
         # Its loggers are "garminconnect" and children of it (0.3.19 and later: garminconnect.api._common).
         quiet(self, "garminconnect", "garmin_ext.garmin_library")
-        without_request_hooks(self, Client)   # an earlier test's guard or tracing wrapper
+        without_request_hooks(self, Client)  # an earlier test's guard or tracing wrapper
         import garminconnect
 
-        keep_own_attr(self, garminconnect.Garmin, "__init__")   # the factory turns the library's retries off
+        keep_own_attr(self, garminconnect.Garmin, "__init__")  # the factory turns the library's retries off
         self.sent = []
         sent = self.sent
 
@@ -314,8 +331,10 @@ class PathGuard(unittest.TestCase):
             raise AssertionError("a test tried to reach the network")
 
         fake_garmin_session(self, Client, Session)
-        for patcher in (unittest.mock.patch.object(socket.socket, "connect", refuse),
-                        unittest.mock.patch.object(socket, "getaddrinfo", refuse)):
+        for patcher in (
+            unittest.mock.patch.object(socket.socket, "connect", refuse),
+            unittest.mock.patch.object(socket, "getaddrinfo", refuse),
+        ):
             patcher.start()
             self.addCleanup(patcher.stop)
 
@@ -330,7 +349,7 @@ class PathGuard(unittest.TestCase):
         garmin = self.garmin()
         self.assertTrue(garmin_paths.path_guard_installed(self.Client._run_request))
         guarded = self.Client._run_request
-        self.assertEqual(garmin.retry_attempts, 0)   # one job call is one Garmin request
+        self.assertEqual(garmin.retry_attempts, 0)  # one job call is one Garmin request
         self.garmin()
         self.assertIs(self.Client._run_request, guarded)  # installed once
         with self.assertRaises(garmin_paths.GarminPathRefused):
@@ -360,7 +379,7 @@ class PathGuard(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "path guard needs a new hook"):
                 wg.selfcheck()
             with self.assertRaisesRegex(RuntimeError, "path guard needs a new hook"):
-                wg._garminconnect_factory()   # no unguarded client either
+                wg._garminconnect_factory()  # no unguarded client either
 
 
 class StoredToken(unittest.TestCase):
@@ -436,7 +455,7 @@ class StoredToken(unittest.TestCase):
         self.assertEqual(made[0].urls, [])
         inner = wg.StoredTokenGarmin(lambda: TOKEN, factory=UrlGarmin)
         inner.ready()
-        inner._profile_loaded = True        # as if loaded, but the client still has no display name
+        inner._profile_loaded = True  # as if loaded, but the client still has no display name
         with self.assertRaises(wg.ProfileMissing):
             inner.call("get_sleep_data", "2026-11-22")
 
@@ -488,8 +507,15 @@ class Guarded(unittest.TestCase):
         self.assertEqual(client.get_stats("2026-11-23"), 1)
         with self.assertRaises(OSError):
             client.get_sleep_data("2026-11-23")
-        self.assertEqual(guard.events, [("before", "worker"), ("after", "worker", None),
-                                         ("before", "worker"), ("after", "worker", "rate_limited")])
+        self.assertEqual(
+            guard.events,
+            [
+                ("before", "worker"),
+                ("after", "worker", None),
+                ("before", "worker"),
+                ("after", "worker", "rate_limited"),
+            ],
+        )
         with self.assertRaises(AttributeError):
             client._private  # noqa: B018 - the attribute access itself must raise
 
@@ -505,14 +531,23 @@ class Guarded(unittest.TestCase):
 
     def test_only_reads_pass(self):
         """An allowlist (get_*, download_*, connectapi GET), not every public method."""
+
         class Inner:
             def __getattr__(self, name):
                 raise AssertionError(f"reached Garmin: {name}")
 
         guard = Guard()
         client = wg.GuardedGarmin(Inner(), guard)
-        for name in ("upload_activity", "delete_activity", "add_weigh_in", "set_gear_default", "logout",
-                     "garth", "client", "login"):
+        for name in (
+            "upload_activity",
+            "delete_activity",
+            "add_weigh_in",
+            "set_gear_default",
+            "logout",
+            "garth",
+            "client",
+            "login",
+        ):
             with self.subTest(name=name):
                 with self.assertRaises(AttributeError):
                     getattr(client, name)
@@ -525,8 +560,12 @@ class Guarded(unittest.TestCase):
             client.connectapi("/x", "POST")
         # Connectapi takes only params=; headers= (X-HTTP-Method-Override) and every other
         # keyword are refused, and get_* / download_* refuse keywords that carry a body, headers or a method.
-        for kwargs in ({"headers": {"X-HTTP-Method-Override": "DELETE"}}, {"method": "GET"}, {"api": True},
-                       {"params": {}, "headers": {}}):
+        for kwargs in (
+            {"headers": {"X-HTTP-Method-Override": "DELETE"}},
+            {"method": "GET"},
+            {"api": True},
+            {"params": {}, "headers": {}},
+        ):
             with self.subTest(kwargs=kwargs):
                 with self.assertRaises(PermissionError):
                     client.connectapi("/activity-service/activity/1", **kwargs)
@@ -550,6 +589,7 @@ class Guarded(unittest.TestCase):
 
     def test_private_names_are_not_reachable(self):
         """gc._inner (or any name starting with "_") used to hand out the unguarded client."""
+
         class Inner:
             def get_stats(self, cdate):
                 return 1
@@ -564,7 +604,7 @@ class Guarded(unittest.TestCase):
         self.assertEqual(client.get_stats("2026-11-23"), 1)
         self.assertEqual(client.for_job(lost=threading.Event()).get_stats("2026-11-23"), 1)
         with self.assertRaises(AttributeError):
-            client.__dict__   # noqa: B018 - no instance dict to reach the state through
+            client.__dict__  # noqa: B018 - no instance dict to reach the state through
 
     def test_the_profile_call_is_guarded_as_its_own_call(self):
         """The stored-token client's first call loads the profile; that call takes its own token."""
@@ -577,8 +617,10 @@ class Guarded(unittest.TestCase):
         guard = Guard()
         client = wg.GuardedGarmin(wg.StoredTokenGarmin(lambda: TOKEN, factory=factory), guard)
         self.assertEqual(client.get_stats("2026-11-23"), {"for": "someone", "cdate": "2026-11-23"})
-        self.assertEqual(guard.events, [("before", "worker"), ("after", "worker", None),
-                                        ("before", "worker"), ("after", "worker", None)])
+        self.assertEqual(
+            guard.events,
+            [("before", "worker"), ("after", "worker", None), ("before", "worker"), ("after", "worker", None)],
+        )
         client.get_stats("2026-11-22")
         self.assertEqual(len(guard.events), 6, "the profile loads once")
         self.assertEqual(made[0].client.paths, [wg.StoredTokenGarmin.PROFILE_PATH])
@@ -615,8 +657,10 @@ class Guarded(unittest.TestCase):
 def logging_state():
     """Saves and restores the root logger and the Garmin library loggers around a logging setup."""
     names = ("", "garminconnect", "garminconnect.client", "garth", "garmin_ext.garmin_library")
-    saved = {n: (list(logging.getLogger(n).handlers), logging.getLogger(n).level, logging.getLogger(n).propagate)
-             for n in names}
+    saved = {
+        n: (list(logging.getLogger(n).handlers), logging.getLogger(n).level, logging.getLogger(n).propagate)
+        for n in names
+    }
     root = logging.getLogger()
     root.handlers[:] = []
     try:
@@ -727,8 +771,14 @@ class MultiCallJobWithTheRealGuard(unittest.TestCase):
         ctx.garmin.connectapi("/activitylist-service/activities/search/activities", params={"start": "0"})
 
     def run_worker(self):
-        w = self.worker.Worker(self.q, handlers={"index_day": self.worker.Handler(self.handler, True)},
-                               guard=self.guard, garmin=self.client, clock=self.clock, heartbeat_s=0)
+        w = self.worker.Worker(
+            self.q,
+            handlers={"index_day": self.worker.Handler(self.handler, True)},
+            guard=self.guard,
+            garmin=self.client,
+            clock=self.clock,
+            heartbeat_s=0,
+        )
         self.q.enqueue("index_day", "index_day:2026-11-23", {"date": "2026-11-23"})
         self.assertTrue(w.run_once())
         return w
@@ -742,12 +792,12 @@ class MultiCallJobWithTheRealGuard(unittest.TestCase):
         self.assertTrue(all(b - a >= 5 for a, b in zip(times, times[1:])))
 
     def test_a_live_call_that_ends_soon_is_waited_out_a_long_wait_is_not(self):
-        self.shared.heartbeat_live()               # a live call just ran: workers wait 60 s
-        self.clock.advance(40)                     # 20 s left: waited out inside the job
+        self.shared.heartbeat_live()  # a live call just ran: workers wait 60 s
+        self.clock.advance(40)  # 20 s left: waited out inside the job
         w = self.run_worker()
         self.assertEqual(w.outcomes[0][2], jobqueue.DONE)
         self.assertEqual(len(self.shared.granted), 4)
-        self.shared.heartbeat_live()               # 60 s left: more than INLINE_WAIT_MAX_S, the job is deferred
+        self.shared.heartbeat_live()  # 60 s left: more than INLINE_WAIT_MAX_S, the job is deferred
         self.calls.clear()
         self.q.enqueue("index_day", "index_day:2026-11-22", {"date": "2026-11-22"})
         self.assertTrue(w.run_once())
@@ -757,6 +807,7 @@ class MultiCallJobWithTheRealGuard(unittest.TestCase):
     def test_a_lost_lease_cuts_a_real_wait_short(self):
         """_wait waited on the stop event only, so a lost lease ran out a wait of up to 30 s.
         A real (not simulated) 20 s bucket wait now ends within about a second of the lease loss."""
+
         class Blocked(Exception):
             pass
 

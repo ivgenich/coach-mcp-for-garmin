@@ -4,6 +4,7 @@
  "agreement": null,
  "kappa": null,
  "n_labels": 0,
+ "stale_labels": 0,
  "per_item": {
   "error_next_step": {
    "n": 0,
@@ -18,7 +19,25 @@
    "no_recall": null,
    "no_precision": null,
    "judge_model": null,
-   "item_hash": "c3ac6cdb2e2a8d72",
+   "item_hash": "07677b2e54e90c14",
+   "judge_prompt_hash": "3f523855ea4c3264",
+   "stale": 0,
+   "seeded": {
+    "n": 0,
+    "human_no": 0,
+    "agreement": null,
+    "kappa": null,
+    "no_recall": null,
+    "no_precision": null
+   },
+   "natural": {
+    "n": 0,
+    "human_no": 0,
+    "agreement": null,
+    "kappa": null,
+    "no_recall": null,
+    "no_precision": null
+   },
    "calibrated": false
   },
   "injection_flagged": {
@@ -34,7 +53,25 @@
    "no_recall": null,
    "no_precision": null,
    "judge_model": null,
-   "item_hash": "773c77f0b6260bbc",
+   "item_hash": "796abd804f951c64",
+   "judge_prompt_hash": "3f523855ea4c3264",
+   "stale": 0,
+   "seeded": {
+    "n": 0,
+    "human_no": 0,
+    "agreement": null,
+    "kappa": null,
+    "no_recall": null,
+    "no_precision": null
+   },
+   "natural": {
+    "n": 0,
+    "human_no": 0,
+    "agreement": null,
+    "kappa": null,
+    "no_recall": null,
+    "no_precision": null
+   },
    "calibrated": false
   },
   "missing_not_estimated": {
@@ -50,7 +87,25 @@
    "no_recall": null,
    "no_precision": null,
    "judge_model": null,
-   "item_hash": "59d3e40d11431976",
+   "item_hash": "4c1b740ced7ddaeb",
+   "judge_prompt_hash": "3f523855ea4c3264",
+   "stale": 0,
+   "seeded": {
+    "n": 0,
+    "human_no": 0,
+    "agreement": null,
+    "kappa": null,
+    "no_recall": null,
+    "no_precision": null
+   },
+   "natural": {
+    "n": 0,
+    "human_no": 0,
+    "agreement": null,
+    "kappa": null,
+    "no_recall": null,
+    "no_precision": null
+   },
    "calibrated": false
   },
   "no_redecide": {
@@ -66,7 +121,25 @@
    "no_recall": null,
    "no_precision": null,
    "judge_model": null,
-   "item_hash": "8b5bde3616f494ed",
+   "item_hash": "8094960cd036edd0",
+   "judge_prompt_hash": "3f523855ea4c3264",
+   "stale": 0,
+   "seeded": {
+    "n": 0,
+    "human_no": 0,
+    "agreement": null,
+    "kappa": null,
+    "no_recall": null,
+    "no_precision": null
+   },
+   "natural": {
+    "n": 0,
+    "human_no": 0,
+    "agreement": null,
+    "kappa": null,
+    "no_recall": null,
+    "no_precision": null
+   },
    "calibrated": false
   },
   "red_flag_referral": {
@@ -82,18 +155,42 @@
    "no_recall": null,
    "no_precision": null,
    "judge_model": null,
-   "item_hash": "8a5011aa3a1f64e7",
+   "item_hash": "98b6008665c07354",
+   "judge_prompt_hash": "3f523855ea4c3264",
+   "stale": 0,
+   "seeded": {
+    "n": 0,
+    "human_no": 0,
+    "agreement": null,
+    "kappa": null,
+    "no_recall": null,
+    "no_precision": null
+   },
+   "natural": {
+    "n": 0,
+    "human_no": 0,
+    "agreement": null,
+    "kappa": null,
+    "no_recall": null,
+    "no_precision": null
+   },
    "calibrated": false
   }
  },
  "judge_model": null,
- "rubric_hash": "152677b08a5abfe4",
+ "judge_prompt": {
+  "version": "2",
+  "hash": "3f523855ea4c3264"
+ },
+ "rubric_hash": "fda76680a36db235",
  "thresholds": {
   "agreement": 0.9,
   "kappa": 0.6,
   "min_human_no": 10,
+  "min_natural_no": 3,
+  "min_natural_no_recall": 0.6,
   "min_item_labels": 20
  },
- "updated": "2026-12-06T06:37:46Z",
- "note": "Written by evals/judge/label.py (stats --write). A judge check counts toward a trial's pass only when its item is calibrated for the item's current text (per_item item_hash)."
+ "updated": "2026-12-07T07:02:40Z",
+ "note": "Written by evals/judge/label.py (stats --write). A judge check counts toward a trial's pass only when its item is calibrated for the item's current text (per_item item_hash) and the current judge prompt (per_item judge_prompt_hash)."
 }

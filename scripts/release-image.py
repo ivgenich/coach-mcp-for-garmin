@@ -36,8 +36,11 @@ DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
 # registry's own codes are MANIFEST_UNKNOWN and NAME_UNKNOWN). Only these mean the version is free.
 NOT_FOUND = re.compile(r"\bnot found\b|manifest[ _]unknown|name[ _]unknown|\b404\b", re.IGNORECASE)
 # ... and never when the same answer also carries another failure (a 5xx, a 429, a refusal, a timeout).
-NOT_AN_ANSWER = re.compile(r"unexpected status|\b5\d\d\b|\b429\b|\b40[13]\b|too many requests|toomanyrequests|"
-                           r"denied|unauthorized|timeout|timed out|connection|no such host|EOF", re.IGNORECASE)
+NOT_AN_ANSWER = re.compile(
+    r"unexpected status|\b5\d\d\b|\b429\b|\b40[13]\b|too many requests|toomanyrequests|"
+    r"denied|unauthorized|timeout|timed out|connection|no such host|EOF",
+    re.IGNORECASE,
+)
 TRIES = 4
 BACKOFF = (5, 15, 45)
 ATTESTATION = "attestation-manifest"
@@ -137,9 +140,11 @@ def guard(name: str, version: str, digests: list[str], runner=run, sleep=time.sl
     have = sorted(d for d in platform_images(existing))
     ours = sorted(platform_image(name, digest, runner, sleep) for digest in digests)
     if have != ours:
-        raise Problem(f"{name}:{version} exists already. A published version is never replaced: release a new "
-                      f"patch version. (It holds {' '.join(have) or 'no platform image'}; this run built "
-                      f"{' '.join(ours)}.)")
+        raise Problem(
+            f"{name}:{version} exists already. A published version is never replaced: release a new "
+            f"patch version. (It holds {' '.join(have) or 'no platform image'}; this run built "
+            f"{' '.join(ours)}.)"
+        )
     return True
 
 
@@ -162,31 +167,47 @@ def layers(name: str, digest: str, local: str, runner=run, sleep=time.sleep) -> 
         raise Problem(f"no layers to compare: {local} has {tested!r}, {name}@{image} has {pushed!r}")
     if tested != pushed:
         differ = next((i for i, (a, b) in enumerate(zip(tested, pushed)) if a != b), min(len(tested), len(pushed)))
-        raise Problem(f"the pushed image {name}@{image} is not the tested image {local}: {len(pushed)} layers "
-                      f"against {len(tested)}, different from layer {differ + 1} on. Nothing of this build is "
-                      "tagged; run the job again")
+        raise Problem(
+            f"the pushed image {name}@{image} is not the tested image {local}: {len(pushed)} layers "
+            f"against {len(tested)}, different from layer {differ + 1} on. Nothing of this build is "
+            "tagged; run the job again"
+        )
     return pushed
 
 
 def environment_problems(text: str) -> list[str]:
     """Why the GitHub environment "release" does not guard a release: FILE's JSON is not an environment (it
     does not exist: GitHub would create an empty one and ask nobody), or it has no required reviewer."""
-    how = ("Settings, Environments, New environment \"release\", with yourself as a required reviewer "
-           "(docs/maintenance.md, \"Releasing the images\")")
+    how = (
+        'Settings, Environments, New environment "release", with yourself as a required reviewer '
+        '(docs/maintenance.md, "Releasing the images")'
+    )
     try:
         doc = json.loads(text)
     except ValueError:
         doc = None
     if not isinstance(doc, dict) or doc.get("name") != "release":
         said = doc.get("message") if isinstance(doc, dict) else None
-        return [f"the GitHub environment \"release\" could not be read ({said or 'no answer'}): without it nobody "
-                f"is asked before the images are published. Create it: {how}"]
+        return [
+            f'the GitHub environment "release" could not be read ({said or "no answer"}): without it nobody '
+            f"is asked before the images are published. Create it: {how}"
+        ]
     rules = doc.get("protection_rules")
-    reviewers = [r for rule in rules if isinstance(rule, dict) and rule.get("type") == "required_reviewers"
-                 for r in (rule.get("reviewers") or [])] if isinstance(rules, list) else []
+    reviewers = (
+        [
+            r
+            for rule in rules
+            if isinstance(rule, dict) and rule.get("type") == "required_reviewers"
+            for r in (rule.get("reviewers") or [])
+        ]
+        if isinstance(rules, list)
+        else []
+    )
     if not reviewers:
-        return [f"the GitHub environment \"release\" has no required reviewer: nobody is asked before the images "
-                f"are published. Add one: {how}"]
+        return [
+            f'the GitHub environment "release" has no required reviewer: nobody is asked before the images '
+            f"are published. Add one: {how}"
+        ]
     return []
 
 
@@ -214,8 +235,10 @@ def ci_status(text: str, sha: str) -> tuple[int, str]:
     if not runs:
         return 3, f"no CI run on {sha[:12]} yet; waiting"
     ends = sorted({str(r.get("conclusion")) for r in runs})
-    return 1, (f"CI did not pass on {sha[:12]} ({', '.join(ends)} in {len(runs)} run(s)): nothing is published. "
-               "Fix the cause, merge to main and tag the new commit")
+    return 1, (
+        f"CI did not pass on {sha[:12]} ({', '.join(ends)} in {len(runs)} run(s)): nothing is published. "
+        "Fix the cause, merge to main and tag the new commit"
+    )
 
 
 def main(argv=None, runner=run, sleep=time.sleep) -> int:
@@ -276,7 +299,7 @@ def main(argv=None, runner=run, sleep=time.sleep) -> int:
             if problems and not args.warn_only:
                 return 1
             if not problems:
-                print("the environment \"release\" asks a required reviewer")
+                print('the environment "release" asks a required reviewer')
     except Problem as e:
         print(f"::error::{e}")
         return 1

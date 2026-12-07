@@ -59,8 +59,8 @@ if HAVE_MCP2:  # owner_auth and the SDK need mcp 2.x; the standard-library leg s
     from mcp.shared.auth import InvalidRedirectUriError, OAuthClientInformationFull
     from starlette.testclient import TestClient
 
-BASE = "http://127.0.0.1:8000"          # where TestClient sends requests (no socket is opened)
-PUBLIC = "https://coach.example.com"    # PUBLIC_URL: what the metadata, the pages and the tokens name
+BASE = "http://127.0.0.1:8000"  # where TestClient sends requests (no socket is opened)
+PUBLIC = "https://coach.example.com"  # PUBLIC_URL: what the metadata, the pages and the tokens name
 RESOURCE = PUBLIC + "/mcp"
 CALLBACK = "https://claude.ai/api/mcp/auth_callback"
 LOOPBACK = "http://localhost:1/callback"
@@ -74,17 +74,30 @@ PAGE_HEADERS = {
     "x-content-type-options": "nosniff",
     "referrer-policy": "no-referrer",
     "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'",
-    "strict-transport-security": "max-age=31536000",   # PUBLIC is https
+    "strict-transport-security": "max-age=31536000",  # PUBLIC is https
 }
-REDIRECT_HEADERS = {"cache-control": "no-store", "pragma": "no-cache", "referrer-policy": "no-referrer",
-                    "strict-transport-security": "max-age=31536000"}
+REDIRECT_HEADERS = {
+    "cache-control": "no-store",
+    "pragma": "no-cache",
+    "referrer-policy": "no-referrer",
+    "strict-transport-security": "max-age=31536000",
+}
 MCP_HEADERS = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
-INITIALIZE = {"jsonrpc": "2.0", "id": 1, "method": "initialize",
-              "params": {"protocolVersion": "2025-11-25", "capabilities": {},
-                         "clientInfo": {"name": "owner-auth-test", "version": "0"}}}
-CLIENT_SIDE_LOGGERS = ("httpx", "httpcore")   # the test client's own request lines (they carry URLs)
-WWW_AUTHENTICATE = ('Bearer error="invalid_token", error_description="Authentication required", '
-                    'resource_metadata="https://coach.example.com/.well-known/oauth-protected-resource/mcp"')
+INITIALIZE = {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "initialize",
+    "params": {
+        "protocolVersion": "2025-11-25",
+        "capabilities": {},
+        "clientInfo": {"name": "owner-auth-test", "version": "0"},
+    },
+}
+CLIENT_SIDE_LOGGERS = ("httpx", "httpcore")  # the test client's own request lines (they carry URLs)
+WWW_AUTHENTICATE = (
+    'Bearer error="invalid_token", error_description="Authentication required", '
+    'resource_metadata="https://coach.example.com/.well-known/oauth-protected-resource/mcp"'
+)
 
 
 def fake_secret():
@@ -145,8 +158,9 @@ class LogCapture(logging.Handler):
         self.records.append((record.name, record.levelname, text))
 
     def auth_lines(self, level=None):
-        return [text for name, lvl, text in self.records
-                if name == "garmin_ext.auth" and (level is None or lvl == level)]
+        return [
+            text for name, lvl, text in self.records if name == "garmin_ext.auth" and (level is None or lvl == level)
+        ]
 
     def server_text(self):
         return "\n".join(text for name, _, text in self.records if not name.startswith(CLIENT_SIDE_LOGGERS))
@@ -156,8 +170,14 @@ def capture_logs(test):
     """Route every log record to one LogCapture for this test, and none to stderr."""
     root = logging.getLogger()
     auth_log = logging.getLogger("garmin_ext.auth")
-    saved = (root.handlers[:], root.level, auth_log.level, auth_log.disabled, auth_log.propagate,
-             logging.root.manager.disable)
+    saved = (
+        root.handlers[:],
+        root.level,
+        auth_log.level,
+        auth_log.disabled,
+        auth_log.propagate,
+        logging.root.manager.disable,
+    )
     capture = LogCapture()
     root.handlers = [capture]
     root.setLevel(logging.DEBUG)
@@ -211,8 +231,13 @@ class SignInCase(unittest.TestCase):
         return self.auth.provider.store
 
     def config(self, **changes):
-        values = {"public_url": PUBLIC, "owner_secret": self.owner_secret, "static_bearer": self.bearer,
-                  "extra_redirect_uris": tuple(self.extra_redirects), "db_path": self.db_path}
+        values = {
+            "public_url": PUBLIC,
+            "owner_secret": self.owner_secret,
+            "static_bearer": self.bearer,
+            "extra_redirect_uris": tuple(self.extra_redirects),
+            "db_path": self.db_path,
+        }
         values.update(changes)
         return auth_config.AuthConfig(**values)
 
@@ -226,7 +251,7 @@ class SignInCase(unittest.TestCase):
         server = MCPServer("owner-auth-test", auth=auth.settings, auth_server_provider=auth.provider)
         owner_auth.register_routes(server, auth)
         app = server.streamable_http_app(stateless_http=True, json_response=True)
-        for cls, options in reversed(owner_auth.asgi_middleware(auth)):   # the first entry ends up outermost
+        for cls, options in reversed(owner_auth.asgi_middleware(auth)):  # the first entry ends up outermost
             app.add_middleware(cls, **options)
         return app
 
@@ -262,10 +287,14 @@ class SignInCase(unittest.TestCase):
     def post_register(self, *, caller=None, peer=None, **fields):
         """POST /register. With `caller`, it comes as Caddy forwards it: X-Client-IP from a loopback peer (or from
         `peer`). Otherwise from the test client's own peer ("testclient", which is no address)."""
-        body = {"redirect_uris": [CALLBACK], "client_name": "Claude",
-                "token_endpoint_auth_method": "client_secret_post",
-                "grant_types": ["authorization_code", "refresh_token"], "response_types": ["code"],
-                "scope": "offline_access"}
+        body = {
+            "redirect_uris": [CALLBACK],
+            "client_name": "Claude",
+            "token_endpoint_auth_method": "client_secret_post",
+            "grant_types": ["authorization_code", "refresh_token"],
+            "response_types": ["code"],
+            "scope": "offline_access",
+        }
         body.update(fields)
         body = {k: v for k, v in body.items() if v is not None}
         if caller is None and peer is None:
@@ -282,11 +311,27 @@ class SignInCase(unittest.TestCase):
         fields.setdefault("client_name", "Claude Code")
         return self.register(redirect_uris=[redirect], token_endpoint_auth_method="none", **fields)
 
-    def authorize(self, client, *, redirect_uri=None, challenge=None, state=None, scope="offline_access",
-                  resource=RESOURCE, method="S256"):
-        params = {"response_type": "code", "client_id": client["client_id"],
-                  "redirect_uri": redirect_uri or client["redirect_uris"][0], "code_challenge": challenge,
-                  "code_challenge_method": method, "state": state, "scope": scope, "resource": resource}
+    def authorize(
+        self,
+        client,
+        *,
+        redirect_uri=None,
+        challenge=None,
+        state=None,
+        scope="offline_access",
+        resource=RESOURCE,
+        method="S256",
+    ):
+        params = {
+            "response_type": "code",
+            "client_id": client["client_id"],
+            "redirect_uri": redirect_uri or client["redirect_uris"][0],
+            "code_challenge": challenge,
+            "code_challenge_method": method,
+            "state": state,
+            "scope": scope,
+            "resource": resource,
+        }
         return self.client.get("/authorize", params={k: v for k, v in params.items() if v is not None})
 
     def start(self, client, *, redirect_uri=None, **kwargs):
@@ -297,8 +342,14 @@ class SignInCase(unittest.TestCase):
         self.assertEqual(response.status_code, 302, why(response))
         location = response.headers["location"]
         self.assertTrue(location.startswith(PUBLIC + "/consent?req="), "not sent to the consent page")
-        return {"client": client, "verifier": verifier, "challenge": challenge, "state": state,
-                "redirect_uri": redirect_uri, "pending": query_of(location)["req"]}
+        return {
+            "client": client,
+            "verifier": verifier,
+            "challenge": challenge,
+            "state": state,
+            "redirect_uri": redirect_uri,
+            "pending": query_of(location)["req"],
+        }
 
     def post_consent(self, pending, *, secret=None, action="approve", site="same-origin", **fields):
         form = {"req": pending, "username": "owner"}
@@ -318,9 +369,14 @@ class SignInCase(unittest.TestCase):
 
     def exchange(self, flow, **overrides):
         client = flow["client"]
-        form = {"grant_type": "authorization_code", "code": flow["code"], "redirect_uri": flow["redirect_uri"],
-                "code_verifier": flow["verifier"], "client_id": client["client_id"],
-                "client_secret": client.get("client_secret")}
+        form = {
+            "grant_type": "authorization_code",
+            "code": flow["code"],
+            "redirect_uri": flow["redirect_uri"],
+            "code_verifier": flow["verifier"],
+            "client_id": client["client_id"],
+            "client_secret": client.get("client_secret"),
+        }
         form.update(overrides)
         return self.client.post("/token", data={k: v for k, v in form.items() if v is not None})
 
@@ -366,20 +422,23 @@ class Discovery(SignInCase):
     def test_authorization_server_metadata_is_exact(self):
         response = self.client.get("/.well-known/oauth-authorization-server")
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json(), {
-            "issuer": PUBLIC,
-            "authorization_endpoint": PUBLIC + "/authorize",
-            "token_endpoint": PUBLIC + "/token",
-            "registration_endpoint": PUBLIC + "/register",
-            "scopes_supported": ["offline_access"],
-            "response_types_supported": ["code"],
-            "grant_types_supported": ["authorization_code", "refresh_token"],
-            "token_endpoint_auth_methods_supported": ["client_secret_post", "client_secret_basic"],
-            "revocation_endpoint": PUBLIC + "/revoke",
-            "revocation_endpoint_auth_methods_supported": ["client_secret_post", "client_secret_basic"],
-            "code_challenge_methods_supported": ["S256"],
-            "authorization_response_iss_parameter_supported": True,   # RFC 9207
-        })
+        self.assertEqual(
+            response.json(),
+            {
+                "issuer": PUBLIC,
+                "authorization_endpoint": PUBLIC + "/authorize",
+                "token_endpoint": PUBLIC + "/token",
+                "registration_endpoint": PUBLIC + "/register",
+                "scopes_supported": ["offline_access"],
+                "response_types_supported": ["code"],
+                "grant_types_supported": ["authorization_code", "refresh_token"],
+                "token_endpoint_auth_methods_supported": ["client_secret_post", "client_secret_basic"],
+                "revocation_endpoint": PUBLIC + "/revoke",
+                "revocation_endpoint_auth_methods_supported": ["client_secret_post", "client_secret_basic"],
+                "code_challenge_methods_supported": ["S256"],
+                "authorization_response_iss_parameter_supported": True,  # RFC 9207
+            },
+        )
         self.assertEqual(response.headers["cache-control"], "public, max-age=3600")
         self.assertEqual(int(response.headers["content-length"]), len(response.content))
 
@@ -399,15 +458,22 @@ class Discovery(SignInCase):
 
     def test_public_url_spelling_is_the_sdks(self):
         # End to end: PUBLIC_URL as typed, normalized by auth_config, equals what the SDK serves.
-        for typed, origin in (("HTTPS://Coach.Example.COM:443/", PUBLIC),
-                              ("https://coach.example.com:8443", "https://coach.example.com:8443"),
-                              ("http://LOCALHOST:80", "http://localhost"),
-                              ("http://[::1]:8340", "http://[::1]:8340")):
+        for typed, origin in (
+            ("HTTPS://Coach.Example.COM:443/", PUBLIC),
+            ("https://coach.example.com:8443", "https://coach.example.com:8443"),
+            ("http://LOCALHOST:80", "http://localhost"),
+            ("http://[::1]:8340", "http://[::1]:8340"),
+        ):
             with self.subTest(typed=typed):
                 db_path = os.path.join(self.tmp, "f15-%d.sqlite" % len(typed))
-                config, errors = auth_config.config_from_environ({
-                    "GARMIN_MCP_TRANSPORT": "streamable-http", "PUBLIC_URL": typed,
-                    "OWNER_SECRET": self.owner_secret, "AUTH_DB": db_path})
+                config, errors = auth_config.config_from_environ(
+                    {
+                        "GARMIN_MCP_TRANSPORT": "streamable-http",
+                        "PUBLIC_URL": typed,
+                        "OWNER_SECRET": self.owner_secret,
+                        "AUTH_DB": db_path,
+                    }
+                )
                 self.assertEqual(errors, [])
                 auth = owner_auth.build(config, clock=self.clock)
                 self.addCleanup(auth.provider.store.close)
@@ -416,8 +482,9 @@ class Discovery(SignInCase):
                 self.assertEqual(metadata["issuer"], origin)
                 self.assertIs(metadata["authorization_response_iss_parameter_supported"], True)
                 self.assertEqual(metadata["token_endpoint"], origin + "/token")
-                self.assertEqual(client.get("/.well-known/oauth-protected-resource").json()["resource"],
-                                 origin + "/mcp")
+                self.assertEqual(
+                    client.get("/.well-known/oauth-protected-resource").json()["resource"], origin + "/mcp"
+                )
 
     def test_an_issuer_the_sdk_would_respell_is_refused(self):
         with self.assertRaises(RuntimeError) as caught:
@@ -438,14 +505,27 @@ class Origins(SignInCase):
         self.assert_mcp(None, 401)
 
     def test_allowed_origins_pass_in_any_spelling(self):
-        for origin in (PUBLIC, "https://claude.ai", "https://claude.com", "HTTPS://Claude.AI:443",
-                       "https://claude.com/"):
+        for origin in (
+            PUBLIC,
+            "https://claude.ai",
+            "https://claude.com",
+            "HTTPS://Claude.AI:443",
+            "https://claude.com/",
+        ):
             with self.subTest(origin=origin):
                 self.assert_mcp(self.token, 200, headers={"Origin": origin})
 
     def test_other_origins_get_403_before_the_token_check(self):
-        for origin in ("https://evil.example", "null", "http://claude.ai", "https://claude.ai:8443",
-                       "https://claude.ai.evil.example", "http://127.0.0.1:8000", "https://user@claude.ai", "x"):
+        for origin in (
+            "https://evil.example",
+            "null",
+            "http://claude.ai",
+            "https://claude.ai:8443",
+            "https://claude.ai.evil.example",
+            "http://127.0.0.1:8000",
+            "https://user@claude.ai",
+            "x",
+        ):
             with self.subTest(origin=origin):
                 for token in (self.token, None):
                     response = self.assert_mcp(token, 403, headers={"Origin": origin})
@@ -467,7 +547,9 @@ class Origins(SignInCase):
         self.assert_mcp(token, 200, auth=auth, headers={"Origin": "https://evil.example"})
 
     def test_other_paths_are_not_checked(self):
-        response = self.client.get("/.well-known/oauth-authorization-server", headers={"Origin": "https://evil.example"})
+        response = self.client.get(
+            "/.well-known/oauth-authorization-server", headers={"Origin": "https://evil.example"}
+        )
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.headers["access-control-allow-origin"], "*")
 
@@ -513,9 +595,13 @@ class OriginCheckAsgi(unittest.TestCase):
         with self.assertLogs("garmin_ext.auth", "WARNING") as logs:
             for origin in (b"https://a.example", b"https://a.example", b"https://b.example\n"):
                 self.assertEqual(self.call([(b"origin", origin)], middleware=middleware)[0], 403)
-        self.assertEqual([r.getMessage() for r in logs.records], [
-            "mcp: refused a request from origin 'https://a.example' (not PUBLIC_URL, Claude or ALLOWED_ORIGINS)",
-            "mcp: refused a request from origin 'https://b.example' (not PUBLIC_URL, Claude or ALLOWED_ORIGINS)"])
+        self.assertEqual(
+            [r.getMessage() for r in logs.records],
+            [
+                "mcp: refused a request from origin 'https://a.example' (not PUBLIC_URL, Claude or ALLOWED_ORIGINS)",
+                "mcp: refused a request from origin 'https://b.example' (not PUBLIC_URL, Claude or ALLOWED_ORIGINS)",
+            ],
+        )
 
     def test_a_second_bad_origin_header_is_refused(self):
         with self.assertLogs("garmin_ext.auth", "WARNING"):
@@ -561,10 +647,14 @@ class IssuerParameterAsgi(unittest.TestCase):
         return dict(self.call("/authorize", start)[0]["headers"])[b"location"].decode()
 
     def test_error_redirects_get_iss(self):
-        self.assertEqual(self.location(CALLBACK + "?error=invalid_request&state=s"),
-                         CALLBACK + "?error=invalid_request&state=s&iss=https%3A%2F%2Fcoach.example.com")
-        self.assertEqual(self.location("https://app.example/cb", status=303),
-                         "https://app.example/cb?iss=https%3A%2F%2Fcoach.example.com")
+        self.assertEqual(
+            self.location(CALLBACK + "?error=invalid_request&state=s"),
+            CALLBACK + "?error=invalid_request&state=s&iss=https%3A%2F%2Fcoach.example.com",
+        )
+        self.assertEqual(
+            self.location("https://app.example/cb", status=303),
+            "https://app.example/cb?iss=https%3A%2F%2Fcoach.example.com",
+        )
 
     def test_the_consent_page_and_an_existing_iss_are_left_alone(self):
         for location in (PUBLIC + "/consent?req=abc", CALLBACK + "?error=x&iss=other"):
@@ -573,8 +663,11 @@ class IssuerParameterAsgi(unittest.TestCase):
 
     def test_metadata_gets_the_flag_and_a_right_length(self):
         body = json.dumps({"issuer": PUBLIC}).encode()
-        start = {"type": "http.response.start", "status": 200,
-                 "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode())]}
+        start = {
+            "type": "http.response.start",
+            "status": 200,
+            "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode())],
+        }
         first, second = self.call("/.well-known/oauth-authorization-server", start, body)
         new = second["body"]
         self.assertEqual(json.loads(new), {"issuer": PUBLIC, "authorization_response_iss_parameter_supported": True})
@@ -596,8 +689,9 @@ class Registration(SignInCase):
 
     def test_a_claude_like_body_is_narrowed(self):
         # S5: claude.ai lists the jwt-bearer grant and may ask for a scope we do not know.
-        client = self.register(grant_types=["authorization_code", "refresh_token", JWT_BEARER],
-                               scope="claudeai offline_access")
+        client = self.register(
+            grant_types=["authorization_code", "refresh_token", JWT_BEARER], scope="claudeai offline_access"
+        )
         self.assertEqual(client["grant_types"], ["authorization_code", "refresh_token"])
         self.assertEqual(client["scope"], "offline_access")
         self.assertEqual(client["token_endpoint_auth_method"], "client_secret_post")
@@ -609,8 +703,11 @@ class Registration(SignInCase):
         self.assertIn("client_name='Claude' auth_method='client_secret_post'", line)
         self.assertIn("redirect_hosts=['https://claude.ai']", line)
         self.assertIn("dropped=['grant " + JWT_BEARER + "', 'scope claudeai'] rewritten=[]", line)
-        self.assertIn("dcr: registered client %s (Claude), auth method client_secret_post, 1 clients stored"
-                      % client["client_id"], self.logs.auth_lines("INFO"))
+        self.assertIn(
+            "dcr: registered client %s (Claude), auth method client_secret_post, 1 clients stored"
+            % client["client_id"],
+            self.logs.auth_lines("INFO"),
+        )
 
     def test_basic_auth_method_becomes_post(self):
         # The SDK needs client_id in the /token form, so a Basic-only client could never refresh.
@@ -622,9 +719,14 @@ class Registration(SignInCase):
 
     def test_public_loopback_client_gets_no_secret_key_at_all(self):
         # S6: the 201 of a "none" client has no client_secret key, not even null.
-        response = self.client.post("/register", json={"redirect_uris": ["http://localhost:1/callback"],
-                                                       "token_endpoint_auth_method": "none",
-                                                       "client_name": "Claude Code"})
+        response = self.client.post(
+            "/register",
+            json={
+                "redirect_uris": ["http://localhost:1/callback"],
+                "token_endpoint_auth_method": "none",
+                "client_name": "Claude Code",
+            },
+        )
         self.assertEqual(response.status_code, 201, why(response))
         body = response.json()
         self.assertNotIn("client_secret", body)
@@ -635,11 +737,15 @@ class Registration(SignInCase):
 
     def test_grants_become_exactly_the_two(self):
         # S9.
-        for asked in (["authorization_code", "client_credentials"], ["authorization_code"],
-                      ["refresh_token", "implicit", "authorization_code", JWT_BEARER]):
+        for asked in (
+            ["authorization_code", "client_credentials"],
+            ["authorization_code"],
+            ["refresh_token", "implicit", "authorization_code", JWT_BEARER],
+        ):
             with self.subTest(asked=asked):
-                self.assertEqual(self.register(grant_types=asked)["grant_types"],
-                                 ["authorization_code", "refresh_token"])
+                self.assertEqual(
+                    self.register(grant_types=asked)["grant_types"], ["authorization_code", "refresh_token"]
+                )
         self.assertIn("rewritten=['grant_types']", [l for l in self.logs.auth_lines() if "dcr: request" in l][1])
 
     def test_grants_without_authorization_code_are_left_to_the_sdk(self):
@@ -648,7 +754,7 @@ class Registration(SignInCase):
         self.assertEqual(response.json()["error"], "invalid_client_metadata")
 
     def test_scope_keeps_only_valid_tokens(self):
-        self.assertEqual(self.register(scope="claudeai profile")["scope"], "offline_access")   # field dropped: default
+        self.assertEqual(self.register(scope="claudeai profile")["scope"], "offline_access")  # field dropped: default
         self.assertEqual(self.register(scope="offline_access offline_access")["scope"], "offline_access")
         self.assertEqual(self.register(scope="")["scope"], "offline_access")
 
@@ -657,23 +763,43 @@ class Registration(SignInCase):
         self.assertEqual(self.register(client_name=name, grant_types=["authorization_code"])["client_name"], name)
 
     def test_allowed_redirects(self):
-        for uri in (CALLBACK, "https://claude.com/api/mcp/auth_callback", LOOPBACK, "http://127.0.0.1:33418/cb",
-                    "http://[::1]/x", "http://localhost", "HTTPS://CLAUDE.AI:443/api/mcp/auth_callback"):
+        for uri in (
+            CALLBACK,
+            "https://claude.com/api/mcp/auth_callback",
+            LOOPBACK,
+            "http://127.0.0.1:33418/cb",
+            "http://[::1]/x",
+            "http://localhost",
+            "HTTPS://CLAUDE.AI:443/api/mcp/auth_callback",
+        ):
             with self.subTest(uri=uri):
                 self.register(redirect_uris=[uri])
 
     def test_refused_redirects(self):
         # S7 plus near misses: exact https strings only; http only on loopback; never a fragment or user info.
-        for uri in ("https://evil.example/cb", "http://example.com/cb", "javascript:alert(1)", "cursor://x/cb",
-                    "http://localhost:1/callback#fragment", "http://localhost:1/callback#",
-                    "http://user@localhost:1/callback", "https://user:pw@claude.ai/api/mcp/auth_callback",
-                    CALLBACK + "?x=1", CALLBACK + "/", CALLBACK + "#", "http://claude.ai/api/mcp/auth_callback",
-                    "http://127.0.0.2/cb", "https://localhost/cb", "http://localhost.evil.example/cb"):
+        for uri in (
+            "https://evil.example/cb",
+            "http://example.com/cb",
+            "javascript:alert(1)",
+            "cursor://x/cb",
+            "http://localhost:1/callback#fragment",
+            "http://localhost:1/callback#",
+            "http://user@localhost:1/callback",
+            "https://user:pw@claude.ai/api/mcp/auth_callback",
+            CALLBACK + "?x=1",
+            CALLBACK + "/",
+            CALLBACK + "#",
+            "http://claude.ai/api/mcp/auth_callback",
+            "http://127.0.0.2/cb",
+            "https://localhost/cb",
+            "http://localhost.evil.example/cb",
+        ):
             with self.subTest(uri=uri):
                 response = self.post_register(redirect_uris=[uri])
                 self.assertEqual(response.status_code, 400)
-                self.assertEqual(response.json(), {"error": "invalid_redirect_uri",
-                                                   "error_description": owner_auth.REDIRECT_HELP})
+                self.assertEqual(
+                    response.json(), {"error": "invalid_redirect_uri", "error_description": owner_auth.REDIRECT_HELP}
+                )
         response = self.post_register(redirect_uris=[CALLBACK, "https://evil.example/cb"])
         self.assertEqual(response.json()["error"], "invalid_redirect_uri")
         self.assertEqual(self.store.counts(), (0, 0))
@@ -683,8 +809,9 @@ class Registration(SignInCase):
         body = json.dumps({"redirect_uris": [CALLBACK], "client_name": "x" * 70000})
         response = self.client.post("/register", content=body, headers={"Content-Type": "application/json"})
         self.assertEqual(response.status_code, 413)
-        self.assertEqual(response.json(), {"error": "invalid_client_metadata",
-                                           "error_description": "registration request too large"})
+        self.assertEqual(
+            response.json(), {"error": "invalid_client_metadata", "error_description": "registration request too large"}
+        )
         self.assertEqual(response.headers["cache-control"], "no-store")
         self.assertEqual(self.store.counts(), (0, 0))
 
@@ -695,6 +822,7 @@ class Registration(SignInCase):
             for _ in range(70):
                 yield b"x" * 1024
             yield b'"}'
+
         response = self.client.post("/register", content=chunks(), headers={"Content-Type": "application/json"})
         self.assertNotIn("content-length", response.request.headers)
         self.assertEqual(response.status_code, 413)
@@ -709,8 +837,15 @@ class Registration(SignInCase):
 
     def test_unparseable_bodies_reach_the_sdk_unchanged(self):
         # Deep nesting (RecursionError in json.loads), non-JSON and non-objects get the SDK's 400, not a 500.
-        for body in (b"[" * 30000 + b"]" * 30000, b'{"a": ' + b"[" * 30000 + b"]" * 30000 + b"}",
-                     b"not json", b"[1, 2]", b'"text"', b"\xff\xfe", b""):
+        for body in (
+            b"[" * 30000 + b"]" * 30000,
+            b'{"a": ' + b"[" * 30000 + b"]" * 30000 + b"}",
+            b"not json",
+            b"[1, 2]",
+            b'"text"',
+            b"\xff\xfe",
+            b"",
+        ):
             with self.subTest(size=len(body)):
                 response = self.client.post("/register", content=body, headers={"Content-Type": "application/json"})
                 self.assertEqual(response.status_code, 400)
@@ -726,8 +861,9 @@ class Registration(SignInCase):
 class RegistrationFilterAsgi(unittest.TestCase):
     """RegistrationFilter as a bare ASGI middleware, message by message."""
 
-    def drive(self, messages, *, path="/register", method="POST", headers=(), max_body=64, scope_type="http",
-              read_after=False):
+    def drive(
+        self, messages, *, path="/register", method="POST", headers=(), max_body=64, scope_type="http", read_after=False
+    ):
         queue = list(messages)
         receive_calls = []
         sent = []
@@ -753,8 +889,9 @@ class RegistrationFilterAsgi(unittest.TestCase):
             await send({"type": "http.response.start", "status": 204, "headers": []})
             await send({"type": "http.response.body", "body": b""})
 
-        middleware = owner_auth.RegistrationFilter(app, allowed_grants=auth_config.GRANT_TYPES,
-                                                   valid_scopes=auth_config.VALID_SCOPES, max_body=max_body)
+        middleware = owner_auth.RegistrationFilter(
+            app, allowed_grants=auth_config.GRANT_TYPES, valid_scopes=auth_config.VALID_SCOPES, max_body=max_body
+        )
         scope = {"type": scope_type, "method": method, "path": path, "headers": list(headers)}
         with mock.patch.object(owner_auth.log, "info"):
             asyncio.run(middleware(scope, receive, send))
@@ -765,7 +902,7 @@ class RegistrationFilterAsgi(unittest.TestCase):
         seen, sent, reads, _ = self.drive(chunks, max_body=64)
         self.assertEqual(seen, [])
         self.assertEqual(sent[0]["status"], 413)
-        self.assertEqual(reads, 7)   # 70 bytes is the first count over 64
+        self.assertEqual(reads, 7)  # 70 bytes is the first count over 64
 
     def test_a_declared_length_over_the_limit_is_refused_unread(self):
         seen, sent, reads, _ = self.drive([], headers=[(b"content-length", b"65")], max_body=64)
@@ -773,12 +910,17 @@ class RegistrationFilterAsgi(unittest.TestCase):
 
     def test_the_body_is_replayed_once_then_receive_passes_through(self):
         body = json.dumps({"redirect_uris": [CALLBACK], "grant_types": ["authorization_code"]}).encode()
-        messages = [{"type": "http.request", "body": body[:20], "more_body": True},
-                    {"type": "http.request", "body": body[20:], "more_body": False},
-                    {"type": "http.disconnect", "marker": "real"}]
-        seen, sent, _, _ = self.drive(messages, headers=[(b"content-length", str(len(body)).encode()),
-                                                         (b"transfer-encoding", b"chunked")],
-                                      max_body=4096, read_after=True)
+        messages = [
+            {"type": "http.request", "body": body[:20], "more_body": True},
+            {"type": "http.request", "body": body[20:], "more_body": False},
+            {"type": "http.disconnect", "marker": "real"},
+        ]
+        seen, sent, _, _ = self.drive(
+            messages,
+            headers=[(b"content-length", str(len(body)).encode()), (b"transfer-encoding", b"chunked")],
+            max_body=4096,
+            read_after=True,
+        )
         replayed, after = seen[0]["messages"]
         self.assertFalse(replayed["more_body"])
         self.assertEqual(json.loads(replayed["body"])["grant_types"], ["authorization_code", "refresh_token"])
@@ -791,8 +933,10 @@ class RegistrationFilterAsgi(unittest.TestCase):
     def test_a_body_cut_short_is_forwarded_unchanged(self):
         messages = [{"type": "http.request", "body": b'{"redirect', "more_body": True}, {"type": "http.disconnect"}]
         seen, _, _, _ = self.drive(messages, max_body=4096)
-        self.assertEqual(seen[0]["messages"], [{"type": "http.request", "body": b'{"redirect', "more_body": True},
-                                               {"type": "http.disconnect"}])
+        self.assertEqual(
+            seen[0]["messages"],
+            [{"type": "http.request", "body": b'{"redirect', "more_body": True}, {"type": "http.disconnect"}],
+        )
 
     def test_other_scopes_and_paths_pass_through(self):
         for kwargs in ({"method": "GET"}, {"path": "/token"}, {"path": "/register/"}, {"scope_type": "websocket"}):
@@ -820,10 +964,19 @@ class RegistrationFilterAsgi(unittest.TestCase):
 
         middleware = owner_auth.RegistrationFilter(app)
 
-        async def requests():   # one task, as one connection's requests: a value left set would show
+        async def requests():  # one task, as one connection's requests: a value left set would show
             for method, path in (("POST", "/register"), ("POST", "/token"), ("GET", "/register")):
-                await middleware({"type": "http", "method": method, "path": path, "client": ("127.0.0.1", 5000),
-                                  "headers": [(b"x-client-ip", b"2001:db8:1:2::9")]}, receive, send)
+                await middleware(
+                    {
+                        "type": "http",
+                        "method": method,
+                        "path": path,
+                        "client": ("127.0.0.1", 5000),
+                        "headers": [(b"x-client-ip", b"2001:db8:1:2::9")],
+                    },
+                    receive,
+                    send,
+                )
 
         with mock.patch.object(owner_auth.log, "info"):
             asyncio.run(requests())
@@ -841,8 +994,9 @@ class ExtraRedirects(SignInCase):
         self.sign_in(client)
 
     def test_an_entry_pydantic_cannot_parse_is_ignored_with_a_warning(self):
-        self.assertIn("sign-in: ALLOWED_REDIRECT_URIS entry 2 is not a valid URL; ignored",
-                      self.logs.auth_lines("WARNING"))
+        self.assertIn(
+            "sign-in: ALLOWED_REDIRECT_URIS entry 2 is not a valid URL; ignored", self.logs.auth_lines("WARNING")
+        )
         self.assertNotIn("bad host", self.logs.server_text())
 
 
@@ -858,7 +1012,7 @@ class RemovedExtraRedirect(SignInCase):
 
     def test_the_removed_uri_gets_400_without_a_location(self):
         client = self.register(redirect_uris=["https://cb.example.com/oauth/callback", CALLBACK])
-        self.start(client)                                   # allowed today
+        self.start(client)  # allowed today
         self.restart_without_the_entry()
         pending_before = self.sql("SELECT COUNT(*) FROM pending")[0][0]
         for redirect_uri in ("https://cb.example.com/oauth/callback", "https://CB.example.com:443/oauth/callback"):
@@ -866,17 +1020,25 @@ class RemovedExtraRedirect(SignInCase):
                 response = self.authorize(client, redirect_uri=redirect_uri, challenge=pkce()[1], state="s-r13")
                 self.assertEqual(response.status_code, 400, why(response))
                 self.assertNotIn("location", response.headers)
-                self.assertEqual((response.json()["error"], response.json()["error_description"]),
-                                 ("invalid_request", owner_auth.REDIRECT_NO_LONGER_ALLOWED))
+                self.assertEqual(
+                    (response.json()["error"], response.json()["error_description"]),
+                    ("invalid_request", owner_auth.REDIRECT_NO_LONGER_ALLOWED),
+                )
         self.assertEqual(self.sql("SELECT COUNT(*) FROM pending")[0][0], pending_before)
-        self.assertIsNotNone(self.store.get_client(client["client_id"]))   # not deleted
-        self.sign_in(client, redirect_uri=CALLBACK)                         # its built-in callback still works
+        self.assertIsNotNone(self.store.get_client(client["client_id"]))  # not deleted
+        self.sign_in(client, redirect_uri=CALLBACK)  # its built-in callback still works
 
     def test_the_only_registered_uri_is_refused_when_omitted_too(self):
         client = self.register(redirect_uris=["https://cb.example.com/oauth/callback"])
         self.restart_without_the_entry()
-        params = {"response_type": "code", "client_id": client["client_id"], "code_challenge": pkce()[1],
-                  "code_challenge_method": "S256", "state": "s-r13", "resource": RESOURCE}
+        params = {
+            "response_type": "code",
+            "client_id": client["client_id"],
+            "code_challenge": pkce()[1],
+            "code_challenge_method": "S256",
+            "state": "s-r13",
+            "resource": RESOURCE,
+        }
         response = self.client.get("/authorize", params=params)
         self.assertEqual(response.status_code, 400, why(response))
         self.assertNotIn("location", response.headers)
@@ -918,7 +1080,7 @@ class Eviction(SignInCase):
             for _ in range(2):
                 self.clock.advance(1)
                 self.register()
-            self.clock.advance(auth_config.PENDING_TTL)    # older than a sign-in in flight
+            self.clock.advance(auth_config.PENDING_TTL)  # older than a sign-in in flight
             self.register()
         self.assertIsNone(self.store.get_client(first["client_id"]))
         self.assertEqual(self.store.counts()[0], 3)
@@ -933,12 +1095,19 @@ class Eviction(SignInCase):
                 self.clock.advance(wait)
                 response = self.post_register()
                 self.assertEqual(response.status_code, 400)
-                self.assertEqual(response.json(), {"error": "invalid_client_metadata",
-                                                   "error_description": "too many registered clients; try again later"})
+                self.assertEqual(
+                    response.json(),
+                    {
+                        "error": "invalid_client_metadata",
+                        "error_description": "too many registered clients; try again later",
+                    },
+                )
             self.clock.advance(86400 + 120)
             self.register()
-        self.assertIn("dcr: registration refused: every registered client holds a sign-in used in the last 7 days",
-                      self.logs.auth_lines("WARNING"))
+        self.assertIn(
+            "dcr: registration refused: every registered client holds a sign-in used in the last 7 days",
+            self.logs.auth_lines("WARNING"),
+        )
         gone = older["client"]["client_id"]
         self.assertIsNone(self.store.get_client(gone))
         self.assertIn("token: grant revoked for client %s (client evicted)" % gone, self.logs.auth_lines("WARNING"))
@@ -952,20 +1121,25 @@ class Eviction(SignInCase):
         # are sign-ins in flight the stranger's own go, then they go at tier 1.
         with mock.patch.object(auth_config, "MAX_CLIENTS", 3):
             owner = self.sign_in()
-            self.clock.advance(8 * 86400)                  # the owner has not used Claude for 8 days
+            self.clock.advance(8 * 86400)  # the owner has not used Claude for 8 days
             strangers = []
             for _ in range(4):
                 strangers.append(self.register(caller="198.51.100.66"))
-                self.start(strangers[-1])                  # a consent request nobody approves
+                self.start(strangers[-1])  # a consent request nobody approves
                 self.clock.advance(1)
             self.clock.advance(auth_config.PENDING_TTL)
             later = self.register(caller="198.51.100.66")
         self.assertIsNotNone(self.store.get_client(owner["client"]["client_id"]))
-        self.assertEqual([self.store.get_client(c["client_id"]) is not None for c in strangers + [later]],
-                         [False, False, False, True, True])
+        self.assertEqual(
+            [self.store.get_client(c["client_id"]) is not None for c in strangers + [later]],
+            [False, False, False, True, True],
+        )
         self.assertFalse([line for line in self.logs.auth_lines("WARNING") if "client evicted" in line])
-        self.assertIn("dcr: evicted client %s, a sign-in in progress of the caller holding the most in the full "
-                      "client table" % strangers[0]["client_id"], self.logs.auth_lines("WARNING"))
+        self.assertIn(
+            "dcr: evicted client %s, a sign-in in progress of the caller holding the most in the full "
+            "client table" % strangers[0]["client_id"],
+            self.logs.auth_lines("WARNING"),
+        )
         self.rotate(owner["client"], owner["tokens"]["refresh_token"])
 
     def test_a_sign_in_in_progress_survives_strangers_registering(self):
@@ -975,12 +1149,12 @@ class Eviction(SignInCase):
         and the owner's sign-in finishes."""
         with mock.patch.object(auth_config, "MAX_CLIENTS", 4):
             for _ in range(3):
-                self.register()                            # earlier registrations, stale by now
+                self.register()  # earlier registrations, stale by now
             self.clock.advance(auth_config.PENDING_TTL + 1)
             owner_client = self.register(caller="203.0.113.9")
-            flow = self.start(owner_client)                # the owner's consent page is open
+            flow = self.start(owner_client)  # the owner's consent page is open
             codes = []
-            for n in range(10):                            # two strangers' /48s, five each
+            for n in range(10):  # two strangers' /48s, five each
                 self.clock.advance(1)
                 response = self.post_register(caller="2001:db8:%x::5" % (n % 2))
                 codes.append(response.status_code)
@@ -991,8 +1165,10 @@ class Eviction(SignInCase):
             response = self.exchange(self.approve(flow))
         self.assertEqual(response.status_code, 200, why(response))
         self.assertIsNotNone(self.store.get_client(another["client_id"]))
-        self.assertEqual(self.sql("SELECT bucket, COUNT(*) FROM clients GROUP BY bucket ORDER BY bucket"),
-                         [("2001:db8:1::/48", 1), ("2001:db8::/48", 1), ("203.0.113.9", 2)])
+        self.assertEqual(
+            self.sql("SELECT bucket, COUNT(*) FROM clients GROUP BY bucket ORDER BY bucket"),
+            [("2001:db8:1::/48", 1), ("2001:db8::/48", 1), ("203.0.113.9", 2)],
+        )
         self.assertFalse([line for line in self.logs.auth_lines("WARNING") if "registration refused" in line])
 
     def test_many_64s_of_one_network_count_as_one_caller(self):
@@ -1000,16 +1176,17 @@ class Eviction(SignInCase):
         counts, so a stranger registering from many /64s of one /56 (a fresh rate-limit budget in each) pushes out
         only his own sign-ins in progress, and the owner's finishes."""
         with mock.patch.object(auth_config, "MAX_CLIENTS", 6):
-            flow = self.start(self.register(caller="203.0.113.9"))   # the owner's consent page is open
-            for n in range(18):                            # three tables' worth, each from a /64 of its own
+            flow = self.start(self.register(caller="203.0.113.9"))  # the owner's consent page is open
+            for n in range(18):  # three tables' worth, each from a /64 of its own
                 self.clock.advance(1)
                 self.start(self.register(caller="2001:db8:0:ab%02x::5" % n))
             response = self.exchange(self.approve(flow))
         self.assertEqual(response.status_code, 200, why(response))
-        self.assertEqual(self.sql("SELECT bucket, COUNT(*) FROM clients GROUP BY bucket ORDER BY bucket"),
-                         [("2001:db8::/48", 5), ("203.0.113.9", 1)])
-        self.assertEqual(len([line for line in self.logs.auth_lines("WARNING") if "a sign-in in progress" in line]),
-                         13)
+        self.assertEqual(
+            self.sql("SELECT bucket, COUNT(*) FROM clients GROUP BY bucket ORDER BY bucket"),
+            [("2001:db8::/48", 5), ("203.0.113.9", 1)],
+        )
+        self.assertEqual(len([line for line in self.logs.auth_lines("WARNING") if "a sign-in in progress" in line]), 13)
 
     def test_an_address_or_a_48_per_row_still_pushes_out_a_sign_in_in_progress(self):
         """The documented bound: once every other row is a sign-in in progress of an IPv4 address or IPv6 /48 of its
@@ -1017,11 +1194,11 @@ class Eviction(SignInCase):
         with mock.patch.object(auth_config, "MAX_CLIENTS", 6):
             owner_client = self.register(caller="203.0.113.9")
             flow = self.start(owner_client)
-            for caller in ("2001:db8:%x::5" % n for n in range(5)):   # five /48s fill the table
+            for caller in ("2001:db8:%x::5" % n for n in range(5)):  # five /48s fill the table
                 self.clock.advance(1)
                 self.start(self.register(caller=caller))
             self.clock.advance(1)
-            self.register(caller="2001:db8:0:1::5")         # the first /48 again: every caller holds one
+            self.register(caller="2001:db8:0:1::5")  # the first /48 again: every caller holds one
         self.assertIsNone(self.store.get_client(owner_client["client_id"]))
         response = self.post_consent(flow["pending"], secret=self.owner_secret)
         self.assertEqual(response.status_code, 400, why(response))
@@ -1030,20 +1207,27 @@ class Eviction(SignInCase):
     def test_the_callers_bucket_is_stored_with_the_client(self):
         """auth_http.eviction_key of client_ip: an IPv4 address, an IPv6 /48 (the /register rate limit counts its
         /64); X-Client-IP counts only from a loopback peer (Caddy)."""
-        cases = (("2001:db8:1:2:3:4:5:6", "2001:db8:1::/48"), ("::ffff:192.0.2.7", "192.0.2.7"),
-                 ("160.79.104.10", "160.79.104.10"))      # an Anthropic egress address is its own, as in the limit
+        cases = (
+            ("2001:db8:1:2:3:4:5:6", "2001:db8:1::/48"),
+            ("::ffff:192.0.2.7", "192.0.2.7"),
+            ("160.79.104.10", "160.79.104.10"),
+        )  # an Anthropic egress address is its own, as in the limit
         for caller, bucket in cases:
             with self.subTest(caller=caller):
                 client = self.register(caller=caller)
-                self.assertEqual(self.sql("SELECT bucket FROM clients WHERE client_id = ?", client["client_id"]),
-                                 [(bucket,)])
-        client = self.register()                           # the test client's peer: no address, so as it is
-        self.assertEqual(self.sql("SELECT bucket FROM clients WHERE client_id = ?", client["client_id"]),
-                         [("testclient",)])
-        response = self.post_register(caller="192.0.2.99", peer="198.51.100.4")   # not Caddy: header ignored
+                self.assertEqual(
+                    self.sql("SELECT bucket FROM clients WHERE client_id = ?", client["client_id"]), [(bucket,)]
+                )
+        client = self.register()  # the test client's peer: no address, so as it is
+        self.assertEqual(
+            self.sql("SELECT bucket FROM clients WHERE client_id = ?", client["client_id"]), [("testclient",)]
+        )
+        response = self.post_register(caller="192.0.2.99", peer="198.51.100.4")  # not Caddy: header ignored
         self.assertEqual(response.status_code, 201, why(response))
-        self.assertEqual(self.sql("SELECT bucket FROM clients WHERE client_id = ?", response.json()["client_id"]),
-                         [("198.51.100.4",)])
+        self.assertEqual(
+            self.sql("SELECT bucket FROM clients WHERE client_id = ?", response.json()["client_id"]),
+            [("198.51.100.4",)],
+        )
 
 
 # --- authorization --------------------------------------------------------------------------------
@@ -1070,7 +1254,7 @@ class Authorize(SignInCase):
         self.assertEqual(query.get("state"), state)
         if description is not None:
             self.assertEqual(query["error_description"], description)
-        self.assertEqual(query["iss"], PUBLIC)   # RFC 9207, on the SDK's own error redirects too
+        self.assertEqual(query["iss"], PUBLIC)  # RFC 9207, on the SDK's own error redirects too
 
     def test_a_valid_request_goes_to_the_consent_page(self):
         verifier, challenge = pkce()
@@ -1080,13 +1264,23 @@ class Authorize(SignInCase):
         pending = query_of(response.headers["location"])["req"]
         self.assertGreaterEqual(len(pending), 43)
         row = self.store.get_pending(auth_store.hash_secret(pending))
-        self.assertEqual((row["client_id"], row["redirect_uri"], row["state"], row["code_challenge"], row["scopes"],
-                          row["resource"], row["redirect_uri_explicit"]),
-                         (self.claude["client_id"], CALLBACK, "s-10", challenge, "offline_access", RESOURCE, 1))
+        self.assertEqual(
+            (
+                row["client_id"],
+                row["redirect_uri"],
+                row["state"],
+                row["code_challenge"],
+                row["scopes"],
+                row["resource"],
+                row["redirect_uri_explicit"],
+            ),
+            (self.claude["client_id"], CALLBACK, "s-10", challenge, "offline_access", RESOURCE, 1),
+        )
         self.assertEqual(row["expires_at"] - row["created_at"], auth_config.PENDING_TTL)
         self.assertEqual(self.sql("SELECT COUNT(*) FROM pending WHERE pending_hash = ?", pending)[0][0], 0)
-        self.assertIn("authorize: client %s, redirect host claude.ai" % self.claude["client_id"],
-                      self.logs.auth_lines("INFO"))
+        self.assertIn(
+            "authorize: client %s, redirect host claude.ai" % self.claude["client_id"], self.logs.auth_lines("INFO")
+        )
 
     def test_resource_is_bound_to_this_server(self):
         for resource in (None, RESOURCE, RESOURCE + "/", "HTTPS://COACH.example.com:443/mcp"):
@@ -1094,8 +1288,16 @@ class Authorize(SignInCase):
                 flow = self.start(self.claude, resource=resource)
                 row = self.store.get_pending(auth_store.hash_secret(flow["pending"]))
                 self.assertEqual(row["resource"], RESOURCE)
-        for resource in ("https://evil.example/mcp", PUBLIC, PUBLIC + "/mcp2", PUBLIC + "/MCP", PUBLIC + "/mcp?x=1",
-                         "http://coach.example.com/mcp", "not a url", ""):
+        for resource in (
+            "https://evil.example/mcp",
+            PUBLIC,
+            PUBLIC + "/mcp2",
+            PUBLIC + "/MCP",
+            PUBLIC + "/mcp?x=1",
+            "http://coach.example.com/mcp",
+            "not a url",
+            "",
+        ):
             with self.subTest(resource=resource):
                 response = self.authorize(self.claude, challenge=pkce()[1], state="s-18", resource=resource)
                 self.assert_error_redirect(response, "invalid_target", "s-18", "unknown resource")
@@ -1103,10 +1305,16 @@ class Authorize(SignInCase):
 
     def test_challenge_must_be_s256_shaped(self):
         # S19: plain, missing or malformed PKCE.
-        for name, kwargs in (("plain", {"method": "plain", "challenge": pkce()[1]}), ("missing", {}),
-                             ("42 characters", {"challenge": "a" * 42}), ("44 characters", {"challenge": "a" * 44}),
-                             ("padding", {"challenge": "a" * 42 + "="}), ("plus", {"challenge": "a" * 42 + "+"}),
-                             ("slash", {"challenge": "a" * 42 + "/"}), ("space", {"challenge": "a" * 42 + " "})):
+        for name, kwargs in (
+            ("plain", {"method": "plain", "challenge": pkce()[1]}),
+            ("missing", {}),
+            ("42 characters", {"challenge": "a" * 42}),
+            ("44 characters", {"challenge": "a" * 44}),
+            ("padding", {"challenge": "a" * 42 + "="}),
+            ("plus", {"challenge": "a" * 42 + "+"}),
+            ("slash", {"challenge": "a" * 42 + "/"}),
+            ("space", {"challenge": "a" * 42 + " "}),
+        ):
             with self.subTest(name=name):
                 response = self.authorize(self.claude, state="s-19", **kwargs)
                 self.assert_error_redirect(response, "invalid_request", "s-19")
@@ -1120,8 +1328,11 @@ class Authorize(SignInCase):
         self.assertEqual(response.status_code, 302)
         self.assertIn("/consent?req=", response.headers["location"])
         self.start(self.claude, scope="a" * 512)
-        for kwargs in ({"state": "s" * 1025}, {"state": "s-12", "scope": "a" * 513},
-                       {"state": "s-12", "scope": " ".join(["x"] * 300)}):
+        for kwargs in (
+            {"state": "s" * 1025},
+            {"state": "s-12", "scope": "a" * 513},
+            {"state": "s-12", "scope": " ".join(["x"] * 300)},
+        ):
             with self.subTest(size=len(kwargs.get("scope", kwargs["state"]))):
                 response = self.authorize(self.claude, challenge=pkce()[1], **kwargs)
                 self.assert_error_redirect(response, "invalid_request", kwargs["state"], "state or scope too long")
@@ -1136,8 +1347,9 @@ class Authorize(SignInCase):
 
     def test_an_unregistered_redirect_gets_400_without_a_location(self):
         # S20.
-        response = self.authorize(self.claude, redirect_uri="https://evil.example/cb", challenge=pkce()[1],
-                                  state="s-20")
+        response = self.authorize(
+            self.claude, redirect_uri="https://evil.example/cb", challenge=pkce()[1], state="s-20"
+        )
         self.assertEqual(response.status_code, 400)
         self.assertNotIn("location", response.headers)
 
@@ -1165,8 +1377,12 @@ class Authorize(SignInCase):
             for _ in range(3):
                 self.start(self.claude)
             response = self.authorize(other, challenge=pkce()[1], state="s-full")
-            self.assert_error_redirect(response, "temporarily_unavailable", "s-full",
-                                       "too many sign-ins in progress; try again in a few minutes")
+            self.assert_error_redirect(
+                response,
+                "temporarily_unavailable",
+                "s-full",
+                "too many sign-ins in progress; try again in a few minutes",
+            )
             response = self.authorize(self.claude, challenge=pkce()[1], state="s-own")
             self.assert_error_redirect(response, "temporarily_unavailable", "s-own")
         self.assertEqual(self.pending_count(self.claude["client_id"]), 3)
@@ -1182,8 +1398,11 @@ class Loopback(SignInCase):
         flow = self.start(cli, redirect_uri="http://localhost:54321/callback")
         page = self.client.get("/consent", params={"req": flow["pending"]})
         self.assertEqual(page.status_code, 200)
-        self.assertIn('<p class="warn">This sign-in returns to a program on this computer (<b>localhost:54321</b>), '
-                      "such as Claude Code. Approve only if you started it here just now.</p>", page.text)
+        self.assertIn(
+            '<p class="warn">This sign-in returns to a program on this computer (<b>localhost:54321</b>), '
+            "such as Claude Code. Approve only if you started it here just now.</p>",
+            page.text,
+        )
         self.assertNotIn("your browser goes back to", page.text)
         self.assertNotIn("form-action", page.headers["content-security-policy"])
         response = self.post_consent(flow["pending"], secret=self.owner_secret)
@@ -1196,10 +1415,16 @@ class Loopback(SignInCase):
 
     def test_another_path_host_or_shape_is_refused(self):
         cli = self.public_client("http://localhost:1/callback")
-        for uri in ("http://localhost:54321/other", "http://127.0.0.1:54321/callback", "http://[::1]:54321/callback",
-                    "http://localhost:54321/callback#x", "http://localhost:54321/callback?x=1",
-                    "http://user@localhost:54321/callback", "https://localhost:54321/callback",
-                    "http://localhost:54321/Callback"):
+        for uri in (
+            "http://localhost:54321/other",
+            "http://127.0.0.1:54321/callback",
+            "http://[::1]:54321/callback",
+            "http://localhost:54321/callback#x",
+            "http://localhost:54321/callback?x=1",
+            "http://user@localhost:54321/callback",
+            "https://localhost:54321/callback",
+            "http://localhost:54321/Callback",
+        ):
             with self.subTest(uri=uri):
                 response = self.authorize(cli, redirect_uri=uri, challenge=pkce()[1], state="s-22")
                 self.assertEqual(response.status_code, 400)
@@ -1215,8 +1440,10 @@ class Loopback(SignInCase):
                 self.assertEqual(response.status_code, 200, why(response))
 
     def test_ipv6_and_ipv4_loopback(self):
-        for registered, used in (("http://[::1]:1/cb", "http://[::1]:6000/cb"),
-                                 ("http://127.0.0.1/cb", "http://127.0.0.1:6001/cb")):
+        for registered, used in (
+            ("http://[::1]:1/cb", "http://[::1]:6000/cb"),
+            ("http://127.0.0.1/cb", "http://127.0.0.1:6001/cb"),
+        ):
             with self.subTest(registered=registered):
                 self.sign_in(self.public_client(registered), redirect_uri=used)
 
@@ -1236,6 +1463,7 @@ class ClientModel(unittest.TestCase):
 
     def test_https_redirects_match_exactly(self):
         from pydantic import AnyUrl
+
         client = self.client(CALLBACK)
         self.assertEqual(str(client.validate_redirect_uri(AnyUrl(CALLBACK))), CALLBACK)
         self.assertEqual(str(client.validate_redirect_uri(None)), CALLBACK)
@@ -1244,8 +1472,9 @@ class ClientModel(unittest.TestCase):
 
     def test_a_registered_uri_the_allowlist_refuses_is_refused(self):
         from pydantic import AnyUrl
+
         client = self.client("https://app.example.com/cb", "http://localhost:1/callback")
-        client._redirect_allowed = lambda uri: uri.scheme == "http"   # stands in for redirect_allowed()
+        client._redirect_allowed = lambda uri: uri.scheme == "http"  # stands in for redirect_allowed()
         with self.assertRaises(InvalidRedirectUriError):
             client.validate_redirect_uri(AnyUrl("https://app.example.com/cb"))
         wanted = AnyUrl("http://localhost:4242/callback")
@@ -1253,6 +1482,7 @@ class ClientModel(unittest.TestCase):
 
     def test_loopback_returns_the_requested_uri(self):
         from pydantic import AnyUrl
+
         client = self.client("http://localhost:1/callback")
         wanted = AnyUrl("http://localhost:4242/callback")
         self.assertIs(client.validate_redirect_uri(wanted), wanted)
@@ -1260,15 +1490,22 @@ class ClientModel(unittest.TestCase):
     def test_a_registered_origin_without_a_path_matches_its_slash_form(self):
         # V2-3: the client model keeps the empty path; /authorize parses it as "/".
         from pydantic import AnyUrl
+
         client = self.client("https://app.example.com")
         self.assertEqual(str(client.redirect_uris[0]), "https://app.example.com")
         wanted = AnyUrl("https://app.example.com")
         self.assertEqual(str(wanted), "https://app.example.com/")
         self.assertIs(client.validate_redirect_uri(wanted), wanted)
-        self.assertEqual(str(client.validate_redirect_uri(AnyUrl("HTTPS://App.Example.com:443/"))),
-                         "https://app.example.com/")
-        for other in ("https://app.example.com/cb", "https://app.example.com:8443/", "https://app.example.com/?x=1",
-                      "http://app.example.com/", "https://other.example.com/"):
+        self.assertEqual(
+            str(client.validate_redirect_uri(AnyUrl("HTTPS://App.Example.com:443/"))), "https://app.example.com/"
+        )
+        for other in (
+            "https://app.example.com/cb",
+            "https://app.example.com:8443/",
+            "https://app.example.com/?x=1",
+            "http://app.example.com/",
+            "https://other.example.com/",
+        ):
             with self.subTest(other=other), self.assertRaises(InvalidRedirectUriError):
                 client.validate_redirect_uri(AnyUrl(other))
 
@@ -1311,8 +1548,9 @@ class Consent(SignInCase):
         # PUBLIC_URL; none for a loopback http one, a local run.
         self.assertEqual(self.get_page().headers["strict-transport-security"], "max-age=31536000")
         self.assertEqual(self.get_page("unknown").headers["strict-transport-security"], "max-age=31536000")
-        local = self.new_client(self.build(public_url="http://127.0.0.1:8334",
-                                           db_path=os.path.join(self.tmp, "local.sqlite")))
+        local = self.new_client(
+            self.build(public_url="http://127.0.0.1:8334", db_path=os.path.join(self.tmp, "local.sqlite"))
+        )
         for response in (local.get("/consent", params={"req": "unknown"}), local.post("/consent", data={})):
             self.assertIn(response.status_code, (400, 403), why(response))
             self.assertNotIn("strict-transport-security", response.headers)
@@ -1322,20 +1560,21 @@ class Consent(SignInCase):
         response = self.get_page()
         self.assert_page(response, 200)
         text = response.text
-        for expected in ("You are signing in to <b>coach.example.com</b>.",
-                         "App: <b>Claude</b> (not verified)",
-                         "After you approve, your browser goes back to <b>claude.ai</b>.",
-                         "Started less than a minute ago.",
-                         "This gives read-only access to your Garmin data on this server.",
-                         "Approve only a sign-in you started yourself just now. "
-                         "If someone sent you this link, press Deny.",
-                         '<form method="post" action="/consent">',
-                         '<input type="hidden" name="req" value="%s">' % self.pending,
-                         'name="username" value="owner" autocomplete="username" readonly',
-                         'type="password" name="secret" autocomplete="current-password" required',
-                         '<button type="submit" name="action" value="deny" formnovalidate>'):
+        for expected in (
+            "You are signing in to <b>coach.example.com</b>.",
+            "App: <b>Claude</b> (not verified)",
+            "After you approve, your browser goes back to <b>claude.ai</b>.",
+            "Started less than a minute ago.",
+            "This gives read-only access to your Garmin data on this server.",
+            "Approve only a sign-in you started yourself just now. If someone sent you this link, press Deny.",
+            '<form method="post" action="/consent">',
+            '<input type="hidden" name="req" value="%s">' % self.pending,
+            'name="username" value="owner" autocomplete="username" readonly',
+            'type="password" name="secret" autocomplete="current-password" required',
+            '<button type="submit" name="action" value="deny" formnovalidate>',
+        ):
             self.assertIn(expected, text)
-        self.assertLess(text.index('value="approve"'), text.index('value="deny"'))   # Enter approves
+        self.assertLess(text.index('value="approve"'), text.index('value="deny"'))  # Enter approves
         self.assertNotIn('class="warn"', text)
         self.assertNotIn("form-action", response.headers["content-security-policy"])
 
@@ -1378,10 +1617,11 @@ class Consent(SignInCase):
         query = self.assert_redirect(response)
         self.assertEqual(sorted(query), ["code", "iss", "state"])
         self.assertEqual(query["state"], self.flow["state"])
-        self.assertEqual(query["iss"], PUBLIC)   # RFC 9207: the metadata's issuer, exactly
+        self.assertEqual(query["iss"], PUBLIC)  # RFC 9207: the metadata's issuer, exactly
         self.assertTrue(query["code"].startswith("ac_"))
-        self.assertEqual(self.sql("SELECT COUNT(*) FROM codes WHERE code_hash = ?",
-                                  auth_store.hash_secret(query["code"]))[0][0], 1)
+        self.assertEqual(
+            self.sql("SELECT COUNT(*) FROM codes WHERE code_hash = ?", auth_store.hash_secret(query["code"]))[0][0], 1
+        )
         self.assertEqual(self.sql("SELECT COUNT(*) FROM codes WHERE code_hash = ?", query["code"])[0][0], 0)
         self.assertIn("consent: approved for client " + self.claude["client_id"], self.logs.auth_lines("INFO"))
         self.assert_page(self.post_consent(self.pending, secret=self.owner_secret), 400)
@@ -1422,20 +1662,27 @@ class Consent(SignInCase):
             with self.subTest(site=site):
                 self.assert_page(self.post_consent(self.pending, secret=self.owner_secret, site=site), 403)
         self.assertEqual(self.logs.auth_lines("WARNING"), [])
-        self.assertIn("code", self.assert_redirect(self.post_consent(self.pending, secret=self.owner_secret,
-                                                                      site="none")))
+        self.assertIn(
+            "code", self.assert_redirect(self.post_consent(self.pending, secret=self.owner_secret, site="none"))
+        )
         flow = self.start(self.claude)
-        self.assertIn("code", self.assert_redirect(self.post_consent(flow["pending"], secret=self.owner_secret,
-                                                                      site=None)))
+        self.assertIn(
+            "code", self.assert_redirect(self.post_consent(flow["pending"], secret=self.owner_secret, site=None))
+        )
 
     def test_a_missing_action_with_a_secret_approves(self):
         # A scripted submit, or Enter in a browser that sends no button.
-        self.assertIn("code", self.assert_redirect(self.post_consent(self.pending, secret=self.owner_secret,
-                                                                      action=None)))
+        self.assertIn(
+            "code", self.assert_redirect(self.post_consent(self.pending, secret=self.owner_secret, action=None))
+        )
 
     def test_other_actions_are_refused(self):
-        for kwargs in ({"action": None, "secret": ""}, {"action": None}, {"action": "maybe", "secret": "x"},
-                       {"action": "", "secret": "x"}):
+        for kwargs in (
+            {"action": None, "secret": ""},
+            {"action": None},
+            {"action": "maybe", "secret": "x"},
+            {"action": "", "secret": "x"},
+        ):
             with self.subTest(**kwargs):
                 self.assert_page(self.post_consent(self.pending, **kwargs), 400)
         self.assertEqual(self.logs.auth_lines("WARNING"), [])
@@ -1445,6 +1692,7 @@ class Consent(SignInCase):
         # S41, direct leg: 8 KiB by Content-Length or by what actually arrives.
         def form(n):
             return urlencode({"req": self.pending, "username": "owner", "secret": "w" * n, "action": "approve"})
+
         n = 8192 - len(form(0))
         self.assertEqual(len(form(n)), 8192)
         headers = {"Content-Type": FORM, "Sec-Fetch-Site": "same-origin"}
@@ -1456,6 +1704,7 @@ class Consent(SignInCase):
             yield b"req=x&secret="
             for _ in range(10):
                 yield b"a" * 1000
+
         response = self.client.post("/consent", content=chunks(), headers=headers)
         self.assertNotIn("content-length", response.request.headers)
         self.assert_page(response, 413)
@@ -1477,8 +1726,13 @@ class Consent(SignInCase):
         self.approve(self.flow)
 
     def test_oauth_parameters_come_from_the_stored_request(self):
-        response = self.post_consent(self.pending, secret=self.owner_secret, redirect_uri="https://evil.example/cb",
-                                     state="forged", code_challenge="x" * 43)
+        response = self.post_consent(
+            self.pending,
+            secret=self.owner_secret,
+            redirect_uri="https://evil.example/cb",
+            state="forged",
+            code_challenge="x" * 43,
+        )
         query = self.assert_redirect(response)
         self.assertEqual(query["state"], self.flow["state"])
 
@@ -1493,8 +1747,10 @@ class Consent(SignInCase):
 
     def test_a_client_gone_mid_form_gets_400(self):
         app = self.make_app()
-        messages = [{"type": "http.request", "body": b"req=" + self.pending.encode() + b"&sec", "more_body": True},
-                    {"type": "http.disconnect"}]
+        messages = [
+            {"type": "http.request", "body": b"req=" + self.pending.encode() + b"&sec", "more_body": True},
+            {"type": "http.disconnect"},
+        ]
         sent = []
 
         async def receive():
@@ -1503,10 +1759,20 @@ class Consent(SignInCase):
         async def send(message):
             sent.append(message)
 
-        scope = {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "POST",
-                 "scheme": "http", "path": "/consent", "raw_path": b"/consent", "query_string": b"",
-                 "root_path": "", "headers": [(b"host", b"127.0.0.1:8000"), (b"content-type", FORM.encode())],
-                 "client": ("127.0.0.1", 50000), "server": ("127.0.0.1", 8000)}
+        scope = {
+            "type": "http",
+            "asgi": {"version": "3.0"},
+            "http_version": "1.1",
+            "method": "POST",
+            "scheme": "http",
+            "path": "/consent",
+            "raw_path": b"/consent",
+            "query_string": b"",
+            "root_path": "",
+            "headers": [(b"host", b"127.0.0.1:8000"), (b"content-type", FORM.encode())],
+            "client": ("127.0.0.1", 50000),
+            "server": ("127.0.0.1", 8000),
+        }
         asyncio.run(app(scope, receive, send))
         self.assertEqual(sent[0]["status"], 400)
         self.assertEqual(self.client.get("/consent", params={"req": self.pending}).status_code, 200)
@@ -1529,15 +1795,23 @@ class Codes(SignInCase):
         self.assertEqual(response.status_code, 200, why(response))
         self.assertEqual((response.headers["cache-control"], response.headers["pragma"]), ("no-store", "no-cache"))
         tokens = response.json()
-        self.assertEqual((tokens["token_type"], tokens["expires_in"], tokens["scope"]),
-                         ("Bearer", 3600, "offline_access"))
+        self.assertEqual(
+            (tokens["token_type"], tokens["expires_in"], tokens["scope"]), ("Bearer", 3600, "offline_access")
+        )
         self.assertTrue(tokens["access_token"].startswith("at_"))
         self.assertTrue(tokens["refresh_token"].startswith("rt_"))
-        self.assertIn("token: code exchanged for client %s (auth method client_secret_post)"
-                      % self.claude["client_id"], self.logs.auth_lines("INFO"))
+        self.assertIn(
+            "token: code exchanged for client %s (auth method client_secret_post)" % self.claude["client_id"],
+            self.logs.auth_lines("INFO"),
+        )
         rows = dict(self.sql("SELECT token_hash, kind FROM tokens"))
-        self.assertEqual(rows, {auth_store.hash_secret(tokens["access_token"]): "access",
-                                auth_store.hash_secret(tokens["refresh_token"]): "refresh"})
+        self.assertEqual(
+            rows,
+            {
+                auth_store.hash_secret(tokens["access_token"]): "access",
+                auth_store.hash_secret(tokens["refresh_token"]): "refresh",
+            },
+        )
         self.assert_mcp(tokens["access_token"], 200)
 
     def test_a_replayed_code_revokes_its_grant(self):
@@ -1548,8 +1822,10 @@ class Codes(SignInCase):
         self.assert_mcp(flow["tokens"]["access_token"], 401)
         self.assertEqual(self.refresh(self.claude, flow["tokens"]["refresh_token"]).status_code, 400)
         self.assertEqual(self.grant_reasons(), ["authorization code reuse"])
-        self.assertIn("token: grant revoked for client %s (authorization code reuse)" % self.claude["client_id"],
-                      self.logs.auth_lines("WARNING"))
+        self.assertIn(
+            "token: grant revoked for client %s (authorization code reuse)" % self.claude["client_id"],
+            self.logs.auth_lines("WARNING"),
+        )
 
     def test_losing_the_exchange_race_revokes(self):
         # Two exchanges that both passed load_authorization_code.
@@ -1580,7 +1856,7 @@ class Codes(SignInCase):
         self.assertEqual((response.status_code, response.json()["error"]), (401, "invalid_client"))
         response = self.exchange(flow, redirect_uri=CALLBACK + "x")
         self.assertEqual((response.status_code, response.json()["error"]), (400, "invalid_request"))
-        self.assertEqual(self.exchange(flow).status_code, 200)   # a refused attempt does not use the code
+        self.assertEqual(self.exchange(flow).status_code, 200)  # a refused attempt does not use the code
 
     def test_another_clients_code_is_unknown_and_revokes_nothing(self):
         other = self.register()
@@ -1594,9 +1870,11 @@ class Codes(SignInCase):
     def test_an_expired_code_is_refused_on_the_providers_clock(self):
         flow = self.approve(self.start(self.claude))
         self.clock.advance(auth_config.CODE_TTL)
-        response = self.exchange(flow)   # the SDK's own check uses the real time and lets it through
+        response = self.exchange(flow)  # the SDK's own check uses the real time and lets it through
         self.assertEqual(response.status_code, 400)
-        self.assertEqual(response.json(), {"error": "invalid_grant", "error_description": "authorization code has expired"})
+        self.assertEqual(
+            response.json(), {"error": "invalid_grant", "error_description": "authorization code has expired"}
+        )
         self.assertEqual(self.sql("SELECT COUNT(*) FROM grants")[0][0], 0)
 
 
@@ -1618,8 +1896,9 @@ class Refresh(SignInCase):
         self.assertNotEqual(t2["access_token"], self.flow["tokens"]["access_token"])
         self.assertNotEqual(t2["refresh_token"], self.rt1)
         self.assertEqual((t2["expires_in"], t2["scope"], t2["token_type"]), (3600, "offline_access", "Bearer"))
-        parent = self.sql("SELECT parent_hash FROM tokens WHERE token_hash = ?",
-                          auth_store.hash_secret(t2["refresh_token"]))[0][0]
+        parent = self.sql(
+            "SELECT parent_hash FROM tokens WHERE token_hash = ?", auth_store.hash_secret(t2["refresh_token"])
+        )[0][0]
         self.assertEqual(parent, auth_store.hash_secret(self.rt1))
         self.assertIn("token: refresh for client " + self.claude["client_id"], self.logs.auth_lines("INFO"))
         self.assert_mcp(t2["access_token"], 200)
@@ -1633,8 +1912,11 @@ class Refresh(SignInCase):
             again = self.rotate(self.claude, self.rt1)
             self.assertEqual((again["access_token"], again["refresh_token"]), (t2["access_token"], t2["refresh_token"]))
             self.assertEqual(again["expires_in"], 3600 - age)
-            self.assertIn("token: refresh token reused within %ds; returned the same pair for client %s"
-                          % (age, self.claude["client_id"]), self.warnings())
+            self.assertIn(
+                "token: refresh token reused within %ds; returned the same pair for client %s"
+                % (age, self.claude["client_id"]),
+                self.warnings(),
+            )
         self.assertEqual(self.grant_reasons(), [None])
         self.assert_mcp(t2["access_token"], 200)
         t3 = self.rotate(self.claude, t2["refresh_token"])
@@ -1661,8 +1943,9 @@ class Refresh(SignInCase):
         self.assertEqual([getattr(r, "status_code", type(r).__name__) for r in results], [200, 200, 200])
         pairs = {(r.json()["access_token"], r.json()["refresh_token"]) for r in results}
         self.assertEqual(len(pairs), 1)
-        self.assertEqual(self.sql("SELECT COUNT(*) FROM tokens WHERE parent_hash = ?",
-                                  auth_store.hash_secret(self.rt1))[0][0], 1)
+        self.assertEqual(
+            self.sql("SELECT COUNT(*) FROM tokens WHERE parent_hash = ?", auth_store.hash_secret(self.rt1))[0][0], 1
+        )
         self.assertEqual(self.grant_reasons(), [None])
 
     def test_loads_that_interleave_with_a_rotation(self):
@@ -1670,8 +1953,7 @@ class Refresh(SignInCase):
         async def interleave():
             client = await self.provider.get_client(self.claude["client_id"])
             loaded = [await self.provider.load_refresh_token(client, self.rt1) for _ in range(3)]
-            return await asyncio.gather(*(self.provider.exchange_refresh_token(client, rt, rt.scopes)
-                                          for rt in loaded))
+            return await asyncio.gather(*(self.provider.exchange_refresh_token(client, rt, rt.scopes) for rt in loaded))
 
         tokens = self.run_async(interleave())
         self.assertEqual(len({(t.access_token, t.refresh_token) for t in tokens}), 1)
@@ -1684,8 +1966,9 @@ class Refresh(SignInCase):
         response = self.refresh(self.claude, self.rt1)
         self.assertEqual((response.status_code, response.json()["error"]), (400, "invalid_grant"))
         self.assertEqual(self.grant_reasons(), ["refresh token reuse"])
-        self.assertIn("token: grant revoked for client %s (refresh token reuse)" % self.claude["client_id"],
-                      self.warnings())
+        self.assertIn(
+            "token: grant revoked for client %s (refresh token reuse)" % self.claude["client_id"], self.warnings()
+        )
         self.assert_mcp(t3["access_token"], 401)
         self.assertEqual(self.refresh(self.claude, t3["refresh_token"]).status_code, 400)
 
@@ -1723,11 +2006,11 @@ class Refresh(SignInCase):
         with mock.patch.object(owner_auth, "REPLAY_MAX_ENTRIES", 2):
             flows = [self.flow]
             for _ in range(2):
-                self.clock.advance(1)   # grants are listed by creation time
+                self.clock.advance(1)  # grants are listed by creation time
                 flows.append(self.sign_in(self.claude))
             pairs = [self.rotate(self.claude, f["tokens"]["refresh_token"]) for f in flows]
             self.assertEqual(len(self.provider._replay), 2)
-            self.assertEqual(self.refresh(self.claude, self.rt1).status_code, 400)   # the oldest entry was dropped
+            self.assertEqual(self.refresh(self.claude, self.rt1).status_code, 400)  # the oldest entry was dropped
             again = self.rotate(self.claude, flows[2]["tokens"]["refresh_token"])
         self.assertEqual(again["refresh_token"], pairs[2]["refresh_token"])
         self.assertEqual(self.grant_reasons(), ["refresh token reuse", None, None])
@@ -1808,8 +2091,10 @@ class Revoke(SignInCase):
         self.assert_mcp(self.tokens["access_token"], 401)
         self.assertEqual(self.refresh(self.claude, self.tokens["refresh_token"]).status_code, 400)
         self.assertEqual(self.grant_reasons(), ["revoked by client"])
-        self.assertIn("token: grant revoked for client %s (revoked by client)" % self.claude["client_id"],
-                      self.logs.auth_lines("WARNING"))
+        self.assertIn(
+            "token: grant revoked for client %s (revoked by client)" % self.claude["client_id"],
+            self.logs.auth_lines("WARNING"),
+        )
 
     def test_revoking_the_refresh_token(self):
         response = self.revoke(self.claude, self.tokens["refresh_token"])
@@ -1869,8 +2154,10 @@ class StaticBearer(SignInCase):
 
     def test_the_access_token_it_maps_to(self):
         token = self.run_async(self.provider.load_access_token(self.bearer))
-        self.assertEqual((token.client_id, token.scopes, token.expires_at, token.resource, token.subject),
-                         ("static-bearer", [], None, RESOURCE, "owner"))
+        self.assertEqual(
+            (token.client_id, token.scopes, token.expires_at, token.resource, token.subject),
+            ("static-bearer", [], None, RESOURCE, "owner"),
+        )
 
     def test_it_survives_an_owner_secret_change(self):
         # Rotating OWNER_SECRET signs out OAuth clients, not the static bearer.
@@ -1890,7 +2177,6 @@ class StaticBearer(SignInCase):
 
 
 class NoStaticBearer(SignInCase):
-
     def test_any_bearer_value_gets_401(self):
         self.assertIsNone(self.run_async(self.provider.load_access_token(fake_secret())))
         self.assert_mcp(fake_secret(), 401)
@@ -1905,13 +2191,16 @@ class TokenResource(SignInCase):
         db = sqlite3.connect(self.db_path)
         try:
             with db:
-                db.execute("INSERT INTO grants (grant_id, client_id, scopes, resource, created_at, last_used_at, "
-                           "revoked_at, revoked_reason) VALUES (?, 'minted', '', ?, ?, ?, ?, ?)",
-                           (grant_id, resource, now, now, now if revoked else None,
-                            "revoked by client" if revoked else None))
-                db.execute("INSERT INTO tokens (token_hash, kind, grant_id, client_id, scopes, created_at, expires_at) "
-                           "VALUES (?, 'access', ?, 'minted', '', ?, ?)",
-                           (auth_store.hash_secret(token), grant_id, now, now + 3600))
+                db.execute(
+                    "INSERT INTO grants (grant_id, client_id, scopes, resource, created_at, last_used_at, "
+                    "revoked_at, revoked_reason) VALUES (?, 'minted', '', ?, ?, ?, ?, ?)",
+                    (grant_id, resource, now, now, now if revoked else None, "revoked by client" if revoked else None),
+                )
+                db.execute(
+                    "INSERT INTO tokens (token_hash, kind, grant_id, client_id, scopes, created_at, expires_at) "
+                    "VALUES (?, 'access', ?, 'minted', '', ?, ?)",
+                    (auth_store.hash_secret(token), grant_id, now, now + 3600),
+                )
         finally:
             db.close()
         return token
@@ -1981,18 +2270,31 @@ class Wiring(SignInCase):
         self.assertIsNone(settings.required_scopes)
         self.assertFalse(settings.identity_assertion_enabled)
         options = settings.client_registration_options
-        self.assertEqual((options.enabled, options.valid_scopes, options.default_scopes,
-                          options.client_secret_expiry_seconds), (True, ["offline_access"], ["offline_access"], None))
+        self.assertEqual(
+            (options.enabled, options.valid_scopes, options.default_scopes, options.client_secret_expiry_seconds),
+            (True, ["offline_access"], ["offline_access"], None),
+        )
         self.assertTrue(settings.revocation_options.enabled)
 
     def test_asgi_middleware(self):
-        self.assertEqual(owner_auth.asgi_middleware(self.auth), [
-            (owner_auth.RegistrationFilter, {"allowed_grants": ("authorization_code", "refresh_token"),
-                                             "valid_scopes": ("offline_access",), "max_body": 65536}),
-            (owner_auth.OriginCheck, {"allowed": frozenset({PUBLIC, "https://claude.ai", "https://claude.com"}),
-                                      "enabled": True}),
-            (owner_auth.IssuerParameter, {"issuer": PUBLIC, "consent_url": PUBLIC + "/consent"}),
-        ])
+        self.assertEqual(
+            owner_auth.asgi_middleware(self.auth),
+            [
+                (
+                    owner_auth.RegistrationFilter,
+                    {
+                        "allowed_grants": ("authorization_code", "refresh_token"),
+                        "valid_scopes": ("offline_access",),
+                        "max_body": 65536,
+                    },
+                ),
+                (
+                    owner_auth.OriginCheck,
+                    {"allowed": frozenset({PUBLIC, "https://claude.ai", "https://claude.com"}), "enabled": True},
+                ),
+                (owner_auth.IssuerParameter, {"issuer": PUBLIC, "consent_url": PUBLIC + "/consent"}),
+            ],
+        )
 
     def test_register_routes_adds_two_routes_bound_to_their_auth(self):
         calls = []
@@ -2005,8 +2307,10 @@ class Wiring(SignInCase):
         owner_auth.register_routes(FakeApp(), self.auth)
         self.assertEqual(calls, [("/consent", ["GET", "POST"]), ("/.well-known/oauth-protected-resource", ["GET"])])
         other = self.build(public_url="https://other.example.com", db_path=os.path.join(self.tmp, "other.sqlite"))
-        self.assertEqual(self.new_client(other).get("/.well-known/oauth-protected-resource").json()["resource"],
-                         "https://other.example.com/mcp")
+        self.assertEqual(
+            self.new_client(other).get("/.well-known/oauth-protected-resource").json()["resource"],
+            "https://other.example.com/mcp",
+        )
         self.assertEqual(self.client.get("/.well-known/oauth-protected-resource").json()["resource"], RESOURCE)
 
     def test_build_closes_its_store_when_it_fails(self):
@@ -2017,8 +2321,10 @@ class Wiring(SignInCase):
                 super().__init__(*args, **kwargs)
                 opened.append(self)
 
-        with mock.patch.object(owner_auth, "AuthStore", Recording), \
-                mock.patch.object(owner_auth, "AuthSettings", side_effect=ValueError("refused")):
+        with (
+            mock.patch.object(owner_auth, "AuthStore", Recording),
+            mock.patch.object(owner_auth, "AuthSettings", side_effect=ValueError("refused")),
+        ):
             with self.assertRaises(ValueError):
                 owner_auth.build(self.config(), clock=self.clock)
         self.assertEqual(len(opened), 1)
@@ -2027,6 +2333,7 @@ class Wiring(SignInCase):
 
     def test_the_provider_has_every_protocol_method(self):
         from mcp.server.auth.provider import OAuthAuthorizationServerProvider
+
         names = [n for n, v in vars(OAuthAuthorizationServerProvider).items() if not n.startswith("_") and callable(v)]
         self.assertIn("exchange_identity_assertion", names)
         for name in names:
@@ -2041,12 +2348,21 @@ class Wiring(SignInCase):
         secret_like = fake_secret()
         db = sqlite3.connect(self.db_path)
         with db:
-            db.execute("INSERT INTO clients (client_id, info_json, created_at, last_used_at) VALUES ('bad', ?, 0, 0)",
-                       ('{"client_id": "bad", "client_secret": "%s", "redirect_uris": 7}' % secret_like,))
+            db.execute(
+                "INSERT INTO clients (client_id, info_json, created_at, last_used_at) VALUES ('bad', ?, 0, 0)",
+                ('{"client_id": "bad", "client_secret": "%s", "redirect_uris": 7}' % secret_like,),
+            )
         db.close()
         self.assertIsNone(self.run_async(self.provider.get_client("bad")))
-        response = self.client.post("/token", data={"grant_type": "refresh_token", "refresh_token": "x",
-                                                     "client_id": "bad", "client_secret": secret_like})
+        response = self.client.post(
+            "/token",
+            data={
+                "grant_type": "refresh_token",
+                "refresh_token": "x",
+                "client_id": "bad",
+                "client_secret": secret_like,
+            },
+        )
         self.assertEqual(response.status_code, 401)
         self.assertNotIn(secret_like, self.logs.server_text())
 
@@ -2063,14 +2379,24 @@ class SelfCheck(SignInCase):
         def refuse(*args, **kwargs):
             raise AssertionError("selfcheck reached for the network")
 
-        with mock.patch("socket.socket.connect", refuse), mock.patch("socket.socket.bind", refuse), \
-                mock.patch("socket.getaddrinfo", refuse), mock.patch("socket.create_connection", refuse):
+        with (
+            mock.patch("socket.socket.connect", refuse),
+            mock.patch("socket.socket.bind", refuse),
+            mock.patch("socket.getaddrinfo", refuse),
+            mock.patch("socket.create_connection", refuse),
+        ):
             owner_auth.selfcheck()
 
     def test_it_passes_in_a_fresh_interpreter_with_no_output(self):
         code = "import owner_auth; owner_auth.selfcheck()"
-        result = subprocess.run([sys.executable, "-c", code], cwd=EXT, capture_output=True, text=True, timeout=120,
-                                env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1"))
+        result = subprocess.run(
+            [sys.executable, "-c", code],
+            cwd=EXT,
+            capture_output=True,
+            text=True,
+            timeout=120,
+            env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1"),
+        )
         self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
 
     def test_a_missing_route_fails_with_one_line(self):
@@ -2080,8 +2406,11 @@ class SelfCheck(SignInCase):
 
     def test_a_missing_sdk_method_fails(self):
         with mock.patch.object(OAuthClientInformationFull, "validate_scope", None):
-            with self.assertRaisesRegex(RuntimeError, r"^owner_auth selfcheck: OAuthClientInformationFull has no "
-                                                      r"validate_scope\(\)$"):
+            with self.assertRaisesRegex(
+                RuntimeError,
+                r"^owner_auth selfcheck: OAuthClientInformationFull has no "
+                r"validate_scope\(\)$",
+            ):
                 owner_auth.selfcheck()
 
     def test_other_errors_are_wrapped(self):
@@ -2106,9 +2435,11 @@ class NoSecretsInLogs(SignInCase):
             seen.extend(v for k, v in flow.items() if k in ("verifier", "challenge", "state", "pending", "code"))
             seen.extend(flow.get("tokens", {}).get(k) for k in ("access_token", "refresh_token"))
 
-        claude = self.register(token_endpoint_auth_method="client_secret_basic",
-                               grant_types=["authorization_code", "refresh_token", JWT_BEARER],
-                               scope="claudeai offline_access")
+        claude = self.register(
+            token_endpoint_auth_method="client_secret_basic",
+            grant_types=["authorization_code", "refresh_token", JWT_BEARER],
+            scope="claudeai offline_access",
+        )
         cli = self.public_client()
         for client in (claude, cli):
             if client.get("client_secret"):
@@ -2124,15 +2455,15 @@ class NoSecretsInLogs(SignInCase):
         remember(flow)
         t2 = self.rotate(claude, flow["tokens"]["refresh_token"])
         self.clock.advance(5)
-        self.rotate(claude, flow["tokens"]["refresh_token"])   # a replay inside the window
+        self.rotate(claude, flow["tokens"]["refresh_token"])  # a replay inside the window
         t3 = self.rotate(claude, t2["refresh_token"])
-        self.refresh(claude, flow["tokens"]["refresh_token"])   # reuse: revokes
+        self.refresh(claude, flow["tokens"]["refresh_token"])  # reuse: revokes
         seen.extend([t2["access_token"], t2["refresh_token"], t3["access_token"], t3["refresh_token"]])
 
         local = self.sign_in(cli, redirect_uri="http://localhost:43210/callback")
         remember(local)
         self.assert_mcp(local["tokens"]["access_token"], 200)
-        self.exchange(local)   # code replay: revokes
+        self.exchange(local)  # code replay: revokes
         self.revoke(cli, local["tokens"]["refresh_token"])
 
         fresh = self.sign_in(claude)
@@ -2162,12 +2493,22 @@ class NoSecretsInLogs(SignInCase):
         hits = sum(1 for form in forms if len(form) >= 8 and (form in text or form in squeezed))
         self.assertEqual(hits, 0, "%d secret value(s) in the server logs" % hits)
         self.assertGreater(len(seen), 25)
-        for expected in ("dcr: request ", "dcr: registered client ", "authorize: client ", "consent: approved for client ",
-                         "consent: denied for client ", "consent: wrong owner secret (1 of 3)",
-                         "consent: wrong owner secret (3 of 3)", "token: code exchanged for client ",
-                         "token: refresh for client ", "token: refresh token reused within 5s",
-                         "token: grant revoked for client ", "(refresh token reuse)", "(authorization code reuse)",
-                         "(revoked by client)"):
+        for expected in (
+            "dcr: request ",
+            "dcr: registered client ",
+            "authorize: client ",
+            "consent: approved for client ",
+            "consent: denied for client ",
+            "consent: wrong owner secret (1 of 3)",
+            "consent: wrong owner secret (3 of 3)",
+            "token: code exchanged for client ",
+            "token: refresh for client ",
+            "token: refresh token reused within 5s",
+            "token: grant revoked for client ",
+            "(refresh token reuse)",
+            "(authorization code reuse)",
+            "(revoked by client)",
+        ):
             self.assertIn(expected, text)
 
 
@@ -2227,8 +2568,10 @@ class PlanWriteScope(SignInCase):
         text = self.page(self.start(self.register()))
         for absent in ("fieldset", "plan_write", "checkbox", "calendar", "unless you tick"):
             self.assertNotIn(absent, text)
-        self.assertIn("<p>Started less than a minute ago. This gives read-only access to your Garmin data on this "
-                      "server.</p>", text)
+        self.assertIn(
+            "<p>Started less than a minute ago. This gives read-only access to your Garmin data on this server.</p>",
+            text,
+        )
 
     def test_switch_off_a_posted_box_grants_nothing(self):
         flow = self.sign_in_ticked(True)
@@ -2243,8 +2586,9 @@ class PlanWriteScope(SignInCase):
                 flow = self.sign_in_ticked(False, scope="offline_access plan:write claudeai")
                 self.assertEqual(flow["tokens"]["scope"], "offline_access claudeai")
                 self.assertFalse(self.may_write(flow["tokens"]["access_token"]))
-                refused = self.refresh(flow["client"], flow["tokens"]["refresh_token"],
-                                       scope="offline_access plan:write")
+                refused = self.refresh(
+                    flow["client"], flow["tokens"]["refresh_token"], scope="offline_access plan:write"
+                )
                 self.assertEqual((refused.status_code, refused.json()["error"]), (400, "invalid_scope"))
 
     # switch on
@@ -2254,12 +2598,15 @@ class PlanWriteScope(SignInCase):
         response = self.client.get("/consent", params={"req": self.start(self.register())["pending"]})
         self.assertEqual(response.status_code, 200, why(response))
         text = response.text
-        for expected in ("This gives read-only access to your Garmin data on this server, unless you tick the box "
-                         "below.", WRITE_BOX + WRITE_TEXT, "may add training-plan workouts to your Garmin Connect "
-                         "calendar and remove the ones this server added", "Leave it empty for read-only access",
-                         "label.check input{width:auto"):
+        for expected in (
+            "This gives read-only access to your Garmin data on this server, unless you tick the box below.",
+            WRITE_BOX + WRITE_TEXT,
+            "may add training-plan workouts to your Garmin Connect calendar and remove the ones this server added",
+            "Leave it empty for read-only access",
+            "label.check input{width:auto",
+        ):
             self.assertIn(expected, text)
-        self.assertNotIn("checked", text)                                # unticked by default
+        self.assertNotIn("checked", text)  # unticked by default
         self.assertLess(text.index(WRITE_BOX), text.index('value="approve"'))
         self.assertEqual(response.headers["content-security-policy"], PAGE_HEADERS["content-security-policy"])
 
@@ -2274,13 +2621,15 @@ class PlanWriteScope(SignInCase):
         flow = self.sign_in_ticked(True)
         self.assertEqual(flow["tokens"]["scope"], "offline_access plan:write")
         self.assertTrue(self.may_write(flow["tokens"]["access_token"]))
-        self.assertIn("consent: approved for client %s with plan:write" % flow["client"]["client_id"],
-                      self.logs.auth_lines("INFO"))
+        self.assertIn(
+            "consent: approved for client %s with plan:write" % flow["client"]["client_id"],
+            self.logs.auth_lines("INFO"),
+        )
         rotated = self.rotate(flow["client"], flow["tokens"]["refresh_token"])
         self.assertEqual(rotated["scope"], "offline_access plan:write")
         self.assertTrue(self.may_write(rotated["access_token"]))
         response = self.refresh(flow["client"], rotated["refresh_token"], scope="offline_access")
-        self.assertEqual(response.status_code, 200, why(response))   # an access token may drop it
+        self.assertEqual(response.status_code, 200, why(response))  # an access token may drop it
         self.assertFalse(self.may_write(response.json()["access_token"]))
         self.assert_mcp(flow["tokens"]["access_token"], 200)
 
@@ -2314,7 +2663,7 @@ class PlanWriteScope(SignInCase):
         rotated = self.rotate(old["client"], old["tokens"]["refresh_token"])
         self.assertEqual(rotated["scope"], "offline_access")
         self.assertFalse(self.may_write(rotated["access_token"]))
-        self.assertEqual(self.grant_reasons(), [None])   # nothing revoked
+        self.assertEqual(self.grant_reasons(), [None])  # nothing revoked
 
     def test_the_static_bearer_never_writes(self):
         self.writes = True
@@ -2333,8 +2682,14 @@ class PlanWritesSwitch(unittest.TestCase):
 
     def test_it_follows_the_environment(self):
         key = base64.urlsafe_b64encode(secrets.token_bytes(32)).decode()
-        on = {"GARMIN_AUTH": "full", "HISTORY_SEARCH": "on", "DATABASE_URL": "postgresql://u:TEST-ONLY@db/x",
-              "HISTORY_TOKEN_KEY": key, "PLAN_TOOLS": "on", "PLAN_WRITES": "on"}
+        on = {
+            "GARMIN_AUTH": "full",
+            "HISTORY_SEARCH": "on",
+            "DATABASE_URL": "postgresql://u:TEST-ONLY@db/x",
+            "HISTORY_TOKEN_KEY": key,
+            "PLAN_TOOLS": "on",
+            "PLAN_WRITES": "on",
+        }
         with mock.patch.dict(os.environ, on, clear=True):
             self.assertTrue(owner_auth._plan_writes_on())
         for change in ({"PLAN_WRITES": "off"}, {"PLAN_TOOLS": "off"}, {"PLAN_WRITES": "yes"}, {"ROLE": "worker"}):

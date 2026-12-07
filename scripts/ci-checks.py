@@ -6,11 +6,12 @@
         exactly as the Dockerfile does, every pip step in the Dockerfile's
         order: the hashed build backends (config/requirements-build.txt), the
         upstream tarball at GARMIN_MCP_REF, checked against GARMIN_MCP_SHA256
-        (its #sha256= fragment), with --no-deps --no-build-isolation, each
-        hashed `pip install --require-hashes --no-deps -r <file>` (the file the Dockerfile COPYs there, e.g.
+        (its #sha256= fragment), with --require-hashes --no-deps
+        --no-build-isolation, each hashed `pip install --require-hashes
+        --no-deps -r <file>` (the file the Dockerfile COPYs there, e.g.
         config/requirements-core.txt), the `pip uninstall` of the build
-        backends, and last the `pip install -c constraints.txt ...` list with
-        PIP_NO_INDEX=1, which installs nothing. So every package comes in by
+        backends, and last the `pip install -c constraints.txt
+        --require-hashes ...` list with PIP_NO_INDEX=1, which installs nothing. So every package comes in by
         hash, as in the image. All are read from the Dockerfile, so the full
         test leg can never drift from the image.
     python -B scripts/ci-checks.py verify-env [--freeze FILE]
@@ -151,8 +152,8 @@
         pip-audit (installed in this Python) on constraints.txt, the hashed
         feature files, the test-only file and every other pinned file (the
         CI tools, the eval harness, the lock tools, the image's build
-        backends, the lab notebook), one run each, with the
-        reviewed exceptions in AUDIT_IGNORES (each has a review-by date; one
+        backends, the lab notebook, the fuzz job's atheris), one run each,
+        with the reviewed exceptions in AUDIT_IGNORES (each has a review-by date; one
         that matches no finding any more fails, so it gets removed).
     python -B scripts/ci-checks.py image-scan REPORT...
         The grype JSON reports (`grype <image> --by-cve -o json`) of the
@@ -176,6 +177,21 @@
         needs a re-lock). It also compares garminconnect's newest release on
         PyPI with constraints.txt's pin, as a warning only. A network or API
         error is a warning, never a failure. CI's weekly upstream-lag job.
+    python -B scripts/ci-checks.py canary-install [--dry-run]
+        install-full's steps with upstream garmin_mcp at its main's newest
+        commit (GitHub's API, read-only; $GITHUB_TOKEN when set) instead of
+        GARMIN_MCP_REF, then garminconnect's newest release on PyPI over the
+        pins, with what it needs. Those two installs are not hashed: neither
+        has a recorded hash yet. It names both versions (also in
+        $GITHUB_STEP_SUMMARY) and prints `pip check`'s lines, a report only.
+        For the weekly canary (.github/workflows/canary.yml), in a throwaway
+        venv: never in a Python you keep.
+    python -B scripts/ci-checks.py canary-selfcheck
+        The Dockerfile's own self-checks (the RUN that writes
+        garmin_mcp2_compat.pth: the .pth file, then its `python -c` checks and
+        garmin-mcp-auth), with this checkout's ext/ in place of the image's
+        copy; the HISTORY=1 checks are left out. Only in a venv: it writes the
+        .pth file into the venv's site-packages and removes it at the end.
 
 Each command prints one line per problem and a last line that ends in PASS or
 FAIL. Exit status 0 means PASS.
@@ -194,6 +210,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import sysconfig
 import tempfile
 import unicodedata
 import urllib.error
@@ -219,15 +236,24 @@ COMPOSE_FIXED = {"PORT": "8080", "EDGE_CLIENT_IP_HEADER": "CF-Connecting-IP"}
 # HTTPS choice 2 (a domain pointed at the server): compose.caddy.yaml, and the lines scripts/setup.sh
 # writes into .env for it.
 COMPOSE_CADDY = os.path.join(ROOT, "compose.caddy.yaml")
-COMPOSE_DOMAIN_ENV = {"COMPOSE_FILE": "compose.yaml:compose.caddy.yaml", "DOMAIN": "coach.example.com",
-                      "ACME_EMAIL": "ci@example.com"}
+COMPOSE_DOMAIN_ENV = {
+    "COMPOSE_FILE": "compose.yaml:compose.caddy.yaml",
+    "DOMAIN": "coach.example.com",
+    "ACME_EMAIL": "ci@example.com",
+}
 # History search and training plans: compose.history.yaml on top (COMPOSE_FILE in .env), and the lines
 # scripts/setup.sh writes for it. OWNER_SECRET and MCP_BEARER_TOKEN are stubs only to prove they never reach
 # the worker, the scheduler or the database.
 COMPOSE_HISTORY = os.path.join(ROOT, "compose.history.yaml")
-COMPOSE_HISTORY_ENV = {"HISTORY_SEARCH": "on", "PLAN_TOOLS": "on", "POSTGRES_PASSWORD": "ci-stub-not-secret",
-                       "HISTORY_TOKEN_KEY": "ci-stub-token-key", "REPORT_TZ": "UTC",
-                       "OWNER_SECRET": "ci-stub-owner-secret", "MCP_BEARER_TOKEN": "ci-stub-bearer"}
+COMPOSE_HISTORY_ENV = {
+    "HISTORY_SEARCH": "on",
+    "PLAN_TOOLS": "on",
+    "POSTGRES_PASSWORD": "ci-stub-not-secret",
+    "HISTORY_TOKEN_KEY": "ci-stub-token-key",
+    "REPORT_TZ": "UTC",
+    "OWNER_SECRET": "ci-stub-owner-secret",
+    "MCP_BEARER_TOKEN": "ci-stub-bearer",
+}
 HISTORY_SERVICES = ("db", "worker", "scheduler")
 # The images .github/workflows/release-image.yml publishes on a release tag, and the two files that build
 # them from the checkout instead (COMPOSE_FILE in .env; SETUP_SOURCE=build scripts/setup.sh writes it).
@@ -239,14 +265,27 @@ CHANGELOG = os.path.join(ROOT, "CHANGELOG.md")
 # A release tag: vX.Y.Z, each number without a leading zero (v01.02.03 is not the release v1.2.3).
 STABLE_TAG = re.compile(r"v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)")
 # Settings of .env that only the app may get.
-APP_ONLY_ENV = ("OWNER_SECRET", "MCP_BEARER_TOKEN", "PUBLIC_URL", "TUNNEL_TOKEN", "PLAN_TOOLS", "PLAN_WRITES",
-                "PLAN_TRACKING", "COMPOSE_FILE", "DOMAIN")
+APP_ONLY_ENV = (
+    "OWNER_SECRET",
+    "MCP_BEARER_TOKEN",
+    "PUBLIC_URL",
+    "TUNNEL_TOKEN",
+    "PLAN_TOOLS",
+    "PLAN_WRITES",
+    "PLAN_TRACKING",
+    "COMPOSE_FILE",
+    "DOMAIN",
+)
 # What each service keeps of Docker's capabilities after cap_drop: [ALL] (compose.yaml and
 # compose.history.yaml say what each one is for). A wider or narrower list fails: change both together.
 _START_CAPS = {"CHOWN", "DAC_OVERRIDE", "KILL", "SETGID", "SETUID"}
-COMPOSE_CAPS = {"app": _START_CAPS | {"FOWNER", "NET_BIND_SERVICE"}, "tunnel": set(),
-                "worker": _START_CAPS, "scheduler": _START_CAPS,
-                "db": {"CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID"}}
+COMPOSE_CAPS = {
+    "app": _START_CAPS | {"FOWNER", "NET_BIND_SERVICE"},
+    "tunnel": set(),
+    "worker": _START_CAPS,
+    "scheduler": _START_CAPS,
+    "db": {"CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID"},
+}
 PGVECTOR_IMAGE = re.compile(r"^pgvector/pgvector:(\S+)@sha256:[0-9a-f]{64}$")
 CI_SMOKE = os.path.join(ROOT, "scripts", "ci-smoke.sh")
 
@@ -258,7 +297,9 @@ CONSTRAINTS_IN_IMAGE = "/tmp/constraints.txt"  # where the Dockerfile copies con
 # installs any bytes, so the build stops unless the value is exactly 64 lowercase hex characters.
 SHA256_GUARD = re.compile(
     re.escape('if [ "${#GARMIN_MCP_SHA256}" -ne 64 ] || [ -z "${GARMIN_MCP_SHA256##*[!0-9a-f]*}" ]; then echo "')
-    + r'[^"`$\\]*' + re.escape('" >&2; exit 1; fi'))
+    + r'[^"`$\\]*'
+    + re.escape('" >&2; exit 1; fi')
+)
 # Packages that come with Python or pip, at any version.
 BOOTSTRAP = {"pip", "setuptools", "wheel"}
 # `pip check` lines that are deliberate (constraints.txt explains each one).
@@ -267,14 +308,14 @@ EXPECTED_CONFLICTS = (
     re.compile(r"^garmin-mcp \S+ has requirement mcp(?=\S*<2)\S*, but you have mcp 2\.\d+\.\d+\.$"),
     # Upstream requires garminconnect==0.3.2 exactly; the image runs a later 0.3.x (0.3.5 or later, so
     # PYSEC-2026-3467 is closed), pinned apart from upstream since 1.2.2.
-    re.compile(r"^garmin-mcp \S+ has requirement garminconnect==0\.3\.2, "
-               r"but you have garminconnect 0\.3\.(?:[5-9]|[1-9]\d+)\.$"),
+    re.compile(
+        r"^garmin-mcp \S+ has requirement garminconnect==0\.3\.2, "
+        r"but you have garminconnect 0\.3\.(?:[5-9]|[1-9]\d+)\.$"
+    ),
 )
 # `pip check` lines that are deliberate in the venvs with the extra packages (pip-check), beside
 # EXPECTED_CONFLICTS: config/requirements-history.txt installs tokenizers without huggingface-hub.
-EXTRA_EXPECTED_CONFLICTS = (
-    re.compile(r"^tokenizers \S+ requires huggingface-hub, which is not installed\.$"),
-)
+EXTRA_EXPECTED_CONFLICTS = (re.compile(r"^tokenizers \S+ requires huggingface-hub, which is not installed\.$"),)
 # Advisories pip-audit may skip: (id, review-by date, reason). After the date
 # the audit fails until someone reviews the entry and moves the date. None now: PYSEC-2026-3467
 # (garminconnect<=0.3.4 wrote its token file with mode 0644) was skipped until 1.2.1 and is closed by the
@@ -294,14 +335,20 @@ DEBIAN_PINS_BASE = "sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c004
 # scan findings". Both are Go modules compiled into /usr/bin/caddy: caddy 2.11.9 is the newest release
 # (2026-12-05), and the image copies the official binary unchanged.
 IMAGE_SCAN_IGNORES: tuple[tuple[str, str, str], ...] = (
-    ("CVE-2026-116591", "2027-01-04",
-     "GO-2026-6865, github.com/klauspost/compress 1.20.1 in /usr/bin/caddy (fixed in 1.20.2): a panic when "
-     "decoding a two-block frame. The image's Caddyfile has no encode directive and decodes no request or "
-     "response body; remove once a caddy release carries 1.20.2 or later."),
-    ("CVE-2026-78661", "2027-01-04",
-     "GO-2026-6860, golang.org/x/net 0.60.0 in /usr/bin/caddy (fixed in 0.62.0): slow HTML parsing of many "
-     "short text runs. The image's Caddyfile parses no HTML (no templates, no markdown); remove once a caddy "
-     "release carries x/net 0.62.0 or later."),
+    (
+        "CVE-2026-116591",
+        "2027-01-06",
+        "GO-2026-6865, github.com/klauspost/compress 1.20.1 in /usr/bin/caddy (fixed in 1.20.2): a panic when "
+        "decoding a two-block frame. The image's Caddyfile has no encode directive and decodes no request or "
+        "response body; remove once a caddy release carries 1.20.2 or later.",
+    ),
+    (
+        "CVE-2026-78661",
+        "2027-01-06",
+        "GO-2026-6860, golang.org/x/net 0.60.0 in /usr/bin/caddy (fixed in 0.62.0): slow HTML parsing of many "
+        "short text runs. The image's Caddyfile parses no HTML (no templates, no markdown); remove once a caddy "
+        "release carries x/net 0.62.0 or later.",
+    ),
 )
 IMAGE_SCAN_REVIEW_DAYS = 30
 IMAGE_SCAN_BLOCKING = ("Critical", "High")
@@ -319,22 +366,34 @@ TEST_REQUIREMENTS = os.path.join(ROOT, "config", "requirements-test.txt")
 # The other pinned requirements files the audit reads, one run each. None of them is in the image's packages,
 # but each installs code: the CI tools (pip-audit itself among them), the eval harness (in the job that holds
 # ANTHROPIC_API_KEY), scripts/lock.sh's tools, the image build's backends (as root, before its two source
-# builds) and the lab's cloud notebook (pinned without hashes). config/requirements-core.txt and
-# config/garmin-key-client.txt need no run: constraints.txt pins all of them at the same versions.
+# builds), the lab's cloud notebook (pinned without hashes) and CI's fuzz job (atheris).
+# config/requirements-core.txt and config/garmin-key-client.txt need no run: constraints.txt pins all of them at
+# the same versions.
 AUDIT_MORE_REQUIREMENTS = (
     os.path.join(ROOT, ".github", "ci-requirements.txt"),
     os.path.join(ROOT, "evals", "requirements.txt"),
     os.path.join(ROOT, "scripts", "lock-tools.txt"),
     BUILD_REQUIREMENTS,
     os.path.join(ROOT, "lab", "cloud", "requirements-notebook.txt"),
+    os.path.join(ROOT, "config", "requirements-fuzz.txt"),
 )
 # Licence families allowed for the feature packages (SPDX ids, compared case-insensitively).
-ALLOWED_LICENSES = {"mit", "bsd-2-clause", "bsd-3-clause", "0bsd", "apache-2.0", "psf-2.0", "isc", "mpl-2.0",
-                    "zlib", "cc0-1.0"}
+ALLOWED_LICENSES = {
+    "mit",
+    "bsd-2-clause",
+    "bsd-3-clause",
+    "0bsd",
+    "apache-2.0",
+    "psf-2.0",
+    "isc",
+    "mpl-2.0",
+    "zlib",
+    "cc0-1.0",
+}
 # Other licences, each reviewed: (SPDX id, reason).
 LICENSE_EXCEPTIONS = {
     "lgpl-3.0-only": "psycopg is used unmodified as a separate, dynamically imported library; LGPL-3.0 then "
-                     "puts no terms on this repo's own code",
+    "puts no terms on this repo's own code",
 }
 # The reviewed licence of every package in FEATURE_REQUIREMENTS (SPDX expression, from the wheel's metadata
 # when it has one; checked against the installed metadata by `licenses`). A new pin needs a row here.
@@ -418,6 +477,7 @@ def read(path: str) -> str:
 
 # --- the Dockerfile ----------------------------------------------------------------------
 
+
 def dockerfile_ref(text: str) -> str:
     refs = re.findall(r"^ARG GARMIN_MCP_REF=([0-9a-f]{40})$", text, re.M)
     if len(refs) != 1:
@@ -429,8 +489,10 @@ def dockerfile_sha256(text: str) -> str:
     """The SHA-256 the upstream tarball is checked against: pip refuses the archive if its bytes differ."""
     digests = re.findall(r"^ARG GARMIN_MCP_SHA256=([0-9a-f]{64})$", text, re.M)
     if len(digests) != 1:
-        raise ValueError("the Dockerfile must have exactly one `ARG GARMIN_MCP_SHA256=<64-hex digest>` line "
-                         "(the SHA-256 of the upstream archive at GARMIN_MCP_REF)")
+        raise ValueError(
+            "the Dockerfile must have exactly one `ARG GARMIN_MCP_SHA256=<64-hex digest>` line "
+            "(the SHA-256 of the upstream archive at GARMIN_MCP_REF)"
+        )
     return digests[0]
 
 
@@ -483,24 +545,42 @@ def dockerfile_installs(text: str) -> list[tuple[list[str], dict[str, str]]]:
             elif words[:2] != ["pip", "install"]:
                 raise ValueError(f"the Dockerfile runs a pip command CI does not know: {command.strip()!r}")
             elif want in words:
-                if words[2:] not in (["--no-deps", want], ["--no-deps", "--no-build-isolation", want]):
-                    raise ValueError(f"the Dockerfile must run `pip install --no-deps [--no-build-isolation] "
-                                     f"\"{want}\"`, nothing else in that step")
+                if words[2:] not in (
+                    ["--require-hashes", "--no-deps", want],
+                    ["--require-hashes", "--no-deps", "--no-build-isolation", want],
+                ):
+                    raise ValueError(
+                        f"the Dockerfile must run `pip install --require-hashes --no-deps [--no-build-isolation] "
+                        f'"{want}"`, nothing else in that step (--require-hashes: pip refuses the URL without '
+                        "its #sha256=, and OpenSSF Scorecard counts the install as pinned)"
+                    )
                 if not guarded:
-                    raise ValueError("the RUN that installs upstream must start by stopping the build unless "
-                                     "GARMIN_MCP_SHA256 is 64 hex characters (an empty value turns pip's hash check "
-                                     "off): `if [ \"${#GARMIN_MCP_SHA256}\" -ne 64 ] || [ -z "
-                                     "\"${GARMIN_MCP_SHA256##*[!0-9a-f]*}\" ]; then echo \"...\" >&2; exit 1; fi`")
+                    raise ValueError(
+                        "the RUN that installs upstream must start by stopping the build unless "
+                        "GARMIN_MCP_SHA256 is 64 hex characters (an empty value turns pip's hash check "
+                        'off): `if [ "${#GARMIN_MCP_SHA256}" -ne 64 ] || [ -z '
+                        '"${GARMIN_MCP_SHA256##*[!0-9a-f]*}" ]; then echo "..." >&2; exit 1; fi`'
+                    )
                 upstream_at = len(steps)
                 filled = want.replace("${GARMIN_MCP_REF}", ref).replace("${GARMIN_MCP_SHA256}", digest)
                 steps.append((words[1:-1] + [filled], dict(env)))
             elif any(w.startswith(UPSTREAM + " @ ") for w in words):
-                raise ValueError(f"the Dockerfile must install upstream as \"{want}\": pinned by commit and by "
-                                 "the archive's SHA-256, nothing else")
+                raise ValueError(
+                    f'the Dockerfile must install upstream as "{want}": pinned by commit and by '
+                    "the archive's SHA-256, nothing else"
+                )
             elif words[:4] == ["pip", "install", "-c", CONSTRAINTS_IN_IMAGE]:
                 if env.get("PIP_NO_INDEX") != "1":
-                    raise ValueError("the Dockerfile must run `export PIP_NO_INDEX=1` before "
-                                     f"`pip install -c {CONSTRAINTS_IN_IMAGE} ...`")
+                    raise ValueError(
+                        "the Dockerfile must run `export PIP_NO_INDEX=1` before "
+                        f"`pip install -c {CONSTRAINTS_IN_IMAGE} --require-hashes ...`"
+                    )
+                if words[4:5] != ["--require-hashes"]:
+                    raise ValueError(
+                        f"the Dockerfile must run `pip install -c {CONSTRAINTS_IN_IMAGE} --require-hashes ...`: "
+                        "the re-check installs nothing, and OpenSSF Scorecard counts a pip install without "
+                        "--require-hashes as unpinned"
+                    )
                 reqs_at = len(steps)
                 steps.append((["install", "-c", CONSTRAINTS] + words[4:], dict(env)))
             elif "--require-hashes" in words and "-r" in words:
@@ -509,12 +589,16 @@ def dockerfile_installs(text: str) -> list[tuple[list[str], dict[str, str]]]:
             else:
                 raise ValueError(f"the Dockerfile runs a pip install CI does not know: {command.strip()!r}")
     if upstream_at is None:
-        raise ValueError(f"the Dockerfile must run `pip install --no-deps \"{want}\"`")
-    if reqs_at is None or len(steps[reqs_at][0]) <= 3:
-        raise ValueError(f"the Dockerfile must run `pip install -c {CONSTRAINTS_IN_IMAGE} <requirements>`")
+        raise ValueError(f'the Dockerfile must run `pip install --require-hashes --no-deps "{want}"`')
+    if reqs_at is None or len(steps[reqs_at][0]) <= 4:
+        raise ValueError(
+            f"the Dockerfile must run `pip install -c {CONSTRAINTS_IN_IMAGE} --require-hashes <requirements>`"
+        )
     if not any(i < reqs_at for i in hashed_at):
-        raise ValueError(f"the Dockerfile must install the hashed packages before `pip install -c "
-                         f"{CONSTRAINTS_IN_IMAGE} ...`, so that step installs nothing from the index")
+        raise ValueError(
+            f"the Dockerfile must install the hashed packages before `pip install -c "
+            f"{CONSTRAINTS_IN_IMAGE} ...`, so that step installs nothing from the index"
+        )
     return steps
 
 
@@ -568,8 +652,9 @@ def feature_pin_problems(pins: dict[str, str]) -> list[str]:
         problems += bad
         for name, version in sorted(file_pins.items()):
             if name in pins and pins[name] != version:
-                problems.append(f"{rel} pins {name}=={version} but constraints.txt pins {pins[name]}; "
-                                "change both together")
+                problems.append(
+                    f"{rel} pins {name}=={version} but constraints.txt pins {pins[name]}; change both together"
+                )
             elif whole and name not in pins:
                 problems.append(f"{rel} pins {name}=={version}, which constraints.txt does not pin")
             if name in seen and seen[name][1] != version:
@@ -592,8 +677,10 @@ def build_pin_problems(pins: dict[str, str]) -> list[str]:
     except OSError as e:
         return [f"{rel}: cannot read it ({e.strerror})"]
     for name in sorted(set(file_pins) & set(pins)):
-        problems.append(f"{rel} pins {name}, which constraints.txt pins too: the Dockerfile uninstalls the build "
-                        "backends after the builds, so the image would lose it")
+        problems.append(
+            f"{rel} pins {name}, which constraints.txt pins too: the Dockerfile uninstalls the build "
+            "backends after the builds, so the image would lose it"
+        )
     say(f"pin-drift: {rel}: {len(file_pins)} hash-pinned packages")
     return problems
 
@@ -613,8 +700,10 @@ def test_pin_problems(pins: dict[str, str]) -> list[str]:
         except OSError:
             pass  # feature_pin_problems reports it
     for name in sorted(set(file_pins) & set(image)):
-        problems.append(f"{rel} pins {name}, which constraints.txt or a feature file pins too: test-only packages "
-                        "must not touch an image package")
+        problems.append(
+            f"{rel} pins {name}, which constraints.txt or a feature file pins too: test-only packages "
+            "must not touch an image package"
+        )
     for name in sorted(set(file_pins) - set(TEST_LICENSES)):
         problems.append(f"{rel}: {name} has no reviewed licence in TEST_LICENSES (scripts/ci-checks.py)")
     for name in sorted(set(TEST_LICENSES) - set(file_pins)):
@@ -625,15 +714,33 @@ def test_pin_problems(pins: dict[str, str]) -> list[str]:
 
 def license_ids(expression: str) -> set[str]:
     """The SPDX ids of an expression ("MPL-2.0 AND (Apache-2.0 OR MIT)"), lowercased."""
-    return {w.lower() for w in re.findall(r"[A-Za-z0-9][A-Za-z0-9.+-]*", expression)
-            if w.upper() not in ("AND", "OR", "WITH")}
+    return {
+        w.lower()
+        for w in re.findall(r"[A-Za-z0-9][A-Za-z0-9.+-]*", expression)
+        if w.upper() not in ("AND", "OR", "WITH")
+    }
 
 
 # Families read from free-text metadata (License: and classifiers) when there is no License-Expression.
-_FAMILY_WORDS = (("lgpl", "lgpl"), ("lesser general public", "lgpl"), ("agpl", "agpl"),
-                 ("affero", "agpl"), ("gpl", "gpl"), ("general public license", "gpl"), ("apache", "apache"),
-                 ("bsd", "bsd"), ("mit", "mit"), ("mozilla", "mpl"), ("mpl", "mpl"), ("python software", "psf"),
-                 ("psf", "psf"), ("isc", "isc"), ("zlib", "zlib"), ("cc0", "cc0"), ("public domain", "cc0"))
+_FAMILY_WORDS = (
+    ("lgpl", "lgpl"),
+    ("lesser general public", "lgpl"),
+    ("agpl", "agpl"),
+    ("affero", "agpl"),
+    ("gpl", "gpl"),
+    ("general public license", "gpl"),
+    ("apache", "apache"),
+    ("bsd", "bsd"),
+    ("mit", "mit"),
+    ("mozilla", "mpl"),
+    ("mpl", "mpl"),
+    ("python software", "psf"),
+    ("psf", "psf"),
+    ("isc", "isc"),
+    ("zlib", "zlib"),
+    ("cc0", "cc0"),
+    ("public domain", "cc0"),
+)
 
 
 def license_family(spdx_id: str) -> str:
@@ -664,24 +771,31 @@ def metadata_families(meta) -> set[str]:
 
 # --- commands ----------------------------------------------------------------------------
 
+
+def run_pip_steps(name: str, steps: list[tuple[list[str], dict[str, str]]], dry_run: bool) -> list[str]:
+    """Run each pip step in this Python, in order, each printed first; [] or the problem that stopped the run."""
+    for words, env in steps:
+        cmd = [sys.executable, "-m", "pip", words[0], "--disable-pip-version-check"] + words[1:]
+        shown = " ".join(f"{k}={v}" for k, v in env.items())
+        say(f"{name}: " + (shown + " " if shown else "") + " ".join(shlex.quote(c) for c in cmd[1:]))
+        if not dry_run and subprocess.run(cmd, check=False, env={**os.environ, **env}).returncode != 0:
+            return [f"pip {words[0]} failed"]
+    return []
+
+
 def cmd_install_full(args) -> int:
     try:
         steps = dockerfile_installs(read(DOCKERFILE))
     except (OSError, ValueError) as e:
         return finish("install-full", [str(e)])
-    for words, env in steps:
-        cmd = [sys.executable, "-m", "pip", words[0], "--disable-pip-version-check"] + words[1:]
-        shown = " ".join(f"{k}={v}" for k, v in env.items())
-        say("install-full: " + (shown + " " if shown else "") + " ".join(shlex.quote(c) for c in cmd[1:]))
-        if not args.dry_run and subprocess.run(cmd, check=False, env={**os.environ, **env}).returncode != 0:
-            return finish("install-full", [f"pip {words[0]} failed"])
-    return finish("install-full", [])
+    return finish("install-full", run_pip_steps("install-full", steps, args.dry_run))
 
 
 def pip_output(*args: str) -> list[str]:
     """stdout lines of `python -m pip <args>` in this Python (pip check exits 1 on a conflict)."""
-    return subprocess.run([sys.executable, "-m", "pip", *args, "--disable-pip-version-check"],
-                          capture_output=True, text=True, check=False).stdout.splitlines()
+    return subprocess.run(
+        [sys.executable, "-m", "pip", *args, "--disable-pip-version-check"], capture_output=True, text=True, check=False
+    ).stdout.splitlines()
 
 
 def cmd_verify_env(args) -> int:
@@ -728,8 +842,9 @@ def cmd_verify_env(args) -> int:
     for name, version in sorted(seen.items()):
         if name in BOOTSTRAP:
             if args.freeze:
-                problems.append(f"{name}=={version} is in the image: the Dockerfile must remove it "
-                                "(no audit covers it)")
+                problems.append(
+                    f"{name}=={version} is in the image: the Dockerfile must remove it (no audit covers it)"
+                )
             continue
         if name not in pins and test_pins.get(name) == version:
             test_seen += 1
@@ -747,22 +862,35 @@ def cmd_verify_env(args) -> int:
             problems.append(f"pip check: unexpected: {line}")
     for p in EXPECTED_CONFLICTS if check is not None else ():
         if not any(p.match(line) for line in lines):
-            say(f"verify-env: NOTE: the deliberate conflict {p.pattern!r} is gone; update constraints.txt's comment "
-                "and EXPECTED_CONFLICTS")
-    say(f"verify-env: {len(seen)} packages ({test_seen} test-only), {len(pins)} pins, upstream at {ref[:12]}, "
-        + (f"{len(lines)} pip check lines" if check is not None else "no pip check (the image has no pip)"))
+            say(
+                f"verify-env: NOTE: the deliberate conflict {p.pattern!r} is gone; update constraints.txt's comment "
+                "and EXPECTED_CONFLICTS"
+            )
+    say(
+        f"verify-env: {len(seen)} packages ({test_seen} test-only), {len(pins)} pins, upstream at {ref[:12]}, "
+        + (f"{len(lines)} pip check lines" if check is not None else "no pip check (the image has no pip)")
+    )
     return finish("verify-env", problems)
 
 
 def cmd_pip_check(args) -> int:
-    proc = subprocess.run([sys.executable, "-m", "pip", "check", "--disable-pip-version-check"],
-                          capture_output=True, text=True, check=False)
+    proc = subprocess.run(
+        [sys.executable, "-m", "pip", "check", "--disable-pip-version-check"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
     lines = [x.strip() for x in proc.stdout.splitlines() if x.strip()]
     if proc.returncode == 0 and lines == ["No broken requirements found."]:
         lines = []
     elif proc.returncode != 1 or not lines:
-        return finish("pip-check", [f"pip check exited with status {proc.returncode} and no report: "
-                                    + (proc.stderr.strip().splitlines() or ["no output"])[-1][:200]])
+        return finish(
+            "pip-check",
+            [
+                f"pip check exited with status {proc.returncode} and no report: "
+                + (proc.stderr.strip().splitlines() or ["no output"])[-1][:200]
+            ],
+        )
     expected = EXPECTED_CONFLICTS + EXTRA_EXPECTED_CONFLICTS
     problems = [f"pip check: unexpected: {line}" for line in lines if not any(p.match(line) for p in expected)]
     say(f"pip-check: {len(lines)} pip check lines, {len(lines) - len(problems)} of them deliberate")
@@ -770,8 +898,11 @@ def cmd_pip_check(args) -> int:
 
 
 def git_files() -> list[str]:
-    out = subprocess.run(["git", "-C", ROOT, "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
-                         capture_output=True, check=True).stdout
+    out = subprocess.run(
+        ["git", "-C", ROOT, "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+        capture_output=True,
+        check=True,
+    ).stdout
     return sorted({p for p in out.decode("utf-8", "surrogateescape").split("\0") if p})
 
 
@@ -780,8 +911,7 @@ def dashboard_problems(rel: str, text: str) -> list[str]:
     problems = []
     for n, line in enumerate(text.split("\n"), 1):
         if "grafana.net" in line.lower():
-            problems.append(f"{rel}:{n}: names a grafana.net address; export the dashboard for sharing "
-                            "(no stack URL)")
+            problems.append(f"{rel}:{n}: names a grafana.net address; export the dashboard for sharing (no stack URL)")
     try:
         data = json.loads(text)
     except ValueError as e:
@@ -791,8 +921,11 @@ def dashboard_problems(rel: str, text: str) -> list[str]:
         node = stack.pop()
         if isinstance(node, dict):
             for key, value in node.items():
-                if key == "uid" and value is not None and not (isinstance(value, str)
-                                                               and DASHBOARD_UID_RE.fullmatch(value)):
+                if (
+                    key == "uid"
+                    and value is not None
+                    and not (isinstance(value, str) and DASHBOARD_UID_RE.fullmatch(value))
+                ):
                     problems.append(f"{rel}: a uid that is not a ${{DS_*}} data source variable: {value!r}"[:200])
                 stack.append(value)
         elif isinstance(node, list):
@@ -821,15 +954,19 @@ def cmd_text_scan(args) -> int:
             binary += 1
             continue
         scanned += 1
-        if rel.startswith(DASHBOARDS_GLOB[0]) and rel.endswith(DASHBOARDS_GLOB[1]) and "/" not in \
-                rel[len(DASHBOARDS_GLOB[0]):]:
+        if (
+            rel.startswith(DASHBOARDS_GLOB[0])
+            and rel.endswith(DASHBOARDS_GLOB[1])
+            and "/" not in rel[len(DASHBOARDS_GLOB[0]) :]
+        ):
             problems += dashboard_problems(rel, text)
         for n, line in enumerate(text.split("\n"), 1):
             for col, ch in enumerate(line, 1):
                 if ch not in ALLOWED_CONTROLS and unicodedata.category(ch) in ("Cc", "Cf", "Zl", "Zp", "Co", "Cs"):
                     name = unicodedata.name(ch, "control character")
-                    problems.append(f"{rel}:{n}:{col}: U+{ord(ch):04X} {name}; write it as an escape such as "
-                                    f"\\u{ord(ch):04x}")
+                    problems.append(
+                        f"{rel}:{n}:{col}: U+{ord(ch):04X} {name}; write it as an escape such as \\u{ord(ch):04x}"
+                    )
     say(f"text-scan: {scanned} text files scanned, {binary} binary files skipped")
     return finish("text-scan", problems[:50] + ([f"... and {len(problems) - 50} more"] if len(problems) > 50 else []))
 
@@ -841,11 +978,18 @@ def cmd_pin_drift(args) -> int:
     except OSError as e:
         return finish("pin-drift", [str(e)])
     pairs = (
-        ("Caddy", re.findall(r"^FROM caddy:([^@\s]+)(?:@sha256:[0-9a-f]{64})? AS caddy$", docker, re.M),
-         re.findall(r"^caddy\s+(\S+)\s", tools, re.M), "scripts/ci-tools.sh"),
-        ("Python", re.findall(r"^FROM python:(\d+\.\d+\.\d+)-slim(?:@sha256:[0-9a-f]{64})?$", docker, re.M),
-         re.findall(r"^\s+FULL_PYTHON:\s+\"(\d+\.\d+\.\d+)\"(?:\s+#.*)?$", workflow, re.M),
-         ".github/workflows/ci.yml"),
+        (
+            "Caddy",
+            re.findall(r"^FROM caddy:([^@\s]+)(?:@sha256:[0-9a-f]{64})? AS caddy$", docker, re.M),
+            re.findall(r"^caddy\s+(\S+)\s", tools, re.M),
+            "scripts/ci-tools.sh",
+        ),
+        (
+            "Python",
+            re.findall(r"^FROM python:(\d+\.\d+\.\d+)-slim(?:@sha256:[0-9a-f]{64})?$", docker, re.M),
+            re.findall(r"^\s+FULL_PYTHON:\s+\"(\d+\.\d+\.\d+)\"(?:\s+#.*)?$", workflow, re.M),
+            ".github/workflows/ci.yml",
+        ),
     )
     for what, image, ci, where in pairs:
         if len(set(image)) != 1 or len(set(ci)) != 1:
@@ -873,8 +1017,10 @@ def cmd_pin_drift(args) -> int:
     deb = debian_pin_problems(docker, DEBIAN_PINS_BASE)
     problems += deb
     if not deb:
-        say(f"pin-drift: {len(dockerfile_debian_pins(docker))} Debian package(s) pinned on top of the python base "
-            "image the pins were made for")
+        say(
+            f"pin-drift: {len(dockerfile_debian_pins(docker))} Debian package(s) pinned on top of the python base "
+            "image the pins were made for"
+        )
     try:
         pins = constraints()
     except (OSError, ValueError) as e:
@@ -901,11 +1047,15 @@ def cmd_licenses(args) -> int:
         declared = metadata_families(meta)
         reviewed = {license_family(i) for i in license_ids(expression)}
         if declared - reviewed:
-            problems.append(f"{name}: the installed metadata declares {', '.join(sorted(declared - reviewed))}, "
-                            f"not in the reviewed {expression!r}; review it and update LICENSES")
+            problems.append(
+                f"{name}: the installed metadata declares {', '.join(sorted(declared - reviewed))}, "
+                f"not in the reviewed {expression!r}; review it and update LICENSES"
+            )
     for spdx, reason in sorted(LICENSE_EXCEPTIONS.items()):
         say(f"licenses: reviewed exception {spdx}: {reason}")
-    say(f"licenses: {len(LICENSES) + len(TEST_LICENSES)} reviewed packages, {checked} installed here and checked against their metadata")
+    say(
+        f"licenses: {len(LICENSES) + len(TEST_LICENSES)} reviewed packages, {checked} installed here and checked against their metadata"
+    )
     return finish("licenses", problems)
 
 
@@ -913,12 +1063,15 @@ def read_version() -> tuple[str, str]:
     """(X.Y.Z, "") from ext/version.py's one VERSION literal, or ("", the problem)."""
     try:
         tree = ast.parse(read(VERSION_FILE))
-        values = [ast.literal_eval(node.value) for node in tree.body if isinstance(node, ast.Assign)
-                  and [getattr(t, "id", None) for t in node.targets] == ["VERSION"]]
+        values = [
+            ast.literal_eval(node.value)
+            for node in tree.body
+            if isinstance(node, ast.Assign) and [getattr(t, "id", None) for t in node.targets] == ["VERSION"]
+        ]
     except (OSError, SyntaxError, ValueError) as e:
         return "", f"cannot read VERSION from ext/version.py: {e}"
     if len(values) != 1 or not isinstance(values[0], str) or not re.fullmatch(r"\d+\.\d+\.\d+", values[0]):
-        return "", "ext/version.py must hold exactly one VERSION = \"X.Y.Z\""
+        return "", 'ext/version.py must hold exactly one VERSION = "X.Y.Z"'
     return values[0], ""
 
 
@@ -940,8 +1093,10 @@ def pyproject_problems(version: str) -> list[str]:
     if found is None:
         return ['pyproject.toml has no version = "X.Y.Z" in its [project] table']
     if found != version:
-        return [f"pyproject.toml's [project].version is {found}, ext/version.py's VERSION is {version}: bump both "
-                "together (docs/maintenance.md, Release)"]
+        return [
+            f"pyproject.toml's [project].version is {found}, ext/version.py's VERSION is {version}: bump both "
+            "together (docs/maintenance.md, Release)"
+        ]
     return []
 
 
@@ -955,12 +1110,16 @@ def server_json_problems(version: str) -> list[str]:
         return [f"cannot read server.json: {getattr(e, 'strerror', None) or e}"]
     problems = []
     if entry.get("version") != version:
-        problems.append(f"server.json's version is {entry.get('version')}, ext/version.py's VERSION is {version}: "
-                        "bump both together (docs/maintenance.md, Release)")
+        problems.append(
+            f"server.json's version is {entry.get('version')}, ext/version.py's VERSION is {version}: "
+            "bump both together (docs/maintenance.md, Release)"
+        )
     images = [p.get("identifier") for p in entry.get("packages") or [] if p.get("registryType") == "oci"]
     if images != [f"{IMAGE}:{version}"]:
-        problems.append(f"server.json must name one OCI package, {IMAGE}:{version}; it names "
-                        f"{', '.join(map(str, images)) or 'none'}")
+        problems.append(
+            f"server.json must name one OCI package, {IMAGE}:{version}; it names "
+            f"{', '.join(map(str, images)) or 'none'}"
+        )
     return problems
 
 
@@ -969,19 +1128,25 @@ def compose_image_pins(compose: str, compose_history: str) -> tuple[str, list[st
     compose.history.yaml's app, worker and scheduler ${COACH_HISTORY_IMAGE:-HISTORY_IMAGE:X.Y.Z}: one exact
     version in both, never "latest" or a bare name, and no other reference to the registry."""
     problems, versions = [], []
-    for rel, text, var, image in (("compose.yaml", compose, "COACH_IMAGE", IMAGE),
-                                  ("compose.history.yaml", compose_history, "COACH_HISTORY_IMAGE", HISTORY_IMAGE)):
+    for rel, text, var, image in (
+        ("compose.yaml", compose, "COACH_IMAGE", IMAGE),
+        ("compose.history.yaml", compose_history, "COACH_HISTORY_IMAGE", HISTORY_IMAGE),
+    ):
         code = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
         refs = re.findall(r"ghcr\.io/[^\s\"'}]+", code)
         pinned = re.findall(r"\$\{" + var + r":-" + re.escape(image) + r":(\d+\.\d+\.\d+)\}", code)
         if len(pinned) != 1 or len(refs) != 1:
-            problems.append(f"{rel} must name the published image once, as ${{{var}:-{image}:X.Y.Z}} (an exact "
-                            f"version, never latest); it has {', '.join(refs) or 'no ghcr.io image'}")
+            problems.append(
+                f"{rel} must name the published image once, as ${{{var}:-{image}:X.Y.Z}} (an exact "
+                f"version, never latest); it has {', '.join(refs) or 'no ghcr.io image'}"
+            )
         else:
             versions.append(pinned[0])
     if len(versions) == 2 and versions[0] != versions[1]:
-        problems.append(f"compose.yaml pins the image at {versions[0]} but compose.history.yaml at {versions[1]}; "
-                        "change them together")
+        problems.append(
+            f"compose.yaml pins the image at {versions[0]} but compose.history.yaml at {versions[1]}; "
+            "change them together"
+        )
     return (versions[0] if versions and not problems else ""), problems
 
 
@@ -1010,11 +1175,13 @@ def cmd_version(args) -> int:
     if os.environ.get("GITHUB_REF_TYPE") == "tag":
         tag = os.environ.get("GITHUB_REF_NAME", "")
         if tag != f"v{version}":
-            return finish("version", [f"the tag {tag} is not v{version}; move the tag or fix ext/version.py"]
-                          + problems)
+            return finish(
+                "version", [f"the tag {tag} is not v{version}; move the tag or fix ext/version.py"] + problems
+            )
         if pinned and pinned != version:
-            problems.append(f"the compose files pin the images at {pinned}, not {version}; a release names its "
-                            "own images")
+            problems.append(
+                f"the compose files pin the images at {pinned}, not {version}; a release names its own images"
+            )
     return finish("version", problems)
 
 
@@ -1038,15 +1205,17 @@ def release_problems(tag: str, version: str, pinned: str, pin_problems: list[str
     """Why the tag TAG must not publish images: it is not vX.Y.Z, it is not ext/version.py's version, the
     compose files name another version, or CHANGELOG.md has no dated heading for it."""
     if not STABLE_TAG.fullmatch(tag):
-        return [f"the tag {tag!r} is not vX.Y.Z; only a release tag publishes images (a pre-release tag such as "
-                "v1.2.3-rc.1 publishes nothing, and neither does a number with a leading zero)"]
+        return [
+            f"the tag {tag!r} is not vX.Y.Z; only a release tag publishes images (a pre-release tag such as "
+            "v1.2.3-rc.1 publishes nothing, and neither does a number with a leading zero)"
+        ]
     problems = list(pin_problems)
     if tag != f"v{version}":
         problems.append(f"the tag {tag} is not v{version}; move the tag or fix ext/version.py")
     if pinned and pinned != version:
         problems.append(f"the compose files pin the images at {pinned}, not {version}")
     if not re.search(r"(?m)^## \[" + re.escape(version) + r"\] - \d{4}-\d\d-\d\d$", changelog):
-        problems.append(f"CHANGELOG.md has no heading \"## [{version}] - YYYY-MM-DD\"")
+        problems.append(f'CHANGELOG.md has no heading "## [{version}] - YYYY-MM-DD"')
     return problems
 
 
@@ -1108,8 +1277,11 @@ def size_exempt(ruff_toml: str) -> dict[str, list[str]]:
 
 def size_limits(ruff_toml: str) -> dict[str, int]:
     """{rule: ruff.toml's limit for the files not on the list}."""
-    return {rule: int(m.group(1)) for rule, key in SIZE_RULES.items()
-            if (m := re.search(r"(?m)^" + re.escape(key) + r"\s*=\s*(\d+)\s*$", ruff_toml))}
+    return {
+        rule: int(m.group(1))
+        for rule, key in SIZE_RULES.items()
+        if (m := re.search(r"(?m)^" + re.escape(key) + r"\s*=\s*(\d+)\s*$", ruff_toml))
+    }
 
 
 def size_measured(ruff_json: str, root: str) -> dict[str, dict[str, int]]:
@@ -1125,8 +1297,14 @@ def size_measured(ruff_json: str, root: str) -> dict[str, dict[str, int]]:
     return worst
 
 
-def ratchet_problems(exempt: dict, recorded: dict, measured: dict, limits: dict, ceiling: dict | None = None,
-                     ceiling_exempt: frozenset = CEILING_EXEMPT) -> tuple[list[str], list[str]]:
+def ratchet_problems(
+    exempt: dict,
+    recorded: dict,
+    measured: dict,
+    limits: dict,
+    ceiling: dict | None = None,
+    ceiling_exempt: frozenset = CEILING_EXEMPT,
+) -> tuple[list[str], list[str]]:
     """(problems, notes) of the size ratchet: EXEMPT from ruff.toml, RECORDED from ruff-ratchet.json,
     MEASURED now, CEILING the repository's (SIZE_CEILING; CEILING_EXEMPT leaves (file, rule) pairs out).
     A problem: the two lists differ, a file's largest value is above the recorded one, or a recorded or
@@ -1139,35 +1317,47 @@ def ratchet_problems(exempt: dict, recorded: dict, measured: dict, limits: dict,
     for rel in sorted(set(exempt) | set(recorded)):
         want, have = exempt.get(rel, []), recorded.get(rel)
         if not isinstance(have, dict) or sorted(have) != want:
-            problems.append(f"{rel}: ruff.toml lifts {', '.join(want) or 'no size rule'} for it, but ruff-ratchet.json "
-                            f"records {', '.join(sorted(have)) if isinstance(have, dict) and have else 'nothing'}; "
-                            f"make them agree ({how})")
+            problems.append(
+                f"{rel}: ruff.toml lifts {', '.join(want) or 'no size rule'} for it, but ruff-ratchet.json "
+                f"records {', '.join(sorted(have)) if isinstance(have, dict) and have else 'nothing'}; "
+                f"make them agree ({how})"
+            )
             continue
         for rule in want:
             now, was = measured.get(rel, {}).get(rule), have[rule]
             if (rel, rule) not in ceiling_exempt and rule in ceiling:
                 over = [v for v in (was, now) if isinstance(v, int) and not isinstance(v, bool) and v > ceiling[rule]]
                 if over:
-                    problems.append(f"{rel}: {rule} {max(over)} is over the repository's ceiling ({ceiling[rule]}, "
-                                    "SIZE_CEILING in scripts/ci-checks.py). Split the function; never raise the "
-                                    "ceiling")
+                    problems.append(
+                        f"{rel}: {rule} {max(over)} is over the repository's ceiling ({ceiling[rule]}, "
+                        "SIZE_CEILING in scripts/ci-checks.py). Split the function; never raise the "
+                        "ceiling"
+                    )
                 if isinstance(now, int):
                     largest[rule] = max(largest.get(rule, 0), now)
             if now is None:
-                problems.append(f"{rel}: ruff measured no {rule} value (is the file gone? take it off ruff.toml's "
-                                "list and the table)")
+                problems.append(
+                    f"{rel}: ruff measured no {rule} value (is the file gone? take it off ruff.toml's "
+                    "list and the table)"
+                )
             elif not isinstance(was, int) or isinstance(was, bool) or now > was:
-                problems.append(f"{rel}: {rule} {now}, recorded {was}: its largest function grew. Split it; a listed "
-                                "file may shrink, never grow")
+                problems.append(
+                    f"{rel}: {rule} {now}, recorded {was}: its largest function grew. Split it; a listed "
+                    "file may shrink, never grow"
+                )
             elif now <= limits.get(rule, -1):
-                notes.append(f"{rel}: {rule} {now} fits ruff.toml's limit ({limits[rule]}): take the rule off its "
-                             f"line in ruff.toml, then {how}")
+                notes.append(
+                    f"{rel}: {rule} {now} fits ruff.toml's limit ({limits[rule]}): take the rule off its "
+                    f"line in ruff.toml, then {how}"
+                )
             elif now < was:
                 notes.append(f"{rel}: {rule} {now}, recorded {was}: lower the record ({how})")
     for rule, top in sorted(largest.items()):
         if top < ceiling[rule]:
-            notes.append(f"the largest {rule} is {top}, under the ceiling ({ceiling[rule]}): lower SIZE_CEILING's "
-                         f"{rule} to {top} in scripts/ci-checks.py")
+            notes.append(
+                f"the largest {rule} is {top}, under the ceiling ({ceiling[rule]}): lower SIZE_CEILING's "
+                f"{rule} to {top} in scripts/ci-checks.py"
+            )
     return problems, notes
 
 
@@ -1185,10 +1375,28 @@ def cmd_complexity(args) -> int:
     present = [rel for rel in sorted(exempt) if os.path.isfile(os.path.join(ROOT, rel))]
     # --isolated: no ruff.toml, so no per-file ignore hides a function; both limits at 0 report every one.
     try:
-        r = subprocess.run([ruff, "check", "--no-cache", "--isolated", "--output-format", "json", "--exit-zero",
-                            "--select", ",".join(SIZE_RULES), "--config", "lint.mccabe.max-complexity = 0",
-                            "--config", "lint.pylint.max-statements = 0", *present],
-                           cwd=ROOT, capture_output=True, text=True, check=False)
+        r = subprocess.run(
+            [
+                ruff,
+                "check",
+                "--no-cache",
+                "--isolated",
+                "--output-format",
+                "json",
+                "--exit-zero",
+                "--select",
+                ",".join(SIZE_RULES),
+                "--config",
+                "lint.mccabe.max-complexity = 0",
+                "--config",
+                "lint.pylint.max-statements = 0",
+                *present,
+            ],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
     except OSError as e:
         return finish("complexity", [f"cannot run {ruff}: {e.strerror or e}"])
     try:
@@ -1198,8 +1406,11 @@ def cmd_complexity(args) -> int:
     if measured is None:
         return finish("complexity", ["ruff did not answer as expected: " + " ".join(r.stderr.split())[:300]])
     if args.update:
-        table = {rel: {rule: measured[rel][rule] for rule in rules} for rel, rules in sorted(exempt.items())
-                 if all(rule in measured.get(rel, {}) for rule in rules)}
+        table = {
+            rel: {rule: measured[rel][rule] for rule in rules}
+            for rel, rules in sorted(exempt.items())
+            if all(rule in measured.get(rel, {}) for rule in rules)
+        }
         with open(RATCHET, "w", encoding="utf-8") as f:
             json.dump(table, f, indent=1)
             f.write("\n")
@@ -1294,16 +1505,19 @@ def cmd_mypy_loose(args) -> int:
         with open(config, "w", encoding="utf-8") as f:
             f.write(config_text)
         try:
-            r = subprocess.run([mypy, "--config-file", config, *files], cwd=ROOT, capture_output=True, text=True,
-                               check=False)
+            r = subprocess.run(
+                [mypy, "--config-file", config, *files], cwd=ROOT, capture_output=True, text=True, check=False
+            )
         except OSError as e:
             return finish("mypy-loose", [f"cannot run {mypy}: {e.strerror or e}"])
     errors = [line for line in r.stdout.splitlines() if ": error:" in line]
     for line in r.stdout.splitlines():
         if ": error:" in line or ": note:" in line:
             print(line, flush=True)
-    say(f"mypy-loose: {len(files)} files of {', '.join(t.rstrip('/') for t in MYPY_LOOSE_TREES)} outside "
-        f"mypy.ini's strict list, checked with check_untyped_defs")
+    say(
+        f"mypy-loose: {len(files)} files of {', '.join(t.rstrip('/') for t in MYPY_LOOSE_TREES)} outside "
+        f"mypy.ini's strict list, checked with check_untyped_defs"
+    )
     problems = [f"{len(errors)} mypy error(s), listed above"] if errors else []
     if r.returncode not in (0, 1) or (r.returncode == 1 and not errors):
         problems.append("mypy did not answer as expected: " + " ".join((r.stderr or r.stdout).split())[:300])
@@ -1317,8 +1531,10 @@ def cmd_mypy_loose(args) -> int:
 def caddy_images(dockerfile: str, compose_caddy: str) -> tuple[list[str], list[str]]:
     """The caddy image references (tag@digest) of the Dockerfile's `FROM ... AS caddy` and of compose.caddy.yaml
     (edge-config and edge: one per service)."""
-    return (re.findall(r"^FROM (caddy:\S+@sha256:[0-9a-f]{64}) AS caddy$", dockerfile, re.M),
-            re.findall(r"^\s+image:\s+(caddy:\S+)\s*$", compose_caddy, re.M))
+    return (
+        re.findall(r"^FROM (caddy:\S+@sha256:[0-9a-f]{64}) AS caddy$", dockerfile, re.M),
+        re.findall(r"^\s+image:\s+(caddy:\S+)\s*$", compose_caddy, re.M),
+    )
 
 
 def caddy_pin_problems(dockerfile: str, compose_caddy: str) -> list[str]:
@@ -1330,8 +1546,10 @@ def caddy_pin_problems(dockerfile: str, compose_caddy: str) -> list[str]:
         return [f"cannot read the two caddy images (edge-config, edge) from compose.caddy.yaml ({edge})"]
     for found in sorted(set(edge)):
         if found != image[0]:
-            return [f"compose.caddy.yaml's edge runs {found} but the Dockerfile pins {image[0]}; "
-                    "change them together (same tag and digest)"]
+            return [
+                f"compose.caddy.yaml's edge runs {found} but the Dockerfile pins {image[0]}; "
+                "change them together (same tag and digest)"
+            ]
     return []
 
 
@@ -1346,7 +1564,7 @@ def dockerfile_debian_pins(dockerfile: str) -> dict[str, str]:
             words = command.split()
             if words[:1] != ["apt-get"] or "install" not in words:
                 continue
-            for word in words[words.index("install") + 1:]:
+            for word in words[words.index("install") + 1 :]:
                 name, eq, version = word.partition("=")
                 if eq and not name.startswith("-"):
                     pins[name] = version
@@ -1363,20 +1581,24 @@ def debian_pin_problems(dockerfile: str, pinned_base: str) -> list[str]:
         return [f"cannot read one 'FROM python:<tag>@sha256:<digest>' line from the Dockerfile ({bases})"]
     if not pins:
         if pinned_base:
-            return ['the Dockerfile pins no Debian package any more: set DEBIAN_PINS_BASE in scripts/ci-checks.py '
-                    'to ""']
+            return [
+                'the Dockerfile pins no Debian package any more: set DEBIAN_PINS_BASE in scripts/ci-checks.py to ""'
+            ]
         return []
     if bases[0] != pinned_base:
         listed = ", ".join(f"{name}={version}" for name, version in sorted(pins.items()))
-        return [f"the python base image is now {bases[0]}, but the Dockerfile's Debian pins ({listed}) were made "
-                f"for {pinned_base or 'no base'}: if the new image has these versions or later, remove the "
-                "Dockerfile's apt-get RUN and empty DEBIAN_PINS_BASE; if not, set DEBIAN_PINS_BASE to the new "
-                'digest (docs/maintenance.md, "Image scan findings")']
+        return [
+            f"the python base image is now {bases[0]}, but the Dockerfile's Debian pins ({listed}) were made "
+            f"for {pinned_base or 'no base'}: if the new image has these versions or later, remove the "
+            "Dockerfile's apt-get RUN and empty DEBIAN_PINS_BASE; if not, set DEBIAN_PINS_BASE to the new "
+            'digest (docs/maintenance.md, "Image scan findings")'
+        ]
     return []
 
 
-def compose_resolve(docker: str, files: dict[str, str], env_text: str, tunnel_env: bool,
-                    whole: bool = False) -> tuple[dict | None, str]:
+def compose_resolve(
+    docker: str, files: dict[str, str], env_text: str, tunnel_env: bool, whole: bool = False
+) -> tuple[dict | None, str]:
     """`docker compose config` in a temporary project folder holding copies of FILES ({name: path}) and a
     stub .env, as a user runs it: no -f, so COMPOSE_FILE in .env picks the files. No daemon is used.
     Returns the services, or with WHOLE the whole resolved file (services, networks, volumes)."""
@@ -1390,8 +1612,14 @@ def compose_resolve(docker: str, files: dict[str, str], env_text: str, tunnel_en
         if tunnel_env:
             with open(os.path.join(tmp, "tunnel.env"), "w", encoding="utf-8") as f:
                 f.write("TUNNEL_TOKEN=ci-placeholder\n")
-        r = subprocess.run([docker, "compose", "config", "--format", "json"], cwd=tmp,
-                           capture_output=True, text=True, env=env, check=False)
+        r = subprocess.run(
+            [docker, "compose", "config", "--format", "json"],
+            cwd=tmp,
+            capture_output=True,
+            text=True,
+            env=env,
+            check=False,
+        )
     if r.returncode != 0:
         return None, f"docker compose config failed (exit status {r.returncode}): " + " ".join(r.stderr.split())[:300]
     try:
@@ -1410,8 +1638,10 @@ def caps_problems(svc: dict, name: str, label: str) -> list[str]:
     want = COMPOSE_CAPS[name]
     if svc.get("cap_drop") == ["ALL"] and set(svc.get("cap_add") or []) == want:
         return []
-    return [f"{label}: {name}: must drop every capability but {', '.join(sorted(want)) or 'none'} "
-            f"(cap_drop {svc.get('cap_drop')!r}, cap_add {svc.get('cap_add')!r})"]
+    return [
+        f"{label}: {name}: must drop every capability but {', '.join(sorted(want)) or 'none'} "
+        f"(cap_drop {svc.get('cap_drop')!r}, cap_add {svc.get('cap_add')!r})"
+    ]
 
 
 def compose_problems(services: dict, mode: str, edge_image: str | None = None) -> list[str]:
@@ -1436,8 +1666,10 @@ def compose_problems(services: dict, mode: str, edge_image: str | None = None) -
     app_env = app.get("environment") or {}
     for key, value in COMPOSE_FIXED.items():
         if app_env.get(key) != value:
-            problems.append(f"{label}: app: {key} resolves to {app_env.get(key)!r} when .env sets it to "
-                            f"{COMPOSE_STUB_ENV[key]!r}; compose.yaml must fix it to {value!r}")
+            problems.append(
+                f"{label}: app: {key} resolves to {app_env.get(key)!r} when .env sets it to "
+                f"{COMPOSE_STUB_ENV[key]!r}; compose.yaml must fix it to {value!r}"
+            )
     if "TUNNEL_TOKEN" in app_env:
         problems.append(f"{label}: app: gets TUNNEL_TOKEN; tunnel.env must reach the tunnel only")
     if not any(v.get("type") == "volume" and v.get("target") == "/data" for v in app.get("volumes") or []):
@@ -1461,16 +1693,21 @@ def compose_problems(services: dict, mode: str, edge_image: str | None = None) -
     allowed = {(80, "80", "tcp", ""), (443, "443", "tcp", "")}
     if not allowed <= ports or ports - allowed - {(443, "443", "udp", "")}:
         shown = ", ".join(f"{h + ':' if h else ''}{pub}:{t}/{proto}" for t, pub, proto, h in sorted(ports, key=str))
-        problems.append(f"{label}: edge: publishes {shown or 'nothing'}; it must publish exactly 80:80 and 443:443 "
-                        "(443/udp optional) on every address")
+        problems.append(
+            f"{label}: edge: publishes {shown or 'nothing'}; it must publish exactly 80:80 and 443:443 "
+            "(443/udp optional) on every address"
+        )
     edge_env = edge.get("environment") or {}
     extra = sorted(set(edge_env) - {"DOMAIN", "ACME_EMAIL"})
     if extra:
-        problems.append(f"{label}: edge: gets {', '.join(extra)}; only DOMAIN and ACME_EMAIL may reach it "
-                        "(never env_file: .env, which holds the app's secrets)")
+        problems.append(
+            f"{label}: edge: gets {', '.join(extra)}; only DOMAIN and ACME_EMAIL may reach it "
+            "(never env_file: .env, which holds the app's secrets)"
+        )
     if edge_env.get("DOMAIN") != COMPOSE_DOMAIN_ENV["DOMAIN"]:
-        problems.append(f"{label}: edge: DOMAIN resolves to {edge_env.get('DOMAIN')!r}, not .env's "
-                        f"{COMPOSE_DOMAIN_ENV['DOMAIN']!r}")
+        problems.append(
+            f"{label}: edge: DOMAIN resolves to {edge_env.get('DOMAIN')!r}, not .env's {COMPOSE_DOMAIN_ENV['DOMAIN']!r}"
+        )
     if edge_image is not None and edge.get("image") != edge_image:
         problems.append(f"{label}: edge: image {edge.get('image')!r} is not the Dockerfile's {edge_image!r}")
     if edge.get("restart") != "unless-stopped":
@@ -1478,8 +1715,10 @@ def compose_problems(services: dict, mode: str, edge_image: str | None = None) -
     if "no-new-privileges:true" not in (edge.get("security_opt") or []):
         problems.append(f"{label}: edge: no security_opt no-new-privileges:true")
     if edge.get("cap_drop") != ["ALL"] or set(edge.get("cap_add") or []) - {"NET_BIND_SERVICE"}:
-        problems.append(f"{label}: edge: capabilities: it must drop ALL and add back NET_BIND_SERVICE only "
-                        f"(cap_drop {edge.get('cap_drop')!r}, cap_add {edge.get('cap_add')!r})")
+        problems.append(
+            f"{label}: edge: capabilities: it must drop ALL and add back NET_BIND_SERVICE only "
+            f"(cap_drop {edge.get('cap_drop')!r}, cap_add {edge.get('cap_add')!r})"
+        )
     logging = edge.get("logging") or {}
     if logging.get("driver") != "json-file" or not (logging.get("options") or {}).get("max-size"):
         problems.append(f"{label}: edge: logs are not rotated (logging: json-file with max-size, like app)")
@@ -1504,8 +1743,10 @@ def edge_config_problems(services: dict, label: str, edge_image: str | None) -> 
     if conf.get("type") != "volume" or conf.get("source") != "edge-config" or not conf.get("read_only"):
         problems.append(f"{label}: edge: the edge-config volume is not mounted read-only at /etc/caddy-edge")
     if any(v.get("type") == "bind" for v in edge.get("volumes") or []):
-        problems.append(f"{label}: edge: bind-mounts a host file; a restrictive umask would make it unreadable "
-                        "(the config comes from edge-config)")
+        problems.append(
+            f"{label}: edge: bind-mounts a host file; a restrictive umask would make it unreadable "
+            "(the config comes from edge-config)"
+        )
     if "/etc/caddy-edge/Caddyfile" not in (edge.get("command") or []):
         problems.append(f"{label}: edge: the command does not read /etc/caddy-edge/Caddyfile")
     dep = (edge.get("depends_on") or {}).get("edge-config") or {}
@@ -1520,8 +1761,10 @@ def edge_config_problems(services: dict, label: str, edge_image: str | None) -> 
     if "no-new-privileges:true" not in (copier.get("security_opt") or []):
         problems.append(f"{label}: edge-config: no security_opt no-new-privileges:true")
     if copier.get("cap_drop") != ["ALL"] or set(copier.get("cap_add") or []) != {"DAC_OVERRIDE"}:
-        problems.append(f"{label}: edge-config: capabilities: it must drop ALL and add back DAC_OVERRIDE only "
-                        f"(cap_drop {copier.get('cap_drop')!r}, cap_add {copier.get('cap_add')!r})")
+        problems.append(
+            f"{label}: edge-config: capabilities: it must drop ALL and add back DAC_OVERRIDE only "
+            f"(cap_drop {copier.get('cap_drop')!r}, cap_add {copier.get('cap_add')!r})"
+        )
     if copier.get("environment"):
         problems.append(f"{label}: edge-config: gets {', '.join(sorted(copier['environment']))}; it needs none")
     if not _rotated(copier):
@@ -1529,10 +1772,15 @@ def edge_config_problems(services: dict, label: str, edge_image: str | None) -> 
     got = sorted((v.get("type"), v.get("target"), bool(v.get("read_only"))) for v in copier.get("volumes") or [])
     want = [("bind", "/source/Caddyfile", True), ("volume", "/edge-config", False)]
     sources = {v.get("target"): v.get("source") or "" for v in copier.get("volumes") or []}
-    if got != want or not sources.get("/source/Caddyfile", "").endswith("edge.Caddyfile") \
-            or sources.get("/edge-config") != "edge-config":
-        problems.append(f"{label}: edge-config: mounts {got}; it must mount only config/edge.Caddyfile read-only "
-                        "at /source/Caddyfile and the edge-config volume at /edge-config")
+    if (
+        got != want
+        or not sources.get("/source/Caddyfile", "").endswith("edge.Caddyfile")
+        or sources.get("/edge-config") != "edge-config"
+    ):
+        problems.append(
+            f"{label}: edge-config: mounts {got}; it must mount only config/edge.Caddyfile read-only "
+            "at /source/Caddyfile and the edge-config volume at /edge-config"
+        )
     return problems
 
 
@@ -1578,10 +1826,13 @@ def history_problems(config: dict, mode: str) -> list[str]:
     for name, role in (("worker", "worker"), ("scheduler", "enqueue")):
         env = services[name].get("environment") or {}
         if env.get("ROLE") != role or env.get("HISTORY_SEARCH") != "on":
-            problems.append(f"{label}: {name}: ROLE is {env.get('ROLE')!r} and HISTORY_SEARCH "
-                            f"{env.get('HISTORY_SEARCH')!r}, not {role!r} and 'on'")
-    garmin = sorted(k for k in services["scheduler"].get("environment") or {}
-                    if k.startswith("GARMIN_") or k == "HISTORY_TOKEN_KEY")
+            problems.append(
+                f"{label}: {name}: ROLE is {env.get('ROLE')!r} and HISTORY_SEARCH "
+                f"{env.get('HISTORY_SEARCH')!r}, not {role!r} and 'on'"
+            )
+    garmin = sorted(
+        k for k in services["scheduler"].get("environment") or {} if k.startswith("GARMIN_") or k == "HISTORY_TOKEN_KEY"
+    )
     if garmin:
         problems.append(f"{label}: scheduler: gets {', '.join(garmin)}; it never calls Garmin")
     db = services["db"]
@@ -1589,10 +1840,10 @@ def history_problems(config: dict, mode: str) -> list[str]:
         problems.append(f"{label}: db: image {db.get('image')!r} is not pgvector/pgvector:<tag>@sha256:<digest>")
     extra = sorted(set(db.get("environment") or {}) - {"POSTGRES_USER", "POSTGRES_DB", "POSTGRES_PASSWORD"})
     if extra:
-        problems.append(f"{label}: db: gets {', '.join(extra)}; only POSTGRES_USER, POSTGRES_DB and "
-                        "POSTGRES_PASSWORD")
-    if not any(v.get("type") == "volume" and v.get("target") == "/var/lib/postgresql/data"
-               for v in db.get("volumes") or []):
+        problems.append(f"{label}: db: gets {', '.join(extra)}; only POSTGRES_USER, POSTGRES_DB and POSTGRES_PASSWORD")
+    if not any(
+        v.get("type") == "volume" and v.get("target") == "/var/lib/postgresql/data" for v in db.get("volumes") or []
+    ):
         problems.append(f"{label}: db: no named volume at /var/lib/postgresql/data")
 
     def nets(name: str) -> set:
@@ -1604,8 +1855,9 @@ def history_problems(config: dict, mode: str) -> list[str]:
             problems.append(f"{label}: {name}: on {', '.join(open_nets)}, which is not internal; it needs no way out")
     shared = sorted(nets("db") & nets(way_in))
     if shared:
-        problems.append(f"{label}: db: shares {', '.join(shared)} with the {way_in}; only app, worker and "
-                        "scheduler may reach it")
+        problems.append(
+            f"{label}: db: shares {', '.join(shared)} with the {way_in}; only app, worker and scheduler may reach it"
+        )
     for name in ("app", "worker", "scheduler"):
         if not nets(name) & nets("db"):
             problems.append(f"{label}: {name}: shares no network with db")
@@ -1623,15 +1875,19 @@ def pgvector_pin_problems(compose_history: str, workflow: str, smoke: str) -> li
     tags = [m.group(1) for m in (PGVECTOR_IMAGE.match(i) for i in images) if m]
     if len(images) != 1 or len(tags) != 1:
         return [f"cannot read one pgvector/pgvector:<tag>@sha256:<digest> image from compose.history.yaml ({images})"]
-    others = {".github/workflows/ci.yml": re.findall(r"^\s+image:\s+pgvector/pgvector:(\S+)\s*$", workflow, re.M),
-              "scripts/ci-smoke.sh": re.findall(r"SMOKE_PG_IMAGE:-pgvector/pgvector:([^}\s]+)\}", smoke)}
+    others = {
+        ".github/workflows/ci.yml": re.findall(r"^\s+image:\s+pgvector/pgvector:(\S+)\s*$", workflow, re.M),
+        "scripts/ci-smoke.sh": re.findall(r"SMOKE_PG_IMAGE:-pgvector/pgvector:([^}\s]+)\}", smoke),
+    }
     problems = []
     for where, found in others.items():
         if len(set(found)) != 1:
             problems.append(f"cannot read one pgvector tag from {where} ({found})")
         elif found[0] != tags[0]:
-            problems.append(f"compose.history.yaml runs pgvector/pgvector:{tags[0]} but {where} uses {found[0]}; "
-                            "change them together")
+            problems.append(
+                f"compose.history.yaml runs pgvector/pgvector:{tags[0]} but {where} uses {found[0]}; "
+                "change them together"
+            )
     return problems
 
 
@@ -1648,17 +1904,23 @@ def source_problems(services: dict, label: str, source: str, history: bool) -> l
         build = svc.get("build") or {}
         if source == "image":
             if not re.fullmatch(re.escape(image) + r":\d+\.\d+\.\d+", svc.get("image") or ""):
-                problems.append(f"{label}: {name}: image {svc.get('image')!r} is not {image}:X.Y.Z (the published "
-                                "image at one exact version, never latest)")
+                problems.append(
+                    f"{label}: {name}: image {svc.get('image')!r} is not {image}:X.Y.Z (the published "
+                    "image at one exact version, never latest)"
+                )
             if build:
-                problems.append(f"{label}: {name}: has a build; a failed pull would quietly build instead "
-                                "(building belongs in compose.build.yaml and compose.history-build.yaml)")
+                problems.append(
+                    f"{label}: {name}: has a build; a failed pull would quietly build instead "
+                    "(building belongs in compose.build.yaml and compose.history-build.yaml)"
+                )
             continue
         if not build:
             problems.append(f"{label}: {name}: not built from the checkout")
         if svc.get("image"):
-            problems.append(f"{label}: {name}: still names the image {svc['image']!r}; the build file must "
-                            "reset it (image: !reset null)")
+            problems.append(
+                f"{label}: {name}: still names the image {svc['image']!r}; the build file must "
+                "reset it (image: !reset null)"
+            )
         args = build.get("args") or {}
         if history and str(args.get("HISTORY")) != "1":
             problems.append(f"{label}: {name}: not built with the build argument HISTORY=1")
@@ -1689,8 +1951,11 @@ def cmd_compose(args) -> int:
     docker = shutil.which("docker")
     if not docker:
         return finish("compose", ["the docker CLI is not installed (it needs no daemon for this check)"])
-    files = {os.path.basename(path): path for path in (COMPOSE, COMPOSE_CADDY, COMPOSE_HISTORY, COMPOSE_BUILD,
-                                                       COMPOSE_HISTORY_BUILD) if os.path.isfile(path)}
+    files = {
+        os.path.basename(path): path
+        for path in (COMPOSE, COMPOSE_CADDY, COMPOSE_HISTORY, COMPOSE_BUILD, COMPOSE_HISTORY_BUILD)
+        if os.path.isfile(path)
+    }
     edge_image = None
     if "compose.caddy.yaml" in files:
         try:
@@ -1706,8 +1971,11 @@ def cmd_compose(args) -> int:
                 line = compose_file_line(mode, history, source)
                 if any(name not in files for name in (line or "compose.yaml").split(":")):
                     continue
-                label = f"{mode} mode" + (" with history" if history else "") + \
-                    (", built from source" if source == "build" else "")
+                label = (
+                    f"{mode} mode"
+                    + (" with history" if history else "")
+                    + (", built from source" if source == "build" else "")
+                )
                 text = stub
                 if mode == "domain":
                     # The lines scripts/setup.sh writes, and no tunnel.env at all.
@@ -1727,10 +1995,14 @@ def cmd_compose(args) -> int:
                 if history:
                     found += history_problems(config, mode)
                 found += source_problems(services, f"{mode} mode", source, history)
-                problems += [p.replace(f"{mode} mode with history:", f"{label}:", 1).replace(f"{mode} mode:", f"{label}:", 1)
-                             for p in found]
-                say(f"compose: {label}: services {', '.join(sorted(services))}; "
-                    f"COMPOSE_FILE={line or '(none)'}, stub settings, no daemon")
+                problems += [
+                    p.replace(f"{mode} mode with history:", f"{label}:", 1).replace(f"{mode} mode:", f"{label}:", 1)
+                    for p in found
+                ]
+                say(
+                    f"compose: {label}: services {', '.join(sorted(services))}; "
+                    f"COMPOSE_FILE={line or '(none)'}, stub settings, no daemon"
+                )
     return finish("compose", problems)
 
 
@@ -1753,19 +2025,23 @@ def identity_problems(commit: list[str], tagger: list[str] | None, tag: str) -> 
         if offset.strip() != "+0000":
             problems.append(f"{who}'s date is not in UTC (+0000); make release commits and tags with TZ=UTC")
     if problems:
-        problems.append("build the release commit locally and fast-forward main (docs/maintenance.md, \"History "
-                        "and the merge rule\"); GitHub's merge stamps the account's address and local time")
+        problems.append(
+            'build the release commit locally and fast-forward main (docs/maintenance.md, "History '
+            "and the merge rule\"); GitHub's merge stamps the account's address and local time"
+        )
     return problems
 
 
 def read_identity(rev: str, tag: str) -> tuple[list[str], list[str] | None]:
     """(commit fields, tagger fields or None) for identity_problems, from git in ROOT."""
+
     def git(*args: str) -> str:
         return subprocess.run(["git", "-C", ROOT, *args], check=True, capture_output=True, text=True).stdout
 
     commit = git("log", "-1", "--format=%ae%x00%ce%x00%ad%x00%cd", "--date=format:%z", rev, "--").strip("\n")
-    ref = git("for-each-ref", "--format=%(objecttype)%00%(taggeremail)%00%(taggerdate:format:%z)",
-              f"refs/tags/{tag}").strip("\n")
+    ref = git(
+        "for-each-ref", "--format=%(objecttype)%00%(taggeremail)%00%(taggerdate:format:%z)", f"refs/tags/{tag}"
+    ).strip("\n")
     fields = ref.split("\0")
     tagger = fields[1:3] if len(fields) == 3 and fields[0] == "tag" else None
     return commit.split("\0"), tagger
@@ -1804,15 +2080,30 @@ def cmd_audit(args) -> int:
     with tempfile.TemporaryDirectory(prefix="ci-audit-") as tmp:
         for i, path in enumerate(audit_files()):
             report = os.path.join(tmp, f"audit-{i}.json")
-            cmd = [sys.executable, "-m", "pip_audit", "--requirement", path, "--no-deps", "--disable-pip",
-                   "--strict", "--progress-spinner", "off", "--format", "json", "--output", report]
+            cmd = [
+                sys.executable,
+                "-m",
+                "pip_audit",
+                "--requirement",
+                path,
+                "--no-deps",
+                "--disable-pip",
+                "--strict",
+                "--progress-spinner",
+                "off",
+                "--format",
+                "json",
+                "--output",
+                report,
+            ]
             say("audit: pip-audit " + " ".join(shlex.quote(c) for c in cmd[3:-2]))
             rc = subprocess.run(cmd, check=False).returncode
             try:
                 data = json.loads(read(report))
             except (OSError, ValueError):
-                problems.append(f"pip-audit wrote no report for {os.path.relpath(path, ROOT)} "
-                                f"(exit status {rc}); see above")
+                problems.append(
+                    f"pip-audit wrote no report for {os.path.relpath(path, ROOT)} (exit status {rc}); see above"
+                )
                 continue
             dependencies += data.get("dependencies", [])
             if rc != 0:
@@ -1825,9 +2116,11 @@ def cmd_audit(args) -> int:
         audited += 1
         for v in dep.get("vulns", []):
             ids = {v.get("id"), *(v.get("aliases") or [])}
-            line = (f"{dep.get('name')} {dep.get('version')}: {v.get('id')} "
-                    f"({', '.join(sorted(v.get('aliases') or [])) or 'no alias'}); "
-                    f"fixed in {', '.join(v.get('fix_versions') or []) or 'no release yet'}")
+            line = (
+                f"{dep.get('name')} {dep.get('version')}: {v.get('id')} "
+                f"({', '.join(sorted(v.get('aliases') or [])) or 'no alias'}); "
+                f"fixed in {', '.join(v.get('fix_versions') or []) or 'no release yet'}"
+            )
             if line in findings:
                 continue  # pip-audit can list one finding twice
             findings.add(line)
@@ -1840,8 +2133,9 @@ def cmd_audit(args) -> int:
     for vuln in sorted(set(reasons) - used):
         problems.append(f"the exception for {vuln} matches no finding any more: remove it from AUDIT_IGNORES")
     if failed_runs and not findings and not problems:
-        problems += [f"pip-audit exited with status {rc} on {path} and no finding; see above"
-                     for path, rc in failed_runs]
+        problems += [
+            f"pip-audit exited with status {rc} on {path} and no finding; see above" for path, rc in failed_runs
+        ]
     say(f"audit: pinned packages audited: {audited}; findings: {len(findings)}")
     return finish("audit", problems)
 
@@ -1876,8 +2170,9 @@ def _when(text: object) -> dt.datetime | None:
         return None
 
 
-def upstream_lag(compare: object, now: dt.datetime,
-                 max_days: int = LAG_MAX_DAYS) -> tuple[list[str], list[str], list[str]]:
+def upstream_lag(
+    compare: object, now: dt.datetime, max_days: int = LAG_MAX_DAYS
+) -> tuple[list[str], list[str], list[str]]:
     """(report lines, warnings, problems) from GitHub's compare answer for GARMIN_MCP_REF...main. A warning for
     any lag; a problem when the oldest commit the image lacks is over MAX_DAYS old or upstream's pins moved
     (FAIL_ON_UPSTREAM). The oldest commit's date is its committer date (when it reached a branch)."""
@@ -1887,14 +2182,26 @@ def upstream_lag(compare: object, now: dt.datetime,
     warnings: list[str] = []
     problems: list[str] = []
     if behind:
-        warnings.append(f"GARMIN_MCP_REF is not on upstream {UPSTREAM_BRANCH} ({status}, {behind} commit(s) of "
-                        "the pin are not there): check that the pinned commit still exists upstream")
+        warnings.append(
+            f"GARMIN_MCP_REF is not on upstream {UPSTREAM_BRANCH} ({status}, {behind} commit(s) of "
+            "the pin are not there): check that the pinned commit still exists upstream"
+        )
     if not ahead:
         return [f"upstream {UPSTREAM_BRANCH} has no commit the image lacks"], warnings, problems
-    dates = [d for c in compare.get("commits") or [] if isinstance(c, dict)
-             for d in [_when(((c.get("commit") or {}).get("committer") or {}).get("date"))] if d]
-    files = sorted({f.get("filename") for f in compare.get("files") or [] if isinstance(f, dict)
-                    and isinstance(f.get("filename"), str)})
+    dates = [
+        d
+        for c in compare.get("commits") or []
+        if isinstance(c, dict)
+        for d in [_when(((c.get("commit") or {}).get("committer") or {}).get("date"))]
+        if d
+    ]
+    files = sorted(
+        {
+            f.get("filename")
+            for f in compare.get("files") or []
+            if isinstance(f, dict) and isinstance(f.get("filename"), str)
+        }
+    )
     watched = [f for f in WATCHED_UPSTREAM if f in files]
     lines = [f"upstream {UPSTREAM_BRANCH} is {ahead} commit(s) ahead of GARMIN_MCP_REF"]
     days = None
@@ -1902,19 +2209,31 @@ def upstream_lag(compare: object, now: dt.datetime,
         oldest = min(dates)
         days = (now - oldest).days
         lines.append(f"the oldest commit the image lacks is from {oldest.date().isoformat()} ({days} days ago)")
-    lines.append(f"{len(files)} file(s) changed" + (f"; the ones the image depends on: {', '.join(watched)}"
-                                                    if watched else "; none the image's hooks depend on"))
+    lines.append(
+        f"{len(files)} file(s) changed"
+        + (
+            f"; the ones the image depends on: {', '.join(watched)}"
+            if watched
+            else "; none the image's hooks depend on"
+        )
+    )
     lines += [f"  {f}" + ("  <- watched" if f in watched else "") for f in files]
-    warnings.append(f"upstream garmin_mcp is {ahead} commit(s) ahead of the image's GARMIN_MCP_REF"
-                    + (f" (oldest {days} days)" if days is not None else "")
-                    + (f"; changed: {', '.join(watched)}" if watched else ""))
+    warnings.append(
+        f"upstream garmin_mcp is {ahead} commit(s) ahead of the image's GARMIN_MCP_REF"
+        + (f" (oldest {days} days)" if days is not None else "")
+        + (f"; changed: {', '.join(watched)}" if watched else "")
+    )
     if days is not None and days > max_days:
-        problems.append(f"the oldest upstream commit the image lacks is {days} days old (over {max_days}): bump "
-                        "GARMIN_MCP_REF (docs/maintenance.md, Upstream update)")
+        problems.append(
+            f"the oldest upstream commit the image lacks is {days} days old (over {max_days}): bump "
+            "GARMIN_MCP_REF (docs/maintenance.md, Upstream update)"
+        )
     moved = [f for f in FAIL_ON_UPSTREAM if f in files]
     if moved:
-        problems.append(f"upstream changed {' and '.join(moved)}: its pins moved, so bump GARMIN_MCP_REF with "
-                        "constraints.txt re-checked (docs/maintenance.md, Upstream update)")
+        problems.append(
+            f"upstream changed {' and '.join(moved)}: its pins moved, so bump GARMIN_MCP_REF with "
+            "constraints.txt re-checked (docs/maintenance.md, Upstream update)"
+        )
     return lines, warnings, problems
 
 
@@ -1926,8 +2245,10 @@ def garminconnect_lag(pin: str | None, pypi: object) -> list[str]:
         return ["could not compare garminconnect with PyPI"]
     if latest == pin:
         return []
-    return [f"garminconnect {latest} is on PyPI; constraints.txt pins {pin} (a bump needs the hook tests and a "
-            "live login: docs/maintenance.md)"]
+    return [
+        f"garminconnect {latest} is on PyPI; constraints.txt pins {pin} (a bump needs the hook tests and a "
+        "live login: docs/maintenance.md)"
+    ]
 
 
 def cmd_upstream_lag(args, fetch=fetch_json, now: dt.datetime | None = None) -> int:
@@ -1956,9 +2277,155 @@ def cmd_upstream_lag(args, fetch=fetch_json, now: dt.datetime | None = None) -> 
     summary = args.summary or os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
         with open(summary, "a", encoding="utf-8") as f:
-            f.write("## Upstream garmin_mcp\n\n" + "".join(f"- {x}\n" for x in warnings + problems)
-                    + ("\n```\n" + "\n".join(lines) + "\n```\n" if lines else ""))
+            f.write(
+                "## Upstream garmin_mcp\n\n"
+                + "".join(f"- {x}\n" for x in warnings + problems)
+                + ("\n```\n" + "\n".join(lines) + "\n```\n" if lines else "")
+            )
     return finish("upstream-lag", problems)
+
+
+# --- canary ------------------------------------------------------------------------------
+
+# The weekly canary (.github/workflows/canary.yml) puts upstream's main and garminconnect's newest release over
+# the image's pins. A PyPI version it installs must be a plain release number: no pre-release, no URL.
+RELEASE_NUMBER = re.compile(r"\d+(\.\d+)*")
+# The Dockerfile's self-check RUN writes this .pth file (every Python process then serves upstream's
+# `mcp.server.fastmcp` import from ext/mcp2_compat.py) and runs its checks with ext/ copied to EXT_IN_IMAGE.
+COMPAT_PTH = "garmin_mcp2_compat.pth"
+EXT_IN_IMAGE = "/opt/garmin-ext"
+# The console scripts that RUN calls (upstream's sign-in command: does it start at all).
+SELFCHECK_SCRIPTS = ("garmin-mcp-auth",)
+
+
+def canary_steps(
+    steps: list[tuple[list[str], dict[str, str]]], ref: str, garminconnect: str
+) -> list[tuple[list[str], dict[str, str]]]:
+    """install-full's STEPS with upstream at commit REF instead of GARMIN_MCP_REF and without the #sha256=
+    fragment (a new commit's archive has no recorded digest), so also without --require-hashes in that step,
+    then garminconnect==GARMINCONNECT from the index over the pins, with whatever that release needs beside
+    them."""
+    pinned = f"{UPSTREAM} @ "
+
+    def swap(words: list[str]) -> list[str]:
+        if not any(w.startswith(pinned) for w in words):
+            return words
+        url = f"{UPSTREAM} @ {UPSTREAM_URL.format(ref=ref)}"
+        return [url if w.startswith(pinned) else w for w in words if w != "--require-hashes"]
+
+    swapped = [(swap(words), env) for words, env in steps]
+    return swapped + [(["install", f"garminconnect=={garminconnect}"], {})]
+
+
+def dockerfile_selfchecks(text: str) -> tuple[str, list[list[str]]]:
+    """(the line of the .pth file, the checks) of the Dockerfile's self-check RUN (the one that writes
+    COMPAT_PTH), with this checkout's ext/ in place of EXT_IN_IMAGE and this Python in place of `python`: its
+    `python -c` checks and the console scripts it runs, in order. The HISTORY=1 checks (inside an `if`; the
+    canary has no history packages) and the bytecode compile are left out. Raises ValueError for a command it
+    does not know, or when the RUN, the .pth line or a check is missing."""
+    ext = os.path.join(ROOT, "ext")
+    if "'" in ext:
+        raise ValueError("the checkout's path has a ' in it: the checks name ext/ in Python quotes")
+    runs = [
+        line[4:] for line in re.sub(r"\\\n", " ", text).splitlines() if line.startswith("RUN ") and COMPAT_PTH in line
+    ]
+    if len(runs) != 1:
+        raise ValueError(f"the Dockerfile must have exactly one RUN that writes {COMPAT_PTH}")
+    pth = ""
+    checks: list[list[str]] = []
+    for command in runs[0].split("&&"):
+        words = shlex.split(command)
+        if words[:2] == ["printf", "%s\\n"] and len(words) > 2 and COMPAT_PTH in command:
+            pth = words[2].replace(EXT_IN_IMAGE, ext)
+        elif words[:2] == ["python", "-c"] and len(words) == 3:
+            checks.append([sys.executable, "-c", words[2].replace(EXT_IN_IMAGE, ext)])
+        elif words[:1] == ["if"] or words[:3] == ["python", "-m", "compileall"]:
+            continue
+        elif words[:1] and words[0] in SELFCHECK_SCRIPTS:
+            args = [w for w in words[1:] if not w.startswith(">")]
+            checks.append([os.path.join(os.path.dirname(sys.executable), words[0]), *args])
+        else:
+            raise ValueError(f"the self-check RUN runs a command the canary does not know: {command.strip()[:80]!r}")
+    if not pth or not any(c[1:2] == ["-c"] for c in checks):
+        raise ValueError(f"the self-check RUN must write {COMPAT_PTH} with printf and run `python -c` checks")
+    return pth, checks
+
+
+def cmd_canary_install(args, fetch=fetch_json) -> int:
+    try:
+        text = read(DOCKERFILE)
+        steps, ref = dockerfile_installs(text), dockerfile_ref(text)
+        pin = constraints().get("garminconnect")
+    except (OSError, ValueError) as e:
+        return finish("canary-install", [str(e)])
+    try:
+        head = fetch(
+            f"https://api.github.com/repos/{UPSTREAM_REPO}/commits/{UPSTREAM_BRANCH}",
+            os.environ.get("GITHUB_TOKEN", ""),
+        )
+        pypi = fetch("https://pypi.org/pypi/garminconnect/json", "")
+    except (OSError, ValueError) as e:
+        return finish("canary-install", [f"cannot ask GitHub or PyPI ({type(e).__name__}: {e}); run it again later"])
+    sha = head.get("sha") if isinstance(head, dict) else None
+    version = (pypi.get("info") or {}).get("version") if isinstance(pypi, dict) else None
+    problems = []
+    if not isinstance(sha, str) or not re.fullmatch(r"[0-9a-f]{40}", sha):
+        problems.append(f"GitHub's answer for upstream {UPSTREAM_BRANCH} has no commit id")
+    if not isinstance(version, str) or not RELEASE_NUMBER.fullmatch(version):
+        problems.append("PyPI's answer for garminconnect has no plain release number")
+    if problems or not isinstance(sha, str) or not isinstance(version, str):
+        return finish("canary-install", problems)
+    lines = [
+        f"upstream garmin_mcp {UPSTREAM_BRANCH} at {sha[:12]} "
+        + ("(the image's own GARMIN_MCP_REF)" if sha == ref else f"(the image pins {ref[:12]})"),
+        f"garminconnect {version} from PyPI "
+        + ("(constraints.txt's own pin)" if version == pin else f"(constraints.txt pins {pin})"),
+    ]
+    for line in lines:
+        say(f"canary-install: {line}")
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        with open(summary, "a", encoding="utf-8") as f:
+            f.write("## Canary\n\n" + "".join(f"- {line}\n" for line in lines))
+    problems = run_pip_steps("canary-install", canary_steps(steps, sha, version), args.dry_run)
+    if not problems and not args.dry_run:
+        # Reported, never a failure: a conflict with a pin is what a bump would meet, and the tests say if it matters.
+        for line in pip_output("check"):
+            say(f"canary-install: pip check: {line}")
+    return finish("canary-install", problems)
+
+
+def cmd_canary_selfcheck(args) -> int:
+    if sys.prefix == sys.base_prefix:
+        return finish(
+            "canary-selfcheck",
+            ["it writes a .pth file into this Python's site-packages: run it in a throwaway venv (python -m venv)"],
+        )
+    try:
+        pth, checks = dockerfile_selfchecks(read(DOCKERFILE))
+    except (OSError, ValueError) as e:
+        return finish("canary-selfcheck", [str(e)])
+    path = os.path.join(sysconfig.get_paths()["purelib"], COMPAT_PTH)
+    problems = []
+    try:
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(pth + "\n")
+        # From an empty folder, as the image runs them from /: nothing of the checkout is found by accident.
+        with tempfile.TemporaryDirectory(prefix="canary-") as work:
+            for argv in checks:
+                shown = " ".join([os.path.basename(argv[0]), *argv[1:]])
+                shown = shown if len(shown) <= 160 else shown[:157] + "..."
+                say(f"canary-selfcheck: {shown}")
+                # A console script's own output goes nowhere, as in the Dockerfile (`>/dev/null`): only its exit status counts.
+                quiet = subprocess.DEVNULL if argv[1:2] != ["-c"] else None
+                code = subprocess.run(argv, cwd=work, check=False, stdout=quiet).returncode
+                if code:
+                    problems.append(f"exit status {code}: {shown}")
+    finally:
+        # The test leg that follows runs as CI's full leg does: without the image's .pth file.
+        if os.path.exists(path):
+            os.remove(path)
+    return finish("canary-selfcheck", problems)
 
 
 def image_scan_exceptions(today: dt.date) -> tuple[dict[str, str], list[str]]:
@@ -1975,8 +2442,10 @@ def image_scan_exceptions(today: dt.date) -> tuple[dict[str, str], list[str]]:
         if when < today:
             problems.append(f"the exception for {vuln} passed its review date {review_by}: review it ({reason})")
         elif (when - today).days > IMAGE_SCAN_REVIEW_DAYS:
-            problems.append(f"the exception for {vuln} is dated {review_by}, more than {IMAGE_SCAN_REVIEW_DAYS} "
-                            "days ahead: review it sooner")
+            problems.append(
+                f"the exception for {vuln} is dated {review_by}, more than {IMAGE_SCAN_REVIEW_DAYS} "
+                "days ahead: review it sooner"
+            )
     return reasons, problems
 
 
@@ -1987,8 +2456,11 @@ def image_scan_report(path: str) -> tuple[list, str]:
         data = json.loads(read(path))
     except (OSError, ValueError) as e:
         return [], f"cannot read the grype report {path}: {e}"
-    if not isinstance(data, dict) or not isinstance(data.get("matches"), list) \
-            or not isinstance(data.get("descriptor"), dict):
+    if (
+        not isinstance(data, dict)
+        or not isinstance(data.get("matches"), list)
+        or not isinstance(data.get("descriptor"), dict)
+    ):
         return [], f"{path} is no grype JSON report (no matches list and descriptor)"
     return data["matches"], ""
 
@@ -2002,8 +2474,10 @@ def image_scan_finding(match) -> tuple[str, set[str], str, bool]:
     ids = {vuln.get("id")} | {r.get("id") for r in match.get("relatedVulnerabilities") or []}
     severity = vuln.get("severity") or "Unknown"
     fixable = fix.get("state") == "fixed"
-    line = (f"{art.get('name')} {art.get('version')} ({art.get('type')}): {vuln.get('id')} {severity}; "
-            f"fixed in {', '.join(fix.get('versions') or []) or 'no release yet'}")
+    line = (
+        f"{art.get('name')} {art.get('version')} ({art.get('type')}): {vuln.get('id')} {severity}; "
+        f"fixed in {', '.join(fix.get('versions') or []) or 'no release yet'}"
+    )
     return line, {i for i in ids if i}, severity, fixable
 
 
@@ -2013,8 +2487,11 @@ def image_scan_summary(counts: dict[tuple[str, bool], int], blocking: list[str],
     if not path:
         return
     rows = ["### Image scan (grype)", "", "| Severity | Fixed version exists | No fix |", "| --- | --- | --- |"]
-    rows += [f"| {sev} | {counts.get((sev, True), 0)} | {counts.get((sev, False), 0)} |"
-             for sev in IMAGE_SCAN_SEVERITIES if counts.get((sev, True)) or counts.get((sev, False))]
+    rows += [
+        f"| {sev} | {counts.get((sev, True), 0)} | {counts.get((sev, False), 0)} |"
+        for sev in IMAGE_SCAN_SEVERITIES
+        if counts.get((sev, True)) or counts.get((sev, False))
+    ]
     rows += [""] + [f"- fails: {line}" for line in blocking] + [f"- reviewed exception: {line}" for line in excepted]
     try:
         with open(path, "a", encoding="utf-8") as f:
@@ -2054,12 +2531,18 @@ def cmd_image_scan(args) -> int:
                 blocking.append(line)
                 problems.append(f"known fixable vulnerability: {line}")
     for vuln in sorted(set(reasons) - used):
-        problems.append(f"the exception for {vuln} matches no fixable High or Critical finding any more: "
-                        "remove it from IMAGE_SCAN_IGNORES")
+        problems.append(
+            f"the exception for {vuln} matches no fixable High or Critical finding any more: "
+            "remove it from IMAGE_SCAN_IGNORES"
+        )
     for line in sorted(unfixed):
         say(f"image-scan: no fix yet (information): {line}")
-    say("image-scan: findings by severity (fixed version exists / no fix): " + ", ".join(
-        f"{sev} {counts.get((sev, True), 0)}/{counts.get((sev, False), 0)}" for sev in IMAGE_SCAN_SEVERITIES))
+    say(
+        "image-scan: findings by severity (fixed version exists / no fix): "
+        + ", ".join(
+            f"{sev} {counts.get((sev, True), 0)}/{counts.get((sev, False), 0)}" for sev in IMAGE_SCAN_SEVERITIES
+        )
+    )
     say(f"image-scan: {len(args.reports)} report(s), {len(seen)} distinct findings")
     image_scan_summary(counts, blocking, excepted)
     return finish("image-scan", problems)
@@ -2090,21 +2573,41 @@ def main() -> int:
     sub.add_parser("audit")
     sub.add_parser("licenses")
     s = sub.add_parser("upstream-lag")
-    s.add_argument("--max-days", type=int, default=LAG_MAX_DAYS,
-                   help=f"fail when the oldest commit the image lacks is older (default {LAG_MAX_DAYS})")
+    s.add_argument(
+        "--max-days",
+        type=int,
+        default=LAG_MAX_DAYS,
+        help=f"fail when the oldest commit the image lacks is older (default {LAG_MAX_DAYS})",
+    )
     s.add_argument("--summary", help="append a Markdown summary to this file (default: $GITHUB_STEP_SUMMARY)")
+    s = sub.add_parser("canary-install")
+    s.add_argument("--dry-run", action="store_true", help="ask GitHub and PyPI, print the pip commands only")
+    sub.add_parser("canary-selfcheck")
     s = sub.add_parser("image-scan")
     s.add_argument("reports", nargs="+", metavar="REPORT", help="grype JSON reports (grype <image> --by-cve -o json)")
     s = sub.add_parser("identity")
     s.add_argument("--rev", required=True, help="the tagged commit (GITHUB_SHA)")
     s.add_argument("--tag", required=True, help="the release tag, vX.Y.Z")
     args = p.parse_args()
-    return {"install-full": cmd_install_full, "verify-env": cmd_verify_env, "pip-check": cmd_pip_check,
-            "text-scan": cmd_text_scan,
-            "pin-drift": cmd_pin_drift, "version": cmd_version, "compose": cmd_compose,
-            "image-tags": cmd_image_tags, "audit": cmd_audit, "licenses": cmd_licenses,
-            "complexity": cmd_complexity, "mypy-loose": cmd_mypy_loose, "upstream-lag": cmd_upstream_lag,
-            "image-scan": cmd_image_scan, "identity": cmd_identity}[args.cmd](args)
+    return {
+        "install-full": cmd_install_full,
+        "verify-env": cmd_verify_env,
+        "pip-check": cmd_pip_check,
+        "text-scan": cmd_text_scan,
+        "pin-drift": cmd_pin_drift,
+        "version": cmd_version,
+        "compose": cmd_compose,
+        "image-tags": cmd_image_tags,
+        "audit": cmd_audit,
+        "licenses": cmd_licenses,
+        "complexity": cmd_complexity,
+        "mypy-loose": cmd_mypy_loose,
+        "upstream-lag": cmd_upstream_lag,
+        "canary-install": cmd_canary_install,
+        "canary-selfcheck": cmd_canary_selfcheck,
+        "image-scan": cmd_image_scan,
+        "identity": cmd_identity,
+    }[args.cmd](args)
 
 
 if __name__ == "__main__":

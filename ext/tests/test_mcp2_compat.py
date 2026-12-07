@@ -344,8 +344,9 @@ class ServerOverrides(ShimState):
     def test_any_constructor_argument_can_be_overridden(self):
         mcp2_compat.set_server_overrides(instructions="Read-only.", port=9, version="1.2.3")
         app = self.FastMCP("x", port=1)
-        self.assertEqual((app.name, app.instructions, app._compat_http["port"], app.version),
-                         ("x", "Read-only.", 9, "1.2.3"))
+        self.assertEqual(
+            (app.name, app.instructions, app._compat_http["port"], app.version), ("x", "Read-only.", 9, "1.2.3")
+        )
 
     def test_unknown_override_raises_when_a_server_is_built(self):
         mcp2_compat.set_server_overrides(no_such_setting=1)
@@ -374,15 +375,23 @@ class ServerOverrides(ShimState):
                 info = asyncio.run(server_info(mode))
                 self.assertEqual((info.name, info.version), ("coach-mcp-for-garmin", "1.0.0"))
         # 1.2.4: the title and website URL launch.py passes reach serverInfo too.
-        mcp2_compat.set_server_overrides(name="coach-mcp-for-garmin", title="Coach MCP for Garmin",
-                                         website_url="https://github.com/ivgenich/coach-mcp-for-garmin")
+        mcp2_compat.set_server_overrides(
+            name="coach-mcp-for-garmin",
+            title="Coach MCP for Garmin",
+            website_url="https://github.com/ivgenich/coach-mcp-for-garmin",
+        )
         app = self.FastMCP("Garmin Connect v1.0")
         for mode in ("legacy", "auto"):
             with self.subTest(mode=mode, title="override"):
                 info = asyncio.run(server_info(mode))
-                self.assertEqual((info.name, info.title, info.website_url),
-                                 ("coach-mcp-for-garmin", "Coach MCP for Garmin",
-                                  "https://github.com/ivgenich/coach-mcp-for-garmin"))
+                self.assertEqual(
+                    (info.name, info.title, info.website_url),
+                    (
+                        "coach-mcp-for-garmin",
+                        "Coach MCP for Garmin",
+                        "https://github.com/ivgenich/coach-mcp-for-garmin",
+                    ),
+                )
 
     def test_instructions_reach_the_initialize_result(self):
         mcp2_compat.set_server_overrides(name="coach-mcp-for-garmin", instructions="Read-only. Ask before guessing.")
@@ -456,8 +465,15 @@ def auth_settings():
     )
 
 
-SDK_AUTH_PATHS = {"/mcp", "/authorize", "/token", "/register", "/revoke",
-                  "/.well-known/oauth-authorization-server", "/.well-known/oauth-protected-resource/mcp"}
+SDK_AUTH_PATHS = {
+    "/mcp",
+    "/authorize",
+    "/token",
+    "/register",
+    "/revoke",
+    "/.well-known/oauth-authorization-server",
+    "/.well-known/oauth-protected-resource/mcp",
+}
 
 
 def route_paths(app):
@@ -477,10 +493,18 @@ def asgi_get(app, path):
             sent.append(message)
 
         scope = {
-            "type": "http", "asgi": {"version": "3.0", "spec_version": "2.3"}, "http_version": "1.1",
-            "method": "GET", "scheme": "http", "path": path, "raw_path": path.encode(), "root_path": "",
-            "query_string": b"", "headers": [(b"host", b"127.0.0.1:8000")],
-            "client": ("127.0.0.1", 50000), "server": ("127.0.0.1", 8000),
+            "type": "http",
+            "asgi": {"version": "3.0", "spec_version": "2.3"},
+            "http_version": "1.1",
+            "method": "GET",
+            "scheme": "http",
+            "path": path,
+            "raw_path": path.encode(),
+            "root_path": "",
+            "query_string": b"",
+            "headers": [(b"host", b"127.0.0.1:8000")],
+            "client": ("127.0.0.1", 50000),
+            "server": ("127.0.0.1", 8000),
         }
         await app(scope, receive, send)
         return sent
@@ -512,8 +536,18 @@ class MiddlewareEntries(unittest.TestCase):
 
     def test_bad_entries_raise_type_error_and_keep_the_list(self):
         mcp2_compat.set_asgi_middleware(First)
-        bad = (First(None), "First", None, (First,), (First, {}, {}), (First, "tag=x"), (First, {1: "x"}),
-               (First, None), ("First", {}), [First, {}])
+        bad = (
+            First(None),
+            "First",
+            None,
+            (First,),
+            (First, {}, {}),
+            (First, "tag=x"),
+            (First, {1: "x"}),
+            (First, None),
+            ("First", {}),
+            [First, {}],
+        )
         for entry in bad:
             with self.subTest(entry=entry):
                 with self.assertRaises(TypeError):
@@ -563,8 +597,9 @@ class AsgiMiddleware(ShimState):
         mcp2_compat.set_server_overrides(auth=auth_settings(), auth_server_provider=StubProvider())
         mcp2_compat.set_asgi_middleware(First, (Second, {"tag": "second"}))
         app = self.FastMCP("x").streamable_http_app()
-        self.assertEqual([m.cls for m in app.user_middleware],
-                         [First, Second, AuthenticationMiddleware, AuthContextMiddleware])
+        self.assertEqual(
+            [m.cls for m in app.user_middleware], [First, Second, AuthenticationMiddleware, AuthContextMiddleware]
+        )
         self.assertLessEqual(SDK_AUTH_PATHS, route_paths(app))
 
     def test_replaced_and_cleared(self):
@@ -621,9 +656,12 @@ class SdkCheck(ShimState):
         from mcp.server.mcpserver import MCPServer
 
         real = inspect.signature(MCPServer.__init__)
-        self.assertEqual(mcp2_compat._INIT_KWARGS, ("name", "title", "website_url", "instructions", "version", "auth",
-                                                    "auth_server_provider"))
+        self.assertEqual(
+            mcp2_compat._INIT_KWARGS,
+            ("name", "title", "website_url", "instructions", "version", "auth", "auth_server_provider"),
+        )
         for name in mcp2_compat._INIT_KWARGS:
+
             def init(self, *args, **kwargs):  # pragma: no cover - never called
                 pass
 
@@ -721,7 +759,9 @@ class ToolLoop(ShimState):
             return "done"
 
         async def body(client):
-            return await asyncio.gather(*(client.call_tool(name, {}) for name in ("blocks", "blocks", "waits", "waits")))
+            return await asyncio.gather(
+                *(client.call_tool(name, {}) for name in ("blocks", "blocks", "waits", "waits"))
+            )
 
         results = _client_run(self.app, body)
         self.assertEqual([r.is_error for r in results], [False] * 4)
@@ -889,8 +929,10 @@ class ToolLoop(ShimState):
             return "here"
 
         async def body(client):
-            return [await client.call_tool(name, args) for name, args in
-                    (("where", {}), ("exits", {"code": 3}), ("interrupted", {}), ("where", {}))]
+            return [
+                await client.call_tool(name, args)
+                for name, args in (("where", {}), ("exits", {"code": 3}), ("interrupted", {}), ("where", {}))
+            ]
 
         before, exited, interrupted_, after = _client_run(self.app, body)
         self.assertTrue(exited.is_error)
@@ -1063,20 +1105,35 @@ class FailedToolLog(ShimState):
             with self.subTest(tool=name), captured("garmin_ext") as records:
                 result = _client_run(self.app, lambda client: client.call_tool(name, {}))
                 self.assertTrue(result.is_error)
-                self.assertEqual([block.text for block in result.content],
-                                 [f"Error executing tool {name}: {LOGIN_FAILED}"])
+                self.assertEqual(
+                    [block.text for block in result.content], [f"Error executing tool {name}: {LOGIN_FAILED}"]
+                )
                 (record,) = records
-                self.assertEqual((record.name, record.levelno, record.getMessage()),
-                                 ("garmin_ext.tools", logging.DEBUG, f"Tool {name!r} failed"))
+                self.assertEqual(
+                    (record.name, record.levelno, record.getMessage()),
+                    ("garmin_ext.tools", logging.DEBUG, f"Tool {name!r} failed"),
+                )
                 self.assertIsInstance(record.exc_info[1], RuntimeError)
                 self.assertEqual(str(record.exc_info[1]), LOGIN_FAILED)
 
 
 UPSTREAM_MODULES = (
-    "activity_management", "health_wellness", "user_profile", "devices",
-    "gear_management", "weight_management", "challenges", "training", "workouts",
-    "data_management", "womens_health", "nutrition", "workout_builders", "courses",
-    "activity_analysis", "calendar_events",
+    "activity_management",
+    "health_wellness",
+    "user_profile",
+    "devices",
+    "gear_management",
+    "weight_management",
+    "challenges",
+    "training",
+    "workouts",
+    "data_management",
+    "womens_health",
+    "nutrition",
+    "workout_builders",
+    "courses",
+    "activity_analysis",
+    "calendar_events",
 )
 
 
@@ -1092,12 +1149,20 @@ class UpstreamToolsOnTheToolLoop(ShimState):
         from garmin_mcp import courses, tool_annotations
         from mcp.server.mcpserver import MCPServer
 
-        saved = (courses.register_tools, tool_annotations.READ_ONLY_TOOLS, tool_annotations.ADDITIVE_TOOLS,
-                 garmin_mcp.FastMCP)
+        saved = (
+            courses.register_tools,
+            tool_annotations.READ_ONLY_TOOLS,
+            tool_annotations.ADDITIVE_TOOLS,
+            garmin_mcp.FastMCP,
+        )
 
         def restore():
-            (courses.register_tools, tool_annotations.READ_ONLY_TOOLS, tool_annotations.ADDITIVE_TOOLS,
-             garmin_mcp.FastMCP) = saved
+            (
+                courses.register_tools,
+                tool_annotations.READ_ONLY_TOOLS,
+                tool_annotations.ADDITIVE_TOOLS,
+                garmin_mcp.FastMCP,
+            ) = saved
 
         self.addCleanup(restore)
         self.addCleanup(setattr, garmin_mcp, "_off_event_loop", garmin_mcp._off_event_loop)  # patch() replaces it
@@ -1109,12 +1174,20 @@ class UpstreamToolsOnTheToolLoop(ShimState):
         self.addCleanup(mcp2_compat.set_asgi_middleware)
         self.addCleanup(setattr, launch, "_AUTH", None)
         served = []
-        env = {"GARMIN_MCP_TRANSPORT": "stdio", "GARMIN_MCP_STATELESS_HTTP": "false", "REPORT_TZ": "UTC",
-               "GARMIN_AUTH": "full"}
+        env = {
+            "GARMIN_MCP_TRANSPORT": "stdio",
+            "GARMIN_MCP_STATELESS_HTTP": "false",
+            "REPORT_TZ": "UTC",
+            "GARMIN_AUTH": "full",
+        }
         with contextlib.ExitStack() as stack:
             stack.enter_context(mock.patch.dict(os.environ, env))
-            for key in ("GARMIN_ENABLED_TOOLS", "GARMIN_DISABLED_TOOLS", "GARMIN_PERSONAL_API_KEY",
-                        "GARMIN_PERSONAL_API_BASE_URL"):
+            for key in (
+                "GARMIN_ENABLED_TOOLS",
+                "GARMIN_DISABLED_TOOLS",
+                "GARMIN_PERSONAL_API_KEY",
+                "GARMIN_PERSONAL_API_BASE_URL",
+            ):
                 os.environ.pop(key, None)
             stack.enter_context(mock.patch.object(garmin_mcp._PendingGarminClient, "start", lambda self, login: self))
             stack.enter_context(mock.patch.object(MCPServer, "run", lambda self, *a, **k: served.append(self)))
@@ -1165,8 +1238,11 @@ class UpstreamToolsOnTheToolLoop(ShimState):
         self.assertEqual([block.text for block in result.content], [tool_errors.client_text(tool_errors.LOGIN)])
         self.assertEqual(threads, [mcp2_compat.TOOL_LOOP_THREAD_NAME])
         # The connection's own line (client_probe: one per connecting client) is not the call's.
-        lines = [(r.levelno, r.getMessage()) for r in records
-                 if r.levelno >= logging.INFO and r.name not in ("garmin_ext.guard", "garmin_ext.client_probe")]
+        lines = [
+            (r.levelno, r.getMessage())
+            for r in records
+            if r.levelno >= logging.INFO and r.name not in ("garmin_ext.guard", "garmin_ext.client_probe")
+        ]
         self.assertEqual(len(lines), 1, lines)
         self.assertEqual(lines[0][0], logging.WARNING)
         self.assertTrue(lines[0][1].startswith("tool error: tool=get_activities group=login: "), lines[0][1])

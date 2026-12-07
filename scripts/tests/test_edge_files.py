@@ -61,9 +61,26 @@ CADDY_LICENSE_BLOBS = {"2.11.9": "d645695673349e3947e8e5ae42332d0ac3164cd7"}
 TOOLS_FULL = os.path.join(ROOT, "config", "enabled-tools.txt")
 TOOLS_KEY = os.path.join(ROOT, "config", "enabled-tools-key.txt")
 # The pages of docs/ (with evals, the optional features and the index, docs/README.md); README links each.
-DOC_PAGES = ("README", "deploy-railway", "deploy-docker", "garmin-login", "connect-claude", "tools", "daily-status",
-             "weekly-status", "maintenance", "updates", "protocol", "how-it-works", "troubleshooting", "evals",
-             "tracing", "history-search", "history-worker", "training-plan")
+DOC_PAGES = (
+    "README",
+    "deploy-railway",
+    "deploy-docker",
+    "garmin-login",
+    "connect-claude",
+    "tools",
+    "daily-status",
+    "weekly-status",
+    "maintenance",
+    "updates",
+    "protocol",
+    "how-it-works",
+    "troubleshooting",
+    "evals",
+    "tracing",
+    "history-search",
+    "history-worker",
+    "training-plan",
+)
 # The platform guides of 1.2.3. The README links a platform's guide only once scripts/test-edge-ip.sh has passed on
 # that platform (the plan's live check L17): until then each carries a "Not yet tested" note, and the docs reach
 # them from other pages of docs/ only (the index, deploy-railway.md, deploy-docker.md).
@@ -80,11 +97,28 @@ SECRET_SHAPE = re.compile(r"[2-9a-hjkmnp-z]{5}(?:-[2-9a-hjkmnp-z]{5}){7}")
 # The one line of deploy.sh that may expand the new owner secret.
 SECRET_PIPE = """printf '%s' "$SECRET" | railway variable set OWNER_SECRET --stdin --skip-deploys --service "$SERVICE" >/dev/null"""
 REAL_ROUTES = (
-    "/mcp", "/mcp/", "/healthz", "/readyz", "/authorize", "/consent", "/register", "/token", "/revoke",
-    "/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp",
+    "/mcp",
+    "/mcp/",
+    "/healthz",
+    "/readyz",
+    "/authorize",
+    "/consent",
+    "/register",
+    "/token",
+    "/revoke",
+    "/.well-known/oauth-protected-resource",
+    "/.well-known/oauth-protected-resource/mcp",
     "/.well-known/oauth-authorization-server",
-    "/setup", "/setup/signin", "/setup/signout", "/setup/signout-all", "/setup/garmin", "/setup/mfa",
-    "/setup/cancel", "/setup/key", "/setup/done", "/setup/connector",
+    "/setup",
+    "/setup/signin",
+    "/setup/signout",
+    "/setup/signout-all",
+    "/setup/garmin",
+    "/setup/mfa",
+    "/setup/cancel",
+    "/setup/key",
+    "/setup/done",
+    "/setup/connector",
 )
 
 
@@ -103,7 +137,7 @@ def caddy_block(code, opener):
     lines = [line.strip() for line in code]
     start = lines.index(opener + " {")
     depth, body = 1, []
-    for line in lines[start + 1:]:
+    for line in lines[start + 1 :]:
         depth += line.endswith("{") - (line == "}")
         if depth == 0:
             return body
@@ -122,8 +156,7 @@ def shell_function(text, name):
 def run_bash(script, *args, path="/usr/bin:/bin", extra_env=None):
     env = {"PATH": path}
     env.update(extra_env or {})
-    return subprocess.run([BASH, "-c", script, "bash", *args], env=env, capture_output=True, text=True,
-                          timeout=60)
+    return subprocess.run([BASH, "-c", script, "bash", *args], env=env, capture_output=True, text=True, timeout=60)
 
 
 def paragraphs(text):
@@ -132,8 +165,13 @@ def paragraphs(text):
 
 
 def find_caddy():
-    for candidate in (os.environ.get("CADDY"), shutil.which("caddy"), "/opt/homebrew/bin/caddy",
-                      "/usr/local/bin/caddy", "/usr/bin/caddy"):
+    for candidate in (
+        os.environ.get("CADDY"),
+        shutil.which("caddy"),
+        "/opt/homebrew/bin/caddy",
+        "/usr/local/bin/caddy",
+        "/usr/bin/caddy",
+    ):
         if candidate and os.path.isfile(candidate) and os.access(candidate, os.X_OK):
             return candidate
     return None
@@ -161,12 +199,15 @@ class Caddyfile(unittest.TestCase):
         self.assertIn("output stdout", log)
         # Every request header goes (V1-5): a token sent in a header with any
         # name, not only Authorization, stays out of `railway logs`.
-        self.assertEqual(caddy_block(self.code, "format filter"), [
-            'request>uri regexp "\\?.*$" "?REDACTED"',
-            "request>headers delete",
-            "resp_headers>Location delete",
-            "resp_headers>Set-Cookie delete",
-        ])
+        self.assertEqual(
+            caddy_block(self.code, "format filter"),
+            [
+                'request>uri regexp "\\?.*$" "?REDACTED"',
+                "request>headers delete",
+                "resp_headers>Location delete",
+                "resp_headers>Set-Cookie delete",
+            ],
+        )
 
     def test_removed_token_path_answers_410_unlogged_and_unproxied(self):
         self.assertIn("@legacy path_regexp legacy ^/[A-Za-z0-9._~-]{32,}(/|$)", self.text)
@@ -190,9 +231,13 @@ class Caddyfile(unittest.TestCase):
 
     def test_proxy_target_and_headers(self):
         proxy = caddy_block(self.code, "reverse_proxy 127.0.0.1:{$GARMIN_MCP_PORT:8000}")
-        for line in ("header_up Host {upstream_hostport}",
-                     "header_up X-Client-IP {client_ip}", "header_up -X-Forwarded-For",
-                     "header_down -Server", "flush_interval -1"):
+        for line in (
+            "header_up Host {upstream_hostport}",
+            "header_up X-Client-IP {client_ip}",
+            "header_up -X-Forwarded-For",
+            "header_down -Server",
+            "flush_interval -1",
+        ):
             with self.subTest(line=line):
                 self.assertIn(line, proxy)
         # Origin reaches Python, which checks it on /mcp (owner_auth.OriginCheck).
@@ -200,8 +245,9 @@ class Caddyfile(unittest.TestCase):
         servers = caddy_block(self.code, "servers")
         # The caller-address header: X-Real-IP on Railway, CF-Connecting-IP behind a
         # Cloudflare Tunnel (compose.yaml sets EDGE_CLIENT_IP_HEADER; launch.py checks it).
-        self.assertEqual(servers, ["trusted_proxies static 0.0.0.0/0 ::/0",
-                                   "client_ip_headers {$EDGE_CLIENT_IP_HEADER:X-Real-IP}"])
+        self.assertEqual(
+            servers, ["trusted_proxies static 0.0.0.0/0 ::/0", "client_ip_headers {$EDGE_CLIENT_IP_HEADER:X-Real-IP}"]
+        )
 
     def test_error_answers_carry_no_banner(self):
         # The site's `header -Server` does not reach error routes: without these
@@ -213,10 +259,21 @@ class Caddyfile(unittest.TestCase):
         # The setup page restarts the server after a login; its "connected" page reloads meanwhile. Only a
         # GET of a setup path, only for a 502, a fixed text, never cached; every other error stays empty.
         block = caddy_block(self.code, "handle_errors")
-        self.assertEqual(block[2:-1], [
-            "@setup_restarting {", "method GET", "path /setup /setup/*", "expression `{err.status_code} == 502`",
-            "}", "handle @setup_restarting {", "header Cache-Control no-store", "header Refresh 5",
-            'respond "The server is restarting. This page reloads in a few seconds." 502', "}"])
+        self.assertEqual(
+            block[2:-1],
+            [
+                "@setup_restarting {",
+                "method GET",
+                "path /setup /setup/*",
+                "expression `{err.status_code} == 502`",
+                "}",
+                "handle @setup_restarting {",
+                "header Cache-Control no-store",
+                "header Refresh 5",
+                'respond "The server is restarting. This page reloads in a few seconds." 502',
+                "}",
+            ],
+        )
 
 
 @unittest.skipUnless(CADDY, "no caddy binary found")
@@ -234,8 +291,14 @@ class CaddyBinary(unittest.TestCase):
         for name in ("HOME", "XDG_DATA_HOME", "XDG_CONFIG_HOME"):
             env[name] = os.path.join(self.tmp, name.lower())
             os.makedirs(env[name], exist_ok=True)
-        return subprocess.run([CADDY, command, "--config", CADDYFILE, "--adapter", "caddyfile"], env=env,
-                              cwd=self.tmp, capture_output=True, text=True, timeout=60)
+        return subprocess.run(
+            [CADDY, command, "--config", CADDYFILE, "--adapter", "caddyfile"],
+            env=env,
+            cwd=self.tmp,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
 
     def test_validate(self):
         result = self.caddy("validate")
@@ -259,24 +322,37 @@ class CaddyBinary(unittest.TestCase):
             request = proxy["headers"]["request"]
             # No X-Forwarded-For reaches Python; X-Client-Ip is the caller. Origin passes through.
             self.assertEqual(request["delete"], ["X-Forwarded-For"])
-            self.assertEqual(request["set"], {"Host": ["{http.reverse_proxy.upstream.hostport}"],
-                                              "X-Client-Ip": ["{http.vars.client_ip}"]})
+            self.assertEqual(
+                request["set"],
+                {"Host": ["{http.reverse_proxy.upstream.hostport}"], "X-Client-Ip": ["{http.vars.client_ip}"]},
+            )
             self.assertNotIn("Authorization", json.dumps(proxy))  # passed through untouched
-        caps = {tuple(route["match"][0]["path"]): route["handle"][0] for route in server["routes"]
-                if route["handle"][0].get("handler") == "request_body"}
-        self.assertEqual(caps, {("/consent",): {"handler": "request_body", "max_size": 16000},
-                                ("/setup*",): {"handler": "request_body", "max_size": 16000},
-                                ("/authorize",): {"handler": "request_body", "max_size": 16000},
-                                ("/register",): {"handler": "request_body", "max_size": 64000}})
+        caps = {
+            tuple(route["match"][0]["path"]): route["handle"][0]
+            for route in server["routes"]
+            if route["handle"][0].get("handler") == "request_body"
+        }
+        self.assertEqual(
+            caps,
+            {
+                ("/consent",): {"handler": "request_body", "max_size": 16000},
+                ("/setup*",): {"handler": "request_body", "max_size": 16000},
+                ("/authorize",): {"handler": "request_body", "max_size": 16000},
+                ("/register",): {"handler": "request_body", "max_size": 64000},
+            },
+        )
         # The access log: every request header deleted, the query string masked.
         (access,) = [log for name, log in config["logging"]["logs"].items() if name != "default"]
         self.assertEqual(access["writer"], {"output": "stdout"})
-        self.assertEqual(access["encoder"]["fields"], {
-            "request>headers": {"filter": "delete"},
-            "request>uri": {"filter": "regexp", "regexp": "\\?.*$", "value": "?REDACTED"},
-            "resp_headers>Location": {"filter": "delete"},
-            "resp_headers>Set-Cookie": {"filter": "delete"},
-        })
+        self.assertEqual(
+            access["encoder"]["fields"],
+            {
+                "request>headers": {"filter": "delete"},
+                "request>uri": {"filter": "regexp", "regexp": "\\?.*$", "value": "?REDACTED"},
+                "resp_headers>Location": {"filter": "delete"},
+                "resp_headers>Set-Cookie": {"filter": "delete"},
+            },
+        )
         # Error answers (502, Caddy's own 413) drop the banners too.
         deleted = set()
         for handler in handlers(server["errors"]["routes"], "headers"):
@@ -291,7 +367,6 @@ class CaddyBinary(unittest.TestCase):
         self.assertEqual(server["client_ip_headers"], ["CF-Connecting-IP"])
         self.assertEqual(server["trusted_proxies"], {"source": "static", "ranges": ["0.0.0.0/0", "::/0"]})
 
-
     def test_adapt_with_each_platform_header(self):
         # entrypoint.sh exports one of auth_config.EDGE_HEADERS; each becomes Caddy's only client-IP header.
         for header in ("X-Real-IP", "CF-Connecting-IP", "Fly-Client-IP"):
@@ -300,6 +375,7 @@ class CaddyBinary(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr[-2000:])
                 (server,) = json.loads(result.stdout)["apps"]["http"]["servers"].values()
                 self.assertEqual(server["client_ip_headers"], [header])
+
 
 def handlers(node, name):
     if isinstance(node, dict):
@@ -323,9 +399,17 @@ class EdgeCaddyfile(unittest.TestCase):
         self.lines = [line.strip() for line in code_lines(read(EDGE_CADDYFILE))]
 
     def test_static(self):
-        for needed in ("admin off", "persist_config off", 'email "{$ACME_EMAIL}"', "{$DOMAIN} {",
-                       "reverse_proxy app:8080 {", "header_up CF-Connecting-IP {remote_host}",
-                       "header_up -X-Real-IP", "header_up -X-Forwarded-For", "flush_interval -1"):
+        for needed in (
+            "admin off",
+            "persist_config off",
+            'email "{$ACME_EMAIL}"',
+            "{$DOMAIN} {",
+            "reverse_proxy app:8080 {",
+            "header_up CF-Connecting-IP {remote_host}",
+            "header_up -X-Real-IP",
+            "header_up -X-Forwarded-For",
+            "flush_interval -1",
+        ):
             self.assertIn(needed, self.lines)
         # Automatic HTTPS stays on, and nothing in the real file points at a test CA.
         for banned in ("auto_https", "local_certs", "tls internal", "acme_ca", "OWNER_SECRET", "MCP_BEARER_TOKEN"):
@@ -338,15 +422,16 @@ class EdgeCaddyfile(unittest.TestCase):
         # logs each 502 at ERROR with the URI, its query string (the /consent request id, /authorize
         # state) and every request header but the four it redacts. The image's Caddyfile has the same route.
         site = caddy_block(self.lines, "{$DOMAIN}")
-        self.assertEqual(caddy_block(self.lines, "handle_errors"),
-                         ["header -Server", "header -Via", 'respond "" {err.status_code}'])
+        self.assertEqual(
+            caddy_block(self.lines, "handle_errors"), ["header -Server", "header -Via", 'respond "" {err.status_code}']
+        )
         self.assertIn("handle_errors {", site)
         # ... plus its fixed line for a setup page reloaded while the server restarts, which this edge
         # passes through as any other answer of the app container.
         image = caddy_block(code_lines(read(CADDYFILE)), "handle_errors")
         self.assertEqual(image[:2] + image[-1:], caddy_block(self.lines, "handle_errors"))
         # No software banners on proxied answers either, and no access log in this container.
-        before_proxy = site[:site.index("reverse_proxy app:8080 {")]
+        before_proxy = site[: site.index("reverse_proxy app:8080 {")]
         self.assertIn("header -Server", before_proxy)
         self.assertIn("header -Via", before_proxy)
         self.assertFalse([line for line in self.lines if line == "log" or line.startswith("log ")])
@@ -372,11 +457,18 @@ class EdgeCaddyfile(unittest.TestCase):
     @unittest.skipUnless(CADDY, "no caddy binary found")
     def test_adapt(self):
         with tempfile.TemporaryDirectory(prefix="caddy-edge-") as tmp:
+
             def adapt(**extra):
                 env = {"PATH": "/usr/bin:/bin", "HOME": tmp, "XDG_DATA_HOME": tmp, "XDG_CONFIG_HOME": tmp}
                 env.update(extra)
-                return subprocess.run([CADDY, "adapt", "--config", EDGE_CADDYFILE, "--adapter", "caddyfile"],
-                                      env=env, cwd=tmp, capture_output=True, text=True, timeout=60)
+                return subprocess.run(
+                    [CADDY, "adapt", "--config", EDGE_CADDYFILE, "--adapter", "caddyfile"],
+                    env=env,
+                    cwd=tmp,
+                    capture_output=True,
+                    text=True,
+                    timeout=60,
+                )
 
             result = adapt(DOMAIN="coach.example.com", ACME_EMAIL="")
             self.assertEqual(result.returncode, 0, result.stderr[-2000:])
@@ -391,8 +483,10 @@ class EdgeCaddyfile(unittest.TestCase):
             self.assertEqual([r.get("match") for r in plain["routes"]], [[{"host": ["coach.example.com"]}], None])
             for route in plain["routes"]:
                 (redirect,) = handlers(route, "static_response")
-                self.assertEqual((redirect["status_code"], redirect["headers"]["Location"]),
-                                 (308, ["https://{http.request.host}{http.request.uri}"]))
+                self.assertEqual(
+                    (redirect["status_code"], redirect["headers"]["Location"]),
+                    (308, ["https://{http.request.host}{http.request.uri}"]),
+                )
                 (strip,) = handlers(route, "headers")
                 self.assertEqual(strip["response"]["delete"], ["Server"])
             self.assertNotIn("automatic_https", server)  # on: certificates and the http->https redirect
@@ -400,21 +494,30 @@ class EdgeCaddyfile(unittest.TestCase):
             (proxy,) = handlers(server["routes"], "reverse_proxy")
             self.assertEqual(proxy["upstreams"], [{"dial": "app:8080"}])
             self.assertEqual(proxy["flush_interval"], -1)
-            self.assertEqual(proxy["headers"]["request"], {"set": {"Cf-Connecting-Ip": ["{http.request.remote.host}"]},
-                                                           "delete": ["X-Real-IP", "X-Forwarded-For"]})
+            self.assertEqual(
+                proxy["headers"]["request"],
+                {
+                    "set": {"Cf-Connecting-Ip": ["{http.request.remote.host}"]},
+                    "delete": ["X-Real-IP", "X-Forwarded-For"],
+                },
+            )
             self.assertNotIn("trusted_proxies", json.dumps(server))  # no caller's header is ever trusted here
             # Error answers have a route of their own (so no ERROR line with the request) and no banners.
             errors = server["errors"]["routes"]
-            self.assertEqual([h["status_code"] for h in handlers(errors, "static_response")],
-                             ["{http.error.status_code}"])
+            self.assertEqual(
+                [h["status_code"] for h in handlers(errors, "static_response")], ["{http.error.status_code}"]
+            )
             for where in (errors, server["routes"]):
                 deleted = set()
                 for handler in handlers(where, "headers"):
                     deleted.update(handler.get("response", {}).get("delete", []))
                 self.assertTrue({"Server", "Via"} <= deleted, sorted(deleted))
             self.assertNotIn("logs", config.get("logging", {}))  # no access log
-            hsts = [h["response"]["set"]["Strict-Transport-Security"] for h in handlers(server["routes"], "headers")
-                    if "Strict-Transport-Security" in h.get("response", {}).get("set", {})]
+            hsts = [
+                h["response"]["set"]["Strict-Transport-Security"]
+                for h in handlers(server["routes"], "headers")
+                if "Strict-Transport-Security" in h.get("response", {}).get("set", {})
+            ]
             self.assertEqual(hsts, [["max-age=31536000"]])
             (policy,) = config["apps"]["tls"]["automation"]["policies"]
             self.assertEqual(policy["subjects"], ["coach.example.com"])
@@ -445,8 +548,9 @@ class DeployScript(unittest.TestCase):
         self.assertLess(made, pipe)
         self.assertLessEqual(pipe - made, 4)  # only the "could not generate" branch in between
         self.assertEqual(stripped[pipe + 1], 'SECRET=""')
-        self.assertIn("OWNER_SECRET set (not shown). See it with: railway variable list --kv | grep ^OWNER_SECRET=",
-                      self.text)
+        self.assertIn(
+            "OWNER_SECRET set (not shown). See it with: railway variable list --kv | grep ^OWNER_SECRET=", self.text
+        )
 
     def test_the_owner_secret_is_never_printed(self):
         expansion = re.compile(r"\$\{?(?:SECRET|OWNER_SECRET)\b")
@@ -480,16 +584,21 @@ class DeployScript(unittest.TestCase):
         self.assertLess(self.index(r'^say "Public domain"'), build)
         self.assertLess(self.index(r"railway domain --service \"\$SERVICE\" --json 2>&1"), build)
         self.assertLess(self.index(r"PUBLIC_URL on Railway must be"), build)
-        self.assertIn("create one in the dashboard (Settings > Networking > Generate Domain) or set PUBLIC_URL, "
-                      "then re-run. Nothing was deployed.", self.text)
+        self.assertIn(
+            "create one in the dashboard (Settings > Networking > Generate Domain) or set PUBLIC_URL, "
+            "then re-run. Nothing was deployed.",
+            self.text,
+        )
 
     def test_public_url_wins_in_the_done_section(self):
-        done = "\n".join(self.code[self.index(r'^say "Done"'):])
+        done = "\n".join(self.code[self.index(r'^say "Done"') :])
         branch = done.index("if [[ -n $PUBLIC_URL ]]; then")
         self.assertLess(branch, done.index('echo "  Service URL    : $PUBLIC_URL '))
         self.assertLess(branch, done.index('echo "  Connector URL  : $PUBLIC_URL/mcp"'))
-        self.assertLess(done.index('echo "  Connector URL  : $PUBLIC_URL/mcp"'),
-                        done.index('echo "  Connector URL  : https://$DOMAIN/mcp"'))
+        self.assertLess(
+            done.index('echo "  Connector URL  : $PUBLIC_URL/mcp"'),
+            done.index('echo "  Connector URL  : https://$DOMAIN/mcp"'),
+        )
         self.assertIn("with no trailing slash", done)
         # PUBLIC_URL is checked and normalized in the settings step, before anything changes.
         check = self.index(r'if ! PUBLIC_URL="\$\(public_origin "\$PUBLIC_URL"\)"; then')
@@ -501,18 +610,28 @@ class DeployScript(unittest.TestCase):
         return result.stdout.rstrip("\n") if result.returncode == 0 else None
 
     def test_public_url_is_printed_the_way_the_server_normalizes_it(self):
-        for given, wanted in (("https://Coach.Example.com/", "https://coach.example.com"),
-                              ("HTTPS://coach.example.com:443", "https://coach.example.com"),
-                              (" https://coach.example.com:8443/ ", "https://coach.example.com:8443"),
-                              ("https://your-app.up.railway.app", "https://your-app.up.railway.app"),
-                              ("https://[2001:db8::1]", "https://[2001:db8::1]")):
+        for given, wanted in (
+            ("https://Coach.Example.com/", "https://coach.example.com"),
+            ("HTTPS://coach.example.com:443", "https://coach.example.com"),
+            (" https://coach.example.com:8443/ ", "https://coach.example.com:8443"),
+            ("https://your-app.up.railway.app", "https://your-app.up.railway.app"),
+            ("https://[2001:db8::1]", "https://[2001:db8::1]"),
+        ):
             with self.subTest(given=given):
                 self.assertEqual(self.public_origin(given), wanted)
 
     def test_public_url_must_be_an_https_origin(self):
-        for url in ("http://coach.example.com", "https://coach.example.com/mcp", "https://coach.example.com//",
-                    "https://user@coach.example.com", "https://coach.example.com?x=1",
-                    "https://coach.example.com#x", "coach.example.com", "https://", "https://a b.example"):
+        for url in (
+            "http://coach.example.com",
+            "https://coach.example.com/mcp",
+            "https://coach.example.com//",
+            "https://user@coach.example.com",
+            "https://coach.example.com?x=1",
+            "https://coach.example.com#x",
+            "coach.example.com",
+            "https://",
+            "https://a b.example",
+        ):
             with self.subTest(url=url):
                 self.assertIsNone(self.public_origin(url))
 
@@ -527,12 +646,26 @@ class DeployScript(unittest.TestCase):
             import auth_config
         finally:
             sys.path.remove(EXT)
-        for url in ("https://coach.example.com", "https://Coach.Example.com/", "HTTPS://coach.example.com:443",
-                    " https://coach.example.com:8443 ", "https://[2001:db8::1]", "http://coach.example.com",
-                    "https://coach.example.com/mcp", "https://coach.example.com//", "https://u@coach.example.com",
-                    "https://coach.example.com?x", "https://coach.example.com#x", "coach.example.com"):
-            environ = {"GARMIN_MCP_TRANSPORT": "streamable-http", "RAILWAY_PROJECT_ID": "test", "PUBLIC_URL": url,
-                       "OWNER_SECRET": "TEST-ONLY-" + secrets.token_urlsafe(24)}
+        for url in (
+            "https://coach.example.com",
+            "https://Coach.Example.com/",
+            "HTTPS://coach.example.com:443",
+            " https://coach.example.com:8443 ",
+            "https://[2001:db8::1]",
+            "http://coach.example.com",
+            "https://coach.example.com/mcp",
+            "https://coach.example.com//",
+            "https://u@coach.example.com",
+            "https://coach.example.com?x",
+            "https://coach.example.com#x",
+            "coach.example.com",
+        ):
+            environ = {
+                "GARMIN_MCP_TRANSPORT": "streamable-http",
+                "RAILWAY_PROJECT_ID": "test",
+                "PUBLIC_URL": url,
+                "OWNER_SECRET": "TEST-ONLY-" + secrets.token_urlsafe(24),
+            }
             config, errors = auth_config.config_from_environ(environ)
             with self.subTest(url=url):
                 self.assertEqual(self.public_origin(url), config.public_url if config else None, errors)
@@ -543,7 +676,7 @@ class DeployScript(unittest.TestCase):
         'GARMIN_KEY="${GARMIN_KEY%"${GARMIN_KEY##*[![:space:]]}"}"',
         "if [[ -z $GARMIN_KEY || $GARMIN_KEY =~ [[:space:]] || ${#GARMIN_KEY} -gt 512 ]]; then",
         "printf '%s' \"$GARMIN_KEY\" | railway variable set GARMIN_PERSONAL_API_KEY --stdin --skip-deploys "
-        "--service \"$SERVICE\" >/dev/null",
+        '--service "$SERVICE" >/dev/null',
         # The too-short check reads only the key's length.
         "if [[ ${#GARMIN_KEY} -lt 20 ]]; then",
         "KEY_LEN=${#GARMIN_KEY}",
@@ -551,8 +684,7 @@ class DeployScript(unittest.TestCase):
 
     def railway_set_lines(self):
         """Code lines that run `railway variable set` (not a hint inside a message)."""
-        return [line.strip() for line in self.code
-                if re.search(r"(?:^|\|)\s*railway variable set\b", line.strip())]
+        return [line.strip() for line in self.code if re.search(r"(?:^|\|)\s*railway variable set\b", line.strip())]
 
     def test_the_garmin_key_is_only_trimmed_checked_and_piped(self):
         stripped = [line.strip() for line in self.code]
@@ -569,8 +701,9 @@ class DeployScript(unittest.TestCase):
 
     def test_garmin_auth_is_checked_before_anything_changes(self):
         check = self.index(r"^\s*if \[\[ -z \$AUTH_MODE \]\]; then$")
-        first_set = next(i for i, line in enumerate(self.code)
-                         if re.search(r"(?:^|\|)\s*railway variable set\b", line.strip()))
+        first_set = next(
+            i for i, line in enumerate(self.code) if re.search(r"(?:^|\|)\s*railway variable set\b", line.strip())
+        )
         self.assertLess(check, first_set)
         self.assertLess(check, self.index(r"^\s*railway up\b"))
         self.assertIn("GARMIN_AUTH=full does not use GARMIN_PERSONAL_API_KEY", self.text)
@@ -581,8 +714,9 @@ class DeployScript(unittest.TestCase):
             match = re.search(r"railway variable set (?:--skip-deploys )?\"?([A-Z][A-Z0-9_]*)", line)
             self.assertIsNotNone(match, line)
             names.add(match.group(1))
-        self.assertEqual(names, {"GARMIN_AUTH", "REPORT_TZ", "GARMIN_PERSONAL_API_KEY", "OWNER_SECRET",
-                                 "MCP_BEARER_TOKEN"})
+        self.assertEqual(
+            names, {"GARMIN_AUTH", "REPORT_TZ", "GARMIN_PERSONAL_API_KEY", "OWNER_SECRET", "MCP_BEARER_TOKEN"}
+        )
 
     def test_health_check_is_healthz_never_readyz(self):
         self.assertIn("deploy.healthcheckPath /healthz", self.text)
@@ -612,8 +746,9 @@ class NewOwnerSecret(unittest.TestCase):
         with open(stub, "w", encoding="utf-8") as f:
             f.write('#!/bin/sh\necho x >>"$CALLS"\nprintf \'%s\' "$STUB_OUTPUT"\n')
         os.chmod(stub, 0o755)
-        result = run_bash(script, path=tmp.name + ":/usr/bin:/bin",
-                          extra_env={"CALLS": calls, "STUB_OUTPUT": head_output})
+        result = run_bash(
+            script, path=tmp.name + ":/usr/bin:/bin", extra_env={"CALLS": calls, "STUB_OUTPUT": head_output}
+        )
         with open(calls, encoding="utf-8") as f:
             return result, len(f.read().split())
 
@@ -627,7 +762,9 @@ class NewOwnerSecret(unittest.TestCase):
             self.assertEqual((result.returncode, result.stderr), (0, ""))
             value = result.stdout.rstrip("\n")
             # Never show the value itself, only its length.
-            self.assertTrue(SECRET_SHAPE.fullmatch(value), "not 8 groups of 5 from the alphabet (length %d)" % len(value))
+            self.assertTrue(
+                SECRET_SHAPE.fullmatch(value), "not 8 groups of 5 from the alphabet (length %d)" % len(value)
+            )
             self.assertEqual(len(value), 47)
             self.assertGreaterEqual(len(set(value.replace("-", ""))), 12)
             outputs.append(value)
@@ -659,8 +796,11 @@ class NewOwnerSecret(unittest.TestCase):
         self.assertEqual(len(set(result.stdout.strip().replace("-", ""))), 12)
 
     def test_retries_five_times_then_fails(self):
-        for name, output in (("eleven different characters", ALPHABET[:11] * 400), ("too short", (ALPHABET * 2)[:39]),
-                             ("nothing", "")):
+        for name, output in (
+            ("eleven different characters", ALPHABET[:11] * 400),
+            ("too short", (ALPHABET * 2)[:39]),
+            ("nothing", ""),
+        ):
             with self.subTest(name):
                 result, calls = self.run_function(output)
                 self.assertNotEqual(result.returncode, 0)
@@ -682,17 +822,19 @@ class ConnectorScript(unittest.TestCase):
         self.assertNotIn("-K -", self.code)  # the removed mode fed the token URL to curl as a config file
 
     def test_checks_the_sign_in_discovery(self):
-        for needle in ('want="resource_metadata=\\"$BASE/.well-known/oauth-protected-resource/mcp\\""',
-                       '"$BASE/.well-known/oauth-protected-resource/mcp")',
-                       'json_has "$body" resource "$BASE/mcp"',
-                       '"$BASE/.well-known/oauth-authorization-server")',
-                       'json_has "$body" issuer "$BASE"',
-                       '"registration_endpoint"',
-                       'echo "SKIP: MCP_BEARER_TOKEN not set (optional)"',
-                       "code=$(printf 'Authorization: Bearer %s\\n' \"$TOKEN\" | curl ",
-                       "\"$BASE/$(printf '%064d' 0)/mcp\"",
-                       'if [ "$code" = "410" ]',
-                       "python3 scripts/test-signin.py --live --base $BASE"):
+        for needle in (
+            'want="resource_metadata=\\"$BASE/.well-known/oauth-protected-resource/mcp\\""',
+            '"$BASE/.well-known/oauth-protected-resource/mcp")',
+            'json_has "$body" resource "$BASE/mcp"',
+            '"$BASE/.well-known/oauth-authorization-server")',
+            'json_has "$body" issuer "$BASE"',
+            '"registration_endpoint"',
+            'echo "SKIP: MCP_BEARER_TOKEN not set (optional)"',
+            "code=$(printf 'Authorization: Bearer %s\\n' \"$TOKEN\" | curl ",
+            "\"$BASE/$(printf '%064d' 0)/mcp\"",
+            'if [ "$code" = "410" ]',
+            "python3 scripts/test-signin.py --live --base $BASE",
+        ):
             with self.subTest(needle=needle):
                 self.assertIn(needle, self.code)
 
@@ -716,36 +858,44 @@ class ConnectorScript(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="connector-") as tmp:
             curl = os.path.join(tmp, "curl")
             with open(curl, "w", encoding="utf-8") as f:
-                f.write('#!/usr/bin/env bash\n'
-                        'printf "%s\\n" "$*" >>"$CURL_ARGS"\n'
-                        'out=/dev/null; prev=""\n'
-                        'for a in "$@"; do [ "$prev" = -o ] && out="$a"; prev="$a"; done\n'
-                        'case " $* " in\n'
-                        '  *" -H @- "*) cat >>"$CURL_STDIN"\n'
-                        '    printf \'{"result":{"protocolVersion":"x","serverInfo":{}}}\' >"$out"; printf 200 ;;\n'
-                        '  *) printf 000 ;;\n'
-                        'esac\n')
+                f.write(
+                    "#!/usr/bin/env bash\n"
+                    'printf "%s\\n" "$*" >>"$CURL_ARGS"\n'
+                    'out=/dev/null; prev=""\n'
+                    'for a in "$@"; do [ "$prev" = -o ] && out="$a"; prev="$a"; done\n'
+                    'case " $* " in\n'
+                    '  *" -H @- "*) cat >>"$CURL_STDIN"\n'
+                    '    printf \'{"result":{"protocolVersion":"x","serverInfo":{}}}\' >"$out"; printf 200 ;;\n'
+                    "  *) printf 000 ;;\n"
+                    "esac\n"
+                )
             os.chmod(curl, 0o755)
             args, stdin = os.path.join(tmp, "args"), os.path.join(tmp, "stdin")
-            result = run_bash('bash "$1" "$2"', CONNECTOR, "https://coach.example.com",
-                              path=tmp + ":/usr/bin:/bin",
-                              extra_env={"MCP_BEARER_TOKEN": token, "CURL_ARGS": args, "CURL_STDIN": stdin})
-            self.assertIn("PASS: Static bearer (Authorization: Bearer) returned an InitializeResult",
-                          result.stdout)
+            result = run_bash(
+                'bash "$1" "$2"',
+                CONNECTOR,
+                "https://coach.example.com",
+                path=tmp + ":/usr/bin:/bin",
+                extra_env={"MCP_BEARER_TOKEN": token, "CURL_ARGS": args, "CURL_STDIN": stdin},
+            )
+            self.assertIn("PASS: Static bearer (Authorization: Bearer) returned an InitializeResult", result.stdout)
             self.assertNotIn(token, read(args), "the token is on a curl command line")
             self.assertEqual(read(stdin), "Authorization: Bearer " + token + "\n")
 
     def test_json_match_is_exact_and_whitespace_tolerant(self):
-        helpers = "".join(line + "\n" for line in self.text.splitlines()
-                          if line.startswith(("re_escape() ", "json_has() ")))
+        helpers = "".join(
+            line + "\n" for line in self.text.splitlines() if line.startswith(("re_escape() ", "json_has() "))
+        )
         self.assertEqual(len(helpers.splitlines()), 2)
         with tempfile.TemporaryDirectory(prefix="json-has-") as tmp:
             doc = os.path.join(tmp, "doc.json")
-            for body, value, ok in (('{"resource":"http://127.0.0.1:8080/mcp"}', "http://127.0.0.1:8080/mcp", True),
-                                    ('{ "resource" :\n "http://[::1]:8080/mcp" }', "http://[::1]:8080/mcp", True),
-                                    ('{"resource":"http://127x0x0x1:8080/mcp"}', "http://127.0.0.1:8080/mcp", False),
-                                    ('{"resource":"http://127.0.0.1:8080/mcp/x"}', "http://127.0.0.1:8080/mcp", False),
-                                    ('{"resource":"https://a.example/mcp"}', "https://a.example", False)):
+            for body, value, ok in (
+                ('{"resource":"http://127.0.0.1:8080/mcp"}', "http://127.0.0.1:8080/mcp", True),
+                ('{ "resource" :\n "http://[::1]:8080/mcp" }', "http://[::1]:8080/mcp", True),
+                ('{"resource":"http://127x0x0x1:8080/mcp"}', "http://127.0.0.1:8080/mcp", False),
+                ('{"resource":"http://127.0.0.1:8080/mcp/x"}', "http://127.0.0.1:8080/mcp", False),
+                ('{"resource":"https://a.example/mcp"}', "https://a.example", False),
+            ):
                 with self.subTest(body=body, value=value):
                     with open(doc, "w", encoding="utf-8") as f:
                         f.write(body)
@@ -796,7 +946,7 @@ class EntrypointPort(unittest.TestCase):
     def setUp(self):
         text = read(os.path.join(ROOT, "entrypoint.sh"))
         start = text.index('PORT="${PORT:-8080}"')
-        self.block = text[start:text.index("# --- Garmin credentials", start)]
+        self.block = text[start : text.index("# --- Garmin credentials", start)]
         self.code = [line for line in text.splitlines() if not line.lstrip().startswith("#")]
 
     def run_block(self, port):
@@ -804,36 +954,69 @@ class EntrypointPort(unittest.TestCase):
         env = {"PATH": os.environ.get("PATH", "")}
         if port is not None:
             env["PORT"] = port
-        script = ('set -eu\nlog() { echo "entrypoint: $*" >&2; }\ndie() {\n\tlog "FATAL: $*"\n\texit 1\n}\n'
-                  + self.block + 'printf "%s" "$PORT"\n')
-        results = {shell: subprocess.run([shell, "-c", script], env=env, stdin=subprocess.DEVNULL,
-                                         capture_output=True, text=True, timeout=30) for shell in SHELLS}
+        script = (
+            'set -eu\nlog() { echo "entrypoint: $*" >&2; }\ndie() {\n\tlog "FATAL: $*"\n\texit 1\n}\n'
+            + self.block
+            + 'printf "%s" "$PORT"\n'
+        )
+        results = {
+            shell: subprocess.run(
+                [shell, "-c", script], env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30
+            )
+            for shell in SHELLS
+        }
         outcomes = {(p.returncode, p.stdout, p.stderr) for p in results.values()}
         self.assertEqual(len(outcomes), 1, results)
         return results[SHELLS[0]]
 
     def test_good_ports_start(self):
-        for port, used in ((None, "8080"), ("", "8080"), ("8080", "8080"), ("1", "1"), ("443", "443"),
-                           ("7999", "7999"), ("8001", "8001"), ("65535", "65535")):
+        for port, used in (
+            (None, "8080"),
+            ("", "8080"),
+            ("8080", "8080"),
+            ("1", "1"),
+            ("443", "443"),
+            ("7999", "7999"),
+            ("8001", "8001"),
+            ("65535", "65535"),
+        ):
             with self.subTest(port=port):
                 proc = self.run_block(port)
                 self.assertEqual((proc.returncode, proc.stdout, proc.stderr), (0, used, ""))
 
     def test_bad_ports_stop_with_a_line_naming_port(self):
-        for port in ("0", "65536", "99999", "123456", "08080", "-1", "+80", "80 80", " 8080", "8080\n", "abc",
-                     "8080x", "1e3"):
+        for port in (
+            "0",
+            "65536",
+            "99999",
+            "123456",
+            "08080",
+            "-1",
+            "+80",
+            "80 80",
+            " 8080",
+            "8080\n",
+            "abc",
+            "8080x",
+            "1e3",
+        ):
             with self.subTest(port=port):
                 proc = self.run_block(port)
                 self.assertEqual((proc.returncode, proc.stdout), (1, ""))
-                self.assertEqual(proc.stderr, "entrypoint: FATAL: PORT must be a whole number from 1 to 65535. "
-                                 "Unset it (the default is 8080) or fix it (Railway: service variables; "
-                                 "Docker: compose.yaml).\n")
+                self.assertEqual(
+                    proc.stderr,
+                    "entrypoint: FATAL: PORT must be a whole number from 1 to 65535. "
+                    "Unset it (the default is 8080) or fix it (Railway: service variables; "
+                    "Docker: compose.yaml).\n",
+                )
 
     def test_the_internal_port_is_refused(self):
         proc = self.run_block("8000")
         self.assertEqual((proc.returncode, proc.stdout), (1, ""))
-        self.assertTrue(proc.stderr.startswith("entrypoint: FATAL: PORT must not be 8000: that is garmin-mcp's "
-                                               "internal port"), proc.stderr)
+        self.assertTrue(
+            proc.stderr.startswith("entrypoint: FATAL: PORT must not be 8000: that is garmin-mcp's internal port"),
+            proc.stderr,
+        )
 
     def test_checked_before_anything_starts(self):
         def first(needle):
@@ -882,7 +1065,7 @@ class EntrypointFeatures(unittest.TestCase):
 
     def run_role_block(self, role, shell):
         start = self.text.index("role=$(printf")
-        block = self.text[start:self.text.index("esac", start) + 4]
+        block = self.text[start : self.text.index("esac", start) + 4]
         with tempfile.TemporaryDirectory() as tmp:
             stub = os.path.join(tmp, "python")
             with open(stub, "w", encoding="utf-8") as f:
@@ -892,17 +1075,25 @@ class EntrypointFeatures(unittest.TestCase):
             if role is not None:
                 env["ROLE"] = role
             # run_as (tested on its own below) without setpriv: drop the user, exec the rest.
-            script = ('set -eu\nlog() { echo "entrypoint: $*" >&2; }\nrun_as() { shift; exec "$@"; }\n' + block
-                      + '\necho "went on"\n')
-            return subprocess.run([shell, "-c", script], env=env, stdin=subprocess.DEVNULL, capture_output=True,
-                                  text=True, timeout=30)
+            script = (
+                'set -eu\nlog() { echo "entrypoint: $*" >&2; }\nrun_as() { shift; exec "$@"; }\n'
+                + block
+                + '\necho "went on"\n'
+            )
+            return subprocess.run(
+                [shell, "-c", script], env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30
+            )
 
     def test_roles(self):
         for shell in SHELLS:
-            for role, expected in ((None, "went on\n"), ("", "went on\n"), ("app", "went on\n"),
-                                   ("worker", "ran /opt/garmin-ext/worker.py\n"),
-                                   (" Worker ", "ran /opt/garmin-ext/worker.py\n"),
-                                   ("enqueue", "ran /opt/garmin-ext/enqueue.py\n")):
+            for role, expected in (
+                (None, "went on\n"),
+                ("", "went on\n"),
+                ("app", "went on\n"),
+                ("worker", "ran /opt/garmin-ext/worker.py\n"),
+                (" Worker ", "ran /opt/garmin-ext/worker.py\n"),
+                ("enqueue", "ran /opt/garmin-ext/enqueue.py\n"),
+            ):
                 with self.subTest(shell=shell, role=role):
                     proc = self.run_role_block(role, shell)
                     self.assertEqual((proc.returncode, proc.stdout), (0, expected), proc.stderr)
@@ -927,40 +1118,62 @@ class EntrypointEdgeHeader(unittest.TestCase):
     def setUp(self):
         text = read(os.path.join(ROOT, "entrypoint.sh"))
         start = text.index("edge_header=$(")
-        self.block = text[start:text.index("# --- ROLE=worker", start)]
+        self.block = text[start : text.index("# --- ROLE=worker", start)]
         self.text = text
 
     def run_block(self, check, env=None):
         """(code, stdout, stderr), the same from every shell; `check` is the shell code run_as runs."""
-        script = ('set -eu\nlog() { echo "entrypoint: $*" >&2; }\ndie() {\n\tlog "FATAL: $*"\n\texit 1\n}\n'
-                  f"run_as() {{\n{check}\n}}\n" + self.block + 'printf "%s" "$EDGE_CLIENT_IP_HEADER"\n')
+        script = (
+            'set -eu\nlog() { echo "entrypoint: $*" >&2; }\ndie() {\n\tlog "FATAL: $*"\n\texit 1\n}\n'
+            f"run_as() {{\n{check}\n}}\n" + self.block + 'printf "%s" "$EDGE_CLIENT_IP_HEADER"\n'
+        )
         full = {"PATH": os.environ.get("PATH", ""), **(env or {})}
-        results = {shell: subprocess.run([shell, "-c", script], env=full, stdin=subprocess.DEVNULL,
-                                         capture_output=True, text=True, timeout=60) for shell in SHELLS}
+        results = {
+            shell: subprocess.run(
+                [shell, "-c", script], env=full, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60
+            )
+            for shell in SHELLS
+        }
         outcomes = {(p.returncode, p.stdout, p.stderr) for p in results.values()}
         self.assertEqual(len(outcomes), 1, results)
         return results[SHELLS[0]]
 
     def test_exports_pythons_answer_on_each_platform(self):
-        python = (f'"{sys.executable}" -I -c "import os, sys; sys.path.insert(0, sys.argv[1]); import auth_config; '
-                  f'print(auth_config.effective_edge_header(os.environ))" "{EXT}"')
-        cases = (({}, "X-Real-IP"), ({"RAILWAY_SERVICE_ID": "svc"}, "X-Real-IP"),
-                 ({"RENDER": "true", "RENDER_SERVICE_ID": "srv"}, "CF-Connecting-IP"),
-                 ({"FLY_APP_NAME": "app", "FLY_MACHINE_ID": "m"}, "Fly-Client-IP"),
-                 ({"EDGE_CLIENT_IP_HEADER": "CF-Connecting-IP"}, "CF-Connecting-IP"))
+        python = (
+            f'"{sys.executable}" -I -c "import os, sys; sys.path.insert(0, sys.argv[1]); import auth_config; '
+            f'print(auth_config.effective_edge_header(os.environ))" "{EXT}"'
+        )
+        cases = (
+            ({}, "X-Real-IP"),
+            ({"RAILWAY_SERVICE_ID": "svc"}, "X-Real-IP"),
+            ({"RENDER": "true", "RENDER_SERVICE_ID": "srv"}, "CF-Connecting-IP"),
+            ({"FLY_APP_NAME": "app", "FLY_MACHINE_ID": "m"}, "Fly-Client-IP"),
+            ({"EDGE_CLIENT_IP_HEADER": "CF-Connecting-IP"}, "CF-Connecting-IP"),
+        )
         for env, header in cases:
             with self.subTest(env=env):
                 proc = self.run_block(python, env)
                 self.assertEqual((proc.returncode, proc.stdout, proc.stderr), (0, header, ""))
 
     def test_anything_but_the_fixed_names_stops_the_start(self):
-        for printed in ("", "x-real-ip", "X-Forwarded-For", "True-Client-IP", "X-Real-IP }", "{$HOME}",
-                        "X-Real-IP\nadmin localhost:2019", "X-Real-IP CF-Connecting-IP"):
+        for printed in (
+            "",
+            "x-real-ip",
+            "X-Forwarded-For",
+            "True-Client-IP",
+            "X-Real-IP }",
+            "{$HOME}",
+            "X-Real-IP\nadmin localhost:2019",
+            "X-Real-IP CF-Connecting-IP",
+        ):
             with self.subTest(printed=printed):
                 proc = self.run_block(f"printf '%s\\n' '{printed}'")
                 self.assertEqual((proc.returncode, proc.stdout), (1, ""))
-                self.assertEqual(proc.stderr, "entrypoint: FATAL: the configuration check named no known client-IP "
-                                              "header; refusing to start Caddy with it.\n")
+                self.assertEqual(
+                    proc.stderr,
+                    "entrypoint: FATAL: the configuration check named no known client-IP "
+                    "header; refusing to start Caddy with it.\n",
+                )
 
     def test_a_failed_check_stops_before_the_export(self):
         proc = self.run_block("echo 'launch: config error: x' >&2; return 1")
@@ -991,9 +1204,19 @@ class DeployTemplates(unittest.TestCase):
 
     def test_render(self):
         code = self.code("render.yaml")
-        for needed in ("runtime: image", "healthCheckPath: /healthz", "numInstances: 1", 'autoDeployTrigger: "off"',
-                       "mountPath: /data", "- key: OWNER_SECRET", "generateValue: true", "- key: REPORT_TZ",
-                       "sync: false", "- key: PORT", 'value: "8080"'):
+        for needed in (
+            "runtime: image",
+            "healthCheckPath: /healthz",
+            "numInstances: 1",
+            'autoDeployTrigger: "off"',
+            "mountPath: /data",
+            "- key: OWNER_SECRET",
+            "generateValue: true",
+            "- key: REPORT_TZ",
+            "sync: false",
+            "- key: PORT",
+            'value: "8080"',
+        ):
             with self.subTest(needed=needed):
                 self.assertIn(needed, code)
         for absent in ("PUBLIC_URL", "previews", "readyz", "autoDeploy:"):
@@ -1002,8 +1225,15 @@ class DeployTemplates(unittest.TestCase):
 
     def test_fly(self):
         code = self.code("fly.toml")
-        for needed in ("internal_port = 8080", "force_https = true", 'auto_stop_machines = "off"',
-                       "min_machines_running = 1", 'path = "/healthz"', 'destination = "/data"', 'PORT = "8080"'):
+        for needed in (
+            "internal_port = 8080",
+            "force_https = true",
+            'auto_stop_machines = "off"',
+            "min_machines_running = 1",
+            'path = "/healthz"',
+            'destination = "/data"',
+            'PORT = "8080"',
+        ):
             with self.subTest(needed=needed):
                 self.assertIn(needed, code)
         for absent in ("PUBLIC_URL", "OWNER_SECRET", "app =", "readyz"):
@@ -1020,9 +1250,16 @@ class DeployTemplates(unittest.TestCase):
 
     def test_coolify(self):
         code = self.code("deploy/coolify/compose.yaml")
-        for needed in ("PUBLIC_URL: ${SERVICE_URL_APP_8080}", "OWNER_SECRET: ${SERVICE_PASSWORD_64_OWNERSECRET}",
-                       "REPORT_TZ: ${REPORT_TZ:?}", 'PORT: "8080"', "EDGE_CLIENT_IP_HEADER: X-Real-IP",
-                       "- coach-data:/data", "- no-new-privileges:true", "cap_drop: [ALL]"):
+        for needed in (
+            "PUBLIC_URL: ${SERVICE_URL_APP_8080}",
+            "OWNER_SECRET: ${SERVICE_PASSWORD_64_OWNERSECRET}",
+            "REPORT_TZ: ${REPORT_TZ:?}",
+            'PORT: "8080"',
+            "EDGE_CLIENT_IP_HEADER: X-Real-IP",
+            "- coach-data:/data",
+            "- no-new-privileges:true",
+            "cap_drop: [ALL]",
+        ):
             with self.subTest(needed=needed):
                 self.assertIn(needed, code)
         # The same capabilities and health check as compose.yaml's app.
@@ -1051,24 +1288,42 @@ class EntrypointUsers(unittest.TestCase):
             script = shell_function(self.text, "run_as") + 'run_as app python /opt/x.py --flag\necho "not replaced"\n'
             for shell in SHELLS:
                 with self.subTest(shell=shell):
-                    proc = subprocess.run([shell, "-c", script], env={"PATH": tmp + os.pathsep + "/usr/bin:/bin"},
-                                          stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30)
+                    proc = subprocess.run(
+                        [shell, "-c", script],
+                        env={"PATH": tmp + os.pathsep + "/usr/bin:/bin"},
+                        stdin=subprocess.DEVNULL,
+                        capture_output=True,
+                        text=True,
+                        timeout=30,
+                    )
                     self.assertEqual(proc.returncode, 0, proc.stderr)
-                    self.assertEqual(proc.stdout.splitlines(), [
-                        "HOME=/home/app", "--reuid=app", "--regid=app", "--init-groups", "--no-new-privs", "--",
-                        "python", "/opt/x.py", "--flag"])
+                    self.assertEqual(
+                        proc.stdout.splitlines(),
+                        [
+                            "HOME=/home/app",
+                            "--reuid=app",
+                            "--regid=app",
+                            "--init-groups",
+                            "--no-new-privs",
+                            "--",
+                            "python",
+                            "/opt/x.py",
+                            "--flag",
+                        ],
+                    )
 
     def test_every_program_runs_unprivileged(self):
         # own_data's helper is the one program that runs as root (it gives app the /data volume).
         root = [line for line in self.code if "/opt/garmin-ext/own_data.py" in line]
         self.assertEqual(root, ["python -I /opt/garmin-ext/own_data.py </dev/null ||"])
         runs = [line for line in self.code if "/opt/garmin-ext/" in line and line not in root]
-        self.assertEqual(len(runs), 4, runs)   # --check-config, worker, enqueue, the server
+        self.assertEqual(len(runs), 4, runs)  # --check-config, worker, enqueue, the server
         for line in runs:
             self.assertRegex(line, r"^(edge_header=\$\()?\(?run_as app python /opt/garmin-ext/\w+\.py\b", line)
         (caddy,) = [line for line in self.code if "caddy run" in line]
-        self.assertIn(" HOME=/home/caddy setpriv --reuid=caddy --regid=caddy --init-groups --no-new-privs -- "
-                      "caddy run ", caddy)
+        self.assertIn(
+            " HOME=/home/caddy setpriv --reuid=caddy --regid=caddy --init-groups --no-new-privs -- caddy run ", caddy
+        )
         self.assertTrue(caddy.startswith("exec env -u "), caddy)
 
     def test_data_is_given_to_app_before_the_check_and_before_each_start(self):
@@ -1087,30 +1342,47 @@ class EntrypointUsers(unittest.TestCase):
             with open(stub, "w", encoding="utf-8") as f:
                 f.write('#!/bin/sh\necho "ran $*"\nexit 1\n')
             os.chmod(stub, 0o755)
-            script = ('set -eu\nlog() { echo "entrypoint: $*" >&2; }\n' + shell_function(self.text, "own_data")
-                      + "own_data\necho done\n")
-            proc = subprocess.run(["sh", "-c", script], env={"PATH": tmp + os.pathsep + "/usr/bin:/bin"},
-                                  stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30)
+            script = (
+                'set -eu\nlog() { echo "entrypoint: $*" >&2; }\n'
+                + shell_function(self.text, "own_data")
+                + "own_data\necho done\n"
+            )
+            proc = subprocess.run(
+                ["sh", "-c", script],
+                env={"PATH": tmp + os.pathsep + "/usr/bin:/bin"},
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
         self.assertEqual((proc.returncode, proc.stdout), (0, "ran -I /opt/garmin-ext/own_data.py\ndone\n"))
         self.assertIn("WARNING: could not give /data to the user app", proc.stderr)
 
     def test_the_token_folder_is_made_by_app_and_never_through_a_link(self):
-        start = self.text.index('# As app, never as root')
-        block = self.text[start:self.text.index("has_tokens ||", start)]
+        start = self.text.index("# As app, never as root")
+        block = self.text[start : self.text.index("has_tokens ||", start)]
         self.assertIn('(run_as app mkdir -p -- "$GARMINTOKENS" </dev/null)', block)
         self.assertIn('(run_as app chmod -- 700 "$GARMINTOKENS" </dev/null)', block)
         with tempfile.TemporaryDirectory() as tmp:
             link = os.path.join(tmp, "tokens")
             os.symlink(tmp, link)
-            script = ('set -eu\nlog() { echo "entrypoint: $*" >&2; }\ndie() { log "FATAL: $*"; exit 1; }\n'
-                      'run_as() { shift; exec "$@"; }\nGARMINTOKENS="%s"\n' % link + block + "echo done\n")
-            proc = subprocess.run(["sh", "-c", script], stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                                  timeout=30)
+            script = (
+                'set -eu\nlog() { echo "entrypoint: $*" >&2; }\ndie() { log "FATAL: $*"; exit 1; }\n'
+                'run_as() { shift; exec "$@"; }\nGARMINTOKENS="%s"\n' % link + block + "echo done\n"
+            )
+            proc = subprocess.run(
+                ["sh", "-c", script], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30
+            )
             self.assertEqual(proc.returncode, 1, proc.stderr)
             self.assertIn("is a symbolic link", proc.stderr)
             real = os.path.join(tmp, "real", "tokens")
-            proc = subprocess.run(["sh", "-c", script.replace(link, real)], stdin=subprocess.DEVNULL,
-                                  capture_output=True, text=True, timeout=30)
+            proc = subprocess.run(
+                ["sh", "-c", script.replace(link, real)],
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
             self.assertEqual((proc.returncode, proc.stdout), (0, "done\n"), proc.stderr)
             self.assertEqual(os.stat(real).st_mode & 0o777, 0o700)
 
@@ -1121,7 +1393,7 @@ class EntrypointBackoff(unittest.TestCase):
 
     def setUp(self):
         text = read(os.path.join(ROOT, "entrypoint.sh"))
-        self.block = text[text.index("HEALTHY_RUN=300"):text.index("# $$ is this script's PID")]
+        self.block = text[text.index("HEALTHY_RUN=300") : text.index("# $$ is this script's PID")]
         self.assertIn("after_exit() {", self.block)
 
     def run_exits(self, exits):
@@ -1129,20 +1401,25 @@ class EntrypointBackoff(unittest.TestCase):
         calls = "".join('if after_exit %d %d; then echo "$delay $quick"; else echo stop; fi\n' % e for e in exits)
         out = {}
         for shell in SHELLS:
-            proc = subprocess.run([shell, "-c", "set -eu\n" + self.block + calls], stdin=subprocess.DEVNULL,
-                                  capture_output=True, text=True, timeout=30)
+            proc = subprocess.run(
+                [shell, "-c", "set -eu\n" + self.block + calls],
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
             self.assertEqual(proc.returncode, 0, proc.stderr)
             out[shell] = proc.stdout.splitlines()
         self.assertEqual(len(set(map(tuple, out.values()))), 1, out)
         return out[SHELLS[0]]
 
     def test_quick_exits_double_the_wait_up_to_60_s_then_stop(self):
-        self.assertEqual(self.run_exits([(1, 5)] * 8),
-                         ["2 1", "4 2", "8 3", "16 4", "32 5", "60 6", "60 7", "stop"])
+        self.assertEqual(self.run_exits([(1, 5)] * 8), ["2 1", "4 2", "8 3", "16 4", "32 5", "60 6", "60 7", "stop"])
 
     def test_a_healthy_run_resets(self):
-        self.assertEqual(self.run_exits([(1, 5), (1, 5), (1, 5), (1, 300), (1, 5)]),
-                         ["2 1", "4 2", "8 3", "2 0", "2 1"])
+        self.assertEqual(
+            self.run_exits([(1, 5), (1, 5), (1, 5), (1, 300), (1, 5)]), ["2 1", "4 2", "8 3", "2 0", "2 1"]
+        )
 
     def test_sigterm_restarts_at_once_and_counts_nothing(self):
         self.assertEqual(self.run_exits([(1, 5), (143, 5), (1, 5), (143, 900)]), ["2 1", "1 1", "4 2", "1 0"])
@@ -1172,20 +1449,26 @@ class ImageLicenses(unittest.TestCase):
 
     def test_the_dockerfile_copies_the_three_files(self):
         text = read(os.path.join(ROOT, "Dockerfile"))
-        for line in ("COPY licenses/caddy/LICENSE /usr/share/licenses/caddy/LICENSE",
-                     "COPY LICENSE /usr/share/licenses/coach-mcp-for-garmin/LICENSE",
-                     "COPY NOTICE /usr/share/licenses/coach-mcp-for-garmin/NOTICE"):
+        for line in (
+            "COPY licenses/caddy/LICENSE /usr/share/licenses/caddy/LICENSE",
+            "COPY LICENSE /usr/share/licenses/coach-mcp-for-garmin/LICENSE",
+            "COPY NOTICE /usr/share/licenses/coach-mcp-for-garmin/NOTICE",
+        ):
             with self.subTest(line=line):
                 self.assertRegex(text, r"(?m)^" + re.escape(line) + r"$")
         # the caddy license goes in after the binary it belongs to
-        self.assertLess(text.index("COPY --from=caddy /usr/bin/caddy /usr/bin/caddy"),
-                        text.index("COPY licenses/caddy/LICENSE "))
+        self.assertLess(
+            text.index("COPY --from=caddy /usr/bin/caddy /usr/bin/caddy"), text.index("COPY licenses/caddy/LICENSE ")
+        )
 
     def test_the_vendored_caddy_license_is_the_one_of_the_pinned_tag(self):
         tag = self.caddy_tag()
-        self.assertIn(tag, CADDY_LICENSE_BLOBS,
-                      f"the Dockerfile pins caddy {tag}: check caddyserver/caddy's LICENSE at v{tag}, re-vendor "
-                      "licenses/caddy/LICENSE if it changed, and add the tag and its blob id to CADDY_LICENSE_BLOBS")
+        self.assertIn(
+            tag,
+            CADDY_LICENSE_BLOBS,
+            f"the Dockerfile pins caddy {tag}: check caddyserver/caddy's LICENSE at v{tag}, re-vendor "
+            "licenses/caddy/LICENSE if it changed, and add the tag and its blob id to CADDY_LICENSE_BLOBS",
+        )
         with open(CADDY_LICENSE, "rb") as f:
             data = f.read()
         blob = hashlib.sha1(b"blob %d\0" % len(data) + data, usedforsecurity=False).hexdigest()
@@ -1210,8 +1493,10 @@ class DockerfileFeatures(unittest.TestCase):
         text = read(os.path.join(ROOT, "Dockerfile"))
         self.assertIn("ARG HISTORY=0", text)
         self.assertIn("RUN pip install --require-hashes --no-deps -r /tmp/requirements-telemetry.txt", text)
-        self.assertIn('if [ "$HISTORY" = 1 ]; then pip install --require-hashes --no-deps -r '
-                      '/tmp/requirements-history.txt; fi', text)
+        self.assertIn(
+            'if [ "$HISTORY" = 1 ]; then pip install --require-hashes --no-deps -r /tmp/requirements-history.txt; fi',
+            text,
+        )
         self.assertLess(text.index("ARG HISTORY=0"), text.index('if [ "$HISTORY" = 1 ]'))
         for name in ("requirements-telemetry.txt", "requirements-history.txt"):
             with self.subTest(name=name):
@@ -1223,11 +1508,12 @@ class DockerfileFeatures(unittest.TestCase):
         runs = [" ".join(line.split()) for line in joined.splitlines() if line.startswith("RUN ")]
         (gone,) = [i for i, run in enumerate(runs) if "pip uninstall --yes pip" in run]
         # `python -m pip`: ci-checks.py install-full replays only the steps that start with `pip`.
-        self.assertTrue(runs[gone].startswith("RUN python -m pip uninstall --yes pip setuptools wheel && rm -rf "),
-                        runs[gone])
+        self.assertTrue(
+            runs[gone].startswith("RUN python -m pip uninstall --yes pip setuptools wheel && rm -rf "), runs[gone]
+        )
         self.assertIn("/ensurepip", runs[gone])
         self.assertIn("if python -c 'import pip' 2>/dev/null; then", runs[gone])
-        self.assertFalse([run for run in runs[gone + 1:] if re.search(r"\bpip (install|uninstall)\b", run)])
+        self.assertFalse([run for run in runs[gone + 1 :] if re.search(r"\bpip (install|uninstall)\b", run)])
         self.assertTrue([run for run in runs[:gone] if "requirements-telemetry.txt" in run])
         smoke = read(os.path.join(ROOT, "scripts", "ci-smoke.sh"))
         self.assertNotIn("-m pip", smoke)
@@ -1242,17 +1528,24 @@ class DockerfileFeatures(unittest.TestCase):
         # The build backends by hash first; both source builds (upstream, fitparse) without build isolation, so
         # pip fetches no unhashed backend; the backends leave again before the offline re-check.
         self.assertIn("COPY config/requirements-build.txt /tmp/requirements-build.txt", text)
-        # First of all, the build stops unless GARMIN_MCP_SHA256 is 64 hex characters: empty, it would turn
-        # pip's hash check of the upstream archive off (scripts/ci-checks.py SHA256_GUARD has the exact form).
+        # First of all, the build stops unless GARMIN_MCP_SHA256 is 64 hex characters: empty, it would leave
+        # `#sha256=` in the URL (scripts/ci-checks.py SHA256_GUARD has the exact form). --require-hashes on the
+        # upstream install makes pip refuse that too.
         self.assertTrue(steps.pop(0).startswith('if [ "${#GARMIN_MCP_SHA256}" -ne 64 ] || '), run)
         self.assertEqual(steps[0], "pip install --require-hashes --no-deps -r /tmp/requirements-build.txt")
-        self.assertTrue(steps[1].startswith("pip install --no-deps --no-build-isolation \"garmin-mcp @ "), steps[1])
-        self.assertEqual(steps[2:6], [
-            "pip install --require-hashes --no-deps --no-build-isolation -r /tmp/requirements-core.txt",
-            "pip install --require-hashes --no-deps -r /tmp/garmin-key-client.txt",
-            "pip uninstall --yes -r /tmp/requirements-build.txt",
-            "export PIP_NO_INDEX=1"])
-        self.assertTrue(steps[6].startswith("pip install -c /tmp/constraints.txt "), steps[6])
+        self.assertTrue(
+            steps[1].startswith('pip install --require-hashes --no-deps --no-build-isolation "garmin-mcp @ '), steps[1]
+        )
+        self.assertEqual(
+            steps[2:6],
+            [
+                "pip install --require-hashes --no-deps --no-build-isolation -r /tmp/requirements-core.txt",
+                "pip install --require-hashes --no-deps -r /tmp/garmin-key-client.txt",
+                "pip uninstall --yes -r /tmp/requirements-build.txt",
+                "export PIP_NO_INDEX=1",
+            ],
+        )
+        self.assertTrue(steps[6].startswith("pip install -c /tmp/constraints.txt --require-hashes "), steps[6])
         self.assertEqual(len(steps), 7)
 
     def test_core_lock_matches_constraints(self):
@@ -1269,8 +1562,9 @@ class DockerfileFeatures(unittest.TestCase):
                 continue
             words = line.split()
             name, version = words[0].split("==")
-            self.assertTrue(words[1:] and all(re.fullmatch(r"--hash=sha256:[0-9a-f]{64}", w) for w in words[1:]),
-                            words[0])
+            self.assertTrue(
+                words[1:] and all(re.fullmatch(r"--hash=sha256:[0-9a-f]{64}", w) for w in words[1:]), words[0]
+            )
             locked[name] = version
         self.assertEqual(len(locked), 41)
         for name, version in locked.items():
@@ -1288,9 +1582,12 @@ class DockerfileFeatures(unittest.TestCase):
         runs = [" ".join(line.split()) for line in text.replace("\\\n", " ").splitlines() if line.startswith("RUN ")]
         apt = [run for run in runs if "apt-get" in run or "dpkg" in run]
         self.assertEqual(apt, runs[:1], apt)  # one apt step, before every pip step
-        found = re.fullmatch(r"RUN apt-get update && apt-get install --yes --no-install-recommends "
-                             r"libssl3t64=(\S+) openssl=(\S+) openssl-provider-legacy=(\S+) "
-                             r"&& rm -rf /var/lib/apt/lists/\*", apt[0])
+        found = re.fullmatch(
+            r"RUN apt-get update && apt-get install --yes --no-install-recommends "
+            r"libssl3t64=(\S+) openssl=(\S+) openssl-provider-legacy=(\S+) "
+            r"&& rm -rf /var/lib/apt/lists/\*",
+            apt[0],
+        )
         self.assertIsNotNone(found, apt[0])
         self.assertEqual(len(set(found.groups())), 1, found.groups())
         self.assertLess(text.index("\nFROM python:"), text.index("\nRUN apt-get update"))
@@ -1306,9 +1603,12 @@ class DockerfileFeatures(unittest.TestCase):
 
     def test_users_and_the_data_folder(self):
         text = read(os.path.join(ROOT, "Dockerfile"))
-        for needle in ("useradd --system --uid 10001 --gid app", "useradd --system --uid 10002 --gid caddy",
-                       "install -d -o app -g app -m 0700 /data",
-                       "setpriv --reuid=app --regid=app --init-groups --no-new-privs -- true"):
+        for needle in (
+            "useradd --system --uid 10001 --gid app",
+            "useradd --system --uid 10002 --gid caddy",
+            "install -d -o app -g app -m 0700 /data",
+            "setpriv --reuid=app --regid=app --init-groups --no-new-privs -- true",
+        ):
             with self.subTest(needle=needle):
                 self.assertIn(needle, text)
         # The container itself starts as root: entrypoint.sh drops to app and caddy per program.
@@ -1380,9 +1680,9 @@ def section(text, heading):
     match = re.search(r"(?m)^%s[ \t]*$" % re.escape(heading), text)
     if match is None:
         return None
-    rest = text[match.end():]
+    rest = text[match.end() :]
     end = re.search(r"(?m)^#{1,%d} " % level, rest)
-    return rest[:end.start()] if end else rest
+    return rest[: end.start()] if end else rest
 
 
 # The link and anchor checker: GitHub's rules, standard library only.
@@ -1395,10 +1695,14 @@ REF_DEF = re.compile(r"(?m)^ {0,3}\[[^\]\n]+\]:\s*(<[^>\n]*>|\S+)")
 HEADING = re.compile(r"(?m)^ {0,3}(#{1,6})[ \t]+(.*?)[ \t]*#*[ \t]*$")
 SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
 # The README's CI status badge and its link: GitHub serves them only by absolute URL.
-CI_BADGE = re.compile(r"^https://github\.com/[^/]+/coach-mcp-for-garmin/actions/workflows/[a-z0-9_-]+\.yml(/badge\.svg)?$")
+CI_BADGE = re.compile(
+    r"^https://github\.com/[^/]+/coach-mcp-for-garmin/actions/workflows/[a-z0-9_-]+\.yml(/badge\.svg)?$"
+)
 # The OpenSSF Scorecard badge and its viewer page (scorecard.yml publishes the results they show).
-SCORECARD_BADGE = re.compile(r"^https://(api\.scorecard\.dev/projects/github\.com/[^/]+/coach-mcp-for-garmin/badge"
-                             r"|scorecard\.dev/viewer/\?uri=github\.com/[^/]+/coach-mcp-for-garmin)$")
+SCORECARD_BADGE = re.compile(
+    r"^https://(api\.scorecard\.dev/projects/github\.com/[^/]+/coach-mcp-for-garmin/badge"
+    r"|scorecard\.dev/viewer/\?uri=github\.com/[^/]+/coach-mcp-for-garmin)$"
+)
 
 
 def strip_code(text):
@@ -1444,8 +1748,11 @@ def link_problems(paths, root=ROOT):
             if SCHEME.match(target):
                 if not target.lower().startswith(("https://", "mailto:")):
                     problems.append("%s: link is not https: %s" % (name, target))
-                elif ("coach-mcp-for-garmin" in target.lower() and not CI_BADGE.search(target)
-                      and not SCORECARD_BADGE.search(target)):
+                elif (
+                    "coach-mcp-for-garmin" in target.lower()
+                    and not CI_BADGE.search(target)
+                    and not SCORECARD_BADGE.search(target)
+                ):
                     problems.append("%s: absolute link to this repository (use a relative link): %s" % (name, target))
                 continue
             part, _, anchor = target.partition("#")
@@ -1470,8 +1777,11 @@ class Docs(unittest.TestCase):
     """Texts pinned in the docs, read from the pages they live on."""
 
     def test_maintenance_says_a_new_owner_secret_leaves_the_static_bearer_alone(self):
-        rotation = [p for p in paragraphs(read(doc("maintenance")))
-                    if "--rotate-secret" in p and "`MCP_BEARER_TOKEN` is not affected" in flat(p)]
+        rotation = [
+            p
+            for p in paragraphs(read(doc("maintenance")))
+            if "--rotate-secret" in p and "`MCP_BEARER_TOKEN` is not affected" in flat(p)
+        ]
         self.assertTrue(rotation, "no paragraph on --rotate-secret says MCP_BEARER_TOKEN is not affected")
 
     def test_usage_text_never_puts_a_secret_on_a_command_line(self):
@@ -1482,13 +1792,19 @@ class Docs(unittest.TestCase):
             with self.subTest(script=name):
                 self.assertNotRegex(text, r"\b(OWNER_SECRET|MCP_BEARER_TOKEN)=\S")
                 self.assertIn("read -rs MCP_BEARER_TOKEN && export MCP_BEARER_TOKEN", text)
-        self.assertIn("asks for OWNER_SECRET at a prompt that does not echo",
-                      flat(read(os.path.join(ROOT, "scripts", "test-signin.py"))))
+        self.assertIn(
+            "asks for OWNER_SECRET at a prompt that does not echo",
+            flat(read(os.path.join(ROOT, "scripts", "test-signin.py"))),
+        )
         text = read(doc("deploy-railway"))
         settings = [p for p in paragraphs(text) if p.startswith("Sign-in settings")]
         self.assertEqual(len(settings), 1, "docs/deploy-railway.md: want exactly one 'Sign-in settings' paragraph")
-        for needed in ("`OWNER_SECRET` and `MCP_BEARER_TOKEN`", "--rotate-secret", "--rotate-token",
-                       "never as `NAME=value`"):
+        for needed in (
+            "`OWNER_SECRET` and `MCP_BEARER_TOKEN`",
+            "--rotate-secret",
+            "--rotate-token",
+            "never as `NAME=value`",
+        ):
             with self.subTest(needed=needed):
                 self.assertIn(needed, flat(settings[0]))
         self.assertIn("""read -rs VALUE && printf '%s' "$VALUE" | railway variable set NAME --stdin""", text)
@@ -1542,13 +1858,17 @@ class Docs(unittest.TestCase):
         text = read(EXT_README)
         joined = flat(text)
         at = joined.lower().find("error executing tool")
-        self.assertEqual(at, -1, "ext/README.md presents the SDK's error text: " + joined[max(at - 80, 0):at + 80])
-        self.assertTrue(re.search(r"(?m)^## Tool errors and text from Garmin$", text),
-                        "ext/README.md has no section 'Tool errors and text from Garmin'")
+        self.assertEqual(at, -1, "ext/README.md presents the SDK's error text: " + joined[max(at - 80, 0) : at + 80])
+        self.assertTrue(
+            re.search(r"(?m)^## Tool errors and text from Garmin$", text),
+            "ext/README.md has no section 'Tool errors and text from Garmin'",
+        )
         for module in ("text_hygiene.py", "tool_errors.py", "server_instructions.py"):
             with self.subTest(module=module):
-                self.assertTrue(re.search(r"(?m)^\| `%s` \|" % re.escape(module), text),
-                                "ext/README.md: the file table has no row for " + module)
+                self.assertTrue(
+                    re.search(r"(?m)^\| `%s` \|" % re.escape(module), text),
+                    "ext/README.md: the file table has no row for " + module,
+                )
 
 
 class DocLinks(unittest.TestCase):
@@ -1573,18 +1893,26 @@ class DocLinks(unittest.TestCase):
                 f.write("# B\n\n## Get `get_daily_status` fields\n\n## Dup\n\n## Dup\n")
             page = os.path.join(tmp, "a.md")
             with open(page, "w", encoding="utf-8") as f:
-                f.write("[ok](docs/b.md#get-get_daily_status-fields) [ok](docs/b.md#dup-1) [ok](#a)\n"
-                        "`[code](missing.md)`\n\n```\n[fence](missing.md)\n```\n<!-- [c](missing.md) -->\n\n"
-                        "# A\n\n[x](missing.md) [x](docs/b.md#nope) [x](docs/b.md#dup-2) [x](/abs.md)\n"
-                        "[x](http://example.com) [x](https://github.com/someone/coach-mcp-for-garmin)\n"
-                        "[ok](https://scorecard.dev/viewer/?uri=github.com/someone/coach-mcp-for-garmin)\n"
-                        "![ok](https://api.scorecard.dev/projects/github.com/someone/coach-mcp-for-garmin/badge)\n"
-                        "[x](../../outside.md)\n")
+                f.write(
+                    "[ok](docs/b.md#get-get_daily_status-fields) [ok](docs/b.md#dup-1) [ok](#a)\n"
+                    "`[code](missing.md)`\n\n```\n[fence](missing.md)\n```\n<!-- [c](missing.md) -->\n\n"
+                    "# A\n\n[x](missing.md) [x](docs/b.md#nope) [x](docs/b.md#dup-2) [x](/abs.md)\n"
+                    "[x](http://example.com) [x](https://github.com/someone/coach-mcp-for-garmin)\n"
+                    "[ok](https://scorecard.dev/viewer/?uri=github.com/someone/coach-mcp-for-garmin)\n"
+                    "![ok](https://api.scorecard.dev/projects/github.com/someone/coach-mcp-for-garmin/badge)\n"
+                    "[x](../../outside.md)\n"
+                )
             problems = link_problems([page], root=tmp)
         self.assertEqual(len(problems), 7, "\n".join(problems))
-        for word in ("broken link: missing.md", "no heading for anchor: docs/b.md#nope",
-                     "no heading for anchor: docs/b.md#dup-2", "root-absolute", "not https",
-                     "absolute link to this repository", "leaves the repository"):
+        for word in (
+            "broken link: missing.md",
+            "no heading for anchor: docs/b.md#nope",
+            "no heading for anchor: docs/b.md#dup-2",
+            "root-absolute",
+            "not https",
+            "absolute link to this repository",
+            "leaves the repository",
+        ):
             with self.subTest(word=word):
                 self.assertTrue(any(word in p for p in problems), word)
 
@@ -1612,8 +1940,12 @@ class DocIndex(unittest.TestCase):
                     self.assertIn("Not yet tested", text)
                     self.assertTrue(any("%s.md" % page in read(doc(other)) for other in DOC_PAGES), page)
         targets = {t.partition("#")[0] for t in link_targets(read(README))}
-        for needed in ["docs/%s.md" % page for page in DOC_PAGES] + ["ext/README.md", "SECURITY.md",
-                                                                     "CHANGELOG.md", "LICENSE"]:
+        for needed in ["docs/%s.md" % page for page in DOC_PAGES] + [
+            "ext/README.md",
+            "SECURITY.md",
+            "CHANGELOG.md",
+            "LICENSE",
+        ]:
             with self.subTest(link=needed):
                 self.assertIn(needed, targets)
 
@@ -1641,28 +1973,63 @@ class DocIndex(unittest.TestCase):
 
 # T-PIN: the must-keep texts and the file each lives in (whitespace collapsed, case kept).
 PINS = {
-    README: ("Not affiliated with or endorsed by Garmin", "`GARMIN_AUTH` is required and has no default",
-             "Sign in now", "Register automatically", "with no trailing slash",
-             "On the Free plan you can add one custom connector", "only an Owner can add a custom connector",
-             "Not medical advice.", "What leaves your server.", "The server itself calls only Garmin",
-             "best-effort basis, with no SLA"),
-    doc("connect-claude"): ("Sign in now", "Register automatically", "no trailing slash",
-                            "Organization settings → Connectors", "claude mcp logout garmin"),
+    README: (
+        "Not affiliated with or endorsed by Garmin",
+        "`GARMIN_AUTH` is required and has no default",
+        "Sign in now",
+        "Register automatically",
+        "with no trailing slash",
+        "On the Free plan you can add one custom connector",
+        "only an Owner can add a custom connector",
+        "Not medical advice.",
+        "What leaves your server.",
+        "The server itself calls only Garmin",
+        "best-effort basis, with no SLA",
+    ),
+    doc("connect-claude"): (
+        "Sign in now",
+        "Register automatically",
+        "no trailing slash",
+        "Organization settings → Connectors",
+        "claude mcp logout garmin",
+    ),
     doc("deploy-railway"): ("Never add a variable named `GARMIN_MCP_REF`",),
     # DEPLOY N8: the Docker guide's commands and warnings.
-    doc("deploy-docker"): ("docker compose exec app garmin-mcp-auth --token-path /data/tokens", "http://app:8080",
-                           "docker compose down --volumes --rmi all", "Bot Fight Mode", "--loglevel debug",
-                           "PUBLIC_URL"),
-    doc("maintenance"): ("Moving from the token-in-URL version",
-                         "`GARMIN_AUTH` is required (`full` or `key`, no default)"),
-    doc("how-it-works"): ("X-Forwarded", "replaces most links and HTML tags with `[link]` and `[html]`",
-                          "sends no analytics or telemetry", "`/data/garmin-key/token.json`"),
-    doc("daily-status"): ('The calibration recipe then ends with "calibration failed: no thresholds": '
-                          "fix the Garmin login and run it again.",),
+    doc("deploy-docker"): (
+        "docker compose exec app garmin-mcp-auth --token-path /data/tokens",
+        "http://app:8080",
+        "docker compose down --volumes --rmi all",
+        "Bot Fight Mode",
+        "--loglevel debug",
+        "PUBLIC_URL",
+    ),
+    doc("maintenance"): (
+        "Moving from the token-in-URL version",
+        "`GARMIN_AUTH` is required (`full` or `key`, no default)",
+    ),
+    doc("how-it-works"): (
+        "X-Forwarded",
+        "replaces most links and HTML tags with `[link]` and `[html]`",
+        "sends no analytics or telemetry",
+        "`/data/garmin-key/token.json`",
+    ),
+    doc("daily-status"): (
+        'The calibration recipe then ends with "calibration failed: no thresholds": '
+        "fix the Garmin login and run it again.",
+    ),
     doc("tools"): ("Refresh tools list** the same way",),
     doc("troubleshooting"): ("tool error: tool=<name> group=<group>: <original error>",),
-    doc("updates"): ("Semantic Versioning", "`RULES_VERSION`", "`get_daily_status`", "`get_weekly_status`",
-                     "`GARMIN_AUTH`", "MAJOR", "MINOR", "PATCH", "best-effort basis"),
+    doc("updates"): (
+        "Semantic Versioning",
+        "`RULES_VERSION`",
+        "`get_daily_status`",
+        "`get_weekly_status`",
+        "`GARMIN_AUTH`",
+        "MAJOR",
+        "MINOR",
+        "PATCH",
+        "best-effort basis",
+    ),
     SECURITY_MD: ("Report a vulnerability", "not in a public issue", "Never include real tokens", "Out of scope"),
     CHANGELOG: ("`GARMIN_AUTH` is required (`full` or `key`, no default)",),
 }
@@ -1757,11 +2124,12 @@ class DocsMatchConfig(unittest.TestCase):
     """The docs agree with the files they describe."""
 
     def test_rules_headings_carry_rules_version(self):
-        for module, page, title, const in (("daily_status.py", "daily-status", "Daily status rules", "RULES_VERSION"),
-                                           ("weekly_status.py", "weekly-status", "Weekly status rules", "RULES_VERSION"),
-                                           ("plan_engine.py", "training-plan", "Plan rules", "RULES_VERSION"),
-                                           ("plan_review.py", "training-plan", "Plan review rules",
-                                            "REVIEW_RULES_VERSION")):
+        for module, page, title, const in (
+            ("daily_status.py", "daily-status", "Daily status rules", "RULES_VERSION"),
+            ("weekly_status.py", "weekly-status", "Weekly status rules", "RULES_VERSION"),
+            ("plan_engine.py", "training-plan", "Plan rules", "RULES_VERSION"),
+            ("plan_review.py", "training-plan", "Plan review rules", "REVIEW_RULES_VERSION"),
+        ):
             match = re.search(r"(?m)^%s = (\d+)$" % const, read(os.path.join(EXT, module)))
             with self.subTest(page=page):
                 self.assertIsNotNone(match, module + " has no RULES_VERSION line")
@@ -1807,16 +2175,27 @@ class DocsMatchConfig(unittest.TestCase):
         # page, so the section never tells anyone to set GARMIN_PERSONAL_API_KEY, SETUP_PAGE or a sign-in bypass.
         names = set(re.findall(r"`([A-Z][A-Z0-9_]+)`", text))
         self.assertLessEqual({"OWNER_SECRET", "GARMIN_AUTH", "REPORT_TZ"}, names)
-        self.assertFalse(names & {"GARMIN_PERSONAL_API_KEY", "SETUP_PAGE", "MCP_BEARER_TOKEN", "EDGE_CLIENT_IP_HEADER",
-                                  "PLAN_WRITES"}, names)
+        self.assertFalse(
+            names
+            & {"GARMIN_PERSONAL_API_KEY", "SETUP_PAGE", "MCP_BEARER_TOKEN", "EDGE_CLIENT_IP_HEADER", "PLAN_WRITES"},
+            names,
+        )
 
     def test_no_railway_template_named_before_the_docs_have_it(self):
         # Until docs/deploy-railway.md has the template section, deploy.sh is the only Railway path:
         # no setup text or startup error may send a user to a template.
         if section(read(doc("deploy-railway")), "## Deploy with the Railway template") is not None:
             return
-        for path in (ENV_EXAMPLE, DEPLOY, os.path.join(EXT, "auth_config.py"), os.path.join(ROOT, "entrypoint.sh"),
-                     README, doc("deploy-railway"), doc("deploy-docker"), doc("troubleshooting")):
+        for path in (
+            ENV_EXAMPLE,
+            DEPLOY,
+            os.path.join(EXT, "auth_config.py"),
+            os.path.join(ROOT, "entrypoint.sh"),
+            README,
+            doc("deploy-railway"),
+            doc("deploy-docker"),
+            doc("troubleshooting"),
+        ):
             with self.subTest(file=rel(path)):
                 self.assertNotRegex(read(path), r"(?i)\btemplate\b")
 
@@ -1843,19 +2222,29 @@ class DocPaths(unittest.TestCase):
             if path == CHANGELOG:
                 # A released section names the paths of its release (the tests were in ext/ until 1.2.4).
                 released = re.search(r"(?m)^## \[\d", text)
-                text = text[:released.start()] if released else text
+                text = text[: released.start()] if released else text
             for match in PATH_RE.finditer(text):
                 name = match.group(1).rstrip(".")
-                if text[match.end():match.end() + 1] in ("*", "<") or name.endswith(".local.md"):
+                if text[match.end() : match.end() + 1] in ("*", "<") or name.endswith(".local.md"):
                     continue  # a glob or a placeholder
-                if re.search(r"(?<![\w.])v\d+\.\d+\.\d+:$", text[max(0, match.start() - 24):match.start()]):
+                if re.search(r"(?<![\w.])v\d+\.\d+\.\d+:$", text[max(0, match.start() - 24) : match.start()]):
                     continue  # `vX.Y.Z:path` (git show): the file of an old release, not of this tree
                 with self.subTest(file=rel(path), path=name):
                     self.assertTrue(os.path.exists(os.path.join(ROOT, name)))
 
     def test_code_cites_docs_pages_not_readme_steps(self):
-        files = [os.path.join(ROOT, name) for name in ("Caddyfile", "Dockerfile", "entrypoint.sh", ".env.example",
-                                                       "compose.yaml", "railway.json", "railway.toml")]
+        files = [
+            os.path.join(ROOT, name)
+            for name in (
+                "Caddyfile",
+                "Dockerfile",
+                "entrypoint.sh",
+                ".env.example",
+                "compose.yaml",
+                "railway.json",
+                "railway.toml",
+            )
+        ]
         files += glob.glob(os.path.join(ROOT, "scripts", "*.sh")) + glob.glob(os.path.join(ROOT, "scripts", "*.py"))
         files += [p for p in glob.glob(os.path.join(EXT, "*.py")) if not os.path.basename(p).startswith("test_")]
         files += glob.glob(os.path.join(ROOT, "config", "*"))
@@ -1872,10 +2261,13 @@ CHANGELOG_TYPES = ("Added", "Changed", "Deprecated", "Removed", "Fixed", "Securi
 
 def code_version():
     """VERSION of ext/version.py, read with ast (never imported), as a tuple of three ints."""
-    found = [node.value for node in ast.parse(read(VERSION_PY)).body
-             if isinstance(node, ast.Assign) and [getattr(t, "id", None) for t in node.targets] == ["VERSION"]]
+    found = [
+        node.value
+        for node in ast.parse(read(VERSION_PY)).body
+        if isinstance(node, ast.Assign) and [getattr(t, "id", None) for t in node.targets] == ["VERSION"]
+    ]
     if len(found) != 1 or not isinstance(found[0], ast.Constant) or not isinstance(found[0].value, str):
-        raise AssertionError("ext/version.py: want exactly one VERSION = \"X.Y.Z\"")
+        raise AssertionError('ext/version.py: want exactly one VERSION = "X.Y.Z"')
     if not re.match(r"^\d+\.\d+\.\d+$", found[0].value):
         raise AssertionError("ext/version.py: VERSION is not X.Y.Z")
     return tuple(int(x) for x in found[0].value.split("."))
@@ -1926,7 +2318,7 @@ def version_problems(text, version):
     dated yet) [Unreleased] says what is new."""
     dated = re.findall(r"(?m)^## \[(\d+)\.(\d+)\.(\d+)\] - \d{4}-\d{2}-\d{2}$", text)
     newest = tuple(int(x) for x in dated[0]) if dated else None
-    unreleased = (section(text, "## [Unreleased]") or "")
+    unreleased = section(text, "## [Unreleased]") or ""
     if newest and version < newest:
         return ["ext/version.py is older than the newest CHANGELOG release"]
     if (newest is None or version > newest) and not re.search(r"(?m)^- ", unreleased):
@@ -1955,16 +2347,21 @@ class ChangelogFile(unittest.TestCase):
 
     def test_the_checks_catch_bad_headings(self):
         good = read(CHANGELOG)
-        for bad in (good.replace("## [Unreleased]", "## Unreleased", 1),
-                    good.replace("### Added", "### New", 1),
-                    good + "\n## [1.0.0] - 2026-02-30\n",
-                    good + "\n## [0.9.0] - 2026-11-01\n\n## [0.9.1] - 2026-10-01\n",
-                    good + "\n[1.0.0]: https://example.com\n",
-                    good.replace("## [Unreleased]\n", "## [Unreleased]\n\n### Fixed\n\n- a\n\n### Fixed\n\n- b\n", 1)):
+        for bad in (
+            good.replace("## [Unreleased]", "## Unreleased", 1),
+            good.replace("### Added", "### New", 1),
+            good + "\n## [1.0.0] - 2026-02-30\n",
+            good + "\n## [0.9.0] - 2026-11-01\n\n## [0.9.1] - 2026-10-01\n",
+            good + "\n[1.0.0]: https://example.com\n",
+            good.replace("## [Unreleased]\n", "## [Unreleased]\n\n### Fixed\n\n- a\n\n### Fixed\n\n- b\n", 1),
+        ):
             with self.subTest(bad=bad[-60:]):
                 self.assertTrue(changelog_problems(bad))
-        self.assertTrue(version_problems(good.replace("## [Unreleased]\n", "## [Unreleased]\n\n## [9.0.0] - 2026-12-31\n", 1),
-                                         (1, 0, 0)))
+        self.assertTrue(
+            version_problems(
+                good.replace("## [Unreleased]\n", "## [Unreleased]\n\n## [9.0.0] - 2026-12-31\n", 1), (1, 0, 0)
+            )
+        )
         self.assertTrue(version_problems("## [Unreleased]\n\n## [0.9.0] - 2026-11-01\n", (1, 0, 0)))
 
 
@@ -2049,6 +2446,7 @@ def ignore_lines(path):
 
 def dockerignore_hides(patterns, path):
     """Whether .dockerignore patterns leave `path` (or a folder above it) out of the build context."""
+
     def regex(pattern):
         out, i = "", 0
         while i < len(pattern):
@@ -2080,9 +2478,16 @@ class IgnoreFiles(unittest.TestCase):
 
     def test_dockerignore(self):
         lines = ignore_lines(DOCKERIGNORE)
-        for needed in ("compose.yaml", "compose.caddy.yaml", "compose.history.yaml", "config/edge.Caddyfile",
-                       "tunnel.env", "**/*.env",
-                       "**/*garmin_tokens.base64*", "**/garmin-key/"):
+        for needed in (
+            "compose.yaml",
+            "compose.caddy.yaml",
+            "compose.history.yaml",
+            "config/edge.Caddyfile",
+            "tunnel.env",
+            "**/*.env",
+            "**/*garmin_tokens.base64*",
+            "**/garmin-key/",
+        ):
             with self.subTest(needed=needed):
                 self.assertIn(needed, lines)
         self.assertTrue(dockerignore_hides(lines, "compose.yaml"))
@@ -2095,8 +2500,15 @@ class IgnoreFiles(unittest.TestCase):
         for hidden in ROOT_TOOL_FILES:
             with self.subTest(hidden=hidden):
                 self.assertTrue(dockerignore_hides(lines, hidden))
-        for shipped in ("config/requirements-core.txt", "config/enabled-tools.txt", "Caddyfile", "entrypoint.sh",
-                        "LICENSE", "NOTICE", "licenses/caddy/LICENSE"):
+        for shipped in (
+            "config/requirements-core.txt",
+            "config/enabled-tools.txt",
+            "Caddyfile",
+            "entrypoint.sh",
+            "LICENSE",
+            "NOTICE",
+            "licenses/caddy/LICENSE",
+        ):
             with self.subTest(shipped=shipped):
                 self.assertFalse(dockerignore_hides(lines, shipped))
         for shipped in ("ext/key_mode.py", "ext/version.py", "ext/history_sql/001_history_store.sql"):
@@ -2104,7 +2516,13 @@ class IgnoreFiles(unittest.TestCase):
                 self.assertFalse(dockerignore_hides(lines, shipped))
         # ext/ is copied whole: its tests and their fixtures stay out of the build context. (A made-up fixture
         # name: naming a real golden here would make the changed-tests picker choose only this test for it.)
-        for hidden in ("ext/tests/test_launch.py", "ext/tests/fixtures/plan/example.json", "ext/README.md"):
+        # The fuzz harness (ext/tests/fuzz/) is test code too.
+        for hidden in (
+            "ext/tests/test_launch.py",
+            "ext/tests/fixtures/plan/example.json",
+            "ext/tests/fuzz/fuzz_atheris.py",
+            "ext/README.md",
+        ):
             with self.subTest(hidden=hidden):
                 self.assertTrue(dockerignore_hides(lines, hidden))
         # Claude Code's folder: the agent worktrees are whole copies of the repository (about 1.5 GB on a
@@ -2117,8 +2535,14 @@ class IgnoreFiles(unittest.TestCase):
         # The model lab (datasets, bundles, reports, MLflow runs) stays out of the image and the Railway upload.
         for path in (DOCKERIGNORE, RAILWAYIGNORE):
             lines = ignore_lines(path)
-            for hidden in ("lab/evaluate.py", "lab/data/test.jsonl", "lab/dist/bundle.zip",
-                           "lab/reports/summary.md", "lab/cloud/mlruns/0/meta.yaml", "mlruns/0/meta.yaml"):
+            for hidden in (
+                "lab/evaluate.py",
+                "lab/data/test.jsonl",
+                "lab/dist/bundle.zip",
+                "lab/reports/summary.md",
+                "lab/cloud/mlruns/0/meta.yaml",
+                "mlruns/0/meta.yaml",
+            ):
                 with self.subTest(file=os.path.basename(path), hidden=hidden):
                     self.assertTrue(dockerignore_hides(lines, hidden))
             for shipped in ("ext/launch.py", "config/enabled-tools.txt"):
@@ -2129,12 +2553,19 @@ class IgnoreFiles(unittest.TestCase):
         for name in sorted(os.listdir(ext_dir)):
             if name.endswith(".py") and not name.startswith("test_"):
                 with self.subTest(module=name):
-                    self.assertIsNone(re.search(r"^\s*(?:from|import)\s+lab\b", read(os.path.join(ext_dir, name)), re.M))
+                    self.assertIsNone(
+                        re.search(r"^\s*(?:from|import)\s+lab\b", read(os.path.join(ext_dir, name)), re.M)
+                    )
 
     def test_gitignore(self):
         lines = ignore_lines(GITIGNORE)
-        for needed in ("tunnel.env", "*garmin_tokens.base64*", "garmin-key/", ".claude/settings.local.json",
-                       ".claude/worktrees/"):
+        for needed in (
+            "tunnel.env",
+            "*garmin_tokens.base64*",
+            "garmin-key/",
+            ".claude/settings.local.json",
+            ".claude/worktrees/",
+        ):
             with self.subTest(needed=needed):
                 self.assertIn(needed, lines)
         # Not the whole folder: a shared .claude/settings.json or .claude/agents/ stays committable.
@@ -2182,9 +2613,17 @@ class IgnoreFiles(unittest.TestCase):
         settings = json.loads(text)
         self.assertEqual(settings["env"], {"TZ": "UTC"})
         deny = settings["permissions"]["deny"]
-        for needed in ("Read(./.env)", "Read(./**/*.env)", "Read(./tunnel.env)", "Read(./tokens/**)",
-                       "Read(./backups/**)", "Read(./garmin-key/**)", "Read(./**/*.token)", "Read(./**/*.secret)",
-                       "Read(./**/garmin_tokens*)"):
+        for needed in (
+            "Read(./.env)",
+            "Read(./**/*.env)",
+            "Read(./tunnel.env)",
+            "Read(./tokens/**)",
+            "Read(./backups/**)",
+            "Read(./garmin-key/**)",
+            "Read(./**/*.token)",
+            "Read(./**/*.secret)",
+            "Read(./**/garmin_tokens*)",
+        ):
             with self.subTest(needed=needed):
                 self.assertIn(needed, deny)
         for rule in deny:
@@ -2199,24 +2638,52 @@ class IgnoreFiles(unittest.TestCase):
         no system or user config): the local files are ignored, the shared ones are not."""
         with tempfile.TemporaryDirectory() as tmp:
             shutil.copy(GITIGNORE, os.path.join(tmp, ".gitignore"))
-            env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": tmp, "GIT_CONFIG_NOSYSTEM": "1",
-                   "GIT_CONFIG_GLOBAL": os.devnull}
+            env = {
+                "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+                "HOME": tmp,
+                "GIT_CONFIG_NOSYSTEM": "1",
+                "GIT_CONFIG_GLOBAL": os.devnull,
+            }
             subprocess.run(["git", "init", "-q", tmp], env=env, check=True, capture_output=True, timeout=60)
 
             def ignored(path):
-                proc = subprocess.run(["git", "-C", tmp, "-c", "core.excludesFile=" + os.devnull, "check-ignore",
-                                       "--no-index", "-q", path], env=env, capture_output=True, timeout=60)
+                proc = subprocess.run(
+                    [
+                        "git",
+                        "-C",
+                        tmp,
+                        "-c",
+                        "core.excludesFile=" + os.devnull,
+                        "check-ignore",
+                        "--no-index",
+                        "-q",
+                        path,
+                    ],
+                    env=env,
+                    capture_output=True,
+                    timeout=60,
+                )
                 self.assertIn(proc.returncode, (0, 1), proc.stderr)
                 return proc.returncode == 0
 
             # the caches local test and lint runs leave, at the root and under ext/ (where the tests run)
-            caches = (".hypothesis/unicode_data/x", "ext/.hypothesis/examples/x", ".mypy_cache/3.10/x.json",
-                      ".ruff_cache/0.1/x", ".coverage", "ext/.coverage")
+            caches = (
+                ".hypothesis/unicode_data/x",
+                "ext/.hypothesis/examples/x",
+                ".mypy_cache/3.10/x.json",
+                ".ruff_cache/0.1/x",
+                ".coverage",
+                "ext/.coverage",
+            )
             for path in CLAUDE_LOCAL + ("CLAUDE.local.md",) + caches:
                 with self.subTest(ignored=path):
                     self.assertTrue(ignored(path))
-            for path in (".claude/settings.json", ".claude/agents/reviewer.md", ".claude/commands/x.md",
-                         "pyproject.toml"):
+            for path in (
+                ".claude/settings.json",
+                ".claude/agents/reviewer.md",
+                ".claude/commands/x.md",
+                "pyproject.toml",
+            ):
                 with self.subTest(kept=path):
                     self.assertFalse(ignored(path))
 

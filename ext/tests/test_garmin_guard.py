@@ -51,7 +51,7 @@ class SharedFake(gg.MemoryState):
         super().__init__(clock)
         self.broken = False
         self.calls = []
-        self.forces = []   # heartbeat_live's force, call by call
+        self.forces = []  # heartbeat_live's force, call by call
 
     def _check(self, name):
         self.calls.append(name)
@@ -185,7 +185,7 @@ class Cooldown(unittest.TestCase):
         self.guard.after_outcome("worker", "rate_limited")
         self.clock.tick(15 * 60)
         self.guard.after_outcome("worker", "login")
-        self.guard.after_outcome("tool", None)       # the login works again; the rate limit's 6 h stay
+        self.guard.after_outcome("tool", None)  # the login works again; the rate limit's 6 h stay
         with self.assertRaises(gg.GuardBlocked) as cm:
             self.guard.before_call("worker")
         self.assertEqual(cm.exception.group, "rate_limited")
@@ -258,7 +258,7 @@ class SharedAcrossProcesses(unittest.TestCase):
         start = self.clock.now
         self.clock.tick(30)
         self.worker.after_outcome("worker", "login")
-        self.clock.tick(gg.SHARED_READ_EVERY)      # the app rereads the shared state
+        self.clock.tick(gg.SHARED_READ_EVERY)  # the app rereads the shared state
         with self.assertRaises(gg.GuardBlocked) as cm:
             self.app.before_call("tool")
         self.assertEqual((cm.exception.group, cm.exception.until), ("rate_limited", start + 15 * 60))
@@ -270,7 +270,7 @@ class SharedAcrossProcesses(unittest.TestCase):
         with self.assertRaises(gg.GuardBlocked) as cm:
             self.app.before_call("tool")
         self.assertEqual((cm.exception.group, cm.exception.until), ("rate_limited", self.clock.now + 15 * 60))
-        self.app.after_outcome("tool", None)       # a live success ends the login pause, not the rate limit
+        self.app.after_outcome("tool", None)  # a live success ends the login pause, not the rate limit
         with self.assertRaises(gg.GuardBlocked) as cm:
             self.worker.before_call("worker")
         self.assertEqual(cm.exception.group, "rate_limited")
@@ -295,13 +295,13 @@ class SharedAcrossProcesses(unittest.TestCase):
         """The heartbeat is rewritten while a live call runs and at its end, so a worker in another
         process takes no token during a long live call or in the LIVE_QUIET seconds after it."""
         self.app.live_call_started()
-        self.clock.tick(90)                   # a long live call: the start heartbeat alone is too old now
+        self.clock.tick(90)  # a long live call: the start heartbeat alone is too old now
         self.assertTrue(self.app.refresh_live())
         with self.assertRaises(gg.GuardBlocked) as cm:
             self.worker.before_call("worker")
         self.assertEqual(cm.exception.group, gg.LIVE_BUSY)
         self.clock.tick(30)
-        self.app.live_call_finished()         # written at the end too
+        self.app.live_call_finished()  # written at the end too
         self.assertFalse(self.app.refresh_live(), "nothing runs: no heartbeat")
         self.clock.tick(gg.LIVE_QUIET - 1)
         with self.assertRaises(gg.GuardBlocked):
@@ -360,7 +360,7 @@ class SharedAcrossProcesses(unittest.TestCase):
             self.worker.before_call("worker")
         self.assertEqual((cm.exception.group, cm.exception.until), (gg.DAILY_CAP, at(12, day=25)))
         self.clock.now = at(12, day=25)
-        self.worker.before_call("worker")       # a new local day
+        self.worker.before_call("worker")  # a new local day
 
     def test_a_state_with_take_token_only_still_works(self):
         class Old:
@@ -465,8 +465,10 @@ class QuietWindow(unittest.TestCase):
         self.assertEqual((start.day, start.hour), (29, 12))
 
     def test_an_unknown_zone_is_utc(self):
-        guard = gg.GarminGuard(zone="Mars/Olympus", clock=Clock(datetime.datetime(
-            2026, 11, 24, 13, tzinfo=datetime.timezone.utc).timestamp()))
+        guard = gg.GarminGuard(
+            zone="Mars/Olympus",
+            clock=Clock(datetime.datetime(2026, 11, 24, 13, tzinfo=datetime.timezone.utc).timestamp()),
+        )
         guard.before_call("worker")
 
 
@@ -572,7 +574,7 @@ class AtomicTokenDump(unittest.TestCase):
         self.assertTrue(gg.install_atomic_token_dump())
         self.assertTrue(gg.install_atomic_token_dump())  # twice: no double wrap
         folder = os.path.join(self.dir, "tokens")
-        self.Client("one").dump(folder)   # a missing folder is created, as garminconnect does
+        self.Client("one").dump(folder)  # a missing folder is created, as garminconnect does
         target = os.path.join(folder, "garmin_tokens.json")
         with open(target, encoding="utf-8") as handle:
             self.assertEqual(json.load(handle), {"di_token": "one"})
@@ -597,8 +599,9 @@ class AtomicTokenDump(unittest.TestCase):
             with self.assertLogs("garmin_ext.guard", "WARNING") as logs, self.assertRaises(OSError):
                 self.Client("new").dump(self.dir)
         # garminconnect swallows the error after a refresh: this line is the only trace of a token never saved.
-        self.assertEqual([r.getMessage() for r in logs.records],
-                         ["call guard: the Garmin token file was not written (OSError)"])
+        self.assertEqual(
+            [r.getMessage() for r in logs.records], ["call guard: the Garmin token file was not written (OSError)"]
+        )
         with open(target, encoding="utf-8") as handle:
             self.assertEqual(json.load(handle), {"di_token": "old"})
         self.assertEqual(os.listdir(self.dir), ["garmin_tokens.json"])
@@ -650,7 +653,7 @@ class AtomicTokenDump(unittest.TestCase):
         os.mkdir(real)
         client = LockedClient("locked")
         client.dump(real)
-        with client._token_lock:        # the library's refresh calls dump() while it holds the lock
+        with client._token_lock:  # the library's refresh calls dump() while it holds the lock
             client.dump(real)
         self.assertFalse(client._token_lock._is_owned())
         self.assertEqual(seen, [real, real])
@@ -659,9 +662,10 @@ class AtomicTokenDump(unittest.TestCase):
         os.unlink(os.path.join(real, "garmin_tokens.json"))
         with self.assertLogs("garmin_ext.guard", "WARNING") as logs, self.assertRaises(ValueError):
             client.dump(link)
-        self.assertEqual(os.listdir(real), [])      # nothing written through the link
-        self.assertEqual([r.getMessage() for r in logs.records],
-                         ["call guard: the Garmin token file was not written (ValueError)"])
+        self.assertEqual(os.listdir(real), [])  # nothing written through the link
+        self.assertEqual(
+            [r.getMessage() for r in logs.records], ["call guard: the Garmin token file was not written (ValueError)"]
+        )
 
     def test_a_library_without_the_check_or_the_lock_still_works(self):
         """garminconnect 0.3.2: no token_file_path and no _token_lock."""
@@ -686,8 +690,13 @@ class NoRetries(unittest.TestCase):
 
     def setUp(self):
         saved = sys.modules.get("garminconnect")
-        self.addCleanup(lambda: sys.modules.pop("garminconnect", None) if saved is None
-                        else sys.modules.__setitem__("garminconnect", saved))
+        self.addCleanup(
+            lambda: (
+                sys.modules.pop("garminconnect", None)
+                if saved is None
+                else sys.modules.__setitem__("garminconnect", saved)
+            )
+        )
 
         class Garmin:
             def __init__(self, email=None, password=None, is_cn=False, retry_attempts=3):
@@ -703,21 +712,22 @@ class NoRetries(unittest.TestCase):
         import inspect
 
         before = self.Garmin()
-        self.assertEqual(before.retry_attempts, 3)      # the library's default
+        self.assertEqual(before.retry_attempts, 3)  # the library's default
         self.assertTrue(gg.install_no_retries())
         wrapped = self.Garmin.__init__
-        self.assertTrue(gg.install_no_retries())        # twice: one wrapper
+        self.assertTrue(gg.install_no_retries())  # twice: one wrapper
         self.assertIs(self.Garmin.__init__, wrapped)
         self.assertEqual(self.Garmin().retry_attempts, 0)
-        self.assertEqual(self.Garmin("a@example.com", retry_attempts=5).retry_attempts, 0)   # whatever is asked
-        self.assertEqual(self.Garmin(is_cn=True).is_cn, True)                                # arguments pass
-        self.assertEqual(before.retry_attempts, 3)      # a client built before is not touched
+        self.assertEqual(self.Garmin("a@example.com", retry_attempts=5).retry_attempts, 0)  # whatever is asked
+        self.assertEqual(self.Garmin(is_cn=True).is_cn, True)  # arguments pass
+        self.assertEqual(before.retry_attempts, 3)  # a client built before is not touched
         # The constructor keeps its name, text and signature for whoever inspects it.
         self.assertEqual(wrapped.__doc__, "Create a new class instance.")
         self.assertIn("retry_attempts", inspect.signature(self.Garmin).parameters)
 
     def test_a_library_whose_constructor_has_no_such_argument(self):
         """garminconnect 0.3.2: nothing reads the attribute; setting it changes nothing."""
+
         class Old:
             def __init__(self, email=None):
                 self.email = email
@@ -729,7 +739,7 @@ class NoRetries(unittest.TestCase):
     def test_without_garminconnect(self):
         sys.modules["garminconnect"] = None  # import fails
         self.assertFalse(gg.install_no_retries())
-        sys.modules["garminconnect"] = types.ModuleType("garminconnect")    # no Garmin class
+        sys.modules["garminconnect"] = types.ModuleType("garminconnect")  # no Garmin class
         self.assertFalse(gg.install_no_retries())
 
 
@@ -746,10 +756,16 @@ class OneRequest(unittest.TestCase):
     after a 401 and the three tries of a profile load (the real library: test_garmin_library.py)."""
 
     def setUp(self):
-        saved = {name: sys.modules.get(name) for name in ("garminconnect", "garminconnect.client",
-                                                          "garminconnect.api", "garminconnect.api.base")}
-        self.addCleanup(lambda: [sys.modules.pop(name, None) if module is None
-                                 else sys.modules.__setitem__(name, module) for name, module in saved.items()])
+        saved = {
+            name: sys.modules.get(name)
+            for name in ("garminconnect", "garminconnect.client", "garminconnect.api", "garminconnect.api.base")
+        }
+        self.addCleanup(
+            lambda: [
+                sys.modules.pop(name, None) if module is None else sys.modules.__setitem__(name, module)
+                for name, module in saved.items()
+            ]
+        )
         self.addCleanup(lambda warned=dict(gg._NAME_WARNED): gg._NAME_WARNED.update(warned))
         gg._NAME_WARNED["done"] = False
         test = self
@@ -771,7 +787,9 @@ class OneRequest(unittest.TestCase):
                 answer = self._api_session.request(method, "https://x/" + path, headers={"Authorization": self.token})
                 if answer.status_code == 401:
                     self.refresh()
-                    answer = self._api_session.request(method, "https://x/" + path, headers={"Authorization": self.token})
+                    answer = self._api_session.request(
+                        method, "https://x/" + path, headers={"Authorization": self.token}
+                    )
                 if answer.status_code >= 400:
                     raise ConnectionError(f"API Error {answer.status_code}")
                 return answer
@@ -809,12 +827,19 @@ class OneRequest(unittest.TestCase):
                         return
                 raise ValueError("Invalid user settings found")
 
-        package, client, api = (types.ModuleType(name) for name in ("garminconnect", "garminconnect.client",
-                                                                    "garminconnect.api"))
+        package, client, api = (
+            types.ModuleType(name) for name in ("garminconnect", "garminconnect.client", "garminconnect.api")
+        )
         package.Garmin, package.client, package.api = Garmin, client, api
         client.Client, api.base = Client, base
-        sys.modules.update({"garminconnect": package, "garminconnect.client": client, "garminconnect.api": api,
-                            "garminconnect.api.base": base})
+        sys.modules.update(
+            {
+                "garminconnect": package,
+                "garminconnect.client": client,
+                "garminconnect.api": api,
+                "garminconnect.api.base": base,
+            }
+        )
         self.Garmin, self.Client, self.base = Garmin, Client, base
 
     def test_the_library_alone_sends_a_rejected_token_twice_and_asks_for_the_profile_three_times(self):
@@ -832,7 +857,7 @@ class OneRequest(unittest.TestCase):
     def test_a_rejected_token_goes_out_once_and_a_new_one_once_more(self):
         self.assertTrue(gg.install_no_retries())
         wrapped = self.Client._run_request
-        self.assertTrue(gg.install_no_retries())        # twice: one wrapper
+        self.assertTrue(gg.install_no_retries())  # twice: one wrapper
         self.assertIs(self.Client._run_request, wrapped)
         garmin = self.Garmin()
         self.script[:] = [Answer(401), Answer(200, {"late": True})]
@@ -915,8 +940,9 @@ class FreshPoolAfterIdle(unittest.TestCase):
         saved_clock, saved_use = gg._pool_clock, dict(gg._POOL_USE)
         gg._pool_clock = lambda: self.now[0]
         gg._POOL_USE.clear()
-        self.addCleanup(lambda: (setattr(gg, "_pool_clock", saved_clock), gg._POOL_USE.clear(),
-                                 gg._POOL_USE.update(saved_use)))
+        self.addCleanup(
+            lambda: (setattr(gg, "_pool_clock", saved_clock), gg._POOL_USE.clear(), gg._POOL_USE.update(saved_use))
+        )
         test = self
         self.closed = 0
 

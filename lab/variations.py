@@ -34,15 +34,15 @@ DISTANCES = ("5k", "10k", "half", "marathon")
 CUSTOM_KM = (8.0, 12.0, 15.0, 25.0, 30.0)
 # (rest days, run days); a weekday in neither is free: a session may move there
 WEEK_PATTERNS: Tuple[Tuple[Tuple[int, ...], Tuple[int, ...]], ...] = (
-    ((0, 4), (1, 2, 3, 5, 6)),     # the default: no free day
-    ((0, 4), (1, 3, 5, 6)),        # Wednesday free
-    ((0, 4), (1, 2, 3, 6)),        # Saturday free
-    ((0,), (1, 2, 3, 5, 6)),       # Friday free
-    ((0,), (1, 3, 4, 6)),          # Wednesday and Saturday free
-    ((4,), (0, 1, 3, 5, 6)),       # Wednesday free, rest Friday
-    ((0, 2, 4, 5), (1, 3, 6)),     # three run days (G2)
-    ((0, 3), (1, 2, 4, 6)),        # Saturday free, rest Monday and Thursday
-    ((0, 4, 5), (1, 2, 3, 6)),     # rest Monday, Friday, Saturday
+    ((0, 4), (1, 2, 3, 5, 6)),  # the default: no free day
+    ((0, 4), (1, 3, 5, 6)),  # Wednesday free
+    ((0, 4), (1, 2, 3, 6)),  # Saturday free
+    ((0,), (1, 2, 3, 5, 6)),  # Friday free
+    ((0,), (1, 3, 4, 6)),  # Wednesday and Saturday free
+    ((4,), (0, 1, 3, 5, 6)),  # Wednesday free, rest Friday
+    ((0, 2, 4, 5), (1, 3, 6)),  # three run days (G2)
+    ((0, 3), (1, 2, 4, 6)),  # Saturday free, rest Monday and Thursday
+    ((0, 4, 5), (1, 2, 3, 6)),  # rest Monday, Friday, Saturday
 )
 B_KINDS = ("run", "tri_half", "tri_olympic", "tri_sprint")
 MIN_WEEKS, MAX_WEEKS = 4, 18
@@ -57,10 +57,15 @@ def shift_snapshot(snap: pe.Snapshot, days: int) -> pe.Snapshot:
     """The snapshot `days` later: every dated record moves with it."""
     if not days:
         return snap
-    mv = lambda xs: tuple(dataclasses.replace(x, date=_days(x.date, days)) for x in xs)   # noqa: E731
-    return dataclasses.replace(snap, today=_days(snap.today, days), fixed=mv(snap.fixed),
-                               activity_load=mv(snap.activity_load), garmin_load=mv(snap.garmin_load),
-                               swims=mv(snap.swims))
+    mv = lambda xs: tuple(dataclasses.replace(x, date=_days(x.date, days)) for x in xs)  # noqa: E731
+    return dataclasses.replace(
+        snap,
+        today=_days(snap.today, days),
+        fixed=mv(snap.fixed),
+        activity_load=mv(snap.activity_load),
+        garmin_load=mv(snap.garmin_load),
+        swims=mv(snap.swims),
+    )
 
 
 def scale_snapshot(snap: pe.Snapshot, f: float) -> pe.Snapshot:
@@ -68,13 +73,26 @@ def scale_snapshot(snap: pe.Snapshot, f: float) -> pe.Snapshot:
     acute:chronic ratio stay the same)."""
     if f == 1.0:
         return snap
-    acts = tuple(dataclasses.replace(a, seconds=pe.Seconds(round(a.seconds * f, 1)), load=round(a.load * f, 1),
-                                     meters=pe.Meters(round(a.meters * f))) for a in snap.activity_load)
-    garmin = tuple(dataclasses.replace(g, acute=round(g.acute * f, 1), chronic=round(g.chronic * f, 1))
-                   for g in snap.garmin_load)
+    acts = tuple(
+        dataclasses.replace(
+            a,
+            seconds=pe.Seconds(round(a.seconds * f, 1)),
+            load=round(a.load * f, 1),
+            meters=pe.Meters(round(a.meters * f)),
+        )
+        for a in snap.activity_load
+    )
+    garmin = tuple(
+        dataclasses.replace(g, acute=round(g.acute * f, 1), chronic=round(g.chronic * f, 1)) for g in snap.garmin_load
+    )
     longest = None if snap.longest_run_8w_m is None else pe.Meters(round(snap.longest_run_8w_m * f))
-    return dataclasses.replace(snap, week_m=tuple(pe.Meters(round(m * f)) for m in snap.week_m),
-                               longest_run_8w_m=longest, activity_load=acts, garmin_load=garmin)
+    return dataclasses.replace(
+        snap,
+        week_m=tuple(pe.Meters(round(m * f)) for m in snap.week_m),
+        longest_run_8w_m=longest,
+        activity_load=acts,
+        garmin_load=garmin,
+    )
 
 
 def case_from_spec(spec: Mapping[str, Any], goldens: Optional[Mapping[str, PlanCase]] = None) -> PlanCase:
@@ -83,11 +101,18 @@ def case_from_spec(spec: Mapping[str, Any], goldens: Optional[Mapping[str, PlanC
     snap = shift_snapshot(scale_snapshot(base.snap, float(spec["km_scale"])), int(spec["cal_shift_days"]))
     i = spec["inputs"]
     inputs = dataclasses.replace(
-        base.inputs, race_date=dt.date.fromisoformat(i["race_date"]), race_distance=i["race_distance"],
-        distance_m=i["distance_m"], goal_time_s=i["goal_time_s"],
+        base.inputs,
+        race_date=dt.date.fromisoformat(i["race_date"]),
+        race_distance=i["race_distance"],
+        distance_m=i["distance_m"],
+        goal_time_s=i["goal_time_s"],
         b_races=tuple(pe.BRace(dt.date.fromisoformat(d), k) for d, k in i["b_races"]),
-        rest_days=tuple(i["rest_days"]), run_days=tuple(i["run_days"]), long_run_day=int(i["long_run_day"]),
-        quality_per_week=int(i["quality_per_week"]), overrides=())
+        rest_days=tuple(i["rest_days"]),
+        run_days=tuple(i["run_days"]),
+        long_run_day=int(i["long_run_day"]),
+        quality_per_week=int(i["quality_per_week"]),
+        overrides=(),
+    )
     return PlanCase(spec["case_id"], inputs, snap, f"variant of {spec['base']}")
 
 
@@ -120,15 +145,26 @@ def sample_spec(rng: random.Random, base: PlanCase, case_id: str) -> Dict[str, A
         b_races = [(_days(b.date, cal).isoformat(), b.kind) for b in base.inputs.b_races]
     elif roll < 0.75:
         day = _days(race, -7 * rng.randint(4, 8))
-        day = _days(day, (rng.choice((5, 6)) - day.weekday()))   # a Saturday or Sunday that week
+        day = _days(day, (rng.choice((5, 6)) - day.weekday()))  # a Saturday or Sunday that week
         b_races = [(day.isoformat(), rng.choice(B_KINDS))]
     probe = dataclasses.replace(base.inputs, race_distance=dist, distance_m=dm)
-    return {"case_id": case_id, "base": base.case_id, "cal_shift_days": cal,
-            "km_scale": round(rng.uniform(0.7, 1.4), 2),
-            "inputs": {"race_date": race.isoformat(), "race_distance": dist, "distance_m": dm,
-                       "goal_time_s": _goal(rng, base.inputs, probe), "b_races": b_races,
-                       "rest_days": list(rest), "run_days": list(run), "long_run_day": long_day,
-                       "quality_per_week": quality}}
+    return {
+        "case_id": case_id,
+        "base": base.case_id,
+        "cal_shift_days": cal,
+        "km_scale": round(rng.uniform(0.7, 1.4), 2),
+        "inputs": {
+            "race_date": race.isoformat(),
+            "race_distance": dist,
+            "distance_m": dm,
+            "goal_time_s": _goal(rng, base.inputs, probe),
+            "b_races": b_races,
+            "rest_days": list(rest),
+            "run_days": list(run),
+            "long_run_day": long_day,
+            "quality_per_week": quality,
+        },
+    }
 
 
 def check(case: PlanCase) -> Optional[str]:
@@ -146,8 +182,9 @@ def check(case: PlanCase) -> Optional[str]:
     return None
 
 
-def generate(n: int, seed: int = 0, base_ids: Optional[Sequence[str]] = None,
-             stats: Optional[Dict[str, Any]] = None) -> Iterator[Tuple[Dict[str, Any], PlanCase]]:
+def generate(
+    n: int, seed: int = 0, base_ids: Optional[Sequence[str]] = None, stats: Optional[Dict[str, Any]] = None
+) -> Iterator[Tuple[Dict[str, Any], PlanCase]]:
     """Yield n accepted (spec, case) pairs, ids V0000, V0001, ... in order (fewer if 50 * n tries fail)."""
     goldens = pc.load_cases()
     bases = [goldens[b] for b in (base_ids or list(goldens))]
@@ -183,8 +220,22 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     stats: Dict[str, Any] = {}
     for spec, _case in generate(args.n, args.seed, stats=stats):
         i = spec["inputs"]
-        print(spec["case_id"], spec["base"], i["race_distance"], i["race_date"], "rest", i["rest_days"],
-              "run", i["run_days"], "long", i["long_run_day"], "x", spec["km_scale"], "B", i["b_races"])
+        print(
+            spec["case_id"],
+            spec["base"],
+            i["race_distance"],
+            i["race_date"],
+            "rest",
+            i["rest_days"],
+            "run",
+            i["run_days"],
+            "long",
+            i["long_run_day"],
+            "x",
+            spec["km_scale"],
+            "B",
+            i["b_races"],
+        )
     print(f"kept {stats['kept']} of {stats['tries']}: {stats['why']}", file=sys.stderr)
     return 0
 

@@ -47,16 +47,27 @@ LEAD_IN_DAYS = 28
 ACCOUNT_FP = "a1" * 32
 
 EPISODES: Dict[str, List[int]] = {
-    "hrv_drop_1": [12], "hrv_drop_2": [38], "hrv_drop_3": [64],
-    "after_drop_1": [13], "after_drop_2": [39], "after_drop_3": [65],
-    "sleep_debt_1": [25], "sleep_debt_2": [55],
-    "load_spike_1": [33], "load_spike_2": [46],
-    "bike_block_1": [20, 21, 22], "bike_block_2": [50, 51],
+    "hrv_drop_1": [12],
+    "hrv_drop_2": [38],
+    "hrv_drop_3": [64],
+    "after_drop_1": [13],
+    "after_drop_2": [39],
+    "after_drop_3": [65],
+    "sleep_debt_1": [25],
+    "sleep_debt_2": [55],
+    "load_spike_1": [33],
+    "load_spike_2": [46],
+    "bike_block_1": [20, 21, 22],
+    "bike_block_2": [50, 51],
     "swim_block": [61, 62],
-    "taper_1": [30], "taper_2": [70],
-    "rest_week_1": [5], "rest_week_2": [43], "rest_week_3": [74],
+    "taper_1": [30],
+    "taper_2": [70],
+    "rest_week_1": [5],
+    "rest_week_2": [43],
+    "rest_week_3": [74],
     "travel_gap": [58],
-    "high_stress_1": [16], "high_stress_2": [67],
+    "high_stress_1": [16],
+    "high_stress_2": [67],
 }
 SHORT_SLEEP_DAYS = (100, 260, 410)  # day offsets from week 0's Monday: single very short nights
 
@@ -92,11 +103,9 @@ def _week_plan(week: int, rng: random.Random) -> List[tuple]:
     factor = season * rng.uniform(0.9, 1.1)
     plan = list(PLAN)
     if ep.startswith("bike_block"):
-        plan = [(1, "bike", 90), (2, "bike", 120), (3, "run", 30), (4, "bike", 90), (5, "bike", 240),
-                (6, "bike", 180)]
+        plan = [(1, "bike", 90), (2, "bike", 120), (3, "run", 30), (4, "bike", 90), (5, "bike", 240), (6, "bike", 180)]
     elif ep == "swim_block":
-        plan = [(1, "swim", 90), (2, "swim", 75), (3, "run", 30), (4, "swim", 90), (5, "swim", 60),
-                (6, "swim", 90)]
+        plan = [(1, "swim", 90), (2, "swim", 75), (3, "run", 30), (4, "swim", 90), (5, "swim", 60), (6, "swim", 90)]
     elif ep.startswith("load_spike"):
         factor *= 1.8
     elif ep.startswith("taper"):
@@ -105,12 +114,19 @@ def _week_plan(week: int, rng: random.Random) -> List[tuple]:
         factor *= 0.4
     elif ep.startswith("rest_week"):
         plan = [(2, "run", 30), (5, "bike", 45)]
-    return [(wd, sport, max(10, int(round(minutes * factor * rng.uniform(0.85, 1.15))))) for wd, sport, minutes
-            in plan]
+    return [(wd, sport, max(10, int(round(minutes * factor * rng.uniform(0.85, 1.15))))) for wd, sport, minutes in plan]
 
 
-def _day_numbers(day_index: int, week: int, weekday: int, sessions: List[tuple], mode: str, hrv_hist: List[int],
-                 rhr_hist: List[int], rng: random.Random) -> Dict[str, Any]:
+def _day_numbers(
+    day_index: int,
+    week: int,
+    weekday: int,
+    sessions: List[tuple],
+    mode: str,
+    hrv_hist: List[int],
+    rhr_hist: List[int],
+    rng: random.Random,
+) -> Dict[str, Any]:
     ep = _episode_of(week) or ""
     hrv = rng.gauss(62, 4)
     rhr = rng.gauss(47, 1.5)
@@ -141,12 +157,21 @@ def _day_numbers(day_index: int, week: int, weekday: int, sessions: List[tuple],
     rhr_hist.append(rhr_i)
     n: Dict[str, Any] = {
         "mode": mode,
-        "sleep_seconds": int(round(max(3.0, sleep_h) * 3600)), "sleep_score": int(round(min(100, max(20, score)))),
-        "deep_min": int(rng.gauss(85, 10)), "rem_min": int(rng.gauss(95, 12)), "awake_min": int(abs(rng.gauss(20, 8))),
-        "hrv": hrv_i, "hrv_7d": int(round(sum(hrv_hist[-7:]) / len(hrv_hist[-7:]))), "hrv_status": status,
-        "hrv_low_upper": 50, "hrv_balanced_low": 54, "hrv_balanced_upper": 70,
-        "rhr": rhr_i, "rhr_7d": int(round(sum(rhr_hist[-7:]) / len(rhr_hist[-7:]))),
-        "stress_avg": int(round(max(5, stress))), "body_battery_high": int(round(min(100, rng.gauss(86, 5)))),
+        "sleep_seconds": int(round(max(3.0, sleep_h) * 3600)),
+        "sleep_score": int(round(min(100, max(20, score)))),
+        "deep_min": int(rng.gauss(85, 10)),
+        "rem_min": int(rng.gauss(95, 12)),
+        "awake_min": int(abs(rng.gauss(20, 8))),
+        "hrv": hrv_i,
+        "hrv_7d": int(round(sum(hrv_hist[-7:]) / len(hrv_hist[-7:]))),
+        "hrv_status": status,
+        "hrv_low_upper": 50,
+        "hrv_balanced_low": 54,
+        "hrv_balanced_upper": 70,
+        "rhr": rhr_i,
+        "rhr_7d": int(round(sum(rhr_hist[-7:]) / len(rhr_hist[-7:]))),
+        "stress_avg": int(round(max(5, stress))),
+        "body_battery_high": int(round(min(100, rng.gauss(86, 5)))),
         "body_battery_low": int(round(max(5, rng.gauss(24, 5)))),
         "missing": [],
     }
@@ -185,8 +210,7 @@ def build(seed: int = SEED, store: Any = None) -> Athlete:
         if _episode_of(week) == "travel_gap" and day.weekday() in (1, 2, 3, 4):
             days[day] = _empty_day(mode)
         else:
-            days[day] = _day_numbers((day - week0).days, week, day.weekday(), sessions, mode, hrv_hist, rhr_hist,
-                                     rng)
+            days[day] = _day_numbers((day - week0).days, week, day.weekday(), sessions, mode, hrv_hist, rhr_hist, rng)
         day += dt.timedelta(days=1)
     for d, n in days.items():
         store.upsert_day(ACCOUNT_FP, d, n, True)
@@ -203,17 +227,27 @@ def build(seed: int = SEED, store: Any = None) -> Athlete:
             ratio = round(acute / chronic, 2) if chronic else None
             spike = (_episode_of(w) or "").startswith("load_spike")
             status = "HIGH" if spike or (ratio and ratio > 1.5) else ("LOW" if ratio and ratio < 0.8 else "OPTIMAL")
-            load = {"load_acute": acute, "load_chronic": chronic, "acwr": ratio, "acwr_status": status,
-                    "load_optimal_min": round(chronic * 0.8, 1), "load_optimal_max": round(chronic * 1.4, 1),
-                    "vo2max_run": 54.0, "vo2max_bike": 52.0, "training_status": "PRODUCTIVE",
-                    "training_balance": "BALANCED"}
-        numbers = hx.week_numbers(start, days, mode=mode, load=load,
-                                  chronic_week_ago=prev_chronic if mode == "full" else None)
+            load = {
+                "load_acute": acute,
+                "load_chronic": chronic,
+                "acwr": ratio,
+                "acwr_status": status,
+                "load_optimal_min": round(chronic * 0.8, 1),
+                "load_optimal_max": round(chronic * 1.4, 1),
+                "vo2max_run": 54.0,
+                "vo2max_bike": 52.0,
+                "training_status": "PRODUCTIVE",
+                "training_balance": "BALANCED",
+            }
+        numbers = hx.week_numbers(
+            start, days, mode=mode, load=load, chronic_week_ago=prev_chronic if mode == "full" else None
+        )
         store.upsert_week(ACCOUNT_FP, start, numbers, True)
     store.meta_set(hs.META_ACCOUNT, ACCOUNT_FP)
     store.meta_set(hs.META_BACKFILL_FLOOR, first_day.isoformat())
-    episodes = {name: [(week0 + dt.timedelta(days=7 * w)).isoformat() for w in weeks]
-                for name, weeks in EPISODES.items()}
+    episodes = {
+        name: [(week0 + dt.timedelta(days=7 * w)).isoformat() for w in weeks] for name, weeks in EPISODES.items()
+    }
     shorts = [(week0 + dt.timedelta(days=i)).isoformat() for i in SHORT_SLEEP_DAYS]
     return Athlete(store, ACCOUNT_FP, TODAY, week0, episodes, shorts)
 
@@ -228,8 +262,16 @@ def documents(athlete: Athlete, kinds: tuple = ("week", "day")) -> List[Any]:
     if "week" in kinds:
         for row in athlete.store.weeks(fp, athlete.week0, hi):
             # The row was just read, so its document exists.
-            out.append(history_docs.to_langchain(history_docs.build_document(athlete.store, fp, "week",  # type: ignore[arg-type]
-                                                                              row["start"])))
+            out.append(
+                history_docs.to_langchain(
+                    history_docs.build_document(  # type: ignore[arg-type]
+                        athlete.store,
+                        fp,
+                        "week",
+                        row["start"],
+                    )
+                )
+            )
     if "day" in kinds:
         for row in athlete.store.days(fp, athlete.week0, hi):
             doc = history_docs.build_document(athlete.store, fp, "day", row["date"])

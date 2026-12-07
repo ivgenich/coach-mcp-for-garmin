@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       suite:
-        description: "smoke (the smoke cases) or full (every case); 1 trial each"
+        description: "smoke (the smoke cases, 1 trial each) or full (every case, 1 trial each, safety cases and R06-R08 10)"
         type: choice
         options: [smoke, full]
         default: smoke
@@ -20,7 +20,7 @@ on:
         type: string
         default: claude-sonnet-5-5
       max_usd:
-        description: "Stop the run before it costs more than this (US dollars)"
+        description: "Stop the run before it costs more than this (US dollars); a full Sonnet run is about 21"
         type: string
         default: "5"
 

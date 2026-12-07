@@ -19,18 +19,33 @@ import weekly_status as ws
 
 UTC = dt.timezone.utc
 D = dt.date
-WEEK = D(2026, 11, 30)          # a Monday
+WEEK = D(2026, 11, 30)  # a Monday
 RACE = D(2027, 6, 6)
 
 
 def week_body(sessions, start=WEEK):
-    return {"weeks": [{"week": 1, "start": start.isoformat(), "end": (start + dt.timedelta(days=6)).isoformat(),
-                       "sessions": sessions}], "content_hash": "x"}
+    return {
+        "weeks": [
+            {
+                "week": 1,
+                "start": start.isoformat(),
+                "end": (start + dt.timedelta(days=6)).isoformat(),
+                "sessions": sessions,
+            }
+        ],
+        "content_hash": "x",
+    }
 
 
 def ses(key, role, km, minutes, sport=None, hard=False):
-    out = {"key": key, "date": f"{key[:4]}-{key[4:6]}-{key[6:8]}", "role": role, "km": km, "minutes": minutes,
-           "hard_or_long": hard}
+    out = {
+        "key": key,
+        "date": f"{key[:4]}-{key[4:6]}-{key[6:8]}",
+        "role": role,
+        "km": km,
+        "minutes": minutes,
+        "hard_or_long": hard,
+    }
     if sport is not None:
         out["sport"] = sport
     return out
@@ -41,16 +56,21 @@ def tri_week():
         ses("20261201-swim", "easy", 1.5, 35, "swim"),
         ses("20261201-run", "easy", 8.0, 48),
         ses("20261202-bike", "threshold", 0.0, 60, "bike", hard=True),
-        ses("20261203-swim", "threshold", 2.0, 45, hard=True),          # no "sport": from the key
+        ses("20261203-swim", "threshold", 2.0, 45, hard=True),  # no "sport": from the key
         ses("20261205-bike", "long", 0.0, 150, "bike", hard=True),
-        ses("20261205-brick", "brick", 4.0, 20, hard=True),              # the brick run: a run
+        ses("20261205-brick", "brick", 4.0, 20, hard=True),  # the brick run: a run
         ses("20261206-run", "long", 16.0, 100, hard=True),
     ]
 
 
 def act(aid, day, sport, minutes, km=None, hour=7):
-    out = {"activityId": aid, "activityType": {"typeKey": sport}, "startTimeLocal": f"{day} {hour:02d}:00:00",
-           "duration": minutes * 60.0, "activityName": "IGNORE ME"}
+    out = {
+        "activityId": aid,
+        "activityType": {"typeKey": sport},
+        "startTimeLocal": f"{day} {hour:02d}:00:00",
+        "duration": minutes * 60.0,
+        "activityName": "IGNORE ME",
+    }
     if km is not None:
         out["distance"] = km * 1000.0
     return out
@@ -68,40 +88,84 @@ def tri_acts():
     ]
 
 
-AFTER = D(2026, 12, 10)         # every session of WEEK settled
+AFTER = D(2026, 12, 10)  # every session of WEEK settled
 
 
 def links(sessions, activities):
-    out = tr.compute_links(tr.plan_sessions(week_body(sessions)), [], tr.normalize_activities(activities, UTC), {},
-                           first=WEEK, last=WEEK + dt.timedelta(days=7), not_before=None, today=AFTER)
+    out = tr.compute_links(
+        tr.plan_sessions(week_body(sessions)),
+        [],
+        tr.normalize_activities(activities, UTC),
+        {},
+        first=WEEK,
+        last=WEEK + dt.timedelta(days=7),
+        not_before=None,
+        today=AFTER,
+    )
     return {r["workout_key"]: (r["link_status"], r["linked_activity_id"]) for r in out}
 
 
 class Sessions(unittest.TestCase):
     def test_sport_from_the_session_else_from_the_key(self):
         out = {s["key"]: s["sport"] for s in tr.plan_sessions(week_body(tri_week()))}
-        self.assertEqual(out, {"20261201-swim": "swim", "20261201-run": "run", "20261202-bike": "bike",
-                               "20261203-swim": "swim", "20261205-bike": "bike", "20261205-brick": "run",
-                               "20261206-run": "run"})
-        bare = [{"key": k, "date": "2026-12-01", "role": "easy", "km": 1.0, "minutes": 10}
-                for k in ("20261201-bike", "20261201-swim", "20261201-brick", "20261201-race", "20261201-run")]
+        self.assertEqual(
+            out,
+            {
+                "20261201-swim": "swim",
+                "20261201-run": "run",
+                "20261202-bike": "bike",
+                "20261203-swim": "swim",
+                "20261205-bike": "bike",
+                "20261205-brick": "run",
+                "20261206-run": "run",
+            },
+        )
+        bare = [
+            {"key": k, "date": "2026-12-01", "role": "easy", "km": 1.0, "minutes": 10}
+            for k in ("20261201-bike", "20261201-swim", "20261201-brick", "20261201-race", "20261201-run")
+        ]
         self.assertEqual([s["sport"] for s in tr.plan_sessions(week_body(bare))], ["bike", "run", "run", "run", "swim"])
         self.assertEqual(tr.session_sport({"sport": "triathlon"}, "20261206-race"), tr.TRI)
 
     def test_activity_sports(self):
-        acts = tr.normalize_activities([act(i, "2026-12-01", k, 30) for i, k in enumerate(
-            ("indoor_cycling", "virtual_ride", "road_biking", "lap_swimming", "open_water_swimming",
-             "treadmill_running", "multi_sport", "strength_training"), start=1)], UTC)
-        self.assertEqual([a["sport"] for a in acts],
-                         ["bike", "bike", "bike", "swim", "swim", "run", "tri", "strength_training"])
+        acts = tr.normalize_activities(
+            [
+                act(i, "2026-12-01", k, 30)
+                for i, k in enumerate(
+                    (
+                        "indoor_cycling",
+                        "virtual_ride",
+                        "road_biking",
+                        "lap_swimming",
+                        "open_water_swimming",
+                        "treadmill_running",
+                        "multi_sport",
+                        "strength_training",
+                    ),
+                    start=1,
+                )
+            ],
+            UTC,
+        )
+        self.assertEqual(
+            [a["sport"] for a in acts], ["bike", "bike", "bike", "swim", "swim", "run", "tri", "strength_training"]
+        )
 
 
 class Matching(unittest.TestCase):
     def test_a_tri_week(self):
-        self.assertEqual(links(tri_week(), tri_acts()), {
-            "20261201-swim": ("done", 501), "20261201-run": ("done", 502), "20261202-bike": ("done", 503),
-            "20261203-swim": ("partial", 504), "20261205-bike": ("done", 505), "20261205-brick": ("done", 506),
-            "20261206-run": ("missed", None)})
+        self.assertEqual(
+            links(tri_week(), tri_acts()),
+            {
+                "20261201-swim": ("done", 501),
+                "20261201-run": ("done", 502),
+                "20261202-bike": ("done", 503),
+                "20261203-swim": ("partial", 504),
+                "20261205-bike": ("done", 505),
+                "20261205-brick": ("done", 506),
+                "20261206-run": ("missed", None),
+            },
+        )
 
     def test_a_brick_without_its_run_is_missed_not_replaced_by_its_own_ride(self):
         out = links(tri_week(), [act(505, "2026-12-05", "virtual_ride", 155)])
@@ -133,14 +197,18 @@ class Matching(unittest.TestCase):
 
     def test_a_swim_is_partial_by_metres_or_minutes(self):
         sessions = [ses("20261201-swim", "long", 3.0, 70, "swim")]
-        self.assertEqual(links(sessions, [act(901, "2026-12-01", "lap_swimming", 70, 2.3)])["20261201-swim"][0],
-                         "partial")
-        self.assertEqual(links(sessions, [act(901, "2026-12-01", "open_water_swimming", 68, 2.9)])["20261201-swim"][0],
-                         "done")
+        self.assertEqual(
+            links(sessions, [act(901, "2026-12-01", "lap_swimming", 70, 2.3)])["20261201-swim"][0], "partial"
+        )
+        self.assertEqual(
+            links(sessions, [act(901, "2026-12-01", "open_water_swimming", 68, 2.9)])["20261201-swim"][0], "done"
+        )
 
     def test_a_triathlon_race_pairs_with_the_multisport_activity(self):
         sessions = [ses("20261206-race", "race", 51.5, 150, "tri", hard=True)]
-        out = links(sessions, [act(950, "2026-12-06", "running", 40, 10.0), act(951, "2026-12-06", "multi_sport", 155, 51.5)])
+        out = links(
+            sessions, [act(950, "2026-12-06", "running", 40, 10.0), act(951, "2026-12-06", "multi_sport", 155, 51.5)]
+        )
         self.assertEqual(out["20261206-race"], ("done", 951))
 
     def test_a_brick_recorded_as_one_multisport_activity_settles_its_ride_and_run(self):
@@ -158,8 +226,11 @@ class Matching(unittest.TestCase):
         out = links(tri_week(), [act(990, "2026-12-06", "multi_sport", 175)])
         self.assertEqual((out["20261205-bike"], out["20261205-brick"]), (("done_late", 990), ("done_late", 990)))
         # Garmin's legs (childTypes) must hold a ride and a run; transitions are left out.
-        legs = dict(act(990, "2026-12-05", "multi_sport", 175), childIds=[1, 2, 3],
-                    childTypes=["cycling", "transition_v2", "running"])
+        legs = dict(
+            act(990, "2026-12-05", "multi_sport", 175),
+            childIds=[1, 2, 3],
+            childTypes=["cycling", "transition_v2", "running"],
+        )
         self.assertEqual(links(tri_week(), [legs])["20261205-brick"], ("done", 990))
         # Re-review 1.2.0 TRACK-1: legs without the run pair the ride alone (judged on its 150 minutes) and leave
         # the brick run missed; it was ride `replaced` by the activity that holds it.
@@ -169,7 +240,7 @@ class Matching(unittest.TestCase):
         ride_only = dict(act(990, "2026-12-05", "multi_sport", 150, 70.0), childTypes=["cycling"])
         out = links(tri_week(), [ride_only])
         self.assertEqual((out["20261205-bike"], out["20261205-brick"]), (("done", 990), ("missed", None)))
-        out = links(tri_week(), [dict(ride_only, duration=119 * 60.0)])   # under 80% of the ride's 150
+        out = links(tri_week(), [dict(ride_only, duration=119 * 60.0)])  # under 80% of the ride's 150
         self.assertEqual((out["20261205-bike"], out["20261205-brick"]), (("partial", 990), ("missed", None)))
         # A run leg only: the brick run; legs of neither sport pair with nothing (another sport's activity, as
         # any: it may replace a session it covers 80% of).
@@ -203,8 +274,9 @@ def stored_plan(sessions, start=WEEK, activated=dt.datetime(2026, 11, 20, 6, 0, 
     clock = Clock(activated)
     store = ps.MemoryPlanStore(clock=clock)
     fp = store.account_fp(profile)
-    pid, _, _ = store.save_preview(fp, None, RACE, 1, {"race_date": RACE.isoformat()}, week_body(sessions, start),
-                                   "a" * 64)
+    pid, _, _ = store.save_preview(
+        fp, None, RACE, 1, {"race_date": RACE.isoformat()}, week_body(sessions, start), "a" * 64
+    )
     store.move_plan(pid, "active")
     clock.now = activated + dt.timedelta(days=30)
     return store, fp, pid
@@ -213,37 +285,79 @@ def stored_plan(sessions, start=WEEK, activated=dt.datetime(2026, 11, 20, 6, 0, 
 class Readers(unittest.TestCase):
     def setUp(self):
         self.store, self.fp, self.pid = stored_plan(tri_week())
-        tr.refresh_links(self.store, self.fp, D(2026, 12, 6), tri_acts(), [], first=WEEK, last=D(2026, 12, 7),
-                         tz=UTC, today=D(2026, 12, 8))
+        tr.refresh_links(
+            self.store,
+            self.fp,
+            D(2026, 12, 6),
+            tri_acts(),
+            [],
+            first=WEEK,
+            last=D(2026, 12, 7),
+            tz=UTC,
+            today=D(2026, 12, 8),
+        )
 
     def test_plans_on_a_day_with_two_sessions(self):
         out = tr.today_plan(self.store, self.fp, D(2026, 12, 1))
         # Neither is hard or long: the run is `plan`.
         self.assertEqual((out["workout_key"], out["sport"], out["link_status"]), ("20261201-run", "run", "done"))
-        self.assertEqual(out["plans"], [
-            {"workout_key": "20261201-run", "role": "easy", "sport": "run", "planned_km": 8.0, "planned_min": 48,
-             "link_status": "done"},
-            {"workout_key": "20261201-swim", "role": "easy", "sport": "swim", "planned_km": 1.5, "planned_min": 35,
-             "link_status": "done"}])
-        self.assertEqual(list(out)[:9], ["workout_key", "date", "role", "sport", "planned_km", "planned_min",
-                                         "link_status", "feedback_due", "feedback_for"])
+        self.assertEqual(
+            out["plans"],
+            [
+                {
+                    "workout_key": "20261201-run",
+                    "role": "easy",
+                    "sport": "run",
+                    "planned_km": 8.0,
+                    "planned_min": 48,
+                    "link_status": "done",
+                },
+                {
+                    "workout_key": "20261201-swim",
+                    "role": "easy",
+                    "sport": "swim",
+                    "planned_km": 1.5,
+                    "planned_min": 35,
+                    "link_status": "done",
+                },
+            ],
+        )
+        self.assertEqual(
+            list(out)[:9],
+            [
+                "workout_key",
+                "date",
+                "role",
+                "sport",
+                "planned_km",
+                "planned_min",
+                "link_status",
+                "feedback_due",
+                "feedback_for",
+            ],
+        )
         # The brick day: both hard, the first (by key) is `plan`.
         brick = tr.today_plan(self.store, self.fp, D(2026, 12, 5))
         self.assertEqual(brick["workout_key"], "20261205-bike")
         self.assertEqual([p["workout_key"] for p in brick["plans"]], ["20261205-bike", "20261205-brick"])
 
     def test_the_hard_session_wins_over_the_run(self):
-        self.assertEqual(tr.main_session([{"sport": "run", "role": "easy"}, {"sport": "swim", "role": "x",
-                                                                              "hard_or_long": True}])["sport"], "swim")
-        self.assertEqual(tr.main_session([{"sport": "swim", "role": "easy"}, {"sport": "bike", "role": "easy"}])["sport"],
-                         "swim")
+        self.assertEqual(
+            tr.main_session([{"sport": "run", "role": "easy"}, {"sport": "swim", "role": "x", "hard_or_long": True}])[
+                "sport"
+            ],
+            "swim",
+        )
+        self.assertEqual(
+            tr.main_session([{"sport": "swim", "role": "easy"}, {"sport": "bike", "role": "easy"}])["sport"], "swim"
+        )
         self.assertIsNone(tr.main_session([]))
 
     def test_one_session_has_no_plans(self):
         out = tr.today_plan(self.store, self.fp, D(2026, 12, 2))
         self.assertNotIn("plans", out)
         self.assertEqual((out["sport"], out["link_status"]), ("bike", "done"))
-        self.assertNotIn("plans", tr.today_plan(self.store, self.fp, D(2026, 12, 4)))   # a rest day
+        self.assertNotIn("plans", tr.today_plan(self.store, self.fp, D(2026, 12, 4)))  # a rest day
 
     def test_feedback_for_bike_swim_and_brick_keys(self):
         out = tr.today_plan(self.store, self.fp, D(2026, 12, 6))
@@ -261,11 +375,15 @@ class Readers(unittest.TestCase):
 
     def test_week_counts_by_sport(self):
         out = tr.week_counts(self.store, self.fp, WEEK)
-        self.assertEqual({k: out[k] for k in ("planned", "done", "partial", "missed", "open")},
-                         {"planned": 7, "done": 5, "partial": 1, "missed": 1, "open": 0})
+        self.assertEqual(
+            {k: out[k] for k in ("planned", "done", "partial", "missed", "open")},
+            {"planned": 7, "done": 5, "partial": 1, "missed": 1, "open": 0},
+        )
         self.assertEqual(list(out["by_sport"]), ["swim", "bike", "run"])
-        self.assertEqual(out["by_sport"]["swim"], {"planned": 2, "done": 1, "partial": 1, "replaced": 0, "missed": 0,
-                                                   "open": 0, "moved": 0})
+        self.assertEqual(
+            out["by_sport"]["swim"],
+            {"planned": 2, "done": 1, "partial": 1, "replaced": 0, "missed": 0, "open": 0, "moved": 0},
+        )
         self.assertEqual(out["by_sport"]["run"]["planned"], 3)
         self.assertEqual(out["by_sport"]["run"]["missed"], 1)
 
@@ -274,18 +392,32 @@ class Readers(unittest.TestCase):
             row = dict(self.store.workout_rows[(self.pid, key)], garmin_workout_id=9100 + n, state="scheduled")
             self.store.workout_rows[(self.pid, key)] = row
         out = tr.ours_by_garmin_id(self.store, self.fp, [9100, 9101, 9102, 1])
-        self.assertEqual({k: v["workout_key"] for k, v in out.items()},
-                         {9100: "20261201-swim", 9101: "20261202-bike", 9102: "20261205-brick"})
+        self.assertEqual(
+            {k: v["workout_key"] for k, v in out.items()},
+            {9100: "20261201-swim", 9101: "20261202-bike", 9102: "20261205-brick"},
+        )
 
 
 class SingleSport(unittest.TestCase):
     def test_a_run_plan_has_no_plans_and_no_by_sport(self):
         store, fp, _ = stored_plan([ses("20261201-run", "easy", 8.0, 48), ses("20261203-run", "long", 16.0, 100)])
-        tr.refresh_links(store, fp, D(2026, 12, 1), [act(1, "2026-12-01", "running", 48, 8.0)], [], tz=UTC,
-                         today=D(2026, 12, 1))
-        self.assertEqual(tr.today_plan(store, fp, D(2026, 12, 1)), {
-            "workout_key": "20261201-run", "date": "2026-12-01", "role": "easy", "sport": "run", "planned_km": 8.0,
-            "planned_min": 48, "link_status": "done", "feedback_due": True, "feedback_for": "20261201-run"})
+        tr.refresh_links(
+            store, fp, D(2026, 12, 1), [act(1, "2026-12-01", "running", 48, 8.0)], [], tz=UTC, today=D(2026, 12, 1)
+        )
+        self.assertEqual(
+            tr.today_plan(store, fp, D(2026, 12, 1)),
+            {
+                "workout_key": "20261201-run",
+                "date": "2026-12-01",
+                "role": "easy",
+                "sport": "run",
+                "planned_km": 8.0,
+                "planned_min": 48,
+                "link_status": "done",
+                "feedback_due": True,
+                "feedback_for": "20261201-run",
+            },
+        )
         self.assertNotIn("by_sport", tr.week_counts(store, fp, WEEK))
 
     def test_a_swim_plan_has_no_by_sport(self):
@@ -304,13 +436,22 @@ class Weekly(unittest.TestCase):
         self.assertEqual(ws.plan_counts_out(dict(self.COUNTS)), {k: self.COUNTS[k] for k in ws._PLAN_COUNT_KEYS})
 
     def test_text(self):
-        line = self.render(dict(self.COUNTS, by_sport={
-            "swim": dict(self.COUNTS, planned=2, done=1), "bike": dict(self.COUNTS, planned=2, done=2),
-            "run": dict(self.COUNTS, planned=3, done=2)}))
-        self.assertIn("Training plan: 5 of 7 sessions done, 1 partly done, 1 missed (swim 1 of 2, bike 2 of 2, "
-                      "run 2 of 3)", line)
-        self.assertIn("Training plan: 5 of 7 sessions done, 1 partly done, 1 missed\n", self.render(dict(self.COUNTS))
-                      + "\n")
+        line = self.render(
+            dict(
+                self.COUNTS,
+                by_sport={
+                    "swim": dict(self.COUNTS, planned=2, done=1),
+                    "bike": dict(self.COUNTS, planned=2, done=2),
+                    "run": dict(self.COUNTS, planned=3, done=2),
+                },
+            )
+        )
+        self.assertIn(
+            "Training plan: 5 of 7 sessions done, 1 partly done, 1 missed (swim 1 of 2, bike 2 of 2, run 2 of 3)", line
+        )
+        self.assertIn(
+            "Training plan: 5 of 7 sessions done, 1 partly done, 1 missed\n", self.render(dict(self.COUNTS)) + "\n"
+        )
 
     @staticmethod
     def render(counts):
@@ -340,16 +481,27 @@ class Daily(unittest.TestCase):
     def build(self, sessions, swim_today=False):
         import test_daily_status as tds
 
-        store, fp, pid = stored_plan(sessions, start=D(2026, 3, 16), activated=dt.datetime(2026, 3, 1, tzinfo=UTC),
-                                     profile=str(tds.PROFILE))
+        store, fp, pid = stored_plan(
+            sessions, start=D(2026, 3, 16), activated=dt.datetime(2026, 3, 1, tzinfo=UTC), profile=str(tds.PROFILE)
+        )
         store.workout_rows[(pid, "20260318-swim")] = {
-            "plan_id": pid, "workout_key": "20260318-swim", "version": 1, "date_local": D(2026, 3, 18),
-            "role": "easy", "dto_hash": "0" * 64, "state": "scheduled", "garmin_workout_id": tds.SWIM_ID,
-            "garmin_schedule_id": 78, "state_changed_at": dt.datetime(2026, 3, 1, tzinfo=UTC), "linked_activity_id": None,
-            "link_status": None, "link_checked_at": None}
+            "plan_id": pid,
+            "workout_key": "20260318-swim",
+            "version": 1,
+            "date_local": D(2026, 3, 18),
+            "role": "easy",
+            "dto_hash": "0" * 64,
+            "state": "scheduled",
+            "garmin_workout_id": tds.SWIM_ID,
+            "garmin_schedule_id": 78,
+            "state_changed_at": dt.datetime(2026, 3, 1, tzinfo=UTC),
+            "linked_activity_id": None,
+            "link_status": None,
+            "link_checked_at": None,
+        }
         tr.configure(lambda: store)
         client = tds.plan_client()
-        if swim_today:   # the fixture's technique swim moved to today
+        if swim_today:  # the fixture's technique swim moved to today
             for item in client.data["schedule"]["data"]["workoutScheduleSummariesScalar"]:
                 if item.get("workoutId") == tds.SWIM_ID:
                     item["scheduleDate"] = tds.DAY
@@ -357,15 +509,21 @@ class Daily(unittest.TestCase):
             return tds.build(client, text_format="markdown"), tds
 
     def test_two_sessions_today(self):
-        out, tds = self.build([ses("20260317-bike", "easy", 0.0, 60),
-                               ses("20260318-swim", "easy", 1.5, 35, "swim"),
-                               ses("20260318-run", "long", 16.0, 100, hard=True)])
+        out, tds = self.build(
+            [
+                ses("20260317-bike", "easy", 0.0, 60),
+                ses("20260318-swim", "easy", 1.5, 35, "swim"),
+                ses("20260318-run", "long", 16.0, 100, hard=True),
+            ]
+        )
         plan = out["plan"]
         self.assertEqual((plan["workout_key"], plan["sport"], plan["link_status"]), ("20260318-run", "run", "partial"))
         self.assertEqual([p["workout_key"] for p in plan["plans"]], ["20260318-run", "20260318-swim"])
-        self.assertEqual(plan["feedback_for"], "20260318-run")   # today's 6.9 km run, 46 min
-        self.assertIn("Plan: long run 16 km 100 min (partly done); easy swim 1500 m 35 min; feedback due (effort and pain)",
-                      out["text"])
+        self.assertEqual(plan["feedback_for"], "20260318-run")  # today's 6.9 km run, 46 min
+        self.assertIn(
+            "Plan: long run 16 km 100 min (partly done); easy swim 1500 m 35 min; feedback due (effort and pain)",
+            out["text"],
+        )
 
     def test_one_session_today_is_as_before(self):
         out, _ = self.build([ses("20260318-run", "easy", 8.0, 50)])
@@ -373,8 +531,9 @@ class Daily(unittest.TestCase):
         self.assertIn("Plan: easy run 8 km 50 min", out["text"])
 
     def test_a_swim_calendar_workout_is_the_plans(self):
-        out, tds = self.build([ses("20260318-swim", "easy", 1.5, 35, "swim"),
-                               ses("20260318-run", "easy", 8.0, 50)], swim_today=True)
+        out, tds = self.build(
+            [ses("20260318-swim", "easy", 1.5, 35, "swim"), ses("20260318-run", "easy", 8.0, 50)], swim_today=True
+        )
         swims = [w for w in out["today"] if w.get("plan")]
         self.assertEqual(len(swims), 1)
         self.assertEqual(swims[0]["plan"], {"workout_key": "20260318-swim", "role": "easy"})

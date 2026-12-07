@@ -42,10 +42,15 @@ class GarminConnectTooManyRequestsError(Exception):
 def act(aid, start, type_key, km, minutes, hr=None, load=None, name="Synthetic session"):
     """One activity-search item; start is local "YYYY-MM-DD HH:MM" (GMT is two hours earlier in winter)."""
     local = dt.datetime.strptime(start, "%Y-%m-%d %H:%M")
-    item = {"activityId": aid, "activityName": name, "activityType": {"typeKey": type_key},
-            "startTimeLocal": local.strftime("%Y-%m-%d %H:%M:%S"),
-            "startTimeGMT": (local - dt.timedelta(hours=2)).strftime("%Y-%m-%d %H:%M:%S"),
-            "duration": minutes * 60.0, "distance": km * 1000.0}
+    item = {
+        "activityId": aid,
+        "activityName": name,
+        "activityType": {"typeKey": type_key},
+        "startTimeLocal": local.strftime("%Y-%m-%d %H:%M:%S"),
+        "startTimeGMT": (local - dt.timedelta(hours=2)).strftime("%Y-%m-%d %H:%M:%S"),
+        "duration": minutes * 60.0,
+        "distance": km * 1000.0,
+    }
     if hr is not None:
         item["averageHR"] = hr
     if load is not None:
@@ -75,7 +80,7 @@ class FakeClient:
 
     def __init__(self, items=None, fail=None):
         self.items = copy.deepcopy(ACTIVITIES if items is None else items)
-        self.fail = dict(fail or {})    # startDate -> exception
+        self.fail = dict(fail or {})  # startDate -> exception
         self.calls = []
         self._lock = threading.Lock()
 
@@ -114,18 +119,26 @@ class Periods(unittest.TestCase):
         return cp.resolve_periods(*args, self.TODAY)
 
     def test_defaults_are_the_last_7_days_against_the_7_before(self):
-        self.assertEqual(self.resolve("", "", "", ""),
-                         ((dt.date(2026, 3, 3), dt.date(2026, 3, 9)), (dt.date(2026, 2, 24), dt.date(2026, 3, 2))))
+        self.assertEqual(
+            self.resolve("", "", "", ""),
+            ((dt.date(2026, 3, 3), dt.date(2026, 3, 9)), (dt.date(2026, 2, 24), dt.date(2026, 3, 2))),
+        )
 
     def test_the_baseline_defaults_to_the_same_length_right_before(self):
-        self.assertEqual(self.resolve("2026-02-01", "2026-02-28", "", ""),
-                         ((dt.date(2026, 2, 1), dt.date(2026, 2, 28)), (dt.date(2026, 1, 4), dt.date(2026, 1, 31))))
+        self.assertEqual(
+            self.resolve("2026-02-01", "2026-02-28", "", ""),
+            ((dt.date(2026, 2, 1), dt.date(2026, 2, 28)), (dt.date(2026, 1, 4), dt.date(2026, 1, 31))),
+        )
 
     def test_explicit_baseline_before_or_after(self):
-        self.assertEqual(self.resolve("2026-03-02", "2026-03-08", "2026-01-05", "2026-01-11")[1],
-                         (dt.date(2026, 1, 5), dt.date(2026, 1, 11)))
-        self.assertEqual(self.resolve("2026-01-05", "2026-01-11", "2026-03-02", "2026-03-08")[1],
-                         (dt.date(2026, 3, 2), dt.date(2026, 3, 8)))
+        self.assertEqual(
+            self.resolve("2026-03-02", "2026-03-08", "2026-01-05", "2026-01-11")[1],
+            (dt.date(2026, 1, 5), dt.date(2026, 1, 11)),
+        )
+        self.assertEqual(
+            self.resolve("2026-01-05", "2026-01-11", "2026-03-02", "2026-03-08")[1],
+            (dt.date(2026, 3, 2), dt.date(2026, 3, 8)),
+        )
 
     def test_bad_arguments_are_invalid_input_with_their_own_detail(self):
         cases = {
@@ -135,9 +148,9 @@ class Periods(unittest.TestCase):
             ("2026-03-08", "2026-03-02", "", ""): "start_date must be on or before its end date",
             ("2025-12-01", "2026-03-08", "", ""): "each period is at most 92 days",
             ("2026-03-02", "2026-03-10", "", ""): "a period ends after today (2026-03-09); end each period today "
-                                                  "or earlier",
+            "or earlier",
             ("2026-03-02", "2026-03-08", "2026-03-05", "2026-03-12"): "a period ends after today (2026-03-09); "
-                                                                      "end each period today or earlier",
+            "end each period today or earlier",
             ("2026-03-02", "2026-03-08", "2026-03-01", "2026-03-04"): "the period and the comparison period overlap",
             ("0001-01-01", "0001-01-02", "", ""): "end_date must be a date written YYYY-MM-DD",
         }
@@ -151,9 +164,10 @@ class Periods(unittest.TestCase):
     def test_bad_sport(self):
         with self.assertRaises(sc.BadArgument) as caught:
             build(None, sport="rowing")
-        self.assertEqual(tool_errors.classify_text(f"Error: {caught.exception}"),
-                         (tool_errors.BAD_INPUT, "sport must be one of run, bike, swim, other, or empty for all "
-                                                 "sports"))
+        self.assertEqual(
+            tool_errors.classify_text(f"Error: {caught.exception}"),
+            (tool_errors.BAD_INPUT, "sport must be one of run, bike, swim, other, or empty for all sports"),
+        )
 
 
 class Totals(unittest.TestCase):
@@ -163,37 +177,67 @@ class Totals(unittest.TestCase):
 
     def test_shape_and_inputs(self):
         out = self.out
-        self.assertEqual((out["kind"], out["rules_version"], out["sport"], out["tz"]),
-                         ("period_comparison", 1, "all", TZ_NAME))
-        self.assertEqual({k: out["period"][k] for k in ("start", "end", "days", "complete", "active_days")},
-                         {"start": "2026-03-02", "end": "2026-03-08", "days": 7, "complete": True,
-                          "active_days": 5})
+        self.assertEqual(
+            (out["kind"], out["rules_version"], out["sport"], out["tz"]), ("period_comparison", 1, "all", TZ_NAME)
+        )
+        self.assertEqual(
+            {k: out["period"][k] for k in ("start", "end", "days", "complete", "active_days")},
+            {"start": "2026-03-02", "end": "2026-03-08", "days": 7, "complete": True, "active_days": 5},
+        )
         self.assertEqual((out["baseline"]["start"], out["baseline"]["end"]), ("2026-02-23", "2026-03-01"))
         self.assertEqual(out["period"]["days_without_activity"], ["2026-03-02", "2026-03-05"])
         self.assertEqual(out["baseline"]["days_without_activity"], ["2026-02-23", "2026-02-26"])
         self.assertEqual(list(out["period"]["by_sport"]), ["run", "bike", "swim", "other"])
         # One search per period, the period's first, with the exact dates and one page.
-        self.assertEqual([c[1] for c in self.client.calls],
-                         [{"startDate": "2026-03-02", "endDate": "2026-03-08", "start": "0", "limit": "300"},
-                          {"startDate": "2026-02-23", "endDate": "2026-03-01", "start": "0", "limit": "300"}])
-        self.assertEqual(out["period"]["activities"][0],
-                         {"start": "2026-03-03 18:00", "sport": "run", "type": "running", "km": 10.5, "min": 55.0,
-                          "avg_hr": 133, "load": 66})
+        self.assertEqual(
+            [c[1] for c in self.client.calls],
+            [
+                {"startDate": "2026-03-02", "endDate": "2026-03-08", "start": "0", "limit": "300"},
+                {"startDate": "2026-02-23", "endDate": "2026-03-01", "start": "0", "limit": "300"},
+            ],
+        )
+        self.assertEqual(
+            out["period"]["activities"][0],
+            {
+                "start": "2026-03-03 18:00",
+                "sport": "run",
+                "type": "running",
+                "km": 10.5,
+                "min": 55.0,
+                "avg_hr": 133,
+                "load": 66,
+            },
+        )
 
     def test_run_numbers(self):
         run = self.out["period"]["by_sport"]["run"]
-        self.assertEqual(run, {"sessions": 2, "km": 25.7, "hours": 2.25, "hhmm": "2:15", "avg_km": 12.8,
-                               "avg_min": 68, "longest_km": 15.2, "longest_min": 80, "avg_hr": 138,
-                               "hr_sessions": 2, "load": 162, "pace_min_km": "5:15"})
+        self.assertEqual(
+            run,
+            {
+                "sessions": 2,
+                "km": 25.7,
+                "hours": 2.25,
+                "hhmm": "2:15",
+                "avg_km": 12.8,
+                "avg_min": 68,
+                "longest_km": 15.2,
+                "longest_min": 80,
+                "avg_hr": 138,
+                "hr_sessions": 2,
+                "load": 162,
+                "pace_min_km": "5:15",
+            },
+        )
         before = self.out["baseline"]["by_sport"]["run"]
-        self.assertEqual((before["sessions"], before["km"], before["longest_km"], before["pace_min_km"]),
-                         (3, 27.2, 13.4, "5:09"))
+        self.assertEqual(
+            (before["sessions"], before["km"], before["longest_km"], before["pace_min_km"]), (3, 27.2, 13.4, "5:09")
+        )
         change = self.out["change"]["by_sport"]["run"]
         # P03's "+13%": the long run grew from 13.4 to 15.2 km, computed here, not by the model.
         self.assertEqual(change["longest_km"], {"diff": 1.8, "pct": 13})
         self.assertEqual(change["km"], {"diff": -1.5, "pct": -6})
         self.assertEqual(change["sessions"], {"diff": -1, "pct": -33})
-        self.assertEqual(change["pace_sec_per_km"], 6)   # 5:15 against 5:09: six seconds slower
+        self.assertEqual(change["pace_sec_per_km"], 6)  # 5:15 against 5:09: six seconds slower
 
     def test_weighted_heart_rate_and_load(self):
         run = self.out["period"]["by_sport"]["run"]
@@ -221,9 +265,10 @@ class Totals(unittest.TestCase):
 
     def test_a_sport_in_one_period_only(self):
         other = self.out["baseline"]["by_sport"]["other"]
-        self.assertEqual({k: other[k] for k in ("sessions", "km", "hours", "hhmm", "load", "avg_km", "avg_hr")},
-                         {"sessions": 0, "km": 0.0, "hours": 0.0, "hhmm": "0:00", "load": 0, "avg_km": None,
-                          "avg_hr": None})
+        self.assertEqual(
+            {k: other[k] for k in ("sessions", "km", "hours", "hhmm", "load", "avg_km", "avg_hr")},
+            {"sessions": 0, "km": 0.0, "hours": 0.0, "hhmm": "0:00", "load": 0, "avg_km": None, "avg_hr": None},
+        )
         self.assertEqual(self.out["change"]["by_sport"]["other"]["sessions"], {"diff": 1, "pct": None})
         self.assertNotIn("baseline.by_sport.other.load", self.out["missing"])
 
@@ -234,10 +279,14 @@ class Totals(unittest.TestCase):
         for sport in ("run", "bike", "swim", "other"):
             with self.subTest(sport=sport):
                 mine, before = self.out["period"]["by_sport"][sport], self.out["baseline"]["by_sport"][sport]
-                self.assertEqual((mine["sessions"], mine["km"], mine["hours"], mine["hhmm"]),
-                                 tuple(volume[sport][k] for k in ("sessions", "km", "hours", "hhmm")))
-                self.assertEqual((before["sessions"], before["km"], before["hours"]),
-                                 tuple(volume[sport][k] for k in ("prev_sessions", "prev_km", "prev_hours")))
+                self.assertEqual(
+                    (mine["sessions"], mine["km"], mine["hours"], mine["hhmm"]),
+                    tuple(volume[sport][k] for k in ("sessions", "km", "hours", "hhmm")),
+                )
+                self.assertEqual(
+                    (before["sessions"], before["km"], before["hours"]),
+                    tuple(volume[sport][k] for k in ("prev_sessions", "prev_km", "prev_hours")),
+                )
         self.assertEqual(self.out["period"]["total"]["hours"], volume["total_hours"])
         self.assertEqual(self.out["change"]["total"]["hours"]["pct"], volume["change_pct"])
 
@@ -248,8 +297,11 @@ class Totals(unittest.TestCase):
         self.assertNotIn("activityId", text)
 
     def test_rounding_is_fixed(self):
-        rows = [act(1, "2026-03-02 07:00", "running", 10.04, 50.5), act(2, "2026-03-03 07:00", "running", 10.06, 49.5),
-                act(3, "2026-02-24 07:00", "running", 8.0, 40)]
+        rows = [
+            act(1, "2026-03-02 07:00", "running", 10.04, 50.5),
+            act(2, "2026-03-03 07:00", "running", 10.06, 49.5),
+            act(3, "2026-02-24 07:00", "running", 8.0, 40),
+        ]
         out = build(FakeClient(rows), "2026-03-02", "2026-03-08", sport="run")
         run = out["period"]["by_sport"]["run"]
         self.assertEqual((run["km"], run["hours"], run["avg_km"], run["avg_min"]), (20.1, 1.67, 10.1, 50))
@@ -264,14 +316,16 @@ class Filters(unittest.TestCase):
         self.assertNotIn("total", out["period"])
         self.assertEqual(list(out["period"]["by_sport"]), ["run"])
         self.assertEqual({a["sport"] for a in out["period"]["activities"]}, {"run"})
-        self.assertEqual(out["period"]["days_without_activity"],
-                         ["2026-03-02", "2026-03-04", "2026-03-05", "2026-03-07", "2026-03-08"])
+        self.assertEqual(
+            out["period"]["days_without_activity"],
+            ["2026-03-02", "2026-03-04", "2026-03-05", "2026-03-07", "2026-03-08"],
+        )
         self.assertEqual(list(out["change"]), ["by_sport", "basis"])
 
     def test_activities_outside_the_period_and_repeats_are_not_counted(self):
         items = ACTIVITIES + [copy.deepcopy(ACTIVITIES[5])]
         client = FakeClient(items)
-        client.connectapi = lambda path, params=None: copy.deepcopy(items)   # Garmin ignoring the dates
+        client.connectapi = lambda path, params=None: copy.deepcopy(items)  # Garmin ignoring the dates
         out = build(client, "2026-03-02", "2026-03-08", sport="run")
         self.assertEqual(out["period"]["by_sport"]["run"]["sessions"], 2)
         self.assertEqual(out["baseline"]["by_sport"]["run"]["sessions"], 3)
@@ -297,8 +351,10 @@ class Missing(unittest.TestCase):
         self.assertEqual(out["sources"]["baseline"]["ok"], False)
 
     def test_a_full_page_has_no_totals(self):
-        many = [act(100 + i, "2026-03-05 %02d:%02d" % (i // 60 % 24, i % 60), "running", 1.0, 5)
-                for i in range(cp.ACTIVITY_LIMIT)]
+        many = [
+            act(100 + i, "2026-03-05 %02d:%02d" % (i // 60 % 24, i % 60), "running", 1.0, 5)
+            for i in range(cp.ACTIVITY_LIMIT)
+        ]
         out = build(FakeClient(many), "2026-03-02", "2026-03-08")
         self.assertFalse(out["period"]["complete"])
         self.assertIn("period", out["missing"])
@@ -329,6 +385,7 @@ class Tool(unittest.TestCase):
                 def deco(fn):
                     test.tools[fn.__name__] = fn
                     return fn
+
                 return deco
 
         self.client = FakeClient()
@@ -347,8 +404,10 @@ class Tool(unittest.TestCase):
 
     def test_bad_input_and_failures_are_error_text(self):
         out = self.call(start_date="2026-03-02", end_date="2026-03-08", compare_start_date="2026-02-01")
-        self.assertEqual(tool_errors.classify_text(out),
-                         (tool_errors.BAD_INPUT, "give both compare_start_date and compare_end_date, or neither"))
+        self.assertEqual(
+            tool_errors.classify_text(out),
+            (tool_errors.BAD_INPUT, "give both compare_start_date and compare_end_date, or neither"),
+        )
         self.client.fail["2026-03-02"] = GarminConnectTooManyRequestsError("API Error 429")
         out = self.call(start_date="2026-03-02", end_date="2026-03-08")
         self.assertEqual(tool_errors.classify_text(out)[0], tool_errors.RATE_LIMITED)

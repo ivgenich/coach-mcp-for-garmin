@@ -39,8 +39,15 @@ MCP_PATH = "/mcp"
 # The browser setup page (setup_page.py): every path it serves. No path holds an id (Caddy answers 410 to a
 # first segment of 32+ token characters), and no setup value ever travels in a query string.
 SETUP_PATH = "/setup"
-SETUP_POST_PATHS = ("/setup/signin", "/setup/signout", "/setup/signout-all", "/setup/garmin", "/setup/mfa",
-                    "/setup/cancel", "/setup/key")
+SETUP_POST_PATHS = (
+    "/setup/signin",
+    "/setup/signout",
+    "/setup/signout-all",
+    "/setup/garmin",
+    "/setup/mfa",
+    "/setup/cancel",
+    "/setup/key",
+)
 SETUP_GET_PATHS = (SETUP_PATH, "/setup/done", "/setup/connector")
 SETUP_PATHS = SETUP_GET_PATHS + SETUP_POST_PATHS
 SETUP_ENV = "SETUP_PAGE"
@@ -50,20 +57,25 @@ CLAUDE_ORIGINS = ("https://claude.ai", "https://claude.com")
 GRANT_TYPES = ("authorization_code", "refresh_token")
 VALID_SCOPES = ("offline_access",)
 DEFAULT_AUTH_DB = "/data/auth.sqlite"
-RAILWAY_DEPLOYMENT_VARS = ("RAILWAY_PROJECT_ID", "RAILWAY_ENVIRONMENT_ID", "RAILWAY_SERVICE_ID", "RAILWAY_DEPLOYMENT_ID")
+RAILWAY_DEPLOYMENT_VARS = (
+    "RAILWAY_PROJECT_ID",
+    "RAILWAY_ENVIRONMENT_ID",
+    "RAILWAY_SERVICE_ID",
+    "RAILWAY_DEPLOYMENT_ID",
+)
 # The hosting platforms the server knows by their own variables (platform()), with their names in error lines.
 # Render sets RENDER=true and RENDER_SERVICE_ID (https://render.com/docs/environment-variables); Fly.io sets
 # FLY_APP_NAME and FLY_MACHINE_ID on every machine (https://fly.io/docs/machines/runtime-environment/). The
 # platform sets them, never a request.
 PLATFORM_NAMES = {"railway": "Railway", "render": "Render", "fly": "Fly.io"}
-ACCESS_TTL = 3600                 # seconds
-REFRESH_TTL = 30 * 86400          # from issue; every rotation issues a fresh one (sliding)
-REFRESH_REUSE_GRACE = 30          # idempotent refresh replay window, seconds (memory only; SECURITY.md)
+ACCESS_TTL = 3600  # seconds
+REFRESH_TTL = 30 * 86400  # from issue; every rotation issues a fresh one (sliding)
+REFRESH_REUSE_GRACE = 30  # idempotent refresh replay window, seconds (memory only; SECURITY.md)
 CODE_TTL = 300
 PENDING_TTL = 600
 MAX_SECRET_FAILURES = 3
-MAX_PENDING_PER_CLIENT = 5        # past it, that client's own oldest row is deleted
-MAX_CLIENTS = 200                 # registered clients; past it, one is evicted or the newcomer refused (add_client)
+MAX_PENDING_PER_CLIENT = 5  # past it, that client's own oldest row is deleted
+MAX_CLIENTS = 200  # registered clients; past it, one is evicted or the newcomer refused (add_client)
 # Global; when full, authorize() refuses. It is at least MAX_CLIENTS x
 # MAX_PENDING_PER_CLIENT (evicting a client deletes its rows), so strangers'
 # clients can never fill it and refuse the owner's sign-in; it only bounds the
@@ -71,9 +83,9 @@ MAX_CLIENTS = 200                 # registered clients; past it, one is evicted 
 MAX_PENDING = MAX_CLIENTS * MAX_PENDING_PER_CLIENT
 MAX_EXTRA_REDIRECTS = 10
 MAX_EXTRA_ORIGINS = 10
-MAX_STATE_LEN = 1024              # longer: /authorize refuses before storing
-MAX_SCOPE_LEN = 512               # longer: /authorize refuses before storing
-EVICT_IDLE_DAYS = 7               # eviction tier 2: idle this long
+MAX_STATE_LEN = 1024  # longer: /authorize refuses before storing
+MAX_SCOPE_LEN = 512  # longer: /authorize refuses before storing
+EVICT_IDLE_DAYS = 7  # eviction tier 2: idle this long
 
 # Secret and token rules.
 OWNER_SECRET_MIN, OWNER_SECRET_MAX = 32, 256
@@ -89,7 +101,7 @@ STATIC_BEARER_RE = re.compile(r"[A-Za-z0-9._~-]{32,512}")
 # refuses a hand-picked token of 7-9 different characters.
 STATIC_BEARER_MIN_DISTINCT = 10
 STATIC_BEARER_MIN_DISTINCT_SHORT = 7
-STATIC_BEARER_LONG = 64   # from this length the token needs STATIC_BEARER_MIN_DISTINCT
+STATIC_BEARER_LONG = 64  # from this length the token needs STATIC_BEARER_MIN_DISTINCT
 # Different characters alone pass "0123456789" * 4 or "passwordpassword" + "password12345678" (security
 # review N-3). bearer_pieces() also counts a run (aaa, abc, 321), a stretch already seen earlier in the token
 # (passwordpassword) and a common password word as one piece each, case ignored: at least 16 pieces. A random
@@ -97,38 +109,66 @@ STATIC_BEARER_LONG = 64   # from this length the token needs STATIC_BEARER_MIN_D
 # token_urlsafe characters about 42, and even 32 hex digits (`openssl rand -hex 16`) about 31 (none under 21
 # in 2 x 10^5), so a generated token is never refused; "Az09._~-bc" * 4 has 11, "0123456789" * 4 has 2.
 STATIC_BEARER_MIN_PIECES = 16
-WEAK_WORDS = ("password", "passw0rd", "secret", "token", "bearer", "admin", "login", "letmein", "welcome",
-              "changeme", "qwerty", "asdf", "zxcv", "iloveyou", "monkey", "dragon", "master", "garmin", "coach",
-              "test")
+WEAK_WORDS = (
+    "password",
+    "passw0rd",
+    "secret",
+    "token",
+    "bearer",
+    "admin",
+    "login",
+    "letmein",
+    "welcome",
+    "changeme",
+    "qwerty",
+    "asdf",
+    "zxcv",
+    "iloveyou",
+    "monkey",
+    "dragon",
+    "master",
+    "garmin",
+    "coach",
+    "test",
+)
 MAX_REDIRECT_LEN = 512
 
-LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1")   # as urlsplit().hostname spells them
+LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1")  # as urlsplit().hostname spells them
 
 # --- the --check-config lines (launch.py prefixes "launch: config error: ") -----
 
-ERR_A1 = ("PUBLIC_URL is not set and the platform names no address (RAILWAY_PUBLIC_DOMAIN on Railway, "
-          "RENDER_EXTERNAL_URL on Render, FLY_APP_NAME on Fly.io): set PUBLIC_URL to this server's "
-          "https origin, e.g. https://your-app.up.railway.app, or with Docker the tunnel's https://<hostname>")
-ERR_A2 = ("PUBLIC_URL must start with https:// (http:// only for 127.0.0.1, localhost or [::1], "
-          "and never on Railway, Render or Fly.io)")
-ERR_A3 = ("PUBLIC_URL must be an origin only (scheme, host, optional port): "
-          "no path, query, fragment or user info")
-ERR_A4 = ("OWNER_SECRET is not set: on Railway ./scripts/deploy.sh generates one; with Docker see "
-          "docs/deploy-docker.md; or set 32+ random characters")
+ERR_A1 = (
+    "PUBLIC_URL is not set and the platform names no address (RAILWAY_PUBLIC_DOMAIN on Railway, "
+    "RENDER_EXTERNAL_URL on Render, FLY_APP_NAME on Fly.io): set PUBLIC_URL to this server's "
+    "https origin, e.g. https://your-app.up.railway.app, or with Docker the tunnel's https://<hostname>"
+)
+ERR_A2 = (
+    "PUBLIC_URL must start with https:// (http:// only for 127.0.0.1, localhost or [::1], "
+    "and never on Railway, Render or Fly.io)"
+)
+ERR_A3 = "PUBLIC_URL must be an origin only (scheme, host, optional port): no path, query, fragment or user info"
+ERR_A4 = (
+    "OWNER_SECRET is not set: on Railway ./scripts/deploy.sh generates one; with Docker see "
+    "docs/deploy-docker.md; or set 32+ random characters"
+)
 ERR_A5 = "OWNER_SECRET must be 32 to 256 printable ASCII characters, with no space at the start or end"
 ERR_A6 = "OWNER_SECRET is too simple: use at least 12 different characters"
 ERR_A7 = "OWNER_SECRET must not be the same as MCP_BEARER_TOKEN"
-ERR_A8 = ("MCP_BEARER_TOKEN (optional) must be 32 to 512 characters of A-Z a-z 0-9 . _ ~ -, "
-          "at least 7 of them different (10 from 64 characters), and not built from repeats, runs such as "
-          "abc or 123, or common "
-          "words: generate it, e.g. openssl rand -hex 32")
+ERR_A8 = (
+    "MCP_BEARER_TOKEN (optional) must be 32 to 512 characters of A-Z a-z 0-9 . _ ~ -, "
+    "at least 7 of them different (10 from 64 characters), and not built from repeats, runs such as "
+    "abc or 123, or common "
+    "words: generate it, e.g. openssl rand -hex 32"
+)
 ERR_A9 = "AUTH_DB must be an absolute file path, e.g. /data/auth.sqlite"
 ERR_A10 = "ALLOWED_REDIRECT_URIS: entry {n} must be an https:// URL with a host and no fragment or user info"
 ERR_A11 = "ALLOWED_REDIRECT_URIS: at most 10 entries"
 ERR_A12 = "GARMIN_MCP_TRANSPORT=sse cannot be used with the built-in sign-in: use streamable-http"
-ERR_A13 = ("ALLOWED_ORIGINS: entry {n} must be an origin only: https:// (http:// only for 127.0.0.1, localhost "
-           "or [::1], and never on Railway, Render or Fly.io), a host and an optional port, e.g. "
-           "https://app.example.com")
+ERR_A13 = (
+    "ALLOWED_ORIGINS: entry {n} must be an origin only: https:// (http:// only for 127.0.0.1, localhost "
+    "or [::1], and never on Railway, Render or Fly.io), a host and an optional port, e.g. "
+    "https://app.example.com"
+)
 ERR_A14 = "ALLOWED_ORIGINS: at most 10 entries"
 ERR_A15 = "ORIGIN_CHECK must be on or off (unset means on)"
 ERR_A16 = "SETUP_PAGE must be on or off (unset means on)"
@@ -161,21 +201,32 @@ ERR_A16 = "SETUP_PAGE must be on or off (unset means on)"
 EDGE_ENV = "EDGE_CLIENT_IP_HEADER"
 EDGE_HEADERS = ("X-Real-IP", "CF-Connecting-IP", "Fly-Client-IP")
 EDGE_DEFAULTS = {"railway": "X-Real-IP", "render": "CF-Connecting-IP", "fly": "Fly-Client-IP", None: "X-Real-IP"}
-EDGE_ALLOWED = {"railway": ("X-Real-IP",), "render": ("CF-Connecting-IP",), "fly": ("Fly-Client-IP",),
-                None: ("X-Real-IP", "CF-Connecting-IP")}
-ERR_E1 = ("EDGE_CLIENT_IP_HEADER is set but empty: delete the variable (on Railway, Render and Fly.io the server "
-          "picks the platform's header) or set CF-Connecting-IP (Docker Compose behind a Cloudflare Tunnel)")
-ERR_E2 = ("EDGE_CLIENT_IP_HEADER must be X-Real-IP, CF-Connecting-IP or Fly-Client-IP; the value set is none of "
-          "them")
-ERR_E3 = ("EDGE_CLIENT_IP_HEADER={header} cannot be trusted on {platform}: its edge does not overwrite that header, "
-          "so a caller could forge it and get past the sign-in rate limits. Delete the variable (the server then "
-          "reads {default})")
-ERR_E4 = ("EDGE_CLIENT_IP_HEADER=Fly-Client-IP is only for Fly.io, and this is not a Fly.io machine (FLY_APP_NAME "
-          "and FLY_MACHINE_ID are not set): delete the variable, or set CF-Connecting-IP (Docker Compose behind a "
-          "Cloudflare Tunnel)")
-ERR_P1 = ("the environment holds the variables of more than one platform ({names}), so the server cannot tell "
-          "where it runs, which address is its own or which client-IP header to trust: remove the variables "
-          "copied from the other platform")
+EDGE_ALLOWED = {
+    "railway": ("X-Real-IP",),
+    "render": ("CF-Connecting-IP",),
+    "fly": ("Fly-Client-IP",),
+    None: ("X-Real-IP", "CF-Connecting-IP"),
+}
+ERR_E1 = (
+    "EDGE_CLIENT_IP_HEADER is set but empty: delete the variable (on Railway, Render and Fly.io the server "
+    "picks the platform's header) or set CF-Connecting-IP (Docker Compose behind a Cloudflare Tunnel)"
+)
+ERR_E2 = "EDGE_CLIENT_IP_HEADER must be X-Real-IP, CF-Connecting-IP or Fly-Client-IP; the value set is none of them"
+ERR_E3 = (
+    "EDGE_CLIENT_IP_HEADER={header} cannot be trusted on {platform}: its edge does not overwrite that header, "
+    "so a caller could forge it and get past the sign-in rate limits. Delete the variable (the server then "
+    "reads {default})"
+)
+ERR_E4 = (
+    "EDGE_CLIENT_IP_HEADER=Fly-Client-IP is only for Fly.io, and this is not a Fly.io machine (FLY_APP_NAME "
+    "and FLY_MACHINE_ID are not set): delete the variable, or set CF-Connecting-IP (Docker Compose behind a "
+    "Cloudflare Tunnel)"
+)
+ERR_P1 = (
+    "the environment holds the variables of more than one platform ({names}), so the server cannot tell "
+    "where it runs, which address is its own or which client-IP header to trust: remove the variables "
+    "copied from the other platform"
+)
 
 # A DNS name as urlsplit() returns it (lowercase): labels of letters, digits,
 # '_' and '-', joined by dots, with an optional final dot. Anything else
@@ -190,14 +241,14 @@ def auth_required(environ: Mapping[str, str]) -> bool:
 
 @dataclass(frozen=True)
 class AuthConfig:
-    public_url: str                                   # e.g. "https://coach.example.com" (normalized, no trailing slash)
+    public_url: str  # e.g. "https://coach.example.com" (normalized, no trailing slash)
     owner_secret: str = field(repr=False)
     static_bearer: Optional[str] = field(default=None, repr=False)
     extra_redirect_uris: Tuple[str, ...] = ()
     db_path: str = DEFAULT_AUTH_DB
-    extra_origins: Tuple[str, ...] = ()               # ALLOWED_ORIGINS, normalized by normal_origin()
-    origin_check: bool = True                         # ORIGIN_CHECK; False turns the /mcp Origin check off
-    setup_page: bool = True                           # SETUP_PAGE; False: every /setup route answers 404
+    extra_origins: Tuple[str, ...] = ()  # ALLOWED_ORIGINS, normalized by normal_origin()
+    origin_check: bool = True  # ORIGIN_CHECK; False turns the /mcp Origin check off
+    setup_page: bool = True  # SETUP_PAGE; False: every /setup route answers 404
 
     @property
     def resource_url(self) -> str:
@@ -250,7 +301,7 @@ def platform_matches(environ: Mapping[str, str]) -> Tuple[str, ...]:
 
 
 def platform(environ: Mapping[str, str]) -> Optional[str]:
-    """"railway", "render", "fly", or None: no platform (Docker, a VPS) or more than one (never a guess)."""
+    """ "railway", "render", "fly", or None: no platform (Docker, a VPS) or more than one (never a guess)."""
     found = platform_matches(environ)
     return found[0] if len(found) == 1 else None
 
@@ -312,6 +363,15 @@ def edge_header_errors(environ: Mapping[str, str]) -> List[str]:
     return [ERR_E3.format(header=value, platform=PLATFORM_NAMES[where], default=EDGE_DEFAULTS[where])]
 
 
+def _ipv6_host(hostname: str) -> str:
+    """ "[address]" for a bracketed IPv6 host, compressed and lowercase. Raises ValueError for anything else,
+    an IPv6 zone id ("%eth0") too: urlsplit lowercases only the address before it, no browser sends one (the URL
+    standard has none), and a zone id means nothing to another computer."""
+    if "%" in hostname:
+        raise ValueError("an IPv6 zone id")
+    return "[" + ipaddress.IPv6Address(hostname).compressed + "]"
+
+
 def _origin(raw: str, environ: Mapping[str, str]) -> Tuple[Optional[str], List[str]]:
     """(normalized origin, errors) for a PUBLIC_URL value. A2 and A3 are
     checked separately, so one value can give both lines."""
@@ -330,7 +390,7 @@ def _origin(raw: str, environ: Mapping[str, str]) -> Tuple[Optional[str], List[s
     if "@" not in parts.netloc and hostname:
         if parts.netloc.startswith("["):
             try:
-                host = "[" + ipaddress.IPv6Address(hostname).compressed + "]"
+                host = _ipv6_host(hostname)
             except ValueError:
                 host = None
         elif _DNS_HOST.fullmatch(hostname):
@@ -369,7 +429,7 @@ def normal_origin(raw: str) -> Optional[str]:
         return None
     if parts.netloc.startswith("["):
         try:
-            host = "[" + ipaddress.IPv6Address(hostname).compressed + "]"
+            host = _ipv6_host(hostname)
         except ValueError:
             return None
     elif _DNS_HOST.fullmatch(hostname):
@@ -452,8 +512,11 @@ def bearer_min_distinct(token: str) -> int:
 def static_bearer_ok(token: str) -> bool:
     """A8: the alphabet and length, bearer_min_distinct different characters, STATIC_BEARER_MIN_PIECES pieces
     (bearer_pieces)."""
-    return (STATIC_BEARER_RE.fullmatch(token) is not None and len(set(token)) >= bearer_min_distinct(token)
-            and bearer_pieces(token) >= STATIC_BEARER_MIN_PIECES)
+    return (
+        STATIC_BEARER_RE.fullmatch(token) is not None
+        and len(set(token)) >= bearer_min_distinct(token)
+        and bearer_pieces(token) >= STATIC_BEARER_MIN_PIECES
+    )
 
 
 def config_from_environ(environ: Mapping[str, str]) -> Tuple[Optional[AuthConfig], List[str]]:
@@ -477,7 +540,7 @@ def config_from_environ(environ: Mapping[str, str]) -> Tuple[Optional[AuthConfig
 
     secret = _set(environ, "OWNER_SECRET")
     secret_errors = _owner_secret_errors(secret)
-    static = _set(environ, "MCP_BEARER_TOKEN") or None   # an empty value counts as unset
+    static = _set(environ, "MCP_BEARER_TOKEN") or None  # an empty value counts as unset
     static_ok = static is None or static_bearer_ok(static)
     errors += secret_errors
     if not secret_errors and static is not None and static_ok:
@@ -490,8 +553,13 @@ def config_from_environ(environ: Mapping[str, str]) -> Tuple[Optional[AuthConfig
     db_path = _set(environ, "AUTH_DB")
     if not db_path.strip():
         db_path = DEFAULT_AUTH_DB
-    elif (db_path != db_path.strip() or "\x00" in db_path or not os.path.isabs(db_path)
-          or db_path.endswith("/") or os.path.basename(db_path) in ("", ".", "..")):
+    elif (
+        db_path != db_path.strip()
+        or "\x00" in db_path
+        or not os.path.isabs(db_path)
+        or db_path.endswith("/")
+        or os.path.basename(db_path) in ("", ".", "..")
+    ):
         errors.append(ERR_A9)
 
     extra = tuple(u.strip() for u in _set(environ, "ALLOWED_REDIRECT_URIS").split(",") if u.strip())
@@ -506,7 +574,7 @@ def config_from_environ(environ: Mapping[str, str]) -> Tuple[Optional[AuthConfig
     for n, raw in enumerate(raw_origins, 1):
         origin = normal_origin(raw)
         if origin is not None and origin.startswith("http://") and not _loopback_http_ok(origin, environ):
-            origin = None                # PUBLIC_URL's rule: plain http only on this machine, never on a platform
+            origin = None  # PUBLIC_URL's rule: plain http only on this machine, never on a platform
         if origin is None:
             errors.append(ERR_A13.format(n=n))
         elif origin not in origins:
@@ -521,7 +589,7 @@ def config_from_environ(environ: Mapping[str, str]) -> Tuple[Optional[AuthConfig
     if _set(environ, SETUP_ENV).strip().lower() not in ("", "on", "off"):
         errors.append(ERR_A16)
 
-    if errors or public_url is None:   # _origin() gives no origin only with an error
+    if errors or public_url is None:  # _origin() gives no origin only with an error
         return None, errors
     return AuthConfig(
         public_url=public_url,

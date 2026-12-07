@@ -30,12 +30,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap.add_argument("--limit", type=int, default=0)
     args = ap.parse_args(argv)
     rows = common.read_jsonl(os.path.join(args.data, f"{args.split}.jsonl"))
-    rows = rows[:args.limit] if args.limit else rows
+    rows = rows[: args.limit] if args.limit else rows
     model, tok = common.load_model(args.model, args.adapter)
     generate = common.make_generate(model, tok)
     out = []
     for i in range(0, len(rows), args.batch):
-        chunk = rows[i:i + args.batch]
+        chunk = rows[i : i + args.batch]
         t0 = time.perf_counter()
         replies = generate([prompting.messages(r) for r in chunk])
         ms = (time.perf_counter() - t0) * 1000.0 / len(chunk)

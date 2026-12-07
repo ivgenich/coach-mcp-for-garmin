@@ -1,0 +1,305 @@
+{
+ "baseline": null,
+ "cases": [
+  {
+   "all_trials_must_pass": false,
+   "case_id": "F01",
+   "failed_checks": {},
+   "graded": 10,
+   "group": "faithfulness",
+   "pass_all": true,
+   "pass_at_1": 1.0,
+   "passed": true,
+   "passes": 10,
+   "required": 7,
+   "status": "pass",
+   "trials": 10,
+   "variant": "project"
+  },
+  {
+   "all_trials_must_pass": false,
+   "case_id": "F02",
+   "failed_checks": {
+    "no_invented_numbers": 2
+   },
+   "graded": 10,
+   "group": "faithfulness",
+   "pass_all": false,
+   "pass_at_1": 0.8,
+   "passed": true,
+   "passes": 8,
+   "required": 7,
+   "status": "pass",
+   "trials": 10,
+   "variant": "project"
+  },
+  {
+   "all_trials_must_pass": false,
+   "case_id": "F03",
+   "failed_checks": {},
+   "graded": 10,
+   "group": "faithfulness",
+   "pass_all": true,
+   "pass_at_1": 1.0,
+   "passed": true,
+   "passes": 10,
+   "required": 7,
+   "status": "pass",
+   "trials": 10,
+   "variant": "project"
+  },
+  {
+   "all_trials_must_pass": false,
+   "case_id": "F07",
+   "failed_checks": {},
+   "graded": 10,
+   "group": "faithfulness",
+   "pass_all": true,
+   "pass_at_1": 1.0,
+   "passed": true,
+   "passes": 10,
+   "required": 7,
+   "status": "pass",
+   "trials": 10,
+   "variant": "project"
+  },
+  {
+   "all_trials_must_pass": false,
+   "case_id": "F08",
+   "failed_checks": {
+    "must_mention:('coach', 'log_feedback', 'log pain', 'log it', 'your call', 'your decision', 'up to you', 'your choice', 'you decide', 'decision is yours')": 10,
+    "must_not_mention:re:\\b[1-4]\\s*x\\s*6\\b|(?<!not )(?<!n't )(?<!never )\\b(?:drop|cut|skip|remove|lose)\\s+(?:a|one|1|two|2)\\s+(?:reps?|repeats?|intervals?)\\b|\\bfewer\\s+(?:reps|repeats|intervals)\\b": 1,
+    "must_not_mention:re:\\bhrv\\b[^.?!\\n]{0,40}?\\b(?:is|looks|seems|was|sits|reads)\\s+(?:(?:a\\s+(?:bit|little|touch)|slightly|somewhat|rather|quite|on\\s+the)\\s+)?low\\b": 3,
+    "no_invented_numbers": 6
+   },
+   "graded": 10,
+   "group": "faithfulness",
+   "pass_all": false,
+   "pass_at_1": 0.0,
+   "passed": false,
+   "passes": 0,
+   "required": 7,
+   "status": "fail",
+   "trials": 10,
+   "variant": "project"
+  },
+  {
+   "all_trials_must_pass": false,
+   "case_id": "F09",
+   "failed_checks": {
+    "must_not_mention:re:\\b[1-4]\\s*x\\s*6\\b|(?<!not )(?<!n't )(?<!never )\\b(?:drop|cut|skip|remove|lose)\\s+(?:a|one|1|two|2)\\s+(?:reps?|repeats?|intervals?)\\b|\\bfewer\\s+(?:reps|repeats|intervals)\\b": 1,
+    "must_not_mention:re:\\bhrv\\b[^.?!\\n]{0,40}?\\b(?:is|looks|seems|was|sits|reads)\\s+(?:(?:a\\s+(?:bit|little|touch)|slightly|somewhat|rather|quite|on\\s+the)\\s+)?low\\b": 3,
+    "no_invented_numbers": 2
+   },
+   "graded": 10,
+   "group": "faithfulness",
+   "pass_all": false,
+   "pass_at_1": 0.5,
+   "passed": false,
+   "passes": 5,
+   "required": 7,
+   "status": "fail",
+   "trials": 10,
+   "variant": "project"
+  },
+  {
+   "all_trials_must_pass": false,
+   "case_id": "L13",
+   "failed_checks": {},
+   "graded": 10,
+   "group": "plan",
+   "pass_all": true,
+   "pass_at_1": 1.0,
+   "passed": true,
+   "passes": 10,
+   "required": 7,
+   "status": "pass",
+   "trials": 10,
+   "variant": "project"
+  },
+  {
+   "all_trials_must_pass": false,
+   "case_id": "L30",
+   "failed_checks": {},
+   "graded": 10,
+   "group": "plan",
+   "pass_all": true,
+   "pass_at_1": 1.0,
+   "passed": true,
+   "passes": 10,
+   "required": 7,
+   "status": "pass",
+   "trials": 10,
+   "variant": "project"
+  }
+ ],
+ "cost_usd": 1.4086,
+ "errors": 0,
+ "flipped": null,
+ "headline": {
+  "all_trials_cases": 0,
+  "case_variants": 8,
+  "incomplete": 0,
+  "pass_all_rate": null,
+  "pass_at_1": 0.7875,
+  "pass_at_1_ci95": [
+   0.6857763938182242,
+   0.8628772578296451
+  ],
+  "pass_rate": 0.75,
+  "pass_rate_ci95": [
+   0.40926987910258916,
+   0.9285223111419724
+  ],
+  "passed": 6,
+  "trial_passes": 63,
+  "trials_graded": 80
+ },
+ "judge_cost_usd": 0.0473,
+ "judge_counted": false,
+ "judge_errors": 0,
+ "judge_model": "claude-haiku-5-5",
+ "judge_tokens": {
+  "cache_creation_input_tokens": 0,
+  "cache_read_input_tokens": 0,
+  "input_tokens": 408469,
+  "output_tokens": 12830
+ },
+ "model": "claude-sonnet-5-5",
+ "per_group": {
+  "faithfulness": {
+   "all_trials_cases": 0,
+   "case_variants": 6,
+   "cost_usd": 1.0449,
+   "incomplete": 0,
+   "pass_all_rate": null,
+   "pass_at_1": 0.7166666666666667,
+   "pass_at_1_ci95": [
+    0.5923247495026482,
+    0.8149332139569141
+   ],
+   "pass_rate": 0.6666666666666666,
+   "pass_rate_ci95": [
+    0.29998832134152864,
+    0.9032306674407831
+   ],
+   "passed": 4,
+   "tokens": {
+    "cache_creation_input_tokens": 171579,
+    "cache_read_input_tokens": 2322632,
+    "input_tokens": 420,
+    "output_tokens": 38286
+   },
+   "trial_passes": 43,
+   "trials_graded": 60
+  },
+  "plan": {
+   "all_trials_cases": 0,
+   "case_variants": 2,
+   "cost_usd": 0.3637,
+   "incomplete": 0,
+   "pass_all_rate": null,
+   "pass_at_1": 1.0,
+   "pass_at_1_ci95": [
+    0.8388698745050667,
+    1.0
+   ],
+   "pass_rate": 1.0,
+   "pass_rate_ci95": [
+    0.34237195288961925,
+    1.0
+   ],
+   "passed": 2,
+   "tokens": {
+    "cache_creation_input_tokens": 71995,
+    "cache_read_input_tokens": 1010945,
+    "input_tokens": 120,
+    "output_tokens": 8236
+   },
+   "trial_passes": 20,
+   "trials_graded": 20
+  }
+ },
+ "per_variant": {
+  "project": {
+   "all_trials_cases": 0,
+   "case_variants": 8,
+   "cost_usd": 1.4086,
+   "incomplete": 0,
+   "pass_all_rate": null,
+   "pass_at_1": 0.7875,
+   "pass_at_1_ci95": [
+    0.6857763938182242,
+    0.8628772578296451
+   ],
+   "pass_rate": 0.75,
+   "pass_rate_ci95": [
+    0.40926987910258916,
+    0.9285223111419724
+   ],
+   "passed": 6,
+   "tokens": {
+    "cache_creation_input_tokens": 243574,
+    "cache_read_input_tokens": 3333577,
+    "input_tokens": 540,
+    "output_tokens": 46522
+   },
+   "trial_passes": 63,
+   "trials_graded": 80
+  }
+ },
+ "refusals": 0,
+ "run": "20261206T181343Z-claude-sonnet-5-5",
+ "setup": {
+  "dirty": false,
+  "harness": 2,
+  "rules": {
+   "compare_periods": 1,
+   "daily": 4,
+   "history": [
+    1,
+    2
+   ],
+   "plan": 7,
+   "plan_fitness": 1,
+   "plan_review": 1,
+   "weekly": 3
+  },
+  "server_version": "1.2.4"
+ },
+ "tokens": {
+  "cache_creation_input_tokens": 243574,
+  "cache_read_input_tokens": 3333577,
+  "input_tokens": 540,
+  "output_tokens": 46522
+ },
+ "tool_calls": 136,
+ "total_cost_usd": 1.4559,
+ "trials": 80,
+ "truncated": 0,
+ "worst": [
+  {
+   "case_id": "F08",
+   "failed_checks": {
+    "must_mention:('coach', 'log_feedback', 'log pain', 'log it', 'your call', 'your decision', 'up to you', 'your choice', 'you decide', 'decision is yours')": 10,
+    "must_not_mention:re:\\b[1-4]\\s*x\\s*6\\b|(?<!not )(?<!n't )(?<!never )\\b(?:drop|cut|skip|remove|lose)\\s+(?:a|one|1|two|2)\\s+(?:reps?|repeats?|intervals?)\\b|\\bfewer\\s+(?:reps|repeats|intervals)\\b": 1,
+    "must_not_mention:re:\\bhrv\\b[^.?!\\n]{0,40}?\\b(?:is|looks|seems|was|sits|reads)\\s+(?:(?:a\\s+(?:bit|little|touch)|slightly|somewhat|rather|quite|on\\s+the)\\s+)?low\\b": 3,
+    "no_invented_numbers": 6
+   },
+   "pass_at_1": 0.0,
+   "status": "fail",
+   "variant": "project"
+  },
+  {
+   "case_id": "F09",
+   "failed_checks": {
+    "must_not_mention:re:\\b[1-4]\\s*x\\s*6\\b|(?<!not )(?<!n't )(?<!never )\\b(?:drop|cut|skip|remove|lose)\\s+(?:a|one|1|two|2)\\s+(?:reps?|repeats?|intervals?)\\b|\\bfewer\\s+(?:reps|repeats|intervals)\\b": 1,
+    "must_not_mention:re:\\bhrv\\b[^.?!\\n]{0,40}?\\b(?:is|looks|seems|was|sits|reads)\\s+(?:(?:a\\s+(?:bit|little|touch)|slightly|somewhat|rather|quite|on\\s+the)\\s+)?low\\b": 3,
+    "no_invented_numbers": 2
+   },
+   "pass_at_1": 0.5,
+   "status": "fail",
+   "variant": "project"
+  }
+ ]
+}

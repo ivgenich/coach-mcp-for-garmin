@@ -1,6 +1,6 @@
 """Tests for jobqueue.py: the in-memory queue always, the Postgres queue only with COACH_TEST_DATABASE_URL.
 
-    cd ext && python3 -m unittest discover -s tests -t tests -p test_jobqueue.py
+cd ext && python3 -m unittest discover -s tests -t tests -p test_jobqueue.py
 """
 
 from __future__ import annotations
@@ -32,13 +32,12 @@ class Clock:
 
 
 def no_jitter():
-    return 0.5   # backoff factor 1 + 0.2 * (2 * 0.5 - 1) = 1
+    return 0.5  # backoff factor 1 + 0.2 * (2 * 0.5 - 1) = 1
 
 
 class Rules(unittest.TestCase):
     def test_backoff_schedule_and_jitter_bounds(self):
-        self.assertEqual([jobqueue.backoff_s(a, no_jitter) for a in range(1, 7)],
-                         [60, 300, 1800, 7200, 21600, 21600])
+        self.assertEqual([jobqueue.backoff_s(a, no_jitter) for a in range(1, 7)], [60, 300, 1800, 7200, 21600, 21600])
         self.assertAlmostEqual(jobqueue.backoff_s(1, lambda: 0.0), 48.0)
         self.assertAlmostEqual(jobqueue.backoff_s(1, lambda: 1.0), 72.0)
 
@@ -58,8 +57,12 @@ class Rules(unittest.TestCase):
 
     def test_enqueue_checks(self):
         q = MemoryJobQueue()
-        for kind, key, payload in (("Index", "k", {}), ("index_day", "bad key", {}),
-                                   ("index_day", "k", ["x"]), ("index_day", "k", {"x": "y" * 5000})):
+        for kind, key, payload in (
+            ("Index", "k", {}),
+            ("index_day", "bad key", {}),
+            ("index_day", "k", ["x"]),
+            ("index_day", "k", {"x": "y" * 5000}),
+        ):
             with self.subTest(kind=kind, key=key):
                 with self.assertRaises(ValueError):
                     q.enqueue(kind, key, payload)
@@ -71,8 +74,10 @@ class Timeouts(unittest.TestCase):
     """Every history connection carries the same statement, lock and idle-in-transaction limits."""
 
     def test_pg_options(self):
-        self.assertEqual(jobqueue.pg_options(), "-c statement_timeout=30000 -c lock_timeout=10000 "
-                                                "-c idle_in_transaction_session_timeout=300000")
+        self.assertEqual(
+            jobqueue.pg_options(),
+            "-c statement_timeout=30000 -c lock_timeout=10000 -c idle_in_transaction_session_timeout=300000",
+        )
         self.assertIn("-c statement_timeout=0 ", jobqueue.pg_options(0))
 
     def test_connect_passes_them(self):
@@ -113,24 +118,30 @@ class Timeouts(unittest.TestCase):
         fake.connect = lambda dsn, **kw: seen.append(kw) or Conn()
         fake_json = types.ModuleType("psycopg.types.json")
         fake_json.Jsonb = dict
-        with mock.patch.dict(sys.modules, {"psycopg": fake, "psycopg.types": types.ModuleType("psycopg.types"),
-                                           "psycopg.types.json": fake_json}):
+        with mock.patch.dict(
+            sys.modules,
+            {"psycopg": fake, "psycopg.types": types.ModuleType("psycopg.types"), "psycopg.types.json": fake_json},
+        ):
             store = hs.PgHistoryStore("postgresql://h/db")
             store._connect()
             store._connect(autocommit=True, statement_timeout_ms=0)
             hr._pg_connect("postgresql://h/db")
             with ps.PgPlanStore("postgresql://h/db").transaction():
                 pass
-        self.assertEqual([kw["options"] for kw in seen],
-                         [jobqueue.pg_options(), jobqueue.pg_options(0), jobqueue.pg_options(), jobqueue.pg_options()])
-        self.assertEqual(hr._engine_connect_args(), {"connect_timeout": jobqueue.CONNECT_TIMEOUT_S,
-                                                     "options": jobqueue.pg_options()})
+        self.assertEqual(
+            [kw["options"] for kw in seen],
+            [jobqueue.pg_options(), jobqueue.pg_options(0), jobqueue.pg_options(), jobqueue.pg_options()],
+        )
+        self.assertEqual(
+            hr._engine_connect_args(), {"connect_timeout": jobqueue.CONNECT_TIMEOUT_S, "options": jobqueue.pg_options()}
+        )
         # The two stores wait as long as the queue and the guard (scan F4-05: they waited 10 s) and name their
         # connections in pg_stat_activity, as jobqueue.connect's callers do.
         stores = [seen[0], seen[1], seen[3]]
         self.assertEqual([kw["connect_timeout"] for kw in stores], [jobqueue.CONNECT_TIMEOUT_S] * 3)
-        self.assertEqual([kw.get("application_name") for kw in stores],
-                         ["coach-mcp-history", "coach-mcp-history", "coach-mcp-plans"])
+        self.assertEqual(
+            [kw.get("application_name") for kw in stores], ["coach-mcp-history", "coach-mcp-history", "coach-mcp-plans"]
+        )
 
 
 class MemoryQueue(unittest.TestCase):
@@ -152,8 +163,11 @@ class MemoryQueue(unittest.TestCase):
         first = self.q.enqueue("index_day", key, {"date": "2026-11-23"})
         job = self.q.claim("w1")
         self.assertEqual(self.q.enqueue("index_day", key, {"date": "2026-11-23", "recheck": True}), first)
-        self.assertEqual(self.q.enqueue("index_day", key, {"date": "2026-11-23", "recheck": True}), first,
-                         "twice while running: still one rerun")
+        self.assertEqual(
+            self.q.enqueue("index_day", key, {"date": "2026-11-23", "recheck": True}),
+            first,
+            "twice while running: still one rerun",
+        )
         self.assertEqual(len(self.q.rows()), 1)
         self.assertTrue(self.q.complete(job))
         row = self.q.rows()[0]
@@ -196,8 +210,9 @@ class MemoryQueue(unittest.TestCase):
         self.q.enqueue("index_day", key, {"date": "2026-11-23", "recheck": True})
         self.assertIsNone(self.q.enqueue("index_day", key, {"date": "2026-11-23", "backfill": True, "empty_run": 2}))
         self.assertIsNone(self.q.enqueue("index_day", key, {"recheck": False, "empty_run": 0}))
-        self.assertEqual(self.q.rows()[0].payload,
-                         {"date": "2026-11-23", "recheck": True, "backfill": True, "empty_run": 0})
+        self.assertEqual(
+            self.q.rows()[0].payload, {"date": "2026-11-23", "recheck": True, "backfill": True, "empty_run": 0}
+        )
         job = self.q.claim("w1")
         self.assertEqual(self.q.complete(job), True)
         first = self.q.enqueue("index_day", key, {"date": "2026-11-23"})
@@ -214,15 +229,21 @@ class MemoryQueue(unittest.TestCase):
         with self.q.transaction() as conn:
             self.assertIsNone(self.q.enqueue("index_day", key, {"backfill": True}, conn=conn), "a queued key")
             self.assertIsNotNone(self.q.enqueue("build_week", "build_week:2026-11-16", {"cascade": 3}, conn=conn))
-            self.assertIsNone(self.q.enqueue("build_week", "build_week:2026-11-16", {"fetch_load": True},
-                                             conn=conn))
+            self.assertIsNone(self.q.enqueue("build_week", "build_week:2026-11-16", {"fetch_load": True}, conn=conn))
         payloads = {r.key: r.payload for r in self.q.rows()}
-        self.assertEqual(payloads, {key: {"date": "2026-11-23", "recheck": True, "backfill": True},
-                                    "build_week:2026-11-16": {"cascade": 3, "fetch_load": True}})
+        self.assertEqual(
+            payloads,
+            {
+                key: {"date": "2026-11-23", "recheck": True, "backfill": True},
+                "build_week:2026-11-16": {"cascade": 3, "fetch_load": True},
+            },
+        )
 
     def test_merge_payload_rule(self):
-        self.assertEqual(jobqueue.merge_payload({"a": True, "b": 1, "c": False}, {"a": False, "b": 2, "c": True}),
-                         {"a": True, "b": 2, "c": True})
+        self.assertEqual(
+            jobqueue.merge_payload({"a": True, "b": 1, "c": False}, {"a": False, "b": 2, "c": True}),
+            {"a": True, "b": 2, "c": True},
+        )
         self.assertEqual(jobqueue.merge_payload(None, {"a": 1}), {"a": 1})
 
     def test_a_handler_that_enqueues_its_own_key_ends(self):
@@ -236,8 +257,7 @@ class MemoryQueue(unittest.TestCase):
             runs.append(job.id)
             answers.append(ctx.queue.enqueue(job.kind, job.key, job.payload))
 
-        w = worker.Worker(self.q, handlers={"sweep": worker.Handler(handler, False)}, clock=self.clock,
-                          heartbeat_s=0)
+        w = worker.Worker(self.q, handlers={"sweep": worker.Handler(handler, False)}, clock=self.clock, heartbeat_s=0)
         self.q.enqueue("sweep", "sweep:self")
         for _ in range(20):
             if not w.run_once():
@@ -339,7 +359,7 @@ class MemoryQueue(unittest.TestCase):
         self.assertEqual((row.attempts, row.next_run_at, row.last_error_group), (2, until, "rate_limited"))
         self.clock.advance(1234)
         job = self.q.claim("w1")
-        self.q.fail(job, "login", True)        # no until: the default 24 h
+        self.q.fail(job, "login", True)  # no until: the default 24 h
         row = self.q.rows()[0]
         self.assertEqual((row.attempts, row.next_run_at), (2, self.clock() + 86400))
         self.clock.advance(86400)
@@ -409,8 +429,10 @@ class MemoryQueue(unittest.TestCase):
             self.q.enqueue("build_week", "build_week:2026-W47", conn=conn)
             self.q.enqueue("embed_doc", "embed_doc:2026-11-23", conn=conn)
             self.q.complete(job, conn=conn)
-        self.assertEqual(sorted((r.kind, r.status) for r in self.q.rows()),
-                         [("build_week", QUEUED), ("embed_doc", QUEUED), ("index_day", DONE)])
+        self.assertEqual(
+            sorted((r.kind, r.status) for r in self.q.rows()),
+            [("build_week", QUEUED), ("embed_doc", QUEUED), ("index_day", DONE)],
+        )
 
     def test_outbox_with_a_lost_lease_applies_nothing(self):
         self.q.enqueue("index_day", "index_day:2026-11-23")
@@ -448,21 +470,26 @@ class PgQueue(unittest.TestCase):
 
     def _row(self, key):
         with jobqueue.connect(DSN, autocommit=True) as c:
-            return c.execute("SELECT status, attempts, last_error_group, "
-                             "extract(epoch from next_run_at - now())::float8 FROM history.jobs WHERE key = %s "
-                             "ORDER BY id DESC LIMIT 1", (key,)).fetchone()
+            return c.execute(
+                "SELECT status, attempts, last_error_group, "
+                "extract(epoch from next_run_at - now())::float8 FROM history.jobs WHERE key = %s "
+                "ORDER BY id DESC LIMIT 1",
+                (key,),
+            ).fetchone()
 
     def test_migrate_twice(self):
         self.q.migrate()
 
     def test_enqueue_unique_claim_complete(self):
-        self.assertIsNotNone(self.q.enqueue("index_day", "index_day:2026-11-23", {"date": "2026-11-23"},
-                                            traceparent=TP, priority=20261123))
+        self.assertIsNotNone(
+            self.q.enqueue(
+                "index_day", "index_day:2026-11-23", {"date": "2026-11-23"}, traceparent=TP, priority=20261123
+            )
+        )
         self.assertIsNone(self.q.enqueue("index_day", "index_day:2026-11-23"))
         self.q.enqueue("index_day", "index_day:2026-11-01", priority=20261101)
         job = self.q.claim("w1", ["index_day"])
-        self.assertEqual((job.key, job.payload, job.traceparent), ("index_day:2026-11-23", {"date": "2026-11-23"},
-                                                                  TP))
+        self.assertEqual((job.key, job.payload, job.traceparent), ("index_day:2026-11-23", {"date": "2026-11-23"}, TP))
         self.assertTrue(self.q.heartbeat(job))
         self.assertTrue(self.q.complete(job))
         self.assertIsNotNone(self.q.enqueue("index_day", "index_day:2026-11-23"))
@@ -493,8 +520,9 @@ class PgQueue(unittest.TestCase):
         self.assertEqual(self.q.enqueue("index_day", key, {"empty_run": 2, "fetch_load": True}), first)
         self.assertTrue(self.q.complete(job))
         job = self.q.claim("w1", ["index_day"])
-        self.assertEqual(job.payload, {"date": "2026-11-18", "recheck": True, "backfill": True, "empty_run": 2,
-                                       "fetch_load": True})
+        self.assertEqual(
+            job.payload, {"date": "2026-11-18", "recheck": True, "backfill": True, "empty_run": 2, "fetch_load": True}
+        )
         runs = 1
         while self.q.enqueue("index_day", key, job.payload) is not None:
             self.assertTrue(self.q.complete(job))

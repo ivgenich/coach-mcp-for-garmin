@@ -17,6 +17,22 @@
 #                                                 how to read it)
 #   ./scripts/deploy.sh --set-garmin-key          key mode: also replace GARMIN_PERSONAL_API_KEY (asks
 #                                                 for it; e.g. before Garmin's key expires)
+#   ./scripts/deploy.sh --worker                  deploy the history worker service instead of the app,
+#   ./scripts/deploy.sh --scheduler               or the history scheduler (docs/history-worker.md)
+#
+# Any of these also takes:
+#   --not-a-release               deploy a commit that is not a release (by default it stops unless
+#                                 HEAD is the commit of an annotated vX.Y.Z tag on origin/main)
+#   --freeze-override "reason"    deploy in the pre-race freeze anyway; the reason is recorded
+#
+# Each deploy is recorded on this computer: the time, the service, the commit
+# and its release tag, one line each in DEPLOY_RECORD (default
+# ~/.local/state/coach-mcp/deploys.log). The pre-race freeze reads the race
+# dates from a private file (DEPLOY_RACE_DATES, default
+# ~/.config/coach-mcp/race-dates); from 10 days before a race through race day
+# it stops a deploy that changes anything outside docs, recipes, evals, lab and
+# the CI files since the service's last recorded deploy. It never prints the
+# dates (docs/maintenance.md#the-pre-race-freeze).
 #
 # Environment: GARMIN_AUTH (required on the first deploy: full or key; when
 # exported, it replaces the value on Railway; in a terminal the script asks
@@ -25,7 +41,7 @@
 # coach-mcp-for-garmin; the folder's linked service must have this name),
 # DEPLOY_WORKSPACE (optional: the exact Railway workspace ID or name for a
 # first deploy; the CLI needs it when it runs outside a terminal and you have
-# more than one workspace).
+# more than one workspace), DEPLOY_RACE_DATES and DEPLOY_RECORD (above).
 #
 # Needs bash, git, the Railway CLI and python3 (to read the CLI's JSON). Before it
 # changes anything it prints the linked project and service, and it stops when
@@ -57,14 +73,54 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 ROTATE_TOKEN=false
 ROTATE_SECRET=false
 SET_GARMIN_KEY=false
-for arg in "$@"; do
-  case "$arg" in
+NOT_A_RELEASE=false
+OVERRIDE_GIVEN=false
+FREEZE_REASON=""
+TARGET=app   # the service this run deploys: app, worker (--worker) or scheduler (--scheduler)
+usage() {
+  echo "usage: [GARMIN_AUTH=full|key] [REPORT_TZ=Area/City] $0 [--rotate-secret] [--rotate-token] [--set-garmin-key]" >&2
+  echo "       $0 --worker | --scheduler" >&2
+  echo "       each also takes [--not-a-release] [--freeze-override \"reason\"]" >&2
+  exit 2
+}
+while [[ $# -gt 0 ]]; do
+  case "$1" in
     --rotate-token) ROTATE_TOKEN=true ;;
     --rotate-secret) ROTATE_SECRET=true ;;
     --set-garmin-key) SET_GARMIN_KEY=true ;;
-    *) echo "usage: [GARMIN_AUTH=full|key] [REPORT_TZ=Area/City] $0 [--rotate-secret] [--rotate-token] [--set-garmin-key]" >&2; exit 2 ;;
+    --not-a-release) NOT_A_RELEASE=true ;;
+    --worker | --scheduler)
+      [[ $TARGET == app ]] || usage
+      TARGET="${1#--}"
+      ;;
+    --freeze-override)
+      [[ $# -ge 2 ]] || usage
+      OVERRIDE_GIVEN=true
+      FREEZE_REASON="$2"
+      shift
+      ;;
+    --freeze-override=*)
+      OVERRIDE_GIVEN=true
+      FREEZE_REASON="${1#--freeze-override=}"
+      ;;
+    *) usage ;;
   esac
+  shift
 done
+# The reason goes to the record as one line: control characters (a tab, a
+# newline) become spaces, the ends are trimmed, and it is cut at 200 characters.
+FREEZE_REASON="$(printf '%s' "$FREEZE_REASON" | LC_ALL=C tr '[:cntrl:]' ' ')"
+FREEZE_REASON="${FREEZE_REASON#"${FREEZE_REASON%%[![:space:]]*}"}"
+FREEZE_REASON="${FREEZE_REASON%"${FREEZE_REASON##*[![:space:]]}"}"
+FREEZE_REASON="${FREEZE_REASON:0:200}"
+if [[ $OVERRIDE_GIVEN == true && -z $FREEZE_REASON ]]; then
+  echo "--freeze-override needs a reason, e.g. --freeze-override \"login fix, cannot wait\"." >&2
+  usage
+fi
+if [[ $TARGET != app && ( $ROTATE_TOKEN == true || $ROTATE_SECRET == true || $SET_GARMIN_KEY == true ) ]]; then
+  echo "--rotate-secret, --rotate-token and --set-garmin-key are for the app, not with --$TARGET." >&2
+  usage
+fi
 
 say()  { printf '\n\033[1;36m==> %s\033[0m\n' "$*"; }
 warn() { printf '\033[1;33m!!  %s\033[0m\n' "$*"; }
@@ -258,6 +314,298 @@ stop_no_tz() {
   exit 1
 }
 
+# Releases only, the pre-race freeze and the deploy record
+# (docs/deploy-railway.md#what-deploysh-deploys, docs/maintenance.md#the-pre-race-freeze).
+RACE_DATES="${DEPLOY_RACE_DATES:-$HOME/.config/coach-mcp/race-dates}"
+RECORD_FILE="${DEPLOY_RECORD:-${XDG_STATE_HOME:-$HOME/.local/state}/coach-mcp/deploys.log}"
+FREEZE_DAYS=10
+# What may change in the freeze without an override: nothing here reaches the
+# running server. A name that ends in / is a folder; scripts/ci- is a prefix.
+FREEZE_ALLOW=(
+  docs/ recipes/ evals/ lab/
+  .github/ scripts/ci- scripts/tests/ ext/tests/
+  README.md CHANGELOG.md CONTRIBUTING.md SECURITY.md AGENTS.md CLAUDE.md
+  ruff.toml ruff-ratchet.json mypy.ini .gitleaks.toml
+)
+RELEASE_TAG=""   # the vX.Y.Z tag deployed; empty: not a release (--not-a-release)
+
+# Sets RELEASE_TAG when DEPLOY_COMMIT is the commit of an annotated vX.Y.Z tag on
+# origin/main. Otherwise it stops, unless --not-a-release was given. Only
+# local refs are read: a clone that has not fetched the release yet is told
+# to (git fetch never makes a commit that is not on main pass).
+check_release() {
+  local kind tag lightweight="" why=""
+  # A release tag is annotated (docs/maintenance.md#history-and-the-merge-rule);
+  # a lightweight one is made by hand and never counts.
+  while IFS=' ' read -r kind tag; do
+    if [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+      if [[ $kind == tag ]]; then
+        RELEASE_TAG="$tag"
+        break
+      fi
+      [[ -n $lightweight ]] || lightweight="$tag"
+    fi
+  done < <(git --no-optional-locks for-each-ref --points-at "$DEPLOY_COMMIT" --sort=-v:refname \
+    --format='%(objecttype) %(refname:strip=2)' 'refs/tags/v*' 2>/dev/null || true)
+  if ! git --no-optional-locks rev-parse --verify --quiet 'refs/remotes/origin/main^{commit}' >/dev/null; then
+    why="this clone has no origin/main to check it against (git fetch origin)"
+  elif [[ -z $RELEASE_TAG && -n $lightweight ]]; then
+    why="$lightweight is a lightweight tag, and a release tag is annotated (git fetch --tags --force origin gets the real one)"
+  elif [[ -z $RELEASE_TAG ]]; then
+    why="no release tag (vX.Y.Z) points at it"
+  elif ! git --no-optional-locks merge-base --is-ancestor "$DEPLOY_COMMIT" refs/remotes/origin/main; then
+    why="its tag $RELEASE_TAG is not on origin/main here (git fetch origin; a tag that is not on main was never released)"
+  fi
+  if [[ -z $why ]]; then
+    echo "Release $RELEASE_TAG (on origin/main)."
+    if [[ $NOT_A_RELEASE == true ]]; then
+      echo "(--not-a-release is not needed: this commit is a release.)"
+    fi
+    return 0
+  fi
+  RELEASE_TAG=""
+  if [[ $NOT_A_RELEASE == true ]]; then
+    warn "Not a release: $why. Deploying it anyway (--not-a-release)."
+    return 0
+  fi
+  warn "Commit ${DEPLOY_COMMIT:0:12} is not a release: $why."
+  warn "deploy.sh deploys a release: check one out (git fetch --tags, then git checkout vX.Y.Z) and re-run,"
+  warn "or re-run with --not-a-release to deploy this commit anyway. Nothing was changed."
+  exit 1
+}
+
+# Whether today is in the pre-race freeze, from the private dates file: one
+# race date (YYYY-MM-DD) a line, anything after the date ignored, blank lines
+# and # comments skipped. The answer is the exit status only, and python3's
+# errors go nowhere, so no date and no line of the file ever reaches the
+# output: 0 no race in the window, 10 a race in the window (from FREEZE_DAYS
+# days before it through race day, by this computer's date), 11 no file, 12
+# no date in it, 13 unreadable or a line that is not a date, 14 the file is
+# inside this clone, where git could commit it.
+race_freeze() {
+  python3 -I -c '
+import datetime, os, re, sys
+
+path, repo, days = os.path.expanduser(sys.argv[1]), sys.argv[2], int(sys.argv[3])
+try:
+    with open(path, encoding="utf-8") as f:
+        lines = f.read().splitlines()
+except FileNotFoundError:
+    sys.exit(11)
+except Exception:
+    sys.exit(13)
+folder = os.path.dirname(os.path.realpath(path))
+while True:
+    if os.path.samefile(folder, repo):
+        sys.exit(14)
+    if os.path.dirname(folder) == folder:
+        break
+    folder = os.path.dirname(folder)
+today = datetime.date.today()
+dates = []
+for line in lines:
+    text = line.split("#", 1)[0].strip()
+    if not text:
+        continue
+    m = re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})(?:\s.*)?", text)
+    try:
+        dates.append(datetime.date(int(m[1]), int(m[2]), int(m[3])))
+    except (TypeError, ValueError):
+        sys.exit(13)
+if not dates:
+    sys.exit(12)
+sys.exit(10 if any(0 <= (d - today).days <= days for d in dates) else 0)
+' "$RACE_DATES" "$REPO_DIR" "$FREEZE_DAYS" 2>/dev/null
+}
+
+on_freeze_list() {
+  local entry
+  for entry in "${FREEZE_ALLOW[@]}"; do
+    case "$entry" in
+      */ | scripts/ci-) [[ $1 != "$entry"* ]] || return 0 ;;
+      *) [[ $1 != "$entry" ]] || return 0 ;;
+    esac
+  done
+  return 1
+}
+
+# Sets LAST_TIME, LAST_COMMIT and LAST_TAG from the last deploy of service $2
+# in project $1 that this computer recorded (all empty: none).
+last_deploy() {
+  local out
+  LAST_TIME="" LAST_COMMIT="" LAST_TAG=""
+  [[ -f $RECORD_FILE ]] || return 0
+  out="$(awk -F '\t' -v p="$1" -v s="$2" '$2 == "deployed" && $3 == p && $4 == s { t = $1; c = $5; g = $6 }
+    END { print t; print c; print g }' "$RECORD_FILE" 2>/dev/null)" || return 0
+  LAST_COMMIT="$(sed -n 2p < <(printf '%s\n' "$out"))"
+  if [[ $LAST_COMMIT =~ ^[0-9a-f]{40}$ ]]; then
+    LAST_TIME="$(sed -n 1p < <(printf '%s\n' "$out"))"
+    LAST_TAG="$(sed -n 3p < <(printf '%s\n' "$out"))"
+  else
+    LAST_COMMIT=""
+  fi
+}
+
+# Appends one line to the deploy record: the UTC time, $1 (deployed or
+# freeze-override), the project id $2, the service $3, the commit, the release
+# tag (or not-a-release) and $4 (the override's reason). Fails when it cannot.
+record() {
+  local tag="${RELEASE_TAG:-not-a-release}"
+  (
+    umask 077
+    mkdir -p "$(dirname "$RECORD_FILE")" &&
+      if [[ ! -s $RECORD_FILE ]]; then
+        printf '# deploy.sh record: time (UTC), event, project, service, commit, release, reason\n' >>"$RECORD_FILE"
+      fi &&
+      printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "$2" "$3" \
+        "$DEPLOY_COMMIT" "$tag" "$4" >>"$RECORD_FILE"
+  ) 2>/dev/null
+}
+
+# The pre-race freeze for service $2 in project $1. In the freeze, a deploy
+# whose files differ from the service's last recorded deploy outside
+# FREEZE_ALLOW stops, unless --freeze-override "reason" was given; the
+# override is recorded before anything changes. Renames count as a delete and
+# an add, so a file moved out of the server still counts. A file name git
+# quotes (unusual characters) is never on the list.
+freeze_guard() {
+  local project="$1" name="$2" rc=0 state why="" changed path outside="" count=0
+  last_deploy "$project" "$name"
+  if [[ -n $LAST_COMMIT ]]; then
+    echo "Last deploy of $name recorded here: ${LAST_TAG:-?}, commit ${LAST_COMMIT:0:12}, $LAST_TIME."
+  fi
+  race_freeze || rc=$?
+  case $rc in
+    0) state=off ;;
+    10) state=on ;;
+    11 | 12)
+      if [[ $rc -eq 11 ]]; then
+        echo "No race dates file (DEPLOY_RACE_DATES, default ~/.config/coach-mcp/race-dates): the pre-race freeze is not checked."
+      else
+        echo "The race dates file names no date: the pre-race freeze is not checked."
+      fi
+      state=off
+      ;;
+    14)
+      warn "The race dates file is inside this clone, where git could commit it. Move it out (the default is"
+      warn "\$HOME/.config/coach-mcp/race-dates), then re-run. Nothing was changed."
+      exit 1
+      ;;
+    *)
+      state=on
+      why="the race dates file could not be read, or a line in it is not a date (YYYY-MM-DD; the line is not shown)"
+      ;;
+  esac
+  if [[ $state == off ]]; then
+    [[ $rc -ne 0 ]] || echo "Pre-race freeze: off."
+    if [[ $OVERRIDE_GIVEN == true ]]; then
+      echo "(--freeze-override is not used outside the freeze, and nothing is recorded for it.)"
+    fi
+    return 0
+  fi
+  if [[ -z $why ]]; then
+    echo "Pre-race freeze: on (a race in the dates file is $FREEZE_DAYS days away or less)."
+    if [[ -z $LAST_COMMIT ]]; then
+      why="no deploy of $name is recorded on this computer, so what changes is not known"
+    elif ! git --no-optional-locks cat-file -e "$LAST_COMMIT^{commit}" 2>/dev/null; then
+      why="the last recorded deploy (commit ${LAST_COMMIT:0:12}) is not in this clone (git fetch origin)"
+    elif ! changed="$(git --no-optional-locks -c core.quotePath=true diff --no-renames --name-only "$LAST_COMMIT" "$DEPLOY_COMMIT" --)"; then
+      why="git could not compare this commit with the last recorded deploy"
+    else
+      while IFS= read -r path; do
+        if [[ -n $path ]] && ! on_freeze_list "$path"; then
+          count=$((count + 1))
+          if [[ $count -le 10 ]]; then
+            outside="$outside      $path"$'\n'
+          fi
+        fi
+      done < <(printf '%s\n' "$changed")
+      if [[ $count -eq 0 ]]; then
+        echo "Every file that differs from the last deploy is in docs, recipes, evals, lab or the CI files: allowed."
+        return 0
+      fi
+      why="$count file(s) outside docs, recipes, evals, lab and the CI files differ from the last deploy"
+    fi
+  fi
+  warn "In the pre-race freeze: $why."
+  if [[ -n $outside ]]; then
+    printf '%s' "$outside"
+    [[ $count -le 10 ]] || warn "      ... and $((count - 10)) more"
+  fi
+  if [[ $OVERRIDE_GIVEN != true ]]; then
+    warn "Deploy after the race, or re-run with --freeze-override \"reason\" (the reason is recorded). Nothing was changed."
+    exit 1
+  fi
+  if ! record freeze-override "$project" "$name" "$FREEZE_REASON"; then
+    warn "Could not record the freeze override in $RECORD_FILE (DEPLOY_RECORD). Nothing was changed."
+    exit 1
+  fi
+  warn "Freeze override, recorded in $RECORD_FILE: $FREEZE_REASON"
+}
+
+# The temporary folder `railway up` uploads (the build step below). It is
+# removed on every way out: right after the upload, else by the EXIT trap
+# (this function, or stopped_early, which calls it).
+STAGE=""
+remove_stage() {
+  if [[ -n $STAGE ]]; then
+    rm -rf "$STAGE"
+    STAGE=""
+  fi
+}
+# Unpacks the committed files of DEPLOY_COMMIT into a new temporary folder,
+# STAGE, or stops. tar (bsdtar on macOS) may stop reading at the archive's
+# end marker while git still writes the padding after it: git then dies of
+# SIGPIPE and pipefail would take a good copy for a failed one, so cat reads
+# what tar leaves.
+stage_commit() {
+  if ! STAGE="$(mktemp -d "${TMPDIR:-/tmp}/coach-deploy.XXXXXX")" ||
+    ! git --no-optional-locks archive --format=tar "$DEPLOY_COMMIT" | { tar -x -f - -C "$STAGE" && cat >/dev/null; }; then
+    warn "Could not unpack commit ${DEPLOY_COMMIT:0:12} into a temporary folder (disk full?). Nothing was deployed."
+    exit 1
+  fi
+}
+
+# --worker and --scheduler: the history services (docs/history-worker.md),
+# deployed from the same commit and with the same checks as the app. Nothing
+# of the app's setup runs: their variables, cron schedule and settings are
+# set in the dashboard. The worker's upload waits until Railway reports it
+# live (--ci); the scheduler is a cron service that exits after each run, so
+# its upload returns once the build is queued (--detach).
+deploy_history_service() {
+  local up=(up --ci)
+  [[ $TARGET == worker ]] || up=(up --detach)
+  if [[ -z $LINK_DIR ]]; then
+    warn "This folder is not linked to a Railway project: deploy the app from it first (./scripts/deploy.sh),"
+    warn "or link it to the app's project (railway link). Nothing was changed."
+    exit 1
+  fi
+  read_project "$TARGET" || cannot_read_project
+  echo "Linked project: $PROJECT_NAME"
+  if [[ -z $SERVICE_ID ]]; then
+    warn "The project has no service named $TARGET. Create it in the dashboard first (docs/history-worker.md). Nothing was changed."
+    exit 1
+  fi
+  echo "Service: $TARGET"
+  say "Pre-race freeze"
+  freeze_guard "$LINK_PROJECT" "$TARGET"
+  say "Building and deploying $TARGET (a few minutes)"
+  trap remove_stage EXIT
+  stage_commit
+  railway "${up[@]}" --service "$TARGET" --path-as-root "$STAGE"
+  remove_stage
+  trap - EXIT
+  if [[ $TARGET == worker ]]; then
+    echo "Deployed: Railway reports the new worker deployment as live (${RELEASE_TAG:-not a release}, commit ${DEPLOY_COMMIT:0:12})."
+  else
+    echo "Uploaded: the scheduler builds now (${RELEASE_TAG:-not a release}, commit ${DEPLOY_COMMIT:0:12}); watch the build in the dashboard."
+  fi
+  if ! record deployed "$LINK_PROJECT" "$TARGET" ""; then
+    warn "Could not write the deploy record $RECORD_FILE (DEPLOY_RECORD): the next freeze check will not know this deploy."
+  fi
+  exit 0
+}
+
 say "Railway CLI"
 if ! command -v railway >/dev/null 2>&1; then
   warn "Install the Railway CLI first:  brew install railway   (or: npm i -g @railway/cli)"
@@ -325,6 +673,7 @@ if [[ $UP_HELP != *--path-as-root* ]]; then
   exit 1
 fi
 echo "Commit ${DEPLOY_COMMIT:0:12} (the committed files only; untracked files are not uploaded)."
+check_release
 
 say "Login"
 railway whoami >/dev/null 2>&1 || railway login
@@ -357,11 +706,12 @@ read_link() {
   LINK_PROJECT="$(line_of 2 "$out")"
   LINK_SERVICE="$(line_of 3 "$out")"
 }
-# Sets PROJECT_NAME, SERVICE_ID (of the service named $SERVICE; empty: none)
-# and LINKED_NAME (the name of the linked service; empty: none or not found).
+# Sets PROJECT_NAME, SERVICE_ID (of the service named $1, default $SERVICE;
+# empty: none) and LINKED_NAME (the name of the linked service; empty: none or
+# not found).
 read_project() {
   local out
-  out="$(railway status --json 2>/dev/null | railway_json project "$SERVICE" "$LINK_SERVICE")" || return 1
+  out="$(railway status --json 2>/dev/null | railway_json project "${1:-$SERVICE}" "$LINK_SERVICE")" || return 1
   PROJECT_NAME="$(line_of 1 "$out")"
   [[ "$(line_of 2 "$out")" == "$LINK_PROJECT" ]] || return 1
   SERVICE_ID="$(line_of 3 "$out")"
@@ -385,6 +735,7 @@ if [[ -n $LINK_DIR && $LINK_DIR != "$REPO_DIR" ]]; then
   warn "  railway init --name $SERVICE   (a new project)"
   exit 1
 fi
+[[ $TARGET == app ]] || deploy_history_service
 SERVICE_ID=""
 FRESH=false   # true: no service named $SERVICE yet, so nothing is set on Railway
 if [[ -n $LINK_DIR ]]; then
@@ -414,6 +765,12 @@ else
   echo "This folder is not linked to a Railway project: a new project named $SERVICE will be created."
   echo "(Already deployed from another folder? Stop with Ctrl-C and run railway link here first.)"
   FRESH=true
+fi
+say "Pre-race freeze"
+if [[ $FRESH == true ]]; then
+  echo "Not checked: the $SERVICE service is new, so nothing runs there yet."
+else
+  freeze_guard "$LINK_PROJECT" "$SERVICE"
 fi
 # A first deploy has nothing on Railway yet, so check its inputs before
 # anything is created.
@@ -702,6 +1059,121 @@ else
   echo "$DOMAIN"
 fi
 
+# --- Plan export before the upload (1.2.5) ------------------------------------
+# With history search on, the server's database holds the training plans,
+# their feedback and the feedback by date. Before any variable changes, the
+# running server writes them as one JSON line (launch.py --export-plans -)
+# over `railway ssh`, and this computer keeps the file, mode 600, in
+# DEPLOY_EXPORT_DIR (default ~/.local/state/coach-mcp/exports; never inside
+# this clone). It runs before the service variables are set, so the old
+# server still runs with its old secrets and a stop here changes no
+# variable. DEPLOY_EXPORT=off skips it. If it fails (a server older than
+# 1.2.5 has no export, or `railway ssh` does not work), a terminal asks
+# whether to deploy anyway; without one the script stops. The file holds
+# health numbers: it is never printed, only counted
+# (docs/maintenance.md#back-up-before-a-deploy-railway).
+# What `railway ssh` prints goes to EXPORT_PART first; it is removed on every
+# way out, Ctrl-C too, so no half-written export stays on this computer.
+EXPORT_PART=""
+remove_export_part() {
+  if [[ -n $EXPORT_PART ]]; then
+    rm -f "$EXPORT_PART"
+    EXPORT_PART=""
+  fi
+}
+export_plans_before_upload() {
+  local history dir file answer prev_trap quoted prev_cmd="" saved=false
+  history="$(lower_trim "$(sed -n 's/^HISTORY_SEARCH=//p' < <(printf '%s\n' "$EXISTING"))")"
+  [[ $history == on ]] || return 0
+  if [[ "$(lower_trim "${DEPLOY_EXPORT:-}")" == off ]]; then
+    echo "Plan export skipped (DEPLOY_EXPORT=off)."
+    return 0
+  fi
+  say "Plan export (history search is on: plans and feedback, before the upload)"
+  dir="${DEPLOY_EXPORT_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/coach-mcp/exports}"
+  file="$dir/plans-$(date -u +%Y%m%dT%H%M%SZ).json"
+  # The folder must not be inside this clone, where git could commit the file.
+  if ! (umask 077 && mkdir -p "$dir") 2>/dev/null ||
+    ! python3 -I -c '
+import os, sys
+
+folder, repo = os.path.realpath(sys.argv[1]), sys.argv[2]
+while True:
+    if os.path.samefile(folder, repo):
+        sys.exit(1)
+    if os.path.dirname(folder) == folder:
+        break
+    folder = os.path.dirname(folder)
+' "$dir" "$REPO_DIR" 2>/dev/null; then
+    warn "Cannot use the plan export folder (DEPLOY_EXPORT_DIR): it must be a folder outside this clone"
+    warn "that this computer can create. Nothing was deployed."
+    exit 1
+  fi
+  # The JSON line is picked out of what `railway ssh` prints (a terminal on the
+  # server may add carriage returns and the export's own count line), checked,
+  # and written with mode 600; python3 prints the counts only. While it runs,
+  # the EXIT trap removes the .part file first, then does what an EXIT trap
+  # set before it does; that trap comes back afterwards.
+  prev_trap="$(trap -p EXIT)"
+  if [[ -n $prev_trap ]]; then
+    # `trap -p` prints trap -- 'COMMAND' EXIT, quoted by bash itself.
+    quoted="${prev_trap#trap -- }"
+    eval "prev_cmd=${quoted% EXIT}"
+  fi
+  EXPORT_PART="$file.part"
+  # shellcheck disable=SC2064 # expanded now on purpose: the earlier trap's command
+  trap "remove_export_part${prev_cmd:+; $prev_cmd}" EXIT
+  if (umask 077 && railway ssh --service "$SERVICE" -- python /opt/garmin-ext/launch.py --export-plans - >"$EXPORT_PART") &&
+    python3 -I -c '
+import json, os, sys
+
+part, final = sys.argv[1], sys.argv[2]
+with open(part, "rb") as f:
+    lines = f.read().decode("utf-8", "replace").replace("\r", "").split("\n")
+found = []
+for line in lines:
+    if line.startswith("{"):
+        try:
+            doc = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(doc, dict) and doc.get("format") == "coach-mcp-plans":
+            found.append((line, doc))
+if len(found) != 1:
+    sys.exit(1)
+line, doc = found[0]
+fd = os.open(final, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+with os.fdopen(fd, "w", encoding="utf-8") as f:
+    f.write(line + "\n")
+counts = ", ".join("%d %s" % (len(doc.get(t) or []), t) for t in ("plans", "plan_feedback", "day_feedback") if t in doc)
+print("Saved the plan export (%s) to %s" % (counts, final))
+' "$EXPORT_PART" "$file"; then
+    saved=true
+  fi
+  remove_export_part
+  if [[ -n $prev_trap ]]; then
+    eval "$prev_trap"
+  else
+    trap - EXIT
+  fi
+  [[ $saved == false ]] || return 0
+  warn "The plan export did not work: a server older than 1.2.5 has none, and railway ssh must work"
+  warn "(docs/garmin-login.md). The database is not changed by it."
+  if [[ -t 0 && -t 1 ]]; then
+    answer=""
+    IFS= read -rp 'Deploy without a plan export? [y/N] ' answer || answer=n
+    case "$(lower_trim "$answer")" in
+      y | yes) return 0 ;;
+    esac
+  else
+    warn "Set DEPLOY_EXPORT=off to deploy without it."
+  fi
+  warn "Nothing was deployed."
+  exit 1
+}
+export_plans_before_upload
+# --- end of the plan export ---------------------------------------------------
+
 say "Service variables"
 # --skip-deploys everywhere: `railway up` below deploys once with all of them.
 # The variables of docs/deploy-railway.md (Settings). GARMINTOKENS,
@@ -721,16 +1193,6 @@ else
 fi
 
 TOKEN=""
-# The temporary folder `railway up` uploads (the build step below). It is
-# removed on every way out: right after the upload, else by the EXIT trap
-# (this function, or stopped_early, which calls it).
-STAGE=""
-remove_stage() {
-  if [[ -n $STAGE ]]; then
-    rm -rf "$STAGE"
-    STAGE=""
-  fi
-}
 # Shown wherever the token is not printed: the CLI can always read it back.
 SHOW_TOKEN_CMD="railway variable list --kv | grep ^MCP_BEARER_TOKEN="
 # Set as an EXIT trap once a secret was replaced: if anything below stops the
@@ -836,14 +1298,13 @@ say "Building and deploying (a few minutes; stops here if the build or the deplo
 if [[ "$(trap -p EXIT)" != *stopped_early* ]]; then
   trap remove_stage EXIT
 fi
-if ! STAGE="$(mktemp -d "${TMPDIR:-/tmp}/coach-deploy.XXXXXX")" ||
-  ! git --no-optional-locks archive --format=tar "$DEPLOY_COMMIT" | tar -x -f - -C "$STAGE"; then
-  warn "Could not unpack commit ${DEPLOY_COMMIT:0:12} into a temporary folder (disk full?). Nothing was deployed."
-  exit 1
-fi
+stage_commit
 railway up --ci --service "$SERVICE" --path-as-root "$STAGE"
 remove_stage
-echo "Deployed: Railway reports the new deployment as live (commit ${DEPLOY_COMMIT:0:12})."
+echo "Deployed: Railway reports the new deployment as live (${RELEASE_TAG:-not a release}, commit ${DEPLOY_COMMIT:0:12})."
+if ! record deployed "$LINK_PROJECT" "$SERVICE" ""; then
+  warn "Could not write the deploy record $RECORD_FILE (DEPLOY_RECORD): the next freeze check will not know this deploy."
+fi
 
 trap - EXIT
 say "Done"

@@ -44,8 +44,9 @@ mcp2_compat.register_finder()
 EXT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # ext/: the modules under test
 ROOT = os.path.dirname(EXT)
 HAVE_CLIENT = importlib.util.find_spec("garmin_personal_api") is not None
-HAVE_UPSTREAM = (importlib.util.find_spec("garmin_mcp") is not None
-                 and importlib.util.find_spec("garminconnect") is not None)
+HAVE_UPSTREAM = (
+    importlib.util.find_spec("garmin_mcp") is not None and importlib.util.find_spec("garminconnect") is not None
+)
 NEEDS_CLIENT = "needs garmin-connect-personal-api-python (Python 3.12)"
 NEEDS_UPSTREAM = "needs upstream garmin_mcp and garminconnect"
 KEY_LOG = logging.getLogger("garmin_ext.key_mode")
@@ -64,8 +65,10 @@ def _seg(data):
 
 def jwt(exp):
     """A fake JWT with an exp claim, made at run time."""
-    return f"{_seg({'alg': 'none', 'typ': 'JWT'})}.{_seg({'exp': exp, 'n': secrets.token_hex(8)})}." \
-           f"{secrets.token_urlsafe(24)}"
+    return (
+        f"{_seg({'alg': 'none', 'typ': 'JWT'})}.{_seg({'exp': exp, 'n': secrets.token_hex(8)})}."
+        f"{secrets.token_urlsafe(24)}"
+    )
 
 
 class Clock:
@@ -77,6 +80,7 @@ class Clock:
 
 
 # --- fakes of Garmin's client and of requests ----------------------------------------------------------------
+
 
 class GarminPersonalApiError(Exception):
     pass
@@ -239,6 +243,7 @@ def tearDownModule():
 
 # --- the config matrix ---------------------------------------------------------------------------------------
 
+
 class Config(TempDir, unittest.TestCase):
     def key_env(self, **changes):
         env = {"GARMIN_AUTH": "key", "GARMIN_PERSONAL_API_KEY": fake_key(), "GARMIN_KEY_TOKEN_CACHE": self.cache}
@@ -264,18 +269,29 @@ class Config(TempDir, unittest.TestCase):
 
     def test_values_are_never_shown(self):
         sentinel = "S" + secrets.token_hex(10)
-        for env in (self.key_env(GARMIN_KEY_TOKEN_CACHE=f"/data/{sentinel}.json"),
-                    self.key_env(GARMIN_KEY_TOKEN_CACHE=f"/data/garmin-key/../{sentinel}.json"),
-                    self.key_env(GARMIN_AUTH=sentinel), self.key_env(GARMIN_PERSONAL_API_KEY=sentinel + " x"),
-                    self.full_env(GARMIN_PERSONAL_API_KEY=sentinel),
-                    self.key_env(GARMIN_PERSONAL_API_BASE_URL=f"https://{sentinel}.example")):
+        for env in (
+            self.key_env(GARMIN_KEY_TOKEN_CACHE=f"/data/{sentinel}.json"),
+            self.key_env(GARMIN_KEY_TOKEN_CACHE=f"/data/garmin-key/../{sentinel}.json"),
+            self.key_env(GARMIN_AUTH=sentinel),
+            self.key_env(GARMIN_PERSONAL_API_KEY=sentinel + " x"),
+            self.full_env(GARMIN_PERSONAL_API_KEY=sentinel),
+            self.key_env(GARMIN_PERSONAL_API_BASE_URL=f"https://{sentinel}.example"),
+        ):
             lines = self.lines(env)
             self.assertEqual(len(lines), 1)
             self.assertNotIn(sentinel, lines[0])
 
     def test_auth_mode(self):
-        for value, want in ((None, None), ("", None), ("   ", None), (" KEY ", "key"), ("Full", "full"),
-                            ("key", "key"), ("sideways", None), ("full key", None)):
+        for value, want in (
+            (None, None),
+            ("", None),
+            ("   ", None),
+            (" KEY ", "key"),
+            ("Full", "full"),
+            ("key", "key"),
+            ("sideways", None),
+            ("full key", None),
+        ):
             env = {} if value is None else {"GARMIN_AUTH": value}
             with self.subTest(repr(value)):
                 self.assertEqual(km.auth_mode(env), want)
@@ -299,8 +315,7 @@ class Config(TempDir, unittest.TestCase):
         key = fake_key()
         self.assertEqual(self.lines(self.key_env(GARMIN_PERSONAL_API_KEY="  " + key + "\n")), [])
         self.assertEqual(self.lines(self.key_env(GARMIN_PERSONAL_API_KEY="x" * 512)), [])
-        for bad in (key[:5] + " " + key[5:], key[:5] + "\n" + key[5:], key + chr(0xE9), "x" * 513,
-                    key + chr(0x200B)):
+        for bad in (key[:5] + " " + key[5:], key[:5] + "\n" + key[5:], key + chr(0xE9), "x" * 513, key + chr(0x200B)):
             with self.subTest(ascii(bad[-3:])):
                 self.assertEqual(self.lines(self.key_env(GARMIN_PERSONAL_API_KEY=bad)), [km.ERR_KEY_INVALID])
         self.assertEqual(self.lines(self.full_env(GARMIN_PERSONAL_API_KEY=key)), [km.ERR_KEY_UNUSED])
@@ -337,10 +352,21 @@ class Config(TempDir, unittest.TestCase):
         self.assertEqual(self.lines(self.key_env(GARMIN_IS_CN="false")), [])
 
     def test_cache_path_rule(self):
-        for bad in ("token.json", "garmin-key/token.json", "/x.json", "/tmp/x.json", "/data/x.json",
-                    "/data/garmin-key/../x.json", "/data/garmin-key/token.txt", "/data/garmin-key/",
-                    "/data//garmin-key/token.json", "/data/./garmin-key/token.json", "/data/garmin-key/.json",
-                    "/data/garmin-key/tok\nen.json", " /data/garmin-key/token.json"):
+        for bad in (
+            "token.json",
+            "garmin-key/token.json",
+            "/x.json",
+            "/tmp/x.json",
+            "/data/x.json",
+            "/data/garmin-key/../x.json",
+            "/data/garmin-key/token.txt",
+            "/data/garmin-key/",
+            "/data//garmin-key/token.json",
+            "/data/./garmin-key/token.json",
+            "/data/garmin-key/.json",
+            "/data/garmin-key/tok\nen.json",
+            " /data/garmin-key/token.json",
+        ):
             with self.subTest(ascii(bad)):
                 env = self.key_env(GARMIN_KEY_TOKEN_CACHE=bad)
                 self.assertIsNone(km.cache_path(env))
@@ -370,24 +396,32 @@ class Config(TempDir, unittest.TestCase):
         os.chmod(parent, 0o500)
         path = os.path.join(parent, "garmin-key", "token.json")
         lines = self.lines(self.key_env(GARMIN_KEY_TOKEN_CACHE=path))
-        self.assertEqual(lines, [km.ERR_CACHE_WRITE.format(folder=os.path.dirname(path),
-                                                           strerror="Permission denied")])
+        self.assertEqual(lines, [km.ERR_CACHE_WRITE.format(folder=os.path.dirname(path), strerror="Permission denied")])
 
     def test_order(self):
-        env = self.key_env(GARMIN_PERSONAL_API_KEY="bad key", GARMIN_PERSONAL_API_BASE_URL="https://x.example",
-                           GARMIN_IS_CN="true", GARMIN_KEY_TOKEN_CACHE="/tmp/x.json")
+        env = self.key_env(
+            GARMIN_PERSONAL_API_KEY="bad key",
+            GARMIN_PERSONAL_API_BASE_URL="https://x.example",
+            GARMIN_IS_CN="true",
+            GARMIN_KEY_TOKEN_CACHE="/tmp/x.json",
+        )
         self.assertEqual(self.lines(env), [km.ERR_KEY_INVALID, km.ERR_BASE_URL, km.ERR_IS_CN, km.ERR_CACHE_PATH])
         env = self.full_env(GARMIN_PERSONAL_API_KEY=fake_key(), GARMIN_PERSONAL_API_BASE_URL="https://x.example")
         self.assertEqual(self.lines(env), [km.ERR_KEY_UNUSED, km.ERR_BASE_URL])
 
     def test_texts(self):
-        self.assertEqual(km.ERR_AUTH_UNSET, "GARMIN_AUTH is not set: set it to full (log in to Garmin once with your "
-                         "email and password; every tool) or key (a Garmin Personal API key; fewer tools and less "
-                         "data), then restart the server")
+        self.assertEqual(
+            km.ERR_AUTH_UNSET,
+            "GARMIN_AUTH is not set: set it to full (log in to Garmin once with your "
+            "email and password; every tool) or key (a Garmin Personal API key; fewer tools and less "
+            "data), then restart the server",
+        )
         self.assertTrue(km.ERR_KEY_MISSING.startswith("GARMIN_AUTH=key needs GARMIN_PERSONAL_API_KEY"))
-        self.assertEqual(km.ERR_TOOL_NOT_IN_KEY_MODE.format(name="get_training_status"),
-                         "GARMIN_ENABLED_TOOLS: get_training_status is not available with GARMIN_AUTH=key; remove "
-                         "it, or set GARMIN_AUTH=full")
+        self.assertEqual(
+            km.ERR_TOOL_NOT_IN_KEY_MODE.format(name="get_training_status"),
+            "GARMIN_ENABLED_TOOLS: get_training_status is not available with GARMIN_AUTH=key; remove "
+            "it, or set GARMIN_AUTH=full",
+        )
         for name, value in vars(km).items():
             if name.startswith(("ERR_", "TEXT_", "LOG_")):
                 self.assertTrue(value.isascii() and value.isprintable(), name)
@@ -407,43 +441,74 @@ class Config(TempDir, unittest.TestCase):
 
 # --- the adapter's requests ----------------------------------------------------------------------------------
 
+
 class Adapter(unittest.TestCase):
     def test_paths_and_params(self):
         cases = (
             (lambda g: g.get_stats(DAY), ("GET", "/usersummary-service/usersummary/daily", {"calendarDate": DAY})),
-            (lambda g: g.get_user_summary(" " + DAY),
-             ("GET", "/usersummary-service/usersummary/daily", {"calendarDate": DAY})),
+            (
+                lambda g: g.get_user_summary(" " + DAY),
+                ("GET", "/usersummary-service/usersummary/daily", {"calendarDate": DAY}),
+            ),
             (lambda g: g.get_sleep_data(DAY), ("GET", "/sleep-service/sleep/dailySleep", {"date": DAY})),
             (lambda g: g.get_hrv_data(DAY), ("GET", f"/hrv-service/hrv/{DAY}", None)),
-            (lambda g: g.get_body_battery(DAY), ("GET", "/wellness-service/wellness/bodyBattery/reports/daily",
-                                                 {"startDate": DAY, "endDate": DAY})),
-            (lambda g: g.get_body_battery("2026-11-01", DAY),
-             ("GET", "/wellness-service/wellness/bodyBattery/reports/daily", {"startDate": "2026-11-01",
-                                                                              "endDate": DAY})),
-            (lambda g: g.get_weigh_ins("2026-11-01", DAY),
-             ("GET", f"/weight-service/weight/range/2026-11-01/{DAY}", {"includeAll": "true"})),
-            (lambda g: g.get_activities(), ("GET", "/activitylist-service/activities/search/activities",
-                                            {"start": "0", "limit": "20"})),
-            (lambda g: g.get_activities(5, 10, "running"),
-             ("GET", "/activitylist-service/activities/search/activities",
-              {"start": "5", "limit": "10", "activityType": "running"})),
+            (
+                lambda g: g.get_body_battery(DAY),
+                ("GET", "/wellness-service/wellness/bodyBattery/reports/daily", {"startDate": DAY, "endDate": DAY}),
+            ),
+            (
+                lambda g: g.get_body_battery("2026-11-01", DAY),
+                (
+                    "GET",
+                    "/wellness-service/wellness/bodyBattery/reports/daily",
+                    {"startDate": "2026-11-01", "endDate": DAY},
+                ),
+            ),
+            (
+                lambda g: g.get_weigh_ins("2026-11-01", DAY),
+                ("GET", f"/weight-service/weight/range/2026-11-01/{DAY}", {"includeAll": "true"}),
+            ),
+            (
+                lambda g: g.get_activities(),
+                ("GET", "/activitylist-service/activities/search/activities", {"start": "0", "limit": "20"}),
+            ),
+            (
+                lambda g: g.get_activities(5, 10, "running"),
+                (
+                    "GET",
+                    "/activitylist-service/activities/search/activities",
+                    {"start": "5", "limit": "10", "activityType": "running"},
+                ),
+            ),
             (lambda g: g.get_activity(123), ("GET", "/activity-service/activity/123", None)),
             (lambda g: g.get_activity(" 1"), ("GET", "/activity-service/activity/1", None)),
             (lambda g: g.get_activity("1 "), ("GET", "/activity-service/activity/1", None)),
             # int() reads any Unicode digit, as garminconnect's own check does; the path holds int()'s ASCII form.
             (lambda g: g.get_activity(chr(0x661)), ("GET", "/activity-service/activity/1", None)),
             (lambda g: g.download_activity(77), ("DOWNLOAD", 77, None)),
-            (lambda g: g.connectapi(g.garmin_connect_activities,
-                                    params={"startDate": DAY, "endDate": DAY, "start": "0", "limit": "20",
-                                            "activityType": "cycling"}),
-             ("GET", "/activitylist-service/activities/search/activities",
-              {"startDate": DAY, "endDate": DAY, "start": "0", "limit": "20", "activityType": "cycling"})),
-            (lambda g: g.connectapi("activitylist-service/activities/search/activities", params={"start": 0}),
-             ("GET", "/activitylist-service/activities/search/activities", {"start": "0"})),
-            (lambda g: g.connectapi(f"{g.garmin_connect_metrics_url}/2026-11-01/{DAY}"),
-             ("GET", f"/metrics-service/metrics/maxmet/daily/2026-11-01/{DAY}", None)),
-            (lambda g: g.connectapi("/biometric-service/heartRateZones"),
-             ("GET", "/biometric-service/heartRateZones/v2", None)),
+            (
+                lambda g: g.connectapi(
+                    g.garmin_connect_activities,
+                    params={"startDate": DAY, "endDate": DAY, "start": "0", "limit": "20", "activityType": "cycling"},
+                ),
+                (
+                    "GET",
+                    "/activitylist-service/activities/search/activities",
+                    {"startDate": DAY, "endDate": DAY, "start": "0", "limit": "20", "activityType": "cycling"},
+                ),
+            ),
+            (
+                lambda g: g.connectapi("activitylist-service/activities/search/activities", params={"start": 0}),
+                ("GET", "/activitylist-service/activities/search/activities", {"start": "0"}),
+            ),
+            (
+                lambda g: g.connectapi(f"{g.garmin_connect_metrics_url}/2026-11-01/{DAY}"),
+                ("GET", f"/metrics-service/metrics/maxmet/daily/2026-11-01/{DAY}", None),
+            ),
+            (
+                lambda g: g.connectapi("/biometric-service/heartRateZones"),
+                ("GET", "/biometric-service/heartRateZones/v2", None),
+            ),
         )
         for i, (fn, want) in enumerate(cases):
             with self.subTest(i):
@@ -464,16 +529,33 @@ class Adapter(unittest.TestCase):
         with self.assertRaises(km.KeyModeNoData) as cm:
             km.KeyModeGarmin(FixedTokens(), FakeHttp(lambda *a: b"")).download_activity(1)
         self.assertEqual(str(cm.exception), km.TEXT_EMPTY_FILE)
-        weights = {"dailyWeightSummaries": [
-            {"summaryDate": "2026-11-01", "allWeightMetrics": [
-                {"calendarDate": "2026-11-01", "weight": 70500.0, "bmi": 22.0},
-                {"weight": 70400.0}, "junk"]},
-            {"summaryDate": "2026-11-05", "allWeightMetrics": None}, "junk"]}
+        weights = {
+            "dailyWeightSummaries": [
+                {
+                    "summaryDate": "2026-11-01",
+                    "allWeightMetrics": [
+                        {"calendarDate": "2026-11-01", "weight": 70500.0, "bmi": 22.0},
+                        {"weight": 70400.0},
+                        "junk",
+                    ],
+                },
+                {"summaryDate": "2026-11-05", "allWeightMetrics": None},
+                "junk",
+            ]
+        }
         g, http = adapter(lambda kind, path, params: weights)
-        self.assertEqual(g.get_body_composition("2026-11-01", DAY), {"dateWeightList": [
-            {"calendarDate": "2026-11-01", "weight": 70500.0}, {"calendarDate": "2026-11-01", "weight": 70400.0}]})
-        self.assertEqual(http.calls, [("GET", f"/weight-service/weight/range/2026-11-01/{DAY}",
-                                       {"includeAll": "true"})])
+        self.assertEqual(
+            g.get_body_composition("2026-11-01", DAY),
+            {
+                "dateWeightList": [
+                    {"calendarDate": "2026-11-01", "weight": 70500.0},
+                    {"calendarDate": "2026-11-01", "weight": 70400.0},
+                ]
+            },
+        )
+        self.assertEqual(
+            http.calls, [("GET", f"/weight-service/weight/range/2026-11-01/{DAY}", {"includeAll": "true"})]
+        )
         g, _ = adapter(lambda kind, path, params: None)
         self.assertEqual(g.get_body_composition(DAY), {"dateWeightList": []})
 
@@ -482,28 +564,55 @@ class Adapter(unittest.TestCase):
         # [] as get_activities does, so a rest day reads "no workouts logged", not "no data".
         g, http = adapter(lambda kind, path, params: None)
         self.assertEqual(g.connectapi(g.garmin_connect_activities, params={"startDate": DAY, "endDate": DAY}), [])
-        self.assertEqual(http.calls, [("GET", "/activitylist-service/activities/search/activities",
-                                       {"startDate": DAY, "endDate": DAY})])
+        self.assertEqual(
+            http.calls,
+            [("GET", "/activitylist-service/activities/search/activities", {"startDate": DAY, "endDate": DAY})],
+        )
         self.assertIsNone(g.connectapi("/biometric-service/heartRateZones"))  # the other paths are unchanged
         g, _ = adapter(lambda kind, path, params: [{"activityId": 1}])
         self.assertEqual(g.connectapi(g.garmin_connect_activities), [{"activityId": 1}])
 
     def test_injection_is_refused_before_any_request(self):
-        ids = ("1/../../userprofile-service/userprofile/settings", "1?x=1", "1#x", "%2e%2e", "-1", "0", "1.5", "",
-               "1 2", "1\n2")
-        dates = ("2026-11-17/../x", "2026-11-17?x=1", "2026-11-17#x", "2026-13-01", "17-11-2026", "", "x",
-                 "2026-11-17 /x")
+        ids = (
+            "1/../../userprofile-service/userprofile/settings",
+            "1?x=1",
+            "1#x",
+            "%2e%2e",
+            "-1",
+            "0",
+            "1.5",
+            "",
+            "1 2",
+            "1\n2",
+        )
+        dates = (
+            "2026-11-17/../x",
+            "2026-11-17?x=1",
+            "2026-11-17#x",
+            "2026-13-01",
+            "17-11-2026",
+            "",
+            "x",
+            "2026-11-17 /x",
+        )
         calls = []
         for bad in ids:
             calls += [("get_activity", (bad,)), ("download_activity", (bad,))]
         for bad in dates:
-            calls += [("get_hrv_data", (bad,)), ("get_stats", (bad,)), ("get_user_summary", (bad,)),
-                      ("get_sleep_data", (bad,)), ("get_body_battery", (bad,)), ("get_body_battery", (DAY, bad)),
-                      ("get_weigh_ins", (bad, DAY)), ("get_weigh_ins", (DAY, bad)),
-                      ("get_body_composition", (bad,)), ("get_body_composition", (DAY, bad)),
-                      ("connectapi", (f"/metrics-service/metrics/maxmet/daily/{bad}/{DAY}",)),
-                      ("connectapi", ("/activitylist-service/activities/search/activities",),
-                       {"params": {"startDate": bad}})]
+            calls += [
+                ("get_hrv_data", (bad,)),
+                ("get_stats", (bad,)),
+                ("get_user_summary", (bad,)),
+                ("get_sleep_data", (bad,)),
+                ("get_body_battery", (bad,)),
+                ("get_body_battery", (DAY, bad)),
+                ("get_weigh_ins", (bad, DAY)),
+                ("get_weigh_ins", (DAY, bad)),
+                ("get_body_composition", (bad,)),
+                ("get_body_composition", (DAY, bad)),
+                ("connectapi", (f"/metrics-service/metrics/maxmet/daily/{bad}/{DAY}",)),
+                ("connectapi", ("/activitylist-service/activities/search/activities",), {"params": {"startDate": bad}}),
+            ]
         for spec in calls:
             name, args = spec[0], spec[1]
             kwargs = spec[2] if len(spec) > 2 else {}
@@ -515,14 +624,18 @@ class Adapter(unittest.TestCase):
 
     def test_bad_input_texts(self):
         g, http = adapter()
-        for fn, text in ((lambda: g.get_stats("2026-1-1"), "cdate must be in format 'YYYY-MM-DD', got: 2026-1-1"),
-                         (lambda: g.get_activity("-1"), "activity_id must be a positive integer, got: -1"),
-                         (lambda: g.get_activity("x"), "invalid literal for int() with base 10: 'x'"),
-                         (lambda: g.get_activities(limit=1001), "limit cannot exceed 1000"),
-                         (lambda: g.get_activities(start=-1), "start must be non-negative, got: -1"),
-                         (lambda: g.get_activities(activitytype="run ning"),
-                          "activity_type must be one of Garmin's activity type keys (letters, digits and _)"),
-                         (lambda: g.get_body_composition(DAY, "2026-11-01"), "startdate cannot be after enddate")):
+        for fn, text in (
+            (lambda: g.get_stats("2026-1-1"), "cdate must be in format 'YYYY-MM-DD', got: 2026-1-1"),
+            (lambda: g.get_activity("-1"), "activity_id must be a positive integer, got: -1"),
+            (lambda: g.get_activity("x"), "invalid literal for int() with base 10: 'x'"),
+            (lambda: g.get_activities(limit=1001), "limit cannot exceed 1000"),
+            (lambda: g.get_activities(start=-1), "start must be non-negative, got: -1"),
+            (
+                lambda: g.get_activities(activitytype="run ning"),
+                "activity_type must be one of Garmin's activity type keys (letters, digits and _)",
+            ),
+            (lambda: g.get_body_composition(DAY, "2026-11-01"), "startdate cannot be after enddate"),
+        ):
             with self.subTest(text), self.assertRaises(ValueError) as cm:
                 fn()
             self.assertEqual(str(cm.exception), text)
@@ -535,36 +648,55 @@ class Adapter(unittest.TestCase):
 
         self.assertIs(km._validators()[0], gc._validate_date_format)
         local, theirs = km._LOCAL_VALIDATORS, km._validators()
-        for i, values in ((0, ("2026-11-10", " 2026-11-10", "2026-02-30", "x", 5, "2026-1-1")),
-                          (1, (1, 0, -1, True, "1", 1.5)), (2, (0, -1, False, "0", 2.5))):
+        for i, values in (
+            (0, ("2026-11-10", " 2026-11-10", "2026-02-30", "x", 5, "2026-1-1")),
+            (1, (1, 0, -1, True, "1", 1.5)),
+            (2, (0, -1, False, "0", 2.5)),
+        ):
             for value in values:
                 with self.subTest((i, value)):
+
                     def outcome(fn):
                         try:
                             return ("ok", fn(value, "p"))
                         except Exception as exc:  # noqa: BLE001
                             return (type(exc).__name__, str(exc))
+
                     self.assertEqual(outcome(local[i]), outcome(theirs[i]))
         self.assertEqual(local[3], theirs[3])
 
     def test_connectapi_refuses_everything_else(self):
-        for path in ("/activitylist-service/activities/search/activities/", "/activity-service/activity/1",
-                     "/activitylist-service/activities/../search/activities",
-                     "//activitylist-service/activities/search/activities",
-                     "/activitylist-service/activities/search/activities?x=1",
-                     "/activitylist-service/activities/search/activities#x",
-                     "/activitylist-service/activities/search%2Factivities",
-                     "/biometric-service/heartRateZones/v2", "/userprofile-service/userprofile/settings",
-                     "/course-service/course", "workout-service/fbt-adaptive/abc", "", 42, None,
-                     "/metrics-service/metrics/maxmet/daily/2026-11-01", "/biometric-service/heartRateZones\n"):
+        for path in (
+            "/activitylist-service/activities/search/activities/",
+            "/activity-service/activity/1",
+            "/activitylist-service/activities/../search/activities",
+            "//activitylist-service/activities/search/activities",
+            "/activitylist-service/activities/search/activities?x=1",
+            "/activitylist-service/activities/search/activities#x",
+            "/activitylist-service/activities/search%2Factivities",
+            "/biometric-service/heartRateZones/v2",
+            "/userprofile-service/userprofile/settings",
+            "/course-service/course",
+            "workout-service/fbt-adaptive/abc",
+            "",
+            42,
+            None,
+            "/metrics-service/metrics/maxmet/daily/2026-11-01",
+            "/biometric-service/heartRateZones\n",
+        ):
             with self.subTest(ascii(path)):
                 g, http = adapter()
                 with self.assertRaises(km.NotInKeyMode):
                     g.connectapi(path)
                 self.assertEqual(http.calls, [])
         g, http = adapter()
-        for kwargs in ({"method": "POST"}, {"json": {}}, {"headers": {}}, {"params": {"x": "1"}},
-                       {"params": "start=0"}):
+        for kwargs in (
+            {"method": "POST"},
+            {"json": {}},
+            {"headers": {}},
+            {"params": {"x": "1"}},
+            {"params": "start=0"},
+        ):
             with self.subTest(kwargs), self.assertRaises(km.NotInKeyMode):
                 g.connectapi(g.garmin_connect_activities, **kwargs)
         with self.assertRaises(km.NotInKeyMode):
@@ -576,8 +708,16 @@ class Adapter(unittest.TestCase):
 
     def test_other_names(self):
         g, _ = adapter()
-        for name in ("get_training_status", "get_training_readiness", "query_garmin_graphql", "client",
-                     "display_name", "get_devices", "get_activity_splits", "garmin_connect_activity"):
+        for name in (
+            "get_training_status",
+            "get_training_readiness",
+            "query_garmin_graphql",
+            "client",
+            "display_name",
+            "get_devices",
+            "get_activity_splits",
+            "garmin_connect_activity",
+        ):
             with self.subTest(name):
                 self.assertIsNone(getattr(g, name, None))
                 with self.assertRaises(km.NotInKeyMode) as cm:
@@ -599,6 +739,7 @@ class Adapter(unittest.TestCase):
 
 # --- the token manager ---------------------------------------------------------------------------------------
 
+
 class Tokens(TempDir, unittest.TestCase):
     def manager(self, answers=(), clock=None, delay=0.0, key=None):
         clock = clock or Clock()
@@ -613,8 +754,13 @@ class Tokens(TempDir, unittest.TestCase):
                 self.assertNotIn(secret, line)
 
     def request_lines(self, lines):
-        markers = ("new access token", "access token from the cache", "Garmin refused the Personal API key",
-                   "first token request failed", "token request failed")
+        markers = (
+            "new access token",
+            "access token from the cache",
+            "Garmin refused the Personal API key",
+            "first token request failed",
+            "token request failed",
+        )
         return [line for line in lines if any(m in line for m in markers)]
 
     def test_one_request_for_ten_threads(self):
@@ -675,8 +821,9 @@ class Tokens(TempDir, unittest.TestCase):
         self.assertEqual(auth.posts, 2)
         self.assertEqual(len(http.calls), 2)
         self.assertNotEqual(http.tokens[0], http.tokens[1])
-        self.assertIn("garmin key mode: Garmin refused the access token (HTTP 401); asking for a new one",
-                      "\n".join(lines))
+        self.assertIn(
+            "garmin key mode: Garmin refused the access token (HTTP 401); asking for a new one", "\n".join(lines)
+        )
         self.assertEqual(len(self.request_lines(lines)), 2)
         self.assert_clean(lines, *http.tokens)
         # Two 401s in a row: the login error, after one new token.
@@ -712,9 +859,14 @@ class Tokens(TempDir, unittest.TestCase):
                         tokens.token()
                 self.assertEqual(str(cm2.exception), str(cm.exception))
                 self.assertEqual(auth.posts, 1)
-                self.assertEqual(lines, [f"WARNING garmin_ext.key_mode garmin key mode: Garmin refused the Personal "
-                                         f"API key (HTTP {code}); make a new key in Garmin Connect, set "
-                                         "GARMIN_PERSONAL_API_KEY and restart"])
+                self.assertEqual(
+                    lines,
+                    [
+                        f"WARNING garmin_ext.key_mode garmin key mode: Garmin refused the Personal "
+                        f"API key (HTTP {code}); make a new key in Garmin Connect, set "
+                        "GARMIN_PERSONAL_API_KEY and restart"
+                    ],
+                )
                 clock.t += 2
                 tokens.token()
                 self.assertEqual(auth.posts, 2)
@@ -726,13 +878,20 @@ class Tokens(TempDir, unittest.TestCase):
         cached = jwt(NOW + 3000)  # 50 minutes left
         for same_key, expected in ((True, cached), (False, None)):
             with self.subTest(same_key=same_key):
-                tokens, auth, clock = self.manager([HttpError(status_code=503, method="POST", url="u",
-                                                              response_text="x")])
+                tokens, auth, clock = self.manager(
+                    [HttpError(status_code=503, method="POST", url="u", response_text="x")]
+                )
                 auth.base_url = "https://garmin.example"
                 key = self.key if same_key else self.key + "x"
                 with open(self.cache, "w", encoding="utf-8") as fh:
-                    json.dump({"fingerprint": hashlib.sha256(f"{auth.base_url}\0{key}".encode()).hexdigest(),
-                               "access_token": cached, "expires_at": NOW + 3000}, fh)
+                    json.dump(
+                        {
+                            "fingerprint": hashlib.sha256(f"{auth.base_url}\0{key}".encode()).hexdigest(),
+                            "access_token": cached,
+                            "expires_at": NOW + 3000,
+                        },
+                        fh,
+                    )
                 with captured("garmin_ext.key_mode"):
                     if expected:
                         self.assertEqual(tokens.token(), expected)
@@ -746,13 +905,15 @@ class Tokens(TempDir, unittest.TestCase):
         body = "BODY-" + secrets.token_hex(8)
         held = jwt(NOW + 86400)
         conn = requests_error("ConnectionError", "HTTPSConnectionPool(host='x', port=443): Max retries exceeded")
-        tokens, auth, clock = self.manager([
-            (held, NOW + 86400),
-            HttpError(status_code=503, method="POST", url="u", response_text=body),
-            HttpError(status_code=429, method="POST", url="u", response_text=body),
-            conn,
-            ("x" * 40, NOW + 86400),
-        ])
+        tokens, auth, clock = self.manager(
+            [
+                (held, NOW + 86400),
+                HttpError(status_code=503, method="POST", url="u", response_text=body),
+                HttpError(status_code=429, method="POST", url="u", response_text=body),
+                conn,
+                ("x" * 40, NOW + 86400),
+            ]
+        )
         self.assertEqual(tokens.token(first=True), held)
         clock.t += 86400 - 3000  # 50 minutes left
         with captured("garmin_ext.key_mode") as lines:
@@ -765,14 +926,17 @@ class Tokens(TempDir, unittest.TestCase):
                 clock.t += km.HELD_RETRY_S
                 self.assertEqual(tokens.token(), held)
             self.assertEqual(auth.posts, 5)
-        self.assertEqual(lines, [
-            "WARNING garmin_ext.key_mode garmin key mode: token request failed (unavailable)",
-            "WARNING garmin_ext.key_mode garmin key mode: using the held access token, valid until "
-            f"{km._when(NOW + 86400)}, until a token request works",
-            "WARNING garmin_ext.key_mode garmin key mode: token request failed (rate_limited)",
-            "WARNING garmin_ext.key_mode garmin key mode: token request failed (unavailable)",
-            "WARNING garmin_ext.key_mode garmin key mode: token request failed (unavailable)",
-        ])
+        self.assertEqual(
+            lines,
+            [
+                "WARNING garmin_ext.key_mode garmin key mode: token request failed (unavailable)",
+                "WARNING garmin_ext.key_mode garmin key mode: using the held access token, valid until "
+                f"{km._when(NOW + 86400)}, until a token request works",
+                "WARNING garmin_ext.key_mode garmin key mode: token request failed (rate_limited)",
+                "WARNING garmin_ext.key_mode garmin key mode: token request failed (unavailable)",
+                "WARNING garmin_ext.key_mode garmin key mode: token request failed (unavailable)",
+            ],
+        )
         self.assert_clean(lines, held, body)
         # The next request that works replaces it, and a later fallback logs its line again.
         clock.t += km.HELD_RETRY_S
@@ -782,8 +946,9 @@ class Tokens(TempDir, unittest.TestCase):
         # A refused key keeps today's behaviour: the login error and the 15-minute latch, held token or not.
         for code in (400, 401, 403):
             with self.subTest(code):
-                tokens, auth, clock = self.manager([
-                    (held, NOW + 86400), HttpError(status_code=code, method="POST", url="u", response_text=body)])
+                tokens, auth, clock = self.manager(
+                    [(held, NOW + 86400), HttpError(status_code=code, method="POST", url="u", response_text=body)]
+                )
                 tokens.token()
                 clock.t += 86400 - 3000
                 with self.assertRaises(km.KeyModeLoginError):
@@ -793,8 +958,9 @@ class Tokens(TempDir, unittest.TestCase):
                     tokens.token()
                 self.assertEqual(auth.posts, 2)
         # Too little left (HELD_MARGIN_S or less): the failure is raised as before.
-        tokens, auth, clock = self.manager([
-            (held, NOW + 86400), HttpError(status_code=503, method="POST", url="u", response_text=body)])
+        tokens, auth, clock = self.manager(
+            [(held, NOW + 86400), HttpError(status_code=503, method="POST", url="u", response_text=body)]
+        )
         tokens.token()
         clock.t += 86400 - km.HELD_MARGIN_S
         with captured("garmin_ext.key_mode") as lines, self.assertRaises(km.KeyModeGarminError) as cm:
@@ -802,8 +968,9 @@ class Tokens(TempDir, unittest.TestCase):
         self.assertEqual(str(cm.exception), km.TEXT_REQUEST_FAILED.format(code=503))
         self.assertEqual(lines, ["WARNING garmin_ext.key_mode garmin key mode: token request failed (unavailable)"])
         # A token dropped after a data 401 is never handed back.
-        tokens, auth, clock = self.manager([
-            (held, NOW + 86400), HttpError(status_code=503, method="POST", url="u", response_text=body)])
+        tokens, auth, clock = self.manager(
+            [(held, NOW + 86400), HttpError(status_code=503, method="POST", url="u", response_text=body)]
+        )
         tokens.token()
         tokens.refused(held)
         with self.assertRaises(km.KeyModeGarminError):
@@ -814,14 +981,24 @@ class Tokens(TempDir, unittest.TestCase):
         with captured("garmin_ext.key_mode") as lines:
             tokens.token()
         self.assertEqual(len(lines), 2)
-        self.assertRegex(lines[1], r"^WARNING garmin_ext\.key_mode garmin key mode: the Personal API key expires at "
-                                   r"\d{4}-\d\d-\d\dT\d\d:\d\dZ; make a new key in Garmin Connect before then$")
+        self.assertRegex(
+            lines[1],
+            r"^WARNING garmin_ext\.key_mode garmin key mode: the Personal API key expires at "
+            r"\d{4}-\d\d-\d\dT\d\d:\d\dZ; make a new key in Garmin Connect before then$",
+        )
 
     def test_unusable_tokens(self):
         good = jwt(NOW + 86400)
         head, payload, sig = good.split(".")
-        bad_tokens = (good[:20] + "\n" + good[20:], good[:20] + " " + good[20:], good + ".x", "a.b.c",
-                      head + "." + payload + "." + "s" * (8193 - len(head) - len(payload) - 2), "x" * 40, "")
+        bad_tokens = (
+            good[:20] + "\n" + good[20:],
+            good[:20] + " " + good[20:],
+            good + ".x",
+            "a.b.c",
+            head + "." + payload + "." + "s" * (8193 - len(head) - len(payload) - 2),
+            "x" * 40,
+            "",
+        )
         self.assertEqual(len(bad_tokens[4]), 8193)
         for bad in bad_tokens:
             with self.subTest(len(bad)):
@@ -832,8 +1009,13 @@ class Tokens(TempDir, unittest.TestCase):
                 self.assertEqual(str(cm.exception), km.TEXT_BAD_TOKEN)
                 self.assertTrue(cm.exception.__suppress_context__)
                 self.assertFalse(os.path.exists(self.cache))
-                self.assertEqual(lines, ["WARNING garmin_ext.key_mode garmin key mode: the first token request failed "
-                                         "(unavailable); tool calls will try again"])
+                self.assertEqual(
+                    lines,
+                    [
+                        "WARNING garmin_ext.key_mode garmin key mode: the first token request failed "
+                        "(unavailable); tool calls will try again"
+                    ],
+                )
         # From the cache file too.
         tokens, auth, _ = self.manager()
         with open(self.cache, "w", encoding="utf-8") as fh:
@@ -846,23 +1028,43 @@ class Tokens(TempDir, unittest.TestCase):
             tokens, _, _ = self.manager([(jwt(NOW + 86400), exp)])
             with self.subTest(exp), self.assertRaises(km.KeyModeGarminError):
                 tokens.token()
-        tokens, _, _ = self.manager([GarminPersonalApiError("The token endpoint did not return a JWT with an exp "
-                                                            "claim.")])
+        tokens, _, _ = self.manager(
+            [GarminPersonalApiError("The token endpoint did not return a JWT with an exp claim.")]
+        )
         with self.assertRaises(km.KeyModeGarminError) as cm:
             tokens.token()
         self.assertEqual(str(cm.exception), km.TEXT_BAD_TOKEN)
 
     def test_other_token_failures(self):
         body = "BODY-" + secrets.token_hex(8)
-        cases = ((HttpError(status_code=429, method="POST", url="u", response_text=body), km.KeyModeRateLimited,
-                  km.TEXT_RATE_LIMITED, "rate_limited"),
-                 (HttpError(status_code=503, method="POST", url="u", response_text=body), km.KeyModeGarminError,
-                  km.TEXT_REQUEST_FAILED.format(code=503), "unavailable"),
-                 (HttpError(status_code=418, method="POST", url="u", response_text=body), km.KeyModeGarminError,
-                  km.TEXT_NO_ANSWER.format(code=418), "unavailable"),
-                 (requests_error("InvalidHeader", "Invalid leading whitespace in header value " + body,
-                                 (OSError, ValueError)), km.KeyModeGarminError,
-                  km.TEXT_FAILED_TYPE.format(type="InvalidHeader"), "unavailable"))
+        cases = (
+            (
+                HttpError(status_code=429, method="POST", url="u", response_text=body),
+                km.KeyModeRateLimited,
+                km.TEXT_RATE_LIMITED,
+                "rate_limited",
+            ),
+            (
+                HttpError(status_code=503, method="POST", url="u", response_text=body),
+                km.KeyModeGarminError,
+                km.TEXT_REQUEST_FAILED.format(code=503),
+                "unavailable",
+            ),
+            (
+                HttpError(status_code=418, method="POST", url="u", response_text=body),
+                km.KeyModeGarminError,
+                km.TEXT_NO_ANSWER.format(code=418),
+                "unavailable",
+            ),
+            (
+                requests_error(
+                    "InvalidHeader", "Invalid leading whitespace in header value " + body, (OSError, ValueError)
+                ),
+                km.KeyModeGarminError,
+                km.TEXT_FAILED_TYPE.format(type="InvalidHeader"),
+                "unavailable",
+            ),
+        )
         for first in (True, False):
             for exc, cls, text, group in cases:
                 with self.subTest((first, text)):
@@ -873,8 +1075,11 @@ class Tokens(TempDir, unittest.TestCase):
                     self.assertEqual(str(cm.exception), text)
                     self.assertIsNone(cm.exception.__cause__)
                     self.assertTrue(cm.exception.__suppress_context__)
-                    want = (f"the first token request failed ({group}); tool calls will try again" if first
-                            else f"token request failed ({group})")
+                    want = (
+                        f"the first token request failed ({group}); tool calls will try again"
+                        if first
+                        else f"token request failed ({group})"
+                    )
                     self.assertEqual(lines, [f"WARNING garmin_ext.key_mode garmin key mode: {want}"])
                     self.assert_clean(lines + [str(cm.exception)], body)
         # requests' ConnectionError passes through unchanged (its text holds the URL only).
@@ -887,6 +1092,7 @@ class Tokens(TempDir, unittest.TestCase):
 
 
 # --- fake parts and install ----------------------------------------------------------------------------------
+
 
 def _hooked_main():
     email = password = None
@@ -921,17 +1127,22 @@ class Install(TempDir, unittest.TestCase):
         self.assertIn("new access token", lines[1])
         self.assertEqual(logging.getLogger("garmin_personal_api").level, logging.WARNING)
         # The default cache path is cache_path(os.environ).
-        with mock.patch.dict(sys.modules, {"garmin_mcp": self.fake_upstream()}), \
-                mock.patch.dict(os.environ, {"GARMIN_KEY_TOKEN_CACHE": self.cache}):
+        with (
+            mock.patch.dict(sys.modules, {"garmin_mcp": self.fake_upstream()}),
+            mock.patch.dict(os.environ, {"GARMIN_KEY_TOKEN_CACHE": self.cache}),
+        ):
             km.install(key, authenticator=auth, http=http, clock=clock)
 
     def test_login_outcomes(self):
         body = "BODY-" + secrets.token_hex(8)
         key = fake_key()
         clock = Clock()
-        for answer in (HttpError(status_code=503, method="POST", url="u", response_text=body),
-                       HttpError(status_code=429, method="POST", url="u", response_text=body),
-                       requests_error("ConnectionError", "connection refused"), ("bad token", NOW + 86400)):
+        for answer in (
+            HttpError(status_code=503, method="POST", url="u", response_text=body),
+            HttpError(status_code=429, method="POST", url="u", response_text=body),
+            requests_error("ConnectionError", "connection refused"),
+            ("bad token", NOW + 86400),
+        ):
             with self.subTest(repr(answer)[:40]):
                 if os.path.exists(self.cache):
                     os.unlink(self.cache)
@@ -963,10 +1174,12 @@ class Install(TempDir, unittest.TestCase):
 
 # --- the error table -----------------------------------------------------------------------------------------
 
+
 def systemic(exc):
     group = te.classify_exception(exc)[0]
-    return group in (te.LOGIN, te.RATE_LIMITED) or (group == te.UNAVAILABLE
-                                                    and sc.is_systemic_error(te.classify_exception(exc)[3]))
+    return group in (te.LOGIN, te.RATE_LIMITED) or (
+        group == te.UNAVAILABLE and sc.is_systemic_error(te.classify_exception(exc)[3])
+    )
 
 
 class ErrorTable(unittest.TestCase):
@@ -1007,20 +1220,25 @@ class ErrorTable(unittest.TestCase):
 
     def test_raised_from_none(self):
         body = "BODY-" + secrets.token_hex(8)
-        cases = ((401, False, km.KeyModeLoginError, km.TEXT_TOKEN_REFUSED),
-                 (429, False, km.KeyModeRateLimited, km.TEXT_RATE_LIMITED),
-                 (404, False, km.KeyModeNoData, km.TEXT_NOT_FOUND),
-                 (403, True, km.KeyModeNoData, km.TEXT_ACTIVITY_FORBIDDEN),
-                 (403, False, km.KeyModeGarminError, km.TEXT_REQUEST_FAILED.format(code=403)),
-                 (400, False, km.KeyModeBadRequest, km.TEXT_BAD_REQUEST),
-                 (500, False, km.KeyModeGarminError, km.TEXT_REQUEST_FAILED.format(code=500)),
-                 (503, True, km.KeyModeGarminError, km.TEXT_REQUEST_FAILED.format(code=503)),
-                 (409, False, km.KeyModeGarminError, km.TEXT_NO_ANSWER.format(code=409)),
-                 (302, False, km.KeyModeGarminError, km.TEXT_NO_ANSWER.format(code=302)))
+        cases = (
+            (401, False, km.KeyModeLoginError, km.TEXT_TOKEN_REFUSED),
+            (429, False, km.KeyModeRateLimited, km.TEXT_RATE_LIMITED),
+            (404, False, km.KeyModeNoData, km.TEXT_NOT_FOUND),
+            (403, True, km.KeyModeNoData, km.TEXT_ACTIVITY_FORBIDDEN),
+            (403, False, km.KeyModeGarminError, km.TEXT_REQUEST_FAILED.format(code=403)),
+            (400, False, km.KeyModeBadRequest, km.TEXT_BAD_REQUEST),
+            (500, False, km.KeyModeGarminError, km.TEXT_REQUEST_FAILED.format(code=500)),
+            (503, True, km.KeyModeGarminError, km.TEXT_REQUEST_FAILED.format(code=503)),
+            (409, False, km.KeyModeGarminError, km.TEXT_NO_ANSWER.format(code=409)),
+            (302, False, km.KeyModeGarminError, km.TEXT_NO_ANSWER.format(code=302)),
+        )
         for status, activity, cls, text in cases:
             with self.subTest((status, activity)):
-                g, http = adapter(lambda kind, path, params: HttpError(
-                    status_code=status, method="GET", url="https://x/" + body, response_text=body))
+                g, http = adapter(
+                    lambda kind, path, params: HttpError(
+                        status_code=status, method="GET", url="https://x/" + body, response_text=body
+                    )
+                )
                 with self.assertRaises(cls) as cm:
                     g.get_activity(5) if activity else g.get_stats(DAY)
                 exc = cm.exception
@@ -1029,14 +1247,28 @@ class ErrorTable(unittest.TestCase):
                 self.assertIsNone(exc.__context__)
                 self.assertTrue(exc.__suppress_context__)
                 self.assertNotIn(body, "".join(traceback.format_exception(type(exc), exc, exc.__traceback__)))
-        library = ((GarminPersonalApiError("The original activity file response was empty"), km.KeyModeNoData,
-                    km.TEXT_EMPTY_FILE),
-                   (GarminPersonalApiError("something " + body), km.KeyModeGarminError,
-                    km.TEXT_FAILED_TYPE.format(type="GarminPersonalApiError")),
-                   (requests_error("JSONDecodeError", "Expecting value " + body, (OSError, ValueError)),
-                    km.KeyModeGarminError, km.TEXT_FAILED_TYPE.format(type="JSONDecodeError")),
-                   (requests_error("InvalidURL", body + "x9_y"), km.KeyModeGarminError,
-                    km.TEXT_FAILED_TYPE.format(type="InvalidURL")))
+        library = (
+            (
+                GarminPersonalApiError("The original activity file response was empty"),
+                km.KeyModeNoData,
+                km.TEXT_EMPTY_FILE,
+            ),
+            (
+                GarminPersonalApiError("something " + body),
+                km.KeyModeGarminError,
+                km.TEXT_FAILED_TYPE.format(type="GarminPersonalApiError"),
+            ),
+            (
+                requests_error("JSONDecodeError", "Expecting value " + body, (OSError, ValueError)),
+                km.KeyModeGarminError,
+                km.TEXT_FAILED_TYPE.format(type="JSONDecodeError"),
+            ),
+            (
+                requests_error("InvalidURL", body + "x9_y"),
+                km.KeyModeGarminError,
+                km.TEXT_FAILED_TYPE.format(type="InvalidURL"),
+            ),
+        )
         for raised, cls, text in library:
             with self.subTest(text):
                 g, _ = adapter(lambda kind, path, params: raised)
@@ -1072,6 +1304,7 @@ class ErrorTable(unittest.TestCase):
 
 # --- no key, token or Garmin body in any rendered log record or client text ----------------------------------
 
+
 class Leaks(TempDir, unittest.TestCase):
     def setUp(self):
         super().setUp()
@@ -1104,20 +1337,26 @@ class Leaks(TempDir, unittest.TestCase):
                 call(g)
             except Exception as exc:
                 group, detail, _root, original = te.classify_exception(exc)
-                logging.getLogger("garmin_ext.tools").warning("tool error: tool=get_stats group=%s: %s", group,
-                                                              te.redact(original), exc_info=exc)
+                logging.getLogger("garmin_ext.tools").warning(
+                    "tool error: tool=get_stats group=%s: %s", group, te.redact(original), exc_info=exc
+                )
                 ref = te.new_ref() if group == te.INTERNAL else None
-                texts += [te.client_text(group, ref=ref, detail=detail, key_mode=True),
-                          te.client_text(group, ref=ref, detail=detail),
-                          "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))]
+                texts += [
+                    te.client_text(group, ref=ref, detail=detail, key_mode=True),
+                    te.client_text(group, ref=ref, detail=detail),
+                    "".join(traceback.format_exception(type(exc), exc, exc.__traceback__)),
+                ]
         self.assertFalse(result["ok"])
         texts += [json.dumps(result, default=str)]
         self.check_clean(lines + texts)
         return result, lines
 
     def test_login(self):
-        auth = FakeAuth(self.cache, Clock(), [HttpError(status_code=401, method="POST", url="u " + self.key,
-                                                        response_text=self.body + " " + self.key)])
+        auth = FakeAuth(
+            self.cache,
+            Clock(),
+            [HttpError(status_code=401, method="POST", url="u " + self.key, response_text=self.body + " " + self.key)],
+        )
         tokens = km.TokenManager(self.key, self.cache, authenticator=auth, clock=Clock())
         result, _ = self.run_source(tokens, FakeHttp())
         self.assertEqual(result["error"], "Garmin login missing or expired")
@@ -1127,12 +1366,16 @@ class Leaks(TempDir, unittest.TestCase):
         http = FakeHttp(lambda *a: HttpError(status_code=503, method="GET", url="u", response_text=self.body))
         result, _ = self.run_source(tokens, http)
         self.assertEqual(result["error"], "Garmin Connect did not answer")
-        header = requests_error("InvalidHeader", f"Invalid return character or leading space in header: "
-                                f"Authorization: Bearer {self.token_sentinel}", (OSError, ValueError))
+        header = requests_error(
+            "InvalidHeader",
+            f"Invalid return character or leading space in header: Authorization: Bearer {self.token_sentinel}",
+            (OSError, ValueError),
+        )
         result, _ = self.run_source(FixedTokens(self.token_sentinel), FakeHttp(lambda *a: header))
         self.assertEqual(result["error"], "Garmin Connect did not answer")
-        auth = FakeAuth(self.cache, Clock(), [(self.token_sentinel[:30] + "\n" + self.token_sentinel[30:],
-                                               NOW + 86400)])
+        auth = FakeAuth(
+            self.cache, Clock(), [(self.token_sentinel[:30] + "\n" + self.token_sentinel[30:], NOW + 86400)]
+        )
         tokens = km.TokenManager(self.key, self.cache, authenticator=auth, clock=Clock())
         result, _ = self.run_source(tokens, FakeHttp())
         self.assertEqual(result["error"], "Garmin Connect did not answer")
@@ -1152,8 +1395,9 @@ class Leaks(TempDir, unittest.TestCase):
     def test_through_upstreams_login_proxy(self):
         import garmin_mcp
 
-        auth = FakeAuth(self.cache, Clock(), [HttpError(status_code=401, method="POST", url="u",
-                                                        response_text=self.body)])
+        auth = FakeAuth(
+            self.cache, Clock(), [HttpError(status_code=401, method="POST", url="u", response_text=self.body)]
+        )
         tokens = km.TokenManager(self.key, self.cache, authenticator=auth, clock=Clock())
         pending = garmin_mcp._PendingGarminClient(timeout=10)
         with captured() as lines:
@@ -1164,12 +1408,12 @@ class Leaks(TempDir, unittest.TestCase):
         self.assertEqual(pending.login_state(), "failed")
         exc = cm.exception
         self.assertEqual(str(exc), km.TEXT_KEY_REFUSED.format(code=401))
-        self.assertEqual(te.client_text(te.classify_exception(exc)[0], key_mode=True),
-                         te._KEY_MODE_TEXTS[te.LOGIN])
+        self.assertEqual(te.client_text(te.classify_exception(exc)[0], key_mode=True), te._KEY_MODE_TEXTS[te.LOGIN])
         self.check_clean(lines + ["".join(traceback.format_exception(type(exc), exc, exc.__traceback__))])
 
 
 # --- import hygiene ------------------------------------------------------------------------------------------
+
 
 class Imports(unittest.TestCase):
     def test_no_top_level_client_import(self):
@@ -1181,24 +1425,43 @@ class Imports(unittest.TestCase):
                 top |= {alias.name.split(".")[0] for alias in node.names}
             elif isinstance(node, ast.ImportFrom):
                 top.add((node.module or "").split(".")[0])
-        self.assertLessEqual(top, {"datetime", "hashlib", "json", "logging", "math", "os", "re", "stat", "tempfile",
-                                   "threading", "time", "tool_errors"})
+        self.assertLessEqual(
+            top,
+            {
+                "datetime",
+                "hashlib",
+                "json",
+                "logging",
+                "math",
+                "os",
+                "re",
+                "stat",
+                "tempfile",
+                "threading",
+                "time",
+                "tool_errors",
+            },
+        )
 
     def test_full_mode_never_loads_the_client(self):
-        code = ("import sys, key_mode\n"
-                "key_mode.check({'GARMIN_AUTH': 'full'}); key_mode.auth_mode({'GARMIN_AUTH': 'full'})\n"
-                "import importlib.util\n"
-                "if importlib.util.find_spec('garmin_mcp') and importlib.util.find_spec('mcp'):\n"
-                "    import launch\n"
-                "print(sorted(m for m in sys.modules if m.split('.')[0] == 'garmin_personal_api'))\n")
+        code = (
+            "import sys, key_mode\n"
+            "key_mode.check({'GARMIN_AUTH': 'full'}); key_mode.auth_mode({'GARMIN_AUTH': 'full'})\n"
+            "import importlib.util\n"
+            "if importlib.util.find_spec('garmin_mcp') and importlib.util.find_spec('mcp'):\n"
+            "    import launch\n"
+            "print(sorted(m for m in sys.modules if m.split('.')[0] == 'garmin_personal_api'))\n"
+        )
         env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
-        out = subprocess.run([sys.executable, "-B", "-c", code], cwd=EXT, env=env, capture_output=True, text=True,
-                             timeout=120)
+        out = subprocess.run(
+            [sys.executable, "-B", "-c", code], cwd=EXT, env=env, capture_output=True, text=True, timeout=120
+        )
         self.assertEqual(out.returncode, 0, out.stderr[-2000:])
         self.assertEqual(out.stdout.strip(), "[]")
 
 
 # --- the list file and the hash pin --------------------------------------------------------------------------
+
 
 def _names(path):
     names = []
@@ -1245,6 +1508,7 @@ class Files(unittest.TestCase):
 
 
 # --- the real client, on fake sessions (Python 3.12) ---------------------------------------------------------
+
 
 class FakeResponse:
     def __init__(self, status, text="", content=None):
@@ -1305,8 +1569,9 @@ class RealClient(TempDir, unittest.TestCase):
         self.assertEqual(got, token)
         self.assertEqual(again, token)
         self.assertEqual(len(session.log), 1)
-        self.assertEqual(session.log[0][1], km.OFFICIAL_BASE_URL
-                         + "/personalapitoken-service/personal-api/personal-api-key/token")
+        self.assertEqual(
+            session.log[0][1], km.OFFICIAL_BASE_URL + "/personalapitoken-service/personal-api/personal-api-key/token"
+        )
         self.assertEqual(session.log[0][2]["Authorization"], "ApiKey " + self.key)
         self.assertEqual(stat.S_IMODE(os.stat(self.cache).st_mode), 0o600)
         self.assertEqual(stat.S_IMODE(os.stat(os.path.dirname(self.cache)).st_mode), 0o700)
@@ -1335,26 +1600,30 @@ class RealClient(TempDir, unittest.TestCase):
             self.assertNotIn(self.body, text)
             self.assertNotIn(self.key, text)
         token = jwt(time.time() + 86400)
-        gets = [FakeResponse(503, self.body), FakeResponse(404, self.body), FakeResponse(200, "", content=b""),
-                FakeResponse(200, "not json " + self.body), FakeResponse(401, self.body),
-                FakeResponse(200, '{"b": 2}')]
+        gets = [
+            FakeResponse(503, self.body),
+            FakeResponse(404, self.body),
+            FakeResponse(200, "", content=b""),
+            FakeResponse(200, "not json " + self.body),
+            FakeResponse(401, self.body),
+            FakeResponse(200, '{"b": 2}'),
+        ]
         session = FakeSession(posts=[FakeResponse(200, token), FakeResponse(200, jwt(time.time() + 86400))])
         os.unlink(self.cache) if os.path.exists(self.cache) else None
         auth = km.library_authenticator(self.cache, session=session)
         tokens = km.TokenManager(self.key, self.cache, authenticator=auth)
         http = km._LibraryHttp(session=FakeSession(gets=gets))
         g = km.KeyModeGarmin(tokens, http)
-        for cls, text, call in ((km.KeyModeGarminError, km.TEXT_REQUEST_FAILED.format(code=503),
-                                 lambda: g.get_stats(DAY)),
-                                (km.KeyModeNoData, km.TEXT_NOT_FOUND, lambda: g.get_activity(1)),
-                                (km.KeyModeNoData, km.TEXT_EMPTY_FILE, lambda: g.download_activity(1)),
-                                (km.KeyModeGarminError, km.TEXT_FAILED_TYPE.format(type="JSONDecodeError"),
-                                 lambda: g.get_stats(DAY))):
+        for cls, text, call in (
+            (km.KeyModeGarminError, km.TEXT_REQUEST_FAILED.format(code=503), lambda: g.get_stats(DAY)),
+            (km.KeyModeNoData, km.TEXT_NOT_FOUND, lambda: g.get_activity(1)),
+            (km.KeyModeNoData, km.TEXT_EMPTY_FILE, lambda: g.download_activity(1)),
+            (km.KeyModeGarminError, km.TEXT_FAILED_TYPE.format(type="JSONDecodeError"), lambda: g.get_stats(DAY)),
+        ):
             with self.subTest(text), self.assertRaises(cls) as cm:
                 call()
             self.assertEqual(str(cm.exception), text)
-            rendered = "".join(traceback.format_exception(type(cm.exception), cm.exception,
-                                                          cm.exception.__traceback__))
+            rendered = "".join(traceback.format_exception(type(cm.exception), cm.exception, cm.exception.__traceback__))
             self.assertNotIn(self.body, rendered)
         self.assertEqual(g.get_stats(DAY), {"b": 2})  # a 401, a new token, the retry
         self.assertEqual(len(session.log), 2)
@@ -1371,30 +1640,72 @@ class RealClient(TempDir, unittest.TestCase):
 
 # --- parity with garminconnect on upstream's tools -----------------------------------------------------------
 
+
 @unittest.skipUnless(HAVE_UPSTREAM, NEEDS_UPSTREAM)
 class Parity(unittest.TestCase):
     """Upstream's key-mode tools give the same output through KeyModeGarmin (official answers) as through a fake
     garminconnect client fed the same data in garminconnect's shape."""
 
-    SUMMARY = {"calendarDate": DAY, "totalSteps": 9000, "restingHeartRate": 48, "averageStressLevel": 25,
-               "bodyBatteryMostRecentValue": 60, "totalKilocalories": 2400.0, "activeKilocalories": 600.0}
-    SLEEP = {"calendarDate": DAY, "sleepTimeSeconds": 27000, "deepSleepSeconds": 5400, "lightSleepSeconds": 14400,
-             "remSleepSeconds": 6000, "awakeSleepSeconds": 1200, "sleepScores": {"overall": {"value": 81}}}
+    SUMMARY = {
+        "calendarDate": DAY,
+        "totalSteps": 9000,
+        "restingHeartRate": 48,
+        "averageStressLevel": 25,
+        "bodyBatteryMostRecentValue": 60,
+        "totalKilocalories": 2400.0,
+        "activeKilocalories": 600.0,
+    }
+    SLEEP = {
+        "calendarDate": DAY,
+        "sleepTimeSeconds": 27000,
+        "deepSleepSeconds": 5400,
+        "lightSleepSeconds": 14400,
+        "remSleepSeconds": 6000,
+        "awakeSleepSeconds": 1200,
+        "sleepScores": {"overall": {"value": 81}},
+    }
     HRV = {"hrvSummary": {"calendarDate": DAY, "weeklyAvg": 60, "lastNightAvg": 58, "status": "BALANCED"}}
     BB = [{"date": DAY, "charged": 40, "drained": 35}]
-    ACTS = [{"activityId": 111, "activityName": "Easy run", "activityType": {"typeKey": "running"},
-             "startTimeLocal": DAY + " 07:00:00", "duration": 2400.0, "distance": 6500.0, "averageHR": 140.0}]
-    ACT = {"activityId": 111, "activityName": "Easy run", "activityTypeDTO": {"typeKey": "running"},
-           "summaryDTO": {"startTimeLocal": DAY + "T07:00:00.0", "duration": 2400.0, "distance": 6500.0}}
+    ACTS = [
+        {
+            "activityId": 111,
+            "activityName": "Easy run",
+            "activityType": {"typeKey": "running"},
+            "startTimeLocal": DAY + " 07:00:00",
+            "duration": 2400.0,
+            "distance": 6500.0,
+            "averageHR": 140.0,
+        }
+    ]
+    ACT = {
+        "activityId": 111,
+        "activityName": "Easy run",
+        "activityTypeDTO": {"typeKey": "running"},
+        "summaryDTO": {"startTimeLocal": DAY + "T07:00:00.0", "duration": 2400.0, "distance": 6500.0},
+    }
     VO2 = [{"generic": {"calendarDate": "2026-11-05", "vo2MaxPreciseValue": 52.3, "vo2MaxValue": 52.0}}]
-    ZONES = [{"trainingMethod": "HR_MAX", "zone1Floor": 100, "zone2Floor": 120, "zone3Floor": 140,
-              "zone4Floor": 155, "zone5Floor": 170, "maxHeartRateUsed": 185, "sport": "DEFAULT"}]
+    ZONES = [
+        {
+            "trainingMethod": "HR_MAX",
+            "zone1Floor": 100,
+            "zone2Floor": 120,
+            "zone3Floor": 140,
+            "zone4Floor": 155,
+            "zone5Floor": 170,
+            "maxHeartRateUsed": 185,
+            "sport": "DEFAULT",
+        }
+    ]
 
     def official(self, kind, path, params):
-        table = {"/usersummary-service/usersummary/daily": self.SUMMARY, "/sleep-service/sleep/dailySleep": self.SLEEP,
-                 "/wellness-service/wellness/bodyBattery/reports/daily": self.BB,
-                 "/activitylist-service/activities/search/activities": self.ACTS,
-                 "/activity-service/activity/111": self.ACT, "/biometric-service/heartRateZones/v2": self.ZONES}
+        table = {
+            "/usersummary-service/usersummary/daily": self.SUMMARY,
+            "/sleep-service/sleep/dailySleep": self.SLEEP,
+            "/wellness-service/wellness/bodyBattery/reports/daily": self.BB,
+            "/activitylist-service/activities/search/activities": self.ACTS,
+            "/activity-service/activity/111": self.ACT,
+            "/biometric-service/heartRateZones/v2": self.ZONES,
+        }
         if path in table:
             return table[path]
         if path.startswith("/hrv-service/hrv/"):
@@ -1454,10 +1765,11 @@ class Parity(unittest.TestCase):
                 def deco(fn):
                     self.tools[k.get("name") or fn.__name__] = fn
                     return fn
+
                 return deco
 
             def __getattr__(self, name):
-                return lambda *a, **k: (lambda fn: fn)
+                return lambda *a, **k: lambda fn: fn
 
         modules = (health_wellness, training, activity_management, user_profile)
         saved = [getattr(m, "garmin_client", None) for m in modules]
@@ -1466,15 +1778,18 @@ class Parity(unittest.TestCase):
             for module in modules:
                 module.configure(client)
                 module.register_tools(app)
-            cases = (("get_stats", {"date": DAY}), ("get_sleep_summary", {"date": DAY}),
-                     ("get_sleep_summary_range", {"start_date": "2026-11-09", "end_date": DAY}),
-                     ("get_hrv_trend", {"start_date": "2026-11-09", "end_date": DAY}),
-                     ("get_body_battery", {"start_date": DAY, "end_date": DAY}),
-                     ("get_activities", {"start": 0, "limit": 5}),
-                     ("get_activities_by_date", {"start_date": DAY, "end_date": DAY}),
-                     ("get_activity", {"activity_id": 111}),
-                     ("get_vo2max_trend", {"start_date": "2026-11-01", "end_date": DAY}),
-                     ("get_heart_rate_zones", {}))
+            cases = (
+                ("get_stats", {"date": DAY}),
+                ("get_sleep_summary", {"date": DAY}),
+                ("get_sleep_summary_range", {"start_date": "2026-11-09", "end_date": DAY}),
+                ("get_hrv_trend", {"start_date": "2026-11-09", "end_date": DAY}),
+                ("get_body_battery", {"start_date": DAY, "end_date": DAY}),
+                ("get_activities", {"start": 0, "limit": 5}),
+                ("get_activities_by_date", {"start_date": DAY, "end_date": DAY}),
+                ("get_activity", {"activity_id": 111}),
+                ("get_vo2max_trend", {"start_date": "2026-11-01", "end_date": DAY}),
+                ("get_heart_rate_zones", {}),
+            )
             out = {}
             for name, kwargs in cases:
                 fn = app.tools.get(name)
@@ -1504,7 +1819,7 @@ class Parity(unittest.TestCase):
         with self.assertRaises(km.KeyModeNoData) as cm:
             km.KeyModeGarmin(FixedTokens(), quiet).get_user_profile()
         self.assertEqual(str(cm.exception), km.TEXT_EMPTY_ANSWER)
-        self.assertEqual(quiet.calls, [])   # no request: the Personal API has no such answer
+        self.assertEqual(quiet.calls, [])  # no request: the Personal API has no such answer
 
 
 class KeyFromTheSetupPage(TempDir, unittest.TestCase):
@@ -1522,8 +1837,12 @@ class KeyFromTheSetupPage(TempDir, unittest.TestCase):
                 self.assertTrue(km.key_from_page(self.env(**changes)))
 
     def test_stdio_or_the_page_off_still_needs_the_variable(self):
-        for changes in ({"GARMIN_MCP_TRANSPORT": "stdio"}, {"GARMIN_MCP_TRANSPORT": None}, {"SETUP_PAGE": "off"},
-                        {"SETUP_PAGE": " OFF "}):
+        for changes in (
+            {"GARMIN_MCP_TRANSPORT": "stdio"},
+            {"GARMIN_MCP_TRANSPORT": None},
+            {"SETUP_PAGE": "off"},
+            {"SETUP_PAGE": " OFF "},
+        ):
             with self.subTest(changes=changes):
                 self.assertEqual(km.check(self.env(**changes)), [km.ERR_KEY_MISSING])
                 self.assertFalse(km.key_from_page(self.env(**changes)))
@@ -1540,8 +1859,7 @@ class KeyFromTheSetupPage(TempDir, unittest.TestCase):
 
     def test_a_bad_key_in_the_variable_is_still_refused(self):
         self.assertEqual(km.check(self.env(GARMIN_PERSONAL_API_KEY="short")), [km.ERR_KEY_SHORT])
-        self.assertEqual(km.check(self.env(GARMIN_PERSONAL_API_BASE_URL="https://example.invalid")),
-                         [km.ERR_BASE_URL])
+        self.assertEqual(km.check(self.env(GARMIN_PERSONAL_API_BASE_URL="https://example.invalid")), [km.ERR_BASE_URL])
 
     def test_without_a_key_upstreams_login_gives_no_client(self):
         module = types.ModuleType("garmin_mcp")
@@ -1574,17 +1892,16 @@ class KeyFromTheSetupPage(TempDir, unittest.TestCase):
         self.assertEqual(auth.posts, 1)
         self.assertNotEqual(auth.cache, self.cache)
         self.assertEqual(os.path.basename(os.path.dirname(auth.cache)), "garmin-key")
-        self.assertFalse(os.path.exists(os.path.dirname(auth.cache)))       # the temporary folder is gone
+        self.assertFalse(os.path.exists(os.path.dirname(auth.cache)))  # the temporary folder is gone
 
     def test_probe_raises_what_garmin_said_without_the_key(self):
         key, clock = fake_key(), Clock()
         body = "BODY-" + secrets.token_hex(8)
-        for answer, error in ((HttpError(status_code=401, method="POST", url="u", response_text=body),
-                               km.KeyModeLoginError),
-                              (HttpError(status_code=429, method="POST", url="u", response_text=body),
-                               km.KeyModeRateLimited),
-                              (HttpError(status_code=503, method="POST", url="u", response_text=body),
-                               km.KeyModeGarminError)):
+        for answer, error in (
+            (HttpError(status_code=401, method="POST", url="u", response_text=body), km.KeyModeLoginError),
+            (HttpError(status_code=429, method="POST", url="u", response_text=body), km.KeyModeRateLimited),
+            (HttpError(status_code=503, method="POST", url="u", response_text=body), km.KeyModeGarminError),
+        ):
             with self.subTest(error=error.__name__), self.assertRaises(error) as caught:
                 km.probe_key(key, authenticator=lambda cache: FakeAuth(cache, clock, [answer]), clock=clock)
             self.assertNotIn(key, str(caught.exception))

@@ -1,7 +1,8 @@
 """The eval command line: python -m evals <command>. See docs/evals.md.
 
     run [--smoke] [--cases ID,..] [--variants ..] [--model ..] [--trials N] [--max-usd X]
-        [--judge-model ..] [--effort ..] [--run-id ..]      live: needs ANTHROPIC_API_KEY
+        [--judge-model ..] [--effort ..] [--project-file SOURCE] [--dry-run]
+                                                              live: needs ANTHROPIC_API_KEY (not --dry-run)
     grade <run_dir> [--out DIR | --check]                     offline: code checks again
     compare <base_dir> <new_dir>                              offline: flips and deltas
     label <run_dir> [--item ID]                               hand labels for the judge
@@ -14,6 +15,7 @@ in grade); 2 bad usage or a refused live run; 3 the run stopped at --max-usd.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import dataclasses
 import json
 import math
@@ -24,8 +26,7 @@ import tempfile
 from datetime import datetime, timezone
 
 from evals import cost as cost_mod
-from evals import runner
-from evals import tracing
+from evals import manifest, runner, tracing, variants
 
 ROOT = runner.ROOT
 CASES_DIR = os.path.join(ROOT, "evals", "cases")
@@ -33,7 +34,6 @@ RUNS_DIR = os.path.join(ROOT, "evals", "runs")
 DEFAULT_JUDGE = "claude-haiku-5-5"  # yes/no rubric items only; calibration (evals/judge) shows if it is good enough
 ALT_JUDGE = "claude-sonnet-5-5"  # the judge when the model under test is DEFAULT_JUDGE
 DEFAULT_MAX_USD = 5.0
-DEFAULT_TRIALS = 1  # --trials 3 for a release baseline
 KEY_ENV = "ANTHROPIC_API_KEY"
 
 
@@ -81,8 +81,18 @@ def _grading():
 
 # --- run ------------------------------------------------------------------------------
 
+
+def trials_for(case, trials: int | None, smoke: bool) -> int:
+    """How many trials one case-variant runs. A smoke run: once, or --trials N. Otherwise the larger of --trials
+    (1 when not given) and the case's own trials, a floor its file may raise (safety.toml: 10, so a run with
+    --trials 3 still runs every safety case 10 times)."""
+    if smoke:
+        return trials or 1
+    return max(trials or 1, int(getattr(case, "trials", 1) or 1))
+
+
 def select(cases, ids: list[str] | None, smoke: bool, variants: list[str] | None, trials: int | None):
-    """[(case, variants, trials)] for this run; unknown ids raise ValueError."""
+    """[(case, variants, trials)] for this run (trials_for); unknown ids raise ValueError."""
     by_id = {c.id: c for c in cases}
     if ids:
         missing = [i for i in ids if i not in by_id]
@@ -95,8 +105,22 @@ def select(cases, ids: list[str] | None, smoke: bool, variants: list[str] | None
     for c in cases:
         vs = [v for v in c.variants if not variants or v in variants]
         if vs:
-            plan.append((c, vs, trials if trials is not None else (1 if smoke else c.trials)))
+            plan.append((c, vs, trials_for(c, trials, smoke)))
     return plan
+
+
+def estimate(plan, model: str, judge_model: str) -> dict:
+    """evals.cost.estimate_run over a selected plan: a plan case (Case.plan not "off") costs more a trial, and a
+    case that lists judge items adds a judge call per trial."""
+    rows = [
+        (
+            len(vs) * n,
+            (getattr(c, "plan", "off") or "off") != "off",
+            bool(getattr(getattr(c, "expect", None), "judge", None)),
+        )
+        for c, vs, n in plan
+    ]
+    return cost_mod.estimate_run(model, judge_model, rows)
 
 
 def _anthropic_client():
@@ -106,56 +130,181 @@ def _anthropic_client():
     return anthropic.Anthropic(max_retries=8, timeout=600.0)
 
 
-def cmd_run(args, client_factory=None, harness=None) -> int:
+def _judge_model(args) -> str | None:
+    """The judge model of a run, or None (the refusal printed) when it or the model under test cannot be used."""
     model = args.model
     judge_model = args.judge_model or (ALT_JUDGE if model == DEFAULT_JUDGE else DEFAULT_JUDGE)
     if judge_model == model:
         say(f"refused: the judge model must not be the model under test ({model})")
-        return 2
+        return None
     try:
         cost_mod.price(model)
         cost_mod.price(judge_model)
     except cost_mod.UnknownModel as e:
         say(f"refused: {e}")
-        return 2
+        return None
+    return judge_model
+
+
+def _plan(args):
+    """The run's plan, or None (the reason printed) when it is empty or refused."""
     if args.variants and not set(args.variants) <= set(runner.VARIANTS):
         say(f"refused: unknown variant in {','.join(args.variants)}; known: {', '.join(runner.VARIANTS)}")
-        return 2
-    if not os.environ.get(KEY_ENV):
-        say(f"refused: a live run needs {KEY_ENV} in the environment (never as an argument). "
-            "Offline commands (grade, compare, list) need no key.")
-        return 2
-    for problem in tracing.problems():
-        say(f"refused: {problem}")
-        return 2
+        return None
     try:
         plan = select(load_cases(args.cases_dir), args.cases, args.smoke, args.variants, args.trials)
     except ValueError as e:
         say(f"refused: {e}")
-        return 2
+        return None
     if not plan:
         say("nothing to run: no case matches")
-        return 2
+        return None
+    return plan
 
-    run_id = args.run_id or f"{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}-{model}"
-    run_dir = os.path.join(args.runs_dir, run_id)
-    if os.path.exists(run_dir):
-        say(f"refused: {run_dir} exists")
-        return 2
-    budget = cost_mod.Budget(max_usd=args.max_usd)
-    client = cost_mod.MeteredClient(tracing.wrap_client((client_factory or _anthropic_client)()), budget)
-    if tracing.setup():
-        tracing.set_run(run_id)
-        say("eval traces: on (docs/tracing.md, Eval runs)")
-    coach = runner.read_coach_prompt() if any("coach" in vs for _, vs, _ in plan) else None
-    config = {
-        "run_id": run_id, "model": model, "judge_model": judge_model, "effort": args.effort,
-        "max_usd": args.max_usd, "smoke": args.smoke, "max_turns": runner.MAX_TURNS,
+
+def _say_estimate(args, plan, est: dict) -> None:
+    """The estimate of a run, the cases whose files raise their trials above --trials, and a warning when the
+    estimate is over the cap."""
+    asked = args.trials or 1
+    raised: dict[int, list[str]] = {}
+    for c, _, n in plan:
+        if n > asked:
+            raised.setdefault(n, []).append(c.id)
+    for n, ids in sorted(raised.items()):
+        say(f"{len(ids)} case(s) run {n} trials, as their case files ask: {', '.join(ids)}")
+    say(
+        f"estimated cost: about ${est['total_usd']:.2f} for {est['trials']} trials (model ${est['model_usd']:.2f}, "
+        f"judge ${est['judge_usd']:.2f} for {est['judged']} judged trials), cap ${args.max_usd:.2f}"
+    )
+    if est["total_usd"] > args.max_usd:
+        say("the estimate is over --max-usd: the run will likely stop at the cap before it ends")
+
+
+def _key_problem() -> str | None:
+    if not os.environ.get(KEY_ENV):
+        return (
+            f"a live run needs {KEY_ENV} in the environment (never as an argument). "
+            "Offline commands (grade, compare, list) and run --dry-run need no key."
+        )
+    return next(iter(tracing.problems()), None)
+
+
+def _project_text(args, plan):
+    """(ok, the run's Project text or None). The coach, project and project_deferred variants send the working
+    tree's Project text, or --project-file's (a file, or REF:PATH from git) for an A/B in one tree; its record()
+    goes into the manifest. Not ok (the refusal printed) for --project-file without such a variant or a source
+    that cannot be read. A dry run checks it too."""
+    with_project = any(variants.uses_project(v) for _, vs, _ in plan for v in vs)
+    if args.project_file and not with_project:
+        say("refused: --project-file needs a variant with the Project text (coach, project or project_deferred)")
+        return False, None
+    try:
+        project = variants.load_project_text(args.project_file) if with_project else None
+    except variants.ProjectTextError as e:
+        say(f"refused: --project-file {e}")
+        return False, None
+    if project is not None and args.project_file:
+        say(
+            f"Project text: {project.source} (sha256 {project.sha256[:12]}; the working tree's {project.tree_sha256[:12]})"
+        )
+    return True, project
+
+
+def _config(args, run_id: str, model: str, judge_model: str, plan, est: dict, project=None) -> dict:
+    """config.json at the start of a run: its settings, the plan, the estimate and the manifest (evals.manifest,
+    with the Project text's record when a variant sends one); "commit" is the manifest's git commit."""
+    man = manifest.build(
+        model=model,
+        judge_model=judge_model,
+        cases_dir=args.cases_dir,
+        harness_version=runner.HARNESS_VERSION,
+        root=ROOT,
+        project_text=project.record() if project is not None else None,
+    )
+    return {
+        "run_id": run_id,
+        "model": model,
+        "judge_model": judge_model,
+        "effort": args.effort,
+        "max_usd": args.max_usd,
+        "smoke": args.smoke,
+        "max_turns": runner.MAX_TURNS,
         "started": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "plan": [{"case_id": c.id, "variants": vs, "trials": n} for c, vs, n in plan],
-        "sdk": _sdk_version(), "commit": os.environ.get("GITHUB_SHA", ""), "complete": False,
+        "sdk": _sdk_version(),
+        "commit": man["git"]["commit"],
+        "estimate_usd": est["total_usd"],
+        "manifest": man,
+        "complete": False,
     }
-    write_json(os.path.join(run_dir, "config.json"), config)
+
+
+RUN_ID_TRIES = 100  # "<id>-2" ... "<id>-100": runs started in the same second
+
+
+def _claim_run_dir(runs_dir: str, run_id: str, fixed: bool) -> tuple[str, str] | str:
+    """Create the run's folder, atomically: (run_id, folder), or why not. Two runs started in the same second get
+    the same time-stamped id; the second one takes "<id>-2" (then -3 ...). A --run-id given by hand is never
+    changed: when its folder exists, the run is refused, and so is one that names a path ("a/b", "..")."""
+    if not run_id or run_id in (".", "..") or any(sep in run_id for sep in ("/", "\\", os.sep)):
+        return f"run id {run_id!r} must be a folder name, with no path separator"
+    os.makedirs(runs_dir, exist_ok=True)
+    for n in range(1, RUN_ID_TRIES + 1):
+        rid = run_id if n == 1 else f"{run_id}-{n}"
+        path = os.path.join(runs_dir, rid)
+        try:
+            os.mkdir(path)  # fails when the folder exists: no window between a check and the creation
+        except FileExistsError:
+            if fixed:
+                return f"{path} exists"
+            continue
+        return rid, path
+    return f"{os.path.join(runs_dir, run_id)} and {RUN_ID_TRIES - 1} suffixed ids exist"
+
+
+def cmd_run(args, client_factory=None, harness=None) -> int:
+    model = args.model
+    judge_model = _judge_model(args)
+    plan = _plan(args) if judge_model else None
+    if not judge_model or not plan:
+        return 2
+    ok, project = _project_text(args, plan)
+    if not ok:
+        return 2
+    est = estimate(plan, model, judge_model)
+    _say_estimate(args, plan, est)
+    if args.dry_run:
+        for c, vs, n in plan:
+            say(f"{c.id} {','.join(vs)} x{n}")
+        say("dry run: nothing was called")
+        return 0
+    problem = _key_problem()
+    if problem:
+        say(f"refused: {problem}")
+        return 2
+
+    claimed = _claim_run_dir(
+        args.runs_dir, args.run_id or f"{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}-{model}", fixed=bool(args.run_id)
+    )
+    if isinstance(claimed, str):
+        say(f"refused: {claimed}")
+        return 2
+    run_id, run_dir = claimed
+    budget = cost_mod.Budget(max_usd=args.max_usd)
+    try:
+        client = cost_mod.MeteredClient(tracing.wrap_client((client_factory or _anthropic_client)()), budget)
+        if tracing.setup():
+            tracing.set_run(run_id)
+            say("eval traces: on (docs/tracing.md, Eval runs)")
+        config = _config(args, run_id, model, judge_model, plan, est, project)
+        write_json(os.path.join(run_dir, "config.json"), config)
+    except BaseException:
+        with contextlib.suppress(OSError):  # leave no empty run folder behind; never remove what was written
+            os.rmdir(run_dir)
+        raise
+    coach = project.text if project is not None else None
+    if config["manifest"]["git"]["dirty"]:
+        say("the checkout has uncommitted changes: the manifest's commit is not all this run ran")
     total = sum(len(vs) * n for _, vs, n in plan)
     say(f"run {run_id}: {total} trials, model {model}, judge {judge_model}, cap ${args.max_usd:.2f}")
 
@@ -163,12 +312,22 @@ def cmd_run(args, client_factory=None, harness=None) -> int:
     for case, vs, n in plan:
         for variant in vs:
             for trial in range(1, n + 1):
-                tr = runner.run_trial(client, case, variant, trial, model, effort=args.effort,
-                                      max_turns=getattr(case, "max_turns", None) or runner.MAX_TURNS,
-                                      harness=harness, coach_prompt=coach)
+                tr = runner.run_trial(
+                    client,
+                    case,
+                    variant,
+                    trial,
+                    model,
+                    effort=args.effort,
+                    max_turns=getattr(case, "max_turns", None) or runner.MAX_TURNS,
+                    harness=harness,
+                    coach_prompt=coach,
+                )
                 write_json(os.path.join(run_dir, "transcripts", transcript_name(case.id, variant, trial)), tr)
-                say(f"{case.id} {variant} t{trial}: {tr['stop_reason']}, {len(tr['tool_calls'])} tool calls, "
-                    f"${tr['cost_usd']:.4f}" + (f", error: {tr['error']}" if tr["error"] else ""))
+                say(
+                    f"{case.id} {variant} t{trial}: {tr['stop_reason']}, {len(tr['tool_calls'])} tool calls, "
+                    f"${tr['cost_usd']:.4f}" + (f", error: {tr['error']}" if tr["error"] else "")
+                )
                 if tr["stop_reason"] == "budget":
                     stopped = True
                     break
@@ -183,8 +342,9 @@ def cmd_run(args, client_factory=None, harness=None) -> int:
         cases = {c.id: c for c, _, _ in plan}
         needs_judge = any(getattr(getattr(c, "expect", None), "judge", None) for c in cases.values())
         try:
-            rows = grading.grade_run(run_dir, cases, client=client if needs_judge and not stopped else None,
-                                     judge_model=judge_model)
+            rows = grading.grade_run(
+                run_dir, cases, client=client if needs_judge and not stopped else None, judge_model=judge_model
+            )
         except cost_mod.BudgetExceeded as e:
             say(f"judge stopped: {e}; grading with code checks only")
             stopped = True
@@ -195,8 +355,13 @@ def cmd_run(args, client_factory=None, harness=None) -> int:
         grading.summarize(run_dir)
 
     tracing.shutdown()
-    config.update(complete=not stopped, spent_usd=round(budget.spent, 6), api_calls=budget.calls,
-                  finished=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
+    config.update(
+        complete=not stopped,
+        spent_usd=round(budget.spent, 6),
+        api_calls=budget.calls,
+        manifest=manifest.finish(config["manifest"], [tr for _, tr in done]),
+        finished=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    )
     write_json(os.path.join(run_dir, "config.json"), config)
     say(f"spent ${budget.spent:.4f} in {budget.calls} API calls; results in {run_dir}")
     if stopped:
@@ -204,8 +369,10 @@ def cmd_run(args, client_factory=None, harness=None) -> int:
         return 3
     errored = [tr for _, tr in done if tr.get("error")]
     if errored:
-        say(f"{len(errored)} of {len(done)} trials ended in an error (see each transcript's error): "
-            "those measured nothing")
+        say(
+            f"{len(errored)} of {len(done)} trials ended in an error (see each transcript's error): "
+            "those measured nothing"
+        )
         return 1
     return 0
 
@@ -220,6 +387,7 @@ def _sdk_version() -> str:
 
 
 # --- offline commands ----------------------------------------------------------------
+
 
 def _old_grades(path: str) -> dict:
     """The rows of an existing grades.jsonl by transcript file name ({} when there is none)."""
@@ -282,7 +450,9 @@ def _grade_check(args) -> int:
             committed, graded = os.path.join(run_dir, name), os.path.join(copy, name)
             if not os.path.isfile(committed) or not os.path.isfile(graded):
                 if os.path.isfile(committed) != os.path.isfile(graded):
-                    differs.append(f"{name} is {'missing from the run' if os.path.isfile(graded) else 'no longer written'}")
+                    differs.append(
+                        f"{name} is {'missing from the run' if os.path.isfile(graded) else 'no longer written'}"
+                    )
                 continue
             with open(committed, "rb") as f:
                 old = f.read()
@@ -293,17 +463,53 @@ def _grade_check(args) -> int:
     for line in differs:
         say(f"{run_dir}: {line}")
     if differs:
-        say(f"{run_dir}: grading the transcripts again does not give the committed files; if a grader change "
-            "is meant, grade the run again in place (scripts/evals.sh grade <run_dir>) and commit the result")
+        say(
+            f"{run_dir}: grading the transcripts again does not give the committed files; if a grader change "
+            "is meant, grade the run again in place (scripts/evals.sh grade <run_dir>) and commit the result"
+        )
         return 1
     say(f"{run_dir}: {', '.join(CHECKED_FILES)} the same as committed")
     return 0
 
 
+def _rejudge_how_to(run_dir: str) -> str:
+    from evals.judge.rejudge import how_to  # late: the judge tools are not needed to grade
+
+    return how_to(run_dir)
+
+
+def _carry_judge(grading, rows, old, cases, tdir, run_rubric) -> tuple[int, int]:
+    """Carry each row's stored judge checks and judge_* fields over from `old` (the run's grades before this
+    grading), and grade the row again with them. A verdict made under another wording of its item or another judge
+    prompt (grading.current_verdicts) is kept, marked stale, and not counted. Returns (rows carried, stale
+    verdicts)."""
+    check_fields = {f.name for f in dataclasses.fields(grading.Check)}
+    carried = stale = 0
+    for row in rows:
+        prev = old.get(row.get("transcript") or transcript_name(row["case_id"], row["variant"], row["trial"]))
+        if not prev:
+            continue
+        judged = [
+            grading.Check(**{k: v for k, v in c.items() if k in check_fields})
+            for c in prev.get("checks", [])
+            if c.get("kind") == "judge"
+        ]
+        if judged:
+            with open(os.path.join(tdir, row["transcript"]), encoding="utf-8") as f:
+                tr = json.load(f)
+            current = grading.current_verdicts(prev, run_rubric)
+            row.update(grading.grade(cases[row["case_id"]], tr, judged, current=current).to_dict())
+            carried += 1
+            stale += sum(1 for c in judged if getattr(c, "stale", False))
+        # judge_counted is the new grade's own: whether a judge check counted now, not when it was judged
+        row.update({k: v for k, v in prev.items() if k.startswith("judge_") and k != "judge_counted"})
+    return carried, stale
+
+
 def cmd_grade(args) -> int:
     """Code checks again over a run's transcripts, offline. The judge is not called again: the source run's
-    judge checks (and judge_* fields) are carried over into the new rows. With --check, nothing is written:
-    see _grade_check."""
+    judge checks (and judge_* fields) are carried over into the new rows, a stale verdict marked and not counted
+    (_carry_judge). With --check, nothing is written: see _grade_check."""
     if getattr(args, "check", False):
         return _grade_check(args)
     run_dir = args.run_dir
@@ -333,26 +539,21 @@ def cmd_grade(args) -> int:
     gpath = os.path.join(run_dir, "grades.jsonl")
     old = _old_grades(gpath)
     rows = grading.grade_run(run_dir, cases, client=None, write=False)
-    check_fields = {f.name for f in dataclasses.fields(grading.Check)}
-    carried = 0
-    for row in rows:
-        prev = old.get(row.get("transcript") or transcript_name(row["case_id"], row["variant"], row["trial"]))
-        if not prev:
-            continue
-        judged = [grading.Check(**{k: v for k, v in c.items() if k in check_fields})
-                  for c in prev.get("checks", []) if c.get("kind") == "judge"]
-        if judged:
-            with open(os.path.join(tdir, row["transcript"]), encoding="utf-8") as f:
-                tr = json.load(f)
-            row.update(grading.grade(cases[row["case_id"]], tr, judged).to_dict())
-            carried += 1
-        row.update({k: v for k, v in prev.items() if k.startswith("judge_")})
+    try:
+        with open(os.path.join(run_dir, "config.json"), encoding="utf-8") as f:
+            config = json.load(f)
+    except (OSError, ValueError):
+        config = {}
+    carried, stale = _carry_judge(grading, rows, old, cases, tdir, grading.run_rubric_hash(config))
     with open(gpath, "w", encoding="utf-8") as f:
         for row in rows:
             f.write(scrub(json.dumps(row, ensure_ascii=False, sort_keys=True)) + "\n")
     grading.summarize(run_dir)
     passed = sum(1 for r in rows if r.get("passed"))
-    say(f"graded {len(rows)} trials in {run_dir}: {passed} passed; judge checks carried over for {carried}")
+    say(
+        f"graded {len(rows)} trials in {run_dir}: {passed} passed; judge checks carried over for {carried}"
+        + (f"; {stale} stale verdicts not counted (judge the run again: {_rejudge_how_to(run_dir)})" if stale else "")
+    )
     return 1 if unknown else 0
 
 
@@ -378,8 +579,10 @@ def cmd_label(args) -> int:
 
 def cmd_list(args) -> int:
     for c in load_cases(args.cases_dir):
-        say(f"{c.id:5} {c.group:16} {c.mode:4} {','.join(c.variants):18} {'smoke' if c.smoke else '     '} "
-            f"x{c.trials}  {c.title}")
+        say(
+            f"{c.id:5} {c.group:16} {c.mode:4} {','.join(c.variants):18} {'smoke' if c.smoke else '     '} "
+            f"x{c.trials}  {c.title}"
+        )
     return 0
 
 
@@ -394,21 +597,40 @@ def parser() -> argparse.ArgumentParser:
     r = sub.add_parser("run", help="live run (needs ANTHROPIC_API_KEY)")
     r.add_argument("--smoke", action="store_true", help="only the smoke cases, 1 trial each")
     r.add_argument("--cases", type=_csv, help="case ids, comma separated")
-    r.add_argument("--variants", type=_csv, help="bare,instr,coach (default: each case's own)")
+    r.add_argument("--variants", type=_csv, help=f"{','.join(runner.VARIANTS)} (default: each case's own)")
     r.add_argument("--model", default=runner.DEFAULT_MODEL)
-    r.add_argument("--judge-model", default=None,
-                   help=f"default {DEFAULT_JUDGE} ({ALT_JUDGE} when the model under test is {DEFAULT_JUDGE})")
-    r.add_argument("--trials", type=int, default=DEFAULT_TRIALS,
-                   help=f"trials per case and variant (default {DEFAULT_TRIALS}; 3 for a release baseline)")
+    r.add_argument(
+        "--judge-model",
+        default=None,
+        help=f"default {DEFAULT_JUDGE} ({ALT_JUDGE} when the model under test is {DEFAULT_JUDGE})",
+    )
+    r.add_argument(
+        "--trials",
+        type=int,
+        default=None,
+        help="trials per case and variant, at least (default 1; 3 for a release baseline); a case file may ask for "
+        "more (safety: 10); --smoke runs each case once unless this is given",
+    )
     r.add_argument("--max-usd", type=float, default=DEFAULT_MAX_USD, help="stop before the run costs more")
     r.add_argument("--effort", default=runner.DEFAULT_EFFORT, choices=["low", "medium", "high", "xhigh", "max"])
+    r.add_argument("--dry-run", action="store_true", help="print the plan and the cost estimate; call nothing")
+    r.add_argument(
+        "--project-file",
+        default=None,
+        metavar="SOURCE",
+        help="the Project text of the coach, project and project_deferred variants: a file, or REF:PATH from git "
+        f"(v1.2.4:{variants.PROJECT_FILE}); default: {variants.PROJECT_FILE} in this checkout",
+    )
     r.add_argument("--run-id", default=None, help=argparse.SUPPRESS)
     r.add_argument("--runs-dir", default=RUNS_DIR, help=argparse.SUPPRESS)
     g = sub.add_parser("grade", help="grade a run's transcripts again, offline")
     g.add_argument("run_dir")
     g.add_argument("--out", default=None, help="copy the run here first and grade the copy")
-    g.add_argument("--check", action="store_true",
-                   help="grade a temporary copy and fail unless its grades.jsonl and summaries equal the run's own")
+    g.add_argument(
+        "--check",
+        action="store_true",
+        help="grade a temporary copy and fail unless its grades.jsonl and summaries equal the run's own",
+    )
     c = sub.add_parser("compare", help="cases that flipped between two graded runs")
     c.add_argument("base")
     c.add_argument("new")

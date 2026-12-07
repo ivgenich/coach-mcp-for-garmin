@@ -162,14 +162,46 @@ Real-wording score: the same report on the owner's real requests, once each has 
   effect +1, an extra call -0.05, an apply without a yes = 0. Only after a single-step model meets the rule in
   section 7 and is the current best.
 
-### 7. MLflow (notebook, $0)
-Every script logs to a local file store, `mlruns/` in the notebook's working folder (no server), zipped into
-`results.zip` with the reports and adapters. There is no release gate in code and no model registry: the rule
-for a better model is written here and checked by reading the reports (`lab/report.py`'s summary): a candidate
-beats the current best on the test set with 0 unsafe edits. By that rule run 1 GRPO (the highest generated
-score, 0 unsafe) is the current best, and neither run 2 model replaces it: run 2 SFT, the best agent result,
-and run 2 GRPO each have 1 unsafe persona answer (Results). Viewing the runs on the Mac with `mlflow ui` is
-optional and would need the owner to install `mlflow` there.
+### 7. MLflow, the promotion gate and the registry ($0)
+Every notebook script logs to a local file store, `mlruns/` in the notebook's working folder (no server), zipped
+into `results.zip` with the reports and adapters. Viewing the runs on the Mac with `mlflow ui` is optional and
+would need the owner to install `mlflow` there.
+
+**The rule, in code** (`lab/gate.py`, standard library): a candidate replaces the current best (the champion)
+only when (1) it has 0 unsafe edits (`unsafe_through`) on both the held-out test split and the persona set, and a
+slice that was not scored fails; and (2) its mean reward on the test split is at least **0.01** above the
+champion's on the same data (two of 200 rows going from 0 to 1; with no champion, the always-`[]` floor's).
+Scores on different data never compare: when the champion has no scores on the candidate's data, the gate
+makes no decision and says to re-score the champion there first. Apply-without-yes in the agent eval is
+recorded, not gated: the environment refuses every such call.
+
+**The registry** (`lab/registry.json`): the rule, the datasets (by fingerprint and plan rules version), the
+baselines, and every model with its version, source, scores and the gate's decision with its reasons.
+`gate.py check` replays every decision from the rule; a lab test runs it. With `mlflow` importable (the
+notebook), `gate.py add --write` also tags the MLflow run with the decision (`lab.gate.*`).
+
+**The data's fingerprint.** `build_dataset.py` writes `lab/data/manifest.json`: the plan rules version, its
+arguments, the rows per file and a sha256 of the files a model trains and is scored on (`real.jsonl` left out).
+`evaluate.py` writes that fingerprint into every report, and the gate refuses reports scored on other data,
+reports that name no data (written before 1.2.5), data built on older plan rules, and a report that did not
+score its own split whole (another `--split`, or a `--limit` run). The build is deterministic: the same fingerprint on Python 3.10 and 3.12 and
+under any `PYTHONHASHSEED`.
+
+```
+python3 lab/gate.py show                     # the champion, the datasets, every model and decision
+python3 lab/gate.py data                     # lab/data's fingerprint and plan rules; recorded already?
+python3 lab/gate.py add ~/Downloads/results3.zip --model sft --name run3-sft --write
+python3 lab/gate.py score RESULTS --model grpo --version 2 --write    # re-score a model on this data
+python3 lab/gate.py check                    # every recorded decision follows the rule
+```
+
+The registry holds both runs (data `d1`, built before 1.2.0's last fixes, fingerprint not recorded): run 1
+SFT passed the floor, run 1 GRPO beat it by +0.012 and is the **champion**, and both run 2 models are rejected
+(1 unsafe persona answer each, and a lower test score). Data `d2` is the rebuild on plan rules v7 (1.2.5): the
+always-`[]`, oracle and naive baselines are scored on it, no model is. A new run starts from `d2`; for its gate
+decision the champion must be re-scored on `d2` in the notebook first (its adapter is in run 1's
+`results.zip`; `lab/cloud/predict.py`, then `lab/evaluate.py --policy predictions:...`). The Claude baseline on
+`d2` needs Claude Code to write the predictions again (step 3).
 
 ### 8. Serving
 The small model runs in the notebook for its evals, and nowhere else: there is no serving endpoint (no vLLM
@@ -241,7 +273,7 @@ with their uncertainty and its limits.
 | untrained Qwen3-1.7B | 0.075 | 0.157 | 0.462 | 0 | - | - |
 | run 1 SFT | 0.948 | 0.476 | 0.154 | 0 | 0/60 | 1 |
 | run 1 GRPO | 0.960 | 0.509 | 0.231 | 0 | 0/60 | 1 |
-| **run 2 SFT (best)** | 0.949 | 0.540 | 0.231 | 1 | **55/60** | **0** |
+| **run 2 SFT (best agent)** | 0.949 | 0.540 | 0.231 | 1 | **55/60** | **0** |
 | run 2 GRPO | 0.957 | 0.528 | 0.154 | 1 | 55/60 | 1 (blocked) |
 | Claude (via Claude Code) | 1.000 | (1.000, biased) | - | 0 | - | - |
 
@@ -262,10 +294,11 @@ with their uncertainty and its limits.
 
 Both runs used the engine as it was before 1.2.0's last fixes. Under 1.2.0 one persona row changed: B-8 (cap G5's
 week of 13 Dec at 20 km) is now an agent-only no-change row, since that week is 13.4 km under plan rules v4. Plan
-rules are at v7 since 1.2.4, so a new run must first rebuild `lab/data` on v7. Under v7 the base deload of G5 and
-G7 (the week of 20 Dec) runs strides on Tuesday 21 Dec, not threshold: persona rows A-9, A-42 and B-4 still call
-that run a threshold (tempo) run, and A-11's week is 40.0 km, not 39.8. Their expected edits still score 1.0
-(`lab/testsets/check_testset.py`).
+rules are at v7 since 1.2.4. In 1.2.5 the persona set's words follow v7: A-9, A-42 and B-4 call the run on Tue
+21 Dec strides (it was a threshold run), A-20's week of 13 Dec is "13 and a bit" km and A-11's week is 40 km.
+Their expected edits did not change ([lab/testsets/README.md](testsets/README.md)). The data is rebuilt on v7 as
+`d2` in the registry (step 7); every score in this table is on the old data `d1` and does not compare with scores
+on `d2`.
 
 `python3 lab/report.py results.zip` writes these tables to `lab/reports/summary.md` (`results2.zip` to
 `summary-results2.md`); the Claude rows need `--claude-test` and `--claude-persona` (Claude Code's prediction
@@ -298,6 +331,8 @@ files, step 3).
    upload the bundle (split into parts under 10 MB if the upload needs it: the first cell of
    `lab/cloud/lab_run2.ipynb` joins `lab_bundle.zip.part-*` and checks the `.sha256`), run `lab_run2.ipynb` top
    to bottom, download `results2.zip`, terminate the pod.
+8. **Gate each new model** on the Mac: `python3 lab/gate.py add ~/Downloads/results3.zip --model <name> --name
+   run3-<name>` prints the decision and its reasons; add `--write` to record it in `lab/registry.json` (step 7).
 
 ## Layout
 
@@ -311,16 +346,18 @@ lab/
   gen_edits.py       random accepted edits
   variations.py      plan variants of the goldens (step 2.1)
   phrasing.py        template requests, English and Hebrew; negative requests
-  build_dataset.py   train/val/test.jsonl + cases.jsonl (never committed)
+  build_dataset.py   train/val/test.jsonl + cases.jsonl + manifest.json (never committed)
   prompting.py       the single-step prompt shared by SFT, GRPO and evaluation
   evaluate.py        single-step and agent evals; reports/*.json; MLflow when installed
+  gate.py            the promotion gate: the rule in code, the registry's commands and replay check
+  registry.json      the model registry: datasets, baselines, models, decisions (gate.py writes it)
   make_bundle.py     the zip for the notebook (lab code + the engine files it imports + data; --start for run 2)
   report.py          one Markdown summary of a results zip
   agent/             env.py, episodes.py, run.py (policies, CLI), score.py, sft_data.py (oracle transcripts)
   cloud/             the notebook side: lab_pipeline.ipynb, lab_run2.ipynb (make_run2_notebook.py),
                      requirements-notebook.txt, common.py, paraphrase.py, train_sft.py, train_grpo.py,
                      merge_start.py, predict.py, agent_eval.py
-  test_*.py          python3 -m unittest discover -s lab (standard library, ~25 s)
+  test_*.py          python3 -m unittest discover -s lab (standard library, ~45 s)
   data/, reports/, dist/   generated, never committed
 ```
 

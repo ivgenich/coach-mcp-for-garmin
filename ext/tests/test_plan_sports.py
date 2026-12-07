@@ -19,8 +19,10 @@ D = dt.date
 
 class Registry(unittest.TestCase):
     def test_sports_units_slots_and_groups(self):
-        self.assertEqual({k: (v.unit, v.slot, v.group) for k, v in sp.SPORTS.items()},
-                         {"run": ("m", "run", "land"), "bike": ("s", "bike", "land"), "swim": ("m", "swim", "water")})
+        self.assertEqual(
+            {k: (v.unit, v.slot, v.group) for k, v in sp.SPORTS.items()},
+            {"run": ("m", "run", "land"), "bike": ("s", "bike", "land"), "swim": ("m", "swim", "water")},
+        )
         for name, spec in sp.SPORTS.items():
             self.assertEqual(spec.sport, name)
             self.assertEqual(sp.sport_of_slot(spec.slot), name)
@@ -71,8 +73,9 @@ class SessionSport(unittest.TestCase):
 
     def test_a_stored_session_keeps_its_sport(self):
         paces = pe.Paces(None, None, pe.RULES)
-        ride = dataclasses.replace(pe.make_session("20280109-bike", D(2028, 1, 9), "easy", pe.Meters(8000.0), paces,
-                                                   pe.RULES), sport="bike")
+        ride = dataclasses.replace(
+            pe.make_session("20280109-bike", D(2028, 1, 9), "easy", pe.Meters(8000.0), paces, pe.RULES), sport="bike"
+        )
         back = pe.history_session(pe.session_json(ride, paces))
         self.assertIsNotNone(back)
         self.assertEqual(back.sport, "bike")
@@ -123,8 +126,17 @@ class SessionSportHelper(unittest.TestCase):
         import plan_review
         import plan_tracking
 
-        keys = ["", "w03-long", "20261204", "20261204-", "20261204-x", "20261204-bikex", "20261204-brick~abcdef12",
-                "20261204-bike~abcdef12-2", "20261204-swim~abcdef12"] + [f"20261204-{s}" for s in sp.SESSION_SLOTS]
+        keys = [
+            "",
+            "w03-long",
+            "20261204",
+            "20261204-",
+            "20261204-x",
+            "20261204-bikex",
+            "20261204-brick~abcdef12",
+            "20261204-bike~abcdef12-2",
+            "20261204-swim~abcdef12",
+        ] + [f"20261204-{s}" for s in sp.SESSION_SLOTS]
         sports = [None, "", 5, "run", "bike", "swim", "tri", "triathlon", "rowing", "strength"]
         for key in keys:
             for sport in sports:

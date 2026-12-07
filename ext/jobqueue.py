@@ -57,18 +57,18 @@ QUEUED, RUNNING, DONE, FAILED = "queued", "running", "done", "failed"
 STATUSES = (QUEUED, RUNNING, DONE, FAILED)
 KINDS = ("index_day", "build_week", "embed_doc", "sweep", "rebuild")
 
-LEASE_S = 300                 # a claim holds its job this long ...
-HEARTBEAT_S = 60              # ... and the worker renews it this often
-BACKOFF_S = (60, 300, 1800, 7200, 21600)   # after attempt 1, 2, 3, 4, 5 (and later: the last value)
-JITTER = 0.2                  # each delay is scaled by a factor in [1 - JITTER, 1 + JITTER]
+LEASE_S = 300  # a claim holds its job this long ...
+HEARTBEAT_S = 60  # ... and the worker renews it this often
+BACKOFF_S = (60, 300, 1800, 7200, 21600)  # after attempt 1, 2, 3, 4, 5 (and later: the last value)
+JITTER = 0.2  # each delay is scaled by a factor in [1 - JITTER, 1 + JITTER]
 MAX_ATTEMPTS = 6
-COOLDOWN_S = {"rate_limited": 6 * 3600, "login": 24 * 3600}   # waits that never count as an attempt
+COOLDOWN_S = {"rate_limited": 6 * 3600, "login": 24 * 3600}  # waits that never count as an attempt
 NOT_ATTEMPTS = frozenset(COOLDOWN_S)
 LEASE_EXPIRED = "lease_expired"
 KEEP_DONE_S = 7 * 86400
 KEEP_FAILED_S = 30 * 86400
-PAYLOAD_MAX = 4096            # bytes of JSON
-MAX_RERUNS = 3                # runs again in a row (enqueued while running), then the job ends normally
+PAYLOAD_MAX = 4096  # bytes of JSON
+MAX_RERUNS = 3  # runs again in a row (enqueued while running), then the job ends normally
 
 KIND_RE = re.compile(r"[a-z_]{1,32}")
 KEY_RE = re.compile(r"[A-Za-z0-9_:.-]{1,128}")
@@ -102,8 +102,8 @@ class Job:
     traceparent: Optional[str]
     claim_token: str
     worker_id: str
-    created_at: float          # epoch seconds
-    ready_at: float            # next_run_at when it was claimed
+    created_at: float  # epoch seconds
+    ready_at: float  # next_run_at when it was claimed
     claimed_at: float
 
     @property
@@ -113,6 +113,7 @@ class Job:
 
 
 # --- shared rules -----------------------------------------------------------------------------------------------
+
 
 def backoff_s(attempts: int, rng: Callable[[], float] = random.random) -> float:
     """The wait after the `attempts`-th failed attempt (1-based): BACKOFF_S with +-JITTER."""
@@ -169,8 +170,17 @@ def _kinds(kinds) -> Optional[list]:
     return out
 
 
-def fail_plan(attempts: int, max_attempts: int, group: str, retryable: bool, now: float,
-              until: Optional[float], rng: Callable[[], float], *, rerun: bool = False) -> tuple:
+def fail_plan(
+    attempts: int,
+    max_attempts: int,
+    group: str,
+    retryable: bool,
+    now: float,
+    until: Optional[float],
+    rng: Callable[[], float],
+    *,
+    rerun: bool = False,
+) -> tuple:
     """(status, attempts, next_run_at) after a failure; one rule for both implementations. A job marked `rerun`
     (enqueued again while it ran) that would end failed is queued again as a new job instead (attempts 0, after
     the first backoff)."""
@@ -186,6 +196,7 @@ def fail_plan(attempts: int, max_attempts: int, group: str, retryable: bool, now
 
 
 # --- in memory --------------------------------------------------------------------------------------------------
+
 
 @dataclasses.dataclass
 class _Row:
@@ -207,7 +218,7 @@ class _Row:
     last_error_group: Optional[str] = None
     finished_at: Optional[float] = None
     rerun: bool = False
-    reruns: int = 0             # runs again in a row so far (MAX_RERUNS)
+    reruns: int = 0  # runs again in a row so far (MAX_RERUNS)
 
 
 class _MemoryTxn:
@@ -225,8 +236,14 @@ class _MemoryTxn:
 class MemoryJobQueue:
     """The JobQueue in one process: tests, and the shape every implementation must keep. Thread-safe."""
 
-    def __init__(self, *, clock: Callable[[], float] = time.time, rng: Callable[[], float] = random.random,
-                 lease_s: float = LEASE_S, max_attempts: int = MAX_ATTEMPTS):
+    def __init__(
+        self,
+        *,
+        clock: Callable[[], float] = time.time,
+        rng: Callable[[], float] = random.random,
+        lease_s: float = LEASE_S,
+        max_attempts: int = MAX_ATTEMPTS,
+    ):
         self._clock = clock
         self._rng = rng
         self._lease_s = lease_s
@@ -234,7 +251,7 @@ class MemoryJobQueue:
         self._lock = threading.RLock()
         self._rows: dict = {}
         self._ids = itertools.count(1)
-        self.claims = 0          # for tests: how many claims succeeded
+        self.claims = 0  # for tests: how many claims succeeded
 
     # the outbox
     @contextlib.contextmanager
@@ -257,11 +274,19 @@ class MemoryJobQueue:
     def migrate(self) -> None:
         return None
 
-    def enqueue(self, kind, key, payload=None, *, run_at=None, traceparent=None, priority=0, conn=None,
-                max_attempts=None):
+    def enqueue(
+        self, kind, key, payload=None, *, run_at=None, traceparent=None, priority=0, conn=None, max_attempts=None
+    ):
         payload, _ = _check_enqueue(kind, key, payload, priority)
-        args = (kind, key, payload, run_at, clean_traceparent(traceparent), priority,
-                max_attempts or self._max_attempts)
+        args = (
+            kind,
+            key,
+            payload,
+            run_at,
+            clean_traceparent(traceparent),
+            priority,
+            max_attempts or self._max_attempts,
+        )
         if conn is not None:
             # Buffered until commit (where a held key's payload is merged); the answer reflects what commit will
             # do unless another enqueue races it.
@@ -272,7 +297,7 @@ class MemoryJobQueue:
             with self._lock:
                 queued = self._holds(key, QUEUED) is not None
             conn.ops.append(("enqueue", *args))
-            return None if queued else -len(conn.ops)      # a provisional id
+            return None if queued else -len(conn.ops)  # a provisional id
         with self._lock:
             return self._insert(*args)
 
@@ -290,7 +315,7 @@ class MemoryJobQueue:
                 held.payload = merge_payload(held.payload, payload)
                 return None
             if held.reruns >= MAX_RERUNS:
-                return None      # it ran again MAX_RERUNS times in a row: this run ends it
+                return None  # it ran again MAX_RERUNS times in a row: this run ends it
             # Running: run it again after it completes, with the payloads merged.
             held.rerun = True
             held.payload = merge_payload(held.payload, payload)
@@ -298,9 +323,20 @@ class MemoryJobQueue:
             held.traceparent = traceparent or held.traceparent
             return held.id
         now = self._clock()
-        row = _Row(id=next(self._ids), kind=kind, key=key, payload=copy.deepcopy(payload), status=QUEUED,
-                   attempts=0, max_attempts=max_attempts, next_run_at=now if run_at is None else float(run_at),
-                   priority=priority, traceparent=traceparent, created_at=now, updated_at=now)
+        row = _Row(
+            id=next(self._ids),
+            kind=kind,
+            key=key,
+            payload=copy.deepcopy(payload),
+            status=QUEUED,
+            attempts=0,
+            max_attempts=max_attempts,
+            next_run_at=now if run_at is None else float(run_at),
+            priority=priority,
+            traceparent=traceparent,
+            created_at=now,
+            updated_at=now,
+        )
         self._rows[row.id] = row
         return row.id
 
@@ -309,8 +345,11 @@ class MemoryJobQueue:
         kinds = _kinds(kinds)
         with self._lock:
             now = self._clock()
-            ready = [r for r in self._rows.values()
-                     if r.status == QUEUED and r.next_run_at <= now and (kinds is None or r.kind in kinds)]
+            ready = [
+                r
+                for r in self._rows.values()
+                if r.status == QUEUED and r.next_run_at <= now and (kinds is None or r.kind in kinds)
+            ]
             if not ready:
                 return None
             row = min(ready, key=lambda r: (-r.priority, r.next_run_at, r.id))
@@ -319,10 +358,20 @@ class MemoryJobQueue:
             row.lease_until = now + self._lease_s
             row.updated_at = now
             self.claims += 1
-            return Job(id=row.id, kind=row.kind, key=row.key, payload=copy.deepcopy(row.payload),
-                       attempts=row.attempts, max_attempts=row.max_attempts, traceparent=row.traceparent,
-                       claim_token=row.claim_token, worker_id=worker_id, created_at=row.created_at,
-                       ready_at=row.next_run_at, claimed_at=now)
+            return Job(
+                id=row.id,
+                kind=row.kind,
+                key=row.key,
+                payload=copy.deepcopy(row.payload),
+                attempts=row.attempts,
+                max_attempts=row.max_attempts,
+                traceparent=row.traceparent,
+                claim_token=row.claim_token,
+                worker_id=worker_id,
+                created_at=row.created_at,
+                ready_at=row.next_run_at,
+                claimed_at=now,
+            )
 
     def _fenced(self, job) -> Optional[_Row]:
         row = self._rows.get(job.id)
@@ -368,8 +417,9 @@ class MemoryJobQueue:
             if row is None:
                 return None
             now = self._clock()
-            status, attempts, next_run = fail_plan(row.attempts, row.max_attempts, group, retryable, now, until,
-                                                   self._rng, rerun=row.rerun)
+            status, attempts, next_run = fail_plan(
+                row.attempts, row.max_attempts, group, retryable, now, until, self._rng, rerun=row.rerun
+            )
             row.status, row.attempts, row.next_run_at, row.rerun = status, attempts, next_run, False
             row.last_error_group, row.updated_at = group, now
             row.lease_until = row.claim_token = row.worker_id = None
@@ -385,7 +435,7 @@ class MemoryJobQueue:
             now = self._clock()
             row.status, row.next_run_at, row.updated_at = QUEUED, now + max(0.0, float(seconds)), now
             row.lease_until = row.claim_token = row.worker_id = None
-            row.rerun = False       # it runs again anyway
+            row.rerun = False  # it runs again anyway
             if group is not None:
                 row.last_error_group = clean_group(group)
             return True
@@ -400,16 +450,16 @@ class MemoryJobQueue:
                     row.last_error_group = LEASE_EXPIRED
                     row.lease_until = row.claim_token = row.worker_id = None
                     row.updated_at = now
-                    row.rerun = False   # requeued anyway; failed when it used every attempt
+                    row.rerun = False  # requeued anyway; failed when it used every attempt
                     if row.attempts >= row.max_attempts:
                         row.status, row.finished_at = FAILED, now
                         out["failed"] += 1
                     else:
                         row.status, row.next_run_at = QUEUED, now
                         out["requeued"] += 1
-                elif ((row.status == DONE and row.finished_at is not None and row.finished_at < now - KEEP_DONE_S)
-                      or (row.status == FAILED and row.finished_at is not None
-                          and row.finished_at < now - KEEP_FAILED_S)):
+                elif (row.status == DONE and row.finished_at is not None and row.finished_at < now - KEEP_DONE_S) or (
+                    row.status == FAILED and row.finished_at is not None and row.finished_at < now - KEEP_FAILED_S
+                ):
                     del self._rows[row.id]
                     out["purged"] += 1
             return out
@@ -427,8 +477,16 @@ class MemoryJobQueue:
 
 def _stats(rows: Iterable[tuple], now: float) -> dict:
     counts: dict = {}
-    out: dict[str, Any] = {"counts": counts, "queued": 0, "ready": 0, "running": 0, "done": 0, "failed": 0,
-           "oldest_ready_age_s": None, "waiting_by_group": {}}
+    out: dict[str, Any] = {
+        "counts": counts,
+        "queued": 0,
+        "ready": 0,
+        "running": 0,
+        "done": 0,
+        "failed": 0,
+        "oldest_ready_age_s": None,
+        "waiting_by_group": {},
+    }
     oldest = None
     for kind, status, next_run_at, group in rows:
         counts.setdefault(kind, {s: 0 for s in STATUSES})[status] += 1
@@ -477,9 +535,11 @@ CREATE INDEX IF NOT EXISTS jobs_running_lease ON history.jobs (lease_until) WHER
 CREATE INDEX IF NOT EXISTS jobs_finished ON history.jobs (finished_at) WHERE status IN ('done', 'failed');
 """
 
-_RETURNING = ("id, kind, key, payload, attempts, max_attempts, traceparent, claim_token, worker_id, "
-              "extract(epoch from created_at)::float8, extract(epoch from next_run_at)::float8, "
-              "extract(epoch from now())::float8")
+_RETURNING = (
+    "id, kind, key, payload, attempts, max_attempts, traceparent, claim_token, worker_id, "
+    "extract(epoch from created_at)::float8, extract(epoch from next_run_at)::float8, "
+    "extract(epoch from now())::float8"
+)
 
 # A held key (queued, or running and not yet rerun MAX_RERUNS times) takes in the new payload as merge_payload()
 # does: the old payload || the new one without the keys that are true in the old one. A running job is also
@@ -499,7 +559,8 @@ _SQL_ENQUEUE = (
     "THEN COALESCE(EXCLUDED.traceparent, history.jobs.traceparent) ELSE history.jobs.traceparent END, "
     "updated_at = now() "
     "WHERE history.jobs.status = 'queued' OR history.jobs.reruns < %(max_reruns)s "
-    "RETURNING id, (xmax = 0) AS inserted, status, rerun")
+    "RETURNING id, (xmax = 0) AS inserted, status, rerun"
+)
 
 _SQL_CLAIM = (
     "UPDATE history.jobs SET status = 'running', worker_id = %(w)s, claim_token = %(t)s, "
@@ -507,31 +568,41 @@ _SQL_CLAIM = (
     "WHERE id = (SELECT id FROM history.jobs WHERE status = 'queued' AND next_run_at <= now() "
     "AND (%(kinds)s::text[] IS NULL OR kind = ANY(%(kinds)s::text[])) "
     "ORDER BY priority DESC, next_run_at, id FOR UPDATE SKIP LOCKED LIMIT 1) "
-    "RETURNING " + _RETURNING)
+    "RETURNING " + _RETURNING
+)
 
 _FENCE = "WHERE id = %(id)s AND claim_token = %(t)s AND status = 'running'"
 
-_SQL_HEARTBEAT = ("UPDATE history.jobs SET lease_until = now() + make_interval(secs => %(lease)s), "
-                  "updated_at = now() " + _FENCE + " RETURNING id")
+_SQL_HEARTBEAT = (
+    "UPDATE history.jobs SET lease_until = now() + make_interval(secs => %(lease)s), "
+    "updated_at = now() " + _FENCE + " RETURNING id"
+)
 # A job marked rerun goes back to the queue (a new run, ready now) instead of done.
-_SQL_COMPLETE = ("UPDATE history.jobs SET status = CASE WHEN rerun THEN 'queued' ELSE 'done' END, "
-                 "finished_at = CASE WHEN rerun THEN NULL ELSE now() END, "
-                 "attempts = CASE WHEN rerun THEN 0 ELSE attempts END, "
-                 "reruns = CASE WHEN rerun THEN reruns + 1 ELSE reruns END, "
-                 "next_run_at = CASE WHEN rerun THEN now() ELSE next_run_at END, "
-                 "worker_id = CASE WHEN rerun THEN NULL ELSE worker_id END, rerun = false, updated_at = now(), "
-                 "lease_until = NULL, claim_token = NULL " + _FENCE + " RETURNING id")
-_SQL_FAIL_READ = ("SELECT attempts, max_attempts, extract(epoch from now())::float8, rerun FROM history.jobs "
-                  + _FENCE + " FOR UPDATE")
+_SQL_COMPLETE = (
+    "UPDATE history.jobs SET status = CASE WHEN rerun THEN 'queued' ELSE 'done' END, "
+    "finished_at = CASE WHEN rerun THEN NULL ELSE now() END, "
+    "attempts = CASE WHEN rerun THEN 0 ELSE attempts END, "
+    "reruns = CASE WHEN rerun THEN reruns + 1 ELSE reruns END, "
+    "next_run_at = CASE WHEN rerun THEN now() ELSE next_run_at END, "
+    "worker_id = CASE WHEN rerun THEN NULL ELSE worker_id END, rerun = false, updated_at = now(), "
+    "lease_until = NULL, claim_token = NULL " + _FENCE + " RETURNING id"
+)
+_SQL_FAIL_READ = (
+    "SELECT attempts, max_attempts, extract(epoch from now())::float8, rerun FROM history.jobs "
+    + _FENCE
+    + " FOR UPDATE"
+)
 _SQL_FAIL_WRITE = (
     "UPDATE history.jobs SET status = %(status)s, attempts = %(attempts)s, rerun = false, "
     "next_run_at = to_timestamp(%(next)s::float8), last_error_group = %(group)s, updated_at = now(), "
     "lease_until = NULL, claim_token = NULL, worker_id = NULL, "
-    "finished_at = CASE WHEN %(status)s = 'failed' THEN now() ELSE NULL END " + _FENCE)
+    "finished_at = CASE WHEN %(status)s = 'failed' THEN now() ELSE NULL END " + _FENCE
+)
 _SQL_DEFER = (
     "UPDATE history.jobs SET status = 'queued', next_run_at = now() + make_interval(secs => %(secs)s), "
     "last_error_group = COALESCE(%(group)s, last_error_group), updated_at = now(), rerun = false, "
-    "lease_until = NULL, claim_token = NULL, worker_id = NULL " + _FENCE + " RETURNING id")
+    "lease_until = NULL, claim_token = NULL, worker_id = NULL " + _FENCE + " RETURNING id"
+)
 _SQL_REAP = (
     "WITH expired AS (SELECT id FROM history.jobs WHERE status = 'running' "
     "AND lease_until < COALESCE(to_timestamp(%(now)s::float8), now()) FOR UPDATE SKIP LOCKED) "
@@ -540,10 +611,12 @@ _SQL_REAP = (
     "finished_at = CASE WHEN j.attempts + 1 >= j.max_attempts THEN now() ELSE NULL END, "
     "next_run_at = now(), last_error_group = 'lease_expired', updated_at = now(), rerun = false, "
     "lease_until = NULL, claim_token = NULL, worker_id = NULL "
-    "FROM expired WHERE j.id = expired.id RETURNING j.status")
+    "FROM expired WHERE j.id = expired.id RETURNING j.status"
+)
 _SQL_PURGE = (
     "DELETE FROM history.jobs WHERE (status = 'done' AND finished_at < now() - make_interval(secs => %(done)s)) "
-    "OR (status = 'failed' AND finished_at < now() - make_interval(secs => %(failed)s))")
+    "OR (status = 'failed' AND finished_at < now() - make_interval(secs => %(failed)s))"
+)
 _SQL_STATS = "SELECT kind, status, extract(epoch from next_run_at)::float8, last_error_group FROM history.jobs"
 # Two services may start at once: one migrates, the other waits (CREATE ... IF NOT EXISTS races otherwise).
 # The same key as history_store.MIGRATE_LOCK_ID ("coac"), so every history migration takes one lock.
@@ -556,7 +629,7 @@ MIGRATE_LOCK = f"SELECT pg_advisory_xact_lock({MIGRATE_LOCK_ID})"
 # idle (a stuck worker) is closed by the server and its row locks released.
 STATEMENT_TIMEOUT_MS = 30000
 LOCK_TIMEOUT_MS = 10000
-IDLE_IN_TRANSACTION_MS = int(LEASE_S * 1000)    # a job's transaction never needs to idle longer than its lease
+IDLE_IN_TRANSACTION_MS = int(LEASE_S * 1000)  # a job's transaction never needs to idle longer than its lease
 CONNECT_TIMEOUT_S = 5
 
 
@@ -573,19 +646,23 @@ def db_cause(exc: Optional[BaseException]) -> "tuple[Optional[str], Optional[str
         return None, None
     state = getattr(exc, "sqlstate", None)
     name = type(exc).__name__
-    return (state if isinstance(state, str) and _SQLSTATE_RE.fullmatch(state) else None,
-            name if _CLASS_NAME_RE.fullmatch(name) else None)
+    return (
+        state if isinstance(state, str) and _SQLSTATE_RE.fullmatch(state) else None,
+        name if _CLASS_NAME_RE.fullmatch(name) else None,
+    )
 
 
 def db_cause_label(sqlstate: Optional[str], cause: Optional[str]) -> str:
-    """"57014 QueryCanceled", "OperationalError" (no SQLSTATE) or "" (no cause), for a log line."""
+    """ "57014 QueryCanceled", "OperationalError" (no SQLSTATE) or "" (no cause), for a log line."""
     return " ".join(part for part in (sqlstate, cause) if part)
 
 
 def pg_options(statement_timeout_ms: int = STATEMENT_TIMEOUT_MS) -> str:
     """The libpq `options` value with the shared timeouts (statement_timeout_ms 0 = no statement limit)."""
-    return (f"-c statement_timeout={int(statement_timeout_ms)} -c lock_timeout={LOCK_TIMEOUT_MS} "
-            f"-c idle_in_transaction_session_timeout={IDLE_IN_TRANSACTION_MS}")
+    return (
+        f"-c statement_timeout={int(statement_timeout_ms)} -c lock_timeout={LOCK_TIMEOUT_MS} "
+        f"-c idle_in_transaction_session_timeout={IDLE_IN_TRANSACTION_MS}"
+    )
 
 
 def connect(dsn: str, *, autocommit: bool = True, application_name: str = "coach-mcp"):
@@ -593,15 +670,27 @@ def connect(dsn: str, *, autocommit: bool = True, application_name: str = "coach
     callers group statements with `with conn.transaction():` (psycopg's recommended pattern)."""
     import psycopg
 
-    return psycopg.connect(dsn, autocommit=autocommit, connect_timeout=CONNECT_TIMEOUT_S,
-                           application_name=application_name, options=pg_options())
+    return psycopg.connect(
+        dsn,
+        autocommit=autocommit,
+        connect_timeout=CONNECT_TIMEOUT_S,
+        application_name=application_name,
+        options=pg_options(),
+    )
 
 
 class PgJobQueue:
     """The JobQueue on Postgres (history.jobs). Every call opens a short connection unless given `conn`."""
 
-    def __init__(self, dsn: str, *, lease_s: float = LEASE_S, max_attempts: int = MAX_ATTEMPTS,
-                 rng: Callable[[], float] = random.random, application_name: str = "coach-mcp-jobs"):
+    def __init__(
+        self,
+        dsn: str,
+        *,
+        lease_s: float = LEASE_S,
+        max_attempts: int = MAX_ATTEMPTS,
+        rng: Callable[[], float] = random.random,
+        application_name: str = "coach-mcp-jobs",
+    ):
         if not isinstance(dsn, str) or not dsn:
             raise ValueError("jobqueue: DATABASE_URL is not set")
         self._dsn = dsn
@@ -636,19 +725,27 @@ class PgJobQueue:
             c.execute(MIGRATE_LOCK)
             c.execute(QUEUE_DDL)
 
-    def enqueue(self, kind, key, payload=None, *, run_at=None, traceparent=None, priority=0, conn=None,
-                max_attempts=None):
+    def enqueue(
+        self, kind, key, payload=None, *, run_at=None, traceparent=None, priority=0, conn=None, max_attempts=None
+    ):
         _, text = _check_enqueue(kind, key, payload, priority)
-        params = {"kind": kind, "key": key, "payload": text, "run_at": None if run_at is None else float(run_at),
-                  "tp": clean_traceparent(traceparent), "priority": priority,
-                  "max": max_attempts or self._max_attempts, "max_reruns": MAX_RERUNS}
+        params = {
+            "kind": kind,
+            "key": key,
+            "payload": text,
+            "run_at": None if run_at is None else float(run_at),
+            "tp": clean_traceparent(traceparent),
+            "priority": priority,
+            "max": max_attempts or self._max_attempts,
+            "max_reruns": MAX_RERUNS,
+        }
         with self._conn(conn) as c:
             row = c.execute(_SQL_ENQUEUE, params).fetchone()
         if row is None:
-            return None                  # running and rerun MAX_RERUNS times: nothing changed
+            return None  # running and rerun MAX_RERUNS times: nothing changed
         if row[1] or (row[2] == RUNNING and row[3]):
             return row[0]
-        return None                      # a queued key: its payload was merged
+        return None  # a queued key: its payload was merged
 
     def claim(self, worker_id, kinds=None):
         _check_worker(worker_id)
@@ -658,9 +755,20 @@ class PgJobQueue:
         if row is None:
             return None
         payload = row[3] if isinstance(row[3], dict) else json.loads(row[3] or "{}")
-        return Job(id=row[0], kind=row[1], key=row[2], payload=payload, attempts=row[4], max_attempts=row[5],
-                   traceparent=row[6], claim_token=row[7], worker_id=row[8], created_at=row[9], ready_at=row[10],
-                   claimed_at=row[11])
+        return Job(
+            id=row[0],
+            kind=row[1],
+            key=row[2],
+            payload=payload,
+            attempts=row[4],
+            max_attempts=row[5],
+            traceparent=row[6],
+            claim_token=row[7],
+            worker_id=row[8],
+            created_at=row[9],
+            ready_at=row[10],
+            claimed_at=row[11],
+        )
 
     def heartbeat(self, job) -> bool:
         with self._conn() as c:
@@ -681,15 +789,21 @@ class PgJobQueue:
             row = c.execute(_SQL_FAIL_READ, fence).fetchone()
             if row is None:
                 return None
-            status, attempts, next_run = fail_plan(row[0], row[1], group, retryable, row[2], until, self._rng,
-                                                   rerun=bool(row[3]))
-            c.execute(_SQL_FAIL_WRITE, {**fence, "status": status, "attempts": attempts, "next": next_run,
-                                        "group": group})
+            status, attempts, next_run = fail_plan(
+                row[0], row[1], group, retryable, row[2], until, self._rng, rerun=bool(row[3])
+            )
+            c.execute(
+                _SQL_FAIL_WRITE, {**fence, "status": status, "attempts": attempts, "next": next_run, "group": group}
+            )
         return status
 
     def defer(self, job, seconds, group=None) -> bool:
-        params = {"id": job.id, "t": job.claim_token, "secs": max(0.0, float(seconds)),
-                  "group": None if group is None else clean_group(group)}
+        params = {
+            "id": job.id,
+            "t": job.claim_token,
+            "secs": max(0.0, float(seconds)),
+            "group": None if group is None else clean_group(group),
+        }
         with self._conn() as c:
             row = c.execute(_SQL_DEFER, params).fetchone()
         return row is not None

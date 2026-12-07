@@ -85,8 +85,10 @@ class PgDeep(b.DeepBase):
         return self.sql(f"SELECT status FROM {SCHEMA}.plan_tokens WHERE token_hash = %s", (ps.token_hash(token),))[0][0]
 
     def age_rows(self, pid, minutes=3):
-        self.sql(f"UPDATE {SCHEMA}.plan_workouts SET state_changed_at = state_changed_at - %s WHERE plan_id = %s",
-                 (dt.timedelta(minutes=minutes), pid))
+        self.sql(
+            f"UPDATE {SCHEMA}.plan_workouts SET state_changed_at = state_changed_at - %s WHERE plan_id = %s",
+            (dt.timedelta(minutes=minutes), pid),
+        )
 
     def plan_status(self, pid):
         return self.store.get_plan(self.fp, pid)["status"]
@@ -176,27 +178,37 @@ class PgDeep(b.DeepBase):
     def test_token_windows(self):
         pid, c = self.preview()
         h = ps.token_hash(c["token"])
-        self.sql(f"UPDATE {SCHEMA}.plan_tokens SET expires_at = now() - interval '1 second' WHERE token_hash = %s",
-                 (h,))
+        self.sql(
+            f"UPDATE {SCHEMA}.plan_tokens SET expires_at = now() - interval '1 second' WHERE token_hash = %s", (h,)
+        )
         self.assertEqual(self.commit(pid, c["token"])["reason"], "expired")
         self.assertEqual(self.garmin.calls, [])
-        self.sql(f"UPDATE {SCHEMA}.plan_tokens SET expires_at = now() + interval '1 minute' WHERE token_hash = %s",
-                 (h,))
+        self.sql(
+            f"UPDATE {SCHEMA}.plan_tokens SET expires_at = now() + interval '1 minute' WHERE token_hash = %s", (h,)
+        )
         self.garmin.faults["upload"] = {1: before(b.GarminConnectTooManyRequestsError("x"))}
         self.assertEqual(self.commit(pid, c["token"])["status"], "partial")
-        first, expires = self.sql(f"SELECT first_used_at, expires_at FROM {SCHEMA}.plan_tokens WHERE token_hash = %s",
-                                  (h,))[0]
+        first, expires = self.sql(
+            f"SELECT first_used_at, expires_at FROM {SCHEMA}.plan_tokens WHERE token_hash = %s", (h,)
+        )[0]
         self.assertEqual(expires - first, ps.TOKEN_RESUME)
         # Started almost a day ago: still resumes; a day and a second ago: expired.
-        self.sql(f"UPDATE {SCHEMA}.plan_tokens SET first_used_at = now() - interval '23 hours 59 minutes', "
-                 "expires_at = now() + interval '1 minute' WHERE token_hash = %s", (h,))
+        self.sql(
+            f"UPDATE {SCHEMA}.plan_tokens SET first_used_at = now() - interval '23 hours 59 minutes', "
+            "expires_at = now() + interval '1 minute' WHERE token_hash = %s",
+            (h,),
+        )
         self.garmin.faults["upload"] = {2: before(b.GarminConnectTooManyRequestsError("x"))}
         self.assertEqual(self.commit(pid, c["token"])["status"], "partial")
         expires2 = self.sql(f"SELECT expires_at FROM {SCHEMA}.plan_tokens WHERE token_hash = %s", (h,))[0][0]
-        self.assertLess(abs((expires2 - dt.datetime.now(dt.timezone.utc)).total_seconds() - 60), 30,
-                        "a resume keeps the first use's window")
-        self.sql(f"UPDATE {SCHEMA}.plan_tokens SET expires_at = now() - interval '1 second' WHERE token_hash = %s",
-                 (h,))
+        self.assertLess(
+            abs((expires2 - dt.datetime.now(dt.timezone.utc)).total_seconds() - 60),
+            30,
+            "a resume keeps the first use's window",
+        )
+        self.sql(
+            f"UPDATE {SCHEMA}.plan_tokens SET expires_at = now() - interval '1 second' WHERE token_hash = %s", (h,)
+        )
         calls = len(self.garmin.calls)
         self.assertEqual(self.commit(pid, c["token"])["reason"], "expired")
         self.assertEqual(len(self.garmin.calls), calls)
@@ -204,8 +216,10 @@ class PgDeep(b.DeepBase):
     def test_a_done_token_replays_after_its_window(self):
         pid, c = self.preview()
         self.assertEqual(self.commit(pid, c["token"])["status"], "done")
-        self.sql(f"UPDATE {SCHEMA}.plan_tokens SET expires_at = now() - interval '3 days' WHERE token_hash = %s",
-                 (ps.token_hash(c["token"]),))
+        self.sql(
+            f"UPDATE {SCHEMA}.plan_tokens SET expires_at = now() - interval '3 days' WHERE token_hash = %s",
+            (ps.token_hash(c["token"]),),
+        )
         calls = len(self.garmin.calls)
         self.assertTrue(self.commit(pid, c["token"])["replayed"])
         self.assertEqual(len(self.garmin.calls), calls)
@@ -226,8 +240,9 @@ class PgDeep(b.DeepBase):
         changed[2] = b.session("20261205-run", b.TODAY + dt.timedelta(days=4), km=12.0)
         _p, c2 = self.preview(sessions=changed, plan_id=pid, content="b")
         out = self.commit(pid, c2["token"])
-        self.assertEqual((out["status"], out["replaced"]), ("done", [{"key": "20261205-run",
-                                                                      "date": old["date_local"].isoformat()}]))
+        self.assertEqual(
+            (out["status"], out["replaced"]), ("done", [{"key": "20261205-run", "date": old["date_local"].isoformat()}])
+        )
         retired = f"20261205-run~{old['dto_hash'][:8]}"
         self.assertEqual(self.rows(pid)[retired]["state"], "deleted")
         self.assert_no_double_writes()
@@ -266,9 +281,19 @@ class PgDeep(b.DeepBase):
         other_fp = self.store.account_fp(self.profile + 1)
         opid, _v, _ch = self.store.save_preview(other_fp, None, dt.date(2027, 3, 1), 1, {}, {}, "e" * 64)
         self.plan_ids.append(opid)
-        self.store.put_workout(opid, {"workout_key": "20261202-run", "version": 1, "date_local": b.TODAY + dt.timedelta(
-            days=2), "role": "easy", "dto_hash": "d" * 64, "state": "scheduled", "garmin_workout_id": 950,
-            "garmin_schedule_id": 951})
+        self.store.put_workout(
+            opid,
+            {
+                "workout_key": "20261202-run",
+                "version": 1,
+                "date_local": b.TODAY + dt.timedelta(days=2),
+                "role": "easy",
+                "dto_hash": "d" * 64,
+                "state": "scheduled",
+                "garmin_workout_id": 950,
+                "garmin_schedule_id": 951,
+            },
+        )
         before_rows = {k: (r["state"], r["state_changed_at"]) for k, r in self.rows(pid).items()}
         writes = len(self.garmin.writes())
         counts = pw.cleanup(self.store, self.garmin, b.TODAY, dry_run=True, orphans=True, sleep=lambda s: None)

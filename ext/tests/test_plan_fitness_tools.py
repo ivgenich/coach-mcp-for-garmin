@@ -30,7 +30,7 @@ mcp2_compat.register_finder()
 HAVE_UPSTREAM = importlib.util.find_spec("garmin_mcp") is not None and mcp2_compat._mcp_major() == "2"
 UPSTREAM_SKIP = "needs upstream garmin_mcp on mcp 2.x"
 D = dt.date
-TODAY = tpt.TODAY   # Wednesday 2027-11-24: week 1 starts on Monday 2027-11-29
+TODAY = tpt.TODAY  # Wednesday 2027-11-24: week 1 starts on Monday 2027-11-29
 END = D(2028, 2, 20)
 ARGS = {"goal": "fitness", "plan_sports": "run,bike", "target_hours": 9}
 run = tpt.run
@@ -42,7 +42,7 @@ def bad(text):
 
 class Base(unittest.TestCase):
     def setUp(self):
-        self.client = tpt.FakeClient(tpb._bike_data())   # about 45 km of running and 4.5 h of riding a week
+        self.client = tpt.FakeClient(tpb._bike_data())  # about 45 km of running and 4.5 h of riding a week
         self.store = ps.MemoryPlanStore()
         self.fp = self.store.account_fp("123456")
         self.store.meta[ps.META_ACCOUNT] = self.fp
@@ -59,8 +59,10 @@ class Assess(Base):
         self.assertNotIn("race", out)
         self.assertNotIn("weeks_to_race", out)
         fitness = out["fitness"]
-        self.assertEqual((fitness["target_hours"], fitness["end_date"], fitness["weeks"], out["weeks"]),
-                         (9.0, END.isoformat(), 12, 12))
+        self.assertEqual(
+            (fitness["target_hours"], fitness["end_date"], fitness["weeks"], out["weeks"]),
+            (9.0, END.isoformat(), 12, 12),
+        )
         self.assertEqual(set(fitness["by_sport"]), {"run", "bike"})
         self.assertEqual(set(out["per_sport"]), {"run", "bike"})
         self.assertEqual(out["per_sport"]["bike"]["ftp_w"], 240)
@@ -74,33 +76,59 @@ class Assess(Base):
             ({"goal": "fitness"}, pf.TEXT_SPORTS),
             ({"goal": "fitness", "plan_sports": "run,row", "target_hours": 3}, pf.TEXT_SPORTS),
             ({"goal": "fitness", "plan_sports": "run"}, pf.TEXT_HOURS.format(lo=1, hi=14)),
-            ({"goal": "fitness", "plan_sports": "run", "target_hours": 30},
-             "target_hours must be a number from 1 to 14"),
-            ({"goal": "fitness", "plan_sports": "run", "target_hours": "lots"},
-             "target_hours must be a number from 1 to 14"),
-            ({"goal": "fitness", "plan_sports": "run,bike", "target_hours": 1.5},
-             "target_hours must be at least 2 for 2 sports (each sport at least 1 a week)"),
-            ({"goal": "fitness", "plan_sports": "run,swim", "sport_hours": "run:2"},
-             pf.TEXT_SPORT_HOURS.format(lo=1, run=8, bike=12, swim=6)),
-            ({"goal": "fitness", "plan_sports": "run,bike", "sport_hours": "run=2,bike=3"},
-             "sport_hours is 'sport:hours' items separated by commas, for example run:2,bike:3.5"),
-            ({"goal": "fitness", "plan_sports": "run,bike", "sport_hours": "run:2,bike:3", "target_hours": 8},
-             pf.TEXT_SUM),
-            ({"goal": "fitness", "plan_sports": "run", "target_hours": 3, "weeks": 40},
-             "weeks must be a whole number from 4 to 24"),
-            ({"goal": "fitness", "plan_sports": "run", "target_hours": 3, "weeks": 6.5},
-             "weeks must be a whole number from 4 to 24"),
-            ({"goal": "fitness", "plan_sports": "run", "target_hours": 3, "quality_per_week": 2},
-             pf.TEXT_QUALITY.format(n=1)),
-            ({"goal": "fitness", "plan_sports": "bike", "target_hours": 3, "bike_quality": 2},
-             pf.TEXT_QUALITY.format(n=1)),
-            ({"goal": "fitness", "plan_sports": "run", "target_hours": 3, "long_run_day": "funday"},
-             "long_run_day must be a weekday name: mon, tue, wed, thu, fri, sat or sun"),
+            (
+                {"goal": "fitness", "plan_sports": "run", "target_hours": 30},
+                "target_hours must be a number from 1 to 14",
+            ),
+            (
+                {"goal": "fitness", "plan_sports": "run", "target_hours": "lots"},
+                "target_hours must be a number from 1 to 14",
+            ),
+            (
+                {"goal": "fitness", "plan_sports": "run,bike", "target_hours": 1.5},
+                "target_hours must be at least 2 for 2 sports (each sport at least 1 a week)",
+            ),
+            (
+                {"goal": "fitness", "plan_sports": "run,swim", "sport_hours": "run:2"},
+                pf.TEXT_SPORT_HOURS.format(lo=1, run=8, bike=12, swim=6),
+            ),
+            (
+                {"goal": "fitness", "plan_sports": "run,bike", "sport_hours": "run=2,bike=3"},
+                "sport_hours is 'sport:hours' items separated by commas, for example run:2,bike:3.5",
+            ),
+            (
+                {"goal": "fitness", "plan_sports": "run,bike", "sport_hours": "run:2,bike:3", "target_hours": 8},
+                pf.TEXT_SUM,
+            ),
+            (
+                {"goal": "fitness", "plan_sports": "run", "target_hours": 3, "weeks": 40},
+                "weeks must be a whole number from 4 to 24",
+            ),
+            (
+                {"goal": "fitness", "plan_sports": "run", "target_hours": 3, "weeks": 6.5},
+                "weeks must be a whole number from 4 to 24",
+            ),
+            (
+                {"goal": "fitness", "plan_sports": "run", "target_hours": 3, "quality_per_week": 2},
+                pf.TEXT_QUALITY.format(n=1),
+            ),
+            (
+                {"goal": "fitness", "plan_sports": "bike", "target_hours": 3, "bike_quality": 2},
+                pf.TEXT_QUALITY.format(n=1),
+            ),
+            (
+                {"goal": "fitness", "plan_sports": "run", "target_hours": 3, "long_run_day": "funday"},
+                "long_run_day must be a weekday name: mon, tue, wed, thu, fri, sat or sun",
+            ),
             ({"goal": "diet", "plan_sports": "run", "target_hours": 3}, "goal must be race (the default) or fitness"),
-            ({"race_date": "2028-05-01", "target_hours": 3},
-             "target_hours, sport_hours and weeks are for a fitness plan (goal fitness)"),
-            ({"race_date": "2028-05-01", "weeks": 12},
-             "target_hours, sport_hours and weeks are for a fitness plan (goal fitness)"),
+            (
+                {"race_date": "2028-05-01", "target_hours": 3},
+                "target_hours, sport_hours and weeks are for a fitness plan (goal fitness)",
+            ),
+            (
+                {"race_date": "2028-05-01", "weeks": 12},
+                "target_hours, sport_hours and weeks are for a fitness plan (goal fitness)",
+            ),
             ({}, "race_date must be a date written YYYY-MM-DD"),
         )
         for args, text in cases:
@@ -109,9 +137,18 @@ class Assess(Base):
 
     def test_every_race_argument_is_refused(self):
         text = bad(pf.TEXT_RACE_FIELDS + "; the sports go in plan_sports, not sport")
-        for extra in ({"race_date": "2028-05-01"}, {"race_distance": "half"}, {"goal_time": "1:45:00"},
-                      {"b_races": "2028-01-09:run"}, {"course_id": "7"}, {"distance_km": "12"}, {"sport": "bike"},
-                      {"tri_preset": "sprint"}, {"legs": "1.5,40,10"}, {"brick_day": "sat"}):
+        for extra in (
+            {"race_date": "2028-05-01"},
+            {"race_distance": "half"},
+            {"goal_time": "1:45:00"},
+            {"b_races": "2028-01-09:run"},
+            {"course_id": "7"},
+            {"distance_km": "12"},
+            {"sport": "bike"},
+            {"tri_preset": "sprint"},
+            {"legs": "1.5,40,10"},
+            {"brick_day": "sat"},
+        ):
             with self.subTest(extra=extra):
                 self.assertEqual(run(self.svc.assess(**ARGS, **extra)), text)
 
@@ -121,16 +158,29 @@ class Assess(Base):
             self.assertIsNotNone(garmin_paths.refused_argument(tool, {"race_date": "2028-02-30"}))
 
     def test_the_inputs_of_each_sport_set(self):
-        for sports, lead in (("run", "run"), ("bike", "bike"), ("swim", "swim"), ("swim,bike", "bike"),
-                             ("bike,run,swim", "run")):
+        for sports, lead in (
+            ("run", "run"),
+            ("bike", "bike"),
+            ("swim", "swim"),
+            ("swim,bike", "bike"),
+            ("bike,run,swim", "run"),
+        ):
             with self.subTest(sports=sports):
                 i = pt.plan_inputs(TODAY, goal="fitness", plan_sports=sports, target_hours=6 if "," in sports else 3)
                 self.assertEqual((i.goal, i.sport, i.race_date), ("fitness", lead, pf.horizon(END)))
                 self.assertEqual(set(i.plan_sports), set(sports.split(",")))
                 self.assertEqual(pt.stored_day(i), END)
-        split = pt.plan_inputs(TODAY, goal="FITNESS", plan_sports="run, bike", sport_hours="run:2.5, bike:4",
-                               weeks=8, quality_per_week=1, bike_quality=0, run_days="tue,thu,sat,sun",
-                               bike_days="wed,sat")
+        split = pt.plan_inputs(
+            TODAY,
+            goal="FITNESS",
+            plan_sports="run, bike",
+            sport_hours="run:2.5, bike:4",
+            weeks=8,
+            quality_per_week=1,
+            bike_quality=0,
+            run_days="tue,thu,sat,sun",
+            bike_days="wed,sat",
+        )
         self.assertEqual((split.target_hours, split.sport_hours), (6.5, (("bike", 4.0), ("run", 2.5))))
         self.assertEqual(pf.block_end(split), pf.end_for(TODAY, 8))
         self.assertEqual((split.quality_given, split.quality_per_week, split.bike_quality), (("run", "bike"), 1, 0))
@@ -151,8 +201,12 @@ class Preview(Base):
         self.assertEqual(len(out["fitness"]["planned_hours"]), 12)
         self.assertTrue(out["window"])
         self.assertTrue(out["stored"]["changed"])
-        self.assertIn("dto_valid", out["invariants"]["checked"] + [x["id"] for x in out["invariants"]["not_enforced"]]
-                      if HAVE_UPSTREAM else out["invariants"]["checked"] + ["dto_valid"])
+        self.assertIn(
+            "dto_valid",
+            out["invariants"]["checked"] + [x["id"] for x in out["invariants"]["not_enforced"]]
+            if HAVE_UPSTREAM
+            else out["invariants"]["checked"] + ["dto_valid"],
+        )
         pid = out["stored"]["plan_id"]
         row = self.store.get_plan(self.fp, pid)
         self.assertEqual((row["race_date"], row["status"]), (END, "draft"))
@@ -176,14 +230,16 @@ class Preview(Base):
 
     def test_an_edit_is_applied_stored_and_carried(self):
         out = self.preview()
-        easy = next(s for w in out["weeks"] if w["week"] == 2 for s in w["sessions"]
-                    if s["role"] == "easy" and "sport" not in s)
+        easy = next(
+            s for w in out["weeks"] if w["week"] == 2 for s in w["sessions"] if s["role"] == "easy" and "sport" not in s
+        )
         edits = json.dumps([{"kind": "rest", "date": easy["date"], "sport": "run"}])
         edited = self.preview(plan_id=out["stored"]["plan_id"], overrides=edits)
         self.assertEqual(len(edited["overrides"]["applied"]), 1)
         self.assertTrue(edited["invariants"]["ok"], edited["invariants"]["failed"])
-        self.assertFalse([s for w in edited["weeks"] for s in w["sessions"]
-                          if s["date"] == easy["date"] and "sport" not in s])
+        self.assertFalse(
+            [s for w in edited["weeks"] for s in w["sessions"] if s["date"] == easy["date"] and "sport" not in s]
+        )
         self.assertEqual(edited["what_if"], [])
         kept = self.preview(plan_id=out["stored"]["plan_id"])
         self.assertEqual(len(kept["inputs"]["overrides"]), 1)
@@ -193,7 +249,7 @@ class Preview(Base):
         and plans to a new last day, 12 weeks on; the store follows the new last day."""
         first = self.preview()
         pid = first["stored"]["plan_id"]
-        later = D(2028, 2, 2)   # Wednesday of week 10
+        later = D(2028, 2, 2)  # Wednesday of week 10
         data = tpb._bike_data()
         data[f"stats:{later.isoformat()}"] = {"userProfileId": 123456}
         svc = pt.PlanService(lambda: tpt.FakeClient(data), lambda: self.store, lambda: later)
@@ -208,8 +264,9 @@ class Preview(Base):
         was = {w["week"]: (w["start"], w["kind"]) for w in first["weeks"]}
         for n in (10, 11, 12):
             self.assertEqual((weeks[n]["start"], weeks[n]["kind"]), was[n])
-        self.assertEqual([weeks[n]["kind"] for n in range(13, 21)], ["normal"] * 3 + ["deload"] + ["normal"] * 3
-                         + ["deload"])
+        self.assertEqual(
+            [weeks[n]["kind"] for n in range(13, 21)], ["normal"] * 3 + ["deload"] + ["normal"] * 3 + ["deload"]
+        )
         self.assertTrue(all(weeks[n]["phase"] == "build" for n in range(10, 23)))
 
 
@@ -240,8 +297,7 @@ class ActiveFitnessPlan(Base):
     def test_tracking_reads_the_days_and_the_week_by_sport(self):
         self.store.move_plan(self.pid, "active", TODAY)
         sessions = [s for w in self.out["weeks"] if w["week"] == 1 for s in w["sessions"]]
-        two = next(d for d in sorted({s["date"] for s in sessions})
-                   if sum(1 for s in sessions if s["date"] == d) == 2)
+        two = next(d for d in sorted({s["date"] for s in sessions}) if sum(1 for s in sessions if s["date"] == d) == 2)
         today = tr.today_plan(self.store, self.fp, D.fromisoformat(two))
         self.assertEqual(sorted(p["sport"] for p in today["plans"]), ["bike", "run"])
         week = tr.week_counts(self.store, self.fp, D(2027, 11, 29))
@@ -249,7 +305,7 @@ class ActiveFitnessPlan(Base):
         self.assertEqual(set(week["by_sport"]), {"run", "bike"})
 
     def review(self):
-        day = D(2027, 12, 6)   # the Monday after week 1
+        day = D(2027, 12, 6)  # the Monday after week 1
 
         class Reads(type(self.client)):
             def get_hrv_data(self, d):
@@ -261,8 +317,9 @@ class ActiveFitnessPlan(Base):
         data = tpb._bike_data()
         data[f"stats:{day.isoformat()}"] = {"userProfileId": 123456}
         reads = Reads(data)
-        service = prt.ReviewService(lambda: reads, lambda: self.store, lambda: day,
-                                    daily_level=lambda c, d: asyncio.sleep(0, None))
+        service = prt.ReviewService(
+            lambda: reads, lambda: self.store, lambda: day, daily_level=lambda c, d: asyncio.sleep(0, None)
+        )
         return reads, json.loads(run(service.review(plan_id=self.pid, week_start="2027-11-29")))
 
     def test_the_weekly_review_and_an_accepted_change(self):
@@ -271,7 +328,7 @@ class ActiveFitnessPlan(Base):
         self.assertEqual(review["kind"], "plan_review")
         self.assertEqual(review["sports"], ["run", "bike"])
         self.assertEqual(review["metrics"]["by_sport"]["bike"]["unit"], "min")
-        self.assertTrue(review["changes"])   # nothing was done in week 1: next week repeats or is cut
+        self.assertTrue(review["changes"])  # nothing was done in week 1: next week repeats or is cut
         self.assertTrue(all(c["sport"] in ("run", "bike") for c in review["changes"]))
         ids = ",".join(c["change_id"] for c in review["changes"])
         svc = pt.PlanService(lambda: reads, lambda: self.store, lambda: D(2027, 12, 6))
@@ -300,10 +357,15 @@ class Writes(unittest.TestCase):
                 plan = tpf.answer(name)
                 sports = pw.written_sports(plan)
                 self.assertEqual(set(sports), set(plan["inputs"]["plan_sports"]))
-                ops = pw.commit_ops(plan, [], today=tpf.TODAY, days=400, tag="abcd1234", plan_id="0" * 32,
-                                    fixed_hard=(), lt_speed=None)["ops"]
-                want = [s["key"] for w in plan["weeks"] for s in w["sessions"]
-                        if s.get("steps") and s["date"] >= tpf.TODAY.isoformat()]
+                ops = pw.commit_ops(
+                    plan, [], today=tpf.TODAY, days=400, tag="abcd1234", plan_id="0" * 32, fixed_hard=(), lt_speed=None
+                )["ops"]
+                want = [
+                    s["key"]
+                    for w in plan["weeks"]
+                    for s in w["sessions"]
+                    if s.get("steps") and s["date"] >= tpf.TODAY.isoformat()
+                ]
                 self.assertEqual(sorted(o["key"] for o in ops), sorted(want))
                 self.assertTrue(all(o["op"] == "create" for o in ops))
                 for o in ops:
@@ -317,14 +379,17 @@ class Writes(unittest.TestCase):
         plan = tpf.answer("G19")
         store = ps.MemoryPlanStore()
         fp = store.account_fp(tpw.PROFILE)
-        pid, version, _ = store.save_preview(fp, None, D.fromisoformat(plan["fitness"]["end_date"]), 4,
-                                             plan["inputs"], plan, plan["content_hash"])
+        pid, version, _ = store.save_preview(
+            fp, None, D.fromisoformat(plan["fitness"]["end_date"]), 4, plan["inputs"], plan, plan["content_hash"]
+        )
         snap = types.SimpleNamespace(fixed=(), lt_speed_mps=None)
-        commit = pw.commit_section(store, plan, snap, {"plan_id": pid, "version": version}, tpf.TODAY, 7,
-                                   tpw.PROFILE)
+        commit = pw.commit_section(store, plan, snap, {"plan_id": pid, "version": version}, tpf.TODAY, 7, tpw.PROFILE)
         self.assertTrue(commit["token"], commit)
-        self.assertEqual({o["date"] for o in commit["ops"]} - {s["date"] for w in plan["weeks"] if w["week"] == 1
-                                                               for s in w["sessions"]}, set())
+        self.assertEqual(
+            {o["date"] for o in commit["ops"]}
+            - {s["date"] for w in plan["weeks"] if w["week"] == 1 for s in w["sessions"]},
+            set(),
+        )
 
 
 @unittest.skipUnless(HAVE_UPSTREAM, UPSTREAM_SKIP)
@@ -334,8 +399,9 @@ class Dtos(unittest.TestCase):
             with self.subTest(plan=name):
                 snap = tpf.GOLDEN[name]["snapshot"]
                 checks = plan_dto.check_plan(tpf.answer(name), snap.lt_speed_mps, snap.ftp_w)
-                self.assertEqual([(c["id"], c["ok"]) for c in checks], [("dto_valid", True), ("cross_engine", True)],
-                                 checks)
+                self.assertEqual(
+                    [(c["id"], c["ok"]) for c in checks], [("dto_valid", True), ("cross_engine", True)], checks
+                )
 
 
 class DtosBuild(unittest.TestCase):
@@ -359,13 +425,20 @@ class Registration(unittest.TestCase):
         def adder(fn, name=None, description=None, **kwargs):
             self.added[name] = (fn, description)
             return fn
+
         self.adder = adder
 
     def test_both_tools_take_the_fitness_arguments_with_and_without_writes(self):
         for writes in (False, True):
             self.added.clear()
-            pt.register(self.adder, None, lambda: tpt.FakeClient(), writes=writes, store=ps.MemoryPlanStore(),
-                        today=lambda: TODAY)
+            pt.register(
+                self.adder,
+                None,
+                lambda: tpt.FakeClient(),
+                writes=writes,
+                store=ps.MemoryPlanStore(),
+                today=lambda: TODAY,
+            )
             for tool in ("plan_assess", "plan_preview"):
                 names = self.added[tool][0].__code__.co_varnames
                 for arg in ("goal", "target_hours", "sport_hours", "weeks"):
@@ -377,15 +450,23 @@ class Registration(unittest.TestCase):
         pt.register(self.adder, None, lambda: tpt.FakeClient(), store=store, today=lambda: TODAY)
         out = json.loads(run(self.added["plan_preview"][0](goal="fitness", plan_sports="run", target_hours=5)))
         self.assertEqual(out["fitness"]["target_hours"], 5.0)
-        self.assertIn("plan_assessment", run(self.added["plan_assess"][0](goal="fitness", plan_sports="run",
-                                                                           target_hours=5)))
+        self.assertIn(
+            "plan_assessment", run(self.added["plan_assess"][0](goal="fitness", plan_sports="run", target_hours=5))
+        )
 
     def test_the_descriptions_say_what_a_fitness_plan_is(self):
         for text in (pt.ASSESS_DESCRIPTION, pt.PREVIEW_DESCRIPTION):
             self.assertTrue(text.isascii())
-            for said in ("goal fitness", "plan_sports any of run,bike,swim", "target_hours 1 to 14",
-                         "sport_hours 'run:2,bike:3'", "weeks 4 to 24", "no taper, peak or race week",
-                         "target_beyond_block", "training only"):
+            for said in (
+                "goal fitness",
+                "plan_sports any of run,bike,swim",
+                "target_hours 1 to 14",
+                "sport_hours 'run:2,bike:3'",
+                "weeks 4 to 24",
+                "no taper, peak or race week",
+                "target_beyond_block",
+                "training only",
+            ):
                 self.assertIn(said, text)
             for word in ("weight", "calor", "kcal"):
                 self.assertNotIn(word, text.lower())
@@ -397,7 +478,6 @@ class Registration(unittest.TestCase):
         self.assertEqual(fr["block_weeks"], 12)
         self.assertEqual((fr["sport_hours_min"], fr["sport_hours_max"]), (1.0, {"run": 8.0, "bike": 12.0, "swim": 6.0}))
         self.assertEqual(fr["quality_max"], 1)
-
 
 
 class ContinuedAfterTheBlock(ActiveFitnessPlan):
@@ -425,8 +505,7 @@ class ContinuedAfterTheBlock(ActiveFitnessPlan):
                 self.finished(day)
                 out = self.later(day)
                 self.assertTrue(out["invariants"]["ok"], out["invariants"]["failed"])
-                self.assertEqual(out["stored"], {"plan_id": self.pid, "version": 2, "changed": True,
-                                                 "continued": True})
+                self.assertEqual(out["stored"], {"plan_id": self.pid, "version": 2, "changed": True, "continued": True})
                 self.assertIn(pt.NOTE_CONTINUED.format(version=2), out["note"])
                 row = self.store.get_plan(self.fp, self.pid)
                 self.assertEqual((row["status"], row["current_version"], row["ended_at"]), ("draft", 2, None))
@@ -445,18 +524,19 @@ class ContinuedAfterTheBlock(ActiveFitnessPlan):
         self.finished(day)
         out = self.later(day)
         why = pt.WHY_FITNESS_OVER.format(days=28, end=END.isoformat())
-        self.assertEqual(why, "this fitness plan ended more than 28 days ago (on 2028-02-20): leave plan_id out to "
-                              "start a new plan")
+        self.assertEqual(
+            why, "this fitness plan ended more than 28 days ago (on 2028-02-20): leave plan_id out to start a new plan"
+        )
         self.assertEqual(out["stored"], {"plan_id": None, "version": None, "changed": False, "why": why})
         self.assertIn(f"The preview was not stored: {why}.", out["note"])
         self.assertEqual(self.store.get_plan(self.fp, self.pid)["status"], "finished")
-        self.assertEqual([w["week"] for w in out["weeks"]], list(range(1, 13)))   # a new plan's own weeks
+        self.assertEqual([w["week"] for w in out["weeks"]], list(range(1, 13)))  # a new plan's own weeks
 
     def test_a_finished_race_plan_stays_over(self):
         race = {"race_date": "2028-03-05", "race_distance": "half"}
         out = json.loads(run(self.svc.preview(**race)))
         pid = out["stored"]["plan_id"]
-        self.store.move_plan(pid, "finished")   # its race is over
+        self.store.move_plan(pid, "finished")  # its race is over
         again = json.loads(run(self.svc.preview(plan_id=pid, **race)))
         self.assertEqual(again["stored"]["why"], "there is no open plan with this plan_id for this Garmin account")
         self.assertEqual(self.store.get_plan(self.fp, pid)["status"], "finished")
@@ -475,9 +555,6 @@ class ContinuedAfterTheBlock(ActiveFitnessPlan):
             self.store.save_preview(*args, reopen_since=END + dt.timedelta(days=1))
         self.assertEqual(self.store.save_preview(*args, reopen_since=END), (self.pid, 2, True))
         self.assertEqual(self.store.get_plan(self.fp, self.pid)["status"], "draft")
-
-
-
 
 
 if __name__ == "__main__":

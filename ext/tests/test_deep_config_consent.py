@@ -20,7 +20,7 @@ from unittest import mock
 
 import auth_store
 
-from test_owner_auth import (CALLBACK, fake_secret, HAVE_MCP2, PAGE_HEADERS, query_of, SignInCase, why)
+from test_owner_auth import CALLBACK, fake_secret, HAVE_MCP2, PAGE_HEADERS, query_of, SignInCase, why
 
 if HAVE_MCP2:
     import owner_auth
@@ -31,15 +31,35 @@ WRITE = "plan:write"
 # https://coach.example.com, request id PENDING, started now): the claude.ai callback, the same after a wrong
 # secret, and a loopback callback with no client name.
 MAIN_PAGE_SHA256 = {
-    ("https://claude.ai/api/mcp/auth_callback", "Claude", None, 200):
-        "bc384df0cfbaa607a60ae2c70df9b60607d9c9880f99c47ce79506787f597a0f",
-    ("https://claude.ai/api/mcp/auth_callback", "Claude", "Wrong secret.", 403):
-        "a2530a2d0aa9597afa57a0e8e7ca66d0555c0e193348c50b8f9025f93eabc4b6",
-    ("http://localhost:1234/callback", None, None, 200):
-        "303f6c3d3a3f1079f03dccb56f92315a3d0773ef02b2aaa67c59d70868e7e220",
+    (
+        "https://claude.ai/api/mcp/auth_callback",
+        "Claude",
+        None,
+        200,
+    ): "bc384df0cfbaa607a60ae2c70df9b60607d9c9880f99c47ce79506787f597a0f",
+    (
+        "https://claude.ai/api/mcp/auth_callback",
+        "Claude",
+        "Wrong secret.",
+        403,
+    ): "a2530a2d0aa9597afa57a0e8e7ca66d0555c0e193348c50b8f9025f93eabc4b6",
+    (
+        "http://localhost:1234/callback",
+        None,
+        None,
+        200,
+    ): "303f6c3d3a3f1079f03dccb56f92315a3d0773ef02b2aaa67c59d70868e7e220",
 }
-PLAN_ENV = ("PLAN_TOOLS", "PLAN_WRITES", "PLAN_TRACKING", "HISTORY_SEARCH", "ROLE", "GARMIN_AUTH", "DATABASE_URL",
-            "HISTORY_TOKEN_KEY")
+PLAN_ENV = (
+    "PLAN_TOOLS",
+    "PLAN_WRITES",
+    "PLAN_TRACKING",
+    "HISTORY_SEARCH",
+    "ROLE",
+    "GARMIN_AUTH",
+    "DATABASE_URL",
+    "HISTORY_TOKEN_KEY",
+)
 
 
 @unittest.skipUnless(HAVE_MCP2, "needs mcp 2.x")
@@ -48,7 +68,7 @@ class ConsentPageWritesOff(SignInCase):
 
     def page_hashes(self, auth):
         out = {}
-        for (uri, name, error, status) in MAIN_PAGE_SHA256:
+        for uri, name, error, status in MAIN_PAGE_SHA256:
             row = {"redirect_uri": uri, "created_at": auth.provider.clock()}
             response = owner_auth._form_page(auth, "PENDING", row, name, error=error, status=status)
             out[(uri, name, error, status)] = hashlib.sha256(response.body).hexdigest()
@@ -63,16 +83,26 @@ class ConsentPageWritesOff(SignInCase):
         cleared = {name: "" for name in PLAN_ENV}
         environments = (
             {},
-            {"PLAN_WRITES": "on"},                                                  # without PLAN_TOOLS
-            {"PLAN_WRITES": "on", "PLAN_TOOLS": "on"},                              # without HISTORY_SEARCH
-            {"PLAN_WRITES": "ON", "PLAN_TOOLS": "on", "HISTORY_SEARCH": "on", "GARMIN_AUTH": "key",
-             "DATABASE_URL": "postgresql://u:TEST-ONLY@db/x"},                     # key mode
-            {"PLAN_WRITES": "yes", "PLAN_TOOLS": "on", "HISTORY_SEARCH": "on", "GARMIN_AUTH": "full",
-             "DATABASE_URL": "postgresql://u:TEST-ONLY@db/x"},                     # not "on"
+            {"PLAN_WRITES": "on"},  # without PLAN_TOOLS
+            {"PLAN_WRITES": "on", "PLAN_TOOLS": "on"},  # without HISTORY_SEARCH
+            {
+                "PLAN_WRITES": "ON",
+                "PLAN_TOOLS": "on",
+                "HISTORY_SEARCH": "on",
+                "GARMIN_AUTH": "key",
+                "DATABASE_URL": "postgresql://u:TEST-ONLY@db/x",
+            },  # key mode
+            {
+                "PLAN_WRITES": "yes",
+                "PLAN_TOOLS": "on",
+                "HISTORY_SEARCH": "on",
+                "GARMIN_AUTH": "full",
+                "DATABASE_URL": "postgresql://u:TEST-ONLY@db/x",
+            },  # not "on"
         )
         for env in environments:
             with self.subTest(env=sorted(env.items())), mock.patch.dict(os.environ, {**cleared, **env}):
-                auth = owner_auth.build(self.config(), clock=self.clock)     # the default writes_offered
+                auth = owner_auth.build(self.config(), clock=self.clock)  # the default writes_offered
                 self.addCleanup(auth.provider.store.close)
                 self.assertFalse(auth.provider.writes_offered())
                 self.assertEqual(self.page_hashes(auth), MAIN_PAGE_SHA256)
@@ -133,12 +163,21 @@ class WriteScopeBoundaries(SignInCase):
     # the box
 
     def test_only_an_exact_yes_on_the_first_field_ticks_the_box(self):
-        for fields, granted in (({"plan_write": "yes"}, True), ({}, False), ({"plan_write": "YES"}, False),
-                                ({"plan_write": "yes "}, False), ({"plan_write": "1"}, False),
-                                ({"plan_write": "true"}, False), ({"plan_write": "on"}, False),
-                                ({"plan_write": ""}, False), ({"plan_write": ["no", "yes"]}, False),
-                                ({"Plan_Write": "yes"}, False), ({"plan_write ": "yes"}, False),
-                                ({"plan:write": "yes"}, False), ({"scope": WRITE}, False)):
+        for fields, granted in (
+            ({"plan_write": "yes"}, True),
+            ({}, False),
+            ({"plan_write": "YES"}, False),
+            ({"plan_write": "yes "}, False),
+            ({"plan_write": "1"}, False),
+            ({"plan_write": "true"}, False),
+            ({"plan_write": "on"}, False),
+            ({"plan_write": ""}, False),
+            ({"plan_write": ["no", "yes"]}, False),
+            ({"Plan_Write": "yes"}, False),
+            ({"plan_write ": "yes"}, False),
+            ({"plan:write": "yes"}, False),
+            ({"scope": WRITE}, False),
+        ):
             with self.subTest(fields=fields):
                 flow = self.sign_in_with(fields)
                 self.assertEqual(WRITE in self.scopes_of(flow), granted)
@@ -155,14 +194,23 @@ class WriteScopeBoundaries(SignInCase):
     # the client's request
 
     def test_a_client_never_asks_the_scope_into_a_grant(self):
-        for scope in ("plan:write", "offline_access plan:write", "plan:write plan:write", "PLAN:WRITE",
-                      "plan:write\xa0claudeai", "offline_access\tplan:write", "plan%3Awrite", "plan:write "):
+        for scope in (
+            "plan:write",
+            "offline_access plan:write",
+            "plan:write plan:write",
+            "PLAN:WRITE",
+            "plan:write\xa0claudeai",
+            "offline_access\tplan:write",
+            "plan%3Awrite",
+            "plan:write ",
+        ):
             with self.subTest(scope=repr(scope)):
                 flow = self.sign_in_with(scope=scope)
                 self.assertNotIn(WRITE, self.scopes_of(flow))
                 self.assertFalse(self.may_write(flow["tokens"]["access_token"]))
-                self.assertFalse(self.may_write(self.rotate(flow["client"], flow["tokens"]["refresh_token"])
-                                                ["access_token"]))
+                self.assertFalse(
+                    self.may_write(self.rotate(flow["client"], flow["tokens"]["refresh_token"])["access_token"])
+                )
         self.assertEqual(self.consent_rows(), [])
 
     def test_a_ticked_box_and_a_requested_scope_give_one_scope(self):
@@ -185,7 +233,7 @@ class WriteScopeBoundaries(SignInCase):
         flow = self.sign_in_with({"plan_write": "yes"})
         narrowed = self.refresh(flow["client"], flow["tokens"]["refresh_token"], scope="offline_access").json()
         self.assertFalse(self.may_write(narrowed["access_token"]))
-        again = self.rotate(flow["client"], narrowed["refresh_token"])   # the refresh token keeps the grant's
+        again = self.rotate(flow["client"], narrowed["refresh_token"])  # the refresh token keeps the grant's
         self.assertTrue(self.may_write(again["access_token"]))
         only = self.refresh(flow["client"], again["refresh_token"], scope=WRITE).json()
         self.assertEqual(only["scope"], WRITE)
@@ -208,8 +256,13 @@ class WriteScopeBoundaries(SignInCase):
     def test_an_old_code_with_the_scope_but_no_consent_row_is_dropped(self):
         flow = self.start(self.register())
         code = "ac_" + secrets.token_urlsafe(32)
-        taken = self.store.approve_pending(auth_store.hash_secret(flow["pending"]), code_hash=auth_store.hash_secret(code),
-                                           code_ttl=60, scopes="offline_access plan:write", write_consent=False)
+        taken = self.store.approve_pending(
+            auth_store.hash_secret(flow["pending"]),
+            code_hash=auth_store.hash_secret(code),
+            code_ttl=60,
+            scopes="offline_access plan:write",
+            write_consent=False,
+        )
         self.assertIsNotNone(taken)
         flow["code"] = code
         response = self.exchange(flow)
@@ -253,8 +306,15 @@ class WriteScopeBoundaries(SignInCase):
         from mcp.server.auth.provider import AccessToken
 
         self.assertFalse(plan_confirm.caller_may_write())
-        for scopes in ([], ["PLAN:WRITE"], ["plan:write\u200b"], ["offline_access plan:write"], [" plan:write"],
-                       ["plan:writes"], ["plan"]):
+        for scopes in (
+            [],
+            ["PLAN:WRITE"],
+            ["plan:write\u200b"],
+            ["offline_access plan:write"],
+            [" plan:write"],
+            ["plan:writes"],
+            ["plan"],
+        ):
             token = AccessToken(token="TEST-ONLY-token", client_id="c1", scopes=scopes, expires_at=None)
             reset = auth_context_var.set(AuthenticatedUser(token))
             try:
@@ -283,10 +343,12 @@ class WriteScopeBoundaries(SignInCase):
                 self.assertNotIn("location", response.headers)
                 self.assertEqual(self.consent_rows(), [])
             if kwargs.get("secret") != self.owner_secret:
-                flow = self.start(self.register())   # a fresh request: three wrong secrets end one
-        response = self.client.post("/consent", json={"req": flow["pending"], "secret": self.owner_secret,
-                                                      "action": "approve", "plan_write": "yes"},
-                                    headers={"Sec-Fetch-Site": "same-origin"})
+                flow = self.start(self.register())  # a fresh request: three wrong secrets end one
+        response = self.client.post(
+            "/consent",
+            json={"req": flow["pending"], "secret": self.owner_secret, "action": "approve", "plan_write": "yes"},
+            headers={"Sec-Fetch-Site": "same-origin"},
+        )
         self.assertEqual(response.status_code, 400, why(response))
         self.assertEqual(self.consent_rows(), [])
         # The third wrong secret ends the request with access_denied, never a code.
@@ -316,6 +378,13 @@ class WriteScopeBoundaries(SignInCase):
     def test_no_secret_or_scope_value_reaches_the_log(self):
         flow = self.sign_in_with({"plan_write": "yes"}, scope="offline_access plan:write claudeai")
         text = self.logs.server_text()
-        for value in (self.owner_secret, flow["code"], flow["tokens"]["access_token"],
-                      flow["tokens"]["refresh_token"], flow["pending"], flow["verifier"], flow["state"]):
+        for value in (
+            self.owner_secret,
+            flow["code"],
+            flow["tokens"]["access_token"],
+            flow["tokens"]["refresh_token"],
+            flow["pending"],
+            flow["verifier"],
+            flow["state"],
+        ):
             self.assertNotIn(value, text)

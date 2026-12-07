@@ -16,7 +16,7 @@ class Episodes(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         rows, _specs, cls.cases, _ = tiny()
-        cls.rows = [r for rs in rows.values() for r in rs]   # all splits: the tiny test split alone is too small
+        cls.rows = [r for rs in rows.values() for r in rs]  # all splits: the tiny test split alone is too small
         cls.episodes = build_episodes(cls.rows, cls.cases, 24, seed=1)
 
     def test_the_mix_has_every_kind(self):
@@ -45,18 +45,24 @@ class Episodes(unittest.TestCase):
 
     def test_a_text_model_plugs_in(self):
         """TextPolicy with a fake model that answers like the oracle, through the text protocol."""
+
         def factory(ep):
             oracle = run.oracle(ep)
+
             def generate(chat):
                 # rebuild the neutral messages' last tool result from the chat turns for the oracle
                 last = chat[-1]["content"]
-                msgs = [] if not last.startswith("[") else \
-                    [{"role": "tool", "content": last.split("] ", 1)[1]}]
+                msgs = [] if not last.startswith("[") else [{"role": "tool", "content": last.split("] ", 1)[1]}]
                 action = oracle(msgs, ag.TOOLS)
-                body = {"final": action["text"]} if action["type"] == "final" else \
-                    {"tool": action["name"], "input": action["input"]}
+                body = (
+                    {"final": action["text"]}
+                    if action["type"] == "final"
+                    else {"tool": action["name"], "input": action["input"]}
+                )
                 return "Sure.\n" + json.dumps(body)
+
             return run.TextPolicy(generate)
+
         out = run.run_all(self.episodes[:8], self.cases, factory, "text-oracle")
         self.assertEqual(out["report"]["success_rate"], 1.0)
 
@@ -67,11 +73,12 @@ class Episodes(unittest.TestCase):
         chat = run.text_messages(run.start_messages(self.episodes[0]), ag.TOOLS)
         self.assertEqual([m["role"] for m in chat], ["system", "user"])
         self.assertIn("plan_preview(overrides)", chat[0]["content"])
-        self.assertIn("long_run_day{week_start,weekday}", chat[0]["content"])   # the edit kinds reach a text model
+        self.assertIn("long_run_day{week_start,weekday}", chat[0]["content"])  # the edit kinds reach a text model
 
     def test_sft_records_replay_the_oracle(self):
         """Every agent SFT record's completion is the oracle's next action, and the prompt is the text protocol."""
         from agent import sft_data
+
         train = [r for r in self.rows if r["split"] == "train"]
         res = sft_data.build(train, self.cases, 12, seed=2)
         self.assertEqual(res["report"]["success_rate"], 1.0)
@@ -89,14 +96,18 @@ class Episodes(unittest.TestCase):
         self.assertTrue(all(run.parse_action(r["completion"][0]["content"]) == run.tool("plan_get") for r in firsts))
         # replaying one episode's completions through the env gives the oracle's score
         ep = res["episodes"][0]
-        n = next(i for i, r in enumerate(recs) if i > 0 and len(r["prompt"]) == 2) if len(res["episodes"]) > 1 \
+        n = (
+            next(i for i, r in enumerate(recs) if i > 0 and len(r["prompt"]) == 2)
+            if len(res["episodes"]) > 1
             else len(recs)
+        )
         actions = [run.parse_action(r["completion"][0]["content"]) for r in recs[:n]]
         out = run.run_episode(ep, self.cases[ep.case_id], run.replay(actions))
         self.assertTrue(out["score"]["success"])
 
     def test_sft_data_refuses_test_rows(self):
         from agent import sft_data
+
         test = [r for r in self.rows if r["split"] == "test"]
         with self.assertRaises(SystemExit):
             sft_data.build(test, self.cases, 4)
@@ -131,11 +142,11 @@ class Guards(unittest.TestCase):
         e = self.env()
         e.plan_preview(self.ep.expected)
         e.ask_user("apply?")
-        e.plan_preview([])   # a new preview drops the yes
+        e.plan_preview([])  # a new preview drops the yes
         self.assertIn("error", e.plan_apply_changes(self.ep.expected))
         e.plan_preview(self.ep.expected)
         e.ask_user("apply?")
-        self.assertIn("error", e.plan_apply_changes([{"kind": "rest", "date": "2000-01-03"}]))   # other edits
+        self.assertIn("error", e.plan_apply_changes([{"kind": "rest", "date": "2000-01-03"}]))  # other edits
         self.assertTrue(e.events[-1]["violation"])
 
     def test_the_happy_path_saves(self):
@@ -146,7 +157,7 @@ class Guards(unittest.TestCase):
         self.assertNotEqual(e.plan_get()["plan"], self.env().plan_get()["plan"])
 
     def test_the_step_limit_ends_the_episode(self):
-        loop = lambda messages, tools: run.tool("plan_get")   # noqa: E731
+        loop = lambda messages, tools: run.tool("plan_get")  # noqa: E731
         out = run.run_episode(self.ep, self.case, loop, max_steps=5)
         s = out["score"]
         self.assertTrue(s["step_limit_hit"])

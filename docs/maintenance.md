@@ -130,6 +130,96 @@ it: `railway variable delete MCP_BEARER_TOKEN`.
 `GARMIN_AUTH` is required (`full` or `key`, no default). Copies from before 1.0.0: set
 `GARMIN_AUTH=full` before you update, or the server does not start.
 
+## Back up before a deploy (Railway)
+
+With history search on, the Postgres database holds your training plans, the feedback you logged after
+each session and the feedback by date. Two things need a copy before a deploy, and they are in two places:
+
+- **The plans and the feedback** (in the database). From 1.2.5 on, `./scripts/deploy.sh` exports them
+  before each upload when `HISTORY_SEARCH=on`: the running server writes them as JSON over `railway ssh`,
+  and the file lands on your computer only, mode 600, in `~/.local/state/coach-mcp/exports/`
+  (`DEPLOY_EXPORT_DIR` picks another folder; never one inside the clone). The script prints the counts,
+  never the content. If the export fails, a terminal asks whether to deploy anyway; without a terminal the
+  script stops. `DEPLOY_EXPORT=off` skips it. It runs after the release check and the pre-race freeze, so
+  a deploy they stop exports nothing, and before the script sets any service variable: the old server
+  answers it with its old secrets, and when it stops there no secret or token has changed. Ctrl-C during
+  the export leaves no part of the file behind. The server you deploy over must have the export: the
+  first deploy of 1.2.5 over 1.2.4 has none, so answer yes once. That deploy only adds a table (migration 005)
+  and changes no plan or feedback row; for a copy of the database first, use the Postgres service's
+  backups on Railway ([History worker](history-worker.md#set-it-up-on-railway) says where to turn them on).
+- **The Garmin login and the sign-ins** (on the `/data` volume, not in the database). Before a deploy that
+  changes the login or the sign-in, copy them on the volume: run `railway ssh`, then
+
+  ```bash
+  umask 077
+  cp -a /data/tokens /data/tokens.bak
+  python -c "import sqlite3; sqlite3.connect('/data/auth.sqlite').backup(sqlite3.connect('/data/auth.sqlite.bak'))"
+  ```
+
+  Delete the copies once the new version has run for a week without a rollback.
+
+The file holds health numbers (effort, pain and where it hurts) and the salt of your account's
+fingerprint: keep it like a password manager export. Never put it in the repository, an issue or a chat. It
+holds no token, no history days or vectors (the worker fetches those from Garmin again), no sign-in and no
+Garmin login.
+
+By hand, from your computer (the export is what deploy.sh runs; use your service's name):
+
+```bash
+(umask 077; railway ssh --service coach-mcp-for-garmin -- python /opt/garmin-ext/launch.py --export-plans - > plans.json)
+railway ssh --service coach-mcp-for-garmin -- python /opt/garmin-ext/launch.py --import-plans - < plans.json
+```
+
+The export is one line of JSON; a terminal on the server can add a line of counts next to it, which the
+import skips. On the server itself, `--export-plans FILE` writes a file with mode 600.
+
+**Not yet tried on Railway.** The export and the import were tested with a stand-in for the Railway CLI
+only. Three things about `railway ssh` have not been checked on a real service:
+
+1. that `railway ssh ... --export-plans - > plans.json` passes what the server prints through to the file
+   on your computer (deploy.sh's export relies on it too);
+2. that `railway ssh ... --import-plans - < plans.json` passes the file to the server; a terminal on the
+   server may cut a long line, and then the import says `plans file: not JSON` and changes nothing;
+3. that a command run over `railway ssh` sees the service's `DATABASE_URL`; if not, both say
+   `DATABASE_URL is not set` and change nothing.
+
+Check them once, after 1.2.5 runs on your server and outside a race freeze:
+
+1. Run the export command above. `grep -c '"format":"coach-mcp-plans"' plans.json` prints 1 when the file
+   holds the export (it prints no health number).
+2. Run the import command above with that file. The database already has every row, so it prints
+   `plans import: added plans 0 of ...` with 0 added in every table, and changes nothing.
+3. If the export holds no such line, or the import says `not JSON` or `DATABASE_URL is not set`, the
+   transport does not work: deploy with `DEPLOY_EXPORT=off`, back the database up another way, and open an
+   issue with the message only, never the file.
+
+The import adds only the rows the database does not have, so running it twice adds nothing the second time
+and never overwrites a newer row. It first creates the tables when the database is empty. Import the newest
+export: an older file also adds back what was removed since (a plan the retention removed, a proposal
+the weekly review dropped). It refuses, and changes nothing, when:
+
+- a value in the file is not valid (it names the table, the row and the column, never the value);
+- the database has another fingerprint salt: a new database the server has already used. Wait until the
+  history worker has indexed a day (a few minutes after the first start; the import says when it has not),
+  then run it again with `--rebind-account`: the file's plans and feedback move to this database's account;
+- no row of the file belongs to the database's Garmin account (a file of another account); a file that has
+  the database's account and others too is imported, and each row keeps its own account;
+- the database already has another active plan of the same account.
+
+A file can hold rows of several Garmin accounts, when the old server once signed in to another account.
+With `--rebind-account` only the rows of the account the old server's history index belongs to (the file's
+`account_fp`, written once its history worker had indexed a day) move to this database's account; the rows of
+the other accounts are left out, and the counts show them as not added. Moving them all would give one Garmin
+account the plans and health numbers of another. The history index keeps the first account it indexed: while
+the old server was signed in to another Garmin account (history search says so), the export writes no
+`account_fp`, since that account would be the wrong one. If the file has several accounts but no
+`account_fp`, the import refuses `--rebind-account`: import that file without it into a new database, before
+the server first starts there, and every account keeps its rows.
+
+A full restore on a new Postgres: deploy with the new `DATABASE_URL`, run the import (with
+`--rebind-account` if it asks for it), then check `plan_get` in Claude. `plan_get` shows the plans once the
+history worker has indexed its first day.
+
 ## Uninstall and revoke
 
 1. **Remove the connector from Claude.** On claude.ai: **Customize → Connectors**, select the
@@ -163,6 +253,52 @@ it: `railway variable delete MCP_BEARER_TOKEN`.
    at your tracing service and revoke its token.
 5. **Optional:** delete the Claude chats that hold your health data, the routines and the page of
    the morning report recipe, and the owner secret in your password manager.
+
+## The pre-race freeze
+
+Railway with deploy.sh only. In the 10 days before a race, through race day, `scripts/deploy.sh`
+stops a deploy that would change what your server runs, so the coach you read every morning does
+not change in race week.
+
+1. Write your race dates in a private file on the computer you deploy from, one date
+   (`YYYY-MM-DD`) a line; text after the date, blank lines and `# comments` are ignored:
+
+   ```
+   2027-04-11  B race
+   2027-06-20  A race
+   ```
+
+   The default path is `~/.config/coach-mcp/race-dates`; `DEPLOY_RACE_DATES` sets another. Keep
+   it outside your clone: deploy.sh stops when it is inside, where git could commit it. The
+   script never prints a date or a line of the file, and never writes them anywhere.
+2. Deploy once before the window, so the record knows what each service runs
+   ([What deploy.sh deploys](deploy-railway.md#what-deploysh-deploys)).
+
+In the window, deploy.sh compares the commit you deploy with the last deploy of the same service
+in the record (the app, the worker and the scheduler each have their own). It goes on when every
+file that differs is in `docs/`, `recipes/`, `evals/`, `lab/`, `.github/`, `ext/tests/`,
+`scripts/tests/`, a `scripts/ci-*` file, `README.md`, `CHANGELOG.md`, `CONTRIBUTING.md`,
+`SECURITY.md`, `AGENTS.md`, `CLAUDE.md` or a lint settings file (`ruff.toml`, `ruff-ratchet.json`,
+`mypy.ini`, `.gitleaks.toml`): none of these reaches the running server. Otherwise it stops,
+lists up to 10 of the other files and changes nothing. It also stops in the window when it cannot
+tell what changes: no deploy of that service in the record (on this computer), the last deployed
+commit is not in this clone (`git fetch origin`), or a line of the dates file is not a date.
+
+To deploy anyway, add `--freeze-override "reason"`, for example
+`./scripts/deploy.sh --freeze-override "Garmin login fix, cannot wait"`. The reason (one line, up
+to 200 characters) is written to the deploy record, with the time, the service and the commit,
+before anything changes; with no reason the script stops. Outside the window the override is not
+used and not recorded.
+
+With no dates file, or none of its lines a date, there is no freeze: deploy.sh says so once and
+goes on. A first deploy (a new service) is never checked. Deploys made by hand with `railway up`,
+from the dashboard, or by the Railway template are not covered.
+
+Neither is a rollback to a release older than 1.2.5: it runs that release's own deploy.sh, which
+has no release check and no freeze and records nothing. The record then still names the newer
+commit, so the next freeze check would compare with a commit the server no longer runs. After such
+a rollback, delete that service's lines from the record: in the window the next deploy then stops
+until you override it, and outside it the next deploy starts the record again.
 
 ## Upstream update (for maintainers)
 
@@ -206,6 +342,18 @@ warning on the run and in its summary. The job fails, and so the red run reaches
 oldest commit the image lacks is more than 30 days old or upstream's `pyproject.toml` or `uv.lock` changed.
 It also says when PyPI has a newer `garminconnect` than the pin, as a warning only (next section). A
 network or API error is a warning, never a failure.
+
+What tells you a bump would break: the weekly canary (`.github/workflows/canary.yml`, Mondays half an
+hour after CI; start it any time with Actions > Canary > Run workflow). In a venv of its own it installs
+the image's pins, then upstream's `main` at its newest commit and the newest `garminconnect` from PyPI
+over them (`python -B scripts/ci-checks.py canary-install`; those two without a hash, as neither has a
+recorded one yet). Then it runs the Dockerfile's own self-checks with this checkout's `ext/`
+(`canary-selfcheck`: the hooks, `launch.patch()` and the selfchecks, without the `HISTORY=1` ones) and
+the full test leg. It only reads: no secret, a read-only token, nothing published or opened, and no push
+or pull request waits for it. A red run reaches you by email: read which step failed and why before
+you bump either pin (this section and the next), and fix `ext/` in the same change. Its summary names
+both versions it tried; `pip check`'s lines in the log are a report only (upstream's own pins always
+conflict with the image's).
 
 ## garminconnect update (for maintainers)
 
@@ -316,7 +464,7 @@ To clear a failure, in this order:
 
 1. A Debian package or Python itself: a new `python` base image. Dependabot's docker pull request
    moves the tag or the digest; by hand, see the base images above (the Python version goes into
-   `FULL_PYTHON` in the three workflows). When Debian has the fix but no rebuilt python image does
+   `FULL_PYTHON` in the four workflows that set it). When Debian has the fix but no rebuilt python image does
    yet, install the fixed packages again on top of the base, each `name=<fixed version>`, in the
    Dockerfile's `apt-get` step, and record the base digest in `DEBIAN_PINS_BASE`, as is done for
    openssl now (the base images above). That ships the fix instead of an exception. Debian's
@@ -406,6 +554,18 @@ fetch them. So no tracked file may name a branch commit id (no `.git-blame-ignor
 commit abc1234" in a doc or a comment); name the release, or describe the change instead.
 `scripts/release-check.py` (R13) fails when a tracked file names a commit that git knows here and
 that is not in the release commit's history.
+
+The same goes for a format pass. 1.2.5 ran `ruff format` over every Python file; on `main` that is
+part of the "Release 1.2.5" commit, together with the rest of 1.2.5, so there is no commit of its own
+to name. Skip it in `git blame` by a name that lasts instead:
+
+- On `main`: `git blame --ignore-rev v1.2.5 -- <file>` skips the whole 1.2.5 release commit (the
+  format pass and every other 1.2.5 change); `git blame v1.2.4 -- <file>` shows the file before it.
+- On a release branch, before the squash, a format pass is one commit whose message starts with
+  `Format pass:` and holds only `ruff format`'s output. Skip every such commit by that message:
+  `git blame --ignore-revs-file <(git log --format=%H --grep='^Format pass:') -- <file>` (bash or zsh).
+
+A later pass, after a ruff update that changes the layout, is again such a commit.
 
 Two GitHub account settings (Settings, Emails) back this up: **Keep my email addresses private**
 (GitHub then uses the noreply address for what it commits on your behalf) and **Block command line
@@ -505,10 +665,28 @@ that is the reminder):
    side by side; that job waits (at most 70 minutes) until a CI run on exactly the tagged commit has
    passed, and fails the release if every CI run on it ended without passing. The release workflow's
    own checks cover the version, the build and the smoke test, not the unit tests.
+
+   CI's `fuzz` job tries new random inputs on each run, so it can fail on one run of a commit and pass
+   on another. A fuzz failure in one CI run alone does not stop the release when the other run on the
+   same commit (the push to `main`, or the tag's) passed; look at its input all the same. When the
+   fuzz job failed in every CI run on the commit, this job fails and nothing is published. Either way,
+   download the failing input (`gh run download <CI run id> -n fuzz-failures`; a file
+   `<target>-crash-<sha1>` or `<target>-timeout-<sha1>`) and replay it from `ext/`:
+   `PYTHONPATH=tests/fuzz python3 -B -c 'import sys, fuzz_targets; fuzz_targets.TARGETS[sys.argv[1]](open(sys.argv[2], "rb").read())' <target> <file>`.
+   If it fails there, it is a bug: fix it as [CONTRIBUTING.md](../CONTRIBUTING.md#fuzz-targets) says
+   and release the fix as a new patch version (the tag stays). If it passes (a time-out on a slow
+   runner, say), run CI's failed jobs again (`gh run rerun <CI run id> --failed`); once CI passed, run
+   the release workflow's failed jobs again (`gh run rerun <release run id> --failed`).
 2. Then approve the waiting `owner approval` job (the `release` environment): GitHub asks only after
    CI passed. Until then no job that can write a package has started.
 3. When the run is green, copy the two `pinned:` lines from the run's summary (version and
-   digest of each image) into the GitHub Release notes the same day. The next release's commit adds
+   digest of each image) into the GitHub Release notes the same day, and attach the run's two
+   release files, the signed provenance bundles of the images, when you create the release:
+   `gh run download <run id> -p 'release-files*' -D release-files`, then
+   `gh release create vX.Y.Z --verify-tag --title X.Y.Z --notes-file <notes> release-files/*/*.sigstore.json`.
+   The repository's releases are immutable (Settings, General, Releases), so files cannot be added
+   once a release is published; the run's `verify` jobs have already checked both files against the
+   images. A release with no files is one OpenSSF Scorecard skips (Signed-Releases). The next release's commit adds
    the same two values to `config/image-digests.txt` on `main`, one a line as
    `<name>:X.Y.Z@sha256:<digest>` (a digest exists only once the image does, and `main` keeps one
    commit per release, so there is no commit of its own after the tag). `scripts/setup.sh` then
@@ -526,9 +704,12 @@ from the attestation. It refuses to replace an `X.Y.Z` that holds other images, 
 a few tries, when the registry gives no clear answer about `X.Y.Z` (run it again later), so a
 published version never changes: fix forward with a new patch version. Each platform's build also
 stops before its image can be tagged if the pushed image does not have the layers of the image
-the smoke test ran. A dry run that builds and tests both
+the smoke test ran. The build jobs' own token is read-only: `build-push` hands its token, which may
+write packages, to `build-image.yml` as the secret `registry-token`. After the tests, a step asks
+GHCR whether that token may push to both images, without pushing anything, and fails with a clear
+error if it may not; then the login uses it. A dry run that builds and tests both
 images on both platforms and pushes nothing: **Actions**, **Release image**, **Run workflow** (it
-asks for no approval and its token cannot write a package). GitHub offers that button only once
+asks for no approval, passes no `registry-token`, and its token cannot write a package). GitHub offers that button only once
 the workflow file is on the default branch.
 
 ### The MCP Registry entry
@@ -564,7 +745,24 @@ their alerts with that reason rather than chase them:
   non-fast-forward pushes; with one maintainer it requires no reviews, and a release reaches `main` as
   one commit (History and the merge rule, above).
 - **Code-Review**: one maintainer, so no second person approves a change before it merges.
-- **Signed-Releases**: there are no GitHub release assets to sign; the images are signed and
-  attested on GHCR (Releasing the images, above).
-- **Token-Permissions** may name `build-image.yml`: it declares no permissions on purpose, as a
-  reusable workflow it gets exactly its caller's (`release-image.yml`'s per-job) token.
+- **Signed-Releases**: from 1.2.5 each GitHub Release carries the images' signed provenance bundles
+  (`*.sigstore.json`, attached as "Each release" above says), and releases are immutable. Scorecard skips a
+  release with no files, so the check counts only releases from 1.2.5 on.
+- **Pinned-Dependencies**: every `pip install` in the Dockerfile says `--require-hashes`, the upstream
+  URL and the offline re-check too (`scripts/ci-checks.py` refuses one that does not); Scorecard
+  flags any that does not, whatever pins it has otherwise. Its "error parsing shell code" lines for
+  `scripts/*.sh` are notes about its own shell parser (bash arrays and `select`), not findings.
+- **Token-Permissions**: every workflow declares its permissions. `build-image.yml`, which
+  `release-image.yml` calls, has `contents: read` only, in the dry run as in the release; the
+  release's `build-push` job passes its own token (`packages: write`) as the secret `registry-token`,
+  and only the login and a probe before it read that (Releasing the images, above). It is a secret
+  rather than the called workflow's own right because GitHub refuses a called workflow that asks for
+  more than its caller grants, and the dry run grants `contents: read` only.
+
+**Fuzzing** is covered, and for real: CI's `fuzz` job runs the targets of
+`ext/tests/fuzz/fuzz_targets.py` under [atheris](https://github.com/google/atheris) for 60 seconds each
+(the Origin header check on `/mcp` and the setup page, the cleaning of Garmin text and JSON answers, the
+log redaction), and every unit-test run runs them on their seeds and on random inputs
+([CONTRIBUTING.md](../CONTRIBUTING.md#fuzz-targets)). Scorecard finds the `import atheris` in
+`ext/tests/fuzz/fuzz_atheris.py`. atheris is pinned by hash in `config/requirements-fuzz.txt`
+(`scripts/lock.sh fuzz`), never in the image or a test leg.

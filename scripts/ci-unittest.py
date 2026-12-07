@@ -10,8 +10,7 @@ Standard library only; Python 3.10 or newer. Two suites:
     ext            the tests in ext/tests/ that
                    `cd ext && python -m unittest discover -s tests -t tests` runs
     scripts/tests  the tests `python -m unittest discover -s scripts/tests -t scripts/tests`
-                   runs from the repository root (a note, not a failure, while
-                   the folder does not exist)
+                   runs from the repository root
 
 A suite runs in its working directory with that directory on sys.path, as
 `python -m` puts it there: the ext tests import the server modules from ext/.
@@ -138,11 +137,17 @@ REQUIRED = {"ext"}  # a missing folder fails the run; any other is a note
 FULL_ALLOWED = {
     # skipIf(HAVE_UPSTREAM): this test covers the path without upstream. The
     # stdlib leg runs it.
-    ("ext", "test_daily_status.EndToEnd.test_without_upstream_workouts_are_unstructured_guesses",
-     "covers the plain-python path"),
+    (
+        "ext",
+        "test_daily_status.EndToEnd.test_without_upstream_workouts_are_unstructured_guesses",
+        "covers the plain-python path",
+    ),
     # Linux runners have case-sensitive disks; macOS (the default APFS) runs it.
-    ("scripts/tests", "test_deploy_script.DeployScriptUploadsTheCommit.test_a_folder_reached_by_another_case_of_its_name_deploys",
-     "needs a case-insensitive disk for the temporary folder"),
+    (
+        "scripts/tests",
+        "test_deploy_script.DeployScriptUploadsTheCommit.test_a_folder_reached_by_another_case_of_its_name_deploys",
+        "needs a case-insensitive disk for the temporary folder",
+    ),
 }
 
 # An optional feature's skip, by its reason: (the variable that requires the feature, reason pattern).
@@ -150,8 +155,10 @@ FULL_ALLOWED = {
 OPTIONAL = {
     "database": ("REQUIRE_DATABASE", re.compile(r"^needs .*\bCOACH_TEST_DATABASE_URL\b")),
     "telemetry": ("REQUIRE_TELEMETRY", re.compile(r"^needs (the )?(opentelemetry|telemetry)", re.I)),
-    "history": ("REQUIRE_HISTORY", re.compile(
-        r"^needs (the )?(history packages|psycopg|langchain|onnxruntime|numpy|tokenizers|pgvector)", re.I)),
+    "history": (
+        "REQUIRE_HISTORY",
+        re.compile(r"^needs (the )?(history packages|psycopg|langchain|onnxruntime|numpy|tokenizers|pgvector)", re.I),
+    ),
 }
 # What a required feature needs: modules that must import, or a variable that must be set.
 REQUIRED_MODULES = {
@@ -182,9 +189,7 @@ POLL_SECONDS = 0.05
 # The skips the stdlib leg allows: a reason that names what the test needs ("needs hypothesis" among
 # them: the stdlib leg has no hypothesis). The full and history legs install hypothesis, so there that
 # skip matches neither FULL_ALLOWED nor OPTIONAL and fails the run.
-STDLIB_REASON = re.compile(
-    r"^(needs .+|garmin_mcp not installed|no caddy binary found|root ignores file modes)$"
-)
+STDLIB_REASON = re.compile(r"^(needs .+|garmin_mcp not installed|no caddy binary found|root ignores file modes)$")
 
 # Isolation: how long the threads a test left running get, in all, to finish before they count as leaked.
 GRACE_SECONDS = 2.0
@@ -282,16 +287,21 @@ class IsolationResult(unittest.TextTestResult):
         threads = leaked_threads(self._threads_before, self.grace)
         self.reported_threads.update(threads)
         if threads:
-            problems.append(f"left {len(threads)} thread(s) running after its cleanups: "
-                            + ", ".join(describe(t) for t in threads)
-                            + "; stop and join them in the test's cleanups")
+            problems.append(
+                f"left {len(threads)} thread(s) running after its cleanups: "
+                + ", ".join(describe(t) for t in threads)
+                + "; stop and join them in the test's cleanups"
+            )
         root = logging.getLogger()
         handlers = [h for h in root.handlers if h not in self._handlers_before and not ignored_handler(h)]
         if handlers:
             for h in handlers:
                 root.removeHandler(h)
-            problems.append(f"left {len(handlers)} handler(s) on the root logger: "
-                            + ", ".join(repr(h) for h in handlers) + "; remove them in the test's cleanups")
+            problems.append(
+                f"left {len(handlers)} handler(s) on the root logger: "
+                + ", ".join(repr(h) for h in handlers)
+                + "; remove them in the test's cleanups"
+            )
         if problems:
             msg = f"isolation: {test.id()} " + "; it also ".join(problems)
             self.addFailure(test, (AssertionError, AssertionError(msg), None))
@@ -372,11 +382,14 @@ def preflight(full: bool) -> list[str]:
             problems.append(f"REQUIRE_UPSTREAM=1 but mcp is {mcp or 'not installed'} (constraints.txt pins {want})")
         want = pinned(KEY_CLIENT)
         if want is not None and client != want:
-            problems.append(f"REQUIRE_UPSTREAM=1 but {KEY_CLIENT} is {client or 'not installed'} "
-                            f"(constraints.txt pins {want})")
+            problems.append(
+                f"REQUIRE_UPSTREAM=1 but {KEY_CLIENT} is {client or 'not installed'} (constraints.txt pins {want})"
+            )
     elif has_upstream or mcp is not None or client is not None:
-        problems.append(f"the stdlib leg needs a Python without mcp, upstream garmin_mcp and {KEY_CLIENT} "
-                        "(set REQUIRE_UPSTREAM=1 for the full leg)")
+        problems.append(
+            f"the stdlib leg needs a Python without mcp, upstream garmin_mcp and {KEY_CLIENT} "
+            "(set REQUIRE_UPSTREAM=1 for the full leg)"
+        )
     return problems
 
 
@@ -388,8 +401,19 @@ def skip_allowed(name: str, test_id: str, reason: str, full: bool, required: set
     return bool(STDLIB_REASON.match(reason))
 
 
-def verdict(name: str, full: bool, leg: str, ran: int, failures: int, errors: int, unexpected_successes: int,
-            skipped: list, fixture_leaks: int, problems: tuple = (), expected: bool = True) -> int:
+def verdict(
+    name: str,
+    full: bool,
+    leg: str,
+    ran: int,
+    failures: int,
+    errors: int,
+    unexpected_successes: int,
+    skipped: list,
+    fixture_leaks: int,
+    problems: tuple = (),
+    expected: bool = True,
+) -> int:
     """Sort the skips of suite name (pairs of test id and reason), print them and the suite's one-line
     result; 1 when the suite failed, else 0. problems are the runner's own (a worker that crashed);
     expected is False when no module of the suite was due to run here (another shard has them)."""
@@ -416,10 +440,13 @@ def verdict(name: str, full: bool, leg: str, ran: int, failures: int, errors: in
         bad.append(f"{len(unexpected)} unexpected skips")
     if fixture_leaks:
         bad.append(f"{fixture_leaks} threads leaked by fixtures")
-    print(f"ci-unittest: {leg} leg, {name}, python {sys.version.split()[0]}: ran {ran}, "
-          f"failures {failures}, errors {errors}, "
-          f"skipped {len(skipped)} (allowed {len(allowed)}, unexpected {len(unexpected)}): "
-          + ("FAIL (" + "; ".join(bad) + ")" if bad else "PASS"), flush=True)
+    print(
+        f"ci-unittest: {leg} leg, {name}, python {sys.version.split()[0]}: ran {ran}, "
+        f"failures {failures}, errors {errors}, "
+        f"skipped {len(skipped)} (allowed {len(allowed)}, unexpected {len(unexpected)}): "
+        + ("FAIL (" + "; ".join(bad) + ")" if bad else "PASS"),
+        flush=True,
+    )
     return 1 if bad else 0
 
 
@@ -445,12 +472,19 @@ def run_suite(name: str, full: bool, leg: str) -> int:
     # What a class or module fixture left running (a test's own leaks were reported, and are not again).
     fixture_leaks = leaked_threads(baseline | result.reported_threads)
     for t in fixture_leaks:
-        print(f"ci-unittest: {name}: LEAKED THREAD after the last test (a class or module fixture's): "
-              f"{describe(t)}")
-    return verdict(name, full, leg, result.testsRun, len(result.failures), len(result.errors),
-                   len(result.unexpectedSuccesses), [(test.id(), reason) for test, reason in result.skipped],
-                   len(fixture_leaks),
-                   (f"{len(missing)} loaded tests did not run",) if missing else ())
+        print(f"ci-unittest: {name}: LEAKED THREAD after the last test (a class or module fixture's): {describe(t)}")
+    return verdict(
+        name,
+        full,
+        leg,
+        result.testsRun,
+        len(result.failures),
+        len(result.errors),
+        len(result.unexpectedSuccesses),
+        [(test.id(), reason) for test, reason in result.skipped],
+        len(fixture_leaks),
+        (f"{len(missing)} loaded tests did not run",) if missing else (),
+    )
 
 
 def _tests(suite):
@@ -495,6 +529,7 @@ def not_run_lines(name: str, missing: list[str]) -> list[str]:
 
 # --- the parallel run: the deal -------------------------------------------------------------------------
 
+
 def test_modules(start: str) -> list[str]:
     """The test modules discovery loads from start: every test*.py file there and in its packages, by
     name without ".py", sorted, each once (a worker loads a name with discovery's own pattern, so two
@@ -517,8 +552,9 @@ def test_modules(start: str) -> list[str]:
 def all_units(suites: dict | None = None) -> list[tuple[str, str]]:
     """Every (suite, module) there is to run, in suite then name order."""
     suites = SUITES if suites is None else suites
-    return [(name, module) for name, (start, _) in suites.items() if os.path.isdir(start)
-            for module in test_modules(start)]
+    return [
+        (name, module) for name, (start, _) in suites.items() if os.path.isdir(start) for module in test_modules(start)
+    ]
 
 
 def unit_key(unit: tuple) -> str:
@@ -574,19 +610,30 @@ def timings_gaps(path: str = TIMINGS, units: list | None = None) -> list[str]:
         return [f"cannot read the timings file: {e}"]
     if not isinstance(data, dict):
         return ["the timings file is not a JSON object of tables"]
-    lines = [f"{table!r} is no table the runner reads ({', '.join(TIMINGS_SOURCES)}): delete it"
-             for table in data if table not in TIMINGS_SOURCES]
+    lines = [
+        f"{table!r} is no table the runner reads ({', '.join(TIMINGS_SOURCES)}): delete it"
+        for table in data
+        if table not in TIMINGS_SOURCES
+    ]
     for table, job in TIMINGS_SOURCES.items():
-        source = (f'from the log of the "{job}" job of a CI run, group "Seconds per module on this runner '
-                  f'(the {table} table of scripts/ci-unittest-timings.json)"')
+        source = (
+            f'from the log of the "{job}" job of a CI run, group "Seconds per module on this runner '
+            f'(the {table} table of scripts/ci-unittest-timings.json)"'
+        )
         rows = data.get(table)
         if not isinstance(rows, dict):
             lines.append(f"the {table} table is missing: copy it whole {source}")
             continue
-        lines += [f'the {table} table has no row for {key}: add "{key}": <seconds> {source}'
-                  for key in keys if key not in rows]
-        lines += [f"the {table} table has a row for {key}, which is no test module now: delete the row"
-                  for key in rows if key not in known]
+        lines += [
+            f'the {table} table has no row for {key}: add "{key}": <seconds> {source}'
+            for key in keys
+            if key not in rows
+        ]
+        lines += [
+            f"the {table} table has a row for {key}, which is no test module now: delete the row"
+            for key in rows
+            if key not in known
+        ]
     return lines
 
 
@@ -607,9 +654,12 @@ def database_units(units: list, suites: dict | None = None) -> list:
 def untimed_lines(keys: list[str], fallback: float) -> list[str]:
     """What a deal prints for the modules (timings keys) it has no seconds for: a NOTE for each of the first
     UNTIMED_SHOWN and one for the rest, and on GitHub Actions each also as a ::warning:: annotation."""
-    texts = [f"{key} has no recorded seconds for this leg: the deal weighs it as the median module "
-             f"({fallback:.1f}s). Add its row to scripts/ci-unittest-timings.json from the CI job's log "
-             '(group "Seconds per module on this runner")' for key in keys[:UNTIMED_SHOWN]]
+    texts = [
+        f"{key} has no recorded seconds for this leg: the deal weighs it as the median module "
+        f"({fallback:.1f}s). Add its row to scripts/ci-unittest-timings.json from the CI job's log "
+        '(group "Seconds per module on this runner")'
+        for key in keys[:UNTIMED_SHOWN]
+    ]
     if len(keys) > UNTIMED_SHOWN:
         texts.append(f"and {len(keys) - UNTIMED_SHOWN} more modules have no recorded seconds for this leg")
     github = os.environ.get("GITHUB_ACTIONS") == "true"
@@ -621,8 +671,7 @@ def untimed_lines(keys: list[str], fallback: float) -> list[str]:
     return lines
 
 
-def deal(units: list, timings: dict[str, float], bins: int, together: tuple = (),
-         quiet: bool = False) -> list[list]:
+def deal(units: list, timings: dict[str, float], bins: int, together: tuple = (), quiet: bool = False) -> list[list]:
     """Deal units into bins lists, longest first onto the least loaded bin (ties: the lower bin). Each
     list in together is dealt as one item, so its units share a bin. The same input gives the same deal;
     every unit lands in exactly one bin; each bin keeps the order of units. A unit with no seconds in
@@ -661,8 +710,9 @@ def deal(units: list, timings: dict[str, float], bins: int, together: tuple = ()
     return [sorted(b, key=order.__getitem__) for b in dealt]
 
 
-def plan(units: list, timings: dict[str, float], jobs: int, shard: tuple[int, int] | None = None,
-         together: tuple = ()) -> list[list]:
+def plan(
+    units: list, timings: dict[str, float], jobs: int, shard: tuple[int, int] | None = None, together: tuple = ()
+) -> list[list]:
     """The worker slots for this run: the units of the shard (part I of N, or all), dealt to at most jobs
     slots; no slot is empty unless there is nothing to run. A unit with no recorded seconds is named once."""
     if shard is not None:
@@ -676,6 +726,7 @@ def expected_seconds(slot: list, timings: dict[str, float]) -> float:
 
 
 # --- the parallel run: one worker -----------------------------------------------------------------------
+
 
 def _module_of(test) -> str:
     """The test module a test belongs to (a module that failed to import is named by its test method)."""
@@ -777,8 +828,7 @@ def run_worker(spec_path: str) -> int:
     note("(after the last test)")
     fixture_leaks = leaked_threads(baseline | result.reported_threads)
     for t in fixture_leaks:
-        print(f"ci-unittest: {name}: LEAKED THREAD after the last test (a class or module fixture's): "
-              f"{describe(t)}")
+        print(f"ci-unittest: {name}: LEAKED THREAD after the last test (a class or module fixture's): {describe(t)}")
     for module, took in result.seconds.items():
         seconds[module] = seconds.get(module, 0.0) + took
     out = {
@@ -877,9 +927,14 @@ def run_task(task: dict, timeout: float) -> dict:
     env = dict(os.environ, TMPDIR=task["tmp"], TEMP=task["tmp"], TMP=task["tmp"])
     began = time.monotonic()
     with open(task["log"], "wb") as log:
-        proc = subprocess.Popen([sys.executable, "-B", os.path.abspath(__file__), "--worker", task["spec"]],
-                                stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, env=env,
-                                start_new_session=True)
+        proc = subprocess.Popen(
+            [sys.executable, "-B", os.path.abspath(__file__), "--worker", task["spec"]],
+            stdin=subprocess.DEVNULL,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            env=env,
+            start_new_session=True,
+        )
     _LIVE.add(proc)
     status, detail = "done", ""
     current, since, size = None, began, -1
@@ -906,8 +961,18 @@ def run_task(task: dict, timeout: float) -> dict:
             _kill(proc)
         _LIVE.discard(proc)
 
-    outcome = {"ran": 0, "failures": [], "errors": [], "unexpected_successes": 0, "skipped": [],
-               "fixture_leaks": 0, "seconds": {}, "loaded": {}, "not_run": [], "early": []}
+    outcome = {
+        "ran": 0,
+        "failures": [],
+        "errors": [],
+        "unexpected_successes": 0,
+        "skipped": [],
+        "fixture_leaks": 0,
+        "seconds": {},
+        "loaded": {},
+        "not_run": [],
+        "early": [],
+    }
     try:
         with open(task["result"], encoding="utf-8") as f:
             outcome.update(json.load(f))
@@ -929,18 +994,25 @@ def run_task(task: dict, timeout: float) -> dict:
     modules = task["modules"]
     unfinished = []
     if not finished:  # with a result every test ran: the worker hung or died on its way out
-        unfinished = modules[modules.index(current):] if current in modules else list(modules)
+        unfinished = modules[modules.index(current) :] if current in modules else list(modules)
     base = task.get("coverage")
     measured = base is None or status != "done" or coverage_data_left(base, proc.pid)
-    outcome.update(status=status, detail=detail, wall=time.monotonic() - began, unfinished=unfinished,
-                   coverage=measured)
+    outcome.update(
+        status=status, detail=detail, wall=time.monotonic() - began, unfinished=unfinished, coverage=measured
+    )
     return outcome
 
 
 def _task_failed(outcome: dict) -> bool:
-    return bool(outcome["status"] != "done" or outcome["failures"] or outcome["errors"]
-                or outcome["unexpected_successes"] or outcome["fixture_leaks"] or outcome["not_run"]
-                or not outcome["coverage"])
+    return bool(
+        outcome["status"] != "done"
+        or outcome["failures"]
+        or outcome["errors"]
+        or outcome["unexpected_successes"]
+        or outcome["fixture_leaks"]
+        or outcome["not_run"]
+        or not outcome["coverage"]
+    )
 
 
 def run_slot(index: int, tasks: list, timeout: float, total: int) -> list:
@@ -960,24 +1032,35 @@ def run_slot(index: int, tasks: list, timeout: float, total: int) -> list:
                     print(f"(no output file: {e})")
                 print()
             if outcome["status"] != "done":
-                print(f"ci-unittest: {task['name']}: worker {index + 1}/{total}: "
-                      f"{outcome['status'].upper()}: {outcome['detail']}")
+                print(
+                    f"ci-unittest: {task['name']}: worker {index + 1}/{total}: "
+                    f"{outcome['status'].upper()}: {outcome['detail']}"
+                )
                 if outcome["unfinished"]:
-                    print(f"ci-unittest: {task['name']}: worker {index + 1}/{total}: did not finish: "
-                          + ", ".join(outcome["unfinished"]))
+                    print(
+                        f"ci-unittest: {task['name']}: worker {index + 1}/{total}: did not finish: "
+                        + ", ".join(outcome["unfinished"])
+                    )
                 kinds = {"failures": "FAIL", "errors": "ERROR", "unexpectedSuccesses": "UNEXPECTED SUCCESS"}
                 for event in outcome["early"]:  # unittest prints these at the end, which never came
-                    print(f"ci-unittest: {task['name']}: worker {index + 1}/{total}: before that, "
-                          f"{kinds[event['kind']]}: {event.get('id', '?')}")
+                    print(
+                        f"ci-unittest: {task['name']}: worker {index + 1}/{total}: before that, "
+                        f"{kinds[event['kind']]}: {event.get('id', '?')}"
+                    )
                     if event.get("text"):
                         print(str(event["text"]).rstrip("\n"))
             for line in not_run_lines(task["name"], outcome["not_run"]):
                 print(line)
             if not outcome["coverage"]:
-                print(f"ci-unittest: {task['name']}: worker {index + 1}/{total}: NO COVERAGE DATA: the worker "
-                      f"finished but left no data file beside {task.get('coverage')}")
-            print(f"ci-unittest: {task['name']}: worker {index + 1}/{total}: {len(task['modules'])} modules, "
-                  f"ran {outcome['ran']} in {outcome['wall']:.1f}s: " + ("FAIL" if failed else "ok"), flush=True)
+                print(
+                    f"ci-unittest: {task['name']}: worker {index + 1}/{total}: NO COVERAGE DATA: the worker "
+                    f"finished but left no data file beside {task.get('coverage')}"
+                )
+            print(
+                f"ci-unittest: {task['name']}: worker {index + 1}/{total}: {len(task['modules'])} modules, "
+                f"ran {outcome['ran']} in {outcome['wall']:.1f}s: " + ("FAIL" if failed else "ok"),
+                flush=True,
+            )
     return outcomes
 
 
@@ -1000,6 +1083,7 @@ def write_timings(path: str, table: str, seconds: dict[str, float]) -> None:
 def _stop_on_signals():
     """While the workers run, SIGTERM and SIGHUP end the run as Ctrl-C does (the workers lead process
     groups of their own, so the signal does not reach them: the run must kill them). Main thread only."""
+
     def stop(signum, _frame):
         raise SystemExit(128 + signum)
 
@@ -1080,18 +1164,36 @@ def slot_tasks_for(slots: list, work: str, measured: str | None) -> list[list[di
                 for u in mine:
                     if len(u) == 4:
                         parts.setdefault(u[1], [u[3], []])[1].append(u[2])
-                tasks.append({"name": name, "start": SUITES[name][0], "cwd": SUITES[name][1],
-                              "modules": list(dict.fromkeys(u[1] for u in mine)), "parts": parts,
-                              "spec": base + ".spec.json", "log": base + ".log",
-                              "progress": base + ".progress", "result": base + ".result.json",
-                              "events": base + ".events", "coverage": measured, "tmp": base + ".tmp"})
+                tasks.append(
+                    {
+                        "name": name,
+                        "start": SUITES[name][0],
+                        "cwd": SUITES[name][1],
+                        "modules": list(dict.fromkeys(u[1] for u in mine)),
+                        "parts": parts,
+                        "spec": base + ".spec.json",
+                        "log": base + ".log",
+                        "progress": base + ".progress",
+                        "result": base + ".result.json",
+                        "events": base + ".events",
+                        "coverage": measured,
+                        "tmp": base + ".tmp",
+                    }
+                )
         slot_tasks.append(tasks)
     return slot_tasks
 
 
-def run_parallel(full: bool, leg: str, jobs: int, shard: tuple[int, int] | None = None,
-                 timeout: float = MODULE_TIMEOUT, timings_path: str = TIMINGS,
-                 write_to: str | None = None, list_only: bool = False) -> int:
+def run_parallel(
+    full: bool,
+    leg: str,
+    jobs: int,
+    shard: tuple[int, int] | None = None,
+    timeout: float = MODULE_TIMEOUT,
+    timings_path: str = TIMINGS,
+    write_to: str | None = None,
+    list_only: bool = False,
+) -> int:
     """Deal the modules to worker slots, run the slots side by side and add up what they report."""
     failed = []
     for name, (start, _) in SUITES.items():
@@ -1109,8 +1211,9 @@ def run_parallel(full: bool, leg: str, jobs: int, shard: tuple[int, int] | None 
     slots = plan(units, timings, jobs, shard, together)
     # A suite that is there must have test modules, in every shard's run too: "another shard has them" is
     # only true when there are any. And the shards must hold every unit exactly once between them.
-    empty = [name for name, (start, _) in SUITES.items()
-             if os.path.isdir(start) and not any(m[0] == name for m in modules)]
+    empty = [
+        name for name, (start, _) in SUITES.items() if os.path.isdir(start) and not any(m[0] == name for m in modules)
+    ]
     for name in empty:
         print(f"ci-unittest: {name}: no test module (test*.py) found in the suite")
     uncovered = shard_gaps(units, timings, shard[1], together) if shard else []
@@ -1120,13 +1223,18 @@ def run_parallel(full: bool, leg: str, jobs: int, shard: tuple[int, int] | None 
         failed.append("the shards")
     part = f", shard {shard[0]}/{shard[1]}" if shard else ""
     count = len({u[:2] for slot in slots for u in slot})
-    print(f"ci-unittest: {leg} leg{part}: {count} of {len(modules)} modules in {len(slots)} workers "
-          f"(recorded: {sum(expected_seconds(s, timings) for s in slots):.0f}s in all, "
-          f"{max(expected_seconds(s, timings) for s in slots):.0f}s in the longest worker)", flush=True)
+    print(
+        f"ci-unittest: {leg} leg{part}: {count} of {len(modules)} modules in {len(slots)} workers "
+        f"(recorded: {sum(expected_seconds(s, timings) for s in slots):.0f}s in all, "
+        f"{max(expected_seconds(s, timings) for s in slots):.0f}s in the longest worker)",
+        flush=True,
+    )
     if list_only:
         for i, slot in enumerate(slots):
-            print(f"worker {i + 1}/{len(slots)} ({expected_seconds(slot, timings):.0f}s): "
-                  + " ".join(unit_label(u) for u in slot))
+            print(
+                f"worker {i + 1}/{len(slots)} ({expected_seconds(slot, timings):.0f}s): "
+                + " ".join(unit_label(u) for u in slot)
+            )
         return 1 if failed or empty else 0
 
     measured = coverage_base()
@@ -1156,12 +1264,19 @@ def run_parallel(full: bool, leg: str, jobs: int, shard: tuple[int, int] | None 
             for module, took in o["seconds"].items():  # a module cut into parts: the sum of its parts
                 seconds[f"{name}/{module}"] = seconds.get(f"{name}/{module}", 0.0) + took
         problems = worker_problems(name, outcomes, shard is None)
-        code = verdict(name, full, leg,
-                       sum(o["ran"] for o in outcomes), sum(len(o["failures"]) for o in outcomes),
-                       sum(len(o["errors"]) for o in outcomes), sum(o["unexpected_successes"] for o in outcomes),
-                       [tuple(s) for o in outcomes for s in o["skipped"]],
-                       sum(o["fixture_leaks"] for o in outcomes), problems,
-                       expected=bool(outcomes) or shard is None or name in empty)
+        code = verdict(
+            name,
+            full,
+            leg,
+            sum(o["ran"] for o in outcomes),
+            sum(len(o["failures"]) for o in outcomes),
+            sum(len(o["errors"]) for o in outcomes),
+            sum(o["unexpected_successes"] for o in outcomes),
+            [tuple(s) for o in outcomes for s in o["skipped"]],
+            sum(o["fixture_leaks"] for o in outcomes),
+            problems,
+            expected=bool(outcomes) or shard is None or name in empty,
+        )
         if code:
             failed.append(name)
     if write_to:
@@ -1171,8 +1286,11 @@ def run_parallel(full: bool, leg: str, jobs: int, shard: tuple[int, int] | None 
         else:  # a killed worker's seconds are not what its modules take
             print(f"ci-unittest: {leg} leg: no timings written (a worker did not finish)")
     slowest = sorted(seconds.items(), key=lambda kv: -kv[1])[:5]
-    print(f"ci-unittest: {leg} leg: {time.monotonic() - began:.1f}s; slowest: "
-          + ", ".join(f"{k} {v:.1f}s" for k, v in slowest), flush=True)
+    print(
+        f"ci-unittest: {leg} leg: {time.monotonic() - began:.1f}s; slowest: "
+        + ", ".join(f"{k} {v:.1f}s" for k, v in slowest),
+        flush=True,
+    )
     print(f"ci-unittest: {leg} leg: " + (f"FAIL ({', '.join(failed)})" if failed else "PASS"))
     return 1 if failed else 0
 
@@ -1193,8 +1311,10 @@ def run_serial(leg: str) -> int:
         code = child.wait()
         measured = coverage_base()
         if code == 0 and measured is not None and not coverage_data_left(measured, child.pid):
-            print(f"ci-unittest: {name}: NO COVERAGE DATA: the suite's process finished but left no data file "
-                  f"beside {measured}")
+            print(
+                f"ci-unittest: {name}: NO COVERAGE DATA: the suite's process finished but left no data file "
+                f"beside {measured}"
+            )
             code = 1
         if code != 0:
             failed.append(name)
@@ -1234,18 +1354,30 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="ci-unittest.py",
         usage="[REQUIRE_UPSTREAM=1] [REQUIRE_TELEMETRY=1] [REQUIRE_HISTORY=1] [REQUIRE_DATABASE=1] "
-              "python -B scripts/ci-unittest.py [--jobs N] [--shard I/N] [--module-timeout SECONDS] "
-              "[--timings FILE] [--write-timings FILE] [--list]",
-        description="Run the unit tests and fail on any skip the leg does not allow.")
-    parser.add_argument("--jobs", "-j", type=_positive, default=None, metavar="N",
-                        help="worker slots (default: the CPU count); 1 runs each suite whole in one process")
-    parser.add_argument("--shard", type=_shard, default=None, metavar="I/N",
-                        help="run only part I of N of the modules")
-    parser.add_argument("--module-timeout", type=_seconds, default=MODULE_TIMEOUT, metavar="SECONDS",
-                        help="kill a worker whose current module has run this long (default %(default)g)")
+        "python -B scripts/ci-unittest.py [--jobs N] [--shard I/N] [--module-timeout SECONDS] "
+        "[--timings FILE] [--write-timings FILE] [--list]",
+        description="Run the unit tests and fail on any skip the leg does not allow.",
+    )
+    parser.add_argument(
+        "--jobs",
+        "-j",
+        type=_positive,
+        default=None,
+        metavar="N",
+        help="worker slots (default: the CPU count); 1 runs each suite whole in one process",
+    )
+    parser.add_argument("--shard", type=_shard, default=None, metavar="I/N", help="run only part I of N of the modules")
+    parser.add_argument(
+        "--module-timeout",
+        type=_seconds,
+        default=MODULE_TIMEOUT,
+        metavar="SECONDS",
+        help="kill a worker whose current module has run this long (default %(default)g)",
+    )
     parser.add_argument("--timings", default=TIMINGS, metavar="FILE", help="the recorded seconds per module")
-    parser.add_argument("--write-timings", default=None, metavar="FILE",
-                        help="write this run's seconds per module into FILE")
+    parser.add_argument(
+        "--write-timings", default=None, metavar="FILE", help="write this run's seconds per module into FILE"
+    )
     parser.add_argument("--list", action="store_true", help="print the deal and exit")
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--suite", choices=sorted(SUITES), help=argparse.SUPPRESS)  # a --jobs 1 child
@@ -1271,8 +1403,7 @@ def main(argv: list[str] | None = None) -> int:
     jobs = args.jobs or cpu_count()
     if jobs == 1 and not (args.shard or args.write_timings or args.list):
         return run_serial(leg)
-    return run_parallel(full, leg, jobs, args.shard, args.module_timeout, args.timings, args.write_timings,
-                        args.list)
+    return run_parallel(full, leg, jobs, args.shard, args.module_timeout, args.timings, args.write_timings, args.list)
 
 
 if __name__ == "__main__":

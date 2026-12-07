@@ -42,9 +42,37 @@ Docker: `scripts/ci-smoke.sh`; so does the Docker Compose path test, `scripts/ci
 
 Before a commit, the quick check is `scripts/ci-local.sh --changed`: only the test modules your
 change touches (the tests that load a changed module or name a changed file; everything that
-differs from `origin/main`, or from another base with `--changed=<ref>`), then ruff and mypy. It
+differs from `origin/main`, or from another base with `--changed=<ref>`; a test module added or
+removed also runs the timings test, which wants its row in `scripts/ci-unittest-timings.json`), then
+ruff and mypy. It
 is not the full set: a test that reaches your change only through another module runs with
 `scripts/ci-local.sh` and in CI.
+
+### Fuzz targets
+
+`ext/tests/fuzz/fuzz_targets.py` holds the fuzz targets: each takes any bytes, feeds them to code that reads
+outside input (the Origin header check, the cleaning of Garmin text and JSON answers, the log redaction) and
+asserts what that code promises, not only that nothing crashed. Each target has a seed folder and a libFuzzer
+dictionary in `ext/tests/fixtures/fuzz/`. `ext/tests/test_fuzz_targets.py` runs every target on its seeds and
+on 300 fixed-seed random inputs in every test run, and checks that each target fails when the code it tests
+is broken. A defect a target finds gets a test there (an `expectedFailure` one until it is fixed).
+
+CI's `fuzz` job runs each target for 60 seconds under [atheris](https://github.com/google/atheris), a
+coverage-guided fuzzer built on libFuzzer. atheris has wheels for Linux x86_64 only (Python 3.12 or newer),
+so it is pinned by hash in a file of its own, `config/requirements-fuzz.txt`. On such a machine:
+
+```bash
+python3.12 -m venv /tmp/fuzz-venv
+/tmp/fuzz-venv/bin/pip install --require-hashes --no-deps -r config/requirements-fuzz.txt
+mkdir -p /tmp/fuzz-corpus   # new inputs go into the first folder, not into the repository
+/tmp/fuzz-venv/bin/python -B ext/tests/fuzz/fuzz_atheris.py log_redact /tmp/fuzz-corpus \
+  ext/tests/fixtures/fuzz/log_redact -dict=ext/tests/fixtures/fuzz/log_redact.dict -max_total_time=60
+```
+
+An input that fails a target is written as `crash-<sha1>` (CI keeps them as the artifact `fuzz-failures`).
+Fix the code, then keep the input so the unit test replays it: in the target's seed folder, or, when it
+holds hidden characters (`scripts/ci-checks.py text-scan` refuses them in a text file), as a bytes literal in
+`KNOWN` of `test_fuzz_targets.py`. Never put a real secret, key or Garmin value in a seed.
 
 ## Style
 
@@ -53,6 +81,7 @@ is not the full set: a test that reaches your change only through another module
   `python3 -B scripts/ci-checks.py complexity` (no file that `ruff.toml` lets over the size limits grows
   past its own recorded size, `ruff-ratchet.json`, and no function there past the repository's ceiling,
   `SIZE_CEILING` in that script). Shell scripts pass `shellcheck`.
+- Layout: `ruff format .` with the ruff `.github/ci-requirements.txt` pins; CI runs `ruff format --check`.
 - Types: `mypy` passes (strict, on the modules `mypy.ini` lists in `files`), and so does
   `python3 -B scripts/ci-checks.py mypy-loose` (`check_untyped_defs` on every other module of `ext/`,
   `evals/` and `lab/`, tests left out). A new module is checked by one of the two; add it to `mypy.ini`
@@ -63,3 +92,5 @@ is not the full set: a test that reaches your change only through another module
   ([SECURITY.md](SECURITY.md#how-plan-writes-behave)). A new write needs its own switch, default
   off. No secret, key or Garmin value may reach a log line, an error text or a trace.
 - Add a line under `## [Unreleased]` in [CHANGELOG.md](CHANGELOG.md) for anything a user notices.
+- Version numbers follow one written rule, [Versions](docs/updates.md#versions) (a new read-only tool, an
+  optional argument, an answer field or a new rules version is a patch); don't restate it elsewhere.

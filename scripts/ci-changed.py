@@ -20,11 +20,14 @@ A quick check before a commit, not CI: the whole set runs with scripts/ci-local.
 - any other changed file is every test that names it (its file name; the tests read the scripts, the
   compose files, the Dockerfile, the workflows and the docs by path), else, for a file in a folder
   of a folder (ext/tests/fixtures/...; not ext/tests itself), every test that names that folder;
-- a file no test loads or names selects nothing and is listed as such.
+- a file no test loads or names selects nothing and is listed as such;
+- a test module added or removed also selects scripts/tests/test_ci_unittest_parallel.py: its Timings
+  tests fail until scripts/ci-unittest-timings.json has a row for every module and none for a gone one.
 
 Standard library only; Python 3.10 or newer. Exit status 0, also when nothing is selected; 2 when git
 cannot name the change.
 """
+
 from __future__ import annotations
 
 import ast
@@ -38,21 +41,32 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # modules in ext/ are tested from ext/tests/.
 TESTS = ("ext/tests", "scripts/tests")
 MODULES = ("ext", *TESTS)
+# The Timings tests: every test module of the two suites has its row in scripts/ci-unittest-timings.json.
+TIMINGS_TEST = "scripts/tests/test_ci_unittest_parallel.py"
 
 
 def git(*args: str) -> str:
     return subprocess.run(["git", "-C", ROOT, *args], capture_output=True, text=True, check=True).stdout
 
 
-def changed_files(base: str | None) -> tuple[str, list[str]]:
-    """(the merge base's short name, the changed paths): commits since it, the working tree, new files."""
+def changed_files(base: str | None) -> tuple[str, list[str], set[str]]:
+    """(the merge base's short name, the changed paths, the added ones): commits since it, the working tree,
+    new files."""
     if base is None:
-        base = "origin/main" if subprocess.run(["git", "-C", ROOT, "rev-parse", "-q", "--verify", "origin/main"],
-                                               capture_output=True, check=False).returncode == 0 else "main"
+        base = (
+            "origin/main"
+            if subprocess.run(
+                ["git", "-C", ROOT, "rev-parse", "-q", "--verify", "origin/main"], capture_output=True, check=False
+            ).returncode
+            == 0
+            else "main"
+        )
     point = git("merge-base", base, "HEAD").strip()
-    names = git("diff", "--name-only", "-z", point).split("\0") + \
-        git("ls-files", "-z", "--others", "--exclude-standard").split("\0")
-    return f"{base} ({point[:10]})", sorted({n for n in names if n})
+    new = git("ls-files", "-z", "--others", "--exclude-standard").split("\0")
+    # --no-renames: a renamed file is its old path (gone) and its new one (added), not the new one alone.
+    names = git("diff", "--name-only", "--no-renames", "-z", point).split("\0") + new
+    added = git("diff", "--name-only", "--no-renames", "-z", "--diff-filter=A", point).split("\0") + new
+    return f"{base} ({point[:10]})", sorted({n for n in names if n}), {n for n in added if n}
 
 
 def named(word: str, text: str) -> bool:
@@ -73,17 +87,23 @@ def loads(text: str, names: set[str]) -> set[str]:
             found.update(alias.name.split(".")[0] for alias in node.names)
         elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
             found.add(node.module.split(".")[0])
-        elif isinstance(node, ast.Call) and node.args and \
-                getattr(node.func, "attr", getattr(node.func, "id", "")) in ("import_module", "__import__"):
+        elif (
+            isinstance(node, ast.Call)
+            and node.args
+            and getattr(node.func, "attr", getattr(node.func, "id", "")) in ("import_module", "__import__")
+        ):
             first = node.args[0]
             if isinstance(first, ast.Constant) and isinstance(first.value, str):
                 found.add(first.value.split(".")[0])
     return found & names
 
 
-def select(changed: list[str], sources: dict[str, str]) -> tuple[list[str], list[str]]:
-    """(the test modules to run, a note per changed file). SOURCES: {path: text} of every .py file of the
-    module folders (ext/, ext/tests/ and scripts/tests/)."""
+def select(
+    changed: list[str], sources: dict[str, str], added: set[str] | frozenset[str] = frozenset()
+) -> tuple[list[str], list[str]]:
+    """(the test modules to run, a note per changed file, then one for a test module added or removed).
+    SOURCES: {path: text} of every .py file of the module folders (ext/, ext/tests/ and scripts/tests/);
+    ADDED: the changed paths that are new."""
     tests = sorted(p for p in sources if os.path.basename(p).startswith("test") and os.path.dirname(p) in TESTS)
     # A deleted module of a module folder is still a module: the tests that load or name it now fail.
     gone = {p for p in changed if p.endswith(".py") and os.path.dirname(p) in MODULES and p not in sources}
@@ -95,8 +115,14 @@ def select(changed: list[str], sources: dict[str, str]) -> tuple[list[str], list
         module = path in sources or path in gone
         if module:
             name = os.path.basename(path)[:-3]
-            hit = {t for t in tests if name in direct[t] or named(f"test_{name}", os.path.basename(t)[:-3])
-                   or os.path.basename(t).startswith(f"test_{name}_") or named(f"{name}.py", sources[t])}
+            hit = {
+                t
+                for t in tests
+                if name in direct[t]
+                or named(f"test_{name}", os.path.basename(t)[:-3])
+                or os.path.basename(t).startswith(f"test_{name}_")
+                or named(f"{name}.py", sources[t])
+            }
         else:
             base, folder = os.path.basename(path), os.path.basename(os.path.dirname(path))
             hit = {t for t in tests if base in sources[t]}
@@ -104,8 +130,23 @@ def select(changed: list[str], sources: dict[str, str]) -> tuple[list[str], list
             if not hit and os.path.dirname(os.path.dirname(path)) and os.path.dirname(path) not in MODULES:
                 hit = {t for t in tests if named(folder, sources[t])}
         chosen |= hit
-        notes.append(f"{path}: {len(hit)} test module(s)" if hit else
-                     f"{path}: no test loads or names it" if module else f"{path}: no test names it")
+        notes.append(
+            f"{path}: {len(hit)} test module(s)"
+            if hit
+            else f"{path}: no test loads or names it"
+            if module
+            else f"{path}: no test names it"
+        )
+    # A test module added or removed: its row in the timings file must come or go with it.
+    if any(
+        os.path.dirname(p) in TESTS
+        and os.path.basename(p).startswith("test")
+        and p.endswith(".py")
+        and (p in added or p not in sources)
+        for p in changed
+    ):
+        chosen.add(TIMINGS_TEST)
+        notes.append(f"a test module was added or removed: {TIMINGS_TEST} (its rows in the timings file)")
     return sorted(chosen), notes
 
 
@@ -124,12 +165,12 @@ def main(argv: list[str]) -> int:
         print(__doc__.split("\n\n")[1], file=sys.stderr)
         return 2
     try:
-        base, changed = changed_files(argv[0] if argv else None)
+        base, changed, added = changed_files(argv[0] if argv else None)
     except (subprocess.CalledProcessError, OSError) as e:
         detail = (getattr(e, "stderr", "") or str(e)).strip().splitlines()[-1:]
         print(f"ci-changed: git cannot name the change: {' '.join(detail)}", file=sys.stderr)
         return 2
-    chosen, notes = select(changed, read_sources())
+    chosen, notes = select(changed, read_sources(), added)
     print(f"ci-changed: {len(changed)} changed file(s) since {base}; {len(chosen)} test module(s)", file=sys.stderr)
     for note in notes:
         print(f"  {note}", file=sys.stderr)

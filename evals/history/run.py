@@ -112,52 +112,82 @@ def make_index(athlete: A.Athlete, backend: str, embeddings: Any, dsn: Optional[
 
             embeddings = history_embed.hash_embeddings()  # fills the table only; the vector channel stays off
         hr.ensure_doc_table(dsn)  # type: ignore[arg-type]  # the postgres backend comes with a dsn
-        index = hr.PgDocIndex(dsn, embeddings,  # type: ignore[arg-type]
-                              athlete.account_fp, embed_model="eval")
+        index = hr.PgDocIndex(
+            dsn,  # type: ignore[arg-type]
+            embeddings,
+            athlete.account_fp,
+            embed_model="eval",
+        )
     index.add(docs)
     return index
 
 
-def run_config(cfg: Config, athlete: A.Athlete, index: Any, queries: Sequence[Dict[str, Any]],
-               cross_encoder: Any = None) -> Dict[str, Any]:
+def run_config(
+    cfg: Config, athlete: A.Athlete, index: Any, queries: Sequence[Dict[str, Any]], cross_encoder: Any = None
+) -> Dict[str, Any]:
     import history_tools as ht
 
-    svc = ht.HistoryService(athlete.store, lambda fp: index, today=lambda: athlete.today,
-                            cross_encoder=cross_encoder, similar_channels=cfg.similar, search_channels=cfg.search,
-                            rerank=cfg.rerank)
+    svc = ht.HistoryService(
+        athlete.store,
+        lambda fp: index,
+        today=lambda: athlete.today,
+        cross_encoder=cross_encoder,
+        similar_channels=cfg.similar,
+        search_channels=cfg.search,
+        rerank=cfg.rerank,
+    )
     rows = []
     for q in queries:
         if q["tool"] == "similar":
             text = svc.find_similar_weeks(reference_day(athlete, q["reference"]), q.get("focus", "overall"), K)
         else:
-            text = svc.search_history(q.get("query", ""), q.get("kind", "week"), q.get("flags", ""), "", "",
-                                      q.get("order", "relevance"), K)
+            text = svc.search_history(
+                q.get("query", ""), q.get("kind", "week"), q.get("flags", ""), "", "", q.get("order", "relevance"), K
+            )
         try:
             ranked = [r["start"] for r in json.loads(text)["results"]]
         except (ValueError, KeyError):
             ranked = []  # a "No data" answer
         rel = relevant_of(athlete, q)
-        rows.append({"id": q["id"], "info": bool(q.get("info")), "ranked": ranked,
-                     "recall@5": M.recall_at(ranked, rel, K), "mrr": M.reciprocal_rank(ranked, rel),
-                     "ndcg@5": M.ndcg_at(ranked, rel, K)})
+        rows.append(
+            {
+                "id": q["id"],
+                "info": bool(q.get("info")),
+                "ranked": ranked,
+                "recall@5": M.recall_at(ranked, rel, K),
+                "mrr": M.reciprocal_rank(ranked, rel),
+                "ndcg@5": M.ndcg_at(ranked, rel, K),
+            }
+        )
     scored = [r for r in rows if not r["info"]]
 
     def agg(prefix: str) -> Dict[str, float]:
         part = [r for r in scored if r["id"].startswith(prefix)]
         return {m: round(M.mean([r[m] for r in part]), 3) for m in ("recall@5", "mrr", "ndcg@5")}
 
-    return {"config": cfg.name, "all": agg(""), "similar": agg("S"), "words": agg("T"), "flags": agg("F"),
-            "days": agg("D"), "queries": rows}
+    return {
+        "config": cfg.name,
+        "all": agg(""),
+        "similar": agg("S"),
+        "words": agg("T"),
+        "flags": agg("F"),
+        "days": agg("D"),
+        "queries": rows,
+    }
 
 
 def table(results: Sequence[Dict[str, Any]]) -> str:
-    lines = ["| configuration | recall@5 | MRR | nDCG@5 | similar R@5 | words R@5 | flags R@5 | days R@5 |",
-             "|---|---|---|---|---|---|---|---|"]
+    lines = [
+        "| configuration | recall@5 | MRR | nDCG@5 | similar R@5 | words R@5 | flags R@5 | days R@5 |",
+        "|---|---|---|---|---|---|---|---|",
+    ]
     for r in results:
         a = r["all"]
-        lines.append(f"| {r['config']} | {a['recall@5']:.2f} | {a['mrr']:.2f} | {a['ndcg@5']:.2f} | "
-                     f"{r['similar']['recall@5']:.2f} | {r['words']['recall@5']:.2f} | "
-                     f"{r['flags']['recall@5']:.2f} | {r['days']['recall@5']:.2f} |")
+        lines.append(
+            f"| {r['config']} | {a['recall@5']:.2f} | {a['mrr']:.2f} | {a['ndcg@5']:.2f} | "
+            f"{r['similar']['recall@5']:.2f} | {r['words']['recall@5']:.2f} | "
+            f"{r['flags']['recall@5']:.2f} | {r['days']['recall@5']:.2f} |"
+        )
     return "\n".join(lines)
 
 
@@ -175,8 +205,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         import history_embed
         import history_retrieval as hr
     except ImportError as exc:
-        print(f"evals.history: needs the history packages (config/requirements-history.txt): {exc.name}",
-              file=sys.stderr)
+        print(
+            f"evals.history: needs the history packages (config/requirements-history.txt): {exc.name}", file=sys.stderr
+        )
         return 2
     hr.langsmith_off()
     dsn = os.environ.get("COACH_TEST_DATABASE_URL") if args.backend == "postgres" else None
@@ -191,8 +222,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             embeddings.load()
             cross = history_embed.cross_encoder(root)
         except history_embed.ModelUnavailable as exc:
-            print(f"evals.history: the embedding model is unavailable ({exc.group}); vector configurations "
-                  "skipped", file=sys.stderr)
+            print(
+                f"evals.history: the embedding model is unavailable ({exc.group}); vector configurations skipped",
+                file=sys.stderr,
+            )
             embeddings = None
     elif args.embeddings == "hash":
         embeddings = history_embed.hash_embeddings()
@@ -224,9 +257,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             res = run_config(cfg, athlete, index, queries, rr)
         results.append(res)
     print(table(results))
-    print(f"\n{len([q for q in queries if not q.get('info')])} scored queries (+ "
-          f"{len([q for q in queries if q.get('info')])} informational), k={K}, backend={args.backend}, "
-          f"embeddings={args.embeddings if embeddings is not None else 'none'}")
+    print(
+        f"\n{len([q for q in queries if not q.get('info')])} scored queries (+ "
+        f"{len([q for q in queries if q.get('info')])} informational), k={K}, backend={args.backend}, "
+        f"embeddings={args.embeddings if embeddings is not None else 'none'}"
+    )
     if args.json:
         with open(args.json, "w", encoding="utf-8") as f:
             json.dump(results, f, indent=1)
@@ -240,8 +275,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 def gate(results: Sequence[Dict[str, Any]]) -> int:
     """0 when every gated configuration that ran is at or over its floors (and at least one ran)."""
     ran = [r for r in results if r["config"] in GATES]
-    low = [f"{r['config']} {m} {r['all'][m]:.2f} < {floor:.2f}" for r in ran
-           for m, floor in GATES[r["config"]].items() if r["all"][m] < floor]
+    low = [
+        f"{r['config']} {m} {r['all'][m]:.2f} < {floor:.2f}"
+        for r in ran
+        for m, floor in GATES[r["config"]].items()
+        if r["all"][m] < floor
+    ]
     if not ran:
         low = ["no gated configuration ran"]
     names = ", ".join(r["config"] for r in ran) or "none"

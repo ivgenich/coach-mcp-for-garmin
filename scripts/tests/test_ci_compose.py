@@ -124,14 +124,20 @@ class Script(unittest.TestCase):
 
     def test_no_secret_is_printed(self):
         allowed = (
-            re.compile(r'^\s*(OWNER_SECRET|MCP_BEARER_TOKEN|GARMIN_PERSONAL_API_KEY)=("fk!)?\$\(openssl rand -hex \d+\)"?$'),
+            re.compile(
+                r'^\s*(OWNER_SECRET|MCP_BEARER_TOKEN|GARMIN_PERSONAL_API_KEY)=("fk!)?\$\(openssl rand -hex \d+\)"?$'
+            ),
             re.compile(r'^\s*echo "::add-mask::\$(OWNER_SECRET|MCP_BEARER_TOKEN|GARMIN_PERSONAL_API_KEY)"$'),
             re.compile(r'^\s*printf .*"\$OWNER_SECRET" "\$MCP_BEARER_TOKEN"$'),
             re.compile(r"""^\s*if \[ "\$1" = key \]; then printf .* "\$GARMIN_PERSONAL_API_KEY"; fi$"""),
-            re.compile(r'^\s*log_hits\(\) \{ grep -cF -e "\$OWNER_SECRET" -e "\$MCP_BEARER_TOKEN" '
-                       r'-e "\$GARMIN_PERSONAL_API_KEY" "\$1" \|\| true; \}$'),
-            re.compile(r'^\s*grep -cF -e "\$OWNER_SECRET" -e "\$MCP_BEARER_TOKEN" -e "\$POSTGRES_PASSWORD" '
-                       r'-e "\$HISTORY_TOKEN_KEY" "\$1" \|\| true$'),
+            re.compile(
+                r'^\s*log_hits\(\) \{ grep -cF -e "\$OWNER_SECRET" -e "\$MCP_BEARER_TOKEN" '
+                r'-e "\$GARMIN_PERSONAL_API_KEY" "\$1" \|\| true; \}$'
+            ),
+            re.compile(
+                r'^\s*grep -cF -e "\$OWNER_SECRET" -e "\$MCP_BEARER_TOKEN" -e "\$POSTGRES_PASSWORD" '
+                r'-e "\$HISTORY_TOKEN_KEY" "\$1" \|\| true$'
+            ),
         )
         for line in code_lines(self.text):
             if not any("$" + name in line or "${" + name in line for name in SECRETS):
@@ -147,7 +153,7 @@ class Script(unittest.TestCase):
         # A .localhost name: it resolves to this machine, and no public CA signs it.
         self.assertRegex(self.text, r"(?m)^DOMAIN_HOST=[a-z0-9.-]+\.localhost$")
         # The test Caddyfile is the real one plus local_certs, read from config/edge.Caddyfile.
-        self.assertIn("config/edge.Caddyfile >\"$WORK/edge.Caddyfile\"", self.text)
+        self.assertIn('config/edge.Caddyfile >"$WORK/edge.Caddyfile"', self.text)
         self.assertIn('print "\\tlocal_certs"', self.text)
         # Every HTTPS request checks the certificate against Caddy's local root: no -k / --insecure.
         self.assertIn('--resolve "$DOMAIN_HOST:$PORT:127.0.0.1" --cacert "$WORK/root.crt"', self.text)
@@ -161,7 +167,7 @@ class Script(unittest.TestCase):
     def test_leg_4_checks_the_edge_log_with_the_app_down(self):
         # config/edge.Caddyfile's error route: with app stopped, the edge's 502 carries no banner and its
         # log holds neither the planted query string nor the planted header.
-        step = self.text[self.text.index("dd stop --timeout 10 app"):self.text.index("check domain/edge-app-down")]
+        step = self.text[self.text.index("dd stop --timeout 10 app") : self.text.index("check domain/edge-app-down")]
         self.assertIn('"$HTTPS_BASE/consent?req=$planted-query"', step)
         self.assertIn('-H "X-Api-Key: $planted-header"', step)
         self.assertIn('dd logs --no-color --no-log-prefix edge >"$WORK/edge-down.log"', step)
@@ -171,8 +177,9 @@ class Script(unittest.TestCase):
 
     def test_the_test_caddyfile_only_adds_lines(self):
         expr = re.search(r"awk '(.*?)' config/edge\.Caddyfile", self.text, re.S).group(1)
-        out = subprocess.run(["awk", expr, os.path.join(ROOT, "config", "edge.Caddyfile")], capture_output=True,
-                             text=True, check=True).stdout.splitlines()
+        out = subprocess.run(
+            ["awk", expr, os.path.join(ROOT, "config", "edge.Caddyfile")], capture_output=True, text=True, check=True
+        ).stdout.splitlines()
         real = read(os.path.join(ROOT, "config", "edge.Caddyfile")).splitlines()
         added = list(out)
         for line in real:
@@ -195,8 +202,9 @@ class DomainOverride(unittest.TestCase):
         self.assertNotIn("ports:", "\n".join(self.services["app"]))
         edge = "\n".join(self.services["edge"])
         self.assertIn("ports: !override", edge)  # compose.caddy.yaml's 80 and 443 on every address are dropped
-        self.assertEqual(re.findall(r"^\s+- (.+:443)$", edge, re.M),
-                         ["127.0.0.1:${CI_EDGE_PORT:?set by scripts/ci-compose.sh}:443"])
+        self.assertEqual(
+            re.findall(r"^\s+- (.+:443)$", edge, re.M), ["127.0.0.1:${CI_EDGE_PORT:?set by scripts/ci-compose.sh}:443"]
+        )
 
     def test_leg_4_runs_the_edge_with_the_real_capabilities(self):
         # The override leaves compose.caddy.yaml's cap_drop and cap_add alone, and leg 4 checks them as Docker
@@ -206,8 +214,9 @@ class DomainOverride(unittest.TestCase):
         caddy = [line.strip() for line in code_lines(read(os.path.join(ROOT, "compose.caddy.yaml")))]
         self.assertIn("cap_drop: [ALL]", caddy)
         self.assertIn("cap_add: [NET_BIND_SERVICE]", caddy)
-        self.assertIn("""check domain/edge-caps "$(yes_if test "$got" = '["ALL"]|["NET_BIND_SERVICE"]')\"""",
-                      read(SCRIPT))
+        self.assertIn(
+            """check domain/edge-caps "$(yes_if test "$got" = '["ALL"]|["NET_BIND_SERVICE"]')\"""", read(SCRIPT)
+        )
 
     def test_the_app_is_cut_off_and_reads_the_tests_settings(self):
         app = "\n".join(self.services["app"])
@@ -235,10 +244,12 @@ class DomainOverride(unittest.TestCase):
         # redirect carries no banner.
         text = read(SCRIPT)
         self.assertLess(text.index('chmod 600 "$WORK/edge.Caddyfile"'), text.index("dd up -d --no-build"))
-        for line in ("""want='exited 0|["ALL"]|["DAC_OVERRIDE"]|none|true|["no-new-privileges:true"]'""",
-                     'check domain/edge-config-copy "$(yes_if test "$src|$copy" = "600|444 0")"',
-                     'want="volume:${CP}_edge-certs:/data:true volume:${CP}_edge-config:/etc/caddy-edge:false"',
-                     'want="308|https://$DOMAIN_HOST/ci-port80?x=1|0"'):
+        for line in (
+            """want='exited 0|["ALL"]|["DAC_OVERRIDE"]|none|true|["no-new-privileges:true"]'""",
+            'check domain/edge-config-copy "$(yes_if test "$src|$copy" = "600|444 0")"',
+            'want="volume:${CP}_edge-certs:/data:true volume:${CP}_edge-config:/etc/caddy-edge:false"',
+            'want="308|https://$DOMAIN_HOST/ci-port80?x=1|0"',
+        ):
             self.assertIn(line, text)
 
 
@@ -268,9 +279,20 @@ class HistoryLeg(unittest.TestCase):
         self.assertIn("dh down --volumes --rmi local", cleanup)
 
     def test_the_leg_checks_what_the_task_needs(self):
-        for name in ("history/build", "history/readyz", "history/signin", "history/db-network", "history/worker",
-                     "history/scheduler-start", "history/scheduler-forced", "history/keeps-data",
-                     "history/log-secrets", "history/caddy-env", "history/service-env", "history/down"):
+        for name in (
+            "history/build",
+            "history/readyz",
+            "history/signin",
+            "history/db-network",
+            "history/worker",
+            "history/scheduler-start",
+            "history/scheduler-forced",
+            "history/keeps-data",
+            "history/log-secrets",
+            "history/caddy-env",
+            "history/service-env",
+            "history/down",
+        ):
             with self.subTest(check=name):
                 self.assertIn(name, self.text)
         self.assertIn("history/$s-no-port", self.text)
@@ -308,18 +330,20 @@ class UpgradeLeg(unittest.TestCase):
 
     def setUp(self):
         self.script = read(SCRIPT)
-        self.leg = self.script[self.script.index("# --- 7. upgrade"):]
+        self.leg = self.script[self.script.index("# --- 7. upgrade") :]
 
     def test_the_old_release_runs_its_own_files_and_its_published_image(self):
         self.assertIn('git archive "v$PREV" compose.yaml', self.leg)
         self.assertIn('-f "$WORK/prev/compose.yaml" -f "$WORK/prev/$OVERRIDE" "$@"; }', self.leg)
-        self.assertNotIn("build", self.leg[self.leg.index("du_old()"):self.leg.index("uid_app()")])
+        self.assertNotIn("build", self.leg[self.leg.index("du_old()") : self.leg.index("uid_app()")])
         self.assertIn('[ "$got" = "$prev_image" ] || ok=no', self.leg)
 
     def test_this_checkout_takes_the_same_project_over(self):
-        self.assertIn('du_new() { docker compose -p "$CPU" --project-directory "$ROOT" --env-file '
-                      '"$WORK/compose-vars.env" \\\n\t-f compose.yaml -f "$OVERRIDE" -f compose.build.yaml "$@"; }',
-                      self.script)
+        self.assertIn(
+            'du_new() { docker compose -p "$CPU" --project-directory "$ROOT" --env-file '
+            '"$WORK/compose-vars.env" \\\n\t-f compose.yaml -f "$OVERRIDE" -f compose.build.yaml "$@"; }',
+            self.script,
+        )
         self.assertIn('du_old() { docker compose -p "$CPU" --project-directory "$WORK/prev"', self.leg)
         self.assertEqual(self.script.count('-p "$CPU"'), 2)  # old and new: one project, one volume
         self.assertIn("du_new down --volumes --rmi local --remove-orphans --timeout 5", self.script)  # cleanup()
@@ -331,7 +355,9 @@ class UpgradeLeg(unittest.TestCase):
     def test_a_release_without_a_published_image_is_skipped_aloud_and_ci_requires_a_tag(self):
         self.assertIn('upgrade_skip="v$PREV published no image (it built from its checkout)"', self.leg)
         self.assertIn('echo "SKIP  upgrade: $upgrade_skip"', self.leg)
-        self.assertIn('[ "${COMPOSE_TEST_UPGRADE:-}" != require ] || check upgrade/previous no "$upgrade_skip"', self.leg)
+        self.assertIn(
+            '[ "${COMPOSE_TEST_UPGRADE:-}" != require ] || check upgrade/previous no "$upgrade_skip"', self.leg
+        )
         job = "\n".join(blocks(section(read(WORKFLOW), "jobs"), 2)["compose"])
         self.assertIn("COMPOSE_TEST_UPGRADE: require", job)
 
@@ -376,13 +402,12 @@ class TestLegTimeLimits(unittest.TestCase):
         self.jobs = blocks(section(self.text, "jobs"), 2)
 
     def limit(self, leg):
-        (limit,) = [int(m.group(1)) for m in map(re.compile(r"^\s*timeout-minutes: (\d+)$").match, self.jobs[leg])
-                    if m]
+        (limit,) = [int(m.group(1)) for m in map(re.compile(r"^\s*timeout-minutes: (\d+)$").match, self.jobs[leg]) if m]
         return limit
 
     def comment(self, leg):
         start = self.text.index(f"\n  {leg}:\n")
-        return self.text[start:self.text.index("timeout-minutes:", start)]
+        return self.text[start : self.text.index("timeout-minutes:", start)]
 
     def module_timeout(self, leg):
         """The seconds after which the leg's run kills a hanging module: its --module-timeout, or the

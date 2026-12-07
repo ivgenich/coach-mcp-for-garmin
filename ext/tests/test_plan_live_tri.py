@@ -20,13 +20,19 @@ BIKE_H = [4, 4.5, 4, 5, 4, 4.5, 4, 4.5]
 
 
 def _tri(preset, race, snap, **kw):
-    return pe.plan_answer(pe.build_plan(pe.PlanInputs(race_date=race, sport="tri", race_distance=preset,
-                                                      tri_preset=preset, **kw), snap, what_if_runs=False))
+    return pe.plan_answer(
+        pe.build_plan(
+            pe.PlanInputs(race_date=race, sport="tri", race_distance=preset, tri_preset=preset, **kw),
+            snap,
+            what_if_runs=False,
+        )
+    )
 
 
 def _sessions(plan, sport, roles):
-    return [s for w in plan["weeks"] for s in w["sessions"] if (s.get("sport") or "run") == sport
-            and s["role"] in roles]
+    return [
+        s for w in plan["weeks"] for s in w["sessions"] if (s.get("sport") or "run") == sport and s["role"] in roles
+    ]
 
 
 class SwimThresholdAtTheHeldStart(unittest.TestCase):
@@ -52,10 +58,11 @@ class SwimThresholdAtTheHeldStart(unittest.TestCase):
         self.assertIsNotNone(steps)
         rep = next(st for st in steps if st.kind == "repeat")
         self.assertEqual((rep.times, rep.children[0].value), (7, 100.0))
-        self.assertIsNone(plan_swim.quality_steps("threshold", 2400.0, 590.0, setup, pe.RULES))   # under 6 x 100
-        full = next(st for st in plan_swim.quality_steps("threshold", 3000.0, 1200.0, setup, pe.RULES)
-                    if st.kind == "repeat")
-        self.assertEqual(full.times, 12)   # a cap that holds 8 or more keeps the most reps it holds
+        self.assertIsNone(plan_swim.quality_steps("threshold", 2400.0, 590.0, setup, pe.RULES))  # under 6 x 100
+        full = next(
+            st for st in plan_swim.quality_steps("threshold", 3000.0, 1200.0, setup, pe.RULES) if st.kind == "repeat"
+        )
+        self.assertEqual(full.times, 12)  # a cap that holds 8 or more keeps the most reps it holds
 
 
 class ShortTriathlonLongRideLeavesRoom(unittest.TestCase):
@@ -63,8 +70,9 @@ class ShortTriathlonLongRideLeavesRoom(unittest.TestCase):
     longest recent ride) took most of the sprint's and olympic's ride time, so the plan rode that one ride
     every normal week and no quality ride at all (quality_too_small every week)."""
 
-    SNAP = dataclasses.replace(pm.sample_snapshot(TODAY, RUN_KM, [4.0] * 8, [3600] * 8),
-                               longest_ride_8w_s=pe.Seconds(3.5 * 3600))
+    SNAP = dataclasses.replace(
+        pm.sample_snapshot(TODAY, RUN_KM, [4.0] * 8, [3600] * 8), longest_ride_8w_s=pe.Seconds(3.5 * 3600)
+    )
 
     def test_sprint_and_olympic_ride_quality_beside_a_long_ride_the_leg_needs(self):
         for preset, race in (("sprint", D(2028, 3, 12)), ("olympic", D(2028, 5, 14))):
@@ -84,8 +92,11 @@ class ShortTriathlonLongRideLeavesRoom(unittest.TestCase):
         # weekly ride time ramps up (B4), so the long ride builds to the longest recent ride and keeps it
         plan = _tri("70.3", D(2028, 6, 4), self.SNAP)
         self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
-        longs = [w["sports"]["bike"]["long"] for w in plan["weeks"] if w["kind"] == "normal"
-                 and (w.get("sports") or {}).get("bike") and w["sports"]["bike"]["long"]]
+        longs = [
+            w["sports"]["bike"]["long"]
+            for w in plan["weeks"]
+            if w["kind"] == "normal" and (w.get("sports") or {}).get("bike") and w["sports"]["bike"]["long"]
+        ]
         self.assertEqual(longs[1:], sorted(longs[1:]), longs)
         self.assertEqual(longs[-2:], [210, 210], longs)
         cut = next(x for x in plan["warnings"] if x["id"] == "long_ride_shortened")
@@ -99,8 +110,15 @@ class GivenQualityIsSaid(unittest.TestCase):
 
     def _plan(self, swim_m, bike_h, swim_quality, bike_quality):
         snap = pm.sample_snapshot(TODAY, RUN_KM, [bike_h] * 8, [swim_m] * 8, swim_pace_s=200.0)
-        inputs = pt.plan_inputs(TODAY, "2028-03-12", sport="tri", tri_preset="sprint", swim_quality=swim_quality,
-                                bike_quality=bike_quality, swim_days="tue,wed,thu,sat,sun")
+        inputs = pt.plan_inputs(
+            TODAY,
+            "2028-03-12",
+            sport="tri",
+            tri_preset="sprint",
+            swim_quality=swim_quality,
+            bike_quality=bike_quality,
+            swim_days="tue,wed,thu,sat,sun",
+        )
         return inputs, pe.plan_answer(pe.build_plan(inputs, snap, what_if_runs=False))
 
     def test_bike_quality_given_is_recorded(self):
@@ -124,8 +142,9 @@ class GivenQualityIsSaid(unittest.TestCase):
 
     def test_a_count_kept_says_nothing(self):
         _inputs, plan = self._plan(4420, 4.0, "1", 1)
-        self.assertFalse([x for x in plan["warnings"] if x["id"] == "quality_not_kept"
-                          and x["detail"].startswith("bike_quality")])
+        self.assertFalse(
+            [x for x in plan["warnings"] if x["id"] == "quality_not_kept" and x["detail"].startswith("bike_quality")]
+        )
 
 
 class TriathlonBuildsUp(unittest.TestCase):
@@ -133,12 +152,16 @@ class TriathlonBuildsUp(unittest.TestCase):
     10% a week) and then held identical base, build and peak weeks for months, the same threshold run every week,
     and a full's longest swim far short of its 3.8 km leg with no word."""
 
-    SNAP = pm.sample_snapshot(TODAY, [30, 32, 29, 31, 30, 32, 31, 30], [3.0, 3.5, 3.0, 3.2, 3.0, 3.4, 3.1, 3.2],
-                              [4000] * 8, swim_pace_s=120.0)
+    SNAP = pm.sample_snapshot(
+        TODAY, [30, 32, 29, 31, 30, 32, 31, 30], [3.0, 3.5, 3.0, 3.2, 3.0, 3.4, 3.1, 3.2], [4000] * 8, swim_pace_s=120.0
+    )
 
     def _targets(self, plan, sport):
-        return [(w["phase"], w["target_km"] if sport == "run" else w["sports"][sport]["target"])
-                for w in plan["weeks"] if w["kind"] == "normal"]
+        return [
+            (w["phase"], w["target_km"] if sport == "run" else w["sports"][sport]["target"])
+            for w in plan["weeks"]
+            if w["kind"] == "normal"
+        ]
 
     def test_each_sport_ramps_from_the_start_to_the_peak(self):
         plan = _tri("70.3", D(2028, 6, 4), self.SNAP)
@@ -158,18 +181,27 @@ class TriathlonBuildsUp(unittest.TestCase):
 
     def test_one_quality_run_a_week_rotates_its_kinds(self):
         plan = _tri("70.3", D(2028, 6, 4), self.SNAP)
-        kinds = [s["role"] for w in plan["weeks"] if w["kind"] == "normal" and w["phase"] in ("build", "peak")
-                 for s in w["sessions"] if (s.get("sport") or "run") == "run" and s["role"] in pe.QUALITY_ROLES]
+        kinds = [
+            s["role"]
+            for w in plan["weeks"]
+            if w["kind"] == "normal" and w["phase"] in ("build", "peak")
+            for s in w["sessions"]
+            if (s.get("sport") or "run") == "run" and s["role"] in pe.QUALITY_ROLES
+        ]
         self.assertEqual({"threshold", "intervals"}, set(kinds), kinds)
 
     def test_a_full_with_a_short_longest_swim_says_so(self):
         plan = _tri("full", D(2028, 7, 2), self.SNAP)
         self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
         said = [x["detail"] for x in plan["warnings"] if x["id"] == "long_short_of_race"]
-        self.assertTrue(any(d.startswith("the plan's longest swim session") and "(3800 m)" in d for d in said),
-                        said)
-        self.assertFalse([x for x in _tri("70.3", D(2028, 6, 4), self.SNAP)["warnings"]
-                          if x["id"] == "long_short_of_race" and "swim" in x["detail"]])
+        self.assertTrue(any(d.startswith("the plan's longest swim session") and "(3800 m)" in d for d in said), said)
+        self.assertFalse(
+            [
+                x
+                for x in _tri("70.3", D(2028, 6, 4), self.SNAP)["warnings"]
+                if x["id"] == "long_short_of_race" and "swim" in x["detail"]
+            ]
+        )
 
     def test_a_preset_under_the_recent_weeks_says_why_it_holds(self):
         big = pm.sample_snapshot(TODAY, [50] * 8, [6.0] * 8, [5000] * 8, swim_pace_s=120.0)
@@ -177,8 +209,13 @@ class TriathlonBuildsUp(unittest.TestCase):
         capped = [x["detail"] for x in plan["warnings"] if x["id"] == "peak_capped"]
         self.assertTrue(capped)
         self.assertTrue(all("a peak week no bigger than your recent weeks" in d for d in capped), capped)
-        self.assertFalse([x for x in _tri("70.3", D(2028, 6, 4), self.SNAP)["warnings"]
-                          if x["id"] == "peak_capped" and "no bigger than your recent weeks" in x["detail"]])
+        self.assertFalse(
+            [
+                x
+                for x in _tri("70.3", D(2028, 6, 4), self.SNAP)["warnings"]
+                if x["id"] == "peak_capped" and "no bigger than your recent weeks" in x["detail"]
+            ]
+        )
 
 
 if __name__ == "__main__":

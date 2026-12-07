@@ -146,8 +146,10 @@ else:
 
 ZONES = ("Europe/London", "Europe/Paris", "America/New_York", "Asia/Tokyo", "UTC")
 HOST = "coach.example.com"
-WANT_PREFILL = ("https://claude.ai/customize/connectors?modal=add-custom-connector"
-                "&connectorName=Coach%20MCP%20for%20Garmin&connectorUrl=https%3A%2F%2Fcoach.example.com%2Fmcp")
+WANT_PREFILL = (
+    "https://claude.ai/customize/connectors?modal=add-custom-connector"
+    "&connectorName=Coach%20MCP%20for%20Garmin&connectorUrl=https%3A%2F%2Fcoach.example.com%2Fmcp"
+)
 
 
 def fake_key():
@@ -184,8 +186,12 @@ class ConnectorPrefill(unittest.TestCase):
         self.assertIsNotNone(name)
         self.assertRegex(text, r"(?m)^CONNECTOR_NAME = PRODUCT_NAME$")
         self.assertIn("&connectorName={quote(CONNECTOR_NAME, safe='')}&connectorUrl=", text)
-        want = ("https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName="
-                + quote(name.group(1), safe="") + "&connectorUrl=" + quote("https://%s/mcp" % HOST, safe=""))
+        want = (
+            "https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName="
+            + quote(name.group(1), safe="")
+            + "&connectorUrl="
+            + quote("https://%s/mcp" % HOST, safe="")
+        )
         self.assertEqual(WANT_PREFILL, want)
         with open(SETUP, encoding="utf-8") as f:
             self.assertIn("connectorName=%s&connectorUrl=" % quote(name.group(1), safe=""), f.read())
@@ -209,10 +215,16 @@ class Sandbox:
         # A dig that never asks DNS (setup.sh tries it first): FAKE_DNS lists the host's
         # addresses, answered for the A query only; empty, the name does not resolve.
         # An ip that lists FAKE_LOCAL_ADDRS, or fails when FAKE_IP_FAIL=1.
-        self.write_exe("dig", '#!/bin/sh\necho "dig $*" >>"$FAKE_LOG"\n'
-                              'case "$*" in *" A "*) for a in $FAKE_DNS; do echo "$a"; done ;; esac\n')
-        self.write_exe("ip", '#!/bin/sh\n[ "$FAKE_IP_FAIL" = 1 ] && exit 1\n'
-                             'for a in $FAKE_LOCAL_ADDRS; do echo "2: eth0    inet $a/24 scope global eth0"; done\n')
+        self.write_exe(
+            "dig",
+            '#!/bin/sh\necho "dig $*" >>"$FAKE_LOG"\n'
+            'case "$*" in *" A "*) for a in $FAKE_DNS; do echo "$a"; done ;; esac\n',
+        )
+        self.write_exe(
+            "ip",
+            '#!/bin/sh\n[ "$FAKE_IP_FAIL" = 1 ] && exit 1\n'
+            'for a in $FAKE_LOCAL_ADDRS; do echo "2: eth0    inet $a/24 scope global eth0"; done\n',
+        )
         self.zoneinfo = os.path.join(self.root, "zoneinfo")
         for zone in ZONES:
             path = os.path.join(self.zoneinfo, zone)
@@ -257,8 +269,15 @@ class Sandbox:
     def run(self, extra=None, args=(), script=None):
         env = dict(self.env)
         env.update(extra or {})
-        p = subprocess.run([BASH, script or self.path("scripts", "setup.sh"), *args], env=env, cwd=self.root,
-                           stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
+        p = subprocess.run(
+            [BASH, script or self.path("scripts", "setup.sh"), *args],
+            env=env,
+            cwd=self.root,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
         return p.returncode, p.stdout + p.stderr, self.log()
 
     def run_pty(self, extra, answers):
@@ -268,8 +287,16 @@ class Sandbox:
         env.update(extra)
         master, slave = pty.openpty()
         try:
-            proc = subprocess.Popen([BASH, self.path("scripts", "setup.sh")], env=env, cwd=self.root, stdin=slave,
-                                    stdout=slave, stderr=slave, close_fds=True, start_new_session=True)
+            proc = subprocess.Popen(
+                [BASH, self.path("scripts", "setup.sh")],
+                env=env,
+                cwd=self.root,
+                stdin=slave,
+                stdout=slave,
+                stderr=slave,
+                close_fds=True,
+                start_new_session=True,
+            )
             os.close(slave)
             slave = None
             out, todo, seen = b"", list(answers), 0
@@ -315,8 +342,14 @@ class SetupScript(unittest.TestCase):
         self.addCleanup(self.box.close)
         self.key = fake_key()
         self.token = fake_token()
-        self.answers = {"SETUP_NONINTERACTIVE": "1", "SETUP_HOST": HOST, "SETUP_AUTH": "key",
-                        "SETUP_TZ": "Europe/London", "SETUP_KEY": self.key, "SETUP_TUNNEL_TOKEN": self.token}
+        self.answers = {
+            "SETUP_NONINTERACTIVE": "1",
+            "SETUP_HOST": HOST,
+            "SETUP_AUTH": "key",
+            "SETUP_TZ": "Europe/London",
+            "SETUP_KEY": self.key,
+            "SETUP_TUNNEL_TOKEN": self.token,
+        }
 
     def check(self, cond, out, log=""):
         self.assertTrue(cond, "output:\n" + out[-3000:] + "\nlog:\n" + log[-2000:])
@@ -451,9 +484,21 @@ class SetupScript(unittest.TestCase):
         self.check(rc == 1 and "not running" in out and "compose up" not in log, out, log)
 
     def test_bad_hostnames_refused(self):
-        bad = ("http://coach.example.com", "coach.example.com:8443", "https://coach.example.com:443",
-               "coach.example.com/mcp", "https://coach.example.com/mcp", "192.168.1.10", "[::1]", "localhost",
-               "user@coach.example.com", "coach_example.com", "ftp://coach.example.com", "", "-coach.example.com")
+        bad = (
+            "http://coach.example.com",
+            "coach.example.com:8443",
+            "https://coach.example.com:443",
+            "coach.example.com/mcp",
+            "https://coach.example.com/mcp",
+            "192.168.1.10",
+            "[::1]",
+            "localhost",
+            "user@coach.example.com",
+            "coach_example.com",
+            "ftp://coach.example.com",
+            "",
+            "-coach.example.com",
+        )
         for host in bad:
             with self.subTest(host=host):
                 rc, out, log = self.install(SETUP_HOST=host)
@@ -472,8 +517,12 @@ class SetupScript(unittest.TestCase):
     def test_bad_garmin_mode_and_key_refused(self):
         rc, out, _ = self.install(SETUP_AUTH="fulll")
         self.check(rc == 1 and "SETUP_AUTH must be key or full" in out, out)
-        for key, why in (("abc12", "too short"), ("has space in it, long enough", "spaces"),
-                         ("k" * 513, "too long"), ("quote'in-the-key-here", "'")):
+        for key, why in (
+            ("abc12", "too short"),
+            ("has space in it, long enough", "spaces"),
+            ("k" * 513, "too long"),
+            ("quote'in-the-key-here", "'"),
+        ):
             with self.subTest(why=why):
                 rc, out, log = self.install(SETUP_KEY=key)
                 self.check(rc == 1 and why in out and "compose up" not in log, out, log)
@@ -563,15 +612,29 @@ class SetupScript(unittest.TestCase):
         secret = self.secret()
         self.box.clear_log()
         rc, out, log = self.box.run({}, args=("--check",))
-        for name in ("OWNER_SECRET: set", "GARMIN_AUTH: set", "GARMIN_PERSONAL_API_KEY: set", "REPORT_TZ: set",
-                     "PUBLIC_URL: set", "TUNNEL_TOKEN: set", "app: running, healthy", "tunnel: running, connected",
-                     "/readyz: 200"):
+        for name in (
+            "OWNER_SECRET: set",
+            "GARMIN_AUTH: set",
+            "GARMIN_PERSONAL_API_KEY: set",
+            "REPORT_TZ: set",
+            "PUBLIC_URL: set",
+            "TUNNEL_TOKEN: set",
+            "app: running, healthy",
+            "tunnel: running, connected",
+            "/readyz: 200",
+        ):
             self.assertIn(name, out)
         self.assert_no_values(out + log, secret)
         self.assertNotIn("Europe/London", out)
         # This fake curl cannot reach the public URL: one problem, with a next step.
-        self.check(rc == 1 and "cannot reach the server's public URL" in out and "Next:" in out
-                   and "check: 1 problem(s)" in out, out, log)
+        self.check(
+            rc == 1
+            and "cannot reach the server's public URL" in out
+            and "Next:" in out
+            and "check: 1 problem(s)" in out,
+            out,
+            log,
+        )
         # Read-only: nothing started, stopped, built or written.
         for verb in ("compose up", "compose stop", "compose run", "garmin-mcp-auth"):
             self.assertNotIn(verb, log)
@@ -590,8 +653,13 @@ class SetupScript(unittest.TestCase):
         del answers["SETUP_KEY"]
         self.check(self.box.run(dict(answers, FAKE_READYZ="503"))[0] == 0, "")
         rc, out, log = self.box.run({"FAKE_READYZ": "503"}, args=("--check",))
-        self.check(rc == 1 and "no Garmin login yet" in out
-                   and "docker compose exec app garmin-mcp-auth --token-path /data/tokens" in out, out, log)
+        self.check(
+            rc == 1
+            and "no Garmin login yet" in out
+            and "docker compose exec app garmin-mcp-auth --token-path /data/tokens" in out,
+            out,
+            log,
+        )
 
     def test_check_flags_missing_files_and_open_modes(self):
         rc, out, _ = self.box.run({}, args=("--check",))
@@ -607,11 +675,19 @@ class SetupScript(unittest.TestCase):
         self.box.clear_log()
         rc, out, log = self.box.run({}, args=("--backup",))
         self.check(rc == 0, out, log)
-        calls = [line for line in log.splitlines() if line.startswith("docker compose ") and " ps " not in line
-                 and "version" not in line]
-        self.assertEqual(calls, ["docker compose stop app",
-                                 "docker compose run --rm --no-deps -T --entrypoint tar app -czf - -C /data .",
-                                 "docker compose up -d"])
+        calls = [
+            line
+            for line in log.splitlines()
+            if line.startswith("docker compose ") and " ps " not in line and "version" not in line
+        ]
+        self.assertEqual(
+            calls,
+            [
+                "docker compose stop app",
+                "docker compose run --rm --no-deps -T --entrypoint tar app -czf - -C /data .",
+                "docker compose up -d",
+            ],
+        )
         files = os.listdir(self.box.path("backups"))
         self.assertEqual(len(files), 1)
         self.assertRegex(files[0], r"^coach-data-\d{8}-\d{6}(-\d+)?\.tar\.gz$")
@@ -647,25 +723,35 @@ class SetupScript(unittest.TestCase):
         backup = self.make_backup()
         self.box.clear_log()
         rc, out, log = self.box.run({"SETUP_NONINTERACTIVE": "1"}, args=("--restore", backup))
-        self.check(rc == 1 and "SETUP_YES=1" in out and "compose stop" not in log and "compose run" not in log,
-                   out, log)
+        self.check(
+            rc == 1 and "SETUP_YES=1" in out and "compose stop" not in log and "compose run" not in log, out, log
+        )
         rc, out, log = self.box.run({"SETUP_NONINTERACTIVE": "1", "SETUP_YES": "1"}, args=("--restore", backup))
         self.check(rc == 0, out, log)
-        calls = [line for line in log.splitlines() if line.startswith(("docker compose stop", "docker compose run",
-                                                                       "docker compose up", "restore"))]
-        self.assertEqual(calls, ["docker compose stop app",
-                                 "docker compose run --rm --no-deps -T --entrypoint sh app -c "
-                                 "find /data -mindepth 1 -delete && tar -xzf - -C /data",
-                                 "restore stdin len=%d" % os.path.getsize(backup),
-                                 "docker compose up -d"])
+        calls = [
+            line
+            for line in log.splitlines()
+            if line.startswith(("docker compose stop", "docker compose run", "docker compose up", "restore"))
+        ]
+        self.assertEqual(
+            calls,
+            [
+                "docker compose stop app",
+                "docker compose run --rm --no-deps -T --entrypoint sh app -c "
+                "find /data -mindepth 1 -delete && tar -xzf - -C /data",
+                "restore stdin len=%d" % os.path.getsize(backup),
+                "docker compose up -d",
+            ],
+        )
 
     def test_restore_refuses_paths_outside_the_volume(self):
         self.check(self.install()[0] == 0, "")
         self.box.clear_log()
         for names in (("../evil",), ("./ok", "./a/../../evil"), ("/etc/evil",)):
             with self.subTest(names=names):
-                rc, out, log = self.box.run({"SETUP_NONINTERACTIVE": "1", "SETUP_YES": "1"},
-                                            args=("--restore", self.make_backup(names)))
+                rc, out, log = self.box.run(
+                    {"SETUP_NONINTERACTIVE": "1", "SETUP_YES": "1"}, args=("--restore", self.make_backup(names))
+                )
                 self.check(rc == 1 and "outside the volume" in out and "compose run" not in log, out, log)
 
     def test_restore_refuses_a_file_that_is_not_a_backup(self):
@@ -687,11 +773,16 @@ class SetupScript(unittest.TestCase):
     def test_interactive_hidden_answers(self):
         link = os.path.join(self.box.root, "localtime")
         os.symlink("/var/db/timezone/zoneinfo/Europe/Paris", link)
-        answers = [(b"HTTPS, 1 or 2 [1]", ""),
-                   (b"Public host name", "coach.example.com:8443"), (b"Public host name", HOST),
-                   (b"Garmin mode, key or full", ""), (b"Time zone, an IANA name such as Europe/London [Europe/Paris]", ""),
-                   (b"Garmin Personal API key (not shown)", self.key),
-                   (b"History search and training plans? (needs about 1 GB more RAM) [y/N]", ""), (b"Cloudflare tunnel token (not shown)", self.token)]
+        answers = [
+            (b"HTTPS, 1 or 2 [1]", ""),
+            (b"Public host name", "coach.example.com:8443"),
+            (b"Public host name", HOST),
+            (b"Garmin mode, key or full", ""),
+            (b"Time zone, an IANA name such as Europe/London [Europe/Paris]", ""),
+            (b"Garmin Personal API key (not shown)", self.key),
+            (b"History search and training plans? (needs about 1 GB more RAM) [y/N]", ""),
+            (b"Cloudflare tunnel token (not shown)", self.token),
+        ]
         rc, out, log, left = self.box.run_pty({"SETUP_LOCALTIME": link}, answers)
         self.check(rc == 0 and not left and "Not usable: no port" in out, out, log)
         values = env_values(self.box.path(".env"))
@@ -717,14 +808,23 @@ class SetupScript(unittest.TestCase):
 
     # --- HTTPS choice 2: a domain pointed at this server ---------------------------------
     OBTAINED = '{"level":"info","logger":"tls.obtain","msg":"certificate obtained successfully","identifier":"coach.example.com"}'
-    FAILED = ('{"level":"error","logger":"tls.obtain","msg":"could not get certificate from issuer",'
-              '"identifier":"coach.example.com","error":"HTTP 400 urn:ietf:params:acme:error:dns"}')
+    FAILED = (
+        '{"level":"error","logger":"tls.obtain","msg":"could not get certificate from issuer",'
+        '"identifier":"coach.example.com","error":"HTTP 400 urn:ietf:params:acme:error:dns"}'
+    )
 
     def domain(self, **extra):
         """The answers and the fake machine for a domain install: DNS points here, the edge gets its certificate."""
-        answers = dict(self.answers, SETUP_HTTPS="domain", SETUP_ACME_EMAIL="owner@example.com", FAKE_TUNNEL="none",
-                       FAKE_EDGE="running", FAKE_EDGE_LOG=self.OBTAINED, FAKE_DNS="203.0.113.5",
-                       FAKE_LOCAL_ADDRS="10.0.0.2 203.0.113.5")
+        answers = dict(
+            self.answers,
+            SETUP_HTTPS="domain",
+            SETUP_ACME_EMAIL="owner@example.com",
+            FAKE_TUNNEL="none",
+            FAKE_EDGE="running",
+            FAKE_EDGE_LOG=self.OBTAINED,
+            FAKE_DNS="203.0.113.5",
+            FAKE_LOCAL_ADDRS="10.0.0.2 203.0.113.5",
+        )
         del answers["SETUP_TUNNEL_TOKEN"]
         answers.update(extra)
         return answers
@@ -744,9 +844,14 @@ class SetupScript(unittest.TestCase):
         self.assertIn("docker compose rm -sf tunnel", log)  # a tunnel from before the switch stops
         self.assertIn("dig +short +time=3 +tries=1 A coach.example.com", log)
         self.assertLess(log.index("dig "), log.index("compose up"))  # the DNS check comes before the start
-        for text in ("coach.example.com points at this machine.", "Open ports 80 and 443",
-                     "edge: running; HTTPS certificate for coach.example.com obtained", "edge-certs",
-                     "Connector URL (exactly, no trailing slash): https://coach.example.com/mcp", WANT_PREFILL):
+        for text in (
+            "coach.example.com points at this machine.",
+            "Open ports 80 and 443",
+            "edge: running; HTTPS certificate for coach.example.com obtained",
+            "edge-certs",
+            "Connector URL (exactly, no trailing slash): https://coach.example.com/mcp",
+            WANT_PREFILL,
+        ):
             self.assertIn(text, out)
         for text in ("Bot Fight Mode", "Cloudflare tunnel token", "Tunnel"):
             self.assertNotIn(text, out)
@@ -762,6 +867,7 @@ class SetupScript(unittest.TestCase):
         values = {k: v.strip("'") for k, v in env_values(self.box.path(".env")).items()}
         import feature_config
         import key_mode
+
         self.assertEqual(feature_config.problems(values), [])
         self.assertEqual(key_mode.check(values), [])
         cfg, errors = auth_config.config_from_environ(values)
@@ -777,14 +883,24 @@ class SetupScript(unittest.TestCase):
     def test_bad_choice_email_and_hosts_refused_in_domain_mode(self):
         rc, out, log = self.box.run(self.domain(SETUP_HTTPS="caddy"))
         self.check(rc == 1 and "SETUP_HTTPS must be tunnel or domain" in out and "compose up" not in log, out, log)
-        for email in ("not-an-email", "me@localhost", "two words@example.com", "me@example.com\nOWNER_SECRET=x",
-                      "me'@example.com", "a@b@example.com"):
+        for email in (
+            "not-an-email",
+            "me@localhost",
+            "two words@example.com",
+            "me@example.com\nOWNER_SECRET=x",
+            "me'@example.com",
+            "a@b@example.com",
+        ):
             with self.subTest(email=email):
                 rc, out, log = self.box.run(self.domain(SETUP_ACME_EMAIL=email))
                 self.check(rc == 1 and "SETUP_ACME_EMAIL" in out and "compose up" not in log, out, log)
                 self.assertFalse(os.path.exists(self.box.path(".env")))
-        for host, why in (("203.0.113.5", "gets no certificate here"), ("coach.example.com:8443", "Caddy serves HTTPS on 443"),
-                          ("http://coach.example.com", "Caddy gets the certificate"), ("localhost", "not a host name")):
+        for host, why in (
+            ("203.0.113.5", "gets no certificate here"),
+            ("coach.example.com:8443", "Caddy serves HTTPS on 443"),
+            ("http://coach.example.com", "Caddy gets the certificate"),
+            ("localhost", "not a host name"),
+        ):
             with self.subTest(host=host):
                 rc, out, log = self.box.run(self.domain(SETUP_HOST=host))
                 self.check(rc == 1 and why in out and "compose up" not in log, out, log)
@@ -794,8 +910,14 @@ class SetupScript(unittest.TestCase):
 
     def test_dns_that_does_not_point_here_warns_but_does_not_stop(self):
         rc, out, log = self.box.run(self.domain(FAKE_DNS="198.51.100.9"))
-        self.check(rc == 0 and "points at 198.51.100.9, but this machine's own addresses are 10.0.0.2, 203.0.113.5." in out
-                   and "behind a router" in out and "compose up" in log, out, log)
+        self.check(
+            rc == 0
+            and "points at 198.51.100.9, but this machine's own addresses are 10.0.0.2, 203.0.113.5." in out
+            and "behind a router" in out
+            and "compose up" in log,
+            out,
+            log,
+        )
         self.box.clear_log()
         os.remove(self.box.path(".env"))
         rc, out, log = self.box.run(self.domain(FAKE_DNS=""))
@@ -804,8 +926,9 @@ class SetupScript(unittest.TestCase):
     def test_a_loopback_answer_is_not_taken_for_dns(self):
         # /etc/hosts on many VPS images names the machine 127.0.1.1: that is not what Let's Encrypt sees.
         rc, out, log = self.box.run(self.domain(FAKE_DNS="127.0.1.1"))
-        self.check(rc == 0 and "does not resolve yet" in out and "127.0.1.1" not in out
-                   and "compose up" in log, out, log)
+        self.check(
+            rc == 0 and "does not resolve yet" in out and "127.0.1.1" not in out and "compose up" in log, out, log
+        )
 
     def test_an_ipv6_record_warns(self):
         rc, out, log = self.box.run(self.domain(FAKE_DNS="203.0.113.5 2001:db8::5"))
@@ -814,14 +937,21 @@ class SetupScript(unittest.TestCase):
     def test_a_failing_ip_command_does_not_stop_the_dns_check(self):
         # Under pipefail a failing `ip` once ended setup.sh silently in the middle of the check.
         rc, out, log = self.box.run(self.domain(FAKE_IP_FAIL="1"))
-        self.check(rc == 0 and "points at 203.0.113.5; make sure that is this server." in out
-                   and "compose up" in log, out, log)
+        self.check(
+            rc == 0 and "points at 203.0.113.5; make sure that is this server." in out and "compose up" in log, out, log
+        )
 
     def test_certificate_failure_is_reported_and_the_rest_still_shown(self):
         rc, out, log = self.box.run(self.domain(FAKE_EDGE_LOG=self.FAILED))
         self.check(rc == 1 and "the certificate for coach.example.com could not be obtained" in out, out, log)
-        for text in ("docker compose logs edge", "ports 80 and 443 are open", "rate limits",
-                     "Never delete the edge-certs volume", "Set up with 1 problem(s)", WANT_PREFILL):
+        for text in (
+            "docker compose logs edge",
+            "ports 80 and 443 are open",
+            "rate limits",
+            "Never delete the edge-certs volume",
+            "Set up with 1 problem(s)",
+            WANT_PREFILL,
+        ):
             self.assertIn(text, out)
         self.assertEqual(out.count(self.secret()), 0)  # output is a pipe: not printed
 
@@ -865,12 +995,23 @@ class SetupScript(unittest.TestCase):
         self.check(self.box.run(self.domain())[0] == 0, "")
         secret = self.secret()
         self.box.clear_log()
-        machine = {"FAKE_TUNNEL": "none", "FAKE_EDGE": "running", "FAKE_EDGE_LOG": self.OBTAINED,
-                   "FAKE_DNS": "203.0.113.5", "FAKE_LOCAL_ADDRS": "203.0.113.5"}
+        machine = {
+            "FAKE_TUNNEL": "none",
+            "FAKE_EDGE": "running",
+            "FAKE_EDGE_LOG": self.OBTAINED,
+            "FAKE_DNS": "203.0.113.5",
+            "FAKE_LOCAL_ADDRS": "203.0.113.5",
+        }
         rc, out, log = self.box.run(machine, args=("--check",))
-        for text in ("HTTPS: a domain pointed at this server", "DOMAIN: set, the host name in PUBLIC_URL",
-                     "ACME_EMAIL: set", "edge: running; its log shows the certificate was obtained",
-                     "app: running, healthy", "/readyz: 200", "coach.example.com points at this machine."):
+        for text in (
+            "HTTPS: a domain pointed at this server",
+            "DOMAIN: set, the host name in PUBLIC_URL",
+            "ACME_EMAIL: set",
+            "edge: running; its log shows the certificate was obtained",
+            "app: running, healthy",
+            "/readyz: 200",
+            "coach.example.com points at this machine.",
+        ):
             self.assertIn(text, out)
         self.assertNotIn("tunnel.env is missing", out)
         self.assertNotIn("TUNNEL_TOKEN", out)
@@ -880,31 +1021,59 @@ class SetupScript(unittest.TestCase):
         for verb in ("compose up", "compose stop", "compose run", "compose rm"):
             self.assertNotIn(verb, log)
         rc, out, log = self.box.run(dict(machine, FAKE_EDGE_LOG=self.FAILED, FAKE_TUNNEL="running"), args=("--check",))
-        self.check(rc == 1 and "could not be obtained" in out and "although this server uses its own domain" in out
-                   and "docker compose rm -sf tunnel" in out and "check: 3 problem(s)" in out, out, log)
+        self.check(
+            rc == 1
+            and "could not be obtained" in out
+            and "although this server uses its own domain" in out
+            and "docker compose rm -sf tunnel" in out
+            and "check: 3 problem(s)" in out,
+            out,
+            log,
+        )
         rc, out, log = self.box.run(dict(machine, FAKE_EDGE="none"), args=("--check",))
         self.check(rc == 1 and "edge: no container" in out, out, log)
 
     def test_backup_in_domain_mode_needs_no_tunnel_env(self):
         self.check(self.box.run(self.domain())[0] == 0, "")
         rc, out, log = self.box.run({"FAKE_TUNNEL": "none"}, args=("--backup",))
-        self.check(rc == 0 and len(os.listdir(self.box.path("backups"))) == 1
-                   and "It does not hold .env: keep a copy of it too" in out, out, log)
+        self.check(
+            rc == 0
+            and len(os.listdir(self.box.path("backups"))) == 1
+            and "It does not hold .env: keep a copy of it too" in out,
+            out,
+            log,
+        )
 
     @unittest.skipUnless(HAVE_PTY, "needs a pty (Linux or macOS)")
     def test_interactive_domain_install(self):
         machine = {k: v for k, v in self.domain().items() if k.startswith("FAKE_")}
-        answers = [(b"HTTPS, 1 or 2 [1]", "3"), (b"HTTPS, 1 or 2 [1]", "2"),
-                   (b"Domain name for the server", "203.0.113.5"), (b"Domain name for the server", HOST),
-                   (b"Email for Let's Encrypt", "nope"), (b"Email for Let's Encrypt", "owner@example.com"),
-                   (b"Garmin mode, key or full", ""), (b"Time zone, an IANA name such as Europe/London", "UTC"),
-                   (b"Garmin Personal API key (not shown)", self.key), (b"History search and training plans? (needs about 1 GB more RAM) [y/N]", "")]
+        answers = [
+            (b"HTTPS, 1 or 2 [1]", "3"),
+            (b"HTTPS, 1 or 2 [1]", "2"),
+            (b"Domain name for the server", "203.0.113.5"),
+            (b"Domain name for the server", HOST),
+            (b"Email for Let's Encrypt", "nope"),
+            (b"Email for Let's Encrypt", "owner@example.com"),
+            (b"Garmin mode, key or full", ""),
+            (b"Time zone, an IANA name such as Europe/London", "UTC"),
+            (b"Garmin Personal API key (not shown)", self.key),
+            (b"History search and training plans? (needs about 1 GB more RAM) [y/N]", ""),
+        ]
         rc, out, log, left = self.box.run_pty(machine, answers)
-        self.check(rc == 0 and not left and "Type 1 or 2." in out and "gets no certificate here" in out
-                   and "not an email address" in out, out, log)
+        self.check(
+            rc == 0
+            and not left
+            and "Type 1 or 2." in out
+            and "gets no certificate here" in out
+            and "not an email address" in out,
+            out,
+            log,
+        )
         values = env_values(self.box.path(".env"))
-        self.assertEqual((values["DOMAIN"], values["ACME_EMAIL"], values["COMPOSE_FILE"]),
-                         (HOST, "owner@example.com", "compose.yaml:compose.caddy.yaml"))
+        self.assertEqual(
+            (values["DOMAIN"], values["ACME_EMAIL"], values["COMPOSE_FILE"]),
+            (HOST, "owner@example.com", "compose.yaml:compose.caddy.yaml"),
+        )
         self.assertNotIn("tunnel token", out)
         self.assertFalse(os.path.exists(self.box.path("tunnel.env")))
         self.assert_no_values(out + log)
@@ -914,12 +1083,20 @@ class SetupScript(unittest.TestCase):
         self.check(self.install()[0] == 0, "")
         secret = self.secret()
         machine = {k: v for k, v in self.domain().items() if k.startswith("FAKE_")}
-        answers = [(b"HTTPS, 1 or 2 [1]", "2"), (b"Fill in those settings in .env", ""),
-                   (b"Domain name for the server (its DNS A record points at this machine, e.g. coach.example.com)"
-                    b" [coach.example.com]", ""),
-                   (b"Email for Let's Encrypt (Enter for none, - to clear)", ""), (b"Garmin mode, key or full [key]", ""),
-                   (b"Time zone, an IANA name such as Europe/London [Europe/London]", ""),
-                   (b"Garmin Personal API key (Enter keeps the current one) (not shown)", ""), (b"History search and training plans? (needs about 1 GB more RAM) [y/N]", "")]
+        answers = [
+            (b"HTTPS, 1 or 2 [1]", "2"),
+            (b"Fill in those settings in .env", ""),
+            (
+                b"Domain name for the server (its DNS A record points at this machine, e.g. coach.example.com)"
+                b" [coach.example.com]",
+                "",
+            ),
+            (b"Email for Let's Encrypt (Enter for none, - to clear)", ""),
+            (b"Garmin mode, key or full [key]", ""),
+            (b"Time zone, an IANA name such as Europe/London [Europe/London]", ""),
+            (b"Garmin Personal API key (Enter keeps the current one) (not shown)", ""),
+            (b"History search and training plans? (needs about 1 GB more RAM) [y/N]", ""),
+        ]
         rc, out, log, left = self.box.run_pty(machine, answers)
         self.check(rc == 0 and not left, out, log)
         values = env_values(self.box.path(".env"))
@@ -929,11 +1106,16 @@ class SetupScript(unittest.TestCase):
         self.assertIn("tunnel.env is not used with a domain on this server", out)
         self.assertIn("docker compose rm -sf tunnel", log)
         # Back to the tunnel: the three lines go, the kept token is offered.
-        answers = [(b"HTTPS, 1 or 2 [2]", "1"), (b"Fill in those settings in .env", ""),
-                   (b"Public host name", ""), (b"Garmin mode, key or full [key]", ""),
-                   (b"Time zone, an IANA name such as Europe/London [Europe/London]", ""),
-                   (b"Garmin Personal API key (Enter keeps the current one) (not shown)", ""), (b"History search and training plans? (needs about 1 GB more RAM) [y/N]", ""),
-                   (b"Keep the tunnel token in tunnel.env?", "")]
+        answers = [
+            (b"HTTPS, 1 or 2 [2]", "1"),
+            (b"Fill in those settings in .env", ""),
+            (b"Public host name", ""),
+            (b"Garmin mode, key or full [key]", ""),
+            (b"Time zone, an IANA name such as Europe/London [Europe/London]", ""),
+            (b"Garmin Personal API key (Enter keeps the current one) (not shown)", ""),
+            (b"History search and training plans? (needs about 1 GB more RAM) [y/N]", ""),
+            (b"Keep the tunnel token in tunnel.env?", ""),
+        ]
         rc, out, log, left = self.box.run_pty({}, answers)
         self.check(rc == 0 and not left and "Removed COMPOSE_FILE, DOMAIN and ACME_EMAIL" in out, out, log)
         values = env_values(self.box.path(".env"))
@@ -985,8 +1167,14 @@ class SetupScript(unittest.TestCase):
         self.assertEqual(len(base64.b64decode(key, validate=True)), 32)
         # The server's own check: the settings compose.history.yaml gives the app pass, the key is random enough.
         import feature_config
-        env = {"GARMIN_AUTH": "full", "HISTORY_SEARCH": "on", "PLAN_TOOLS": "on", "HISTORY_TOKEN_KEY": key,
-               "DATABASE_URL": "postgresql://coach:%s@db:5432/coach" % values["POSTGRES_PASSWORD"]}
+
+        env = {
+            "GARMIN_AUTH": "full",
+            "HISTORY_SEARCH": "on",
+            "PLAN_TOOLS": "on",
+            "HISTORY_TOKEN_KEY": key,
+            "DATABASE_URL": "postgresql://coach:%s@db:5432/coach" % values["POSTGRES_PASSWORD"],
+        }
         self.assertEqual(feature_config.problems(env), [])
         for role in ("worker", "enqueue"):
             worker = {k: v for k, v in env.items() if k != "PLAN_TOOLS"}
@@ -1063,8 +1251,13 @@ class SetupScript(unittest.TestCase):
         self.assertFalse(os.path.exists(self.box.path(".env")))
         # A database volume without its password: never a new password for it.
         rc, out, log = self.history(FAKE_DB_VOLUME="1")
-        self.check(rc == 1 and "exists, but .env has no POSTGRES_PASSWORD" in out
-                   and "docker volume rm project_history-db" in out, out, log)
+        self.check(
+            rc == 1
+            and "exists, but .env has no POSTGRES_PASSWORD" in out
+            and "docker volume rm project_history-db" in out,
+            out,
+            log,
+        )
         self.assertFalse(os.path.exists(self.box.path(".env")))
         self.assertNotIn("compose up", log)
         # PLAN_WRITES=on: turning history off would strand the plan's workouts on the calendar.
@@ -1074,8 +1267,9 @@ class SetupScript(unittest.TestCase):
         before = self.read_env()
         self.box.clear_log()
         rc, out, log = self.history("full", SETUP_HISTORY="no")
-        self.check(rc == 1 and "--plan-cleanup" in out and self.read_env() == before and "compose up" not in log,
-                   out, log)
+        self.check(
+            rc == 1 and "--plan-cleanup" in out and self.read_env() == before and "compose up" not in log, out, log
+        )
         # setup.sh leaves the user's own PLAN_WRITES=on alone when history stays on, and says so.
         rc, out, log = self.history("full")
         self.check(rc == 0 and "PLAN_WRITES=on is in .env (you set it" in out, out, log)
@@ -1099,18 +1293,31 @@ class SetupScript(unittest.TestCase):
         values = env_values(self.box.path(".env"))
         self.box.clear_log()
         rc, out, log = self.box.run(dict(self.HISTORY_UP), args=("--check",))
-        for line in ("History search: on (COMPOSE_FILE adds compose.history.yaml)", "HISTORY_SEARCH: on",
-                     "POSTGRES_PASSWORD: set", "HISTORY_TOKEN_KEY: set", "PLAN_TOOLS: on", "db: running, healthy",
-                     "worker: running; job queue: 12 done, 3 queued",
-                     "scheduler: running; last run: enqueue: 12 job(s) planned, 3 new"):
+        for line in (
+            "History search: on (COMPOSE_FILE adds compose.history.yaml)",
+            "HISTORY_SEARCH: on",
+            "POSTGRES_PASSWORD: set",
+            "HISTORY_TOKEN_KEY: set",
+            "PLAN_TOOLS: on",
+            "db: running, healthy",
+            "worker: running; job queue: 12 done, 3 queued",
+            "scheduler: running; last run: enqueue: 12 job(s) planned, 3 new",
+        ):
             self.assertIn(line, out)
-        self.assertIn('docker compose exec -T db psql -U coach -d coach -Atc select status, count(*) from history.jobs'
-                      ' group by 1 order by 1', log)
+        self.assertIn(
+            "docker compose exec -T db psql -U coach -d coach -Atc select status, count(*) from history.jobs"
+            " group by 1 order by 1",
+            log,
+        )
         self.assert_no_values(out + log, values["POSTGRES_PASSWORD"], values["HISTORY_TOKEN_KEY"])
-        rc, out, log = self.box.run({"FAKE_DB": "exited", "FAKE_WORKER": "restarting", "FAKE_SCHEDULER": "none"},
-                                    args=("--check",))
-        self.check(rc == 1 and "db: exited." in out and "worker: restarting." in out
-                   and "scheduler: no container." in out, out, log)
+        rc, out, log = self.box.run(
+            {"FAKE_DB": "exited", "FAKE_WORKER": "restarting", "FAKE_SCHEDULER": "none"}, args=("--check",)
+        )
+        self.check(
+            rc == 1 and "db: exited." in out and "worker: restarting." in out and "scheduler: no container." in out,
+            out,
+            log,
+        )
         for verb in ("compose up", "compose stop", "pg_dump"):
             self.assertNotIn(verb, log)
 
@@ -1118,10 +1325,16 @@ class SetupScript(unittest.TestCase):
         self.check(self.history("full")[0] == 0, "")
         self.box.clear_log()
         # A failed job is a problem; the counts come from the database, not the worker's log.
-        rc, out, log = self.box.run(dict(self.HISTORY_UP, FAKE_JOBS="done|40;failed|2;running|1",
-                                         FAKE_WORKER_LOG=""), args=("--check",))
-        self.check("worker: running; job queue: 40 done, 2 failed, 1 running" in out
-                   and "worker: 2 failed job(s) in the queue." in out and "docs/history-worker.md" in out, out, log)
+        rc, out, log = self.box.run(
+            dict(self.HISTORY_UP, FAKE_JOBS="done|40;failed|2;running|1", FAKE_WORKER_LOG=""), args=("--check",)
+        )
+        self.check(
+            "worker: running; job queue: 40 done, 2 failed, 1 running" in out
+            and "worker: 2 failed job(s) in the queue." in out
+            and "docs/history-worker.md" in out,
+            out,
+            log,
+        )
         self.assertEqual(rc, 1)
         # A queue it cannot read, or an answer it does not know: said so, and never a problem.
         for extra in ({"FAKE_PSQL_FAIL": "1"}, {"FAKE_JOBS": "ERROR:  relation does not exist"}):
@@ -1148,8 +1361,15 @@ class SetupScript(unittest.TestCase):
         # History on: refused, with the line to use, before anything changes.
         self.box.clear_log()
         rc, out, log = self.history()
-        self.check(rc == 1 and "COMPOSE_FILE=compose.yaml:compose.local.yaml:compose.history.yaml" in out
-                   and "Nothing was changed" in out and self.read_env() == before and "compose up" not in log, out, log)
+        self.check(
+            rc == 1
+            and "COMPOSE_FILE=compose.yaml:compose.local.yaml:compose.history.yaml" in out
+            and "Nothing was changed" in out
+            and self.read_env() == before
+            and "compose up" not in log,
+            out,
+            log,
+        )
         # With that line it goes on, and keeps the line as it is.
         env = before.replace("compose.local.yaml", "compose.local.yaml:compose.history.yaml")
         with open(self.box.path(".env"), "w", encoding="utf-8") as f:
@@ -1157,37 +1377,62 @@ class SetupScript(unittest.TestCase):
         rc, out, log = self.history()
         self.check(rc == 0 and "Kept your own COMPOSE_FILE line" in out, out, log)
         values = env_values(self.box.path(".env"))
-        self.assertEqual((values["COMPOSE_FILE"], values["HISTORY_SEARCH"]),
-                         ("compose.yaml:compose.local.yaml:compose.history.yaml", "on"))
+        self.assertEqual(
+            (values["COMPOSE_FILE"], values["HISTORY_SEARCH"]),
+            ("compose.yaml:compose.local.yaml:compose.history.yaml", "on"),
+        )
         # The order of your files is yours: a re-run takes it as it is.
-        env = self.read_env().replace("compose.yaml:compose.local.yaml:compose.history.yaml",
-                                      "compose.yaml:compose.history.yaml:compose.local.yaml")
+        env = self.read_env().replace(
+            "compose.yaml:compose.local.yaml:compose.history.yaml",
+            "compose.yaml:compose.history.yaml:compose.local.yaml",
+        )
         with open(self.box.path(".env"), "w", encoding="utf-8") as f:
             f.write(env)
         rc, out, log = self.history()
         self.check(rc == 0 and self.read_env() == env, out, log)
         # History off: refused too, with the line without compose.history.yaml.
         rc, out, log = self.history(SETUP_HISTORY="no")
-        self.check(rc == 1 and "COMPOSE_FILE=compose.yaml:compose.local.yaml and run this again" in out
-                   and self.read_env() == env, out, log)
+        self.check(
+            rc == 1
+            and "COMPOSE_FILE=compose.yaml:compose.local.yaml and run this again" in out
+            and self.read_env() == env,
+            out,
+            log,
+        )
 
     def test_domain_keeps_your_own_compose_file(self):
         self.check(self.box.run(self.domain())[0] == 0, "")
         # The line docs/deploy-docker.md suggests for a compose.override.yaml of your own.
-        env = self.read_env().replace("COMPOSE_FILE=compose.yaml:compose.caddy.yaml",
-                                      "COMPOSE_FILE=compose.yaml:compose.caddy.yaml:compose.override.yaml")
+        env = self.read_env().replace(
+            "COMPOSE_FILE=compose.yaml:compose.caddy.yaml",
+            "COMPOSE_FILE=compose.yaml:compose.caddy.yaml:compose.override.yaml",
+        )
         with open(self.box.path(".env"), "w", encoding="utf-8") as f:
             f.write(env)
         rc, out, log = self.box.run(self.domain())
         self.check(rc == 0 and self.read_env() == env, out, log)
-        machine = {"FAKE_TUNNEL": "none", "FAKE_EDGE": "running", "FAKE_EDGE_LOG": self.OBTAINED,
-                   "FAKE_DNS": "203.0.113.5", "FAKE_LOCAL_ADDRS": "203.0.113.5"}
+        machine = {
+            "FAKE_TUNNEL": "none",
+            "FAKE_EDGE": "running",
+            "FAKE_EDGE_LOG": self.OBTAINED,
+            "FAKE_DNS": "203.0.113.5",
+            "FAKE_LOCAL_ADDRS": "203.0.113.5",
+        }
         rc, out, log = self.box.run(machine, args=("--check",))
-        self.check("COMPOSE_FILE: your own line (compose.yaml:compose.caddy.yaml:compose.override.yaml)" in out
-                   and "COMPOSE_FILE is" not in out, out, log)
+        self.check(
+            "COMPOSE_FILE: your own line (compose.yaml:compose.caddy.yaml:compose.override.yaml)" in out
+            and "COMPOSE_FILE is" not in out,
+            out,
+            log,
+        )
         rc, out, log = self.box.run(self.domain(SETUP_HISTORY="yes", **self.HISTORY_UP))
-        self.check(rc == 1 and "COMPOSE_FILE=compose.yaml:compose.caddy.yaml:compose.override.yaml:compose.history.yaml"
-                   in out and self.read_env() == env, out, log)
+        self.check(
+            rc == 1
+            and "COMPOSE_FILE=compose.yaml:compose.caddy.yaml:compose.override.yaml:compose.history.yaml" in out
+            and self.read_env() == env,
+            out,
+            log,
+        )
 
     @unittest.skipUnless(HAVE_PTY, "needs a pty (Linux or macOS)")
     def test_interactive_switch_to_a_domain_keeps_your_own_compose_file(self):
@@ -1196,15 +1441,26 @@ class SetupScript(unittest.TestCase):
             f.write("COMPOSE_FILE=compose.yaml:compose.local.yaml\n")
         before = self.read_env()
         machine = {k: v for k, v in self.domain().items() if k.startswith("FAKE_")}
-        answers = [(b"HTTPS, 1 or 2 [1]", "2"), (b"Fill in those settings in .env", ""),
-                   (b"Domain name for the server", ""), (b"Email for Let's Encrypt", ""),
-                   (b"Garmin mode, key or full [key]", ""), (b"Time zone, an IANA name such as Europe/London", ""),
-                   (b"Garmin Personal API key (Enter keeps the current one) (not shown)", ""),
-                   (b"History search and training plans? (needs about 1 GB more RAM) [y/N]", "")]
+        answers = [
+            (b"HTTPS, 1 or 2 [1]", "2"),
+            (b"Fill in those settings in .env", ""),
+            (b"Domain name for the server", ""),
+            (b"Email for Let's Encrypt", ""),
+            (b"Garmin mode, key or full [key]", ""),
+            (b"Time zone, an IANA name such as Europe/London", ""),
+            (b"Garmin Personal API key (Enter keeps the current one) (not shown)", ""),
+            (b"History search and training plans? (needs about 1 GB more RAM) [y/N]", ""),
+        ]
         self.box.clear_log()
         rc, out, log, left = self.box.run_pty(machine, answers)
-        self.check(rc == 1 and not left and "COMPOSE_FILE=compose.yaml:compose.caddy.yaml:compose.local.yaml" in out
-                   and "Nothing was changed" in out, out, log)
+        self.check(
+            rc == 1
+            and not left
+            and "COMPOSE_FILE=compose.yaml:compose.caddy.yaml:compose.local.yaml" in out
+            and "Nothing was changed" in out,
+            out,
+            log,
+        )
         self.assertEqual(self.read_env(), before)
         self.assertNotIn("compose up", log)
 
@@ -1216,8 +1472,14 @@ class SetupScript(unittest.TestCase):
             f.write(env)
         self.box.clear_log()
         rc, out, log = self.history("key")
-        self.check(rc == 1 and "PLAN_WRITES=on in .env: key mode would leave the plan's workouts" in out
-                   and "--plan-cleanup" in out and "Nothing was changed" in out, out, log)
+        self.check(
+            rc == 1
+            and "PLAN_WRITES=on in .env: key mode would leave the plan's workouts" in out
+            and "--plan-cleanup" in out
+            and "Nothing was changed" in out,
+            out,
+            log,
+        )
         self.assertEqual(self.read_env(), env)
         self.assertNotIn("compose up", log)
 
@@ -1228,15 +1490,22 @@ class SetupScript(unittest.TestCase):
         with open(self.box.path(".env"), "a", encoding="utf-8") as f:
             f.write("PLAN_WRITES=on\n")
         before = self.read_env()
-        answers = [(b"HTTPS, 1 or 2 [1]", ""), (b"Keep the settings in .env as they are?", "n"),
-                   (b"Public host name", ""), (b"Garmin mode, key or full [full]", "key"),
-                   (b"Time zone, an IANA name such as Europe/London", "UTC"),
-                   (b"Garmin Personal API key (not shown)", self.key),
-                   (b"History search and training plans? (needs about 1 GB more RAM) [Y/n]", "")]
+        answers = [
+            (b"HTTPS, 1 or 2 [1]", ""),
+            (b"Keep the settings in .env as they are?", "n"),
+            (b"Public host name", ""),
+            (b"Garmin mode, key or full [full]", "key"),
+            (b"Time zone, an IANA name such as Europe/London", "UTC"),
+            (b"Garmin Personal API key (not shown)", self.key),
+            (b"History search and training plans? (needs about 1 GB more RAM) [Y/n]", ""),
+        ]
         self.box.clear_log()
         rc, out, log, left = self.box.run_pty(dict(self.HISTORY_UP), answers)
-        self.check(rc == 1 and not left and "key mode would leave the plan's workouts" in out
-                   and "Nothing was changed" in out, out, log)
+        self.check(
+            rc == 1 and not left and "key mode would leave the plan's workouts" in out and "Nothing was changed" in out,
+            out,
+            log,
+        )
         self.assertEqual(self.read_env(), before)
         self.assert_no_values(out + log)
         # history_precheck too: a new time zone and history on, with a database volume and no password.
@@ -1245,14 +1514,24 @@ class SetupScript(unittest.TestCase):
         self.check(other.run(self.answers)[0] == 0, "")
         with open(other.path(".env"), encoding="utf-8") as f:
             before = f.read()
-        answers = [(b"HTTPS, 1 or 2 [1]", ""), (b"Keep the settings in .env as they are?", "n"),
-                   (b"Public host name", ""), (b"Garmin mode, key or full [key]", ""),
-                   (b"Time zone, an IANA name such as Europe/London", "UTC"),
-                   (b"Garmin Personal API key (Enter keeps the current one) (not shown)", ""),
-                   (b"History search and training plans? (needs about 1 GB more RAM) [y/N]", "y")]
+        answers = [
+            (b"HTTPS, 1 or 2 [1]", ""),
+            (b"Keep the settings in .env as they are?", "n"),
+            (b"Public host name", ""),
+            (b"Garmin mode, key or full [key]", ""),
+            (b"Time zone, an IANA name such as Europe/London", "UTC"),
+            (b"Garmin Personal API key (Enter keeps the current one) (not shown)", ""),
+            (b"History search and training plans? (needs about 1 GB more RAM) [y/N]", "y"),
+        ]
         rc, out, log, left = other.run_pty(dict(self.HISTORY_UP, FAKE_DB_VOLUME="1"), answers)
-        self.check(rc == 1 and not left and "exists, but .env has no POSTGRES_PASSWORD" in out
-                   and "Nothing was changed" in out, out, log)
+        self.check(
+            rc == 1
+            and not left
+            and "exists, but .env has no POSTGRES_PASSWORD" in out
+            and "Nothing was changed" in out,
+            out,
+            log,
+        )
         with open(other.path(".env"), encoding="utf-8") as f:
             self.assertEqual(f.read(), before)
 
@@ -1264,25 +1543,40 @@ class SetupScript(unittest.TestCase):
         self.check(rc == 1 and "HISTORY_SEARCH=on, but COMPOSE_FILE does not add compose.history.yaml" in out, out, log)
 
     def history_calls(self, log):
-        return [line for line in log.splitlines() if line.startswith(("docker compose stop", "docker compose run",
-                                                                       "docker compose up", "docker compose exec -T db",
-                                                                       "pg_restore", "restore"))]
+        return [
+            line
+            for line in log.splitlines()
+            if line.startswith(
+                (
+                    "docker compose stop",
+                    "docker compose run",
+                    "docker compose up",
+                    "docker compose exec -T db",
+                    "pg_restore",
+                    "restore",
+                )
+            )
+        ]
 
     def test_backup_includes_the_database(self):
         self.check(self.history("full")[0] == 0, "")
         self.box.clear_log()
         rc, out, log = self.box.run(dict(self.HISTORY_UP), args=("--backup",))
         self.check(rc == 0, out, log)
-        self.assertEqual(self.history_calls(log), [
-            "docker compose stop app",
-            "docker compose run --rm --no-deps -T --entrypoint tar app -czf - -C /data .",
-            "docker compose up -d",
-            "docker compose exec -T db pg_dump -U coach -d coach --format=custom"])
+        self.assertEqual(
+            self.history_calls(log),
+            [
+                "docker compose stop app",
+                "docker compose run --rm --no-deps -T --entrypoint tar app -czf - -C /data .",
+                "docker compose up -d",
+                "docker compose exec -T db pg_dump -U coach -d coach --format=custom",
+            ],
+        )
         files = sorted(os.listdir(self.box.path("backups")))
         self.assertEqual(len(files), 2, files)
         tar_name, dump_name = files
         self.assertRegex(tar_name, r"^coach-data-(\d{8}-\d{6}(-\d+)?)\.tar\.gz$")
-        self.assertEqual(dump_name, "history-db-" + tar_name[len("coach-data-"):-len(".tar.gz")] + ".dump")
+        self.assertEqual(dump_name, "history-db-" + tar_name[len("coach-data-") : -len(".tar.gz")] + ".dump")
         for name in files:
             self.assertEqual(mode(self.box.path("backups", name)), 0o600)
         with open(self.box.path("backups", dump_name), "rb") as f:
@@ -1303,29 +1597,35 @@ class SetupScript(unittest.TestCase):
         backup = self.box.path("backups", tar_name)
         dump = self.box.path("backups", dump_name)
         self.box.clear_log()
-        rc, out, log = self.box.run(dict(self.HISTORY_UP, SETUP_NONINTERACTIVE="1", SETUP_YES="1"),
-                                    args=("--restore", backup))
+        rc, out, log = self.box.run(
+            dict(self.HISTORY_UP, SETUP_NONINTERACTIVE="1", SETUP_YES="1"), args=("--restore", backup)
+        )
         self.check(rc == 0 and "Then it replaces the history database" in out, out, log)
         size = os.path.getsize(dump)
-        self.assertEqual(self.history_calls(log), [
-            "docker compose stop app",
-            "docker compose run --rm --no-deps -T --entrypoint sh app -c "
-            "find /data -mindepth 1 -delete && tar -xzf - -C /data",
-            "restore stdin len=%d" % os.path.getsize(backup),
-            "docker compose stop app worker scheduler",
-            "docker compose exec -T db pg_restore --list",
-            "pg_restore stdin len=%d" % size,
-            "docker compose exec -T db dropdb -U coach --if-exists --force coach",
-            "docker compose exec -T db createdb -U coach -O coach coach",
-            "docker compose exec -T db pg_restore -U coach -d coach --no-owner --exit-on-error --single-transaction",
-            "pg_restore stdin len=%d" % size,
-            "docker compose up -d"])
+        self.assertEqual(
+            self.history_calls(log),
+            [
+                "docker compose stop app",
+                "docker compose run --rm --no-deps -T --entrypoint sh app -c "
+                "find /data -mindepth 1 -delete && tar -xzf - -C /data",
+                "restore stdin len=%d" % os.path.getsize(backup),
+                "docker compose stop app worker scheduler",
+                "docker compose exec -T db pg_restore --list",
+                "pg_restore stdin len=%d" % size,
+                "docker compose exec -T db dropdb -U coach --if-exists --force coach",
+                "docker compose exec -T db createdb -U coach -O coach coach",
+                "docker compose exec -T db pg_restore -U coach -d coach --no-owner --exit-on-error --single-transaction",
+                "pg_restore stdin len=%d" % size,
+                "docker compose up -d",
+            ],
+        )
         # The dump alone restores the database only; it asks first, like the volume.
         self.box.clear_log()
         rc, out, log = self.box.run(dict(self.HISTORY_UP, SETUP_NONINTERACTIVE="1"), args=("--restore", dump))
         self.check(rc == 1 and "SETUP_YES=1" in out and "dropdb" not in log, out, log)
-        rc, out, log = self.box.run(dict(self.HISTORY_UP, SETUP_NONINTERACTIVE="1", SETUP_YES="1"),
-                                    args=("--restore", dump))
+        rc, out, log = self.box.run(
+            dict(self.HISTORY_UP, SETUP_NONINTERACTIVE="1", SETUP_YES="1"), args=("--restore", dump)
+        )
         self.check(rc == 0 and "compose run" not in log and "dropdb" in log, out, log)
 
     def test_restore_refuses_a_bad_dump_and_one_without_history(self):
@@ -1335,8 +1635,13 @@ class SetupScript(unittest.TestCase):
             f.write(b"not a dump")
         self.box.clear_log()
         rc, out, log = self.box.run({"SETUP_NONINTERACTIVE": "1", "SETUP_YES": "1"}, args=("--restore", bad))
-        self.check(rc == 1 and "is not a database dump" in out and "compose" not in log.replace(
-            "docker compose version --short", ""), out, log)
+        self.check(
+            rc == 1
+            and "is not a database dump" in out
+            and "compose" not in log.replace("docker compose version --short", ""),
+            out,
+            log,
+        )
         good = os.path.join(self.box.root, "history-db-y.dump")
         with open(good, "wb") as f:
             f.write(b"PGDMP fake")
@@ -1347,29 +1652,50 @@ class SetupScript(unittest.TestCase):
 
     @unittest.skipUnless(HAVE_PTY, "needs a pty (Linux or macOS)")
     def test_interactive_history_yes_in_full_mode(self):
-        answers = [(b"HTTPS, 1 or 2 [1]", ""), (b"Public host name", HOST), (b"Garmin mode, key or full", "full"),
-                   (b"Time zone, an IANA name such as Europe/London", "UTC"),
-                   (b"History search and training plans? (needs about 1 GB more RAM) [y/N]", "y"),
-                   (b"Cloudflare tunnel token (not shown)", self.token), (b"Run the Garmin login now", "n")]
+        answers = [
+            (b"HTTPS, 1 or 2 [1]", ""),
+            (b"Public host name", HOST),
+            (b"Garmin mode, key or full", "full"),
+            (b"Time zone, an IANA name such as Europe/London", "UTC"),
+            (b"History search and training plans? (needs about 1 GB more RAM) [y/N]", "y"),
+            (b"Cloudflare tunnel token (not shown)", self.token),
+            (b"Run the Garmin login now", "n"),
+        ]
         rc, out, log, left = self.box.run_pty(dict(self.HISTORY_UP, FAKE_READYZ="503"), answers)
         self.check(rc == 0 and not left, out, log)
         values = env_values(self.box.path(".env"))
         self.assertEqual((values["HISTORY_SEARCH"], values["PLAN_TOOLS"]), ("on", "on"))
         self.assert_no_values(out + log, values["POSTGRES_PASSWORD"], values["HISTORY_TOKEN_KEY"])
         # Asked again on a re-run, the default is what .env has now.
-        answers = [(b"HTTPS, 1 or 2 [1]", ""), (b"Keep the settings in .env as they are?", ""),
-                   (b"History search and training plans? (needs about 1 GB more RAM) [Y/n]", "n"),
-                   (b"Keep the tunnel token in tunnel.env?", ""), (b"Run the Garmin login now", "n")]
+        answers = [
+            (b"HTTPS, 1 or 2 [1]", ""),
+            (b"Keep the settings in .env as they are?", ""),
+            (b"History search and training plans? (needs about 1 GB more RAM) [Y/n]", "n"),
+            (b"Keep the tunnel token in tunnel.env?", ""),
+            (b"Run the Garmin login now", "n"),
+        ]
         rc, out, log, left = self.box.run_pty(dict(self.HISTORY_UP, FAKE_READYZ="503"), answers)
         self.check(rc == 0 and not left and "Turned off" in out, out, log)
         self.assertNotIn("HISTORY_SEARCH", env_values(self.box.path(".env")))
 
     # --- upgrade --------------------------------------------------------------------
     def git(self, cwd, *args):
-        env = dict(self.box.env, GIT_CONFIG_NOSYSTEM="1", GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.com",
-                   GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.com")
-        subprocess.run([GIT, "-c", "init.defaultBranch=main", "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false",
-                        *args], cwd=cwd, env=env, check=True, capture_output=True, timeout=30)
+        env = dict(
+            self.box.env,
+            GIT_CONFIG_NOSYSTEM="1",
+            GIT_AUTHOR_NAME="t",
+            GIT_AUTHOR_EMAIL="t@example.com",
+            GIT_COMMITTER_NAME="t",
+            GIT_COMMITTER_EMAIL="t@example.com",
+        )
+        subprocess.run(
+            [GIT, "-c", "init.defaultBranch=main", "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false", *args],
+            cwd=cwd,
+            env=env,
+            check=True,
+            capture_output=True,
+            timeout=30,
+        )
 
     def make_clone(self, changelog_new, files=None):
         """An origin repository with tags v1.0.0 and v1.1.0, and the project folder cloned from it at v1.0.0.
@@ -1391,7 +1717,9 @@ class SetupScript(unittest.TestCase):
         self.git(origin, "commit", "-q", "-m", "one")
         self.git(origin, "tag", "v1.0.0")
         with open(os.path.join(origin, "CHANGELOG.md"), "w", encoding="utf-8") as f:
-            f.write("# Changelog\n\n## [1.1.0] - 2026-02-01\n\n" + changelog_new + "\n\n## [1.0.0] - 2026-01-01\n\nFirst.\n")
+            f.write(
+                "# Changelog\n\n## [1.1.0] - 2026-02-01\n\n" + changelog_new + "\n\n## [1.0.0] - 2026-01-01\n\nFirst.\n"
+            )
         for name, (_, second) in (files or {}).items():
             if second is None:
                 os.remove(os.path.join(origin, name))
@@ -1413,13 +1741,27 @@ class SetupScript(unittest.TestCase):
         self.box.clear_log()
         rc, out, log = self.box.run({}, args=("--upgrade", "v1.1.0"))
         self.check(rc == 0, out, log)
-        calls = [line for line in log.splitlines() if line.startswith(("docker compose stop", "docker compose run",
-                                                                       "docker compose up"))]
-        self.assertEqual(calls, ["docker compose stop app",
-                                 "docker compose run --rm --no-deps -T --entrypoint tar app -czf - -C /data .",
-                                 "docker compose up -d", "docker compose up -d --build"])
-        head = subprocess.run([GIT, "describe", "--tags", "--exact-match"], cwd=self.box.project,
-                              capture_output=True, text=True, check=True).stdout.strip()
+        calls = [
+            line
+            for line in log.splitlines()
+            if line.startswith(("docker compose stop", "docker compose run", "docker compose up"))
+        ]
+        self.assertEqual(
+            calls,
+            [
+                "docker compose stop app",
+                "docker compose run --rm --no-deps -T --entrypoint tar app -czf - -C /data .",
+                "docker compose up -d",
+                "docker compose up -d --build",
+            ],
+        )
+        head = subprocess.run(
+            [GIT, "describe", "--tags", "--exact-match"],
+            cwd=self.box.project,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
         self.assertEqual(head, "v1.1.0")
         backup = os.listdir(self.box.path("backups"))[0]
         self.assertIn("scripts/setup.sh --upgrade v1.0.0", out)
@@ -1444,8 +1786,13 @@ class SetupScript(unittest.TestCase):
         self.make_clone("- A new tool.")
         self.check(self.install()[0] == 0, "")
         rc, out, log = self.box.run({}, args=("--upgrade", "v1.1.0"))
-        self.check(rc == 0 and "The CHANGELOG since" not in out
-                   and "If the CHANGELOG says the sign-in database changed" in out, out, log)
+        self.check(
+            rc == 0
+            and "The CHANGELOG since" not in out
+            and "If the CHANGELOG says the sign-in database changed" in out,
+            out,
+            log,
+        )
         rc, out, log = self.box.run({}, args=("--upgrade", "v1.0.0"))
         self.check(rc == 0 and "scripts/setup.sh --upgrade v1.1.0" in out, out, log)
 
@@ -1471,8 +1818,14 @@ class SetupScript(unittest.TestCase):
         self.check(self.install()[0] == 0, "")
         self.box.clear_log()
         rc, out, log = self.box.run({"FAKE_PULL_FAIL": "1"}, args=("--upgrade", "v1.1.0"))
-        self.check(rc == 1 and "Could not pull ghcr.io/example/coach@sha256:" in out
-                   and "Nothing of v1.1.0 was started" in out and "docker compose up -d --build" not in log, out, log)
+        self.check(
+            rc == 1
+            and "Could not pull ghcr.io/example/coach@sha256:" in out
+            and "Nothing of v1.1.0 was started" in out
+            and "docker compose up -d --build" not in log,
+            out,
+            log,
+        )
         self.assertIn("Roll back, if you need to", out)
         self.assertIn("scripts/setup.sh --upgrade v1.0.0", out)
         self.assertIn("If the CHANGELOG says the sign-in database changed, also run: scripts/setup.sh --restore", out)
@@ -1483,8 +1836,14 @@ class SetupScript(unittest.TestCase):
         self.make_clone("- A new tool.", files=self.DIGEST_FILES)
         self.git(self.box.project, "checkout", "-q", "v1.1.0")
         rc, out, log = self.install(FAKE_PULL_FAIL="1")
-        self.check(rc == 1 and "Could not pull ghcr.io/example/coach@sha256:" in out and "Nothing was started." in out
-                   and "docker compose up" not in log, out, log)
+        self.check(
+            rc == 1
+            and "Could not pull ghcr.io/example/coach@sha256:" in out
+            and "Nothing was started." in out
+            and "docker compose up" not in log,
+            out,
+            log,
+        )
 
     @unittest.skipUnless(GIT, "needs git on PATH")
     def test_upgrade_refuses_local_changes_and_unknown_tags(self):

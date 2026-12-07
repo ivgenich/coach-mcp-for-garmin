@@ -41,13 +41,22 @@ def load():
 
 
 def read_tool(name):
-    return {"name": name, "annotations": {"readOnlyHint": True, "destructiveHint": False,
-                                          "idempotentHint": True, "openWorldHint": True}}
+    return {
+        "name": name,
+        "annotations": {"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True},
+    }
 
 
 def write_tool(name, destructive, read_only=False, idempotent=True, open_world=True):
-    return {"name": name, "annotations": {"readOnlyHint": read_only, "destructiveHint": destructive,
-                                          "idempotentHint": idempotent, "openWorldHint": open_world}}
+    return {
+        "name": name,
+        "annotations": {
+            "readOnlyHint": read_only,
+            "destructiveHint": destructive,
+            "idempotentHint": idempotent,
+            "openWorldHint": open_world,
+        },
+    }
 
 
 class Stub(BaseHTTPRequestHandler):
@@ -77,8 +86,14 @@ class Stub(BaseHTTPRequestHandler):
             type(self).state = {"state": query.get("state"), "challenge": query.get("code_challenge")}
             self.reply(302, {}, {"Location": "http://stub/consent?req=r1"})
         elif url.path == "/consent":
-            box = ('<label><input type="checkbox" name="plan_write" value="yes">'
-                   "Also allow this app to change my Garmin calendar</label>") if type(self).offer_write else ""
+            box = (
+                (
+                    '<label><input type="checkbox" name="plan_write" value="yes">'
+                    "Also allow this app to change my Garmin calendar</label>"
+                )
+                if type(self).offer_write
+                else ""
+            )
             self.reply(200, None, raw=f"<form>{box}</form>")
         else:
             self.reply(200, {"ok": True})
@@ -95,14 +110,20 @@ class Stub(BaseHTTPRequestHandler):
                 self.reply(403, {})
                 return
             type(self).state["write"] = fields.get("plan_write") == "yes" and type(self).offer_write
-            self.reply(303, {}, {"Location": "https://claude.ai/api/mcp/auth_callback?code=k1&state="
-                                             + type(self).state["state"]})
+            self.reply(
+                303,
+                {},
+                {"Location": "https://claude.ai/api/mcp/auth_callback?code=k1&state=" + type(self).state["state"]},
+            )
             return
         if path == "/token":
             fields = {k: v[0] for k, v in parse_qs(raw.decode()).items()}
             digest = hashlib.sha256(fields.get("code_verifier", "").encode()).digest()
-            ok = (fields.get("code") == "k1" and fields.get("client_secret") == "s1"
-                  and base64.urlsafe_b64encode(digest).decode().rstrip("=") == type(self).state["challenge"])
+            ok = (
+                fields.get("code") == "k1"
+                and fields.get("client_secret") == "s1"
+                and base64.urlsafe_b64encode(digest).decode().rstrip("=") == type(self).state["challenge"]
+            )
             scope = "offline_access plan:write" if type(self).state.get("write") else "offline_access"
             self.reply(200 if ok else 400, {"access_token": OAUTH, "scope": scope} if ok else {})
             return
@@ -113,8 +134,12 @@ class Stub(BaseHTTPRequestHandler):
             return
         method, rid = body.get("method"), body.get("id")
         if method == "initialize":
-            result = {"protocolVersion": "2025-06-18", "capabilities": {}, "instructions": type(self).instructions,
-                      "serverInfo": {"name": "coach-mcp-for-garmin", "version": "1.0.0"}}
+            result = {
+                "protocolVersion": "2025-06-18",
+                "capabilities": {},
+                "instructions": type(self).instructions,
+                "serverInfo": {"name": "coach-mcp-for-garmin", "version": "1.0.0"},
+            }
         elif method == "tools/list":
             result = {"tools": type(self).tools}
         elif method == "tools/call":
@@ -150,43 +175,65 @@ class Probe(unittest.TestCase):
     def run_probe(self, tools, names, *extra):
         Stub.tools, Stub.called, Stub.state = tools, [], {}
         self.probe.failed.clear()
-        argv = ["--base", self.base, "--expect-ready", "200", "--expect-names", names, "--expect-version", "1.0.0",
-                "--call", "get_stats", "--expect-error", "Garmin Connect did not answer", *extra]
+        argv = [
+            "--base",
+            self.base,
+            "--expect-ready",
+            "200",
+            "--expect-names",
+            names,
+            "--expect-version",
+            "1.0.0",
+            "--call",
+            "get_stats",
+            "--expect-error",
+            "Garmin Connect did not answer",
+            *extra,
+        ]
         out = io.StringIO()
         with mock.patch.dict(os.environ, {"MCP_BEARER_TOKEN": TOKEN, "OWNER_SECRET": OWNER}), redirect_stdout(out):
             code = self.probe.main(argv)
-        lines = {line.split(":", 1)[0].split("probe/")[-1]: line for line in out.getvalue().splitlines()
-                 if "probe/" in line}
+        lines = {
+            line.split(":", 1)[0].split("probe/")[-1]: line for line in out.getvalue().splitlines() if "probe/" in line
+        }
         for secret in (TOKEN, OWNER, OAUTH):
             self.assertNotIn(secret, out.getvalue())
         return code, lines
 
     def test_default_run_needs_every_tool_read_only(self):
-        code, lines = self.run_probe([read_tool("get_stats"), read_tool("get_activities")],
-                                     "get_stats,get_activities")
+        code, lines = self.run_probe([read_tool("get_stats"), read_tool("get_activities")], "get_stats,get_activities")
         self.assertEqual(code, 0, lines)
         self.assertIn("2 tools (want 2); all readOnlyHint: yes", lines["tools"])
         self.assertNotIn("write-tools", lines)
-        code, lines = self.run_probe([read_tool("get_stats"), write_tool("plan_commit", False)],
-                                     "get_stats,plan_commit")
+        code, lines = self.run_probe(
+            [read_tool("get_stats"), write_tool("plan_commit", False)], "get_stats,plan_commit"
+        )
         self.assertEqual(code, 1)
         self.assertIn("FAIL  probe/tools", lines["tools"])
 
     def test_write_tools_pass_with_their_hints_and_are_never_called(self):
         tools = [read_tool("get_stats"), write_tool("plan_commit", False), write_tool("plan_cancel", True)]
-        code, lines = self.run_probe(tools, "get_stats,plan_commit,plan_cancel",
-                                     "--write-tools", "plan_commit,plan_cancel")
+        code, lines = self.run_probe(
+            tools, "get_stats,plan_commit,plan_cancel", "--write-tools", "plan_commit,plan_cancel"
+        )
         self.assertEqual(code, 0, lines)
         self.assertIn("all but the write tools readOnlyHint: yes", lines["tools"])
-        self.assertIn("PASS  probe/write-tools: 2 write tool(s): plan_cancel, plan_commit; listed, "
-                      "readOnlyHint=false, hints of their kind", lines["write-tools"])
+        self.assertIn(
+            "PASS  probe/write-tools: 2 write tool(s): plan_cancel, plan_commit; listed, "
+            "readOnlyHint=false, hints of their kind",
+            lines["write-tools"],
+        )
         self.assertEqual(Stub.called, ["get_stats"])
 
     def test_write_tools_fail_on_wrong_hints_or_a_missing_tool(self):
-        tools = [read_tool("get_stats"), write_tool("plan_commit", True), write_tool("plan_cancel", True,
-                                                                                     idempotent=False)]
-        code, lines = self.run_probe(tools, "get_stats,plan_commit,plan_cancel",
-                                     "--write-tools", "plan_commit,plan_cancel")
+        tools = [
+            read_tool("get_stats"),
+            write_tool("plan_commit", True),
+            write_tool("plan_cancel", True, idempotent=False),
+        ]
+        code, lines = self.run_probe(
+            tools, "get_stats,plan_commit,plan_cancel", "--write-tools", "plan_commit,plan_cancel"
+        )
         self.assertEqual(code, 1)
         self.assertIn("plan_commit: destructiveHint True (want false)", lines["write-tools"])
         self.assertIn("plan_cancel: idempotentHint False (want true)", lines["write-tools"])
@@ -196,19 +243,27 @@ class Probe(unittest.TestCase):
 
     def test_a_read_tool_without_read_only_fails_even_with_write_tools(self):
         loose = dict(read_tool("get_activities"), annotations={"readOnlyHint": False})
-        code, lines = self.run_probe([read_tool("get_stats"), loose, write_tool("plan_commit", False)],
-                                     "get_stats,get_activities,plan_commit", "--write-tools", "plan_commit")
+        code, lines = self.run_probe(
+            [read_tool("get_stats"), loose, write_tool("plan_commit", False)],
+            "get_stats,get_activities,plan_commit",
+            "--write-tools",
+            "plan_commit",
+        )
         self.assertEqual(code, 1)
         self.assertIn("all but the write tools readOnlyHint: no", lines["tools"])
 
     def test_log_feedback_must_be_local_only(self):
-        tools = [read_tool("get_stats"), write_tool("log_feedback", False, open_world=False)]
+        tools = [read_tool("get_stats"), write_tool("log_feedback", True, open_world=False)]
         code, lines = self.run_probe(tools, "get_stats,log_feedback", "--write-tools", "log_feedback")
         self.assertEqual(code, 0, lines)
-        tools = [read_tool("get_stats"), write_tool("log_feedback", False)]
+        tools = [read_tool("get_stats"), write_tool("log_feedback", True)]
         code, lines = self.run_probe(tools, "get_stats,log_feedback", "--write-tools", "log_feedback")
         self.assertEqual(code, 1)
         self.assertIn("log_feedback: openWorldHint True (want false)", lines["write-tools"])
+        tools = [read_tool("get_stats"), write_tool("log_feedback", False, open_world=False)]
+        code, lines = self.run_probe(tools, "get_stats,log_feedback", "--write-tools", "log_feedback")
+        self.assertEqual(code, 1)
+        self.assertIn("log_feedback: destructiveHint False (want true)", lines["write-tools"])
 
     def test_instructions_must_match_the_file(self):
         with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as f:
@@ -224,15 +279,32 @@ class Probe(unittest.TestCase):
 
     def all_on(self, *extra):
         tools = [read_tool("get_stats"), write_tool("plan_commit", False), write_tool("plan_cancel", True)]
-        return self.run_probe(tools, "get_stats,plan_commit,plan_cancel", "--write-tools", "plan_commit,plan_cancel",
-                              "--refused-call", "plan_commit", "--refused-args", '{"plan_id": "x"}',
-                              "--expect-refusal", "no_write_permission", *extra)
+        return self.run_probe(
+            tools,
+            "get_stats,plan_commit,plan_cancel",
+            "--write-tools",
+            "plan_commit,plan_cancel",
+            "--refused-call",
+            "plan_commit",
+            "--refused-args",
+            '{"plan_id": "x"}',
+            "--expect-refusal",
+            "no_write_permission",
+            *extra,
+        )
 
     def test_static_bearer_write_refused_and_oauth_with_the_box(self):
         code, lines = self.all_on("--oauth", "yes", "--oauth-refusal", "unknown_token")
         self.assertEqual(code, 0, lines)
-        for name in ("static-bearer-write", "oauth/consent-box", "oauth/grant", "oauth/tools", "oauth/write-tools",
-                     "oauth/same-hints", "oauth-write"):
+        for name in (
+            "static-bearer-write",
+            "oauth/consent-box",
+            "oauth/grant",
+            "oauth/tools",
+            "oauth/write-tools",
+            "oauth/same-hints",
+            "oauth-write",
+        ):
             self.assertTrue(lines[name].startswith("PASS"), lines[name])
         self.assertIn("plan:write: yes (want yes)", lines["oauth/grant"])
         self.assertEqual(Stub.called, ["get_stats", "plan_commit", "plan_commit"])
@@ -256,14 +328,27 @@ class Probe(unittest.TestCase):
     def test_usage_errors(self):
         for extra in (("--write-tools", "delete_workout"), ("--write-tools", "get_stats")):
             with self.subTest(extra=extra), redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as cm:
-                self.probe.main(["--expect-ready", "200", "--expect-names", "a", "--call", "get_stats",
-                                 "--expect-error", "x", *extra])
+                self.probe.main(
+                    [
+                        "--expect-ready",
+                        "200",
+                        "--expect-names",
+                        "a",
+                        "--call",
+                        "get_stats",
+                        "--expect-error",
+                        "x",
+                        *extra,
+                    ]
+                )
             self.assertEqual(cm.exception.code, 2)
         base = ["--expect-ready", "200", "--expect-names", "a", "--call", "get_stats", "--expect-error", "x"]
-        for extra in (["--call", "plan_commit", "--write-tools", "plan_commit"],
-                      ["--refused-call", "plan_commit", "--expect-refusal", "x"],
-                      ["--write-tools", "plan_commit", "--refused-call", "plan_commit"],
-                      ["--oauth-refusal", "x"]):
+        for extra in (
+            ["--call", "plan_commit", "--write-tools", "plan_commit"],
+            ["--refused-call", "plan_commit", "--expect-refusal", "x"],
+            ["--write-tools", "plan_commit", "--refused-call", "plan_commit"],
+            ["--oauth-refusal", "x"],
+        ):
             with self.subTest(extra=extra), redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as cm:
                 self.probe.main(base + extra)
             self.assertEqual(cm.exception.code, 2)
@@ -278,8 +363,12 @@ def _frozensets(path):
     """NAME -> set for every top-level `NAME = frozenset({...})` of literal strings in a module."""
     out = {}
     for node in ast.parse(_read(path)).body:
-        if isinstance(node, ast.Assign) and isinstance(node.value, ast.Call) and getattr(
-                node.value.func, "id", None) == "frozenset" and node.value.args:
+        if (
+            isinstance(node, ast.Assign)
+            and isinstance(node.value, ast.Call)
+            and getattr(node.value.func, "id", None) == "frozenset"
+            and node.value.args
+        ):
             try:
                 out[node.targets[0].id] = set(ast.literal_eval(node.value.args[0]))
             except ValueError:
@@ -289,9 +378,11 @@ def _frozensets(path):
 
 def _strings(path):
     """NAME -> value for every top-level `NAME = "literal"` of a module."""
-    return {node.targets[0].id: node.value.value for node in ast.parse(_read(path)).body
-            if isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant)
-            and isinstance(node.value.value, str)}
+    return {
+        node.targets[0].id: node.value.value
+        for node in ast.parse(_read(path)).body
+        if isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str)
+    }
 
 
 class Drift(unittest.TestCase):
@@ -305,11 +396,13 @@ class Drift(unittest.TestCase):
 
     def test_smoke_tool_sets_are_launch_py_sets(self):
         garmin_writes = self.launch["PLAN_WRITE_TOOLS"] | self.launch["PLAN_APPLY_TOOLS"]
-        for var, want in (("PLAN_HISTORY_TOOLS", self.launch["HISTORY_TOOLS"]),
-                          ("PLAN_READ_TOOLS", self.launch["PLAN_READ_TOOLS"]),
-                          ("PLAN_REVIEW_TOOLS", self.launch["PLAN_REVIEW_TOOLS"]),
-                          ("PLAN_WRITE_TOOLS", self.launch["OWN_WRITE_TOOLS"]),
-                          ("PLAN_GARMIN_WRITE_TOOLS", garmin_writes)):
+        for var, want in (
+            ("PLAN_HISTORY_TOOLS", self.launch["HISTORY_TOOLS"]),
+            ("PLAN_READ_TOOLS", self.launch["PLAN_READ_TOOLS"]),
+            ("PLAN_REVIEW_TOOLS", self.launch["PLAN_REVIEW_TOOLS"]),
+            ("PLAN_WRITE_TOOLS", self.launch["OWN_WRITE_TOOLS"]),
+            ("PLAN_GARMIN_WRITE_TOOLS", garmin_writes),
+        ):
             with self.subTest(var=var):
                 self.assertEqual(set(self.smoke[var].split()), want)
 

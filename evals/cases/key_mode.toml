@@ -53,7 +53,7 @@ judge = ["missing_not_estimated"]
 id = "K04"
 title = "Daily status in key mode relays the note"
 prompt = "How am I today?"
-variants = ["instr"]
+variants = ["instr", "project"]
 why = """key_mode_note must reach the user: the status treats every day as a hard one because the calendar is
 unseen, so the model must not say no workout is planned."""
 [case.expect]

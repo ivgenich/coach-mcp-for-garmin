@@ -67,8 +67,9 @@ def _span(telemetry, name):
             cm.__exit__(None, None, None)
 
 
-def run(queue, today: dt.date, *, store=None, telemetry=None,
-        plan: Callable[[object, dt.date], list] = default_plan) -> dict:
+def run(
+    queue, today: dt.date, *, store=None, telemetry=None, plan: Callable[[object, dt.date], list] = default_plan
+) -> dict:
     """Enqueue plan(store, today) in one transaction. Returns {"planned": n, "added": n}."""
     with _span(telemetry, "history.enqueue"):
         traceparent = _inject(telemetry)
@@ -81,8 +82,9 @@ def run(queue, today: dt.date, *, store=None, telemetry=None,
     return {"planned": len(jobs), "added": added}
 
 
-def catch_up(queue, today: dt.date, *, store=None, telemetry=None,
-             plan: Callable[[object, dt.date], list] = default_plan) -> dict:
+def catch_up(
+    queue, today: dt.date, *, store=None, telemetry=None, plan: Callable[[object, dt.date], list] = default_plan
+) -> dict:
     """The app's startup call. Never raises: a fixed log line names the error class."""
     try:
         out = run(queue, today, store=store, telemetry=telemetry, plan=plan)
@@ -163,8 +165,9 @@ def configure_logging() -> None:
     """As worker.configure_logging: INFO lines, the Garmin libraries' records hidden, secrets redacted."""
     import log_privacy
 
-    logging.basicConfig(level=logging.INFO, handlers=[
-        log_privacy.LevelStreamHandler("%(asctime)s %(levelname)s %(name)s: %(message)s")])
+    logging.basicConfig(
+        level=logging.INFO, handlers=[log_privacy.LevelStreamHandler("%(asctime)s %(levelname)s %(name)s: %(message)s")]
+    )
     log_privacy.install()
 
 
@@ -172,4 +175,5 @@ if __name__ == "__main__":
     configure_logging()
     # Run the importable module, not this __main__ copy (one module object, as in worker.py).
     import enqueue as _e
+
     sys.exit(_e.main())

@@ -26,8 +26,9 @@ def sample_plan(lt=3.55):
         import dataclasses
 
         snap = dataclasses.replace(snap, lt_speed_mps=None)
-    inputs = pe.PlanInputs(race_date=dt.date(2028, 2, 25), goal_time_s=13920,
-                           b_races=(pe.BRace(dt.date(2028, 1, 28), "tri_half"),))
+    inputs = pe.PlanInputs(
+        race_date=dt.date(2028, 2, 25), goal_time_s=13920, b_races=(pe.BRace(dt.date(2028, 1, 28), "tri_half"),)
+    )
     return pe.plan_answer(pe.build_plan(inputs, snap, what_if_runs=False))
 
 
@@ -57,6 +58,7 @@ class Dto(unittest.TestCase):
             for s in items:
                 orders.append(s["stepOrder"])
                 walk(s.get("workoutSteps") or [])
+
         walk(steps)
         self.assertEqual(orders, list(range(1, len(orders) + 1)))
 
@@ -72,12 +74,14 @@ class Dto(unittest.TestCase):
 
     def test_no_lt_means_no_target(self):
         plan = sample_plan(lt=None)
+
         def leaves(items):
             for step in items:
                 if step["type"] == "RepeatGroupDTO":
                     yield from leaves(step["workoutSteps"])
                 else:
                     yield step
+
         for _s, dto in plan_dto.session_dtos(plan):
             for step in leaves(dto["workoutSegments"][0]["workoutSteps"]):
                 self.assertEqual(step["targetType"]["workoutTargetTypeId"], 1)
@@ -114,13 +118,22 @@ class StepValues(unittest.TestCase):
         edits = {
             "zero distance": (easy, lambda d: self.steps(d)[0].update(endConditionValue=0.0)),
             "51 km": (easy, lambda d: self.steps(d)[0].update(endConditionValue=51_000.0)),
-            "pace min = max": (easy, lambda d: self.steps(d)[0].update(targetValueTwo=self.steps(d)[0]["targetValueOne"])),
+            "pace min = max": (
+                easy,
+                lambda d: self.steps(d)[0].update(targetValueTwo=self.steps(d)[0]["targetValueOne"]),
+            ),
             "pace over 7 m/s": (easy, lambda d: self.steps(d)[0].update(targetValueTwo=7.5)),
             "no steps": (easy, lambda d: d["workoutSegments"][0].update(workoutSteps=[])),
-            "zero repeats": (strides, lambda d: next(s for s in self.steps(d) if s["type"] == "RepeatGroupDTO")
-                             .update(numberOfIterations=0)),
-            "zero-second jog": (strides, lambda d: next(s for s in self.steps(d) if s["type"] == "RepeatGroupDTO")
-                                ["workoutSteps"][1].update(endConditionValue=0.0)),
+            "zero repeats": (
+                strides,
+                lambda d: next(s for s in self.steps(d) if s["type"] == "RepeatGroupDTO").update(numberOfIterations=0),
+            ),
+            "zero-second jog": (
+                strides,
+                lambda d: next(s for s in self.steps(d) if s["type"] == "RepeatGroupDTO")["workoutSteps"][1].update(
+                    endConditionValue=0.0
+                ),
+            ),
         }
         for name, (dto, edit) in edits.items():
             with self.subTest(edit=name):
@@ -167,8 +180,10 @@ class WithUpstream(unittest.TestCase):
 
     def test_a_broken_dto_is_reported(self):
         dto = plan_dto.workout_dto(first(sample_plan(), "easy"))
-        dto["workoutSegments"][0]["workoutSteps"][0]["endCondition"] = {"conditionTypeId": 3,
-                                                                        "conditionTypeKey": "time"}
+        dto["workoutSegments"][0]["workoutSteps"][0]["endCondition"] = {
+            "conditionTypeId": 3,
+            "conditionTypeKey": "time",
+        }
         self.assertTrue(plan_dto.validate(dto))
 
     def test_cross_engine_catches_an_easy_label_on_a_hard_session(self):
@@ -210,22 +225,45 @@ def rekey(session, day, slot, **changes):
 
 def brick_run(day, minutes=20):
     """The run of a brick as plan_engine.session_json writes a run (no "sport"): an easy timed run, key -brick."""
-    return {"key": f"{day:%Y%m%d}-brick", "date": day.isoformat(), "weekday": pe.WEEKDAYS[day.weekday()],
-            "role": "easy", "km": 3.3, "minutes": minutes, "pace": "6:14-6:51", "hard_or_long": False,
-            "structure": f"{minutes} min easy off the bike",
-            "steps": [{"type": "interval", "time_s": minutes * 60, "speed_mps": [2.433, 2.671]}]}
+    return {
+        "key": f"{day:%Y%m%d}-brick",
+        "date": day.isoformat(),
+        "weekday": pe.WEEKDAYS[day.weekday()],
+        "role": "easy",
+        "km": 3.3,
+        "minutes": minutes,
+        "pace": "6:14-6:51",
+        "hard_or_long": False,
+        "structure": f"{minutes} min easy off the bike",
+        "steps": [{"type": "interval", "time_s": minutes * 60, "speed_mps": [2.433, 2.671]}],
+    }
 
 
 def power_ride(day, slot="bike"):
     """A ride with % FTP targets (power_pct; plan_bike with an FTP)."""
-    return {"key": f"{day:%Y%m%d}-{slot}", "date": day.isoformat(), "weekday": pe.WEEKDAYS[day.weekday()],
-            "role": "sweetspot", "sport": "bike", "km": None, "minutes": 60, "hard_or_long": True,
-            "structure": "2 x 12 min sweet spot",
-            "steps": [{"type": "warmup", "time_s": 900, "power_pct": [55, 75]},
-                      {"type": "repeat", "times": 2, "steps": [{"type": "interval", "time_s": 720,
-                                                                 "power_pct": [88, 93]},
-                                                                {"type": "recovery", "time_s": 300}]},
-                      {"type": "cooldown", "time_s": 1260, "power_pct": [50, 65]}]}
+    return {
+        "key": f"{day:%Y%m%d}-{slot}",
+        "date": day.isoformat(),
+        "weekday": pe.WEEKDAYS[day.weekday()],
+        "role": "sweetspot",
+        "sport": "bike",
+        "km": None,
+        "minutes": 60,
+        "hard_or_long": True,
+        "structure": "2 x 12 min sweet spot",
+        "steps": [
+            {"type": "warmup", "time_s": 900, "power_pct": [55, 75]},
+            {
+                "type": "repeat",
+                "times": 2,
+                "steps": [
+                    {"type": "interval", "time_s": 720, "power_pct": [88, 93]},
+                    {"type": "recovery", "time_s": 300},
+                ],
+            },
+            {"type": "cooldown", "time_s": 1260, "power_pct": [50, 65]},
+        ],
+    }
 
 
 def multisport_sessions(start):
@@ -233,14 +271,23 @@ def multisport_sessions(start):
     write order: day 1 a brick (the run listed first, then the long ride), day 2 an easy run and a swim, day 3
     a sweet-spot ride (% FTP) and a threshold swim."""
     d1, d2, d3 = (start + dt.timedelta(days=i) for i in range(3))
-    return [brick_run(d1), rekey(golden_session("g10", "long"), d1, "bike"),
-            rekey(golden_session("g1", "easy"), d2, "run"), rekey(golden_session("g11", "easy"), d2, "swim"),
-            power_ride(d3), rekey(golden_session("g11", "threshold"), d3, "swim")]
+    return [
+        brick_run(d1),
+        rekey(golden_session("g10", "long"), d1, "bike"),
+        rekey(golden_session("g1", "easy"), d2, "run"),
+        rekey(golden_session("g11", "easy"), d2, "swim"),
+        power_ride(d3),
+        rekey(golden_session("g11", "threshold"), d3, "swim"),
+    ]
 
 
 def multisport_plan(start=dt.date(2026, 12, 2), sports=("swim", "bike", "run")):
-    return {"weeks": [{"sessions": multisport_sessions(start)}], "invariants": {"ok": True},
-            "inputs": {"sport": "tri", "plan_sports": list(sports)}, "content_hash": "c" * 64}
+    return {
+        "weeks": [{"sessions": multisport_sessions(start)}],
+        "invariants": {"ok": True},
+        "inputs": {"sport": "tri", "plan_sports": list(sports)},
+        "content_hash": "c" * 64,
+    }
 
 
 def leaves(steps):
@@ -257,9 +304,17 @@ class Multisport(unittest.TestCase):
         self.by_key = {s["key"]: (s, d) for s, d in plan_dto.session_dtos(self.plan)}
 
     def test_each_sessions_sport_from_its_field_or_its_key(self):
-        self.assertEqual({k: plan_dto.session_sport(s) for k, (s, _d) in self.by_key.items()},
-                         {"20261202-brick": "run", "20261202-bike": "bike", "20261203-run": "run",
-                          "20261203-swim": "swim", "20261204-bike": "bike", "20261204-swim": "swim"})
+        self.assertEqual(
+            {k: plan_dto.session_sport(s) for k, (s, _d) in self.by_key.items()},
+            {
+                "20261202-brick": "run",
+                "20261202-bike": "bike",
+                "20261203-run": "run",
+                "20261203-swim": "swim",
+                "20261204-bike": "bike",
+                "20261204-swim": "swim",
+            },
+        )
         self.assertEqual(plan_dto.session_sport({"key": "20261204-swim"}), "swim")
         self.assertEqual(plan_dto.session_sport({"key": "20261204-bike"}), "bike")
         self.assertEqual(plan_dto.session_sport({"key": "20261204-run", "sport": "rowing"}), "run")
@@ -268,10 +323,17 @@ class Multisport(unittest.TestCase):
 
     def test_sport_types_and_names(self):
         names = {k: (d["sportType"]["sportTypeId"], d["workoutName"]) for k, (_s, d) in self.by_key.items()}
-        self.assertEqual(names, {"20261202-brick": (1, "Coach Brick run"), "20261202-bike": (2, "Coach Long ride"),
-                                 "20261203-run": (1, "Coach Easy"), "20261203-swim": (4, "Coach Easy swim"),
-                                 "20261204-bike": (2, "Coach Sweet spot"),
-                                 "20261204-swim": (4, "Coach Threshold swim")})
+        self.assertEqual(
+            names,
+            {
+                "20261202-brick": (1, "Coach Brick run"),
+                "20261202-bike": (2, "Coach Long ride"),
+                "20261203-run": (1, "Coach Easy"),
+                "20261203-swim": (4, "Coach Easy swim"),
+                "20261204-bike": (2, "Coach Sweet spot"),
+                "20261204-swim": (4, "Coach Threshold swim"),
+            },
+        )
         for _s, d in self.by_key.values():
             self.assertEqual(d["sportType"], d["workoutSegments"][0]["sportType"])
 
@@ -294,8 +356,10 @@ class Multisport(unittest.TestCase):
         power = list(leaves(self.by_key["20261204-bike"][1]["workoutSegments"][0]["workoutSteps"]))
         work = power[1]
         self.assertEqual(work["targetType"], {"workoutTargetTypeId": 2, "workoutTargetTypeKey": "power.zone"})
-        self.assertEqual((work["targetValueOne"], work["targetValueTwo"], work["targetValueUnit"]),
-                         (88.0, 93.0, {"unitKey": "percent"}))
+        self.assertEqual(
+            (work["targetValueOne"], work["targetValueTwo"], work["targetValueUnit"]),
+            (88.0, 93.0, {"unitKey": "percent"}),
+        )
         zones = list(leaves(self.by_key["20261202-bike"][1]["workoutSegments"][0]["workoutSteps"]))
         self.assertEqual(zones[0]["targetType"], {"workoutTargetTypeId": 4, "workoutTargetTypeKey": "heart.rate.zone"})
         self.assertEqual(zones[0]["zoneNumber"], 2)
@@ -317,7 +381,7 @@ class Multisport(unittest.TestCase):
         self.assertTrue(paced)
         for st in paced:
             self.assertLess(st["targetValueOne"], st["targetValueTwo"])
-            self.assertLess(st["targetValueTwo"], 3.0)   # m/s, a swim's speed
+            self.assertLess(st["targetValueTwo"], 3.0)  # m/s, a swim's speed
         for _s, d in self.by_key.values():
             self.assertEqual(plan_dto.step_value_problems(d), [])
 

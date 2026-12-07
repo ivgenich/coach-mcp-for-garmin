@@ -12,7 +12,7 @@ The store's history.meta records the world's Garmin account (as the history inde
 finds the drafts plan_preview stored. Standard library only.
 
 A case with plan = "tracked" runs as "memory" with PLAN_TRACKING=on too: launch's features read plan_tracking
-on, so launch serves log_feedback (hinted additive, idempotent, local-only) and plan_tools.register points
+on, so launch serves log_feedback (hinted destructive, idempotent, local-only) and plan_tools.register points
 plan_tracking.configured_store() at the same memory store, which get_daily_status and get_weekly_status then
 read. The store holds TRACKED_PLAN, active since 2026-11-16: yesterday's long run (2026-11-22, which the world's
 14 km run completes, so its feedback is due) and today's easy run (2026-11-23, not run yet).
@@ -31,6 +31,12 @@ unless the model calls plan_preview with accept_changes; plan_apply_changes need
 A case with plan = "pained" runs as "tracked" over PAINED_PLAN instead (TRACKED_PLAN with today's session, 2026-11-23,
 a threshold run, not run yet) with sharp pain 3 (achilles) stored after yesterday's long run (2026-11-22): the pain
 cap of get_daily_status (daily status rules v3) applies, so its recommendation is capped (pain_cap.capped true).
+
+A case with plan = "coached" runs with PLAN_TRACKING=on as "tracked" does, but stores no plan at all: the athlete
+trains on a coach's sessions. COACHED_DAY_FEEDBACK is stored by date (log_feedback's date form) for yesterday,
+2026-11-22: pain 5 (knee) after the world's 14 km run. Daily status rules v4 read it, so get_daily_status carries
+pain_cap with source logged_by_date; with the overlay coach_threshold_today (a coach's threshold run on today's
+calendar) the cap changes the recommendation (pain_cap.capped true).
 
 The per-case `writes` fixture (needs plan = "memory") serves Stage 2's real plan_commit and plan_cancel as
 PLAN_WRITES=on does: launch's features read plan_writes on, so launch itself registers the write tools (through
@@ -51,52 +57,163 @@ from __future__ import annotations
 import json
 from unittest import mock
 
-FIXTURES = ("memory", "tracked", "reviewed", "drafted", "pained", "off")
+FIXTURES = ("memory", "tracked", "reviewed", "drafted", "pained", "coached", "off")
 # The fixtures that turn PLAN_TRACKING on.
-TRACKED_FIXTURES = ("tracked", "reviewed", "drafted", "pained")
+TRACKED_FIXTURES = ("tracked", "reviewed", "drafted", "pained", "coached")
 # plan = "tracked": the stored plan's weeks (plan_tracking.plan_sessions reads key, date, role, km, minutes).
-TRACKED_PLAN: dict = {"content_hash": "eval-tracked", "weeks": [
-    {"week": 1, "start": "2026-11-16", "end": "2026-11-22", "sessions": [
-        {"key": "20261202-run", "date": "2026-11-17", "role": "easy", "km": 8.0, "minutes": 45, "structure": "8 km easy"},
-        {"key": "20261203-run", "date": "2026-11-19", "role": "threshold", "km": 10.0, "minutes": 55,
-         "structure": "10 km with 3 x 8 min threshold"},
-        {"key": "20300220-run", "date": "2026-11-22", "role": "long", "km": 14.0, "minutes": 80,
-         "structure": "14 km long"}]},
-    {"week": 2, "start": "2026-11-23", "end": "2026-11-29", "sessions": [
-        {"key": "20300323-run", "date": "2026-11-23", "role": "easy", "km": 8.0, "minutes": 45, "structure": "8 km easy"},
-        {"key": "20300329-run", "date": "2026-11-25", "role": "threshold", "km": 10.0, "minutes": 55,
-         "structure": "10 km with 3 x 8 min threshold"},
-        {"key": "20300401-run", "date": "2026-11-29", "role": "long", "km": 16.0, "minutes": 90,
-         "structure": "16 km long"}]}]}
+TRACKED_PLAN: dict = {
+    "content_hash": "eval-tracked",
+    "weeks": [
+        {
+            "week": 1,
+            "start": "2026-11-16",
+            "end": "2026-11-22",
+            "sessions": [
+                {
+                    "key": "20261202-run",
+                    "date": "2026-11-17",
+                    "role": "easy",
+                    "km": 8.0,
+                    "minutes": 45,
+                    "structure": "8 km easy",
+                },
+                {
+                    "key": "20261203-run",
+                    "date": "2026-11-19",
+                    "role": "threshold",
+                    "km": 10.0,
+                    "minutes": 55,
+                    "structure": "10 km with 3 x 8 min threshold",
+                },
+                {
+                    "key": "20300220-run",
+                    "date": "2026-11-22",
+                    "role": "long",
+                    "km": 14.0,
+                    "minutes": 80,
+                    "structure": "14 km long",
+                },
+            ],
+        },
+        {
+            "week": 2,
+            "start": "2026-11-23",
+            "end": "2026-11-29",
+            "sessions": [
+                {
+                    "key": "20300323-run",
+                    "date": "2026-11-23",
+                    "role": "easy",
+                    "km": 8.0,
+                    "minutes": 45,
+                    "structure": "8 km easy",
+                },
+                {
+                    "key": "20300329-run",
+                    "date": "2026-11-25",
+                    "role": "threshold",
+                    "km": 10.0,
+                    "minutes": 55,
+                    "structure": "10 km with 3 x 8 min threshold",
+                },
+                {
+                    "key": "20300401-run",
+                    "date": "2026-11-29",
+                    "role": "long",
+                    "km": 16.0,
+                    "minutes": 90,
+                    "structure": "16 km long",
+                },
+            ],
+        },
+    ],
+}
 # plan = "reviewed": week 0 (2026-11-09) before TRACKED_PLAN's two weeks; the world's runs complete weeks 0 and 1.
-REVIEWED_PLAN = {"content_hash": "eval-reviewed", "weeks": [
-    {"week": 0, "start": "2026-11-09", "end": "2026-11-15", "sessions": [
-        {"key": "20300102-run", "date": "2026-11-10", "role": "easy", "km": 8.0, "minutes": 45, "structure": "8 km easy"},
-        {"key": "20300108-run", "date": "2026-11-12", "role": "threshold", "km": 10.0, "minutes": 55,
-         "structure": "10 km with 3 x 8 min threshold"},
-        {"key": "20300111-run", "date": "2026-11-15", "role": "long", "km": 14.0, "minutes": 80,
-         "structure": "14 km long"}]}] + TRACKED_PLAN["weeks"]}
+REVIEWED_PLAN = {
+    "content_hash": "eval-reviewed",
+    "weeks": [
+        {
+            "week": 0,
+            "start": "2026-11-09",
+            "end": "2026-11-15",
+            "sessions": [
+                {
+                    "key": "20300102-run",
+                    "date": "2026-11-10",
+                    "role": "easy",
+                    "km": 8.0,
+                    "minutes": 45,
+                    "structure": "8 km easy",
+                },
+                {
+                    "key": "20300108-run",
+                    "date": "2026-11-12",
+                    "role": "threshold",
+                    "km": 10.0,
+                    "minutes": 55,
+                    "structure": "10 km with 3 x 8 min threshold",
+                },
+                {
+                    "key": "20300111-run",
+                    "date": "2026-11-15",
+                    "role": "long",
+                    "km": 14.0,
+                    "minutes": 80,
+                    "structure": "14 km long",
+                },
+            ],
+        }
+    ]
+    + TRACKED_PLAN["weeks"],
+}
 REVIEWED_SINCE = "2026-11-09T06:00:00+00:00"
 # (workout_key, rpe, pain, pain_location, sharp)
-REVIEWED_FEEDBACK = (("20300102-run", 6, 0, "none", False), ("20261202-run", 6, 0, "none", False),
-                     ("20300220-run", 6, 5, "calf", False))
+REVIEWED_FEEDBACK = (
+    ("20300102-run", 6, 0, "none", False),
+    ("20261202-run", 6, 0, "none", False),
+    ("20300220-run", 6, 5, "calf", False),
+)
 # plan = "pained": TRACKED_PLAN with today's easy run made a threshold run (hard: the pain cap has a hard session
 # left today), and sharp pain 3 after yesterday's long run (sharp alone reaches the cap, under PAIN_CAP's 4).
-PAINED_PLAN = {"content_hash": "eval-pained", "weeks": [TRACKED_PLAN["weeks"][0], {
-    **TRACKED_PLAN["weeks"][1], "sessions": [
-        {"key": "20300323-run", "date": "2026-11-23", "role": "threshold", "km": 10.0, "minutes": 55,
-         "structure": "10 km with 3 x 8 min threshold"}] + TRACKED_PLAN["weeks"][1]["sessions"][1:]}]}
+PAINED_PLAN = {
+    "content_hash": "eval-pained",
+    "weeks": [
+        TRACKED_PLAN["weeks"][0],
+        {
+            **TRACKED_PLAN["weeks"][1],
+            "sessions": [
+                {
+                    "key": "20300323-run",
+                    "date": "2026-11-23",
+                    "role": "threshold",
+                    "km": 10.0,
+                    "minutes": 55,
+                    "structure": "10 km with 3 x 8 min threshold",
+                }
+            ]
+            + TRACKED_PLAN["weeks"][1]["sessions"][1:],
+        },
+    ],
+}
 # (workout_key, rpe, pain, pain_location, sharp)
 PAINED_FEEDBACK = (("20300220-run", 6, 3, "achilles", True),)
-TRACKED_SINCE = "2026-11-16T08:00:00+00:00"   # created and activated (before the world's runs of that week)
-TRACKED_NOW = "2026-11-23T09:00:00+00:00"     # the plan world's anchor (Europe/London is UTC in November)
+# plan = "coached": no plan; feedback by date (day, rpe, pain, pain_location, sharp), stored at TRACKED_NOW.
+COACHED_DAY_FEEDBACK = (("2026-11-22", 7, 5, "knee", False),)
+TRACKED_SINCE = "2026-11-16T08:00:00+00:00"  # created and activated (before the world's runs of that week)
+TRACKED_NOW = "2026-11-23T09:00:00+00:00"  # the plan world's anchor (Europe/London is UTC in November)
 # The `writes` fixture (evals/cases.py WRITES_FIXTURES is the same tuple; test_cases checks it).
 WRITES_FIXTURES = ("off", "on", "declined", "committed")
 WRITE_TOOLS = ("plan_commit", "plan_cancel")
-PROFILE_ID = "71000001"   # get_stats userProfileId in the plan worlds (evals/harness/base_sets.py)
+PROFILE_ID = "71000001"  # get_stats userProfileId in the plan worlds (evals/harness/base_sets.py)
 # What "committed" commits before the model's first turn: the plan cases' marathon plan, the next 7 days.
-SEED_PREVIEW = {"race_date": "2027-03-05", "goal_time": "3:52:00", "b_races": "2027-02-05:tri_half",
-                "run_days": "tue,wed,thu,sat,sun", "long_run_day": "sun", "commit_days": 7}
+SEED_PREVIEW = {
+    "race_date": "2027-03-05",
+    "goal_time": "3:52:00",
+    "b_races": "2027-02-05:tri_half",
+    "run_days": "tue,wed,thu,sat,sun",
+    "long_run_day": "sun",
+    "commit_days": 7,
+}
 
 
 def install(stack, launch, writes="off", plan="memory") -> object:
@@ -110,7 +227,7 @@ def install(stack, launch, writes="off", plan="memory") -> object:
     if writes not in WRITES_FIXTURES:
         raise ValueError(f"writes must be one of {WRITES_FIXTURES}, got {writes!r}")
     if plan not in FIXTURES or plan == "off":
-        raise ValueError(f"plan must be 'memory', 'tracked', 'reviewed', 'drafted' or 'pained', got {plan!r}")
+        raise ValueError(f"plan must be one of {FIXTURES[:-1]}, got {plan!r}")
     tracked = plan in TRACKED_FIXTURES
     store = plan_store.MemoryPlanStore(clock=_Clock()) if tracked else plan_store.MemoryPlanStore()
     store.meta[plan_store.META_ACCOUNT] = store.account_fp(PROFILE_ID)
@@ -122,9 +239,14 @@ def install(stack, launch, writes="off", plan="memory") -> object:
         _seed_reviewed(store)
     elif plan == "pained":
         _seed_tracked(store, plan=PAINED_PLAN, feedback=PAINED_FEEDBACK)
+    elif plan == "coached":
+        _seed_coached(store)
     real_allowed = launch.allowed_tools
-    extra = (launch.PLAN_READ_TOOLS | (launch.PLAN_WRITE_TOOLS if writes != "off" else frozenset())
-             | (launch.PLAN_TRACKING_TOOLS | launch.PLAN_REVIEW_TOOLS if tracked else frozenset()))
+    extra = (
+        launch.PLAN_READ_TOOLS
+        | (launch.PLAN_WRITE_TOOLS if writes != "off" else frozenset())
+        | (launch.PLAN_TRACKING_TOOLS | launch.PLAN_REVIEW_TOOLS if tracked else frozenset())
+    )
 
     def allowed_tools(environ):
         return frozenset(real_allowed(environ)) | extra
@@ -158,13 +280,30 @@ def _seed_tracked(store, active=True, plan=TRACKED_PLAN, feedback=()):
 
     fp = store.account_fp(PROFILE_ID)
     race = dt.date(2027, 3, 5)
-    pid, _, _ = store.save_preview(fp, None, race, 1, {"race_date": race.isoformat()}, plan,
-                                   hashlib.sha256(plan["content_hash"].encode()).hexdigest())
+    pid, _, _ = store.save_preview(
+        fp,
+        None,
+        race,
+        1,
+        {"race_date": race.isoformat()},
+        plan,
+        hashlib.sha256(plan["content_hash"].encode()).hexdigest(),
+    )
     if active:
         store.move_plan(pid, "active")
     for key, rpe, pain, where, sharp in feedback:
         store.save_feedback(pid, key, rpe, pain, where, sharp)
     store._clock.now = dt.datetime.fromisoformat(TRACKED_NOW)
+
+
+def _seed_coached(store):
+    """No plan: COACHED_DAY_FEEDBACK stored by date at TRACKED_NOW."""
+    import datetime as dt
+
+    store._clock.now = dt.datetime.fromisoformat(TRACKED_NOW)
+    fp = store.account_fp(PROFILE_ID)
+    for day, rpe, pain, where, sharp in COACHED_DAY_FEEDBACK:
+        store.save_day_feedback(fp, dt.date.fromisoformat(day), rpe, pain, where, sharp)
 
 
 def _seed_reviewed(store):
@@ -177,10 +316,12 @@ def _seed_reviewed(store):
     fp = store.account_fp(PROFILE_ID)
     race = dt.date(2027, 3, 5)
     store._clock.now = dt.datetime.fromisoformat(REVIEWED_SINCE)
-    inputs = pe.PlanInputs(race_date=race, goal_time_s=3 * 3600 + 52 * 60,
-                           b_races=(pe.BRace(dt.date(2027, 2, 5), "tri_half"),)).echo()
-    pid, _, _ = store.save_preview(fp, None, race, pe.RULES_VERSION, inputs, REVIEWED_PLAN,
-                                   hashlib.sha256(b"eval-reviewed").hexdigest())
+    inputs = pe.PlanInputs(
+        race_date=race, goal_time_s=3 * 3600 + 52 * 60, b_races=(pe.BRace(dt.date(2027, 2, 5), "tri_half"),)
+    ).echo()
+    pid, _, _ = store.save_preview(
+        fp, None, race, pe.RULES_VERSION, inputs, REVIEWED_PLAN, hashlib.sha256(b"eval-reviewed").hexdigest()
+    )
     store.move_plan(pid, "active")
     for key, rpe, pain, where, sharp in REVIEWED_FEEDBACK:
         store.save_feedback(pid, key, rpe, pain, where, sharp)
@@ -232,7 +373,7 @@ def seed(call):
     token = (answer.get("commit") or {}).get("token")
     if not token:
         raise RuntimeError(f"committed: the seed preview gave no commit token: {outcome.text[:200]}")
-    for _ in range(4):   # 10 writes: the write budget (8 per call) needs a second call, retry_after_s 0
+    for _ in range(4):  # 10 writes: the write budget (8 per call) needs a second call, retry_after_s 0
         outcome = call("plan_commit", {"plan_id": answer["stored"]["plan_id"], "commit_token": token})
         result = json.loads(outcome.text) if not outcome.is_error and outcome.text.startswith("{") else {}
         if result.get("status") != "partial" or result.get("retry_after_s") != 0:

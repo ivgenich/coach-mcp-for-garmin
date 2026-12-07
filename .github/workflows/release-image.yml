@@ -21,7 +21,10 @@
 #   build-push  build-image.yml on each platform: build, the container smoke
 #               test (it runs as non-root and answers /healthz), then log in
 #               and push by digest with provenance and an SBOM; the pushed
-#               image must have the tested image's layers.
+#               image must have the tested image's layers. build-image.yml's
+#               own token is read-only: this job passes its GITHUB_TOKEN
+#               (packages: write) as the secret registry-token, which only
+#               the login and a probe before it read.
 #   merge       one multi-platform index per image, first under X.Y.Z alone
 #               and never over an existing X.Y.Z (scripts/release-image.py
 #               guard). It attests and signs the index digest and verifies
@@ -33,13 +36,15 @@
 #               this tag.
 # Started by hand (workflow_dispatch) it is a dry run: check and build-test
 # only. It builds and tests both images on both platforms, never logs in to a
-# registry and never pushes; no job of a dry run has packages: write.
+# registry and never pushes; no job of a dry run has packages: write, and
+# build-test passes build-image.yml no registry-token.
 #
 # These checks catch mistakes. The security controls are GitHub settings no
 # workflow file can change: a tag ruleset for v* and the required reviewer of
 # the "release" environment (docs/maintenance.md).
 # Every action is pinned to a full commit SHA, as in ci.yml; nothing here uses
-# a secret but the job's own GITHUB_TOKEN, and there is no shared build cache.
+# a secret but the jobs' own GITHUB_TOKEN (build-push hands its own on to
+# build-image.yml), and there is no shared build cache.
 name: Release image
 
 on:
@@ -171,7 +176,8 @@ jobs:
         run: echo "Approved - publishing $VERSION (tags as of the check - $TAGS; the merge job works them out again)"
 
   build-test:
-    # The dry run: the same build and smoke test, with a token that cannot write a package.
+    # The dry run: the same build and smoke test, with a token that cannot write a package, and no
+    # registry-token.
     name: build and test, no push (${{ matrix.arch }})
     needs: check
     if: github.event_name == 'workflow_dispatch'
@@ -213,6 +219,9 @@ jobs:
       arch: ${{ matrix.arch }}
       version: ${{ needs.check.outputs.version }}
       push: true
+    secrets:
+      # build-image.yml's own token is contents: read only; the login there uses this job's token.
+      registry-token: ${{ secrets.GITHUB_TOKEN }}
 
   merge:
     name: index, tags, attestation and signature (${{ matrix.variant }})
@@ -291,6 +300,7 @@ jobs:
           [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::no index digest"; exit 1; }
           echo "digest=$digest" >>"$GITHUB_OUTPUT"
       - name: Attest the build provenance of the index
+        id: attest
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-name: ${{ env.NAME }}
@@ -356,6 +366,21 @@ jobs:
             echo "- digest: \`$DIGEST\`"
             echo "- pinned: \`$NAME:$VERSION@$DIGEST\`"
           } >>"$GITHUB_STEP_SUMMARY"
+      # The release file: Sigstore's bundle of the index's provenance, signed above. The GitHub Release is
+      # made by hand after this run and is immutable once published, so its files go in when it is created
+      # (docs/maintenance.md, "Releasing the images"). The verify job checks the file as a user would.
+      - name: Keep the provenance bundle as the release file
+        env:
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/release-files"
+          cp "$BUNDLE" "$RUNNER_TEMP/release-files/${NAME##*/}-$VERSION.provenance.sigstore.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-files${{ matrix.suffix }}
+          path: ${{ runner.temp }}/release-files/
+          if-no-files-found: error
+          retention-days: 30
 
   verify:
     # What a user sees: no login. It fails while a package is still private (the first release:
@@ -410,4 +435,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh attestation verify "oci://$NAME@$DIGEST" --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "$WORKFLOW_PATH" --source-ref "$GITHUB_REF" --deny-self-hosted-runners
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-files${{ matrix.suffix }}
+          path: ${{ runner.temp }}/release-files
+      - name: The release file is the attestation of this image, from this workflow at this tag
+        env:
+          DIGEST: ${{ steps.pull.outputs.digest }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          file="$RUNNER_TEMP/release-files/${NAME##*/}-$VERSION.provenance.sigstore.json"
+          gh attestation verify "oci://$NAME@$DIGEST" --bundle "$file" --repo "$GITHUB_REPOSITORY" \
             --signer-workflow "$WORKFLOW_PATH" --source-ref "$GITHUB_REF" --deny-self-hosted-runners

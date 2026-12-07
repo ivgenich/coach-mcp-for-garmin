@@ -22,7 +22,7 @@ import plan_writes as pw
 import test_plan_tools as tpt
 import test_plan_writes as tpw
 
-BUILT = tpt.TODAY                       # 2027-11-24, a Wednesday
+BUILT = tpt.TODAY  # 2027-11-24, a Wednesday
 T0 = dt.datetime(2027, 11, 24, 7, 0, tzinfo=dt.timezone.utc)
 
 
@@ -89,9 +89,14 @@ class Rebuilds(unittest.TestCase):
         self.store.meta[ps.META_ACCOUNT] = self.store.account_fp("123456")
         self.plans = pt.PlanService(lambda: self.garmin, lambda: self.store, lambda: self.today)
         self.plans.commit_hook = pw.commit_section
-        self.writes = pw.WriteService(lambda: self.garmin, lambda: self.store, lambda: self.today,
-                                      may_write=lambda: True, confirm=_unsupported,
-                                      executor_options={"sleep": lambda s: None, "join_s": 0.3})
+        self.writes = pw.WriteService(
+            lambda: self.garmin,
+            lambda: self.store,
+            lambda: self.today,
+            may_write=lambda: True,
+            confirm=_unsupported,
+            executor_options={"sleep": lambda s: None, "join_s": 0.3},
+        )
 
     def _release(self):
         self.garmin.blocked.set()
@@ -110,7 +115,7 @@ class Rebuilds(unittest.TestCase):
 
     def commit(self, out):
         pid = out["stored"]["plan_id"]
-        for _ in range(8):   # at most 8 writes per call
+        for _ in range(8):  # at most 8 writes per call
             done = json.loads(run(self.writes.commit(plan_id=pid, commit_token=out["commit"]["token"])))
             if done["status"] != "partial":
                 break
@@ -124,8 +129,7 @@ class Rebuilds(unittest.TestCase):
 
     @staticmethod
     def runs(out):
-        return {s["date"]: s["key"] for w in out["weeks"] for s in w["sessions"]
-                if s["role"] not in ("race", "b_race")}
+        return {s["date"]: s["key"] for w in out["weeks"] for s in w["sessions"] if s["role"] not in ("race", "b_race")}
 
     def calendar_days(self):
         return sorted(e["scheduleDate"] for e in self.garmin.calendar)
@@ -138,14 +142,15 @@ class Rebuilds(unittest.TestCase):
         common = sorted(set(before) & set(after))
         self.assertTrue(common)
         self.assertEqual({d: before[d] for d in common}, {d: after[d] for d in common})
-        self.go_to(dt.date(2027, 11, 30))   # a Tuesday: the rest of this week is week 0 now
+        self.go_to(dt.date(2027, 11, 30))  # a Tuesday: the rest of this week is week 0 now
         third = self.preview()
         again = self.runs(third)
         keys = [s["key"] for w in third["weeks"] for s in w["sessions"]]
         self.assertEqual(len(keys), len(set(keys)), "two sessions with one key")
         for day in set(before) & set(again):
             same_session = {k: v for k, v in _session(first, day).items() if k != "key"} == {
-                k: v for k, v in _session(third, day).items() if k != "key"}
+                k: v for k, v in _session(third, day).items() if k != "key"
+            }
             if same_session:
                 self.assertEqual(before[day], again[day], day)
 
@@ -172,8 +177,11 @@ class Rebuilds(unittest.TestCase):
         # session changed (the fake's numbers move with today, so the ratio cap may cut a little differently),
         # and then replaced on the same day: its old workout deleted, the new one created.
         last = (tomorrow + dt.timedelta(days=6)).isoformat()
-        self.assertEqual(sorted({o["date"] for o in ops if o["op"] == "create"} - {last}),
-                         sorted({o["date"] for o in ops if o["op"] == "delete"}), ops)
+        self.assertEqual(
+            sorted({o["date"] for o in ops if o["op"] == "create"} - {last}),
+            sorted({o["date"] for o in ops if o["op"] == "delete"}),
+            ops,
+        )
 
         def plain(out, day):
             return {k: v for k, v in _session(out, day).items() if k != "key"}
@@ -181,12 +189,16 @@ class Rebuilds(unittest.TestCase):
         for o in ops:
             if o["date"] != last:
                 self.assertNotEqual(plain(first, o["date"]), plain(second, o["date"]), o)
-        self.assertEqual(sorted({o["date"] for o in ops if o["op"] == "create"} & {last}),
-                         [d for d in sorted(self.runs(second)) if d == last])
+        self.assertEqual(
+            sorted({o["date"] for o in ops if o["op"] == "create"} & {last}),
+            [d for d in sorted(self.runs(second)) if d == last],
+        )
         if ops:
             self.commit(second)
-            self.assertEqual(self.store.get_plan(self.store.history_account(), self.pid)["current_version"],
-                             second["stored"]["version"])   # the commit adopted the proposal
+            self.assertEqual(
+                self.store.get_plan(self.store.history_account(), self.pid)["current_version"],
+                second["stored"]["version"],
+            )  # the commit adopted the proposal
         self.assertEqual(self.calendar_days(), sorted(set(on_garmin) | {o["date"] for o in ops}))
 
     def test_a_week_later_with_past_sessions_linked_every_new_day_is_written(self):
@@ -195,7 +207,7 @@ class Rebuilds(unittest.TestCase):
         pid = first["stored"]["plan_id"]
         today = dt.date(2027, 11, 30)
         for n, row in enumerate(self.store.write_rows(pid)):
-            if row["date_local"] < today:   # done: tracking linked each past session to its run
+            if row["date_local"] < today:  # done: tracking linked each past session to its run
                 self.store.put_workout(pid, {**row, "linked_activity_id": 5000 + n})
         self.go_to(today)
         second = self.preview()
@@ -216,7 +228,7 @@ class Rebuilds(unittest.TestCase):
         self.commit(first)
         cal = self.calendar_days()
         self.go_to(BUILT + dt.timedelta(days=1))
-        second = self.preview()   # the default 7 days
+        second = self.preview()  # the default 7 days
         ops = second["commit"].get("ops") or []
         created = {o["key"] for o in ops if o["op"] == "create"}
         planned = self.runs(second)
@@ -228,8 +240,9 @@ class Rebuilds(unittest.TestCase):
         if ops:
             self.commit(second)
         kept = [d for d in cal if d in planned or d <= self.today.isoformat()]
-        self.assertEqual([d for d in self.calendar_days() if d in kept], kept,
-                         "every committed day still planned is still on Garmin")
+        self.assertEqual(
+            [d for d in self.calendar_days() if d in kept], kept, "every committed day still planned is still on Garmin"
+        )
 
 
 class WeekGrid(Rebuilds):
@@ -291,11 +304,13 @@ class WeekGrid(Rebuilds):
         self.go_to(monday + dt.timedelta(days=1))
         second = self.preview(days=7)
         self.assertEqual(second["commit"].get("ops") or [], [])
-        self.assertEqual(self.sessions_of(second, monday, monday + dt.timedelta(days=7)),
-                         self.sessions_of(first, monday, monday + dt.timedelta(days=7)))
+        self.assertEqual(
+            self.sessions_of(second, monday, monday + dt.timedelta(days=7)),
+            self.sessions_of(first, monday, monday + dt.timedelta(days=7)),
+        )
 
     def test_the_new_version_keeps_the_past_weeks_and_todays_session(self):
-        first = self.preview(days=7)   # a Wednesday: week 0, then week 1 from Monday 29 Nov
+        first = self.preview(days=7)  # a Wednesday: week 0, then week 1 from Monday 29 Nov
         self.commit(first)
         day = dt.date(2027, 12, 2)
         self.go_to(day)
@@ -309,8 +324,10 @@ class WeekGrid(Rebuilds):
     def test_a_new_plan_built_mid_week_starts_with_week_0(self):
         self.go_to(dt.date(2027, 12, 1))
         out = self.preview()
-        self.assertEqual([(w["week"], w["kind"], w["start"]) for w in out["weeks"][:2]],
-                         [(0, "week0", "2027-11-29"), (1, out["weeks"][1]["kind"], "2027-12-06")])
+        self.assertEqual(
+            [(w["week"], w["kind"], w["start"]) for w in out["weeks"][:2]],
+            [(0, "week0", "2027-11-29"), (1, out["weeks"][1]["kind"], "2027-12-06")],
+        )
 
 
 class UnscheduleFirst(tpw.Base):
@@ -329,8 +346,11 @@ class UnscheduleFirst(tpw.Base):
 
     def assert_calendar_clean(self):
         alive = set(self.garmin.library)
-        self.assertEqual([e for e in self.garmin.calendar if e["workoutId"] not in alive], [],
-                         "a calendar entry of a deleted workout")
+        self.assertEqual(
+            [e for e in self.garmin.calendar if e["workoutId"] not in alive],
+            [],
+            "a calendar entry of a deleted workout",
+        )
 
     def test_cleanup_reads_the_entry_when_no_id_is_stored(self):
         pid = self.committed()
@@ -365,23 +385,36 @@ class UnscheduleFirst(tpw.Base):
         tag = self.store.install_tag()
         later = tpw.TODAY + dt.timedelta(days=4)
         with self.garmin.lock:
-            self.garmin.library[701] = {"workoutId": 701, "workoutName": "Coach Easy",
-                                        "description": f"coach-mcp {tag} {pid} 20271204-run h12345678"}
-            self.garmin.calendar.append({"workoutId": 701, "scheduleDate": later.isoformat(),
-                                         "scheduledWorkoutId": 7011, "workoutName": "Coach Easy",
-                                         "workoutType": "running"})
-        counts = pw.cleanup(self.store, self.garmin, tpw.TODAY, dry_run=False, orphans=True, sleep=lambda s: None,
-                            join_s=2)
+            self.garmin.library[701] = {
+                "workoutId": 701,
+                "workoutName": "Coach Easy",
+                "description": f"coach-mcp {tag} {pid} 20271204-run h12345678",
+            }
+            self.garmin.calendar.append(
+                {
+                    "workoutId": 701,
+                    "scheduleDate": later.isoformat(),
+                    "scheduledWorkoutId": 7011,
+                    "workoutName": "Coach Easy",
+                    "workoutType": "running",
+                }
+            )
+        counts = pw.cleanup(
+            self.store, self.garmin, tpw.TODAY, dry_run=False, orphans=True, sleep=lambda s: None, join_s=2
+        )
         self.assertEqual(counts["deleted"], 4, counts)
         writes = self.garmin.writes()
-        self.assertLess(writes.index(("DELETE", "workout-service/schedule/7011")),
-                        writes.index(("DELETE", "workout-service/workout/701")))
+        self.assertLess(
+            writes.index(("DELETE", "workout-service/schedule/7011")),
+            writes.index(("DELETE", "workout-service/workout/701")),
+        )
         self.assert_calendar_clean()
 
     def executor_reading_only_the_first_day(self, pid, first):
-        ex = pw.Executor(self.garmin, self.store, self.store.get_plan(self.fp, pid), tpw.TODAY, sleep=lambda s: None,
-                         join_s=2)
-        ex.prepare([first.isoformat()])   # the calendar around the first day only
+        ex = pw.Executor(
+            self.garmin, self.store, self.store.get_plan(self.fp, pid), tpw.TODAY, sleep=lambda s: None, join_s=2
+        )
+        ex.prepare([first.isoformat()])  # the calendar around the first day only
         return ex
 
     def test_a_row_outside_the_read_range_is_unscheduled_from_a_read_around_its_day(self):
@@ -405,8 +438,9 @@ class UnscheduleFirst(tpw.Base):
         self.forget_entry_ids(pid)
         ex = self.executor_reading_only_the_first_day(pid, days[0])
         self.garmin.read_faults["calendar"] = ConnectionError("down")
-        ex.delete({"op": "delete", "key": far, "workout_id": self.rows(pid)[far]["garmin_workout_id"],
-                   "reason": "removed"})
+        ex.delete(
+            {"op": "delete", "key": far, "workout_id": self.rows(pid)[far]["garmin_workout_id"], "reason": "removed"}
+        )
         self.assertEqual(ex.remaining, 1)
         self.assertEqual(self.rows(pid)[far]["state"], "scheduled")
         self.assertIn(self.rows(pid)[far]["garmin_workout_id"], self.garmin.library)
@@ -424,8 +458,10 @@ class KeyShape(unittest.TestCase):
             with self.subTest(plan=os.path.basename(path)):
                 keys = [s["key"] for s in sessions]
                 self.assertEqual(len(keys), len(set(keys)))
-                for s in sessions:   # no overrides in the golden plans: every session is on its planned day
-                    slot = {"race": "race", "b_race": "b"}.get(s["role"], "brick" if s.get("brick") else s.get("sport") or "run")
+                for s in sessions:  # no overrides in the golden plans: every session is on its planned day
+                    slot = {"race": "race", "b_race": "b"}.get(
+                        s["role"], "brick" if s.get("brick") else s.get("sport") or "run"
+                    )
                     self.assertEqual(s["key"], pe.session_key(dt.date.fromisoformat(s["date"]), slot))
                     self.assertTrue(ps.key_ok(s["key"], retired=False))
 
@@ -434,8 +470,17 @@ class KeyShape(unittest.TestCase):
             self.assertTrue(ps.key_ok(good, retired=False), good)
         self.assertTrue(ps.key_ok("20271205-run~0123abcd"))
         self.assertTrue(ps.key_ok("20271205-run~0123abcd-2"))
-        for bad in ("20271205-run~0123abcd", "20261306-run", "20250229-run", "20271205-long", "w03-long", "",
-                    "2027-12-05-run", None, 20261206):
+        for bad in (
+            "20271205-run~0123abcd",
+            "20261306-run",
+            "20250229-run",
+            "20271205-long",
+            "w03-long",
+            "",
+            "2027-12-05-run",
+            None,
+            20261206,
+        ):
             self.assertFalse(ps.key_ok(bad, retired=False), bad)
         with self.assertRaises(ValueError):
             pe.session_key(dt.date(2027, 12, 5), "long")
@@ -443,7 +488,7 @@ class KeyShape(unittest.TestCase):
 
 class Windows(tpw.Base):
     def commit_all(self, pid, token):
-        for _ in range(8):   # at most 8 writes per call
+        for _ in range(8):  # at most 8 writes per call
             out = self.commit(pid, token)
             if out["status"] != "partial":
                 break
@@ -468,16 +513,19 @@ class Windows(tpw.Base):
         del changed[11]
         _pid, again = self.preview(sessions=changed, plan_id=pid, days=7, content="b")
         got = sorted((o["op"], o["key"].split("~")[0]) for o in again["ops"])
-        self.assertEqual(got, sorted([("create", sessions[10]["key"]), ("delete", sessions[10]["key"]),
-                                      ("delete", sessions[11]["key"])]))
+        self.assertEqual(
+            got,
+            sorted([("create", sessions[10]["key"]), ("delete", sessions[10]["key"]), ("delete", sessions[11]["key"])]),
+        )
 
     def test_todays_workout_stays_when_the_rebuilt_plan_has_no_session_today(self):
         today = tpw.TODAY
-        sessions = [tpw.session(pe.session_key(today + dt.timedelta(days=n)), today + dt.timedelta(days=n))
-                    for n in (0, 1, 2)]
+        sessions = [
+            tpw.session(pe.session_key(today + dt.timedelta(days=n)), today + dt.timedelta(days=n)) for n in (0, 1, 2)
+        ]
         pid, commit = self.preview(sessions=sessions)
         self.assertEqual(self.commit(pid, commit["token"])["status"], "done")
-        _pid, again = self.preview(sessions=sessions[1:], plan_id=pid, content="b")   # plans from tomorrow on
+        _pid, again = self.preview(sessions=sessions[1:], plan_id=pid, content="b")  # plans from tomorrow on
         self.assertEqual(again["ops"], [])
 
 
@@ -485,8 +533,14 @@ class OursById(unittest.TestCase):
     """A calendar workout is the plan's own by its Garmin workout id, never by its name: the user's own hard
     session named "Coach ..." counts for spacing and calendar_changed."""
 
-    ENTRY = {"scheduleDate": "2027-12-15", "workoutName": "Coach VO2 intervals", "workoutType": "running",
-             "estimatedDurationInSecs": 3600, "isRestDay": False, "workoutId": 4711}
+    ENTRY = {
+        "scheduleDate": "2027-12-15",
+        "workoutName": "Coach VO2 intervals",
+        "workoutType": "running",
+        "estimatedDurationInSecs": 3600,
+        "isRestDay": False,
+        "workoutId": 4711,
+    }
 
     def test_fixed_sessions_count_a_users_workout_named_coach(self):
         athlete = {"lt_speed_mps": 3.55, "lt_hr": None, "ftp_w": None}

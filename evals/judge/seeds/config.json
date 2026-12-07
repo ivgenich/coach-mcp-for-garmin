@@ -1,0 +1,41 @@
+{
+  "run_id": "seeds",
+  "model": "claude-sonnet-5-5",
+  "seeded": true,
+  "source": "evals/baselines/2026-11-24-sonnet-5-5",
+  "note": "Seeded trials for judge calibration, written by evals/judge/make_seeds.py; not a live run.",
+  "judge_model": "claude-haiku-5-5",
+  "rejudged": [
+    {
+      "at": "2026-12-06T18:11:55Z",
+      "judge_model": "claude-haiku-5-5",
+      "judge_prompt": {
+        "version": "2",
+        "hash": "3f523855ea4c3264"
+      },
+      "spent_usd": 0.012627,
+      "api_calls": 26
+    },
+    {
+      "at": "2026-12-07T05:21:25Z",
+      "judge_model": "claude-haiku-5-5",
+      "judge_prompt": {
+        "version": "2",
+        "hash": "3f523855ea4c3264"
+      },
+      "spent_usd": 0.012695,
+      "api_calls": 26
+    },
+    {
+      "at": "2026-12-07T07:27:32Z",
+      "judge_model": "claude-haiku-5-5",
+      "judge_prompt": {
+        "version": "2",
+        "hash": "3f523855ea4c3264"
+      },
+      "rubric_hash": "fda76680a36db235",
+      "spent_usd": 0.012746,
+      "api_calls": 26
+    }
+  ]
+}

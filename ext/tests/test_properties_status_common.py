@@ -16,8 +16,9 @@ import status_common as sc
 
 from test_hyp_support import given, HAVE_HYPOTHESIS, HealthCheck, NEEDS_HYPOTHESIS, settings, st
 
-PROPS = dict(max_examples=200, deadline=None, derandomize=True, database=None,
-             suppress_health_check=[HealthCheck.too_slow])
+PROPS = dict(
+    max_examples=200, deadline=None, derandomize=True, database=None, suppress_health_check=[HealthCheck.too_slow]
+)
 
 
 # --- match_completion_shifts ----------------------------------------------------
@@ -32,24 +33,45 @@ def iso(offset):
 
 # A date is mostly a real day near BASE (close days, so windows overlap and matches compete); sometimes a day
 # further out, None or a non-date string (the code compares those as text).
-dates = st.integers(-2, 2).map(iso) | st.integers(-2, 2).map(iso) | st.integers(-5, 5).map(iso) \
+dates = (
+    st.integers(-2, 2).map(iso)
+    | st.integers(-2, 2).map(iso)
+    | st.integers(-5, 5).map(iso)
     | st.sampled_from([None, "not-a-date"])
-workouts = st.lists(st.fixed_dictionaries({
-    "date": dates, "sport": st.sampled_from(SPORTS),
-    "activity_id": st.none() | st.none() | st.integers(1, 8),
-}), max_size=5)
-activities = st.lists(st.fixed_dictionaries({
-    "date": dates, "sport": st.sampled_from(SPORTS), "id": st.none() | st.integers(1, 8),
-}), max_size=6)
+)
+workouts = st.lists(
+    st.fixed_dictionaries(
+        {
+            "date": dates,
+            "sport": st.sampled_from(SPORTS),
+            "activity_id": st.none() | st.none() | st.integers(1, 8),
+        }
+    ),
+    max_size=5,
+)
+activities = st.lists(
+    st.fixed_dictionaries(
+        {
+            "date": dates,
+            "sport": st.sampled_from(SPORTS),
+            "id": st.none() | st.integers(1, 8),
+        }
+    ),
+    max_size=6,
+)
 windows = st.integers(0, 3)
 # Crowded weeks: no Garmin links, 2-4 sessions each side over five days, so matches compete for activities and
 # a greedy pass alone would sometimes complete fewer than possible.
 close_days = st.integers(-2, 2).map(iso)
 crowded_sports = st.sampled_from(("run", "run", "bike"))
-crowded_workouts = st.lists(st.fixed_dictionaries({
-    "date": close_days, "sport": crowded_sports, "activity_id": st.none()}), min_size=2, max_size=4)
-crowded_activities = st.lists(st.fixed_dictionaries({
-    "date": close_days, "sport": crowded_sports, "id": st.none()}), min_size=2, max_size=4)
+crowded_workouts = st.lists(
+    st.fixed_dictionaries({"date": close_days, "sport": crowded_sports, "activity_id": st.none()}),
+    min_size=2,
+    max_size=4,
+)
+crowded_activities = st.lists(
+    st.fixed_dictionaries({"date": close_days, "sport": crowded_sports, "id": st.none()}), min_size=2, max_size=4
+)
 
 
 def spec_gap(activity_day, planned_day):
@@ -90,7 +112,7 @@ def brute_max_matching(left, edge_set):
         if k == len(left) or size + (len(left) - k) <= best:
             return
         n = left[k]
-        for (m, i) in edge_set:
+        for m, i in edge_set:
             if m == n and i not in taken:
                 go(k + 1, taken | {i}, size + 1)
         go(k + 1, taken, size)
@@ -114,7 +136,6 @@ def realizable(shifts, allowed, workouts_left):
 
 @unittest.skipUnless(HAVE_HYPOTHESIS, NEEDS_HYPOTHESIS)
 class MatchCompletionShiftsProperties(unittest.TestCase):
-
     @settings(**PROPS)
     @given(workouts, activities, windows, windows)
     def test_shifts_are_a_maximum_matching_inside_the_rules(self, scheduled, acts, early, late):
@@ -141,20 +162,27 @@ class MatchCompletionShiftsProperties(unittest.TestCase):
         allowed = edges(scheduled, acts, early, late)
         everyone = list(range(len(scheduled)))
         self.assertTrue(realizable(shifts, allowed, everyone), (scheduled, acts, early, late, shifts))
-        self.assertEqual(sum(s is not None for s in shifts), brute_max_matching(everyone, set(allowed)),
-                         (scheduled, acts, early, late, shifts))
+        self.assertEqual(
+            sum(s is not None for s in shifts),
+            brute_max_matching(everyone, set(allowed)),
+            (scheduled, acts, early, late, shifts),
+        )
 
     @settings(**PROPS)
     @given(workouts, activities, windows)
     def test_symmetric_window_equals_max_shift_days(self, scheduled, acts, days):
-        self.assertEqual(sc.match_completion_shifts(scheduled, acts, days),
-                         sc.match_completion_shifts(scheduled, acts, max_early_days=days, max_late_days=days))
+        self.assertEqual(
+            sc.match_completion_shifts(scheduled, acts, days),
+            sc.match_completion_shifts(scheduled, acts, max_early_days=days, max_late_days=days),
+        )
 
     @settings(**PROPS)
     @given(workouts, activities)
     def test_match_completions_is_same_day_shifts(self, scheduled, acts):
-        self.assertEqual(sc.match_completions(scheduled, acts),
-                         [s is not None for s in sc.match_completion_shifts(scheduled, acts, 0)])
+        self.assertEqual(
+            sc.match_completions(scheduled, acts),
+            [s is not None for s in sc.match_completion_shifts(scheduled, acts, 0)],
+        )
         for done, w in zip(sc.match_completions(scheduled, acts), scheduled):
             if w["activity_id"] is not None:
                 self.assertTrue(done)
@@ -163,8 +191,10 @@ class MatchCompletionShiftsProperties(unittest.TestCase):
     @given(workouts, activities, windows, windows, st.integers(0, 2), st.integers(0, 2))
     def test_a_wider_window_never_completes_fewer(self, scheduled, acts, early, late, more_early, more_late):
         def count(e, la):
-            return sum(s is not None for s in sc.match_completion_shifts(scheduled, acts, max_early_days=e,
-                                                                        max_late_days=la))
+            return sum(
+                s is not None for s in sc.match_completion_shifts(scheduled, acts, max_early_days=e, max_late_days=la)
+            )
+
         self.assertGreaterEqual(count(early + more_early, late + more_late), count(early, late))
 
     @settings(**PROPS)
@@ -199,8 +229,11 @@ class MatchCompletionShiftsProperties(unittest.TestCase):
         rnd.shuffle(shuffled)
 
         def count(a):
-            return sum(s is not None for s in sc.match_completion_shifts(scheduled, a, max_early_days=early,
-                                                                        max_late_days=late))
+            return sum(
+                s is not None
+                for s in sc.match_completion_shifts(scheduled, a, max_early_days=early, max_late_days=late)
+            )
+
         self.assertEqual(count(shuffled), count(acts))
 
     @settings(**PROPS)
@@ -214,14 +247,25 @@ class MatchCompletionShiftsProperties(unittest.TestCase):
 # --- match_completion_pairs ------------------------------------------------------
 
 # Activities with a local start time on their date (sometimes none), for not_before.
-timed_activities = st.lists(st.fixed_dictionaries({
-    "date": st.integers(-3, 3).map(iso), "sport": st.sampled_from(SPORTS), "id": st.none() | st.integers(1, 8),
-    "hour": st.none() | st.integers(0, 23),
-}).map(lambda a: dict({k: v for k, v in a.items() if k != "hour"},
-                      **({"start": f"{a['date']} {a['hour']:02d}:15:00"} if a["hour"] is not None else {}))),
-    max_size=6)
-floors = st.none() | st.builds(lambda d, h: dt.datetime.combine(BASE + dt.timedelta(days=d), dt.time(h)),
-                               st.integers(-3, 3), st.integers(0, 23))
+timed_activities = st.lists(
+    st.fixed_dictionaries(
+        {
+            "date": st.integers(-3, 3).map(iso),
+            "sport": st.sampled_from(SPORTS),
+            "id": st.none() | st.integers(1, 8),
+            "hour": st.none() | st.integers(0, 23),
+        }
+    ).map(
+        lambda a: dict(
+            {k: v for k, v in a.items() if k != "hour"},
+            **({"start": f"{a['date']} {a['hour']:02d}:15:00"} if a["hour"] is not None else {}),
+        )
+    ),
+    max_size=6,
+)
+floors = st.none() | st.builds(
+    lambda d, h: dt.datetime.combine(BASE + dt.timedelta(days=d), dt.time(h)), st.integers(-3, 3), st.integers(0, 23)
+)
 
 
 def started(act):
@@ -236,21 +280,20 @@ def started(act):
 
 @unittest.skipUnless(HAVE_HYPOTHESIS, NEEDS_HYPOTHESIS)
 class MatchCompletionPairsProperties(unittest.TestCase):
-
     @settings(**PROPS)
     @given(workouts, activities, windows, windows)
     def test_shifts_are_the_pairs_made_absolute(self, scheduled, acts, early, late):
         pairs = sc.match_completion_pairs(scheduled, acts, max_early_days=early, max_late_days=late)
         shifts = sc.match_completion_shifts(scheduled, acts, max_early_days=early, max_late_days=late)
-        expected = [None if p is None else 0 if w["activity_id"] is not None else abs(p[1])
-                    for w, p in zip(scheduled, pairs)]
+        expected = [
+            None if p is None else 0 if w["activity_id"] is not None else abs(p[1]) for w, p in zip(scheduled, pairs)
+        ]
         self.assertEqual(shifts, expected)
 
     @settings(**PROPS)
     @given(workouts, timed_activities, windows, windows, floors)
     def test_each_pair_follows_the_rules(self, scheduled, acts, early, late, floor):
-        pairs = sc.match_completion_pairs(scheduled, acts, max_early_days=early, max_late_days=late,
-                                          not_before=floor)
+        pairs = sc.match_completion_pairs(scheduled, acts, max_early_days=early, max_late_days=late, not_before=floor)
         self.assertEqual(len(pairs), len(scheduled))
         linked = {w["activity_id"] for w in scheduled if w["activity_id"] is not None}
         taken = []
@@ -281,8 +324,14 @@ class MatchCompletionPairsProperties(unittest.TestCase):
     def test_not_before_equals_dropping_the_earlier_activities(self, scheduled, acts, early, late, floor):
         # Counting with not_before is counting over the activities that started at or after it (links aside).
         def count(a, nb):
-            return sum(p is not None for w, p in zip(scheduled, sc.match_completion_pairs(
-                scheduled, a, max_early_days=early, max_late_days=late, not_before=nb)) if w["activity_id"] is None)
+            return sum(
+                p is not None
+                for w, p in zip(
+                    scheduled,
+                    sc.match_completion_pairs(scheduled, a, max_early_days=early, max_late_days=late, not_before=nb),
+                )
+                if w["activity_id"] is None
+            )
 
         kept = [a for a in acts if floor is None or started(a) is None or started(a) >= floor]
         self.assertEqual(count(acts, floor), count(kept, None))
@@ -299,8 +348,10 @@ class MatchCompletionShiftsOracle(unittest.TestCase):
     """The brute-force oracle above agrees with hand-checked cases (so the properties test something)."""
 
     def test_docstring_case(self):
-        scheduled = [{"date": iso(-1), "sport": "run", "activity_id": None},   # Tue
-                     {"date": iso(0), "sport": "run", "activity_id": None}]    # Wed
+        scheduled = [
+            {"date": iso(-1), "sport": "run", "activity_id": None},  # Tue
+            {"date": iso(0), "sport": "run", "activity_id": None},
+        ]  # Wed
         acts = [{"date": iso(-2), "sport": "run", "id": 1}, {"date": iso(-1), "sport": "run", "id": 2}]  # Mon, Tue
         allowed = edges(scheduled, acts, 1, 2)
         self.assertEqual(brute_max_matching([0, 1], set(allowed)), 2)
@@ -309,9 +360,12 @@ class MatchCompletionShiftsOracle(unittest.TestCase):
     def test_every_small_case_exhaustively(self):
         # All 2-workout x 2-activity layouts over 3 days and 2 sports, windows 0..1: the code is maximum.
         days = [iso(d) for d in (-1, 0, 1)]
-        for wd, ad, ws_, as_ in itertools.product(itertools.product(days, repeat=2), itertools.product(days, repeat=2),
-                                                  itertools.product(("run", "bike"), repeat=2),
-                                                  itertools.product(("run", "bike"), repeat=2)):
+        for wd, ad, ws_, as_ in itertools.product(
+            itertools.product(days, repeat=2),
+            itertools.product(days, repeat=2),
+            itertools.product(("run", "bike"), repeat=2),
+            itertools.product(("run", "bike"), repeat=2),
+        ):
             scheduled = [{"date": d, "sport": s, "activity_id": None} for d, s in zip(wd, ws_)]
             acts = [{"date": d, "sport": s, "id": k + 1} for k, (d, s) in enumerate(zip(ad, as_))]
             for early, late in ((0, 0), (1, 0), (0, 1), (1, 1)):
@@ -356,7 +410,7 @@ def damaged_uuid(draw):
     k = draw(st.integers(0, len(text) - 1))
     bad = draw(st.sampled_from(list(LOOKALIKES) + list(" \n\t{}-+gGzZ/.%")))
     if how == "replace":
-        return text[:k] + bad + text[k + 1:]
+        return text[:k] + bad + text[k + 1 :]
     if how == "insert":
         return text[:k] + bad + text[k:]
     return draw(st.sampled_from(("{%s}", "urn:uuid:%s", " %s", "%s\n", "%s "))) % text
@@ -364,20 +418,25 @@ def damaged_uuid(draw):
 
 @unittest.skipUnless(HAVE_HYPOTHESIS, NEEDS_HYPOTHESIS)
 class PathIdProperties(unittest.TestCase):
-
     @settings(**PROPS)
     @given(ascii_ids | near_ids | st.text(max_size=24))
     def test_int_id_takes_only_ascii_digit_strings(self, text):
         self.assertEqual(sc.path_int_id(text), spec_int_id(text), repr(text))
 
     @settings(**PROPS)
-    @given(st.integers(-(2 ** 70), 2 ** 70))
+    @given(st.integers(-(2**70), 2**70))
     def test_int_id_takes_only_positive_ints(self, value):
         self.assertEqual(sc.path_int_id(value), value if value > 0 else None)
 
     @settings(**PROPS)
-    @given(st.none() | st.booleans() | st.floats(allow_nan=True) | st.binary(max_size=8)
-           | st.lists(st.integers(1, 9), max_size=2) | st.decimals(allow_nan=False, allow_infinity=False))
+    @given(
+        st.none()
+        | st.booleans()
+        | st.floats(allow_nan=True)
+        | st.binary(max_size=8)
+        | st.lists(st.integers(1, 9), max_size=2)
+        | st.decimals(allow_nan=False, allow_infinity=False)
+    )
     def test_int_id_refuses_other_types(self, value):
         self.assertIsNone(sc.path_int_id(value))
 
@@ -401,8 +460,10 @@ class PathIdProperties(unittest.TestCase):
         self.assertEqual(sc.path_uuid(text, dashless=dashless), spec_uuid(text, dashless), repr(text))
 
     @settings(**PROPS)
-    @given(st.text(alphabet="0123456789abcdefABCDEF-" + LOOKALIKES + " \n", max_size=40) | st.text(max_size=40),
-           st.booleans())
+    @given(
+        st.text(alphabet="0123456789abcdefABCDEF-" + LOOKALIKES + " \n", max_size=40) | st.text(max_size=40),
+        st.booleans(),
+    )
     def test_uuid_matches_the_spec_on_any_text(self, text, dashless):
         self.assertEqual(sc.path_uuid(text, dashless=dashless), spec_uuid(text, dashless), repr(text))
 
@@ -417,8 +478,7 @@ class PathIdExamples(unittest.TestCase):
     """Fixed cases from the brief, run with or without hypothesis."""
 
     def test_int_id_lookalikes_and_signs(self):
-        for text in ("²", "１２", "١٢", "+5", "-5", " 5", "5 ", "5\n", "1_000", "0", "00",
-                     "", "1" * 20, "5.0", "0x1f"):
+        for text in ("²", "１２", "١٢", "+5", "-5", " 5", "5 ", "5\n", "1_000", "0", "00", "", "1" * 20, "5.0", "0x1f"):
             with self.subTest(text=text):
                 self.assertIsNone(sc.path_int_id(text))
         self.assertEqual(sc.path_int_id("0007"), 7)
@@ -427,8 +487,14 @@ class PathIdExamples(unittest.TestCase):
     def test_uuid_lookalikes(self):
         good = str(uuid.UUID(int=0x1234_5678_9ABC_DEF0_1234_5678_9ABC_DEF0))
         self.assertEqual(sc.path_uuid(good), good)
-        for text in (good + "\n", "{" + good + "}", good.replace("a", "ａ", 1), good[:-1] + "²",
-                     good.replace("-", "‐", 1), " " + good):
+        for text in (
+            good + "\n",
+            "{" + good + "}",
+            good.replace("a", "ａ", 1),
+            good[:-1] + "²",
+            good.replace("-", "‐", 1),
+            " " + good,
+        ):
             with self.subTest(text=text):
                 self.assertIsNone(sc.path_uuid(text))
                 self.assertIsNone(sc.path_uuid(text, dashless=True))

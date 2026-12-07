@@ -17,8 +17,21 @@ import tool_errors
 import garmin_guard
 import status_common
 
-from test_launch_support import (call_tools, captured_records, FakeTelemetry, HAVE_UPSTREAM, keep_tracing_hooks,
-    load_launch, LOGIN_TEXT, quiet, RATE_TEXT, RAW_ACTIVITY, Stubs, tool_error_records, upstream_answer)
+from test_launch_support import (
+    call_tools,
+    captured_records,
+    FakeTelemetry,
+    HAVE_UPSTREAM,
+    keep_tracing_hooks,
+    load_launch,
+    LOGIN_TEXT,
+    quiet,
+    RATE_TEXT,
+    RAW_ACTIVITY,
+    Stubs,
+    tool_error_records,
+    upstream_answer,
+)
 
 
 class TracingHooks(unittest.TestCase):
@@ -46,11 +59,23 @@ class TracingHooks(unittest.TestCase):
     def test_endpoint_family_is_a_known_service_or_other(self):
         family = self.launch._endpoint_family
         # A lowercase-hyphen display name as the first segment must never reach a span name.
-        for path in ("/jane-runner-smith/stats", "jane-runner-smith", "/latest/jane-runner-smith",
-                     "/proxy/wellness-service/x", "/wellness-servicex/x"):
+        for path in (
+            "/jane-runner-smith/stats",
+            "jane-runner-smith",
+            "/latest/jane-runner-smith",
+            "/proxy/wellness-service/x",
+            "/wellness-servicex/x",
+        ):
             self.assertEqual(family(path), "other", path)
-        for name in ("usersummary-service", "activitylist-service", "hrv-service", "course-service",
-                     "workout-service", "sleep-service", "trainingplan-service"):
+        for name in (
+            "usersummary-service",
+            "activitylist-service",
+            "hrv-service",
+            "course-service",
+            "workout-service",
+            "sleep-service",
+            "trainingplan-service",
+        ):
             self.assertEqual(family(f"/{name}/x/1"), name)
 
     def test_endpoint_families_match_telemetry(self):
@@ -75,14 +100,20 @@ class TracingHooks(unittest.TestCase):
         self.assertEqual(sc.fetch_all.__wrapped__.__name__, "fetch_all")
         self.assertFalse(getattr(sc.fetch_all.__wrapped__, "_coach_traced", False))
         quiet(self, "garmin_ext")
-        calls = {"sleep": sc.call(fine), "hrv": sc.call(broken), "Bad Name": sc.call(fine),
-                 "stats": sc.call(stalled), "gear": sc.call(fine)}
+        calls = {
+            "sleep": sc.call(fine),
+            "hrv": sc.call(broken),
+            "Bad Name": sc.call(fine),
+            "stats": sc.call(stalled),
+            "gear": sc.call(fine),
+        }
         results = asyncio.run(sc.fetch_all(calls, timeout_s=0.2, skip={"gear"}))
         self.assertEqual(set(results), set(calls))
         self.assertTrue(results["sleep"]["ok"])
         counted = {c[2]["source"]: c[2]["outcome"] for c in self.names("count") if c[0] == "coach.status.sources"}
-        self.assertEqual(counted, {"sleep": "ok", "hrv": "missing", "other": "ok", "stats": "timeout",
-                                   "gear": "skipped"})
+        self.assertEqual(
+            counted, {"sleep": "ok", "hrv": "missing", "other": "ok", "stats": "timeout", "gear": "skipped"}
+        )
         spans = sorted(c[0] for c in self.names("span"))
         self.assertEqual(spans, ["source hrv", "source other", "source sleep", "source stats"])
         self.assertIn(("span.set", {"outcome": "missing", "error_group": "no_data"}), self.tel.calls)
@@ -120,17 +151,39 @@ class TracingHooks(unittest.TestCase):
         with self.assertRaises(ConnectionError):
             client._run_request("GET", "metrics-service/y")
         self.assertEqual(len(seen), 2)
-        self.assertEqual(self.names("span"), [
-            ("garmin GET wellness-service", {"http.request.method": "GET", "caller": "tool",
-                                             "endpoint_family": "wellness-service", "kind": "client"}),
-            ("garmin GET metrics-service", {"http.request.method": "GET", "caller": "tool",
-                                            "endpoint_family": "metrics-service", "kind": "client"})])
+        self.assertEqual(
+            self.names("span"),
+            [
+                (
+                    "garmin GET wellness-service",
+                    {
+                        "http.request.method": "GET",
+                        "caller": "tool",
+                        "endpoint_family": "wellness-service",
+                        "kind": "client",
+                    },
+                ),
+                (
+                    "garmin GET metrics-service",
+                    {
+                        "http.request.method": "GET",
+                        "caller": "tool",
+                        "endpoint_family": "metrics-service",
+                        "kind": "client",
+                    },
+                ),
+            ],
+        )
         self.assertIn(("span.set", {"status_code": 200}), self.tel.calls)
         self.assertIn(("span.error", "rate_limited"), self.tel.calls)
         counts = [c[2] for c in self.names("count") if c[0] == "coach.garmin.requests"]
-        self.assertEqual(counts, [{"caller": "tool", "outcome": "ok", "mode": "full"},
-                                  {"caller": "tool", "outcome": "error", "mode": "full",
-                                   "error_group": "rate_limited"}])
+        self.assertEqual(
+            counts,
+            [
+                {"caller": "tool", "outcome": "ok", "mode": "full"},
+                {"caller": "tool", "outcome": "error", "mode": "full", "error_group": "rate_limited"},
+            ],
+        )
         durations = [c[1] for c in self.names("observe") if c[0] == "coach.garmin.request.duration"]
         self.assertEqual(durations, [{"caller": "tool", "mode": "full"}] * 2)
         text = repr(self.tel.calls)
@@ -184,6 +237,7 @@ def counting(text_holder):
         """Answers `text` and counts the call."""
         text_holder.append(text)
         return text
+
     return answers_counted
 
 
@@ -204,6 +258,7 @@ class GuardAndTracingInCallTool(unittest.TestCase):
         @mcp2_compat.server_loop
         async def partial_report() -> str:
             """A report whose first source answers and whose second fails with `later_failure` (if set)."""
+
             def first():
                 return {"ok": 1}
 
@@ -213,7 +268,8 @@ class GuardAndTracingInCallTool(unittest.TestCase):
                 return {"ok": 2}
 
             results = await status_common.fetch_all(
-                {"first": status_common.call(first), "second": status_common.call(second)}, first="first")
+                {"first": status_common.call(first), "second": status_common.call(second)}, first="first"
+            )
             return "answered: " + ",".join(sorted(k for k, v in results.items() if v["ok"]))
 
         self.server.tool(name="partial_report", structured_output=False)(partial_report)
@@ -257,39 +313,55 @@ class GuardAndTracingInCallTool(unittest.TestCase):
     def test_a_rate_limit_stops_live_retries_without_calling_garmin(self):
         rate, fine = tool_errors.client_text(tool_errors.RATE_LIMITED), "fine"
         with captured_records() as records:
-            results = call_tools(self.server, "auto", [("answers_counted", {"text": RATE_TEXT}),
-                                                       ("answers_counted", {"text": fine}),
-                                                       ("search_history", {})])
+            results = call_tools(
+                self.server,
+                "auto",
+                [("answers_counted", {"text": RATE_TEXT}), ("answers_counted", {"text": fine}), ("search_history", {})],
+            )
         self.assertEqual([r.content[0].text for r in results[:2]], [rate, rate])
         self.assertEqual(self.calls, [RATE_TEXT])  # the second call never ran
         self.assertEqual(results[2].content[0].text, RAW_ACTIVITY)  # the history tools never call Garmin
         lines = [r.getMessage() for r in tool_error_records(records)]
-        self.assertEqual(lines[1], "tool error: tool=answers_counted group=rate_limited: "
-                                   "Garmin call refused by the call guard: rate_limited")
+        self.assertEqual(
+            lines[1],
+            "tool error: tool=answers_counted group=rate_limited: Garmin call refused by the call guard: rate_limited",
+        )
         self.assertEqual(self.launch._GUARD._live_in_flight, 0)
 
     def test_login_never_blocks_a_retry(self):
-        call_tools(self.server, "auto", [("answers_counted", {"text": LOGIN_TEXT}),
-                                         ("answers_counted", {"text": "fine"})])
+        call_tools(
+            self.server, "auto", [("answers_counted", {"text": LOGIN_TEXT}), ("answers_counted", {"text": "fine"})]
+        )
         self.assertEqual(self.calls, [LOGIN_TEXT, "fine"])
 
     def test_spans_and_metrics(self):
         fake = FakeTelemetry()
         self.launch._TELEMETRY = fake
-        call_tools(self.server, "auto", [("answers_counted", {"text": "fine"}),
-                                         ("answers_counted", {"text": RATE_TEXT})])
+        call_tools(
+            self.server, "auto", [("answers_counted", {"text": "fine"}), ("answers_counted", {"text": RATE_TEXT})]
+        )
         spans = [c for c in fake.calls if c[0] == "span"]
-        self.assertEqual(spans, [("span", "tool answers_counted", {"tool": "answers_counted", "caller": "tool",
-                                                                   "mode": "full"})] * 2)
+        self.assertEqual(
+            spans, [("span", "tool answers_counted", {"tool": "answers_counted", "caller": "tool", "mode": "full"})] * 2
+        )
         sets = [c[1] for c in fake.calls if c[0] == "span.set"]
-        self.assertEqual(sets, [{"outcome": "ok", "answer_bytes_bucket": "lt_1k"},
-                                {"outcome": "error", "answer_bytes_bucket": "lt_1k"},
-                                {"error_group": "rate_limited"}])
+        self.assertEqual(
+            sets,
+            [
+                {"outcome": "ok", "answer_bytes_bucket": "lt_1k"},
+                {"outcome": "error", "answer_bytes_bucket": "lt_1k"},
+                {"error_group": "rate_limited"},
+            ],
+        )
         self.assertIn(("span.error", "rate_limited"), fake.calls)
         counts = [c[3] for c in fake.calls if c[0] == "count"]
-        self.assertEqual(counts, [{"tool": "answers_counted", "outcome": "ok", "mode": "full"},
-                                  {"tool": "answers_counted", "outcome": "error", "mode": "full",
-                                   "error_group": "rate_limited"}])
+        self.assertEqual(
+            counts,
+            [
+                {"tool": "answers_counted", "outcome": "ok", "mode": "full"},
+                {"tool": "answers_counted", "outcome": "error", "mode": "full", "error_group": "rate_limited"},
+            ],
+        )
         gauges = [(c[2], c[3]) for c in fake.calls if c[0] == "gauge"]
         self.assertEqual(gauges, [(0, {}), (1, {"error_group": "rate_limited"})])
 
@@ -300,8 +372,9 @@ class GuardAndTracingInCallTool(unittest.TestCase):
 
     def test_without_main_there_is_no_guard(self):
         self.launch._GUARD = None
-        call_tools(self.server, "auto", [("answers_counted", {"text": RATE_TEXT}),
-                                         ("answers_counted", {"text": "fine"})])
+        call_tools(
+            self.server, "auto", [("answers_counted", {"text": RATE_TEXT}), ("answers_counted", {"text": "fine"})]
+        )
         self.assertEqual(self.calls, [RATE_TEXT, "fine"])
 
 

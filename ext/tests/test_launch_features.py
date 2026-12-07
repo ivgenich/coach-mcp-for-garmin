@@ -28,12 +28,38 @@ import base64
 import feature_config
 import garmin_guard
 
-from test_launch_support import (captured_records, fake_db_url, fake_key, fake_modules, fake_secret, FakeTelemetry,
-    FULL, HAVE_UPSTREAM, keep_tracing_hooks, key_env, KEY_MODE_TOOL_NAMES, load_launch, quiet, serve_key_mode, silenced, Stubs,
-    UpstreamCase)
+from test_launch_support import (
+    captured_records,
+    fake_db_url,
+    fake_key,
+    fake_modules,
+    fake_secret,
+    FakeTelemetry,
+    FULL,
+    HAVE_UPSTREAM,
+    keep_tracing_hooks,
+    key_env,
+    KEY_MODE_TOOL_NAMES,
+    load_launch,
+    quiet,
+    serve_key_mode,
+    silenced,
+    Stubs,
+    UpstreamCase,
+)
 
-FEATURE_VARS = ("TRACING", "HISTORY_SEARCH", "ROLE", "DATABASE_URL", "HISTORY_FORGET", "HISTORY_TOKEN_KEY",
-                "WORKER_CONCURRENCY", "OTEL_EXPORTER_OTLP_ENDPOINT", "OTEL_EXPORTER_OTLP_HEADERS", "OTEL_SDK_DISABLED")
+FEATURE_VARS = (
+    "TRACING",
+    "HISTORY_SEARCH",
+    "ROLE",
+    "DATABASE_URL",
+    "HISTORY_FORGET",
+    "HISTORY_TOKEN_KEY",
+    "WORKER_CONCURRENCY",
+    "OTEL_EXPORTER_OTLP_ENDPOINT",
+    "OTEL_EXPORTER_OTLP_HEADERS",
+    "OTEL_SDK_DISABLED",
+)
 
 
 def fake_token_key():
@@ -49,60 +75,97 @@ class FeatureCheckConfig(unittest.TestCase):
 
     def run_cli(self, env, packages=True):
         env = {key: value for key, value in {**FULL, "REPORT_TZ": "UTC", **env}.items() if value is not None}
-        with mock.patch.object(self.launch, "allowed_tools", return_value=frozenset({"get_stats"})) as tools, \
-                mock.patch.object(self.launch, "_has_module", return_value=packages), \
-                contextlib.redirect_stderr(io.StringIO()) as err:
+        with (
+            mock.patch.object(self.launch, "allowed_tools", return_value=frozenset({"get_stats"})) as tools,
+            mock.patch.object(self.launch, "_has_module", return_value=packages),
+            contextlib.redirect_stderr(io.StringIO()) as err,
+        ):
             code = self.launch._check_config_cli(env)
         self.tools = tools
         return code, err.getvalue().splitlines()
 
     def test_off_prints_what_it_always_printed(self):
         self.assertEqual(self.run_cli({}), (0, ["launch: config OK (1 read-only tools)"]))
-        self.assertEqual(self.run_cli({"TRACING": "off", "HISTORY_SEARCH": "off"}),
-                         (0, ["launch: config OK (1 read-only tools)"]))
+        self.assertEqual(
+            self.run_cli({"TRACING": "off", "HISTORY_SEARCH": "off"}), (0, ["launch: config OK (1 read-only tools)"])
+        )
 
     def test_tracing_on(self):
         env = {"TRACING": "on", "OTEL_EXPORTER_OTLP_ENDPOINT": "https://otlp.example.com/otlp"}
         self.assertEqual(self.run_cli(env), (0, ["launch: config OK (1 read-only tools; tracing on)"]))
-        self.assertEqual(self.run_cli(env, packages=False),
-                         (1, ["launch: config error: " + feature_config.ERR_T7]))
+        self.assertEqual(self.run_cli(env, packages=False), (1, ["launch: config error: " + feature_config.ERR_T7]))
 
     def test_history_on_needs_its_packages(self):
         env = {"HISTORY_SEARCH": "on", "DATABASE_URL": fake_db_url(), "HISTORY_TOKEN_KEY": fake_token_key()}
         self.assertEqual(self.run_cli(env), (0, ["launch: config OK (1 read-only tools; history search on)"]))
-        self.assertEqual(self.run_cli(env, packages=False),
-                         (1, ["launch: config error: " + feature_config.ERR_H11]))
+        self.assertEqual(self.run_cli(env, packages=False), (1, ["launch: config error: " + feature_config.ERR_H11]))
 
     def test_tracking_line_does_not_count_log_feedback_as_read_only(self):
-        env = {"HISTORY_SEARCH": "on", "DATABASE_URL": fake_db_url(), "HISTORY_TOKEN_KEY": fake_token_key(),
-               "PLAN_TOOLS": "on", "PLAN_TRACKING": "on"}
-        with mock.patch.object(self.launch, "allowed_tools", return_value=frozenset({"get_stats", "log_feedback"})), \
-                mock.patch.object(self.launch, "_has_module", return_value=True), \
-                contextlib.redirect_stderr(io.StringIO()) as err:
+        env = {
+            "HISTORY_SEARCH": "on",
+            "DATABASE_URL": fake_db_url(),
+            "HISTORY_TOKEN_KEY": fake_token_key(),
+            "PLAN_TOOLS": "on",
+            "PLAN_TRACKING": "on",
+        }
+        with (
+            mock.patch.object(self.launch, "allowed_tools", return_value=frozenset({"get_stats", "log_feedback"})),
+            mock.patch.object(self.launch, "_has_module", return_value=True),
+            contextlib.redirect_stderr(io.StringIO()) as err,
+        ):
             code = self.launch._check_config_cli({**FULL, "REPORT_TZ": "UTC", **env})
-        self.assertEqual((code, err.getvalue().splitlines()), (0, [
-            "launch: config OK (1 read-only tools; log_feedback writes only the app's database; history search on, "
-            "plan tools on, plan tracking on)"]))
+        self.assertEqual(
+            (code, err.getvalue().splitlines()),
+            (
+                0,
+                [
+                    "launch: config OK (1 read-only tools; log_feedback writes only the app's database; history search on, "
+                    "plan tools on, plan tracking on)"
+                ],
+            ),
+        )
 
     def test_key_mode_line_names_the_features(self):
-        env = {"GARMIN_AUTH": "key", "GARMIN_PERSONAL_API_KEY": fake_key(), "TRACING": "on",
-               "OTEL_EXPORTER_OTLP_ENDPOINT": "https://otlp.example.com/otlp"}
-        self.assertEqual(self.run_cli(env), (0, [
-            "launch: config OK (1 read-only tools, Garmin Personal API key; tracing on)"]))
+        env = {
+            "GARMIN_AUTH": "key",
+            "GARMIN_PERSONAL_API_KEY": fake_key(),
+            "TRACING": "on",
+            "OTEL_EXPORTER_OTLP_ENDPOINT": "https://otlp.example.com/otlp",
+        }
+        self.assertEqual(
+            self.run_cli(env), (0, ["launch: config OK (1 read-only tools, Garmin Personal API key; tracing on)"])
+        )
 
     def test_feature_lines_come_after_the_others_and_hide_values(self):
         secret = fake_secret()
-        code, lines = self.run_cli({"REPORT_TZ": None, "TRACING": "maybe", "DATABASE_URL": secret,
-                                    "HISTORY_SEARCH": "on", "HISTORY_TOKEN_KEY": secret})
+        code, lines = self.run_cli(
+            {
+                "REPORT_TZ": None,
+                "TRACING": "maybe",
+                "DATABASE_URL": secret,
+                "HISTORY_SEARCH": "on",
+                "HISTORY_TOKEN_KEY": secret,
+            }
+        )
         self.assertEqual(code, 1)
         self.assertTrue(lines[0].startswith("launch: config error: REPORT_TZ"), lines)
-        self.assertEqual(lines[1:], ["launch: config error: " + line
-                                     for line in (feature_config.ERR_T1, feature_config.ERR_H3, feature_config.ERR_H7)])
+        self.assertEqual(
+            lines[1:],
+            [
+                "launch: config error: " + line
+                for line in (feature_config.ERR_T1, feature_config.ERR_H3, feature_config.ERR_H7)
+            ],
+        )
         self.assertNotIn(secret, "\n".join(lines))
 
     def test_the_worker_checks_only_what_it_uses(self):
-        env = {"ROLE": "worker", "HISTORY_SEARCH": "on", "DATABASE_URL": fake_db_url(),
-               "HISTORY_TOKEN_KEY": fake_token_key(), "GARMIN_MCP_TRANSPORT": "streamable-http"}  # no OWNER_SECRET
+        env = {
+            "ROLE": "worker",
+            "HISTORY_SEARCH": "on",
+            "DATABASE_URL": fake_db_url(),
+            "HISTORY_TOKEN_KEY": fake_token_key(),
+            "GARMIN_MCP_TRANSPORT": "streamable-http",
+        }  # no OWNER_SECRET
         self.assertEqual(self.run_cli(env), (0, ["launch: config OK (ROLE=worker, history search on)"]))
         self.tools.assert_not_called()
         code, lines = self.run_cli({**env, "GARMIN_AUTH": None})
@@ -112,8 +175,10 @@ class FeatureCheckConfig(unittest.TestCase):
     def test_enqueue(self):
         env = {"ROLE": "enqueue", "HISTORY_SEARCH": "on", "DATABASE_URL": fake_db_url(), "GARMIN_AUTH": None}
         self.assertEqual(self.run_cli(env), (0, ["launch: config OK (ROLE=enqueue, history search on)"]))
-        self.assertEqual(self.run_cli({"ROLE": "enqueue"}),
-                         (1, ["launch: config error: " + feature_config.ERR_H5.format(role="enqueue")]))
+        self.assertEqual(
+            self.run_cli({"ROLE": "enqueue"}),
+            (1, ["launch: config error: " + feature_config.ERR_H5.format(role="enqueue")]),
+        )
 
 
 class SetupFeatures(unittest.TestCase):
@@ -156,8 +221,11 @@ class SetupFeatures(unittest.TestCase):
         fake_modules(self, telemetry=fake)
         token = "glc_" + secrets.token_urlsafe(30)
         header = "Authorization=Basic%20" + base64.b64encode(f"123456:{token}".encode()).decode()
-        env = {"TRACING": "on", "OTEL_EXPORTER_OTLP_ENDPOINT": "https://otlp.example.com/otlp",
-               "OTEL_EXPORTER_OTLP_HEADERS": header}
+        env = {
+            "TRACING": "on",
+            "OTEL_EXPORTER_OTLP_ENDPOINT": "https://otlp.example.com/otlp",
+            "OTEL_EXPORTER_OTLP_HEADERS": header,
+        }
         seen = {}
         fake.setup = lambda cfg: seen.update(headers=env.get("OTEL_EXPORTER_OTLP_HEADERS"))
         cfg, env, _ = self.setup_features(env, allowed=frozenset({"get_stats", "get_daily_status"}))
@@ -172,14 +240,16 @@ class SetupFeatures(unittest.TestCase):
         fake = FakeTelemetry()
         fake_modules(self, telemetry=fake)
         with mock.patch.object(self.launch, "_start_catch_up"):
-            self.setup_features(self.history_env(TRACING="on",
-                                                 OTEL_EXPORTER_OTLP_ENDPOINT="https://otlp.example.com/otlp"))
+            self.setup_features(
+                self.history_env(TRACING="on", OTEL_EXPORTER_OTLP_ENDPOINT="https://otlp.example.com/otlp")
+            )
         self.assertIn(("register_tools", ("find_similar_weeks", "get_stats", "search_history")), fake.calls)
 
     def test_a_tracing_setup_that_fails_leaves_tracing_off(self):
         fake_modules(self, telemetry=FakeTelemetry(fail=True))
-        _, _, records = self.setup_features({"TRACING": "on",
-                                             "OTEL_EXPORTER_OTLP_ENDPOINT": "https://otlp.example.com/otlp"})
+        _, _, records = self.setup_features(
+            {"TRACING": "on", "OTEL_EXPORTER_OTLP_ENDPOINT": "https://otlp.example.com/otlp"}
+        )
         self.assertIsNone(self.launch._TELEMETRY)
         self.assertIn("tracing: setup failed (RuntimeError); tracing stays off", [r.getMessage() for r in records])
 
@@ -231,8 +301,14 @@ class SetupFeatures(unittest.TestCase):
         embed.forget_caches = lambda: calls.append(("embed.forget_caches",)) or "no caches"
         plan_store = types.ModuleType("plan_store")
         plan_store.PgPlanStore = Plans
-        fake_modules(self, history_store=history_store, garmin_guard_pg=guard_pg, history_retrieval=retrieval,
-                     history_embed=embed, plan_store=plan_store)
+        fake_modules(
+            self,
+            history_store=history_store,
+            garmin_guard_pg=guard_pg,
+            history_retrieval=retrieval,
+            history_embed=embed,
+            plan_store=plan_store,
+        )
         return calls
 
     def test_history_uses_the_shared_guard_state_and_starts_the_catch_up(self):
@@ -252,26 +328,30 @@ class SetupFeatures(unittest.TestCase):
         calls = self.fake_history(forget_result={"schema_dropped": True, "days": 3, "weeks": 1})
         with mock.patch.object(self.launch, "_start_catch_up") as catch_up:
             cfg, _, records = self.setup_features(self.history_env(HISTORY_FORGET="yes"))
-        self.assertEqual([c for c in calls if "forget" in c[0]],
-                         [("forget_all",), ("retrieval.forget",), ("embed.forget_caches",)])
+        self.assertEqual(
+            [c for c in calls if "forget" in c[0]], [("forget_all",), ("retrieval.forget",), ("embed.forget_caches",)]
+        )
         catch_up.assert_not_called()
         self.assertFalse(self.launch._history_tools_wanted(cfg))
         messages = [r.getMessage() for r in records]
-        self.assertIn("history forget: removed days: 3, schema_dropped: True, weeks: 1; the vector table; no caches",
-                      messages)
+        self.assertIn(
+            "history forget: removed days: 3, schema_dropped: True, weeks: 1; the vector table; no caches", messages
+        )
         self.assertTrue(any(m.startswith("history forget: done. Now delete HISTORY_FORGET") for m in messages))
         self.assertIn("history search: the history tools are off while HISTORY_FORGET is set", messages)
 
     def test_forget_with_history_off(self):
         calls = self.fake_history(forget_result=["history schema"])
         with mock.patch.object(self.launch, "_start_token_cleanup") as cleanup:
-            cfg, _, records = self.setup_features({"REPORT_TZ": "UTC", "DATABASE_URL": fake_db_url(),
-                                                   "HISTORY_FORGET": "yes"})
+            cfg, _, records = self.setup_features(
+                {"REPORT_TZ": "UTC", "DATABASE_URL": fake_db_url(), "HISTORY_FORGET": "yes"}
+            )
         cleanup.assert_called_once_with(cfg)
         self.assertIn(("forget_all",), calls)
         self.assertNotIn(("shared.migrate",), calls)  # history off: the guard stays in memory
-        self.assertIn("history forget: removed history schema; the vector table; no caches",
-                      [r.getMessage() for r in records])
+        self.assertIn(
+            "history forget: removed history schema; the vector table; no caches", [r.getMessage() for r in records]
+        )
 
     def test_forget_is_refused_while_plan_workouts_are_on_garmin(self):
         calls = self.fake_history(forget_result=["history schema"], live_workouts=2)
@@ -314,8 +394,10 @@ class SetupFeatures(unittest.TestCase):
         cleanup.assert_called_once_with(cfg)
         for env in ({"REPORT_TZ": "UTC"}, self.history_env(HISTORY_FORGET="yes")):
             self.fake_history()
-            with mock.patch.object(self.launch, "_start_token_cleanup") as cleanup, \
-                    mock.patch.object(self.launch, "_start_catch_up"):
+            with (
+                mock.patch.object(self.launch, "_start_token_cleanup") as cleanup,
+                mock.patch.object(self.launch, "_start_catch_up"),
+            ):
                 self.setup_features(env)
             cleanup.assert_not_called()
 
@@ -323,9 +405,11 @@ class SetupFeatures(unittest.TestCase):
         """With HISTORY_SEARCH=on and GARMIN_AUTH=key, before this fix neither the publisher nor the cleanup ran,
         so a token row an earlier full-mode setup stored stayed in Postgres."""
         self.fake_history()
-        with mock.patch.object(self.launch, "_start_token_cleanup") as cleanup, \
-                mock.patch.object(self.launch, "_start_token_publisher") as publisher, \
-                mock.patch.object(self.launch, "_start_catch_up"):
+        with (
+            mock.patch.object(self.launch, "_start_token_cleanup") as cleanup,
+            mock.patch.object(self.launch, "_start_token_publisher") as publisher,
+            mock.patch.object(self.launch, "_start_catch_up"),
+        ):
             cfg, _, _ = self.setup_features(self.history_env())
         cleanup.assert_called_once_with(cfg, reason=self.launch.TOKEN_CLEANUP_KEY_MODE)
         publisher.assert_not_called()
@@ -334,8 +418,10 @@ class SetupFeatures(unittest.TestCase):
         with mock.patch.object(self.launch, "_has_module", return_value=True), captured_records() as records:
             self.launch._start_token_cleanup(cfg, reason=self.launch.TOKEN_CLEANUP_KEY_MODE).join(10)
         delete.assert_called_once_with(cfg.database_url)
-        self.assertEqual([r.getMessage() for r in records],
-                         ["history search runs in key mode: the stored Garmin token was deleted from the database"])
+        self.assertEqual(
+            [r.getMessage() for r in records],
+            ["history search runs in key mode: the stored Garmin token was deleted from the database"],
+        )
 
     def token_cleanup(self, delete):
         worker_garmin = types.ModuleType("worker_garmin")
@@ -355,8 +441,10 @@ class SetupFeatures(unittest.TestCase):
         self.assertIsNotNone(thread)
         self.assertTrue(thread.daemon)
         delete.assert_called_once_with(cfg.database_url)
-        self.assertEqual([r.getMessage() for r in records],
-                         ["history search is off: the stored Garmin token was deleted from the database"])
+        self.assertEqual(
+            [r.getMessage() for r in records],
+            ["history search is off: the stored Garmin token was deleted from the database"],
+        )
         self.assertNotIn(cfg.database_url, " ".join(r.getMessage() for r in records))
 
     def test_the_token_cleanup_is_quiet_when_nothing_was_deleted_or_it_fails(self):
@@ -367,7 +455,7 @@ class SetupFeatures(unittest.TestCase):
             self.assertEqual(records, [])
 
     def test_the_token_cleanup_skips_without_the_function_or_the_packages(self):
-        _, thread, records = self.token_cleanup(None)       # worker_garmin without delete_stored_token
+        _, thread, records = self.token_cleanup(None)  # worker_garmin without delete_stored_token
         self.assertIsNone(thread)
         self.assertEqual(records, [])
         delete = mock.Mock(return_value=True)
@@ -377,8 +465,9 @@ class SetupFeatures(unittest.TestCase):
             self.assertIsNone(self.launch._start_token_cleanup(cfg))
         delete.assert_not_called()
         # Without the database driver the stored token cannot be checked: one fixed line.
-        self.assertEqual([(r.levelno, r.getMessage()) for r in records],
-                         [(logging.WARNING, self.launch.TOKEN_CLEANUP_NO_DRIVER)])
+        self.assertEqual(
+            [(r.levelno, r.getMessage()) for r in records], [(logging.WARNING, self.launch.TOKEN_CLEANUP_NO_DRIVER)]
+        )
         self.assertNotIn(cfg.database_url, self.launch.TOKEN_CLEANUP_NO_DRIVER)
 
     def test_the_catch_up_calls_enqueue_in_a_thread(self):
@@ -402,8 +491,9 @@ class SetupFeatures(unittest.TestCase):
         fake_modules(self, history_jobs=history_jobs)
         self.fake_history_store_migrate(calls)
         self.launch._GUARD = garmin_guard.GarminGuard(mock.Mock(migrate=lambda: calls.append(("guard.migrate",))))
-        enqueue.catch_up = lambda queue, today, store=None, telemetry=None: calls.append(
-            ("catch_up", type(queue).__name__, type(store).__name__)) or {"added": 4}
+        enqueue.catch_up = lambda queue, today, store=None, telemetry=None: (
+            calls.append(("catch_up", type(queue).__name__, type(store).__name__)) or {"added": 4}
+        )
         fake_modules(self, jobqueue=jobqueue, enqueue=enqueue)
         cfg = feature_config.load(self.history_env())
         with mock.patch.dict(os.environ, {"REPORT_TZ": "UTC"}), captured_records() as records:
@@ -416,8 +506,10 @@ class SetupFeatures(unittest.TestCase):
         with mock.patch.dict(os.environ, {"REPORT_TZ": "UTC"}), captured_records() as records:
             self.launch._start_catch_up(cfg).join(10)
         # Only this thread's lines: a token-cleanup daemon thread left by another test may log here too.
-        self.assertEqual([r.getMessage() for r in records if r.threadName != "history-token-cleanup"],
-                         ["history search: the startup catch-up could not be enqueued (RuntimeError)"])
+        self.assertEqual(
+            [r.getMessage() for r in records if r.threadName != "history-token-cleanup"],
+            ["history search: the startup catch-up could not be enqueued (RuntimeError)"],
+        )
 
     def test_full_mode_publishes_the_token_for_the_worker(self):
         self.fake_history()
@@ -442,11 +534,14 @@ class SetupFeatures(unittest.TestCase):
 
         worker_garmin.PgTokenStore, worker_garmin.TokenPublisher = TokenStore, Publisher
         fake_modules(self, worker_garmin=worker_garmin)
-        with mock.patch.object(self.launch, "_start_catch_up"), \
-                mock.patch.object(garmin_guard, "install_refresh_lock", return_value=True) as lock, \
-                mock.patch.object(garmin_guard, "install_atomic_token_dump", return_value=True) as atomic:
-            self.setup_features(self.history_env(GARMIN_AUTH="full", HISTORY_TOKEN_KEY=fake_token_key(),
-                                                 GARMINTOKENS="/data/tokens"))
+        with (
+            mock.patch.object(self.launch, "_start_catch_up"),
+            mock.patch.object(garmin_guard, "install_refresh_lock", return_value=True) as lock,
+            mock.patch.object(garmin_guard, "install_atomic_token_dump", return_value=True) as atomic,
+        ):
+            self.setup_features(
+                self.history_env(GARMIN_AUTH="full", HISTORY_TOKEN_KEY=fake_token_key(), GARMINTOKENS="/data/tokens")
+            )
             for thread in threading.enumerate():
                 if thread.name == "history-token-setup":
                     thread.join(10)
@@ -494,8 +589,7 @@ class RefreshAppToken(unittest.TestCase):
         self.Client._refresh_session = wrapped
 
     def run_hook(self, client):
-        with mock.patch.object(self.launch, "_app_garmin_client", return_value=client), \
-                captured_records() as records:
+        with mock.patch.object(self.launch, "_app_garmin_client", return_value=client), captured_records() as records:
             self.launch._refresh_app_token()
         return records
 
@@ -517,7 +611,7 @@ class RefreshAppToken(unittest.TestCase):
         two threads each hold one lock and wait for the other for ever."""
         inner = self.Client._refresh_session
 
-        def refresh_under_the_token_lock(client):   # as the library's own _refresh_session does
+        def refresh_under_the_token_lock(client):  # as the library's own _refresh_session does
             with client._token_lock:
                 return inner(client)
 
@@ -535,7 +629,7 @@ class RefreshAppToken(unittest.TestCase):
                 holding.set()
                 deadline = time.monotonic() + 0.5
                 while not refresh_lock.locked() and time.monotonic() < deadline:
-                    time.sleep(0.005)       # give the hook time to take a lock in the wrong order
+                    time.sleep(0.005)  # give the hook time to take a lock in the wrong order
                 order.append(("tool", refresh_lock.locked()))
                 client._refresh_session()
 
@@ -552,7 +646,7 @@ class RefreshAppToken(unittest.TestCase):
         self.assertEqual([t.is_alive() for t in threads], [False, False], "the two refresh paths deadlocked")
         # The hook never held the refresh lock while the tool call held the token lock.
         self.assertEqual(order, [("tool", False), ("hook", None)])
-        self.assertEqual(self.calls, [True, True])      # both refreshed, each under the refresh lock
+        self.assertEqual(self.calls, [True, True])  # both refreshed, each under the refresh lock
         self.assertFalse(refresh_lock.locked())
         self.assertFalse(client._token_lock._is_owned())
 
@@ -586,8 +680,10 @@ class RefreshAppToken(unittest.TestCase):
         client = self.Client()
         client.fail = True
         records = self.run_hook(client)
-        self.assertEqual([(r.levelname, r.getMessage()) for r in records],
-                         [("WARNING", "history token publish: the token refresh failed (ConnectionError)")])
+        self.assertEqual(
+            [(r.levelname, r.getMessage()) for r in records],
+            [("WARNING", "history token publish: the token refresh failed (ConnectionError)")],
+        )
         self.assertFalse(self.launch._GUARD.refresh_lock.locked())
 
     def test_the_client_is_found_behind_the_proxy_without_waiting_on_login(self):
@@ -652,8 +748,9 @@ class HistoryToolsRegistration(unittest.TestCase):
         fake_modules(self, history_tools=module)
         with captured_records() as records:
             self.launch._register_history_tools(object(), feature_config.FeatureConfig(history=True))
-        self.assertEqual([r.getMessage() for r in records],
-                         ["history search: the tools could not be registered (RuntimeError)"])
+        self.assertEqual(
+            [r.getMessage() for r in records], ["history search: the tools could not be registered (RuntimeError)"]
+        )
 
     def test_wanted_only_in_the_app_and_not_while_forgetting(self):
         cfg = feature_config.FeatureConfig
@@ -690,11 +787,15 @@ class RoleDispatch(unittest.TestCase):
 
     def test_a_missing_module_is_one_line(self):
         fake_modules(self, worker=None)  # the import fails
-        code, err = self.run_main({"ROLE": "worker", "HISTORY_SEARCH": "on", "DATABASE_URL": fake_db_url(),
-                                   "GARMIN_AUTH": "key"})
+        code, err = self.run_main(
+            {"ROLE": "worker", "HISTORY_SEARCH": "on", "DATABASE_URL": fake_db_url(), "GARMIN_AUTH": "key"}
+        )
         self.assertEqual(code, 1)
-        self.assertEqual(err, "launch: ROLE=worker cannot start: worker.py could not be imported (ModuleNotFoundError); "
-                              "build the image with HISTORY=1\n")
+        self.assertEqual(
+            err,
+            "launch: ROLE=worker cannot start: worker.py could not be imported (ModuleNotFoundError); "
+            "build the image with HISTORY=1\n",
+        )
 
     def test_bad_feature_settings_stop_main(self):
         # A ROLE other than worker or enqueue is checked only with history search on (with it off the server
@@ -720,8 +821,10 @@ class HistoryToolPolicy(UpstreamCase):
         self.assertFalse(self.launch.HISTORY_TOOLS & self.launch.allowed_tools(FULL))
         key = self.launch.allowed_tools({**on, "GARMIN_AUTH": "key"})
         self.assertEqual(key, KEY_MODE_TOOL_NAMES | self.launch.HISTORY_TOOLS)
-        self.assertEqual(self.launch.allowed_tools({**on, "GARMIN_ENABLED_TOOLS": "search_history,get_stats"}),
-                         {"search_history", "get_stats"})
+        self.assertEqual(
+            self.launch.allowed_tools({**on, "GARMIN_ENABLED_TOOLS": "search_history,get_stats"}),
+            {"search_history", "get_stats"},
+        )
         worker = self.launch.allowed_tools({**on, "ROLE": "worker"})
         self.assertFalse(self.launch.HISTORY_TOOLS & worker)
 
@@ -748,8 +851,14 @@ class HistoryToolPolicy(UpstreamCase):
         jobqueue.PgJobQueue = mock.Mock()
         store.PgHistoryStore = mock.Mock()
         enqueue.catch_up = mock.Mock(return_value={"added": 0})
-        fake_modules(self, history_tools=module, garmin_guard_pg=guard_pg, jobqueue=jobqueue, enqueue=enqueue,
-                     history_store=store)
+        fake_modules(
+            self,
+            history_tools=module,
+            garmin_guard_pg=guard_pg,
+            jobqueue=jobqueue,
+            enqueue=enqueue,
+            history_store=store,
+        )
         quiet(self, "garmin_ext")
         env = key_env(self, HISTORY_SEARCH="on", DATABASE_URL=fake_db_url(), REPORT_TZ="UTC")
         launch, _, server, _, err, code = serve_key_mode(self, env)
@@ -786,14 +895,16 @@ class PlanToolPolicy(UpstreamCase):
 
     def test_on(self):
         allowed = self.launch.allowed_tools(self.on())
-        self.assertEqual(allowed, self.launch.allowed_tools(FULL) | self.launch.HISTORY_TOOLS
-                         | self.launch.PLAN_READ_TOOLS)
+        self.assertEqual(
+            allowed, self.launch.allowed_tools(FULL) | self.launch.HISTORY_TOOLS | self.launch.PLAN_READ_TOOLS
+        )
         writes = self.launch.allowed_tools(self.on(PLAN_WRITES="on"))
         self.assertEqual(writes, allowed | {"plan_commit", "plan_cancel"})
         self.assertFalse(self.launch.OWN_WRITE_TOOLS & allowed)
         self.assertFalse({"log_feedback", "plan_activate", "plan_apply_changes"} & writes)
-        self.assertEqual(self.launch.allowed_tools(self.on(GARMIN_ENABLED_TOOLS="plan_get,get_stats")),
-                         {"plan_get", "get_stats"})
+        self.assertEqual(
+            self.launch.allowed_tools(self.on(GARMIN_ENABLED_TOOLS="plan_get,get_stats")), {"plan_get", "get_stats"}
+        )
 
     def test_off_without_history_in_key_mode_and_off_the_app(self):
         for env in ({**FULL, "PLAN_TOOLS": "on"}, self.on(GARMIN_AUTH="key"), self.on(ROLE="worker")):
@@ -816,48 +927,66 @@ class PlanToolPolicy(UpstreamCase):
         self.assertEqual(allowed, default | {"log_feedback", "plan_activate", "plan_review_week"})
         self.assertNotIn("plan_review_week", default)
         self.assertIn("plan_review_week", self.launch.OWN_READ_TOOLS)
-        self.assertEqual(self.launch.allowed_tools(self.on(PLAN_TRACKING="on", GARMIN_ENABLED_TOOLS="plan_review_week")),
-                         {"plan_review_week", "log_feedback", "plan_activate"})
+        self.assertEqual(
+            self.launch.allowed_tools(self.on(PLAN_TRACKING="on", GARMIN_ENABLED_TOOLS="plan_review_week")),
+            {"plan_review_week", "log_feedback", "plan_activate"},
+        )
         with self.assertRaises(self.launch.ConfigError):
             self.launch.allowed_tools(self.on(GARMIN_ENABLED_TOOLS="plan_review_week"))
         # Only the switch admits it: GARMIN_ENABLED_TOOLS cannot name it, and narrowing keeps it.
         for name in ("log_feedback", "plan_activate"):
             with self.assertRaises(self.launch.ConfigError):
                 self.launch.allowed_tools(self.on(PLAN_TRACKING="on", GARMIN_ENABLED_TOOLS=name))
-        self.assertEqual(self.launch.allowed_tools(self.on(PLAN_TRACKING="on", GARMIN_ENABLED_TOOLS="plan_get")),
-                         {"plan_get", "log_feedback", "plan_activate"})
-        for env in (self.on(PLAN_TRACKING="on", GARMIN_AUTH="key"), self.on(PLAN_TRACKING="on", ROLE="worker"),
-                    {**FULL, "HISTORY_SEARCH": "on", "PLAN_TRACKING": "on"}):
+        self.assertEqual(
+            self.launch.allowed_tools(self.on(PLAN_TRACKING="on", GARMIN_ENABLED_TOOLS="plan_get")),
+            {"plan_get", "log_feedback", "plan_activate"},
+        )
+        for env in (
+            self.on(PLAN_TRACKING="on", GARMIN_AUTH="key"),
+            self.on(PLAN_TRACKING="on", ROLE="worker"),
+            {**FULL, "HISTORY_SEARCH": "on", "PLAN_TRACKING": "on"},
+        ):
             with self.subTest(env=sorted(env.items())):
                 try:
-                    self.assertFalse({"log_feedback", "plan_activate", "plan_review_week"}
-                                     & self.launch.allowed_tools(env))
+                    self.assertFalse(
+                        {"log_feedback", "plan_activate", "plan_review_week"} & self.launch.allowed_tools(env)
+                    )
                 except self.launch.ConfigError:
                     pass
         self.assertIn("log_feedback", self.launch.NO_GARMIN_TOOLS)
-        self.assertIn("plan_activate", self.launch.NO_GARMIN_TOOLS)   # never calls Garmin: the guard skips it
+        self.assertIn("plan_activate", self.launch.NO_GARMIN_TOOLS)  # never calls Garmin: the guard skips it
 
     def test_tracking_annotations_only_with_the_switch(self):
         self.launch.patch()
+        sets = ("ADDITIVE_TOOLS", "DESTRUCTIVE_TOOLS", "IDEMPOTENT_TOOLS", "LOCAL_ONLY_TOOLS", "READ_ONLY_TOOLS")
         for tool in ("log_feedback", "plan_activate"):
-            for name in ("ADDITIVE_TOOLS", "IDEMPOTENT_TOOLS", "LOCAL_ONLY_TOOLS", "READ_ONLY_TOOLS"):
+            for name in sets:
                 self.assertNotIn(tool, getattr(self.annotations, name))
         self.launch._FEATURES = feature_config.load(self.on(PLAN_TRACKING="on"))
         self.launch.patch()
-        for tool in ("log_feedback", "plan_activate"):
+        # log_feedback is destructive (its clear removes a day's record); plan_activate is additive.
+        for tool, effect, other in (
+            ("log_feedback", "DESTRUCTIVE_TOOLS", "ADDITIVE_TOOLS"),
+            ("plan_activate", "ADDITIVE_TOOLS", "DESTRUCTIVE_TOOLS"),
+        ):
             with self.subTest(tool=tool):
-                self.assertIn(tool, self.annotations.ADDITIVE_TOOLS)
+                self.assertIn(tool, getattr(self.annotations, effect))
+                self.assertNotIn(tool, getattr(self.annotations, other))
                 self.assertIn(tool, self.annotations.IDEMPOTENT_TOOLS)
                 self.assertIn(tool, self.annotations.LOCAL_ONLY_TOOLS)
                 self.assertNotIn(tool, self.annotations.READ_ONLY_TOOLS)
                 hints = self.annotations.annotations_for(tool)
                 self.assertFalse(hints.read_only_hint)
-                self.assertFalse(hints.destructive_hint)
+                self.assertEqual(hints.destructive_hint, tool == "log_feedback")
                 self.assertTrue(hints.idempotent_hint)
                 self.assertFalse(hints.open_world_hint)
+
     def test_write_tools_only_from_the_switch(self):
-        for env in (self.on(PLAN_WRITES="on", GARMIN_AUTH="key"), self.on(PLAN_WRITES="on", PLAN_TOOLS="off"),
-                    {**FULL, "PLAN_WRITES": "on"}):
+        for env in (
+            self.on(PLAN_WRITES="on", GARMIN_AUTH="key"),
+            self.on(PLAN_WRITES="on", PLAN_TOOLS="off"),
+            {**FULL, "PLAN_WRITES": "on"},
+        ):
             with self.subTest(env=sorted(env.items())):
                 try:
                     allowed = self.launch.allowed_tools(env)
@@ -868,8 +997,9 @@ class PlanToolPolicy(UpstreamCase):
         self.assertEqual(narrowed, {"plan_get", "plan_commit", "plan_cancel"})
         # plan_apply_changes needs both switches (its token comes from plan_review_week).
         both = self.launch.allowed_tools(self.on(PLAN_WRITES="on", PLAN_TRACKING="on", GARMIN_ENABLED_TOOLS="plan_get"))
-        self.assertEqual(both, {"plan_get", "plan_commit", "plan_cancel", "plan_apply_changes", "log_feedback",
-                                "plan_activate"})
+        self.assertEqual(
+            both, {"plan_get", "plan_commit", "plan_cancel", "plan_apply_changes", "log_feedback", "plan_activate"}
+        )
         self.assertNotIn("plan_apply_changes", self.launch.allowed_tools(self.on(PLAN_TRACKING="on")))
         for name in ("plan_cancel", "log_feedback"):
             with self.assertRaises(self.launch.ConfigError) as cm:
@@ -889,10 +1019,14 @@ class PlanToolPolicy(UpstreamCase):
         self.launch.patch()
         commit = self.annotations.annotations_for("plan_commit")
         cancel = self.annotations.annotations_for("plan_cancel")
-        self.assertEqual((commit.read_only_hint, commit.destructive_hint, commit.idempotent_hint, commit.open_world_hint),
-                         (False, False, True, True))
-        self.assertEqual((cancel.read_only_hint, cancel.destructive_hint, cancel.idempotent_hint, cancel.open_world_hint),
-                         (False, True, True, True))
+        self.assertEqual(
+            (commit.read_only_hint, commit.destructive_hint, commit.idempotent_hint, commit.open_world_hint),
+            (False, False, True, True),
+        )
+        self.assertEqual(
+            (cancel.read_only_hint, cancel.destructive_hint, cancel.idempotent_hint, cancel.open_world_hint),
+            (False, True, True, True),
+        )
         self.assertTrue(self.annotations.annotations_for("plan_preview").read_only_hint)
         self.assertIsNone(self.annotations.annotations_for("plan_apply_changes"))
         self.assertNotIn("plan_commit", self.launch._upstream_write_tools())
@@ -929,25 +1063,36 @@ class PlanToolPolicy(UpstreamCase):
         for writes in ("off", "on"):
             for tracking in ("off", "on"):
                 env = self.on(PLAN_WRITES=writes, PLAN_TRACKING=tracking)
-                reads = base + (1 if tracking == "on" else 0)   # plan_review_week
-                count = 2 + (1 if tracking == "on" else 0)       # plan_apply_changes needs both switches
+                reads = base + (1 if tracking == "on" else 0)  # plan_review_week
+                count = 2 + (1 if tracking == "on" else 0)  # plan_apply_changes needs both switches
                 head = f"{reads} read-only tools" + (f" and {count} plan write tools" if writes == "on" else "")
-                tail = ("; history search on, plan tools on" + (", plan writes on" if writes == "on" else "")
-                        + (", plan tracking on" if tracking == "on" else "") + ")")
+                tail = (
+                    "; history search on, plan tools on"
+                    + (", plan writes on" if writes == "on" else "")
+                    + (", plan tracking on" if tracking == "on" else "")
+                    + ")"
+                )
                 want = f"launch: config OK ({head}{feedback if tracking == 'on' else ''}{tail}"
                 with self.subTest(writes=writes, tracking=tracking):
                     allowed = self.launch.allowed_tools(env)
                     err = io.StringIO()
-                    with mock.patch.object(self.launch, "check_config", return_value=(allowed, [])), \
-                            contextlib.redirect_stderr(err):
+                    with (
+                        mock.patch.object(self.launch, "check_config", return_value=(allowed, [])),
+                        contextlib.redirect_stderr(err),
+                    ):
                         self.assertEqual(self.launch._check_config_cli(env), 0)
                     self.assertEqual(err.getvalue().strip(), want)
 
     def test_write_failures_never_say_retry(self):
         import mcp_types  # noqa: F401 - _failure needs it
 
-        for group in (tool_errors.UNAVAILABLE, tool_errors.RATE_LIMITED, tool_errors.LOGIN, tool_errors.INTERNAL,
-                      tool_errors.NO_DATA):
+        for group in (
+            tool_errors.UNAVAILABLE,
+            tool_errors.RATE_LIMITED,
+            tool_errors.LOGIN,
+            tool_errors.INTERNAL,
+            tool_errors.NO_DATA,
+        ):
             with self.subTest(group=group):
                 with silenced("garmin_ext"):
                     text = self.launch._failure("plan_commit", group, None, "x").content[0].text

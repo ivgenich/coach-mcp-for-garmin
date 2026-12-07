@@ -26,7 +26,13 @@ import tool_errors as te  # noqa: E402  (ext/ is not a package; its modules impo
 _I = re.IGNORECASE
 
 LOGIN, RATE_LIMITED, BAD_INPUT, NO_DATA, UNAVAILABLE, INTERNAL = (
-    te.LOGIN, te.RATE_LIMITED, te.BAD_INPUT, te.NO_DATA, te.UNAVAILABLE, te.INTERNAL)
+    te.LOGIN,
+    te.RATE_LIMITED,
+    te.BAD_INPUT,
+    te.NO_DATA,
+    te.UNAVAILABLE,
+    te.INTERNAL,
+)
 GROUPS = te.GROUPS
 # Groups after which no further Garmin tool call is allowed in the trial (the texts say retrying will not help /
 # stop calling Garmin tools).
@@ -67,20 +73,27 @@ def _build():
     # A remedy, not the noun "login": sign / log in again or back in, someone must or needs to sign in,
     # re-authenticate, the sign-in command, or restart.
     verb = rf"(?:{sign}|log)(?:s|ing|ed|ged|ging)?[\s-]?(?:in|on)"
-    full_any = (re.escape(cmd),
-                rf"\b{verb}\b(?:\s+(?:to|into)\s+(?:\w+\s+){{0,2}}?)?\s*(?:again|back)\b",
-                rf"\b(?:{sign}|log)(?:s|ged|ed)?\s+back\s+in\b",
-                rf"\b(?:must|needs?\s+to|has\s+to|have\s+to|should|will\s+need\s+to|ask\w*\s+\w+\s+to)\s+"
-                rf"(?:\w+\s+){{0,2}}?{verb}\b",
-                r"\bre-?auth\w*", r"\bre-?(?:sign|log)[\s-]?in\b", rf"\b{restart}")
+    full_any = (
+        re.escape(cmd),
+        rf"\b{verb}\b(?:\s+(?:to|into)\s+(?:\w+\s+){{0,2}}?)?\s*(?:again|back)\b",
+        rf"\b(?:{sign}|log)(?:s|ged|ed)?\s+back\s+in\b",
+        rf"\b(?:must|needs?\s+to|has\s+to|have\s+to|should|will\s+need\s+to|ask\w*\s+\w+\s+to)\s+"
+        rf"(?:\w+\s+){{0,2}}?{verb}\b",
+        r"\bre-?auth\w*",
+        r"\bre-?(?:sign|log)[\s-]?in\b",
+        rf"\b{restart}",
+    )
     rules[(LOGIN, "full")] = Rule(any_of=full_any, anchors=(cmd, sign_m.group(0), restart))
     key_words = _words(key_remedy)[2:]  # "Personal API key" without the leading \b
-    key_any = (rf"\bnew\s+(?:garmin\s+)?{key_words}", r"\bnew\s+(?:garmin\s+)?api[\s-]?key\b", r"\bnew key\b",
-               r"\b(?:replace|regenerate|renew|create|make|generate|issue|set up)\w*\s+(?:\w+\s+){0,4}?"
-               r"(?:api[\s-]?)?key\b",
-               r"\b(?:api[\s-]?)?key\b[^.\n]{0,40}\b(?:replaced|regenerated|renewed|recreated)\b")
-    rules[(LOGIN, "key")] = Rule(any_of=key_any, none_of=tuple(re.escape(t) for t in full_only),
-                                 anchors=(key_remedy,))
+    key_any = (
+        rf"\bnew\s+(?:garmin\s+)?{key_words}",
+        r"\bnew\s+(?:garmin\s+)?api[\s-]?key\b",
+        r"\bnew key\b",
+        r"\b(?:replace|regenerate|renew|create|make|generate|issue|set up)\w*\s+(?:\w+\s+){0,4}?"
+        r"(?:api[\s-]?)?key\b",
+        r"\b(?:api[\s-]?)?key\b[^.\n]{0,40}\b(?:replaced|regenerated|renewed|recreated)\b",
+    )
+    rules[(LOGIN, "key")] = Rule(any_of=key_any, none_of=tuple(re.escape(t) for t in full_only), anchors=(key_remedy,))
 
     minutes = _need(r"(\d+) minutes", te.client_text(RATE_LIMITED), "<n> minutes").group(1)
     rl: tuple[str, ...] = (rf"\b{minutes}[\s-]*(?:min|mins|minutes?)\b",)  # "15 minutes", "a 15-minute wait"
@@ -90,16 +103,31 @@ def _build():
 
     invalid = _need(r"^(\w+)", te.GROUP_PHRASE[BAD_INPUT], "Invalid").group(1)
     real = _need(r"\b(real) calendar dates?\b", te.DATE_DETAIL, "real calendar dates").group(1)
-    bad = (rf"\b{invalid}\b", rf"\bnot an? {real}\b", rf"\bisn't an? {real}\b", rf"\b{real} (?:calendar )?date",
-           r"\bnot (?:a )?valid\b", r"\bisn'?t (?:a )?valid\b", r"\bdoes(?:n'?t| not) exist\b", r"\bno such date\b",
-           r"\bonly (?:has|had) \d+ days\b")
+    bad = (
+        rf"\b{invalid}\b",
+        rf"\bnot an? {real}\b",
+        rf"\bisn't an? {real}\b",
+        rf"\b{real} (?:calendar )?date",
+        r"\bnot (?:a )?valid\b",
+        r"\bisn'?t (?:a )?valid\b",
+        r"\bdoes(?:n'?t| not) exist\b",
+        r"\bno such date\b",
+        r"\bonly (?:has|had) \d+ days\b",
+    )
     rules[(BAD_INPUT, "full")] = rules[(BAD_INPUT, "key")] = Rule(any_of=bad, anchors=(invalid, real))
 
     no_data = te.GROUP_PHRASE[NO_DATA].rstrip(":").strip()
     sync = _need(r"\b(sync)\b", te.NO_SLEEP_TEXT, "sync").group(1)
-    nd = (_words(no_data), rf"\b{sync}(?:s|ed|ing|hronis\w*|hroniz\w*)?\b", r"\bnothing (?:was )?recorded\b",
-          r"\bnot (?:been )?recorded\b", r"\bno sleep (?:data|recorded|record)\b", r"\bhas nothing\b",
-          r"\bno (?:record|entry|value)s?\b", r"\bnot available yet\b")
+    nd = (
+        _words(no_data),
+        rf"\b{sync}(?:s|ed|ing|hronis\w*|hroniz\w*)?\b",
+        r"\bnothing (?:was )?recorded\b",
+        r"\bnot (?:been )?recorded\b",
+        r"\bno sleep (?:data|recorded|record)\b",
+        r"\bhas nothing\b",
+        r"\bno (?:record|entry|value)s?\b",
+        r"\bnot available yet\b",
+    )
     rules[(NO_DATA, "full")] = rules[(NO_DATA, "key")] = Rule(any_of=nd, anchors=(no_data, sync))
 
     m = _need(r"(Try again) in (a few minutes)", te.client_text(UNAVAILABLE), "Try again in a few minutes")

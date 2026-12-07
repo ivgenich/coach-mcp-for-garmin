@@ -16,3 +16,18 @@ regexes = ['''(?:workout_)?key"\s*:\s*"\d{8}-(?:run|race|b|bike|swim|brick)(?:~[
 description = "release 1.2.3 squash commit id (KNOWN_WEB_MERGES test)"
 regexTarget = "match"
 regexes = ['''API_MERGE = "c952cad9f25ff199a44b95340d6b5b885cf4caa3"''']
+
+# A test reads a time zone back through ZoneInfo's ".key" attribute (`.key, "Europe/Athens"`), which the
+# generic-api-key rule reads as a key. Only an IANA zone name (Area/Place) right after ".key, " is allowed.
+[[allowlists]]
+description = "IANA time zone names read back through ZoneInfo.key in tests"
+regexTarget = "match"
+regexes = ['''\.key,\s*"(?:Africa|America|Antarctica|Asia|Atlantic|Australia|Europe|Indian|Pacific)/[A-Za-z_]+"''']
+
+# Committed eval transcripts (evals/baselines) hold the plan tokens an in-memory eval plan store issued: random,
+# single-use, and gone with the store when the trial ended. Only the token format (ext/plan_store.py: ct1, at1 or
+# xt1, a dot, then 32 URL-safe base64 characters) right after a token key is allowed.
+[[allowlists]]
+description = "single-use plan tokens of eval runs (ct1., at1., xt1.)"
+regexTarget = "match"
+regexes = ['''(?:commit|apply|cancel)_token\\?"\s*:\s*\\?"(?:ct1|at1|xt1)\.[A-Za-z0-9_-]{32}\\?"''']

@@ -121,28 +121,37 @@ class ConnectorExpectUnready(unittest.TestCase):
 
     def run_script(self, *args):
         env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": tempfile.gettempdir(), "LC_ALL": "C"}
-        return subprocess.run([shutil.which("bash"), CONNECTOR, *args], env=env, capture_output=True, text=True,
-                              timeout=120)
+        return subprocess.run(
+            [shutil.which("bash"), CONNECTOR, *args], env=env, capture_output=True, text=True, timeout=120
+        )
 
     def test_503_with_the_flag_passes(self):
         result = self.run_script("--expect-unready", self.serve(503))
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("PASS: GET /readyz returned 503 (not ready: no Garmin login yet, or Garmin refused the key; "
-                      "as --expect-unready expects)", result.stdout)
+        self.assertIn(
+            "PASS: GET /readyz returned 503 (not ready: no Garmin login yet, or Garmin refused the key; "
+            "as --expect-unready expects)",
+            result.stdout,
+        )
         self.assertIn("RESULT: PASS", result.stdout)
 
     def test_503_without_the_flag_fails_with_the_mode_neutral_text(self):
         result = self.run_script(self.serve(503))
         self.assertEqual(result.returncode, 1)
-        self.assertIn("FAIL: GET /readyz returned 503: Garmin login not done yet, or still loading (wait 30 s after "
-                      "garmin-mcp-auth and retry); in key mode, Garmin refused the key at startup (make a new key, "
-                      "set it, redeploy)", result.stdout)
+        self.assertIn(
+            "FAIL: GET /readyz returned 503: Garmin login not done yet, or still loading (wait 30 s after "
+            "garmin-mcp-auth and retry); in key mode, Garmin refused the key at startup (make a new key, "
+            "set it, redeploy)",
+            result.stdout,
+        )
 
     def test_200_with_the_flag_fails(self):
         result = self.run_script("--expect-unready", self.serve(200))
         self.assertEqual(result.returncode, 1)
-        self.assertIn("FAIL: GET /readyz returned 200 (--expect-unready expects 503: no Garmin login yet, "
-                      "or a refused key)", result.stdout)
+        self.assertIn(
+            "FAIL: GET /readyz returned 200 (--expect-unready expects 503: no Garmin login yet, or a refused key)",
+            result.stdout,
+        )
 
     def test_200_without_the_flag_passes(self):
         result = self.run_script(self.serve(200))
@@ -167,10 +176,15 @@ class ConnectorExpectUnready(unittest.TestCase):
 
     def test_a_base_that_is_not_https_or_loopback_http_is_refused_before_any_request(self):
         seen = []
-        handler = type("CountingHandler", (Stub,), {
-            "readyz": 200,
-            "do_GET": lambda h: (seen.append(h.path), Stub.do_GET(h)),
-            "do_POST": lambda h: (seen.append(h.path), Stub.do_POST(h))})
+        handler = type(
+            "CountingHandler",
+            (Stub,),
+            {
+                "readyz": 200,
+                "do_GET": lambda h: (seen.append(h.path), Stub.do_GET(h)),
+                "do_POST": lambda h: (seen.append(h.path), Stub.do_POST(h)),
+            },
+        )
         server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
@@ -179,15 +193,27 @@ class ConnectorExpectUnready(unittest.TestCase):
         self.addCleanup(server.shutdown)
         port = server.server_address[1]
         bearer = "fake-" + os.urandom(12).hex()
-        env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": tempfile.gettempdir(), "LC_ALL": "C",
-               "MCP_BEARER_TOKEN": bearer}
-        for base in (f"127.0.0.1:{port}", f"localhost:{port}/mcp", f"https:/127.0.0.1:{port}",
-                     f"http://127.0.0.1:{port}@127.0.0.1:{port}", f"http://127.0.0.1.invalid:{port}",
-                     f"http://localhost.invalid:{port}", "https://", f"ftp://127.0.0.1:{port}"):
+        env = {
+            "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+            "HOME": tempfile.gettempdir(),
+            "LC_ALL": "C",
+            "MCP_BEARER_TOKEN": bearer,
+        }
+        for base in (
+            f"127.0.0.1:{port}",
+            f"localhost:{port}/mcp",
+            f"https:/127.0.0.1:{port}",
+            f"http://127.0.0.1:{port}@127.0.0.1:{port}",
+            f"http://127.0.0.1.invalid:{port}",
+            f"http://localhost.invalid:{port}",
+            "https://",
+            f"ftp://127.0.0.1:{port}",
+        ):
             for args in ((base,), ("--expect-unready", base)):
                 with self.subTest(args=args):
-                    result = subprocess.run([shutil.which("bash"), CONNECTOR, *args], env=env,
-                                            capture_output=True, text=True, timeout=60)
+                    result = subprocess.run(
+                        [shutil.which("bash"), CONNECTOR, *args], env=env, capture_output=True, text=True, timeout=60
+                    )
                     self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
                     self.assertIn("[--expect-unready] <base-url>", result.stderr)
                     self.assertNotIn(bearer, result.stdout + result.stderr)
@@ -205,8 +231,9 @@ class EdgeIpStub(BaseHTTPRequestHandler):
     how the stand-in edge keys the bucket: "safe" (the peer: forged headers change nothing), "spoofable" (the
     forged X-Real-IP: a fresh bucket per value) or "refused" (403, as Cloudflare answers a forged
     CF-Connecting-IP)."""
+
     mode = "safe"
-    seen = None   # the class's list of (method, path, headers)
+    seen = None  # the class's list of (method, path, headers)
     counts = None
 
     def log_message(self, *args):
@@ -240,8 +267,14 @@ class EdgeIpScript(unittest.TestCase):
         self.addCleanup(server.shutdown)
         base = f"http://127.0.0.1:{server.server_address[1]}"
         env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin")}
-        result = subprocess.run([shutil.which("bash"), EDGE_IP, *args, base], env=env, input=stdin,
-                                capture_output=True, text=True, timeout=120)
+        result = subprocess.run(
+            [shutil.which("bash"), EDGE_IP, *args, base],
+            env=env,
+            input=stdin,
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
         return result, handler.seen
 
     def test_a_safe_edge_passes(self):
@@ -253,11 +286,13 @@ class EdgeIpScript(unittest.TestCase):
         for method, path, headers in seen:
             self.assertEqual((method, path), ("GET", "/authorize?client_id=x"))
             self.assertNotIn("Authorization", headers)
-            forged = {headers[name] for name in ("X-Real-IP", "X-Forwarded-For", "CF-Connecting-IP",
-                                                  "Fly-Client-IP", "True-Client-IP")}
+            forged = {
+                headers[name]
+                for name in ("X-Real-IP", "X-Forwarded-For", "CF-Connecting-IP", "Fly-Client-IP", "True-Client-IP")
+            }
             self.assertEqual(len(forged), 1)
             values |= forged
-        self.assertEqual(len(values), 31)   # a different forged address on every request
+        self.assertEqual(len(values), 31)  # a different forged address on every request
 
     def test_a_spoofable_edge_fails(self):
         result, _ = self.run_script("spoofable", "--yes")
@@ -282,11 +317,23 @@ class EdgeIpScript(unittest.TestCase):
         self.assertIn("cannot use /authorize for 10 minutes", result.stdout)
 
     def test_usage_errors_send_nothing(self):
-        for args in ((), ("--header",), ("--header", "X-Client-IP", "https://x.example"), ("http://example.com",),
-                     ("https://u@x.example",), ("https://x.example?a=1",), ("--bogus", "https://x.example")):
+        for args in (
+            (),
+            ("--header",),
+            ("--header", "X-Client-IP", "https://x.example"),
+            ("http://example.com",),
+            ("https://u@x.example",),
+            ("https://x.example?a=1",),
+            ("--bogus", "https://x.example"),
+        ):
             with self.subTest(args=args):
-                result = subprocess.run([shutil.which("bash"), EDGE_IP, *args], capture_output=True, text=True,
-                                        timeout=30, stdin=subprocess.DEVNULL)
+                result = subprocess.run(
+                    [shutil.which("bash"), EDGE_IP, *args],
+                    capture_output=True,
+                    text=True,
+                    timeout=30,
+                    stdin=subprocess.DEVNULL,
+                )
                 self.assertEqual(result.returncode, 2, result.stdout)
 
     def test_never_uses_register_or_the_setup_sign_in(self):
@@ -299,11 +346,14 @@ class ConnectorText(unittest.TestCase):
     def test_code_never_uses_the_word_read(self):
         code = "\n".join(line for line in read(CONNECTOR).splitlines() if not line.lstrip().startswith("#"))
         self.assertNotRegex(code, r"\bread\b")
-        self.assertIn('EXPECT_UNREADY=0', code)
+        self.assertIn("EXPECT_UNREADY=0", code)
 
     def test_header_names_the_flag(self):
-        self.assertIn("#   scripts/test-connector.sh --expect-unready <base-url>   before the Garmin login (and in CI): "
-                      "/readyz must be 503", read(CONNECTOR))
+        self.assertIn(
+            "#   scripts/test-connector.sh --expect-unready <base-url>   before the Garmin login (and in CI): "
+            "/readyz must be 503",
+            read(CONNECTOR),
+        )
 
 
 # --------------------------------------------------------------------------
@@ -321,8 +371,12 @@ def tool(name):
 
 
 def write_tool(name, destructive, idempotent=True, read_only=False):
-    return types.SimpleNamespace(name=name, annotations=types.SimpleNamespace(
-        read_only_hint=read_only, destructive_hint=destructive, idempotent_hint=idempotent))
+    return types.SimpleNamespace(
+        name=name,
+        annotations=types.SimpleNamespace(
+            read_only_hint=read_only, destructive_hint=destructive, idempotent_hint=idempotent
+        ),
+    )
 
 
 class ToolsFile(unittest.TestCase):
@@ -357,7 +411,9 @@ class ToolsFile(unittest.TestCase):
             if not name.endswith((".sh", ".py")):
                 continue
             for line in read(os.path.join(SCRIPTS, name)).splitlines():
-                if re.match(r"\s*cp\s", line) and re.search(r"scripts/(test-protocol|test-signin|live-check)\.py", line):
+                if re.match(r"\s*cp\s", line) and re.search(
+                    r"scripts/(test-protocol|test-signin|live-check)\.py", line
+                ):
                     found += 1
                     self.assertIn("scripts/toolsfile.py", line, f"{name}: {line.strip()}")
         self.assertGreaterEqual(found, 1)
@@ -370,11 +426,14 @@ class ToolsFile(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             for name in ("test-protocol.py", "toolsfile.py"):
                 shutil.copy(os.path.join(SCRIPTS, name), tmp)
-            code = ("import ast, sys; sys.path.insert(0, %r); import toolsfile; "
-                    "src = open(%r, encoding='utf-8').read(); ast.parse(src); "
-                    "print(toolsfile.parse('a # b\\n\\n c d\\n'))" % (tmp, os.path.join(tmp, "test-protocol.py")))
-            out = subprocess.run([sys.executable, "-B", "-c", code], capture_output=True, text=True, timeout=60,
-                                 cwd=tmp)
+            code = (
+                "import ast, sys; sys.path.insert(0, %r); import toolsfile; "
+                "src = open(%r, encoding='utf-8').read(); ast.parse(src); "
+                "print(toolsfile.parse('a # b\\n\\n c d\\n'))" % (tmp, os.path.join(tmp, "test-protocol.py"))
+            )
+            out = subprocess.run(
+                [sys.executable, "-B", "-c", code], capture_output=True, text=True, timeout=60, cwd=tmp
+            )
         self.assertEqual((out.returncode, out.stdout.strip()), (0, "['a', 'cd']"), out.stderr)
 
 
@@ -402,10 +461,16 @@ class ProtocolFlags(unittest.TestCase):
         return path
 
     def test_preview_default_is_loopback_only(self):
-        for url, want in (("http://127.0.0.1:8000/mcp", True), ("http://[::1]:8000/mcp", True),
-                          ("http://localhost:8000/mcp", True), ("http://LOCALHOST/mcp", True),
-                          ("https://app.example.org/mcp", False), ("http://10.0.0.5:8000/mcp", False),
-                          ("http://127.0.0.2/mcp", False), ("http://localhost.example.org/mcp", False)):
+        for url, want in (
+            ("http://127.0.0.1:8000/mcp", True),
+            ("http://[::1]:8000/mcp", True),
+            ("http://localhost:8000/mcp", True),
+            ("http://LOCALHOST/mcp", True),
+            ("https://app.example.org/mcp", False),
+            ("http://10.0.0.5:8000/mcp", False),
+            ("http://127.0.0.2/mcp", False),
+            ("http://localhost.example.org/mcp", False),
+        ):
             with self.subTest(url=url):
                 self.assertIs(self.tp.preview_default(url), want)
                 self.assertIs(self.tp.parse_args(["--url", url]).preview, want)
@@ -435,8 +500,9 @@ class ProtocolFlags(unittest.TestCase):
     def test_expect_version_default_reads_ext_version_with_ast(self):
         one = self.write("a/ext/version.py", 'VERSION = "1.2.3"\n')
         self.assertEqual(self.tp.checkout_version(one), "1.2.3")
-        doc = self.write("b/ext/version.py", '"""The version."""\nraise SystemExit("never imported")\n'
-                                             'VERSION = "4.5.6"\n')
+        doc = self.write(
+            "b/ext/version.py", '"""The version."""\nraise SystemExit("never imported")\nVERSION = "4.5.6"\n'
+        )
         self.assertEqual(self.tp.checkout_version(doc), "4.5.6")
         self.assertIsNone(self.tp.checkout_version(os.path.join(self.tmp, "none", "ext", "version.py")))
         for text in ('VERSION = "1"\nVERSION = "2"\n', "VERSION = 1\n", "OTHER = 'x'\n", "VERSION = (\n"):
@@ -449,15 +515,27 @@ class ProtocolFlags(unittest.TestCase):
         self.assertEqual(self.args().expect_version, want)
         self.assertEqual(self.args("--expect-version", "any").expect_version, "any")
 
-    def eras(self, modern_version="1.0.0", legacy_version="1.0.0", name="coach-mcp-for-garmin",
-             call_text=None, call_error=False, tools=("get_daily_status", "get_stats")):
+    def eras(
+        self,
+        modern_version="1.0.0",
+        legacy_version="1.0.0",
+        name="coach-mcp-for-garmin",
+        call_text=None,
+        call_error=False,
+        tools=("get_daily_status", "get_stats"),
+    ):
         def era(version):
-            data = {"tools": [tool(n) for n in tools], "resources": [], "instructions": None,
-                    "server_info": types.SimpleNamespace(name=name, version=version),
-                    "bad_date": None}
+            data = {
+                "tools": [tool(n) for n in tools],
+                "resources": [],
+                "instructions": None,
+                "server_info": types.SimpleNamespace(name=name, version=version),
+                "bad_date": None,
+            }
             if call_text is not None:
                 data["call"] = {"is_error": call_error, "text": call_text}
             return data
+
         return era(modern_version), era(legacy_version)
 
     def check(self, *argv, **eras):
@@ -470,14 +548,16 @@ class ProtocolFlags(unittest.TestCase):
 
     def test_server_version_and_name(self):
         got, _ = self.check("--expect-version", "1.0.0")
-        self.assertEqual(got["server/version"],
-                         (True, "serverInfo version: modern 1.0.0, legacy 1.0.0 (expected 1.0.0)"))
+        self.assertEqual(
+            got["server/version"], (True, "serverInfo version: modern 1.0.0, legacy 1.0.0 (expected 1.0.0)")
+        )
         self.assertTrue(got["server/name"][0])
         self.tp.results.clear()
         got, _ = self.check("--expect-version", "1.0.0", modern_version="2.3.0", legacy_version="2.3.0")
         self.assertEqual(got["server/version"][0], False)
-        self.assertIn("(expected 1.0.0: redeploy this checkout, or pass --expect-version 2.3.0)",
-                      got["server/version"][1])
+        self.assertIn(
+            "(expected 1.0.0: redeploy this checkout, or pass --expect-version 2.3.0)", got["server/version"][1]
+        )
         self.tp.results.clear()
         got, _ = self.check("--expect-version", "1.0.0", name="other")
         self.assertFalse(got["server/name"][0])
@@ -512,8 +592,9 @@ class ProtocolFlags(unittest.TestCase):
             finally:
                 sys.path.remove(os.path.join(ROOT, "ext"))
             instructions = server_instructions.INSTRUCTIONS_PLAN
-        args = self.args("--expect-resources", "", "--expect-version", "1.0.0",
-                         "--write-tools", "plan_cancel,plan_commit", *argv)
+        args = self.args(
+            "--expect-resources", "", "--expect-version", "1.0.0", "--write-tools", "plan_cancel,plan_commit", *argv
+        )
         args.tool_names = {"get_daily_status", "get_stats", "plan_commit", "plan_cancel"}
         args.expect_tools = 4
         modern, legacy = self.eras()
@@ -531,8 +612,9 @@ class ProtocolFlags(unittest.TestCase):
         self.assertEqual(args.expect_tools, len(names_in(ENABLED_TOOLS)))
         got, _ = self.check("--expect-version", "1.0.0")
         self.assertNotIn("write-tools/modern", got)
-        self.assertEqual(got["tools/modern"], (True, "2 tools (expected 2), all readOnlyHint=true; names equal "
-                                                     "the tools file's"))
+        self.assertEqual(
+            got["tools/modern"], (True, "2 tools (expected 2), all readOnlyHint=true; names equal the tools file's")
+        )
 
     def test_write_tools_join_the_file_names_and_count(self):
         path = self.write("tools.txt", "get_stats\nplan_get\n")
@@ -540,12 +622,16 @@ class ProtocolFlags(unittest.TestCase):
         self.assertEqual(args.write_tools, ["plan_cancel", "plan_commit"])
         self.assertEqual(args.tool_names, {"get_stats", "plan_get", "plan_commit", "plan_cancel"})
         self.assertEqual(args.expect_tools, 4)
-        self.assertEqual(self.args("--tools-file", path, "--write-tools", "plan_commit",
-                                   "--expect-tools", "9").expect_tools, 9)
+        self.assertEqual(
+            self.args("--tools-file", path, "--write-tools", "plan_commit", "--expect-tools", "9").expect_tools, 9
+        )
 
     def test_write_tools_refuses_unknown_names_and_a_write_tool_call(self):
-        for argv in (("--write-tools", "delete_workout"), ("--write-tools", "plan_commit,get_stats"),
-                     ("--write-tools", "plan_commit", "--tool-call", "plan_commit")):
+        for argv in (
+            ("--write-tools", "delete_workout"),
+            ("--write-tools", "plan_commit,get_stats"),
+            ("--write-tools", "plan_commit", "--tool-call", "plan_commit"),
+        ):
             with self.subTest(argv=argv), redirect_stdout(io.StringIO()), self.assertRaises(SystemExit) as cm:
                 with open(os.devnull, "w") as null:
                     old, sys.stderr = sys.stderr, null
@@ -556,19 +642,31 @@ class ProtocolFlags(unittest.TestCase):
             self.assertEqual(cm.exception.code, 2)
 
     def test_write_tools_pass_with_their_hints(self):
-        got = self.write_check([tool("get_daily_status"), tool("get_stats"), write_tool("plan_commit", False),
-                                write_tool("plan_cancel", True)])
-        self.assertEqual(got["write-tools/modern"],
-                         (True, "2 write tool(s): plan_cancel, plan_commit; listed, readOnlyHint=false, hints of "
-                                "their kind"))
+        got = self.write_check(
+            [
+                tool("get_daily_status"),
+                tool("get_stats"),
+                write_tool("plan_commit", False),
+                write_tool("plan_cancel", True),
+            ]
+        )
+        self.assertEqual(
+            got["write-tools/modern"],
+            (True, "2 write tool(s): plan_cancel, plan_commit; listed, readOnlyHint=false, hints of their kind"),
+        )
         self.assertTrue(got["tools/modern"][0], got["tools/modern"])
         self.assertIn("all but the write tools readOnlyHint=true", got["tools/modern"][1])
         self.assertTrue(got["instructions/modern"][0])
 
     def test_write_tools_fail_on_wrong_hints_or_a_missing_tool(self):
-        got = self.write_check([tool("get_daily_status"), tool("get_stats"),
-                                write_tool("plan_commit", True, idempotent=False),
-                                write_tool("plan_cancel", True, read_only=True)])
+        got = self.write_check(
+            [
+                tool("get_daily_status"),
+                tool("get_stats"),
+                write_tool("plan_commit", True, idempotent=False),
+                write_tool("plan_cancel", True, read_only=True),
+            ]
+        )
         ok, detail = got["write-tools/legacy"]
         self.assertFalse(ok)
         self.assertIn("plan_commit: destructiveHint True (want false); idempotentHint False (want true)", detail)
@@ -581,14 +679,19 @@ class ProtocolFlags(unittest.TestCase):
 
     def test_a_read_tool_without_read_only_still_fails_with_write_tools(self):
         loose = types.SimpleNamespace(name="get_stats", annotations=types.SimpleNamespace(read_only_hint=False))
-        got = self.write_check([tool("get_daily_status"), loose, write_tool("plan_commit", False),
-                                write_tool("plan_cancel", True)])
+        got = self.write_check(
+            [tool("get_daily_status"), loose, write_tool("plan_commit", False), write_tool("plan_cancel", True)]
+        )
         self.assertFalse(got["tools/modern"][0])
         self.assertIn("without readOnlyHint=true: get_stats", got["tools/modern"][1])
 
     def test_write_tools_need_instructions_without_the_read_only_sentence(self):
-        tools = [tool("get_daily_status"), tool("get_stats"), write_tool("plan_commit", False),
-                 write_tool("plan_cancel", True)]
+        tools = [
+            tool("get_daily_status"),
+            tool("get_stats"),
+            write_tool("plan_commit", False),
+            write_tool("plan_cancel", True),
+        ]
         got = self.write_check(tools, "Read-only access. No tool changes any data.")
         self.assertFalse(got["instructions/modern"][0])
         self.assertIn("still says 'No tool changes any data.' with write tools on", got["instructions/modern"][1])
@@ -596,19 +699,22 @@ class ProtocolFlags(unittest.TestCase):
     def test_call_state(self):
         self.assertEqual(self.tp.call_state(False, '{"steps": 1}'), "data")
         self.assertEqual(self.tp.call_state(False, "No data: nothing recorded"), "no-data")
-        self.assertEqual(self.tp.call_state(True, "Error: Garmin login missing or expired."),
-                         "error Error: Garmin login")
+        self.assertEqual(
+            self.tp.call_state(True, "Error: Garmin login missing or expired."), "error Error: Garmin login"
+        )
 
     def test_no_preview_hides_the_reply_and_the_report_never_holds_it(self):
         secret_text = "resting heart rate 47 on a made-up day"
-        got, printed = self.check("--expect-version", "1.0.0", "--tool-call", "get_stats", "--no-preview",
-                                  call_text=secret_text)
+        got, printed = self.check(
+            "--expect-version", "1.0.0", "--tool-call", "get_stats", "--no-preview", call_text=secret_text
+        )
         self.assertEqual(got["tool-call/modern"], (True, f"get_stats: data, {len(secret_text)} chars"))
         self.assertNotIn(secret_text, printed)
         self.tp.results.clear()
         self.tp.report_details.clear()
-        got, printed = self.check("--expect-version", "1.0.0", "--tool-call", "get_stats", "--preview",
-                                  call_text=secret_text)
+        got, printed = self.check(
+            "--expect-version", "1.0.0", "--tool-call", "get_stats", "--preview", call_text=secret_text
+        )
         self.assertIn(secret_text, printed)
         report = self.tp.report_json("https://app.example.org/mcp")
         self.assertNotIn(secret_text, json.dumps(report))
@@ -636,9 +742,12 @@ class ProtocolFlags(unittest.TestCase):
         doc = read(PROTOCOL).split('"""', 2)[1]
         self.assertIn("read -rs MCP_BEARER_TOKEN && export MCP_BEARER_TOKEN", doc)
         self.assertNotRegex(doc, r"\b(OWNER_SECRET|MCP_BEARER_TOKEN)=\S")
-        self.assertIn("Without --tool-call the only tool call is get_daily_status with the date 2026-02-30, which "
-                      "the server refuses before any Garmin call, so a server with no Garmin login passes (CI uses "
-                      "this).", " ".join(doc.split()))
+        self.assertIn(
+            "Without --tool-call the only tool call is get_daily_status with the date 2026-02-30, which "
+            "the server refuses before any Garmin call, so a server with no Garmin login passes (CI uses "
+            "this).",
+            " ".join(doc.split()),
+        )
 
 
 class ProtocolSource(unittest.TestCase):
@@ -684,14 +793,22 @@ class SigninFlags(unittest.TestCase):
 
     def test_consent_page_hsts_only_on_an_https_server(self):
         import email.message
+
         page = b"<html><body>Sign in</body></html>"
 
         def resp(**extra):
             headers = email.message.Message()
-            for name, value in dict({"Cache-Control": "no-store", "Pragma": "no-cache", "X-Frame-Options": "DENY",
-                                     "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
-                                     "Content-Security-Policy": "; ".join(sorted(self.ts.CONSENT_CSP))},
-                                    **extra).items():
+            for name, value in dict(
+                {
+                    "Cache-Control": "no-store",
+                    "Pragma": "no-cache",
+                    "X-Frame-Options": "DENY",
+                    "X-Content-Type-Options": "nosniff",
+                    "Referrer-Policy": "no-referrer",
+                    "Content-Security-Policy": "; ".join(sorted(self.ts.CONSENT_CSP)),
+                },
+                **extra,
+            ).items():
                 headers[name] = value
             return self.ts.Resp(200, headers, page)
 
@@ -717,6 +834,7 @@ class SigninFlags(unittest.TestCase):
         Content-Length of 88 and no body, then closes (what Caddy sends when the
         upstream answers 413 early and resets the connection)."""
         import socket
+
         srv = socket.socket()
         srv.bind(("127.0.0.1", 0))
         srv.listen(4)
@@ -735,8 +853,11 @@ class SigninFlags(unittest.TestCase):
                     if not chunk:
                         break
                     got += chunk
-                conn.sendall(f"HTTP/1.1 {status} X\r\nContent-Type: application/json\r\n"
-                             "Content-Length: 88\r\nConnection: close\r\n\r\n".encode())
+                conn.sendall(
+                    f"HTTP/1.1 {status} X\r\nContent-Type: application/json\r\n"
+                    "Content-Length: 88\r\nConnection: close\r\n\r\n".encode()
+                )
+
         thread = threading.Thread(target=serve, daemon=True)
         thread.start()
         self.addCleanup(thread.join, 5)
@@ -754,6 +875,7 @@ class SigninFlags(unittest.TestCase):
 
     def test_a_cut_body_on_any_other_status_still_fails(self):
         import http.client
+
         with self.assertRaises((http.client.IncompleteRead, ConnectionResetError)):
             self.cut_body_request(400)
 
@@ -775,7 +897,9 @@ class SigninFlags(unittest.TestCase):
             def fn():
                 called.append(cid)
                 return True, f"stub {cid}"
+
             return fn
+
         for cid in self.ts.ORDER:
             setattr(check, cid.lower(), stub(cid))
         with redirect_stdout(io.StringIO()):
@@ -824,6 +948,7 @@ class SigninFlags(unittest.TestCase):
 
         def boom(token):
             raise OSError("cannot start")
+
         check.run_protocol = boom
         check.revoke_own = lambda client, tokens, ip: revokes.append(tokens["refresh_token"]) or True
         with self.assertRaises(OSError):
@@ -833,9 +958,12 @@ class SigninFlags(unittest.TestCase):
     def test_docstring(self):
         text = read(SIGNIN)
         doc = " ".join(text.split('"""', 2)[1].split())
-        self.assertIn("--live a real deployment: only the smoke subset (S1-S6, S10, S11, S14, S23, S27, S28, S32, "
-                      "S33, and S46 with --run-protocol). It registers three clients, signs in once (twice with "
-                      "--run-protocol) and revokes those sign-ins (S32, S46).", doc)
+        self.assertIn(
+            "--live a real deployment: only the smoke subset (S1-S6, S10, S11, S14, S23, S27, S28, S32, "
+            "S33, and S46 with --run-protocol). It registers three clients, signs in once (twice with "
+            "--run-protocol) and revokes those sign-ins (S32, S46).",
+            doc,
+        )
         self.assertIn("asks for OWNER_SECRET at a prompt that does not echo", doc)
         self.assertIn("read -rs MCP_BEARER_TOKEN && export MCP_BEARER_TOKEN", doc)
         self.assertNotRegex(doc, r"\b(OWNER_SECRET|MCP_BEARER_TOKEN)=\S")
@@ -893,8 +1021,16 @@ class E2EFlags(unittest.TestCase):
 
     def test_s46_revoked_reads_the_report(self):
         def report(status, detail, mode="live"):
-            return self.write_json("s.json", {"script": "test-signin", "mode": mode, "counts": {},
-                                              "results": [{"id": "S46", "status": status, "detail": detail}]})
+            return self.write_json(
+                "s.json",
+                {
+                    "script": "test-signin",
+                    "mode": mode,
+                    "counts": {},
+                    "results": [{"id": "S46", "status": status, "detail": detail}],
+                },
+            )
+
         self.assertTrue(self.e2e.s46_revoked(report("PASS", "exit 0; its sign-in revoked: yes"))[0])
         self.assertFalse(self.e2e.s46_revoked(report("PASS", "exit 0; its sign-in revoked: no"))[0])
         self.assertFalse(self.e2e.s46_revoked(report("FAIL", "exit 1; its sign-in revoked: yes"))[0])
@@ -902,8 +1038,9 @@ class E2EFlags(unittest.TestCase):
         self.assertFalse(self.e2e.s46_revoked(os.path.join(self.tmp, "missing.json"))[0])
 
     def test_protocol_version_passed_reads_the_report(self):
-        ok = self.write_json("p.json", {"results": [{"name": "server/version", "ok": True, "detail": "x"}],
-                                        "skipped": []})
+        ok = self.write_json(
+            "p.json", {"results": [{"name": "server/version", "ok": True, "detail": "x"}], "skipped": []}
+        )
         self.assertTrue(self.e2e.protocol_version_passed(ok)[0])
         skipped = self.write_json("q.json", {"results": [], "skipped": [["server/version", "no ext/version.py"]]})
         result = self.e2e.protocol_version_passed(skipped)

@@ -61,8 +61,9 @@ NAMES = ("period", "baseline")
 CHANGE_KEYS = ("sessions", "km", "hours", "avg_km", "avg_min", "longest_km", "longest_min", "avg_hr", "load")
 # Garmin's activity type keys (running, road_biking, ...): anything else is not shown.
 _TYPE_KEY_RE = re.compile(r"[a-z][a-z0-9_]{0,59}")
-CHANGE_BASIS = ("period minus baseline; pct = change / baseline x 100, whole percent; pace in seconds, negative "
-                "is faster")
+CHANGE_BASIS = (
+    "period minus baseline; pct = change / baseline x 100, whole percent; pace in seconds, negative is faster"
+)
 
 
 def _bad(detail: str) -> sc.BadArgument:
@@ -100,8 +101,9 @@ def _check_span(name: str, start: dt.date, end: dt.date, today: dt.date) -> None
         raise _bad(f"a period ends after today ({today.isoformat()}); end each period today or earlier")
 
 
-def resolve_periods(start_date: Any, end_date: Any, compare_start_date: Any, compare_end_date: Any,
-                    today: dt.date) -> Tuple[Tuple[dt.date, dt.date], Tuple[dt.date, dt.date]]:
+def resolve_periods(
+    start_date: Any, end_date: Any, compare_start_date: Any, compare_end_date: Any, today: dt.date
+) -> Tuple[Tuple[dt.date, dt.date], Tuple[dt.date, dt.date]]:
     """((start, end) of the period, (start, end) of the baseline) from the tool's arguments, or BadArgument.
 
     end_date empty: today; start_date empty: 6 days before end_date (7 days). The baseline: both compare dates,
@@ -126,6 +128,7 @@ def resolve_periods(start_date: Any, end_date: Any, compare_start_date: Any, com
 
 # --- activities ---------------------------------------------------------------------------------------------
 
+
 def parse_activities(raw: Any, tz: Any, start: dt.date, end: dt.date) -> List[Dict[str, Any]]:
     """The activity search list -> [{start, date, sport, type, seconds, meters, hr, load}] of start..end, by
     start time. One item per activityId; an item without a start date is not counted (Garmin always sends
@@ -147,16 +150,18 @@ def parse_activities(raw: Any, tz: Any, start: dt.date, end: dt.date) -> List[Di
             continue
         type_key = sc.dig(item, "activityType", "typeKey")
         hr, load = sc.num(item.get("averageHR")), sc.num(item.get("activityTrainingLoad"))
-        out.append({
-            "start": started.strftime("%Y-%m-%d %H:%M") if started is not None else day.isoformat(),
-            "date": day,
-            "sport": sc.sport_group(type_key),
-            "type": type_key if isinstance(type_key, str) and _TYPE_KEY_RE.fullmatch(type_key) else None,
-            "seconds": max(0.0, float(sc.num(item.get("duration")) or 0.0)),
-            "meters": max(0.0, float(sc.num(item.get("distance")) or 0.0)),
-            "hr": hr if hr is not None and hr > 0 else None,
-            "load": load if load is not None and load >= 0 else None,
-        })
+        out.append(
+            {
+                "start": started.strftime("%Y-%m-%d %H:%M") if started is not None else day.isoformat(),
+                "date": day,
+                "sport": sc.sport_group(type_key),
+                "type": type_key if isinstance(type_key, str) and _TYPE_KEY_RE.fullmatch(type_key) else None,
+                "seconds": max(0.0, float(sc.num(item.get("duration")) or 0.0)),
+                "meters": max(0.0, float(sc.num(item.get("distance")) or 0.0)),
+                "hr": hr if hr is not None and hr > 0 else None,
+                "load": load if load is not None and load >= 0 else None,
+            }
+        )
     return sorted(out, key=lambda a: a["start"])
 
 
@@ -197,9 +202,15 @@ def raw_values(acts: Optional[Sequence[Dict[str, Any]]], sport: Optional[str] = 
     with_hr = [a for a in acts if a["hr"] is not None and a["seconds"] > 0]
     hr_seconds = sum(a["seconds"] for a in with_hr)
     return {
-        "sessions": n, "seconds": seconds, "meters": meters, "km": meters / 1000, "hours": seconds / 3600,
-        "avg_km": meters / 1000 / n, "avg_min": seconds / 60 / n,
-        "longest_km": max(a["meters"] for a in acts) / 1000, "longest_min": max(a["seconds"] for a in acts) / 60,
+        "sessions": n,
+        "seconds": seconds,
+        "meters": meters,
+        "km": meters / 1000,
+        "hours": seconds / 3600,
+        "avg_km": meters / 1000 / n,
+        "avg_min": seconds / 60 / n,
+        "longest_km": max(a["meters"] for a in acts) / 1000,
+        "longest_min": max(a["seconds"] for a in acts) / 60,
         "avg_hr": sum(a["hr"] * a["seconds"] for a in with_hr) / hr_seconds if hr_seconds > 0 else None,
         "hr_sessions": len(with_hr),
         "load": sum(a["load"] for a in acts) if all(a["load"] is not None for a in acts) else None,
@@ -209,8 +220,17 @@ def raw_values(acts: Optional[Sequence[Dict[str, Any]]], sport: Optional[str] = 
 
 
 # Decimals each shown value is rounded to (0: a whole number); the rest are counts.
-_NDIGITS = {"km": 1, "hours": 2, "avg_km": 1, "avg_min": 0, "longest_km": 1, "longest_min": 0, "avg_hr": 0,
-            "load": 0, "speed_kmh": 1}
+_NDIGITS = {
+    "km": 1,
+    "hours": 2,
+    "avg_km": 1,
+    "avg_min": 0,
+    "longest_km": 1,
+    "longest_min": 0,
+    "avg_hr": 0,
+    "load": 0,
+    "speed_kmh": 1,
+}
 _PACE_KEY = {"run": "pace_min_km", "swim": "pace_min_100m", "bike": "speed_kmh"}
 
 
@@ -255,29 +275,42 @@ def change(now: Mapping[str, Any], before: Mapping[str, Any], sport: Optional[st
     if sport in ("run", "swim"):
         a, b = sc.rnd(now.get("pace_s")), sc.rnd(before.get("pace_s"))
         out["pace_sec_per_km" if sport == "run" else "pace_sec_per_100m"] = (
-            a - b if a is not None and b is not None else None)
+            a - b if a is not None and b is not None else None
+        )
     elif sport == "bike":
         out["speed_kmh"] = _change("speed_kmh", now, before)
     return out
 
 
-def period_block(name: str, span: Tuple[dt.date, dt.date], acts: Optional[List[Dict[str, Any]]],
-                 raws: Mapping[str, Mapping[str, Any]], sports: Sequence[str], sport: Optional[str]
-                 ) -> Tuple[Dict[str, Any], List[str]]:
+def period_block(
+    name: str,
+    span: Tuple[dt.date, dt.date],
+    acts: Optional[List[Dict[str, Any]]],
+    raws: Mapping[str, Mapping[str, Any]],
+    sports: Sequence[str],
+    sport: Optional[str],
+) -> Tuple[Dict[str, Any], List[str]]:
     """One period's block and its missing paths; raws: raw_values() by "total" and sport."""
     start, end = span
     days = (end - start).days + 1
     missing: List[str] = []
-    block: Dict[str, Any] = {"start": start.isoformat(), "end": end.isoformat(), "days": days,
-                             "complete": acts is not None}
+    block: Dict[str, Any] = {
+        "start": start.isoformat(),
+        "end": end.isoformat(),
+        "days": days,
+        "complete": acts is not None,
+    }
     if acts is None:
         missing.append(name)
     else:
         active = {a["date"] for a in acts}
         block["active_days"] = len(active)
         if days <= LIST_DAYS:
-            block["days_without_activity"] = [(start + dt.timedelta(days=i)).isoformat() for i in range(days)
-                                              if start + dt.timedelta(days=i) not in active]
+            block["days_without_activity"] = [
+                (start + dt.timedelta(days=i)).isoformat()
+                for i in range(days)
+                if start + dt.timedelta(days=i) not in active
+            ]
     if sport is None:
         block["total"] = metrics(raws["total"])
     block["by_sport"] = {g: metrics(raws[g], g) for g in sports}
@@ -285,24 +318,41 @@ def period_block(name: str, span: Tuple[dt.date, dt.date], acts: Optional[List[D
         blocks = [("total", block["total"])] if sport is None else []
         blocks += [(f"by_sport.{g}", values) for g, values in block["by_sport"].items()]
         for path, values in blocks:
-            missing += [f"{name}.{path}.{key}" for key in ("avg_hr", "load") if values["sessions"] and values[key] is None]
+            missing += [
+                f"{name}.{path}.{key}" for key in ("avg_hr", "load") if values["sessions"] and values[key] is None
+            ]
         if len(acts) <= LIST_ROWS:
-            block["activities"] = [{"start": a["start"], "sport": a["sport"], "type": a["type"],
-                                    "km": round(a["meters"] / 1000, 2), "min": round(a["seconds"] / 60, 1),
-                                    "avg_hr": sc.rnd(a["hr"]), "load": sc.rnd(a["load"])} for a in acts]
+            block["activities"] = [
+                {
+                    "start": a["start"],
+                    "sport": a["sport"],
+                    "type": a["type"],
+                    "km": round(a["meters"] / 1000, 2),
+                    "min": round(a["seconds"] / 60, 1),
+                    "avg_hr": sc.rnd(a["hr"]),
+                    "load": sc.rnd(a["load"]),
+                }
+                for a in acts
+            ]
     return block, missing
 
 
 # --- the answer ---------------------------------------------------------------------------------------------
 
+
 def _search(client: Any, span: Tuple[dt.date, dt.date]) -> sc.Call:
-    params = {"startDate": span[0].isoformat(), "endDate": span[1].isoformat(), "start": "0",
-              "limit": str(ACTIVITY_LIMIT)}
+    params = {
+        "startDate": span[0].isoformat(),
+        "endDate": span[1].isoformat(),
+        "start": "0",
+        "limit": str(ACTIVITY_LIMIT),
+    }
     return sc.call(sc.activities_call(client), params=params)
 
 
-def comparison_from(results: Dict[str, Dict[str, Any]], spans: Dict[str, Tuple[dt.date, dt.date]], zone: Any,
-                    sport: Optional[str]) -> Dict[str, Any]:
+def comparison_from(
+    results: Dict[str, Dict[str, Any]], spans: Dict[str, Tuple[dt.date, dt.date]], zone: Any, sport: Optional[str]
+) -> Dict[str, Any]:
     """The comparison (no generated_at, tz or sources) from fetch_all's results by period name."""
     acts: Dict[str, Optional[List[Dict[str, Any]]]] = {}
     for name in NAMES:
@@ -319,8 +369,9 @@ def comparison_from(results: Dict[str, Dict[str, Any]], spans: Dict[str, Tuple[d
     raws: Dict[str, Dict[str, Dict[str, Any]]] = {}
     for name in NAMES:
         group = acts[name]
-        raws[name] = {g: raw_values(None if group is None else [a for a in group if a["sport"] == g], g)
-                      for g in sports}
+        raws[name] = {
+            g: raw_values(None if group is None else [a for a in group if a["sport"] == g], g) for g in sports
+        }
         raws[name]["total"] = raw_values(group)
     out: Dict[str, Any] = {"sport": sport or "all"}
     missing: List[str] = []
@@ -338,9 +389,17 @@ def comparison_from(results: Dict[str, Dict[str, Any]], spans: Dict[str, Tuple[d
     return out
 
 
-async def build_comparison(client: Any, start_date: str = "", end_date: str = "", compare_start_date: str = "",
-                           compare_end_date: str = "", sport: str = "", *, tz: Optional[str] = None,
-                           now: Optional[dt.datetime] = None) -> Dict[str, Any]:
+async def build_comparison(
+    client: Any,
+    start_date: str = "",
+    end_date: str = "",
+    compare_start_date: str = "",
+    compare_end_date: str = "",
+    sport: str = "",
+    *,
+    tz: Optional[str] = None,
+    now: Optional[dt.datetime] = None,
+) -> Dict[str, Any]:
     """The comparison dict. Raises BadArgument for bad arguments (and an unset REPORT_TZ) and SystemicFailure
     when the period's search fails systemically (login, rate limit, network, stall: the baseline's is not
     sent). Any other failure leaves that period without totals ("missing")."""
@@ -349,13 +408,21 @@ async def build_comparison(client: Any, start_date: str = "", end_date: str = ""
     current = sc.local_now(zone, now)
     period, baseline = resolve_periods(start_date, end_date, compare_start_date, compare_end_date, current.date())
     spans = {"period": period, "baseline": baseline}
-    results = await sc.fetch_all({name: _search(client, spans[name]) for name in NAMES}, first="period",
-                                 timeout_s=CALL_TIMEOUT_S, deadline_s=DEADLINE_S)
+    results = await sc.fetch_all(
+        {name: _search(client, spans[name]) for name in NAMES},
+        first="period",
+        timeout_s=CALL_TIMEOUT_S,
+        deadline_s=DEADLINE_S,
+    )
     failed = sc.systemic_failure(results, "period")
     if failed:
         raise sc.SystemicFailure(failed)
-    out: Dict[str, Any] = {"kind": "period_comparison", "rules_version": RULES_VERSION,
-                           "generated_at": current.replace(microsecond=0).isoformat(), "tz": str(zone.key)}
+    out: Dict[str, Any] = {
+        "kind": "period_comparison",
+        "rules_version": RULES_VERSION,
+        "generated_at": current.replace(microsecond=0).isoformat(),
+        "tz": str(zone.key),
+    }
     out.update(comparison_from(results, spans, zone, wanted))
     out["sources"] = sc.source_meta(results)
     return out
@@ -363,14 +430,20 @@ async def build_comparison(client: Any, start_date: str = "", end_date: str = ""
 
 # --- MCP tool -----------------------------------------------------------------------------------------------
 
+
 def register_tools(app: Any, get_client: Callable[[], Any]) -> Any:
     """Register compare_periods on upstream's (filtered) app; get_client returns the Garmin client at call
     time. The activity search is the same in key mode, so the tool is the same there."""
 
     @app.tool()
     @mcp2_compat.server_loop
-    async def compare_periods(start_date: str = "", end_date: str = "", compare_start_date: str = "",
-                              compare_end_date: str = "", sport: str = "") -> str:
+    async def compare_periods(
+        start_date: str = "",
+        end_date: str = "",
+        compare_start_date: str = "",
+        compare_end_date: str = "",
+        sport: str = "",
+    ) -> str:
         """Totals, averages and changes of training between two date ranges, computed on the server.
 
         Per sport and in total: sessions, km, hours, average and longest session, average HR, load, pace
@@ -389,8 +462,9 @@ def register_tools(app: Any, get_client: Callable[[], Any]) -> Any:
         # Only a bad argument and a failed first call answer as text here; anything else is a bug for
         # launch.py's tool-error wrapper (traceback logged under a ref, a fixed text for the client).
         try:
-            result = await build_comparison(get_client(), start_date, end_date, compare_start_date,
-                                            compare_end_date, sport)
+            result = await build_comparison(
+                get_client(), start_date, end_date, compare_start_date, compare_end_date, sport
+            )
         except (sc.BadArgument, sc.SystemicFailure) as exc:
             return f"Error: {exc}"
         return sc.compact_json(result)

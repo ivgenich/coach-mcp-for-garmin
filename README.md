@@ -135,7 +135,8 @@ server, with their own Garmin login or key and their own owner secret.
   sign, the tool descriptions and the coach Project tell it to give no training advice for the day
   and to send you to a doctor: an instruction to the model, not a guarantee.
 - **What leaves your server.** Your AI client receives the data you ask about and sends it to its
-  provider, for example Anthropic for Claude, under that provider's terms and your settings. Your
+  provider, for example Anthropic for Claude, under that provider's terms and your settings
+  ([the coach Project's privacy step](recipes/coach-project/README.md#privacy-and-memory)). Your
   host carries the traffic. The server itself calls only Garmin. It sends no telemetry by
   default; optional tracing never sends health values, and optional history search downloads its
   embedding model's public files from huggingface.co and runs the model on your server
@@ -149,7 +150,8 @@ How the sign-in and the setup page protect your secrets: [SECURITY.md](SECURITY.
 ## Updates and versions
 
 Releases follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) and are listed in
-[CHANGELOG.md](CHANGELOG.md). Updating is a step you take after reading the CHANGELOG: with
+[CHANGELOG.md](CHANGELOG.md); what makes a patch, a minor or a major release:
+[Versions](docs/updates.md#versions). Updating is a step you take after reading the CHANGELOG: with
 deploy.sh, check out the new release's tag and run it again
 ([How to update](docs/updates.md#how-to-update)). How to update and roll back on each platform:
 [Updates and versions](docs/updates.md).
@@ -178,8 +180,8 @@ This is a personal project, maintained on a best-effort basis, with no SLA.
 
 ## For engineers
 
-- **Evals:** 91 cases in 9 groups (tool choice, faithfulness, safety, error texts, efficiency, key mode,
-  morning report, history search, training plans), 155 case-variants, run Claude against a fake Garmin
+- **Evals:** 99 cases in 9 groups (tool choice, faithfulness, safety, error texts, efficiency, key mode,
+  morning report, history search, training plans), 206 case-variants, run Claude against a fake Garmin
   world with the server's real tools. Code checks grade every trial; a Haiku judge reports on the rest, and
   each of its rubric items counts only once it agrees with hand labels ([Evals](docs/evals.md#judge-calibration)).
   The committed baselines are graded again offline on every CI run; on 2026-11-24, over the 40 cases of

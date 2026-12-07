@@ -1,6 +1,6 @@
 """Tests for tool_errors. Standard library only:
 
-    cd ext && python3 -m unittest discover -s tests -t tests -v
+cd ext && python3 -m unittest discover -s tests -t tests -v
 """
 
 import importlib
@@ -18,12 +18,15 @@ import tool_errors as te
 HAVE_UPSTREAM = importlib.util.find_spec("garmin_mcp") is not None
 REF = "0a1b2c3d"
 HINT = te.UPSTREAM_HINTS[0]
-STALL = ("Garmin request 'get_stats' did not return within 90s and was abandoned. This is usually a transient stall "
-         "on Garmin's side \u2014 please try again. (Adjust with GARMIN_MCP_CALL_TIMEOUT, or set it to 0 to disable "
-         "the limit.)")
+STALL = (
+    "Garmin request 'get_stats' did not return within 90s and was abandoned. This is usually a transient stall "
+    "on Garmin's side \u2014 please try again. (Adjust with GARMIN_MCP_CALL_TIMEOUT, or set it to 0 to disable "
+    "the limit.)"
+)
 PENDING_LOGIN = "Garmin login failed. Run 'garmin-mcp-auth' to authenticate, then restart the server."
-LOGIN_WAIT = ("Garmin login did not finish within 90s. Run 'garmin-mcp-auth' to verify your credentials, then "
-              "restart the server.")
+LOGIN_WAIT = (
+    "Garmin login did not finish within 90s. Run 'garmin-mcp-auth' to verify your credentials, then restart the server."
+)
 
 
 def fit_failure(activity_id):
@@ -83,6 +86,7 @@ def raised(func):
 def through_wrappers(func, tool="get_daily_status"):
     """`func`'s exception as the override sees it: the adapter's ToolError(str(exc)) from exc, inside the SDK's
     ToolError("Error executing tool <name>: ...") from that."""
+
     def adapter():
         try:
             func()
@@ -136,53 +140,100 @@ class OldValidationError(ValidationError):
 OldValidationError.__name__ = "ValidationError"
 
 
-INT_ERROR = {"type": "int_parsing", "loc": ("activity_id",), "msg": "Input should be a valid integer",
-             "input": "garmin login", "ctx": {"error": "rate limit"},
-             "url": "https://errors.pydantic.dev/2/v/int_parsing"}
+INT_ERROR = {
+    "type": "int_parsing",
+    "loc": ("activity_id",),
+    "msg": "Input should be a valid integer",
+    "input": "garmin login",
+    "ctx": {"error": "rate limit"},
+    "url": "https://errors.pydantic.dev/2/v/int_parsing",
+}
 
 CLIENT_TEXTS = {
     te.LOGIN: "Error: Garmin login missing or expired. This server cannot read Garmin data until its owner signs in "
-              "to Garmin again: run garmin-mcp-auth on the server, then restart it. Retrying will not help until then.",
+    "to Garmin again: run garmin-mcp-auth on the server, then restart it. Retrying will not help until then.",
     te.RATE_LIMITED: "Error: Garmin rate limit. Garmin is refusing requests from this server for now. Stop calling "
-                     "Garmin tools for at least 15 minutes, even if the user asks you to try again: each call can "
-                     "extend the block. Tell the user to try again in 15 minutes or later.",
+    "Garmin tools for at least 15 minutes, even if the user asks you to try again: each call can "
+    "extend the block. Tell the user to try again in 15 minutes or later.",
     te.BAD_INPUT: "Error: Invalid input: check the arguments against the tool description. Fix the arguments and call "
-                  "the tool again.",
+    "the tool again.",
     te.NO_DATA: "No data: Garmin has nothing for this request. Check the id or the date (ids come from get_activities, "
-                "get_scheduled_workouts or get_courses); repeating the same call will not help.",
+    "get_scheduled_workouts or get_courses); repeating the same call will not help.",
     te.UNAVAILABLE: "Error: Garmin Connect did not answer (a timeout, a network problem or an error on Garmin's side). "
-                    "Retry this call at most once; if it fails again, stop calling Garmin tools and tell the user. "
-                    "Try again in a few minutes.",
+    "Retry this call at most once; if it fails again, stop calling Garmin tools and tell the user. "
+    "Try again in a few minutes.",
     te.INTERNAL: "Error: Internal server error (ref 0a1b2c3d). Retrying once later may help. If it fails again, tell "
-                 "the user; the server owner can find the details in the server log under this ref.",
+    "the user; the server owner can find the details in the server log under this ref.",
 }
-ALL_DETAILS = (te.DETAIL_UNKNOWN_TOOL, te.DATE_DETAIL, te.RANGE_MAX_DETAIL.format(n=9999), te.RANGE_DETAIL,
-               te.ORDER_DETAIL, te.BOTH_DATES_DETAIL, te.TEXT_FORMAT_DETAIL, te.LIMIT_DETAIL.format(n=999999),
-               te.NUMBER_DETAIL, te.RANGE_VALUE_DETAIL, te.GARMIN_400_DETAIL, te.GENERIC_DETAIL)
+ALL_DETAILS = (
+    te.DETAIL_UNKNOWN_TOOL,
+    te.DATE_DETAIL,
+    te.RANGE_MAX_DETAIL.format(n=9999),
+    te.RANGE_DETAIL,
+    te.ORDER_DETAIL,
+    te.BOTH_DATES_DETAIL,
+    te.TEXT_FORMAT_DETAIL,
+    te.LIMIT_DETAIL.format(n=999999),
+    te.NUMBER_DETAIL,
+    te.RANGE_VALUE_DETAIL,
+    te.GARMIN_400_DETAIL,
+    te.GENERIC_DETAIL,
+)
 
 
 class Constants(unittest.TestCase):
     def test_groups(self):
         self.assertEqual(te.GROUPS, ("login", "rate_limited", "bad_input", "no_data", "unavailable", "internal"))
-        self.assertEqual(te.IS_ERROR, {"login": True, "rate_limited": True, "bad_input": True, "no_data": False,
-                                       "unavailable": True, "internal": True})
-        self.assertEqual(te.GROUP_PHRASE, {"login": "Garmin login missing or expired",
-                                           "rate_limited": "Garmin rate limit", "bad_input": "Invalid input",
-                                           "no_data": "No data:", "unavailable": "Garmin Connect did not answer",
-                                           "internal": "Internal server error"})
+        self.assertEqual(
+            te.IS_ERROR,
+            {
+                "login": True,
+                "rate_limited": True,
+                "bad_input": True,
+                "no_data": False,
+                "unavailable": True,
+                "internal": True,
+            },
+        )
+        self.assertEqual(
+            te.GROUP_PHRASE,
+            {
+                "login": "Garmin login missing or expired",
+                "rate_limited": "Garmin rate limit",
+                "bad_input": "Invalid input",
+                "no_data": "No data:",
+                "unavailable": "Garmin Connect did not answer",
+                "internal": "Internal server error",
+            },
+        )
         for group in te.GROUPS:
             text = te.client_text(group, ref=REF)
             self.assertIn(te.GROUP_PHRASE[group], text)
 
     def test_texts_and_details(self):
-        self.assertEqual(te.FAILURE_RE.pattern, r"^Error(?: [^\n]{1,200}?)?: ")  # the head may hold colons (was [^:\n]{1,80})
-        self.assertEqual(te.PLAIN_FAILURE_PREFIXES, (
-            "Invalid date format:", "Date range too large", "end_date must be on or after start_date",
-            "Provide both start_date and end_date", "Unexpected response format", "fitparse library is not installed"))
+        self.assertEqual(
+            te.FAILURE_RE.pattern, r"^Error(?: [^\n]{1,200}?)?: "
+        )  # the head may hold colons (was [^:\n]{1,80})
+        self.assertEqual(
+            te.PLAIN_FAILURE_PREFIXES,
+            (
+                "Invalid date format:",
+                "Date range too large",
+                "end_date must be on or after start_date",
+                "Provide both start_date and end_date",
+                "Unexpected response format",
+                "fitparse library is not installed",
+            ),
+        )
         self.assertEqual(te.ECHO_FAILURE_PREFIXES, ("Error downloading FIT data for activity ",))
-        self.assertEqual(te.UPSTREAM_HINTS, (
-            "Garmin Connect may be unreachable; check your network connection or try again later",
-            "Check the request arguments and account permissions", "Garmin returned a server error; try again later"))
+        self.assertEqual(
+            te.UPSTREAM_HINTS,
+            (
+                "Garmin Connect may be unreachable; check your network connection or try again later",
+                "Check the request arguments and account permissions",
+                "Garmin returned a server error; try again later",
+            ),
+        )
         self.assertEqual(te.DETAIL_UNKNOWN_TOOL, "there is no tool with that name; check the tool list")
         self.assertEqual(te.DATE_DETAIL, "dates must be real calendar dates written YYYY-MM-DD")
         self.assertEqual(te.RANGE_MAX_DETAIL, "the date range is too long: at most {n} days")
@@ -193,8 +244,9 @@ class Constants(unittest.TestCase):
         self.assertEqual(te.LIMIT_DETAIL, "limit is too large: at most {n}")
         self.assertEqual(te.NUMBER_DETAIL, "an id, limit or count must be a whole number")
         self.assertEqual(te.RANGE_VALUE_DETAIL, "an argument is outside its allowed values; check the tool description")
-        self.assertEqual(te.GARMIN_400_DETAIL,
-                         "Garmin rejected the request parameters; check them against the tool description")
+        self.assertEqual(
+            te.GARMIN_400_DETAIL, "Garmin rejected the request parameters; check them against the tool description"
+        )
         self.assertEqual(te.GENERIC_DETAIL, "check the arguments against the tool description")
         self.assertTrue(issubclass(te.KnownFailure, Exception))
 
@@ -203,75 +255,162 @@ class FailureText(unittest.TestCase):
     """Which texts count as failures."""
 
     def test_failure_forms(self):
-        forms = ("Error: x", "Error retrieving activities: x", "  Error fetching course details: API Error 401",
-                 "Error building course profile: x", "Error downloading FIT data for activity 1: x",
-                 "Error executing tool get_stats: x", "Error retrieving heart-rate zones: x",
-                 "Error: date must be YYYY-MM-DD, got 'x'", "Error retrieving activity 14295551: x",
-                 "\nError: Internal server error (ref 0a1b2c3d). Retrying once later may help.",
-                 "Error " + "w" * 200 + ": x", "Error retrieving activity 1:2: x")
+        forms = (
+            "Error: x",
+            "Error retrieving activities: x",
+            "  Error fetching course details: API Error 401",
+            "Error building course profile: x",
+            "Error downloading FIT data for activity 1: x",
+            "Error executing tool get_stats: x",
+            "Error retrieving heart-rate zones: x",
+            "Error: date must be YYYY-MM-DD, got 'x'",
+            "Error retrieving activity 14295551: x",
+            "\nError: Internal server error (ref 0a1b2c3d). Retrying once later may help.",
+            "Error " + "w" * 200 + ": x",
+            "Error retrieving activity 1:2: x",
+        )
         for text in forms + tuple(prefix + " x" for prefix in te.PLAIN_FAILURE_PREFIXES) + FIT_TEXTS:
             with self.subTest(ascii(text[:60])):
                 self.assertTrue(te.is_failure_text(text))
 
     def test_not_failures(self):
-        for text in ("No HRV data found between 2026-11-09 and 2026-11-10.", '{"error": "x"}', "[]", "Errors: none",
-                     "", "   ", None, 42, b"Error: x", "Error", "Error:x", "Error " + "w" * 201 + ": x",
-                     "Error x\ny: z", "No data: Garmin has nothing for this request.", "Warning: x",
-                     "error: lower case", "No FIT data returned for activity 1"):
+        for text in (
+            "No HRV data found between 2026-11-09 and 2026-11-10.",
+            '{"error": "x"}',
+            "[]",
+            "Errors: none",
+            "",
+            "   ",
+            None,
+            42,
+            b"Error: x",
+            "Error",
+            "Error:x",
+            "Error " + "w" * 201 + ": x",
+            "Error x\ny: z",
+            "No data: Garmin has nothing for this request.",
+            "Warning: x",
+            "error: lower case",
+            "No FIT data returned for activity 1",
+        ):
             with self.subTest(repr(text)):
                 self.assertFalse(te.is_failure_text(text))
 
 
 # Samples: (text, group, detail).
 SAMPLES = (
-    ("Error retrieving activities: Garmin login failed. Run 'garmin-mcp-auth' to authenticate, then restart the "
-     "server.", te.LOGIN, None),
+    (
+        "Error retrieving activities: Garmin login failed. Run 'garmin-mcp-auth' to authenticate, then restart the "
+        "server.",
+        te.LOGIN,
+        None,
+    ),
     ("Garmin login did not finish within 90s. Run 'garmin-mcp-auth' ...", te.LOGIN, None),
-    ("Error retrieving stats: Garmin Connect request failed: Connection error: Not authenticated. " + HINT + ".",
-     te.LOGIN, None),
-    ("Error retrieving stats: Garmin rate limit hit: Rate limit exceeded ... Wait a few minutes before retrying.",
-     te.RATE_LIMITED, None),
-    ("Error retrieving activity 14295551: Garmin Connect request failed: HTTP error: API Error 404 - Not Found. "
-     + HINT + ".", te.NO_DATA, None),
-    ("Error retrieving stats: Garmin Connect request failed: HTTP error: API Error 503 - <html><body>x</body></html>",
-     te.UNAVAILABLE, None),
-    ("Error retrieving stats: Garmin Connect request failed: HTTP error: API Error 403 - Forbidden", te.UNAVAILABLE,
-     None),
+    (
+        "Error retrieving stats: Garmin Connect request failed: Connection error: Not authenticated. " + HINT + ".",
+        te.LOGIN,
+        None,
+    ),
+    (
+        "Error retrieving stats: Garmin rate limit hit: Rate limit exceeded ... Wait a few minutes before retrying.",
+        te.RATE_LIMITED,
+        None,
+    ),
+    (
+        "Error retrieving activity 14295551: Garmin Connect request failed: HTTP error: API Error 404 - Not Found. "
+        + HINT
+        + ".",
+        te.NO_DATA,
+        None,
+    ),
+    (
+        "Error retrieving stats: Garmin Connect request failed: HTTP error: API Error 503 - <html><body>x</body></html>",
+        te.UNAVAILABLE,
+        None,
+    ),
+    (
+        "Error retrieving stats: Garmin Connect request failed: HTTP error: API Error 403 - Forbidden",
+        te.UNAVAILABLE,
+        None,
+    ),
     ("Error retrieving X: " + STALL, te.UNAVAILABLE, None),
-    ("Error retrieving stats: Garmin Connect request failed: Connection error: HTTPSConnectionPool("
-     "host='example.invalid', port=443): Max retries exceeded with url: /x", te.UNAVAILABLE, None),
+    (
+        "Error retrieving stats: Garmin Connect request failed: Connection error: HTTPSConnectionPool("
+        "host='example.invalid', port=443): Max retries exceeded with url: /x",
+        te.UNAVAILABLE,
+        None,
+    ),
     ("Invalid date format: Invalid isoformat string: '2026-13-01'. Use YYYY-MM-DD.", te.BAD_INPUT, te.DATE_DETAIL),
     ("Error: date must be YYYY-MM-DD, got '2026-02-30'", te.BAD_INPUT, te.DATE_DETAIL),
-    ("Date range too large (400 days). Maximum is 90 days.", te.BAD_INPUT,
-     "the date range is too long: at most 90 days"),
+    (
+        "Date range too large (400 days). Maximum is 90 days.",
+        te.BAD_INPUT,
+        "the date range is too long: at most 90 days",
+    ),
     ("Error retrieving activities: limit cannot exceed 1000", te.BAD_INPUT, "limit is too large: at most 1000"),
     ("Error: text_format must be '' or 'markdown'.", te.BAD_INPUT, te.TEXT_FORMAT_DETAIL),
     ("Error: course 7 not found or missing geoPoints.", te.NO_DATA, None),
-    ("Error: REPORT_TZ is not set: set it to your IANA time zone name (for example Europe/London) and restart the "
-     "server", te.INTERNAL, None),
+    (
+        "Error: REPORT_TZ is not set: set it to your IANA time zone name (for example Europe/London) and restart the "
+        "server",
+        te.INTERNAL,
+        None,
+    ),
     ("Unexpected response format from API", te.INTERNAL, None),
     ("fitparse library is not installed. Install it with: pip install fitparse", te.INTERNAL, None),
     ("ToolError: Unknown tool: no_such_tool", te.BAD_INPUT, te.DETAIL_UNKNOWN_TOOL),
     # Upstream's _GarminProxy since #456: a prefix and a hint per status, the library's text in between.
-    ("Error retrieving stats: Garmin rejected the request (HTTP 403): API Error 403 - Forbidden. "
-     "Check the request arguments and account permissions.", te.UNAVAILABLE, None),
-    ("Error retrieving stats: Garmin rejected the request (HTTP 400): API Error 400 - Bad Request. "
-     "Check the request arguments and account permissions.", te.BAD_INPUT, te.GARMIN_400_DETAIL),
-    ("Error retrieving activity 14295551: Garmin rejected the request (HTTP 404): API Error 404 - Not Found. "
-     "Check the request arguments and account permissions.", te.NO_DATA, None),
-    ("Error retrieving stats: Garmin Connect server error: API Error 502 - Bad Gateway. "
-     "Garmin returned a server error; try again later.", te.UNAVAILABLE, None),
-    ("Error retrieving stats: Garmin authentication failed: API Error 401 - Unauthorized. "
-     "Re-run 'garmin-mcp-auth' to refresh your tokens and restart the server.", te.LOGIN, None),
-    ("Error retrieving stats: Garmin rate limit hit: API Error 429 - Too Many Requests. "
-     "Wait a few minutes before retrying.", te.RATE_LIMITED, None),
+    (
+        "Error retrieving stats: Garmin rejected the request (HTTP 403): API Error 403 - Forbidden. "
+        "Check the request arguments and account permissions.",
+        te.UNAVAILABLE,
+        None,
+    ),
+    (
+        "Error retrieving stats: Garmin rejected the request (HTTP 400): API Error 400 - Bad Request. "
+        "Check the request arguments and account permissions.",
+        te.BAD_INPUT,
+        te.GARMIN_400_DETAIL,
+    ),
+    (
+        "Error retrieving activity 14295551: Garmin rejected the request (HTTP 404): API Error 404 - Not Found. "
+        "Check the request arguments and account permissions.",
+        te.NO_DATA,
+        None,
+    ),
+    (
+        "Error retrieving stats: Garmin Connect server error: API Error 502 - Bad Gateway. "
+        "Garmin returned a server error; try again later.",
+        te.UNAVAILABLE,
+        None,
+    ),
+    (
+        "Error retrieving stats: Garmin authentication failed: API Error 401 - Unauthorized. "
+        "Re-run 'garmin-mcp-auth' to refresh your tokens and restart the server.",
+        te.LOGIN,
+        None,
+    ),
+    (
+        "Error retrieving stats: Garmin rate limit hit: API Error 429 - Too Many Requests. "
+        "Wait a few minutes before retrying.",
+        te.RATE_LIMITED,
+        None,
+    ),
     # The same prefixes with no library status after them: upstream's own status, then its words.
-    ("Error retrieving stats: Garmin rejected the request (HTTP 400): Bad Request. "
-     "Check the request arguments and account permissions.", te.BAD_INPUT, te.GARMIN_400_DETAIL),
+    (
+        "Error retrieving stats: Garmin rejected the request (HTTP 400): Bad Request. "
+        "Check the request arguments and account permissions.",
+        te.BAD_INPUT,
+        te.GARMIN_400_DETAIL,
+    ),
     ("Error retrieving stats: Garmin rejected the request (HTTP 404): Not Found", te.NO_DATA, None),
     ("Error retrieving stats: Garmin rejected the request (HTTP 403): Forbidden", te.UNAVAILABLE, None),
-    ("Error retrieving stats: Garmin Connect server error: <html>x</html>. "
-     "Garmin returned a server error; try again later.", te.UNAVAILABLE, None),
+    (
+        "Error retrieving stats: Garmin Connect server error: <html>x</html>. "
+        "Garmin returned a server error; try again later.",
+        te.UNAVAILABLE,
+        None,
+    ),
     ("MFA required; run 'garmin-mcp-auth' before starting the server.", te.LOGIN, None),
 )
 
@@ -299,10 +438,16 @@ ROWS = (
     ("API Error 400 - Bad Request", te.BAD_INPUT, te.GARMIN_400_DETAIL),
     ("API client error (400): x", te.BAD_INPUT, te.GARMIN_400_DETAIL),
     ("Error executing tool x: Unknown tool: y", te.BAD_INPUT, te.DETAIL_UNKNOWN_TOOL),
-    ("Error retrieving sleep: Date range too large (1 day). Maximum is 7 days.", te.BAD_INPUT,
-     "the date range is too long: at most 7 days"),
-    ("Error retrieving activities: startdate cannot be more than one year before enddate", te.BAD_INPUT,
-     te.RANGE_DETAIL),
+    (
+        "Error retrieving sleep: Date range too large (1 day). Maximum is 7 days.",
+        te.BAD_INPUT,
+        "the date range is too long: at most 7 days",
+    ),
+    (
+        "Error retrieving activities: startdate cannot be more than one year before enddate",
+        te.BAD_INPUT,
+        te.RANGE_DETAIL,
+    ),
     ("Error retrieving training: end_date must be on or after start_date", te.BAD_INPUT, te.ORDER_DETAIL),
     ("Error retrieving activities: Start date cannot be after end date", te.BAD_INPUT, te.ORDER_DETAIL),
     ("Error retrieving training: Provide both start_date and end_date", te.BAD_INPUT, te.BOTH_DATES_DETAIL),
@@ -353,31 +498,57 @@ ROWS = (
 # Real answers the R1b probes recorded (critic A, classify-out.txt): (text, group).
 REAL = (
     ("Error fetching course details: API Error 401 - Unauthorized", te.LOGIN),
-    ("Error downloading FIT data for activity 1: Garmin Connect request failed: Download error: API Error 401 - "
-     "Unauthorized. " + HINT + ".", te.LOGIN),
-    ("Error retrieving activities: Garmin Connect request failed: HTTP error: API Error 429 - <html><body><h1>429 Too "
-     "Many Requests</h1></body></html>. " + HINT + ".", te.RATE_LIMITED),
+    (
+        "Error downloading FIT data for activity 1: Garmin Connect request failed: Download error: API Error 401 - "
+        "Unauthorized. " + HINT + ".",
+        te.LOGIN,
+    ),
+    (
+        "Error retrieving activities: Garmin Connect request failed: HTTP error: API Error 429 - <html><body><h1>429 Too "
+        "Many Requests</h1></body></html>. " + HINT + ".",
+        te.RATE_LIMITED,
+    ),
     ("Error building course profile: API Error 404 - ", te.NO_DATA),
-    ("Error retrieving stats: Garmin Connect request failed: HTTP error: API Error 500 - <html><head><title>Error"
-     "</title></head><body>Internal error for /usersummary-service/usersummary/daily/MyName</body></html>. " + HINT,
-     te.UNAVAILABLE),
-    ("Error retrieving stats: Garmin Connect request failed: HTTP error: API Error 503 - {'error': 'Service "
-     "Unavailable', 'path': '/usersummary-service/usersummary/daily/MyName', 'traceId': '0123456789abcdef'}. " + HINT,
-     te.UNAVAILABLE),
-    ("Error fetching course details: HTTPSConnectionPool(host='connectapi.garmin.com', port=443): Max retries "
-     "exceeded with url: /course-service/course/1 (Caused by NameResolutionError(\"<urllib3.connection."
-     "HTTPSConnection object>: Failed to resolve\"))", te.UNAVAILABLE),
+    (
+        "Error retrieving stats: Garmin Connect request failed: HTTP error: API Error 500 - <html><head><title>Error"
+        "</title></head><body>Internal error for /usersummary-service/usersummary/daily/MyName</body></html>. " + HINT,
+        te.UNAVAILABLE,
+    ),
+    (
+        "Error retrieving stats: Garmin Connect request failed: HTTP error: API Error 503 - {'error': 'Service "
+        "Unavailable', 'path': '/usersummary-service/usersummary/daily/MyName', 'traceId': '0123456789abcdef'}. "
+        + HINT,
+        te.UNAVAILABLE,
+    ),
+    (
+        "Error fetching course details: HTTPSConnectionPool(host='connectapi.garmin.com', port=443): Max retries "
+        'exceeded with url: /course-service/course/1 (Caused by NameResolutionError("<urllib3.connection.'
+        'HTTPSConnection object>: Failed to resolve"))',
+        te.UNAVAILABLE,
+    ),
     ("Error retrieving workout: 'list' object has no attribute 'get'", te.INTERNAL),
     ("Error retrieving sleep summary: " + STALL, te.UNAVAILABLE),
     ("Error: course 1 not found or missing geoPoints.", te.NO_DATA),
-    ("Error retrieving weekly stress data: Garmin login failed. Run 'garmin-mcp-auth' to authenticate, then restart "
-     "the server.", te.LOGIN),
+    (
+        "Error retrieving weekly stress data: Garmin login failed. Run 'garmin-mcp-auth' to authenticate, then restart "
+        "the server.",
+        te.LOGIN,
+    ),
     ("Error retrieving heart-rate zones: Garmin returned an unexpected heart-rate-zone response", te.INTERNAL),
     ("Error executing tool exits: SystemExit: 3", te.INTERNAL),
 )
 
-KEYWORDS = ("garmin login", "rate limit", "API Error 404", "timeout", "unauthorized", "(503)", "x' rate limit \"",
-            "no data: x", "Unknown tool: y")
+KEYWORDS = (
+    "garmin login",
+    "rate limit",
+    "API Error 404",
+    "timeout",
+    "unauthorized",
+    "(503)",
+    "x' rate limit \"",
+    "no data: x",
+    "Unknown tool: y",
+)
 
 
 class ClassifyText(unittest.TestCase):
@@ -424,9 +595,20 @@ class ClassifyText(unittest.TestCase):
         for text in ("{}", " {} ", '{"sleep_seconds": null}', '{\n  "sleep_seconds": null,\n  "sleep_score": null\n}'):
             with self.subTest(text):
                 self.assertTrue(te.is_empty_sleep_summary(text))
-        for text in ('{"sleep_seconds": 0}', '{"sleep_seconds": null, "nap_seconds": 600}', "[]", "null", "", "{",
-                     "No sleep summary found for 2026-11-18", None, 7, b"{}", "[" * 100000,
-                     '{"a": null}' + " " * 4000):
+        for text in (
+            '{"sleep_seconds": 0}',
+            '{"sleep_seconds": null, "nap_seconds": 600}',
+            "[]",
+            "null",
+            "",
+            "{",
+            "No sleep summary found for 2026-11-18",
+            None,
+            7,
+            b"{}",
+            "[" * 100000,
+            '{"a": null}' + " " * 4000,
+        ):
             with self.subTest(repr(text)[:40]):
                 self.assertFalse(te.is_empty_sleep_summary(text))
         self.assertTrue(te.NO_SLEEP_TEXT.startswith("No data: "))
@@ -455,14 +637,18 @@ class ClassifyText(unittest.TestCase):
                     self.assertEqual(te.classify_text(prefix + "1" * digits + tail), (te.BAD_INPUT, te.NUMBER_DETAIL))
         self.assertEqual(te.classify_text(prefix + "1" * 99 + ": API Error 404 - x"), (te.NO_DATA, None))
         self.assertEqual(te.classify_text("Error: " + "1" * 200 + " API Error 404 - x"), (te.NO_DATA, None))  # FIT only
-        self.assertEqual(te.classify_text("Error downloading FIT data for activity 7: API Error 404 - x"),
-                         (te.NO_DATA, None))
+        self.assertEqual(
+            te.classify_text("Error downloading FIT data for activity 7: API Error 404 - x"), (te.NO_DATA, None)
+        )
 
     def test_m7_samples(self):
-        self.assertEqual(te.classify_text("Error: date must be YYYY-MM-DD, got 'rate limit'"),
-                         (te.BAD_INPUT, te.DATE_DETAIL))
-        self.assertEqual(te.classify_text("Invalid date format: Invalid isoformat string: 'garmin login'. Use "
-                                          "YYYY-MM-DD."), (te.BAD_INPUT, te.DATE_DETAIL))
+        self.assertEqual(
+            te.classify_text("Error: date must be YYYY-MM-DD, got 'rate limit'"), (te.BAD_INPUT, te.DATE_DETAIL)
+        )
+        self.assertEqual(
+            te.classify_text("Invalid date format: Invalid isoformat string: 'garmin login'. Use YYYY-MM-DD."),
+            (te.BAD_INPUT, te.DATE_DETAIL),
+        )
 
     def test_hint_and_reading_window(self):
         self.assertEqual(te.classify_text("Garmin Connect request failed: odd. " + HINT.upper()), (te.INTERNAL, None))
@@ -497,8 +683,10 @@ class ClassifyException(unittest.TestCase):
         self.assertIs(root, exc)
         self.assertEqual(text, "ValidationError: activity_id must be a whole number")  # field names only
         wrapped = raised(lambda: raise_it(ToolError("Error executing tool get_activity: 1 validation error"), exc))
-        self.assertEqual(self.assertGroup(wrapped, te.BAD_INPUT, "activity_id must be a whole number")[3],
-                         "ValidationError: activity_id must be a whole number")
+        self.assertEqual(
+            self.assertGroup(wrapped, te.BAD_INPUT, "activity_id must be a whole number")[3],
+            "ValidationError: activity_id must be a whole number",
+        )
         self.assertGroup(OldValidationError([INT_ERROR]), te.BAD_INPUT, "activity_id must be a whole number")
 
     def test_validation_values_never_reach_the_chain_text(self):
@@ -507,8 +695,10 @@ class ClassifyException(unittest.TestCase):
 
         class LoudValidationError(ValidationError):
             def __str__(self):
-                return ("1 validation error for get_activitiesArguments\nlimit\n  Input should be a valid integer "
-                        f"[type=int_parsing, input_value={value!r}, input_type=str]")
+                return (
+                    "1 validation error for get_activitiesArguments\nlimit\n  Input should be a valid integer "
+                    f"[type=int_parsing, input_value={value!r}, input_type=str]"
+                )
 
         LoudValidationError.__name__ = "ValidationError"
         loud = LoudValidationError([{"type": "int_parsing", "loc": ("limit",), "input": value}])
@@ -516,9 +706,10 @@ class ClassifyException(unittest.TestCase):
         for exc in (loud, sdk):
             with self.subTest(type(exc).__name__):
                 group, detail, _, text = te.classify_exception(exc)
-                self.assertEqual((group, detail, text),
-                                 (te.BAD_INPUT, "limit must be a whole number",
-                                  "ValidationError: limit must be a whole number"))
+                self.assertEqual(
+                    (group, detail, text),
+                    (te.BAD_INPUT, "limit must be a whole number", "ValidationError: limit must be a whole number"),
+                )
                 self.assertNotIn(value, te.redact(text))
 
     @unittest.skipUnless(importlib.util.find_spec("pydantic") is not None, "needs pydantic")
@@ -549,8 +740,12 @@ class ClassifyException(unittest.TestCase):
 
     def test_login_through_wrappers(self):
         login = RuntimeError(PENDING_LOGIN)
-        exc = raised(lambda: raise_it(ToolError("Error executing tool get_vo2max_trend: " + PENDING_LOGIN),
-                                      raised(lambda: raise_it(ToolError(PENDING_LOGIN), login))))
+        exc = raised(
+            lambda: raise_it(
+                ToolError("Error executing tool get_vo2max_trend: " + PENDING_LOGIN),
+                raised(lambda: raise_it(ToolError(PENDING_LOGIN), login)),
+            )
+        )
         group, detail, root, text = te.classify_exception(exc)
         self.assertEqual((group, detail), (te.LOGIN, None))
         self.assertIs(root, login)
@@ -561,8 +756,10 @@ class ClassifyException(unittest.TestCase):
         for name in ("x", "garmin login", "rate limit"):
             with self.subTest(name):
                 exc = ToolError(f"Unknown tool: {name}")
-                self.assertEqual(te.classify_exception(exc),
-                                 (te.BAD_INPUT, te.DETAIL_UNKNOWN_TOOL, exc, f"ToolError: Unknown tool: {name}"))
+                self.assertEqual(
+                    te.classify_exception(exc),
+                    (te.BAD_INPUT, te.DETAIL_UNKNOWN_TOOL, exc, f"ToolError: Unknown tool: {name}"),
+                )
         from_bug = raised(lambda: raise_it(ToolError("Unknown tool: x"), KeyError("k")))
         self.assertGroup(from_bug, te.INTERNAL)
 
@@ -613,13 +810,28 @@ class ClassifyException(unittest.TestCase):
     def test_garmin_and_network_failures_use_the_table(self):
         cases = (
             (garmin_error("GarminConnectConnectionError", "API Error 503 - Service Unavailable"), te.UNAVAILABLE),
-            (garmin_error("GarminConnectConnectionError", "Garmin Connect request failed: HTTP error: API Error 404 - "
-                                                         "Not Found. " + HINT + "."), te.NO_DATA),
+            (
+                garmin_error(
+                    "GarminConnectConnectionError",
+                    "Garmin Connect request failed: HTTP error: API Error 404 - Not Found. " + HINT + ".",
+                ),
+                te.NO_DATA,
+            ),
             (garmin_error("GarminConnectTooManyRequestsError", "Too many requests"), te.RATE_LIMITED),
-            (garmin_error("ReadTimeout", "HTTPSConnectionPool(host='example.invalid'): Read timed out.",
-                          "requests.exceptions"), te.UNAVAILABLE),
-            (garmin_error("RequestsError", "Failed to perform, curl: (6) Could not resolve host",
-                          "curl_cffi.requests.exceptions"), te.INTERNAL),
+            (
+                garmin_error(
+                    "ReadTimeout", "HTTPSConnectionPool(host='example.invalid'): Read timed out.", "requests.exceptions"
+                ),
+                te.UNAVAILABLE,
+            ),
+            (
+                garmin_error(
+                    "RequestsError",
+                    "Failed to perform, curl: (6) Could not resolve host",
+                    "curl_cffi.requests.exceptions",
+                ),
+                te.INTERNAL,
+            ),
             (TimeoutError(STALL), te.UNAVAILABLE),
             (type("TimeoutError", (Exception,), {})(), te.UNAVAILABLE),
             (ConnectionRefusedError("[Errno 61] Connection refused"), te.UNAVAILABLE),
@@ -632,9 +844,12 @@ class ClassifyException(unittest.TestCase):
                 self.assertGroup(through_wrappers(lambda: raise_it(exc)), group)
 
     def test_login_wins_whatever_the_type(self):
-        for exc in (RuntimeError(PENDING_LOGIN), RuntimeError(LOGIN_WAIT),
-                    RuntimeError("MFA required but non-interactive environment"),
-                    garmin_error("GarminConnectAuthenticationError", "Garmin authentication failed: 401")):
+        for exc in (
+            RuntimeError(PENDING_LOGIN),
+            RuntimeError(LOGIN_WAIT),
+            RuntimeError("MFA required but non-interactive environment"),
+            garmin_error("GarminConnectAuthenticationError", "Garmin authentication failed: 401"),
+        ):
             with self.subTest(repr(exc)):
                 self.assertGroup(exc, te.LOGIN)
                 self.assertGroup(through_wrappers(lambda: raise_it(exc)), te.LOGIN)
@@ -643,8 +858,11 @@ class ClassifyException(unittest.TestCase):
         cases = (
             (NoData("course has fewer than two points with elevation"), te.NO_DATA, None),
             (BadArgument("date must be YYYY-MM-DD, got 'garmin login'"), te.BAD_INPUT, te.DATE_DETAIL),
-            (BadArgument("text_format must be '' or 'markdown', got 'rate limit'"), te.BAD_INPUT,
-             te.TEXT_FORMAT_DETAIL),
+            (
+                BadArgument("text_format must be '' or 'markdown', got 'rate limit'"),
+                te.BAD_INPUT,
+                te.TEXT_FORMAT_DETAIL,
+            ),
             (BadArgument("end_date must be on or after start_date"), te.BAD_INPUT, te.ORDER_DETAIL),
             (SystemicFailure("Garmin rate limit"), te.RATE_LIMITED, None),
             (SystemicFailure("Garmin login missing or expired"), te.LOGIN, None),
@@ -659,9 +877,12 @@ class ClassifyException(unittest.TestCase):
     def test_chain_text_is_the_original(self):
         exc = through_wrappers(lambda: raise_it(BadArgument("date must be YYYY-MM-DD, got 'garmin login'")))
         text = te.classify_exception(exc)[3]
-        self.assertEqual(text, "ToolError: Error executing tool get_daily_status: date must be YYYY-MM-DD, got "
-                               "'garmin login' <- ToolError: date must be YYYY-MM-DD, got 'garmin login' <- "
-                               "BadArgument: date must be YYYY-MM-DD, got 'garmin login'")
+        self.assertEqual(
+            text,
+            "ToolError: Error executing tool get_daily_status: date must be YYYY-MM-DD, got "
+            "'garmin login' <- ToolError: date must be YYYY-MM-DD, got 'garmin login' <- "
+            "BadArgument: date must be YYYY-MM-DD, got 'garmin login'",
+        )
         sdk = raised(lambda: raise_it(UnexpectedToolError("Error executing tool get_stats"), RuntimeError("timed out")))
         self.assertGroup(sdk, te.INTERNAL)
 
@@ -673,8 +894,10 @@ class ClassifyException(unittest.TestCase):
         group, detail, root, text = te.classify_exception(Unprintable())
         self.assertEqual((group, detail), (te.INTERNAL, None))
         self.assertIn("<unprintable Unprintable>", text)
-        self.assertEqual(te.classify_exception("Error: rate limit"),
-                         (te.INTERNAL, None, "Error: rate limit", "str: Error: rate limit"))
+        self.assertEqual(
+            te.classify_exception("Error: rate limit"),
+            (te.INTERNAL, None, "Error: rate limit", "str: Error: rate limit"),
+        )
         self.assertEqual(te.classify_exception(None), (te.INTERNAL, None, None, "NoneType: None"))
         huge = garmin_error("GarminConnectConnectionError", "API Error 503 - " + "x" * 100000)
         self.assertLessEqual(len(te.classify_exception(huge)[3]), 2100)
@@ -691,13 +914,41 @@ class StatusFirst(unittest.TestCase):
     """The HTTP status picks the group; the words of Garmin's answer only when there is no status (1.2.2: a 500
     whose body said "Unauthorized" was a login failure, and a 400 that said "rate limit" paused the worker)."""
 
-    MAPPING = ((400, te.BAD_INPUT), (401, te.LOGIN), (403, te.UNAVAILABLE), (404, te.NO_DATA), (427, te.RATE_LIMITED),
-               (429, te.RATE_LIMITED), (500, te.UNAVAILABLE), (502, te.UNAVAILABLE), (503, te.UNAVAILABLE),
-               (599, te.UNAVAILABLE), (405, te.INTERNAL), (409, te.INTERNAL), (422, te.INTERNAL), (451, te.INTERNAL))
+    MAPPING = (
+        (400, te.BAD_INPUT),
+        (401, te.LOGIN),
+        (403, te.UNAVAILABLE),
+        (404, te.NO_DATA),
+        (427, te.RATE_LIMITED),
+        (429, te.RATE_LIMITED),
+        (500, te.UNAVAILABLE),
+        (502, te.UNAVAILABLE),
+        (503, te.UNAVAILABLE),
+        (599, te.UNAVAILABLE),
+        (405, te.INTERNAL),
+        (409, te.INTERNAL),
+        (422, te.INTERNAL),
+        (451, te.INTERNAL),
+    )
     # What Garmin can put into the message of its answer, which the library appends to its own text.
-    BODIES = ("Unauthorized", "User is not authenticated", "authentication failed", "rate limit exceeded",
-              "Too Many Requests", "see (401)", "see (429)", "API Error 429", "client error (401)", "(HTTP 404)",
-              "no data from garmin", "Invalid input: x", "connection error", "timed out", "refresh token", "")
+    BODIES = (
+        "Unauthorized",
+        "User is not authenticated",
+        "authentication failed",
+        "rate limit exceeded",
+        "Too Many Requests",
+        "see (401)",
+        "see (429)",
+        "API Error 429",
+        "client error (401)",
+        "(HTTP 404)",
+        "no data from garmin",
+        "Invalid input: x",
+        "connection error",
+        "timed out",
+        "refresh token",
+        "",
+    )
 
     def raw(self, status, body, response=True):
         exc = garmin_error("GarminConnectConnectionError", f"API Error {status}" + (f" - {body}" if body else ""))
@@ -708,9 +959,11 @@ class StatusFirst(unittest.TestCase):
     def test_the_status_decides_whatever_the_answer_says(self):
         for status, group in self.MAPPING:
             for body in self.BODIES:
-                for response in (True, False):   # the status on the exception, or only in the library's text
+                for response in (True, False):  # the status on the exception, or only in the library's text
                     raw = self.raw(status, body, response)
-                    wrapped = garmin_error("GarminConnectConnectionError", f"Garmin connectapi client error ({status}): {raw}")
+                    wrapped = garmin_error(
+                        "GarminConnectConnectionError", f"Garmin connectapi client error ({status}): {raw}"
+                    )
                     wrapped.__cause__ = raw
                     tool = ToolError(str(wrapped))
                     tool.__cause__ = wrapped
@@ -724,15 +977,21 @@ class StatusFirst(unittest.TestCase):
 
     def test_a_400_keeps_its_detail_and_the_profile_texts_their_status(self):
         self.assertEqual(te.classify_exception(self.raw(400, "rate limit"))[:2], (te.BAD_INPUT, te.GARMIN_400_DETAIL))
-        self.assertEqual(te.classify_text("Error: Failed to retrieve social profile: rate limited (HTTP 429)")[0],
-                         te.RATE_LIMITED)
+        self.assertEqual(
+            te.classify_text("Error: Failed to retrieve social profile: rate limited (HTTP 429)")[0], te.RATE_LIMITED
+        )
         self.assertEqual(te.classify_text("Error: Failed to retrieve user settings: HTTP 503")[0], te.UNAVAILABLE)
-        self.assertEqual(te.classify_text("Error: Failed to retrieve user settings: token rejected (HTTP 401)")[0],
-                         te.LOGIN)
+        self.assertEqual(
+            te.classify_text("Error: Failed to retrieve user settings: token rejected (HTTP 401)")[0], te.LOGIN
+        )
 
     def test_without_a_status_the_words_still_decide(self):
-        for message, group in (("Authentication failed: token expired", te.LOGIN), ("Too many requests", te.RATE_LIMITED),
-                               ("Connection error: Read timed out", te.UNAVAILABLE), ("something else", te.INTERNAL)):
+        for message, group in (
+            ("Authentication failed: token expired", te.LOGIN),
+            ("Too many requests", te.RATE_LIMITED),
+            ("Connection error: Read timed out", te.UNAVAILABLE),
+            ("something else", te.INTERNAL),
+        ):
             with self.subTest(message=message):
                 self.assertEqual(te.classify_exception(garmin_error("GarminConnectConnectionError", message))[0], group)
         # A status that is no failure, or no HTTP status, is not read as one.
@@ -752,22 +1011,31 @@ class StatusFirst(unittest.TestCase):
     def test_network_failures_of_the_raw_client_are_unavailable(self):
         # As requests and urllib3 raise them, with no "Connection error:" of the library's wrapper in front.
         for name, message, module in (
-                ("ChunkedEncodingError", "Connection broken: IncompleteRead(0 bytes read, 512 more expected)",
-                 "requests.exceptions"),
-                ("ChunkedEncodingError", "", "requests.exceptions"),
-                ("SSLError", "", "requests.exceptions"),
-                ("SSLError", "HTTPSConnectionPool(host='x'): [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed",
-                 "requests.exceptions"),
-                ("IncompleteRead", "IncompleteRead(10 bytes read, 20 more expected)", "urllib3.exceptions"),
-                ("ProtocolError", "Connection broken", "urllib3.exceptions"),
-                ("ContentDecodingError", "", "requests.exceptions"),
-                ("JSONDecodeError", "Expecting value: line 1 column 1 (char 0)", "requests.exceptions")):
+            (
+                "ChunkedEncodingError",
+                "Connection broken: IncompleteRead(0 bytes read, 512 more expected)",
+                "requests.exceptions",
+            ),
+            ("ChunkedEncodingError", "", "requests.exceptions"),
+            ("SSLError", "", "requests.exceptions"),
+            (
+                "SSLError",
+                "HTTPSConnectionPool(host='x'): [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed",
+                "requests.exceptions",
+            ),
+            ("IncompleteRead", "IncompleteRead(10 bytes read, 20 more expected)", "urllib3.exceptions"),
+            ("ProtocolError", "Connection broken", "urllib3.exceptions"),
+            ("ContentDecodingError", "", "requests.exceptions"),
+            ("JSONDecodeError", "Expecting value: line 1 column 1 (char 0)", "requests.exceptions"),
+        ):
             with self.subTest(name=name, message=message):
                 self.assertEqual(te.classify_exception(garmin_error(name, message, module))[0], te.UNAVAILABLE)
-        self.assertEqual(te.classify_text("Error retrieving stats: Expecting value: line 1 column 1 (char 0)")[0],
-                         te.UNAVAILABLE)
+        self.assertEqual(
+            te.classify_text("Error retrieving stats: Expecting value: line 1 column 1 (char 0)")[0], te.UNAVAILABLE
+        )
         # json's own JSONDecodeError (this server parsing its own data) is a bug, whatever it is called.
         import json
+
         try:
             json.loads("not json")
         except ValueError as exc:
@@ -778,17 +1046,26 @@ class ValidationDetail(unittest.TestCase):
     """validation_detail() names the fields, never the values."""
 
     def test_problem_words(self):
-        words = {"missing": "is required", "int_parsing": "must be a whole number",
-                 "int_type": "must be a whole number", "int_from_float": "must be a whole number",
-                 "float_parsing": "must be a number", "float_type": "must be a number",
-                 "bool_parsing": "must be true or false", "bool_type": "must be true or false",
-                 "string_type": "must be text", "date_parsing": "must be a date written YYYY-MM-DD",
-                 "date_from_datetime_parsing": "must be a date written YYYY-MM-DD",
-                 "literal_error": "has an invalid value", None: "has an invalid value"}
+        words = {
+            "missing": "is required",
+            "int_parsing": "must be a whole number",
+            "int_type": "must be a whole number",
+            "int_from_float": "must be a whole number",
+            "float_parsing": "must be a number",
+            "float_type": "must be a number",
+            "bool_parsing": "must be true or false",
+            "bool_type": "must be true or false",
+            "string_type": "must be text",
+            "date_parsing": "must be a date written YYYY-MM-DD",
+            "date_from_datetime_parsing": "must be a date written YYYY-MM-DD",
+            "literal_error": "has an invalid value",
+            None: "has an invalid value",
+        }
         for kind, problem in words.items():
             with self.subTest(kind):
-                self.assertEqual(te.validation_detail([{"type": kind, "loc": ("start_date",)}]),
-                                 f"start_date {problem}")
+                self.assertEqual(
+                    te.validation_detail([{"type": kind, "loc": ("start_date",)}]), f"start_date {problem}"
+                )
 
     def test_fields(self):
         cases = (
@@ -805,8 +1082,10 @@ class ValidationDetail(unittest.TestCase):
                 self.assertEqual(te.validation_detail([{"type": "missing", "loc": loc}]), f"{field} is required")
 
     def test_at_most_three_and_never_the_input(self):
-        errors = [{"type": "missing", "loc": (f"arg{i}",), "input": "garmin login", "ctx": {"x": "rate limit"}}
-                  for i in range(5)]
+        errors = [
+            {"type": "missing", "loc": (f"arg{i}",), "input": "garmin login", "ctx": {"x": "rate limit"}}
+            for i in range(5)
+        ]
         self.assertEqual(te.validation_detail(errors), "arg0 is required; arg1 is required; arg2 is required")
         self.assertEqual(te.validation_detail(iter(errors)), "arg0 is required; arg1 is required; arg2 is required")
         self.assertEqual(te.validation_detail([INT_ERROR]), "activity_id must be a whole number")
@@ -853,23 +1132,38 @@ class ClientText(unittest.TestCase):
                     self.assertTrue(text.isprintable())
                     self.assertLessEqual(len(text), 300)
         self.assertEqual(len(te.client_text(te.BAD_INPUT, detail="x" * 1000)), 266)
-        self.assertEqual(te.client_text(te.BAD_INPUT, detail="caf\u00e9 \u202e x"),
-                         "Error: Invalid input: caf x. Fix the arguments and call the tool again.")
+        self.assertEqual(
+            te.client_text(te.BAD_INPUT, detail="caf\u00e9 \u202e x"),
+            "Error: Invalid input: caf x. Fix the arguments and call the tool again.",
+        )
 
     def test_dates_and_today(self):
         with_today = te.client_text(te.BAD_INPUT, detail=te.DATE_DETAIL, today="2026-11-16")
-        self.assertEqual(with_today, "Error: Invalid input: dates must be real calendar dates written YYYY-MM-DD, for "
-                                     "example 2026-11-16 (today). Fix the arguments and call the tool again.")
-        plain = "Error: Invalid input: dates must be real calendar dates written YYYY-MM-DD. Fix the arguments and " \
-                "call the tool again."
+        self.assertEqual(
+            with_today,
+            "Error: Invalid input: dates must be real calendar dates written YYYY-MM-DD, for "
+            "example 2026-11-16 (today). Fix the arguments and call the tool again.",
+        )
+        plain = (
+            "Error: Invalid input: dates must be real calendar dates written YYYY-MM-DD. Fix the arguments and "
+            "call the tool again."
+        )
         self.assertEqual(te.client_text(te.BAD_INPUT, detail=te.DATE_DETAIL), plain)
-        for bad in ("2026-1-16", "16/11/2026", "\u0662\u0660\u0662\u0666-\u0661\u0661-\u0661\u0666", "2026-11-16\n",
-                    " 2026-11-16", 20261116, None):
+        for bad in (
+            "2026-1-16",
+            "16/11/2026",
+            "\u0662\u0660\u0662\u0666-\u0661\u0661-\u0661\u0666",
+            "2026-11-16\n",
+            " 2026-11-16",
+            20261116,
+            None,
+        ):
             with self.subTest(ascii(bad)):
                 self.assertEqual(te.client_text(te.BAD_INPUT, detail=te.DATE_DETAIL, today=bad), plain)
-        self.assertEqual(te.client_text(te.BAD_INPUT, detail=te.ORDER_DETAIL, today="2026-11-16"),
-                         "Error: Invalid input: end_date must be on or after start_date. Fix the arguments and call "
-                         "the tool again.")
+        self.assertEqual(
+            te.client_text(te.BAD_INPUT, detail=te.ORDER_DETAIL, today="2026-11-16"),
+            "Error: Invalid input: end_date must be on or after start_date. Fix the arguments and call the tool again.",
+        )
 
     def test_programming_errors_raise(self):
         for ref in (None, "ABCDEF12", "0a1b2c3", "0a1b2c3d4", "0a1b2c3d\n", 12345678, "zzzzzzzz"):
@@ -899,9 +1193,13 @@ class RoundTrip(unittest.TestCase):
                 self.assertEqual(te.is_failure_text(te.client_text(group, ref=REF)), te.IS_ERROR[group])
 
     def test_bad_input_details_round_trip(self):
-        three = te.validation_detail([{"type": "int_parsing", "loc": ("unauthorized",)},
-                                      {"type": "missing", "loc": ("toomanyrequests",)},
-                                      {"type": "missing", "loc": ("x" * 64,)}])
+        three = te.validation_detail(
+            [
+                {"type": "int_parsing", "loc": ("unauthorized",)},
+                {"type": "missing", "loc": ("toomanyrequests",)},
+                {"type": "missing", "loc": ("x" * 64,)},
+            ]
+        )
         for detail in ALL_DETAILS + (three, "x" * 1000, "rate limit (429) api error 404"):
             for today in (None, "2026-11-16"):
                 text = te.client_text(te.BAD_INPUT, detail=detail, today=today)
@@ -916,13 +1214,25 @@ class NoInternals(unittest.TestCase):
 
     def test_no_internals(self):
         token = "TEST-ONLY-" + secrets.token_urlsafe(32)
-        internals = ("https://connectapi.garmin.com/x", "/usersummary-service/usersummary/daily/MyName", token,
-                     "someone@mail.example", "<html>", "GARMIN_MCP_CALL_TIMEOUT")
-        original = ("Garmin Connect request failed: HTTP error: API Error 500 - <html><body>Internal error for "
-                    f"/usersummary-service/usersummary/daily/MyName?token={token}</body></html> "
-                    "https://connectapi.garmin.com/x someone@mail.example GARMIN_MCP_CALL_TIMEOUT=90")
-        excs = (garmin_error("GarminConnectConnectionError", original), RuntimeError(original),
-                BadArgument(original), ToolError("Unknown tool: " + original))
+        internals = (
+            "https://connectapi.garmin.com/x",
+            "/usersummary-service/usersummary/daily/MyName",
+            token,
+            "someone@mail.example",
+            "<html>",
+            "GARMIN_MCP_CALL_TIMEOUT",
+        )
+        original = (
+            "Garmin Connect request failed: HTTP error: API Error 500 - <html><body>Internal error for "
+            f"/usersummary-service/usersummary/daily/MyName?token={token}</body></html> "
+            "https://connectapi.garmin.com/x someone@mail.example GARMIN_MCP_CALL_TIMEOUT=90"
+        )
+        excs = (
+            garmin_error("GarminConnectConnectionError", original),
+            RuntimeError(original),
+            BadArgument(original),
+            ToolError("Unknown tool: " + original),
+        )
         for exc in excs:
             group, detail, _, _ = te.classify_exception(exc)
             text_group, text_detail = te.classify_text("Error retrieving stats: " + original)
@@ -940,13 +1250,27 @@ class NoInternals(unittest.TestCase):
 
 class SourcePhrase(unittest.TestCase):
     def test_phrases(self):
-        self.assertEqual([te.source_phrase(g) for g in te.GROUPS],
-                         ["Garmin login missing or expired", "Garmin rate limit", "invalid input",
-                          "no data from Garmin", "Garmin Connect did not answer", "internal error"])
+        self.assertEqual(
+            [te.source_phrase(g) for g in te.GROUPS],
+            [
+                "Garmin login missing or expired",
+                "Garmin rate limit",
+                "invalid input",
+                "no data from Garmin",
+                "Garmin Connect did not answer",
+                "internal error",
+            ],
+        )
         self.assertEqual(te.source_phrase(te.INTERNAL, REF), "internal error (ref 0a1b2c3d)")
         self.assertEqual(te.source_phrase(te.LOGIN, REF), "Garmin login missing or expired")
-        for group, ref in ((te.INTERNAL, "ABC"), (te.INTERNAL, 5), ("nope", REF), (None, None), ([], REF),
-                           (object(), None)):
+        for group, ref in (
+            (te.INTERNAL, "ABC"),
+            (te.INTERNAL, 5),
+            ("nope", REF),
+            (None, None),
+            ([], REF),
+            (object(), None),
+        ):
             with self.subTest((repr(group), ref)):
                 self.assertEqual(te.source_phrase(group, ref), "internal error")
 
@@ -1016,17 +1340,31 @@ class Redact(unittest.TestCase):
     def test_linear_time(self):
         """The old address pattern took 32 s for 100,000 word characters (quadratic);
         each of these takes milliseconds. A large limit turns the input cut off, so the patterns alone are timed."""
-        runs = ("Error retrieving stats: " + "a" * 200_000, "x " + "a." * 100_000, "x " + "a+" * 100_000,
-                "a@" * 100_000, "token=" * 30_000, "bearer " * 30_000, ("a" * 38 + " ") * 5_000,
-                "/a" * 100_000, "/a-" * 60_000, "/a-b" * 50_000 + "?", "/x-service" * 30_000)
+        runs = (
+            "Error retrieving stats: " + "a" * 200_000,
+            "x " + "a." * 100_000,
+            "x " + "a+" * 100_000,
+            "a@" * 100_000,
+            "token=" * 30_000,
+            "bearer " * 30_000,
+            ("a" * 38 + " ") * 5_000,
+            "/a" * 100_000,
+            "/a-" * 60_000,
+            "/a-b" * 50_000 + "?",
+            "/x-service" * 30_000,
+        )
         for text in runs:
             start = time.perf_counter()
-            out = te.redact(text, limit=10 ** 7)
+            out = te.redact(text, limit=10**7)
             with self.subTest(ascii(text[:30])):
                 self.assertLess(time.perf_counter() - start, 2.0)
                 self.assertNotIn("  ", out)
-        for text, limit in (("a" * 1_000_000, 2000), ("x" * 1_000_000, 64), (chr(0x5D0) * 1_000_000, 2000),
-                            ("a " * 2_000_000, 2000)):
+        for text, limit in (
+            ("a" * 1_000_000, 2000),
+            ("x" * 1_000_000, 64),
+            (chr(0x5D0) * 1_000_000, 2000),
+            ("a " * 2_000_000, 2000),
+        ):
             start = time.perf_counter()
             out = te.redact(text, limit=limit)
             with self.subTest((ascii(text[:3]), limit)):
@@ -1062,17 +1400,23 @@ class Redact(unittest.TestCase):
         `/usersummary-service/usersummary/daily/<display name>?calendarDate=<date>` in a connection error), and
         the logs promise neither (AGENTS.md, docs/how-it-works.md): the line keeps the service, enough with the
         tool's name to see what failed."""
-        cases = (("/usersummary-service/usersummary/daily/MyName", "/usersummary-service/…"),
-                 ("/wellness-service/wellness/dailySleepData/My.Name%2B1?date=2026-12-05", "/wellness-service/…"),
-                 ("https://connectapi.garmin.com/activitylist-service/activities/search/activities?limit=20",
-                  "https://connectapi.garmin.com/activitylist-service/…"),
-                 ("/badge-service/badge/MyName/earned", "/badge-service/…"),
-                 ("/graphql-gateway/graphql", "/graphql-gateway/…"),
-                 ("/userstats-service?x=1", "/userstats-service/…"))
+        cases = (
+            ("/usersummary-service/usersummary/daily/MyName", "/usersummary-service/…"),
+            ("/wellness-service/wellness/dailySleepData/My.Name%2B1?date=2026-12-05", "/wellness-service/…"),
+            (
+                "https://connectapi.garmin.com/activitylist-service/activities/search/activities?limit=20",
+                "https://connectapi.garmin.com/activitylist-service/…",
+            ),
+            ("/badge-service/badge/MyName/earned", "/badge-service/…"),
+            ("/graphql-gateway/graphql", "/graphql-gateway/…"),
+            ("/userstats-service?x=1", "/userstats-service/…"),
+        )
         for path, want in cases:
             with self.subTest(path):
                 self.assertEqual(te.redact(f"Internal error for {path}"), f"Internal error for {want}")
-                self.assertEqual(te.redact(f"{{'path': '{path}', 'traceId': '0'}}"), f"{{'path': '{want}', 'traceId': '0'}}")
+                self.assertEqual(
+                    te.redact(f"{{'path': '{path}', 'traceId': '0'}}"), f"{{'path': '{want}', 'traceId': '0'}}"
+                )
         # Words that only look like a service, and a service named mid-sentence, stay.
         for text in ("the usersummary-service answered", "self-service", "see /docs/x-service.md"):
             with self.subTest(text):
@@ -1080,20 +1424,24 @@ class Redact(unittest.TestCase):
 
     def test_the_connection_error_of_the_scan_keeps_no_name_and_no_date(self):
         name, day = "jane.doe", "2026-12-05"
-        text = ("Error retrieving stats: Connection error: HTTPSConnectionPool(host='connectapi.garmin.com', port=443): "
-                f"Max retries exceeded with url: /usersummary-service/usersummary/daily/{name}?calendarDate={day} "
-                "(Caused by NameResolutionError(\"<urllib3.connection.HTTPSConnection object at 0x10>: Failed to "
-                "resolve 'connectapi.garmin.com'\"))")
+        text = (
+            "Error retrieving stats: Connection error: HTTPSConnectionPool(host='connectapi.garmin.com', port=443): "
+            f"Max retries exceeded with url: /usersummary-service/usersummary/daily/{name}?calendarDate={day} "
+            '(Caused by NameResolutionError("<urllib3.connection.HTTPSConnection object at 0x10>: Failed to '
+            "resolve 'connectapi.garmin.com'\"))"
+        )
         line = te.redact(text)
         self.assertNotIn(name, line)
         self.assertNotIn(day, line)
         self.assertIn("with url: /usersummary-service/… (Caused by NameResolutionError(", line)
 
     def test_other_urls_and_paths_lose_their_query(self):
-        cases = (("https://sso.garmin.com/sso/signin?service=x&clientId=y", "https://sso.garmin.com/sso/signin?…"),
-                 ("GET /oauth/authorize?client_id=abc&state=xyz HTTP/1.1", "GET /oauth/authorize?… HTTP/1.1"),
-                 ("https://example.invalid/x", "https://example.invalid/x"),
-                 ("is it so? yes", "is it so? yes"))
+        cases = (
+            ("https://sso.garmin.com/sso/signin?service=x&clientId=y", "https://sso.garmin.com/sso/signin?…"),
+            ("GET /oauth/authorize?client_id=abc&state=xyz HTTP/1.1", "GET /oauth/authorize?… HTTP/1.1"),
+            ("https://example.invalid/x", "https://example.invalid/x"),
+            ("is it so? yes", "is it so? yes"),
+        )
         for raw, want in cases:
             with self.subTest(raw):
                 self.assertEqual(te.redact(raw), want)
@@ -1111,8 +1459,27 @@ class Redact(unittest.TestCase):
 
     def test_one_line_and_no_rate_limit_colon(self):
         rng = random.Random(4242)
-        pieces = ("rate", "limit", ":", " ", "  ", "\n", "\u200b", "\u00a0", "\u202e", "RATE", "Limit", "x", "\t",
-                  "\x85", "\U00002028", "token=", "Bearer ", "a@b.example", "-")
+        pieces = (
+            "rate",
+            "limit",
+            ":",
+            " ",
+            "  ",
+            "\n",
+            "\u200b",
+            "\u00a0",
+            "\u202e",
+            "RATE",
+            "Limit",
+            "x",
+            "\t",
+            "\x85",
+            "\U00002028",
+            "token=",
+            "Bearer ",
+            "a@b.example",
+            "-",
+        )
         for _ in range(3000):
             raw = "".join(rng.choice(pieces) for _ in range(rng.randint(0, 14)))
             out = te.redact(raw)
@@ -1123,9 +1490,9 @@ class Redact(unittest.TestCase):
 
 KEY_MODE_TEXTS = {
     te.LOGIN: "Error: Garmin login missing or expired. This server cannot read Garmin data until its owner makes a "
-              "new Personal API key in Garmin Connect and sets it on the server. Retrying will not help until then.",
+    "new Personal API key in Garmin Connect and sets it on the server. Retrying will not help until then.",
     te.NO_DATA: "No data: Garmin has nothing for this request. Check the id or the date (ids come from get_activities "
-                "or get_activities_by_date); repeating the same call will not help.",
+    "or get_activities_by_date); repeating the same call will not help.",
 }
 
 
@@ -1157,8 +1524,10 @@ class KeyModeClientText(unittest.TestCase):
         self.assertEqual(len(KEY_MODE_TEXTS[te.NO_DATA]), 167)
         for name in ("get_scheduled_workouts", "get_courses", "garmin-mcp-auth"):
             self.assertNotIn(name, KEY_MODE_TEXTS[te.LOGIN] + KEY_MODE_TEXTS[te.NO_DATA])
-        self.assertEqual(te.client_text(te.BAD_INPUT, detail=te.DATE_DETAIL, today="2026-11-16", key_mode=True),
-                         te.client_text(te.BAD_INPUT, detail=te.DATE_DETAIL, today="2026-11-16"))
+        self.assertEqual(
+            te.client_text(te.BAD_INPUT, detail=te.DATE_DETAIL, today="2026-11-16", key_mode=True),
+            te.client_text(te.BAD_INPUT, detail=te.DATE_DETAIL, today="2026-11-16"),
+        )
         for group in ("nope", None):
             with self.assertRaises(ValueError):
                 te.client_text(group, key_mode=True)
@@ -1167,9 +1536,17 @@ class KeyModeClientText(unittest.TestCase):
 
     def test_source_phrases_and_modules(self):
         # Source phrases are the same in both modes (status_common computes its systemic set at import).
-        self.assertEqual([te.source_phrase(g) for g in te.GROUPS],
-                         ["Garmin login missing or expired", "Garmin rate limit", "invalid input",
-                          "no data from Garmin", "Garmin Connect did not answer", "internal error"])
+        self.assertEqual(
+            [te.source_phrase(g) for g in te.GROUPS],
+            [
+                "Garmin login missing or expired",
+                "Garmin rate limit",
+                "invalid input",
+                "no data from Garmin",
+                "Garmin Connect did not answer",
+                "internal error",
+            ],
+        )
         self.assertIn("garmin_personal_api", te._GARMIN_MODULES)
         # An exception of Garmin's client that slipped past key_mode's mapping is read by the table (eligible).
         slipped = garmin_error("GarminPersonalApiError", "the request timed out", module="garmin_personal_api.errors")
@@ -1204,11 +1581,13 @@ class RegisterSecret(unittest.TestCase):
 
     def test_patterns_without_registration(self):
         key = fake_api_key()
-        for raw, want in ((f"Authorization: ApiKey {key}", "Authorization: ApiKey <redacted>"),
-                          (f"authorization: apikey   {key}, next", "authorization: ApiKey <redacted>, next"),
-                          (f"GARMIN_PERSONAL_API_KEY={key}", "GARMIN_PERSONAL_API_KEY=<redacted>"),
-                          (f"api_key: {key}", "api_key: <redacted>"),
-                          (f'{{\\"apiKey\\": \\"{key}\\"}}', '{\\"apiKey\\": \\"<redacted>"}')):
+        for raw, want in (
+            (f"Authorization: ApiKey {key}", "Authorization: ApiKey <redacted>"),
+            (f"authorization: apikey   {key}, next", "authorization: ApiKey <redacted>, next"),
+            (f"GARMIN_PERSONAL_API_KEY={key}", "GARMIN_PERSONAL_API_KEY=<redacted>"),
+            (f"api_key: {key}", "api_key: <redacted>"),
+            (f'{{\\"apiKey\\": \\"{key}\\"}}', '{\\"apiKey\\": \\"<redacted>"}'),
+        ):
             with self.subTest(raw[:20]):
                 self.assertEqual(te.redact(raw), want)
         # A bare key is left alone unless registered: no generic pattern catches 27 characters.
@@ -1243,8 +1622,13 @@ class UpstreamTexts(unittest.TestCase):
         return "\n".join(inspect.getsource(importlib.import_module(name)) for name in names)
 
     def test_texts_still_exist(self):
-        upstream = self.source("garmin_mcp", "garmin_mcp.training", "garmin_mcp.health_wellness",
-                               "garmin_mcp.nutrition", "garmin_mcp.activity_analysis")
+        upstream = self.source(
+            "garmin_mcp",
+            "garmin_mcp.training",
+            "garmin_mcp.health_wellness",
+            "garmin_mcp.nutrition",
+            "garmin_mcp.activity_analysis",
+        )
         for text in te.PLAIN_FAILURE_PREFIXES + te.UPSTREAM_HINTS + te.ECHO_FAILURE_PREFIXES:
             with self.subTest(text):
                 self.assertIn(text, upstream)
@@ -1255,28 +1639,41 @@ class UpstreamTexts(unittest.TestCase):
         ends = [m.start() for m in re.finditer(re.escape(error), fit)]
         self.assertTrue(ends)
         for end in ends:
-            body = fit[fit.rfind("async def ", 0, end):end]
+            body = fit[fit.rfind("async def ", 0, end) : end]
             self.assertLess(body.find("activity_id = int(activity_id)"), body.find("try:") + 40)
             self.assertGreater(body.find("activity_id = int(activity_id)"), body.find("try:"))
         init = self.source("garmin_mcp")
-        for text in ("Garmin authentication failed", "Garmin rate limit hit", "Garmin Connect request failed",
-                     "Garmin login failed. Run 'garmin-mcp-auth' to ", "Garmin login did not finish within",
-                     "MFA required; run 'garmin-mcp-auth' before starting the server.",
-                     'f"Garmin rejected the request (HTTP {status})"', "Garmin Connect server error"):
+        for text in (
+            "Garmin authentication failed",
+            "Garmin rate limit hit",
+            "Garmin Connect request failed",
+            "Garmin login failed. Run 'garmin-mcp-auth' to ",
+            "Garmin login did not finish within",
+            "MFA required; run 'garmin-mcp-auth' before starting the server.",
+            'f"Garmin rejected the request (HTTP {status})"',
+            "Garmin Connect server error",
+        ):
             with self.subTest(text):
                 self.assertIn(text, init)
 
     def test_their_groups(self):
-        for text, group in (("Garmin authentication failed: x. Re-run 'garmin-mcp-auth' to refresh your tokens and "
-                             "restart the server.", te.LOGIN),
-                            ("Garmin rate limit hit: x. Wait a few minutes before retrying.", te.RATE_LIMITED),
-                            (PENDING_LOGIN, te.LOGIN), (LOGIN_WAIT, te.LOGIN),
-                            ("MFA required but non-interactive environment", te.LOGIN),
-                            ("MFA required; run 'garmin-mcp-auth' before starting the server.", te.LOGIN),
-                            ("Garmin rejected the request (HTTP 403): x. Check the request arguments and account "
-                             "permissions.", te.UNAVAILABLE),
-                            ("Garmin Connect server error: x. Garmin returned a server error; try again later.",
-                             te.UNAVAILABLE)):
+        for text, group in (
+            (
+                "Garmin authentication failed: x. Re-run 'garmin-mcp-auth' to refresh your tokens and "
+                "restart the server.",
+                te.LOGIN,
+            ),
+            ("Garmin rate limit hit: x. Wait a few minutes before retrying.", te.RATE_LIMITED),
+            (PENDING_LOGIN, te.LOGIN),
+            (LOGIN_WAIT, te.LOGIN),
+            ("MFA required but non-interactive environment", te.LOGIN),
+            ("MFA required; run 'garmin-mcp-auth' before starting the server.", te.LOGIN),
+            (
+                "Garmin rejected the request (HTTP 403): x. Check the request arguments and account permissions.",
+                te.UNAVAILABLE,
+            ),
+            ("Garmin Connect server error: x. Garmin returned a server error; try again later.", te.UNAVAILABLE),
+        ):
             with self.subTest(text[:40]):
                 self.assertEqual(te.classify_text(text)[0], group)
 

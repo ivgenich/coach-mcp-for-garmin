@@ -55,10 +55,11 @@ from typing import Any, Callable, Iterable, Optional
 import tool_errors
 
 # --- Argument checks before Garmin ----------------------------------------------------------------------------
-_WORKOUT_ID_RE = re.compile(r"[1-9][0-9]{0,18}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
-                            re.ASCII | re.IGNORECASE)
+_WORKOUT_ID_RE = re.compile(
+    r"[1-9][0-9]{0,18}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.ASCII | re.IGNORECASE
+)
 _ISO_DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", re.ASCII)
-_ID_MAX = 10 ** 19 - 1  # the most digits a string id may have (19), so both forms take the same ids
+_ID_MAX = 10**19 - 1  # the most digits a string id may have (19), so both forms take the same ids
 
 
 def _workout_id_ok(value):
@@ -99,12 +100,35 @@ def _course_id_ok(value):
     if isinstance(value, bool):
         return False
     if isinstance(value, int):
-        return 0 <= value < 10 ** 15
+        return 0 <= value < 10**15
     return isinstance(value, str) and (value in ("", "0") or _COURSE_ID_RE.fullmatch(value) is not None)
+
+
 _WORKOUT_KEY_RE = re.compile(r"[0-9]{8}-(run|race|b|bike|swim|brick)", re.ASCII)
 # plan_store.PAIN_LOCATIONS (test_plan_tracking checks they agree); "" means none.
-PAIN_LOCATIONS = frozenset({"", "none", "foot", "ankle", "achilles", "calf", "shin", "knee", "hamstring", "quad",
-                            "hip", "glute", "lower_back", "other", "shoulder", "neck", "elbow", "wrist", "upper_back"})
+PAIN_LOCATIONS = frozenset(
+    {
+        "",
+        "none",
+        "foot",
+        "ankle",
+        "achilles",
+        "calf",
+        "shin",
+        "knee",
+        "hamstring",
+        "quad",
+        "hip",
+        "glute",
+        "lower_back",
+        "other",
+        "shoulder",
+        "neck",
+        "elbow",
+        "wrist",
+        "upper_back",
+    }
+)
 
 
 def _workout_key_ok(value):
@@ -118,6 +142,8 @@ def _small_int_ok(value, low, high):
 
 def _pain_location_ok(value):
     return isinstance(value, str) and value in PAIN_LOCATIONS
+
+
 _TOKEN_RE = re.compile(r"(ct|at|xt)1\.[A-Za-z0-9_-]{32}", re.ASCII)
 
 
@@ -139,8 +165,8 @@ def _apply_token_ok(value):
     return _token_ok(value, "at")
 
 
-_CHANGE_ID_RE = re.compile(r"c[0-9a-f]{16}", re.ASCII)   # plan_store.CHANGE_ID_RE
-MAX_CHANGE_IDS = 20                                      # plan_writes.MAX_CHANGE_IDS
+_CHANGE_ID_RE = re.compile(r"c[0-9a-f]{16}", re.ASCII)  # plan_store.CHANGE_ID_RE
+MAX_CHANGE_IDS = 20  # plan_writes.MAX_CHANGE_IDS
 
 
 def _change_ids_ok(value, empty=False):
@@ -163,17 +189,36 @@ def _optional_date_ok(value):
 # session-key format. 1.2: the v4 fields sport, minutes (a ride) and m (a swim) are known here too (before, an edit
 # naming them, or a cap_long with minutes or m, was refused here with a detail that named no argument).
 OVERRIDE_KINDS = frozenset({"move", "swap", "rest", "easy", "cap_week_km", "long_run_day", "cap_km", "cap_long"})
-_OVERRIDE_FIELDS = frozenset({"kind", "key", "date", "date_b", "week_start", "km", "weekday", "sport", "minutes",
-                              "m"})
-_OVERRIDE_SIZES = (("km", 300), ("minutes", 1000), ("m", 20000))   # plan_tools.parse_overrides' limits
+_OVERRIDE_FIELDS = frozenset({"kind", "key", "date", "date_b", "week_start", "km", "weekday", "sport", "minutes", "m"})
+_OVERRIDE_SIZES = (("km", 300), ("minutes", 1000), ("m", 20000))  # plan_tools.parse_overrides' limits
 _OVERRIDE_SPORTS = frozenset({"run", "bike", "swim"})
 _OVERRIDE_KEY_RE = re.compile(r"[a-z0-9][a-z0-9_-]{0,31}", re.ASCII)
 # plan_tools._WEEKDAY_NAMES (test_deep_config_paths checks they agree): three letters, the full English name
 # and the usual longer abbreviations, nothing else. Until 1.2.2 this check read the first three letters only,
 # so "sunny" passed here and was refused later, by plan_tools.
-WEEKDAY_NAMES = frozenset({"mon", "monday", "tue", "tues", "tuesday", "wed", "weds", "wednesday", "thu", "thur",
-                           "thurs", "thursday", "fri", "friday", "sat", "saturday", "sun", "sunday"})
-MAX_OVERRIDES = 20                 # plan_tools.MAX_OVERRIDES
+WEEKDAY_NAMES = frozenset(
+    {
+        "mon",
+        "monday",
+        "tue",
+        "tues",
+        "tuesday",
+        "wed",
+        "weds",
+        "wednesday",
+        "thu",
+        "thur",
+        "thurs",
+        "thursday",
+        "fri",
+        "friday",
+        "sat",
+        "saturday",
+        "sun",
+        "sunday",
+    }
+)
+MAX_OVERRIDES = 20  # plan_tools.MAX_OVERRIDES
 MAX_OVERRIDES_CHARS = 8000
 # The bad-input details: each names the argument and what is wrong (plan_tools.parse_overrides' own words).
 OVERRIDES_DETAIL = "overrides must be a JSON list of edits"
@@ -184,8 +229,9 @@ OVERRIDE_FIELDS_DETAIL = "an override needs a known kind and only the fields nam
 OVERRIDE_KEY_DETAIL = "an override key is a session's key, for example 20261206-run"
 OVERRIDE_WEEKDAY_DETAIL = "an override weekday must be a weekday name: mon, tue, wed, thu, fri, sat or sun"
 OVERRIDE_SPORT_DETAIL = "an override sport must be run, bike or swim"
-CAP_LONG_DETAIL = ("a cap_long override needs km (minutes for a ride, m for a swim) and the long session's date "
-                   "(or its key)")
+CAP_LONG_DETAIL = (
+    "a cap_long override needs km (minutes for a ride, m for a swim) and the long session's date (or its key)"
+)
 
 
 def _number_ok(value, top):
@@ -214,8 +260,9 @@ def _override_problem(o):
         return OVERRIDE_WEEKDAY_DETAIL
     if o.get("sport") is not None and (not isinstance(o["sport"], str) or o["sport"] not in _OVERRIDE_SPORTS):
         return OVERRIDE_SPORT_DETAIL
-    if o["kind"] == "cap_long" and (all(o.get(name) is None for name, _top in _OVERRIDE_SIZES)
-                                    or not (o.get("date") or key)):
+    if o["kind"] == "cap_long" and (
+        all(o.get(name) is None for name, _top in _OVERRIDE_SIZES) or not (o.get("date") or key)
+    ):
         return CAP_LONG_DETAIL
     return None
 
@@ -225,7 +272,7 @@ def overrides_problem(value):
     list of at most MAX_OVERRIDES edits, each a known kind with only the known fields: ISO dates, km a number from
     0 to 300 (minutes 0 to 1000, m 0 to 20000), a weekday name, a key of lower-case letters, digits and dashes,
     sport run, bike or swim; cap_long needs km, minutes or m and a date or key."""
-    if not isinstance(value, str):   # a JSON list sent as a list, not as the text the tool takes
+    if not isinstance(value, str):  # a JSON list sent as a list, not as the text the tool takes
         return OVERRIDES_TEXT_DETAIL
     if len(value) > MAX_OVERRIDES_CHARS:
         return OVERRIDES_LONG_DETAIL
@@ -233,7 +280,7 @@ def overrides_problem(value):
         return None
     try:
         raw = json.loads(value)
-    except (ValueError, RecursionError):   # deep nesting: refused, not an error
+    except (ValueError, RecursionError):  # deep nesting: refused, not an error
         return OVERRIDES_DETAIL
     if not isinstance(raw, list):
         return OVERRIDES_DETAIL
@@ -252,14 +299,22 @@ PLAN_ID_DETAIL = "plan_id must be empty or a plan id from plan_preview or plan_g
 RACE_DATE_DETAIL = "race_date must be a real calendar date written YYYY-MM-DD"
 WEEK_START_DETAIL = "week_start must be empty or a real calendar date written YYYY-MM-DD"
 COURSE_ID_DETAIL = "course_id must be empty or a course id from get_courses (digits only)"
-ACCEPT_DETAIL = (f"accept_changes must be change_ids from plan_review_week (c and 16 hex characters), at most "
-                 f"{MAX_CHANGE_IDS}, separated by commas")
-CHANGE_IDS_DETAIL = (f"change_ids must be change_ids from plan_review_week (c and 16 hex characters), 1 to "
-                     f"{MAX_CHANGE_IDS}, separated by commas")
+ACCEPT_DETAIL = (
+    f"accept_changes must be change_ids from plan_review_week (c and 16 hex characters), at most "
+    f"{MAX_CHANGE_IDS}, separated by commas"
+)
+CHANGE_IDS_DETAIL = (
+    f"change_ids must be change_ids from plan_review_week (c and 16 hex characters), 1 to "
+    f"{MAX_CHANGE_IDS}, separated by commas"
+)
 COMMIT_TOKEN_DETAIL = "commit_token must be the commit token from plan_preview (ct1. and 32 characters)"
 CANCEL_TOKEN_DETAIL = "cancel_token must be empty or the cancel token from plan_cancel (xt1. and 32 characters)"
 APPLY_TOKEN_DETAIL = "apply_token must be the apply token from plan_review_week (at1. and 32 characters)"
-WORKOUT_KEY_DETAIL = "workout_key must be a session key from plan_get or get_daily_status, for example 20261206-run"
+WORKOUT_KEY_DETAIL = (
+    "workout_key must be empty or a session key from plan_get or get_daily_status, for example 20261206-run"
+)
+FEEDBACK_DATE_DETAIL = "date must be empty or a real calendar date written YYYY-MM-DD (yesterday or today)"
+CLEAR_DETAIL = "clear must be true or false"
 RPE_DETAIL = "rpe must be a whole number from 1 to 10"
 PAIN_DETAIL = "pain must be a whole number from 0 to 10"
 PAIN_LOCATION_DETAIL = "pain_location must be empty or one of the locations named in the tool description"
@@ -270,40 +325,53 @@ ACTION_DETAIL = "action must be start, stop or empty"
 
 ARGUMENT_CHECKS: dict[str, dict[str, tuple[Callable[[Any], bool], Any]]] = {
     "get_workout_by_id": {"workout_id": (_workout_id_ok, tool_errors.GENERIC_DETAIL)},
-    "get_vo2max_trend": {"start_date": (_iso_date_ok, tool_errors.DATE_DETAIL),
-                         "end_date": (_iso_date_ok, tool_errors.DATE_DETAIL)},
+    "get_vo2max_trend": {
+        "start_date": (_iso_date_ok, tool_errors.DATE_DETAIL),
+        "end_date": (_iso_date_ok, tool_errors.DATE_DETAIL),
+    },
     # The plan tools put one caller value into a Garmin path, plan_preview's course_id (the course read); it and
     # their other ids and dates are refused here, before the call guard counts a call. Each plan tool's detail
     # names the argument; a detail may be a function of the value (overrides: what is wrong with them).
     # 1.2.2: race_date may be empty (a fitness plan has none; plan_tools says so when a race plan lacks it)
     "plan_assess": {"race_date": (_optional_date_ok, RACE_DATE_DETAIL)},
-    "plan_preview": {"race_date": (_optional_date_ok, RACE_DATE_DETAIL),
-                     "plan_id": (_plan_id_ok, PLAN_ID_DETAIL),
-                     "course_id": (_course_id_ok, COURSE_ID_DETAIL),
-                     "overrides": (_overrides_ok, overrides_problem),
-                     "accept_changes": (lambda v: _change_ids_ok(v, empty=True), ACCEPT_DETAIL)},
+    "plan_preview": {
+        "race_date": (_optional_date_ok, RACE_DATE_DETAIL),
+        "plan_id": (_plan_id_ok, PLAN_ID_DETAIL),
+        "course_id": (_course_id_ok, COURSE_ID_DETAIL),
+        "overrides": (_overrides_ok, overrides_problem),
+        "accept_changes": (lambda v: _change_ids_ok(v, empty=True), ACCEPT_DETAIL),
+    },
     "plan_get": {"plan_id": (_plan_id_ok, PLAN_ID_DETAIL)},
     # log_feedback (PLAN_TRACKING=on) writes only the app's database; its values are checked here first too.
-    "log_feedback": {"workout_key": (_workout_key_ok, WORKOUT_KEY_DETAIL),
-                     "rpe": (lambda v: _small_int_ok(v, 1, 10), RPE_DETAIL),
-                     "pain": (lambda v: _small_int_ok(v, 0, 10), PAIN_DETAIL),
-                     "pain_location": (_pain_location_ok, PAIN_LOCATION_DETAIL),
-                     "sharp": (lambda v: isinstance(v, bool), SHARP_DETAIL),
-                     "plan_id": (_plan_id_ok, PLAN_ID_DETAIL)},
+    # 1.2.5: workout_key may be empty when date names the day instead (plan_tools says which one it needs).
+    "log_feedback": {
+        "workout_key": (lambda v: v == "" or _workout_key_ok(v), WORKOUT_KEY_DETAIL),
+        "rpe": (lambda v: _small_int_ok(v, 1, 10), RPE_DETAIL),
+        "pain": (lambda v: _small_int_ok(v, 0, 10), PAIN_DETAIL),
+        "pain_location": (_pain_location_ok, PAIN_LOCATION_DETAIL),
+        "sharp": (lambda v: isinstance(v, bool), SHARP_DETAIL),
+        "plan_id": (_plan_id_ok, PLAN_ID_DETAIL),
+        "date": (_optional_date_ok, FEEDBACK_DATE_DETAIL),
+        "clear": (lambda v: isinstance(v, bool), CLEAR_DETAIL),
+    },
     # plan_activate (PLAN_TRACKING=on) writes only the app's database: plan_id, version (0: not given) and action.
-    "plan_activate": {"plan_id": (_plan_id_ok, PLAN_ID_DETAIL),
-                      "version": (lambda v: _small_int_ok(v, 0, 1_000_000), VERSION_DETAIL),
-                      "action": (lambda v: isinstance(v, str) and v in ("", "start", "stop"), ACTION_DETAIL)},
-    "plan_commit": {"plan_id": (_plan_id_ok, PLAN_ID_DETAIL),
-                    "commit_token": (_commit_token_ok, COMMIT_TOKEN_DETAIL)},
-    "plan_cancel": {"plan_id": (_plan_id_ok, PLAN_ID_DETAIL),
-                    "cancel_token": (_cancel_token_ok, CANCEL_TOKEN_DETAIL)},
+    "plan_activate": {
+        "plan_id": (_plan_id_ok, PLAN_ID_DETAIL),
+        "version": (lambda v: _small_int_ok(v, 0, 1_000_000), VERSION_DETAIL),
+        "action": (lambda v: isinstance(v, str) and v in ("", "start", "stop"), ACTION_DETAIL),
+    },
+    "plan_commit": {"plan_id": (_plan_id_ok, PLAN_ID_DETAIL), "commit_token": (_commit_token_ok, COMMIT_TOKEN_DETAIL)},
+    "plan_cancel": {"plan_id": (_plan_id_ok, PLAN_ID_DETAIL), "cancel_token": (_cancel_token_ok, CANCEL_TOKEN_DETAIL)},
     # Stage 4: the weekly review (PLAN_TRACKING=on) and its Garmin write (PLAN_WRITES=on too).
-    "plan_review_week": {"plan_id": (_plan_id_ok, PLAN_ID_DETAIL),
-                         "week_start": (_optional_date_ok, WEEK_START_DETAIL)},
-    "plan_apply_changes": {"plan_id": (_plan_id_ok, PLAN_ID_DETAIL),
-                           "apply_token": (_apply_token_ok, APPLY_TOKEN_DETAIL),
-                           "change_ids": (_change_ids_ok, CHANGE_IDS_DETAIL)},
+    "plan_review_week": {
+        "plan_id": (_plan_id_ok, PLAN_ID_DETAIL),
+        "week_start": (_optional_date_ok, WEEK_START_DETAIL),
+    },
+    "plan_apply_changes": {
+        "plan_id": (_plan_id_ok, PLAN_ID_DETAIL),
+        "apply_token": (_apply_token_ok, APPLY_TOKEN_DETAIL),
+        "change_ids": (_change_ids_ok, CHANGE_IDS_DETAIL),
+    },
 }
 
 
@@ -380,8 +448,10 @@ def garmin_path_ok(path):
     if not path or not path.isprintable():
         return False
     # Non-ASCII: letters and combining accents only ("E" + U+0301 is how some systems write "É").
-    if any((ch.isspace() and ch != " ") or (not ch.isascii() and not (ch.isalpha() or unicodedata.combining(ch)))
-           for ch in path):
+    if any(
+        (ch.isspace() and ch != " ") or (not ch.isascii() and not (ch.isalpha() or unicodedata.combining(ch)))
+        for ch in path
+    ):
         return False
     if any(bad in path for bad in _PATH_REFUSED_PARTS):
         return False
@@ -390,8 +460,13 @@ def garmin_path_ok(path):
     return _without_dot_segments(path) == path
 
 
-_NAME_PROBLEMS = (("%", "a percent sign"), ("#", "a hash sign"), ("?", "a question mark"), ("/", "a slash"),
-                  ("\\", "a backslash"))
+_NAME_PROBLEMS = (
+    ("%", "a percent sign"),
+    ("#", "a hash sign"),
+    ("?", "a question mark"),
+    ("/", "a slash"),
+    ("\\", "a backslash"),
+)
 
 
 def display_name_problem(name: object) -> Optional[str]:
@@ -531,14 +606,20 @@ def path_guard_installed(fn):
 # the one hook the guard wraps. check_path_guard_hook() fails when any other function under
 # garminconnect.client or garminconnect.api does (a new transport path would leave the guard, the method
 # allowlist and the one-request accounting behind without a failing import).
-SESSION_USERS = frozenset({("garminconnect.client", "Client.__init__"),
-                           ("garminconnect.client.transport", "ApiTransportMixin._run_request"),
-                           ("garminconnect.client", "Client._run_request")})   # 0.3.2's layout
+SESSION_USERS = frozenset(
+    {
+        ("garminconnect.client", "Client.__init__"),
+        ("garminconnect.client.transport", "ApiTransportMixin._run_request"),
+        ("garminconnect.client", "Client._run_request"),
+    }
+)  # 0.3.2's layout
 # `<receiver>.request(...)` calls that are the library's own guarded API (Client.request, which goes through
 # _run_request), by the receiver's source text.
 _GUARDED_RECEIVERS = frozenset({"self", "self.client"})
-PATH_BYPASS_ERROR = ("launch: garminconnect has a function that sends a request outside Client._run_request "
-                     "({where}); the Garmin path guard does not see it and needs a look")
+PATH_BYPASS_ERROR = (
+    "launch: garminconnect has a function that sends a request outside Client._run_request "
+    "({where}); the Garmin path guard does not see it and needs a look"
+)
 
 
 def _session_uses(function):
@@ -556,8 +637,12 @@ def _session_uses(function):
     for node in ast.walk(tree):
         if isinstance(node, ast.Attribute) and node.attr == "_api_session":
             found.append("_api_session")
-        elif (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "request"
-              and ast.unparse(node.func.value) not in _GUARDED_RECEIVERS):
+        elif (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "request"
+            and ast.unparse(node.func.value) not in _GUARDED_RECEIVERS
+        ):
             found.append(ast.unparse(node.func.value) + ".request")
     return found
 
@@ -571,16 +656,21 @@ def _library_functions(garminconnect):
 
     seen, out = set(), []
     prefixes = (garminconnect.__name__ + ".client", garminconnect.__name__ + ".api")
-    modules = [garminconnect] + [module for name, module in sorted(sys.modules.items())
-                                 if module is not None and (name in prefixes or name.startswith(
-                                     tuple(prefix + "." for prefix in prefixes)))]
+    modules = [garminconnect] + [
+        module
+        for name, module in sorted(sys.modules.items())
+        if module is not None and (name in prefixes or name.startswith(tuple(prefix + "." for prefix in prefixes)))
+    ]
 
     def add(function):
         function = inspect.unwrap(function)
         # The library's own code only: a function this repository (or a test) put on one of its classes is
         # not what a library upgrade brings.
-        if (isinstance(function, types.FunctionType) and (function.__module__ or "").startswith(garminconnect.__name__)
-                and id(function) not in seen):
+        if (
+            isinstance(function, types.FunctionType)
+            and (function.__module__ or "").startswith(garminconnect.__name__)
+            and id(function) not in seen
+        ):
             seen.add(id(function))
             out.append(function)
 
@@ -589,7 +679,7 @@ def _library_functions(garminconnect):
             if isinstance(value, type) and (value.__module__ or "").startswith(garminconnect.__name__):
                 for klass in value.__mro__[:-1]:
                     for member in list(vars(klass).values()):
-                        member = getattr(member, "__func__", member)       # staticmethod, classmethod
+                        member = getattr(member, "__func__", member)  # staticmethod, classmethod
                         member = getattr(member, "fget", member) or member  # property
                         if callable(member):
                             add(member)
@@ -612,8 +702,10 @@ def check_no_other_transport():
             raise RuntimeError(PATH_BYPASS_ERROR.format(where=f"{where[0]}:{where[1]} uses {uses[0]}"))
 
 
-PATH_HOOK_ERROR = ("launch: garminconnect no longer sends every API call through Client._run_request(method, "
-                   "path, ...) building the URL from the path; the Garmin path guard needs a new hook")
+PATH_HOOK_ERROR = (
+    "launch: garminconnect no longer sends every API call through Client._run_request(method, "
+    "path, ...) building the URL from the path; the Garmin path guard needs a new hook"
+)
 _CLIENT_CALLERS = ("connectapi", "download", "request", "post", "put", "delete")
 _URL_FROM_PATH = "{path.lstrip('/')}"
 
@@ -662,9 +754,12 @@ def check_path_guard_hook():
         wrappers = {name: _library_source(garminconnect.Garmin, name)[1] for name in ("connectapi", "download")}
     except (ImportError, KeyError, AttributeError, OSError, TypeError, ValueError) as exc:
         raise RuntimeError(PATH_HOOK_ERROR) from exc
-    if (params != ["self", "method", "path"] or not builds_url
-            or not all("self._run_request(" in text or (through and "self._api_call(" in text) for text in callers)
-            or not all(f"self.client.{name}(" in text for name, text in wrappers.items())):
+    if (
+        params != ["self", "method", "path"]
+        or not builds_url
+        or not all("self._run_request(" in text or (through and "self._api_call(" in text) for text in callers)
+        or not all(f"self.client.{name}(" in text for name, text in wrappers.items())
+    ):
         raise RuntimeError(PATH_HOOK_ERROR)
     try:
         check_no_other_transport()

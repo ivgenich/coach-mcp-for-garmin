@@ -74,7 +74,7 @@ META_BACKFILL_FLOOR = "backfill_floor"
 META_RULES = "rules_version"
 META_TEXT = "text_version"
 META_NUMBERS = "numbers_version"
-META_INDEX_MODE = "index_mode"      # full, key or mixed (the modes the stored days were fetched in)
+META_INDEX_MODE = "index_mode"  # full, key or mixed (the modes the stored days were fetched in)
 
 ACCOUNT_OK, ACCOUNT_NEW, ACCOUNT_MISMATCH = "ok", "new", "mismatch"
 
@@ -113,16 +113,27 @@ def _db_error(text: str, exc: BaseException) -> StoreError:
 class HistoryStore(Protocol):
     def migrate(self) -> List[int]: ...
     def transaction(self) -> contextlib.AbstractContextManager: ...
-    def upsert_day(self, account_fp: str, date: dt.date, numbers: Mapping[str, Any], final: bool, *,
-                   rechecked: bool = False, conn: Any = None) -> bool: ...
-    def upsert_week(self, account_fp: str, start: dt.date, numbers: Mapping[str, Any], final: bool, *,
-                    conn: Any = None) -> bool: ...
+    def upsert_day(
+        self,
+        account_fp: str,
+        date: dt.date,
+        numbers: Mapping[str, Any],
+        final: bool,
+        *,
+        rechecked: bool = False,
+        conn: Any = None,
+    ) -> bool: ...
+    def upsert_week(
+        self, account_fp: str, start: dt.date, numbers: Mapping[str, Any], final: bool, *, conn: Any = None
+    ) -> bool: ...
     def days(self, account_fp: str, date_from: dt.date, date_to: dt.date, *, conn: Any = None) -> List[dict]: ...
     def weeks(self, account_fp: str, date_from: dt.date, date_to: dt.date, *, conn: Any = None) -> List[dict]: ...
-    def missing_days(self, account_fp: str, date_from: dt.date, date_to: dt.date, *,
-                     conn: Any = None) -> List[dt.date]: ...
-    def open_days(self, account_fp: str, date_from: dt.date, date_to: dt.date, *,
-                  conn: Any = None) -> List[dt.date]: ...
+    def missing_days(
+        self, account_fp: str, date_from: dt.date, date_to: dt.date, *, conn: Any = None
+    ) -> List[dt.date]: ...
+    def open_days(
+        self, account_fp: str, date_from: dt.date, date_to: dt.date, *, conn: Any = None
+    ) -> List[dt.date]: ...
     def meta_get(self, key: str, default: Optional[str] = None, *, conn: Any = None) -> Optional[str]: ...
     def meta_set(self, key: str, value: str, *, conn: Any = None) -> None: ...
     def meta_setdefault(self, key: str, value: str, *, conn: Any = None) -> str: ...
@@ -132,6 +143,7 @@ class HistoryStore(Protocol):
 
 
 # --- shared helpers ---------------------------------------------------------------------------------------------
+
 
 def _date(value: Any) -> dt.date:
     if isinstance(value, dt.datetime):
@@ -248,6 +260,7 @@ def _coverage(days: List[dict], weeks: List[dict]) -> Dict[str, Any]:
 
 # --- in memory --------------------------------------------------------------------------------------------------
 
+
 class MemoryHistoryStore:
     """The interface over dicts (tests, and the evals' fixtures). transaction() rolls back on an exception."""
 
@@ -282,8 +295,11 @@ class MemoryHistoryStore:
             old = self._days.get((fp, day))
             clean = merge_day(old["numbers"] if old else None, clean)
             row = {
-                "date": day, "numbers": clean, "final": bool(final) or bool(old and old["final"]),
-                "empty": hx.is_empty_day(clean), "rechecked": bool(rechecked) or bool(old and old["rechecked"]),
+                "date": day,
+                "numbers": clean,
+                "final": bool(final) or bool(old and old["final"]),
+                "empty": hx.is_empty_day(clean),
+                "rechecked": bool(rechecked) or bool(old and old["rechecked"]),
             }
             if old and all(old[k] == row[k] for k in row):
                 return False
@@ -298,8 +314,13 @@ class MemoryHistoryStore:
         clean = hx.check_numbers("week", numbers)
         with self._lock:
             old = self._weeks.get((fp, start))
-            row = {"start": start, "end": start + dt.timedelta(days=6), "numbers": clean, "final": bool(final),
-                   "rules_version": int(clean.get("rules_version") or 1)}
+            row = {
+                "start": start,
+                "end": start + dt.timedelta(days=6),
+                "numbers": clean,
+                "final": bool(final),
+                "rules_version": int(clean.get("rules_version") or 1),
+            }
             if old and all(old[k] == row[k] for k in row):
                 return False
             row["updated_at"] = dt.datetime.now(dt.timezone.utc)
@@ -329,8 +350,7 @@ class MemoryHistoryStore:
         """Days in date_from .. date_to that have a row that is not final, oldest first."""
         a, b = _date(date_from), _date(date_to)
         with self._lock:
-            return sorted(d for (fp, d), r in self._days.items() if fp == account_fp and a <= d <= b
-                          and not r["final"])
+            return sorted(d for (fp, d), r in self._days.items() if fp == account_fp and a <= d <= b and not r["final"])
 
     def meta_get(self, key, default=None, *, conn=None):
         with self._lock:
@@ -346,8 +366,13 @@ class MemoryHistoryStore:
 
     def forget_all(self) -> Dict[str, Any]:
         with self._lock:
-            out = {"schema_dropped": True, "days": len(self._days), "weeks": len(self._weeks),
-                   "collection_rows": 0, "vacuum": True}
+            out = {
+                "schema_dropped": True,
+                "days": len(self._days),
+                "weeks": len(self._weeks),
+                "collection_rows": 0,
+                "vacuum": True,
+            }
             self._days, self._weeks, self._meta = {}, {}, {}
             self.migrated = []
             self.vacuumed += 1
@@ -377,6 +402,7 @@ class MemoryHistoryStore:
 
 # --- migrations -------------------------------------------------------------------------------------------------
 
+
 def migration_files(folder: str = SQL_DIR) -> List[tuple]:
     """[(version, name, path)] of NNN_name.sql files, by version; a duplicate version is an error."""
     out = []
@@ -391,6 +417,7 @@ def migration_files(folder: str = SQL_DIR) -> List[tuple]:
 
 
 # --- Postgres ---------------------------------------------------------------------------------------------------
+
 
 def _psycopg():
     try:
@@ -418,9 +445,13 @@ class PgHistoryStore:
         """A connection with the limits every history connection carries (jobqueue: connect timeout, statement,
         lock and idle-in-transaction limits), named in pg_stat_activity."""
         try:
-            return self._psycopg.connect(self._dsn, autocommit=autocommit, connect_timeout=jobqueue.CONNECT_TIMEOUT_S,
-                                         application_name="coach-mcp-history",
-                                         options=jobqueue.pg_options(statement_timeout_ms))
+            return self._psycopg.connect(
+                self._dsn,
+                autocommit=autocommit,
+                connect_timeout=jobqueue.CONNECT_TIMEOUT_S,
+                application_name="coach-mcp-history",
+                options=jobqueue.pg_options(statement_timeout_ms),
+            )
         except self._psycopg.Error as exc:
             raise _db_error("history: cannot connect to the database", exc) from None
 
@@ -463,9 +494,12 @@ class PgHistoryStore:
             self._rows(conn, "SET LOCAL lock_timeout = '120s'")
             self._rows(conn, "SELECT pg_advisory_xact_lock(%s)", (MIGRATE_LOCK_ID,))
             self._rows(conn, f"CREATE SCHEMA IF NOT EXISTS {SCHEMA}")
-            self._rows(conn, f"CREATE TABLE IF NOT EXISTS {SCHEMA}.schema_migrations ("
-                             "version integer PRIMARY KEY, name text NOT NULL, "
-                             "applied_at timestamptz NOT NULL DEFAULT now())")
+            self._rows(
+                conn,
+                f"CREATE TABLE IF NOT EXISTS {SCHEMA}.schema_migrations ("
+                "version integer PRIMARY KEY, name text NOT NULL, "
+                "applied_at timestamptz NOT NULL DEFAULT now())",
+            )
             done = {r[0] for r in self._rows(conn, f"SELECT version FROM {SCHEMA}.schema_migrations")}
             for version, name, path in migration_files():
                 if version in done:
@@ -473,8 +507,9 @@ class PgHistoryStore:
                 with open(path, encoding="utf-8") as fh:
                     sql = fh.read()
                 self._rows(conn, sql)
-                self._rows(conn, f"INSERT INTO {SCHEMA}.schema_migrations (version, name) VALUES (%s, %s)",
-                           (version, name))
+                self._rows(
+                    conn, f"INSERT INTO {SCHEMA}.schema_migrations (version, name) VALUES (%s, %s)", (version, name)
+                )
                 applied.append(version)
         if applied:
             LOG.info("history: applied %d migration(s)", len(applied))
@@ -488,14 +523,16 @@ class PgHistoryStore:
         # Read the stored row under a row lock and merge (merge_day), so a source that failed on a recheck
         # keeps its stored values instead of wiping them.
         lock = f"SELECT numbers FROM {SCHEMA}.days WHERE account_fp = %s AND day = %s FOR UPDATE"
-        sql = (f"INSERT INTO {SCHEMA}.days AS d (account_fp, day, numbers, final, empty, rechecked) "
-               "VALUES (%s, %s, %s, %s, %s, %s) "
-               "ON CONFLICT (account_fp, day) DO UPDATE SET numbers = EXCLUDED.numbers, "
-               "final = d.final OR EXCLUDED.final, empty = EXCLUDED.empty, "
-               "rechecked = d.rechecked OR EXCLUDED.rechecked, fetched_at = now(), updated_at = now() "
-               "WHERE d.numbers IS DISTINCT FROM EXCLUDED.numbers OR d.empty IS DISTINCT FROM EXCLUDED.empty "
-               "OR (EXCLUDED.final AND NOT d.final) OR (EXCLUDED.rechecked AND NOT d.rechecked) "
-               "RETURNING 1")
+        sql = (
+            f"INSERT INTO {SCHEMA}.days AS d (account_fp, day, numbers, final, empty, rechecked) "
+            "VALUES (%s, %s, %s, %s, %s, %s) "
+            "ON CONFLICT (account_fp, day) DO UPDATE SET numbers = EXCLUDED.numbers, "
+            "final = d.final OR EXCLUDED.final, empty = EXCLUDED.empty, "
+            "rechecked = d.rechecked OR EXCLUDED.rechecked, fetched_at = now(), updated_at = now() "
+            "WHERE d.numbers IS DISTINCT FROM EXCLUDED.numbers OR d.empty IS DISTINCT FROM EXCLUDED.empty "
+            "OR (EXCLUDED.final AND NOT d.final) OR (EXCLUDED.rechecked AND NOT d.rechecked) "
+            "RETURNING 1"
+        )
         with self._use(conn) as c:
             stored = self._rows(c, lock, (fp, day))
             if stored:
@@ -508,14 +545,22 @@ class PgHistoryStore:
         if start.weekday() != 0:
             raise ValueError("history: a week starts on a Monday")
         clean = hx.check_numbers("week", numbers)
-        sql = (f"INSERT INTO {SCHEMA}.weeks AS w (account_fp, start_day, end_day, numbers, final, rules_version) "
-               "VALUES (%s, %s, %s, %s, %s, %s) "
-               "ON CONFLICT (account_fp, start_day) DO UPDATE SET numbers = EXCLUDED.numbers, "
-               "final = EXCLUDED.final, rules_version = EXCLUDED.rules_version, updated_at = now() "
-               "WHERE (w.numbers, w.final, w.rules_version) IS DISTINCT FROM "
-               "(EXCLUDED.numbers, EXCLUDED.final, EXCLUDED.rules_version) RETURNING 1")
-        params = (fp, start, start + dt.timedelta(days=6), self._Jsonb(clean), bool(final),
-                  int(clean.get("rules_version") or 1))
+        sql = (
+            f"INSERT INTO {SCHEMA}.weeks AS w (account_fp, start_day, end_day, numbers, final, rules_version) "
+            "VALUES (%s, %s, %s, %s, %s, %s) "
+            "ON CONFLICT (account_fp, start_day) DO UPDATE SET numbers = EXCLUDED.numbers, "
+            "final = EXCLUDED.final, rules_version = EXCLUDED.rules_version, updated_at = now() "
+            "WHERE (w.numbers, w.final, w.rules_version) IS DISTINCT FROM "
+            "(EXCLUDED.numbers, EXCLUDED.final, EXCLUDED.rules_version) RETURNING 1"
+        )
+        params = (
+            fp,
+            start,
+            start + dt.timedelta(days=6),
+            self._Jsonb(clean),
+            bool(final),
+            int(clean.get("rules_version") or 1),
+        )
         with self._use(conn) as c:
             return bool(self._rows(c, sql, params))
 
@@ -526,31 +571,56 @@ class PgHistoryStore:
         return json.loads(value) if isinstance(value, (str, bytes)) else dict(value)
 
     def days(self, account_fp, date_from, date_to, *, conn=None) -> List[dict]:
-        sql = (f"SELECT day, numbers, final, empty, rechecked, updated_at FROM {SCHEMA}.days "
-               "WHERE account_fp = %s AND day BETWEEN %s AND %s ORDER BY day")
+        sql = (
+            f"SELECT day, numbers, final, empty, rechecked, updated_at FROM {SCHEMA}.days "
+            "WHERE account_fp = %s AND day BETWEEN %s AND %s ORDER BY day"
+        )
         with self._use(conn) as c:
             rows = self._rows(c, sql, (account_fp, _date(date_from), _date(date_to)))
-        return [{"date": r[0], "numbers": self._json(r[1]), "final": r[2], "empty": r[3], "rechecked": r[4],
-                 "updated_at": r[5]} for r in rows]
+        return [
+            {
+                "date": r[0],
+                "numbers": self._json(r[1]),
+                "final": r[2],
+                "empty": r[3],
+                "rechecked": r[4],
+                "updated_at": r[5],
+            }
+            for r in rows
+        ]
 
     def weeks(self, account_fp, date_from, date_to, *, conn=None) -> List[dict]:
-        sql = (f"SELECT start_day, end_day, numbers, final, rules_version, updated_at FROM {SCHEMA}.weeks "
-               "WHERE account_fp = %s AND start_day BETWEEN %s AND %s ORDER BY start_day")
+        sql = (
+            f"SELECT start_day, end_day, numbers, final, rules_version, updated_at FROM {SCHEMA}.weeks "
+            "WHERE account_fp = %s AND start_day BETWEEN %s AND %s ORDER BY start_day"
+        )
         with self._use(conn) as c:
             rows = self._rows(c, sql, (account_fp, _date(date_from), _date(date_to)))
-        return [{"start": r[0], "end": r[1], "numbers": self._json(r[2]), "final": r[3], "rules_version": r[4],
-                 "updated_at": r[5]} for r in rows]
+        return [
+            {
+                "start": r[0],
+                "end": r[1],
+                "numbers": self._json(r[2]),
+                "final": r[3],
+                "rules_version": r[4],
+                "updated_at": r[5],
+            }
+            for r in rows
+        ]
 
     def missing_days(self, account_fp, date_from, date_to, *, conn=None) -> List[dt.date]:
-        sql = (f"SELECT g::date FROM generate_series(%s::date, %s::date, interval '1 day') AS g "
-               f"WHERE NOT EXISTS (SELECT 1 FROM {SCHEMA}.days d WHERE d.account_fp = %s AND d.day = g::date) "
-               "ORDER BY 1")
+        sql = (
+            f"SELECT g::date FROM generate_series(%s::date, %s::date, interval '1 day') AS g "
+            f"WHERE NOT EXISTS (SELECT 1 FROM {SCHEMA}.days d WHERE d.account_fp = %s AND d.day = g::date) "
+            "ORDER BY 1"
+        )
         with self._use(conn) as c:
             return [r[0] for r in self._rows(c, sql, (_date(date_from), _date(date_to), account_fp))]
 
     def open_days(self, account_fp, date_from, date_to, *, conn=None) -> List[dt.date]:
-        sql = (f"SELECT day FROM {SCHEMA}.days WHERE account_fp = %s AND day BETWEEN %s AND %s AND NOT final "
-               "ORDER BY day")
+        sql = (
+            f"SELECT day FROM {SCHEMA}.days WHERE account_fp = %s AND day BETWEEN %s AND %s AND NOT final ORDER BY day"
+        )
         with self._use(conn) as c:
             return [r[0] for r in self._rows(c, sql, (account_fp, _date(date_from), _date(date_to)))]
 
@@ -560,38 +630,60 @@ class PgHistoryStore:
         return rows[0][0] if rows else default
 
     def meta_set(self, key, value, *, conn=None) -> None:
-        sql = (f"INSERT INTO {SCHEMA}.meta (key, value) VALUES (%s, %s) "
-               "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()")
+        sql = (
+            f"INSERT INTO {SCHEMA}.meta (key, value) VALUES (%s, %s) "
+            "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()"
+        )
         with self._use(conn) as c:
             self._rows(c, sql, (_meta_key(key), _meta_value(value)))
 
     def meta_setdefault(self, key, value, *, conn=None) -> str:
         """Store value unless the key exists; returns the stored value (one round trip, race-free)."""
-        sql = (f"WITH ins AS (INSERT INTO {SCHEMA}.meta (key, value) VALUES (%s, %s) ON CONFLICT (key) DO NOTHING "
-               f"RETURNING value) SELECT value FROM ins UNION ALL SELECT value FROM {SCHEMA}.meta WHERE key = %s "
-               "LIMIT 1")
+        sql = (
+            f"WITH ins AS (INSERT INTO {SCHEMA}.meta (key, value) VALUES (%s, %s) ON CONFLICT (key) DO NOTHING "
+            f"RETURNING value) SELECT value FROM ins UNION ALL SELECT value FROM {SCHEMA}.meta WHERE key = %s "
+            "LIMIT 1"
+        )
         k = _meta_key(key)
         with self._use(conn) as c:
             rows = self._rows(c, sql, (k, _meta_value(value), k))
-            if not rows:   # another transaction inserted it after this statement's snapshot: read it now
+            if not rows:  # another transaction inserted it after this statement's snapshot: read it now
                 rows = self._rows(c, f"SELECT value FROM {SCHEMA}.meta WHERE key = %s", (k,))
             return rows[0][0]
 
     def coverage(self, account_fp=None) -> Dict[str, Any]:
         with self.transaction() as c:
             fp = account_fp or self.meta_get(META_ACCOUNT, conn=c)
-            d = self._rows(c, f"SELECT count(*), count(*) FILTER (WHERE NOT empty), count(*) FILTER (WHERE final), "
-                              f"min(day), max(day), max(day) FILTER (WHERE final) FROM {SCHEMA}.days "
-                              "WHERE account_fp = %s", (fp,))[0]
-            w = self._rows(c, f"SELECT count(*), count(*) FILTER (WHERE final), min(start_day), max(end_day) "
-                              f"FROM {SCHEMA}.weeks WHERE account_fp = %s", (fp,))[0]
+            d = self._rows(
+                c,
+                f"SELECT count(*), count(*) FILTER (WHERE NOT empty), count(*) FILTER (WHERE final), "
+                f"min(day), max(day), max(day) FILTER (WHERE final) FROM {SCHEMA}.days "
+                "WHERE account_fp = %s",
+                (fp,),
+            )[0]
+            w = self._rows(
+                c,
+                f"SELECT count(*), count(*) FILTER (WHERE final), min(start_day), max(end_day) "
+                f"FROM {SCHEMA}.weeks WHERE account_fp = %s",
+                (fp,),
+            )[0]
 
         def iso(v):
             return v.isoformat() if v is not None else None
 
-        return {"days": d[0], "days_with_data": d[1], "final_days": d[2], "empty_days": d[0] - d[1],
-                "weeks": w[0], "final_weeks": w[1], "from": iso(d[3]), "to": iso(d[4]),
-                "last_final_day": iso(d[5]), "weeks_from": iso(w[2]), "weeks_to": iso(w[3])}
+        return {
+            "days": d[0],
+            "days_with_data": d[1],
+            "final_days": d[2],
+            "empty_days": d[0] - d[1],
+            "weeks": w[0],
+            "final_weeks": w[1],
+            "from": iso(d[3]),
+            "to": iso(d[4]),
+            "last_final_day": iso(d[5]),
+            "weeks_from": iso(w[2]),
+            "weeks_to": iso(w[3]),
+        }
 
     # -- deletion
 
@@ -601,18 +693,27 @@ class PgHistoryStore:
         cut = _date(cutoff)
         with self.transaction() as c:
             days = [r[0] for r in self._rows(c, f"DELETE FROM {SCHEMA}.days WHERE day < %s RETURNING day", (cut,))]
-            weeks = [r[0] for r in self._rows(
-                c, f"DELETE FROM {SCHEMA}.weeks WHERE start_day < %s RETURNING start_day", (cut,))]
+            weeks = [
+                r[0]
+                for r in self._rows(c, f"DELETE FROM {SCHEMA}.weeks WHERE start_day < %s RETURNING start_day", (cut,))
+            ]
             ids = doc_ids_for("day", days) + doc_ids_for("week", weeks)
             if ids and self._langchain_tables(c):
-                self._rows(c, "DELETE FROM langchain_pg_embedding WHERE id = ANY(%s) AND collection_id IN "
-                              "(SELECT uuid FROM langchain_pg_collection WHERE name = %s)", (ids, COLLECTION_NAME))
+                self._rows(
+                    c,
+                    "DELETE FROM langchain_pg_embedding WHERE id = ANY(%s) AND collection_id IN "
+                    "(SELECT uuid FROM langchain_pg_collection WHERE name = %s)",
+                    (ids, COLLECTION_NAME),
+                )
         vectors = 0
         if ids:
             with self.transaction() as c:
                 if self._rows(c, "SELECT to_regclass(%s)", (DOC_VECTORS,))[0][0] is not None:
-                    vectors = len(self._rows(c, f"DELETE FROM {DOC_VECTORS} WHERE langchain_id = ANY(%s::uuid[]) "
-                                                "RETURNING 1", (ids,)))
+                    vectors = len(
+                        self._rows(
+                            c, f"DELETE FROM {DOC_VECTORS} WHERE langchain_id = ANY(%s::uuid[]) RETURNING 1", (ids,)
+                        )
+                    )
         if days or weeks:
             LOG.info("history: retention removed %d days, %d weeks and %d vectors", len(days), len(weeks), vectors)
         return {"days": len(days), "weeks": len(weeks), "doc_ids": ids, "vectors": vectors}
@@ -624,8 +725,7 @@ class PgHistoryStore:
     def forget_all(self) -> Dict[str, Any]:
         """Drop schema history (data, meta, jobs, doc_vectors), the deprecated langchain_pg_* collection if any,
         then VACUUM."""
-        out: Dict[str, Any] = {"schema_dropped": False, "days": 0, "weeks": 0, "collection_rows": 0,
-                               "vacuum": False}
+        out: Dict[str, Any] = {"schema_dropped": False, "days": 0, "weeks": 0, "collection_rows": 0, "vacuum": False}
         with self.transaction() as c:
             exists = self._rows(c, "SELECT 1 FROM pg_namespace WHERE nspname = %s", (SCHEMA,))
             if exists:
@@ -636,16 +736,24 @@ class PgHistoryStore:
                 out["schema_dropped"] = True
             if self._langchain_tables(c):
                 out["collection_rows"] = self._rows(
-                    c, "WITH gone AS (DELETE FROM langchain_pg_embedding WHERE collection_id IN "
-                       "(SELECT uuid FROM langchain_pg_collection WHERE name = %s) RETURNING 1) "
-                       "SELECT count(*) FROM gone", (COLLECTION_NAME,))[0][0]
+                    c,
+                    "WITH gone AS (DELETE FROM langchain_pg_embedding WHERE collection_id IN "
+                    "(SELECT uuid FROM langchain_pg_collection WHERE name = %s) RETURNING 1) "
+                    "SELECT count(*) FROM gone",
+                    (COLLECTION_NAME,),
+                )[0][0]
                 self._rows(c, "DELETE FROM langchain_pg_collection WHERE name = %s", (COLLECTION_NAME,))
-        conn = self._connect(autocommit=True, statement_timeout_ms=0)    # VACUUM may take a while: no limit
+        conn = self._connect(autocommit=True, statement_timeout_ms=0)  # VACUUM may take a while: no limit
         try:
             self._rows(conn, "VACUUM")
             out["vacuum"] = True
         finally:
             conn.close()
-        LOG.info("history: forget removed schema %s (%d days, %d weeks), %d vector rows; VACUUM done",
-                 SCHEMA, out["days"], out["weeks"], out["collection_rows"])
+        LOG.info(
+            "history: forget removed schema %s (%d days, %d weeks), %d vector rows; VACUUM done",
+            SCHEMA,
+            out["days"],
+            out["weeks"],
+            out["collection_rows"],
+        )
         return out

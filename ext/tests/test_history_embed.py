@@ -23,10 +23,15 @@ LC_SKIP = "needs the history packages (config/requirements-history.txt)"
 
 BODY = b"model bytes"
 TOK = b"{}"
-SPEC = he.ModelSpec("test-model", "org/model", "0123456789abcdef0123", (
-    he.ModelFile("onnx/model_quantized.onnx", "model.onnx", hashlib.sha256(BODY).hexdigest(), len(BODY)),
-    he.ModelFile("tokenizer.json", "tokenizer.json", hashlib.sha256(TOK).hexdigest(), len(TOK)),
-))
+SPEC = he.ModelSpec(
+    "test-model",
+    "org/model",
+    "0123456789abcdef0123",
+    (
+        he.ModelFile("onnx/model_quantized.onnx", "model.onnx", hashlib.sha256(BODY).hexdigest(), len(BODY)),
+        he.ModelFile("tokenizer.json", "tokenizer.json", hashlib.sha256(TOK).hexdigest(), len(TOK)),
+    ),
+)
 
 
 class Fetch:
@@ -116,6 +121,7 @@ class EnsureModel(unittest.TestCase):
             if str(path).endswith(he.MARKER):
                 raise OSError("read-only")
             return real(path, *a, **kw)
+
         return fake
 
     def test_tampered_local_file_is_fetched_again(self):

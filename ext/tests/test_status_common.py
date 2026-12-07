@@ -1,6 +1,6 @@
 """Tests for status_common. Standard library only:
 
-    cd ext && python3 -m unittest discover -s tests -t tests -v
+cd ext && python3 -m unittest discover -s tests -t tests -v
 """
 
 import asyncio
@@ -42,6 +42,7 @@ def garmin_error(name, message, module="garminconnect.exceptions"):
 def raiser(exc):
     def fail():
         raise exc
+
     return fail
 
 
@@ -49,8 +50,10 @@ INTERNAL_RE = re.compile(r"^internal error \(ref [0-9a-f]{8}\)$")
 # The exact wording upstream's proxy gives garminconnect's errors.
 HINT = "Garmin Connect may be unreachable; check your network connection or try again later."
 PENDING_LOGIN = "Garmin login failed. Run 'garmin-mcp-auth' to authenticate, then restart the server."
-STALL = ("Garmin request 'get_stats' did not return within 90s and was abandoned; raise GARMIN_MCP_CALL_TIMEOUT "
-         "if Garmin is slow")
+STALL = (
+    "Garmin request 'get_stats' did not return within 90s and was abandoned; raise GARMIN_MCP_CALL_TIMEOUT "
+    "if Garmin is slow"
+)
 
 
 class TimeHelpers(unittest.TestCase):
@@ -69,16 +72,20 @@ class TimeHelpers(unittest.TestCase):
         for value in ("0001-01-01", "0001-12-31", "9999-01-01", "9999-12-31"):
             with self.subTest(value=value), self.assertRaises(sc.BadArgument) as ctx:
                 sc.parse_date(value, TZ)
-            self.assertEqual(str(ctx.exception),
-                             f"date must be YYYY-MM-DD between 0002-01-01 and 9998-12-31, got '{value}'")
-            for group_detail in (tool_errors.classify_exception(ctx.exception)[:2],
-                                 tool_errors.classify_text(f"Error: {ctx.exception}")):
+            self.assertEqual(
+                str(ctx.exception), f"date must be YYYY-MM-DD between 0002-01-01 and 9998-12-31, got '{value}'"
+            )
+            for group_detail in (
+                tool_errors.classify_exception(ctx.exception)[:2],
+                tool_errors.classify_text(f"Error: {ctx.exception}"),
+            ):
                 self.assertEqual(group_detail, (tool_errors.BAD_INPUT, tool_errors.DATE_DETAIL))
         with self.assertRaises(sc.BadArgument) as ctx:
             sc.report_date(dt.date.max, "end_date", "9999-12-31")
         self.assertTrue(str(ctx.exception).startswith("end_date must be YYYY-MM-DD between "), str(ctx.exception))
-        self.assertEqual(tool_errors.classify_text(f"Error: {ctx.exception}"),
-                         (tool_errors.BAD_INPUT, tool_errors.DATE_DETAIL))
+        self.assertEqual(
+            tool_errors.classify_text(f"Error: {ctx.exception}"), (tool_errors.BAD_INPUT, tool_errors.DATE_DETAIL)
+        )
         self.assertEqual(sc.report_date(dt.date(2026, 11, 10), "end_date", "2026-11-10"), dt.date(2026, 11, 10))
 
     def test_argument_errors_are_bad_argument(self):
@@ -89,8 +96,9 @@ class TimeHelpers(unittest.TestCase):
         self.assertTrue(issubclass(sc.SystemicFailure, tool_errors.KnownFailure))
         with self.assertRaises(sc.BadArgument) as ctx:
             sc.parse_date("10/11/2026", TZ)
-        self.assertEqual(tool_errors.classify_exception(ctx.exception)[:2],
-                         (tool_errors.BAD_INPUT, tool_errors.DATE_DETAIL))
+        self.assertEqual(
+            tool_errors.classify_exception(ctx.exception)[:2], (tool_errors.BAD_INPUT, tool_errors.DATE_DETAIL)
+        )
         with self.assertRaises(sc.BadArgument):
             sc.zone("Mars/Base")
         with mock.patch.dict(os.environ, {}, clear=True), self.assertRaises(sc.BadArgument) as ctx:
@@ -144,7 +152,8 @@ class TimeHelpers(unittest.TestCase):
                 sc.tz_name()
             with self.assertRaisesRegex(ValueError, "REPORT_TZ is not set"):
                 sc.zone()
-            self.assertEqual(sc.zone("Europe/Athens").key, "Europe/Athens")  # an explicit zone needs no env; gitleaks:allow (a zone name, not a key)
+            # An explicit zone needs no env.
+            self.assertEqual(sc.zone("Europe/Athens").key, "Europe/Athens")  # gitleaks:allow (a zone name, not a key)
         with mock.patch.dict(os.environ, {"REPORT_TZ": " Europe/London "}):
             self.assertEqual((sc.tz_name(), sc.zone().key), ("Europe/London", "Europe/London"))
         with mock.patch.dict(os.environ, {"REPORT_TZ": "Mars/Base"}):
@@ -166,15 +175,28 @@ class ReportText(unittest.TestCase):
     """The text helpers both status reports share: one behaviour each."""
 
     def test_num_txt(self):
-        cases = ((3, "3"), (3.0, "3"), (1.5, "1.5"), (1.23456, "1.23"), (0.105, "0.1"), (-2.5, "-2.5"),
-                 (-0.001, "0"), (None, "no data"), ("3", "no data"), (True, "no data"), (float("nan"), "no data"))
+        cases = (
+            (3, "3"),
+            (3.0, "3"),
+            (1.5, "1.5"),
+            (1.23456, "1.23"),
+            (0.105, "0.1"),
+            (-2.5, "-2.5"),
+            (-0.001, "0"),
+            (None, "no data"),
+            ("3", "no data"),
+            (True, "no data"),
+            (float("nan"), "no data"),
+        )
         for value, text in cases:
             with self.subTest(value=value):
                 self.assertEqual(sc.num_txt(value), text)
 
     def test_md_escape_includes_the_tilde(self):
-        self.assertEqual(sc.md_escape("~~fast~~ *x* [a](b) <i> #1 a|b `c` _d_ \\"),
-                         "\\~\\~fast\\~\\~ \\*x\\* \\[a\\](b) \\<i\\> \\#1 a\\|b \\`c\\` \\_d\\_ \\\\")
+        self.assertEqual(
+            sc.md_escape("~~fast~~ *x* [a](b) <i> #1 a|b `c` _d_ \\"),
+            "\\~\\~fast\\~\\~ \\*x\\* \\[a\\](b) \\<i\\> \\#1 a\\|b \\`c\\` \\_d\\_ \\\\",
+        )
 
     def test_word_count_reads_bold_as_a_space(self):
         self.assertEqual(sc.word_count("**Sleep:**7 h - **x**"), 5)
@@ -256,22 +278,34 @@ class Payloads(unittest.TestCase):
 
     def test_sport_group(self):
         for key, group in [
-            ("running", "run"), ("treadmill_running", "run"), ("virtual_run", "run"),
-            ("virtual_ride", "bike"), ("road_biking", "bike"), ("indoor_cycling", "bike"),
-            ("cycling", "bike"), ("lap_swimming", "swim"), ("open_water_swimming", "swim"),
-            ("strength_training", "other"), (None, "other"),
-            ("mountain_biking", "bike"), ("e_bike_mountain", "bike"), ("e_bike_fitness", "bike"),
-            ("gravel_cycling", "bike"), ("virtual_run", "run"),
+            ("running", "run"),
+            ("treadmill_running", "run"),
+            ("virtual_run", "run"),
+            ("virtual_ride", "bike"),
+            ("road_biking", "bike"),
+            ("indoor_cycling", "bike"),
+            ("cycling", "bike"),
+            ("lap_swimming", "swim"),
+            ("open_water_swimming", "swim"),
+            ("strength_training", "other"),
+            (None, "other"),
+            ("mountain_biking", "bike"),
+            ("e_bike_mountain", "bike"),
+            ("e_bike_fitness", "bike"),
+            ("gravel_cycling", "bike"),
+            ("virtual_run", "run"),
             # R10b: motor sports are not rides.
-            ("motorcycling", "other"), ("motorcycling_v2", "other"), ("Motorcycling", "other"),
+            ("motorcycling", "other"),
+            ("motorcycling_v2", "other"),
+            ("Motorcycling", "other"),
         ]:
             self.assertEqual(sc.sport_group(key), group, key)
 
     def test_match_completions(self):
         scheduled = [
-            {"date": "2026-03-16", "sport": "run", "activity_id": None},   # matched by date+sport
-            {"date": "2026-03-16", "sport": "run", "activity_id": None},   # second run that day: second activity
-            {"date": "2026-03-17", "sport": "bike", "activity_id": 501},   # linked by Garmin
+            {"date": "2026-03-16", "sport": "run", "activity_id": None},  # matched by date+sport
+            {"date": "2026-03-16", "sport": "run", "activity_id": None},  # second run that day: second activity
+            {"date": "2026-03-17", "sport": "bike", "activity_id": 501},  # linked by Garmin
             {"date": "2026-03-18", "sport": "swim", "activity_id": None},  # no swim that day
             {"date": "2026-03-17", "sport": "bike", "activity_id": None},  # only bike that day is the linked one
         ]
@@ -314,8 +348,13 @@ class Payloads(unittest.TestCase):
         scheduled = [{"date": "2026-03-18", "sport": "run", "activity_id": None}] * 2
         activities = [{"date": "2026-03-18", "sport": "run", "id": None}, {"date": "bad", "sport": "run", "id": None}]
         self.assertEqual(sc.match_completion_shifts(scheduled, activities, 6), [0, None])
-        linked = [{"date": "2026-03-18", "sport": "run", "activity_id": 9}, {"date": "2026-03-18", "sport": "run", "activity_id": None}]
-        self.assertEqual(sc.match_completion_shifts(linked, [{"date": "2026-03-18", "sport": "run", "id": 9}], 6), [0, None])
+        linked = [
+            {"date": "2026-03-18", "sport": "run", "activity_id": 9},
+            {"date": "2026-03-18", "sport": "run", "activity_id": None},
+        ]
+        self.assertEqual(
+            sc.match_completion_shifts(linked, [{"date": "2026-03-18", "sport": "run", "id": 9}], 6), [0, None]
+        )
 
     def test_match_completion_shifts_finds_the_most_matches(self):
         # Nearest-day first alone gives Tue->Tue and leaves Wed undone; the whole week moved one day early.
@@ -326,50 +365,76 @@ class Payloads(unittest.TestCase):
             return {"date": day, "sport": "run", "id": ident}
 
         window = {"max_early_days": 1, "max_late_days": 2}
-        self.assertEqual(sc.match_completion_shifts([run("2026-11-17"), run("2026-11-18")],
-                                                    [act("2026-11-16", 1), act("2026-11-17", 2)], **window), [1, 1])
-        self.assertEqual(sc.match_completion_shifts([run("2026-11-19"), run("2026-11-20")],
-                                                    [act("2026-11-20", 1), act("2026-11-22", 2)], **window), [1, 2])
+        self.assertEqual(
+            sc.match_completion_shifts(
+                [run("2026-11-17"), run("2026-11-18")], [act("2026-11-16", 1), act("2026-11-17", 2)], **window
+            ),
+            [1, 1],
+        )
+        self.assertEqual(
+            sc.match_completion_shifts(
+                [run("2026-11-19"), run("2026-11-20")], [act("2026-11-20", 1), act("2026-11-22", 2)], **window
+            ),
+            [1, 2],
+        )
         three = [run("2026-11-17"), run("2026-11-18"), run("2026-11-19")]
         acts = [act("2026-11-16", 1), act("2026-11-17", 2), act("2026-11-18", 3)]
         self.assertEqual(sc.match_completion_shifts(three, acts, **window), [1, 1, 1])
         # A same-day match stays when nothing is gained by moving it.
-        self.assertEqual(sc.match_completion_shifts([run("2026-11-17")], [act("2026-11-16", 1), act("2026-11-17", 2)],
-                                                    **window), [0])
+        self.assertEqual(
+            sc.match_completion_shifts([run("2026-11-17")], [act("2026-11-16", 1), act("2026-11-17", 2)], **window), [0]
+        )
         # An activity without a sport never completes a workout without one.
-        self.assertEqual(sc.match_completion_shifts([{"date": "2026-11-17", "sport": None, "activity_id": None}],
-                                                    [{"date": "2026-11-17", "sport": None, "id": 1}], **window), [None])
+        self.assertEqual(
+            sc.match_completion_shifts(
+                [{"date": "2026-11-17", "sport": None, "activity_id": None}],
+                [{"date": "2026-11-17", "sport": None, "id": 1}],
+                **window,
+            ),
+            [None],
+        )
 
     def test_match_completion_pairs(self):
         def run(day, link=None):
             return {"date": day, "sport": "run", "activity_id": link}
 
-        acts = [{"date": "2026-11-16", "start": "2026-11-16 18:00:00", "sport": "run", "id": 1},
-                {"date": "2026-11-18", "start": dt.datetime(2026, 11, 18, 7, 0), "sport": "run", "id": 2},
-                {"date": "2026-11-19", "sport": "run", "id": 3}]
+        acts = [
+            {"date": "2026-11-16", "start": "2026-11-16 18:00:00", "sport": "run", "id": 1},
+            {"date": "2026-11-18", "start": dt.datetime(2026, 11, 18, 7, 0), "sport": "run", "id": 2},
+            {"date": "2026-11-19", "sport": "run", "id": 3},
+        ]
         window = {"max_early_days": 1, "max_late_days": 2}
         # Signed gaps (negative = early): Tue <- Mon's run (-1), Wed <- Wed's (0), Thu <- Thu's (0).
-        self.assertEqual(sc.match_completion_pairs([run("2026-11-17"), run("2026-11-18"), run("2026-11-19")], acts,
-                                                   **window), [(0, -1), (1, 0), (2, 0)])
+        self.assertEqual(
+            sc.match_completion_pairs([run("2026-11-17"), run("2026-11-18"), run("2026-11-19")], acts, **window),
+            [(0, -1), (1, 0), (2, 0)],
+        )
         self.assertEqual(sc.match_completion_pairs([run("2026-11-16")], acts[1:], **window), [(0, 2)])
         # A Garmin link names its activity with the real gap; a link to an activity not in the list is (None, 0).
-        self.assertEqual(sc.match_completion_pairs([run("2026-11-17", 2), run("2026-11-17", 99)], acts, **window),
-                         [(1, 1), (None, 0)])
+        self.assertEqual(
+            sc.match_completion_pairs([run("2026-11-17", 2), run("2026-11-17", 99)], acts, **window),
+            [(1, 1), (None, 0)],
+        )
         # not_before drops the activities that started earlier (a datetime, a date or text); links still count.
         for floor in (dt.datetime(2026, 11, 16, 19, 0), dt.date(2026, 11, 17), "2026-11-16 19:00:00"):
-            self.assertEqual(sc.match_completion_pairs([run("2026-11-17")], acts, **window, not_before=floor),
-                             [(1, 1)], floor)
-        self.assertEqual(sc.match_completion_pairs([run("2026-11-17", 1)], acts, **window,
-                                                   not_before=dt.date(2026, 11, 18)), [(0, -1)])
-        self.assertEqual(sc.match_completion_pairs([run("2026-11-17")], acts, **window,
-                                                   not_before="2026-11-16 17:59:59"), [(0, -1)])
+            self.assertEqual(
+                sc.match_completion_pairs([run("2026-11-17")], acts, **window, not_before=floor), [(1, 1)], floor
+            )
+        self.assertEqual(
+            sc.match_completion_pairs([run("2026-11-17", 1)], acts, **window, not_before=dt.date(2026, 11, 18)),
+            [(0, -1)],
+        )
+        self.assertEqual(
+            sc.match_completion_pairs([run("2026-11-17")], acts, **window, not_before="2026-11-16 17:59:59"), [(0, -1)]
+        )
         # The shifts wrapper keeps its behaviour: absolute gaps, 0 for a link.
-        self.assertEqual(sc.match_completion_shifts([run("2026-11-17", 2), run("2026-11-17")], acts, **window),
-                         [0, 1])
+        self.assertEqual(sc.match_completion_shifts([run("2026-11-17", 2), run("2026-11-17")], acts, **window), [0, 1])
 
     def test_completion_sport(self):
-        self.assertEqual([sc.completion_sport(k) for k in ("treadmill_running", "virtual_ride", "lap_swimming")],
-                         ["run", "bike", "swim"])
+        self.assertEqual(
+            [sc.completion_sport(k) for k in ("treadmill_running", "virtual_ride", "lap_swimming")],
+            ["run", "bike", "swim"],
+        )
         self.assertEqual(sc.completion_sport(" Strength_Training "), "strength_training")
         for nothing in (None, "", "  ", 7):
             self.assertEqual(sc.completion_sport(nothing), "other")
@@ -394,9 +459,14 @@ class Fetching(unittest.TestCase):
         self.assertNotIn("garmin.com", bad["error"])
         self.assertIn("ms", bad)
 
-        echoed = sc.fetch_sync(raiser(garmin_error(
-            "GarminConnectConnectionError",
-            'API client error (404): {"path": "/usersummary-service/usersummary/daily/MyName"}')))
+        echoed = sc.fetch_sync(
+            raiser(
+                garmin_error(
+                    "GarminConnectConnectionError",
+                    'API client error (404): {"path": "/usersummary-service/usersummary/daily/MyName"}',
+                )
+            )
+        )
         self.assertEqual(echoed["error"], "no data from Garmin")  # the source phrase: no name, no path
         self.assertFalse(echoed["systemic"])
 
@@ -404,15 +474,34 @@ class Fetching(unittest.TestCase):
         # One sample per group: the error is the source phrase, never the exception text.
         samples = (
             (RuntimeError(PENDING_LOGIN), "Garmin login missing or expired", True),
-            (RuntimeError("Garmin login did not finish within 90s. Run 'garmin-mcp-auth' to verify your credentials, "
-                          "then restart the server."), "Garmin login missing or expired", True),
-            (garmin_error("GarminConnectTooManyRequestsError", "Garmin rate limit hit: Too many requests (429)."),
-             "Garmin rate limit", True),
-            (garmin_error("GarminConnectConnectionError", "Garmin Connect request failed: API Error 400 - Bad Request"),
-             "invalid input", False),
-            (garmin_error("GarminConnectConnectionError",
-                          f"Garmin Connect request failed: No data received from server. {HINT}"),
-             "no data from Garmin", False),
+            (
+                RuntimeError(
+                    "Garmin login did not finish within 90s. Run 'garmin-mcp-auth' to verify your credentials, "
+                    "then restart the server."
+                ),
+                "Garmin login missing or expired",
+                True,
+            ),
+            (
+                garmin_error("GarminConnectTooManyRequestsError", "Garmin rate limit hit: Too many requests (429)."),
+                "Garmin rate limit",
+                True,
+            ),
+            (
+                garmin_error(
+                    "GarminConnectConnectionError", "Garmin Connect request failed: API Error 400 - Bad Request"
+                ),
+                "invalid input",
+                False,
+            ),
+            (
+                garmin_error(
+                    "GarminConnectConnectionError",
+                    f"Garmin Connect request failed: No data received from server. {HINT}",
+                ),
+                "no data from Garmin",
+                False,
+            ),
             (TimeoutError(STALL), "Garmin Connect did not answer", True),
             (KeyError("dailySleepDTO"), INTERNAL_RE, False),
         )
@@ -435,31 +524,59 @@ class Fetching(unittest.TestCase):
     def test_systemic_follows_the_group(self):
         # Only login, rate limit and a network-wide "unavailable" end a report; a 404 never does, even when
         # its body holds "429" or "timeout", and a bug's text cannot make it systemic.
-        not_found_json = ("Garmin Connect request failed: API Error 404 - {'error': 'Not Found', "
-                          f"'traceId': '7c4291e0b5aa3f10'}}. {HINT}")
-        not_found_html = ("Garmin Connect request failed: API Error 404 - <html><body><h1>404</h1>request 4290 "
-                          f"timeout</body></html>. {HINT}")
-        dns = ("Garmin Connect request failed: Connection error: HTTPSConnectionPool(host='connectapi.garmin.com', "
-               "port=443): Max retries exceeded with url: /x (Caused by NameResolutionError('Failed to resolve')). "
-               f"{HINT}")
+        not_found_json = (
+            "Garmin Connect request failed: API Error 404 - {'error': 'Not Found', "
+            f"'traceId': '7c4291e0b5aa3f10'}}. {HINT}"
+        )
+        not_found_html = (
+            "Garmin Connect request failed: API Error 404 - <html><body><h1>404</h1>request 4290 "
+            f"timeout</body></html>. {HINT}"
+        )
+        dns = (
+            "Garmin Connect request failed: Connection error: HTTPSConnectionPool(host='connectapi.garmin.com', "
+            "port=443): Max retries exceeded with url: /x (Caused by NameResolutionError('Failed to resolve')). "
+            f"{HINT}"
+        )
         cases = (
             (garmin_error("GarminConnectConnectionError", not_found_json), "no data from Garmin", False),
             (garmin_error("GarminConnectConnectionError", not_found_html), "no data from Garmin", False),
-            (garmin_error("GarminConnectAuthenticationError", "Garmin authentication failed: API Error 401 - "
-                          "Unauthorized. Re-run 'garmin-mcp-auth' to refresh your tokens."),
-             "Garmin login missing or expired", True),
-            (garmin_error("GarminConnectTooManyRequestsError", "Garmin rate limit hit: API Error 429 - Too Many "
-                          "Requests. Wait a few minutes."), "Garmin rate limit", True),
+            (
+                garmin_error(
+                    "GarminConnectAuthenticationError",
+                    "Garmin authentication failed: API Error 401 - "
+                    "Unauthorized. Re-run 'garmin-mcp-auth' to refresh your tokens.",
+                ),
+                "Garmin login missing or expired",
+                True,
+            ),
+            (
+                garmin_error(
+                    "GarminConnectTooManyRequestsError",
+                    "Garmin rate limit hit: API Error 429 - Too Many Requests. Wait a few minutes.",
+                ),
+                "Garmin rate limit",
+                True,
+            ),
             (TimeoutError(STALL), "Garmin Connect did not answer", True),
             (garmin_error("GarminConnectConnectionError", dns), "Garmin Connect did not answer", True),
             (ConnectionRefusedError(61, "Connection refused"), "Garmin Connect did not answer", True),
-            (garmin_error("GarminConnectConnectionError",
-                          f"Garmin Connect request failed: API client error (403): Forbidden. {HINT}"),
-             "Garmin Connect did not answer", True),
+            (
+                garmin_error(
+                    "GarminConnectConnectionError",
+                    f"Garmin Connect request failed: API client error (403): Forbidden. {HINT}",
+                ),
+                "Garmin Connect did not answer",
+                True,
+            ),
             # One endpoint answering 5xx is not a network-wide failure: the rest of the report still runs.
-            (garmin_error("GarminConnectConnectionError",
-                          f"Garmin Connect request failed: API Error 503 - Service Unavailable. {HINT}"),
-             "Garmin Connect did not answer", False),
+            (
+                garmin_error(
+                    "GarminConnectConnectionError",
+                    f"Garmin Connect request failed: API Error 503 - Service Unavailable. {HINT}",
+                ),
+                "Garmin Connect did not answer",
+                False,
+            ),
             (RuntimeError("timed out"), INTERNAL_RE, False),
             (KeyError("rate limit"), INTERNAL_RE, False),
         )
@@ -471,8 +588,9 @@ class Fetching(unittest.TestCase):
                 else:
                     self.assertRegex(res["error"], phrase)
                 self.assertIs(res["systemic"], systemic)
-                results = asyncio.run(sc.fetch_all({"first": sc.call(raiser(exc)), "b": sc.call(lambda: "b")},
-                                                   first="first"))
+                results = asyncio.run(
+                    sc.fetch_all({"first": sc.call(raiser(exc)), "b": sc.call(lambda: "b")}, first="first")
+                )
                 self.assertEqual(sc.data_of(results["b"]), None if systemic else "b")
                 self.assertEqual(sc.systemic_failure(results, "first"), phrase if systemic else None)
 
@@ -524,8 +642,12 @@ class Fetching(unittest.TestCase):
     def test_skip_never_calls_and_says_why(self):
         # Key mode: skipped names get the fixed reason and are never called.
         seen = []
-        calls = {"stats": sc.call(seen.append, "stats"), "a": sc.call(seen.append, "a"),
-                 "b": sc.call(seen.append, "b"), "c": sc.call(seen.append, "c")}
+        calls = {
+            "stats": sc.call(seen.append, "stats"),
+            "a": sc.call(seen.append, "a"),
+            "b": sc.call(seen.append, "b"),
+            "c": sc.call(seen.append, "c"),
+        }
         results = asyncio.run(sc.fetch_all(calls, first="stats", skip=frozenset({"b"})))
         self.assertEqual(sorted(seen), ["a", "c", "stats"])
         self.assertEqual(list(results), ["stats", "a", "b", "c"])
@@ -633,13 +755,25 @@ class Fetching(unittest.TestCase):
         self.assertTrue(sc.is_systemic_error("Garmin rate limit hit: 429"))
         self.assertTrue(sc.is_systemic_error("TimeoutError: Garmin request 'get_stats' did not return within 90s"))
         self.assertFalse(sc.is_systemic_error("KeyError: 'dailySleepDTO'"))
-        for text in ("API Error 401 - Unauthorized", "API Error 403 - Forbidden", "Not authenticated",
-                     "API client error (401)", "API client error (403): Forbidden", "API Error 429",
-                     "Garmin returned 429", "API client error (429)"):
+        for text in (
+            "API Error 401 - Unauthorized",
+            "API Error 403 - Forbidden",
+            "Not authenticated",
+            "API client error (401)",
+            "API client error (403): Forbidden",
+            "API Error 429",
+            "Garmin returned 429",
+            "API client error (429)",
+        ):
             self.assertTrue(sc.is_systemic_error(text), text)
         # A bare 429 inside an id or a trace id is not a rate limit.
-        for text in ("API Error 404 - Not Found", "No data received from server", "activity id 4291 not found",
-                     "API Error 404 - {'error': 'Not Found', 'traceId': '7c4291e0b5aa3f10'}", "API Error 500"):
+        for text in (
+            "API Error 404 - Not Found",
+            "No data received from server",
+            "activity id 4291 not found",
+            "API Error 404 - {'error': 'Not Found', 'traceId': '7c4291e0b5aa3f10'}",
+            "API Error 500",
+        ):
             self.assertFalse(sc.is_systemic_error(text), text)
 
     def test_systemic_failure_names_the_reason(self):
@@ -648,20 +782,28 @@ class Fetching(unittest.TestCase):
         own_timeout = {"ok": False, "error": "timeout after 30s", "systemic": True}
         self.assertEqual(sc.systemic_failure({"stats": own_timeout}, "stats"), "timeout after 30s")
         empty = sc.fetch_sync(raiser(garmin_error("GarminConnectConnectionError", "No data received from server")))
-        for results in ({"stats": sc.fetch_sync(lambda: 1)}, {"stats": empty}, {}, {"other": login}, None,
-                        # Only a login, rate-limit or unavailable phrase (or our timeout) ends a report.
-                        {"stats": {"ok": False, "error": "internal error (ref 0123abcd)", "systemic": True}},
-                        {"stats": {"ok": False, "error": "no data from Garmin", "systemic": True}},
-                        {"stats": {"ok": False, "error": "Garmin rate limit", "systemic": False}}):
+        for results in (
+            {"stats": sc.fetch_sync(lambda: 1)},
+            {"stats": empty},
+            {},
+            {"other": login},
+            None,
+            # Only a login, rate-limit or unavailable phrase (or our timeout) ends a report.
+            {"stats": {"ok": False, "error": "internal error (ref 0123abcd)", "systemic": True}},
+            {"stats": {"ok": False, "error": "no data from Garmin", "systemic": True}},
+            {"stats": {"ok": False, "error": "Garmin rate limit", "systemic": False}},
+        ):
             with self.subTest(results=results):
                 self.assertIsNone(sc.systemic_failure(results, "stats"))
 
     def test_systemic_failure_text_keeps_its_group(self):
         # The tools answer "Error: <phrase>"; the tool-error wrapper must read each phrase back to its own group.
-        for phrase, group in (("Garmin login missing or expired", tool_errors.LOGIN),
-                              ("Garmin rate limit", tool_errors.RATE_LIMITED),
-                              ("Garmin Connect did not answer", tool_errors.UNAVAILABLE),
-                              ("timeout after 30s", tool_errors.UNAVAILABLE)):
+        for phrase, group in (
+            ("Garmin login missing or expired", tool_errors.LOGIN),
+            ("Garmin rate limit", tool_errors.RATE_LIMITED),
+            ("Garmin Connect did not answer", tool_errors.UNAVAILABLE),
+            ("timeout after 30s", tool_errors.UNAVAILABLE),
+        ):
             with self.subTest(phrase=phrase):
                 exc = sc.SystemicFailure(phrase)
                 self.assertEqual(str(exc), phrase)
@@ -690,20 +832,32 @@ class Fetching(unittest.TestCase):
             self.assertNotIn(source, by_source, "one line per failed call")
             by_source[source] = record
         self.assertEqual(set(by_source), set(calls) - {"fine"})
-        levels = {"login": logging.WARNING, "rate": logging.WARNING, "down": logging.WARNING, "slow": logging.WARNING,
-                  "bad": logging.INFO, "empty": logging.DEBUG, "bug": logging.ERROR}
+        levels = {
+            "login": logging.WARNING,
+            "rate": logging.WARNING,
+            "down": logging.WARNING,
+            "slow": logging.WARNING,
+            "bad": logging.INFO,
+            "empty": logging.DEBUG,
+            "bug": logging.ERROR,
+        }
         self.assertEqual({source: record.levelno for source, record in by_source.items()}, levels)
-        self.assertEqual(by_source["rate"].getMessage(), "status source failed: source=rate group=rate_limited: "
-                         "GarminConnectTooManyRequestsError: Too many requests (429)")
+        self.assertEqual(
+            by_source["rate"].getMessage(),
+            "status source failed: source=rate group=rate_limited: "
+            "GarminConnectTooManyRequestsError: Too many requests (429)",
+        )
         # fetch_all's own timeout: group unavailable, the "timeout after Ns" text, no traceback.
-        self.assertEqual(by_source["slow"].getMessage(),
-                         "status source failed: source=slow group=unavailable: timeout after 0s")
+        self.assertEqual(
+            by_source["slow"].getMessage(), "status source failed: source=slow group=unavailable: timeout after 0s"
+        )
         self.assertEqual(results["slow"]["error"], "timeout after 0s")
         # An internal error logs its ref (the one in the source's error) and its traceback.
         bug = by_source["bug"]
         ref = re.match(r"internal error \(ref ([0-9a-f]{8})\)$", results["bug"]["error"]).group(1)
-        self.assertEqual(bug.getMessage(),
-                         f"status source failed: ref={ref} source=bug group=internal: KeyError: 'dailySleepDTO'")
+        self.assertEqual(
+            bug.getMessage(), f"status source failed: ref={ref} source=bug group=internal: KeyError: 'dailySleepDTO'"
+        )
         self.assertIsNotNone(bug.exc_info)
         self.assertIsInstance(bug.exc_info[1], KeyError)
         for source in set(levels) - {"bug"}:
@@ -747,25 +901,32 @@ class Fetching(unittest.TestCase):
         with self.assertLogs("garmin_ext.status", level="DEBUG") as logs:
             failed = sc.unusable_answer(res, "schedule", "GraphQL answer without data")
         self.assertTrue(res["ok"])  # the fetch result itself is not changed
-        self.assertEqual(sc.source_meta({"schedule": failed})["schedule"],
-                         {"ok": False, "fetched_at": res["fetched_at"], "ms": res["ms"],
-                          "error": "Garmin Connect did not answer"})
+        self.assertEqual(
+            sc.source_meta({"schedule": failed})["schedule"],
+            {"ok": False, "fetched_at": res["fetched_at"], "ms": res["ms"], "error": "Garmin Connect did not answer"},
+        )
         self.assertIsNone(sc.data_of(failed))
         self.assertIsNone(sc.systemic_failure({"schedule": failed}, "schedule"))  # never ends a report
-        self.assertEqual([(r.levelno, r.getMessage()) for r in logs.records],
-                         [(logging.WARNING,
-                           "status source failed: source=schedule group=unavailable: GraphQL answer without data")])
+        self.assertEqual(
+            [(r.levelno, r.getMessage()) for r in logs.records],
+            [(logging.WARNING, "status source failed: source=schedule group=unavailable: GraphQL answer without data")],
+        )
 
     def test_skipped_calls_are_not_logged(self):
         seen = []
-        calls = {"stats": sc.call(raiser(RuntimeError(PENDING_LOGIN))), "a": sc.call(seen.append, "a"),
-                 "b": sc.call(seen.append, "b")}
+        calls = {
+            "stats": sc.call(raiser(RuntimeError(PENDING_LOGIN))),
+            "a": sc.call(seen.append, "a"),
+            "b": sc.call(seen.append, "b"),
+        }
         with self.assertLogs("garmin_ext.status", level="DEBUG") as logs:
             results = asyncio.run(sc.fetch_all(calls, first="stats"))
         self.assertEqual(seen, [])
         self.assertEqual(results["a"]["error"], "skipped: stats failed: Garmin login missing or expired")
-        self.assertEqual([r.getMessage() for r in logs.records],
-                         ["status source failed: source=stats group=login: RuntimeError: " + PENDING_LOGIN])
+        self.assertEqual(
+            [r.getMessage() for r in logs.records],
+            ["status source failed: source=stats group=login: RuntimeError: " + PENDING_LOGIN],
+        )
         # A call the report deadline never started is skipped, and not logged either.
         with self.assertNoLogs("garmin_ext.status", level="DEBUG"):
             results = asyncio.run(sc.fetch_all({"x": sc.call(lambda: 1)}, deadline_s=0))
@@ -775,7 +936,9 @@ class Fetching(unittest.TestCase):
     HINT = "Garmin Connect may be unreachable; check your network connection or try again later."
 
     def test_data_errors_are_not_systemic(self):
-        empty = f"GarminConnectConnectionError: Garmin Connect request failed: No data received from server. {self.HINT}"
+        empty = (
+            f"GarminConnectConnectionError: Garmin Connect request failed: No data received from server. {self.HINT}"
+        )
         missing = f"GarminConnectConnectionError: Garmin Connect request failed: API client error (404): 404 Client Error. {self.HINT}"
         self.assertFalse(sc.is_systemic_error(empty))
         self.assertFalse(sc.is_systemic_error(missing))
@@ -787,14 +950,17 @@ class Fetching(unittest.TestCase):
             f"(Caused by NameResolutionError('Failed to resolve')). {self.HINT}"
         )
         self.assertTrue(sc.is_systemic_error(dns))
-        self.assertTrue(sc.is_systemic_error(
-            "GarminConnectAuthenticationError: Garmin authentication failed: Authentication failed: 401. "
-            "Re-run 'garmin-mcp-auth' to refresh your tokens and restart the server."
-        ))
+        self.assertTrue(
+            sc.is_systemic_error(
+                "GarminConnectAuthenticationError: Garmin authentication failed: Authentication failed: 401. "
+                "Re-run 'garmin-mcp-auth' to refresh your tokens and restart the server."
+            )
+        )
 
     def test_empty_first_call_does_not_skip_the_rest(self):
-        empty_day = garmin_error("GarminConnectConnectionError",
-                                 f"Garmin Connect request failed: No data received from server. {self.HINT}")
+        empty_day = garmin_error(
+            "GarminConnectConnectionError", f"Garmin Connect request failed: No data received from server. {self.HINT}"
+        )
         calls = {"stats": sc.call(raiser(empty_day)), "a": sc.call(lambda: "a")}
         results = asyncio.run(sc.fetch_all(calls, first="stats"))
         self.assertFalse(results["stats"]["ok"])
@@ -827,13 +993,17 @@ class SoftFailure(unittest.TestCase):
         with self.assertLogs(logger, "DEBUG") as logs:
             sc.log_soft_failure(logger, "x: not read", caught[0], (OSError,))
             sc.log_soft_failure(logger, "x: not read", caught[1], (OSError,))
-            sc.log_soft_failure(logger, "x: not read", RuntimeError("SECRET-VALUE"))   # never raised: no place
+            sc.log_soft_failure(logger, "x: not read", RuntimeError("SECRET-VALUE"))  # never raised: no place
         self.assertEqual([r.levelname for r in logs.records], ["WARNING", "ERROR", "ERROR"])
         self.assertEqual(logs.records[0].getMessage(), "x: not read (OSError)")
-        self.assertRegex(logs.records[1].getMessage(),
-                         r"^x: not read \(KeyError at test_status_common\.py:\d+ boom\): not a database failure, "
-                         r"likely a bug$")
-        self.assertEqual(logs.records[2].getMessage(), "x: not read (RuntimeError): not a database failure, likely a bug")
+        self.assertRegex(
+            logs.records[1].getMessage(),
+            r"^x: not read \(KeyError at test_status_common\.py:\d+ boom\): not a database failure, "
+            r"likely a bug$",
+        )
+        self.assertEqual(
+            logs.records[2].getMessage(), "x: not read (RuntimeError): not a database failure, likely a bug"
+        )
         self.assertFalse(any("SECRET" in line for line in logs.output))
         self.assertEqual(sc.failure_place(ValueError("x")), "")
 

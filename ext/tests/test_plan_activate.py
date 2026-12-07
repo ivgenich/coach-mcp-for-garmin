@@ -43,8 +43,16 @@ class Base(unittest.TestCase):
 class StartStop(Base):
     def test_start_then_stop_and_start_again(self):
         out = json.loads(self.start())
-        self.assertEqual(out, {"plan_id": self.pid, "version": self.version, "status": "active", "changed": True,
-                               "note": pa.NOTE_STARTED})
+        self.assertEqual(
+            out,
+            {
+                "plan_id": self.pid,
+                "version": self.version,
+                "status": "active",
+                "changed": True,
+                "note": pa.NOTE_STARTED,
+            },
+        )
         self.assertEqual(self.status(), "active")
         self.assertEqual(self.store.tracked_plan(self.fp)["plan_id"], self.pid)
         # The same call again changes nothing (idempotent).
@@ -64,9 +72,15 @@ class StartStop(Base):
     def test_stop_keeps_links_and_feedback(self):
         self.start()
         self.store.save_feedback(self.pid, "20261202-run", 4, 0, "none", False)
-        tr.refresh_links(self.store, self.fp, WEEK1 + dt.timedelta(days=1),
-                         [act(9, WEEK1 + dt.timedelta(days=1), 7, "running", 8.0, 45)], [], tz=UTC,
-                         today=WEEK1 + dt.timedelta(days=1))
+        tr.refresh_links(
+            self.store,
+            self.fp,
+            WEEK1 + dt.timedelta(days=1),
+            [act(9, WEEK1 + dt.timedelta(days=1), 7, "running", 8.0, 45)],
+            [],
+            tz=UTC,
+            today=WEEK1 + dt.timedelta(days=1),
+        )
         self.assertEqual(len(self.store.links(self.pid)), 1)
         self.stop()
         self.assertEqual((len(self.store.links(self.pid)), len(self.store.feedback(self.pid))), (1, 1))
@@ -83,15 +97,16 @@ class StartStop(Base):
         self.start()
         later, version = make_plan(self.store, self.fp, "later", active=False)
         self.store.plans[later]["race_date"] = RACE + dt.timedelta(days=200)
-        self.today = RACE + dt.timedelta(days=1)   # the first plan's race has passed
+        self.today = RACE + dt.timedelta(days=1)  # the first plan's race has passed
         self.assertEqual(json.loads(self.start(later, version))["status"], "active")
         self.assertEqual(self.status(), "finished")
 
 
 class Refusals(Base):
     def test_only_the_current_version_of_a_draft(self):
-        self.store.save_preview(self.fp, self.pid, RACE, 1, {"race_date": RACE.isoformat()}, {"weeks": []},
-                                "c" * 64)   # a new version 2
+        self.store.save_preview(
+            self.fp, self.pid, RACE, 1, {"race_date": RACE.isoformat()}, {"weeks": []}, "c" * 64
+        )  # a new version 2
         self.assertEqual(self.start(version=1), pa.TEXT_OLD_VERSION)
         self.assertEqual(self.status(), "draft")
         self.assertEqual(json.loads(self.start(version=2))["version"], 2)
@@ -99,12 +114,14 @@ class Refusals(Base):
     def test_the_active_plan_adopts_a_newer_proposed_version(self):
         # 1.1.1: a plan_preview of the active plan is stored as a proposal; start with its version adopts it
         json.loads(self.start())
-        self.store.save_preview(self.fp, self.pid, RACE, 1, {"race_date": RACE.isoformat()}, {"weeks": []},
-                                "d" * 64, adopt=False)   # version 2, proposed
+        self.store.save_preview(
+            self.fp, self.pid, RACE, 1, {"race_date": RACE.isoformat()}, {"weeks": []}, "d" * 64, adopt=False
+        )  # version 2, proposed
         self.assertEqual(self.store.tracked_plan(self.fp)["current_version"], 1)
         out = json.loads(self.start(version=2))
-        self.assertEqual((out["version"], out["status"], out["changed"], out["note"]),
-                         (2, "active", True, pa.NOTE_ADOPTED))
+        self.assertEqual(
+            (out["version"], out["status"], out["changed"], out["note"]), (2, "active", True, pa.NOTE_ADOPTED)
+        )
         self.assertEqual(self.store.tracked_plan(self.fp)["current_version"], 2)
         self.assertEqual(json.loads(self.start(version=2))["changed"], False)
         self.assertEqual(self.start(version=1), pa.TEXT_OLD_VERSION)
@@ -121,7 +138,7 @@ class Refusals(Base):
     def test_a_race_that_passed(self):
         self.today = RACE + dt.timedelta(days=1)
         self.assertEqual(self.start(), pa.TEXT_PAST_RACE)
-        self.today = RACE   # race day itself: not passed yet
+        self.today = RACE  # race day itself: not passed yet
         self.assertEqual(json.loads(self.start())["status"], "active")
 
     def test_stop_refused_while_the_plan_has_garmin_workouts(self):
@@ -129,10 +146,20 @@ class Refusals(Base):
         for state in sorted(pa.GARMIN_STATES):
             with self.subTest(state=state):
                 self.store.workout_rows[(self.pid, "20261202-run")] = {
-                    "plan_id": self.pid, "workout_key": "20261202-run", "version": 1, "date_local": WEEK1,
-                    "role": "easy", "dto_hash": "h" * 64, "state": state, "garmin_workout_id": 990001,
-                    "garmin_schedule_id": None, "state_changed_at": self.clock.now, "linked_activity_id": None,
-                    "link_status": None, "link_checked_at": None}
+                    "plan_id": self.pid,
+                    "workout_key": "20261202-run",
+                    "version": 1,
+                    "date_local": WEEK1,
+                    "role": "easy",
+                    "dto_hash": "h" * 64,
+                    "state": state,
+                    "garmin_workout_id": 990001,
+                    "garmin_schedule_id": None,
+                    "state_changed_at": self.clock.now,
+                    "linked_activity_id": None,
+                    "link_status": None,
+                    "link_checked_at": None,
+                }
                 self.assertEqual(self.stop(), pa.TEXT_GARMIN)
                 self.assertEqual(self.status(), "active")
         for state in ("local", "deleted", "failed", "pending", "conflict"):
@@ -145,7 +172,7 @@ class Refusals(Base):
         self.assertEqual(self.start(foreign, version), pt.TEXT_NOT_FOUND)
         self.assertEqual(self.store.get_plan(other, foreign)["status"], "draft")
         self.assertEqual(self.start("a" * 32, 1), pt.TEXT_NOT_FOUND)
-        self.store.meta[ps.META_MISMATCH] = "yes"   # Garmin signed in to another account
+        self.store.meta[ps.META_MISMATCH] = "yes"  # Garmin signed in to another account
         self.assertEqual(self.start(), pt.TEXT_NO_ACCOUNT)
         del self.store.meta[ps.META_MISMATCH]
         del self.store.meta[ps.META_ACCOUNT]
@@ -153,11 +180,17 @@ class Refusals(Base):
         self.assertEqual(self.status(), "draft")
 
     def test_bad_input_fixed_texts(self):
-        for args, word in (((self.pid, 0, "start"), "version is required"), (("", 1, "start"), "plan_id is required"),
-                           (("../x", 1, "start"), "plan_id"), ((self.pid, 1, "Start"), "action"),
-                           ((self.pid, 1, "cancel"), "action"), ((self.pid, True, "start"), "version"),
-                           ((self.pid, "1", "start"), "version"), ((self.pid, 1_000_001, "start"), "version"),
-                           ((self.pid, -1, "start"), "version")):
+        for args, word in (
+            ((self.pid, 0, "start"), "version is required"),
+            (("", 1, "start"), "plan_id is required"),
+            (("../x", 1, "start"), "plan_id"),
+            ((self.pid, 1, "Start"), "action"),
+            ((self.pid, 1, "cancel"), "action"),
+            ((self.pid, True, "start"), "version"),
+            ((self.pid, "1", "start"), "version"),
+            ((self.pid, 1_000_001, "start"), "version"),
+            ((self.pid, -1, "start"), "version"),
+        ):
             with self.subTest(args=args):
                 out = self.svc.activate(*args)
                 self.assertTrue(out.startswith("Error: Invalid input: "), out)
@@ -201,7 +234,7 @@ class AfterActivationWithoutWrites(Base):
     """Right after plan_activate (no Garmin write ever): tracking, the daily line, feedback and the counts."""
 
     def test_tracking_daily_feedback_and_counts(self):
-        day = WEEK1 + dt.timedelta(days=1)   # 20261202-run (easy 8 km) is on this day
+        day = WEEK1 + dt.timedelta(days=1)  # 20261202-run (easy 8 km) is on this day
         run = [act(7, day, 7, "running", 8.2, 47)]
         feedback = pt.PlanService(lambda: None, lambda: self.store, lambda: day)
         # A draft: nothing follows it.
@@ -210,13 +243,15 @@ class AfterActivationWithoutWrites(Base):
         json.loads(self.start())
         state = tr.refresh_links(self.store, self.fp, day, run, [], tz=UTC, today=day)
         today = tr.today_plan(self.store, self.fp, day, state=state)
-        self.assertEqual((today["workout_key"], today["link_status"], today["feedback_due"]), ("20261202-run", "done", True))
+        self.assertEqual(
+            (today["workout_key"], today["link_status"], today["feedback_due"]), ("20261202-run", "done", True)
+        )
         counts = tr.week_counts(self.store, self.fp, WEEK1, state=state)
         self.assertEqual(counts["done"], 1)
         stored = json.loads(feedback.feedback("20261202-run", 4, 0, "none", False))
         self.assertEqual((stored["stored"], stored["plan_id"]), (True, self.pid))
         self.assertFalse(tr.today_plan(self.store, self.fp, day)["feedback_due"])
-        self.assertEqual([r["state"] for r in self.store.links(self.pid)], [ps.LOCAL_STATE])   # no Garmin row
+        self.assertEqual([r["state"] for r in self.store.links(self.pid)], [ps.LOCAL_STATE])  # no Garmin row
 
 
 class Registration(unittest.TestCase):

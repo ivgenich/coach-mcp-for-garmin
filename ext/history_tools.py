@@ -49,31 +49,72 @@ FALLBACK_CHANNELS = ("keyword",)  # when the local model cannot load
 WEEK_FLAG_IDS = ("hrv_down", "short_nights", "volume_jump", "load_high")
 DAY_FLAG_IDS = ("low_hrv", "hrv_low_trend", "high_rhr", "short_sleep", "sleep_debt")
 KEY_MODE_ABSENT = ("load_high", "load_low")
-WEEK_NUMBERS = ("hrv_avg_7d", "hrv_delta_ms", "hrv_status", "sleep_avg_h", "nights_under_6h", "sleep_avg_score",
-                "rhr_avg", "stress_avg", "body_battery_high_avg", "total_hours", "change_pct", "sessions",
-                "run_hours", "bike_hours", "swim_hours", "other_hours", "acwr", "acwr_status", "load_acute")
-DAY_NUMBERS = ("sleep_score", "hrv", "hrv_7d", "hrv_status", "rhr", "rhr_7d", "stress_avg", "body_battery_high",
-               "body_battery_low", "sessions")
+WEEK_NUMBERS = (
+    "hrv_avg_7d",
+    "hrv_delta_ms",
+    "hrv_status",
+    "sleep_avg_h",
+    "nights_under_6h",
+    "sleep_avg_score",
+    "rhr_avg",
+    "stress_avg",
+    "body_battery_high_avg",
+    "total_hours",
+    "change_pct",
+    "sessions",
+    "run_hours",
+    "bike_hours",
+    "swim_hours",
+    "other_hours",
+    "acwr",
+    "acwr_status",
+    "load_acute",
+)
+DAY_NUMBERS = (
+    "sleep_score",
+    "hrv",
+    "hrv_7d",
+    "hrv_status",
+    "rhr",
+    "rhr_7d",
+    "stress_avg",
+    "body_battery_high",
+    "body_battery_low",
+    "sessions",
+)
 WEEK_NOT_STORED = ("plan", "gear", "long_session")
 
-NOTE = ("Numbers are stored values computed by the server's rules. Cite them with their dates; do not compute "
-        "new ones or fill gaps. similarity ranks results, it is not a percentage.")
-TEXT_EMPTY = ("No data: the history index is empty so far. Indexing runs in the background at a slow, safe pace "
-              "and fills about a year of history over several days; try again later. get_weekly_status with an "
-              "end_date still reads any past week from Garmin.")
-TEXT_MISMATCH = ("No data: the stored history belongs to a different Garmin account, so it is not used. The "
-                 "server owner can delete it by setting HISTORY_FORGET=yes once.")
-TEXT_DB = ("No data: the history database did not answer; try again in a few minutes. Live tools such as "
-           "get_weekly_status still work.")
-TEXT_MIN_WEEKS = ("No data: similar-week search needs at least 8 indexed weeks with enough numbers; {n} so far. "
-                  "get_weekly_status compares any single week with the week before it.")
-TEXT_OUTSIDE = ("No data: {day} is not in the history index (it covers {start} to {end}). get_weekly_status with "
-                "that end_date reads it from Garmin.")
+NOTE = (
+    "Numbers are stored values computed by the server's rules. Cite them with their dates; do not compute "
+    "new ones or fill gaps. similarity ranks results, it is not a percentage."
+)
+TEXT_EMPTY = (
+    "No data: the history index is empty so far. Indexing runs in the background at a slow, safe pace "
+    "and fills about a year of history over several days; try again later. get_weekly_status with an "
+    "end_date still reads any past week from Garmin."
+)
+TEXT_MISMATCH = (
+    "No data: the stored history belongs to a different Garmin account, so it is not used. The "
+    "server owner can delete it by setting HISTORY_FORGET=yes once."
+)
+TEXT_DB = (
+    "No data: the history database did not answer; try again in a few minutes. Live tools such as "
+    "get_weekly_status still work."
+)
+TEXT_MIN_WEEKS = (
+    "No data: similar-week search needs at least 8 indexed weeks with enough numbers; {n} so far. "
+    "get_weekly_status compares any single week with the week before it."
+)
+TEXT_OUTSIDE = (
+    "No data: {day} is not in the history index (it covers {start} to {end}). get_weekly_status with "
+    "that end_date reads it from Garmin."
+)
 TEXT_NOTHING = "No data: nothing in the stored history matches this search ({n} {kind}s searched)."
 # Appended to TEXT_NOTHING while index.complete is false (eval H03: without it the answer did not say the
 # history is partial).
-TEXT_PARTIAL = ("The history index is still filling: it covers only {start} to {end}, so older weeks were not "
-                "searched; say so.")
+TEXT_PARTIAL = (
+    "The history index is still filling: it covers only {start} to {end}, so older weeks were not searched; say so."
+)
 
 _COMMON = (
     "Searches the server's stored history of daily and weekly numbers. Does not call Garmin. Every number is "
@@ -153,8 +194,9 @@ def known_ids(kind: str) -> Tuple[str, ...]:
 
     if kind == "week":
         return tuple(dict.fromkeys(WEEK_FLAG_IDS + tuple(history_docs.WEEK_TAGS)))
-    return tuple(dict.fromkeys(DAY_FLAG_IDS + tuple(t for t in history_docs.DAY_TAGS if t != "partial"
-                                                    and t != "other_day")))
+    return tuple(
+        dict.fromkeys(DAY_FLAG_IDS + tuple(t for t in history_docs.DAY_TAGS if t != "partial" and t != "other_day"))
+    )
 
 
 def parse_flags(value: Any, kind: str, key_mode: bool) -> List[str]:
@@ -195,8 +237,11 @@ def _iso(value: Any) -> Optional[str]:
 
 
 def _d(value: Any) -> dt.date:
-    return value if isinstance(value, dt.date) and not isinstance(value, dt.datetime) else \
-        dt.date.fromisoformat(str(value)[:10])
+    return (
+        value
+        if isinstance(value, dt.date) and not isinstance(value, dt.datetime)
+        else dt.date.fromisoformat(str(value)[:10])
+    )
 
 
 def _round(v: Any) -> Any:
@@ -227,10 +272,18 @@ class HistoryService:
     (PgDocIndex or MemoryDocIndex). today(): the local date (REPORT_TZ). cross_encoder: for the optional
     reranker (history_retrieval.RERANK)."""
 
-    def __init__(self, store: Any, index_for: Callable[[str], Any], *, today: Callable[[], dt.date],
-                 key_mode: bool = False, cross_encoder: Any = None,
-                 similar_channels: Sequence[str] = SIMILAR_CHANNELS,
-                 search_channels: Sequence[str] = SEARCH_CHANNELS, rerank: Optional[bool] = None) -> None:
+    def __init__(
+        self,
+        store: Any,
+        index_for: Callable[[str], Any],
+        *,
+        today: Callable[[], dt.date],
+        key_mode: bool = False,
+        cross_encoder: Any = None,
+        similar_channels: Sequence[str] = SIMILAR_CHANNELS,
+        search_channels: Sequence[str] = SEARCH_CHANNELS,
+        rerank: Optional[bool] = None,
+    ) -> None:
         self.store = store
         self.index_for = index_for
         self.today = today
@@ -285,9 +338,15 @@ class HistoryService:
         stale = bool(end) and _d(end) < yesterday - dt.timedelta(days=STALE_DAYS)
         if weeks_to is not None and _d(weeks_to) < expected_week_end(today):
             stale = True
-        block = {"from": start, "to": end, "weeks": cov.get("final_weeks", cov.get("weeks", 0)),
-                 "weeks_to": weeks_to, "days": cov.get("days_with_data", cov.get("days", 0)),
-                 "complete": complete, "stale": stale}
+        block = {
+            "from": start,
+            "to": end,
+            "weeks": cov.get("final_weeks", cov.get("weeks", 0)),
+            "weeks_to": weeks_to,
+            "days": cov.get("days_with_data", cov.get("days", 0)),
+            "complete": complete,
+            "stale": stale,
+        }
         modes = self.store.meta_get("index_mode")
         if modes:
             block["mode"] = modes
@@ -328,9 +387,8 @@ class HistoryService:
         out: Dict[str, Dict[str, Any]] = {}
         ordered = sorted(weeks, key=lambda r: _d(r["start"]))
         for i, row in enumerate(ordered):
-            before = [r["numbers"] for r in reversed(ordered[max(0, i - 4):i])]
-            out[_iso(row["start"])] = history_docs.week_document(
-                {**row, "start": _d(row["start"])}, before)
+            before = [r["numbers"] for r in reversed(ordered[max(0, i - 4) : i])]
+            out[_iso(row["start"])] = history_docs.week_document({**row, "start": _d(row["start"])}, before)
         return out
 
     @staticmethod
@@ -347,9 +405,15 @@ class HistoryService:
                 out[day.isoformat()] = doc
         return out
 
-    def _week_result(self, rank: int, row: Mapping[str, Any], doc: Mapping[str, Any],
-                     weeks_by_start: Mapping[str, Mapping[str, Any]], docs: Mapping[str, Mapping[str, Any]],
-                     meta: Mapping[str, Any]) -> Dict[str, Any]:
+    def _week_result(
+        self,
+        rank: int,
+        row: Mapping[str, Any],
+        doc: Mapping[str, Any],
+        weeks_by_start: Mapping[str, Mapping[str, Any]],
+        docs: Mapping[str, Mapping[str, Any]],
+        meta: Mapping[str, Any],
+    ) -> Dict[str, Any]:
         start = _d(row["start"])
         n = row["numbers"]
         md = doc["metadata"]
@@ -358,26 +422,47 @@ class HistoryService:
             nxt = (start + dt.timedelta(days=7 * i)).isoformat()
             if nxt in weeks_by_start:
                 nn = weeks_by_start[nxt]["numbers"]
-                follow.append({"start": nxt, "level": nn.get("level"), "flags": list(nn.get("flags") or []),
-                               "tags": list(docs.get(nxt, {}).get("metadata", {}).get("tags", [])),
-                               "numbers": _pick(nn, ("hrv_delta_ms", "sleep_avg_h", "total_hours"))})
+                follow.append(
+                    {
+                        "start": nxt,
+                        "level": nn.get("level"),
+                        "flags": list(nn.get("flags") or []),
+                        "tags": list(docs.get(nxt, {}).get("metadata", {}).get("tags", [])),
+                        "numbers": _pick(nn, ("hrv_delta_ms", "sleep_avg_h", "total_hours")),
+                    }
+                )
         missing = sorted(set(md.get("missing") or []) | set(WEEK_NOT_STORED))
         if len(follow) < FOLLOW_WEEKS:
             missing.append("followed_by: later weeks not indexed")
-        result = {"rank": rank, "kind": "week", "start": start.isoformat(),
-                  "end": (start + dt.timedelta(days=6)).isoformat(), "level": n.get("level"),
-                  "flags": list(n.get("flags") or []), "tags": list(md.get("tags") or []),
-                  "matched_on": [_CHANNEL_WORD[c] for c in meta.get("matched_on", []) if c in _CHANNEL_WORD],
-                  "numbers": _pick(n, WEEK_NUMBERS), "why": list(meta.get("why") or []),
-                  "followed_by": follow, "missing": missing, "final": bool(row.get("final"))}
+        result = {
+            "rank": rank,
+            "kind": "week",
+            "start": start.isoformat(),
+            "end": (start + dt.timedelta(days=6)).isoformat(),
+            "level": n.get("level"),
+            "flags": list(n.get("flags") or []),
+            "tags": list(md.get("tags") or []),
+            "matched_on": [_CHANNEL_WORD[c] for c in meta.get("matched_on", []) if c in _CHANNEL_WORD],
+            "numbers": _pick(n, WEEK_NUMBERS),
+            "why": list(meta.get("why") or []),
+            "followed_by": follow,
+            "missing": missing,
+            "final": bool(row.get("final")),
+        }
         if meta.get("similarity") is not None:
             result["similarity"] = meta["similarity"]
         if self.key_mode or n.get("mode") == "key":
             result["mode"] = n.get("mode") or "key"
         return result
 
-    def _day_result(self, rank: int, row: Mapping[str, Any], doc: Mapping[str, Any],
-                    docs: Mapping[str, Mapping[str, Any]], meta: Mapping[str, Any]) -> Dict[str, Any]:
+    def _day_result(
+        self,
+        rank: int,
+        row: Mapping[str, Any],
+        doc: Mapping[str, Any],
+        docs: Mapping[str, Mapping[str, Any]],
+        meta: Mapping[str, Any],
+    ) -> Dict[str, Any]:
         day = _d(row["date"])
         md = doc["metadata"]
         follow = []
@@ -386,11 +471,21 @@ class HistoryService:
             if nxt in docs:
                 fm = docs[nxt]["metadata"]
                 follow.append({"date": nxt, "level": fm.get("level"), "flags": list(fm.get("flags") or [])})
-        return {"rank": rank, "kind": "day", "start": day.isoformat(), "end": day.isoformat(),
-                "level": md.get("level"), "flags": list(md.get("flags") or []), "tags": list(md.get("tags") or []),
-                "matched_on": [_CHANNEL_WORD[c] for c in meta.get("matched_on", []) if c in _CHANNEL_WORD],
-                "numbers": _day_numbers(row["numbers"]), "why": list(meta.get("why") or []),
-                "followed_by": follow, "missing": sorted(md.get("missing") or []), "final": bool(row.get("final"))}
+        return {
+            "rank": rank,
+            "kind": "day",
+            "start": day.isoformat(),
+            "end": day.isoformat(),
+            "level": md.get("level"),
+            "flags": list(md.get("flags") or []),
+            "tags": list(md.get("tags") or []),
+            "matched_on": [_CHANNEL_WORD[c] for c in meta.get("matched_on", []) if c in _CHANNEL_WORD],
+            "numbers": _day_numbers(row["numbers"]),
+            "why": list(meta.get("why") or []),
+            "followed_by": follow,
+            "missing": sorted(md.get("missing") or []),
+            "final": bool(row.get("final")),
+        }
 
     @staticmethod
     def _answer(obj: Dict[str, Any]) -> str:
@@ -399,8 +494,9 @@ class HistoryService:
 
     # -- tools
 
-    def find_similar_weeks(self, end_date: str = "", focus: str = "overall", k: Any = DEFAULT_K,
-                           date_from: str = "", date_to: str = "") -> str:
+    def find_similar_weeks(
+        self, end_date: str = "", focus: str = "overall", k: Any = DEFAULT_K, date_from: str = "", date_to: str = ""
+    ) -> str:
         import history_retrieval as hr
 
         try:
@@ -417,8 +513,9 @@ class HistoryService:
         except _db_errors() as exc:  # every database read: a fixed text; anything else is a bug for launch
             return self._db_failure(exc)
 
-    def _find_similar_weeks(self, ref_day: Optional[dt.date], focus: str, k: int, lo: Optional[dt.date],
-                            hi: Optional[dt.date]) -> str:
+    def _find_similar_weeks(
+        self, ref_day: Optional[dt.date], focus: str, k: int, lo: Optional[dt.date], hi: Optional[dt.date]
+    ) -> str:
         import history_retrieval as hr
 
         fp, text = self._account()
@@ -444,11 +541,17 @@ class HistoryService:
         docs = self._week_docs(weeks)
         req_index = self.index_for(fp)
         channels = self._channels(req_index, self.similar_channels)
-        req = hr.SearchRequest(kind="week", text=docs[ref_start]["page_content"] if channels != ("numbers",) else "",
-                               reference={**reference, "start": ref_start}, focus=focus,
-                               date_from=lo.isoformat() if lo else "0001-01-01",
-                               date_to=hi.isoformat() if hi else "9999-12-31", k=k, channels=channels,
-                               rerank=hr.RERANK if self.rerank is None else self.rerank)
+        req = hr.SearchRequest(
+            kind="week",
+            text=docs[ref_start]["page_content"] if channels != ("numbers",) else "",
+            reference={**reference, "start": ref_start},
+            focus=focus,
+            date_from=lo.isoformat() if lo else "0001-01-01",
+            date_to=hi.isoformat() if hi else "9999-12-31",
+            k=k,
+            channels=channels,
+            rerank=hr.RERANK if self.rerank is None else self.rerank,
+        )
         try:
             found, used = hr.search(req_index, weeks, req, self.cross_encoder)
         except hr.NotEnoughHistory as exc:
@@ -462,23 +565,42 @@ class HistoryService:
         for d in found:
             start = d.metadata["start"]
             if start in by_start and start in docs:
-                results.append(self._week_result(len(results) + 1, by_start[start], docs[start], by_start, docs,
-                                                 d.metadata))
+                results.append(
+                    self._week_result(len(results) + 1, by_start[start], docs[start], by_start, docs, d.metadata)
+                )
         _metric("find_similar_weeks", "ok" if results else "empty", used)
         ref_n = reference["numbers"]
-        answer: Dict[str, Any] = {"kind": "similar_weeks", "index": index,
-                  "reference": {"start": ref_start, "end": (_d(ref_start) + dt.timedelta(days=6)).isoformat(),
-                                "level": ref_n.get("level"), "flags": list(ref_n.get("flags") or []),
-                                "numbers": _pick(ref_n, WEEK_NUMBERS), "final": bool(reference.get("final"))},
-                  "focus": focus, "results": results, "note": NOTE}
+        answer: Dict[str, Any] = {
+            "kind": "similar_weeks",
+            "index": index,
+            "reference": {
+                "start": ref_start,
+                "end": (_d(ref_start) + dt.timedelta(days=6)).isoformat(),
+                "level": ref_n.get("level"),
+                "flags": list(ref_n.get("flags") or []),
+                "numbers": _pick(ref_n, WEEK_NUMBERS),
+                "final": bool(reference.get("final")),
+            },
+            "focus": focus,
+            "results": results,
+            "note": NOTE,
+        }
         if note:
             answer["reference"]["note"] = note
         if not results:
             answer["note"] = "No other stored week shares enough numbers with the reference. " + NOTE
         return self._answer(answer)
 
-    def search_history(self, query: str = "", kind: str = "week", flags: str = "", date_from: str = "",
-                       date_to: str = "", order: str = "relevance", k: Any = DEFAULT_K) -> str:
+    def search_history(
+        self,
+        query: str = "",
+        kind: str = "week",
+        flags: str = "",
+        date_from: str = "",
+        date_to: str = "",
+        order: str = "relevance",
+        k: Any = DEFAULT_K,
+    ) -> str:
         try:
             kind = _choice(kind, "kind", ("week", "day"), "week")
             order = _choice(order, "order", ("relevance", "newest"), "relevance")
@@ -499,8 +621,9 @@ class HistoryService:
         except _db_errors() as exc:  # every database read: a fixed text; anything else is a bug for launch
             return self._db_failure(exc)
 
-    def _search_history(self, words: str, kind: str, wanted: List[str], lo: Optional[dt.date],
-                        hi: Optional[dt.date], order: str, k: int) -> str:
+    def _search_history(
+        self, words: str, kind: str, wanted: List[str], lo: Optional[dt.date], hi: Optional[dt.date], order: str, k: int
+    ) -> str:
         import history_retrieval as hr
 
         fp, text = self._account()
@@ -537,8 +660,15 @@ class HistoryService:
         if words:
             req_index = self.index_for(fp)
             channels = self._channels(req_index, self.search_channels)
-            req = hr.SearchRequest(kind=kind, text=words, date_from=lo_s, date_to=hi_s, k=hr.FETCH_K,
-                                   channels=channels, rerank=hr.RERANK if self.rerank is None else self.rerank)
+            req = hr.SearchRequest(
+                kind=kind,
+                text=words,
+                date_from=lo_s,
+                date_to=hi_s,
+                k=hr.FETCH_K,
+                channels=channels,
+                rerank=hr.RERANK if self.rerank is None else self.rerank,
+            )
             try:
                 found, used = hr.search(req_index, weeks, req, self.cross_encoder)
             except _db_errors() as exc:
@@ -574,9 +704,13 @@ class HistoryService:
             if not index.get("complete") and index.get("from"):
                 text += " " + TEXT_PARTIAL.format(start=index["from"], end=index.get("to") or index["from"])
             return text
-        answer: Dict[str, Any] = {"kind": "history_search", "index": index, "search": {"kind": kind, "flags": wanted,
-                                                                       "order": order, "words": len(tokens)},
-                  "results": results, "note": NOTE}
+        answer: Dict[str, Any] = {
+            "kind": "history_search",
+            "index": index,
+            "search": {"kind": kind, "flags": wanted, "order": order, "words": len(tokens)},
+            "results": results,
+            "note": NOTE,
+        }
         if words and not tokens:
             answer["search"]["note"] = "No English words in query: only the meaning channel ran."
         return self._answer(answer)
@@ -603,21 +737,38 @@ _CHANNEL_WORD = {"numbers": "numbers", "keyword": "keywords", "vector": "meaning
 # reason in "why" names the values a user can check. A key the result's numbers lack is left out.
 WHY_NUMBERS = {
     # weeks
-    "hrv_down": ("hrv_delta_ms",), "hrv_low": ("hrv_avg_7d", "hrv_status"),
-    "short_nights": ("nights_under_6h",), "sleep_good": ("sleep_avg_h",),
-    "volume_jump": ("change_pct", "total_hours"), "volume_drop": ("change_pct", "total_hours"),
-    "taper": ("total_hours", "change_pct"), "rest_week": ("total_hours",), "no_training": ("sessions",),
-    "load_high": ("acwr", "acwr_status"), "load_low": ("acwr", "acwr_status"),
-    "run_heavy": ("run_hours", "total_hours"), "bike_heavy": ("bike_hours", "total_hours"),
-    "swim_heavy": ("swim_hours", "total_hours"), "recovery_low": ("body_battery_high_avg", "hrv_delta_ms"),
+    "hrv_down": ("hrv_delta_ms",),
+    "hrv_low": ("hrv_avg_7d", "hrv_status"),
+    "short_nights": ("nights_under_6h",),
+    "sleep_good": ("sleep_avg_h",),
+    "volume_jump": ("change_pct", "total_hours"),
+    "volume_drop": ("change_pct", "total_hours"),
+    "taper": ("total_hours", "change_pct"),
+    "rest_week": ("total_hours",),
+    "no_training": ("sessions",),
+    "load_high": ("acwr", "acwr_status"),
+    "load_low": ("acwr", "acwr_status"),
+    "run_heavy": ("run_hours", "total_hours"),
+    "bike_heavy": ("bike_hours", "total_hours"),
+    "swim_heavy": ("swim_hours", "total_hours"),
+    "recovery_low": ("body_battery_high_avg", "hrv_delta_ms"),
     "gap": ("sessions",),
     # weeks and days
-    "sleep_debt": ("nights_under_6h", "sleep_avg_h", "sleep_h"), "high_stress": ("stress_avg",),
+    "sleep_debt": ("nights_under_6h", "sleep_avg_h", "sleep_h"),
+    "high_stress": ("stress_avg",),
     # days
-    "low_hrv": ("hrv", "hrv_7d"), "hrv_low_trend": ("hrv_7d", "hrv_status"), "high_rhr": ("rhr", "rhr_7d"),
-    "short_sleep": ("sleep_h", "sleep_score"), "long_sleep": ("sleep_h",), "rest_day": ("sessions",),
-    "double_day": ("sessions",), "run_day": ("run_min",), "bike_day": ("bike_min",), "swim_day": ("swim_min",),
-    "other_day": ("other_min",), "long_session": ("run_min", "bike_min", "swim_min", "other_min"),
+    "low_hrv": ("hrv", "hrv_7d"),
+    "hrv_low_trend": ("hrv_7d", "hrv_status"),
+    "high_rhr": ("rhr", "rhr_7d"),
+    "short_sleep": ("sleep_h", "sleep_score"),
+    "long_sleep": ("sleep_h",),
+    "rest_day": ("sessions",),
+    "double_day": ("sessions",),
+    "run_day": ("run_min",),
+    "bike_day": ("bike_min",),
+    "swim_day": ("swim_min",),
+    "other_day": ("other_min",),
+    "long_session": ("run_min", "bike_min", "swim_min", "other_min"),
 }
 WHY_MAX = 4
 
@@ -648,9 +799,14 @@ def _match_why(numbers: Mapping[str, Any], matched_on: Sequence[str], kind: str)
     return f"{label} ({', '.join(values)})" if values else f"{label} (no stored numbers)"
 
 
-def _text_why(md: Mapping[str, Any], wanted: Sequence[str], tokens: Sequence[str],
-              numbers: Optional[Mapping[str, Any]] = None, matched_on: Sequence[str] = (),
-              kind: str = "week") -> List[str]:
+def _text_why(
+    md: Mapping[str, Any],
+    wanted: Sequence[str],
+    tokens: Sequence[str],
+    numbers: Optional[Mapping[str, Any]] = None,
+    matched_on: Sequence[str] = (),
+    kind: str = "week",
+) -> List[str]:
     """Code-built reasons for a word or flag match: the flags asked for, then tags/flags sharing a query word;
     when neither applies (a meaning or keyword match on the text), the result's own flags and tags; with no
     flag or tag at all, how it matched and its main stored numbers. Each names the stored numbers behind it."""
@@ -690,8 +846,11 @@ _SERVICE_LOCK = threading.Lock()
 
 def newest_final_week_end(weeks: Sequence[Mapping[str, Any]]) -> Optional[str]:
     """The end date (ISO) of the newest final week in `weeks` (stored week rows), or None."""
-    ends = [_d(w["end"]) if w.get("end") is not None else _d(w["start"]) + dt.timedelta(days=6)
-            for w in weeks if w.get("final")]
+    ends = [
+        _d(w["end"]) if w.get("end") is not None else _d(w["start"]) + dt.timedelta(days=6)
+        for w in weeks
+        if w.get("final")
+    ]
     return max(ends).isoformat() if ends else None
 
 
@@ -710,9 +869,11 @@ def not_indexed_note(week_end: dt.date) -> str:
 
     start = week_end - dt.timedelta(days=6)
     ready = week_end + dt.timedelta(days=hx.FINAL_AFTER_DAYS)
-    return (f"The last complete week ({start.isoformat()} to {week_end.isoformat()}) is not indexed yet: a week "
-            f"is indexed once all its days are final, {hx.FINAL_AFTER_DAYS} days after each day, so from about "
-            f"{ready.isoformat()}. The reference is the newest stored week.")
+    return (
+        f"The last complete week ({start.isoformat()} to {week_end.isoformat()}) is not indexed yet: a week "
+        f"is indexed once all its days are final, {hx.FINAL_AFTER_DAYS} days after each day, so from about "
+        f"{ready.isoformat()}. The reference is the newest stored week."
+    )
 
 
 def _today() -> dt.date:
@@ -735,9 +896,13 @@ def service_from_config(cfg: Any) -> HistoryService:
                 import history_embed
 
                 cross = history_embed.cross_encoder(history_embed.default_root())
-            _SERVICE["svc"] = HistoryService(store, lambda fp: hr.doc_index(dsn, fp), today=_today,
-                                             key_mode=getattr(cfg, "garmin_auth", "full") == "key",
-                                             cross_encoder=cross)
+            _SERVICE["svc"] = HistoryService(
+                store,
+                lambda fp: hr.doc_index(dsn, fp),
+                today=_today,
+                key_mode=getattr(cfg, "garmin_auth", "full") == "key",
+                cross_encoder=cross,
+            )
         return _SERVICE["svc"]
 
 
@@ -752,16 +917,24 @@ def register(adder: Callable[..., Any], cfg: Any, service: Optional[HistoryServi
         return service if service is not None else service_from_config(cfg)
 
     @mcp2_compat.server_loop
-    async def find_similar_weeks(end_date: str = "", focus: str = "overall", k: int = DEFAULT_K,
-                                 date_from: str = "", date_to: str = "") -> str:
-        return await anyio.to_thread.run_sync(
-            lambda: svc().find_similar_weeks(end_date, focus, k, date_from, date_to))
+    async def find_similar_weeks(
+        end_date: str = "", focus: str = "overall", k: int = DEFAULT_K, date_from: str = "", date_to: str = ""
+    ) -> str:
+        return await anyio.to_thread.run_sync(lambda: svc().find_similar_weeks(end_date, focus, k, date_from, date_to))
 
     @mcp2_compat.server_loop
-    async def search_history(query: str = "", kind: str = "week", flags: str = "", date_from: str = "",
-                             date_to: str = "", order: str = "relevance", k: int = DEFAULT_K) -> str:
+    async def search_history(
+        query: str = "",
+        kind: str = "week",
+        flags: str = "",
+        date_from: str = "",
+        date_to: str = "",
+        order: str = "relevance",
+        k: int = DEFAULT_K,
+    ) -> str:
         return await anyio.to_thread.run_sync(
-            lambda: svc().search_history(query, kind, flags, date_from, date_to, order, k))
+            lambda: svc().search_history(query, kind, flags, date_from, date_to, order, k)
+        )
 
     adder(find_similar_weeks, name="find_similar_weeks", description=FIND_DESCRIPTION)
     adder(search_history, name="search_history", description=SEARCH_DESCRIPTION)

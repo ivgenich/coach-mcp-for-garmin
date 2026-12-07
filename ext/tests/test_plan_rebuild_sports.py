@@ -51,26 +51,35 @@ def total(w, sport):
 
 def case(sport, **inputs):
     c = CASES[sport]
-    return (dataclasses.replace(c["inputs"], **inputs),
-            dataclasses.replace(c["snapshot"], activity_load=(), garmin_load=()))
+    return (
+        dataclasses.replace(c["inputs"], **inputs),
+        dataclasses.replace(c["snapshot"], activity_load=(), garmin_load=()),
+    )
 
 
 def done(snap, body, today, sport):
     """The snapshot on `today` once the athlete did the stored sessions before it: the swims as recorded swims
     (1:55/100 m in a 25 m pool), the rides of the weeks that ended as the weekly hours and the longest ride."""
     if sport == "swim":
-        swims = tuple(pe.SwimActivity(D.fromisoformat(s["date"]), s["km"] * 1000.0, s["km"] * 1000.0 / 100 * 115.0,
-                                      True, 25.0)
-                      for w in body["weeks"] for s in w["sessions"]
-                      if s["date"] < today.isoformat() and s["role"] not in ("race", "b_race"))
+        swims = tuple(
+            pe.SwimActivity(D.fromisoformat(s["date"]), s["km"] * 1000.0, s["km"] * 1000.0 / 100 * 115.0, True, 25.0)
+            for w in body["weeks"]
+            for s in w["sessions"]
+            if s["date"] < today.isoformat() and s["role"] not in ("race", "b_race")
+        )
         return dataclasses.replace(snap, today=today, swims=snap.swims + swims)
     ended = [w for w in body["weeks"] if D.fromisoformat(w["end"]) < pe.monday(today)]
-    longest = max([s["minutes"] * 60.0 for w in ended for s in w["sessions"] if s["role"] == "long"]
-                  + [float(snap.longest_ride_8w_s)])
+    longest = max(
+        [s["minutes"] * 60.0 for w in ended for s in w["sessions"] if s["role"] == "long"]
+        + [float(snap.longest_ride_8w_s)]
+    )
     return dataclasses.replace(
-        snap, today=today, bike_week_s=tuple((list(snap.bike_week_s) + [pe.Seconds(total(w, "bike") * 60.0)
-                                                                        for w in ended])[-8:]),
-        bike_week_rides=(4,) * 8, longest_ride_8w_s=pe.Seconds(longest))
+        snap,
+        today=today,
+        bike_week_s=tuple((list(snap.bike_week_s) + [pe.Seconds(total(w, "bike") * 60.0) for w in ended])[-8:]),
+        bike_week_rides=(4,) * 8,
+        longest_ride_8w_s=pe.Seconds(longest),
+    )
 
 
 class SportRebuildCase(unittest.TestCase):
@@ -93,8 +102,17 @@ class ReviewCut(SportRebuildCase):
             inputs, snap = case(sport)
             body = stored(pe.build_plan(inputs, snap, what_if_runs=False))
             limit = round(total(week(body, CAPPED), sport) * 0.85)
-            patched, _acc, refused, applied = pr.apply_changes(body, [{"change_id": "c1", "kind": "cut_week", "edits": [
-                {"op": "cap_week", "sport": sport, "week_start": CAPPED, "amount": limit}]}], REVIEW_DAY)
+            patched, _acc, refused, applied = pr.apply_changes(
+                body,
+                [
+                    {
+                        "change_id": "c1",
+                        "kind": "cut_week",
+                        "edits": [{"op": "cap_week", "sport": sport, "week_start": CAPPED, "amount": limit}],
+                    }
+                ],
+                REVIEW_DAY,
+            )
             self.assertEqual((applied, refused), (["c1"], []))
             self.patched[sport], self.limit[sport], self.cut[sport] = patched, limit, week(patched, CAPPED)
             self.assertLessEqual(total(self.cut[sport], sport), limit)
@@ -109,8 +127,9 @@ class ReviewCut(SportRebuildCase):
             with self.subTest(sport=sport):
                 entry = self.patched[sport]["basis"]["weeks"][CAPPED]
                 self.assertEqual(pso.review_cap_keys(sport), (f"{sport}_cap_{unit}", f"{sport}_cap_from"))
-                self.assertEqual((entry[f"{sport}_cap_{unit}"], entry[f"{sport}_cap_from"]),
-                                 (float(self.limit[sport]), "2027-12-26"))
+                self.assertEqual(
+                    (entry[f"{sport}_cap_{unit}"], entry[f"{sport}_cap_from"]), (float(self.limit[sport]), "2027-12-26")
+                )
         # a swim week's base at its cut size, so the weeks after grow from it (the bike's grow from the rides)
         self.assertLessEqual(self.patched["swim"]["basis"]["weeks"][CAPPED]["base_m"], total(self.cut["swim"], "swim"))
 
@@ -124,10 +143,11 @@ class ReviewCut(SportRebuildCase):
                     entry = pe.plan_basis(plan)["weeks"][CAPPED]
                     cap_key, from_key = pso.review_cap_keys(sport)
                     self.assertEqual((entry[cap_key], entry[from_key]), (float(self.limit[sport]), "2027-12-26"))
-                    if sport == "swim":   # the swim chain goes on from the stored one: the week as cut
+                    if sport == "swim":  # the swim chain goes on from the stored one: the week as cut
                         self.assertEqual(week(answer, CAPPED)["sessions"], self.cut["swim"]["sessions"])
-                        self.assertLessEqual(total(week(answer, NEXT), "swim"),
-                                             round(total(self.cut["swim"], "swim") * 1.08, -2) + 100)
+                        self.assertLessEqual(
+                            total(week(answer, NEXT), "swim"), round(total(self.cut["swim"], "swim") * 1.08, -2) + 100
+                        )
 
     def test_the_swim_week_after_the_cut_grows_from_it(self):
         plan = self.rebuild("swim", D(2028, 1, 4))
@@ -164,18 +184,26 @@ class BRaceReference(SportRebuildCase):
             b_weeks = [(w["start"], w["kind"]) for w in body["weeks"] if w["kind"] == "b_race"]
             self.assertTrue(b_weeks)
             today = race.date + dt.timedelta(days=1)
-            for b_races in (inputs.b_races, ()):   # plan_preview takes only B races after today
+            for b_races in (inputs.b_races, ()):  # plan_preview takes only B races after today
                 with self.subTest(sport=sport, b_races=b_races):
-                    plan = pt.build_rebuilt(dataclasses.replace(inputs, b_races=b_races),
-                                            done(snap, body, today, sport), body)
+                    plan = pt.build_rebuilt(
+                        dataclasses.replace(inputs, b_races=b_races), done(snap, body, today, sport), body
+                    )
                     answer = self.assert_ok(plan)
-                    self.assertEqual([(w["start"], w["kind"]) for w in answer["weeks"] if w["kind"] == "b_race"],
-                                     b_weeks)
+                    self.assertEqual(
+                        [(w["start"], w["kind"]) for w in answer["weeks"] if w["kind"] == "b_race"], b_weeks
+                    )
                     self.assertEqual([b["date"] for b in answer["b_races"]], [race.date.isoformat()])
-                    self.assertEqual(answer["inputs"].get("b_races", []),
-                                     [{"date": b.date.isoformat(), "kind": b.kind} for b in b_races])
-                    on_day = [s for w in answer["weeks"] for s in w["sessions"] if s["date"] == race.date.isoformat()
-                              and s["role"] == "b_race"]
+                    self.assertEqual(
+                        answer["inputs"].get("b_races", []),
+                        [{"date": b.date.isoformat(), "kind": b.kind} for b in b_races],
+                    )
+                    on_day = [
+                        s
+                        for w in answer["weeks"]
+                        for s in w["sessions"]
+                        if s["date"] == race.date.isoformat() and s["role"] == "b_race"
+                    ]
                     self.assertEqual(len(on_day), 1)
 
 
@@ -187,18 +215,21 @@ class MidWeekBikeCredit(SportRebuildCase):
 
     def test_a_mid_week_rebuild_keeps_the_built_weeks_and_passes(self):
         import plan_multi as pm
+
         today = D(2026, 11, 25)
         snap = pm.sample_snapshot(today, [0] * 8, [3.0] * 8, [0] * 8)
         inputs = pe.PlanInputs(race_date=D(2027, 2, 8), sport="bike", race_distance="custom", distance_m=90000.0)
         built = pe.build_plan(inputs, snap, what_if_runs=False)
         self.assertTrue(built["invariants"]["ok"], built["invariants"]["failed"])
         prior = pe.plan_answer(built)
-        for later in (D(2026, 12, 2), D(2026, 12, 4)):   # a ride of week 1 (Tue 1 Dec) is past
+        for later in (D(2026, 12, 2), D(2026, 12, 4)):  # a ride of week 1 (Tue 1 Dec) is past
             with self.subTest(today=later):
                 plan = pt.build_rebuilt(inputs, dataclasses.replace(snap, today=later), prior)
                 answer = self.assert_ok(plan)
-                self.assertEqual([w["sports"] for w in answer["weeks"] if w["week"] >= 2],
-                                 [w["sports"] for w in prior["weeks"] if w["week"] >= 2])
+                self.assertEqual(
+                    [w["sports"] for w in answer["weeks"] if w["week"] >= 2],
+                    [w["sports"] for w in prior["weeks"] if w["week"] >= 2],
+                )
 
 
 class NoDayLeftAfterToday(SportRebuildCase):
@@ -212,11 +243,21 @@ class NoDayLeftAfterToday(SportRebuildCase):
 
     def test_a_rebuild_on_the_last_swim_day_says_the_long_swim_is_gone(self):
         import plan_multi as pm
+
         today = D(2026, 11, 25)
         snap = pm.sample_snapshot(today, [0] * 8, [3.0] * 8, [3000.0] * 8)
-        inputs = pe.PlanInputs(race_date=D(2027, 4, 12), sport="bike", race_distance="custom", distance_m=90000.0,
-                               plan_sports=("bike", "swim"), swim_days=(2, 3), long_swim_day=2,
-                               bike_days=(0, 2, 4, 6), long_ride_day=6, rest_days=(1, 5))
+        inputs = pe.PlanInputs(
+            race_date=D(2027, 4, 12),
+            sport="bike",
+            race_distance="custom",
+            distance_m=90000.0,
+            plan_sports=("bike", "swim"),
+            swim_days=(2, 3),
+            long_swim_day=2,
+            bike_days=(0, 2, 4, 6),
+            long_ride_day=6,
+            rest_days=(1, 5),
+        )
         built = pe.build_plan(inputs, snap, what_if_runs=False)
         self.assertTrue(built["invariants"]["ok"], built["invariants"]["failed"])
         plan = pt.build_rebuilt(inputs, dataclasses.replace(snap, today=D(2026, 12, 10)), stored(built))

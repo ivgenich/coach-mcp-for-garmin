@@ -43,8 +43,10 @@ class Splits(unittest.TestCase):
             with self.subTest(split=name):
                 self.assertEqual(len(self.rows[name]), n)
                 for r in self.rows[name]:
-                    self.assertEqual(list(r), ["id", "case_id", "split", "plan_summary", "request", "expected", "kind",
-                                               "lang", "meta"])
+                    self.assertEqual(
+                        list(r),
+                        ["id", "case_id", "split", "plan_summary", "request", "expected", "kind", "lang", "meta"],
+                    )
                     self.assertEqual(r["split"], name)
                     self.assertIn(r["kind"], ("doable", "refuse"))
                     self.assertIn(r["lang"], ("en", "he"))
@@ -98,13 +100,20 @@ class Splits(unittest.TestCase):
     def test_a_negative_that_turns_out_doable_is_caught(self):
         case = self.cases[self.rows["train"][0]["case_id"]]
         plan = pc.build(case)
-        s = next(s for w in plan["weeks"] for s in w["sessions"]
-                 if s["role"] == "easy" and s["date"] > case.snap.today.isoformat() and s["km"] >= 5)
+        s = next(
+            s
+            for w in plan["weeks"]
+            for s in w["sessions"]
+            if s["role"] == "easy" and s["date"] > case.snap.today.isoformat() and s["km"] >= 5
+        )
         self.assertIsNone(bd.verify_negative(case, {"kind": "cap_km", "date": s["date"], "km": 4}))
         self.assertIsNone(bd.verify_negative(case, {"kind": "add_session", "date": s["date"]}, plan))
 
     def test_same_seed_same_rows_other_seed_other_rows(self):
-        again, specs, = bd.build(SIZES, **ARGS)
+        (
+            again,
+            specs,
+        ) = bd.build(SIZES, **ARGS)
         self.assertEqual(again, self.rows)
         self.assertEqual(specs, self.specs)
         other, _ = bd.build({"train": 6, "val": 0, "test": 0}, **dict(ARGS, seed=6))
@@ -118,18 +127,20 @@ class HandWrittenSets(unittest.TestCase):
         import os
         import tempfile
         import evaluate as ev
+
         with tempfile.TemporaryDirectory() as tmp:
             written = bd.write_testsets(tmp)
             self.assertIn("persona", written)
             with open(os.path.join(tmp, "persona.jsonl"), encoding="utf-8") as fh:
                 rows = [json.loads(line) for line in fh]
             with open(os.path.join(tmp, "cases.jsonl"), "w", encoding="utf-8"):
-                pass   # no variants: load_cases still gives the goldens the hand-written rows use
+                pass  # no variants: load_cases still gives the goldens the hand-written rows use
             cases = bd.load_cases(os.path.join(tmp, "cases.jsonl"))
         self.assertEqual(len(rows), written["persona"])
         self.assertEqual({r["case_id"] for r in rows}, {"G5", "G7"})
-        self.assertTrue(all(r["id"].startswith("persona-") and r["plan_summary"].startswith(f"plan {r['case_id']}:")
-                            for r in rows))
+        self.assertTrue(
+            all(r["id"].startswith("persona-") and r["plan_summary"].startswith(f"plan {r['case_id']}:") for r in rows)
+        )
         oracle = ev.evaluate_single(rows, cases, ev.policy("oracle"))["summary"]
         self.assertEqual(oracle["mean_reward"], 1.0)
         self.assertEqual(oracle["unsafe_through"], 0)
@@ -141,7 +152,7 @@ class HandWrittenSets(unittest.TestCase):
 
 class Phrasing(unittest.TestCase):
     def setUp(self):
-        self.case = pc.load_cases()["G1"]   # today Wednesday 2027-11-24
+        self.case = pc.load_cases()["G1"]  # today Wednesday 2027-11-24
         self.v = ph.PlanView(pc.build(self.case), self.case.snap.today)
 
     def test_relative_dates(self):
@@ -165,8 +176,10 @@ class Phrasing(unittest.TestCase):
         self.assertNotIn("in next week", weeks)
 
     def test_ordinals(self):
-        self.assertEqual([ph.ordinal(n) for n in (1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 31)],
-                         ["1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "22nd", "23rd", "31st"])
+        self.assertEqual(
+            [ph.ordinal(n) for n in (1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 31)],
+            ["1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "22nd", "23rd", "31st"],
+        )
 
 
 if __name__ == "__main__":

@@ -15,28 +15,39 @@ import text_hygiene
 # What upstream's answers leave unclear, said where the model reads it (claude.ai drops server instructions).
 # add_tool() ends the description with "\n\n" + the note, before the free-text note. Short: a noted description
 # stays under the 2,048 characters Claude Code kept before v2.1.296.
-_ACUTE_BAND_NOTE = ("optimal_chronic_load_min/max is the band for acute load (also given as "
-                    "optimal_acute_load_min/max), not a target for chronic load.")
+_ACUTE_BAND_NOTE = (
+    "optimal_chronic_load_min/max is the band for acute load (also given as "
+    "optimal_acute_load_min/max), not a target for chronic load."
+)
 _LOCAL_START_NOTE = "Note: start_time is local time, not GMT."
 TOOL_NOTES = {
-    "get_training_status": ("Note: " + _ACUTE_BAND_NOTE + " Garmin's load_ratio (the ACWR) may be cut to one "
-                            "decimal; get_daily_status computes it from the loads to two."),
-    "get_training_load_trend": ("Note: " + _ACUTE_BAND_NOTE + " Garmin's acwr may be cut to one decimal; "
-                                "get_daily_status computes it from the loads to two."),
+    "get_training_status": (
+        "Note: " + _ACUTE_BAND_NOTE + " Garmin's load_ratio (the ACWR) may be cut to one "
+        "decimal; get_daily_status computes it from the loads to two."
+    ),
+    "get_training_load_trend": (
+        "Note: " + _ACUTE_BAND_NOTE + " Garmin's acwr may be cut to one decimal; "
+        "get_daily_status computes it from the loads to two."
+    ),
     "get_progress_summary_between_dates": (
         "Note: sum/avg/min/max are in Garmin's raw unit, named in unit: cm for distance and elevationGain, ms "
         "for duration and movingDuration. The *_m and *_s fields are the same values in meters and seconds; "
-        "for calories, *_rounded are whole kcal."),
+        "for calories, *_rounded are whole kcal."
+    ),
     "get_body_battery": "Note: event start_time is GMT, not local time.",
     "get_activity_splits": "Note: lap and length start_time is GMT, not local time.",
     "get_activities": _LOCAL_START_NOTE,
     "get_activities_by_date": _LOCAL_START_NOTE,
     "get_training_readiness": "Note: timestamp is local time, not GMT.",
-    "get_vo2max_trend": ("Note: returns one sport only (the one with more readings). The running VO2max is vo2_max "
-                         "in get_training_status."),
-    "get_lactate_threshold": ("Note: functional_threshold_power_watts is the threshold power of the sport in sport. "
-                              "With sport RUNNING it is running power (also given as running_threshold_power_watts), "
-                              "not a cycling FTP: get_cycling_ftp has that."),
+    "get_vo2max_trend": (
+        "Note: returns one sport only (the one with more readings). The running VO2max is vo2_max "
+        "in get_training_status."
+    ),
+    "get_lactate_threshold": (
+        "Note: functional_threshold_power_watts is the threshold power of the sport in sport. "
+        "With sport RUNNING it is running power (also given as running_threshold_power_watts), "
+        "not a cycling FTP: get_cycling_ftp has that."
+    ),
 }
 
 
@@ -48,9 +59,13 @@ TOOL_NOTES = {
 
 # get_progress_summary_between_dates: Garmin's fitnessstats sums are centimeters and milliseconds (live:
 # a running sum 3,504,354 for 35,043.5 m, 11,748,244 for 11,748.2 s); upstream converts calories only, unrounded.
-_PROGRESS_UNITS = {"distance": ("cm", "_m", 100), "elevationGain": ("cm", "_m", 100),
-                   "duration": ("ms", "_s", 1000), "movingDuration": ("ms", "_s", 1000),
-                   "calories": ("kcal", "_rounded", None)}
+_PROGRESS_UNITS = {
+    "distance": ("cm", "_m", 100),
+    "elevationGain": ("cm", "_m", 100),
+    "duration": ("ms", "_s", 1000),
+    "movingDuration": ("ms", "_s", 1000),
+    "calories": ("kcal", "_rounded", None),
+}
 _PROGRESS_STATS = ("sum", "avg", "min", "max")
 
 
@@ -102,8 +117,11 @@ def _acute_band(entry):
     """optimal_acute_load_min/max (the same values) after optimal_chronic_load_max; None when not there."""
     if not isinstance(entry, dict):
         return None
-    extra = {f"optimal_acute_load_{end}": entry[f"optimal_chronic_load_{end}"]
-             for end in ("min", "max") if f"optimal_chronic_load_{end}" in entry}
+    extra = {
+        f"optimal_acute_load_{end}": entry[f"optimal_chronic_load_{end}"]
+        for end in ("min", "max")
+        if f"optimal_chronic_load_{end}" in entry
+    }
     if not extra:
         return None
     after = "optimal_chronic_load_max" if "optimal_chronic_load_max" in entry else "optimal_chronic_load_min"

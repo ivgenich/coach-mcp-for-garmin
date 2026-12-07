@@ -68,10 +68,10 @@ class Derivation(Case):
         master = setup_keys.master_key(self.secret, salt)
         self.assertEqual(master, hashlib.pbkdf2_hmac("sha256", self.secret.encode(), salt, ROUNDS))
         with mock.patch.object(hashlib, "pbkdf2_hmac", side_effect=AssertionError("derived twice")):
-            self.assertEqual(setup_keys.master_key(self.secret, salt), master)      # once per start
+            self.assertEqual(setup_keys.master_key(self.secret, salt), master)  # once per start
         self.assertNotEqual(setup_keys.master_key(self.secret, secrets.token_bytes(16)), master)
         self.assertNotEqual(setup_keys.master_key(fake_secret(), salt), master)
-        self.assertEqual(len(setup_keys._MASTERS), 1)                               # no pile of old keys
+        self.assertEqual(len(setup_keys._MASTERS), 1)  # no pile of old keys
 
     def test_purpose_keys_are_hkdf_expand_and_differ(self):
         master = secrets.token_bytes(32)
@@ -107,8 +107,9 @@ class Csrf(Case):
         master = secrets.token_bytes(32)
         keys = setup_keys.SetupKeys(master)
         session = auth_store.hash_secret("session-id")
-        expected = hmac.new(setup_keys.purpose_key(master, "csrf"), ("setup-csrf-v1" + session).encode(),
-                            hashlib.sha256).hexdigest()
+        expected = hmac.new(
+            setup_keys.purpose_key(master, "csrf"), ("setup-csrf-v1" + session).encode(), hashlib.sha256
+        ).hexdigest()
         self.assertEqual(keys.csrf_token(session), expected)
         self.assertTrue(keys.csrf_ok(session, expected))
 
@@ -124,7 +125,7 @@ class Csrf(Case):
     def test_the_token_changes_with_the_owner_secret(self):
         session = auth_store.hash_secret("a")
         before = self.keys().csrf_token(session)
-        self.assertEqual(self.keys().csrf_token(session), before)           # a restart keeps it
+        self.assertEqual(self.keys().csrf_token(session), before)  # a restart keeps it
         self.assertNotEqual(self.keys(fake_secret()).csrf_token(session), before)
 
 
@@ -179,7 +180,7 @@ class SealedKey(Case):
         with open(os.path.join(self.folder, setup_keys.SEALED_NAME), encoding="ascii") as handle:
             copy = handle.read()
         new_secret = fake_secret()
-        self.assertTrue(store.owner_secret_changed(new_secret))      # deletes the salt
+        self.assertTrue(store.owner_secret_changed(new_secret))  # deletes the salt
         keys = setup_keys.for_store(store, new_secret)
         with self.assertLogs("garmin_ext.setup", "WARNING") as logs:
             self.assertIsNone(setup_keys.load_key(keys, self.folder))
@@ -215,14 +216,17 @@ class SealedKey(Case):
         path = os.path.join(self.folder, setup_keys.SEALED_NAME)
         for error in (PermissionError(13, "Permission denied", path), OSError(5, "Input/output error")):
             with self.subTest(error=type(error).__name__):
-                with mock.patch.object(setup_keys, "open", create=True, side_effect=error), \
-                        self.assertLogs("garmin_ext.setup", "WARNING") as logs:
+                with (
+                    mock.patch.object(setup_keys, "open", create=True, side_effect=error),
+                    self.assertLogs("garmin_ext.setup", "WARNING") as logs,
+                ):
                     self.assertIsNone(setup_keys.load_key(keys, self.folder))
-                self.assertEqual(logs.output, ["WARNING:garmin_ext.setup:"
-                                               + setup_keys.LOG_READ_FAILED % type(error).__name__])
+                self.assertEqual(
+                    logs.output, ["WARNING:garmin_ext.setup:" + setup_keys.LOG_READ_FAILED % type(error).__name__]
+                )
                 self.assertNotIn(path, logs.output[0])
                 self.assertTrue(setup_keys.has_stored_key(self.folder))
-        self.assertEqual(setup_keys.load_key(keys, self.folder), self.key)     # readable again: still there
+        self.assertEqual(setup_keys.load_key(keys, self.folder), self.key)  # readable again: still there
 
     def test_a_file_that_is_not_ascii_is_deleted(self):
         keys = self.keys()

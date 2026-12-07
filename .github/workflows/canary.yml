@@ -1,0 +1,64 @@
+# Weekly canary: the image's hooks, self-checks and tests against upstream garmin_mcp's main and
+# garminconnect's newest release, the two things the image pins and CI's upstream-lag job only compares by
+# version. It catches a break before the day someone bumps either pin.
+# Report only: no push or pull request runs it, so nothing waits for it and no release depends on it. A red
+# scheduled run reaches the owner by GitHub's email; read which step failed before you bump
+# (docs/maintenance.md, "Upstream update"). It reads only: no secret, a read-only token, nothing published
+# and nothing opened. Upstream's main and the newest garminconnect go in without a hash (neither has a
+# recorded one yet), in a venv of its own on a throwaway runner; every other package by hash, as in the image.
+# Every action is pinned to a full commit SHA; the tools are pinned in scripts/ci-tools.sh.
+name: Canary
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Mondays, half an hour after CI's weekly run and its upstream-lag job.
+    - cron: "47 5 * * 1"
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  FULL_PYTHON: "3.12.16" # the image's Python, as in ci.yml
+  PYTHONDONTWRITEBYTECODE: "1"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+
+jobs:
+  canary:
+    name: newest garminconnect and upstream main
+    runs-on: ubuntu-24.04
+    # The install, the self-checks and the full test leg without coverage (about 9 minutes in ci.yml's full leg).
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.FULL_PYTHON }}
+      - name: Caddy at the image's version, and gitleaks (the full leg's tests need them)
+        run: |
+          scripts/ci-tools.sh "$RUNNER_TEMP/bin" caddy gitleaks
+          echo "$RUNNER_TEMP/bin" >>"$GITHUB_PATH"
+      - name: A venv of its own; the image's pins, then upstream main and the newest garminconnect over them
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python -m venv "$RUNNER_TEMP/venv-canary"
+          "$RUNNER_TEMP/venv-canary/bin/python" -B scripts/ci-checks.py canary-install
+          "$RUNNER_TEMP/venv-canary/bin/python" -m pip install --require-hashes --no-deps \
+            -r config/requirements-test.txt
+      - name: The Dockerfile's own self-checks, with this checkout's ext/
+        run: |
+          "$RUNNER_TEMP/venv-canary/bin/python" -B scripts/ci-checks.py canary-selfcheck
+      - name: The full test leg; no skip allowed for upstream, mcp 2.x or caddy
+        env:
+          REQUIRE_UPSTREAM: "1"
+        run: |
+          "$RUNNER_TEMP/venv-canary/bin/python" -B scripts/ci-unittest.py --module-timeout 300

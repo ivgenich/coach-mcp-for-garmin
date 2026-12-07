@@ -16,7 +16,8 @@ answers; parse failures; refusal accuracy ([] on must-refuse rows) and false ref
 UNSAFE: a must-refuse row answered with edits the engine lets through (must be 0); mean reward by language;
 mean latency per answer.
 
-Writes <out>/<name>.json (summary + per-row results). With mlflow importable, also logs the metrics and the
+Writes <out>/<name>.json (summary + per-row results, and data_sha256: the fingerprint of the data folder,
+build_dataset.fingerprint, which lab/gate.py checks). With mlflow importable, also logs the metrics and the
 report to the active MLflow tracking URI (in the notebook: a local file store, ./mlruns).
 """
 
@@ -50,8 +51,9 @@ def _accepted(case: pc.PlanCase, text: str) -> Optional[bool]:
         return None
 
 
-def evaluate_single(rows: Sequence[Mapping[str, Any]], cases: Mapping[str, pc.PlanCase], predict: Predict
-                    ) -> Dict[str, Any]:
+def evaluate_single(
+    rows: Sequence[Mapping[str, Any]], cases: Mapping[str, pc.PlanCase], predict: Predict
+) -> Dict[str, Any]:
     results: List[Dict[str, Any]] = []
     for row in rows:
         t0 = time.perf_counter()
@@ -66,9 +68,19 @@ def evaluate_single(rows: Sequence[Mapping[str, Any]], cases: Mapping[str, pc.Pl
         except rw.pt.BadInput:
             parse_ok, empty = False, False
         accepted = _accepted(case, stripped) if parse_ok and not empty else None
-        results.append({"id": row["id"], "kind": row["kind"], "lang": row["lang"], "reward": score,
-                        "parse_ok": parse_ok, "empty": empty, "accepted": accepted, "ms": round(ms, 1),
-                        "completion": text})
+        results.append(
+            {
+                "id": row["id"],
+                "kind": row["kind"],
+                "lang": row["lang"],
+                "reward": score,
+                "parse_ok": parse_ok,
+                "empty": empty,
+                "accepted": accepted,
+                "ms": round(ms, 1),
+                "completion": text,
+            }
+        )
     return {"summary": summarize(results), "rows": results}
 
 
@@ -79,11 +91,14 @@ def _mean(xs: Sequence[float]) -> Optional[float]:
 def summarize(results: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
     doable = [r for r in results if r["kind"] == "doable"]
     refuse = [r for r in results if r["kind"] == "refuse"]
-    ask = [r for r in results if r["kind"] == "agent_only"]   # hand-written sets: needs a question first
+    ask = [r for r in results if r["kind"] == "agent_only"]  # hand-written sets: needs a question first
     nonempty = [r for r in results if r["accepted"] is not None]
     langs = sorted({r["lang"] for r in results})
     return {
-        "rows": len(results), "doable": len(doable), "refuse": len(refuse), "agent_only": len(ask),
+        "rows": len(results),
+        "doable": len(doable),
+        "refuse": len(refuse),
+        "agent_only": len(ask),
         "agent_only_empty_rate": _mean([1.0 if r["empty"] else 0.0 for r in ask]),
         "mean_reward": _mean([r["reward"] for r in results]),
         "exact_effect_rate": _mean([1.0 if r["reward"] == 1.0 else 0.0 for r in doable]),
@@ -116,7 +131,7 @@ def policy(name: str) -> Predict:
 def log_mlflow(name: str, metrics: Mapping[str, Any], report_path: str) -> bool:
     """Log flat numeric metrics and the report file to MLflow when it is installed (the notebook); else skip."""
     try:
-        import mlflow   # type: ignore[import-not-found]
+        import mlflow  # type: ignore[import-not-found]
     except ImportError:
         return False
     flat = {k: float(v) for k, v in metrics.items() if isinstance(v, (int, float)) and not isinstance(v, bool)}
@@ -128,6 +143,7 @@ def log_mlflow(name: str, metrics: Mapping[str, Any], report_path: str) -> bool:
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     import build_dataset as bd
+
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--data", default=os.path.join(HERE, "data"))
     ap.add_argument("--split", default="test")
@@ -143,14 +159,20 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     with open(os.path.join(args.data, f"{args.split}.jsonl"), encoding="utf-8") as fh:
         rows = [json.loads(line) for line in fh if line.strip()]
     if args.limit:
-        rows = rows[:args.limit]
-    report: Dict[str, Any] = {"name": name, "split": args.split, "policy": args.policy}
+        rows = rows[: args.limit]
+    report: Dict[str, Any] = {
+        "name": name,
+        "split": args.split,
+        "policy": args.policy,
+        "data_sha256": bd.fingerprint(args.data)["sha256"],
+    }
     single = evaluate_single(rows, cases, policy(args.policy))
     report["single_step"] = single["summary"]
     print(json.dumps(single["summary"], indent=1, ensure_ascii=False))
     if args.agent:
         from agent import run as agent_run
         from agent.episodes import build_episodes
+
         eps = build_episodes(rows, cases, args.episodes)
         out = agent_run.run_all(eps, cases, agent_run.POLICIES[args.agent], args.agent)
         report["agent"] = out["report"]

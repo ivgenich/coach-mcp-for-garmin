@@ -39,6 +39,7 @@ def bad_keys(store, pid):
 
 class Days(unittest.TestCase):
     """test_deep_plan_days.PlanDays' setup without its scenarios (they run in their own module)."""
+
     setUp = T.PlanDays.setUp
     sim = T.PlanDays.sim
 
@@ -109,10 +110,19 @@ class SwapThenRebuild(Days):
         key = T.pt.pe.session_key(today + dt.timedelta(days=5))
         later = today + dt.timedelta(days=5)
         plan = {"weeks": [{"week": 1, "start": today.isoformat(), "sessions": [tpw.session(key, later)]}]}
-        row = {"workout_key": key, "date_local": today, "role": "long", "dto_hash": "0" * 64, "state": "scheduled",
-               "garmin_workout_id": 11, "garmin_schedule_id": 12, "linked_activity_id": None}
-        ops = pw.commit_ops(plan, [row], today=today, days=7, tag="t", plan_id="0" * 32, fixed_hard=[],
-                            lt_speed=None)["ops"]
+        row = {
+            "workout_key": key,
+            "date_local": today,
+            "role": "long",
+            "dto_hash": "0" * 64,
+            "state": "scheduled",
+            "garmin_workout_id": 11,
+            "garmin_schedule_id": 12,
+            "linked_activity_id": None,
+        }
+        ops = pw.commit_ops(plan, [row], today=today, days=7, tag="t", plan_id="0" * 32, fixed_hard=[], lt_speed=None)[
+            "ops"
+        ]
         self.assertEqual([o for o in ops if o["date"] <= today.isoformat()], [])
         self.assertEqual(ops, [], "the session cannot take the key from today's workout")
 
@@ -147,8 +157,9 @@ class ConfirmRace(Days):
         stored = {}
 
         async def confirm(ctx, **summary):
-            text = await sim.plans.preview(plan_id=sim.pid, commit_days=7, blocked_dates="2028-01-19,2028-01-22",
-                                           **INPUTS)
+            text = await sim.plans.preview(
+                plan_id=sim.pid, commit_days=7, blocked_dates="2028-01-19,2028-01-22", **INPUTS
+            )
             stored.update(json.loads(text)["stored"])
             return await orig(ctx, **summary)
 

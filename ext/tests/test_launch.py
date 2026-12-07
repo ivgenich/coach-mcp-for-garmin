@@ -60,12 +60,51 @@ import version
 import text_hygiene
 import tool_errors
 
-from test_launch_support import (A2, A3, A5, A8, ACTIVITY, answers, call_tools, captured_records,
-    ConfigCommandRunner, DOCKERFILE_FILE, enabled_tools, ENABLED_TOOLS_FILE, ENTRYPOINT_FILE, ERAS, EXT,
-    fake_secret, FakeServer, FULL, get_daily_status, handshake, HAVE_STATUS_MODULES, HAVE_UPSTREAM, KEY_VARS, LINE_RE,
-    load_launch, LOGIN_TEXT, quiet, RATE_TEXT, RAW_ACTIVITY, read, READ_ONLY, RealServerCase, REMOVED, ROOT,
-    sign_in_env, STATUS_MODULES, Stubs, temp_dir, tool_error_records, upstream_answer, UPSTREAM_MODULES,
-    UpstreamCase)
+from test_launch_support import (
+    A2,
+    A3,
+    A5,
+    A8,
+    ACTIVITY,
+    answers,
+    call_tools,
+    captured_records,
+    ConfigCommandRunner,
+    DOCKERFILE_FILE,
+    enabled_tools,
+    ENABLED_TOOLS_FILE,
+    ENTRYPOINT_FILE,
+    ERAS,
+    EXT,
+    fake_secret,
+    FakeServer,
+    FULL,
+    get_daily_status,
+    handshake,
+    HAVE_STATUS_MODULES,
+    HAVE_UPSTREAM,
+    KEY_VARS,
+    LINE_RE,
+    load_launch,
+    LOGIN_TEXT,
+    quiet,
+    RATE_TEXT,
+    RAW_ACTIVITY,
+    read,
+    READ_ONLY,
+    RealServerCase,
+    REMOVED,
+    ROOT,
+    sign_in_env,
+    STATUS_MODULES,
+    Stubs,
+    temp_dir,
+    tool_error_records,
+    upstream_answer,
+    UPSTREAM_MODULES,
+    UpstreamCase,
+)
+
 # The status tools' arguments (the daily routine passes text_format; chats may
 # pass the rest). FastMCP drops unknown arguments silently, so a renamed
 # parameter would fail without an error.
@@ -213,14 +252,18 @@ class OffEventLoopHook(UpstreamCase):
         self.assert_build_fails(lambda text: text.replace("def _off_event_loop(", "def _renamed_hook("))
 
     def test_another_thread_pool_fails_the_build(self):
-        for added in ("anyio.to_thread.run_sync(fn)", "loop.run_in_executor(None, fn)",
-                      "concurrent.futures.ThreadPoolExecutor()"):
+        for added in (
+            "anyio.to_thread.run_sync(fn)",
+            "loop.run_in_executor(None, fn)",
+            "concurrent.futures.ThreadPoolExecutor()",
+        ):
             with self.subTest(added=added):
                 self.assert_build_fails(lambda text: text + f"\n\ndef _elsewhere(fn, loop):\n    return {added}\n")
 
 
-@unittest.skipUnless(HAVE_UPSTREAM and HAVE_STATUS_MODULES,
-                     "needs upstream garmin_mcp and ext/daily_status.py, weekly_status.py")
+@unittest.skipUnless(
+    HAVE_UPSTREAM and HAVE_STATUS_MODULES, "needs upstream garmin_mcp and ext/daily_status.py, weekly_status.py"
+)
 class RealModules(UpstreamCase):
     """The same wiring with the real modules: names, annotations, arguments."""
 
@@ -308,8 +351,11 @@ class MainServesOnlyReadOnlyTools(UpstreamCase):
             self.addCleanup(setattr, mod, "garmin_client", getattr(mod, "garmin_client", None))
         served = []
         with contextlib.ExitStack() as stack:
-            stack.enter_context(mock.patch.dict(
-                os.environ, {"GARMIN_MCP_TRANSPORT": "stdio", "GARMIN_MCP_STATELESS_HTTP": "false", **FULL, **env}))
+            stack.enter_context(
+                mock.patch.dict(
+                    os.environ, {"GARMIN_MCP_TRANSPORT": "stdio", "GARMIN_MCP_STATELESS_HTTP": "false", **FULL, **env}
+                )
+            )
             for key in ("GARMIN_ENABLED_TOOLS", "GARMIN_DISABLED_TOOLS") + KEY_VARS[1:]:
                 if key not in env:
                     os.environ.pop(key, None)
@@ -342,8 +388,10 @@ class MainServesOnlyReadOnlyTools(UpstreamCase):
         self.assertIsNone(code)
         self.assertEqual(self.server.name, "coach-mcp-for-garmin")
         # 1.2.4: serverInfo.title is the product name, websiteUrl the project's page.
-        self.assertEqual((self.server.title, self.server.website_url),
-                         ("Coach MCP for Garmin", "https://github.com/ivgenich/coach-mcp-for-garmin"))
+        self.assertEqual(
+            (self.server.title, self.server.website_url),
+            ("Coach MCP for Garmin", "https://github.com/ivgenich/coach-mcp-for-garmin"),
+        )
         # serverInfo.version is this project's (ext/version.py), not the mcp SDK's.
         import version
 
@@ -363,11 +411,13 @@ class MainServesOnlyReadOnlyTools(UpstreamCase):
         self.assertEqual(set(tools), {"get_stats", "get_daily_status"})
 
     def test_bad_env_stops_the_server_before_it_serves(self):
-        for env, needle in (({"GARMIN_ENABLED_TOOLS": "get_stats,delete_activity"}, "delete_activity is a write tool"),
-                            ({"GARMIN_ENABLED_TOOLS": "get_stat"}, "get_stat is an unknown tool"),
-                            ({"GARMIN_DISABLED_TOOLS": "get_stats"}, "GARMIN_DISABLED_TOOLS is no longer supported"),
-                            ({"GARMIN_TOOL_PROFILE": "activities"}, "GARMIN_TOOL_PROFILE is not supported"),
-                            ({"GARMIN_MCP_HTTP_TOKEN": fake_secret()}, "GARMIN_MCP_HTTP_TOKEN is not supported")):
+        for env, needle in (
+            ({"GARMIN_ENABLED_TOOLS": "get_stats,delete_activity"}, "delete_activity is a write tool"),
+            ({"GARMIN_ENABLED_TOOLS": "get_stat"}, "get_stat is an unknown tool"),
+            ({"GARMIN_DISABLED_TOOLS": "get_stats"}, "GARMIN_DISABLED_TOOLS is no longer supported"),
+            ({"GARMIN_TOOL_PROFILE": "activities"}, "GARMIN_TOOL_PROFILE is not supported"),
+            ({"GARMIN_MCP_HTTP_TOKEN": fake_secret()}, "GARMIN_MCP_HTTP_TOKEN is not supported"),
+        ):
             with self.subTest(env=env):
                 tools, err, code = self.serve(env)
                 self.assertEqual((tools, code), (None, 1))
@@ -388,8 +438,13 @@ class CheckConfigCommand(ConfigCommandRunner, unittest.TestCase):
         db = os.path.join(temp_dir(self), "auth.sqlite")
         owner_secret = fake_secret(6)  # too short (A5)
         bearer = "TEST ONLY " + secrets.token_urlsafe(24)  # spaces (A8)
-        env = sign_in_env(db, REPORT_TZ="Europe/London", PUBLIC_URL="http://example.com/mcp",  # A2 and A3
-                          OWNER_SECRET=owner_secret, MCP_BEARER_TOKEN=bearer)
+        env = sign_in_env(
+            db,
+            REPORT_TZ="Europe/London",
+            PUBLIC_URL="http://example.com/mcp",  # A2 and A3
+            OWNER_SECRET=owner_secret,
+            MCP_BEARER_TOKEN=bearer,
+        )
         code, out, err = self.run_command(env)
         self.assertEqual(code, 1)
         self.assertEqual(err.splitlines(), ["launch: config error: " + line for line in (A2, A3, A5, A8)])
@@ -401,8 +456,9 @@ class CheckConfigCommand(ConfigCommandRunner, unittest.TestCase):
         db = os.path.join(temp_dir(self), "data", "auth.sqlite")  # its directory is missing too
         env = sign_in_env(db, REPORT_TZ="Europe/London", MCP_BEARER_TOKEN=fake_secret())
         code, out, err = self.run_command(env)
-        self.assertEqual((code, err.splitlines(), out),
-                         (0, [f"launch: config OK ({len(set(enabled_tools()))} read-only tools)"], ""))
+        self.assertEqual(
+            (code, err.splitlines(), out), (0, [f"launch: config OK ({len(set(enabled_tools()))} read-only tools)"], "")
+        )
         self.assertEqual(stat.S_IMODE(os.stat(db).st_mode), 0o600)
         self.assert_no_secret(out + err, env["OWNER_SECRET"], env["MCP_BEARER_TOKEN"])
 
@@ -453,19 +509,24 @@ class ToolPolicy(unittest.TestCase):
                 self.assertEqual(self.resolve(**env), (frozenset(SAMPLE_BAKED), []))
 
     def test_env_narrows_case_insensitively(self):
-        self.assertEqual(self.resolve(GARMIN_ENABLED_TOOLS=" get_stats , GET_DAILY_STATUS,"),
-                         (frozenset({"get_stats", "get_daily_status"}), []))
+        self.assertEqual(
+            self.resolve(GARMIN_ENABLED_TOOLS=" get_stats , GET_DAILY_STATUS,"),
+            (frozenset({"get_stats", "get_daily_status"}), []),
+        )
 
     def test_write_tool_in_env_is_an_error(self):
-        self.assert_refused(self.resolve(GARMIN_ENABLED_TOOLS="get_stats,delete_activity"),
-                            "GARMIN_ENABLED_TOOLS: delete_activity is a write tool")
+        self.assert_refused(
+            self.resolve(GARMIN_ENABLED_TOOLS="get_stats,delete_activity"),
+            "GARMIN_ENABLED_TOOLS: delete_activity is a write tool",
+        )
 
     def test_unknown_name_in_env_is_an_error(self):
         self.assert_refused(self.resolve(GARMIN_ENABLED_TOOLS="get_stat"), "get_stat is an unknown tool")
 
     def test_env_cannot_add_a_read_only_tool_the_file_leaves_out(self):
-        self.assert_refused(self.resolve(GARMIN_ENABLED_TOOLS="get_user_profile"),
-                            "get_user_profile is not in config/enabled-tools.txt")
+        self.assert_refused(
+            self.resolve(GARMIN_ENABLED_TOOLS="get_user_profile"), "get_user_profile is not in config/enabled-tools.txt"
+        )
 
     def test_env_naming_no_tools_is_an_error(self):
         self.assert_refused(self.resolve(GARMIN_ENABLED_TOOLS=" , ,"), "names no tools")
@@ -473,14 +534,18 @@ class ToolPolicy(unittest.TestCase):
     def test_unprintable_names_are_quoted_on_one_line(self):
         # A newline must not split one problem over two lines, nor an invisible
         # character make a correct-looking name read as unknown.
-        for raw, shown in (("get_stats\nget_daily_status", r"'get_stats\nget_daily_status'"),
-                           ("get_stats\u200b", r"'get_stats\u200b'")):
+        for raw, shown in (
+            ("get_stats\nget_daily_status", r"'get_stats\nget_daily_status'"),
+            ("get_stats\u200b", r"'get_stats\u200b'"),
+        ):
             with self.subTest(raw=raw):
                 result = self.resolve(GARMIN_ENABLED_TOOLS=raw)
                 self.assert_refused(result, f"GARMIN_ENABLED_TOOLS: {shown} is an unknown tool")
                 self.assertTrue(result[1][0].isprintable(), result[1])
-        self.assert_refused(self.resolve(baked=SAMPLE_BAKED + ["\ufeffget_user_profile"]),
-                            r"config/enabled-tools.txt: '\ufeffget_user_profile' is not a known read-only tool")
+        self.assert_refused(
+            self.resolve(baked=SAMPLE_BAKED + ["\ufeffget_user_profile"]),
+            r"config/enabled-tools.txt: '\ufeffget_user_profile' is not a known read-only tool",
+        )
 
     def test_an_entry_not_shaped_like_a_tool_name_is_not_shown(self):
         # A secret pasted into the variable by mistake must not reach the
@@ -501,19 +566,26 @@ class ToolPolicy(unittest.TestCase):
                 self.assert_refused(result, "GARMIN_ENABLED_TOOLS: an entry is not a tool name (it is not shown)")
                 self.assertNotIn(raw.lower(), result[1][0])
         # A tool-shaped typo next to it keeps its own line, with the name.
-        self.assert_refused(self.resolve(GARMIN_ENABLED_TOOLS=f"get_stat,{secret}"),
-                            "get_stat is an unknown tool", "an entry is not a tool name (it is not shown)")
+        self.assert_refused(
+            self.resolve(GARMIN_ENABLED_TOOLS=f"get_stat,{secret}"),
+            "get_stat is an unknown tool",
+            "an entry is not a tool name (it is not shown)",
+        )
 
     def test_disabled_tools_is_refused(self):
-        self.assert_refused(self.resolve(GARMIN_DISABLED_TOOLS="get_stats"), "GARMIN_DISABLED_TOOLS is no longer supported")
+        self.assert_refused(
+            self.resolve(GARMIN_DISABLED_TOOLS="get_stats"), "GARMIN_DISABLED_TOOLS is no longer supported"
+        )
 
     def test_upstreams_tool_profile_and_http_token_are_refused(self):
         # GARMIN_TOOL_PROFILE would add a tool subset (write tools too) to the allowlist main() hands upstream;
         # GARMIN_MCP_HTTP_TOKEN would put upstream's shared-secret check in front of the sign-in's pages.
         token = fake_secret()
-        for env, needle in (({"GARMIN_TOOL_PROFILE": "coach"}, "GARMIN_TOOL_PROFILE is not supported"),
-                            ({"GARMIN_TOOL_PROFILE": " all "}, "GARMIN_TOOL_PROFILE is not supported"),
-                            ({"GARMIN_MCP_HTTP_TOKEN": token}, "GARMIN_MCP_HTTP_TOKEN is not supported")):
+        for env, needle in (
+            ({"GARMIN_TOOL_PROFILE": "coach"}, "GARMIN_TOOL_PROFILE is not supported"),
+            ({"GARMIN_TOOL_PROFILE": " all "}, "GARMIN_TOOL_PROFILE is not supported"),
+            ({"GARMIN_MCP_HTTP_TOKEN": token}, "GARMIN_MCP_HTTP_TOKEN is not supported"),
+        ):
             with self.subTest(env=sorted(env)):
                 result = self.resolve(**env)
                 self.assert_refused(result, needle)
@@ -524,8 +596,11 @@ class ToolPolicy(unittest.TestCase):
             self.assertEqual(self.resolve(GARMIN_TOOL_PROFILE=blank, GARMIN_MCP_HTTP_TOKEN=blank)[1], [])
 
     def test_file_naming_a_write_or_unknown_tool_is_an_error(self):
-        self.assert_refused(self.resolve(baked=SAMPLE_BAKED + ["set_fit_download_dir", "get_nothing"]),
-                            "get_nothing is not a known read-only tool", "set_fit_download_dir is a write tool")
+        self.assert_refused(
+            self.resolve(baked=SAMPLE_BAKED + ["set_fit_download_dir", "get_nothing"]),
+            "get_nothing is not a known read-only tool",
+            "set_fit_download_dir is a write tool",
+        )
 
     def test_empty_file_is_an_error(self):
         self.assert_refused(self.resolve(baked=[]), "lists no tools")
@@ -565,9 +640,12 @@ class CheckConfig(unittest.TestCase):
 
     def run_cli(self, env, side_effect=None):
         env = {key: value for key, value in {**FULL, **env}.items() if value is not None}
-        with mock.patch.object(self.launch, "allowed_tools", return_value=frozenset({"get_stats"}),
-                               side_effect=side_effect), \
-                contextlib.redirect_stderr(io.StringIO()) as err:
+        with (
+            mock.patch.object(
+                self.launch, "allowed_tools", return_value=frozenset({"get_stats"}), side_effect=side_effect
+            ),
+            contextlib.redirect_stderr(io.StringIO()) as err,
+        ):
             code = self.launch._check_config_cli(env)
         return code, err.getvalue().splitlines()
 
@@ -589,7 +667,9 @@ class CheckConfig(unittest.TestCase):
 
     def test_a_check_that_cannot_run_fails_closed_in_one_line(self):
         code, lines = self.run_cli({"REPORT_TZ": "Europe/London"}, side_effect=RuntimeError("no upstream"))
-        self.assertEqual((code, lines), (1, ["launch: config error: the check could not run: RuntimeError: no upstream"]))
+        self.assertEqual(
+            (code, lines), (1, ["launch: config error: the check could not run: RuntimeError: no upstream"])
+        )
 
 
 class ConfigFile(unittest.TestCase):
@@ -609,9 +689,16 @@ class ConfigFile(unittest.TestCase):
     def test_garmin_token_files_stay_out_of_the_build_context(self):
         with open(DOCKERIGNORE_FILE, encoding="utf-8") as f:
             patterns = [line.strip() for line in f if line.strip() and not line.startswith("#")]
-        for path in ("garmin.token", "ext/garmin.token", "config/a/b.token", "garminconnect_base64",
-                     "ext/garminconnect_base64.txt", "scripts/old.garminconnect_base64.bak",
-                     "tokens/oauth1_token.json", "garmin_tokens.json"):
+        for path in (
+            "garmin.token",
+            "ext/garmin.token",
+            "config/a/b.token",
+            "garminconnect_base64",
+            "ext/garminconnect_base64.txt",
+            "scripts/old.garminconnect_base64.bak",
+            "tokens/oauth1_token.json",
+            "garmin_tokens.json",
+        ):
             with self.subTest(path=path):
                 self.assertTrue(any(docker_ignores(p, path) for p in patterns), path)
         self.assertFalse(any(docker_ignores(p, "ext/daily_status.py") for p in patterns))
@@ -624,12 +711,17 @@ class ConfigFile(unittest.TestCase):
         baked = os.path.normpath(os.path.join("/opt/garmin-ext", os.pardir, "config", "enabled-tools.txt"))
         self.assertIn(("config/enabled-tools.txt", baked), copies)
         # The build check validates the baked list, so the file must be there first.
-        self.assertLess(text.index("COPY config/enabled-tools.txt"), text.index("launch.gate(launch.allowed_tools({}))"))
+        self.assertLess(
+            text.index("COPY config/enabled-tools.txt"), text.index("launch.gate(launch.allowed_tools({}))")
+        )
         self.assertIn("launch.patch()", text)
         # The build check, a command not a comment, also builds a throwaway
         # sign-in on the installed mcp.
-        (check,) = [line for line in text.splitlines()
-                    if "launch.gate(launch.allowed_tools({}))" in line and not line.lstrip().startswith("#")]
+        (check,) = [
+            line
+            for line in text.splitlines()
+            if "launch.gate(launch.allowed_tools({}))" in line and not line.lstrip().startswith("#")
+        ]
         self.assertIn("launch.patch()", check)
         self.assertIn("owner_auth.selfcheck()", check)
         # Key mode's build check and the version it prints.
@@ -699,7 +791,7 @@ class ConfigFile(unittest.TestCase):
         text = read(ENTRYPOINT_FILE)
         mounts = os.path.join(temp_dir(self), "mounts")
         # Key mode keeps only a 24-hour access token on /data: its Garmin tokens are never "lost".
-        block = text[text.index('lost=""'):text.index('has_tokens() {')].replace("/proc/mounts", mounts)
+        block = text[text.index('lost=""') : text.index("has_tokens() {")].replace("/proc/mounts", mounts)
         warning = "WARNING: no volume is mounted at /data; {} will be lost on the next deploy.\n"
         cases = (
             ("no", {"GARMINTOKENS": "/data/tokens"}, "Garmin tokens and sign-ins"),
@@ -716,8 +808,14 @@ class ConfigFile(unittest.TestCase):
             for key_mode, env, lost in cases:
                 script = f'set -eu\nlog() {{ echo "$*"; }}\nkey_mode={key_mode}\n' + block
                 with self.subTest(mounted=mounted, key_mode=key_mode, env=env):
-                    proc = subprocess.run(["sh", "-c", script], env={"PATH": os.environ.get("PATH", ""), **env},
-                                          stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30)
+                    proc = subprocess.run(
+                        ["sh", "-c", script],
+                        env={"PATH": os.environ.get("PATH", ""), **env},
+                        stdin=subprocess.DEVNULL,
+                        capture_output=True,
+                        text=True,
+                        timeout=30,
+                    )
                     self.assertEqual(proc.returncode, 0, proc.stderr)
                     self.assertEqual(proc.stdout, warning.format(lost) if lost and not mounted else "")
 
@@ -795,6 +893,8 @@ class ToolErrorText(unittest.TestCase):
         plain.tool()(failing_async)
         (w,), (p,) = asyncio.run(wrapped.list_tools()), asyncio.run(plain.list_tools())
         self.assertEqual(w.model_dump(), p.model_dump())
+
+
 # Upstream range tools that catch a day's failure and answer "No ... found" as a normal result: none since
 # upstream a2ca5fc (#453 for get_sleep_summary_range, #465 for get_hrv_trend, get_training_load_trend and
 # get_vo2max_trend, which until then hid a failed login or Garmin call that way). Kept, so a tool that starts
@@ -804,19 +904,25 @@ HIDDEN_GARMIN_ERRORS = dict(HIDDEN_FAILURES)
 # A failed first Garmin call ends these reports with an error (compare_periods: 1.2.4).
 STATUS_TOOLS = ("get_daily_status", "get_weekly_status", "compare_periods")
 INTERNAL_TEXT_RE = re.compile(r"Error: Internal server error \(ref ([0-9a-f]{8})\)\. .+")
-HOOK_ERROR = ("launch: mcp's MCPServer no longer sends tools/call through call_tool(name, arguments, context); "
-              "the tool-error wrapper in read_only_server_class() needs a new hook")
+HOOK_ERROR = (
+    "launch: mcp's MCPServer no longer sends tools/call through call_tool(name, arguments, context); "
+    "the tool-error wrapper in read_only_server_class() needs a new hook"
+)
 # The tool-error modules: launch.py imports them, so the image must ship them.
 TOOL_ERROR_MODULES = ("text_hygiene.py", "tool_errors.py", "server_instructions.py")
 # The modules launch.py was split into (it re-exports their names); the image needs all of them.
 LAUNCH_PARTS = ("garmin_paths.py", "tool_answers.py", "feature_startup.py", "launch_logging.py")
 
 # Failure texts as upstream answers them.
-NOT_FOUND_TEXT = ("Error retrieving activity 14295551: Garmin Connect request failed: HTTP error: API Error 404 - "
-                  "Not Found. Garmin Connect may be unreachable; check your network connection or try again later.")
+NOT_FOUND_TEXT = (
+    "Error retrieving activity 14295551: Garmin Connect request failed: HTTP error: API Error 404 - "
+    "Not Found. Garmin Connect may be unreachable; check your network connection or try again later."
+)
 LIMIT_TEXT = "Error retrieving activities: limit cannot exceed 1000"
-STALL_TEXT = ("Error retrieving stats: Garmin request 'get_stats' did not return within 90s and was abandoned. This "
-              "is usually a transient stall on Garmin's side. (Adjust with GARMIN_MCP_CALL_TIMEOUT.)")
+STALL_TEXT = (
+    "Error retrieving stats: Garmin request 'get_stats' did not return within 90s and was abandoned. This "
+    "is usually a transient stall on Garmin's side. (Adjust with GARMIN_MCP_CALL_TIMEOUT.)"
+)
 DATE_TEXT = "Error: date must be YYYY-MM-DD, got '2026-02-30'"
 BOOM = "boom https://example.invalid/u/MyName"
 ODD = "Something odd happened at https://example.invalid/u/MyName"
@@ -851,9 +957,13 @@ def two_blocks():
     """Answers two text blocks that both need cleaning, and one that is no text."""
     from mcp_types import CallToolResult, ImageContent, TextContent
 
-    return CallToolResult(content=[TextContent(type="text", text=RAW_ACTIVITY),
-                                   ImageContent(type="image", data="AAAA", mime_type="image/png"),
-                                   TextContent(type="text", text=SECOND_BLOCK)])
+    return CallToolResult(
+        content=[
+            TextContent(type="text", text=RAW_ACTIVITY),
+            ImageContent(type="image", data="AAAA", mime_type="image/png"),
+            TextContent(type="text", text=SECOND_BLOCK),
+        ]
+    )
 
 
 def required_arguments(tool):
@@ -907,8 +1017,19 @@ class ToolCallOverride(unittest.TestCase):
         self.launch = load_launch(self, Stubs().modules)
         FastMCP = mcp2_compat.install().FastMCP
         ours = sorted(self.launch.EXTRA_READ_ONLY_TOOLS)
-        allowed = {"answers", "structured", "raises_boom", "typed", "protocol_error", "returns_error_result",
-                   "failing_async", "get_activity", "get_sleep_summary", "two_blocks", *ours}
+        allowed = {
+            "answers",
+            "structured",
+            "raises_boom",
+            "typed",
+            "protocol_error",
+            "returns_error_result",
+            "failing_async",
+            "get_activity",
+            "get_sleep_summary",
+            "two_blocks",
+            *ours,
+        }
         self.server = self.launch.read_only_server_class(FastMCP, allowed)("test")
         tool = self.server.tool
         tool(name="get_sleep_summary", structured_output=False)(answers)
@@ -924,11 +1045,13 @@ class ToolCallOverride(unittest.TestCase):
         return call_tools(self.server, mode, calls)
 
     def test_returned_failure_texts_get_the_fixed_text_of_their_group(self):
-        cases = ((NOT_FOUND_TEXT, tool_errors.NO_DATA, None, logging.INFO),
-                 (LOGIN_TEXT, tool_errors.LOGIN, None, logging.WARNING),
-                 (RATE_TEXT, tool_errors.RATE_LIMITED, None, logging.WARNING),
-                 (LIMIT_TEXT, tool_errors.BAD_INPUT, "limit is too large: at most 1000", logging.INFO),
-                 (STALL_TEXT, tool_errors.UNAVAILABLE, None, logging.WARNING))
+        cases = (
+            (NOT_FOUND_TEXT, tool_errors.NO_DATA, None, logging.INFO),
+            (LOGIN_TEXT, tool_errors.LOGIN, None, logging.WARNING),
+            (RATE_TEXT, tool_errors.RATE_LIMITED, None, logging.WARNING),
+            (LIMIT_TEXT, tool_errors.BAD_INPUT, "limit is too large: at most 1000", logging.INFO),
+            (STALL_TEXT, tool_errors.UNAVAILABLE, None, logging.WARNING),
+        )
         for mode in ERAS:
             with captured_records() as records:
                 results = self.call(mode, [("answers", {"text": text}) for text, _, _, _ in cases])
@@ -937,11 +1060,13 @@ class ToolCallOverride(unittest.TestCase):
             for (text, group, detail, level), result, record in zip(cases, results, lines):
                 with self.subTest(mode=mode, group=group):
                     self.assertEqual(result.is_error, group != tool_errors.NO_DATA)
-                    self.assertEqual([block.text for block in result.content],
-                                     [tool_errors.client_text(group, detail=detail)])
+                    self.assertEqual(
+                        [block.text for block in result.content], [tool_errors.client_text(group, detail=detail)]
+                    )
                     self.assertIsNone(result.structured_content)
-                    self.assertEqual(record.getMessage(),
-                                     f"tool error: tool=answers group={group}: {tool_errors.redact(text)}")
+                    self.assertEqual(
+                        record.getMessage(), f"tool error: tool=answers group={group}: {tool_errors.redact(text)}"
+                    )
                     self.assertEqual(record.levelno, level)
                     self.assertIsNone(record.exc_info)
             self.assertFalse(any("rate limit:" in r.getMessage() for r in records), mode)
@@ -990,12 +1115,18 @@ class ToolCallOverride(unittest.TestCase):
                 (result,) = self.call(mode, [("typed", {"activity_id": "abc"})])
             with self.subTest(mode=mode):
                 self.assertTrue(result.is_error)
-                self.assertEqual([block.text for block in result.content],
-                                 ["Error: Invalid input: activity_id must be a whole number. "
-                                  "Fix the arguments and call the tool again."])
+                self.assertEqual(
+                    [block.text for block in result.content],
+                    [
+                        "Error: Invalid input: activity_id must be a whole number. "
+                        "Fix the arguments and call the tool again."
+                    ],
+                )
                 (record,) = tool_error_records(records)
-                self.assertEqual((record.levelno, LINE_RE.match(record.getMessage()).groups()),
-                                 (logging.INFO, ("typed", "bad_input")))
+                self.assertEqual(
+                    (record.levelno, LINE_RE.match(record.getMessage()).groups()),
+                    (logging.INFO, ("typed", "bad_input")),
+                )
 
     def test_an_unknown_tool_is_invalid_input(self):
         for mode in ERAS:
@@ -1011,8 +1142,11 @@ class ToolCallOverride(unittest.TestCase):
     def test_the_log_line_is_redacted_and_never_holds_rate_limit_colon(self):
         # garminconnect's own 429 wording ("Web proxy rate limit: ...", GC/__init__.py:374) with a bearer
         # token and an email address: the line carries redact()'s text, never the original.
-        text = ("Error retrieving stats: Garmin rate limit hit: Web proxy rate limit: Bearer " + fake_secret()
-                + " for a@b.example")
+        text = (
+            "Error retrieving stats: Garmin rate limit hit: Web proxy rate limit: Bearer "
+            + fake_secret()
+            + " for a@b.example"
+        )
         with captured_records() as records:
             (result,) = self.call("legacy", [("answers", {"text": text})])
         self.assertTrue(result.is_error)
@@ -1035,8 +1169,10 @@ class ToolCallOverride(unittest.TestCase):
                 (result,) = self.call(mode, [(name, {})])
             with self.subTest(mode=mode):
                 self.assertTrue(result.is_error)
-                self.assertEqual([block.text for block in result.content],
-                                 [tool_errors.client_text(tool_errors.BAD_INPUT, detail=tool_errors.DETAIL_UNKNOWN_TOOL)])
+                self.assertEqual(
+                    [block.text for block in result.content],
+                    [tool_errors.client_text(tool_errors.BAD_INPUT, detail=tool_errors.DETAIL_UNKNOWN_TOOL)],
+                )
                 (record,) = tool_error_records(records)
                 message = record.getMessage()
                 self.assertTrue(message.startswith("tool error: tool=no_such_tool x group=bad_input: "), repr(message))
@@ -1053,8 +1189,10 @@ class ToolCallOverride(unittest.TestCase):
             with self.subTest(mode=mode):
                 self.assertTrue(result.is_error)
                 (record,) = tool_error_records(records)
-                self.assertEqual(record.getMessage(), "tool error: tool=typed group=bad_input: "
-                                                      "ValidationError: activity_id must be a whole number")
+                self.assertEqual(
+                    record.getMessage(),
+                    "tool error: tool=typed group=bad_input: ValidationError: activity_id must be a whole number",
+                )
                 self.assertEqual([r.getMessage() for r in records if value in r.getMessage()], [])
                 self.assertNotIn(value, result.content[0].text)
 
@@ -1068,11 +1206,13 @@ class ToolCallOverride(unittest.TestCase):
         elapsed = time.monotonic() - started
         self.assertLess(elapsed, 5.0)  # was hours before the fix; under 0.1 s here, with room for a busy machine
         self.assertTrue(result.is_error)
-        self.assertEqual([block.text for block in result.content],
-                         [tool_errors.client_text(tool_errors.BAD_INPUT, detail=tool_errors.DETAIL_UNKNOWN_TOOL)])
+        self.assertEqual(
+            [block.text for block in result.content],
+            [tool_errors.client_text(tool_errors.BAD_INPUT, detail=tool_errors.DETAIL_UNKNOWN_TOOL)],
+        )
         (record,) = tool_error_records(records)
         message = record.getMessage()
-        tool = message[len("tool error: tool="):message.index(" group=bad_input: ")]
+        tool = message[len("tool error: tool=") : message.index(" group=bad_input: ")]
         self.assertTrue(message.startswith("tool error: tool="), message[:80])
         self.assertLessEqual(len(tool), 65)
         self.assertTrue(tool.endswith(text_hygiene.ELLIPSIS), tool)
@@ -1083,19 +1223,28 @@ class ToolCallOverride(unittest.TestCase):
         # arguments and an unknown tool.
         for mode in ERAS:
             with captured_records() as records:
-                results = self.call(mode, [("failing_async", {}), ("typed", {"activity_id": "abc"}),
-                                           ("no_such_tool", {})])
+                results = self.call(
+                    mode, [("failing_async", {}), ("typed", {"activity_id": "abc"}), ("no_such_tool", {})]
+                )
             with self.subTest(mode=mode):
                 self.assertEqual([result.is_error for result in results], [True, True, True])
-                self.assertEqual([result.content[0].text for result in results],
-                                 [tool_errors.client_text(tool_errors.LOGIN),
-                                  tool_errors.client_text(tool_errors.BAD_INPUT,
-                                                          detail="activity_id must be a whole number"),
-                                  tool_errors.client_text(tool_errors.BAD_INPUT, detail=tool_errors.DETAIL_UNKNOWN_TOOL)])
+                self.assertEqual(
+                    [result.content[0].text for result in results],
+                    [
+                        tool_errors.client_text(tool_errors.LOGIN),
+                        tool_errors.client_text(tool_errors.BAD_INPUT, detail="activity_id must be a whole number"),
+                        tool_errors.client_text(tool_errors.BAD_INPUT, detail=tool_errors.DETAIL_UNKNOWN_TOOL),
+                    ],
+                )
                 lines = tool_error_records(records)
-                self.assertEqual([(r.levelno, LINE_RE.match(r.getMessage()).groups()) for r in lines],
-                                 [(logging.WARNING, ("failing_async", "login")), (logging.INFO, ("typed", "bad_input")),
-                                  (logging.INFO, ("no_such_tool", "bad_input"))])
+                self.assertEqual(
+                    [(r.levelno, LINE_RE.match(r.getMessage()).groups()) for r in lines],
+                    [
+                        (logging.WARNING, ("failing_async", "login")),
+                        (logging.INFO, ("typed", "bad_input")),
+                        (logging.INFO, ("no_such_tool", "bad_input")),
+                    ],
+                )
                 self.assertEqual([r.exc_info for r in lines], [None, None, None])
 
     def test_a_protocol_error_stays_a_protocol_error(self):
@@ -1118,8 +1267,11 @@ class ToolCallOverride(unittest.TestCase):
         self.assertNotIn("classifier bug", text)
         (record,) = tool_error_records(records)
         self.assertEqual(record.levelno, logging.ERROR)
-        self.assertEqual(record.getMessage(), f"tool error: ref={ref} tool=answers group=internal: "
-                                              "tool-error wrapper failed: RuntimeError: classifier bug")
+        self.assertEqual(
+            record.getMessage(),
+            f"tool error: ref={ref} tool=answers group=internal: "
+            "tool-error wrapper failed: RuntimeError: classifier bug",
+        )
         self.assertIs(record.exc_info[1], bug)
 
     def test_upstream_answers_are_cleaned_in_a_worker_thread(self):
@@ -1145,8 +1297,10 @@ class ToolCallOverride(unittest.TestCase):
                 self.assertEqual(data["activityName"], "Tempo run")
                 self.assertNotIn("\n", data["description"])
                 # Numbers, ids, timestamps and the URL are untouched; indent=2 is kept.
-                self.assertEqual({k: v for k, v in data.items() if k not in ("activityName", "description")},
-                                 {k: v for k, v in ACTIVITY.items() if k not in ("activityName", "description")})
+                self.assertEqual(
+                    {k: v for k, v in data.items() if k not in ("activityName", "description")},
+                    {k: v for k, v in ACTIVITY.items() if k not in ("activityName", "description")},
+                )
                 self.assertTrue(text.startswith('{\n  "activityId": 14295551,'), text[:40])
 
     def test_every_text_block_is_cleaned(self):
@@ -1187,31 +1341,44 @@ class ToolCallOverride(unittest.TestCase):
         night = json.dumps({"sleep_seconds": 25920, "sleep_score": None})
         for mode in ERAS:
             with captured_records() as records:
-                results = self.call(mode, [("get_sleep_summary", {"text": "{}"}),
-                                           ("get_sleep_summary", {"text": all_null}),
-                                           ("get_sleep_summary", {"text": night}),
-                                           ("get_sleep_summary", {"text": "No sleep summary found for 2026-11-18"}),
-                                           ("answers", {"text": "{}"})])
+                results = self.call(
+                    mode,
+                    [
+                        ("get_sleep_summary", {"text": "{}"}),
+                        ("get_sleep_summary", {"text": all_null}),
+                        ("get_sleep_summary", {"text": night}),
+                        ("get_sleep_summary", {"text": "No sleep summary found for 2026-11-18"}),
+                        ("answers", {"text": "{}"}),
+                    ],
+                )
             empty, nulls, real, upstream_words, other_tool = results
             for result in (empty, nulls):
                 with self.subTest(mode=mode):
                     self.assertFalse(result.is_error)
                     self.assertEqual([block.text for block in result.content], [tool_errors.NO_SLEEP_TEXT])
             self.assertEqual([block.text for block in real.content], [night])
-            self.assertEqual([block.text for block in upstream_words.content],
-                             ["No sleep summary found for 2026-11-18"])
+            self.assertEqual(
+                [block.text for block in upstream_words.content], ["No sleep summary found for 2026-11-18"]
+            )
             self.assertEqual([block.text for block in other_tool.content], ["{}"])  # only this one tool
             lines = tool_error_records(records)
-            self.assertEqual([record.getMessage() for record in lines],
-                             ["tool error: tool=get_sleep_summary group=no_data: " + tool_errors.NO_SLEEP_LOG] * 2)
+            self.assertEqual(
+                [record.getMessage() for record in lines],
+                ["tool error: tool=get_sleep_summary group=no_data: " + tool_errors.NO_SLEEP_LOG] * 2,
+            )
             self.assertEqual({record.levelno for record in lines}, {logging.INFO})
 
     def test_a_structured_tool_keeps_its_result_form(self):
         # No tool this server serves has an output schema (ServedTexts pins it);
         # the override still keeps the form a structured tool answers in.
-        results = self.call("legacy", [("structured", {"text": RAW_ACTIVITY}),
-                                       ("structured", {"text": NOT_FOUND_TEXT}),
-                                       ("structured", {"text": LOGIN_TEXT})])
+        results = self.call(
+            "legacy",
+            [
+                ("structured", {"text": RAW_ACTIVITY}),
+                ("structured", {"text": NOT_FOUND_TEXT}),
+                ("structured", {"text": LOGIN_TEXT}),
+            ],
+        )
         cleaned, no_data, login = results
         self.assertEqual(cleaned.structured_content, {"result": cleaned.content[0].text})
         self.assertEqual(cleaned.content[0].text, text_hygiene.clean_tool_answer(RAW_ACTIVITY))
@@ -1225,8 +1392,12 @@ class ToolCallOverride(unittest.TestCase):
     def test_the_date_detail_gives_today_in_report_tz(self):
         # Kiritimati (UTC+14) and Pago Pago (UTC-11) are 25 hours apart, so
         # their dates always differ: only the zone's own date can pass both.
-        for setting, zone in (("Pacific/Kiritimati", "Pacific/Kiritimati"), ("Pacific/Pago_Pago", "Pacific/Pago_Pago"),
-                              (None, None), ("Mars/Olympus_Mons", None)):
+        for setting, zone in (
+            ("Pacific/Kiritimati", "Pacific/Kiritimati"),
+            ("Pacific/Pago_Pago", "Pacific/Pago_Pago"),
+            (None, None),
+            ("Mars/Olympus_Mons", None),
+        ):
             with self.subTest(REPORT_TZ=setting), mock.patch.dict(os.environ):
                 os.environ.pop("REPORT_TZ", None)
                 if setting:
@@ -1235,9 +1406,13 @@ class ToolCallOverride(unittest.TestCase):
                 (result,) = self.call("legacy", [("answers", {"text": DATE_TEXT})])
                 days.add(today_in(zone))
                 self.assertTrue(result.is_error)
-                self.assertIn(result.content[0].text,
-                              {tool_errors.client_text(tool_errors.BAD_INPUT, detail=tool_errors.DATE_DETAIL, today=day)
-                               for day in days})
+                self.assertIn(
+                    result.content[0].text,
+                    {
+                        tool_errors.client_text(tool_errors.BAD_INPUT, detail=tool_errors.DATE_DETAIL, today=day)
+                        for day in days
+                    },
+                )
 
     def test_free_text_tools_get_the_note(self):
         tools = {t.name: t for t in asyncio.run(self.server.list_tools())}
@@ -1278,8 +1453,9 @@ class ServedTexts(RealServerCase):
                     self.assertNotIn(server_instructions.FREE_TEXT_NOTE, without[name].description)
                     if name in server_instructions.FREE_TEXT_TOOLS:
                         self.assertTrue(tool.description.endswith(note), tool.description[-80:])
-                        self.assertEqual(tool.description[:-len(note)],
-                                         inspect.cleandoc(without[name].description).rstrip())
+                        self.assertEqual(
+                            tool.description[: -len(note)], inspect.cleandoc(without[name].description).rstrip()
+                        )
                     else:
                         self.assertEqual(tool.description, without[name].description)
         self.assertEqual(served["legacy"], served["auto"])
@@ -1386,8 +1562,13 @@ class StatusToolsThroughTheServer(RealServerCase):
             with self.subTest(mode=mode):
                 self.assertTrue(result.is_error)
                 (text,) = [block.text for block in result.content]
-                self.assertIn(text, {tool_errors.client_text(tool_errors.BAD_INPUT, detail=tool_errors.DATE_DETAIL,
-                                                             today=day) for day in days})
+                self.assertIn(
+                    text,
+                    {
+                        tool_errors.client_text(tool_errors.BAD_INPUT, detail=tool_errors.DATE_DETAIL, today=day)
+                        for day in days
+                    },
+                )
                 self.assertNotIn("2026-02-30", text)
                 self.assert_one_line_per_failure(records, {"get_daily_status": tool_errors.BAD_INPUT})
 
@@ -1398,8 +1579,11 @@ class StatusToolsThroughTheServer(RealServerCase):
         async def broken(*args, **kwargs):
             raise KeyError("no-such-key")
 
-        with mock.patch.object(self.launch.daily_status, "build_daily_status", broken), \
-                caught_by_the_override() as caught, captured_records() as records:
+        with (
+            mock.patch.object(self.launch.daily_status, "build_daily_status", broken),
+            caught_by_the_override() as caught,
+            captured_records() as records,
+        ):
             (result,) = call_tools(server, "legacy", [("get_daily_status", {})])
         self.assertTrue(result.is_error)
         (text,) = [block.text for block in result.content]
@@ -1432,8 +1616,9 @@ class StatusToolsThroughTheServer(RealServerCase):
                 (result,) = call_tools(server, mode, [("get_course_profile", {"course_id": 7})])
             with self.subTest(mode=mode):
                 self.assertFalse(result.is_error)
-                self.assertEqual([block.text for block in result.content],
-                                 [tool_errors.client_text(tool_errors.NO_DATA)])
+                self.assertEqual(
+                    [block.text for block in result.content], [tool_errors.client_text(tool_errors.NO_DATA)]
+                )
                 self.assertIsNone(result.structured_content)
                 self.assert_one_line_per_failure(records, {"get_course_profile": tool_errors.NO_DATA})
                 self.assertEqual([r.levelno for r in tool_error_records(records)], [logging.INFO])

@@ -13,8 +13,8 @@ doc page.
 ## Layout
 
 - `ext/`: the server modules and the history SQL in `ext/history_sql/`; their tests in
-  `ext/tests/` (`test_*.py`), with the test data in `ext/tests/fixtures/`. The image leaves
-  `ext/tests/` out.
+  `ext/tests/` (`test_*.py`), with the test data in `ext/tests/fixtures/` and the fuzz targets in
+  `ext/tests/fuzz/` (CONTRIBUTING.md, "Fuzz targets"). The image leaves `ext/tests/` out.
 - `config/`: the hash-pinned requirement files that `scripts/lock.sh` writes (never edit them by
   hand), and the enabled tool lists.
 - `scripts/`: CI checks, the release check, setup, deploy and locking scripts; their tests (and
@@ -50,6 +50,7 @@ Python 3.10 or newer. Run only what your change needs:
   touches, then ruff and mypy (the strict modules of `mypy.ini`, then `scripts/ci-checks.py mypy-loose`
   on the rest of `ext/`, `evals/` and `lab/`). Also `python3 -B scripts/ci-checks.py complexity` when
   you change Python code.
+- After a Python change: `ruff format` on the changed files (the pinned ruff; CI runs `ruff format --check .`).
 - When plan code changes: the Hypothesis modules `ext/tests/test_properties_plan_*.py` at their default
   number of examples.
 - The golden plans `ext/tests/fixtures/plan/g*.json` (their `content_hash`) change only on purpose, in a
@@ -74,6 +75,8 @@ with the owner's go.
 
 - Every behaviour change comes with a test and with the doc page that describes it.
 - Add one line under `## [Unreleased]` in [CHANGELOG.md](CHANGELOG.md).
+- The version number follows [Versions](docs/updates.md#versions): a new read-only tool, optional
+  argument, answer field or rules version is a PATCH. Don't restate the rule elsewhere.
 - Plain, short English in docs, comments and messages.
 
 ## Commits and releases

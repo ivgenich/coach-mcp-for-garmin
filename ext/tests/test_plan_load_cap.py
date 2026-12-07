@@ -51,13 +51,15 @@ class EasedSessionIsNeverCut(unittest.TestCase):
         return both
 
     def test_g9_eased_ride_stays_75_min(self):
-        plan = self.check(tpb.GOLDEN["G9"], "20271207-bike", "minutes",
-                          pe.Override("move", key="20271130-bike", date=D(2027, 12, 1)))
+        plan = self.check(
+            tpb.GOLDEN["G9"], "20271207-bike", "minutes", pe.Override("move", key="20271130-bike", date=D(2027, 12, 1))
+        )
         self.assertEqual(session(plan, "20271207-bike")["minutes"], 75)
 
     def test_g11_eased_swim_stays(self):
-        self.check(tps.GOLDEN["G11"], "20271209-swim", "m",
-                   pe.Override("swap", date=D(2027, 12, 7), date_b=D(2027, 12, 12)))
+        self.check(
+            tps.GOLDEN["G11"], "20271209-swim", "m", pe.Override("swap", date=D(2027, 12, 7), date_b=D(2027, 12, 12))
+        )
 
     def test_g16_combined_cap_keeps_the_eased_ride(self):
         case = tpm.GOLDEN["G16"]
@@ -77,6 +79,7 @@ class OneCutFinder(unittest.TestCase):
     def test_the_planners_share_cap_cuts(self):
         import plan_ride
         import plan_swim
+
         for mod, name in ((plan_ride, "_cuts"), (plan_swim, "week_cuts")):
             self.assertFalse(hasattr(mod, name), f"{mod.__name__}.{name} is its own copy of the cut finder")
         self.assertTrue(callable(pe.cap_cuts))

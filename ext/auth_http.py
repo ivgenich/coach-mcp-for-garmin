@@ -71,7 +71,20 @@ import logging
 import math
 import time
 from dataclasses import dataclass
-from typing import Any, Awaitable, Callable, Deque, Dict, FrozenSet, List, MutableMapping, Optional, Sequence, Tuple, Union
+from typing import (
+    Any,
+    Awaitable,
+    Callable,
+    Deque,
+    Dict,
+    FrozenSet,
+    List,
+    MutableMapping,
+    Optional,
+    Sequence,
+    Tuple,
+    Union,
+)
 
 log = logging.getLogger("garmin_ext.http")
 
@@ -253,8 +266,11 @@ def not_allowed(scope: Scope) -> Optional[str]:
     allow = NOT_ALLOWED.get((method, scope.get("path")))
     if allow is None:
         return None
-    if (method == "OPTIONS" and _header(scope, "origin") is not None
-            and _header(scope, "access-control-request-method") is not None):
+    if (
+        method == "OPTIONS"
+        and _header(scope, "origin") is not None
+        and _header(scope, "access-control-request-method") is not None
+    ):
         return None
     return allow
 
@@ -276,9 +292,14 @@ class SignInRateLimit:
     N-8: without the Docker edge, Railway or a tunnel, nothing else adds it).
     """
 
-    def __init__(self, app: ASGIApp, rules: Sequence[Rule] = DEFAULT_RULES,
-                 clock: Callable[[], float] = time.monotonic, max_keys: int = 4096,
-                 hsts_paths: Sequence[str] = ()) -> None:
+    def __init__(
+        self,
+        app: ASGIApp,
+        rules: Sequence[Rule] = DEFAULT_RULES,
+        clock: Callable[[], float] = time.monotonic,
+        max_keys: int = 4096,
+        hsts_paths: Sequence[str] = (),
+    ) -> None:
         if max_keys < 1:
             raise ValueError("max_keys must be at least 1")
         self.app = app
@@ -324,8 +345,14 @@ class SignInRateLimit:
         if retry:
             seconds = max(1, math.ceil(max(retry.values())))
             kinds = sorted({"per-ip" if states[i].rule.per_ip else "total" for i in retry})
-            log.warning("rate limit: %s %s (%s) from %s, retry in %ds",
-                        scope.get("method"), scope.get("path"), "+".join(kinds), ip, seconds)
+            log.warning(
+                "rate limit: %s %s (%s) from %s, retry in %ds",
+                scope.get("method"),
+                scope.get("path"),
+                "+".join(kinds),
+                ip,
+                seconds,
+            )
             await _too_many(send, seconds, hsts=scope.get("path") in self.hsts_paths)
             return
 
@@ -339,10 +366,13 @@ HSTS_VALUE = "max-age=31536000"
 
 
 async def _too_many(send: Send, seconds: int, hsts: bool = False) -> None:
-    body = json.dumps({
-        "error": "too_many_requests",
-        "error_description": f"Too many sign-in requests. Try again in {seconds} seconds.",
-    }, separators=(",", ":")).encode("ascii")
+    body = json.dumps(
+        {
+            "error": "too_many_requests",
+            "error_description": f"Too many sign-in requests. Try again in {seconds} seconds.",
+        },
+        separators=(",", ":"),
+    ).encode("ascii")
     headers = [
         (b"content-type", b"application/json"),
         (b"retry-after", str(seconds).encode("ascii")),
@@ -351,27 +381,32 @@ async def _too_many(send: Send, seconds: int, hsts: bool = False) -> None:
     ]
     if hsts:
         headers.append((b"strict-transport-security", HSTS_VALUE.encode("ascii")))
-    await send({
-        "type": "http.response.start",
-        "status": 429,
-        "headers": headers,
-    })
+    await send(
+        {
+            "type": "http.response.start",
+            "status": 429,
+            "headers": headers,
+        }
+    )
     await send({"type": "http.response.body", "body": body})
 
 
 async def _method_not_allowed(send: Send, allow: str) -> None:
-    body = json.dumps({"error": "invalid_request", "error_description": "method not allowed"},
-                      separators=(",", ":")).encode("ascii")
-    await send({
-        "type": "http.response.start",
-        "status": 405,
-        "headers": [
-            (b"content-type", b"application/json"),
-            (b"allow", allow.encode("ascii")),
-            (b"cache-control", b"no-store"),
-            (b"content-length", str(len(body)).encode("ascii")),
-        ],
-    })
+    body = json.dumps(
+        {"error": "invalid_request", "error_description": "method not allowed"}, separators=(",", ":")
+    ).encode("ascii")
+    await send(
+        {
+            "type": "http.response.start",
+            "status": 405,
+            "headers": [
+                (b"content-type", b"application/json"),
+                (b"allow", allow.encode("ascii")),
+                (b"cache-control", b"no-store"),
+                (b"content-length", str(len(body)).encode("ascii")),
+            ],
+        }
+    )
     await send({"type": "http.response.body", "body": body})
 
 
@@ -400,23 +435,32 @@ class BearerRefusalLog:
     "http" scopes on `paths` are watched.
     """
 
-    def __init__(self, app: ASGIApp, paths: Sequence[str] = ("/mcp", "/mcp/"), max_addresses: int = BEARER_LOG_MAX,
-                 window_s: float = BEARER_LOG_WINDOW_S, seen_max: int = BEARER_LOG_SEEN_MAX,
-                 clock: Callable[[], float] = time.monotonic) -> None:
+    def __init__(
+        self,
+        app: ASGIApp,
+        paths: Sequence[str] = ("/mcp", "/mcp/"),
+        max_addresses: int = BEARER_LOG_MAX,
+        window_s: float = BEARER_LOG_WINDOW_S,
+        seen_max: int = BEARER_LOG_SEEN_MAX,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
         self.app = app
         self.paths = frozenset(paths)
         self.max_addresses = max_addresses
         self.window_s = window_s
         self.seen_max = seen_max
         self.clock = clock
-        self._seen: "collections.OrderedDict[str, float]" = collections.OrderedDict()   # bucket -> its window
-        self._window: Optional[float] = None    # when the current window started
-        self._lines = 0                         # address lines in the current window
-        self._unlogged = 0                      # addresses past max_addresses in the current window
+        self._seen: "collections.OrderedDict[str, float]" = collections.OrderedDict()  # bucket -> its window
+        self._window: Optional[float] = None  # when the current window started
+        self._lines = 0  # address lines in the current window
+        self._unlogged = 0  # addresses past max_addresses in the current window
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if (scope.get("type") != "http" or scope.get("path") not in self.paths
-                or _header(scope, "authorization") is None):
+        if (
+            scope.get("type") != "http"
+            or scope.get("path") not in self.paths
+            or _header(scope, "authorization") is None
+        ):
             await self.app(scope, receive, send)
             return
 
@@ -429,8 +473,11 @@ class BearerRefusalLog:
 
     def _flush(self) -> None:
         if self._unlogged:
-            log.warning("mcp: refused bearer tokens from %d more addresses in %g s, not logged one by one",
-                        self._unlogged, self.window_s)
+            log.warning(
+                "mcp: refused bearer tokens from %d more addresses in %g s, not logged one by one",
+                self._unlogged,
+                self.window_s,
+            )
             self._unlogged = 0
 
     def _window_ended(self, window: float) -> None:
@@ -453,8 +500,10 @@ class BearerRefusalLog:
             self._seen.popitem(last=False)
         if self._lines < self.max_addresses:
             self._lines += 1
-            log.warning("mcp: refused a bearer token from %s (unknown, expired or revoked; logged once per address "
-                        "and hour)", ip)
+            log.warning(
+                "mcp: refused a bearer token from %s (unknown, expired or revoked; logged once per address and hour)",
+                ip,
+            )
             return
         self._unlogged += 1
         if self._unlogged == 1:

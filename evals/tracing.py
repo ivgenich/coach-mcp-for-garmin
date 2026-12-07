@@ -96,8 +96,11 @@ def langfuse_target(env) -> tuple[str, dict, list[str]]:
     pk, sk, base = _langfuse_env(env)
     base = (base or LANGFUSE_DEFAULT).rstrip("/")
     token = base64.b64encode(f"{pk}:{sk}".encode()).decode()
-    return base + LANGFUSE_PATH, {"Authorization": "Basic " + token, "x-langfuse-ingestion-version": "4"}, \
-        [sk, token, f"{pk}:{sk}"]
+    return (
+        base + LANGFUSE_PATH,
+        {"Authorization": "Basic " + token, "x-langfuse-ingestion-version": "4"},
+        [sk, token, f"{pk}:{sk}"],
+    )
 
 
 def setup(env=None, exporters=None) -> bool:
@@ -133,14 +136,27 @@ def setup(env=None, exporters=None) -> bool:
             url, headers, secrets = langfuse_target(env)
             env.pop("LANGFUSE_SECRET_KEY", None)
             _register(t, secrets)
-            spans.append(OTLPSpanExporter(endpoint=url, headers=headers, timeout=t.EXPORT_TIMEOUT_S,
-                                          meter_provider=noop))
+            spans.append(
+                OTLPSpanExporter(endpoint=url, headers=headers, timeout=t.EXPORT_TIMEOUT_S, meter_provider=noop)
+            )
         if env.get("TRACING", "").strip().lower() == "on":
             endpoint = env.get("OTEL_EXPORTER_OTLP_ENDPOINT")
-            spans.append(OTLPSpanExporter(endpoint=t.signal_url(endpoint, "traces"), headers=grafana_headers,
-                                          timeout=t.EXPORT_TIMEOUT_S, meter_provider=noop))
-            metrics.append(OTLPMetricExporter(endpoint=t.signal_url(endpoint, "metrics"), headers=grafana_headers,
-                                              timeout=t.EXPORT_TIMEOUT_S, meter_provider=noop))
+            spans.append(
+                OTLPSpanExporter(
+                    endpoint=t.signal_url(endpoint, "traces"),
+                    headers=grafana_headers,
+                    timeout=t.EXPORT_TIMEOUT_S,
+                    meter_provider=noop,
+                )
+            )
+            metrics.append(
+                OTLPMetricExporter(
+                    endpoint=t.signal_url(endpoint, "metrics"),
+                    headers=grafana_headers,
+                    timeout=t.EXPORT_TIMEOUT_S,
+                    meter_provider=noop,
+                )
+            )
     _ON = t.start(spans, metrics, role="eval", environment="eval")
     return _ON
 
@@ -168,6 +184,7 @@ def enabled() -> bool:
 
 
 # --- hooks the runner calls -------------------------------------------------------------------------------
+
 
 class _Trial:
     def __init__(self, cm, handle, run_id):
@@ -198,10 +215,17 @@ def begin_trial(case_id, variant, trial, model):
     if not _ON:
         return None
     t = _telemetry()
-    attrs = {"coach.caller": "eval", "coach.eval.case_id": case_id, "coach.eval.variant": variant,
-             "coach.eval.trial": trial, "gen_ai.request.model": model, "langfuse.observation.type": "agent",
-             "langfuse.trace.name": f"eval {case_id} {variant}", "langfuse.trace.tags": [variant, model],
-             **_session()}
+    attrs = {
+        "coach.caller": "eval",
+        "coach.eval.case_id": case_id,
+        "coach.eval.variant": variant,
+        "coach.eval.trial": trial,
+        "gen_ai.request.model": model,
+        "langfuse.observation.type": "agent",
+        "langfuse.trace.name": f"eval {case_id} {variant}",
+        "langfuse.trace.tags": [variant, model],
+        **_session(),
+    }
     if _RUN_ID["id"]:
         attrs["coach.eval.run_id"] = _RUN_ID["id"]
     cm = t.span("eval.trial", attrs)
@@ -214,8 +238,11 @@ def end_trial(token, tr) -> None:
     if token is None:
         return
     with contextlib.suppress(Exception):
-        attrs = {"coach.eval.stop_reason": tr.get("stop_reason"), "coach.eval.turn": tr.get("turns") or None,
-                 "coach.eval.cost_usd": tr.get("cost_usd")}
+        attrs = {
+            "coach.eval.stop_reason": tr.get("stop_reason"),
+            "coach.eval.turn": tr.get("turns") or None,
+            "coach.eval.cost_usd": tr.get("cost_usd"),
+        }
         token.handle.set({k: v for k, v in attrs.items() if v is not None})
         if tr.get("error"):
             token.handle.error()
@@ -230,8 +257,15 @@ def tool_call(name):
         yield _NoopHandle()
         return
     t = _telemetry()
-    with t.span(f"execute_tool {name}", {"gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": name,
-                                         "langfuse.observation.type": "tool", **_session()}) as h:
+    with t.span(
+        f"execute_tool {name}",
+        {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": name,
+            "langfuse.observation.type": "tool",
+            **_session(),
+        },
+    ) as h:
         yield h
 
 
@@ -250,14 +284,21 @@ def _get(obj, key):
 def _record_call(handle, model, response) -> None:
     t = _telemetry()
     u = cost_mod.usage_dict(_get(response, "usage"))
-    attrs = {"gen_ai.response.model": _get(response, "model"),
-             "gen_ai.usage.input_tokens": u["input_tokens"], "gen_ai.usage.output_tokens": u["output_tokens"],
-             "gen_ai.usage.cache_read_input_tokens": u["cache_read_input_tokens"],
-             "gen_ai.usage.cache_creation_input_tokens": u["cache_creation_input_tokens"],
-             "langfuse.observation.usage_details": json.dumps({"input": u["input_tokens"], "output": u["output_tokens"],
-                                                               "cache_read_input_tokens": u["cache_read_input_tokens"],
-                                                               "cache_creation_input_tokens":
-                                                                   u["cache_creation_input_tokens"]})}
+    attrs = {
+        "gen_ai.response.model": _get(response, "model"),
+        "gen_ai.usage.input_tokens": u["input_tokens"],
+        "gen_ai.usage.output_tokens": u["output_tokens"],
+        "gen_ai.usage.cache_read_input_tokens": u["cache_read_input_tokens"],
+        "gen_ai.usage.cache_creation_input_tokens": u["cache_creation_input_tokens"],
+        "langfuse.observation.usage_details": json.dumps(
+            {
+                "input": u["input_tokens"],
+                "output": u["output_tokens"],
+                "cache_read_input_tokens": u["cache_read_input_tokens"],
+                "cache_creation_input_tokens": u["cache_creation_input_tokens"],
+            }
+        ),
+    }
     stop = _get(response, "stop_reason")
     if isinstance(stop, str):
         attrs["gen_ai.response.finish_reasons"] = [stop]
@@ -270,12 +311,16 @@ def _record_call(handle, model, response) -> None:
         attrs["coach.eval.cost_usd"] = round(usd, 8)
         attrs["langfuse.observation.cost_details"] = json.dumps({"total": round(usd, 8)})
     handle.set(attrs)
-    for kind, n in (("input", u["input_tokens"]), ("output", u["output_tokens"]),
-                    ("cache_read", u["cache_read_input_tokens"]),
-                    ("cache_creation", u["cache_creation_input_tokens"])):
+    for kind, n in (
+        ("input", u["input_tokens"]),
+        ("output", u["output_tokens"]),
+        ("cache_read", u["cache_read_input_tokens"]),
+        ("cache_creation", u["cache_creation_input_tokens"]),
+    ):
         if n:
-            t.metric_observe("gen_ai.client.token.usage", n,
-                             attrs={"gen_ai.token.type": kind, "gen_ai.request.model": model})
+            t.metric_observe(
+                "gen_ai.client.token.usage", n, attrs={"gen_ai.token.type": kind, "gen_ai.request.model": model}
+            )
     if usd:
         t.metric_count("coach.eval.cost", usd, attrs={"gen_ai.request.model": model})
 
@@ -289,10 +334,18 @@ class _TracedMessages:
             return self._inner.create(**kwargs)
         model = kwargs.get("model", "")
         t = _telemetry()
-        with t.span(f"chat {model}", {"gen_ai.operation.name": "chat", "gen_ai.provider.name": "anthropic",
-                                      "gen_ai.request.model": model, "langfuse.observation.type": "generation",
-                                      "langfuse.observation.model.name": model, **_session()},
-                    kind="client") as h:
+        with t.span(
+            f"chat {model}",
+            {
+                "gen_ai.operation.name": "chat",
+                "gen_ai.provider.name": "anthropic",
+                "gen_ai.request.model": model,
+                "langfuse.observation.type": "generation",
+                "langfuse.observation.model.name": model,
+                **_session(),
+            },
+            kind="client",
+        ) as h:
             response = self._inner.create(**kwargs)
             with contextlib.suppress(Exception):
                 _record_call(h, model, response)

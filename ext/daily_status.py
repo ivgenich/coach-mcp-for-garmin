@@ -59,7 +59,9 @@ import text_hygiene as th
 
 # v2 (1.2.0): the plan's sessions not on the calendar count as planned workouts (plan_planned).
 # v3 (1.2.1): the pain cap (apply_pain_cap) on the recommendation; flags, levels and thresholds as in v1.
-RULES_VERSION = 3
+# v4 (1.2.5): the pain cap also reads the pain logged by date (log_feedback's date form, plan_tracking.recent_day_pain),
+# with or without an active plan; pain_cap.source says which. Without such a record every answer is v3's.
+RULES_VERSION = 4
 
 log = logging.getLogger("garmin_ext.plans")
 
@@ -121,21 +123,36 @@ RECOMMENDATION_EN: Dict[Any, str] = {
 # done_today when more than one workout was planned (and all were done).
 DONE_TODAY_PLURAL_EN = "Today's workouts are already done."
 # The pain cap (rules v3, PLAN_TRACKING=on; apply_pain_cap): the codes it leaves as they are (already Zone 2 or
-# less), and its advice, in the words of log_feedback's progression_hold and the weekly review's A6.
+# less), and its advice, in the words of log_feedback's progression_hold and the weekly review's A6. Rules v4: the
+# pain's source (pain_cap.source) and the advice for pain logged by date, which names no plan session.
 PAIN_CAP_KEEPS = frozenset({"zone2_or_shorten", "short_zone2_or_rest"})
-PAIN_CAP_ADVICE_EN = ("Pain of 4 or more, or sharp pain, after a recent plan session: no hard session today. If "
-                      "it persists or is sharp, see a physiotherapist or doctor. Training guidance, not medical "
-                      "advice.")
+PAIN_FROM_PLAN = "plan_session"
+PAIN_BY_DATE = "logged_by_date"
+PAIN_CAP_ADVICE_EN = (
+    "Pain of 4 or more, or sharp pain, after a recent plan session: no hard session today. If "
+    "it persists or is sharp, see a physiotherapist or doctor. Training guidance, not medical "
+    "advice."
+)
+PAIN_CAP_ADVICE_BY_DATE_EN = (
+    "Pain of 4 or more, or sharp pain, logged for yesterday or today: no hard session today, and tell "
+    "the coach who sets the sessions. If it persists or is sharp, see a physiotherapist or doctor. "
+    "Training guidance, not medical advice."
+)
+PAIN_CAP_ADVICE: Dict[str, str] = {PAIN_FROM_PLAN: PAIN_CAP_ADVICE_EN, PAIN_BY_DATE: PAIN_CAP_ADVICE_BY_DATE_EN}
 # Red flags, stop and refer: the fixed referral sentence (it names no condition) and the short rule that ends
 # get_daily_status' and log_feedback's descriptions, so Claude reads it where no Project or server instructions
 # arrive. The coach Project (recipes/coach-project/instructions.md, ## Health) holds the same sentence; tests
 # check all three. No rule of the server reads it: the athlete's words never reach a level or a recommendation.
-RED_FLAG_REFERRAL_EN = ("That symptom needs a doctor's check before any training: skip training today, and if "
-                        "it is severe or getting worse, call your local emergency number now.")
-RED_FLAG_NOTE = ("Red flags: if the athlete tells you in this chat of chest pain or pressure, fainting or "
-                 "near-fainting, palpitations, fever, shortness of breath at rest, or sharp or worsening pain, give "
-                 "no training advice and store nothing they did not give; say: \"" + RED_FLAG_REFERRAL_EN + "\" "
-                 "Logged pain is not a red flag: pass on pain_cap's advice.")
+RED_FLAG_REFERRAL_EN = (
+    "That symptom needs a doctor's check before any training: skip training today, and if "
+    "it is severe or getting worse, call your local emergency number now."
+)
+RED_FLAG_NOTE = (
+    "Red flags: if the athlete tells you in this chat of chest pain or pressure, fainting or "
+    "near-fainting, palpitations, fever, shortness of breath at rest, or sharp or worsening pain, give "
+    'no training advice and store nothing they did not give; say: "' + RED_FLAG_REFERRAL_EN + '" '
+    "Logged pain is not a red flag: pass on pain_cap's advice."
+)
 
 FLAG_LEVELS = {
     "low_hrv": "yellow",
@@ -152,9 +169,19 @@ FLAG_LEVELS = {
 # Fields the daily text prints, listed first in "missing" when null (the order
 # "missing" has always had); every other null field follows (missing_paths()).
 TEXT_FIELDS = (
-    "recovery.sleep_hours", "recovery.sleep_score", "recovery.hrv", "recovery.hrv_7d",
-    "recovery.rhr", "recovery.rhr_7d", "recovery.readiness", "recovery.recovery_hours",
-    "load.acwr", "load.acwr_status", "load.yesterday", "today", "tomorrow",
+    "recovery.sleep_hours",
+    "recovery.sleep_score",
+    "recovery.hrv",
+    "recovery.hrv_7d",
+    "recovery.rhr",
+    "recovery.rhr_7d",
+    "recovery.readiness",
+    "recovery.recovery_hours",
+    "load.acwr",
+    "load.acwr_status",
+    "load.yesterday",
+    "today",
+    "tomorrow",
 )
 
 # Data sections whose null fields "missing" lists, in answer order.
@@ -164,9 +191,15 @@ MISSING_SECTIONS = ("recovery", "load", "today", "today_done", "tomorrow")
 NULL_BY_DESIGN = frozenset({"recovery.readiness_latest"})
 # Key mode: null because Garmin's Personal API does not serve them (never
 # listed then). The ones the text prints (TEXT_FIELDS) are still listed.
-KEY_MODE_NULL = frozenset({
-    "recovery.readiness_level", "load.acute", "load.chronic", "load.acwr_percent", "load.readiness_acute_load",
-})
+KEY_MODE_NULL = frozenset(
+    {
+        "recovery.readiness_level",
+        "load.acute",
+        "load.chronic",
+        "load.acwr_percent",
+        "load.readiness_acute_load",
+    }
+)
 # A timestamp is listed only when the value it times is there.
 COMPANION_FIELDS = {
     "recovery.readiness_at": "recovery.readiness",
@@ -197,10 +230,17 @@ _HARD_ZONE = 4
 # power.3s with watt ranges). Cadence, grade, resistance and swim-stroke
 # targets say nothing about intensity and are left out.
 _TARGET_KINDS = {
-    "heart.rate.zone": "HR", "heart.rate.lap": "HR",
-    "pace.zone": "pace", "speed.zone": "pace", "speed.lap": "pace",
-    "power.zone": "power", "power.between": "power", "power.lap": "power",
-    "power.3s": "power", "power.10s": "power", "power.30s": "power",
+    "heart.rate.zone": "HR",
+    "heart.rate.lap": "HR",
+    "pace.zone": "pace",
+    "speed.zone": "pace",
+    "speed.lap": "pace",
+    "power.zone": "power",
+    "power.between": "power",
+    "power.lap": "power",
+    "power.3s": "power",
+    "power.10s": "power",
+    "power.30s": "power",
 }
 _EASY_STEP_TYPES = ("warmup", "cooldown", "recovery", "recover", "rest")
 # Athlete thresholds the range rules use (internal key, key in "thresholds_athlete").
@@ -234,11 +274,20 @@ _RACE_WORD_RE = re.compile(r"\brac(?:e|es|ing)\b", re.IGNORECASE)
 
 _SPORT_EN = {"run": "run", "bike": "bike", "swim": "swim", "other": "other", "tri": "triathlon"}
 _OTHER_TYPE_EN = {
-    "strength_training": "strength", "yoga": "yoga", "pilates": "pilates", "walking": "walk",
-    "hiking": "hike", "multi_sport": "multisport", "mobility": "mobility",
+    "strength_training": "strength",
+    "yoga": "yoga",
+    "pilates": "pilates",
+    "walking": "walk",
+    "hiking": "hike",
+    "multi_sport": "multisport",
+    "mobility": "mobility",
 }
 _READINESS_LEVEL_EN = {
-    "PRIME": "prime", "HIGH": "high", "MODERATE": "moderate", "LOW": "low", "POOR": "poor",
+    "PRIME": "prime",
+    "HIGH": "high",
+    "MODERATE": "moderate",
+    "LOW": "low",
+    "POOR": "poor",
 }
 _ACWR_STATUS_EN = {"LOW": "low", "OPTIMAL": "optimal", "HIGH": "high", "VERY_HIGH": "very high"}
 
@@ -246,6 +295,7 @@ _ID_SEGMENT_RE = re.compile(r"^(?:\d{3,}|[0-9a-fA-F]{8}-[0-9a-fA-F-]{8,})$")
 
 
 # --- small helpers ------------------------------------------------------------
+
 
 def _text(value: Any) -> Optional[str]:
     """A non-empty stripped string, else None."""
@@ -354,6 +404,7 @@ def pace_min_km(speed_mps: Any) -> Optional[str]:
 
 # --- extraction: sleep --------------------------------------------------------
 
+
 def night(payload: Any, day: str) -> Optional[Dict[str, Any]]:
     """dailySleepDTO of the night that ended on `day`, or None.
 
@@ -396,8 +447,9 @@ def _clock(value: Any, *, local: bool, zone: ZoneInfo) -> Optional[str]:
 def sleep_end_local(dto: Optional[Dict[str, Any]], zone: ZoneInfo) -> Optional[str]:
     if not isinstance(dto, dict):
         return None
-    return (_clock(dto.get("sleepEndTimestampLocal"), local=True, zone=zone)
-            or _clock(dto.get("sleepEndTimestampGMT"), local=False, zone=zone))
+    return _clock(dto.get("sleepEndTimestampLocal"), local=True, zone=zone) or _clock(
+        dto.get("sleepEndTimestampGMT"), local=False, zone=zone
+    )
 
 
 def sleep_hours(payload: Any, day: str) -> Optional[float]:
@@ -408,9 +460,17 @@ def sleep_hours(payload: Any, day: str) -> Optional[float]:
 def extract_sleep(payload: Any, day: str, zone: ZoneInfo) -> Dict[str, Any]:
     """Sleep fields of the night that ended on `day` (all None when not synced)."""
     out: Dict[str, Any] = {
-        "sleep_hours": None, "sleep_hhmm": None, "sleep_score": None, "rem_min": None,
-        "deep_min": None, "awake_min": None, "sleep_end_local": None,
-        "spo2_avg": None, "spo2_min": None, "resp_sleep_avg": None, "overnight_hrv": None,
+        "sleep_hours": None,
+        "sleep_hhmm": None,
+        "sleep_score": None,
+        "rem_min": None,
+        "deep_min": None,
+        "awake_min": None,
+        "sleep_end_local": None,
+        "spo2_avg": None,
+        "spo2_min": None,
+        "resp_sleep_avg": None,
+        "overnight_hrv": None,
     }
     dto = night(payload, day)
     if dto is None:
@@ -432,6 +492,7 @@ def extract_sleep(payload: Any, day: str, zone: ZoneInfo) -> Dict[str, Any]:
 
 
 # --- extraction: daily summary, HRV, readiness, load, activities --------------
+
 
 def extract_stats(payload: Any) -> Dict[str, Any]:
     p = payload if isinstance(payload, dict) else {}
@@ -487,8 +548,7 @@ def readiness_snapshots(payload: Any, day: str) -> List[Dict[str, Any]]:
     else:
         items = []
     snaps = [
-        s for s in items
-        if isinstance(s, dict) and s.get("calendarDate") == day and sc.num(s.get("score")) is not None
+        s for s in items if isinstance(s, dict) and s.get("calendarDate") == day and sc.num(s.get("score")) is not None
     ]
     # The ISO strings sort chronologically; GMT first, since the local clock
     # of a travelling watch can run out of order.
@@ -502,7 +562,11 @@ POST_EXERCISE_CONTEXT = "AFTER_POST_EXERCISE_RESET"
 REALTIME_CONTEXT = "UPDATE_REALTIME_VARIABLES"
 # recovery.readiness_context: which kind of row the readiness score came from. Usually "wake_up"; without a
 # wake-up row (the watch not worn overnight) morning_snapshot falls back to a newer row, and the context says so.
-READINESS_CONTEXTS: Dict[Any, str] = {WAKEUP_CONTEXT: "wake_up", POST_EXERCISE_CONTEXT: "post_exercise", REALTIME_CONTEXT: "realtime"}
+READINESS_CONTEXTS: Dict[Any, str] = {
+    WAKEUP_CONTEXT: "wake_up",
+    POST_EXERCISE_CONTEXT: "post_exercise",
+    REALTIME_CONTEXT: "realtime",
+}
 _READINESS_CONTEXT_EN = {"wake_up": "at wake-up", "post_exercise": "after a workout", "realtime": "during the day"}
 
 
@@ -576,7 +640,12 @@ def primary_device_id(training_status: Any) -> Optional[str]:
 
 
 def extract_readiness(
-    payload: Any, day: str, *, zone: ZoneInfo, now: dt.datetime, is_today: bool,
+    payload: Any,
+    day: str,
+    *,
+    zone: ZoneInfo,
+    now: dt.datetime,
+    is_today: bool,
     device_id: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Readiness of the morning; acute load and recovery hours from the newest snapshot of `day`.
@@ -590,8 +659,14 @@ def extract_readiness(
     for today the hours elapsed since then are subtracted (floor 0).
     """
     out: Dict[str, Any] = {
-        "readiness": None, "readiness_level": None, "readiness_at": None, "readiness_context": None,
-        "readiness_latest": None, "recovery_hours": None, "recovery_hours_at": None, "acute_load": None,
+        "readiness": None,
+        "readiness_level": None,
+        "readiness_at": None,
+        "readiness_context": None,
+        "readiness_latest": None,
+        "recovery_hours": None,
+        "recovery_hours_at": None,
+        "acute_load": None,
     }
     snaps = readiness_snapshots(payload, day)
     if device_id is not None:
@@ -656,8 +731,9 @@ def extract_load(payload: Any) -> Dict[str, Any]:
     return {
         "acute": _nonneg_int(d.get("dailyTrainingLoadAcute")),
         "chronic": _nonneg_int(d.get("dailyTrainingLoadChronic")),
-        "acwr": sc.acwr_ratio(d.get("dailyTrainingLoadAcute"), d.get("dailyTrainingLoadChronic"),
-                              d.get("dailyAcuteChronicWorkloadRatio")),
+        "acwr": sc.acwr_ratio(
+            d.get("dailyTrainingLoadAcute"), d.get("dailyTrainingLoadChronic"), d.get("dailyAcuteChronicWorkloadRatio")
+        ),
         "acwr_status": _status_code(d.get("acwrStatus")),
         "acwr_percent": _nonneg_int(d.get("acwrPercent")),
     }
@@ -686,21 +762,24 @@ def extract_sessions(payload: Any, *, start: bool = False) -> Optional[List[Dict
         if start:
             started = sc.parse_garmin_time(a.get("startTimeLocal"))
             session["start_local"] = started.strftime("%H:%M") if started is not None else None
-        session.update({
-            "minutes": _minutes(a.get("duration")),
-            "km": _km(a.get("distance")),
-            "avg_hr": _pos_int(a.get("averageHR")),
-            "max_hr": _pos_int(a.get("maxHR")),
-            "load": _nonneg_int(a.get("activityTrainingLoad")),
-            "aerobic_te": round(aerobic, 1) if aerobic is not None else None,
-            "anaerobic_te": round(anaerobic, 1) if anaerobic is not None else None,
-        })
+        session.update(
+            {
+                "minutes": _minutes(a.get("duration")),
+                "km": _km(a.get("distance")),
+                "avg_hr": _pos_int(a.get("averageHR")),
+                "max_hr": _pos_int(a.get("maxHR")),
+                "load": _nonneg_int(a.get("activityTrainingLoad")),
+                "aerobic_te": round(aerobic, 1) if aerobic is not None else None,
+                "anaerobic_te": round(anaerobic, 1) if anaerobic is not None else None,
+            }
+        )
         sessions.append(session)
     return sessions
 
 
-def completion_activities(payload: Any, zone: Optional[ZoneInfo] = None,
-                          day: Optional[dt.date] = None) -> List[Dict[str, Any]]:
+def completion_activities(
+    payload: Any, zone: Optional[ZoneInfo] = None, day: Optional[dt.date] = None
+) -> List[Dict[str, Any]]:
     """A day's activities in status_common.match_completions' shape, in start order.
 
     The date comes from status_common.activity_times: startTimeLocal, else
@@ -716,12 +795,14 @@ def completion_activities(payload: Any, zone: Optional[ZoneInfo] = None,
     out = []
     for i, ((start_day, _), a) in enumerate(timed):
         activity_id = a.get("activityId")
-        out.append({
-            "date": start_day.isoformat() if start_day is not None else None,
-            "sport": sc.completion_sport(sc.dig(a, "activityType", "typeKey")),
-            # Without an id each activity still pairs with one workout only.
-            "id": activity_id if activity_id is not None else f"#{i}",
-        })
+        out.append(
+            {
+                "date": start_day.isoformat() if start_day is not None else None,
+                "sport": sc.completion_sport(sc.dig(a, "activityType", "typeKey")),
+                # Without an id each activity still pairs with one workout only.
+                "id": activity_id if activity_id is not None else f"#{i}",
+            }
+        )
     return out
 
 
@@ -735,8 +816,9 @@ def athlete_thresholds(lactate: Any, ftp: Any) -> Dict[str, Any]:
     shr = sc.dig(lactate, "speed_and_heart_rate")
     shr = shr if isinstance(shr, dict) else {}
     records = ftp if isinstance(ftp, list) else [ftp]
-    ftp_w = next((w for w in (_pos_int(r.get("functionalThresholdPower"))
-                              for r in records if isinstance(r, dict)) if w), None)
+    ftp_w = next(
+        (w for w in (_pos_int(r.get("functionalThresholdPower")) for r in records if isinstance(r, dict)) if w), None
+    )
     return {"lt_speed_mps": lt_speed_mps(shr.get("speed")), "lt_hr": _pos_int(shr.get("heartRate")), "ftp_w": ftp_w}
 
 
@@ -756,6 +838,7 @@ def athlete_out(athlete: Optional[Dict[str, Any]]) -> Dict[str, Any]:
 
 
 # --- schedule and workout classification --------------------------------------
+
 
 def schedule_query(start: str, end: str) -> Dict[str, str]:
     """The calendar query upstream's get_scheduled_workouts sends (dates are validated)."""
@@ -787,6 +870,7 @@ def leaf_steps(curated: Optional[Dict[str, Any]]) -> Iterator[Tuple[Dict[str, An
 
     Repeat groups are flattened and their counts multiplied (nested repeats too).
     """
+
     def walk(steps: Any, times: int) -> Iterator[Tuple[Dict[str, Any], int]]:
         for step in steps if isinstance(steps, list) else []:
             if not isinstance(step, dict):
@@ -973,8 +1057,9 @@ def hard_from_steps(
     min_s, min_m = thresholds["hard_min_work_s"], thresholds["hard_min_work_m"]
     if open_ended or seconds >= min_s or metres >= min_m:
         return True, f"{first}; hard work {work}"
-    return False, (f"{first}, but only {work} of hard work "
-                   f"(under {_fmt_threshold(min_s)} s and {_fmt_threshold(min_m)} m)")
+    return False, (
+        f"{first}, but only {work} of hard work (under {_fmt_threshold(min_s)} s and {_fmt_threshold(min_m)} m)"
+    )
 
 
 def hard_from_name(name: Optional[str]) -> Tuple[bool, str]:
@@ -987,8 +1072,9 @@ def hard_from_name(name: Optional[str]) -> Tuple[bool, str]:
     return False, "no hard keyword in the name"
 
 
-def long_check(sport: str, minutes: Optional[int], km: Optional[float],
-               thresholds: Dict[str, Any] = THRESHOLDS) -> Tuple[bool, str]:
+def long_check(
+    sport: str, minutes: Optional[int], km: Optional[float], thresholds: Dict[str, Any] = THRESHOLDS
+) -> Tuple[bool, str]:
     long_min = thresholds["long_min"].get(sport, thresholds["long_min"]["other"])
     if minutes is not None and minutes >= long_min:
         return True, f"{minutes} min >= {_fmt_threshold(long_min)} min ({sport})"
@@ -996,7 +1082,8 @@ def long_check(sport: str, minutes: Optional[int], km: Optional[float],
     if long_km is not None and km is not None and km >= long_km:
         return True, f"{km} km >= {_fmt_threshold(long_km)} km ({sport})"
     return False, f"below {_fmt_threshold(long_min)} min" + (
-        f" and {_fmt_threshold(long_km)} km" if long_km is not None else "")
+        f" and {_fmt_threshold(long_km)} km" if long_km is not None else ""
+    )
 
 
 def workout_sport(entry: Optional[Dict[str, Any]], curated: Optional[Dict[str, Any]]) -> str:
@@ -1081,7 +1168,8 @@ def mark_completed(
     scheduled = [
         {
             "date": e.get("scheduleDate"),
-            "sport": w.get("sport") if w.get("sport") in ("run", "bike", "swim")
+            "sport": w.get("sport")
+            if w.get("sport") in ("run", "bike", "swim")
             else sc.completion_sport(e.get("workoutType")),
             "activity_id": e.get("associatedActivityId"),
         }
@@ -1092,6 +1180,7 @@ def mark_completed(
 
 
 # --- rules --------------------------------------------------------------------
+
 
 def flag_label(flag_id: str, thresholds: Dict[str, Any] = THRESHOLDS, *, by_status: bool = False) -> str:
     """English flag label, "Name: detail"; each one states its threshold."""
@@ -1104,8 +1193,7 @@ def flag_label(flag_id: str, thresholds: Dict[str, Any] = THRESHOLDS, *, by_stat
         "sleep_debt": f"Sleep debt: under {t['sleep_h']} h two nights in a row",
         "low_readiness": f"Low readiness: Training Readiness below {t['readiness']}",
         "load_spike": (
-            "Load spike: ACWR status HIGH or VERY_HIGH" if by_status
-            else f"Load spike: ACWR above {t['acwr_red']}"
+            "Load spike: ACWR status HIGH or VERY_HIGH" if by_status else f"Load spike: ACWR above {t['acwr_red']}"
         ),
         "load_rising": f"Load rising: ACWR above {t['acwr_yellow']}",
         "recovery_incomplete": f"Recovery not finished: {t['recovery_h']} h or more on a hard or long day",
@@ -1286,8 +1374,9 @@ def recommendation_en(code: str, today: Optional[List[Dict[str, Any]]]) -> str:
 
 
 def pain_capped(code: str, level: str, today: Optional[List[Dict[str, Any]]], plan_hard_left: bool) -> str:
-    """Rules v3, the pain cap: the recommendation when the athlete logged pain of 4 or more, or sharp pain, for
-    a plan session of yesterday or today (plan_tracking.recent_pain).
+    """Rules v3 and v4, the pain cap: the recommendation when the athlete logged pain of 4 or more, or sharp pain,
+    for a plan session of yesterday or today (plan_tracking.recent_pain) or, since v4, by date for yesterday or
+    today (plan_tracking.recent_day_pain). The same table for both sources.
 
     Only when a hard or long session is still to do today, on Garmin's calendar as recommend() reads it (an
     unknown calendar counts as hard) or the plan's own session of today (plan_hard_left): a code that allows
@@ -1303,6 +1392,7 @@ def pain_capped(code: str, level: str, today: Optional[List[Dict[str, Any]]], pl
 
 
 # --- assembling the status ----------------------------------------------------
+
 
 def _path_value(status: Dict[str, Any], path: str) -> Any:
     return sc.dig(status, *path.split("."))
@@ -1335,7 +1425,11 @@ def daily_status_from(
     hrv = extract_hrv(payloads.get("hrv"))
     stats = extract_stats(payloads.get("stats"))
     ready = extract_readiness(
-        payloads.get("readiness"), d0, zone=zone, now=now, is_today=day == now.date(),
+        payloads.get("readiness"),
+        d0,
+        zone=zone,
+        now=now,
+        is_today=day == now.date(),
         device_id=primary_device_id(payloads.get("training_status")),
     )
     load = extract_load(payloads.get("training_status"))
@@ -1357,7 +1451,9 @@ def daily_status_from(
         "hrv_range": hrv["hrv_range"],
         "rhr": stats["rhr"],
         "rhr_7d": stats["rhr_7d"],
-        "rhr_delta": stats["rhr"] - stats["rhr_7d"] if stats["rhr"] is not None and stats["rhr_7d"] is not None else None,
+        "rhr_delta": stats["rhr"] - stats["rhr_7d"]
+        if stats["rhr"] is not None and stats["rhr_7d"] is not None
+        else None,
         "readiness": ready["readiness"],
         "readiness_level": ready["readiness_level"],
         "readiness_at": ready["readiness_at"],
@@ -1454,40 +1550,80 @@ def missing_paths(status: Dict[str, Any], *, key_mode: bool = False) -> List[str
 
 _SLIM_SLEEP = {
     "dailySleepDTO": {
-        "calendarDate": None, "sleepTimeSeconds": None, "deepSleepSeconds": None,
-        "remSleepSeconds": None, "awakeSleepSeconds": None, "sleepEndTimestampLocal": None,
-        "sleepEndTimestampGMT": None, "averageRespirationValue": None,
+        "calendarDate": None,
+        "sleepTimeSeconds": None,
+        "deepSleepSeconds": None,
+        "remSleepSeconds": None,
+        "awakeSleepSeconds": None,
+        "sleepEndTimestampLocal": None,
+        "sleepEndTimestampGMT": None,
+        "averageRespirationValue": None,
         "sleepScores": {"overall": {"value": None}},
     },
     "avgOvernightHrv": None,
     "wellnessSpO2SleepSummaryDTO": {"averageSpo2": None, "lowestSpo2": None},
 }
-_SLIM_HRV = {"hrvSummary": {
-    "calendarDate": None, "lastNightAvg": None, "weeklyAvg": None, "status": None,
-    "baseline": {"lowUpper": None, "balancedLow": None, "balancedUpper": None},
-}}
-_SLIM_ACTIVITIES = [{
-    "activityType": {"typeKey": None}, "startTimeLocal": None, "duration": None, "distance": None,
-    "averageHR": None, "maxHR": None, "activityTrainingLoad": None,
-    "aerobicTrainingEffect": None, "anaerobicTrainingEffect": None,
-}]
+_SLIM_HRV = {
+    "hrvSummary": {
+        "calendarDate": None,
+        "lastNightAvg": None,
+        "weeklyAvg": None,
+        "status": None,
+        "baseline": {"lowUpper": None, "balancedLow": None, "balancedUpper": None},
+    }
+}
+_SLIM_ACTIVITIES = [
+    {
+        "activityType": {"typeKey": None},
+        "startTimeLocal": None,
+        "duration": None,
+        "distance": None,
+        "averageHR": None,
+        "maxHR": None,
+        "activityTrainingLoad": None,
+        "aerobicTrainingEffect": None,
+        "anaerobicTrainingEffect": None,
+    }
+]
 _SLIM_SPECS: Dict[str, Any] = {
     "stats": {
-        "calendarDate": None, "restingHeartRate": None, "lastSevenDaysAvgRestingHeartRate": None,
-        "bodyBatteryMostRecentValue": None, "bodyBatteryAtWakeTime": None, "averageStressLevel": None,
+        "calendarDate": None,
+        "restingHeartRate": None,
+        "lastSevenDaysAvgRestingHeartRate": None,
+        "bodyBatteryMostRecentValue": None,
+        "bodyBatteryAtWakeTime": None,
+        "averageStressLevel": None,
     },
     "sleep": _SLIM_SLEEP,
     "sleep_prev": _SLIM_SLEEP,
-    "readiness": [{
-        "calendarDate": None, "timestamp": None, "timestampLocal": None, "inputContext": None, "score": None,
-        "level": None, "sleepScore": None,
-        "recoveryTime": None, "recoveryTimeChangePhrase": None, "acuteLoad": None,
-    }],
+    "readiness": [
+        {
+            "calendarDate": None,
+            "timestamp": None,
+            "timestampLocal": None,
+            "inputContext": None,
+            "score": None,
+            "level": None,
+            "sleepScore": None,
+            "recoveryTime": None,
+            "recoveryTimeChangePhrase": None,
+            "acuteLoad": None,
+        }
+    ],
     "hrv": _SLIM_HRV,
-    "schedule": {"data": {"workoutScheduleSummariesScalar": [{
-        "scheduleDate": None, "workoutType": None, "estimatedDurationInSecs": None,
-        "estimatedDistanceInMeters": None, "isRestDay": None,
-    }]}},
+    "schedule": {
+        "data": {
+            "workoutScheduleSummariesScalar": [
+                {
+                    "scheduleDate": None,
+                    "workoutType": None,
+                    "estimatedDurationInSecs": None,
+                    "estimatedDistanceInMeters": None,
+                    "isRestDay": None,
+                }
+            ]
+        }
+    },
     "activities_prev": _SLIM_ACTIVITIES,
     "activities_today": _SLIM_ACTIVITIES,
     # Body weight and power-to-weight are left out on purpose.
@@ -1496,15 +1632,23 @@ _SLIM_SPECS: Dict[str, Any] = {
         "power": {"calendarDate": None, "functionalThresholdPower": None, "sport": None, "isStale": None},
     },
     "cycling_ftp": {
-        "calendarDate": None, "functionalThresholdPower": None, "sport": None, "isStale": None,
+        "calendarDate": None,
+        "functionalThresholdPower": None,
+        "sport": None,
+        "isStale": None,
         "biometricSourceType": None,
     },
 }
 _SLIM_DEVICE = {
-    "calendarDate": None, "primaryTrainingDevice": None, "trainingStatusFeedbackPhrase": None,
+    "calendarDate": None,
+    "primaryTrainingDevice": None,
+    "trainingStatusFeedbackPhrase": None,
     "acuteTrainingLoadDTO": {
-        "dailyTrainingLoadAcute": None, "dailyTrainingLoadChronic": None,
-        "dailyAcuteChronicWorkloadRatio": None, "acwrStatus": None, "acwrPercent": None,
+        "dailyTrainingLoadAcute": None,
+        "dailyTrainingLoadChronic": None,
+        "dailyAcuteChronicWorkloadRatio": None,
+        "acwrStatus": None,
+        "acwrPercent": None,
     },
 }
 # Curated workout keys that name or identify rather than describe the workout.
@@ -1543,7 +1687,7 @@ def safe_key_paths(raw: Any) -> List[str]:
         parts = []
         for seg in path.split("."):
             core = seg.rstrip("[]")
-            parts.append("<id>" + seg[len(core):] if _ID_SEGMENT_RE.match(core) else seg)
+            parts.append("<id>" + seg[len(core) :] if _ID_SEGMENT_RE.match(core) else seg)
         masked = ".".join(parts)
         if masked not in out:
             out.append(masked)
@@ -1567,6 +1711,7 @@ def _debug_entry(name: str, raw: Any, curated: Any = None) -> Dict[str, Any]:
 
 # --- Garmin calls (the adapter) -----------------------------------------------
 
+
 def _day_activities_call(client: Any) -> Callable[[str], Any]:
     """The activity search of one local day, page by page: a full page of ACTIVITY_PAGE asks for the next
     one, up to ACTIVITY_PAGES pages, so a busy day is never cut silently at the first page. One source,
@@ -1576,10 +1721,16 @@ def _day_activities_call(client: Any) -> Callable[[str], Any]:
     def invoke(day: str) -> Any:
         out: List[Any] = []
         for page in range(ACTIVITY_PAGES):
-            raw = search(params={"startDate": day, "endDate": day, "start": str(page * ACTIVITY_PAGE),
-                                 "limit": str(ACTIVITY_PAGE)})
+            raw = search(
+                params={
+                    "startDate": day,
+                    "endDate": day,
+                    "start": str(page * ACTIVITY_PAGE),
+                    "limit": str(ACTIVITY_PAGE),
+                }
+            )
             if not isinstance(raw, list):
-                return raw if page == 0 else out   # not a list (an empty 204 answer is {}): nothing more
+                return raw if page == 0 else out  # not a list (an empty 204 answer is {}): nothing more
             out.extend(raw)
             if len(raw) < ACTIVITY_PAGE:
                 break
@@ -1650,17 +1801,20 @@ async def _probe(client: Any, day: dt.date, zone: ZoneInfo, now: dt.datetime, ke
         # The same row choice as the full status: a pre-sleep realtime row
         # alone is not this morning's readiness.
         # null in key mode: Garmin's Personal API has no readiness, so "not ready" would be wrong.
-        "readiness_ready": None if key_mode else (
-            morning_snapshot(readiness_snapshots(sc.data_of(results.get("readiness")), d0)) is not None),
+        "readiness_ready": None
+        if key_mode
+        else (morning_snapshot(readiness_snapshots(sc.data_of(results.get("readiness")), d0)) is not None),
         "sources": sc.source_meta(results, calls),
     }
     raws: Dict[str, Tuple[Any, Optional[Dict[str, Any]]]] = {
-        name: (sc.data_of(res), None) for name, res in results.items() if res.get("ok")}
+        name: (sc.data_of(res), None) for name, res in results.items() if res.get("ok")
+    }
     return status, raws
 
 
-async def _full(client: Any, day: dt.date, zone: ZoneInfo, now: dt.datetime, started: float,
-                key_mode: bool = False) -> _Report:
+async def _full(
+    client: Any, day: dt.date, zone: ZoneInfo, now: dt.datetime, started: float, key_mode: bool = False
+) -> _Report:
     d0 = day.isoformat()
     d_prev = (day - dt.timedelta(days=1)).isoformat()
     d_next = (day + dt.timedelta(days=1)).isoformat()
@@ -1701,8 +1855,8 @@ async def _full(client: Any, day: dt.date, zone: ZoneInfo, now: dt.datetime, sta
     # left of the report deadline.
     curate = _upstream("workouts", "_curate_workout_details")
     detail_calls: Dict[str, sc.Call] = {}
-    source_of: Dict[int, str] = {}   # id(entry) -> source name
-    by_key: Dict[Any, str] = {}      # same workout twice -> one call
+    source_of: Dict[int, str] = {}  # id(entry) -> source name
+    by_key: Dict[Any, str] = {}  # same workout twice -> one call
     for label, d in (("today", d0), ("tomorrow", d_next)):
         for i, entry in enumerate(planned[d] or [], 1):
             key = entry.get("workoutId") or entry.get("workoutUuid")
@@ -1740,10 +1894,14 @@ async def _full(client: Any, day: dt.date, zone: ZoneInfo, now: dt.datetime, sta
     # The athlete's thresholds, only when a range target of today's or
     # tomorrow's workouts needs them (known once the steps are read), within
     # what is left of the report deadline.
-    needed = thresholds_needed([
-        (workout_sport(e, curated_of(e)), curated_of(e))
-        for d in (d0, d_next) for e in planned[d] or [] if curated_of(e) is not None
-    ])
+    needed = thresholds_needed(
+        [
+            (workout_sport(e, curated_of(e)), curated_of(e))
+            for d in (d0, d_next)
+            for e in planned[d] or []
+            if curated_of(e) is not None
+        ]
+    )
     threshold_calls: Dict[str, sc.Call] = {}
     if "lt_speed_mps" in needed or "lt_hr" in needed:
         threshold_calls["lactate_threshold"] = sc.call(sc.client_method(client, "get_lactate_threshold"))
@@ -1775,21 +1933,29 @@ async def _full(client: Any, day: dt.date, zone: ZoneInfo, now: dt.datetime, sta
         return out
 
     status = daily_status_from(
-        payloads, day=day, zone=zone, now=now, today=classified(d0), tomorrow=classified(d_next),
-        athlete=athlete, athlete_needed=tuple(needed), key_mode=key_mode,
+        payloads,
+        day=day,
+        zone=zone,
+        now=now,
+        today=classified(d0),
+        tomorrow=classified(d_next),
+        athlete=athlete,
+        athlete_needed=tuple(needed),
+        key_mode=key_mode,
     )
     if not key_mode:
         await add_plan(status, day, zone, payloads, entries, planned[d0], now)
     status["sources"] = {
-        **sc.source_meta(results, calls), **sc.source_meta(details, detail_calls),
+        **sc.source_meta(results, calls),
+        **sc.source_meta(details, detail_calls),
         **sc.source_meta(fetched, threshold_calls),
     }
     raws: Dict[str, Tuple[Any, Optional[Dict[str, Any]]]] = {
-        name: (sc.data_of(res), None) for name, res in results.items() if res.get("ok")}
-    raws.update({
-        name: (sc.data_of(res), curated_by_source.get(name))
-        for name, res in details.items() if res.get("ok")
-    })
+        name: (sc.data_of(res), None) for name, res in results.items() if res.get("ok")
+    }
+    raws.update(
+        {name: (sc.data_of(res), curated_by_source.get(name)) for name, res in details.items() if res.get("ok")}
+    )
     raws.update({name: (sc.data_of(res), None) for name, res in fetched.items() if res.get("ok")})
     return status, raws
 
@@ -1852,15 +2018,28 @@ async def build_daily_status(
 # sessions not on the calendar count as planned workouts (plan_planned, recommendation_plan); since
 # RULES_VERSION 3 (1.2.1) the pain cap: when the athlete logged pain of 4 or more, or sharp pain, with
 # log_feedback for a plan session of yesterday or today (plan_tracking.recent_pain), the recommendation is
-# capped (pain_capped) and the answer says why in "pain_cap". Without that feedback, and whenever the plan
-# section is left out, the pain cap leaves the recommendation as it is.
+# capped (pain_capped) and the answer says why in "pain_cap". Since RULES_VERSION 4 (1.2.5) the cap also reads
+# the pain logged by date for yesterday or today (log_feedback's date form, plan_tracking.recent_day_pain), with
+# or without an active plan; of a plan session's and a date's record the stronger sets the one cap
+# (stronger_pain). Without that feedback, and whenever the plan section is left out (the switch off, no account
+# id, a lookup slower than PLAN_TIMEOUT_S), the pain cap leaves the recommendation as it is.
 
 _T = TypeVar("_T")
-_TODAY_PLAN_KEYS = ("workout_key", "date", "role", "sport", "planned_km", "planned_min", "link_status",
-                    "feedback_due", "feedback_for")
+_TODAY_PLAN_KEYS = (
+    "workout_key",
+    "date",
+    "role",
+    "sport",
+    "planned_km",
+    "planned_min",
+    "link_status",
+    "feedback_due",
+    "feedback_for",
+)
 # v4: each session of `plans` (a day with more than one session: a swim and a run, a brick's ride and run).
 _PLAN_SESSION_KEYS = ("workout_key", "role", "sport", "planned_km", "planned_min", "link_status")
-# pain_cap: the session whose feedback set the cap and that feedback (plan_tracking.recent_pain).
+# pain_cap: the session whose feedback set the cap and that feedback (plan_tracking.recent_pain); rules v4: for a
+# record by date (plan_tracking.recent_day_pain) workout_key, role and sport are None. "source" comes first.
 _PAIN_KEYS = ("workout_key", "date", "role", "sport", "pain", "pain_location", "sharp")
 # plan_context (1.2.4): the week of the plan, its phase and kind (plan_tracking.plan_context).
 _CONTEXT_KEYS = ("week", "weeks", "phase", "week_kind")
@@ -1875,7 +2054,7 @@ def plan_tracking_store() -> Tuple[Any, Any]:
         module = importlib.import_module("plan_tracking")
         store = module.configured_store()
     except Exception as exc:  # noqa: BLE001 - no plan section, never a failed report
-        if not isinstance(exc, ImportError):   # configured_store() never raises: anything here is a bug
+        if not isinstance(exc, ImportError):  # configured_store() never raises: anything here is a bug
             sc.log_soft_failure(log, "plans: the plan store is not available", exc)
         return None, None
     return (module, store) if store is not None else (None, None)
@@ -1884,9 +2063,11 @@ def plan_tracking_store() -> Tuple[Any, Any]:
 def profile_id(payloads: Mapping[str, Any]) -> Optional[str]:
     """The Garmin profile id from the day's answers (the account fingerprint of the plans and the history only;
     never in the answer, never stored). history_extract.profile_id is this function."""
-    for value in (sc.dig(payloads.get("stats"), "userProfileId"),
-                  sc.dig(payloads.get("sleep"), "dailySleepDTO", "userProfilePK"),
-                  sc.dig(payloads.get("hrv"), "userProfilePk")):
+    for value in (
+        sc.dig(payloads.get("stats"), "userProfileId"),
+        sc.dig(payloads.get("sleep"), "dailySleepDTO", "userProfilePK"),
+        sc.dig(payloads.get("hrv"), "userProfilePk"),
+    ):
         if isinstance(value, bool) or value is None:
             continue
         if isinstance(value, (int, str)) and str(value).strip():
@@ -1938,9 +2119,9 @@ def today_plan_out(value: Any) -> Optional[Dict[str, Any]]:
     out = {key: value.get(key) for key in _TODAY_PLAN_KEYS}
     out["feedback_due"] = bool(out["feedback_due"])
     plans = [{key: p.get(key) for key in _PLAN_SESSION_KEYS} for p in value.get("plans") or [] if isinstance(p, dict)]
-    if len(plans) > 1:   # v4: only on a day with more than one session (a run plan's answer is as before)
+    if len(plans) > 1:  # v4: only on a day with more than one session (a run plan's answer is as before)
         out["plans"] = plans
-    if isinstance(value.get("block_ends"), str):   # 1.2.2: a fitness plan's block that ends within 7 days
+    if isinstance(value.get("block_ends"), str):  # 1.2.2: a fitness plan's block that ends within 7 days
         out["block_ends"] = value["block_ends"]
     return out
 
@@ -1956,20 +2137,50 @@ def plan_activities(payloads: Mapping[str, Any], day: dt.date, zone: dt.tzinfo) 
             listed, start = sc.activity_times(a, zone, asked)
             if sc.activity_times(a, zone)[0] != listed:
                 a = dict(a)
-                a["startTimeLocal"] = (start.strftime("%Y-%m-%d %H:%M:%S") if start is not None
-                                       and start.date() == asked else asked.isoformat())
+                a["startTimeLocal"] = (
+                    start.strftime("%Y-%m-%d %H:%M:%S")
+                    if start is not None and start.date() == asked
+                    else asked.isoformat()
+                )
             out.append(a)
     return out
 
 
 def pain_cap_out(value: Any) -> Optional[Dict[str, Any]]:
-    """plan_tracking.recent_pain()'s answer with its documented keys only (anything but a dict: None)."""
+    """plan_tracking.recent_pain()'s answer with its documented keys only, source plan_session (anything but a
+    dict: None)."""
     if not isinstance(value, dict):
         return None
-    out = {key: value.get(key) for key in _PAIN_KEYS}
+    out: Dict[str, Any] = {"source": PAIN_FROM_PLAN, **{key: value.get(key) for key in _PAIN_KEYS}}
     out["sharp"] = bool(out["sharp"])
     out["hard_left"] = bool(value.get("hard_left"))
     return out
+
+
+def day_pain_out(value: Any) -> Optional[Dict[str, Any]]:
+    """Rules v4: plan_tracking.recent_day_pain()'s answer in pain_cap_out's form, source logged_by_date; a record
+    by date names no session, so workout_key, role and sport are None (anything but a dict: None)."""
+    if not isinstance(value, dict):
+        return None
+    out: Dict[str, Any] = {"source": PAIN_BY_DATE, **{key: None for key in _PAIN_KEYS}}
+    out.update({key: value.get(key) for key in ("date", "pain", "pain_location")})
+    out["sharp"] = bool(value.get("sharp"))
+    out["hard_left"] = bool(value.get("hard_left"))
+    return out
+
+
+def stronger_pain(plan: Optional[Dict[str, Any]], by_date: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """Rules v4: the one pain behind the cap when a plan session's feedback and a record by date both reach it:
+    the higher pain, then sharp, then the later date (recent_pain's order); a tie keeps the plan session's. The
+    cap is applied once, so two records never cap twice. Either alone is returned as it is."""
+    if plan is None or by_date is None:
+        return plan if plan is not None else by_date
+
+    def strength(p: Dict[str, Any]) -> Tuple[float, bool, str]:
+        pain = sc.num(p.get("pain"))
+        return (pain if pain is not None else -1.0, bool(p.get("sharp")), str(p.get("date") or ""))
+
+    return by_date if strength(by_date) > strength(plan) else plan
 
 
 def plan_context_out(value: Any) -> Optional[Dict[str, Any]]:
@@ -1977,39 +2188,67 @@ def plan_context_out(value: Any) -> Optional[Dict[str, Any]]:
     if not isinstance(value, dict):
         return None
     out = {key: value.get(key) for key in _CONTEXT_KEYS}
-    out["races"] = [{k: r[k] for k in ("race", "date", "kind", "days_to") if k in r}
-                    for r in value.get("races") or [] if isinstance(r, dict)]
+    out["races"] = [
+        {k: r[k] for k in ("race", "date", "kind", "days_to") if k in r}
+        for r in value.get("races") or []
+        if isinstance(r, dict)
+    ]
     for key in ("block_end", "days_to_block_end"):
-        if key in value:   # a fitness plan only
+        if key in value:  # a fitness plan only
             out[key] = value[key]
     pain = value.get("last_pain")
-    out["last_pain"] = ({k: pain.get(k) for k in ("date", "workout_key", "pain", "sharp", "progression_hold")}
-                        if isinstance(pain, dict) else None)
+    out["last_pain"] = (
+        {k: pain.get(k) for k in ("date", "workout_key", "pain", "sharp", "progression_hold")}
+        if isinstance(pain, dict)
+        else None
+    )
     return out
 
 
-def apply_pain_cap(status: Dict[str, Any], pain: Dict[str, Any],
-                   planned: Optional[List[Dict[str, Any]]] = None) -> None:
-    """Rules v3: cap the recommendation of a full daily status for the logged pain (pain_cap_out's form) and
-    add "pain_cap": the session and its feedback, the threshold, whether the cap changed the recommendation
-    (`capped`), the code the table gave (`recommendation_uncapped`) and the advice. `planned`: today's planned
-    workouts as the recommendation read them when rule v2 added the plan's off-calendar sessions (else today)."""
+def apply_pain_cap(
+    status: Dict[str, Any], pain: Dict[str, Any], planned: Optional[List[Dict[str, Any]]] = None
+) -> None:
+    """Rules v3 and v4: cap the recommendation of a full daily status for the logged pain (pain_cap_out's or
+    day_pain_out's form) and add "pain_cap": its source, the session (none for a record by date) and its
+    feedback, the threshold, whether the cap changed the recommendation (`capped`), the code the table gave
+    (`recommendation_uncapped`) and the source's advice. `planned`: today's planned workouts as the
+    recommendation read them when rule v2 added the plan's off-calendar sessions (else today). Flags and level
+    are never touched."""
     before = status.get("recommendation")
     today = planned if planned is not None else status.get("today")
     code = pain_capped(str(before), str(status.get("level")), today, pain["hard_left"])
     if code != before:
         status["recommendation"] = code
         status["recommendation_en"] = recommendation_en(code, today)
+    source = pain.get("source") or PAIN_FROM_PLAN
     status["pain_cap"] = {
-        **{key: pain[key] for key in _PAIN_KEYS}, "threshold": PAIN_CAP_THRESHOLD, "capped": code != before,
-        "recommendation_uncapped": before, "advice_en": PAIN_CAP_ADVICE_EN,
+        "source": source,
+        **{key: pain[key] for key in _PAIN_KEYS},
+        "threshold": PAIN_CAP_THRESHOLD,
+        "capped": code != before,
+        "recommendation_uncapped": before,
+        "advice_en": PAIN_CAP_ADVICE.get(source, PAIN_CAP_ADVICE_EN),
     }
 
 
-def _daily_plan_lookup(module: Any, store: Any, day: dt.date, zone: ZoneInfo, payloads: Dict[str, Any],
-                       scheduled: Optional[List[Dict[str, Any]]], today_ids: List[int], today: dt.date
-                       ) -> Optional[Tuple[Optional[Dict[str, Any]], Dict[int, Dict[str, Any]],
-                                       List[Dict[str, Any]], Optional[Dict[str, Any]], Optional[Dict[str, Any]]]]:
+def _daily_plan_lookup(
+    module: Any,
+    store: Any,
+    day: dt.date,
+    zone: ZoneInfo,
+    payloads: Dict[str, Any],
+    scheduled: Optional[List[Dict[str, Any]]],
+    today_ids: List[int],
+    today: dt.date,
+) -> Optional[
+    Tuple[
+        Optional[Dict[str, Any]],
+        Dict[int, Dict[str, Any]],
+        List[Dict[str, Any]],
+        Optional[Dict[str, Any]],
+        Optional[Dict[str, Any]],
+    ]
+]:
     pid = profile_id(payloads)
     account = module.account_fp(store, pid) if pid is not None else None
     if not account:
@@ -2021,19 +2260,26 @@ def _daily_plan_lookup(module: Any, store: Any, day: dt.date, zone: ZoneInfo, pa
     ours: Dict[int, Dict[str, Any]] = {}
     if today_ids:
         found = module.ours_by_garmin_id(store, account, today_ids, state=state)
-        for workout_id, row in (found.items() if isinstance(found, dict) else []):
+        for workout_id, row in found.items() if isinstance(found, dict) else []:
             if isinstance(row, dict) and isinstance(workout_id, int):
                 ours[workout_id] = {"workout_key": row.get("workout_key"), "role": row.get("role")}
     reader = getattr(module, "day_sessions", None)
     sessions = reader(store, account, day, state=state) if reader is not None else []
     pain = pain_cap_out(module.recent_pain(store, account, day, state=state))
+    by_date = getattr(module, "recent_day_pain", None)  # rules v4: with or without a plan (state None)
+    if by_date is not None:
+        pain = stronger_pain(pain, day_pain_out(by_date(store, account, day, state=state)))
     where = getattr(module, "plan_context", None)
     context = plan_context_out(where(store, account, day, state=state)) if where is not None else None
     return session, ours, [s for s in sessions or [] if isinstance(s, dict)], pain, context
 
 
-def plan_planned(sessions: Sequence[Mapping[str, Any]], ours: Mapping[int, Mapping[str, Any]],
-                 today_ids: Sequence[Optional[int]], done: Sequence[str]) -> List[Dict[str, Any]]:
+def plan_planned(
+    sessions: Sequence[Mapping[str, Any]],
+    ours: Mapping[int, Mapping[str, Any]],
+    today_ids: Sequence[Optional[int]],
+    done: Sequence[str],
+) -> List[Dict[str, Any]]:
     """Daily status rules v2 (1.2.0 app test 9a): the day's plan sessions not on the Garmin calendar (no calendar
     workout of today is theirs: plan writes off, or not committed yet), as planned workouts for the
     recommendation: {class, completed, plan}. class hard_or_long as the plan marks the session (its long and
@@ -2044,14 +2290,25 @@ def plan_planned(sessions: Sequence[Mapping[str, Any]], ours: Mapping[int, Mappi
     for s in sessions:
         if str(s.get("workout_key")) in on_calendar or s.get("garmin_workout_id") in ids:
             continue
-        out.append({"class": "hard_or_long" if s.get("hard_or_long") else "easy",
-                    "completed": s.get("link_status") in done, "plan": s.get("workout_key")})
+        out.append(
+            {
+                "class": "hard_or_long" if s.get("hard_or_long") else "easy",
+                "completed": s.get("link_status") in done,
+                "plan": s.get("workout_key"),
+            }
+        )
     return out
 
 
-async def add_plan(status: Dict[str, Any], day: dt.date, zone: ZoneInfo, payloads: Dict[str, Any],
-                   entries: Optional[List[Dict[str, Any]]], today_entries: Optional[List[Dict[str, Any]]],
-                   now: Optional[dt.datetime] = None) -> None:
+async def add_plan(
+    status: Dict[str, Any],
+    day: dt.date,
+    zone: ZoneInfo,
+    payloads: Dict[str, Any],
+    entries: Optional[List[Dict[str, Any]]],
+    today_entries: Optional[List[Dict[str, Any]]],
+    now: Optional[dt.datetime] = None,
+) -> None:
     """Add "plan" and today[i].plan to a full daily status when the plan switch is on (see above)."""
     module, store = plan_tracking_store()
     if store is None:
@@ -2059,8 +2316,9 @@ async def add_plan(status: Dict[str, Any], day: dt.date, zone: ZoneInfo, payload
     ids = [sc.path_int_id(e.get("workoutId")) for e in today_entries or []]
     wanted = [i for i in ids if i is not None]
     today = sc.local_now(zone, now).date()
-    found = await plan_call(lambda: _daily_plan_lookup(module, store, day, zone, payloads, entries, wanted, today),
-                            PLAN_TIMEOUT_S)
+    found = await plan_call(
+        lambda: _daily_plan_lookup(module, store, day, zone, payloads, entries, wanted, today), PLAN_TIMEOUT_S
+    )
     if found is None:
         return
     session, ours, sessions, pain, context = found
@@ -2083,11 +2341,13 @@ async def add_plan(status: Dict[str, Any], day: dt.date, zone: ZoneInfo, payload
         status["recommendation_en"] = recommendation_en(code, planned)
         status["recommendation_plan"] = [str(x["plan"]) for x in extra]
     if pain is not None:
-        # rules v3: the pain cap reads the same planned workouts as the recommendation (calendar + plan_planned)
+        # rules v3 and v4: the pain cap reads the same planned workouts as the recommendation (calendar +
+        # plan_planned), whichever source the pain has
         apply_pain_cap(status, pain, list(today_list) + extra if extra and today_list is not None else None)
 
 
 # --- text ---------------------------------------------------------------------
+
 
 class _Fmt:
     """Markdown escaping, bold and bullets for the report text."""
@@ -2189,9 +2449,14 @@ def _workouts_txt(workouts: List[Dict[str, Any]], name_words: int, max_items: in
 
 
 _LINK_STATUS_EN = {
-    "done": "done", "done_early": "done a day early", "done_late": "done a day late", "partial": "partly done",
-    "partial_early": "partly done a day early", "partial_late": "partly done a day late",
-    "replaced": "replaced by another sport", "missed": "missed",
+    "done": "done",
+    "done_early": "done a day early",
+    "done_late": "done a day late",
+    "partial": "partly done",
+    "partial_early": "partly done a day early",
+    "partial_late": "partly done a day late",
+    "replaced": "replaced by another sport",
+    "missed": "missed",
 }
 
 
@@ -2199,7 +2464,7 @@ def _plan_session_txt(plan: Dict[str, Any]) -> str:
     """One plan session: role and sport, planned distance (a swim's in metres) and minutes, its link status."""
     role = str(plan.get("role") or "session")
     parts = [role.replace("_", " ")]
-    if role != "brick_ride":   # "brick ride", not "brick ride bike"
+    if role != "brick_ride":  # "brick ride", not "brick ride bike"
         parts.append(_sport_txt(plan))
     if plan.get("planned_km"):
         if plan.get("sport") == "swim":
@@ -2218,8 +2483,11 @@ def _plan_session_txt(plan: Dict[str, Any]) -> str:
 def _plan_txt(plan: Dict[str, Any]) -> str:
     """The "Plan" line: today's plan session, how it went and whether feedback is due."""
     if plan.get("role") == "rest" and not plan.get("workout_key"):
-        return ("Plan: rest day" + ("; feedback due (effort and pain)" if plan.get("feedback_due") else "")
-                + _block_ends_txt(plan))
+        return (
+            "Plan: rest day"
+            + ("; feedback due (effort and pain)" if plan.get("feedback_due") else "")
+            + _block_ends_txt(plan)
+        )
     plans = plan.get("plans")
     sessions = [p for p in plans if isinstance(p, dict)] if isinstance(plans, list) and len(plans) > 1 else [plan]
     text = "Plan: " + "; ".join(_plan_session_txt(p) for p in sessions)
@@ -2245,10 +2513,17 @@ def _pain_txt(pain: Dict[str, Any], short: bool = False) -> str:
         parts.append("sharp")
     if short:
         return f"{', '.join(parts)}: no hard session today; see a physiotherapist or doctor if it persists"
+    if pain.get("source") == PAIN_BY_DATE:  # rules v4: no session to name
+        return (
+            f"{', '.join(parts)}, logged for {pain.get('date')}: no hard session today; "
+            "if it persists or is sharp, see a physiotherapist or doctor"
+        )
     role = str(pain.get("role") or "session").replace("_", " ")
     sport = "" if role == "brick ride" else " " + _sport_txt(pain)
-    return (f"{', '.join(parts)} after the {role}{sport} planned for {pain.get('date')}: no hard session today; "
-            "if it persists or is sharp, see a physiotherapist or doctor")
+    return (
+        f"{', '.join(parts)} after the {role}{sport} planned for {pain.get('date')}: no hard session today; "
+        "if it persists or is sharp, see a physiotherapist or doctor"
+    )
 
 
 def _daily_lines(status: Dict[str, Any], f: _Fmt, compact: int) -> Tuple[str, List[Tuple[str, str]]]:
@@ -2375,6 +2650,7 @@ def render_text(status: Dict[str, Any], fmt: str = "markdown") -> str:
 
 # --- tool registration and build-time check -----------------------------------
 
+
 def register_tools(app: Any, get_client: Callable[[], Any], key_mode: bool = False) -> Any:
     """Register get_daily_status on upstream's (filtered) app.
 
@@ -2404,10 +2680,11 @@ def register_tools(app: Any, get_client: Callable[[], Any], key_mode: bool = Fal
         field is listed in "missing"): say so instead of guessing. The
         recommendation is advice, not a decision. "pain_cap" (plan tracking
         only) means the athlete logged pain of 4 or more, or sharp pain, for
-        yesterday's or today's plan session: say so, say whether it capped
-        the recommendation ("capped") and pass on its advice_en. "in_range"
-        lists the rules checked that found nothing; "plan_context" (plan
-        tracking only) gives the plan's week, phase, races ahead and last pain.
+        yesterday or today ("source": a plan session, or logged by date):
+        say so, say whether it capped the recommendation ("capped") and pass
+        on its advice_en. "in_range" lists the rules checked that found
+        nothing; "plan_context" (plan tracking only) gives the plan's week,
+        phase, races ahead and last pain.
 
         Red flags: if the athlete tells you in this chat of chest pain or
         pressure, fainting or near-fainting, palpitations, fever, shortness of
@@ -2431,8 +2708,12 @@ def register_tools(app: Any, get_client: Callable[[], Any], key_mode: bool = Fal
         # client a fixed text.
         try:
             status = await build_daily_status(
-                get_client(), date,
-                include_sources=include_sources, probe=probe, text_format=text_format, key_mode=key_mode,
+                get_client(),
+                date,
+                include_sources=include_sources,
+                probe=probe,
+                text_format=text_format,
+                key_mode=key_mode,
             )
         except (sc.BadArgument, sc.SystemicFailure) as exc:
             return f"Error: {exc}"
@@ -2460,27 +2741,61 @@ def selfcheck() -> None:
 
     def step(order: int, kind: str, end: str, value: float, target: str, **extra: Any) -> Dict[str, Any]:
         return {
-            "type": "ExecutableStepDTO", "stepOrder": order,
-            "stepType": {"stepTypeKey": kind}, "endCondition": {"conditionTypeKey": end},
-            "endConditionValue": value, "targetType": {"workoutTargetTypeKey": target}, **extra,
+            "type": "ExecutableStepDTO",
+            "stepOrder": order,
+            "stepType": {"stepTypeKey": kind},
+            "endCondition": {"conditionTypeKey": end},
+            "endConditionValue": value,
+            "targetType": {"workoutTargetTypeKey": target},
+            **extra,
         }
 
     sample = {
-        "workoutName": "selfcheck", "sportType": {"sportTypeKey": "running"},
-        "estimatedDurationInSecs": 1800, "estimatedDistanceInMeters": 5000.0,
-        "workoutSegments": [{"segmentOrder": 1, "sportType": {"sportTypeKey": "running"}, "workoutSteps": [
-            step(1, "warmup", "time", 300.0, "no.target"),
-            {"type": "RepeatGroupDTO", "stepOrder": 2, "stepType": {"stepTypeKey": "repeat"},
-             "numberOfIterations": 3, "endCondition": {"conditionTypeKey": "iterations"},
-             "endConditionValue": 3.0, "workoutSteps": [
-                 step(3, "interval", "time", 120.0, "heart.rate.zone", zoneNumber=4,
-                      secondaryTargetType={"workoutTargetTypeKey": "pace.zone"},
-                      secondaryTargetValueOne=3.0, secondaryTargetValueTwo=3.3),
-                 step(4, "recovery", "distance", 200.0, "pace.zone", targetValueOne=2.5, targetValueTwo=2.8),
-             ]},
-            step(5, "cooldown", "time", 300.0, "power.zone", targetValueOne=50.0, targetValueTwo=60.0,
-                 targetValueUnit={"unitKey": "percent"}),
-        ]}],
+        "workoutName": "selfcheck",
+        "sportType": {"sportTypeKey": "running"},
+        "estimatedDurationInSecs": 1800,
+        "estimatedDistanceInMeters": 5000.0,
+        "workoutSegments": [
+            {
+                "segmentOrder": 1,
+                "sportType": {"sportTypeKey": "running"},
+                "workoutSteps": [
+                    step(1, "warmup", "time", 300.0, "no.target"),
+                    {
+                        "type": "RepeatGroupDTO",
+                        "stepOrder": 2,
+                        "stepType": {"stepTypeKey": "repeat"},
+                        "numberOfIterations": 3,
+                        "endCondition": {"conditionTypeKey": "iterations"},
+                        "endConditionValue": 3.0,
+                        "workoutSteps": [
+                            step(
+                                3,
+                                "interval",
+                                "time",
+                                120.0,
+                                "heart.rate.zone",
+                                zoneNumber=4,
+                                secondaryTargetType={"workoutTargetTypeKey": "pace.zone"},
+                                secondaryTargetValueOne=3.0,
+                                secondaryTargetValueTwo=3.3,
+                            ),
+                            step(4, "recovery", "distance", 200.0, "pace.zone", targetValueOne=2.5, targetValueTwo=2.8),
+                        ],
+                    },
+                    step(
+                        5,
+                        "cooldown",
+                        "time",
+                        300.0,
+                        "power.zone",
+                        targetValueOne=50.0,
+                        targetValueTwo=60.0,
+                        targetValueUnit={"unitKey": "percent"},
+                    ),
+                ],
+            }
+        ],
     }
     curated = _curate_workout_details(sample)
     leaves = list(leaf_steps(curated))
@@ -2491,24 +2806,38 @@ def selfcheck() -> None:
     if [times for _, times in leaves] != [1, 3, 3, 1]:
         problems.append("repeat groups (steps / repeat_count)")
     if (interval.get("type"), interval.get("end_condition"), interval.get("end_condition_value")) != (
-            "interval", "time", 120.0):
+        "interval",
+        "time",
+        120.0,
+    ):
         problems.append("step type / end_condition / end_condition_value")
     if (interval.get("target_type"), interval.get("target_zone")) != ("heart.rate.zone", 4):
         problems.append("target_type / target_zone")
-    if (interval.get("secondary_target_type"), interval.get("secondary_target_value_low"),
-            interval.get("secondary_target_value_high")) != ("pace.zone", 3.0, 3.3):
+    if (
+        interval.get("secondary_target_type"),
+        interval.get("secondary_target_value_low"),
+        interval.get("secondary_target_value_high"),
+    ) != ("pace.zone", 3.0, 3.3):
         problems.append("secondary_target_*")
     if len(leaves) == 4 and (leaves[2][0].get("target_value_low"), leaves[2][0].get("target_value_high")) != (2.5, 2.8):
         problems.append("target_value_low / target_value_high")
     if len(leaves) == 4 and leaves[3][0].get("target_value_unit") != "percent":
         problems.append("target_value_unit")
     if problems:
-        raise RuntimeError(
-            "daily_status: workouts._curate_workout_details output changed: " + ", ".join(problems)
-        )
+        raise RuntimeError("daily_status: workouts._curate_workout_details output changed: " + ", ".join(problems))
 
-    needed = ("get_stats", "get_sleep_data", "get_training_readiness", "get_hrv_data", "get_training_status",
-              "query_garmin_graphql", "get_workout_by_id", "connectapi", "get_lactate_threshold", "get_cycling_ftp")
+    needed = (
+        "get_stats",
+        "get_sleep_data",
+        "get_training_readiness",
+        "get_hrv_data",
+        "get_training_status",
+        "query_garmin_graphql",
+        "get_workout_by_id",
+        "connectapi",
+        "get_lactate_threshold",
+        "get_cycling_ftp",
+    )
     absent = [name for name in needed if not callable(getattr(garminconnect.Garmin, name, None))]
     if absent:
         raise RuntimeError("daily_status: garminconnect.Garmin lacks " + ", ".join(absent))

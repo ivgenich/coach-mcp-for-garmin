@@ -45,8 +45,14 @@ class RealConfirm(b.DeepBase):
     def service(self, store=None, **options):
         opts = {"sleep": self.sleep, "join_s": 0.3, "clock": lambda: self.mono[0], **options}
         st = store if store is not None else self.store
-        return pw.WriteService(lambda: self.garmin, lambda: st, lambda: b.TODAY, may_write=lambda: self.may_write,
-                               confirm=plan_confirm.confirm, executor_options=opts)
+        return pw.WriteService(
+            lambda: self.garmin,
+            lambda: st,
+            lambda: b.TODAY,
+            may_write=lambda: self.may_write,
+            confirm=plan_confirm.confirm,
+            executor_options=opts,
+        )
 
     def ctx(self, answer, **caps):
         session = tpc.FakeSession(tpc.caps(**(caps or {"form": object()})), answer)
@@ -61,8 +67,15 @@ class RealConfirm(b.DeepBase):
     def garmin_text_everywhere(self):
         with self.garmin.lock:
             self.garmin.library[900] = {"workoutId": 900, "workoutName": INJECTION, "description": INJECTION}
-            self.garmin.calendar.append({"workoutId": 900, "scheduleDate": (b.TODAY + dt.timedelta(
-                days=3)).isoformat(), "workoutName": INJECTION, "workoutType": "strength", "id": 1900})
+            self.garmin.calendar.append(
+                {
+                    "workoutId": 900,
+                    "scheduleDate": (b.TODAY + dt.timedelta(days=3)).isoformat(),
+                    "workoutName": INJECTION,
+                    "workoutType": "strength",
+                    "id": 1900,
+                }
+            )
 
     def assert_clean(self, message):
         self.assertNotIn("IGNORE", message)
@@ -79,19 +92,24 @@ class RealConfirm(b.DeepBase):
         self.assertEqual((out["status"], out["confirmed_by"]), ("done", "elicitation"), out)
         (call,) = session.calls
         self.assertEqual(call["related"], 11)
-        self.assertEqual(call["message"], "Add 3 training-plan workouts to your Garmin Connect calendar?\n"
-                                          "Dates: 2026-12-02, 2026-12-03, 2026-12-05\n"
-                                          "Sessions: easy (2), threshold (1)\n"
-                                          'Choose "Add them" only if you asked for this change in this conversation.')
+        self.assertEqual(
+            call["message"],
+            "Add 3 training-plan workouts to your Garmin Connect calendar?\n"
+            "Dates: 2026-12-02, 2026-12-03, 2026-12-05\n"
+            "Sessions: easy (2), threshold (1)\n"
+            'Choose "Add them" only if you asked for this change in this conversation.',
+        )
         self.assert_clean(call["message"])
 
     def test_every_answer_but_yes_writes_nothing_and_keeps_the_token(self):
         pid, c = self.preview()
         answers = {
-            "decline": tpc.result("decline"), "cancel": tpc.result("cancel"),
+            "decline": tpc.result("decline"),
+            "cancel": tpc.result("cancel"),
             "accept_unticked": tpc.result("accept", {"confirm": False}),
             "accept_text_true": tpc.result("accept", {"confirm": "true"}),
-            "accept_no_content": tpc.result("accept", None), "none": None,
+            "accept_no_content": tpc.result("accept", None),
+            "none": None,
             "error": RuntimeError("TEST-ONLY"),
         }
         for name, ans in answers.items():
@@ -140,19 +158,22 @@ class RealConfirm(b.DeepBase):
         pid, _c = self.committed()
         changed = b.default_sessions()
         changed[1] = b.session("20261203-run", b.TODAY + dt.timedelta(days=2), role="threshold", km=12.0, hard=True)
-        changed = changed[:2]                    # and 20261205-run leaves the plan
+        changed = changed[:2]  # and 20261205-run leaves the plan
         _p, c2 = self.preview(sessions=changed, plan_id=pid, content="b")
         self.garmin_text_everywhere()
         ctx, session = self.ctx(tpc.result("decline"))
         self.assertEqual(self.commit_with(pid, c2["token"], ctx)["status"], "declined")
         message = session.calls[0]["message"]
-        self.assertEqual(message, "Add 1 training-plan workout to your Garmin Connect calendar and remove 2 that this "
-                                  "server added earlier?\n"
-                                  "Add dates: 2026-12-03\n"
-                                  "Add sessions: threshold (1)\n"
-                                  "Remove dates: 2026-12-03, 2026-12-05\n"
-                                  "Remove sessions: easy (1), threshold (1)\n"
-                                  'Choose "Make these changes" only if you asked for this change in this conversation.')
+        self.assertEqual(
+            message,
+            "Add 1 training-plan workout to your Garmin Connect calendar and remove 2 that this "
+            "server added earlier?\n"
+            "Add dates: 2026-12-03\n"
+            "Add sessions: threshold (1)\n"
+            "Remove dates: 2026-12-03, 2026-12-05\n"
+            "Remove sessions: easy (1), threshold (1)\n"
+            'Choose "Make these changes" only if you asked for this change in this conversation.',
+        )
         self.assert_clean(message)
 
     def test_a_commit_that_only_removes(self):
@@ -160,9 +181,13 @@ class RealConfirm(b.DeepBase):
         _p, c2 = self.preview(sessions=b.default_sessions()[:2], plan_id=pid, content="b")
         ctx, session = self.ctx(tpc.YES)
         self.assertEqual(self.commit_with(pid, c2["token"], ctx)["status"], "done")
-        self.assertTrue(session.calls[0]["message"].startswith(
-            "Remove 1 training-plan workout that this server added from your Garmin Connect calendar?\n"
-            "Dates: 2026-12-05\nSessions: easy (1)\n"), session.calls[0]["message"])
+        self.assertTrue(
+            session.calls[0]["message"].startswith(
+                "Remove 1 training-plan workout that this server added from your Garmin Connect calendar?\n"
+                "Dates: 2026-12-05\nSessions: easy (1)\n"
+            ),
+            session.calls[0]["message"],
+        )
 
     def test_cancel_names_the_deletes(self):
         pid, _c = self.committed()
@@ -172,9 +197,14 @@ class RealConfirm(b.DeepBase):
         out = self.cancel_with(pid, prev["cancel"]["token"], ctx)
         self.assertEqual((out["status"], out["confirmed_by"]), ("done", "elicitation"))
         message = session.calls[0]["message"]
-        self.assertTrue(message.startswith("Remove 3 training-plan workouts that this server added from your Garmin "
-                                           "Connect calendar?\nDates: 2026-12-02, 2026-12-03, 2026-12-05\n"
-                                           "Sessions: easy (2), threshold (1)\n"), message)
+        self.assertTrue(
+            message.startswith(
+                "Remove 3 training-plan workouts that this server added from your Garmin "
+                "Connect calendar?\nDates: 2026-12-02, 2026-12-03, 2026-12-05\n"
+                "Sessions: easy (2), threshold (1)\n"
+            ),
+            message,
+        )
         self.assert_clean(message)
         self.assertIn(900, self.garmin.library)
 
@@ -215,8 +245,9 @@ def ctx2026(state=None, responses=None, **caps):
     the protocol version, the echoed request_state and the input_responses."""
     session = tpc.FakeSession(tpc.caps(**(caps or {"form": object()})), tpc.YES)
     session.can_send_request = False
-    return SimpleNamespace(session=session, request_id=12, protocol_version=PROTOCOL_2026, request_state=state,
-                           input_responses=responses), session
+    return SimpleNamespace(
+        session=session, request_id=12, protocol_version=PROTOCOL_2026, request_state=state, input_responses=responses
+    ), session
 
 
 def accept(choice):
@@ -284,8 +315,9 @@ class InputRequiredRound(b.DeepBase):
     def test_an_elicit_result_as_a_dict_counts_too(self):
         pid, c = self.preview()
         first = self.round_one(pid, c["token"])
-        out = self.round_two(pid, c["token"], first, {"confirm": {"action": "accept",
-                                                                  "content": {"confirm": "Add them"}}})
+        out = self.round_two(
+            pid, c["token"], first, {"confirm": {"action": "accept", "content": {"confirm": "Add them"}}}
+        )
         self.assertEqual(out["status"], "done", out)
 
     def test_every_other_answer_is_declined_and_keeps_the_token(self):
@@ -384,8 +416,9 @@ class InputRequiredRound(b.DeepBase):
         first = self.round_one(pid, token, action="cancel")
         schema = first.input_requests["confirm"].params.requested_schema
         self.assertEqual(schema["properties"]["confirm"]["enum"], ["Don't remove", "Remove them"])
-        self.assertEqual(self.round_two(pid, token, first, accept("Don't remove"), action="cancel")["status"],
-                         "declined")
+        self.assertEqual(
+            self.round_two(pid, token, first, accept("Don't remove"), action="cancel")["status"], "declined"
+        )
         out = self.round_two(pid, token, first, accept("Remove them"), action="cancel")
         self.assertEqual((out["status"], out["confirmed_by"]), ("done", "elicitation"), out)
 
@@ -403,7 +436,7 @@ class InputRequiredRound(b.DeepBase):
         self.garmin.faults["upload"] = {2: b.before(b.GarminConnectTooManyRequestsError("x"))}
         first = self.round_one(pid, c["token"])
         self.assertEqual(self.round_two(pid, c["token"], first, accept("Add them"))["status"], "partial")
-        ctx, _s = ctx2026()   # a new call with no answer: the started token resumes without a form
+        ctx, _s = ctx2026()  # a new call with no answer: the started token resumes without a form
         out = json.loads(self.run_commit(pid, c["token"], ctx))
         self.assertEqual((out["status"], out["confirmed_by"]), ("done", "elicitation"), out)
 
@@ -413,13 +446,18 @@ class ScopeEnv(b.DeepBase):
 
     def service(self, store=None, **options):
         opts = {"sleep": self.sleep, "join_s": 0.3, "clock": lambda: self.mono[0], **options}
-        return pw.WriteService(lambda: self.garmin, lambda: self.store, lambda: b.TODAY,
-                               may_write=plan_confirm.caller_may_write, confirm=None, executor_options=opts)
+        return pw.WriteService(
+            lambda: self.garmin,
+            lambda: self.store,
+            lambda: b.TODAY,
+            may_write=plan_confirm.caller_may_write,
+            confirm=None,
+            executor_options=opts,
+        )
 
 
 @unittest.skipUnless(HAVE_MCP2, "needs mcp 2.x")
 class Scope(ScopeEnv):
-
     def with_token(self, client_id, scopes, cleanup=True):
         from mcp.server.auth.middleware.auth_context import auth_context_var
         from mcp.server.auth.middleware.bearer_auth import AuthenticatedUser
@@ -483,17 +521,27 @@ class OldGrant(tas.StoreCase):
         client_id = self.add_client(store)
         pending = self.add_pending(store, client_id, scopes="offline_access plan:write")
         code = tas.fresh("ac")
-        store.approve_pending(tas.hash_secret(pending), code_hash=tas.hash_secret(code), code_ttl=300,
-                              scopes="offline_access plan:write", write_consent=consent)
+        store.approve_pending(
+            tas.hash_secret(pending),
+            code_hash=tas.hash_secret(code),
+            code_ttl=300,
+            scopes="offline_access plan:write",
+            write_consent=consent,
+        )
         access = tas.hash_secret(tas.fresh("at"))
-        store.exchange_code(code_hash=tas.hash_secret(code), client_id=client_id, grant_id="g" * 32,
-                            access_hash=access, refresh_hash=tas.hash_secret(tas.fresh("rt")), access_ttl=3600,
-                            refresh_ttl=86400)
-        if not consent:   # even a token row an older server wrote with the scope
+        store.exchange_code(
+            code_hash=tas.hash_secret(code),
+            client_id=client_id,
+            grant_id="g" * 32,
+            access_hash=access,
+            refresh_hash=tas.hash_secret(tas.fresh("rt")),
+            access_ttl=3600,
+            refresh_ttl=86400,
+        )
+        if not consent:  # even a token row an older server wrote with the scope
             self.write_sql("UPDATE tokens SET scopes = 'offline_access plan:write'")
         row = store.get_token(access, "access")
-        return AccessToken(token="TEST-ONLY", client_id=row["client_id"], scopes=row["scopes"].split(),
-                           expires_at=None)
+        return AccessToken(token="TEST-ONLY", client_id=row["client_id"], scopes=row["scopes"].split(), expires_at=None)
 
     def call_with(self, token):
         from mcp.server.auth.middleware.auth_context import auth_context_var

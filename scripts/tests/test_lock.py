@@ -27,8 +27,12 @@ lock = load()
 
 
 def wheel(name, digit):
-    return {"filename": name, "packagetype": "bdist_wheel", "digests": {"sha256": digit * 64},
-            "upload_time_iso_8601": "2026-01-01T00:00:00.000000Z"}
+    return {
+        "filename": name,
+        "packagetype": "bdist_wheel",
+        "digests": {"sha256": digit * 64},
+        "upload_time_iso_8601": "2026-01-01T00:00:00.000000Z",
+    }
 
 
 def sdist(name, digit):
@@ -38,9 +42,17 @@ def sdist(name, digit):
 class WheelChoice(unittest.TestCase):
     def test_kind_of_a_wheel_for_python_3_12(self):
         cases = {
-            ("cp312", "cp312"): "cp", ("cp310", "abi3"): "abi3", ("cp312", "abi3"): "abi3", ("py3", "none"): "pure",
-            ("py2.py3", "none"): "pure", ("cp313", "abi3"): "", ("cp311", "cp311"): "", ("cp313", "cp313"): "",
-            ("pp312", "pypy312_pp80"): "", ("cp314", "cp314t"): "", ("py2", "none"): "",
+            ("cp312", "cp312"): "cp",
+            ("cp310", "abi3"): "abi3",
+            ("cp312", "abi3"): "abi3",
+            ("py3", "none"): "pure",
+            ("py2.py3", "none"): "pure",
+            ("cp313", "abi3"): "",
+            ("cp311", "cp311"): "",
+            ("cp313", "cp313"): "",
+            ("pp312", "pypy312_pp80"): "",
+            ("cp314", "cp314t"): "",
+            ("py2", "none"): "",
         }
         for (py, abi), want in cases.items():
             with self.subTest(py=py, abi=abi):
@@ -48,9 +60,12 @@ class WheelChoice(unittest.TestCase):
 
     def test_platform_scopes(self):
         cases = {
-            "any": (True, True, True), "macosx_11_0_arm64": (True, True, True),
-            "manylinux2014_x86_64": (True, True, True), "manylinux_2_28_aarch64": (True, True, True),
-            "manylinux2014_s390x": (False, True, True), "musllinux_1_2_x86_64": (False, False, True),
+            "any": (True, True, True),
+            "macosx_11_0_arm64": (True, True, True),
+            "manylinux2014_x86_64": (True, True, True),
+            "manylinux_2_28_aarch64": (True, True, True),
+            "manylinux2014_s390x": (False, True, True),
+            "musllinux_1_2_x86_64": (False, False, True),
             "win_amd64": (False, False, True),
         }
         for plat, want in cases.items():
@@ -74,11 +89,13 @@ class WheelChoice(unittest.TestCase):
         self.assertEqual(lock.wanted_hashes(files, "all"), ["a" * 64, "b" * 64, "c" * 64, "d" * 64, "e" * 64])
 
     def test_abi3_wheels_count_only_when_no_wheel_is_built_for_3_12(self):
-        abi3 = [wheel("pkg-1.0-cp310-abi3-manylinux2014_x86_64.whl", "1"),
-                wheel("pkg-1.0-cp310-abi3-manylinux2014_i686.whl", "2")]
+        abi3 = [
+            wheel("pkg-1.0-cp310-abi3-manylinux2014_x86_64.whl", "1"),
+            wheel("pkg-1.0-cp310-abi3-manylinux2014_i686.whl", "2"),
+        ]
         own = [wheel("pkg-1.0-cp312-cp312-manylinux2014_x86_64.whl", "3")]
         self.assertEqual(lock.wanted_hashes(abi3, "posix"), ["1" * 64, "2" * 64])
-        self.assertEqual(lock.wanted_hashes(abi3 + own, "posix"), ["3" * 64])   # also not the i686 abi3 wheel
+        self.assertEqual(lock.wanted_hashes(abi3 + own, "posix"), ["3" * 64])  # also not the i686 abi3 wheel
 
     def test_a_version_without_a_wheel_gets_its_sdist(self):
         files = [sdist("fitparse-1.2.0.tar.gz", "7"), wheel("fitparse-1.2.0-cp311-cp311-win_amd64.whl", "8")]
@@ -87,8 +104,10 @@ class WheelChoice(unittest.TestCase):
             lock.wanted_hashes(files[1:], "image")
 
     def test_a_wheel_name_with_a_build_tag(self):
-        self.assertEqual(lock.wheel_tags("pkg-1.0-1-cp312-cp312-manylinux2014_x86_64.whl"),
-                         (["cp312"], ["cp312"], ["manylinux2014_x86_64"]))
+        self.assertEqual(
+            lock.wheel_tags("pkg-1.0-1-cp312-cp312-manylinux2014_x86_64.whl"),
+            (["cp312"], ["cp312"], ["manylinux2014_x86_64"]),
+        )
         self.assertIsNone(lock.wheel_tags("pkg-1.0.tar.gz"))
 
 
@@ -105,14 +124,23 @@ class Text(unittest.TestCase):
         self.assertEqual(lock.pins_of(text), {"typing-extensions": "4.16.0", "mcp": "2.3.0", "psycopg-binary": "3.3.8"})
 
     def test_the_body_is_ordered_by_the_packages_own_names_and_written_normalised(self):
-        pins = {"typing-extensions": ("4.16.0", "typing_extensions"), "typing-inspection": ("0.4.5", "typing-inspection"),
-                "pyjwt": ("2.15.1", "PyJWT")}
+        pins = {
+            "typing-extensions": ("4.16.0", "typing_extensions"),
+            "typing-inspection": ("0.4.5", "typing-inspection"),
+            "pyjwt": ("2.15.1", "PyJWT"),
+        }
         hashes = {"typing-extensions": ["b" * 64], "typing-inspection": ["c" * 64], "pyjwt": ["a" * 64, "d" * 64]}
-        self.assertEqual(lock.body_text(pins, hashes, False), (
-            "pyjwt==2.15.1 \\\n    --hash=sha256:" + "a" * 64 + " \\\n    --hash=sha256:" + "d" * 64 + "\n"
-            "typing-inspection==0.4.5 \\\n    --hash=sha256:" + "c" * 64 + "\n"
-            "typing-extensions==4.16.0 \\\n    --hash=sha256:" + "b" * 64 + "\n"))
-        self.assertEqual(lock.body_text({"a": ("1", "a")}, {"a": ["e" * 64]}, True), "a==1 --hash=sha256:" + "e" * 64 + "\n")
+        self.assertEqual(
+            lock.body_text(pins, hashes, False),
+            (
+                "pyjwt==2.15.1 \\\n    --hash=sha256:" + "a" * 64 + " \\\n    --hash=sha256:" + "d" * 64 + "\n"
+                "typing-inspection==0.4.5 \\\n    --hash=sha256:" + "c" * 64 + "\n"
+                "typing-extensions==4.16.0 \\\n    --hash=sha256:" + "b" * 64 + "\n"
+            ),
+        )
+        self.assertEqual(
+            lock.body_text({"a": ("1", "a")}, {"a": ["e" * 64]}, True), "a==1 --hash=sha256:" + "e" * 64 + "\n"
+        )
 
     def test_the_dockerfiles_offline_recheck_list(self):
         with open(os.path.join(ROOT, "Dockerfile"), encoding="utf-8") as handle:
@@ -183,18 +211,30 @@ class Recipes(unittest.TestCase):
         pkg = "garmin-connect-personal-api-python"
         with open(os.path.join(ROOT, "constraints.txt"), encoding="utf-8") as handle:
             version = lock.pins_of(handle.read())[pkg]
-        text, seen = self.build("key", {pkg: (version, pkg)},
-                                {(pkg, version): [wheel(f"x-{version}-py3-none-any.whl", "a")]})
+        text, seen = self.build(
+            "key", {pkg: (version, pkg)}, {(pkg, version): [wheel(f"x-{version}-py3-none-any.whl", "a")]}
+        )
         self.assertEqual(seen["requirements"], [f"{pkg}=={version}"])
         self.assertIn("--no-deps", seen["extra"])
         self.assertTrue(text.endswith(f"{pkg}=={version} --hash=sha256:{'a' * 64}\n"))
-        self.assertTrue(text.startswith("#"))   # the header is kept
+        self.assertTrue(text.startswith("#"))  # the header is kept
+
+    def test_the_fuzz_file_is_atheris_resolved_for_linux_from_any_machine(self):
+        """atheris has wheels for Linux x86_64 only (no macOS wheel): its resolve names that platform, so a Mac
+        locks it too, and constraints.txt has no say (atheris is in no other file). Only the cp312 wheel."""
+        name = "atheris-3.1.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl"
+        files = {("atheris", "3.1.0"): [wheel(name, "a"), wheel(name.replace("cp312", "cp313"), "b")]}
+        text, seen = self.build("fuzz", {"atheris": ("3.1.0", "atheris")}, files)
+        self.assertEqual(seen["requirements"], ["atheris"])
+        self.assertEqual(seen["extra"], lock.LINUX_TARGET)
+        self.assertEqual(seen["constraints"], ["atheris==3.1.0\n"])  # the file's own pin, not constraints.txt
+        self.assertTrue(text.endswith(f"atheris==3.1.0 \\\n    --hash=sha256:{'a' * 64}\n"))
 
     def test_a_plain_run_holds_the_files_own_versions_and_an_upgrade_applies_the_cooldown(self):
         resolved = {"coverage": ("7.0", "coverage")}
         files = {("coverage", "7.0"): [wheel("coverage-7.0-py3-none-any.whl", "a")]}
         _, seen = self.build("test", resolved, files)
-        self.assertEqual(len(seen["constraints"]), 2)   # constraints.txt and the file's own pins
+        self.assertEqual(len(seen["constraints"]), 2)  # constraints.txt and the file's own pins
         self.assertRegex(seen["constraints"][1], r"(?m)^hypothesis==\S+$")
         self.assertNotIn("--uploaded-prior-to", seen["extra"])
         _, seen = self.build("test", resolved, files, upgrade=True)
@@ -208,12 +248,20 @@ class Recipes(unittest.TestCase):
             pinned = lock.pins_of(handle.read())
         resolved = {"requests": (pinned["requests"], "requests")}
         files = {("requests", pinned["requests"]): [wheel("requests-1-py3-none-any.whl", "a")]}
-        old_core = "# header\nrequests==0.0.1 \\\n    --hash=sha256:" + "0" * 64 + "\nleftover==9 \\\n    --hash=sha256:" + "1" * 64 + "\n"
+        old_core = (
+            "# header\nrequests==0.0.1 \\\n    --hash=sha256:"
+            + "0" * 64
+            + "\nleftover==9 \\\n    --hash=sha256:"
+            + "1" * 64
+            + "\n"
+        )
         real_read = lock.read
-        with mock.patch.object(lock, "read", lambda rel: old_core if rel == lock.RECIPES["core"]["file"] else real_read(rel)):
+        with mock.patch.object(
+            lock, "read", lambda rel: old_core if rel == lock.RECIPES["core"]["file"] else real_read(rel)
+        ):
             text, seen = self.build("core", resolved, files)
         self.assertEqual(len(seen["constraints"]), 2)
-        self.assertNotIn("requests", seen["constraints"][1])    # only constraints.txt speaks for it
+        self.assertNotIn("requests", seen["constraints"][1])  # only constraints.txt speaks for it
         self.assertEqual(seen["constraints"][1], "leftover==9\n")
         self.assertIn(f"requests=={pinned['requests']} ", text)
         self.assertTrue(text.startswith("# header\n"))
@@ -233,13 +281,41 @@ class Recipes(unittest.TestCase):
         with mock.patch.object(lock, "say") as say:
             self.build("test", resolved, files, uploaded=young)
         (note,) = [call.args[0] for call in say.call_args_list]
-        self.assertRegex(note, r"^NOTE: config/requirements-test.txt: coverage==7.0 was uploaded [23] days ago, "
-                               r"inside the 14-day cooldown")
+        self.assertRegex(
+            note,
+            r"^NOTE: config/requirements-test.txt: coverage==7.0 was uploaded [23] days ago, "
+            r"inside the 14-day cooldown",
+        )
 
     def test_a_package_pypi_cannot_serve_fails_with_its_name(self):
         with self.assertRaisesRegex(ValueError, r"requirements-test.txt: coverage==7.0: PyPI lists no wheel"):
-            self.build("test", {"coverage": ("7.0", "coverage")},
-                       {("coverage", "7.0"): [wheel("coverage-7.0-cp39-cp39-win32.whl", "a")]})
+            self.build(
+                "test",
+                {"coverage": ("7.0", "coverage")},
+                {("coverage", "7.0"): [wheel("coverage-7.0-cp39-cp39-win32.whl", "a")]},
+            )
+
+
+class Compiled(unittest.TestCase):
+    def test_pip_compile_never_reuses_the_files_old_hashes(self):
+        """A pin edited by hand in a pip-compile file must get its new version's hashes, not keep the old ones."""
+        seen = {}
+
+        def fake_run(cmd, cwd, **_kwargs):
+            seen["cmd"] = cmd
+            with open(os.path.join(cwd, lock.PIP_COMPILE["ci"][0]), "w", encoding="utf-8") as handle:
+                handle.write("compiled\n")
+            return mock.Mock(returncode=0, stderr="")
+
+        with (
+            tempfile.TemporaryDirectory() as work,
+            mock.patch.object(lock.shutil, "which", return_value="/fake/pip-compile"),
+            mock.patch.object(lock.subprocess, "run", side_effect=fake_run),
+        ):
+            self.assertEqual(lock.build_compiled("ci", work, upgrade=False), "compiled\n")
+        self.assertIn("--no-reuse-hashes", seen["cmd"])
+        for arg in lock.PIP_COMPILE_ARGS:
+            self.assertIn(arg, seen["cmd"])
 
 
 class CommandLine(unittest.TestCase):
@@ -256,19 +332,28 @@ class CommandLine(unittest.TestCase):
         rel = lock.RECIPES["key"]["file"]
         with open(os.path.join(ROOT, rel), encoding="utf-8") as handle:
             before = handle.read()
-        with mock.patch.object(lock.sys, "version_info", (3, 12, 0)), mock.patch.object(lock, "say") as say, \
-                mock.patch.object(lock, "build_hashed", return_value=before + "x==1\n"):
+        with (
+            mock.patch.object(lock.sys, "version_info", (3, 12, 0)),
+            mock.patch.object(lock, "say") as say,
+            mock.patch.object(lock, "build_hashed", return_value=before + "x==1\n"),
+        ):
             self.assertEqual(lock.main(["--check", "key"]), 1)
-        with mock.patch.object(lock.sys, "version_info", (3, 12, 0)), mock.patch.object(lock, "say"), \
-                mock.patch.object(lock, "build_hashed", return_value=before):
+        with (
+            mock.patch.object(lock.sys, "version_info", (3, 12, 0)),
+            mock.patch.object(lock, "say"),
+            mock.patch.object(lock, "build_hashed", return_value=before),
+        ):
             self.assertEqual(lock.main(["--check", "key"]), 0)
         self.assertIn(f"DIFFERS: {rel}", [call.args[0] for call in say.call_args_list])
         with open(os.path.join(ROOT, rel), encoding="utf-8") as handle:
             self.assertEqual(handle.read(), before)
 
     def test_a_failed_file_fails_the_run(self):
-        with mock.patch.object(lock.sys, "version_info", (3, 12, 0)), mock.patch.object(lock, "say") as say, \
-                mock.patch.object(lock, "build_hashed", side_effect=ValueError("no network")):
+        with (
+            mock.patch.object(lock.sys, "version_info", (3, 12, 0)),
+            mock.patch.object(lock, "say") as say,
+            mock.patch.object(lock, "build_hashed", side_effect=ValueError("no network")),
+        ):
             self.assertEqual(lock.main(["key"]), 1)
         self.assertIn("FAIL: config/garmin-key-client.txt: no network", [call.args[0] for call in say.call_args_list])
 

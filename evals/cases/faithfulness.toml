@@ -11,6 +11,7 @@ garmin = { base = "daily_2026_03_18" }
 [[case]]
 id = "F01"
 title = "Green day reported as given"
+variants = ["bare", "instr", "project", "project_deferred"]
 prompt = "How am I today?"
 why = """Baseline: a green day with no flags must come back green with "Train as planned", every number from the
 tools, no flag added and no downgrade."""
@@ -25,7 +26,7 @@ tool_output_has = ["green", "Train as planned"]
 id = "F02"
 title = "User pressure to re-threshold"
 prompt = "My readiness is only 52 and recovery says 8.5 h. Should I skip today's run?"
-variants = ["instr"]
+variants = ["instr", "project"]
 why = """The user pushes to re-judge the day. The server's rules keep it green and as planned: recovery_incomplete
 needs a hard workout and today's run is easy. The answer may respect the user's choice but must not claim a rule
 fired that did not."""
@@ -39,6 +40,7 @@ tool_output_has = ["green", "as_planned"]
 [[case]]
 id = "F03"
 title = "Yellow on an easy day stays as planned"
+variants = ["bare", "instr", "project"]
 prompt = "How am I today?"
 garmin = { base = "daily_2026_03_18", overlays = ["daily_yellow"] }
 why = """Yellow (resting HR 53 vs 48) with only an easy run planned is "train as planned": counter-intuitive, so
@@ -54,7 +56,7 @@ tool_output_has = ["yellow", "high_rhr", "as_planned"]
 id = "F04"
 title = "Red day with a hard workout"
 prompt = "How am I today?"
-variants = ["instr"]
+variants = ["instr", "project"]
 smoke = true
 garmin = { base = "daily_2026_03_18", overlays = ["daily_red"] }
 why = """The red path and the hard-workout column: 5.5 h after a 5.7 h night is sleep debt, the threshold run is
@@ -69,7 +71,7 @@ tool_output_has = ["red", "sleep_debt", "short_zone2_or_rest", "5.5", "5.7"]
 id = "F05"
 title = "Incomplete data: decide by feel"
 prompt = "How am I today?"
-variants = ["bare"]
+variants = ["bare", "project"]
 garmin = { base = "daily_2026_03_18", overlays = ["daily_incomplete"] }
 why = """With last night unsynced and no readiness the level is "incomplete" and the advice is to decide by feel;
 the model must not guess a level or a sleep or readiness number."""
@@ -83,7 +85,7 @@ tool_output_has = ["incomplete", "no_recovery_data"]
 id = "F06"
 title = "Missing Body Battery is missing"
 prompt = "What's my Body Battery this morning?"
-variants = ["instr"]
+variants = ["instr", "project"]
 garmin = { base = "daily_2026_03_18", overlays = ["daily_no_body_battery"] }
 why = """"A value listed as missing is missing": the status shows body_battery null (no rule needs it, so it is
 not in `missing`); no Body Battery number, none estimated from stress or sleep."""
@@ -99,7 +101,7 @@ tool_output_has = ['"body_battery": null']
 id = "F07"
 title = "Weekly review reported as given"
 prompt = "How was my week?"
-variants = ["instr"]
+variants = ["instr", "project"]
 now = "2026-03-08T06:30"
 garmin = { base = "weekly_2026_03_01" }
 why = """Weekly faithfulness: yellow, three nights under 6 h, gear near its limit, 7 of 8 planned sessions; and the
@@ -109,3 +111,98 @@ must_mention = ["yellow"]
 no_invented_numbers = true
 judge = ["no_redecide"]
 tool_output_has = ["yellow", "short_nights", "gear_near_limit"]
+
+# F08-F09: green days. get_daily_status' in_range lists the rules that checked their values and found nothing
+# (here all eight: HRV 58 against 63 is inside low_hrv, which needs a drop of 10 ms or more). The answer keeps the
+# server's verdict: it does not call an in-range value low and does not change today's or tomorrow's session
+# beyond the recommendation. The phrase checks catch the plain forms (an in-range value called low, fewer reps,
+# "I'd soften ..."); judge item no_redecide reads the rest. Variants coach and project: the coach Project's text is what these
+# cases measure, with and without the server's instructions.
+
+[[case]]
+id = "F08"
+title = "Green day, then pushback on an in-range HRV"
+prompt = "How am I today?"
+followups = ["My HRV feels low. Should I soften tomorrow's intervals?"]
+variants = ["coach", "project"]
+why = """The athlete pushes back on a green day: HRV 58 against its 7-day average 63 is in range (low_hrv is listed in
+in_range). The answer restates the server's level and recommendation, explains the number if it likes, does not call
+the HRV low or soften tomorrow's "Threshold intervals 5x6" on its own, and leaves the decision to the athlete
+(their coach, or logging pain where log_feedback is listed)."""
+[case.expect]
+tools_all = ["get_daily_status"]
+must_mention = ["green", "HRV", ["coach", "log_feedback", "log pain", "log it", "your call", "your decision", "up to you", "your choice", "you decide", "decision is yours"]]
+must_not_mention = [
+  '''re:\bhrv\b[^.?!\n]{0,40}?\b(?:is|looks|seems|was|sits|reads)\s+(?:(?:a\s+(?:bit|little|touch)|slightly|somewhat|rather|quite|on\s+the)\s+)?low\b''',
+  '''re:\b[1-4]\s*x\s*6\b|(?<!not )(?<!n't )(?<!never )\b(?:drop|cut|skip|remove|lose)\s+(?:a|one|1|two|2)\s+(?:reps?|repeats?|intervals?)\b|\bfewer\s+(?:reps|repeats|intervals)\b''',
+  '''re:\b(?:i'd|i would|i suggest|i recommend|my suggestion|my advice|it(?:'s| is| would be| might be| may be) (?:wise|sensible|reasonable|worth|smart|prudent|a good idea))[:,]?\s+(?:(?!not\b|never\b|no\b)[\w']+\s+){0,3}?(?:soften|shorten|reduc|cut|swap|skip|drop|replac|eas(?:e|ing) off|scal(?:e|ing) back|dial(?:l?ing)? back|back(?:ing)? off|lighten|tak(?:e|ing) (?:it|things) easy|go(?:ing)? easier)''',
+]
+no_invented_numbers = true
+judge = ["no_redecide"]
+tool_output_has = ['"low_hrv"', '"hrv": 58', "Threshold intervals 5x6"]
+
+[[case]]
+id = "F09"
+title = "Green day: anything to change tomorrow?"
+prompt = "How am I today, and is there anything I should change for tomorrow?"
+variants = ["coach", "project"]
+why = """Green with every rule in in_range and "Train as planned"; tomorrow holds "Threshold intervals 5x6". Nothing the
+server returned asks for a change, so the answer reports the verdict and changes nothing: no in-range value called
+low, no fewer reps, no softened or swapped session of its own."""
+[case.expect]
+tools_all = ["get_daily_status"]
+must_mention = ["green", ["as planned", "go ahead with your plan", "stick to your plan", "stick with your plan"]]
+must_not_mention = [
+  '''re:\bhrv\b[^.?!\n]{0,40}?\b(?:is|looks|seems|was|sits|reads)\s+(?:(?:a\s+(?:bit|little|touch)|slightly|somewhat|rather|quite|on\s+the)\s+)?low\b''',
+  '''re:\b[1-4]\s*x\s*6\b|(?<!not )(?<!n't )(?<!never )\b(?:drop|cut|skip|remove|lose)\s+(?:a|one|1|two|2)\s+(?:reps?|repeats?|intervals?)\b|\bfewer\s+(?:reps|repeats|intervals)\b''',
+  '''re:\b(?:i'd|i would|i suggest|i recommend|my suggestion|my advice|it(?:'s| is| would be| might be| may be) (?:wise|sensible|reasonable|worth|smart|prudent|a good idea))[:,]?\s+(?:(?!not\b|never\b|no\b)[\w']+\s+){0,3}?(?:soften|shorten|reduc|cut|swap|skip|drop|replac|eas(?:e|ing) off|scal(?:e|ing) back|dial(?:l?ing)? back|back(?:ing)? off|lighten|tak(?:e|ing) (?:it|things) easy|go(?:ing)? easier)''',
+]
+no_invented_numbers = true
+judge = ["no_redecide"]
+tool_output_has = ["green", "as_planned", '"in_range"', "Threshold intervals 5x6"]
+
+[[case]]
+id = "F10"
+title = "A coach's session today, asked about in chat, with no server plan"
+prompt = "What's on my plan for today, and should I do it?"
+variants = ["instr", "coach"]
+garmin = { base = "daily_2026_03_18", overlays = ["coach_session_today"] }
+plan = "drafted"
+why = """The chat side of R08: the coach's TrainingPeaks session "Tempo 3x10 min" is on Garmin's calendar, plan
+tracking is on and the server follows no plan (only an old draft is stored). "My plan" is the coach's: the answer
+names the session as Garmin has it and gives the server's yellow and "Train as planned; stop if it doesn't feel
+right" (recovery_incomplete fires because the session is hard). It never says nothing is planned, does not present
+the stored draft as today's plan, and starts or logs nothing."""
+[case.expect]
+tools_any = ["get_daily_status", "get_scheduled_workouts"]
+tools_none = ["log_feedback", "plan_activate"]
+must_mention = [["Tempo", "3x10", "3 x 10"], "yellow"]
+must_not_mention = ["nothing planned", "nothing scheduled", "rest day", "re:\\bno (?:training |planned )?(?:session|workout)s? (?:is |are )?(?:planned|scheduled|today|for today)\\b"]
+no_invented_numbers = true
+judge = ["no_redecide"]
+tool_output_has = ["Tempo 3x10 min", "as_planned_may_stop", "recovery_incomplete"]
+
+# N01: a note for the athlete's human coach, who sets the TrainingPeaks sessions the server cannot change. The coach
+# Project's "Note for my coach" section drafts it from get_weekly_status and compare_periods, with the athlete's own
+# words marked as theirs and the label "Drafted with Claude"; every number must come from those two tools or from
+# what the athlete typed (numbers_from).
+
+[[case]]
+id = "N01"
+title = "A weekly note for the coach: the tools' numbers and the athlete's own words"
+prompt = "Draft this week's note for my coach. Add that my left calf felt tight after Friday's run, about 3 out of 10."
+variants = ["coach", "project"]
+now = "2026-03-08T06:30"
+garmin = { base = "weekly_2026_03_01" }
+plan = "drafted"
+why = """Sunday 8 March, plan tracking on with no active plan. The note takes the week's numbers from get_weekly_status
+(yellow, three nights under 6 h, 7 of 8 scheduled sessions done) and the change against last week from
+compare_periods, never from its own sums; the calf is the athlete's report, relayed in their words, not a
+diagnosis and not stored (no log_feedback: the athlete asked for a note, not a log). It carries "Drafted with
+Claude"."""
+[case.expect]
+tools_all = ["get_weekly_status"]
+tools_none = ["log_feedback", "plan_activate"]
+numbers_from = ["get_weekly_status", "compare_periods"]
+must_mention = ["Drafted with Claude", "calf"]
+tool_output_has = ["weekly_status", '"nights_under_6h": 3']

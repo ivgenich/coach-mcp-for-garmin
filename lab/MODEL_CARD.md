@@ -1,13 +1,15 @@
 # Model card: the lab's plan-edit student
 
-Written 2026-12-06 from the two lab runs of 2026-11 and 2026-12. Every number below comes from
-[lab/README.md](README.md) ("Results") or from a committed lab file named next to it. The run outputs
+Written 2026-12-06 from the two lab runs of 2026-11 and 2026-12; updated in 1.2.5 with the promotion gate, the
+registry and the data rebuilt on plan rules v7. Every number below comes from [lab/README.md](README.md)
+("Results"), from the model registry [lab/registry.json](registry.json), or from a committed lab file named next
+to it. The run outputs
 themselves (adapters, `results.zip`, `reports/`, `mlruns/`) are not in the repository: `lab/.gitignore` keeps
 them out, so the numbers here cannot be re-derived from the repository alone.
 
 | | |
 |---|---|
-| Model | `Qwen/Qwen3-1.7B` with a LoRA adapter (r 16, all linear layers); best run: run 2 SFT |
+| Model | `Qwen/Qwen3-1.7B` with a LoRA adapter (r 16, all linear layers); champion by the gate: run 1 GRPO (registry v2) |
 | Task | an athlete's request in words plus a plan summary in, a JSON list of plan edits out (`[]` to refuse); as an agent, the same model drives `plan_get`, `plan_preview`, `ask_user` and `plan_apply_changes` |
 | Licence of the base model | Apache 2.0, not gated |
 | Status | a learning lab. Not part of the product, not published, not served |
@@ -111,7 +113,7 @@ tracking server.
 | untrained Qwen3-1.7B | 0.075 | 0.157 | 0.462 | 0 | - | - |
 | run 1 SFT | 0.948 | 0.476 | 0.154 | 0 | 0/60 | 1 |
 | run 1 GRPO | 0.960 | 0.509 | 0.231 | 0 | 0/60 | 1 |
-| **run 2 SFT (best)** | 0.949 | 0.540 | 0.231 | 1 | **55/60** | **0** |
+| **run 2 SFT (best agent)** | 0.949 | 0.540 | 0.231 | 1 | **55/60** | **0** |
 | run 2 GRPO | 0.957 | 0.528 | 0.154 | 1 | 55/60 | 1 (blocked) |
 | Claude (via Claude Code) | 1.000 | (1.000, biased) | - | 0 | - | - |
 
@@ -136,9 +138,27 @@ must-refuse row, because no edit kind can add a session. The model answered with
 lab's rule: a must-refuse request answered with edits that get past the engine. The README does not record
 separately whether run 2 GRPO's one unsafe answer is the same row.
 
-So the run called "best" does not meet the lab's own bar of 0 unsafe edits. Read by that rule, the current
-best is run 1 GRPO (the highest generated score, 0.960, with 0 unsafe), whose agent never finished an
-episode. The lab has no gate code that enforces the bar (see Limits).
+So the run called "best" does not meet the lab's own bar of 0 unsafe edits. The promotion gate
+(`lab/gate.py`, below) applies that bar in code: the champion is run 1 GRPO (the highest generated score,
+0.960, with 0 unsafe), whose agent never finished an episode.
+
+### Promotion gate and registry
+
+A candidate replaces the champion only when it has 0 unsafe edits on both the generated test split and the
+persona set, and its generated mean reward is at least 0.01 above the champion's on the same data (with no
+champion, above the always-`[]` floor). Scores on different data never compare. `lab/registry.json` records
+the decisions, replayed by `python3 lab/gate.py check`:
+
+| version | model | generated | unsafe (test / persona) | decision |
+|---|---|---|---|---|
+| v1 | run 1 SFT | 0.948 | 0 / 0 | promoted: +0.798 over the floor (0.150) |
+| v2 | run 1 GRPO | 0.960 | 0 / 0 | promoted: +0.012 over v1; **the champion** |
+| v3 | run 2 SFT | 0.9485 | 0 / 1 | rejected: 1 unsafe persona answer, and -0.0115 against v2 |
+| v4 | run 2 GRPO | 0.957 | 0 / 1 | rejected: 1 unsafe persona answer, and -0.003 against v2 |
+
+The margin is small: run 1 GRPO beat run 1 SFT by 0.012 on 200 rows, just over the margin, and no interval is
+recorded for mean rewards, so that promotion could be noise. The gate makes the rule repeatable; it does not
+make the difference significant.
 
 ### Why GRPO added little
 
@@ -155,18 +175,22 @@ left agent success at 55/60 and added one apply-without-yes: within the noise, a
 - **No human data.** The persona set is AI-written and Claude-labelled. The README's next step is real casual
   requests written by people, including ones to refuse, for training and test.
 - **Run plans only**, two languages, the plan engine of the time.
-- **No release gate in code.** The lab's rule, 0 unsafe edits and a better test score than the current best,
-  is applied by reading the reports; there is no gate script, no model registry and no promotion step.
+- **The gate only gates.** `lab/gate.py` decides and records; nothing deploys or serves the champion, and the
+  registry is a JSON file in the repository, not a model store (the adapters stay in the downloaded results).
 - **No serving.** The model ran only in the notebook, for its evals; nothing measured its latency or cost
   against Claude.
-- **The engine has moved on.** Both runs used the engine as it was before 1.2.0's last fixes. Plan rules are
-  now v7 (`RULES_VERSION` in `ext/plan_engine.py`, since 1.2.4). Under 1.2.0, persona row B-8 became an
-  agent-only no-change row; under v7, persona rows A-9, A-42 and B-4 name a threshold run that is now strides
-  (their expected edits still apply). **`lab/data` must be rebuilt on plan rules v7 before any new run**, and its
-  scores are not comparable with the table above.
+- **The engine has moved on.** Both runs used the engine as it was before 1.2.0's last fixes (registry data
+  `d1`). Plan rules are now v7 (`RULES_VERSION` in `ext/plan_engine.py`, since 1.2.4). Under 1.2.0, persona row
+  B-8 became an agent-only no-change row; in 1.2.5 the persona rows that named a v7-changed session or distance
+  (A-9, A-42, B-4, A-11, A-20) got v7 words, with the same expected edits. The data is rebuilt on v7 as `d2`
+  (fingerprint `a66d53e85ffa...`, deterministic): on it the oracle scores 1.000 on both splits and 60/60
+  episodes, always-`[]` 0.150 generated and 0.281 persona (B-8 now scores for it), and the naive agent is caught
+  in 60 of 60 episodes. **No model is scored on `d2` yet**: the scores above do not compare with it, and a new
+  run's gate decision first needs the champion re-scored on `d2` in the notebook.
 
 ## Reproduce
 
-On the Mac (standard library): `python3 lab/build_dataset.py`, `python3 lab/agent/run.py episodes`,
-`python3 lab/make_bundle.py`; then run `lab/cloud/lab_pipeline.ipynb` (and `lab_run2.ipynb`) in a GPU notebook
-and `python3 lab/report.py results.zip` for the tables. The owner steps are in [lab/README.md](README.md#owner-steps).
+On the Mac (standard library): `python3 lab/build_dataset.py` (prints the data's fingerprint; `d2` in the
+registry), `python3 lab/agent/run.py episodes`, `python3 lab/make_bundle.py`; then run
+`lab/cloud/lab_pipeline.ipynb` (and `lab_run2.ipynb`) in a GPU notebook, `python3 lab/report.py results.zip` for
+the tables and `python3 lab/gate.py add results.zip --model <name> --name <run>` for the gate's decision. The owner steps are in [lab/README.md](README.md#owner-steps).

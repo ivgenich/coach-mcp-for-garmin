@@ -80,14 +80,20 @@ PROTOCOL = os.path.join(HERE, "test-protocol.py")
 PREFIX = "launch: config error: "
 # What --check-config prints for the bad environment below.
 BAD_ENV_LINES = (
-    ("A2", "PUBLIC_URL must start with https:// (http:// only for 127.0.0.1, localhost or [::1], and never on Railway, "
-           "Render or Fly.io)"),
+    (
+        "A2",
+        "PUBLIC_URL must start with https:// (http:// only for 127.0.0.1, localhost or [::1], and never on Railway, "
+        "Render or Fly.io)",
+    ),
     ("A3", "PUBLIC_URL must be an origin only (scheme, host, optional port): no path, query, fragment or user info"),
     ("A5", "OWNER_SECRET must be 32 to 256 printable ASCII characters, with no space at the start or end"),
-    ("A8", "MCP_BEARER_TOKEN (optional) must be 32 to 512 characters of A-Z a-z 0-9 . _ ~ -, "
-           "at least 7 of them different (10 from 64 characters), and not built from repeats, runs such as "
-           "abc or 123, or common "
-           "words: generate it, e.g. openssl rand -hex 32"),
+    (
+        "A8",
+        "MCP_BEARER_TOKEN (optional) must be 32 to 512 characters of A-Z a-z 0-9 . _ ~ -, "
+        "at least 7 of them different (10 from 64 characters), and not built from repeats, runs such as "
+        "abc or 123, or common "
+        "words: generate it, e.g. openssl rand -hex 32",
+    ),
 )
 BAD_ENV = {"PUBLIC_URL": "http://example.com/mcp", "OWNER_SECRET": "short", "MCP_BEARER_TOKEN": "bad token"}
 LOOPBACK_BIND = "default_bind 127.0.0.1"  # the one line the Caddy leg adds to the repo's Caddyfile
@@ -245,13 +251,12 @@ def loopback_caddyfile(source: str, dest: str):
     for line in lines:
         out.append(line)
         if line.strip() == "admin off" and not added:
-            added.append(line[:len(line) - len(line.lstrip())] + LOOPBACK_BIND + "\n")
+            added.append(line[: len(line) - len(line.lstrip())] + LOOPBACK_BIND + "\n")
             out.append(added[0])
     fd = os.open(dest, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         f.writelines(out)
-    changes = [d for d in difflib.unified_diff(lines, out, n=0)
-               if d[:1] in "+-" and not d.startswith(("+++ ", "--- "))]
+    changes = [d for d in difflib.unified_diff(lines, out, n=0) if d[:1] in "+-" and not d.startswith(("+++ ", "--- "))]
     if not added:
         return False, "no `admin off` line to put the bind after"
     if changes != ["+" + added[0]]:
@@ -262,8 +267,17 @@ def loopback_caddyfile(source: str, dest: str):
 def run_streamed(cmd, env, out_path, cwd, timeout: float = 1800.0) -> int:
     """Run a test script; echo its output (indented, scrubbed) and keep it raw in out_path."""
     with open(out_path, "w", encoding="utf-8") as out:
-        proc = subprocess.Popen(cmd, env=env, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
+        proc = subprocess.Popen(
+            cmd,
+            env=env,
+            cwd=cwd,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
 
         def pump():
             for line in proc.stdout:
@@ -285,8 +299,20 @@ def run_streamed(cmd, env, out_path, cwd, timeout: float = 1800.0) -> int:
 
 def live_signin_command(python: str, public: str, signin_report: str, protocol_report: str) -> list:
     """The live leg's test-signin.py command: no secret on it (OWNER_SECRET is in the environment)."""
-    return [python, SIGNIN, "--live", "--base", public, "--run-protocol", "--protocol-python", python,
-            "--protocol-args", "--report " + shlex.quote(protocol_report), "--report", signin_report]
+    return [
+        python,
+        SIGNIN,
+        "--live",
+        "--base",
+        public,
+        "--run-protocol",
+        "--protocol-python",
+        python,
+        "--protocol-args",
+        "--report " + shlex.quote(protocol_report),
+        "--report",
+        signin_report,
+    ]
 
 
 def read_json(path: str):
@@ -307,8 +333,10 @@ def s46_revoked(path: str):
         return False, "S46 is not in the report (did --live --run-protocol run it?)"
     row = rows[-1]
     revoked = "its sign-in revoked: yes" in str(row.get("detail", ""))
-    return (row.get("status") == "PASS" and revoked and report.get("mode") == "live",
-            f"report mode {report.get('mode')}; S46 {row.get('status')}; its sign-in revoked: {yn(revoked)}")
+    return (
+        row.get("status") == "PASS" and revoked and report.get("mode") == "live",
+        f"report mode {report.get('mode')}; S46 {row.get('status')}; its sign-in revoked: {yn(revoked)}",
+    )
 
 
 def protocol_version_passed(path: str):
@@ -320,7 +348,9 @@ def protocol_version_passed(path: str):
     if not rows:
         skipped = [s for s in report.get("skipped") or [] if s and s[0] == "server/version"]
         return False, "server/version " + ("skipped: " + str(skipped[0][1]) if skipped else "not in the report")
-    return rows[0].get("ok") is True, f"server/version {'PASS' if rows[0].get('ok') else 'FAIL'}: {rows[0].get('detail')}"
+    return rows[0].get(
+        "ok"
+    ) is True, f"server/version {'PASS' if rows[0].get('ok') else 'FAIL'}: {rows[0].get('detail')}"
 
 
 class E2E:
@@ -346,28 +376,35 @@ class E2E:
         return path
 
     def base_env(self, home: str) -> dict:
-        env = {"PATH": "/usr/bin:/bin", "HOME": home, "TMPDIR": self.folder("tmp"),
-               "PYTHONDONTWRITEBYTECODE": "1", "PYTHONUTF8": "1"}
+        env = {
+            "PATH": "/usr/bin:/bin",
+            "HOME": home,
+            "TMPDIR": self.folder("tmp"),
+            "PYTHONDONTWRITEBYTECODE": "1",
+            "PYTHONUTF8": "1",
+        }
         if os.environ.get("PYTHONPYCACHEPREFIX"):
             env["PYTHONPYCACHEPREFIX"] = os.environ["PYTHONPYCACHEPREFIX"]
         return env
 
     def server_env(self, leg: str, public_url: str) -> dict:
         env = self.base_env(self.folder(leg, "home"))
-        env.update({
-            "GARMIN_MCP_TRANSPORT": "streamable-http",
-            "GARMIN_MCP_HOST": "127.0.0.1",
-            "GARMIN_MCP_PORT": str(self.a.server_port),
-            "GARMIN_MCP_STATELESS_HTTP": "true",
-            "REPORT_TZ": "UTC",
-            "GARMIN_AUTH": "full",
-            "PUBLIC_URL": public_url,
-            "OWNER_SECRET": self.owner,
-            "MCP_BEARER_TOKEN": self.bearer,
-            "AUTH_DB": os.path.join(self.folder(leg), "auth.sqlite"),
-            "GARMINTOKENS": self.folder(leg, "garmin-tokens"),  # empty: login fails, no network
-            "GARMINTOKENS_BASE64": os.path.join(self.folder(leg), "garmin-tokens-base64-missing"),
-        })
+        env.update(
+            {
+                "GARMIN_MCP_TRANSPORT": "streamable-http",
+                "GARMIN_MCP_HOST": "127.0.0.1",
+                "GARMIN_MCP_PORT": str(self.a.server_port),
+                "GARMIN_MCP_STATELESS_HTTP": "true",
+                "REPORT_TZ": "UTC",
+                "GARMIN_AUTH": "full",
+                "PUBLIC_URL": public_url,
+                "OWNER_SECRET": self.owner,
+                "MCP_BEARER_TOKEN": self.bearer,
+                "AUTH_DB": os.path.join(self.folder(leg), "auth.sqlite"),
+                "GARMINTOKENS": self.folder(leg, "garmin-tokens"),  # empty: login fails, no network
+                "GARMINTOKENS_BASE64": os.path.join(self.folder(leg), "garmin-tokens-base64-missing"),
+            }
+        )
         return env
 
     def client_env(self, leg: str, owner: bool) -> dict:
@@ -383,42 +420,85 @@ class E2E:
     def check_config(self, tools: int) -> None:
         cwd = self.folder("check-config")
         good = self.server_env("check-config", f"http://127.0.0.1:{self.a.server_port}")
-        p = subprocess.run([self.a.python, self.launch, "--check-config"], env=good, cwd=cwd,
-                           stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=300)
+        p = subprocess.run(
+            [self.a.python, self.launch, "--check-config"],
+            env=good,
+            cwd=cwd,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=300,
+        )
         want = f"launch: config OK ({tools} read-only tools)"
         lines = p.stderr.splitlines()
-        step("check-config/good-env", p.returncode == 0 and lines == [want],
-             f"exit {p.returncode}; stderr is exactly '{want}': {yn(lines == [want])} ({len(lines)} stderr lines)")
+        step(
+            "check-config/good-env",
+            p.returncode == 0 and lines == [want],
+            f"exit {p.returncode}; stderr is exactly '{want}': {yn(lines == [want])} ({len(lines)} stderr lines)",
+        )
         db = good["AUTH_DB"]
         mode = stat.S_IMODE(os.stat(db).st_mode) if os.path.exists(db) else None
-        step("check-config/auth-db", mode == 0o600,
-             f"AUTH_DB created: {yn(mode is not None)}; mode {oct(mode) if mode is not None else '-'} (want 0o600)")
+        step(
+            "check-config/auth-db",
+            mode == 0o600,
+            f"AUTH_DB created: {yn(mode is not None)}; mode {oct(mode) if mode is not None else '-'} (want 0o600)",
+        )
         good_out = p.stdout + p.stderr
 
         bad = dict(good, **BAD_ENV, AUTH_DB=os.path.join(cwd, "bad-env.sqlite"))
-        p = subprocess.run([self.a.python, self.launch, "--check-config"], env=bad, cwd=cwd,
-                           stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=300)
+        p = subprocess.run(
+            [self.a.python, self.launch, "--check-config"],
+            env=bad,
+            cwd=cwd,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=300,
+        )
         lines = p.stderr.splitlines()
         by_text = {PREFIX + text: cid for cid, text in BAD_ENV_LINES}
         seen = [by_text.get(line, "?") for line in lines]
         exact = lines == [PREFIX + text for _, text in BAD_ENV_LINES]
-        step("check-config/bad-env", p.returncode == 1 and exact,
-             f"exit {p.returncode}; lines: {' '.join(seen) or 'none'} (want exactly A2 A3 A5 A8)")
-        step("check-config/bad-env-no-db", not os.path.exists(bad["AUTH_DB"]),
-             f"AUTH_DB left alone when the settings are wrong: {yn(not os.path.exists(bad['AUTH_DB']))}")
+        step(
+            "check-config/bad-env",
+            p.returncode == 1 and exact,
+            f"exit {p.returncode}; lines: {' '.join(seen) or 'none'} (want exactly A2 A3 A5 A8)",
+        )
+        step(
+            "check-config/bad-env-no-db",
+            not os.path.exists(bad["AUTH_DB"]),
+            f"AUTH_DB left alone when the settings are wrong: {yn(not os.path.exists(bad['AUTH_DB']))}",
+        )
         bad_out = p.stdout + p.stderr
-        leaked = [label for label, hit in (
-            ("good-env secret", any(f in good_out + bad_out for v in (self.owner, self.bearer) for f in secret_forms(v))),
-            ("bad-env value", "bad token" in bad_out or "short" in bad_out),
-        ) if hit]
-        step("check-config/no-secret-text", not leaked, "no secret text in the output" if not leaked
-             else "secret text in the output: " + ", ".join(leaked))
+        leaked = [
+            label
+            for label, hit in (
+                (
+                    "good-env secret",
+                    any(f in good_out + bad_out for v in (self.owner, self.bearer) for f in secret_forms(v)),
+                ),
+                ("bad-env value", "bad token" in bad_out or "short" in bad_out),
+            )
+            if hit
+        ]
+        step(
+            "check-config/no-secret-text",
+            not leaked,
+            "no secret text in the output" if not leaked else "secret text in the output: " + ", ".join(leaked),
+        )
 
     def caddy_listens_on_loopback(self, caddyfile: str, cenv: dict, cwd: str, edge: int):
         """`caddy adapt` (no listener) of the copy: every server listens on 127.0.0.1:<edge> only."""
         try:
-            p = subprocess.run([self.a.caddy, "adapt", "--config", caddyfile, "--adapter", "caddyfile"], env=cenv,
-                               cwd=cwd, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
+            p = subprocess.run(
+                [self.a.caddy, "adapt", "--config", caddyfile, "--adapter", "caddyfile"],
+                env=cenv,
+                cwd=cwd,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
             servers = json.loads(p.stdout)["apps"]["http"]["servers"]
         except (OSError, subprocess.TimeoutExpired, ValueError, KeyError, TypeError) as e:
             return False, f"caddy adapt of the copy failed: {type(e).__name__}"
@@ -476,8 +556,7 @@ class E2E:
         self.server_logs[name] = [server_out, server_err]
         procs = []
         try:
-            server = start([self.a.python, self.launch], self.server_env(name, public), server_out, server_err,
-                           leg_dir)
+            server = start([self.a.python, self.launch], self.server_env(name, public), server_out, server_err, leg_dir)
             procs.append((server, f"{name} server"))
             up, how = wait_up(port, server)
             step(f"{name}/server-up", up, f"launch.py on 127.0.0.1:{port} (pid {server.pid}): {how}")
@@ -488,10 +567,14 @@ class E2E:
                 caddy_out, caddy_err = (os.path.join(leg_dir, f"caddy.{s}.log") for s in ("stdout", "stderr"))
                 self.logs += [(f"{name}/caddy stdout", caddy_out), (f"{name}/caddy stderr", caddy_err)]
                 self.caddy_access.append(caddy_out)
-                cenv = {"PATH": "/usr/bin:/bin", "HOME": self.folder(name, "caddy-home"),
-                        "XDG_DATA_HOME": self.folder(name, "caddy-data"),
-                        "XDG_CONFIG_HOME": self.folder(name, "caddy-config"),
-                        "PORT": str(edge), "GARMIN_MCP_PORT": str(port)}
+                cenv = {
+                    "PATH": "/usr/bin:/bin",
+                    "HOME": self.folder(name, "caddy-home"),
+                    "XDG_DATA_HOME": self.folder(name, "caddy-data"),
+                    "XDG_CONFIG_HOME": self.folder(name, "caddy-config"),
+                    "PORT": str(edge),
+                    "GARMIN_MCP_PORT": str(port),
+                }
                 # The repo's Caddyfile listens on every interface; the copy adds
                 # only `default_bind 127.0.0.1`, so the test edge stays on loopback.
                 caddyfile = os.path.join(leg_dir, "Caddyfile")
@@ -503,8 +586,13 @@ class E2E:
                 step(f"{name}/caddy-loopback-only", ok, how)
                 if not ok:
                     return
-                caddy = start([self.a.caddy, "run", "--config", caddyfile, "--adapter", "caddyfile"], cenv,
-                              caddy_out, caddy_err, leg_dir)
+                caddy = start(
+                    [self.a.caddy, "run", "--config", caddyfile, "--adapter", "caddyfile"],
+                    cenv,
+                    caddy_out,
+                    caddy_err,
+                    leg_dir,
+                )
                 procs.append((caddy, f"{name} caddy"))
                 up, how = wait_up(edge, caddy)
                 step(f"{name}/caddy-up", up, f"caddy on 127.0.0.1:{edge} (pid {caddy.pid}): {how}")
@@ -514,19 +602,32 @@ class E2E:
 
             secrets_out = os.path.join(leg_dir, "secrets.json")
             self.secret_files.append(secrets_out)
-            cmd = [self.a.python, SIGNIN, "--base", public, "--run-protocol", "--secrets-out", secrets_out,
-                   "--protocol-python", self.a.python] + (["--via-caddy"] if via_caddy else [])
+            cmd = [
+                self.a.python,
+                SIGNIN,
+                "--base",
+                public,
+                "--run-protocol",
+                "--secrets-out",
+                secrets_out,
+                "--protocol-python",
+                self.a.python,
+            ] + (["--via-caddy"] if via_caddy else [])
             out = os.path.join(leg_dir, "test-signin.out")
             self.logs.append((f"{name}/test-signin output", out))
-            info(f"{name}/test-signin", f"test-signin.py --base {public}{' --via-caddy' if via_caddy else ''} --run-protocol")
+            info(
+                f"{name}/test-signin",
+                f"test-signin.py --base {public}{' --via-caddy' if via_caddy else ''} --run-protocol",
+            )
             rc = run_streamed(cmd, self.client_env(name, owner=True), out, leg_dir)
             step(f"{name}/test-signin", rc == 0, f"exit {rc}")
 
             out = os.path.join(leg_dir, "test-protocol.out")
             self.logs.append((f"{name}/test-protocol output", out))
             info(f"{name}/test-protocol", f"test-protocol.py --url {public}/mcp with the static bearer")
-            rc = run_streamed([self.a.python, PROTOCOL, "--url", public + "/mcp"], self.client_env(name, owner=False),
-                              out, leg_dir)
+            rc = run_streamed(
+                [self.a.python, PROTOCOL, "--url", public + "/mcp"], self.client_env(name, owner=False), out, leg_dir
+            )
             step(f"{name}/test-protocol-static-bearer", rc == 0, f"exit {rc}")
 
             if via_caddy:
@@ -538,9 +639,12 @@ class E2E:
                     status = post_status(edge, "/mcp", {n: self.bearer for n in names})
                 except (OSError, http.client.HTTPException) as e:
                     status = f"no answer ({type(e).__name__})"
-                step(f"{name}/token-in-other-headers", status == 401,
-                     f"POST /mcp with the static bearer in {', '.join(names)} only: HTTP {status} (want 401); "
-                     "the log grep covers Caddy's access log")
+                step(
+                    f"{name}/token-in-other-headers",
+                    status == 401,
+                    f"POST /mcp with the static bearer in {', '.join(names)} only: HTTP {status} (want 401); "
+                    "the log grep covers Caddy's access log",
+                )
         finally:
             for proc, label in reversed(procs):
                 stop(proc, label)
@@ -582,8 +686,11 @@ class E2E:
                     n += found
                 if n:
                     hits[kind] = n
-            step(f"log-grep/{label}", not hits,
-                 f"{raw.count(chr(10))} lines: " + ("no secret value" if not hits else f"SECRET VALUES FOUND {hits}"))
+            step(
+                f"log-grep/{label}",
+                not hits,
+                f"{raw.count(chr(10))} lines: " + ("no secret value" if not hits else f"SECRET VALUES FOUND {hits}"),
+            )
 
         for path in self.caddy_access:
             try:
@@ -593,8 +700,11 @@ class E2E:
                 raw = ""
             n_auth = raw.count("/authorize?REDACTED")
             n_loc = raw.count('"Location"')
-            step("control/caddy-access-log", n_auth >= 1 and n_loc == 0,
-                 f"/authorize?REDACTED lines: {n_auth} (want 1+); Location fields: {n_loc} (want 0)")
+            step(
+                "control/caddy-access-log",
+                n_auth >= 1 and n_loc == 0,
+                f"/authorize?REDACTED lines: {n_auth} (want 1+); Location fields: {n_loc} (want 0)",
+            )
         for leg, paths in self.server_logs.items():
             text = ""
             for path in paths:
@@ -609,9 +719,12 @@ class E2E:
             # One record, one line: Railway shows each
             # line as its own entry and scripts/live-check.py reads them one by one.
             whole = re.search(r"(?m)^INFO [\w.]+: sign-in: on, issuer \S+, static bearer (?:on|off)$", text)
-            step(f"control/{leg}-one-line-records", whole is not None,
-                 "startup line 'sign-in: on, issuer ..., static bearer ...' whole on one line: "
-                 + ("yes" if whole else "no (the log handler wraps records)"))
+            step(
+                f"control/{leg}-one-line-records",
+                whole is not None,
+                "startup line 'sign-in: on, issuer ..., static bearer ...' whole on one line: "
+                + ("yes" if whole else "no (the log handler wraps records)"),
+            )
             # V1-1: each rate limit names the caller's own bucket, never Caddy's
             # address or the edge hop S47 puts in X-Forwarded-For. The SDK's log
             # handler wraps a record over several lines and puts "file.py:NN" at
@@ -621,11 +734,14 @@ class E2E:
             unread = joined.count("rate limit:") - len(named)
             other = [ip for ip in named if not CALLER_ADDRESS.fullmatch(ip)]
             want_limits = 0 if live else 4
-            step(f"control/{leg}-rate-limit-callers", len(named) >= want_limits and not other and not unread,
-                 f"'rate limit:' lines: {len(named)} (want {want_limits}+"
-                 f"{'' if live else ', S36-S38 and S47'}), {unread} unreadable; naming a "
-                 f"caller's address: {len(named) - len(other)}; naming another address: {len(other)} "
-                 f"{sorted(set(other))}")
+            step(
+                f"control/{leg}-rate-limit-callers",
+                len(named) >= want_limits and not other and not unread,
+                f"'rate limit:' lines: {len(named)} (want {want_limits}+"
+                f"{'' if live else ', S36-S38 and S47'}), {unread} unreadable; naming a "
+                f"caller's address: {len(named) - len(other)}; naming another address: {len(other)} "
+                f"{sorted(set(other))}",
+            )
             # The wrapper logs one line per failed tool call. S45 calls
             # get_activities without a Garmin login; test-protocol.py sends an
             # impossible date (two runs, two eras); none may be an internal error.
@@ -633,15 +749,21 @@ class E2E:
             n_bad = joined.count(TOOL_ERROR_BAD_INPUT)
             n_internal = joined.count(TOOL_ERROR_INTERNAL)
             want_login = 0 if live else 1
-            step(f"control/{leg}-tool-error-log", n_login >= want_login and n_bad >= 2 and n_internal == 0,
-                 f"'{TOOL_ERROR_LOGIN}' lines: {n_login} (want {want_login}+"
-                 f"{'' if live else ', S45'}); '{TOOL_ERROR_BAD_INPUT}' lines: "
-                 f"{n_bad} (want 2+, test-protocol's bad date); '{TOOL_ERROR_INTERNAL}': {n_internal} (want 0)")
+            step(
+                f"control/{leg}-tool-error-log",
+                n_login >= want_login and n_bad >= 2 and n_internal == 0,
+                f"'{TOOL_ERROR_LOGIN}' lines: {n_login} (want {want_login}+"
+                f"{'' if live else ', S45'}); '{TOOL_ERROR_BAD_INPUT}' lines: "
+                f"{n_bad} (want 2+, test-protocol's bad date); '{TOOL_ERROR_INTERNAL}': {n_internal} (want 0)",
+            )
 
     def run(self) -> int:
         os.makedirs(self.run_dir, mode=0o700)
-        info("setup", f"run folder {self.run_dir}; python {self.a.python}; project {self.a.project}; "
-                      f"legs {','.join(self.a.legs)}; ports {self.a.server_port}/{self.a.edge_port}")
+        info(
+            "setup",
+            f"run folder {self.run_dir}; python {self.a.python}; project {self.a.project}; "
+            f"legs {','.join(self.a.legs)}; ports {self.a.server_port}/{self.a.edge_port}",
+        )
         tools = tool_count(self.a.project)
         if tools is None:
             step("setup/enabled-tools", False, "cannot read config/enabled-tools.txt under --project")
@@ -656,9 +778,12 @@ class E2E:
         finally:
             self.grep()
         failed = [n for n, ok in results if not ok]
-        print(f"\ne2e-local: {len(results) - len(failed)}/{len(results)} steps passed"
-              + (f"; FAILED: {', '.join(failed)}" if failed else "; logs clean") + f"\nrun folder: {self.run_dir}",
-              flush=True)
+        print(
+            f"\ne2e-local: {len(results) - len(failed)}/{len(results)} steps passed"
+            + (f"; FAILED: {', '.join(failed)}" if failed else "; logs clean")
+            + f"\nrun folder: {self.run_dir}",
+            flush=True,
+        )
         return 1 if failed else 0
 
 
@@ -666,18 +791,24 @@ LEGS = ("direct", "caddy", "live")
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0],
-                                formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = argparse.ArgumentParser(
+        description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     p.add_argument("--work", required=True, help="scratch folder; each run makes a new run-* folder inside")
     p.add_argument("--server-port", type=int, default=8340, help="the Python server's port (default 8340)")
     p.add_argument("--edge-port", type=int, default=8341, help="Caddy's port in the caddy leg (default 8341)")
     p.add_argument("--caddy", default=shutil.which("caddy") or "/opt/homebrew/bin/caddy", help="the caddy binary")
-    p.add_argument("--legs", default=",".join(LEGS),
-                   help="comma-separated: direct, caddy, live (default all three)")
-    p.add_argument("--python", default=sys.executable,
-                   help="python with mcp 2.3.0 and upstream, for the server and the test scripts (default: this one)")
-    p.add_argument("--project", default=REPO,
-                   help="the tree whose ext/launch.py, config/ and Caddyfile are used (default: this repo)")
+    p.add_argument("--legs", default=",".join(LEGS), help="comma-separated: direct, caddy, live (default all three)")
+    p.add_argument(
+        "--python",
+        default=sys.executable,
+        help="python with mcp 2.3.0 and upstream, for the server and the test scripts (default: this one)",
+    )
+    p.add_argument(
+        "--project",
+        default=REPO,
+        help="the tree whose ext/launch.py, config/ and Caddyfile are used (default: this repo)",
+    )
     return p
 
 

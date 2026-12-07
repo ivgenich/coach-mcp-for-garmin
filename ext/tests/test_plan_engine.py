@@ -24,80 +24,140 @@ D = dt.date
 
 # --- golden cases ------------------------------------------------------------------------------------------------
 
+
 def _snap(today, weeks_km, longest_km, lt=None, fixed=(), predictions=(), runs=4, vo2max=None, loads=None):
     """loads: None (no recorded training load), or sample_loads() keyword arguments (e.g. {"garmin_gap": 0.3})."""
     acts, garmin = pe.sample_loads(today, [k * 1000.0 for k in weeks_km], **loads) if loads is not None else ((), ())
-    return pe.Snapshot(today=today, week_m=tuple(pe.Meters(k * 1000.0) for k in weeks_km),
-                       week_runs=(runs,) * len(weeks_km), longest_run_8w_m=pe.Meters(longest_km * 1000.0),
-                       lt_speed_mps=pe.MetersPerSecond(lt) if lt else None, vo2max=vo2max,
-                       prediction_s=tuple(predictions), fixed=tuple(fixed), activity_load=acts, garmin_load=garmin)
+    return pe.Snapshot(
+        today=today,
+        week_m=tuple(pe.Meters(k * 1000.0) for k in weeks_km),
+        week_runs=(runs,) * len(weeks_km),
+        longest_run_8w_m=pe.Meters(longest_km * 1000.0),
+        lt_speed_mps=pe.MetersPerSecond(lt) if lt else None,
+        vo2max=vo2max,
+        prediction_s=tuple(predictions),
+        fixed=tuple(fixed),
+        activity_load=acts,
+        garmin_load=garmin,
+    )
 
 
 TODAY = D(2027, 11, 24)
 GOLDEN = {
     "G1": {
-        "note": ("A spring marathon (A) with a half-distance triathlon as a B race. Fictional sample numbers (about "
-                 "40 km a week, longest 19.6 km, LT 3.55 m/s, a weekly ride and swim; the load model tracks Garmin, so "
-                 "the planned ratio is held at 1.3): signed off by hand as the release check plan."),
-        "inputs": pe.PlanInputs(race_date=D(2028, 2, 25), goal_time_s=3 * 3600 + 52 * 60,
-                                b_races=(pe.BRace(D(2028, 1, 28), "tri_half"),)),
+        "note": (
+            "A spring marathon (A) with a half-distance triathlon as a B race. Fictional sample numbers (about "
+            "40 km a week, longest 19.6 km, LT 3.55 m/s, a weekly ride and swim; the load model tracks Garmin, so "
+            "the planned ratio is held at 1.3): signed off by hand as the release check plan."
+        ),
+        "inputs": pe.PlanInputs(
+            race_date=D(2028, 2, 25), goal_time_s=3 * 3600 + 52 * 60, b_races=(pe.BRace(D(2028, 1, 28), "tri_half"),)
+        ),
         "snapshot": pe.sample_snapshot(TODAY),
     },
     "G2": {
         "note": "A 15 km a week runner aiming at a half marathon in 16 weeks.",
-        "inputs": pe.PlanInputs(race_date=D(2028, 3, 19), race_distance="half", run_days=(1, 3, 6),
-                                rest_days=(0, 2, 4, 5), long_run_day=6, quality_per_week=1),
-        "snapshot": _snap(TODAY, (14, 16, 12, 15, 17, 14, 15, 16), 7.0, lt=3.2, runs=3,
-                          predictions=(("half", 2 * 3600 + 5 * 60),)),
+        "inputs": pe.PlanInputs(
+            race_date=D(2028, 3, 19),
+            race_distance="half",
+            run_days=(1, 3, 6),
+            rest_days=(0, 2, 4, 5),
+            long_run_day=6,
+            quality_per_week=1,
+        ),
+        "snapshot": _snap(
+            TODAY, (14, 16, 12, 15, 17, 14, 15, 16), 7.0, lt=3.2, runs=3, predictions=(("half", 2 * 3600 + 5 * 60),)
+        ),
     },
     "G3": {
         "note": "A half marathon in 5 weeks: a short build and taper.",
         "inputs": pe.PlanInputs(race_date=D(2027, 12, 30), race_distance="half", goal_time_s=3600 + 45 * 60),
-        "snapshot": _snap(TODAY, (30, 32, 28, 34, 31, 33, 30, 35), 16.0, lt=3.9,
-                          predictions=(("half", 3600 + 44 * 60),)),
+        "snapshot": _snap(
+            TODAY, (30, 32, 28, 34, 31, 33, 30, 35), 16.0, lt=3.9, predictions=(("half", 3600 + 44 * 60),)
+        ),
     },
     "G4": {
-        "note": ("No lactate-threshold speed: steps without pace targets, lt_speed listed as missing. The load "
-                 "model differs from Garmin's ratio by more than 0.15: the planned ratio is only reported."),
+        "note": (
+            "No lactate-threshold speed: steps without pace targets, lt_speed listed as missing. The load "
+            "model differs from Garmin's ratio by more than 0.15: the planned ratio is only reported."
+        ),
         "inputs": pe.PlanInputs(race_date=D(2028, 3, 17)),
         "snapshot": _snap(TODAY, (45, 48, 40, 50, 46, 52, 44, 50), 24.0, loads={"garmin_gap": 0.3}),
     },
     "G5": {
-        "note": ("A heavy fixed TrainingPeaks week (13-19 Dec 2027): a long ride, a hard run and a long run. The "
-                 "load model tracks Garmin: the planned ratio cuts the run km of that week and the next."),
+        "note": (
+            "A heavy fixed TrainingPeaks week (13-19 Dec 2027): a long ride, a hard run and a long run. The "
+            "load model tracks Garmin: the planned ratio cuts the run km of that week and the next."
+        ),
         "inputs": pe.PlanInputs(race_date=D(2028, 3, 10), goal_time_s=3 * 3600 + 45 * 60),
-        "snapshot": _snap(TODAY, (38, 42, 36, 44, 40, 41, 39, 43), 22.0, lt=3.7, loads={},
-                          fixed=(pe.FixedSession(D(2027, 12, 14), "bike", False, True, 240.0),
-                                 pe.FixedSession(D(2027, 12, 15), "run", True, False, 60.0),
-                                 pe.FixedSession(D(2027, 12, 16), "swim", False, False, 60.0),
-                                 pe.FixedSession(D(2027, 12, 18), "run", False, True, 120.0))),
+        "snapshot": _snap(
+            TODAY,
+            (38, 42, 36, 44, 40, 41, 39, 43),
+            22.0,
+            lt=3.7,
+            loads={},
+            fixed=(
+                pe.FixedSession(D(2027, 12, 14), "bike", False, True, 240.0),
+                pe.FixedSession(D(2027, 12, 15), "run", True, False, 60.0),
+                pe.FixedSession(D(2027, 12, 16), "swim", False, False, 60.0),
+                pe.FixedSession(D(2027, 12, 18), "run", False, True, 120.0),
+            ),
+        ),
     },
     # rules v4 (1.2.0): running at any distance. Fictional sample numbers.
     "G6": {
-        "note": ("A 5K in 8 weeks from about 30 km a week (longest 12 km, LT 3.65 m/s, a 22:00 5K prediction, goal "
-                 "21:30): intervals and threshold, long runs held by the 1:30 cap, a one-week taper (x0.80) and "
-                 "a race week (x0.60) with a short interval sharpener 4 days out."),
+        "note": (
+            "A 5K in 8 weeks from about 30 km a week (longest 12 km, LT 3.65 m/s, a 22:00 5K prediction, goal "
+            "21:30): intervals and threshold, long runs held by the 1:30 cap, a one-week taper (x0.80) and "
+            "a race week (x0.60) with a short interval sharpener 4 days out."
+        ),
         "inputs": pe.PlanInputs(race_date=D(2028, 1, 22), race_distance="5k", goal_time_s=21 * 60 + 30),
-        "snapshot": _snap(TODAY, (28, 30, 26, 31, 29, 32, 28, 30), 12.0, lt=3.65, loads={},
-                          predictions=(("5k", 22 * 60), ("10k", 45 * 60 + 40))),
+        "snapshot": _snap(
+            TODAY,
+            (28, 30, 26, 31, 29, 32, 28, 30),
+            12.0,
+            lt=3.65,
+            loads={},
+            predictions=(("5k", 22 * 60), ("10k", 45 * 60 + 40)),
+        ),
     },
     "G7": {
-        "note": ("A 10K in 15 weeks with a run B race (a half, 6 Feb 2028) in the build: threshold and intervals, "
-                 "long runs held by the 1:45 cap, the B race's mini-taper and recovery, a one-week taper and a "
-                 "short threshold sharpener in race week."),
-        "inputs": pe.PlanInputs(race_date=D(2028, 3, 12), race_distance="10k", goal_time_s=46 * 60,
-                                b_races=(pe.BRace(D(2028, 2, 6), "run"),)),
-        "snapshot": _snap(TODAY, (32, 35, 30, 36, 33, 37, 34, 36), 15.0, lt=3.57, loads={},
-                          predictions=(("10k", 47 * 60 + 10), ("5k", 22 * 60 + 40), ("half", 3600 + 44 * 60))),
+        "note": (
+            "A 10K in 15 weeks with a run B race (a half, 6 Feb 2028) in the build: threshold and intervals, "
+            "long runs held by the 1:45 cap, the B race's mini-taper and recovery, a one-week taper and a "
+            "short threshold sharpener in race week."
+        ),
+        "inputs": pe.PlanInputs(
+            race_date=D(2028, 3, 12),
+            race_distance="10k",
+            goal_time_s=46 * 60,
+            b_races=(pe.BRace(D(2028, 2, 6), "run"),),
+        ),
+        "snapshot": _snap(
+            TODAY,
+            (32, 35, 30, 36, 33, 37, 34, 36),
+            15.0,
+            lt=3.57,
+            loads={},
+            predictions=(("10k", 47 * 60 + 10), ("5k", 22 * 60 + 40), ("half", 3600 + 44 * 60)),
+        ),
     },
     "G8": {
-        "note": ("A custom 15 km race in 13 weeks: the 10K's rules (the nearest preset), the race pace from the "
-                 "nearest Garmin prediction (the half's, by Riegel); no recorded training load, so the planned "
-                 "ratio is only reported."),
-        "inputs": pe.PlanInputs(race_date=D(2028, 2, 27), race_distance="custom", distance_m=15000.0,
-                                goal_time_s=3600 + 14 * 60),
-        "snapshot": _snap(TODAY, (34, 38, 33, 40, 36, 39, 35, 40), 16.0, lt=3.45,
-                          predictions=(("10k", 48 * 60), ("half", 3600 + 47 * 60))),
+        "note": (
+            "A custom 15 km race in 13 weeks: the 10K's rules (the nearest preset), the race pace from the "
+            "nearest Garmin prediction (the half's, by Riegel); no recorded training load, so the planned "
+            "ratio is only reported."
+        ),
+        "inputs": pe.PlanInputs(
+            race_date=D(2028, 2, 27), race_distance="custom", distance_m=15000.0, goal_time_s=3600 + 14 * 60
+        ),
+        "snapshot": _snap(
+            TODAY,
+            (34, 38, 33, 40, 36, 39, 35, 40),
+            16.0,
+            lt=3.45,
+            predictions=(("10k", 48 * 60), ("half", 3600 + 47 * 60)),
+        ),
     },
 }
 
@@ -150,10 +210,13 @@ class GoldenPlans(unittest.TestCase):
                 for key in ("weeks", "inputs", "summary"):
                     self.assertEqual(stored[key], plan[key], key)
                 strip = ("rules_version", "content_hash")
-                self.assertEqual({k: v for k, v in stored.items() if k not in strip},
-                                 {k: v for k, v in plan.items() if k not in strip})
-                self.assertEqual(plan["content_hash"], pe.content_hash(pe.RULES_VERSION, stored["inputs"],
-                                                                       stored["weeks"]))
+                self.assertEqual(
+                    {k: v for k, v in stored.items() if k not in strip},
+                    {k: v for k, v in plan.items() if k not in strip},
+                )
+                self.assertEqual(
+                    plan["content_hash"], pe.content_hash(pe.RULES_VERSION, stored["inputs"], stored["weeks"])
+                )
 
     def test_every_golden_plan_passes_every_invariant(self):
         for name in GOLDEN:
@@ -213,8 +276,9 @@ def base_deload_new_kinds(plan):
     for w in pe.plan_answer(plan)["weeks"]:
         if w.get("phase") != "base":
             continue
-        kinds = {s["role"] for s in w["sessions"]
-                 if (s.get("sport") or "run") == "run" and s["role"] in pe.QUALITY_ROLES}
+        kinds = {
+            s["role"] for s in w["sessions"] if (s.get("sport") or "run") == "run" and s["role"] in pe.QUALITY_ROLES
+        }
         if w["kind"] == "deload" and kinds - ran:
             out.append((w["week"], sorted(kinds - ran)))
         elif w["kind"] == "normal":
@@ -246,6 +310,7 @@ class BaseDeloadQuality(unittest.TestCase):
 
 # --- rules -----------------------------------------------------------------------------------------------------
 
+
 class Rules(unittest.TestCase):
     def test_constants_agree_with_the_daily_classifier(self):
         r, t = pe.RULES, ds.THRESHOLDS
@@ -262,7 +327,7 @@ class Rules(unittest.TestCase):
     def test_week1_and_phases(self):
         self.assertEqual(pe.week1_start(D(2027, 11, 24)), D(2027, 11, 29))
         self.assertEqual(pe.week1_start(D(2027, 11, 28)), D(2027, 11, 29))
-        self.assertEqual(pe.week1_start(D(2027, 11, 29)), D(2027, 11, 29))   # a Monday starts week 1 itself
+        self.assertEqual(pe.week1_start(D(2027, 11, 29)), D(2027, 11, 29))  # a Monday starts week 1 itself
         self.assertEqual(pe.phase_counts(13), {"base": 4, "build": 5, "peak": 2, "taper": 2})
         self.assertEqual(pe.phase_counts(5)["peak"], 0)
         self.assertEqual(sum(pe.phase_counts(20).values()), 20)
@@ -270,8 +335,9 @@ class Rules(unittest.TestCase):
     def test_same_inputs_same_bytes(self):
         a, b = build("G1"), build("G1")
         self.assertEqual(json.dumps(pe.plan_answer(a), sort_keys=True), json.dumps(pe.plan_answer(b), sort_keys=True))
-        other = pe.build_plan(dataclasses.replace(GOLDEN["G1"]["inputs"], goal_time_s=3 * 3600 + 20 * 60),
-                              GOLDEN["G1"]["snapshot"])
+        other = pe.build_plan(
+            dataclasses.replace(GOLDEN["G1"]["inputs"], goal_time_s=3 * 3600 + 20 * 60), GOLDEN["G1"]["snapshot"]
+        )
         self.assertNotEqual(a["content_hash"], other["content_hash"])
 
     def test_answer_is_plain_json_with_the_rules_version(self):
@@ -291,9 +357,12 @@ class Rules(unittest.TestCase):
         self.assertIn("deload", [w["kind"] for w in weeks])
 
     def test_long_run_cap_uses_the_slow_edge_and_32_km(self):
-        snap = dataclasses.replace(pe.sample_snapshot(), lt_speed_mps=pe.MetersPerSecond(2.6),
-                                   week_m=tuple(pe.Meters(90000.0) for _ in range(8)),
-                                   longest_run_8w_m=pe.Meters(30000.0))
+        snap = dataclasses.replace(
+            pe.sample_snapshot(),
+            lt_speed_mps=pe.MetersPerSecond(2.6),
+            week_m=tuple(pe.Meters(90000.0) for _ in range(8)),
+            longest_run_8w_m=pe.Meters(30000.0),
+        )
         plan = pe.build_plan(pe.PlanInputs(race_date=D(2028, 3, 17)), snap, what_if_runs=False)
         # 3 h at 0.70 x 2.6 m/s = 19.7 km
         self.assertLessEqual(plan["summary"]["peak_long_km"], 19.7)
@@ -301,12 +370,21 @@ class Rules(unittest.TestCase):
 
     def test_check_inputs_refuses_with_fixed_texts(self):
         base = pe.PlanInputs(race_date=D(2028, 3, 17))
-        for change in ({"race_distance": "50k"}, {"race_distance": "custom"}, {"distance_m": 5000.0},
-                       {"race_distance": "custom", "distance_m": 50000.0}, {"sport": "bike"},
-                       {"run_days": (0,), "rest_days": (0,)}, {"quality_per_week": 3},
-                       {"max_long_km": 40}, {"long_share": 0.9}, {"goal_time_s": 60},
-                       {"b_races": (pe.BRace(D(2027, 12, 31), "ultra"),)}, {"overrides": (pe.Override("grow"),)},
-                       {"long_run_day": 9}):
+        for change in (
+            {"race_distance": "50k"},
+            {"race_distance": "custom"},
+            {"distance_m": 5000.0},
+            {"race_distance": "custom", "distance_m": 50000.0},
+            {"sport": "bike"},
+            {"run_days": (0,), "rest_days": (0,)},
+            {"quality_per_week": 3},
+            {"max_long_km": 40},
+            {"long_share": 0.9},
+            {"goal_time_s": 60},
+            {"b_races": (pe.BRace(D(2027, 12, 31), "ultra"),)},
+            {"overrides": (pe.Override("grow"),)},
+            {"long_run_day": 9},
+        ):
             with self.subTest(change=change):
                 with self.assertRaises(pe.PlanError):
                     pe.check_inputs(dataclasses.replace(base, **change))
@@ -322,8 +400,11 @@ class Rules(unittest.TestCase):
     def test_feasibility_verdicts(self):
         g1 = build("G1")["feasibility"]
         self.assertIn(g1["verdict"], ("feasible", "ambitious", "unrealistic"))
-        fast = pe.build_plan(dataclasses.replace(GOLDEN["G1"]["inputs"], goal_time_s=2 * 3600 + 40 * 60),
-                             GOLDEN["G1"]["snapshot"], what_if_runs=False)["feasibility"]
+        fast = pe.build_plan(
+            dataclasses.replace(GOLDEN["G1"]["inputs"], goal_time_s=2 * 3600 + 40 * 60),
+            GOLDEN["G1"]["snapshot"],
+            what_if_runs=False,
+        )["feasibility"]
         self.assertEqual(fast["verdict"], "unrealistic")
         self.assertIsNotNone(fast["corrected_goal_s"])
         self.assertEqual(fast["corrected_goal_s"] % 60, 0)
@@ -355,10 +436,19 @@ class Rules(unittest.TestCase):
 
 # --- rules v4: any race distance -------------------------------------------------------------------------------
 
+
 class AnyDistance(unittest.TestCase):
     def test_a_custom_distance_takes_the_nearest_presets_rules(self):
-        for km_value, preset in ((3.0, "5k"), (7.5, "5k"), (7.6, "10k"), (15.0, "10k"), (15.1, "half"),
-                                 (30.0, "half"), (30.1, "marathon"), (42.195, "marathon")):
+        for km_value, preset in (
+            (3.0, "5k"),
+            (7.5, "5k"),
+            (7.6, "10k"),
+            (15.0, "10k"),
+            (15.1, "half"),
+            (30.0, "half"),
+            (30.1, "marathon"),
+            (42.195, "marathon"),
+        ):
             with self.subTest(km=km_value):
                 inputs = pe.PlanInputs(race_date=D(2028, 3, 5), race_distance="custom", distance_m=km_value * 1000.0)
                 self.assertEqual(inputs.rules_distance, preset)
@@ -368,18 +458,24 @@ class AnyDistance(unittest.TestCase):
 
     def test_rules_for_puts_the_distances_own_numbers_first(self):
         five = pe.rules_for(pe.RULES, pe.PlanInputs(race_date=D(2028, 3, 5), race_distance="5k"))
-        self.assertEqual((five["taper_factor"], five["race_week_factor"], five["long_max_s"], five["max_long_km"]),
-                         (0.80, 0.60, 5400, 16.0))
-        self.assertIs(pe.rules_for(pe.RULES, pe.PlanInputs(race_date=D(2028, 3, 5))), pe.RULES)   # the marathon
+        self.assertEqual(
+            (five["taper_factor"], five["race_week_factor"], five["long_max_s"], five["max_long_km"]),
+            (0.80, 0.60, 5400, 16.0),
+        )
+        self.assertIs(pe.rules_for(pe.RULES, pe.PlanInputs(race_date=D(2028, 3, 5))), pe.RULES)  # the marathon
         self.assertEqual(pe.rules_for(five, pe.PlanInputs(race_date=D(2028, 3, 5), race_distance="5k")), five)
-        self.assertEqual(pe.RULES["taper_factor"], 0.70)   # the general rules are never changed
+        self.assertEqual(pe.RULES["taper_factor"], 0.70)  # the general rules are never changed
 
     def test_the_load_cap_cuts_a_short_races_long_run_to_its_own_floor(self):
         # review finding a: the long-run cut floor is the distance's smallest long run, at most the classifier's 15 km
         snap = _snap(TODAY, (30,) * 8, 12.0, lt=4.0)
-        for kw, floor in (({"race_distance": "5k"}, 8000.0), ({"race_distance": "10k"}, 12000.0),
-                          ({"race_distance": "custom", "distance_m": 15000.0}, 12000.0),
-                          ({"race_distance": "half"}, 15000.0), ({}, 15000.0)):
+        for kw, floor in (
+            ({"race_distance": "5k"}, 8000.0),
+            ({"race_distance": "10k"}, 12000.0),
+            ({"race_distance": "custom", "distance_m": 15000.0}, 12000.0),
+            ({"race_distance": "half"}, 15000.0),
+            ({}, 15000.0),
+        ):
             with self.subTest(kw=kw):
                 ctx = pe.context(pe.PlanInputs(race_date=D(2028, 3, 5), **kw), snap, pe.RULES)
                 self.assertEqual(pe.acwr_long_floor_m(ctx), floor)
@@ -388,6 +484,7 @@ class AnyDistance(unittest.TestCase):
         # review finding b: 5% of a 5K's, 10K's or custom race's goal (rounded to 5 s); 5 min for a marathon or half
         def delta(goal, **kw):
             return pe.what_if_goal_delta(pe.PlanInputs(race_date=D(2028, 3, 5), goal_time_s=goal, **kw))
+
         self.assertEqual(delta(1290, race_distance="5k"), (65, ("goal_minus_5pct", "goal_plus_5pct")))
         self.assertEqual(delta(2820, race_distance="10k"), (140, ("goal_minus_5pct", "goal_plus_5pct")))
         self.assertEqual(delta(4320, race_distance="custom", distance_m=15000.0)[0], 215)
@@ -399,8 +496,10 @@ class AnyDistance(unittest.TestCase):
         self.assertTrue(goals)
         for text in goals:
             h, m, s = (int(x) for x in text.split(":"))
-            self.assertEqual(abs(h * 3600 + m * 60 + s - GOLDEN["G6"]["inputs"].goal_time_s),
-                             pe.what_if_goal_delta(GOLDEN["G6"]["inputs"])[0])
+            self.assertEqual(
+                abs(h * 3600 + m * 60 + s - GOLDEN["G6"]["inputs"].goal_time_s),
+                pe.what_if_goal_delta(GOLDEN["G6"]["inputs"])[0],
+            )
 
     def test_a_slow_goal_keeps_a_short_races_pace(self):
         # review finding c: a 5K or 10K plans no MP session, so its race pace is never made faster than the goal
@@ -413,7 +512,7 @@ class AnyDistance(unittest.TestCase):
                 self.assertAlmostEqual(float(mp or 0), float(inputs.race_m) / goal)
                 self.assertNotIn("mp_clamped", [w["id"] for w in warnings])
                 self.assertFalse(pe.plans_mp(pe.RULES, inputs))
-        marathon = pe.PlanInputs(race_date=D(2028, 3, 5), goal_time_s=5 * 3600)   # its MP sessions still clamp
+        marathon = pe.PlanInputs(race_date=D(2028, 3, 5), goal_time_s=5 * 3600)  # its MP sessions still clamp
         warnings = []
         self.assertTrue(pe.plans_mp(pe.RULES, marathon))
         self.assertGreater(float(pe.marathon_pace(marathon, snap, pe.RULES, warnings) or 0), 42195.0 / (5 * 3600))
@@ -425,11 +524,11 @@ class AnyDistance(unittest.TestCase):
         # 15 km is nearer the half (21.1 km, ratio 0.71) than the 10K (ratio 1.5)
         self.assertEqual(pe.race_prediction(custom, snap), round(6420 * (15000 / 21097.5) ** 1.06))
         twelve = dataclasses.replace(custom, distance_m=12000.0)
-        self.assertEqual(pe.race_prediction(twelve, snap), round(2880 * 1.2 ** 1.06))
+        self.assertEqual(pe.race_prediction(twelve, snap), round(2880 * 1.2**1.06))
         self.assertIsNone(pe.race_prediction(custom, dataclasses.replace(snap, prediction_s=())))
         # a preset 5K or 10K without its own prediction: Riegel from the nearest one (here the 10K), like custom
         five = pe.PlanInputs(race_date=D(2028, 3, 5), race_distance="5k")
-        self.assertEqual(pe.race_prediction(five, snap), round(2880 * 0.5 ** 1.06))
+        self.assertEqual(pe.race_prediction(five, snap), round(2880 * 0.5**1.06))
         self.assertEqual(pe.race_prediction(dataclasses.replace(five, race_distance="10k"), snap), 2880)
         self.assertIsNone(pe.race_prediction(five, dataclasses.replace(snap, prediction_s=())))
         # a half or marathon reads only its own
@@ -439,6 +538,7 @@ class AnyDistance(unittest.TestCase):
     def test_goal_bounds_by_distance(self):
         def bounds(**kw):
             return pe.goal_bounds(pe.PlanInputs(race_date=D(2028, 3, 5), **kw))
+
         self.assertEqual(bounds(), (3600, 8 * 3600))
         self.assertEqual(bounds(race_distance="half"), (3600, 8 * 3600))
         self.assertEqual(bounds(race_distance="5k"), (600, 5400))
@@ -469,7 +569,7 @@ class AnyDistance(unittest.TestCase):
         self.assertEqual([s["role"] for s in sharpener], ["intervals"])
         self.assertGreaterEqual((D(2028, 1, 22) - D.fromisoformat(sharpener[0]["date"])).days, 2)
         self.assertIsNotNone(plan["race"]["race_pace"])
-        self.assertNotIn("marathon_pace", plan["race"])   # app test 8b: a marathon or half only
+        self.assertNotIn("marathon_pace", plan["race"])  # app test 8b: a marathon or half only
 
     def test_g8_is_a_custom_15k_with_the_10k_rules(self):
         plan = build("G8")
@@ -483,8 +583,9 @@ class AnyDistance(unittest.TestCase):
     def test_feasibility_reads_the_distances_numbers(self):
         snap = _snap(TODAY, (30,) * 8, 12.0, lt=3.65, predictions=(("5k", 22 * 60),))
         inputs = pe.PlanInputs(race_date=D(2028, 1, 22), race_distance="5k")
-        too_fast = pe.feasibility(dataclasses.replace(inputs, goal_time_s=int(5000 / (3.65 * 1.11))), snap,
-                                  8, 40.0, 13.0, 30.0)
+        too_fast = pe.feasibility(
+            dataclasses.replace(inputs, goal_time_s=int(5000 / (3.65 * 1.11))), snap, 8, 40.0, 13.0, 30.0
+        )
         check = next(c for c in too_fast["checks"] if c["id"] == "goal_vs_threshold")
         self.assertEqual((check["ok"], check["limit"]), (False, 1.10))
         short = pe.feasibility(inputs, snap, 3, None, None, None)
@@ -494,6 +595,7 @@ class AnyDistance(unittest.TestCase):
 
 # --- invariants ------------------------------------------------------------------------------------------------
 
+
 class Invariants(unittest.TestCase):
     def test_a_longer_long_run_is_caught(self):
         plan = build("G1")
@@ -501,8 +603,9 @@ class Invariants(unittest.TestCase):
         w = next(w for w in weeks if w.kind == "normal" and any(s.role == "long" for s in w.sessions))
         s = next(s for s in w.sessions if s.role == "long")
         ctx = plan["_check"]["ctx"]
-        w.sessions[w.sessions.index(s)] = pe.make_session(s.key, s.date, "long", pe.Meters(s.distance + 9000),
-                                                          ctx.paces, ctx.rules)
+        w.sessions[w.sessions.index(s)] = pe.make_session(
+            s.key, s.date, "long", pe.Meters(s.distance + 9000), ctx.paces, ctx.rules
+        )
         failed = {i["id"] for i in pe.check_invariants(plan) if not i["ok"]}
         self.assertTrue({"long_step", "long_cap"} & failed, failed)
 
@@ -522,16 +625,36 @@ class Invariants(unittest.TestCase):
 
     def test_every_invariant_is_reported(self):
         checked = build("G1")["invariants"]["checked"]
-        for name in ("growth_cap", "no_makeup", "deload_cadence", "deload_depth", "long_cap", "long_step",
-                     "peak_long_timing", "easy_share", "no_adjacent_hard", "bands_match_roles", "b_windows",
-                     "a_taper", "last_quality", "rest_days", "one_run_per_day", "peak_ceiling"):
+        for name in (
+            "growth_cap",
+            "no_makeup",
+            "deload_cadence",
+            "deload_depth",
+            "long_cap",
+            "long_step",
+            "peak_long_timing",
+            "easy_share",
+            "no_adjacent_hard",
+            "bands_match_roles",
+            "b_windows",
+            "a_taper",
+            "last_quality",
+            "rest_days",
+            "one_run_per_day",
+            "peak_ceiling",
+        ):
             self.assertIn(name, checked)
 
 
 def _flat(km0, run_days=(0, 1, 2, 3, 4, 5, 6), lt=4.5, longest_km=25.0):
-    snap = pe.Snapshot(today=TODAY, week_m=tuple(pe.Meters(km0 * 1000.0) for _ in range(8)), week_runs=(6,) * 8,
-                       longest_run_8w_m=pe.Meters(longest_km * 1000.0), lt_speed_mps=pe.MetersPerSecond(lt),
-                       prediction_s=(("marathon", 2 * 3600 + 50 * 60),))
+    snap = pe.Snapshot(
+        today=TODAY,
+        week_m=tuple(pe.Meters(km0 * 1000.0) for _ in range(8)),
+        week_runs=(6,) * 8,
+        longest_run_8w_m=pe.Meters(longest_km * 1000.0),
+        lt_speed_mps=pe.MetersPerSecond(lt),
+        prediction_s=(("marathon", 2 * 3600 + 50 * 60),),
+    )
     rest = tuple(d for d in range(7) if d not in run_days)
     return pe.PlanInputs(race_date=D(2028, 2, 25), run_days=tuple(run_days), rest_days=rest), snap
 
@@ -552,11 +675,18 @@ class Progression(unittest.TestCase):
         week = next(w for w in plan["weeks"] if w["start"] == "2027-12-06")
         easy = next(s for s in week["sessions"] if s["role"] == "easy")
         day = D.fromisoformat(easy["date"])
-        blocked = pe.plan_answer(pe.build_plan(dataclasses.replace(case["inputs"], blocked_dates=(day,)),
-                                               case["snapshot"], what_if_runs=False))
-        rested = pe.plan_answer(pe.build_plan(
-            dataclasses.replace(case["inputs"], overrides=(pe.Override("rest", date=day),)),
-            case["snapshot"], what_if_runs=False))
+        blocked = pe.plan_answer(
+            pe.build_plan(
+                dataclasses.replace(case["inputs"], blocked_dates=(day,)), case["snapshot"], what_if_runs=False
+            )
+        )
+        rested = pe.plan_answer(
+            pe.build_plan(
+                dataclasses.replace(case["inputs"], overrides=(pe.Override("rest", date=day),)),
+                case["snapshot"],
+                what_if_runs=False,
+            )
+        )
         wb = next(w for w in blocked["weeks"] if w["start"] == "2027-12-06")
         wr = next(w for w in rested["weeks"] if w["start"] == "2027-12-06")
         others = {(s["date"], s["role"], s["km"]) for s in week["sessions"] if s["date"] != easy["date"]}
@@ -596,13 +726,13 @@ class Progression(unittest.TestCase):
         plan = pe.build_plan(inputs, snap, what_if_runs=False)
         self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
         self.assertIn("peak_ceiling", plan["invariants"]["checked"])
-        ceiling = max(1.3 * 80, 80 + 25)   # 105 km
+        ceiling = max(1.3 * 80, 80 + 25)  # 105 km
         weeks = [w for w in plan["weeks"] if w["kind"] != "week0"]
         self.assertTrue(all(w["target_km"] <= ceiling + 0.05 for w in weeks))
         normal = [w["target_km"] for w in weeks if w["kind"] == "normal"]
         self.assertEqual(max(normal), ceiling)
         first = normal.index(ceiling)
-        self.assertTrue(all(t == ceiling for t in normal[first:]))   # held once reached
+        self.assertTrue(all(t == ceiling for t in normal[first:]))  # held once reached
         self.assertTrue(all(w["target_km"] < ceiling for w in weeks if w["kind"] == "deload"))
         warn = [w for w in plan["warnings"] if w["id"] == "peak_capped"]
         self.assertEqual(len(warn), 1)
@@ -628,13 +758,13 @@ class Progression(unittest.TestCase):
     def test_long_step_does_not_trust_the_engine_bookkeeping(self):
         plan = build("G1")
         ctx = plan["_check"]["ctx"]
-        weeks = [w for w in plan["_check"]["weeks"] if w.kind == "normal"
-                 and any(s.role == "long" for s in w.sessions)]
+        weeks = [w for w in plan["_check"]["weeks"] if w.kind == "normal" and any(s.role == "long" for s in w.sessions)]
         w = weeks[1]
         before = max(float(ctx.longest), max(s.distance for s in weeks[0].sessions if s.role == "long"))
         s = next(s for s in w.sessions if s.role == "long")
-        w.sessions[w.sessions.index(s)] = pe.make_session(s.key, s.date, "long", pe.Meters(before + 2500),
-                                                          ctx.paces, ctx.rules)
+        w.sessions[w.sessions.index(s)] = pe.make_session(
+            s.key, s.date, "long", pe.Meters(before + 2500), ctx.paces, ctx.rules
+        )
         w.long_ref = pe.Meters(99000.0)
         failed = {i["id"] for i in pe.check_invariants(plan) if not i["ok"]}
         self.assertIn("long_step", failed)
@@ -643,14 +773,18 @@ class Progression(unittest.TestCase):
     def test_a_week_grown_from_unplanned_km_is_caught(self):
         inputs, snap = _flat(60, run_days=(0, 1, 3, 5, 6))
         plan = pe.build_plan(inputs, snap, what_if_runs=False)
-        w = next(w for w in plan["_check"]["weeks"] if w.kind == "normal"
-                 and sum(s.distance for s in w.sessions if s.counts) < w.target - 1000)
+        w = next(
+            w
+            for w in plan["_check"]["weeks"]
+            if w.kind == "normal" and sum(s.distance for s in w.sessions if s.counts) < w.target - 1000
+        )
         w.base = w.target
         failed = {i["id"] for i in pe.check_invariants(plan) if not i["ok"]}
         self.assertIn("growth_cap", failed)
 
 
 # --- overrides -------------------------------------------------------------------------------------------------
+
 
 def _with(*overrides):
     inputs = dataclasses.replace(GOLDEN["G1"]["inputs"], overrides=tuple(overrides))
@@ -686,8 +820,9 @@ class Overrides(unittest.TestCase):
         start = D.fromisoformat(w["start"])
         lower = _with(pe.Override("cap_week_km", week_start=start, km=w["planned_km"] - 8))
         self.assertEqual(len(lower["overrides"]["applied"]), 1)
-        self.assertLessEqual(next(x for x in lower["weeks"] if x["start"] == w["start"])["planned_km"],
-                             w["planned_km"] - 8 + 0.05)
+        self.assertLessEqual(
+            next(x for x in lower["weeks"] if x["start"] == w["start"])["planned_km"], w["planned_km"] - 8 + 0.05
+        )
         higher = _with(pe.Override("cap_week_km", week_start=start, km=w["planned_km"] + 20))
         self.assertEqual(higher["overrides"]["refused"][0]["rule"], "raises_load")
 
@@ -696,8 +831,7 @@ class Overrides(unittest.TestCase):
         day = D.fromisoformat(_session(self.base, key)["date"])
         plan = _with(pe.Override("rest", date=day))
         self.assertNotIn(day.isoformat(), {s["date"] for w in plan["weeks"] for s in w["sessions"]})
-        self.assertLessEqual(_week_of(self.base, key)["planned_km"] - 0.05,
-                             _week_of(self.base, key)["planned_km"])
+        self.assertLessEqual(_week_of(self.base, key)["planned_km"] - 0.05, _week_of(self.base, key)["planned_km"])
 
     def test_refusals_name_their_rule(self):
         race_day = D(2028, 2, 25)
@@ -721,8 +855,9 @@ class Overrides(unittest.TestCase):
         w = _week_of(self.base, key)
         taken = {x["date"] for x in w["sessions"]}
         start = D.fromisoformat(w["start"])
-        free = [start + dt.timedelta(days=i) for i in range(7)
-                if (start + dt.timedelta(days=i)).isoformat() not in taken]
+        free = [
+            start + dt.timedelta(days=i) for i in range(7) if (start + dt.timedelta(days=i)).isoformat() not in taken
+        ]
         if not free:
             self.skipTest("no free day in that week")
         plan = _with(pe.Override("move", key=key, date=free[0]))
@@ -746,6 +881,7 @@ class Overrides(unittest.TestCase):
 
 
 # --- rules v2: planned all-sport ACWR (item 12) ---------------------------------------------------------------
+
 
 class Acwr(unittest.TestCase):
     def test_ratio_is_seven_days_over_twenty_eight_by_four(self):
@@ -779,8 +915,9 @@ class Acwr(unittest.TestCase):
         ids = [w["id"] for w in plan["warnings"]]
         self.assertIn("acwr_cut", ids)
         self.assertIn("acwr_floor", ids)
-        free = pe.build_plan(GOLDEN["G5"]["inputs"], dataclasses.replace(GOLDEN["G5"]["snapshot"], garmin_load=()),
-                             what_if_runs=False)
+        free = pe.build_plan(
+            GOLDEN["G5"]["inputs"], dataclasses.replace(GOLDEN["G5"]["snapshot"], garmin_load=()), what_if_runs=False
+        )
         self.assertFalse(free["acwr"]["enforced"])
         for held, loose in zip(plan["weeks"], free["weeks"]):
             self.assertEqual(held["target_km"], loose["target_km"])
@@ -797,8 +934,17 @@ class Acwr(unittest.TestCase):
         self.assertTrue(acwr["enforced"])
         self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
         # the B race's load: 330 minutes x the all-sport load per minute, on the race day
-        self.assertEqual(acwr["b_races"], [{"date": "2028-01-28", "kind": "tri_half", "minutes": 330,
-                                            "load": int(round(330 * acwr["load_per_min"]["all"]))}])
+        self.assertEqual(
+            acwr["b_races"],
+            [
+                {
+                    "date": "2028-01-28",
+                    "kind": "tri_half",
+                    "minutes": 330,
+                    "load": int(round(330 * acwr["load_per_min"]["all"])),
+                }
+            ],
+        )
         # the race day itself: the cap acts on it too (its mini-taper runs are cut to their floor)
         self.assertEqual(acwr["planned_max"], {"ratio": 1.31, "date": "2028-01-28"})
         self.assertEqual(acwr["cap_max"], {"ratio": 1.31, "date": "2028-01-28"})
@@ -811,7 +957,7 @@ class Acwr(unittest.TestCase):
         w9 = next(w for w in plan["weeks"] if w["week"] == 9)
         self.assertGreaterEqual(w9["planned_km"], round(0.6 * w9["target_km"], 1))
         loads = pe.day_loads(plan["_check"]["weeks"], plan["_check"]["ctx"])
-        for offset in range(2, 21):   # the rest of the recovery and the two weeks back to full volume
+        for offset in range(2, 21):  # the rest of the recovery and the two weeks back to full volume
             day = D(2028, 1, 28) + dt.timedelta(days=offset)
             self.assertLessEqual(pe.acwr_on(day, loads), 1.3 + 1e-9, day)
 
@@ -828,21 +974,24 @@ class Acwr(unittest.TestCase):
         self.assertIn("training_load", plan["missing"])
         self.assertIsNone(plan["acwr"]["planned_max"])
         snap = GOLDEN["G1"]["snapshot"]
-        one = pe.build_plan(GOLDEN["G1"]["inputs"], dataclasses.replace(snap, garmin_load=snap.garmin_load[:1]),
-                            what_if_runs=False)
+        one = pe.build_plan(
+            GOLDEN["G1"]["inputs"], dataclasses.replace(snap, garmin_load=snap.garmin_load[:1]), what_if_runs=False
+        )
         self.assertFalse(one["acwr"]["enforced"])
         self.assertIn("1 of the check days", one["acwr"]["reason"])
         none = pe.build_plan(GOLDEN["G1"]["inputs"], dataclasses.replace(snap, garmin_load=()), what_if_runs=False)
         self.assertIn("garmin_load", none["missing"])
         rides = tuple(a for a in snap.activity_load if a.sport != "run")
-        no_run = pe.build_plan(GOLDEN["G1"]["inputs"], dataclasses.replace(snap, activity_load=rides),
-                               what_if_runs=False)
+        no_run = pe.build_plan(
+            GOLDEN["G1"]["inputs"], dataclasses.replace(snap, activity_load=rides), what_if_runs=False
+        )
         self.assertIn("no recorded run", no_run["acwr"]["reason"])
 
     def test_a_high_ratio_only_warns_when_not_enforced(self):
         snap = GOLDEN["G5"]["snapshot"]
-        loose = dataclasses.replace(snap, garmin_load=tuple(dataclasses.replace(g, acute=g.acute * 2)
-                                                            for g in snap.garmin_load))
+        loose = dataclasses.replace(
+            snap, garmin_load=tuple(dataclasses.replace(g, acute=g.acute * 2) for g in snap.garmin_load)
+        )
         plan = pe.build_plan(GOLDEN["G5"]["inputs"], loose, what_if_runs=False)
         self.assertFalse(plan["acwr"]["enforced"])
         self.assertGreater(plan["acwr"]["days_over"], 0)
@@ -857,10 +1006,10 @@ class Acwr(unittest.TestCase):
         self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
         ctx = plan["_check"]["ctx"]
         ride = ctx.load.fixed[D(2027, 12, 14)]
-        self.assertAlmostEqual(ride, 90 * 1.1, places=3)   # the history's ride: 90 min at 1.1 a minute
+        self.assertAlmostEqual(ride, 90 * 1.1, places=3)  # the history's ride: 90 min at 1.1 a minute
 
     def test_runs_without_lt_speed_use_the_recorded_run_speed(self):
-        plan = build("G4")   # no LT speed: minutes from the recorded 3.0 m/s
+        plan = build("G4")  # no LT speed: minutes from the recorded 3.0 m/s
         ctx = plan["_check"]["ctx"]
         s = next(s for w in plan["_check"]["weeks"] for s in w.sessions if s.role == "easy")
         self.assertAlmostEqual(pe.session_load(s, ctx), s.distance / 3.0 / 60.0 * ctx.load.lpm["run"], places=6)
@@ -872,8 +1021,9 @@ class Acwr(unittest.TestCase):
         weeks, ctx = plan["_check"]["weeks"], plan["_check"]["ctx"]
         w7 = next(w for w in weeks if w.number == 7)
         easy = next(s for s in w7.sessions if s.role == "easy" and s.key == "20280115-run")
-        w7.sessions[w7.sessions.index(easy)] = pe.make_session(easy.key, easy.date, "easy", pe.Meters(14000.0),
-                                                                ctx.paces, ctx.rules)
+        w7.sessions[w7.sessions.index(easy)] = pe.make_session(
+            easy.key, easy.date, "easy", pe.Meters(14000.0), ctx.paces, ctx.rules
+        )
         failed = {i["id"]: i for i in pe.check_invariants(plan) if not i["ok"]}
         self.assertIn("acwr_cap", failed)
         self.assertRegex(failed["acwr_cap"]["detail"], r"2028-01-(09|1[0-8])")
@@ -881,16 +1031,30 @@ class Acwr(unittest.TestCase):
     def test_overrides_cut_again_and_a_refused_edit_leaves_no_trace(self):
         base = build("G5")
         w2 = next(w for w in base["weeks"] if w["week"] == 2)
-        plan = pe.build_plan(dataclasses.replace(GOLDEN["G5"]["inputs"], overrides=(
-            pe.Override("cap_week_km", week_start=D.fromisoformat(w2["start"]), km=w2["planned_km"] - 12),)),
-            GOLDEN["G5"]["snapshot"], what_if_runs=False)
+        plan = pe.build_plan(
+            dataclasses.replace(
+                GOLDEN["G5"]["inputs"],
+                overrides=(
+                    pe.Override("cap_week_km", week_start=D.fromisoformat(w2["start"]), km=w2["planned_km"] - 12),
+                ),
+            ),
+            GOLDEN["G5"]["snapshot"],
+            what_if_runs=False,
+        )
         self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
         self.assertEqual(len(plan["overrides"]["applied"]) + len(plan["overrides"]["refused"]), 1)
         for a, b in zip(base["weeks"], plan["weeks"]):
             self.assertLessEqual(b["planned_km"], a["planned_km"] + 0.05)
-        refused = pe.build_plan(dataclasses.replace(GOLDEN["G5"]["inputs"], overrides=(
-            pe.Override("cap_week_km", week_start=D.fromisoformat(w2["start"]), km=w2["planned_km"] + 5),)),
-            GOLDEN["G5"]["snapshot"], what_if_runs=False)
+        refused = pe.build_plan(
+            dataclasses.replace(
+                GOLDEN["G5"]["inputs"],
+                overrides=(
+                    pe.Override("cap_week_km", week_start=D.fromisoformat(w2["start"]), km=w2["planned_km"] + 5),
+                ),
+            ),
+            GOLDEN["G5"]["snapshot"],
+            what_if_runs=False,
+        )
         self.assertEqual(refused["overrides"]["refused"][0]["rule"], "raises_load")
         self.assertEqual(refused["acwr"]["cuts"], base["acwr"]["cuts"])
 
@@ -904,26 +1068,30 @@ class Acwr(unittest.TestCase):
     def test_enforced_when_two_of_three_checks_agree(self):
         snap = GOLDEN["G5"]["snapshot"]
         g = list(snap.garmin_load)
-        g[-1] = dataclasses.replace(g[-1], acute=g[-1].acute + 0.3 * g[-1].chronic)   # gaps 0.03, 0.03, 0.33
-        plan = pe.build_plan(GOLDEN["G5"]["inputs"], dataclasses.replace(snap, garmin_load=tuple(g)),
-                             what_if_runs=False)
+        g[-1] = dataclasses.replace(g[-1], acute=g[-1].acute + 0.3 * g[-1].chronic)  # gaps 0.03, 0.03, 0.33
+        plan = pe.build_plan(
+            GOLDEN["G5"]["inputs"], dataclasses.replace(snap, garmin_load=tuple(g)), what_if_runs=False
+        )
         self.assertEqual([c["gap"] for c in plan["acwr"]["checks"]], [0.03, 0.03, 0.33])
         self.assertTrue(plan["acwr"]["enforced"])
         g[0] = dataclasses.replace(g[0], acute=g[0].acute + 0.3 * g[0].chronic)
-        one = pe.build_plan(GOLDEN["G5"]["inputs"], dataclasses.replace(snap, garmin_load=tuple(g)),
-                            what_if_runs=False)
+        one = pe.build_plan(GOLDEN["G5"]["inputs"], dataclasses.replace(snap, garmin_load=tuple(g)), what_if_runs=False)
         self.assertFalse(one["acwr"]["enforced"])
         self.assertIn("1 of 3 check days", one["acwr"]["reason"])
 
     def test_a_fixed_session_today_counts_until_something_is_recorded_today(self):
         snap = GOLDEN["G5"]["snapshot"]
         ride = pe.FixedSession(snap.today, "bike", False, True, 120.0)
-        plan = pe.build_plan(GOLDEN["G5"]["inputs"], dataclasses.replace(snap, fixed=snap.fixed + (ride,)),
-                             what_if_runs=False)
+        plan = pe.build_plan(
+            GOLDEN["G5"]["inputs"], dataclasses.replace(snap, fixed=snap.fixed + (ride,)), what_if_runs=False
+        )
         self.assertAlmostEqual(plan["_check"]["ctx"].load.fixed[snap.today], 120 * 1.1, places=3)
         done = pe.ActivityLoad(snap.today, "bike", pe.Seconds(3600.0), 70.0)
-        plan = pe.build_plan(GOLDEN["G5"]["inputs"], dataclasses.replace(
-            snap, fixed=snap.fixed + (ride,), activity_load=snap.activity_load + (done,)), what_if_runs=False)
+        plan = pe.build_plan(
+            GOLDEN["G5"]["inputs"],
+            dataclasses.replace(snap, fixed=snap.fixed + (ride,), activity_load=snap.activity_load + (done,)),
+            what_if_runs=False,
+        )
         self.assertNotIn(snap.today, plan["_check"]["ctx"].load.fixed)
         self.assertEqual(plan["_check"]["ctx"].load.actual[snap.today], 70.0)
 
@@ -941,12 +1109,12 @@ class Acwr(unittest.TestCase):
         w3 = next(w for w in weeks if w.number == 3)
         self.assertTrue(w3.acwr_held)
         self.assertGreaterEqual(pe._planned(w3), pe._acwr_floor(w3, ctx) - pe.EPS_M)
-        for h in plan["acwr"]["held"]:   # a held day: no cut is left for it
+        for h in plan["acwr"]["held"]:  # a held day: no cut is left for it
             day = D.fromisoformat(h["date"])
             owner = next(o for d, _r, o in pe.acwr_cap_days(weeks, ctx) if d == day)
             self.assertEqual(pe._cut_options(weeks, ctx, day, owner), [])
         before = copy.deepcopy(w3.sessions)
-        self.assertFalse(pe.enforce_acwr(w3, ctx))   # nothing more to cut: held again
+        self.assertFalse(pe.enforce_acwr(w3, ctx))  # nothing more to cut: held again
         self.assertTrue(w3.acwr_held)
         self.assertEqual(w3.sessions, before)
 
@@ -963,7 +1131,7 @@ class Acwr(unittest.TestCase):
 # --- a real-data-shaped test (fictional numbers): a travel gap, a B race, easy overrides ------------------------
 
 OWNER_TODAY = D(2027, 11, 25)
-OWNER_WEEKS_KM = (36, 40, 35, 39, 37, 39, 38, 38.4)   # 4-week mean 38.1 km
+OWNER_WEEKS_KM = (36, 40, 35, 39, 37, 39, 38, 38.4)  # 4-week mean 38.1 km
 
 
 def owner_case(overrides=(), loads=None):
@@ -971,14 +1139,25 @@ def owner_case(overrides=(), loads=None):
     (long run Friday), a marathon on 2028-02-25 (A) with a half-distance triathlon on 2028-01-28, no goal, travel
     on 13-19 Dec 2027 and the load model tracking Garmin."""
     acts, garmin = pe.sample_loads(OWNER_TODAY, [k * 1000.0 for k in OWNER_WEEKS_KM], **(loads or {}))
-    snap = pe.Snapshot(today=OWNER_TODAY, week_m=tuple(pe.Meters(k * 1000.0) for k in OWNER_WEEKS_KM),
-                       week_runs=(4,) * 8, longest_run_8w_m=pe.Meters(22400.0),
-                       lt_speed_mps=pe.MetersPerSecond(1000.0 / 255.0), prediction_s=(("marathon", 13120),),
-                       activity_load=acts, garmin_load=garmin)
-    inputs = pe.PlanInputs(race_date=D(2028, 2, 25), b_races=(pe.BRace(D(2028, 1, 28), "tri_half"),),
-                           run_days=(0, 1, 2, 4), rest_days=(3, 5, 6), long_run_day=4,
-                           blocked_dates=tuple(D(2027, 12, 13) + dt.timedelta(days=i) for i in range(7)),
-                           overrides=tuple(overrides))
+    snap = pe.Snapshot(
+        today=OWNER_TODAY,
+        week_m=tuple(pe.Meters(k * 1000.0) for k in OWNER_WEEKS_KM),
+        week_runs=(4,) * 8,
+        longest_run_8w_m=pe.Meters(22400.0),
+        lt_speed_mps=pe.MetersPerSecond(1000.0 / 255.0),
+        prediction_s=(("marathon", 13120),),
+        activity_load=acts,
+        garmin_load=garmin,
+    )
+    inputs = pe.PlanInputs(
+        race_date=D(2028, 2, 25),
+        b_races=(pe.BRace(D(2028, 1, 28), "tri_half"),),
+        run_days=(0, 1, 2, 4),
+        rest_days=(3, 5, 6),
+        long_run_day=4,
+        blocked_dates=tuple(D(2027, 12, 13) + dt.timedelta(days=i) for i in range(7)),
+        overrides=tuple(overrides),
+    )
     return inputs, snap
 
 
@@ -1011,21 +1190,22 @@ class OwnerAcwr(unittest.TestCase):
         held = {h["date"] for h in plan["acwr"]["held"]}
         runs = {s.date for w in weeks for s in w.sessions if s.counts and s.date > OWNER_TODAY}
         day = OWNER_TODAY + dt.timedelta(days=1)
-        while day < self.inputs.race_date:   # every day with a planned run in its 7 days: <= 1.3 unless held
+        while day < self.inputs.race_date:  # every day with a planned run in its 7 days: <= 1.3 unless held
             if any(day - dt.timedelta(days=i) in runs for i in range(7)) and day.isoformat() not in held:
                 self.assertLessEqual(pe.acwr_on(day, loads), 1.3 + 1e-9, day)
             day += dt.timedelta(days=1)
         floor_days = {d for w in plan["warnings"] if w["id"] == "acwr_floor" for d in w["dates"]}
         self.assertTrue(held and held <= floor_days | {h["date"] for h in plan["acwr"]["held"][5:]}, held)
-        for h in plan["acwr"]["held"]:   # held: nothing of the owner week is left to cut for it
+        for h in plan["acwr"]["held"]:  # held: nothing of the owner week is left to cut for it
             day = D.fromisoformat(h["date"])
             owner = next(o for d, _r, o in pe.acwr_cap_days(weeks, ctx) if d == day)
             self.assertEqual(pe._cut_options(weeks, ctx, day, owner), [], day)
         # a run lengthened in a cut week is caught
         w6 = next(w for w in weeks if w.number == 6)
         easy = next(s for s in w6.sessions if s.role == "easy")
-        w6.sessions[w6.sessions.index(easy)] = pe.make_session(easy.key, easy.date, "easy", pe.Meters(12000.0),
-                                                               ctx.paces, ctx.rules)
+        w6.sessions[w6.sessions.index(easy)] = pe.make_session(
+            easy.key, easy.date, "easy", pe.Meters(12000.0), ctx.paces, ctx.rules
+        )
         failed = {i["id"]: i for i in pe.check_invariants(plan) if not i["ok"]}
         self.assertIn("acwr_cap", failed)
 
@@ -1042,10 +1222,11 @@ class OwnerAcwr(unittest.TestCase):
             self.assertIn("long", roles, n)
             self.assertTrue(any(r in pe.QUALITY_ROLES for r in roles), n)
         cut = next(c for c in self.plan["acwr"]["cuts"] if c["week"] == 6)
-        detail = next(w["detail"] for w in self.plan["warnings"] if w["id"] == "acwr_cut"
-                      and w["dates"] == ["2028-01-03"])
+        detail = next(
+            w["detail"] for w in self.plan["warnings"] if w["id"] == "acwr_cut" and w["dates"] == ["2028-01-03"]
+        )
         self.assertIn(f"from {cut['from_km']} to {cut['to_km']} km", detail)
-        self.assertIn("threshold", detail)   # quality is cut before an easy run goes
+        self.assertIn("threshold", detail)  # quality is cut before an easy run goes
         self.assertTrue(self.plan["invariants"]["ok"], self.plan["invariants"]["failed"])
 
     def test_easing_a_session_changes_nothing_else(self):
@@ -1085,7 +1266,7 @@ class OwnerAcwr(unittest.TestCase):
         for h in held:
             self.assertTrue(any(f"{h['date']} ({h['ratio']})" in d for d in floors), h)
         week6 = next(d for d in floors if "nothing of week 6 " in d)
-        first = week6.split(" | ")[0]   # its first held day: most of its load is week 5's runs
+        first = week6.split(" | ")[0]  # its first held day: most of its load is week 5's runs
         self.assertIn("already planned in an earlier week", first)
         self.assertIn("long run 2027-12-31", first)
         self.assertIn("is the B race on 2028-01-28", next(d for d in floors if "nothing of week 9 " in d))
@@ -1111,8 +1292,9 @@ class OwnerAcwr(unittest.TestCase):
         self.assertEqual(plan["overrides"]["refused"], [])
         cut = next(w["detail"] for w in plan["warnings"] if w["id"] == "acwr_cut" and w["dates"] == ["2028-01-03"])
         self.assertIn(f"easy run {day} 12.2 -> 4.0 km (now a rest day)", cut)
-        before = next(w["detail"] for w in self.plan["warnings"] if w["id"] == "acwr_cut"
-                      and w["dates"] == ["2028-01-03"])
+        before = next(
+            w["detail"] for w in self.plan["warnings"] if w["id"] == "acwr_cut" and w["dates"] == ["2028-01-03"]
+        )
         self.assertNotIn("(now", before)
 
     def test_a_refused_override_leaves_no_trace(self):
@@ -1131,8 +1313,12 @@ class AcwrMargin(unittest.TestCase):
         # 1.1.1, report only: each check carries model minus Garmin, and a deciding gap within 0.02 of the 0.15
         # tolerance warns that the switch is marginal; how enforcement switches on is unchanged
         g = GOLDEN["G1"]
-        for gap, enforced, marginal in ((0.10, True, False), (0.14, True, True), (0.16, False, True),
-                                        (0.30, False, False)):
+        for gap, enforced, marginal in (
+            (0.10, True, False),
+            (0.14, True, True),
+            (0.16, False, True),
+            (0.30, False, False),
+        ):
             with self.subTest(gap=gap):
                 acts, garmin = pe.sample_loads(TODAY, g["snapshot"].week_m, garmin_gap=gap)
                 snap = dataclasses.replace(g["snapshot"], activity_load=acts, garmin_load=garmin)
@@ -1147,9 +1333,12 @@ class AcwrMargin(unittest.TestCase):
 
 # --- rules v2: race pacing (item 13) --------------------------------------------------------------------------
 
+
 def _course(km_total=42.2, climbs=((10.0, 12.0, 60.0), (30.0, 31.0, 40.0))):
-    return pe.Course(pe.Meters(km_total * 1000.0),
-                     tuple(pe.Climb(pe.Meters(a * 1000.0), pe.Meters(b * 1000.0), pe.Meters(g)) for a, b, g in climbs))
+    return pe.Course(
+        pe.Meters(km_total * 1000.0),
+        tuple(pe.Climb(pe.Meters(a * 1000.0), pe.Meters(b * 1000.0), pe.Meters(g)) for a, b, g in climbs),
+    )
 
 
 def _pace_s(text):
@@ -1160,8 +1349,11 @@ def _pace_s(text):
 class RacePacing(unittest.TestCase):
     def plan(self, course, **inputs):
         case = GOLDEN["G1"]
-        return pe.build_plan(dataclasses.replace(case["inputs"], course_id=4242, **inputs),
-                             dataclasses.replace(case["snapshot"], course=course), what_if_runs=False)
+        return pe.build_plan(
+            dataclasses.replace(case["inputs"], course_id=4242, **inputs),
+            dataclasses.replace(case["snapshot"], course=course),
+            what_if_runs=False,
+        )
 
     def test_climbs_slower_flats_faster_and_the_goal_time_held(self):
         plan = self.plan(_course())
@@ -1181,8 +1373,8 @@ class RacePacing(unittest.TestCase):
             if s["kind"] == "climb":
                 self.assertGreater(_pace_s(s["pace"]), goal)
         finish = sum(s["time_s"] for s in rp["segments"])
-        target = (3 * 3600 + 52 * 60) * 42200 / 42195   # the goal pace over a 42.2 km course: 3:52:02
-        self.assertEqual(finish, round(target))   # the segments add up to the finish exactly
+        target = (3 * 3600 + 52 * 60) * 42200 / 42195  # the goal pace over a 42.2 km course: 3:52:02
+        self.assertEqual(finish, round(target))  # the segments add up to the finish exactly
         self.assertEqual(rp["finish"], "3:52:02")
         self.assertEqual(rp["segments"][-1]["at"], "3:52:02")
         self.assertNotIn("course_distance_mismatch", [w["id"] for w in plan["warnings"]])
@@ -1194,8 +1386,9 @@ class RacePacing(unittest.TestCase):
         self.assertEqual(plan["race_pacing"]["course_km"], 39.0)
 
     def test_overlapping_and_outside_climbs_are_clipped(self):
-        rp = self.plan(_course(climbs=((5.0, 8.0, 90.0), (7.0, 9.0, 40.0), (41.0, 45.0, 50.0),
-                                       (20.0, 20.0005, 5.0))))["race_pacing"]
+        rp = self.plan(_course(climbs=((5.0, 8.0, 90.0), (7.0, 9.0, 40.0), (41.0, 45.0, 50.0), (20.0, 20.0005, 5.0))))[
+            "race_pacing"
+        ]
         ends = [(s["from_km"], s["to_km"]) for s in rp["segments"]]
         self.assertEqual(ends[0], (0.0, 5.0))
         self.assertEqual(ends[-1][1], 42.2)
@@ -1206,13 +1399,17 @@ class RacePacing(unittest.TestCase):
         plan = self.plan(None)
         self.assertEqual(plan["race_pacing"]["missing"], ["course"])
         self.assertEqual(plan["race_pacing"]["segments"], [])
-        no_goal = pe.build_plan(dataclasses.replace(GOLDEN["G1"]["inputs"], goal_time_s=None, course_id=1),
-                                dataclasses.replace(GOLDEN["G1"]["snapshot"], course=_course(), prediction_s=()),
-                                what_if_runs=False)
+        no_goal = pe.build_plan(
+            dataclasses.replace(GOLDEN["G1"]["inputs"], goal_time_s=None, course_id=1),
+            dataclasses.replace(GOLDEN["G1"]["snapshot"], course=_course(), prediction_s=()),
+            what_if_runs=False,
+        )
         self.assertEqual(no_goal["race_pacing"]["missing"], ["goal_time"])
-        by_prediction = pe.build_plan(dataclasses.replace(GOLDEN["G1"]["inputs"], goal_time_s=None, course_id=1),
-                                      dataclasses.replace(GOLDEN["G1"]["snapshot"], course=_course()),
-                                      what_if_runs=False)
+        by_prediction = pe.build_plan(
+            dataclasses.replace(GOLDEN["G1"]["inputs"], goal_time_s=None, course_id=1),
+            dataclasses.replace(GOLDEN["G1"]["snapshot"], course=_course()),
+            what_if_runs=False,
+        )
         self.assertEqual(by_prediction["race_pacing"]["goal_time"], "3:57:00")
 
     def test_course_id_is_hashed(self):
@@ -1228,10 +1425,13 @@ SHAPE_WEEKS = (38.0, 41.0, 39.0, 42.0, 40.0, 41.0, 39.0, 42.0)
 A_RACE = D(2028, 2, 25)
 # rule 7's B-race limits switched off: the plan the engine made before them
 NO_B_LIMITS = copy.deepcopy(pe.RULES)
-NO_B_LIMITS["b_race"].update(long_before_of_peak=9.0, mini_taper_max_km=99.0,
-                             long_after_of_peak={k: 9.0 for k in pe.B_RACE_KINDS},
-                             long_after_min_days={k: 0 for k in pe.B_RACE_KINDS},
-                             long_after_of_last={"tri_half": 9.0})
+NO_B_LIMITS["b_race"].update(
+    long_before_of_peak=9.0,
+    mini_taper_max_km=99.0,
+    long_after_of_peak={k: 9.0 for k in pe.B_RACE_KINDS},
+    long_after_min_days={k: 0 for k in pe.B_RACE_KINDS},
+    long_after_of_last={"tri_half": 9.0},
+)
 
 
 def _shape_snap(loads=None):
@@ -1239,8 +1439,7 @@ def _shape_snap(loads=None):
 
 
 def _shape_inputs(*b_races, **kw):
-    base = dict(race_date=A_RACE, b_races=tuple(b_races), run_days=(0, 1, 2, 4), rest_days=(3, 5, 6),
-                long_run_day=4)
+    base = dict(race_date=A_RACE, b_races=tuple(b_races), run_days=(0, 1, 2, 4), rest_days=(3, 5, 6), long_run_day=4)
     base.update(kw)
     return pe.PlanInputs(**base)
 
@@ -1254,8 +1453,12 @@ def _ref(plan, day):
     """Rule 7's reference from the answer: the longest long run of a normal week 21+ days before the A race
     dated before `day`; before one, the longest of the 8 weeks' longest run and the long runs before `day`."""
     a_race = D.fromisoformat(plan["race"]["date"])
-    longs = [(D.fromisoformat(s["date"]), s["km"], w["kind"]) for w in plan["weeks"] for s in w["sessions"]
-             if s["role"] == "long" and D.fromisoformat(s["date"]) < day]
+    longs = [
+        (D.fromisoformat(s["date"]), s["km"], w["kind"])
+        for w in plan["weeks"]
+        for s in w["sessions"]
+        if s["role"] == "long" and D.fromisoformat(s["date"]) < day
+    ]
     peak = [k for d, k, kind in longs if kind == "normal" and (a_race - d).days >= 21]
     return max(peak) if peak else max([plan["start"]["longest_run_8w_km"]] + [k for _d, k, _kind in longs])
 
@@ -1271,17 +1474,38 @@ class BRaceWindow(unittest.TestCase):
         return plan
 
     def test_rules_are_in_rules(self):
-        self.assertEqual(pe.RULES["b_race"], {
-            "long_before_days": [5, 13], "long_before_of_peak": 0.70, "mini_taper_max_km": 8.0,
-            "long_after_of_peak": {"tri_full": 0.60, "tri_half": 0.70, "run": 0.70, "tri_sprint": 0.80,
-                                   "tri_olympic": 0.75, "bike": 0.75, "swim": 0.85},
-            "long_after_min_days": {"tri_full": 10, "tri_half": 0, "run": 0, "tri_sprint": 0, "tri_olympic": 0,
-                                    "bike": 0, "swim": 0},
-            "long_after_of_last": {"tri_half": 0.75}, "long_after_fallback_of_cap": [0.65, 0.75]})
+        self.assertEqual(
+            pe.RULES["b_race"],
+            {
+                "long_before_days": [5, 13],
+                "long_before_of_peak": 0.70,
+                "mini_taper_max_km": 8.0,
+                "long_after_of_peak": {
+                    "tri_full": 0.60,
+                    "tri_half": 0.70,
+                    "run": 0.70,
+                    "tri_sprint": 0.80,
+                    "tri_olympic": 0.75,
+                    "bike": 0.75,
+                    "swim": 0.85,
+                },
+                "long_after_min_days": {
+                    "tri_full": 10,
+                    "tri_half": 0,
+                    "run": 0,
+                    "tri_sprint": 0,
+                    "tri_olympic": 0,
+                    "bike": 0,
+                    "swim": 0,
+                },
+                "long_after_of_last": {"tri_half": 0.75},
+                "long_after_fallback_of_cap": [0.65, 0.75],
+            },
+        )
         self.assertEqual(pe.RULES_VERSION, 7)
 
     def test_long_run_before_a_b_race_is_held_and_not_made_up(self):
-        b_day, long_day = D(2028, 1, 28), "2028-01-21"   # a Friday B race: the long run 7 days before it
+        b_day, long_day = D(2028, 1, 28), "2028-01-21"  # a Friday B race: the long run 7 days before it
         # the kinds that race a run (a swim B race shapes no run, D5; a bike B race holds no long run before it)
         for kind in [k for k in pe.B_RACE_KINDS if pe.b_race_runs(k)]:
             with self.subTest(kind=kind):
@@ -1289,10 +1513,10 @@ class BRaceWindow(unittest.TestCase):
                 before, plan = self.build(inputs, rules=NO_B_LIMITS), self.build(inputs)
                 old, new = _runs(before)[long_day], _runs(plan)[long_day]
                 limit = 0.70 * _ref(plan, D.fromisoformat(long_day))
-                self.assertGreater(old["km"], limit)                      # the limit binds here
+                self.assertGreater(old["km"], limit)  # the limit binds here
                 self.assertEqual(new["role"], "long")
                 self.assertLessEqual(new["km"], limit + 0.05)
-                self.assertGreaterEqual(new["km"], limit - 0.15)          # held at it, 100 m steps
+                self.assertGreaterEqual(new["km"], limit - 0.15)  # held at it, 100 m steps
                 self.assertIn(long_day, _capped(plan))
                 # no make-up: the other runs of the week are no longer, so the week drops by the cut
                 wk_old = next(w for w in before["weeks"] if w["start"] <= long_day <= w["end"])
@@ -1313,29 +1537,33 @@ class BRaceWindow(unittest.TestCase):
         self.assertEqual(_runs(plan)[long_day], _runs(free)[long_day])
         self.assertEqual(_runs(plan)[long_day]["role"], "long")
         self.assertNotIn(long_day, _capped(plan))
-        self.assertNotIn("days before the bike B race",
-                         " ".join(w["detail"] for w in plan["warnings"] if w["id"] == "b_race_capped"))
-        self.assertNotIn(b_day.isoformat(), _runs(plan))                 # still no run on the race day
+        self.assertNotIn(
+            "days before the bike B race", " ".join(w["detail"] for w in plan["warnings"] if w["id"] == "b_race_capped")
+        )
+        self.assertNotIn(b_day.isoformat(), _runs(plan))  # still no run on the race day
         self.assertFalse(pe.b_race_runs("bike") or pe.b_race_runs("swim"))
         self.assertTrue(all(pe.b_race_runs(k) for k in ("run", "tri_sprint", "tri_olympic", "tri_half", "tri_full")))
 
     def test_a_long_run_14_days_before_is_not_held(self):
         plan = self.build(_shape_inputs(pe.BRace(D(2028, 1, 28), "tri_half")))
         self.assertNotIn("2028-01-14", _capped(plan))
-        self.assertEqual(_runs(plan)["2028-01-14"]["km"],
-                         _runs(self.build(_shape_inputs(pe.BRace(D(2028, 1, 28), "tri_half")),
-                                          rules=NO_B_LIMITS))["2028-01-14"]["km"])
+        self.assertEqual(
+            _runs(plan)["2028-01-14"]["km"],
+            _runs(self.build(_shape_inputs(pe.BRace(D(2028, 1, 28), "tri_half")), rules=NO_B_LIMITS))["2028-01-14"][
+                "km"
+            ],
+        )
 
     def test_race_week_runs_are_at_most_8_km(self):
-        for kind in ("tri_full", "tri_half", "run", "tri_olympic"):   # the kinds with a 4-day mini-taper
+        for kind in ("tri_full", "tri_half", "run", "tri_olympic"):  # the kinds with a 4-day mini-taper
             with self.subTest(kind=kind):
                 inputs = _shape_inputs(pe.BRace(D(2028, 1, 28), kind))
                 before, plan = _runs(self.build(inputs, rules=NO_B_LIMITS)), self.build(inputs)
-                mini = [f"2028-01-{d}" for d in (24, 25, 26)]   # Monday to Wednesday (Thursday is a rest day)
+                mini = [f"2028-01-{d}" for d in (24, 25, 26)]  # Monday to Wednesday (Thursday is a rest day)
                 self.assertTrue(any(before[d]["km"] > 8.0 for d in mini))
                 for d in mini:
                     s = _runs(plan)[d]
-                    self.assertEqual(s["role"], "strides")   # strides stay
+                    self.assertEqual(s["role"], "strides")  # strides stay
                     self.assertAlmostEqual(s["km"], min(before[d]["km"], 8.0), delta=0.05)
                 self.assertTrue(set(d for d in mini if before[d]["km"] > 8.0) <= set(_capped(plan)))
 
@@ -1343,7 +1571,7 @@ class BRaceWindow(unittest.TestCase):
         for kind, share in (("tri_half", 0.70), ("run", 0.70)):
             with self.subTest(kind=kind):
                 plan = self.build(_shape_inputs(pe.BRace(D(2028, 1, 28), kind)))
-                after = _runs(plan)["2028-02-04"]   # the first long run, 7 days after
+                after = _runs(plan)["2028-02-04"]  # the first long run, 7 days after
                 self.assertEqual(after["role"], "long")
                 self.assertLessEqual(after["km"], share * _ref(plan, D(2028, 2, 4)) + 0.05)
                 self.assertIn("2028-02-04", _capped(plan))
@@ -1361,25 +1589,30 @@ class BRaceWindow(unittest.TestCase):
         self.assertFalse(early["hard_or_long"])
         self.assertLessEqual(early["km"], 14.0)
         self.assertIn("2028-01-14", _capped(plan))
-        first = min((s for s in _runs(plan).values() if s["role"] == "long" and s["date"] > b_day.isoformat()),
-                    key=lambda s: s["date"])
+        first = min(
+            (s for s in _runs(plan).values() if s["role"] == "long" and s["date"] > b_day.isoformat()),
+            key=lambda s: s["date"],
+        )
         self.assertGreaterEqual((D.fromisoformat(first["date"]) - b_day).days, 10)
         self.assertLessEqual(first["km"], 0.60 * _ref(plan, D.fromisoformat(first["date"])) + 0.05)
 
     def test_b_race_in_week1_caps_week0_and_the_long_run_after_it(self):
-        plan = self.build(_shape_inputs(pe.BRace(D(2027, 11, 29), "run")))   # mini-taper from Thursday of week 0
+        plan = self.build(_shape_inputs(pe.BRace(D(2027, 11, 29), "run")))  # mini-taper from Thursday of week 0
         self.assertEqual(plan["b_races"][0]["mini_taper"], ["2027-11-25", "2027-11-28"])
         self.assertLessEqual(_runs(plan)["2027-11-26"]["km"], 8.0)
         self.assertIn("2027-11-26", _capped(plan))
-        first = _runs(plan)["2027-12-10"]   # the Friday 4 days after is a recovery day; the next is the first
+        first = _runs(plan)["2027-12-10"]  # the Friday 4 days after is a recovery day; the next is the first
         self.assertEqual(first["role"], "long")
-        self.assertLessEqual(first["km"], 0.70 * 22.4 + 0.05)   # before any peak: the 8 weeks' longest run
+        self.assertLessEqual(first["km"], 0.70 * 22.4 + 0.05)  # before any peak: the 8 weeks' longest run
 
     def test_the_check_catches_each_part(self):
         plan = self.build(_shape_inputs(pe.BRace(D(2028, 1, 28), "tri_half")))
         weeks, ctx = plan["_check"]["weeks"], plan["_check"]["ctx"]
-        for day, role, km in (("2028-01-21", "long", 25.0), ("2028-01-25", "strides", 9.0),
-                              ("2028-02-04", "long", 25.0)):
+        for day, role, km in (
+            ("2028-01-21", "long", 25.0),
+            ("2028-01-25", "strides", 9.0),
+            ("2028-02-04", "long", 25.0),
+        ):
             with self.subTest(day=day):
                 w = next(w for w in weeks if any(s.date.isoformat() == day for s in w.sessions))
                 i, s = next((i, s) for i, s in enumerate(w.sessions) if s.date.isoformat() == day)
@@ -1420,7 +1653,7 @@ class BRaceWindow(unittest.TestCase):
         inputs = _shape_inputs(pe.BRace(D(2028, 1, 30), "run"), long_run_day=6, **default_days)
         base = self.build(inputs)
         runs = _runs(base)
-        self.assertGreater(runs["2028-01-25"]["km"], 8.0)                 # Tuesday, before the mini-taper
+        self.assertGreater(runs["2028-01-25"]["km"], 8.0)  # Tuesday, before the mini-taper
         self.assertEqual(base["b_races"][0]["mini_taper"][0], "2028-01-26")
         o = pe.Override("swap", date=D(2028, 1, 25), date_b=D(2028, 1, 26))
         plan = self.build(dataclasses.replace(inputs, overrides=(o,)))
@@ -1448,8 +1681,9 @@ class BRaceWindow(unittest.TestCase):
             self.assertLessEqual(runs[day]["km"], 0.70 * peak + 0.05)
         for day in ("2028-01-24", "2028-01-25", "2028-01-26"):
             self.assertLessEqual(runs[day]["km"], 8.0)
-        self.assertEqual(sorted(set(_capped(plan))), ["2028-01-21", "2028-01-24", "2028-01-25", "2028-01-26",
-                                                      "2028-02-04"])
+        self.assertEqual(
+            sorted(set(_capped(plan))), ["2028-01-21", "2028-01-24", "2028-01-25", "2028-01-26", "2028-02-04"]
+        )
         self.assertTrue(plan["acwr"]["enforced"])
 
 
@@ -1479,10 +1713,16 @@ REAL_WEEKS = (36.0, 40.0, 35.0, 39.0, 37.0, 39.0, 38.0, 38.4)
 
 def real_snap():
     acts, garmin = pe.sample_loads(REAL_TODAY, [k * 1000.0 for k in REAL_WEEKS])
-    return pe.Snapshot(today=REAL_TODAY, week_m=tuple(pe.Meters(k * 1000.0) for k in REAL_WEEKS),
-                       week_runs=(4,) * 8, longest_run_8w_m=pe.Meters(22400.0),
-                       lt_speed_mps=pe.MetersPerSecond(1000 / 255.0), prediction_s=(("marathon", 13120),),
-                       activity_load=acts, garmin_load=garmin)
+    return pe.Snapshot(
+        today=REAL_TODAY,
+        week_m=tuple(pe.Meters(k * 1000.0) for k in REAL_WEEKS),
+        week_runs=(4,) * 8,
+        longest_run_8w_m=pe.Meters(22400.0),
+        lt_speed_mps=pe.MetersPerSecond(1000 / 255.0),
+        prediction_s=(("marathon", 13120),),
+        activity_load=acts,
+        garmin_load=garmin,
+    )
 
 
 def long_step_problems(plan, step_km=2.0):
@@ -1493,8 +1733,9 @@ def long_step_problems(plan, step_km=2.0):
     at most the reference itself; deload and B-race long runs in between change nothing."""
     a_race = D.fromisoformat(plan["race"]["date"])
     blocked = set(plan["inputs"]["blocked_dates"])
-    run_days = {pe.WEEKDAYS.index(d) for d in plan["inputs"]["run_days"]} - \
-        {pe.WEEKDAYS.index(d) for d in plan["inputs"]["rest_days"]}
+    run_days = {pe.WEEKDAYS.index(d) for d in plan["inputs"]["run_days"]} - {
+        pe.WEEKDAYS.index(d) for d in plan["inputs"]["rest_days"]
+    }
     ref = plan["start"]["longest_run_8w_km"] or 0.0
     gap = False
     out = []
@@ -1506,9 +1747,12 @@ def long_step_problems(plan, step_km=2.0):
     # to 0 km, is no reference for the next long run's step)
     day_of = {x["key"]: x["date"] for w in plan["weeks"] for x in w["sessions"]}
     edited_days = {o.get("date") or day_of.get(o.get("key")) for o in plan["overrides"]["applied"]}
-    edited = {w["start"] for w in plan["weeks"]
-              if w["start"] in {o.get("week_start") for o in plan["overrides"]["applied"]}
-              or any(w["start"] <= str(d) <= w["end"] for d in edited_days if d)}
+    edited = {
+        w["start"]
+        for w in plan["weeks"]
+        if w["start"] in {o.get("week_start") for o in plan["overrides"]["applied"]}
+        or any(w["start"] <= str(d) <= w["end"] for d in edited_days if d)
+    }
     unknown = False
     for w in plan["weeks"]:
         if w["kind"] == "week0":
@@ -1541,11 +1785,14 @@ def b_first_long_day(plan, b):
     """Rule 7 from the answer alone: the first long-run day (rule 6's weekday) after B race `b` (an entry of
     plan["b_races"]) past its recovery days, and long_after_min_days after it (10 after a full triathlon)."""
     bd = D.fromisoformat(b["date"])
-    first = max(bd + dt.timedelta(days=max(1, int(pe.RULES["b_race"]["long_after_min_days"][b["kind"]]))),
-                D.fromisoformat(b["recovery"][-1]) + dt.timedelta(days=1) if b.get("recovery") else bd)
-    want = pe.WEEKDAYS.index(plan["inputs"]["long_run_day"])   # rule 6: else the nearest run day, later on a tie
-    days = {pe.WEEKDAYS.index(d) for d in plan["inputs"]["run_days"]} - \
-        {pe.WEEKDAYS.index(d) for d in plan["inputs"]["rest_days"]}
+    first = max(
+        bd + dt.timedelta(days=max(1, int(pe.RULES["b_race"]["long_after_min_days"][b["kind"]]))),
+        D.fromisoformat(b["recovery"][-1]) + dt.timedelta(days=1) if b.get("recovery") else bd,
+    )
+    want = pe.WEEKDAYS.index(plan["inputs"]["long_run_day"])  # rule 6: else the nearest run day, later on a tie
+    days = {pe.WEEKDAYS.index(d) for d in plan["inputs"]["run_days"]} - {
+        pe.WEEKDAYS.index(d) for d in plan["inputs"]["rest_days"]
+    }
     weekday = want if want in days or not days else min(days, key=lambda d: (abs(d - want), -d))
     return first + dt.timedelta(days=(weekday - first.weekday()) % 7)
 
@@ -1574,8 +1821,11 @@ def easy_run_due(plan, start):
     cuts) for an easy run of the easy minimum. False: the week is exempt (or has no quality and no long run)."""
     ctx = plan["_check"]["ctx"]
     w = next(x for x in plan["_check"]["weeks"] if x.start.isoformat() == start)
-    fixed = sum(float(w.acwr_ops[s.key][1]) if s.key in w.acwr_ops else float(s.distance)
-                for s in w.sessions if s.role in pe.QUALITY_ROLES + ("long",))
+    fixed = sum(
+        float(w.acwr_ops[s.key][1]) if s.key in w.acwr_ops else float(s.distance)
+        for s in w.sessions
+        if s.role in pe.QUALITY_ROLES + ("long",)
+    )
     used = {s.date for s in w.sessions}
     free = any(ctx.runnable(d) and d not in used and ctx.window_factor(d) is None for d in w.days())
     room = float(w.target) - w.b_cut - fixed >= float(ctx.rules["easy_min_km"]) * 1000.0
@@ -1587,11 +1837,23 @@ def ci_owner_like_case():
     run on Monday, travel 10-14 Dec, a flat 30 km history with one 26.25 km week, the load model tracking."""
     week_m = tuple(pe.Meters(k) for k in (30000.0,) * 6 + (26250.0, 30000.0))
     acts, garmin = pe.sample_loads(TODAY, week_m, garmin_gap=0.0, run_lpm=2.0, bike_min=0, swim_min=45)
-    snap = pe.Snapshot(today=TODAY, week_m=week_m, week_runs=(4,) * 8, longest_run_8w_m=pe.Meters(25400.0),
-                       lt_speed_mps=pe.MetersPerSecond(4.0), prediction_s=(("marathon", 12600),),
-                       activity_load=acts, garmin_load=garmin)
-    inputs = pe.PlanInputs(race_date=D(2028, 2, 18), run_days=(0, 1, 2, 3, 4), rest_days=(5, 6), long_run_day=0,
-                           blocked_dates=tuple(D(2027, 12, 10) + dt.timedelta(days=i) for i in range(5)))
+    snap = pe.Snapshot(
+        today=TODAY,
+        week_m=week_m,
+        week_runs=(4,) * 8,
+        longest_run_8w_m=pe.Meters(25400.0),
+        lt_speed_mps=pe.MetersPerSecond(4.0),
+        prediction_s=(("marathon", 12600),),
+        activity_load=acts,
+        garmin_load=garmin,
+    )
+    inputs = pe.PlanInputs(
+        race_date=D(2028, 2, 18),
+        run_days=(0, 1, 2, 3, 4),
+        rest_days=(5, 6),
+        long_run_day=0,
+        blocked_dates=tuple(D(2027, 12, 10) + dt.timedelta(days=i) for i in range(5)),
+    )
     return inputs, snap
 
 
@@ -1602,19 +1864,34 @@ class BlockedLongDay(unittest.TestCase):
         # left (8.5 km each). Blocking that Tuesday took the long run's spot, so the week was an even split of
         # all its km and the other days rose to 8.6. Rule 11: the blocked day's share drops, the others stay.
         week_m = tuple(pe.Meters(k) for k in (8000.0,) * 6 + (22030.0, 90000.0))
-        snap = pe.Snapshot(today=D(2027, 11, 26), week_m=week_m, week_runs=(4,) * 8,
-                           longest_run_8w_m=pe.Meters(7200.0), prediction_s=(("marathon", 13200), ("half", 6300)))
-        inputs = pe.PlanInputs(race_date=D(2028, 1, 3), b_races=(pe.BRace(D(2027, 12, 20), "tri_full"),),
-                               run_days=(0, 1, 2, 3, 4), rest_days=(5, 6), long_run_day=0, quality_per_week=1,
-                               max_long_km=24.0)
+        snap = pe.Snapshot(
+            today=D(2027, 11, 26),
+            week_m=week_m,
+            week_runs=(4,) * 8,
+            longest_run_8w_m=pe.Meters(7200.0),
+            prediction_s=(("marathon", 13200), ("half", 6300)),
+        )
+        inputs = pe.PlanInputs(
+            race_date=D(2028, 1, 3),
+            b_races=(pe.BRace(D(2027, 12, 20), "tri_full"),),
+            run_days=(0, 1, 2, 3, 4),
+            rest_days=(5, 6),
+            long_run_day=0,
+            quality_per_week=1,
+            max_long_km=24.0,
+        )
+
         def week_of(p):
-            return {s["date"]: s["km"] for w in pe.plan_answer(p)["weeks"] if w["start"] == "2027-12-27"
-                    for s in w["sessions"]}
+            return {
+                s["date"]: s["km"]
+                for w in pe.plan_answer(p)["weeks"]
+                if w["start"] == "2027-12-27"
+                for s in w["sessions"]
+            }
 
         base = week_of(pe.build_plan(inputs, snap, what_if_runs=False))
         self.assertEqual(base, {"2027-12-28": 8.9, "2027-12-29": 8.5, "2027-12-30": 8.5, "2027-12-31": 8.5})
-        edited = pe.build_plan(dataclasses.replace(inputs, blocked_dates=(D(2027, 12, 28),)), snap,
-                               what_if_runs=False)
+        edited = pe.build_plan(dataclasses.replace(inputs, blocked_dates=(D(2027, 12, 28),)), snap, what_if_runs=False)
         self.assertTrue(edited["invariants"]["ok"], edited["invariants"]["failed"])
         self.assertEqual(week_of(edited), {"2027-12-29": 8.5, "2027-12-30": 8.5, "2027-12-31": 8.5})
 
@@ -1665,13 +1942,17 @@ class OwnerCase(unittest.TestCase):
 
     def test_first_long_run_after_tri_half_is_at_most_075_of_the_last_before(self):
         runs = _runs(self.plan)
-        before = max((s for s in runs.values() if s["role"] == "long" and s["date"] < B_RACE_DAY.isoformat()),
-                     key=lambda s: s["date"])
-        after = min((s for s in runs.values() if s["role"] == "long" and s["date"] > B_RACE_DAY.isoformat()),
-                    key=lambda s: s["date"])
+        before = max(
+            (s for s in runs.values() if s["role"] == "long" and s["date"] < B_RACE_DAY.isoformat()),
+            key=lambda s: s["date"],
+        )
+        after = min(
+            (s for s in runs.values() if s["role"] == "long" and s["date"] > B_RACE_DAY.isoformat()),
+            key=lambda s: s["date"],
+        )
         self.assertEqual(after["date"], "2028-02-04")
         self.assertLessEqual(after["km"], 0.75 * before["km"] + 0.05)
-        self.assertGreaterEqual(after["km"], 0.75 * before["km"] - 0.15)   # a ceiling it is held at (100 m)
+        self.assertGreaterEqual(after["km"], 0.75 * before["km"] - 0.15)  # a ceiling it is held at (100 m)
         self.assertIn("2028-02-04", _capped(self.plan))
 
     def test_notes_after_tri_half(self):
@@ -1679,8 +1960,11 @@ class OwnerCase(unittest.TestCase):
         after = runs["2028-02-04"]
         cap = after["km"]
         lo, hi = int(0.65 * cap + 0.5), int(0.75 * cap + 0.5)
-        self.assertEqual(after["note"], f"Run up to {cap} km only if your legs feel normal and your HRV is back "
-                                        f"in its usual range; otherwise run {lo}-{hi} km easy.")
+        self.assertEqual(
+            after["note"],
+            f"Run up to {cap} km only if your legs feel normal and your HRV is back "
+            f"in its usual range; otherwise run {lo}-{hi} km easy.",
+        )
         first = min((s for s in runs.values() if s["date"] > B_RACE_DAY.isoformat()), key=lambda s: s["date"])
         self.assertEqual(first["role"], "easy")
         self.assertEqual(first["note"], "Skip it if you're still sore.")
@@ -1716,13 +2000,25 @@ class OwnerCase(unittest.TestCase):
         # With the ratio cap enforced on these loads, the return week's long run is planned at 22.4 km (the
         # one before the gap, no step); the cap cuts the week's other runs but never takes a normal week's long
         # run below the last normal week's (1.1.1): 22.4, then 24.4 cut back to 22.4, then 24.4.
-        self.assertEqual(longs, [("normal", 22.4), ("normal", 22.4), ("normal", None), ("deload", 17.4),
-                                 ("normal", 22.4), ("normal", 22.4), ("normal", 24.4)])
-        built = {w.number: {op[3].isoformat(): (op[0], op[1], op[2]) for op in w.acwr_ops.values()}
-                 for w in plan["_check"]["weeks"]}
+        self.assertEqual(
+            longs,
+            [
+                ("normal", 22.4),
+                ("normal", 22.4),
+                ("normal", None),
+                ("deload", 17.4),
+                ("normal", 22.4),
+                ("normal", 22.4),
+                ("normal", 24.4),
+            ],
+        )
+        built = {
+            w.number: {op[3].isoformat(): (op[0], op[1], op[2]) for op in w.acwr_ops.values()}
+            for w in plan["_check"]["weeks"]
+        }
         self.assertTrue(built[5])
-        self.assertNotIn("2027-12-31", built[5])   # the return week's long run is not cut
-        self.assertEqual(built[6]["2028-01-07"], ("long", 24400.0, 22400.0))   # 22.4 + 2 km, cut back to 22.4
+        self.assertNotIn("2027-12-31", built[5])  # the return week's long run is not cut
+        self.assertEqual(built[6]["2028-01-07"], ("long", 24400.0, 22400.0))  # 22.4 + 2 km, cut back to 22.4
         self.assertEqual([x["id"] for x in plan["warnings"] if "2027-12-13" in x["dates"]], ["no_runs_blocked"])
         runs = _runs(plan)
         self.assertEqual(runs["2028-01-31"]["note"], "Skip it if you're still sore.")
@@ -1733,11 +2029,12 @@ class OwnerCase(unittest.TestCase):
         weeks, ctx = self.plan["_check"]["weeks"], self.plan["_check"]["ctx"]
         w = next(w for w in weeks if w.start == D(2027, 12, 27))
         i, s = next((i, s) for i, s in enumerate(w.sessions) if s.role == "long")
-        w.sessions[i] = pe.make_session(s.key, s.date, "long", pe.Meters(24100.0), ctx.paces, ctx.rules)   # 23.6 + 0.5
+        w.sessions[i] = pe.make_session(s.key, s.date, "long", pe.Meters(24100.0), ctx.paces, ctx.rules)  # 23.6 + 0.5
         failed = {x["id"]: x["detail"] for x in pe.check_invariants(self.plan) if not x["ok"]}
         self.assertIn("long_step", failed)
-        self.assertIn("week 5: long 24.1 km > 23.6 km (the first normal week after a gap: no step)",
-                      failed["long_step"])
+        self.assertIn(
+            "week 5: long 24.1 km > 23.6 km (the first normal week after a gap: no step)", failed["long_step"]
+        )
         answer = dict(pe.plan_answer(self.plan), weeks=[pe.week_json(x, ctx.paces) for x in weeks])
         self.assertEqual(long_step_problems(answer), ["2027-12-27: long 24.1 km > 23.6 km (after a gap)"])
 
@@ -1761,7 +2058,7 @@ class OwnerCase(unittest.TestCase):
         self.assertIn("blocked", week[0]["detail"])
 
     def test_a_partly_blocked_week_keeps_its_fallback_warnings(self):
-        plan = owner_plan(blocked_dates=(D(2027, 12, 17),))   # only the Friday: the long run moves or drops
+        plan = owner_plan(blocked_dates=(D(2027, 12, 17),))  # only the Friday: the long run moves or drops
         ids = {x["id"] for x in plan["warnings"] if "2027-12-13" in x["dates"]}
         self.assertNotIn("no_runs_blocked", ids)
 
@@ -1773,17 +2070,20 @@ class OwnerCase(unittest.TestCase):
         self.assertEqual(base["role"], "long")
         plan = owner_plan(pe.Override("cap_long", date=day, km=base["km"] - 4.0))
         self.assertEqual(plan["overrides"]["refused"], [])
-        self.assertEqual(plan["overrides"]["applied"], [{"kind": "cap_long", "date": "2028-01-14",
-                                                         "km": base["km"] - 4.0}])
+        self.assertEqual(
+            plan["overrides"]["applied"], [{"kind": "cap_long", "date": "2028-01-14", "km": base["km"] - 4.0}]
+        )
         self.assertAlmostEqual(_runs(plan)[day.isoformat()]["km"], base["km"] - 4.0, places=1)
         wk_old = next(w for w in self.plan["weeks"] if w["start"] == "2028-01-10")
         wk_new = next(w for w in plan["weeks"] if w["start"] == "2028-01-10")
         others = [(s["date"], s["role"], s["km"]) for s in wk_new["sessions"] if s["date"] != day.isoformat()]
-        self.assertEqual(others, [(s["date"], s["role"], s["km"]) for s in wk_old["sessions"]
-                                  if s["date"] != day.isoformat()])
+        self.assertEqual(
+            others, [(s["date"], s["role"], s["km"]) for s in wk_old["sessions"] if s["date"] != day.isoformat()]
+        )
         self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
-        self.assertEqual(plan["inputs"]["overrides"], [{"kind": "cap_long", "date": "2028-01-14",
-                                                        "km": base["km"] - 4.0}])
+        self.assertEqual(
+            plan["inputs"]["overrides"], [{"kind": "cap_long", "date": "2028-01-14", "km": base["km"] - 4.0}]
+        )
         self.assertNotEqual(plan["content_hash"], self.plan["content_hash"])
         # by key as well
         by_key = owner_plan(pe.Override("cap_long", key=base["key"], km=base["km"] - 4.0))

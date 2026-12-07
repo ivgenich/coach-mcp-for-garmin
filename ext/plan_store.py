@@ -30,8 +30,14 @@ An active plan becomes `finished` once its A race's date (race_date) has passed:
 history_jobs.sweep and by move_plan(..., today=) before a plan_commit activates another plan, so a finished
 plan never blocks the next one.
 
+Effort and pain by date (1.2.5, migration 005): log_feedback's date form stores rpe, pain, pain_location and
+sharp for a session that is not one of the plan's own (a coach's workout on the Garmin calendar, another calendar
+workout, an unplanned session) in day_feedback, one record per account and local date, with the same checks and
+merge rules as a plan session's feedback (merge_feedback). It needs no plan; clear_day_feedback removes one day.
+
 Retention (history_jobs.sweep): drafts untouched for 30 days, cancelled or finished plans 392 days after
-they ended (with their versions, workouts, feedback and changes), tokens 7 days after they expired.
+they ended (with their versions, workouts, feedback and changes), tokens 7 days after they expired, feedback by
+date 392 days after its day. HISTORY_FORGET drops the schema with all of them.
 """
 
 from __future__ import annotations
@@ -57,21 +63,35 @@ FP_RE = re.compile(r"^[0-9a-f]{64}$")
 HASH_RE = re.compile(r"^[0-9a-f]{64}$")
 STATUSES = ("draft", "active", "cancelled", "finished")
 OPEN_STATUSES = ("draft", "active")
-WORKOUT_STATES = ("pending", "uploading", "uploaded", "scheduling", "scheduled", "conflict", "unscheduling",
-                  "unscheduled", "deleting", "deleted", "unknown", "failed", "local")
+WORKOUT_STATES = (
+    "pending",
+    "uploading",
+    "uploaded",
+    "scheduling",
+    "scheduled",
+    "conflict",
+    "unscheduling",
+    "unscheduled",
+    "deleting",
+    "deleted",
+    "unknown",
+    "failed",
+    "local",
+)
 # Our workouts that may still be on the Garmin calendar.
 LIVE_STATES = ("uploading", "uploaded", "scheduling", "scheduled", "unscheduling", "unknown")
 # The rows `launch.py --plan-cleanup` deletes (with a Garmin id, unlinked, from a day on): HISTORY_FORGET is
 # refused while live_workouts(on_or_after=today) counts any, since the forget drops the rows that find them.
 CLEANUP_STATES = ("uploaded", "scheduled", "unscheduling", "unscheduled", "deleting", "unknown")
-META_SALT = "fp_salt"              # history_store.META_SALT: the same salt, so the fingerprints agree
-META_ACCOUNT = "account_fp"        # history_store.META_ACCOUNT: the account the history index belongs to
+META_SALT = "fp_salt"  # history_store.META_SALT: the same salt, so the fingerprints agree
+META_ACCOUNT = "account_fp"  # history_store.META_ACCOUNT: the account the history index belongs to
 META_MISMATCH = "account_mismatch"  # history_store.META_MISMATCH: "yes" while Garmin is another account
 META_INSTALL_TAG = "plan_install_tag"
 MAX_JSON_BYTES = 1_000_000
 DRAFT_DAYS = 30
 ENDED_DAYS = 392
 TOKEN_DAYS = 7
+DAY_FEEDBACK_DAYS = ENDED_DAYS  # feedback by date (D7, 1.2.5): kept as long as an ended plan's
 
 
 class StoreError(RuntimeError):
@@ -118,9 +138,18 @@ class PlanStore(Protocol):
     def ready(self) -> bool: ...
     def account_fp(self, profile_id: Any) -> str: ...
     def install_tag(self) -> str: ...
-    def save_preview(self, account_fp: str, plan_id: Optional[str], race_date: dt.date, rules_version: int,
-                     inputs: Dict[str, Any], body: Dict[str, Any], content_hash: str,
-                     adopt: bool = True, reopen_since: Optional[dt.date] = None) -> Tuple[str, int, bool]: ...
+    def save_preview(
+        self,
+        account_fp: str,
+        plan_id: Optional[str],
+        race_date: dt.date,
+        rules_version: int,
+        inputs: Dict[str, Any],
+        body: Dict[str, Any],
+        content_hash: str,
+        adopt: bool = True,
+        reopen_since: Optional[dt.date] = None,
+    ) -> Tuple[str, int, bool]: ...
     def adopt_version(self, plan_id: str, version: int) -> bool: ...
     def history_account(self) -> Optional[str]: ...
     def get_plan(self, account_fp: str, plan_id: Optional[str] = None) -> Optional[Dict[str, Any]]: ...
@@ -131,21 +160,41 @@ class PlanStore(Protocol):
     def move_plan(self, plan_id: str, status: str, today: Optional[dt.date] = None) -> None: ...
     # Stage 3: tracking links and feedback.
     def tracked_plan(self, account_fp: str) -> Optional[Dict[str, Any]]: ...
-    def save_links(self, plan_id: str, version: int, links: List[Dict[str, Any]],
-                   checked_at: Optional[dt.datetime] = None) -> int: ...
-    def save_feedback(self, plan_id: str, workout_key: str, rpe: Optional[int] = None, pain: Optional[int] = None,
-                      pain_location: Optional[str] = None, sharp: Optional[bool] = None) -> bool: ...
+    def save_links(
+        self, plan_id: str, version: int, links: List[Dict[str, Any]], checked_at: Optional[dt.datetime] = None
+    ) -> int: ...
+    def save_feedback(
+        self,
+        plan_id: str,
+        workout_key: str,
+        rpe: Optional[int] = None,
+        pain: Optional[int] = None,
+        pain_location: Optional[str] = None,
+        sharp: Optional[bool] = None,
+    ) -> bool: ...
     def feedback(self, plan_id: str) -> List[Dict[str, Any]]: ...
+    def save_day_feedback(
+        self,
+        account_fp: str,
+        day: dt.date,
+        rpe: Optional[int] = None,
+        pain: Optional[int] = None,
+        pain_location: Optional[str] = None,
+        sharp: Optional[bool] = None,
+    ) -> bool: ...
+    def day_feedback(self, account_fp: str, date_from: dt.date, date_to: dt.date) -> List[Dict[str, Any]]: ...
+    def clear_day_feedback(self, account_fp: str, day: dt.date) -> bool: ...
     def links(self, plan_id: str) -> List[Dict[str, Any]]: ...
-    def save_changes(self, plan_id: str, week_start: dt.date, changes: List[Dict[str, Any]]
-                     ) -> List[Dict[str, Any]]: ...
-    def changes_of(self, plan_id: str, change_ids: Optional[List[str]] = None,
-                   week_start: Optional[dt.date] = None) -> List[Dict[str, Any]]: ...
+    def save_changes(
+        self, plan_id: str, week_start: dt.date, changes: List[Dict[str, Any]]
+    ) -> List[Dict[str, Any]]: ...
+    def changes_of(
+        self, plan_id: str, change_ids: Optional[List[str]] = None, week_start: Optional[dt.date] = None
+    ) -> List[Dict[str, Any]]: ...
     def set_change_status(self, plan_id: str, change_ids: List[str], status: str) -> int: ...
     # Stage 2: write tokens and the Garmin workout rows (plan_writes).
     def now(self) -> dt.datetime: ...
-    def issue_token(self, plan_id: str, version: int, action: str, ops: Dict[str, Any]
-                    ) -> Tuple[str, dt.datetime]: ...
+    def issue_token(self, plan_id: str, version: int, action: str, ops: Dict[str, Any]) -> Tuple[str, dt.datetime]: ...
     def token_row(self, token: str, plan_id: str, action: str) -> Dict[str, Any]: ...
     def claim_token(self, token: str) -> bool: ...
     def finish_token(self, token: str, status: str, result: Dict[str, Any]) -> None: ...
@@ -155,6 +204,7 @@ class PlanStore(Protocol):
 
 
 # --- checks ---------------------------------------------------------------------------------------------------
+
 
 def _small_version(value: Any) -> int:
     if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 1_000_000:
@@ -217,13 +267,29 @@ def _version_args(race_date: Any, rules_version: Any, content_hash: Any) -> Tupl
 # stores it so a plan works without Garmin writes. A later Garmin write of the same session takes the row over.
 LOCAL_STATE = "local"
 # done or partial (a day early or late: _early, _late), replaced (another sport that day), missed.
-LINK_STATUSES = ("done", "done_early", "done_late", "partial", "partial_early", "partial_late", "replaced",
-                 "missed")
+LINK_STATUSES = ("done", "done_early", "done_late", "partial", "partial_early", "partial_late", "replaced", "missed")
 # log_feedback's fixed pain locations: no free text is stored.
-PAIN_LOCATIONS = ("none", "foot", "ankle", "achilles", "calf", "shin", "knee", "hamstring", "quad", "hip",
-                  "glute", "lower_back", "other",
-                  # v4 (1.2.0): where a ride or a swim hurts
-                  "shoulder", "neck", "elbow", "wrist", "upper_back")
+PAIN_LOCATIONS = (
+    "none",
+    "foot",
+    "ankle",
+    "achilles",
+    "calf",
+    "shin",
+    "knee",
+    "hamstring",
+    "quad",
+    "hip",
+    "glute",
+    "lower_back",
+    "other",
+    # v4 (1.2.0): where a ride or a swim hurts
+    "shoulder",
+    "neck",
+    "elbow",
+    "wrist",
+    "upper_back",
+)
 
 
 def _small_int(value: Any, low: int, high: int, name: str) -> int:
@@ -235,7 +301,7 @@ def _small_int(value: Any, low: int, high: int, name: str) -> int:
 def _activity_id(value: Any) -> Optional[int]:
     if value is None:
         return None
-    if isinstance(value, bool) or not isinstance(value, int) or not 0 < value < 2 ** 63:
+    if isinstance(value, bool) or not isinstance(value, int) or not 0 < value < 2**63:
         raise ValueError("plans: an activity id is a positive whole number")
     return value
 
@@ -274,17 +340,23 @@ def check_link(link: Any) -> Dict[str, Any]:
     status = link.get("link_status")
     if status is not None and status not in LINK_STATUSES:
         raise ValueError("plans: unknown link status")
-    return {"workout_key": check_workout_key(link.get("workout_key")), "date_local": day, "role": role,
-            "dto_hash": dto_hash, "linked_activity_id": _activity_id(link.get("linked_activity_id")),
-            "link_status": status}
+    return {
+        "workout_key": check_workout_key(link.get("workout_key")),
+        "date_local": day,
+        "role": role,
+        "dto_hash": dto_hash,
+        "linked_activity_id": _activity_id(link.get("linked_activity_id")),
+        "link_status": status,
+    }
 
 
 class FeedbackError(ValueError):
     """A feedback update that does not make a whole record (a fixed text, never a value)."""
 
 
-def merge_feedback(old: Optional[Mapping[str, Any]], rpe: Any = None, pain: Any = None, pain_location: Any = None,
-                   sharp: Any = None) -> Tuple[int, int, str, bool]:
+def merge_feedback(
+    old: Optional[Mapping[str, Any]], rpe: Any = None, pain: Any = None, pain_location: Any = None, sharp: Any = None
+) -> Tuple[int, int, str, bool]:
     """The record a feedback call leaves: the fields given (not None) over the stored ones (old), the others kept.
     A first record needs rpe (pain 0 by default); pain set to 0 clears the location and sharp unless they are
     given. Raises FeedbackError when the result is not a whole record, ValueError (check_feedback) on a bad
@@ -293,12 +365,23 @@ def merge_feedback(old: Optional[Mapping[str, Any]], rpe: Any = None, pain: Any 
         raise FeedbackError("give rpe, pain, pain_location or sharp")
     if old is None and rpe is None:
         raise FeedbackError("the first feedback for a session needs rpe")
-    was = (None, 0, "none", False) if old is None else (
-        old.get("rpe"), int(old.get("pain") or 0), str(old.get("pain_location") or "none"), bool(old.get("sharp")))
+    was = (
+        (None, 0, "none", False)
+        if old is None
+        else (
+            old.get("rpe"),
+            int(old.get("pain") or 0),
+            str(old.get("pain_location") or "none"),
+            bool(old.get("sharp")),
+        )
+    )
     cleared = pain == 0
-    merged = (was[0] if rpe is None else rpe, was[1] if pain is None else pain,
-              pain_location if pain_location is not None else ("none" if cleared else was[2]),
-              sharp if sharp is not None else (False if cleared else was[3]))
+    merged = (
+        was[0] if rpe is None else rpe,
+        was[1] if pain is None else pain,
+        pain_location if pain_location is not None else ("none" if cleared else was[2]),
+        sharp if sharp is not None else (False if cleared else was[3]),
+    )
     out = check_feedback(*merged)
     if out[1] == 0 and (out[2] != "none" or out[3]):
         raise FeedbackError("with pain 0, pain_location must be none and sharp false")
@@ -318,16 +401,52 @@ def check_feedback(rpe: Any, pain: Any, pain_location: Any, sharp: Any) -> Tuple
     return rpe, pain, pain_location, sharp
 
 
+def _check_given(rpe: Any, pain: Any, pain_location: Any, sharp: Any) -> None:
+    """The values given (not None) of a feedback call, each checked as check_feedback does, before any read."""
+    if rpe is not None:
+        _small_int(rpe, 1, 10, "rpe")
+    if pain is not None:
+        _small_int(pain, 0, 10, "pain")
+    if pain_location is not None and (not isinstance(pain_location, str) or pain_location not in PAIN_LOCATIONS):
+        raise ValueError("plans: unknown pain location")
+    if sharp is not None and not isinstance(sharp, bool):
+        raise ValueError("plans: sharp must be true or false")
+
+
+DAY_FEEDBACK_KEYS = ("day", "rpe", "pain", "pain_location", "sharp", "created_at", "updated_at")
+
+
+def _day_args(account_fp: Any, day: Any) -> Tuple[str, dt.date]:
+    return _fp(account_fp), _date_arg(day, "day")
+
+
+def _day_cutoff(now: dt.datetime) -> dt.date:
+    """Feedback by date before this day is swept (DAY_FEEDBACK_DAYS after its day)."""
+    return (now - dt.timedelta(days=DAY_FEEDBACK_DAYS)).date()
+
+
 # --- Stage 4 checks: weekly changes ----------------------------------------------------------------------------
 # plan_review's proposals: a change id (c + 16 hex, derived from the plan, the week and the rule), a kind from
 # CHANGE_KINDS, from/to values and evidence as small JSON objects of numbers, dates and enums, and a reason the
 # server built (printable ASCII, no caller text). Status only moves forward: proposed -> approved -> applied.
 CHANGE_ID_RE = re.compile(r"c[0-9a-f]{16}", re.ASCII)
 CHANGE_STATUSES = ("proposed", "approved", "applied")
-CHANGE_KINDS = ("repeat_volume", "early_deload", "long_run_km", "easy_band", "cut_week", "threshold_retest",
-                "hold_progression", "drop_quality", "cap_after_missed_week", "easy_today", "pain_advice",
-                # v4 step E: rule A3 for a ride (minutes) and a swim (metres)
-                "long_ride_min", "long_swim_m")
+CHANGE_KINDS = (
+    "repeat_volume",
+    "early_deload",
+    "long_run_km",
+    "easy_band",
+    "cut_week",
+    "threshold_retest",
+    "hold_progression",
+    "drop_quality",
+    "cap_after_missed_week",
+    "easy_today",
+    "pain_advice",
+    # v4 step E: rule A3 for a ride (minutes) and a swim (metres)
+    "long_ride_min",
+    "long_swim_m",
+)
 MAX_CHANGE_JSON_BYTES = 8_000
 MAX_CHANGES = 40
 _REASON_RE = re.compile(r"[ -~]{1,400}", re.ASCII)
@@ -355,10 +474,14 @@ def check_change(change: Any) -> Dict[str, Any]:
     reason = change.get("reason")
     if not isinstance(reason, str) or not _REASON_RE.fullmatch(reason):
         raise ValueError("plans: a change reason is printable text of at most 400 characters")
-    return {"change_id": check_change_id(change.get("change_id")), "kind": str(change["kind"]),
-            "from_value": _small_json(change.get("from_value") or {}, "from_value"),
-            "to_value": _small_json(change.get("to_value") or {}, "to_value"), "reason": reason,
-            "evidence": _small_json(change.get("evidence") or {}, "evidence")}
+    return {
+        "change_id": check_change_id(change.get("change_id")),
+        "kind": str(change["kind"]),
+        "from_value": _small_json(change.get("from_value") or {}, "from_value"),
+        "to_value": _small_json(change.get("to_value") or {}, "to_value"),
+        "reason": reason,
+        "evidence": _small_json(change.get("evidence") or {}, "evidence"),
+    }
 
 
 def _change_status(status: Any) -> str:
@@ -431,7 +554,7 @@ TOKEN_RESUME = dt.timedelta(hours=24)
 SESSION_KEY_RE = re.compile(r"[0-9]{8}-(run|race|b|bike|swim|brick)", re.ASCII)
 WORKOUT_KEY_RE = re.compile(r"[0-9]{8}-(run|race|b|bike|swim|brick)(~[0-9a-f]{8}(-[1-9][0-9]{0,2})?)?", re.ASCII)
 ROLE_RE = re.compile(r"[a-z_]{1,16}", re.ASCII)
-MAX_GARMIN_ID = 10 ** 19 - 1
+MAX_GARMIN_ID = 2**63 - 1  # the bigint columns of plan_workouts (003) hold no larger id
 
 # --- sessions per day (v4, 1.2.0) ------------------------------------------------------------------------------
 # A day of a plan holds at most one session per key slot, at most one run (slots "run" and "brick" together: the
@@ -465,7 +588,7 @@ def day_session_problems(body: Any) -> List[str]:
         if not isinstance(key, str) or not SESSION_KEY_RE.fullmatch(key):
             continue
         day = f"{key[:4]}-{key[4:6]}-{key[6:8]}"
-        if key in keys:   # one session per slot a day: a key is its day and its slot
+        if key in keys:  # one session per slot a day: a key is its day and its slot
             problems.append(f"{day}: a session key appears twice")
             continue
         keys.add(key)
@@ -577,12 +700,20 @@ def _workout_args(row: Mapping[str, Any]) -> Dict[str, Any]:
     state = row.get("state")
     if state not in WORKOUT_STATES:
         raise ValueError("plans: unknown workout state")
-    return {"workout_key": key, "version": version, "date_local": day, "role": role, "dto_hash": digest,
-            "state": state, "garmin_workout_id": _garmin_id(row.get("garmin_workout_id")),
-            "garmin_schedule_id": _garmin_id(row.get("garmin_schedule_id"))}
+    return {
+        "workout_key": key,
+        "version": version,
+        "date_local": day,
+        "role": role,
+        "dto_hash": digest,
+        "state": state,
+        "garmin_workout_id": _garmin_id(row.get("garmin_workout_id")),
+        "garmin_schedule_id": _garmin_id(row.get("garmin_schedule_id")),
+    }
 
 
 # --- in memory ------------------------------------------------------------------------------------------------
+
 
 class MemoryPlanStore:
     """The interface over dicts (tests, the evals). `clock` gives the time (UTC)."""
@@ -596,6 +727,7 @@ class MemoryPlanStore:
         self.workout_rows: Dict[Tuple[str, str], Dict[str, Any]] = {}
         self.tokens: Dict[str, Dict[str, Any]] = {}
         self.feedback_rows: Dict[Tuple[str, str], Dict[str, Any]] = {}
+        self.day_feedback_rows: Dict[Tuple[str, dt.date], Dict[str, Any]] = {}
         self.changes: Dict[str, Dict[str, Any]] = {}
         self.is_ready = True
 
@@ -612,8 +744,9 @@ class MemoryPlanStore:
         with self._lock:
             return self.meta.setdefault(META_INSTALL_TAG, secrets.token_hex(4))
 
-    def save_preview(self, account_fp, plan_id, race_date, rules_version, inputs, body, content_hash, adopt=True,
-                     reopen_since=None):
+    def save_preview(
+        self, account_fp, plan_id, race_date, rules_version, inputs, body, content_hash, adopt=True, reopen_since=None
+    ):
         """Store a preview as the plan's next version: (plan_id, version, stored new). The same content as the
         current version stores nothing. adopt False on an active plan: a proposed version, current_version
         stays (the same content as the latest proposed one stores nothing either). reopen_since (1.2.2, a
@@ -629,35 +762,53 @@ class MemoryPlanStore:
         with self._lock:
             if plan_id is None:
                 pid = new_plan_id()
-                self.plans[pid] = {"plan_id": pid, "account_fp": fp, "status": "draft", "current_version": 0,
-                                   "race_date": race_date, "created_at": now, "updated_at": now,
-                                   "activated_at": None, "ended_at": None}
+                self.plans[pid] = {
+                    "plan_id": pid,
+                    "account_fp": fp,
+                    "status": "draft",
+                    "current_version": 0,
+                    "race_date": race_date,
+                    "created_at": now,
+                    "updated_at": now,
+                    "activated_at": None,
+                    "ended_at": None,
+                }
             else:
                 pid = check_plan_id(plan_id)
                 row = self.plans.get(pid)
-                again = row is not None and since is not None and row["status"] == "finished" \
-                    and row["race_date"] >= since
+                again = (
+                    row is not None and since is not None and row["status"] == "finished" and row["race_date"] >= since
+                )
                 if row is None or row["account_fp"] != fp or not (row["status"] in OPEN_STATUSES or again):
                     raise PlanNotFound("plans: no open plan with this id for this Garmin account")
                 if again:
                     row.update(status="draft", ended_at=None)
                 cur = self.versions.get((pid, row["current_version"]))
                 if cur is not None and cur["content_hash"] == content_hash:
-                    row["updated_at"] = now   # a draft in use is not dropped by the 30-day retention
+                    row["updated_at"] = now  # a draft in use is not dropped by the 30-day retention
                     if "basis" in body and "basis" not in cur["body"]:
-                        cur["body"]["basis"] = body["basis"]   # a plan stored before plan_basis gets it once
+                        cur["body"]["basis"] = body["basis"]  # a plan stored before plan_basis gets it once
                     return pid, row["current_version"], False
             row = self.plans[pid]
             latest = max((v for p, v in self.versions if p == pid), default=0)
             propose = not adopt and row["status"] == "active"
-            if propose and latest > row["current_version"] \
-                    and self.versions[(pid, latest)]["content_hash"] == content_hash:
+            if (
+                propose
+                and latest > row["current_version"]
+                and self.versions[(pid, latest)]["content_hash"] == content_hash
+            ):
                 row["updated_at"] = now
                 return pid, latest, False
             version = latest + 1
-            self.versions[(pid, version)] = {"plan_id": pid, "version": version, "rules_version": rules_version,
-                                             "inputs": inputs, "body": body, "content_hash": content_hash,
-                                             "created_at": now}
+            self.versions[(pid, version)] = {
+                "plan_id": pid,
+                "version": version,
+                "rules_version": rules_version,
+                "inputs": inputs,
+                "body": body,
+                "content_hash": content_hash,
+                "created_at": now,
+            }
             if propose:
                 row.update(updated_at=now)
             else:
@@ -702,8 +853,9 @@ class MemoryPlanStore:
                 return None
             out = copy.deepcopy(row)
             out["version_row"] = copy.deepcopy(self.versions.get((row["plan_id"], row["current_version"])))
-            out["latest_version"] = max((v for p, v in self.versions if p == row["plan_id"]),
-                                        default=row["current_version"])
+            out["latest_version"] = max(
+                (v for p, v in self.versions if p == row["plan_id"]), default=row["current_version"]
+            )
             return out
 
     def workouts(self, plan_id):
@@ -719,23 +871,36 @@ class MemoryPlanStore:
             if on_or_after is None:
                 return sum(1 for r in self.workout_rows.values() if r["state"] in LIVE_STATES)
             day = _date_arg(on_or_after, "on_or_after")
-            return sum(1 for r in self.workout_rows.values()
-                       if r["state"] in CLEANUP_STATES and r.get("garmin_workout_id")
-                       and not r.get("linked_activity_id") and r["date_local"] >= day)
+            return sum(
+                1
+                for r in self.workout_rows.values()
+                if r["state"] in CLEANUP_STATES
+                and r.get("garmin_workout_id")
+                and not r.get("linked_activity_id")
+                and r["date_local"] >= day
+            )
 
     def retention(self, now=None, *, conn=None):
         now = now or self._clock()
         with self._lock:
-            gone = [pid for pid, r in self.plans.items()
-                    if (r["status"] == "draft" and r["updated_at"] < now - dt.timedelta(days=DRAFT_DAYS))
-                    or (r["status"] in ("cancelled", "finished")
-                        and (r["ended_at"] or r["updated_at"]) < now - dt.timedelta(days=ENDED_DAYS))]
+            gone = [
+                pid
+                for pid, r in self.plans.items()
+                if (r["status"] == "draft" and r["updated_at"] < now - dt.timedelta(days=DRAFT_DAYS))
+                or (
+                    r["status"] in ("cancelled", "finished")
+                    and (r["ended_at"] or r["updated_at"]) < now - dt.timedelta(days=ENDED_DAYS)
+                )
+            ]
             for pid in gone:
                 self._delete_plan(pid)
             tokens = [h for h, t in self.tokens.items() if t["expires_at"] < now - dt.timedelta(days=TOKEN_DAYS)]
             for h in tokens:
                 del self.tokens[h]
-        return {"plans": len(gone), "tokens": len(tokens)}
+            days = [k for k in self.day_feedback_rows if k[1] < _day_cutoff(now)]
+            for k in days:
+                del self.day_feedback_rows[k]
+        return {"plans": len(gone), "tokens": len(tokens), "day_feedback": len(days)}
 
     def _delete_plan(self, pid: str) -> None:
         self.plans.pop(pid, None)
@@ -777,16 +942,26 @@ class MemoryPlanStore:
             for item in items:
                 row = self.workout_rows.get((pid, item["workout_key"]))
                 if row is None:
-                    row = {"plan_id": pid, "workout_key": item["workout_key"], "version": version,
-                           "date_local": item["date_local"], "role": item["role"], "dto_hash": item["dto_hash"],
-                           "state": LOCAL_STATE, "garmin_workout_id": None, "garmin_schedule_id": None,
-                           "state_changed_at": now}
+                    row = {
+                        "plan_id": pid,
+                        "workout_key": item["workout_key"],
+                        "version": version,
+                        "date_local": item["date_local"],
+                        "role": item["role"],
+                        "dto_hash": item["dto_hash"],
+                        "state": LOCAL_STATE,
+                        "garmin_workout_id": None,
+                        "garmin_schedule_id": None,
+                        "state_changed_at": now,
+                    }
                     self.workout_rows[(pid, item["workout_key"])] = row
                 elif row["state"] == LOCAL_STATE:
-                    row.update(version=version, date_local=item["date_local"], role=item["role"],
-                               dto_hash=item["dto_hash"])
-                row.update(linked_activity_id=item["linked_activity_id"], link_status=item["link_status"],
-                           link_checked_at=now)
+                    row.update(
+                        version=version, date_local=item["date_local"], role=item["role"], dto_hash=item["dto_hash"]
+                    )
+                row.update(
+                    linked_activity_id=item["linked_activity_id"], link_status=item["link_status"], link_checked_at=now
+                )
         return len(items)
 
     def save_feedback(self, plan_id, workout_key, rpe=None, pain=None, pain_location=None, sharp=None):
@@ -800,8 +975,15 @@ class MemoryPlanStore:
             old = self.feedback_rows.get((pid, key))
             rpe, pain, location, sharp = merge_feedback(old, rpe, pain, pain_location, sharp)
             self.feedback_rows[(pid, key)] = {
-                "plan_id": pid, "workout_key": key, "rpe": rpe, "pain": pain, "pain_location": location,
-                "sharp": sharp, "created_at": old["created_at"] if old else now, "updated_at": now}
+                "plan_id": pid,
+                "workout_key": key,
+                "rpe": rpe,
+                "pain": pain,
+                "pain_location": location,
+                "sharp": sharp,
+                "created_at": old["created_at"] if old else now,
+                "updated_at": now,
+            }
         return old is None
 
     def links(self, plan_id):
@@ -813,6 +995,41 @@ class MemoryPlanStore:
         with self._lock:
             rows = [copy.deepcopy(r) for (p, _k), r in self.feedback_rows.items() if p == pid]
         return sorted(rows, key=lambda r: r["workout_key"])
+
+    # --- 1.2.5: feedback by date (no plan) ---
+
+    def save_day_feedback(self, account_fp, day, rpe=None, pain=None, pain_location=None, sharp=None):
+        """Upsert the account's feedback of one local date, merged like a session's (merge_feedback); True when
+        it is new."""
+        fp, day = _day_args(account_fp, day)
+        _check_given(rpe, pain, pain_location, sharp)
+        now = self._clock()
+        with self._lock:
+            old = self.day_feedback_rows.get((fp, day))
+            rpe, pain, location, sharp = merge_feedback(old, rpe, pain, pain_location, sharp)
+            self.day_feedback_rows[(fp, day)] = {
+                "day": day,
+                "rpe": rpe,
+                "pain": pain,
+                "pain_location": location,
+                "sharp": sharp,
+                "created_at": old["created_at"] if old else now,
+                "updated_at": now,
+            }
+        return old is None
+
+    def day_feedback(self, account_fp, date_from, date_to):
+        """The account's feedback by date from date_from to date_to (both included), by date."""
+        fp, first, last = _fp(account_fp), _date_arg(date_from, "date_from"), _date_arg(date_to, "date_to")
+        with self._lock:
+            rows = [copy.deepcopy(r) for (f, d), r in self.day_feedback_rows.items() if f == fp and first <= d <= last]
+        return sorted(rows, key=lambda r: r["day"])
+
+    def clear_day_feedback(self, account_fp, day):
+        """Remove the account's feedback of one date; True when there was one."""
+        fp, day = _day_args(account_fp, day)
+        with self._lock:
+            return self.day_feedback_rows.pop((fp, day), None) is not None
 
     # --- Stage 4: weekly changes ---
 
@@ -827,15 +1044,24 @@ class MemoryPlanStore:
             if pid not in self.plans:
                 raise PlanNotFound("plans: no plan with this id")
             ids = {i["change_id"] for i in items}
-            for cid in [k for k, r in self.changes.items() if r["plan_id"] == pid and r["week_start"] == week
-                        and r["status"] == "proposed" and k not in ids]:
+            for cid in [
+                k
+                for k, r in self.changes.items()
+                if r["plan_id"] == pid and r["week_start"] == week and r["status"] == "proposed" and k not in ids
+            ]:
                 del self.changes[cid]
             for item in items:
                 old = self.changes.get(item["change_id"])
                 if old is not None and (old["plan_id"] != pid or old["status"] != "proposed"):
                     continue
-                self.changes[item["change_id"]] = {**item, "plan_id": pid, "week_start": week, "status": "proposed",
-                                                   "created_at": old["created_at"] if old else now, "updated_at": now}
+                self.changes[item["change_id"]] = {
+                    **item,
+                    "plan_id": pid,
+                    "week_start": week,
+                    "status": "proposed",
+                    "created_at": old["created_at"] if old else now,
+                    "updated_at": now,
+                }
         return self.changes_of(pid, week_start=week)
 
     def changes_of(self, plan_id, change_ids=None, week_start=None):
@@ -844,8 +1070,13 @@ class MemoryPlanStore:
         wanted = set(_change_ids(change_ids)) if change_ids is not None else None
         week = _date_arg(week_start, "week_start") if week_start is not None else None
         with self._lock:
-            rows = [copy.deepcopy(r) for r in self.changes.values() if r["plan_id"] == pid
-                    and (wanted is None or r["change_id"] in wanted) and (week is None or r["week_start"] == week)]
+            rows = [
+                copy.deepcopy(r)
+                for r in self.changes.values()
+                if r["plan_id"] == pid
+                and (wanted is None or r["change_id"] in wanted)
+                and (week is None or r["week_start"] == week)
+            ]
         return sorted(rows, key=lambda r: (r["week_start"], r["change_id"]))
 
     def set_change_status(self, plan_id, change_ids, status):
@@ -874,9 +1105,19 @@ class MemoryPlanStore:
             if pid not in self.plans:
                 raise PlanNotFound("plans: no plan with this id")
             self.tokens[token_hash(token)] = {
-                "token_hash": token_hash(token), "plan_id": pid, "version": version, "action": action, "ops": ops,
-                "ops_hash": ops_digest(ops), "status": "issued", "result": None, "created_at": now,
-                "expires_at": now + TOKEN_FIRST_USE, "first_used_at": None, "done_at": None}
+                "token_hash": token_hash(token),
+                "plan_id": pid,
+                "version": version,
+                "action": action,
+                "ops": ops,
+                "ops_hash": ops_digest(ops),
+                "status": "issued",
+                "result": None,
+                "created_at": now,
+                "expires_at": now + TOKEN_FIRST_USE,
+                "first_used_at": None,
+                "done_at": None,
+            }
         return token, now + TOKEN_FIRST_USE
 
     def token_row(self, token: str, plan_id: str, action: str) -> Dict[str, Any]:
@@ -898,8 +1139,12 @@ class MemoryPlanStore:
             return True
 
     def finish_token(self, token: str, status: str, result: Dict[str, Any]) -> None:
-        h, status, result, now = token_hash(check_token(token)), _token_status(status), _json(result, "result"), \
-            self._clock()
+        h, status, result, now = (
+            token_hash(check_token(token)),
+            _token_status(status),
+            _json(result, "result"),
+            self._clock(),
+        )
         with self._lock:
             self.tokens[h].update(status=status, result=result, done_at=now if status == "done" else None)
 
@@ -921,7 +1166,10 @@ class MemoryPlanStore:
             if pid not in self.plans:
                 raise PlanNotFound("plans: no plan with this id")
             old = self.workout_rows.get((pid, clean["workout_key"])) or {
-                "linked_activity_id": None, "link_status": None, "link_checked_at": None}
+                "linked_activity_id": None,
+                "link_status": None,
+                "link_checked_at": None,
+            }
             self.workout_rows[(pid, clean["workout_key"])] = {**old, **clean, "plan_id": pid, "state_changed_at": now}
 
     def finish_past(self, today, account_fp=None):
@@ -931,8 +1179,11 @@ class MemoryPlanStore:
         fp = _fp(account_fp) if account_fp is not None else None
         now = self._clock()
         with self._lock:
-            done = [r for r in self.plans.values() if r["status"] == "active" and r["race_date"] < day
-                    and (fp is None or r["account_fp"] == fp)]
+            done = [
+                r
+                for r in self.plans.values()
+                if r["status"] == "active" and r["race_date"] < day and (fp is None or r["account_fp"] == fp)
+            ]
             for r in done:
                 r.update(status="finished", updated_at=now, ended_at=now)
         return len(done)
@@ -956,6 +1207,7 @@ class MemoryPlanStore:
 
 
 # --- Postgres ---------------------------------------------------------------------------------------------------
+
 
 def _psycopg() -> Tuple[Any, Any]:
     try:
@@ -982,10 +1234,13 @@ class PgPlanStore:
     def transaction(self) -> Iterator[Any]:
         import jobqueue
 
-        try:   # the limits every history connection carries (jobqueue), named in pg_stat_activity
-            conn = self._psycopg.connect(self._dsn, connect_timeout=jobqueue.CONNECT_TIMEOUT_S,
-                                         application_name="coach-mcp-plans",
-                                         options=jobqueue.pg_options(jobqueue.STATEMENT_TIMEOUT_MS))
+        try:  # the limits every history connection carries (jobqueue), named in pg_stat_activity
+            conn = self._psycopg.connect(
+                self._dsn,
+                connect_timeout=jobqueue.CONNECT_TIMEOUT_S,
+                application_name="coach-mcp-plans",
+                options=jobqueue.pg_options(jobqueue.STATEMENT_TIMEOUT_MS),
+            )
         except self._psycopg.Error as exc:
             raise _db_error("plans: cannot connect to the database", exc) from None
         try:
@@ -1017,11 +1272,14 @@ class PgPlanStore:
             return self._rows(c, "SELECT to_regclass(%s)", (f"{SCHEMA}.plans",))[0][0] is not None
 
     def _meta_setdefault(self, c: Any, key: str, value: str) -> str:
-        sql = (f"WITH ins AS (INSERT INTO {SCHEMA}.meta (key, value) VALUES (%s, %s) ON CONFLICT (key) DO NOTHING "
-               f"RETURNING value) SELECT value FROM ins UNION ALL SELECT value FROM {SCHEMA}.meta WHERE key = %s "
-               "LIMIT 1")
+        sql = (
+            f"WITH ins AS (INSERT INTO {SCHEMA}.meta (key, value) VALUES (%s, %s) ON CONFLICT (key) DO NOTHING "
+            f"RETURNING value) SELECT value FROM ins UNION ALL SELECT value FROM {SCHEMA}.meta WHERE key = %s "
+            "LIMIT 1"
+        )
         rows = self._rows(c, sql, (key, value, key)) or self._rows(
-            c, f"SELECT value FROM {SCHEMA}.meta WHERE key = %s", (key,))
+            c, f"SELECT value FROM {SCHEMA}.meta WHERE key = %s", (key,)
+        )
         return str(rows[0][0])
 
     def account_fp(self, profile_id: Any) -> str:
@@ -1034,8 +1292,9 @@ class PgPlanStore:
         with self.transaction() as c:
             return self._meta_setdefault(c, META_INSTALL_TAG, secrets.token_hex(4))
 
-    def save_preview(self, account_fp, plan_id, race_date, rules_version, inputs, body, content_hash, adopt=True,
-                     reopen_since=None):
+    def save_preview(
+        self, account_fp, plan_id, race_date, rules_version, inputs, body, content_hash, adopt=True, reopen_since=None
+    ):
         fp = _fp(account_fp)
         since = _date_arg(reopen_since, "reopen_since") if reopen_since is not None else None
         race_date, rules_version, content_hash = _version_args(race_date, rules_version, content_hash)
@@ -1045,73 +1304,109 @@ class PgPlanStore:
             status = "draft"
             if plan_id is None:
                 pid = new_plan_id()
-                self._rows(c, f"INSERT INTO {SCHEMA}.plans (plan_id, account_fp, status, current_version, race_date) "
-                              "VALUES (%s, %s, 'draft', 0, %s)", (pid, fp, race_date))
+                self._rows(
+                    c,
+                    f"INSERT INTO {SCHEMA}.plans (plan_id, account_fp, status, current_version, race_date) "
+                    "VALUES (%s, %s, 'draft', 0, %s)",
+                    (pid, fp, race_date),
+                )
                 current = 0
             else:
                 pid = check_plan_id(plan_id)
-                rows = self._rows(c, f"SELECT current_version, status, race_date FROM {SCHEMA}.plans WHERE "
-                                     "plan_id = %s AND account_fp = %s AND status = ANY(%s) FOR UPDATE",
-                                  (pid, fp, list(OPEN_STATUSES) + (["finished"] if since is not None else [])))
+                rows = self._rows(
+                    c,
+                    f"SELECT current_version, status, race_date FROM {SCHEMA}.plans WHERE "
+                    "plan_id = %s AND account_fp = %s AND status = ANY(%s) FOR UPDATE",
+                    (pid, fp, list(OPEN_STATUSES) + (["finished"] if since is not None else [])),
+                )
                 if rows and str(rows[0][1]) == "finished" and not (since is not None and rows[0][2] >= since):
                     rows = []
                 if not rows:
                     raise PlanNotFound("plans: no open plan with this id for this Garmin account")
                 current, status = int(rows[0][0]), str(rows[0][1])
-                if status == "finished":   # a fitness plan's next block (reopen_since): a draft again
-                    self._rows(c, f"UPDATE {SCHEMA}.plans SET status = 'draft', ended_at = NULL WHERE plan_id = %s",
-                               (pid,))
+                if status == "finished":  # a fitness plan's next block (reopen_since): a draft again
+                    self._rows(
+                        c, f"UPDATE {SCHEMA}.plans SET status = 'draft', ended_at = NULL WHERE plan_id = %s", (pid,)
+                    )
                     status = "draft"
-                same = self._rows(c, f"SELECT 1 FROM {SCHEMA}.plan_versions WHERE plan_id = %s AND version = %s "
-                                     "AND content_hash = %s", (pid, current, content_hash))
-                if same:   # a draft in use is not dropped by the 30-day retention
+                same = self._rows(
+                    c,
+                    f"SELECT 1 FROM {SCHEMA}.plan_versions WHERE plan_id = %s AND version = %s AND content_hash = %s",
+                    (pid, current, content_hash),
+                )
+                if same:  # a draft in use is not dropped by the 30-day retention
                     self._rows(c, f"UPDATE {SCHEMA}.plans SET updated_at = now() WHERE plan_id = %s", (pid,))
-                    if "basis" in body:   # a plan stored before plan_basis gets it once (same version, same hash)
-                        self._rows(c, f"UPDATE {SCHEMA}.plan_versions SET body = jsonb_set(body, '{{basis}}', %s) "
-                                      "WHERE plan_id = %s AND version = %s AND body -> 'basis' IS NULL",
-                                   (self._Jsonb(body["basis"]), pid, current))
+                    if "basis" in body:  # a plan stored before plan_basis gets it once (same version, same hash)
+                        self._rows(
+                            c,
+                            f"UPDATE {SCHEMA}.plan_versions SET body = jsonb_set(body, '{{basis}}', %s) "
+                            "WHERE plan_id = %s AND version = %s AND body -> 'basis' IS NULL",
+                            (self._Jsonb(body["basis"]), pid, current),
+                        )
                     return pid, current, False
-            got = self._rows(c, f"SELECT version, content_hash FROM {SCHEMA}.plan_versions WHERE plan_id = %s "
-                                "ORDER BY version DESC LIMIT 1", (pid,))
+            got = self._rows(
+                c,
+                f"SELECT version, content_hash FROM {SCHEMA}.plan_versions WHERE plan_id = %s "
+                "ORDER BY version DESC LIMIT 1",
+                (pid,),
+            )
             latest = int(got[0][0]) if got else 0
             propose = not adopt and status == "active"
             if propose and latest > current and got and got[0][1] == content_hash:
                 self._rows(c, f"UPDATE {SCHEMA}.plans SET updated_at = now() WHERE plan_id = %s", (pid,))
                 return pid, latest, False
             version = latest + 1
-            self._rows(c, f"INSERT INTO {SCHEMA}.plan_versions (plan_id, version, rules_version, inputs, body, "
-                          "content_hash) VALUES (%s, %s, %s, %s, %s, %s)",
-                       (pid, version, rules_version, self._Jsonb(inputs), self._Jsonb(body), content_hash))
-            if propose:   # a proposed version: the active plan keeps the version the user agreed to
+            self._rows(
+                c,
+                f"INSERT INTO {SCHEMA}.plan_versions (plan_id, version, rules_version, inputs, body, "
+                "content_hash) VALUES (%s, %s, %s, %s, %s, %s)",
+                (pid, version, rules_version, self._Jsonb(inputs), self._Jsonb(body), content_hash),
+            )
+            if propose:  # a proposed version: the active plan keeps the version the user agreed to
                 self._rows(c, f"UPDATE {SCHEMA}.plans SET updated_at = now() WHERE plan_id = %s", (pid,))
             else:
-                self._rows(c, f"UPDATE {SCHEMA}.plans SET current_version = %s, race_date = %s, updated_at = now() "
-                              "WHERE plan_id = %s", (version, race_date, pid))
+                self._rows(
+                    c,
+                    f"UPDATE {SCHEMA}.plans SET current_version = %s, race_date = %s, updated_at = now() "
+                    "WHERE plan_id = %s",
+                    (version, race_date, pid),
+                )
         return pid, version, True
 
     def adopt_version(self, plan_id, version):
         pid = check_plan_id(plan_id)
         version = _small_version(version)
         with self.transaction() as c:
-            rows = self._rows(c, f"SELECT current_version, status, race_date FROM {SCHEMA}.plans WHERE plan_id = %s "
-                                 "FOR UPDATE", (pid,))
-            v = self._rows(c, f"SELECT inputs FROM {SCHEMA}.plan_versions WHERE plan_id = %s AND version = %s",
-                           (pid, version))
+            rows = self._rows(
+                c,
+                f"SELECT current_version, status, race_date FROM {SCHEMA}.plans WHERE plan_id = %s FOR UPDATE",
+                (pid,),
+            )
+            v = self._rows(
+                c, f"SELECT inputs FROM {SCHEMA}.plan_versions WHERE plan_id = %s AND version = %s", (pid, version)
+            )
             if not rows or not v:
                 raise PlanNotFound("plans: no such plan version")
             current, status, race = int(rows[0][0]), str(rows[0][1]), rows[0][2]
             if status != "active" or version <= current:
                 return False
-            self._rows(c, f"UPDATE {SCHEMA}.plans SET current_version = %s, race_date = %s, updated_at = now() "
-                          "WHERE plan_id = %s", (version, _version_race({"inputs": _loads(v[0][0])}, race), pid))
+            self._rows(
+                c,
+                f"UPDATE {SCHEMA}.plans SET current_version = %s, race_date = %s, updated_at = now() "
+                "WHERE plan_id = %s",
+                (version, _version_race({"inputs": _loads(v[0][0])}, race), pid),
+            )
         return True
 
-    _PLAN_COLS = "plan_id, account_fp, status, current_version, race_date, created_at, updated_at, activated_at, ended_at"
+    _PLAN_COLS = (
+        "plan_id, account_fp, status, current_version, race_date, created_at, updated_at, activated_at, ended_at"
+    )
 
     def history_account(self):
         with self.transaction() as c:
-            rows = self._rows(c, f"SELECT key, value FROM {SCHEMA}.meta WHERE key = ANY(%s)",
-                              ([META_ACCOUNT, META_MISMATCH],))
+            rows = self._rows(
+                c, f"SELECT key, value FROM {SCHEMA}.meta WHERE key = ANY(%s)", ([META_ACCOUNT, META_MISMATCH],)
+            )
         meta = {str(k): str(v) for k, v in rows}
         if meta.get(META_MISMATCH) == "yes":
             return None
@@ -1121,33 +1416,51 @@ class PgPlanStore:
         fp = _fp(account_fp)
         with self.transaction() as c:
             if plan_id is not None:
-                rows = self._rows(c, f"SELECT {self._PLAN_COLS} FROM {SCHEMA}.plans WHERE plan_id = %s "
-                                     "AND account_fp = %s", (check_plan_id(plan_id), fp))
+                rows = self._rows(
+                    c,
+                    f"SELECT {self._PLAN_COLS} FROM {SCHEMA}.plans WHERE plan_id = %s AND account_fp = %s",
+                    (check_plan_id(plan_id), fp),
+                )
             else:
-                rows = self._rows(c, f"SELECT {self._PLAN_COLS} FROM {SCHEMA}.plans WHERE status = ANY(%s) "
-                                     "AND account_fp = %s "
-                                     "ORDER BY status = 'active' DESC, updated_at DESC, plan_id DESC LIMIT 1",
-                                  (list(OPEN_STATUSES), fp))
+                rows = self._rows(
+                    c,
+                    f"SELECT {self._PLAN_COLS} FROM {SCHEMA}.plans WHERE status = ANY(%s) "
+                    "AND account_fp = %s "
+                    "ORDER BY status = 'active' DESC, updated_at DESC, plan_id DESC LIMIT 1",
+                    (list(OPEN_STATUSES), fp),
+                )
             if not rows:
                 return None
             out = dict(zip(self._PLAN_COLS.split(", "), rows[0]))
-            v = self._rows(c, f"SELECT version, rules_version, inputs, body, content_hash, created_at FROM "
-                              f"{SCHEMA}.plan_versions WHERE plan_id = %s AND version = %s",
-                           (out["plan_id"], out["current_version"]))
-            top = self._rows(c, f"SELECT max(version) FROM {SCHEMA}.plan_versions WHERE plan_id = %s",
-                             (out["plan_id"],))
+            v = self._rows(
+                c,
+                f"SELECT version, rules_version, inputs, body, content_hash, created_at FROM "
+                f"{SCHEMA}.plan_versions WHERE plan_id = %s AND version = %s",
+                (out["plan_id"], out["current_version"]),
+            )
+            top = self._rows(
+                c, f"SELECT max(version) FROM {SCHEMA}.plan_versions WHERE plan_id = %s", (out["plan_id"],)
+            )
         out["latest_version"] = int(top[0][0]) if top and top[0][0] is not None else out["current_version"]
         out["version_row"] = None
         if v:
             r = v[0]
-            out["version_row"] = {"plan_id": out["plan_id"], "version": r[0], "rules_version": r[1],
-                                  "inputs": _loads(r[2]), "body": _loads(r[3]), "content_hash": r[4],
-                                  "created_at": r[5]}
+            out["version_row"] = {
+                "plan_id": out["plan_id"],
+                "version": r[0],
+                "rules_version": r[1],
+                "inputs": _loads(r[2]),
+                "body": _loads(r[3]),
+                "content_hash": r[4],
+                "created_at": r[5],
+            }
         return out
 
     def workouts(self, plan_id):
-        sql = (f"SELECT workout_key, version, date_local, role, dto_hash, state, link_status, link_checked_at "
-               f"FROM {SCHEMA}.plan_workouts WHERE plan_id = %s ORDER BY date_local, workout_key")
+        sql = (
+            f"SELECT workout_key, version, date_local, role, dto_hash, state, link_status, link_checked_at "
+            f"FROM {SCHEMA}.plan_workouts WHERE plan_id = %s ORDER BY date_local, workout_key"
+        )
         with self.transaction() as c:
             rows = self._rows(c, sql, (check_plan_id(plan_id),))
         keys = ("workout_key", "version", "date_local", "role", "dto_hash", "state", "link_status", "link_checked_at")
@@ -1156,25 +1469,44 @@ class PgPlanStore:
     def live_workouts(self, on_or_after=None):
         with self.transaction() as c:
             if on_or_after is None:
-                return int(self._rows(c, f"SELECT count(*) FROM {SCHEMA}.plan_workouts WHERE state = ANY(%s)",
-                                      (list(LIVE_STATES),))[0][0])
+                return int(
+                    self._rows(
+                        c, f"SELECT count(*) FROM {SCHEMA}.plan_workouts WHERE state = ANY(%s)", (list(LIVE_STATES),)
+                    )[0][0]
+                )
             day = _date_arg(on_or_after, "on_or_after")
-            return int(self._rows(
-                c, f"SELECT count(*) FROM {SCHEMA}.plan_workouts WHERE state = ANY(%s) AND garmin_workout_id IS "
-                   "NOT NULL AND linked_activity_id IS NULL AND date_local >= %s", (list(CLEANUP_STATES), day))[0][0])
+            return int(
+                self._rows(
+                    c,
+                    f"SELECT count(*) FROM {SCHEMA}.plan_workouts WHERE state = ANY(%s) AND garmin_workout_id IS "
+                    "NOT NULL AND linked_activity_id IS NULL AND date_local >= %s",
+                    (list(CLEANUP_STATES), day),
+                )[0][0]
+            )
 
     def retention(self, now=None, *, conn=None):
         now = now or _utcnow()
         with self._use(conn) as c:
             plans = self._rows(
-                c, f"DELETE FROM {SCHEMA}.plans WHERE (status = 'draft' AND updated_at < %s) OR "
-                   "(status IN ('cancelled', 'finished') AND coalesce(ended_at, updated_at) < %s) RETURNING 1",
-                (now - dt.timedelta(days=DRAFT_DAYS), now - dt.timedelta(days=ENDED_DAYS)))
-            tokens = self._rows(c, f"DELETE FROM {SCHEMA}.plan_tokens WHERE expires_at < %s RETURNING 1",
-                                (now - dt.timedelta(days=TOKEN_DAYS),))
-        if plans or tokens:
-            LOG.info("plans: retention removed %d plan(s) and %d token(s)", len(plans), len(tokens))
-        return {"plans": len(plans), "tokens": len(tokens)}
+                c,
+                f"DELETE FROM {SCHEMA}.plans WHERE (status = 'draft' AND updated_at < %s) OR "
+                "(status IN ('cancelled', 'finished') AND coalesce(ended_at, updated_at) < %s) RETURNING 1",
+                (now - dt.timedelta(days=DRAFT_DAYS), now - dt.timedelta(days=ENDED_DAYS)),
+            )
+            tokens = self._rows(
+                c,
+                f"DELETE FROM {SCHEMA}.plan_tokens WHERE expires_at < %s RETURNING 1",
+                (now - dt.timedelta(days=TOKEN_DAYS),),
+            )
+            days = self._rows(c, f"DELETE FROM {SCHEMA}.day_feedback WHERE day < %s RETURNING 1", (_day_cutoff(now),))
+        if plans or tokens or days:
+            LOG.info(
+                "plans: retention removed %d plan(s), %d token(s) and %d day(s) of feedback by date",
+                len(plans),
+                len(tokens),
+                len(days),
+            )
+        return {"plans": len(plans), "tokens": len(tokens), "day_feedback": len(days)}
 
     # --- Stage 2: tokens and the plan's workouts on Garmin ---------------------------------------------------
     # Times come from Python (now()), like MemoryPlanStore's clock, so a token's windows read the same on both.
@@ -1182,8 +1514,10 @@ class PgPlanStore:
     def now(self) -> dt.datetime:
         return _utcnow()
 
-    _TOKEN_COLS = ("token_hash, plan_id, version, action, ops, ops_hash, status, result, created_at, expires_at, "
-                   "first_used_at, done_at")
+    _TOKEN_COLS = (
+        "token_hash, plan_id, version, action, ops, ops_hash, status, result, created_at, expires_at, "
+        "first_used_at, done_at"
+    )
 
     def issue_token(self, plan_id: str, version: int, action: str, ops: Dict[str, Any]) -> Tuple[str, dt.datetime]:
         pid, version, action, ops = _token_args(plan_id, version, action, ops)
@@ -1191,10 +1525,21 @@ class PgPlanStore:
         with self.transaction() as c:
             if not self._rows(c, f"SELECT 1 FROM {SCHEMA}.plans WHERE plan_id = %s", (pid,)):
                 raise PlanNotFound("plans: no plan with this id")
-            self._rows(c, f"INSERT INTO {SCHEMA}.plan_tokens (token_hash, plan_id, version, action, ops, ops_hash, "
-                          "status, created_at, expires_at) VALUES (%s, %s, %s, %s, %s, %s, 'issued', %s, %s)",
-                       (token_hash(token), pid, version, action, self._Jsonb(ops), ops_digest(ops), now,
-                        now + TOKEN_FIRST_USE))
+            self._rows(
+                c,
+                f"INSERT INTO {SCHEMA}.plan_tokens (token_hash, plan_id, version, action, ops, ops_hash, "
+                "status, created_at, expires_at) VALUES (%s, %s, %s, %s, %s, %s, 'issued', %s, %s)",
+                (
+                    token_hash(token),
+                    pid,
+                    version,
+                    action,
+                    self._Jsonb(ops),
+                    ops_digest(ops),
+                    now,
+                    now + TOKEN_FIRST_USE,
+                ),
+            )
         return token, now + TOKEN_FIRST_USE
 
     def token_row(self, token: str, plan_id: str, action: str) -> Dict[str, Any]:
@@ -1209,25 +1554,38 @@ class PgPlanStore:
     def claim_token(self, token: str) -> bool:
         h, now = token_hash(check_token(token)), _utcnow()
         with self.transaction() as c:
-            return bool(self._rows(c, f"UPDATE {SCHEMA}.plan_tokens SET status = 'running', first_used_at = "
-                                      "coalesce(first_used_at, %s), expires_at = coalesce(first_used_at, %s) + %s "
-                                      "WHERE token_hash = %s AND status = ANY(%s) RETURNING 1",
-                                   (now, now, TOKEN_RESUME, h, list(CLAIMABLE))))
+            return bool(
+                self._rows(
+                    c,
+                    f"UPDATE {SCHEMA}.plan_tokens SET status = 'running', first_used_at = "
+                    "coalesce(first_used_at, %s), expires_at = coalesce(first_used_at, %s) + %s "
+                    "WHERE token_hash = %s AND status = ANY(%s) RETURNING 1",
+                    (now, now, TOKEN_RESUME, h, list(CLAIMABLE)),
+                )
+            )
 
     def finish_token(self, token: str, status: str, result: Dict[str, Any]) -> None:
         h, status, result = token_hash(check_token(token)), _token_status(status), _json(result, "result")
         with self.transaction() as c:
-            self._rows(c, f"UPDATE {SCHEMA}.plan_tokens SET status = %s, result = %s, done_at = %s "
-                          "WHERE token_hash = %s",
-                       (status, self._Jsonb(result), _utcnow() if status == "done" else None, h))
+            self._rows(
+                c,
+                f"UPDATE {SCHEMA}.plan_tokens SET status = %s, result = %s, done_at = %s WHERE token_hash = %s",
+                (status, self._Jsonb(result), _utcnow() if status == "done" else None, h),
+            )
 
-    _WRITE_COLS = ("plan_id, workout_key, version, date_local, role, dto_hash, state, garmin_workout_id, "
-                   "garmin_schedule_id, state_changed_at, linked_activity_id, link_status, link_checked_at")
+    _WRITE_COLS = (
+        "plan_id, workout_key, version, date_local, role, dto_hash, state, garmin_workout_id, "
+        "garmin_schedule_id, state_changed_at, linked_activity_id, link_status, link_checked_at"
+    )
 
     def _write_rows(self, where: str, params: tuple) -> List[Dict[str, Any]]:
         with self.transaction() as c:
-            rows = self._rows(c, f"SELECT {self._WRITE_COLS} FROM {SCHEMA}.plan_workouts {where} "
-                                 "ORDER BY plan_id, date_local, workout_key", params)
+            rows = self._rows(
+                c,
+                f"SELECT {self._WRITE_COLS} FROM {SCHEMA}.plan_workouts {where} "
+                "ORDER BY plan_id, date_local, workout_key",
+                params,
+            )
         return [dict(zip(self._WRITE_COLS.split(", "), r)) for r in rows]
 
     def write_rows(self, plan_id: str) -> List[Dict[str, Any]]:
@@ -1242,17 +1600,31 @@ class PgPlanStore:
             if not self._rows(c, f"SELECT 1 FROM {SCHEMA}.plans WHERE plan_id = %s", (pid,)):
                 raise PlanNotFound("plans: no plan with this id")
             self._rows(
-                c, f"INSERT INTO {SCHEMA}.plan_workouts (plan_id, workout_key, version, date_local, role, dto_hash, "
-                   "state, garmin_workout_id, garmin_schedule_id, state_changed_at) VALUES (%s, %s, %s, %s, %s, %s, "
-                   "%s, %s, %s, %s) ON CONFLICT (plan_id, workout_key) DO UPDATE SET version = EXCLUDED.version, "
-                   "date_local = EXCLUDED.date_local, role = EXCLUDED.role, dto_hash = EXCLUDED.dto_hash, "
-                   "state = EXCLUDED.state, garmin_workout_id = EXCLUDED.garmin_workout_id, "
-                   "garmin_schedule_id = EXCLUDED.garmin_schedule_id, state_changed_at = EXCLUDED.state_changed_at",
-                (pid, r["workout_key"], r["version"], r["date_local"], r["role"], r["dto_hash"], r["state"],
-                 r["garmin_workout_id"], r["garmin_schedule_id"], _utcnow()))
+                c,
+                f"INSERT INTO {SCHEMA}.plan_workouts (plan_id, workout_key, version, date_local, role, dto_hash, "
+                "state, garmin_workout_id, garmin_schedule_id, state_changed_at) VALUES (%s, %s, %s, %s, %s, %s, "
+                "%s, %s, %s, %s) ON CONFLICT (plan_id, workout_key) DO UPDATE SET version = EXCLUDED.version, "
+                "date_local = EXCLUDED.date_local, role = EXCLUDED.role, dto_hash = EXCLUDED.dto_hash, "
+                "state = EXCLUDED.state, garmin_workout_id = EXCLUDED.garmin_workout_id, "
+                "garmin_schedule_id = EXCLUDED.garmin_schedule_id, state_changed_at = EXCLUDED.state_changed_at",
+                (
+                    pid,
+                    r["workout_key"],
+                    r["version"],
+                    r["date_local"],
+                    r["role"],
+                    r["dto_hash"],
+                    r["state"],
+                    r["garmin_workout_id"],
+                    r["garmin_schedule_id"],
+                    _utcnow(),
+                ),
+            )
 
-    _FINISH_SQL = (f"UPDATE {SCHEMA}.plans SET status = 'finished', updated_at = now(), ended_at = now() "
-                   "WHERE status = 'active' AND race_date < %s")
+    _FINISH_SQL = (
+        f"UPDATE {SCHEMA}.plans SET status = 'finished', updated_at = now(), ended_at = now() "
+        "WHERE status = 'active' AND race_date < %s"
+    )
 
     def finish_past(self, today, account_fp=None):
         day = _date_arg(today, "today")
@@ -1270,8 +1642,7 @@ class PgPlanStore:
         pid, status = check_plan_id(plan_id), _plan_status(status)
         day = _date_arg(today, "today") if today is not None else None
         with self.transaction() as c:
-            rows = self._rows(c, f"SELECT account_fp, status FROM {SCHEMA}.plans WHERE plan_id = %s FOR UPDATE",
-                              (pid,))
+            rows = self._rows(c, f"SELECT account_fp, status FROM {SCHEMA}.plans WHERE plan_id = %s FOR UPDATE", (pid,))
             if not rows:
                 raise PlanNotFound("plans: no plan with this id")
             fp, current = rows[0]
@@ -1282,9 +1653,11 @@ class PgPlanStore:
                     raise PlanConflict("plans: another plan of this account is active")
                 self._rows(c, f"UPDATE {SCHEMA}.plans SET activated_at = now() WHERE plan_id = %s", (pid,))
             ended = "now()" if status in ("cancelled", "finished") else "ended_at"
-            self._rows(c, f"UPDATE {SCHEMA}.plans SET status = %s, updated_at = now(), ended_at = {ended} "
-                          "WHERE plan_id = %s", (status, pid))
-
+            self._rows(
+                c,
+                f"UPDATE {SCHEMA}.plans SET status = %s, updated_at = now(), ended_at = {ended} WHERE plan_id = %s",
+                (status, pid),
+            )
 
     # --- Stage 3: tracking links and feedback ---
 
@@ -1293,13 +1666,19 @@ class PgPlanStore:
         plan, or None while it has none (a draft is never tracked; get_plan(account_fp) still gives it)."""
         return _active_only(self.get_plan(account_fp))
 
-    _LINK_COLS = ("workout_key, version, date_local, role, dto_hash, state, garmin_workout_id, linked_activity_id, "
-                  "link_status, link_checked_at")
+    _LINK_COLS = (
+        "workout_key, version, date_local, role, dto_hash, state, garmin_workout_id, linked_activity_id, "
+        "link_status, link_checked_at"
+    )
 
     def links(self, plan_id):
         with self.transaction() as c:
-            rows = self._rows(c, f"SELECT {self._LINK_COLS} FROM {SCHEMA}.plan_workouts WHERE plan_id = %s "
-                                 "ORDER BY date_local, workout_key", (check_plan_id(plan_id),))
+            rows = self._rows(
+                c,
+                f"SELECT {self._LINK_COLS} FROM {SCHEMA}.plan_workouts WHERE plan_id = %s "
+                "ORDER BY date_local, workout_key",
+                (check_plan_id(plan_id),),
+            )
         return [dict(zip(self._LINK_COLS.split(", "), r)) for r in rows]
 
     def save_links(self, plan_id, version, links, checked_at=None):
@@ -1307,35 +1686,56 @@ class PgPlanStore:
         version = _small_int(version, 1, 1_000_000, "version")
         items = [check_link(link) for link in links]
         local = f"{SCHEMA}.plan_workouts.state = '{LOCAL_STATE}'"
-        sql = (f"INSERT INTO {SCHEMA}.plan_workouts (plan_id, workout_key, version, date_local, role, dto_hash, state, "
-               "linked_activity_id, link_status, link_checked_at) "
-               f"VALUES (%s, %s, %s, %s, %s, %s, '{LOCAL_STATE}', %s, %s, coalesce(%s::timestamptz, now())) "
-               "ON CONFLICT (plan_id, workout_key) DO UPDATE SET linked_activity_id = EXCLUDED.linked_activity_id, "
-               "link_status = EXCLUDED.link_status, link_checked_at = EXCLUDED.link_checked_at, "
-               f"version = CASE WHEN {local} THEN EXCLUDED.version ELSE {SCHEMA}.plan_workouts.version END, "
-               f"date_local = CASE WHEN {local} THEN EXCLUDED.date_local ELSE {SCHEMA}.plan_workouts.date_local END, "
-               f"role = CASE WHEN {local} THEN EXCLUDED.role ELSE {SCHEMA}.plan_workouts.role END, "
-               f"dto_hash = CASE WHEN {local} THEN EXCLUDED.dto_hash ELSE {SCHEMA}.plan_workouts.dto_hash END")
+        sql = (
+            f"INSERT INTO {SCHEMA}.plan_workouts (plan_id, workout_key, version, date_local, role, dto_hash, state, "
+            "linked_activity_id, link_status, link_checked_at) "
+            f"VALUES (%s, %s, %s, %s, %s, %s, '{LOCAL_STATE}', %s, %s, coalesce(%s::timestamptz, now())) "
+            "ON CONFLICT (plan_id, workout_key) DO UPDATE SET linked_activity_id = EXCLUDED.linked_activity_id, "
+            "link_status = EXCLUDED.link_status, link_checked_at = EXCLUDED.link_checked_at, "
+            f"version = CASE WHEN {local} THEN EXCLUDED.version ELSE {SCHEMA}.plan_workouts.version END, "
+            f"date_local = CASE WHEN {local} THEN EXCLUDED.date_local ELSE {SCHEMA}.plan_workouts.date_local END, "
+            f"role = CASE WHEN {local} THEN EXCLUDED.role ELSE {SCHEMA}.plan_workouts.role END, "
+            f"dto_hash = CASE WHEN {local} THEN EXCLUDED.dto_hash ELSE {SCHEMA}.plan_workouts.dto_hash END"
+        )
         with self.transaction() as c:
             if not self._rows(c, f"SELECT 1 FROM {SCHEMA}.plans WHERE plan_id = %s", (pid,)):
                 raise PlanNotFound("plans: no plan with this id")
             for i in items:
-                self._rows(c, sql, (pid, i["workout_key"], version, i["date_local"], i["role"], i["dto_hash"],
-                                    i["linked_activity_id"], i["link_status"], checked_at))
+                self._rows(
+                    c,
+                    sql,
+                    (
+                        pid,
+                        i["workout_key"],
+                        version,
+                        i["date_local"],
+                        i["role"],
+                        i["dto_hash"],
+                        i["linked_activity_id"],
+                        i["link_status"],
+                        checked_at,
+                    ),
+                )
         return len(items)
 
     def save_feedback(self, plan_id, workout_key, rpe=None, pain=None, pain_location=None, sharp=None):
         pid, key = check_plan_id(plan_id), check_workout_key(workout_key)
-        sql = (f"INSERT INTO {SCHEMA}.plan_feedback (plan_id, workout_key, rpe, pain, pain_location, sharp) "
-               "VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT (plan_id, workout_key) DO UPDATE SET rpe = EXCLUDED.rpe, "
-               "pain = EXCLUDED.pain, pain_location = EXCLUDED.pain_location, sharp = EXCLUDED.sharp, "
-               "updated_at = now() RETURNING (xmax = 0)")
+        sql = (
+            f"INSERT INTO {SCHEMA}.plan_feedback (plan_id, workout_key, rpe, pain, pain_location, sharp) "
+            "VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT (plan_id, workout_key) DO UPDATE SET rpe = EXCLUDED.rpe, "
+            "pain = EXCLUDED.pain, pain_location = EXCLUDED.pain_location, sharp = EXCLUDED.sharp, "
+            "updated_at = now() RETURNING (xmax = 0)"
+        )
         with self.transaction() as c:
             if not self._rows(c, f"SELECT 1 FROM {SCHEMA}.plans WHERE plan_id = %s", (pid,)):
                 raise PlanNotFound("plans: no plan with this id")
             # the fields not given keep their stored values (merge_feedback), read under a row lock
-            got = self._rows(c, f"SELECT rpe, pain, pain_location, sharp FROM {SCHEMA}.plan_feedback "
-                                "WHERE plan_id = %s AND workout_key = %s FOR UPDATE", (pid, key))
+            got = self._rows(
+                c,
+                f"SELECT rpe, pain, pain_location, sharp FROM {SCHEMA}.plan_feedback "
+                "WHERE plan_id = %s AND workout_key = %s FOR UPDATE",
+                (pid, key),
+            )
             old = dict(zip(("rpe", "pain", "pain_location", "sharp"), got[0])) if got else None
             rpe, pain, location, sharp = merge_feedback(old, rpe, pain, pain_location, sharp)
             rows = self._rows(c, sql, (pid, key, rpe, pain, location, sharp))
@@ -1345,33 +1745,97 @@ class PgPlanStore:
 
     def feedback(self, plan_id):
         with self.transaction() as c:
-            rows = self._rows(c, f"SELECT {self._FEEDBACK_COLS} FROM {SCHEMA}.plan_feedback WHERE plan_id = %s "
-                                 "ORDER BY workout_key", (check_plan_id(plan_id),))
+            rows = self._rows(
+                c,
+                f"SELECT {self._FEEDBACK_COLS} FROM {SCHEMA}.plan_feedback WHERE plan_id = %s ORDER BY workout_key",
+                (check_plan_id(plan_id),),
+            )
         return [dict(zip(self._FEEDBACK_COLS.split(", "), r)) for r in rows]
+
+    # --- 1.2.5: feedback by date (no plan) ---
+
+    def save_day_feedback(self, account_fp, day, rpe=None, pain=None, pain_location=None, sharp=None):
+        fp, day = _day_args(account_fp, day)
+        _check_given(rpe, pain, pain_location, sharp)
+        sql = (
+            f"INSERT INTO {SCHEMA}.day_feedback (account_fp, day, rpe, pain, pain_location, sharp) "
+            "VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT (account_fp, day) DO UPDATE SET rpe = EXCLUDED.rpe, "
+            "pain = EXCLUDED.pain, pain_location = EXCLUDED.pain_location, sharp = EXCLUDED.sharp, "
+            "updated_at = now() RETURNING (xmax = 0)"
+        )
+        with self.transaction() as c:
+            # the fields not given keep their stored values (merge_feedback), read under a row lock
+            got = self._rows(
+                c,
+                f"SELECT rpe, pain, pain_location, sharp FROM {SCHEMA}.day_feedback "
+                "WHERE account_fp = %s AND day = %s FOR UPDATE",
+                (fp, day),
+            )
+            old = dict(zip(("rpe", "pain", "pain_location", "sharp"), got[0])) if got else None
+            rpe, pain, location, sharp = merge_feedback(old, rpe, pain, pain_location, sharp)
+            rows = self._rows(c, sql, (fp, day, rpe, pain, location, sharp))
+        return bool(rows[0][0])
+
+    def day_feedback(self, account_fp, date_from, date_to):
+        fp, first, last = _fp(account_fp), _date_arg(date_from, "date_from"), _date_arg(date_to, "date_to")
+        with self.transaction() as c:
+            rows = self._rows(
+                c,
+                f"SELECT {', '.join(DAY_FEEDBACK_KEYS)} FROM {SCHEMA}.day_feedback "
+                "WHERE account_fp = %s AND day BETWEEN %s AND %s ORDER BY day",
+                (fp, first, last),
+            )
+        return [dict(zip(DAY_FEEDBACK_KEYS, r)) for r in rows]
+
+    def clear_day_feedback(self, account_fp, day):
+        fp, day = _day_args(account_fp, day)
+        with self.transaction() as c:
+            rows = self._rows(
+                c, f"DELETE FROM {SCHEMA}.day_feedback WHERE account_fp = %s AND day = %s RETURNING 1", (fp, day)
+            )
+        return bool(rows)
 
     # --- Stage 4: weekly changes ---
 
-    _CHANGE_COLS = ("change_id, plan_id, week_start, kind, from_value, to_value, reason, evidence, status, "
-                    "created_at, updated_at")
+    _CHANGE_COLS = (
+        "change_id, plan_id, week_start, kind, from_value, to_value, reason, evidence, status, created_at, updated_at"
+    )
 
     def save_changes(self, plan_id, week_start, changes):
         pid, week = check_plan_id(plan_id), _date_arg(week_start, "week_start")
         items = _checked_changes(changes)
-        upsert = (f"INSERT INTO {SCHEMA}.plan_changes (change_id, plan_id, week_start, kind, from_value, to_value, "
-                  "reason, evidence, status) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'proposed') "
-                  "ON CONFLICT (change_id) DO UPDATE SET kind = EXCLUDED.kind, from_value = EXCLUDED.from_value, "
-                  "to_value = EXCLUDED.to_value, reason = EXCLUDED.reason, evidence = EXCLUDED.evidence, "
-                  f"updated_at = now() WHERE {SCHEMA}.plan_changes.status = 'proposed' "
-                  f"AND {SCHEMA}.plan_changes.plan_id = EXCLUDED.plan_id")
+        upsert = (
+            f"INSERT INTO {SCHEMA}.plan_changes (change_id, plan_id, week_start, kind, from_value, to_value, "
+            "reason, evidence, status) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'proposed') "
+            "ON CONFLICT (change_id) DO UPDATE SET kind = EXCLUDED.kind, from_value = EXCLUDED.from_value, "
+            "to_value = EXCLUDED.to_value, reason = EXCLUDED.reason, evidence = EXCLUDED.evidence, "
+            f"updated_at = now() WHERE {SCHEMA}.plan_changes.status = 'proposed' "
+            f"AND {SCHEMA}.plan_changes.plan_id = EXCLUDED.plan_id"
+        )
         with self.transaction() as c:
             if not self._rows(c, f"SELECT 1 FROM {SCHEMA}.plans WHERE plan_id = %s FOR UPDATE", (pid,)):
                 raise PlanNotFound("plans: no plan with this id")
-            self._rows(c, f"DELETE FROM {SCHEMA}.plan_changes WHERE plan_id = %s AND week_start = %s "
-                          "AND status = 'proposed' AND NOT (change_id = ANY(%s))",
-                       (pid, week, [i["change_id"] for i in items]))
+            self._rows(
+                c,
+                f"DELETE FROM {SCHEMA}.plan_changes WHERE plan_id = %s AND week_start = %s "
+                "AND status = 'proposed' AND NOT (change_id = ANY(%s))",
+                (pid, week, [i["change_id"] for i in items]),
+            )
             for i in items:
-                self._rows(c, upsert, (i["change_id"], pid, week, i["kind"], self._Jsonb(i["from_value"]),
-                                       self._Jsonb(i["to_value"]), i["reason"], self._Jsonb(i["evidence"])))
+                self._rows(
+                    c,
+                    upsert,
+                    (
+                        i["change_id"],
+                        pid,
+                        week,
+                        i["kind"],
+                        self._Jsonb(i["from_value"]),
+                        self._Jsonb(i["to_value"]),
+                        i["reason"],
+                        self._Jsonb(i["evidence"]),
+                    ),
+                )
         return self.changes_of(pid, week_start=week)
 
     def changes_of(self, plan_id, change_ids=None, week_start=None):
@@ -1385,8 +1849,11 @@ class PgPlanStore:
             where += " AND week_start = %s"
             params.append(_date_arg(week_start, "week_start"))
         with self.transaction() as c:
-            rows = self._rows(c, f"SELECT {self._CHANGE_COLS} FROM {SCHEMA}.plan_changes WHERE {where} "
-                                 "ORDER BY week_start, change_id", tuple(params))
+            rows = self._rows(
+                c,
+                f"SELECT {self._CHANGE_COLS} FROM {SCHEMA}.plan_changes WHERE {where} ORDER BY week_start, change_id",
+                tuple(params),
+            )
         out = []
         for r in rows:
             row = dict(zip(self._CHANGE_COLS.split(", "), r))
@@ -1397,15 +1864,17 @@ class PgPlanStore:
 
     def set_change_status(self, plan_id, change_ids, status):
         pid, ids, status = check_plan_id(plan_id), _change_ids(change_ids), _change_status(status)
-        lower = list(CHANGE_STATUSES[:CHANGE_STATUSES.index(status)])
+        lower = list(CHANGE_STATUSES[: CHANGE_STATUSES.index(status)])
         if not ids or not lower:
             return 0
         with self.transaction() as c:
-            rows = self._rows(c, f"UPDATE {SCHEMA}.plan_changes SET status = %s, updated_at = now() "
-                                 "WHERE plan_id = %s AND change_id = ANY(%s) AND status = ANY(%s) RETURNING 1",
-                              (status, pid, ids, lower))
+            rows = self._rows(
+                c,
+                f"UPDATE {SCHEMA}.plan_changes SET status = %s, updated_at = now() "
+                "WHERE plan_id = %s AND change_id = ANY(%s) AND status = ANY(%s) RETURNING 1",
+                (status, pid, ids, lower),
+            )
         return len(rows)
-
 
 
 def _loads(value: Any) -> Any:

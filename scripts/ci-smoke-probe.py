@@ -51,23 +51,41 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-INIT = {"jsonrpc": "2.0", "id": 1, "method": "initialize",
-        "params": {"protocolVersion": "2025-06-18", "capabilities": {},
-                   "clientInfo": {"name": "ci-smoke-probe", "version": "1"}}}
+INIT = {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "initialize",
+    "params": {
+        "protocolVersion": "2025-06-18",
+        "capabilities": {},
+        "clientInfo": {"name": "ci-smoke-probe", "version": "1"},
+    },
+}
 ACCEPT = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
 failed = []
 # The own write tools (launch.OWN_WRITE_TOOLS) and the destructiveHint each carries; all are idempotent.
-WRITE_TOOL_DESTRUCTIVE = {"plan_commit": False, "log_feedback": False, "plan_activate": False, "plan_cancel": True,
-                          "plan_apply_changes": True}
+# log_feedback is destructive: its `clear` removes a day's record (launch.TRACKING_EFFECTS).
+WRITE_TOOL_DESTRUCTIVE = {
+    "plan_commit": False,
+    "log_feedback": True,
+    "plan_activate": False,
+    "plan_cancel": True,
+    "plan_apply_changes": True,
+}
 # The openWorldHint each carries: log_feedback and plan_activate are in upstream's LOCAL_ONLY_TOOLS
 # (launch.patch()); the others write Garmin.
-WRITE_TOOL_OPEN_WORLD = {"plan_commit": True, "log_feedback": False, "plan_activate": False, "plan_cancel": True,
-                         "plan_apply_changes": True}
+WRITE_TOOL_OPEN_WORLD = {
+    "plan_commit": True,
+    "log_feedback": False,
+    "plan_activate": False,
+    "plan_cancel": True,
+    "plan_apply_changes": True,
+}
 # The consent page's calendar box (owner_auth._form_page), offered only with PLAN_WRITES=on.
 WRITE_BOX_TEXT = "Also allow this app to change my Garmin calendar"
-WRITE_FIELD = "plan_write"        # owner_auth.WRITE_FIELD
-WRITE_SCOPE = "plan:write"        # plan_confirm.WRITE_SCOPE
-CALLBACK = "https://claude.ai/api/mcp/auth_callback"   # auth_config.CLAUDE_CALLBACKS[0]
+WRITE_FIELD = "plan_write"  # owner_auth.WRITE_FIELD
+WRITE_SCOPE = "plan:write"  # plan_confirm.WRITE_SCOPE
+CALLBACK = "https://claude.ai/api/mcp/auth_callback"  # auth_config.CLAUDE_CALLBACKS[0]
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -158,8 +176,9 @@ class Session:
         http("POST", mcp, {"jsonrpc": "2.0", "method": "notifications/initialized"}, self.headers)
 
     def rpc(self, req_id, method, params):
-        code, _, text = http("POST", self.mcp, {"jsonrpc": "2.0", "id": req_id, "method": method,
-                                                "params": params}, self.headers)
+        code, _, text = http(
+            "POST", self.mcp, {"jsonrpc": "2.0", "id": req_id, "method": method, "params": params}, self.headers
+        )
         return code, message(text).get("result") or {}
 
     def tools(self):
@@ -174,21 +193,31 @@ def check_tools(label, code, tools, want, writes):
     """The tools check (exact names, read-only hints) and, with writes, the write-tools check; returns
     {name: annotations} for comparing two listings."""
     names = {t.get("name") for t in tools}
-    read_only = all((t.get("annotations") or {}).get("readOnlyHint") is True for t in tools
-                    if t.get("name") not in writes)
+    read_only = all(
+        (t.get("annotations") or {}).get("readOnlyHint") is True for t in tools if t.get("name") not in writes
+    )
     diff = sorted(f"+{n}" for n in names - want) + sorted(f"-{n}" for n in want - names)
     kind = "all readOnlyHint" if not writes else "all but the write tools readOnlyHint"
-    record(label, code == 200 and names == want and len(tools) == len(want) and read_only,
-           f"{len(tools)} tools (want {len(want)}); {kind}: {'yes' if read_only else 'no'}"
-           + (f"; differences: {' '.join(diff)}" if diff else ""))
+    record(
+        label,
+        code == 200 and names == want and len(tools) == len(want) and read_only,
+        f"{len(tools)} tools (want {len(want)}); {kind}: {'yes' if read_only else 'no'}"
+        + (f"; differences: {' '.join(diff)}" if diff else ""),
+    )
     if writes:
         by_name = {t.get("name"): t for t in tools}
         missing = [n for n in writes if n not in by_name]
         wrong = [f"{n}: {w}" for n in writes if n in by_name for w in [write_hints(by_name[n])] if w]
-        detail = "; ".join([f"{len(writes)} write tool(s): {', '.join(writes)}"]
-                           + ([f"not listed: {', '.join(missing)}"] if missing else []) + wrong)
-        record(label.replace("tools", "write-tools"), not missing and not wrong,
-               detail if missing or wrong else detail + "; listed, readOnlyHint=false, hints of their kind")
+        detail = "; ".join(
+            [f"{len(writes)} write tool(s): {', '.join(writes)}"]
+            + ([f"not listed: {', '.join(missing)}"] if missing else [])
+            + wrong
+        )
+        record(
+            label.replace("tools", "write-tools"),
+            not missing and not wrong,
+            detail if missing or wrong else detail + "; listed, readOnlyHint=false, hints of their kind",
+        )
     return {t.get("name"): t.get("annotations") or {} for t in tools}
 
 
@@ -196,18 +225,29 @@ def refused_call(label, session, name, args, want):
     code, result = session.call(name, args)
     out = text_of(result)
     ok = code == 200 and want in out and "Traceback" not in out
-    record(label, ok, f"{name}: HTTP {code}; isError {result.get('isError')}; holds {want!r}: "
-           f"{'yes' if want in out else 'no'}; {out[:100]!r}")
+    record(
+        label,
+        ok,
+        f"{name}: HTTP {code}; isError {result.get('isError')}; holds {want!r}: "
+        f"{'yes' if want in out else 'no'}; {out[:100]!r}",
+    )
 
 
 def oauth_token(base, owner_secret, tick):
     """Sign in as Claude does; (access token or None, granted scopes, consent page text). Records each step."""
     mcp = base + "/mcp"
-    code, _, text = http("POST", base + "/register", {
-        "client_name": "ci-smoke-probe", "redirect_uris": [CALLBACK], "grant_types": ["authorization_code",
-                                                                                       "refresh_token"],
-        "response_types": ["code"], "token_endpoint_auth_method": "client_secret_post"},
-        {"Content-Type": "application/json"})
+    code, _, text = http(
+        "POST",
+        base + "/register",
+        {
+            "client_name": "ci-smoke-probe",
+            "redirect_uris": [CALLBACK],
+            "grant_types": ["authorization_code", "refresh_token"],
+            "response_types": ["code"],
+            "token_endpoint_auth_method": "client_secret_post",
+        },
+        {"Content-Type": "application/json"},
+    )
     client = message(text) if code in (200, 201) else {}
     if not client.get("client_id"):
         record("oauth/register", False, f"POST /register {code}")
@@ -215,10 +255,18 @@ def oauth_token(base, owner_secret, tick):
     verifier = secrets.token_urlsafe(48)
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
     state = secrets.token_urlsafe(16)
-    query = urllib.parse.urlencode({"response_type": "code", "client_id": client["client_id"],
-                                    "redirect_uri": CALLBACK, "code_challenge": challenge,
-                                    "code_challenge_method": "S256", "state": state, "scope": "offline_access",
-                                    "resource": mcp})
+    query = urllib.parse.urlencode(
+        {
+            "response_type": "code",
+            "client_id": client["client_id"],
+            "redirect_uri": CALLBACK,
+            "code_challenge": challenge,
+            "code_challenge_method": "S256",
+            "state": state,
+            "scope": "offline_access",
+            "resource": mcp,
+        }
+    )
     code, hdrs, _ = http("GET", f"{base}/authorize?{query}")
     location = (hdrs.get("Location") if hdrs else "") or ""
     req = (urllib.parse.parse_qs(urllib.parse.urlsplit(location).query).get("req") or [""])[0]
@@ -238,10 +286,18 @@ def oauth_token(base, owner_secret, tick):
     if code not in (302, 303) or not back.get("code") or back.get("state") != state:
         record("oauth/consent", False, f"POST /consent {code}; code: {'yes' if back.get('code') else 'no'}")
         return None, "", page
-    code, _, text = form(base + "/token", {
-        "grant_type": "authorization_code", "code": back["code"], "redirect_uri": CALLBACK,
-        "client_id": client["client_id"], "client_secret": client.get("client_secret") or "",
-        "code_verifier": verifier, "resource": mcp})
+    code, _, text = form(
+        base + "/token",
+        {
+            "grant_type": "authorization_code",
+            "code": back["code"],
+            "redirect_uri": CALLBACK,
+            "client_id": client["client_id"],
+            "client_secret": client.get("client_secret") or "",
+            "code_verifier": verifier,
+            "resource": mcp,
+        },
+    )
     answer = message(text)
     if code != 200 or not answer.get("access_token"):
         record("oauth/token", False, f"POST /token {code}")
@@ -259,8 +315,12 @@ def main(argv=None):
     p.add_argument("--call", required=True, help="a tool to call once")
     p.add_argument("--call-args", default="{}")
     p.add_argument("--expect-error", required=True, help="text the tool's isError answer must hold")
-    p.add_argument("--write-tools", default="", metavar="NAMES",
-                   help="comma-separated write tools that must be listed as writes (never called)")
+    p.add_argument(
+        "--write-tools",
+        default="",
+        metavar="NAMES",
+        help="comma-separated write tools that must be listed as writes (never called)",
+    )
     p.add_argument("--instructions", metavar="FILE", help="the exact server instructions")
     p.add_argument("--refused-call", metavar="NAME", help="a write tool the static bearer must be refused")
     p.add_argument("--refused-args", default="{}")
@@ -292,8 +352,11 @@ def main(argv=None):
     record("readyz", code == a.expect_ready, f"GET /readyz {code} (want {a.expect_ready}) {text[:60]!r}")
     code, hdrs, _ = http("POST", mcp, INIT, ACCEPT)
     www = hdrs.get("WWW-Authenticate", "") if hdrs else ""
-    record("no-token", code == 401 and "resource_metadata=" in www,
-           f"POST /mcp without a token {code}; resource_metadata: {'yes' if 'resource_metadata=' in www else 'no'}")
+    record(
+        "no-token",
+        code == 401 and "resource_metadata=" in www,
+        f"POST /mcp without a token {code}; resource_metadata: {'yes' if 'resource_metadata=' in www else 'no'}",
+    )
     if not token:
         record("token", False, "MCP_BEARER_TOKEN is not set in the container")
         return 1
@@ -306,13 +369,21 @@ def main(argv=None):
     record("initialize", s.code == 200 and bool(version), f"HTTP {s.code}, protocolVersion {version}")
     info = s.result.get("serverInfo") or {}
     ok = info.get("name") == a.expect_name and (a.expect_version is None or info.get("version") == a.expect_version)
-    record("server-info", ok, f"serverInfo name {info.get('name')!r}, version {info.get('version')!r} "
-           f"(want {a.expect_name!r}, {a.expect_version or 'any'!r})")
+    record(
+        "server-info",
+        ok,
+        f"serverInfo name {info.get('name')!r}, version {info.get('version')!r} "
+        f"(want {a.expect_name!r}, {a.expect_version or 'any'!r})",
+    )
     if instructions is not None:
         got = s.result.get("instructions")
         same = got == instructions
-        record("instructions", same, f"{len(got or '')} characters; equal to {a.instructions}: "
-               f"{'yes' if same else 'no'}" + ("" if same else f"; starts {(got or '')[:80]!r}"))
+        record(
+            "instructions",
+            same,
+            f"{len(got or '')} characters; equal to {a.instructions}: "
+            f"{'yes' if same else 'no'}" + ("" if same else f"; starts {(got or '')[:80]!r}"),
+        )
 
     want = {n for n in a.expect_names.split(",") if n}
     code, tools = s.tools()
@@ -334,23 +405,36 @@ def main(argv=None):
         access, scopes, page = oauth_token(a.base, owner_secret, tick)
         offered = WRITE_BOX_TEXT in page and f'name="{WRITE_FIELD}"' in page
         if page:
-            record("oauth/consent-box", offered == tick,
-                   f"the consent page offers {WRITE_BOX_TEXT!r}: {'yes' if offered else 'no'} "
-                   f"(want {'yes' if tick else 'no'})")
+            record(
+                "oauth/consent-box",
+                offered == tick,
+                f"the consent page offers {WRITE_BOX_TEXT!r}: {'yes' if offered else 'no'} "
+                f"(want {'yes' if tick else 'no'})",
+            )
         if access:
             granted = WRITE_SCOPE in scopes.split()
-            record("oauth/grant", granted == tick,
-                   f"token issued; scopes {scopes!r}; {WRITE_SCOPE}: {'yes' if granted else 'no'} "
-                   f"(want {'yes' if tick else 'no'})")
+            record(
+                "oauth/grant",
+                granted == tick,
+                f"token issued; scopes {scopes!r}; {WRITE_SCOPE}: {'yes' if granted else 'no'} "
+                f"(want {'yes' if tick else 'no'})",
+            )
             o = Session(mcp, access)
             record("oauth/initialize", o.code == 200, f"HTTP {o.code} with the OAuth token")
             if instructions is not None:
-                record("oauth/instructions", o.result.get("instructions") == instructions,
-                       "the same instructions with the OAuth token")
+                record(
+                    "oauth/instructions",
+                    o.result.get("instructions") == instructions,
+                    "the same instructions with the OAuth token",
+                )
             code, tools = o.tools()
             got = check_tools("oauth/tools", code, tools, want, writes)
-            record("oauth/same-hints", got == listed, "OAuth and static bearer list the same tools with the "
-                   f"same annotations: {'yes' if got == listed else 'no'}")
+            record(
+                "oauth/same-hints",
+                got == listed,
+                "OAuth and static bearer list the same tools with the "
+                f"same annotations: {'yes' if got == listed else 'no'}",
+            )
             if a.refused_call and a.oauth_refusal:
                 refused_call("oauth-write", o, a.refused_call, json.loads(a.refused_args), a.oauth_refusal)
 

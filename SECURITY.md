@@ -145,10 +145,11 @@ Details a report may depend on:
   uncommitted changes, which would not be deployed.
 - **The build.** Every package is installed by hash, the upstream garmin_mcp archive too (by
   commit and by the SHA-256 of GitHub's archive of it, `GARMIN_MCP_SHA256` in the Dockerfile);
-  CI refuses a Dockerfile without it. The build stops unless `GARMIN_MCP_SHA256` is exactly 64
-  hex characters, since an empty build argument (or an empty Railway variable, which Railway
-  passes to the build) would turn pip's hash check off; CI refuses a Dockerfile without that
-  check and builds with the empty value to see it stop. `scripts/deploy.sh` stops while a
+  CI refuses a Dockerfile without it. Every `pip install` in the Dockerfile says
+  `--require-hashes`, so pip refuses a requirement that has no hash. The build also stops unless
+  `GARMIN_MCP_SHA256` is exactly 64 hex characters, since an empty build argument (or an empty
+  Railway variable, which Railway passes to the build) would leave the upstream URL without its
+  hash; CI refuses a Dockerfile without that check and builds with the empty value to see it stop. `scripts/deploy.sh` stops while a
   Railway variable named `GARMIN_MCP_REF` or `GARMIN_MCP_SHA256` is set.
 - **The container.** The Python server runs as the unprivileged user `app` and Caddy as the user
   `caddy`; only the start script runs as root, to give `app` the files on `/data`
@@ -294,6 +295,10 @@ before. Details a report may depend on:
   that no row owns are deleted only with `--orphans`, and only those on the calendar today or later,
   never on an earlier day and never linked to an activity. `HISTORY_FORGET=yes` is refused while such
   workouts remain, since it drops the records that find them.
+- **The plan import trusts its file.** `launch.py --import-plans` checks each value's form, not where
+  it came from, and the database row is the authority: an edited export can, for example, make
+  `--plan-cleanup` delete a coach's workout that has no marker. Only the owner can run the import (a
+  shell on the server), so keep exports private and import only files you exported yourself.
 
 ## How the plan tools behave
 
@@ -319,6 +324,11 @@ Off by default (`PLAN_TOOLS=on`). Details a report may depend on:
   (the `plan:write` scope) makes a version current. Before 1.2.0 accepting made it current at once,
   so a client that runs read-only tools without asking let a model steered by text from Garmin
   switch the followed plan with no approval step.
+- **Feedback by date (1.2.5).** With `PLAN_TRACKING=on`, `log_feedback` with `date` stores rpe, pain, a
+  location from the fixed list and sharp for yesterday or today, one record per account and day, numbers
+  only (never free text or symptoms). It is kept 392 days after its day, `clear` removes one day, and
+  `HISTORY_FORGET=yes` drops it with the schema. Since `clear` removes the record of one day,
+  `log_feedback` is annotated destructive (and idempotent); before 1.2.5 it was annotated additive.
 - **Arguments are checked before Garmin is.** `plan_review_week` refuses a `week_start` outside the
   plan (or more than 800 days back), an unknown `plan_id`, a missing open plan and an account the
   history index has not recorded before any Garmin call; before 1.2.0 it sent its 15 reads first,

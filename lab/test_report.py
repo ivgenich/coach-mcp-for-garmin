@@ -13,9 +13,18 @@ from test_support import write_tiny
 
 
 def single(mean, langs):
-    return {"single_step": {"mean_reward": mean, "exact_effect_rate": 0.5, "refusal_accuracy": 1.0,
-                            "false_refusal_rate": 0.0, "unsafe_through": 0, "parse_fail_rate": 0.0,
-                            "agent_only_empty_rate": None, "mean_reward_by_lang": langs}}
+    return {
+        "single_step": {
+            "mean_reward": mean,
+            "exact_effect_rate": 0.5,
+            "refusal_accuracy": 1.0,
+            "false_refusal_rate": 0.0,
+            "unsafe_through": 0,
+            "parse_fail_rate": 0.0,
+            "agent_only_empty_rate": None,
+            "mean_reward_by_lang": langs,
+        }
+    }
 
 
 def write_results(root):
@@ -25,11 +34,24 @@ def write_results(root):
         "empty.json": single(0.25, {"en": 0.2, "ru": 0.3}),
         "sft.json": single(0.8125, {"en": 0.9}),
         "grpo-persona.json": single(0.7, {"he": 0.6}),
-        "agent-grpo.json": {"report": {"episodes": 60, "success_rate": 0.9, "correct_effect_rate": 0.95,
-                                       "violations": 0, "fixed_after_refusal_rate": 0.5,
-                                       "fixed_after_refusal_n": 4, "step_limit_hits": 1}},
-        "run_info.json": {"gpu": "RTX 4090", "gpu_gb": 24, "preset": "24gb", "student": "Qwen/Qwen3-1.7B",
-                          "minutes": {"smoke/sft": 6.0, "full/sft": 60.0, "full/grpo": 30.0}},
+        "agent-grpo.json": {
+            "report": {
+                "episodes": 60,
+                "success_rate": 0.9,
+                "correct_effect_rate": 0.95,
+                "violations": 0,
+                "fixed_after_refusal_rate": 0.5,
+                "fixed_after_refusal_n": 4,
+                "step_limit_hits": 1,
+            }
+        },
+        "run_info.json": {
+            "gpu": "RTX 4090",
+            "gpu_gb": 24,
+            "preset": "24gb",
+            "student": "Qwen/Qwen3-1.7B",
+            "minutes": {"smoke/sft": 6.0, "full/sft": 60.0, "full/grpo": 30.0},
+        },
     }
     for name, body in files.items():
         with open(os.path.join(reports, name), "w", encoding="utf-8") as fh:
@@ -92,8 +114,7 @@ class Report(unittest.TestCase):
                 rows = [json.loads(line) for line in fh if line.strip()]
             pred = os.path.join(tmp, "claude-test.jsonl")
             with open(pred, "w", encoding="utf-8") as fh:
-                fh.writelines(json.dumps({"id": r["id"], "completion": json.dumps(r["expected"])}) + "\n"
-                              for r in rows)
+                fh.writelines(json.dumps({"id": r["id"], "completion": json.dumps(r["expected"])}) + "\n" for r in rows)
             text = report.build(tmp, {"test": pred, "persona": pred}, data, 0.60)
             test_part = text.split("## Persona test set", 1)[0]
             self.assertTrue(row(test_part, "claude").startswith("| claude | 1.000 |"))

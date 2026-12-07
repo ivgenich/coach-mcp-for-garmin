@@ -23,6 +23,10 @@ config/enabled-tools.txt, and no environment variable can add a write tool.
                                       client-IP header Caddy is to read
                                       (auth_config.effective_edge_header) on
                                       stdout: entrypoint.sh, before Caddy starts
+    python launch.py --export-plans FILE | --import-plans FILE [--rebind-account]
+                                      write the training plans and their
+                                      feedback to a JSON file, or add a file's
+                                      rows back (plan_export.py)
 
 GARMIN_AUTH (required, no default) picks how the server reads Garmin: full
 (upstream's garminconnect login, every tool) or key (a Garmin Personal API
@@ -170,8 +174,10 @@ PLAN_READ_TOOLS = frozenset({"plan_assess", "plan_get", "plan_preview"})
 # The plan tracking write tools (PLAN_TRACKING=on, which needs PLAN_TOOLS=on): log_feedback (RPE and pain) and
 # plan_activate (start or stop following a stored plan) write only the app's own database, never Garmin. They
 # join the allowed list only from the switch (allowed_tools()), never from config/enabled-tools.txt or
-# GARMIN_ENABLED_TOOLS, and patch() then annotates them additive, idempotent and local-only (never read-only).
+# GARMIN_ENABLED_TOOLS, and patch() then annotates them idempotent and local-only (never read-only): plan_activate
+# additive, log_feedback destructive (its `clear` removes a day's record, and a new value replaces an old one).
 PLAN_TRACKING_TOOLS = frozenset({"log_feedback", "plan_activate"})
+TRACKING_EFFECTS = {"log_feedback": "DESTRUCTIVE_TOOLS", "plan_activate": "ADDITIVE_TOOLS"}
 # The weekly review (Stage 4, PLAN_TRACKING=on): plan_review_week reads Garmin and the plan database and stores
 # its proposals in the app's own database, nothing the user sees in Garmin or in the plan (the same bookkeeping
 # as get_daily_status refreshing the links), so it is a read tool: hinted read-only, in OWN_READ_TOOLS. It joins
@@ -184,7 +190,7 @@ OWN_READ_TOOLS = EXTRA_READ_ONLY_TOOLS | HISTORY_TOOLS | PLAN_READ_TOOLS | PLAN_
 # The plan write tools. Never merged into READ_ONLY_TOOLS, and never named in config/enabled-tools.txt or
 # GARMIN_ENABLED_TOOLS (both stay errors). PLAN_WRITE_TOOLS join the allowed list only with PLAN_WRITES=on and
 # PLAN_TRACKING_TOOLS only with PLAN_TRACKING=on (allowed_tools()); patch() then merges them into upstream's
-# effect sets (WRITE_EFFECTS; log_feedback additive, idempotent and local-only) so their hints are right.
+# effect sets (WRITE_EFFECTS; TRACKING_EFFECTS, idempotent and local-only) so their hints are right.
 # plan_apply_changes (Stage 4) joins only with PLAN_WRITES=on and PLAN_TRACKING=on (its token comes from
 # plan_review_week): destructive (it replaces the plan's own workouts) and idempotent (a done token replays).
 OWN_WRITE_TOOLS = frozenset({"log_feedback", "plan_activate", "plan_apply_changes", "plan_cancel", "plan_commit"})
@@ -194,8 +200,11 @@ PLAN_WRITE_TOOLS = frozenset({"plan_cancel", "plan_commit"})
 GARMIN_WRITE_TOOLS = PLAN_WRITE_TOOLS | PLAN_APPLY_TOOLS
 # name -> (upstream effect set, idempotent): plan_commit adds workouts, plan_cancel deletes them; both are safe to
 # repeat with the same token (a finished token replays its answer).
-WRITE_EFFECTS = {"plan_commit": ("ADDITIVE_TOOLS", True), "plan_cancel": ("DESTRUCTIVE_TOOLS", True),
-                 "plan_apply_changes": ("DESTRUCTIVE_TOOLS", True)}
+WRITE_EFFECTS = {
+    "plan_commit": ("ADDITIVE_TOOLS", True),
+    "plan_cancel": ("DESTRUCTIVE_TOOLS", True),
+    "plan_apply_changes": ("DESTRUCTIVE_TOOLS", True),
+}
 # This repo's tools: they clean their own read points (or answer no Garmin text), so call_tool() leaves
 # their answers as they are. ext/README.md counts and names them (a test keeps it equal).
 OWN_TOOLS = OWN_READ_TOOLS | OWN_WRITE_TOOLS
@@ -253,19 +262,25 @@ FILE_LABEL = "config/enabled-tools.txt"
 # secret pasted into the wrong variable and is named without its value.
 TOOL_NAME_SHAPE = re.compile(r"[a-z][a-z0-9]*(?:_[a-z][a-z0-9]*)+")
 TOOL_NAME_SHAPE_MAX = 200
-ERR_ENTRY_NOT_SHOWN = (f"GARMIN_ENABLED_TOOLS: an entry is not a tool name (it is not shown); "
-                       f"the variable can only narrow the read-only list in {FILE_LABEL}")
+ERR_ENTRY_NOT_SHOWN = (
+    f"GARMIN_ENABLED_TOOLS: an entry is not a tool name (it is not shown); "
+    f"the variable can only narrow the read-only list in {FILE_LABEL}"
+)
 # Upstream settings this server refuses (a set, non-blank value stops the start; the value is never shown).
 # GARMIN_TOOL_PROFILE (upstream #450) adds a built-in tool subset, write tools included, to the allowlist main()
 # hands upstream, past this server's own list. GARMIN_MCP_HTTP_TOKEN (upstream #451) puts a shared-secret check in
 # front of every HTTP path, the sign-in's consent and setup pages and its OAuth endpoints included.
 REFUSED_UPSTREAM_SETTINGS = (
-    ("GARMIN_TOOL_PROFILE",
-     f"GARMIN_TOOL_PROFILE is not supported; delete it, and to hide tools set GARMIN_ENABLED_TOOLS to the subset "
-     f"of {FILE_LABEL} to keep"),
-    ("GARMIN_MCP_HTTP_TOKEN",
-     "GARMIN_MCP_HTTP_TOKEN is not supported (its value is not shown); delete it: this server has its own "
-     "sign-in, and MCP_BEARER_TOKEN is its static bearer header"),
+    (
+        "GARMIN_TOOL_PROFILE",
+        f"GARMIN_TOOL_PROFILE is not supported; delete it, and to hide tools set GARMIN_ENABLED_TOOLS to the subset "
+        f"of {FILE_LABEL} to keep",
+    ),
+    (
+        "GARMIN_MCP_HTTP_TOKEN",
+        "GARMIN_MCP_HTTP_TOKEN is not supported (its value is not shown); delete it: this server has its own "
+        "sign-in, and MCP_BEARER_TOKEN is its static bearer header",
+    ),
 )
 
 
@@ -408,8 +423,13 @@ def allowed_tools(environ):
     allowed, errors = resolve_tools(environ, baked, read_only, write, available)
     if errors:
         raise ConfigError(errors)
-    if features.plan_writes and features.plan_tools and features.history and features.role == "app" \
-            and available is None:
+    if (
+        features.plan_writes
+        and features.plan_tools
+        and features.history
+        and features.role == "app"
+        and available is None
+    ):
         # Only from the switch: never from the file or GARMIN_ENABLED_TOOLS, and never an upstream write tool.
         allowed = allowed | (PLAN_WRITE_TOOLS - _upstream_write_tools())
         if getattr(features, "plan_tracking", False):
@@ -420,8 +440,12 @@ def allowed_tools(environ):
 def plan_tracking_tools(features, *, key_mode=False):
     """The tracking write tools PLAN_TRACKING=on turns on (PLAN_TRACKING_TOOLS: log_feedback and plan_activate,
     which write only the app's database), full mode and ROLE=app only."""
-    if key_mode or not (getattr(features, "plan_tracking", False) and features.plan_tools and features.history
-                        and features.role == "app"):
+    if key_mode or not (
+        getattr(features, "plan_tracking", False)
+        and features.plan_tools
+        and features.history
+        and features.role == "app"
+    ):
         return frozenset()
     return PLAN_TRACKING_TOOLS & OWN_WRITE_TOOLS
 
@@ -450,6 +474,18 @@ def _merge_write_effects(tool_annotations, tracking=False):
         setattr(tool_annotations, effect, getattr(tool_annotations, effect) | {name})
         if idempotent:
             tool_annotations.IDEMPOTENT_TOOLS = tool_annotations.IDEMPOTENT_TOOLS | {name}
+
+
+def _merge_tracking_effects(tool_annotations, tracking):
+    """PLAN_TRACKING=on: log_feedback and plan_activate are idempotent and local-only (they write only the app's
+    database); plan_activate is additive, log_feedback destructive (TRACKING_EFFECTS). Nothing changes without."""
+    if not tracking:
+        return
+    for name in tracking:
+        effect = TRACKING_EFFECTS[name]
+        setattr(tool_annotations, effect, getattr(tool_annotations, effect) | {name})
+    tool_annotations.IDEMPOTENT_TOOLS = tool_annotations.IDEMPOTENT_TOOLS | tracking
+    tool_annotations.LOCAL_ONLY_TOOLS = tool_annotations.LOCAL_ONLY_TOOLS | tracking
 
 
 # --- Argument checks and the Garmin request path guard (garmin_paths.py) --------------------------------------
@@ -519,8 +555,9 @@ def read_only_server_class(base, allowed):
         def add_tool(self, fn, name=None, *args, **kwargs):
             tool_name = name or getattr(fn, "__name__", None)
             if tool_name not in allowed:
-                print(f"launch: refused to register tool {tool_name!r}: not in the read-only allowlist",
-                      file=sys.stderr)
+                print(
+                    f"launch: refused to register tool {tool_name!r}: not in the read-only allowlist", file=sys.stderr
+                )
                 return None
             free_text = tool_name in server_instructions.FREE_TEXT_TOOLS
             if not args and (free_text or tool_name in TOOL_NOTES):
@@ -547,8 +584,9 @@ def read_only_server_class(base, allowed):
             except Exception:  # noqa: BLE001 - a check that breaks refuses rather than passes
                 refused = ("an argument", tool_errors.GENERIC_DETAIL)
             if refused is not None:
-                result = _failure(name, tool_errors.BAD_INPUT, refused[1],
-                                  f"argument {refused[0]} refused before Garmin")
+                result = _failure(
+                    name, tool_errors.BAD_INPUT, refused[1], f"argument {refused[0]} refused before Garmin"
+                )
                 _record_tool_call(name, "error", tool_errors.BAD_INPUT, 0.0, result, None)
                 return result
             # The guard (set up by main()) for a Garmin tool; the history tools and plan_get never call Garmin.
@@ -584,8 +622,9 @@ def read_only_server_class(base, allowed):
                         # (a success would end a login cooldown).
                         guard.after_outcome(garmin_guard.TOOL, _guard_outcome(group, sources))
                 if _TELEMETRY is not None:
-                    _record_tool_call(name, "ok" if group is None else "error", group,
-                                      time.monotonic() - started, result, guard)
+                    _record_tool_call(
+                        name, "ok" if group is None else "error", group, time.monotonic() - started, result, guard
+                    )
                 _CALL_GROUP.reset(token)
 
         async def _coach_call_tool(self, name, arguments, context=None):
@@ -615,11 +654,19 @@ def read_only_server_class(base, allowed):
                     return result
                 if name == "get_sleep_summary" and tool_errors.is_empty_sleep_summary(text):
                     # A night that has not synced yet: an empty object says nothing, so say "no data".
-                    return _failure(name, tool_errors.NO_DATA, None, tool_errors.NO_SLEEP_LOG, original=result,
-                                    message=tool_errors.NO_SLEEP_TEXT)
+                    return _failure(
+                        name,
+                        tool_errors.NO_DATA,
+                        None,
+                        tool_errors.NO_SLEEP_LOG,
+                        original=result,
+                        message=tool_errors.NO_SLEEP_TEXT,
+                    )
                 # Every text block is cleaned, not only the first (one worker-thread hop for all of them).
-                texts = [b.text if getattr(b, "type", None) == "text" and isinstance(getattr(b, "text", None), str)
-                         else None for b in result.content]
+                texts = [
+                    b.text if getattr(b, "type", None) == "text" and isinstance(getattr(b, "text", None), str) else None
+                    for b in result.content
+                ]
                 cleaned_texts = await anyio.to_thread.run_sync(_clean_texts, texts, name)
                 if cleaned_texts == texts:
                     return result
@@ -637,8 +684,13 @@ def read_only_server_class(base, allowed):
             except MCPError:
                 raise
             except Exception as bug:  # noqa: BLE001 - a bug in this method: never leak, never raise
-                return _failure(name, tool_errors.INTERNAL, None,
-                                f"tool-error wrapper failed: {type(bug).__name__}: {bug}", exc_info=bug)
+                return _failure(
+                    name,
+                    tool_errors.INTERNAL,
+                    None,
+                    f"tool-error wrapper failed: {type(bug).__name__}: {bug}",
+                    exc_info=bug,
+                )
 
     return ReadOnlyFastMCP
 
@@ -701,8 +753,11 @@ def _failure(name, group, detail, text, *, exc_info=None, original=None, message
         kept = getattr(original, "structured_content", None)
         if isinstance(kept, dict) and "result" in kept:
             structured = {"result": message}
-    return CallToolResult(content=[TextContent(type="text", text=message)], structured_content=structured,
-                          is_error=tool_errors.IS_ERROR[group])
+    return CallToolResult(
+        content=[TextContent(type="text", text=message)],
+        structured_content=structured,
+        is_error=tool_errors.IS_ERROR[group],
+    )
 
 
 def _today_iso():
@@ -745,8 +800,10 @@ def _finish_span(span, group, result):
         return
     try:
         # A span exists only while _TELEMETRY is set (the span opener gives none otherwise).
-        span.set(outcome="ok" if group is None else "error",
-                 answer_bytes_bucket=_TELEMETRY.bytes_bucket(_answer_bytes(result)))  # type: ignore[union-attr]
+        span.set(
+            outcome="ok" if group is None else "error",
+            answer_bytes_bucket=_TELEMETRY.bytes_bucket(_answer_bytes(result)),  # type: ignore[union-attr]
+        )
         if group is not None:
             span.set(error_group=group)
             if tool_errors.IS_ERROR.get(group, True):
@@ -780,15 +837,44 @@ def _record_tool_call(name, outcome, group, seconds, result, guard):
 # The first path segments of the Garmin Connect API that garminconnect and garmin_mcp call (collected from
 # their URL constants); telemetry.GARMIN_ENDPOINT_FAMILIES is the same list (a test keeps them equal). Any
 # other segment, such as a display name in a "/latest/<name>" path, is reported as "other".
-GARMIN_ENDPOINT_FAMILIES = frozenset((
-    "activity-service", "activitylist-service", "adhocchallenge-service", "badge-service",
-    "badgechallenge-service", "biometric-service", "bloodpressure-service", "calendar-service", "course-service",
-    "device-service", "download-service", "fitnessage-service", "fitnessstats-service", "gcs-golfcommunity",
-    "gear-service", "goal-service", "graphql-gateway", "hrv-service", "lifestylelogging-service",
-    "metrics-service", "mobile-gateway", "nutrition-service", "periodichealth-service", "personalrecord-service",
-    "sleep-service", "trainingplan-service", "upload-service", "userprofile-service", "userstats-service",
-    "usersummary-service", "web-gateway", "weight-service", "wellness-service", "workout-service",
-))
+GARMIN_ENDPOINT_FAMILIES = frozenset(
+    (
+        "activity-service",
+        "activitylist-service",
+        "adhocchallenge-service",
+        "badge-service",
+        "badgechallenge-service",
+        "biometric-service",
+        "bloodpressure-service",
+        "calendar-service",
+        "course-service",
+        "device-service",
+        "download-service",
+        "fitnessage-service",
+        "fitnessstats-service",
+        "gcs-golfcommunity",
+        "gear-service",
+        "goal-service",
+        "graphql-gateway",
+        "hrv-service",
+        "lifestylelogging-service",
+        "metrics-service",
+        "mobile-gateway",
+        "nutrition-service",
+        "periodichealth-service",
+        "personalrecord-service",
+        "sleep-service",
+        "trainingplan-service",
+        "upload-service",
+        "userprofile-service",
+        "userstats-service",
+        "usersummary-service",
+        "web-gateway",
+        "weight-service",
+        "wellness-service",
+        "workout-service",
+    )
+)
 _SOURCE_RE = re.compile(r"^[a-z][a-z0-9_]{0,40}$")
 
 
@@ -866,9 +952,17 @@ def _traced_run_request(original):
         started = time.monotonic()
         is_get = str(method).upper() == "GET"
         try:
-            span_cm = (tel.span(f"garmin GET {family}", {"http.request.method": "GET"}, kind="client",
-                                caller="tool", endpoint_family=family)
-                       if is_get else contextlib.nullcontext())
+            span_cm = (
+                tel.span(
+                    f"garmin GET {family}",
+                    {"http.request.method": "GET"},
+                    kind="client",
+                    caller="tool",
+                    endpoint_family=family,
+                )
+                if is_get
+                else contextlib.nullcontext()
+            )
         except Exception:  # noqa: BLE001
             span_cm = contextlib.nullcontext()
         with span_cm as span:
@@ -990,16 +1084,16 @@ def _traced_fetch_all(original):
     async def fetch_all(calls, *args, **kwargs):
         if _TELEMETRY is None:
             return await original(calls, *args, **kwargs)
-        names = {name: (name if isinstance(name, str) and _SOURCE_RE.fullmatch(name) else "other")
-                 for name in calls}
+        names = {name: (name if isinstance(name, str) and _SOURCE_RE.fullmatch(name) else "other") for name in calls}
         wrapped = {name: (_traced_source(names[name], spec[0]), spec[1], spec[2]) for name, spec in calls.items()}
         results = await original(wrapped, *args, **kwargs)
         tel = _TELEMETRY
         if tel is not None:
             for name, result in results.items():
                 with contextlib.suppress(Exception):
-                    tel.metric_count("coach.status.sources", 1, source=names.get(name, "other"),
-                                     outcome=_source_outcome(result))
+                    tel.metric_count(
+                        "coach.status.sources", 1, source=names.get(name, "other"), outcome=_source_outcome(result)
+                    )
         return results
 
     fetch_all._coach_traced = True  # type: ignore[attr-defined]  # a marker on the wrapper
@@ -1024,8 +1118,10 @@ def _install_tracing_hooks():
             log.warning("tracing: a hook could not be installed (%s)", type(exc).__name__)
 
 
-_HOOK_ERROR = ("launch: mcp's MCPServer no longer sends tools/call through call_tool(name, arguments, context); "
-               "the tool-error wrapper in read_only_server_class() needs a new hook")
+_HOOK_ERROR = (
+    "launch: mcp's MCPServer no longer sends tools/call through call_tool(name, arguments, context); "
+    "the tool-error wrapper in read_only_server_class() needs a new hook"
+)
 
 
 def _check_call_tool_hook():
@@ -1059,8 +1155,9 @@ def gate(allowed):
 
     base = getattr(garmin_mcp, "FastMCP", None)
     if not (isinstance(base, type) and callable(getattr(base, "add_tool", None))):
-        raise RuntimeError("launch: garmin_mcp.FastMCP is gone or has no add_tool(); "
-                           "the read-only registration gate needs a new hook")
+        raise RuntimeError(
+            "launch: garmin_mcp.FastMCP is gone or has no add_tool(); the read-only registration gate needs a new hook"
+        )
     garmin_mcp.FastMCP = read_only_server_class(base, allowed)
 
 
@@ -1119,7 +1216,8 @@ def _package_errors(features):
     if features.tracing and not _has_module("opentelemetry.sdk"):
         errors.append(feature_config.ERR_T7)
     if (features.history or features.history_forget) and not all(
-            _has_module(m) for m in feature_config.HISTORY_PACKAGES):
+        _has_module(m) for m in feature_config.HISTORY_PACKAGES
+    ):
         errors.append(feature_config.ERR_H11)
     return errors
 
@@ -1159,8 +1257,10 @@ def _check_config_lines(environ):
         print(f"launch: config OK ({len(allowed)} read-only tools, Garmin Personal API key{extra})", file=sys.stderr)
     elif allowed & GARMIN_WRITE_TOOLS:
         writes = len(allowed & GARMIN_WRITE_TOOLS)
-        print(f"launch: config OK ({len(allowed) - writes} read-only tools and {writes} plan write tools{extra})",
-              file=sys.stderr)
+        print(
+            f"launch: config OK ({len(allowed) - writes} read-only tools and {writes} plan write tools{extra})",
+            file=sys.stderr,
+        )
     else:
         print(f"launch: config OK ({len(allowed)} read-only tools{extra})", file=sys.stderr)
     return 0
@@ -1208,8 +1308,7 @@ def patch(garmin_auth="full"):
     # its place, labelled read-only by the READ_ONLY_TOOLS merge below.
     taken = OWN_TOOLS & tool_annotations.ALL_ANNOTATED_TOOLS
     if taken:
-        raise RuntimeError(f"launch: upstream now has a tool named {', '.join(sorted(taken))}; "
-                           "rename this repo's tool")
+        raise RuntimeError(f"launch: upstream now has a tool named {', '.join(sorted(taken))}; rename this repo's tool")
 
     activity_names = {pk: name for name, pk in courses._ACTIVITY_TYPE_IDS.items()}
     upstream_register = courses.register_tools
@@ -1245,17 +1344,11 @@ def patch(garmin_auth="full"):
     # annotations_for() reads this module global at registration time.
     # Only the read tools: a write tool must never be labelled read-only.
     tool_annotations.READ_ONLY_TOOLS = tool_annotations.READ_ONLY_TOOLS | OWN_READ_TOOLS
-    _upstream_write_tools()   # the snapshot, before anything below changes upstream's write sets
+    _upstream_write_tools()  # the snapshot, before anything below changes upstream's write sets
     if getattr(_FEATURES, "plan_writes", False) and not keyed:
         _merge_write_effects(tool_annotations, tracking=bool(plan_tracking_tools(_FEATURES, key_mode=keyed)))
-    # PLAN_TRACKING=on: log_feedback and plan_activate are additive, idempotent and local-only (they write only
-    # the app's database).
     # With the switches off the upstream sets stay untouched.
-    tracking = plan_tracking_tools(_FEATURES, key_mode=keyed)
-    if tracking:
-        tool_annotations.ADDITIVE_TOOLS = tool_annotations.ADDITIVE_TOOLS | tracking
-        tool_annotations.IDEMPOTENT_TOOLS = tool_annotations.IDEMPOTENT_TOOLS | tracking
-        tool_annotations.LOCAL_ONLY_TOOLS = tool_annotations.LOCAL_ONLY_TOOLS | tracking
+    _merge_tracking_effects(tool_annotations, plan_tracking_tools(_FEATURES, key_mode=keyed))
     courses.register_tools = register_tools
     _keep_tools_on_the_loop()
     if not keyed:
@@ -1311,10 +1404,15 @@ def _setup_features(features, environ, allowed=frozenset()):
                 # The served tool names may appear in spans; any other name reads "other".
                 # The history tools too when history search is on, so their spans and coach.history.searches
                 # read their names, not "other".
-                module.register_tools(sorted(set(allowed) | (HISTORY_TOOLS if features.history else set())
-                                             | (PLAN_READ_TOOLS if features.plan_tools else set())
-                                             | plan_tracking_tools(features)
-                                             | (PLAN_REVIEW_TOOLS if plan_tracking_tools(features) else set())))
+                module.register_tools(
+                    sorted(
+                        set(allowed)
+                        | (HISTORY_TOOLS if features.history else set())
+                        | (PLAN_READ_TOOLS if features.plan_tools else set())
+                        | plan_tracking_tools(features)
+                        | (PLAN_REVIEW_TOOLS if plan_tracking_tools(features) else set())
+                    )
+                )
                 _TELEMETRY = module
                 _install_tracing_hooks()
             except Exception as exc:  # noqa: BLE001
@@ -1358,7 +1456,7 @@ def _refresh_app_token():
         return
     method = type(client)._refresh_session
     refresh = getattr(method, "__wrapped__", method)
-    token_lock = getattr(client, "_token_lock", None)   # an RLock; garminconnect 0.3.2 has none
+    token_lock = getattr(client, "_token_lock", None)  # an RLock; garminconnect 0.3.2 has none
     try:
         with token_lock if token_lock is not None else contextlib.nullcontext():
             with guard.refresh_lock:
@@ -1467,13 +1565,17 @@ def _check_login_state_hook():
     import garmin_mcp
 
     if not callable(getattr(getattr(garmin_mcp, "_PendingGarminClient", None), "login_state", None)):
-        raise RuntimeError("launch: upstream's _PendingGarminClient.login_state() is gone; the setup page's "
-                           "Garmin status needs a new source")
+        raise RuntimeError(
+            "launch: upstream's _PendingGarminClient.login_state() is gone; the setup page's "
+            "Garmin status needs a new source"
+        )
 
 
-_OFF_LOOP_ERROR = ("launch: upstream's tool registration no longer runs every tool through "
-                   "garmin_mcp._off_event_loop(); tools could run on worker threads, so the hook that keeps them on "
-                   "the tool loop needs a new place")
+_OFF_LOOP_ERROR = (
+    "launch: upstream's tool registration no longer runs every tool through "
+    "garmin_mcp._off_event_loop(); tools could run on worker threads, so the hook that keeps them on "
+    "the tool loop needs a new place"
+)
 # Ways to hand a tool body to another thread; upstream's __init__.py may name one only inside _off_event_loop().
 _THREAD_POOL_RE = re.compile(r"\bto_thread\b|run_in_executor|ThreadPoolExecutor|run_sync\b")
 
@@ -1503,12 +1605,19 @@ def _check_off_event_loop_hook():
         raise RuntimeError(_OFF_LOOP_ERROR) from exc
     hooks = [node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "_off_event_loop"]
     filters = [node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == "_ToolFilter"]
-    tools = [node for cls in filters for node in cls.body
-             if isinstance(node, ast.FunctionDef) and node.name == "tool"]
-    calls = {node.func.id for tool in tools for node in ast.walk(tool)
-             if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)}
-    if len(hooks) != 1 or len(tools) != 1 or "_off_event_loop" not in calls \
-            or not callable(getattr(garmin_mcp, "_off_event_loop", None)):
+    tools = [node for cls in filters for node in cls.body if isinstance(node, ast.FunctionDef) and node.name == "tool"]
+    calls = {
+        node.func.id
+        for tool in tools
+        for node in ast.walk(tool)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+    }
+    if (
+        len(hooks) != 1
+        or len(tools) != 1
+        or "_off_event_loop" not in calls
+        or not callable(getattr(garmin_mcp, "_off_event_loop", None))
+    ):
         raise RuntimeError(_OFF_LOOP_ERROR)
     rest = source.replace(ast.get_source_segment(source, hooks[0]) or "", "")
     if _THREAD_POOL_RE.search(rest):
@@ -1548,17 +1657,29 @@ def _build_setup_page(config, environ):
 
     store = _AUTH.provider.store  # type: ignore[union-attr]  # set before the setup page is built
     if _KEY_MODE:
-        page = setup_page.build(config, store, mode="key", key_from_env=_KEY_FROM_ENV,
-                                probe_key=key_mode.probe_key, key_ok=key_mode.key_ok,
-                                key_cache=key_mode.cache_path(environ), on_rate_limit=_setup_rate_limited,
-                                login_state=_garmin_login_state)
+        page = setup_page.build(
+            config,
+            store,
+            mode="key",
+            key_from_env=_KEY_FROM_ENV,
+            probe_key=key_mode.probe_key,
+            key_ok=key_mode.key_ok,
+            key_cache=key_mode.cache_path(environ),
+            on_rate_limit=_setup_rate_limited,
+            login_state=_garmin_login_state,
+        )
     else:
         guard = _GUARD
         page = setup_page.build(
-            config, store, mode="full",
+            config,
+            store,
+            mode="full",
             token_path=os.path.expanduser(environ.get("GARMINTOKENS") or "~/.garminconnect"),
-            make_client=_setup_garmin_client, refresh_lock=guard.refresh_lock if guard is not None else None,
-            on_rate_limit=_setup_rate_limited, login_state=_garmin_login_state)
+            make_client=_setup_garmin_client,
+            refresh_lock=guard.refresh_lock if guard is not None else None,
+            on_rate_limit=_setup_rate_limited,
+            login_state=_garmin_login_state,
+        )
     log.info("setup page: on at %s%s", config.public_url, auth_config.SETUP_PATH)
     return page
 
@@ -1584,8 +1705,16 @@ def main(argv=None):
         log_privacy.quiet_libraries()
         mcp2_compat.install()
         sys.exit(plan_writes.cleanup_cli(os.environ, args[1:]))
+    if args[:1] in (["--export-plans"], ["--import-plans"]):
+        # The owner's copy of the plans and their feedback (plan_export.cli); touches only the database.
+        import plan_export
+
+        sys.exit(plan_export.cli(os.environ, args))
     if args:
-        sys.exit("usage: launch.py [--check-config [--print-edge-header] | --plan-cleanup [--dry-run] [--orphans]]")
+        sys.exit(
+            "usage: launch.py [--check-config [--print-edge-header] | --plan-cleanup [--dry-run] [--orphans] | "
+            "--export-plans FILE | --import-plans FILE [--rebind-account]]"
+        )
 
     # The optional features, again (entrypoint.sh ran --check-config first).
     errors = feature_config.problems(os.environ)
@@ -1651,8 +1780,13 @@ def main(argv=None):
         name = "INSTRUCTIONS_PLAN_TRACKING" if tracking else "INSTRUCTIONS_PLAN"
         instructions = getattr(server_instructions, name, instructions)
         garmin_paths.allow_plan_writes(set(garmin_paths.WRITE_PATHS))
-    overrides: dict[str, Any] = {"name": SERVER_NAME, "title": SERVER_TITLE, "website_url": SERVER_URL, "version": SERVER_VERSION,
-                 "instructions": instructions}
+    overrides: dict[str, Any] = {
+        "name": SERVER_NAME,
+        "title": SERVER_TITLE,
+        "website_url": SERVER_URL,
+        "version": SERVER_VERSION,
+        "instructions": instructions,
+    }
     middleware: tuple[Any, ...] = ()
     if auth_config.auth_required(os.environ):
         config, errors = auth_config.config_from_environ(os.environ)
@@ -1682,8 +1816,11 @@ def main(argv=None):
         # (Railway, a tunnel) nothing else adds it.
         # The setup page's paths too, where the owner secret and the Garmin password are typed.
         hsts_paths = (auth_config.CONSENT_PATH,) + (auth_config.SETUP_PATHS if _SETUP is not None else ())
-        limit = ((auth_http.SignInRateLimit, {"hsts_paths": hsts_paths})
-                 if config.public_url.startswith("https://") else auth_http.SignInRateLimit)
+        limit = (
+            (auth_http.SignInRateLimit, {"hsts_paths": hsts_paths})
+            if config.public_url.startswith("https://")
+            else auth_http.SignInRateLimit
+        )
         middleware = (limit, auth_http.BearerRefusalLog, *owner_auth.asgi_middleware(_AUTH))
         log.info("sign-in: on, issuer %s, static bearer %s", config.public_url, "on" if config.static_bearer else "off")
     mcp2_compat.set_asgi_middleware(*middleware)

@@ -38,8 +38,13 @@ def item(when, sport="running", link=None):
 
 
 def act(aid, when, hour=7, type_key="running"):
-    return {"activityId": aid, "activityType": {"typeKey": type_key}, "startTimeLocal": f"{when} {hour:02d}:00:00",
-            "duration": 3000.0, "distance": 9000.0}
+    return {
+        "activityId": aid,
+        "activityType": {"typeKey": type_key},
+        "startTimeLocal": f"{when} {hour:02d}:00:00",
+        "duration": 3000.0,
+        "distance": 9000.0,
+    }
 
 
 def plan(items, acts, today, start=MON, end=SUN):
@@ -53,8 +58,20 @@ class DueCompletion(unittest.TestCase):
         out = plan(items, [act(1, day(0)), act(2, day(3)), act(3, day(4))], today=day(2))
         # Thursday and Friday are ahead: never matched (their activities are after today anyway); Thursday's
         # Garmin link counts in done_early.
-        self.assertEqual(out, {"scheduled": 4, "due": 2, "completed": 1, "on_planned_day": 1, "moved": 0,
-                               "upcoming": 2, "done_early": 1, "linked": 1, "completion_pct": 50})
+        self.assertEqual(
+            out,
+            {
+                "scheduled": 4,
+                "due": 2,
+                "completed": 1,
+                "on_planned_day": 1,
+                "moved": 0,
+                "upcoming": 2,
+                "done_early": 1,
+                "linked": 1,
+                "completion_pct": 50,
+            },
+        )
 
     def test_today_is_due(self):
         out = plan([item(day(2))], [act(1, day(2))], today=day(2))
@@ -62,8 +79,10 @@ class DueCompletion(unittest.TestCase):
 
     def test_an_activity_today_for_tomorrows_workout_is_not_counted(self):
         out = plan([item(day(3))], [act(1, day(2))], today=day(2))
-        self.assertEqual((out["due"], out["completed"], out["upcoming"], out["done_early"], out["completion_pct"]),
-                         (0, 0, 1, 0, None))
+        self.assertEqual(
+            (out["due"], out["completed"], out["upcoming"], out["done_early"], out["completion_pct"]),
+            (0, 0, 1, 0, None),
+        )
 
     def test_never_above_100_percent(self):
         items = [item(day(0)), item(day(1)), item(day(4), link=901), item(day(5), link=902)]
@@ -85,8 +104,9 @@ class DueCompletion(unittest.TestCase):
         self.assertEqual((out["due"], out["completed"], out["upcoming"]), (2, 1, 0))
 
     def test_without_activities_only_links_count(self):
-        self.assertEqual(plan([item(day(0), link=1), item(day(1), link=2), item(day(4))], None, today=day(2))
-                         ["completed"], 2)
+        self.assertEqual(
+            plan([item(day(0), link=1), item(day(1), link=2), item(day(4))], None, today=day(2))["completed"], 2
+        )
         self.assertIsNone(plan([item(day(0), link=1), item(day(1))], None, today=day(2))["completed"])
 
     def test_one_day_early_two_days_late(self):
@@ -110,15 +130,36 @@ class DueCompletion(unittest.TestCase):
 
     def test_weekly_report_mid_week(self):
         fx = copy.deepcopy(tws.FX)
-        fx["schedule"] = {"data": {"workoutScheduleSummariesScalar": [item(day(0)), item(day(1)), item(day(2)),
-                                                                       item(day(4), link=901)]}}
+        fx["schedule"] = {
+            "data": {
+                "workoutScheduleSummariesScalar": [item(day(0)), item(day(1)), item(day(2)), item(day(4), link=901)]
+            }
+        }
         fx["activities"] = [act(1, day(0)), act(2, day(2)), act(3, day(4))]
         with mock.patch.object(ws, "_load_fit_helpers", tws.fit_helpers()):
-            out = asyncio.run(ws.build_weekly_status(tws.FakeClient(fx), SUN.isoformat(), tz="Asia/Jerusalem",
-                                                     now=dt.datetime(2026, 12, 2, 20, 0, tzinfo=TZ),
-                                                     text_format="markdown"))
-        self.assertEqual(out["plan"], {"scheduled": 4, "due": 3, "completed": 2, "on_planned_day": 2, "moved": 0,
-                                       "upcoming": 1, "done_early": 1, "linked": 1, "completion_pct": 67})
+            out = asyncio.run(
+                ws.build_weekly_status(
+                    tws.FakeClient(fx),
+                    SUN.isoformat(),
+                    tz="Asia/Jerusalem",
+                    now=dt.datetime(2026, 12, 2, 20, 0, tzinfo=TZ),
+                    text_format="markdown",
+                )
+            )
+        self.assertEqual(
+            out["plan"],
+            {
+                "scheduled": 4,
+                "due": 3,
+                "completed": 2,
+                "on_planned_day": 2,
+                "moved": 0,
+                "upcoming": 1,
+                "done_early": 1,
+                "linked": 1,
+                "completion_pct": 67,
+            },
+        )
         self.assertIn("Plan: 2 of 3 done (67%), 1 still ahead (1 already done)", out["text"])
 
     def test_same_day_matches_come_first(self):
@@ -131,65 +172,106 @@ class DueCompletion(unittest.TestCase):
 
 
 def swim(steps, unit, meters=None):
-    cur = {"name": "w", "sport": "swimming", "pool_length": 25.0, "pool_length_unit": unit,
-           "segments": [{"order": 1, "sport": "swimming", "steps": steps}]}
-    entry = {"scheduleDate": "2026-12-01", "workoutName": "Swim", "workoutType": "swimming",
-             "estimatedDistanceInMeters": meters}
+    cur = {
+        "name": "w",
+        "sport": "swimming",
+        "pool_length": 25.0,
+        "pool_length_unit": unit,
+        "segments": [{"order": 1, "sport": "swimming", "steps": steps}],
+    }
+    entry = {
+        "scheduleDate": "2026-12-01",
+        "workoutName": "Swim",
+        "workoutType": "swimming",
+        "estimatedDistanceInMeters": meters,
+    }
     return ds.classify_workout(entry, cur)
 
 
 def interval(value, end="distance", zone=4):
-    return {"type": "interval", "end_condition": end, "end_condition_value": value,
-            "target_type": "heart.rate.zone", "target_zone": zone}
+    return {
+        "type": "interval",
+        "end_condition": end,
+        "end_condition_value": value,
+        "target_type": "heart.rate.zone",
+        "target_zone": zone,
+    }
 
 
 def repeat(count, *steps):
-    return {"type": "repeat", "end_condition": "iterations", "end_condition_value": float(count),
-            "repeat_count": count, "steps": list(steps), "step_count": len(steps)}
+    return {
+        "type": "repeat",
+        "end_condition": "iterations",
+        "end_condition_value": float(count),
+        "repeat_count": count,
+        "steps": list(steps),
+        "step_count": len(steps),
+    }
 
 
 class YardPools(unittest.TestCase):
     """Spike S0.3: Garmin stores a distance step's endConditionValue in meters in a yard pool too."""
 
     def test_hard_work_bound_in_a_25_yd_pool(self):
-        nine = swim([repeat(9, interval(100.0))], "yard")             # 900 m: under 1000 m
+        nine = swim([repeat(9, interval(100.0))], "yard")  # 900 m: under 1000 m
         self.assertFalse(nine["hard"])
         self.assertIn("900 m", nine["reason"])
-        for unit in ("yard", "meter"):                                # 1000 m in either pool
+        for unit in ("yard", "meter"):  # 1000 m in either pool
             with self.subTest(unit=unit):
                 self.assertTrue(swim([repeat(10, interval(100.0))], unit)["hard"])
 
     def test_unit_spellings(self):
         # Every pool unit spelling, a yard pool's included, leaves the meters as they are.
-        for unit in ("yard", "Yard", " YARDS ", "yd", "yds", {"unitKey": "yard"}, {"unitKey": "YD", "factor": 91.44},
-                     "meter", None, {"unitKey": "meter"}):
+        for unit in (
+            "yard",
+            "Yard",
+            " YARDS ",
+            "yd",
+            "yds",
+            {"unitKey": "yard"},
+            {"unitKey": "YD", "factor": 91.44},
+            "meter",
+            None,
+            {"unitKey": "meter"},
+        ):
             with self.subTest(unit=unit):
                 self.assertEqual(swim([interval(100.0)] * 7, unit)["km"], 0.7)
         self.assertEqual(sc.step_distance_m({"end_condition": "distance", "end_condition_value": 100.0}), 100.0)
 
     def test_mixed_distance_and_time_steps(self):
-        steps = [{"type": "warmup", "end_condition": "distance", "end_condition_value": 200.0},
-                 repeat(4, interval(100.0), {"type": "rest", "end_condition": "time", "end_condition_value": 20.0}),
-                 {"type": "cooldown", "end_condition": "distance", "end_condition_value": 100.0}]
+        steps = [
+            {"type": "warmup", "end_condition": "distance", "end_condition_value": 200.0},
+            repeat(4, interval(100.0), {"type": "rest", "end_condition": "time", "end_condition_value": 20.0}),
+            {"type": "cooldown", "end_condition": "distance", "end_condition_value": 100.0},
+        ]
         out = swim(steps, "yard")
-        self.assertEqual(out["km"], 0.7)            # 700 m; the timed rests add no distance
-        self.assertIsNone(out["minutes"])           # not every step ends on time
-        self.assertFalse(out["hard"])               # 400 m at zone 4
+        self.assertEqual(out["km"], 0.7)  # 700 m; the timed rests add no distance
+        self.assertIsNone(out["minutes"])  # not every step ends on time
+        self.assertFalse(out["hard"])  # 400 m at zone 4
         self.assertEqual(swim(steps, "meter")["km"], 0.7)
 
     def test_the_estimate_wins_over_the_steps(self):
         self.assertEqual(swim([repeat(10, interval(100.0))], "yard", meters=1200.0)["km"], 1.2)
 
     def test_a_run_ignores_the_pool_unit(self):
-        cur = {"name": "w", "sport": "running", "pool_length_unit": "yard",
-               "segments": [{"order": 1, "sport": "running", "steps": [interval(1000.0), interval(1000.0)]}]}
+        cur = {
+            "name": "w",
+            "sport": "running",
+            "pool_length_unit": "yard",
+            "segments": [{"order": 1, "sport": "running", "steps": [interval(1000.0), interval(1000.0)]}],
+        }
         entry = {"scheduleDate": "2026-12-01", "workoutName": "Run", "workoutType": "running"}
         self.assertEqual(ds.classify_workout(entry, cur)["km"], 2.0)
 
 
 class GmtDating(unittest.TestCase):
-    LATE = {"activityId": 1, "activityType": {"typeKey": "running"}, "startTimeGMT": "2026-12-01 22:30:00",
-            "duration": 1800.0, "distance": 5000.0}
+    LATE = {
+        "activityId": 1,
+        "activityType": {"typeKey": "running"},
+        "startTimeGMT": "2026-12-01 22:30:00",
+        "duration": 1800.0,
+        "distance": 5000.0,
+    }
 
     def test_each_reader(self):
         # 22:30 GMT is 00:30 on 2 Dec in Jerusalem.
@@ -212,13 +294,15 @@ class GmtDating(unittest.TestCase):
                 self.assertEqual(got, (day(2), dt.datetime(2026, 12, 2, 0, 30)))
 
     def test_dst_and_year_edges(self):
-        cases = [("Europe/London", "2026-03-29 00:59:00", dt.datetime(2026, 3, 29, 0, 59)),
-                 ("Europe/London", "2026-03-29 01:00:00", dt.datetime(2026, 3, 29, 2, 0)),
-                 ("Europe/London", "2026-10-25 00:59:00", dt.datetime(2026, 10, 25, 1, 59)),
-                 ("Europe/London", "2026-10-25 01:00:00", dt.datetime(2026, 10, 25, 1, 0)),
-                 ("Asia/Jerusalem", "2026-12-31 21:59:00", dt.datetime(2026, 12, 31, 23, 59)),
-                 ("Asia/Jerusalem", "2026-12-31 22:00:00", dt.datetime(2027, 1, 1, 0, 0)),
-                 ("Pacific/Kiritimati", "2026-12-31 09:59:00", dt.datetime(2026, 12, 31, 23, 59))]
+        cases = [
+            ("Europe/London", "2026-03-29 00:59:00", dt.datetime(2026, 3, 29, 0, 59)),
+            ("Europe/London", "2026-03-29 01:00:00", dt.datetime(2026, 3, 29, 2, 0)),
+            ("Europe/London", "2026-10-25 00:59:00", dt.datetime(2026, 10, 25, 1, 59)),
+            ("Europe/London", "2026-10-25 01:00:00", dt.datetime(2026, 10, 25, 1, 0)),
+            ("Asia/Jerusalem", "2026-12-31 21:59:00", dt.datetime(2026, 12, 31, 23, 59)),
+            ("Asia/Jerusalem", "2026-12-31 22:00:00", dt.datetime(2027, 1, 1, 0, 0)),
+            ("Pacific/Kiritimati", "2026-12-31 09:59:00", dt.datetime(2026, 12, 31, 23, 59)),
+        ]
         for zone, gmt, local in cases:
             with self.subTest(zone=zone, gmt=gmt):
                 self.assertEqual(sc.activity_times({"startTimeGMT": gmt}, ZoneInfo(zone)), (local.date(), local))

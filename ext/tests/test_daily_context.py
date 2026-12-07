@@ -18,7 +18,7 @@ from unittest import mock
 import daily_status as ds
 import plan_store as ps
 import plan_tracking as tr
-from test_daily_status import DAY, FakeClient, build, default_data   # the daily fixtures (synthetic)
+from test_daily_status import DAY, FakeClient, build, default_data  # the daily fixtures (synthetic)
 from test_deep_tracking_reports import MON, PROFILE, Quiet, build_daily, daily_data, day, entry, session
 
 RULES = tuple(ds.FLAG_LEVELS)
@@ -27,8 +27,17 @@ EASY = [{"class": "easy", "completed": False}]
 
 
 def recovery(**changes):
-    out = {"hrv": 60, "hrv_7d": 62, "hrv_range": {"balanced_low": 50}, "rhr": 48, "rhr_7d": 48,
-           "sleep_hours": 7.5, "sleep_hours_prev": 7.0, "readiness": 70, "recovery_hours": 2}
+    out = {
+        "hrv": 60,
+        "hrv_7d": 62,
+        "hrv_range": {"balanced_low": 50},
+        "rhr": 48,
+        "rhr_7d": 48,
+        "sleep_hours": 7.5,
+        "sleep_hours_prev": 7.0,
+        "readiness": 70,
+        "recovery_hours": 2,
+    }
     out.update(changes)
     return out
 
@@ -55,8 +64,20 @@ class InRange(unittest.TestCase):
         plain, with_list, quiet = rules(recovery(), load(), HARD)
         self.assertEqual(plain, with_list)
         self.assertEqual(plain[0], [])
-        self.assertEqual(quiet, ["low_hrv", "hrv_low_trend", "high_rhr", "sleep_debt", "short_sleep",
-                                 "low_readiness", "load_spike", "load_rising", "recovery_incomplete"])
+        self.assertEqual(
+            quiet,
+            [
+                "low_hrv",
+                "hrv_low_trend",
+                "high_rhr",
+                "sleep_debt",
+                "short_sleep",
+                "low_readiness",
+                "load_spike",
+                "load_rising",
+                "recovery_incomplete",
+            ],
+        )
 
     def test_an_easy_day_does_not_check_the_recovery_clock(self):
         _, _, quiet = rules(recovery(recovery_hours=20), load(), EASY)
@@ -95,8 +116,12 @@ class InRange(unittest.TestCase):
         self.assertNotIn("load_rising", quiet)
 
     def test_a_missing_input_is_never_in_range(self):
-        _, (_, missing, *_), quiet = rules(recovery(hrv=None, readiness=None, recovery_hours=None),
-                                           load(acwr=None, acwr_status=None), HARD, trend=[(62, 50)])
+        _, (_, missing, *_), quiet = rules(
+            recovery(hrv=None, readiness=None, recovery_hours=None),
+            load(acwr=None, acwr_status=None),
+            HARD,
+            trend=[(62, 50)],
+        )
         self.assertEqual(quiet, ["high_rhr", "sleep_debt", "short_sleep"])
         self.assertIn("recovery.hrv", missing)
 
@@ -104,11 +129,20 @@ class InRange(unittest.TestCase):
         # A grid over every rule's input on both sides of its threshold, null included: the list is an answer
         # field only.
         values = {
-            "hrv": (None, 50, 60), "rhr": (None, 48, 54), "sleep_hours": (None, 5.5, 7.5),
-            "sleep_hours_prev": (None, 5.0), "readiness": (None, 30, 70), "recovery_hours": (None, 2, 10),
+            "hrv": (None, 50, 60),
+            "rhr": (None, 48, 54),
+            "sleep_hours": (None, 5.5, 7.5),
+            "sleep_hours_prev": (None, 5.0),
+            "readiness": (None, 30, 70),
+            "recovery_hours": (None, 2, 10),
         }
-        loads = (load(), load(acwr_status=None, acwr=None), load(acwr_status=None, acwr=1.4),
-                 load(acwr_status="VERY_HIGH", acwr=1.0), load(acwr=1.35))
+        loads = (
+            load(),
+            load(acwr_status=None, acwr=None),
+            load(acwr_status=None, acwr=1.4),
+            load(acwr_status="VERY_HIGH", acwr=1.0),
+            load(acwr=1.35),
+        )
         keys = list(values)
         for combo in itertools.product(*values.values()):
             rec = recovery(**dict(zip(keys, combo)))
@@ -123,8 +157,19 @@ class InRange(unittest.TestCase):
     def test_in_the_answer_in_rule_order(self):
         out = build()
         self.assertEqual((out["level"], out["recommendation"]), ("green", "as_planned"))
-        self.assertEqual(out["in_range"], ["low_hrv", "hrv_low_trend", "high_rhr", "short_sleep", "sleep_debt",
-                                           "low_readiness", "load_spike", "load_rising"])
+        self.assertEqual(
+            out["in_range"],
+            [
+                "low_hrv",
+                "hrv_low_trend",
+                "high_rhr",
+                "short_sleep",
+                "sleep_debt",
+                "low_readiness",
+                "load_spike",
+                "load_rising",
+            ],
+        )
         self.assertEqual(list(out).index("in_range"), list(out).index("flags") + 1)
 
     def test_level_and_recommendation_with_and_without_the_list(self):
@@ -145,9 +190,11 @@ class InRange(unittest.TestCase):
                 self.assertEqual(before["in_range"], [])
                 self.assertTrue(now["in_range"])
                 strip = ("in_range", "sources")
-                self.assertEqual({k: v for k, v in now.items() if k not in strip},
-                                 {k: v for k, v in before.items() if k not in strip})
-        self.assertEqual(ds.RULES_VERSION, 3)
+                self.assertEqual(
+                    {k: v for k, v in now.items() if k not in strip},
+                    {k: v for k, v in before.items() if k not in strip},
+                )
+        self.assertEqual(ds.RULES_VERSION, 4)  # in_range changed no rule; v4 (1.2.5) is the pain cap by date
 
 
 def stored(body, sessions):
@@ -156,8 +203,15 @@ def stored(body, sessions):
     fp = store.account_fp(str(PROFILE))
     for week in body["weeks"]:
         week["sessions"] = [x for x in sessions if week["start"] <= x["date"] <= week["end"]]
-    pid, _, _ = store.save_preview(fp, None, dt.date(2027, 4, 4), 1, {}, body,
-                                   hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest())
+    pid, _, _ = store.save_preview(
+        fp,
+        None,
+        dt.date(2027, 4, 4),
+        1,
+        {},
+        body,
+        hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest(),
+    )
     store.move_plan(pid, "active")
     return store, fp, pid
 
@@ -166,15 +220,24 @@ def weeks(n=3, phases=(("base", "normal"), ("build", "deload"), ("peak", "normal
     out = []
     for i in range(n):
         start = MON + dt.timedelta(days=7 * i)
-        out.append({"week": i + 1, "start": start.isoformat(), "end": (start + dt.timedelta(days=6)).isoformat(),
-                    "phase": phases[i][0], "kind": phases[i][1]})
+        out.append(
+            {
+                "week": i + 1,
+                "start": start.isoformat(),
+                "end": (start + dt.timedelta(days=6)).isoformat(),
+                "phase": phases[i][0],
+                "kind": phases[i][1],
+            }
+        )
     return out
 
 
-SESSIONS = [session("20261130-run", day(0), role="long", km=14.0, minutes=80),
-            session("20261201-run", day(1), role="long", km=14.0, minutes=80),
-            session("20261202-run", day(2), role="threshold", km=10.0, minutes=55),
-            session("20261208-run", day(8), role="easy")]
+SESSIONS = [
+    session("20261130-run", day(0), role="long", km=14.0, minutes=80),
+    session("20261201-run", day(1), role="long", km=14.0, minutes=80),
+    session("20261202-run", day(2), role="threshold", km=10.0, minutes=55),
+    session("20261208-run", day(8), role="easy"),
+]
 
 
 class PlanContext(Quiet):
@@ -182,8 +245,11 @@ class PlanContext(Quiet):
 
     def setUp(self):
         super().setUp()
-        body = {"weeks": weeks(), "race": {"date": "2026-12-20", "distance": "half"},
-                "b_races": [{"date": "2026-11-29", "kind": "run"}, {"date": "2026-12-12", "kind": "run"}]}
+        body = {
+            "weeks": weeks(),
+            "race": {"date": "2026-12-20", "distance": "half"},
+            "b_races": [{"date": "2026-11-29", "kind": "run"}, {"date": "2026-12-12", "kind": "run"}],
+        }
         self.store, self.fp, self.pid = stored(body, SESSIONS)
         self.use(self.store)
 
@@ -191,17 +257,27 @@ class PlanContext(Quiet):
         return build_daily(daily_data(when, entries=list(entries)), when=when)
 
     def test_week_phase_and_races(self):
-        self.assertEqual(tr.plan_context(self.store, self.fp, day(9)), {
-            "week": 2, "weeks": 3, "phase": "build", "week_kind": "deload",
-            "races": [{"race": "B", "date": "2026-12-12", "days_to": 3, "kind": "run"},
-                      {"race": "A", "date": "2026-12-20", "days_to": 11}],
-            "last_pain": None})
+        self.assertEqual(
+            tr.plan_context(self.store, self.fp, day(9)),
+            {
+                "week": 2,
+                "weeks": 3,
+                "phase": "build",
+                "week_kind": "deload",
+                "races": [
+                    {"race": "B", "date": "2026-12-12", "days_to": 3, "kind": "run"},
+                    {"race": "A", "date": "2026-12-20", "days_to": 11},
+                ],
+                "last_pain": None,
+            },
+        )
 
     def test_a_fitness_plan_says_when_its_block_ends(self):
         store, fp, _ = stored({"weeks": weeks(), "fitness": {"end_date": "2026-12-20"}}, SESSIONS)
         out = tr.plan_context(store, fp, day(2))
-        self.assertEqual((out["week"], out["races"], out["block_end"], out["days_to_block_end"]),
-                         (1, [], "2026-12-20", 18))
+        self.assertEqual(
+            (out["week"], out["races"], out["block_end"], out["days_to_block_end"]), (1, [], "2026-12-20", 18)
+        )
 
     def test_outside_the_weeks_or_without_a_plan_there_is_none(self):
         self.assertIsNone(tr.plan_context(self.store, self.fp, MON - dt.timedelta(days=1)))
@@ -212,8 +288,10 @@ class PlanContext(Quiet):
         self.store.save_feedback(self.pid, "20261130-run", 6, 2, "calf", False)
         self.store.save_feedback(self.pid, "20261201-run", 7, 0, "none", False)
         out = tr.plan_context(self.store, self.fp, day(2))
-        self.assertEqual(out["last_pain"], {"date": "2026-11-30", "workout_key": "20261130-run", "pain": 2,
-                                            "sharp": False, "progression_hold": False})
+        self.assertEqual(
+            out["last_pain"],
+            {"date": "2026-11-30", "workout_key": "20261130-run", "pain": 2, "sharp": False, "progression_hold": False},
+        )
         self.store.save_feedback(self.pid, "20261202-run", 8, 1, "knee", True)
         self.assertEqual(tr.plan_context(self.store, self.fp, day(2))["last_pain"]["progression_hold"], True)
         # Feedback of a later day is not "last" for an earlier report day.
@@ -222,11 +300,21 @@ class PlanContext(Quiet):
     def test_in_the_daily_answer_with_the_pain_cap(self):
         hard = [entry(7002, day(2), "Threshold intervals")]
         out = self.daily(day(2), hard)
-        self.assertEqual(out["plan_context"], {"week": 1, "weeks": 3, "phase": "base", "week_kind": "normal",
-                                               "races": [{"race": "B", "date": "2026-12-12", "days_to": 10,
-                                                          "kind": "run"},
-                                                         {"race": "A", "date": "2026-12-20", "days_to": 18}],
-                                               "last_pain": None, "pain_cap": False})
+        self.assertEqual(
+            out["plan_context"],
+            {
+                "week": 1,
+                "weeks": 3,
+                "phase": "base",
+                "week_kind": "normal",
+                "races": [
+                    {"race": "B", "date": "2026-12-12", "days_to": 10, "kind": "run"},
+                    {"race": "A", "date": "2026-12-20", "days_to": 18},
+                ],
+                "last_pain": None,
+                "pain_cap": False,
+            },
+        )
         self.assertEqual(list(out).index("plan_context"), list(out).index("plan") + 1)
         self.store.save_feedback(self.pid, "20261201-run", 7, 5, "calf", False)
         out = self.daily(day(2), hard)
@@ -242,8 +330,10 @@ class PlanContext(Quiet):
             before = self.daily(day(2), hard)
         self.assertNotIn("plan_context", before)
         self.assertIn("plan_context", now)
-        self.assertEqual({k: v for k, v in now.items() if k not in ("plan_context", "sources")},
-                         {k: v for k, v in before.items() if k != "sources"})
+        self.assertEqual(
+            {k: v for k, v in now.items() if k not in ("plan_context", "sources")},
+            {k: v for k, v in before.items() if k != "sources"},
+        )
 
     def test_a_failing_reader_drops_only_the_context(self):
         with mock.patch.object(tr, "_race_days", side_effect=RuntimeError("bug")):

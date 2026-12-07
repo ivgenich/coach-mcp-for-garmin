@@ -29,8 +29,9 @@ if REPO not in sys.path:
 
 from evals.history import athlete as A
 
-HAVE_LC = all(importlib.util.find_spec(m) is not None
-              for m in ("langchain_core", "langchain_classic", "langsmith", "numpy"))
+HAVE_LC = all(
+    importlib.util.find_spec(m) is not None for m in ("langchain_core", "langchain_classic", "langsmith", "numpy")
+)
 LC_SKIP = "needs the history packages (config/requirements-history.txt)"
 HAVE_ANYIO = importlib.util.find_spec("anyio") is not None and importlib.util.find_spec("mcp") is not None
 
@@ -65,12 +66,17 @@ class Arguments(unittest.TestCase):
 
     def test_bad_arguments_answer_the_bad_input_text(self):
         cases = [
-            self.svc.find_similar_weeks("23/11/2026"), self.svc.find_similar_weeks("2026-02-30"),
-            self.svc.find_similar_weeks(focus="fitness"), self.svc.find_similar_weeks(k=0),
-            self.svc.find_similar_weeks(k=11), self.svc.find_similar_weeks(k="many"),
+            self.svc.find_similar_weeks("23/11/2026"),
+            self.svc.find_similar_weeks("2026-02-30"),
+            self.svc.find_similar_weeks(focus="fitness"),
+            self.svc.find_similar_weeks(k=0),
+            self.svc.find_similar_weeks(k=11),
+            self.svc.find_similar_weeks(k="many"),
             self.svc.find_similar_weeks(date_from="2026-05-01", date_to="2026-01-01"),
-            self.svc.search_history(), self.svc.search_history("x", kind="month"),
-            self.svc.search_history("x", order="oldest"), self.svc.search_history(flags="hrv_down,nope"),
+            self.svc.search_history(),
+            self.svc.search_history("x", kind="month"),
+            self.svc.search_history("x", order="oldest"),
+            self.svc.search_history(flags="hrv_down,nope"),
             self.svc.search_history(flags="hrv_down", kind="day"),
         ]
         for text in cases:
@@ -82,8 +88,9 @@ class Arguments(unittest.TestCase):
         self.assertNotIn("ignore", text)
 
     def test_key_mode_refuses_load_flags(self):
-        svc = ht.HistoryService(hs.MemoryHistoryStore(), lambda fp: None, today=lambda: dt.date(2026, 11, 23),
-                                key_mode=True)
+        svc = ht.HistoryService(
+            hs.MemoryHistoryStore(), lambda fp: None, today=lambda: dt.date(2026, 11, 23), key_mode=True
+        )
         text = svc.search_history(flags="load_high")
         self.assertIn("load_high is not available with a Garmin Personal API key", text)
         self.assertTrue(bad(text))
@@ -167,10 +174,12 @@ class Arguments(unittest.TestCase):
         """Live: the daily index reached 23 Nov, the newest week was 9-15 Nov, and stale stayed false."""
         weeks = [dt.date(2026, 11, 1), dt.date(2026, 11, 8), dt.date(2026, 11, 15)]
         fp, store = self._owner_store(dt.date(2026, 11, 23), weeks)
-        cases = ((dt.date(2026, 11, 24), False),   # 9-15 Nov is the newest week due
-                 (dt.date(2026, 11, 25), False),   # Sunday 22 Nov is final today; the worker gets a day
-                 (dt.date(2026, 11, 26), True),    # 16-22 Nov should be built by now
-                 (dt.date(2026, 11, 27), True))
+        cases = (
+            (dt.date(2026, 11, 24), False),  # 9-15 Nov is the newest week due
+            (dt.date(2026, 11, 25), False),  # Sunday 22 Nov is final today; the worker gets a day
+            (dt.date(2026, 11, 26), True),  # 16-22 Nov should be built by now
+            (dt.date(2026, 11, 27), True),
+        )
         for today, stale in cases:
             with self.subTest(today=today):
                 svc = ht.HistoryService(store, lambda fp: None, today=lambda today=today: today)
@@ -223,13 +232,24 @@ class SimilarWeeks(unittest.TestCase):
         starts = [r["start"] for r in out["results"]]
         self.assertIn(self.a.episodes["hrv_drop_1"][0], starts[:3])
         top = out["results"][0]
-        for key in ("rank", "start", "end", "level", "flags", "tags", "numbers", "why", "followed_by", "missing",
-                    "similarity", "matched_on"):
+        for key in (
+            "rank",
+            "start",
+            "end",
+            "level",
+            "flags",
+            "tags",
+            "numbers",
+            "why",
+            "followed_by",
+            "missing",
+            "similarity",
+            "matched_on",
+        ):
             self.assertIn(key, top)
         self.assertEqual(top["matched_on"], ["numbers"])
         self.assertIn("plan", top["missing"])
-        stored = {w["start"].isoformat(): w for w in self.a.store.weeks(self.a.account_fp, self.a.week0,
-                                                                         self.a.today)}
+        stored = {w["start"].isoformat(): w for w in self.a.store.weeks(self.a.account_fp, self.a.week0, self.a.today)}
         for r in out["results"]:
             n = stored[r["start"]]["numbers"]
             for k, v in r["numbers"].items():
@@ -267,8 +287,10 @@ class SimilarWeeks(unittest.TestCase):
     def test_database_failure_is_a_fixed_text_and_logs_no_detail(self):
         import history_retrieval as hr
 
-        with mock.patch.object(hr, "search", side_effect=hr.HistoryUnavailable("database")), \
-                self.assertLogs("garmin_ext.history", "WARNING") as logs:
+        with (
+            mock.patch.object(hr, "search", side_effect=hr.HistoryUnavailable("database")),
+            self.assertLogs("garmin_ext.history", "WARNING") as logs,
+        ):
             self.assertEqual(self.svc.find_similar_weeks(), ht.TEXT_DB)
         self.assertIn("HistoryUnavailable", "\n".join(logs.output))
 
@@ -300,32 +322,39 @@ class SearchHistory(unittest.TestCase):
     def test_flags_newest_first(self):
         out = json.loads(self.svc.search_history(flags="short_nights", order="newest"))
         starts = [r["start"] for r in out["results"]]
-        self.assertEqual(starts, sorted(self.a.episodes["sleep_debt_2"] + self.a.episodes["sleep_debt_1"],
-                                        reverse=True))
+        self.assertEqual(
+            starts, sorted(self.a.episodes["sleep_debt_2"] + self.a.episodes["sleep_debt_1"], reverse=True)
+        )
         first = out["results"][0]
         self.assertEqual(first["why"][0], f"has short_nights (nights_under_6h {first['numbers']['nights_under_6h']})")
         self.assertIn("flags", first["matched_on"])
 
     def test_every_reason_names_stored_numbers_of_its_result(self):
         # A user can check why a result matched: each reason quotes values from the result's own numbers.
-        searches = [dict(flags="short_nights"), dict(flags="hrv_down"), dict(query="heavy bike block"),
-                    dict(query="taper week"), dict(kind="day", flags="short_sleep", k=3),
-                    dict(kind="day", query="high resting heart rate", k=3),
-                    dict(query="training moderate", order="newest", k=10), dict(query="training moderate", k=10),
-                    dict(kind="day", query="sleep normal", k=10)]
+        searches = [
+            dict(flags="short_nights"),
+            dict(flags="hrv_down"),
+            dict(query="heavy bike block"),
+            dict(query="taper week"),
+            dict(kind="day", flags="short_sleep", k=3),
+            dict(kind="day", query="high resting heart rate", k=3),
+            dict(query="training moderate", order="newest", k=10),
+            dict(query="training moderate", k=10),
+            dict(kind="day", query="sleep normal", k=10),
+        ]
         plain = 0
         for args in searches:
             with self.subTest(**args):
                 out = json.loads(self.svc.search_history(**args))
                 for r in out["results"]:
                     self.assertTrue(r["start"] and r["end"])
-                    self.assertTrue(r["why"], r)     # every result shape, also a pure word or meaning match
+                    self.assertTrue(r["why"], r)  # every result shape, also a pure word or meaning match
                     if not (r["flags"] or r["tags"]):
                         plain += 1
                         self.assertEqual(len(r["why"]), 1)
                         self.assertRegex(r["why"][0], r"^(text|meaning|text and meaning) match \(.+\)$")
                     for reason in r["why"]:
-                        inner = reason[reason.index("(") + 1:-1] if "(" in reason else ""
+                        inner = reason[reason.index("(") + 1 : -1] if "(" in reason else ""
                         for pair in filter(None, inner.split(", ")):
                             key, value = pair.rsplit(" ", 1)
                             self.assertEqual(str(r["numbers"][key]), value, (reason, r["numbers"]))
@@ -333,13 +362,19 @@ class SearchHistory(unittest.TestCase):
 
     def test_plain_match_why_names_main_numbers_never_the_query(self):
         week = {"total_hours": 9.6, "sleep_avg_h": 7.1, "hrv_delta_ms": -1, "sessions": 6, "rhr_avg": 48.0}
-        self.assertEqual(ht._text_why({}, [], ["zzqx"], week, ["keywords"], "week"),
-                         ["text match (total_hours 9.6, sleep_avg_h 7.1, hrv_delta_ms -1, sessions 6)"])
+        self.assertEqual(
+            ht._text_why({}, [], ["zzqx"], week, ["keywords"], "week"),
+            ["text match (total_hours 9.6, sleep_avg_h 7.1, hrv_delta_ms -1, sessions 6)"],
+        )
         day = {"sleep_h": 6.2, "hrv": 51, "rhr": 47, "sessions": 1}
-        self.assertEqual(ht._text_why({}, [], [], day, ["meaning"], "day"),
-                         ["meaning match (sleep_h 6.2, hrv 51, rhr 47, sessions 1)"])
-        self.assertEqual(ht._text_why({}, [], [], {"stress_avg": 30}, ["keywords", "meaning"], "day"),
-                         ["text and meaning match (stress_avg 30)"])
+        self.assertEqual(
+            ht._text_why({}, [], [], day, ["meaning"], "day"),
+            ["meaning match (sleep_h 6.2, hrv 51, rhr 47, sessions 1)"],
+        )
+        self.assertEqual(
+            ht._text_why({}, [], [], {"stress_avg": 30}, ["keywords", "meaning"], "day"),
+            ["text and meaning match (stress_avg 30)"],
+        )
         self.assertEqual(ht._text_why({}, [], [], {}, ["keywords"], "week"), ["text match (no stored numbers)"])
 
     def test_words_newest_first_keeps_relevant_weeks_only(self):
@@ -362,14 +397,15 @@ class SearchHistory(unittest.TestCase):
         contents = {"a": "bike heavy week", "b": "bike week", "c": "bike week", "d": "bike heavy week"}
         self.assertEqual(hr.relevance_floor(["b", "a", "c", "d"], contents, ["heavy", "bike"], 3), ["a"])
         self.assertEqual(hr.relevance_floor(["b", "c"], contents, ["bike"], 1), ["b"])
-        self.assertEqual(hr.relevance_floor(["b", "c"], contents, [], 5), ["b", "c"])       # meaning only
+        self.assertEqual(hr.relevance_floor(["b", "c"], contents, [], 5), ["b", "c"])  # meaning only
         self.assertEqual(hr.relevance_floor(["b", "c"], contents, ["zzz"], 5), ["b", "c"])  # in no document
 
     def test_why_item_leaves_out_missing_numbers(self):
         self.assertEqual(ht._why_item("load_high", {"acwr": 1.6}), "has load_high (acwr 1.6)")
         self.assertEqual(ht._why_item("load_high", {}), "has load_high")
-        self.assertEqual(ht._text_why({"tags": ["taper"]}, [], [], {"total_hours": 3.1}),
-                         ["has taper (total_hours 3.1)"])
+        self.assertEqual(
+            ht._text_why({"tags": ["taper"]}, [], [], {"total_hours": 3.1}), ["has taper (total_hours 3.1)"]
+        )
 
     def test_day_range_without_days_is_not_called_empty(self):
         text = self.svc.search_history("short sleep", kind="day", date_from="2020-01-01", date_to="2020-02-01")

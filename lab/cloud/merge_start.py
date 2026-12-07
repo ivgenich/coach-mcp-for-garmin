@@ -25,8 +25,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap.add_argument("--adapter", action="append", required=True, help="repeat; merged in the order given")
     ap.add_argument("--out", required=True)
     args = ap.parse_args(argv)
-    from peft import PeftModel   # type: ignore[import-not-found]
-    from transformers import AutoModelForCausalLM, AutoTokenizer   # type: ignore[import-not-found]
+    from peft import PeftModel  # type: ignore[import-not-found]
+    from transformers import AutoModelForCausalLM, AutoTokenizer  # type: ignore[import-not-found]
+
     tok = AutoTokenizer.from_pretrained(args.model)
     model = AutoModelForCausalLM.from_pretrained(args.model, dtype=common.precision()["dtype"])
     for path in args.adapter:
