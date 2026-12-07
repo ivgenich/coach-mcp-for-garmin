@@ -334,6 +334,10 @@ class UpgradeLeg(unittest.TestCase):
 
     def test_the_old_release_runs_its_own_files_and_its_published_image(self):
         self.assertIn('git archive "v$PREV" compose.yaml', self.leg)
+        # A release with no published image (1.2.5) is passed over for the one before it.
+        self.assertIn(
+            'grep -q "^ghcr\\.io/ivgenich/coach-mcp-for-garmin:$v@sha256:" config/image-digests.txt', self.leg
+        )
         self.assertIn('-f "$WORK/prev/compose.yaml" -f "$WORK/prev/$OVERRIDE" "$@"; }', self.leg)
         self.assertNotIn("build", self.leg[self.leg.index("du_old()") : self.leg.index("uid_app()")])
         self.assertIn('[ "$got" = "$prev_image" ] || ok=no', self.leg)

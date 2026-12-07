@@ -26,7 +26,7 @@ services:
       # The release's own image by its exact version (the release checks keep
       # it equal to compose.yaml's). To update, change the tag in the dashboard
       # after reading the CHANGELOG (docs/deploy-render.md, Updates).
-      url: ghcr.io/ivgenich/coach-mcp-for-garmin:1.2.5
+      url: ghcr.io/ivgenich/coach-mcp-for-garmin:1.2.6
     # 0.5 CPU and 512 MB. If the logs show the server restarting out of memory,
     # move it to standard (2 GB) in the dashboard.
     plan: starter

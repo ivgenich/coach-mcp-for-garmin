@@ -5,6 +5,11 @@
 What a release means for you, the athlete and the owner of the server. Every change, with the
 numbers, is in [CHANGELOG.md](../CHANGELOG.md).
 
+### 1.2.6: 1.2.5, published
+
+1.2.6 is 1.2.5 with a fix to how the images are published: 1.2.5's images never reached the registry,
+so update from 1.2.4 straight to 1.2.6. Everything in 1.2.5 below is in 1.2.6.
+
 ### 1.2.5: pain by date, daily rules version 4, and a plan backup before each deploy
 
 1.2.5 lets you log effort and pain for any session, your coach's too, and daily status rules

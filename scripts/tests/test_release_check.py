@@ -343,9 +343,14 @@ class CommitIdTest(Base):
 
     def branch_commit(self):
         self.repo.git("checkout", "-q", "-b", "feature")
-        self.repo.write("feature.txt", "x\n")
-        self.repo.commit("feature")
-        sha = self.repo.git("rev-parse", "HEAD").strip()
+        # R13 reads a word as a commit id only with a letter and a digit in it (HEX_WORD_RE), so an id whose
+        # first 7 characters are all digits (about 1 in 25) would never be found: commit again until it has both.
+        for n in range(50):
+            self.repo.write("feature.txt", f"x{n}\n")
+            self.repo.commit("feature")
+            sha = self.repo.git("rev-parse", "HEAD").strip()
+            if re.search(r"[a-f]", sha[:7]) and re.search(r"[0-9]", sha[:7]):
+                break
         self.repo.git("checkout", "-q", "main")
         return sha
 

@@ -8,6 +8,22 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+## [1.2.6] - 2026-12-07
+
+1.2.5 with its image release fixed: 1.2.5's images were never published, so 1.2.6 is the first release
+with the 1.2.5 changes below. Update from 1.2.4 straight to 1.2.6; the server is the same as 1.2.5's.
+
+### Fixed
+
+- The image release: 1.2.5 gave `build-image.yml` a read-only token (`permissions: contents: read`) and had
+  the release pass its own token in as a secret, but a called workflow's token is cut to that workflow's own
+  permissions, so the passed token was read-only too and GHCR refused the push. The 1.2.5 tag has no images and
+  no GitHub Release. `build-image.yml` again declares no permissions and runs with its caller's token, as in
+  1.2.4, and a test keeps it so; OpenSSF Scorecard's Token-Permissions names it, on purpose
+  ([docs/maintenance.md](docs/maintenance.md#releasing-the-images)).
+- CI's upgrade test starts from the newest release whose image is in `config/image-digests.txt`, so it
+  passes over 1.2.5, which has none.
+
 ## [1.2.5] - 2026-12-07
 
 ### Added

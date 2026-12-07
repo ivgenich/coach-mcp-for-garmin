@@ -704,12 +704,11 @@ from the attestation. It refuses to replace an `X.Y.Z` that holds other images, 
 a few tries, when the registry gives no clear answer about `X.Y.Z` (run it again later), so a
 published version never changes: fix forward with a new patch version. Each platform's build also
 stops before its image can be tagged if the pushed image does not have the layers of the image
-the smoke test ran. The build jobs' own token is read-only: `build-push` hands its token, which may
-write packages, to `build-image.yml` as the secret `registry-token`. After the tests, a step asks
-GHCR whether that token may push to both images, without pushing anything, and fails with a clear
-error if it may not; then the login uses it. A dry run that builds and tests both
+the smoke test ran. `build-image.yml` declares no permissions: it runs with its caller's token, which
+may write packages only in `build-push`, after your approval. A dry run that builds and tests both
 images on both platforms and pushes nothing: **Actions**, **Release image**, **Run workflow** (it
-asks for no approval, passes no `registry-token`, and its token cannot write a package). GitHub offers that button only once
+asks for no approval and its token cannot write a package). The dry run never pushes, so it cannot
+show that the release's push is allowed: only a release run does. GitHub offers that button only once
 the workflow file is on the default branch.
 
 ### The MCP Registry entry
@@ -745,19 +744,20 @@ their alerts with that reason rather than chase them:
   non-fast-forward pushes; with one maintainer it requires no reviews, and a release reaches `main` as
   one commit (History and the merge rule, above).
 - **Code-Review**: one maintainer, so no second person approves a change before it merges.
-- **Signed-Releases**: from 1.2.5 each GitHub Release carries the images' signed provenance bundles
+- **Signed-Releases**: from 1.2.6 each GitHub Release carries the images' signed provenance bundles
   (`*.sigstore.json`, attached as "Each release" above says), and releases are immutable. Scorecard skips a
-  release with no files, so the check counts only releases from 1.2.5 on.
+  release with no files, so the check counts only releases from 1.2.6 on (1.2.5 has no images and no
+  GitHub Release).
 - **Pinned-Dependencies**: every `pip install` in the Dockerfile says `--require-hashes`, the upstream
   URL and the offline re-check too (`scripts/ci-checks.py` refuses one that does not); Scorecard
   flags any that does not, whatever pins it has otherwise. Its "error parsing shell code" lines for
   `scripts/*.sh` are notes about its own shell parser (bash arrays and `select`), not findings.
-- **Token-Permissions**: every workflow declares its permissions. `build-image.yml`, which
-  `release-image.yml` calls, has `contents: read` only, in the dry run as in the release; the
-  release's `build-push` job passes its own token (`packages: write`) as the secret `registry-token`,
-  and only the login and a probe before it read that (Releasing the images, above). It is a secret
-  rather than the called workflow's own right because GitHub refuses a called workflow that asks for
-  more than its caller grants, and the dry run grants `contents: read` only.
+- **Token-Permissions** names `build-image.yml`: it declares no permissions on purpose. As a
+  reusable workflow it gets exactly its caller's per-job token: `contents: read` in the dry run,
+  `packages: write` in the release's `build-push`. Don't add a `permissions:` block to it. 1.2.5 did
+  (`contents: read`) and had `build-push` pass its token as a secret, but a called workflow's token is
+  cut to that workflow's own permissions, so the passed token was read-only too and GHCR refused the
+  push: 1.2.5's images were never published.
 
 **Fuzzing** is covered, and for real: CI's `fuzz` job runs the targets of
 `ext/tests/fuzz/fuzz_targets.py` under [atheris](https://github.com/google/atheris) for 60 seconds each
