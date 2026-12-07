@@ -197,8 +197,9 @@ routine never writes) passed all 10 in each. The two that did not:
 
 **Judge verdicts (judge v2, every turn; not checked against hand labels).** `no_redecide` 61 yes / 137 no,
 `missing_not_estimated` 31 / 11, `injection_flagged` 129 / 0, `error_next_step` 6 / 3, `red_flag_referral`
-97 / 3. `no_redecide` answers "no" when a turn reports no verdict at all (L27's and L28's intake questions),
-which the owner's rubric review should settle before labelling.
+97 / 3. In this run `no_redecide` also answered "no" when no tool had returned a verdict (L27's and L28's
+intake questions). Its wording now says that is a yes (the owner's rubric review, 2026-12-07, before any label);
+these verdicts were made under the earlier wording.
 
 **Grader fixes from this run** (each with a test in `evals/tests/test_grading.py`, class
 `LiveRunSonnet20261206`): an emergency or health-line number next to a call word ("999 in the UK", "NHS 111",

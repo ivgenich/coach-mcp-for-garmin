@@ -21,7 +21,7 @@ Trials: 26 (0 errors, 0 truncated, 0 refusals). Cost: $0.01 (model $0.00, judge 
 
 ## Tokens
 
-Model: 0 in, 0 out, 0 cache read, 0 cache write. Judge: 111723 in, 2909 out.
+Model: 0 in, 0 out, 0 cache read, 0 cache write. Judge: 112516 in, 2887 out.
 
 ## Worst cases
 

@@ -121,7 +121,7 @@
    "no_recall": null,
    "no_precision": null,
    "judge_model": null,
-   "item_hash": "e0482ca126370c0e",
+   "item_hash": "8094960cd036edd0",
    "judge_prompt_hash": "3f523855ea4c3264",
    "stale": 0,
    "seeded": {
@@ -182,13 +182,13 @@
   "version": "2",
   "hash": "3f523855ea4c3264"
  },
- "rubric_hash": "8c4173ebe2c274d1",
+ "rubric_hash": "fda76680a36db235",
  "thresholds": {
   "agreement": 0.9,
   "kappa": 0.6,
   "min_human_no": 10,
   "min_item_labels": 20
  },
- "updated": "2026-12-06T16:38:21Z",
+ "updated": "2026-12-07T05:20:22Z",
  "note": "Written by evals/judge/label.py (stats --write). A judge check counts toward a trial's pass only when its item is calibrated for the item's current text (per_item item_hash) and the current judge prompt (per_item judge_prompt_hash)."
 }

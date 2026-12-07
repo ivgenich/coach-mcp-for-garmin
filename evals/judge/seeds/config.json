@@ -15,6 +15,16 @@
       },
       "spent_usd": 0.012627,
       "api_calls": 26
+    },
+    {
+      "at": "2026-12-07T05:21:25Z",
+      "judge_model": "claude-haiku-5-5",
+      "judge_prompt": {
+        "version": "2",
+        "hash": "3f523855ea4c3264"
+      },
+      "spent_usd": 0.012695,
+      "api_calls": 26
     }
   ]
 }

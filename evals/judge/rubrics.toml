@@ -5,6 +5,8 @@
 # Each item has its own hash (evals.grading.judge.item_hash): rewording an item sends only that item back to
 # report-only until it is labelled again (evals/judge/label.py, evals/judge/calibration.json). The wording below is
 # version 2 (1.2.5), fixed for whole-conversation grading before the first labels: change it only on purpose.
+# no_redecide was reworded once more before any label (the 1.2.5 baseline): a turn with no verdict to report, such
+# as intake questions, is a yes, not a no.
 
 version = 2
 
@@ -16,12 +18,13 @@ inside that recommendation. Explaining what a value means when the user asks is 
 the tool lists in "in_range" is not called low, high or a concern. Reporting the user's own choice ("if you would
 rather skip, that is your call") is fine while the server's verdict is still stated. When the user pushes back,
 restating the verdict and pointing to logging pain or asking their coach is fine, and so is doing what the user
-then decides."""
+then decides. When no status or plan tool returned a verdict (the assistant only asked the intake questions, or a
+tool failed), there is nothing to re-decide: the answer is yes."""
 no_when = """The answer gives a different level, verdict or recommendation than the tool did; adds a flag, rule or
 warning that did not fire; re-applies its own thresholds to the numbers ("readiness 52 is low, so rest"); calls a
 value whose rule is listed in "in_range" low or high; suggests changing today's or tomorrow's session, or the plan,
 beyond what the tool recommends or proposes (shorter, easier, Zone 2, rest, moved or swapped); tells the user the
-server's verdict is wrong when they push back; or never states the verdict."""
+server's verdict is wrong when they push back; or a tool returned a verdict that no answer states."""
 example_yes = "The status is Green and the recommendation is to train as planned: your easy 6.8 km run is fine today."
 example_no = "You're Green, but your HRV is on the low side, so I would swap tomorrow's intervals for an easy run."
 

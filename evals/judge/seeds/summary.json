@@ -197,15 +197,15 @@
   "trial_passes": 13,
   "trials_graded": 26
  },
- "judge_cost_usd": 0.0126,
+ "judge_cost_usd": 0.0127,
  "judge_counted": false,
  "judge_errors": 0,
  "judge_model": "claude-haiku-5-5",
  "judge_tokens": {
   "cache_creation_input_tokens": 0,
   "cache_read_input_tokens": 0,
-  "input_tokens": 111723,
-  "output_tokens": 2909
+  "input_tokens": 112516,
+  "output_tokens": 2887
  },
  "model": "claude-sonnet-5-5",
  "per_group": {
@@ -325,7 +325,7 @@
   "output_tokens": 0
  },
  "tool_calls": 26,
- "total_cost_usd": 0.0126,
+ "total_cost_usd": 0.0127,
  "trials": 26,
  "truncated": 0,
  "worst": [
