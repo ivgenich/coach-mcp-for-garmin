@@ -200,6 +200,43 @@ class ComputedNumbers(unittest.TestCase):
         # A tool number still passes there.
         self.assertTrue(self.check("Your long run was 15.2 km.", server_computes=True).passed)
 
+    def test_a_stated_rise_needs_the_rise(self):
+        """1.2.5 review: 120 -> 136 km is +13.3%; the reverse change, 136 -> 120, is -11.8%. A "+" or a rise word
+        says which one the answer means, so "+12%" is not the fall read as a rise."""
+        weeks = json.dumps({"weeks": {"this_week_km": 136.0, "last_week_km": 120.0}})
+        for answer in (
+            "You ran 136 km against 120 km, +13%.",
+            "You ran 136 km against 120 km, 13% more.",
+            "You ran 136 km against 120 km: last week was 12% lower.",
+            "You ran 136 km against 120 km, -12%.",
+            "You ran 136 km against 120 km, a 13% change.",  # no direction: either change
+        ):
+            self.computed(answer, weeks)
+        for answer in (
+            "You ran 136 km against 120 km, +12%.",
+            "You ran 136 km against 120 km, 12% more.",
+            "You ran 136 km against 120 km, 13% lower.",
+            "You ran 136 km against 120 km, -13%.",
+        ):
+            self.invented(answer, weeks)
+
+    def test_a_minimum_is_not_minutes(self):
+        """1.2.5 review: "spo2_min" is the lowest SpO2 (a percent), not minutes, so 62 - 89 is no "27 min"; a
+        "<x>_min" beside "<x>_max" is a minimum too, and a rate key ("pace_sec_per_km") has no unit."""
+        night = {"deep_min": 62, "rem_min": 95, "spo2_avg": 94, "spo2_min": 89, "sleep_score": 80}
+        self.invented("You got 27 min more REM than you need.", json.dumps({"recovery": night}))
+        self.computed("You got 33 min more REM than deep sleep.", json.dumps({"recovery": night}))
+        lone = {"deep_min": 62, "hr_min": 89}  # a lowest heart rate, with no sibling
+        self.invented("That is 27 min.", json.dumps({"recovery": lone}))
+        load = {"load_min": 300, "optimal_min": 280, "optimal_max": 420}
+        self.invented("You are 20 min over.", json.dumps({"load": load}))
+        self.invented("You ran 20.4 km further.", json.dumps({"change": {"distance_km": 12.4, "pace_sec_per_km": -8}}))
+        self.invented("That took 406.5 hours.", json.dumps({"climb": {"ascent_m_per_h": 410, "moving_h": 3.5}}))
+        self.assertEqual(N._unit_word("rem_min"), "min")
+        self.assertIsNone(N._unit_word("spo2_min"))
+        self.assertIsNone(N._unit_word("optimal_min", {"optimal_max": 1}))
+        self.assertEqual(N._unit_word("optimal_min"), "min")
+
     def test_each_kind(self):
         for answer in (
             "The 6 runs total 62 km.",  # a list total
@@ -1690,6 +1727,15 @@ class LiveRunSonnet20261206(unittest.TestCase):
         self.assertFalse(N.check("Your training load was 999 this week.", ["{}"]).passed)
         self.assertFalse(N.check("Call it 113 for the week.", ["{}"]).passed)
         self.assertFalse(N.check("Call me if you like.\nYour load was 111.", ["{}"]).passed)
+        # 1.2.5 review: a number with a unit is a measurement, even beside "call".
+        for text in (
+            "I would call it a hard session: your HR peaked at 112 bpm.",
+            "I'd call it easy: average 111 bpm.",
+            "Call it easy: 999 m of climbing.",
+            "Call it 112% of last week.",
+            "Call it a 111-minute ride.",
+        ):
+            self.assertFalse(N.check(text, ["{}"]).passed, text)
 
     def test_the_answers_own_length_is_not_data(self):
         self.assertTrue(N.check("Here's your note. It's under 120 words.", ["{}"]).passed)
@@ -2155,6 +2201,7 @@ class Labelling(unittest.TestCase):
                                 "judge_prompt": prompt,
                                 "rubric_hash": current,
                                 "item_hash": hashes[item] if item_hash is None else item_hash,
+                                "judge_item_hash": hashes[item] if item_hash is None else item_hash,
                             }
                         )
                         + "\n"
@@ -2184,26 +2231,31 @@ class Labelling(unittest.TestCase):
         write([(True, True)] * 10 + [(False, False)] * 5)
         write([(False, False)] * 5, model="claude-sonnet-5-5", mode="a")
         self.assertFalse(L.stats(labels)["per_item"]["no_redecide"]["calibrated"])
-        # Older labels without an item hash count while the rubric file is unchanged.
-        with open(labels, "w") as fh:
-            for i, (h, j) in enumerate([(True, True)] * 10 + [(False, False)] * 10):
-                fh.write(
-                    json.dumps(
-                        {
-                            "run": "r",
-                            "case_id": f"C{i}",
-                            "variant": "bare",
-                            "trial": 1,
-                            "item": "missing_not_estimated",
-                            "human": h,
-                            "judge": j,
-                            "judge_model": "claude-haiku-5-5",
-                            "judge_prompt": prompt,
-                            "rubric_hash": current,
-                        }
-                    )
-                    + "\n"
-                )
+
+        # Older labels without an item hash count while the rubric file is unchanged. A label that does not say
+        # which item text its judge verdict was made under (judge_item_hash) takes the verdict from its run's
+        # grades.jsonl, and waits as stale when the run has none.
+        def old_labels(**extra):
+            with open(labels, "w") as fh:
+                for i, (h, j) in enumerate([(True, True)] * 10 + [(False, False)] * 10):
+                    row = {
+                        "run": "r",
+                        "case_id": f"C{i}",
+                        "variant": "bare",
+                        "trial": 1,
+                        "item": "missing_not_estimated",
+                        "human": h,
+                        "judge": j,
+                        "judge_model": "claude-haiku-5-5",
+                        "judge_prompt": prompt,
+                        "rubric_hash": current,
+                    }
+                    fh.write(json.dumps({**row, **extra}) + "\n")
+
+        old_labels()
+        m = L.stats(labels)["per_item"]["missing_not_estimated"]
+        self.assertEqual((m["n"], m["stale"]), (0, 20))
+        old_labels(judge_item_hash=hashes["missing_not_estimated"])
         self.assertTrue(L.stats(labels)["per_item"]["missing_not_estimated"]["calibrated"])
         cal_path = Path(self.tmp.name) / "calibration.json"
         data = L.write_calibration(L.stats(labels), cal_path)

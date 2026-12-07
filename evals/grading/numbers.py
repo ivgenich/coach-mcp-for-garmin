@@ -25,12 +25,15 @@ the derivation the report prints. Only these, so that an invented number rarely 
   a newest-first list), never another subset;
 - a percent change, a share (one value as a percent of the other) or a ratio of two values of the same dimension
   in one result, and only when the answer itself states both values (each matched as a tool number); a percent
-  must carry "%", a ratio "x";
+  must carry "%", a ratio "x"; a change stated as a rise ("+12%", "12% more") must be the rise, one stated as a
+  fall ("-12%", "12% lower") the fall, never the reverse change;
 - the days between two anchor dates of one result (a start, end or date field outside a list, and the first and
   the last item of a list), only for a number followed by days, nights or weeks, and only when the result has
   at most SPAN_DATES_MAX anchor dates.
 Never arithmetic on computed numbers ("a percent of a percent"), and never a percent change of percent-valued
-fields, whose keys carry no unit word. A computed value is matched with the same rounding rule as a tool value:
+fields, whose keys carry no unit word. A key's unit word is its last word ("distance_km"); a rate
+("pace_sec_per_km") has none, and "<x>_min" is a minimum, not minutes, when <x> is not a time ("spo2_min",
+"hr_min") or its object also has "<x>_max" or "<x>_avg". A computed value is matched with the same rounding rule as a tool value:
 the answer may round it to the precision it shows, no further, and only in a unit of its own dimension, converted
 exactly (a sum of metres as m, km or mi; a sum of heart rates is never a pace, a sum of seconds never "8 s" by way
 of milliseconds); with no unit, only in its key's own unit, and never as a count of days. The average of a key
@@ -94,8 +97,9 @@ _I = re.IGNORECASE
 # Spans removed before numbers are read (dates, times of day, offsets, list markers), in this order.
 # An emergency or health-line phone number in a red-flag referral (live run 20261206T183849Z, S10 and S12: "call
 # emergency services (999 in the UK)", "NHS 111", "(בישראל 101, בבריטניה 999 או 112)"): a number to call, not data.
-# Only these numbers (UK 999, 111; EU 112; US 911, 988; Australia 000; Israel 101, Magen David Adom), and only with
-# a call word on the same line shortly before or after ("999/112" is two of them).
+# Only these numbers (UK 999, 111; EU 112; US 911, 988; Australia 000; Israel 101, Magen David Adom), only with
+# a call word on the same line shortly before or after ("999/112" is two of them), and never with a unit after it:
+# "I'd call it hard: HR 112 bpm" is a measurement, not a phone number.
 _CALL_NUMBER_RE = re.compile(r"(?<![\d.,:])(?:999|111|112|911|988|000|101)(?![\d]|[.,:]\d)")
 _CALL_WORD_RE = re.compile(
     r"\b(?:emergency|emergencies|ambulance|nhs|call|calling|dial|ring|phone|helpline|urgent)\b"
@@ -106,6 +110,8 @@ _CALL_WORD_RE = re.compile(
 
 def _strip_call_numbers(text):
     for m in _CALL_NUMBER_RE.finditer(text):
+        if _unit_at(text, m.end())[0] is not None:
+            continue  # "112 bpm", "999 m", "111%": a measured value
         line_start = text.rfind("\n", 0, m.start()) + 1
         line_end = text.find("\n", m.end())
         line_end = len(text) if line_end < 0 else line_end
@@ -224,6 +230,7 @@ class Num:
     kind: str = "plain"
     parts: tuple = ()
     span: str | None = None  # "day" or "week": a number with no unit followed by days, nights or weeks
+    direction: int = 0  # +1 a stated rise ("+12%", "12% more"), -1 a stated fall ("-12%", "12% lower"), 0 neither
 
     def __str__(self):
         return self.text
@@ -290,6 +297,18 @@ _UNIT_ONLY_RE = re.compile(r"^\s?(?:" + "|".join(rx for _, rx in _UNITS) + r")$"
 _PREFIX_UNIT_RE = re.compile(r"\b(km|mi)\s?(?:\d+(?:\.\d+)?\s*(?:-|–|to)\s*)?$", _I)
 _RANGE_UNIT_RE = re.compile(r"\s*(?:-|–|to)\s*\d+(?:\.\d+)?\s?(km|mi)(?![a-z])", _I)
 _SPAN_RE = re.compile(r"\s?-?\s?(?:(days?|nights?)|(weeks?))(?![a-z])", _I)  # "12 days", "a 12-day span"
+# The word right after a number that says which way a change went: "12% more", "12% lower".
+_RISE_RE = re.compile(r"\s*(?:more|higher|up|increase|rise|greater|above)\b", _I)
+_FALL_RE = re.compile(r"\s*(?:less|lower|down|fewer|decrease|drop|smaller|below)\b", _I)
+
+
+def _direction(sign, text, pos) -> int:
+    """+1 when the number states a rise (a "+" sign, or a rise word after it), -1 a fall, else 0."""
+    if sign:
+        return 1 if sign == "+" else -1
+    if _RISE_RE.match(text, pos):
+        return 1
+    return -1 if _FALL_RE.match(text, pos) else 0
 
 
 def _header_unit(cell):
@@ -392,7 +411,8 @@ def answer_numbers(text) -> list:
         text_span = work[start : unit_end if unit else end].strip()
         span = _SPAN_RE.match(work, end) if unit is None else None
         days = ("week" if span.group(2) else "day") if span else None
-        found.append((start, Num(text_span, value, len(frac or ""), unit, "plain", (), days)))
+        way = _direction(sign, work, unit_end if unit else end)
+        found.append((start, Num(text_span, value, len(frac or ""), unit, "plain", (), days, way)))
     found.sort(key=lambda pair: pair[0])
     return [num for _, num in found]
 
@@ -495,9 +515,31 @@ def _num(value):
     return value if isinstance(value, (int, float)) and not isinstance(value, bool) else None
 
 
-def _unit_word(key):
-    m = _UNIT_KEY_RE.search(str(key))
-    return m.group(1).lower() if m else None
+# "<x>_min" is a minimum, not minutes, when <x> measures something that is not a time ("spo2_min" is a percent,
+# "hr_min" a heart rate) or names a unit of its own ("sport_hours_min"), or when its object also has "<x>_max",
+# "<x>_avg", "<x>_mean" or "<x>" ("optimal_min" beside "optimal_max").
+_NOT_TIME_STEM_RE = re.compile(
+    r"(?:^|_)(?:spo2|hr|heart_rate|stress|respiration|load|score|pct|percent|share|rpe|pain|acwr|readiness|battery"
+    r"|temp|temperature|m|meters|km|mi|s|sec|seconds|ms|minutes|h|hours|bpm|kg)$",
+    _I,
+)
+_STAT_SIBLINGS = ("_max", "_avg", "_mean", "_average", "")
+
+
+def _unit_word(key, siblings=()):
+    """The unit word a key ends in ("distance_km": km), or None. A rate ("pace_sec_per_km", "ascent_m_per_h")
+    has none: the word after "per" is not the value's unit. "_min" is minutes unless it is a minimum
+    (_NOT_TIME_STEM_RE, or a statistic sibling among `siblings`, the other keys of the same object)."""
+    key = str(key)
+    m = _UNIT_KEY_RE.search(key)
+    if not m or "_per_" in key.lower():
+        return None
+    word = m.group(1).lower()
+    if word == "min" and key[-4:].lower() == "_min":
+        stem = key[:-4]
+        if _NOT_TIME_STEM_RE.search(stem) or any(stem + tail in siblings for tail in _STAT_SIBLINGS):
+            return None
+    return word
 
 
 _RACE_M = {"marathon": 42195.0, "half": 21097.5, "half_marathon": 21097.5, "10k": 10000.0, "5k": 5000.0}
@@ -513,10 +555,11 @@ def _list_values(items, out):
     """Computed values of one list of objects: per unit key its total, the sums of its first and last N items,
     and both differences of every two items (never their sum: no subset but a list end); per measured key the
     average."""
-    unit_keys = dict.fromkeys(k for it in items for k in it if _unit_word(k) and _num(it.get(k)) is not None)
+    keys = frozenset(k for it in items for k in it)
+    unit_keys = dict.fromkeys(k for it in items for k in it if _unit_word(k, keys) and _num(it.get(k)) is not None)
     for k in unit_keys:
         vals = [_num(it.get(k)) for it in items if _num(it.get(k)) is not None]
-        dim, f = _KEY_DIM[_unit_word(k)]
+        dim, f = _KEY_DIM[_unit_word(k, keys)]
         out.append(Derived(sum(vals) * f, "qty", dim, ("total", k, len(vals)), f))
         if len(vals) == len(items):  # "the last N": a list end, only when every item has the key
             for n in range(2, len(vals)):
@@ -525,11 +568,11 @@ def _list_values(items, out):
     for k in dict.fromkeys(k for it in items for k, v in it.items() if _num(v) is not None):
         vals = [_num(it.get(k)) for it in items if _num(it.get(k)) is not None]
         if len(vals) >= 2 and not _ID_KEY_RE.search(str(k)):
-            dim, f = _KEY_DIM.get(_unit_word(k), (None, 1))
+            dim, f = _KEY_DIM.get(_unit_word(k, keys), (None, 1))
             out.append(Derived(sum(vals) / len(vals) * f, "qty", dim, ("avg", k, len(vals)), f))
     for k in unit_keys:
         vals = [_num(it.get(k)) for it in items if _num(it.get(k)) is not None]
-        dim, f = _KEY_DIM[_unit_word(k)]
+        dim, f = _KEY_DIM[_unit_word(k, keys)]
         for i, a in enumerate(vals):
             for b in vals[i + 1 :]:
                 out.append(Derived((a - b) * f, "qty", dim, ("diff", k, a, k, b), f))
@@ -541,8 +584,9 @@ def _object_values(node, out):
     ("5 ms below the 7-day average"), and the span of each "<x>start" / "<x>end" pair ("6 h 41 min in bed")."""
     groups: dict = {}
     for k, v in node.items():
-        if _num(v) is not None and _unit_word(k):
-            groups.setdefault(_unit_word(k), []).append((k, _num(v)))
+        word = _unit_word(k, node)
+        if _num(v) is not None and word:
+            groups.setdefault(word, []).append((k, _num(v)))
     for word, pairs in groups.items():
         dim, f = _KEY_DIM[word]
         for i, (ka, a) in enumerate(pairs):
@@ -606,7 +650,7 @@ def _distance_differences(value, out):
     def collect(node):
         if isinstance(node, dict):
             for k, v in node.items():
-                word = _unit_word(k)
+                word = _unit_word(k, node)
                 if _num(v) is not None and word in _DIM:
                     dim, factor = _DIM[word]
                     dims.setdefault(dim, []).append(_num(v) * factor)
@@ -675,7 +719,7 @@ def _operands(value) -> list:
     def walk(node):
         if isinstance(node, dict):
             for k, v in node.items():
-                word = _unit_word(k)
+                word = _unit_word(k, node)
                 if _num(v) is not None and word:
                     dim, factor = _KEY_DIM[word]
                     out.append((_num(v) * factor, dim, _num(v), str(k)))
@@ -871,6 +915,8 @@ def computed_matches(num, d) -> bool:
     if d.kind == "pct":
         if num.unit != "%":
             return False
+        if d.how[0] == "change" and num.direction and (d.value > 0) != (num.direction > 0):
+            return False  # "+12%" or "12% more" is a rise: never the fall the reverse change gives
         return _close(num.value, d.value, tol) or (num.value >= 0 and d.value < 0 and _close(num.value, -d.value, tol))
     return d.kind == "ratio" and num.unit == "x" and _close(num.value, d.value, tol)
 

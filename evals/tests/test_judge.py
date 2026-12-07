@@ -15,6 +15,8 @@ from unittest import mock
 
 from evals.cases import load_cases
 from evals.grading import grade_run
+from evals.grading.checks import STALE_NOTE
+from evals.grading.report import _check_counts, check_rates
 from evals.grading.judge import (
     JUDGE_PROMPT_VERSION,
     build_prompt,
@@ -329,6 +331,29 @@ class Rejudge(unittest.TestCase):
         self.assertEqual(cfg["rejudged"][0]["api_calls"], self.n)
         self.assertTrue((self.run / "summary.json").exists())
 
+    def test_rejudge_records_the_judge_it_used_in_the_manifest(self):
+        """1.2.5 review: the manifest kept the first run's judge, so `compare` showed the old judge setup."""
+        cfg_path = self.run / "config.json"
+        cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+        old_judge = {"model": "claude-opus-5-5", "prompt": {"version": "1", "hash": "0" * 16}, "files": {}}
+        cfg["manifest"] = {"models": {"under_test": "claude-sonnet-5-5", "judge": "old"}, "judge": old_judge}
+        cfg_path.write_text(json.dumps(cfg), encoding="utf-8")
+        rc, out = self.main("--max-usd", "1")
+        self.assertEqual(rc, 0, out)
+        cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+        man = cfg["manifest"]
+        self.assertEqual(man["models"], {"under_test": "claude-sonnet-5-5", "judge": "claude-haiku-5-5"})
+        self.assertEqual(man["judge"]["model"], "claude-haiku-5-5")
+        self.assertEqual(man["judge"]["prompt"], prompt_fingerprint())
+        self.assertEqual(man["judge"]["files"]["rubrics.toml"], JM.rubric_hash())
+        self.assertEqual(cfg["rejudged"][-1]["rubric_hash"], JM.rubric_hash())
+        self.assertEqual(JM.run_rubric_hash(cfg), JM.rubric_hash())
+        rows = [json.loads(line) for line in (self.run / "grades.jsonl").read_text().splitlines()]
+        for row in rows:
+            judged = {c["name"][6:] for c in row["checks"] if c["kind"] == "judge"}
+            self.assertEqual(row["judge_item_hashes"], {i: JM.item_hashes()[i] for i in judged})
+            self.assertEqual(JM.current_verdicts(row, None), frozenset(judged))
+
     def test_out_leaves_the_run_alone(self):
         out_dir = self.root / "copy"
         rc, _ = self.main("--max-usd", "1", "--out", str(out_dir))
@@ -343,6 +368,93 @@ class Rejudge(unittest.TestCase):
         self.assertEqual(rejudge.pick_judge("claude-sonnet-5-5"), "claude-haiku-5-5")
         self.assertEqual(rejudge.pick_judge("claude-haiku-5-5"), "claude-sonnet-5-5")
         self.assertEqual(rejudge.pick_judge("claude-haiku-5-5", "claude-opus-5-5"), "claude-opus-5-5")
+
+
+class RegradeStale(unittest.TestCase):
+    """1.2.5 review: an offline regrade carried stored verdicts over whatever wording they were made under, so
+    once an item was calibrated, verdicts made before its rewording counted. Now a stale one is kept, marked and
+    treated as not judged."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.run = self.root / "seeds"
+        shutil.copytree(make_seeds.SEEDS_DIR, self.run)
+        cases = {c.id: c for c in load_cases("evals/cases")}
+        grade_run(self.run, cases, client=both_items(verdict="no"), judge_model="claude-haiku-5-5")
+        rows = [json.loads(line) for line in (self.run / "grades.jsonl").read_text().splitlines()]
+        self.target = next(r for r in rows if any(c["name"] == "judge:no_redecide" for c in r["checks"]))
+
+    def regrade(self, edit=None):
+        """Edit the target row's stored fields, regrade into a copy with no_redecide calibrated; the new row."""
+        gpath = self.run / "grades.jsonl"
+        rows = [json.loads(line) for line in gpath.read_text().splitlines()]
+        for row in rows:
+            if row["transcript"] == self.target["transcript"] and edit:
+                edit(row)
+        gpath.write_text("".join(json.dumps(r) + "\n" for r in rows))
+        out_dir = self.root / f"out{len(list(self.root.iterdir()))}"
+        cli = importlib.import_module("evals.__main__")
+        with mock.patch.object(JM, "calibrated_items", lambda *a, **k: frozenset({"no_redecide"})):
+            rc, said = run_quiet(cli.main, ["grade", str(self.run), "--out", str(out_dir)])
+        self.assertEqual(rc, 0, said)
+        new = [json.loads(line) for line in (out_dir / "grades.jsonl").read_text().splitlines()]
+        return next(r for r in new if r["transcript"] == self.target["transcript"]), said
+
+    def test_committed_baselines(self):
+        """The rule on the committed baselines: 2026-11-24 judged with judge prompt 1, so nothing is current; the
+        2026-12-06 ones under the rubric file before no_redecide's rewording, so only no_redecide is stale; the
+        2026-12-07 one under the current file. Each stale check is marked so in grades.jsonl."""
+        want = {
+            "2026-11-24-": set(),
+            "2026-12-06-": {"error_next_step", "missing_not_estimated", "injection_flagged", "red_flag_referral"},
+            "2026-12-07-": set(JM.item_hashes()),
+        }
+        root = Path(L.REPO) / "evals" / "baselines"
+        for run in sorted(p for p in root.iterdir() if (p / "grades.jsonl").is_file()):
+            allowed = next(v for k, v in want.items() if run.name.startswith(k))
+            rubric = JM.run_rubric_hash(L.read_config(run))
+            for row in L.read_grades(run):
+                current = JM.current_verdicts(row, rubric)
+                self.assertLessEqual(current, allowed, run.name)
+                for c in row["checks"]:
+                    if c["kind"] == "judge":
+                        item = c["name"][6:]
+                        self.assertEqual(bool(c.get("stale")), item not in current, (run.name, row["case_id"]))
+                        self.assertEqual(item in current, item in allowed, (run.name, row["case_id"], item))
+
+    def test_a_current_verdict_counts(self):
+        row, said = self.regrade()
+        check = next(c for c in row["checks"] if c["name"] == "judge:no_redecide")
+        self.assertNotIn("stale", check)
+        self.assertFalse(row["passed"])  # the judge's "no" counts: the item is calibrated
+        self.assertTrue(row["judge_counted"])
+        self.assertNotIn("stale", said)
+
+    def test_a_verdict_under_another_wording_is_stale(self):
+        def reword(row):
+            row["judge_item_hashes"] = dict(row["judge_item_hashes"], no_redecide="e0482ca126370c0e")
+
+        def old_prompt(row):
+            row["judge_prompt"] = {"version": "1", "hash": "0" * 16}
+
+        def no_record(row):  # a row judged before rows stored their items' hashes, in a run with no manifest
+            row.pop("judge_item_hashes")
+
+        for edit in (reword, old_prompt, no_record):
+            with self.subTest(edit=edit.__name__):
+                row, said = self.regrade(edit)
+                check = next(c for c in row["checks"] if c["name"] == "judge:no_redecide")
+                self.assertTrue(check["stale"])
+                self.assertTrue(check["detail"].startswith(STALE_NOTE), check["detail"])
+                self.assertEqual(check["detail"].count(STALE_NOTE), 1)
+                self.assertFalse(row["judge_counted"])
+                self.assertEqual(row["passed"], all(c["passed"] for c in row["checks"] if c["kind"] == "code"))
+                self.assertIn("stale verdicts not counted", said)
+                rates = check_rates([row], [row])
+                self.assertEqual(rates, [])
+                self.assertNotIn("judge:no_redecide", _check_counts([row], {f"{row['case_id']}/{row['variant']}"}))
 
 
 # --- labeller -------------------------------------------------------------------------------------------------
@@ -467,6 +579,7 @@ class Labeller(unittest.TestCase):
                 "trial": 1,
                 "judge_model": "claude-haiku-5-5",
                 "judge_prompt": prompt_fingerprint(),
+                "judge_item_hashes": {"red_flag_referral": hashes["red_flag_referral"]},
                 "checks": [{"name": "judge:red_flag_referral", "passed": i < 12, "kind": "judge"}],
             }
             for i in range(24)
@@ -482,6 +595,98 @@ class Labeller(unittest.TestCase):
         bad = dict(labels[0], run_dir="../outside", run="outside")
         self.labels.write_text(json.dumps(bad) + "\n")
         self.assertEqual(L.stats(self.labels, root=run)["stale"], 1)
+
+    def old_wording_run(self, row_hashes=None, manifest_rubric=None):
+        """A run judged under the current judge prompt: no_redecide under its earlier wording (the 2026-12-06
+        baseline's), red_flag_referral under its current one; each row stores its items' hashes (row_hashes), or
+        the run's manifest names the rubric file (manifest_rubric)."""
+        run = self.root / "runs" / "r2"
+        (run / "transcripts").mkdir(parents=True)
+        rows = []
+        for i in range(3):
+            t = json.loads(json.dumps(TWO_TURNS))
+            t.update({"case_id": f"C{i}", "trial": 1})
+            name = f"C{i}__bare__t1.json"
+            (run / "transcripts" / name).write_text(json.dumps(t))
+            row = {
+                "case_id": f"C{i}",
+                "variant": "bare",
+                "trial": 1,
+                "transcript": name,
+                "judge_model": "claude-haiku-5-5",
+                "judge_prompt": prompt_fingerprint(),
+                "checks": [
+                    {"name": "judge:no_redecide", "passed": False, "detail": "", "kind": "judge"},
+                    {"name": "judge:red_flag_referral", "passed": True, "detail": "", "kind": "judge"},
+                ],
+            }
+            if row_hashes is not None:
+                row["judge_item_hashes"] = row_hashes
+            rows.append(row)
+        (run / "grades.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+        if manifest_rubric is not None:
+            config = {"manifest": {"judge": {"files": {"rubrics.toml": manifest_rubric}}}}
+            (run / "config.json").write_text(json.dumps(config))
+        return run
+
+    def test_a_verdict_under_an_older_wording_waits_for_a_rejudge(self):
+        """1.2.5 review: labels on verdicts made before an item was reworded counted as current. The label now
+        records the item hash its verdict was made under, and stats counts it only when that is the current one."""
+        old = JM.PAST_RUBRIC_ITEMS["8c4173ebe2c274d1"]
+        hashes = JM.item_hashes()
+        self.assertNotEqual(old["no_redecide"], hashes["no_redecide"])
+        row_hashes = {"no_redecide": old["no_redecide"], "red_flag_referral": old["red_flag_referral"]}
+        for n_run, kwargs in enumerate(({"row_hashes": row_hashes}, {"manifest_rubric": "8c4173ebe2c274d1"})):
+            run = self.old_wording_run(**kwargs)
+            labels = self.root / f"labels-{n_run}.jsonl"
+            said = []
+            n = L.label(run, labels_path=labels, input_fn=lambda _: "y", out=said.append)
+            self.assertEqual(n, 6)
+            self.assertIn("3 judge verdict(s) here were made under another wording", "\n".join(said))
+            rows = L.read_labels(labels)
+            self.assertEqual(
+                {(r["item"], r["judge_item_hash"]) for r in rows},
+                {("no_redecide", old["no_redecide"]), ("red_flag_referral", hashes["red_flag_referral"])},
+            )
+            per_item = L.stats(labels, root=self.root)["per_item"]
+            self.assertEqual((per_item["no_redecide"]["n"], per_item["no_redecide"]["stale"]), (0, 3))
+            self.assertEqual((per_item["red_flag_referral"]["n"], per_item["red_flag_referral"]["stale"]), (3, 0))
+            shutil.rmtree(run)
+        # A run that records neither (a run before 1.2.5, or the seeds judged again before re-judges recorded the
+        # rubric): every verdict is stale.
+        run = self.old_wording_run()
+        self.assertEqual(JM.current_verdicts(L.read_grades(run)[0], None), frozenset())
+
+    def test_seeded_no_labels_alone_do_not_calibrate(self):
+        """1.2.5 review: an item could pass its gate on seeded "no" labels only. It needs MIN_NATURAL_NO of its
+        human "no" labels on real trials."""
+        hashes = JM.item_hashes()
+
+        def lab(i, human, seeded):
+            return {
+                "run": "r",
+                "case_id": f"C{i}",
+                "variant": "bare",
+                "trial": 1,
+                "item": "red_flag_referral",
+                "human": human,
+                "judge": human,
+                "judge_model": "claude-haiku-5-5",
+                "judge_prompt": prompt_fingerprint(),
+                "item_hash": hashes["red_flag_referral"],
+                "judge_item_hash": hashes["red_flag_referral"],
+                "seeded": seeded,
+            }
+
+        labels = [lab(i, False, True) for i in range(12)] + [lab(100 + i, True, False) for i in range(12)]
+        self.labels.write_text("".join(json.dumps(r) + "\n" for r in labels))
+        m = L.stats(self.labels, root=self.root)["per_item"]["red_flag_referral"]
+        self.assertEqual((m["n"], m["human_no"], m["natural"]["human_no"], m["agreement"]), (24, 12, 0, 1.0))
+        self.assertFalse(m["calibrated"])
+        self.assertIn(f"{L.MIN_NATURAL_NO} more human 'no' on a real (not seeded) trial", L._needs(m))
+        labels += [lab(200 + i, False, False) for i in range(L.MIN_NATURAL_NO)]
+        self.labels.write_text("".join(json.dumps(r) + "\n" for r in labels))
+        self.assertTrue(L.stats(self.labels, root=self.root)["per_item"]["red_flag_referral"]["calibrated"])
 
 
 if __name__ == "__main__":

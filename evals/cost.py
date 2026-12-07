@@ -8,8 +8,8 @@ Change a price here, nowhere else.
 
 The guard (Budget) stops a run BEFORE a call whose projected cost would take the run
 over its cap. A call's cost is only known after it returns, so the projection is the
-costliest call seen so far in the run, or, for the first call, an estimate from the
-size of the request (about 3.5 characters per token) plus 4,000 output tokens.
+call's worst case: its whole input uncached, from the size of the request (about 3.5
+characters per token), plus its max_tokens of output (4,000 when the request sets none).
 
 estimate_run() is the cost a run is printed with before it starts (and that --dry-run
 prints alone): its trials priced at the measured cost of a trial (TRIAL_USD).

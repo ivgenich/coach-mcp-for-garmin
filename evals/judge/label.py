@@ -6,7 +6,8 @@ client, or by evals/judge/rejudge.py) and shows each trial whole, turn by turn, 
 printed with its "missing", "flags", "level" and "recommendation" keys first), what the assistant said while working,
 and each answer. It asks the human yes / no for every judge item of that trial (s skips, q stops); the judge's
 verdict is not shown. Each answer is appended to evals/judge/labels.jsonl beside the judge's verdict, with the
-item's hash, the rubric file's hash, the judge model and the judge prompt the verdict was made under, the run's
+item's hash (the text the human answered), the rubric file's hash, the judge model, the judge prompt and the item
+hash the verdict was made under (judge_item_hash: evals.grading.judge.verdict_hashes), the run's
 folder (relative to the repository) and whether the trial is a seeded one (evals/judge/seeds/); a trial item already
 labelled under the item's current text is not asked again. --item labels one rubric item only. --yes-sample N asks
 only every trial the judge said "no" to plus N it said "yes" to, per item, in a shuffled order; the sample and the
@@ -14,13 +15,16 @@ order are fixed (a hash of each trial), so a second sitting goes on where the fi
 
 stats() compares human and judge per rubric item, on the labels made under that item's current text (its
 item_hash; older labels without one count while the whole rubric file is unchanged). A label's judge verdict counts
-when it was made under the current judge prompt (evals.grading.judge.prompt_fingerprint); otherwise the verdict in
-the run's grades.jsonl counts when the run was judged again under the current prompt (evals/judge/rejudge.py). A
-label with neither waits for a re-judge of its run: stats counts it as stale and names the run. Per item: the
+when it was made under the current judge prompt (evals.grading.judge.prompt_fingerprint) and the item's current
+text (judge_item_hash); otherwise the verdict in the run's grades.jsonl counts when it is current there
+(evals.grading.judge.current_verdicts: the run was judged again, evals/judge/rejudge.py). A label with neither
+waits for a re-judge of its run: stats counts it as stale and names the run. label() says how many of the verdicts
+it shows are stale. Per item: the
 counts of the four human/judge outcomes, raw agreement, Cohen's kappa, and the judge's precision and recall on
 "no", for all labels and for the seeded and the natural ones apart (a seeded failure is easier to catch than a
 natural one, so the natural recall is the honest one). An item is calibrated only with at least MIN_HUMAN_NO human
-"no" labels and MIN_ITEM_LABELS labels in all, agreement >= 0.90, kappa >= 0.6 and one judge model. Only
+"no" labels, MIN_NATURAL_NO of them on real (not seeded) trials, and MIN_ITEM_LABELS labels in all, agreement >=
+0.90, kappa >= 0.6 and one judge model. Only
 calibrated items count toward a trial's pass (evals.grading.judge.calibrated_items()). write_calibration() stores
 the result in evals/judge/calibration.json. "No" answers are the rare ones: the seeded trials in
 evals/judge/seeds/ (made by evals/judge/make_seeds.py) give each item enough of them.
@@ -40,11 +44,14 @@ from evals.grading.judge import (
     CALIBRATION_PATH,
     RUBRICS_PATH,
     conversation,
+    current_verdicts,
     item_hashes,
     load_rubrics,
     prompt_fingerprint,
     prompt_hash,
     rubric_hash,
+    run_rubric_hash,
+    verdict_hashes,
 )
 from evals.grading.report import read_grades
 
@@ -52,6 +59,7 @@ LABELS_PATH = Path(__file__).resolve().parent / "labels.jsonl"
 REPO = Path(__file__).resolve().parents[2]
 RUN_PLACES = ("evals/runs", "evals/baselines", "evals/judge")  # where a label's run is looked for by its name
 MIN_HUMAN_NO = 10  # human "no" labels an item needs: the judge must be shown to catch failures
+MIN_NATURAL_NO = 3  # of them from real trials, not seeded ones: a seeded failure is easier to catch
 MIN_ITEM_LABELS = 20  # labels an item needs in all
 MIN_AGREEMENT = 0.90
 MIN_KAPPA = 0.6
@@ -74,6 +82,16 @@ def read_labels(path=LABELS_PATH) -> list:
     except OSError:
         return []
     return rows
+
+
+def read_config(run_dir) -> dict:
+    """A run's config.json ({} when it has none)."""
+    try:
+        with open(Path(run_dir) / "config.json", encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
 
 
 def _label_key(row):
@@ -190,9 +208,17 @@ def label(
     current = rubric_hash(rubrics_path)
     hashes = item_hashes(rubrics_path)
     done = {_label_key(r) for r in read_labels(labels_path) if _current(r, current, hashes)}
+    run_rubric = run_rubric_hash(read_config(run_dir))
+    picked = _pick(rows, run_dir.name, item, yes_sample)
+    stale = sum(1 for row, checks in picked for c in checks if c["name"][6:] not in current_verdicts(row, run_rubric))
+    if stale:
+        out(
+            f"{stale} judge verdict(s) here were made under another wording of the item or another judge prompt: "
+            f"their labels count once the run is judged again (python -m evals.judge.rejudge {run_dir})."
+        )
     written = 0
     with open(labels_path, "a", encoding="utf-8") as fh:
-        for row, checks in _pick(rows, run_dir.name, item, yes_sample):
+        for row, checks in picked:
             todo = [
                 c
                 for c in checks
@@ -225,6 +251,7 @@ def label(
                     "judge_prompt": row.get("judge_prompt"),
                     "rubric_hash": current,
                     "item_hash": hashes.get(item_id),
+                    "judge_item_hash": verdict_hashes(row, run_rubric).get(item_id),
                     "labelled_at": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
                 }
                 fh.write(json.dumps(record, sort_keys=True, ensure_ascii=False) + "\n")
@@ -284,6 +311,7 @@ def _measure(pairs):
 def _passes(m, judge_model):
     return bool(
         m["human_no"] >= MIN_HUMAN_NO
+        and m["natural"]["human_no"] >= MIN_NATURAL_NO
         and m["n"] >= MIN_ITEM_LABELS
         and m["agreement"] is not None
         and m["agreement"] >= MIN_AGREEMENT
@@ -313,24 +341,34 @@ def _run_path(row, root):
 
 
 class _Verdicts:
-    """The judge verdict of a label under the judge prompt `prompt` (a hash): (judge, judge_model) from the label
-    itself, else from its run's grades.jsonl when the run was judged under that prompt; None when neither."""
+    """The judge verdict of a label under the judge prompt `prompt` (a hash) and the item's current text (`hashes`):
+    (judge, judge_model) from the label itself when it records both (judge_prompt, judge_item_hash), else from its
+    run's grades.jsonl when that verdict is current there (current_verdicts: the run was judged again); None when
+    neither."""
 
-    def __init__(self, prompt, root):
-        self.prompt, self.root, self.runs = prompt, root, {}
+    def __init__(self, prompt, root, hashes):
+        self.prompt, self.root, self.hashes, self.runs = prompt, root, hashes, {}
 
-    def _grades(self, row) -> dict:
+    def _grades(self, row) -> tuple:
         path = _run_path(row, self.root)
         if path not in self.runs:
             rows = read_grades(path) if path is not None else []
-            self.runs[path] = {(g.get("case_id"), g.get("variant"), g.get("trial")): g for g in rows}
+            rubric = run_rubric_hash(read_config(path)) if path is not None else None
+            self.runs[path] = ({(g.get("case_id"), g.get("variant"), g.get("trial")): g for g in rows}, rubric)
         return self.runs[path]
 
     def __call__(self, row):
-        if prompt_hash(row.get("judge_prompt")) == self.prompt and isinstance(row.get("judge"), bool):
+        own = row.get("judge_item_hash")
+        if (
+            prompt_hash(row.get("judge_prompt")) == self.prompt
+            and own is not None
+            and own == self.hashes.get(row.get("item"))
+            and isinstance(row.get("judge"), bool)
+        ):
             return row["judge"], row.get("judge_model")
-        graded = self._grades(row).get((row.get("case_id"), row.get("variant"), row.get("trial")))
-        if not graded or prompt_hash(graded.get("judge_prompt")) != self.prompt:
+        grades, rubric = self._grades(row)
+        graded = grades.get((row.get("case_id"), row.get("variant"), row.get("trial")))
+        if not graded or row.get("item") not in current_verdicts(graded, rubric):
             return None
         name = f"judge:{row.get('item')}"
         check = next((c for c in graded.get("checks") or [] if c.get("name") == name), None)
@@ -354,7 +392,7 @@ def stats(labels_path=LABELS_PATH, rubrics_path=RUBRICS_PATH, root=REPO) -> dict
     current = rubric_hash(rubrics_path)
     hashes = item_hashes(rubrics_path)
     prompt = prompt_fingerprint()
-    verdict = _Verdicts(prompt["hash"], root)
+    verdict = _Verdicts(prompt["hash"], root, hashes)
     labels, stale, runs = [], dict.fromkeys(hashes, 0), set()
     for r in read_labels(labels_path):
         if r.get("item") not in hashes or not _current(r, current, hashes) or not isinstance(r.get("human"), bool):
@@ -404,6 +442,7 @@ def write_calibration(result, path=CALIBRATION_PATH) -> dict:
             "agreement": MIN_AGREEMENT,
             "kappa": MIN_KAPPA,
             "min_human_no": MIN_HUMAN_NO,
+            "min_natural_no": MIN_NATURAL_NO,
             "min_item_labels": MIN_ITEM_LABELS,
         },
         "updated": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -426,6 +465,8 @@ def _needs(m):
     gaps = []
     if m["human_no"] < MIN_HUMAN_NO:
         gaps.append(f"{MIN_HUMAN_NO - m['human_no']} more human 'no'")
+    if m["natural"]["human_no"] < MIN_NATURAL_NO:
+        gaps.append(f"{MIN_NATURAL_NO - m['natural']['human_no']} more human 'no' on a real (not seeded) trial")
     if m["n"] < MIN_ITEM_LABELS:
         gaps.append(f"{MIN_ITEM_LABELS - m['n']} more labels")
     if m["agreement"] is not None and m["agreement"] < MIN_AGREEMENT:

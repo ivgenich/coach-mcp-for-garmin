@@ -13,7 +13,14 @@ aggregate, report. Standard library only, except that judge() takes an Anthropic
 
 from evals.grading.aggregate import CaseResult, aggregate, wilson
 from evals.grading.checks import Check, TrialGrade, code_checks, grade
-from evals.grading.judge import DEFAULT_JUDGE_MODEL, calibrated_items, is_calibrated, judge
+from evals.grading.judge import (
+    DEFAULT_JUDGE_MODEL,
+    calibrated_items,
+    current_verdicts,
+    is_calibrated,
+    judge,
+    run_rubric_hash,
+)
 from evals.grading.report import build_summary, compare, flips, grade_run, summarize
 
 __all__ = [
@@ -26,11 +33,13 @@ __all__ = [
     "calibrated_items",
     "code_checks",
     "compare",
+    "current_verdicts",
     "flips",
     "grade",
     "grade_run",
     "is_calibrated",
     "judge",
+    "run_rubric_hash",
     "summarize",
     "wilson",
 ]

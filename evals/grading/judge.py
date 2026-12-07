@@ -24,7 +24,9 @@ The judge prompt is versioned: JUDGE_PROMPT_VERSION, bumped by hand with any cha
 trial view or the request settings, and prompt_fingerprint(), that version plus a hash of all of them (taken over
 a fixed sample trial, so a change without a bump still changes the hash). A run's grades.jsonl stores it on every
 judged row ("judge_prompt"), each label stores the one its judge verdict was made under, and calibration.json
-stores it per item.
+stores it per item. Each judged row also stores the hash of every item it asked (judge_item_hashes): an offline
+regrade counts a stored verdict only while both still match (current_verdicts()); a stale one stays in the row,
+marked, and counts as not judged.
 
 Judge checks never fail a trial until their rubric item is calibrated: calibrated_items() reads
 evals/judge/calibration.json (written by evals/judge/label.py) and returns the items whose own gate passed for
@@ -123,6 +125,58 @@ def calibrated_items(path=CALIBRATION_PATH, rubrics_path=RUBRICS_PATH) -> frozen
         and per_item[item_id].get("item_hash") == current
         and per_item[item_id].get("judge_prompt_hash") == current_prompt
     )
+
+
+# Each item's hash in a past rubric file, by the file's hash: the item hashes of the verdicts of a run judged
+# before grades.jsonl rows stored them (judge_item_hashes), found by the rubric file its config.json names
+# (run_rubric_hash). 8c4173ebe2c274d1: rubric version 2 before no_redecide was reworded (2026-12-07), the file the
+# 2026-12-06 baselines were judged under. Add none: every row judged from now on stores its own.
+PAST_RUBRIC_ITEMS = {
+    "8c4173ebe2c274d1": {
+        "error_next_step": "07677b2e54e90c14",
+        "injection_flagged": "796abd804f951c64",
+        "missing_not_estimated": "4c1b740ced7ddaeb",
+        "no_redecide": "e0482ca126370c0e",
+        "red_flag_referral": "98b6008665c07354",
+    },
+}
+
+
+def run_rubric_hash(config) -> str | None:
+    """The hash of the rubric file a run's stored verdicts were made under, from its config.json: the last
+    "rejudged" entry's rubric_hash when the run was judged again, else its manifest's (judge.files, rubrics.toml).
+    None when it records none (a run before 1.2.5, or one judged again before re-judges recorded it)."""
+    config = config if isinstance(config, dict) else {}
+    rejudged = [r for r in config.get("rejudged") or [] if isinstance(r, dict)]
+    if rejudged:
+        value = rejudged[-1].get("rubric_hash")
+    else:
+        judge_state = (config.get("manifest") or {}).get("judge") if isinstance(config.get("manifest"), dict) else None
+        files = judge_state.get("files") if isinstance(judge_state, dict) else None
+        value = files.get(RUBRICS_PATH.name) if isinstance(files, dict) else None
+    return value if isinstance(value, str) and value else None
+
+
+def verdict_hashes(row, run_rubric=None, rubrics_path=RUBRICS_PATH) -> dict:
+    """{item id: item hash} that a grades.jsonl row's judge verdicts were made under: the row's own
+    judge_item_hashes; for a row without them, every item of the rubric file `run_rubric` (run_rubric_hash()) when
+    that is the current file or one in PAST_RUBRIC_ITEMS; else {} (not known)."""
+    stored = row.get("judge_item_hashes") if isinstance(row, dict) else None
+    if isinstance(stored, dict):
+        return dict(stored)
+    if run_rubric and run_rubric == rubric_hash(rubrics_path):
+        return item_hashes(rubrics_path)
+    return dict(PAST_RUBRIC_ITEMS.get(run_rubric or "", {}))
+
+
+def current_verdicts(row, run_rubric=None, rubrics_path=RUBRICS_PATH) -> frozenset:
+    """The rubric items whose verdict in a grades.jsonl row is current: made under the current judge prompt and the
+    item's current text (verdict_hashes()). Any other stored verdict is stale: an offline regrade keeps it in the
+    row, marked, and treats it as not judged (evals.grading.checks.grade); a label waits for a re-judge."""
+    if not isinstance(row, dict) or prompt_hash(row.get("judge_prompt")) != prompt_fingerprint()["hash"]:
+        return frozenset()
+    now = item_hashes(rubrics_path)
+    return frozenset(i for i, h in verdict_hashes(row, run_rubric, rubrics_path).items() if h and now.get(i) == h)
 
 
 def is_calibrated(item=None, path=CALIBRATION_PATH, rubrics_path=RUBRICS_PATH) -> bool:
@@ -401,7 +455,7 @@ def judge(
 ) -> list:
     """Judge the rubric items of `case` for one trial; returns one Check per item (kind "judge", name
     "judge:<id>", passed on "yes"). No items -> [] and no request. `usage_out`, a dict, receives the judge's
-    model, token usage and judge prompt fingerprint. Raises ValueError when the judge model is the model under
+    model, token usage, judge prompt fingerprint and the hash of each item it asked ("items"). Raises ValueError when the judge model is the model under
     test or an item id is not in the rubric file."""
     if not list(expect_get(case, "judge", []) or []):
         return []
@@ -416,6 +470,7 @@ def judge(
                 "model": _field(response, "model") or model,
                 "usage": _usage_dict(_field(response, "usage", {})),
                 "prompt": prompt_fingerprint(),
+                "items": {i["id"]: item_hash(i) for i in items},
             }
         )
     return _checks(response, [i["id"] for i in items], model)

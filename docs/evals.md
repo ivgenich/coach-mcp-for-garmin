@@ -163,13 +163,15 @@ The judge (Haiku 5.5) adds cents. Offline grading, regrading and `compare` cost 
 
 The real cost of each trial is in its transcript (`cost_usd`, from the API's `usage`) and the
 run's total in `config.json`. `--max-usd` is a hard stop: before each API call the runner
-projects its cost (the costliest call so far, or an estimate from the request size for the
-first one) and stops the run if the projection crosses the cap. The judge's calls count
+projects the call's worst case (its whole input uncached, from the request size, plus its full
+`max_tokens` of output) and stops the run if what is spent plus that would cross the cap. The judge's calls count
 against the same cap. A stopped run is marked `"complete": false` and exits with status 3.
 
 ## Read the results
 
-Each run writes `evals/runs/<run_id>/` (not committed):
+Each run writes `evals/runs/<run_id>/` (not committed). The run id is the start time and the
+model; a second run started in the same second gets `<run_id>-2`, as the folder is made in one
+step:
 
 | File | What |
 |---|---|
@@ -218,7 +220,11 @@ scripts/evals.sh compare evals/baselines/<name> evals/runs/<id>   # setup differ
 ```
 
 `grade` runs the code checks again but never calls the judge (it is offline): the judge checks
-and `judge_*` fields of the run's existing `grades.jsonl` are carried over into the new rows.
+and `judge_*` fields of the run's existing `grades.jsonl` are carried over into the new rows. A
+carried verdict counts only while it is current: made under the current judge prompt and the
+current wording of its rubric item ("Stale verdicts" in [Judge calibration](#judge-calibration));
+a stale one stays in the row, marked `"stale": true` with a note at the start of its detail, and
+counts as not judged.
 `grade --check` grades a temporary copy and compares its `grades.jsonl`, `summary.json` and
 `summary.md` with the run's own, byte for byte; it names each file that differs and the first
 row, and exits 1. CI runs it on every baseline, so a grader change that moves a committed grade
@@ -283,6 +289,13 @@ and the check's detail names it with its derivation ("'+13%' = change in percent
 distance_meters 13400 to distance_meters 15200"), except in a case with `server_computes = true`,
 whose question `compare_periods` answers (P03, P04): there it fails too. Before 1.2.5 percent
 changes, averages and date spans counted as invented.
+
+A few rules keep a number from passing by chance. A percent change written as a rise ("+12%",
+"12% more") must be the rise and one written as a fall ("-12%", "12% lower") the fall, never the
+change the other way round. A key's unit is its last word ("distance_km"), but a rate
+("pace_sec_per_km") has none, and `spo2_min` or `hr_min` (or `<x>_min` beside `<x>_max` or
+`<x>_avg`) is a minimum, not minutes. An emergency or health-line number next to a call word
+("call 999", "NHS 111") is exempt, but not when a unit follows it ("I'd call it hard: 112 bpm").
 
 ## Before and after: compare_periods and the daily "why" fields (1.2.4)
 
@@ -402,10 +415,27 @@ stores the one its judge verdict was made under, and `calibration.json` stores i
 2026-11-24 baselines were judged with version 1 (the final answer only) and rubric version 1, so
 their judge counts in [the evals report](evals-report.md) are not comparable with version 2.
 
+**Stale verdicts.** Each judged row also stores the hash of every item
+the judge was asked (`judge_item_hashes`). A stored verdict is current when the row's
+`judge_prompt` is the current judge prompt and its item's hash is the item's current hash; any
+other is stale. A row judged before rows stored these hashes (the committed baselines) takes them
+from the rubric file its run was judged under: the last `rejudged` entry's `rubric_hash` in
+`config.json`, else the manifest's hash of `rubrics.toml`. When that file is the current one, all
+its items are current; when it is a known older file (`PAST_RUBRIC_ITEMS` in
+`evals/grading/judge.py`), each item is current only if its text did not change; when the run
+records no rubric file, every verdict is stale. So the 2026-11-24 baselines (judge version 1)
+have only stale verdicts, the 2026-12-06 ones have stale `no_redecide` verdicts (made before its
+2026-12-07 rewording) and current ones for the other items, and the 2026-12-07 one is current.
+A stale verdict never counts toward a pass, `compare` leaves it out of a check's rate, and a label
+on it waits for a re-judge of its run (`label` says how many it shows). Until an item is
+calibrated, marking a verdict stale changes no pass count. `rejudge` makes the verdicts of a run
+current again.
+
 **The gate.** The judge's verdicts are reported but never fail a case until their rubric item is
 calibrated. Each item has its own gate: at least 10 hand labels of "no" (the failures the judge
-exists to catch) and 20 labels in all, agreement of at least 90% with Cohen's kappa of at least
-0.6, and one judge model. `evals/judge/calibration.json` records each item's counts, agreement,
+exists to catch), at least 3 of them on real trials rather than seeded ones (a seeded failure is
+easier to catch, so seeds alone never calibrate an item), 20 labels in all, agreement of at least
+90% with Cohen's kappa of at least 0.6, and one judge model. `evals/judge/calibration.json` records each item's counts, agreement,
 kappa, the judge's recall and precision on "no" (also for seeded and natural labels apart), the
 hash of the item's text and the judge prompt's hash. Rewording one item sends only that item back
 to report-only; a new judge prompt sends every item back until the labelled runs are judged again.
@@ -415,8 +445,12 @@ A judge check counts toward a trial's pass only for a calibrated item.
 judge: no call to the model under test, a few cents of Haiku. It needs `--max-usd`, refuses to
 start when its worst case (every call's input uncached plus its full output) is above the cap,
 and `--dry-run` prints the number of calls and that cost without a key or a call. It writes
-`grades.jsonl` and the summaries again and adds a `rejudged` entry to `config.json`; `--out DIR`
-judges a copy instead. Labels made under an older judge prompt then pair with the new verdicts.
+`grades.jsonl` and the summaries again, adds a `rejudged` entry to `config.json` (with the rubric
+file's hash) and sets the manifest's judge fields to the judge it used, so `compare` shows that
+judge; `--out DIR` judges a copy instead. Labels made under an older judge prompt or item wording
+then pair with the new verdicts. The committed seeds were judged again before re-judges recorded
+the rubric, so their verdicts are stale until the next `rejudge` of `evals/judge/seeds` (about
+$0.013).
 
 **Seeded trials.** "No" answers are rare in a good run, so `evals/judge/seeds/` holds 26
 baseline transcripts with the answer edited into a known failure (a re-decided level, a session
@@ -440,8 +474,8 @@ python -m evals.judge.label stats --write             # store them in evals/judg
 
 `--yes-sample N` asks every trial the judge said "no" to plus N it said "yes" to, per item, in a
 fixed shuffled order, so a second sitting goes on where the first stopped. `stats` counts a label
-whose verdict came from another judge prompt as stale until its run is judged again, and names
-the run. Re-calibrate whenever the judge model changes.
+whose verdict came from another judge prompt or another wording of its item as stale until its
+run is judged again, and names the run. Re-calibrate whenever the judge model changes.
 
 ## Why CI runs the evals offline
 

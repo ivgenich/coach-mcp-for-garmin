@@ -8,7 +8,8 @@
 Every trial whose case lists judge items goes to the judge model again with the current rubric and judge prompt
 (evals.grading.judge.prompt_fingerprint()); the code checks run again too, offline, exactly as `python -m evals
 grade` runs them. grades.jsonl, summary.json and summary.md are written again, each judged row with its
-judge_prompt, and config.json gets the judge model and one "rejudged" entry (when, the judge prompt, the cost).
+judge_prompt and its items' hashes, and config.json gets the judge model, one "rejudged" entry (when, the judge
+prompt, the rubric file's hash, the cost) and, in its manifest, the judge's fields as they are now.
 Labels made on the run then pair with the new verdicts (evals/judge/label.py stats). A trial that ended in an
 error or at max_tokens is not judged, as in a live run.
 
@@ -35,7 +36,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from evals import cost as cost_mod
-from evals.grading.judge import DEFAULT_JUDGE_MODEL, judge_items, prompt_fingerprint, request
+from evals import manifest
+from evals.grading.judge import DEFAULT_JUDGE_MODEL, judge_items, prompt_fingerprint, request, rubric_hash
 from evals.grading.report import grade_run, read_grades, summarize
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -113,7 +115,9 @@ def _anthropic_client():
 
 
 def _record(run_dir: Path, judge_model: str, spent: float, calls: int) -> None:
-    """config.json: the judge model now in the grades, and one more "rejudged" entry."""
+    """config.json: the judge model now in the grades, one more "rejudged" entry, and in the run's manifest (a run
+    from 1.2.5 on) the judge as it is now (evals.manifest.judge_state), so `compare` shows the judge that made the
+    verdicts, not the one of the first run."""
     path = run_dir / "config.json"
     config = _read_json(path, {}) or {}
     config["judge_model"] = judge_model
@@ -122,10 +126,20 @@ def _record(run_dir: Path, judge_model: str, spent: float, calls: int) -> None:
             "at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "judge_model": judge_model,
             "judge_prompt": prompt_fingerprint(),
+            "rubric_hash": rubric_hash(),
             "spent_usd": round(spent, 6),
             "api_calls": calls,
         }
     )
+    man = config.get("manifest")
+    if isinstance(man, dict):
+        found = man.get("models")
+        models: dict = found if isinstance(found, dict) else {}
+        config["manifest"] = {
+            **man,
+            "models": {**models, "judge": judge_model},
+            "judge": manifest.judge_state(judge_model),
+        }
     with open(path, "w", encoding="utf-8") as fh:
         fh.write(json.dumps(config, indent=2, ensure_ascii=False) + "\n")
 

@@ -89,7 +89,11 @@ and so what a MAJOR, MINOR or PATCH release may change:
   wording is version 2, fixed before the first labels; the judge prompt has a version and a hash, stored with
   each judged row, label and calibrated item; `evals.judge.rejudge` judges a run's transcripts again (with
   `--max-usd` and `--dry-run`), and the labeller gains `--yes-sample`. `no_redecide` is a yes when no tool
-  returned a verdict (intake questions only), not a no.
+  returned a verdict (intake questions only), not a no. Each judged row stores its items' hashes, and an offline
+  regrade or a label counts a stored verdict only when it was made under the current judge prompt and item
+  wording; a stale one is marked and counts as not judged (the 2026-11-24 verdicts and the 2026-12-06
+  `no_redecide` ones; no pass count changes). An item's gate needs 3 of its 10 human "no" labels on real, not
+  seeded, trials. `rejudge` sets the manifest's judge fields to the judge it used.
 - Evals: the number check reports correct arithmetic on tool numbers (a sum, an average, a percent change of two
   stated values, a date span) as "computed", apart from "invented", and names how it was computed; computed
   numbers pass, except in cases marked `server_computes` (P03, P04), whose question `compare_periods` answers.
@@ -136,6 +140,10 @@ and so what a MAJOR, MINOR or PATCH release may change:
   length ("under 120 words") were counted as invented numbers, `pct_of_max` was not a percent field for
   `numbers_from`, and "only remove workouts that a plan I created wrote" read as a write claim; T02 allows the
   `compare_periods` call the Project text asks for; L26-L28 answer the intake questions with a follow-up turn.
+  Also: a call word no longer exempts a number with a unit ("call it hard: 112 bpm"), "+12%" or "12% more"
+  must be the rise and not the reverse change, `spo2_min` (and `<x>_min` beside `<x>_max`) is a minimum, not
+  minutes, and a rate key (`pace_sec_per_km`) has no unit; no baseline result changes. Two runs started in the
+  same second no longer share a folder, and the docs give the `--max-usd` guard as the code applies it.
 - Eval trials: a case file's `trials` was ignored, because `--trials` always won. It is now each case's
   floor, so the safety cases run 10 trials and must pass all 10 even in a `--trials 3` run; the run prints its
   cost estimate for the trials it will really run before it starts, and `run --dry-run` prints only that.

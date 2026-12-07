@@ -18,3 +18,8 @@ synthetic fixtures in `evals/fixtures`, not from a real athlete.
 
 The 2026-12-06 and 2026-12-07 runs were made on a release-candidate commit that the release squash removes, so their
 `config.json` leaves `commit` empty (release-check R13); `manifest.git.tree` still names the code they ran.
+
+Judge verdicts are carried over by an offline regrade only while they are current (docs/evals.md, "Stale
+verdicts"): the 2026-11-24 runs' verdicts (judge prompt 1) and the 2026-12-06 runs' `no_redecide` verdicts (made
+before its 2026-12-07 rewording) are marked `"stale": true` in `grades.jsonl` and will not count once an item is
+calibrated, until the run is judged again. No item is calibrated yet, so no result above changes.

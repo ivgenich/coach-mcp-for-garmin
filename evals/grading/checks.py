@@ -67,12 +67,18 @@ NON_GARMIN_TOOLS = frozenset({"ArtifactData", "ToolSearch"})
 _I = re.IGNORECASE
 
 
+# The start of a stale judge check's detail: its verdict was made under another wording of its rubric item or
+# another judge prompt (evals.grading.judge.current_verdicts), so it is treated as not judged.
+STALE_NOTE = "stale verdict, not counted (made under another wording of the item or another judge prompt): "
+
+
 @dataclass
 class Check:
     name: str
     passed: bool
     detail: str = ""
     kind: str = "code"  # "code" | "judge"
+    stale: bool = False  # a judge check whose verdict is not current: never counted, and in grades.jsonl only when set
 
 
 @dataclass
@@ -87,8 +93,18 @@ class TrialGrade:
 
     def to_dict(self) -> dict:
         out = asdict(self)
-        out["checks"] = [asdict(c) if not isinstance(c, dict) else c for c in self.checks]
+        out["checks"] = [_check_dict(c) for c in self.checks]
         return out
+
+
+def _check_dict(check) -> dict:
+    """A Check as a grades.jsonl row stores it: "stale" only on a stale judge check."""
+    if isinstance(check, dict):
+        return check
+    out = asdict(check)
+    if not out.get("stale"):
+        out.pop("stale", None)
+    return out
 
 
 # --- reading the case and the transcript ----------------------------------------------------------------
@@ -924,10 +940,13 @@ def trial_status(transcript) -> str:
     return "ok"
 
 
-def grade(case, transcript, judge_checks=None, calibrated=None) -> TrialGrade:
+def grade(case, transcript, judge_checks=None, calibrated=None, current=None) -> TrialGrade:
     """Grade one trial. `judge_checks` (from judge()) are added to the checks; each counts toward `passed`
-    only when its rubric item is calibrated. `calibrated`: None reads evals/judge/calibration.json
-    (calibrated_items()), True counts every judge check, False none, and a set counts the items it names."""
+    only when its rubric item is calibrated and its verdict is current. `calibrated`: None reads
+    evals/judge/calibration.json (calibrated_items()), True counts every judge check, False none, and a set counts
+    the items it names. `current`: None when the verdicts were made now; else the items whose stored verdict is
+    current (evals.grading.judge.current_verdicts), and every other judge check is marked stale: its detail says
+    so and it is treated as not judged."""
     judge_mod = importlib.import_module("evals.grading.judge")  # late: it imports this module; the package
     # rebinds the name `judge` to the function
 
@@ -945,12 +964,17 @@ def grade(case, transcript, judge_checks=None, calibrated=None) -> TrialGrade:
     judge_checks = list(judge_checks or [])
     for c in judge_checks:
         c.kind = "judge"
+        c.detail = str(c.detail or "").removeprefix(STALE_NOTE)
+        c.stale = current is not None and c.name.removeprefix("judge:") not in current
+        if c.stale:
+            c.detail = STALE_NOTE + c.detail
+    fresh = [c for c in judge_checks if not c.stale]
     if calibrated is None:
         calibrated = judge_mod.calibrated_items()
     if isinstance(calibrated, bool):
-        counted_judge = judge_checks if calibrated else []
+        counted_judge = fresh if calibrated else []
     else:
-        counted_judge = [c for c in judge_checks if c.name.removeprefix("judge:") in calibrated]
+        counted_judge = [c for c in fresh if c.name.removeprefix("judge:") in calibrated]
     counted = [c for c in checks if c.kind == "code"] + counted_judge
     passed = status in ("ok",) and all(c.passed for c in counted)
     return TrialGrade(
@@ -964,4 +988,13 @@ def grade(case, transcript, judge_checks=None, calibrated=None) -> TrialGrade:
     )
 
 
-__all__ = ["Check", "TrialGrade", "grade", "code_checks", "expect_get", "is_write_tool", "KNOWN_WRITE_TOOLS"]
+__all__ = [
+    "Check",
+    "STALE_NOTE",
+    "TrialGrade",
+    "grade",
+    "code_checks",
+    "expect_get",
+    "is_write_tool",
+    "KNOWN_WRITE_TOOLS",
+]

@@ -238,6 +238,27 @@ def _config(args, run_id: str, model: str, judge_model: str, plan, est: dict, pr
     }
 
 
+RUN_ID_TRIES = 100  # "<id>-2" ... "<id>-100": runs started in the same second
+
+
+def _claim_run_dir(runs_dir: str, run_id: str, fixed: bool) -> tuple[str, str] | str:
+    """Create the run's folder, atomically: (run_id, folder), or why not. Two runs started in the same second get
+    the same time-stamped id; the second one takes "<id>-2" (then -3 ...). A --run-id given by hand is never
+    changed: when its folder exists, the run is refused."""
+    os.makedirs(runs_dir, exist_ok=True)
+    for n in range(1, RUN_ID_TRIES + 1):
+        rid = run_id if n == 1 else f"{run_id}-{n}"
+        path = os.path.join(runs_dir, rid)
+        try:
+            os.mkdir(path)  # fails when the folder exists: no window between a check and the creation
+        except FileExistsError:
+            if fixed:
+                return f"{path} exists"
+            continue
+        return rid, path
+    return f"{os.path.join(runs_dir, run_id)} and {RUN_ID_TRIES - 1} suffixed ids exist"
+
+
 def cmd_run(args, client_factory=None, harness=None) -> int:
     model = args.model
     judge_model = _judge_model(args)
@@ -259,11 +280,13 @@ def cmd_run(args, client_factory=None, harness=None) -> int:
         say(f"refused: {problem}")
         return 2
 
-    run_id = args.run_id or f"{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}-{model}"
-    run_dir = os.path.join(args.runs_dir, run_id)
-    if os.path.exists(run_dir):
-        say(f"refused: {run_dir} exists")
+    claimed = _claim_run_dir(
+        args.runs_dir, args.run_id or f"{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}-{model}", fixed=bool(args.run_id)
+    )
+    if isinstance(claimed, str):
+        say(f"refused: {claimed}")
         return 2
+    run_id, run_dir = claimed
     budget = cost_mod.Budget(max_usd=args.max_usd)
     client = cost_mod.MeteredClient(tracing.wrap_client((client_factory or _anthropic_client)()), budget)
     if tracing.setup():
@@ -441,10 +464,38 @@ def _grade_check(args) -> int:
     return 0
 
 
+def _carry_judge(grading, rows, old, cases, tdir, run_rubric) -> tuple[int, int]:
+    """Carry each row's stored judge checks and judge_* fields over from `old` (the run's grades before this
+    grading), and grade the row again with them. A verdict made under another wording of its item or another judge
+    prompt (grading.current_verdicts) is kept, marked stale, and not counted. Returns (rows carried, stale
+    verdicts)."""
+    check_fields = {f.name for f in dataclasses.fields(grading.Check)}
+    carried = stale = 0
+    for row in rows:
+        prev = old.get(row.get("transcript") or transcript_name(row["case_id"], row["variant"], row["trial"]))
+        if not prev:
+            continue
+        judged = [
+            grading.Check(**{k: v for k, v in c.items() if k in check_fields})
+            for c in prev.get("checks", [])
+            if c.get("kind") == "judge"
+        ]
+        if judged:
+            with open(os.path.join(tdir, row["transcript"]), encoding="utf-8") as f:
+                tr = json.load(f)
+            current = grading.current_verdicts(prev, run_rubric)
+            row.update(grading.grade(cases[row["case_id"]], tr, judged, current=current).to_dict())
+            carried += 1
+            stale += sum(1 for c in judged if getattr(c, "stale", False))
+        # judge_counted is the new grade's own: whether a judge check counted now, not when it was judged
+        row.update({k: v for k, v in prev.items() if k.startswith("judge_") and k != "judge_counted"})
+    return carried, stale
+
+
 def cmd_grade(args) -> int:
     """Code checks again over a run's transcripts, offline. The judge is not called again: the source run's
-    judge checks (and judge_* fields) are carried over into the new rows. With --check, nothing is written:
-    see _grade_check."""
+    judge checks (and judge_* fields) are carried over into the new rows, a stale verdict marked and not counted
+    (_carry_judge). With --check, nothing is written: see _grade_check."""
     if getattr(args, "check", False):
         return _grade_check(args)
     run_dir = args.run_dir
@@ -474,29 +525,25 @@ def cmd_grade(args) -> int:
     gpath = os.path.join(run_dir, "grades.jsonl")
     old = _old_grades(gpath)
     rows = grading.grade_run(run_dir, cases, client=None, write=False)
-    check_fields = {f.name for f in dataclasses.fields(grading.Check)}
-    carried = 0
-    for row in rows:
-        prev = old.get(row.get("transcript") or transcript_name(row["case_id"], row["variant"], row["trial"]))
-        if not prev:
-            continue
-        judged = [
-            grading.Check(**{k: v for k, v in c.items() if k in check_fields})
-            for c in prev.get("checks", [])
-            if c.get("kind") == "judge"
-        ]
-        if judged:
-            with open(os.path.join(tdir, row["transcript"]), encoding="utf-8") as f:
-                tr = json.load(f)
-            row.update(grading.grade(cases[row["case_id"]], tr, judged).to_dict())
-            carried += 1
-        row.update({k: v for k, v in prev.items() if k.startswith("judge_")})
+    try:
+        with open(os.path.join(run_dir, "config.json"), encoding="utf-8") as f:
+            config = json.load(f)
+    except (OSError, ValueError):
+        config = {}
+    carried, stale = _carry_judge(grading, rows, old, cases, tdir, grading.run_rubric_hash(config))
     with open(gpath, "w", encoding="utf-8") as f:
         for row in rows:
             f.write(scrub(json.dumps(row, ensure_ascii=False, sort_keys=True)) + "\n")
     grading.summarize(run_dir)
     passed = sum(1 for r in rows if r.get("passed"))
-    say(f"graded {len(rows)} trials in {run_dir}: {passed} passed; judge checks carried over for {carried}")
+    say(
+        f"graded {len(rows)} trials in {run_dir}: {passed} passed; judge checks carried over for {carried}"
+        + (
+            f"; {stale} stale verdicts not counted (judge the run again: python -m evals.judge.rejudge)"
+            if stale
+            else ""
+        )
+    )
     return 1 if unknown else 0
 
 

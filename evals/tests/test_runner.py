@@ -530,9 +530,15 @@ class StubGrading:
     def __init__(self):
         self.summarized, self.judged = [], []
 
-    def grade(self, case, transcript, judge_checks=None):
+    def grade(self, case, transcript, judge_checks=None, current=None):
         ok = "train as planned" in transcript["final_text"].lower()
         return StubGrade([StubCheck("mentions", ok)] + list(judge_checks or []), ok)
+
+    def run_rubric_hash(self, config):
+        return None
+
+    def current_verdicts(self, row, run_rubric=None):
+        return frozenset({"no_redecide"})
 
     def judge(self, case, transcript, client, model):
         self.judged.append(model)
@@ -604,6 +610,34 @@ class Cli(unittest.TestCase):
 
     def run_argv(self, *extra):
         return ["run", "--runs-dir", self.runs, "--run-id", "r1", "--model", MODEL, *extra]
+
+    def test_run_folder_is_claimed_atomically(self):
+        """1.2.5 review: two runs started in the same second got the same id; the folder is now made with one
+        mkdir, and the second run takes "<id>-2". A --run-id given by hand is refused instead."""
+        import threading
+
+        rid = "20261207T080000Z-claude-sonnet-5-5"
+        got, barrier = [], threading.Barrier(6)
+
+        def claim():
+            barrier.wait()
+            got.append(cli._claim_run_dir(self.runs, rid, fixed=False))
+
+        threads = [threading.Thread(target=claim) for _ in range(6)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        ids = sorted(r[0] for r in got)
+        self.assertEqual(ids, sorted([rid] + [f"{rid}-{n}" for n in range(2, 7)]))
+        self.assertTrue(all(os.path.isdir(path) for _, path in got))
+        self.assertEqual(cli._claim_run_dir(self.runs, rid, fixed=True), f"{os.path.join(self.runs, rid)} exists")
+        client = FakeClient(answer("Train as planned."))
+        argv = self.run_argv("--smoke", "--variants", "bare")
+        self.assertEqual(self.cli(argv, env={"ANTHROPIC_API_KEY": KEY}, client=client)[0], 0)
+        code, out = self.cli(argv, env={"ANTHROPIC_API_KEY": KEY}, client=client)
+        self.assertEqual(code, 2, out)
+        self.assertIn("r1 exists", out)
 
     def test_refuses_live_run_without_key(self):
         client = FakeClient(answer("x"))
