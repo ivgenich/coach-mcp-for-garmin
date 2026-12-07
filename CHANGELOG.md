@@ -20,6 +20,10 @@ and so what a MAJOR, MINOR or PATCH release may change:
   `log_checkin` stores feel, legs, a symptom group and pain in the app's own database, never Garmin, with a
   read-back and corrections by field, `clear` and `clear_all`; `get_checkins` lists them; kept 90 days
   ([Tools](docs/tools.md#morning-check-in), [SECURITY.md](SECURITY.md#how-the-check-in-behaves)).
+- `get_daily_status`: daily rules v5. With the check-in on, the answer has `checkin`, and its symptoms, feel and
+  pain cap the recommendation in one cap stage with logged pain (new code `rest`; `caps`,
+  `recommendation_uncapped`, `plan_swap`), in both Garmin modes; flags and level never change. New answer field
+  `level_reason` ([Rules version 5](docs/daily-status.md#rules-version-5)).
 
 ### Changed
 
