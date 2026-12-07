@@ -391,7 +391,7 @@ class Drift(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.launch = _frozensets(os.path.join(EXT, "launch.py"))
-        cls.smoke = dict(re.findall(r'^(PLAN_[A-Z_]+_TOOLS)="([^"]*)"$', _read(SMOKE), re.M))
+        cls.smoke = dict(re.findall(r'^((?:PLAN|CHECKIN)_[A-Z_]+_TOOLS)="([^"]*)"$', _read(SMOKE), re.M))
         cls.probe = load()
 
     def test_smoke_tool_sets_are_launch_py_sets(self):
@@ -400,9 +400,12 @@ class Drift(unittest.TestCase):
             ("PLAN_HISTORY_TOOLS", self.launch["HISTORY_TOOLS"]),
             ("PLAN_READ_TOOLS", self.launch["PLAN_READ_TOOLS"]),
             ("PLAN_REVIEW_TOOLS", self.launch["PLAN_REVIEW_TOOLS"]),
-            # the plan legs leave CHECKIN off: every own write tool but log_checkin
+            # the plan-all leg leaves CHECKIN off: every own write tool but log_checkin
             ("PLAN_WRITE_TOOLS", self.launch["OWN_WRITE_TOOLS"] - self.launch["CHECKIN_WRITE_TOOLS"]),
             ("PLAN_GARMIN_WRITE_TOOLS", garmin_writes),
+            # the check-in leg: CHECKIN=on alone
+            ("CHECKIN_READ_TOOLS", self.launch["CHECKIN_READ_TOOLS"]),
+            ("CHECKIN_WRITE_TOOLS", self.launch["CHECKIN_WRITE_TOOLS"]),
         ):
             with self.subTest(var=var):
                 self.assertEqual(set(self.smoke[var].split()), want)
@@ -419,6 +422,16 @@ class Drift(unittest.TestCase):
         self.assertEqual(_strings(os.path.join(EXT, "owner_auth.py"))["WRITE_FIELD"], self.probe.WRITE_FIELD)
         self.assertEqual(_strings(os.path.join(EXT, "plan_confirm.py"))["WRITE_SCOPE"], self.probe.WRITE_SCOPE)
         self.assertIn(self.probe.CALLBACK, _read(os.path.join(EXT, "auth_config.py")))
+
+    def test_smoke_checkin_config_line_is_launch_py_line(self):
+        # The check-in leg's --check-config line, word for word from launch.py and feature_config.py.
+        smoke, launch = _read(SMOKE), _read(os.path.join(EXT, "launch.py"))
+        self.assertIn(
+            "read-only tools, Garmin Personal API key; log_checkin writes only the app's database; check-in on)", smoke
+        )
+        self.assertIn("read-only tools, Garmin Personal API key{extra})", launch)
+        self.assertIn("{verb} only the app's database{extra}", launch)
+        self.assertIn('parts.append("check-in on")', _read(os.path.join(EXT, "feature_config.py")))
 
     def test_smoke_refusal_reasons_are_plan_writes_reasons(self):
         writes, smoke = _read(os.path.join(EXT, "plan_writes.py")), _read(SMOKE)
