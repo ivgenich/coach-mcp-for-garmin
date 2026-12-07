@@ -29,7 +29,7 @@ and so what a MAJOR, MINOR or PATCH release may change:
   champion only with 0 unsafe edits on the test and persona sets and +0.01 mean reward on the same data), a
   model registry, `lab/registry.json` (run 1 GRPO stays the champion; both run 2 models are rejected), and the
   dataset and the persona set's words rebuilt on plan rules v7, with a fingerprint the evals and the gate
-  check. No new training run.
+  check; the gate takes a report only when it scored its whole split (no `--limit`). No new training run.
 - Eval runs record what they ran: `config.json` holds a manifest (the git commit and whether the checkout had
   uncommitted changes, the harness version, the model ids, the server and rules versions, and hashes of the
   server instructions, the Project text, every tool description, the case files and the judge's prompt), each

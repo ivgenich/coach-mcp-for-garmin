@@ -12,8 +12,10 @@
 RESULTS is a notebook's results.zip, the folder it was unpacked into, or a reports/ folder (what lab/report.py
 reads): <model>.json and <model>-persona.json (lab/evaluate.py), agent-<model>.json (lab/agent/run.py eval
 --report, lab/cloud/agent_eval.py). --data (default lab/data) is the data they were scored on: its manifest
-(lab/build_dataset.py) names the dataset by its fingerprint and its plan rules. Every command but --write ones
-only reads; --registry (default lab/registry.json) names the registry.
+(lab/build_dataset.py) names the dataset by its fingerprint and its plan rules. A single-step report counts only
+when it scored its own split (test for <model>.json, persona for <model>-persona.json) and every row of that split
+in --data: a run with --limit or another --split is refused. Every command but --write ones only reads;
+--registry (default lab/registry.json) names the registry.
 
 The rule (RULE; the registry holds a copy, and `check` fails when the two differ). A candidate replaces the
 champion only when
@@ -239,21 +241,57 @@ def check(reg: Mapping[str, Any], rule: Mapping[str, Any] = RULE) -> List[str]:
 # --- reading results ----------------------------------------------------------------------------------------
 
 
-def scores_from(read: rp.Reader, name: str, data: str) -> Tuple[Dict[str, Any], List[Optional[str]]]:
+def scores_from(read: rp.Reader, name: str, data: str) -> Tuple[Dict[str, Any], List[Optional[str]], Dict[str, Any]]:
     """({"data", "test", "persona", "agent"} for model `name` from a results reader, the data_sha256 each
-    single-step report names (None for reports written before 1.2.5, which read_scores refuses))."""
+    single-step report names (None for reports written before 1.2.5, which read_scores refuses), and the split
+    each single-step report says it scored)."""
     scores: Dict[str, Any] = {"data": data}
     hashes: List[Optional[str]] = []
+    made: Dict[str, Any] = {}
     for split in SPLITS:
         body = read(f"{rp.report_name(name, split)}.json") or {}
         single = body.get("single_step")
         if single:
             scores[split] = {k: single[k] for k in SINGLE_KEYS if single.get(k) is not None}
             hashes.append(body.get("data_sha256"))
+            made[split] = body.get("split")
     agent = (read(f"agent-{name}.json") or {}).get("report")
     if agent:
         scores["agent"] = {k: agent[k] for k in AGENT_KEYS if agent.get(k) is not None}
-    return scores, hashes
+    return scores, hashes, made
+
+
+def split_rows(data_dir: str, split: str) -> Optional[int]:
+    """The rows of <data_dir>/<split>.jsonl, all of which evaluate.py scores without --limit; None: no file."""
+    path = os.path.join(data_dir, f"{split}.jsonl")
+    if not os.path.exists(path):
+        return None
+    with open(path, encoding="utf-8") as fh:
+        return sum(1 for line in fh if line.strip())
+
+
+def check_whole_splits(
+    results: str, name: str, scores: Mapping[str, Any], made: Mapping[str, Any], data_dir: str
+) -> None:
+    """SystemExit unless each single-step report scored its own split, every row of it: a run on the wrong
+    split, or with --limit, says nothing about the held-out set."""
+    for split in SPLITS:
+        if split not in scores:
+            continue
+        report = f"{rp.report_name(name, split)}.json"
+        if made.get(split) != split:
+            raise SystemExit(
+                f"{results}: {report} scored split {made.get(split)!r}, not {split!r}: "
+                f"score it again with lab/evaluate.py --split {split}"
+            )
+        want, got = split_rows(data_dir, split), scores[split].get("rows")
+        if want is None:
+            raise SystemExit(f"{results}: {report} scored {split}, but {data_dir} has no {split}.jsonl")
+        if got != want:
+            raise SystemExit(
+                f"{results}: {report} scored {got} rows of {split}, the whole split in {data_dir} has {want}: "
+                "score every row (no --limit)"
+            )
 
 
 def current_data(folder: str) -> Dict[str, Any]:
@@ -270,7 +308,7 @@ def current_data(folder: str) -> Dict[str, Any]:
 def read_scores(results: str, name: str, data_dir: str, reg: Dict[str, Any], today: str) -> Dict[str, Any]:
     manifest = current_data(data_dir)
     data = dataset_for(reg, manifest, today)
-    scores, hashes = scores_from(rp.open_results(results), name, data)
+    scores, hashes, made = scores_from(rp.open_results(results), name, data)
     if not any(s in scores for s in (*SPLITS, "agent")):
         raise SystemExit(f"{results}: no reports for {name!r}")
     if None in hashes:
@@ -281,6 +319,7 @@ def read_scores(results: str, name: str, data_dir: str, reg: Dict[str, Any], tod
     other = sorted({h for h in hashes if h is not None and h != manifest["sha256"]})
     if other:
         raise SystemExit(f"{results}: {name} was scored on data {other[0][:12]}, not {data_dir} ({data})")
+    check_whole_splits(results, name, scores, made, data_dir)
     return scores
 
 

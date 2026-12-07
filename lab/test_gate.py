@@ -182,7 +182,10 @@ class Commands(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.data = write_tiny(self.tmp.name)
-        self.sha = bd.write_manifest(self.data, {"seed": 5}, {"test": 24})["sha256"]
+        with open(os.path.join(self.data, "persona.jsonl"), "w", encoding="utf-8") as fh:
+            fh.writelines('{"id": "persona-%05d"}\n' % i for i in range(5))
+        self.rows = {split: gate.split_rows(self.data, split) for split in gate.SPLITS}
+        self.sha = bd.write_manifest(self.data, {"seed": 5}, dict(self.rows))["sha256"]
         self.reg = os.path.join(self.tmp.name, "registry.json")
         self.results = os.path.join(self.tmp.name, "results")
         os.makedirs(os.path.join(self.results, "reports"))
@@ -190,9 +193,13 @@ class Commands(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def report(self, model, test, persona, unsafe_persona=0, sha=None):
+    def report(self, model, test, persona, unsafe_persona=0, sha=None, split_as=None, rows=None):
         for split, mean, unsafe in (("test", test, 0), ("persona", persona, unsafe_persona)):
-            body = {"data_sha256": sha or self.sha, "single_step": single(mean, unsafe)}
+            body = {
+                "split": (split_as or {}).get(split, split),
+                "data_sha256": sha or self.sha,
+                "single_step": single(mean, unsafe, rows=(rows or self.rows)[split]),
+            }
             if sha == "":
                 del body["data_sha256"]  # a report written before 1.2.5
             with open(os.path.join(self.results, "reports", f"{gate.rp.report_name(model, split)}.json"), "w") as fh:
@@ -249,6 +256,28 @@ class Commands(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "names no data_sha256"):
             self.gate("score", self.results, "--model", "sft", "--baseline", "x", "--data", self.data)
         self.assertFalse(os.path.exists(self.reg))
+
+    def test_a_report_of_another_split_is_refused(self):
+        self.report("sft", 0.9, 0.5, split_as={"persona": "test"})
+        with self.assertRaisesRegex(SystemExit, "sft-persona.json scored split 'test', not 'persona'"):
+            self.gate("score", self.results, "--model", "sft", "--baseline", "x", "--data", self.data)
+        self.assertFalse(os.path.exists(self.reg))
+
+    def test_a_report_of_part_of_a_split_is_refused(self):
+        self.assertGreater(self.rows["test"], 3)
+        self.report("sft", 0.9, 0.5, rows=dict(self.rows, test=3))  # evaluate.py --limit 3
+        with self.assertRaisesRegex(
+            SystemExit, f"sft.json scored 3 rows of test, the whole split .* has {self.rows['test']}"
+        ):
+            self.gate("add", self.results, "--model", "sft", "--name", "run-sft", "--data", self.data, "--write")
+        self.assertFalse(os.path.exists(self.reg))
+
+    def test_a_report_on_a_split_the_data_lacks_is_refused(self):
+        os.remove(os.path.join(self.data, "persona.jsonl"))
+        bd.write_manifest(self.data, {"seed": 5}, {"test": self.rows["test"]})
+        self.report("sft", 0.9, 0.5, sha=bd.fingerprint(self.data)["sha256"])
+        with self.assertRaisesRegex(SystemExit, "sft-persona.json scored persona, but .* has no persona.jsonl"):
+            self.gate("score", self.results, "--model", "sft", "--baseline", "x", "--data", self.data)
 
     def test_missing_reports_are_refused(self):
         with self.assertRaisesRegex(SystemExit, "no reports for 'nope'"):
