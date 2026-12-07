@@ -13,6 +13,10 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - docs/maintenance.md, "Releasing the images": a change to how the images are published (a
   `permissions:` or `secrets:` block, the registry login, a push step) is tested only by a release run, so
   it ships alone in a patch release, with the GitHub documentation it relies on named.
+- The README is no longer Railway-first: the Quickstart starts with a choice of host (Docker on your own
+  computer, a VPS, Coolify, Fly.io, Railway, Render), each with what it needs, its monthly cost and how far it
+  is tested, as its guide states them; the costs, the lost owner secret, the updates and the docs list cover
+  every host.
 
 ## [1.2.6] - 2026-12-07
 
