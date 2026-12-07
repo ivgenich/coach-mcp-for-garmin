@@ -16,6 +16,10 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - Evals: Haiku 5.5 is a documented model under test (`--model claude-haiku-5-5`, judged by Sonnet 5.5), with an
   estimated trial cost of $0.002 in `evals/cost.py` that the run says is not measured; docs/evals.md gives the
   cheapest live check, the smoke set at about $0.08.
+- The morning check-in, off by default (`CHECKIN=on`, full and key mode, needs only `DATABASE_URL`):
+  `log_checkin` stores feel, legs, a symptom group and pain in the app's own database, never Garmin, with a
+  read-back and corrections by field, `clear` and `clear_all`; `get_checkins` lists them; kept 90 days
+  ([Tools](docs/tools.md#morning-check-in), [SECURITY.md](SECURITY.md#how-the-check-in-behaves)).
 
 ### Changed
 

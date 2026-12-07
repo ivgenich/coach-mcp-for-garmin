@@ -8,7 +8,8 @@ tools that change data, which only their own switches turn on (each off by defau
 (`PLAN_TRACKING=on`) adds `log_feedback` and `plan_activate`, which write only the app's own
 database, never Garmin; plan writes (`PLAN_WRITES=on`) add `plan_commit` and `plan_cancel`, which
 add and delete the plan's own workouts on the Garmin calendar
-([below](#training-plan-writes)), and with both switches on `plan_apply_changes` too. In `key` mode the server exposes
+([below](#training-plan-writes)), and with both switches on `plan_apply_changes` too. The check-in switch
+(`CHECKIN=on`) adds `log_checkin`, which writes only the app's own database ([below](#morning-check-in)). In `key` mode the server exposes
 only the tools marked `yes` in the `key` column below, the names in
 `config/enabled-tools-key.txt`; `GARMIN_ENABLED_TOOLS` can narrow that list further.
 
@@ -160,6 +161,32 @@ bookkeeping as the links. A proposal changes nothing until you approve it: `plan
 once you agree (a second accept before that builds on the first: `changes.carried`), and with `PLAN_WRITES=on` too `plan_apply_changes`
 (destructive, idempotent; the `plan:write` scope, as `plan_commit`) writes that version's workouts with the
 review's apply token. [Training plans: weekly review](training-plan.md#weekly-review).
+
+### Morning check-in
+
+With `CHECKIN=on` (from 1.3.0; off by default), the server also has two tools, in full and key mode. The
+switch, `CHECKIN` (`on` or `off`), is read by the app only. It needs a Postgres database (`DATABASE_URL`) and an
+image built with `HISTORY=1`, and nothing else: no `HISTORY_SEARCH`, no worker, no plan switch. The app creates
+the table itself at startup ([History search: check-ins](history-search.md#check-ins)).
+
+- `log_checkin` stores this morning's check-in in the app's own database, never Garmin: `feel` (1-5, 5
+  best), `legs` (`fresh`, `normal`, `heavy`, `sore`), `symptoms` (`none`, `nose_throat` for nose and throat
+  only, `chest_fever_aches` for a chest cold, cough, fever or body aches), `pain` (0-10) with
+  `pain_location` (the list `log_feedback` uses) and `sharp`. `date` is empty for today or yesterday's date
+  for a correction. A second call for the same day changes only the fields it gives: the answer lists
+  `changed`, `kept` and `not_answered`, the `caps` the record sets for that day's `get_daily_status`
+  (`rest`, `no_hard`, `shorten_with_flag`) and `read_back_en`, one line to read back. A pain above 0 needs
+  its location and sharp (given now or stored before); the server never guesses them. `clear` with a date
+  removes that day's check-in, `clear_all` every check-in. Its description tells Claude to read the fields
+  back and store only after your yes, and to send chest pain, fainting, palpitations or shortness of breath
+  at rest to a doctor instead of storing them. Annotated destructive, idempotent and local-only, never
+  read-only; the server's instructions say "No tool changes Garmin data" and what it writes.
+- `get_checkins` (read-only) lists your check-ins of the last `days` (1-90, default 14), newest first,
+  without a Garmin call.
+
+Check-ins are kept 90 days. Neither name may go into `config/enabled-tools.txt`, and `GARMIN_ENABLED_TOOLS`
+cannot name `log_checkin` (it may leave `get_checkins` out). The rules are in
+[SECURITY.md](../SECURITY.md#how-the-check-in-behaves).
 
 ## What the server adds to upstream's answers
 
