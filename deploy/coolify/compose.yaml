@@ -13,7 +13,7 @@ services:
     # The release's own image by its exact version (the release checks keep it
     # equal to compose.yaml's). To update: change the tag here, in Coolify's
     # compose editor, after reading the CHANGELOG, and redeploy.
-    image: ghcr.io/ivgenich/coach-mcp-for-garmin:1.2.6
+    image: ghcr.io/ivgenich/coach-mcp-for-garmin:1.2.7
     restart: unless-stopped
     environment:
       # Naming SERVICE_URL_APP_8080 makes Coolify route the domain to this

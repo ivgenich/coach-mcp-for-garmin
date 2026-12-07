@@ -437,7 +437,7 @@ pin-drift check fails until all of them move); `cloudflare/cloudflared` in `comp
 partner.
 
 Two more images take part in a release build and are pinned the same way, in the `env:` block of
-`.github/workflows/build-image.yml`: `BUILDKIT_IMAGE` (the builder, `moby/buildkit`) and
+`.github/workflows/release-image.yml`: `BUILDKIT_IMAGE` (the builder, `moby/buildkit`) and
 `SBOM_SCANNER` (`docker/buildkit-syft-scanner`, which writes the SBOM). Dependabot does not read
 them. Look at them when you bump the Docker actions: take the version that the tags
 `moby/buildkit:buildx-stable-1` and `docker/buildkit-syft-scanner:stable-1` name once it is 14
@@ -704,12 +704,29 @@ from the attestation. It refuses to replace an `X.Y.Z` that holds other images, 
 a few tries, when the registry gives no clear answer about `X.Y.Z` (run it again later), so a
 published version never changes: fix forward with a new patch version. Each platform's build also
 stops before its image can be tagged if the pushed image does not have the layers of the image
-the smoke test ran. `build-image.yml` declares no permissions: it runs with its caller's token, which
-may write packages only in `build-push`, after your approval. A dry run that builds and tests both
+the smoke test ran. The build and the tests are the composite action
+`.github/actions/build-test-image`, which runs inside each build job with that job's own token: read-only
+in the dry run's `build-test`, `packages: write` in `build-push`, after your approval. The login and the
+push are steps of `build-push` itself, after the action. A dry run that builds and tests both
 images on both platforms and pushes nothing: **Actions**, **Release image**, **Run workflow** (it
 asks for no approval and its token cannot write a package). The dry run never pushes, so it cannot
 show that the release's push is allowed: only a release run does. GitHub offers that button only once
 the workflow file is on the default branch.
+
+**A change to how the images are published.** A change to `release-image.yml` or
+`.github/actions/build-test-image` that touches a `permissions:` block, a `secrets:` block, the registry login or a push step is tested
+only by a release run: CI and the dry run never push, and the tests in
+`scripts/tests/test_release_image.py` check what the file says, not what GitHub does with it. 1.2.5 lost
+its images to such a change (`build-image.yml`'s read-only token, see the 1.2.6 entry in CHANGELOG.md).
+For such a change:
+
+1. Name in its pull request or commit the GitHub documentation that says the new setup works, quoted, for
+   a reusable workflow's token in particular. A reason that is not in GitHub's docs is a guess.
+2. Release it alone: a patch release with that change and nothing else, before a release with server
+   changes, so a refused push costs one patch number and no feature release waits on it.
+
+A tag such as `v1.2.7-rc1` cannot rehearse it: the workflow starts on it, but its check job wants
+`vX.Y.Z` equal to `ext/version.py` and stops before anything is built or pushed.
 
 ### The MCP Registry entry
 
@@ -752,12 +769,18 @@ their alerts with that reason rather than chase them:
   URL and the offline re-check too (`scripts/ci-checks.py` refuses one that does not); Scorecard
   flags any that does not, whatever pins it has otherwise. Its "error parsing shell code" lines for
   `scripts/*.sh` are notes about its own shell parser (bash arrays and `select`), not findings.
-- **Token-Permissions** names `build-image.yml`: it declares no permissions on purpose. As a
-  reusable workflow it gets exactly its caller's per-job token: `contents: read` in the dry run,
-  `packages: write` in the release's `build-push`. Don't add a `permissions:` block to it. 1.2.5 did
-  (`contents: read`) and had `build-push` pass its token as a secret, but a called workflow's token is
-  cut to that workflow's own permissions, so the passed token was read-only too and GHCR refused the
-  push: 1.2.5's images were never published.
+- **Token-Permissions**: every workflow declares a read-only top-level token, and only the jobs that
+  publish ask for more. Until 1.2.7 the build was a reusable workflow, `build-image.yml`, with no
+  `permissions:` block, which this check scores 0. It could not get one: GitHub says "The `GITHUB_TOKEN`
+  permissions passed from the caller workflow can be only downgraded (not elevated) by the called
+  workflow" ([Reusing workflow configurations](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations)),
+  so a read-only block cut the release's token too: 1.2.5 tried it and GHCR refused the push. 1.2.7 has no
+  reusable workflow. The shared build steps are a composite action, which runs inside the job that uses
+  it, and "When you add the `permissions` key within a specific job, all actions and run commands within
+  that job that use the `GITHUB_TOKEN` gain the access rights you specify"
+  ([Workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax)).
+  The `merge` job has pushed to GHCR with a job-level `packages: write` since 1.2.2. Don't bring back a
+  reusable workflow for a job that writes.
 
 **Fuzzing** is covered, and for real: CI's `fuzz` job runs the targets of
 `ext/tests/fuzz/fuzz_targets.py` under [atheris](https://github.com/google/atheris) for 60 seconds each

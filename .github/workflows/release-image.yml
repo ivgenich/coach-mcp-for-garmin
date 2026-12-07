@@ -18,13 +18,13 @@
 #               passing. Read-only. The owner is asked only after it.
 #   gate        waits in the GitHub environment "release" for the owner's
 #               approval. No job that can write a package starts before it.
-#   build-push  build-image.yml on each platform: build, the container smoke
-#               test (it runs as non-root and answers /healthz), then log in
-#               and push by digest with provenance and an SBOM; the pushed
-#               image must have the tested image's layers. build-image.yml
-#               declares no permissions: a called workflow runs with its
-#               caller's token, here packages: write after the owner's
-#               approval.
+#   build-push  on each platform: build and test (the composite action
+#               .github/actions/build-test-image: the container smoke test,
+#               which runs as non-root and answers /healthz, the labels and
+#               the vulnerability scan), then log in and push by digest with
+#               provenance and an SBOM; the pushed image must have the tested
+#               image's layers. The job's own token has packages: write,
+#               after the owner's approval.
 #   merge       one multi-platform index per image, first under X.Y.Z alone
 #               and never over an existing X.Y.Z (scripts/release-image.py
 #               guard). It attests and signs the index digest and verifies
@@ -35,8 +35,12 @@
 #               the signature and the attestation against this workflow and
 #               this tag.
 # Started by hand (workflow_dispatch) it is a dry run: check and build-test
-# only. It builds and tests both images on both platforms, never logs in to a
-# registry and never pushes; no job of a dry run has packages: write.
+# only. build-test runs the same composite action on both platforms, never logs
+# in to a registry and never pushes; no job of a dry run has packages: write.
+# No reusable workflow: a called workflow's token can only be cut from its
+# caller's, so one file shared by a read-only and a writing job could not declare
+# a top-level read-only token (OpenSSF Scorecard's Token-Permissions) and still
+# push. The composite action runs inside each job, with that job's token.
 #
 # These checks catch mistakes. The security controls are GitHub settings no
 # workflow file can change: a tag ruleset for v* and the required reviewer of
@@ -67,6 +71,28 @@ defaults:
 env:
   REGISTRY: ghcr.io
   PYTHONDONTWRITEBYTECODE: "1"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  FULL_PYTHON: "3.12.16" # the image's Python, as in ci.yml
+  IMAGE: ghcr.io/ivgenich/coach-mcp-for-garmin
+  HISTORY_IMAGE: ghcr.io/ivgenich/coach-mcp-for-garmin-history
+  # The locally loaded images the smoke test runs. They are never pushed.
+  TEST_IMAGE: coach-mcp-for-garmin:release-test
+  TEST_HISTORY_IMAGE: coach-mcp-for-garmin-history:release-test
+  # The builder and the SBOM scanner (multi-platform index digests, 1 Dec 2026: what the tags
+  # moby/buildkit:buildx-stable-1 and docker/buildkit-syft-scanner:stable-1 named then).
+  BUILDKIT_IMAGE: moby/buildkit:v0.35.1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
+  SBOM_SCANNER: docker/buildkit-syft-scanner:1.12.1@sha256:873a7458c3c8ac8e32c7b796c10e1600b07b963d2aa000a72a2d97aaaa2d6315
+  # OCI labels of both images, but the version (a job's needs.check.outputs.version; a workflow's env
+  # cannot read needs). "source" links the GHCR package to this repository; the MCP Registry accepts the
+  # image for server.json only if "server.name" equals server.json's name.
+  LABELS: |-
+    org.opencontainers.image.title=Coach MCP for Garmin
+    org.opencontainers.image.description=MCP server that gives Claude read access to one person's Garmin Connect data
+    org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+    org.opencontainers.image.url=${{ github.server_url }}/${{ github.repository }}
+    org.opencontainers.image.revision=${{ github.sha }}
+    org.opencontainers.image.licenses=MIT
+    io.modelcontextprotocol.server.name=io.github.ivgenich/coach-mcp-for-garmin
 
 jobs:
   check:
@@ -186,14 +212,26 @@ jobs:
             arch: amd64
           - runner: ubuntu-24.04-arm
             arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
     permissions:
       contents: read
-    uses: ./.github/workflows/build-image.yml
-    with:
-      runner: ${{ matrix.runner }}
-      arch: ${{ matrix.arch }}
-      version: ${{ needs.check.outputs.version }}
-      push: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and test both images (no login, no push)
+        uses: ./.github/actions/build-test-image
+        with:
+          arch: ${{ matrix.arch }}
+          version: ${{ needs.check.outputs.version }}
+          labels: |
+            ${{ env.LABELS }}
+            org.opencontainers.image.version=${{ needs.check.outputs.version }}
+          python-version: ${{ env.FULL_PYTHON }}
+          buildkit-image: ${{ env.BUILDKIT_IMAGE }}
+          test-image: ${{ env.TEST_IMAGE }}
+          test-history-image: ${{ env.TEST_HISTORY_IMAGE }}
 
   build-push:
     name: build, test and push (${{ matrix.arch }})
@@ -207,15 +245,93 @@ jobs:
             arch: amd64
           - runner: ubuntu-24.04-arm
             arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
     permissions:
       contents: read
       packages: write
-    uses: ./.github/workflows/build-image.yml
-    with:
-      runner: ${{ matrix.runner }}
-      arch: ${{ matrix.arch }}
-      version: ${{ needs.check.outputs.version }}
-      push: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and test both images (no login, no push)
+        uses: ./.github/actions/build-test-image
+        with:
+          arch: ${{ matrix.arch }}
+          version: ${{ needs.check.outputs.version }}
+          labels: |
+            ${{ env.LABELS }}
+            org.opencontainers.image.version=${{ needs.check.outputs.version }}
+          python-version: ${{ env.FULL_PYTHON }}
+          buildkit-image: ${{ env.BUILDKIT_IMAGE }}
+          test-image: ${{ env.TEST_IMAGE }}
+          test-history-image: ${{ env.TEST_HISTORY_IMAGE }}
+
+      # --- from here on, after the tests: credentials, then the push ---
+      - name: Log in to GHCR with this job's token
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Push the server image by digest, with provenance and an SBOM
+        id: push-server
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/${{ matrix.arch }}
+          provenance: mode=max
+          sbom: generator=${{ env.SBOM_SCANNER }}
+          labels: |
+            ${{ env.LABELS }}
+            org.opencontainers.image.version=${{ needs.check.outputs.version }}
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+      - name: Push the history image by digest, with provenance and an SBOM
+        id: push-history
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/${{ matrix.arch }}
+          build-args: HISTORY=1
+          provenance: mode=max
+          sbom: generator=${{ env.SBOM_SCANNER }}
+          labels: |
+            ${{ env.LABELS }}
+            org.opencontainers.image.version=${{ needs.check.outputs.version }}
+          outputs: type=image,name=${{ env.HISTORY_IMAGE }},push-by-digest=true,name-canonical=true,push=true
+      - name: The pushed images are the tested images (the same layers)
+        env:
+          SERVER_DIGEST: ${{ steps.push-server.outputs.digest }}
+          HISTORY_DIGEST: ${{ steps.push-history.outputs.digest }}
+        run: |
+          python -B scripts/release-image.py layers --name "$IMAGE" --digest "$SERVER_DIGEST" --image "$TEST_IMAGE"
+          python -B scripts/release-image.py layers --name "$HISTORY_IMAGE" --digest "$HISTORY_DIGEST" \
+            --image "$TEST_HISTORY_IMAGE"
+      - name: Write the two digests down for the merge job
+        env:
+          SERVER_DIGEST: ${{ steps.push-server.outputs.digest }}
+          HISTORY_DIGEST: ${{ steps.push-history.outputs.digest }}
+        run: |
+          for pair in "server:$SERVER_DIGEST" "history:$HISTORY_DIGEST"; do
+            variant=${pair%%:*} digest=${pair#*:}
+            [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::no digest for the $variant image"; exit 1; }
+            mkdir -p "$RUNNER_TEMP/digests/$variant"
+            : >"$RUNNER_TEMP/digests/$variant/${digest#sha256:}"
+          done
+      - name: Keep the server digest
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: digests-server-${{ matrix.arch }}
+          path: ${{ runner.temp }}/digests/server/*
+          if-no-files-found: error
+          retention-days: 1
+      - name: Keep the history digest
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: digests-history-${{ matrix.arch }}
+          path: ${{ runner.temp }}/digests/history/*
+          if-no-files-found: error
+          retention-days: 1
 
   merge:
     name: index, tags, attestation and signature (${{ matrix.variant }})

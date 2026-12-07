@@ -7,7 +7,7 @@
 # one. This file also holds coverage.py's settings (below).
 [project]
 name = "coach-mcp-for-garmin"
-version = "1.2.6"
+version = "1.2.7"
 description = "Your Garmin data and a training coach in Claude: an MCP server you deploy for yourself."
 requires-python = ">=3.10"
 

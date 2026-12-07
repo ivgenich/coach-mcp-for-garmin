@@ -1,0 +1,128 @@
+# Build and test the two images on this runner, the first part of each build job
+# of .github/workflows/release-image.yml (build-test, the dry run, and
+# build-push, the release). It builds the server and the history image natively,
+# loads them into the runner's Docker, runs the container smoke test, checks the
+# labels and scans both for known vulnerabilities. It never logs in and never
+# pushes: it uses no token and touches no registry.
+#
+# A composite action, not a reusable workflow, so that its steps run in the
+# calling job: the job's own permissions apply (the dry run's job is read-only,
+# the release's job may write packages) and the builder it sets up is the one the
+# release's push steps use next, so the pushed build reuses the tested layers.
+#
+# The tested builds read no cache (no-cache: true) and nothing is shared with
+# other runs (no cache-from, no cache-to). Every action is pinned to a full
+# commit SHA, as in the workflows. The caller passes every value in `with:`.
+name: Build and test the images
+description: Build both images for this runner's platform, smoke test, check and scan them. No login, no push.
+
+inputs:
+  arch:
+    description: "amd64 or arm64, as the runner is"
+    required: true
+  version:
+    description: "X.Y.Z, from ext/version.py (the image's version label)"
+    required: true
+  labels:
+    description: "The images' OCI labels, one per line"
+    required: true
+  python-version:
+    description: "The Python of the mcp client for the smoke test (the image's, FULL_PYTHON)"
+    required: true
+  buildkit-image:
+    description: "The builder (moby/buildkit), pinned by version and digest"
+    required: true
+  test-image:
+    description: "The local tag of the tested server image (never pushed)"
+    required: true
+  test-history-image:
+    description: "The local tag of the tested history image (never pushed)"
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: The runner is ${{ inputs.arch }}
+      shell: bash
+      env:
+        ARCH: ${{ inputs.arch }}
+      run: |
+        case "$(uname -m)" in x86_64) got=amd64 ;; aarch64 | arm64) got=arm64 ;; *) got=$(uname -m) ;; esac
+        [ "$got" = "$ARCH" ] || { echo "::error::this runner is $got, not $ARCH"; exit 1; }
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: ${{ inputs.python-version }}
+    - name: The mcp client for scripts/test-protocol.py (the image's pins, every package by hash)
+      shell: bash
+      run: python -B scripts/ci-checks.py install-full
+    - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      with:
+        driver-opts: image=${{ inputs.buildkit-image }}
+    - name: Build the server image for the test (no cache; the Dockerfile's self-checks run)
+      uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      with:
+        context: .
+        platforms: linux/${{ inputs.arch }}
+        no-cache: true
+        load: true
+        push: false
+        provenance: false
+        sbom: false
+        tags: ${{ inputs.test-image }}
+        labels: ${{ inputs.labels }}
+    - name: Build the history image for the test (HISTORY=1; no cache)
+      uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      with:
+        context: .
+        platforms: linux/${{ inputs.arch }}
+        build-args: HISTORY=1
+        no-cache: true
+        load: true
+        push: false
+        provenance: false
+        sbom: false
+        tags: ${{ inputs.test-history-image }}
+        labels: ${{ inputs.labels }}
+    - name: Smoke test both images (fake secrets, no Garmin login) - non-root processes, /healthz, the sign-in, the tools
+      shell: bash
+      env:
+        SMOKE_BUILD: "0"
+        SMOKE_PYTHON: python
+        TEST_IMAGE: ${{ inputs.test-image }}
+        TEST_HISTORY_IMAGE: ${{ inputs.test-history-image }}
+      run: |
+        SMOKE_IMAGE="$TEST_IMAGE" SMOKE_HISTORY_IMAGE="$TEST_HISTORY_IMAGE" scripts/ci-smoke.sh
+    - name: Each image is for this platform, carries the labels (source, version, revision, licence) and no tests
+      shell: bash
+      env:
+        ARCH: ${{ inputs.arch }}
+        VERSION: ${{ inputs.version }}
+        TEST_IMAGE: ${{ inputs.test-image }}
+        TEST_HISTORY_IMAGE: ${{ inputs.test-history-image }}
+      run: |
+        want="linux/$ARCH|$GITHUB_SERVER_URL/$GITHUB_REPOSITORY|$VERSION|$GITHUB_SHA|MIT"
+        for image in "$TEST_IMAGE" "$TEST_HISTORY_IMAGE"; do
+          label() { docker inspect -f "{{ index .Config.Labels \"org.opencontainers.image.$1\" }}" "$image"; }
+          got="$(docker inspect -f '{{.Os}}/{{.Architecture}}' "$image")|$(label source)|$(label version)|$(label revision)|$(label licenses)"
+          [ "$got" = "$want" ] || { echo "::error::$image: $got (want $want)"; exit 1; }
+          # The version baked into the image is the one being released.
+          baked=$(docker run --rm --network none --entrypoint python "$image" \
+            -c "import sys; sys.path.insert(0, '/opt/garmin-ext'); import version; print(version.VERSION)")
+          [ "$baked" = "$VERSION" ] || { echo "::error::$image holds version $baked, not $VERSION"; exit 1; }
+          # ext/ is copied whole: its tests and their fixtures (ext/tests/) stay out (.dockerignore).
+          tests=$(docker run --rm --network none --entrypoint sh "$image" \
+            -c 'ls -d /opt/garmin-ext/tests /opt/garmin-ext/fixtures /opt/garmin-ext/test_*.py 2>/dev/null; true')
+          [ -z "$tests" ] || { echo "::error::$image holds test files: $tests"; exit 1; }
+        done
+    - name: "Known vulnerabilities in both images (grype): a fixable High or Critical fails"
+      shell: bash
+      env:
+        GRYPE_CHECK_FOR_APP_UPDATE: "false"
+        TEST_IMAGE: ${{ inputs.test-image }}
+        TEST_HISTORY_IMAGE: ${{ inputs.test-history-image }}
+      run: |
+        scripts/ci-tools.sh "$RUNNER_TEMP/bin" grype
+        for image in "$TEST_IMAGE" "$TEST_HISTORY_IMAGE"; do
+          "$RUNNER_TEMP/bin/grype" "docker:$image" --by-cve -o json --file "$RUNNER_TEMP/grype-${image%%:*}.json"
+        done
+        python -B scripts/ci-checks.py image-scan "$RUNNER_TEMP"/grype-*.json

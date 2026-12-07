@@ -23,41 +23,46 @@ plans. By default every tool only reads.
 
 ## Quickstart
 
-You need a Garmin Connect account, a Claude account ([any plan](#claude-plans-and-apps)), a
-Railway account ([what it costs](#what-it-costs)) and your time zone as an IANA name, such as
-`Europe/London`. For now you also need a terminal and the Railway CLI; a one-click Railway template
-comes in a later release. Turn on two-factor authentication for Railway first: anyone with your
-Railway account can read your owner secret. Three steps:
+You need a Garmin Connect account, a Claude account ([any plan](#claude-plans-and-apps)), your
+time zone as an IANA name, such as `Europe/London`, your [Garmin mode](#garmin-modes)
+(`GARMIN_AUTH`: `full` or `key`) and a place to run the server. Three steps:
 
-1. **Deploy with deploy.sh.** In a clone of the repository, run
-   `GARMIN_AUTH=full REPORT_TZ=Europe/London ./scripts/deploy.sh` with your own zone; `GARMIN_AUTH`
-   can also be `key` ([Garmin modes](#garmin-modes); details:
-   [Deploy with deploy.sh](docs/deploy-railway.md#deploy-with-deploysh)). Then open the service's
-   **Variables** in Railway, copy `OWNER_SECRET` and save it in your password manager. This owner
-   secret is the password of your server.
-2. **Open `/setup` and sign in to Garmin.** Open `https://<your-app>.up.railway.app/setup` (the
-   service's **Settings → Networking** shows the domain) and type the owner secret. In `full`
-   mode, log in with your Garmin email, password and the code Garmin sends; the password is used
-   once and never stored. In `key` mode, paste your Garmin Personal API key
+1. **Choose where it runs, and deploy.** Each guide gives you your server's address and its
+   **owner secret**, the password of your server: save the secret in your password manager. On
+   Fly.io, Railway and Render, turn on two-factor authentication for your account first: anyone
+   with that account can read your owner secret.
+
+   | Where | What you need | Cost a month ([more](#what-it-costs)) | Tested |
+   |---|---|---|---|
+   | [Your own computer, with Docker](docs/deploy-docker.md) | A computer that stays on, Docker, a terminal, and a Cloudflare Tunnel or a domain pointed at it | No hosting fee | In CI, with a stand-in for the tunnel and a test certificate; a real Cloudflare Tunnel and Let's Encrypt certificate are untested |
+   | [A VPS, with Docker](docs/deploy-vps.md#a-plain-vps) | A VPS with 1 GB of memory and Docker, a domain pointed at it | About $6 (a DigitalOcean Droplet) | As Docker with a domain: in CI with a test certificate; a real Let's Encrypt certificate is untested |
+   | [Coolify](docs/deploy-vps.md#coolify) | A server that runs Coolify, a domain | Your server's (Coolify needs about 2 CPUs and 2 GB) | Not yet tested on a real Coolify server |
+   | [Fly.io](docs/deploy-fly.md) | An account with a payment method, a terminal with `flyctl` | About $6.85 | Not yet tested on a real Fly.io app |
+   | [Railway](docs/deploy-railway.md) | An account on the Hobby plan, a terminal with the Railway CLI for `scripts/deploy.sh` (the Railway template is not published yet) | $5 | One of the two tested paths, with Docker |
+   | [Render](docs/deploy-render.md) | An account with a payment method; no terminal | About $7.25 | Not yet tested on a real Render service |
+
+2. **Open `/setup` and sign in to Garmin.** Open `https://<your-server>/setup` yourself (your
+   host's guide says where it shows the address; never from a link someone sent you) and type the
+   owner secret. In `full` mode, log in with your Garmin email, password and the code Garmin sends;
+   the password is used once and never stored. In `key` mode, paste your Garmin Personal API key
    ([how to create one](docs/garmin-login.md#key-mode-create-a-key)).
 3. **Add the connector in Claude.** On claude.ai: **Customize → Connectors → Add → Add custom
-   connector**. URL: the connector URL the setup page shows, `https://<your-app>.up.railway.app/mcp`,
-   exactly, with no trailing slash (the setup page also has a link that opens this dialog with the
-   URL filled in). Authentication: **Sign in now**. OAuth client: **Register automatically**. Click
+   connector**. URL: the connector URL the setup page shows, `https://<your-server>/mcp`, exactly,
+   with no trailing slash (the setup page also has a link that opens this dialog with the URL
+   filled in). Authentication: **Sign in now**. OAuth client: **Register automatically**. Click
    **Add**, then **Connect** if Claude shows it. On the page that opens, check that the address bar
    shows your server, type the owner secret and click **Approve**.
 
 Then ask "How am I today?" in a new chat. It works when Claude answers with a green, yellow or red
 level and a recommendation for today. If it doesn't: [Troubleshooting](docs/troubleshooting.md).
-
-Other ways to run it: [Docker](docs/deploy-docker.md) on a computer of your own, behind a
-Cloudflare Tunnel, or on a server with your own domain. The details of each step are in
-[Deploy on Railway](docs/deploy-railway.md), [The setup page](docs/garmin-login.md#the-setup-page)
+The details of each step: your host's guide, [The setup page](docs/garmin-login.md#the-setup-page)
 and [Connect Claude](docs/connect-claude.md).
 
 ## Garmin modes
 
-`GARMIN_AUTH` is required and has no default: the Quickstart passes it to deploy.sh.
+`GARMIN_AUTH` is required and has no default in the server: `scripts/setup.sh` (Docker) and
+`scripts/deploy.sh` (Railway) ask for it, and the Coolify, Fly.io and Render files set it to `full`,
+which you can change to `key`.
 
 | `GARMIN_AUTH` | What you get | How the server reaches Garmin |
 |---|---|---|
@@ -69,13 +74,18 @@ expires. [More](docs/garmin-login.md).
 
 ## What it costs
 
-Prices as of November 2026. Check the providers' pages before you start.
+Hosting prices as each guide states them: Railway's as of November 2026, the others at the time
+their guides were written. Check the providers' pages before you start.
 
 | Part | Cost |
 |---|---|
+| Your own computer, with Docker | No hosting fee. The computer must stay on, and it needs a domain, which you pay your registrar for: on Cloudflare for a Cloudflare Tunnel, or any domain pointed at the computer. |
+| A VPS, with Docker | About $6 a month for a DigitalOcean Basic Droplet with 1 GiB of memory ([DigitalOcean pricing](https://www.digitalocean.com/pricing/droplets)); other VPS providers work too. Plus a domain. |
+| Coolify | The server Coolify runs on, which needs about 2 CPUs and 2 GB of memory ([Coolify](https://coolify.io/docs)); the guide gives no price. Plus a domain. |
+| Fly.io | About $6.70 a month for a shared-cpu-1x machine with 1 GB of memory, plus $0.15 a month for the 1 GB volume ([Fly pricing](https://fly.io/docs/about/pricing/)). |
 | Railway | $5 a month: the Hobby plan costs $5 and includes $5 of usage, and this server uses about $2-4. A new account gets a one-time $5 trial credit for up to 30 days. Upgrade to Hobby before the trial ends: afterwards the account falls back to the Free plan's $1 of credit a month, which does not cover this server, and Railway deletes volumes made during the trial 30 days after the credit expires, with your Garmin login and sign-ins on them. [Railway plans](https://docs.railway.com/reference/pricing/plans) |
-| Docker on your own computer | No hosting fee. The computer must stay on, and the Cloudflare Tunnel needs a domain on Cloudflare, which you pay your registrar for. |
-| History and plans | Off by default. On Railway about $4-8 a month more ([History worker](docs/history-worker.md#cost)); on Docker about 1 GB more memory. |
+| Render | About $7 a month for the Starter instance the Blueprint picks (a disk needs a paid instance), plus about $0.25 a month for the 1 GB disk ([Render pricing](https://render.com/pricing)). |
+| History and plans | Off by default. On Railway about $4-8 a month more ([History worker](docs/history-worker.md#cost)); with Docker, on your computer or a VPS, about 1 GB more memory (a 2 GB VPS). Not available on Fly.io or Render. |
 | Claude | Any plan works, Free included. |
 | Garmin | `full` mode: no fee. `key` mode: Garmin's Personal API pages state no price ([Personal API FAQ](https://developer.garmin.com/gc-developer-program/personal/personal-faq/), checked November 2026). |
 
@@ -152,9 +162,10 @@ How the sign-in and the setup page protect your secrets: [SECURITY.md](SECURITY.
 Releases follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) and are listed in
 [CHANGELOG.md](CHANGELOG.md); what makes a patch, a minor or a major release:
 [Versions](docs/updates.md#versions). Updating is a step you take after reading the CHANGELOG: with
-deploy.sh, check out the new release's tag and run it again
-([How to update](docs/updates.md#how-to-update)). How to update and roll back on each platform:
-[Updates and versions](docs/updates.md).
+Docker, on your computer or a VPS, run `./scripts/setup.sh --upgrade` with the new release's tag; on
+Railway with deploy.sh, check out the new release's tag and run it again; on Coolify, Fly.io and
+Render, change the image tag ([How to update](docs/updates.md#how-to-update)). How to update and
+roll back on each platform: [Updates and versions](docs/updates.md).
 To hear about new releases, watch this repository on GitHub: **Watch → Custom → Releases**.
 
 ## Uninstall and revoke
@@ -164,8 +175,17 @@ Remove the connector in Claude, delete the server and its volume, and revoke Gar
 
 ## Lost the owner secret?
 
-Read it again in your server's settings: on Railway, the service's **Variables**, `OWNER_SECRET`;
-with Docker, the `.env` file in your project folder. If it may have leaked, set a new one:
+The owner secret is kept in your server's settings, so on most hosts you can read it there again:
+
+- Docker, on your computer or a VPS: the `.env` file in your project folder
+  (`grep '^OWNER_SECRET=' .env`).
+- Coolify: the resource's environment editor, `SERVICE_PASSWORD_64_OWNERSECRET`.
+- Fly.io: Fly cannot show a secret again; make a new one
+  ([Deploy on Fly.io](docs/deploy-fly.md#3-make-the-owner-secret-save-it-then-set-it)).
+- Railway: the service's **Variables**, `OWNER_SECRET`.
+- Render: the service's **Environment**, `OWNER_SECRET`.
+
+If it may have leaked, set a new one:
 [Rotate the owner secret](docs/maintenance.md#rotate-the-owner-secret).
 
 ## Help
@@ -204,7 +224,8 @@ This is a personal project, maintained on a best-effort basis, with no SLA.
 
 All pages, grouped: [docs/README.md](docs/README.md).
 
-- **Deploy:** [Railway](docs/deploy-railway.md) · [Docker](docs/deploy-docker.md) ·
+- **Deploy:** [Docker](docs/deploy-docker.md) · [VPS or Coolify](docs/deploy-vps.md) ·
+  [Fly.io](docs/deploy-fly.md) · [Railway](docs/deploy-railway.md) · [Render](docs/deploy-render.md) ·
   [Garmin modes and login](docs/garmin-login.md) · [Connect Claude](docs/connect-claude.md)
 - **Use:** [Tools](docs/tools.md) · [Daily status](docs/daily-status.md) ·
   [Weekly status](docs/weekly-status.md) · [Training plans](docs/training-plan.md) ·
