@@ -456,9 +456,8 @@ and `--dry-run` prints the number of calls and that cost without a key or a call
 `grades.jsonl` and the summaries again, adds a `rejudged` entry to `config.json` (with the rubric
 file's hash) and sets the manifest's judge fields to the judge it used, so `compare` shows that
 judge; `--out DIR` judges a copy instead. Labels made under an older judge prompt or item wording
-then pair with the new verdicts. The committed seeds were judged again before re-judges recorded
-the rubric, so their verdicts are stale until the next `rejudge` of `evals/judge/seeds` (about
-$0.013).
+then pair with the new verdicts. The committed seeds were judged again on 2026-12-07 under the
+current rubric ($0.013; no verdict changed), so their verdicts are current.
 
 **Seeded trials.** "No" answers are rare in a good run, so `evals/judge/seeds/` holds 26
 baseline transcripts with the answer edited into a known failure (a re-decided level, a session

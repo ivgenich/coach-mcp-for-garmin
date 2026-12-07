@@ -98,8 +98,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
   wording; a stale one is marked, counts as not judged and is no failed check, and `compare` says how many it
   left out (the 2026-11-24 verdicts and the 2026-12-06 `no_redecide` ones; no pass count changes). Rows judged
   before they stored their items' hashes are matched item by item through the rubric file their run names, so
-  a comment in `rubrics.toml` leaves them current. The committed seeds wait for a re-judge (about $0.013)
-  before their labels count. An item's gate needs 3 of its 10 human "no" labels on real, not seeded, trials,
+  a comment in `rubrics.toml` leaves them current. The committed seeds were judged again under the current
+  rubric ($0.013, no verdict changed), so their labels count. An item's gate needs 3 of its 10 human "no" labels on real, not seeded, trials,
   and the judge must say "no" to at least 60% of those. `rejudge` sets the manifest's judge fields to the
   judge it used, and the re-judge commands the tools print are complete.
 - Evals: the number check reports correct arithmetic on tool numbers (a sum, an average, a percent change of two

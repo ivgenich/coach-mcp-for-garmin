@@ -205,7 +205,7 @@
   "cache_creation_input_tokens": 0,
   "cache_read_input_tokens": 0,
   "input_tokens": 112516,
-  "output_tokens": 2887
+  "output_tokens": 2989
  },
  "model": "claude-sonnet-5-5",
  "per_group": {
