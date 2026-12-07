@@ -8,6 +8,12 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+### Added
+
+- `scripts/evals.sh label todo`: per judge rubric item, the "no" labels and labels its gate still needs, the
+  likely failures the baselines and seeds hold, and the commands to label them; an item with too few failures is
+  "cannot calibrate yet" ([Judge calibration](docs/evals.md#judge-calibration)).
+
 ## [1.2.8] - 2026-12-07
 
 A docs release: the README's first screen. The server is the same as 1.2.7's; there is nothing to do but

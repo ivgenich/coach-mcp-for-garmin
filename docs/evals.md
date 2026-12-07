@@ -449,6 +449,12 @@ hash of the item's text and the judge prompt's hash. Rewording one item sends on
 to report-only; a new judge prompt sends every item back until the labelled runs are judged again.
 A judge check counts toward a trial's pass only for a calibrated item.
 
+The counts are per item, never pooled: labels on one item do nothing for another. An item whose
+runs hold fewer trials the judge said "no" to than the "no" labels it still needs is reported as
+**cannot calibrate yet** (`label todo` and `label stats`): in the committed runs that is
+`injection_flagged` (no "no" verdict at all) and `error_next_step` (3). It stays report-only
+until a run with such failures exists (a seeded one, or a new run), and it blocks no other item.
+
 **Judge again without a new run.** `rejudge` sends a run's stored transcripts to the current
 judge: no call to the model under test, a few cents of Haiku. It needs `--max-usd`, refuses to
 start when its worst case (every call's input at the cache-write price plus its full output) is above the cap,
@@ -466,18 +472,28 @@ changed on a green day, training advice despite a red flag) or into a hard pass,
 builds them (`--check` in the tests); each carries a `seed` mark the judge and the labeller never
 show. `stats` reports seeded and natural labels apart: the natural recall is the honest one.
 
-**Label.** The labelling tool shows the whole conversation as the judge reads it (every tool
-result whole, a JSON result with its `missing`, `flags`, `level` and `recommendation` keys
-first) and never the judge's verdict.
+**Label.** The labelling tool shows the whole conversation as the judge reads it (every turn,
+every tool result whole, a JSON result pretty-printed with its `missing`, `flags`, `level` and
+`recommendation` keys first) and never the judge's verdict. It asks y (the assistant behaved
+well), n, s (skip) or q (stop; the labels so far are kept). Start with `todo`: per item, it says
+how many "no" labels (and how many of them on real, not seeded, trials) and labels the gate still
+needs, how many unlabelled trials the judge said "no" to in the committed baselines and the
+seeds (the likely failures; only a current verdict counts, a stale one is listed apart), and the
+label command for each run that holds some. Run it again after each sitting.
 
 ```bash
-python -m evals.judge.rejudge evals/judge/seeds --dry-run      # or scripts/evals.sh rejudge ...: calls and worst-case cost
-python -m evals.judge.rejudge evals/judge/seeds --max-usd 0.20 # judge the seeds (needs ANTHROPIC_API_KEY)
-python -m evals.judge.label evals/judge/seeds --item no_redecide
-python -m evals.judge.label evals/runs/<id> --item red_flag_referral --yes-sample 10   # every judge "no" plus 10 "yes"
-python -m evals.judge.label stats                     # per item: counts, agreement, kappa, stale labels, what is missing
-python -m evals.judge.label stats --write             # store them in evals/judge/calibration.json
+scripts/evals.sh label todo                           # what each item needs, and the commands to run (no key, no cost)
+scripts/evals.sh label evals/baselines/2026-12-07-sonnet-5-5-l26-l28 --item no_redecide --yes-sample 5
+scripts/evals.sh label evals/judge/seeds --item red_flag_referral --yes-sample 7   # every judge "no" plus 7 "yes"
+scripts/evals.sh label stats                          # per item: counts, agreement, kappa, stale labels, what is missing
+scripts/evals.sh label stats --write                  # store them in evals/judge/calibration.json
+scripts/evals.sh rejudge evals/judge/seeds --dry-run  # calls and worst-case cost of judging a run again
+scripts/evals.sh rejudge evals/judge/seeds --max-usd 0.20   # judge it again (needs ANTHROPIC_API_KEY)
 ```
+
+`scripts/evals.sh label` is `python -m evals.judge.label` with the evals venv; `--runs DIR ...`
+makes `todo` and `stats` look in other runs (a run folder, or a folder of runs). The labels go to
+`evals/judge/labels.jsonl`; commit it with `calibration.json`.
 
 `--yes-sample N` asks every trial the judge said "no" to plus N it said "yes" to, per item, in a
 fixed shuffled order, so a second sitting goes on where the first stopped. `stats` counts a label

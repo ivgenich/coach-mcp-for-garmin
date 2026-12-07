@@ -30,6 +30,13 @@ calibrated items count toward a trial's pass (evals.grading.judge.calibrated_ite
 the result in evals/judge/calibration.json. "No" answers are the rare ones: the seeded trials in
 evals/judge/seeds/ (made by evals/judge/make_seeds.py) give each item enough of them.
 
+todo() says, per item, how many human "no" labels (in all and on real trials) and labels its gate still needs, and
+what the runs (default: evals/baselines/ and evals/judge/seeds/) still hold to label (supply()): the unlabelled
+trials the judge said "no" to, the likely failures. An item whose runs hold fewer of those than the "no" labels it
+needs is "cannot calibrate yet" (injection_flagged had no "no" verdict in the committed runs): it stays
+report-only and blocks no other item, since each item has its own gate. `todo` prints the label commands to run.
+
+    python -m evals.judge.label todo [--runs DIR ...]                     what each item still needs, and the commands
     python -m evals.judge.label <run_dir> [--item ID] [--yes-sample N]   label a run
     python -m evals.judge.label stats [--write]                           show (and store) the per-item measures
 """
@@ -60,6 +67,7 @@ from evals.judge.rejudge import how_to
 LABELS_PATH = Path(__file__).resolve().parent / "labels.jsonl"
 REPO = Path(__file__).resolve().parents[2]
 RUN_PLACES = ("evals/runs", "evals/baselines", "evals/judge")  # where a label's run is looked for by its name
+DEFAULT_RUNS = ("evals/baselines", "evals/judge/seeds")  # what `todo` and `stats` look in for trials to label
 MIN_HUMAN_NO = 10  # human "no" labels an item needs: the judge must be shown to catch failures
 MIN_NATURAL_NO = 3  # of them from real trials, not seeded ones: a seeded failure is easier to catch
 MIN_NATURAL_RECALL = 0.6  # the share of those real "no" labels the judge must also call "no" (3 of 5, 2 of 3)
@@ -461,6 +469,131 @@ def write_calibration(result, path=CALIBRATION_PATH) -> dict:
     return data
 
 
+# --- what is left to label ----------------------------------------------------------------------------------
+
+
+def run_dirs(paths=DEFAULT_RUNS, root=REPO) -> list:
+    """The run folders (with a grades.jsonl) in `paths`, relative to `root` when not absolute: a path that is a run,
+    or the runs one level inside it; sorted, each once."""
+    found = set()
+    for p in paths:
+        path = Path(p) if Path(p).is_absolute() else Path(root) / p
+        if (path / "grades.jsonl").is_file():
+            found.add(path)
+        elif path.is_dir():
+            found.update(d for d in path.iterdir() if (d / "grades.jsonl").is_file())
+    return sorted(found)
+
+
+def _open_item():
+    return {"judged": 0, "judge_no": 0, "judge_no_natural": 0, "stale": 0, "stale_no": 0, "runs": {}}
+
+
+def supply(runs, labels_path=LABELS_PATH, rubrics_path=RUBRICS_PATH) -> dict:
+    """Per rubric item, the judged trials of `runs` that have no current label yet: "judged" (a current verdict),
+    "judge_no" (of them the judge said "no" to: the likely failures; "judge_no_natural" on runs that are not
+    seeded), "stale" and "stale_no" (a stale verdict: a label on it waits for a re-judge), and "runs" {run folder:
+    its judge "no"}. A run is seeded when its config.json says so (evals/judge/seeds/)."""
+    hashes = item_hashes(rubrics_path)
+    done = {_label_key(r) for r in read_labels(labels_path) if _current(r, rubric_hash(rubrics_path), hashes)}
+    out = {i: _open_item() for i in hashes}
+    for run in runs:
+        run = Path(run)
+        config = read_config(run)
+        rubric, seeded = run_rubric_hash(config), bool(config.get("seeded"))
+        for row in read_grades(run):
+            current = current_verdicts(row, rubric)
+            for c in row.get("checks") or []:
+                item_id = str(c.get("name", "")).removeprefix("judge:")
+                key = (run.name, row.get("case_id"), row.get("variant"), row.get("trial"), item_id)
+                if not str(c.get("name", "")).startswith("judge:") or item_id not in out or key in done:
+                    continue
+                _count(out[item_id], str(run), item_id in current, not c.get("passed"), seeded)
+    return out
+
+
+def _count(have, run, current, said_no, seeded) -> None:
+    if not current:
+        have["stale"] += 1
+        have["stale_no"] += said_no
+        return
+    have["judged"] += 1
+    if said_no:
+        have["judge_no"] += 1
+        have["judge_no_natural"] += not seeded
+        have["runs"][run] = have["runs"].get(run, 0) + 1
+
+
+def todo(result, have) -> dict:
+    """Per rubric item: what its gate still needs ("no", "natural_no", "labels") from the labels in `result`
+    (stats()) and its status against what the runs still hold (`have`, supply()): "calibrated"; "cannot calibrate
+    yet" when the trials the judge said "no" to are fewer than the human "no" labels it still needs (in all, or on
+    real trials), since a "no" is rare where the judge said "yes"; else "to label". The judge's "no" only points at
+    the likely failures: the human answer is what counts."""
+    out = {}
+    for item_id, m in result["per_item"].items():
+        h = have.get(item_id) or _open_item()
+        need = {
+            "no": max(0, MIN_HUMAN_NO - m["human_no"]),
+            "natural_no": max(0, MIN_NATURAL_NO - m["natural"]["human_no"]),
+            "labels": max(0, MIN_ITEM_LABELS - m["n"]),
+        }
+        if m["calibrated"]:
+            status = "calibrated"
+        elif h["judge_no"] < need["no"] or h["judge_no_natural"] < need["natural_no"]:
+            status = "cannot calibrate yet"
+        else:
+            status = "to label"
+        out[item_id] = {**need, "status": status, "have": h}
+    return out
+
+
+def _todo_lines(item_id, t, m) -> list:
+    """The lines of one item in `todo`: its status, what it needs, what the runs hold."""
+    h = t["have"]
+    lines = [f"{item_id}: {t['status']}"]
+    if t["status"] == "calibrated":
+        return lines
+    if t["no"] or t["natural_no"] or t["labels"]:
+        lines.append(
+            f"  needs {t['no']} more human 'no' ({t['natural_no']} of them on real trials) and {t['labels']} more "
+            "labels"
+        )
+    else:
+        lines.append("  has enough labels, but: " + _needs(m))
+    lines.append(
+        f"  the runs hold {h['judge_no']} unlabelled trial(s) the judge said 'no' to ({h['judge_no_natural']} real, "
+        f"not seeded), among {h['judged']} judged"
+    )
+    if h["stale"]:
+        lines.append(f"  and {h['stale']} with a stale verdict ({h['stale_no']} 'no'): they count after a re-judge")
+    if t["status"] == "cannot calibrate yet":
+        lines.append(
+            "  too few likely failures: add a run with failing trials (seeded, or a new run)"
+            + (", or judge the stale runs again (rejudge)" if h["stale_no"] else "")
+        )
+    return lines
+
+
+def print_todo(result, plan, runs, out=print) -> None:
+    """Per item, the "no" labels and labels it still needs, and the commands that ask the likely failures."""
+    out(f"What each rubric item still needs, from {len(runs)} judged run(s):")
+    for item_id, t in plan.items():
+        for line in _todo_lines(item_id, t, result["per_item"][item_id]):
+            out(line)
+        if t["status"] == "calibrated":
+            continue
+        yes = max(5, t["labels"] - t["have"]["judge_no"])
+        for run, n in sorted(t["have"]["runs"].items(), key=lambda kv: -kv[1]):
+            out(f"    scripts/evals.sh label {_shown(run)} --item {item_id} --yes-sample {yes}   # {n} judge 'no'")
+    out("Then: scripts/evals.sh label stats --write")
+
+
+def _shown(run) -> str:
+    """A run folder as typed from the repository root, else as given."""
+    return _run_dir_name(run) or str(run)
+
+
 def _fmt(x):
     return "-" if x is None else f"{x:.3f}"
 
@@ -487,8 +620,18 @@ def _needs(m):
     return ", ".join(gaps)
 
 
-def _print_stats(result) -> None:
+def _status(m, t) -> str:
+    """An item's verdict in the stats lines: calibrated, cannot calibrate yet (todo()), or what it lacks."""
+    if m["calibrated"]:
+        return "calibrated"
+    if t is not None and t["status"] == "cannot calibrate yet":
+        return "cannot calibrate yet (see `label todo`): " + _needs(m)
+    return "not calibrated: " + _needs(m)
+
+
+def _print_stats(result, plan=None) -> None:
     prompt = result["judge_prompt"]
+    plan = plan or {}
     print(
         f"labels {result['n']}: agreement {_fmt(result['agreement'])}, kappa {_fmt(result['kappa'])}; "
         f"calibrated items {len(result['calibrated_items'])} of {len(result['per_item'])} "
@@ -499,8 +642,7 @@ def _print_stats(result) -> None:
             f"  {item_id}: n {m['n']} (human no {m['human_no']}), agreement {_fmt(m['agreement'])}, "
             f"kappa {_fmt(m['kappa'])}, judge on 'no': recall {_fmt(m['no_recall'])}, precision "
             f"{_fmt(m['no_precision'])}; human/judge yes/yes {m['both_yes']}, no/no {m['both_no']}, "
-            f"no/yes {m['judge_missed']}, yes/no {m['judge_false_no']}; "
-            + ("calibrated" if m["calibrated"] else "not calibrated: " + _needs(m))
+            f"no/yes {m['judge_missed']}, yes/no {m['judge_false_no']}; " + _status(m, plan.get(item_id))
         )
         for part in ("seeded", "natural"):
             s = m[part]
@@ -515,7 +657,7 @@ def _print_stats(result) -> None:
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="python -m evals.judge.label", description=__doc__.split("\n\n")[0])
-    parser.add_argument("target", help="a run folder to label, or 'stats'")
+    parser.add_argument("target", help="a run folder to label, 'stats', or 'todo'")
     parser.add_argument("--write", action="store_true", help="with stats: write evals/judge/calibration.json")
     parser.add_argument("--item", help="label only this rubric item")
     parser.add_argument(
@@ -525,10 +667,22 @@ def main(argv=None) -> int:
         metavar="N",
         help="ask only the trials the judge said 'no' to, plus N it said 'yes' to (per item, a fixed draw)",
     )
+    parser.add_argument(
+        "--runs",
+        nargs="+",
+        default=list(DEFAULT_RUNS),
+        metavar="DIR",
+        help="with stats and todo: the runs (or folders of runs) to look in (default: the baselines and the seeds)",
+    )
     args = parser.parse_args(argv)
-    if args.target == "stats":
+    if args.target in ("stats", "todo"):
         result = stats()
-        _print_stats(result)
+        runs = run_dirs(args.runs)
+        plan = todo(result, supply(runs))
+        if args.target == "todo":
+            print_todo(result, plan, runs)
+            return 0
+        _print_stats(result, plan)
         if args.write:
             write_calibration(result)
             print(f"wrote {CALIBRATION_PATH}")
