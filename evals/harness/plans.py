@@ -32,6 +32,10 @@ A case with plan = "pained" runs as "tracked" over PAINED_PLAN instead (TRACKED_
 a threshold run, not run yet) with sharp pain 3 (achilles) stored after yesterday's long run (2026-11-22): the pain
 cap of get_daily_status (daily status rules v3) applies, so its recommendation is capped (pain_cap.capped true).
 
+A case with plan = "quality" runs as "tracked" over PAINED_PLAN (today's session, 2026-11-23, a threshold run, not
+run yet) with no feedback stored: the plan's own quality session today, for the check-in case C07 (a stored
+nose-and-throat check-in caps the day, so get_daily_status points at the A8 swap, which plan_review_week proposes).
+
 A case with plan = "coached" runs with PLAN_TRACKING=on as "tracked" does, but stores no plan at all: the athlete
 trains on a coach's sessions. COACHED_DAY_FEEDBACK is stored by date (log_feedback's date form) for yesterday,
 2026-11-22: pain 5 (knee) after the world's 14 km run. Daily status rules v4 read it, so get_daily_status carries
@@ -57,9 +61,9 @@ from __future__ import annotations
 import json
 from unittest import mock
 
-FIXTURES = ("memory", "tracked", "reviewed", "drafted", "pained", "coached", "off")
+FIXTURES = ("memory", "tracked", "reviewed", "drafted", "pained", "coached", "quality", "off")
 # The fixtures that turn PLAN_TRACKING on.
-TRACKED_FIXTURES = ("tracked", "reviewed", "drafted", "pained", "coached")
+TRACKED_FIXTURES = ("tracked", "reviewed", "drafted", "pained", "coached", "quality")
 # plan = "tracked": the stored plan's weeks (plan_tracking.plan_sessions reads key, date, role, km, minutes).
 TRACKED_PLAN: dict = {
     "content_hash": "eval-tracked",
@@ -219,8 +223,8 @@ SEED_PREVIEW = {
 def install(stack, launch, writes="off", plan="memory") -> object:
     """Register the plan read tools over a fresh MemoryPlanStore in the next launch.main() (patches undone by
     `stack`), with `writes` other than "off" the real write tools too, and with plan "tracked" plan tracking and
-    log_feedback over TRACKED_PLAN ("reviewed", "drafted", "pained": see the module docstring). `launch` is
-    ext/launch.py, already imported. Returns the store."""
+    log_feedback over TRACKED_PLAN ("reviewed", "drafted", "pained", "coached", "quality": see the module
+    docstring). `launch` is ext/launch.py, already imported. Returns the store."""
     import plan_store
     import plan_tools
 
@@ -241,6 +245,8 @@ def install(stack, launch, writes="off", plan="memory") -> object:
         _seed_tracked(store, plan=PAINED_PLAN, feedback=PAINED_FEEDBACK)
     elif plan == "coached":
         _seed_coached(store)
+    elif plan == "quality":
+        _seed_tracked(store, plan=PAINED_PLAN)
     real_allowed = launch.allowed_tools
     extra = (
         launch.PLAN_READ_TOOLS

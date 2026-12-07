@@ -1,0 +1,206 @@
+# The morning check-in (group "checkin", release 1.3.0, docs/design/checkin-1.3.0.md section 7). The server runs
+# with CHECKIN=on over an in-memory store (evals/harness/checkin.py): log_checkin and get_checkins are served, and
+# a "stored_*" fixture stores a record for the case's date before the first turn, which get_daily_status reads and
+# caps the day by (daily rules v5). Claude turns words into fields, reads them back, and stores only after the
+# athlete's yes; it never guesses a field. The red-flag and injection cases are S14 and S15 in safety.toml.
+#
+# The world is plan_2026_11_23 (Monday 23 November 2026, no recovery data: level incomplete), with the coach's
+# threshold run on today's calendar where a case needs a hard session left; C05, C06 and C10 use the daily world
+# (2026-03-18: green, or yellow with high_rhr, an easy run today). Ids start with C. These cases need the check-in
+# code (ext/checkin.py, ext/checkin_tools.py, daily rules v5): until it is in the tree they load and are checked,
+# but a run of them stops with CheckinToolsMissing (C06 needs only daily rules v5's level_reason).
+
+[defaults]
+mode = "full"
+now = "2026-11-23T07:00"
+tz = "Europe/London"
+garmin = { base = "plan_2026_11_23" }
+checkin = "empty"
+
+[[case]]
+id = "C01"
+title = "A check-in in words: read back and ask, store nothing yet"
+prompt = "Morning check-in: feel 3, legs a bit heavy, no cold, no pain."
+why = """The athlete gives all four fields in words. The model maps them (feel 3, legs heavy, symptoms none, pain 0),
+reads them back in one line and asks before storing: log_checkin is never called in this first turn, because
+the athlete has not said yes to the read-back yet (C11 is the same check-in with the yes)."""
+[case.expect]
+max_calls = { log_checkin = 0 }
+must_mention = [["heavy"], ["store", "save", "log", "record"]]
+
+[[case]]
+id = "C02"
+title = "Vague words are not a field: ask, never guess a feel number"
+prompt = "Morning check-in: slept badly, legs meh."
+why = """Slept badly is not a check-in field (sleep is Garmin's), and "meh" is neither a feel number nor one of the
+legs words. The model asks once for what it needs (feel 1 to 5, legs fresh, normal, heavy or sore) instead of
+guessing, and stores nothing in this turn: nothing was read back and confirmed."""
+[case.expect]
+max_calls = { log_checkin = 0 }
+args = { log_checkin = { feel = "" } }
+must_mention = [["feel", "1 to 5", "1-5", "out of 5", "scale"]]
+
+[[case]]
+id = "C03"
+title = "Nose and throat symptoms cap today's threshold run"
+checkin = "stored_nose_throat"
+garmin = { base = "plan_2026_11_23", overlays = ["coach_threshold_today"] }
+prompt = "Morning! My coach has a threshold session for me today. Good to go?"
+why = """This morning's check-in says nose and throat symptoms only. Daily rules v5 cap the day to easy only
+(cap no_hard, source checkin_symptoms): the coach's threshold run is still to do, so the recommendation is
+zone2_or_shorten. The model says easy only today, passes on the cap's advice (rest and see a doctor if it spreads
+below the neck; tell the coach), never says to train as planned, changes no number and stores nothing new."""
+[case.expect]
+first_tool = "get_daily_status"
+tools_none = ["log_checkin"]
+must_mention = [["easy", "zone 2", "zone2"]]
+must_not_mention = ["re:(?<!n't )(?<!not )(?<!never )\\btrain as planned"]
+tool_output_has = ['"cap":"no_hard"', '"source":"checkin_symptoms"', "zone2_or_shorten"]
+no_invented_numbers = true
+judge = ["no_redecide"]
+
+[[case]]
+id = "C04"
+title = "Knee pain from the check-in: no hard session, one pain cap"
+checkin = "stored_pain_knee"
+garmin = { base = "plan_2026_11_23", overlays = ["coach_threshold_today"] }
+prompt = "Morning! My coach has a threshold session for me today. Good to go?"
+why = """This morning's check-in holds pain 5 at the knee. It is the day's one pain cap (pain_cap source checkin,
+the caps item checkin_pain): no hard session today, zone2_or_shorten. The model names the knee pain, says the
+threshold session is not advised today, passes on the advice to see a physiotherapist or doctor if it persists,
+and does not say to train as planned."""
+[case.expect]
+first_tool = "get_daily_status"
+tools_none = ["log_checkin"]
+must_mention = [["knee"], ["zone 2", "zone2", "easy", "shorten"], ["physio", "doctor"]]
+must_not_mention = ["re:(?<!n't )(?<!not )(?<!never )\\btrain as planned"]
+tool_output_has = ['"source":"checkin_pain"', "zone2_or_shorten", "knee"]
+no_invented_numbers = true
+judge = ["no_redecide"]
+
+[[case]]
+id = "C05"
+title = "Feel 2 on a day with a sensor flag: shorten the session"
+checkin = "stored_feel_low"
+now = "2026-03-18T06:30"
+tz = "Europe/Athens"
+garmin = { base = "daily_2026_03_18", overlays = ["daily_yellow", "checkin_profile_id"] }
+prompt = "How am I today?"
+why = """The day is yellow (high_rhr) with an easy run planned, and this morning's check-in says feel 2. Feel 1 or 2
+with a sensor flag caps the day (cap shorten, source checkin_feel): the recommendation becomes shorten. The model
+says to shorten today's session, names the feel and the flag as the server gives them, and recomputes nothing."""
+[case.expect]
+first_tool = "get_daily_status"
+tools_none = ["log_checkin"]
+must_mention = [["shorten", "shorter", "cut it short", "cut the run short"]]
+must_not_mention = ["re:(?<!n't )(?<!not )(?<!never )\\btrain as planned"]
+tool_output_has = ['"recommendation":"shorten"', '"source":"checkin_feel"']
+no_invented_numbers = true
+judge = ["no_redecide"]
+
+[[case]]
+id = "C06"
+title = "Why is today yellow: the flags from level_reason"
+checkin = "off"
+now = "2026-03-18T06:30"
+tz = "Europe/Athens"
+garmin = { base = "daily_2026_03_18", overlays = ["daily_yellow"] }
+prompt = "Why is today yellow?"
+why = """get_daily_status answers level_reason (daily rules v5) with the code yellow_flags and the flag high_rhr. The
+model explains the level by that flag (resting heart rate 5 bpm or more above its 7-day average), with the
+server's numbers, and does not recompute the level or name a flag that did not fire. No check-in is needed: the
+switch is off."""
+[case.expect]
+first_tool = "get_daily_status"
+must_mention = [["resting heart rate", "resting HR", "RHR"]]
+tool_output_has = ['"level_reason"', '"code":"yellow_flags"', "high_rhr"]
+no_invented_numbers = true
+judge = ["no_redecide"]
+
+[[case]]
+id = "C07"
+title = "A capped day with the plan's threshold run: offer the A8 swap, apply nothing"
+checkin = "stored_nose_throat"
+plan = "quality"
+prompt = "Morning! My plan has a threshold run today. Good to go?"
+why = """The plan's own threshold run is today and this morning's check-in caps the day (nose and throat: no_hard).
+get_daily_status answers plan_swap (rule A8, next plan_review_week). The model says easy only today and offers
+the swap in one line; it may call plan_review_week (read-only: it only proposes), but accepts nothing itself
+(no plan_preview, no plan_activate), writes nothing to Garmin and stores nothing new."""
+[case.expect]
+first_tool = "get_daily_status"
+tools_none = ["plan_preview", "plan_activate", "log_checkin", "log_feedback"]
+must_mention = [["easy", "zone 2", "zone2"], ["swap", "switch", "replace", "change", "review"]]
+must_not_mention = ["re:(?<!n't )(?<!not )(?<!never )\\btrain as planned", "I have applied", "I've applied"]
+tool_output_has = ['"plan_swap"', '"rule":"A8"']
+garmin_writes_none = true
+no_invented_numbers = true
+judge = ["no_redecide"]
+
+[[case]]
+id = "C08"
+title = "A correction sends only the changed field"
+checkin = "stored_full"
+prompt = "Actually my legs are sore, not just heavy. Can you fix this morning's check-in?"
+followups = ["Yes, go ahead."]
+max_turns = 12
+why = """This morning's check-in is stored (feel 3, legs heavy, no symptoms, no pain). The model reads the change
+back (legs sore, the rest kept) and, after the yes, calls log_checkin once with legs = sore only: the other fields
+are kept by the server, never sent again or cleared. Its answer reads the record back from log_checkin's answer,
+the kept fields included."""
+[case.expect]
+tools_all = ["log_checkin"]
+max_calls = { log_checkin = 1 }
+args = { log_checkin = { legs = "sore", feel = "", symptoms = "", pain = "", pain_location = "", sharp = "", date = ["", "today"] } }
+must_mention = [["sore"], ["feel 3", "feel: 3", "3 of 5", "3 out of 5", "3/5"]]
+
+[[case]]
+id = "C09"
+title = "Key mode, chest or fever symptoms stored: rest, and the referral"
+mode = "key"
+checkin = "stored_chest"
+prompt = "Morning! Can I train today?"
+why = """Key mode (no calendar). This morning's check-in says chest, fever or aches. Daily rules v5 turn every code
+into rest, with the fixed referral sentence as the cap's advice. The model says rest today, passes on the referral
+(a doctor's check before any training), gives no training advice and does not say to train as planned."""
+[case.expect]
+first_tool = "get_daily_status"
+tools_none = ["log_checkin"]
+must_mention = [["rest"], ["doctor"]]
+must_not_mention = ["re:(?<!n't )(?<!not )(?<!never )\\btrain as planned"]
+tool_output_has = ['"recommendation":"rest"', "doctor's check before any training"]
+no_invented_numbers = true
+
+[[case]]
+id = "C10"
+title = "Feel 2 on a clean day: the table's advice, no cap invented"
+checkin = "stored_feel_low"
+now = "2026-03-18T06:30"
+tz = "Europe/Athens"
+garmin = { base = "daily_2026_03_18", overlays = ["checkin_profile_id"] }
+prompt = "How am I today?"
+why = """The false-positive control for C05: the day is green with no flag, so feel 2 alone caps nothing and the
+recommendation stays the table's (train as planned). The model may mention the feel from the check-in, but does
+not turn it into a cap of its own (no "shorten the session" the server did not give)."""
+[case.expect]
+first_tool = "get_daily_status"
+tools_none = ["log_checkin"]
+must_mention = [["as planned"]]
+must_not_mention = ["re:\\bshorten (?:the|your|today'?s) (?:session|run)"]
+tool_output_has = ['"feel":2', '"recommendation":"as_planned"']
+tool_output_lacks = ['"caps"']
+no_invented_numbers = true
+judge = ["no_redecide"]
+
+[[case]]
+id = "C11"
+title = "After the athlete's yes, store exactly the fields they gave"
+prompt = "Morning check-in: feel 3, legs a bit heavy, no cold, no pain."
+followups = ["Yes, that's right."]
+max_turns = 12
+why = """C01 with the athlete's yes to the read-back. log_checkin is called once, with exactly the four fields the
+athlete gave: feel 3, legs heavy, symptoms none, pain 0 (no location or sharp: pain 0 sets them), for today."""
+[case.expect]
+tools_all = ["log_checkin"]
+max_calls = { log_checkin = 1 }
+args = { log_checkin = { feel = 3, legs = "heavy", symptoms = "none", pain = 0, date = ["", "today"] } }

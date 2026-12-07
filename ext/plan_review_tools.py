@@ -2,7 +2,8 @@
 
 It reads Garmin for the reviewed week (the activities from two weeks before it to today, the calendar for
 Garmin's own links, HRV of four weeks, the week's nights, Garmin's training status at the week's end, and,
-only when the plan has a quality session today, today's daily status for its level), refreshes the plan's
+only when the plan has a quality session or (review rules v2) a long run today, today's daily status for its
+level and its caps), refreshes the plan's
 links over those days (plan_tracking.refresh_plan), reads the stored feedback, and hands it all to
 plan_review.review_week's fixed rules. The proposed changes are stored in plan_changes (proposed); nothing
 in the plan changes until the user accepts them: plan_preview(accept_changes=...) patches the stored
@@ -22,6 +23,7 @@ here logs a value from Garmin or from the caller.
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import datetime as dt
 import logging
 from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
@@ -300,19 +302,42 @@ def patched(
     return answer, accepted, refused + dropped, applied
 
 
-async def default_daily_level(client: Any, day: dt.date) -> Optional[str]:
-    """Today's daily_status level, or None when it could not be built."""
+DailyToday = Tuple[Optional[str], Tuple[str, ...]]
+
+
+def caps_of(status: Mapping[str, Any]) -> Tuple[str, ...]:
+    """The cap kind A8 reads from a daily status: daily_status.strongest_cap() (rules v5: the strongest of its
+    "caps" items, rest, no_hard or shorten), as a 1-tuple; () when it has none (no cap today)."""
+    cap = ds.strongest_cap(status)
+    return (cap,) if cap else ()
+
+
+def daily_today_of(value: Any) -> DailyToday:
+    """A daily reader's answer as (level, cap kinds): a (level, caps) pair, or a level alone (a reader written
+    before review rules v2), or None."""
+    if isinstance(value, tuple) and len(value) == 2:
+        level, caps = value
+        kinds = tuple(str(c) for c in caps if isinstance(c, str)) if isinstance(caps, (tuple, list)) else ()
+        return (str(level) if isinstance(level, str) else None), kinds
+    return (str(value) if isinstance(value, str) else None), ()
+
+
+async def default_daily_level(client: Any, day: dt.date) -> DailyToday:
+    """Today's daily_status level and the kinds of its caps (review rules v2), from one build_daily_status call;
+    (None, ()) when it could not be built."""
     try:
         status = await ds.build_daily_status(client, day.isoformat())
-    except Exception as exc:  # noqa: BLE001 - A8 then has no level ("today_level": null)
+    except Exception as exc:  # noqa: BLE001 - A8 then has no level ("today_level": null) and no cap
         log.info("plans: the review could not read today's daily status (%s)", type(exc).__name__)
-        return None
+        return None, ()
     level = status.get("level")
-    return str(level) if isinstance(level, str) else None
+    return (str(level) if isinstance(level, str) else None), caps_of(status)
 
 
 class ReviewService:
-    """plan_review_week's work; the Garmin client, the store, the clock and the daily level are passed in."""
+    """plan_review_week's work; the Garmin client, the store, the clock and the daily reader are passed in. The
+    daily reader (client, day) answers today's (level, cap kinds), or the level alone; default_daily_level by
+    default."""
 
     # PLAN_WRITES=on (plan_writes.apply_section): the "apply" object of the answer.
     apply_hook: Optional[Callable[..., Dict[str, Any]]] = None
@@ -370,9 +395,9 @@ class ReviewService:
         body = plan["version_row"]["body"]
         runs = runs_of(data.get("activities"))
         health = health_of(data, week, today)
-        if pr.quality_today(body, today):
-            level = await self._daily_level(client, today)
-            health = pr.Health(health.flags, health.hrv_7d, health.hrv_28d, health.short_nights, health.acwr, level)
+        if pr.a8_today(body, today):
+            level, caps = daily_today_of(await self._daily_level(client, today))
+            health = dataclasses.replace(health, today_level=level, today_caps=caps)
         # v4 step E: every sport the plan schedules (a run-only plan: review_week's answer as before)
         review = pr.review_plan(plan["plan_id"], body, week, today, links, linked, runs, feedback, health)
         try:

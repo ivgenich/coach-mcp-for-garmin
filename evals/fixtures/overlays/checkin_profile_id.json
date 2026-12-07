@@ -1,0 +1,10 @@
+{
+ "note": "The check-in cases in the daily world (C05, C10): get_stats of 2026-03-18 also names the Garmin account (userProfileId 71000001, the plan worlds' evals/harness/plans.PROFILE_ID), so the check-in the case stores and the server's account binding agree. No other answer changes.",
+ "responses": {
+  "get_stats": {
+   "2026-03-18": {
+    "userProfileId": 71000001
+   }
+  }
+ }
+}
