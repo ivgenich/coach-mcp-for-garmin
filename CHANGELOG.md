@@ -8,6 +8,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+## [1.2.5] - 2026-12-07
+
 ### Added
 
 - The evals report has the `compare_periods` before and after (2026-12-06, Sonnet 5.5, 10 trials): on P03,

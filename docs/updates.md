@@ -5,7 +5,7 @@
 What a release means for you, the athlete and the owner of the server. Every change, with the
 numbers, is in [CHANGELOG.md](../CHANGELOG.md).
 
-### 1.2.5 (not released yet)
+### 1.2.5: pain by date, daily rules version 4, and a plan backup before each deploy
 
 1.2.5 lets you log effort and pain for any session, your coach's too, and daily status rules
 version 4 cap today's advice on that pain. `deploy.sh` deploys released versions only, guards the

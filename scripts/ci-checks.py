@@ -337,14 +337,14 @@ DEBIAN_PINS_BASE = "sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c004
 IMAGE_SCAN_IGNORES: tuple[tuple[str, str, str], ...] = (
     (
         "CVE-2026-116591",
-        "2027-01-04",
+        "2027-01-06",
         "GO-2026-6865, github.com/klauspost/compress 1.20.1 in /usr/bin/caddy (fixed in 1.20.2): a panic when "
         "decoding a two-block frame. The image's Caddyfile has no encode directive and decodes no request or "
         "response body; remove once a caddy release carries 1.20.2 or later.",
     ),
     (
         "CVE-2026-78661",
-        "2027-01-04",
+        "2027-01-06",
         "GO-2026-6860, golang.org/x/net 0.60.0 in /usr/bin/caddy (fixed in 0.62.0): slow HTML parsing of many "
         "short text runs. The image's Caddyfile parses no HTML (no templates, no markdown); remove once a caddy "
         "release carries x/net 0.62.0 or later.",
