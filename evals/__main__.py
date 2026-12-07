@@ -176,6 +176,8 @@ def _say_estimate(args, plan, est: dict) -> None:
         f"estimated cost: about ${est['total_usd']:.2f} for {est['trials']} trials (model ${est['model_usd']:.2f}, "
         f"judge ${est['judge_usd']:.2f} for {est['judged']} judged trials), cap ${args.max_usd:.2f}"
     )
+    if args.model in cost_mod.ESTIMATED_TRIAL_USD:
+        say(f"the cost of a {args.model} trial is an estimate from its prices, not measured (evals/cost.py)")
     if est["total_usd"] > args.max_usd:
         say("the estimate is over --max-usd: the run will likely stop at the cap before it ends")
 
@@ -274,6 +276,7 @@ def cmd_run(args, client_factory=None, harness=None) -> int:
     est = estimate(plan, model, judge_model)
     _say_estimate(args, plan, est)
     if args.dry_run:
+        say(f"model under test {model}, judge {judge_model}")
         for c, vs, n in plan:
             say(f"{c.id} {','.join(vs)} x{n}")
         say("dry run: nothing was called")
@@ -598,7 +601,12 @@ def parser() -> argparse.ArgumentParser:
     r.add_argument("--smoke", action="store_true", help="only the smoke cases, 1 trial each")
     r.add_argument("--cases", type=_csv, help="case ids, comma separated")
     r.add_argument("--variants", type=_csv, help=f"{','.join(runner.VARIANTS)} (default: each case's own)")
-    r.add_argument("--model", default=runner.DEFAULT_MODEL)
+    r.add_argument(
+        "--model",
+        default=runner.DEFAULT_MODEL,
+        help=f"the model under test (default {runner.DEFAULT_MODEL}): {', '.join(runner.MODELS_UNDER_TEST)}, or "
+        "another model evals/cost.py has a price for",
+    )
     r.add_argument(
         "--judge-model",
         default=None,

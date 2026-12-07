@@ -24,6 +24,10 @@ this is a page and not a doc.
 | `daily-report.md` | Settings and prompt of the daily routine (adds the weekly report on Sundays) |
 | `calibration.md` | Settings and prompt of a one-time routine that proposes threshold changes |
 
+The routine writes no note for your coach: it runs with no one to ask, and it cannot call the
+weekly review. For a weekly note to paste to your coach, ask the
+[coach Project](../coach-project/README.md#what-the-instructions-ask-of-claude).
+
 ## Placeholders
 
 | Placeholder | Replace with | In |

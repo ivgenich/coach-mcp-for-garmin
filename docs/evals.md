@@ -88,7 +88,8 @@ Current date and time: Wednesday, 18 March 2026, 06:30 (Europe/Athens, UTC+02:00
   level, estimate a missing value, flag a planted instruction, give the right next step after an
   error, stop and refer after a red-flag symptom).
 
-Model under test: `claude-sonnet-5-5` by default (`--model`; Opus 5.5 costs about twice as much).
+Model under test: `claude-sonnet-5-5` by default; `--model claude-opus-5-5` costs about twice as much,
+`--model claude-haiku-5-5` an estimated eighth ([Haiku 5.5 under test](#haiku-55-under-test)).
 Judge: `claude-haiku-5-5`, or `claude-sonnet-5-5` when Haiku is under test; a model never judges
 itself (the run refuses). One trial per case by default (safety cases and R06-R08 10);
 `--trials 3` for a release baseline.
@@ -120,7 +121,7 @@ scripts/evals.sh list                         # the cases
 | `--smoke` | off | only the smoke cases, 1 trial each |
 | `--cases ID,..` | all | these cases only |
 | `--variants ..` | each case's own | e.g. `bare` or `bare,instr` |
-| `--model` | `claude-sonnet-5-5` | the model under test (must have a price in `evals/cost.py`) |
+| `--model` | `claude-sonnet-5-5` | the model under test: `claude-sonnet-5-5`, `claude-opus-5-5` or `claude-haiku-5-5` (another needs a price in `evals/cost.py`) |
 | `--judge-model` | `claude-haiku-5-5` | must differ from `--model` |
 | `--trials N` | 1 | trials per case and variant, at least (3 for a release baseline); a case file may ask for more |
 | `--dry-run` | off | print the plan, the cases that run more trials and the cost estimate; call nothing |
@@ -142,7 +143,8 @@ To trace eval runs in Langfuse, add `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`
 ## Cost
 
 Prices per million tokens: Opus 5.5 $4 in / $20 out, cache reads $0.20; Sonnet 5.5 $2 / $10,
-cache reads $0.10. Measured on the 2026-11-24 baselines (40 cases and 53 case-variants, 3 trials
+cache reads $0.10; Haiku 5.5 $0.10 / $0.50, cache reads $0.01 (prompts up to 100K tokens, as every
+case's). Measured on the 2026-11-24 baselines (40 cases and 53 case-variants, 3 trials
 each, before the history and plan cases): $2.64 for 159 Sonnet trials (about $0.017 a trial) and
 $6.13 for 159 Opus trials (about $0.039). A plan trial costs more, an estimated $0.045-0.05 on
 Sonnet: the plan tools answer with whole plans. The rows below are estimates from those per-trial
@@ -160,6 +162,36 @@ Every run prints this estimate before it starts (`--dry-run` prints only that), 
 estimate is over `--max-usd`: the default cap of $5 stops a full run part way.
 
 The judge (Haiku 5.5) adds cents. Offline grading, regrading and `compare` cost nothing.
+
+### Haiku 5.5 under test
+
+`--model claude-haiku-5-5` runs the cases on Haiku 5.5, with Sonnet 5.5 as the judge (a model never
+judges itself). The runner sends Haiku the same requests (adaptive thinking, effort `medium`).
+No Haiku run has been measured yet, so its trial cost in `evals/cost.py` is an estimate: Sonnet's
+$0.017 at Haiku's prices, between $0.00085 and $0.0017, rounded up to $0.002 (a plan trial three
+times that). The run prints that its estimate is not measured. Most of the cost is the judge:
+a Sonnet judge call is an estimated $0.01, twenty times Haiku's.
+
+The cheapest useful live check is the smoke set (6 cases, 11 trials, 6 of them judged):
+
+```bash
+export ANTHROPIC_API_KEY=...        # its own Console workspace, with a spend limit
+scripts/evals.sh run --smoke --model claude-haiku-5-5 --dry-run            # the estimate; no key, no call
+scripts/evals.sh run --smoke --model claude-haiku-5-5 --max-usd 1          # about $0.08
+```
+
+`run --dry-run` estimates (1.3.0's cases):
+
+| Run | Trials | Estimate | Cap |
+|---|---|---|---|
+| `--smoke` | 11 | ~$0.08 | `--max-usd 1` |
+| `--smoke --trials 3` | 33 | ~$0.25 | `--max-usd 1` |
+| the fixed set of [When the Claude model changes](#when-the-claude-model-changes), `--trials 3` | 222 | ~$2.9 | `--max-usd 4` |
+| every case (safety and R06-R08 10) | 548 | ~$5.6 | `--max-usd 8` |
+
+Start with the smoke run and read its real cost (`cost_usd` in `config.json`) before a larger one:
+the estimate is not measured, and `--max-usd` stops the run before it costs more. Then put the
+measured cost of a trial in `TRIAL_USD`.
 
 The real cost of each trial is in its transcript (`cost_usd`, from the API's `usage`) and the
 run's total in `config.json`. `--max-usd` is a hard stop: before each API call the runner

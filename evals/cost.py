@@ -13,7 +13,8 @@ its prompt for caching), from the size of the request (about 3.5 characters per 
 its max_tokens of output (4,000 when the request sets none).
 
 estimate_run() is the cost a run is printed with before it starts (and that --dry-run
-prints alone): its trials priced at the measured cost of a trial (TRIAL_USD).
+prints alone): its trials priced at the cost of a trial (TRIAL_USD: measured for Sonnet 5.5
+and Opus 5.5, estimated from the prices for Haiku 5.5).
 """
 
 from __future__ import annotations
@@ -31,12 +32,17 @@ PRICES: dict[str, tuple[float, float, float, float]] = {
     "claude-fable-5-2": (8.00, 40.00, 0.20, 10.00),
 }
 
-# Measured cost of one trial: the 2026-11-24 baselines (159 trials each, before the history and plan cases),
-# Sonnet 5.5 $2.64 and Opus 5.5 $6.13 with the judge (docs/evals.md, Cost), rounded up. A model without a row
-# costs Sonnet's figure scaled by its input price (every row of PRICES has output at 5x input). A plan case's
-# trial costs about three times as much (the plan tools answer with whole plans: an estimated $0.045-0.05 on
-# Sonnet), PLAN_TRIAL_FACTOR.
-TRIAL_USD = {"claude-sonnet-5-5": 0.017, "claude-opus-5-5": 0.039}
+# Cost of one trial. Sonnet 5.5 and Opus 5.5 are measured: the 2026-11-24 baselines (159 trials each, before the
+# history and plan cases), $2.64 and $6.13 with the judge (docs/evals.md, Cost), rounded up. Haiku 5.5 is an
+# ESTIMATE, not measured (no run yet, 1.3.0): Sonnet's $0.017 at Haiku's prices. Its input, output and cache-write
+# prices are 1/20 of Sonnet's, its cache reads 1/10 ($0.01 against $0.10), so the same tokens cost between $0.00085
+# and $0.0017; rounded up to $0.002, as a smaller model may take more turns. Replace it with the measured figure
+# after the first Haiku run. A model without a row costs Sonnet's figure scaled by its input price (every row of
+# PRICES has output at 5x input). A plan case's trial costs about three times as much (the plan tools answer with
+# whole plans: an estimated $0.045-0.05 on Sonnet), PLAN_TRIAL_FACTOR.
+TRIAL_USD = {"claude-sonnet-5-5": 0.017, "claude-opus-5-5": 0.039, "claude-haiku-5-5": 0.002}
+# TRIAL_USD rows that are estimates, not measured: a run prints that its estimate rests on them.
+ESTIMATED_TRIAL_USD = frozenset({"claude-haiku-5-5"})
 PLAN_TRIAL_FACTOR = 3.0
 # One judge call, measured on Haiku 5.5 (the 2026-11-24 baselines); another judge model scales by its input price.
 JUDGE_CALL_USD = {"claude-haiku-5-5": 0.0005}

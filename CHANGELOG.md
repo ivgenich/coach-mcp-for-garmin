@@ -13,9 +13,16 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - `scripts/evals.sh label todo`: per judge rubric item, the "no" labels and labels its gate still needs, the
   likely failures the baselines and seeds hold, and the commands to label them; an item with too few failures is
   "cannot calibrate yet" ([Judge calibration](docs/evals.md#judge-calibration)).
+- Evals: Haiku 5.5 is a documented model under test (`--model claude-haiku-5-5`, judged by Sonnet 5.5), with an
+  estimated trial cost of $0.002 in `evals/cost.py` that the run says is not measured; docs/evals.md gives the
+  cheapest live check, the smoke set at about $0.08.
 
 ### Changed
 
+- Coach Project: the note for my coach follows a fixed outline filled only from tool results (dates, sessions done
+  of due and a server plan's counts, volume, nights under 6 h, HRV, load and flags, logged effort and pain, approved
+  review changes, the athlete's own words, "Drafted with Claude"); no number a tool did not return, no medical
+  claim, no advice beyond the tools'. Paste the new `instructions.md` into your Project.
 - `scripts/deploy.sh --worker` and `--scheduler` take the service names from `DEPLOY_WORKER_SERVICE` and
   `DEPLOY_SCHEDULER_SERVICE` (default `worker` and `scheduler`), as `DEPLOY_SERVICE` names the app, and
   the script refuses a service name with a control character or a leading `-` before it calls Railway.
