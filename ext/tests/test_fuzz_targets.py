@@ -74,6 +74,8 @@ KNOWN = {
         # (read as a lone low surrogate); the dump writes both as escapes and the reload joins them into one.
         b'{"activityId":123,"' + b"\xff" * 14 + b"\\ud800" + b"\xff" * 17 + b'act\x81vtyName":"Easy ![x](y.pnn)"}',
         b'[{"ae\xff\xff\\ud800\xff\xffion": "wwTempo\\\\n028r\xff\xffun", "notes": "x\\u0000yts",\n  "owner\xff": null}]',
+        # The same pair in an answer with nothing to clean: given back as it was, its keys are not dumped.
+        b'{"vid":123,"a' + b"\x84" * 6 + b"\\ud800" + b"\x84" * 28 + b'\xf5\x84Id":122,"actpn":"00"}',
     ),
     "log_redact": (
         # The short secret planted at 0, split by a zero-width space, in a text cut at the bound (limit 0).

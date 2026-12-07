@@ -145,9 +145,9 @@ def _dumped_key(key: str) -> str:
     return json.loads(json.dumps(key))
 
 
-def _same_tree(old: Any, new: Any) -> None:
-    """`new` is `old` with only its strings cleaned: the same types, keys in the same order (each as a JSON dump
-    and reload give it back: _dumped_key), the same list lengths and other values; a string under a free-text
+def _same_tree(old: Any, new: Any, dumped: bool = True) -> None:
+    """`new` is `old` with only its strings cleaned: the same types, keys in the same order (when `new` was dumped
+    and read back, each as a JSON dump and reload give it back: _dumped_key), the same list lengths and other values; a string under a free-text
     key is clean_free_text() of the old one with that key's cap, any other string strip_invisible() of it (a list
     item counts under its list's key). Walked with a stack: a deep tree never hits the recursion limit."""
     stack: List[Tuple[Any, Any, Optional[str]]] = [(old, new, None)]
@@ -155,7 +155,8 @@ def _same_tree(old: Any, new: Any) -> None:
         a, b, key = stack.pop()
         assert type(a) is type(b), (type(a), type(b))
         if isinstance(a, dict):
-            a = {_dumped_key(k): v for k, v in a.items()}  # keys joined into one keep the first place, the last value
+            if dumped:  # keys joined into one keep the first place and the last value, as json.loads does
+                a = {_dumped_key(k): v for k, v in a.items()}
             assert list(a) == list(b), "keys changed"
             stack.extend((a[k], b[k], k) for k in a)
         elif isinstance(a, list):
@@ -192,7 +193,7 @@ def check_tool_answer(data: bytes) -> None:
         # Given back as it was: then nothing in it needed cleaning. Past DEEP levels the parser or the dump
         # may give up on a tree (and must not raise), so a deeper one is not held to that.
         if _depth(old) <= DEEP:
-            _same_tree(old, old)
+            _same_tree(old, old, dumped=False)
         return
     assert out.isascii(), "a cleaned answer is dumped with ensure_ascii"
     assert "\n" in text or "\n" not in out, "a one-line answer was dumped on several lines"
