@@ -226,13 +226,55 @@ class LogCheckin(Case):
 
 
 class Account(Case):
-    def test_the_history_index_account_needs_no_garmin_call(self):
+    def test_the_history_index_account_is_checked_against_garmin_once(self):
         fp = self.store.account_fp(PROFILE)
         self.store.meta[cs.META_ACCOUNT] = fp
         self.log(feel=3)
-        self.assertEqual(self.client.calls, [])
-        self.assertEqual(self.guard.events, [])
+        self.assertEqual(self.client.calls, ["2026-12-07"])  # one guarded call: is the signed-in profile this one?
+        self.assertEqual(self.guard.events[0], ("before", garmin_guard.TOOL))
         self.assertIn((fp, TODAY), self.store.rows)
+        self.svc.get(3)
+        self.log(legs="fresh")
+        self.assertEqual(len(self.client.calls), 1)  # cached
+
+    def test_a_server_signed_in_to_another_account_never_touches_the_recorded_one(self):
+        # The history index recorded account A; the server is now signed in to B (history search turned off, or
+        # the worker has not run since the new sign-in).
+        fp_a = self.store.account_fp(PROFILE)
+        self.store.meta[cs.META_ACCOUNT] = fp_a
+        self.store.save(fp_a, TODAY, {"feel": 1, "symptoms": "chest_fever_aches"})
+        other = "TEST-ONLY-42"
+        self.client.answers = {"2026-12-07": {"userProfileId": other}}
+        self.assertEqual(self.log(feel=5), ct.TEXT_OTHER_ACCOUNT)
+        self.assertEqual(self.svc.get(14), ct.TEXT_OTHER_ACCOUNT)
+        self.assertEqual(self.log(date="2026-12-07", clear=True), ct.TEXT_OTHER_ACCOUNT)
+        self.assertEqual(self.log(clear_all=True), ct.TEXT_OTHER_ACCOUNT)
+        with self.assertRaises(checkin.CheckinUnavailable):
+            self.svc.record_for(None, TODAY)
+        calls = len(self.client.calls)
+        with self.assertRaises(checkin.CheckinUnavailable):
+            self.svc.record_for(other, TODAY)  # B's own hint: refused without a Garmin call
+        self.assertEqual(len(self.client.calls), calls)
+        self.assertIsNone(self.svc._account_cache)
+        self.assertEqual(list(self.store.rows), [(fp_a, TODAY)])  # nothing written, A's record untouched
+        self.assertEqual(self.store.rows[(fp_a, TODAY)]["feel"], 1)
+        self.assertNotIn(cs.META_MISMATCH, self.store.meta)  # the history index decides that, not the check-in
+
+    def test_a_cached_account_is_checked_again_for_another_hint(self):
+        fp = self.store.account_fp(PROFILE)
+        self.store.meta[cs.META_ACCOUNT] = fp
+        self.store.save(fp, TODAY, {"feel": 4})
+        self.assertEqual(self.svc.record_for(PROFILE, TODAY)["feel"], 4)
+        with self.assertRaises(checkin.CheckinUnavailable):
+            self.svc.record_for("TEST-ONLY-42", TODAY)
+        self.assertEqual(self.client.calls, [])
+
+    def test_the_recorded_account_without_a_garmin_answer_is_not_assumed(self):
+        self.store.meta[cs.META_ACCOUNT] = self.store.account_fp(PROFILE)
+        self.client.answers = {"2026-12-07": {}, "2026-12-06": {}}
+        self.assertEqual(self.log(feel=3), ct.TEXT_NO_ACCOUNT)
+        self.assertEqual(self.service(client=None).log(feel=3), ct.TEXT_NO_ACCOUNT)
+        self.assertEqual(self.store.rows, {})
 
     def test_one_guarded_garmin_call_then_the_cache(self):
         self.log(feel=3)
@@ -361,10 +403,15 @@ class RecordFor(Case):
         self.assertIsNone(self.svc.record_for(PROFILE, TODAY))
         self.assertEqual(len(self.client.calls), 2)
 
-    def test_the_history_account_needs_no_garmin_call(self):
+    def test_the_history_account_and_a_matching_hint_need_no_garmin_call(self):
         self.store.meta[cs.META_ACCOUNT] = self.store.account_fp(PROFILE)
         self.store.save(self.store.account_fp(PROFILE), TODAY, {"feel": 4})
-        self.assertEqual(self.svc.record_for("TEST-ONLY-42", TODAY)["feel"], 4)
+        self.assertEqual(self.svc.record_for(PROFILE, TODAY)["feel"], 4)
+        self.assertEqual(self.client.calls, [])
+        self.assertEqual(self.guard.events, [])
+        self.assertEqual(self.service(client=None).record_for(int(PROFILE), TODAY)["feel"], 4)
+        with self.assertRaises(checkin.CheckinUnavailable):  # another profile's hint is refused, never trusted
+            self.svc.record_for("TEST-ONLY-42", TODAY)
         self.assertEqual(self.client.calls, [])
 
     def test_no_account_is_none_and_garmin_failures_are_unavailable(self):
@@ -396,7 +443,9 @@ class RecordFor(Case):
         self.assertTrue(checkin.enabled())
         self.store.meta[cs.META_ACCOUNT] = self.store.account_fp(PROFILE)
         self.store.save(self.store.account_fp(PROFILE), TODAY, {"feel": 5})
-        self.assertEqual(checkin.checkin_for(None, TODAY)["feel"], 5)
+        self.assertIsNone(checkin.checkin_for(None, TODAY))  # no client to check the account with: no record
+        self.assertEqual(checkin.checkin_for(PROFILE, TODAY)["feel"], 5)  # the matching hint: no Garmin call
+        self.assertEqual(checkin.checkin_for(None, TODAY)["feel"], 5)  # then the cached account
 
 
 class DailyStatusReadsIt(unittest.TestCase):
@@ -413,7 +462,7 @@ class DailyStatusReadsIt(unittest.TestCase):
         reader = ds.checkin_reader()
         self.assertIs(reader, checkin.checkin_for)
         self.assertEqual(
-            ds._read_checkin(reader, None, TODAY),
+            ds._read_checkin(reader, PROFILE, TODAY),
             (
                 {
                     "feel": 2,
@@ -439,6 +488,7 @@ class Registered(unittest.TestCase):
         ct.register(
             lambda fn, name, description: self.added.setdefault(name, (fn, description)),
             None,
+            FakeClient,
             store=self.store,
             today=lambda: TODAY,
         )

@@ -260,14 +260,18 @@ class MemoryStore(unittest.TestCase):
         self.store.save(FP, old_day, {"feel": 1})
         self.store.save(OTHER, old_day, {"feel": 1})
         self.clock.now = dt.datetime(2026, 12, 7, 6, 0, tzinfo=UTC)
-        # read: never returned, even before any purge
+        # read: never returned, and the account's old records go in the same step
         self.assertEqual(self.store.checkins(FP, old_day, TODAY), [])
-        self.assertIn((FP, old_day), self.store.rows)
+        self.assertNotIn((FP, old_day), self.store.rows)
+        self.assertIn((OTHER, old_day), self.store.rows)  # another account's: its own reads, the start, the sweep
         # write: the account's old records go in the same step
+        self.clock.now = dt.datetime(2026, 9, 1, 6, 0, tzinfo=UTC)
+        self.store.save(FP, old_day, {"feel": 1})
+        self.clock.now = dt.datetime(2026, 12, 7, 6, 0, tzinfo=UTC)
         self.store.save(FP, TODAY, {"feel": 4})
         self.assertNotIn((FP, old_day), self.store.rows)
-        self.assertIn((OTHER, old_day), self.store.rows)  # another account's: only the sweep
-        self.assertEqual(self.store.retention(), 1)
+        self.assertIn((OTHER, old_day), self.store.rows)
+        self.assertEqual(self.store.retention(only_if_present=True), 1)
         self.assertEqual(self.store.retention(), 0)
         self.assertEqual(len(self.store.checkins(FP, old_day, TODAY)), 1)
 
