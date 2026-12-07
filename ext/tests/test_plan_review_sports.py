@@ -276,6 +276,17 @@ class SportReview(unittest.TestCase):
         self.assertTrue(pr.a8_today(self.body, NEXT + dt.timedelta(days=2)))
         self.assertFalse(pr.a8_today(self.body, long_day))  # no long run in a ride or swim plan
 
+    def test_a8_leaves_a_session_done_today(self):
+        # 1.3.0 review: a quality ride or swim already done or partly done today is not eased
+        self.today = NEXT + dt.timedelta(days=2)
+        cap = pr.Health(today_caps=("no_hard",))
+        c = self.change("A8", health=cap)
+        self.assertEqual(c["change_id"], pr.change_id(PID, W, "A8", "easy_today", self.SPORT, self.today))
+        key = c["from"]["key"]
+        for status in ("done", "partial"):
+            self.links[key] = status
+            self.assertEqual(self.kinds(health=cap), [])
+
     def test_change_ids_name_the_sport(self):
         self.links[self.key(1, 3)] = "missed"
         a = self.change("A1")

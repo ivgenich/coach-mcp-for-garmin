@@ -2725,6 +2725,10 @@ A8 in detail (v2):
   `{"metric": "daily_cap", "value": "rest" or "no_hard", "threshold": "no_hard"}`, and the reason names the cap.
   On a red day with a cap the evidence is the red level, with the cap in `evidence.also`.
 - Both swaps have the kind `easy_today`. The long run's `to` names `max_km`, the easy run's longest length.
+- A8 eases only a session still to do: one already linked done or partly done today stays as it is (and so do
+  the later long runs a shorter long run would hold lower).
+- An A8 `change_id` hashes the session's day too, so two A8 swaps of one reviewed week (a quality run on
+  Tuesday, the long run on Saturday) have their own ids: approving the first never hides the second.
 - Rides and swims: a cap eases today's quality ride or swim as a red level does. A long ride or swim is not
   swapped.
 - Nothing changes until the user approves: the change is only proposed, and `plan_preview(accept_changes)`
