@@ -8,6 +8,11 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+- Coach Project: the note for my coach follows a fixed outline filled only from tool results (dates, sessions done
+  of due and a server plan's counts, volume, nights under 6 h, HRV, load and flags, logged effort and pain, approved
+  review changes, the athlete's own words, "Drafted with Claude"); no number a tool did not return, no medical
+  claim, no advice beyond the tools'. Paste the new `instructions.md` into your Project.
+
 ## [1.2.8] - 2026-12-07
 
 A docs release: the README's first screen. The server is the same as 1.2.7's; there is nothing to do but
