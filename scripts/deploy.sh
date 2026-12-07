@@ -18,7 +18,8 @@
 #   ./scripts/deploy.sh --set-garmin-key          key mode: also replace GARMIN_PERSONAL_API_KEY (asks
 #                                                 for it; e.g. before Garmin's key expires)
 #   ./scripts/deploy.sh --worker                  deploy the history worker service instead of the app,
-#   ./scripts/deploy.sh --scheduler               or the history scheduler (docs/history-worker.md)
+#   ./scripts/deploy.sh --scheduler               or the history scheduler (docs/history-worker.md);
+#                                                 their names: DEPLOY_WORKER_SERVICE, DEPLOY_SCHEDULER_SERVICE
 #
 # Any of these also takes:
 #   --not-a-release               deploy a commit that is not a release (by default it stops unless
@@ -39,6 +40,8 @@
 # when it is missing), REPORT_TZ (the same), DEPLOY_SERVICE (the Railway
 # service name, and the project name on a first deploy; default
 # coach-mcp-for-garmin; the folder's linked service must have this name),
+# DEPLOY_WORKER_SERVICE and DEPLOY_SCHEDULER_SERVICE (the Railway service names
+# that --worker and --scheduler deploy; default worker and scheduler),
 # DEPLOY_WORKSPACE (optional: the exact Railway workspace ID or name for a
 # first deploy; the CLI needs it when it runs outside a terminal and you have
 # more than one workspace), DEPLOY_RACE_DATES and DEPLOY_RECORD (above).
@@ -67,6 +70,8 @@
 set -euo pipefail
 
 SERVICE="${DEPLOY_SERVICE:-coach-mcp-for-garmin}"
+WORKER_SERVICE="${DEPLOY_WORKER_SERVICE:-worker}"
+SCHEDULER_SERVICE="${DEPLOY_SCHEDULER_SERVICE:-scheduler}"
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
@@ -79,7 +84,7 @@ FREEZE_REASON=""
 TARGET=app   # the service this run deploys: app, worker (--worker) or scheduler (--scheduler)
 usage() {
   echo "usage: [GARMIN_AUTH=full|key] [REPORT_TZ=Area/City] $0 [--rotate-secret] [--rotate-token] [--set-garmin-key]" >&2
-  echo "       $0 --worker | --scheduler" >&2
+  echo "       [DEPLOY_WORKER_SERVICE=name] $0 --worker | [DEPLOY_SCHEDULER_SERVICE=name] $0 --scheduler" >&2
   echo "       each also takes [--not-a-release] [--freeze-override \"reason\"]" >&2
   exit 2
 }
@@ -124,6 +129,31 @@ fi
 
 say()  { printf '\n\033[1;36m==> %s\033[0m\n' "$*"; }
 warn() { printf '\033[1;33m!!  %s\033[0m\n' "$*"; }
+
+# The service names go on the CLI's command line and into the deploy record,
+# one tab-separated line a deploy: each must be 1 to 100 characters with no
+# control character (a tab, a newline), not start with - (the CLI would take
+# it for an option) and not start or end with a space. A refused name is not
+# shown. The history services must not have the app's name: their upload
+# would replace the server.
+valid_service_name() {
+  [[ -n $1 && ${#1} -le 100 && $1 != -* && $1 != [[:space:]]* && $1 != *[[:space:]] && $1 != *[[:cntrl:]]* ]]
+}
+for name in DEPLOY_SERVICE DEPLOY_WORKER_SERVICE DEPLOY_SCHEDULER_SERVICE; do
+  if [[ -n ${!name:-} ]] && ! valid_service_name "${!name}"; then
+    warn "$name is not a usable Railway service name: 1 to 100 characters, no tab or other control character,"
+    warn "not starting with - and not starting or ending with a space. Nothing was changed."
+    exit 1
+  fi
+done
+if [[ $TARGET == worker && $WORKER_SERVICE == "$SERVICE" ]]; then
+  warn "DEPLOY_WORKER_SERVICE names the app's service ($SERVICE): --worker would replace the server. Nothing was changed."
+  exit 1
+fi
+if [[ $TARGET == scheduler && $SCHEDULER_SERVICE == "$SERVICE" ]]; then
+  warn "DEPLOY_SCHEDULER_SERVICE names the app's service ($SERVICE): --scheduler would replace the server. Nothing was changed."
+  exit 1
+fi
 
 # GARMIN_AUTH has no default: full (the Garmin email/password login, every
 # tool, unofficial interface) or key (Garmin's official Personal API key:
@@ -567,32 +597,39 @@ stage_commit() {
 }
 
 # --worker and --scheduler: the history services (docs/history-worker.md),
-# deployed from the same commit and with the same checks as the app. Nothing
+# named WORKER_SERVICE and SCHEDULER_SERVICE (DEPLOY_WORKER_SERVICE,
+# DEPLOY_SCHEDULER_SERVICE), deployed from the same commit and with the same
+# checks as the app; the freeze and the record use the service's name. Nothing
 # of the app's setup runs: their variables, cron schedule and settings are
 # set in the dashboard. The worker's upload waits until Railway reports it
 # live (--ci); the scheduler is a cron service that exits after each run, so
 # its upload returns once the build is queued (--detach).
 deploy_history_service() {
-  local up=(up --ci)
-  [[ $TARGET == worker ]] || up=(up --detach)
+  local up=(up --ci) name="$WORKER_SERVICE" var=DEPLOY_WORKER_SERVICE
+  if [[ $TARGET == scheduler ]]; then
+    up=(up --detach)
+    name="$SCHEDULER_SERVICE"
+    var=DEPLOY_SCHEDULER_SERVICE
+  fi
   if [[ -z $LINK_DIR ]]; then
     warn "This folder is not linked to a Railway project: deploy the app from it first (./scripts/deploy.sh),"
     warn "or link it to the app's project (railway link). Nothing was changed."
     exit 1
   fi
-  read_project "$TARGET" || cannot_read_project
+  read_project "$name" || cannot_read_project
   echo "Linked project: $PROJECT_NAME"
   if [[ -z $SERVICE_ID ]]; then
-    warn "The project has no service named $TARGET. Create it in the dashboard first (docs/history-worker.md). Nothing was changed."
+    warn "The project has no service named $name. Create it in the dashboard first (docs/history-worker.md),"
+    warn "or, if your $TARGET service has another name, re-run with $var='<its name>' in front. Nothing was changed."
     exit 1
   fi
-  echo "Service: $TARGET"
+  echo "Service: $name"
   say "Pre-race freeze"
-  freeze_guard "$LINK_PROJECT" "$TARGET"
-  say "Building and deploying $TARGET (a few minutes)"
+  freeze_guard "$LINK_PROJECT" "$name"
+  say "Building and deploying $name (a few minutes)"
   trap remove_stage EXIT
   stage_commit
-  railway "${up[@]}" --service "$TARGET" --path-as-root "$STAGE"
+  railway "${up[@]}" --service "$name" --path-as-root "$STAGE"
   remove_stage
   trap - EXIT
   if [[ $TARGET == worker ]]; then
@@ -600,7 +637,7 @@ deploy_history_service() {
   else
     echo "Uploaded: the scheduler builds now (${RELEASE_TAG:-not a release}, commit ${DEPLOY_COMMIT:0:12}); watch the build in the dashboard."
   fi
-  if ! record deployed "$LINK_PROJECT" "$TARGET" ""; then
+  if ! record deployed "$LINK_PROJECT" "$name" ""; then
     warn "Could not write the deploy record $RECORD_FILE (DEPLOY_RECORD): the next freeze check will not know this deploy."
   fi
   exit 0

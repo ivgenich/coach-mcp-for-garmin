@@ -155,7 +155,11 @@ The history worker and scheduler ([History worker](history-worker.md)) are deplo
 with the same checks: `./scripts/deploy.sh --worker` and `./scripts/deploy.sh --scheduler`.
 
 The project and service are named `coach-mcp-for-garmin`; for another service name, put
-`DEPLOY_SERVICE=<name>` in front of every run, not only the first.
+`DEPLOY_SERVICE=<name>` in front of every run, not only the first. In the same way the history
+services are named `worker` and `scheduler` unless you put `DEPLOY_WORKER_SERVICE=<name>` in front
+of `--worker` and `DEPLOY_SCHEDULER_SERVICE=<name>` in front of `--scheduler`. The script stops,
+with nothing changed, on a name with a tab or another control character, one that starts with `-`
+or starts or ends with a space, or one longer than 100 characters.
 
 Before it changes anything, the script prints the Railway project and service this folder is
 linked to, and it stops (nothing changed) when:
