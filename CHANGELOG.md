@@ -10,6 +10,12 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ### Changed
 
+- The image release has no reusable workflow: `build-image.yml` is gone, its build and tests are the
+  composite action `.github/actions/build-test-image`, and the login and the push are steps of the release
+  workflow's `build-push` job, with that job's own `packages: write`. Every workflow now declares a read-only
+  top-level token (OpenSSF Scorecard's Token-Permissions); the dry run's token still cannot write a package
+  ([docs/maintenance.md](docs/maintenance.md#releasing-the-images)).
+
 - docs/maintenance.md, "Releasing the images": a change to how the images are published (a
   `permissions:` or `secrets:` block, the registry login, a push step) is tested only by a release run, so
   it ships alone in a patch release, with the GitHub documentation it relies on named.

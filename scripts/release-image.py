@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The registry questions of .github/workflows/release-image.yml and build-image.yml, in one tested place.
+"""The registry questions of .github/workflows/release-image.yml, in one tested place.
 Standard library only; it calls `docker` (buildx imagetools, inspect) and never writes to a registry.
 
   guard        --name IMAGE --version X.Y.Z --digests DIR [--output FILE]

@@ -1,5 +1,5 @@
-"""Tests for the published image: .github/workflows/release-image.yml and build-image.yml (what may publish, when,
-and with which rights), the compose files that run the image by default, the two files that build from source
+"""Tests for the published image: .github/workflows/release-image.yml and the composite action it builds and
+tests with, .github/actions/build-test-image (what may publish, when, and with which rights), the compose files that run the image by default, the two files that build from source
 instead, and scripts/setup.sh's SETUP_SOURCE.
 
 Standard library only; no Docker, no network, no registry. The workflows are read as text, the way
@@ -25,13 +25,13 @@ import test_setup_script as setup
 
 WORKFLOWS = os.path.join(ROOT, ".github", "workflows")
 RELEASE = os.path.join(WORKFLOWS, "release-image.yml")
-BUILD = os.path.join(WORKFLOWS, "build-image.yml")
+ACTION = os.path.join(ROOT, ".github", "actions", "build-test-image", "action.yml")
 SCORECARD = os.path.join(WORKFLOWS, "scorecard.yml")
 IMAGE = "ghcr.io/ivgenich/coach-mcp-for-garmin"
 ON_TAG = "if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')"
 ON_DISPATCH = "if: github.event_name == 'workflow_dispatch'"
 PINNED = re.compile(r"^[\w.-]+/[\w.-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$")
-LOCAL = "./.github/workflows/build-image.yml"
+LOCAL = "./.github/actions/build-test-image"
 
 
 def read(path):
@@ -64,6 +64,21 @@ def steps(lines):
     return ["      - " + part for part in re.split(r"(?m)^      - ", body[1])[1:]]
 
 
+def action_steps():
+    """The composite action's steps, each as its text, indented as a job's step is (keys at 8 spaces)."""
+    body = read(ACTION).split("\n  steps:\n", 1)[1]
+    parts = re.split(r"(?m)^    - ", body)[1:]
+    return [
+        "      - " + "\n".join(("  " + line) if line.strip() else line for line in part.split("\n")).lstrip()
+        for part in parts
+    ]
+
+
+def build_push_steps():
+    """The release's build job: checkout, the composite action, then the login and the push."""
+    return steps(jobs(RELEASE)["build-push"])
+
+
 def uses(path):
     """Every `uses:` of a workflow, with the comment after it."""
     return re.findall(r"(?m)^\s+(?:- )?uses: (.+)$", "\n".join(text.code_lines(read(path))))
@@ -74,19 +89,30 @@ class Triggers(unittest.TestCase):
         on = text.blocks(read(RELEASE), 0)["on"]
         self.assertEqual(on, ["  push:", '    tags: ["v*.*.*"]', "  workflow_dispatch:"])
 
-    def test_build_image_is_only_called(self):
-        on = text.blocks(read(BUILD), 0)["on"]
-        self.assertEqual(on[0], "  workflow_call:")
-        self.assertEqual([line for line in on if re.match(r"^  \S", line)], ["  workflow_call:"])
-        callers = [
-            name
-            for name in sorted(os.listdir(WORKFLOWS))
-            if "build-image.yml" in "\n".join(text.code_lines(read(os.path.join(WORKFLOWS, name))))
-        ]
-        self.assertEqual(callers, ["release-image.yml"])
+    def test_no_reusable_workflow_and_the_build_action_has_one_user(self):
+        """No workflow is called by another: a called workflow's token can only be cut from its caller's, so one
+        file shared by the read-only dry run and the writing release could not declare a read-only top-level token
+        (OpenSSF Scorecard's Token-Permissions) and still push (1.2.5 lost its images that way). The shared steps
+        are a composite action instead, run inside each job with that job's token."""
+        users = []
+        for name in sorted(os.listdir(WORKFLOWS)):
+            code = "\n".join(text.code_lines(read(os.path.join(WORKFLOWS, name))))
+            with self.subTest(file=name):
+                self.assertNotIn("workflow_call", code)
+                self.assertNotRegex(code, r"(?m)^    uses: ")  # no job is a call
+                self.assertRegex(read(os.path.join(WORKFLOWS, name)), r"(?m)^permissions:")
+            if LOCAL in code:
+                users.append(name)
+        self.assertEqual(users, ["release-image.yml"])
+        release = jobs(RELEASE)
+        self.assertEqual(
+            [name for name, lines in release.items() if any(line.strip() == "uses: " + LOCAL for line in lines)],
+            ["build-test", "build-push"],
+        )
+        self.assertEqual(sorted(os.listdir(os.path.dirname(os.path.dirname(ACTION)))), ["build-test-image"])
 
     def test_no_trigger_that_runs_other_peoples_code_with_rights(self):
-        for path in (RELEASE, BUILD):
+        for path in (RELEASE, ACTION):
             code = "\n".join(text.code_lines(read(path)))
             for banned in (
                 "pull_request",
@@ -116,7 +142,7 @@ class Triggers(unittest.TestCase):
 
 class Pins(unittest.TestCase):
     def test_every_action_is_pinned_by_sha_with_its_version(self):
-        for path in (RELEASE, BUILD):
+        for path in (RELEASE, ACTION):
             found = uses(path)
             self.assertTrue(found)
             for use in found:
@@ -126,34 +152,47 @@ class Pins(unittest.TestCase):
 
     def test_one_sha_per_action_across_the_workflows(self):
         seen = {}
-        for name in sorted(os.listdir(WORKFLOWS)):
-            for use in uses(os.path.join(WORKFLOWS, name)):
+        for path in [os.path.join(WORKFLOWS, name) for name in sorted(os.listdir(WORKFLOWS))] + [ACTION]:
+            for use in uses(path):
                 if use != LOCAL:
                     seen.setdefault(use.split("@")[0], set()).add(use)
         for action, pins in sorted(seen.items()):
             with self.subTest(action=action):
                 self.assertEqual(len(pins), 1, pins)
 
+    def test_dependabot_reads_the_build_action_too(self):
+        dependabot = read(os.path.join(ROOT, ".github", "dependabot.yml"))
+        (entry,) = [
+            e for e in re.split(r"(?m)^  - package-ecosystem: ", dependabot)[1:] if e.startswith("github-actions\n")
+        ]
+        self.assertIn('    directories: ["/", "/.github/actions/build-test-image"]\n', entry)
+
     def test_the_builder_and_the_sbom_scanner_are_pinned_by_version_and_digest(self):
-        build = read(BUILD)
+        release, action = read(RELEASE), read(ACTION)
         pin = r"v?\d+\.\d+\.\d+@sha256:[0-9a-f]{64}"
-        self.assertRegex(build, r"(?m)^  BUILDKIT_IMAGE: moby/buildkit:" + pin + "$")
-        self.assertRegex(build, r"(?m)^  SBOM_SCANNER: docker/buildkit-syft-scanner:" + pin + "$")
-        code = "\n".join(text.code_lines(build))
+        self.assertRegex(release, r"(?m)^  BUILDKIT_IMAGE: moby/buildkit:" + pin + "$")
+        self.assertRegex(release, r"(?m)^  SBOM_SCANNER: docker/buildkit-syft-scanner:" + pin + "$")
         # The one builder of the job (the tested and the pushed builds share it) runs the pinned BuildKit.
-        self.assertEqual(code.count("docker/setup-buildx-action@"), 1)
+        for name in ("build-test", "build-push"):
+            with self.subTest(job=name):
+                self.assertNotIn("docker/setup-buildx-action@", "\n".join(jobs(RELEASE)[name]))
+        self.assertEqual(action.count("docker/setup-buildx-action@"), 1)
         self.assertIn(
             "docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1\n"
-            "        with:\n          driver-opts: image=${{ env.BUILDKIT_IMAGE }}\n",
-            build,
+            "      with:\n        driver-opts: image=${{ inputs.buildkit-image }}\n",
+            action,
         )
+        for name in ("build-test", "build-push"):
+            with self.subTest(job=name):
+                self.assertIn("          buildkit-image: ${{ env.BUILDKIT_IMAGE }}", jobs(RELEASE)[name])
         # Every SBOM comes from the pinned scanner; none from BuildKit's default (a moving tag).
+        self.assertEqual(re.findall(r"(?m)^\s+sbom: (.+)$", "\n".join(text.code_lines(action))), ["false", "false"])
         self.assertEqual(
-            re.findall(r"(?m)^\s+sbom: (.+)$", code),
-            ["false", "false", "generator=${{ env.SBOM_SCANNER }}", "generator=${{ env.SBOM_SCANNER }}"],
+            re.findall(r"(?m)^\s+sbom: (.+)$", "\n".join(text.code_lines(release))),
+            ["generator=${{ env.SBOM_SCANNER }}", "generator=${{ env.SBOM_SCANNER }}"],
         )
-        # No other image reference of the two workflows is left to a moving tag.
-        for path in (RELEASE, BUILD):
+        # No other image reference of the workflow and the action is left to a moving tag.
+        for path in (RELEASE, ACTION):
             for ref in re.findall(r"\b(?:moby|docker)/buildkit[\w./-]*:\S+", "\n".join(text.code_lines(read(path)))):
                 with self.subTest(ref=ref):
                     self.assertRegex(ref, "@sha256:[0-9a-f]{64}$")
@@ -161,7 +200,7 @@ class Pins(unittest.TestCase):
 
     def test_the_python_is_ci_ymls(self):
         want = re.findall(r'(?m)^  FULL_PYTHON: "(\d+\.\d+\.\d+)"', read(text.WORKFLOW))
-        self.assertEqual(re.findall(r'(?m)^  FULL_PYTHON: "(\d+\.\d+\.\d+)"', read(BUILD)), want)
+        self.assertEqual(re.findall(r'(?m)^  FULL_PYTHON: "(\d+\.\d+\.\d+)"', read(RELEASE)), want)
         self.assertEqual(len(want), 1)
 
 
@@ -192,20 +231,17 @@ class Permissions(unittest.TestCase):
         for banned in ("contents: write", "write-all", "actions: write", "pull-requests:", "artifact-metadata"):
             self.assertNotIn(banned, code)
 
-    def test_build_image_takes_the_callers_token_and_asks_for_no_more(self):
-        """build-image.yml declares no permissions and gets no secret: it runs with its caller's token, which can
-        write packages only in build-push. 1.2.5 gave it "permissions: contents: read" (for Scorecard's
-        Token-Permissions) and had build-push pass its GITHUB_TOKEN as a secret, but the token a called workflow
-        gets is cut to that workflow's permissions, so the passed token was read-only too and GHCR refused the
-        push. The dry run cannot catch that: it never pushes."""
-        code = "\n".join(text.code_lines(read(BUILD)))
-        self.assertNotIn("permissions:", code)
-        self.assertNotRegex(code, r"\bsecrets[.:]")
-        self.assertEqual(re.findall(r"password: (.+)", code), ["${{ github.token }}"])
+    def test_the_build_action_has_no_token_of_its_own(self):
+        """The composite action runs with the token of the job that runs it: read-only in build-test, packages: write
+        in build-push. It asks for nothing, is passed no secret and never logs in or pushes."""
+        code = "\n".join(text.code_lines(read(ACTION)))
+        for banned in ("permissions:", "secrets.", "secrets:", "token", "password", "docker/login-action", "registry"):
+            with self.subTest(banned=banned):
+                self.assertNotIn(banned, code)
         for name in ("build-test", "build-push"):
             with self.subTest(job=name):
-                self.assertIn("    uses: " + LOCAL, self.jobs[name])
-                self.assertNotIn("secrets:", "\n".join(self.jobs[name]))  # nothing inherited or passed
+                self.assertNotIn("secrets:", "\n".join(self.jobs[name]))
+        self.assertEqual(permissions(self.jobs["build-test"]), {"contents": "read"})
         self.assertEqual(permissions(self.jobs["build-push"]).get("packages"), "write")
 
     def test_release_image_is_the_only_workflow_that_can_publish(self):
@@ -215,34 +251,37 @@ class Permissions(unittest.TestCase):
                 self.assertEqual("packages: write" in code, name == "release-image.yml")
                 # OIDC tokens: the image attestation, and Scorecard signing the results it publishes.
                 self.assertEqual("id-token: write" in code, name in ("release-image.yml", "scorecard.yml"))
-                self.assertEqual("docker/login-action" in code, name in ("release-image.yml", "build-image.yml"))
+                self.assertEqual("docker/login-action" in code, name == "release-image.yml")
 
     def test_no_secret_but_the_jobs_own_token(self):
-        for path in (RELEASE, BUILD):
+        for path in (RELEASE, ACTION):
             code = "\n".join(text.code_lines(read(path)))
             with self.subTest(file=os.path.basename(path)):
                 for banned in ("secrets.", "secret-files", "secret-envs", "--secret", "ssh:"):
                     self.assertNotIn(banned, code)
-                self.assertEqual(set(re.findall(r"password: (.+)", code)), {"${{ github.token }}"})
+        self.assertEqual(set(re.findall(r"password: (.+)", read(RELEASE))), {"${{ github.token }}"})
 
     def test_every_checkout_drops_its_credentials_and_every_job_has_a_time_limit(self):
-        for path in (RELEASE, BUILD):
-            for name, lines in jobs(path).items():
-                body = "\n".join(lines)
-                with self.subTest(file=os.path.basename(path), job=name):
-                    self.assertEqual(body.count("actions/checkout@"), body.count("persist-credentials: false"))
-                    self.assertEqual("timeout-minutes:" in body, "runs-on:" in body)
+        for name, lines in jobs(RELEASE).items():
+            body = "\n".join(lines)
+            with self.subTest(job=name):
+                self.assertEqual(body.count("actions/checkout@"), body.count("persist-credentials: false"))
+                self.assertEqual("timeout-minutes:" in body, "runs-on:" in body)
+        self.assertNotIn("actions/checkout@", read(ACTION))  # the job checks out; the action runs from it
+        for name in ("build-test", "build-push"):
+            with self.subTest(job=name):
+                self.assertIn("timeout-minutes:", "\n".join(self.jobs[name]))
         self.assertIn("actions/checkout@", "\n".join(self.jobs["check"]))
 
     def test_no_expression_is_pasted_into_a_script(self):
         # A tag or branch name reaches a script as an environment variable only, never as text of the script.
-        for path in (RELEASE, BUILD):
-            for name, lines in jobs(path).items():
-                for step in steps(lines):
-                    run = step.split("        run:", 1)
-                    if len(run) == 2:
-                        with self.subTest(file=os.path.basename(path), job=name, step=step.splitlines()[0]):
-                            self.assertNotIn("${{", run[1])
+        found = [step for lines in jobs(RELEASE).values() for step in steps(lines)] + action_steps()
+        self.assertGreater(len(found), 20)
+        for step in found:
+            run = step.split("        run:", 1)
+            if len(run) == 2:
+                with self.subTest(step=step.splitlines()[0]):
+                    self.assertNotIn("${{", run[1])
 
 
 class DryRun(unittest.TestCase):
@@ -261,63 +300,82 @@ class DryRun(unittest.TestCase):
                 else:
                     self.assertIn("    " + ON_TAG, lines)
 
-    def test_the_dry_run_passes_push_false_with_a_read_only_token(self):
-        dry = "\n".join(self.jobs["build-test"])
-        self.assertIn("      push: false", dry)
-        self.assertNotIn("push: true", dry)
+    def test_the_dry_run_builds_and_tests_as_the_release_does_with_a_read_only_token(self):
+        dry, real = steps(self.jobs["build-test"]), build_push_steps()
+        # The dry run is the release's first two steps (checkout, the action with the same inputs) and nothing else.
+        self.assertEqual(len(dry), 2)
+        self.assertEqual([step.rstrip() for step in dry], [step.rstrip() for step in real[:2]])
+        self.assertIn("actions/checkout@", dry[0])
+        self.assertIn("        uses: " + LOCAL + "\n", dry[1])
         self.assertEqual(permissions(self.jobs["build-test"]), {"contents": "read"})
-        self.assertNotIn("gate", dry)  # no approval asked for a run that publishes nothing
-        real = "\n".join(self.jobs["build-push"])
-        self.assertIn("      push: true", real)
+        code = "\n".join(self.jobs["build-test"])
+        self.assertNotIn("gate", code)  # no approval asked for a run that publishes nothing
+        for banned in ("docker/login-action", "push=true", "push: true", "github.token"):
+            self.assertNotIn(banned, code)
+        matrix = r"runner: (\S+)\n\s+arch: (\S+)"
         self.assertEqual(
-            re.findall(r"runner: (\S+)\n\s+arch: (\S+)", dry), re.findall(r"runner: (\S+)\n\s+arch: (\S+)", real)
+            re.findall(matrix, "\n".join(self.jobs["build-test"])),
+            re.findall(matrix, "\n".join(self.jobs["build-push"])),
         )
         self.assertEqual(
-            re.findall(r"runner: (\S+)\n\s+arch: (\S+)", real),
+            re.findall(matrix, "\n".join(self.jobs["build-push"])),
             [("ubuntu-24.04", "amd64"), ("ubuntu-24.04-arm", "arm64")],
         )
+        for name in ("build-test", "build-push"):
+            with self.subTest(job=name):
+                self.assertIn("    runs-on: ${{ matrix.runner }}", self.jobs[name])
 
-    def test_push_is_a_required_boolean_of_build_image(self):
-        self.assertRegex(
-            read(BUILD), r"      push:\n        description: .+\n        type: boolean\n        required: true\n"
+    def test_every_input_of_the_action_is_required_and_passed(self):
+        inputs = text.blocks(text.section(read(ACTION), "inputs"), 2)
+        self.assertEqual(
+            list(inputs),
+            ["arch", "version", "labels", "python-version", "buildkit-image", "test-image", "test-history-image"],
         )
+        for name, lines in inputs.items():
+            with self.subTest(input=name):
+                self.assertIn("    required: true", lines)
+                self.assertNotIn("default:", "\n".join(lines))
+        (call,) = [step for step in build_push_steps() if "uses: " + LOCAL in step]
+        self.assertEqual(re.findall(r"(?m)^          ([\w-]+):", call.split("        with:\n", 1)[1]), list(inputs))
+        self.assertIn("          python-version: ${{ env.FULL_PYTHON }}\n", call)
+        self.assertIn("          test-image: ${{ env.TEST_IMAGE }}\n", call)
+        self.assertIn("          test-history-image: ${{ env.TEST_HISTORY_IMAGE }}\n", call)
+        self.assertIn("          version: ${{ needs.check.outputs.version }}\n", call)
 
-    def test_every_step_that_touches_the_registry_needs_push(self):
-        found = steps(jobs(BUILD)["build"])
+    def test_nothing_before_the_login_touches_the_registry(self):
+        found = build_push_steps()
         names = [re.search(r"(?:name: (.+)|uses: (\S+))", step).group(0) for step in found]
-        first = next(i for i, step in enumerate(found) if "docker/login-action@" in step)
-        smoke = next(i for i, step in enumerate(found) if "scripts/ci-smoke.sh" in step)
-        self.assertLess(smoke, first, names)  # the image under test never runs beside registry credentials
-        for i, step in enumerate(found):
-            with self.subTest(step=names[i]):
-                if i >= first:
-                    self.assertIn("\n        if: inputs.push\n", step)
-                else:
-                    self.assertNotIn("        if:", step)
-                    for banned in (
-                        "push=true",
-                        "push: true",
-                        "push-by-digest",
-                        "ghcr.io",
-                        "${{ env.IMAGE }}",
-                        "${{ env.HISTORY_IMAGE }}",
-                        "${{ env.REGISTRY }}",
-                        "docker push",
-                        "--push",
-                    ):
-                        self.assertNotIn(banned, step)
+        login = next(i for i, step in enumerate(found) if "docker/login-action@" in step)
+        self.assertEqual(login, 2, names)  # right after the action: the image under test never runs beside credentials
+        before = found[:login] + action_steps()
+        for step in before:
+            for banned in (
+                "push=true",
+                "push: true",
+                "push-by-digest",
+                "ghcr.io",
+                "${{ env.IMAGE }}",
+                "${{ env.HISTORY_IMAGE }}",
+                "${{ env.REGISTRY }}",
+                "docker push",
+                "--push",
+            ):
+                with self.subTest(step=step.splitlines()[0], banned=banned):
+                    self.assertNotIn(banned, step)
+        for step in found + action_steps():
+            with self.subTest(step=step.splitlines()[0]):
+                self.assertNotIn("        if:", step)  # every step runs: the job itself is the release-only part
 
     def test_the_tested_images_are_scanned_before_the_login(self):
-        """grype scans both tested images after the smoke test and before any credential, in the dry run as in
-        the release (no if:), and scripts/ci-checks.py image-scan decides (docs/maintenance.md)."""
-        found = steps(jobs(BUILD)["build"])
+        """grype scans both tested images after the smoke test, in the action: in the dry run as in the release, and
+        before any credential. scripts/ci-checks.py image-scan decides (docs/maintenance.md)."""
+        found = action_steps()
         scan = [i for i, step in enumerate(found) if "ci-checks.py image-scan" in step]
         self.assertEqual(len(scan), 1)
         step = found[scan[0]]
         smoke = next(i for i, s in enumerate(found) if "scripts/ci-smoke.sh" in s)
-        login = next(i for i, s in enumerate(found) if "docker/login-action@" in s)
         self.assertLess(smoke, scan[0])
-        self.assertLess(scan[0], login)
+        self.assertEqual(scan[0], len(found) - 1)
         self.assertNotIn("        if:", step)
         self.assertNotIn("${{", step.split("run: |", 1)[1])
         self.assertIn('scripts/ci-tools.sh "$RUNNER_TEMP/bin" grype', step)
@@ -325,6 +383,10 @@ class DryRun(unittest.TestCase):
         self.assertIn('"$RUNNER_TEMP/bin/grype" "docker:$image" --by-cve -o json', step)
         self.assertIn('python -B scripts/ci-checks.py image-scan "$RUNNER_TEMP"/grype-*.json', step)
         self.assertIn('GRYPE_CHECK_FOR_APP_UPDATE: "false"', step)
+        for s_ in found:
+            if "        run:" in s_:
+                with self.subTest(step=s_.splitlines()[0]):
+                    self.assertIn("        shell: bash\n", s_)
 
     def test_ci_scans_the_built_images_and_on_mondays_the_published_ones(self):
         found = steps(jobs(text.WORKFLOW)["smoke"])
@@ -349,15 +411,15 @@ class DryRun(unittest.TestCase):
         self.assertIn('cron: "17 5 * * 1"', read(text.WORKFLOW))
 
     def test_the_tested_builds_are_loaded_never_pushed_and_read_no_cache(self):
-        found = [step for step in steps(jobs(BUILD)["build"]) if "docker/build-push-action@" in step]
-        tested, pushed = found[:2], found[2:]
+        tested = [step for step in action_steps() if "docker/build-push-action@" in step]
+        pushed = [step for step in build_push_steps() if "docker/build-push-action@" in step]
         self.assertEqual((len(tested), len(pushed)), (2, 2))
         for step in tested:
             for line in ("no-cache: true", "load: true", "push: false", "provenance: false", "sbom: false"):
                 self.assertIn("          " + line + "\n", step)
             self.assertNotIn("outputs:", step)
-        self.assertIn("tags: ${{ env.TEST_IMAGE }}", tested[0])
-        self.assertIn("tags: ${{ env.TEST_HISTORY_IMAGE }}", tested[1])
+        self.assertIn("tags: ${{ inputs.test-image }}", tested[0])
+        self.assertIn("tags: ${{ inputs.test-history-image }}", tested[1])
         self.assertNotIn("build-args:", tested[0])
         self.assertIn("build-args: HISTORY=1\n", tested[1])
         for step, name in zip(pushed, ("IMAGE", "HISTORY_IMAGE")):
@@ -370,12 +432,12 @@ class DryRun(unittest.TestCase):
             self.assertNotIn("tags:", step)  # by digest only: the merge job tags the index
         self.assertNotIn("build-args:", pushed[0])
         self.assertIn("build-args: HISTORY=1\n", pushed[1])
-        code = "\n".join(text.code_lines(read(BUILD) + read(RELEASE)))
+        code = "\n".join(text.code_lines(read(ACTION) + read(RELEASE)))
         for banned in ("cache-from", "cache-to", "type=gha", "type=registry"):
             self.assertNotIn(banned, code)
 
     def test_the_smoke_test_runs_the_built_images_not_a_new_build(self):
-        (step,) = [s for s in steps(jobs(BUILD)["build"]) if "scripts/ci-smoke.sh" in s]
+        (step,) = [s for s in action_steps() if "scripts/ci-smoke.sh" in s]
         self.assertIn('SMOKE_BUILD: "0"', step)
         self.assertIn('SMOKE_IMAGE="$TEST_IMAGE" SMOKE_HISTORY_IMAGE="$TEST_HISTORY_IMAGE" scripts/ci-smoke.sh', step)
         # What that script proves of the image: unprivileged processes and the health endpoint.
@@ -469,9 +531,9 @@ class ReleaseChecks(unittest.TestCase):
         self.assertIn("      NAME: " + IMAGE + "${{ matrix.suffix }}", merge)
         self.assertEqual(re.findall(r'suffix: "(.*)"', merge), ["", "-history"])
         self.assertIn("[[ $tag =~ ^([0-9]+\\.[0-9]+(\\.[0-9]+)?|latest)$ ]]", merge)
-        build = read(BUILD)
-        self.assertIn("  IMAGE: " + IMAGE + "\n", build)
-        self.assertIn("  HISTORY_IMAGE: " + IMAGE + "-history\n", build)
+        release = read(RELEASE)
+        self.assertIn("  IMAGE: " + IMAGE + "\n", release)
+        self.assertIn("  HISTORY_IMAGE: " + IMAGE + "-history\n", release)
 
     def merge_steps(self):
         found = steps(self.jobs["merge"])
@@ -537,12 +599,11 @@ class ReleaseChecks(unittest.TestCase):
         self.assertNotIn("--annotation", tag)  # an annotation would make a new, unsigned index
 
     def test_the_pushed_image_is_the_tested_image(self):
-        found = steps(jobs(BUILD)["build"])
+        found = build_push_steps()
         (i,) = [i for i, step in enumerate(found) if "release-image.py layers" in step]
         (keep,) = [j for j, step in enumerate(found) if "Write the two digests down" in step]
         pushes = [j for j, step in enumerate(found) if "push-by-digest=true" in step]
         self.assertTrue(max(pushes) < i < keep)
-        self.assertIn("        if: inputs.push\n", found[i])
         self.assertIn('layers --name "$IMAGE" --digest "$SERVER_DIGEST" --image "$TEST_IMAGE"', found[i])
         self.assertIn(
             'layers --name "$HISTORY_IMAGE" --digest "$HISTORY_DIGEST" \\\n            --image "$TEST_HISTORY_IMAGE"',
@@ -601,23 +662,31 @@ class ReleaseChecks(unittest.TestCase):
         self.assertIn("org.opencontainers.image.source", merge)
 
     def test_the_labels(self):
-        labels = text.blocks(text.section(read(BUILD), "env"), 2) or {}
-        body = read(BUILD).split("  LABELS: |\n", 1)[1].split("\n\n", 1)[0]
-        self.assertFalse(labels)
+        release = read(RELEASE)
+        self.assertFalse(text.blocks(text.section(release, "env"), 2))
+        body = release.split("  LABELS: |-\n", 1)[1].split("\n\n", 1)[0]
         got = dict(line.strip().split("=", 1) for line in body.splitlines())
         self.assertEqual(got["org.opencontainers.image.source"], "${{ github.server_url }}/${{ github.repository }}")
-        self.assertEqual(got["org.opencontainers.image.version"], "${{ inputs.version }}")
+        self.assertNotIn("org.opencontainers.image.version", got)  # a job's value: needs.check.outputs.version
         self.assertEqual(got["org.opencontainers.image.revision"], "${{ github.sha }}")
         self.assertEqual(got["org.opencontainers.image.licenses"], "MIT")
         # The MCP Registry checks this label against server.json's name before it lists the image.
         with open(os.path.join(ROOT, "server.json"), encoding="utf-8") as f:
             self.assertEqual(got["io.modelcontextprotocol.server.name"], json.load(f)["name"])
         self.assertTrue(read(os.path.join(ROOT, "LICENSE")).startswith("MIT License"))
-        build = "\n".join(jobs(BUILD)["build"])
-        self.assertEqual(build.count("labels: ${{ env.LABELS }}"), 4)
+        # The same labels and the version on every build: the two calls of the action and the two pushes.
+        full = (
+            "          labels: |\n            ${{ env.LABELS }}\n"
+            "            org.opencontainers.image.version=${{ needs.check.outputs.version }}\n"
+        )
+        self.assertEqual(release.count(full), 4)
+        builds = "\n".join(self.jobs["build-test"] + self.jobs["build-push"])
+        self.assertEqual(builds.count("labels:"), 4)
+        action = read(ACTION)
+        self.assertEqual(action.count("labels: ${{ inputs.labels }}"), 2)
         # Checked on the built images before the login, and again on the pulled one.
-        self.assertIn('want="linux/$ARCH|$GITHUB_SERVER_URL/$GITHUB_REPOSITORY|$VERSION|$GITHUB_SHA|MIT"', build)
-        self.assertIn('[ "$baked" = "$VERSION" ]', build)
+        self.assertIn('want="linux/$ARCH|$GITHUB_SERVER_URL/$GITHUB_REPOSITORY|$VERSION|$GITHUB_SHA|MIT"', action)
+        self.assertIn('[ "$baked" = "$VERSION" ]', action)
         self.assertIn(
             'want="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY|$VERSION|$GITHUB_SHA|MIT"', "\n".join(self.jobs["verify"])
         )

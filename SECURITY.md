@@ -53,7 +53,7 @@ In scope, this repository's code and configuration:
   (`Dockerfile`, `entrypoint.sh`), and the deploy files and scripts (`compose.yaml`,
   `compose.caddy.yaml` and its `config/edge.Caddyfile`, `scripts/deploy.sh`, `scripts/setup.sh`).
 - The published images (`ghcr.io/ivgenich/coach-mcp-for-garmin` and `-history`) and the workflow
-  that publishes them (`.github/workflows/release-image.yml`, `build-image.yml`): any way to publish
+  that publishes them (`.github/workflows/release-image.yml` and its build action, `.github/actions/build-test-image`): any way to publish
   an image this repository's release did not build, to replace a published version, or to pass the
   checks in [Verify the image](docs/deploy-docker.md#verify-the-image) with other bytes.
 - `key` mode: any way the Garmin Personal API key or its cached access token leaves the server,
