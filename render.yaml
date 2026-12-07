@@ -15,6 +15,8 @@
 # - History search and training plans: they need a worker, a cron job and
 #   Postgres with pgvector, which this Blueprint does not make (use Railway or
 #   Docker for them).
+# - The morning check-in (CHECKIN): it needs the -history image and a Postgres
+#   DATABASE_URL, which this Blueprint does not have.
 services:
   - type: web
     # Render matches a Blueprint to a service by this name: renamed in 1.2.4

@@ -1219,11 +1219,11 @@ do_history() {
 		writes="$(lower "$(trim "$(env_get .env PLAN_WRITES 2>/dev/null || true)")")"
 		if [[ $writes == on ]]; then info "PLAN_WRITES=on is in .env (you set it; this script never turns it on)."; fi
 	else
-		for plan in HISTORY_SEARCH PLAN_TOOLS PLAN_TRACKING PLAN_WRITES; do
+		for plan in HISTORY_SEARCH PLAN_TOOLS PLAN_TRACKING PLAN_WRITES CHECKIN; do
 			if env_has .env "$plan"; then env_unset .env "$plan"; fi
 		done
 		if [[ $cur == yes ]]; then
-			info "Turned off: removed HISTORY_SEARCH and the plan switches; db, worker and scheduler stop."
+			info "Turned off: removed HISTORY_SEARCH, CHECKIN and the plan switches; db, worker and scheduler stop."
 			info "Kept: the database volume $(db_volume) and its POSTGRES_PASSWORD (and HISTORY_TOKEN_KEY) in .env,"
 			info "so turning it on again finds your history. To delete the history for good, after this run:"
 			info "  docker volume rm $(db_volume) $(project_name)_worker-data"
@@ -1411,6 +1411,11 @@ check_history_settings() {
 				"Run scripts/setup.sh and answer the history question (yes adds the database, no removes the line)."
 		else
 			info "History search: off"
+		fi
+		v="$(lower "$(trim "$(env_get .env CHECKIN 2>/dev/null || true)")")"
+		if [[ $v == on ]]; then
+			problem "CHECKIN=on, but COMPOSE_FILE does not add $HISTORY_FILE: the app would not start (no database)." \
+				"Answer yes to the history question of scripts/setup.sh, or remove the CHECKIN line."
 		fi
 		return 0
 	fi

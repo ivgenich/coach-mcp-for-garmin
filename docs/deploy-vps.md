@@ -77,6 +77,9 @@ Coolify itself needs a server with about 2 CPUs and 2 GB of memory
 the new release, after reading the [CHANGELOG](../CHANGELOG.md), and redeploy; the volume keeps the
 Garmin login and the sign-ins.
 
+The [morning check-in](tools.md#morning-check-in) needs the `-history` image and a Postgres
+`DATABASE_URL`, which `deploy/coolify/compose.yaml` does not have.
+
 ## A CDN in front
 
 With Cloudflare's proxy (the orange cloud) or another CDN in front of the server, every caller

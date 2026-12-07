@@ -25,6 +25,8 @@ Below, `<app>` is the name you give the app: its address is `https://<app>.fly.d
   plus $0.15 a month for the 1 GB volume ([Fly pricing](https://fly.io/docs/about/pricing/)).
 - History search and training plans are not set up on Fly.io: use [Railway](deploy-railway.md) or
   [Docker](deploy-docker.md) for them.
+- The [morning check-in](tools.md#morning-check-in) needs the `-history` image and a Postgres
+  `DATABASE_URL`, which this guide does not set up.
 
 ## 1. Create the app
 
