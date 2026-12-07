@@ -8,6 +8,12 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-07
+
+A minor release: an optional morning check-in that caps the daily advice, daily status rules version 5 and plan
+review rules version 2. The check-in is off by default. After the update, paste the new Coach Project
+instructions and review the week again if you use a training plan ([What's new](docs/updates.md#130-a-morning-check-in-daily-status-rules-version-5-and-plan-review-rules-version-2)).
+
 ### Added
 
 - The morning check-in, off by default (`CHECKIN=on`, full and key mode; needs `DATABASE_URL` and an image built

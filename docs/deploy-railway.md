@@ -92,10 +92,10 @@ Get the files, in a terminal:
 ```
 git clone https://github.com/ivgenich/coach-mcp-for-garmin.git
 cd coach-mcp-for-garmin
-git checkout v1.2.8
+git checkout v1.3.0
 ```
 
-Use the newest release tag from the repository's **Releases** page in place of `v1.2.8`.
+Use the newest release tag from the repository's **Releases** page in place of `v1.3.0`.
 
 ```bash
 GARMIN_AUTH=full REPORT_TZ=Area/City ./scripts/deploy.sh    # your IANA zone, e.g. REPORT_TZ=Europe/London
@@ -142,7 +142,7 @@ with `git stash push`, and run it again. It needs git and a Railway CLI that has
 A release only. It stops, before it calls Railway, unless the checked-out commit is the commit of
 an annotated `vX.Y.Z` tag (every release has one; a lightweight tag made by hand does not count)
 that is on `origin/main` in your clone; it prints the tag it deploys
-(`Release v1.2.8 (on origin/main).`). A clone checked out at a release tag passes. If it says the
+(`Release v1.3.0 (on origin/main).`). A clone checked out at a release tag passes. If it says the
 tag is not on `origin/main` here, run `git fetch --tags origin` first. To deploy a commit that is
 not a release (your own change, say), add `--not-a-release`.
 
