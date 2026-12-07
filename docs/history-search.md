@@ -69,8 +69,9 @@ keeps the stored values of a source that failed this time.
 The morning check-in (`CHECKIN=on`, from 1.3.0; [Tools](tools.md#morning-check-in)) keeps its records in the
 same schema, in `history.checkins`: one row per account fingerprint and day with feel, legs, symptoms, pain,
 pain location and sharp (numbers and fixed words only, never free text), and when the row was made and last
-changed. Rows older than 90 days are deleted by each check-in write, in the same transaction, and left out of
-every read; the worker's daily sweep deletes them too when history search runs.
+changed. Rows older than 90 days are deleted at each app start, by each check-in write (in the same
+transaction) and by each read, and never returned; the worker's daily sweep deletes them too when history
+search runs.
 
 The check-in needs only `DATABASE_URL`, not history search: with `HISTORY_SEARCH` off there is no worker, no
 scheduler and no pgvector. At each start the app creates the schema, `history.meta` and `history.checkins`

@@ -169,18 +169,33 @@ switch, `CHECKIN` (`on` or `off`), is read by the app only. It needs a Postgres 
 image built with `HISTORY=1`, and nothing else: no `HISTORY_SEARCH`, no worker, no plan switch. The app creates
 the table itself at startup ([History search: check-ins](history-search.md#check-ins)).
 
-- `log_checkin` stores this morning's check-in in the app's own database, never Garmin: `feel` (1-5, 5
-  best), `legs` (`fresh`, `normal`, `heavy`, `sore`), `symptoms` (`none`, `nose_throat` for nose and throat
-  only, `chest_fever_aches` for a chest cold, cough, fever or body aches), `pain` (0-10) with
-  `pain_location` (the list `log_feedback` uses) and `sharp`. `date` is empty for today or yesterday's date
-  for a correction. A second call for the same day changes only the fields it gives: the answer lists
-  `changed`, `kept` and `not_answered`, the `caps` the record sets for that day's `get_daily_status`
-  (`rest`, `no_hard`, `shorten`, the names its `caps` uses) and `read_back_en`, one line to read back. A pain above 0 needs
-  its location and sharp (given now or stored before); the server never guesses them. `clear` with a date
-  removes that day's check-in, `clear_all` every check-in. Its description tells Claude to read the fields
-  back and store only after your yes, and to send chest pain, fainting, palpitations or shortness of breath
-  at rest to a doctor instead of storing them. Annotated destructive, idempotent and local-only, never
-  read-only; the server's instructions say "No tool changes Garmin data" and what it writes.
+To turn it on:
+
+- **Railway**: add a Postgres service, then on the app set `HISTORY=1`, `DATABASE_URL` (the reference
+  `${{Postgres.DATABASE_URL}}`) and `CHECKIN=on` ([Settings](deploy-railway.md#settings)). pgvector, the
+  worker and the cron service are not needed.
+- **Docker**: the only database there comes with history search. Turn history search on, then add
+  `CHECKIN=on` to `.env` ([History search and training plans](deploy-docker.md#history-search-and-training-plans)).
+- Render, Fly.io and Coolify: their templates have no Postgres database, so the check-in is not set up there.
+
+Cost: on Railway the Postgres service is about $3-5 a month ([History worker: Cost](history-worker.md#cost)).
+With history search already on, the check-in uses its database and costs nothing more.
+
+- `log_checkin` stores this morning's check-in in the app's own database, never Garmin.
+  - Fields: `feel` (1-5, 5 best), `legs` (`fresh`, `normal`, `heavy`, `sore`), `symptoms` (`none`,
+    `nose_throat` for nose and throat only, `chest_fever_aches` for a chest cold, cough, fever or body
+    aches), `pain` (0-10) with `pain_location` (the list `log_feedback` uses) and `sharp`. A pain above 0
+    needs its location and sharp (given now or stored before); the server never guesses them. The answer
+    has the `caps` the record sets for that day's `get_daily_status` (`rest`, `no_hard`, `shorten`, the
+    names its `caps` uses) and `read_back_en`, one line to read back.
+  - Corrections: `date` is empty for today or yesterday's date for a correction. A second call for the
+    same day changes only the fields it gives: the answer lists `changed`, `kept` and `not_answered`.
+  - Clearing: `clear` with a date removes that day's check-in, `clear_all` every check-in.
+
+  Its description tells Claude to read the fields back and store only after your yes. Claude sends chest
+  pain, fainting, palpitations or shortness of breath at rest to a doctor first, and stores nothing the
+  athlete did not give. Annotated destructive, idempotent and local-only, never read-only; the server's
+  instructions say "No tool changes Garmin data" and what it writes.
 - `get_checkins` (read-only) lists your check-ins of the last `days` (1-90, default 14), newest first,
   without a Garmin call.
 

@@ -1213,11 +1213,13 @@ class SetupScript(unittest.TestCase):
 
     def test_history_off_removes_the_lines_and_keeps_the_database(self):
         self.check(self.history("full")[0] == 0, "")
+        with open(self.box.path(".env"), "a", encoding="utf-8") as f:
+            f.write("CHECKIN=on\n")  # the check-in needs the history database on Docker
         first = env_values(self.box.path(".env"))
         rc, out, log = self.history("full", SETUP_HISTORY="no")
         self.check(rc == 0, out, log)
         values = env_values(self.box.path(".env"))
-        for name in ("HISTORY_SEARCH", "PLAN_TOOLS", "COMPOSE_FILE"):
+        for name in ("HISTORY_SEARCH", "PLAN_TOOLS", "CHECKIN", "COMPOSE_FILE"):
             self.assertNotIn(name, values)
         # The password stays for the kept volume, and says how to delete it.
         self.assertEqual(values["POSTGRES_PASSWORD"], first["POSTGRES_PASSWORD"])
@@ -1541,6 +1543,15 @@ class SetupScript(unittest.TestCase):
             f.write("HISTORY_SEARCH=on\n")
         rc, out, log = self.box.run({}, args=("--check",))
         self.check(rc == 1 and "HISTORY_SEARCH=on, but COMPOSE_FILE does not add compose.history.yaml" in out, out, log)
+
+    def test_check_checkin_without_the_compose_file(self):
+        self.check(self.install()[0] == 0, "")
+        rc, out, log = self.box.run({}, args=("--check",))
+        self.check("CHECKIN=on" not in out, out, log)
+        with open(self.box.path(".env"), "a", encoding="utf-8") as f:
+            f.write("CHECKIN=on\n")
+        rc, out, log = self.box.run({}, args=("--check",))
+        self.check(rc == 1 and "CHECKIN=on, but COMPOSE_FILE does not add compose.history.yaml" in out, out, log)
 
     def history_calls(self, log):
         return [

@@ -55,8 +55,9 @@ Every check prints PASS, FAIL or SKIP; the exit status is 1 on any FAIL. The too
 expect every tool in `config/enabled-tools.txt`, or in `key` mode in
 `config/enabled-tools-key.txt`: pass `--tools-file config/enabled-tools-key.txt`. If
 `GARMIN_ENABLED_TOOLS` narrows the list, pass `--expect-tools N` (the number of names in
-it). The tool-error checks call `get_daily_status` with an impossible date, which never
-reaches Garmin, and print SKIP when that tool is off. `scripts/test-connector.sh` checks the
+it). With `CHECKIN=on` the tools check reports `log_checkin` and `get_checkins` as not in the
+tools file, as it does the history tools with `HISTORY_SEARCH=on`: the file holds neither. The
+tool-error checks call `get_daily_status` with an impossible date, which never reaches Garmin, and print SKIP when that tool is off. `scripts/test-connector.sh` checks the
 first steps of the sign-in, and the old handshake when `MCP_BEARER_TOKEN` is set. The version
 check expects the version of your clone's checkout; check out the release you deployed, or pass `--expect-version <version>`. A tool call's answer holds your Garmin data, so the script
 shows it only for a server on your own computer; `--preview` shows its first 120 characters

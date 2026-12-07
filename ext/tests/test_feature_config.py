@@ -453,6 +453,11 @@ class Checkin(unittest.TestCase):
             self.assertTrue(line.isascii() and line.isprintable())
         self.assertEqual(fc.CHECKIN_PACKAGES, ("psycopg",))
 
+    def test_the_database_hint_names_no_host_and_no_value(self):
+        self.assertNotIn("Railway", fc.ERR_C2)
+        self.assertNotIn("${{", fc.ERR_C2)
+        self.assertLessEqual(len(fc.ERR_C2), 120)
+
 
 class Secrets(unittest.TestCase):
     def test_secret_values_cover_each_form(self):

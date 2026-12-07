@@ -155,10 +155,7 @@ ERR_P_TRACKING_VALUE = "PLAN_TRACKING must be off or on (the default is off)"
 ERR_P_TRACKING_NEEDS = "PLAN_TRACKING=on needs PLAN_TOOLS=on"
 ERR_P6 = "PLAN_TOOLS and PLAN_WRITES are read by ROLE=app only: leave them unset on the worker and enqueue services"
 ERR_C1 = "CHECKIN must be off or on (the default is off)"
-ERR_C2 = (
-    "CHECKIN=on needs DATABASE_URL: check-ins are kept in a Postgres database (on Railway add a Postgres service "
-    "and set DATABASE_URL to its reference variable ${{Postgres.DATABASE_URL}}); or set CHECKIN=off"
-)
+ERR_C2 = "CHECKIN=on needs DATABASE_URL, the URL of the Postgres database that keeps check-ins; or set CHECKIN=off"
 ERR_C3 = "CHECKIN is read by ROLE=app only: leave it unset on the worker and enqueue services"
 ERR_T7 = (
     "TRACING=on needs the OpenTelemetry SDK, which this image does not have: build the image from this "

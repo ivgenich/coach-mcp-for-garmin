@@ -10,38 +10,46 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ### Added
 
+- The morning check-in, off by default (`CHECKIN=on`, full and key mode; needs `DATABASE_URL` and an image built
+  with `HISTORY=1`, the history image): `log_checkin` stores feel, legs, a symptom group and pain in the app's own
+  database, never Garmin, with a read-back and corrections by field, `clear` and `clear_all`; `get_checkins` lists
+  them; kept 90 days, and older ones are deleted at app start, on each write and on each read. Two check-ins saved
+  at once keep both answers, and check-ins are refused when the recorded account differs from the signed-in
+  Garmin account ([Tools](docs/tools.md#morning-check-in), [SECURITY.md](SECURITY.md#how-the-check-in-behaves)).
+- `get_daily_status`: Daily status rules version 5 (old: 4). With the check-in on, the answer has `checkin`, and
+  its symptoms, feel and pain cap the recommendation in one cap stage with logged pain (new code `rest`; `caps`,
+  `recommendation_uncapped`, and `plan_swap` only for today's session the weekly review can swap), in both
+  Garmin modes; flags and level never change. New answer field `level_reason`
+  ([Rules version 5](docs/daily-status.md#rules-version-5)).
 - `scripts/evals.sh label todo`: per judge rubric item, the "no" labels and labels its gate still needs, the
   likely failures the baselines and seeds hold, and the commands to label them; an item with too few failures is
   "cannot calibrate yet" ([Judge calibration](docs/evals.md#judge-calibration)).
 - Evals: Haiku 5.5 is a documented model under test (`--model claude-haiku-5-5`, judged by Sonnet 5.5), with an
   estimated trial cost of $0.002 in `evals/cost.py` that the run says is not measured; docs/evals.md gives the
   cheapest live check, the smoke set at about $0.08.
-- The morning check-in, off by default (`CHECKIN=on`, full and key mode, needs only `DATABASE_URL`):
-  `log_checkin` stores feel, legs, a symptom group and pain in the app's own database, never Garmin, with a
-  read-back and corrections by field, `clear` and `clear_all`; `get_checkins` lists them; kept 90 days
-  ([Tools](docs/tools.md#morning-check-in), [SECURITY.md](SECURITY.md#how-the-check-in-behaves)).
-- `get_daily_status`: daily rules v5. With the check-in on, the answer has `checkin`, and its symptoms, feel and
-  pain cap the recommendation in one cap stage with logged pain (new code `rest`; `caps`,
-  `recommendation_uncapped`, `plan_swap`), in both Garmin modes; flags and level never change. New answer field
-  `level_reason` ([Rules version 5](docs/daily-status.md#rules-version-5)).
 - Evals: the check-in group (C01-C11) and S14-S15 check the read-back before storing, the caps reported as given
   and the A8 swap only offered, over the real check-in tools and an in-memory store
   ([Evals](docs/evals.md#what-is-measured)).
 
 ### Changed
 
-- Plan review rules v2: A8 also proposes today's swap when the daily status has a `rest` or `no_hard` cap (not
-  `shorten`), and with such a cap a long run today becomes an easy run of at most the plan's easy-run length.
-  It is only proposed: nothing changes until you approve it, as before. Every `change_id` changes with the
-  rules version: review the week again for new ids and a new apply token
+- Plan review rules version 2 (old: 1): A8 also proposes today's swap when the daily status has a `rest` or
+  `no_hard` cap (not `shorten`), and with such a cap a long run today becomes an easy run of at most the plan's
+  easy-run length. A8 skips a session already done, and its ids include the day, so a later swap in the same week
+  is proposed too. It is only proposed: nothing changes until you approve it, as before. Every `change_id`
+  changes with the rules version, so old change ids and apply tokens stop matching: review the week again
   ([Plan review rules v2](docs/training-plan.md#plan-review-rules-v2)).
 - Coach Project: the note for my coach follows a fixed outline filled only from tool results (dates, sessions done
   of due and a server plan's counts, volume, nights under 6 h, HRV, load and flags, logged effort and pain, approved
   review changes, the athlete's own words, "Drafted with Claude"); no number a tool did not return, no medical
-  claim, no advice beyond the tools'. Paste the new `instructions.md` into your Project.
+  claim, no advice beyond the tools'; and a Morning check-in section. Paste the new `instructions.md` into your
+  Project.
 - `scripts/deploy.sh --worker` and `--scheduler` take the service names from `DEPLOY_WORKER_SERVICE` and
   `DEPLOY_SCHEDULER_SERVICE` (default `worker` and `scheduler`), as `DEPLOY_SERVICE` names the app, and
   the script refuses a service name with a control character or a leading `-` before it calls Railway.
+- Docker: `scripts/setup.sh` removes `CHECKIN` with the history lines when you answer no to history search, and
+  `--check` reports `CHECKIN=on` without `compose.history.yaml` as a problem. The `CHECKIN=on needs DATABASE_URL`
+  startup error names no host.
 
 ## [1.2.8] - 2026-12-07
 

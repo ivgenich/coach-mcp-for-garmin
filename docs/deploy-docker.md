@@ -351,10 +351,15 @@ database; a failed job is a problem) and what the scheduler's last run added.
 Run the scheduler once now, for example after a restore: `docker compose exec scheduler /entrypoint.sh`.
 Adding the same jobs twice changes nothing.
 
+The [morning check-in](tools.md#morning-check-in) (`CHECKIN=on`) keeps its records in the same
+database: on Docker that database comes only with history search. Turn history search on first,
+then add the line `CHECKIN=on` to `.env` and run `docker compose up -d --force-recreate app`.
+`./scripts/setup.sh --check` reports `CHECKIN=on` without `compose.history.yaml` as a problem.
+
 To turn it off, run setup.sh again and answer no (or `SETUP_HISTORY=no`). It removes
-`HISTORY_SEARCH`, the plan switches and `compose.history.yaml` from `COMPOSE_FILE`, and stops the
-three services. It keeps the database volume and its `POSTGRES_PASSWORD` (and `HISTORY_TOKEN_KEY`),
-so turning it on again finds your history. To delete the history for good after that:
+`HISTORY_SEARCH`, `CHECKIN`, the plan switches and `compose.history.yaml` from `COMPOSE_FILE`,
+and stops the three services. It keeps the database volume and its `POSTGRES_PASSWORD` (and
+`HISTORY_TOKEN_KEY`), so turning it on again finds your history. To delete the history for good after that:
 `docker volume rm coach-mcp-for-garmin_history-db coach-mcp-for-garmin_worker-data` (the names
 start with your Compose project's name; setup.sh prints the exact command). If you turned
 `PLAN_WRITES` on yourself, setup.sh refuses to turn history off until you delete the plan's
