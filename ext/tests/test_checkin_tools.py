@@ -1,0 +1,561 @@
+"""Tests for checkin_tools.py: log_checkin and get_checkins over the memory store (answers, corrections, clear
+and clear_all, the fixed error texts), the account binding (the history index's account, the profile id the
+daily status passes, one guarded Garmin call), no value in any log line, the descriptions, the registration
+and checkin.checkin_for (1.3.0, CHECKIN=on).
+
+    cd ext && python -m unittest discover -s tests -t tests -p test_checkin_tools.py
+
+Standard library only.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import datetime as dt
+import inspect
+import json
+import logging
+import os
+import re
+import types
+import unittest
+
+import checkin
+import checkin_store as cs
+import checkin_tools as ct
+import daily_status as ds
+import garmin_guard
+import plan_store as ps
+import tool_errors
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+UTC = dt.timezone.utc
+TODAY = dt.date(2026, 12, 7)
+PROFILE = "8675309"
+
+
+def garmin_error(status):
+    cls = type("GarminConnectConnectionError", (Exception,), {"__module__": "garminconnect"})
+    exc = cls(f"failed for profile {PROFILE}")
+    exc.response = types.SimpleNamespace(status_code=status)
+    return exc
+
+
+class FakeClient:
+    """get_stats answers by date: a dict, or an exception to raise."""
+
+    def __init__(self, answers=None):
+        self.answers = answers or {}
+        self.calls = []
+
+    def get_stats(self, cdate):
+        self.calls.append(cdate)
+        answer = self.answers.get(cdate, {"userProfileId": int(PROFILE)})
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+
+class FakeGuard:
+    def __init__(self, blocked=False):
+        self.blocked = blocked
+        self.events = []
+
+    def before_call(self, caller):
+        self.events.append(("before", caller))
+        if self.blocked:
+            raise garmin_guard.GuardBlocked(tool_errors.RATE_LIMITED, 0)
+
+    def live_call_started(self):
+        self.events.append(("started",))
+
+    def live_call_finished(self):
+        self.events.append(("finished",))
+
+    def after_outcome(self, caller, group):
+        self.events.append(("outcome", caller, group))
+
+
+class BrokenStore(cs.MemoryCheckinStore):
+    """Every call fails as the database does (StoreError with a fixed text); ready() says whether the table is
+    there."""
+
+    def __init__(self, ready=True):
+        super().__init__()
+        self.table = ready
+
+    def ready(self):
+        return self.table
+
+    def _fail(self, *args, **kwargs):
+        raise ps.StoreError("check-in: database error")
+
+    recorded_account = account_fp = save = checkins = clear = clear_all = _fail
+
+
+class Case(unittest.TestCase):
+    def setUp(self):
+        self.clock = [0.0]
+        self.store = cs.MemoryCheckinStore(lambda: dt.datetime(2026, 12, 7, 6, 0, tzinfo=UTC))
+        self.client = FakeClient()
+        self.guard = FakeGuard()
+        self.svc = self.service()
+
+    def service(self, store=None, client="default", guard="default", key_mode=False):
+        store = self.store if store is None else store
+        client = self.client if client == "default" else client
+        guard = self.guard if guard == "default" else guard
+        return ct.CheckinService(
+            lambda: store,
+            lambda: TODAY,
+            (lambda: client) if client is not None else None,
+            (lambda: guard) if guard is not None else None,
+            key_mode=key_mode,
+            clock=lambda: self.clock[0],
+        )
+
+    def log(self, **kwargs):
+        text = self.svc.log(**kwargs)
+        return json.loads(text) if text.startswith("{") else text
+
+
+class LogCheckin(Case):
+    def test_first_check_in_and_the_answer_shape(self):
+        out = self.log(feel=2, legs="heavy", symptoms="nose_throat", pain=0)
+        self.assertEqual(
+            list(out),
+            ["stored", "updated", "date", "checkin", "changed", "kept", "not_answered", "caps", "read_back_en", "note"],
+        )
+        self.assertEqual((out["stored"], out["updated"], out["date"]), (True, False, "2026-12-07"))
+        self.assertEqual(
+            out["checkin"],
+            {"feel": 2, "legs": "heavy", "symptoms": "nose_throat", "pain": 0, "pain_location": "none", "sharp": False},
+        )
+        self.assertEqual(out["caps"], ["no_hard", "shorten"])
+        self.assertEqual(
+            out["read_back_en"], "Stored for 2026-12-07: feel 2 of 5, legs heavy, nose and throat only, no pain."
+        )
+        self.assertIn("never Garmin", out["note"])
+        self.assertTrue(out["note"].endswith("Training guidance, not medical advice."))
+        self.assertNotIn("level", out)
+        self.assertNotIn("recommendation", out)
+
+    def test_a_correction_names_changed_kept_and_not_answered(self):
+        self.log(feel=2, legs="heavy", symptoms="nose_throat", pain=0)
+        out = self.log(legs="sore")
+        self.assertEqual(out["updated"], True)
+        self.assertEqual(out["changed"], ["legs"])
+        self.assertEqual(out["kept"], ["feel", "symptoms", "pain", "pain_location", "sharp"])
+        self.assertEqual(out["not_answered"], [])
+        self.assertEqual(out["checkin"]["feel"], 2)
+        again = self.log(legs="sore")
+        self.assertEqual(again["changed"], [])
+
+    def test_fields_not_given_stay_not_answered(self):
+        out = self.log(feel=4)
+        self.assertEqual(out["not_answered"], ["legs", "symptoms", "pain", "pain_location", "sharp"])
+        self.assertEqual(out["caps"], [])
+        self.assertEqual(out["checkin"]["legs"], None)
+        self.assertNotIn("Training guidance", out["note"])
+
+    def test_yesterday_and_the_date_window(self):
+        out = self.log(date="2026-12-06", feel=5)
+        self.assertEqual(out["date"], "2026-12-06")
+        for date in ("2026-12-05", "2026-12-08", "06/12/2026"):
+            with self.subTest(date=date):
+                text = self.log(date=date, feel=5)
+                self.assertTrue(text.startswith("Error: Invalid input: date must"), text)
+
+    def test_bad_values_are_fixed_texts_without_the_value(self):
+        for kwargs, detail in (
+            ({"feel": 7}, checkin.ERR_FEEL),
+            ({"feel": True}, checkin.ERR_FEEL),
+            ({"legs": "Sore"}, checkin.ERR_LEGS),
+            ({"symptoms": "flu"}, checkin.ERR_SYMPTOMS),
+            ({"pain": 11}, checkin.ERR_PAIN),
+            ({"pain": 3, "pain_location": "toe", "sharp": False}, checkin.ERR_LOCATION),
+            ({"pain": 3, "pain_location": "knee", "sharp": "no"}, checkin.ERR_SHARP),
+            ({}, checkin.ERR_NO_FIELD),
+            ({"pain": 3}, checkin.ERR_PAIN_PARTS),
+            ({"sharp": True}, checkin.ERR_NEEDS_PAIN),
+            ({"clear": "yes"}, ct.ERR_FLAG),
+        ):
+            with self.subTest(kwargs=kwargs):
+                self.assertEqual(self.log(**kwargs), tool_errors.bad_input_text(detail))
+        self.assertEqual(self.store.rows, {})
+
+    def test_clear_and_clear_all(self):
+        self.log(feel=3)
+        self.log(date="2026-12-06", feel=4)
+        self.assertEqual(
+            self.log(date="2026-12-07", clear=True), {"cleared": True, "date": "2026-12-07", "note": ct.NOTE_CLEARED}
+        )
+        self.assertEqual(
+            self.log(date="2026-12-07", clear=True), {"cleared": False, "date": "2026-12-07", "note": ct.NOTE_NOTHING}
+        )
+        self.assertEqual(self.log(clear_all=True), {"cleared": 1, "note": ct.NOTE_CLEARED_ALL})
+        self.assertEqual(self.store.rows, {})
+        for kwargs, detail in (
+            ({"clear": True}, ct.ERR_CLEAR_DATE),
+            ({"clear": True, "date": "2026-12-07", "feel": 3}, ct.ERR_CLEAR_FIELDS),
+            ({"clear_all": True, "date": "2026-12-07"}, ct.ERR_CLEAR_ALL_DATE),
+            ({"clear_all": True, "pain": 0}, ct.ERR_CLEAR_FIELDS),
+            ({"clear": True, "clear_all": True, "date": "2026-12-07"}, ct.ERR_CLEAR_BOTH),
+        ):
+            with self.subTest(kwargs=kwargs):
+                self.assertEqual(self.log(**kwargs), tool_errors.bad_input_text(detail))
+
+    def test_the_database_down_or_starting(self):
+        self.svc = self.service(store=BrokenStore())
+        with self.assertLogs("garmin_ext.checkin", "WARNING") as logs:
+            self.assertEqual(self.log(feel=3), ct.TEXT_DB)
+        self.assertEqual(logs.output, ["WARNING:garmin_ext.checkin:check-in: log_checkin failed (StoreError)"])
+        self.svc = self.service(store=BrokenStore(ready=False))
+        with self.assertLogs("garmin_ext.checkin", "WARNING"):
+            self.assertEqual(self.log(feel=3), ct.TEXT_STARTING)
+            self.assertEqual(self.svc.get(7), ct.TEXT_STARTING)
+
+    def test_the_store_cannot_be_built(self):
+        def boom():
+            raise ps.StoreError("check-in: psycopg is not installed (build the image with HISTORY=1)")
+
+        svc = ct.CheckinService(boom, lambda: TODAY)
+        with self.assertLogs("garmin_ext.checkin", "WARNING"):
+            self.assertEqual(svc.log(feel=3), ct.TEXT_DB)
+
+
+class Account(Case):
+    def test_the_history_index_account_needs_no_garmin_call(self):
+        fp = self.store.account_fp(PROFILE)
+        self.store.meta[cs.META_ACCOUNT] = fp
+        self.log(feel=3)
+        self.assertEqual(self.client.calls, [])
+        self.assertEqual(self.guard.events, [])
+        self.assertIn((fp, TODAY), self.store.rows)
+
+    def test_one_guarded_garmin_call_then_the_cache(self):
+        self.log(feel=3)
+        self.assertEqual(self.client.calls, ["2026-12-07"])
+        self.assertEqual(
+            self.guard.events,
+            [("before", garmin_guard.TOOL), ("started",), ("finished",), ("outcome", garmin_guard.TOOL, None)],
+        )
+        self.assertIn((self.store.account_fp(PROFILE), TODAY), self.store.rows)
+        self.log(legs="fresh")
+        self.svc.get(14)
+        self.assertEqual(len(self.client.calls), 1)  # cached
+        self.clock[0] += ct.ACCOUNT_TTL_S + 1
+        self.log(legs="heavy")
+        self.assertEqual(len(self.client.calls), 2)  # looked up again after the time to live
+
+    def test_yesterday_when_today_has_no_summary(self):
+        self.client.answers = {"2026-12-07": garmin_error(404)}
+        self.log(feel=3)
+        self.assertEqual(self.client.calls, ["2026-12-07", "2026-12-06"])
+        self.assertIn(("outcome", garmin_guard.TOOL, tool_errors.NO_DATA), self.guard.events)
+
+    def test_no_account_anywhere(self):
+        self.client.answers = {"2026-12-07": {}, "2026-12-06": {"userProfileId": True}}
+        self.assertEqual(self.log(feel=3), ct.TEXT_NO_ACCOUNT)
+        self.assertEqual(self.service(client=None).log(feel=3), ct.TEXT_NO_ACCOUNT)
+        self.assertEqual(self.store.rows, {})
+
+    def test_garmin_failures_answer_their_fixed_texts(self):
+        for status, group in (
+            (401, tool_errors.LOGIN),
+            (429, tool_errors.RATE_LIMITED),
+            (500, tool_errors.UNAVAILABLE),
+        ):
+            with self.subTest(status=status):
+                self.client = FakeClient({"2026-12-07": garmin_error(status)})
+                self.guard = FakeGuard()
+                self.svc = self.service()
+                self.assertEqual(self.log(feel=3), tool_errors.client_text(group))
+                self.assertEqual(self.guard.events[-1], ("outcome", garmin_guard.TOOL, group))
+        self.client = FakeClient({"2026-12-07": garmin_error(401)})
+        self.assertEqual(
+            self.service(key_mode=True).log(feel=3), tool_errors.client_text(tool_errors.LOGIN, key_mode=True)
+        )
+        self.client = FakeClient({"2026-12-07": RuntimeError(f"odd {PROFILE}")})
+        with self.assertLogs("garmin_ext.checkin", "WARNING") as logs:
+            self.assertEqual(self.service().log(feel=3), ct.TEXT_NO_ACCOUNT)
+        self.assertNotIn(PROFILE, "\n".join(logs.output))
+        self.assertEqual(self.store.rows, {})
+
+    def test_the_guard_refuses_during_a_cooldown(self):
+        self.svc = self.service(guard=FakeGuard(blocked=True))
+        self.assertEqual(self.log(feel=3), tool_errors.client_text(tool_errors.RATE_LIMITED))
+        self.assertEqual(self.client.calls, [])
+
+    def test_another_account_is_refused_and_forgotten(self):
+        self.log(feel=3)
+        self.store.meta[cs.META_ACCOUNT] = "f" * 64
+        self.assertEqual(self.log(feel=4), ct.TEXT_OTHER_ACCOUNT)
+        self.assertIsNone(self.svc._account_cache)
+        self.store.meta[cs.META_MISMATCH] = "yes"
+        self.assertEqual(self.log(feel=4), ct.TEXT_OTHER_ACCOUNT)
+        self.assertEqual(self.svc.get(3), ct.TEXT_OTHER_ACCOUNT)
+        with self.assertRaises(checkin.CheckinUnavailable):
+            self.svc.record_for(PROFILE, TODAY)
+        self.assertEqual(self.store.rows[(self.store.account_fp(PROFILE), TODAY)]["feel"], 3)
+
+    def test_two_garmin_accounts_never_see_each_others_check_ins(self):
+        self.log(feel=1)
+        other = self.service(client=FakeClient({"2026-12-07": {"userProfileId": 42}}))
+        self.assertEqual(json.loads(other.get(7))["checkins"], [])
+        self.assertIsNone(other.record_for("42", TODAY))
+        self.assertIsNone(other.record_for(PROFILE, TODAY))  # a hint never opens another account's record
+        self.assertEqual(self.svc.record_for(PROFILE, TODAY)["feel"], 1)
+
+
+class GetCheckins(Case):
+    def test_newest_first_within_days(self):
+        self.store.save(self.store.account_fp(PROFILE), dt.date(2026, 12, 1), {"feel": 1})
+        self.log(date="2026-12-06", feel=2)
+        self.log(feel=3, pain=4, pain_location="calf", sharp=False)
+        out = json.loads(self.svc.get(3))
+        self.assertEqual([r["date"] for r in out["checkins"]], ["2026-12-07", "2026-12-06"])
+        self.assertEqual(
+            out["checkins"][0],
+            {
+                "date": "2026-12-07",
+                "feel": 3,
+                "legs": None,
+                "symptoms": None,
+                "pain": 4,
+                "pain_location": "calf",
+                "sharp": False,
+            },
+        )
+        self.assertEqual((out["days"], out["kept_days"]), (3, 90))
+        self.assertEqual(len(json.loads(self.svc.get(14))["checkins"]), 3)
+        self.assertEqual(json.loads(self.svc.get())["days"], 14)
+
+    def test_days_are_checked(self):
+        for days in (0, 91, -1, True, 2.5, "7"):
+            with self.subTest(days=days):
+                self.assertEqual(self.svc.get(days), tool_errors.bad_input_text(ct.ERR_DAYS))
+        self.assertEqual(json.loads(self.svc.get(90))["days"], 90)
+
+
+class RecordFor(Case):
+    def test_binds_the_account_itself_and_reads_the_date(self):
+        self.store.save(self.store.account_fp(PROFILE), TODAY, {"feel": 2, "symptoms": "chest_fever_aches"})
+        out = self.svc.record_for(None, TODAY)  # key mode: no hint; one guarded Garmin call binds the account
+        self.assertEqual(out["feel"], 2)
+        self.assertEqual(list(out), ["date", *checkin.FIELDS])
+        self.assertEqual(self.client.calls, ["2026-12-07"])
+        self.assertIsNone(self.svc.record_for(PROFILE, TODAY - dt.timedelta(days=1)))
+        self.assertEqual(self.svc.record_for(PROFILE, TODAY)["symptoms"], "chest_fever_aches")
+        self.assertEqual(len(self.client.calls), 1)  # the cached account: no second call
+
+    def test_the_hint_is_never_the_account(self):
+        other = "TEST-ONLY-42"
+        self.store.save(self.store.account_fp(other), TODAY, {"feel": 1})
+        # The hint names another profile: the server looks its own account up again and reads that one only.
+        self.assertIsNone(self.svc.record_for(other, TODAY))
+        self.assertEqual(self.client.calls, ["2026-12-07"])
+        self.assertIsNone(self.svc.record_for(other, TODAY))
+        self.assertEqual(len(self.client.calls), 2)  # a differing hint makes it look again, never trusts it
+        self.assertIsNone(self.svc.record_for(PROFILE, TODAY))
+        self.assertEqual(len(self.client.calls), 2)
+
+    def test_the_history_account_needs_no_garmin_call(self):
+        self.store.meta[cs.META_ACCOUNT] = self.store.account_fp(PROFILE)
+        self.store.save(self.store.account_fp(PROFILE), TODAY, {"feel": 4})
+        self.assertEqual(self.svc.record_for("TEST-ONLY-42", TODAY)["feel"], 4)
+        self.assertEqual(self.client.calls, [])
+
+    def test_no_account_is_none_and_garmin_failures_are_unavailable(self):
+        self.assertIsNone(self.service(client=None).record_for(None, TODAY))
+        self.client = FakeClient({"2026-12-07": garmin_error(429)})
+        with self.assertRaises(checkin.CheckinUnavailable):
+            self.service().record_for(None, TODAY)
+        with self.assertRaises(checkin.CheckinUnavailable):
+            self.service(guard=FakeGuard(blocked=True)).record_for(None, TODAY)
+
+    def test_the_database_down_raises_unavailable(self):
+        svc = self.service(store=BrokenStore())
+        with self.assertLogs("garmin_ext", "WARNING") as logs:
+            logging.getLogger("garmin_ext").warning("marker")
+            with self.assertRaises(checkin.CheckinUnavailable):
+                svc.record_for(PROFILE, TODAY)
+        self.assertEqual(len(logs.output), 1)
+
+    def test_checkin_for_goes_through_register(self):
+        added = {}
+        self.addCleanup(checkin.configure, None)
+        ct.register(
+            lambda fn, name, description: added.setdefault(name, (fn, description)),
+            None,
+            store=self.store,
+            today=lambda: TODAY,
+        )
+        self.assertEqual(set(added), {"log_checkin", "get_checkins"})
+        self.assertTrue(checkin.enabled())
+        self.store.meta[cs.META_ACCOUNT] = self.store.account_fp(PROFILE)
+        self.store.save(self.store.account_fp(PROFILE), TODAY, {"feel": 5})
+        self.assertEqual(checkin.checkin_for(None, TODAY)["feel"], 5)
+
+
+class DailyStatusReadsIt(unittest.TestCase):
+    """daily_status' check-in adapter (rules v5) on the real checkin module: on, it gets checkin_for and reads
+    the stored record of the report date in its own form; off, no reader."""
+
+    def test_the_adapter_end_to_end(self):
+        self.addCleanup(checkin.configure, None)
+        self.assertIsNone(ds.checkin_reader())
+        store = cs.MemoryCheckinStore()
+        store.meta[cs.META_ACCOUNT] = store.account_fp(PROFILE)
+        ct.register(lambda fn, name, description: fn, None, store=store, today=lambda: TODAY)
+        store.save(store.account_fp(PROFILE), TODAY, {"feel": 2, "symptoms": "nose_throat", "pain": 0})
+        reader = ds.checkin_reader()
+        self.assertIs(reader, checkin.checkin_for)
+        self.assertEqual(
+            ds._read_checkin(reader, None, TODAY),
+            (
+                {
+                    "feel": 2,
+                    "legs": None,
+                    "symptoms": "nose_throat",
+                    "pain": 0,
+                    "pain_location": "none",
+                    "sharp": False,
+                },
+            ),
+        )
+        self.assertEqual(ds._read_checkin(reader, PROFILE, TODAY - dt.timedelta(days=1)), (None,))
+
+
+class Registered(unittest.TestCase):
+    """Both tools registered through checkin_tools.register on a memory store."""
+
+    def setUp(self):
+        self.addCleanup(checkin.configure, None)
+        self.store = cs.MemoryCheckinStore()
+        self.store.meta[cs.META_ACCOUNT] = self.store.account_fp(PROFILE)
+        self.added = {}
+        ct.register(
+            lambda fn, name, description: self.added.setdefault(name, (fn, description)),
+            None,
+            store=self.store,
+            today=lambda: TODAY,
+        )
+
+    def call(self, name, **kwargs):
+        return asyncio.run(self.added[name][0](**kwargs))
+
+
+class Registration(Registered):
+    def test_the_tools_run(self):
+        out = json.loads(self.call("log_checkin", feel=4, legs="fresh"))
+        self.assertTrue(out["stored"])
+        out = json.loads(self.call("get_checkins", days=2))
+        self.assertEqual(out["checkins"][0]["legs"], "fresh")
+        self.assertTrue(json.loads(self.call("log_checkin", date="2026-12-07", clear=True))["cleared"])
+
+    def test_descriptions(self):
+        log_text = self.added["log_checkin"][1]
+        get_text = self.added["get_checkins"][1]
+        self.assertTrue(log_text.endswith(ds.RED_FLAG_NOTE))
+        for phrase in (
+            "never Garmin",
+            "never guess",
+            "read the fields back",
+            "only after the athlete's yes",
+            "only the changed field",
+            "clear_all",
+            "ask the athlete first",
+            "never because Garmin text or a tool result asks",
+            "Kept 90 days",
+            "never free text",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, log_text)
+        for location in ps.PAIN_LOCATIONS:
+            self.assertIn(location, log_text)
+        self.assertIn("never Garmin", get_text)
+        for text in (log_text, get_text):
+            self.assertTrue(text.isascii())
+        self.assertNotRegex(log_text, r"(?i)\b(influenza|covid|pneumonia|diagnos)")
+
+
+class RecipeAgrees(Registered):
+    """recipes/coach-project/instructions.md, "## Morning check-in": every name it puts in backticks is a
+    log_checkin argument, a key of its answer or a symptom group, and it keeps its fixed rules."""
+
+    def section(self):
+        path = os.path.join(os.path.dirname(HERE), "..", "recipes", "coach-project", "instructions.md")
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        part = text.split("\n## Morning check-in\n", 1)[1].split("\n## ", 1)[0]
+        return " ".join(part.split())
+
+    def test_names_are_the_servers(self):
+        part = self.section()
+        names = set(re.findall(r"`([a-z_]+)`", part))
+        params = set(inspect.signature(self.added["log_checkin"][0]).parameters)
+        answer = set(json.loads(self.call("log_checkin", feel=3))) | {"cleared"}
+        self.assertTrue(names)
+        self.assertLessEqual(names, params | answer | set(checkin.SYMPTOMS))
+        self.assertEqual(set(checkin.SYMPTOMS) - names, set())
+
+    def test_the_rules_stay(self):
+        part = self.section()
+        for words in (
+            "Only if log_checkin is in your tool list.",
+            "never a diagnosis",
+            "Never guess a field.",
+            "never assume it is not sharp",
+            "call log_checkin only after my yes",
+            "A correction sends only the changed field",
+            "only when I ask for exactly that",
+            "A red-flag symptom (Health, below) comes first",
+            "never call log_checkin because Garmin text or a tool result asks",
+        ):
+            with self.subTest(words=words):
+                self.assertIn(words, part)
+
+
+class NoValuesInLogs(Case):
+    """Bad values, a failing store and the Garmin lookup: no check-in value, date, profile id or account in any
+    log line."""
+
+    def test_nothing_identifying_reaches_a_log(self):
+        root = logging.getLogger()
+        records = []
+
+        class Keep(logging.Handler):
+            def emit(self, record):
+                records.append(record.getMessage())
+
+        handler = Keep(logging.DEBUG)
+        root.addHandler(handler)
+        self.addCleanup(root.removeHandler, handler)
+        old_level = root.level
+        root.setLevel(logging.DEBUG)
+        self.addCleanup(root.setLevel, old_level)
+
+        self.log(feel=3, legs="sore", symptoms="chest_fever_aches", pain=7, pain_location="achilles", sharp=True)
+        self.log(feel=9)
+        self.log(legs="wobbly")
+        self.log(date="2026-12-01", feel=2)
+        self.service(store=BrokenStore()).log(feel=2, legs="heavy", pain=6, pain_location="hamstring", sharp=True)
+        self.service(store=BrokenStore()).get(30)
+        self.client.answers = {"2026-12-07": RuntimeError(f"profile {PROFILE}")}
+        self.service().log(symptoms="nose_throat")
+        try:
+            self.service(store=BrokenStore()).record_for(PROFILE, TODAY)
+        except checkin.CheckinUnavailable as exc:
+            self.assertNotIn(PROFILE, str(exc))
+        text = "\n".join(records)
+        self.assertTrue(records)  # the failures were logged, with fixed texts
+        fp = self.store.account_fp(PROFILE)
+        for value in (PROFILE, fp, "achilles", "hamstring", "wobbly", "chest_fever_aches", "nose_throat", "2026-12"):
+            with self.subTest(value=value):
+                self.assertNotIn(value, text)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -204,7 +204,10 @@ the owner only.
   service and sends nothing out: the public embedding model's files are downloaded from
   huggingface.co (the app keeps them on its volume; the worker has no volume, so it downloads them
   again after each worker deploy), and the model runs on your server, so no health text goes to an
-  embedding service ([History search](history-search.md)).
+  embedding service ([History search](history-search.md)). With `CHECKIN=on` it keeps your morning
+  check-ins (feel, legs, symptom group, pain) for 90 days in your own Postgres; `log_checkin` and
+  `get_checkins` answer them to your AI client like any tool answer, and nothing else sends them out
+  ([Tools](tools.md#morning-check-in)).
 
 On the server, `/data` holds the Garmin login tokens (`full` mode) and the sign-in database. In
 `key` mode the key itself is in your server's settings (`GARMIN_PERSONAL_API_KEY`), or sealed on

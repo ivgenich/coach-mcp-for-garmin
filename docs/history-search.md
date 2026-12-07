@@ -64,6 +64,23 @@ A day fetched again (the Monday recheck, or a day fetched again because it was n
 answer of every source that answered, an empty answer too (a value Garmin no longer has becomes null), and
 keeps the stored values of a source that failed this time.
 
+## Check-ins
+
+The morning check-in (`CHECKIN=on`, from 1.3.0; [Tools](tools.md#morning-check-in)) keeps its records in the
+same schema, in `history.checkins`: one row per account fingerprint and day with feel, legs, symptoms, pain,
+pain location and sharp (numbers and fixed words only, never free text), and when the row was made and last
+changed. Rows older than 90 days are deleted by each check-in write, in the same transaction, and left out of
+every read; the worker's daily sweep deletes them too when history search runs.
+
+The check-in needs only `DATABASE_URL`, not history search: with `HISTORY_SEARCH` off there is no worker, no
+scheduler and no pgvector. At each start the app creates the schema, `history.meta` and `history.checkins`
+itself (`ext/history_sql/006_checkins.sql`, safe to run again; a failure is one log line and the tools answer
+"No data: ..." until the table is there). With history search on, its migrations run the same file as
+version 6. The rows use the history index's account fingerprint and salt: the app takes the account the
+index recorded, else the profile id from one guarded Garmin call, kept 6 hours
+([SECURITY.md](../SECURITY.md#how-the-check-in-behaves)). The image needs the database driver, so build it
+with `HISTORY=1` (the history image).
+
 ## How far back the history goes
 
 The worker fills the history newest day first, one day at a time, up to a year back (plus 3 weeks for the
@@ -97,7 +114,8 @@ first days of a break count as days with data; that only delays the stop, so it 
   (one ERROR line, nothing removed) while the plans still have workouts on Garmin from today on: run
   `python ext/launch.py --plan-cleanup` first ([training-plan.md](training-plan.md)), then redeploy with
   the flag still set. To keep the plans and their feedback, export them first
-  ([Back up before a deploy](maintenance.md#back-up-before-a-deploy-railway)).
+  ([Back up before a deploy](maintenance.md#back-up-before-a-deploy-railway)). It drops the check-ins too;
+  `log_checkin` with `clear_all` removes only those.
 - Turning history search off (`HISTORY_SEARCH=off`) keeps the stored history, but the app deletes the
   sealed Garmin token row at its next start while `DATABASE_URL` is still set (an image built without
   `HISTORY=1` cannot reach the database and logs one line saying so). With history search on in key mode

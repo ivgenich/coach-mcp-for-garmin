@@ -321,7 +321,11 @@ class ModuleSource(unittest.TestCase):
             "INSTRUCTIONS_TRACKING",
             "INSTRUCTIONS_PLAN_TRACKING",
         )
-        self.assertEqual(set(assigned), {*names, "FREE_TEXT_NOTE", "FREE_TEXT_TOOLS"})
+        self.assertEqual(
+            set(assigned), {*names, "FREE_TEXT_NOTE", "FREE_TEXT_TOOLS", "CHECKIN_SENTENCE", "CHECKIN_ROOM"}
+        )
+        self.assertEqual(ast.literal_eval(assigned["CHECKIN_SENTENCE"]), server_instructions.CHECKIN_SENTENCE)
+        self.assertEqual(ast.literal_eval(assigned["CHECKIN_ROOM"]), server_instructions.CHECKIN_ROOM)
         for name in names:
             with self.subTest(name=name):
                 self.assertEqual(ast.literal_eval(assigned[name]), getattr(server_instructions, name))

@@ -32,9 +32,21 @@ from test_launch_support import (
 
 EXT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # ext/: the modules under test
 KEY_FILE = os.path.join(EXT, os.pardir, "config", "enabled-tools-key.txt")
-OWN_WRITES = frozenset({"plan_commit", "plan_cancel", "plan_apply_changes", "log_feedback", "plan_activate"})
+OWN_WRITES = frozenset(
+    {"plan_commit", "plan_cancel", "plan_apply_changes", "log_feedback", "plan_activate", "log_checkin"}
+)
 SWITCH_TOOLS = (
-    frozenset({"find_similar_weeks", "search_history", "plan_assess", "plan_preview", "plan_get", "plan_review_week"})
+    frozenset(
+        {
+            "find_similar_weeks",
+            "search_history",
+            "plan_assess",
+            "plan_preview",
+            "plan_get",
+            "plan_review_week",
+            "get_checkins",
+        }
+    )
     | OWN_WRITES
 )
 NOT_SHOWN = "GARMIN_ENABLED_TOOLS: an entry is not a tool name (it is not shown)"
@@ -164,6 +176,7 @@ class AllowedToolsWithLists(UpstreamCase):
             "PLAN_TOOLS": "on",
             "PLAN_WRITES": "on",
             "PLAN_TRACKING": "on",
+            "CHECKIN": "on",
         }
 
     def allowed(self, env, baked=None):
