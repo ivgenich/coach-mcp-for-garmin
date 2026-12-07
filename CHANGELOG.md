@@ -24,6 +24,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
   pain cap the recommendation in one cap stage with logged pain (new code `rest`; `caps`,
   `recommendation_uncapped`, `plan_swap`), in both Garmin modes; flags and level never change. New answer field
   `level_reason` ([Rules version 5](docs/daily-status.md#rules-version-5)).
+- Evals: the check-in group (C01-C11) and S14-S15 check the read-back before storing, the caps reported as given
+  and the A8 swap only offered, over the real check-in tools and an in-memory store
+  ([Evals](docs/evals.md#what-is-measured)).
 
 ### Changed
 
@@ -31,9 +34,7 @@ and so what a MAJOR, MINOR or PATCH release may change:
   `shorten`), and with such a cap a long run today becomes an easy run of at most the plan's easy-run length.
   It is only proposed: nothing changes until you approve it, as before. Every `change_id` changes with the
   rules version: review the week again for new ids and a new apply token
-  ([Plan review rules v2](docs/training-plan.md#plan-review-rules-v2)). Evals: the check-in group (C01-C11) and
-  S14-S15 check the read-back before storing, the caps reported as given and the A8 swap only offered
-  ([Evals](docs/evals.md#what-is-measured)).
+  ([Plan review rules v2](docs/training-plan.md#plan-review-rules-v2)).
 - Coach Project: the note for my coach follows a fixed outline filled only from tool results (dates, sessions done
   of due and a server plan's counts, volume, nights under 6 h, HRV, load and flags, logged effort and pain, approved
   review changes, the athlete's own words, "Drafted with Claude"); no number a tool did not return, no medical

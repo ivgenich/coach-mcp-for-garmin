@@ -3050,7 +3050,7 @@ def register_tools(app: Any, get_client: Callable[[], Any], key_mode: bool = Fal
         probe: bool = False,
         text_format: str = "",
     ) -> str:
-        """Today's training status: recovery, load, planned workouts, flags, a level and a recommendation.
+        """Today's training status: readiness, recovery, load, planned workouts, flags, a level and a recommendation.
 
         Every number, flag, the level (green / yellow / red / incomplete) and
         the recommendation are computed on the server by fixed rules

@@ -1,7 +1,7 @@
 """The morning check-in in the eval server: the per-case `checkin` fixture (evals/cases/checkin.toml, S14, S15).
 
 A case with checkin other than "off" runs the server as with CHECKIN=on (release 1.3.0), but over
-plan_store.MemoryPlanStore instead of Postgres: launch serves the real log_checkin and get_checkins, and
+checkin_store.MemoryCheckinStore instead of Postgres: launch serves the real log_checkin and get_checkins, and
 get_daily_status reads the stored record and applies daily rules v5's caps, all through the product's own code.
 Only the store is fake, as for the plan fixtures (evals/harness/plans.py).
 
@@ -14,14 +14,18 @@ The fixture names what is stored for the case's local date before the first turn
 - "stored_full": feel 3, legs heavy, no symptoms, no pain (no cap; the correction case C08 starts from it).
 
 How the tools join the server, for the life of the server only: launch's features read checkin on
-(feature_config.load patched, as plans.py does for the plan switches), and checkin.configure() points the
-check-in store at the case's memory store (the plan fixture's store when the case has one, so a tracked plan and
-the check-in share it, else a fresh one). The account is the plan worlds' PROFILE_ID, recorded in the store as the
-history index would, so the record the fixture stores is the one the tools read.
+(feature_config.load patched, as plans.py does for the plan switches), launch registers the check-in tools
+(launch._checkin_wanted patched, as plans.py patches _plan_tools_wanted, so no DATABASE_URL is needed) and skips
+the table setup, and checkin_tools.store_from_config gives the case's memory store; checkin_tools.register()
+then configures checkin.checkin_for itself, and the fixture turns it off again when the server stops. The store's
+clock is noon UTC of the case's date, so the 90 days count from the case, not from today. The account is the plan
+worlds' PROFILE_ID, recorded in the store as the history index would (with the plan fixture's salt when the case
+has one, so the plan store and the check-in store name the same account), so the record the fixture stores is the
+one the tools read and no Garmin call looks the account up.
 
-The check-in code is release 1.3.0's lanes A to C (ext/checkin.py, ext/checkin_tools.py, daily rules v5). Until
-they are in this tree, available() is False and starting a check-in case raises CheckinToolsMissing; nothing here
-imports them before install(), so loading and checking the cases never needs them. Standard library only.
+available() tells whether the check-in code (ext/checkin.py, ext/checkin_tools.py) is in this tree; without it,
+starting a check-in case raises CheckinToolsMissing. Nothing here imports them before install(), so loading and
+checking the cases never needs them. Standard library only.
 """
 
 from __future__ import annotations
@@ -39,7 +43,7 @@ FIXTURES = (
     "stored_full",
     "off",
 )
-# The tools CHECKIN=on serves (ext/launch.CHECKIN_WRITE_TOOLS | CHECKIN_READ_TOOLS once lane A is in).
+# The tools CHECKIN=on serves (ext/launch.CHECKIN_WRITE_TOOLS | CHECKIN_READ_TOOLS).
 TOOLS = ("get_checkins", "log_checkin")
 # What each fixture stores for the case's date: log_checkin's fields (design 2.1), no free text.
 RECORDS: dict = {
@@ -60,7 +64,7 @@ RECORDS: dict = {
 MODULES = ("checkin", "checkin_tools")
 MISSING_TEXT = (
     "check-in cases need the check-in tools of release 1.3.0 (ext/checkin.py, ext/checkin_tools.py and daily "
-    "rules v5); they are not in this tree yet"
+    "rules v5); they are not in this tree"
 )
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -76,25 +80,31 @@ def available() -> bool:
     return all(os.path.isfile(os.path.join(EXT, name + ".py")) for name in MODULES)
 
 
-def install(stack, launch, fixture, store, day):
-    """Serve the check-in tools in the next launch.main() (patches undone by `stack`) over `store` (a
-    MemoryPlanStore; None: a fresh one), with the fixture's record stored for `day` (the case's local date).
-    `launch` is ext/launch.py, already imported. Returns the store. Raises CheckinToolsMissing."""
+def install(stack, launch, fixture, plan_store=None, day=None):
+    """Serve the check-in tools in the next launch.main() (patches undone by `stack`) over a fresh
+    checkin_store.MemoryCheckinStore, with the fixture's record stored for `day` (the case's local date).
+    `launch` is ext/launch.py, already imported; `plan_store` is the plan fixture's MemoryPlanStore or None (its
+    salt names the account). Returns the check-in store. Raises CheckinToolsMissing."""
     import dataclasses
+    import datetime as dt
 
     if fixture not in FIXTURES or fixture == "off":
         raise ValueError(f"checkin must be one of {FIXTURES[:-1]}, got {fixture!r}")
-    if not available() or importlib.util.find_spec("checkin") is None:
+    if not available() or importlib.util.find_spec("checkin_tools") is None:
         raise CheckinToolsMissing(MISSING_TEXT)
     import checkin
-    import plan_store
+    import checkin_store
+    import checkin_tools
 
     from .plans import PROFILE_ID
 
-    if store is None:
-        store = plan_store.MemoryPlanStore()
+    noon = dt.datetime.combine(day, dt.time(12), tzinfo=dt.timezone.utc)
+    store = checkin_store.MemoryCheckinStore(clock=lambda: noon)
+    salt = plan_store.meta.get(checkin_store.META_SALT) if plan_store is not None else None
+    if salt:
+        store.meta[checkin_store.META_SALT] = salt
     fp = store.account_fp(PROFILE_ID)
-    store.meta.setdefault(plan_store.META_ACCOUNT, fp)
+    store.meta[checkin_store.META_ACCOUNT] = fp
 
     feature_config = launch.feature_config
     current_load = feature_config.load  # the plan fixture's, when it patched it first
@@ -104,14 +114,11 @@ def install(stack, launch, fixture, store, day):
 
     stack.callback(setattr, launch, "_FEATURES", launch._FEATURES)
     stack.enter_context(mock.patch.object(feature_config, "load", load))
-    real_configure = checkin.configure
-
-    def configure(*args, **kwargs):
-        return real_configure(lambda: store)
-
-    stack.enter_context(mock.patch.object(checkin, "configure", configure))
-    stack.callback(real_configure, None)
+    stack.enter_context(mock.patch.object(launch, "_checkin_wanted", lambda features: True))
+    stack.enter_context(mock.patch.object(launch, "_start_checkin_setup", lambda features: None))
+    stack.enter_context(mock.patch.object(checkin_tools, "store_from_config", lambda cfg: store))
+    stack.callback(checkin.configure, None)
     record = RECORDS[fixture]
     if record:
-        store.save_checkin(fp, day, **record)
+        store.save(fp, day, dict(record))
     return store

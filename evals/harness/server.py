@@ -271,8 +271,9 @@ def start_server(
     as PLAN_WRITES=on does (plans.py: "declined" declines every confirmation form, "committed" has the next 7 days
     of the marathon plan on Garmin before the first call).
     checkin: a fixture of evals/harness/checkin.py ("empty", "stored_nose_throat", ...) serves the real
-    log_checkin and get_checkins as CHECKIN=on does (both modes), over the plan fixture's store when there is one;
-    it raises CheckinToolsMissing in a tree without the check-in code. "off" (the default) changes nothing.
+    log_checkin and get_checkins as CHECKIN=on does (both modes), over an in-memory check-in store (srv.checkin_store)
+    that names the plan fixture's account when there is one; it raises CheckinToolsMissing in a tree without the
+    check-in code. "off" (the default) changes nothing.
     Yields a Server: .tools, .instructions, .call(name, args), .calls."""
     if mode not in MODES:
         raise ValueError(f"mode must be one of {MODES}, got {mode!r}")
@@ -336,8 +337,7 @@ def _start(stack, mode, state, moment, tz, timeout, history="off", plan="off", w
     if history != "off":
         history_fixture.install(stack, ext.launch, history, moment.date(), keyed)
     store = plan_fixture.install(stack, ext.launch, writes, plan) if plan != "off" else None
-    if checkin != "off":
-        store = checkin_fixture.install(stack, ext.launch, checkin, store, moment.date())
+    checkins = checkin_fixture.install(stack, ext.launch, checkin, store, moment.date()) if checkin != "off" else None
 
     # Upstream's globals and launch's, restored when the server stops.
     saved = (
@@ -407,7 +407,8 @@ def _start(stack, mode, state, moment, tz, timeout, history="off", plan="off", w
     srv = Server(
         served[0], loop, log, mode, moment, tz, timeout, elicit=plan_fixture.decline if writes == "declined" else None
     )
-    srv.plan_store = store  # type: ignore[attr-defined]  # the MemoryPlanStore of a plan or check-in fixture (tests move its clock), else None
+    srv.plan_store = store  # type: ignore[attr-defined]  # the MemoryPlanStore of a plan fixture (tests move its clock), else None
+    srv.checkin_store = checkins  # type: ignore[attr-defined]  # the MemoryCheckinStore of a check-in fixture, else None
     if writes == "committed":
         plan_fixture.seed(srv.call)
         with log._lock:

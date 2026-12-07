@@ -93,8 +93,9 @@ proposes A8 (review rules v2).
 `start_server(..., checkin="empty")` (or a `stored_*` fixture) runs the server as with `CHECKIN=on` (release
 1.3.0) over a memory store (`checkin.py`, the cases in `evals/cases/checkin.toml`, S14 and S15): launch serves the
 real `log_checkin` and `get_checkins`, and a `stored_*` fixture stores one record for the case's date before the
-first turn, which `get_daily_status` reads (daily rules v5's caps). The store is the plan fixture's when the case
-has one. The check-in code is not imported before the start: in a tree without `ext/checkin.py` and
+first turn, which `get_daily_status` reads (daily rules v5's caps). The store is a
+`checkin_store.MemoryCheckinStore` (`srv.checkin_store`) whose clock is the case's date; it records the plan worlds'
+account, with the plan fixture's salt when the case has one, so no Garmin call looks the account up. The check-in code is not imported before the start: in a tree without `ext/checkin.py` and
 `ext/checkin_tools.py` a check-in case raises `CheckinToolsMissing` and the other cases run as before.
 `checkin="off"` (the default) changes nothing.
 

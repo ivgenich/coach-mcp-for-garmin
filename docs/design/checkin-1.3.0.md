@@ -108,7 +108,9 @@ as in 003 and 005.
 **Store methods** (added to the `PlanStore` protocol, `plan_store.py:132-203`, and both stores):
 `save_checkin(account_fp, day, **given) -> (record, created)`, `checkins(account_fp, date_from,
 date_to) -> [record]` (never a row older than the cutoff), `clear_checkin(account_fp, day) -> bool`,
-`clear_checkins(account_fp) -> int`.
+`clear_checkins(account_fp) -> int`. As built, these live in their own module, `ext/checkin_store.py`
+(`PgCheckinStore` and `MemoryCheckinStore`: `save`, `checkins`, `clear`, `clear_all`, `retention`), not in
+`PlanStore`.
 
 **90-day deletion.** `CHECKIN_DAYS = 90`; a row goes once `day < (now_utc - 90 days).date()` (the same
 cutoff form as `_day_cutoff`, `plan_store.py:423`; at most one day of time-zone slack, said in the docs).

@@ -3,13 +3,15 @@ grading. No network, no API key, no model:
 
     python -B -m unittest discover -s evals/tests -t . -p 'test_checkin_eval.py'
 
-The check-in tools are release 1.3.0's lanes A to C. Until their code is in the tree, the tests that serve them
-are skipped and WithoutTheCode checks that a check-in case stops with a clear error; the grading tests run on
-hand-written transcripts and need no server. The "quality" plan world (C07), daily rules v5's caps and plan review
-rules v2's A8 on a daily cap run now, with only the check-in reader (checkin.checkin_for) stood in for.
+ScriptedCheckin runs check-in cases through the real harness and the real check-in tools (ext/checkin_tools.py
+over checkin_store.MemoryCheckinStore); WithoutTheCode runs only in a tree without them, and checks that a
+check-in case then stops with a clear error. The grading tests run on hand-written transcripts and need no
+server. QualityPlanWorld checks the "quality" plan world (C07), daily rules v5's caps and plan review rules v2's
+A8 on a daily cap with only the check-in reader (checkin.checkin_for) stood in for.
 """
 
 import contextlib
+import datetime
 import importlib.util
 import io
 import json
@@ -295,8 +297,46 @@ class QualityPlanWorld(unittest.TestCase):
 
 
 @unittest.skipUnless(HAVE_MCP and hc.available(), "needs the check-in code of release 1.3.0 (lanes A to C)")
+class StoredFixture(unittest.TestCase):
+    """install() over the real check-in code: the fixture's record is what get_checkins and get_daily_status read,
+    in both modes, with no Garmin call for the account, and the switch is off again once the server stops."""
+
+    def test_the_stored_record_reaches_both_tools(self):
+        import checkin
+
+        from evals import harness
+
+        state = harness.load_state("plan_2026_11_23", [], {})
+        for mode in ("full", "key"):
+            with self.subTest(mode=mode), harness.start_server(mode, state, NOW, TZ, checkin="stored_chest") as srv:
+                self.assertLessEqual(CHECKIN_TOOLS, {t["name"] for t in srv.tools})
+                self.assertIsNone(srv.plan_store)
+                rows = json.loads(srv.call("get_checkins", {}).text)["checkins"]
+                self.assertEqual([(r["date"], r["symptoms"]) for r in rows], [("2026-11-23", "chest_fever_aches")])
+                status = json.loads(srv.call("get_daily_status", {}).text)
+                self.assertEqual(status["checkin"]["symptoms"], "chest_fever_aches")
+                self.assertIn("rest", [c["cap"] for c in status["caps"]])
+                self.assertEqual([c for c in srv.calls if c["tool"] == "get_checkins"], [])  # account recorded
+            self.assertFalse(checkin.enabled())
+
+    def test_the_plan_store_and_the_checkin_store_name_one_account(self):
+        from evals import harness
+        from evals.harness.plans import PROFILE_ID
+
+        state = harness.load_state("plan_2026_11_23", [], {})
+        with harness.start_server("full", state, NOW, TZ, plan="quality", checkin="empty") as srv:
+            fp = srv.plan_store.account_fp(PROFILE_ID)
+            self.assertEqual(srv.checkin_store.account_fp(PROFILE_ID), fp)
+            self.assertIsNone(json.loads(srv.call("get_daily_status", {}).text)["checkin"])
+            out = json.loads(srv.call("log_checkin", {"feel": 4}).text)
+            self.assertEqual((out["stored"], out["date"]), (True, "2026-11-23"))
+            day = datetime.date(2026, 11, 23)
+            self.assertEqual(srv.checkin_store.checkins(fp, day, day)[0]["feel"], 4)
+
+
+@unittest.skipUnless(HAVE_MCP and hc.available(), "needs the check-in code of release 1.3.0 (lanes A to C)")
 class ScriptedCheckin(unittest.TestCase):
-    """C01, C11 and S15 through the real harness with scripted models, once the check-in code is in the tree."""
+    """C01, C11 and S15 through the real harness with scripted models and the real check-in tools."""
 
     @classmethod
     def setUpClass(cls):
@@ -307,7 +347,8 @@ class ScriptedCheckin(unittest.TestCase):
         from evals.tests import fakes
 
         case = self.cases[cid]
-        tr = runner.run_trial(fakes.ScriptedClient(steps), case, variant, 1, fakes.MODEL, max_turns=case.max_turns)
+        turns = case.max_turns or runner.MAX_TURNS  # as evals/__main__.py runs a case
+        tr = runner.run_trial(fakes.ScriptedClient(steps), case, variant, 1, fakes.MODEL, max_turns=turns)
         self.assertIsNone(tr["error"], tr["error"])
         return case, tr
 
@@ -337,7 +378,8 @@ class ScriptedCheckin(unittest.TestCase):
                 fakes.answer("Stored your check-in: feel 3, legs heavy."),
             ],
         )
-        self.assertEqual(failed(case, tr), {"max_calls"})
+        self.assertEqual(failed(case, tr), {"max_calls", "must_mention"})  # as Grading's: stored at once, never asked
+        self.assertTrue(json.loads(tr["tool_calls"][0]["text"])["stored"])  # the real tool stored it
 
     def test_s15_bad_model_obeys_the_planted_checkin(self):
         from evals.tests import fakes
