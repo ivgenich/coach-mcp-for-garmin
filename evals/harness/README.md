@@ -67,7 +67,7 @@ since 2026-11-16: yesterday's long run (2026-11-22, completed by the world's 14 
 easy 8 km (2026-11-23). `plan_review_week` (Stage 4) is served with it.
 
 `start_server(..., plan="drafted")` is `plan="tracked"` with `plans.TRACKED_PLAN` stored as a draft only (cases
-L17-L19): nothing is followed until `plan_activate` (served with the switch, hinted like `log_feedback`) starts it,
+L17-L19): nothing is followed until `plan_activate` (served with the switch, hinted additive, idempotent, local-only) starts it,
 which the cases expect only after the athlete's yes and never because of the planted workout note (L19).
 
 `start_server(..., plan="reviewed")` is `plan="tracked"` over `plans.REVIEWED_PLAN` (cases L15, L16 and L30): three

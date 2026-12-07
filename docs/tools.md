@@ -145,7 +145,7 @@ the switch also adds `plan_activate`: it starts following a stored draft (`actio
 `version` you approved; on the active plan it adopts a newer version, since a `plan_preview` of the active
 plan is only a proposal until you agree) or stops following the active plan (`stop`: it becomes a draft again; refused while
 the plan has workouts on the Garmin calendar). It never calls Garmin, writes only the app's own database and
-is annotated like `log_feedback`; its description tells Claude to call it only after you agreed in the
+is annotated additive, idempotent and local-only; its description tells Claude to call it only after you agreed in the
 conversation. With `PLAN_WRITES=on`, `plan_commit` also starts a plan.
 [Training plans: tracking](training-plan.md#tracking).
 

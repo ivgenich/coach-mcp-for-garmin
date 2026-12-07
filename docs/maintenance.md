@@ -206,11 +206,13 @@ the weekly review dropped). It refuses, and changes nothing, when:
 
 A file can hold rows of several Garmin accounts, when the old server once signed in to another account.
 With `--rebind-account` only the rows of the account the old server's history index belongs to (the file's
-`account_fp`, written once its history worker had indexed a day) move to this database's account; the rows of the other
-accounts are left out, and the counts show them as not added. Moving them all would give one Garmin
-account the plans and health numbers of another. If the file has several accounts but no `account_fp`,
-the import refuses `--rebind-account`: import that file without it into a new database, before the server
-first starts there, and every account keeps its rows.
+`account_fp`, written once its history worker had indexed a day) move to this database's account; the rows of
+the other accounts are left out, and the counts show them as not added. Moving them all would give one Garmin
+account the plans and health numbers of another. The history index keeps the first account it indexed: while
+the old server was signed in to another Garmin account (history search says so), the export writes no
+`account_fp`, since that account would be the wrong one. If the file has several accounts but no
+`account_fp`, the import refuses `--rebind-account`: import that file without it into a new database, before
+the server first starts there, and every account keeps its rows.
 
 A full restore on a new Postgres: deploy with the new `DATABASE_URL`, run the import (with
 `--rebind-account` if it asks for it), then check `plan_get` in Claude. `plan_get` shows the plans once the

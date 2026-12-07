@@ -228,9 +228,10 @@ class Contract:
         self.assertIsNone(target.tracked_plan(fp))
         self.assertEqual(target.account_fp(PROFILE), own, "the database keeps its own salt")
 
-    def two_accounts(self, own_account):
+    def two_accounts(self, own_account, mismatch=False):
         """An export of a database that served two Garmin accounts (PROFILE's season, then OTHER's active plan
-        and day feedback of both); `own_account` sets the file's meta account_fp to PROFILE's."""
+        and day feedback of both); `own_account` sets the database's meta account_fp to PROFILE's, `mismatch`
+        its account_mismatch (the server signed in to OTHER after the history index took PROFILE)."""
         store, fp, a, b, _t = self.season()
         self.day_table(store, True)
         other = store.account_fp(OTHER)
@@ -240,6 +241,8 @@ class Contract:
         self.put_day(store, other, DAY, 2, 0, "none")
         if own_account:
             self.set_meta(store, ps.META_ACCOUNT, fp)
+        if mismatch:
+            self.set_meta(store, ps.META_MISMATCH, "yes")
         return pe.export_data(store), fp, a, b
 
     def test_rebind_of_a_file_of_several_accounts_moves_its_own_account_only(self):
@@ -275,6 +278,20 @@ class Contract:
         fresh = self.fresh()  # the way out: a database with no salt yet keeps every account
         self.day_table(fresh, True)
         self.assertEqual(pe.import_data(fresh, doc)["plans"], (3, 3))
+
+    def test_a_database_signed_in_to_another_account_exports_no_account(self):
+        # account_fp stays PROFILE's while the server uses OTHER: rebinding PROFILE's rows to the new
+        # database's account (OTHER's) would move the wrong plans and drop OTHER's own.
+        doc, *_ = self.two_accounts(own_account=True, mismatch=True)
+        self.assertIsNone(doc["meta"][ps.META_ACCOUNT])
+        self.assertNotIn(ps.META_MISMATCH, doc["meta"])
+        target = self.fresh()
+        self.day_table(target, True)
+        self.set_meta(target, ps.META_ACCOUNT, target.account_fp(OTHER))
+        with self.assertRaises(pe.ImportRefused) as cm:
+            pe.import_data(target, doc, rebind=True)
+        self.assertIn("several Garmin accounts", str(cm.exception))
+        self.assertEqual(self.plan_count(target), 0)
 
     def test_a_file_of_several_accounts_imports_again_into_its_own_database(self):
         doc, fp, *_ = self.two_accounts(own_account=True)
