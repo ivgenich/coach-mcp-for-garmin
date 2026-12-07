@@ -21,6 +21,8 @@ with the 1.2.5 changes below. Update from 1.2.4 straight to 1.2.6; the server is
   no GitHub Release. `build-image.yml` again declares no permissions and runs with its caller's token, as in
   1.2.4, and a test keeps it so; OpenSSF Scorecard's Token-Permissions names it, on purpose
   ([docs/maintenance.md](docs/maintenance.md#releasing-the-images)).
+- CI's upgrade test starts from the newest release whose image is in `config/image-digests.txt`, so it
+  passes over 1.2.5, which has none.
 
 ## [1.2.5] - 2026-12-07
 

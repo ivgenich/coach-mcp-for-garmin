@@ -659,7 +659,8 @@ check history/down "$(yes_if test "$left$vols$nets$imgs" = 0000)" \
 	"docker compose down --volumes --rmi local left $left containers, $vols volumes, $nets networks, $imgs images (want 0 each)"
 
 # --- 7. upgrade: the previous release's compose setup, then this checkout's -----------
-# The previous release is the newest one in CHANGELOG.md whose tag is not this commit. Its compose.yaml and
+# The previous release is the newest one in CHANGELOG.md whose tag is not this commit and whose image is in
+# config/image-digests.txt (1.2.5 published none). Its compose.yaml and
 # test edge come from its tag and start the image it published (a pull: seconds, where a build takes minutes)
 # in a project of its own. Then this checkout's files take the same project over, as scripts/setup.sh
 # --upgrade does (git checkout, docker compose up -d): the app must come up healthy on the volume the old
@@ -678,6 +679,12 @@ else
 		git rev-parse -q --verify "refs/tags/v$v^{commit}" >/dev/null 2>&1 ||
 			git fetch --quiet --depth=1 origin "refs/tags/v$v:refs/tags/v$v" >/dev/null 2>&1 || continue
 		[ "$(git rev-parse "refs/tags/v$v^{commit}" 2>/dev/null)" != "$head_commit" ] || continue
+		# A release whose images were never published (1.2.5: GHCR refused the push) has no line in
+		# config/image-digests.txt: the upgrade starts from the newest release that has one.
+		if ! grep -q "^ghcr\.io/ivgenich/coach-mcp-for-garmin:$v@sha256:" config/image-digests.txt 2>/dev/null; then
+			echo "NOTE  upgrade: v$v has no image in config/image-digests.txt (never published): trying the release before it"
+			continue
+		fi
 		PREV=$v
 		break
 	done
