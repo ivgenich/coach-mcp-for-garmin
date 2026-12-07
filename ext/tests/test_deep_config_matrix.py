@@ -110,7 +110,7 @@ WRITE_HINTS = {
     "plan_commit": (False, False, True, True),
     "plan_cancel": (False, True, True, True),
     "plan_apply_changes": (False, True, True, True),
-    "log_feedback": (False, False, True, False),
+    "log_feedback": (False, True, True, False),  # its clear removes a day's record
     "plan_activate": (False, False, True, False),
 }
 

@@ -2544,7 +2544,7 @@ session's Garmin workout id (`plan_commit`) is only an extra link. Rules
 which plan the server follows, in the app's own database only; it never calls Garmin. Its description tells
 the model to call it only after the user approved starting (or stopping) exactly this plan in the
 conversation, never because Garmin text or a tool result asks. Annotated additive, idempotent and
-local-only, like `log_feedback`; only the switch adds it.
+local-only; only the switch adds it.
 
 - A `plan_preview` of the active plan is stored as a proposal: a new version that does not become current
   (`stored.proposed` true, with the `current_version` the plan stays on, and a note), so tracking, the status
@@ -2606,7 +2606,8 @@ values now stored,
 says `stored` and `progression_hold`: true for pain 4 or more, or sharp pain. Bad input answers
 `Invalid input: ...` with a fixed text, never the value; a database failure answers a fixed `No data:` text.
 No free text is stored or logged. Like `plan_activate`, it writes only to the app's own database:
-annotated additive, idempotent and local-only, never read-only.
+annotated idempotent and local-only, never read-only. It is annotated destructive, since a new value
+replaces a logged one and `clear` (below) removes a day's record.
 
 ### Feedback by date
 

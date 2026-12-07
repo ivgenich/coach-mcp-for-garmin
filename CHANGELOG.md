@@ -62,7 +62,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
   ([Back up before a deploy](docs/maintenance.md#back-up-before-a-deploy-railway)).
 - `log_feedback` takes a `date` (yesterday or today) for a session that is not the plan's own, such as a coach's
   TrainingPeaks workout: effort and pain are stored by day with no plan needed (migration 005, kept 392 days,
-  `clear` removes one day), and `get_weekly_status` shows the week's as `feedback_by_date`.
+  `clear` removes one day, so `log_feedback` is now annotated destructive), and `get_weekly_status` shows the
+  week's as `feedback_by_date`.
 - Coach Project: a "Note for my coach" section. On request Claude drafts a weekly note for the athlete to read
   and send to a human coach: English, under 120 words, the week's numbers only as `get_weekly_status` and
   `compare_periods` return them, what the athlete said about pain or illness in their own words and marked as

@@ -64,9 +64,10 @@ INIT = {
 ACCEPT = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
 failed = []
 # The own write tools (launch.OWN_WRITE_TOOLS) and the destructiveHint each carries; all are idempotent.
+# log_feedback is destructive: its `clear` removes a day's record (launch.TRACKING_EFFECTS).
 WRITE_TOOL_DESTRUCTIVE = {
     "plan_commit": False,
-    "log_feedback": False,
+    "log_feedback": True,
     "plan_activate": False,
     "plan_cancel": True,
     "plan_apply_changes": True,

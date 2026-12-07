@@ -56,8 +56,8 @@ Checks (each prints PASS/FAIL with a reason, or SKIP; exit status 1 on any FAIL)
   write-tools (with --write-tools NAMES, a server with PLAN_WRITES=on) each
               named tool is listed in both eras with readOnlyHint=false,
               idempotentHint=true and the destructiveHint its kind has
-              (plan_commit, log_feedback, plan_activate additive; plan_cancel,
-              plan_apply_changes destructive); the instructions no longer
+              (plan_commit, plan_activate additive; plan_cancel,
+              plan_apply_changes, log_feedback destructive); the instructions no longer
               say "No tool changes any data.". No write tool is ever called.
 
 Without --tool-call the only tool call is get_daily_status with the date
@@ -141,7 +141,7 @@ TOOL_ERROR_LEAKS = ("2026-02-30", "Traceback", "Error executing tool")
 # destructiveHint each must carry (ADDITIVE: False, DESTRUCTIVE: True); every one is idempotentHint=true.
 WRITE_TOOL_DESTRUCTIVE = {
     "plan_commit": False,
-    "log_feedback": False,
+    "log_feedback": True,  # its clear removes a day's record (launch.TRACKING_EFFECTS)
     "plan_activate": False,
     "plan_cancel": True,
     "plan_apply_changes": True,

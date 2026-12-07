@@ -253,13 +253,17 @@ class Probe(unittest.TestCase):
         self.assertIn("all but the write tools readOnlyHint: no", lines["tools"])
 
     def test_log_feedback_must_be_local_only(self):
-        tools = [read_tool("get_stats"), write_tool("log_feedback", False, open_world=False)]
+        tools = [read_tool("get_stats"), write_tool("log_feedback", True, open_world=False)]
         code, lines = self.run_probe(tools, "get_stats,log_feedback", "--write-tools", "log_feedback")
         self.assertEqual(code, 0, lines)
-        tools = [read_tool("get_stats"), write_tool("log_feedback", False)]
+        tools = [read_tool("get_stats"), write_tool("log_feedback", True)]
         code, lines = self.run_probe(tools, "get_stats,log_feedback", "--write-tools", "log_feedback")
         self.assertEqual(code, 1)
         self.assertIn("log_feedback: openWorldHint True (want false)", lines["write-tools"])
+        tools = [read_tool("get_stats"), write_tool("log_feedback", False, open_world=False)]
+        code, lines = self.run_probe(tools, "get_stats,log_feedback", "--write-tools", "log_feedback")
+        self.assertEqual(code, 1)
+        self.assertIn("log_feedback: destructiveHint False (want true)", lines["write-tools"])
 
     def test_instructions_must_match_the_file(self):
         with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as f:

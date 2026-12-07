@@ -61,7 +61,7 @@ over a fresh in-memory plan store (`plans.py`): launch's plan registration runs 
 default) changes nothing. The base set `plan_2026_11_23` is the plan cases' Garmin world.
 
 `start_server(..., plan="tracked")` is `plan="memory"` with `PLAN_TRACKING=on` too (cases L13 and L14): launch
-serves `log_feedback` and `plan_activate` (hinted additive, idempotent, local-only) and `plan_tracking.configured_store()` is the same
+serves `log_feedback` (hinted destructive, idempotent, local-only) and `plan_activate` (additive, idempotent, local-only) and `plan_tracking.configured_store()` is the same
 memory store, so `get_daily_status` and `get_weekly_status` read it. The store holds `plans.TRACKED_PLAN`, active
 since 2026-11-16: yesterday's long run (2026-11-22, completed by the world's 14 km run, its feedback due) and today's
 easy 8 km (2026-11-23). `plan_review_week` (Stage 4) is served with it.

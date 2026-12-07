@@ -958,20 +958,26 @@ class PlanToolPolicy(UpstreamCase):
 
     def test_tracking_annotations_only_with_the_switch(self):
         self.launch.patch()
+        sets = ("ADDITIVE_TOOLS", "DESTRUCTIVE_TOOLS", "IDEMPOTENT_TOOLS", "LOCAL_ONLY_TOOLS", "READ_ONLY_TOOLS")
         for tool in ("log_feedback", "plan_activate"):
-            for name in ("ADDITIVE_TOOLS", "IDEMPOTENT_TOOLS", "LOCAL_ONLY_TOOLS", "READ_ONLY_TOOLS"):
+            for name in sets:
                 self.assertNotIn(tool, getattr(self.annotations, name))
         self.launch._FEATURES = feature_config.load(self.on(PLAN_TRACKING="on"))
         self.launch.patch()
-        for tool in ("log_feedback", "plan_activate"):
+        # log_feedback is destructive (its clear removes a day's record); plan_activate is additive.
+        for tool, effect, other in (
+            ("log_feedback", "DESTRUCTIVE_TOOLS", "ADDITIVE_TOOLS"),
+            ("plan_activate", "ADDITIVE_TOOLS", "DESTRUCTIVE_TOOLS"),
+        ):
             with self.subTest(tool=tool):
-                self.assertIn(tool, self.annotations.ADDITIVE_TOOLS)
+                self.assertIn(tool, getattr(self.annotations, effect))
+                self.assertNotIn(tool, getattr(self.annotations, other))
                 self.assertIn(tool, self.annotations.IDEMPOTENT_TOOLS)
                 self.assertIn(tool, self.annotations.LOCAL_ONLY_TOOLS)
                 self.assertNotIn(tool, self.annotations.READ_ONLY_TOOLS)
                 hints = self.annotations.annotations_for(tool)
                 self.assertFalse(hints.read_only_hint)
-                self.assertFalse(hints.destructive_hint)
+                self.assertEqual(hints.destructive_hint, tool == "log_feedback")
                 self.assertTrue(hints.idempotent_hint)
                 self.assertFalse(hints.open_world_hint)
 
