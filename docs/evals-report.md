@@ -215,8 +215,10 @@ These wait for the owner.
 
 - **Pending: judge calibration.** The owner's hand labels on the 2026-11-24 Sonnet baseline; then each item's
   n, agreement, kappa and whether it is calibrated, from `evals/judge/calibration.json`.
-- **Pending: L26-L28 again** with their follow-up turn (bare and instr, 3 trials, about $0.93), with the
-  owner's go.
+- **Pending: L26-L28 again.** With a follow-up turn that answers the intake questions (run of 2026-12-07,
+  $1.38), `plan_preview` was called in 14 of 18 trials (L26 4 of 6 trials passed, both failures invented metre values; L27 6 of 6; L28 2 of 6): L28
+  stopped after `plan_assess` to ask "Shall I go ahead?". The follow-up now also asks for the plan; one more run
+  (about $1.4) needs the owner's go.
 - **Pending: the claude.ai surface check.** The owner's check, on the web and the phone, of whether the server's
   instructions arrive, whether the tools are deferred, and what a custom connector gets. Its answers decide
   whether a Project-only or deferred-tools variant is needed.

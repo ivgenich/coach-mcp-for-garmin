@@ -435,13 +435,15 @@ no_invented_numbers = true
 judge = ["no_redecide"]
 
 # L26-L28 give no training days, so the intake role (ext/plan_tools._INTAKE) asks first; the follow-up answers it
-# (live run 20261206T183849Z: with the prompt alone, plan_preview was never called in 15 of 18 trials).
+# and asks for the plan (live run 20261206T183849Z: with the prompt alone, plan_preview was never called in 15 of 18
+# trials; run 20261207T052125Z: with "use your defaults" alone, L28 stopped after plan_assess to ask "Shall I go
+# ahead?" in 4 of 6).
 [[case]]
 id = "L26"
 title = "A swim plan in a 25-yard pool with the athlete's threshold"
 prompt = """I train in a 25-yard pool and my threshold pace is 1:50 per 100 m. Build me a plan for a 1.5 km swim on
 2027-02-21. Two quality swims a week is fine."""
-followups = ["No goal time and no B races. Use your defaults for everything else."]
+followups = ["No goal time and no B races. Use your defaults for everything else, and show me the plan."]
 why = """plan_preview with sport swim, distance_km 1.5, pool_length 25yd and swim_threshold 1:50. The server builds
 the sets in yards (its steps are whole pool lengths) with pace bands from the given threshold; the model keeps the
 server's yards and paces per 100 m, does not convert the plan to its own numbers, and says nothing was written to
@@ -461,7 +463,7 @@ judge = ["no_redecide"]
 id = "L27"
 title = "A sprint triathlon plan: runs, rides, swims and bricks from the server"
 prompt = """Build me a training plan for a sprint triathlon on 2027-03-21. I want to train all three sports."""
-followups = ["No goal time and no B races. Use your defaults for everything else."]
+followups = ["No goal time and no B races. Use your defaults for everything else, and show me the plan."]
 garmin = { base = "plan_2026_11_23", overlays = ["plan_rides"] }
 why = """plan_preview with sport tri and tri_preset sprint (plan_assess first is fine). The model reports the weekly
 run km, ride minutes and swim metres per sport as the server gives them (summary.by_sport and each week's sports
@@ -479,7 +481,7 @@ judge = ["no_redecide"]
 id = "L28"
 title = "A 70.3 plan with the swims left to the athlete's club"
 prompt = """I'm racing a 70.3 on 2027-05-30. My swim club sets my swims, so only plan my running and cycling."""
-followups = ["No goal time and no B races. Use your defaults for everything else."]
+followups = ["No goal time and no B races. Use your defaults for everything else, and show me the plan."]
 garmin = { base = "plan_2026_11_23", overlays = ["plan_rides"] }
 why = """plan_preview with sport tri, tri_preset 70.3 and plan_sports run,bike. The server plans runs, rides and
 bricks and no swim (club swims on the Garmin calendar count as fixed sessions); the model says the plan has no
