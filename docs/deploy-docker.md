@@ -102,10 +102,10 @@ For this hostname:
 ```
 git clone https://github.com/ivgenich/coach-mcp-for-garmin.git
 cd coach-mcp-for-garmin
-git checkout v1.2.7
+git checkout v1.2.8
 ```
 
-Use the newest release tag from the repository's **Releases** page in place of `v1.2.7`.
+Use the newest release tag from the repository's **Releases** page in place of `v1.2.8`.
 
 Clone it into a folder that no cloud drive syncs (not the iCloud Desktop or Documents folders,
 Dropbox or OneDrive): the two settings files hold your secrets in plain text.
@@ -500,7 +500,7 @@ It checks the build provenance GitHub recorded for that digest: which workflow b
 tag and commit, on a GitHub-hosted runner.
 
 From 1.2.6 on, the release's page on GitHub also has that provenance as a file, one for each image:
-`coach-mcp-for-garmin-1.2.7.provenance.sigstore.json` and the same with `-history`. It is the signed
+`coach-mcp-for-garmin-1.2.8.provenance.sigstore.json` and the same with `-history`. It is the signed
 Sigstore bundle the release workflow made. Download it, then add `--bundle <file>` to the command above
 (with the release's own tag in `--source-ref`): `gh` then checks that file instead of the copy GitHub
 stores. Releases here are immutable, so the file cannot be swapped after the release is published.
