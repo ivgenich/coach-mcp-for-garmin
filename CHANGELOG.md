@@ -57,7 +57,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - Plan export and import: `launch.py --export-plans FILE` writes the training plans, their versions,
   sessions and links, feedback, weekly changes and feedback by date to one JSON file (mode 600, no token);
   `--import-plans FILE [--rebind-account]` adds back only the rows the database lacks. With history search
-  on, `deploy.sh` saves an export on your computer before each upload (`DEPLOY_EXPORT=off` skips it)
+  on, `deploy.sh` saves an export on your computer before it sets any variable or uploads, and leaves no
+  half-written file on Ctrl-C (`DEPLOY_EXPORT=off` skips it)
   ([Back up before a deploy](docs/maintenance.md#back-up-before-a-deploy-railway)).
 - `log_feedback` takes a `date` (yesterday or today) for a session that is not the plan's own, such as a coach's
   TrainingPeaks workout: effort and pain are stored by day with no plan needed (migration 005, kept 392 days,

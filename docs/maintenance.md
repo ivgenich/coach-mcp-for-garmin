@@ -141,8 +141,10 @@ each session and the feedback by date. Two things need a copy before a deploy, a
   (`DEPLOY_EXPORT_DIR` picks another folder; never one inside the clone). The script prints the counts,
   never the content. If the export fails, a terminal asks whether to deploy anyway; without a terminal the
   script stops. `DEPLOY_EXPORT=off` skips it. It runs after the release check and the pre-race freeze, so
-  a deploy they stop exports nothing. The server you deploy over must have the export: the first
-  deploy of 1.2.5 over 1.2.4 has none, so answer yes once. That deploy only adds a table (migration 005)
+  a deploy they stop exports nothing, and before the script sets any service variable: the old server
+  answers it with its old secrets, and when it stops there no secret or token has changed. Ctrl-C during
+  the export leaves no part of the file behind. The server you deploy over must have the export: the
+  first deploy of 1.2.5 over 1.2.4 has none, so answer yes once. That deploy only adds a table (migration 005)
   and changes no plan or feedback row; for a copy of the database first, use the Postgres service's
   backups on Railway ([History worker](history-worker.md#set-it-up-on-railway) says where to turn them on).
 - **The Garmin login and the sign-ins** (on the `/data` volume, not in the database). Before a deploy that
