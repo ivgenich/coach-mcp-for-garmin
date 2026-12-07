@@ -903,7 +903,12 @@ class ArgumentChecks(unittest.TestCase):
     def test_every_plan_tool_has_a_row(self):
         launch = load_launch(self, Stubs().modules)
         plan_tools = launch.PLAN_READ_TOOLS | launch.PLAN_REVIEW_TOOLS | launch.OWN_WRITE_TOOLS
-        self.assertEqual(plan_tools, PLAN_TOOL_NAMES)
+        # 1.3.0: the check-in tools put no value into a Garmin path, and None means "not given" for their numbers
+        # and sharp: checkin_tools checks every argument itself, with fixed texts (test_checkin_tools.py).
+        checkin_tools = launch.CHECKIN_WRITE_TOOLS | launch.CHECKIN_READ_TOOLS
+        self.assertEqual(plan_tools - checkin_tools, PLAN_TOOL_NAMES)
+        self.assertFalse(checkin_tools & set(garmin_paths.ARGUMENT_CHECKS))
+        plan_tools -= checkin_tools
         for tool in plan_tools:
             with self.subTest(tool=tool):
                 self.assertIn(tool, garmin_paths.ARGUMENT_CHECKS)

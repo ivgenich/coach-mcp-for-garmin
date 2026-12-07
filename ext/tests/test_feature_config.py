@@ -402,6 +402,58 @@ class Plans(unittest.TestCase):
             self.assertNotIn("TEST-ONLY", line)
 
 
+class Checkin(unittest.TestCase):
+    """CHECKIN (1.3.0): off by default; on needs DATABASE_URL only (not HISTORY_SEARCH), ROLE=app, either mode."""
+
+    def test_off_by_default(self):
+        for env in ({}, {"CHECKIN": "off"}, {"CHECKIN": " OFF "}, {"CHECKIN": ""}, {"DATABASE_URL": db_url()}):
+            with self.subTest(env=sorted(env)):
+                self.assertEqual(fc.problems(env), [])
+                self.assertFalse(fc.load(env).checkin)
+        self.assertFalse(fc.FeatureConfig().checkin)
+
+    def test_on_with_a_database_only(self):
+        for mode in (FULL, KEY):
+            env = {**mode, "CHECKIN": "On", "DATABASE_URL": db_url()}
+            with self.subTest(mode=mode["GARMIN_AUTH"]):
+                self.assertEqual(fc.problems(env), [])
+                cfg = fc.load(env)
+                self.assertTrue(cfg.checkin)
+                self.assertFalse(cfg.history)
+                self.assertTrue(cfg.database_url_set)
+                self.assertEqual(cfg.summary(), "check-in on")
+                self.assertNotIn("TEST-ONLY", repr(cfg))
+        # With history search too, and beside the plan switches (independent of them).
+        env = history_env(CHECKIN="on", PLAN_TOOLS="on", PLAN_TRACKING="on")
+        self.assertEqual(fc.problems(env), [])
+        self.assertEqual(fc.load(env).summary(), "history search on, plan tools on, plan tracking on, check-in on")
+
+    def test_needs_a_database_and_the_app_role(self):
+        self.assertEqual(fc.problems({"CHECKIN": "on"}), [fc.ERR_C2])
+        self.assertFalse(fc.load({"CHECKIN": "on"}).checkin)
+        bad = {"CHECKIN": "on", "DATABASE_URL": "mysql://TEST-ONLY-x@h/db"}
+        self.assertEqual(fc.problems(bad), [fc.ERR_H3])
+        self.assertFalse(fc.load(bad).checkin)
+        for role in ("worker", "enqueue"):
+            with self.subTest(role=role):
+                env = history_env(CHECKIN="on", ROLE=role)
+                self.assertEqual(fc.problems(env), [fc.ERR_C3])
+                self.assertFalse(fc.load(env).checkin)
+
+    def test_a_bad_value_is_one_line_without_the_value(self):
+        for value in ("yes", "1", "true", "TEST-ONLY-secret"):
+            with self.subTest(value=value[:4]):
+                lines = fc.problems({"CHECKIN": value, "DATABASE_URL": db_url()})
+                self.assertEqual(lines, [fc.ERR_C1])
+                self.assertFalse(fc.load({"CHECKIN": value, "DATABASE_URL": db_url()}).checkin)
+                self.assertNotIn("TEST-ONLY", "".join(lines))
+
+    def test_texts_are_fixed_and_ascii(self):
+        for line in (fc.ERR_C1, fc.ERR_C2, fc.ERR_C3, fc.ERR_C4):
+            self.assertTrue(line.isascii() and line.isprintable())
+        self.assertEqual(fc.CHECKIN_PACKAGES, ("psycopg",))
+
+
 class Secrets(unittest.TestCase):
     def test_secret_values_cover_each_form(self):
         password = "TEST-ONLY-pw%2F" + secrets.token_urlsafe(8)

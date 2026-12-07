@@ -82,6 +82,9 @@ below runs):
   catch-up jobs at startup (docs/history-search.md);
 - HISTORY_FORGET=yes: main() deletes the stored history (history_store's
   forget_all()) before anything else uses the database;
+- CHECKIN=on: log_checkin and get_checkins (checkin_tools.py) join the list
+  in both Garmin modes, and the app creates their table at startup; it needs
+  DATABASE_URL only, not HISTORY_SEARCH (docs/tools.md);
 - ROLE=worker or enqueue: main() runs worker.py's or enqueue.py's main()
   instead of the server (entrypoint.sh starts those directly;
   docs/history-worker.md).
@@ -183,17 +186,32 @@ TRACKING_EFFECTS = {"log_feedback": "DESTRUCTIVE_TOOLS", "plan_activate": "ADDIT
 # as get_daily_status refreshing the links), so it is a read tool: hinted read-only, in OWN_READ_TOOLS. It joins
 # the allowed list only from the switch (full mode, ROLE=app), like the plan read tools.
 PLAN_REVIEW_TOOLS = frozenset({"plan_review_week"})
+# The morning check-in (CHECKIN=on, which needs DATABASE_URL only): log_checkin writes only the app's database,
+# never Garmin; it joins the allowed list only from the switch, in both Garmin modes, never from
+# config/enabled-tools.txt or GARMIN_ENABLED_TOOLS, and patch() annotates it destructive (a correction replaces a
+# value; clear and clear_all delete), idempotent and local-only. get_checkins reads only the database: read-only,
+# joined from the switch like HISTORY_TOOLS (GARMIN_ENABLED_TOOLS may narrow it away). Both skip the call guard:
+# the one Garmin call that may find the account goes through the guard inside checkin_tools.
+CHECKIN_WRITE_TOOLS = frozenset({"log_checkin"})
+CHECKIN_READ_TOOLS = frozenset({"get_checkins"})
+CHECKIN_EFFECTS = {"log_checkin": "DESTRUCTIVE_TOOLS"}
 # Tools that never call Garmin: the call guard skips them.
-NO_GARMIN_TOOLS = HISTORY_TOOLS | frozenset({"plan_get"}) | PLAN_TRACKING_TOOLS
+NO_GARMIN_TOOLS = (
+    HISTORY_TOOLS | frozenset({"plan_get"}) | PLAN_TRACKING_TOOLS | CHECKIN_WRITE_TOOLS | CHECKIN_READ_TOOLS
+)
 # This repo's read-only tools: patch() merges exactly these into upstream's READ_ONLY_TOOLS.
-OWN_READ_TOOLS = EXTRA_READ_ONLY_TOOLS | HISTORY_TOOLS | PLAN_READ_TOOLS | PLAN_REVIEW_TOOLS
+OWN_READ_TOOLS = EXTRA_READ_ONLY_TOOLS | HISTORY_TOOLS | PLAN_READ_TOOLS | PLAN_REVIEW_TOOLS | CHECKIN_READ_TOOLS
 # The plan write tools. Never merged into READ_ONLY_TOOLS, and never named in config/enabled-tools.txt or
 # GARMIN_ENABLED_TOOLS (both stay errors). PLAN_WRITE_TOOLS join the allowed list only with PLAN_WRITES=on and
 # PLAN_TRACKING_TOOLS only with PLAN_TRACKING=on (allowed_tools()); patch() then merges them into upstream's
 # effect sets (WRITE_EFFECTS; TRACKING_EFFECTS, idempotent and local-only) so their hints are right.
 # plan_apply_changes (Stage 4) joins only with PLAN_WRITES=on and PLAN_TRACKING=on (its token comes from
 # plan_review_week): destructive (it replaces the plan's own workouts) and idempotent (a done token replays).
-OWN_WRITE_TOOLS = frozenset({"log_feedback", "plan_activate", "plan_apply_changes", "plan_cancel", "plan_commit"})
+OWN_WRITE_TOOLS = frozenset(
+    {"log_checkin", "log_feedback", "plan_activate", "plan_apply_changes", "plan_cancel", "plan_commit"}
+)
+# The write tools that change only the app's own database (the --check-config line names them).
+OWN_DB_WRITE_TOOLS = PLAN_TRACKING_TOOLS | CHECKIN_WRITE_TOOLS
 PLAN_APPLY_TOOLS = frozenset({"plan_apply_changes"})
 PLAN_WRITE_TOOLS = frozenset({"plan_cancel", "plan_commit"})
 # The tools that may change Garmin (the write failure text, the --check-config count).
@@ -394,9 +412,10 @@ def allowed_tools(environ):
     invalid GARMIN_AUTH uses the full list (key_mode.check() reports it).
     With HISTORY_SEARCH=on (ROLE=app) the HISTORY_TOOLS join the list in
     both modes; with PLAN_TOOLS=on too the PLAN_READ_TOOLS join it (full mode
-    only), and with PLAN_TRACKING=on the PLAN_REVIEW_TOOLS. Of OWN_WRITE_TOOLS only PLAN_WRITE_TOOLS
-    (PLAN_WRITES=on), PLAN_TRACKING_TOOLS (PLAN_TRACKING=on) and PLAN_APPLY_TOOLS (both) join it, from their
-    switch only, never from a tool list.
+    only), and with PLAN_TRACKING=on the PLAN_REVIEW_TOOLS. With CHECKIN=on (ROLE=app) CHECKIN_READ_TOOLS
+    join it in both modes. Of OWN_WRITE_TOOLS only PLAN_WRITE_TOOLS (PLAN_WRITES=on), PLAN_TRACKING_TOOLS
+    (PLAN_TRACKING=on), PLAN_APPLY_TOOLS (both) and CHECKIN_WRITE_TOOLS (CHECKIN=on) join it, from their switch
+    only, never from a tool list.
     """
     mcp2_compat.install()
     from garmin_mcp import tool_annotations
@@ -420,6 +439,11 @@ def allowed_tools(environ):
         if getattr(features, "plan_tracking", False):
             baked = list(baked) + sorted(PLAN_REVIEW_TOOLS)
             read_only = read_only | (PLAN_REVIEW_TOOLS - write)
+    if checkin_tool_names(features):
+        baked = list(baked) + sorted(CHECKIN_READ_TOOLS)
+        read_only = read_only | (CHECKIN_READ_TOOLS - write)
+        if available is not None:
+            available = frozenset(available) | CHECKIN_READ_TOOLS
     allowed, errors = resolve_tools(environ, baked, read_only, write, available)
     if errors:
         raise ConfigError(errors)
@@ -434,7 +458,16 @@ def allowed_tools(environ):
         allowed = allowed | (PLAN_WRITE_TOOLS - _upstream_write_tools())
         if getattr(features, "plan_tracking", False):
             allowed = allowed | (PLAN_APPLY_TOOLS - _upstream_write_tools())
+    allowed = allowed | ((checkin_tool_names(features) & CHECKIN_WRITE_TOOLS) - _upstream_write_tools())
     return allowed | (plan_tracking_tools(features, key_mode=available is not None) - _upstream_write_tools())
+
+
+def checkin_tool_names(features):
+    """The check-in tools CHECKIN=on turns on (log_checkin and get_checkins), ROLE=app only, in both Garmin modes;
+    feature_config allows the switch only with a valid DATABASE_URL."""
+    if not (getattr(features, "checkin", False) and features.role == "app"):
+        return frozenset()
+    return CHECKIN_WRITE_TOOLS | CHECKIN_READ_TOOLS
 
 
 def plan_tracking_tools(features, *, key_mode=False):
@@ -486,6 +519,19 @@ def _merge_tracking_effects(tool_annotations, tracking):
         setattr(tool_annotations, effect, getattr(tool_annotations, effect) | {name})
     tool_annotations.IDEMPOTENT_TOOLS = tool_annotations.IDEMPOTENT_TOOLS | tracking
     tool_annotations.LOCAL_ONLY_TOOLS = tool_annotations.LOCAL_ONLY_TOOLS | tracking
+
+
+def _merge_checkin_effects(tool_annotations, names):
+    """CHECKIN=on: log_checkin is destructive (a correction replaces a value; clear and clear_all delete),
+    idempotent and local-only (it writes only the app's database), never read-only. Nothing changes without."""
+    writes = frozenset(names) & CHECKIN_WRITE_TOOLS
+    if not writes:
+        return
+    for name in writes:
+        effect = CHECKIN_EFFECTS[name]
+        setattr(tool_annotations, effect, getattr(tool_annotations, effect) | {name})
+    tool_annotations.IDEMPOTENT_TOOLS = tool_annotations.IDEMPOTENT_TOOLS | writes
+    tool_annotations.LOCAL_ONLY_TOOLS = tool_annotations.LOCAL_ONLY_TOOLS | writes
 
 
 # --- Argument checks and the Garmin request path guard (garmin_paths.py) --------------------------------------
@@ -1219,6 +1265,8 @@ def _package_errors(features):
         _has_module(m) for m in feature_config.HISTORY_PACKAGES
     ):
         errors.append(feature_config.ERR_H11)
+    if getattr(features, "checkin", False) and not all(_has_module(m) for m in feature_config.CHECKIN_PACKAGES):
+        errors.append(feature_config.ERR_C4)
     return errors
 
 
@@ -1247,9 +1295,10 @@ def _check_config_lines(environ):
         print(f"launch: config OK ({extra})", file=sys.stderr)
         return 0
     extra = f"; {extra}" if extra else ""
-    own_writes = allowed & PLAN_TRACKING_TOOLS
+    own_writes = allowed & OWN_DB_WRITE_TOOLS
     if own_writes:
-        # PLAN_TRACKING=on: log_feedback and plan_activate write the app's own database only; not read-only tools.
+        # PLAN_TRACKING=on: log_feedback and plan_activate, CHECKIN=on: log_checkin write the app's own database
+        # only; not read-only tools.
         allowed = allowed - own_writes
         verb = "writes" if len(own_writes) == 1 else "write"
         extra = f"; {' and '.join(sorted(own_writes))} {verb} only the app's database{extra}"
@@ -1328,6 +1377,8 @@ def patch(garmin_auth="full"):
             _register_history_tools(app, _FEATURES)
         if _plan_tools_wanted(_FEATURES):
             _register_plan_tools(app, _FEATURES, get_client)
+        if _checkin_wanted(_FEATURES):
+            _register_checkin_tools(app, _FEATURES, get_client, guard=lambda: _GUARD, key_mode=keyed)
         if _AUTH is not None:
             # The consent page and the root protected-resource metadata. app
             # is upstream's _ToolFilter, which passes custom_route() through.
@@ -1349,6 +1400,7 @@ def patch(garmin_auth="full"):
         _merge_write_effects(tool_annotations, tracking=bool(plan_tracking_tools(_FEATURES, key_mode=keyed)))
     # With the switches off the upstream sets stay untouched.
     _merge_tracking_effects(tool_annotations, plan_tracking_tools(_FEATURES, key_mode=keyed))
+    _merge_checkin_effects(tool_annotations, checkin_tool_names(_FEATURES))
     courses.register_tools = register_tools
     _keep_tools_on_the_loop()
     if not keyed:
@@ -1368,6 +1420,9 @@ _history_tools_wanted = feature_startup.history_tools_wanted
 _register_history_tools = feature_startup.register_history_tools
 _plan_tools_wanted = feature_startup.plan_tools_wanted
 _register_plan_tools = feature_startup.register_plan_tools
+_checkin_wanted = feature_startup.checkin_wanted
+_register_checkin_tools = feature_startup.register_checkin_tools
+_start_checkin_setup = feature_startup.start_checkin_setup
 _build_guard = feature_startup.build_guard
 _forget_history = feature_startup.forget_history
 _run_role = feature_startup.run_role
@@ -1391,7 +1446,7 @@ def _setup_features(features, environ, allowed=frozenset()):
 
     for value in feature_config.secret_values(features):
         tool_errors.register_secret(value)
-    if features.any_on or features.notes or features.history_forget:
+    if features.any_on or features.notes or features.history_forget or _checkin_wanted(features):
         _configure_logging()
     for note in features.notes:
         log.info("%s", note)
@@ -1439,6 +1494,9 @@ def _setup_features(features, environ, allowed=frozenset()):
             _start_catch_up(features)
     elif features.role == "app" and features.database_url_set:
         _start_token_cleanup(features)
+    if _checkin_wanted(features):
+        # CHECKIN=on: the check-in table, created by the app itself (no worker needed).
+        _start_checkin_setup(features)
 
 
 def _refresh_app_token():
@@ -1780,6 +1838,9 @@ def main(argv=None):
         name = "INSTRUCTIONS_PLAN_TRACKING" if tracking else "INSTRUCTIONS_PLAN"
         instructions = getattr(server_instructions, name, instructions)
         garmin_paths.allow_plan_writes(set(garmin_paths.WRITE_PATHS))
+    if allowed & CHECKIN_WRITE_TOOLS:
+        # CHECKIN=on: log_checkin writes the app's database; the text says so, whichever text it is.
+        instructions = server_instructions.with_checkin(instructions)
     overrides: dict[str, Any] = {
         "name": SERVER_NAME,
         "title": SERVER_TITLE,
