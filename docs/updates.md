@@ -5,6 +5,11 @@
 What a release means for you, the athlete and the owner of the server. Every change, with the
 numbers, is in [CHANGELOG.md](../CHANGELOG.md).
 
+### 1.2.8: a new README first screen
+
+1.2.8 changes only the README's first screen: a one-line pitch, an example answer and the questions to
+ask. The server is the same as 1.2.7's: update the image as usual, nothing else to do.
+
 ### 1.2.7: the same server, built a new way
 
 1.2.7 changes only how the images are built and published, and the README's choice of host. The
