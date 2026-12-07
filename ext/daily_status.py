@@ -2173,11 +2173,14 @@ _LOOKUP_LOGS = {
 }
 
 
-async def plan_call(work: Callable[[], _T], timeout_s: float, what: str = "plan") -> Optional[_T]:
+async def plan_call(
+    work: Callable[[], _T], timeout_s: float, what: str = "plan", expected: Tuple[type, ...] = ()
+) -> Optional[_T]:
     """work() in a daemon thread, awaited at most timeout_s: its result, or None when it raised or was slower.
 
     A daemon thread, not the loop's executor: a stuck database call must hold up neither the answer nor the
-    process shutdown. what ("plan" or "checkin") picks the log lines and names the thread."""
+    process shutdown. what ("plan" or "checkin") picks the log lines and names the thread; an `expected` failure
+    (the check-in store did not answer) is a warning, anything else an error (sc.log_soft_failure)."""
     failed, slow = _LOOKUP_LOGS[what]
     loop = asyncio.get_running_loop()
     done: "asyncio.Future[Optional[_T]]" = loop.create_future()
@@ -2192,7 +2195,7 @@ async def plan_call(work: Callable[[], _T], timeout_s: float, what: str = "plan"
             value = work()
         except Exception as exc:  # noqa: BLE001 - no plan section, never a failed report
             # plan_tracking's readers answer around a database failure themselves: what reaches here is a bug
-            sc.log_soft_failure(log, failed, exc)
+            sc.log_soft_failure(log, failed, exc, expected)
         try:
             loop.call_soon_threadsafe(settle, value)
         except RuntimeError:  # the loop has closed: nobody waits any more
@@ -2393,10 +2396,11 @@ def apply_caps(
     pain: plan feedback and feedback by date, merged (strongest_pain); checkin: the stored check-in of the
     report's date (its pain joins as the third source); planned: today's planned workouts as the
     recommendation read them (rule v2), else today; plan_hard_left: the plan's own hard or long session still to
-    do today; swap_key: that session's workout_key. When a cap applies: "recommendation_uncapped" (the table's
-    code) and "caps" after recommendation_en, "pain_cap" as in v4 (capped: whether the pain moved the code), and
-    "plan_swap", a pointer to the weekly review's A8, when a rest or no-hard cap meets the plan's own hard or
-    long session. Running it twice gives the same answer. Flags, level and in_range are never touched."""
+    do today; swap_key: the workout_key of today's session the weekly review's A8 can ease (plan_swap_key, on
+    today's report only). When a cap applies: "recommendation_uncapped" (the table's code) and "caps" after
+    recommendation_en, "pain_cap" as in v4 (capped: whether the pain moved the code), and "plan_swap", a pointer
+    to the weekly review's A8, when a rest or no-hard cap meets that session. Running it twice gives the same
+    answer. Flags, level and in_range are never touched."""
     base = str(status["recommendation_uncapped"] if "caps" in status else status.get("recommendation"))
     for key in ("caps", "recommendation_uncapped", "plan_swap"):
         status.pop(key, None)
@@ -2536,7 +2540,8 @@ def plan_planned(
 class PlanFacts(NamedTuple):
     """What add_plan hands the cap stage (apply_caps): the logged pain (plan feedback and feedback by date,
     merged), today's planned workouts as the recommendation read them (None: the calendar's), whether the plan's
-    own hard or long session is still to do today, and that session's workout_key (the A8 pointer)."""
+    own hard or long session is still to do today, and the workout_key of today's session the weekly review's A8
+    can ease (the A8 pointer; None on another day's report)."""
 
     pain: Optional[Dict[str, Any]]
     planned: Optional[List[Dict[str, Any]]]
@@ -2544,15 +2549,43 @@ class PlanFacts(NamedTuple):
     swap_key: Optional[str]
 
 
-def plan_swap_key(
+def plan_hard_key(
     sessions: Sequence[Mapping[str, Any]], first_roles: Collection[str], done: Collection[str]
 ) -> Optional[str]:
     """The workout_key of the plan's first quality session or long run of the day not yet done or partly done
-    (hard_or_long as the plan marks it, or a role plan_tracking.FIRST_ROLES names), else None."""
+    (hard_or_long as the plan marks it, or a role plan_tracking.FIRST_ROLES names), else None. The pain table's
+    hard_left reads it."""
     for s in sessions:
         key = s.get("workout_key")
         hard = bool(s.get("hard_or_long")) or s.get("role") in first_roles
         if hard and key and s.get("link_status") not in done:
+            return str(key)
+    return None
+
+
+# (sport, role) -> True when the weekly review's A8 can ease such a session today (plan_review.a8_swappable)
+SwapCheck = Callable[[Optional[str], Optional[str]], bool]
+
+
+def a8_swappable() -> Optional[SwapCheck]:
+    """plan_review.a8_swappable, the one test the review's A8 uses too, or None when the module is missing."""
+    try:
+        return cast(SwapCheck, importlib.import_module("plan_review").a8_swappable)
+    except ImportError:
+        return None
+
+
+def plan_swap_key(
+    sessions: Sequence[Mapping[str, Any]], done: Collection[str], swappable: Optional[SwapCheck]
+) -> Optional[str]:
+    """The workout_key of the plan's first session of the day that A8 can ease (`swappable`: a run's quality
+    session or long run, a ride's or a swim's quality session; never a race) and not yet done or partly done,
+    else None. None without the test."""
+    for s in sessions:
+        key = s.get("workout_key")
+        if swappable is None or not key or s.get("link_status") in done:
+            continue
+        if swappable(s.get("sport"), s.get("role")):
             return str(key)
     return None
 
@@ -2601,8 +2634,10 @@ async def add_plan(
         status["recommendation_en"] = recommendation_en(code, planned)
         status["recommendation_plan"] = [str(x["plan"]) for x in extra]
     # rules v3 to v5: the caps read the same planned workouts as the recommendation (calendar + plan_planned)
-    swap = plan_swap_key(sessions, frozenset(getattr(module, "FIRST_ROLES", ())), done)
-    return PlanFacts(pain, planned, swap is not None, swap)
+    hard = plan_hard_key(sessions, frozenset(getattr(module, "FIRST_ROLES", ())), done)
+    # the A8 pointer: only a session the review's A8 can ease, and only on today's report (A8 acts on today only)
+    swap = plan_swap_key(sessions, done, a8_swappable()) if day == today else None
+    return PlanFacts(pain, planned, hard is not None, swap)
 
 
 # --- the morning check-in (CHECKIN=on) and the cap stage -------------------------------------------------------
@@ -2633,6 +2668,16 @@ def checkin_reader() -> Optional[CheckinReader]:
     return reader if on else None
 
 
+def checkin_expected() -> Tuple[type, ...]:
+    """(checkin.CheckinUnavailable,): the reader's own failure (its store did not answer, or the account is
+    refused), logged as a warning, not as a bug. () when the module or the class is missing."""
+    try:
+        found = getattr(importlib.import_module("checkin"), "CheckinUnavailable", None)
+    except ImportError:
+        return ()
+    return (found,) if isinstance(found, type) and issubclass(found, Exception) else ()
+
+
 def _read_checkin(reader: CheckinReader, account: Optional[str], day: dt.date) -> Tuple[Optional[Dict[str, Any]]]:
     """The reader's record for day as checkin_out() keeps it, in a 1-tuple (plan_call's None means it failed). A
     record that names another date is no record: a check-in caps its own date only."""
@@ -2650,7 +2695,9 @@ async def checkin_lookup(day: dt.date, payloads: Mapping[str, Any]) -> Tuple[boo
     if reader is None:
         return False, None
     account = profile_id(payloads)
-    found = await plan_call(lambda: _read_checkin(reader, account, day), PLAN_TIMEOUT_S, what="checkin")
+    found = await plan_call(
+        lambda: _read_checkin(reader, account, day), PLAN_TIMEOUT_S, what="checkin", expected=checkin_expected()
+    )
     return (False, None) if found is None else (True, found[0])
 
 

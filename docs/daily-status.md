@@ -351,9 +351,13 @@ recommendation and `pain_cap` are those of version 4; the answer then also has `
 nose and throat; easy only today"), which a long text never drops; the check-in's pain is on the "Pain"
 line when it set the pain cap.
 
-**`plan_swap`.** With plan tracking on and an active plan, when a `rest` or `no_hard` cap applies and
-the plan's own quality session or long run of today is not yet done, the answer has
-`"plan_swap": {"rule": "A8", "workout_key": "...", "next": "plan_review_week"}`. It is only a pointer:
+**`plan_swap`.** With plan tracking on and an active plan, when a `rest` or `no_hard` cap applies on
+today's report and the plan has a session of today that the weekly review's A8 can swap, not yet done
+or partly done, the answer has
+`"plan_swap": {"rule": "A8", "workout_key": "...", "next": "plan_review_week"}`. A8 swaps a run's quality
+session or long run and a ride's or a swim's quality session; a race, a long ride or a long swim gets no
+pointer (the cap still applies to it), and neither does a report for an earlier day. The pointer and the
+review use the same test (`plan_review.a8_swappable`). It is only a pointer:
 `get_daily_status` proposes and writes nothing. Claude can offer it; on your yes, `plan_review_week`
 proposes the swap ([Training plans](training-plan.md)), and only your approval through the usual plan
 flow changes the plan's own workouts. A `shorten` cap gives no pointer. Without a plan, or for a

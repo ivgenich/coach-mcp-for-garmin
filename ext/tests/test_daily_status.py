@@ -4091,12 +4091,19 @@ class CapStage(unittest.TestCase):
         self.assertEqual(status["pain_cap"]["advice_en"], ds.PAIN_CAP_ADVICE_EN)
 
 
-def fake_checkin(record=None, enabled=True, raise_in=None, gate=None):
-    """A stand-in for ext/checkin.py (the check-in lane's module): checkin_for(account, day) and enabled()."""
+def fake_checkin(record=None, enabled=True, raise_in=None, gate=None, unavailable=False):
+    """A stand-in for ext/checkin.py (the check-in lane's module): checkin_for(account, day) and enabled();
+    unavailable: it has CheckinUnavailable, which checkin_for raises when raise_in names it."""
     import types
 
     mod = types.ModuleType("checkin")
     mod.calls = []
+    if unavailable:
+
+        class CheckinUnavailable(RuntimeError):
+            pass
+
+        mod.CheckinUnavailable = CheckinUnavailable
 
     def enabled_():
         mod.calls.append(("enabled",))
@@ -4109,7 +4116,7 @@ def fake_checkin(record=None, enabled=True, raise_in=None, gate=None):
         if gate is not None:
             gate.wait(5)
         if raise_in == "checkin_for":
-            raise RuntimeError("db down: secret row value")
+            raise (mod.CheckinUnavailable if unavailable else RuntimeError)("db down: secret row value")
         return copy.deepcopy(record)
 
     mod.enabled = enabled_
@@ -4232,6 +4239,20 @@ class CheckinInStatus(unittest.TestCase):
         self.assertIn("the check-in lookup took longer than", logs.output[0])
         join_checkin_threads(gate)
 
+    def test_a_store_outage_of_the_check_in_is_a_warning(self):
+        # checkin.CheckinUnavailable (the database did not answer, or another account): a warning, not "a bug"
+        golden = self.stable(self.build_with(None))
+        module = fake_checkin(checkin(symptoms="chest_fever_aches"), raise_in="checkin_for", unavailable=True)
+        with self.assertLogs(ds.log, "WARNING") as logs:
+            out = self.build_with(module)
+        self.assertEqual(self.stable(out), golden)
+        self.assertEqual(
+            [(r.levelname, r.getMessage()) for r in logs.records],
+            [("WARNING", "checkin: the check-in lookup failed (CheckinUnavailable)")],
+        )
+        with mock.patch.dict("sys.modules", {"checkin": None}):
+            self.assertEqual(ds.checkin_expected(), ())
+
     def test_key_mode_reads_the_check_in_and_the_probe_never_does(self):
         module = fake_checkin(checkin(symptoms="nose_throat", feel=1))
         out = self.build_with(module, client=KeyModeClient(), date=DAY, key_mode=True, text_format="markdown")
@@ -4279,6 +4300,55 @@ class CheckinInStatus(unittest.TestCase):
         modules["checkin"] = fake_checkin(checkin(feel=1))
         with mock.patch.dict("sys.modules", modules):
             self.assertNotIn("plan_swap", build(plan_client()))
+
+    def test_the_pointer_names_only_a_session_a8_can_ease_today(self):
+        # 1.3.0 review: plan_swap only for what the weekly review's A8 swaps (a run's quality session or long run,
+        # a ride's or a swim's quality session), and only on today's report; the pain table's hard_left is as before
+        tracking = fake_tracking()
+        tracking.FIRST_ROLES = frozenset({"long", "race", "threshold", "intervals", "mp"})
+        tracking.DONE = ("done",)
+        modules = {"plan_tracking": tracking, "checkin": fake_checkin(checkin(symptoms="nose_throat"))}
+        for sport, role, swap in (
+            ("run", "intervals", True),
+            ("run", "long", True),
+            ("bike", "sweetspot", True),
+            ("swim", "threshold", True),
+            ("bike", "long", False),
+            ("swim", "long", False),
+            ("run", "race", False),
+        ):
+            session = {
+                "workout_key": "20260318-run",
+                "role": role,
+                "sport": sport,
+                "hard_or_long": True,
+                "link_status": None,
+                "garmin_workout_id": None,
+            }
+            tracking.day_sessions = lambda st, fp, day, *, state="unset", s=session: [copy.deepcopy(s)]
+            with self.subTest(sport=sport, role=role), mock.patch.dict("sys.modules", modules):
+                out = build(plan_client())
+                self.assertEqual("plan_swap" in out, swap)
+                self.assertEqual(out["recommendation"], "zone2_or_shorten")  # the cap reads the hard session
+                # the same day reported tomorrow: no pointer (A8 eases today's session only)
+                later = build(plan_client(), date=DAY, now=NOW + dt.timedelta(days=1))
+                self.assertNotIn("plan_swap", later)
+                self.assertEqual(later["recommendation"], "zone2_or_shorten")
+
+    def test_plan_swap_key(self):
+        swappable = ds.a8_swappable()
+        sessions = [
+            {"workout_key": "a", "sport": "run", "role": "race"},
+            {"workout_key": "b", "sport": "bike", "role": "long"},
+            {"workout_key": "c", "sport": "run", "role": "long", "link_status": "partial"},
+            {"workout_key": "d", "sport": "swim", "role": "intervals"},
+        ]
+        self.assertEqual(ds.plan_swap_key(sessions, ("done", "partial"), swappable), "d")
+        self.assertEqual(ds.plan_swap_key(sessions, ("done",), swappable), "c")
+        self.assertIsNone(ds.plan_swap_key(sessions[:2], ("done",), swappable))
+        self.assertIsNone(ds.plan_swap_key(sessions, ("done",), None))
+        with mock.patch.dict("sys.modules", {"plan_review": None}):
+            self.assertIsNone(ds.a8_swappable())
 
     def test_logged_pain_is_as_v4_with_the_check_in_switch_on(self):
         pain_client = PlanSection.pain_client

@@ -259,7 +259,53 @@ class Review(unittest.TestCase):
         self.assertEqual(c["evidence"], {"metric": "daily_cap", "value": "no_hard", "threshold": "no_hard"})
         self.assertEqual(c["edits"], [{"op": "easy_long_day", "date": self.today.isoformat()}])
         self.assertIn("today's long run becomes an easy run of at most 22.0 km", c["reason"])
-        self.assertEqual(c["change_id"], pr.change_id(PID, W, "A8", "easy_today"))
+        self.assertEqual(c["change_id"], pr.change_id(PID, W, "A8", "easy_today", day=self.today))
+
+    def test_a8_ids_name_the_day(self):
+        # 1.3.0 review: an A8 id hashes its day, so a later day's swap of the same reviewed week is not hidden by an
+        # approved earlier one (the store keeps an approved row as it was)
+        import plan_store as ps
+
+        store = ps.MemoryPlanStore()
+        pid, _, _ = store.save_preview(store.account_fp("1"), None, dt.date(2028, 2, 25), 1, {}, body(), "e" * 64)
+        cap = pr.Health(today_caps=("no_hard",))
+        ids = []
+        for day in (NEXT + dt.timedelta(days=2), NEXT + dt.timedelta(days=6)):  # the threshold run, the long run
+            out = pr.review_week(pid, body(), W, day, self.links, self.linked, self.runs, self.feedback, cap)
+            (c,) = out["changes"]
+            self.assertEqual(c["change_id"], pr.change_id(pid, W, "A8", "easy_today", day=day))
+            ids.append(c["change_id"])
+            store.save_changes(pid, W, out["changes"])
+            if len(ids) == 1:
+                store.set_change_status(pid, ids, "approved")
+        self.assertEqual(len(set(ids)), 2)
+        self.assertNotIn(pr.change_id(pid, W, "A8", "easy_today"), ids)
+        rows = {r["change_id"]: r["status"] for r in store.changes_of(pid, week_start=W)}
+        self.assertEqual(rows, {ids[0]: "approved", ids[1]: "proposed"})
+
+    def test_a8_leaves_a_session_done_today(self):
+        # 1.3.0 review: a run already done or partly done today is not eased (nor are later long runs cut for it)
+        cap = pr.Health(today_level="red", today_caps=("no_hard",))
+        for days in (2, 6):  # the threshold run, the long run
+            self.today = NEXT + dt.timedelta(days=days)
+            key = _k(NEXT, days)
+            for status, expect in (("done", []), ("partial_late", []), ("missed", [("A8", "easy_today")])):
+                with self.subTest(days=days, status=status):
+                    self.links[key] = status
+                    self.assertEqual(self.kinds(health=cap), expect)
+            del self.links[key]
+            self.assertEqual(self.kinds(health=cap), [("A8", "easy_today")])
+
+    def test_a8_swappable(self):
+        for sport in (None, "run"):
+            for role in ("threshold", "intervals", "mp", "long"):
+                self.assertTrue(pr.a8_swappable(sport, role), (sport, role))
+            for role in ("easy", "strides", "race", "b_race", None):
+                self.assertFalse(pr.a8_swappable(sport, role), (sport, role))
+        self.assertTrue(pr.a8_swappable("bike", "sweetspot"))
+        self.assertTrue(pr.a8_swappable("swim", "intervals"))
+        for sport, role in (("bike", "long"), ("swim", "long"), ("bike", "race"), ("tri", "threshold"), ("x", "mp")):
+            self.assertFalse(pr.a8_swappable(sport, role), (sport, role))
 
     def test_review_rules_v2_changes_every_change_id(self):
         # the id hashes the rules version (owner's decision Q2, 1.3.0): a v1 id never matches a v2 one

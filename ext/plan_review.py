@@ -40,7 +40,8 @@ The rules (REVIEW_RULES; one week Monday to Sunday, "next week" the week after i
   A8 today's daily level red, or a daily cap of rest or no_hard (daily_status' caps; v2), while the plan has a
      quality session today -> that session becomes an easy run of the same distance; with such a cap a long run
      today too becomes an easy run, of at most the plan's easy-run length (v2, owner's decision Q4). A shorten cap
-     never triggers A8. v2 changed every change_id (the id hashes the rules version).
+     never triggers A8, and a session already done or partly done today stays. v2 changed every change_id (the id
+     hashes the rules version); an A8 id hashes its day too.
 
 v4 step E (the block at the end): the same rules for rides (minutes) and swims (metres), review_plan() for every
 sport a plan schedules (a run-only plan: review_week's answer unchanged), and the ride and swim edits.
@@ -193,10 +194,21 @@ def _mean(values: Sequence[int]) -> Optional[float]:
     return round(sum(values) / len(values), 1) if values else None
 
 
-def change_id(plan_id: str, week_start: dt.date, rule: str, kind: str, sport: Optional[str] = None) -> str:
-    """A change's stable id; a ride's or a swim's change (v4) names its sport, a run's keeps the id it had."""
+def change_id(
+    plan_id: str,
+    week_start: dt.date,
+    rule: str,
+    kind: str,
+    sport: Optional[str] = None,
+    day: Optional[dt.date] = None,
+) -> str:
+    """A change's stable id; a ride's or a swim's change (v4) names its sport, a run's keeps the id it had. An A8
+    change names its day too (v2): one reviewed week can hold A8 swaps of different days, and each needs an id of
+    its own (an approved swap's id must not hide a later day's)."""
     if sport not in (None, "run"):
         kind = f"{kind}|{sport}"
+    if day is not None:
+        kind = f"{kind}|{day.isoformat()}"
     text = f"{plan_id}|{week_start.isoformat()}|{rule}|{kind}|v{REVIEW_RULES_VERSION}"
     return "c" + hashlib.sha256(text.encode("ascii")).hexdigest()[:16]
 
@@ -280,12 +292,13 @@ def _change(
     edits: List[Dict[str, Any]],
     advice: Optional[str] = None,
     also: Optional[List[Dict[str, Any]]] = None,
+    day: Optional[dt.date] = None,
 ) -> Dict[str, Any]:
     evidence: Dict[str, Any] = {"metric": metric, "value": value, "threshold": threshold}
     if also:
         evidence["also"] = also
     out: Dict[str, Any] = {
-        "change_id": change_id(plan_id, week, rule, kind),
+        "change_id": change_id(plan_id, week, rule, kind, day=day),
         "rule": rule,
         "kind": kind,
         "from": frm,
@@ -343,16 +356,18 @@ def _a8_changes(
     week_start: dt.date,
     today: dt.date,
     sessions: Sequence[Session],
+    links: Mapping[str, Optional[str]],
     health: Health,
     rules: Mapping[str, Any],
 ) -> List[Dict[str, Any]]:
     """A8's changes of the runs today: a quality session on a red day or a rest or no_hard cap, or (v2) the long
-    run on such a cap."""
+    run on such a cap. A session already done or partly done (its link) is left as it is."""
     out: List[Dict[str, Any]] = []
     # A8: a red day, or a daily cap of rest or no_hard (v2), with a quality session today; with such a cap a long
-    # run today too (v2)
+    # run today too (v2). Only a session still to do: easing a finished run would only lower the later long runs.
     a8 = _a8_trigger(health, rules)
-    todays = next((s for s in sessions if s.date == today and s.role in pe.QUALITY_ROLES), None)
+    open_today = [s for s in sessions if s.date == today and links.get(s.key) not in DONE + PARTIAL]
+    todays = next((s for s in open_today if s.role in pe.QUALITY_ROLES), None)
     if todays is not None and a8 is not None:
         why, metric, value, threshold, also = a8
         out.append(
@@ -369,11 +384,12 @@ def _a8_changes(
                 threshold,
                 [{"op": "easy_day", "date": today.isoformat()}],
                 also=also,
+                day=today,
             )
         )
     # The long run's swap keeps A8's kind (easy_today: plan_store.CHANGE_KINDS, plan_writes' today rule) and its
-    # change id; a day has one run, so never beside a quality session's.
-    long_today = next((s for s in sessions if s.date == today and s.role == "long"), None)
+    # change id (the day's); a day has one run, so never beside a quality session's.
+    long_today = next((s for s in open_today if s.role == "long"), None)
     cap = a8_cap(health, rules)
     if todays is None and long_today is not None and cap is not None:
         max_km = round(_easy_long_m(body, float(long_today.km)) / 1000.0, 1)
@@ -391,6 +407,7 @@ def _a8_changes(
                 cap,
                 CAP_THRESHOLD,
                 [{"op": "easy_long_day", "date": today.isoformat()}],
+                day=today,
             )
         )
     return out
@@ -704,7 +721,7 @@ def review_week(
                 )
                 break
             back -= dt.timedelta(days=7)
-    changes.extend(_a8_changes(plan_id, body, week_start, today, sessions, health, rules))
+    changes.extend(_a8_changes(plan_id, body, week_start, today, sessions, links, health, rules))
     metrics = {
         "week_start": week_start.isoformat(),
         "planned_km": this.planned_km,
@@ -1775,9 +1792,10 @@ def review_sport_week(
         edits: List[Dict[str, Any]],
         advice: Optional[str] = None,
         also: Optional[List[Dict[str, Any]]] = None,
+        day: Optional[dt.date] = None,
     ) -> None:
         c = _change(plan_id, week_start, rule, kind, frm, to, reason, metric, value, threshold, edits, advice, also)
-        c["change_id"] = change_id(plan_id, week_start, rule, kind, sport)
+        c["change_id"] = change_id(plan_id, week_start, rule, kind, sport, day)
         changes.append(c)
 
     def cap_next(
@@ -2017,7 +2035,7 @@ def review_sport_week(
                 break
             back -= dt.timedelta(days=7)
     # A8: a red day, or a daily cap of rest or no_hard (v2), with a quality session of this sport today
-    a8 = _sport_a8(sessions, today, quality_roles, sport, health, rules)
+    a8 = _sport_a8(sessions, today, links, sport, health, rules)
     if a8 is not None:
         change(*a8)
     metrics = {
@@ -2049,12 +2067,25 @@ def review_sport_week(
 
 
 def _sport_a8(
-    sessions: Sequence[Any], today: dt.date, quality_roles: Sequence[str], sport: str, health: Health, rules: Any
+    sessions: Sequence[Any],
+    today: dt.date,
+    links: Mapping[str, Optional[str]],
+    sport: str,
+    health: Health,
+    rules: Any,
 ) -> Optional[Tuple[Any, ...]]:
-    """review_sport_week's A8 change of a quality ride or swim today, as the arguments of its change() (no advice,
-    then also), or None. A long ride or swim stays: the v2 long-session swap is the long run's only."""
+    """review_sport_week's A8 change of a quality ride or swim today still to do (not linked done or partly done),
+    as the arguments of its change() (no advice, then also, then the day), or None. A long ride or swim stays: the
+    v2 long-session swap is the long run's only."""
     a8 = _a8_trigger(health, rules)
-    todays = next((s for s in sessions if s.date == today and s.role in quality_roles), None)
+    todays = next(
+        (
+            s
+            for s in sessions
+            if s.date == today and a8_swappable(sport, s.role) and links.get(s.key) not in DONE + PARTIAL
+        ),
+        None,
+    )
     if todays is None or a8 is None:
         return None
     why, metric, value, threshold, also = a8
@@ -2071,13 +2102,27 @@ def _sport_a8(
         [{"op": "easy_day", "sport": sport, "date": today.isoformat()}],
         None,
         also,
+        today,
     )
+
+
+def a8_swappable(sport: Optional[str], role: Optional[str]) -> bool:
+    """True for a session A8 can ease (on its day, while not done): a run's quality session or long run (v2), or a
+    ride's or a swim's quality session; never a race, a long ride or swim, an easy session or another sport.
+    daily_status' plan_swap pointer asks this too, so the pointer and the review agree."""
+    if sport in (None, "run"):
+        return role in pe.QUALITY_ROLES or role == "long"
+    return role in SPORT_QUALITY.get(str(sport), ())
 
 
 def a8_today(body: Mapping[str, Any], today: dt.date) -> bool:
     """True when A8 may change a session today: a quality session of any sport, or (v2) a long run. The review then
     reads today's daily status (its level and caps)."""
-    return quality_today(body, today) or any(s.date == today and s.role == "long" for s in sessions_of(body))
+    if any(s.date == today and a8_swappable("run", s.role) for s in sessions_of(body)):
+        return True
+    return any(
+        s.date == today and a8_swappable(sport, s.role) for sport in SPORT_UNITS for s in sport_sessions_of(body, sport)
+    )
 
 
 def quality_today(body: Mapping[str, Any], today: dt.date) -> bool:
