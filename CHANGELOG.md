@@ -8,6 +8,13 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+### Changed
+
+- The README is no longer Railway-first: the Quickstart starts with a choice of host (Docker on your own
+  computer, a VPS, Coolify, Fly.io, Railway, Render), each with what it needs, its monthly cost and how far it
+  is tested, as its guide states them; the costs, the lost owner secret, the updates and the docs list cover
+  every host.
+
 ## [1.2.6] - 2026-12-07
 
 1.2.5 with its image release fixed: 1.2.5's images were never published, so 1.2.6 is the first release
