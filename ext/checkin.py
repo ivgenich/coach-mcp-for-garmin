@@ -1,0 +1,288 @@
+"""The morning check-in (1.3.0, CHECKIN=on): its fields, their checks, the merge of a correction, the read-back
+text, the caps a record sets, and the one read the daily status calls (checkin_for).
+
+A check-in is one record per account and local date with six fields, each null until the athlete answers it:
+
+    feel           1-5 (5 best)
+    legs           fresh | normal | heavy | sore
+    symptoms       none | nose_throat | chest_fever_aches (the IOC 2022 consensus on acute respiratory illness
+                   in athletes: "above the neck" and "below the neck or systemic"; groups, never diagnoses)
+    pain           0-10
+    pain_location  one of plan_store.PAIN_LOCATIONS (log_feedback's fixed list)
+    sharp          true or false
+
+No free text, no names, no symptom words. Null means "not asked or not answered", never "none": the caps read
+only what the athlete said. Pain 0 sets pain_location to none and sharp to false. Pain above 0 needs both on the
+record, and a new pain (the stored pain was 0 or null) takes them from the same call only, so a stored "not
+sharp" never carries over to a new pain: a guessed false could lift a cap.
+
+merge() is the one rule for a correction: the fields given replace the stored ones, the others stay as stored
+and are never nulled (only clearing the day does that). diff() names what changed, what was kept and what is
+still not answered, so the read-back after a correction drops nothing silently.
+
+Every check raises CheckinError with a fixed text that never holds the value. Standard library only (and
+plan_store, standard library at import); no database, Garmin or log call here.
+
+checkin_for(account_hint, day) is what get_daily_status calls (rules v5): the stored record of that date, or
+None. checkin_tools.register() configures it with CHECKIN=on; with the switch off it answers None and enabled()
+is False, so the daily status leaves the "checkin" key out.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import re
+import threading
+from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
+
+import plan_store as ps
+
+FIELDS = ("feel", "legs", "symptoms", "pain", "pain_location", "sharp")
+LEGS = ("fresh", "normal", "heavy", "sore")
+SYMPTOMS = ("none", "nose_throat", "chest_fever_aches")
+PAIN_LOCATIONS = ps.PAIN_LOCATIONS
+CHECKIN_DAYS = 90  # a record goes once its day is more than 90 days before today (UTC)
+PAIN_CAP = 4  # pain of 4 or more (or sharp) caps the day, as log_feedback's pain does
+CAPS = ("rest", "no_hard", "shorten_with_flag")
+
+ERR_FEEL = "feel must be a whole number from 1 to 5"
+ERR_LEGS = "legs must be fresh, normal, heavy or sore"
+ERR_SYMPTOMS = "symptoms must be none, nose_throat or chest_fever_aches"
+ERR_PAIN = "pain must be a whole number from 0 to 10"
+ERR_LOCATION = "pain_location must be one of the listed locations"
+ERR_SHARP = "sharp must be true or false"
+ERR_NO_FIELD = "give at least one of feel, legs, symptoms or pain"
+ERR_PAIN0 = "with pain 0, pain_location must be none and sharp false"
+ERR_NEEDS_PAIN = "pain_location and sharp go with pain: give pain too"
+ERR_PAIN_PARTS = "with pain above 0, give pain_location and sharp (ask the athlete; never guess sharp)"
+ERR_DATE_FORMAT = "date must be empty (today) or YYYY-MM-DD: yesterday or today in the server's time zone"
+ERR_DATE_RANGE = "date must be yesterday or today in the server's time zone; an older check-in cannot be stored"
+
+_DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", re.ASCII)
+
+Record = Dict[str, Any]
+
+
+class CheckinError(ValueError):
+    """A bad check-in argument or a record that is not whole; str() is a fixed text without the value."""
+
+
+class CheckinUnavailable(RuntimeError):
+    """checkin_for() could not read the store (the database did not answer, or the account is refused)."""
+
+
+# --- checks ---------------------------------------------------------------------------------------------------
+
+
+def _int_in(value: Any, low: int, high: int, error: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
+        raise CheckinError(error)
+    return value
+
+
+def _word_in(value: Any, allowed: Tuple[str, ...], error: str) -> str:
+    if not isinstance(value, str) or value not in allowed:
+        raise CheckinError(error)
+    return value
+
+
+def check_field(name: str, value: Any) -> Any:
+    """One field's value, checked (None is "not answered" and passes); CheckinError otherwise."""
+    if value is None:
+        return None
+    if name == "feel":
+        return _int_in(value, 1, 5, ERR_FEEL)
+    if name == "legs":
+        return _word_in(value, LEGS, ERR_LEGS)
+    if name == "symptoms":
+        return _word_in(value, SYMPTOMS, ERR_SYMPTOMS)
+    if name == "pain":
+        return _int_in(value, 0, 10, ERR_PAIN)
+    if name == "pain_location":
+        return _word_in(value, PAIN_LOCATIONS, ERR_LOCATION)
+    if name == "sharp":
+        if not isinstance(value, bool):
+            raise CheckinError(ERR_SHARP)
+        return value
+    raise CheckinError("unknown check-in field")
+
+
+def given_fields(**values: Any) -> Record:
+    """The fields a call gives, checked: None and "" (a text field left empty) mean "not given" and are left
+    out. Raises CheckinError for an unknown name or a bad value."""
+    out: Record = {}
+    for name, value in values.items():
+        if name not in FIELDS:
+            raise CheckinError("unknown check-in field")
+        if value is None or (isinstance(value, str) and value == "" and name in ("legs", "symptoms", "pain_location")):
+            continue
+        out[name] = check_field(name, value)
+    return out
+
+
+def check_record(record: Mapping[str, Any]) -> Record:
+    """A whole stored record (every field, null allowed), checked field by field and for the pain group."""
+    out = {name: check_field(name, record.get(name)) for name in FIELDS}
+    pain, location, sharp = out["pain"], out["pain_location"], out["sharp"]
+    if pain is None and (location is not None or sharp is not None):
+        raise CheckinError(ERR_NEEDS_PAIN)
+    if pain == 0 and (location != "none" or sharp is not False):
+        raise CheckinError(ERR_PAIN0)
+    if pain is not None and pain > 0 and (location in (None, "none") or sharp is None):
+        raise CheckinError(ERR_PAIN_PARTS)
+    return out
+
+
+def merge(old: Optional[Mapping[str, Any]], given: Mapping[str, Any]) -> Record:
+    """The record a call leaves: `given` (checked fields, given_fields()) over `old` (the stored record or
+    None), the fields not given kept as stored. Pain 0 sets pain_location none and sharp false (a location
+    other than none, or sharp true, given with it is refused); a new pain (the stored pain was 0 or null) takes
+    its location and sharp from this call only. Raises CheckinError when nothing is given or the result is not
+    a whole record (check_record)."""
+    if not given:
+        raise CheckinError(ERR_NO_FIELD)
+    base: Record = {name: (old or {}).get(name) for name in FIELDS}
+    new = dict(base)
+    new.update({k: check_field(k, v) for k, v in given.items() if k in FIELDS})
+    if "pain" in given:
+        if given["pain"] == 0:
+            if given.get("pain_location") not in (None, "none") or given.get("sharp") is True:
+                raise CheckinError(ERR_PAIN0)
+            new["pain_location"], new["sharp"] = "none", False
+        elif base["pain"] in (None, 0):
+            new["pain_location"], new["sharp"] = given.get("pain_location"), given.get("sharp")
+    return check_record(new)
+
+
+def diff(old: Optional[Mapping[str, Any]], new: Mapping[str, Any]) -> Tuple[List[str], List[str], List[str]]:
+    """(changed, kept, not_answered) in FIELDS order: the fields whose value differs from `old`, the answered
+    fields that stayed as they were, and the fields still null."""
+    before = old or {}
+    changed = [f for f in FIELDS if new.get(f) != before.get(f)]
+    kept = [f for f in FIELDS if f not in changed and new.get(f) is not None]
+    not_answered = [f for f in FIELDS if new.get(f) is None]
+    return changed, kept, not_answered
+
+
+# --- dates and retention ----------------------------------------------------------------------------------------
+
+
+def checkin_day(date: Any, today: dt.date) -> dt.date:
+    """log_checkin's date: "" for today (`today`: REPORT_TZ's), else YYYY-MM-DD, yesterday or today only."""
+    if date is None or (isinstance(date, str) and date.strip() == ""):
+        return today
+    if not isinstance(date, str) or _DATE_RE.fullmatch(date.strip()) is None:
+        raise CheckinError(ERR_DATE_FORMAT)
+    try:
+        day = dt.date.fromisoformat(date.strip())
+    except ValueError:
+        raise CheckinError(ERR_DATE_FORMAT) from None
+    if not today - dt.timedelta(days=1) <= day <= today:
+        raise CheckinError(ERR_DATE_RANGE)
+    return day
+
+
+def cutoff(now: dt.datetime) -> dt.date:
+    """Records of a day before this one are deleted and never read: CHECKIN_DAYS after the day, counted from
+    `now` in UTC (at most one day of time-zone slack against REPORT_TZ)."""
+    return (now - dt.timedelta(days=CHECKIN_DAYS)).date()
+
+
+# --- what a record means ------------------------------------------------------------------------------------------
+
+
+def record_caps(record: Optional[Mapping[str, Any]]) -> List[str]:
+    """The caps a record sets for its date's get_daily_status, in precedence order (CAPS): "rest" for chest,
+    fever or aches; "no_hard" for pain of PAIN_CAP or more, sharp pain, or nose-and-throat symptoms;
+    "shorten_with_flag" for feel 1 or 2 (it shortens only on a day a sensor flag fired). [] for none."""
+    if not record:
+        return []
+    out = []
+    if record.get("symptoms") == "chest_fever_aches":
+        out.append("rest")
+    pain = record.get("pain")
+    pain_cap = isinstance(pain, int) and not isinstance(pain, bool) and pain >= PAIN_CAP
+    if pain_cap or record.get("sharp") is True or record.get("symptoms") == "nose_throat":
+        out.append("no_hard")
+    if record.get("feel") in (1, 2):
+        out.append("shorten_with_flag")
+    return out
+
+
+_SYMPTOM_TEXT = {
+    "none": "no cold symptoms",
+    "nose_throat": "nose and throat only",
+    "chest_fever_aches": "chest, fever or aches",
+}
+
+
+def read_back_en(day: dt.date, record: Mapping[str, Any]) -> str:
+    """One English line for the athlete: "Stored for 2026-12-07: feel 2 of 5, legs heavy, nose and throat only,
+    no pain." Fields not answered are named at the end."""
+    parts = []
+    if record.get("feel") is not None:
+        parts.append(f"feel {record['feel']} of 5")
+    if record.get("legs") is not None:
+        parts.append(f"legs {record['legs']}")
+    if record.get("symptoms") is not None:
+        parts.append(_SYMPTOM_TEXT.get(str(record["symptoms"]), "symptoms not clear"))
+    pain = record.get("pain")
+    if pain == 0:
+        parts.append("no pain")
+    elif pain is not None:
+        where = str(record.get("pain_location") or "").replace("_", " ")
+        sharp = "sharp" if record.get("sharp") else "not sharp"
+        parts.append(f"pain {pain} of 10 at the {where}, {sharp}")
+    missing = [f for f in ("feel", "legs", "symptoms", "pain") if record.get(f) is None]
+    text = f"Stored for {day.isoformat()}: " + (", ".join(parts) if parts else "nothing answered")
+    if missing:
+        text += "; not answered: " + ", ".join(missing)
+    return text + "."
+
+
+def record_out(day: dt.date, record: Mapping[str, Any]) -> Record:
+    """The answer form of a stored record: its date and the six fields (null: not answered)."""
+    out: Record = {"date": day.isoformat()}
+    out.update({name: record.get(name) for name in FIELDS})
+    return out
+
+
+# --- the read the daily status calls ------------------------------------------------------------------------------
+
+Reader = Callable[[Optional[str], dt.date], Optional[Record]]
+_LOCK = threading.Lock()
+_STATE: Dict[str, Reader] = {}
+
+
+def configure(reader: Optional[Reader]) -> None:
+    """Turn the check-in read on (reader(account_hint, day) -> record or None) or off (None).
+    checkin_tools.register() calls it with CHECKIN=on."""
+    with _LOCK:
+        if reader is None:
+            _STATE.pop("reader", None)
+        else:
+            _STATE["reader"] = reader
+
+
+def enabled() -> bool:
+    """True when CHECKIN=on and the check-in tools are registered with their store (configure() was called).
+    Cheap: no database call."""
+    with _LOCK:
+        return "reader" in _STATE
+
+
+def checkin_for(account_hint: Optional[str], day: dt.date) -> Optional[Record]:
+    """The stored check-in of local date `day`, as record_out() gives it ({"date", "feel", "legs", "symptoms",
+    "pain", "pain_location", "sharp"}, null for a field not answered), or None: no record for that date, no
+    Garmin account found, or CHECKIN off (enabled() False). `account_hint` is the Garmin profile id of the
+    caller's own Garmin answers (daily_status.profile_id(payloads); often None in key mode). It is only a hint,
+    never the account: the account is the one checkin_tools binds itself (the history index's, else the profile
+    id it reads with one guarded Garmin call, kept 6 hours), and a hint that differs from it only makes it look
+    the account up again. Raises CheckinUnavailable when the database or that Garmin call does not answer or the
+    stored data belongs to another Garmin account: the caller then shows no check-in. Blocking (a database call,
+    at most one Garmin call): run it in a worker thread with a timeout."""
+    with _LOCK:
+        reader = _STATE.get("reader")
+    if reader is None:
+        return None
+    return reader(account_hint, day)
