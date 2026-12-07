@@ -64,15 +64,17 @@ INIT = {
 ACCEPT = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
 failed = []
 # The own write tools (launch.OWN_WRITE_TOOLS) and the destructiveHint each carries; all are idempotent.
-# log_feedback is destructive: its `clear` removes a day's record (launch.TRACKING_EFFECTS).
+# log_feedback is destructive: its `clear` removes a day's record (launch.TRACKING_EFFECTS); so is log_checkin
+# (a correction replaces a value; clear and clear_all delete: launch.CHECKIN_EFFECTS).
 WRITE_TOOL_DESTRUCTIVE = {
     "plan_commit": False,
     "log_feedback": True,
     "plan_activate": False,
     "plan_cancel": True,
     "plan_apply_changes": True,
+    "log_checkin": True,
 }
-# The openWorldHint each carries: log_feedback and plan_activate are in upstream's LOCAL_ONLY_TOOLS
+# The openWorldHint each carries: log_feedback, plan_activate and log_checkin are in upstream's LOCAL_ONLY_TOOLS
 # (launch.patch()); the others write Garmin.
 WRITE_TOOL_OPEN_WORLD = {
     "plan_commit": True,
@@ -80,6 +82,7 @@ WRITE_TOOL_OPEN_WORLD = {
     "plan_activate": False,
     "plan_cancel": True,
     "plan_apply_changes": True,
+    "log_checkin": False,
 }
 # The consent page's calendar box (owner_auth._form_page), offered only with PLAN_WRITES=on.
 WRITE_BOX_TEXT = "Also allow this app to change my Garmin calendar"

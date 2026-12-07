@@ -400,7 +400,8 @@ class Drift(unittest.TestCase):
             ("PLAN_HISTORY_TOOLS", self.launch["HISTORY_TOOLS"]),
             ("PLAN_READ_TOOLS", self.launch["PLAN_READ_TOOLS"]),
             ("PLAN_REVIEW_TOOLS", self.launch["PLAN_REVIEW_TOOLS"]),
-            ("PLAN_WRITE_TOOLS", self.launch["OWN_WRITE_TOOLS"]),
+            # the plan legs leave CHECKIN off: every own write tool but log_checkin
+            ("PLAN_WRITE_TOOLS", self.launch["OWN_WRITE_TOOLS"] - self.launch["CHECKIN_WRITE_TOOLS"]),
             ("PLAN_GARMIN_WRITE_TOOLS", garmin_writes),
         ):
             with self.subTest(var=var):
@@ -411,7 +412,7 @@ class Drift(unittest.TestCase):
         self.assertEqual(set(self.probe.WRITE_TOOL_DESTRUCTIVE), own)
         self.assertEqual(set(self.probe.WRITE_TOOL_OPEN_WORLD), own)
         local = {n for n, world in self.probe.WRITE_TOOL_OPEN_WORLD.items() if not world}
-        self.assertEqual(local, self.launch["PLAN_TRACKING_TOOLS"])
+        self.assertEqual(local, self.launch["PLAN_TRACKING_TOOLS"] | self.launch["CHECKIN_WRITE_TOOLS"])
 
     def test_probe_sign_in_names_are_ext_names(self):
         self.assertIn(self.probe.WRITE_BOX_TEXT, _read(os.path.join(EXT, "owner_auth.py")))

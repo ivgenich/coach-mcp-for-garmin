@@ -346,8 +346,9 @@ else
 fi
 
 # --- 7. and 8. the plan legs: the history image against a throwaway Postgres --------------------
-# launch.py's own tool sets (HISTORY_TOOLS, PLAN_READ_TOOLS, PLAN_REVIEW_TOOLS, OWN_WRITE_TOOLS and
-# GARMIN_WRITE_TOOLS); scripts/tests/test_ci_smoke_probe.py keeps these copies equal to ext/launch.py.
+# launch.py's own tool sets (HISTORY_TOOLS, PLAN_READ_TOOLS, PLAN_REVIEW_TOOLS, OWN_WRITE_TOOLS without
+# CHECKIN_WRITE_TOOLS, as these legs leave CHECKIN off, and GARMIN_WRITE_TOOLS);
+# scripts/tests/test_ci_smoke_probe.py keeps these copies equal to ext/launch.py.
 PLAN_HISTORY_TOOLS="find_similar_weeks search_history"
 PLAN_READ_TOOLS="plan_assess plan_get plan_preview"
 PLAN_REVIEW_TOOLS="plan_review_week"
