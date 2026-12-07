@@ -200,8 +200,17 @@ the weekly review dropped). It refuses, and changes nothing, when:
 - the database has another fingerprint salt: a new database the server has already used. Wait until the
   history worker has indexed a day (a few minutes after the first start; the import says when it has not),
   then run it again with `--rebind-account`: the file's plans and feedback move to this database's account;
-- the file belongs to another Garmin account than the database's;
+- no row of the file belongs to the database's Garmin account (a file of another account); a file that has
+  the database's account and others too is imported, and each row keeps its own account;
 - the database already has another active plan of the same account.
+
+A file can hold rows of several Garmin accounts, when the old server once signed in to another account.
+With `--rebind-account` only the rows of the account the old server's history index belongs to (the file's
+`account_fp`, written once its history worker had indexed a day) move to this database's account; the rows of the other
+accounts are left out, and the counts show them as not added. Moving them all would give one Garmin
+account the plans and health numbers of another. If the file has several accounts but no `account_fp`,
+the import refuses `--rebind-account`: import that file without it into a new database, before the server
+first starts there, and every account keeps its rows.
 
 A full restore on a new Postgres: deploy with the new `DATABASE_URL`, run the import (with
 `--rebind-account` if it asks for it), then check `plan_get` in Claude. `plan_get` shows the plans once the

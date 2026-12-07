@@ -295,6 +295,10 @@ before. Details a report may depend on:
   that no row owns are deleted only with `--orphans`, and only those on the calendar today or later,
   never on an earlier day and never linked to an activity. `HISTORY_FORGET=yes` is refused while such
   workouts remain, since it drops the records that find them.
+- **The plan import trusts its file.** `launch.py --import-plans` checks each value's form, not where
+  it came from, and the database row is the authority: an edited export can, for example, make
+  `--plan-cleanup` delete a coach's workout that has no marker. Only the owner can run the import (a
+  shell on the server), so keep exports private and import only files you exported yourself.
 
 ## How the plan tools behave
 

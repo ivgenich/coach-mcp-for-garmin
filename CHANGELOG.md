@@ -56,7 +56,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
   ([The pre-race freeze](docs/maintenance.md#the-pre-race-freeze)).
 - Plan export and import: `launch.py --export-plans FILE` writes the training plans, their versions,
   sessions and links, feedback, weekly changes and feedback by date to one JSON file (mode 600, no token);
-  `--import-plans FILE [--rebind-account]` adds back only the rows the database lacks. With history search
+  `--import-plans FILE [--rebind-account]` adds back only the rows the database lacks; with several Garmin
+  accounts in the file, `--rebind-account` moves only the old server's own account. With history search
   on, `deploy.sh` saves an export on your computer before each upload (`DEPLOY_EXPORT=off` skips it)
   ([Back up before a deploy](docs/maintenance.md#back-up-before-a-deploy-railway)).
 - `log_feedback` takes a `date` (yesterday or today) for a session that is not the plan's own, such as a coach's

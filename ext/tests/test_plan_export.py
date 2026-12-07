@@ -31,6 +31,7 @@ HAVE_PSYCOPG = importlib.util.find_spec("psycopg") is not None
 PG_SKIP = "needs psycopg and COACH_TEST_DATABASE_URL (Postgres with pgvector)"
 EXT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PROFILE = "4242"
+OTHER = "5151"
 RACE = dt.date(2027, 3, 7)
 OTHER_RACE = dt.date(2026, 10, 4)
 WEEK = dt.date(2026, 11, 30)
@@ -226,6 +227,63 @@ class Contract:
         self.assertEqual(target.tracked_plan(own)["plan_id"], a)
         self.assertIsNone(target.tracked_plan(fp))
         self.assertEqual(target.account_fp(PROFILE), own, "the database keeps its own salt")
+
+    def two_accounts(self, own_account):
+        """An export of a database that served two Garmin accounts (PROFILE's season, then OTHER's active plan
+        and day feedback of both); `own_account` sets the file's meta account_fp to PROFILE's."""
+        store, fp, a, b, _t = self.season()
+        self.day_table(store, True)
+        other = store.account_fp(OTHER)
+        c, _, _ = store.save_preview(other, None, RACE, 7, {"race_date": RACE.isoformat()}, body("o"), h("o"))
+        store.move_plan(c, "active")
+        self.put_day(store, fp, DAY, 5, 4, "achilles")
+        self.put_day(store, other, DAY, 2, 0, "none")
+        if own_account:
+            self.set_meta(store, ps.META_ACCOUNT, fp)
+        return pe.export_data(store), fp, a, b
+
+    def test_rebind_of_a_file_of_several_accounts_moves_its_own_account_only(self):
+        doc, fp, a, b = self.two_accounts(own_account=True)
+        self.assertEqual(doc["meta"][ps.META_ACCOUNT], fp)
+        target = self.fresh()
+        self.day_table(target, True)
+        own = target.account_fp(PROFILE)
+        self.set_meta(target, ps.META_ACCOUNT, own)
+        with self.assertRaises(pe.ImportRefused) as cm:
+            pe.import_data(target, doc)
+        self.assertIn("--rebind-account", str(cm.exception))
+        counts = pe.import_data(target, doc, rebind=True)
+        self.assertEqual(counts["plans"], (2, 3), "the other account's plan is left out")
+        self.assertEqual(counts[pe.DAY_TABLE], (1, 2))
+        self.assertEqual(target.tracked_plan(own)["plan_id"], a)
+        out = pe.export_data(target)
+        self.assertEqual(sorted(p["plan_id"] for p in out["plans"]), sorted([a, b]))
+        self.assertEqual({p["account_fp"] for p in out["plans"]}, {own})
+        self.assertEqual([(d["account_fp"], d["pain"]) for d in out[pe.DAY_TABLE]], [(own, 4)])
+
+    def test_rebind_of_several_accounts_needs_the_files_own_account(self):
+        doc, *_ = self.two_accounts(own_account=False)
+        self.assertIsNone(doc["meta"][ps.META_ACCOUNT])
+        target = self.fresh()
+        self.day_table(target, True)
+        self.set_meta(target, ps.META_ACCOUNT, target.account_fp(PROFILE))
+        with self.assertRaises(pe.ImportRefused) as cm:
+            pe.import_data(target, doc, rebind=True)
+        self.assertIn("several Garmin accounts", str(cm.exception))
+        self.assertIn("without --rebind-account into a new database", str(cm.exception))
+        self.assertEqual(self.plan_count(target), 0)
+        fresh = self.fresh()  # the way out: a database with no salt yet keeps every account
+        self.day_table(fresh, True)
+        self.assertEqual(pe.import_data(fresh, doc)["plans"], (3, 3))
+
+    def test_a_file_of_several_accounts_imports_again_into_its_own_database(self):
+        doc, fp, *_ = self.two_accounts(own_account=True)
+        target = self.fresh()
+        self.day_table(target, True)
+        pe.import_data(target, doc)
+        self.set_meta(target, ps.META_ACCOUNT, fp)  # the worker indexes a day of PROFILE's account
+        counts = pe.import_data(target, doc)
+        self.assertEqual({t: n[0] for t, n in counts.items()}, dict.fromkeys(counts, 0))
 
     def test_a_file_of_another_account_is_refused(self):
         store, *_ = self.season()
@@ -436,6 +494,9 @@ class FileChecks(unittest.TestCase):
             ("plan_versions", "rules_version", True),
             ("plan_workouts", "workout_key", "w03-long"),
             ("plan_workouts", "garmin_workout_id", 0),
+            ("plan_workouts", "garmin_workout_id", 2**63),  # Postgres bigint holds at most 2**63 - 1
+            ("plan_workouts", "garmin_schedule_id", 2**63),
+            ("plan_workouts", "linked_activity_id", 2**63),
             ("plan_feedback", "rpe", 11),
             ("plan_changes", "reason", "line\nbreak"),
             ("plan_changes", "kind", "rewrite_everything"),
@@ -444,6 +505,20 @@ class FileChecks(unittest.TestCase):
             doc[table][0][col] = value
             text = self.refused(doc, f"{table} row 1: {col} is not valid")
             self.assertNotIn(str(value), text.replace(table, "").replace(col, ""))
+
+    def test_the_largest_garmin_id_is_bigints(self):
+        doc = copy.deepcopy(self.doc)
+        for col in ("garmin_workout_id", "garmin_schedule_id", "linked_activity_id"):
+            doc["plan_workouts"][0][col] = 2**63 - 1
+        self.assertEqual(pe.check_document(doc)[0]["plan_workouts"][0]["garmin_workout_id"], 2**63 - 1)
+        store = memory_store()
+        plan, _, _ = store.save_preview(store.account_fp(PROFILE), None, RACE, 7, {}, body("a"), h("a"))
+        row = {"workout_key": "20261207-run", "version": 1, "date_local": dt.date(2026, 12, 7), "role": "long"}
+        with self.assertRaises(ValueError):
+            store.put_workout(plan, {**row, "dto_hash": h("w"), "state": "scheduled", "garmin_workout_id": 2**63})
+
+    def test_the_meta_account(self):
+        self.refused({**self.doc, "meta": {**self.doc["meta"], ps.META_ACCOUNT: "x" * 64}}, "meta account_fp")
 
     def test_keys_and_links_between_tables(self):
         doc = copy.deepcopy(self.doc)
