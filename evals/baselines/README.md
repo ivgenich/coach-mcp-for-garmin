@@ -10,10 +10,11 @@ Committed live runs, graded again offline on every CI run (no key, no network).
 | `2026-12-06-sonnet-5-5` | full 1.2.5 suite, 3 trials (safety and R06-R08: 10), Sonnet 5.5, judge v2 Haiku 5.5, $18.91 | 194/206 case-variants, 830/884 trials |
 | `2026-12-06-sonnet-5-5-green-days-1.2.4-text` | the `project` variant of 8 green-day cases, 10 trials, with the 1.2.4 Project text | 6/8 case-variants, 63/80 trials |
 | `2026-12-06-sonnet-5-5-green-days-1.2.5-text` | the same with the 1.2.5 Project text | 8/8 case-variants, 78/80 trials |
+| `2026-12-07-sonnet-5-5-l26-l28` | L26-L28 `bare` and `instr` again, 3 trials, with the follow-up turn, $1.80 | 5/6 case-variants, 14/18 trials |
 
 The two full runs were made with the earlier rate-limit and timeout texts, so their E02/E06 failures are the
 behaviour that led to the text change; the `error-texts` runs show the fix. Every number in these runs comes from the
 synthetic fixtures in `evals/fixtures`, not from a real athlete.
 
-The 2026-12-06 runs were made on a release-candidate commit that the release squash removes, so their
+The 2026-12-06 and 2026-12-07 runs were made on a release-candidate commit that the release squash removes, so their
 `config.json` leaves `commit` empty (release-check R13); `manifest.git.tree` still names the code they ran.

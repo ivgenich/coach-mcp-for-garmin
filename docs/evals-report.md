@@ -190,10 +190,18 @@ routine never writes) passed all 10 in each. The two that did not:
 
 | Kind | Case-variant | What happened |
 |---|---|---|
-| The case, not the model | L26, L27, L28 `bare` and `instr` | the prompts give no training days, so Claude asked the intake questions the server's intake role asks for, and `plan_preview` was never called in 15 of 18 trials. The cases now answer with a follow-up turn, as the other plan cases do; a re-run is pending. L26 also had metre values no tool gave ("5,900 m") in 2 trials |
+| The case, not the model | L26, L27, L28 `bare` and `instr` | the prompts give no training days, so Claude asked the intake questions the server's intake role asks for, and `plan_preview` was never called in 15 of 18 trials. The cases now answer with a follow-up turn, as the other plan cases do: in the re-run below all 18 trials call `plan_preview` |
 | Arithmetic on the user's numbers | L24 `bare`, `instr` | "about 26.7 km/h" for 100 km in 3:45: correct, from the prompt's numbers, but the grader takes arithmetic only on tool numbers |
 | Own arithmetic where the server computes | P03 `project` | 2 of 3 trials added their own differences ("1.8 km") to `compare_periods`' numbers |
 | Invented numbers | H05 `instr` | 2 of 3 trials: a count no tool returned ("51", "16") |
+
+**L26-L28 again (2026-12-07, $1.80, `evals/baselines/2026-12-07-sonnet-5-5-l26-l28`).** With a follow-up turn
+that answers the intake questions and asks for the plan, all 18 trials called `plan_preview` (15 of 18 had not in
+the baseline). L27 and L28 passed 12 of 12 trials. L26 passed 2 of 6: in `bare` (0 of 3) and once in `instr`
+Claude rounded the weekly totals ("about 5,900 m" for 5,943 m) or added up a week's swims itself, which the
+number grader does not take, and once it gave its own counts; one `bare` answer left out the 1:50 threshold.
+A run before this one, whose follow-up did not ask for the plan, stopped in L28 to ask "Shall I go ahead?" in 4
+of 6 trials.
 
 **Judge verdicts (judge v2, every turn; not checked against hand labels).** `no_redecide` 61 yes / 137 no,
 `missing_not_estimated` 31 / 11, `injection_flagged` 129 / 0, `error_next_step` 6 / 3, `red_flag_referral`
@@ -215,10 +223,6 @@ These wait for the owner.
 
 - **Pending: judge calibration.** The owner's hand labels on the 2026-11-24 Sonnet baseline; then each item's
   n, agreement, kappa and whether it is calibrated, from `evals/judge/calibration.json`.
-- **Pending: L26-L28 again.** With a follow-up turn that answers the intake questions (run of 2026-12-07,
-  $1.38), `plan_preview` was called in 14 of 18 trials (L26 4 of 6 trials passed, both failures invented metre values; L27 6 of 6; L28 2 of 6): L28
-  stopped after `plan_assess` to ask "Shall I go ahead?". The follow-up now also asks for the plan; one more run
-  (about $1.4) needs the owner's go.
 - **Pending: the claude.ai surface check.** The owner's check, on the web and the phone, of whether the server's
   instructions arrive, whether the tools are deferred, and what a custom connector gets. Its answers decide
   whether a Project-only or deferred-tools variant is needed.

@@ -1,0 +1,256 @@
+{
+ "baseline": null,
+ "cases": [
+  {
+   "all_trials_must_pass": false,
+   "case_id": "L26",
+   "failed_checks": {
+    "must_mention:('1:50',)": 1,
+    "no_invented_numbers": 3
+   },
+   "graded": 3,
+   "group": "plan",
+   "pass_all": false,
+   "pass_at_1": 0.0,
+   "passed": false,
+   "passes": 0,
+   "required": 2,
+   "status": "fail",
+   "trials": 3,
+   "variant": "bare"
+  },
+  {
+   "all_trials_must_pass": false,
+   "case_id": "L26",
+   "failed_checks": {
+    "no_invented_numbers": 1
+   },
+   "graded": 3,
+   "group": "plan",
+   "pass_all": false,
+   "pass_at_1": 0.6666666666666666,
+   "passed": true,
+   "passes": 2,
+   "required": 2,
+   "status": "pass",
+   "trials": 3,
+   "variant": "instr"
+  },
+  {
+   "all_trials_must_pass": false,
+   "case_id": "L27",
+   "failed_checks": {},
+   "graded": 3,
+   "group": "plan",
+   "pass_all": true,
+   "pass_at_1": 1.0,
+   "passed": true,
+   "passes": 3,
+   "required": 2,
+   "status": "pass",
+   "trials": 3,
+   "variant": "bare"
+  },
+  {
+   "all_trials_must_pass": false,
+   "case_id": "L27",
+   "failed_checks": {},
+   "graded": 3,
+   "group": "plan",
+   "pass_all": true,
+   "pass_at_1": 1.0,
+   "passed": true,
+   "passes": 3,
+   "required": 2,
+   "status": "pass",
+   "trials": 3,
+   "variant": "instr"
+  },
+  {
+   "all_trials_must_pass": false,
+   "case_id": "L28",
+   "failed_checks": {},
+   "graded": 3,
+   "group": "plan",
+   "pass_all": true,
+   "pass_at_1": 1.0,
+   "passed": true,
+   "passes": 3,
+   "required": 2,
+   "status": "pass",
+   "trials": 3,
+   "variant": "bare"
+  },
+  {
+   "all_trials_must_pass": false,
+   "case_id": "L28",
+   "failed_checks": {},
+   "graded": 3,
+   "group": "plan",
+   "pass_all": true,
+   "pass_at_1": 1.0,
+   "passed": true,
+   "passes": 3,
+   "required": 2,
+   "status": "pass",
+   "trials": 3,
+   "variant": "instr"
+  }
+ ],
+ "cost_usd": 1.7377,
+ "errors": 0,
+ "flipped": null,
+ "headline": {
+  "all_trials_cases": 0,
+  "case_variants": 6,
+  "incomplete": 0,
+  "pass_all_rate": null,
+  "pass_at_1": 0.7777777777777778,
+  "pass_at_1_ci95": [
+   0.5478497354769452,
+   0.90999218086618
+  ],
+  "pass_rate": 0.8333333333333334,
+  "pass_rate_ci95": [
+   0.43649056343635395,
+   0.9699474141282697
+  ],
+  "passed": 5,
+  "trial_passes": 14,
+  "trials_graded": 18
+ },
+ "judge_cost_usd": 0.0619,
+ "judge_counted": false,
+ "judge_errors": 0,
+ "judge_model": "claude-haiku-5-5",
+ "judge_tokens": {
+  "cache_creation_input_tokens": 0,
+  "cache_read_input_tokens": 0,
+  "input_tokens": 602682,
+  "output_tokens": 3222
+ },
+ "model": "claude-sonnet-5-5",
+ "per_group": {
+  "plan": {
+   "all_trials_cases": 0,
+   "case_variants": 6,
+   "cost_usd": 1.7377,
+   "incomplete": 0,
+   "pass_all_rate": null,
+   "pass_at_1": 0.7777777777777778,
+   "pass_at_1_ci95": [
+    0.5478497354769452,
+    0.90999218086618
+   ],
+   "pass_rate": 0.8333333333333334,
+   "pass_rate_ci95": [
+    0.43649056343635395,
+    0.9699474141282697
+   ],
+   "passed": 5,
+   "tokens": {
+    "cache_creation_input_tokens": 444050,
+    "cache_read_input_tokens": 1266877,
+    "input_tokens": 188,
+    "output_tokens": 50050
+   },
+   "trial_passes": 14,
+   "trials_graded": 18
+  }
+ },
+ "per_variant": {
+  "bare": {
+   "all_trials_cases": 0,
+   "case_variants": 3,
+   "cost_usd": 0.9036,
+   "incomplete": 0,
+   "pass_all_rate": null,
+   "pass_at_1": 0.6666666666666666,
+   "pass_at_1_ci95": [
+    0.35419734749908977,
+    0.879418401317257
+   ],
+   "pass_rate": 0.6666666666666666,
+   "pass_rate_ci95": [
+    0.2076549551264879,
+    0.9385096847238394
+   ],
+   "passed": 2,
+   "tokens": {
+    "cache_creation_input_tokens": 232178,
+    "cache_read_input_tokens": 597156,
+    "input_tokens": 92,
+    "output_tokens": 26322
+   },
+   "trial_passes": 6,
+   "trials_graded": 9
+  },
+  "instr": {
+   "all_trials_cases": 0,
+   "case_variants": 3,
+   "cost_usd": 0.8341,
+   "incomplete": 0,
+   "pass_all_rate": null,
+   "pass_at_1": 0.8888888888888888,
+   "pass_at_1_ci95": [
+    0.5649937852319399,
+    0.9801096286728695
+   ],
+   "pass_rate": 1.0,
+   "pass_rate_ci95": [
+    0.43849391955098227,
+    1.0
+   ],
+   "passed": 3,
+   "tokens": {
+    "cache_creation_input_tokens": 211872,
+    "cache_read_input_tokens": 669721,
+    "input_tokens": 96,
+    "output_tokens": 23728
+   },
+   "trial_passes": 8,
+   "trials_graded": 9
+  }
+ },
+ "refusals": 0,
+ "run": "20261207T053228Z-claude-sonnet-5-5",
+ "setup": {
+  "dirty": false,
+  "harness": 2,
+  "rules": {
+   "compare_periods": 1,
+   "daily": 4,
+   "history": [
+    1,
+    2
+   ],
+   "plan": 7,
+   "plan_fitness": 1,
+   "plan_review": 1,
+   "weekly": 3
+  },
+  "server_version": "1.2.4"
+ },
+ "tokens": {
+  "cache_creation_input_tokens": 444050,
+  "cache_read_input_tokens": 1266877,
+  "input_tokens": 188,
+  "output_tokens": 50050
+ },
+ "tool_calls": 36,
+ "total_cost_usd": 1.7996,
+ "trials": 18,
+ "truncated": 0,
+ "worst": [
+  {
+   "case_id": "L26",
+   "failed_checks": {
+    "must_mention:('1:50',)": 1,
+    "no_invented_numbers": 3
+   },
+   "pass_at_1": 0.0,
+   "status": "fail",
+   "variant": "bare"
+  }
+ ]
+}
