@@ -284,10 +284,35 @@ class Trials(unittest.TestCase):
         self.assertAlmostEqual(est["model_usd"], 100 * 0.017 + 3 * 0.017 * cost.PLAN_TRIAL_FACTOR, places=2)
         self.assertAlmostEqual(est["judge_usd"], 0.05, places=2)
         self.assertAlmostEqual(est["total_usd"], est["model_usd"] + est["judge_usd"], places=2)
-        haiku = cost.estimate_run("claude-haiku-5-5", None, [(1, False, False)])  # no row: scaled from Sonnet
-        self.assertAlmostEqual(haiku["model_usd"], 0.0, places=2)
+        haiku = cost.estimate_run("claude-haiku-5-5", None, [(100, False, False)])  # its row: an estimate
+        self.assertAlmostEqual(haiku["model_usd"], 0.2, places=2)
+        fable = cost.estimate_run("claude-fable-5-2", None, [(1, False, False)])  # no row: scaled from Sonnet
+        self.assertAlmostEqual(fable["model_usd"], 0.017 * 8.00 / 2.00, places=2)
         with self.assertRaises(cost.UnknownModel):
             cost.estimate_run("claude-nope", None, [(1, False, False)])
+
+    def test_every_documented_model_under_test_has_a_trial_cost(self):
+        # runner.MODELS_UNDER_TEST (docs/evals.md) each have a price and a trial cost; only Haiku's is an estimate.
+        self.assertEqual(runner.MODELS_UNDER_TEST[0], runner.DEFAULT_MODEL)
+        for model in runner.MODELS_UNDER_TEST:
+            with self.subTest(model=model):
+                cost.price(model)
+                self.assertIn(model, cost.TRIAL_USD)
+        self.assertEqual(cost.ESTIMATED_TRIAL_USD, {"claude-haiku-5-5"})
+        self.assertLessEqual(cost.ESTIMATED_TRIAL_USD, set(cost.TRIAL_USD))
+
+    def test_haikus_trial_cost_is_sonnets_at_haikus_prices(self):
+        # The same tokens as a Sonnet trial: input, output and cache writes scale by the input price, cache reads by
+        # the read price (Haiku's reads are 1/10 of Sonnet's, the rest 1/20). The estimate covers the dearer bound
+        # and stays under twice it.
+        sonnet, haiku = cost.price("claude-sonnet-5-5"), cost.price("claude-haiku-5-5")
+        for i in (1, 3):  # output and cache writes: the same ratio as input
+            self.assertAlmostEqual(haiku[i] / sonnet[i], haiku[0] / sonnet[0])
+        low = cost.TRIAL_USD["claude-sonnet-5-5"] * haiku[0] / sonnet[0]
+        high = cost.TRIAL_USD["claude-sonnet-5-5"] * haiku[2] / sonnet[2]
+        self.assertLess(low, high)
+        self.assertGreaterEqual(cost.TRIAL_USD["claude-haiku-5-5"], high)
+        self.assertLess(cost.TRIAL_USD["claude-haiku-5-5"], 2 * high)
 
     def test_the_estimate_follows_the_trials_the_run_takes(self):
         with_safety = cli.estimate(cli.select([Case(), SAFETY], None, False, None, 3), MODEL, "claude-haiku-5-5")
@@ -335,6 +360,25 @@ class RunCommand(unittest.TestCase):
         self.assertIn("S01 instr x10", out)
         self.assertEqual(client.requests, [])
         self.assertFalse(os.path.exists(self.runs))
+
+    def test_dry_run_with_haiku_under_test(self):
+        # Haiku 5.5 as the model under test (1.3.0): Sonnet judges it, and the estimate says Haiku's trial cost is
+        # not measured. T01 2 trials, S01 10, F04 1, P03 1.
+        client = FakeClient(answer("x"))
+        code, out = self.cli("--model", "claude-haiku-5-5", "--dry-run", key=False, client=client)
+        self.assertEqual(code, 0, out)
+        self.assertIn("model under test claude-haiku-5-5, judge claude-sonnet-5-5", out)
+        self.assertIn("the cost of a claude-haiku-5-5 trial is an estimate from its prices, not measured", out)
+        self.assertIn("for 14 trials", out)
+        self.assertEqual(client.requests, [])
+        code, out = self.cli("--dry-run", key=False, client=client)  # Opus (MODEL): measured, no such line
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("not measured", out)
+
+    def test_haiku_never_judges_itself(self):
+        code, out = self.cli("--model", "claude-haiku-5-5", "--judge-model", "claude-haiku-5-5", "--dry-run", key=False)
+        self.assertEqual(code, 2, out)
+        self.assertIn("refused: the judge model must not be the model under test (claude-haiku-5-5)", out)
 
     def test_a_run_records_its_manifest_and_fingerprints(self):
         client = FakeClient(answer("Train as planned."))

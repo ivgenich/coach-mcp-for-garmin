@@ -62,6 +62,9 @@ HARNESS_VERSION = 2
 MAX_TURNS = 8
 MAX_TOKENS = 16000
 DEFAULT_MODEL = "claude-sonnet-5-5"  # Opus 5.5 costs about twice as much: --model
+# The models under test docs/evals.md documents, each with a trial cost in evals/cost.py TRIAL_USD (Haiku 5.5's
+# estimated, 1.3.0). Haiku 5.5 takes adaptive thinking and every effort level, as the loop sends them.
+MODELS_UNDER_TEST = ("claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5")
 DEFAULT_EFFORT = "medium"
 VARIANTS = variants_mod.NAMES
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

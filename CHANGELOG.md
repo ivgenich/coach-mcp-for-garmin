@@ -12,6 +12,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
   of due and a server plan's counts, volume, nights under 6 h, HRV, load and flags, logged effort and pain, approved
   review changes, the athlete's own words, "Drafted with Claude"); no number a tool did not return, no medical
   claim, no advice beyond the tools'. Paste the new `instructions.md` into your Project.
+- Evals: Haiku 5.5 is a documented model under test (`--model claude-haiku-5-5`, judged by Sonnet 5.5), with an
+  estimated trial cost of $0.002 in `evals/cost.py` that the run says is not measured; docs/evals.md gives the
+  cheapest live check, the smoke set at about $0.08.
 
 ## [1.2.8] - 2026-12-07
 
