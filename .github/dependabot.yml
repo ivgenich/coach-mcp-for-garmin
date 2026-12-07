@@ -36,7 +36,8 @@
 version: 2
 updates:
   - package-ecosystem: github-actions
-    directory: "/"
+    # The workflows, and the composite action the release builds with.
+    directories: ["/", "/.github/actions/build-test-image"]
     schedule:
       interval: weekly
     cooldown:
