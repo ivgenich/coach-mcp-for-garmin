@@ -9,7 +9,8 @@ status, with its versions (the inputs and the engine's answer), its sessions and
 activities (plan_workouts, with the server's own Garmin workout ids), the feedback after a session
 (plan_feedback), the weekly changes (plan_changes), the feedback by date (day_feedback, migration 005) when the
 database has that table, and three meta values: the salt of the account fingerprint, the plan install tag and
-the account the database's history index belongs to (account_fp, None before the worker has indexed a day).
+the account the database's history index belongs to (account_fp; None before the worker has indexed a day,
+and None while the server is signed in to another Garmin account: meta account_mismatch).
 It never holds a commit, apply or cancel token, the history days and weeks or their vectors (the worker
 fetches them from Garmin again), the sign-ins or the Garmin login (those are on /data, not in the database).
 It does hold health numbers: keep it private (mode 600, never in the repository or a chat).
@@ -52,6 +53,9 @@ FORMAT = "coach-mcp-plans"
 FORMAT_VERSION = 1
 _TAG_RE = re.compile(r"[0-9a-f]{8}")  # plan_store.install_tag: 4 random bytes in hex
 META_KEYS = (ps.META_SALT, ps.META_INSTALL_TAG, ps.META_ACCOUNT)  # the import writes only the first two
+# Read with META_KEYS, never written to the file: while it is "yes" the server is signed in to another account
+# than META_ACCOUNT (history_store.account_check keeps the first one), so the file says no account_fp.
+READ_KEYS = META_KEYS + (ps.META_MISMATCH,)
 DAY_TABLE = "day_feedback"  # migration 005 (1.2.5): read and written only where the table exists
 USAGE = "usage: launch.py --export-plans FILE | --import-plans FILE [--rebind-account]   (FILE - is stdout or stdin)"
 MAX_FILE_BYTES = 200_000_000
@@ -151,7 +155,7 @@ def _sort_key(table: str) -> Callable[[Mapping[str, Any]], Tuple[Any, ...]]:
 
 def document(tables: Mapping[str, List[Mapping[str, Any]]], meta: Mapping[str, Optional[str]]) -> Dict[str, Any]:
     """The export file's content: every table's rows as JSON values, sorted by their keys. `tables` holds
-    DAY_TABLE only when the store has it."""
+    DAY_TABLE only when the store has it; `meta` the READ_KEYS the database has."""
     import version
 
     doc: Dict[str, Any] = {
@@ -161,6 +165,8 @@ def document(tables: Mapping[str, List[Mapping[str, Any]]], meta: Mapping[str, O
         "server_version": version.VERSION,
         "meta": {k: meta.get(k) for k in META_KEYS},
     }
+    if meta.get(ps.META_MISMATCH) == "yes":
+        doc["meta"][ps.META_ACCOUNT] = None
     for table in COLUMNS:
         if table in tables:
             doc[table] = sorted((_row_out(table, r) for r in tables[table]), key=_sort_key(table))
@@ -474,7 +480,7 @@ def _pg_tables(store: ps.PgPlanStore) -> Tuple[Dict[str, List[Mapping[str, Any]]
                 c, f"SELECT {', '.join(cols)} FROM {ps.SCHEMA}.{table} ORDER BY {', '.join(KEYS[table])}"
             )
             tables[table] = [dict(zip(cols, r)) for r in rows]
-        got = store._rows(c, f"SELECT key, value FROM {ps.SCHEMA}.meta WHERE key = ANY(%s)", (list(META_KEYS),))
+        got = store._rows(c, f"SELECT key, value FROM {ps.SCHEMA}.meta WHERE key = ANY(%s)", (list(READ_KEYS),))
     return tables, {str(k): str(v) for k, v in got}
 
 
@@ -482,7 +488,7 @@ def export_data(store: Any) -> Dict[str, Any]:
     """The export file's content (document) of a MemoryPlanStore or a PgPlanStore."""
     if _is_memory(store):
         with store._lock:
-            return document(_memory_tables(store), {k: store.meta.get(k) for k in META_KEYS})
+            return document(_memory_tables(store), {k: store.meta.get(k) for k in READ_KEYS})
     tables, meta = _pg_tables(store)
     return document(tables, meta)
 
