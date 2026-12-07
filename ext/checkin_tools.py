@@ -7,14 +7,18 @@ JSON of numbers and fixed words. Their errors are fixed texts: a bad argument is
 detail (never the value); the database and account failures are "No data:" texts. Log lines are fixed texts
 with the exception's class name only: never a check-in value, a date or an account.
 
-The account (no history worker needed, owner decision Q7 of docs/design/checkin-1.3.0.md): the account the
-history index recorded when it runs (no Garmin call), else the fingerprint of the Garmin profile id this server
-reads itself, with one Garmin call (get_stats of today, else yesterday) that goes through the call guard like a
-tool call. The account found is kept in memory for ACCOUNT_TTL_S, so a morning's check-in costs at most one
-Garmin call and usually none. checkin_for's account hint (the profile id of the daily status's own answers) is
-never used as the account: a hint that differs from the profile id found only makes the server look it up
-again. Every read and write also checks, in its own transaction, that the stored data does not belong to
-another account (checkin_store.AccountRefused).
+The account (no history worker needed; SECURITY.md#how-the-check-in-behaves): the fingerprint of the Garmin
+profile id this server is signed in to now. The server reads that id itself with one Garmin call (get_stats of
+today, else yesterday) that goes through the call guard like a tool call. When the history index recorded an
+account, the live profile id must match it, or the tools refuse (AccountRefused, a fixed text): a server signed
+in to another Garmin account never writes under, or reads, the recorded account's check-ins. checkin_for's
+account hint (the profile id of the daily status's own answers, read from Garmin moments before) stands in for
+that call only as a comparison: a hint whose fingerprint is the recorded account needs no Garmin call, one that
+differs is refused, and a hint is never used as the account. With no recorded account, a hint that differs from
+the profile id found only makes the server look it up again. The account found is kept in memory for
+ACCOUNT_TTL_S, so a morning's check-in costs at most one Garmin call and usually none. Every read and write also
+checks, in its own transaction, that the stored data does not belong to another account
+(checkin_store.AccountRefused).
 """
 
 from __future__ import annotations
@@ -22,6 +26,7 @@ from __future__ import annotations
 import asyncio
 import datetime as dt
 import functools
+import hmac
 import logging
 import threading
 import time
@@ -50,8 +55,9 @@ TEXT_NO_ACCOUNT = (
     "account in today's or yesterday's daily summary). Try again after the watch syncs."
 )
 TEXT_OTHER_ACCOUNT = (
-    "No data: the data stored on this server belongs to another Garmin account, so check-ins are off. The server "
-    "owner can start over with HISTORY_FORGET=yes (docs/history-search.md#forgetting)."
+    "No data: the data stored on this server belongs to another Garmin account than the one it is signed in to, "
+    "so check-ins are off. The server owner can sign in to that account again, or start over with "
+    "HISTORY_FORGET=yes (docs/history-search.md#forgetting)."
 )
 TEXT_DB = "No data: the check-in database did not answer; nothing was stored. Try again in a few minutes."
 TEXT_STARTING = (
@@ -158,7 +164,7 @@ class CheckinService:
         self._key_mode = key_mode
         self._clock = clock
         self._lock = threading.Lock()
-        self._account_cache: Optional[Tuple[str, Optional[str], float]] = None
+        self._account_cache: Optional[Tuple[str, str, float]] = None
 
     # --- the account --------------------------------------------------------------------------------------
 
@@ -167,26 +173,26 @@ class CheckinService:
             self._account_cache = None
 
     def account(self, store: Any, hint: Optional[str] = None) -> str:
-        """The account fingerprint the check-ins of this server are kept under (module docstring). `hint` (a
-        profile id the caller saw) only decides whether the cached account is still good: it is never the
-        account. Raises NoAccount, AccountRefused (history.meta flags another account), GarminLookupFailed,
-        garmin_guard.GuardBlocked or StoreError."""
+        """The account fingerprint the check-ins of this server are kept under (module docstring): the signed-in
+        Garmin profile's, checked against the account the history index recorded. `hint` (a profile id the
+        caller saw) is never the account: it decides whether the cached account is still good, and with a
+        recorded account it is compared with it instead of a Garmin call. Raises NoAccount, AccountRefused
+        (history.meta flags another account, or the signed-in profile is not the recorded account),
+        GarminLookupFailed, garmin_guard.GuardBlocked or StoreError."""
         now = self._clock()
         with self._lock:
             cached = self._account_cache
-        if cached is not None and now - cached[2] < ACCOUNT_TTL_S and (hint is None or cached[1] in (None, hint)):
+        if cached is not None and now - cached[2] < ACCOUNT_TTL_S and (hint is None or cached[1] == hint):
             return cached[0]
         recorded, mismatch = store.recorded_account()
         if mismatch:
             raise cs.AccountRefused("check-in: the stored data belongs to another Garmin account")
-        pid: Optional[str] = None
-        if recorded:
-            fp = str(recorded)
-        else:
-            pid = self._garmin_profile()
-            if pid is None:
-                raise NoAccount("check-in: no account")
-            fp = str(store.account_fp(pid))
+        pid = hint if recorded and hint is not None else self._garmin_profile()
+        if pid is None:
+            raise NoAccount("check-in: no account")
+        fp = str(store.account_fp(pid))
+        if recorded and not hmac.compare_digest(fp, str(recorded)):
+            raise cs.AccountRefused("check-in: the signed-in Garmin account is not the recorded one")
         with self._lock:
             self._account_cache = (fp, pid, now)
         return fp
@@ -371,7 +377,8 @@ class CheckinService:
 
     def record_for(self, account_hint: Optional[str], day: dt.date) -> Optional[Dict[str, Any]]:
         """checkin.checkin_for's reader: the record of `day` or None. The account is the one account() binds;
-        account_hint only tells it when to look the account up again (at most one guarded Garmin call)."""
+        account_hint only tells it when to look the account up again (at most one guarded Garmin call) and, with
+        a recorded account, is compared with it: another profile's hint is CheckinUnavailable."""
         hint = _profile_id({"userProfileId": account_hint})
         try:
             store = self._store()

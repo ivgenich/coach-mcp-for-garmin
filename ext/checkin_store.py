@@ -18,10 +18,16 @@ the account the history index recorded, when it runs. Every read and write first
 transaction, that history.meta does not flag another account (account_mismatch, or a recorded account that is
 not this one): AccountRefused then, and nothing is read or written.
 
-Retention, three layers, so 90 days hold even when no history worker runs: save() deletes the account's records
-older than checkin.CHECKIN_DAYS in the same transaction as the write; checkins() never returns one; retention()
-deletes every account's old records, and history_jobs.sweep calls it daily when the history worker runs.
-HISTORY_FORGET drops the schema with everything.
+Retention, so 90 days hold even when no history worker runs: save() and checkins() delete the account's records
+older than checkin.CHECKIN_DAYS in the same transaction as the write or the read (and checkins() never returns
+one); retention() deletes every account's old records, and the app calls it at each start when DATABASE_URL is
+set (feature_startup: after migrate() with CHECKIN=on, else only when the table is there), as does
+history_jobs.sweep daily when the history worker runs. HISTORY_FORGET drops the schema with everything.
+
+Two first saves of the same day at once: save() takes a transaction-level advisory lock on (account, day) before
+it reads the stored record, so the second waits and merges into the first's record (SELECT ... FOR UPDATE alone
+locks nothing while no row exists). The lock uses the two-key form, a key space apart from the one-key
+MIGRATE_LOCK_ID.
 """
 
 from __future__ import annotations
@@ -45,6 +51,9 @@ LOG = logging.getLogger("garmin_ext.checkin")
 SCHEMA = "history"
 SQL_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "history_sql", "006_checkins.sql")
 MIGRATE_LOCK_ID = 0x636F6163  # history_store.MIGRATE_LOCK_ID: the app, a worker and this never migrate at once
+# save()'s pg_advisory_xact_lock(SAVE_LOCK_CLASS, hashtext(account:day)): two int4 keys, a key space Postgres keeps
+# apart from the one-bigint MIGRATE_LOCK_ID. A hash collision only makes two saves wait for each other.
+SAVE_LOCK_CLASS = 0x63686B6E  # "chkn"
 META_SALT = ps.META_SALT
 META_ACCOUNT = ps.META_ACCOUNT
 META_MISMATCH = ps.META_MISMATCH
@@ -144,11 +153,14 @@ class MemoryCheckinStore:
 
     def checkins(self, account_fp: Any, date_from: Any, date_to: Any) -> List[Dict[str, Any]]:
         """The account's records from date_from to date_to (both included, never one past the cutoff), newest
-        first."""
+        first, after deleting the account's records past the cutoff."""
         fp, first, last = _fp(account_fp), _day(date_from), _day(date_to)
         with self._lock:
             _bound(self.meta, fp)
-            first = max(first, checkin.cutoff(self._clock()))
+            gone = checkin.cutoff(self._clock())
+            for key in [k for k in self.rows if k[0] == fp and k[1] < gone]:
+                del self.rows[key]
+            first = max(first, gone)
             rows = [copy.deepcopy(r) for (f, d), r in self.rows.items() if f == fp and first <= d <= last]
         return sorted(rows, key=lambda r: r["day"], reverse=True)
 
@@ -167,7 +179,7 @@ class MemoryCheckinStore:
                 del self.rows[key]
         return len(keys)
 
-    def retention(self, now: Optional[dt.datetime] = None) -> int:
+    def retention(self, now: Optional[dt.datetime] = None, *, only_if_present: bool = False) -> int:
         gone = checkin.cutoff(now or self._clock())
         with self._lock:
             keys = [k for k in self.rows if k[1] < gone]
@@ -273,6 +285,11 @@ class PgCheckinStore:
         with self.transaction() as c:
             return _recorded(self._meta(c))
 
+    def _lock_day(self, c: Any, fp: str, day: dt.date) -> None:
+        """The (account, day) save lock until the transaction ends: a second save of the same day waits here,
+        before its read, until the first commits (module docstring)."""
+        self._rows(c, f"SELECT pg_advisory_xact_lock({SAVE_LOCK_CLASS}, hashtext(%s))", (f"{fp}:{day.isoformat()}",))
+
     def save(self, account_fp: Any, day: Any, given: Dict[str, Any]) -> Tuple[Optional[Dict[str, Any]], Dict[str, Any]]:
         fp, day = _fp(account_fp), _day(day)
         fields = checkin.given_fields(**given)
@@ -286,6 +303,7 @@ class PgCheckinStore:
         )
         with self.transaction() as c:
             _bound(self._meta(c), fp)
+            self._lock_day(c, fp, day)
             self._rows(c, f"DELETE FROM {SCHEMA}.checkins WHERE account_fp = %s AND day < %s", (fp, gone))
             got = self._rows(
                 c, f"SELECT {names} FROM {SCHEMA}.checkins WHERE account_fp = %s AND day = %s FOR UPDATE", (fp, day)
@@ -297,9 +315,11 @@ class PgCheckinStore:
 
     def checkins(self, account_fp: Any, date_from: Any, date_to: Any) -> List[Dict[str, Any]]:
         fp, first, last = _fp(account_fp), _day(date_from), _day(date_to)
-        first = max(first, checkin.cutoff(_utcnow()))
+        gone = checkin.cutoff(_utcnow())
+        first = max(first, gone)
         with self.transaction() as c:
             _bound(self._meta(c), fp)
+            self._rows(c, f"DELETE FROM {SCHEMA}.checkins WHERE account_fp = %s AND day < %s", (fp, gone))
             rows = self._rows(
                 c,
                 f"SELECT {', '.join(COLUMNS)} FROM {SCHEMA}.checkins "
@@ -324,9 +344,13 @@ class PgCheckinStore:
             rows = self._rows(c, f"DELETE FROM {SCHEMA}.checkins WHERE account_fp = %s RETURNING 1", (fp,))
         return len(rows)
 
-    def retention(self, now: Optional[dt.datetime] = None) -> int:
+    def retention(self, now: Optional[dt.datetime] = None, *, only_if_present: bool = False) -> int:
+        """Delete every account's records past the cutoff; how many. only_if_present: do nothing when the table
+        is not there (the app's start with CHECKIN off never creates it)."""
         gone = checkin.cutoff(now or _utcnow())
         with self.transaction() as c:
+            if only_if_present and self._rows(c, "SELECT to_regclass(%s)", (f"{SCHEMA}.checkins",))[0][0] is None:
+                return 0
             rows = self._rows(c, f"DELETE FROM {SCHEMA}.checkins WHERE day < %s RETURNING 1", (gone,))
         if rows:
             LOG.info("check-in: retention removed %d record(s)", len(rows))

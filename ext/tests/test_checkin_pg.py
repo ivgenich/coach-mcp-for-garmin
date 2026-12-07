@@ -1,6 +1,8 @@
 """Check-in tests on PgCheckinStore (COACH_TEST_DATABASE_URL): migration 006 on its own and twice, the merge, the
-90 days on write (in the write's transaction) and on read, retention, clear and clear_all, the shared salt, and
-no value in a log line. The database is shared with other suites: every test uses its own account (a random
+90 days on write and on read (each in its own transaction), retention, two first saves of one day at once, clear
+and clear_all, the shared salt, and no value in a log line. SqlOrder runs without Postgres, on a fake driver that
+records the SQL: the save's lock comes before its read, a read deletes before it selects, and the startup's
+retention never touches a table that is not there. The database is shared with other suites: every test uses its own account (a random
 fingerprint) and never drops or forgets anything; history.meta's account keys, which another suite may set,
 are left to the memory tests (test_checkin.py): here the binding check is recorded, not enforced.
 """
@@ -12,6 +14,8 @@ import importlib.util
 import logging
 import os
 import secrets
+import threading
+import time
 import unittest
 from unittest import mock
 
@@ -92,11 +96,39 @@ class PgCheckins(unittest.TestCase):
         self.put(self.fp, keep)
         self.put(self.other, gone)
         self.assertEqual([r["day"] for r in self.store.checkins(self.fp, gone, self.today)], [keep])
+        self.assertEqual(self.days(self.fp), [keep])  # the read deleted the account's old row
+        self.assertEqual(self.days(self.other), [gone])
+        self.put(self.fp, gone)
         self.store.save(self.fp, self.today, {"feel": 4})
         self.assertEqual(self.days(self.fp), [keep, self.today])
         self.assertEqual(self.days(self.other), [gone])
-        self.assertGreaterEqual(self.store.retention(), 1)
+        self.assertGreaterEqual(self.store.retention(only_if_present=True), 1)
         self.assertEqual(self.days(self.other), [])
+
+    def test_two_first_saves_of_one_day_keep_both_fields(self):
+        # A first save holds the day's lock and has written its row, not yet committed; a second first save of the
+        # same day must wait and merge into it (SELECT ... FOR UPDATE alone sees no row and would overwrite it).
+        done = {}
+
+        def second():
+            done["result"] = self.store.save(self.fp, self.today, {"feel": 2})
+
+        with self.store.transaction() as c:
+            self.store._lock_day(c, self.fp, self.today)
+            self.store._rows(
+                c,
+                "INSERT INTO history.checkins (account_fp, day, legs) VALUES (%s, %s, %s)",
+                (self.fp, self.today, "heavy"),
+            )
+            thread = threading.Thread(target=second, daemon=True)
+            thread.start()
+            time.sleep(0.5)
+            self.assertTrue(thread.is_alive())  # waiting on the lock
+        thread.join(10)
+        old, new = done["result"]
+        self.assertEqual(old["legs"], "heavy")  # the answer says "updated"
+        (row,) = self.store.checkins(self.fp, self.today, self.today)
+        self.assertEqual((row["legs"], row["feel"]), ("heavy", 2))
 
     def test_a_refused_merge_rolls_back_the_purge(self):
         gone = checkin.cutoff(dt.datetime.now(UTC)) - dt.timedelta(days=3)
@@ -143,6 +175,94 @@ class PgCheckins(unittest.TestCase):
         self.assertEqual(str(cm.exception), "check-in: cannot connect to the database")
         self.assertNotIn("TEST-ONLY", "\n".join(logs.output))
         self.assertNotIn(self.fp, "\n".join(logs.output))
+
+
+class FakeDriver:
+    """A psycopg stand-in that records each statement and answers `answers[i]` for statement i (else no rows)."""
+
+    class Error(Exception):
+        sqlstate = None
+
+    def __init__(self, answers=None):
+        self.sql = []
+        self.answers = answers or {}
+
+    def connect(self, dsn, **kwargs):
+        driver = self
+
+        class Cursor:
+            description = None
+            rows = []
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def execute(self, sql, params=None):
+                driver.sql.append(" ".join(sql.split()))
+                self.rows = driver.answers.get(len(driver.sql) - 1, [])
+                self.description = ("col",) if self.rows else None
+
+            def fetchall(self):
+                return self.rows
+
+        class Conn:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def cursor(self):
+                return Cursor()
+
+            def close(self):
+                pass
+
+        return Conn()
+
+
+class SqlOrder(unittest.TestCase):
+    """The statements PgCheckinStore sends, in order, on a fake driver (no Postgres needed)."""
+
+    def store(self, answers=None):
+        driver = FakeDriver(answers)
+        with mock.patch.object(cs, "_psycopg", return_value=driver):
+            store = cs.PgCheckinStore("postgresql://coach:TEST-ONLY-pw@127.0.0.1:1/none")
+        return store, driver.sql
+
+    def index(self, sql, start):
+        return next(i for i, s in enumerate(sql) if s.startswith(start))
+
+    def test_the_save_locks_the_day_before_it_reads(self):
+        store, sql = self.store()
+        fp = secrets.token_hex(32)
+        store.save(fp, dt.date(2026, 12, 7), {"feel": 3})
+        lock = self.index(sql, "SELECT pg_advisory_xact_lock(")
+        self.assertIn(f"pg_advisory_xact_lock({cs.SAVE_LOCK_CLASS}, hashtext(%s))", sql[lock])
+        self.assertLess(lock, self.index(sql, "SELECT feel"))
+        self.assertLess(lock, self.index(sql, "INSERT INTO history.checkins"))
+        self.assertNotEqual(cs.SAVE_LOCK_CLASS, cs.MIGRATE_LOCK_ID)
+        self.assertLess(cs.SAVE_LOCK_CLASS, 2**31)  # an int4 key: the two-key form
+
+    def test_a_read_deletes_the_old_rows_first(self):
+        store, sql = self.store()
+        store.checkins(secrets.token_hex(32), dt.date(2026, 12, 1), dt.date(2026, 12, 7))
+        delete = self.index(sql, "DELETE FROM history.checkins WHERE account_fp = %s AND day < %s")
+        self.assertLess(delete, self.index(sql, "SELECT day, feel"))
+
+    def test_the_startup_retention_never_touches_a_missing_table(self):
+        store, sql = self.store({0: [(None,)]})
+        self.assertEqual(store.retention(only_if_present=True), 0)
+        self.assertEqual(sql, ["SELECT to_regclass(%s)"])
+        store, sql = self.store({0: [("history.checkins",)], 1: [(1,), (1,)]})
+        self.assertEqual(store.retention(only_if_present=True), 2)
+        self.assertEqual(sql, ["SELECT to_regclass(%s)", "DELETE FROM history.checkins WHERE day < %s RETURNING 1"])
+        store, sql = self.store()
+        store.retention()
+        self.assertEqual(sql, ["DELETE FROM history.checkins WHERE day < %s RETURNING 1"])
 
 
 @unittest.skipUnless(DB_URL and HAVE_PSYCOPG, PG_SKIP)

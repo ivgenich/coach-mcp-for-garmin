@@ -299,7 +299,8 @@ class QualityPlanWorld(unittest.TestCase):
 @unittest.skipUnless(HAVE_MCP and hc.available(), "needs the check-in code of release 1.3.0 (lanes A to C)")
 class StoredFixture(unittest.TestCase):
     """install() over the real check-in code: the fixture's record is what get_checkins and get_daily_status read,
-    in both modes, with no Garmin call for the account, and the switch is off again once the server stops."""
+    in both modes, with one guarded Garmin call that checks the signed-in profile is the recorded account, and
+    the switch is off again once the server stops."""
 
     def test_the_stored_record_reaches_both_tools(self):
         import checkin
@@ -316,7 +317,9 @@ class StoredFixture(unittest.TestCase):
                 status = json.loads(srv.call("get_daily_status", {}).text)
                 self.assertEqual(status["checkin"]["symptoms"], "chest_fever_aches")
                 self.assertIn("rest", [c["cap"] for c in status["caps"]])
-                self.assertEqual([c for c in srv.calls if c["tool"] == "get_checkins"], [])  # account recorded
+                # The recorded account is checked against the signed-in profile: one get_stats call, then cached.
+                account_calls = [(c["method"], c["args"]) for c in srv.calls if c["tool"] == "get_checkins"]
+                self.assertEqual(account_calls, [("get_stats", ["2026-11-23"])])
             self.assertFalse(checkin.enabled())
 
     def test_the_plan_store_and_the_checkin_store_name_one_account(self):

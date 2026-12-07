@@ -6,8 +6,9 @@
 -- its own by checkin_store.PgCheckinStore.migrate() (this same file, under the same advisory lock, not recorded
 -- in schema_migrations). Every statement is idempotent. history.meta is 001's table word for word, for a
 -- database where 001 never ran: the account fingerprint's salt lives there.
--- Retention: 90 days after the day, enforced on every write and every read, and by history_jobs.sweep when the
--- history worker runs; log_checkin's clear and clear_all delete; HISTORY_FORGET drops the schema with it.
+-- Retention: 90 days after the day, enforced on every write and every read, at each app start with DATABASE_URL,
+-- and by history_jobs.sweep when the history worker runs; log_checkin's clear and clear_all delete;
+-- HISTORY_FORGET drops the schema with it.
 -- A build before 1.3.0 never reads this table and skips this version (it runs only its own files).
 
 CREATE SCHEMA IF NOT EXISTS history;

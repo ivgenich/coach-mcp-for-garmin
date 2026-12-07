@@ -4,7 +4,8 @@ default, and then nothing here runs).
 launch._setup_features() calls these in its order: the call guard (build_guard), the history forget
 (forget_history), and the background threads: the catch-up (start_catch_up), the token publisher for the
 worker (start_token_publisher), the cleanup of a token a full-mode history setup left behind
-(start_token_cleanup) and the check-in table (start_checkin_setup). run_role() runs worker.py or enqueue.py instead of the server. Nothing here reads
+(start_token_cleanup) and the check-in table (start_checkin_setup), or with CHECKIN off the check-ins' 90 days
+(start_checkin_retention). run_role() runs worker.py or enqueue.py instead of the server. Nothing here reads
 launch.py's module state: launch passes the call guard, the telemetry module and the refresh hook in, so a
 test that sets launch._GUARD or patches launch._start_catch_up sees the same behaviour as before the split.
 
@@ -126,24 +127,62 @@ def register_checkin_tools(app, features, get_client, guard=None, key_mode=False
         log.error("check-in: the tools could not be registered (%s)", type(exc).__name__)
 
 
+CHECKIN_RETENTION_FAILED = "check-in: the 90-day deletion at startup failed (%s)"
+
+
+def _label(exc):
+    """A failure's log label: StoreError's label() (SQLSTATE and class), else the class name. Never its text."""
+    labeller = getattr(exc, "label", None)
+    return labeller() if callable(labeller) else type(exc).__name__
+
+
 def start_checkin_setup(features):
     """CHECKIN=on: create the check-in table (checkin_store.PgCheckinStore.migrate(): schema history, history.meta
-    and history.checkins, all idempotent) in a background thread, so the server starts at once. The app runs it
-    whether or not HISTORY_SEARCH is on: no worker is needed. A failure is one WARNING line (its type only); the
-    tools then answer that the database is starting or did not answer."""
+    and history.checkins, all idempotent), then delete every account's check-ins past their 90 days (retention()),
+    in a background thread, so the server starts at once. The app runs it whether or not HISTORY_SEARCH is on: no
+    worker is needed. A failure is one WARNING line (its type only); the tools then answer that the database is
+    starting or did not answer."""
 
     def run():
         try:
             import checkin_store
 
-            checkin_store.PgCheckinStore(features.database_url).migrate()
+            store = checkin_store.PgCheckinStore(features.database_url)
+            store.migrate()
             log.info("check-in: on")
         except Exception as exc:  # noqa: BLE001
-            labeller = getattr(exc, "label", None)
-            label = labeller() if callable(labeller) else type(exc).__name__
-            log.warning("check-in: the table could not be created (%s)", label)
+            log.warning("check-in: the table could not be created (%s)", _label(exc))
+            return
+        try:
+            store.retention()
+        except Exception as exc:  # noqa: BLE001 - the tools delete old records on every read and write too
+            log.warning(CHECKIN_RETENTION_FAILED, _label(exc))
 
     thread = threading.Thread(target=run, name="checkin-setup", daemon=True)
+    thread.start()
+    return thread
+
+
+def start_checkin_retention(features, *, has_module=has_module):
+    """The app with CHECKIN off and DATABASE_URL set: delete every account's check-ins past their 90 days that an
+    earlier CHECKIN=on run stored (checkin_store.PgCheckinStore.retention(only_if_present=True): nothing when
+    history.checkins is not there, and the table is never created), in a daemon thread so the server starts at
+    once. Without the database driver (`has_module("psycopg")` false) it cannot reach the database and does
+    nothing (start_token_cleanup's line already asks for a HISTORY=1 build). A failure is one fixed WARNING line (CHECKIN_RETENTION_FAILED, its type only) and
+    never stops the server."""
+    if not has_module("psycopg"):
+        return None
+    dsn = features.database_url
+
+    def run():
+        try:
+            import checkin_store
+
+            checkin_store.PgCheckinStore(dsn).retention(only_if_present=True)
+        except Exception as exc:  # noqa: BLE001 - nothing may stop the server
+            log.warning(CHECKIN_RETENTION_FAILED, _label(exc))
+
+    thread = threading.Thread(target=run, name="checkin-retention", daemon=True)
     thread.start()
     return thread
 

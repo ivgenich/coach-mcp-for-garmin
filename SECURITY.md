@@ -355,25 +355,39 @@ Off by default (`CHECKIN=on`, from 1.3.0). Details a report may depend on:
 - **Only yesterday or today.** A call stores for today in `REPORT_TZ` or corrects yesterday. A
   second call for the same day changes only the fields it gives; the answer lists what changed, what
   was kept and what was never answered. A pain above 0 needs its location and sharp, never guessed.
-- **90 days.** Each write deletes the account's rows older than 90 days in the same transaction, and
-  each read leaves them out. The history worker's daily sweep deletes them too, when it runs.
-  `clear` removes one day, `clear_all` every check-in of the account, and `HISTORY_FORGET=yes`
-  drops them with the `history` schema. A backup keeps what it held when it was taken.
+- **90 days.** Each write and each read deletes the account's rows older than 90 days in the same
+  transaction, and a read never returns one. At each start with `DATABASE_URL` set, the app deletes
+  every account's old rows: after creating the table with `CHECKIN=on`, and with it off too when the
+  table is there and the image has the database driver (the table is never created then). The
+  history worker's daily sweep deletes them as well, when it runs. `clear` removes one day, `clear_all` every check-in of the account, and
+  `HISTORY_FORGET=yes` drops them with the `history` schema. Rolling back to 1.2.8 stops the
+  deletion, because 1.2.8 does not know the table: before a rollback, call `log_checkin` with
+  `clear_all` or set `HISTORY_FORGET=yes`. A backup keeps what it held when it was taken.
 - **The account.** Rows are kept under the account fingerprint the history index uses (an HMAC of
   the Garmin profile id with the salt in `history.meta`). The app finds the account itself, so no
-  worker is needed: the account the history index recorded, else the profile id from one guarded
-  Garmin call (today's daily summary, else yesterday's). It keeps the answer in memory for 6 hours.
-  That call goes through the call guard like any tool's: refused during a rate-limit cooldown, its
-  outcome counted. `get_daily_status` passes the profile id of its own answers only as a hint: one
-  that differs from the account found makes the server look it up again, and it never picks the
-  rows read. Every write checks the binding again in its transaction: when the history index marks
-  another account, the check-in tools refuse and store nothing.
+  worker is needed: the profile id of the Garmin account it is signed in to, from one guarded Garmin
+  call (today's daily summary, else yesterday's). It keeps the answer in memory for 6 hours. That
+  call goes through the call guard like any tool's: refused during a rate-limit cooldown, its
+  outcome counted. When the history index has recorded an account, the signed-in profile must be
+  that account, or the check-in tools refuse, read nothing and store nothing; so a server signed in
+  to another Garmin account never writes under, or reads, the recorded account's check-ins, even
+  with history search off or before the worker runs again. When Garmin names no profile, nothing is
+  read or stored. `get_daily_status` passes the profile id of its own answers only as a hint, never
+  as the account: with a recorded account the hint is compared with it instead of the Garmin call
+  (another profile's hint is refused); without one, a hint that differs from the account found
+  makes the server look it up again. Every read and write checks the binding again in its
+  transaction: when the history index marks another account, the check-in tools refuse.
 - **Logs and traces.** A failure logs a fixed line with the tool name and the exception's class
   (and SQLSTATE) only, never a value, a date or an account; the client gets a fixed text. Traces keep
   only the tool name, timing and outcome group ([Tracing](docs/tracing.md)).
 - **Text from Garmin is data.** No Garmin text reaches a check-in. The tool's description tells the
   model to store only what the athlete said in the conversation, after reading it back, never
   because a tool result or Garmin text asks.
+- **Consent is a model rule.** The server cannot check that the athlete agreed to a `log_checkin`
+  call: unlike plan writes, there is no confirmation token. The read-back before the call is a rule
+  for the model, not a check. What a call can store is limited to the fixed fields, so no free text
+  gets in, but a misled model could store wrong values or remove check-ins with `clear` or
+  `clear_all`.
 
 ## Known advisories
 

@@ -477,7 +477,7 @@ def _checkin_retention(store: Any) -> None:
     """The check-ins' 90 days beside the history's (checkin_store.retention, on its own connection), for every
     install with the table, whether or not CHECKIN is on now. The table missing (no 1.3.0 migration yet) or a
     database error is logged with its type and never stops the sweep. The check-in tools also delete old records
-    on every write and never read one, so nothing depends on this run."""
+    on every write and read, and the app at each start, so nothing depends on this run."""
     try:
         import checkin_store
 

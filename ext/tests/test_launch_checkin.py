@@ -96,7 +96,7 @@ class CheckConfig(unittest.TestCase):
 
 class Startup(unittest.TestCase):
     """_setup_features() with CHECKIN=on starts the table setup in the app, with or without history search,
-    never while forgetting; off, nothing starts."""
+    never while forgetting; off with a database, only the 90-day deletion starts; without one, nothing."""
 
     def setUp(self):
         self.launch = load_launch(self, Stubs().modules)
@@ -109,6 +109,7 @@ class Startup(unittest.TestCase):
         cfg = feature_config.load(env)
         with (
             mock.patch.object(self.launch, "_start_checkin_setup") as setup,
+            mock.patch.object(self.launch, "_start_checkin_retention") as self.retention,
             mock.patch.object(self.launch, "_start_token_cleanup") as cleanup,
             mock.patch.object(self.launch, "_start_catch_up"),
             mock.patch.object(self.launch, "_build_guard"),
@@ -117,15 +118,24 @@ class Startup(unittest.TestCase):
             self.launch._setup_features(cfg, dict(env), frozenset({"get_stats"}))
         return setup, cleanup
 
-    def test_off_starts_nothing(self):
-        for env in ({**FULL, "REPORT_TZ": "UTC"}, {**FULL, "REPORT_TZ": "UTC", "DATABASE_URL": fake_db_url()}):
+    def test_off_creates_nothing(self):
+        setup, _ = self.setup_features({**FULL, "REPORT_TZ": "UTC"})
+        setup.assert_not_called()
+        self.retention.assert_not_called()  # no database
+        for env in (
+            {**FULL, "REPORT_TZ": "UTC", "DATABASE_URL": fake_db_url()},
+            {**FULL, "REPORT_TZ": "UTC", "DATABASE_URL": fake_db_url(), "HISTORY_SEARCH": "on", "GARMIN_AUTH": "key"},
+        ):
             with self.subTest(env=sorted(env)):
                 setup, _ = self.setup_features(env)
                 setup.assert_not_called()
+                self.retention.assert_called_once()  # the 90 days still hold for what an earlier run stored
+                self.assertFalse(self.retention.call_args.args[0].checkin)
 
     def test_on_without_history_search_creates_the_table_in_the_app(self):
         setup, cleanup = self.setup_features(checkin_env())
         setup.assert_called_once()
+        self.retention.assert_not_called()  # the setup deletes after its migration
         self.assertTrue(setup.call_args.args[0].checkin)
         cleanup.assert_called_once()  # history off with a database: a stored Garmin token is still cleaned up
 
@@ -199,6 +209,8 @@ class StartCheckinSetup(unittest.TestCase):
         self.assertEqual(self.run_setup(make), ["check-in: on"])
         self.assertEqual(len(calls), 1)
         store.migrate.assert_called_once_with()
+        store.retention.assert_called_once_with()  # every account's records past 90 days, at each start
+        self.assertEqual([c[0] for c in store.method_calls], ["migrate", "retention"])
 
     def test_a_failure_is_one_warning_without_values(self):
         def make(dsn):
@@ -206,6 +218,67 @@ class StartCheckinSetup(unittest.TestCase):
 
         lines = self.run_setup(make)
         self.assertEqual(lines, ["check-in: the table could not be created (StoreError)"])
+
+    def test_a_failed_deletion_is_one_warning_after_the_table(self):
+        store = mock.Mock()
+        store.retention.side_effect = cs.StoreError("check-in: database error")
+        self.assertEqual(
+            self.run_setup(lambda dsn: store),
+            ["check-in: on", "check-in: the 90-day deletion at startup failed (StoreError)"],
+        )
+
+
+class StartCheckinRetention(unittest.TestCase):
+    """CHECKIN off with a database: feature_startup.start_checkin_retention deletes the old check-ins only when
+    the table is there (never creating it), in a daemon thread; quiet without the driver; one fixed line on a
+    failure, never the database URL."""
+
+    def run_retention(self, store_class, driver=True):
+        module = types.ModuleType("checkin_store")
+        module.PgCheckinStore = store_class
+        fake_modules(self, checkin_store=module)
+        cfg = feature_config.load({**FULL, "REPORT_TZ": "UTC", "DATABASE_URL": fake_db_url()})
+        with captured_records() as records:
+            thread = feature_startup.start_checkin_retention(cfg, has_module=lambda name: driver)
+            if thread is not None:
+                self.assertTrue(thread.daemon)
+                thread.join(10)
+        return cfg, thread, [r.getMessage() for r in records]
+
+    def test_only_when_the_table_is_there(self):
+        store = mock.Mock()
+        made = []
+        cfg, thread, lines = self.run_retention(lambda dsn: made.append(dsn) or store)
+        self.assertIsNotNone(thread)
+        self.assertEqual(made, [cfg.database_url])
+        store.retention.assert_called_once_with(only_if_present=True)
+        store.migrate.assert_not_called()
+        self.assertEqual(lines, [])
+
+    def test_without_the_driver_nothing_runs(self):
+        made = []
+        _, thread, lines = self.run_retention(lambda dsn: made.append(dsn), driver=False)
+        self.assertIsNone(thread)
+        self.assertEqual((made, lines), ([], []))
+
+    def test_a_failure_is_one_fixed_line(self):
+        def make(dsn):
+            raise cs.StoreError("check-in: cannot connect to the database")
+
+        cfg, _, lines = self.run_retention(make)
+        self.assertEqual(lines, ["check-in: the 90-day deletion at startup failed (StoreError)"])
+        self.assertNotIn("TEST-ONLY", " ".join(lines))
+        store = mock.Mock()
+        store.retention.side_effect = RuntimeError(cfg.database_url)
+        _, _, lines = self.run_retention(lambda dsn: store)
+        self.assertEqual(lines, ["check-in: the 90-day deletion at startup failed (RuntimeError)"])
+
+    def test_launch_passes_its_has_module(self):
+        launch = load_launch(self, Stubs().modules)
+        cfg = feature_config.load({**FULL, "REPORT_TZ": "UTC", "DATABASE_URL": fake_db_url()})
+        with mock.patch.object(feature_startup, "start_checkin_retention") as start:
+            launch._start_checkin_retention(cfg)
+        start.assert_called_once_with(cfg, has_module=launch._has_module)
 
 
 class Registration(unittest.TestCase):
@@ -363,10 +436,18 @@ class Served(RealServerCase):
             async with Client(server, mode="legacy") as client:
                 return await client.call_tool("log_checkin", {"feel": 4, "legs": "fresh"})
 
-        with mock.patch.object(checkin_tools, "store_from_config", return_value=store):
+        from garmin_mcp import courses
+
+        # The signed-in profile, which must be the recorded account (one guarded get_stats call).
+        signed_in = types.SimpleNamespace(get_stats=lambda cdate: {"userProfileId": 123})
+        with (
+            mock.patch.object(checkin_tools, "store_from_config", return_value=store),
+            mock.patch.object(courses, "garmin_client", signed_in),
+        ):
             answer = asyncio.run(call())
         self.assertFalse(answer.is_error)
         self.assertTrue(json.loads(answer.content[0].text)["stored"])
+        self.assertIn((store.account_fp("123"), checkin_tools._today()), store.rows)
 
     def test_off(self):
         from test_launch_support import handshake

@@ -276,11 +276,12 @@ def checkin_for(account_hint: Optional[str], day: dt.date) -> Optional[Record]:
     "pain", "pain_location", "sharp"}, null for a field not answered), or None: no record for that date, no
     Garmin account found, or CHECKIN off (enabled() False). `account_hint` is the Garmin profile id of the
     caller's own Garmin answers (daily_status.profile_id(payloads); often None in key mode). It is only a hint,
-    never the account: the account is the one checkin_tools binds itself (the history index's, else the profile
-    id it reads with one guarded Garmin call, kept 6 hours), and a hint that differs from it only makes it look
-    the account up again. Raises CheckinUnavailable when the database or that Garmin call does not answer or the
-    stored data belongs to another Garmin account: the caller then shows no check-in. Blocking (a database call,
-    at most one Garmin call): run it in a worker thread with a timeout."""
+    never the account: the account is the one checkin_tools binds itself (the signed-in profile's, read with one
+    guarded Garmin call and kept 6 hours, which must match the account the history index recorded). With a
+    recorded account, a hint is compared with it instead of that call; without one, a hint that differs only
+    makes it look the account up again. Raises CheckinUnavailable when the database or that Garmin call does not
+    answer, or the stored data or the hint belongs to another Garmin account: the caller then shows no
+    check-in. Blocking (a database call, at most one Garmin call): run it in a worker thread with a timeout."""
     with _LOCK:
         reader = _STATE.get("reader")
     if reader is None:

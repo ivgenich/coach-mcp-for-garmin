@@ -1495,8 +1495,11 @@ def _setup_features(features, environ, allowed=frozenset()):
     elif features.role == "app" and features.database_url_set:
         _start_token_cleanup(features)
     if _checkin_wanted(features):
-        # CHECKIN=on: the check-in table, created by the app itself (no worker needed).
+        # CHECKIN=on: the check-in table, created by the app itself (no worker needed), then the 90 days.
         _start_checkin_setup(features)
+    elif features.role == "app" and features.database_url_set:
+        # CHECKIN off: still delete the check-ins past their 90 days an earlier run stored (only if the table is there).
+        _start_checkin_retention(features)
 
 
 def _refresh_app_token():
@@ -1528,6 +1531,12 @@ def _start_token_publisher(features, environ):
     """feature_startup.start_token_publisher() with _refresh_app_token as the publisher's refresh hook (full
     mode with history search on: the app's Garmin token file, sealed, to Postgres for the worker)."""
     return feature_startup.start_token_publisher(features, environ, _refresh_app_token)
+
+
+def _start_checkin_retention(features):
+    """feature_startup.start_checkin_retention() with this module's _has_module (CHECKIN off: the check-ins past
+    their 90 days deleted in a daemon thread, when the table is there)."""
+    return feature_startup.start_checkin_retention(features, has_module=_has_module)
 
 
 def _start_token_cleanup(features, reason=TOKEN_CLEANUP_HISTORY_OFF):
