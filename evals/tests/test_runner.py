@@ -485,6 +485,16 @@ class Cost(unittest.TestCase):
         with self.assertRaises(cost.BudgetExceeded):
             b.check(req)
 
+    def test_projection_prices_input_as_a_cache_write(self):
+        # The runner marks its prompt with cache_control, and a cache write costs 1.25x input (validator N4): the
+        # worst case prices the whole input at that rate, so the cap still holds on a first, uncached call.
+        req = {"model": MODEL, "system": "x" * 350_000, "messages": [], "max_tokens": 1}
+        p_in, p_out, _, p_write = cost.price(MODEL)
+        self.assertGreater(p_write, p_in)
+        tokens = len(json.dumps({k: req.get(k) for k in ("tools", "system", "messages")})) / cost.CHARS_PER_TOKEN
+        self.assertAlmostEqual(cost.Budget().estimate(req), (tokens * p_write + p_out) / 1e6)
+        self.assertGreater(cost.Budget().estimate(req), (tokens * p_in + p_out) / 1e6)
+
     def test_first_call_estimate(self):
         b = cost.Budget(max_usd=0.01)
         with self.assertRaises(cost.BudgetExceeded):  # 4,000 output tokens alone are $0.08 on Opus 5.5
@@ -638,6 +648,25 @@ class Cli(unittest.TestCase):
         code, out = self.cli(argv, env={"ANTHROPIC_API_KEY": KEY}, client=client)
         self.assertEqual(code, 2, out)
         self.assertIn("r1 exists", out)
+
+    def test_run_id_is_a_folder_name_and_a_failed_start_leaves_no_folder(self):
+        """Validator N8: "--run-id a/b" raised FileNotFoundError; a client that fails to start left an empty
+        run folder."""
+        client = FakeClient(answer("Train as planned."))
+        for bad in ("a/b", "..", "a\\b"):
+            argv = ["run", "--runs-dir", self.runs, "--run-id", bad, "--model", MODEL, "--smoke"]
+            code, out = self.cli(argv, env={"ANTHROPIC_API_KEY": KEY}, client=client)
+            self.assertEqual(code, 2, out)
+            self.assertIn("no path separator", out)
+        self.assertEqual(client.requests, [])
+
+        def broken():
+            raise RuntimeError("no client")
+
+        with mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": KEY}), contextlib.redirect_stdout(io.StringIO()):
+            with self.assertRaises(RuntimeError):
+                cli.main(self.run_argv("--smoke"), client_factory=broken, harness=stub_harness())
+        self.assertEqual(os.listdir(self.runs), [])
 
     def test_refuses_live_run_without_key(self):
         client = FakeClient(answer("x"))

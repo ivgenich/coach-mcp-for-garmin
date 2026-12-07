@@ -15,7 +15,7 @@ error or at max_tokens is not judged, as in a live run.
 
 The judge model is --judge-model, else claude-haiku-5-5, or claude-sonnet-5-5 when Haiku is the run's model under
 test (a model never judges itself). --max-usd is required for a live re-judge, and the re-judge refuses to start
-when its worst case is above it: every call's whole input uncached plus MAX_TOKENS of output
+when its worst case is above it: every call's whole input at the cache-write price plus MAX_TOKENS of output
 (evals.cost.Budget.estimate, the guard the runner uses), so it does not stop half way; the guard still checks
 each call. --dry-run makes no call, needs no key and prints the number of calls, the worst case and what the
 run's present judge verdicts cost.
@@ -44,6 +44,15 @@ ROOT = Path(__file__).resolve().parents[2]
 CASES_DIR = ROOT / "evals" / "cases"
 ALT_JUDGE = "claude-sonnet-5-5"  # the judge when the run's model under test is the default judge
 KEY_ENV = "ANTHROPIC_API_KEY"
+
+
+def how_to(run_dir) -> str:
+    """The commands that judge `run_dir` again, as the other tools print them: a dry run for the cost, then the
+    run with a cap."""
+    return (
+        f"python -m evals.judge.rejudge {run_dir} --dry-run, then the same with --max-usd at or above the cost it "
+        "prints instead of --dry-run"
+    )
 
 
 def say(msg: str) -> None:
@@ -97,7 +106,7 @@ def requests(transcripts, cases: dict, judge_model: str) -> list:
 
 
 def worst_case(reqs) -> float:
-    """US dollars if every request used its whole input uncached and MAX_TOKENS of output."""
+    """US dollars if every request used its whole input at the cache-write price and MAX_TOKENS of output."""
     budget = cost_mod.Budget()
     return sum(budget.estimate(r) for r in reqs)
 

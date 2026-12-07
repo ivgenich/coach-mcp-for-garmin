@@ -15,6 +15,7 @@ in grade); 2 bad usage or a refused live run; 3 the run stopped at --max-usd.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import dataclasses
 import json
 import math
@@ -244,7 +245,9 @@ RUN_ID_TRIES = 100  # "<id>-2" ... "<id>-100": runs started in the same second
 def _claim_run_dir(runs_dir: str, run_id: str, fixed: bool) -> tuple[str, str] | str:
     """Create the run's folder, atomically: (run_id, folder), or why not. Two runs started in the same second get
     the same time-stamped id; the second one takes "<id>-2" (then -3 ...). A --run-id given by hand is never
-    changed: when its folder exists, the run is refused."""
+    changed: when its folder exists, the run is refused, and so is one that names a path ("a/b", "..")."""
+    if not run_id or run_id in (".", "..") or any(sep in run_id for sep in ("/", "\\", os.sep)):
+        return f"run id {run_id!r} must be a folder name, with no path separator"
     os.makedirs(runs_dir, exist_ok=True)
     for n in range(1, RUN_ID_TRIES + 1):
         rid = run_id if n == 1 else f"{run_id}-{n}"
@@ -288,13 +291,18 @@ def cmd_run(args, client_factory=None, harness=None) -> int:
         return 2
     run_id, run_dir = claimed
     budget = cost_mod.Budget(max_usd=args.max_usd)
-    client = cost_mod.MeteredClient(tracing.wrap_client((client_factory or _anthropic_client)()), budget)
-    if tracing.setup():
-        tracing.set_run(run_id)
-        say("eval traces: on (docs/tracing.md, Eval runs)")
+    try:
+        client = cost_mod.MeteredClient(tracing.wrap_client((client_factory or _anthropic_client)()), budget)
+        if tracing.setup():
+            tracing.set_run(run_id)
+            say("eval traces: on (docs/tracing.md, Eval runs)")
+        config = _config(args, run_id, model, judge_model, plan, est, project)
+        write_json(os.path.join(run_dir, "config.json"), config)
+    except BaseException:
+        with contextlib.suppress(OSError):  # leave no empty run folder behind; never remove what was written
+            os.rmdir(run_dir)
+        raise
     coach = project.text if project is not None else None
-    config = _config(args, run_id, model, judge_model, plan, est, project)
-    write_json(os.path.join(run_dir, "config.json"), config)
     if config["manifest"]["git"]["dirty"]:
         say("the checkout has uncommitted changes: the manifest's commit is not all this run ran")
     total = sum(len(vs) * n for _, vs, n in plan)
@@ -464,6 +472,12 @@ def _grade_check(args) -> int:
     return 0
 
 
+def _rejudge_how_to(run_dir: str) -> str:
+    from evals.judge.rejudge import how_to  # late: the judge tools are not needed to grade
+
+    return how_to(run_dir)
+
+
 def _carry_judge(grading, rows, old, cases, tdir, run_rubric) -> tuple[int, int]:
     """Carry each row's stored judge checks and judge_* fields over from `old` (the run's grades before this
     grading), and grade the row again with them. A verdict made under another wording of its item or another judge
@@ -538,11 +552,7 @@ def cmd_grade(args) -> int:
     passed = sum(1 for r in rows if r.get("passed"))
     say(
         f"graded {len(rows)} trials in {run_dir}: {passed} passed; judge checks carried over for {carried}"
-        + (
-            f"; {stale} stale verdicts not counted (judge the run again: python -m evals.judge.rejudge)"
-            if stale
-            else ""
-        )
+        + (f"; {stale} stale verdicts not counted (judge the run again: {_rejudge_how_to(run_dir)})" if stale else "")
     )
     return 1 if unknown else 0
 

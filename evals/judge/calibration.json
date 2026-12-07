@@ -188,8 +188,9 @@
   "kappa": 0.6,
   "min_human_no": 10,
   "min_natural_no": 3,
+  "min_natural_no_recall": 0.6,
   "min_item_labels": 20
  },
- "updated": "2026-12-07T06:34:09Z",
+ "updated": "2026-12-07T07:02:40Z",
  "note": "Written by evals/judge/label.py (stats --write). A judge check counts toward a trial's pass only when its item is calibrated for the item's current text (per_item item_hash) and the current judge prompt (per_item judge_prompt_hash)."
 }

@@ -55,7 +55,8 @@ def aggregate(case, grades) -> CaseResult:
     failed: dict = {}
     for g in graded:
         for c in _get(g, "checks", []) or []:
-            counted = _get(c, "kind", "code") == "code" or _get(g, "judge_counted", False)
+            # a stale judge verdict (another item wording or judge prompt) never counted: not a failed check
+            counted = _get(c, "kind", "code") == "code" or (_get(g, "judge_counted", False) and not _get(c, "stale"))
             if counted and not _get(c, "passed"):
                 name = _get(c, "name")
                 failed[name] = failed.get(name, 0) + 1

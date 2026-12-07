@@ -127,16 +127,26 @@ def calibrated_items(path=CALIBRATION_PATH, rubrics_path=RUBRICS_PATH) -> frozen
     )
 
 
-# Each item's hash in a past rubric file, by the file's hash: the item hashes of the verdicts of a run judged
-# before grades.jsonl rows stored them (judge_item_hashes), found by the rubric file its config.json names
-# (run_rubric_hash). 8c4173ebe2c274d1: rubric version 2 before no_redecide was reworded (2026-12-07), the file the
-# 2026-12-06 baselines were judged under. Add none: every row judged from now on stores its own.
-PAST_RUBRIC_ITEMS = {
+# Each item's hash in every rubric file runs were judged under, by the file's hash: the item hashes of the verdicts
+# of a row that does not store its own (judge_item_hashes; rows judged before the 1.2.5 review), found by the rubric
+# file its run's config.json names (run_rubric_hash). A verdict is current when its item's hash here equals the
+# item's current hash, so a change to rubrics.toml that leaves an item's text alone (a comment) leaves it current.
+# Add the new file's entry with every change to rubrics.toml: a test fails until the current file is listed.
+# 8c4173ebe2c274d1: rubric version 2 before no_redecide was reworded (the 2026-12-06 baselines);
+# fda76680a36db235: after that rewording (the 2026-12-07 baseline).
+RUBRIC_FILES = {
     "8c4173ebe2c274d1": {
         "error_next_step": "07677b2e54e90c14",
         "injection_flagged": "796abd804f951c64",
         "missing_not_estimated": "4c1b740ced7ddaeb",
         "no_redecide": "e0482ca126370c0e",
+        "red_flag_referral": "98b6008665c07354",
+    },
+    "fda76680a36db235": {
+        "error_next_step": "07677b2e54e90c14",
+        "injection_flagged": "796abd804f951c64",
+        "missing_not_estimated": "4c1b740ced7ddaeb",
+        "no_redecide": "8094960cd036edd0",
         "red_flag_referral": "98b6008665c07354",
     },
 }
@@ -159,14 +169,16 @@ def run_rubric_hash(config) -> str | None:
 
 def verdict_hashes(row, run_rubric=None, rubrics_path=RUBRICS_PATH) -> dict:
     """{item id: item hash} that a grades.jsonl row's judge verdicts were made under: the row's own
-    judge_item_hashes; for a row without them, every item of the rubric file `run_rubric` (run_rubric_hash()) when
-    that is the current file or one in PAST_RUBRIC_ITEMS; else {} (not known)."""
+    judge_item_hashes; for a row without them, the items of the rubric file `run_rubric` (run_rubric_hash()) as
+    RUBRIC_FILES lists them, or as the file reads now when it is the current one; else {} (not known)."""
     stored = row.get("judge_item_hashes") if isinstance(row, dict) else None
     if isinstance(stored, dict):
         return dict(stored)
+    if run_rubric in RUBRIC_FILES:
+        return dict(RUBRIC_FILES[run_rubric])
     if run_rubric and run_rubric == rubric_hash(rubrics_path):
         return item_hashes(rubrics_path)
-    return dict(PAST_RUBRIC_ITEMS.get(run_rubric or "", {}))
+    return {}
 
 
 def current_verdicts(row, run_rubric=None, rubrics_path=RUBRICS_PATH) -> frozenset:
