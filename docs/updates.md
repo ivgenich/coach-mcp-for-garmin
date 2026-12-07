@@ -5,6 +5,11 @@
 What a release means for you, the athlete and the owner of the server. Every change, with the
 numbers, is in [CHANGELOG.md](../CHANGELOG.md).
 
+### 1.2.7: the same server, built a new way
+
+1.2.7 changes only how the images are built and published, and the README's choice of host. The
+server is the same as 1.2.6's: update the image as usual, nothing else to do.
+
 ### 1.2.6: 1.2.5, published
 
 1.2.6 is 1.2.5 with a fix to how the images are published: 1.2.5's images never reached the registry,

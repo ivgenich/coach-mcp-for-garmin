@@ -18,7 +18,7 @@
 [build]
   # The release's own image by its exact version (the release checks keep it
   # equal to compose.yaml's): Fly pulls it, nothing is built.
-  image = "ghcr.io/ivgenich/coach-mcp-for-garmin:1.2.6"
+  image = "ghcr.io/ivgenich/coach-mcp-for-garmin:1.2.7"
 
 [env]
   # full: the Garmin password and MFA code, once, on the setup page.
