@@ -8,6 +8,10 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+- The README opens with a picture of a daily status answer, made from sample data (the daily status test
+  fixtures) by `docs/assets/make_hero.py`, which also draws `docs/assets/social-preview.png` for GitHub's social
+  preview.
+
 ## [1.2.7] - 2026-12-07
 
 A release of how the images are built and published, alone, as docs/maintenance.md asks for such a
