@@ -372,18 +372,20 @@ def score_illness(
     the symptoms are known on at least one of the window_days after it. A scored alert is a hit when one of
     those days had symptoms (a new episode began), else a false alarm. Alerts are counted per day and per run
     (consecutive alert days merged into one). An episode is detected when an alert fell in the window_days
-    before its first day."""
+    before its first day; an episode with none of the window_days before it scored (not stored, no values, no
+    baseline, or inside an earlier episode) is not scorable: it is counted apart and left out of
+    episodes_detected."""
     spans = episode_spans(checkins, kinds)
     inside = {first + dt.timedelta(days=i) for first, last in spans for i in range((last - first).days + 1)}
     alerts: List[dt.date] = []
     hit_days = set()
-    scored = 0
+    scored_days = set()
     for day in sorted(days):
         alert = illness_alert(days, day)
         said = [checkins[d]["symptoms"] for d in _window(day) if symptoms_of(checkins.get(d)) is not None]
         if alert is None or day in inside or not said:
             continue
-        scored += 1
+        scored_days.add(day)
         if alert:
             alerts.append(day)
             if any(s in kinds for s in said):
@@ -392,8 +394,11 @@ def score_illness(
     run_hits = sum(1 for run in runs if any(day in hit_days for day in run))
     alert_set = set(alerts)
     lead = int(ILLNESS_RULE["window_days"])
-    found = sum(1 for o, _ in spans if any(o - dt.timedelta(days=i) in alert_set for i in range(1, lead + 1)))
+    before = {o: [o - dt.timedelta(days=i) for i in range(1, lead + 1)] for o, _ in spans}
+    scorable = [o for o, _ in spans if any(day in scored_days for day in before[o])]
+    found = sum(1 for o in scorable if any(day in alert_set for day in before[o]))
     hits = len(hit_days)
+    scored = len(scored_days)
     false_alarms = len(alerts) - hits
     return {
         "symptoms": list(kinds),
@@ -407,7 +412,8 @@ def score_illness(
         "alert_run_hits": run_hits,
         "ppv_runs": rate(run_hits, len(runs)),
         "episodes": len(spans),
-        "episodes_detected": rate(found, len(spans)),
+        "episodes_not_scorable": len(spans) - len(scorable),
+        "episodes_detected": rate(found, len(scorable)),
     }
 
 
@@ -551,17 +557,20 @@ def _illness_md(report: Mapping[str, Any]) -> List[str]:
         f"more above, and overnight HRV {r['hrv_drop_pct']}% or more below, the median of the athlete's own "
         f"{r['baseline_days']} days before (at least {r['baseline_min_days']} with a value). A hit: symptoms "
         f"begin in the {r['window_days']} days after the alert. Days already inside an illness are not scored. "
-        "A run is consecutive alert days, counted as one alert.",
+        "A run is consecutive alert days, counted as one alert. An episode with none of the "
+        f"{r['window_days']} days before it scored is not scorable: it is left out of Episodes found and "
+        "counted in Not scorable.",
         "",
         "| Symptoms | Days scored | Alert days | Hits | False alarms per 100 days | PPV per day | Alert runs "
-        "| PPV per run | Episodes found |",
-        "|---|---|---|---|---|---|---|---|---|",
+        "| PPV per run | Episodes found | Not scorable |",
+        "|---|---|---|---|---|---|---|---|---|---|",
     ]
     for name, s in report["illness"].items():
         per100 = "-" if s["false_alarms_per_100_days"] is None else f"{s['false_alarms_per_100_days']:.1f}"
         lines.append(
             f"| {name} | {s['days_scored']} | {s['alerts']} | {s['hits']} | {per100} | {_pct(s['ppv'])} "
-            f"| {s['alert_runs']} | {_pct(s['ppv_runs'])} | {_pct(s['episodes_detected'])} |"
+            f"| {s['alert_runs']} | {_pct(s['ppv_runs'])} | {_pct(s['episodes_detected'])} "
+            f"| {s['episodes_not_scorable']} |"
         )
     lines += [
         "",
@@ -631,9 +640,31 @@ def _repo_roots() -> List[str]:
     return roots
 
 
+def _same(a: str, b: str) -> bool:
+    try:
+        return os.path.samefile(a, b)
+    except OSError:
+        return False
+
+
 def _inside_repo(path: str) -> bool:
+    """True when `path` is a repository root or lies under one. The nearest folder of `path` that exists, and each
+    folder above it, is compared with the roots as a file (os.path.samefile), so another letter case on a
+    case-insensitive volume (macOS by default) or another name for the same folder does not get past it."""
     real = os.path.realpath(path)
-    return any(real == root or real.startswith(root + os.sep) for root in _repo_roots())
+    roots = _repo_roots()
+    if any(real == root or real.startswith(root + os.sep) for root in roots):
+        return True
+    current = real
+    while not os.path.exists(current) and os.path.dirname(current) != current:
+        current = os.path.dirname(current)
+    while True:
+        if any(_same(current, root) for root in roots):
+            return True
+        parent = os.path.dirname(current)
+        if parent == current:
+            return False
+        current = parent
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
