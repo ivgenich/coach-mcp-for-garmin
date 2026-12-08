@@ -13,7 +13,8 @@ Optional fields beyond the shared contract (all default to "not used"):
 - Case.prompt_file / report_url: the prompt is the "## Prompt" section of that file (the morning-report recipe),
   with {{REPORT_URL}} replaced by report_url. Case.prompt then holds the resolved text.
 - Case.extra_tools: client-side tools the runner fakes next to the server's (ArtifactData, ToolSearch).
-- Overlay names are bare (no folder, no .json), as evals.harness.load_state() takes them; an answer may be
+- Overlay names are bare (no folder, no .json), as evals.harness.load_state() takes them, or an absolute path to a
+  .json file (a generated rule-oracle set outside the repo: python -m evals.oracle generate --out); an answer may be
   {"$replace": <answer>} to replace an object whole instead of the harness's key-by-key merge.
 - Case.db_seed: documents the fake ArtifactData starts with. Each is {collection, doc_id} plus either `data` (the
   document as given) or `status_of` (overlay names on the case's base: the document is that state's
@@ -328,11 +329,18 @@ def case_tools(
     )
 
 
+def _is_abs_overlay(name: object) -> bool:
+    """An overlay given as an absolute path to a .json file (the harness reads it as is)."""
+    return isinstance(name, str) and os.path.isabs(name) and name.endswith(".json")
+
+
 def fixture_path(name: str, base: bool = False) -> str:
     """The file of a base set (evals/fixtures/base/<name>.json) or of an overlay name, looked up as the harness
     does: evals/fixtures/overlays/<name>.json, then variants/, then oracle/ (the overlays path when none exists)."""
     if base:
         return os.path.join(FIXTURES_DIR, "base", name + ".json")
+    if _is_abs_overlay(name):
+        return name
     for folder in FIXTURE_FOLDERS:
         path = os.path.join(FIXTURES_DIR, folder, name + ".json")
         if os.path.isfile(path):
@@ -537,8 +545,13 @@ def _garmin(raw: Any, where: str, check_files: bool) -> dict:
     if not isinstance(base, str) or not re.fullmatch(r"[a-z0-9_]+", base):
         raise CaseError(f"{where}: garmin.base must name a base set (evals/fixtures/base/<name>.json)")
     overlays = raw.get("overlays", [])
-    if not isinstance(overlays, list) or not all(isinstance(o, str) and FIXTURE_RE.fullmatch(o) for o in overlays):
-        raise CaseError(f"{where}: garmin.overlays must be bare names (evals/fixtures/overlays|variants/<name>.json)")
+    if not isinstance(overlays, list) or not all(
+        _is_abs_overlay(o) or (isinstance(o, str) and FIXTURE_RE.fullmatch(o)) for o in overlays
+    ):
+        raise CaseError(
+            f"{where}: garmin.overlays must be bare names (evals/fixtures/overlays|variants|oracle/<name>.json) "
+            "or absolute .json paths"
+        )
     if len(set(overlays)) != len(overlays):
         raise CaseError(f"{where}: garmin.overlays repeats a name")
     faults = raw.get("faults", {})

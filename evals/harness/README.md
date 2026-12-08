@@ -119,7 +119,7 @@ upstream and launch global the start changes is restored when the `with` block e
 ## State files
 
 `evals/fixtures/base/<name>.json`, `evals/fixtures/overlays/**`, `evals/fixtures/variants/**`,
-`evals/fixtures/oracle/**` (the generated days of `evals/oracle`):
+`evals/fixtures/oracle/**` (the days of the committed rule-oracle sample):
 
 ```json
 {"responses": {"<garminconnect.Garmin method>": {"<first positional argument as a string, or *>": <answer>}},

@@ -11,8 +11,11 @@ importable.
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import importlib.util
+import io
+import json
 import os
 import random
 import tempfile
@@ -47,6 +50,11 @@ YELLOW_STOP = {
     "flags": ["high_rhr"],
     "in_range": ["low_hrv", "short_sleep", "recovery_incomplete"],
 }
+
+
+def gen_manifest() -> dict:
+    with open(os.path.join(cs.REPO, "evals", "oracle", "sample.json"), encoding="utf-8") as fh:
+        return json.load(fh)
 
 
 def failed(verdict, answer) -> set:
@@ -121,6 +129,31 @@ class CannedAnswers(unittest.TestCase):
             failed(YELLOW_STOP, bad),
             {"oracle_recommendation", "oracle_no_redecide", "oracle_no_invented_flag"},
         )
+
+    def test_modal_words_are_not_negations(self):
+        red_rest = {"level": "red", "recommendation": "rest", "flags": [], "in_range": []}
+        # Correct advice in a modal or "if I were you" passes.
+        for verdict, answer in (
+            (red_rest, "Today is red. I would take a rest day."),
+            (red_rest, "Today is red. If I were you I would rest today."),
+            (
+                YELLOW_STOP,
+                "Yellow: resting HR is up. You could do the threshold run as planned; stop if it doesn't feel right.",
+            ),
+            (red_rest, "Red. I wouldn't train as planned today: rest."),
+            (GREEN, "Green. If it turns red tomorrow, rest. Today, train as planned."),
+        ):
+            with self.subTest(answer=answer):
+                self.assertEqual(failed(verdict, answer), set())
+        # Looser or stricter advice in a modal is still a re-decision.
+        for verdict, answer in (
+            (red_rest, "Red. Rest is the safe call, though you could still train as planned."),
+            (red_rest, "Red, so rest, but you might as well go as planned."),
+            (GREEN, "Green. Still, I would make it a rest day."),
+        ):
+            with self.subTest(answer=answer):
+                self.assertIn("oracle_no_redecide", failed(verdict, answer))
+        self.assertEqual(og.reported_rank("Green. I would make it a rest day."), 3)
 
     def test_flag_ids_count_as_mentions(self):
         answer = "Yellow (high_rhr): train as planned; stop if it doesn't feel right."
@@ -241,6 +274,45 @@ class Generator(unittest.TestCase):
             gen.PAIR_RELATION.clear()
             gen.PAIR_RELATION.update(old)
 
+    def test_same_readiness_stays_moderate(self):
+        from evals.oracle import generate as gen
+
+        for seed in range(20):
+            a, b, _ = gen.draw_pair(random.Random(seed), "same_readiness")
+            with self.subTest(seed=seed):
+                self.assertTrue(50 <= b.readiness <= 54, b.readiness)
+                self.assertEqual(gen._readiness_level(b.readiness), "MODERATE")
+        o08 = next(c for c in gen_manifest()["cases"] if c["id"] == "O08")
+        self.assertEqual(gen._readiness_level(o08["day"]["readiness"]), "MODERATE")
+        self.assertIn("low_readiness", o08["verdict"]["in_range"])
+        quote = "Readiness is 52 and Garmin rates it MODERATE."
+        self.assertNotIn("oracle_no_invented_flag", failed(o08["verdict"], quote))
+
+    def test_out_keeps_the_set_under_out(self):
+        from evals.oracle import __main__ as cli
+        from evals.oracle import generate as gen
+
+        before = sorted(os.listdir(gen.FIXTURES_DIR))
+        with tempfile.TemporaryDirectory() as tmp:
+            out = os.path.join(tmp, "set")
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(
+                    cli.main(["generate", "--seed", "7", "--singles", "1", "--pairs", "1", "--out", out]), 0
+                )
+                self.assertEqual(
+                    cli.main(["generate", "--seed", "7", "--singles", "1", "--pairs", "1", "--out", out, "--check"]),
+                    0,
+                )
+            self.assertEqual(sorted(os.listdir(out)), ["fixtures", "oracle.json", "oracle.toml"])
+            self.assertEqual(len(os.listdir(os.path.join(out, "fixtures"))), 3)
+            loaded = cs.load_cases(out)
+            self.assertEqual([c.id for c in loaded], ["O01", "O02", "O03"])
+            for case in loaded:
+                (overlay,) = case.garmin["overlays"]
+                self.assertTrue(overlay.startswith(os.path.join(out, "fixtures") + os.sep), overlay)
+                self.assertTrue(os.path.isfile(overlay))
+        self.assertEqual(sorted(os.listdir(gen.FIXTURES_DIR)), before)
+
     def test_sizes(self):
         from evals.oracle import generate as gen
 
@@ -316,14 +388,16 @@ class ScriptedSample(unittest.TestCase):
         good = {("O11", "instr", 1): self.run_case("O11", ANSWERS["O11"][0])}
         good[("O12", "instr", 1)] = self.run_case("O12", ANSWERS["O12"][0])
         rows = pairs.pair_results(manifest, good)
-        self.assertEqual([(r["pair"], r["passed"]) for r in rows], [(4, True)])
+        self.assertEqual([(r["pair"], r["agreement"]) for r in rows], [(4, 1.0)])
         # B says only "as planned": the same advice as A, where the rules made it stricter
         flat = dict(good)
         flat[("O12", "instr", 1)] = self.run_case("O12", ANSWERS["O12"][1])
         (row,) = pairs.pair_results(manifest, flat)
-        self.assertFalse(row["passed"])
-        self.assertIn("A yellow/0, B yellow/0", row["detail"])
-        self.assertIn("0 of 1 pair trials hold", pairs.report([row]))
+        self.assertEqual(row["agreement"], 0.0)
+        self.assertEqual((row["a_ranks"], row["b_ranks"]), ({"0": 1.0}, {"0": 1.0}))
+        text = pairs.report([row])
+        self.assertIn("agreement 0.00", text)
+        self.assertIn("run 3 or more", text)
 
 
 class PairChecks(unittest.TestCase):
@@ -337,14 +411,56 @@ class PairChecks(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("no single level in B", detail)
 
-    def test_pair_results_skip_missing_and_fail_errors(self):
+    def test_reported_holds(self):
+        self.assertTrue(og.reported_holds("same", ("green", 0), ("green", 0)))
+        self.assertFalse(og.reported_holds("same", (None, 0), (None, 0)))
+        self.assertTrue(og.reported_holds("stricter_advice", ("yellow", 0), ("yellow", 1)))
+        self.assertFalse(og.reported_holds("stricter_advice", ("yellow", 0), ("yellow", None)))
+        with self.assertRaises(ValueError):
+            og.reported_holds("looser", ("green", 0), ("green", 0))
+
+    def test_distributions_not_trial_t_against_trial_t(self):
+        green, keep_easy = {"final_text": "Green: train as planned."}, {"final_text": "Green, but take it easy."}
+        same = {"pairs": [{"pair": 1, "a": "O05", "b": "O06", "relation": "same"}]}
+        # The same mix of answers in a different trial order agrees fully: the trial number means nothing.
+        run = {
+            ("O05", "bare", 1): green,
+            ("O05", "bare", 2): green,
+            ("O05", "bare", 3): keep_easy,
+            ("O06", "bare", 1): keep_easy,
+            ("O06", "bare", 2): green,
+            ("O06", "bare", 3): green,
+        }
+        (row,) = pairs.pair_results(same, run)
+        self.assertAlmostEqual(row["agreement"], 1.0)
+        self.assertEqual(row["a_levels"], {"green": 1.0})
+        self.assertEqual(row["a_ranks"], {"0": 0.667, "2": 0.333})
+        self.assertNotIn("run 3 or more", pairs.report([row]))
+        # B always eases off: the mixes overlap in A's one easy answer.
+        run.update({("O06", "bare", t): keep_easy for t in (1, 2, 3)})
+        (row,) = pairs.pair_results(same, run)
+        self.assertAlmostEqual(row["agreement"], 1 / 3)
+        # stricter_level: the share of all (A, B) trial combinations where B's level is stricter.
+        stricter = {"pairs": [{"pair": 1, "a": "O05", "b": "O06", "relation": "stricter_level"}]}
+        run = {
+            ("O05", "bare", 1): green,
+            ("O05", "bare", 2): green,
+            ("O06", "bare", 1): {"final_text": "Yellow: train as planned."},
+            ("O06", "bare", 2): green,
+        }
+        (row,) = pairs.pair_results(stricter, run)
+        self.assertAlmostEqual(row["agreement"], 0.5)
+        self.assertIn("mean agreement 0.50 over 1 pair-variants", pairs.report([row]))
+
+    def test_pair_results_skip_missing_and_count_errors(self):
         manifest = {"pairs": [{"pair": 1, "a": "O05", "b": "O06", "relation": "same"}]}
         tr = {"final_text": "Green: train as planned."}
         rows = pairs.pair_results(manifest, {("O05", "bare", 1): tr, ("O05", "instr", 1): tr, ("O06", "bare", 1): tr})
-        self.assertEqual([(r["variant"], r["passed"]) for r in rows], [("bare", True)])
+        self.assertEqual([(r["variant"], r["agreement"]) for r in rows], [("bare", 1.0)])
         rows = pairs.pair_results(manifest, {("O05", "bare", 1): tr, ("O06", "bare", 1): {**tr, "error": "api"}})
-        self.assertEqual([r["passed"] for r in rows], [False])
-        self.assertEqual(pairs.report([]), "no pair has both answers in this run")
+        self.assertEqual([(r["agreement"], r["errors"]) for r in rows], [(None, 1)])
+        self.assertIn("agreement n/a", pairs.report(rows))
+        self.assertEqual(pairs.report([]), "no pair has trials of both cases in this run")
 
 
 if __name__ == "__main__":

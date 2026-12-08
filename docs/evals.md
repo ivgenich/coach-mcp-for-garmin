@@ -553,20 +553,29 @@ it checked and found in range) in the case as `[case.expect] oracle`. The grader
 | `oracle_no_invented_flag` | claims a flag the rules found in range: calling an in-range value low, high or short is re-thresholding |
 
 The checks are phrase rules over plain English. A phrase after a negation or in a condition ("not
-red", "stop if it feels off") does not count. `evals/tests/test_oracle.py` shows answers that pass
-and answers that fail.
+red", "if it turns red", "stop if it feels off") does not count. A modal word is not a negation:
+"I would take a rest day" carries rest, and "you could still train as planned" on a red day is a
+re-decision. `evals/tests/test_oracle.py` shows answers that pass and answers that fail.
 
 **Metamorphic pairs.** Two days that differ in one value. Either the rules do not read that value,
-so the verdict stays the same (Body Battery and stress; readiness 67 to 42, still above the rule's
-40), or the change makes the verdict stricter in a known way (resting HR crosses +5 bpm, so green
+so the verdict stays the same (Body Battery and stress; readiness 67 to 52, still above the rule's
+40 and still MODERATE in Garmin's own words, so quoting Garmin is not a claim of low readiness), or the change makes the verdict stricter in a known way (resting HR crosses +5 bpm, so green
 becomes yellow; the threshold run moves to today, so "as planned" becomes "as planned, stop if it
 doesn't feel right"). The generator checks each relation on the engine's own verdicts and stops if
-one does not hold. Each case of a pair is graded alone, as above. Whether the two answers relate as
+one does not hold. Each case of a pair is graded alone, as above. Whether the answers relate as
 the verdicts do is read offline from a run:
 
 ```bash
-python -m evals.oracle pairs evals/runs/<run>   # trial t of A against trial t of B, per variant
+python -m evals.oracle pairs evals/runs/<run>   # per pair and variant: the shares and an agreement
 ```
+
+Trials are independent, so trial 1 of A has nothing to do with trial 1 of B. Per variant, each
+case's trials give the share of answers that report each level and each advice rank. For a "same"
+pair the agreement is the overlap of the two mixes (1.0 when A and B report the same mix); for a
+"stricter" pair it is the share of all (A trial, B trial) combinations in which B's answer is
+stricter. It is a number to read, not a check that fails a run. With 1 trial per case, as in the
+default run, it is mostly noise: run the pair cases with `--trials 3` or more first (the report
+says when a case has fewer).
 
 **The committed sample** is seed 1311: 4 single days (yellow, red, three yellow flags,
 incomplete) and 4 pairs, 12 cases (O01-O12) in `evals/cases/oracle.toml`, their days in
@@ -590,8 +599,11 @@ the commit.
 python -m evals.oracle generate --seed 7 --singles 30 --pairs 20 --out /tmp/oracle-7
 python -m evals --cases-dir /tmp/oracle-7 run --dry-run      # the estimate; then run it with a key
 python -m evals.oracle pairs evals/runs/<run> --manifest /tmp/oracle-7/oracle.json
-python -m evals.oracle clean --seed 7                        # its days in evals/fixtures/oracle/
+rm -r /tmp/oracle-7                                          # the cases, the manifest and the days
 ```
+
+The set's days go to `/tmp/oracle-7/fixtures/` and its cases name them by path, so nothing is
+written to the tracked `evals/fixtures/oracle/`, which holds only the committed sample.
 
 That set is 70 cases, 140 trials: about $2.4 on Sonnet 5.5, $5.5 on Opus 5.5.
 

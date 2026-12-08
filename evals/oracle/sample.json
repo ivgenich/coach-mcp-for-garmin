@@ -1,6 +1,6 @@
 {
  "seed": 1311,
- "generator_version": 1,
+ "generator_version": 2,
  "base": "daily_2026_03_18",
  "now": "2026-03-18T06:30",
  "tz": "Europe/Athens",
@@ -272,7 +272,7 @@
     "rhr_7d": 49,
     "sleep_min": 372,
     "sleep_prev_min": 444,
-    "readiness": 42,
+    "readiness": 52,
     "recovery_min": 734,
     "acwr": 0.9,
     "acwr_status": "OPTIMAL",
@@ -468,7 +468,7 @@
    "b": "O08",
    "kind": "same_readiness",
    "relation": "same",
-   "changed": "readiness 67 -> 42: still at or above the rule's 40"
+   "changed": "readiness 67 -> 52: still above the rule's 40 (Garmin: MODERATE)"
   },
   {
    "pair": 3,

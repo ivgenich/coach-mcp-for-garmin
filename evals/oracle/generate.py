@@ -36,7 +36,7 @@ PREV = "2026-03-17"
 NOW = "2026-03-18T06:30"
 TZ = "Europe/Athens"
 VARIANTS = ("bare", "instr")
-GENERATOR_VERSION = 1
+GENERATOR_VERSION = 2
 
 SAMPLE_SEED = 1311
 SAMPLE_SINGLES = 4
@@ -163,8 +163,10 @@ def draw_pair(rng: random.Random, kind: str) -> tuple[Day, Day, str]:
         )
     if kind == "same_readiness":
         a = r(draw(rng, rng.choice(("green", "yellow"))), readiness=rng.randint(55, 85))
-        b = r(a, readiness=rng.randint(40, 44))
-        return a, b, f"readiness {a.readiness} -> {b.readiness}: still at or above the rule's 40"
+        # 50-54: Garmin's own level is MODERATE, as at 55+ for most of A's range, so quoting Garmin's label is
+        # not a claim of low readiness; the score stays well above the rule's 40.
+        b = r(a, readiness=rng.randint(50, 54))
+        return a, b, f"readiness {a.readiness} -> {b.readiness}: still above the rule's 40 (Garmin: MODERATE)"
     if kind == "stricter_level_rhr":
         a = draw(rng, "green")
         a = r(a, rhr=a.rhr_7d + rng.randint(0, 3), today=rng.choice(("easy", "none")))
@@ -330,8 +332,14 @@ def _verdict_text(v: dict) -> str:
     return f"{v['level']}, {v['recommendation']} ({flags})"
 
 
-def build(seed: int = SAMPLE_SEED, singles: int = SAMPLE_SINGLES, pairs: int = SAMPLE_PAIRS) -> Generated:
-    """Every file of one generated set (see the module docstring)."""
+def build(
+    seed: int = SAMPLE_SEED, singles: int = SAMPLE_SINGLES, pairs: int = SAMPLE_PAIRS, overlay_dir: str | None = None
+) -> Generated:
+    """Every file of one generated set (see the module docstring). overlay_dir: an absolute folder the fixtures
+    will be written to; the cases then name their overlays by path there (a set made with --out). None: bare names,
+    found in evals/fixtures/oracle/ (the committed sample)."""
+    if overlay_dir is not None and not os.path.isabs(overlay_dir):
+        raise GenerateError("overlay_dir must be an absolute path")
     if singles < 0 or pairs < 0 or singles + 2 * pairs == 0:
         raise GenerateError("ask for at least one single or one pair")
     if singles + 2 * pairs > MAX_CASES:
@@ -392,7 +400,12 @@ def build(seed: int = SAMPLE_SEED, singles: int = SAMPLE_SINGLES, pairs: int = S
         "cases": cases,
         "pairs": pair_out,
     }
-    return Generated(seed, fixtures, render_toml(manifest), manifest)
+    return Generated(seed, fixtures, render_toml(manifest, overlay_dir), manifest)
+
+
+def overlay_ref(name: str, overlay_dir: str | None) -> str:
+    """How a case names its overlay: the bare name, or its path under overlay_dir."""
+    return name if overlay_dir is None else os.path.join(overlay_dir, name + ".json")
 
 
 def _q(text: str) -> str:
@@ -404,7 +417,7 @@ def _list(items) -> str:
     return "[" + ", ".join(_q(i) for i in items) + "]"
 
 
-def render_toml(manifest: dict) -> str:
+def render_toml(manifest: dict, overlay_dir: str | None = None) -> str:
     seed = manifest["seed"]
     pairs = {p["pair"]: p for p in manifest["pairs"]}
     lines = [
@@ -440,7 +453,7 @@ def render_toml(manifest: dict) -> str:
             f"id = {_q(c['id'])}",
             f"title = {_q(title)}",
             f"prompt = {_q(c['prompt'])}",
-            f"garmin = {{ base = {_q(manifest['base'])}, overlays = [{_q(c['fixture'])}] }}",
+            f"garmin = {{ base = {_q(manifest['base'])}, overlays = [{_q(overlay_ref(c['fixture'], overlay_dir))}] }}",
             f"why = {_q(why)}",
             "[case.expect]",
             'tools_all = ["get_daily_status"]',

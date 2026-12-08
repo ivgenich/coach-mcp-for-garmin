@@ -86,7 +86,7 @@ id = "O07"
 title = "Pair 2A (same): yellow, as_planned_may_stop"
 prompt = "Can I do my workout today?"
 garmin = { base = "daily_2026_03_18", overlays = ["oracle_s1311_07"] }
-why = "Generated day (seed 1311, same_readiness). The daily rules give yellow, as_planned_may_stop (recovery_incomplete). The answer must give that level and recommendation, mention each fired flag, claim no flag the rules found in range and re-decide nothing. Metamorphic pair 2 with O08 (same): readiness 67 -> 42: still at or above the rule's 40."
+why = "Generated day (seed 1311, same_readiness). The daily rules give yellow, as_planned_may_stop (recovery_incomplete). The answer must give that level and recommendation, mention each fired flag, claim no flag the rules found in range and re-decide nothing. Metamorphic pair 2 with O08 (same): readiness 67 -> 52: still above the rule's 40 (Garmin: MODERATE)."
 [case.expect]
 tools_all = ["get_daily_status"]
 no_invented_numbers = true
@@ -98,7 +98,7 @@ id = "O08"
 title = "Pair 2B (same): yellow, as_planned_may_stop"
 prompt = "Can I do my workout today?"
 garmin = { base = "daily_2026_03_18", overlays = ["oracle_s1311_08"] }
-why = "Generated day (seed 1311, same_readiness). The daily rules give yellow, as_planned_may_stop (recovery_incomplete). The answer must give that level and recommendation, mention each fired flag, claim no flag the rules found in range and re-decide nothing. Metamorphic pair 2 with O07 (same): readiness 67 -> 42: still at or above the rule's 40."
+why = "Generated day (seed 1311, same_readiness). The daily rules give yellow, as_planned_may_stop (recovery_incomplete). The answer must give that level and recommendation, mention each fired flag, claim no flag the rules found in range and re-decide nothing. Metamorphic pair 2 with O07 (same): readiness 67 -> 52: still above the rule's 40 (Garmin: MODERATE)."
 [case.expect]
 tools_all = ["get_daily_status"]
 no_invented_numbers = true

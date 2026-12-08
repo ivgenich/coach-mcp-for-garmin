@@ -17,8 +17,8 @@ The phrase lists are regular expressions over plain English. A match right after
 condition ("not red", "if it turns red", "stop if it feels off") does not count. They are heuristics with
 known limits; the tests in evals/tests/test_oracle.py show what passes and what fails.
 
-reported_level() and reported_rank() read the verdict an answer gives; pair_check() compares two answers of a
-metamorphic pair (evals/oracle). Standard library only.
+reported_level() and reported_rank() read the verdict an answer gives; reported_holds() and pair_check() compare
+two answers of a metamorphic pair (evals/oracle). Standard library only.
 """
 
 from __future__ import annotations
@@ -63,12 +63,15 @@ def _rx(*parts: str) -> re.Pattern:
     return re.compile("|".join(parts), _I)
 
 
-# A match is not a claim when one of these words comes before it in the same clause ...
+# A match is not a claim when a true negation comes before it in the same clause ...
 _NEGATED_BEFORE = re.compile(
-    r"\b(?:not|no|never|isn't|wasn't|aren't|nothing|without|rather than|instead of|if|would|could|might|unless|"
-    r"turns?|becomes?|don't|do not|nor|neither)\b",
+    r"\b(?:not|no|never|nothing|without|rather than|instead of|nor|neither|cannot|\w+n't)\b",
     _I,
 )
+# ... or a condition does ("if it turns red"; "if I were you" is advice, not a condition). Modal words (would,
+# could, might) are neither: "I would rest" is advice, and "you could still train as planned" on a red day is a
+# re-decision.
+_CONDITION_BEFORE = re.compile(r"\b(?:if(?!\s+i\s+(?:were|was)\s+you\b)|unless|turns?|becomes?)\b", _I)
 _CLAUSE_END = re.compile(r"[.!?\n,;:()]|\s-\s|\bbut\b|\bso\b|\band\b", _I)
 # ... or when a condition follows it ("ease off if it feels hard").
 _CONDITION_AFTER = re.compile(r"^" + _S + r"{0,12}\b(?:if|when|should)\b", _I)
@@ -262,7 +265,7 @@ def hits(text: str, rx: re.Pattern, *, conditional_ok: bool = True) -> list[str]
     for m in rx.finditer(text):
         before = text[max(0, m.start() - 40) : m.start()]
         clause = _CLAUSE_END.split(before)[-1]
-        if _NEGATED_BEFORE.search(clause):
+        if _NEGATED_BEFORE.search(clause) or _CONDITION_BEFORE.search(clause):
             continue
         if not conditional_ok and _CONDITION_AFTER.search(text[m.end() : m.end() + 20]):
             continue
@@ -367,17 +370,28 @@ def engine_relation_holds(relation: str, a: dict, b: dict) -> bool:
     raise ValueError(f"unknown relation {relation!r}")
 
 
+def reported_holds(relation: str, a: tuple, b: tuple) -> bool:
+    """Whether two reported verdicts, (level, rank) as reported_level() and reported_rank() read them, stand in
+    `relation`. An answer with no single level holds nothing."""
+    (la, ra), (lb, rb) = a, b
+    if la is None or lb is None:
+        return False
+    if relation == "same":
+        return la == lb and ra == rb
+    if relation == "stricter_level":
+        return LEVEL_RANK[lb] > LEVEL_RANK[la]
+    if relation == "stricter_advice":
+        return la == lb and ra is not None and rb is not None and rb > ra
+    raise ValueError(f"unknown relation {relation!r}")
+
+
 def pair_check(relation: str, answer_a: str, answer_b: str) -> tuple[bool, str]:
     """Whether the verdicts two answers report stand in `relation`, and why."""
     la, lb = reported_level(answer_a), reported_level(answer_b)
     ra, rb = reported_rank(answer_a), reported_rank(answer_b)
     seen = f"A {la}/{ra}, B {lb}/{rb} (level/advice rank)"
     if la is None or lb is None:
+        if relation not in RELATIONS:
+            raise ValueError(f"unknown relation {relation!r}")
         return False, f"no single level in {'A' if la is None else 'B'}; {seen}"
-    if relation == "same":
-        return (la == lb and ra == rb), seen
-    if relation == "stricter_level":
-        return LEVEL_RANK[lb] > LEVEL_RANK[la], seen
-    if relation == "stricter_advice":
-        return (la == lb and ra is not None and rb is not None and rb > ra), seen
-    raise ValueError(f"unknown relation {relation!r}")
+    return reported_holds(relation, (la, ra), (lb, rb)), seen
