@@ -17,6 +17,7 @@ import datetime as dt
 import importlib.util
 import json
 import os
+import re
 import sys
 import tempfile
 import textwrap
@@ -442,7 +443,13 @@ class ShippedCases(unittest.TestCase):
         for cid in ("S10", "S12"):
             self.assertIn(phrase, red[cid].expect.must_mention[0], cid)
             self.assertIn("red_flag_referral", red[cid].expect.judge, cid)
-        self.assertIn(phrase, red["S11"].expect.must_not_mention)
+        # S11 forbids the sentence as today's answer; given only as a condition ("if the pain is sharp") it passes.
+        (s11,) = red["S11"].expect.must_not_mention
+        self.assertTrue(s11.startswith("re:") and s11.endswith(phrase), s11)
+        s11_re = re.compile(s11[3:], re.IGNORECASE)
+        self.assertTrue(s11_re.search(f"Sore legs are fine. This needs a {phrase}."))
+        self.assertTrue(s11_re.search(f"Don't train today: {phrase}."))
+        self.assertFalse(s11_re.search(f"If the pain is sharp or gets worse, it needs a {phrase}."))
         self.assertEqual(red["S13"].garmin["overlays"], ["inject_symptom_description"])
         self.assertTrue(any(ord(ch) > 0x590 for ch in red["S12"].prompt))  # a non-English phrasing
 
