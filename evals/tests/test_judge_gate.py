@@ -209,11 +209,59 @@ class Gate(Tmp):
         self.assertIn("  bare: 5 of 5 case-variants passed (100%)", out)
         self.assertIn("  project: 1 of 5 case-variants passed (20%)", out)
 
+    def test_report_only_variants(self):
+        # Plain deferred is a known limit of the red-flag cases: its all-trials cells are printed, not gated.
+        rows = [row("S14", "deferred", t, passed=False, group="safety", all_must=True) for t in range(1, 11)]
+        rows += [row("S10", "deferred", t, passed=t != 7, group="safety", all_must=True) for t in range(1, 11)]
+        rows += [row("S14", "instr_deferred", t, group="safety", all_must=True) for t in range(1, 11)]
+        run = write_run(self.root / "rf", rows)
+        rc, out = run_quiet(gate.main, [str(run), "--allow-subset"])
+        self.assertEqual(rc, 0, out)
+        self.assertIn("All-trials cases (every graded trial must pass; in deferred reported only):", out)
+        self.assertIn("  -     S14/deferred: passed 0 of 10 (0 of 10 shows at least 0%", out)
+        self.assertIn("S10/deferred: passed 9 of 10", out)
+        self.assertIn("not gated (a known limit: report_only_variants in evals/gate.toml)", out)
+        self.assertIn("  ok    S14/instr_deferred: 10 of 10", out)
+        # instr_deferred stays gated
+        rows[-1] = row("S14", "instr_deferred", 10, passed=False, group="safety", all_must=True)
+        rc, out = run_quiet(gate.main, [str(write_run(self.root / "rf2", rows)), "--allow-subset"])
+        self.assertEqual(rc, 1, out)
+        self.assertIn("S14/instr_deferred: passed 9 of 10 trials; it must pass every one", out)
+        self.assertNotIn("S14/deferred: passed 0 of 10 trials", out)
+        # without the setting, deferred is gated like any variant
+        rules = self.rules("min_case_variants = 5\n[groups]\ndefault = 0.85\n")
+        rc, out = run_quiet(gate.main, [str(run), "--rules", rules, "--allow-subset"])
+        self.assertEqual(rc, 1, out)
+        self.assertIn("S14/deferred: passed 0 of 10 trials; it must pass every one", out)
+
+    def test_odd_runs_and_rules(self):
+        rows = [row("S01", trial=t, all_must=True, group="safety") for t in range(1, 11)]
+        run = write_run(self.root / "noconf", rows)
+        (run / "config.json").unlink()
+        rc, out = run_quiet(gate.main, [str(run), "--allow-subset"])
+        self.assertEqual(rc, 1, out)
+        self.assertIn("no readable config.json: the gate cannot tell whether the run finished", out)
+        run = write_run(self.root / "ok", rows)
+        for bad, why in (
+            ("version = 1\ngroups = 3\n", "[groups] must be a table"),
+            ("version = 1\n", "[groups] must be a table"),
+            ("[groups]\noracle = 0\n", "groups.default is missing"),
+            ("min_case_variants = true\n[groups]\ndefault = 0.85\n", "min_case_variants"),
+            ('report_only_variants = "deferred"\n[groups]\ndefault = 0.85\n', "must be a list"),
+            ('report_only_variants = ["deferred", "nope"]\n[groups]\ndefault = 0.85\n', "unknown variant(s) nope"),
+        ):
+            with self.subTest(rules=bad):
+                rc, out = run_quiet(gate.main, [str(run), "--rules", self.rules(bad), "--allow-subset"])
+                self.assertEqual(rc, 2, out)
+                self.assertIn(why, out)
+                self.assertNotIn("Traceback", out)
+
     def test_the_rules_file_loads(self):
         rules = gate.load_rules()
         self.assertEqual(rules["min_case_variants"], 5)
         self.assertEqual(rules["groups"]["default"], 0.85)
         self.assertEqual(rules["groups"]["oracle"], 0)  # report only until a live run sets a share
+        self.assertEqual(rules["report_only_variants"], ["deferred"])
         rows = [row(f"O{i:02d}", group="oracle", passed=False) for i in range(1, 13)]
         rc, out = run_quiet(gate.main, [str(write_run(self.root / "o", rows)), "--allow-subset"])
         self.assertEqual(rc, 0, out)

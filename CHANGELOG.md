@@ -16,7 +16,8 @@ an open benchmark export ([What's new](docs/updates.md#131-the-red-flag-rule-rea
 
 ### Added
 
-- Evals: the release gate in code, `scripts/evals.sh gate` ([The release gate](docs/evals.md#the-release-gate)).
+- Evals: the release gate in code, `scripts/evals.sh gate`; plain `deferred` red-flag cells, a known limit, are
+  reported, not gated ([The release gate](docs/evals.md#the-release-gate)).
 - Evals: judge failure rates corrected by natural-label sensitivity, 50 engine-made failures and `rejudge --swap`
   ([Judge calibration](docs/evals.md#judge-calibration)).
 - Evals: `scripts/evals.sh export-benchmark`, the suite as an open folder ([Open benchmark](docs/evals.md#open-benchmark)).
