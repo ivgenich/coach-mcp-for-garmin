@@ -798,11 +798,16 @@ the commit.
 python -m evals.oracle generate --seed 7 --singles 30 --pairs 20 --out /tmp/oracle-7
 python -m evals --cases-dir /tmp/oracle-7 run --dry-run      # the estimate; then run it with a key
 python -m evals.oracle pairs evals/runs/<run> --manifest /tmp/oracle-7/oracle.json
+python -m evals grade evals/runs/<run>                       # grade again: the run's cases come from config.json
 rm -r /tmp/oracle-7                                          # the cases, the manifest and the days
 ```
 
 The set's days go to `/tmp/oracle-7/fixtures/` and its cases name them by path, so nothing is
-written to the tracked `evals/fixtures/oracle/`, which holds only the committed sample.
+written to the tracked `evals/fixtures/oracle/`, which holds only the committed sample. Its ids
+are O01-O99 like the sample's, so a run from another cases folder records that folder in its
+`config.json` (`cases_dir`), and `grade` and `rejudge` use it when no `--cases-dir` is given. Once
+that folder is gone they refuse the run unless `--cases-dir` is given: `generate` with the same seed
+and counts writes the same cases again.
 
 That set is 70 cases, 140 trials: about $2.4 on Sonnet 5.5, $5.5 on Opus 5.5.
 

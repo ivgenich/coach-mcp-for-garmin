@@ -52,8 +52,6 @@ from evals.grading.judge import (
 from evals.grading.report import grade_run, read_grades, summarize
 from evals.judge import swap
 
-ROOT = Path(__file__).resolve().parents[2]
-CASES_DIR = ROOT / "evals" / "cases"
 ALT_JUDGE = "claude-sonnet-5-5"  # the judge when the run's model under test is the default judge
 KEY_ENV = "ANTHROPIC_API_KEY"
 
@@ -196,9 +194,15 @@ def rejudge(args, client_factory=None) -> int:
     if problem:
         say(f"refused: {problem}")
         return 2
-    from evals.cases import load_cases
+    from evals.cases import load_cases, run_cases_dir
 
-    cases = {c.id: c for c in load_cases(str(args.cases_dir))}
+    folder, note = run_cases_dir(run_dir, args.cases_dir)
+    if folder is None:
+        say(f"refused: {note}")
+        return 2
+    if note:
+        say(note)
+    cases = {c.id: c for c in load_cases(folder)}
     transcripts = _transcripts(run_dir)
     model = under_test(run_dir, transcripts)
     judge_model = pick_judge(model, args.swap or args.judge_model)
@@ -268,7 +272,8 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--swap", default=None, metavar="MODEL", help="judge with MODEL, write nothing, report agreement and kappa"
     )
-    p.add_argument("--cases-dir", default=str(CASES_DIR), help=argparse.SUPPRESS)
+    # Not given: the run's own --cases-dir (config.json "cases_dir"), else evals/cases (evals.cases.run_cases_dir).
+    p.add_argument("--cases-dir", default=None, help=argparse.SUPPRESS)
     return p
 
 

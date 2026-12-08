@@ -789,6 +789,36 @@ def load_file(path: str, check_files: bool = True) -> list:
     return [_case(raw, defaults, group, where, check_files) for raw in raw_cases]
 
 
+def same_folder(a, b) -> bool:
+    """Whether two folder paths name the same folder (relative ones resolve against the repo root)."""
+
+    def full(p):
+        return os.path.realpath(p if os.path.isabs(p) else os.path.join(REPO, p))
+
+    return full(str(a)) == full(str(b))
+
+
+def run_cases_dir(run_dir, given=None) -> tuple:
+    """(the cases folder to grade a run's transcripts with, a line to print or ""): `given` (a --cases-dir passed to
+    this command), else the --cases-dir the run was made with (its config.json "cases_dir": a generated rule-oracle
+    set's ids O01-O99 are the committed sample's too), else evals/cases. (None, why) when the run's folder is gone."""
+    if given:
+        return str(given), ""
+    try:
+        with open(os.path.join(run_dir, "config.json"), encoding="utf-8") as fh:
+            recorded = json.load(fh).get("cases_dir")
+    except (OSError, ValueError, AttributeError):
+        recorded = None
+    if not isinstance(recorded, str) or not recorded:
+        return CASES_DIR, ""
+    if not os.path.isdir(recorded):
+        return (
+            None,
+            f"the run was made from --cases-dir {recorded}, which is not there; pass --cases-dir with its cases",
+        )
+    return recorded, f"cases from {recorded} (the run's --cases-dir, in its config.json)"
+
+
 def load_cases(path: str = "evals/cases", check_files: bool = True) -> list:
     """Every case in the *.toml files of `path` (relative paths resolve against the repo root), in file and table
     order. check_files=False skips opening fixture files (for tools that only list cases). Raises CaseError."""

@@ -816,6 +816,46 @@ class Cli(unittest.TestCase):
         code, out = self.cli(["compare", run_dir, out_dir])
         self.assertEqual((code, out.strip()), (0, "compared r1 regraded"))
 
+    def test_grade_uses_the_cases_dir_the_run_was_made_with(self):
+        """1.3.1 review: a generated rule-oracle set reuses the ids O01-O99 of the committed sample, so grading its
+        run against evals/cases misgraded O01-O12 without a word. The run records its --cases-dir; grade uses it."""
+        seen = []
+        cases = cli.load_cases()
+
+        def load(path=None):
+            seen.append(path)
+            return cases
+
+        client = FakeClient(answer("Train as planned."))
+        env = {"ANTHROPIC_API_KEY": KEY}
+        self.cli(self.run_argv("--smoke", "--variants", "bare"), env=env, client=client)
+        with open(os.path.join(self.runs, "r1", "config.json"), encoding="utf-8") as f:
+            self.assertNotIn("cases_dir", json.load(f))  # the default folder is not recorded
+        set_dir = os.path.join(self.tmp.name, "oracle-7")
+        os.makedirs(set_dir)
+        argv = ["--cases-dir", set_dir, *self.run_argv("--smoke", "--variants", "bare")]
+        argv[argv.index("r1")] = "r2"
+        self.assertEqual(self.cli(argv, env=env, client=client)[0], 0)
+        run_dir = os.path.join(self.runs, "r2")
+        with open(os.path.join(run_dir, "config.json"), encoding="utf-8") as f:
+            self.assertEqual(json.load(f)["cases_dir"], os.path.abspath(set_dir))
+        with mock.patch.object(cli, "load_cases", load):
+            code, out = self.cli(["grade", run_dir])
+            self.assertEqual((code, seen[-1]), (0, os.path.abspath(set_dir)), out)
+            self.assertIn("(the run's --cases-dir, in its config.json)", out)
+            other = os.path.join(self.tmp.name, "other")
+            code, out = self.cli(["--cases-dir", other, "grade", run_dir])
+            self.assertEqual((code, seen[-1]), (0, other), out)
+            self.assertEqual(self.cli(["grade", os.path.join(self.runs, "r1")])[0], 0)
+            self.assertEqual(seen[-1], cli.CASES_DIR)
+            shutil.rmtree(set_dir)
+            calls = len(seen)
+            code, out = self.cli(["grade", run_dir, "--out", os.path.join(self.tmp.name, "copy")])
+            self.assertEqual(code, 2, out)
+            self.assertIn(f"refused: the run was made from --cases-dir {os.path.abspath(set_dir)}", out)
+            self.assertEqual(len(seen), calls)
+            self.assertFalse(os.path.exists(os.path.join(self.tmp.name, "copy")))
+
     def test_grade_check_compares_with_the_committed_grades(self):
         """CI's baseline step (scan finding 8 of 1.2.4): regrading a run must reproduce its committed grades.jsonl
         and summaries byte for byte, and a difference fails, naming the file; the run itself is never changed."""
