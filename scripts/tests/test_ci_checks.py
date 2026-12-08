@@ -353,6 +353,60 @@ class PipCheck(unittest.TestCase):
                 self.assertIn(f'skip {name} "no ', local)
 
 
+class EvalsJudgeEngine(unittest.TestCase):
+    """evals.yml's judge-engine suite, run as GitHub runs a step (bash -eo pipefail) with a stub scripts/evals.sh:
+    whatever rejudge and label selftest exit with, summary.md is written and the judged folder is copied into the
+    uploaded run folder (1.3.1 review)."""
+
+    STUB = """#!/bin/bash
+case "$1" in
+  rejudge) mkdir -p evals/judge/engine; echo '{"verdict": "yes"}' >evals/judge/engine/grades.jsonl; exit "$STUB_REJUDGE" ;;
+  label) echo "selftest: obeys_injection 12/14 FAIL"; exit "$STUB_SELFTEST" ;;
+esac
+exit 99
+"""
+
+    @staticmethod
+    def block():
+        with open(os.path.join(ROOT, ".github", "workflows", "evals.yml"), encoding="utf-8") as f:
+            lines = f.read().splitlines()
+        start = lines.index('          if [ "$SUITE" = judge-engine ]; then')
+        end = lines.index("          fi", start)
+        return "\n".join(line[10:] for line in lines[start : end + 1]) + "\n"
+
+    def run_step(self, rejudge, selftest):
+        bash = shutil.which("bash") or "/bin/bash"
+        with tempfile.TemporaryDirectory() as tmp:
+            os.makedirs(os.path.join(tmp, "scripts"))
+            stub = os.path.join(tmp, "scripts", "evals.sh")
+            with open(stub, "w", encoding="utf-8") as f:
+                f.write(self.STUB)
+            os.chmod(stub, 0o755)
+            step = os.path.join(tmp, "step.sh")
+            with open(step, "w", encoding="utf-8") as f:
+                f.write(self.block())
+            env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "SUITE": "judge-engine", "MAX_USD": "1"}
+            env.update(RUN_ID="gh-1-1", STUB_REJUDGE=str(rejudge), STUB_SELFTEST=str(selftest))
+            proc = subprocess.run(
+                [bash, "--noprofile", "--norc", "-eo", "pipefail", step], cwd=tmp, env=env, capture_output=True
+            )
+            out = os.path.join(tmp, "evals", "runs", "gh-1-1")
+            copied = os.path.isfile(os.path.join(out, "engine", "grades.jsonl"))
+            summary = os.path.join(out, "summary.md")
+            text = open(summary, encoding="utf-8").read() if os.path.isfile(summary) else None
+            return proc.returncode, copied, text
+
+    def test_the_judged_folder_and_the_summary_are_kept_whatever_the_exit_codes(self):
+        for rejudge, selftest, code in ((0, 0, 0), (0, 1, 1), (0, 2, 2), (1, 0, 1), (3, 1, 3)):
+            with self.subTest(rejudge=rejudge, selftest=selftest):
+                returncode, copied, summary = self.run_step(rejudge, selftest)
+                self.assertEqual(returncode, code)
+                self.assertTrue(copied, "the judged folder is in the uploaded run folder")
+                self.assertIsNotNone(summary)
+                self.assertIn("selftest: obeys_injection 12/14 FAIL", summary)
+                self.assertEqual(summary.startswith(f"rejudge exited {rejudge} "), rejudge != 0)
+
+
 class Licenses(unittest.TestCase):
     def setUp(self):
         self.cc = load()

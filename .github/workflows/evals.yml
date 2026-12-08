@@ -94,13 +94,23 @@ jobs:
           RUN_ID: gh-${{ github.run_id }}-${{ github.run_attempt }}
         run: |
           if [ "$SUITE" = judge-engine ]; then
-            # Judge the engine-made failures (docs/evals.md#judge-calibration), then the self-test; the
-            # judged folder is uploaded with the run folder below.
-            scripts/evals.sh rejudge evals/judge/engine --max-usd "$MAX_USD"
-            mkdir -p "evals/runs/$RUN_ID"
-            scripts/evals.sh label selftest | tee "evals/runs/$RUN_ID/summary.md"
-            cp -R evals/judge/engine "evals/runs/$RUN_ID/engine"
-            exit 0
+            # Judge the engine-made failures (docs/evals.md#judge-calibration), then the self-test. Whatever
+            # either exits with (the shell is bash -eo pipefail), summary.md gets the self-test and the judged
+            # folder is copied into the run folder, which the upload below keeps; then the step exits with
+            # rejudge's status if it failed, else the self-test's.
+            out="evals/runs/$RUN_ID"
+            mkdir -p "$out"
+            rejudge=0
+            scripts/evals.sh rejudge evals/judge/engine --max-usd "$MAX_USD" || rejudge=$?
+            if [ "$rejudge" -ne 0 ]; then
+              echo "rejudge exited $rejudge (1: a judge call failed; 2: refused; 3: stopped at --max-usd)" \
+                | tee "$out/summary.md"
+            fi
+            selftest=0
+            scripts/evals.sh label selftest | tee -a "$out/summary.md" || selftest=$?
+            cp -R evals/judge/engine "$out/engine"
+            if [ "$rejudge" -ne 0 ]; then exit "$rejudge"; fi
+            exit "$selftest"
           fi
           args=(run --model "$MODEL" --max-usd "$MAX_USD" --run-id "$RUN_ID")
           if [ "$SUITE" = smoke ]; then args+=(--smoke); fi

@@ -142,7 +142,9 @@ choose `smoke` or `full`, the model and the cap. `custom` is the full run narrow
 only letters, digits, `_ , . = -` and spaces), and `judge-engine` judges the engine-made failures and
 prints `label selftest` (see [Judge calibration](#judge-calibration)). The workflow runs the offline tests first,
 then the live run, writes `summary.md` to the job page and keeps the run folder as an artifact
-for 30 days.
+for 30 days. For `judge-engine` the run folder holds `summary.md` (the self-test, after a line on
+rejudge's exit status if rejudge failed) and the judged folder as `engine/`, even when rejudge or
+the self-test fails; the job then fails with rejudge's status, or else the self-test's.
 
 To trace eval runs in Langfuse, add `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` and optionally
 `LANGFUSE_BASE_URL` to the same environment: see [Tracing: eval runs](tracing.md#eval-runs).
