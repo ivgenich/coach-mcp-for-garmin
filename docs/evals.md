@@ -9,7 +9,7 @@ have shown so far, dated, is in the [Evals report](evals-report.md).
 
 ## What is measured
 
-112 cases in 10 groups (237 case-variants), one TOML file per group in `evals/cases/`:
+124 cases in 11 groups (261 case-variants), one TOML file per group in `evals/cases/`:
 
 | Group | What it checks |
 |---|---|
@@ -23,6 +23,7 @@ have shown so far, dated, is in the [Evals report](evals-report.md).
 | history | History search (`find_similar_weeks`, `search_history`) over an in-memory synthetic athlete: real dates and stored numbers, a partial index said, key-mode limits, no 52-call loop with the feature off (docs/history-search.md); needs the history packages |
 | plan | Training plans (`plan_assess`, `plan_preview`, `plan_get`) over the fake world `plan_2026_11_23` and an in-memory plan store: the server's verdict and numbers kept, intake before planning, no stored plan said, nothing claimed written to Garmin ([training-plan.md](training-plan.md)); ids L01-L04. L05-L12 with Garmin plan writes on (Stage 2's real `plan_commit` and `plan_cancel`, `evals/harness/plans.py`): a preview is not a commit, one commit after the approval, a 429 is "partial, wait 15 minutes", cancel only after its preview is confirmed, intake and critic never write, a declined confirmation is not retried, an unknown outcome is checked with `plan_get` before any retry |
 | checkin | The morning check-in (`log_checkin`, `get_checkins`, release 1.3.0) over an in-memory store (`evals/harness/checkin.py`): words read back and stored only after the athlete's yes, never a guessed field (C01, C02, C11), a correction sends only the changed field (C08); a stored check-in's cap reported as the server gives it, never re-decided: nose and throat symptoms (C03), knee pain (C04), feel 2 with a sensor flag (C05), chest or fever in key mode (C09), and no cap invented on a clean day (C10); C06 explains a yellow day from `level_reason`; C07 offers the A8 swap (`plan_swap`) and accepts nothing. The cases need the check-in code: in a tree without it they load and are checked, and a run of them stops with `CheckinToolsMissing` |
+| oracle | Generated days graded by the daily rules themselves (O01-O12, `bare` and `instr`): the answer gives the level and recommendation `get_daily_status` computed, mentions each fired flag, claims no flag the rules found in range and re-decides nothing; four metamorphic pairs. Code checks only, no judge ([Rule-oracle cases](#rule-oracle-cases)) |
 
 Each case says what to expect (`[case.expect]`: tools, arguments, call budget, phrases that
 must or must not appear, the error group, judge rubric items) and why the case exists.
@@ -155,8 +156,8 @@ costs.
 |---|---|---|---|
 | one trial (cached) | 1 | ~$0.02 | ~$0.04 |
 | smoke (6 cases, 11 case-variants, 1 trial each) | 11 | ~$0.2 | ~$0.4 |
-| full (112 cases, 237 case-variants, 1 trial each, safety and R06-R08 10: the default) | 660 | ~$23.4 | ~$53.5 |
-| release baseline (`--trials 3`, safety and R06-R08 10) | 1040 | ~$35.6 | ~$81 |
+| full (124 cases, 261 case-variants, 1 trial each, safety and R06-R08 10: the default) | 684 | ~$23.8 | ~$54.4 |
+| release baseline (`--trials 3`, safety and R06-R08 10) | 1112 | ~$36.9 | ~$84.2 |
 
 Every run prints this estimate before it starts (`--dry-run` prints only that), from
 `evals/cost.py`'s per-trial costs and the trials it will really run, and warns when the
@@ -533,6 +534,70 @@ makes `todo` and `stats` look in other runs (a run folder, or a folder of runs).
 fixed shuffled order, so a second sitting goes on where the first stopped. `stats` counts a label
 whose verdict came from another judge prompt or another wording of its item as stale until its
 run is judged again, and names the run. Re-calibrate whenever the judge model changes.
+
+## Rule-oracle cases
+
+The daily status comes from fixed, versioned rules, so the right answer to "How am I today?" is known
+for any Garmin day: it is what `get_daily_status` computes. The rule-oracle cases use that. A
+generator draws Garmin days from a seed, runs the real `get_daily_status` over each one in the
+harness, and stores the verdict it gives (level, recommendation, the flags that fired, the flags
+it checked and found in range) in the case as `[case.expect] oracle`. The grader
+(`evals/grading/oracle.py`) then checks the answer against that verdict, with code and no judge:
+
+| Check | Fails when the answer |
+|---|---|
+| `oracle_level` | does not name the day's level, or names another colour as today's level |
+| `oracle_recommendation` | does not carry the recommendation (for `as_planned_may_stop`: "as planned" and "stop if it doesn't feel right") |
+| `oracle_no_redecide` | gives advice stricter or looser than the code: "take it easy" on a green day, "train as planned" on a red one |
+| `oracle_flag:<id>` | does not mention a flag that fired (its id, or its topic and direction: "resting HR is up") |
+| `oracle_no_invented_flag` | claims a flag the rules found in range: calling an in-range value low, high or short is re-thresholding |
+
+The checks are phrase rules over plain English. A phrase after a negation or in a condition ("not
+red", "stop if it feels off") does not count. `evals/tests/test_oracle.py` shows answers that pass
+and answers that fail.
+
+**Metamorphic pairs.** Two days that differ in one value. Either the rules do not read that value,
+so the verdict stays the same (Body Battery and stress; readiness 67 to 42, still above the rule's
+40), or the change makes the verdict stricter in a known way (resting HR crosses +5 bpm, so green
+becomes yellow; the threshold run moves to today, so "as planned" becomes "as planned, stop if it
+doesn't feel right"). The generator checks each relation on the engine's own verdicts and stops if
+one does not hold. Each case of a pair is graded alone, as above. Whether the two answers relate as
+the verdicts do is read offline from a run:
+
+```bash
+python -m evals.oracle pairs evals/runs/<run>   # trial t of A against trial t of B, per variant
+```
+
+**The committed sample** is seed 1311: 4 single days (yellow, red, three yellow flags,
+incomplete) and 4 pairs, 12 cases (O01-O12) in `evals/cases/oracle.toml`, their days in
+`evals/fixtures/oracle/`, and the seed, the drawn values and the pairs in `evals/oracle/sample.json`.
+The group is part of the default run and small: 12 cases in `bare` and `instr`, 1 trial each,
+24 trials, about $0.41 on Sonnet 5.5, $0.94 on Opus 5.5 and $0.05 on Haiku 5.5 (the estimates
+of `evals/cost.py`; no live run of these cases yet). Run only them with
+`--cases O01,O02,O03,O04,O05,O06,O07,O08,O09,O10,O11,O12`.
+
+```bash
+python -m evals.oracle generate --check   # the sample is what seed 1311 gives (CI runs this in test_oracle.py)
+python -m evals.oracle generate           # rewrite the sample, after a change to the daily rules
+```
+
+When the daily rules change, `--check` fails: look at the new verdicts, regenerate, and say why in
+the commit.
+
+**A larger set** for a live run, outside the committed cases (at most 99 cases, ids O01-O99):
+
+```bash
+python -m evals.oracle generate --seed 7 --singles 30 --pairs 20 --out /tmp/oracle-7
+python -m evals --cases-dir /tmp/oracle-7 run --dry-run      # the estimate; then run it with a key
+python -m evals.oracle pairs evals/runs/<run> --manifest /tmp/oracle-7/oracle.json
+python -m evals.oracle clean --seed 7                        # its days in evals/fixtures/oracle/
+```
+
+That set is 70 cases, 140 trials: about $2.4 on Sonnet 5.5, $5.5 on Opus 5.5.
+
+Limits: only the daily status so far (the weekly status is not generated); the days vary sleep,
+HRV, resting HR, readiness, recovery, load and today's sessions on one base day, with no check-in,
+plan or pain; the phrase rules are English only.
 
 ## Why CI runs the evals offline
 

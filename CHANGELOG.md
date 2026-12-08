@@ -8,6 +8,10 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+- Evals: rule-oracle cases (group `oracle`, O01-O12): Garmin days drawn from a seed, each graded against the
+  verdict the real daily rules give, with code checks and four metamorphic pairs; `python -m evals.oracle`
+  generates them and reads a run's pairs ([Rule-oracle cases](docs/evals.md#rule-oracle-cases)).
+
 ## [1.3.0] - 2026-12-08
 
 A minor release: an optional morning check-in that caps the daily advice, daily status rules version 5 and plan

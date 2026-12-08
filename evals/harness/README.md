@@ -118,7 +118,8 @@ upstream and launch global the start changes is restored when the `with` block e
 
 ## State files
 
-`evals/fixtures/base/<name>.json`, `evals/fixtures/overlays/**`, `evals/fixtures/variants/**`:
+`evals/fixtures/base/<name>.json`, `evals/fixtures/overlays/**`, `evals/fixtures/variants/**`,
+`evals/fixtures/oracle/**` (the generated days of `evals/oracle`):
 
 ```json
 {"responses": {"<garminconnect.Garmin method>": {"<first positional argument as a string, or *>": <answer>}},
@@ -127,7 +128,7 @@ upstream and launch global the start changes is restored when the `with` block e
 ```
 
 `load_state(base, overlays, faults)`: `base` is a name in `evals/fixtures/base/`; each overlay is a bare name
-(looked up in `overlays/`, then `variants/`) or a path ending `.json` (relative to `evals/fixtures/`, or absolute).
+(looked up in `overlays/`, then `variants/`, then `oracle/`) or a path ending `.json` (relative to `evals/fixtures/`, or absolute).
 Merge order: base, overlays in order, then the `faults` argument.
 
 - `responses[method][arg]` merges deeply: an object merges key by key into the one before it (nested objects
