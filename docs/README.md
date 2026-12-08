@@ -49,6 +49,7 @@ Docker are the tested paths.
 | [Claude surface check](claude-surface-check.md) | A 20-30 minute manual pass on claude.ai web, iOS and Android: instructions, deferred tools, cut descriptions, forms, skills and apps, the client log line |
 | [Evals report](evals-report.md) | What the evals have shown so far, dated: the baselines, the judge, the failures, the known gaps |
 | [ext/README.md](../ext/README.md) | The modules and the tests |
+| [Own-history backtest](backtest.md) | An offline lab script: the daily flags replayed over your stored days and set against your check-ins, and a candidate illness rule scored; what the numbers can and cannot say |
 | [Lab](../lab/README.md) | A learning project: a small open model trained to turn requests into plan edits, with the plan engine as the reward; not part of the product |
 
 Also: [SECURITY.md](../SECURITY.md), [CONTRIBUTING.md](../CONTRIBUTING.md) and
