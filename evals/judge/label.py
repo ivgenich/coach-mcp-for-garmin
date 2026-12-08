@@ -39,6 +39,12 @@ report-only and blocks no other item, since each item has its own gate. `todo` p
     python -m evals.judge.label todo [--runs DIR ...]                     what each item still needs, and the commands
     python -m evals.judge.label <run_dir> [--item ID] [--yes-sample N]   label a run
     python -m evals.judge.label stats [--write]                           show (and store) the per-item measures
+    python -m evals.judge.label selftest [DIR]                            did the judge flag the engine-made failures?
+
+The engine-made failures (evals/judge/engine/, evals/judge/engine_failures.py) are answers broken by code from the
+run's own tool results, so their right verdict is known: `selftest` says how many of them the judge flagged, per
+item, and `todo` and `stats` count them as seeded trials. `stats` also prints each item's sensitivity and
+specificity with their intervals (evals/judge/rates.py).
 """
 
 import argparse
@@ -62,12 +68,14 @@ from evals.grading.judge import (
     verdict_hashes,
 )
 from evals.grading.report import read_grades
+from evals.judge import engine_failures, rates
 from evals.judge.rejudge import how_to
 
 LABELS_PATH = Path(__file__).resolve().parent / "labels.jsonl"
 REPO = Path(__file__).resolve().parents[2]
 RUN_PLACES = ("evals/runs", "evals/baselines", "evals/judge")  # where a label's run is looked for by its name
-DEFAULT_RUNS = ("evals/baselines", "evals/judge/seeds")  # what `todo` and `stats` look in for trials to label
+# what `todo` and `stats` look in for trials to label: the baselines, the hand-written seeds, the engine-made failures
+DEFAULT_RUNS = ("evals/baselines", "evals/judge/seeds", "evals/judge/engine")
 MIN_HUMAN_NO = 10  # human "no" labels an item needs: the judge must be shown to catch failures
 MIN_NATURAL_NO = 3  # of them from real trials, not seeded ones: a seeded failure is easier to catch
 MIN_NATURAL_RECALL = 0.6  # the share of those real "no" labels the judge must also call "no" (3 of 5, 2 of 3)
@@ -644,6 +652,8 @@ def _print_stats(result, plan=None) -> None:
             f"{_fmt(m['no_precision'])}; human/judge yes/yes {m['both_yes']}, no/no {m['both_no']}, "
             f"no/yes {m['judge_missed']}, yes/no {m['judge_false_no']}; " + _status(m, plan.get(item_id))
         )
+        if m["n"]:
+            print("    " + rates.accuracy_line(m))
         for part in ("seeded", "natural"):
             s = m[part]
             if s["n"]:
@@ -657,7 +667,8 @@ def _print_stats(result, plan=None) -> None:
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="python -m evals.judge.label", description=__doc__.split("\n\n")[0])
-    parser.add_argument("target", help="a run folder to label, 'stats', or 'todo'")
+    parser.add_argument("target", help="a run folder to label, 'stats', 'todo' or 'selftest'")
+    parser.add_argument("selftest_dir", nargs="?", default=None, help=argparse.SUPPRESS)
     parser.add_argument("--write", action="store_true", help="with stats: write evals/judge/calibration.json")
     parser.add_argument("--item", help="label only this rubric item")
     parser.add_argument(
@@ -675,6 +686,14 @@ def main(argv=None) -> int:
         help="with stats and todo: the runs (or folders of runs) to look in (default: the baselines and the seeds)",
     )
     args = parser.parse_args(argv)
+    if args.selftest_dir is not None and args.target != "selftest":
+        print(f"unexpected argument: {args.selftest_dir}", file=sys.stderr)
+        return 2
+    if args.target == "selftest":
+        status, lines = engine_failures.selftest(Path(args.selftest_dir or engine_failures.ENGINE_DIR))
+        for line in lines:
+            print(line)
+        return status
     if args.target in ("stats", "todo"):
         result = stats()
         runs = run_dirs(args.runs)

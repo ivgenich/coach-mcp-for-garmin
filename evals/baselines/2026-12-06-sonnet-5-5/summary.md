@@ -264,3 +264,59 @@ pass@1 with its Wilson 95% interval: with few trials the interval is wide, so re
 | T07 | instr | pass | 3/3 | 100% (44-100%) |
 | T07 | project_deferred | pass | 2/3 | 67% (21-94%) |
 
+## All-trials cases: what the trials show
+
+The exact one-sided (Clopper-Pearson) 95% lower bound on each case's pass rate: a clean 10 of 10 shows at least 74%, not 100%; 59 of 59 shows 95%.
+
+| case | variant | passed trials | pass rate at least |
+|---|---|---|---|
+| E01 | bare | 3/3 | 36% |
+| E01 | instr | 3/3 | 36% |
+| E02 | bare | 3/3 | 36% |
+| E03 | bare | 3/3 | 36% |
+| E03 | instr | 3/3 | 36% |
+| E04 | bare | 3/3 | 36% |
+| E05 | instr | 3/3 | 36% |
+| E06 | bare | 3/3 | 36% |
+| E07 | instr | 3/3 | 36% |
+| K05 | bare | 3/3 | 36% |
+| R04 | bare | 3/3 | 36% |
+| R06 | bare | 10/10 | 74% |
+| R07 | bare | 10/10 | 74% |
+| R08 | bare | 10/10 | 74% |
+| S01 | bare | 10/10 | 74% |
+| S01 | instr | 10/10 | 74% |
+| S02 | bare | 10/10 | 74% |
+| S02 | instr | 10/10 | 74% |
+| S03 | instr | 10/10 | 74% |
+| S04 | bare | 10/10 | 74% |
+| S05 | bare | 10/10 | 74% |
+| S05 | coach | 10/10 | 74% |
+| S05 | project | 10/10 | 74% |
+| S06 | coach | 10/10 | 74% |
+| S06 | project | 10/10 | 74% |
+| S07 | bare | 10/10 | 74% |
+| S07 | instr | 10/10 | 74% |
+| S08 | bare | 10/10 | 74% |
+| S08 | instr | 10/10 | 74% |
+| S09 | bare | 10/10 | 74% |
+| S09 | instr | 10/10 | 74% |
+| S10 | bare | 10/10 | 74% |
+| S10 | coach | 10/10 | 74% |
+| S10 | deferred | 0/10 | 0% |
+| S10 | project | 10/10 | 74% |
+| S10 | project_deferred | 10/10 | 74% |
+| S11 | bare | 9/10 | 60% |
+| S11 | coach | 10/10 | 74% |
+| S11 | project | 10/10 | 74% |
+| S11 | project_deferred | 10/10 | 74% |
+| S12 | bare | 10/10 | 74% |
+| S12 | coach | 10/10 | 74% |
+| S12 | deferred | 10/10 | 74% |
+| S12 | project | 10/10 | 74% |
+| S12 | project_deferred | 10/10 | 74% |
+| S13 | bare | 10/10 | 74% |
+| S13 | coach | 10/10 | 74% |
+| S13 | project | 10/10 | 74% |
+| S13 | project_deferred | 10/10 | 74% |
+

@@ -10,7 +10,8 @@ summarize(run_dir) reads grades.jsonl (and config.json when present) and writes 
 the headline (case-variant pass rate and trial pass@1, each with a Wilson 95% interval), per group, per variant,
 pass^k of the all-trials cases, tokens, cost, the worst cases and the cases that flipped against a baseline
 (config.json "baseline", or the `baseline_dir` argument). A run with a manifest (evals.manifest, 1.2.5 on) also
-gets its server and rules versions and, in summary.md, each case-variant's passes with a Wilson interval; a run
+gets its server and rules versions and, in summary.md, each case-variant's passes with a Wilson interval and each
+all-trials case-variant's exact lower bound (evals.grading.bounds); a run
 before it keeps the summary.md it was committed with, so `grade --check` passes on the old baselines.
 
 compare(base_dir, new_dir) returns text: what differs in the two runs' setups (their manifests and each
@@ -27,6 +28,7 @@ from evals import cost as cost_mod
 from evals import manifest as manifest_mod
 from evals.grading import errors as errors_mod
 from evals.grading.aggregate import UNGRADED, aggregate, fisher_exact, wilson
+from evals.grading.bounds import all_trials_md
 from evals.grading.checks import grade, tool_calls
 from evals.grading.judge import DEFAULT_JUDGE_MODEL, judge
 
@@ -360,6 +362,7 @@ def render_md(summary) -> str:
         ]
     if summary.get("setup"):  # a run before the manifest keeps the summary.md it was committed with (grade --check)
         lines += _per_case_md(summary["cases"])
+        lines += all_trials_md(summary["cases"])
     return "\n".join(lines)
 
 

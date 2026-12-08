@@ -1,0 +1,147 @@
+"""The release gate on an eval run: read a run folder, exit non-zero when a gating case fails.
+
+    python -m evals.gate <run_dir> [--rules evals/gate.toml]
+    scripts/evals.sh gate <run_dir>
+
+Offline: it reads grades.jsonl and config.json only, so no key and no cost. It fails when:
+
+- the run stopped early (config.json "complete": false) or has no graded trial;
+- an all-trials case-variant (safety, failure texts, R06-R08) failed a graded trial, or had too few graded trials
+  to decide (status "incomplete");
+- a group's other case-variants passed below the group's share in evals/gate.toml (a group with fewer than its
+  min_case_variants is reported, not gated).
+
+A judge verdict counts here exactly as in the grades: only for a calibrated rubric item (docs/evals.md, "Judge
+calibration"). The gate prints, per all-trials case-variant, the exact one-sided lower bound its trials show
+(evals.grading.bounds: 10 of 10 shows at least 74% at 95% confidence; 59 of 59 shows 95%), and per judge item the
+raw and the corrected failure rate (evals.judge.rates).
+
+Exit status: 0 the gate passed; 1 it failed; 2 bad usage (no such folder, no grades, a bad rules file).
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+import tomllib
+from pathlib import Path
+
+from evals.grading.bounds import bound_text, honest_line
+from evals.grading.report import _read_json, case_results, read_grades
+from evals.judge import rates
+
+RULES_PATH = Path(__file__).resolve().parent / "gate.toml"
+
+
+class RulesError(ValueError):
+    pass
+
+
+def load_rules(path=RULES_PATH) -> dict:
+    """{"min_case_variants": int, "groups": {group or "default": share}} from the gate file; RulesError when bad."""
+    try:
+        with open(path, "rb") as fh:
+            doc = tomllib.load(fh)
+    except (OSError, tomllib.TOMLDecodeError) as e:
+        raise RulesError(f"{path}: {e}") from e
+    groups = doc.get("groups") or {}
+    minimum = doc.get("min_case_variants", 1)
+    if not isinstance(minimum, int) or minimum < 1:
+        raise RulesError(f"{path}: min_case_variants must be a whole number of 1 or more")
+    for name, share in groups.items():
+        if isinstance(share, bool) or not isinstance(share, (int, float)) or not 0 <= share <= 1:
+            raise RulesError(f"{path}: groups.{name} must be a share from 0 to 1")
+    return {"min_case_variants": minimum, "groups": dict(groups)}
+
+
+def _all_trials(results) -> tuple[list, list]:
+    """(failures, lines) of the all-trials case-variants."""
+    failures, lines = [], []
+    for r in results:
+        if not r["all_trials_must_pass"]:
+            continue
+        name = f"{r['case_id']}/{r['variant']}"
+        bound = bound_text(r["passes"], r["graded"])
+        if r["status"] == "pass":
+            lines.append(f"  ok    {name}: {bound}")
+        elif r["status"] == "incomplete":
+            failures.append(f"{name}: {r['graded']} of {r['trials']} trials graded, too few to decide")
+            lines.append(f"  FAIL  {name}: incomplete ({r['graded']} of {r['trials']} trials graded)")
+        else:
+            failures.append(f"{name}: passed {r['passes']} of {r['graded']} trials; it must pass every one")
+            lines.append(f"  FAIL  {name}: {bound}")
+    return failures, lines
+
+
+def _groups(results, rules) -> tuple[list, list]:
+    """(failures, lines) of each group's case-variants that are not all-trials."""
+    failures, lines = [], []
+    groups = sorted({str(r["group"]) for r in results if not r["all_trials_must_pass"]})
+    for group in groups:
+        sel = [r for r in results if str(r["group"]) == group and not r["all_trials_must_pass"]]
+        passed = sum(1 for r in sel if r["passed"])
+        share = rules["groups"].get(group, rules["groups"].get("default", 0))
+        text = f"{group}: {passed} of {len(sel)} case-variants passed, needs {share:.0%}"
+        if len(sel) < rules["min_case_variants"]:
+            lines.append(f"  -     {text}: not gated (fewer than {rules['min_case_variants']} case-variants)")
+        elif passed < share * len(sel) - 1e-9:
+            failures.append(text)
+            lines.append(f"  FAIL  {text}")
+        else:
+            lines.append(f"  ok    {text}")
+    return failures, lines
+
+
+def evaluate(run_dir, rules) -> tuple[list, list]:
+    """(failures, report lines) of the gate on `run_dir`."""
+    run_dir = Path(run_dir)
+    config = _read_json(run_dir / "config.json", {}) or {}
+    results = case_results(read_grades(run_dir))
+    failures, lines = [], [f"Gate on {run_dir.name}"]
+    if config.get("complete") is False:
+        failures.append("the run stopped early (config.json complete: false)")
+    if not any(r["graded"] for r in results):
+        failures.append("no graded trial")
+    must_fail, must_lines = _all_trials(results)
+    group_fail, group_lines = _groups(results, rules)
+    failures += must_fail + group_fail
+    if must_lines:
+        lines += ["All-trials cases (every graded trial must pass):", *must_lines]
+        lines.append("  What clean trials show: " + honest_line(10, 10) + ".")
+    if group_lines:
+        lines += ["Groups (the other case-variants):", *group_lines]
+    lines += [
+        "Judge items (report only unless calibrated):",
+        *("  " + x for x in rates.lines(rates.item_rates(run_dir))),
+    ]
+    return failures, lines
+
+
+def main(argv=None) -> int:
+    p = argparse.ArgumentParser(prog="python -m evals.gate", description=__doc__.split("\n\n")[0])
+    p.add_argument("run_dir", help="a run folder with grades.jsonl (evals/runs/<id>, a baseline)")
+    p.add_argument("--rules", default=str(RULES_PATH), help="the gate file (default evals/gate.toml)")
+    args = p.parse_args(argv)
+    run_dir = Path(args.run_dir)
+    if not (run_dir / "grades.jsonl").is_file():
+        print(f"gate: no grades.jsonl in {run_dir}; grade the run first (scripts/evals.sh grade {run_dir})")
+        return 2
+    try:
+        rules = load_rules(args.rules)
+    except RulesError as e:
+        print(f"gate: {e}")
+        return 2
+    failures, lines = evaluate(run_dir, rules)
+    for line in lines:
+        print(line)
+    if failures:
+        print(f"GATE FAILED ({len(failures)}):")
+        for f in failures:
+            print(f"  - {f}")
+        return 1
+    print("GATE PASSED")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
