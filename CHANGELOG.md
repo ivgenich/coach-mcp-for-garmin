@@ -8,6 +8,12 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-08
+
+A patch release with no rules version and no change to the advice: the red-flag rule now starts the server
+instructions and three tool descriptions, and the evals get a release gate, judge checks, rule-oracle cases and
+an open benchmark export ([What's new](docs/updates.md#131-the-red-flag-rule-reaches-claude-first-and-new-eval-tools)).
+
 ### Added
 
 - Evals: the release gate in code, `scripts/evals.sh gate` ([The release gate](docs/evals.md#the-release-gate)).
