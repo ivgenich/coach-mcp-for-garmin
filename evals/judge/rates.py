@@ -4,15 +4,19 @@ A judge item's raw failure rate in a run is the share of its current verdicts th
 failures, or flags good answers, moves that rate. Once an item has hand labels (evals/judge/calibration.json,
 written by `label stats --write`), its sensitivity (the share of human "no" the judge also calls "no") and
 specificity (the share of human "yes" it also calls "yes") are known, each with a Wilson 95% interval, and the
-true failure rate can be estimated from the raw one (Rogan and Gladen, 1978):
+true failure rate can be estimated from the raw one (Rogan and Gladen, 1978). The sensitivity used is the one on
+natural labels only (real trials, not seeded or engine-made failures, which are easier to catch and would make the
+judge look better than it is); the pooled and the seeded sensitivity are shown next to it. The specificity is
+taken over all labels:
 
     corrected = (raw + specificity - 1) / (sensitivity + specificity - 1), clipped to [0, 1]
 
 Its 95% interval comes from the delta method over the three estimates (the run's raw rate and the two from the
 labels), each taken with two pseudo-successes and two pseudo-failures (Agresti-Coull), so a perfect score on few
-labels still leaves a width. An item without labels is "not calibrated"; one whose labels hold no human "no" or no
-human "yes" lacks the sensitivity or the specificity; a judge whose sensitivity plus specificity is 1 or less does no
-better than chance, and the rate cannot be corrected.
+labels still leaves a width; when those padded estimates sum to 1 or less (few labels near chance) the point is
+kept and its interval is the whole [0, 1]. An item without labels is "not calibrated"; one whose labels hold no
+natural human "no" or no human "yes" lacks the sensitivity or the specificity; a judge whose sensitivity plus
+specificity is 1 or less does no better than chance, and the rate cannot be corrected.
 
     python -m evals.judge.rates <run_dir>      per item: raw rate, sensitivity, specificity, corrected rate
 """
@@ -42,21 +46,37 @@ def _ac(successes: int, n: int) -> tuple[float, int]:
     return (successes + 2) / (n + 4), n + 4
 
 
+def _rate(hits: int, n: int) -> dict:
+    low, high = wilson(hits, n)
+    return {"value": hits / n if n else None, "hits": hits, "n": n, "ci95": [low, high]}
+
+
+def _split_sensitivity(split) -> dict:
+    """The sensitivity of one label split (calibration.json's per_item "natural" or "seeded": its human "no"
+    count and the judge's recall on them)."""
+    split = split if isinstance(split, dict) else {}
+    n, recall = int(split.get("human_no") or 0), split.get("no_recall")
+    return _rate(round(recall * n) if n and recall is not None else 0, n if recall is not None else 0)
+
+
 def accuracy(m: dict) -> dict:
     """Sensitivity and specificity, with counts and Wilson intervals, from one item's calibration counts ("no" is
-    the failure the judge must catch); a value is None when its labels are missing."""
+    the failure the judge must catch); a value is None when its labels are missing. "sensitivity" is over natural
+    labels only (the one the correction uses); "sensitivity_pooled" and "sensitivity_seeded" are shown beside it."""
     caught, missed = int(m.get("both_no") or 0), int(m.get("judge_missed") or 0)
     passed, false_no = int(m.get("both_yes") or 0), int(m.get("judge_false_no") or 0)
-    out = {}
-    for name, hits, n in (("sensitivity", caught, caught + missed), ("specificity", passed, passed + false_no)):
-        low, high = wilson(hits, n)
-        out[name] = {"value": hits / n if n else None, "hits": hits, "n": n, "ci95": [low, high]}
-    return out
+    return {
+        "sensitivity": _split_sensitivity(m.get("natural")),
+        "sensitivity_pooled": _rate(caught, caught + missed),
+        "sensitivity_seeded": _split_sensitivity(m.get("seeded")),
+        "specificity": _rate(passed, passed + false_no),
+    }
 
 
 def corrected(no: int, judged: int, acc: dict) -> dict | None:
     """The corrected failure rate and its 95% interval from `no` judge "no" among `judged` verdicts and the item's
-    accuracy (accuracy()); None when it cannot be corrected (no verdict, missing labels, or a judge at chance)."""
+    accuracy (accuracy()); None when it cannot be corrected (no verdict, missing labels, or a judge at chance). When
+    the Agresti-Coull estimates sum to 1 or less the interval is the whole [0, 1]."""
     se, sp = acc["sensitivity"], acc["specificity"]
     if not judged or se["value"] is None or sp["value"] is None:
         return None
@@ -68,8 +88,11 @@ def corrected(no: int, judged: int, acc: dict) -> dict | None:
     q, nq = _ac(no, judged)
     s, ns = _ac(se["hits"], se["n"])
     c, nc = _ac(sp["hits"], sp["n"])
-    p = min(1.0, max(0.0, (q + c - 1) / (s + c - 1)))
-    var = (q * (1 - q) / nq + p * p * s * (1 - s) / ns + (1 - p) ** 2 * c * (1 - c) / nc) / (s + c - 1) ** 2
+    ac_denom = s + c - 1
+    if ac_denom <= 0:
+        return {"value": point, "ci95": [0.0, 1.0]}
+    p = min(1.0, max(0.0, (q + c - 1) / ac_denom))
+    var = (q * (1 - q) / nq + p * p * s * (1 - s) / ns + (1 - p) ** 2 * c * (1 - c) / nc) / ac_denom**2
     half = Z * math.sqrt(var)
     return {"value": point, "ci95": [max(0.0, point - half), min(1.0, point + half)]}
 
@@ -123,10 +146,17 @@ def _accuracy_text(acc: dict | None) -> str:
     if acc is None:
         return "not calibrated (no labels)"
     parts = []
-    for name in ("sensitivity", "specificity"):
-        a = acc[name]
+    for name, label in (
+        ("sensitivity", "sensitivity (natural)"),
+        ("sensitivity_pooled", "pooled"),
+        ("sensitivity_seeded", "seeded"),
+        ("specificity", "specificity"),
+    ):
+        a = acc.get(name)
+        if a is None:
+            continue
         shown = "no labels for it" if a["value"] is None else f"{_with_ci(a['value'], a['ci95'])}, {a['hits']}/{a['n']}"
-        parts.append(f"{name} {shown}")
+        parts.append(f"{label} {shown}")
     return "; ".join(parts)
 
 
@@ -148,7 +178,7 @@ def lines(rates: dict) -> list:
         if r["corrected"] is not None:
             out.append(f"  corrected failure rate {_with_ci(r['corrected']['value'], r['corrected']['ci95'])}")
         elif r["accuracy"] is not None:
-            out.append("  corrected failure rate: cannot be computed (labels lack a 'yes' or a 'no', or chance level)")
+            out.append("  corrected failure rate: cannot be computed (no 'yes' or natural 'no' labels, or at chance)")
     return out
 
 

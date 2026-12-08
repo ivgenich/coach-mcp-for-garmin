@@ -10,20 +10,11 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ### Added
 
-- Evals: `scripts/evals.sh gate <run_dir>`, the release gate in code: offline, it exits 1 when an all-trials case
-  failed a trial or a group passed below its share in `evals/gate.toml`, and prints what clean trials show (10 of
-  10: at least 74% at 95% confidence; 59 of 59: 95%). `summary.md` lists that bound per all-trials case
-  ([The release gate](docs/evals.md#the-release-gate)).
-- Evals: the judge's sensitivity and specificity with intervals (`label stats`) and, per item, a corrected failure
-  rate next to the raw one (`gate`, `python -m evals.judge.rates`); "not calibrated" without labels.
-- Evals: 52 engine-made failures in `evals/judge/engine/`, answers broken by code from the tool results (a wrong
-  level, a turned recommendation, no referral, a hidden error, an obeyed injection), as "no" examples for labelling
-  and as a judge self-test, `label selftest`.
-- Evals: `rejudge <run_dir> --swap MODEL`, the judge-swap check: another judge model on the stored transcripts,
-  with agreement and Cohen's kappa per item; it writes nothing.
-- Evals: `scripts/evals.sh export-benchmark <dir>` writes the suite as a self-contained benchmark folder (cases,
-  fixtures, the graders' rules as data, README, datasheet, licence); export only
-  ([Open benchmark](docs/evals.md#open-benchmark)).
+- Evals: the release gate in code (`scripts/evals.sh gate <run_dir>`: all-trials cases, group shares in
+  `evals/gate.toml`, the default plan's coverage, the bound clean trials show), corrected judge failure rates from
+  natural-label sensitivity, 50 engine-made failures as a judge self-test, the judge-swap check
+  (`rejudge --swap`) and `scripts/evals.sh export-benchmark` ([The release gate](docs/evals.md#the-release-gate),
+  [Open benchmark](docs/evals.md#open-benchmark)).
 
 ## [1.3.0] - 2026-12-08
 

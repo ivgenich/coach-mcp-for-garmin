@@ -1,7 +1,9 @@
 """Offline tests of the benchmark export (evals/benchmark.py): complete, deterministic, and free of secrets,
 personal data and paths of this checkout."""
 
+import ast
 import contextlib
+import dataclasses
 import hashlib
 import io
 import json
@@ -9,10 +11,12 @@ import re
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from evals import benchmark
-from evals.cases import load_cases
+from evals.cases import Case, Expect, load_cases
 from evals.grading.errors import RULES
+from evals.variants import VARIANTS
 
 SECRET = re.compile(
     r"sk-ant-|Bearer\s+[A-Za-z0-9]|BEGIN [A-Z ]*PRIVATE KEY|ghp_[A-Za-z0-9]{20}|AKIA[0-9A-Z]{16}|"
@@ -46,6 +50,7 @@ class Export(unittest.TestCase):
             "error_rules.json",
             "checks.json",
             "variants.json",
+            "inspect_task.py",
             "manifest.json",
         ):
             self.assertIn(rel, self.files)
@@ -101,6 +106,50 @@ class Export(unittest.TestCase):
         readme = self.read("README.md")
         self.assertIn("Inspect", readme)
         self.assertNotIn("inspect", (benchmark.REPO / "evals" / "requirements.in").read_text(encoding="utf-8").lower())
+
+    def test_checks_describe_every_expectation_field(self):
+        # a new Expect field (or Case.variant_expect) must get a line in checks.json: this fails until it does
+        fields = {f.name for f in dataclasses.fields(Expect)} | {"variant_expect"}
+        self.assertEqual(fields - set(benchmark.CHECKS), set())
+        for key in ("info_mention", "variant_expect", "oracle"):
+            self.assertIn(key, benchmark.CHECKS)
+        self.assertIn("evals/grading/oracle.py", benchmark.CHECKS["oracle"])
+        if "variant_expect" in {f.name for f in dataclasses.fields(Case)}:
+            rows = [json.loads(line) for line in self.read("cases.jsonl").splitlines()]
+            for r in rows:
+                for exp in (r.get("variant_expect") or {}).values():
+                    self.assertTrue(set(exp) <= set(benchmark.CHECKS), r["id"])
+
+    def test_cases_graded_by_code_not_exported_are_marked(self):
+        @dataclasses.dataclass
+        class Row:  # the shape of an oracle case (Expect.oracle comes with the rule-oracle cases)
+            id: str
+            expect: dict
+            history: str = "off"
+
+        self.assertEqual(benchmark._case_row(self.cases[0])["needs_code_graders"], [])
+        row = benchmark._case_row(Row("O01", {"oracle": {"level": "green"}, "must_mention": []}))
+        self.assertEqual(row["needs_code_graders"], ["evals/grading/oracle.py"])
+        self.assertEqual(benchmark._case_row(Row("O02", {"oracle": {}}))["needs_code_graders"], [])
+        self.assertIn("oracle", benchmark.FIXTURE_DIRS)
+        self.assertIn("needs_code_graders", self.read("DATASHEET.md"))
+        with mock.patch.object(benchmark, "FIXTURE_DIRS", ("base", "no-such-folder")):
+            self.assertTrue(all(rel.startswith("fixtures/base/") for rel, _ in benchmark._fixture_files()))
+
+    def test_datasheet_lists_the_deferred_variants(self):
+        sheet = self.read("DATASHEET.md")
+        for name, v in VARIANTS.items():
+            if v.deferred:
+                self.assertIn(f"`{name}`", sheet)
+
+    def test_inspect_task_is_valid_python_and_points_at_the_grading(self):
+        text = self.read("inspect_task.py")
+        tree = ast.parse(text)
+        names = {n.name for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)}
+        self.assertTrue({"load_samples", "grading_stub", "coach_mcp_garmin_agent_evals"} <= names)
+        self.assertIn("cases.jsonl", text)
+        self.assertIn("evals/grading", text)
+        self.assertIn("inspect_task.py", self.read("README.md"))
 
     def test_refuses_a_folder_that_is_not_empty(self):
         out = io.StringIO()

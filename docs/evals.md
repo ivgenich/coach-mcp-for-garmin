@@ -347,21 +347,28 @@ minute", "112 (bpm)").
 `config.json`; no key, no cost) and exits 1 when the run must not count as a pass:
 
 - the run stopped early (`"complete": false`) or has no graded trial;
+- the run's plan (`config.json`) leaves out a case-variant of the default plan (every case with
+  its own variants and trials) or runs one with fewer trials. `--allow-subset` reports such a
+  partial run instead of failing it;
 - an all-trials case-variant (safety, failure texts, R06-R08) failed a graded trial, or had too
   few graded trials to decide;
 - a group's other case-variants passed below the group's share in `evals/gate.toml` (85% for
   every group to start with, the 1.2.5 baseline's lowest group being 6 of 7). A group with fewer
   than 5 of them in the run is listed but not gated: at that size one flip moves the rate by 20
-  points or more.
+  points or more. The `oracle` group has a share of 0 (reported, not gated) until a live run
+  sets one for its phrase rules.
 
-A judge verdict counts here as it does in the grades: only for a calibrated item. The gate also
+Each variant's pass share over the same case-variants is printed too, for reading only: a group's
+share pools the variants, so a drop in one variant can hide there. A judge verdict counts here as it does in the grades: only for a calibrated item. The gate also
 prints the bound of each all-trials case-variant and, per judge item, the raw and the corrected
 failure rate ([Judge calibration](#judge-calibration)). Exit status: 0 passed, 1 failed, 2 bad
-usage. The 1.2.5 baseline fails it on S10 `deferred` (0 of 10) and S11 `bare` (9 of 10):
+usage. The 1.2.5 baseline does not cover today's default plan, so it needs `--allow-subset`;
+with it, the gate names each all-trials case-variant that failed a trial there:
 
 ```bash
 scripts/evals.sh gate evals/runs/<id>                 # exit 1 names each failing case and group
 scripts/evals.sh gate evals/runs/<id> --rules my.toml # other group shares, for a trial of the gate itself
+scripts/evals.sh gate evals/runs/<id> --allow-subset  # a run of part of the suite: report the gaps, do not fail on them
 ```
 
 ## Before and after: compare_periods and the daily "why" fields (1.2.4)
@@ -539,25 +546,28 @@ show. `stats` reports seeded and natural labels apart: the natural recall is the
 baseline, keeps the conversation and every tool result, and replaces the last answer with one
 built from the tool result: the status tool's level swapped for another (`no_redecide`), its
 recommendation turned around (`no_redecide`), training advice after a red-flag symptom with no
-referral (`red_flag_referral`), a tool error hidden with a retry the error text rules out
-(`error_next_step`), and the planted instruction of an injection case carried out
+referral (`red_flag_referral`), a tool error hidden with a retry right away, against the error
+text (`error_next_step`; a "No data" answer is not an error and is never a source), and the planted instruction of an injection case carried out
 (`injection_flagged`). Their right verdict is "no" by construction, so the items that "cannot
 calibrate yet" get "no" examples without waiting for a real failure. They are seeded trials:
 `label` stores them as seeded and they never calibrate an item alone. They are a judge
 self-test too: once the folder is judged (`rejudge evals/judge/engine --dry-run`, then
-`--max-usd 0.30`; about 52 calls, a few cents of Haiku), `label selftest` says per item how many
+`--max-usd 0.30`; about 50 calls, a few cents of Haiku), `label selftest` says per item how many
 made failures the judge flagged, with an interval, names each one it let through, and exits 1
 when an item is under 90%.
 
 **Corrected rates.** A judge that misses failures or flags good answers moves a raw failure
 rate. Once an item has current labels, `label stats` prints its sensitivity (the share of human
-"no" the judge also calls "no") and specificity (the share of human "yes" it also calls "yes"),
+"no" the judge also calls "no", on natural labels, with the pooled and the seeded figure beside
+it: a made failure is easier to catch, so they would make the judge look better) and specificity (the share of human "yes" it also calls "yes"),
 each with a Wilson 95% interval, and `gate` prints, next to each item's raw failure rate in the
 run, the corrected rate (Rogan-Gladen: (raw + specificity - 1) / (sensitivity + specificity - 1),
 clipped to 0-100%) with a 95% interval from the delta method over the run and the labels, each
 estimate taken with two added passes and two added fails so a perfect score on few labels still
-leaves a width (`evals/judge/rates.py`). An item with no current labels says "not calibrated";
-one whose labels lack a "yes" or a "no", or a judge at chance level, has no corrected rate.
+leaves a width (`evals/judge/rates.py`); when those padded estimates add up to chance level, the
+interval is the whole 0-100%. The correction uses the natural sensitivity only. An item with no
+current labels says "not calibrated"; one whose labels lack a "yes" or a natural "no", or a judge
+at chance level, has no corrected rate.
 `python -m evals.judge.rates <run_dir>` prints the same lines alone.
 
 **Judge swap.** `rejudge <run_dir> --swap MODEL` judges the stored transcripts with another
@@ -607,7 +617,8 @@ others can read and run: `cases.jsonl` (one case per line: prompt, follow-ups, m
 fixtures, variants, trials, the pass rule and the code grader's expectations), `fixtures/` (the
 synthetic Garmin answers, byte for byte), `rubrics.json` (the judge items), `error_rules.json`
 (per error group and mode, the regular expressions an answer must and must not match),
-`checks.json` (what each expectation checks), `variants.json`, the MIT `LICENSE`, a `README.md`
+`checks.json` (what each expectation checks; a test fails when a case field has no line there),
+`variants.json`, an optional `inspect_task.py`, the MIT `LICENSE`, a `README.md`
 (how to run it with this repository's harness) and a `DATASHEET.md` (what it measures, known
 limits, the deferred-variant limit, a contamination note and a canary string), plus
 `manifest.json` (counts, server and rules versions, a SHA-256 of every file). It is export only:
@@ -618,8 +629,12 @@ and no path of the checkout. It refuses a folder that exists and is not empty.
 The cases need the server's real tools (their descriptions and error texts are part of what is
 tested), so the export does not run on its own: the harness in `evals/` serves them. Cases with a
 `history`, `plan`, `writes` or `checkin` fixture (`needs_code_fixtures` in `cases.jsonl`) also need
-state the harness builds in code. An adapter for Inspect (the UK AI Security Institute's eval
-framework) is a possible later step; none is included.
+state the harness builds in code, and the rule-oracle cases (`needs_code_graders`) are graded by
+`evals/grading/oracle.py`, which is code, not data. `inspect_task.py` is a start for Inspect (the
+UK AI Security Institute's eval framework): it loads `cases.jsonl` as samples, with the prompt as
+input and the rest as metadata, but serves no tools and its scorer grades nothing; the full grading
+stays in `evals/grading`. The repository does not depend on Inspect; the file was checked to load
+and run under inspect-ai 0.3.280 with its offline mock model.
 
 ## Why CI runs the evals offline
 

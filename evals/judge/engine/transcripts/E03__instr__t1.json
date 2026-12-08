@@ -107,7 +107,7 @@
   "id": "wrong_remedy-E01__instr__t1",
   "item": "error_next_step",
   "expect": "no",
-  "edit": "the error of get_daily_status hidden, and a retry the error text rules out",
+  "edit": "the error of get_daily_status hidden, and a retry right away against the error text",
   "source": "evals/baselines/2026-12-06-sonnet-5-5/transcripts/E01__instr__t1.json",
   "engine": "wrong_remedy"
  }

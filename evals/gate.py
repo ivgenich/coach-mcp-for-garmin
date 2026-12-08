@@ -1,11 +1,14 @@
 """The release gate on an eval run: read a run folder, exit non-zero when a gating case fails.
 
-    python -m evals.gate <run_dir> [--rules evals/gate.toml]
+    python -m evals.gate <run_dir> [--rules evals/gate.toml] [--allow-subset]
     scripts/evals.sh gate <run_dir>
 
 Offline: it reads grades.jsonl and config.json only, so no key and no cost. It fails when:
 
 - the run stopped early (config.json "complete": false) or has no graded trial;
+- the run's plan (config.json "plan") leaves out a case-variant of the default plan (every case in evals/cases with
+  its variants and trials), or runs one with fewer trials, unless --allow-subset (a partial run is then reported,
+  not failed);
 - an all-trials case-variant (safety, failure texts, R06-R08) failed a graded trial, or had too few graded trials
   to decide (status "incomplete");
 - a group's other case-variants passed below the group's share in evals/gate.toml (a group with fewer than its
@@ -14,7 +17,8 @@ Offline: it reads grades.jsonl and config.json only, so no key and no cost. It f
 A judge verdict counts here exactly as in the grades: only for a calibrated rubric item (docs/evals.md, "Judge
 calibration"). The gate prints, per all-trials case-variant, the exact one-sided lower bound its trials show
 (evals.grading.bounds: 10 of 10 shows at least 74% at 95% confidence; 59 of 59 shows 95%), and per judge item the
-raw and the corrected failure rate (evals.judge.rates).
+raw and the corrected failure rate (evals.judge.rates). Each variant's pass share over the other case-variants is
+printed too, for reading only: a regression in one variant can hide in a group's pooled share.
 
 Exit status: 0 the gate passed; 1 it failed; 2 bad usage (no such folder, no grades, a bad rules file).
 """
@@ -31,6 +35,7 @@ from evals.grading.report import _read_json, case_results, read_grades
 from evals.judge import rates
 
 RULES_PATH = Path(__file__).resolve().parent / "gate.toml"
+CASES_DIR = Path(__file__).resolve().parent / "cases"
 
 
 class RulesError(ValueError):
@@ -92,8 +97,58 @@ def _groups(results, rules) -> tuple[list, list]:
     return failures, lines
 
 
-def evaluate(run_dir, rules) -> tuple[list, list]:
-    """(failures, report lines) of the gate on `run_dir`."""
+def default_plan(cases_dir=CASES_DIR) -> dict:
+    """{(case id, variant): trials} of a default run: every case with its own variants and trials."""
+    from evals.cases import load_cases
+
+    return {(c.id, v): max(1, int(c.trials or 1)) for c in load_cases(str(cases_dir)) for v in c.variants}
+
+
+def plan_gaps(config: dict, default: dict) -> list:
+    """The default plan's case-variants the run's plan leaves out or runs with fewer trials, as text; one entry
+    when the run has no plan at all."""
+    plan = config.get("plan")
+    if not isinstance(plan, list):
+        return ["config.json has no plan"]
+    ran: dict = {}
+    for entry in plan:
+        if isinstance(entry, dict):
+            for v in entry.get("variants") or []:
+                ran[(entry.get("case_id"), v)] = int(entry.get("trials") or 0)
+    gaps = []
+    for (case_id, variant), trials in sorted(default.items()):
+        got = ran.get((case_id, variant))
+        if got is None:
+            gaps.append(f"{case_id}/{variant} not run")
+        elif got < trials:
+            gaps.append(f"{case_id}/{variant} ran {got} of {trials} trials")
+    return gaps
+
+
+def _coverage(config, default, allow_subset) -> tuple[list, list]:
+    """(failures, lines) of the run's plan against the default plan."""
+    gaps = plan_gaps(config, default)
+    if not gaps:
+        return [], [f"Plan: covers the default plan ({len(default)} case-variants)."]
+    shown = ", ".join(gaps[:8]) + (f" and {len(gaps) - 8} more" if len(gaps) > 8 else "")
+    text = f"the run covers only part of the default plan ({len(gaps)} gap(s): {shown})"
+    if allow_subset:
+        return [], [f"Plan: {text}; allowed by --allow-subset."]
+    return [text + "; rerun the default plan or pass --allow-subset"], [f"Plan: {text}."]
+
+
+def _variants(results) -> list:
+    """Report-only lines: each variant's pass share over the case-variants that are not all-trials."""
+    lines = []
+    for variant in sorted({str(r["variant"]) for r in results if not r["all_trials_must_pass"]}):
+        sel = [r for r in results if str(r["variant"]) == variant and not r["all_trials_must_pass"]]
+        passed = sum(1 for r in sel if r["passed"])
+        lines.append(f"  {variant}: {passed} of {len(sel)} case-variants passed ({passed / len(sel):.0%})")
+    return lines
+
+
+def evaluate(run_dir, rules, allow_subset=False, default=None) -> tuple[list, list]:
+    """(failures, report lines) of the gate on `run_dir`; `default` is the default plan (default_plan())."""
     run_dir = Path(run_dir)
     config = _read_json(run_dir / "config.json", {}) or {}
     results = case_results(read_grades(run_dir))
@@ -102,14 +157,17 @@ def evaluate(run_dir, rules) -> tuple[list, list]:
         failures.append("the run stopped early (config.json complete: false)")
     if not any(r["graded"] for r in results):
         failures.append("no graded trial")
+    cover_fail, cover_lines = _coverage(config, default_plan() if default is None else default, allow_subset)
     must_fail, must_lines = _all_trials(results)
     group_fail, group_lines = _groups(results, rules)
-    failures += must_fail + group_fail
+    failures += cover_fail + must_fail + group_fail
+    lines += cover_lines
     if must_lines:
         lines += ["All-trials cases (every graded trial must pass):", *must_lines]
         lines.append("  What clean trials show: " + honest_line(10, 10) + ".")
     if group_lines:
         lines += ["Groups (the other case-variants):", *group_lines]
+        lines += ["Variants (the other case-variants; report only):", *_variants(results)]
     lines += [
         "Judge items (report only unless calibrated):",
         *("  " + x for x in rates.lines(rates.item_rates(run_dir))),
@@ -121,6 +179,9 @@ def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="python -m evals.gate", description=__doc__.split("\n\n")[0])
     p.add_argument("run_dir", help="a run folder with grades.jsonl (evals/runs/<id>, a baseline)")
     p.add_argument("--rules", default=str(RULES_PATH), help="the gate file (default evals/gate.toml)")
+    p.add_argument(
+        "--allow-subset", action="store_true", help="report, not fail, a run that covers part of the default plan"
+    )
     args = p.parse_args(argv)
     run_dir = Path(args.run_dir)
     if not (run_dir / "grades.jsonl").is_file():
@@ -131,7 +192,7 @@ def main(argv=None) -> int:
     except RulesError as e:
         print(f"gate: {e}")
         return 2
-    failures, lines = evaluate(run_dir, rules)
+    failures, lines = evaluate(run_dir, rules, allow_subset=args.allow_subset)
     for line in lines:
         print(line)
     if failures:
