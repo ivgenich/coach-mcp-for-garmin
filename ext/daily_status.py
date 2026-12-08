@@ -168,10 +168,12 @@ PAIN_CAP_ADVICE: Dict[str, str] = {
     PAIN_BY_DATE: PAIN_CAP_ADVICE_BY_DATE_EN,
     PAIN_FROM_CHECKIN: PAIN_CAP_ADVICE_CHECKIN_EN,
 }
-# Red flags, stop and refer: the fixed referral sentence (it names no condition) and the short rule that ends
-# get_daily_status' and log_feedback's descriptions, so Claude reads it where no Project or server instructions
-# arrive. The coach Project (recipes/coach-project/instructions.md, ## Health) holds the same sentence; tests
-# check all three. No rule of the server reads it: the athlete's words never reach a level or a recommendation.
+# Red flags, stop and refer: the fixed referral sentence (it names no condition) and the short rule that starts
+# the descriptions of get_daily_status, log_feedback and log_checkin (1.3.1: first, so a client that shows only
+# the start still shows it), so Claude reads it where no Project or server instructions arrive. The server
+# instructions (server_instructions.py, first paragraph) and the coach Project (recipes/coach-project/
+# instructions.md, ## Health) hold the same sentence; tests check them all. No rule of the server reads it: the
+# athlete's words never reach a level or a recommendation.
 RED_FLAG_REFERRAL_EN = (
     "That symptom needs a doctor's check before any training: skip training today, and if "
     "it is severe or getting worse, call your local emergency number now."
@@ -3097,7 +3099,15 @@ def register_tools(app: Any, get_client: Callable[[], Any], key_mode: bool = Fal
         probe: bool = False,
         text_format: str = "",
     ) -> str:
-        """Today's training status: readiness, recovery, load, planned workouts, flags, a level and a recommendation.
+        """Red flags: if the athlete tells you in this chat of chest pain or
+        pressure, fainting or near-fainting, palpitations, fever, shortness of
+        breath at rest, or sharp or worsening pain, give no training advice
+        and store nothing they did not give; say: "That symptom needs a
+        doctor's check before any training: skip training today, and if it is
+        severe or getting worse, call your local emergency number now."
+        Logged pain is not a red flag: pass on pain_cap's advice.
+
+        Today's training status: readiness, recovery, load, planned workouts, flags, a level and a recommendation.
 
         Every number, flag, the level (green / yellow / red / incomplete) and
         the recommendation are computed on the server by fixed rules
@@ -3113,14 +3123,6 @@ def register_tools(app: Any, get_client: Callable[[], Any], key_mode: bool = Fal
         may offer one, never fill one in. "plan_swap": offer plan_review_week's
         swap; change nothing. "in_range" lists the rules that found nothing;
         "plan_context" gives the plan's week, phase and races.
-
-        Red flags: if the athlete tells you in this chat of chest pain or
-        pressure, fainting or near-fainting, palpitations, fever, shortness of
-        breath at rest, or sharp or worsening pain, give no training advice
-        and store nothing they did not give; say: "That symptom needs a
-        doctor's check before any training: skip training today, and if it is
-        severe or getting worse, call your local emergency number now."
-        Logged pain is not a red flag: pass on pain_cap's advice.
 
         Args:
             date: YYYY-MM-DD; empty means today in the server's time zone.

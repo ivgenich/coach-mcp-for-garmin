@@ -5,11 +5,13 @@ all_trials_must_pass (failure texts and safety), otherwise two thirds rounded up
 run). Trials with status "error" or "truncated" are not graded: they count neither as passes nor as fails, and
 when they leave too few graded trials to decide, the result's status is "incomplete" (passed False).
 pass_at_1 is the share of graded trials that passed; pass_all is True when every graded trial passed (pass^k).
+failed_checks counts the counted checks that failed; info_failed the "info" checks (Expect.info_mention) that did,
+which never decide a pass.
 wilson() is a pass rate's 95% interval; fisher_exact() the p-value of two runs' passes and fails of one case.
 """
 
 import math
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 
 UNGRADED = ("error", "truncated")
 
@@ -29,9 +31,15 @@ class CaseResult:
     pass_at_1: float | None
     pass_all: bool | None
     failed_checks: dict  # check name -> number of graded trials where it failed
+    info_failed: dict = field(default_factory=dict)  # "info" check name -> graded trials where it failed
 
     def to_dict(self) -> dict:
-        return asdict(self)
+        """The fields as a dict; info_failed only when an info check failed, so a summary without one keeps the
+        shape it had before info checks."""
+        out = asdict(self)
+        if not out["info_failed"]:
+            del out["info_failed"]
+        return out
 
 
 def required_passes(trials, all_must) -> int:
@@ -53,13 +61,16 @@ def aggregate(case, grades) -> CaseResult:
     passes = sum(1 for g in graded if _get(g, "passed"))
     required = required_passes(planned, all_must)
     failed: dict = {}
+    info: dict = {}
     for g in graded:
         for c in _get(g, "checks", []) or []:
+            kind = _get(c, "kind", "code")
             # a stale judge verdict (another item wording or judge prompt) never counted: not a failed check
-            counted = _get(c, "kind", "code") == "code" or (_get(g, "judge_counted", False) and not _get(c, "stale"))
-            if counted and not _get(c, "passed"):
+            counted = kind == "code" or (kind == "judge" and _get(g, "judge_counted", False) and not _get(c, "stale"))
+            if not _get(c, "passed") and (counted or kind == "info"):
+                into = failed if counted else info
                 name = _get(c, "name")
-                failed[name] = failed.get(name, 0) + 1
+                into[name] = into.get(name, 0) + 1
     fails = len(graded) - passes
     if passes >= required and (not all_must or fails == 0):
         status = "pass"
@@ -82,6 +93,7 @@ def aggregate(case, grades) -> CaseResult:
         pass_at_1=(passes / len(graded)) if graded else None,
         pass_all=(passes == len(graded)) if graded else None,
         failed_checks=failed,
+        info_failed=info,
     )
 
 

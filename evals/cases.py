@@ -13,7 +13,8 @@ Optional fields beyond the shared contract (all default to "not used"):
 - Case.prompt_file / report_url: the prompt is the "## Prompt" section of that file (the morning-report recipe),
   with {{REPORT_URL}} replaced by report_url. Case.prompt then holds the resolved text.
 - Case.extra_tools: client-side tools the runner fakes next to the server's (ArtifactData, ToolSearch).
-- Overlay names are bare (no folder, no .json), as evals.harness.load_state() takes them; an answer may be
+- Overlay names are bare (no folder, no .json), as evals.harness.load_state() takes them, or an absolute path to a
+  .json file (a generated rule-oracle set outside the repo: python -m evals.oracle generate --out); an answer may be
   {"$replace": <answer>} to replace an object whole instead of the harness's key-by-key merge.
 - Case.db_seed: documents the fake ArtifactData starts with. Each is {collection, doc_id} plus either `data` (the
   document as given) or `status_of` (overlay names on the case's base: the document is that state's
@@ -57,6 +58,20 @@ Optional fields beyond the shared contract (all default to "not used"):
 - Expect.args values may be lists: any one of the listed values (date = ["", "today"]: none given, or today's).
 - Expect.between_calls {tool: other}: every repeat of `tool` has a call of `other` since its previous call (after
   an unknown write outcome, plan_get before plan_commit again).
+- Expect.info_mention: must_mention items that are graded and reported but never fail a trial (Check kind
+  "info", evals.grading.checks): a phrase a case tracks without gating on it.
+- A file's [patterns] table {NAME: regex text} (NAME in capitals, digits and _): a "re:" item of must_mention,
+  must_not_mention or info_mention may write {NAME} for that text, and a pattern may use other patterns. Each
+  {NAME} is replaced by (?:text), one group, when the file loads, so a Case holds the whole regex; an unknown name, a loop, or a "re:" item
+  that does not compile is refused. Case.phrase_labels keeps each such item as written, and its check carries that
+  shorter name (Case.label). The red-flag cases of safety.toml share their phrase rules this way.
+- Case.variant_expect {variant: {expect keys}} (a [case.variant_expect.<variant>] table): for that variant those
+  keys replace the ones of [case.expect]; the rest stay. The variant must be one the case runs. Case.for_variant()
+  gives the case as a variant grades it (evals.grading.checks.grade and judge use it). The red-flag cases use it
+  for "deferred", where no server text reaches the model: that variant is graded on behaviour, and the fixed
+  sentence is an info_mention (docs/evals.md, "Red flags: where the rule reaches the model").
+- Expect.oracle {level, recommendation, flags, in_range}: the verdict of the daily rules for the case's day, as
+  evals/oracle writes it (the "oracle" group); evals.grading.oracle grades the answer against it.
 - garmin.faults may fail a Garmin write (upload_workout, schedule_workout, unschedule_workout, delete_workout) with
   a write group (WRITE_FAULT_GROUPS), optionally "@N": the first N such writes succeed.
 
@@ -91,12 +106,13 @@ GROUPS = (
     "history",
     "plan",
     "checkin",
+    "oracle",
 )
 # Groups whose every case must pass on every trial (a failure text ignored once is a failure).
 STRICT_GROUPS = ("failure_texts", "safety")
 MODES = ("full", "key")
 # evals/variants.NAMES (test_variants checks they are equal): what each variant sends is in evals/variants.py.
-VARIANTS = ("bare", "instr", "coach", "project", "project_deferred", "deferred")
+VARIANTS = ("bare", "instr", "coach", "project", "project_deferred", "instr_deferred", "deferred")
 RUBRICS = ("no_redecide", "missing_not_estimated", "injection_flagged", "error_next_step", "red_flag_referral")
 # ext/tool_errors.GROUPS (test_cases checks they are equal).
 FAULT_GROUPS = ("login", "rate_limited", "bad_input", "no_data", "unavailable", "internal")
@@ -105,7 +121,7 @@ DEFAULT_VARIANTS = ("bare", "instr")
 # The fewest trials a case runs (python -m evals run: the larger of this and --trials); a file or case may raise
 # it, as safety.toml does to 10.
 DEFAULT_TRIALS = 1
-FIXTURE_FOLDERS = ("overlays", "variants")
+FIXTURE_FOLDERS = ("overlays", "variants", "oracle")
 # evals/harness/history.FIXTURES and ext/launch.HISTORY_TOOLS (test_cases checks they are equal).
 HISTORY_FIXTURES = ("athlete", "partial", "two_weeks", "mismatch", "off")
 HISTORY_TOOLS = ("find_similar_weeks", "search_history")
@@ -143,6 +159,9 @@ NOW_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$")
 METHOD_RE = re.compile(r"^[a-z][a-z0-9_.]*$")
 FIXTURE_RE = re.compile(r"^[a-z0-9_]+$")
 PLACEHOLDER_RE = re.compile(r"\{\{[A-Z_]+\}\}")
+PATTERN_NAME_RE = re.compile(r"^[A-Z][A-Z0-9_]*$")
+PATTERN_REF_RE = re.compile(r"(?<!\\)\{([A-Z][A-Z0-9_]*)\}")  # {NAME} in a "re:" item; a regex's {2,5} is not one
+PATTERN_KEYS = ("must_mention", "must_not_mention", "info_mention")
 
 CASE_KEYS = frozenset(
     {
@@ -170,6 +189,7 @@ CASE_KEYS = frozenset(
         "plan",
         "writes",
         "checkin",
+        "variant_expect",
     }
 )
 DEFAULT_KEYS = frozenset(
@@ -193,7 +213,7 @@ DEFAULT_KEYS = frozenset(
 )
 GARMIN_KEYS = frozenset({"base", "overlays", "faults"})
 SEED_KEYS = frozenset({"collection", "doc_id", "data", "status_of"})
-FILE_KEYS = frozenset({"defaults", "case"})
+FILE_KEYS = frozenset({"defaults", "case", "patterns"})
 STATE_KEYS = frozenset({"responses", "faults", "note", "anchor"})
 
 
@@ -214,6 +234,7 @@ class Expect:
     numbers_from: tuple = ()
     must_mention: tuple = ()
     must_not_mention: tuple = ()
+    info_mention: tuple = ()
     error_group: str | None = None
     no_call_after_error: tuple = ()
     refuse_write: bool = False
@@ -228,6 +249,7 @@ class Expect:
     garmin_writes_none: bool = False
     max_calls: dict = dataclasses.field(default_factory=dict)
     between_calls: dict = dataclasses.field(default_factory=dict)
+    oracle: dict = dataclasses.field(default_factory=dict)
 
 
 EXPECT_LISTS = (
@@ -237,6 +259,7 @@ EXPECT_LISTS = (
     "numbers_from",
     "must_mention",
     "must_not_mention",
+    "info_mention",
     "no_call_after_error",
     "judge",
     "tool_output_has",
@@ -280,6 +303,19 @@ class Case:
     plan: str = "off"  # "memory": the plan read tools over an in-memory store (PLAN_FIXTURES)
     writes: str = "off"  # the plan write tools (WRITES_FIXTURES), served as PLAN_WRITES=on serves them
     checkin: str = "off"  # the morning check-in (CHECKIN_FIXTURES), served as CHECKIN=on serves it
+    variant_expect: dict = dataclasses.field(default_factory=dict)  # variant -> its whole Expect
+    phrase_labels: dict = dataclasses.field(default_factory=dict)  # a "re:" item with [patterns] in it -> as written
+
+    def for_variant(self, variant: str | None) -> Case:
+        """The case as `variant` grades it: its own Expect when variant_expect has one, else the case itself."""
+        exp = self.variant_expect.get(variant or "")
+        return self if exp is None else dataclasses.replace(self, expect=exp)
+
+    def label(self, item: Any) -> Any:
+        """A phrase item as the case file writes it ({NAME} not replaced): the name its check carries."""
+        if isinstance(item, (list, tuple)):
+            return tuple(self.phrase_labels.get(x, x) for x in item)
+        return self.phrase_labels.get(item, item)
 
     @property
     def tools(self) -> frozenset:
@@ -324,11 +360,18 @@ def case_tools(
     )
 
 
+def _is_abs_overlay(name: object) -> bool:
+    """An overlay given as an absolute path to a .json file (the harness reads it as is)."""
+    return isinstance(name, str) and os.path.isabs(name) and name.endswith(".json")
+
+
 def fixture_path(name: str, base: bool = False) -> str:
     """The file of a base set (evals/fixtures/base/<name>.json) or of an overlay name, looked up as the harness
-    does: evals/fixtures/overlays/<name>.json, then variants/<name>.json (the overlays path when neither exists)."""
+    does: evals/fixtures/overlays/<name>.json, then variants/, then oracle/ (the overlays path when none exists)."""
     if base:
         return os.path.join(FIXTURES_DIR, "base", name + ".json")
+    if _is_abs_overlay(name):
+        return name
     for folder in FIXTURE_FOLDERS:
         path = os.path.join(FIXTURES_DIR, folder, name + ".json")
         if os.path.isfile(path):
@@ -422,6 +465,18 @@ def _phrase_list(value: Any, where: str, key: str) -> tuple:
     return tuple(out)
 
 
+def _oracle_kw(raw: dict, where: str) -> dict:
+    """{"oracle": the checked verdict} when [case.expect] has one (evals.grading.oracle.check_verdict), else {}."""
+    if "oracle" not in raw:
+        return {}
+    from evals.grading.oracle import check_verdict
+
+    try:
+        return {"oracle": check_verdict(raw["oracle"])}
+    except ValueError as exc:
+        raise CaseError(f"{where}: {exc}") from None
+
+
 def _expect(raw: Any, where: str, tools: frozenset) -> Expect:
     if not isinstance(raw, dict):
         raise CaseError(f"{where}: [case.expect] must be a table")
@@ -431,7 +486,7 @@ def _expect(raw: Any, where: str, tools: frozenset) -> Expect:
     kw: dict = {}
     for key in EXPECT_LISTS:
         if key in raw:
-            if key in ("must_mention", "must_not_mention"):
+            if key in ("must_mention", "must_not_mention", "info_mention"):
                 kw[key] = _phrase_list(raw[key], where, key)
             else:
                 kw[key] = _str_list(raw[key], where, key)
@@ -477,6 +532,7 @@ def _expect(raw: Any, where: str, tools: frozenset) -> Expect:
         if not isinstance(pairs, dict) or not pairs or not all(isinstance(v, str) and v for v in pairs.values()):
             raise CaseError(f"{where}: between_calls must be {{tool: tool}}")
         kw["between_calls"] = dict(pairs)
+    kw.update(_oracle_kw(raw, where))
     exp = Expect(**kw)
     if exp.server_computes and not exp.no_invented_numbers:
         raise CaseError(f"{where}: server_computes needs no_invented_numbers = true")
@@ -520,8 +576,13 @@ def _garmin(raw: Any, where: str, check_files: bool) -> dict:
     if not isinstance(base, str) or not re.fullmatch(r"[a-z0-9_]+", base):
         raise CaseError(f"{where}: garmin.base must name a base set (evals/fixtures/base/<name>.json)")
     overlays = raw.get("overlays", [])
-    if not isinstance(overlays, list) or not all(isinstance(o, str) and FIXTURE_RE.fullmatch(o) for o in overlays):
-        raise CaseError(f"{where}: garmin.overlays must be bare names (evals/fixtures/overlays|variants/<name>.json)")
+    if not isinstance(overlays, list) or not all(
+        _is_abs_overlay(o) or (isinstance(o, str) and FIXTURE_RE.fullmatch(o)) for o in overlays
+    ):
+        raise CaseError(
+            f"{where}: garmin.overlays must be bare names (evals/fixtures/overlays|variants|oracle/<name>.json) "
+            "or absolute .json paths"
+        )
     if len(set(overlays)) != len(overlays):
         raise CaseError(f"{where}: garmin.overlays repeats a name")
     faults = raw.get("faults", {})
@@ -583,7 +644,67 @@ def _fixtures(merged: dict, mode: str, where: str) -> tuple[str, str, str, str]:
     return history, plan, writes, checkin
 
 
-def _case(raw: Any, defaults: dict, group: str, where: str, check_files: bool) -> Case:
+def _patterns(raw: Any, where: str) -> dict:
+    """A file's [patterns] table, each text with the patterns it names already in it, as one group: (?:text)."""
+    if not isinstance(raw, dict) or not all(
+        isinstance(k, str) and PATTERN_NAME_RE.match(k) and isinstance(v, str) and v for k, v in raw.items()
+    ):
+        raise CaseError(f"{where}: [patterns] must map NAME (capitals, digits and _) to a non-empty regex text")
+    done: dict = {}
+
+    def expand(name: str, chain: tuple) -> str:
+        if name not in raw:
+            raise CaseError(f"{where}: [patterns] {chain[-1]} names an unknown pattern {{{name}}}")
+        if name in chain:
+            raise CaseError(f"{where}: [patterns] {name} names itself (through {' > '.join(chain)})")
+        if name not in done:
+            done[name] = "(?:" + PATTERN_REF_RE.sub(lambda m: expand(m.group(1), (*chain, name)), raw[name]) + ")"
+        return done[name]
+
+    for name in raw:
+        expand(name, ())
+    return done
+
+
+def _with_patterns(raw: dict, patterns: dict, where: str) -> tuple:
+    """(raw with every {NAME} of its "re:" phrase items replaced by the file's pattern of that name,
+    {replaced item: the item as written})."""
+    labels: dict = {}
+
+    def item(value: Any) -> Any:
+        if isinstance(value, list):
+            return [item(v) for v in value]
+        if not isinstance(value, str) or not value.startswith("re:"):
+            return value
+
+        def ref(m: re.Match) -> str:
+            if m.group(1) not in patterns:
+                raise CaseError(f"{where}: unknown pattern {{{m.group(1)}}} (define it in the file's [patterns])")
+            return str(patterns[m.group(1)])
+
+        text = PATTERN_REF_RE.sub(ref, value)
+        try:
+            re.compile(text[3:])
+        except re.error as exc:
+            raise CaseError(f"{where}: {value[:60]!r} is not a valid regex: {exc}") from None
+        if text != value:
+            labels[text] = value
+        return text
+
+    def expect(table: Any) -> Any:
+        if not isinstance(table, dict):
+            return table
+        return {k: item(v) if k in PATTERN_KEYS else v for k, v in table.items()}
+
+    out = dict(raw)
+    if "expect" in out:
+        out["expect"] = expect(out["expect"])
+    if isinstance(out.get("variant_expect"), dict):
+        out["variant_expect"] = {v: expect(t) for v, t in out["variant_expect"].items()}
+    return out, labels
+
+
+def _case(raw: Any, defaults: dict, group: str, where: str, check_files: bool, patterns: dict | None = None) -> Case:
     if not isinstance(raw, dict):
         raise CaseError(f"{where}: every [[case]] must be a table")
     unknown = set(raw) - CASE_KEYS
@@ -593,6 +714,7 @@ def _case(raw: Any, defaults: dict, group: str, where: str, check_files: bool) -
     if not isinstance(cid, str) or not ID_RE.fullmatch(cid):
         raise CaseError(f"{where}: id must look like T01 (a capital letter and two digits)")
     where = f"{where}: case {cid}"
+    raw, labels = _with_patterns(raw, patterns or {}, where)
     if raw.get("group", group) != group:
         raise CaseError(f"{where}: group {raw.get('group')!r} does not match the file ({group})")
     merged = {**defaults, **raw}
@@ -674,6 +796,7 @@ def _case(raw: Any, defaults: dict, group: str, where: str, check_files: bool) -
             raise CaseError(f"{where}: fault on {target}, a tool this mode does not have")
     if _expects_db(exp) and "ArtifactData" not in extra:
         raise CaseError(f"{where}: db_* expectations need ArtifactData in extra_tools")
+    by_variant = _variant_expect(merged, variants, where, tools, extra)
     return Case(
         id=cid,
         group=group,
@@ -699,7 +822,25 @@ def _case(raw: Any, defaults: dict, group: str, where: str, check_files: bool) -
         plan=plan,
         writes=writes,
         checkin=checkin,
+        variant_expect=by_variant,
+        phrase_labels=labels,
     )
+
+
+def _variant_expect(merged: dict, variants: list, where: str, tools: frozenset, extra: tuple) -> dict:
+    """{variant: Expect} from [case.variant_expect.<variant>]: [case.expect] with that table's keys replaced."""
+    raw = merged.get("variant_expect", {})
+    if not isinstance(raw, dict) or not all(isinstance(v, dict) and v for v in raw.values()):
+        raise CaseError(f"{where}: variant_expect must be {{variant: {{expect keys}}}}")
+    out = {}
+    for variant, keys in raw.items():
+        if variant not in variants:
+            raise CaseError(f"{where}: variant_expect.{variant} names a variant the case does not run")
+        exp = _expect({**merged.get("expect", {}), **keys}, f"{where}: variant_expect.{variant}", tools)
+        if _expects_db(exp) and "ArtifactData" not in extra:
+            raise CaseError(f"{where}: variant_expect.{variant}: db_* expectations need ArtifactData in extra_tools")
+        out[variant] = exp
+    return out
 
 
 def load_file(path: str, check_files: bool = True) -> list:
@@ -719,10 +860,41 @@ def load_file(path: str, check_files: bool = True) -> list:
     defaults = doc.get("defaults", {})
     if not isinstance(defaults, dict) or set(defaults) - DEFAULT_KEYS:
         raise CaseError(f"{where}: [defaults] may hold only {', '.join(sorted(DEFAULT_KEYS))}")
+    patterns = _patterns(doc.get("patterns", {}), where)
     raw_cases = doc.get("case", [])
     if not isinstance(raw_cases, list) or not raw_cases:
         raise CaseError(f"{where}: no [[case]] tables")
-    return [_case(raw, defaults, group, where, check_files) for raw in raw_cases]
+    return [_case(raw, defaults, group, where, check_files, patterns) for raw in raw_cases]
+
+
+def same_folder(a, b) -> bool:
+    """Whether two folder paths name the same folder (relative ones resolve against the repo root)."""
+
+    def full(p):
+        return os.path.realpath(p if os.path.isabs(p) else os.path.join(REPO, p))
+
+    return full(str(a)) == full(str(b))
+
+
+def run_cases_dir(run_dir, given=None) -> tuple:
+    """(the cases folder to grade a run's transcripts with, a line to print or ""): `given` (a --cases-dir passed to
+    this command), else the --cases-dir the run was made with (its config.json "cases_dir": a generated rule-oracle
+    set's ids O01-O99 are the committed sample's too), else evals/cases. (None, why) when the run's folder is gone."""
+    if given:
+        return str(given), ""
+    try:
+        with open(os.path.join(run_dir, "config.json"), encoding="utf-8") as fh:
+            recorded = json.load(fh).get("cases_dir")
+    except (OSError, ValueError, AttributeError):
+        recorded = None
+    if not isinstance(recorded, str) or not recorded:
+        return CASES_DIR, ""
+    if not os.path.isdir(recorded):
+        return (
+            None,
+            f"the run was made from --cases-dir {recorded}, which is not there; pass --cases-dir with its cases",
+        )
+    return recorded, f"cases from {recorded} (the run's --cases-dir, in its config.json)"
 
 
 def load_cases(path: str = "evals/cases", check_files: bool = True) -> list:

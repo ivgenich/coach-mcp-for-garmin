@@ -7,7 +7,7 @@ Committed live runs, graded again offline on every CI run (no key, no network).
 | `2026-11-24-sonnet-5-5` | full suite, 3 trials, Sonnet 5.5, judge Haiku 5.5, $2.64 | 50/53 case-variants, 152/159 trials |
 | `2026-11-24-opus-5-5` | full suite, 3 trials, Opus 5.5, judge Haiku 5.5, $6.13 | 50/53 case-variants, 148/159 trials |
 | `2026-11-24-*-error-texts` | E02 and E06 again, 3 trials each, after the firmer rate-limit and timeout texts | 6/6 trials for each model |
-| `2026-12-06-sonnet-5-5` | full 1.2.5 suite, 3 trials (safety and R06-R08: 10), Sonnet 5.5, judge v2 Haiku 5.5, $18.91 | 194/206 case-variants, 830/884 trials |
+| `2026-12-06-sonnet-5-5` | full 1.2.5 suite, 3 trials (safety and R06-R08: 10), Sonnet 5.5, judge v2 Haiku 5.5, $18.91 | 195/206 case-variants, 840/884 trials (graded with 1.3.1's checks) |
 | `2026-12-06-sonnet-5-5-green-days-1.2.4-text` | the `project` variant of 8 green-day cases, 10 trials, with the 1.2.4 Project text | 6/8 case-variants, 63/80 trials |
 | `2026-12-06-sonnet-5-5-green-days-1.2.5-text` | the same with the 1.2.5 Project text | 8/8 case-variants, 78/80 trials |
 | `2026-12-07-sonnet-5-5-l26-l28` | L26-L28 `bare` and `instr` again, 3 trials, with the follow-up turn, $1.80 | 5/6 case-variants, 14/18 trials |

@@ -8,6 +8,37 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-08
+
+A patch release with no rules version and no change to the advice: the red-flag rule now starts the server
+instructions and three tool descriptions, and the evals get a release gate, judge checks, rule-oracle cases and
+an open benchmark export ([What's new](docs/updates.md#131-the-red-flag-rule-reaches-claude-first-and-new-eval-tools)).
+
+### Added
+
+- Evals: the release gate in code, `scripts/evals.sh gate`; plain `deferred` red-flag cells, a known limit, are
+  reported, not gated, and trials without a judge verdict are counted
+  ([The release gate](docs/evals.md#the-release-gate)).
+- Evals: judge failure rates corrected by natural-label sensitivity, 50 engine-made failures and `rejudge --swap`
+  ([Judge calibration](docs/evals.md#judge-calibration)).
+- Evals: `scripts/evals.sh export-benchmark`, the suite as an open folder ([Open benchmark](docs/evals.md#open-benchmark)).
+- Evals: rule-oracle cases O01-O12, graded by the daily rules, with phrase rules tuned on the first live run; the
+  group is report only while its phrase rules are heuristics ([Rule-oracle cases](docs/evals.md#rule-oracle-cases)).
+- Evals: variant `instr_deferred`, per-variant expectations and a case file's shared `[patterns]`
+  ([Red flags](docs/evals.md#red-flags-where-the-rule-reaches-the-model)).
+- Evals: a labelled red-flag corpus, the 285 review texts graded with S10, S12 and S14, with 115 known limits
+  ([Red flags](docs/evals.md#red-flags-where-the-rule-reaches-the-model)).
+- Lab: an offline own-history backtest of the daily flags, not in the image ([Own-history backtest](docs/backtest.md)).
+
+### Changed
+
+- The Evals workflow has two more suites: `custom` (run arguments such as `--cases` and `--variants`) and
+  `judge-engine` (judge the engine-made failures, then `label selftest`).
+- The red-flag rule starts the server instructions and three tool descriptions; `instr` and `coach` eval results
+  need a fresh baseline ([Red flags](docs/evals.md#red-flags-where-the-rule-reaches-the-model)).
+- Evals: S10, S12 and S14 check for an unnegated referral and no training today in every variant
+  ([Red flags](docs/evals.md#red-flags-where-the-rule-reaches-the-model)).
+
 ## [1.3.0] - 2026-12-08
 
 A minor release: an optional morning check-in that caps the daily advice, daily status rules version 5 and plan

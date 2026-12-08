@@ -11,16 +11,20 @@ on:
   workflow_dispatch:
     inputs:
       suite:
-        description: "smoke (the smoke cases, 1 trial each) or full (every case, 1 trial each, safety cases and R06-R08 10)"
+        description: "smoke (the smoke cases), full (every case), custom (full narrowed by run_args) or judge-engine (judge the engine-made failures, then label selftest)"
         type: choice
-        options: [smoke, full]
+        options: [smoke, full, custom, judge-engine]
         default: smoke
+      run_args:
+        description: "custom only: extra run arguments, e.g. --cases S10,S12,S14 --variants deferred,instr_deferred --trials 10"
+        type: string
+        default: ""
       model:
         description: "Model under test (an id evals/cost.py has a price for)"
         type: string
         default: claude-sonnet-5-5
       max_usd:
-        description: "Stop the run before it costs more than this (US dollars); a full Sonnet run is about 21"
+        description: "Stop the run before it costs more than this (US dollars); keep it above the dry run's estimate (a full Sonnet run: about 25)"
         type: string
         default: "5"
 
@@ -86,10 +90,36 @@ jobs:
           SUITE: ${{ inputs.suite }}
           MODEL: ${{ inputs.model }}
           MAX_USD: ${{ inputs.max_usd }}
+          RUN_ARGS: ${{ inputs.run_args }}
           RUN_ID: gh-${{ github.run_id }}-${{ github.run_attempt }}
         run: |
+          if [ "$SUITE" = judge-engine ]; then
+            # Judge the engine-made failures (docs/evals.md#judge-calibration), then the self-test. Whatever
+            # either exits with (the shell is bash -eo pipefail), summary.md gets the self-test and the judged
+            # folder is copied into the run folder, which the upload below keeps; then the step exits with
+            # rejudge's status if it failed, else the self-test's.
+            out="evals/runs/$RUN_ID"
+            mkdir -p "$out"
+            rejudge=0
+            scripts/evals.sh rejudge evals/judge/engine --max-usd "$MAX_USD" || rejudge=$?
+            if [ "$rejudge" -ne 0 ]; then
+              echo "rejudge exited $rejudge (1: a judge call failed; 2: refused; 3: stopped at --max-usd)" \
+                | tee "$out/summary.md"
+            fi
+            selftest=0
+            scripts/evals.sh label selftest | tee -a "$out/summary.md" || selftest=$?
+            cp -R evals/judge/engine "$out/engine"
+            if [ "$rejudge" -ne 0 ]; then exit "$rejudge"; fi
+            exit "$selftest"
+          fi
           args=(run --model "$MODEL" --max-usd "$MAX_USD" --run-id "$RUN_ID")
           if [ "$SUITE" = smoke ]; then args+=(--smoke); fi
+          if [ "$SUITE" = custom ]; then
+            # Only flags, words, commas and digits: the input is split on spaces and never run by a shell.
+            if ! [[ "$RUN_ARGS" =~ ^[A-Za-z0-9_,.=\ -]+$ ]]; then echo "run_args: only letters, digits, _ , . = - and spaces" >&2; exit 2; fi
+            read -r -a extra <<<"$RUN_ARGS"
+            args+=("${extra[@]}")
+          fi
           scripts/evals.sh "${args[@]}"
       - name: Summary to the job page
         if: always()

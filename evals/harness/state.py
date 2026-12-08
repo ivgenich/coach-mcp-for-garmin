@@ -29,8 +29,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 EVALS = os.path.dirname(HERE)
 FIXTURES = os.path.join(EVALS, "fixtures")
 BASE_DIR = os.path.join(FIXTURES, "base")
-# Where a bare overlay name is looked up, in this order.
-OVERLAY_DIRS = (os.path.join(FIXTURES, "overlays"), os.path.join(FIXTURES, "variants"))
+# Where a bare overlay name is looked up, in this order (oracle/: the generated days of evals/oracle).
+OVERLAY_DIRS = (
+    os.path.join(FIXTURES, "overlays"),
+    os.path.join(FIXTURES, "variants"),
+    os.path.join(FIXTURES, "oracle"),
+)
 
 FAULT_GROUPS = ("login", "rate_limited", "no_data", "unavailable", "internal", "bad_input")
 # Faults on a Garmin write: 429, a 5xx that did not land, a connect timeout (never sent), a read timeout after
@@ -166,7 +170,7 @@ def merge_states(states):
 
 def load_state(base, overlays=(), faults=None):
     """The merged state of base file `base` (evals/fixtures/base/<base>.json), the overlays in order (a bare
-    name is looked up in evals/fixtures/overlays/ then evals/fixtures/variants/; a name ending .json is a path
+    name is looked up in evals/fixtures/overlays/, variants/, then oracle/; a name ending .json is a path
     relative to evals/fixtures/) and then `faults` ({method or tool name: group}).
 
     Returns {"responses", "faults", "notes", "files"}; raises StateError on a missing file, an unknown method,

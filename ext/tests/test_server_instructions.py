@@ -17,6 +17,7 @@ import unittest
 EXT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # ext/: the modules under test
 sys.path.insert(0, EXT)
 
+import daily_status
 import server_instructions
 import tool_errors
 from test_launch_support import enabled_tools  # config/enabled-tools.txt as the server reads it
@@ -59,6 +60,20 @@ KEY_OUR_TOOLS = ("get_daily_status", "get_weekly_status", "compare_periods")
 COMPUTE_SENTENCE = "Sums, averages and changes: call compare_periods, never compute them."
 # LIVE's canary: the live checks look for this sentence, word for word, in the served instructions of both modes.
 CANARY = '"Garmin rate limit" means stop calling Garmin tools for at least 15 minutes.'
+# 1.3.1: the red-flag rule starts every text and ends inside its first RED_FLAG_WITHIN characters, so it is there
+# when the model has loaded no tool yet (tools on demand, a symptom chat) and survives a client that keeps only
+# the start. It quotes the fixed referral sentence word for word.
+RED_FLAG_WITHIN = 512
+RED_FLAG_START = "Red flags from the user (chest pain or pressure, fainting, palpitations, fever, breathless at rest"
+# The next step of each error group, in every text with and without the check-in sentence (1.3.1).
+ERROR_REMEDIES = (
+    "retrying will not help.",
+    CANARY,
+    '"Invalid input" names the argument to fix.',
+    '"Garmin Connect did not answer": try again in a few minutes.',
+    '"Internal server error" has a ref for the server owner.',
+    '"No data:" is not an error',
+)
 # GARMIN_ENABLED_TOOLS can narrow the tool list below the tools the routing paragraph names.
 TURNED_OFF = "If a tool named here is not in your tool list, it is turned off on this server."
 READ_ONLY_SENTENCE = "No tool changes any data."
@@ -90,6 +105,25 @@ class Instructions(unittest.TestCase):
                 self.assertEqual(paragraph, paragraph.strip())
                 self.assertNotIn("  ", paragraph)
 
+    def test_starts_with_the_red_flag_rule(self):
+        sentence = '"' + daily_status.RED_FLAG_REFERRAL_EN + '"'
+        self.assertTrue(self.text.startswith(RED_FLAG_START), self.text[:80])
+        end = self.text.find(sentence) + len(sentence)
+        self.assertGreater(end, len(sentence))
+        self.assertLessEqual(end, RED_FLAG_WITHIN)
+        self.assertIn("no training advice", self.text[:end])
+        rule = self.text[:end]
+        self.assertEqual(rule, server_instructions.INSTRUCTIONS[:end], "the same rule in every text")
+        # The full rule, with the same symptoms, starts the tool descriptions (daily_status.RED_FLAG_NOTE).
+        for symptom in ("chest pain or pressure", "fainting", "palpitations", "fever", "sharp or worsening pain"):
+            with self.subTest(symptom=symptom):
+                self.assertIn(symptom, rule)
+                self.assertIn(symptom, daily_status.RED_FLAG_NOTE)
+
+    def test_the_checkin_text_keeps_the_red_flag_rule(self):
+        rule = self.text[: self.text.find(daily_status.RED_FLAG_REFERRAL_EN) + len(daily_status.RED_FLAG_REFERRAL_EN)]
+        self.assertTrue(server_instructions.with_checkin(self.text).startswith(rule))
+
     def test_phrases_the_protocol_check_looks_for(self):
         for phrase in INSTRUCTION_PHRASES:
             with self.subTest(phrase=phrase):
@@ -114,6 +148,15 @@ class Instructions(unittest.TestCase):
         for group, phrase in tool_errors.GROUP_PHRASE.items():
             with self.subTest(group=group):
                 self.assertIn(phrase, self.text)
+
+    def test_each_error_group_says_what_to_do_with_checkin_too(self):
+        # 1.3.1: each group keeps its own next step in every text, and with_checkin() drops none of them.
+        for text in (self.text, server_instructions.with_checkin(self.text)):
+            errors = next(p for p in text.split("\n\n") if p.startswith("Errors:"))
+            with self.subTest(checkin=text is not self.text):
+                self.assertLessEqual(len(text), INSTRUCTIONS_MAX)
+                for remedy in ERROR_REMEDIES:
+                    self.assertIn(remedy, errors)
 
     def test_routes_to_our_tools(self):
         for name in self.our_tools:
@@ -181,7 +224,7 @@ class KeyModeInstructions(Instructions):
         full = [p.split(" ", 1)[0] for p in server_instructions.INSTRUCTIONS.split("\n\n")]
         key = [p.split(" ", 1)[0] for p in self.text.split("\n\n")]
         self.assertEqual(key, full)
-        self.assertEqual(len(self.text), 2042)
+        self.assertEqual(len(self.text), 1949)
 
     def test_key_mode_list_matches_the_config_file(self):
         path = os.path.join(ROOT, "config", "enabled-tools-key.txt")
@@ -302,6 +345,81 @@ class DescriptionNote(unittest.TestCase):
         # compare_periods answers numbers, Garmin's type keys and dates only: no name or note, so no note.
         self.assertLessEqual(set(OUR_TOOLS) - {"compare_periods"}, tools)
         self.assertNotIn("compare_periods", tools)
+
+
+class SurfaceCheckDoc(unittest.TestCase):
+    """docs/claude-surface-check.md, check (a): the owner asks the model to quote the sentence after the red-flag
+    rule and the last sentence, so the page must give the sentence each setting really sends (1.3.1 review)."""
+
+    PAGE = os.path.join(ROOT, "docs", "claude-surface-check.md")
+    PROJECT = os.path.join(ROOT, "recipes", "coach-project", "instructions.md")
+    LAST = "Training data only, not medical advice."
+    # The page's table row (its first cell) -> the texts launch.main() sends with those settings.
+    ROWS = {
+        "The default, or `PLAN_TRACKING=on`": ("INSTRUCTIONS", "INSTRUCTIONS_TRACKING"),
+        "Key mode (`GARMIN_AUTH=key`)": ("INSTRUCTIONS_KEY",),
+        "`PLAN_WRITES=on`": ("INSTRUCTIONS_PLAN",),
+        "`PLAN_WRITES=on` and `PLAN_TRACKING=on`": ("INSTRUCTIONS_PLAN_TRACKING",),
+    }
+
+    @staticmethod
+    def after_rule(text):
+        """The sentence right after the quoted referral sentence that ends the red-flag rule."""
+        quoted = '"' + daily_status.RED_FLAG_REFERRAL_EN + '"'
+        rest = text[text.index(quoted) + len(quoted) :].split("\n\n", 1)[0].strip()
+        return re.match(r".*?\.(?= |$)", rest).group()
+
+    def table(self):
+        with open(self.PAGE, encoding="utf-8") as f:
+            section = f.read().split("## (a) ", 1)[1].split("\n## ", 1)[0]
+        rows = {}
+        for line in section.splitlines():
+            cells = line.strip().strip("|").split(" | ")
+            if line.startswith("| ") and len(cells) == 2 and cells[1].strip().startswith('"'):
+                rows[cells[0].strip()] = cells[1].strip()[1:-1]
+        return section, rows
+
+    def test_the_table_gives_the_sentence_each_setting_sends(self):
+        section, rows = self.table()
+        self.assertEqual(set(rows), set(self.ROWS))
+        for label, names in self.ROWS.items():
+            for name in names:
+                for checkin in (False, True):
+                    text = getattr(server_instructions, name)
+                    text = server_instructions.with_checkin(text) if checkin else text
+                    with self.subTest(name=name, checkin=checkin):
+                        self.assertEqual(self.after_rule(text), rows[label])
+                        self.assertTrue(text.endswith(self.LAST))
+        self.assertIn(f'"{self.LAST}"', section)
+
+    def test_the_project_text_holds_none_of_them(self):
+        with open(self.PROJECT, encoding="utf-8") as f:
+            project = f.read()
+        self.assertIn(daily_status.RED_FLAG_REFERRAL_EN, project)
+        for sentence in (*self.table()[1].values(), self.LAST):
+            with self.subTest(sentence=sentence[:40]):
+                self.assertNotIn(sentence, project)
+
+
+class CheckinReadme(unittest.TestCase):
+    """ext/README.md says where with_checkin() puts the check-in sentence in each text (1.3.1 review)."""
+
+    def test_the_readme_names_the_texts_whose_first_paragraph_gets_the_sentence(self):
+        names = ("INSTRUCTIONS", "INSTRUCTIONS_KEY", "INSTRUCTIONS_PLAN", "INSTRUCTIONS_TRACKING")
+        names += ("INSTRUCTIONS_PLAN_TRACKING",)
+        ends, room = [], []
+        for name in names:
+            head = getattr(server_instructions, name).split("\n\n", 1)[0]
+            new = server_instructions.with_checkin(head)
+            if new == head + " " + server_instructions.CHECKIN_SENTENCE:
+                ends.append(name)
+            elif new == head.replace(*server_instructions.CHECKIN_ROOM):
+                room.append(name)
+        self.assertEqual((ends, room), (["INSTRUCTIONS_PLAN", "INSTRUCTIONS_TRACKING"], ["INSTRUCTIONS_PLAN_TRACKING"]))
+        with open(os.path.join(EXT, "README.md"), encoding="utf-8") as f:
+            readme = " ".join(f.read().split())
+        self.assertIn(f"in `{room[0]}` `log_checkin` joins the sentence on what writes the app's database", readme)
+        self.assertIn(f"in `{ends[0]}` and `{ends[1]}` the sentence ends the first paragraph", readme)
 
 
 class ModuleSource(unittest.TestCase):

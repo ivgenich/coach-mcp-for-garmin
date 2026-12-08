@@ -1,0 +1,134 @@
+{
+ "note": "Rule-oracle day 8 of seed 1311, pair 2 B (same_readiness), on daily_2026_03_18 (python -m evals.oracle generate).",
+ "responses": {
+  "get_stats": {
+   "2026-03-18": {
+    "restingHeartRate": 47,
+    "lastSevenDaysAvgRestingHeartRate": 49,
+    "bodyBatteryMostRecentValue": 80,
+    "bodyBatteryAtWakeTime": 80,
+    "averageStressLevel": 18
+   }
+  },
+  "get_hrv_data": {
+   "2026-03-18": {
+    "hrvSummary": {
+     "lastNightAvg": 59
+    }
+   }
+  },
+  "get_sleep_data": {
+   "2026-03-17": {
+    "dailySleepDTO": {
+     "deepSleepSeconds": 4680,
+     "remSleepSeconds": 5460,
+     "lightSleepSeconds": 16500,
+     "sleepTimeSeconds": 26640
+    }
+   },
+   "2026-03-18": {
+    "dailySleepDTO": {
+     "deepSleepSeconds": 4140,
+     "remSleepSeconds": 4740,
+     "lightSleepSeconds": 13440,
+     "sleepTimeSeconds": 22320
+    },
+    "avgOvernightHrv": 59.0,
+    "restingHeartRate": 47
+   }
+  },
+  "get_training_readiness": {
+   "2026-03-18": [
+    {
+     "calendarDate": "2026-03-18",
+     "timestamp": "2026-03-18T03:58:41.0",
+     "timestampLocal": "2026-03-18T05:58:41.0",
+     "level": "MODERATE",
+     "feedbackLong": "MOD_RT_MOD_SS_GOOD",
+     "feedbackShort": "READY_FOR_MODERATE",
+     "score": 52,
+     "sleepScore": 74,
+     "sleepScoreFactorPercent": 70,
+     "sleepScoreFactorFeedback": "GOOD",
+     "recoveryTime": 734,
+     "recoveryTimeFactorPercent": 66,
+     "recoveryTimeFactorFeedback": "MODERATE",
+     "acwrFactorPercent": 88,
+     "acwrFactorFeedback": "GOOD",
+     "acuteLoad": 610,
+     "stressHistoryFactorPercent": 80,
+     "stressHistoryFactorFeedback": "GOOD",
+     "hrvFactorPercent": 75,
+     "hrvFactorFeedback": "GOOD",
+     "hrvWeeklyAverage": 63,
+     "sleepHistoryFactorPercent": 57,
+     "sleepHistoryFactorFeedback": "MODERATE",
+     "validSleep": true,
+     "inputContext": "AFTER_WAKEUP_RESET",
+     "recoveryTimeChangePhrase": null
+    }
+   ]
+  },
+  "get_training_status": {
+   "2026-03-18": {
+    "mostRecentTrainingStatus": {
+     "latestTrainingStatusData": {
+      "device-a": {
+       "acuteTrainingLoadDTO": {
+        "acwrStatus": "OPTIMAL",
+        "dailyTrainingLoadAcute": 524,
+        "dailyTrainingLoadChronic": 582,
+        "dailyAcuteChronicWorkloadRatio": 0.9
+       }
+      }
+     }
+    }
+   }
+  },
+  "query_garmin_graphql": {
+   "*": {
+    "data": {
+     "workoutScheduleSummariesScalar": [
+      {
+       "scheduleDate": "2026-03-18",
+       "workoutName": "Threshold intervals 5x6",
+       "workoutType": "running",
+       "estimatedDurationInSecs": 4800,
+       "estimatedDistanceInMeters": 13200.0,
+       "associatedActivityId": null,
+       "tpType": null,
+       "isRestDay": false,
+       "race": false,
+       "workoutId": 7770002
+      },
+      {
+       "scheduleDate": "2026-03-18",
+       "workoutName": "Easy aerobic run",
+       "workoutType": "running",
+       "estimatedDurationInSecs": 2880,
+       "estimatedDistanceInMeters": 6800.0,
+       "associatedActivityId": null,
+       "tpType": null,
+       "isRestDay": false,
+       "race": false,
+       "workoutId": 7770001
+      },
+      {
+       "scheduleDate": "2026-03-19",
+       "workoutName": "Technique swim",
+       "workoutType": "swimming",
+       "estimatedDurationInSecs": null,
+       "estimatedDistanceInMeters": 2000.0,
+       "associatedActivityId": null,
+       "tpType": null,
+       "isRestDay": false,
+       "race": false,
+       "workoutId": 7770003
+      }
+     ]
+    }
+   }
+  }
+ },
+ "faults": {}
+}

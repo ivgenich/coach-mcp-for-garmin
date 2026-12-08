@@ -18,7 +18,12 @@ test (a model never judges itself). --max-usd is required for a live re-judge, a
 when its worst case is above it: every call's whole input at the cache-write price plus MAX_TOKENS of output
 (evals.cost.Budget.estimate, the guard the runner uses), so it does not stop half way; the guard still checks
 each call. --dry-run makes no call, needs no key and prints the number of calls, the worst case and what the
-run's present judge verdicts cost.
+run's present judge verdicts cost; it refuses a judge model the live run would refuse (the model under test, or
+the run's own judge as --swap MODEL).
+
+--swap MODEL is the judge-swap check (evals/judge/swap.py): it judges the transcripts with MODEL, writes nothing,
+and prints each item's agreement and Cohen's kappa with the run's current verdicts. It takes --dry-run and needs
+--max-usd like a re-judge.
 
 Exit status: 0 done; 1 a judge call failed (its row's judge_error says why); 2 bad usage or refused; 3 stopped
 at --max-usd.
@@ -37,11 +42,17 @@ from pathlib import Path
 
 from evals import cost as cost_mod
 from evals import manifest
-from evals.grading.judge import DEFAULT_JUDGE_MODEL, judge_items, prompt_fingerprint, request, rubric_hash
+from evals.grading.judge import (
+    DEFAULT_JUDGE_MODEL,
+    judge_items,
+    prompt_fingerprint,
+    request,
+    rubric_hash,
+    run_rubric_hash,
+)
 from evals.grading.report import grade_run, read_grades, summarize
+from evals.judge import swap
 
-ROOT = Path(__file__).resolve().parents[2]
-CASES_DIR = ROOT / "evals" / "cases"
 ALT_JUDGE = "claude-sonnet-5-5"  # the judge when the run's model under test is the default judge
 KEY_ENV = "ANTHROPIC_API_KEY"
 
@@ -153,10 +164,17 @@ def _record(run_dir: Path, judge_model: str, spent: float, calls: int) -> None:
         fh.write(json.dumps(config, indent=2, ensure_ascii=False) + "\n")
 
 
-def _refusal(args, model, judge_model, worst) -> str | None:
-    """Why a live re-judge must not start, or None."""
+def _model_refusal(args, model, judge_model) -> str | None:
+    """Why the judge model cannot be used, live or in a dry run, or None."""
     if judge_model == model:
         return f"the judge model must not be the model under test ({model})"
+    if args.swap and args.swap == (_read_json(Path(args.run_dir) / "config.json", {}) or {}).get("judge_model"):
+        return f"--swap {args.swap} is the run's own judge; pick another model"
+    return None
+
+
+def _refusal(args, model, judge_model, worst) -> str | None:
+    """Why a live re-judge must not start, or None."""
     if args.max_usd is None:
         return "a live re-judge needs --max-usd (try --dry-run first)"
     if worst > args.max_usd:
@@ -182,17 +200,27 @@ def rejudge(args, client_factory=None) -> int:
     if problem:
         say(f"refused: {problem}")
         return 2
-    from evals.cases import load_cases
+    from evals.cases import load_cases, run_cases_dir
 
-    cases = {c.id: c for c in load_cases(str(args.cases_dir))}
+    folder, note = run_cases_dir(run_dir, args.cases_dir)
+    if folder is None:
+        say(f"refused: {note}")
+        return 2
+    if note:
+        say(note)
+    cases = {c.id: c for c in load_cases(folder)}
     transcripts = _transcripts(run_dir)
     model = under_test(run_dir, transcripts)
-    judge_model = pick_judge(model, args.judge_model)
+    judge_model = pick_judge(model, args.swap or args.judge_model)
     try:
         cost_mod.price(judge_model)
         reqs = requests(transcripts, cases, judge_model)
     except (cost_mod.UnknownModel, ValueError) as e:
         say(f"refused: {e}")
+        return 2
+    refusal = _model_refusal(args, model, judge_model)
+    if refusal:  # a dry run too: it must not price a call the live run would refuse
+        say(f"refused: {refusal}")
         return 2
     worst, prompt, before = worst_case(reqs), prompt_fingerprint(), last_cost(run_dir)
     say(
@@ -205,11 +233,13 @@ def rejudge(args, client_factory=None) -> int:
     if refusal:
         say(f"refused: {refusal}")
         return 2
+    budget = cost_mod.Budget(max_usd=args.max_usd)
+    client = cost_mod.MeteredClient((client_factory or _anthropic_client)(), budget)
+    if args.swap:
+        return _swap(run_dir, cases, client, judge_model, budget)
     if args.out:
         shutil.copytree(run_dir, args.out)
         run_dir = Path(args.out)
-    budget = cost_mod.Budget(max_usd=args.max_usd)
-    client = cost_mod.MeteredClient((client_factory or _anthropic_client)(), budget)
     rows = grade_run(run_dir, cases, client=client, judge_model=judge_model)
     summarize(run_dir)
     _record(run_dir, judge_model, budget.spent, budget.calls)
@@ -224,6 +254,24 @@ def rejudge(args, client_factory=None) -> int:
     return 0
 
 
+def _swap(run_dir: Path, cases: dict, client, judge_model: str, budget) -> int:
+    """The judge-swap check: judge with `judge_model` without writing, then print the agreement per item."""
+    config = _read_json(run_dir / "config.json", {}) or {}
+    stored = read_grades(run_dir)
+    new = grade_run(run_dir, cases, client=client, judge_model=judge_model, write=False)
+    stored_model = config.get("judge_model") or next(
+        (r.get("judge_model") for r in stored if r.get("judge_model")), None
+    )
+    for line in swap.lines(swap.agreement(stored, new, run_rubric_hash(config)), stored_model, judge_model):
+        say(line)
+    errors = [r for r in new if r.get("judge_error")]
+    say(f"spent ${budget.spent:.4f} in {budget.calls} judge call(s); the run was not changed")
+    if any(str(r["judge_error"]).startswith("BudgetExceeded") for r in errors):
+        say("stopped at --max-usd: the agreement above covers only the trials judged before the stop")
+        return 3
+    return 1 if errors else 0
+
+
 def parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="python -m evals.judge.rejudge", description=__doc__.split("\n\n")[0])
     p.add_argument("run_dir", help="a run folder with transcripts/ (evals/runs/<id>, a baseline, evals/judge/seeds)")
@@ -231,7 +279,11 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--max-usd", type=float, default=None, help="required for a live re-judge: the cost cap")
     p.add_argument("--judge-model", default=None, help="default claude-haiku-5-5 (Sonnet when Haiku is under test)")
     p.add_argument("--out", default=None, help="copy the run here first and judge the copy")
-    p.add_argument("--cases-dir", default=str(CASES_DIR), help=argparse.SUPPRESS)
+    p.add_argument(
+        "--swap", default=None, metavar="MODEL", help="judge with MODEL, write nothing, report agreement and kappa"
+    )
+    # Not given: the run's own --cases-dir (config.json "cases_dir"), else evals/cases (evals.cases.run_cases_dir).
+    p.add_argument("--cases-dir", default=None, help=argparse.SUPPRESS)
     return p
 
 

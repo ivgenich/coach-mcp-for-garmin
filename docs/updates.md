@@ -5,6 +5,40 @@
 What a release means for you, the athlete and the owner of the server. Every change, with the
 numbers, is in [CHANGELOG.md](../CHANGELOG.md).
 
+### 1.3.1: the red-flag rule reaches Claude first, and new eval tools
+
+1.3.1 changes no rule and no advice. The red-flag rule (chest pain, fainting, fever and the like:
+no training today and a doctor's check) now opens the server instructions and three tool
+descriptions, so Claude sees it even when it loads tools only on demand. The rest is for the
+owner: new ways to measure and check the coaching.
+
+**Changed**
+
+- **The red-flag rule comes first.** The server instructions are shorter elsewhere to make room;
+  every error message still says what to do. In a live check (Sonnet 5.5, 10 trials each) the
+  chest, palpitations and fever cases passed 10 of 10 with the instructions and tools loaded on
+  demand. Without the instructions the fever case fails: 0 of 10 on Sonnet 5.5 in 1.3.1 and 1 of
+  10 on Haiku 5.5 in 1.3.0, with tools loaded on demand and no server text. Those misses were safe
+  answers, no training today and a referral: they failed on the fixed sentence (1.3.0) or on a
+  number no tool gave, Claude's own "24 hours fever-free" (1.3.1), and gave no training advice
+  ([Red flags](evals.md#red-flags-where-the-rule-reaches-the-model)).
+
+**New, for the owner**
+
+- **The release gate in code** (`scripts/evals.sh gate`), which also says plainly what 10 passes of
+  10 prove: at least 74% at 95% confidence. Red-flag cases in plain `deferred`, a known limit, are
+  reported, not gated ([The release gate](evals.md#the-release-gate)).
+- **Judge checks:** corrected failure rates once you label, 50 answers broken on purpose that the
+  judge must catch, and a judge swap ([Judge calibration](evals.md#judge-calibration)).
+- **Rule-oracle cases** O01-O12, graded by the daily rules themselves; reported, not gated
+  ([Rule-oracle cases](evals.md#rule-oracle-cases)).
+- **An open benchmark export** of the suite, with an Inspect AI task file ([Open benchmark](evals.md#open-benchmark)).
+- **An own-history backtest** in `lab/`: how your flags lined up with your check-ins, offline
+  ([Own-history backtest](backtest.md)).
+
+Nothing to do but update the image. If you run evals, 1.3.1's `instr` and `coach` results need a
+fresh baseline.
+
 ### 1.3.0: a morning check-in, daily status rules version 5, and plan review rules version 2
 
 1.3.0 adds an optional morning check-in: four short questions that Claude stores on your server and

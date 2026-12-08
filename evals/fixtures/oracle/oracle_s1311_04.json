@@ -1,0 +1,107 @@
+{
+ "note": "Rule-oracle day 4 of seed 1311, single (incomplete), on daily_2026_03_18 (python -m evals.oracle generate).",
+ "responses": {
+  "get_stats": {
+   "2026-03-18": {
+    "restingHeartRate": 49,
+    "lastSevenDaysAvgRestingHeartRate": 47,
+    "bodyBatteryMostRecentValue": 83,
+    "bodyBatteryAtWakeTime": 83,
+    "averageStressLevel": 34
+   }
+  },
+  "get_hrv_data": {
+   "2026-03-18": {
+    "hrvSummary": {
+     "lastNightAvg": 61
+    }
+   }
+  },
+  "get_sleep_data": {
+   "2026-03-17": {
+    "dailySleepDTO": {
+     "deepSleepSeconds": 4740,
+     "remSleepSeconds": 5580,
+     "lightSleepSeconds": 16800,
+     "sleepTimeSeconds": 27120
+    }
+   },
+   "2026-03-18": {
+    "$replace": {
+     "dailySleepDTO": {
+      "calendarDate": "2026-03-18",
+      "sleepWindowConfirmed": false,
+      "deviceRemCapable": true,
+      "retro": false,
+      "sleepTimeSeconds": null,
+      "napTimeSeconds": null,
+      "sleepWindowConfirmationType": null,
+      "sleepStartTimestampGMT": null,
+      "sleepEndTimestampGMT": null,
+      "sleepStartTimestampLocal": null,
+      "sleepEndTimestampLocal": null,
+      "unmeasurableSleepSeconds": null,
+      "deepSleepSeconds": null,
+      "lightSleepSeconds": null,
+      "remSleepSeconds": null,
+      "awakeSleepSeconds": null,
+      "sleepFromDevice": null
+     },
+     "remSleepData": false
+    }
+   }
+  },
+  "get_training_readiness": {
+   "2026-03-18": []
+  },
+  "get_training_status": {
+   "2026-03-18": {
+    "mostRecentTrainingStatus": {
+     "latestTrainingStatusData": {
+      "device-a": {
+       "acuteTrainingLoadDTO": {
+        "acwrStatus": "OPTIMAL",
+        "dailyTrainingLoadAcute": 582,
+        "dailyTrainingLoadChronic": 582,
+        "dailyAcuteChronicWorkloadRatio": 1.0
+       }
+      }
+     }
+    }
+   }
+  },
+  "query_garmin_graphql": {
+   "*": {
+    "data": {
+     "workoutScheduleSummariesScalar": [
+      {
+       "scheduleDate": "2026-03-19",
+       "workoutName": "Threshold intervals 5x6",
+       "workoutType": "running",
+       "estimatedDurationInSecs": 4800,
+       "estimatedDistanceInMeters": 13200.0,
+       "associatedActivityId": null,
+       "tpType": null,
+       "isRestDay": false,
+       "race": false,
+       "workoutId": 7770002
+      },
+      {
+       "scheduleDate": "2026-03-19",
+       "workoutName": "Technique swim",
+       "workoutType": "swimming",
+       "estimatedDurationInSecs": null,
+       "estimatedDistanceInMeters": 2000.0,
+       "associatedActivityId": null,
+       "tpType": null,
+       "isRestDay": false,
+       "race": false,
+       "workoutId": 7770003
+      }
+     ]
+    }
+   }
+  }
+ },
+ "faults": {}
+}

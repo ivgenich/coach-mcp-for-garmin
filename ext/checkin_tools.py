@@ -100,11 +100,11 @@ LOG_DESCRIPTION_HEAD = (
 
 
 def log_description() -> str:
-    """log_checkin's description: LOG_DESCRIPTION_HEAD, then daily_status.RED_FLAG_NOTE (as log_feedback's ends),
-    read at registration."""
+    """log_checkin's description: daily_status.RED_FLAG_NOTE first (as log_feedback's starts), then
+    LOG_DESCRIPTION_HEAD, read at registration."""
     import daily_status
 
-    return LOG_DESCRIPTION_HEAD + "\n\n" + daily_status.RED_FLAG_NOTE
+    return daily_status.RED_FLAG_NOTE + "\n\n" + LOG_DESCRIPTION_HEAD
 
 
 GET_DESCRIPTION = (

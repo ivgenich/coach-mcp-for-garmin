@@ -41,7 +41,7 @@ import json
 import tomllib
 from pathlib import Path
 
-from evals.grading.checks import Check, answer_text, expect_get, tool_calls, user_prompts
+from evals.grading.checks import Check, answer_text, expect_get, for_variant, tool_calls, user_prompts
 
 DEFAULT_JUDGE_MODEL = "claude-haiku-5-5"
 JUDGE_DIR = Path(__file__).resolve().parents[1] / "judge"
@@ -468,7 +468,9 @@ def judge(
     """Judge the rubric items of `case` for one trial; returns one Check per item (kind "judge", name
     "judge:<id>", passed on "yes"). No items -> [] and no request. `usage_out`, a dict, receives the judge's
     model, token usage, judge prompt fingerprint and the hash of each item it asked ("items"). Raises ValueError when the judge model is the model under
-    test or an item id is not in the rubric file."""
+    test or an item id is not in the rubric file. A case with variant_expect is judged as the trial's variant grades
+    it (for_variant)."""
+    case = for_variant(case, transcript.get("variant"))
     if not list(expect_get(case, "judge", []) or []):
         return []
     tested = under_test or transcript.get("model")

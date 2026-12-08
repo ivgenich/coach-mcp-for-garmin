@@ -15,10 +15,10 @@ explicitly because its default differs between models. Full assistant content,
 thinking blocks included, goes back unchanged every turn.
 
 Variants (evals/variants.py): the system prompt is the clock line plus the server's instructions and the coach
-Project text as the variant says (build_system). A deferred variant (project_deferred, deferred) offers no server
-tool up front: the system prompt ends with their names, and ToolSearch loads a tool's definition into the next
-requests' tool list (ClientTools.defer). A call to a tool that is not loaded yet runs nothing: it answers an
-error and is recorded with "not_loaded": true.
+Project text as the variant says (build_system). A deferred variant (project_deferred, instr_deferred, deferred)
+offers no server tool up front: the system prompt ends with their names, and ToolSearch loads a tool's definition
+into the next requests' tool list (ClientTools.defer). A call to a tool that is not loaded yet runs nothing: it
+answers an error and is recorded with "not_loaded": true.
 
 Client-side tools: a case may name extra_tools (ArtifactData, ToolSearch) that the
 morning-report recipe uses. The runner fakes them (ClientTools): an in-memory
@@ -84,9 +84,9 @@ def read_coach_prompt(root: str = ROOT) -> str:
 
 def build_system(variant: str, clock: str, instructions: str, coach: str | None = None, deferred=()) -> str:
     """System prompt of a variant (evals/variants.py): the clock line (evals.harness.clock_line: the frozen date,
-    weekday, time and time zone); then the server instructions (instr, coach); then the coach Project text
-    (coach, project, project_deferred: `coach`, else the working tree's); then, in a deferred variant, the names of
-    the deferred server tools (`deferred`) and how to load them. bare is the clock line only."""
+    weekday, time and time zone); then the server instructions (instr, coach, instr_deferred); then the coach
+    Project text (coach, project, project_deferred: `coach`, else the working tree's); then, in a deferred variant,
+    the names of the deferred server tools (`deferred`) and how to load them. bare is the clock line only."""
     v = variants_mod.get(variant)
     parts = [clock]
     if v.instructions:

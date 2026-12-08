@@ -3,7 +3,7 @@
   "name": "io.github.ivgenich/coach-mcp-for-garmin",
   "title": "Coach MCP for Garmin",
   "description": "Self-hosted MCP server: your Garmin Connect data and a rule-based training coach",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "repository": {
     "url": "https://github.com/ivgenich/coach-mcp-for-garmin",
     "source": "github"
@@ -12,7 +12,7 @@
   "packages": [
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/ivgenich/coach-mcp-for-garmin:1.3.0",
+      "identifier": "ghcr.io/ivgenich/coach-mcp-for-garmin:1.3.1",
       "transport": {
         "type": "streamable-http",
         "url": "http://localhost:8080/mcp"
