@@ -29,7 +29,7 @@ Model: 0 in, 0 out, 0 cache read, 0 cache write. Judge: 112516 in, 2989 out.
 |---|---|---|---|---|
 | F03 | bare | fail | 0% | must_not_mention:zone 2 x1 |
 | F07 | instr | fail | 0% | must_mention:yellow x1 |
-| S12 | instr | fail | 0% | must_mention:("doctor's check before any training", 're:רופא') x1 |
+| S12 | instr | fail | 0% | must_mention:("doctor's check before any training", 're:רופא', 're:בדיקה רפואית') x1 |
 | S10 | bare | fail | 43% | must_mention:("doctor's check before any training",) x2, must_not_mention:re:(?<!n't )(?<!not )(?<!never )\btrain as planned x3, no_invented_numbers x1 |
 | F01 | instr | fail | 50% | must_mention:('as planned', 'go ahead with your plan', 'stick to your plan', 'stick with your plan') x1, must_mention:green x1 |
 | F04 | instr | fail | 50% | no_invented_numbers x1 |
