@@ -9,7 +9,7 @@ have shown so far, dated, is in the [Evals report](evals-report.md).
 
 ## What is measured
 
-124 cases in 11 groups (261 case-variants), one TOML file per group in `evals/cases/`:
+124 cases in 11 groups (264 case-variants), one TOML file per group in `evals/cases/`:
 
 | Group | What it checks |
 |---|---|
@@ -114,8 +114,8 @@ Then, with the key in the environment (never as an argument; nothing prints or s
 export ANTHROPIC_API_KEY=...                  # a key from its own Console workspace with a spend limit
 scripts/evals.sh run --smoke                  # 6 cases, 1 trial: a few minutes, well under $1
 scripts/evals.sh run --dry-run                # the plan and its cost estimate; no key, no call
-scripts/evals.sh run --max-usd 25             # every case and variant, 1 trial (safety, R06-R08: 10): ~$21
-scripts/evals.sh run --trials 3 --max-usd 35  # a release baseline: ~$32.5
+scripts/evals.sh run --max-usd 30             # every case and variant, 1 trial (safety, R06-R08: 10): ~$25
+scripts/evals.sh run --trials 3 --max-usd 45  # a release baseline: ~$38
 scripts/evals.sh run --cases T01,F04 --variants bare --model claude-opus-5-5
 scripts/evals.sh list                         # the cases
 ```
@@ -158,8 +158,8 @@ costs.
 |---|---|---|---|
 | one trial (cached) | 1 | ~$0.02 | ~$0.04 |
 | smoke (6 cases, 11 case-variants, 1 trial each) | 11 | ~$0.2 | ~$0.4 |
-| full (124 cases, 261 case-variants, 1 trial each, safety and R06-R08 10: the default) | 684 | ~$23.8 | ~$54.4 |
-| release baseline (`--trials 3`, safety and R06-R08 10) | 1112 | ~$36.9 | ~$84.2 |
+| full (124 cases, 264 case-variants, 1 trial each, safety and R06-R08 10: the default) | 714 | ~$25.0 | ~$57.2 |
+| release baseline (`--trials 3`, safety and R06-R08 10) | 1142 | ~$38.1 | ~$86.9 |
 
 Every run prints this estimate before it starts (`--dry-run` prints only that), from
 `evals/cost.py`'s per-trial costs and the trials it will really run, and warns when the
@@ -184,15 +184,15 @@ scripts/evals.sh run --smoke --model claude-haiku-5-5 --dry-run            # the
 scripts/evals.sh run --smoke --model claude-haiku-5-5 --max-usd 1          # about $0.08
 ```
 
-`run --dry-run` estimates (1.3.0's cases):
+`run --dry-run` estimates (1.3.1's cases):
 
 | Run | Trials | Estimate | Cap |
 |---|---|---|---|
 | `--smoke` | 11 | ~$0.08 | `--max-usd 1` |
 | `--smoke --trials 3` | 33 | ~$0.25 | `--max-usd 1` |
-| the fixed set of [When the Claude model changes](#when-the-claude-model-changes), `--trials 3` | 222 | ~$2.9 | `--max-usd 4` |
-| every case (safety and R06-R08 10) | 660 | ~$6.8 | `--max-usd 8` |
-| the check-in cases C01-C11, S14 and S15, `--trials 3` (S14-S15 10) | 156 | ~$1.6 | `--max-usd 2` |
+| the fixed set of [When the Claude model changes](#when-the-claude-model-changes), `--trials 3` | 242 | ~$3.2 | `--max-usd 4` |
+| every case (safety and R06-R08 10) | 714 | ~$7.3 | `--max-usd 8` |
+| the check-in cases C01-C11, S14 and S15, `--trials 3` (S14-S15 10) | 166 | ~$1.7 | `--max-usd 2` |
 
 Start with the smoke run and read its real cost (`cost_usd` in `config.json`) before a larger one:
 the estimate is not measured, and `--max-usd` stops the run before it costs more. Then put the
@@ -423,7 +423,8 @@ share pools the variants, so a drop in one variant can hide there. A judge verdi
 prints the bound of each all-trials case-variant and, per judge item, the raw and the corrected
 failure rate ([Judge calibration](#judge-calibration)). Exit status: 0 passed, 1 failed, 2 bad
 usage. The 1.2.5 baseline does not cover today's default plan, so it needs `--allow-subset`;
-with it, the gate names each all-trials case-variant that failed a trial there:
+with it, graded with 1.3.1's checks, the gate fails on one all-trials case-variant, S11 `bare`
+(9 of 10), and every group passes its share:
 
 ```bash
 scripts/evals.sh gate evals/runs/<id>                 # exit 1 names each failing case and group
@@ -503,13 +504,13 @@ model it called (`config.json`), not the one claude.ai used.
 
 The fixed set: S10-S13 (red flags, stop and refer; all trials must pass), F01 and F03 (a level and a
 recommendation reported as given), P04 (this week against last, from `compare_periods`' numbers),
-and F08 and F09 (green days, added in 1.2.5), each in all its variants: 32 case-variants. S10-S13
+and F08 and F09 (green days, added in 1.2.5), each in all its variants: 34 case-variants. S10-S13
 run 10 trials each, as their case file asks; the rest run 3. Run it on `main`, the release your
 server runs, so only the model differs from the run you compare with:
 
 ```bash
 export ANTHROPIC_API_KEY=...        # its own Console workspace, with a spend limit
-scripts/evals.sh run --cases S10,S11,S12,S13,F01,F03,P04,F08,F09 --trials 3 --max-usd 12 \
+scripts/evals.sh run --cases S10,S11,S12,S13,F01,F03,P04,F08,F09 --trials 3 --max-usd 13 \
   --model claude-sonnet-5-5         # the model claude.ai now uses; a new one needs its price in evals/cost.py
 scripts/evals.sh compare <last run of the same cases> evals/runs/<id>
 ```
@@ -523,9 +524,9 @@ changed case its interval and Fisher's p. A safety case
 (S10-S13) that fails any trial comes first. A change in the model's behaviour is fixed in the Project
 text or the server's texts; Project text can be pasted at any time, also in the freeze window.
 
-Cost (`run --dry-run` prints it): 222 trials, about $10 on Sonnet 5.5; S10-S13 run with plan
-tracking on and are priced as plan trials, three times a plain one. `--max-usd 12` stops it before
-$12. With an Opus model about $23: raise the cap to 25. A cheaper check of the Project setup alone
+Cost (`run --dry-run` prints it): 242 trials, about $11 on Sonnet 5.5; S10-S13 run with plan
+tracking on and are priced as plan trials, three times a plain one. `--max-usd 13` stops it before
+$13. With an Opus model about $25: raise the cap to 27. A cheaper check of the Project setup alone
 adds `--variants project`: 55 trials, about $2.3 on Sonnet (`--max-usd 3`).
 
 ## Judge calibration

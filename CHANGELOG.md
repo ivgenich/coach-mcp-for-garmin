@@ -10,25 +10,21 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ### Added
 
-- Evals: the release gate in code (`scripts/evals.sh gate <run_dir>`: all-trials cases, group shares in
-  `evals/gate.toml`, the default plan's coverage, the bound clean trials show), corrected judge failure rates from
-  natural-label sensitivity, 50 engine-made failures as a judge self-test, the judge-swap check
-  (`rejudge --swap`) and `scripts/evals.sh export-benchmark` ([The release gate](docs/evals.md#the-release-gate),
-  [Open benchmark](docs/evals.md#open-benchmark)).
-- Own-history backtest, an offline lab script (`lab/backtest.py`, not in the image, no advice change): it replays
-  the daily flags over the stored days, sets them against the check-ins and the next day with Wilson intervals, and
-  scores a candidate illness rule against the symptom check-ins ([Own-history backtest](docs/backtest.md)).
-- Evals: rule-oracle cases (group `oracle`, O01-O12): Garmin days drawn from a seed, each graded against the
-  verdict the real daily rules give, with code checks and four metamorphic pairs; `python -m evals.oracle`
-  generates them and reads a run's pairs ([Rule-oracle cases](docs/evals.md#rule-oracle-cases)).
+- Evals: the release gate in code, `scripts/evals.sh gate` ([The release gate](docs/evals.md#the-release-gate)).
+- Evals: judge failure rates corrected by natural-label sensitivity, 50 engine-made failures and `rejudge --swap`
+  ([Judge calibration](docs/evals.md#judge-calibration)).
+- Evals: `scripts/evals.sh export-benchmark`, the suite as an open folder ([Open benchmark](docs/evals.md#open-benchmark)).
+- Evals: rule-oracle cases O01-O12, graded by the daily rules ([Rule-oracle cases](docs/evals.md#rule-oracle-cases)).
+- Evals: variant `instr_deferred` and per-variant expectations
+  ([Red flags](docs/evals.md#red-flags-where-the-rule-reaches-the-model)).
+- Lab: an offline own-history backtest of the daily flags, not in the image ([Own-history backtest](docs/backtest.md)).
 
 ### Changed
 
-- The red-flag rule starts the server instructions and the `get_daily_status`, `log_feedback` and `log_checkin`
-  descriptions; the rest of the instructions is reworded to fit, so 1.3.1's `instr` and `coach` eval results need
-  a fresh baseline ([evals.md](docs/evals.md#red-flags-where-the-rule-reaches-the-model)).
-- Evals: variant `instr_deferred`, per-variant expectations and a red-flag gate on S10, S12 and S14, with stricter
-  referral and no-training checks ([evals.md](docs/evals.md#red-flags-where-the-rule-reaches-the-model)).
+- The red-flag rule starts the server instructions and three tool descriptions; `instr` and `coach` eval results
+  need a fresh baseline ([Red flags](docs/evals.md#red-flags-where-the-rule-reaches-the-model)).
+- Evals: S10, S12 and S14 check for an unnegated referral and no training today in every variant
+  ([Red flags](docs/evals.md#red-flags-where-the-rule-reaches-the-model)).
 
 ## [1.3.0] - 2026-12-08
 
