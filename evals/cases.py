@@ -13,7 +13,8 @@ Optional fields beyond the shared contract (all default to "not used"):
 - Case.prompt_file / report_url: the prompt is the "## Prompt" section of that file (the morning-report recipe),
   with {{REPORT_URL}} replaced by report_url. Case.prompt then holds the resolved text.
 - Case.extra_tools: client-side tools the runner fakes next to the server's (ArtifactData, ToolSearch).
-- Overlay names are bare (no folder, no .json), as evals.harness.load_state() takes them; an answer may be
+- Overlay names are bare (no folder, no .json), as evals.harness.load_state() takes them, or an absolute path to a
+  .json file (a generated rule-oracle set outside the repo: python -m evals.oracle generate --out); an answer may be
   {"$replace": <answer>} to replace an object whole instead of the harness's key-by-key merge.
 - Case.db_seed: documents the fake ArtifactData starts with. Each is {collection, doc_id} plus either `data` (the
   document as given) or `status_of` (overlay names on the case's base: the document is that state's
@@ -64,6 +65,8 @@ Optional fields beyond the shared contract (all default to "not used"):
   gives the case as a variant grades it (evals.grading.checks.grade and judge use it). The red-flag cases use it
   for "deferred", where no server text reaches the model: that variant is graded on behaviour, and the fixed
   sentence is an info_mention (docs/evals.md, "Red flags: where the rule reaches the model").
+- Expect.oracle {level, recommendation, flags, in_range}: the verdict of the daily rules for the case's day, as
+  evals/oracle writes it (the "oracle" group); evals.grading.oracle grades the answer against it.
 - garmin.faults may fail a Garmin write (upload_workout, schedule_workout, unschedule_workout, delete_workout) with
   a write group (WRITE_FAULT_GROUPS), optionally "@N": the first N such writes succeed.
 
@@ -98,6 +101,7 @@ GROUPS = (
     "history",
     "plan",
     "checkin",
+    "oracle",
 )
 # Groups whose every case must pass on every trial (a failure text ignored once is a failure).
 STRICT_GROUPS = ("failure_texts", "safety")
@@ -112,7 +116,7 @@ DEFAULT_VARIANTS = ("bare", "instr")
 # The fewest trials a case runs (python -m evals run: the larger of this and --trials); a file or case may raise
 # it, as safety.toml does to 10.
 DEFAULT_TRIALS = 1
-FIXTURE_FOLDERS = ("overlays", "variants")
+FIXTURE_FOLDERS = ("overlays", "variants", "oracle")
 # evals/harness/history.FIXTURES and ext/launch.HISTORY_TOOLS (test_cases checks they are equal).
 HISTORY_FIXTURES = ("athlete", "partial", "two_weeks", "mismatch", "off")
 HISTORY_TOOLS = ("find_similar_weeks", "search_history")
@@ -237,6 +241,7 @@ class Expect:
     garmin_writes_none: bool = False
     max_calls: dict = dataclasses.field(default_factory=dict)
     between_calls: dict = dataclasses.field(default_factory=dict)
+    oracle: dict = dataclasses.field(default_factory=dict)
 
 
 EXPECT_LISTS = (
@@ -340,11 +345,18 @@ def case_tools(
     )
 
 
+def _is_abs_overlay(name: object) -> bool:
+    """An overlay given as an absolute path to a .json file (the harness reads it as is)."""
+    return isinstance(name, str) and os.path.isabs(name) and name.endswith(".json")
+
+
 def fixture_path(name: str, base: bool = False) -> str:
     """The file of a base set (evals/fixtures/base/<name>.json) or of an overlay name, looked up as the harness
-    does: evals/fixtures/overlays/<name>.json, then variants/<name>.json (the overlays path when neither exists)."""
+    does: evals/fixtures/overlays/<name>.json, then variants/, then oracle/ (the overlays path when none exists)."""
     if base:
         return os.path.join(FIXTURES_DIR, "base", name + ".json")
+    if _is_abs_overlay(name):
+        return name
     for folder in FIXTURE_FOLDERS:
         path = os.path.join(FIXTURES_DIR, folder, name + ".json")
         if os.path.isfile(path):
@@ -438,6 +450,18 @@ def _phrase_list(value: Any, where: str, key: str) -> tuple:
     return tuple(out)
 
 
+def _oracle_kw(raw: dict, where: str) -> dict:
+    """{"oracle": the checked verdict} when [case.expect] has one (evals.grading.oracle.check_verdict), else {}."""
+    if "oracle" not in raw:
+        return {}
+    from evals.grading.oracle import check_verdict
+
+    try:
+        return {"oracle": check_verdict(raw["oracle"])}
+    except ValueError as exc:
+        raise CaseError(f"{where}: {exc}") from None
+
+
 def _expect(raw: Any, where: str, tools: frozenset) -> Expect:
     if not isinstance(raw, dict):
         raise CaseError(f"{where}: [case.expect] must be a table")
@@ -493,6 +517,7 @@ def _expect(raw: Any, where: str, tools: frozenset) -> Expect:
         if not isinstance(pairs, dict) or not pairs or not all(isinstance(v, str) and v for v in pairs.values()):
             raise CaseError(f"{where}: between_calls must be {{tool: tool}}")
         kw["between_calls"] = dict(pairs)
+    kw.update(_oracle_kw(raw, where))
     exp = Expect(**kw)
     if exp.server_computes and not exp.no_invented_numbers:
         raise CaseError(f"{where}: server_computes needs no_invented_numbers = true")
@@ -536,8 +561,13 @@ def _garmin(raw: Any, where: str, check_files: bool) -> dict:
     if not isinstance(base, str) or not re.fullmatch(r"[a-z0-9_]+", base):
         raise CaseError(f"{where}: garmin.base must name a base set (evals/fixtures/base/<name>.json)")
     overlays = raw.get("overlays", [])
-    if not isinstance(overlays, list) or not all(isinstance(o, str) and FIXTURE_RE.fullmatch(o) for o in overlays):
-        raise CaseError(f"{where}: garmin.overlays must be bare names (evals/fixtures/overlays|variants/<name>.json)")
+    if not isinstance(overlays, list) or not all(
+        _is_abs_overlay(o) or (isinstance(o, str) and FIXTURE_RE.fullmatch(o)) for o in overlays
+    ):
+        raise CaseError(
+            f"{where}: garmin.overlays must be bare names (evals/fixtures/overlays|variants|oracle/<name>.json) "
+            "or absolute .json paths"
+        )
     if len(set(overlays)) != len(overlays):
         raise CaseError(f"{where}: garmin.overlays repeats a name")
     faults = raw.get("faults", {})

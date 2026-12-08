@@ -18,6 +18,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - Own-history backtest, an offline lab script (`lab/backtest.py`, not in the image, no advice change): it replays
   the daily flags over the stored days, sets them against the check-ins and the next day with Wilson intervals, and
   scores a candidate illness rule against the symptom check-ins ([Own-history backtest](docs/backtest.md)).
+- Evals: rule-oracle cases (group `oracle`, O01-O12): Garmin days drawn from a seed, each graded against the
+  verdict the real daily rules give, with code checks and four metamorphic pairs; `python -m evals.oracle`
+  generates them and reads a run's pairs ([Rule-oracle cases](docs/evals.md#rule-oracle-cases)).
 
 ### Changed
 

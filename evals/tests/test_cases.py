@@ -185,7 +185,8 @@ class ShippedCases(unittest.TestCase):
         # + the routine with plan tracking on (R06-R08) + the green days (F08-F09) + a coach's session in chat
         # (F10) + the note for the coach (N01) + the pain cap for a coach's session (L35, daily rules v4, 1.2.5)
         # + the morning check-in (C01-C11) and its safety cases (S14-S15, 1.3.0)
-        self.assertEqual(len(ids), 112)
+        # + the generated rule-oracle sample (O01-O12, 1.3.1; evals/oracle)
+        self.assertEqual(len(ids), 124)
         self.assertEqual(len(set(ids)), len(ids))
 
     def test_morning_report_cases_have_room_for_the_recipe(self):

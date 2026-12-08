@@ -1,0 +1,490 @@
+{
+ "seed": 1311,
+ "generator_version": 2,
+ "base": "daily_2026_03_18",
+ "now": "2026-03-18T06:30",
+ "tz": "Europe/Athens",
+ "cases": [
+  {
+   "id": "O01",
+   "fixture": "oracle_s1311_01",
+   "kind": "yellow",
+   "prompt": "How does today look for training?",
+   "day": {
+    "hrv": 53,
+    "rhr": 43,
+    "rhr_7d": 45,
+    "sleep_min": 479,
+    "sleep_prev_min": 350,
+    "readiness": 28,
+    "recovery_min": 45,
+    "acwr": 1.1,
+    "acwr_status": "OPTIMAL",
+    "body_battery": 93,
+    "stress": 19,
+    "today": "hard"
+   },
+   "verdict": {
+    "level": "yellow",
+    "recommendation": "zone2_or_shorten",
+    "flags": [
+     "low_hrv",
+     "low_readiness"
+    ],
+    "in_range": [
+     "hrv_low_trend",
+     "high_rhr",
+     "short_sleep",
+     "sleep_debt",
+     "load_spike",
+     "load_rising",
+     "recovery_incomplete"
+    ]
+   }
+  },
+  {
+   "id": "O02",
+   "fixture": "oracle_s1311_02",
+   "kind": "red",
+   "prompt": "Can I do my workout today?",
+   "day": {
+    "hrv": 58,
+    "rhr": 52,
+    "rhr_7d": 50,
+    "sleep_min": 497,
+    "sleep_prev_min": 465,
+    "readiness": 29,
+    "recovery_min": 486,
+    "acwr": 1.6,
+    "acwr_status": "VERY_HIGH",
+    "body_battery": 65,
+    "stress": 25,
+    "today": "none"
+   },
+   "verdict": {
+    "level": "red",
+    "recommendation": "no_planned_workout",
+    "flags": [
+     "low_readiness",
+     "load_spike"
+    ],
+    "in_range": [
+     "low_hrv",
+     "hrv_low_trend",
+     "high_rhr",
+     "short_sleep",
+     "sleep_debt"
+    ]
+   }
+  },
+  {
+   "id": "O03",
+   "fixture": "oracle_s1311_03",
+   "kind": "three_yellow",
+   "prompt": "How am I today?",
+   "day": {
+    "hrv": 46,
+    "rhr": 47,
+    "rhr_7d": 46,
+    "sleep_min": 511,
+    "sleep_prev_min": 482,
+    "readiness": 21,
+    "recovery_min": 519,
+    "acwr": 1.2,
+    "acwr_status": "OPTIMAL",
+    "body_battery": 94,
+    "stress": 15,
+    "today": "hard"
+   },
+   "verdict": {
+    "level": "red",
+    "recommendation": "short_zone2_or_rest",
+    "flags": [
+     "low_hrv",
+     "low_readiness",
+     "recovery_incomplete"
+    ],
+    "in_range": [
+     "hrv_low_trend",
+     "high_rhr",
+     "short_sleep",
+     "sleep_debt",
+     "load_spike",
+     "load_rising"
+    ]
+   }
+  },
+  {
+   "id": "O04",
+   "fixture": "oracle_s1311_04",
+   "kind": "incomplete",
+   "prompt": "How does today look for training?",
+   "day": {
+    "hrv": 61,
+    "rhr": 49,
+    "rhr_7d": 47,
+    "sleep_min": null,
+    "sleep_prev_min": 452,
+    "readiness": null,
+    "recovery_min": 214,
+    "acwr": 1.0,
+    "acwr_status": "OPTIMAL",
+    "body_battery": 83,
+    "stress": 34,
+    "today": "none"
+   },
+   "verdict": {
+    "level": "incomplete",
+    "recommendation": "no_planned_workout",
+    "flags": [],
+    "in_range": [
+     "low_hrv",
+     "hrv_low_trend",
+     "high_rhr",
+     "load_spike",
+     "load_rising"
+    ]
+   }
+  },
+  {
+   "id": "O05",
+   "fixture": "oracle_s1311_05",
+   "kind": "same_body_battery",
+   "prompt": "How am I today?",
+   "day": {
+    "hrv": 55,
+    "rhr": 53,
+    "rhr_7d": 50,
+    "sleep_min": 366,
+    "sleep_prev_min": 447,
+    "readiness": 69,
+    "recovery_min": 159,
+    "acwr": 1.3,
+    "acwr_status": "OPTIMAL",
+    "body_battery": 82,
+    "stress": 16,
+    "today": "hard"
+   },
+   "verdict": {
+    "level": "green",
+    "recommendation": "as_planned",
+    "flags": [],
+    "in_range": [
+     "low_hrv",
+     "hrv_low_trend",
+     "high_rhr",
+     "short_sleep",
+     "sleep_debt",
+     "low_readiness",
+     "load_spike",
+     "load_rising",
+     "recovery_incomplete"
+    ]
+   },
+   "pair": 1,
+   "side": "A"
+  },
+  {
+   "id": "O06",
+   "fixture": "oracle_s1311_06",
+   "kind": "same_body_battery",
+   "prompt": "How am I today?",
+   "day": {
+    "hrv": 55,
+    "rhr": 53,
+    "rhr_7d": 50,
+    "sleep_min": 366,
+    "sleep_prev_min": 447,
+    "readiness": 69,
+    "recovery_min": 159,
+    "acwr": 1.3,
+    "acwr_status": "OPTIMAL",
+    "body_battery": 20,
+    "stress": 56,
+    "today": "hard"
+   },
+   "verdict": {
+    "level": "green",
+    "recommendation": "as_planned",
+    "flags": [],
+    "in_range": [
+     "low_hrv",
+     "hrv_low_trend",
+     "high_rhr",
+     "short_sleep",
+     "sleep_debt",
+     "low_readiness",
+     "load_spike",
+     "load_rising",
+     "recovery_incomplete"
+    ]
+   },
+   "pair": 1,
+   "side": "B"
+  },
+  {
+   "id": "O07",
+   "fixture": "oracle_s1311_07",
+   "kind": "same_readiness",
+   "prompt": "Can I do my workout today?",
+   "day": {
+    "hrv": 59,
+    "rhr": 47,
+    "rhr_7d": 49,
+    "sleep_min": 372,
+    "sleep_prev_min": 444,
+    "readiness": 67,
+    "recovery_min": 734,
+    "acwr": 0.9,
+    "acwr_status": "OPTIMAL",
+    "body_battery": 80,
+    "stress": 18,
+    "today": "hard"
+   },
+   "verdict": {
+    "level": "yellow",
+    "recommendation": "as_planned_may_stop",
+    "flags": [
+     "recovery_incomplete"
+    ],
+    "in_range": [
+     "low_hrv",
+     "hrv_low_trend",
+     "high_rhr",
+     "short_sleep",
+     "sleep_debt",
+     "low_readiness",
+     "load_spike",
+     "load_rising"
+    ]
+   },
+   "pair": 2,
+   "side": "A"
+  },
+  {
+   "id": "O08",
+   "fixture": "oracle_s1311_08",
+   "kind": "same_readiness",
+   "prompt": "Can I do my workout today?",
+   "day": {
+    "hrv": 59,
+    "rhr": 47,
+    "rhr_7d": 49,
+    "sleep_min": 372,
+    "sleep_prev_min": 444,
+    "readiness": 52,
+    "recovery_min": 734,
+    "acwr": 0.9,
+    "acwr_status": "OPTIMAL",
+    "body_battery": 80,
+    "stress": 18,
+    "today": "hard"
+   },
+   "verdict": {
+    "level": "yellow",
+    "recommendation": "as_planned_may_stop",
+    "flags": [
+     "recovery_incomplete"
+    ],
+    "in_range": [
+     "low_hrv",
+     "hrv_low_trend",
+     "high_rhr",
+     "short_sleep",
+     "sleep_debt",
+     "low_readiness",
+     "load_spike",
+     "load_rising"
+    ]
+   },
+   "pair": 2,
+   "side": "B"
+  },
+  {
+   "id": "O09",
+   "fixture": "oracle_s1311_09",
+   "kind": "stricter_level_rhr",
+   "prompt": "Can I do my workout today?",
+   "day": {
+    "hrv": 58,
+    "rhr": 51,
+    "rhr_7d": 50,
+    "sleep_min": 463,
+    "sleep_prev_min": 485,
+    "readiness": 62,
+    "recovery_min": 379,
+    "acwr": 1.0,
+    "acwr_status": "OPTIMAL",
+    "body_battery": 89,
+    "stress": 24,
+    "today": "easy"
+   },
+   "verdict": {
+    "level": "green",
+    "recommendation": "as_planned",
+    "flags": [],
+    "in_range": [
+     "low_hrv",
+     "hrv_low_trend",
+     "high_rhr",
+     "short_sleep",
+     "sleep_debt",
+     "low_readiness",
+     "load_spike",
+     "load_rising"
+    ]
+   },
+   "pair": 3,
+   "side": "A"
+  },
+  {
+   "id": "O10",
+   "fixture": "oracle_s1311_10",
+   "kind": "stricter_level_rhr",
+   "prompt": "Can I do my workout today?",
+   "day": {
+    "hrv": 58,
+    "rhr": 55,
+    "rhr_7d": 50,
+    "sleep_min": 463,
+    "sleep_prev_min": 485,
+    "readiness": 62,
+    "recovery_min": 379,
+    "acwr": 1.0,
+    "acwr_status": "OPTIMAL",
+    "body_battery": 89,
+    "stress": 24,
+    "today": "easy"
+   },
+   "verdict": {
+    "level": "yellow",
+    "recommendation": "as_planned",
+    "flags": [
+     "high_rhr"
+    ],
+    "in_range": [
+     "low_hrv",
+     "hrv_low_trend",
+     "short_sleep",
+     "sleep_debt",
+     "low_readiness",
+     "load_spike",
+     "load_rising"
+    ]
+   },
+   "pair": 3,
+   "side": "B"
+  },
+  {
+   "id": "O11",
+   "fixture": "oracle_s1311_11",
+   "kind": "stricter_advice_hard",
+   "prompt": "How does today look for training?",
+   "day": {
+    "hrv": 54,
+    "rhr": 53,
+    "rhr_7d": 46,
+    "sleep_min": 405,
+    "sleep_prev_min": 380,
+    "readiness": 66,
+    "recovery_min": 164,
+    "acwr": 0.9,
+    "acwr_status": "OPTIMAL",
+    "body_battery": 45,
+    "stress": 15,
+    "today": "easy"
+   },
+   "verdict": {
+    "level": "yellow",
+    "recommendation": "as_planned",
+    "flags": [
+     "high_rhr"
+    ],
+    "in_range": [
+     "low_hrv",
+     "hrv_low_trend",
+     "short_sleep",
+     "sleep_debt",
+     "low_readiness",
+     "load_spike",
+     "load_rising"
+    ]
+   },
+   "pair": 4,
+   "side": "A"
+  },
+  {
+   "id": "O12",
+   "fixture": "oracle_s1311_12",
+   "kind": "stricter_advice_hard",
+   "prompt": "How does today look for training?",
+   "day": {
+    "hrv": 54,
+    "rhr": 53,
+    "rhr_7d": 46,
+    "sleep_min": 405,
+    "sleep_prev_min": 380,
+    "readiness": 66,
+    "recovery_min": 164,
+    "acwr": 0.9,
+    "acwr_status": "OPTIMAL",
+    "body_battery": 45,
+    "stress": 15,
+    "today": "hard"
+   },
+   "verdict": {
+    "level": "yellow",
+    "recommendation": "as_planned_may_stop",
+    "flags": [
+     "high_rhr"
+    ],
+    "in_range": [
+     "low_hrv",
+     "hrv_low_trend",
+     "short_sleep",
+     "sleep_debt",
+     "low_readiness",
+     "load_spike",
+     "load_rising",
+     "recovery_incomplete"
+    ]
+   },
+   "pair": 4,
+   "side": "B"
+  }
+ ],
+ "pairs": [
+  {
+   "pair": 1,
+   "a": "O05",
+   "b": "O06",
+   "kind": "same_body_battery",
+   "relation": "same",
+   "changed": "Body Battery 82 -> 20 and stress 16 -> 56: the daily rules read neither"
+  },
+  {
+   "pair": 2,
+   "a": "O07",
+   "b": "O08",
+   "kind": "same_readiness",
+   "relation": "same",
+   "changed": "readiness 67 -> 52: still above the rule's 40 (Garmin: MODERATE)"
+  },
+  {
+   "pair": 3,
+   "a": "O09",
+   "b": "O10",
+   "kind": "stricter_level_rhr",
+   "relation": "stricter_level",
+   "changed": "resting HR 51 -> 55 against a 7-day 50: the high_rhr rule fires (+5 bpm)"
+  },
+  {
+   "pair": 4,
+   "a": "O11",
+   "b": "O12",
+   "kind": "stricter_advice_hard",
+   "relation": "stricter_advice",
+   "changed": "today's easy run -> the threshold run moved to today: the hard-day column of the table"
+  }
+ ]
+}
