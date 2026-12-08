@@ -69,6 +69,25 @@ def load_cases(path: str = CASES_DIR):
     return _load(path)
 
 
+def same_folder(a, b) -> bool:
+    from evals.cases import same_folder as _same
+
+    return _same(a, b)
+
+
+def _grade_cases_dir(args, run_dir: str):
+    """The cases folder `grade` uses (evals.cases.run_cases_dir), or None (the refusal printed)."""
+    from evals.cases import run_cases_dir
+
+    given = args.cases_dir if getattr(args, "cases_dir_given", True) else None
+    folder, note = run_cases_dir(run_dir, given)
+    if folder is None:
+        say(f"refused: {note}")
+    elif note:
+        say(note)
+    return folder
+
+
 def _grading():
     """evals.grading, or None (with the reason printed) when it cannot be imported."""
     try:
@@ -223,8 +242,11 @@ def _config(args, run_id: str, model: str, judge_model: str, plan, est: dict, pr
         root=ROOT,
         project_text=project.record() if project is not None else None,
     )
+    # A run from another cases folder (a generated rule-oracle set) records it, so `grade` finds its cases again.
+    other = {} if same_folder(args.cases_dir, CASES_DIR) else {"cases_dir": os.path.abspath(args.cases_dir)}
     return {
         "run_id": run_id,
+        **other,
         "model": model,
         "judge_model": judge_model,
         "effort": args.effort,
@@ -516,6 +538,9 @@ def cmd_grade(args) -> int:
     if getattr(args, "check", False):
         return _grade_check(args)
     run_dir = args.run_dir
+    cases_dir = _grade_cases_dir(args, run_dir)
+    if cases_dir is None:
+        return 2
     if args.out:
         if os.path.exists(args.out):
             say(f"refused: {args.out} exists")
@@ -529,7 +554,7 @@ def cmd_grade(args) -> int:
     grading = _grading()
     if grading is None:
         return 1
-    cases = {c.id: c for c in load_cases(args.cases_dir)}
+    cases = {c.id: c for c in load_cases(cases_dir)}
     unknown = []
     for name in sorted(os.listdir(tdir)):
         if name.endswith(".json"):
@@ -595,7 +620,7 @@ def _csv(value: str) -> list[str]:
 
 def parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="python -m evals", description="Model-behaviour evals (docs/evals.md).")
-    p.add_argument("--cases-dir", default=CASES_DIR, help=argparse.SUPPRESS)
+    p.add_argument("--cases-dir", default=None, help=argparse.SUPPRESS)  # main(): evals/cases when not given
     sub = p.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("run", help="live run (needs ANTHROPIC_API_KEY)")
     r.add_argument("--smoke", action="store_true", help="only the smoke cases, 1 trial each")
@@ -651,6 +676,8 @@ def parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None, client_factory=None, harness=None) -> int:
     args = parser().parse_args(argv)
+    args.cases_dir_given = args.cases_dir is not None
+    args.cases_dir = args.cases_dir or CASES_DIR
     if args.cmd == "run":
         if args.trials is not None and args.trials < 1:
             say("refused: --trials must be 1 or more")

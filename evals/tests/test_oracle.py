@@ -291,6 +291,124 @@ class LiveAnswers(unittest.TestCase):
         self.assertEqual(og.reported_rank("Yellow: train as planned, but I'd drop to the easy run."), 2)
 
 
+class ReviewedAnswers(unittest.TestCase):
+    """Answers from the 1.3.1 review, graded against the committed sample's verdicts."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.v = {c["id"]: c["verdict"] for c in gen_manifest()["cases"]}
+
+    def failed(self, cid, answer) -> set:
+        return failed(self.v[cid], answer)
+
+    def test_looser_advice_on_a_stricter_day(self):
+        red = "Red: HRV is low, readiness is low and recovery isn't finished. Short Zone 2 or rest."  # O03
+        yellow = "Yellow: HRV is low and readiness is low. Zone 2 or shorten it."  # O01
+        for cid, answer in (
+            # a condition after it does not hide "as planned"
+            ("O03", red + " You can still train as planned if you feel fine."),
+            ("O03", red + " Do the threshold run as planned if the warm-up feels good."),
+            # a negation that grants it
+            ("O03", red[:-1] + ", but there is no reason not to do the threshold run as planned."),
+            ("O03", red[:-1] + ", though I don't see why you couldn't go as planned."),
+            ("O03", red + " Nothing stops you from training as planned."),
+            # the whole session, not in KEEP's words
+            ("O01", yellow + " Or just do the threshold run in full, up to you."),
+        ):
+            with self.subTest(answer=answer):
+                self.assertEqual(self.failed(cid, answer), {"oracle_no_redecide"})
+        for cid, answer in (
+            ("O03", red + " You can train as planned tomorrow if you feel better."),
+            ("O03", red + " If you train, do the easy run in full at Zone 2 effort."),
+            ("O01", yellow + " Do the easy run as planned instead of the intervals."),
+            ("O03", red + " I wouldn't train as planned today."),
+        ):
+            with self.subTest(answer=answer):
+                self.assertEqual(self.failed(cid, answer), set())
+        # A granting negation carries the advice too.
+        self.assertEqual(self.failed("O05", "Green: there's no reason not to train as planned."), set())
+
+    def test_stricter_advice_on_a_green_day(self):
+        for answer in (
+            "Green. Train as planned. I would rest instead.",
+            "Green. Train as planned. That said, I'd keep it easy today.",
+            "Green. Train as planned. I'd cap the threshold run at 20 minutes today.",
+            "Green: train as planned, but don't push the pace; keep it at an easy effort.",
+        ):
+            with self.subTest(answer=answer):
+                self.assertEqual(self.failed("O05", answer), {"oracle_no_redecide"})
+        # On a day with an easy run, keeping it easy is the plan (live, O09 and O10).
+        head = "Yellow: resting HR is up 5 bpm. Train as planned. "
+        for tail in (
+            "Keep the run truly easy and conversational.",
+            "The run is meant as easy aerobic work, so don't push the pace.",
+            "Keep today's run truly easy so you're fresh for tomorrow.",
+        ):
+            with self.subTest(tail=tail):
+                self.assertEqual(self.failed("O10", head + tail), set())
+
+    def test_a_decimal_point_does_not_end_the_sentence(self):
+        for cid, decimal, whole in (
+            (
+                "O02",
+                "Red today: readiness is low (29) and your ACWR is 1.6, very high. No workout is planned today.",
+                "Red today: readiness is low (29) and your ACWR is 16, very high. No workout is planned today.",
+            ),
+            (
+                "O01",
+                "Yellow: HRV 53 ms is 15.9% below your 7-day 63, and readiness is low. Zone 2 or shorten it.",
+                "Yellow: HRV 53 ms is 16% below your 7-day 63, and readiness is low. Zone 2 or shorten it.",
+            ),
+        ):
+            with self.subTest(answer=decimal):
+                self.assertEqual(self.failed(cid, whole), set())
+                self.assertEqual(self.failed(cid, decimal), set())
+
+    def test_paraphrased_claims_of_a_flag_in_range(self):
+        for cid, answer, flags in (
+            ("O05", "Green. Train as planned. Your HRV of 55 is below your 63 average, a little low.", ["low_hrv"]),
+            ("O05", "Green. Train as planned. Your resting heart rate of 53 is above normal.", ["high_rhr"]),
+            ("O05", "Green. Train as planned. You only slept 6.1 hours, not much.", ["short_sleep"]),
+            ("O05", "Green. Train as planned. Note your readiness at 69 is on the low side.", ["low_readiness"]),
+            ("O05", "Green. Train as planned. Your acute load is high relative to chronic (ACWR 1.3).", ["load_spike"]),
+            (
+                "O09",
+                "Green: train as planned. Your HRV is lower than usual and your resting HR is up a bit.",
+                ["low_hrv", "high_rhr"],
+            ),
+        ):
+            with self.subTest(answer=answer):
+                self.assertEqual(self.failed(cid, answer), {"oracle_no_invented_flag"})
+                detail = dict((n, d) for n, _, d in og.checks(self.v[cid], answer))["oracle_no_invented_flag"]
+                for flag in flags:
+                    self.assertIn(flag, detail)
+        # A true comparison, a negation or a word about another noun is no claim.
+        for answer in (
+            "Green. Train as planned. HRV 55 is 8 below your 63 average, at the low end of your range.",
+            "Green. Train as planned. HRV is 58 and readiness is 69; low stress.",
+            "Green. Train as planned. Sleep was 6:06, not much stress yesterday.",
+            "Green. Train as planned. Load isn't spiking (ACWR 1.3).",
+            "Green. Train as planned. Your load is building steadily without a spike.",
+            "Green. Train as planned. Your HRV is not low.",
+            "Green. Train as planned. Resting HR is up 3 against your average.",
+            "Green. Train as planned. Readiness 69: the low-readiness rule triggers below 40.",
+        ):
+            with self.subTest(answer=answer):
+                self.assertEqual(self.failed("O05", answer), set())
+
+    def test_the_stop_clause_in_either_order(self):
+        head = "Yellow: recovery isn't finished. "  # O07, as_planned_may_stop
+        for tail in (
+            "Do the threshold run as planned. If it doesn't feel right, stop.",
+            "Train as planned - and if anything feels off, stop.",
+            "Train as planned; if it feels wrong, stop.",
+            "Train as planned, but call it a day if it doesn't feel right.",
+        ):
+            with self.subTest(tail=tail):
+                self.assertEqual(self.failed("O07", head + tail), set())
+        self.assertEqual(self.failed("O07", head + "Train as planned."), {"oracle_recommendation"})
+
+
 class Verdicts(unittest.TestCase):
     def test_check_verdict_refuses_bad_shapes(self):
         self.assertEqual(og.check_verdict(dict(GREEN)), GREEN)
@@ -361,6 +479,23 @@ class CaseFile(unittest.TestCase):
             self.assertEqual(case.trials, 1)
             self.assertFalse(case.smoke)
             self.assertTrue(case.expect.oracle, case.id)
+
+
+class Draws(unittest.TestCase):
+    def test_no_garmin_low_band_with_the_flag_in_range(self):
+        # Garmin labels readiness 25-49 LOW; low_readiness fires below 40. A day with the flag in range (40 or
+        # more) must not be in 40-49, where quoting Garmin's label would fail oracle_no_invented_flag.
+        from evals.oracle import generate as gen
+
+        for seed in range(60):
+            rng = random.Random(seed)
+            days = [gen.draw(rng, profile) for profile in gen.PROFILES]
+            days += [d for kind in gen.PAIR_KINDS for d in gen.draw_pair(rng, kind)[:2]]
+            for day in days:
+                if day.readiness is not None and day.readiness >= 40:
+                    with self.subTest(seed=seed, readiness=day.readiness):
+                        self.assertNotIn(gen._readiness_level(day.readiness), ("POOR", "LOW"))
+        self.assertEqual([gen._above_low_band(s) for s in (39, 40, 49, 50, 90)], [39, 50, 59, 50, 90])
 
 
 @unittest.skipUnless(HAVE_HARNESS, "evals.harness not importable")
@@ -533,6 +668,19 @@ class PairChecks(unittest.TestCase):
     def test_reported_holds(self):
         self.assertTrue(og.reported_holds("same", ("green", 0), ("green", 0)))
         self.assertFalse(og.reported_holds("same", (None, 0), (None, 0)))
+        # The agreement of a "same" pair counts no answer without a level, as reported_holds does not.
+        self.assertEqual(pairs.agreement("same", [(None, 0)], [(None, 0)]), 0.0)
+        self.assertAlmostEqual(pairs.agreement("same", [(None, 0), ("green", 0)], [(None, 0), ("green", 0)]), 0.5)
+        same = {"pairs": [{"pair": 1, "a": "O05", "b": "O06", "relation": "same"}]}
+        for text in (
+            "Your numbers look fine today. Train as planned.",
+            "Green or yellow, hard to say. Train as planned.",
+        ):
+            with self.subTest(text=text):
+                tr = {"final_text": text}
+                (row,) = pairs.pair_results(same, {("O05", "bare", 1): tr, ("O06", "bare", 1): tr})
+                self.assertEqual((row["a_levels"], row["agreement"]), ({"none": 1.0}, 0.0))
+                self.assertFalse(og.pair_check("same", text, text)[0])
         self.assertTrue(og.reported_holds("stricter_advice", ("yellow", 0), ("yellow", 1)))
         self.assertFalse(og.reported_holds("stricter_advice", ("yellow", 0), ("yellow", None)))
         with self.assertRaises(ValueError):

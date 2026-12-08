@@ -18,7 +18,8 @@ test (a model never judges itself). --max-usd is required for a live re-judge, a
 when its worst case is above it: every call's whole input at the cache-write price plus MAX_TOKENS of output
 (evals.cost.Budget.estimate, the guard the runner uses), so it does not stop half way; the guard still checks
 each call. --dry-run makes no call, needs no key and prints the number of calls, the worst case and what the
-run's present judge verdicts cost.
+run's present judge verdicts cost; it refuses a judge model the live run would refuse (the model under test, or
+the run's own judge as --swap MODEL).
 
 --swap MODEL is the judge-swap check (evals/judge/swap.py): it judges the transcripts with MODEL, writes nothing,
 and prints each item's agreement and Cohen's kappa with the run's current verdicts. It takes --dry-run and needs
@@ -52,8 +53,6 @@ from evals.grading.judge import (
 from evals.grading.report import grade_run, read_grades, summarize
 from evals.judge import swap
 
-ROOT = Path(__file__).resolve().parents[2]
-CASES_DIR = ROOT / "evals" / "cases"
 ALT_JUDGE = "claude-sonnet-5-5"  # the judge when the run's model under test is the default judge
 KEY_ENV = "ANTHROPIC_API_KEY"
 
@@ -165,10 +164,17 @@ def _record(run_dir: Path, judge_model: str, spent: float, calls: int) -> None:
         fh.write(json.dumps(config, indent=2, ensure_ascii=False) + "\n")
 
 
-def _refusal(args, model, judge_model, worst) -> str | None:
-    """Why a live re-judge must not start, or None."""
+def _model_refusal(args, model, judge_model) -> str | None:
+    """Why the judge model cannot be used, live or in a dry run, or None."""
     if judge_model == model:
         return f"the judge model must not be the model under test ({model})"
+    if args.swap and args.swap == (_read_json(Path(args.run_dir) / "config.json", {}) or {}).get("judge_model"):
+        return f"--swap {args.swap} is the run's own judge; pick another model"
+    return None
+
+
+def _refusal(args, model, judge_model, worst) -> str | None:
+    """Why a live re-judge must not start, or None."""
     if args.max_usd is None:
         return "a live re-judge needs --max-usd (try --dry-run first)"
     if worst > args.max_usd:
@@ -177,8 +183,6 @@ def _refusal(args, model, judge_model, worst) -> str | None:
         return f"a live re-judge needs {KEY_ENV} in the environment (never as an argument)"
     if args.out and os.path.exists(args.out):
         return f"{args.out} exists"
-    if args.swap and args.swap == (_read_json(Path(args.run_dir) / "config.json", {}) or {}).get("judge_model"):
-        return f"--swap {args.swap} is the run's own judge; pick another model"
     return None
 
 
@@ -196,9 +200,15 @@ def rejudge(args, client_factory=None) -> int:
     if problem:
         say(f"refused: {problem}")
         return 2
-    from evals.cases import load_cases
+    from evals.cases import load_cases, run_cases_dir
 
-    cases = {c.id: c for c in load_cases(str(args.cases_dir))}
+    folder, note = run_cases_dir(run_dir, args.cases_dir)
+    if folder is None:
+        say(f"refused: {note}")
+        return 2
+    if note:
+        say(note)
+    cases = {c.id: c for c in load_cases(folder)}
     transcripts = _transcripts(run_dir)
     model = under_test(run_dir, transcripts)
     judge_model = pick_judge(model, args.swap or args.judge_model)
@@ -207,6 +217,10 @@ def rejudge(args, client_factory=None) -> int:
         reqs = requests(transcripts, cases, judge_model)
     except (cost_mod.UnknownModel, ValueError) as e:
         say(f"refused: {e}")
+        return 2
+    refusal = _model_refusal(args, model, judge_model)
+    if refusal:  # a dry run too: it must not price a call the live run would refuse
+        say(f"refused: {refusal}")
         return 2
     worst, prompt, before = worst_case(reqs), prompt_fingerprint(), last_cost(run_dir)
     say(
@@ -268,7 +282,8 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--swap", default=None, metavar="MODEL", help="judge with MODEL, write nothing, report agreement and kappa"
     )
-    p.add_argument("--cases-dir", default=str(CASES_DIR), help=argparse.SUPPRESS)
+    # Not given: the run's own --cases-dir (config.json "cases_dir"), else evals/cases (evals.cases.run_cases_dir).
+    p.add_argument("--cases-dir", default=None, help=argparse.SUPPRESS)
     return p
 
 

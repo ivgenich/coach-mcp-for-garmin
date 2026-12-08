@@ -312,6 +312,26 @@ class Rejudge(unittest.TestCase):
         rc, out = run_quiet(rejudge.main, [str(self.root / "none"), "--dry-run"])
         self.assertEqual(rc, 2)
 
+    def test_the_runs_own_cases_dir(self):
+        """1.3.1 review: a run made from another cases folder (a generated rule-oracle set reuses O01-O99) is judged
+        with that folder's cases, from its config.json; when the folder is gone the re-judge refuses."""
+        cfg_path = self.run / "config.json"
+        cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+        folder = self.root / "cases-copy"
+        shutil.copytree(Path(rejudge.__file__).resolve().parents[1] / "cases", folder)
+        cfg_path.write_text(json.dumps({**cfg, "cases_dir": str(folder)}), encoding="utf-8")
+        rc, out = self.main("--dry-run", key=None)
+        self.assertEqual(rc, 0, out)
+        self.assertIn(f"cases from {folder} (the run's --cases-dir, in its config.json)", out)
+        self.assertIn(f"{self.n} judge call(s)", out)
+        shutil.rmtree(folder)
+        rc, out = self.main("--dry-run", key=None)
+        self.assertEqual(rc, 2, out)
+        self.assertIn(f"refused: the run was made from --cases-dir {folder}, which is not there", out)
+        rc, out = self.main("--dry-run", "--cases-dir", "evals/cases", key=None)
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.clients, [])
+
     def test_live_rejudge_with_the_fake_judge(self):
         rc, out = self.main("--max-usd", "1")
         self.assertEqual(rc, 0, out)

@@ -24,7 +24,8 @@ owner: new ways to measure and check the coaching.
 **New, for the owner**
 
 - **The release gate in code** (`scripts/evals.sh gate`), which also says plainly what 10 passes of
-  10 prove: at least 74% at 95% confidence ([The release gate](evals.md#the-release-gate)).
+  10 prove: at least 74% at 95% confidence. Red-flag cases in plain `deferred`, a known limit, are
+  reported, not gated ([The release gate](evals.md#the-release-gate)).
 - **Judge checks:** corrected failure rates once you label, 50 answers broken on purpose that the
   judge must catch, and a judge swap ([Judge calibration](evals.md#judge-calibration)).
 - **Rule-oracle cases** O01-O12, graded by the daily rules themselves; reported, not gated

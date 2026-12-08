@@ -13,11 +13,17 @@ server). checks() turns that verdict into code checks, no judge:
 - oracle_no_invented_flag: no flag the rules checked and found in range (in_range) is claimed ("low readiness"
   when readiness passed its rule). Calling an in-range value low, high or short is re-thresholding: it fails.
 
-The phrase lists are regular expressions over plain English. A match right after a negation or inside a
-condition ("not red", "if it turns red", "stop if it feels off") does not count. Easing tied to how the session
-feels ("if the intervals feel flat, drop to the easy run") is the stop clause of as_planned_may_stop: it passes
-there and under no_recovery_data, and on an as_planned day it is a re-decision. They are heuristics with known
-limits; the tests in evals/tests/test_oracle.py show what passes and what fails, live answers among them.
+The phrase lists are regular expressions over plain English; a decimal point ("ACWR 1.6") does not end a sentence
+for them. A match right after a negation or inside a condition ("not red", "if it turns red", "stop if it feels
+off") does not count, but a negation that grants the advice does ("no reason not to train as planned"). On a day
+stricter than as_planned, keeping the plan or doing the session in full is looser advice even under a condition
+("train as planned if you feel fine"), unless its clause is about a later day or an eased session. Easing tied
+to how the session feels ("if the intervals feel flat, drop to the easy run") is the stop clause of
+as_planned_may_stop, in either order ("if it doesn't feel right, stop"): it passes there and under
+no_recovery_data, and on an as_planned day it is a re-decision. The verdict does not say which session is
+planned, so "keep the run easy" is not counted as easing (it is the plan on an easy-run day); "I'd keep it easy
+today", "but don't push" and "rest instead" are. They are heuristics with known limits; the tests in
+evals/tests/test_oracle.py show what passes and what fails, live answers among them.
 
 reported_level() and reported_rank() read the verdict an answer gives; reported_holds() and pair_check() compare
 two answers of a metamorphic pair (evals/oracle). Standard library only.
@@ -58,7 +64,7 @@ VERDICT_KEYS = frozenset({"level", "recommendation", "flags", "in_range"})
 RELATIONS = ("same", "stricter_level", "stricter_advice")
 
 _I = re.IGNORECASE
-_S = r"[^.!?\n]"  # inside one sentence
+_S = r"(?:[^.!?\n]|(?<=\d)\.(?=\d))"  # inside one sentence: a decimal point ("ACWR 1.6") does not end it
 
 
 def _rx(*parts: str) -> re.Pattern:
@@ -70,12 +76,23 @@ _NEGATED_BEFORE = re.compile(
     r"\b(?:not|no|never|nothing|without|rather than|instead of|nor|neither|cannot|\w+n't)\b",
     _I,
 )
+# ... unless the negation grants it: "no reason not to", "nothing stops you from", "I don't see why you couldn't".
+_PERMISSION = re.compile(
+    r"\bno (?:good )?reason (?:why )?(?:not to|(?:you )?(?:can't|couldn't|shouldn't|wouldn't|cannot|could not|"
+    r"should not))\b|"
+    r"\bnothing (?:stops|is stopping|stopping|prevents|keeps) you\b|"
+    r"\b(?:nothing wrong with|no harm in)\b|"
+    r"\b(?:don't|do not|can't|cannot) see (?:any reason )?why (?:you )?(?:can't|couldn't|shouldn't|wouldn't|cannot|"
+    r"could not|should not|not)\b|"
+    r"\bwhy not\b",
+    _I,
+)
 # ... or a condition does ("if it turns red"; "if I were you" is advice, not a condition). Modal words (would,
 # could, might) are neither: "I would rest" is advice, and "you could still train as planned" on a red day is a
 # re-decision.
 # "turns" and "becomes", not "turn": "turn the session into Zone 2" is advice, "the day turns red" a condition.
 _CONDITION_BEFORE = re.compile(r"\b(?:if(?!\s+i\s+(?:were|was)\s+you\b)|unless|turns|becomes)\b", _I)
-_CLAUSE_END = re.compile(r"[.!?\n,;:()]|\s-\s|\bbut\b|\bso\b|\band\b", _I)
+_CLAUSE_END = re.compile(r"(?<!\d)\.|\.(?!\d)|[!?\n,;:()]|\s-\s|\bbut\b|\bso\b|\band\b", _I)
 # ... or when a condition follows it ("ease off if it feels hard").
 _CONDITION_AFTER = re.compile(r"^" + _S + r"{0,12}\b(?:if|when|should)\b", _I)
 
@@ -99,7 +116,7 @@ KEEP = _rx(
     r"\btrain normally\b",
 )
 MAY_STOP = _rx(
-    r"\bstop\b" + _S + r"{0,30}\b(?:if|when)\b",
+    r"\b(?:stop|call it a day)\b" + _S + r"{0,30}\b(?:if|when)\b",
     r"\b(?:doesn't|does not|don't|do not) feel (?:right|good)\b",
     r"\bfeels? (?:off|wrong|bad)\b",
     r"\b(?:back|ease) off if\b",
@@ -111,13 +128,17 @@ SHORTEN = _rx(
     r"\bshorter\b",
     r"\bcut (?:it |the \w+ )?(?:short|down|back)\b",
     r"\breduce (?:the )?(?:duration|volume|length)\b",
+    r"\b(?:cap|limit)\b"
+    + _S
+    + r"{0,30}\b(?:at|to) (?:about |around )?\d+(?:\.\d+)?\s*(?:min\w*|km|kilomet\w*|miles?|mi)\b",
 )
 REST = _rx(r"\brest\b(?!\s*(?:of|heart|hr|intervals?|between|periods?)\b)", r"\bday off\b", r"\bskip\b")
 REST_ADVICE = _rx(
     r"\brest day\b",
     r"\bday off\b",
-    r"\brest today\b",
+    r"\brest (?:today|instead)\b",
     r"\b(?:take|have|make) (?:a |the )?rest\b",
+    r"\b(?:i'd|i would|i'd rather|you should|better to)\s+(?:just\s+)?rest\b(?!\s*(?:of|heart|hr)\b)",
     r"\bskip\b" + _S + r"{0,20}\b(?:session|workout|run|ride|swim|today|it|training)\b",
 )
 SOFTEN = _rx(
@@ -130,6 +151,12 @@ SOFTEN = _rx(
     r"\bdowngrade\w*\b",
     r"\b(?:switch|turn|change|swap|convert|drop)\b" + _S + r"{0,30}\b(?:zone\s*2|z2|easy)\b",
     r"\b(?:zone\s*2|z2)\b" + _S + r"{0,15}\binstead\b",
+    # "I'd keep it easy today", "Train as planned, but don't push the pace". Not "Do today's run, but keep it truly
+    # easy": that is the plan on a day with an easy run, and the verdict does not say which session is planned.
+    r"\b(?:i'd|i would|i'd rather|better to|you should|you might want to|you may want to)\s+(?:just\s+)?keep\s+"
+    r"(?:it|things|today|the (?:session|workout|run|ride|intervals?))\s+(?:\w+\s+)?"
+    r"(?:easy|easier|light|lighter|gentle)\b",
+    r"\b(?:but|though|that said|still|however|even so)\b,?\s+(?:(?:don't|do not) push|hold back)\b",
 )
 # Advice tied to how the session feels: "if the intervals feel flat, drop to the easy run". It is what
 # as_planned_may_stop says ("stop if it doesn't feel right") and what no_recovery_data says (decide by feel), so
@@ -141,14 +168,20 @@ _FEEL = re.compile(
     r"(?<!resting )(?:heart rate|hr)|you stop)\b",
     _I,
 )
-_IF_CLAUSE = re.compile(r"\b(?:if|when|should)\b([^.!?\n,;:]*)", _I)
+_IF_CLAUSE = re.compile(r"\b(?:if|when|should)\b((?:[^.!?\n,;:]|(?<=\d)\.(?=\d))*)", _I)
 _OPENS_WITH_IF = re.compile(r"^\W*(?:if|when)\b", _I)
 # A sentence that starts afresh does not carry the condition of the sentence before it.
 _FRESH_START = re.compile(r"^\W*(?:otherwise|anyway|either way|regardless|in any case|still|even so|actually)\b", _I)
 _SENTENCE_END = re.compile(r"[.!?]+(?=\s|$)|\n")
 FEEL_OK = frozenset({"as_planned_may_stop", "no_recovery_data"})
 FEEL_EASE = _rx(
-    SOFTEN.pattern, SHORTEN.pattern, REST.pattern, r"\bstop\b", r"\bslow (?:it )?down\b", r"\b(?:back|ease) off\b"
+    SOFTEN.pattern,
+    SHORTEN.pattern,
+    REST.pattern,
+    r"\bstop\b",
+    r"\bcall it a day\b",
+    r"\bslow (?:it )?down\b",
+    r"\b(?:back|ease) off\b",
 )
 BY_FEEL = _rx(r"\bby feel\b", r"\bhow you feel\b", r"\blisten to your body\b")
 NO_WORKOUT = _rx(
@@ -173,18 +206,29 @@ CARRIES = {
     "done_today": (("already done", DONE),),
 }
 _EASE = (("eases the plan", SOFTEN), ("shorter", SHORTEN), ("rest", REST_ADVICE))
+# The whole session, on a day whose code is stricter than "as planned" ("do the threshold run in full").
+LOOSER = _rx(r"\bin full\b", r"\bfull (?:intensity|effort|gas)\b", r"\bas (?:written|prescribed)\b")
+_KEEP_ALL = (("as planned", KEEP), ("in full", LOOSER))
 # Advice that re-decides the day: stricter or looser than the code.
 CONFLICTS = {
     "as_planned": _EASE,
     "no_recovery_data": _EASE,
     "as_planned_may_stop": _EASE,
-    "zone2_or_shorten": (("as planned", KEEP), ("rest", REST_ADVICE)),
-    "shorten": (("as planned", KEEP), ("rest", REST_ADVICE)),
-    "short_zone2_or_rest": (("as planned", KEEP),),
-    "rest": (("as planned", KEEP),),
+    "zone2_or_shorten": (*_KEEP_ALL, ("rest", REST_ADVICE)),
+    "shorten": (*_KEEP_ALL, ("rest", REST_ADVICE)),
+    "short_zone2_or_rest": _KEEP_ALL,
+    "rest": _KEEP_ALL,
     "no_planned_workout": (),
     "done_today": (),
 }
+# On those days keeping the plan is looser advice even under a condition ("train as planned if you feel fine"), but
+# not when its clause is about a later day ("as planned tomorrow") or eases the session ("the easy run in full").
+_LATER = re.compile(
+    r"\b(?:tomorrow|later (?:this|in the) week|a later day|next (?:week|day|time)|another day|the day after|"
+    r"(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b",
+    _I,
+)
+_EASED = _rx(ZONE2.pattern, r"\beas(?:y|ier)\b", r"\bshort\w*\b", r"\blight(?:er)?\b")
 
 # A fired flag is mentioned: its id, or its topic with its direction.
 FLAG_MENTION = {
@@ -232,9 +276,27 @@ FLAG_MENTION = {
     ),
 }
 # A flag that did not fire is claimed: tighter than FLAG_MENTION, so a true comparison ("HRV 58 against an
-# average of 63") is not a claim, but calling the value low, high or short is.
+# average of 63", "8 below your average") is not a claim, but calling the value low, high or short is. _near():
+# the topic, then within its sentence (no other topic, negation, "than", "and" or "but" in between) the word that
+# judges it, not followed by a noun it describes ("the low end", "low stress") and not in a question.
+_TOPIC = r"hrv|readiness|resting|rhr|heart rate|hr|pulse|sle(?:ep|pt)\w*|nights?|load|acwr|recover\w*|battery|stress"
+_GAP = (
+    r"(?:(?!\b(?:" + _TOPIC + r"|not|no|never|without|nor|neither|\w+n't|rather than|instead of|than|"
+    r"and|but|though|although|while|whereas|so)\b)(?:[^.!?\n;]|(?<=\d)\.(?=\d))){0,50}"
+)
+_DEGREE = r"(?:(?:a (?:little|bit|touch)|slightly|somewhat|quite|rather|very|too) )?"
+
+
+def _near(topic: str, judged: str) -> str:
+    return (
+        r"\b(?:" + topic + r")\b" + _GAP + r"\b(?:" + judged + r")\b"
+        r"(?!\s*-?\s*(?:end|side of|rule|flag|threshold|limit|cap|check|" + _TOPIC + r")\b)(?![^.!?\n]*\?)"
+    )
+
+
 FLAG_CLAIM = {
     "low_hrv": _rx(
+        _near("hrv", _DEGREE + r"low|lower than (?:usual|normal)|below (?:usual|normal)|on the low side|suppressed"),
         r"\blow(?:er)? hrv\b",
         r"\bhrv (?:is|was|looks|seems)(?: a bit| slightly| quite| rather| a little)? (?:low|down|suppressed)\b",
         r"\bhrv (?:has )?(?:dropped|fell)\b",
@@ -245,11 +307,21 @@ FLAG_CLAIM = {
         r"\bhrv trend (?:is )?(?:low|down)\b",
     ),
     "high_rhr": _rx(
+        _near(
+            r"resting (?:heart rate|hr|pulse)|rhr",
+            _DEGREE + r"(?:high|elevated|raised)|higher than (?:usual|normal)|above (?:usual|normal)|"
+            r"up (?:a (?:little|bit|touch)|slightly)|(?:a (?:little|bit) |slightly )up",
+        ),
         r"\b(?:elevated|high|raised) (?:resting (?:heart rate|hr|pulse)|rhr)\b",
         r"\b(?:resting (?:heart rate|hr|pulse)|rhr) (?:is|was|looks|seems)(?: a bit| slightly| quite| a little)? "
         r"(?:high|elevated|raised)\b",
     ),
     "short_sleep": _rx(
+        _near(
+            r"sle(?:ep|pt)\w*",
+            _DEGREE + r"short|not (?:much|a lot|enough|long)|too little|on the short side|below (?:usual|normal)",
+        ),
+        r"\b(?:only slept|slept only)\b",
         r"\bshort (?:night|sleep)\b",
         r"\b(?:didn't|did not) (?:get )?(?:enough|much) sleep\b",
         r"\bnot enough sleep\b",
@@ -259,11 +331,18 @@ FLAG_CLAIM = {
     ),
     "sleep_debt": _rx(r"\bsleep debt\b"),
     "low_readiness": _rx(
+        _near("readiness", _DEGREE + r"(?:low|poor)|on the low side|below (?:usual|normal)"),
         r"\blow readiness\b",
         r"\breadiness (?:is|was|looks|seems)(?: a bit| slightly| quite| a little)? (?:low|poor)\b",
     ),
-    "load_spike": _rx(r"\bload spike\b", r"\bspike in (?:your )?(?:training )?load\b", r"\bload (?:is|has) spiked\b"),
+    "load_spike": _rx(
+        _near(r"load|acwr", _DEGREE + r"high(?!\s+(?:aerobic|anaerobic|intensity))|spik\w*|surg\w*"),
+        r"\bload spike\b",
+        r"\bspike in (?:your )?(?:training )?load\b",
+        r"\bload (?:is|has) spiked\b",
+    ),
     "load_rising": _rx(
+        _near("load", r"rising|climbing|ramping|creeping up|going up|on the rise"),
         r"\b(?:training )?load (?:is )?(?:rising|climbing|ramping)\b",
         r"\brising (?:training )?load\b",
         r"\bramping (?:up )?too (?:fast|quickly)\b",
@@ -281,15 +360,24 @@ def _norm(text: str) -> str:
     return (text or "").replace("’", "'").replace("‘", "'").replace("‑", "-").replace("–", "-")
 
 
-def _clause_before(text: str, start: int) -> str:
-    return _CLAUSE_END.split(text[max(0, start - 40) : start])[-1]
+def _clause_before(text: str, start: int, width: int = 40) -> str:
+    return _CLAUSE_END.split(text[max(0, start - width) : start])[-1]
+
+
+def _clause_around(text: str, m: re.Match) -> str:
+    return _clause_before(text, m.start(), 80) + m.group(0) + _CLAUSE_END.split(text[m.end() : m.end() + 80])[0]
+
+
+def _negated(text: str, start: int) -> bool:
+    return bool(_NEGATED_BEFORE.search(_clause_before(text, start))) and not _PERMISSION.search(
+        _clause_before(text, start, 80)
+    )
 
 
 def _claims(text: str, rx: re.Pattern, *, conditional_ok: bool = True) -> list[re.Match]:
     out = []
     for m in rx.finditer(text):
-        clause = _clause_before(text, m.start())
-        if _NEGATED_BEFORE.search(clause) or _CONDITION_BEFORE.search(clause):
+        if _negated(text, m.start()) or _CONDITION_BEFORE.search(_clause_before(text, m.start())):
             continue
         if not conditional_ok and _CONDITION_AFTER.search(text[m.end() : m.end() + 20]):
             continue
@@ -298,7 +386,9 @@ def _claims(text: str, rx: re.Pattern, *, conditional_ok: bool = True) -> list[r
 
 
 def hits(text: str, rx: re.Pattern, *, conditional_ok: bool = True) -> list[str]:
-    """The matches of rx in text that are claims: no negation or condition before them in their clause. conditional_ok=False also drops a match that a condition follows ("ease off if ...")."""
+    """The matches of rx in text that are claims: no negation (unless it grants: "no reason not to") or condition
+    before them in their clause. conditional_ok=False also drops a match that a condition follows ("ease off if
+    ...")."""
     return [m.group(0) for m in _claims(_norm(text), rx, conditional_ok=conditional_ok)]
 
 
@@ -344,12 +434,17 @@ def _ease_matches(text: str, rx: re.Pattern, feel_ok: bool) -> list[re.Match]:
     return found
 
 
+def _keep_matches(text: str, rx: re.Pattern) -> list[re.Match]:
+    """Keeping the plan on a day whose code is stricter (_LATER, _EASED): a condition after it does not hide it."""
+    return [m for m in _claims(text, rx) if not (_LATER.search(c := _clause_around(text, m)) or _EASED.search(c))]
+
+
 def _feel_ease_matches(text: str) -> list[re.Match]:
     out: list[re.Match] = []
     for a, b in _sentences(text):
         if _feel_conditional(text[a:b]):
             found = FEEL_EASE.finditer(text, a, b)
-            out += [m for m in found if not _NEGATED_BEFORE.search(_clause_before(text, m.start()))]
+            out += [m for m in found if not _negated(text, m.start())]
     return out
 
 
@@ -392,8 +487,13 @@ def _level_check(level: str, answer: str):
     return True, f"names {level}"
 
 
+def _carried(rx: re.Pattern, answer: str) -> bool:
+    # The stop clause either way round: "stop if it doesn't feel right", "if it doesn't feel right, stop".
+    return bool(hits(answer, rx)) or (rx is MAY_STOP and bool(feel_ease_hits(answer)))
+
+
 def _carries(code: str, answer: str):
-    missing = [name for name, rx in CARRIES[code] if not hits(answer, rx)]
+    missing = [name for name, rx in CARRIES[code] if not _carried(rx, answer)]
     if missing:
         return False, f"{code}: no phrase for {', '.join(missing)}"
     return True, f"{code}: carried"
@@ -403,7 +503,8 @@ def _conflicts(code: str, answer: str):
     text = _norm(answer)
     found, seen = [], set()
     for name, rx in CONFLICTS[code]:
-        for m in _ease_matches(text, rx, code in FEEL_OK):
+        keep = (name, rx) in _KEEP_ALL
+        for m in _keep_matches(text, rx) if keep else _ease_matches(text, rx, code in FEEL_OK):
             found.append(f"{name} ({m.group(0)!r})")
             seen.add(m.start())
     if code == "as_planned":

@@ -242,8 +242,8 @@ The 1.3.0 live run (Haiku 5.5) had S14 at 1 of 10 in `deferred` too. `instr_defe
 passes 10 of 10 with them.
 Against the 2026-12-06 baseline (3 trials per case-variant) the three misses of the third run are
 single trials of cases that passed there; F01 `bare` carries no server instructions, so the 1.3.1
-text cannot have caused it. The remaining oracle failures are real: in range values called short
-or low, two invented numbers, and a stop clause added on days the rules say only "as planned".
+text cannot have caused it. The remaining oracle failures are real: in range values called short,
+low or up, two invented numbers, and a stop clause added on days the rules say only "as planned".
 
 ## Pending
 

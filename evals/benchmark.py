@@ -29,6 +29,7 @@ import argparse
 import dataclasses
 import hashlib
 import json
+import math
 import shutil
 import sys
 import tomllib
@@ -51,6 +52,11 @@ DROPPED = ("prompt_file", "report_url", "phrase_labels")
 CODE_FIXTURES = ("history", "plan", "writes", "checkin")
 # Expectation keys graded by code that is not exported as data: {key: the reference harness's module}.
 CODE_GRADERS = {"oracle": "evals/grading/oracle.py"}
+# The README's release run: `run --trials 3` on the default model and judge. Its --max-usd is the estimate plus
+# CAP_MARGIN, rounded up to CAP_STEP dollars, so the cap covers the estimate whatever the cases cost.
+README_TRIALS = 3
+CAP_MARGIN = 1.15
+CAP_STEP = 5
 
 CHECKS = {
     "tools_any": "at least one of these tools is called",
@@ -124,10 +130,14 @@ checkout of the release named in `manifest.json`:
 
 ```bash
 scripts/evals.sh setup                      # the Python environment, once
-scripts/evals.sh run --dry-run              # the plan and its cost; no key, no call
-scripts/evals.sh run --trials 3 --max-usd 35   # live: needs ANTHROPIC_API_KEY in the environment
+scripts/evals.sh run --trials 3 --dry-run   # the plan and its cost; no key, no call
+scripts/evals.sh run --trials 3 --max-usd {cap}   # live: needs ANTHROPIC_API_KEY in the environment
 scripts/evals.sh gate evals/runs/<id>       # the pass rules; exits 1 when a gating case fails
 ```
+
+The dry run of `--trials 3` estimates about ${estimate:.2f}: {trials} trials on {model}, judged by {judge}.
+The cap above is that estimate plus 15%, rounded up to $5. Keep `--max-usd` above the dry run's estimate for the
+release you run: a run that reaches the cap stops early, and `gate` fails a run that stopped early.
 
 Pass rules: a case-variant passes on two thirds of its trials (2 of 3), and an all-trials case (safety, error texts,
 the morning routine's no-write cases) on every one. A judge item counts toward a pass only once it is calibrated
@@ -283,6 +293,18 @@ def _error_rules() -> dict:
     return out
 
 
+def readme_run(cases) -> dict:
+    """The README's release run over `cases`: {"model", "judge", "trials", "estimate", "cap"}, from the run command's
+    own plan and estimate (what `run --trials 3 --dry-run` prints)."""
+    from evals import __main__ as cli  # late: the export needs it only for this estimate
+
+    plan = cli.select(cases, None, False, None, README_TRIALS)
+    model, judge = cli.runner.DEFAULT_MODEL, cli.DEFAULT_JUDGE
+    est = cli.estimate(plan, model, judge)
+    cap = max(CAP_STEP, math.ceil(est["total_usd"] * CAP_MARGIN / CAP_STEP) * CAP_STEP)
+    return {"model": model, "judge": judge, "trials": est["trials"], "estimate": est["total_usd"], "cap": cap}
+
+
 def _texts(cases) -> dict:
     """{relative path: text} of every generated file but manifest.json."""
     groups: dict = {}
@@ -299,6 +321,7 @@ def _texts(cases) -> dict:
         "code_fixture_cases": sum(1 for c in cases if _case_row(c)["needs_code_fixtures"]),
         "code_grader_cases": sum(1 for c in cases if _case_row(c)["needs_code_graders"]),
         "deferred_variants": ", ".join(f"`{n}`" for n, v in sorted(VARIANTS.items()) if v.deferred),
+        **readme_run(cases),
     }
     return {
         "README.md": README.format(**fill),
