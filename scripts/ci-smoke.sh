@@ -11,10 +11,11 @@
 # coach-mcp-for-garmin:smoke), SMOKE_PYTHON (default python3), SMOKE_BUILD=0
 # to test SMOKE_IMAGE as it is, SMOKE_NAME (default coach-mcp-smoke-<pid>): the
 # prefix of the container names and the Compose project name.
-# The plan legs (7 and 8; SMOKE_PLAN=0 skips them) build the history image too
+# The plan legs (7 to 9; SMOKE_PLAN=0 skips them) build the history image too
 # (HISTORY=1, tagged SMOKE_HISTORY_IMAGE, default <SMOKE_IMAGE>-history) and run
 # it with HISTORY_SEARCH, PLAN_TOOLS, PLAN_TRACKING and PLAN_WRITES on, then with
-# only HISTORY_SEARCH and PLAN_TOOLS, against a throwaway pgvector container
+# only HISTORY_SEARCH and PLAN_TOOLS, then in key mode with only CHECKIN on (a
+# database of its own), against a throwaway pgvector container
 # (SMOKE_PG_IMAGE, default CI's pgvector/pgvector:0.8.7-pg17) on an internal
 # Docker network of their own: no Garmin login and no way out of that network.
 # The expected tools come from config/enabled-tools.txt (full mode) and
@@ -345,14 +346,18 @@ else
 	echo "NOTE  compose: no compose.yaml, the compose leg is skipped"
 fi
 
-# --- 7. and 8. the plan legs: the history image against a throwaway Postgres --------------------
-# launch.py's own tool sets (HISTORY_TOOLS, PLAN_READ_TOOLS, PLAN_REVIEW_TOOLS, OWN_WRITE_TOOLS and
-# GARMIN_WRITE_TOOLS); scripts/tests/test_ci_smoke_probe.py keeps these copies equal to ext/launch.py.
+# --- 7. to 9. the plan legs: the history image against a throwaway Postgres --------------------
+# launch.py's own tool sets (HISTORY_TOOLS, PLAN_READ_TOOLS, PLAN_REVIEW_TOOLS, OWN_WRITE_TOOLS without
+# CHECKIN_WRITE_TOOLS, as the plan-all leg leaves CHECKIN off, GARMIN_WRITE_TOOLS, and the check-in leg's
+# CHECKIN_READ_TOOLS and CHECKIN_WRITE_TOOLS); scripts/tests/test_ci_smoke_probe.py keeps these copies equal
+# to ext/launch.py.
 PLAN_HISTORY_TOOLS="find_similar_weeks search_history"
 PLAN_READ_TOOLS="plan_assess plan_get plan_preview"
 PLAN_REVIEW_TOOLS="plan_review_week"
 PLAN_WRITE_TOOLS="log_feedback plan_activate plan_apply_changes plan_cancel plan_commit"
 PLAN_GARMIN_WRITE_TOOLS="plan_apply_changes plan_cancel plan_commit"
+CHECKIN_READ_TOOLS="get_checkins"
+CHECKIN_WRITE_TOOLS="log_checkin"
 # upstream garmin_mcp prints this without a Garmin login (every full-mode leg); any other ERROR line fails.
 NO_LOGIN_LINE="ERROR: Garmin login from saved tokens failed and no credentials were provided."
 # Distinct argument values: the log must not carry them (tool arguments are never logged).
@@ -376,7 +381,7 @@ log_errors() {
 # plan_log_hits FILE: lines of FILE that hold a secret value of this run or a tool argument of the probe.
 plan_log_hits() {
 	grep -cF -e "$OWNER_SECRET" -e "$MCP_BEARER_TOKEN" -e "$POSTGRES_PASSWORD" -e "$HISTORY_TOKEN_KEY" \
-		-e "$DATABASE_URL" -e "$ARG_PLAN" -e "${ARG_TOKEN#ct1.}" -e "$ARG_DATE" "$1" || true
+		-e "$DATABASE_URL" -e "$GARMIN_PERSONAL_API_KEY" -e "$ARG_PLAN" -e "${ARG_TOKEN#ct1.}" -e "$ARG_DATE" "$1" || true
 }
 # client APP SCRIPT ARGS...: run SCRIPT (from $CLIENT) with the image's Python in APP's network namespace, as
 # nobody, with the two sign-in secrets by name: it reaches the server at 127.0.0.1:8080 and nothing else.
@@ -387,13 +392,24 @@ client() {
 		-v "$CLIENT:/w:ro" --entrypoint python "$HIMAGE" -B "$@"
 }
 
-# plan_leg LABEL all|read: one app container on the plan network. all: HISTORY_SEARCH, PLAN_TOOLS,
-# PLAN_TRACKING and PLAN_WRITES on; read: HISTORY_SEARCH and PLAN_TOOLS only.
+# plan_leg LABEL all|read|checkin: one app container on the plan network. all: HISTORY_SEARCH, PLAN_TOOLS,
+# PLAN_TRACKING and PLAN_WRITES on; read: HISTORY_SEARCH and PLAN_TOOLS only; checkin: key mode with only
+# CHECKIN on (the app creates its table itself: no HISTORY_SEARCH, no worker, no history migrations).
 plan_leg() {
 	local label=$1 mode=$2 app="$PR-$1" tools writes="" instr=INSTRUCTIONS want health i code ok n errs hits
-	local env=("${SECRETS[@]}" -e HISTORY_TOKEN_KEY -e DATABASE_URL -e PUBLIC_URL=http://127.0.0.1:8080
-		-e REPORT_TZ=UTC -e GARMIN_AUTH=full -e ROLE=app -e HISTORY_SEARCH=on -e PLAN_TOOLS=on)
+	local base_tools=$FULL_TOOLS ready=503 garmin_error="Garmin login missing or expired"
+	local env=("${SECRETS[@]}" -e DATABASE_URL -e PUBLIC_URL=http://127.0.0.1:8080 -e REPORT_TZ=UTC -e ROLE=app)
 	tools="$PLAN_HISTORY_TOOLS $PLAN_READ_TOOLS"
+	if [ "$mode" = checkin ]; then
+		env+=(-e GARMIN_AUTH=key -e GARMIN_PERSONAL_API_KEY -e CHECKIN=on)
+		base_tools=$KEY_TOOLS ready=200 garmin_error="Garmin Connect did not answer" instr=INSTRUCTIONS_KEY
+		tools=$CHECKIN_READ_TOOLS
+		writes=$CHECKIN_WRITE_TOOLS
+		# shellcheck disable=SC2086
+		want="launch: config OK ($((KEY_N + $(nwords $tools))) read-only tools, Garmin Personal API key; log_checkin writes only the app's database; check-in on)"
+	else
+		env+=(-e HISTORY_TOKEN_KEY -e GARMIN_AUTH=full -e HISTORY_SEARCH=on -e PLAN_TOOLS=on)
+	fi
 	if [ "$mode" = all ]; then
 		env+=(-e PLAN_TRACKING=on -e PLAN_WRITES=on)
 		tools="$tools $PLAN_REVIEW_TOOLS"
@@ -401,18 +417,19 @@ plan_leg() {
 		instr=INSTRUCTIONS_PLAN_TRACKING
 		# shellcheck disable=SC2086 # word lists on purpose
 		want="launch: config OK ($((FULL_N + $(nwords $tools))) read-only tools and $(nwords $PLAN_GARMIN_WRITE_TOOLS) plan write tools; log_feedback and plan_activate write only the app's database; history search on, plan tools on, plan writes on, plan tracking on)"
-	else
+	elif [ "$mode" = read ]; then
 		# shellcheck disable=SC2086
 		want="launch: config OK ($((FULL_N + $(nwords $tools))) read-only tools; history search on, plan tools on)"
 	fi
-	# The expected tools (test-protocol.py adds --write-tools itself) and instructions, from this checkout.
+	# The expected tools (test-protocol.py adds --write-tools itself) and instructions, from this checkout:
+	# with log_checkin on, server_instructions.with_checkin() of the mode's text, as launch.main() sends it.
 	# shellcheck disable=SC2086
 	{
-		tool_names "$FULL_TOOLS"
+		tool_names "$base_tools"
 		printf '%s\n' $tools
 	} >"$CLIENT/$label-tools.txt"
-	"$PY" -B -c 'import sys; sys.path.insert(0, "ext"); import server_instructions as s; sys.stdout.write(getattr(s, sys.argv[1]))' \
-		"$instr" >"$CLIENT/$label-instructions.txt"
+	"$PY" -B -c 'import sys; sys.path.insert(0, "ext"); import server_instructions as s; t = getattr(s, sys.argv[1])
+sys.stdout.write(s.with_checkin(t) if sys.argv[2] == "checkin" else t)' "$instr" "$mode" >"$CLIENT/$label-instructions.txt"
 	chmod 644 "$CLIENT/$label-tools.txt" "$CLIENT/$label-instructions.txt"
 
 	# --check-config alone, with no network at all: exit 0 and the line that names the tools and the writes.
@@ -456,6 +473,16 @@ plan_leg() {
 		ok=no
 		[ "$got_v" = "$versions" ] && [ "$got_t" = "$n_tables" ] && [ "$n_tables" -gt 0 ] && ok=yes
 		check "$label/migrations" "$ok" "history.schema_migrations: ${got_v:-none} (want $versions); plan tables: $got_t of $n_tables ($tables)"
+	elif [ "$mode" = checkin ]; then
+		# The app's checkin-setup thread runs 006_checkins.sql on its own: the table, and no migrations table.
+		local got=none sql="select to_regclass('history.checkins') is not null, to_regclass('history.schema_migrations') is null"
+		for i in $(seq 1 60); do
+			got=$(docker exec "$PG" psql -U coach -d "${DATABASE_URL##*/}" -Atc "$sql" 2>/dev/null || echo none)
+			[ "$got" = "t|t" ] && break
+			sleep 1
+		done
+		check "$label/table" "$(yes_if test "$got" = "t|t")" \
+			"history.checkins exists, history.schema_migrations does not: $got after ${i}s (want t|t)"
 	fi
 
 	local proto=(--url http://127.0.0.1:8080/mcp --tools-file "/w/$label-tools.txt" --expect-version "$VERSION")
@@ -469,16 +496,19 @@ plan_leg() {
 	indent "$WORK/$label-protocol.txt"
 
 	local base
-	base=$(tool_names "$FULL_TOOLS" | paste -sd' ' -)
+	base=$(tool_names "$base_tools" | paste -sd' ' -)
 	# shellcheck disable=SC2086
-	local probe=(--expect-ready 503 --expect-names "$(csv $base $tools $writes)"
+	local probe=(--expect-ready "$ready" --expect-names "$(csv $base $tools $writes)"
 		--expect-version "$VERSION" --call get_stats --call-args "{\"date\": \"$ARG_DATE\"}"
-		--expect-error "Garmin login missing or expired" --instructions "/w/$label-instructions.txt")
+		--expect-error "$garmin_error" --instructions "/w/$label-instructions.txt")
 	if [ "$mode" = all ]; then
 		# shellcheck disable=SC2086
 		probe+=(--write-tools "$(csv $writes)" --refused-call plan_commit
 			--refused-args "{\"plan_id\": \"$ARG_PLAN\", \"commit_token\": \"$ARG_TOKEN\"}"
 			--expect-refusal no_write_permission --oauth yes --oauth-refusal unknown_token)
+	elif [ "$mode" = checkin ]; then
+		# shellcheck disable=SC2086
+		probe+=(--write-tools "$(csv $writes)" --oauth no)
 	else
 		probe+=(--oauth no)
 	fi
@@ -503,7 +533,7 @@ plan_leg() {
 	[ "$errs" = 0 ] || log_errors "$WORK/$label.log" | head -n 10 | sed 's/^/      /'
 	hits=$(plan_log_hits "$WORK/$label.log")
 	check "$label/log-secrets" "$(yes_if test "$hits" = 0)" \
-		"no secret value (Postgres password, DATABASE_URL, HISTORY_TOKEN_KEY included) and no tool argument value in $n log lines"
+		"no secret value (Postgres password, DATABASE_URL, HISTORY_TOKEN_KEY, the fake key included) and no tool argument value in $n log lines"
 	ok=no
 	[ "$(grep -c "garmin-mcp exited" "$WORK/$label.log" || true)" = 0 ] &&
 		[ "$(docker inspect -f '{{.State.Running}}' "$app")" = true ] && ok=yes
@@ -562,6 +592,13 @@ else
 	if [ "$up" = yes ]; then
 		plan_leg plan-all all
 		plan_leg plan-read read
+		# A database of its own, so the check-in leg starts with no history schema and no migrations table;
+		# its DATABASE_URL reaches the leg's docker commands by name only, as the others' does.
+		if quiet docker exec "$PG" psql -U coach -d coach -c 'create database checkin'; then
+			DATABASE_URL="${DATABASE_URL%/coach}/checkin" plan_leg checkin checkin
+		else
+			check checkin/database no "create database checkin failed"
+		fi
 	else
 		echo "NOTE  plan: no Postgres, the plan legs are not run"
 	fi

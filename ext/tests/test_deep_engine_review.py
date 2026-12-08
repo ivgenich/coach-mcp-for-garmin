@@ -137,6 +137,7 @@ class Thresholds(ReviewBase):
                 "pain": 4,
                 "missed_week_cap": 1.10,
                 "red_level": "red",
+                "daily_caps": ["rest", "no_hard"],
             },
         )
         self.assertEqual(ws.THRESHOLDS["hrv_drop_ms"], 5)

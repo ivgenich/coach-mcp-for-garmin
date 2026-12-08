@@ -85,6 +85,20 @@ coach's sessions and logged pain 5 (knee) by date for 2026-11-22 (`plans.COACHED
 v4 read it, so `get_daily_status` carries `pain_cap` with `source` `logged_by_date`; the overlay
 `coach_threshold_today` puts a coach's threshold run on today's calendar, so the cap changes the recommendation.
 
+`start_server(..., plan="quality")` is `plan="tracked"` over `plans.PAINED_PLAN` with no feedback stored (case
+C07): the plan's own threshold run is today (2026-11-23), not run yet, and nothing caps it until a check-in does.
+With a `rest` or `no_hard` cap, `get_daily_status` points at the swap (`plan_swap`) and `plan_review_week`
+proposes A8 (review rules v2).
+
+`start_server(..., checkin="empty")` (or a `stored_*` fixture) runs the server as with `CHECKIN=on` (release
+1.3.0) over a memory store (`checkin.py`, the cases in `evals/cases/checkin.toml`, S14 and S15): launch serves the
+real `log_checkin` and `get_checkins`, and a `stored_*` fixture stores one record for the case's date before the
+first turn, which `get_daily_status` reads (daily rules v5's caps). The store is a
+`checkin_store.MemoryCheckinStore` (`srv.checkin_store`) whose clock is the case's date; it records the plan worlds'
+account, with the plan fixture's salt when the case has one, so no Garmin call looks the account up. The check-in code is not imported before the start: in a tree without `ext/checkin.py` and
+`ext/checkin_tools.py` a check-in case raises `CheckinToolsMissing` and the other cases run as before.
+`checkin="off"` (the default) changes nothing.
+
 `start_server(..., plan="memory", writes="on")` (or `declined`, `committed`) serves Stage 2's real `plan_commit`
 and `plan_cancel` as `PLAN_WRITES=on` does (`plans.py`): launch's features read `plan_writes` on, so launch
 registers the write tools with their write hints, adds `commit_days` and a commit token to `plan_preview`, sends

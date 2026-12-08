@@ -15,14 +15,15 @@
 | "Compare November with October" | Totals, averages and changes between two periods |
 | "Show me the climbs on my race course" | A saved Garmin course's climbs and elevation profile (`full` mode) |
 | "Build me a plan for my half marathon" | A training plan, with optional plans turned on (`full` mode, preview: [Training plans](docs/training-plan.md)) |
+| "Feel 2/5, heavy legs, runny nose" | Stored as your morning check-in, and today's advice capped by it (optional, `CHECKIN=on`: [Morning check-in](docs/tools.md#morning-check-in)) |
 
 Coach MCP for Garmin is an MCP server you deploy for yourself. MCP (Model Context Protocol) is the
 open standard Claude uses to call tools on servers like this one: you add your server to Claude as a
 connector, and it works in Claude on the web, in the desktop and mobile apps, and in Claude Code. On
 top of the tools of [Taxuspt/garmin_mcp](https://github.com/Taxuspt/garmin_mcp) it adds the daily
-and weekly status, the comparison of two periods, the course climb profile and the optional plans.
-Their numbers and levels come from fixed, versioned rules on the server, so Claude reports them
-instead of guessing. By default every tool only reads.
+and weekly status, the comparison of two periods, the course climb profile, the optional plans and
+an optional morning check-in. Their numbers and levels come from fixed, versioned rules on the
+server, so Claude reports them instead of guessing. By default every tool only reads.
 
 > **Read this first.** This project is not affiliated with or endorsed by Garmin. In `full` mode
 > it reaches Garmin through an unofficial interface that may stop working, may breach Garmin's

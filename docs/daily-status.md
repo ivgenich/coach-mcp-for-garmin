@@ -8,6 +8,8 @@ The tool returns JSON with:
 
 - `level`: `green`, `yellow`, `red`, or `incomplete` when neither sleep nor Training
   Readiness has synced yet; `recommendation` for today's planned workout.
+- `level_reason` (1.3.0): which branch of the level rule decided, and the flags it counted, so
+  an answer can explain the level without working it out again. See [level_reason](#level_reason).
 - `recovery`: sleep (duration, score, stages), HRV beside its 7-day average and Garmin's
   status, resting HR beside its 7-day average, Training Readiness, recovery time, Body
   Battery, stress, SpO2, respiration.
@@ -27,9 +29,15 @@ The tool returns JSON with:
 - `plan`, only with plan tracking on (`PLAN_TRACKING=on`, see
   [Training plans](training-plan.md)): today's session of the stored training plan, or
   `null` without an active plan (a draft is never shown), outside its weeks, or when its database read failed. See "Training plan" below.
-- `pain_cap`, only with plan tracking on and only when you logged pain of 4 or more, or sharp
-  pain, for yesterday or today, for a plan session or (since rules version 4) by date: the pain
-  behind the [pain cap](#pain-cap), its `source`, whether it changed the recommendation, and advice.
+- `pain_cap`, only when you logged pain of 4 or more, or sharp pain, for yesterday or today, for a
+  plan session or (since rules version 4) by date, both with plan tracking on, or (since rules
+  version 5) gave it in the day's check-in: the pain behind the [pain cap](#pain-cap), its
+  `source`, whether it changed the recommendation, and advice.
+- `checkin`, only with the check-in on (`CHECKIN=on`): the morning check-in stored for the date, or
+  `null` when there is none. See [Rules version 5](#rules-version-5).
+- `caps` and `recommendation_uncapped`, only when a cap applies (the check-in or logged pain): what
+  capped the recommendation, each with its advice, and the code before the caps. `plan_swap`, only
+  with an active plan: a pointer to the weekly review's swap. See [Rules version 5](#rules-version-5).
 
 ### Training plan
 
@@ -127,7 +135,7 @@ tool answers with that error instead of a status. A rate limit on any later call
 starts the server's 15-minute call guard ([Troubleshooting](troubleshooting.md)). The calibration recipe then ends with
 "calibration failed: no thresholds": fix the Garmin login and run it again.
 
-## Daily status rules v4
+## Daily status rules v5
 
 Baselines are your own: Garmin's 7-day averages. The thresholds are starting values (see
 "Calibration"); each status carries them under `thresholds`, and the lactate threshold
@@ -163,7 +171,8 @@ otherwise, by the workouts still to do:
 | yellow | 2 | `zone2_or_shorten`: make it Zone 2 or shorten it | `as_planned` |
 | red | any | `short_zone2_or_rest`: short Zone 2, or rest | `shorten` |
 
-With plan tracking on, logged pain can then cap the code: see [Pain cap](#pain-cap).
+Logged pain and the morning check-in can then cap the code: see [Pain cap](#pain-cap) and
+[Rules version 5](#rules-version-5).
 
 **Hard or long:** a workout is hard when its steps at intensity add up to at least 300 s
 or 1000 m of work (`hard_min_work_s`, `hard_min_work_m`), so a few strides never make a
@@ -231,7 +240,9 @@ then the latest), `threshold` (4), `capped` (`true` when the cap changed the rec
 `recommendation_uncapped` (the table's code) and `advice_en` ("if it persists or is sharp, see a
 physiotherapist or doctor"). The report text adds one "Pain" line. Without such feedback, with
 plan tracking off, without an active plan and no pain logged by date, or when the plan's database does
-not answer within 3 seconds, there is no `pain_cap` and the recommendation is the table's.
+not answer within 3 seconds, there is no `pain_cap` and the recommendation is the table's. Since rules
+version 5 the pain in the day's check-in is a third source, with or without plan tracking: see
+[Rules version 5](#rules-version-5).
 
 ### Rules version 4
 
@@ -270,6 +281,110 @@ thresholds, the table and the cap's own rule are those of version 3.
   the probe have no pain cap. The lookup adds one read of the database, inside the same 3-second limit;
   when it fails, the plan feedback's cap still applies.
 
+### Rules version 5
+
+New in 1.3.0. Flags, levels, thresholds and the table are those of version 4. What is new: the
+morning check-in, the new code `rest`, one cap stage for every cap, and `level_reason`.
+
+**The check-in.** With the check-in on (`CHECKIN=on`), Claude can store your answers to four short
+questions each morning: how you feel (`feel`, 1 to 5, 5 best), your legs (`legs`: `fresh`, `normal`,
+`heavy`, `sore`), cold symptoms (`symptoms`: `none`; `nose_throat`, nose and throat only: runny or
+blocked nose, sneezing, sore throat; `chest_fever_aches`: chest cold or cough, fever, body aches or
+unusual fatigue) and pain (`pain` 0-10, `pain_location`, `sharp`). The two symptom groups are the
+"above the neck" and "below the neck" groups of the IOC's 2022 consensus on acute respiratory
+illness in athletes. A field
+you did not answer is `null`, never a guess. The full status then has `checkin`: the record for the
+report's date with these six fields, or `null` when none is stored (the advice then comes from your
+watch and logged pain only, as in version 4). With the switch off there is no `checkin` key. A
+check-in for another date never caps the report's date. The check-in is read from the server's
+database, never from Garmin, within 3 seconds, side by side with the plan; when that read fails or is
+slower, the status comes without `checkin` and without its caps. It works in both Garmin modes, with
+or without a training plan.
+
+**The caps.** Each cap acts on the code the one before it left, so the code only ever moves down. They
+never change `level`, `flags` or `in_range`.
+
+| # | From | When | Cap | What it does to the code |
+|---|---|---|---|---|
+| 0 | Red flags you tell Claude in the chat | chest pain, fainting, fever and so on | none | No server rule: Claude gives the fixed referral sentence and no training advice, ahead of everything below |
+| 1 | Check-in symptoms | `chest_fever_aches` | `rest` | Every code becomes the new code `rest` ("Rest today."), `no_planned_workout`, `done_today` and `no_recovery_data` too |
+| 2 | Pain | the strongest of plan feedback, feedback by date and the check-in's pain, with pain 4 or more or sharp | `no_hard` | The [pain cap](#pain-cap) table; `rest` stays |
+| 3 | Check-in symptoms | `nose_throat` | `no_hard` | The same table: no hard session |
+| 4 | Check-in feel | `feel` 1 or 2 and at least one flag fired | `shorten` | `as_planned`, `as_planned_may_stop` and `no_recovery_data` become `shorten` ("Shorten the session."); every other code stays |
+
+- **Strictness**, weakest first: `as_planned` and `no_recovery_data`, then `as_planned_may_stop`, then
+  `shorten` and `zone2_or_shorten`, then `short_zone2_or_rest`, then `rest`. A cap never moves a code
+  to a weaker one.
+- **The `no_hard` table:** with a hard or long session still to do today (as for the pain cap), a code
+  that allows more than Zone 2 becomes `zone2_or_shorten`, or `short_zone2_or_rest` on a red day. With
+  only easy sessions left, or none, the code stays, and the cap is still listed with `changed: false`.
+- **One pain cap of three sources.** Plan feedback, feedback by date and the check-in's pain give one
+  cap: the higher pain, then sharp, then the later date; on a full tie the plan session, then the
+  record by date, then the check-in. The check-in's pain counts for its own date only, and `sharp`
+  counts only when you said so. `pain_cap.source` is then `checkin`, `workout_key`, `role` and `sport`
+  are `null`, `date` is the report's date, and the advice reads "Pain of 4 or more, or sharp pain, in
+  the check-in: no hard session today, and tell the coach who sets the sessions. If it persists or is
+  sharp, see a physiotherapist or doctor. Training guidance, not medical advice."
+- **Feel and legs never loosen the advice.** Feel 4 or 5 does nothing, and feel 1 or 2 with no flag
+  does nothing (the answer still shows it). `legs` is stored and shown, and no version 5 rule reads it.
+
+**Answer fields.** `recommendation` and `recommendation_en` are the capped code. When at least one cap
+applies, right after them come `recommendation_uncapped` (the code before the caps) and `caps`, a list
+in the order of the table: each `{"cap": "rest" | "no_hard" | "shorten", "source": "checkin_symptoms" |
+"plan_session" | "logged_by_date" | "checkin_pain" | "checkin_feel", "changed": true or false,
+"advice_en": "..."}`. `changed` is true for the cap that moved the code. Advice texts:
+
+- `rest`: "That symptom needs a doctor's check before any training: skip training today, and if it is
+  severe or getting worse, call your local emergency number now. Training guidance, not medical
+  advice." (the same referral sentence as for red flags, so the two never disagree);
+- `no_hard` from symptoms: "Nose and throat symptoms only: easy only today, no hard session. If
+  symptoms spread below the neck (chest, fever, aches) or get worse, rest and see a doctor. If a coach
+  sets your sessions, tell them. Training guidance, not medical advice.";
+- `no_hard` from pain: the pain cap's advice for its source;
+- `shorten`: "Feel 1 or 2 of 5 in the check-in, and a rule flagged your recovery: shorten today's
+  session. Training guidance, not medical advice."
+
+`pain_cap` keeps its version 4 shape: `capped` is true when the pain moved the code, and its
+`recommendation_uncapped` is the code before the caps. With logged pain and no check-in the
+recommendation and `pain_cap` are those of version 4; the answer then also has `caps` (one item) and
+`recommendation_uncapped`. The report text adds one "Check-in" line ("Check-in: feel 2, legs heavy,
+nose and throat; easy only today"), which a long text never drops; the check-in's pain is on the "Pain"
+line when it set the pain cap.
+
+**`plan_swap`.** With plan tracking on and an active plan, when a `rest` or `no_hard` cap applies on
+today's report and the plan has a session of today that the weekly review's A8 can swap, not yet done
+or partly done, the answer has
+`"plan_swap": {"rule": "A8", "workout_key": "...", "next": "plan_review_week"}`. A8 swaps a run's quality
+session or long run and a ride's or a swim's quality session; a race, a long ride or a long swim gets no
+pointer (the cap still applies to it), and neither does a report for an earlier day. The pointer and the
+review use the same test (`plan_review.a8_swappable`). It is only a pointer:
+`get_daily_status` proposes and writes nothing. Claude can offer it; on your yes, `plan_review_week`
+proposes the swap ([Training plans](training-plan.md)), and only your approval through the usual plan
+flow changes the plan's own workouts. A `shorten` cap gives no pointer. Without a plan, or for a
+coach's session on the Garmin calendar, the caps change only the daily advice; the server never
+changes a workout that is not its own.
+
+**In key mode** there is no calendar, so caps 2 and 3 treat the day as hard and give
+`zone2_or_shorten` (the cautious reading the table already uses), and fewer rules can fire, so cap 4
+fires less often. Key mode has no plan and no logged pain: only the check-in's caps apply.
+
+### level_reason
+
+New in 1.3.0, on the full status (not the probe): `{"code": ..., "flags": [...]}`, from the same
+function as the level, so the two never differ. It is an answer field only and changes no rule.
+
+| `code` | Level | When | `flags` |
+|---|---|---|---|
+| `red_flag` | red | any red flag | the red flags' ids |
+| `no_sleep_or_readiness` | incomplete | no red flag, and sleep and readiness both missing | `[]` |
+| `three_yellow_flags` | red | 3 or more yellow flags | the yellow flags' ids |
+| `yellow_flags` | yellow | 1 or 2 yellow flags | the yellow flags' ids |
+| `no_flags` | green | no flag fired | `[]` |
+
+A red flag wins over missing data, and missing data wins over yellow flags, as in the level rule. The
+ids are in the order of the flag table above. `no_flags` with a short `in_range` means few rules could
+run; `missing` says which values were absent.
+
 ## Calibration
 
 The thresholds are general starting values. After about four weeks of reports, compare
@@ -302,7 +417,8 @@ as a hard one, the cautious reading: on yellow and red days you get the advice f
 workout, and `no_planned_workout` and `done_today` never come. With `probe`, `readiness_ready`
 is `null` (not applicable): a routine of your own that waits for readiness must stop on `null`.
 Every answer carries a `key_mode_note` field, and its markdown text ends with that note. The
-rules and `RULES_VERSION` are the same in both modes (key mode has no plan, so no pain cap).
+rules and `RULES_VERSION` are the same in both modes (key mode has no plan, so no logged pain; the
+check-in and its caps work: see [Rules version 5](#rules-version-5)).
 
 The morning report recipe stores these statuses on a private claude.ai page:
 [recipes/claude-ai-morning-report/README.md](../recipes/claude-ai-morning-report/README.md).

@@ -602,7 +602,7 @@ class DailyPainCap(Quiet):
         )
         for key in ("level", "flags", "missing", "rules_version", "plan"):
             self.assertEqual(out[key], before[key])
-        self.assertEqual(out["rules_version"], 4)
+        self.assertEqual(out["rules_version"], 5)
         self.assertIn("Pain 5, calf after the long run planned for 2026-12-01: no hard session today", out["text"])
 
     def test_sharp_pain_2_caps(self):
@@ -779,7 +779,7 @@ class DailyPainByDate(Quiet):
         # Flags, level and the rest are the rules' own: only the recommendation moved.
         for key in ("level", "flags", "missing", "in_range", "today", "rules_version", "plan"):
             self.assertEqual(out[key], before[key])
-        self.assertEqual(out["rules_version"], 4)
+        self.assertEqual(out["rules_version"], 5)
         self.assertNotIn("plan_context", out)  # no plan: nothing to place the day in
         self.assertIn(
             "Pain 4, knee, logged for 2026-12-01: no hard session today; if it persists or is sharp, see a "

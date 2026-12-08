@@ -24,6 +24,10 @@ this is a page and not a doc.
 | `daily-report.md` | Settings and prompt of the daily routine (adds the weekly report on Sundays) |
 | `calibration.md` | Settings and prompt of a one-time routine that proposes threshold changes |
 
+The routine writes no note for your coach: it runs with no one to ask, and it cannot call the
+weekly review. For a weekly note to paste to your coach, ask the
+[coach Project](../coach-project/README.md#what-the-instructions-ask-of-claude).
+
 ## Placeholders
 
 | Placeholder | Replace with | In |
@@ -41,8 +45,9 @@ this is a page and not a doc.
 2. Create the daily routine from `daily-report.md`. The top of the file lists its
    settings (connector, allowed tools, schedule, model).
    A routine made before 1.2.5 lacks hard rule 6 (never call `log_feedback`,
-   `plan_activate` or any `plan_` tool): paste it into the routine's prompt. With plan
-   tracking on, the server offers those tools too.
+   `plan_activate` or any `plan_` tool), and one made before 1.3.0 lacks its
+   `log_checkin` sentence: paste the rule into the routine's prompt. With plan tracking or
+   the check-in on, the server offers those tools too.
 3. About four weeks after the first report, create the one-time routine from
    `calibration.md` (see [Calibration](../../docs/daily-status.md#calibration)). It needs at least 14 days
    with a feeling marked.
@@ -50,4 +55,6 @@ this is a page and not a doc.
 ## Privacy
 
 The page's database holds your daily and weekly statuses, which are health data. Keep
-the page private, and keep its one write rule for the owner only.
+the page private, and keep its one write rule for the owner only. With the check-in on
+(`CHECKIN=on`), each stored day also holds that morning's check-in (feel, legs, symptom group, pain).
+The server's 90 days do not apply to the page: it keeps what it stored.

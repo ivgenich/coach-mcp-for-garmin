@@ -1930,7 +1930,7 @@ round 5):
 ### Weekly review and what-if in every sport
 
 Step E. `plan_review_week` reviews every sport the plan schedules, each in its own unit, by the same rules and
-numbers as [Plan review rules v1](#plan-review-rules-v1) (`REVIEW_RULES_VERSION` stays 1):
+numbers as [Plan review rules v2](#plan-review-rules-v2) (step E kept `REVIEW_RULES_VERSION` at 1; 1.3.0 made it 2):
 
 | Sport | Unit | Volume read from | Linked activity counted |
 |---|---|---|---|
@@ -2646,10 +2646,10 @@ app test it was the refusal above, for a week the user never gave. The same hold
 Garmin account the history index has not recorded (only that account's plans are reviewed, as for `plan_get`)
 and a plan database that does not answer give their fixed texts before any Garmin read. It reads from Garmin the activities from two weeks before the week to today, the
 calendar, four weeks of HRV, the week's nights and Garmin's training status at the week's end (today's daily
-status only when the plan has a quality session today), refreshes the plan's links, reads the stored
-feedback and applies [Plan review rules v1](#plan-review-rules-v1). The answer: `metrics` (planned, due and
-done km, completion, session counts, the long run, easy RPE of both weeks, pain, HRV, short nights, ACWR,
-flags, next week's km), `changes` (each with `change_id`, `rule`, `kind`, `from`, `to`, a `reason` sentence
+status, its level and its caps, only when the plan has a quality session or a long run today), refreshes the
+plan's links, reads the stored feedback and applies [Plan review rules v2](#plan-review-rules-v2). The answer:
+`metrics` (planned, due and done km, completion, session counts, the long run, easy RPE of both weeks, pain,
+HRV, short nights, ACWR, flags, `today_level` and `today_caps`, next week's km), `changes` (each with `change_id`, `rule`, `kind`, `from`, `to`, a `reason` sentence
 that cites its number, `evidence` {`metric`, `value`, `threshold`, `also`}, `status`, and `advice` where a
 rule has a fixed text), `rules` (every threshold) and a `note`. The same week reviewed again gives the same
 change ids.
@@ -2694,9 +2694,9 @@ in the plan changes, and calling it again changes nothing but the proposals' num
 `plan_apply_changes` is destructive (it replaces the plan's own workouts) and idempotent (a done token
 replays), and joins only with both `PLAN_WRITES=on` and `PLAN_TRACKING=on`.
 
-## Plan review rules v1
+## Plan review rules v2
 
-`ext/plan_review.py` (`REVIEW_RULES_VERSION = 1`, the numbers in `REVIEW_RULES`). A week is Monday to Sunday;
+`ext/plan_review.py` (`REVIEW_RULES_VERSION = 2`, release 1.3.0; the numbers in `REVIEW_RULES`). A week is Monday to Sunday;
 every change targets the week after the reviewed one (A8: today), only while that week has not ended. A
 session counts as due once it is settled (done, partial, replaced or missed); a run counts up to its planned
 km.
@@ -2711,7 +2711,37 @@ km.
 | A5 | a quality session run 2% or more above its planned average speed at RPE 5 or less | advice only: a threshold retest (no session changes) |
 | A6 | pain 4 or more, or sharp pain | next week holds this week's km and its quality sessions become easy runs, with the fixed text "see a physiotherapist or doctor"; when there is nothing to hold or drop (or no next week), that advice alone (`pain_advice`, no edit) |
 | A7 | a missed week (no due km done) | next week at most 1.10 x the km of the last week that was done |
-| A8 | today's daily level red and a quality session today | today's session becomes an easy run of the same distance |
+| A8 | today's daily level red, or a `rest` or `no_hard` cap in today's daily status (`caps`), and a quality session today | today's session becomes an easy run of the same distance |
+| A8 | a `rest` or `no_hard` cap in today's daily status and a long run today | today's long run becomes an easy run of at most the plan's easy-run length (74 minutes at the middle of the plan's easy band, 100 m down; never under 4 km); a later long run the 2 km step then holds lower is shortened too |
+
+A8 in detail (v2):
+
+- The review reads today's daily status only when the plan has a quality session or a long run today. Its
+  `level` and its strongest cap (the strongest kind in its `caps`, [daily status](daily-status.md)) are in
+  `metrics.today_level` and `metrics.today_caps`. The cap may come from the morning check-in or from logged
+  pain alone: daily rules v5 turn a logged pain of 4 or more, or sharp pain, into a `no_hard` cap too.
+- A `shorten` cap never triggers A8: A8 keeps a quality session's distance, which is not shortening.
+- A red level alone eases a quality session only, as in v1. With a cap, the evidence is
+  `{"metric": "daily_cap", "value": "rest" or "no_hard", "threshold": "no_hard"}`, and the reason names the cap.
+  On a red day with a cap the evidence is the red level, with the cap in `evidence.also`.
+- Both swaps have the kind `easy_today`. The long run's `to` names `max_km`, the easy run's longest length.
+- A8 eases only a session still to do: one already linked done or partly done today stays as it is (and so do
+  the later long runs a shorter long run would hold lower).
+- An A8 `change_id` hashes the session's day too, so two A8 swaps of one reviewed week (a quality run on
+  Tuesday, the long run on Saturday) have their own ids: approving the first never hides the second.
+- Rides and swims: a cap eases today's quality ride or swim as a red level does. A long ride or swim is not
+  swapped.
+- Nothing changes until the user approves: the change is only proposed, and `plan_preview(accept_changes)`
+  then `plan_activate`, or `plan_apply_changes` with the apply token, make it real, as for every change. Only
+  the plan's own sessions change, never a coach's workout on the Garmin calendar.
+
+### Plan review rules v1
+
+Releases 1.2.0 to 1.2.8. The same rules, except A8: only a red daily level triggered it, and only for a quality
+session. v2 changed every `change_id`, because the id hashes the rules version: a proposal stored before the
+update comes back under a new id when the week is reviewed again, and an apply token issued before the update
+stops matching once the week is reviewed again (it lasts 30 minutes in any case). Review the week again for new
+ids and a new token.
 
 A proposal is made only when its value is below the plan's. Accepted changes are applied one at a time to the
 stored version; each patch is checked twice and undone when it fails, with the rule: the plan rules a

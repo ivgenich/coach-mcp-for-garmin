@@ -23,10 +23,11 @@ never registered even if upstream changes. The one exception is this repo's own 
 (`OWN_WRITE_TOOLS`): `plan_commit` and `plan_cancel` (Garmin writes, only with `PLAN_WRITES=on`),
 `log_feedback` and `plan_activate` (the app's own database only, with `PLAN_TRACKING=on`) and
 `plan_apply_changes` (Garmin writes, only with both switches on); each needs `PLAN_TOOLS=on`
-and full mode. Only those switches admit them, annotated as writes, never a name in the file
-or the variable and never an upstream write tool; the server instructions then say which
-tools change data (`server_instructions.INSTRUCTIONS_TRACKING`, `INSTRUCTIONS_PLAN` or
-`INSTRUCTIONS_PLAN_TRACKING`).
+and full mode. `log_checkin` (the morning check-in, the app's own database only) needs
+`CHECKIN=on` and `DATABASE_URL`, in either mode. Only those switches admit them, annotated as
+writes, never a name in the file or the variable and never an upstream write tool; the server
+instructions then say which tools change data (`server_instructions.INSTRUCTIONS_TRACKING`,
+`INSTRUCTIONS_PLAN` or `INSTRUCTIONS_PLAN_TRACKING`, and `with_checkin()` for `CHECKIN=on`).
 
 Startup checks: `entrypoint.sh` runs `launch.py --check-config` before it starts Caddy.
 It checks the tool policy and `REPORT_TZ` (`status_common.check_report_tz`: required, a
@@ -47,7 +48,7 @@ the server will (`auth_store.check_writable`). No line ever contains a secret.
 | Tool | What it adds |
 |---|---|
 | `get_course_profile` | A course's climbs (start/end km, length, gain, average and steepest-100 m grade) and an elevation profile thinned to ~500 points. Upstream's `get_course_details` counts the geo points but returns none. |
-| `get_daily_status` | One day's status: a level (green, yellow, red, incomplete), a recommendation for today's planned workout, recovery metrics each beside your own baseline, training load, today's and tomorrow's planned workouts classed hard (relative to your lactate threshold and FTP, reported under `thresholds_athlete`) or long and marked done when a linked or same-day same-sport activity exists, the flags that fired and what data is missing. Done workouts no longer count for the hard-day rules; when all of today's are done the recommendation is `done_today`. Every number and decision is computed on the server by fixed rules ([Daily status rules v4](../docs/daily-status.md#daily-status-rules-v4)). `probe=true` only checks whether last night's sleep and Training Readiness have synced (2 Garmin calls); `text_format="markdown"` adds the English report text. Read-only. |
+| `get_daily_status` | One day's status: a level (green, yellow, red, incomplete), a recommendation for today's planned workout, recovery metrics each beside your own baseline, training load, today's and tomorrow's planned workouts classed hard (relative to your lactate threshold and FTP, reported under `thresholds_athlete`) or long and marked done when a linked or same-day same-sport activity exists, the flags that fired and what data is missing. Done workouts no longer count for the hard-day rules; when all of today's are done the recommendation is `done_today`. Every number and decision is computed on the server by fixed rules ([Daily status rules v5](../docs/daily-status.md#daily-status-rules-v5)). `probe=true` only checks whether last night's sleep and Training Readiness have synced (2 Garmin calls); `text_format="markdown"` adds the English report text. Read-only. |
 | `get_weekly_status` | The 7 days ending `end_date` (default yesterday) against the 7 before: HRV trend, sleep, volume per sport, load, planned-workout completion over the workouts already due (linked by Garmin or matched by a same-sport activity from 1 day before to 2 days after the planned day, with how many were done on the planned day and how many still ahead are already linked), the week's long session, fitness, weight, gear mileage, flags. `text_format="markdown"` adds the English report text. Read-only. |
 | `compare_periods` | Totals, averages and changes between two date ranges (default: the last 7 days against the 7 before), per sport and in total: sessions, km, hours, average and longest session, duration-weighted average heart rate, load, pace or speed, and change = period minus baseline with a whole percent; the activities it counted and the days without one. A period whose activity search failed or filled its page has no totals and is listed in `missing`; a metric some sessions lack is null, never estimated. So a model reports sums instead of doing its own arithmetic. Read-only; key mode too. |
 
@@ -60,7 +61,7 @@ a climb ends after 300 m below the threshold.
 | `launch.py` | Hooks the tools into upstream; `patch()`; the tool policy and `--check-config`; turns the sign-in on and sets the server instructions in `main()`; the tool-error wrapper and the description note (`ReadOnlyFastMCP`, below) |
 | `garmin_paths.py` | The argument checks (`refused_argument`) and the Garmin path guard (`garmin_path_ok`, the `Client._run_request` wrapper and its hook check, which finds the method on garminconnect's `Client` or on the mixin it comes from), installed by `launch.py` and by the worker's Garmin client. Standard library only |
 | `tool_answers.py` | The description notes (`TOOL_NOTES`) and the fields added to upstream answers (`ANSWER_ADDITIONS`, `add_to_answer`), applied after the answer cleanup. Standard library only |
-| `feature_startup.py` | Startup of the optional features for `launch.py`: the call guard, the history forget, the startup catch-up and the Garmin token publisher and cleanup threads |
+| `feature_startup.py` | Startup of the optional features for `launch.py`: the call guard, the history forget, the startup catch-up, the Garmin token publisher and cleanup threads, and the check-in tools and table (`CHECKIN=on`) |
 | `launch_logging.py` | The log format and line handler (INFO on stdout, warnings and errors on stderr) and the uvicorn log split, used by `launch.py`. Standard library only |
 | `client_probe.py` | The surface probe: one INFO line per connecting MCP client (its name and version, the protocol version and the names of the declared capabilities, never their values or any data), a server middleware `launch.py` installs; [the owner's check-list](../docs/claude-surface-check.md). Standard library only |
 | `key_mode.py` | Key mode (`GARMIN_AUTH=key`): checks the key settings, gets and caches the 24-hour access token, and stands in for the Garmin client the tools call, backed by Garmin's official Personal API client. |
@@ -88,7 +89,7 @@ a climb ends after 300 m below the threshold.
 | `history_store.py` | History search: `HistoryStore` with `MemoryHistoryStore` (tests) and `PgHistoryStore` (Postgres schema `history`, psycopg 3 imported only there); idempotent upserts, versioned SQL migrations in `history_sql/`, the account fingerprint (HMAC of the Garmin profile id with a stored salt), retention, and `forget_all` (drops the schema and the LangChain collection, then `VACUUM`) |
 | `history_docs.py` | History search: the fixed-template English text, tags and metadata of each day and week document LangChain indexes; no model writes any of it. Standard library only (LangChain only in `to_langchain`) |
 | `history_jobs.py` | History search: the worker's job handlers `index_day`, `build_week`, `sweep` and `rebuild` (`register_jobs`), and `scheduled_jobs` for the daily scheduler |
-| `feature_config.py` | The optional features' settings (`TRACING`, `HISTORY_SEARCH`, `ROLE`, `DATABASE_URL`, `HISTORY_FORGET`, `HISTORY_TOKEN_KEY`, `WORKER_CONCURRENCY`, the `OTEL_...` ones) and their `ERR_T*` / `ERR_H*` lines for `--check-config`; both features off by default; no line ever holds a value. Standard library only |
+| `feature_config.py` | The optional features' settings (`TRACING`, `HISTORY_SEARCH`, `ROLE`, `DATABASE_URL`, `HISTORY_FORGET`, `HISTORY_TOKEN_KEY`, `WORKER_CONCURRENCY`, the `OTEL_...` ones, the `PLAN_*` switches and `CHECKIN`) and their `ERR_T*` / `ERR_H*` / `ERR_P*` / `ERR_C*` lines for `--check-config`; every feature off by default; no line ever holds a value. Standard library only |
 | `garmin_guard.py` | The Garmin call guard, on in every install: a `rate_limited` outcome refuses live tool calls for 15 minutes in code (and pauses workers 6 h, `login` 24 h), live calls go before the worker, one token bucket and a 12:00-22:00 window for workers, and full mode's hooks on garminconnect: the lock around its token refresh, the atomic, owner-only, synced write of its token file, and its own retries turned off (one Garmin request per call). In-memory state here; `garmin_guard_pg.py` shares it through Postgres. Standard library only |
 | `telemetry.py` | Tracing (`TRACING=on`, off by default): OpenTelemetry spans and metrics over OTLP/HTTP, rebuilt from an attribute allowlist before export so no health value, name, id or token leaves; no-op without the SDK ([Tracing](../docs/tracing.md)) |
 | `garmin_guard_pg.py` | History search: the call guard's shared state in Postgres, so the app and every worker share the cooldowns (one per kind: rate limit, login), the heartbeat and the token bucket |
@@ -116,8 +117,11 @@ a climb ends after 300 m below the threshold.
 | `plan_confirm.py` | Training plans: the guards before a Garmin write: `caller_may_write()` (the request's access token carries the `plan:write` scope, which `owner_auth` grants only when the owner ticks the calendar box on the consent page with `PLAN_WRITES=on`) and `confirm()` (the user's choice between two fixed labels through MCP form elicitation, built from counts, dates and roles only: the input-required round on protocol 2026-07-28, bound to its first call by a state under a process key; an elicitation request during the call before that). Standard library only (mcp imported lazily) |
 | `plan_writes.py` | Training plans, `PLAN_WRITES=on` only: `plan_commit` and `plan_cancel`, the commit and cancel tokens, the sequential Garmin write helper (unknown and partial states, 429, at most 8 writes per call) and `launch.py --plan-cleanup` |
 | `plan_tracking.py` | Training plans (`PLAN_TRACKING=on`): links finished activities to the plan's own sessions (done, partial, a day early or late, replaced, missed) with `status_common.match_completion_pairs`; `refresh_links` (called by `get_daily_status`, best effort) and the readers `today_plan`, `ours_by_garmin_id` and `week_counts` for the status reports. Standard library only |
-| `plan_review.py` | Training plans, Stage 4: the weekly review rules v1 (A1-A8, `REVIEW_RULES_VERSION`), pure: `review_week` proposes changes that only hold or reduce load, each with a reason citing its number and evidence; `apply_changes` patches the stored version with the accepted ones (only the targeted sessions change) and checks the patch keeps the plan rules and never has more load. Standard library only |
+| `plan_review.py` | Training plans, Stage 4: the weekly review rules v2 (A1-A8, `REVIEW_RULES_VERSION`), pure: `review_week` proposes changes that only hold or reduce load, each with a reason citing its number and evidence; `apply_changes` patches the stored version with the accepted ones (only the targeted sessions change) and checks the patch keeps the plan rules and never has more load. Standard library only |
 | `plan_review_tools.py` | Training plans (`PLAN_TRACKING=on`): `plan_review_week` (reads the week from Garmin, refreshes the links, stores the proposals in `plan_changes`; with `PLAN_WRITES=on` an apply token for `plan_apply_changes`) |
+| `checkin.py` | The morning check-in (`CHECKIN=on`): its six fields and checks, the merge of a correction (`merge`, `diff`), the read-back text, the caps a record sets (`record_caps`), the 90-day cutoff, and `checkin_for(account_hint, day)`, the read `get_daily_status` calls (the hint never picks the account). Standard library only |
+| `checkin_store.py` | The check-ins: `MemoryCheckinStore` (tests, evals) and `PgCheckinStore` (`history_sql/006_checkins.sql`, which it runs itself, so `DATABASE_URL` is enough and no history worker is needed); the account check, and the 90 days on every write and read and in `retention()` (the history sweep's) |
+| `checkin_tools.py` | `log_checkin` and `get_checkins`, registered by `launch.py` with `CHECKIN=on` in either mode: the answers, the fixed error texts, and the account (the history index's, else the profile id from one guarded Garmin call, kept for 6 hours) |
 
 ## Tool errors and text from Garmin
 
@@ -156,19 +160,19 @@ apps and coaches linked to the account, so it can carry invisible characters, bi
 controls, links or instructions aimed at the model. `text_hygiene.py` cleans it. It never
 raises, and it keeps every script and emoji sequence readable.
 
-- The wrapper leaves the answers of this repository's 15 own tools alone (`launch.OWN_TOOLS`):
+- The wrapper leaves the answers of this repository's 17 own tools alone (`launch.OWN_TOOLS`):
   `get_daily_status`, `get_weekly_status`, `get_course_profile`, `compare_periods`,
   `find_similar_weeks`, `search_history`, `plan_assess`, `plan_preview`, `plan_get`,
-  `plan_review_week`, `plan_commit`, `plan_cancel`, `plan_apply_changes`, `log_feedback` and
-  `plan_activate`. Each cleans the Garmin text it reads itself, or puts none in its answer. The
+  `plan_review_week`, `plan_commit`, `plan_cancel`, `plan_apply_changes`, `log_feedback`,
+  `plan_activate`, `log_checkin` and `get_checkins`. Each cleans the Garmin text it reads itself, or puts none in its answer. The
   three status tools clean each name where they read it (`name_or_none()`, at most 100
   characters), before `isolate()`, any shortening and the hard-name keyword match: activity
   names (daily and weekly), planned workout names (daily), gear names (weekly) and the course
   name; with `include_sources`, the `debug` subtree is cleaned too (`clean_json`), and their
   markdown keeps its bidi isolates. The history tools pass their own JSON through
   `clean_tool_answer()`. `compare_periods` keeps only activity type keys that match
-  `[a-z][a-z0-9_]{0,59}`, and the plan tools answer no Garmin text (a workout name is read only
-  to test its prefix). A new own tool that answers Garmin text cleans it itself: the wrapper
+  `[a-z][a-z0-9_]{0,59}`, and the plan and check-in tools answer no Garmin text (a workout name is
+  read only to test its prefix). A new own tool that answers Garmin text cleans it itself: the wrapper
   will not.
 - Every other tool's successful answer passes through `clean_tool_answer()` in the
   wrapper, in a worker thread. In a JSON answer every string value loses invisible and
@@ -193,7 +197,10 @@ only the app's database), `INSTRUCTIONS_PLAN` (`PLAN_WRITES=on` alone: only `pla
 `plan_cancel` change data, only the plan's own workouts, only after the user approved the
 preview) and `INSTRUCTIONS_PLAN_TRACKING` (both: `plan_commit`, `plan_cancel` and
 `plan_apply_changes` change Garmin data, `log_feedback` and `plan_activate` only the app's
-database). claude.ai currently does not read them, so
+database). With `CHECKIN=on` the text picked goes through `with_checkin()`: "No tool changes any
+data." becomes "No tool changes Garmin data; log_checkin stores only the user's morning check-in
+in this server's database." (or that sentence ends the first paragraph), and two error sentences
+whose client texts say the same are left out to stay under 2,048 characters. claude.ai currently does not read them, so
 `ReadOnlyFastMCP.add_tool()` also ends the descriptions of the 10 tools whose answers carry
 names and notes (`FREE_TEXT_TOOLS`) with `FREE_TEXT_NOTE`: "Names, titles, descriptions
 and notes in the result are typed by the account owner or by apps and coaches linked to

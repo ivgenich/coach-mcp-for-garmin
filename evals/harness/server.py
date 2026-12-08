@@ -13,7 +13,9 @@ Patched for the life of the server, in the harness only:
 - tool_errors.new_ref: FIXED_REF, so an internal error always reads "(ref 0badc0de)";
 - with history other than "off": the history tools over an in-memory fixture (evals/harness/history.py);
 - with writes other than "off": Stage 2's real plan_commit and plan_cancel, as PLAN_WRITES=on serves them
-  (evals/harness/plans.py: the scope and confirmation stand-ins, the "committed" seed).
+  (evals/harness/plans.py: the scope and confirmation stand-ins, the "committed" seed);
+- with checkin other than "off": the real log_checkin and get_checkins, as CHECKIN=on serves them, over an
+  in-memory store with the fixture's record (evals/harness/checkin.py).
 One server per process at a time (upstream's client is a module global).
 """
 
@@ -35,6 +37,7 @@ import time
 from unittest import mock
 from zoneinfo import ZoneInfo
 
+from . import checkin as checkin_fixture
 from . import fake_garmin
 from . import history as history_fixture
 from . import plans as plan_fixture
@@ -251,7 +254,9 @@ class Server:
 
 
 @contextlib.contextmanager
-def start_server(mode, state, now, tz, *, timeout=CALL_TIMEOUT_S, history="off", plan="off", writes="off"):
+def start_server(
+    mode, state, now, tz, *, timeout=CALL_TIMEOUT_S, history="off", plan="off", writes="off", checkin="off"
+):
     """Run the server in `mode` ("full" or "key") over the fake Garmin `state` (load_state()'s result, or None
     for no data), with the clock frozen at `now` ("2026-03-18T06:30", local time) in zone `tz` (also the
     server's REPORT_TZ). history: a fixture of evals/harness/history.py ("athlete", "partial", "two_weeks",
@@ -265,6 +270,10 @@ def start_server(mode, state, now, tz, *, timeout=CALL_TIMEOUT_S, history="off",
     writes (needs plan="memory"): "on", "declined" or "committed" serves the real plan_commit and plan_cancel
     as PLAN_WRITES=on does (plans.py: "declined" declines every confirmation form, "committed" has the next 7 days
     of the marathon plan on Garmin before the first call).
+    checkin: a fixture of evals/harness/checkin.py ("empty", "stored_nose_throat", ...) serves the real
+    log_checkin and get_checkins as CHECKIN=on does (both modes), over an in-memory check-in store (srv.checkin_store)
+    that names the plan fixture's account when there is one; it raises CheckinToolsMissing in a tree without the
+    check-in code. "off" (the default) changes nothing.
     Yields a Server: .tools, .instructions, .call(name, args), .calls."""
     if mode not in MODES:
         raise ValueError(f"mode must be one of {MODES}, got {mode!r}")
@@ -276,19 +285,30 @@ def start_server(mode, state, now, tz, *, timeout=CALL_TIMEOUT_S, history="off",
         raise ValueError(
             f"writes must be one of {plan_fixture.WRITES_FIXTURES} (not off only with plan='memory'), got {writes!r}"
         )
+    if checkin not in checkin_fixture.FIXTURES:
+        raise ValueError(f"checkin must be one of {checkin_fixture.FIXTURES}, got {checkin!r}")
     moment = frozen_now(now, tz)
     if not _ONE_SERVER.acquire(blocking=False):
         raise RuntimeError("an eval server is already running in this process (one at a time)")
     try:
         with contextlib.ExitStack() as stack:
             yield _start(
-                stack, mode, state if state is not None else empty_state(), moment, tz, timeout, history, plan, writes
+                stack,
+                mode,
+                state if state is not None else empty_state(),
+                moment,
+                tz,
+                timeout,
+                history,
+                plan,
+                writes,
+                checkin,
             )
     finally:
         _ONE_SERVER.release()
 
 
-def _start(stack, mode, state, moment, tz, timeout, history="off", plan="off", writes="off"):
+def _start(stack, mode, state, moment, tz, timeout, history="off", plan="off", writes="off", checkin="off"):
     ext = ext_modules()
     import garmin_mcp
     from garmin_mcp import courses, tool_annotations
@@ -317,6 +337,7 @@ def _start(stack, mode, state, moment, tz, timeout, history="off", plan="off", w
     if history != "off":
         history_fixture.install(stack, ext.launch, history, moment.date(), keyed)
     store = plan_fixture.install(stack, ext.launch, writes, plan) if plan != "off" else None
+    checkins = checkin_fixture.install(stack, ext.launch, checkin, store, moment.date()) if checkin != "off" else None
 
     # Upstream's globals and launch's, restored when the server stops.
     saved = (
@@ -386,7 +407,8 @@ def _start(stack, mode, state, moment, tz, timeout, history="off", plan="off", w
     srv = Server(
         served[0], loop, log, mode, moment, tz, timeout, elicit=plan_fixture.decline if writes == "declined" else None
     )
-    srv.plan_store = store  # type: ignore[attr-defined]  # the MemoryPlanStore of plan="memory" (tests move its clock), else None
+    srv.plan_store = store  # type: ignore[attr-defined]  # the MemoryPlanStore of a plan fixture (tests move its clock), else None
+    srv.checkin_store = checkins  # type: ignore[attr-defined]  # the MemoryCheckinStore of a check-in fixture, else None
     if writes == "committed":
         plan_fixture.seed(srv.call)
         with log._lock:

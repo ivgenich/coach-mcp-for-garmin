@@ -145,6 +145,7 @@ WRITE_TOOL_DESTRUCTIVE = {
     "plan_activate": False,
     "plan_cancel": True,
     "plan_apply_changes": True,
+    "log_checkin": True,  # a correction replaces a value; clear and clear_all delete (launch.CHECKIN_EFFECTS)
 }
 READ_ONLY_SENTENCE = "No tool changes any data."
 

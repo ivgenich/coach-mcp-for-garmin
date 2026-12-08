@@ -682,6 +682,32 @@ class Retention(Harness):
         self.assertEqual(self.store.days(fp, old, old), [])
         self.vectors.delete.assert_called_once_with(ids=[history_docs.doc_id("day", old)])
 
+    def test_sweep_removes_check_ins_older_than_90_days(self):
+        import checkin
+        import checkin_store
+
+        checkins = checkin_store.MemoryCheckinStore()
+        self.store.checkin_store = checkins
+        self.addCleanup(delattr, self.store, "checkin_store")
+        now = dt.datetime.now(dt.timezone.utc)
+        gone = checkin.cutoff(now) - dt.timedelta(days=1)
+        for fp in ("c" * 64, "d" * 64):
+            checkins.rows[(fp, gone)] = {"day": gone, "feel": 2}
+            checkins.rows[(fp, now.date())] = {"day": now.date(), "feel": 3}
+        job, ctx = self.ctx({})
+        hj.sweep(job, ctx)
+        self.assertEqual(sorted(d for _fp, d in checkins.rows), [now.date(), now.date()])
+
+    def test_a_failed_check_in_retention_never_stops_the_sweep(self):
+        broken = mock.Mock()
+        broken.retention.side_effect = RuntimeError("no table")
+        self.store.checkin_store = broken
+        self.addCleanup(delattr, self.store, "checkin_store")
+        job, ctx = self.ctx({})
+        with self.assertLogs("garmin_ext.history", "WARNING") as logs:
+            hj.sweep(job, ctx)
+        self.assertIn("WARNING:garmin_ext.history:check-in: retention skipped (RuntimeError)", logs.output)
+
     def test_register_jobs(self):
         got = {}
         hj.register_jobs(lambda kind, fn, garmin=True, prepare=None: got.__setitem__(kind, (garmin, prepare)))

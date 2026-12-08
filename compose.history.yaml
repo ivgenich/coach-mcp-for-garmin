@@ -36,7 +36,7 @@
 # COACH_HISTORY_IMAGE in .env names another one, for example the same version
 # pinned by digest (docs/deploy-docker.md#verify-the-image). The release checks keep this tag
 # equal to ext/version.py and to compose.yaml's.
-x-history-image: &history-image ${COACH_HISTORY_IMAGE:-ghcr.io/ivgenich/coach-mcp-for-garmin-history:1.2.8}
+x-history-image: &history-image ${COACH_HISTORY_IMAGE:-ghcr.io/ivgenich/coach-mcp-for-garmin-history:1.3.0}
 
 # worker and scheduler start through the same entrypoint.sh as the app (root
 # only to give app its /data, then setpriv to app), so they keep the app's

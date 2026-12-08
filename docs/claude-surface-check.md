@@ -122,6 +122,11 @@ the log line (f) declared under `elicitation(...)` for the same client. A client
 Decides: roadmap A-8 (forms beyond the plan-write confirm) and the morning check-in through a
 form (F1-06); whether the token confirmation stays the main path on phones.
 
+Result, 2026-12-07: no claude.ai client declares forms (no `elicitation(...)` with `form` in the log
+line). So the token confirmation stays the path for plan writes there, and the morning check-in of
+1.3.0 has no form: `log_checkin` stores after the chat read-back and your yes
+([Tools](tools.md#morning-check-in)).
+
 ## (e) Skills, MCP Apps and tasks for a custom connector
 
 This server serves no skills, apps or tasks yet; the question is what the client offers.
@@ -161,7 +166,7 @@ Copy this table into the roadmap's "Not verified" list and into the 1.2.5 plan, 
 | (a) instructions delivered, outside / inside the Project | | | |
 | (b) tools deferred or up front; setting | | | |
 | (c) long description cut? where? | | | |
-| (d) form shown; Decline worked | | | |
+| (d) form shown; Decline worked | no forms declared (2026-12-07) | no forms declared (2026-12-07) | no forms declared (2026-12-07) |
 | (e) skills / apps / tasks declared; shown | | | |
 | (f) client name, version, protocol, via | | | |
 | (f) capabilities as logged | | | |

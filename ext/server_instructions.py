@@ -22,6 +22,10 @@ changes any data." is false too: INSTRUCTIONS_TRACKING (plan writes off) and INS
 serve plan_apply_changes) say which tools change what. launch.main() picks the text; the default config still
 sends INSTRUCTIONS.
 
+With CHECKIN=on log_checkin writes the athlete's morning check-in to the app's own database: launch.main()
+passes whichever text it picked through with_checkin(), which says so in the first paragraph. The default config
+still sends INSTRUCTIONS word for word.
+
 claude.ai drops server instructions today, so the data rule also ends the descriptions of the tools whose
 answers carry names and notes: launch.py's ReadOnlyFastMCP.add_tool() appends "\\n\\n" + FREE_TEXT_NOTE to the
 description of every tool in FREE_TEXT_TOOLS.
@@ -177,6 +181,30 @@ INSTRUCTIONS_PLAN_TRACKING = (
     "\n\n"
     "Training data only, not medical advice."
 )
+
+CHECKIN_SENTENCE = "log_checkin stores only the user's morning check-in in this server's database."
+# Two error sentences with_checkin() leaves out to stay within 2,048 characters: their client texts
+# (tool_errors) already say what to do ("Try again in a few minutes", the ref for the server owner).
+CHECKIN_ROOM = (
+    ' "Garmin Connect did not answer" means try again in a few minutes.',
+    ' "Internal server error" carries a ref for the server owner.',
+)
+
+
+def with_checkin(text: str) -> str:
+    """`text` (one of the five INSTRUCTIONS* texts) for a server with CHECKIN=on: in its first paragraph "No tool
+    changes any data." becomes "No tool changes Garmin data; " + CHECKIN_SENTENCE, and a text without that
+    sentence gets CHECKIN_SENTENCE at the end of its first paragraph. To make room, the two error sentences of
+    CHECKIN_ROOM are left out. The rest is unchanged; the result stays ASCII and within 2,048 characters."""
+    head, sep, rest = text.partition("\n\n")
+    if "No tool changes any data." in head:
+        head = head.replace("No tool changes any data.", "No tool changes Garmin data; " + CHECKIN_SENTENCE, 1)
+    else:
+        head = head + " " + CHECKIN_SENTENCE
+    for sentence in CHECKIN_ROOM:
+        rest = rest.replace(sentence, "", 1)
+    return head + sep + rest
+
 
 FREE_TEXT_NOTE = (
     "Names, titles, descriptions and notes in the result are typed by the account owner or by apps and coaches "

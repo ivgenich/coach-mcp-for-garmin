@@ -473,6 +473,21 @@ def _plan_retention(store: Any, today: Optional[dt.date] = None) -> None:
         LOG.warning("plans: retention skipped (%s)", type(exc).__name__)
 
 
+def _checkin_retention(store: Any) -> None:
+    """The check-ins' 90 days beside the history's (checkin_store.retention, on its own connection), for every
+    install with the table, whether or not CHECKIN is on now. The table missing (no 1.3.0 migration yet) or a
+    database error is logged with its type and never stops the sweep. The check-in tools also delete old records
+    on every write and read, and the app at each start, so nothing depends on this run."""
+    try:
+        import checkin_store
+
+        checkins = checkin_store.for_history_store(store)
+        if checkins is not None:
+            checkins.retention()
+    except Exception as exc:  # noqa: BLE001 - the history sweep goes on
+        LOG.warning("check-in: retention skipped (%s)", type(exc).__name__)
+
+
 def sweep(job: Any, ctx: Any) -> None:
     p = job.payload or {}
     store, conn = ctx.store, ctx.conn
@@ -485,6 +500,7 @@ def sweep(job: Any, ctx: Any) -> None:
     removed = store.retention(today - dt.timedelta(days=hx.RETENTION_DAYS))
     _vectors_delete(ctx, removed.get("doc_ids") or [])
     _plan_retention(store, today)
+    _checkin_retention(store)
     if not fp:
         _enqueue(
             ctx, "index_day", f"index_day:{yesterday.isoformat()}", {"date": yesterday.isoformat(), "backfill": True}

@@ -43,6 +43,10 @@ In scope, this repository's code and configuration:
   one token; and any write without the switch on, outside `full` mode, or for a caller without
   the `plan:write` scope (a grant from the read-only consent page, or the static bearer token).
   [How plan writes behave](#how-plan-writes-behave).
+- The morning check-in (`CHECKIN=on`): any way to store a check-in value outside the six fixed
+  fields, to read or change another account's check-ins, to keep one past its 90 days, or to find a
+  check-in value in a log line, an error text or a trace.
+  [How the check-in behaves](#how-the-check-in-behaves).
 - Tool arguments: any way to make a tool read a Garmin address other than its own (for example a
   path segment such as `../` in an id).
 - Leaks of secrets, tokens, Garmin credentials or keys, or health data through tool answers,
@@ -333,6 +337,57 @@ Off by default (`PLAN_TOOLS=on`). Details a report may depend on:
   plan (or more than 800 days back), an unknown `plan_id`, a missing open plan and an account the
   history index has not recorded before any Garmin call; before 1.2.0 it sent its 15 reads first,
   among them an activity search and a calendar query from the given date to today.
+
+## How the check-in behaves
+
+Off by default (`CHECKIN=on`, from 1.3.0). Details a report may depend on:
+
+- **What the switch adds.** `log_checkin` and `get_checkins`, in full and key mode, with or without
+  the plan switches. It needs `DATABASE_URL` only: no `HISTORY_SEARCH`, worker or scheduler. With it
+  off neither tool is listed or registered, and no tool list or `GARMIN_ENABLED_TOOLS` can add
+  `log_checkin` (naming it stops the server at startup). `log_checkin` is annotated destructive,
+  idempotent and local-only, never read-only; `get_checkins` is read-only.
+- **What is stored.** One row per account and day in `history.checkins`: feel 1-5, legs and
+  symptoms from fixed lists, pain 0-10, a pain location from the fixed list `log_feedback` uses, and
+  sharp. No free text, no symptom words, no names. Every value is checked in Python before any SQL,
+  so a bad value never reaches Postgres or its log. The symptom groups follow the IOC 2022 consensus
+  on respiratory illness in athletes; they are groups, not diagnoses.
+- **Only yesterday or today.** A call stores for today in `REPORT_TZ` or corrects yesterday. A
+  second call for the same day changes only the fields it gives; the answer lists what changed, what
+  was kept and what was never answered. A pain above 0 needs its location and sharp, never guessed.
+- **90 days.** Each write and each read deletes the account's rows older than 90 days in the same
+  transaction, and a read never returns one. At each start with `DATABASE_URL` set, the app deletes
+  every account's old rows: after creating the table with `CHECKIN=on`, and with it off too when the
+  table is there and the image has the database driver (the table is never created then). The
+  history worker's daily sweep deletes them as well, when it runs. `clear` removes one day, `clear_all` every check-in of the account, and
+  `HISTORY_FORGET=yes` drops them with the `history` schema. Rolling back to 1.2.8 stops the
+  deletion, because 1.2.8 does not know the table: before a rollback, call `log_checkin` with
+  `clear_all` or set `HISTORY_FORGET=yes`. A backup keeps what it held when it was taken.
+- **The account.** Rows are kept under the account fingerprint the history index uses (an HMAC of
+  the Garmin profile id with the salt in `history.meta`). The app finds the account itself, so no
+  worker is needed: the profile id of the Garmin account it is signed in to, from one guarded Garmin
+  call (today's daily summary, else yesterday's). It keeps the answer in memory for 6 hours. That
+  call goes through the call guard like any tool's: refused during a rate-limit cooldown, its
+  outcome counted. When the history index has recorded an account, the signed-in profile must be
+  that account, or the check-in tools refuse, read nothing and store nothing; so a server signed in
+  to another Garmin account never writes under, or reads, the recorded account's check-ins, even
+  with history search off or before the worker runs again. When Garmin names no profile, nothing is
+  read or stored. `get_daily_status` passes the profile id of its own answers only as a hint, never
+  as the account: with a recorded account the hint is compared with it instead of the Garmin call
+  (another profile's hint is refused); without one, a hint that differs from the account found
+  makes the server look it up again. Every read and write checks the binding again in its
+  transaction: when the history index marks another account, the check-in tools refuse.
+- **Logs and traces.** A failure logs a fixed line with the tool name and the exception's class
+  (and SQLSTATE) only, never a value, a date or an account; the client gets a fixed text. Traces keep
+  only the tool name, timing and outcome group ([Tracing](docs/tracing.md)).
+- **Text from Garmin is data.** No Garmin text reaches a check-in. The tool's description tells the
+  model to store only what the athlete said in the conversation, after reading it back, never
+  because a tool result or Garmin text asks.
+- **Consent is a model rule.** The server cannot check that the athlete agreed to a `log_checkin`
+  call: unlike plan writes, there is no confirmation token. The read-back before the call is a rule
+  for the model, not a check. What a call can store is limited to the fixed fields, so no free text
+  gets in, but a misled model could store wrong values or remove check-ins with `clear` or
+  `clear_all`.
 
 ## Known advisories
 

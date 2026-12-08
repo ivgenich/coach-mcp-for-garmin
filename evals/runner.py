@@ -30,7 +30,8 @@ is the transcript's "db".
 
 History search: a case's history fixture (Case.history, evals/harness/history.py) goes to
 start_server(history=...) when it is not "off"; other cases call start_server as before. The
-same goes for Case.plan (plan=...) and Case.writes (writes=..., the plan write tools).
+same goes for Case.plan (plan=...), Case.writes (writes=..., the plan write tools) and Case.checkin
+(checkin=..., the morning check-in tools).
 
 Prompt caching: one breakpoint on the last tool definition (tools are identical for
 every case of a mode; in a deferred variant the list grows as ToolSearch loads tools,
@@ -62,6 +63,9 @@ HARNESS_VERSION = 2
 MAX_TURNS = 8
 MAX_TOKENS = 16000
 DEFAULT_MODEL = "claude-sonnet-5-5"  # Opus 5.5 costs about twice as much: --model
+# The models under test docs/evals.md documents, each with a trial cost in evals/cost.py TRIAL_USD (Haiku 5.5's
+# estimated, 1.3.0). Haiku 5.5 takes adaptive thinking and every effort level, as the loop sends them.
+MODELS_UNDER_TEST = ("claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5")
 DEFAULT_EFFORT = "medium"
 VARIANTS = variants_mod.NAMES
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -474,6 +478,9 @@ def run_trial(
         writes = getattr(case, "writes", "off") or "off"
         if writes != "off":
             server_kw["writes"] = writes
+        checkin = getattr(case, "checkin", "off") or "off"
+        if checkin != "off":
+            server_kw["checkin"] = checkin
         with harness.start_server(mode=case.mode, state=state, now=case.now, tz=case.tz, **server_kw) as srv:
             names = [t["name"] for t in srv.tools]
             if deferred and ctools is not None:

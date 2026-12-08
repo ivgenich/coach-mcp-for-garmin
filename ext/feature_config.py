@@ -1,4 +1,4 @@
-"""The optional features' settings: tracing (#3) and history search (#4).
+"""The optional features' settings: tracing (#3), history search (#4), the training plans and the check-in.
 
 Standard library only and pure: load() and problems() read a mapping (the
 environment), never the file system or the network, and never raise for a
@@ -28,10 +28,13 @@ server does.
                                  sessions, adds the plan to get_daily_status / get_weekly_status and serves
                                  log_feedback and plan_activate (write only the app's own database, never
                                  Garmin)
+    CHECKIN                      off (default) | on: log_checkin and get_checkins, the morning check-in kept 90 days
+                                 in the app's own database (never Garmin); needs DATABASE_URL only (not
+                                 HISTORY_SEARCH), ROLE=app, either GARMIN_AUTH
 
 LANGFUSE_* variables are read by the eval runner only, never by the server.
 
-Every error line is a fixed text (the ERR_T*, ERR_H* and ERR_P* constants): no line
+Every error line is a fixed text (the ERR_T*, ERR_H*, ERR_P* and ERR_C* constants): no line
 ever holds a value, so a secret pasted into the wrong variable is never
 printed. secret_values() lists the secret values (and the forms a log line
 could carry them in) for tool_errors.register_secret().
@@ -62,6 +65,7 @@ SDK_DISABLED_ENV = "OTEL_SDK_DISABLED"
 PLAN_TOOLS_ENV = "PLAN_TOOLS"
 PLAN_WRITES_ENV = "PLAN_WRITES"
 PLAN_TRACKING_ENV = "PLAN_TRACKING"
+CHECKIN_ENV = "CHECKIN"
 
 ROLES = ("app", "worker", "enqueue")
 # Secrets: entrypoint.sh starts Caddy without them (env -u), and launch.py
@@ -150,6 +154,9 @@ ERR_P5 = "PLAN_WRITES=on needs PLAN_TOOLS=on"
 ERR_P_TRACKING_VALUE = "PLAN_TRACKING must be off or on (the default is off)"
 ERR_P_TRACKING_NEEDS = "PLAN_TRACKING=on needs PLAN_TOOLS=on"
 ERR_P6 = "PLAN_TOOLS and PLAN_WRITES are read by ROLE=app only: leave them unset on the worker and enqueue services"
+ERR_C1 = "CHECKIN must be off or on (the default is off)"
+ERR_C2 = "CHECKIN=on needs DATABASE_URL, the URL of the Postgres database that keeps check-ins; or set CHECKIN=off"
+ERR_C3 = "CHECKIN is read by ROLE=app only: leave it unset on the worker and enqueue services"
 ERR_T7 = (
     "TRACING=on needs the OpenTelemetry SDK, which this image does not have: build the image from this "
     "repository's Dockerfile, which always installs config/requirements-telemetry.txt"
@@ -160,6 +167,12 @@ ERR_H11 = (
 )
 # The modules ERR_H11 looks for (find_spec, never imported by the check).
 HISTORY_PACKAGES = ("psycopg", "langchain_postgres")
+ERR_C4 = (
+    "CHECKIN=on needs the database driver, which this image does not have: build it with the build argument "
+    "HISTORY=1 (Railway: add the service variable HISTORY=1 and redeploy; Docker: the history image)"
+)
+# The module ERR_C4 looks for.
+CHECKIN_PACKAGES = ("psycopg",)
 
 # Information lines (launch.py logs them at startup; never errors).
 NOTE_SDK_DISABLED = "tracing: off, because OTEL_SDK_DISABLED=true"
@@ -189,6 +202,7 @@ class FeatureConfig:
     plan_tools: bool = False
     plan_writes: bool = False
     plan_tracking: bool = False
+    checkin: bool = False
     database_url: Optional[str] = field(default=None, repr=False, compare=False)
     otlp_headers: Optional[str] = field(default=None, repr=False, compare=False)
     history_token_key: Optional[bytes] = field(default=None, repr=False, compare=False)
@@ -215,6 +229,8 @@ class FeatureConfig:
             parts.append("plan writes on")
         if self.plan_tracking:
             parts.append("plan tracking on")
+        if self.checkin:
+            parts.append("check-in on")
         return ", ".join(parts)
 
 
@@ -368,6 +384,19 @@ def _garmin_auth(env: Mapping[str, str]) -> str:
     return "key" if value == "key" else "full"
 
 
+def _checkin_switch(env: Mapping[str, str], role: str, db_url: str, errors: List[str]) -> bool:
+    """CHECKIN as asked (True even when its needs are not met), with its ERR_C1-C3 lines added to errors."""
+    checkin = _switch(env, CHECKIN_ENV)
+    if checkin is None:
+        errors.append(ERR_C1)
+        return False
+    if checkin and role != "app":
+        errors.append(ERR_C3)
+    elif checkin and not db_url:
+        errors.append(ERR_C2)
+    return bool(checkin)
+
+
 def _parse(env: Mapping[str, str]) -> Tuple[FeatureConfig, List[str]]:
     errors: List[str] = []
     notes: List[str] = []
@@ -415,16 +444,16 @@ def _parse(env: Mapping[str, str]) -> Tuple[FeatureConfig, List[str]]:
     db_ok = bool(db_url) and _database_url_ok(db_url)
     forget_raw = _value(env, FORGET_ENV).lower()
     forget = forget_raw == "yes"
+    checkin = _checkin_switch(env, role, db_url, errors)
     if forget_raw not in ("", "yes") and history:
         errors.append(ERR_H6)  # with history off only yes does something; other values are ignored
     if history and not db_url:
         errors.append(ERR_H2)
-    elif db_url and not db_ok and (history or forget):
+    elif db_url and not db_ok and (history or forget or checkin):
         errors.append(ERR_H3)
     if forget and not db_url:
         errors.append(ERR_H10)
-    if db_url and not history and not forget:
-        pass  # a database kept for later: unused, not an error
+    # DATABASE_URL with history search and the forget off: a database kept for later (or the check-in's), not an error.
     elif db_url and not history and forget:
         notes.append(NOTE_HISTORY_OFF_DATABASE)
 
@@ -486,6 +515,7 @@ def _parse(env: Mapping[str, str]) -> Tuple[FeatureConfig, List[str]]:
         plan_tools=plan_ok,
         plan_writes=plan_ok and bool(plan_writes),
         plan_tracking=plan_ok and bool(plan_tracking),
+        checkin=bool(checkin) and role == "app" and db_ok,
         database_url=db_url if db_ok else None,
         otlp_headers=headers.strip() or None,
         history_token_key=token_key,
@@ -495,7 +525,7 @@ def _parse(env: Mapping[str, str]) -> Tuple[FeatureConfig, List[str]]:
 
 
 def problems(env: Mapping[str, str]) -> List[str]:
-    """The ERR_T*, ERR_H* and ERR_P* lines for this environment, in a fixed order; [] when the settings are valid."""
+    """The ERR_T*, ERR_H*, ERR_P* and ERR_C* lines for this environment, in a fixed order; [] when the settings are valid."""
     try:
         return _parse(env)[1]
     except Exception as exc:  # noqa: BLE001 - one fixed line, never a value

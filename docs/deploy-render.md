@@ -27,6 +27,8 @@ page.
 - History search and training plans are **not** available on Render: they need a worker, a cron
   job and Postgres with pgvector, which the Blueprint does not make. Use
   [Railway](deploy-railway.md) or [Docker](deploy-docker.md) for them.
+- The [morning check-in](tools.md#morning-check-in) needs the `-history` image and a Postgres
+  `DATABASE_URL`, which this Blueprint does not have.
 
 ## Deploy with the button
 

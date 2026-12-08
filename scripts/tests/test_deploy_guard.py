@@ -461,6 +461,53 @@ class HistoryServices(_Case):
         rc, out, log = c.run("--worker")
         self.check(rc == 1 and "not linked to a Railway project" in out and "up " not in log, out, log)
 
+    def test_the_service_names_can_be_changed(self):
+        """DEPLOY_WORKER_SERVICE and DEPLOY_SCHEDULER_SERVICE name the services, as DEPLOY_SERVICE names the app."""
+        c = self.clone(history=("worker", "scheduler", "coach-mcp-worker", "coach-mcp-scheduler"))
+        c.release("v9.9.9")
+        c.box.env["DEPLOY_WORKER_SERVICE"] = "coach-mcp-worker"
+        c.box.env["DEPLOY_SCHEDULER_SERVICE"] = "coach-mcp-scheduler"
+        rc, out, log = c.run("--worker")
+        self.check(rc == 0 and "up --ci --service coach-mcp-worker --path-as-root " in log, out, log)
+        self.check("Service: coach-mcp-worker" in out and "--service worker " not in log, out, log)
+        rc, out, log = c.run("--scheduler")
+        self.check(rc == 0 and "up --detach --service coach-mcp-scheduler --path-as-root " in log, out, log)
+        self.assertEqual([r[3] for r in c.record()], ["coach-mcp-worker", "coach-mcp-scheduler"])
+        # The freeze looks up each service's deploys by its own name.
+        c.commit("ext/worker.py")
+        c.release("v9.9.10")
+        c.races(3)
+        rc, out, log = c.run("--worker")
+        self.check(
+            rc == 1 and "Last deploy of coach-mcp-worker recorded here: v9.9.9" in out and log == "", out, log, c
+        )
+        # Without the variables the defaults count again: worker and scheduler.
+        del c.box.env["DEPLOY_WORKER_SERVICE"], c.box.env["DEPLOY_SCHEDULER_SERVICE"]
+        rc, out, log = c.run("--worker")
+        self.check(rc == 1 and "no deploy of worker is recorded" in out and log == "", out, log, c)
+
+    def test_a_missing_service_names_the_variable(self):
+        c = self.clone(history=("coach-mcp-worker",))
+        c.release("v9.9.9")
+        for args, var, name in (
+            (("--worker",), "DEPLOY_WORKER_SERVICE", "worker"),
+            (("--scheduler",), "DEPLOY_SCHEDULER_SERVICE", "scheduler"),
+        ):
+            with self.subTest(var=var):
+                rc, out, log = c.run(*args)
+                self.check(
+                    rc == 1
+                    and "no service named " + name + "." in out
+                    and "re-run with " + var + "='<its name>' in front" in out
+                    and "up " not in log
+                    and c.record() == [],
+                    out,
+                    log,
+                )
+        c.box.env["DEPLOY_SCHEDULER_SERVICE"] = "coach-mcp-scheduler"
+        rc, out, log = c.run("--scheduler")
+        self.check(rc == 1 and "no service named coach-mcp-scheduler." in out and "up " not in log, out, log)
+
 
 class ExportAfterTheGuards(_Case):
     """The plan export (1.2.5, with HISTORY_SEARCH=on) runs only after the release check and the pre-race
@@ -528,6 +575,53 @@ class Arguments(_Case):
                 rc, out, log = c.run(*args)
                 self.check(rc == 2 and "usage:" in out and log == "", out, log)
 
+    def test_a_bad_service_name_is_refused_before_any_railway_call(self):
+        c = self.clone(history=("worker", "scheduler"))
+        c.release("v9.9.9")
+        for var, args in (
+            ("DEPLOY_SERVICE", ()),
+            ("DEPLOY_WORKER_SERVICE", ("--worker",)),
+            ("DEPLOY_SCHEDULER_SERVICE", ("--scheduler",)),
+        ):
+            for bad in ("-zq", "--service", "zq\tb", "zq\nb", " zq", "zq ", "\x1b[31mzq", "zq" * 51):
+                with self.subTest(var=var, bad=bad):
+                    c.box.env[var] = bad
+                    rc, out, log = c.run(*args)
+                    self.check(
+                        rc == 1
+                        and var + " is not a usable Railway service name" in out
+                        and "Nothing was changed." in out
+                        and log == ""
+                        and c.record() == [],
+                        out,
+                        log,
+                    )
+                    self.assertNotIn("zq", out)  # a refused name is never shown
+            del c.box.env[var]
+        # An empty variable is the default name, and a long but fine one passes the check.
+        c.box.env["DEPLOY_WORKER_SERVICE"] = ""
+        rc, out, log = c.run("--worker")
+        self.check(rc == 0 and "up --ci --service worker " in log, out, log)
+        c.box.env["DEPLOY_WORKER_SERVICE"] = "w" * 100
+        rc, out, log = c.run("--worker")
+        self.check(rc == 1 and "no service named " + "w" * 100 + "." in out and "up " not in log, out, log)
+
+    def test_a_history_service_named_like_the_app_is_refused(self):
+        c = self.clone(history=("worker", "scheduler"))
+        c.release("v9.9.9")
+        for var, flag in (("DEPLOY_WORKER_SERVICE", "--worker"), ("DEPLOY_SCHEDULER_SERVICE", "--scheduler")):
+            with self.subTest(var=var):
+                c.box.env[var] = APP
+                before = c.record()
+                rc, out, log = c.run(flag)
+                self.check(
+                    rc == 1 and var + " names the app's service" in out and log == "" and c.record() == before, out, log
+                )
+                # The app's own deploy does not use the variable.
+                rc, out, log = c.run()
+                self.check(rc == 0 and "up --ci --service " + APP in log, out, log)
+                del c.box.env[var]
+
     def test_the_header_names_every_new_flag_and_variable(self):
         with open(base.DEPLOY, encoding="utf-8") as f:
             head = f.read().split("set -euo pipefail", 1)[0]
@@ -538,6 +632,8 @@ class Arguments(_Case):
             "--freeze-override",
             "DEPLOY_RACE_DATES",
             "DEPLOY_RECORD",
+            "DEPLOY_WORKER_SERVICE",
+            "DEPLOY_SCHEDULER_SERVICE",
         ):
             with self.subTest(word=word):
                 self.assertIn(word, head)

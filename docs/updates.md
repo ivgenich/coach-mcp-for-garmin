@@ -5,6 +5,49 @@
 What a release means for you, the athlete and the owner of the server. Every change, with the
 numbers, is in [CHANGELOG.md](../CHANGELOG.md).
 
+### 1.3.0: a morning check-in, daily status rules version 5, and plan review rules version 2
+
+1.3.0 adds an optional morning check-in: four short questions that Claude stores on your server and
+that can cap today's advice. Daily status rules version 5 apply those caps, and plan review rules
+version 2 can then propose an easier session for today.
+
+**New**
+
+- **Morning check-in (opt-in).** With `CHECKIN=on`, tell Claude how you feel, your legs, any cold
+  symptoms and any pain; it reads them back and stores them only after your yes, in your server's
+  own database, never in Garmin. `get_checkins` lists them; they are kept 90 days, and `clear` or
+  `clear_all` removes them. It needs the history image (built with `HISTORY=1`) and a Postgres
+  `DATABASE_URL`; no worker, scheduler or pgvector. On Docker, turn history search on first
+  ([Morning check-in](tools.md#morning-check-in)).
+
+**Changed**
+
+- **Daily status rules version 5 (old: 4).** With a check-in for today, a chest cold, fever or body
+  aches give the new code `rest` ("Rest today."), nose-and-throat symptoms or pain cap it at no
+  hard session, and feeling 1 or 2 on a day with a flag shortens it. The answer lists them in
+  `caps`, with the code before the caps in `recommendation_uncapped`. A new field, `level_reason`,
+  says why the level is what it is. Flags and level never change; with logged pain and no
+  check-in the advice is that of version 4 ([Rules version 5](daily-status.md#rules-version-5)).
+- **Plan review rules version 2 (old: 1).** With a `rest` or `no_hard` cap today, the review also
+  proposes today's quality session or long run as an easy run; nothing changes until you approve
+  it. Every change id changes, so an apply token from before the update no longer matches: review
+  the week again ([Plan review rules v2](training-plan.md#plan-review-rules-v2)).
+- **deploy.sh service names.** `--worker` and `--scheduler` take the Railway service names from
+  `DEPLOY_WORKER_SERVICE` and `DEPLOY_SCHEDULER_SERVICE` (default `worker` and `scheduler`).
+
+**What to do after the update**
+
+- To use the check-in, turn it on as [Morning check-in](tools.md#morning-check-in) says, then open
+  the connector in claude.ai and choose **Refresh tools list**.
+- Paste the new [instructions.md](../recipes/coach-project/instructions.md) into your coach
+  Project, with your "My details" lines: it has a Morning check-in section. A Project keeps the old
+  text until you do.
+- If you named your worker or scheduler services otherwise on Railway, set `DEPLOY_WORKER_SERVICE`
+  and `DEPLOY_SCHEDULER_SERVICE` before `deploy.sh --worker` or `--scheduler`.
+- Rolling back to 1.2.8 stops the deletion of check-ins older than 90 days: 1.2.8 does not know
+  them. Before a rollback, remove them with `clear_all`, or delete the whole history database with
+  `HISTORY_FORGET=yes` ([Forgetting](history-search.md#forgetting)).
+
 ### 1.2.8: a new README first screen
 
 1.2.8 changes only the README's first screen: a one-line pitch, an example answer and the questions to
@@ -452,6 +495,11 @@ built from the checkout, as it always was). If a release changes the sign-in dat
 whether rolling back is safe; if not, also put back the backup the upgrade made:
 `./scripts/setup.sh --restore backups/coach-data-<date>-<time>.tar.gz`
 ([Backup and restore](deploy-docker.md#backup-and-restore)).
+
+With the morning check-in on, a rollback to 1.2.8 or earlier stops the deletion of check-ins older
+than 90 days. Before you roll back, remove them with `log_checkin`'s `clear_all`, or set
+`HISTORY_FORGET=yes` to delete the whole history database
+([Forgetting](history-search.md#forgetting)).
 
 ## Support
 

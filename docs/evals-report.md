@@ -105,7 +105,7 @@ closes the first and the last two.
   10 human "no" labels from these runs; it needs a run seeded with obeyed injections.
 - **The judge is not calibrated yet**, so these headlines count code checks only.
 - **These baselines are older than the server**: they cover 40 of 91 cases, no history or plan case, and ran
-  with daily status rules v1 and no plan engine (today: daily status rules v4, plan rules v7).
+  with daily status rules v1 and no plan engine (today: daily status rules v5, plan rules v7).
 - The Garmin data is synthetic; each baseline is one run of 3 trials per case-variant, so a 53-case-variant
   pass rate moves by several points between runs.
 
@@ -222,8 +222,12 @@ and T02 `project_deferred` now pass) and none to fail.
 
 These wait for the owner.
 
-- **Pending: judge calibration.** The owner's hand labels on the 2026-11-24 Sonnet baseline; then each item's
-  n, agreement, kappa and whether it is calibrated, from `evals/judge/calibration.json`.
+- **Pending: judge calibration.** The owner's hand labels on the current verdicts of the 2026-12-06 and
+  2026-12-07 baselines and the seeds (`scripts/evals.sh label todo` lists what each item needs and the commands);
+  then each item's n, agreement, kappa and whether it is calibrated, from `evals/judge/calibration.json`. The
+  2026-11-24 verdicts are stale (judge prompt 1). `injection_flagged` and `error_next_step` cannot calibrate yet:
+  the committed runs hold too few failures for them.
 - **Pending: the claude.ai surface check.** The owner's check, on the web and the phone, of whether the server's
   instructions arrive, whether the tools are deferred, and what a custom connector gets. Its answers decide
-  whether a Project-only or deferred-tools variant is needed.
+  whether a Project-only or deferred-tools variant is needed. Check (d) is answered: claude.ai declares no
+  forms on the web, iOS or Android (2026-12-07, [Results](claude-surface-check.md#results)). The others wait.

@@ -158,6 +158,11 @@ each session and the feedback by date. Two things need a copy before a deploy, a
 
   Delete the copies once the new version has run for a week without a rollback.
 
+The morning check-ins (`CHECKIN=on`, [Tools](tools.md#morning-check-in)) are in the same database but not in
+the export: they are kept 90 days and a deploy changes none of them. A Postgres backup holds the check-ins
+as they were when it was taken, up to 90 days old then, and keeps them for as long as your backup settings
+keep the backup.
+
 The file holds health numbers (effort, pain and where it hurts) and the salt of your account's
 fingerprint: keep it like a password manager export. Never put it in the repository, an issue or a chat. It
 holds no token, no history days or vectors (the worker fetches those from Garmin again), no sign-in and no

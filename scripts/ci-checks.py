@@ -273,6 +273,7 @@ APP_ONLY_ENV = (
     "PLAN_TOOLS",
     "PLAN_WRITES",
     "PLAN_TRACKING",
+    "CHECKIN",
     "COMPOSE_FILE",
     "DOMAIN",
 )

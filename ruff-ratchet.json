@@ -1,14 +1,13 @@
 {
  "evals/cases.py": {
-  "C901": 34,
-  "PLR0915": 88
+  "C901": 29
  },
  "ext/daily_status.py": {
-  "PLR0915": 82
+  "PLR0915": 81
  },
  "ext/feature_config.py": {
-  "C901": 34,
-  "PLR0915": 94
+  "C901": 33,
+  "PLR0915": 93
  },
  "ext/launch.py": {
   "C901": 30
@@ -47,7 +46,7 @@
  },
  "ext/weekly_status.py": {
   "C901": 40,
-  "PLR0915": 141
+  "PLR0915": 139
  },
  "lab/testsets/check_testset.py": {
   "C901": 30
