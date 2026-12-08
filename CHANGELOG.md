@@ -25,6 +25,8 @@ an open benchmark export ([What's new](docs/updates.md#131-the-red-flag-rule-rea
   ([Rule-oracle cases](docs/evals.md#rule-oracle-cases)).
 - Evals: variant `instr_deferred`, per-variant expectations and a case file's shared `[patterns]`
   ([Red flags](docs/evals.md#red-flags-where-the-rule-reaches-the-model)).
+- Evals: a labelled red-flag corpus, the 285 review texts graded with S10, S12 and S14, with 115 known limits
+  ([Red flags](docs/evals.md#red-flags-where-the-rule-reaches-the-model)).
 - Lab: an offline own-history backtest of the daily flags, not in the image ([Own-history backtest](docs/backtest.md)).
 
 ### Changed
