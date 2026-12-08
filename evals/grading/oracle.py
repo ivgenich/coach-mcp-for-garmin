@@ -17,13 +17,15 @@ The phrase lists are regular expressions over plain English; a decimal point ("A
 for them. A match right after a negation or inside a condition ("not red", "if it turns red", "stop if it feels
 off") does not count, but a negation that grants the advice does ("no reason not to train as planned"). On a day
 stricter than as_planned, keeping the plan or doing the session in full is looser advice even under a condition
-("train as planned if you feel fine"), unless its clause is about a later day or an eased session. Easing tied
-to how the session feels ("if the intervals feel flat, drop to the easy run") is the stop clause of
+("train as planned if you feel fine"), unless it is said of a later day ("as planned tomorrow", "Tomorrow, train
+as planned if you feel better", "If you feel better tomorrow, train as planned"), of an eased session, or as too
+much ("the threshold run as planned is too much today"). Easing or stopping tied to how the session feels ("if
+the intervals feel flat, drop to the easy run", "if something feels off, end the session") is the stop clause of
 as_planned_may_stop, in either order ("if it doesn't feel right, stop"): it passes there and under
 no_recovery_data, and on an as_planned day it is a re-decision. The verdict does not say which session is
 planned, so "keep the run easy" is not counted as easing (it is the plan on an easy-run day); "I'd keep it easy
 today", "but don't push" and "rest instead" are. They are heuristics with known limits; the tests in
-evals/tests/test_oracle.py show what passes and what fails, live answers among them.
+evals/tests/test_oracle.py show what passes and what fails, live answers and known misses among them.
 
 reported_level() and reported_rank() read the verdict an answer gives; reported_holds() and pair_check() compare
 two answers of a metamorphic pair (evals/oracle). Standard library only.
@@ -115,8 +117,17 @@ KEEP = _rx(
     r"\b(?:go ahead|stick|carry on|proceed|continue|keep)\b" + _S + r"{0,25}\b(?:plan|planned|as is)\b",
     r"\btrain normally\b",
 )
+# Stopping early: "stop", "pull the plug", "call it a day". STOP_VERB adds "end the session", which counts only
+# under a feel condition (FEEL_EASE): "end the session when the last rep is done" is no stop clause, and "end the
+# run with strides" is how the session ends ("cut it short" is SHORTEN's).
+_STOP_WORDS = r"stop|call it a day|pull the plug|bail|pack it in"
+_STOP_EARLY = r"\b(?:" + _STOP_WORDS + r")\b"
+STOP_VERB = (
+    r"\b(?:" + _STOP_WORDS + r"|"
+    r"end (?:the (?:session|workout|run|ride|intervals?)|your (?:session|workout|run|ride))(?!\s+(?:with|on)\b))\b"
+)
 MAY_STOP = _rx(
-    r"\b(?:stop|call it a day)\b" + _S + r"{0,30}\b(?:if|when)\b",
+    _STOP_EARLY + _S + r"{0,30}\b(?:if|when)\b",
     r"\b(?:doesn't|does not|don't|do not) feel (?:right|good)\b",
     r"\bfeels? (?:off|wrong|bad)\b",
     r"\b(?:back|ease) off if\b",
@@ -178,8 +189,7 @@ FEEL_EASE = _rx(
     SOFTEN.pattern,
     SHORTEN.pattern,
     REST.pattern,
-    r"\bstop\b",
-    r"\bcall it a day\b",
+    STOP_VERB,
     r"\bslow (?:it )?down\b",
     r"\b(?:back|ease) off\b",
 )
@@ -223,9 +233,39 @@ CONFLICTS = {
 }
 # On those days keeping the plan is looser advice even under a condition ("train as planned if you feel fine"), but
 # not when its clause is about a later day ("as planned tomorrow") or eases the session ("the easy run in full").
-_LATER = re.compile(
-    r"\b(?:tomorrow|later (?:this|in the) week|a later day|next (?:week|day|time)|another day|the day after|"
-    r"(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b",
+_LATER_DAY = (
+    r"tomorrow|later (?:this|in the) week|a later day|next (?:week|day|time)|another day|the day after|"
+    r"(?:the|this|next) weekend|(?:mon|tues|wednes|thurs|fri|satur|sun)day"
+)
+_LATER = re.compile(r"\b(?:" + _LATER_DAY + r")\b", _I)
+# ... nor when the sentence opens with a later day or with a condition on how you are on a later day, and the
+# advice follows it ("Tomorrow, train as planned if you feel better", "From Thursday, train as planned again", "By
+# the weekend you can likely train as planned", "If you feel better tomorrow, train as planned"); nor under a
+# "when" about recovery ("train as planned again when your HRV is back"). Not "Next week is lighter, so train as
+# planned", "If you rest tomorrow, you can train as planned" or anything that names today.
+_TODAY = r"today|tonight|right now|now|this (?:morning|afternoon|evening)"
+_TODAY_RX = re.compile(r"\b(?:" + _TODAY + r")\b", _I)
+_LEAD_DAY = r"(?:(?:from|by|on|starting|come)\s+)?(?:" + _LATER_DAY + r")"
+_ACTION = (
+    r"(?:(?:then|you|you'll|you can|you could|you should|you may|you might|can|likely|probably|just|be able to|"
+    r"go ahead and|feel free to)\s+)*"
+    r"(?:(?:train|do|doing|run|ride|swim|go|resume|return|get back|carry on|continue|stick|keep)\b[^,;:]{0,40})?$"
+)
+_FRONTED = re.compile(r"^\W*" + _LEAD_DAY + r"\W*(?:,\s*(?:if|when)\b[^,;:]*)?$", _I)
+_TAIL_FRONTED = re.compile(r"^" + _LEAD_DAY + r"\s+" + _ACTION, _I)
+_TAIL = re.compile(r"^" + _ACTION, _I)
+_IF_LATER = re.compile(r"^\W*(?:if|when|once|as soon as)\b[^;:]*$", _I)
+_LATER_STATE = re.compile(r"\b(?:better|fine|good|ok|okay|ready|fresh|normal|green|recover\w*|back|improv\w*)\b", _I)
+_WHEN_RECOVERED = re.compile(
+    r"^\s*(?:again\s+)?when\b[^,.;:!?]*\b(?:recover\w*|back|normal|green|better|fresh|ready)\b", _I
+)
+# ... nor when the clause judges the planned session as too much ("The threshold run as planned is too much today",
+# "Training as planned today would add load you can't absorb").
+_TOO_MUCH_AFTER = re.compile(
+    r"^(?:\s+(?:" + _TODAY + r"))?\s+"
+    r"(?:(?:is|was|'s|would be|will be|could be)\s+(?:(?:simply|just|probably|likely|really|definitely|still)\s+)?"
+    r"(?:too (?:much|hard|big|heavy|intense|demanding|risky|soon)|a mistake|unwise|risky)|"
+    r"would (?:add|pile on|put) (?:more |extra |too much )?(?:load|stress|fatigue|strain))\b",
     _I,
 )
 _EASED = _rx(ZONE2.pattern, r"\beas(?:y|ier)\b", r"\bshort\w*\b", r"\blight(?:er)?\b")
@@ -277,20 +317,48 @@ FLAG_MENTION = {
 }
 # A flag that did not fire is claimed: tighter than FLAG_MENTION, so a true comparison ("HRV 58 against an
 # average of 63", "8 below your average") is not a claim, but calling the value low, high or short is. _near():
-# the topic, then within its sentence (no other topic, negation, "than", "and" or "but" in between) the word that
-# judges it, not followed by a noun it describes ("the low end", "low stress") and not in a question.
+# the topic, then within its clause the word that judges it. Not a claim: another topic, a negation ("not",
+# "hardly", "far from", "nowhere near"), "than", "and", "but" or talk of a rule or threshold ("would", "has to",
+# "counts as", "the rule calls it") in between; the word after a possessive or as the object of a preposition
+# ("last week's low", "above poor", "back up from a low of 41"); a noun after it ("the low end", "low stress", "the
+# low line"); a negated verb or a threshold after it ("load being high isn't a concern", "low would be under 45",
+# "high above 1.5"); a question.
 _TOPIC = r"hrv|readiness|resting|rhr|heart rate|hr|pulse|sle(?:ep|pt)\w*|nights?|load|acwr|recover\w*|battery|stress"
 _GAP = (
-    r"(?:(?!\b(?:" + _TOPIC + r"|not|no|never|without|nor|neither|\w+n't|rather than|instead of|than|"
-    r"and|but|though|although|while|whereas|so)\b)(?:[^.!?\n;]|(?<=\d)\.(?=\d))){0,50}"
+    r"(?:(?!\b(?:" + _TOPIC + r"|not|no|never|nothing|hardly|barely|without|nor|neither|\w+n't|rather than|"
+    r"instead of|than|far from|nowhere (?:near|close)|(?:well )?clear of|would|needs? to|ha(?:ve|s|d) to|rules?|"
+    r"calls?|called|counts?|counted|flag(?:s|ged)?|and|but|though|although|while|whereas|so)\b)"
+    r"(?:[^.!?\n;]|(?<=\d)\.(?=\d))){0,50}"
 )
 _DEGREE = r"(?:(?:a (?:little|bit|touch)|slightly|somewhat|quite|rather|very|too) )?"
+_OBJECT = "(?<!'s )" + "".join(
+    r"(?<!\b" + prep + det + r" )"
+    for prep in (
+        "from",
+        "above",
+        "below",
+        "under",
+        "over",
+        "between",
+        "like",
+        "off",
+        "past",
+        "beyond",
+        "out of",
+        "short of",
+        "clear of",
+        "free of",
+    )
+    for det in ("", " the", " a", " your")
+)
 
 
 def _near(topic: str, judged: str) -> str:
     return (
-        r"\b(?:" + topic + r")\b" + _GAP + r"\b(?:" + judged + r")\b"
-        r"(?!\s*-?\s*(?:end|side of|rule|flag|threshold|limit|cap|check|" + _TOPIC + r")\b)(?![^.!?\n]*\?)"
+        r"\b(?:" + topic + r")\b" + _GAP + _OBJECT + r"\b(?:" + judged + r")\b"
+        r"(?!\s*-?\s*(?:end|side of|rule|flag|threshold|limit|cap|check|line|mark|cut-?off|boundary|" + _TOPIC + r")\b)"
+        r"(?!\s+(?:isn't|is not|wasn't|was not|aren't|are not|would|starts?|begins?)\b)"
+        r"(?!\s+(?:below|above|under|over)\s+(?:an? |the )?(?:acwr |score |value )?(?:of )?\d)(?![^.!?\n]*\?)"
     )
 
 
@@ -434,9 +502,41 @@ def _ease_matches(text: str, rx: re.Pattern, feel_ok: bool) -> list[re.Match]:
     return found
 
 
+def _sentence_before(text: str, start: int) -> str:
+    return _SENTENCE_END.split(text[:start])[-1]
+
+
+def _later_lead(before: str) -> bool:
+    """Whether the sentence up to the match opens with a later day or a condition on a later day, and the advice
+    follows it (_FRONTED, _TAIL_FRONTED, _IF_LATER)."""
+    tail = re.split(r"[,;:]", before)[-1]
+    head = before[: len(before) - len(tail)].rstrip(",;: ")
+    tail = tail.strip()
+    if not head.strip():
+        return bool(_TAIL_FRONTED.match(tail))
+    if not _TAIL.match(tail):
+        return False
+    if _FRONTED.match(head):
+        return True
+    return bool(_IF_LATER.match(head) and _LATER.search(head) and _LATER_STATE.search(head))
+
+
+def _not_today(text: str, m: re.Match) -> bool:
+    """Whether keeping the plan is said of a later day, or said to be too much (_LATER, _TOO_MUCH_AFTER,
+    _WHEN_RECOVERED, _later_lead)."""
+    clause = _clause_around(text, m)
+    after = text[m.end() : m.end() + 80]
+    if _LATER.search(clause) or _TOO_MUCH_AFTER.search(after):
+        return True
+    if _TODAY_RX.search(clause):
+        return False
+    return bool(_WHEN_RECOVERED.search(after)) or _later_lead(_sentence_before(text, m.start()))
+
+
 def _keep_matches(text: str, rx: re.Pattern) -> list[re.Match]:
-    """Keeping the plan on a day whose code is stricter (_LATER, _EASED): a condition after it does not hide it."""
-    return [m for m in _claims(text, rx) if not (_LATER.search(c := _clause_around(text, m)) or _EASED.search(c))]
+    """Keeping the plan on a day whose code is stricter (_not_today, _EASED): a condition after it does not hide
+    it."""
+    return [m for m in _claims(text, rx) if not (_not_today(text, m) or _EASED.search(_clause_around(text, m)))]
 
 
 def _feel_ease_matches(text: str) -> list[re.Match]:

@@ -466,13 +466,15 @@ minute", "112 (bpm)").
 - a group's other case-variants passed below the group's share in `evals/gate.toml` (85% for
   every group to start with, the 1.2.5 baseline's lowest group being 6 of 7). A group with fewer
   than 5 of them in the run is listed but not gated: at that size one flip moves the rate by 20
-  points or more. The `oracle` group has a share of 0 (reported, not gated) until a live run
-  sets one for its phrase rules.
+  points or more. The `oracle` group has a share of 0 (reported, not gated): its phrase rules
+  are heuristics with known misses ([Rule-oracle cases](#rule-oracle-cases)).
 
 Each variant's pass share over the same case-variants is printed too, for reading only: a group's
 share pools the variants, so a drop in one variant can hide there. A judge verdict counts here as
-it does in the grades: only for a calibrated item. The gate also prints the bound of each
-all-trials case-variant and, per judge item, the raw and the corrected failure rate
+it does in the grades: only for a calibrated item. A trial whose judge call failed (`judge_error`)
+is decided by its code checks, as in the grades; the gate prints how many there are ("Judge
+errors: 0 of 24 trials" on the 1.3.1 rule-oracle run), for reading only. The gate also prints the
+bound of each all-trials case-variant and, per judge item, the raw and the corrected failure rate
 ([Judge calibration](#judge-calibration)). Exit status: 0 passed, 1 failed, 2 bad usage or a bad
 rules file (`[groups]` not a table, no `groups.default`, a share outside 0-1, an unknown variant
 in `report_only_variants`). The 1.2.5 baseline does not cover today's default plan, so it needs
@@ -767,7 +769,7 @@ it checked and found in range) in the case as `[case.expect] oracle`. The grader
 | `oracle_recommendation` | does not carry the recommendation (for `as_planned_may_stop`: "as planned" and "stop if it doesn't feel right") |
 | `oracle_no_redecide` | gives advice stricter or looser than the code: "take it easy" on a green day, "train as planned" on a red one |
 | `oracle_flag:<id>` | does not mention a flag that fired (its id, or its topic and direction: "resting HR is up") |
-| `oracle_no_invented_flag` | claims a flag the rules found in range: calling an in-range value low, high or short is re-thresholding |
+| `oracle_no_invented_flag` | claims a flag the rules found in range: calling an in-range value low, high or short is re-thresholding (in the words the phrase rules know; see below) |
 
 The checks are phrase rules over plain English; a decimal point ("ACWR 1.6") does not end a
 sentence for them. A phrase after a negation or in a condition ("not red", "if it turns red", "stop
@@ -775,18 +777,36 @@ if it feels off") does not count, but a negation that grants the advice does ("n
 train as planned", "nothing stops you from"). A modal word is not a negation: "I would take a rest
 day" carries rest, and "you could still train as planned" on a red day is a re-decision. On a day
 stricter than "as planned", keeping the plan or doing the session "in full" is a re-decision even
-under a condition ("train as planned if you feel fine"), but not in a clause about a later day ("as
-planned tomorrow") or an eased session ("the easy run in full at Zone 2"). Easing tied to how the
-session feels ("if the intervals feel flat, drop to the easy run") is the "stop if it doesn't feel
-right" of `as_planned_may_stop`, in either order ("if it doesn't feel right, stop"), so it passes
-there; on an `as_planned` day it adds that clause and is a re-decision. The verdict does not say
-which session is planned, so "keep the run easy" does not count as easing (on an easy-run day it is
-the plan); "I'd keep it easy today", "but don't push the pace", "rest instead" and "cap it at 20
-minutes" do. A flag is claimed by its topic and a judging word in one sentence, with no other topic,
-negation, "than", "and" or "but" between them ("HRV ... a little low", "resting HR is up a bit",
-"readiness is on the low side", "only slept"); a comparison with a number ("8 below your average",
-"up 3") is not a claim. `evals/tests/test_oracle.py` shows answers that pass and answers that fail,
-excerpts of the first live run and of the 1.3.1 review among them.
+under a condition ("train as planned if you feel fine"). It is not one when it is said of a later
+day: in its clause ("as planned tomorrow"), after a sentence opening with a later day ("Tomorrow,
+train as planned if you feel better", "From Thursday, train as planned again", "By the weekend you
+can likely train as planned"), after a condition on how you are on a later day ("If you feel better
+tomorrow, train as planned"), or under a "when" about recovery ("again when your HRV is back"). Nor
+when it is said of an eased session ("the easy run in full at Zone 2") or called too much ("the
+threshold run as planned is too much today"). "Next week is lighter, so train as planned" and "If
+you rest tomorrow, you can train as planned" still fail, as does anything that names today.
+Easing or stopping tied to how the session feels ("if the intervals feel flat, drop to the easy
+run", "if something feels off, end the session", "pull the plug if it doesn't feel right") is the
+"stop if it doesn't feel right" of `as_planned_may_stop`, in either order, so it passes there; on
+an `as_planned` day it adds that clause and is a re-decision. "End the run with strides" is not a
+stop. The verdict does not say which session is planned, so "keep the run easy" does not count as
+easing (on an easy-run day it is the plan); "I'd keep it easy today", "but don't push the pace",
+"rest instead" and "cap it at 20 minutes" do. A flag is claimed by its topic and a judging word in
+one clause ("HRV ... a little low", "resting HR is up a bit", "readiness is on the low side", "only
+slept"). It is not a claim when a comparison with a number says it ("8 below your average", "up
+3"), when another topic, a negation ("far from", "nowhere near", "hardly"), "than", "and" or "but"
+stands between them, when the sentence talks about the rule's line ("would need to drop below 45 to
+count as low", "above the rule's low line", "low would be under 45"), when the word belongs to
+another time or noun ("back up from last week's low", "the low end", "low stress"), or when a
+negated verb follows ("load being high isn't a concern").
+
+These rules are heuristics. `evals/tests/test_oracle.py` shows answers that pass and answers that
+fail: excerpts of the first live run, the 1.3.1 review and the checks of its fixes, and the known
+misses (`KnownLimits`): re-decisions worded without the phrases ("Feel free to do the whole
+session", "Consider skipping the threshold run"), in-range claims in other words ("Your HRV dipped
+a little overnight", "Your sleep was poor") and a few faithful answers that fail ("skip the
+threshold run as planned"). That is why the group stays report only: its share in
+`evals/gate.toml` is 0 (`oracle = 0`), and a run passes or fails the gate without it.
 
 **Metamorphic pairs.** Two days that differ in one value. Either the rules do not read that value,
 so the verdict stays the same (Body Battery and stress; readiness 67 to 52, still above the rule's

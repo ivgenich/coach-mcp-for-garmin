@@ -17,7 +17,8 @@ Offline: it reads grades.jsonl and config.json only, so no key and no cost. It f
   min_case_variants is reported, not gated).
 
 A judge verdict counts here exactly as in the grades: only for a calibrated rubric item (docs/evals.md, "Judge
-calibration"). The gate prints, per all-trials case-variant, the exact one-sided lower bound its trials show
+calibration"). A trial whose judge call failed (judge_error) is decided by its code checks; the gate prints how
+many there are, for reading only. The gate prints, per all-trials case-variant, the exact one-sided lower bound its trials show
 (evals.grading.bounds: 10 of 10 shows at least 74% at 95% confidence; 59 of 59 shows 95%), and per judge item the
 raw and the corrected failure rate (evals.judge.rates). Each variant's pass share over the other case-variants is
 printed too, for reading only: a regression in one variant can hide in a group's pooled share.
@@ -171,7 +172,8 @@ def evaluate(run_dir, rules, allow_subset=False, default=None) -> tuple[list, li
     """(failures, report lines) of the gate on `run_dir`; `default` is the default plan (default_plan())."""
     run_dir = Path(run_dir)
     config = _read_json(run_dir / "config.json", None)
-    results = case_results(read_grades(run_dir))
+    rows = read_grades(run_dir)
+    results = case_results(rows)
     failures, lines = [], [f"Gate on {run_dir.name}"]
     if not isinstance(config, dict):
         failures.append("no readable config.json: the gate cannot tell whether the run finished")
@@ -196,8 +198,15 @@ def evaluate(run_dir, rules, allow_subset=False, default=None) -> tuple[list, li
     lines += [
         "Judge items (report only unless calibrated):",
         *("  " + x for x in rates.lines(rates.item_rates(run_dir))),
+        "  " + judge_error_line(rows),
     ]
     return failures, lines
+
+
+def judge_error_line(rows) -> str:
+    """How many trials have no judge verdict because the judge call failed (judge_error); report only."""
+    n = sum(1 for r in rows if r.get("judge_error"))
+    return f"Judge errors: {n} of {len(rows)} trials (a failed judge call leaves the trial to its code checks; report only)."
 
 
 def main(argv=None) -> int:

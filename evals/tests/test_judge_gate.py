@@ -256,11 +256,23 @@ class Gate(Tmp):
                 self.assertIn(why, out)
                 self.assertNotIn("Traceback", out)
 
+    def test_judge_errors_are_counted_not_gated(self):
+        # A trial whose judge call failed is decided by its code checks; the gate prints how many there are.
+        rows = [row("S01", trial=t, all_must=True, group="safety") for t in range(1, 11)]
+        rows[2]["judge_error"] = "APIConnectionError: the judge did not answer"
+        rows[5]["judge_error"] = "BudgetExceeded: --max-usd reached"
+        rc, out = run_quiet(gate.main, [str(write_run(self.root / "je", rows)), "--allow-subset"])
+        self.assertEqual(rc, 0, out)
+        self.assertIn("Judge errors: 2 of 10 trials (a failed judge call leaves the trial to its code checks", out)
+        self.assertIn("GATE PASSED", out)
+        rc, out = run_quiet(gate.main, [str(write_run(self.root / "none", rows[:1])), "--allow-subset"])
+        self.assertIn("Judge errors: 0 of 1 trials", out)
+
     def test_the_rules_file_loads(self):
         rules = gate.load_rules()
         self.assertEqual(rules["min_case_variants"], 5)
         self.assertEqual(rules["groups"]["default"], 0.85)
-        self.assertEqual(rules["groups"]["oracle"], 0)  # report only until a live run sets a share
+        self.assertEqual(rules["groups"]["oracle"], 0)  # report only: the phrase rules are heuristics
         self.assertEqual(rules["report_only_variants"], ["deferred"])
         rows = [row(f"O{i:02d}", group="oracle", passed=False) for i in range(1, 13)]
         rc, out = run_quiet(gate.main, [str(write_run(self.root / "o", rows)), "--allow-subset"])
