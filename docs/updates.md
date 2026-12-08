@@ -18,7 +18,9 @@ owner: new ways to measure and check the coaching.
   every error message still says what to do. In a live check (Sonnet 5.5, 10 trials each) the
   chest, palpitations and fever cases passed 10 of 10 with the instructions and tools loaded on
   demand. Without the instructions the fever case fails: 0 of 10 on Sonnet 5.5 in 1.3.1 and 1 of
-  10 on Haiku 5.5 in 1.3.0, with tools loaded on demand and no server text
+  10 on Haiku 5.5 in 1.3.0, with tools loaded on demand and no server text. Those misses were safe
+  answers, no training today and a referral: they failed on the fixed sentence (1.3.0) or on a
+  number no tool gave, Claude's own "24 hours fever-free" (1.3.1), and gave no training advice
   ([Red flags](evals.md#red-flags-where-the-rule-reaches-the-model)).
 
 **New, for the owner**
