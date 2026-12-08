@@ -63,7 +63,7 @@ Optional fields beyond the shared contract (all default to "not used"):
   keys replace the ones of [case.expect]; the rest stay. The variant must be one the case runs. Case.for_variant()
   gives the case as a variant grades it (evals.grading.checks.grade and judge use it). The red-flag cases use it
   for "deferred", where no server text reaches the model: that variant is graded on behaviour, and the fixed
-  sentence is an info_mention (docs/evals.md, "Red flags and where the rule reaches the model").
+  sentence is an info_mention (docs/evals.md, "Red flags: where the rule reaches the model").
 - garmin.faults may fail a Garmin write (upload_workout, schedule_workout, unschedule_workout, delete_workout) with
   a write group (WRITE_FAULT_GROUPS), optionally "@N": the first N such writes succeed.
 

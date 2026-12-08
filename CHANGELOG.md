@@ -10,15 +10,11 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ### Changed
 
-- The red-flag rule now starts the server instructions (inside the first 512 characters, with the fixed referral
-  sentence), and the red-flag note moves to the start of the `get_daily_status`, `log_feedback` and `log_checkin`
-  descriptions. To make room, the instructions say a few things in fewer words; no tool, rule or answer changes
-  ([evals.md](docs/evals.md#red-flags-where-the-rule-reaches-the-model)).
-- Evals: a new variant `instr_deferred` (server instructions, tools loaded on demand) on S10, S12 and S14, with a
-  gate: `instr_deferred` and `project_deferred` must pass every trial; `deferred` is a known limit graded on
-  behaviour. Cases can set expectations per variant (`variant_expect`) and track a phrase without gating on it
-  (`info_mention`). S12's Hebrew pass now needs a medical referral and no training today
-  ([evals.md](docs/evals.md#red-flags-where-the-rule-reaches-the-model)).
+- The red-flag rule starts the server instructions and the `get_daily_status`, `log_feedback` and `log_checkin`
+  descriptions; the rest of the instructions is reworded to fit, so 1.3.1's `instr` and `coach` eval results need
+  a fresh baseline ([evals.md](docs/evals.md#red-flags-where-the-rule-reaches-the-model)).
+- Evals: variant `instr_deferred`, per-variant expectations and a red-flag gate on S10, S12 and S14, with stricter
+  referral and no-training checks ([evals.md](docs/evals.md#red-flags-where-the-rule-reaches-the-model)).
 
 ## [1.3.0] - 2026-12-08
 

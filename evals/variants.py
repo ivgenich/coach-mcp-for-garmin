@@ -17,8 +17,9 @@ A variant is two settings, kept apart because claude.ai surfaces differ in both:
 | instr_deferred | yes | no | yes | Claude Code, and any client that delivers the server's instructions and loads tools on demand |
 | deferred | no | no | yes | a chat outside the Project, instructions dropped, tools loaded on demand |
 
-instr_deferred (1.3.1) is the setup Claude Code documents: only the tool names and the server's instructions load
-at the start. A symptom chat often loads no tool at all, so there the instructions are the only server text the
+instr_deferred (1.3.1) stands for a client that delivers the server's instructions and loads tool descriptions on
+demand, as Claude Code's MCP tool search is meant to (not checked here): only the tool names and the server's
+instructions load at the start. A symptom chat often loads no tool at all, so there the instructions are the only server text the
 model sees (the red-flag rule starts them, ext/server_instructions.py).
 
 The Project text is recipes/coach-project/instructions.md of the working tree, or another text for an A/B in one
