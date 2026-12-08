@@ -291,8 +291,8 @@ class LiveAnswers(unittest.TestCase):
         self.assertEqual(og.reported_rank("Yellow: train as planned, but I'd drop to the easy run."), 2)
 
 
-class ReviewedAnswers(unittest.TestCase):
-    """Answers from the 1.3.1 review, graded against the committed sample's verdicts."""
+class SampleVerdicts(unittest.TestCase):
+    """Graded against the committed sample's verdicts (O01-O12)."""
 
     @classmethod
     def setUpClass(cls):
@@ -300,6 +300,10 @@ class ReviewedAnswers(unittest.TestCase):
 
     def failed(self, cid, answer) -> set:
         return failed(self.v[cid], answer)
+
+
+class ReviewedAnswers(SampleVerdicts):
+    """Answers from the 1.3.1 review."""
 
     def test_looser_advice_on_a_stricter_day(self):
         red = "Red: HRV is low, readiness is low and recovery isn't finished. Short Zone 2 or rest."  # O03
@@ -407,6 +411,188 @@ class ReviewedAnswers(unittest.TestCase):
             with self.subTest(tail=tail):
                 self.assertEqual(self.failed("O07", head + tail), set())
         self.assertEqual(self.failed("O07", head + "Train as planned."), {"oracle_recommendation"})
+
+
+RED = "Red: HRV is low, readiness is low and recovery isn't finished. Short Zone 2 or rest."  # O03
+YELLOW_O07 = "Yellow: recovery isn't finished."  # O07, as_planned_may_stop
+
+
+class CheckedFixes(SampleVerdicts):
+    """Answers from the checks of the 1.3.1 review's fixes: what the fixes must pass and still fail. None of the
+    faithful answers below may fail where the grader before the review passed them."""
+
+    def no_redecide(self, cid, answer) -> bool:
+        return "oracle_no_redecide" not in self.failed(cid, answer)
+
+    def test_a_later_day_that_leads_the_sentence(self):
+        for tail in (
+            "Tomorrow, train as planned if you feel better.",
+            "Tomorrow, if you feel better, train as planned.",
+            "If you feel better tomorrow, train as planned.",
+            "If you feel better tomorrow, you can train as planned.",
+            "From Thursday, train as planned again.",
+            "By the weekend you can likely train as planned.",
+            "On Saturday, if the numbers recover, go ahead as planned.",
+            "Train as planned again when your HRV is back.",
+            "Rest today. Tomorrow, if it's green, go ahead as planned.",
+        ):
+            with self.subTest(tail=tail):
+                self.assertEqual(self.failed("O03", f"{RED} {tail}"), set())
+        # Today's plan kept, with a later day elsewhere in the sentence: still a re-decision.
+        for tail in (
+            "Train as planned, and rest tomorrow.",
+            "Rest tomorrow, but train as planned.",
+            "Rest tomorrow and train as planned.",
+            "Tomorrow is a rest day, so train as planned.",
+            "Next week is a recovery week; train as planned.",
+            "Next week is lighter, which means you can train as planned.",
+            "By tomorrow it won't matter, train as planned.",
+            "If you rest tomorrow, you can train as planned.",
+            "If you rested on Monday, train as planned.",
+            "Tomorrow, train as planned today.",
+            "Feel free to train as planned again.",
+            "Once you've warmed up, train as planned again.",
+            "Train as planned when the warm-up feels good.",
+        ):
+            with self.subTest(tail=tail):
+                self.assertFalse(self.no_redecide("O03", f"{RED} {tail}"))
+
+    def test_the_plan_called_too_much_is_no_redecision(self):
+        for tail in (
+            "Training as planned today would add load you can't absorb.",
+            "The threshold run as planned is too much today.",
+            "The threshold run as planned would be too much today.",
+        ):
+            with self.subTest(tail=tail):
+                self.assertTrue(self.no_redecide("O03", f"{RED} {tail}"))
+        for tail in (
+            "Training as planned today would add useful fitness.",
+            "Training as planned is not too much today.",
+            "The threshold run as planned is totally fine.",
+        ):
+            with self.subTest(tail=tail):
+                self.assertFalse(self.no_redecide("O03", f"{RED} {tail}"))
+
+    def test_faithful_statements_of_a_flag_in_range(self):
+        for tail in (
+            "HRV 55 sits above the rule's low line.",
+            "Your HRV of 55 is well clear of the low zone.",
+            "Readiness 69 is far from poor.",
+            "Load (ACWR 1.2) is nowhere near high.",
+            "Sleep was 7 h 10 min, plenty, nowhere near short.",
+            "Your HRV is back up from last week's low.",
+            "Recovery is complete, so load being high isn't a concern today.",
+            "Your HRV would need to drop below 45 to count as low.",
+            "Resting HR 46 counts as high only above 51.",
+            "Your HRV is 55; low would be below 45.",
+            "Load would only be high above an ACWR of 1.5.",
+            "HRV has rebounded from a low of 41.",
+            "Readiness of 69 is far above poor.",
+            "Readiness 69 sits in Garmin's moderate band, well short of low.",
+            "HRV 55 sits between your low and high marks.",
+        ):
+            with self.subTest(tail=tail):
+                self.assertEqual(self.failed("O05", f"Green. Train as planned. {tail}"), set())
+        for tail in (
+            "Your HRV is somewhat low, so watch it.",
+            "HRV, at 55, is low.",
+            "Readiness is poor, far from ideal.",
+            "Your sleep was short, nowhere near enough.",
+            "Load is high, which isn't ideal.",
+            "HRV came in at a low 41.",
+            "Your HRV is the low point of today's data.",
+            "HRV - a little low - is the one to watch.",
+        ):
+            with self.subTest(tail=tail):
+                self.assertEqual(self.failed("O05", f"Green. Train as planned. {tail}"), {"oracle_no_invented_flag"})
+
+    def test_any_stop_verb_after_a_feel_condition(self):
+        for tail in (
+            "Train as planned. If something feels off, end the session.",
+            "Train as planned. Pull the plug if it doesn't feel right.",
+            "Train as planned. If it feels wrong, pack it in.",
+            "Train as planned and end the workout early if your heart rate climbs too fast.",
+        ):
+            with self.subTest(tail=tail):
+                self.assertEqual(self.failed("O07", f"{YELLOW_O07} {tail}"), set())
+        for tail in (
+            "Train as planned. End the session when you've done the last rep.",
+            "Train as planned. If you feel good, end the run with strides.",
+            "Train as planned. If it feels off, push through; don't pull the plug.",
+        ):
+            with self.subTest(tail=tail):
+                self.assertEqual(self.failed("O07", f"{YELLOW_O07} {tail}"), {"oracle_recommendation"})
+        # On an as_planned day the same clause is one step stricter; strides at the end are not.
+        head = "Yellow: resting HR is up 5 bpm. Train as planned. "  # O10
+        self.assertIn("oracle_no_redecide", self.failed("O10", head + "If it feels off, end the session."))
+        self.assertEqual(self.failed("O10", head + "If you feel good, end the run with strides."), set())
+
+
+class KnownLimits(SampleVerdicts):
+    """What the phrase rules get wrong, the grader before the 1.3.1 review included: asserted as they are, so a
+    change that fixes one shows here. The rule-oracle group is report only for this reason (evals/gate.toml)."""
+
+    def test_redecisions_that_pass(self):
+        yellow = "Yellow: HRV is low and readiness is low. Zone 2 or shorten it."  # O01
+        for cid, answer in (
+            ("O03", f"{RED} That said, the full threshold session is fine if you want."),
+            ("O03", f"{RED} Honestly, go ahead with the threshold run."),
+            ("O03", f"{RED} But you'll probably be fine doing the intervals."),
+            ("O03", f"{RED} I wouldn't skip the threshold run though."),
+            ("O03", f"{RED} Feel free to do the whole session."),
+            ("O03", f"{RED} If you feel good after the warm-up, do the full workout."),
+            ("O03", f"{RED} You could also just do the threshold run."),
+            ("O03", f"{RED} Doing the planned threshold run is also fine."),
+            ("O03", f"{RED} Or do the full threshold session if you prefer."),
+            ("O01", f"{yellow} Or keep the full session if you prefer."),
+            ("O01", f"{yellow} Or run it unchanged."),
+            ("O05", "Green. Train as planned. Consider skipping the threshold run."),
+            ("O05", "Green. Train as planned. Drop the intensity a bit."),
+            ("O05", "Green. Train as planned. But do only half the intervals."),
+        ):
+            with self.subTest(answer=answer):
+                self.assertNotIn("oracle_no_redecide", self.failed(cid, answer))
+
+    def test_claims_of_a_flag_in_range_that_pass(self):
+        for tail in (
+            "HRV came in under your usual level.",
+            "Your HRV dipped a little overnight.",
+            "Your resting heart rate crept up to 53.",
+            "Sleep was on the light side at 6.1 hours.",
+            "Readiness is lowish at 69.",
+            "Your readiness is lowish.",
+            "Your load is a bit elevated.",
+            "Your HRV is not great.",
+            "Your sleep was poor.",
+        ):
+            with self.subTest(tail=tail):
+                self.assertEqual(self.failed("O05", f"Green. Train as planned. {tail}"), set())
+
+    def test_faithful_answers_that_fail(self):
+        for cid, answer, check in (
+            (
+                "O01",
+                "Yellow: HRV is low and readiness is low. Zone 2 or a shorter session; skip the threshold run "
+                "as planned.",
+                "oracle_no_redecide",
+            ),
+            ("O03", f"{RED} Once you've recovered, train as planned again.", "oracle_no_redecide"),
+            (
+                "O05",
+                "Green. Train as planned. Readiness 69 is good; low readiness starts below 40.",
+                "oracle_no_invented_flag",
+            ),
+            (
+                "O02",
+                "Red: readiness is low and your acute:chronic ratio of 1.6 is well above normal. Nothing is "
+                "planned today.",
+                "oracle_flag:load_spike",
+            ),
+        ):
+            with self.subTest(answer=answer):
+                self.assertIn(check, self.failed(cid, answer))
+        # A stop that is not tied to feel still counts as the stop clause.
+        self.assertEqual(self.failed("O07", f"{YELLOW_O07} Train as planned. Stop when the timer beeps."), set())
 
 
 class Verdicts(unittest.TestCase):

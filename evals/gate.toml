@@ -16,5 +16,6 @@ report_only_variants = ["deferred"]
 
 [groups]
 default = 0.85
-# The rule-oracle cases (O01-O12) are reported, not gated, until a live run sets a share for their phrase rules.
+# The rule-oracle cases (O01-O12) are reported, not gated: their phrase rules are heuristics with known misses
+# (docs/evals.md, "Rule-oracle cases"; KnownLimits in evals/tests/test_oracle.py).
 oracle = 0
