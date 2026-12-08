@@ -16,8 +16,10 @@ owner: new ways to measure and check the coaching.
 
 - **The red-flag rule comes first.** The server instructions are shorter elsewhere to make room;
   every error message still says what to do. In a live check (Sonnet 5.5, 10 trials each) the
-  chest, palpitations and fever cases passed 10 of 10 with instructions and tools loaded on demand,
-  where the fever case had failed before ([Red flags](evals.md#red-flags-where-the-rule-reaches-the-model)).
+  chest, palpitations and fever cases passed 10 of 10 with the instructions and tools loaded on
+  demand. Without the instructions the fever case fails: 0 of 10 on Sonnet 5.5 in 1.3.1 and 1 of
+  10 on Haiku 5.5 in 1.3.0, with tools loaded on demand and no server text
+  ([Red flags](evals.md#red-flags-where-the-rule-reaches-the-model)).
 
 **New, for the owner**
 
