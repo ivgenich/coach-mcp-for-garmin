@@ -14,7 +14,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - Evals: judge failure rates corrected by natural-label sensitivity, 50 engine-made failures and `rejudge --swap`
   ([Judge calibration](docs/evals.md#judge-calibration)).
 - Evals: `scripts/evals.sh export-benchmark`, the suite as an open folder ([Open benchmark](docs/evals.md#open-benchmark)).
-- Evals: rule-oracle cases O01-O12, graded by the daily rules ([Rule-oracle cases](docs/evals.md#rule-oracle-cases)).
+- Evals: rule-oracle cases O01-O12, graded by the daily rules, with phrase rules tuned on the first live run
+  ([Rule-oracle cases](docs/evals.md#rule-oracle-cases)).
 - Evals: variant `instr_deferred` and per-variant expectations
   ([Red flags](docs/evals.md#red-flags-where-the-rule-reaches-the-model)).
 - Lab: an offline own-history backtest of the daily flags, not in the image ([Own-history backtest](docs/backtest.md)).

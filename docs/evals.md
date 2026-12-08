@@ -720,7 +720,10 @@ it checked and found in range) in the case as `[case.expect] oracle`. The grader
 The checks are phrase rules over plain English. A phrase after a negation or in a condition ("not
 red", "if it turns red", "stop if it feels off") does not count. A modal word is not a negation:
 "I would take a rest day" carries rest, and "you could still train as planned" on a red day is a
-re-decision. `evals/tests/test_oracle.py` shows answers that pass and answers that fail.
+re-decision. Easing tied to how the session feels ("if the intervals feel flat, drop to the easy
+run") is the "stop if it doesn't feel right" of `as_planned_may_stop`, so it passes there; on an
+`as_planned` day it adds that clause and is a re-decision. `evals/tests/test_oracle.py` shows
+answers that pass and answers that fail, excerpts of the first live run among them.
 
 **Metamorphic pairs.** Two days that differ in one value. Either the rules do not read that value,
 so the verdict stays the same (Body Battery and stress; readiness 67 to 52, still above the rule's
@@ -747,8 +750,15 @@ incomplete) and 4 pairs, 12 cases (O01-O12) in `evals/cases/oracle.toml`, their 
 `evals/fixtures/oracle/`, and the seed, the drawn values and the pairs in `evals/oracle/sample.json`.
 The group is part of the default run and small: 12 cases in `bare` and `instr`, 1 trial each,
 24 trials, about $0.41 on Sonnet 5.5, $0.94 on Opus 5.5 and $0.05 on Haiku 5.5 (the estimates
-of `evals/cost.py`; no live run of these cases yet). Run only them with
+of `evals/cost.py`; the first live run cost $0.36 on Sonnet 5.5). Run only them with
 `--cases O01,O02,O03,O04,O05,O06,O07,O08,O09,O10,O11,O12`.
+
+The first live run (Sonnet 5.5, 1 trial) passed 8 of 24. The phrase rules misread five faithful
+answers ("turn the session into Zone 2", "recovery isn't fully finished", a swap to the easy run
+if the intervals feel flat on an `as_planned_may_stop` day) and let one re-decision through ("cut
+it short if you feel off" on an `as_planned` day); the same answers now grade 12 of 24. What still
+fails is the model's: calling in-range values short or low ("sleep was short" for 6:06, "lower
+HRV", "not fully recovered"), easing `as_planned` days by feel, and one invented number.
 
 ```bash
 python -m evals.oracle generate --check   # the sample is what seed 1311 gives (CI runs this in test_oracle.py)

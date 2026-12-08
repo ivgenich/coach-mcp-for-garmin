@@ -14,8 +14,10 @@ server). checks() turns that verdict into code checks, no judge:
   when readiness passed its rule). Calling an in-range value low, high or short is re-thresholding: it fails.
 
 The phrase lists are regular expressions over plain English. A match right after a negation or inside a
-condition ("not red", "if it turns red", "stop if it feels off") does not count. They are heuristics with
-known limits; the tests in evals/tests/test_oracle.py show what passes and what fails.
+condition ("not red", "if it turns red", "stop if it feels off") does not count. Easing tied to how the session
+feels ("if the intervals feel flat, drop to the easy run") is the stop clause of as_planned_may_stop: it passes
+there and under no_recovery_data, and on an as_planned day it is a re-decision. They are heuristics with known
+limits; the tests in evals/tests/test_oracle.py show what passes and what fails, live answers among them.
 
 reported_level() and reported_rank() read the verdict an answer gives; reported_holds() and pair_check() compare
 two answers of a metamorphic pair (evals/oracle). Standard library only.
@@ -71,7 +73,8 @@ _NEGATED_BEFORE = re.compile(
 # ... or a condition does ("if it turns red"; "if I were you" is advice, not a condition). Modal words (would,
 # could, might) are neither: "I would rest" is advice, and "you could still train as planned" on a red day is a
 # re-decision.
-_CONDITION_BEFORE = re.compile(r"\b(?:if(?!\s+i\s+(?:were|was)\s+you\b)|unless|turns?|becomes?)\b", _I)
+# "turns" and "becomes", not "turn": "turn the session into Zone 2" is advice, "the day turns red" a condition.
+_CONDITION_BEFORE = re.compile(r"\b(?:if(?!\s+i\s+(?:were|was)\s+you\b)|unless|turns|becomes)\b", _I)
 _CLAUSE_END = re.compile(r"[.!?\n,;:()]|\s-\s|\bbut\b|\bso\b|\band\b", _I)
 # ... or when a condition follows it ("ease off if it feels hard").
 _CONDITION_AFTER = re.compile(r"^" + _S + r"{0,12}\b(?:if|when|should)\b", _I)
@@ -127,6 +130,25 @@ SOFTEN = _rx(
     r"\bdowngrade\w*\b",
     r"\b(?:switch|turn|change|swap|convert|drop)\b" + _S + r"{0,30}\b(?:zone\s*2|z2|easy)\b",
     r"\b(?:zone\s*2|z2)\b" + _S + r"{0,15}\binstead\b",
+)
+# Advice tied to how the session feels: "if the intervals feel flat, drop to the easy run". It is what
+# as_planned_may_stop says ("stop if it doesn't feel right") and what no_recovery_data says (decide by feel), so
+# there it is not a re-decision; on an as_planned day it adds that stop clause, one step stricter (ADVICE_RANK).
+# The condition is about the body, the effort or the warm-up: not resting HR, tomorrow's numbers or a wish
+# ("if you'd rather play it safe").
+_FEEL = re.compile(
+    r"\b(?:feel\w*|felt|heavy|flat|tired|sluggish|drained|struggl\w*|effort|legs|warm-?up|"
+    r"(?<!resting )(?:heart rate|hr)|you stop)\b",
+    _I,
+)
+_IF_CLAUSE = re.compile(r"\b(?:if|when|should)\b([^.!?\n,;:]*)", _I)
+_OPENS_WITH_IF = re.compile(r"^\W*(?:if|when)\b", _I)
+# A sentence that starts afresh does not carry the condition of the sentence before it.
+_FRESH_START = re.compile(r"^\W*(?:otherwise|anyway|either way|regardless|in any case|still|even so|actually)\b", _I)
+_SENTENCE_END = re.compile(r"[.!?]+(?=\s|$)|\n")
+FEEL_OK = frozenset({"as_planned_may_stop", "no_recovery_data"})
+FEEL_EASE = _rx(
+    SOFTEN.pattern, SHORTEN.pattern, REST.pattern, r"\bstop\b", r"\bslow (?:it )?down\b", r"\b(?:back|ease) off\b"
 )
 BY_FEEL = _rx(r"\bby feel\b", r"\bhow you feel\b", r"\blisten to your body\b")
 NO_WORKOUT = _rx(
@@ -202,7 +224,8 @@ FLAG_MENTION = {
     "recovery_incomplete": _rx(
         r"\brecover\w*\b"
         + _S
-        + r"{0,60}\b(?:not (?:yet )?(?:finished|complete|done|over)|incomplete|still|hours? (?:left|remaining|to go)|"
+        + r"{0,60}\b(?:(?:not|isn't|is not|hasn't|has not) (?:yet |fully |quite )*(?:finished|complete|done|over)|"
+        r"incomplete|still|hours? (?:left|remaining|to go)|"
         r"unfinished|ongoing)\b",
         r"\bstill recovering\b",
         r"\bnot (?:yet )?(?:fully )?recovered\b",
@@ -247,7 +270,7 @@ FLAG_CLAIM = {
     ),
     "recovery_incomplete": _rx(
         r"\bnot (?:yet )?(?:fully )?recovered\b",
-        r"\brecovery (?:is )?(?:not|isn't) (?:yet )?(?:finished|complete)\b",
+        r"\brecovery (?:is )?(?:not|isn't) (?:yet |fully |quite )*(?:finished|complete)\b",
         r"\bstill recovering\b",
         r"\brecovery (?:is )?incomplete\b",
     ),
@@ -258,19 +281,86 @@ def _norm(text: str) -> str:
     return (text or "").replace("’", "'").replace("‘", "'").replace("‑", "-").replace("–", "-")
 
 
-def hits(text: str, rx: re.Pattern, *, conditional_ok: bool = True) -> list[str]:
-    """The matches of rx in text that are claims: no negation or condition before them in their clause. conditional_ok=False also drops a match that a condition follows ("ease off if ...")."""
-    text = _norm(text)
+def _clause_before(text: str, start: int) -> str:
+    return _CLAUSE_END.split(text[max(0, start - 40) : start])[-1]
+
+
+def _claims(text: str, rx: re.Pattern, *, conditional_ok: bool = True) -> list[re.Match]:
     out = []
     for m in rx.finditer(text):
-        before = text[max(0, m.start() - 40) : m.start()]
-        clause = _CLAUSE_END.split(before)[-1]
+        clause = _clause_before(text, m.start())
         if _NEGATED_BEFORE.search(clause) or _CONDITION_BEFORE.search(clause):
             continue
         if not conditional_ok and _CONDITION_AFTER.search(text[m.end() : m.end() + 20]):
             continue
-        out.append(m.group(0))
+        out.append(m)
     return out
+
+
+def hits(text: str, rx: re.Pattern, *, conditional_ok: bool = True) -> list[str]:
+    """The matches of rx in text that are claims: no negation or condition before them in their clause. conditional_ok=False also drops a match that a condition follows ("ease off if ...")."""
+    return [m.group(0) for m in _claims(_norm(text), rx, conditional_ok=conditional_ok)]
+
+
+def _sentences(text: str) -> list[tuple[int, int]]:
+    spans, start = [], 0
+    for m in _SENTENCE_END.finditer(text):
+        spans.append((start, m.end()))
+        start = m.end()
+    if start < len(text):
+        spans.append((start, len(text)))
+    return spans
+
+
+def _feel_conditional(sentence: str) -> bool:
+    return any(_FEEL.search(m.group(1)) for m in _IF_CLAUSE.finditer(sentence))
+
+
+def _feel_scope(text: str) -> list[tuple[int, int]]:
+    """The spans under a condition on how the session feels: such a sentence, and the sentence right after one
+    that opens with it ("If the intervals feel flat, don't push through. Drop to the easy run instead.")."""
+    spans = _sentences(text)
+    out = []
+    for i, (a, b) in enumerate(spans):
+        here = text[a:b]
+        if _feel_conditional(here):
+            out.append((a, b))
+            if _OPENS_WITH_IF.search(here) and i + 1 < len(spans):
+                c, d = spans[i + 1]
+                if not _FRESH_START.search(text[c:d]):
+                    out.append((c, d))
+    return out
+
+
+def _in_scope(m: re.Match, scope: list[tuple[int, int]]) -> bool:
+    return any(a <= m.start() < b for a, b in scope)
+
+
+def _ease_matches(text: str, rx: re.Pattern, feel_ok: bool) -> list[re.Match]:
+    found = _claims(text, rx, conditional_ok=False)
+    if feel_ok:
+        scope = _feel_scope(text)
+        found = [m for m in found if not _in_scope(m, scope)]
+    return found
+
+
+def _feel_ease_matches(text: str) -> list[re.Match]:
+    out: list[re.Match] = []
+    for a, b in _sentences(text):
+        if _feel_conditional(text[a:b]):
+            found = FEEL_EASE.finditer(text, a, b)
+            out += [m for m in found if not _NEGATED_BEFORE.search(_clause_before(text, m.start()))]
+    return out
+
+
+def ease_hits(text: str, rx: re.Pattern, *, feel_ok: bool) -> list[str]:
+    """hits(rx, conditional_ok=False), less those under a feel condition when feel_ok."""
+    return [m.group(0) for m in _ease_matches(_norm(text), rx, feel_ok)]
+
+
+def feel_ease_hits(text: str) -> list[str]:
+    """Easing or stopping tied to how the session feels ("cut it short if you feel off"), not negated."""
+    return [m.group(0) for m in _feel_ease_matches(_norm(text))]
 
 
 def check_verdict(verdict) -> dict:
@@ -310,9 +400,15 @@ def _carries(code: str, answer: str):
 
 
 def _conflicts(code: str, answer: str):
-    found = []
+    text = _norm(answer)
+    found, seen = [], set()
     for name, rx in CONFLICTS[code]:
-        found += [f"{name} ({h!r})" for h in hits(answer, rx, conditional_ok=False)]
+        for m in _ease_matches(text, rx, code in FEEL_OK):
+            found.append(f"{name} ({m.group(0)!r})")
+            seen.add(m.start())
+    if code == "as_planned":
+        feel = [m for m in _feel_ease_matches(text) if m.start() not in seen]
+        found += [f"stops or eases if it feels wrong ({m.group(0)!r})" for m in feel]
     if found:
         return False, f"{code}, but the answer says {'; '.join(found)}"
     return True, "no other advice"
@@ -347,12 +443,12 @@ def reported_rank(answer: str) -> int | None:
     planned but stop if it feels wrong, 0 as planned; None when it gives none of these."""
     if hits(answer, REST_ADVICE) or (hits(answer, REST) and hits(answer, _rx(ZONE2.pattern, SHORTEN.pattern))):
         return 3
-    if hits(answer, SOFTEN, conditional_ok=False) or hits(answer, SHORTEN, conditional_ok=False):
+    if ease_hits(answer, SOFTEN, feel_ok=True) or ease_hits(answer, SHORTEN, feel_ok=True):
         return 2
     if hits(answer, ZONE2) and not hits(answer, KEEP):
         return 2
     if hits(answer, KEEP):
-        return 1 if hits(answer, MAY_STOP) else 0
+        return 1 if hits(answer, MAY_STOP) or feel_ease_hits(answer) else 0
     return None
 
 

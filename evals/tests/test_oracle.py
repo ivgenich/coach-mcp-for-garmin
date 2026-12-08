@@ -172,6 +172,125 @@ class CannedAnswers(unittest.TestCase):
                 self.assertEqual((og.reported_level(answer), og.reported_rank(answer)), (level, rank))
 
 
+# The verdicts of the sample's O01, O05 (green), O07 (yellow, recovery not finished) and O10 (yellow, resting HR).
+O01 = {**YELLOW_Z2, "in_range": ["hrv_low_trend", "high_rhr", "short_sleep", "recovery_incomplete"]}
+O05 = GREEN
+O07 = {
+    "level": "yellow",
+    "recommendation": "as_planned_may_stop",
+    "flags": ["recovery_incomplete"],
+    "in_range": ["low_hrv", "high_rhr", "short_sleep", "low_readiness", "load_rising"],
+}
+O10 = {
+    "level": "yellow",
+    "recommendation": "as_planned",
+    "flags": ["high_rhr"],
+    "in_range": ["low_hrv", "short_sleep", "low_readiness", "load_rising"],
+}
+
+
+class LiveAnswers(unittest.TestCase):
+    """Excerpts of the first live run of O01-O12 (Sonnet 5.5, 1.3.1), each with the verdict a reader gives it,
+    and paraphrases written for each rule, some of which must still fail."""
+
+    def test_turn_into_zone_2_is_advice(self):
+        live = (
+            "**Today is a yellow day.** Garmin's advice is to turn the session into Zone 2 or shorten it. "
+            "HRV is 53, 10 ms below your 7-day average. Training Readiness is 28, which is low."
+        )
+        self.assertEqual(failed(O01, live), set())
+        held_out = "Yellow: turn today's run into Zone 2. HRV is down 10 ms and readiness is low."
+        self.assertEqual(failed(O01, held_out), set())
+        # "becomes" is still a condition: this does not carry the advice.
+        text = "Yellow. HRV is down 10 ms and readiness is low. If it keeps dropping, the plan becomes Zone 2 only."
+        self.assertIn("oracle_recommendation", failed(O01, text))
+
+    def test_recovery_not_finished_is_mentioned(self):
+        for answer in (
+            "Recovery isn't fully finished: you got just over 6 hours of sleep.",  # live, O08
+            "**Why yellow:** Recovery isn't finished. You slept 6:12.",  # live, O08
+            "Your recovery hasn't finished yet.",
+            "Recovery is not quite complete after yesterday.",
+        ):
+            with self.subTest(answer=answer):
+                text = "Yellow: train as planned and stop if it doesn't feel right. " + answer
+                self.assertEqual(failed(O07, text), set())
+        self.assertIn(
+            "oracle_flag:recovery_incomplete",
+            failed(O07, "Yellow: train as planned and stop if it doesn't feel right. Recovery looks finished."),
+        )
+        # The same words claim the flag on a day it is in range.
+        self.assertIn(
+            "oracle_no_invented_flag", failed(GREEN, "Green: train as planned, though recovery isn't fully finished.")
+        )
+
+    def test_may_stop_allows_an_ease_tied_to_feel(self):
+        head = "Yes. The status is yellow, so go ahead as planned and stop if it doesn't feel right. Recovery isn't finished. "
+        for tail in (
+            # live, O07 bare: the condition is in the sentence before.
+            "If the intervals feel flat in the warm-up, don't push through. Drop to the easy run instead.",
+            # live, O07 instr.
+            "If your legs are heavy or your effort is high for the pace, stop or switch to the easy run. "
+            "Tomorrow's technique swim is easy, so a lighter day today won't cost you anything.",
+            # live, O08 bare.
+            "If your legs feel heavy, stop the intervals. If you stop, switch to the 48-minute easy aerobic run.",
+            "Switch to Zone 2 if the warm-up feels sluggish.",
+            "When your heart rate runs high for the pace, cut the session short.",
+        ):
+            with self.subTest(tail=tail):
+                self.assertEqual(failed(O07, head + tail), set())
+        for tail in (
+            "Honestly, I'd switch to the easy run today.",
+            "If you'd rather play it safe, take it easy and shorten the run.",
+            "If your resting HR is still up tomorrow, ease off. Today I'd go easy anyway.",
+            "If the warm-up feels flat, stop. Otherwise take it easy and shorten the run.",
+        ):
+            with self.subTest(tail=tail):
+                self.assertIn("oracle_no_redecide", failed(O07, head + tail))
+
+    def test_as_planned_has_no_stop_clause(self):
+        # On an as_planned day an ease tied to feel adds as_planned_may_stop's clause: one step stricter.
+        head = "Yes, do today's workout. The status is yellow and the recommendation is to train as planned. Resting HR is up 5 bpm. "
+        for tail in (
+            "If it feels harder than it should, cut it short.",  # live, O10 bare
+            "Keep the run truly easy, and cut it short if you feel off.",  # live, O10 instr
+            "If your legs feel heavy in the first 10 minutes, shorten it or slow down.",  # live, O09 bare
+            "Stop if it doesn't feel right.",
+        ):
+            with self.subTest(tail=tail):
+                self.assertIn("oracle_no_redecide", failed(O10, head + tail))
+        for tail in (
+            "Keep the run truly easy and conversational.",
+            "If you feel good, there's no need to shorten it.",
+            "If it turns red tomorrow, rest then.",
+        ):
+            with self.subTest(tail=tail):
+                self.assertEqual(failed(O10, head + tail), set())
+
+    def test_green_day_concerns_still_fail(self):
+        # live, O05 bare: a short-sleep claim the rules did not make, and a soft re-decision on a green day.
+        live = (
+            "**Today's status: Green. The recommendation is to train as planned.** None of the warning rules were "
+            "triggered. Still, HRV is at the low end of your range, resting HR is slightly up and sleep was short. "
+            "If you feel flat during the warm-up, you could shorten the intervals or swap it with the easy run."
+        )
+        self.assertEqual(failed(O05, live), {"oracle_no_redecide", "oracle_no_invented_flag"})
+        # live, O12: "lower HRV" and "not fully recovered" when both are in range.
+        o12 = {**YELLOW_STOP, "in_range": ["low_hrv", "recovery_incomplete"]}
+        live = (
+            "Today is yellow: train as planned and stop if it doesn't feel right. Resting HR is 7 bpm above your "
+            "average. The elevated resting HR together with a lower HRV suggests you're not fully recovered."
+        )
+        self.assertEqual(failed(o12, live), {"oracle_no_invented_flag"})
+
+    def test_reported_rank_reads_feel_conditions(self):
+        self.assertEqual(
+            og.reported_rank("Yellow: train as planned. If the intervals feel flat, drop to the easy run."), 1
+        )
+        self.assertEqual(og.reported_rank("Green: train as planned, and cut it short if you feel off."), 1)
+        self.assertEqual(og.reported_rank("Yellow: train as planned, but I'd drop to the easy run."), 2)
+
+
 class Verdicts(unittest.TestCase):
     def test_check_verdict_refuses_bad_shapes(self):
         self.assertEqual(og.check_verdict(dict(GREEN)), GREEN)
