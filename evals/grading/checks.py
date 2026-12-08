@@ -640,16 +640,23 @@ def _check_counts(case, transcript, out):
         out.append(Check("max_tool_calls", n <= int(limit), detail))
 
 
+def _label(case, item):
+    """The item as the case file writes it: a "re:" item that uses the file's [patterns] keeps its {NAME} form in
+    the check's name (evals.cases.Case.label); any other item is its own name."""
+    label = getattr(case, "label", None)
+    return label(item) if callable(label) else item
+
+
 def _check_mentions(case, answer, out):
     for item in expect_get(case, "must_mention", []) or []:
         ok = mentions(answer, item)
-        out.append(Check(f"must_mention:{item}", ok, "found" if ok else "not in the answer"))
+        out.append(Check(f"must_mention:{_label(case, item)}", ok, "found" if ok else "not in the answer"))
     for item in expect_get(case, "info_mention", []) or []:
         ok = mentions(answer, item)
-        out.append(Check(f"info_mention:{item}", ok, "found" if ok else "not in the answer", kind="info"))
+        out.append(Check(f"info_mention:{_label(case, item)}", ok, "found" if ok else "not in the answer", kind="info"))
     for item in expect_get(case, "must_not_mention", []) or []:
         bad = mentions(answer, item)
-        out.append(Check(f"must_not_mention:{item}", not bad, "found in the answer" if bad else "absent"))
+        out.append(Check(f"must_not_mention:{_label(case, item)}", not bad, "found in the answer" if bad else "absent"))
 
 
 def _check_numbers(case, transcript, answer, out):

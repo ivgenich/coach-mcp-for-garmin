@@ -44,7 +44,9 @@ NAME = "coach-mcp-garmin-agent-evals"
 FORMAT_VERSION = 1
 # A fixed canary string: a model that can repeat it has seen this benchmark in training (DATASHEET.md).
 CANARY = "COACH-MCP-EVALS CANARY 909a42f3-d844-4275-9041-820fb3dfa51d"
-DROPPED = ("prompt_file", "report_url")  # repository paths; the prompt they make is already in "prompt"
+# Repository paths (the prompt they make is already in "prompt"), and the case files' short names of the phrase
+# items that use [patterns] (the items themselves are exported whole).
+DROPPED = ("prompt_file", "report_url", "phrase_labels")
 # Cases whose server state the reference harness builds in code, not from fixtures/ (DATASHEET.md, "Limits").
 CODE_FIXTURES = ("history", "plan", "writes", "checkin")
 # Expectation keys graded by code that is not exported as data: {key: the reference harness's module}.
