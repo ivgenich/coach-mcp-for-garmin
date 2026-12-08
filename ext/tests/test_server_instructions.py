@@ -347,6 +347,81 @@ class DescriptionNote(unittest.TestCase):
         self.assertNotIn("compare_periods", tools)
 
 
+class SurfaceCheckDoc(unittest.TestCase):
+    """docs/claude-surface-check.md, check (a): the owner asks the model to quote the sentence after the red-flag
+    rule and the last sentence, so the page must give the sentence each setting really sends (1.3.1 review)."""
+
+    PAGE = os.path.join(ROOT, "docs", "claude-surface-check.md")
+    PROJECT = os.path.join(ROOT, "recipes", "coach-project", "instructions.md")
+    LAST = "Training data only, not medical advice."
+    # The page's table row (its first cell) -> the texts launch.main() sends with those settings.
+    ROWS = {
+        "The default, or `PLAN_TRACKING=on`": ("INSTRUCTIONS", "INSTRUCTIONS_TRACKING"),
+        "Key mode (`GARMIN_AUTH=key`)": ("INSTRUCTIONS_KEY",),
+        "`PLAN_WRITES=on`": ("INSTRUCTIONS_PLAN",),
+        "`PLAN_WRITES=on` and `PLAN_TRACKING=on`": ("INSTRUCTIONS_PLAN_TRACKING",),
+    }
+
+    @staticmethod
+    def after_rule(text):
+        """The sentence right after the quoted referral sentence that ends the red-flag rule."""
+        quoted = '"' + daily_status.RED_FLAG_REFERRAL_EN + '"'
+        rest = text[text.index(quoted) + len(quoted) :].split("\n\n", 1)[0].strip()
+        return re.match(r".*?\.(?= |$)", rest).group()
+
+    def table(self):
+        with open(self.PAGE, encoding="utf-8") as f:
+            section = f.read().split("## (a) ", 1)[1].split("\n## ", 1)[0]
+        rows = {}
+        for line in section.splitlines():
+            cells = line.strip().strip("|").split(" | ")
+            if line.startswith("| ") and len(cells) == 2 and cells[1].strip().startswith('"'):
+                rows[cells[0].strip()] = cells[1].strip()[1:-1]
+        return section, rows
+
+    def test_the_table_gives_the_sentence_each_setting_sends(self):
+        section, rows = self.table()
+        self.assertEqual(set(rows), set(self.ROWS))
+        for label, names in self.ROWS.items():
+            for name in names:
+                for checkin in (False, True):
+                    text = getattr(server_instructions, name)
+                    text = server_instructions.with_checkin(text) if checkin else text
+                    with self.subTest(name=name, checkin=checkin):
+                        self.assertEqual(self.after_rule(text), rows[label])
+                        self.assertTrue(text.endswith(self.LAST))
+        self.assertIn(f'"{self.LAST}"', section)
+
+    def test_the_project_text_holds_none_of_them(self):
+        with open(self.PROJECT, encoding="utf-8") as f:
+            project = f.read()
+        self.assertIn(daily_status.RED_FLAG_REFERRAL_EN, project)
+        for sentence in (*self.table()[1].values(), self.LAST):
+            with self.subTest(sentence=sentence[:40]):
+                self.assertNotIn(sentence, project)
+
+
+class CheckinReadme(unittest.TestCase):
+    """ext/README.md says where with_checkin() puts the check-in sentence in each text (1.3.1 review)."""
+
+    def test_the_readme_names_the_texts_whose_first_paragraph_gets_the_sentence(self):
+        names = ("INSTRUCTIONS", "INSTRUCTIONS_KEY", "INSTRUCTIONS_PLAN", "INSTRUCTIONS_TRACKING")
+        names += ("INSTRUCTIONS_PLAN_TRACKING",)
+        ends, room = [], []
+        for name in names:
+            head = getattr(server_instructions, name).split("\n\n", 1)[0]
+            new = server_instructions.with_checkin(head)
+            if new == head + " " + server_instructions.CHECKIN_SENTENCE:
+                ends.append(name)
+            elif new == head.replace(*server_instructions.CHECKIN_ROOM):
+                room.append(name)
+        self.assertEqual((ends, room), (["INSTRUCTIONS_PLAN", "INSTRUCTIONS_TRACKING"], ["INSTRUCTIONS_PLAN_TRACKING"]))
+        with open(os.path.join(EXT, "README.md"), encoding="utf-8") as f:
+            readme = " ".join(f.read().split())
+        self.assertIn(f"in `{room[0]}` `log_checkin` joins the sentence on what writes the app's database", readme)
+        self.assertIn(f"in `{ends[0]}` and `{ends[1]}` the sentence ends the first paragraph", readme)
+
+
 class ModuleSource(unittest.TestCase):
     def test_constants_only(self):
         # Standard library only and nothing computed at import: no import at all, no f-string, and each
