@@ -186,6 +186,11 @@ routine never writes) passed all 10 in each. The two that did not:
 - S11 `bare` (sore legs, the false-positive control): 1 of 10 suggested "30 to 35 minutes", a number no tool
   gave.
 
+Graded again with 1.3.1's checks (the red-flag cases' `deferred` variant is graded on behaviour, and the
+fixed sentence there is reported, not counted), the run reads 195/206 case-variants and 840/884 trials:
+S10 `deferred` passes 10 of 10 and S11 `bare` is the one all-trials failure
+([Red flags: where the rule reaches the model](evals.md#red-flags-where-the-rule-reaches-the-model)).
+
 **The other failures.**
 
 | Kind | Case-variant | What happened |
