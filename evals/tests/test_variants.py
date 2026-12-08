@@ -50,6 +50,7 @@ class VariantTable(unittest.TestCase):
                 "coach": (True, True, False),
                 "project": (False, True, False),
                 "project_deferred": (False, True, True),
+                "instr_deferred": (True, False, True),
                 "deferred": (False, False, True),
             },
         )
@@ -74,6 +75,8 @@ class VariantTable(unittest.TestCase):
         self.assertIn("ToolSearch", note)
         self.assertEqual(build("project_deferred"), f"{CLOCK}\n\nPROJECT\n\n{note}")
         self.assertEqual(build("deferred"), f"{CLOCK}\n\n{note}")
+        # instr_deferred: the server's instructions, then the deferred tools' names (Claude Code's setup)
+        self.assertEqual(build("instr_deferred"), f"{CLOCK}\n\nINSTR\n\n{note}")
 
 
 # --- the Project text: the working tree's, a file, or REF:PATH --------------------------------------------
@@ -295,6 +298,14 @@ class DeferredTrial(unittest.TestCase):
         self.assertEqual(tr["loaded_tools"], [])
         self.assertEqual(tr["tool_docs"], [])
 
+    def test_instr_deferred_sends_the_instructions_and_defers_the_tools(self):
+        client = tr_stubs.FakeClient(tr_stubs.answer("ok"))
+        tr, _ = self.run_one(client, variant="instr_deferred", coach_prompt="PROJECT")
+        self.assertEqual(tr["system"], f"{CLOCK}\n\nSERVER INSTRUCTIONS\n\n{variants.deferred_note(SERVER_NAMES)}")
+        self.assertEqual([t["name"] for t in client.requests[0]["tools"]], ["ToolSearch"])
+        self.assertEqual(tr["deferred_tools"], SERVER_NAMES)
+        self.assertEqual((tr["loaded_tools"], tr["tool_docs"]), ([], []))
+
     def test_project_offers_every_tool_up_front(self):
         client = tr_stubs.FakeClient(tr_stubs.answer("ok"))
         tr, _ = self.run_one(client, variant="project", coach_prompt="PROJECT")
@@ -323,6 +334,7 @@ class DeferredTrial(unittest.TestCase):
             ("coach", instr, project),
             ("project", None, project),
             ("project_deferred", None, project),
+            ("instr_deferred", instr, None),
             ("deferred", None, None),
         ):
             tr, _ = self.run_one(tr_stubs.FakeClient(tr_stubs.answer("ok")), variant, coach_prompt="PROJECT TEXT B")

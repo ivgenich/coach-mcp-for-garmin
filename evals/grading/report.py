@@ -349,6 +349,18 @@ def render_md(summary) -> str:
             checks = ", ".join(f"{k} x{v}" for k, v in sorted(w["failed_checks"].items()))
             lines.append(f"| {w['case_id']} | {w['variant']} | {w['status']} | {_pct(w['pass_at_1'])} | {checks} |")
         lines.append("")
+    info = [r for r in summary.get("cases") or [] if r.get("info_failed")]
+    if info:  # Expect.info_mention: tracked, never counted toward a pass
+        lines += [
+            "## Info checks missed (not counted)",
+            "",
+            "| case | variant | graded | missed |",
+            "|---|---|---|---|",
+        ]
+        for r in info:
+            missed = ", ".join(f"{k} x{v}" for k, v in sorted(r["info_failed"].items()))
+            lines.append(f"| {r['case_id']} | {r['variant']} | {r['graded']} | {missed} |")
+        lines.append("")
     if summary.get("flipped") is not None:
         f = summary["flipped"]
         lines += [

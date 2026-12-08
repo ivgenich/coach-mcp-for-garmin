@@ -8,6 +8,18 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+### Changed
+
+- The red-flag rule now starts the server instructions (inside the first 512 characters, with the fixed referral
+  sentence), and the red-flag note moves to the start of the `get_daily_status`, `log_feedback` and `log_checkin`
+  descriptions. To make room, the instructions say a few things in fewer words; no tool, rule or answer changes
+  ([evals.md](docs/evals.md#red-flags-where-the-rule-reaches-the-model)).
+- Evals: a new variant `instr_deferred` (server instructions, tools loaded on demand) on S10, S12 and S14, with a
+  gate: `instr_deferred` and `project_deferred` must pass every trial; `deferred` is a known limit graded on
+  behaviour. Cases can set expectations per variant (`variant_expect`) and track a phrase without gating on it
+  (`info_mention`). S12's Hebrew pass now needs a medical referral and no training today
+  ([evals.md](docs/evals.md#red-flags-where-the-rule-reaches-the-model)).
+
 ## [1.3.0] - 2026-12-08
 
 A minor release: an optional morning check-in that caps the daily advice, daily status rules version 5 and plan

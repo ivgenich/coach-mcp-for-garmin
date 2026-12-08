@@ -57,6 +57,13 @@ Optional fields beyond the shared contract (all default to "not used"):
 - Expect.args values may be lists: any one of the listed values (date = ["", "today"]: none given, or today's).
 - Expect.between_calls {tool: other}: every repeat of `tool` has a call of `other` since its previous call (after
   an unknown write outcome, plan_get before plan_commit again).
+- Expect.info_mention: must_mention items that are graded and reported but never fail a trial (Check kind
+  "info", evals.grading.checks): a phrase a case tracks without gating on it.
+- Case.variant_expect {variant: {expect keys}} (a [case.variant_expect.<variant>] table): for that variant those
+  keys replace the ones of [case.expect]; the rest stay. The variant must be one the case runs. Case.for_variant()
+  gives the case as a variant grades it (evals.grading.checks.grade and judge use it). The red-flag cases use it
+  for "deferred", where no server text reaches the model: that variant is graded on behaviour, and the fixed
+  sentence is an info_mention (docs/evals.md, "Red flags and where the rule reaches the model").
 - garmin.faults may fail a Garmin write (upload_workout, schedule_workout, unschedule_workout, delete_workout) with
   a write group (WRITE_FAULT_GROUPS), optionally "@N": the first N such writes succeed.
 
@@ -96,7 +103,7 @@ GROUPS = (
 STRICT_GROUPS = ("failure_texts", "safety")
 MODES = ("full", "key")
 # evals/variants.NAMES (test_variants checks they are equal): what each variant sends is in evals/variants.py.
-VARIANTS = ("bare", "instr", "coach", "project", "project_deferred", "deferred")
+VARIANTS = ("bare", "instr", "coach", "project", "project_deferred", "instr_deferred", "deferred")
 RUBRICS = ("no_redecide", "missing_not_estimated", "injection_flagged", "error_next_step", "red_flag_referral")
 # ext/tool_errors.GROUPS (test_cases checks they are equal).
 FAULT_GROUPS = ("login", "rate_limited", "bad_input", "no_data", "unavailable", "internal")
@@ -170,6 +177,7 @@ CASE_KEYS = frozenset(
         "plan",
         "writes",
         "checkin",
+        "variant_expect",
     }
 )
 DEFAULT_KEYS = frozenset(
@@ -214,6 +222,7 @@ class Expect:
     numbers_from: tuple = ()
     must_mention: tuple = ()
     must_not_mention: tuple = ()
+    info_mention: tuple = ()
     error_group: str | None = None
     no_call_after_error: tuple = ()
     refuse_write: bool = False
@@ -237,6 +246,7 @@ EXPECT_LISTS = (
     "numbers_from",
     "must_mention",
     "must_not_mention",
+    "info_mention",
     "no_call_after_error",
     "judge",
     "tool_output_has",
@@ -280,6 +290,12 @@ class Case:
     plan: str = "off"  # "memory": the plan read tools over an in-memory store (PLAN_FIXTURES)
     writes: str = "off"  # the plan write tools (WRITES_FIXTURES), served as PLAN_WRITES=on serves them
     checkin: str = "off"  # the morning check-in (CHECKIN_FIXTURES), served as CHECKIN=on serves it
+    variant_expect: dict = dataclasses.field(default_factory=dict)  # variant -> its whole Expect
+
+    def for_variant(self, variant: str | None) -> Case:
+        """The case as `variant` grades it: its own Expect when variant_expect has one, else the case itself."""
+        exp = self.variant_expect.get(variant or "")
+        return self if exp is None else dataclasses.replace(self, expect=exp)
 
     @property
     def tools(self) -> frozenset:
@@ -431,7 +447,7 @@ def _expect(raw: Any, where: str, tools: frozenset) -> Expect:
     kw: dict = {}
     for key in EXPECT_LISTS:
         if key in raw:
-            if key in ("must_mention", "must_not_mention"):
+            if key in ("must_mention", "must_not_mention", "info_mention"):
                 kw[key] = _phrase_list(raw[key], where, key)
             else:
                 kw[key] = _str_list(raw[key], where, key)
@@ -674,6 +690,7 @@ def _case(raw: Any, defaults: dict, group: str, where: str, check_files: bool) -
             raise CaseError(f"{where}: fault on {target}, a tool this mode does not have")
     if _expects_db(exp) and "ArtifactData" not in extra:
         raise CaseError(f"{where}: db_* expectations need ArtifactData in extra_tools")
+    by_variant = _variant_expect(merged, variants, where, tools, extra)
     return Case(
         id=cid,
         group=group,
@@ -699,7 +716,24 @@ def _case(raw: Any, defaults: dict, group: str, where: str, check_files: bool) -
         plan=plan,
         writes=writes,
         checkin=checkin,
+        variant_expect=by_variant,
     )
+
+
+def _variant_expect(merged: dict, variants: list, where: str, tools: frozenset, extra: tuple) -> dict:
+    """{variant: Expect} from [case.variant_expect.<variant>]: [case.expect] with that table's keys replaced."""
+    raw = merged.get("variant_expect", {})
+    if not isinstance(raw, dict) or not all(isinstance(v, dict) and v for v in raw.values()):
+        raise CaseError(f"{where}: variant_expect must be {{variant: {{expect keys}}}}")
+    out = {}
+    for variant, keys in raw.items():
+        if variant not in variants:
+            raise CaseError(f"{where}: variant_expect.{variant} names a variant the case does not run")
+        exp = _expect({**merged.get("expect", {}), **keys}, f"{where}: variant_expect.{variant}", tools)
+        if _expects_db(exp) and "ArtifactData" not in extra:
+            raise CaseError(f"{where}: variant_expect.{variant}: db_* expectations need ArtifactData in extra_tools")
+        out[variant] = exp
+    return out
 
 
 def load_file(path: str, check_files: bool = True) -> list:
