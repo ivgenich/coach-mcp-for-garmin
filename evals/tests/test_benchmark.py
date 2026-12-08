@@ -107,6 +107,20 @@ class Export(unittest.TestCase):
         self.assertIn("Inspect", readme)
         self.assertNotIn("inspect", (benchmark.REPO / "evals" / "requirements.in").read_text(encoding="utf-8").lower())
 
+    def test_readme_cap_covers_the_estimate(self):
+        # The README's --max-usd must be above what the dry run estimates, or the run stops early and gate fails it.
+        from evals import __main__ as cli
+
+        est = cli.estimate(cli.select(self.cases, None, False, None, 3), cli.runner.DEFAULT_MODEL, cli.DEFAULT_JUDGE)
+        readme = self.read("README.md")
+        cap = float(re.search(r"run --trials 3 --max-usd (\d+(?:\.\d+)?)", readme).group(1))
+        self.assertGreater(cap, est["total_usd"])
+        self.assertIn(f"about ${est['total_usd']:.2f}: {est['trials']} trials on {cli.runner.DEFAULT_MODEL}", readme)
+        run = benchmark.readme_run(self.cases)
+        self.assertEqual((run["estimate"], run["cap"]), (est["total_usd"], cap))
+        cheap = [c for c in self.cases if c.group == "oracle"]
+        self.assertGreater(benchmark.readme_run(cheap)["cap"], benchmark.readme_run(cheap)["estimate"])
+
     def test_checks_describe_every_expectation_field(self):
         # a new Expect field (or Case.variant_expect) must get a line in checks.json: this fails until it does
         fields = {f.name for f in dataclasses.fields(Expect)} | {"variant_expect"}

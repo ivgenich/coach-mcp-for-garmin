@@ -693,8 +693,9 @@ synthetic Garmin answers, byte for byte), `rubrics.json` (the judge items), `err
 (per error group and mode, the regular expressions an answer must and must not match),
 `checks.json` (what each expectation checks; a test fails when a case field has no line there),
 `variants.json`, an optional `inspect_task.py`, the MIT `LICENSE`, a `README.md`
-(how to run it with this repository's harness) and a `DATASHEET.md` (what it measures, known
-limits, the deferred-variant limit, a contamination note and a canary string), plus
+(how to run it with this repository's harness, with the `--trials 3` run's dry-run estimate and a
+`--max-usd` cap of that estimate plus 15%, rounded up to $5) and a `DATASHEET.md` (what it
+measures, known limits, the deferred-variant limit, a contamination note and a canary string), plus
 `manifest.json` (counts, server and rules versions, a SHA-256 of every file). It is export only:
 nothing is published, no key is needed, and it adds no dependency. The same checkout writes the
 same bytes, and the tests check that the folder is complete and holds no secret, no personal data
