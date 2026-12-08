@@ -1,7 +1,7 @@
 """The judge-swap check: judge a run's stored transcripts with another judge model and measure the agreement.
 
-    python -m evals.judge.rejudge <run_dir> --swap claude-sonnet-5-5 --dry-run      the calls and their cost
-    python -m evals.judge.rejudge <run_dir> --swap claude-sonnet-5-5 --max-usd 1    live (needs ANTHROPIC_API_KEY)
+    python -m evals.judge.rejudge <run_dir> --swap claude-opus-5-5 --dry-run        the calls and their cost
+    python -m evals.judge.rejudge <run_dir> --swap claude-opus-5-5 --max-usd 3      live (needs ANTHROPIC_API_KEY)
 
 A verdict that changes with the judge model is a verdict about the judge, not about the answer. The swap sends
 every judged trial to the other model with the same rubric and judge prompt, writes nothing into the run, and

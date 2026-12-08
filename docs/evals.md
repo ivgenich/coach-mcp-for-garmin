@@ -649,8 +649,9 @@ judge model, writes nothing into the run, and prints per item the pairs, raw agr
 kappa and the verdicts the new judge turned each way, against the run's current verdicts (a stale
 one is left out). A verdict that moves with the judge model is about the judge, not the answer.
 It is live (needs `--max-usd` and the key; `--dry-run` prints the calls and the worst case) and
-refuses the run's own judge as MODEL. On a whole baseline it is dear: Sonnet on the 478 judged trials of the 1.2.5
-baseline has a worst case of about $23; start with the seeds or the engine-made failures.
+refuses the run's own judge and the model under test as MODEL, in a dry run too. On a whole
+baseline it is dear: Opus on the 478 judged trials of the 1.2.5 baseline, whose model under test is
+Sonnet, has a worst case of about $47; start with the seeds or the engine-made failures.
 
 **Label.** The labelling tool shows the whole conversation as the judge reads it (every turn,
 every tool result whole, a JSON result pretty-printed with its `missing`, `flags`, `level` and
@@ -669,7 +670,7 @@ scripts/evals.sh label stats                          # per item: counts, agreem
 scripts/evals.sh label stats --write                  # store them in evals/judge/calibration.json
 scripts/evals.sh label selftest                       # did the judge flag the engine-made failures? (after a rejudge)
 scripts/evals.sh rejudge evals/judge/engine --dry-run # calls and worst-case cost of judging the made failures
-scripts/evals.sh rejudge evals/judge/seeds --swap claude-sonnet-5-5 --dry-run   # judge swap: 26 calls, worst case $1.21
+scripts/evals.sh rejudge evals/judge/seeds --swap claude-opus-5-5 --dry-run   # judge swap: 26 calls, worst case $2.43
 scripts/evals.sh rejudge evals/judge/seeds --dry-run  # calls and worst-case cost of judging a run again
 scripts/evals.sh rejudge evals/judge/seeds --max-usd 0.20   # judge it again (needs ANTHROPIC_API_KEY)
 ```

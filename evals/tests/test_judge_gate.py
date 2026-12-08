@@ -491,6 +491,17 @@ class Swap(Tmp):
             )
             self.assertEqual(rc, 2)
             self.assertIn("the run's own judge", out)
+            # A dry run refuses it too, before it prices calls the live run would refuse.
+            calls = len(second.messages.calls)
+            rc, out = run_quiet(rejudge.main, [str(run), "--swap", "claude-haiku-5-5", "--dry-run"], lambda: second)
+            self.assertEqual(rc, 2, out)
+            self.assertIn("--swap claude-haiku-5-5 is the run's own judge", out)
+            self.assertNotIn("judge call(s) to", out)
+            self.assertEqual(len(second.messages.calls), calls)
+        # The committed seeds' judge is Haiku: a dry run (no key, no call) refuses the swap to it.
+        rc, out = run_quiet(rejudge.main, ["evals/judge/seeds", "--swap", "claude-haiku-5-5", "--dry-run"])
+        self.assertEqual(rc, 2, out)
+        self.assertIn("the run's own judge", out)
 
 
 if __name__ == "__main__":
