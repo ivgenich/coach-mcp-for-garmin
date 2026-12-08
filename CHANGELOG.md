@@ -8,6 +8,10 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+- Own-history backtest, an offline lab script (`lab/backtest.py`, not in the image, no advice change): it replays
+  the daily flags over the stored days, sets them against the check-ins and the next day with Wilson intervals, and
+  scores a candidate illness rule against the symptom check-ins ([Own-history backtest](docs/backtest.md)).
+
 ## [1.3.0] - 2026-12-08
 
 A minor release: an optional morning check-in that caps the daily advice, daily status rules version 5 and plan

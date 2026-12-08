@@ -17,6 +17,9 @@ the agent:  plan_get -> [translate request -> edits] -> plan_preview -> refused?
                      the single-step skill (steps 1-6 below) is this box
 ```
 
+Also in `lab/`, apart from the model: the [own-history backtest](../docs/backtest.md) (`lab/backtest.py`), an
+offline report of the daily flags over the athlete's own stored days.
+
 **Nothing here is part of the product.** The coach server never imports `lab/`, and production advice
 stays with the fixed, versioned rules. The trained model runs only in the lab, or next to Claude for
 comparison.

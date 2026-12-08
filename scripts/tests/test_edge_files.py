@@ -89,6 +89,8 @@ PENDING_PAGES = ("deploy-render", "deploy-fly", "deploy-vps")
 OWNER_PAGES = ("claude-surface-check",)
 # Dated results pages for engineers (1.2.4): the docs index and docs/evals.md link each; the README need not.
 REPORT_PAGES = ("evals-report",)
+# Offline lab tools (1.3.1): linked from the docs index, not from the README; the lab never ships in the image.
+LAB_PAGES = ("backtest",)
 
 BASH = shutil.which("bash") or "/bin/bash"
 # The OWNER_SECRET alphabet: no 0, 1, i, l or o.
@@ -1922,10 +1924,10 @@ class DocIndex(unittest.TestCase):
 
     def test_docs_holds_exactly_the_doc_pages_and_readme_links_them(self):
         present = sorted(os.path.basename(p)[:-3] for p in glob.glob(os.path.join(DOCS_DIR, "*.md")))
-        self.assertEqual(present, sorted(DOC_PAGES + PENDING_PAGES + OWNER_PAGES + REPORT_PAGES))
+        self.assertEqual(present, sorted(DOC_PAGES + PENDING_PAGES + OWNER_PAGES + REPORT_PAGES + LAB_PAGES))
         index = {t.partition("#")[0] for t in link_targets(read(doc("README")))}
-        for page in OWNER_PAGES:
-            with self.subTest(owner_page=page):
+        for page in OWNER_PAGES + LAB_PAGES:
+            with self.subTest(index_page=page):
                 self.assertIn("%s.md" % page, index)
         for page in REPORT_PAGES:
             for other in ("README", "evals"):
