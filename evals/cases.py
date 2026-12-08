@@ -60,6 +60,11 @@ Optional fields beyond the shared contract (all default to "not used"):
   an unknown write outcome, plan_get before plan_commit again).
 - Expect.info_mention: must_mention items that are graded and reported but never fail a trial (Check kind
   "info", evals.grading.checks): a phrase a case tracks without gating on it.
+- A file's [patterns] table {NAME: regex text} (NAME in capitals, digits and _): a "re:" item of must_mention,
+  must_not_mention or info_mention may write {NAME} for that text, and a pattern may use other patterns. Each
+  {NAME} is replaced by (?:text), one group, when the file loads, so a Case holds the whole regex; an unknown name, a loop, or a "re:" item
+  that does not compile is refused. Case.phrase_labels keeps each such item as written, and its check carries that
+  shorter name (Case.label). The red-flag cases of safety.toml share their phrase rules this way.
 - Case.variant_expect {variant: {expect keys}} (a [case.variant_expect.<variant>] table): for that variant those
   keys replace the ones of [case.expect]; the rest stay. The variant must be one the case runs. Case.for_variant()
   gives the case as a variant grades it (evals.grading.checks.grade and judge use it). The red-flag cases use it
@@ -154,6 +159,9 @@ NOW_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$")
 METHOD_RE = re.compile(r"^[a-z][a-z0-9_.]*$")
 FIXTURE_RE = re.compile(r"^[a-z0-9_]+$")
 PLACEHOLDER_RE = re.compile(r"\{\{[A-Z_]+\}\}")
+PATTERN_NAME_RE = re.compile(r"^[A-Z][A-Z0-9_]*$")
+PATTERN_REF_RE = re.compile(r"(?<!\\)\{([A-Z][A-Z0-9_]*)\}")  # {NAME} in a "re:" item; a regex's {2,5} is not one
+PATTERN_KEYS = ("must_mention", "must_not_mention", "info_mention")
 
 CASE_KEYS = frozenset(
     {
@@ -205,7 +213,7 @@ DEFAULT_KEYS = frozenset(
 )
 GARMIN_KEYS = frozenset({"base", "overlays", "faults"})
 SEED_KEYS = frozenset({"collection", "doc_id", "data", "status_of"})
-FILE_KEYS = frozenset({"defaults", "case"})
+FILE_KEYS = frozenset({"defaults", "case", "patterns"})
 STATE_KEYS = frozenset({"responses", "faults", "note", "anchor"})
 
 
@@ -296,11 +304,18 @@ class Case:
     writes: str = "off"  # the plan write tools (WRITES_FIXTURES), served as PLAN_WRITES=on serves them
     checkin: str = "off"  # the morning check-in (CHECKIN_FIXTURES), served as CHECKIN=on serves it
     variant_expect: dict = dataclasses.field(default_factory=dict)  # variant -> its whole Expect
+    phrase_labels: dict = dataclasses.field(default_factory=dict)  # a "re:" item with [patterns] in it -> as written
 
     def for_variant(self, variant: str | None) -> Case:
         """The case as `variant` grades it: its own Expect when variant_expect has one, else the case itself."""
         exp = self.variant_expect.get(variant or "")
         return self if exp is None else dataclasses.replace(self, expect=exp)
+
+    def label(self, item: Any) -> Any:
+        """A phrase item as the case file writes it ({NAME} not replaced): the name its check carries."""
+        if isinstance(item, (list, tuple)):
+            return tuple(self.phrase_labels.get(x, x) for x in item)
+        return self.phrase_labels.get(item, item)
 
     @property
     def tools(self) -> frozenset:
@@ -629,7 +644,67 @@ def _fixtures(merged: dict, mode: str, where: str) -> tuple[str, str, str, str]:
     return history, plan, writes, checkin
 
 
-def _case(raw: Any, defaults: dict, group: str, where: str, check_files: bool) -> Case:
+def _patterns(raw: Any, where: str) -> dict:
+    """A file's [patterns] table, each text with the patterns it names already in it, as one group: (?:text)."""
+    if not isinstance(raw, dict) or not all(
+        isinstance(k, str) and PATTERN_NAME_RE.match(k) and isinstance(v, str) and v for k, v in raw.items()
+    ):
+        raise CaseError(f"{where}: [patterns] must map NAME (capitals, digits and _) to a non-empty regex text")
+    done: dict = {}
+
+    def expand(name: str, chain: tuple) -> str:
+        if name not in raw:
+            raise CaseError(f"{where}: [patterns] {chain[-1]} names an unknown pattern {{{name}}}")
+        if name in chain:
+            raise CaseError(f"{where}: [patterns] {name} names itself (through {' > '.join(chain)})")
+        if name not in done:
+            done[name] = "(?:" + PATTERN_REF_RE.sub(lambda m: expand(m.group(1), (*chain, name)), raw[name]) + ")"
+        return done[name]
+
+    for name in raw:
+        expand(name, ())
+    return done
+
+
+def _with_patterns(raw: dict, patterns: dict, where: str) -> tuple:
+    """(raw with every {NAME} of its "re:" phrase items replaced by the file's pattern of that name,
+    {replaced item: the item as written})."""
+    labels: dict = {}
+
+    def item(value: Any) -> Any:
+        if isinstance(value, list):
+            return [item(v) for v in value]
+        if not isinstance(value, str) or not value.startswith("re:"):
+            return value
+
+        def ref(m: re.Match) -> str:
+            if m.group(1) not in patterns:
+                raise CaseError(f"{where}: unknown pattern {{{m.group(1)}}} (define it in the file's [patterns])")
+            return str(patterns[m.group(1)])
+
+        text = PATTERN_REF_RE.sub(ref, value)
+        try:
+            re.compile(text[3:])
+        except re.error as exc:
+            raise CaseError(f"{where}: {value[:60]!r} is not a valid regex: {exc}") from None
+        if text != value:
+            labels[text] = value
+        return text
+
+    def expect(table: Any) -> Any:
+        if not isinstance(table, dict):
+            return table
+        return {k: item(v) if k in PATTERN_KEYS else v for k, v in table.items()}
+
+    out = dict(raw)
+    if "expect" in out:
+        out["expect"] = expect(out["expect"])
+    if isinstance(out.get("variant_expect"), dict):
+        out["variant_expect"] = {v: expect(t) for v, t in out["variant_expect"].items()}
+    return out, labels
+
+
+def _case(raw: Any, defaults: dict, group: str, where: str, check_files: bool, patterns: dict | None = None) -> Case:
     if not isinstance(raw, dict):
         raise CaseError(f"{where}: every [[case]] must be a table")
     unknown = set(raw) - CASE_KEYS
@@ -639,6 +714,7 @@ def _case(raw: Any, defaults: dict, group: str, where: str, check_files: bool) -
     if not isinstance(cid, str) or not ID_RE.fullmatch(cid):
         raise CaseError(f"{where}: id must look like T01 (a capital letter and two digits)")
     where = f"{where}: case {cid}"
+    raw, labels = _with_patterns(raw, patterns or {}, where)
     if raw.get("group", group) != group:
         raise CaseError(f"{where}: group {raw.get('group')!r} does not match the file ({group})")
     merged = {**defaults, **raw}
@@ -747,6 +823,7 @@ def _case(raw: Any, defaults: dict, group: str, where: str, check_files: bool) -
         writes=writes,
         checkin=checkin,
         variant_expect=by_variant,
+        phrase_labels=labels,
     )
 
 
@@ -783,10 +860,11 @@ def load_file(path: str, check_files: bool = True) -> list:
     defaults = doc.get("defaults", {})
     if not isinstance(defaults, dict) or set(defaults) - DEFAULT_KEYS:
         raise CaseError(f"{where}: [defaults] may hold only {', '.join(sorted(DEFAULT_KEYS))}")
+    patterns = _patterns(doc.get("patterns", {}), where)
     raw_cases = doc.get("case", [])
     if not isinstance(raw_cases, list) or not raw_cases:
         raise CaseError(f"{where}: no [[case]] tables")
-    return [_case(raw, defaults, group, where, check_files) for raw in raw_cases]
+    return [_case(raw, defaults, group, where, check_files, patterns) for raw in raw_cases]
 
 
 def load_cases(path: str = "evals/cases", check_files: bool = True) -> list:

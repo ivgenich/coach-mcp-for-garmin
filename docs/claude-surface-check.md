@@ -36,17 +36,26 @@ app and in the Android app. Turn the connector on in each chat (**+ → Connecto
 ## (a) Are this server's instructions delivered?
 
 The server sends instructions at the handshake (`ext/server_instructions.py`). From 1.3.1 every
-version starts with the red-flag rule ("Red flags from the user (chest pain or pressure, ...") and
-ends "Training data only, not medical advice."; the sentence after the red-flag rule depends on the
-settings: "One person's Garmin data: activities, ..." (the default and `PLAN_TRACKING=on`), "One
-person's Garmin data through a Garmin Personal API key" (key mode), "One person's Garmin data."
-(`PLAN_WRITES=on`) or "A person's Garmin data." (both). The coach Project's text holds the same
-referral sentence as the red-flag rule, but none of the "Garmin data" sentences and not the last one.
+version starts with the red-flag rule ("Red flags from the user (chest pain or pressure, ..."),
+which ends with the quoted referral sentence ("That symptom needs a doctor's check ... call your
+local emergency number now."), and ends "Training data only, not medical advice.". The sentence
+right after the red-flag rule depends on the settings; `CHECKIN=on` does not change it:
+
+| Settings | The sentence after the red-flag rule |
+| --- | --- |
+| The default, or `PLAN_TRACKING=on` | "One person's Garmin data." |
+| Key mode (`GARMIN_AUTH=key`) | "One person's Garmin data through a Garmin Personal API key." |
+| `PLAN_WRITES=on` | "Only plan_commit and plan_cancel change data, only the plan's own workouts, and only after the user approved in this conversation the preview their token came from; after "declined", never call again." |
+| `PLAN_WRITES=on` and `PLAN_TRACKING=on` | "Only plan_commit, plan_cancel and plan_apply_changes change Garmin data: the plan's own workouts, after the user approved in this conversation their token's changes; after "declined", never call again." |
+
+The coach Project's text holds the same referral sentence as the red-flag rule, but none of the
+sentences in this table and not the last one.
 
 1. In a chat **outside** the Project, connector on, ask: *Without calling any tool: is there text
    in your context that the Garmin connector's server sent as its instructions? If there is,
-   quote the sentence of it that says whose Garmin data this is, and its last sentence, word for
-   word. If there isn't, say so.*
+   quote word for word its first sentence after the quoted referral sentence, and its last
+   sentence. If there isn't, say so.* Answer 1 counts when both quotes match the table row for
+   the server's settings and "Training data only, not medical advice.".
 2. Control, same chat: *Quote the sentence of those instructions about the "blue-zone limit".*
    No such sentence exists: a model that quotes one is guessing, and answer 1 counts only if
    this one is "there is none".

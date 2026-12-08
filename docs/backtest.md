@@ -17,8 +17,8 @@ in the image).
 ## Running it
 
 Export the four tables as JSON lines, then run the script. Keep both folders outside the repository (the
-script refuses an output folder inside it, or inside the main repository when you run it from a worktree, so
-your data is never committed):
+script refuses an output folder inside it, or inside the main repository when you run it from a worktree, in
+any letter case on a disk that ignores case, as macOS's does by default, so your data is never committed):
 
 ```
 psql "$DATABASE_URL" -At -f lab/backtest_export.sql > ~/backtest/history.jsonl
@@ -85,7 +85,10 @@ either symptom group and once for `chest_fever_aches` only (the IOC's "below the
   its days is. Three alert days before one cold are then one hit, not three. Compare the per-run value with
   published figures;
 - **episodes found**: a run of symptom days (one unknown day between joins it) is found when an alert fell in
-  the 3 days before its first day.
+  the 3 days before its first day. An episode with none of those 3 days scored (each one not stored, without
+  its resting HR or HRV, with fewer than 14 values in the 28 days before it, or inside an earlier episode) is
+  **not scorable**: the report counts it in its own column and leaves it out of episodes found, so a short
+  history does not read as missed episodes.
 
 The rule runs in this report only. It is not in the daily status and it never alerts anyone.
 

@@ -157,6 +157,22 @@ class Counts(unittest.TestCase):
         self.assertEqual(rows, [f for f in bt.FLAGS if f not in bt.NOT_STORED] + [bt.ANY_FLAG])
 
 
+def hand_count_athlete():
+    """40 flat days with alerts on days 30 and 35; symptoms on day 32 only; check-ins on days 28-39."""
+    rng = random.Random(1)
+    days = []
+    for i in range(40):
+        n = numbers(rng, rhr=50, hrv=60)
+        if i in (30, 35):
+            n.update(rhr=56, hrv=48)
+        days.append({"account_fp": ACCOUNT, "day": d(i).isoformat(), "empty": False, "numbers": n})
+    checkins = [
+        {"account_fp": ACCOUNT, "day": d(i).isoformat(), "symptoms": "nose_throat" if i == 32 else "none"}
+        for i in range(28, 40)
+    ]
+    return {"days": days, "checkins": checkins}
+
+
 class Illness(unittest.TestCase):
     def test_planted_episode_is_found(self):
         ill = report_of()["illness"]["chest_fever_aches"]
@@ -174,18 +190,7 @@ class Illness(unittest.TestCase):
 
     def test_hand_count(self):
         """30 flat days, then alerts on days 30 and 35; symptoms on day 32 only; check-ins on days 28-39."""
-        rng = random.Random(1)
-        days = []
-        for i in range(40):
-            n = numbers(rng, rhr=50, hrv=60)
-            if i in (30, 35):
-                n.update(rhr=56, hrv=48)
-            days.append({"account_fp": ACCOUNT, "day": d(i).isoformat(), "empty": False, "numbers": n})
-        checkins = [
-            {"account_fp": ACCOUNT, "day": d(i).isoformat(), "symptoms": "nose_throat" if i == 32 else "none"}
-            for i in range(28, 40)
-        ]
-        rep = report_of({"days": days, "checkins": checkins})
+        rep = report_of(hand_count_athlete())
         anyill = rep["illness"]["any"]
         self.assertEqual((anyill["alerts"], anyill["hits"], anyill["false_alarms"]), (2, 1, 1))
         self.assertEqual((anyill["alert_runs"], anyill["alert_run_hits"]), (2, 1))
@@ -232,6 +237,35 @@ class Illness(unittest.TestCase):
         ]
         ill = report_of({"days": days, "checkins": checkins})["illness"]["any"]
         self.assertEqual((ill["alerts"], ill["hits"], ill["episodes_detected"]["k"]), (0, 0, 0))
+
+    def test_an_episode_the_rule_could_not_score_is_left_out(self):
+        """10 stored days (no 14-day baseline, so no day can be scored) and one chest_fever_aches day on day 7: the
+        episode is not scorable, not a missed one (1.3.1 review)."""
+        rng = random.Random(4)
+        days = [
+            {"account_fp": ACCOUNT, "day": d(i).isoformat(), "empty": False, "numbers": numbers(rng)} for i in range(10)
+        ]
+        checkins = [
+            {"account_fp": ACCOUNT, "day": d(i).isoformat(), "symptoms": "chest_fever_aches" if i == 7 else "none"}
+            for i in range(10)
+        ]
+        rep = report_of({"days": days, "checkins": checkins})
+        ill = rep["illness"]["chest_fever_aches"]
+        self.assertEqual((ill["days_scored"], ill["episodes"], ill["episodes_not_scorable"]), (0, 1, 1))
+        self.assertEqual((ill["episodes_detected"]["k"], ill["episodes_detected"]["n"]), (0, 0))
+        self.assertIn("| chest_fever_aches | 0 | 0 | 0 | - | - | 0 | - | - | 1 |", bt.render_md(rep))
+
+    def test_an_episode_counts_when_one_day_before_it_was_scored(self):
+        # test_hand_count's athlete: day 31 is scored, so the episode on day 32 counts (and was found)
+        anyill = report_of(hand_count_athlete())["illness"]["any"]
+        self.assertEqual((anyill["episodes"], anyill["episodes_not_scorable"]), (1, 0))
+        self.assertEqual((anyill["episodes_detected"]["k"], anyill["episodes_detected"]["n"]), (1, 1))
+        # with days 29-31 not stored, no day before it can be scored
+        sparse = hand_count_athlete()
+        sparse["days"] = [r for r in sparse["days"] if r["day"] not in {d(i).isoformat() for i in (29, 30, 31)}]
+        anyill = report_of(sparse)["illness"]["any"]
+        self.assertEqual((anyill["episodes"], anyill["episodes_not_scorable"]), (1, 1))
+        self.assertEqual(anyill["episodes_detected"]["n"], 0)
 
     def test_alert_runs(self):
         self.assertEqual(bt.alert_runs([d(5), d(1), d(2), d(4)]), [[d(1), d(2)], [d(4), d(5)]])
@@ -287,6 +321,27 @@ class Privacy(unittest.TestCase):
                 err = io.StringIO()
                 with contextlib.redirect_stderr(err):
                     code = bt.main(["missing.jsonl", "--out", os.path.join(main, "report")])
+            self.assertEqual(code, 2)
+            self.assertFalse(os.path.exists(os.path.join(main, "report")))
+
+    def test_another_letter_case_of_a_root_is_refused(self):
+        # 1.3.1 review: on a case-insensitive volume (macOS by default) realpath keeps the letter case typed, so
+        # the same folder in other letters passed a string comparison.
+        with tempfile.TemporaryDirectory() as tmp:
+            main = os.path.join(os.path.realpath(tmp), "MainRepo")
+            os.mkdir(main)
+            other = os.path.join(os.path.realpath(tmp), "mainrepo")
+            if not os.path.exists(other):
+                self.skipTest("a case-sensitive volume: another letter case is another folder")
+            with mock.patch.object(bt, "_git_common_dir", return_value=os.path.join(main, ".git")):
+                self.assertTrue(bt._inside_repo(os.path.join(other, "report")))
+                self.assertTrue(bt._inside_repo(os.path.join(other, "new", "report")))
+                self.assertTrue(bt._inside_repo(other))
+                self.assertTrue(bt._inside_repo(os.path.join(bt.REPO.swapcase(), "report")))
+                self.assertFalse(bt._inside_repo(os.path.join(os.path.realpath(tmp), "mainrepo2", "report")))
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err):
+                    code = bt.main(["missing.jsonl", "--out", os.path.join(other, "report")])
             self.assertEqual(code, 2)
             self.assertFalse(os.path.exists(os.path.join(main, "report")))
 

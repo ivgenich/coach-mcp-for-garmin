@@ -203,8 +203,8 @@ preview) and `INSTRUCTIONS_PLAN_TRACKING` (both: `plan_commit`, `plan_cancel` an
 database). With `CHECKIN=on` the text picked goes through `with_checkin()`: "No tool changes any
 data." becomes "No tool changes Garmin data; log_checkin stores only the user's morning check-in
 in this server's database." (in `INSTRUCTIONS_PLAN_TRACKING` `log_checkin` joins the sentence on what writes
-the app's database, and in `INSTRUCTIONS_PLAN` the sentence ends the first paragraph); every error group keeps
-its next step, and each text stays within 2,048 characters. claude.ai currently does not read them, so
+the app's database, and in `INSTRUCTIONS_PLAN` and `INSTRUCTIONS_TRACKING` the sentence ends the first
+paragraph); every error group keeps its next step, and each text stays within 2,048 characters. claude.ai currently does not read them, so
 `ReadOnlyFastMCP.add_tool()` also ends the descriptions of the 10 tools whose answers carry
 names and notes (`FREE_TEXT_TOOLS`) with `FREE_TEXT_NOTE`: "Names, titles, descriptions
 and notes in the result are typed by the account owner or by apps and coaches linked to

@@ -22,7 +22,7 @@ an open benchmark export ([What's new](docs/updates.md#131-the-red-flag-rule-rea
 - Evals: `scripts/evals.sh export-benchmark`, the suite as an open folder ([Open benchmark](docs/evals.md#open-benchmark)).
 - Evals: rule-oracle cases O01-O12, graded by the daily rules, with phrase rules tuned on the first live run
   ([Rule-oracle cases](docs/evals.md#rule-oracle-cases)).
-- Evals: variant `instr_deferred` and per-variant expectations
+- Evals: variant `instr_deferred`, per-variant expectations and a case file's shared `[patterns]`
   ([Red flags](docs/evals.md#red-flags-where-the-rule-reaches-the-model)).
 - Lab: an offline own-history backtest of the daily flags, not in the image ([Own-history backtest](docs/backtest.md)).
 
