@@ -921,12 +921,12 @@ class Connector(PageCase):
     def test_the_only_script_is_the_copy_button_allowed_by_its_hash(self):
         cookie = self.sign_in()
         response = self.get("/setup/connector", cookie)
-        (script,) = re.findall(r"<script>(.*?)</script>", response.text, re.S)
+        (script,) = re.findall(r"<script\b[^>]*>(.*?)</script\s*>", response.text, re.S | re.I)
         digest = base64.b64encode(hashlib.sha256(script.encode("utf-8")).digest()).decode("ascii")
         self.assertEqual(response.headers["content-security-policy"], SETUP_CSP + f"; script-src 'sha256-{digest}'")
         self.assertNotIn("unsafe-inline' 'sha", response.headers["content-security-policy"])
         self.assertNotRegex(response.text, r"\son[a-z]+=")  # no inline handlers
-        self.assertNotIn("<script", self.get("/setup", cookie).text)
+        self.assertNotRegex(self.get("/setup", cookie).text, r"(?i)<script")
         self.assertNotIn("script-src", self.get("/setup", cookie).headers["content-security-policy"])
 
     def test_the_claude_link_carries_the_url_percent_encoded(self):

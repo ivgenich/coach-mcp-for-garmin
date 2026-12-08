@@ -16,6 +16,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import urllib.parse
 from contextlib import redirect_stdout
 from unittest import mock
 
@@ -1756,7 +1757,11 @@ class UpstreamLag(unittest.TestCase):
 
         def fetch(url, token=""):
             calls.append(url)
-            answer = compare if "api.github.com" in url else (pypi or {"info": {"version": pinned}})
+            answer = (
+                compare
+                if urllib.parse.urlsplit(url).hostname == "api.github.com"
+                else (pypi or {"info": {"version": pinned}})
+            )
             if isinstance(answer, Exception):
                 raise answer
             return answer
@@ -1862,7 +1867,9 @@ class Canary(unittest.TestCase):
     def run_install(self, head=None, pypi=None, dry_run=True, returncode=0):
         def fetch(url, token=""):
             answer = (
-                (head or {"sha": self.SHA}) if "api.github.com" in url else (pypi or {"info": {"version": "9.9.9"}})
+                (head or {"sha": self.SHA})
+                if urllib.parse.urlsplit(url).hostname == "api.github.com"
+                else (pypi or {"info": {"version": "9.9.9"}})
             )
             if isinstance(answer, Exception):
                 raise answer
