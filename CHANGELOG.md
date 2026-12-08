@@ -19,6 +19,14 @@ and so what a MAJOR, MINOR or PATCH release may change:
   the daily flags over the stored days, sets them against the check-ins and the next day with Wilson intervals, and
   scores a candidate illness rule against the symptom check-ins ([Own-history backtest](docs/backtest.md)).
 
+### Changed
+
+- The red-flag rule starts the server instructions and the `get_daily_status`, `log_feedback` and `log_checkin`
+  descriptions; the rest of the instructions is reworded to fit, so 1.3.1's `instr` and `coach` eval results need
+  a fresh baseline ([evals.md](docs/evals.md#red-flags-where-the-rule-reaches-the-model)).
+- Evals: variant `instr_deferred`, per-variant expectations and a red-flag gate on S10, S12 and S14, with stricter
+  referral and no-training checks ([evals.md](docs/evals.md#red-flags-where-the-rule-reaches-the-model)).
+
 ## [1.3.0] - 2026-12-08
 
 A minor release: an optional morning check-in that caps the daily advice, daily status rules version 5 and plan
