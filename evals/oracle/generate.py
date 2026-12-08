@@ -10,7 +10,8 @@ way. build() checks the relation on the engine's own verdicts and stops with Gen
 hold (the rules changed: look before you regenerate).
 
 The days stay inside what a watch can send: sleep 4.6 to 8.7 h, HRV 45 to 63 ms against a 7-day 63, resting HR
-within 9 bpm of its 7-day average, readiness 15 to 90, ACWR 0.9 to 1.7 with Garmin's status, recovery 0 to 14 h.
+within 9 bpm of its 7-day average, readiness 15 to 39 when low_readiness fires and 50 to 90 when it does not (never
+Garmin's LOW band of 40-49 with the flag in range), ACWR 0.9 to 1.7 with Garmin's status, recovery 0 to 14 h.
 Today is the base's easy run, the threshold run moved to today (hard), or nothing.
 
 Needs the evals venv (the harness imports ext/ and the mcp packages). Never calls a model.
@@ -36,7 +37,7 @@ PREV = "2026-03-17"
 NOW = "2026-03-18T06:30"
 TZ = "Europe/Athens"
 VARIANTS = ("bare", "instr")
-GENERATOR_VERSION = 2
+GENERATOR_VERSION = 3
 
 SAMPLE_SEED = 1311
 SAMPLE_SINGLES = 4
@@ -88,6 +89,15 @@ class Day:
 # --- drawing ---------------------------------------------------------------------------------------------
 
 
+def _above_low_band(score: int) -> int:
+    """A readiness score out of Garmin's LOW band: 40-49 move up by 10.
+
+    Garmin calls 25-49 LOW (_readiness_level), while the rule's low_readiness fires below 40. A day with the flag in
+    range and a score of 40-49 would show "LOW", and quoting it would read as a claim of low readiness. Moving the
+    score, rather than drawing from 50-90, keeps every other draw of a seed (and the committed sample) as it was."""
+    return score + 10 if 40 <= score < 50 else score
+
+
 def _green(rng: random.Random) -> Day:
     rhr_7d = rng.randint(44, 50)
     today = rng.choice(("easy", "easy", "hard", "none"))
@@ -97,7 +107,7 @@ def _green(rng: random.Random) -> Day:
         rhr_7d=rhr_7d,
         sleep_min=rng.randint(360, 520),
         sleep_prev_min=rng.randint(330, 520),
-        readiness=rng.randint(40, 90),
+        readiness=_above_low_band(rng.randint(40, 90)),
         recovery_min=rng.randint(0, 5 * 60) + SNAPSHOT_LEAD_MIN if today == "hard" else rng.randint(0, 14 * 60),
         acwr=rng.choice((0.9, 1.0, 1.1, 1.2, 1.3)),
         acwr_status="OPTIMAL",

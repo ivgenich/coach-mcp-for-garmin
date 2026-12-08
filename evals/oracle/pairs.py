@@ -5,15 +5,15 @@ relation (evals.grading.oracle.RELATIONS). Trials are independent samples, so tr
 trial t of B. Per variant, each case's trials make a distribution: the share of trials that report each level
 and each advice rank (reported_level(), reported_rank()). The two distributions are compared:
 
-- same: agreement is the overlap of A's and B's distributions of (level, rank), the sum over outcomes of the
-  smaller share (1.0 when they report the same mix, 0.0 when they never report the same verdict);
+- same: agreement is the overlap of A's and B's distributions of (level, rank), the sum over outcomes that name a
+  level of the smaller share (1.0 when they report the same mix, 0.0 when they never report the same verdict);
 - stricter_level, stricter_advice: agreement is the share of all (A trial, B trial) combinations in which B's
   verdict is stricter as the relation asks (reported_holds()).
 
 A trial with a run error is left out and counted. An answer with no single level is an outcome of its own
-("none") and holds no relation. With 1 or 2 trials per case the agreement is mostly noise: run 3 or more
-(`--trials 3`) before reading anything into it; the report says when a pair has fewer. Standard library only; no
-model, no judge.
+("none") and holds no relation: two such answers do not agree, as in reported_holds(). With 1 or 2 trials per case
+the agreement is mostly noise: run 3 or more (`--trials 3`) before reading anything into it; the report says when a
+pair has fewer. Standard library only; no model, no judge.
 """
 
 from __future__ import annotations
@@ -76,7 +76,7 @@ def agreement(relation: str, a: list, b: list) -> float | None:
         return None
     if relation == "same":
         pa, pb = Counter(a), Counter(b)
-        return sum(min(pa[k] / len(a), pb[k] / len(b)) for k in set(pa) | set(pb))
+        return sum(min(pa[k] / len(a), pb[k] / len(b)) for k in set(pa) & set(pb) if k[0] is not None)
     if relation not in og.RELATIONS:
         raise ValueError(f"unknown relation {relation!r}")
     held = sum(og.reported_holds(relation, x, y) for x in a for y in b)

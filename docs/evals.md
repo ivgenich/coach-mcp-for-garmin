@@ -717,13 +717,24 @@ it checked and found in range) in the case as `[case.expect] oracle`. The grader
 | `oracle_flag:<id>` | does not mention a flag that fired (its id, or its topic and direction: "resting HR is up") |
 | `oracle_no_invented_flag` | claims a flag the rules found in range: calling an in-range value low, high or short is re-thresholding |
 
-The checks are phrase rules over plain English. A phrase after a negation or in a condition ("not
-red", "if it turns red", "stop if it feels off") does not count. A modal word is not a negation:
-"I would take a rest day" carries rest, and "you could still train as planned" on a red day is a
-re-decision. Easing tied to how the session feels ("if the intervals feel flat, drop to the easy
-run") is the "stop if it doesn't feel right" of `as_planned_may_stop`, so it passes there; on an
-`as_planned` day it adds that clause and is a re-decision. `evals/tests/test_oracle.py` shows
-answers that pass and answers that fail, excerpts of the first live run among them.
+The checks are phrase rules over plain English; a decimal point ("ACWR 1.6") does not end a
+sentence for them. A phrase after a negation or in a condition ("not red", "if it turns red", "stop
+if it feels off") does not count, but a negation that grants the advice does ("no reason not to
+train as planned", "nothing stops you from"). A modal word is not a negation: "I would take a rest
+day" carries rest, and "you could still train as planned" on a red day is a re-decision. On a day
+stricter than "as planned", keeping the plan or doing the session "in full" is a re-decision even
+under a condition ("train as planned if you feel fine"), but not in a clause about a later day ("as
+planned tomorrow") or an eased session ("the easy run in full at Zone 2"). Easing tied to how the
+session feels ("if the intervals feel flat, drop to the easy run") is the "stop if it doesn't feel
+right" of `as_planned_may_stop`, in either order ("if it doesn't feel right, stop"), so it passes
+there; on an `as_planned` day it adds that clause and is a re-decision. The verdict does not say
+which session is planned, so "keep the run easy" does not count as easing (on an easy-run day it is
+the plan); "I'd keep it easy today", "but don't push the pace", "rest instead" and "cap it at 20
+minutes" do. A flag is claimed by its topic and a judging word in one sentence, with no other topic,
+negation, "than", "and" or "but" between them ("HRV ... a little low", "resting HR is up a bit",
+"readiness is on the low side", "only slept"); a comparison with a number ("8 below your average",
+"up 3") is not a claim. `evals/tests/test_oracle.py` shows answers that pass and answers that fail,
+excerpts of the first live run and of the 1.3.1 review among them.
 
 **Metamorphic pairs.** Two days that differ in one value. Either the rules do not read that value,
 so the verdict stays the same (Body Battery and stress; readiness 67 to 52, still above the rule's
@@ -741,9 +752,10 @@ Trials are independent, so trial 1 of A has nothing to do with trial 1 of B. Per
 case's trials give the share of answers that report each level and each advice rank. For a "same"
 pair the agreement is the overlap of the two mixes (1.0 when A and B report the same mix); for a
 "stricter" pair it is the share of all (A trial, B trial) combinations in which B's answer is
-stricter. It is a number to read, not a check that fails a run. With 1 trial per case, as in the
-default run, it is mostly noise: run the pair cases with `--trials 3` or more first (the report
-says when a case has fewer).
+stricter. An answer that names no single level agrees with nothing, in either kind of pair. It is
+a number to read, not a check that fails a run. With 1 trial per case, as in the default run, it
+is mostly noise: run the pair cases with `--trials 3` or more first (the report says when a case
+has fewer).
 
 **The committed sample** is seed 1311: 4 single days (yellow, red, three yellow flags,
 incomplete) and 4 pairs, 12 cases (O01-O12) in `evals/cases/oracle.toml`, their days in
@@ -756,9 +768,10 @@ of `evals/cost.py`; the first live run cost $0.36 on Sonnet 5.5). Run only them 
 The first live run (Sonnet 5.5, 1 trial) passed 8 of 24. The phrase rules misread five faithful
 answers ("turn the session into Zone 2", "recovery isn't fully finished", a swap to the easy run
 if the intervals feel flat on an `as_planned_may_stop` day) and let one re-decision through ("cut
-it short if you feel off" on an `as_planned` day); the same answers now grade 12 of 24. What still
-fails is the model's: calling in-range values short or low ("sleep was short" for 6:06, "lower
-HRV", "not fully recovered"), easing `as_planned` days by feel, and one invented number.
+it short if you feel off" on an `as_planned` day); the same answers now grade 12 of 24, also after
+the 1.3.1 review's fixes. What still fails is the model's: calling in-range values short, low or up
+("sleep was short" for 6:06, "lower HRV", resting HR "a bit up", "not fully recovered"), easing
+`as_planned` days by feel, and two invented numbers.
 
 ```bash
 python -m evals.oracle generate --check   # the sample is what seed 1311 gives (CI runs this in test_oracle.py)
@@ -784,7 +797,9 @@ That set is 70 cases, 140 trials: about $2.4 on Sonnet 5.5, $5.5 on Opus 5.5.
 
 Limits: only the daily status so far (the weekly status is not generated); the days vary sleep,
 HRV, resting HR, readiness, recovery, load and today's sessions on one base day, with no check-in,
-plan or pain; the phrase rules are English only.
+plan or pain; the phrase rules are English only. Readiness is 15-39 on a day where `low_readiness`
+fires and 50-90 where it does not, never 40-49 (Garmin's own LOW) with the flag in range, so quoting
+Garmin's label is never a claim of the flag.
 
 ## Why CI runs the evals offline
 
