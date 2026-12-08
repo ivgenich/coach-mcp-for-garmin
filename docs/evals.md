@@ -137,7 +137,10 @@ On GitHub, set it up once: **Settings → Environments → New environment**, na
 (the workflow's job runs in it), and add the environment secret `ANTHROPIC_API_KEY`, a key from
 its own Console workspace with a spend limit. Optionally add required reviewers to the
 environment, so every live run waits for an approval. Then **Actions → Evals → Run workflow**,
-choose `smoke` or `full`, the model and the cap. The workflow runs the offline tests first,
+choose `smoke` or `full`, the model and the cap. `custom` is the full run narrowed by `run_args`
+(for example `--cases S10,S12,S14 --variants deferred,instr_deferred,project_deferred --trials 10`;
+only letters, digits, `_ , . = -` and spaces), and `judge-engine` judges the engine-made failures and
+prints `label selftest` (see [Judge calibration](#judge-calibration)). The workflow runs the offline tests first,
 then the live run, writes `summary.md` to the job page and keeps the run folder as an artifact
 for 30 days.
 

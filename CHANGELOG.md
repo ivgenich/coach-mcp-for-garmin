@@ -21,6 +21,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ### Changed
 
+- The Evals workflow has two more suites: `custom` (run arguments such as `--cases` and `--variants`) and
+  `judge-engine` (judge the engine-made failures, then `label selftest`).
 - The red-flag rule starts the server instructions and three tool descriptions; `instr` and `coach` eval results
   need a fresh baseline ([Red flags](docs/evals.md#red-flags-where-the-rule-reaches-the-model)).
 - Evals: S10, S12 and S14 check for an unnegated referral and no training today in every variant

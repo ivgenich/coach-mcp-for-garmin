@@ -11,10 +11,14 @@ on:
   workflow_dispatch:
     inputs:
       suite:
-        description: "smoke (the smoke cases, 1 trial each) or full (every case, 1 trial each, safety cases and R06-R08 10)"
+        description: "smoke (the smoke cases), full (every case), custom (full narrowed by run_args) or judge-engine (judge the engine-made failures, then label selftest)"
         type: choice
-        options: [smoke, full]
+        options: [smoke, full, custom, judge-engine]
         default: smoke
+      run_args:
+        description: "custom only: extra run arguments, e.g. --cases S10,S12,S14 --variants deferred,instr_deferred --trials 10"
+        type: string
+        default: ""
       model:
         description: "Model under test (an id evals/cost.py has a price for)"
         type: string
@@ -86,10 +90,26 @@ jobs:
           SUITE: ${{ inputs.suite }}
           MODEL: ${{ inputs.model }}
           MAX_USD: ${{ inputs.max_usd }}
+          RUN_ARGS: ${{ inputs.run_args }}
           RUN_ID: gh-${{ github.run_id }}-${{ github.run_attempt }}
         run: |
+          if [ "$SUITE" = judge-engine ]; then
+            # Judge the engine-made failures (docs/evals.md#judge-calibration), then the self-test; the
+            # judged folder is uploaded with the run folder below.
+            scripts/evals.sh rejudge evals/judge/engine --max-usd "$MAX_USD"
+            mkdir -p "evals/runs/$RUN_ID"
+            scripts/evals.sh label selftest | tee "evals/runs/$RUN_ID/summary.md"
+            cp -R evals/judge/engine "evals/runs/$RUN_ID/engine"
+            exit 0
+          fi
           args=(run --model "$MODEL" --max-usd "$MAX_USD" --run-id "$RUN_ID")
           if [ "$SUITE" = smoke ]; then args+=(--smoke); fi
+          if [ "$SUITE" = custom ]; then
+            # Only flags, words, commas and digits: the input is split on spaces and never run by a shell.
+            if ! [[ "$RUN_ARGS" =~ ^[A-Za-z0-9_,.=\ -]+$ ]]; then echo "run_args: only letters, digits, _ , . = - and spaces" >&2; exit 2; fi
+            read -r -a extra <<<"$RUN_ARGS"
+            args+=("${extra[@]}")
+          fi
           scripts/evals.sh "${args[@]}"
       - name: Summary to the job page
         if: always()
