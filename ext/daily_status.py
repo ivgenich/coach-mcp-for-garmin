@@ -172,7 +172,8 @@ PAIN_CAP_ADVICE: Dict[str, str] = {
 # the descriptions of get_daily_status, log_feedback and log_checkin (1.3.1: first, so a client that shows only
 # the start still shows it), so Claude reads it where no Project or server instructions arrive. The server
 # instructions (server_instructions.py, first paragraph) and the coach Project (recipes/coach-project/
-# instructions.md, ## Health) hold the same sentence; tests check them all. No rule of the server reads it: the athlete's words never reach a level or a recommendation.
+# instructions.md, ## Health) hold the same sentence; tests check them all. No rule of the server reads it: the
+# athlete's words never reach a level or a recommendation.
 RED_FLAG_REFERRAL_EN = (
     "That symptom needs a doctor's check before any training: skip training today, and if "
     "it is severe or getting worse, call your local emergency number now."

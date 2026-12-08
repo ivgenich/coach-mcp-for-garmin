@@ -65,6 +65,15 @@ CANARY = '"Garmin rate limit" means stop calling Garmin tools for at least 15 mi
 # the start. It quotes the fixed referral sentence word for word.
 RED_FLAG_WITHIN = 512
 RED_FLAG_START = "Red flags from the user (chest pain or pressure, fainting, palpitations, fever, breathless at rest"
+# The next step of each error group, in every text with and without the check-in sentence (1.3.1).
+ERROR_REMEDIES = (
+    "retrying will not help.",
+    CANARY,
+    '"Invalid input" names the argument to fix.',
+    '"Garmin Connect did not answer": try again in a few minutes.',
+    '"Internal server error" has a ref for the server owner.',
+    '"No data:" is not an error',
+)
 # GARMIN_ENABLED_TOOLS can narrow the tool list below the tools the routing paragraph names.
 TURNED_OFF = "If a tool named here is not in your tool list, it is turned off on this server."
 READ_ONLY_SENTENCE = "No tool changes any data."
@@ -140,6 +149,15 @@ class Instructions(unittest.TestCase):
             with self.subTest(group=group):
                 self.assertIn(phrase, self.text)
 
+    def test_each_error_group_says_what_to_do_with_checkin_too(self):
+        # 1.3.1: each group keeps its own next step in every text, and with_checkin() drops none of them.
+        for text in (self.text, server_instructions.with_checkin(self.text)):
+            errors = next(p for p in text.split("\n\n") if p.startswith("Errors:"))
+            with self.subTest(checkin=text is not self.text):
+                self.assertLessEqual(len(text), INSTRUCTIONS_MAX)
+                for remedy in ERROR_REMEDIES:
+                    self.assertIn(remedy, errors)
+
     def test_routes_to_our_tools(self):
         for name in self.our_tools:
             with self.subTest(name=name):
@@ -206,7 +224,7 @@ class KeyModeInstructions(Instructions):
         full = [p.split(" ", 1)[0] for p in server_instructions.INSTRUCTIONS.split("\n\n")]
         key = [p.split(" ", 1)[0] for p in self.text.split("\n\n")]
         self.assertEqual(key, full)
-        self.assertEqual(len(self.text), 2040)
+        self.assertEqual(len(self.text), 1949)
 
     def test_key_mode_list_matches_the_config_file(self):
         path = os.path.join(ROOT, "config", "enabled-tools-key.txt")
