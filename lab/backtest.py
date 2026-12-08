@@ -23,6 +23,7 @@ import json
 import math
 import os
 import statistics
+import subprocess
 import sys
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
@@ -71,7 +72,7 @@ ILLNESS_RULE: Dict[str, Any] = {
     "baseline_min_days": 14,  # at least this many of them with a value
     "rhr_rise_bpm": 4,  # resting HR this much or more above the baseline
     "hrv_drop_pct": 15,  # and overnight HRV this many percent or more below the baseline
-    "window_days": 3,  # an alert is a hit when symptoms are reported on the day or in the 3 days after
+    "window_days": 3,  # an alert is a hit when symptoms begin in the 3 days after it
 }
 ILLNESS_SYMPTOMS = ("nose_throat", "chest_fever_aches")
 FEW = 20  # fewer days than this in a cell: the report says the rate is too uncertain to read
@@ -124,6 +125,8 @@ def pick_account(export: Mapping[str, List[Dict[str, Any]]], prefix: Optional[st
     found = accounts_of(export)
     if prefix:
         found = [a for a in found if a.startswith(prefix)]
+    if prefix and not found:
+        raise ExportError("no account in the file starts with the --account you gave")
     if len(found) > 1:
         raise ExportError(f"the file holds {len(found)} accounts: pass --account with the start of one fingerprint")
     return found[0] if found else None
@@ -155,42 +158,15 @@ def pain_by_day(export: Mapping[str, List[Dict[str, Any]]], account: Optional[st
 
 
 def hrv_of(numbers: Mapping[str, Any]) -> Any:
-    """The HRV value the history replay uses (history_extract.day_flags): last night's, else the sleep's."""
-    return numbers.get("hrv") if numbers.get("hrv") is not None else numbers.get("overnight_hrv")
-
-
-def replay_inputs(
-    numbers: Mapping[str, Any], prev: Optional[Mapping[str, Any]], prev2: Optional[Mapping[str, Any]]
-) -> Tuple[Dict[str, Any], List[Any]]:
-    """(recovery, hrv_trend) for daily_status.evaluate_rules, built exactly as history_extract.day_flags does.
-
-    test_backtest checks that the flags agree with day_flags on every fixture day."""
-    prev, prev2 = prev or {}, prev2 or {}
-    secs, prev_secs = numbers.get("sleep_seconds"), prev.get("sleep_seconds")
-    recovery = {
-        "hrv": hrv_of(numbers),
-        "hrv_7d": numbers.get("hrv_7d"),
-        "hrv_range": {"balanced_low": numbers.get("hrv_balanced_low")},
-        "rhr": numbers.get("rhr"),
-        "rhr_7d": numbers.get("rhr_7d"),
-        "sleep_hours": round(secs / 3600, 2) if secs else None,
-        "sleep_hours_prev": round(prev_secs / 3600, 2) if prev_secs else None,
-        "readiness": None,
-        "recovery_hours": None,
-    }
-
-    def point(n: Mapping[str, Any]) -> Optional[Tuple[Any, Any]]:
-        w, low = n.get("hrv_7d"), n.get("hrv_balanced_low")
-        return (w, low) if w is not None and low is not None else None
-
-    return recovery, [point(numbers), point(prev), point(prev2)]
+    """The HRV value the history replay uses (history_extract.day_hrv): last night's, else the sleep's."""
+    return hx.day_hrv(numbers)
 
 
 def replay_day(
     numbers: Mapping[str, Any], prev: Optional[Mapping[str, Any]], prev2: Optional[Mapping[str, Any]]
 ) -> Dict[str, Any]:
     """One stored day -> {flags: {id: fired | quiet | not_run}, missing: [paths], level}."""
-    recovery, trend = replay_inputs(numbers, prev, prev2)
+    recovery, trend = hx.day_inputs(numbers, prev, prev2)  # the inputs day_flags builds, from the same code
     quiet: List[str] = []
     fired, missing = ds.evaluate_rules(recovery, {}, None, trend, in_range=quiet)
     ids = {f["id"] for f in fired}
@@ -347,48 +323,77 @@ def illness_alert(days: Mapping[dt.date, Mapping[str, Any]], day: dt.date) -> Op
     return bool(rhr_up and hrv_down)
 
 
+def episode_spans(checkins: Mapping[dt.date, Mapping[str, Any]], kinds: Sequence[str]) -> List[Tuple[dt.date, dt.date]]:
+    """(first, last) symptom day of each run of days with symptoms of these kinds (one unknown day joins runs)."""
+    spans: List[Tuple[dt.date, dt.date]] = []
+    open_run = False  # a known day without these symptoms closes the run
+    for day in sorted(checkins):
+        said = checkins[day].get("symptoms")
+        if said not in kinds:
+            if said in ds.CHECKIN_SYMPTOMS:
+                open_run = False
+            continue
+        if open_run and (day - spans[-1][1]).days <= 2:
+            spans[-1] = (spans[-1][0], day)
+        else:
+            spans.append((day, day))
+        open_run = True
+    return spans
+
+
 def episodes(checkins: Mapping[dt.date, Mapping[str, Any]], kinds: Sequence[str]) -> List[dt.date]:
     """The first day of each run of days with symptoms of these kinds (a gap of one unknown day joins runs)."""
-    onsets: List[dt.date] = []
-    last: Optional[dt.date] = None
-    for day in sorted(checkins):
-        if checkins[day].get("symptoms") not in kinds:
-            if checkins[day].get("symptoms") in ds.CHECKIN_SYMPTOMS:
-                last = None
-            continue
-        if last is None or (day - last).days > 2:
-            onsets.append(day)
-        last = day
-    return onsets
+    return [first for first, _ in episode_spans(checkins, kinds)]
 
 
 def _window(day: dt.date) -> List[dt.date]:
-    return [day + dt.timedelta(days=i) for i in range(int(ILLNESS_RULE["window_days"]) + 1)]
+    """The days after an alert that can make it a hit: day+1 .. day+window_days (never the day itself)."""
+    return [day + dt.timedelta(days=i) for i in range(1, int(ILLNESS_RULE["window_days"]) + 1)]
+
+
+def alert_runs(alerts: Sequence[dt.date]) -> List[List[dt.date]]:
+    """Alert days on consecutive dates, merged: one run is one alert to the athlete."""
+    runs: List[List[dt.date]] = []
+    for day in sorted(alerts):
+        if runs and (day - runs[-1][-1]).days == 1:
+            runs[-1].append(day)
+        else:
+            runs.append([day])
+    return runs
 
 
 def score_illness(
     days: Mapping[dt.date, Mapping[str, Any]], checkins: Mapping[dt.date, Mapping[str, Any]], kinds: Sequence[str]
 ) -> Dict[str, Any]:
-    """The rule's alerts against the symptom check-ins of these kinds.
+    """The rule's alerts against the symptom check-ins of these kinds, as an early warning.
 
-    A day is scored when the rule could run and the symptoms are known on at least one day of its window (the
-    day and the window_days after). A scored alert is a hit when one of those days had symptoms, else a false
-    alarm. An episode is detected when an alert fell in the window_days before its first day or on it."""
+    Only days before an illness count: a day inside an episode (its first to its last symptom day) is skipped,
+    so an alert while symptoms are already there is never a hit. A day is scored when the rule could run and
+    the symptoms are known on at least one of the window_days after it. A scored alert is a hit when one of
+    those days had symptoms (a new episode began), else a false alarm. Alerts are counted per day and per run
+    (consecutive alert days merged into one). An episode is detected when an alert fell in the window_days
+    before its first day."""
+    spans = episode_spans(checkins, kinds)
+    inside = {first + dt.timedelta(days=i) for first, last in spans for i in range((last - first).days + 1)}
     alerts: List[dt.date] = []
-    scored = hits = 0
+    hit_days = set()
+    scored = 0
     for day in sorted(days):
         alert = illness_alert(days, day)
         said = [checkins[d]["symptoms"] for d in _window(day) if symptoms_of(checkins.get(d)) is not None]
-        if alert is None or not said:
+        if alert is None or day in inside or not said:
             continue
         scored += 1
         if alert:
             alerts.append(day)
-            hits += int(any(s in kinds for s in said))
-    onsets = episodes(checkins, kinds)
+            if any(s in kinds for s in said):
+                hit_days.add(day)
+    runs = alert_runs(alerts)
+    run_hits = sum(1 for run in runs if any(day in hit_days for day in run))
     alert_set = set(alerts)
     lead = int(ILLNESS_RULE["window_days"])
-    found = sum(1 for o in onsets if any(o - dt.timedelta(days=i) in alert_set for i in range(lead + 1)))
+    found = sum(1 for o, _ in spans if any(o - dt.timedelta(days=i) in alert_set for i in range(1, lead + 1)))
+    hits = len(hit_days)
     false_alarms = len(alerts) - hits
     return {
         "symptoms": list(kinds),
@@ -398,8 +403,11 @@ def score_illness(
         "false_alarms": false_alarms,
         "false_alarms_per_100_days": round(100 * false_alarms / scored, 2) if scored else None,
         "ppv": rate(hits, len(alerts)),
-        "episodes": len(onsets),
-        "episodes_detected": rate(found, len(onsets)),
+        "alert_runs": len(runs),
+        "alert_run_hits": run_hits,
+        "ppv_runs": rate(run_hits, len(runs)),
+        "episodes": len(spans),
+        "episodes_detected": rate(found, len(spans)),
     }
 
 
@@ -541,17 +549,19 @@ def _illness_md(report: Mapping[str, Any]) -> List[str]:
     lines = [
         f"Candidate rule v{r['version']} (report-only, never in the daily status): resting HR {r['rhr_rise_bpm']} bpm or "
         f"more above, and overnight HRV {r['hrv_drop_pct']}% or more below, the median of the athlete's own "
-        f"{r['baseline_days']} days before (at least {r['baseline_min_days']} with a value). A hit: symptoms on the "
-        f"day or in the {r['window_days']} days after.",
+        f"{r['baseline_days']} days before (at least {r['baseline_min_days']} with a value). A hit: symptoms "
+        f"begin in the {r['window_days']} days after the alert. Days already inside an illness are not scored. "
+        "A run is consecutive alert days, counted as one alert.",
         "",
-        "| Symptoms | Days scored | Alerts | Hits | False alarms per 100 days | PPV | Episodes found |",
-        "|---|---|---|---|---|---|---|",
+        "| Symptoms | Days scored | Alert days | Hits | False alarms per 100 days | PPV per day | Alert runs "
+        "| PPV per run | Episodes found |",
+        "|---|---|---|---|---|---|---|---|---|",
     ]
     for name, s in report["illness"].items():
         per100 = "-" if s["false_alarms_per_100_days"] is None else f"{s['false_alarms_per_100_days']:.1f}"
         lines.append(
             f"| {name} | {s['days_scored']} | {s['alerts']} | {s['hits']} | {per100} | {_pct(s['ppv'])} "
-            f"| {_pct(s['episodes_detected'])} |"
+            f"| {s['alert_runs']} | {_pct(s['ppv_runs'])} | {_pct(s['episodes_detected'])} |"
         )
     lines += [
         "",
@@ -599,9 +609,31 @@ def render_md(report: Mapping[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def _git_common_dir() -> Optional[str]:
+    """The shared .git folder of this checkout (a worktree's main repository), or None without git."""
+    try:
+        out = subprocess.run(
+            ["git", "rev-parse", "--git-common-dir"], cwd=REPO, capture_output=True, text=True, timeout=10, check=True
+        ).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return os.path.join(REPO, out) if out else None
+
+
+def _repo_roots() -> List[str]:
+    """This checkout, and the main repository when this is a worktree of it."""
+    roots = [os.path.realpath(REPO)]
+    common = _git_common_dir()
+    if common:
+        main = os.path.dirname(os.path.realpath(common))
+        if main not in roots:
+            roots.append(main)
+    return roots
+
+
 def _inside_repo(path: str) -> bool:
-    real, repo = os.path.realpath(path), os.path.realpath(REPO)
-    return real == repo or real.startswith(repo + os.sep)
+    real = os.path.realpath(path)
+    return any(real == root or real.startswith(root + os.sep) for root in _repo_roots())
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:

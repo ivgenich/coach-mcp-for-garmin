@@ -17,7 +17,8 @@ in the image).
 ## Running it
 
 Export the four tables as JSON lines, then run the script. Keep both folders outside the repository (the
-script refuses an output folder inside it, so your data is never committed):
+script refuses an output folder inside it, or inside the main repository when you run it from a worktree, so
+your data is never committed):
 
 ```
 psql "$DATABASE_URL" -At -f lab/backtest_export.sql > ~/backtest/history.jsonl
@@ -28,10 +29,13 @@ With the Docker Compose history setup, run `psql` inside the database container 
 stdin). The export only reads: four `SELECT`s, numbers and fixed words only (no pain location, no names).
 A table that is not there (check-in never turned on) prints an error and the export goes on; the report then
 lists the tables it got. When the database holds more than one Garmin account, pass `--account` with the
-start of one fingerprint.
+start of one fingerprint; a start that matches no account is refused.
 
 The script writes `backtest.md` and `backtest.json` to the `--out` folder and prints one line of counts. It
 never prints a health value, and it sends nothing anywhere.
+
+Its tests use a synthetic athlete only: `python3 -B -m unittest discover -s lab -t lab -p test_backtest.py`
+from the repository root.
 
 ## What it counts
 
@@ -71,12 +75,17 @@ when resting heart rate is 4 bpm or more above, and overnight HRV is 15% or more
 28 days before it (at least 14 of them with a value). It is scored against your symptom check-ins, once for
 either symptom group and once for `chest_fever_aches` only (the IOC's "below the neck" group):
 
-- an alert is a **hit** when symptoms were reported on that day or in the 3 days after, and a **false alarm**
-  when they were not (an alert whose 4 days have no symptom answer at all is not scored);
+- it is scored as an early warning: only days before an illness count. A day inside an episode (from its
+  first to its last symptom day) is skipped, so an alert while you already have symptoms is never a hit;
+- an alert is a **hit** when symptoms begin in the 3 days after it, and a **false alarm** when they do not (an
+  alert whose 3 days after have no symptom answer at all is not scored);
 - **false alarms per 100 days**: false alarms per 100 scored days;
-- **positive predictive value**: hits out of alerts, with its interval;
-- **episodes found**: a run of symptom days (one unknown day between joins it) is found when an alert fell on
-  its first day or in the 3 days before.
+- **positive predictive value**, counted two ways, each with its interval: per alert day (hits out of alert
+  days), and per **alert run**, where consecutive alert days count as one alert and a run is a hit when any of
+  its days is. Three alert days before one cold are then one hit, not three. Compare the per-run value with
+  published figures;
+- **episodes found**: a run of symptom days (one unknown day between joins it) is found when an alert fell in
+  the 3 days before its first day.
 
 The rule runs in this report only. It is not in the daily status and it never alerts anyone.
 
@@ -86,6 +95,9 @@ The rule runs in this report only. It is not in the daily status and it never al
   days. They do not show that a flag caused anything, and they do not predict injury or illness.
 - A flag that disagrees with how you felt is not thereby wrong: the flags read the watch, the check-in reads
   how you feel, and the two can part on a good day after a bad night.
+- `next_hrv_below_avg` is close to circular for `low_hrv` and `hrv_low_trend`: those flags fire on a low HRV,
+  and HRV carries over from one night to the next, so a low HRV the next day is nearly certain after them. A
+  high share there says little about the flags; it is more useful for the sleep and resting-HR flags.
 - Small samples: one athlete has few illness days. A hit rate of 1 of 1 has an interval of 21-100%. The
   roadmap's bar for learning anything from check-ins is 150 or more labels; the report says how many you have.
 - The window is short: check-ins are kept 90 days, stored days up to a year. Only the overlap is counted.

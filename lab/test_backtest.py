@@ -12,6 +12,7 @@ import random
 import re
 import tempfile
 import unittest
+from unittest import mock
 
 import backtest as bt
 import history_extract as hx
@@ -187,13 +188,59 @@ class Illness(unittest.TestCase):
         rep = report_of({"days": days, "checkins": checkins})
         anyill = rep["illness"]["any"]
         self.assertEqual((anyill["alerts"], anyill["hits"], anyill["false_alarms"]), (2, 1, 1))
-        # days 25-39: from day 25 on, the day and its 3 days after hold a known check-in
-        self.assertEqual(anyill["days_scored"], 15)
-        self.assertEqual(anyill["false_alarms_per_100_days"], round(100 / 15, 2))
+        self.assertEqual((anyill["alert_runs"], anyill["alert_run_hits"]), (2, 1))
+        # days 25-38 have a known check-in in the 3 days after; day 32 is inside the illness: 13 days
+        self.assertEqual(anyill["days_scored"], 13)
+        self.assertEqual(anyill["false_alarms_per_100_days"], round(100 / 13, 2))
         self.assertEqual(anyill["episodes"], 1)
         self.assertEqual(anyill["episodes_detected"]["k"], 1)
         chest = rep["illness"]["chest_fever_aches"]
         self.assertEqual((chest["hits"], chest["false_alarms"], chest["episodes"]), (0, 2, 0))
+
+    def test_only_alerts_before_an_illness_count_and_runs_merge(self):
+        """Alerts on days 30-31 before symptoms on days 33-35, alerts on days 34-35 inside them, and a false
+        run on days 40-42; check-ins on days 28-49."""
+        rng = random.Random(2)
+        days = []
+        for i in range(50):
+            n = numbers(rng, rhr=50, hrv=60)
+            if i in (30, 31, 34, 35, 40, 41, 42):
+                n.update(rhr=56, hrv=48)
+            days.append({"account_fp": ACCOUNT, "day": d(i).isoformat(), "empty": False, "numbers": n})
+        checkins = [
+            {"account_fp": ACCOUNT, "day": d(i).isoformat(), "symptoms": "nose_throat" if 33 <= i <= 35 else "none"}
+            for i in range(28, 50)
+        ]
+        ill = report_of({"days": days, "checkins": checkins})["illness"]["any"]
+        # days 34-35 are inside the illness: never an alert, never a hit
+        self.assertEqual((ill["alerts"], ill["hits"], ill["false_alarms"]), (5, 2, 3))
+        self.assertEqual((ill["alert_runs"], ill["alert_run_hits"]), (2, 1))
+        self.assertEqual((ill["ppv_runs"]["k"], ill["ppv_runs"]["n"]), (1, 2))
+        self.assertEqual(ill["episodes_detected"]["k"], 1)
+
+    def test_an_alert_on_the_first_symptom_day_finds_nothing(self):
+        rng = random.Random(3)
+        days = []
+        for i in range(40):
+            n = numbers(rng, rhr=50, hrv=60)
+            if i == 32:
+                n.update(rhr=56, hrv=48)
+            days.append({"account_fp": ACCOUNT, "day": d(i).isoformat(), "empty": False, "numbers": n})
+        checkins = [
+            {"account_fp": ACCOUNT, "day": d(i).isoformat(), "symptoms": "nose_throat" if i == 32 else "none"}
+            for i in range(28, 40)
+        ]
+        ill = report_of({"days": days, "checkins": checkins})["illness"]["any"]
+        self.assertEqual((ill["alerts"], ill["hits"], ill["episodes_detected"]["k"]), (0, 0, 0))
+
+    def test_alert_runs(self):
+        self.assertEqual(bt.alert_runs([d(5), d(1), d(2), d(4)]), [[d(1), d(2)], [d(4), d(5)]])
+        self.assertEqual(bt.alert_runs([]), [])
+
+    def test_episode_spans(self):
+        sym = {d(1): "nose_throat", d(3): "nose_throat", d(4): "none", d(5): "nose_throat", d(9): "nose_throat"}
+        checkins = {k: {"symptoms": v} for k, v in sym.items()}
+        self.assertEqual(bt.episode_spans(checkins, bt.ILLNESS_SYMPTOMS), [(d(1), d(3)), (d(5), d(5)), (d(9), d(9))])
 
     def test_episodes_join_one_unknown_day(self):
         sym = {d(1): "nose_throat", d(3): "chest_fever_aches", d(4): "none", d(5): "nose_throat"}
@@ -230,6 +277,25 @@ class Privacy(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("outside the repository", err.getvalue())
 
+    def test_out_under_the_main_repository_of_a_worktree_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            main = os.path.realpath(tmp)
+            with mock.patch.object(bt, "_git_common_dir", return_value=os.path.join(main, ".git")):
+                self.assertTrue(bt._inside_repo(os.path.join(main, "report")))
+                self.assertTrue(bt._inside_repo(os.path.join(bt.REPO, "report")))
+                self.assertFalse(bt._inside_repo(os.path.join(os.path.dirname(main), "elsewhere")))
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err):
+                    code = bt.main(["missing.jsonl", "--out", os.path.join(main, "report")])
+            self.assertEqual(code, 2)
+            self.assertFalse(os.path.exists(os.path.join(main, "report")))
+
+    def test_the_real_common_dir_is_a_root(self):
+        common = bt._git_common_dir()
+        if common is None:
+            self.skipTest("not a git checkout")
+        self.assertIn(os.path.dirname(os.path.realpath(common)), bt._repo_roots())
+
 
 class Export(unittest.TestCase):
     def test_bad_lines_are_refused_without_their_text(self):
@@ -251,6 +317,16 @@ class Export(unittest.TestCase):
         with self.assertRaises(bt.ExportError):
             bt.pick_account(export, None)
         self.assertEqual(bt.pick_account(export, "cd"), "cd" * 16)
+
+    def test_an_account_prefix_that_matches_nothing_is_refused(self):
+        tables = athlete()
+        other = dict(tables["days"][0], account_fp="cd" * 16)
+        export = bt.read_export(export_lines({"days": tables["days"] + [other]}))
+        with self.assertRaises(bt.ExportError) as cm:
+            bt.pick_account(export, "ef")
+        self.assertNotIn("ab", str(cm.exception))
+        with self.assertRaises(bt.ExportError):
+            bt.pick_account(bt.read_export(export_lines(athlete())), "ef")  # one account, the wrong prefix
 
     def test_the_sql_only_reads_the_fields_the_backtest_uses(self):
         with open(os.path.join(bt.HERE, "backtest_export.sql"), encoding="utf-8") as fh:

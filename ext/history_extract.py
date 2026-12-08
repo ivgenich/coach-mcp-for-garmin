@@ -548,19 +548,23 @@ def week_numbers(
     return check_numbers("week", mask_for_mode("week", out, mode))
 
 
-def day_flags(
-    numbers: Mapping[str, Any], prev: Optional[Mapping[str, Any]] = None, prev2: Optional[Mapping[str, Any]] = None
-) -> Dict[str, Any]:
-    """Daily rules v1 (daily_status.evaluate_rules / level_of) over stored day numbers.
+def day_hrv(numbers: Mapping[str, Any]) -> Any:
+    """The HRV value the history replay uses: last night's, else the sleep's overnight HRV."""
+    return numbers.get("hrv") if numbers.get("hrv") is not None else numbers.get("overnight_hrv")
 
-    prev / prev2 are the numbers of the 1 and 2 days before (sleep debt, the 3-day HRV trend). No readiness,
-    load or workouts are stored, so those rules are skipped. -> {"flags": [ids], "level": level}.
+
+def day_inputs(
+    numbers: Mapping[str, Any], prev: Optional[Mapping[str, Any]] = None, prev2: Optional[Mapping[str, Any]] = None
+) -> tuple[Dict[str, Any], List[Any]]:
+    """(recovery, hrv_trend) for daily_status.evaluate_rules from stored day numbers.
+
+    prev / prev2 are the numbers of the 1 and 2 days before (sleep debt, the 3-day HRV trend). No readiness or
+    recovery hours are stored, so both are None. day_flags and lab/backtest.py both use this.
     """
     prev, prev2 = prev or {}, prev2 or {}
-    hrv_value = numbers.get("hrv") if numbers.get("hrv") is not None else numbers.get("overnight_hrv")
     secs, prev_secs = numbers.get("sleep_seconds"), prev.get("sleep_seconds")
     recovery = {
-        "hrv": hrv_value,
+        "hrv": day_hrv(numbers),
         "hrv_7d": numbers.get("hrv_7d"),
         "hrv_range": {"balanced_low": numbers.get("hrv_balanced_low")},
         "rhr": numbers.get("rhr"),
@@ -575,7 +579,18 @@ def day_flags(
         w, low = n.get("hrv_7d"), n.get("hrv_balanced_low")
         return (w, low) if w is not None and low is not None else None
 
-    trend = [point(numbers), point(prev), point(prev2)]
+    return recovery, [point(numbers), point(prev), point(prev2)]
+
+
+def day_flags(
+    numbers: Mapping[str, Any], prev: Optional[Mapping[str, Any]] = None, prev2: Optional[Mapping[str, Any]] = None
+) -> Dict[str, Any]:
+    """Daily rules v1 (daily_status.evaluate_rules / level_of) over stored day numbers.
+
+    prev / prev2 are the numbers of the 1 and 2 days before (sleep debt, the 3-day HRV trend). No readiness,
+    load or workouts are stored, so those rules are skipped. -> {"flags": [ids], "level": level}.
+    """
+    recovery, trend = day_inputs(numbers, prev, prev2)
     flags, _missing = ds.evaluate_rules(recovery, {}, None, trend)
     ids = [f["id"] for f in flags if f["id"] in DAY_FLAGS]
     return {"flags": ids, "level": ds.level_of(flags, recovery)}
