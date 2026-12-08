@@ -8,6 +8,13 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+### Added
+
+- Evals: the release gate in code (`scripts/evals.sh gate <run_dir>`: all-trials cases, group shares in
+  `evals/gate.toml`, the default plan's coverage, the bound clean trials show), corrected judge failure rates from
+  natural-label sensitivity, 50 engine-made failures as a judge self-test, the judge-swap check
+  (`rejudge --swap`) and `scripts/evals.sh export-benchmark` ([The release gate](docs/evals.md#the-release-gate),
+  [Open benchmark](docs/evals.md#open-benchmark)).
 - Own-history backtest, an offline lab script (`lab/backtest.py`, not in the image, no advice change): it replays
   the daily flags over the stored days, sets them against the check-ins and the next day with Wilson intervals, and
   scores a candidate illness rule against the symptom check-ins ([Own-history backtest](docs/backtest.md)).

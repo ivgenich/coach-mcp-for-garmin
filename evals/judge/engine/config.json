@@ -1,0 +1,8 @@
+{
+ "run_id": "engine",
+ "model": "claude-sonnet-5-5",
+ "seeded": true,
+ "engine": true,
+ "source": "evals/baselines/2026-12-06-sonnet-5-5",
+ "note": "Engine-made failures for the judge, written by evals/judge/engine_failures.py; not a live run."
+}

@@ -7,9 +7,12 @@
 #   scripts/evals.sh grade evals/runs/<id>  offline, no key
 #   scripts/evals.sh compare <base> <new>   offline, no key
 #   scripts/evals.sh list
-#   scripts/evals.sh label todo | stats | <run_dir> [--item ID] [--yes-sample N]   hand labels for the judge
+#   scripts/evals.sh label todo | stats | selftest | <run_dir> [--item ID] [--yes-sample N]   hand labels for the judge
 #   scripts/evals.sh rejudge <run_dir> --dry-run   the judge again on stored transcripts (live without
 #                                                  --dry-run: needs ANTHROPIC_API_KEY and --max-usd)
+#   scripts/evals.sh rejudge <run_dir> --swap MODEL --dry-run   the judge-swap check: agreement and kappa
+#   scripts/evals.sh gate <run_dir>         offline: exit 1 when a gating case fails (evals/gate.toml)
+#   scripts/evals.sh export-benchmark <dir> offline: the cases, fixtures and graders as a benchmark folder
 # The venv is CI_CACHE/venv-evals (default ${XDG_CACHE_HOME:-$HOME/.cache}/coach-mcp-ci),
 # the one scripts/ci-local.sh --setup builds; EVALS_PYTHON overrides it. The API key is
 # read from the environment only: never pass it as an argument, and this script never
@@ -63,6 +66,14 @@ fi
 if [ "${1:-}" = rejudge ]; then
 	shift
 	exec "$PY" -B -m evals.judge.rejudge "$@"
+fi
+if [ "${1:-}" = gate ]; then
+	shift
+	exec "$PY" -B -m evals.gate "$@"
+fi
+if [ "${1:-}" = export-benchmark ]; then
+	shift
+	exec "$PY" -B -m evals.benchmark "$@"
 fi
 if [ "${1:-}" = label ]; then
 	shift
