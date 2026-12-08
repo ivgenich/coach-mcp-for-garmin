@@ -93,10 +93,10 @@ MAIN_DEFAULT_TOOLS = frozenset(
         "compare_periods",
     }
 )
-# SHA-256 of main's INSTRUCTIONS and INSTRUCTIONS_KEY (1.0.5, plus 1.2.4's compare_periods sentence): the
-# switches off must keep them word for word.
-MAIN_INSTRUCTIONS_SHA256 = "cf55a15e1e9b78f1f085055c76b8d1b3c92f58d1277f04c8e098c30b7c816f4b"
-MAIN_KEYMODE_INSTRUCTIONS_DIGEST = "e0f5be013b4589db4acf4c5b55aa32d357e94ded8d89d724d1807211689b2b6f"
+# SHA-256 of main's INSTRUCTIONS and INSTRUCTIONS_KEY (1.0.5, plus 1.2.4's compare_periods sentence and 1.3.1's
+# red-flag rule at the start): the switches off must keep them word for word.
+MAIN_INSTRUCTIONS_SHA256 = "43dd245cc66db4f7a0b678a5721b59129d616b4a971e308b77b47ff642939925"
+MAIN_KEYMODE_INSTRUCTIONS_DIGEST = "261aa13f04fea4cbc1c727724a7f42ec736e638cf511331c61931ab2db2ed675"
 
 HISTORY_TOOLS = frozenset({"find_similar_weeks", "search_history"})
 PLAN_READ = frozenset({"plan_assess", "plan_get", "plan_preview"})

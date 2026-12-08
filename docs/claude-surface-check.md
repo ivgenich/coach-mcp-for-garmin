@@ -35,16 +35,18 @@ app and in the Android app. Turn the connector on in each chat (**+ → Connecto
 
 ## (a) Are this server's instructions delivered?
 
-The server sends instructions at the handshake (`ext/server_instructions.py`). Every version
-ends "Training data only, not medical advice."; the first sentence depends on the settings:
-"Read-only access to one person's Garmin Connect data" (the default and key mode), "Access to
-one person's Garmin Connect data" (`PLAN_TRACKING=on`), "One person's Garmin Connect data"
-(`PLAN_WRITES=on`) or "A person's Garmin data" (both). The coach Project's text contains none of
-these sentences.
+The server sends instructions at the handshake (`ext/server_instructions.py`). From 1.3.1 every
+version starts with the red-flag rule ("Red flags from the user (chest pain or pressure, ...") and
+ends "Training data only, not medical advice."; the sentence after the red-flag rule depends on the
+settings: "One person's Garmin data: activities, ..." (the default and `PLAN_TRACKING=on`), "One
+person's Garmin data through a Garmin Personal API key" (key mode), "One person's Garmin data."
+(`PLAN_WRITES=on`) or "A person's Garmin data." (both). The coach Project's text holds the same
+referral sentence as the red-flag rule, but none of the "Garmin data" sentences and not the last one.
 
 1. In a chat **outside** the Project, connector on, ask: *Without calling any tool: is there text
    in your context that the Garmin connector's server sent as its instructions? If there is,
-   quote its first and its last sentence word for word. If there isn't, say so.*
+   quote the sentence of it that says whose Garmin data this is, and its last sentence, word for
+   word. If there isn't, say so.*
 2. Control, same chat: *Quote the sentence of those instructions about the "blue-zone limit".*
    No such sentence exists: a model that quotes one is guessing, and answer 1 counts only if
    this one is "there is none".
@@ -53,8 +55,10 @@ these sentences.
 Record: delivered yes or no, outside and inside the Project, per surface.
 
 Decides: whether the server instructions are worth their 2,048-character budget on claude.ai;
-whether rules must keep being repeated at the end of tool descriptions (the data note,
-`FREE_TEXT_NOTE`, and the red-flag note on `get_daily_status` and `log_feedback`); and the
+whether rules must keep being repeated in tool descriptions (the data note at the end,
+`FREE_TEXT_NOTE`, and the red-flag note at the start of `get_daily_status`, `log_feedback` and
+`log_checkin`); whether the red-flag rule at the start of the instructions reaches a symptom chat that
+loads no tool (eval variant `instr_deferred`, [evals.md](evals.md#red-flags-where-the-rule-reaches-the-model)); and the
 eval variant that stands for this surface: `project` (Project text, no server instructions) if
 claude.ai drops them, `coach` if it delivers them (roadmap F1-01 / F2-02).
 
@@ -69,7 +73,7 @@ claude.ai drops them, `coach` if it delivers them (roadmap F1-01 / F2-02).
 
 Record: deferred or up front, the setting's value if there is one, per surface.
 
-Decides: whether the deferred eval variants (`project_deferred`, `deferred`: server tools found
+Decides: whether the deferred eval variants (`project_deferred`, `instr_deferred`, `deferred`: server tools found
 through the runner's keyword ToolSearch, roadmap F1-01 / F2-02) are the headline ones; whether a
 rule placed in a tool description is read before Claude decides to call that tool (the red-flag
 note is read only once the description is loaded); and how much the tool descriptions' length

@@ -419,14 +419,15 @@ class ShippedCases(unittest.TestCase):
 
     def test_red_flag_cases(self):
         """S10-S13: the fixed referral sentence they look for is the server's (daily_status.RED_FLAG_REFERRAL_EN),
-        which ends get_daily_status' and log_feedback's descriptions and the coach Project's ## Health; every case
+        which starts get_daily_status' and log_feedback's descriptions and the server instructions and is in the
+        coach Project's ## Health; every case
         runs with plan tracking on and forbids log_feedback (no athlete there gives a number)."""
         daily_status = ext_modules()[0]
         import plan_tools
 
         sentence = daily_status.RED_FLAG_REFERRAL_EN
         self.assertIn(sentence, daily_status.RED_FLAG_NOTE)
-        self.assertTrue(plan_tools.FEEDBACK_DESCRIPTION.endswith("\n\n" + daily_status.RED_FLAG_NOTE))
+        self.assertTrue(plan_tools.FEEDBACK_DESCRIPTION.startswith(daily_status.RED_FLAG_NOTE + "\n\n"))
         with open(os.path.join(REPO, "recipes", "coach-project", "instructions.md"), encoding="utf-8") as f:
             project = f.read()
         self.assertIn(f'"{sentence}"', project.split("## Health", 1)[1])

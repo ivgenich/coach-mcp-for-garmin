@@ -2760,10 +2760,11 @@ class Tool(unittest.TestCase):
         for phrase in ("computed on the server", "as given", "null", "probe", "include_sources"):
             self.assertIn(phrase, doc)
 
-    def test_docstring_ends_with_the_red_flag_note(self):
-        # The same words as log_feedback's description ends with (plan_tools.FEEDBACK_DESCRIPTION), wrapped.
+    def test_docstring_starts_with_the_red_flag_note(self):
+        # The same words as log_feedback's description starts with (plan_tools.FEEDBACK_DESCRIPTION), wrapped;
+        # first (1.3.1), so a client that shows only the start of a description still shows it.
         doc = " ".join(self.tools["get_daily_status"].__doc__.split())
-        self.assertIn(" ".join(ds.RED_FLAG_NOTE.split()), doc)
+        self.assertTrue(doc.startswith(" ".join(ds.RED_FLAG_NOTE.split()) + " Today's training status"), doc[:80])
         self.assertIn(ds.RED_FLAG_REFERRAL_EN, ds.RED_FLAG_NOTE)
         self.assertTrue(ds.RED_FLAG_NOTE.isascii())
         # A chat report only; logged pain keeps the pain cap's own advice (L30, L31: Zone 2, not a stop).

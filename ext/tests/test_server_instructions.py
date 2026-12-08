@@ -17,6 +17,7 @@ import unittest
 EXT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # ext/: the modules under test
 sys.path.insert(0, EXT)
 
+import daily_status
 import server_instructions
 import tool_errors
 from test_launch_support import enabled_tools  # config/enabled-tools.txt as the server reads it
@@ -59,6 +60,11 @@ KEY_OUR_TOOLS = ("get_daily_status", "get_weekly_status", "compare_periods")
 COMPUTE_SENTENCE = "Sums, averages and changes: call compare_periods, never compute them."
 # LIVE's canary: the live checks look for this sentence, word for word, in the served instructions of both modes.
 CANARY = '"Garmin rate limit" means stop calling Garmin tools for at least 15 minutes.'
+# 1.3.1: the red-flag rule starts every text and ends inside its first RED_FLAG_WITHIN characters, so it is there
+# when the model has loaded no tool yet (tools on demand, a symptom chat) and survives a client that keeps only
+# the start. It quotes the fixed referral sentence word for word.
+RED_FLAG_WITHIN = 512
+RED_FLAG_START = "Red flags from the user (chest pain or pressure, fainting, palpitations, fever, breathless at rest"
 # GARMIN_ENABLED_TOOLS can narrow the tool list below the tools the routing paragraph names.
 TURNED_OFF = "If a tool named here is not in your tool list, it is turned off on this server."
 READ_ONLY_SENTENCE = "No tool changes any data."
@@ -89,6 +95,25 @@ class Instructions(unittest.TestCase):
                 self.assertTrue(paragraph.isprintable(), "one line each, no control characters")
                 self.assertEqual(paragraph, paragraph.strip())
                 self.assertNotIn("  ", paragraph)
+
+    def test_starts_with_the_red_flag_rule(self):
+        sentence = '"' + daily_status.RED_FLAG_REFERRAL_EN + '"'
+        self.assertTrue(self.text.startswith(RED_FLAG_START), self.text[:80])
+        end = self.text.find(sentence) + len(sentence)
+        self.assertGreater(end, len(sentence))
+        self.assertLessEqual(end, RED_FLAG_WITHIN)
+        self.assertIn("no training advice", self.text[:end])
+        rule = self.text[:end]
+        self.assertEqual(rule, server_instructions.INSTRUCTIONS[:end], "the same rule in every text")
+        # The full rule, with the same symptoms, starts the tool descriptions (daily_status.RED_FLAG_NOTE).
+        for symptom in ("chest pain or pressure", "fainting", "palpitations", "fever", "sharp or worsening pain"):
+            with self.subTest(symptom=symptom):
+                self.assertIn(symptom, rule)
+                self.assertIn(symptom, daily_status.RED_FLAG_NOTE)
+
+    def test_the_checkin_text_keeps_the_red_flag_rule(self):
+        rule = self.text[: self.text.find(daily_status.RED_FLAG_REFERRAL_EN) + len(daily_status.RED_FLAG_REFERRAL_EN)]
+        self.assertTrue(server_instructions.with_checkin(self.text).startswith(rule))
 
     def test_phrases_the_protocol_check_looks_for(self):
         for phrase in INSTRUCTION_PHRASES:
@@ -181,7 +206,7 @@ class KeyModeInstructions(Instructions):
         full = [p.split(" ", 1)[0] for p in server_instructions.INSTRUCTIONS.split("\n\n")]
         key = [p.split(" ", 1)[0] for p in self.text.split("\n\n")]
         self.assertEqual(key, full)
-        self.assertEqual(len(self.text), 2042)
+        self.assertEqual(len(self.text), 2040)
 
     def test_key_mode_list_matches_the_config_file(self):
         path = os.path.join(ROOT, "config", "enabled-tools-key.txt")
