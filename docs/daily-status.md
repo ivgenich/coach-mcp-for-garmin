@@ -26,6 +26,9 @@ The tool returns JSON with:
   the rules' order, so an answer can say what was checked and is fine. A rule with a missing
   value is in neither list (`load_spike` without Garmin's status is judged by the ratio, as when
   it fires), and `recovery_incomplete` is checked only on a hard or long day. No rule reads it.
+- `explain` (1.3.2): for each rule in `flags` or `in_range`, the value it compared, the threshold, the
+  margin between them and, for a flag that fired, the smallest change that would clear it. See
+  [explain](#explain).
 - `plan`, only with plan tracking on (`PLAN_TRACKING=on`, see
   [Training plans](training-plan.md)): today's session of the stored training plan, or
   `null` without an active plan (a draft is never shown), outside its weeks, or when its database read failed. See "Training plan" below.
@@ -384,6 +387,57 @@ function as the level, so the two never differ. It is an answer field only and c
 A red flag wins over missing data, and missing data wins over yellow flags, as in the level rule. The
 ids are in the order of the flag table above. `no_flags` with a short `in_range` means few rules could
 run; `missing` says which values were absent.
+
+### explain
+
+New in 1.3.2, on the full status (not the probe): a list with one entry per rule in `flags` or `in_range`,
+in the order of the flag table, so an answer can say how far each value is from its line without working
+it out again. It is an answer field only: it reads the values the rules read and changes no flag, level,
+threshold or recommendation, so `rules_version` stays 5.
+
+Every entry has:
+
+- `id`, and `state`: `fired` or `in_range`.
+- `value`: the value the rule compared, as the answer reports it (`recovery.hrv`, `recovery.rhr`,
+  `recovery.sleep_hours`, `recovery.readiness`, `load.acwr`, `recovery.recovery_hours`; the 7-day HRV
+  average for `hrv_low_trend`).
+- `threshold`: what it was compared with, with your baseline applied (`low_hrv`: the 7-day average minus
+  10 ms; `high_rhr`: the 7-day average plus 5 bpm; `hrv_low_trend`: the low end of the balanced range).
+- `margin`: how far `value` is from `threshold`, never negative, in `unit` (`ms`, `bpm`, `h`, or `null`
+  for readiness and ACWR). On a fired flag it is how far past the line the value is; in range, how far
+  inside. A small margin in range is still in range: not a concern.
+- `days`, only for the rules over several days (`hrv_low_trend`, `sleep_debt`): one row per day, `d0`
+  the report day, then `d-1` and `d-2`, each with `value`, `threshold`, `margin` and `met` (the day's
+  comparison holds).
+
+A fired flag's entry adds:
+
+- `rule`: the exact comparison, with `<` or `<=` as the rule has it.
+- `to_clear`: the smallest change of one input that would clear the flag, with every other value as it
+  is: `input` (the answer path), `op` (`>=` or `<=`), `value`, and `change` from today's value. It is
+  on the step the input is reported at (whole ms, bpm and readiness points, 0.01 h of sleep, 0.01 of
+  ACWR, 0.1 h of recovery time), so a strict rule gives the next step: HRV `<= 50` clears at `>= 51`,
+  recovery time `>= 6` at `<= 5.9`. For `hrv_low_trend` and `sleep_debt` the earlier days are past, so
+  the input is today's value (the 7-day HRV average, last night's sleep). Clearing `load_spike` by the
+  ratio can leave `load_rising`, and clearing `recovery_incomplete` also happens when no hard or long
+  workout is left; the sentence says so.
+- `to_clear_none`: `null`, or why there is no `to_clear`. The one value is `garmin_status`: `load_spike`
+  from Garmin's ACWR status, a category Garmin sets, not a number.
+- `en`: one English sentence with the same numbers.
+
+An example, last night's HRV 48 ms against a 7-day average of 60 ms:
+
+```json
+{"id": "low_hrv", "state": "fired", "value": 48, "threshold": 50, "margin": 2, "unit": "ms",
+ "rule": "recovery.hrv <= recovery.hrv_7d - 10",
+ "to_clear": {"input": "recovery.hrv", "op": ">=", "value": 51, "change": 3}, "to_clear_none": null,
+ "en": "Low HRV: last night's HRV 48 ms is at or below 50 ms (7-day average 60 ms minus 10 ms). It would clear at 51 ms or more, with the other values as they are."}
+```
+
+An entry in range has only `id`, `state`, `value`, `threshold`, `margin`, `unit` and, for the rules over
+several days, `days`. A rule in neither list has no entry. The tests record the decisions of 37 days
+before the field existed (`ext/tests/fixtures/daily_status/explain_golden.json`) and check that they
+are unchanged.
 
 ## Calibration
 

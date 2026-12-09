@@ -8,6 +8,11 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+### Added
+
+- `get_daily_status`: `explain`, each checked rule's value, threshold and margin, and for a fired flag the smallest
+  change that would clear it; an answer field only, rules version 5 as before ([explain](docs/daily-status.md#explain)).
+
 ## [1.3.1] - 2026-12-08
 
 A patch release with no rules version and no change to the advice: the red-flag rule now starts the server
