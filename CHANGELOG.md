@@ -8,6 +8,12 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+### Fixed
+
+- Evals: `scripts/evals.sh` refuses to run on an evals venv that no longer matches the locked pins or the
+  upstream commit, lists the differences and says to run `scripts/evals.sh setup`
+  ([Run it](docs/evals.md#run-it)).
+
 ### Security
 
 - The two image scan exceptions for Go modules inside Caddy 2.11.9 (GO-2026-6865 in klauspost/compress,
