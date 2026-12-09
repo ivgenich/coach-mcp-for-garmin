@@ -7,12 +7,14 @@
 Both need DATABASE_URL (history search's Postgres). The file holds every plan of the database, whatever its
 status, with its versions (the inputs and the engine's answer), its sessions and their links to finished
 activities (plan_workouts, with the server's own Garmin workout ids), the feedback after a session
-(plan_feedback), the weekly changes (plan_changes), the feedback by date (day_feedback, migration 005) when the
-database has that table, and three meta values: the salt of the account fingerprint, the plan install tag and
+(plan_feedback), the weekly changes (plan_changes), the feedback by date (day_feedback, migration 005) and the
+feedback per activity (activity_feedback, migration 007, 1.4.0: rpe, equipment and declared lengths) when the
+database has those tables, and three meta values: the salt of the account fingerprint, the plan install tag and
 the account the database's history index belongs to (account_fp; None before the worker has indexed a day,
 and None while the server is signed in to another Garmin account: meta account_mismatch).
-It never holds a commit, apply or cancel token, the history days and weeks or their vectors (the worker
-fetches them from Garmin again), the sign-ins or the Garmin login (those are on /data, not in the database).
+It never holds a commit, apply or cancel token, the history days and weeks or their vectors, nor the stored
+activity analyses (ANALYSIS_STORE: the worker computes them from Garmin again), the sign-ins or the Garmin login
+(those are on /data, not in the database).
 It does hold health numbers: keep it private (mode 600, never in the repository or a chat).
 
 The import adds only what is missing: a row whose key the database already has stays as it is, so the same
@@ -47,6 +49,7 @@ import re
 import sys
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Set, Tuple
 
+import activity_feedback as af
 import plan_store as ps
 
 FORMAT = "coach-mcp-plans"
@@ -57,6 +60,9 @@ META_KEYS = (ps.META_SALT, ps.META_INSTALL_TAG, ps.META_ACCOUNT)  # the import w
 # than META_ACCOUNT (history_store.account_check keeps the first one), so the file says no account_fp.
 READ_KEYS = META_KEYS + (ps.META_MISMATCH,)
 DAY_TABLE = "day_feedback"  # migration 005 (1.2.5): read and written only where the table exists
+ACTIVITY_TABLE = "activity_feedback"  # migration 007 (1.4.0): the same
+# The tables of one account each (not of a plan), read and written only where the database has them.
+ACCOUNT_TABLES = (DAY_TABLE, ACTIVITY_TABLE)
 USAGE = "usage: launch.py --export-plans FILE | --import-plans FILE [--rebind-account]   (FILE - is stdout or stdin)"
 MAX_FILE_BYTES = 200_000_000
 
@@ -104,6 +110,19 @@ COLUMNS: Dict[str, Tuple[str, ...]] = {
         "updated_at",
     ),
     DAY_TABLE: ("account_fp", "day", "rpe", "pain", "pain_location", "sharp", "created_at", "updated_at"),
+    ACTIVITY_TABLE: (
+        "account_fp",
+        "activity_id",
+        "day",
+        "sport",
+        "band",
+        "moving_s",
+        "rpe",
+        "equipment",
+        "lengths_override",
+        "created_at",
+        "updated_at",
+    ),
 }
 KEYS: Dict[str, Tuple[str, ...]] = {
     "plans": ("plan_id",),
@@ -112,9 +131,10 @@ KEYS: Dict[str, Tuple[str, ...]] = {
     "plan_feedback": ("plan_id", "workout_key"),
     "plan_changes": ("change_id",),
     DAY_TABLE: ("account_fp", "day"),
+    ACTIVITY_TABLE: ("account_fp", "activity_id"),
 }
 PLAN_TABLES = ("plans", "plan_versions", "plan_workouts", "plan_feedback", "plan_changes")
-JSON_COLUMNS = ("inputs", "body", "from_value", "to_value", "evidence")
+JSON_COLUMNS = ("inputs", "body", "from_value", "to_value", "evidence", "lengths_override")
 
 
 class ImportRefused(ValueError):
@@ -125,6 +145,11 @@ NO_DAY_TABLE = (
     "import: the file has feedback by date and this database has no table for it: update the server to 1.2.5 "
     "or later first"
 )
+NO_ACTIVITY_TABLE = (
+    "import: the file has feedback per activity and this database has no table for it: update the server to "
+    "1.4.0 or later first"
+)
+NO_TABLE = {DAY_TABLE: NO_DAY_TABLE, ACTIVITY_TABLE: NO_ACTIVITY_TABLE}
 
 
 # --- values: to and from the file ---------------------------------------------------------------------------
@@ -154,8 +179,8 @@ def _sort_key(table: str) -> Callable[[Mapping[str, Any]], Tuple[Any, ...]]:
 
 
 def document(tables: Mapping[str, List[Mapping[str, Any]]], meta: Mapping[str, Optional[str]]) -> Dict[str, Any]:
-    """The export file's content: every table's rows as JSON values, sorted by their keys. `tables` holds
-    DAY_TABLE only when the store has it; `meta` the READ_KEYS the database has."""
+    """The export file's content: every table's rows as JSON values, sorted by their keys. `tables` holds an
+    ACCOUNT_TABLES table only when the store has it; `meta` the READ_KEYS the database has."""
     import version
 
     doc: Dict[str, Any] = {
@@ -245,6 +270,18 @@ def _or_none(check: Callable[[Any], Any]) -> Callable[[Any], Any]:
     return lambda value: None if value is None else check(value)
 
 
+def _same(check: Callable[[Any], Any]) -> Callable[[Any], Any]:
+    """activity_feedback's own check, and the value only when it is already in the check's form (order too)."""
+
+    def run(value: Any) -> Any:
+        got = check(value)
+        if got != value:
+            raise _Bad()
+        return got
+
+    return run
+
+
 _VERSION = _whole(1, 1_000_000)
 _FEEDBACK = {
     "rpe": _or_none(_whole(1, 10)),
@@ -305,6 +342,19 @@ CHECKS: Dict[str, Dict[str, Callable[[Any], Any]]] = {
         "updated_at": _time,
     },
     DAY_TABLE: {"account_fp": _match(ps.FP_RE), "day": _date, **_FEEDBACK},
+    ACTIVITY_TABLE: {
+        "account_fp": _match(ps.FP_RE),
+        "activity_id": _whole(1, af.ACTIVITY_ID_MAX),
+        "day": _or_none(_date),
+        "sport": _one_of(af.SPORTS),
+        "band": _or_none(_one_of(af.BANDS)),
+        "moving_s": _or_none(_whole(1, af.MOVING_MAX_S)),
+        "rpe": _whole(1, 10),
+        "equipment": _same(af.check_equipment),
+        "lengths_override": _same(af.check_lengths),
+        "created_at": _time,
+        "updated_at": _time,
+    },
 }
 
 
@@ -331,7 +381,7 @@ def _checked_rows(table: str, rows: Any) -> List[Dict[str, Any]]:
 
 def check_document(doc: Any) -> Tuple[Dict[str, List[Dict[str, Any]]], Dict[str, Optional[str]]]:
     """(tables, meta) of an export file, every value checked and parsed (dates, UTC times); ImportRefused with
-    a fixed text otherwise. DAY_TABLE is in `tables` only when the file has it."""
+    a fixed text otherwise. An ACCOUNT_TABLES table is in `tables` only when the file has it."""
     if not isinstance(doc, dict) or doc.get("format") != FORMAT:
         raise ImportRefused("plans file: not an export of this server (format)")
     if doc.get("format_version") != FORMAT_VERSION:
@@ -349,8 +399,9 @@ def check_document(doc: Any) -> Tuple[Dict[str, List[Dict[str, Any]]], Dict[str,
     if missing:
         raise ImportRefused(f"plans file: {missing[0]} is missing")
     tables = {t: _checked_rows(t, doc[t]) for t in PLAN_TABLES}
-    if DAY_TABLE in doc:
-        tables[DAY_TABLE] = _checked_rows(DAY_TABLE, doc[DAY_TABLE])
+    for table in ACCOUNT_TABLES:
+        if table in doc:
+            tables[table] = _checked_rows(table, doc[table])
     plans = {p["plan_id"] for p in tables["plans"]}
     for table in PLAN_TABLES[1:]:
         if any(r["plan_id"] not in plans for r in tables[table]):
@@ -364,23 +415,29 @@ def check_document(doc: Any) -> Tuple[Dict[str, List[Dict[str, Any]]], Dict[str,
 
 
 def _accounts(tables: Mapping[str, List[Dict[str, Any]]]) -> Set[str]:
-    return {p["account_fp"] for p in tables["plans"]} | {d["account_fp"] for d in tables.get(DAY_TABLE, [])}
+    out = {p["account_fp"] for p in tables["plans"]}
+    for table in ACCOUNT_TABLES:
+        out |= {d["account_fp"] for d in tables.get(table, [])}
+    return out
 
 
 def _plan_accounts(tables: Mapping[str, List[Dict[str, Any]]], new_fp: str) -> None:
     for row in tables["plans"]:
         row["account_fp"] = new_fp
-    for row in tables.get(DAY_TABLE, []):
-        row["account_fp"] = new_fp
+    for table in ACCOUNT_TABLES:
+        for row in tables.get(table, []):
+            row["account_fp"] = new_fp
 
 
 def _keep_account(tables: Dict[str, List[Dict[str, Any]]], fp: str) -> None:
-    """Leave out every row that does not belong to account `fp` (its plans and their rows, its day feedback)."""
+    """Leave out every row that does not belong to account `fp` (its plans and their rows, its feedback by date
+    and per activity)."""
     plans = {p["plan_id"] for p in tables["plans"] if p["account_fp"] == fp}
     for table in PLAN_TABLES:
         tables[table] = [r for r in tables[table] if r["plan_id"] in plans]
-    if DAY_TABLE in tables:
-        tables[DAY_TABLE] = [r for r in tables[DAY_TABLE] if r["account_fp"] == fp]
+    for table in ACCOUNT_TABLES:
+        if table in tables:
+            tables[table] = [r for r in tables[table] if r["account_fp"] == fp]
 
 
 def _rebind(tables: Dict[str, List[Dict[str, Any]]], meta: Mapping[str, Optional[str]], account: str) -> None:
@@ -461,18 +518,25 @@ def _memory_tables(store: ps.MemoryPlanStore) -> Dict[str, List[Mapping[str, Any
     days = getattr(store, "day_feedback_rows", None)  # 1.2.5: keyed (account_fp, day)
     if isinstance(days, dict):
         tables[DAY_TABLE] = [{**r, "account_fp": fp, "day": day} for (fp, day), r in days.items()]
+    acts = getattr(store, "activity_feedback_rows", None)  # 1.4.0: keyed (account_fp, activity_id)
+    if isinstance(acts, dict):
+        tables[ACTIVITY_TABLE] = [{**r, "account_fp": fp, "activity_id": aid} for (fp, aid), r in acts.items()]
     return tables
 
 
-def _pg_has_days(store: ps.PgPlanStore, c: Any) -> bool:
-    return store._rows(c, "SELECT to_regclass(%s)", (f"{ps.SCHEMA}.{DAY_TABLE}",))[0][0] is not None
+# Each ACCOUNT_TABLES table's rows in MemoryPlanStore: its attribute, and the second key column.
+_MEMORY_HOMES = {DAY_TABLE: ("day_feedback_rows", "day"), ACTIVITY_TABLE: ("activity_feedback_rows", "activity_id")}
+
+
+def _pg_has(store: ps.PgPlanStore, c: Any, table: str) -> bool:
+    return store._rows(c, "SELECT to_regclass(%s)", (f"{ps.SCHEMA}.{table}",))[0][0] is not None
 
 
 def _pg_tables(store: ps.PgPlanStore) -> Tuple[Dict[str, List[Mapping[str, Any]]], Dict[str, Optional[str]]]:
     with store.transaction() as c:
         # One snapshot of every table, read only.
         store._rows(c, "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
-        names = list(PLAN_TABLES) + ([DAY_TABLE] if _pg_has_days(store, c) else [])
+        names = list(PLAN_TABLES) + [t for t in ACCOUNT_TABLES if _pg_has(store, c, t)]
         tables: Dict[str, List[Mapping[str, Any]]] = {}
         for table in names:
             cols = COLUMNS[table]
@@ -497,9 +561,10 @@ def _memory_import(
     store: ps.MemoryPlanStore, tables: Dict[str, List[Dict[str, Any]]], meta: Mapping[str, Optional[str]], rebind: bool
 ) -> Dict[str, int]:
     with store._lock:
-        days = getattr(store, "day_feedback_rows", None)
-        if DAY_TABLE in tables and tables[DAY_TABLE] and not isinstance(days, dict):
-            raise ImportRefused(NO_DAY_TABLE)
+        homes_of: Dict[str, Any] = {t: getattr(store, a, None) for t, (a, _k) in _MEMORY_HOMES.items()}
+        for table in ACCOUNT_TABLES:
+            if tables.get(table) and not isinstance(homes_of[table], dict):
+                raise ImportRefused(NO_TABLE[table])
         target = {k: store.meta.get(k) for k in (ps.META_SALT, ps.META_INSTALL_TAG, ps.META_ACCOUNT)}
         add_meta = resolve_accounts(tables, meta, target, rebind)
         active = {r["account_fp"] for r in store.plans.values() if r["status"] == "active"}
@@ -514,11 +579,13 @@ def _memory_import(
         added: Dict[str, int] = {}
         for table, rows in tables.items():
             for row in rows:
-                if table == DAY_TABLE:
-                    assert isinstance(days, dict)
-                    key: Any = (row["account_fp"], row["day"])
-                    if key not in days:
-                        days[key] = {k: v for k, v in row.items() if k != "account_fp"}
+                if table in ACCOUNT_TABLES:
+                    rows_home = homes_of[table]
+                    assert isinstance(rows_home, dict)
+                    second = _MEMORY_HOMES[table][1]
+                    key: Any = (row["account_fp"], row[second])
+                    if key not in rows_home:
+                        rows_home[key] = {k: v for k, v in row.items() if k != "account_fp"}
                         added[table] = added.get(table, 0) + 1
                     continue
                 home, key_of = homes[table]
@@ -539,8 +606,9 @@ def _pg_import(
     with store.transaction() as c:
         # One import at a time, and no meta change under it.
         store._rows(c, f"LOCK TABLE {ps.SCHEMA}.meta, {ps.SCHEMA}.plans IN SHARE ROW EXCLUSIVE MODE")
-        if DAY_TABLE in tables and tables[DAY_TABLE] and not _pg_has_days(store, c):
-            raise ImportRefused(NO_DAY_TABLE)
+        for table in ACCOUNT_TABLES:
+            if tables.get(table) and not _pg_has(store, c, table):
+                raise ImportRefused(NO_TABLE[table])
         got = store._rows(
             c,
             f"SELECT key, value FROM {ps.SCHEMA}.meta WHERE key = ANY(%s)",

@@ -423,6 +423,69 @@ class CheckinReadme(unittest.TestCase):
         self.assertIn(f"in `{ends[0]}` and `{ends[1]}` the sentence ends the first paragraph", readme)
 
 
+class AnalysisStoreInstructions(unittest.TestCase):
+    """with_analysis_store() (ANALYSIS_STORE=on, 1.4.0): analyze_activity stores its numbers, so no text may say
+    that no tool changes any data; get_metric_trend is routed only when it is listed."""
+
+    NAMES = (
+        "INSTRUCTIONS",
+        "INSTRUCTIONS_KEY",
+        "INSTRUCTIONS_PLAN",
+        "INSTRUCTIONS_TRACKING",
+        "INSTRUCTIONS_PLAN_TRACKING",
+    )
+
+    def texts(self):
+        for name in self.NAMES:
+            for checkin in (False, True):
+                base = getattr(server_instructions, name)
+                base = server_instructions.with_checkin(base) if checkin else base
+                for trend in (False, True):
+                    yield name, checkin, trend, base, server_instructions.with_analysis_store(base, trend)
+
+    def test_each_text_says_what_the_store_writes(self):
+        for name, checkin, trend, base, text in self.texts():
+            with self.subTest(name=name, checkin=checkin, trend=trend):
+                head, rest = text.split("\n\n", 1)
+                self.assertNotIn(READ_ONLY_SENTENCE, text)
+                if "plan_commit" in head:
+                    self.assertIn("change Garmin data", head)
+                    self.assertTrue(head.endswith(" " + server_instructions.STORE_OTHERS))
+                else:
+                    self.assertIn("analyze_activity", head)
+                    self.assertIn("No tool changes Garmin data", head)
+                self.assertTrue(text.isascii())
+                self.assertLessEqual(len(text), INSTRUCTIONS_MAX)
+                self.assertTrue(text.startswith(RED_FLAG_START))
+                self.assertTrue(text.endswith("Training data only, not medical advice."))
+                for remedy in ERROR_REMEDIES + (TURNED_OFF, COMPUTE_SENTENCE):
+                    self.assertIn(remedy, text)
+                route = " " + server_instructions.TREND_ROUTE
+                self.assertEqual(route in rest, trend)
+                self.assertEqual(rest.replace(route, ""), base.split("\n\n", 1)[1], "only the route is added")
+
+    def test_the_default_texts_name_no_store(self):
+        for name in self.NAMES:
+            text = getattr(server_instructions, name)
+            for sentence in (
+                server_instructions.STORE_SENTENCE,
+                server_instructions.STORE_CHECKIN,
+                server_instructions.STORE_OTHERS,
+                server_instructions.TREND_ROUTE,
+            ):
+                with self.subTest(name=name, sentence=sentence[:30]):
+                    self.assertNotIn(sentence, text)
+                    self.assertNotIn(sentence, server_instructions.with_checkin(text))
+
+    def test_launch_adds_it_last_and_only_with_the_store(self):
+        with open(os.path.join(EXT, "launch.py"), encoding="utf-8") as f:
+            source = f.read()
+        call = 'server_instructions.with_analysis_store(instructions, "get_metric_trend" in allowed)'
+        self.assertEqual(source.count(call), 1)
+        guard = source.rindex("if _analysis_wanted(_FEATURES):", 0, source.index(call))
+        self.assertLess(source.index("server_instructions.with_checkin(instructions)"), guard)
+
+
 class ModuleSource(unittest.TestCase):
     def test_constants_only(self):
         # Standard library only and nothing computed at import: no import at all, no f-string, and each
@@ -440,9 +503,13 @@ class ModuleSource(unittest.TestCase):
             "INSTRUCTIONS_TRACKING",
             "INSTRUCTIONS_PLAN_TRACKING",
         )
+        stores = ("STORE_SENTENCE", "STORE_CHECKIN", "STORE_OTHERS", "TREND_ROUTE")
         self.assertEqual(
-            set(assigned), {*names, "FREE_TEXT_NOTE", "FREE_TEXT_TOOLS", "CHECKIN_SENTENCE", "CHECKIN_ROOM"}
+            set(assigned),
+            {*names, *stores, "FREE_TEXT_NOTE", "FREE_TEXT_TOOLS", "CHECKIN_SENTENCE", "CHECKIN_ROOM"},
         )
+        for name in stores:
+            self.assertEqual(ast.literal_eval(assigned[name]), getattr(server_instructions, name))
         self.assertEqual(ast.literal_eval(assigned["CHECKIN_SENTENCE"]), server_instructions.CHECKIN_SENTENCE)
         self.assertEqual(ast.literal_eval(assigned["CHECKIN_ROOM"]), server_instructions.CHECKIN_ROOM)
         for name in names:

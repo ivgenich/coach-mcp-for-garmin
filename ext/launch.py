@@ -1927,6 +1927,9 @@ def main(argv=None):
     if allowed & CHECKIN_WRITE_TOOLS:
         # CHECKIN=on: log_checkin writes the app's database; the text says so, whichever text it is.
         instructions = server_instructions.with_checkin(instructions)
+    if _analysis_wanted(_FEATURES):
+        # ANALYSIS_STORE=on: analyze_activity keeps its numbers in the app's database; trends go to get_metric_trend.
+        instructions = server_instructions.with_analysis_store(instructions, "get_metric_trend" in allowed)
     overrides: dict[str, Any] = {
         "name": SERVER_NAME,
         "title": SERVER_TITLE,

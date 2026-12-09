@@ -33,6 +33,10 @@ With CHECKIN=on log_checkin writes the athlete's morning check-in to the app's o
 passes whichever text it picked through with_checkin(), which says so in the first paragraph. The default config
 still sends INSTRUCTIONS word for word.
 
+With ANALYSIS_STORE=on analyze_activity stores its numbers in the app's own database and get_metric_trend reads
+them: launch.main() passes the text through with_analysis_store() last, which says so in the first paragraph and
+routes trends to get_metric_trend when it is listed. The default config still sends INSTRUCTIONS word for word.
+
 claude.ai drops server instructions today, so the data rule also ends the descriptions of the tools whose
 answers carry names and notes: launch.py's ReadOnlyFastMCP.add_tool() appends "\\n\\n" + FREE_TEXT_NOTE to the
 description of every tool in FREE_TEXT_TOOLS.
@@ -212,6 +216,41 @@ def with_checkin(text: str) -> str:
         head = head.replace(CHECKIN_ROOM[0], CHECKIN_ROOM[1], 1)
     else:
         head = head + " " + CHECKIN_SENTENCE
+    return head + sep + rest
+
+
+STORE_SENTENCE = "analyze_activity keeps its numbers in this server's database."
+# Where the first paragraph already names what writes the app's database, with_analysis_store() says it in the
+# shortest true words, to stay within 2,048 characters: with the check-in sentence, and in the plan-write texts.
+STORE_CHECKIN = "log_checkin and analyze_activity write only this server's database."
+STORE_OTHERS = "Other tools write only the app's database."
+TREND_ROUTE = "Trends -> get_metric_trend."
+
+
+def with_analysis_store(text: str, trend: bool) -> str:
+    """`text` (the text launch.main() picked, after with_checkin()) for a server with ANALYSIS_STORE=on, whose
+    analyze_activity stores its numbers: in the first paragraph "No tool changes any data." becomes "No tool changes
+    Garmin data; " + STORE_SENTENCE; in a plan-write text "change data" becomes "change Garmin data" and
+    STORE_OTHERS replaces the sentence on what writes the app's database (or ends the paragraph); else
+    CHECKIN_SENTENCE becomes STORE_CHECKIN, or STORE_SENTENCE ends the paragraph. With `trend` (get_metric_trend
+    is listed) the routing paragraph gets TREND_ROUTE before "Find ids with". The rest is unchanged; the result
+    stays ASCII and within 2,048 characters. The switch off: launch.main() never calls it, so the text is the same
+    byte for byte."""
+    head, sep, rest = text.partition("\n\n")
+    if "No tool changes any data." in head:
+        head = head.replace("No tool changes any data.", "No tool changes Garmin data; " + STORE_SENTENCE, 1)
+    elif "plan_commit" in head:
+        for old in (CHECKIN_ROOM[1], CHECKIN_ROOM[0], CHECKIN_SENTENCE):
+            if old in head:
+                head = head.replace(" " + old, "", 1)
+                break
+        head = head.replace("plan_cancel change data,", "plan_cancel change Garmin data,", 1) + " " + STORE_OTHERS
+    elif CHECKIN_SENTENCE in head:
+        head = head.replace(CHECKIN_SENTENCE, STORE_CHECKIN, 1)
+    else:
+        head = head + " " + STORE_SENTENCE
+    if trend:
+        rest = rest.replace(" Find ids with", " " + TREND_ROUTE + " Find ids with", 1)
     return head + sep + rest
 
 

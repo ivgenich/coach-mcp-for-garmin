@@ -36,6 +36,8 @@ RACE = dt.date(2027, 3, 7)
 OTHER_RACE = dt.date(2026, 10, 4)
 WEEK = dt.date(2026, 11, 30)
 DAY = dt.date(2026, 12, 2)
+ACT_ID = 21000000001
+ACT_FACTS = {"day": DAY, "sport": "swim", "band": "easy", "moving_s": 1800}
 T0 = dt.datetime(2026, 12, 1, 7, 30, tzinfo=dt.timezone.utc)
 # The columns of the day feedback table, as migration 005 (1.2.5) creates it.
 DAY_DDL = (
@@ -371,6 +373,45 @@ class Contract:
         empty = {**doc, pe.DAY_TABLE: []}
         self.assertEqual(pe.import_data(target, empty)[pe.DAY_TABLE], (0, 0), "no rows: nothing to refuse")
 
+    def test_activity_feedback_is_exported_and_imported_when_the_table_exists(self):
+        store, fp, *_ = self.season()
+        self.activity_table(store, True)
+        over = [{"length": 4, "class": "kick"}, {"length": 9, "class": "fins"}]
+        store.save_activity_feedback(
+            fp, ACT_ID, ACT_FACTS, rpe=6, equipment=["fins", "pull_buoy"], lengths_override=over
+        )
+        store.save_activity_feedback(fp, ACT_ID + 1, {**ACT_FACTS, "sport": "run", "band": None}, rpe=8)
+        doc = pe.export_data(store)
+        rows = doc[pe.ACTIVITY_TABLE]
+        self.assertEqual([r["activity_id"] for r in rows], [ACT_ID, ACT_ID + 1])
+        self.assertEqual((rows[0]["equipment"], rows[0]["lengths_override"]), (["fins", "pull_buoy"], over))
+        self.assertEqual(
+            (rows[0]["day"], rows[0]["sport"], rows[0]["band"], rows[0]["moving_s"]),
+            ("2026-12-02", "swim", "easy", 1800),
+        )
+        self.assertEqual((rows[1]["rpe"], rows[1]["band"]), (8, None))
+        target = self.fresh()
+        self.day_table(target, False)
+        self.activity_table(target, True)
+        doc = json.loads(json.dumps(doc))
+        self.assertEqual(pe.import_data(target, doc)[pe.ACTIVITY_TABLE], (2, 2))
+        self.assertEqual(without_time(pe.export_data(target)), without_time(doc))
+        self.assertEqual(pe.import_data(target, doc)[pe.ACTIVITY_TABLE], (0, 2))
+        self.assertEqual(target.activity_feedback(fp, ACT_ID)["lengths_override"], over)
+
+    def test_activity_feedback_into_a_database_without_the_table_is_refused(self):
+        store, fp, *_ = self.season()
+        self.activity_table(store, True)
+        store.save_activity_feedback(fp, ACT_ID, ACT_FACTS, rpe=6)
+        doc = pe.export_data(store)
+        target = self.fresh()
+        self.activity_table(target, False)
+        with self.assertRaises(pe.ImportRefused) as cm:
+            pe.import_data(target, doc)
+        self.assertEqual(str(cm.exception), pe.NO_ACTIVITY_TABLE)
+        self.assertEqual(self.plan_count(target), 0)
+        self.assertNotIn(pe.ACTIVITY_TABLE, pe.export_data(target))
+
 
 class MemoryStore(Contract, unittest.TestCase):
     def fresh(self):
@@ -384,6 +425,12 @@ class MemoryStore(Contract, unittest.TestCase):
             store.day_feedback_rows = {}
         elif not on and hasattr(store, "day_feedback_rows"):
             del store.day_feedback_rows
+
+    def activity_table(self, store, on):
+        if on and not isinstance(getattr(store, "activity_feedback_rows", None), dict):
+            store.activity_feedback_rows = {}
+        elif not on and hasattr(store, "activity_feedback_rows"):
+            del store.activity_feedback_rows
 
     def put_day(self, store, fp, day, rpe, pain, location):
         store.day_feedback_rows[(fp, day)] = {
@@ -419,6 +466,11 @@ class PostgresStore(Contract, unittest.TestCase):
     def day_table(self, store, on):
         with store.transaction() as c:
             store._rows(c, DAY_DDL if on else f"DROP TABLE IF EXISTS history.{pe.DAY_TABLE}")
+
+    def activity_table(self, store, on):
+        if not on:
+            with store.transaction() as c:
+                store._rows(c, f"DROP TABLE IF EXISTS history.{pe.ACTIVITY_TABLE}")
 
     def put_day(self, store, fp, day, rpe, pain, location):
         with store.transaction() as c:
@@ -469,7 +521,7 @@ class Schema(unittest.TestCase):
 
     def test_every_plan_table_but_the_tokens_is_in_the_file_with_every_column(self):
         sql = self.tables_in_sql()
-        plan_tables = {t for t in sql if t.startswith("plan") or t == pe.DAY_TABLE} - {"plan_tokens"}
+        plan_tables = {t for t in sql if t.startswith("plan") or t in pe.ACCOUNT_TABLES} - {"plan_tokens"}
         self.assertEqual(plan_tables - set(pe.COLUMNS), set(), "a plan table the export leaves out")
         for table in plan_tables:
             self.assertEqual(sql[table], pe.COLUMNS[table], table)
@@ -489,6 +541,36 @@ class FileChecks(unittest.TestCase):
             pe.check_document(doc)
         self.assertIn(text, str(cm.exception))
         return str(cm.exception)
+
+    def test_activity_feedback_rows(self):
+        fp = self.doc["plans"][0]["account_fp"]
+        row = {
+            "account_fp": fp,
+            "activity_id": ACT_ID,
+            "day": "2026-12-02",
+            "sport": "swim",
+            "band": "easy",
+            "moving_s": 1800,
+            "rpe": 6,
+            "equipment": ["fins"],
+            "lengths_override": [{"length": 4, "class": "kick"}],
+            "created_at": "2026-12-02T07:00:00+00:00",
+            "updated_at": "2026-12-02T07:00:00+00:00",
+        }
+        pe.check_document({**self.doc, pe.ACTIVITY_TABLE: [row]})
+        for col, bad in (
+            ("equipment", ["pull_buoy", "fins"]),  # not in the fixed order
+            ("equipment", ["flippers"]),
+            ("lengths_override", [{"length": 4, "class": "kick", "note": "x"}]),
+            ("sport", "rowing"),
+            ("rpe", 11),
+            ("activity_id", 0),
+        ):
+            with self.subTest(col=col, bad=bad):
+                self.refused(
+                    {**self.doc, pe.ACTIVITY_TABLE: [{**row, col: bad}]}, f"activity_feedback row 1: {col} is not valid"
+                )
+        self.refused({**self.doc, pe.ACTIVITY_TABLE: [row, row]}, "activity_feedback row 2 repeats the key")
 
     def test_the_document_itself(self):
         self.refused([], "not an export of this server")
