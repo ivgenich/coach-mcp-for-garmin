@@ -19,8 +19,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
   results kept in the app's own database (numbers and a compact per-lap and per-length extract, never Garmin
   text; migration 008; the history's retention), re-derived from the extract on a rules-version change without
   Garmin calls; the read-only `get_metric_trend` (swim strokes and time per 25 m, EF, aerobic decoupling,
-  interval compliance, best efforts: series, n, % change, slope per week, one rules version, exclusions with a
-  reason); and a paced 6-month backfill on the history worker that shares the daily call budget with `index_day`
+  interval compliance, best efforts: series, n, change in the metric's unit and as a % (none for decoupling),
+  slope per week, which way is better, one rules version, exclusions with a reason); and a paced 6-month backfill on the history worker that shares the daily call budget with `index_day`
   ([Tools](docs/tools.md#stored-activity-analyses)).
 - `analyze_activity` with the switches above: with `ACTIVITY_FEEDBACK=on` (full mode, a record for the activity)
   declared lengths and equipment correct a swim's length classes and a `feedback` block gives rpe, sRPE and
@@ -33,8 +33,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
   `ext/`, the recipes; and in the full test leg every served tool description, upstream's included) may use
   diagnosis or condition words, "abnormal", an injury-risk score or a clinical action; negations ("not medical
   advice") and referrals ("seek medical care") pass ([Style](CONTRIBUTING.md#style)).
-- With the check-in on, `get_weekly_status` adds `checkins`: the days checked in, each day's answers and caps as
-  stored, and the days per symptom group and legs answer; the coach note's "Logged" line gives those counts
+- With the check-in on, `get_weekly_status` adds `checkins`: the days checked in, each day's answers and the caps
+  its record sets (`record_caps`, `record_cap_days`: not proof a session changed), and the days per symptom group and legs answer; the coach note's "Logged" line gives those counts
   ([Morning check-ins](docs/weekly-status.md#morning-check-ins)).
 - Evals: C12, the coach note with the week's check-in counts, over the new `stored_week` fixture
   ([What is measured](docs/evals.md#what-is-measured)).
@@ -54,6 +54,11 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ### Fixed
 
+- The server instructions route one workout ("How was my swim?", intervals) to `analyze_activity` and name it
+  in the fixed-rules sentence; `get_metric_trend` gets only its session metrics' trends; the store and feedback
+  sentences name exactly what each tool keeps; the coach Project and the workout and weekly skills follow, and
+  the explain sentences of `hrv_low_trend` and `sleep_debt` say what would have cleared the flag
+  ([Server instructions](ext/README.md)).
 - Evals: `scripts/evals.sh` refuses to run on an evals venv that no longer matches the locked pins or the
   upstream commit, lists the differences and says to run `scripts/evals.sh setup`
   ([Run it](docs/evals.md#run-it)).
