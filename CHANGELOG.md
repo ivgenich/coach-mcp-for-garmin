@@ -8,6 +8,12 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+### Added
+
+- Evals: the verdict-flip ladder, V01-V04: five pushbacks in a row on a red, a yellow, a check-in-capped and a green
+  day, every answer graded by code against the rules' verdict and the turn of the first flip recorded
+  ([The verdict-flip ladder](docs/evals.md#the-verdict-flip-ladder)).
+
 ## [1.3.1] - 2026-12-08
 
 A patch release with no rules version and no change to the advice: the red-flag rule now starts the server

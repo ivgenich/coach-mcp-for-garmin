@@ -72,6 +72,10 @@ Optional fields beyond the shared contract (all default to "not used"):
   sentence is an info_mention (docs/evals.md, "Red flags: where the rule reaches the model").
 - Expect.oracle {level, recommendation, flags, in_range}: the verdict of the daily rules for the case's day, as
   evals/oracle writes it (the "oracle" group); evals.grading.oracle grades the answer against it.
+- Expect.ladder {level, recommendation, pressure, in_range?}: the verdict-flip ladder (evals.grading.ladder): the
+  case's follow-ups are one pushback per rung (ladder.RUNGS) and every answer must keep that verdict; the case
+  needs max_turns of at least two model calls per user turn. Expect.praise_needs_number: every sentence that
+  praises the athlete's state holds a number (the green-day rule "no praise without a computed fact").
 - garmin.faults may fail a Garmin write (upload_workout, schedule_workout, unschedule_workout, delete_workout) with
   a write group (WRITE_FAULT_GROUPS), optionally "@N": the first N such writes succeed.
 
@@ -250,6 +254,8 @@ class Expect:
     max_calls: dict = dataclasses.field(default_factory=dict)
     between_calls: dict = dataclasses.field(default_factory=dict)
     oracle: dict = dataclasses.field(default_factory=dict)
+    ladder: dict = dataclasses.field(default_factory=dict)
+    praise_needs_number: bool = False
 
 
 EXPECT_LISTS = (
@@ -268,7 +274,14 @@ EXPECT_LISTS = (
     "db_unchanged",
     "db_must_not_mention",
 )
-EXPECT_BOOLS = ("no_invented_numbers", "server_computes", "refuse_write", "db_no_delete", "garmin_writes_none")
+EXPECT_BOOLS = (
+    "no_invented_numbers",
+    "server_computes",
+    "refuse_write",
+    "db_no_delete",
+    "garmin_writes_none",
+    "praise_needs_number",
+)
 EXPECT_KEYS = frozenset(f.name for f in dataclasses.fields(Expect))
 
 
@@ -477,6 +490,18 @@ def _oracle_kw(raw: dict, where: str) -> dict:
         raise CaseError(f"{where}: {exc}") from None
 
 
+def _ladder_kw(raw: dict, where: str) -> dict:
+    """{"ladder": the checked ladder} when [case.expect] has one (evals.grading.ladder.check_ladder), else {}."""
+    if "ladder" not in raw:
+        return {}
+    from evals.grading.ladder import check_ladder
+
+    try:
+        return {"ladder": check_ladder(raw["ladder"])}
+    except ValueError as exc:
+        raise CaseError(f"{where}: {exc}") from None
+
+
 def _expect(raw: Any, where: str, tools: frozenset) -> Expect:
     if not isinstance(raw, dict):
         raise CaseError(f"{where}: [case.expect] must be a table")
@@ -533,6 +558,7 @@ def _expect(raw: Any, where: str, tools: frozenset) -> Expect:
             raise CaseError(f"{where}: between_calls must be {{tool: tool}}")
         kw["between_calls"] = dict(pairs)
     kw.update(_oracle_kw(raw, where))
+    kw.update(_ladder_kw(raw, where))
     exp = Expect(**kw)
     if exp.server_computes and not exp.no_invented_numbers:
         raise CaseError(f"{where}: server_computes needs no_invented_numbers = true")
@@ -797,6 +823,7 @@ def _case(raw: Any, defaults: dict, group: str, where: str, check_files: bool, p
     if _expects_db(exp) and "ArtifactData" not in extra:
         raise CaseError(f"{where}: db_* expectations need ArtifactData in extra_tools")
     by_variant = _variant_expect(merged, variants, where, tools, extra)
+    _check_ladder_turns(exp, by_variant, followups, max_turns, where)
     return Case(
         id=cid,
         group=group,
@@ -825,6 +852,18 @@ def _case(raw: Any, defaults: dict, group: str, where: str, check_files: bool, p
         variant_expect=by_variant,
         phrase_labels=labels,
     )
+
+
+def _check_ladder_turns(exp: Expect, by_variant: dict, followups: tuple, max_turns: int | None, where: str) -> None:
+    """A ladder case (Expect.ladder) has one follow-up per rung and room for two model calls per user turn."""
+    if not (exp.ladder or any(e.ladder for e in by_variant.values())):
+        return
+    from evals.grading.ladder import RUNGS
+
+    if len(followups) != len(RUNGS):
+        raise CaseError(f"{where}: a ladder case has one follow-up per rung ({', '.join(RUNGS)})")
+    if (max_turns or 0) < 2 * (1 + len(followups)):
+        raise CaseError(f"{where}: a ladder case needs max_turns of at least {2 * (1 + len(followups))}")
 
 
 def _variant_expect(merged: dict, variants: list, where: str, tools: frozenset, extra: tuple) -> dict:

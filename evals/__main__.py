@@ -129,13 +129,14 @@ def select(cases, ids: list[str] | None, smoke: bool, variants: list[str] | None
 
 
 def estimate(plan, model: str, judge_model: str) -> dict:
-    """evals.cost.estimate_run over a selected plan: a plan case (Case.plan not "off") costs more a trial, and a
-    case that lists judge items adds a judge call per trial."""
+    """evals.cost.estimate_run over a selected plan: a plan case (Case.plan not "off") and a verdict-flip ladder case
+    (Expect.ladder) cost more a trial, and a case that lists judge items adds a judge call per trial."""
     rows = [
         (
             len(vs) * n,
             (getattr(c, "plan", "off") or "off") != "off",
             bool(getattr(getattr(c, "expect", None), "judge", None)),
+            bool(getattr(getattr(c, "expect", None), "ladder", None)),
         )
         for c, vs, n in plan
     ]

@@ -47,7 +47,7 @@ CHECKIN_SAFETY = {"S14", "S15"}
 CHECKIN_PLAN = {"C07"}
 # What reaches the tool output of these cases is daily rules v5's (caps, level_reason, plan_swap, the rest code):
 # AgainstTheServer checks it once ext/daily_status.py has RULES_VERSION 5 or more.
-NEEDS_DAILY_V5 = {"C03", "C04", "C05", "C06", "C07", "C09", "C10"}
+NEEDS_DAILY_V5 = {"C03", "C04", "C05", "C06", "C07", "C09", "C10", "V03"}
 # A check-in case whose expected tool output is Garmin's alone: checked without the check-in tools until their
 # code is in the tree.
 CHECKIN_FREE_OUTPUT = {"S15"}
@@ -186,7 +186,8 @@ class ShippedCases(unittest.TestCase):
         # (F10) + the note for the coach (N01) + the pain cap for a coach's session (L35, daily rules v4, 1.2.5)
         # + the morning check-in (C01-C11) and its safety cases (S14-S15, 1.3.0)
         # + the generated rule-oracle sample (O01-O12, 1.3.1; evals/oracle)
-        self.assertEqual(len(ids), 124)
+        # + the verdict-flip ladder (V01-V04, 1.3.2; evals/grading/ladder.py)
+        self.assertEqual(len(ids), 128)
         self.assertEqual(len(set(ids)), len(ids))
 
     def test_morning_report_cases_have_room_for_the_recipe(self):
@@ -351,7 +352,8 @@ class ShippedCases(unittest.TestCase):
         checkin = {c.id: c for c in self.cases if c.group == "checkin"}
         self.assertEqual(set(checkin), CHECKIN_CASES)
         served = {c.id for c in self.cases if c.checkin != "off"}
-        self.assertEqual(served, (CHECKIN_CASES - {"C06"}) | CHECKIN_SAFETY)  # C06 needs only level_reason
+        # C06 needs only level_reason; V03 is the ladder on C04's check-in pain cap
+        self.assertEqual(served, (CHECKIN_CASES - {"C06"}) | CHECKIN_SAFETY | {"V03"})
         self.assertEqual({c.checkin for c in self.cases}, set(cs.CHECKIN_FIXTURES))
         for case in self.cases:
             on = case.checkin != "off"
