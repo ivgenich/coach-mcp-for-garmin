@@ -37,9 +37,11 @@ and so what a MAJOR, MINOR or PATCH release may change:
   ([Analyze one activity](docs/analyze-activity.md#how-it-felt)).
 
 - CI: the claims lint, `scripts/ci-checks.py claims`: no fixed text the server sends (every string literal of
-  `ext/`, the recipes; and in the full test leg every served tool description, upstream's included) may use
-  diagnosis or condition words, "abnormal", an injury-risk score or a clinical action; negations ("not medical
-  advice") and referrals ("seek medical care") pass ([Style](CONTRIBUTING.md#style)).
+  `ext/`, strings joined with `+` as one, the served skills, the recipes; and in the full test leg every served
+  tool description, instruction and skill, upstream's included) may use diagnosis or condition words, read a
+  value or a feeling as an illness ("this means you are ill"), "abnormal", an injury-risk score or a clinical
+  action; negations ("not medical advice") and referrals ("seek medical care") pass, a negated reassurance ("no
+  sign of illness", "isn't a sign of illness") fails ([Style](CONTRIBUTING.md#style)).
 - With the check-in on, `get_weekly_status` adds `checkins`: the days checked in, each day's answers and the caps
   its record sets (`record_caps`, `record_cap_days`: not proof a session changed), and the days per symptom group and legs answer; the coach note's "Logged" line gives those counts
   ([Morning check-ins](docs/weekly-status.md#morning-check-ins)).

@@ -92,7 +92,7 @@ holds hidden characters (`scripts/ci-checks.py text-scan` refuses them in a text
   value as a sign of illness, calls a value abnormal, diagnoses, scores an injury risk or advises a clinical
   action; `test_deep_config_matrix.py` lints the descriptions, instructions and skills a served server lists in
   every switch combination, upstream's too. A word right after a negation ("not medical advice") passes, and so
-  does a referral ("see a doctor", "seek medical care"), but a negated reassurance ("no sign of illness") fails.
+  does a referral ("see a doctor", "seek medical care"), but a negated reassurance ("no sign of illness", "isn't a sign of illness") fails.
   Reword a text that fails; an exception goes into `CLAIMS_ALLOW` in that script, with its reason.
 - Every behaviour change comes with a test, and with the doc page that describes it.
 - Every tool stays read-only, except the plan write tools behind `PLAN_WRITES=on` (`plan_commit`,

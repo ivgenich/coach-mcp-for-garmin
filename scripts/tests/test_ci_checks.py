@@ -793,19 +793,32 @@ class Claims(unittest.TestCase):
             ("Check your blood pressure.", "blood pressure"),
             ("An irregular heart rhythm shows here.", "irregular heart rhythm"),
             ("אתה חולה", "חולה"),
+            ("This means you are ill.", "means you are ill"),
+            ("You have a cold, so rest.", "a cold"),
         ):
             self.assertEqual([w for _, w, _ in self.cc.claims_hits(text)], [word], text)
         for text in (
             "Garmin's training status: overreaching.",
             "a cold morning run",
             "לך לבית חולים",  # go to hospital: a referral
+            "בית-חולים",  # hospital, with a hyphen
             "The athlete's own words for illness symptoms.",
+            "a cold, wet run",
+            "It indicates ill-fitting shoes.",
+            "If you feel sick, skip training.",
+            "Don't train if you're getting sick.",
         ):
             self.assertEqual(self.cc.claims_hits(text), [], text)
 
     def test_negated_reassurance_still_fails(self):
         # "No sign of illness" reassures about a condition: the negation does not clear it.
-        for text in ("There is no sign of illness today.", "Without any evidence of infection, train."):
+        for text in (
+            "There is no sign of illness today.",
+            "Without any evidence of infection, train.",
+            "That is not a sign of illness.",
+            "It isn't a sign of illness.",
+            "It isn\u2019t a sign of overtraining.",
+        ):
             self.assertEqual([k for _, _, k in self.cc.claims_hits(text)], ["reassurance"], text)
 
     def test_skills_and_joined_literals_are_linted(self):
