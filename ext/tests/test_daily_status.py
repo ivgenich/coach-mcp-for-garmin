@@ -4659,7 +4659,7 @@ def explain_of(rec, ld, today, trend, thresholds=ds.THRESHOLDS):
     in_range = []
     flags, _ = ds.evaluate_rules(rec, ld, list(today), trend, thresholds, in_range)
     in_range.sort(key=list(ds.FLAG_LEVELS).index)
-    return flags, in_range, ds.explain_rules(rec, ld, trend, flags, in_range, thresholds)
+    return flags, in_range, ds.explain_rules(rec, ld, trend, flags, thresholds)
 
 
 class ExplainPack(unittest.TestCase):
@@ -4668,20 +4668,22 @@ class ExplainPack(unittest.TestCase):
             for rec, ld, today, trend in EXPLAIN_CASES:
                 yield (rec, ld, list(today), trend, thresholds)
 
-    def test_one_entry_per_rule_checked(self):
+    def test_one_entry_per_fired_flag_only(self):
+        seen_in_range = set()
         for case in self.all_cases():
             flags, in_range, explain = explain_of(*case)
             fired = [f["id"] for f in flags]
+            seen_in_range.update(in_range)
             with self.subTest(fired=fired, thresholds=case[4] is MOVED):
-                self.assertEqual([e["id"] for e in explain], [i for i in ds.FLAG_LEVELS if i in fired + in_range])
-                for e in explain:
-                    self.assertEqual(e["state"], "fired" if e["id"] in fired else "in_range")
+                self.assertEqual([e["id"] for e in explain], [i for i in ds.FLAG_LEVELS if i in fired])
+                self.assertFalse({e["id"] for e in explain} & set(in_range))
+        self.assertEqual(seen_in_range, set(ds.FLAG_LEVELS))  # every rule was in range somewhere and got no entry
 
     def test_the_smallest_change_clears_and_one_step_less_does_not(self):
         cleared = set()
         for case in self.all_cases():
             for e in explain_of(*case)[2]:
-                if e["state"] != "fired" or e["to_clear"] is None:
+                if e["to_clear"] is None:
                     continue
                 change = e["to_clear"]
                 step = ds.EXPLAIN_INPUTS[change["input"]][0]
@@ -4717,20 +4719,19 @@ class ExplainPack(unittest.TestCase):
                     }[e["id"]]
                     self.assertEqual((e["value"], e["threshold"]), expected)
                     for row in e.get("days", []):
-                        self.assertEqual(row["met"], row["value"] < row["threshold"])
+                        self.assertLess(row["value"], row["threshold"])  # a fired rule: every day below
+                        self.assertAlmostEqual(row["margin"], row["threshold"] - row["value"], places=6)
                     if e["id"] == "hrv_low_trend":
                         self.assertEqual([r["day"] for r in e["days"]], ["d0", "d-1", "d-2"])
                         self.assertEqual([(r["value"], r["threshold"]) for r in e["days"][1:]], trend[1:])
-                        self.assertEqual(all(r["met"] for r in e["days"]), e["state"] == "fired")
+                    if e["id"] == "sleep_debt":
+                        self.assertEqual([r["value"] for r in e["days"]], [rec["sleep_hours"], rec["sleep_hours_prev"]])
 
     def test_fired_entries_have_fixed_fields(self):
         for case in self.all_cases():
             for e in explain_of(*case)[2]:
-                with self.subTest(flag=e["id"], state=e["state"]):
-                    base = ["id", "state", "value", "threshold", "margin", "unit"] + (["days"] if "days" in e else [])
-                    if e["state"] == "in_range":
-                        self.assertEqual(list(e), base)
-                        continue
+                with self.subTest(flag=e["id"]):
+                    base = ["id", "value", "threshold", "margin", "unit"] + (["days"] if "days" in e else [])
                     self.assertEqual(list(e), base + ["rule", "to_clear", "to_clear_none", "en"])
                     self.assertEqual((e["to_clear"] is None), (e["to_clear_none"] is not None))
                     self.assertIn(e["to_clear_none"], (None, ds.NO_CLEAR_GARMIN_STATUS))
@@ -4746,9 +4747,8 @@ class ExplainPack(unittest.TestCase):
         _, _, explain = explain_of(recovery(), load(acwr=0.9, acwr_status="VERY_HIGH"), [EASY], OK_TREND)
         (spike,) = [e for e in explain if e["id"] == "load_spike"]
         self.assertEqual(
-            {k: spike[k] for k in ("state", "value", "threshold", "margin", "to_clear", "to_clear_none")},
+            {k: spike[k] for k in ("value", "threshold", "margin", "to_clear", "to_clear_none")},
             {
-                "state": "fired",
                 "value": "VERY_HIGH",
                 "threshold": None,
                 "margin": None,
@@ -4764,7 +4764,6 @@ class ExplainPack(unittest.TestCase):
             explain[0],
             {
                 "id": "low_hrv",
-                "state": "fired",
                 "value": 48,
                 "threshold": 50,
                 "margin": 2,
@@ -4789,14 +4788,14 @@ class ExplainPack(unittest.TestCase):
         out = build()
         keys = list(out)
         self.assertEqual(keys[keys.index("in_range") + 1], "explain")
-        self.assertEqual([e["id"] for e in out["explain"]], out["in_range"])
+        self.assertEqual((out["flags"], out["explain"]), ([], []))  # a green day: an empty list, never omitted
         self.assertNotIn("explain", build(probe=True))
         for name in GOLDEN_DAYS:
             status = golden_status(name)
             with self.subTest(day=name):
                 ids = [e["id"] for e in status["explain"]]
                 self.assertEqual(ids, [i for i in ds.FLAG_LEVELS if i in ids])
-                self.assertEqual(set(ids), {f["id"] for f in status["flags"]} | set(status["in_range"]))
+                self.assertEqual(set(ids), {f["id"] for f in status["flags"]})
 
 
 if __name__ == "__main__":

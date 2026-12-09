@@ -1489,11 +1489,10 @@ class _Rule(NamedTuple):
     days: Optional[List[Dict[str, Any]]] = None
 
 
-def _entry(flag_id: str, fired: bool, c: _Rule) -> Dict[str, Any]:
+def _entry(flag_id: str, c: _Rule) -> Dict[str, Any]:
     step, unit = EXPLAIN_INPUTS[c.path]
     entry: Dict[str, Any] = {
         "id": flag_id,
-        "state": "fired" if fired else "in_range",
         "value": c.value,
         "threshold": c.threshold,
         "margin": _margin(c.value, c.threshold, step),
@@ -1501,19 +1500,18 @@ def _entry(flag_id: str, fired: bool, c: _Rule) -> Dict[str, Any]:
     }
     if c.days is not None:
         entry["days"] = c.days
-    if fired:
-        change = _on_step(round((c.clear_value - c.value) / step, 6), step)
-        entry["rule"] = c.rule
-        entry["to_clear"] = {"input": c.path, "op": c.clear_op, "value": c.clear_value, "change": change}
-        entry["to_clear_none"] = None
-        entry["en"] = c.en
+    change = _on_step(round((c.clear_value - c.value) / step, 6), step)
+    entry["rule"] = c.rule
+    entry["to_clear"] = {"input": c.path, "op": c.clear_op, "value": c.clear_value, "change": change}
+    entry["to_clear_none"] = None
+    entry["en"] = c.en
     return entry
 
 
 def _days(points: Sequence[Tuple[Any, Any]], step: float) -> List[Dict[str, Any]]:
-    """The per-day rows of a rule over several days (value < threshold on each): d0 the report day."""
+    """The per-day rows of a fired rule over several days (value < threshold on each): d0 the report day."""
     return [
-        {"day": f"d-{i}" if i else "d0", "value": v, "threshold": b, "margin": _margin(v, b, step), "met": v < b}
+        {"day": f"d-{i}" if i else "d0", "value": v, "threshold": b, "margin": _margin(v, b, step)}
         for i, (v, b) in enumerate(points)
     ]
 
@@ -1624,26 +1622,23 @@ def _recovery_rule(
     return _Rule("recovery.recovery_hours", hours, line, rule, "<=", clear, en)
 
 
-def _status_entry(name: str, fired: bool, status: str) -> Dict[str, Any]:
+def _status_entry(name: str, status: str) -> Dict[str, Any]:
     """load_spike from Garmin's ACWR status: a category, so no threshold, margin or smallest change."""
-    entry: Dict[str, Any] = {
+    spikes = " or ".join(ACWR_SPIKE_STATUSES)
+    return {
         "id": "load_spike",
-        "state": "fired" if fired else "in_range",
         "value": status,
         "threshold": None,
         "margin": None,
         "unit": None,
-    }
-    if fired:
-        spikes = " or ".join(ACWR_SPIKE_STATUSES)
-        entry["rule"] = f"load.acwr_status is {spikes}"
-        entry["to_clear"] = None
-        entry["to_clear_none"] = NO_CLEAR_GARMIN_STATUS
-        entry["en"] = (
+        "rule": f"load.acwr_status is {spikes}",
+        "to_clear": None,
+        "to_clear_none": NO_CLEAR_GARMIN_STATUS,
+        "en": (
             f"{name}: Garmin's ACWR status is {status}. The rule reads Garmin's status, a category Garmin sets, not a "
             f"number, so there is no smallest change; it clears when the status is not {spikes}."
-        )
-    return entry
+        ),
+    }
 
 
 _EXPLAINERS: Dict[str, Callable[..., _Rule]] = {
@@ -1664,28 +1659,27 @@ def explain_rules(
     load: Mapping[str, Any],
     hrv_trend: Optional[Sequence[Optional[Tuple[int, int]]]],
     flags: Sequence[Mapping[str, Any]],
-    in_range: Sequence[str],
     thresholds: Mapping[str, Any] = THRESHOLDS,
 ) -> List[Dict[str, Any]]:
-    """The explain pack (1.3.2, "explain"): one entry per rule in flags or in_range, in FLAG_LEVELS order.
+    """The explain pack (1.3.2, "explain"): one entry per fired flag, in FLAG_LEVELS order; [] with no flag.
 
-    Each entry gives the value the rule compared, the threshold it was compared with (baselines applied) and the
-    margin between them (>= 0, in the input's unit). A fired flag's entry adds the exact comparison, the smallest
-    change of one input that would clear it with the other values held (on the step the input is reported at,
-    EXPLAIN_INPUTS), or to_clear_none when there is none, and a sentence. It reads what evaluate_rules read and
+    Each entry gives the value the rule compared, the threshold it was compared with (baselines applied), the
+    margin past it (>= 0, in the input's unit), the exact comparison, the smallest change of one input that would
+    clear the flag with the other values held (on the step the input is reported at, EXPLAIN_INPUTS), or
+    to_clear_none when there is none, and a sentence. Rules in range get no entry: in_range already says they
+    found nothing, and a margin there would read as "close to the limit". It reads what evaluate_rules read and
     decides nothing: flags, level and in_range come from evaluate_rules alone."""
     t, r, ld = thresholds, recovery, load
     fired_ids = {str(f.get("id")) for f in flags}
     out: List[Dict[str, Any]] = []
     for flag_id in FLAG_LEVELS:
-        fired = flag_id in fired_ids
-        if not fired and flag_id not in in_range:
+        if flag_id not in fired_ids:
             continue
         name = flag_label(flag_id, dict(t)).split(":")[0]
         if flag_id == "load_spike" and ld.get("acwr_status") is not None:
-            out.append(_status_entry(name, fired, str(ld["acwr_status"])))
+            out.append(_status_entry(name, str(ld["acwr_status"])))
             continue
-        out.append(_entry(flag_id, fired, _EXPLAINERS[flag_id](flag_id, name, r, ld, t, hrv_trend)))
+        out.append(_entry(flag_id, _EXPLAINERS[flag_id](flag_id, name, r, ld, t, hrv_trend)))
     return out
 
 
@@ -1827,7 +1821,7 @@ def daily_status_from(
     in_range.sort(key=list(FLAG_LEVELS).index)
     level, level_reason = level_and_reason(flags, recovery)
     code = recommend(level, flags, today)
-    explain = explain_rules(recovery, load_out, trend, flags, in_range, thresholds)
+    explain = explain_rules(recovery, load_out, trend, flags, thresholds)
 
     status: Dict[str, Any] = {
         "kind": "daily_status",
@@ -1851,7 +1845,8 @@ def daily_status_from(
         "flags": flags,
         # 1.2.4: the rules that had every input and fired no flag (evaluate_rules); never read by the rules.
         "in_range": in_range,
-        # 1.3.2: each rule's value, threshold, margin and smallest change to clear (explain_rules); never read by the rules.
+        # 1.3.2: each fired flag's value, threshold, margin and smallest change to clear it (explain_rules), [] with no
+        # flag; never read by the rules.
         "explain": explain,
         "missing": [],
         "thresholds": copy.deepcopy(thresholds),

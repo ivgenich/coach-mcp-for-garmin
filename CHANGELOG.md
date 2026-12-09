@@ -10,8 +10,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ### Added
 
-- `get_daily_status`: `explain`, each checked rule's value, threshold and margin, and for a fired flag the smallest
-  change that would clear it; an answer field only, rules version 5 as before ([explain](docs/daily-status.md#explain)).
+- `get_daily_status`: `explain`, each fired flag's value, threshold, margin and the smallest change that would clear
+  it (`[]` with no flag); an answer field only, rules version 5 as before ([explain](docs/daily-status.md#explain)).
 
 ## [1.3.1] - 2026-12-08
 

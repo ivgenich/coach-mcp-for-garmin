@@ -189,7 +189,7 @@ class InRange(unittest.TestCase):
                     before = build(FakeClient(copy.deepcopy(data)), text_format="markdown")
                 self.assertEqual(before["in_range"], [])
                 self.assertTrue(now["in_range"])
-                strip = ("in_range", "explain", "sources")  # explain (1.3.2) lists the rules in in_range
+                strip = ("in_range", "sources")
                 self.assertEqual(
                     {k: v for k, v in now.items() if k not in strip},
                     {k: v for k, v in before.items() if k not in strip},
