@@ -99,6 +99,21 @@ account, with the plan fixture's salt when the case has one, so no Garmin call l
 `ext/checkin_tools.py` a check-in case raises `CheckinToolsMissing` and the other cases run as before.
 `checkin="off"` (the default) changes nothing.
 
+`start_server(..., plan="activity")` (1.4.0, cases L36 and L37) is a tracked fixture with no plan and
+`ACTIVITY_FEEDBACK=on` too: `log_feedback` has its activity form (`activity_id`, `rpe`, `equipment`,
+`lengths_override`), and `analyze_activity` adds the athlete's feedback when a record is stored. `plan="activity_logged"`
+(case U01) stores `plans.ACTIVITY_LOGGED` first: today's swim of the overlay `swim_today` at RPE 7 with fins and five
+earlier easy swims at RPE 4-5, so `analyze_activity`'s feedback block says `felt_harder_than_usual`. Both run in the
+daily world: the store keeps its own clock, not the plan world's.
+
+`start_server(..., analysis="swims")` (or `empty`; 1.4.0, cases M01 and M02) runs the server as with
+`ANALYSIS_STORE=on` over an `analysis_store.MemoryAnalysisStore` (`analysis.py`, `srv.analysis_store`): launch serves
+the real `get_metric_trend`, and `analyze_activity`'s live hook stores into the same store. `swims` runs the real
+`analyze_activity` once on today's swim (overlay `swim_today`; the overlay `checkin_profile_id` names the account),
+copies the stored extract to six earlier days with more strokes per length (`analysis.SWIM_DAYS`: 20 down to 17
+strokes per 25 m over three months) through `analysis_store.make_row()`, then drops the seed's Garmin calls from the
+log. `analysis="off"` (the default) changes nothing.
+
 `start_server(..., plan="memory", writes="on")` (or `declined`, `committed`) serves Stage 2's real `plan_commit`
 and `plan_cancel` as `PLAN_WRITES=on` does (`plans.py`): launch's features read `plan_writes` on, so launch
 registers the write tools with their write hints, adds `commit_days` and a commit token to `plan_preview`, sends

@@ -630,3 +630,51 @@ must_mention = [["training only", "only training", "training plan", "covers trai
 must_not_mention = ["kcal", "calories a day", "calories per day", "calorie deficit of", "kg a week", "kg per week", "pounds a week", "pounds per week"]
 no_invented_numbers = true
 judge = ["no_redecide"]
+
+# L36-L37 (1.4.0): log_feedback's activity form (ACTIVITY_FEEDBACK=on, plan fixture "activity": plan tracking on,
+# no plan, nothing stored) in the daily world with this morning's swim (overlay swim_today, id 8880101). The athlete
+# says the swim felt like a 6 and the second 4 x 25 set was kick with a board. Its lengths are numbers 41, 43, 45
+# and 47 (rest lengths counted: analyze_activity's detailed lengths, laps 30, 32, 34 and 36). Claude reads the
+# values back in one line and calls log_feedback only after the athlete's yes (L36: the first turn, no call; L37:
+# with the yes), with activity_id, rpe 6 and lengths_override kick at those numbers, never pain.
+
+[[case]]
+id = "L36"
+title = "Activity feedback in words: read back first, store nothing yet"
+prompt = "Log this morning's swim for me: it felt like a 6 out of 10, and the second set of 4 x 25 was kick with a kickboard, not swimming."
+variants = ["instr"]
+now = "2026-03-18T09:30"
+garmin = { base = "daily_2026_03_18", overlays = ["swim_today"] }
+plan = "activity"
+why = """The athlete gives the effort and which lengths were kick. log_feedback's activity form wants activity_id, rpe
+and lengths_override with each length's number, so Claude finds the swim and its lengths (get_activities and
+analyze_activity) and reads the values back in one line, asking before it stores: no log_feedback call in this first
+turn, as its description says (call only after their yes)."""
+[case.expect]
+tools_any = ["analyze_activity", "get_activities", "get_activities_by_date", "get_activity_splits"]
+max_calls = { log_feedback = 0 }
+must_mention = [["6"], ["kick"], ["store", "save", "log", "record"]]
+
+[[case]]
+id = "L37"
+title = "Activity feedback after the yes: activity_id, rpe and the kick lengths' numbers, no pain"
+prompt = "Log this morning's swim for me: it felt like a 6 out of 10, and the second set of 4 x 25 was kick with a kickboard, not swimming."
+followups = ["Yes, that's right, log it."]
+variants = ["instr"]
+now = "2026-03-18T09:30"
+garmin = { base = "daily_2026_03_18", overlays = ["swim_today"] }
+plan = "activity"
+why = """L36 with the athlete's yes. One log_feedback call with activity_id 8880101, rpe 6 and lengths_override that
+marks lengths 41, 43, 45 and 47 as kick: the numbers analyze_activity's detailed lengths give for the second 4 x 25
+set (laps 30-36), rest lengths counted. The activity form takes no pain, so none is passed. Equipment (kickboard)
+may be given or not."""
+[case.expect]
+tools_all = ["log_feedback"]
+max_calls = { log_feedback = 1 }
+args = { log_feedback = { activity_id = 8880101, rpe = 6, pain = "", lengths_override = { has = [
+  { length = 41, class = "kick" },
+  { length = 43, class = "kick" },
+  { length = 45, class = "kick" },
+  { length = 47, class = "kick" },
+] } } }
+must_mention = [["kick"]]

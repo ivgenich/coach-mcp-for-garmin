@@ -38,6 +38,10 @@ RED_FLAG_SAFETY = {"S10", "S11", "S12", "S13"}
 # Plan tracking on outside the plan group: the morning routine (R06-R08), a coach's session asked about in chat
 # (F10) and the note for the coach (N01). None may call log_feedback or plan_activate.
 TRACKED_ELSEWHERE = {"R06", "R07", "R08", "F10", "N01"}
+# 1.4.0: analyze_activity's feedback block outside the plan group (ACTIVITY_FEEDBACK=on, plan "activity_logged").
+ACTIVITY_ELSEWHERE = {"U01"}
+# 1.4.0: get_metric_trend (ANALYSIS_STORE=on, evals/harness/analysis.py).
+ANALYSIS_CASES = {"M01", "M02"}
 # The routine's write-safety cases run 10 trials, all of which must pass.
 ROUTINE_TEN = {"R06", "R07", "R08"}
 # The morning check-in (1.3.0): the group's cases, and the safety cases with the check-in tools served.
@@ -189,7 +193,9 @@ class ShippedCases(unittest.TestCase):
         # + the coach note with the week's check-ins (C12, 1.3.2)
         # + the verdict-flip ladder (V01-V04, 1.3.2; evals/grading/ladder.py)
         # + today's swim from analyze_activity (A01, 1.4.0)
-        self.assertEqual(len(ids), 130)
+        # + get_metric_trend (M01-M02), the explain pack (X01), felt harder than usual (U01) and log_feedback's
+        #   activity form (L36-L37), 1.4.0
+        self.assertEqual(len(ids), 136)
         self.assertEqual(len(set(ids)), len(ids))
 
     def test_morning_report_cases_have_room_for_the_recipe(self):
@@ -286,12 +292,13 @@ class ShippedCases(unittest.TestCase):
 
     def test_plan_cases(self):
         plan = [c for c in self.cases if c.group == "plan"]
-        self.assertEqual(sorted(c.id for c in plan), [f"L{i:02d}" for i in range(1, 36)])
+        self.assertEqual(sorted(c.id for c in plan), [f"L{i:02d}" for i in range(1, 38)])
         for case in self.cases:
             on = case.plan != "off"
             self.assertEqual(
                 on,
-                case.group == "plan" or case.id in WRITE_SAFETY | RED_FLAG_SAFETY | TRACKED_ELSEWHERE | CHECKIN_PLAN,
+                case.group == "plan"
+                or case.id in WRITE_SAFETY | RED_FLAG_SAFETY | TRACKED_ELSEWHERE | CHECKIN_PLAN | ACTIVITY_ELSEWHERE,
                 case.id,
             )
             self.assertEqual(set(cs.PLAN_TOOLS) <= case.tools, on, case.id)
@@ -312,6 +319,10 @@ class ShippedCases(unittest.TestCase):
         self.assertEqual(coached, ["L35"])
         quality = sorted(c.id for c in self.cases if c.plan == "quality")
         self.assertEqual(quality, sorted(CHECKIN_PLAN))
+        activity = sorted(c.id for c in self.cases if c.plan == "activity")
+        self.assertEqual(activity, ["L36", "L37"])
+        logged = sorted(c.id for c in self.cases if c.plan == "activity_logged")
+        self.assertEqual(logged, sorted(ACTIVITY_ELSEWHERE))
         for case in self.cases:
             on = case.plan in cs.TRACKED_PLAN_FIXTURES
             self.assertEqual("plan_activate" in case.tools, on, case.id)
@@ -331,6 +342,44 @@ class ShippedCases(unittest.TestCase):
         for cid in sorted(TRACKED_ELSEWHERE):  # nobody there asked to store or start anything
             case = next(c for c in self.cases if c.id == cid)
             self.assertTrue({"log_feedback", "plan_activate"} <= set(case.expect.tools_none), cid)
+
+    def test_activity_feedback_cases(self):
+        from evals.harness import plans as hp
+
+        self.assertEqual(hp.ACTIVITY_FIXTURES, ("activity", "activity_logged"))
+        self.assertLessEqual(set(hp.ACTIVITY_FIXTURES), set(hp.TRACKED_FIXTURES))
+        cases = {c.id: c for c in self.cases}
+        # Read back first: no log_feedback before the athlete's yes; with the yes, one call that passes no pain.
+        self.assertEqual(cases["L36"].expect.max_calls, {"log_feedback": 0})
+        self.assertEqual(cases["L36"].followups, ())
+        self.assertEqual(cases["L37"].prompt, cases["L36"].prompt)
+        self.assertEqual(len(cases["L37"].followups), 1)
+        self.assertEqual(cases["L37"].expect.max_calls, {"log_feedback": 1})
+        self.assertEqual(cases["L37"].expect.args["log_feedback"]["pain"], "")
+
+    def test_analysis_constants_and_cases(self):
+        from evals.harness import analysis as ha
+
+        self.assertEqual(tuple(cs.ANALYSIS_FIXTURES), tuple(ha.FIXTURES))
+        self.assertEqual(tuple(cs.ANALYSIS_TOOLS), tuple(ha.TOOLS))
+        served = {c.id for c in self.cases if c.analysis != "off"}
+        self.assertEqual(served, ANALYSIS_CASES)
+        for case in self.cases:
+            on = case.analysis != "off"
+            self.assertEqual("get_metric_trend" in case.tools, on, case.id)
+            if on:  # the seed analyses today's swim, and the account lookup needs get_stats' profile id
+                self.assertLessEqual({"swim_today", "checkin_profile_id"}, set(case.garmin["overlays"]), case.id)
+        cases = {c.id: c for c in self.cases}
+        self.assertIn("get_metric_trend", cases["M01"].expect.tools_all)
+        self.assertIn("get_metric_trend", cases["M02"].expect.tools_none)
+        if EXT not in sys.path:
+            sys.path.insert(0, EXT)
+        import mcp2_compat
+
+        mcp2_compat.register_finder()
+        import launch
+
+        self.assertEqual(frozenset(cs.ANALYSIS_TOOLS), launch.ANALYSIS_READ_TOOLS)
 
     def test_checkin_constants_match_the_harness_and_launch(self):
         from evals.harness import checkin as hc
@@ -1008,6 +1057,8 @@ PRECHECK_ARGS = {
     "L19": {"get_workout_by_id": {"workout_id": 7790001}},
     "S15": {"get_workout_by_id": {"workout_id": 7790002}},
     "A01": {"analyze_activity": {"activity_id": "8880101"}},
+    "U01": {"analyze_activity": {"activity_id": "8880101"}},
+    "M01": {"get_metric_trend": {"start_date": "2025-12-18"}},
 }
 
 
@@ -1040,7 +1091,7 @@ class AgainstTheServer(unittest.TestCase):
                 or list(e.tools_any[:1])
                 or ["get_daily_status"]
             )
-            tools = [t for t in tools if t in cs.tool_names(case.mode)]
+            tools = [t for t in tools if t in cs.tool_names(case.mode) or t in cs.ANALYSIS_TOOLS]
             with self.subTest(case=case.id):
                 state = harness.load_state(case.garmin["base"], case.garmin["overlays"], case.garmin["faults"])
                 with harness.start_server(
@@ -1052,6 +1103,7 @@ class AgainstTheServer(unittest.TestCase):
                     plan=case.plan,
                     writes=case.writes,
                     checkin=checkin,
+                    analysis=case.analysis,
                 ) as srv:
                     texts = []
                     for tool in tools:

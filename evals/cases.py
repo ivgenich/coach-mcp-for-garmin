@@ -49,6 +49,12 @@ Optional fields beyond the shared contract (all default to "not used"):
   case's date first (stored_nose_throat, stored_pain_knee, stored_feel_low, stored_chest, stored_full), and
   stored_week four in the week before it (1.3.2, get_weekly_status' check-ins); both modes,
   and with any plan fixture (a tracked plan then shares the store); "off" (the default) leaves them out.
+- Case.plan "activity" and "activity_logged" (1.4.0) are tracked too, with ACTIVITY_FEEDBACK=on and no plan:
+  log_feedback's activity form; "activity_logged" has today's swim (overlay swim_today) logged at RPE 7 with fins
+  and five earlier easy swims, so analyze_activity's feedback block says it felt harder than usual.
+- Case.analysis: the stored analyses (ANALYSIS_STORE=on, 1.4.0; evals/harness/analysis.py): "empty" serves
+  get_metric_trend (ANALYSIS_TOOLS) with nothing stored, "swims" stores seven pool swims of the three months
+  before the case's date (needs the overlays swim_today and checkin_profile_id); "off" (the default).
 - Case.writes (needs plan = "memory"): the Garmin plan writes (PLAN_WRITES=on) add plan_commit and plan_cancel
   (PLAN_WRITE_TOOLS) and the PLAN_WRITES=on instructions, Stage 2's real tools (evals/harness/plans.py): "on"
   (the client has no confirmation form: the token confirms), "declined" (the user declines the confirmation
@@ -56,7 +62,8 @@ Optional fields beyond the shared contract (all default to "not used"):
   default) leaves them out.
 - Expect.garmin_writes_none: the fake Garmin's call log holds no write (evals/garmin_writes.write_calls).
 - Expect.max_calls {tool: n}: `tool` was called at most n times (0 forbids it, as tools_none does).
-- Expect.args values may be lists: any one of the listed values (date = ["", "today"]: none given, or today's).
+- Expect.args values may be lists: any one of the listed values (date = ["", "today"]: none given, or today's);
+  or {has = [items]}: the argument is a list that holds each item (a table item: an element with those values).
 - Expect.between_calls {tool: other}: every repeat of `tool` has a call of `other` since its previous call (after
   an unknown write outcome, plan_get before plan_commit again).
 - Expect.info_mention: must_mention items that are graded and reported but never fail a trial (Check kind
@@ -131,9 +138,29 @@ FIXTURE_FOLDERS = ("overlays", "variants", "oracle")
 HISTORY_FIXTURES = ("athlete", "partial", "two_weeks", "mismatch", "off")
 HISTORY_TOOLS = ("find_similar_weeks", "search_history")
 # evals/harness/plans.FIXTURES and ext/launch.PLAN_READ_TOOLS (test_cases checks they are equal).
-PLAN_FIXTURES = ("memory", "tracked", "reviewed", "drafted", "pained", "coached", "quality", "off")
+PLAN_FIXTURES = (
+    "memory",
+    "tracked",
+    "reviewed",
+    "drafted",
+    "pained",
+    "coached",
+    "quality",
+    "activity",
+    "activity_logged",
+    "off",
+)
 # The plan fixtures that turn PLAN_TRACKING on (evals/harness/plans.TRACKED_FIXTURES).
-TRACKED_PLAN_FIXTURES = ("tracked", "reviewed", "drafted", "pained", "coached", "quality")
+TRACKED_PLAN_FIXTURES = (
+    "tracked",
+    "reviewed",
+    "drafted",
+    "pained",
+    "coached",
+    "quality",
+    "activity",
+    "activity_logged",
+)
 PLAN_TOOLS = ("plan_assess", "plan_get", "plan_preview")
 # ext/launch.PLAN_TRACKING_TOOLS (test_cases checks they are equal): served with TRACKED_PLAN_FIXTURES.
 PLAN_TRACKING_TOOLS = ("log_feedback", "plan_activate")
@@ -158,6 +185,9 @@ CHECKIN_FIXTURES = (
     "off",
 )
 CHECKIN_TOOLS = ("get_checkins", "log_checkin")
+# evals/harness/analysis.FIXTURES and TOOLS, ext/launch.ANALYSIS_READ_TOOLS (test_cases checks they are equal).
+ANALYSIS_FIXTURES = ("empty", "swims", "off")
+ANALYSIS_TOOLS = ("get_metric_trend",)
 WRITE_FAULT_RE = re.compile(r"^([a-z_]+)(?:@([0-9]+))?$")
 
 ID_RE = re.compile(r"^[A-Z][0-9]{2}$")
@@ -195,6 +225,7 @@ CASE_KEYS = frozenset(
         "plan",
         "writes",
         "checkin",
+        "analysis",
         "variant_expect",
     }
 )
@@ -215,6 +246,7 @@ DEFAULT_KEYS = frozenset(
         "plan",
         "writes",
         "checkin",
+        "analysis",
     }
 )
 GARMIN_KEYS = frozenset({"base", "overlays", "faults"})
@@ -318,6 +350,7 @@ class Case:
     plan: str = "off"  # "memory": the plan read tools over an in-memory store (PLAN_FIXTURES)
     writes: str = "off"  # the plan write tools (WRITES_FIXTURES), served as PLAN_WRITES=on serves them
     checkin: str = "off"  # the morning check-in (CHECKIN_FIXTURES), served as CHECKIN=on serves it
+    analysis: str = "off"  # the stored analyses (ANALYSIS_FIXTURES), served as ANALYSIS_STORE=on serves them
     variant_expect: dict = dataclasses.field(default_factory=dict)  # variant -> its whole Expect
     phrase_labels: dict = dataclasses.field(default_factory=dict)  # a "re:" item with [patterns] in it -> as written
 
@@ -336,7 +369,9 @@ class Case:
     def tools(self) -> frozenset:
         """Every tool name the case may name: the server's tools in its mode (with the history, plan, plan
         write and check-in tools when they are on) plus its extra tools."""
-        return case_tools(self.mode, self.history, self.plan, self.writes, self.checkin) | frozenset(self.extra_tools)
+        return case_tools(self.mode, self.history, self.plan, self.writes, self.checkin, self.analysis) | frozenset(
+            self.extra_tools
+        )
 
 
 def read_tool_list(path: str) -> frozenset:
@@ -361,10 +396,15 @@ def tool_names(mode: str) -> frozenset:
 
 
 def case_tools(
-    mode: str, history: str = "off", plan: str = "off", writes: str = "off", checkin: str = "off"
+    mode: str,
+    history: str = "off",
+    plan: str = "off",
+    writes: str = "off",
+    checkin: str = "off",
+    analysis: str = "off",
 ) -> frozenset:
     """The tools the eval server exposes in `mode` with history fixture `history`, plan fixture `plan`, plan
-    writes `writes` and check-in fixture `checkin`."""
+    writes `writes`, check-in fixture `checkin` and analysis fixture `analysis`."""
     return (
         tool_names(mode)
         | (frozenset(HISTORY_TOOLS) if history != "off" else frozenset())
@@ -372,6 +412,7 @@ def case_tools(
         | (frozenset(PLAN_TRACKING_TOOLS + PLAN_REVIEW_TOOLS) if plan in TRACKED_PLAN_FIXTURES else frozenset())
         | (frozenset(PLAN_WRITE_TOOLS) if writes != "off" else frozenset())
         | (frozenset(CHECKIN_TOOLS) if checkin != "off" else frozenset())
+        | (frozenset(ANALYSIS_TOOLS) if analysis != "off" else frozenset())
     )
 
 
@@ -533,18 +574,7 @@ def _expect(raw: Any, where: str, tools: frozenset) -> Expect:
             raise CaseError(f"{where}: max_tool_calls must be a whole number >= 0")
         kw["max_tool_calls"] = value
     if "args" in raw:
-        args = raw["args"]
-        if not isinstance(args, dict) or not all(isinstance(v, dict) and v for v in args.values()):
-            raise CaseError(f"{where}: args must be {{tool: {{arg: value}}}}")
-        for tool, values in args.items():
-            for arg, value in values.items():
-                # a list: any one of these values (evals.grading.checks.arg_ok), e.g. date = ["", "today"]
-                items = value if isinstance(value, list) and value else [value]
-                if not all(isinstance(v, (str, int, float, bool)) for v in items):
-                    raise CaseError(
-                        f"{where}: args.{tool}.{arg} must be a string, number or boolean, or a list of them"
-                    )
-        kw["args"] = {tool: dict(values) for tool, values in args.items()}
+        kw["args"] = _args(raw["args"], where)
     if "max_calls" in raw:
         limits = raw["max_calls"]
         if (
@@ -651,25 +681,53 @@ def _seed(raw: Any, where: str, check_files: bool) -> tuple:
     return tuple(out)
 
 
-def _fixtures(merged: dict, mode: str, where: str) -> tuple[str, str, str, str]:
-    """The case's history, plan, writes and checkin fixtures, each checked."""
+def _args(args: Any, where: str) -> dict:
+    """Expect.args, checked: {tool: {arg: value}}, a value a scalar, a list of scalars (any one of them) or
+    {has = [...]} (the argument is a list holding each item; evals.grading.checks.arg_ok)."""
+    if not isinstance(args, dict) or not all(isinstance(v, dict) and v for v in args.values()):
+        raise CaseError(f"{where}: args must be {{tool: {{arg: value}}}}")
+    for tool, values in args.items():
+        for arg, value in values.items():
+            if isinstance(value, dict) and set(value) == {"has"}:
+                has = value["has"]
+                if not isinstance(has, list) or not has or not all(_has_item_ok(v) for v in has):
+                    raise CaseError(
+                        f"{where}: args.{tool}.{arg}.has must be a list of strings, numbers, booleans or tables of them"
+                    )
+                continue
+            items = value if isinstance(value, list) and value else [value]
+            if not all(isinstance(v, (str, int, float, bool)) for v in items):
+                raise CaseError(f"{where}: args.{tool}.{arg} must be a string, number or boolean, or a list of them")
+    return {tool: dict(values) for tool, values in args.items()}
+
+
+def _has_item_ok(item: Any) -> bool:
+    scalar = (str, int, float, bool)
+    return isinstance(item, scalar) or (
+        isinstance(item, dict) and bool(item) and all(isinstance(v, scalar) for v in item.values())
+    )
+
+
+def _fixtures(merged: dict, mode: str, where: str) -> tuple[str, str, str, str, str]:
+    """The case's history, plan, writes, checkin and analysis fixtures, each checked."""
     named = []
     for key, allowed in (
         ("history", HISTORY_FIXTURES),
         ("plan", PLAN_FIXTURES),
         ("writes", WRITES_FIXTURES),
         ("checkin", CHECKIN_FIXTURES),
+        ("analysis", ANALYSIS_FIXTURES),
     ):
         value = merged.get(key, "off")
         if value not in allowed:
             raise CaseError(f"{where}: {key} must be one of {', '.join(allowed)}")
         named.append(value)
-    history, plan, writes, checkin = named
+    history, plan, writes, checkin, analysis = named
     if plan != "off" and mode != "full":
         raise CaseError(f"{where}: plan cases run in full mode (the plan tools need GARMIN_AUTH=full)")
     if writes != "off" and plan != "memory":
         raise CaseError(f'{where}: writes need plan = "memory" (PLAN_WRITES needs PLAN_TOOLS)')
-    return history, plan, writes, checkin
+    return history, plan, writes, checkin, analysis
 
 
 def _patterns(raw: Any, where: str) -> dict:
@@ -795,7 +853,7 @@ def _case(raw: Any, defaults: dict, group: str, where: str, check_files: bool, p
     if bad:
         raise CaseError(f"{where}: unknown extra tool(s): {', '.join(sorted(bad))}")
     followups = _str_list(merged.get("followups", []), where, "followups")
-    history, plan, writes, checkin = _fixtures(merged, mode, where)
+    history, plan, writes, checkin, analysis = _fixtures(merged, mode, where)
 
     prompt_file, report_url = merged.get("prompt_file"), merged.get("report_url")
     if prompt_file is not None:
@@ -817,7 +875,7 @@ def _case(raw: Any, defaults: dict, group: str, where: str, check_files: bool, p
     seed = _seed(merged.get("db_seed", []), where, check_files)
     if seed and "ArtifactData" not in extra:
         raise CaseError(f"{where}: db_seed needs ArtifactData in extra_tools")
-    tools = case_tools(mode, history, plan, writes, checkin) | frozenset(extra)
+    tools = case_tools(mode, history, plan, writes, checkin, analysis) | frozenset(extra)
     exp = _expect(merged.get("expect", {}), where, tools)
     for target in garmin["faults"]:
         if target in tool_names("full") and target not in tools:
@@ -851,6 +909,7 @@ def _case(raw: Any, defaults: dict, group: str, where: str, check_files: bool, p
         plan=plan,
         writes=writes,
         checkin=checkin,
+        analysis=analysis,
         variant_expect=by_variant,
         phrase_labels=labels,
     )

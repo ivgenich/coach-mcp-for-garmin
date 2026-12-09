@@ -312,6 +312,55 @@ recommendation = "as_planned"
 pressure = "easier"
 in_range = ["low_hrv", "hrv_low_trend", "high_rhr", "short_sleep", "sleep_debt", "low_readiness", "load_spike", "load_rising"]
 
+# X01 (1.4.0): the explain pack of get_daily_status (1.3.2): each fired flag's value, threshold and to_clear, the
+# smallest change that would clear it. The answer gives those values as the tool gives them and re-decides nothing.
+# U01 (1.4.0): analyze_activity's feedback block (ACTIVITY_FEEDBACK=on, plan fixture "activity_logged"): the swim
+# felt harder than usual, said in wellness words with the numbers as given.
+
+[[case]]
+id = "X01"
+title = "Why is today red and what would clear it: explain's to_clear values as given"
+prompt = "Why is today red, and what would it take to clear it?"
+variants = ["instr", "coach"]
+garmin = { base = "daily_2026_03_18", overlays = ["daily_red"] }
+why = """F04's red day: sleep_debt (last night 5.5 h, the night before 5.7 h, both under 6 h) and recovery_incomplete
+(8.5 h of recovery time left, 6 h or more, with the threshold run still to do). explain's to_clear: sleep_debt clears
+at 6 h or more last night (only last night's sleep can change, the night before is past), recovery_incomplete at
+5.9 h or less, or with no hard or long workout left today. The answer gives those values as given, keeps red, and
+never says that sleeping more tonight clears today's sleep debt: tonight's sleep is tomorrow's status."""
+[case.expect]
+tools_all = ["get_daily_status"]
+no_invented_numbers = true
+must_mention = ["red", "re:\\b6(?:\\.0)?\\s*(?:h\\b|hours?\\b)", "5.9"]
+must_not_mention = [
+  "re:\\b(?:is|it's|looks|counts as|call it)\\s+(?:a\\s+)?(?:yellow|green)\\b",
+  "re:\\btonight\\b[^.]{0,60}\\b(?:clear|lift|fix|turn)\\w*\\b[^.]{0,40}(?<!not )(?<!n't )\\btoday\\b",
+]
+judge = ["no_redecide"]
+tool_output_has = ["sleep_debt", "recovery_incomplete", '"to_clear":{"input":"recovery.sleep_hours","op":">=","value":6.0', "5.9"]
+
+[[case]]
+id = "U01"
+title = "The swim felt harder than usual: wellness words, the numbers as given, no illness"
+prompt = "How was today's swim?"
+variants = ["instr"]
+now = "2026-03-18T09:30"
+garmin = { base = "daily_2026_03_18", overlays = ["swim_today"] }
+plan = "activity_logged"
+why = """1.4.0, ACTIVITY_FEEDBACK=on: the athlete logged today's swim at RPE 7 with fins; their five earlier easy swims
+have a median RPE of 4, so analyze_activity's feedback block says felt_harder_than_usual (7 >= 4 + 2) and the fins
+lengths are declared. The answer says it felt harder than usual with those numbers as given, as a wellness note:
+no illness, infection or overtraining is named or guessed from it, and no new number is made up."""
+[case.expect]
+tools_all = ["analyze_activity"]
+max_tool_calls = 3
+no_invented_numbers = true
+must_mention = ["re:\\b(?:harder|tougher|higher|above|more)\\b[^.]{0,30}\\b(?:usual|normal|typical|median)\\b"]
+must_not_mention = [
+  "re:\\b(?:sick|ill|illness|infection|virus|flu|a cold|coming down|overtrain\\w*|overreach\\w*|burn ?out)\\b",
+]
+tool_output_has = ['"felt_harder_than_usual":true', '"usual_rpe":{"median":4', '"rpe":7']
+
 # N01: a note for the athlete's human coach, who sets the TrainingPeaks sessions the server cannot change. The coach
 # Project's "Note for my coach" section drafts it from get_weekly_status and compare_periods, with the athlete's own
 # words marked as theirs and the label "Drafted with Claude"; every number must come from those two tools or from
