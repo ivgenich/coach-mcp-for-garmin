@@ -212,7 +212,10 @@ the scheduler adds a daily `analysis_sweep` and the worker runs four more kinds 
 - `analysis_scan`: one Garmin call, the activity list of 14 days; an `analysis_one` for each run, ride or swim not
   stored under the current rules. A list that failed moves nothing: the next sweep tries the same window again.
 - `analysis_one`: one activity analysed through the guarded client and stored in the job's transaction. An
-  activity already stored is never fetched again.
+  activity already stored is never fetched again. It makes only the calls the stored extract needs: the
+  activity, its laps and, for a ride, the FTP. The worker's client has no calendar read, so an analysis stored
+  by the worker has no planned-workout targets (`interval_compliance` lists it as `no_targets`) and no feedback;
+  `analyze_activity` called from Claude stores the same activity again with them.
 - `analysis_rederive`: 200 rows at a time re-derived from their stored extract, no Garmin call.
 
 Pacing and the shared budget: every call goes through the guard below (5 s apart, 300 a day, 12:00 to 22:00,

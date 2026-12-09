@@ -133,7 +133,7 @@ it: `railway variable delete MCP_BEARER_TOKEN`.
 ## Back up before a deploy (Railway)
 
 With history search on, the Postgres database holds your training plans, the feedback you logged after
-each session and the feedback by date. Two things need a copy before a deploy, and they are in two places:
+each session, the feedback by date and (from 1.4.0, `ACTIVITY_FEEDBACK=on`) the feedback per activity. Two things need a copy before a deploy, and they are in two places:
 
 - **The plans and the feedback** (in the database). From 1.2.5 on, `./scripts/deploy.sh` exports them
   before each upload when `HISTORY_SEARCH=on`: the running server writes them as JSON over `railway ssh`,
@@ -157,6 +157,12 @@ each session and the feedback by date. Two things need a copy before a deploy, a
   ```
 
   Delete the copies once the new version has run for a week without a rollback.
+
+The feedback per activity (`ACTIVITY_FEEDBACK=on`, [Training plans](training-plan.md#feedback-per-activity):
+rpe, equipment and declared lengths) is in the export from 1.4.0, as the table `activity_feedback`, when the
+database has it; importing it needs a server of 1.4.0 or later. The stored activity analyses (`ANALYSIS_STORE=on`,
+[Tools](tools.md#stored-activity-analyses)) are not: the worker computes them from Garmin again, as the history
+days.
 
 The morning check-ins (`CHECKIN=on`, [Tools](tools.md#morning-check-in)) are in the same database but not in
 the export: they are kept 90 days and a deploy changes none of them. A Postgres backup holds the check-ins

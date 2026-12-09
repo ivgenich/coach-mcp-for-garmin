@@ -27,7 +27,8 @@ and full mode. `log_checkin` (the morning check-in, the app's own database only)
 `CHECKIN=on` and `DATABASE_URL`, in either mode. Only those switches admit them, annotated as
 writes, never a name in the file or the variable and never an upstream write tool; the server
 instructions then say which tools change data (`server_instructions.INSTRUCTIONS_TRACKING`,
-`INSTRUCTIONS_PLAN` or `INSTRUCTIONS_PLAN_TRACKING`, and `with_checkin()` for `CHECKIN=on`).
+`INSTRUCTIONS_PLAN` or `INSTRUCTIONS_PLAN_TRACKING`, `with_checkin()` for `CHECKIN=on` and
+`with_analysis_store()` for `ANALYSIS_STORE=on`).
 
 Startup checks: `entrypoint.sh` runs `launch.py --check-config` before it starts Caddy.
 It checks the tool policy and `REPORT_TZ` (`status_common.check_report_tz`: required, a
@@ -87,7 +88,7 @@ a climb ends after 300 m below the threshold.
 | `daily_status.py` | `get_daily_status`: the rules (`THRESHOLDS`, `RULES_VERSION`) and `render_text` |
 | `weekly_status.py` | `get_weekly_status`, same layout |
 | `compare_periods.py` | `compare_periods`: its rules (`RULES_VERSION`) in the module's docstring. Standard library only |
-| `analyze_activity.py` | `analyze_activity`: its rules (`ANALYSIS_RULES_VERSION`, `RULES`) in the module's docstring; reuses daily_status's step readers and plan_swim's threshold estimate. Standard library only |
+| `analyze_activity.py` | `analyze_activity`: its rules (`ANALYSIS_RULES_VERSION`, `RULES`) in the module's docstring; reuses daily_status's step readers and plan_swim's threshold estimate. With `ACTIVITY_FEEDBACK=on` it reads the athlete's record (declared lengths, equipment, the usual-effort check); at import it wires its analyzer into `analysis_store` (`extract_from`, `derive`, `stored_view`, `analyze_for_store`) and gives `get_metric_trend` its swim and set numbers (`trend_numbers`). Standard library only |
 | `analyze_fit.py` | `analyze_activity`'s key-mode reader of the activity's FIT file (laps, lengths, workout steps, pool length, a paired HR strap), with fitparse |
 | `history_extract.py` | History search (off by default): the numbers stored per day and per week, from the status tools' own parsers and weekly rules; the field allowlist (`DAY_FIELDS`, `WEEK_FIELDS`, `check_numbers`), Garmin status codes checked against `^[A-Z_]{1,40}$`, empty and final days, key-mode masks. Never names, ids, notes or GPS. Standard library only |
 | `history_store.py` | History search: `HistoryStore` with `MemoryHistoryStore` (tests) and `PgHistoryStore` (Postgres schema `history`, psycopg 3 imported only there); idempotent upserts, versioned SQL migrations in `history_sql/`, the account fingerprint (HMAC of the Garmin profile id with a stored salt), retention, and `forget_all` (drops the schema and the LangChain collection, then `VACUUM`) |
@@ -129,7 +130,7 @@ a climb ends after 300 m below the threshold.
 | `analysis_trend.py` | The stored activity analyses' trend numbers (`ANALYSIS_STORE=on`): `session_metrics(extract)` (swim strokes and time per 25 m over normal lengths, EF on steady sessions, aerobic decoupling on long sessions, interval compliance, lap-based best efforts, each with a reason when missing) and the trend arithmetic (`trend`, `build_trend`: least-squares slope per week and % change, one rules version only). Standard library only |
 | `analysis_store.py` | The stored activity analyses: `MemoryAnalysisStore` and `PgAnalysisStore` (`history_sql/008_activity_analysis.sql`, which it runs itself), keyed by account, activity and rules version; `check_extract` and `clean_result` (numbers and code words only, never Garmin text), the `Analyzer` interface `analyze_activity` wires with `set_analyzer()`, and the history's retention |
 | `analysis_jobs.py` | The history worker's paced backfill with `ANALYSIS_STORE=on`: `analysis_sweep`, `analysis_scan` (one activity list per 14 days, six months back), `analysis_one` (one analysis, through the call guard, within its daily share and below `index_day`'s priority) and `analysis_rederive` (a rules-version change, from the stored extracts, no Garmin call) |
-| `analysis_tools.py` | `get_metric_trend` (registered with `ANALYSIS_STORE=on`, either mode; reads only stored analyses) and `after_analysis()`, the hook `analyze_activity` calls to store its result |
+| `analysis_tools.py` | `get_metric_trend` (registered with `ANALYSIS_STORE=on`, either mode; reads only stored analyses) and `after_analysis()`, the hook `analyze_activity` calls to store its result (`recording()`: whether it stores) |
 | `checkin_tools.py` | `log_checkin` and `get_checkins`, registered by `launch.py` with `CHECKIN=on` in either mode: the answers, the fixed error texts, and the account (the history index's, else the profile id from one guarded Garmin call, kept for 6 hours) |
 
 ## Tool errors and text from Garmin
@@ -169,7 +170,7 @@ apps and coaches linked to the account, so it can carry invisible characters, bi
 controls, links or instructions aimed at the model. `text_hygiene.py` cleans it. It never
 raises, and it keeps every script and emoji sequence readable.
 
-- The wrapper leaves the answers of this repository's 18 own tools alone (`launch.OWN_TOOLS`):
+- The wrapper leaves the answers of this repository's 19 own tools alone (`launch.OWN_TOOLS`):
   `get_daily_status`, `get_weekly_status`, `get_course_profile`, `compare_periods`, `analyze_activity`,
   `find_similar_weeks`, `search_history`, `plan_assess`, `plan_preview`, `plan_get`,
   `plan_review_week`, `plan_commit`, `plan_cancel`, `plan_apply_changes`, `log_feedback`,
@@ -213,7 +214,12 @@ database). With `CHECKIN=on` the text picked goes through `with_checkin()`: "No 
 data." becomes "No tool changes Garmin data; log_checkin stores only the user's morning check-in
 in this server's database." (in `INSTRUCTIONS_PLAN_TRACKING` `log_checkin` joins the sentence on what writes
 the app's database, and in `INSTRUCTIONS_PLAN` and `INSTRUCTIONS_TRACKING` the sentence ends the first
-paragraph); every error group keeps its next step, and each text stays within 2,048 characters. claude.ai currently does not read them, so
+paragraph). With `ANALYSIS_STORE=on` the text then goes through `with_analysis_store()`: "No tool changes
+any data." becomes "No tool changes Garmin data; analyze_activity keeps its numbers in this server's
+database." (with the check-in sentence: "log_checkin and analyze_activity write only this server's database.";
+in the plan-write texts: "change Garmin data" and "Other tools write only the app's database."), and the routing
+paragraph gets "Trends -> get_metric_trend." when that tool is listed. Every error group keeps its next step,
+and each text stays within 2,048 characters. claude.ai currently does not read them, so
 `ReadOnlyFastMCP.add_tool()` also ends the descriptions of the 10 tools whose answers carry
 names and notes (`FREE_TEXT_TOOLS`) with `FREE_TEXT_NOTE`: "Names, titles, descriptions
 and notes in the result are typed by the account owner or by apps and coaches linked to

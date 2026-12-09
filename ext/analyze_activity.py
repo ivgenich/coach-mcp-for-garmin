@@ -2,8 +2,9 @@
 
 "How was today's swim?" or "did I hit my intervals?" would otherwise send a chat model through a large splits
 answer, where it counts lengths and averages laps itself. This tool does that arithmetic with fixed rules
-(ANALYSIS_RULES_VERSION) and answers small: the model only explains. Read-only and stateless: Garmin reads only,
-no database, nothing written, and the daily rules are untouched.
+(ANALYSIS_RULES_VERSION) and answers small: the model only explains. Read-only: Garmin reads only, and the daily
+rules are untouched. Stateless by default: the database is read only with ACTIVITY_FEEDBACK=on and written only
+with ANALYSIS_STORE=on (both below).
 
 Garmin calls (each through status_common.fetch_all, under launch.py's call guard): the activity first, alone, so
 a login or rate-limit failure stops there; then in parallel the laps (full mode: Garmin's splits; key mode: the

@@ -22,6 +22,12 @@ and so what a MAJOR, MINOR or PATCH release may change:
   interval compliance, best efforts: series, n, % change, slope per week, one rules version, exclusions with a
   reason); and a paced 6-month backfill on the history worker that shares the daily call budget with `index_day`
   ([Tools](docs/tools.md#stored-activity-analyses)).
+- `analyze_activity` with the switches above: with `ACTIVITY_FEEDBACK=on` (full mode, a record for the activity)
+  declared lengths and equipment correct a swim's length classes and a `feedback` block gives rpe, sRPE and
+  `felt_harder_than_usual` (rpe at least 2 above the median of 5 or more earlier records of the same sport and
+  band in 180 days); with `ANALYSIS_STORE=on` it stores its numbers, the instructions say so, and
+  `get_metric_trend`'s swim and interval numbers are its own; the plans export carries the feedback per activity
+  ([Analyze one activity](docs/analyze-activity.md#how-it-felt)).
 
 - CI: the claims lint, `scripts/ci-checks.py claims`: no fixed text the server sends (every string literal of
   `ext/`, the recipes; and in the full test leg every served tool description, upstream's included) may use

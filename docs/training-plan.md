@@ -2677,6 +2677,13 @@ activity_id)` gives one record (`rpe`, `equipment`, `lengths_override`, `srpe`, 
 above), and `rpe_history(account_fp, sport, band)` the athlete's earlier records of one sport and band, newest
 first, for "harder than usual" comparisons. With the switch off they read nothing.
 
+`analyze_activity` uses them (full mode, [Analyze one activity: how it felt](analyze-activity.md#how-it-felt)):
+for a swim the declared lengths win over its own classes, `fins` in the equipment turns its fins-suspected
+lengths into fins lengths and equipment without fins clears them, and its answer gains a `feedback` block with
+`rpe`, `srpe`, `equipment` and `felt_harder_than_usual` (this rpe at least 2 above the median of 5 or more
+earlier records of the same sport and band in 180 days). It changes nothing in `get_daily_status` or the plan
+rules. The records are in the plans export from 1.4.0 ([Maintenance](maintenance.md#back-up-before-a-deploy-railway)).
+
 ## Weekly review
 
 With `PLAN_TRACKING=on`, `plan_review_week(plan_id, week_start)` reviews one week of the active plan

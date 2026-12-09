@@ -221,25 +221,29 @@ analyses](history-worker.md#stored-activity-analyses)). With the switch off noth
 answers exactly as before and `get_metric_trend` is not listed.
 
 What is stored: one row per account, activity and rules version, with the result's numbers and code words and a
-compact numeric extract per lap and pool length (numbers and fixed words, never a name, note or description).
-When `analyze_activity`'s rules version changes, the worker re-derives every result from its extract without
-calling Garmin. Rows are kept as long as the history (`history_extract.RETENTION_DAYS`, 392 days) and deleted at
+compact numeric extract per lap and pool length (numbers and fixed words, never a name, note or description;
+[Analyze one activity: stored analyses](analyze-activity.md#stored-analyses)). When `analyze_activity`'s rules
+version changes, the worker re-derives every result from its extract without calling Garmin. With the store on,
+the server's instructions say that `analyze_activity` keeps its numbers in this server's database, and route
+trends to `get_metric_trend`. Rows are kept as long as the history (`history_extract.RETENTION_DAYS`, 392 days) and deleted at
 each app start, on each write and read, and by the worker's daily sweep; `HISTORY_FORGET=yes` drops them.
 
 #### get_metric_trend
 
 `get_metric_trend(metric, sport, start_date, end_date, filter)` reads only stored analyses: it never calls Garmin
 for data (one guarded call may find the account, as for the check-ins) and never analyses again. A series holds
-one rules version only; a session stored under another, or without a value for the metric, is listed in
+one rules version only, and the swim and set numbers are `analyze_activity`'s own (the same functions), so a
+session's value is the number that tool gives for it. A session stored under another rules version, or without a
+value for the metric, is listed in
 `missing` with its reason (`older_rules_not_rederived_yet`, `not_steady`, `not_long`, `no_normal_lengths`, ...).
 
 | `metric` | `sport` | `filter` | Definition |
 |---|---|---|---|
-| `swim_strokes_per_25m` | swim | a stroke or empty | strokes x 25 / metres over the normal lengths only (no drill, kick, rest, short or long lengths) |
-| `swim_seconds_per_25m` | swim | a stroke or empty | seconds x 25 / metres over the normal lengths only |
+| `swim_strokes_per_25m` | swim | a stroke or empty | `analyze_activity`'s median strokes per 25 m of the normal lengths (`swim.normal`: no fins, drill, kick, rest or length-error lengths; the athlete's declared classes when logged); a stroke: the same over that stroke's normal lengths |
+| `swim_seconds_per_25m` | swim | a stroke or empty | `analyze_activity`'s median seconds per 25 m of the normal lengths, as above |
 | `ef` | run, bike | empty | efficiency factor: bike normalized power / average HR, run average speed (m/min) / average HR; steady sessions only (20 min or more, no interval or rest laps, and `get_weekly_status`'s steadiness rule) |
-| `decoupling` | run, bike | empty | aerobic decoupling (Friel, Pw:Hr and Pa:Hr): (EF of the second half - EF of the first half) / EF of the first half x 100, halves by timer time, a lap across the middle split pro rata; negative = heart rate rose relative to output, the sign `get_weekly_status` uses (Friel writes it positive); sessions of 60 min or more only |
-| `interval_compliance` | run, bike, swim | empty | % of target: the time-weighted mean of each work lap's average as a % of the middle of its target range |
+| `decoupling` | run, bike | empty | lap-based aerobic decoupling (Friel, Pw:Hr and Pa:Hr; lap averages, not per-second data): (EF of the second half - EF of the first half) / EF of the first half x 100, halves by timer time, a lap across the middle split pro rata; negative = heart rate rose relative to output, the sign `get_weekly_status` uses (Friel writes it positive); sessions of 60 min or more only |
+| `interval_compliance` | run, bike | empty | `analyze_activity`'s sets: each set's % of target as its answer gives it (the set's mean over the middle of its target range), averaged over the session's sets with a target, weighted by their reps; sessions with a linked planned workout |
 | `best_effort` | run, bike, swim | the effort | lap-based: the best average over whole consecutive laps lasting at least the effort's time (bike `power_1min`, `power_5min`, `power_20min`: W) or covering its distance (run `pace_1km`, `pace_5km`, `pace_10km`, swim `pace_100m`, `pace_400m`: seconds for that distance); not per-second data |
 
 The answer: `series` (`date`, `value`, `activity_id`), `n`, `slope_per_week` and `change_pct` (a least-squares

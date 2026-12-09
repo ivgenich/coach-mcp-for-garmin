@@ -3,8 +3,10 @@
 `analyze_activity` (from 1.4.0) answers "how was today's swim?" or "did I hit my intervals?" for one
 activity. The server matches the laps to the planned workout, groups reps into sets, classes the lengths
 of a pool swim, and adds the threshold it used and the morning's context. Claude only explains the numbers.
-It only reads Garmin: no database, nothing written, and the daily status rules are not touched. It works in
-both Garmin modes.
+It only reads Garmin, and the daily status rules are not touched. By default it uses no database and writes
+nothing; two switches add to it: with `ACTIVITY_FEEDBACK=on` it reads how the athlete said the activity felt
+([below](#how-it-felt)), and with `ANALYSIS_STORE=on` it keeps its numbers in this server's database for
+`get_metric_trend` ([below](#stored-analyses)). It works in both Garmin modes.
 
 ```text
 analyze_activity(activity_id, response_format="concise")
@@ -30,7 +32,8 @@ reason. A missing value is never estimated.
 | `swim` | Pool length; lengths counted as `normal`, `fins_suspected`, `drill`, `rest`; kick and length-error lengths; the normal lengths' median time, strokes and SWOLF per 25 m and best 25, 50 and 100 m; the fins-suspected lengths |
 | `thresholds` | The sport's threshold with its value, date and source |
 | `context` | Last night's sleep, the morning's readiness, the day before's activities and load |
-| `flags` | `fins_suspected`, `length_errors_suspected`, `kick_lengths_suspected`, `wrist_hr_in_water_low_confidence` |
+| `feedback` | Only with `ACTIVITY_FEEDBACK=on` and a record for this activity: rpe, sRPE, equipment, the usual rpe and `felt_harder_than_usual` ([How it felt](#how-it-felt)) |
+| `flags` | `fins_suspected`, `length_errors_suspected`, `kick_lengths_suspected`, `wrist_hr_in_water_low_confidence`, `felt_harder_than_usual` |
 
 A concise example (a synthetic pool swim, shortened):
 
@@ -105,6 +108,19 @@ swim threshold pace the swim plan estimates from the pool swims of the 8 weeks t
 **Context.** At most three Garmin calls: the sleep filed under the activity's day, that morning's readiness
 (full mode), and the day before's activities. It never calls `get_daily_status`.
 
+**Declared lengths and equipment** (`ACTIVITY_FEEDBACK=on`, full mode, a record for the activity). The rules
+above run first; then the athlete's classes replace theirs. A declared length (`lengths_override`, length 1 is
+the swim's first length, rest lengths counted) keeps its class: `normal`, `fins`, `drill`, `rest` or `kick`; a
+length with no distance takes only `rest`. Equipment with `fins` turns every `fins_suspected` length into a
+declared `fins` length. Equipment without fins turns them into `normal` lengths, with a note; an empty equipment
+list declares nothing. The normal-length statistics then use these classes.
+
+**Felt harder than usual.** The athlete's usual rpe is the median of their earlier records of the same sport and
+intensity band: the 180 days before the activity's day, at most the 50 newest, this activity left out
+(`felt_harder_days` 180, `felt_harder_records_max` 50). With at least 5 of them (`felt_harder_min_records`),
+`felt_harder_than_usual` is true when this rpe is at least the median + 2 (`felt_harder_rpe_over_median`). It
+compares the session only with the athlete's own sessions; it feeds no other rule and never `get_daily_status`.
+
 ## Full and key mode
 
 | | `full` | `key` |
@@ -117,3 +133,33 @@ swim threshold pace the swim plan estimates from the pool swims of the 8 weeks t
 
 Garmin calls go through the call guard like every tool's ([How it works](how-it-works.md)): the activity
 first, alone, so a login or rate-limit failure stops there.
+
+## How it felt
+
+With `ACTIVITY_FEEDBACK=on` (full mode; [Training plans: feedback per
+activity](training-plan.md#feedback-per-activity)) and a `log_feedback` record for this activity, the answer
+changes in two places:
+
+- A pool swim's lengths follow the athlete's declared lengths and equipment ([the rules](#analysis-rules-v1)).
+  The `swim` block gains `fins` and `kick` counts and a `feedback` part: `lengths_declared`, and `fins`, which
+  says where the fins lengths come from (`declared` or `suspected`, null when there are none). A declared length
+  has `"src": "declared"` in the detailed list.
+- A `feedback` block: `rpe`, `srpe` (rpe x moving minutes), `equipment`, `usual_rpe` (`median`, `n`, `days`, or
+  null with the reason in `missing`) and `felt_harder_than_usual` (true, false, or null without enough earlier
+  records); the flag `felt_harder_than_usual` when it is true.
+
+With the switch off, in key mode, or without a record for the activity, the answer is the same byte for byte as
+without the switch. The record is read under the account the history index recorded, as `log_feedback` stores
+it; if Garmin names another owner for the activity, nothing is read.
+
+## Stored analyses
+
+With `ANALYSIS_STORE=on` ([Tools: stored activity analyses](tools.md#stored-activity-analyses)) each answer is
+also kept in this server's database, never Garmin: the parts a compact numeric extract can give again (activity
+type, sport and date, the totals, sets, reps, the swim block and its flags; numbers and code words only) and the
+extract itself (per lap: time, distance, speed, power, HR, the matched step's kind and target range; per length:
+lap, time, distance, strokes, stroke, the class it starts from, the athlete's declared class; the declared
+equipment). The answer itself never changes. A new rules version re-derives the stored parts from the extract
+without calling Garmin; `get_metric_trend`'s swim and set numbers come from these same rules, so a trend's value
+for a session is the number this tool gives. A declared length or equipment logged after the analysis reaches
+the stored numbers when the activity is analysed again.

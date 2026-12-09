@@ -18,11 +18,11 @@ Garmin is data) stay in the server instructions every client gets; each skill re
 | `weekly-review` | A week in review, this week against another | `get_weekly_status`, `compare_periods`; `plan_review_week` with `PLAN_TRACKING=on` | always (both modes) |
 | `race-pacing` | Pacing a saved course or race route | `get_courses`, `get_course_profile`, `get_race_predictions`, `get_heart_rate_zones` | full mode |
 | `plan-week` | The coming week of a training plan, a new plan previewed | `plan_get`, `plan_assess`, `plan_preview`, `get_daily_status`, `get_scheduled_workouts`; `plan_review_week` with `PLAN_TRACKING=on` | `PLAN_TOOLS=on` |
-| `workout-review` | One finished workout, rep by rep against its targets | `get_activities`, `analyze_activity` | once `analyze_activity` is served |
+| `workout-review` | One finished workout, rep by rep against its targets | `get_activities`, `analyze_activity`; says what the store keeps with `ANALYSIS_STORE=on` (`get_metric_trend`) | always (both modes), while `analyze_activity` is served |
 
 A skill is served only when every tool it uses is on. When a mode, a switch or `GARMIN_ENABLED_TOOLS` turns one
 of them off, the skill is not served at all; a part of a skill that needs a switch (the check-ins, the weekly
-plan review) is left out of the text until that switch is on. So a served skill never names a tool the server
+plan review, the stored analyses) is left out of the text until that switch is on. So a served skill never names a tool the server
 does not have. The texts are in [`ext/skills/`](../ext/skills/).
 
 ## Turn it on
