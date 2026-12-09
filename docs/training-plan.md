@@ -21,6 +21,7 @@ week you want to reach and holds there.
 | `PLAN_TOOLS` | `on` (default `off`) |
 | `PLAN_WRITES` | `off` (default); `on` (it needs `PLAN_TOOLS=on`) adds `plan_commit` and `plan_cancel` |
 | `PLAN_TRACKING` | `on` (default `off`; it needs `PLAN_TOOLS=on`): links finished activities to the active plan's sessions and serves `plan_activate` and `log_feedback` ([Tracking](#tracking)) and `plan_review_week` ([Weekly review](#weekly-review)); with `PLAN_WRITES=on` too, also `plan_apply_changes` |
+| `ACTIVITY_FEEDBACK` | `on` (default `off`; it needs `PLAN_TRACKING=on`; from 1.4.0): `log_feedback` also takes a Garmin `activity_id`, one record per activity ([Feedback per activity](#feedback-per-activity)) |
 
 `PLAN_TOOLS=on` needs `HISTORY_SEARCH=on` (the previews are kept in the same Postgres, schema `history`) and
 `GARMIN_AUTH=full` (Garmin's Personal API key does not serve the lactate threshold, the race predictions or
@@ -2631,6 +2632,51 @@ plan path above is unchanged. Pain of 4 or more, or sharp pain, logged by date f
 ([daily status rules version 4](daily-status.md#rules-version-4)); the note says so.
 `get_weekly_status` shows the week's records as `feedback_by_date` ([weekly status](weekly-status.md)).
 
+### Feedback per activity
+
+Since 1.4.0, with `ACTIVITY_FEEDBACK=on` (off by default; it needs `PLAN_TRACKING=on`), `log_feedback` also
+takes `activity_id`, a Garmin activity id from `get_activities`, instead of `workout_key` or `date`. It keeps
+one record per account and activity (`activity_feedback`, migration 007), so a brick or two swims on one day
+each get their own. With the switch off the tool has the arguments, the description and the answers it had
+before, byte for byte.
+
+- `rpe`: the effort, a whole number from 1 to 10, the scale of the other forms.
+- `equipment`, for a swim: a list from the fixed list `fins`, `pull_buoy`, `paddles`, `snorkel`,
+  `kickboard`.
+- `lengths_override`, for a swim: lengths the athlete says were of another kind, a list of
+  `{"length": n, "class": c}`. `n` is the length's number in the activity (1 is the first; rest lengths
+  count, as in Garmin's splits), at most 2000, each length once, at most 300 items. `c` is one of `normal`,
+  `fins`, `drill`, `rest`, `kick`.
+
+There is no note field and no free text anywhere; an item with any other key is refused. Pain, its location
+and `sharp` are refused with `activity_id`: pain goes with `date` or `workout_key`, the forms
+`get_daily_status` reads. Nothing in this form changes the daily status's levels, flags or advice.
+
+The server reads the activity's summary from Garmin once (one guarded call) and keeps, beside the athlete's
+values, the activity's local date, its sport group (`run`, `bike`, `swim`, `other`), an intensity band from
+Garmin's training-effect label (`easy`: recovery or aerobic base; `moderate`: tempo; `hard`: threshold,
+VO2 max, anaerobic or sprint; none for any other label) and the moving time. The activity must be of the
+last 7 days, today included, and of the signed-in account (Garmin's 404, or another owner, is refused as an
+unknown `activity_id`). `equipment` and `lengths_override` are refused for an activity that is not a swim.
+A rate limit or a login failure answers the usual `Error:` text; any other failure of that read stores
+nothing and answers a fixed `No data:` text.
+
+The first call for an activity needs `rpe`. A later call changes only what it gives: a list given replaces
+the stored one, and `[]` empties it. `activity_id` with `clear` true removes that activity's record without a
+Garmin call. Claude reads the values back to the athlete in one line before the call, and calls only after
+their yes; the answer gives `read_back_en`, the same line as stored, to say back.
+
+The answer gives `stored`, `updated`, `activity_id`, `date`, `sport`, `intensity_band`, `rpe`, `equipment`,
+`lengths_override`, `moving_min`, `srpe`, `missing`, `read_back_en` and a note. `srpe` is Foster's session
+RPE, `rpe` times the moving minutes, rounded to a whole number. Without Garmin's moving time it is null and
+`missing` lists it (`{"field": "srpe", "reason": ...}`); it is never estimated. A missing training-effect label
+is listed as `intensity_band` the same way.
+
+Other server code reads these records through `activity_feedback.py`: `activity_feedback(account_fp,
+activity_id)` gives one record (`rpe`, `equipment`, `lengths_override`, `srpe`, `logged_at` and the facts
+above), and `rpe_history(account_fp, sport, band)` the athlete's earlier records of one sport and band, newest
+first, for "harder than usual" comparisons. With the switch off they read nothing.
+
 ## Weekly review
 
 With `PLAN_TRACKING=on`, `plan_review_week(plan_id, week_start)` reviews one week of the active plan
@@ -2759,7 +2805,10 @@ keep the lower one that passes: a refused lower cap leaves the other to apply.
 Migration `003_training_plans.sql` creates every table the plan stages need (`plans`, `plan_versions`,
 `plan_workouts`, `plan_tokens`, `plan_feedback`, `plan_changes`); the previews fill `plans` and
 `plan_versions`, `plan_commit` and `plan_cancel` fill `plan_workouts` (our own Garmin workout and calendar-entry ids, dates, roles, states) and `plan_tokens` (SHA-256 only); migration `005_day_feedback.sql` (1.2.5) adds `day_feedback`, which
-`log_feedback`'s date form fills (account fingerprint, date, the same numbers and location); with `PLAN_TRACKING=on` tracking fills `plan_workouts` too (a `local` row per tracked session without a Garmin workout: date, role, link status and the linked activity's id) and `log_feedback` fills `plan_feedback` (numbers and the location only); `plan_review_week` fills `plan_changes` (the change's kind, from and to values, the machine edits, the fixed reason text and the evidence numbers; its status). Stored: the account fingerprint (the history's HMAC, never the profile id), dates, the
+`log_feedback`'s date form fills (account fingerprint, date, the same numbers and location); migration
+`007_activity_feedback.sql` (1.4.0) adds `activity_feedback`, which the activity form fills (account
+fingerprint, Garmin activity id, the activity's date, sport group, band and moving time, rpe, equipment and
+lengths from the fixed lists); with `PLAN_TRACKING=on` tracking fills `plan_workouts` too (a `local` row per tracked session without a Garmin workout: date, role, link status and the linked activity's id) and `log_feedback` fills `plan_feedback` (numbers and the location only); `plan_review_week` fills `plan_changes` (the change's kind, from and to values, the machine edits, the fixed reason text and the evidence numbers; its status). Stored: the account fingerprint (the history's HMAC, never the profile id), dates, the
 rules version, the inputs and the plan JSON (numbers, enums and dates; no names or notes). A preview with
 the same content as the current version stores nothing new (it only marks the draft as used); for the
 active plan, neither does the same content as its latest proposal.
@@ -2767,7 +2816,10 @@ active plan, neither does the same content as its latest proposal.
 (or while Garmin is signed in to another account) it answers `No data`. Retention (the worker's daily `sweep`): drafts
 untouched for 30 days, cancelled or finished plans 392 days after they ended, tokens 7 days after they
 expired, feedback by date 392 days after its day (`log_feedback` with `date` and `clear` removes one day
-sooner). An active plan becomes `finished` the day after its A race (the daily `sweep`, and before a
+sooner), feedback per activity 392 days after the activity's day (`activity_id` with `clear` removes one
+sooner). The activity records keep the history index's 392 days rather than the check-in's 90: they are
+training numbers like the feedback by date, not health answers, and a comparison with the athlete's usual
+effort for a sport and band needs months of them. An active plan becomes `finished` the day after its A race (the daily `sweep`, and before a
 `plan_commit` activates another plan of the account), so a finished plan never blocks the next one.
 `HISTORY_FORGET=yes` removes them with the rest of the schema; it is refused (nothing removed) while the
 plans still have workouts on Garmin from today on: run `--plan-cleanup` first.

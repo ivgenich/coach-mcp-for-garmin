@@ -207,7 +207,9 @@ the owner only.
   embedding service ([History search](history-search.md)). With `CHECKIN=on` it keeps your morning
   check-ins (feel, legs, symptom group, pain) for 90 days in your own Postgres; `log_checkin` and
   `get_checkins` answer them to your AI client like any tool answer, and nothing else sends them out
-  ([Tools](tools.md#morning-check-in)).
+  ([Tools](tools.md#morning-check-in)). With `ACTIVITY_FEEDBACK=on` it keeps, per Garmin activity, the
+  effort you gave and for a swim the equipment and lengths you named (fixed words only), for 392 days
+  ([Feedback per activity](training-plan.md#feedback-per-activity)).
 
 On the server, `/data` holds the Garmin login tokens (`full` mode) and the sign-in database. In
 `key` mode the key itself is in your server's settings (`GARMIN_PERSONAL_API_KEY`), or sealed on

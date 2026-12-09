@@ -28,6 +28,8 @@ server does.
                                  sessions, adds the plan to get_daily_status / get_weekly_status and serves
                                  log_feedback and plan_activate (write only the app's own database, never
                                  Garmin)
+    ACTIVITY_FEEDBACK            off (default) | on: needs PLAN_TRACKING=on; log_feedback also takes activity_id, one
+                                 record per Garmin activity (rpe, swim equipment, lengths_override; 1.4.0)
     CHECKIN                      off (default) | on: log_checkin and get_checkins, the morning check-in kept 90 days
                                  in the app's own database (never Garmin); needs DATABASE_URL only (not
                                  HISTORY_SEARCH), ROLE=app, either GARMIN_AUTH
@@ -68,6 +70,7 @@ SDK_DISABLED_ENV = "OTEL_SDK_DISABLED"
 PLAN_TOOLS_ENV = "PLAN_TOOLS"
 PLAN_WRITES_ENV = "PLAN_WRITES"
 PLAN_TRACKING_ENV = "PLAN_TRACKING"
+ACTIVITY_FEEDBACK_ENV = "ACTIVITY_FEEDBACK"
 CHECKIN_ENV = "CHECKIN"
 SKILLS_ENV = "SKILLS"
 
@@ -157,6 +160,8 @@ ERR_P4 = "PLAN_TOOLS=on needs GARMIN_AUTH=full: Garmin's Personal API key does n
 ERR_P5 = "PLAN_WRITES=on needs PLAN_TOOLS=on"
 ERR_P_TRACKING_VALUE = "PLAN_TRACKING must be off or on (the default is off)"
 ERR_P_TRACKING_NEEDS = "PLAN_TRACKING=on needs PLAN_TOOLS=on"
+ERR_P_ACTIVITY_VALUE = "ACTIVITY_FEEDBACK must be off or on (the default is off)"
+ERR_P_ACTIVITY_NEEDS = "ACTIVITY_FEEDBACK=on needs PLAN_TRACKING=on: log_feedback is served only with plan tracking"
 ERR_P6 = "PLAN_TOOLS and PLAN_WRITES are read by ROLE=app only: leave them unset on the worker and enqueue services"
 ERR_C1 = "CHECKIN must be off or on (the default is off)"
 ERR_C2 = "CHECKIN=on needs DATABASE_URL, the URL of the Postgres database that keeps check-ins; or set CHECKIN=off"
@@ -207,6 +212,7 @@ class FeatureConfig:
     plan_tools: bool = False
     plan_writes: bool = False
     plan_tracking: bool = False
+    activity_feedback: bool = False
     checkin: bool = False
     skills: bool = False
     database_url: Optional[str] = field(default=None, repr=False, compare=False)
@@ -235,6 +241,8 @@ class FeatureConfig:
             parts.append("plan writes on")
         if self.plan_tracking:
             parts.append("plan tracking on")
+        if self.activity_feedback:
+            parts.append("activity feedback on")
         if self.checkin:
             parts.append("check-in on")
         if self.skills:
@@ -413,6 +421,28 @@ def _skills_switch(env: Mapping[str, str], errors: List[str]) -> bool:
     return bool(skills)
 
 
+def _tracking_switch(env: Mapping[str, str], plan_tools: bool, errors: List[str]) -> bool:
+    """PLAN_TRACKING as asked (True even without PLAN_TOOLS=on), with its ERR_P_TRACKING_* lines added."""
+    tracking = _switch(env, PLAN_TRACKING_ENV)
+    if tracking is None:
+        errors.append(ERR_P_TRACKING_VALUE)
+        return False
+    if tracking and not plan_tools:
+        errors.append(ERR_P_TRACKING_NEEDS)
+    return tracking
+
+
+def _activity_switch(env: Mapping[str, str], plan_tracking: bool, errors: List[str]) -> bool:
+    """ACTIVITY_FEEDBACK as asked (True even without PLAN_TRACKING=on), with its ERR_P_ACTIVITY_* lines added."""
+    activity = _switch(env, ACTIVITY_FEEDBACK_ENV)
+    if activity is None:
+        errors.append(ERR_P_ACTIVITY_VALUE)
+        return False
+    if activity and not plan_tracking:
+        errors.append(ERR_P_ACTIVITY_NEEDS)
+    return activity
+
+
 def _parse(env: Mapping[str, str]) -> Tuple[FeatureConfig, List[str]]:
     errors: List[str] = []
     notes: List[str] = []
@@ -505,12 +535,8 @@ def _parse(env: Mapping[str, str]) -> Tuple[FeatureConfig, List[str]]:
             errors.append(ERR_P4)
     if plan_writes and not plan_tools:
         errors.append(ERR_P5)
-    plan_tracking = _switch(env, PLAN_TRACKING_ENV)
-    if plan_tracking is None:
-        errors.append(ERR_P_TRACKING_VALUE)
-        plan_tracking = False
-    if plan_tracking and not plan_tools:
-        errors.append(ERR_P_TRACKING_NEEDS)
+    plan_tracking = _tracking_switch(env, bool(plan_tools), errors)
+    activity_feedback = _activity_switch(env, plan_tracking, errors)
     plan_ok = bool(plan_tools) and bool(history) and garmin_auth == "full" and role == "app"
     if plan_ok and plan_writes:
         notes.append(NOTE_PLAN_WRITES)
@@ -531,6 +557,7 @@ def _parse(env: Mapping[str, str]) -> Tuple[FeatureConfig, List[str]]:
         plan_tools=plan_ok,
         plan_writes=plan_ok and bool(plan_writes),
         plan_tracking=plan_ok and bool(plan_tracking),
+        activity_feedback=plan_ok and bool(plan_tracking) and bool(activity_feedback),
         checkin=bool(checkin) and role == "app" and db_ok,
         # Read by the app only (the worker and the scheduler serve no MCP); it needs nothing else.
         skills=_skills_switch(env, errors) and role == "app",

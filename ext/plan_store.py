@@ -35,9 +35,15 @@ sharp for a session that is not one of the plan's own (a coach's workout on the 
 workout, an unplanned session) in day_feedback, one record per account and local date, with the same checks and
 merge rules as a plan session's feedback (merge_feedback). It needs no plan; clear_day_feedback removes one day.
 
+Feedback per activity (1.4.0, migration 007, ACTIVITY_FEEDBACK=on): log_feedback's activity form stores rpe, the
+swim equipment and lengths_override (activity_feedback.py checks and merges them) and Garmin's facts of the activity
+(day, sport, band, moving time) in activity_feedback, one record per account and Garmin activity;
+clear_activity_feedback removes one, activity_rpe_history reads one sport and band.
+
 Retention (history_jobs.sweep): drafts untouched for 30 days, cancelled or finished plans 392 days after
 they ended (with their versions, workouts, feedback and changes), tokens 7 days after they expired, feedback by
-date 392 days after its day. HISTORY_FORGET drops the schema with all of them.
+date 392 days after its day, activity feedback 392 days after the activity's day. HISTORY_FORGET drops the schema
+with all of them.
 """
 
 from __future__ import annotations
@@ -92,6 +98,7 @@ DRAFT_DAYS = 30
 ENDED_DAYS = 392
 TOKEN_DAYS = 7
 DAY_FEEDBACK_DAYS = ENDED_DAYS  # feedback by date (D7, 1.2.5): kept as long as an ended plan's
+ACTIVITY_FEEDBACK_DAYS = ENDED_DAYS  # activity feedback (1.4.0): as feedback by date and the history index
 
 
 class StoreError(RuntimeError):
@@ -184,6 +191,21 @@ class PlanStore(Protocol):
     ) -> bool: ...
     def day_feedback(self, account_fp: str, date_from: dt.date, date_to: dt.date) -> List[Dict[str, Any]]: ...
     def clear_day_feedback(self, account_fp: str, day: dt.date) -> bool: ...
+    # 1.4.0 (ACTIVITY_FEEDBACK=on): how one Garmin activity felt (activity_feedback.py).
+    def save_activity_feedback(
+        self,
+        account_fp: str,
+        activity_id: int,
+        facts: Mapping[str, Any],
+        rpe: Optional[int] = None,
+        equipment: Optional[List[str]] = None,
+        lengths_override: Optional[List[Dict[str, Any]]] = None,
+    ) -> Tuple[bool, Dict[str, Any]]: ...
+    def activity_feedback(self, account_fp: str, activity_id: int) -> Optional[Dict[str, Any]]: ...
+    def activity_rpe_history(
+        self, account_fp: str, sport: str, band: str, date_from: dt.date, date_to: dt.date
+    ) -> List[Dict[str, Any]]: ...
+    def clear_activity_feedback(self, account_fp: str, activity_id: int) -> bool: ...
     def links(self, plan_id: str) -> List[Dict[str, Any]]: ...
     def save_changes(
         self, plan_id: str, week_start: dt.date, changes: List[Dict[str, Any]]
@@ -423,6 +445,48 @@ def _day_args(account_fp: Any, day: Any) -> Tuple[str, dt.date]:
 def _day_cutoff(now: dt.datetime) -> dt.date:
     """Feedback by date before this day is swept (DAY_FEEDBACK_DAYS after its day)."""
     return (now - dt.timedelta(days=DAY_FEEDBACK_DAYS)).date()
+
+
+def _activity_cutoff(now: dt.datetime) -> dt.date:
+    """Activity feedback of an activity before this day is swept (ACTIVITY_FEEDBACK_DAYS after the activity's day,
+    or after the day it was logged when Garmin gave no date)."""
+    return (now - dt.timedelta(days=ACTIVITY_FEEDBACK_DAYS)).date()
+
+
+def _activity_args(account_fp: Any, activity_id: Any) -> Tuple[str, int]:
+    import activity_feedback as af
+
+    if isinstance(activity_id, bool) or not isinstance(activity_id, int):
+        raise ValueError("plans: an activity id is a positive whole number")
+    return _fp(account_fp), af.check_activity_id(activity_id)
+
+
+def _activity_given(rpe: Any, equipment: Any, lengths_override: Any) -> Dict[str, Any]:
+    import activity_feedback as af
+
+    given: Dict[str, Any] = {}
+    if rpe is not None:
+        given["rpe"] = af.check_rpe(rpe)
+    if equipment is not None:
+        given["equipment"] = af.check_equipment(equipment)
+    if lengths_override is not None:
+        given["lengths_override"] = af.check_lengths(lengths_override)
+    return given
+
+
+def _activity_row(
+    old: Optional[Mapping[str, Any]], facts: Mapping[str, Any], given: Mapping[str, Any], activity_id: int
+) -> Dict[str, Any]:
+    """The row a save leaves: the values given over the stored ones (activity_feedback.merge), and Garmin's facts
+    of this call, a fact it did not give this time kept from the stored row."""
+    import activity_feedback as af
+
+    new = af.check_facts(facts)
+    was = old or {}
+    row = {k: new[k] if new[k] is not None else was.get(k) for k in ("day", "sport", "band", "moving_s")}
+    row.update(af.merge(old, given))
+    row["activity_id"] = activity_id
+    return row
 
 
 # --- Stage 4 checks: weekly changes ----------------------------------------------------------------------------
@@ -728,6 +792,7 @@ class MemoryPlanStore:
         self.tokens: Dict[str, Dict[str, Any]] = {}
         self.feedback_rows: Dict[Tuple[str, str], Dict[str, Any]] = {}
         self.day_feedback_rows: Dict[Tuple[str, dt.date], Dict[str, Any]] = {}
+        self.activity_feedback_rows: Dict[Tuple[str, int], Dict[str, Any]] = {}
         self.changes: Dict[str, Dict[str, Any]] = {}
         self.is_ready = True
 
@@ -900,7 +965,14 @@ class MemoryPlanStore:
             days = [k for k in self.day_feedback_rows if k[1] < _day_cutoff(now)]
             for k in days:
                 del self.day_feedback_rows[k]
-        return {"plans": len(gone), "tokens": len(tokens), "day_feedback": len(days)}
+            acts = [
+                k
+                for k, r in self.activity_feedback_rows.items()
+                if (r["day"] or r["created_at"].date()) < _activity_cutoff(now)
+            ]
+            for ka in acts:
+                del self.activity_feedback_rows[ka]
+        return {"plans": len(gone), "tokens": len(tokens), "day_feedback": len(days), "activity_feedback": len(acts)}
 
     def _delete_plan(self, pid: str) -> None:
         self.plans.pop(pid, None)
@@ -1030,6 +1102,48 @@ class MemoryPlanStore:
         fp, day = _day_args(account_fp, day)
         with self._lock:
             return self.day_feedback_rows.pop((fp, day), None) is not None
+
+    # --- 1.4.0: feedback per activity (ACTIVITY_FEEDBACK=on) ---
+
+    def save_activity_feedback(self, account_fp, activity_id, facts, rpe=None, equipment=None, lengths_override=None):
+        """Upsert the account's feedback of one Garmin activity: the values given over the stored ones, Garmin's
+        facts of this call. (True when it is new, the row now stored)."""
+        fp, aid = _activity_args(account_fp, activity_id)
+        given = _activity_given(rpe, equipment, lengths_override)
+        now = self._clock()
+        with self._lock:
+            old = self.activity_feedback_rows.get((fp, aid))
+            row = _activity_row(old, facts, given, aid)
+            row.update(created_at=old["created_at"] if old else now, updated_at=now)
+            self.activity_feedback_rows[(fp, aid)] = row
+            return old is None, copy.deepcopy(row)
+
+    def activity_feedback(self, account_fp, activity_id):
+        """The account's feedback of one activity (activity_feedback.KEYS), or None."""
+        fp, aid = _activity_args(account_fp, activity_id)
+        with self._lock:
+            row = self.activity_feedback_rows.get((fp, aid))
+            return copy.deepcopy(row) if row is not None else None
+
+    def activity_rpe_history(self, account_fp, sport, band, date_from, date_to):
+        """The account's activity feedback of one sport and band from date_from to date_to (both included),
+        newest first."""
+        import activity_feedback as af
+
+        fp, first, last = _fp(account_fp), _date_arg(date_from, "date_from"), _date_arg(date_to, "date_to")
+        with self._lock:
+            rows = [
+                copy.deepcopy(r)
+                for (f, _a), r in self.activity_feedback_rows.items()
+                if f == fp and r["sport"] == sport and r["band"] == band and r["day"] and first <= r["day"] <= last
+            ]
+        return af.sort_history(rows)
+
+    def clear_activity_feedback(self, account_fp, activity_id):
+        """Remove the account's feedback of one activity; True when there was one."""
+        fp, aid = _activity_args(account_fp, activity_id)
+        with self._lock:
+            return self.activity_feedback_rows.pop((fp, aid), None) is not None
 
     # --- Stage 4: weekly changes ---
 
@@ -1499,14 +1613,21 @@ class PgPlanStore:
                 (now - dt.timedelta(days=TOKEN_DAYS),),
             )
             days = self._rows(c, f"DELETE FROM {SCHEMA}.day_feedback WHERE day < %s RETURNING 1", (_day_cutoff(now),))
-        if plans or tokens or days:
+            acts = self._rows(
+                c,
+                f"DELETE FROM {SCHEMA}.activity_feedback WHERE coalesce(day, created_at::date) < %s RETURNING 1",
+                (_activity_cutoff(now),),
+            )
+        if plans or tokens or days or acts:
             LOG.info(
-                "plans: retention removed %d plan(s), %d token(s) and %d day(s) of feedback by date",
+                "plans: retention removed %d plan(s), %d token(s), %d day(s) of feedback by date and %d activity "
+                "feedback record(s)",
                 len(plans),
                 len(tokens),
                 len(days),
+                len(acts),
             )
-        return {"plans": len(plans), "tokens": len(tokens), "day_feedback": len(days)}
+        return {"plans": len(plans), "tokens": len(tokens), "day_feedback": len(days), "activity_feedback": len(acts)}
 
     # --- Stage 2: tokens and the plan's workouts on Garmin ---------------------------------------------------
     # Times come from Python (now()), like MemoryPlanStore's clock, so a token's windows read the same on both.
@@ -1792,6 +1913,86 @@ class PgPlanStore:
         with self.transaction() as c:
             rows = self._rows(
                 c, f"DELETE FROM {SCHEMA}.day_feedback WHERE account_fp = %s AND day = %s RETURNING 1", (fp, day)
+            )
+        return bool(rows)
+
+    # --- 1.4.0: feedback per activity (ACTIVITY_FEEDBACK=on) ---
+
+    _ACTIVITY_COLS = "activity_id, day, sport, band, moving_s, rpe, equipment, lengths_override, created_at, updated_at"
+
+    def _activity_dict(self, row: tuple) -> Dict[str, Any]:
+        out = dict(zip(self._ACTIVITY_COLS.split(", "), row))
+        out["equipment"] = list(out["equipment"] or [])
+        out["lengths_override"] = list(_loads(out["lengths_override"]) or [])
+        return out
+
+    def save_activity_feedback(self, account_fp, activity_id, facts, rpe=None, equipment=None, lengths_override=None):
+        fp, aid = _activity_args(account_fp, activity_id)
+        given = _activity_given(rpe, equipment, lengths_override)
+        sql = (
+            f"INSERT INTO {SCHEMA}.activity_feedback (account_fp, activity_id, day, sport, band, moving_s, rpe, "
+            "equipment, lengths_override) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) "
+            "ON CONFLICT (account_fp, activity_id) DO UPDATE SET day = EXCLUDED.day, sport = EXCLUDED.sport, "
+            "band = EXCLUDED.band, moving_s = EXCLUDED.moving_s, rpe = EXCLUDED.rpe, equipment = EXCLUDED.equipment, "
+            f"lengths_override = EXCLUDED.lengths_override, updated_at = now() RETURNING (xmax = 0), {self._ACTIVITY_COLS}"
+        )
+        with self.transaction() as c:
+            # the values not given keep their stored ones (activity_feedback.merge), read under a row lock
+            got = self._rows(
+                c,
+                f"SELECT {self._ACTIVITY_COLS} FROM {SCHEMA}.activity_feedback "
+                "WHERE account_fp = %s AND activity_id = %s FOR UPDATE",
+                (fp, aid),
+            )
+            old = self._activity_dict(got[0]) if got else None
+            row = _activity_row(old, facts, given, aid)
+            rows = self._rows(
+                c,
+                sql,
+                (
+                    fp,
+                    aid,
+                    row["day"],
+                    row["sport"],
+                    row["band"],
+                    row["moving_s"],
+                    row["rpe"],
+                    row["equipment"],
+                    self._Jsonb(row["lengths_override"]),
+                ),
+            )
+        return bool(rows[0][0]), self._activity_dict(rows[0][1:])
+
+    def activity_feedback(self, account_fp, activity_id):
+        fp, aid = _activity_args(account_fp, activity_id)
+        with self.transaction() as c:
+            rows = self._rows(
+                c,
+                f"SELECT {self._ACTIVITY_COLS} FROM {SCHEMA}.activity_feedback WHERE account_fp = %s AND activity_id = %s",
+                (fp, aid),
+            )
+        return self._activity_dict(rows[0]) if rows else None
+
+    def activity_rpe_history(self, account_fp, sport, band, date_from, date_to):
+        fp, first, last = _fp(account_fp), _date_arg(date_from, "date_from"), _date_arg(date_to, "date_to")
+        if not isinstance(sport, str) or not isinstance(band, str):
+            raise ValueError("plans: sport and band are words")
+        with self.transaction() as c:
+            rows = self._rows(
+                c,
+                f"SELECT {self._ACTIVITY_COLS} FROM {SCHEMA}.activity_feedback WHERE account_fp = %s AND sport = %s "
+                "AND band = %s AND day BETWEEN %s AND %s ORDER BY day DESC, activity_id DESC",
+                (fp, sport, band, first, last),
+            )
+        return [self._activity_dict(r) for r in rows]
+
+    def clear_activity_feedback(self, account_fp, activity_id):
+        fp, aid = _activity_args(account_fp, activity_id)
+        with self.transaction() as c:
+            rows = self._rows(
+                c,
+                f"DELETE FROM {SCHEMA}.activity_feedback WHERE account_fp = %s AND activity_id = %s RETURNING 1",
+                (fp, aid),
             )
         return bool(rows)
 
