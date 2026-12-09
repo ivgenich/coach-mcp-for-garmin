@@ -356,8 +356,18 @@ database: on Docker that database comes only with history search. Turn history s
 then add the line `CHECKIN=on` to `.env` and run `docker compose up -d --force-recreate app`.
 `./scripts/setup.sh --check` reports `CHECKIN=on` without `compose.history.yaml` as a problem.
 
+The [stored activity analyses](tools.md#stored-activity-analyses) (`ANALYSIS_STORE=on`, from 1.4.0) use
+the same database, so they too come only with history search. Add the line `ANALYSIS_STORE=on` to `.env`
+and run `docker compose up -d --force-recreate app worker scheduler`: the worker and the scheduler read it
+too, for the paced backfill of the last six months. The
+[feedback per activity](training-plan.md#feedback-per-activity) (`ACTIVITY_FEEDBACK=on`) needs
+`PLAN_TRACKING=on`, so `full` mode and the training plans. `./scripts/setup.sh --check` reports
+`ANALYSIS_STORE=on` or `ACTIVITY_FEEDBACK=on` without `compose.history.yaml`, and `ACTIVITY_FEEDBACK=on`
+without `PLAN_TRACKING=on`, as problems.
+
 To turn it off, run setup.sh again and answer no (or `SETUP_HISTORY=no`). It removes
-`HISTORY_SEARCH`, `CHECKIN`, the plan switches and `compose.history.yaml` from `COMPOSE_FILE`,
+`HISTORY_SEARCH`, `CHECKIN`, `ANALYSIS_STORE`, the plan switches (with `ACTIVITY_FEEDBACK`) and
+`compose.history.yaml` from `COMPOSE_FILE`,
 and stops the three services. It keeps the database volume and its `POSTGRES_PASSWORD` (and
 `HISTORY_TOKEN_KEY`), so turning it on again finds your history. To delete the history for good after that:
 `docker volume rm coach-mcp-for-garmin_history-db coach-mcp-for-garmin_worker-data` (the names

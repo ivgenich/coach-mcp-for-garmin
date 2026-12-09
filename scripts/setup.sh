@@ -1209,7 +1209,8 @@ do_history() {
 			fi
 		else
 			info "Key mode: history search only. Training plans need GARMIN_AUTH=full: Garmin's Personal API key does not serve the plan's sources."
-			for plan in PLAN_TOOLS PLAN_TRACKING PLAN_WRITES; do
+			# ACTIVITY_FEEDBACK needs PLAN_TRACKING: left alone, the app would not start.
+			for plan in PLAN_TOOLS PLAN_TRACKING PLAN_WRITES ACTIVITY_FEEDBACK; do
 				if env_has .env "$plan"; then
 					env_unset .env "$plan"
 					info "Removed $plan: the plan tools need full mode."
@@ -1219,11 +1220,12 @@ do_history() {
 		writes="$(lower "$(trim "$(env_get .env PLAN_WRITES 2>/dev/null || true)")")"
 		if [[ $writes == on ]]; then info "PLAN_WRITES=on is in .env (you set it; this script never turns it on)."; fi
 	else
-		for plan in HISTORY_SEARCH PLAN_TOOLS PLAN_TRACKING PLAN_WRITES CHECKIN; do
+		# Each of these needs the database (ACTIVITY_FEEDBACK through PLAN_TRACKING): left alone, the app would not start.
+		for plan in HISTORY_SEARCH PLAN_TOOLS PLAN_TRACKING PLAN_WRITES CHECKIN ACTIVITY_FEEDBACK ANALYSIS_STORE; do
 			if env_has .env "$plan"; then env_unset .env "$plan"; fi
 		done
 		if [[ $cur == yes ]]; then
-			info "Turned off: removed HISTORY_SEARCH, CHECKIN and the plan switches; db, worker and scheduler stop."
+			info "Turned off: removed HISTORY_SEARCH, CHECKIN, ANALYSIS_STORE and the plan switches; db, worker and scheduler stop."
 			info "Kept: the database volume $(db_volume) and its POSTGRES_PASSWORD (and HISTORY_TOKEN_KEY) in .env,"
 			info "so turning it on again finds your history. To delete the history for good, after this run:"
 			info "  docker volume rm $(db_volume) $(project_name)_worker-data"
@@ -1401,7 +1403,7 @@ check_source() {
 
 # check_history_settings AUTH: --check's look at the history lines of .env, by name only; sets HISTORY.
 check_history_settings() {
-	local auth=$1 cf v
+	local auth=$1 cf v name
 	cf="$(trim "$(env_get .env COMPOSE_FILE 2>/dev/null || true)")"
 	v="$(lower "$(trim "$(env_get .env HISTORY_SEARCH 2>/dev/null || true)")")"
 	if [[ $cf != *"$HISTORY_FILE"* ]]; then
@@ -1412,11 +1414,13 @@ check_history_settings() {
 		else
 			info "History search: off"
 		fi
-		v="$(lower "$(trim "$(env_get .env CHECKIN 2>/dev/null || true)")")"
-		if [[ $v == on ]]; then
-			problem "CHECKIN=on, but COMPOSE_FILE does not add $HISTORY_FILE: the app would not start (no database)." \
-				"Answer yes to the history question of scripts/setup.sh, or remove the CHECKIN line."
-		fi
+		for name in CHECKIN ANALYSIS_STORE ACTIVITY_FEEDBACK; do
+			v="$(lower "$(trim "$(env_get .env "$name" 2>/dev/null || true)")")"
+			if [[ $v == on ]]; then
+				problem "$name=on, but COMPOSE_FILE does not add $HISTORY_FILE: the app would not start (no database)." \
+					"Answer yes to the history question of scripts/setup.sh, or remove the $name line."
+			fi
+		done
 		return 0
 	fi
 	HISTORY=yes
@@ -1439,6 +1443,11 @@ check_history_settings() {
 	fi
 	v="$(lower "$(trim "$(env_get .env PLAN_WRITES 2>/dev/null || true)")")"
 	if [[ $v == on ]]; then info "PLAN_WRITES: on (set by you; scripts/setup.sh never turns it on)"; fi
+	v="$(lower "$(trim "$(env_get .env ACTIVITY_FEEDBACK 2>/dev/null || true)")")"
+	if [[ $v == on && "$(lower "$(trim "$(env_get .env PLAN_TRACKING 2>/dev/null || true)")")" != on ]]; then
+		problem "ACTIVITY_FEEDBACK=on without PLAN_TRACKING=on: the app would not start." \
+			"Set PLAN_TRACKING=on (it needs PLAN_TOOLS=on and full mode), or remove the ACTIVITY_FEEDBACK line."
+	fi
 	return 0
 }
 # check_job_queue: --check's look at the worker's queue (history.jobs) through the db container:

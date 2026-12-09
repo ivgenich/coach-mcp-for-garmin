@@ -54,6 +54,10 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ### Fixed
 
+- `scripts/setup.sh`: turning history off also removes `ACTIVITY_FEEDBACK` and `ANALYSIS_STORE`, moving to key
+  mode also removes `ACTIVITY_FEEDBACK`, so the app still starts; `--check` names `ANALYSIS_STORE=on` or
+  `ACTIVITY_FEEDBACK=on` without the history overlay, and `ACTIVITY_FEEDBACK=on` without `PLAN_TRACKING=on`
+  ([History search and training plans](docs/deploy-docker.md#history-search-and-training-plans)).
 - Evals: `scripts/evals.sh` refuses to run on an evals venv that no longer matches the locked pins or the
   upstream commit, lists the differences and says to run `scripts/evals.sh setup`
   ([Run it](docs/evals.md#run-it)).

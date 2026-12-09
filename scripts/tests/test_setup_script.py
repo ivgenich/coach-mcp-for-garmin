@@ -1214,12 +1214,21 @@ class SetupScript(unittest.TestCase):
     def test_history_off_removes_the_lines_and_keeps_the_database(self):
         self.check(self.history("full")[0] == 0, "")
         with open(self.box.path(".env"), "a", encoding="utf-8") as f:
-            f.write("CHECKIN=on\n")  # the check-in needs the history database on Docker
+            # Each needs the history database on Docker: left in .env, the app would not start.
+            f.write("CHECKIN=on\nPLAN_TRACKING=on\nACTIVITY_FEEDBACK=on\nANALYSIS_STORE=on\n")
         first = env_values(self.box.path(".env"))
         rc, out, log = self.history("full", SETUP_HISTORY="no")
         self.check(rc == 0, out, log)
         values = env_values(self.box.path(".env"))
-        for name in ("HISTORY_SEARCH", "PLAN_TOOLS", "CHECKIN", "COMPOSE_FILE"):
+        for name in (
+            "HISTORY_SEARCH",
+            "PLAN_TOOLS",
+            "PLAN_TRACKING",
+            "CHECKIN",
+            "ACTIVITY_FEEDBACK",
+            "ANALYSIS_STORE",
+            "COMPOSE_FILE",
+        ):
             self.assertNotIn(name, values)
         # The password stays for the kept volume, and says how to delete it.
         self.assertEqual(values["POSTGRES_PASSWORD"], first["POSTGRES_PASSWORD"])
@@ -1233,7 +1242,7 @@ class SetupScript(unittest.TestCase):
     def test_history_switch_to_key_mode_removes_the_plan_lines(self):
         self.check(self.history("full")[0] == 0, "")
         with open(self.box.path(".env"), "a", encoding="utf-8") as f:
-            f.write("PLAN_TRACKING=on\n")
+            f.write("PLAN_TRACKING=on\nACTIVITY_FEEDBACK=on\nANALYSIS_STORE=on\n")
         # A new .env with key mode in a terminal-less run means moving the old one away; here, fill it by hand.
         env = self.read_env().replace("GARMIN_AUTH=full", "GARMIN_AUTH=key")
         env += "GARMIN_PERSONAL_API_KEY='%s'\n" % self.key
@@ -1244,6 +1253,8 @@ class SetupScript(unittest.TestCase):
         values = env_values(self.box.path(".env"))
         self.assertNotIn("PLAN_TOOLS", values)
         self.assertNotIn("PLAN_TRACKING", values)
+        self.assertNotIn("ACTIVITY_FEEDBACK", values)  # it needs PLAN_TRACKING
+        self.assertEqual(values["ANALYSIS_STORE"], "on")  # the store needs only the database
         self.assertEqual(values["HISTORY_SEARCH"], "on")
         self.assertIn("Removed PLAN_TOOLS: the plan tools need full mode.", out)
 
@@ -1552,6 +1563,26 @@ class SetupScript(unittest.TestCase):
             f.write("CHECKIN=on\n")
         rc, out, log = self.box.run({}, args=("--check",))
         self.check(rc == 1 and "CHECKIN=on, but COMPOSE_FILE does not add compose.history.yaml" in out, out, log)
+
+    def test_check_store_and_feedback_without_the_compose_file(self):
+        self.check(self.install()[0] == 0, "")
+        with open(self.box.path(".env"), "a", encoding="utf-8") as f:
+            f.write("ANALYSIS_STORE=on\nACTIVITY_FEEDBACK=on\n")
+        rc, out, log = self.box.run({}, args=("--check",))
+        self.check(rc == 1, out, log)
+        for name in ("ANALYSIS_STORE", "ACTIVITY_FEEDBACK"):
+            self.assertIn("%s=on, but COMPOSE_FILE does not add compose.history.yaml" % name, out)
+
+    def test_check_feedback_without_plan_tracking(self):
+        self.check(self.history("full")[0] == 0, "")
+        with open(self.box.path(".env"), "a", encoding="utf-8") as f:
+            f.write("ACTIVITY_FEEDBACK=on\n")
+        rc, out, log = self.box.run({}, args=("--check",))
+        self.check(rc == 1 and "ACTIVITY_FEEDBACK=on without PLAN_TRACKING=on" in out, out, log)
+        with open(self.box.path(".env"), "a", encoding="utf-8") as f:
+            f.write("PLAN_TRACKING=on\n")
+        rc, out, log = self.box.run({}, args=("--check",))
+        self.check("ACTIVITY_FEEDBACK=on without PLAN_TRACKING=on" not in out, out, log)
 
     def history_calls(self, log):
         return [
