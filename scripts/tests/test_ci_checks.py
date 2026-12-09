@@ -1381,8 +1381,10 @@ class DebianPins(unittest.TestCase):
         text = self.cc.read(self.cc.DOCKERFILE)
         self.assertEqual(self.cc.debian_pin_problems(text, self.cc.DEBIAN_PINS_BASE), [])
         pins = self.cc.dockerfile_debian_pins(text)
-        self.assertEqual(sorted(pins), ["libssl3t64", "openssl", "openssl-provider-legacy"])
-        self.assertEqual(len(set(pins.values())), 1, pins)  # one source package, one version
+        self.assertEqual(sorted(pins), ["libc-bin", "libc6", "libssl3t64", "openssl", "openssl-provider-legacy"])
+        # one version per source package: glibc's two, openssl's three
+        self.assertEqual(len({pins["libc-bin"], pins["libc6"]}), 1, pins)
+        self.assertEqual(len({pins[n] for n in ("libssl3t64", "openssl", "openssl-provider-legacy")}), 1, pins)
         # A pinned package needs no image-scan exception: the pin is the fix.
         for vuln, _, reason in self.cc.IMAGE_SCAN_IGNORES:
             for name in pins:

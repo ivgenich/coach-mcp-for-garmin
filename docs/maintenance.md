@@ -424,17 +424,20 @@ differs from `git hash-object licenses/caddy/LICENSE`, vendor the new text (`--j
 Then add the tag and the blob id to `CADDY_LICENSE_BLOBS` in `scripts/tests/test_edge_files.py`, and put the new
 version in `NOTICE`.
 
-On top of the python base, the Dockerfile's first `RUN` installs Debian's openssl again at a fixed
-version: `libssl3t64`, `openssl` and `openssl-provider-legacy` (the three packages of Debian's openssl
-in the base image) at `3.5.10-1~deb13u1` from `trixie-security` (DSA-6682-1, nine High advisories),
-because `python:3.12.16-slim` still has `3.5.9-1~deb13u1`. Those pins were made for the base image's
+On top of the python base, the Dockerfile's first `RUN` installs Debian's openssl and glibc again at
+fixed versions: `libssl3t64`, `openssl` and `openssl-provider-legacy` (the three packages of Debian's
+openssl in the base image) at `3.5.10-1~deb13u1` from `trixie-security` (DSA-6682-1, nine High
+advisories), because `python:3.12.16-slim` still has `3.5.9-1~deb13u1`; and `libc6` and `libc-bin` at
+`2.41-12+deb13u6` (CVE-2026-84243 and CVE-2026-136270, High), because it still has `2.41-12+deb13u5`.
+Those pins were made for the base image's
 digest, which `DEBIAN_PINS_BASE` in `scripts/ci-checks.py` records: `ci-checks.py pin-drift` fails as
 soon as the Dockerfile's python digest moves (Dependabot's docker pull request included). Then look at
-the new image's openssl:
-`docker run --rm --entrypoint dpkg-query python:<tag>@sha256:<digest> -W libssl3t64 openssl openssl-provider-legacy`.
-At the pinned version or later, delete the `RUN apt-get ...` step and the comment above it and set
-`DEBIAN_PINS_BASE = ""` (a later version would fail the build anyway: apt refuses to downgrade). Still
-older, put the new digest into `DEBIAN_PINS_BASE` and keep the step. A build that fails with
+the new image's packages:
+`docker run --rm --entrypoint dpkg-query python:<tag>@sha256:<digest> -W libc6 libc-bin libssl3t64 openssl openssl-provider-legacy`.
+Drop the pins of each package at its pinned version or later (a later version would fail the build
+anyway: apt refuses to downgrade); with no pin left, delete the `RUN apt-get ...` step and the comment
+above it and set `DEBIAN_PINS_BASE = ""`. With pins left, put the new digest into `DEBIAN_PINS_BASE`
+and keep the step. A build that fails with
 `Version '3.5.10-1~deb13u1' for 'libssl3t64' was not found` means Debian has published a newer
 openssl update, which replaces this one in `trixie-security`: pin all three packages at that version.
 

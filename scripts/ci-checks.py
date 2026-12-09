@@ -343,7 +343,8 @@ AUDIT_IGNORES: tuple[tuple[str, str, str], ...] = ()
 # Debian security fix the base image does not have yet (its apt-get RUN, `name=version` each): the base image's
 # digest the pins were made for. pin-drift fails as soon as the Dockerfile's python digest differs: the new
 # image may have the fix itself, and then the RUN goes, and this becomes "" (docs/maintenance.md, "Image scan
-# findings"). Now: Debian's openssl 3.5.10-1~deb13u1 (DSA-6682-1) over the base image's 3.5.9-1~deb13u1.
+# findings"). Now: Debian's openssl 3.5.10-1~deb13u1 (DSA-6682-1) over the base image's 3.5.9-1~deb13u1, and
+# glibc's libc6 and libc-bin 2.41-12+deb13u6 (CVE-2026-84243, CVE-2026-136270) over its 2.41-12+deb13u5.
 DEBIAN_PINS_BASE = "sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016"
 
 # Image scan findings (grype, fixable High or Critical) the image-scan command may let pass: (id, review-by

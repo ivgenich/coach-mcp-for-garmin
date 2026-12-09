@@ -1578,22 +1578,24 @@ class DockerfileFeatures(unittest.TestCase):
         others.add("garmin-connect-personal-api-python")
         self.assertEqual(set(pins) - set(locked), others)
 
-    def test_openssl_is_installed_again_at_the_debian_fix_first(self):
-        """The base image's openssl is older than Debian's security fix: the first RUN installs exactly its three
-        packages again, all at the one fixed version, from the suites the base image lists, and leaves no apt
-        lists behind (scripts/ci-checks.py pin-drift ties the pins to the base digest)."""
+    def test_openssl_and_glibc_are_installed_again_at_the_debian_fix_first(self):
+        """The base image's openssl and glibc are older than Debian's security fixes: the first RUN installs
+        exactly their packages again (glibc's two, openssl's three), each source package's at its one fixed
+        version, from the suites the base image lists, and leaves no apt lists behind (scripts/ci-checks.py
+        pin-drift ties the pins to the base digest)."""
         text = read(os.path.join(ROOT, "Dockerfile"))
         runs = [" ".join(line.split()) for line in text.replace("\\\n", " ").splitlines() if line.startswith("RUN ")]
         apt = [run for run in runs if "apt-get" in run or "dpkg" in run]
         self.assertEqual(apt, runs[:1], apt)  # one apt step, before every pip step
         found = re.fullmatch(
             r"RUN apt-get update && apt-get install --yes --no-install-recommends "
-            r"libssl3t64=(\S+) openssl=(\S+) openssl-provider-legacy=(\S+) "
+            r"libc-bin=(\S+) libc6=(\S+) libssl3t64=(\S+) openssl=(\S+) openssl-provider-legacy=(\S+) "
             r"&& rm -rf /var/lib/apt/lists/\*",
             apt[0],
         )
         self.assertIsNotNone(found, apt[0])
-        self.assertEqual(len(set(found.groups())), 1, found.groups())
+        self.assertEqual(len(set(found.groups()[:2])), 1, found.groups())  # glibc
+        self.assertEqual(len(set(found.groups()[2:])), 1, found.groups())  # openssl
         self.assertLess(text.index("\nFROM python:"), text.index("\nRUN apt-get update"))
         for other in ("sources.list", "--target-release", "--allow-downgrades", "apt-get upgrade"):
             with self.subTest(other=other):

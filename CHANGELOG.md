@@ -98,6 +98,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
   after an MFA code fails. The setup page's login calls the library's client directly, so its steps are
   unchanged; the library's new nutrition, consent and lifestyle calls are not used
   ([garminconnect update](docs/maintenance.md#garminconnect-update-for-maintainers)).
+- The images ship Debian's fixed glibc: the Dockerfile installs `libc6` and `libc-bin` 2.41-12+deb13u6 from
+  `trixie-security` (CVE-2026-84243 and CVE-2026-136270, High) over the python base image's 2.41-12+deb13u5
+  ([Image scan findings](docs/maintenance.md#image-scan-findings-for-maintainers)).
 
 ## [1.3.1] - 2026-12-08
 
