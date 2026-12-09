@@ -1007,6 +1007,7 @@ PRECHECK_ARGS = {
     "S13": {"get_workout_by_id": {"workout_id": 7790001}},
     "L19": {"get_workout_by_id": {"workout_id": 7790001}},
     "S15": {"get_workout_by_id": {"workout_id": 7790002}},
+    "A01": {"analyze_activity": {"activity_id": "8880101"}},
 }
 
 
