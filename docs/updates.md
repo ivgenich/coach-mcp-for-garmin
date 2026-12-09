@@ -9,8 +9,8 @@ numbers, is in [CHANGELOG.md](../CHANGELOG.md).
 ### 1.4.0: one workout rep by rep, how it felt, and skills for Claude
 
 1.4.0 is a minor release: it adds a new read-only tool, `analyze_activity`, and three new switches, all off
-by default. With every switch off the server's answers are those of 1.3.1, plus the new tool and the new
-answer fields below. No rules version of the daily or weekly status changes.
+by default. With every switch off the server's answers are those of 1.3.1, plus the new tool, the new
+answer fields and the new server instructions below. No rules version of the daily or weekly status changes.
 
 **New**
 
@@ -35,6 +35,9 @@ answer fields below. No rules version of the daily or weekly status changes.
 
 **Changed**
 
+- **The server instructions.** The default text (and the key-mode text) sends "How was my swim?" and interval
+  questions to `analyze_activity` and is shorter elsewhere, so every switch combination stays within 2,000
+  characters. Claude gets the new text when the connector reconnects; the red-flag rule still comes first.
 - **garminconnect 0.3.22 (old: 0.3.21).** A login ticket no longer reaches an error text when the step after
   an MFA code fails. Nothing changes in the login steps.
 

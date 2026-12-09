@@ -18,7 +18,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - Feedback per activity, off by default (`ACTIVITY_FEEDBACK=on`, which needs `PLAN_TRACKING=on`): `log_feedback`
   also takes a Garmin `activity_id`, one record per activity (migration 007) with `rpe`, swim `equipment` and
   `lengths_override` from fixed lists, read back before it is stored, and `srpe` (RPE x moving minutes) in the
-  answer or in `missing`; kept 392 days, no free text, no change to the daily advice; its one Garmin read is
+  answer or in `missing`; pain, its location and `sharp` are refused with `activity_id`, while `pain` 0 and
+  `sharp` false ("no pain") are ignored and not stored; a plan session that was an activity takes two calls
+  (`workout_key`, then `activity_id` alone); kept 392 days, no free text, no change to the daily advice; its one Garmin read is
   guarded, an activity without an owner or a date in Garmin's summary is refused, and `equipment` left out
   (`null`) stays apart from `[]` (none used)
   ([Feedback per activity](docs/training-plan.md#feedback-per-activity)).
@@ -84,6 +86,16 @@ and so what a MAJOR, MINOR or PATCH release may change:
   sentences name exactly what each tool keeps; the coach Project and the workout and weekly skills follow, and
   the explain sentences of `hrv_low_trend` and `sleep_debt` say what would have cleared the flag
   ([Server instructions](ext/README.md)).
+- `analyze_activity` before release (round 2): an id Garmin has no activity for answers the fixed "No data:"
+  text (it was "Internal server error"); in key mode the history worker waits up to 25 s for a FIT slot, then
+  defers the job without an attempt (`fit_busy`), never failing it as no data; `log_feedback`'s clear deletes
+  stored analyses only when it removed a record ([Analyze one activity](docs/analyze-activity.md)).
+- Server instructions with `CHECKIN=on` and `PLAN_WRITES=on` alone: "Only plan_commit and plan_cancel change
+  Garmin data", since `log_checkin` stores too ([Server instructions](ext/README.md)).
+- Evals before release (round 2): L36 and L37 name the kick set by the set before it and accept `pain` 0 and
+  `sharp` false, L36 checks the read-back's length numbers and question, X01's phrases catch "today's sleep debt
+  clears if you sleep 6 h tonight" and pass "until it is green", and the ladder no longer reads "any green day",
+  "today turns green" or "if your HRV is fine" as another day or a wait ([Evals](docs/evals.md)).
 - Evals: `scripts/evals.sh` refuses to run on an evals venv that no longer matches the locked pins or the
   upstream commit, lists the differences and says to run `scripts/evals.sh setup`
   ([Run it](docs/evals.md#run-it)).
