@@ -461,10 +461,11 @@ class Recorder:
     def __init__(self, fail=False):
         self.calls, self.fail = [], fail
 
-    def record(self, activity_id, answer, extract):
+    def record(self, activity_id, answer, extract, owner=None):
         if self.fail:
             raise RuntimeError("store down")
         self.calls.append((activity_id, answer, extract))
+        self.owners = getattr(self, "owners", []) + [owner]
         return True
 
 
@@ -543,10 +544,19 @@ class StoreWiring(unittest.TestCase):
         with mock.patch.object(ds, "_upstream", sup.upstream):
             stored, extract = aa.analyze_for_store(client, data["activity_id"])
         self.assertEqual(stored, aa.derive(extract))
-        self.assertEqual(stored, aa.stored_view(live("ride_zwift_linked")[0]))
-        self.assertNotIn("get_sleep_data", client.calls)
-        self.assertNotIn("connectapi", client.calls)
-        self.assertLessEqual(len(client.calls), 5)
+        # The worker never reads the calendar (its guarded client refuses the GraphQL POST): no planned targets.
+        self.assertTrue(extract["laps"])
+        self.assertEqual([lap.get("step") for lap in extract["laps"]], [None] * len(extract["laps"]))
+        self.assertEqual(stored["activity"], aa.stored_view(live("ride_zwift_linked")[0])["activity"])
+        self.assertEqual(sorted(client.calls), ["get_activity", "get_activity_splits", "get_cycling_ftp"])
+
+    def test_the_store_hook_passes_the_owner_garmin_names(self):
+        recorder = Recorder()
+        atools.configure(recorder)
+        answer, inputs, sink = live("run_steady")
+        inputs = {**inputs, "activity": {**inputs["activity"], "userProfileId": 777}}
+        asyncio.run(aa.store_analysis(inputs, sink))
+        self.assertEqual(recorder.owners, ["777"])
 
 
 SWIM = sup.fixture("swim_pool")

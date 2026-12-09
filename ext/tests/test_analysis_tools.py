@@ -219,6 +219,53 @@ class Hook(unittest.TestCase):
             self.assertFalse(self.svc.record(7, {"rules_version": "2"}, {"sport": "run"}))
         self.assertEqual(self.store.rows, {})
 
+    def test_another_owners_activity_is_not_stored(self):
+        """A public or shared activity of another person (Garmin names its owner) never enters this trend."""
+        with captured_records() as records:
+            self.assertFalse(self.svc.record(7, {"rules_version": "2"}, run_extract(TODAY), owner="999"))
+        self.assertEqual(self.store.rows, {})
+        self.assertEqual(
+            [r.getMessage() for r in records], ["analysis: not stored: Garmin names another owner for the activity"]
+        )
+        self.assertTrue(self.svc.record(7, {"rules_version": "2"}, run_extract(TODAY), owner=str(PROFILE)))
+        self.assertTrue(self.svc.record(8, {"rules_version": "2"}, run_extract(TODAY), owner=None))  # none named
+        self.assertEqual({k[1] for k in self.store.rows}, {7, 8})
+
+    def test_an_activity_past_the_retention_is_not_stored(self):
+        old = ast.cutoff(TODAY) - dt.timedelta(days=1)
+        with captured_records():
+            self.assertFalse(self.svc.record(7, {"rules_version": "2"}, run_extract(old)))
+        self.assertEqual(self.store.rows, {})
+
+    def test_log_feedbacks_clear_deletes_the_activitys_stored_analyses(self):
+        """The declared lengths and equipment live on in a stored extract: clearing the record deletes it too."""
+        import plan_tools as pt
+
+        atools.configure(self.svc)
+        self.svc.record(7, {"rules_version": "2"}, run_extract(TODAY))
+        self.svc.record(8, {"rules_version": "2"}, run_extract(TODAY))
+        fp = self.store.account_fp(PROFILE)
+        plans = ps.MemoryPlanStore()
+        feedback = pt.ActivityFeedback(lambda: None, lambda: plans, lambda: TODAY)
+        out = json.loads(feedback._clear(plans, fp, 7))
+        self.assertEqual(out["activity_id"], 7)
+        self.assertEqual({k[1] for k in self.store.rows}, {8})
+
+    def test_forget_activity_deletes_its_stored_analyses(self):
+        atools.configure(None)
+        self.assertEqual(atools.forget_activity("ab" * 32, 7), 0)  # switch off: nothing
+        atools.configure(self.svc)
+        self.svc.record(7, {"rules_version": "2"}, run_extract(TODAY))
+        self.svc.record(8, {"rules_version": "2"}, run_extract(TODAY))
+        fp = self.store.account_fp(PROFILE)
+        self.assertEqual(atools.forget_activity(fp, 7), 1)
+        self.assertEqual({k[1] for k in self.store.rows}, {8})
+        self.store.forget = mock.Mock(side_effect=ps.StoreError("analysis: database error"))
+        with captured_records() as records:
+            self.assertEqual(atools.forget_activity(fp, 8), 0)  # never raises
+        self.assertEqual(len(records), 1)
+        self.assertNotIn(fp, records[0].getMessage())
+
 
 class Registration(unittest.TestCase):
     def test_register_adds_one_short_read_tool(self):

@@ -143,17 +143,45 @@ class MemoryStore(unittest.TestCase):
         self.assertEqual(len(self.store.trend_rows(FP, "run", day, day)), 2)
         self.assertEqual(self.store.trend_rows(FP, "bike", day, day), [])
 
+    def plant(self, aid, day, fp=FP):
+        """A row stored before its day passed the retention (save() refuses it now)."""
+        row = ast.make_row(aid, RULES, answer(RULES), run_extract(day.isoformat()))
+        self.store.rows[(fp, aid, RULES)] = {**row, "account_fp": fp}
+
     def test_retention_is_the_history_one(self):
         keep = TODAY - dt.timedelta(days=hx.RETENTION_DAYS)
         gone = keep - dt.timedelta(days=1)
         self.put(1, keep)
-        self.put(2, gone, fp=OTHER)
+        self.plant(2, gone, fp=OTHER)
         self.assertEqual(ast.cutoff(TODAY), keep)
         self.assertEqual(self.store.retention(), 1)
         self.assertEqual({k[1] for k in self.store.rows}, {1})
-        self.put(3, gone)  # a save purges the account's old rows first, then stores
+        self.plant(3, gone)
+        self.put(4, TODAY)  # a save purges the account's old rows first, then stores
+        self.assertEqual({k[1] for k in self.store.rows}, {1, 4})
+        self.plant(3, gone)
         self.store.trend_rows(FP, "run", gone, TODAY)  # a read purges them too
-        self.assertEqual({k[1] for k in self.store.rows}, {1})
+        self.assertEqual({k[1] for k in self.store.rows}, {1, 4})
+
+    def test_a_row_dated_past_the_retention_is_not_stored(self):
+        gone = ast.cutoff(TODAY) - dt.timedelta(days=1)
+        row = ast.make_row(5, RULES, answer(RULES), run_extract(gone.isoformat()))
+        self.assertTrue(ast.past_retention(row, TODAY))
+        self.assertFalse(self.store.save(FP, row))
+        self.assertEqual(self.store.rows, {})
+        self.store.replace(FP, "0", row)
+        self.assertEqual(self.store.rows, {})
+        self.assertTrue(self.store.save(FP, ast.make_row(6, RULES, answer(RULES), run_extract(TODAY.isoformat()))))
+
+    def test_forget_deletes_one_activitys_rows_of_every_rules_version(self):
+        day = TODAY - dt.timedelta(days=3)
+        self.put(1, day)
+        self.put(1, day, rules="2")
+        self.put(2, day)
+        self.put(1, day, fp=OTHER)
+        self.assertEqual(self.store.forget(FP, 1), 2)
+        self.assertEqual(sorted((k[0], k[1]) for k in self.store.rows), [(FP, 2), (OTHER, 1)])
+        self.assertEqual(self.store.forget(FP, 1), 0)
 
     def test_another_account_is_refused(self):
         self.store.meta[ast.META_ACCOUNT] = OTHER

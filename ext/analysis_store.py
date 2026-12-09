@@ -41,7 +41,9 @@ The account is history_store's fingerprint (the salt in history.meta), as for th
 every read and live write first checks that history.meta does not flag another account (AccountRefused).
 Retention is the history's: rows older than history_extract.RETENTION_DAYS are deleted on each save and each
 trend read (that account's), by retention() at each app start with DATABASE_URL, and by the history worker's
-daily sweep. HISTORY_FORGET drops the schema with them. Like checkin_store: one short connection per call (or the
+daily sweep; save() writes no row that is itself dated before the retention's first day. HISTORY_FORGET drops the
+schema with them, and forget() deletes one activity's rows (log_feedback's clear: an extract may hold the
+athlete's declared lengths and equipment). Like checkin_store: one short connection per call (or the
 caller's `conn`, the worker job's transaction), every driver error is plan_store.StoreError with a fixed text,
 and no log line holds a value, an id or an account.
 """
@@ -353,6 +355,12 @@ def cutoff(today: dt.date) -> dt.date:
     return today - dt.timedelta(days=retention_days())
 
 
+def past_retention(row: Mapping[str, Any], today: dt.date) -> bool:
+    """True when `row` (make_row) is dated before the retention's first day: save() stores no such row, so none
+    lives on until the next purge."""
+    return bool(_day(row["day"]) < cutoff(today))
+
+
 def make_row(
     activity_id: int, rules_version: str, result: Mapping[str, Any], extract: Mapping[str, Any]
 ) -> Dict[str, Any]:
@@ -417,16 +425,20 @@ class MemoryAnalysisStore:
             del self.rows[key]
         return len(keys)
 
-    def save(self, account_fp: Any, row: Mapping[str, Any], *, bound: bool = True, conn: Any = None) -> None:
-        """Upsert `row` (make_row) for the account, after deleting its rows past the retention."""
+    def save(self, account_fp: Any, row: Mapping[str, Any], *, bound: bool = True, conn: Any = None) -> bool:
+        """Upsert `row` (make_row) for the account, after deleting its rows past the retention. False, and nothing
+        written, when the row itself is dated past the retention (past_retention)."""
         fp = _fp(account_fp)
         with self._lock:
             if bound:
                 _bound(self.meta, fp)
             self._purge(fp)
+            if past_retention(row, self._today()):
+                return False
             key = (fp, _activity(row["activity_id"]), _rules(row["rules_version"]))
             self.rows[key] = copy.deepcopy({**row, "account_fp": fp})
             self.writes += 1
+        return True
 
     def replace(self, account_fp: Any, old_version: str, row: Mapping[str, Any], *, conn: Any = None) -> None:
         """Store `row` and delete the same activity's row of `old_version` (a re-derivation)."""
@@ -439,6 +451,15 @@ class MemoryAnalysisStore:
     def delete(self, account_fp: Any, activity_id: int, rules_version: str, *, conn: Any = None) -> bool:
         with self._lock:
             return self.rows.pop((_fp(account_fp), _activity(activity_id), _rules(rules_version)), None) is not None
+
+    def forget(self, account_fp: Any, activity_id: int) -> int:
+        """Delete the account's rows of one activity, every rules version; the number deleted."""
+        fp, aid = _fp(account_fp), _activity(activity_id)
+        with self._lock:
+            keys = [k for k in self.rows if k[0] == fp and k[1] == aid]
+            for key in keys:
+                del self.rows[key]
+        return len(keys)
 
     def stored(self, account_fp: Any, activity_ids: Iterable[int], rules_version: str, *, conn: Any = None) -> Set[int]:
         """The ids of `activity_ids` already stored for the account under `rules_version`."""
@@ -616,18 +637,22 @@ class PgAnalysisStore:
             ),
         )
 
-    def save(self, account_fp: Any, row: Mapping[str, Any], *, bound: bool = True, conn: Any = None) -> None:
+    def save(self, account_fp: Any, row: Mapping[str, Any], *, bound: bool = True, conn: Any = None) -> bool:
         fp = _fp(account_fp)
         with self._use(conn) as c:
             if bound:
                 _bound(self._meta(c), fp)
             self._purge(c, fp)
+            if past_retention(row, self._today()):
+                return False
             self._upsert(c, fp, row)
+        return True
 
     def replace(self, account_fp: Any, old_version: str, row: Mapping[str, Any], *, conn: Any = None) -> None:
         fp = _fp(account_fp)
         with self._use(conn) as c:
-            self._upsert(c, fp, row)
+            if not past_retention(row, self._today()):
+                self._upsert(c, fp, row)
             if old_version != row["rules_version"]:
                 self._rows(
                     c,
@@ -643,6 +668,15 @@ class PgAnalysisStore:
                 (_fp(account_fp), _activity(activity_id), _rules(rules_version)),
             )
         return bool(rows)
+
+    def forget(self, account_fp: Any, activity_id: int) -> int:
+        with self.transaction() as c:
+            rows = self._rows(
+                c,
+                f"DELETE FROM {TABLE} WHERE account_fp = %s AND activity_id = %s RETURNING 1",
+                (_fp(account_fp), _activity(activity_id)),
+            )
+        return len(rows)
 
     def stored(self, account_fp: Any, activity_ids: Iterable[int], rules_version: str, *, conn: Any = None) -> Set[int]:
         ids = sorted({_activity(i) for i in activity_ids})

@@ -34,6 +34,7 @@ import weakref
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Set, Tuple
 
 import activity_feedback as af
+import analysis_tools
 import course_profile
 import daily_status as ds
 import plan_bike as pb
@@ -2780,6 +2781,7 @@ class ActivityFeedback:
         except (ps.StoreError, ValueError) as exc:
             log.warning("plans: log_feedback failed (%s)", type(exc).__name__)
             return _store_error_text(store)
+        analysis_tools.forget_activity(fp, aid)  # stored analyses may copy the cleared lengths and equipment
         note = NOTE_ACTIVITY_CLEARED if removed else NOTE_ACTIVITY_NOTHING
         return sc.compact_json({"cleared": removed, "activity_id": aid, "note": note})
 

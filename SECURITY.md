@@ -432,9 +432,13 @@ only the app's own database, never Garmin, and adds one read-only tool, `get_met
   set of keys and words, and `clean_result` drops every string outside a list of code keys and every
   string that is not a lower-case code word, so no Garmin text reaches the table.
 - **The account.** Rows are keyed by the history index's account fingerprint, and every read and live
-  write first checks that `history.meta` flags no other account, as for the check-ins.
+  write first checks that `history.meta` flags no other account, as for the check-ins. An activity whose
+  owner, as Garmin names it, is another profile (someone else's public or shared activity) is not stored.
 - **Retention.** The history's (`RETENTION_DAYS`), on each write and read, at each app start and in the
-  worker's sweep; `HISTORY_FORGET=yes` drops the table with the schema.
+  worker's sweep; a row that is itself dated past it is never written. `HISTORY_FORGET=yes` drops the table
+  with the schema.
+- **Feedback.** An extract may copy the athlete's declared swim lengths and equipment (`ACTIVITY_FEEDBACK=on`);
+  `log_feedback` with `activity_id` and `clear` deletes that activity's stored analyses with the record.
 - **Garmin calls.** The backfill calls Garmin only through the worker's guarded client (reads only, the
   shared bucket, the window and the cooldowns), at a lower priority than the history index and within
   150 of the 300 daily calls. With the switch off, `analyze_activity` stores nothing and its answer is

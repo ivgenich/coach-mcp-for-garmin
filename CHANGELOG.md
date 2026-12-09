@@ -54,6 +54,11 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ### Fixed
 
+- Stored analyses' backfill (new in this release): a guard refusal pauses the worker without using an attempt,
+  a missing activity fails once, a daily revisit retries old failures, key mode reads the FIT file, no calendar
+  call, an atomic daily share, no-op jobs on a worker without the switch (which `compose.history.yaml` now
+  passes); the live store skips another owner's activity and rows past the retention, and `log_feedback`'s clear
+  deletes the activity's stored analyses ([History worker](docs/history-worker.md#stored-activity-analyses)).
 - Evals: `scripts/evals.sh` refuses to run on an evals venv that no longer matches the locked pins or the
   upstream commit, lists the differences and says to run `scripts/evals.sh setup`
   ([Run it](docs/evals.md#run-it)).
