@@ -341,8 +341,10 @@ Off by default (`PLAN_TOOLS=on`). Details a report may depend on:
   `PLAN_TRACKING=on`) does `log_feedback` take `activity_id`; with it off the tool's arguments, description
   and answers are what they were. It stores, per account and Garmin activity, rpe 1-10, swim equipment and
   length classes from fixed lists, and the activity's date, sport group, band and moving time from one guarded
-  Garmin read of that activity; no note field, no free text, no pain. An activity Garmin does not know or
-  names another owner for is refused, and so is one older than 7 days. Kept 392 days after the activity's
+  Garmin read of that activity; no note field, no free text, no pain. That read goes through the call guard
+  inside the tool (launch.py's guard skips `log_feedback`): refused during a cooldown, counted, and a 429 or a
+  login failure starts the cooldown. An activity Garmin does not know, names another owner for or names no
+  owner for is refused, and so is one older than 7 days or with no date in Garmin's summary (fail closed). Kept 392 days after the activity's
   day; `clear` removes one activity; `HISTORY_FORGET=yes` drops it with the schema. The read-back before the
   call is a rule for the model, as for the check-in, not a check.
 - **Arguments are checked before Garmin is.** `plan_review_week` refuses a `week_start` outside the

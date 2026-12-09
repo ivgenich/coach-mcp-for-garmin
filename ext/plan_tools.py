@@ -36,6 +36,7 @@ from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Seque
 import activity_feedback as af
 import course_profile
 import daily_status as ds
+import garmin_guard
 import plan_bike as pb
 import plan_dto
 import plan_engine as pe
@@ -314,16 +315,19 @@ FEEDBACK_DESCRIPTION = (
 # 1.4.0, ACTIVITY_FEEDBACK=on: log_feedback's activity form (feedback_activity). With the switch off none of this
 # is served: the tool's arguments, description and answers stay as they were.
 ACTIVITY_DESCRIPTION = (
-    "\n\nFor one Garmin activity give activity_id (from get_activities) instead of workout_key or date: one record "
-    "per activity, so a brick or two swims on a day each get their own. It takes rpe and, for a swim, equipment "
-    "(a list of: " + ", ".join(af.EQUIPMENT) + ') and lengths_override (a list of {"length": n, "class": c}: n '
-    "the length's number in the activity, 1 the first, rest lengths counted; c one of: "
+    "\n\nFor one Garmin activity give activity_id (from get_activities or get_activities_by_date) instead of "
+    "workout_key or date: one record per activity, so a brick or two swims on a day each get their own. It takes rpe "
+    "and, for a swim, equipment (a list of: " + ", ".join(af.EQUIPMENT) + "; [] means none was used; leave it out "
+    'when the athlete did not say) and lengths_override (a list of {"length": n, "class": c}: n the length number '
+    "n of analyze_activity's answer, 1 the first, rest lengths counted; c one of: "
     + ", ".join(af.LENGTH_CLASSES)
-    + "). No pain here: log pain with date. Before calling, read the values back to the athlete in one line and "
-    "call only after their yes; the answer gives read_back_en to say back. A later call changes only what it "
-    "gives (a list replaces the stored one; [] empties it). activity_id with clear true removes that record. "
-    "The answer gives srpe (rpe x moving minutes, Foster's session RPE) or lists it in missing; it never changes "
-    "get_daily_status."
+    + "). No pain with activity_id (pain 0 and sharp false are ignored there): log pain with date or workout_key. "
+    "A plan session that was a Garmin activity: workout_key for its rpe and pain (that feeds the plan's "
+    "progression), activity_id in a second call for analyze_activity. Before calling, read the values back to the "
+    "athlete in one line and call only after their yes; the answer gives read_back_en to say back. A later call "
+    "changes only what it gives (a list replaces the stored one; equipment [] says none). activity_id with clear "
+    "true removes that record. The answer gives srpe (rpe x moving minutes, Foster's session RPE) or lists it in "
+    "missing; it never changes get_daily_status."
 )
 ACTIVITY_PAIN_DETAIL = "pain, pain_location and sharp go with date or workout_key, not with activity_id"
 ACTIVITY_ALONE_DETAIL = "give activity_id alone: not with workout_key, date or plan_id"
@@ -336,6 +340,9 @@ ACTIVITY_DAYS_DETAIL = (
 ACTIVITY_UNKNOWN_DETAIL = "activity_id is not an activity of this Garmin account; take one from get_activities"
 TEXT_ACTIVITY_GARMIN = (
     "No data: Garmin did not give this activity's summary this time, so nothing was stored. Try again in a few minutes."
+)
+TEXT_ACTIVITY_INCOMPLETE = (
+    "No data: Garmin's summary of this activity did not give its owner or its date, so nothing was stored."
 )
 NOTE_ACTIVITY = (
     "Feedback for this activity stored. Numbers and fixed words only; nothing else from the conversation is kept. "
@@ -1935,7 +1942,10 @@ def activity_args(
         raise BadInput("clear must be true or false")
     if str(workout_key or "").strip() or str(plan_id or "").strip() or (date is not None and date != ""):
         raise BadInput(ACTIVITY_ALONE_DETAIL)
-    if pain is not None or (pain_location is not None and pain_location != "") or sharp is not None:
+    # pain 0 and sharp false say "no pain" (the date form's defaults, which its description names): ignored here,
+    # never stored. Any other pain value is refused.
+    no_pain = pain is None or (pain == 0 and not isinstance(pain, bool))
+    if not no_pain or (pain_location is not None and pain_location != "") or sharp not in (None, False):
         raise BadInput(ACTIVITY_PAIN_DETAIL)
     try:
         aid = af.check_activity_id(activity_id)
@@ -1948,12 +1958,16 @@ def activity_args(
         raise BadInput(str(exc)) from None
 
 
+class ActivityIncomplete(ValueError):
+    """Garmin's summary did not name the activity's owner or its date: nothing proves the activity may be logged."""
+
+
 def activity_facts(raw: Any, today: dt.date) -> Dict[str, Any]:
-    """Garmin's facts of the activity (af.summary_facts), the day defaulting to `today` when Garmin gave none; a
-    day outside the last af.LOG_DAYS days is BadInput."""
+    """Garmin's facts of the activity (af.summary_facts). No local date from Garmin is ActivityIncomplete (the
+    7-day window cannot be checked); a day outside the last af.LOG_DAYS days is BadInput."""
     facts = af.summary_facts(raw)
     if facts["day"] is None:
-        facts["day"] = today
+        raise ActivityIncomplete("activity feedback: no date")
     if not today - dt.timedelta(days=af.LOG_DAYS - 1) <= facts["day"] <= today:
         raise BadInput(ACTIVITY_DAYS_DETAIL)
     return facts
@@ -2093,11 +2107,16 @@ class PlanService:
     """The three tools' work, Garmin client and store passed in (tests use fakes)."""
 
     def __init__(
-        self, get_client: Callable[[], Any], store: Callable[[], ps.PlanStore], today: Callable[[], dt.date]
+        self,
+        get_client: Callable[[], Any],
+        store: Callable[[], ps.PlanStore],
+        today: Callable[[], dt.date],
+        guard: Optional[Callable[[], Any]] = None,
     ) -> None:
         self._client = get_client
         self._store = store
         self._today = today
+        self._guard = guard  # launch.py's call guard; launch skips log_feedback (NO_GARMIN_TOOLS), so it is used here
 
     async def assess(self, **args: Any) -> str:
         today = self._today()
@@ -2757,11 +2776,16 @@ class ActivityFeedback:
     get_daily_status."""
 
     def __init__(
-        self, get_client: Callable[[], Any], store: Callable[[], ps.PlanStore], today: Callable[[], dt.date]
+        self,
+        get_client: Callable[[], Any],
+        store: Callable[[], ps.PlanStore],
+        today: Callable[[], dt.date],
+        guard: Optional[Callable[[], Any]] = None,
     ) -> None:
         self._client = get_client
         self._store = store
         self._today = today
+        self._guard = guard  # launch.py's call guard; launch skips log_feedback (NO_GARMIN_TOOLS), so it is used here
 
     def _account(self) -> Tuple[Optional[ps.PlanStore], Optional[str], Optional[str]]:
         """(store, account fingerprint, a failure text): the account the history index recorded, as the date form."""
@@ -2783,14 +2807,42 @@ class ActivityFeedback:
         note = NOTE_ACTIVITY_CLEARED if removed else NOTE_ACTIVITY_NOTHING
         return sc.compact_json({"cleared": removed, "activity_id": aid, "note": note})
 
+    def _guard_before(self) -> Tuple[Any, Optional[str]]:
+        """(the guard to tell the outcome, None) or (None, the rate-limit text): refused during a cooldown, before
+        any Garmin call. A guard that breaks is left out, as launch.py does: it never breaks a call."""
+        guard = self._guard() if self._guard is not None else None
+        if guard is None:
+            return None, None
+        try:
+            guard.before_call(garmin_guard.TOOL)
+        except garmin_guard.GuardBlocked:
+            return None, tool_errors.client_text(tool_errors.RATE_LIMITED)
+        except Exception:  # noqa: BLE001 - the guard never breaks a call
+            return None, None
+        guard.live_call_started()
+        return guard, None
+
     async def _summary(self, aid: int) -> Tuple[Any, Optional[str]]:
-        """(get_activity's answer, None) or (None, the answer to give: a failure or an unknown id)."""
-        client = self._client()
-        results = await sc.fetch_all({"activity": (client.get_activity, (aid,), {})}, first="activity")
+        """(get_activity's answer, None) or (None, the answer to give: a failure or an unknown id). One guarded
+        Garmin call; the client's method is looked up in the worker thread (sc.client_method)."""
+        guard, blocked = self._guard_before()
+        if blocked is not None:
+            return None, blocked
+        group: Optional[str] = tool_errors.INTERNAL
+        try:
+            client = self._client()
+            results = await sc.fetch_all(
+                {"activity": sc.call(sc.client_method(client, "get_activity"), aid)}, first="activity"
+            )
+            result = results.get("activity") or {}
+            group = None if result.get("ok") else result.get("group") or tool_errors.UNAVAILABLE
+        finally:
+            if guard is not None:
+                guard.live_call_finished()
+                guard.after_outcome(garmin_guard.TOOL, group)
         reason = sc.systemic_failure(results, "activity")
         if reason:
             return None, f"Error: {reason}"
-        result = results.get("activity") or {}
         if result.get("ok") and isinstance(sc.data_of(result), dict):
             return sc.data_of(result), None
         if result.get("group") in (tool_errors.NO_DATA, tool_errors.BAD_INPUT) or result.get("ok"):
@@ -2799,9 +2851,11 @@ class ActivityFeedback:
 
     def _save(self, store: ps.PlanStore, fp: str, aid: int, raw: Any, given: Dict[str, Any]) -> str:
         try:
-            facts = activity_facts(raw, self._today())
             owner = af.owner_profile(raw)
-            if owner is not None and store.account_fp(owner) != fp:
+            if owner is None:  # fail closed: an activity Garmin names no owner for is not shown to be this account's
+                raise ActivityIncomplete("activity feedback: no owner")
+            facts = activity_facts(raw, self._today())
+            if store.account_fp(owner) != fp:
                 raise BadInput(ACTIVITY_UNKNOWN_DETAIL)
             if ("equipment" in given or "lengths_override" in given) and facts["sport"] != "swim":
                 raise BadInput(ACTIVITY_SWIM_DETAIL)
@@ -2809,6 +2863,8 @@ class ActivityFeedback:
             created, row = store.save_activity_feedback(fp, aid, facts, **given)
         except BadInput as exc:
             return tool_errors.bad_input_text(str(exc))
+        except ActivityIncomplete:
+            return TEXT_ACTIVITY_INCOMPLETE
         except af.ActivityFeedbackError as exc:
             return tool_errors.bad_input_text(str(exc))
         except (ps.StoreError, ValueError) as exc:
@@ -2860,12 +2916,15 @@ def register(
     today: Optional[Callable[[], dt.date]] = None,
     write_options: Optional[Dict[str, Any]] = None,
     review_options: Optional[Dict[str, Any]] = None,
+    guard: Optional[Callable[[], Any]] = None,
 ) -> None:
     """Register plan_assess, plan_preview and plan_get. adder(fn, name=..., description=...) is launch.py's;
     cfg its FeatureConfig; get_client gives upstream's Garmin client at call time. With `writes`
     (PLAN_WRITES=on) plan_preview also takes commit_days and answers a commit token, and plan_writes registers
     plan_commit and plan_cancel (write_options: plan_writes.register's may_write and confirm, for tests and
-    evals). store and today replace the Postgres store and the clock (tests, evals)."""
+    evals). store and today replace the Postgres store and the clock (tests, evals). guard gives launch.py's call
+    guard: log_feedback's activity form (ACTIVITY_FEEDBACK=on) sends its one Garmin read through it, since
+    launch.py's own guard skips log_feedback."""
     import mcp2_compat
 
     store_fn = (lambda: store) if store is not None else (lambda: store_from_config(cfg))
@@ -3127,7 +3186,7 @@ def register(
             )
 
         if getattr(cfg, "activity_feedback", False):
-            activity = ActivityFeedback(get_client, store_fn, today or _today)
+            activity = ActivityFeedback(get_client, store_fn, today or _today, guard)
             af.configure(store_fn)
 
             @mcp2_compat.server_loop

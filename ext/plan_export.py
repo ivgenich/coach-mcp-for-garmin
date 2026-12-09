@@ -350,7 +350,7 @@ CHECKS: Dict[str, Dict[str, Callable[[Any], Any]]] = {
         "band": _or_none(_one_of(af.BANDS)),
         "moving_s": _or_none(_whole(1, af.MOVING_MAX_S)),
         "rpe": _whole(1, 10),
-        "equipment": _same(af.check_equipment),
+        "equipment": _or_none(_same(af.check_equipment)),  # null: never given; []: no equipment used
         "lengths_override": _same(af.check_lengths),
         "created_at": _time,
         "updated_at": _time,

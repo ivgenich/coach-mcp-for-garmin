@@ -1922,7 +1922,7 @@ class PgPlanStore:
 
     def _activity_dict(self, row: tuple) -> Dict[str, Any]:
         out = dict(zip(self._ACTIVITY_COLS.split(", "), row))
-        out["equipment"] = list(out["equipment"] or [])
+        out["equipment"] = None if out["equipment"] is None else list(out["equipment"])  # NULL: never given
         out["lengths_override"] = list(_loads(out["lengths_override"]) or [])
         return out
 

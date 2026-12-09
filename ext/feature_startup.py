@@ -76,9 +76,10 @@ def plan_tools_wanted(features):
     return bool(getattr(features, "plan_tools", False)) and history_tools_wanted(features)
 
 
-def register_plan_tools(app, features, get_client):
-    """plan_tools.register(adder, features, get_client, writes=features.plan_writes), with the same adder as
-    register_history_tools. A failure leaves the tools out and the server up."""
+def register_plan_tools(app, features, get_client, guard=None):
+    """plan_tools.register(adder, features, get_client, writes=features.plan_writes, guard=guard), with the same
+    adder as register_history_tools; guard gives the call guard (log_feedback's activity form guards its one
+    Garmin read with it). A failure leaves the tools out and the server up."""
     module = optional("plan_tools")
     if module is None:
         return
@@ -91,7 +92,7 @@ def register_plan_tools(app, features, get_client):
         return app.tool(**kwargs)(fn)
 
     try:
-        module.register(adder, features, get_client, writes=bool(getattr(features, "plan_writes", False)))
+        module.register(adder, features, get_client, writes=bool(getattr(features, "plan_writes", False)), guard=guard)
     except Exception as exc:  # noqa: BLE001
         log.error("training plans: the tools could not be registered (%s)", type(exc).__name__)
 
