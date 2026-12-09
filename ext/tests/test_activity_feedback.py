@@ -566,7 +566,7 @@ class SwitchOn(Base):
     def test_clear_forgets_stored_analyses_only_when_a_record_went(self):
         # Round 2 (1.4.0, N6): nothing to clear deletes no stored analysis.
         self.ok(activity_id=SWIM_ID, rpe=5)
-        with mock.patch.object(pt.analysis_tools, "forget_activity") as forget:
+        with mock.patch("analysis_tools.forget_activity") as forget:
             self.assertTrue(self.ok(activity_id=SWIM_ID, clear=True)["cleared"])
             self.assertFalse(self.ok(activity_id=SWIM_ID, clear=True)["cleared"])
             self.assertFalse(self.ok(activity_id=RUN_ID, clear=True)["cleared"])
