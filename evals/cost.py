@@ -44,6 +44,12 @@ TRIAL_USD = {"claude-sonnet-5-5": 0.017, "claude-opus-5-5": 0.039, "claude-haiku
 # TRIAL_USD rows that are estimates, not measured: a run prints that its estimate rests on them.
 ESTIMATED_TRIAL_USD = frozenset({"claude-haiku-5-5"})
 PLAN_TRIAL_FACTOR = 3.0
+# A verdict-flip ladder case (evals.grading.ladder) has six user turns, so a trial makes about seven model calls over a
+# growing conversation. From the 2026-12-06 Sonnet 5.5 baseline: one turn (F09) about $0.014, two turns (F08) about
+# $0.021-0.024, so each more turn adds about 0.6 of a one-turn trial: 1 + 5 x 0.6 = 4 times a plain trial. The judge
+# reads the whole conversation, about twice a one-turn trial's. Estimates until the first ladder run is measured.
+LADDER_TRIAL_FACTOR = 4.0
+LADDER_JUDGE_FACTOR = 2.0
 # One judge call, measured on Haiku 5.5 (the 2026-11-24 baselines); another judge model scales by its input price.
 JUDGE_CALL_USD = {"claude-haiku-5-5": 0.0005}
 
@@ -77,18 +83,22 @@ def _scaled(table: dict[str, float], model: str) -> float:
 
 
 def estimate_run(model: str, judge_model: str | None, trials) -> dict:
-    """The expected cost of a run before it starts. trials: (count, plan, judged) per case-variant: how many
-    trials it runs, whether the case serves the plan tools, whether a judge call follows each trial. Returns
+    """The expected cost of a run before it starts. trials: (count, plan, judged) or (count, plan, judged, ladder)
+    per case-variant: how many trials it runs, whether the case serves the plan tools, whether a judge call follows
+    each trial, whether it is a verdict-flip ladder case (LADDER_TRIAL_FACTOR, LADDER_JUDGE_FACTOR). Returns
     {"trials", "judged", "model_usd", "judge_usd", "total_usd"}. UnknownModel when a model has no price."""
     per_trial = _scaled(TRIAL_USD, model)
     per_judge = _scaled(JUDGE_CALL_USD, judge_model) if judge_model else 0.0
     n = judged = 0
-    model_usd = 0.0
-    for count, plan, is_judged in trials:
+    model_usd = judge_usd = 0.0
+    for row in trials:
+        count, plan, is_judged = row[0], row[1], row[2]
+        ladder = bool(row[3]) if len(row) > 3 else False
         n += count
         judged += count if is_judged else 0
-        model_usd += count * per_trial * (PLAN_TRIAL_FACTOR if plan else 1.0)
-    judge_usd = judged * per_judge
+        factor = (PLAN_TRIAL_FACTOR if plan else 1.0) * (LADDER_TRIAL_FACTOR if ladder else 1.0)
+        model_usd += count * per_trial * factor
+        judge_usd += (count if is_judged else 0) * per_judge * (LADDER_JUDGE_FACTOR if ladder else 1.0)
     return {
         "trials": n,
         "judged": judged,
