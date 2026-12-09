@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import copy
 import datetime as dt
+import hashlib
 import importlib.metadata
 import importlib.util
 import json
@@ -4419,6 +4420,180 @@ class CheckinInStatus(unittest.TestCase):
         self.assertIn("Check-in: feel 1, legs sore, nose and throat; easy only today", text)
         self.assertIn("Pain 7, lower back, sharp: no hard session today", text)
         self.assertIn("Recommendation:", text)
+
+
+# --- the explain pack (1.3.2): the decisions of these days are recorded from the code before the pack -------------
+
+# Each day: the fixtures with some values changed (golden_payloads), mostly at a rule's edge. explain_golden.json
+# holds, per day, the decision fields and a hash of the whole answer without "explain", recorded on 1.3.1's code
+# before the explain pack existed: the pack must leave every one of them as it was.
+GOLDEN_DAYS = {
+    "fixtures": {},
+    "fixtures_hard": {"today": "hard"},
+    "calendar_unknown": {"today": "unknown"},
+    "nothing_planned": {"today": "none"},
+    "low_hrv_at_edge": {"hrv": 53},
+    "low_hrv_one_above": {"hrv": 54},
+    "low_hrv_from_overnight": {"hrv": None, "overnight_hrv": 50},
+    "high_rhr_at_edge": {"rhr": 51},
+    "high_rhr_one_below": {"rhr": 50},
+    "short_sleep": {"sleep_s": 19800, "prev_s": 25000},
+    "short_sleep_by_seconds": {"sleep_s": 21564, "prev_s": 25000},
+    "short_sleep_prev_unknown": {"sleep_s": 19800, "prev_s": None},
+    "sleep_rounds_to_six": {"sleep_s": 21590},
+    "sleep_debt": {"sleep_s": 19800, "prev_s": 20000},
+    "sleep_debt_cleared": {"sleep_s": 21600, "prev_s": 20000},
+    "low_readiness_at_edge": {"readiness": 39},
+    "readiness_at_threshold": {"readiness": 40},
+    "load_spike_status": {"acwr_status": "HIGH", "acute": 700, "chronic": 582},
+    "load_spike_very_high": {"acwr_status": "VERY_HIGH", "acute": 1000, "chronic": 582},
+    "load_spike_ratio": {"acwr_status": None, "acute": 880, "chronic": 582},
+    "load_ratio_at_red_edge": {"acwr_status": None, "acute": 873, "chronic": 582},
+    "load_rising_ratio_over_status": {"acwr_status": "OPTIMAL", "acute": 763, "chronic": 582},
+    "load_rising_at_edge": {"acwr_status": "OPTIMAL", "acute": 757, "chronic": 582},
+    "load_status_high_ratio_low": {"acwr_status": "HIGH", "acute": 600, "chronic": 582},
+    "hrv_trend_all_below": {"hrv_7d": 52, "trend": [(53, 55), (54, 55)]},
+    "hrv_trend_today_not_below": {"hrv_7d": 55, "trend": [(53, 55), (54, 55)]},
+    "hrv_trend_earlier_not_below": {"hrv_7d": 52, "trend": [(55, 55), (54, 55)]},
+    "hrv_trend_day_missing": {"hrv_7d": 52, "trend": [(53, 55), None]},
+    "recovery_hard_edge": {"today": "hard", "recovery_min": 393},
+    "recovery_hard_below": {"today": "hard", "recovery_min": 386},
+    "recovery_done_hard": {"today": "done_hard"},
+    "three_yellow": {"hrv": 50, "rhr": 52, "readiness": 30},
+    "red_and_yellow": {"hrv": 50, "sleep_s": 19800, "prev_s": 19000, "today": "hard"},
+    "incomplete": {"sleep_s": None, "readiness": None},
+    "incomplete_with_flag": {"sleep_s": None, "readiness": None, "rhr": 55},
+    "no_hrv_no_rhr": {"hrv": None, "hrv_7d": None, "rhr": None},
+    "all_flags": {
+        "hrv": 40,
+        "hrv_7d": 50,
+        "trend": [(50, 55), (51, 55)],
+        "rhr": 60,
+        "sleep_s": 18000,
+        "prev_s": 18000,
+        "readiness": 20,
+        "acwr_status": "VERY_HIGH",
+        "acute": 1000,
+        "chronic": 582,
+        "today": "hard",
+    },
+}
+GOLDEN_FILE = os.path.join(FIXTURES, "explain_golden.json")
+_UNSET = object()
+
+
+def golden_payloads(
+    hrv=_UNSET,
+    hrv_7d=_UNSET,
+    overnight_hrv=_UNSET,
+    trend=None,
+    rhr=_UNSET,
+    sleep_s=_UNSET,
+    prev_s=_UNSET,
+    readiness=_UNSET,
+    recovery_min=_UNSET,
+    acwr_status=_UNSET,
+    acute=_UNSET,
+    chronic=_UNSET,
+    today="easy",
+):
+    """(payloads, today) for daily_status_from: the fixtures with the values given (None: Garmin has none)."""
+    p = {
+        "stats": fixture("stats"),
+        "sleep": fixture("sleep_night"),
+        "sleep_prev": fixture("sleep_prev_night"),
+        "readiness": fixture("readiness"),
+        "hrv": fixture("hrv_d0"),
+        "hrv_d1": fixture("hrv_d1"),
+        "hrv_d2": fixture("hrv_d2"),
+        "training_status": fixture("training_status"),
+        "activities_prev": fixture("activities_prev"),
+    }
+    summary = p["hrv"]["hrvSummary"]
+    if hrv is not _UNSET:
+        summary["lastNightAvg"] = hrv
+    if hrv_7d is not _UNSET:
+        summary["weeklyAvg"] = hrv_7d
+    if overnight_hrv is not _UNSET:
+        p["sleep"]["avgOvernightHrv"] = overnight_hrv
+    for i, point in enumerate(trend or [], 1):
+        if point is None:
+            p[f"hrv_d{i}"] = {}
+        else:
+            p[f"hrv_d{i}"]["hrvSummary"]["weeklyAvg"], p[f"hrv_d{i}"]["hrvSummary"]["baseline"]["balancedLow"] = point
+    if rhr is not _UNSET:
+        p["stats"]["restingHeartRate"] = rhr
+    for key, seconds in (("sleep", sleep_s), ("sleep_prev", prev_s)):
+        if seconds is None:
+            p[key] = {}
+        elif seconds is not _UNSET:
+            p[key]["dailySleepDTO"]["sleepTimeSeconds"] = seconds
+    if readiness is None:
+        p["readiness"] = []
+    elif readiness is not _UNSET:
+        p["readiness"][0]["score"] = readiness
+    if recovery_min is not _UNSET:
+        p["readiness"][0]["recoveryTime"] = recovery_min
+    dto = p["training_status"]["mostRecentTrainingStatus"]["latestTrainingStatusData"]["device-a"][
+        "acuteTrainingLoadDTO"
+    ]
+    for key, value in (
+        ("acwrStatus", acwr_status),
+        ("dailyTrainingLoadAcute", acute),
+        ("dailyTrainingLoadChronic", chronic),
+    ):
+        if value is not _UNSET:
+            dto[key] = value
+    hard = planned("Threshold 4x8", hard_zone=4)
+    days = {
+        "easy": [planned("Easy aerobic run")],
+        "hard": [hard],
+        "done_hard": [dict(hard, completed=True), planned("Easy aerobic run")],
+        "none": [],
+        "unknown": None,
+    }
+    return p, days[today]
+
+
+def golden_status(name):
+    payloads, today = golden_payloads(**GOLDEN_DAYS[name])
+    return ds.daily_status_from(payloads, day=dt.date(2026, 3, 18), zone=TZ, now=NOW, today=today, tomorrow=[])
+
+
+def golden_record(status):
+    """The decision fields of an answer, and a hash of the answer and its text without the explain pack."""
+    rest = {k: v for k, v in status.items() if k != "explain"}
+    digest = hashlib.sha256(sc.compact_json(rest).encode("utf-8")).hexdigest()
+    text = hashlib.sha256(ds.render_text(status).encode("utf-8")).hexdigest()
+    return {
+        "level": status["level"],
+        "level_reason": status["level_reason"],
+        "recommendation": status["recommendation"],
+        "flags": [f["id"] for f in status["flags"]],
+        "in_range": status["in_range"],
+        "missing": status["missing"],
+        "answer_sha256": digest,
+        "text_sha256": text,
+    }
+
+
+class ExplainGolden(unittest.TestCase):
+    def test_decisions_as_before_the_explain_pack(self):
+        with open(GOLDEN_FILE, encoding="utf-8") as fh:
+            golden = json.load(fh)
+        self.assertEqual(sorted(golden), sorted(GOLDEN_DAYS))
+        for name in GOLDEN_DAYS:
+            with self.subTest(day=name):
+                self.assertEqual(golden_record(golden_status(name)), golden[name])
+
+    def test_the_days_cover_every_flag_both_ways(self):
+        fired, quiet = set(), set()
+        for name in GOLDEN_DAYS:
+            status = golden_status(name)
+            fired.update(f["id"] for f in status["flags"])
+            quiet.update(status["in_range"])
+        self.assertEqual(fired, set(ds.FLAG_LEVELS))
+        self.assertEqual(quiet, set(ds.FLAG_LEVELS))
 
 
 if __name__ == "__main__":
