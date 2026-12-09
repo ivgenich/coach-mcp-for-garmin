@@ -15,6 +15,8 @@ estimate: without Garmin's moving time it is null and listed in "missing".
 Read helpers (the switch off: None and [], nothing read):
 
     activity_feedback(account_fp, activity_id)          -> one record (record()) or None
+    account_for_activity(raw)                           -> the account an activity's record is under, or None
+    enabled()                                           -> whether the helpers read anything
     rpe_history(account_fp, sport, band, ...)           -> the athlete's earlier records of that sport and band
     account_for_profile(profile_id)                     -> the account fingerprint to pass, or None
 
@@ -290,6 +292,28 @@ def _store(store: Any) -> Any:
     with _LOCK:
         fn = _STORE["fn"]
     return fn() if fn is not None else None
+
+
+def enabled() -> bool:
+    """True when the read helpers have a store (ACTIVITY_FEEDBACK=on); False reads nothing."""
+    with _LOCK:
+        return _STORE["fn"] is not None
+
+
+def account_for_activity(raw: Any, *, store: Any = None) -> Optional[str]:
+    """The account fingerprint log_feedback stores an activity's record under (the account the history index
+    recorded), or None: the switch off, no account yet, or Garmin names another owner for the activity
+    (owner_profile), as log_feedback refuses it. May raise the store's StoreError."""
+    st = _store(store)
+    if st is None:
+        return None
+    fp = st.history_account()
+    if fp is None:
+        return None
+    owner = owner_profile(raw)
+    if owner is not None and st.account_fp(owner) != fp:
+        return None
+    return str(fp)
 
 
 def account_for_profile(profile_id: Any, *, store: Any = None) -> Optional[str]:

@@ -13,15 +13,21 @@ until the golden files are written for the new one (ANALYZE_GOLDEN_WRITE=1 write
 from __future__ import annotations
 
 import asyncio
+import datetime as dt
 import importlib.util
 import json
 import os
 import unittest
 from unittest import mock
 
+import activity_feedback as af
+import analysis_store as ast
+import analysis_tools as atools
+import analysis_trend as at
 import analyze_activity as aa
 import analyze_fit
 import daily_status as ds
+import plan_store as ps
 import status_common as sc
 
 import test_analyze_support as sup
@@ -416,6 +422,278 @@ class Pieces(unittest.TestCase):
         self.assertLess(len(text), 1000)
         for word in ("diagnos", "medical", "injur"):
             self.assertNotIn(word, text.lower())
+
+
+# --- stored analyses (ANALYSIS_STORE=on) and how it felt (ACTIVITY_FEEDBACK=on), 1.4.0 ------------------------
+
+
+def live(name, fmt="concise"):
+    """(answer, inputs, sink) of one fixture, as the tool builds them."""
+    data = sup.fixture(name)
+    client = sup.FakeClient(data)
+    with mock.patch.object(ds, "_upstream", sup.upstream):
+        inputs, fmt = asyncio.run(aa.build_inputs(client, data["activity_id"], fmt))
+    sink = {}
+    return aa.analysis_from(inputs, fmt, sink), inputs, sink
+
+
+def tool_text(name, fmt="concise"):
+    """The tool's answer text for one fixture."""
+    tools = []
+
+    class App:
+        def tool(self):
+            return lambda fn: tools.append(fn) or fn
+
+    data = sup.fixture(name)
+    aa.register_tools(App(), lambda: sup.FakeClient(data))
+    with mock.patch.object(ds, "_upstream", sup.upstream):
+        return asyncio.run(tools[0](str(data["activity_id"]), fmt))
+
+
+def set_reps_mean(answer):
+    """The reps-weighted mean of the answer's set % of target (get_metric_trend's interval_compliance)."""
+    sets = [(s["reps"], s["pct"]) for s in answer["sets"] if s.get("pct") is not None]
+    return round(sum(r * p for r, p in sets) / sum(r for r, _p in sets), 1)
+
+
+class Recorder:
+    def __init__(self, fail=False):
+        self.calls, self.fail = [], fail
+
+    def record(self, activity_id, answer, extract):
+        if self.fail:
+            raise RuntimeError("store down")
+        self.calls.append((activity_id, answer, extract))
+        return True
+
+
+class StoreWiring(unittest.TestCase):
+    def setUp(self):
+        ast.set_analyzer(None)
+        aa._wire_store()
+        self.addCleanup(atools.configure, None)
+
+    def test_the_module_wires_its_analyzer(self):
+        got = ast.analyzer()
+        self.assertEqual(got.rules_version, str(aa.ANALYSIS_RULES_VERSION))
+        self.assertIs(got.analyze, aa.analyze_for_store)
+        self.assertIs(got.derive, aa.derive)
+        other = ast.Analyzer("9", lambda c, a: ({}, {}), lambda e: {})
+        ast.set_analyzer(other)
+        aa._wire_store()  # the import again: an analyzer already wired (a test's) stays
+        self.assertIs(ast.analyzer(), other)
+
+    def test_live_answer_and_derive_from_the_extract_agree(self):
+        for name in sup.NAMES:
+            with self.subTest(fixture=name):
+                answer, inputs, sink = live(name)
+                extract = aa.extract_from(inputs, sink)
+                stored = json.loads(json.dumps(extract))  # as Postgres gives it back
+                self.assertEqual(aa.derive(stored), aa.stored_view(answer))
+                self.assertEqual(aa.derive(stored)["rules_version"], str(aa.ANALYSIS_RULES_VERSION))
+                self.assertEqual(ast.check_extract(stored), stored)
+                self.assertNotIn(PLANTED, json.dumps(stored))
+
+    def test_the_stored_parts(self):
+        answer, inputs, sink = live("ride_zwift_linked")
+        view = aa.derive(aa.extract_from(inputs, sink))
+        self.assertEqual(set(view), {"kind", "rules_version", "activity", "totals", "sets", "reps", "flags"})
+        self.assertEqual(view["reps"], answer["reps"])
+        self.assertEqual([s["pct"] for s in view["sets"]], [s["pct"] for s in answer["sets"]])
+        swim = aa.derive(aa.extract_from(*live("swim_pool")[1:]))
+        self.assertEqual(swim["swim"]["lengths"], {"normal": 48, "fins_suspected": 4, "drill": 0, "rest": 33})
+        self.assertEqual(swim["flags"], ["fins_suspected"])  # the wrist flag needs the device list: not stored
+
+    def test_trend_numbers_are_the_answers_numbers(self):
+        answer, inputs, sink = live("swim_pool")
+        metrics = ast.make_row(1, "1", aa.stored_view(answer), aa.extract_from(inputs, sink))["metrics"]["values"]
+        normal = answer["swim"]["normal"]
+        self.assertEqual(metrics["swim_seconds_per_25m"], normal["median_s_per_25m"])
+        self.assertEqual(metrics["swim_strokes_per_25m"], normal["median_strokes_per_25m"])
+        for name, value in (("ride_zwift_linked", 96.7), ("run_intervals", 99.0)):
+            with self.subTest(fixture=name):
+                answer, inputs, sink = live(name)
+                row = ast.make_row(1, "1", aa.stored_view(answer), aa.extract_from(inputs, sink))
+                self.assertEqual(row["metrics"]["values"]["interval_compliance"], set_reps_mean(answer))
+                self.assertEqual(set_reps_mean(answer), value)
+        answer, inputs, sink = live("ride_zwift_unlinked")
+        row = ast.make_row(1, "1", aa.stored_view(answer), aa.extract_from(inputs, sink))
+        self.assertEqual(row["metrics"]["why"]["interval_compliance"], at.R_NO_TARGETS)
+
+    def test_the_tool_stores_derive_and_its_answer_does_not_change(self):
+        for name in ("swim_pool", "ride_zwift_linked"):
+            with self.subTest(fixture=name):
+                atools.configure(None)
+                off = tool_text(name)
+                recorder = Recorder()
+                atools.configure(recorder)
+                self.assertEqual(tool_text(name), off)
+                ((aid, stored, extract),) = recorder.calls
+                self.assertEqual(aid, sup.fixture(name)["activity_id"])
+                self.assertEqual(stored, aa.derive(extract))
+                self.assertEqual(stored["rules_version"], str(aa.ANALYSIS_RULES_VERSION))
+                atools.configure(Recorder(fail=True))
+                with self.assertLogs("garmin_ext.analysis", "WARNING"):
+                    self.assertEqual(tool_text(name), off)
+
+    def test_the_worker_analysis_makes_only_the_extracts_calls(self):
+        data = sup.fixture("ride_zwift_linked")
+        client = sup.FakeClient(data)
+        with mock.patch.object(ds, "_upstream", sup.upstream):
+            stored, extract = aa.analyze_for_store(client, data["activity_id"])
+        self.assertEqual(stored, aa.derive(extract))
+        self.assertEqual(stored, aa.stored_view(live("ride_zwift_linked")[0]))
+        self.assertNotIn("get_sleep_data", client.calls)
+        self.assertNotIn("connectapi", client.calls)
+        self.assertLessEqual(len(client.calls), 5)
+
+
+SWIM = sup.fixture("swim_pool")
+SWIM_ID = SWIM["activity_id"]
+SWIM_DAY = dt.date(2026, 3, 17)
+
+
+class Feel(unittest.TestCase):
+    def setUp(self):
+        self.store = ps.MemoryPlanStore()
+        self.fp = self.store.account_fp("424242")
+        self.store.meta[ps.META_ACCOUNT] = self.fp
+        af.configure(None)
+        self.off = tool_text("swim_pool", "detailed")
+        af.configure(lambda: self.store)
+        self.addCleanup(af.configure, None)
+
+    def save(self, aid=SWIM_ID, day=SWIM_DAY, band="easy", **given):
+        facts = {"day": day, "sport": "swim", "band": band, "moving_s": 3518}
+        self.store.save_activity_feedback(self.fp, aid, facts, **given)
+
+    def answer(self, fmt="detailed"):
+        return json.loads(tool_text("swim_pool", fmt))
+
+    def test_switch_off_or_no_record_is_byte_identical(self):
+        self.assertEqual(tool_text("swim_pool", "detailed"), self.off)  # on, no record
+        self.save(aid=SWIM_ID + 999, rpe=5)  # another activity's record
+        self.assertEqual(tool_text("swim_pool", "detailed"), self.off)
+        for name in ("ride_zwift_linked", "run_intervals"):
+            af.configure(None)
+            before = tool_text(name)
+            af.configure(lambda: self.store)
+            self.assertEqual(tool_text(name), before)
+
+    def test_fins_in_the_equipment_declares_the_suspected_lengths(self):
+        self.save(rpe=6, equipment=["fins"])
+        out = self.answer()
+        swim = out["swim"]
+        self.assertEqual(swim["lengths"]["fins"], 4)
+        self.assertEqual(swim["lengths"]["fins_suspected"], 0)
+        self.assertEqual(swim["feedback"], {"lengths_declared": 0, "fins": "declared"})
+        self.assertEqual(swim["fins_suspected"], [])
+        self.assertNotIn("fins_suspected", out["flags"])
+        self.assertEqual(swim["normal"], json.loads(self.off)["swim"]["normal"])  # they were out before too
+        self.assertEqual({x["src"] for x in out["lengths"] if x["cls"] == "fins"}, {"declared"})
+        self.assertEqual(out["feedback"]["equipment"], ["fins"])
+        self.assertEqual((out["feedback"]["rpe"], out["feedback"]["srpe"]), (6, round(6 * 3518 / 60)))
+
+    def test_equipment_without_fins_clears_the_suspicion(self):
+        self.save(rpe=6, equipment=["pull_buoy"])
+        swim = self.answer()["swim"]
+        self.assertEqual((swim["lengths"]["fins_suspected"], swim["lengths"]["normal"]), (0, 52))
+        self.assertEqual(swim["normal"]["lengths"], 52)
+        self.assertEqual((swim["feedback"]["fins"], swim["feedback"]["fins_suspected_cleared"]), (None, 4))
+        self.assertIn("without fins", swim["feedback"]["note"])
+
+    def test_no_equipment_keeps_the_suspicion(self):
+        self.save(rpe=6)
+        swim = self.answer()["swim"]
+        self.assertEqual(swim["lengths"]["fins_suspected"], 4)
+        self.assertEqual(swim["feedback"]["fins"], "suspected")
+
+    def test_a_declared_length_wins(self):
+        over = [{"length": 23, "class": "normal"}, {"length": 2, "class": "drill"}, {"length": 1, "class": "fins"}]
+        self.save(rpe=6, equipment=["fins"], lengths_override=over + [{"length": 999, "class": "kick"}])
+        out = self.answer()
+        classes = {i: x["cls"] for i, x in enumerate(out["lengths"], 1)}
+        self.assertEqual((classes[23], classes[2], classes[1]), ("normal", "drill", "rest"))  # 1 has no distance
+        self.assertEqual((classes[25], classes[27], classes[29]), ("fins", "fins", "fins"))
+        self.assertEqual(out["swim"]["feedback"]["lengths_declared"], 2)
+        self.assertEqual(out["swim"]["lengths"]["drill"], 1)
+        self.assertIn("swim.feedback.lengths_override", fields(out))
+        self.assertEqual(out["swim"]["normal"]["lengths"], 48)  # 23 in, 2 out
+
+    def test_the_store_parts_follow_the_declared_classes(self):
+        self.save(rpe=6, equipment=["pull_buoy"], lengths_override=[{"length": 2, "class": "kick"}])
+        answer, inputs, sink = live("swim_pool")
+        extract = aa.extract_from(inputs, sink)
+        self.assertEqual(extract["equipment"], ["pull_buoy"])
+        self.assertEqual(extract["lengths"][1]["ov"], "kick")
+        self.assertEqual(aa.derive(json.loads(json.dumps(extract))), aa.stored_view(answer))
+        values = ast.make_row(1, "1", aa.stored_view(answer), extract)["metrics"]["values"]
+        self.assertEqual(values["swim_seconds_per_25m"], answer["swim"]["normal"]["median_s_per_25m"])
+        self.assertNotIn("feedback", aa.stored_view(answer))
+
+    def earlier(self, rpes, band="easy"):
+        base = SWIM_ID + (100 if band == "easy" else 300)
+        for i, rpe in enumerate(rpes, 1):
+            self.save(aid=base + i, day=SWIM_DAY - dt.timedelta(days=i * 3), band=band, rpe=rpe)
+
+    def test_felt_harder_than_usual(self):
+        self.earlier([4, 4, 5, 5, 6])
+        self.earlier([9, 9, 9, 9, 9, 9], band="hard")  # another band: not usual for this one
+        self.save(aid=SWIM_ID + 200, day=SWIM_DAY - dt.timedelta(days=181), rpe=10)  # past the 180 days
+        self.save(aid=SWIM_ID + 201, day=SWIM_DAY, rpe=10)  # the same day: not an earlier record
+        self.save(rpe=7)
+        out = self.answer("concise")
+        self.assertEqual(out["feedback"]["usual_rpe"], {"median": 5, "n": 5, "days": 180})
+        self.assertIs(out["feedback"]["felt_harder_than_usual"], True)
+        self.assertIn("felt_harder_than_usual", out["flags"])
+        self.assertEqual(out["thresholds_used"]["felt_harder_rpe_over_median"], 2)
+        self.save(rpe=6)
+        out = self.answer("concise")
+        self.assertIs(out["feedback"]["felt_harder_than_usual"], False)
+        self.assertNotIn("felt_harder_than_usual", out["flags"])
+
+    def test_too_few_earlier_records(self):
+        self.earlier([4, 4, 5, 5])
+        self.save(rpe=9)
+        out = self.answer("concise")
+        self.assertIsNone(out["feedback"]["usual_rpe"])
+        self.assertIsNone(out["feedback"]["felt_harder_than_usual"])
+        self.assertIn("feedback.usual_rpe", fields(out))
+        self.assertNotIn("felt_harder_than_usual", out["flags"])
+
+    def test_no_band_no_usual_effort(self):
+        self.save(rpe=9, band=None)
+        out = self.answer("concise")
+        self.assertIsNone(out["feedback"]["usual_rpe"])
+        self.assertIn("feedback.usual_rpe", fields(out))
+
+    def test_another_owner_reads_nothing(self):
+        self.save(rpe=6, equipment=["fins"])
+        data = sup.fixture("swim_pool")
+        data["responses"]["get_activity"]["userProfileId"] = 777
+        with mock.patch.object(ds, "_upstream", sup.upstream):
+            out = asyncio.run(aa.build_analysis(sup.FakeClient(data), SWIM_ID, "detailed"))
+        self.assertEqual(sc.compact_json(out), self.off)
+
+    def test_a_store_failure_is_one_missing_entry(self):
+        self.store.history_account = mock.Mock(side_effect=ps.StoreError("plans: database error"))
+        with self.assertLogs("garmin_ext.analyze", "WARNING") as logs:
+            out = self.answer()
+        self.assertEqual(
+            logs.output,
+            ["WARNING:garmin_ext.analyze:analyze_activity: the activity feedback could not be read (StoreError)"],
+        )
+        self.assertIn("feedback", fields(out))
+        out["missing"] = [m for m in out["missing"] if m["field"] != "feedback"]
+        self.assertEqual(out, json.loads(self.off))
+
+    @unittest.skipUnless(HAVE_FITPARSE, NEEDS_FITPARSE)
+    def test_key_mode_reads_no_feedback(self):
+        self.save(rpe=6, equipment=["fins"])
+        out, _ = run("swim_pool", key_mode=True)
+        self.assertNotIn("feedback", out)
+        self.assertEqual(out["swim"]["lengths"]["fins_suspected"], 4)
 
 
 if __name__ == "__main__":

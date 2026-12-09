@@ -1,6 +1,6 @@
 """Stored activity analyses (1.4.0, ANALYSIS_STORE=on): the per-session trend numbers and the trend arithmetic.
 
-Pure and standard library only. Two parts:
+Pure and standard library only (the swim and set numbers come from analyze_activity, imported when needed). Two parts:
 
 - session_metrics(extract): the numbers get_metric_trend reads, computed once from an activity's compact numeric
   extract (analysis_store.check_extract) when the analysis is stored, and again when METRICS_VERSION or the
@@ -11,20 +11,24 @@ Pure and standard library only. Two parts:
 
 The definitions (docs/tools.md#get_metric_trend says the same):
 
-- swim_strokes_per_25m, swim_seconds_per_25m: over the session's normal lengths only (the length class
-  analyze_activity gave each length: "normal", not drill, kick, rest, short or long), sum of strokes (seconds)
-  x 25 / sum of metres. The filter names a stroke (freestyle, backstroke, breaststroke, butterfly).
+- swim_strokes_per_25m, swim_seconds_per_25m: analyze_activity's own numbers (analyze_activity.normal_stats,
+  through trend_numbers: one source of truth): the median strokes (seconds) per 25 m of the session's normal
+  lengths, the classes analyze_activity gives them (no fins, drill, kick, rest or length-error lengths; the
+  athlete's declared classes when the analysis had a log_feedback record). The filter names a stroke (freestyle,
+  backstroke, breaststroke, butterfly): the same medians over that stroke's normal lengths.
 - ef (efficiency factor, Coggan and Friel): bike normalized power (W) / average heart rate; run average speed
   (m/min) / average heart rate. Steady sessions only: at least STEADY_MIN_S long, no interval, rest or recovery
   laps, and weekly_status.effort_steady true (indoors, or outdoors under its variability and climbing limits).
-- decoupling (aerobic decoupling, Friel, "The Cyclist's Training Bible" and TrainingPeaks' Pw:Hr / Pa:Hr): the
+- decoupling (aerobic decoupling, Friel, "The Cyclist's Training Bible" and TrainingPeaks' Pw:Hr / Pa:Hr),
+  lap-based (analyze_activity computes no decoupling; get_weekly_status' comes from per-second data): the
   session's timer time split in two equal halves (a lap across the middle split pro rata); EF of each half
   (time-weighted lap power, or speed, over time-weighted lap heart rate); decoupling % = (EF second half - EF
   first half) / EF first half x 100. The sign is get_weekly_status's: negative = heart rate rose relative to
   output (Friel writes the same number with the opposite sign). Long sessions only: at least LONG_MIN_S (the
   weekly status' long_session_min).
-- interval_compliance: % of target per session: over the work laps that carry a target range (power, speed or
-  heart rate), the time-weighted mean of 100 x the lap's average / the middle of its target range.
+- interval_compliance: analyze_activity's sets (through trend_numbers): each set's % of target as the answer
+  gives it (the set's mean / the middle of its target range x 100, whole), averaged over the session's sets with
+  a target, weighted by their reps. Runs and rides with a linked planned workout (a swim's sets have no target).
 - best_effort: lap-based, never from per-second samples: the best average over whole consecutive laps that
   together last at least the effort's time (power, W, higher is better) or cover at least its distance (the
   time for that distance at that average speed, s, lower is better).
@@ -53,7 +57,7 @@ METRIC_SPORTS: Dict[str, Tuple[str, ...]] = {
     "swim_seconds_per_25m": ("swim",),
     "ef": ("run", "bike"),
     "decoupling": ("run", "bike"),
-    "interval_compliance": SPORTS,
+    "interval_compliance": ("run", "bike"),
     "best_effort": SPORTS,
 }
 STROKES = ("freestyle", "backstroke", "breaststroke", "butterfly")
@@ -73,7 +77,6 @@ EF_UNITS = {"bike": "W per bpm", "run": "m/min per bpm"}
 EFFORT_UNITS = {"power": "W", "distance": "s"}
 STEADY_MIN_S = 20 * 60
 LONG_MIN_S = 60 * 60  # weekly_status.THRESHOLDS["long_session_min"]
-WORK_KINDS = frozenset({"interval", "active"})
 BREAK_KINDS = frozenset({"interval", "rest", "recovery"})
 TARGET_TYPES = ("power", "speed", "hr")
 
@@ -128,22 +131,20 @@ def metric_key(metric: str, filt: str = "") -> str:
 # --- per session --------------------------------------------------------------------------------------------
 
 
-def _swim(extract: Mapping[str, Any], values: Dict[str, float], why: Dict[str, str]) -> None:
-    lengths = [x for x in extract.get("lengths") or [] if x.get("cls") == "normal"]
+def _swim(numbers: Mapping[str, Any], values: Dict[str, float], why: Dict[str, str]) -> None:
+    swim = numbers.get("swim") or {}
     for filt in ("",) + STROKES:
-        mine = [x for x in lengths if not filt or x.get("stroke") == filt]
-        timed = [x for x in mine if _pos(x.get("m")) and _pos(x.get("s"))]
-        stroked = [x for x in timed if _num(x.get("n")) is not None]
-        for name, rows, field in (
-            ("swim_seconds_per_25m", timed, "s"),
-            ("swim_strokes_per_25m", stroked, "n"),
+        stats = swim.get(filt) or {}
+        for name, field in (
+            ("swim_seconds_per_25m", "median_s_per_25m"),
+            ("swim_strokes_per_25m", "median_strokes_per_25m"),
         ):
             key = metric_key(name, filt)
-            m = sum(float(x["m"]) for x in rows)
-            if not rows or m <= 0:
+            value = _num(stats.get(field))
+            if value is None:
                 why[key] = R_NO_LENGTHS
-                continue
-            values[key] = round(sum(float(x[field]) for x in rows) * 25.0 / m, 2)
+            else:
+                values[key] = value
 
 
 def _laps(extract: Mapping[str, Any]) -> List[Mapping[str, Any]]:
@@ -245,34 +246,13 @@ def _decoupling(extract: Mapping[str, Any], sport: str, values: Dict[str, float]
     values["decoupling"] = round((got[1] - got[0]) / got[0] * 100.0, 1)
 
 
-def _achieved(lap: Mapping[str, Any]) -> Optional[float]:
-    kind = lap.get("tt")
-    if kind == "power":
-        return _pos(lap.get("p"))
-    if kind == "hr":
-        return _pos(lap.get("hr"))
-    if kind == "speed":
-        v = _pos(lap.get("v"))
-        if v is None and _pos(lap.get("m")) and _pos(lap.get("s")):
-            v = float(lap["m"]) / float(lap["s"])
-        return v
-    return None
-
-
-def _compliance(extract: Mapping[str, Any], values: Dict[str, float], why: Dict[str, str]) -> None:
-    weighted, seconds = 0.0, 0.0
-    for lap in _laps(extract):
-        lo, hi = _pos(lap.get("lo")), _pos(lap.get("hi"))
-        got = _achieved(lap)
-        if lap.get("kind") not in WORK_KINDS or lo is None or hi is None or got is None:
-            continue
-        s = float(lap["s"])
-        weighted += 100.0 * got / ((lo + hi) / 2.0) * s
-        seconds += s
-    if seconds <= 0:
+def _compliance(numbers: Mapping[str, Any], values: Dict[str, float], why: Dict[str, str]) -> None:
+    sets = [(r, p) for r, p in numbers.get("sets") or [] if r > 0]
+    reps = sum(r for r, _p in sets)
+    if reps <= 0:
         why["interval_compliance"] = R_NO_TARGETS
         return
-    values["interval_compliance"] = round(weighted / seconds, 1)
+    values["interval_compliance"] = round(sum(r * p for r, p in sets) / reps, 1)
 
 
 def best_effort(laps: Sequence[Tuple[float, float, Optional[float]]], kind: str, size: float) -> Optional[float]:
@@ -324,13 +304,18 @@ def session_metrics(extract: Mapping[str, Any]) -> Dict[str, Any]:
     for metric, sports in METRIC_SPORTS.items():
         if sport not in sports:
             why[metric] = R_SPORT
+    numbers: Dict[str, Any] = {}
+    if sport in SPORTS:
+        import analyze_activity  # its rules: the trend and the answer give the same number (module docstring)
+
+        numbers = analyze_activity.trend_numbers(extract)
     if sport == "swim":
-        _swim(extract, values, why)
+        _swim(numbers, values, why)
     if sport in ("run", "bike"):
         _ef(extract, sport, values, why)
         _decoupling(extract, sport, values, why)
+        _compliance(numbers, values, why)
     if sport in SPORTS:
-        _compliance(extract, values, why)
         _best(extract, sport, values, why)
     return {"values": values, "why": why}
 

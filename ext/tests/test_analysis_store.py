@@ -271,9 +271,11 @@ class SessionMetrics(unittest.TestCase):
 
     def test_swim_normal_lengths_only(self):
         values = self.metrics(swim_extract())["values"]
-        self.assertEqual(values["swim_strokes_per_25m"], round((15 + 17 + 25) * 25 / 75, 2))
-        self.assertEqual(values["swim_seconds_per_25m"], round((25 + 27 + 40) * 25 / 75, 2))
+        # analyze_activity's medians per 25 m of the normal lengths (normal_stats), the drill and rest left out
+        self.assertEqual(values["swim_strokes_per_25m"], 17.0)
+        self.assertEqual(values["swim_seconds_per_25m"], 27.0)
         self.assertEqual(values["swim_strokes_per_25m:freestyle"], 16.0)
+        self.assertEqual(values["swim_seconds_per_25m:freestyle"], 26.0)
         self.assertEqual(values["swim_seconds_per_25m:breaststroke"], 40.0)
         why = self.metrics(swim_extract())["why"]
         self.assertEqual(why["swim_strokes_per_25m:butterfly"], at.R_NO_LENGTHS)
@@ -286,8 +288,13 @@ class SessionMetrics(unittest.TestCase):
             {"s": 120.0, "p": 100.0, "kind": "rest"},
             {"s": 240.0, "p": 270.0, "kind": "interval", "lo": 280.0, "hi": 320.0, "tt": "power"},
         ]
-        ex = {"sport": "bike", "date": "2026-12-01", "seconds": 900.0, "laps": laps}
+        linked = [{**lap, "step": i} for i, lap in enumerate(laps)]
+        ex = {"sport": "bike", "date": "2026-12-01", "seconds": 900.0, "laps": linked}
+        # analyze_activity's set: 300 W and 270 W against 280-320 W, mean 285 W = 95 % of the middle
         self.assertEqual(self.metrics(ex)["values"]["interval_compliance"], 95.0)
+        # without a linked workout step there is no target
+        unlinked = {**ex, "laps": laps}
+        self.assertEqual(self.metrics(unlinked)["why"]["interval_compliance"], at.R_NO_TARGETS)
 
     def test_best_effort_needs_cover(self):
         self.assertIsNone(at.best_effort([(100.0, 300.0, None)], "distance", 1000.0))

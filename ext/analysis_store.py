@@ -21,9 +21,17 @@ The analyzer (the interface analyze_activity provides, wired once at merge with 
      "type": Garmin's activity type key, "sub_sport": FIT sub-sport or null,
      "seconds", "meters", "avg_hr", "avg_power", "np", "ascent_m", "pool_m": numbers or null,
      "laps": [{"s", "m", "v" (m/s), "p" (W), "hr", "step" (int), "kind" (warmup|interval|active|rest|recovery|
-               cooldown), "lo", "hi", "tt" (power|speed|hr: the target range's type)}],
+               cooldown|other), "lo", "hi", "tt" (power|speed|hr: the target range's type)}],
      "lengths": [{"lap" (int), "s", "m", "n" (strokes), "stroke" (freestyle|backstroke|breaststroke|butterfly|
-                  drill|mixed|im), "cls" (normal|drill|kick|rest|short|long|other)}]}
+                  drill|mixed|im), "cls" (normal|drill|kick|rest|short|long|other), "ov" (the athlete's declared
+                  class: normal|fins|drill|rest|kick, or null)}],
+     "equipment": [the athlete's declared equipment (activity_feedback.EQUIPMENT)] or null (no record)}
+
+analyze_activity (extract_from) fills it: a lap's "step" is set only when the lap met a planned workout step, its
+"kind" is then the step's type, else Garmin's lap intensity; "lo"/"hi" are the step's target range in the lap
+metric's unit (W, m/s, bpm); a length's "cls" is the class it starts from before the rules (rest: no distance,
+drill: Garmin's drill stroke, else normal), the lengths in order (the first is length 1). "ov" and "equipment"
+come from the athlete's log_feedback record (ACTIVITY_FEEDBACK=on), when there was one.
 
 check_extract keeps exactly these keys and values (anything else is dropped, never stored), so no Garmin text can
 reach the table. clean_result keeps numbers, booleans and nulls under keys of [a-z0-9_]; a string only under a
@@ -113,10 +121,12 @@ CODE_KEYS = frozenset(
     }
 )
 SPORTS = ("run", "bike", "swim", "other")
-LAP_KINDS = frozenset({"warmup", "interval", "active", "rest", "recovery", "cooldown"})
+LAP_KINDS = frozenset({"warmup", "interval", "active", "rest", "recovery", "cooldown", "other"})
 TARGET_TYPES = frozenset(at.TARGET_TYPES)
 LENGTH_STROKES = frozenset(at.STROKES) | {"drill", "mixed", "im"}
 LENGTH_CLASSES = frozenset({"normal", "drill", "kick", "rest", "short", "long", "other"})
+DECLARED_CLASSES = frozenset({"normal", "fins", "drill", "rest", "kick"})  # activity_feedback.LENGTH_CLASSES
+EQUIPMENT = ("fins", "pull_buoy", "paddles", "snorkel", "kickboard")  # activity_feedback.EQUIPMENT, in its order
 EXTRACT_NUMBERS = ("seconds", "meters", "avg_hr", "avg_power", "np", "ascent_m", "pool_m")
 LAP_NUMBERS = ("s", "m", "v", "p", "hr", "lo", "hi")
 LENGTH_NUMBERS = ("s", "m", "n")
@@ -141,11 +151,13 @@ class Analyzer:
 _ANALYZER: Dict[str, Optional[Analyzer]] = {"analyzer": None}
 
 
-def set_analyzer(analyzer: Optional[Analyzer]) -> None:
-    """Wire analyze_activity (its module calls this at import); None unwires (tests)."""
+def set_analyzer(analyzer: Optional[Analyzer], *, replace: bool = True) -> None:
+    """Wire analyze_activity (its module calls this at import, replace=False: an analyzer already wired, a test's,
+    stays); None unwires (tests)."""
     if analyzer is not None and not RULES_RE.fullmatch(str(analyzer.rules_version)):
         raise ValueError("analysis: rules_version must match [A-Za-z0-9_.+-]{1,32}")
-    _ANALYZER["analyzer"] = analyzer
+    if replace or _ANALYZER["analyzer"] is None:
+        _ANALYZER["analyzer"] = analyzer
 
 
 def analyzer() -> Optional[Analyzer]:
@@ -220,9 +232,16 @@ def check_extract(raw: Any) -> Dict[str, Any]:
         row["lap"] = _int(length.get("lap"))
         row["stroke"] = _word(length.get("stroke"), LENGTH_STROKES)
         row["cls"] = _word(length.get("cls"), LENGTH_CLASSES)
+        row["ov"] = _word(length.get("ov"), DECLARED_CLASSES)
         lengths.append(row)
     out["laps"] = laps
     out["lengths"] = lengths
+    equipment = raw.get("equipment")
+    out["equipment"] = (
+        [e for e in EQUIPMENT if e in {x for x in equipment if isinstance(x, str)}]
+        if isinstance(equipment, (list, tuple))
+        else None
+    )
     return out
 
 

@@ -64,20 +64,45 @@ concise: totals, set rows (at most concise_sets_max), the blocks, flags and miss
 detailed adds every rep, or every length of a swim (at most detailed_rows_max rows).
 
 Names, notes and descriptions typed in Garmin never reach the answer; only numbers, type keys and dates do.
+
+How it felt (ACTIVITY_FEEDBACK=on, full mode, only when log_feedback holds a record for this activity; with the
+switch off or no record the answer is byte for byte the one above). The athlete's lengths_override wins per
+length (its "length" is the length number n: 1 = the first length, rest lengths counted); a length with no
+distance takes only "rest". The rules run first, then the declared classes replace theirs. Equipment with fins
+turns every fins_suspected length into a declared "fins" length; equipment logged without fins turns them into
+normal lengths (an empty equipment list declares nothing). The normal-length statistics then use these classes.
+The answer gains a "feedback" block: rpe, sRPE, equipment, the athlete's usual rpe (the median of their earlier
+records of the same sport and intensity band, at most felt_harder_records_max of the felt_harder_days days before
+the activity's day, this activity left out) and felt_harder_than_usual: true when there are at least
+felt_harder_min_records of them and rpe >= that median + felt_harder_rpe_over_median. A wellness note for the
+athlete; it feeds no other rule and never get_daily_status.
+
+Stored analyses (ANALYSIS_STORE=on): this module wires itself into analysis_store at import (set_analyzer):
+analyze_for_store() is the worker's analysis, extract_from() the compact numeric extract and derive() the stored
+answer from an extract alone (stored_view(): the parts an extract holds, cleaned to numbers and code words). The
+tool stores derive(extract) after it built its answer (analysis_tools.after_analysis); the answer never changes.
+trend_numbers() gives get_metric_trend's swim and set numbers by these same rules.
 """
 
 from __future__ import annotations
 
+import asyncio
+import concurrent.futures
 import datetime as dt
+import logging
 import math
 import re
 import statistics
+import sys
 import time
-from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Callable, Coroutine, Dict, List, Mapping, Optional, Sequence, Tuple
 
+import analysis_store
 import daily_status as ds
 import mcp2_compat
 import status_common as sc
+
+LOG = logging.getLogger("garmin_ext.analyze")
 
 ANALYSIS_RULES_VERSION = 1
 
@@ -102,6 +127,11 @@ RULES: Dict[str, Any] = {
     "length_error_strokes_ratio": 1.6,
     "concise_sets_max": 12,
     "detailed_rows_max": 300,
+    # How it felt (ACTIVITY_FEEDBACK=on): the usual-effort check.
+    "felt_harder_days": 180,
+    "felt_harder_records_max": 50,
+    "felt_harder_min_records": 5,
+    "felt_harder_rpe_over_median": 2,
 }
 # The rules each kind of answer reports in thresholds_used.
 _RULES_INTERVALS = ("band_near_pct", "min_lap_s", "unlinked_split_ratio", "similar_rep_pct")
@@ -117,6 +147,7 @@ _RULES_SWIM = (
     "length_error_slow_ratio",
     "length_error_strokes_ratio",
 )
+_RULES_FEEL = ("felt_harder_days", "felt_harder_records_max", "felt_harder_min_records", "felt_harder_rpe_over_median")
 _RULES_STEP_ORDER = (
     "step_order_tolerance_pct",
     "step_order_tolerance_s",
@@ -478,7 +509,12 @@ def intervals(
         for lap, step in zip(laps, steps):
             if step is None or str(step.get("type") or "").lower() in _EASY:
                 continue
-            target, why = rep_target(step, sport, ftp)
+            target: Optional[Dict[str, Any]]
+            why: Optional[str]
+            if "_resolved" in step:  # derive(): the target as the extract stored it
+                target, why = step["_resolved"], "the step has no target range"
+            else:
+                target, why = rep_target(step, sport, ftp)
             kind = target["kind"] if target else _unlinked_kind(laps, sport)
             rep = _rep_row(lap, step, target, kind, sport)
             if target is None:
@@ -716,13 +752,98 @@ def _best(rows: Sequence[Mapping[str, Any]], pool_m: float) -> Dict[str, Any]:
     return out
 
 
+# A declared class (activity_feedback.LENGTH_CLASSES) -> the length's class here.
+_DECLARED = {"normal": "normal", "fins": "fins", "drill": "drill", "rest": "rest", "kick": "kick"}
+
+
+def apply_feedback(rows: List[Dict[str, Any]], feedback: Mapping[str, Any], missing: Missing) -> Dict[str, Any]:
+    """The athlete's classes over the rules' (module docstring), in place; the swim block's "feedback" part.
+    feedback: {"equipment": [...], "over": {length number: declared class}}."""
+    equipment = list(feedback.get("equipment") or [])
+    over: Mapping[Any, str] = feedback.get("over") or {}
+    numbers = {r.get("n") for r in rows}
+    applied = cleared = 0
+    ignored = [n for n in over if n not in numbers]
+    for r in rows:
+        declared = over.get(r.get("n"))
+        if declared in _DECLARED:
+            if not r.get("active") and declared != "rest":
+                ignored.append(r["n"])
+                continue
+            r.update(cls=_DECLARED[declared], kick=False, error=False, src="declared")
+            r.pop("by_set", None)
+            applied += 1
+        elif r["cls"] == "fins_suspected" and "fins" in equipment:
+            r.update(cls="fins", src="declared")
+        elif r["cls"] == "fins_suspected" and equipment:
+            r.update(cls="normal", src="declared")
+            cleared += 1
+    if ignored:
+        _miss(
+            missing,
+            "swim.feedback.lengths_override",
+            f"{len(ignored)} declared length(s) left out: no such length, or a length with no distance (only rest)",
+        )
+    part: Dict[str, Any] = {
+        "lengths_declared": applied,
+        "fins": "declared"
+        if any(r["cls"] == "fins" for r in rows)
+        else "suspected"
+        if any(r["cls"] == "fins_suspected" for r in rows)
+        else None,
+    }
+    if cleared:
+        part["fins_suspected_cleared"] = cleared
+        part["note"] = f"Equipment logged without fins: {cleared} length(s) that looked like fins count as normal."
+    return part
+
+
+def normal_stats(
+    rows: Sequence[Mapping[str, Any]], pool: float, stroke: Optional[str] = None
+) -> Optional[Dict[str, Any]]:
+    """The statistics of the normal lengths (of one stroke, or all): count, median time, strokes and SWOLF per
+    25 m; None without a normal length. The swim block and get_metric_trend both read them from here."""
+    clean = [
+        r
+        for r in rows
+        if r["cls"] == "normal"
+        and not r["kick"]
+        and not r["error"]
+        and r.get("seconds")
+        and (stroke is None or r.get("stroke") == stroke)
+    ]
+    if not clean:
+        return None
+    times = [_per25(float(r["seconds"]), pool) for r in clean]
+    with_strokes = [r for r in clean if r.get("strokes") is not None]
+    out: Dict[str, Any] = {
+        "lengths": len(clean),
+        "median_s_per_25m": round(statistics.median(times), 1),
+        "median_strokes_per_25m": None,
+        "median_swolf_25m": None,
+    }
+    if with_strokes:
+        out["median_strokes_per_25m"] = round(
+            statistics.median([_per25(float(r["strokes"]), pool) for r in with_strokes]), 1
+        )
+        out["median_swolf_25m"] = round(
+            statistics.median([_per25(float(r["seconds"]) + float(r["strokes"]), pool) for r in with_strokes]), 1
+        )
+    return out
+
+
 def swim_block(
-    laps: Sequence[Dict[str, Any]], pool_given: Optional[float], missing: Missing
+    laps: Sequence[Dict[str, Any]],
+    pool_given: Optional[float],
+    missing: Missing,
+    feedback: Optional[Mapping[str, Any]] = None,
 ) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
-    """(the swim block, every length's row) of a pool swim."""
+    """(the swim block, every length's row) of a pool swim; `feedback` (apply_feedback) only with a record."""
     rows = classify_lengths(laps, missing)
+    declared = apply_feedback(rows, feedback, missing) if feedback is not None else None
     pool = _pool_m(laps, pool_given)
-    counts = {c: sum(1 for r in rows if r["cls"] == c) for c in ("normal", "fins_suspected", "drill", "rest")}
+    classes = ("normal", "fins_suspected", "drill", "rest") + (("fins", "kick") if declared is not None else ())
+    counts = {c: sum(1 for r in rows if r["cls"] == c) for c in classes}
     block: Dict[str, Any] = {
         "pool_m": _r(pool, 2),
         "lengths": counts,
@@ -735,33 +856,20 @@ def swim_block(
             if r["cls"] == "fins_suspected"
         ][:FINS_LISTED],
     }
+    if declared is not None:
+        block["feedback"] = declared
     if not rows:
         _miss(missing, "swim.lengths", "Garmin gave no pool lengths for this swim")
         return block, rows
     if pool is None:
         _miss(missing, "swim.pool_m", "Garmin gave no pool length")
         return block, rows
-    clean = [r for r in rows if r["cls"] == "normal" and not r["kick"] and not r["error"] and r.get("seconds")]
-    if not clean:
+    normal = normal_stats(rows, pool)
+    if normal is None:
         _miss(missing, "swim.normal", "no normal length to measure")
         return block, rows
-    times = [_per25(float(r["seconds"]), pool) for r in clean]
-    with_strokes = [r for r in clean if r.get("strokes") is not None]
-    normal: Dict[str, Any] = {
-        "lengths": len(clean),
-        "median_s_per_25m": round(statistics.median(times), 1),
-        "median_strokes_per_25m": None,
-        "median_swolf_25m": None,
-        "best_s": _best(rows, pool),
-    }
-    if with_strokes:
-        normal["median_strokes_per_25m"] = round(
-            statistics.median([_per25(float(r["strokes"]), pool) for r in with_strokes]), 1
-        )
-        normal["median_swolf_25m"] = round(
-            statistics.median([_per25(float(r["seconds"]) + float(r["strokes"]), pool) for r in with_strokes]), 1
-        )
-    else:
+    normal["best_s"] = _best(rows, pool)
+    if normal["median_strokes_per_25m"] is None:
         _miss(missing, "swim.normal.median_strokes_per_25m", "Garmin gave no stroke counts")
     block["normal"] = normal
     return block, rows
@@ -906,11 +1014,129 @@ def _clean_rep(rep: Mapping[str, Any]) -> Dict[str, Any]:
     return {k: v for k, v in rep.items() if not k.startswith("_") and k != "kind"}
 
 
-def analysis_from(inputs: Mapping[str, Any], response_format: str = "concise") -> Dict[str, Any]:
+def _swim_part(
+    out: Dict[str, Any],
+    laps: List[Dict[str, Any]],
+    inputs: Mapping[str, Any],
+    missing: Missing,
+    flags: List[str],
+    sink: Optional[Dict[str, Any]],
+) -> List[Dict[str, Any]]:
+    """The swim block, its sets and flags into `out`; the detailed rows."""
+    block, rows = swim_block(laps, inputs.get("pool_m"), missing, inputs.get("swim_feedback"))
+    if sink is not None:
+        sink.update(rows=rows, pool=_pool_m(laps, inputs.get("pool_m")))
+    out["sets"] = swim_set_rows(laps, rows)
+    out["swim"] = block
+    if block["fins_suspected"]:
+        flags.append("fins_suspected")
+    if block["length_error_suspected"]:
+        flags.append("length_errors_suspected")
+    if block["kick_suspected"]:
+        flags.append("kick_lengths_suspected")
+    has_hr = any(lap.get("hr") for lap in laps)
+    if has_hr and inputs.get("hr_strap") is not True:
+        flags.append("wrist_hr_in_water_low_confidence")
+        out["activity"]["hr_source"] = "wrist" if inputs.get("hr_strap") is False else "wrist_assumed"
+    return [
+        {
+            "lap": r["lap"],
+            "cls": r["cls"],
+            "s": _r(r.get("seconds"), 1),
+            "strokes": _r(r.get("strokes")),
+            "stroke": r.get("stroke"),
+            **({"note": "length_error_suspected"} if r["error"] else {}),
+            **({"note": "kick_suspected"} if r["kick"] else {}),
+            **({"src": "declared"} if r.get("src") else {}),
+        }
+        for r in rows
+    ]
+
+
+def _interval_part(
+    out: Dict[str, Any],
+    laps: List[Dict[str, Any]],
+    inputs: Mapping[str, Any],
+    sport: str,
+    ftp: Optional[float],
+    missing: Missing,
+    used: Dict[str, Any],
+    sink: Optional[Dict[str, Any]],
+) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
+    """The reps and sets of a run, ride or other activity into `out`; (the detailed rows, the workout block)."""
+    workout: Dict[str, Any] = {"linked": False, "match": None}
+    if sport == "swim":
+        _miss(missing, "swim.lengths", "an open-water swim has no pool lengths")
+    if inputs.get("matched") is not None:  # derive(): the steps as the extract stored them
+        steps, how = inputs["matched"]
+    else:
+        steps, how = match_steps(laps, inputs.get("workout"), inputs.get("fit_steps"))
+    linked = how is not None
+    if inputs.get("workout") is not None or inputs.get("fit_steps"):
+        workout = {"linked": linked, "match": how}
+        if not linked:
+            _miss(missing, "workout.match", "the laps do not meet the planned workout's steps")
+    elif inputs.get("workout_why"):
+        _miss(missing, "workout", str(inputs["workout_why"]))
+    reps, sets = intervals(laps, steps, sport, ftp, linked, missing)
+    if sink is not None:
+        sink.update(steps=steps if linked else [None] * len(laps), ftp=ftp, sets=sets)
+    used.update({k: RULES[k] for k in _RULES_INTERVALS})
+    if how == "lap_order":
+        used.update({k: RULES[k] for k in _RULES_STEP_ORDER})
+    out["sets"] = sets
+    out["reps"] = {
+        "count": len(reps),
+        "in_sets": sum(1 for r in reps if r["set"] is not None),
+        "bands": {b: sum(1 for r in reps if r["band"] == b) for b in ("in_range", "near", "off")} if linked else None,
+    }
+    return [_clean_rep(r) for r in reps], workout
+
+
+def feel_block(
+    record: Mapping[str, Any], history: Optional[Sequence[Mapping[str, Any]]], missing: Missing
+) -> Dict[str, Any]:
+    """The answer's "feedback" block from the athlete's record and their earlier records (module docstring)."""
+    rpe = record.get("rpe")
+    out: Dict[str, Any] = {
+        "rpe": rpe,
+        "srpe": record.get("srpe"),
+        "equipment": list(record.get("equipment") or []),
+        "usual_rpe": None,
+        "felt_harder_than_usual": None,
+    }
+    if record.get("srpe") is None:
+        _miss(missing, "feedback.srpe", "Garmin gave no moving time for this activity")
+    days, least = int(RULES["felt_harder_days"]), int(RULES["felt_harder_min_records"])
+    values = [h["rpe"] for h in history or [] if isinstance(h.get("rpe"), int) and not isinstance(h["rpe"], bool)]
+    if record.get("intensity_band") is None:
+        _miss(missing, "feedback.usual_rpe", "Garmin gave no training-effect label, so there is no usual effort")
+    elif history is None:
+        _miss(missing, "feedback.usual_rpe", "the earlier records could not be read")
+    elif len(values) < least:
+        _miss(
+            missing,
+            "feedback.usual_rpe",
+            f"{len(values)} earlier record(s) of this sport and intensity in {days} days; {least} are needed",
+        )
+    else:
+        median = statistics.median(values)
+        out["usual_rpe"] = {"median": _r(median, 1), "n": len(values), "days": days}
+        if isinstance(rpe, int):
+            out["felt_harder_than_usual"] = bool(rpe >= median + RULES["felt_harder_rpe_over_median"])
+    return out
+
+
+def analysis_from(
+    inputs: Mapping[str, Any], response_format: str = "concise", sink: Optional[Dict[str, Any]] = None
+) -> Dict[str, Any]:
     """The answer from what the Garmin calls gave (pure; the tests call it). inputs: activity (get_activity's
     answer), activity_id (the shown id), laps (normalised, or None), source ("splits" or "fit"), workout (curated
     or None), workout_why, fit_steps, pool_m, hr_strap (True, False or None: not known), key_mode, thresholds
-    (raw), context (raw), missing (from the calls)."""
+    (raw), context (raw), missing (from the calls); with ACTIVITY_FEEDBACK=on and a record: feedback (its
+    activity_feedback.record()), rpe_history (its earlier records, or None) and swim_feedback (apply_feedback's).
+    derive() gives matched (steps, how) instead of a workout. `sink` receives what extract_from() and
+    trend_numbers() need."""
     missing: Missing = [dict(m) for m in inputs.get("missing") or []]
     facts = activity_facts(inputs.get("activity"))
     sport, laps = facts["sport"], inputs.get("laps")
@@ -942,59 +1168,13 @@ def analysis_from(inputs: Mapping[str, Any], response_format: str = "concise") -
         _miss(missing, "laps", inputs.get("laps_why") or "Garmin gave no laps for this activity")
         out["sets"] = []
     elif sport == "swim" and facts["pool"]:
-        block, rows = swim_block(laps, inputs.get("pool_m"), missing)
+        detail = _swim_part(out, laps, inputs, missing, flags, sink)
         used.update({k: RULES[k] for k in _RULES_SWIM})
-        out["sets"] = swim_set_rows(laps, rows)
-        out["swim"] = block
-        if block["fins_suspected"]:
-            flags.append("fins_suspected")
-        if block["length_error_suspected"]:
-            flags.append("length_errors_suspected")
-        if block["kick_suspected"]:
-            flags.append("kick_lengths_suspected")
-        has_hr = any(lap.get("hr") for lap in laps)
-        if has_hr and inputs.get("hr_strap") is not True:
-            flags.append("wrist_hr_in_water_low_confidence")
-            out["activity"]["hr_source"] = "wrist" if inputs.get("hr_strap") is False else "wrist_assumed"
-        detail = [
-            {
-                "lap": r["lap"],
-                "cls": r["cls"],
-                "s": _r(r.get("seconds"), 1),
-                "strokes": _r(r.get("strokes")),
-                "stroke": r.get("stroke"),
-                **({"note": "length_error_suspected"} if r["error"] else {}),
-                **({"note": "kick_suspected"} if r["kick"] else {}),
-            }
-            for r in rows
-        ]
         if inputs.get("workout") is not None:
             workout = {"linked": True, "match": None}
             _miss(missing, "workout.steps", "a swim's sets are read from its laps and lengths, not matched to steps")
     else:
-        if sport == "swim":
-            _miss(missing, "swim.lengths", "an open-water swim has no pool lengths")
-        steps, how = match_steps(laps, inputs.get("workout"), inputs.get("fit_steps"))
-        linked = how is not None
-        if inputs.get("workout") is not None or inputs.get("fit_steps"):
-            workout = {"linked": linked, "match": how}
-            if not linked:
-                _miss(missing, "workout.match", "the laps do not meet the planned workout's steps")
-        elif inputs.get("workout_why"):
-            _miss(missing, "workout", str(inputs["workout_why"]))
-        reps, sets = intervals(laps, steps, sport, ftp, linked, missing)
-        used.update({k: RULES[k] for k in _RULES_INTERVALS})
-        if how == "lap_order":
-            used.update({k: RULES[k] for k in _RULES_STEP_ORDER})
-        out["sets"] = sets
-        out["reps"] = {
-            "count": len(reps),
-            "in_sets": sum(1 for r in reps if r["set"] is not None),
-            "bands": {b: sum(1 for r in reps if r["band"] == b) for b in ("in_range", "near", "off")}
-            if linked
-            else None,
-        }
-        detail = [_clean_rep(r) for r in reps]
+        detail, workout = _interval_part(out, laps, inputs, sport, ftp, missing, used, sink)
     out["workout"] = workout
     shown = int(RULES["concise_sets_max"])
     if len(out["sets"]) > shown and response_format == "concise":
@@ -1012,10 +1192,230 @@ def analysis_from(inputs: Mapping[str, Any], response_format: str = "concise") -
         )
     else:
         _miss(missing, "context", "Garmin gave no start date for the activity")
+    record = inputs.get("feedback")
+    if isinstance(record, Mapping):
+        out["feedback"] = feel_block(record, inputs.get("rpe_history"), missing)
+        used.update({k: RULES[k] for k in _RULES_FEEL})
+        if out["feedback"]["felt_harder_than_usual"]:
+            flags.append("felt_harder_than_usual")
+    elif inputs.get("feedback_why"):
+        _miss(missing, "feedback", str(inputs["feedback_why"]))
     out["flags"] = flags
     out["thresholds_used"] = used
     out["missing"] = missing
     return out
+
+
+# --- stored analyses (ANALYSIS_STORE=on) ----------------------------------------------------------------------
+
+# A lap's step type -> the extract's kind (any other type is work: "interval").
+_EASY_KIND = {"warmup": "warmup", "cooldown": "cooldown", "recovery": "recovery", "recover": "recovery", "rest": "rest"}
+# Garmin's (or the FIT file's) lap intensity -> the extract's kind; any other value is "other" (work).
+_INTENSITY_KINDS = frozenset(analysis_store.LAP_KINDS)
+# The totals and flags an extract holds; stored_view() keeps only these.
+STORED_TOTALS = ("duration_min", "distance_km", "distance_m", "avg_hr", "avg_power", "np")
+# An extract without its sport's type key: a type key of that sport.
+_SPORT_TYPE = {"run": "running", "bike": "cycling", "swim": "lap_swimming", "other": "other"}
+STORED_FLAGS = ("fins_suspected", "length_errors_suspected", "kick_lengths_suspected")
+
+
+def _intensity_kind(value: Any) -> Optional[str]:
+    if value is None:
+        return None
+    text = str(value).lower()
+    return text if text in _INTENSITY_KINDS else "other"
+
+
+def _length_input_cls(length: Mapping[str, Any]) -> str:
+    """The class a length starts from before the rules: rest (no distance), drill (Garmin's stroke) or normal."""
+    if not length.get("active"):
+        return "rest"
+    return "drill" if length.get("stroke") == "drill" else "normal"
+
+
+def _swim_feedback(record: Optional[Mapping[str, Any]]) -> Optional[Dict[str, Any]]:
+    """apply_feedback's input from an activity_feedback record; None without one."""
+    if not isinstance(record, Mapping):
+        return None
+    over = {int(o["length"]): str(o["class"]) for o in record.get("lengths_override") or [] if isinstance(o, Mapping)}
+    return {"equipment": list(record.get("equipment") or []), "over": over}
+
+
+def extract_from(inputs: Mapping[str, Any], sink: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
+    """The compact numeric extract (analysis_store.check_extract's schema) of one analysis: what derive() needs to
+    give the stored parts of the answer again. None without a date or laps (nothing to store)."""
+    raw = inputs.get("activity")
+    a: Dict[str, Any] = raw if isinstance(raw, dict) else {}
+    summary = a.get("summaryDTO")
+    s: Mapping[str, Any] = summary if isinstance(summary, dict) else a
+    facts = activity_facts(a)
+    laps = inputs.get("laps")
+    if not facts["date"] or not isinstance(laps, list):
+        return None
+    steps: Sequence[Optional[Mapping[str, Any]]] = sink.get("steps") or [None] * len(laps)
+    rows: List[Dict[str, Any]] = []
+    for i, (lap, step) in enumerate(zip(laps, steps)):
+        row: Dict[str, Any] = {
+            "s": lap.get("seconds"),
+            "m": lap.get("meters"),
+            "v": lap.get("speed"),
+            "p": lap.get("power"),
+            "hr": lap.get("hr"),
+            "step": None,
+            "kind": _intensity_kind(lap.get("intensity")),
+            "lo": None,
+            "hi": None,
+            "tt": None,
+        }
+        if step is not None:
+            index = lap.get("step_index")
+            row["step"] = index if isinstance(index, int) else i
+            row["kind"] = _EASY_KIND.get(str(step.get("type") or "").lower(), "interval")
+            target, _why = rep_target(step, facts["sport"], sink.get("ftp"))
+            if target is not None:
+                row.update(lo=target["low"], hi=target["high"], tt=target["kind"])
+        rows.append(row)
+    feedback = inputs.get("swim_feedback")
+    over: Mapping[int, str] = feedback.get("over") or {} if isinstance(feedback, Mapping) else {}
+    lengths = [
+        {
+            "lap": lap["n"],
+            "s": length.get("seconds"),
+            "m": length.get("meters"),
+            "n": length.get("strokes"),
+            "stroke": length.get("stroke"),
+            "cls": _length_input_cls(length),
+            "ov": over.get(length.get("n")),
+        }
+        for lap in laps
+        for length in lap.get("lengths") or []
+    ]
+    return analysis_store.check_extract(
+        {
+            "sport": facts["sport"],
+            "date": facts["date"],
+            "type": facts["type"],
+            "seconds": _pos(s.get("duration")),
+            "meters": _pos(s.get("distance")),
+            "avg_hr": _pos(s.get("averageHR")),
+            "avg_power": _pos(s.get("averagePower")),
+            "np": _pos(s.get("normalizedPower")),
+            "ascent_m": _pos(s.get("elevationGain")),
+            "pool_m": sink.get("pool"),
+            "laps": rows,
+            "lengths": lengths,
+            "equipment": feedback.get("equipment") if isinstance(feedback, Mapping) else None,
+        }
+    )
+
+
+def inputs_from_extract(extract: Mapping[str, Any]) -> Dict[str, Any]:
+    """analysis_from's inputs rebuilt from an extract (checked again): no Garmin call, no thresholds or context."""
+    x = analysis_store.check_extract(extract)
+    key = x["type"] if x["type"] and sc.sport_group(x["type"]) == x["sport"] else _SPORT_TYPE[x["sport"]]
+    activity = {
+        "activityTypeDTO": {"typeKey": key},
+        "summaryDTO": {
+            "startTimeLocal": x["date"] + "T00:00:00",
+            "duration": x["seconds"],
+            "distance": x["meters"],
+            "averageHR": x["avg_hr"],
+            "averagePower": x["avg_power"],
+            "normalizedPower": x["np"],
+        },
+    }
+    laps: List[Dict[str, Any]] = []
+    for i, lap in enumerate(x["laps"]):
+        laps.append(
+            {
+                "n": i + 1,
+                "seconds": lap["s"],
+                "meters": lap["m"],
+                "speed": lap["v"],
+                "power": lap["p"],
+                "hr": lap["hr"],
+                "hr_max": None,
+                "step_index": None,
+                "intensity": lap["kind"],
+                "lengths": [],
+            }
+        )
+    over: Dict[int, str] = {}
+    for j, length in enumerate(x["lengths"], 1):
+        active = length["cls"] != "rest"
+        if length["ov"] is not None:
+            over[j] = length["ov"]
+        lap_n = length["lap"]
+        if isinstance(lap_n, int) and 1 <= lap_n <= len(laps):
+            laps[lap_n - 1]["lengths"].append(
+                {
+                    "n": j,
+                    "seconds": length["s"],
+                    "meters": length["m"] if active else 0.0,
+                    "strokes": length["n"] if active else None,
+                    "stroke": length["stroke"] if active else None,
+                    "active": active,
+                    "hr": None,
+                }
+            )
+    steps: List[Optional[Dict[str, Any]]] = []
+    for lap in x["laps"]:
+        if lap["step"] is None:
+            steps.append(None)
+            continue
+        target = None
+        if lap["tt"] is not None and lap["lo"] is not None and lap["hi"] is not None:
+            target = {"kind": lap["tt"], "low": lap["lo"], "high": lap["hi"]}
+        steps.append({"type": lap["kind"] if lap["kind"] in _EASY_KIND else "interval", "_resolved": target})
+    linked = any(step is not None for step in steps)
+    inputs: Dict[str, Any] = {
+        "activity": activity,
+        "activity_id": None,
+        "laps": laps,
+        "pool_m": x["pool_m"],
+        "matched": (steps, "extract") if linked else ([None] * len(laps), None),
+        "missing": [],
+    }
+    if x["equipment"] is not None:
+        inputs["swim_feedback"] = {"equipment": list(x["equipment"]), "over": over}
+    return inputs
+
+
+def stored_view(answer: Mapping[str, Any]) -> Dict[str, Any]:
+    """The parts of an answer an extract holds (no thresholds, context, workout link, feedback, missing or rows),
+    cleaned to numbers and code words (analysis_store.clean_result), rules_version as text: what is stored."""
+    activity = answer.get("activity") or {}
+    view: Dict[str, Any] = {
+        "kind": answer.get("kind"),
+        "rules_version": str(answer.get("rules_version")),
+        "activity": {k: activity.get(k) for k in ("type", "sport", "date")},
+        "totals": {k: v for k, v in (answer.get("totals") or {}).items() if k in STORED_TOTALS},
+        "sets": answer.get("sets"),
+    }
+    for key in ("sets_not_shown", "reps", "swim"):
+        if key in answer:
+            view[key] = answer[key]
+    view["flags"] = [f for f in answer.get("flags") or [] if f in STORED_FLAGS]
+    return analysis_store.clean_result(view)
+
+
+def derive(extract: Mapping[str, Any]) -> Dict[str, Any]:
+    """The stored answer from an extract alone, by these rules: no Garmin call (analysis_store's Analyzer.derive)."""
+    return stored_view(analysis_from(inputs_from_extract(extract), "concise"))
+
+
+def trend_numbers(extract: Mapping[str, Any]) -> Dict[str, Any]:
+    """The numbers get_metric_trend keeps for one session, by these same rules (analysis_trend.session_metrics):
+    {"swim": {"" or a stroke: normal_stats()}, "sets": [(reps, % of target)] of the sets that have one}."""
+    sink: Dict[str, Any] = {}
+    analysis_from(inputs_from_extract(extract), "detailed", sink)
+    swim: Dict[str, Any] = {}
+    rows, pool = sink.get("rows"), sink.get("pool")
+    if rows is not None and pool:
+        for stroke in ("",) + tuple(sorted(_STROKES - {"drill", "mixed", "im"})):
+            swim[stroke] = normal_stats(rows, float(pool), stroke or None)
+    sets = [(int(r["reps"]), float(r["pct"])) for r in sink.get("sets") or [] if r.get("pct") is not None]
+    return {"swim": swim, "sets": sets}
 
 
 # --- Garmin calls -----------------------------------------------------------------------------------------------
@@ -1052,12 +1452,21 @@ def _curate(raw: Any) -> Optional[Dict[str, Any]]:
     return out if isinstance(out, dict) else None
 
 
-def _calls(client: Any, number: int, facts: Mapping[str, Any], key_mode: bool) -> Dict[str, sc.Call]:
-    """The second round: the laps, the calendar of the day, the sport's threshold and the context."""
+def _calls(
+    client: Any, number: int, facts: Mapping[str, Any], key_mode: bool, store_only: bool = False
+) -> Dict[str, sc.Call]:
+    """The second round: the laps, the calendar of the day, the sport's threshold and the context. store_only
+    (analyze_for_store): only what the extract needs (the laps, the calendar and a ride's FTP)."""
     day, sport = facts["date"], facts["sport"]
     calls: Dict[str, sc.Call] = {
         "laps": sc.call(sc.client_method(client, "download_activity" if key_mode else "get_activity_splits"), number)
     }
+    if store_only:
+        if day and not key_mode:
+            calls["schedule"] = sc.call(sc.client_method(client, "query_garmin_graphql"), ds.schedule_query(day, day))
+        if not key_mode and sport == "bike":
+            calls["ftp"] = sc.call(sc.client_method(client, "get_cycling_ftp"))
+        return calls
     if day:
         prev = (dt.date.fromisoformat(day) - dt.timedelta(days=1)).isoformat()
         search = sc.activities_call(client)
@@ -1127,15 +1536,58 @@ async def _workout_inputs(
     inputs["workout"] = curated
 
 
-async def build_analysis(
+async def _feedback_inputs(
+    inputs: Dict[str, Any], activity: Mapping[str, Any], number: int, day: Optional[str]
+) -> None:
+    """ACTIVITY_FEEDBACK=on (full mode): the athlete's record of this activity and their earlier records of its
+    sport and band. Nothing at all with the switch off; a store failure is one log line and a "missing" entry."""
+    import activity_feedback as af
+
+    if not af.enabled():
+        return
+
+    def read() -> Tuple[Optional[Dict[str, Any]], Optional[List[Dict[str, Any]]]]:
+        fp = af.account_for_activity(activity)
+        record = af.activity_feedback(fp, number) if fp is not None else None
+        if record is None or fp is None:
+            return None, None
+        sport, band = record.get("sport"), record.get("intensity_band")
+        if sport not in af.SPORTS or band not in af.BANDS or not day:
+            return record, None
+        history = af.rpe_history(
+            fp,
+            str(sport),
+            str(band),
+            before=dt.date.fromisoformat(day),
+            days=int(RULES["felt_harder_days"]) - 1,  # rpe_history counts from `before` - 1 - days: day-180..day-1
+            limit=int(RULES["felt_harder_records_max"]),
+            exclude_activity_id=number,
+        )
+        return record, history
+
+    try:
+        record, history = await asyncio.to_thread(read)
+    except Exception as exc:  # noqa: BLE001 - the answer never depends on the feedback store
+        LOG.warning("analyze_activity: the activity feedback could not be read (%s)", type(exc).__name__)
+        inputs["feedback_why"] = "the feedback database did not answer"
+        return
+    if record is not None:
+        inputs["feedback"] = record
+        inputs["rpe_history"] = history if record.get("intensity_band") is not None else None
+        inputs["swim_feedback"] = _swim_feedback(record)
+
+
+async def build_inputs(
     client: Any,
     activity_id: Any,
     response_format: str = "concise",
     *,
     key_mode: bool = False,
-) -> Dict[str, Any]:
-    """The analysis dict. BadArgument for a bad argument, SystemicFailure when the first call fails for every call
-    alike, NoData when Garmin has no such activity."""
+    store_only: bool = False,
+) -> Tuple[Dict[str, Any], str]:
+    """(analysis_from's inputs, the format) from the Garmin calls. BadArgument for a bad argument, SystemicFailure
+    when the first call fails for every call alike, NoData when Garmin has no such activity. store_only: the calls
+    the extract needs and no feedback (analyze_for_store)."""
     started = time.monotonic()
     number = sc.path_int_id(activity_id if not isinstance(activity_id, str) else activity_id.strip())
     if number is None:
@@ -1159,7 +1611,7 @@ async def build_analysis(
     day, sport = facts["date"], facts["sport"]
     remaining = max(0.0, DEADLINE_S - (time.monotonic() - started))
     results = await sc.fetch_all(
-        _calls(client, number, facts, key_mode), timeout_s=CALL_TIMEOUT_S, deadline_s=remaining
+        _calls(client, number, facts, key_mode, store_only), timeout_s=CALL_TIMEOUT_S, deadline_s=remaining
     )
     inputs: Dict[str, Any] = {
         "activity": activity,
@@ -1193,7 +1645,78 @@ async def build_analysis(
     if not key_mode and day:
         remaining = max(0.0, DEADLINE_S - (time.monotonic() - started))
         await _workout_inputs(inputs, client, results, number, sport, remaining)
+    if not key_mode and not store_only:
+        await _feedback_inputs(inputs, activity, number, day)
+    return inputs, fmt
+
+
+async def build_analysis(
+    client: Any,
+    activity_id: Any,
+    response_format: str = "concise",
+    *,
+    key_mode: bool = False,
+) -> Dict[str, Any]:
+    """The analysis dict (build_inputs, then analysis_from)."""
+    inputs, fmt = await build_inputs(client, activity_id, response_format, key_mode=key_mode)
     return analysis_from(inputs, fmt)
+
+
+def _run(coro: Coroutine[Any, Any, Any]) -> Any:
+    """Run `coro` to its end from synchronous code (the history worker's job thread)."""
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return asyncio.run(coro)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+        return pool.submit(asyncio.run, coro).result()
+
+
+def analyze_for_store(client: Any, activity_id: int) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+    """analysis_store's Analyzer.analyze: (the stored answer, the extract) of one activity, read through `client`
+    (the worker's guarded client) with only the calls the extract needs. ValueError when there is nothing to
+    store (no date or no laps); the Garmin failures as build_inputs raises them."""
+    inputs, _fmt = _run(build_inputs(client, activity_id, "concise", store_only=True))
+    sink: Dict[str, Any] = {}
+    analysis_from(inputs, "concise", sink)
+    extract = extract_from(inputs, sink)
+    if extract is None:
+        raise ValueError("analysis: the activity has no date or no laps to store")
+    return derive(extract), extract
+
+
+def _recorder() -> Any:
+    """analysis_tools when ANALYSIS_STORE=on registered it (its store hook is on), else None. Never imports it."""
+    module = sys.modules.get("analysis_tools")
+    recording = getattr(module, "recording", None)
+    return module if callable(recording) and recording() else None
+
+
+async def store_analysis(inputs: Mapping[str, Any], sink: Mapping[str, Any]) -> None:
+    """ANALYSIS_STORE=on: store derive(extract) through analysis_tools.after_analysis. Nothing with the switch
+    off; never raises and never touches the answer."""
+    module = _recorder()
+    if module is None:
+        return
+    try:
+        extract = extract_from(inputs, sink)
+        if extract is None:
+            return
+        stored = derive(extract)
+        await asyncio.to_thread(module.after_analysis, inputs.get("activity_id"), stored, extract)
+    except Exception as exc:  # noqa: BLE001 - the answer never depends on the store
+        LOG.warning("analyze_activity: the analysis was not stored (%s)", type(exc).__name__)
+
+
+def _wire_store() -> None:
+    """Give analysis_store this module's analyzer (its worker and its re-derivation use it)."""
+    analysis_store.set_analyzer(
+        analysis_store.Analyzer(rules_version=str(ANALYSIS_RULES_VERSION), analyze=analyze_for_store, derive=derive),
+        replace=False,
+    )
+
+
+_wire_store()
 
 
 def approx_tokens(text: str) -> int:
@@ -1223,9 +1746,12 @@ def register_tools(app: Any, get_client: Callable[[], Any], key_mode: bool = Fal
             response_format: concise (sets and totals) or detailed (adds every rep or length).
         """
         try:
-            result = await build_analysis(get_client(), activity_id, response_format, key_mode=key_mode)
+            inputs, fmt = await build_inputs(get_client(), activity_id, response_format, key_mode=key_mode)
         except (sc.BadArgument, sc.SystemicFailure) as exc:
             return f"Error: {exc}"
+        sink: Dict[str, Any] = {}
+        result = analysis_from(inputs, fmt, sink)
+        await store_analysis(inputs, sink)
         return sc.compact_json(result)
 
     return app

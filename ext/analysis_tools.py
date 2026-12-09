@@ -56,18 +56,27 @@ TEXT_DB = "No data: the analysis database did not answer. Try again in a few min
 TEXT_STARTING = "No data: the analysis database is still starting (its table is being created). Try again in a minute."
 
 DEFINITIONS = {
-    "swim_strokes_per_25m": "Strokes x 25 / metres over the normal lengths only (no drill, kick, rest or odd lengths).",
-    "swim_seconds_per_25m": "Seconds x 25 / metres over the normal lengths only (no drill, kick, rest or odd lengths).",
+    "swim_strokes_per_25m": (
+        "analyze_activity's median strokes per 25 m of the normal lengths (no fins, drill, kick, rest or length-error "
+        "lengths; the athlete's declared classes when logged)."
+    ),
+    "swim_seconds_per_25m": (
+        "analyze_activity's median seconds per 25 m of the normal lengths (no fins, drill, kick, rest or "
+        "length-error lengths; the athlete's declared classes when logged)."
+    ),
     "ef": (
         "Efficiency factor: bike normalized power / average HR, run average speed (m/min) / average HR; steady "
         "sessions of 20 min or more only."
     ),
     "decoupling": (
-        "Aerobic decoupling (Friel, Pw:Hr and Pa:Hr): (EF of the second half - EF of the first half) / EF of the "
-        "first half x 100, halves by timer time; negative = heart rate rose relative to output, as "
-        "get_weekly_status. Sessions of 60 min or more only."
+        "Lap-based aerobic decoupling (Friel, Pw:Hr and Pa:Hr): (EF of the second half - EF of the first half) / EF "
+        "of the first half x 100, halves by timer time from lap averages; negative = heart rate rose relative to "
+        "output, the sign get_weekly_status uses. Sessions of 60 min or more only."
     ),
-    "interval_compliance": "Time-weighted mean of each work lap's average as % of the middle of its target range.",
+    "interval_compliance": (
+        "analyze_activity's sets: each set's % of target (its mean / the middle of its target range), averaged over "
+        "the sets weighted by reps. Runs and rides with a linked planned workout."
+    ),
     "best_effort": (
         "Lap-based: the best average over whole consecutive laps lasting at least the effort's time (W) or "
         "covering its distance (s for that distance); not per-second data."
@@ -80,8 +89,8 @@ NOTE = (
 )
 DESCRIPTION = (
     "Trend of one session metric from this server's stored activity analyses (never Garmin, never re-analysed): "
-    "metric swim_strokes_per_25m or swim_seconds_per_25m (swim, normal lengths), ef or decoupling (run, bike), "
-    "interval_compliance or best_effort (run, bike, swim); sport run, bike or swim; start_date and end_date "
+    "metric swim_strokes_per_25m or swim_seconds_per_25m (swim, normal lengths), ef, decoupling or "
+    "interval_compliance (run, bike), best_effort (run, bike, swim); sport run, bike or swim; start_date and end_date "
     "YYYY-MM-DD; filter: a stroke for the swim metrics, the effort for best_effort (e.g. power_5min, pace_1km). "
     "Answers the series (date, value, activity_id), n, change_pct, slope_per_week, the date range and the "
     "sessions left out in missing with a reason. Report the numbers as given."
@@ -233,6 +242,11 @@ def after_analysis(activity_id: Any, answer: Any, extract: Any) -> None:
         svc.record(activity_id, answer, extract)
     except Exception:  # noqa: BLE001 - record() never raises; this is the last guard
         log.warning("analysis: the store hook failed")
+
+
+def recording() -> bool:
+    """True when after_analysis() stores (ANALYSIS_STORE=on registered the tool); analyze_activity asks first."""
+    return _RECORDER["svc"] is not None
 
 
 def configure(svc: Optional[AnalysisService]) -> None:
