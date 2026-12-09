@@ -31,6 +31,7 @@ from typing import List, Optional, Sequence
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 ENGINE_FILES = (
+    "activity_feedback.py",
     "course_profile.py",
     "daily_status.py",
     "mcp2_compat.py",

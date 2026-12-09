@@ -34,10 +34,8 @@ import weakref
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Set, Tuple
 
 import activity_feedback as af
-import analysis_tools
 import course_profile
 import daily_status as ds
-import garmin_guard
 import plan_bike as pb
 import plan_dto
 import plan_engine as pe
@@ -2811,6 +2809,8 @@ class ActivityFeedback:
         except (ps.StoreError, ValueError) as exc:
             log.warning("plans: log_feedback failed (%s)", type(exc).__name__)
             return _store_error_text(store)
+        import analysis_tools  # here, not at the top: the lab bundle imports this module with the plan files only
+
         analysis_tools.forget_activity(fp, aid)  # stored analyses may copy the cleared lengths and equipment
         note = NOTE_ACTIVITY_CLEARED if removed else NOTE_ACTIVITY_NOTHING
         return sc.compact_json({"cleared": removed, "activity_id": aid, "note": note})
@@ -2821,6 +2821,8 @@ class ActivityFeedback:
         guard = self._guard() if self._guard is not None else None
         if guard is None:
             return None, None
+        import garmin_guard  # here, not at the top: the lab bundle imports this module with the plan files only
+
         try:
             guard.before_call(garmin_guard.TOOL)
         except garmin_guard.GuardBlocked:
@@ -2846,6 +2848,8 @@ class ActivityFeedback:
             group = None if result.get("ok") else result.get("group") or tool_errors.UNAVAILABLE
         finally:
             if guard is not None:
+                import garmin_guard  # as in _guard_before
+
                 guard.live_call_finished()
                 guard.after_outcome(garmin_guard.TOOL, group)
         reason = sc.systemic_failure(results, "activity")
