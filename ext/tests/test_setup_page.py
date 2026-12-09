@@ -921,7 +921,7 @@ class Connector(PageCase):
     def test_the_only_script_is_the_copy_button_allowed_by_its_hash(self):
         cookie = self.sign_in()
         response = self.get("/setup/connector", cookie)
-        (script,) = re.findall(r"<script\b[^>]*>(.*?)</script\s*>", response.text, re.S | re.I)
+        (script,) = re.findall(r"<script\b[^>]*>(.*?)</script[^>]*>", response.text, re.S | re.I)
         digest = base64.b64encode(hashlib.sha256(script.encode("utf-8")).digest()).decode("ascii")
         self.assertEqual(response.headers["content-security-policy"], SETUP_CSP + f"; script-src 'sha256-{digest}'")
         self.assertNotIn("unsafe-inline' 'sha", response.headers["content-security-policy"])
