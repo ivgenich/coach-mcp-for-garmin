@@ -17,13 +17,18 @@ much more and is private to upstream.
 from __future__ import annotations
 
 import gzip
-import io
-import zipfile
 import importlib
+import io
+import lzma
+import time
+import zipfile
+import zlib
 from typing import Any, Dict, List, Mapping, Optional, Tuple
 
-# A FIT file this size is far beyond any activity; a bigger one (or a ZIP entry claiming it) is not read.
-MAX_FIT_BYTES = 32 * 1024 * 1024
+# A FIT file this size is beyond any activity (a 24-hour ride with power, heart rate and GPS each second is about
+# 5 MB); a bigger one (or a ZIP entry claiming it) is not read. fitparse decodes about 12,000 messages a second,
+# so this cap also bounds the time a parse takes (security review M2).
+MAX_FIT_BYTES = 8 * 1024 * 1024
 MAX_LAPS = 1000
 MAX_LENGTHS = 5000
 MAX_STEPS = 200
@@ -40,6 +45,24 @@ _INTENSITY_STEP_TYPE = {
 # Newer FIT profiles add intensity values fitparse 1.2.0's profile does not name: it gives the number.
 _INTENSITY_NUMBERS = {4: "recovery", 5: "interval", 6: "other", 7: "active"}
 _STROKES = {"freestyle", "backstroke", "breaststroke", "butterfly", "drill", "mixed", "im"}
+# The only messages parse() reads; fitparse still decodes the others (records) but none is kept.
+_NAMES = ("lap", "length", "workout_step", "session", "device_info")
+# parse() looks at the clock every this many messages fitparse decodes.
+_CLOCK_EVERY = 256
+# Every way a damaged or odd archive fails to open (truncated gzip: EOFError; bad deflate data: zlib.error; an
+# encrypted ZIP: RuntimeError, whose text names the entry; an unknown ZIP method: NotImplementedError; bzip2 or
+# lzma entries: OSError, lzma.LZMAError). They all become the one fixed FitUnreadable text (security review L1).
+_ARCHIVE_ERRORS = (
+    zipfile.BadZipFile,
+    zipfile.LargeZipFile,
+    EOFError,
+    zlib.error,
+    RuntimeError,
+    NotImplementedError,
+    OSError,
+    ValueError,
+    lzma.LZMAError,
+)
 
 
 class FitUnreadable(ValueError):
@@ -53,18 +76,16 @@ def fit_bytes(raw: Any) -> bytes:
     data = bytes(raw)
     if data[:2] == b"PK":
         try:
-            with zipfile.ZipFile(io.BytesIO(data)) as zf:
-                names = [i for i in zf.infolist() if i.filename.lower().endswith(".fit")]
-                if not names or names[0].file_size > MAX_FIT_BYTES:
-                    raise FitUnreadable("no readable .fit file in the archive")
-                return zf.read(names[0])
-        except zipfile.BadZipFile:
+            return _zip_entry(data)
+        except FitUnreadable:
+            raise
+        except _ARCHIVE_ERRORS:
             raise FitUnreadable("unreadable archive") from None
     if data[:2] == b"\x1f\x8b":
         try:
             with gzip.GzipFile(fileobj=io.BytesIO(data)) as gz:
                 out = gz.read(MAX_FIT_BYTES + 1)
-        except OSError:
+        except _ARCHIVE_ERRORS:
             raise FitUnreadable("unreadable archive") from None
         if len(out) > MAX_FIT_BYTES:
             raise FitUnreadable("activity file too large")
@@ -72,6 +93,19 @@ def fit_bytes(raw: Any) -> bytes:
     if len(data) > MAX_FIT_BYTES:
         raise FitUnreadable("activity file too large")
     return data
+
+
+def _zip_entry(data: bytes) -> bytes:
+    """The first .fit entry of a ZIP, read no further than MAX_FIT_BYTES whatever its header claims."""
+    with zipfile.ZipFile(io.BytesIO(data)) as zf:
+        names = [i for i in zf.infolist() if i.filename.lower().endswith(".fit")]
+        if not names or names[0].file_size > MAX_FIT_BYTES:
+            raise FitUnreadable("no readable .fit file in the archive")
+        with zf.open(names[0]) as fh:
+            out = fh.read(MAX_FIT_BYTES + 1)
+    if len(out) > MAX_FIT_BYTES:
+        raise FitUnreadable("activity file too large")
+    return out
 
 
 def _num(value: Any) -> Optional[float]:
@@ -191,58 +225,65 @@ def _lap(values: Mapping[str, Any], n: int) -> Dict[str, Any]:
     }
 
 
-def parse(raw: Any) -> Dict[str, Any]:
+def _streaming_file(fitparse: Any, data: bytes, deadline: Optional[float]) -> Any:
+    """A fitparse FitFile that keeps no message it has read (FitFile appends every message, a long ride's
+    hundreds of thousands of records, to a list it never trims) and stops with FitUnreadable once
+    time.monotonic() passes `deadline` (security review M2)."""
+
+    class _Streaming(fitparse.FitFile):  # type: ignore[misc]
+        read = 0
+
+        def _parse_message(self) -> Any:
+            self.read += 1
+            if deadline is not None and self.read % _CLOCK_EVERY == 1 and time.monotonic() > deadline:
+                raise FitUnreadable("the activity file took too long to read")
+            message = super()._parse_message()
+            self._messages.clear()
+            return message
+
+    return _Streaming(io.BytesIO(data))
+
+
+def parse(raw: Any, deadline: Optional[float] = None) -> Dict[str, Any]:
     """{"laps", "steps", "pool_length_m", "hr_strap"} from Garmin's activity download. FitUnreadable when fitparse
-    cannot read it (or is not installed)."""
+    cannot read it (or is not installed), or when time.monotonic() passes `deadline` before it is read."""
     data = fit_bytes(raw)
     try:
         fitparse = importlib.import_module("fitparse")  # the image's dependency (upstream's FIT tool uses it too)
     except ImportError:
         raise FitUnreadable("fitparse is not installed") from None
-    try:
-        fit = fitparse.FitFile(io.BytesIO(data))
-        fit.parse()
-        messages = list(fit.messages)
-    except Exception:  # noqa: BLE001 - any fitparse failure is an unreadable file
-        raise FitUnreadable("unreadable activity file") from None
     laps: List[Dict[str, Any]] = []
     lengths: List[Dict[str, Any]] = []
     steps: List[Dict[str, Any]] = []
     pool_m: Optional[float] = None
     strap = False
-    for message in messages:
-        name = getattr(message, "name", None)
-        try:
-            values = message.get_values()
-        except Exception:  # noqa: BLE001 - a broken message is skipped
-            continue
-        if name == "lap" and len(laps) < MAX_LAPS:
-            laps.append(_lap(values, len(laps) + 1))
-        elif name == "length" and len(lengths) < MAX_LENGTHS:
-            stroke = _text(values.get("swim_stroke"))
-            active = _text(values.get("length_type")) != "idle"
-            lengths.append(
-                {
-                    "n": len(lengths) + 1,
-                    "seconds": _num(values.get("total_timer_time")) or _num(values.get("total_elapsed_time")),
-                    "strokes": _num(values.get("total_strokes")) if active else None,
-                    "stroke": stroke if active and stroke in _STROKES else None,
-                    "active": active,
-                    "hr": _num(values.get("avg_heart_rate")),
-                }
-            )
-        elif name == "workout_step" and len(steps) < MAX_STEPS:
-            steps.append(_step(values))
-        elif name == "session":
-            pool = _num(values.get("pool_length"))
-            if pool is not None and pool > 0:
-                unit = _text(values.get("pool_length_unit"))
-                # fitparse gives metres for both units; a statute pool is in yards on the watch (25 yd = 22.86 m)
-                pool_m = round(pool, 2) if unit != "statute" or pool < 30 else round(pool * 0.9144, 2)
-        elif name == "device_info":
-            kind = values.get("antplus_device_type")
-            if kind == "heart_rate" or kind == _HR_DEVICE_TYPE or values.get("device_type") == _HR_DEVICE_TYPE:
-                strap = True
+    try:
+        for message in _streaming_file(fitparse, data, deadline).get_messages(name=_NAMES):
+            name = getattr(message, "name", None)
+            try:
+                values = message.get_values()
+            except Exception:  # noqa: BLE001 - a broken message is skipped
+                continue
+            if name == "lap" and len(laps) < MAX_LAPS:
+                laps.append(_lap(values, len(laps) + 1))
+            elif name == "length" and len(lengths) < MAX_LENGTHS:
+                lengths.append(_length(values, len(lengths) + 1))
+            elif name == "workout_step" and len(steps) < MAX_STEPS:
+                steps.append(_step(values))
+            elif name == "session":
+                pool = _num(values.get("pool_length"))
+                if pool is not None and pool > 0:
+                    # FIT's pool_length is metres whatever the unit (pool_length_unit only says how the watch
+                    # shows it): 25 yd is 22.86, 50 yd 45.72. Never converted again (review C3).
+                    pool_m = round(pool, 2)
+            elif name == "device_info":
+                kind = values.get("antplus_device_type")
+                if kind == "heart_rate" or kind == _HR_DEVICE_TYPE or values.get("device_type") == _HR_DEVICE_TYPE:
+                    strap = True
+    except FitUnreadable:
+        raise
+    except Exception:  # noqa: BLE001 - any fitparse failure is an unreadable file
+        raise FitUnreadable("unreadable activity file") from None
     for length in lengths:
         length["meters"] = pool_m if length["active"] else 0.0
     _attach_lengths(laps, lengths)
@@ -252,10 +293,36 @@ def parse(raw: Any) -> Dict[str, Any]:
     return {"laps": laps, "steps": steps, "pool_length_m": pool_m, "hr_strap": strap}
 
 
+def _length(values: Mapping[str, Any], n: int) -> Dict[str, Any]:
+    """One length message; n counts every length of the file from 1, rest (idle) lengths too."""
+    stroke = _text(values.get("swim_stroke"))
+    active = _text(values.get("length_type")) != "idle"
+    return {
+        "n": n,
+        "seconds": _num(values.get("total_timer_time")) or _num(values.get("total_elapsed_time")),
+        "strokes": _num(values.get("total_strokes")) if active else None,
+        "stroke": stroke if active and stroke in _STROKES else None,
+        "active": active,
+        "hr": _num(values.get("avg_heart_rate")),
+    }
+
+
 def _attach_lengths(laps: List[Dict[str, Any]], lengths: List[Dict[str, Any]]) -> None:
-    """Each lap's lengths by its first_length_index and num_lengths (FIT's own link)."""
+    """Each lap's lengths by its first_length_index and num_lengths (FIT's own link). The ranges must rise and
+    not overlap (a lap whose range starts before the previous lap's end gets none), and at most MAX_LENGTHS
+    lengths are attached in all: a crafted file cannot make the laps copy the same lengths again and again
+    (security review M2)."""
+    end = 0
+    attached = 0
     for lap in laps:
         first, count = lap.get("first_length"), lap.get("num_lengths")
-        if not isinstance(first, int) or not isinstance(count, int) or first < 0 or count <= 0:
+        if not isinstance(first, int) or not isinstance(count, int) or isinstance(first, bool) or first < 0:
             continue
-        lap["lengths"] = [dict(x) for x in lengths[first : first + count]]
+        if count <= 0 or first < end or first >= len(lengths):
+            continue
+        take = lengths[first : first + min(count, MAX_LENGTHS - attached)]
+        if not take:
+            break
+        lap["lengths"] = [dict(x) for x in take]
+        end = first + count
+        attached += len(take)

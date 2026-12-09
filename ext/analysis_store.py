@@ -25,7 +25,8 @@ The analyzer (the interface analyze_activity provides, wired once at merge with 
      "lengths": [{"lap" (int), "s", "m", "n" (strokes), "stroke" (freestyle|backstroke|breaststroke|butterfly|
                   drill|mixed|im), "cls" (normal|drill|kick|rest|short|long|other), "ov" (the athlete's declared
                   class: normal|fins|drill|rest|kick, or null)}],
-     "equipment": [the athlete's declared equipment (activity_feedback.EQUIPMENT)] or null (no record)}
+     "equipment": [the athlete's declared equipment (activity_feedback.EQUIPMENT); [] declared none] or null
+                  (no record, or no equipment given)}
 
 analyze_activity (extract_from) fills it: a lap's "step" is set only when the lap met a planned workout step, its
 "kind" is then the step's type, else Garmin's lap intensity; "lo"/"hi" are the step's target range in the lap

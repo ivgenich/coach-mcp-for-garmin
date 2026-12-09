@@ -39,11 +39,9 @@
   {
    "fade_s": 3.9,
    "fins_suspected": 0,
+   "first_lap": 6,
    "hr_drift": 9,
-   "laps": [
-    6,
-    12
-   ],
+   "last_lap": 12,
    "mean_s": 78.5,
    "pace_100m": "2:37",
    "rep": "50 m",
@@ -54,11 +52,9 @@
   {
    "fade_s": 2.6,
    "fins_suspected": 4,
+   "first_lap": 15,
    "hr_drift": 0,
-   "laps": [
-    15,
-    21
-   ],
+   "last_lap": 21,
    "mean_s": 24.0,
    "pace_100m": "1:36",
    "rep": "25 m",
@@ -69,11 +65,9 @@
   {
    "fade_s": 7.7,
    "fins_suspected": 0,
+   "first_lap": 24,
    "hr_drift": 0,
-   "laps": [
-    24,
-    28
-   ],
+   "last_lap": 28,
    "mean_s": 74.4,
    "pace_100m": "2:29",
    "rep": "50 m",
@@ -84,11 +78,9 @@
   {
    "fade_s": 6.6,
    "fins_suspected": 0,
+   "first_lap": 30,
    "hr_drift": 0,
-   "laps": [
-    30,
-    36
-   ],
+   "last_lap": 36,
    "mean_s": 35.1,
    "pace_100m": "2:20",
    "rep": "25 m",
@@ -99,11 +91,9 @@
   {
    "fade_s": 3.4,
    "fins_suspected": 0,
+   "first_lap": 39,
    "hr_drift": 0,
-   "laps": [
-    39,
-    41
-   ],
+   "last_lap": 41,
    "mean_s": 80.5,
    "pace_100m": "2:41",
    "rep": "50 m",
@@ -114,11 +104,9 @@
   {
    "fade_s": 5.5,
    "fins_suspected": 0,
+   "first_lap": 43,
    "hr_drift": 0,
-   "laps": [
-    43,
-    49
-   ],
+   "last_lap": 49,
    "mean_s": 36.9,
    "pace_100m": "2:28",
    "rep": "25 m",
@@ -129,11 +117,9 @@
   {
    "fade_s": -4.7,
    "fins_suspected": 0,
+   "first_lap": 51,
    "hr_drift": 0,
-   "laps": [
-    51,
-    53
-   ],
+   "last_lap": 53,
    "mean_s": 80.8,
    "pace_100m": "2:42",
    "rep": "50 m",
@@ -144,11 +130,9 @@
   {
    "fade_s": -15.7,
    "fins_suspected": 0,
+   "first_lap": 55,
    "hr_drift": 6,
-   "laps": [
-    55,
-    57
-   ],
+   "last_lap": 57,
    "mean_s": 153.3,
    "pace_100m": "2:33",
    "rep": "100 m",
@@ -159,11 +143,9 @@
   {
    "fade_s": 5.5,
    "fins_suspected": 0,
+   "first_lap": 59,
    "hr_drift": 0,
-   "laps": [
-    59,
-    61
-   ],
+   "last_lap": 61,
    "mean_s": 81.8,
    "pace_100m": "2:44",
    "rep": "50 m",
@@ -176,21 +158,25 @@
   "fins_suspected": [
    {
     "lap": 15,
+    "n": 23,
     "s": 22.6,
     "strokes": 8
    },
    {
     "lap": 17,
+    "n": 25,
     "s": 23.4,
     "strokes": 10
    },
    {
     "lap": 19,
+    "n": 27,
     "s": 24.8,
     "strokes": 11
    },
    {
     "lap": 21,
+    "n": 29,
     "s": 25.2,
     "strokes": 12
    }

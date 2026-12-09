@@ -192,11 +192,9 @@
   {
    "bands": null,
    "fade_pct": -1.1,
+   "first_lap": 1,
    "hr_drift": 18,
-   "laps": [
-    1,
-    10
-   ],
+   "last_lap": 10,
    "mean": "5:47",
    "pct": null,
    "rep": "1000 m",

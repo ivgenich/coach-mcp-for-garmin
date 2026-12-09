@@ -14,10 +14,16 @@ from __future__ import annotations
 
 import asyncio
 import datetime as dt
+import gzip
 import importlib.util
+import io
 import json
 import os
+import struct
+import threading
+import time
 import unittest
+import zipfile
 from unittest import mock
 
 import activity_feedback as af
@@ -390,6 +396,277 @@ class FitBytes(unittest.TestCase):
         self.assertEqual(analyze_fit._step({"duration_type": "repeat_until_steps_cmplt"}), {"type": "repeat"})
 
 
+def _zip(data=b"x" * 100, flag=None, method=None):
+    """A ZIP with one .fit entry; flag and method patched into both of its headers."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("9100000001_ACTIVITY.fit", data)
+    raw = bytearray(buf.getvalue())
+    local, central = raw.find(b"PK\x03\x04"), raw.find(b"PK\x01\x02")
+    if flag is not None:
+        struct.pack_into("<H", raw, local + 6, flag)
+        struct.pack_into("<H", raw, central + 8, flag)
+    if method is not None:
+        struct.pack_into("<H", raw, local + 8, method)
+        struct.pack_into("<H", raw, central + 10, method)
+    return bytes(raw)
+
+
+def _pool_fit(pool_m, unit):
+    return sup.fit_file(
+        [(0, {"type": 4, "manufacturer": 1}), (18, {"sport": 5, "pool_length": pool_m, "pool_length_unit": unit})]
+    )
+
+
+def _swim_fit(laps):
+    """A FIT swim: laps as (first_length_index, num_lengths) over 10 lengths of 25 m."""
+    msgs = [(0, {"type": 4, "manufacturer": 1})]
+    for i, (first, count) in enumerate(laps):
+        msgs.append(
+            (
+                19,
+                {
+                    "message_index": i,
+                    "total_timer_time": 60,
+                    "total_distance": 50,
+                    "first_length_index": first,
+                    "num_lengths": count,
+                },
+            )
+        )
+    for i in range(10):
+        msgs.append(
+            (101, {"message_index": i, "total_timer_time": 25, "total_strokes": 15, "swim_stroke": 0, "length_type": 1})
+        )
+    msgs.append((18, {"sport": 5, "pool_length": 25.0, "pool_length_unit": 0}))
+    return sup.fit_file(msgs)
+
+
+class FitSafety(unittest.TestCase):
+    """Review 1.4.0: a damaged archive, a crafted lap table and a large file (security M2, L1; C3)."""
+
+    def test_every_archive_error_is_the_fixed_text(self):
+        whole = gzip.compress(b"x" * 5000)
+        cases = {
+            "encrypted zip": _zip(flag=1),  # RuntimeError naming the entry (the activity id)
+            "unknown zip method": _zip(method=99),  # NotImplementedError
+            "bzip2 entry": _zip(method=12),  # OSError
+            "lzma entry": _zip(method=14),
+            "bad deflate entry": _zip(method=8),  # zlib.error
+            "truncated gzip": whole[:30],  # EOFError
+            "bad gzip data": whole[:10] + b"\xff" * 40,  # zlib.error
+        }
+        for label, raw in cases.items():
+            with self.subTest(case=label):
+                with self.assertRaises(analyze_fit.FitUnreadable) as got:
+                    analyze_fit.fit_bytes(raw)
+                self.assertEqual(str(got.exception), "unreadable archive")
+                self.assertNotIn("9100000001", str(got.exception))
+
+    def test_a_damaged_archive_is_missing_laps(self):
+        data = sup.fixture("run_steady")
+        out, _ = run("run_steady", key_mode=True, client=sup.FakeClient(data, fit=_zip(flag=1)))
+        reason = next(m["reason"] for m in out["missing"] if m["field"] == "laps")
+        self.assertEqual(reason, "the activity file could not be read: unreadable archive")
+
+    def test_the_size_cap(self):
+        self.assertEqual(analyze_fit.MAX_FIT_BYTES, 8 * 1024 * 1024)
+        big = b"\x0e" + b"\x00" * analyze_fit.MAX_FIT_BYTES
+        for raw in (big, gzip.compress(big), _zip(big)):
+            with self.assertRaises(analyze_fit.FitUnreadable):
+                analyze_fit.fit_bytes(raw)
+
+    @unittest.skipUnless(HAVE_FITPARSE, NEEDS_FITPARSE)
+    def test_the_pool_length_is_metres_in_every_unit(self):
+        for pool, unit in ((22.86, 1), (30.48, 1), (45.72, 1), (25.0, 0), (50.0, 0)):
+            with self.subTest(pool=pool, unit=unit):
+                self.assertEqual(analyze_fit.parse(_pool_fit(pool, unit))["pool_length_m"], pool)
+
+    def test_lap_ranges_must_rise_and_not_overlap(self):
+        lengths = [{"n": i + 1} for i in range(10)]
+        laps = [{"first_length": f, "num_lengths": c, "lengths": []} for f, c in ((0, 4), (2, 4), (4, 6), (4, 2))]
+        analyze_fit._attach_lengths(laps, lengths)
+        self.assertEqual(
+            [[x["n"] for x in lap["lengths"]] for lap in laps], [[1, 2, 3, 4], [], [5, 6, 7, 8, 9, 10], []]
+        )
+
+    def test_lengths_attached_in_all_stay_under_the_cap(self):
+        lengths = [{"n": i + 1} for i in range(analyze_fit.MAX_LENGTHS)]
+        laps = [{"first_length": i * 2000, "num_lengths": 65535, "lengths": []} for i in range(4)]
+        laps += [{"first_length": 0, "num_lengths": 65535, "lengths": []} for _ in range(1000)]
+        analyze_fit._attach_lengths(laps, lengths)
+        self.assertEqual(sum(len(lap["lengths"]) for lap in laps), analyze_fit.MAX_LENGTHS)
+
+    @unittest.skipUnless(HAVE_FITPARSE, NEEDS_FITPARSE)
+    def test_a_crafted_lap_table_copies_each_length_once(self):
+        parsed = analyze_fit.parse(_swim_fit([(0, 65534)] * 50))  # 65535 is FIT's "no value"
+        self.assertEqual([len(lap["lengths"]) for lap in parsed["laps"]], [10] + [0] * 49)
+
+    @unittest.skipUnless(HAVE_FITPARSE, NEEDS_FITPARSE)
+    def test_a_parse_past_its_deadline_stops(self):
+        raw = sup.fit_from_fixture(sup.fixture("swim_pool"))
+        with self.assertRaises(analyze_fit.FitUnreadable) as got:
+            analyze_fit.parse(raw, deadline=time.monotonic() - 1.0)
+        self.assertEqual(str(got.exception), "the activity file took too long to read")
+        self.assertEqual(len(analyze_fit.parse(raw, deadline=time.monotonic() + 60.0)["laps"]), 62)
+
+    @unittest.skipUnless(HAVE_FITPARSE, NEEDS_FITPARSE)
+    def test_the_parse_keeps_no_message(self):
+        import fitparse
+
+        kept = []
+        real = analyze_fit._streaming_file
+
+        def spy(*args):
+            fit = real(*args)
+            kept.append(fit)
+            return fit
+
+        with mock.patch.object(analyze_fit, "_streaming_file", spy):
+            analyze_fit.parse(sup.fit_from_fixture(sup.fixture("swim_pool")))
+        self.assertIsInstance(kept[0], fitparse.FitFile)
+        self.assertEqual(kept[0]._messages, [])
+
+    def test_the_file_is_read_off_the_event_loop(self):
+        seen = []
+
+        def parse(raw, deadline=None):
+            seen.append((threading.current_thread() is threading.main_thread(), deadline is not None))
+            return {"laps": [], "steps": [], "pool_length_m": None, "hr_strap": False}
+
+        inputs = {"missing": []}
+        with mock.patch.object(analyze_fit, "parse", parse):
+            asyncio.run(aa._lap_inputs(inputs, {"laps": {"ok": True, "data": b"FIT"}}, True))
+        self.assertEqual(seen, [(False, True)])
+        self.assertEqual(inputs["laps"], [])
+
+    def test_a_slow_file_or_full_slots_answer_without_laps(self):
+        release = threading.Event()
+
+        def slow(raw, deadline=None):
+            release.wait(5)
+            raise analyze_fit.FitUnreadable("the activity file took too long to read")
+
+        laps = {"laps": {"ok": True, "data": b"FIT"}}
+
+        async def body():
+            first, second = {"missing": []}, {"missing": []}
+            with mock.patch.object(analyze_fit, "parse", slow), mock.patch.object(aa, "FIT_PARSE_S", -4.9):
+                await aa._lap_inputs(first, laps, True)  # the wait gives up at once; the thread goes on
+            taken = [aa._FIT_SLOTS.acquire(blocking=False) for _ in range(aa.FIT_PARSES_MAX)]
+            try:
+                await aa._lap_inputs(second, laps, True)
+            finally:
+                for got in taken:
+                    if got:
+                        aa._FIT_SLOTS.release()
+                release.set()
+            return first, second, taken
+
+        first, second, taken = asyncio.run(body())
+        self.assertEqual(
+            first["laps_why"], "the activity file could not be read: the activity file took too long to read"
+        )
+        self.assertEqual(taken.count(True), aa.FIT_PARSES_MAX - 1)  # the slow thread held its slot
+        self.assertEqual(
+            second["laps_why"],
+            "the activity file could not be read: other activity files are being read; try again in a minute",
+        )
+        self.assertTrue(aa._FIT_SLOTS.acquire(blocking=False))  # the thread ended and gave its slot back
+        aa._FIT_SLOTS.release()
+
+
+class Review140(unittest.TestCase):
+    """Review 1.4.0: the answer's shape and math (C5, C6, C7, H1, L6)."""
+
+    def test_a_zero_load_the_day_before_is_a_load(self):
+        for loads, want in (([0.0, 12.5], 12.5), ([0], 0), ([], 0), ([None, 5.0], None)):
+            with self.subTest(loads=loads):
+                missing = []
+                raw = {"previous": [{"activityTrainingLoad": x} for x in loads]}
+                out = aa.context_block("2026-03-17", raw, missing, True)
+                self.assertEqual(out["previous_day"]["load"], want)
+                self.assertEqual(any(m["field"] == "context.previous_day.load" for m in missing), want is None)
+
+    def test_a_yard_pool_names_its_reps_in_yards(self):
+        for pool, label in ((22.86, "100 yd"), (30.48, "100 yd"), (45.72, "100 yd"), (25.0, "100 m")):
+            with self.subTest(pool=pool):
+                lengths = int(round(91.44 / pool)) if pool != 25.0 else 4
+                lap = {"meters": pool * lengths, "seconds": 90.0, "hr": None, "lengths": [{"active": True}] * lengths}
+                rows = aa.swim_set_rows([dict(lap, n=1), dict(lap, n=2)], [], pool)
+                self.assertEqual(rows[0]["rep"], label)
+        self.assertEqual((aa.pool_unit(22.86), aa.pool_unit(25.0), aa.pool_unit(None)), ("yd", "m", "m"))
+
+    def test_the_25_yard_fixture_in_yards(self):
+        data = sup.fixture("swim_pool")
+        for lap in data["responses"]["get_activity_splits"]["lapDTOs"]:
+            for length in lap.get("lengthDTOs") or []:
+                if length.get("distance"):
+                    length["distance"] = 22.86
+            if lap["distance"]:
+                lap["distance"] = round(22.86 * len(lap["lengthDTOs"]), 2)
+        out, _ = run("swim_pool", client=sup.FakeClient(data))
+        self.assertEqual({s["rep"] for s in out["sets"]} & {"100 yd", "25 yd"}, {"100 yd", "25 yd"})
+        self.assertFalse(any(s["rep"].endswith(" m") for s in out["sets"]))
+
+    def test_every_length_row_and_fins_entry_carries_its_number(self):
+        out, _ = run("swim_pool", fmt="detailed")
+        self.assertEqual([x["n"] for x in out["lengths"]], list(range(1, len(out["lengths"]) + 1)))
+        by_n = {x["n"]: x for x in out["lengths"]}
+        self.assertEqual(len(out["swim"]["fins_suspected"]), 4)
+        for entry in out["swim"]["fins_suspected"]:
+            self.assertEqual(by_n[entry["n"]]["cls"], "fins_suspected")
+            self.assertEqual(by_n[entry["n"]]["lap"], entry["lap"])
+
+    def test_fins_lengths_past_the_row_cap_still_come(self):
+        full, _ = run("swim_pool", fmt="detailed")
+        fins = [x["n"] for x in full["lengths"] if x["cls"] == "fins_suspected"]
+        with mock.patch.dict(aa.RULES, {"detailed_rows_max": 5}):
+            out, _ = run("swim_pool", fmt="detailed")
+        self.assertEqual([x["n"] for x in out["lengths"]], [1, 2, 3, 4, 5] + fins)
+        self.assertEqual(out["rows_not_shown"], len(full["lengths"]) - 5 - len(fins))
+
+    def test_a_set_names_its_first_and_last_lap(self):
+        for name in ("swim_pool", "run_intervals"):
+            with self.subTest(fixture=name):
+                out, _ = run(name)
+                for row in out["sets"]:
+                    self.assertNotIn("laps", row)
+                    self.assertLessEqual(row["first_lap"], row["last_lap"])
+
+    def test_equipment_none_given_or_empty(self):
+        def rows():
+            return [{"n": 1, "active": True, "cls": "fins_suspected", "kick": False, "error": False}]
+
+        for equipment, cls, note in ((None, "fins_suspected", None), ([], "normal", "Declared: no equipment"),
+                                     (["pull_buoy"], "normal", "Equipment logged without fins"), (["fins"], "fins", None)):  # fmt: skip
+            with self.subTest(equipment=equipment):
+                got = rows()
+                part = aa.apply_feedback(got, {"equipment": equipment, "over": {}}, [])
+                self.assertEqual(got[0]["cls"], cls)
+                self.assertEqual((part.get("note") or "").startswith(note) if note else "note" not in part, True)
+
+    def test_a_steady_one_step_workout_is_steady_in_the_extract(self):
+        data = sup.fixture("run_steady")
+        laps = aa.laps_from_splits(data["responses"]["get_activity_splits"])
+        warm, work, cool, rest = {"type": "warmup"}, {"type": "interval"}, {"type": "cooldown"}, {"type": "rest"}
+        inputs = {"activity": data["responses"]["get_activity"], "laps": laps}
+        steady = [warm] + [work] * (len(laps) - 2) + [cool]
+        extract = aa.extract_from(inputs, {"steps": steady})
+        self.assertEqual([x["kind"] for x in extract["laps"]], ["warmup"] + ["active"] * (len(laps) - 2) + ["cooldown"])
+        self.assertNotEqual(at._steady(extract, "run"), at.R_NOT_STEADY)
+        repeats = [warm] + [work, rest] * ((len(laps) - 2) // 2) + [cool] * (len(laps) - 1 - 2 * ((len(laps) - 2) // 2))
+        kinds = [x["kind"] for x in aa.extract_from(inputs, {"steps": repeats})["laps"]]
+        self.assertIn("interval", kinds)
+        self.assertEqual(at._steady(aa.extract_from(inputs, {"steps": repeats}), "run"), at.R_NOT_STEADY)
+        two = (
+            [warm]
+            + [work, {"type": "active"}] * ((len(laps) - 2) // 2)
+            + [cool] * (len(laps) - 1 - 2 * ((len(laps) - 2) // 2))
+        )
+        self.assertIn("interval", [x["kind"] for x in aa.extract_from(inputs, {"steps": two})["laps"]])
+
+
 class Pieces(unittest.TestCase):
     def test_step_index_maps_both_orderings(self):
         cur = sup.curate(sup.fixture("run_intervals")["responses"]["get_workout_by_id"]["9200000002"])
@@ -563,10 +840,23 @@ class Feel(unittest.TestCase):
         self.off = tool_text("swim_pool", "detailed")
         af.configure(lambda: self.store)
         self.addCleanup(af.configure, None)
+        # The record's equipment is None when log_feedback never got one and [] when the athlete gave an empty
+        # list (review M4; activity_feedback.equipment_of). This shim gives that contract on a store that does not
+        # keep the two apart yet; with it in place the shim changes nothing.
+        real = af.record
+        record = mock.patch.object(
+            af,
+            "record",
+            lambda row: dict(real(row), equipment=None if row.get("equipment") is None else list(row["equipment"])),
+        )
+        record.start()
+        self.addCleanup(record.stop)
 
     def save(self, aid=SWIM_ID, day=SWIM_DAY, band="easy", **given):
         facts = {"day": day, "sport": "swim", "band": band, "moving_s": 3518}
         self.store.save_activity_feedback(self.fp, aid, facts, **given)
+        if "equipment" not in given and not self.store.activity_feedback_rows[(self.fp, aid)].get("equipment"):
+            self.store.activity_feedback_rows[(self.fp, aid)]["equipment"] = None
 
     def answer(self, fmt="detailed"):
         return json.loads(tool_text("swim_pool", fmt))
@@ -603,11 +893,33 @@ class Feel(unittest.TestCase):
         self.assertEqual((swim["feedback"]["fins"], swim["feedback"]["fins_suspected_cleared"]), (None, 4))
         self.assertIn("without fins", swim["feedback"]["note"])
 
-    def test_no_equipment_keeps_the_suspicion(self):
+    def test_no_equipment_given_keeps_the_suspicion(self):
         self.save(rpe=6)
-        swim = self.answer()["swim"]
+        out = self.answer()
+        swim = out["swim"]
         self.assertEqual(swim["lengths"]["fins_suspected"], 4)
-        self.assertEqual(swim["feedback"]["fins"], "suspected")
+        self.assertEqual(swim, json.loads(self.off)["swim"])  # nothing declared about the swim
+        self.assertIn("fins_suspected", out["flags"])
+        self.assertIsNone(out["feedback"]["equipment"])
+
+    def test_an_empty_equipment_list_declares_no_equipment(self):
+        self.save(rpe=6, equipment=[])
+        out = self.answer()
+        swim = out["swim"]
+        self.assertEqual((swim["lengths"]["fins_suspected"], swim["lengths"]["normal"]), (0, 52))
+        self.assertEqual(swim["feedback"]["fins_suspected_cleared"], 4)
+        self.assertTrue(swim["feedback"]["note"].startswith("Declared: no equipment"))
+        self.assertNotIn("fins_suspected", out["flags"])
+        self.assertEqual(out["feedback"]["equipment"], [])
+
+    def test_declared_lengths_without_equipment_reach_the_stored_parts(self):
+        self.save(rpe=6, lengths_override=[{"length": 2, "class": "kick"}])
+        answer, inputs, sink = live("swim_pool")
+        extract = aa.extract_from(inputs, sink)
+        self.assertIsNone(extract["equipment"])
+        self.assertEqual(extract["lengths"][1]["ov"], "kick")
+        self.assertEqual(answer["swim"]["lengths"]["fins_suspected"], 4)
+        self.assertEqual(aa.derive(json.loads(json.dumps(extract))), aa.stored_view(answer))
 
     def test_a_declared_length_wins(self):
         over = [{"length": 23, "class": "normal"}, {"length": 2, "class": "drill"}, {"length": 1, "class": "fins"}]

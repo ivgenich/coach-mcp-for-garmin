@@ -138,11 +138,9 @@
     "off": 0
    },
    "fade_pct": 4.6,
+   "first_lap": 2,
    "hr_drift": 8,
-   "laps": [
-    2,
-    10
-   ],
+   "last_lap": 10,
    "mean": "4:07",
    "pct": 99,
    "rep": "1000 m",

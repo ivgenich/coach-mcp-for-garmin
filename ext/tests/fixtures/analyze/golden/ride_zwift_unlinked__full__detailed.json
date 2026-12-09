@@ -218,11 +218,9 @@
   {
    "bands": null,
    "fade_pct": 0.6,
+   "first_lap": 3,
    "hr_drift": 0,
-   "laps": [
-    3,
-    9
-   ],
+   "last_lap": 9,
    "mean": 174,
    "pct": null,
    "rep": "30 s",
@@ -235,11 +233,9 @@
   {
    "bands": null,
    "fade_pct": -1.1,
+   "first_lap": 11,
    "hr_drift": 0,
-   "laps": [
-    11,
-    17
-   ],
+   "last_lap": 17,
    "mean": 176,
    "pct": null,
    "rep": "120 s",
@@ -252,11 +248,9 @@
   {
    "bands": null,
    "fade_pct": -2.3,
+   "first_lap": 20,
    "hr_drift": 1,
-   "laps": [
-    20,
-    26
-   ],
+   "last_lap": 26,
    "mean": 175,
    "pct": null,
    "rep": "180 s",

@@ -35,6 +35,7 @@
   {
    "cls": "rest",
    "lap": 1,
+   "n": 1,
    "s": 12.0,
    "stroke": null,
    "strokes": null
@@ -42,6 +43,7 @@
   {
    "cls": "normal",
    "lap": 2,
+   "n": 2,
    "s": 39.5,
    "stroke": "freestyle",
    "strokes": 17
@@ -49,6 +51,7 @@
   {
    "cls": "normal",
    "lap": 2,
+   "n": 3,
    "s": 42.3,
    "stroke": "freestyle",
    "strokes": 16
@@ -56,6 +59,7 @@
   {
    "cls": "rest",
    "lap": 3,
+   "n": 4,
    "s": 18.0,
    "stroke": null,
    "strokes": null
@@ -63,6 +67,7 @@
   {
    "cls": "normal",
    "lap": 4,
+   "n": 5,
    "s": 42.0,
    "stroke": "freestyle",
    "strokes": 17
@@ -70,6 +75,7 @@
   {
    "cls": "normal",
    "lap": 4,
+   "n": 6,
    "s": 36.3,
    "stroke": "freestyle",
    "strokes": 17
@@ -77,6 +83,7 @@
   {
    "cls": "normal",
    "lap": 4,
+   "n": 7,
    "s": 36.2,
    "stroke": "freestyle",
    "strokes": 16
@@ -84,6 +91,7 @@
   {
    "cls": "normal",
    "lap": 4,
+   "n": 8,
    "s": 38.6,
    "stroke": "freestyle",
    "strokes": 19
@@ -91,6 +99,7 @@
   {
    "cls": "rest",
    "lap": 5,
+   "n": 9,
    "s": 60.0,
    "stroke": null,
    "strokes": null
@@ -98,6 +107,7 @@
   {
    "cls": "normal",
    "lap": 6,
+   "n": 10,
    "s": 35.1,
    "stroke": "freestyle",
    "strokes": 16
@@ -105,6 +115,7 @@
   {
    "cls": "normal",
    "lap": 6,
+   "n": 11,
    "s": 38.5,
    "stroke": "freestyle",
    "strokes": 17
@@ -112,6 +123,7 @@
   {
    "cls": "rest",
    "lap": 7,
+   "n": 12,
    "s": 25.0,
    "stroke": null,
    "strokes": null
@@ -119,6 +131,7 @@
   {
    "cls": "normal",
    "lap": 8,
+   "n": 13,
    "s": 42.3,
    "stroke": "freestyle",
    "strokes": 18
@@ -126,6 +139,7 @@
   {
    "cls": "normal",
    "lap": 8,
+   "n": 14,
    "s": 37.0,
    "stroke": "freestyle",
    "strokes": 17
@@ -133,6 +147,7 @@
   {
    "cls": "rest",
    "lap": 9,
+   "n": 15,
    "s": 25.0,
    "stroke": null,
    "strokes": null
@@ -140,6 +155,7 @@
   {
    "cls": "normal",
    "lap": 10,
+   "n": 16,
    "s": 42.4,
    "stroke": "freestyle",
    "strokes": 17
@@ -147,6 +163,7 @@
   {
    "cls": "normal",
    "lap": 10,
+   "n": 17,
    "s": 41.0,
    "stroke": "freestyle",
    "strokes": 18
@@ -154,6 +171,7 @@
   {
    "cls": "rest",
    "lap": 11,
+   "n": 18,
    "s": 25.0,
    "stroke": null,
    "strokes": null
@@ -161,6 +179,7 @@
   {
    "cls": "normal",
    "lap": 12,
+   "n": 19,
    "s": 40.9,
    "stroke": "freestyle",
    "strokes": 18
@@ -168,6 +187,7 @@
   {
    "cls": "normal",
    "lap": 12,
+   "n": 20,
    "s": 36.6,
    "stroke": "freestyle",
    "strokes": 17
@@ -175,6 +195,7 @@
   {
    "cls": "rest",
    "lap": 13,
+   "n": 21,
    "s": 25.0,
    "stroke": null,
    "strokes": null
@@ -182,6 +203,7 @@
   {
    "cls": "rest",
    "lap": 14,
+   "n": 22,
    "s": 300.0,
    "stroke": null,
    "strokes": null
@@ -189,6 +211,7 @@
   {
    "cls": "fins_suspected",
    "lap": 15,
+   "n": 23,
    "s": 22.6,
    "stroke": "freestyle",
    "strokes": 8
@@ -196,6 +219,7 @@
   {
    "cls": "rest",
    "lap": 16,
+   "n": 24,
    "s": 60.0,
    "stroke": null,
    "strokes": null
@@ -203,6 +227,7 @@
   {
    "cls": "fins_suspected",
    "lap": 17,
+   "n": 25,
    "s": 23.4,
    "stroke": "freestyle",
    "strokes": 10
@@ -210,6 +235,7 @@
   {
    "cls": "rest",
    "lap": 18,
+   "n": 26,
    "s": 60.0,
    "stroke": null,
    "strokes": null
@@ -217,6 +243,7 @@
   {
    "cls": "fins_suspected",
    "lap": 19,
+   "n": 27,
    "s": 24.8,
    "stroke": "freestyle",
    "strokes": 11
@@ -224,6 +251,7 @@
   {
    "cls": "rest",
    "lap": 20,
+   "n": 28,
    "s": 60.0,
    "stroke": null,
    "strokes": null
@@ -231,6 +259,7 @@
   {
    "cls": "fins_suspected",
    "lap": 21,
+   "n": 29,
    "s": 25.2,
    "stroke": "freestyle",
    "strokes": 12
@@ -238,6 +267,7 @@
   {
    "cls": "rest",
    "lap": 22,
+   "n": 30,
    "s": 60.0,
    "stroke": null,
    "strokes": null
@@ -245,6 +275,7 @@
   {
    "cls": "rest",
    "lap": 23,
+   "n": 31,
    "s": 120.0,
    "stroke": null,
    "strokes": null
@@ -252,6 +283,7 @@
   {
    "cls": "normal",
    "lap": 24,
+   "n": 32,
    "s": 34.4,
    "stroke": "freestyle",
    "strokes": 19
@@ -259,6 +291,7 @@
   {
    "cls": "normal",
    "lap": 24,
+   "n": 33,
    "s": 34.4,
    "stroke": "freestyle",
    "strokes": 19
@@ -266,6 +299,7 @@
   {
    "cls": "rest",
    "lap": 25,
+   "n": 34,
    "s": 30.0,
    "stroke": null,
    "strokes": null
@@ -273,6 +307,7 @@
   {
    "cls": "normal",
    "lap": 26,
+   "n": 35,
    "s": 41.7,
    "stroke": "freestyle",
    "strokes": 18
@@ -280,6 +315,7 @@
   {
    "cls": "normal",
    "lap": 26,
+   "n": 36,
    "s": 36.3,
    "stroke": "freestyle",
    "strokes": 18
@@ -287,6 +323,7 @@
   {
    "cls": "rest",
    "lap": 27,
+   "n": 37,
    "s": 30.0,
    "stroke": null,
    "strokes": null
@@ -294,6 +331,7 @@
   {
    "cls": "normal",
    "lap": 28,
+   "n": 38,
    "s": 41.4,
    "stroke": "freestyle",
    "strokes": 17
@@ -301,6 +339,7 @@
   {
    "cls": "normal",
    "lap": 28,
+   "n": 39,
    "s": 35.1,
    "stroke": "freestyle",
    "strokes": 17
@@ -308,6 +347,7 @@
   {
    "cls": "rest",
    "lap": 29,
+   "n": 40,
    "s": 30.0,
    "stroke": null,
    "strokes": null
@@ -315,6 +355,7 @@
   {
    "cls": "normal",
    "lap": 30,
+   "n": 41,
    "s": 30.2,
    "stroke": "freestyle",
    "strokes": 17
@@ -322,6 +363,7 @@
   {
    "cls": "rest",
    "lap": 31,
+   "n": 42,
    "s": 20.0,
    "stroke": null,
    "strokes": null
@@ -329,6 +371,7 @@
   {
    "cls": "normal",
    "lap": 32,
+   "n": 43,
    "s": 36.4,
    "stroke": "freestyle",
    "strokes": 17
@@ -336,6 +379,7 @@
   {
    "cls": "rest",
    "lap": 33,
+   "n": 44,
    "s": 20.0,
    "stroke": null,
    "strokes": null
@@ -343,6 +387,7 @@
   {
    "cls": "normal",
    "lap": 34,
+   "n": 45,
    "s": 37.0,
    "stroke": "freestyle",
    "strokes": 17
@@ -350,6 +395,7 @@
   {
    "cls": "rest",
    "lap": 35,
+   "n": 46,
    "s": 20.0,
    "stroke": null,
    "strokes": null
@@ -357,6 +403,7 @@
   {
    "cls": "normal",
    "lap": 36,
+   "n": 47,
    "s": 36.8,
    "stroke": "freestyle",
    "strokes": 17
@@ -364,6 +411,7 @@
   {
    "cls": "rest",
    "lap": 37,
+   "n": 48,
    "s": 20.0,
    "stroke": null,
    "strokes": null
@@ -371,6 +419,7 @@
   {
    "cls": "rest",
    "lap": 38,
+   "n": 49,
    "s": 90.0,
    "stroke": null,
    "strokes": null
@@ -378,6 +427,7 @@
   {
    "cls": "normal",
    "lap": 39,
+   "n": 50,
    "s": 40.7,
    "stroke": "freestyle",
    "strokes": 17
@@ -385,6 +435,7 @@
   {
    "cls": "normal",
    "lap": 39,
+   "n": 51,
    "s": 38.1,
    "stroke": "freestyle",
    "strokes": 16
@@ -392,6 +443,7 @@
   {
    "cls": "rest",
    "lap": 40,
+   "n": 52,
    "s": 24.0,
    "stroke": null,
    "strokes": null
@@ -399,6 +451,7 @@
   {
    "cls": "normal",
    "lap": 41,
+   "n": 53,
    "s": 40.3,
    "stroke": "freestyle",
    "strokes": 18
@@ -406,6 +459,7 @@
   {
    "cls": "normal",
    "lap": 41,
+   "n": 54,
    "s": 41.9,
    "stroke": "freestyle",
    "strokes": 18
@@ -413,6 +467,7 @@
   {
    "cls": "rest",
    "lap": 42,
+   "n": 55,
    "s": 24.0,
    "stroke": null,
    "strokes": null
@@ -420,6 +475,7 @@
   {
    "cls": "normal",
    "lap": 43,
+   "n": 56,
    "s": 35.9,
    "stroke": "freestyle",
    "strokes": 19
@@ -427,6 +483,7 @@
   {
    "cls": "rest",
    "lap": 44,
+   "n": 57,
    "s": 25.0,
    "stroke": null,
    "strokes": null
@@ -434,6 +491,7 @@
   {
    "cls": "normal",
    "lap": 45,
+   "n": 58,
    "s": 34.9,
    "stroke": "freestyle",
    "strokes": 18
@@ -441,6 +499,7 @@
   {
    "cls": "rest",
    "lap": 46,
+   "n": 59,
    "s": 25.0,
    "stroke": null,
    "strokes": null
@@ -448,6 +507,7 @@
   {
    "cls": "normal",
    "lap": 47,
+   "n": 60,
    "s": 35.4,
    "stroke": "freestyle",
    "strokes": 18
@@ -455,6 +515,7 @@
   {
    "cls": "rest",
    "lap": 48,
+   "n": 61,
    "s": 25.0,
    "stroke": null,
    "strokes": null
@@ -462,6 +523,7 @@
   {
    "cls": "normal",
    "lap": 49,
+   "n": 62,
    "s": 41.4,
    "stroke": "freestyle",
    "strokes": 17
@@ -469,6 +531,7 @@
   {
    "cls": "rest",
    "lap": 50,
+   "n": 63,
    "s": 25.0,
    "stroke": null,
    "strokes": null
@@ -476,6 +539,7 @@
   {
    "cls": "normal",
    "lap": 51,
+   "n": 64,
    "s": 41.2,
    "stroke": "freestyle",
    "strokes": 19
@@ -483,6 +547,7 @@
   {
    "cls": "normal",
    "lap": 51,
+   "n": 65,
    "s": 42.0,
    "stroke": "freestyle",
    "strokes": 17
@@ -490,6 +555,7 @@
   {
    "cls": "rest",
    "lap": 52,
+   "n": 66,
    "s": 60.0,
    "stroke": null,
    "strokes": null
@@ -497,6 +563,7 @@
   {
    "cls": "normal",
    "lap": 53,
+   "n": 67,
    "s": 41.2,
    "stroke": "freestyle",
    "strokes": 17
@@ -504,6 +571,7 @@
   {
    "cls": "normal",
    "lap": 53,
+   "n": 68,
    "s": 37.3,
    "stroke": "freestyle",
    "strokes": 18
@@ -511,6 +579,7 @@
   {
    "cls": "rest",
    "lap": 54,
+   "n": 69,
    "s": 60.0,
    "stroke": null,
    "strokes": null
@@ -518,6 +587,7 @@
   {
    "cls": "normal",
    "lap": 55,
+   "n": 70,
    "s": 37.5,
    "stroke": "freestyle",
    "strokes": 18
@@ -525,6 +595,7 @@
   {
    "cls": "normal",
    "lap": 55,
+   "n": 71,
    "s": 41.3,
    "stroke": "freestyle",
    "strokes": 18
@@ -532,6 +603,7 @@
   {
    "cls": "normal",
    "lap": 55,
+   "n": 72,
    "s": 41.0,
    "stroke": "freestyle",
    "strokes": 18
@@ -539,6 +611,7 @@
   {
    "cls": "normal",
    "lap": 55,
+   "n": 73,
    "s": 41.4,
    "stroke": "freestyle",
    "strokes": 19
@@ -546,6 +619,7 @@
   {
    "cls": "rest",
    "lap": 56,
+   "n": 74,
    "s": 60.0,
    "stroke": null,
    "strokes": null
@@ -553,6 +627,7 @@
   {
    "cls": "normal",
    "lap": 57,
+   "n": 75,
    "s": 34.9,
    "stroke": "freestyle",
    "strokes": 17
@@ -560,6 +635,7 @@
   {
    "cls": "normal",
    "lap": 57,
+   "n": 76,
    "s": 35.6,
    "stroke": "freestyle",
    "strokes": 17
@@ -567,6 +643,7 @@
   {
    "cls": "normal",
    "lap": 57,
+   "n": 77,
    "s": 39.8,
    "stroke": "freestyle",
    "strokes": 18
@@ -574,6 +651,7 @@
   {
    "cls": "normal",
    "lap": 57,
+   "n": 78,
    "s": 35.2,
    "stroke": "freestyle",
    "strokes": 17
@@ -581,6 +659,7 @@
   {
    "cls": "rest",
    "lap": 58,
+   "n": 79,
    "s": 60.0,
    "stroke": null,
    "strokes": null
@@ -588,6 +667,7 @@
   {
    "cls": "normal",
    "lap": 59,
+   "n": 80,
    "s": 38.2,
    "stroke": "freestyle",
    "strokes": 17
@@ -595,6 +675,7 @@
   {
    "cls": "normal",
    "lap": 59,
+   "n": 81,
    "s": 40.8,
    "stroke": "freestyle",
    "strokes": 17
@@ -602,6 +683,7 @@
   {
    "cls": "rest",
    "lap": 60,
+   "n": 82,
    "s": 90.0,
    "stroke": null,
    "strokes": null
@@ -609,6 +691,7 @@
   {
    "cls": "normal",
    "lap": 61,
+   "n": 83,
    "s": 42.5,
    "stroke": "freestyle",
    "strokes": 19
@@ -616,6 +699,7 @@
   {
    "cls": "normal",
    "lap": 61,
+   "n": 84,
    "s": 42.0,
    "stroke": "freestyle",
    "strokes": 18
@@ -623,6 +707,7 @@
   {
    "cls": "rest",
    "lap": 62,
+   "n": 85,
    "s": 90.0,
    "stroke": null,
    "strokes": null
@@ -634,11 +719,9 @@
   {
    "fade_s": 3.9,
    "fins_suspected": 0,
+   "first_lap": 6,
    "hr_drift": 9,
-   "laps": [
-    6,
-    12
-   ],
+   "last_lap": 12,
    "mean_s": 78.5,
    "pace_100m": "2:37",
    "rep": "50 m",
@@ -649,11 +732,9 @@
   {
    "fade_s": 2.6,
    "fins_suspected": 4,
+   "first_lap": 15,
    "hr_drift": 0,
-   "laps": [
-    15,
-    21
-   ],
+   "last_lap": 21,
    "mean_s": 24.0,
    "pace_100m": "1:36",
    "rep": "25 m",
@@ -664,11 +745,9 @@
   {
    "fade_s": 7.7,
    "fins_suspected": 0,
+   "first_lap": 24,
    "hr_drift": 0,
-   "laps": [
-    24,
-    28
-   ],
+   "last_lap": 28,
    "mean_s": 74.4,
    "pace_100m": "2:29",
    "rep": "50 m",
@@ -679,11 +758,9 @@
   {
    "fade_s": 6.6,
    "fins_suspected": 0,
+   "first_lap": 30,
    "hr_drift": 0,
-   "laps": [
-    30,
-    36
-   ],
+   "last_lap": 36,
    "mean_s": 35.1,
    "pace_100m": "2:20",
    "rep": "25 m",
@@ -694,11 +771,9 @@
   {
    "fade_s": 3.4,
    "fins_suspected": 0,
+   "first_lap": 39,
    "hr_drift": 0,
-   "laps": [
-    39,
-    41
-   ],
+   "last_lap": 41,
    "mean_s": 80.5,
    "pace_100m": "2:41",
    "rep": "50 m",
@@ -709,11 +784,9 @@
   {
    "fade_s": 5.5,
    "fins_suspected": 0,
+   "first_lap": 43,
    "hr_drift": 0,
-   "laps": [
-    43,
-    49
-   ],
+   "last_lap": 49,
    "mean_s": 36.9,
    "pace_100m": "2:28",
    "rep": "25 m",
@@ -724,11 +797,9 @@
   {
    "fade_s": -4.7,
    "fins_suspected": 0,
+   "first_lap": 51,
    "hr_drift": 0,
-   "laps": [
-    51,
-    53
-   ],
+   "last_lap": 53,
    "mean_s": 80.8,
    "pace_100m": "2:42",
    "rep": "50 m",
@@ -739,11 +810,9 @@
   {
    "fade_s": -15.7,
    "fins_suspected": 0,
+   "first_lap": 55,
    "hr_drift": 6,
-   "laps": [
-    55,
-    57
-   ],
+   "last_lap": 57,
    "mean_s": 153.3,
    "pace_100m": "2:33",
    "rep": "100 m",
@@ -754,11 +823,9 @@
   {
    "fade_s": 5.5,
    "fins_suspected": 0,
+   "first_lap": 59,
    "hr_drift": 0,
-   "laps": [
-    59,
-    61
-   ],
+   "last_lap": 61,
    "mean_s": 81.8,
    "pace_100m": "2:44",
    "rep": "50 m",
@@ -771,21 +838,25 @@
   "fins_suspected": [
    {
     "lap": 15,
+    "n": 23,
     "s": 22.6,
     "strokes": 8
    },
    {
     "lap": 17,
+    "n": 25,
     "s": 23.4,
     "strokes": 10
    },
    {
     "lap": 19,
+    "n": 27,
     "s": 24.8,
     "strokes": 11
    },
    {
     "lap": 21,
+    "n": 29,
     "s": 25.2,
     "strokes": 12
    }
