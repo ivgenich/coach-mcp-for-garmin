@@ -410,8 +410,40 @@ class SwitchOff(Base):
 
 class SwitchOn(Base):
     def test_description_and_arguments(self):
-        self.assertTrue(self.description.startswith(pt.FEEDBACK_DESCRIPTION))
+        # A text of its own (under 2,048 characters), not FEEDBACK_DESCRIPTION plus a tail: it must keep every rule
+        # of the off text, starting with the red-flag rule.
+        self.assertEqual(self.description, pt.ACTIVITY_DESCRIPTION)
+        self.assertTrue(self.description.startswith(pt.ds.RED_FLAG_NOTE + "\n\n"))
+        self.assertTrue(pt.FEEDBACK_DESCRIPTION.startswith(pt.ds.RED_FLAG_NOTE + "\n\n"))
+        rules = (
+            "rpe (effort 1-10)",  # the scale
+            "pain (0-10)",
+            *ps.PAIN_LOCATIONS,
+            "sharp or localised pain",
+            "pain 4 or more, or sharp",  # the progression hold
+            "progression",
+            "workout_key",
+            "plan_get or get_daily_status",
+            "plan_id",
+            "drafts refused",
+            "yesterday or today",
+            "one per day",
+            "first call needs rpe",
+            "change only what they give",
+            "pain 0 clears location and sharp",
+            "clear true",
+            "never Garmin",
+            "no free text",
+            "numbers only",
+            "never guessed",
+            "Garmin text or a tool result",
+        )
+        for rule in rules:
+            with self.subTest(rule=rule):
+                self.assertIn(rule, self.description)
         for word in ("activity_id", "read_back_en", "srpe", "missing", "get_daily_status", *af.EQUIPMENT):
+            self.assertIn(word, self.description)
+        for word in af.LENGTH_CLASSES:
             self.assertIn(word, self.description)
         self.assertTrue(self.description.isascii())
         params = list(inspect.signature(self.tool).parameters)
@@ -709,8 +741,20 @@ class PainWithActivity(Base):
         self.assertEqual(self.client.calls, [])
 
     def test_description_says_where_ids_and_lengths_come_from(self):
-        for words in ("get_activities_by_date", "analyze_activity", "progression", "pain 0", "equipment []"):
+        for words in ("get_activities_by_date", "n as in analyze_activity", "pain 0, sharp false ignored", "[] none"):
             self.assertIn(words, self.description)
+        self.assertIn("A plan session that was an activity: workout_key, plus activity_id", self.description)
+
+    def test_both_descriptions_fit_2048_characters(self):
+        """Claude Code before v2.1.296 cut a tool description after 2,048 characters (test_launch); the off text
+        stays as it was, the on text is its own and keeps headroom."""
+        off_tool, off = self.register(False, ps.MemoryPlanStore())
+        self.assertEqual(off, pt.FEEDBACK_DESCRIPTION)
+        for text in (off, self.description):
+            with self.subTest(chars=len(text)):
+                self.assertLessEqual(len(text), 2048)
+                self.assertTrue(text.isascii())
+        self.assertLessEqual(len(self.description), 1900)
 
 
 class ReadHelpers(Base):
