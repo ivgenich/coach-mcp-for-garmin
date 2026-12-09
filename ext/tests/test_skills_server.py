@@ -40,7 +40,8 @@ from test_launch_support import (
 WRITE_TOOLS = frozenset(
     {"log_checkin", "log_feedback", "plan_activate", "plan_apply_changes", "plan_cancel", "plan_commit"}
 )
-# The read-only tool another 1.4.0 lane adds; workout-review is served only once it is registered.
+# The read-only tool workout-review needs (config/enabled-tools.txt and -key.txt list it): the skill is served
+# exactly when the server registers it (and get_activities, which the skill names too).
 ANALYZE = "analyze_activity"
 # The snake_case words in the skills that are not tools: answer fields and tool arguments. A new one fails
 # test_every_snake_case_word_is_a_tool_or_a_known_field until it is added here, so a tool name cannot slip in
@@ -50,6 +51,7 @@ FIELD_NAMES = frozenset(
         "activity_id",
         "course_id",
         "end_date",
+        "felt_harder_than_usual",
         "fins_suspected",
         "in_range",
         "include_profile",
@@ -132,6 +134,17 @@ class Texts(unittest.TestCase):
             with self.subTest(skill=name):
                 self.assertFalse(named(text) & WRITE_TOOLS)
                 self.assertIn("This skill only reads", text)
+
+    def test_workout_review_says_what_the_store_keeps_only_with_the_store(self):
+        base = {ANALYZE, "get_activities"}
+        off = ss.render(ss.read_source("workout-review"), base)
+        on = ss.render(ss.read_source("workout-review"), base | {"get_metric_trend"})
+        self.assertNotIn("this server's database", off)
+        self.assertNotIn("get_metric_trend", off)
+        self.assertIn("analyze_activity keeps its numbers in this server's database", on)
+        extra = [line for line in on.split("\n") if line not in off.split("\n")]
+        self.assertEqual(len(extra), 1)
+        self.assertEqual(on.replace(extra[0] + "\n", "", 1), off)
 
     def test_no_skill_tells_claude_to_run_code(self):
         for name, text in sources().items():
@@ -265,12 +278,18 @@ MODES = {
     "full, narrowed": {**FULL, "GARMIN_ENABLED_TOOLS": "get_daily_status,get_courses,get_course_profile"},
 }
 EXPECTED = {
-    "full": ["morning-check-in", "weekly-review", "race-pacing"],
-    "key": ["morning-check-in", "weekly-review"],
-    "full+history": ["morning-check-in", "weekly-review", "race-pacing"],
-    "full+plan": ["morning-check-in", "weekly-review", "race-pacing", "plan-week"],
-    "full+plan+tracking+writes+checkin": ["morning-check-in", "weekly-review", "race-pacing", "plan-week"],
-    "key+checkin": ["morning-check-in", "weekly-review"],
+    "full": ["morning-check-in", "weekly-review", "race-pacing", "workout-review"],
+    "key": ["morning-check-in", "weekly-review", "workout-review"],
+    "full+history": ["morning-check-in", "weekly-review", "race-pacing", "workout-review"],
+    "full+plan": ["morning-check-in", "weekly-review", "race-pacing", "plan-week", "workout-review"],
+    "full+plan+tracking+writes+checkin": [
+        "morning-check-in",
+        "weekly-review",
+        "race-pacing",
+        "plan-week",
+        "workout-review",
+    ],
+    "key+checkin": ["morning-check-in", "weekly-review", "workout-review"],
     "full, narrowed": ["morning-check-in"],
 }
 
@@ -290,18 +309,20 @@ class Modes(UpstreamCase):
         for mode, env in MODES.items():
             allowed = self.allowed(env)
             every_tool |= allowed
-            for extra in ((), (ANALYZE,)):
-                tools = allowed | set(extra)
-                with self.subTest(mode=mode, extra=extra):
+            for without in ((), (ANALYZE,)):
+                tools = allowed - set(without)
+                with self.subTest(mode=mode, without=without):
                     skills = ss.load(tools)
-                    expected = EXPECTED[mode] + (["workout-review"] if extra and "get_activities" in tools else [])
+                    expected = [n for n in EXPECTED[mode] if n != "workout-review" or ANALYZE in tools]
                     self.assertEqual([s.name for s in skills], expected)
+                    served = "workout-review" in expected
+                    self.assertEqual(served, ANALYZE in tools and "get_activities" in tools)
                     for skill in skills:
                         self.assertLessEqual(named(skill.text), tools, skill.name)
                         self.assertFalse(named(skill.text) & self.write_tools(), skill.name)
-        # Each name a skill can carry is a real tool of some mode (or the other lane's analyze_activity).
+        # Each name a skill can carry is a real tool of some mode.
         for name, text in sources().items():
-            self.assertLessEqual(named(text), every_tool | {ANALYZE}, name)
+            self.assertLessEqual(named(text), every_tool, name)
 
     def test_the_conditional_parts_follow_the_switches(self):
         plan = ss.load(self.allowed(MODES["full+plan"]))
@@ -398,7 +419,7 @@ class Served(RealServerCase):
 
     def test_on_serves_the_skills_of_full_mode(self):
         server = self.serve_with("on")
-        expected = ["morning-check-in", "weekly-review", "race-pacing"]
+        expected = ["morning-check-in", "weekly-review", "race-pacing", "workout-review"]
         uris = [ss.skill_uri(n) for n in expected]
         caps, listed, texts, listing, got = skills_session(server, "auto", uris + ["skill://plan-week/SKILL.md"])
         self.assertEqual(caps, {ss.EXTENSION_ID: {}})
@@ -451,10 +472,18 @@ class ServedKeyMode(UpstreamCase):
         quiet(self, "garmin_ext", "mcp")
         launch, _, server, _, err, code = serve_key_mode(self, key_env(self, SKILLS="on", REPORT_TZ="UTC"))
         self.assertIsNone(code, err)
-        self.assertIn("launch: skills: morning-check-in, weekly-review\n", err)
+        self.assertIn("launch: skills: morning-check-in, weekly-review, workout-review\n", err)
         _, listed, texts, _, _ = skills_session(server, "auto", [])
         self.assertEqual(
-            sorted(listed), sorted([ss.skill_uri("morning-check-in"), ss.skill_uri("weekly-review"), ss.INDEX_URI])
+            sorted(listed),
+            sorted(
+                [
+                    ss.skill_uri("morning-check-in"),
+                    ss.skill_uri("weekly-review"),
+                    ss.skill_uri("workout-review"),
+                    ss.INDEX_URI,
+                ]
+            ),
         )
         for uri, text in texts.items():
             if uri != ss.INDEX_URI:

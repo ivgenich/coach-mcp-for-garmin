@@ -5,7 +5,10 @@ description: Review of one finished workout. Use when the athlete asks how a ses
 
 # Workout review
 
-This skill only reads. It changes no data and stores nothing.
+This skill only reads. It changes no Garmin data.
+<!-- if: get_metric_trend -->
+analyze_activity keeps its numbers in this server's database; get_metric_trend reads their trend over time.
+<!-- end -->
 
 ## Red flags come first
 
@@ -26,13 +29,16 @@ number, name no cause, and say this sentence word for word:
    as the analysis counts them.
 4. Then the evidence: for each rep, target and actual with its band, as given. A rep outside its
    band is outside it by the amount the analysis gives; never work out a difference yourself.
-5. For a swim, give the length classification as returned (normal, fins_suspected, drill, rest) and
-   the stats of the normal lengths. Never move a length to another class and never recompute the
-   stats.
+5. For a swim, give the length classification as returned (normal, fins_suspected, drill, rest, and
+   fins or kick for lengths the athlete declared) and the stats of the normal lengths. Never move a
+   length to another class and never recompute the stats.
 6. The `thresholds` block says which thresholds the targets used, and the `context` block gives the
    night's sleep, readiness and yesterday's load: quote them only as given and only when they help
    explain a rep.
-7. Give each entry of `flags` as given. Each entry of `missing` is missing: say so, never estimate
+7. If the answer has a `feedback` block (the athlete's own effort rating), give its rpe and, when
+   present, felt_harder_than_usual with the usual rpe it was compared with: a note on how the session
+   felt against the athlete's own earlier ones, nothing more.
+8. Give each entry of `flags` as given. Each entry of `missing` is missing: say so, never estimate
    it. Mention `rules_version` when the athlete compares two reviews.
 
 ## Rules

@@ -66,7 +66,7 @@ CATALOGUE: Tuple[SkillSpec, ...] = (
         "plan-week",
         frozenset({"plan_get", "plan_assess", "plan_preview", "get_daily_status", "get_scheduled_workouts"}),
     ),
-    # analyze_activity is another lane's read-only tool (1.4.0): until it is registered, this skill is not served.
+    # Served exactly when the server registers analyze_activity (1.4.0, both modes) and get_activities.
     SkillSpec("workout-review", frozenset({"analyze_activity", "get_activities"})),
 )
 

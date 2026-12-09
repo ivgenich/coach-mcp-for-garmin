@@ -1815,6 +1815,17 @@ def _build_setup_page(config, environ):
     return page
 
 
+def _with_database_writes(instructions, allowed):
+    """`instructions` with what the app's own database keeps, whichever text main() picked."""
+    if allowed & CHECKIN_WRITE_TOOLS:
+        # CHECKIN=on: log_checkin writes the app's database; the text says so, whichever text it is.
+        instructions = server_instructions.with_checkin(instructions)
+    if _analysis_wanted(_FEATURES):
+        # ANALYSIS_STORE=on: analyze_activity keeps its numbers in the app's database; trends go to get_metric_trend.
+        instructions = server_instructions.with_analysis_store(instructions, "get_metric_trend" in allowed)
+    return instructions
+
+
 def _skills_overrides(features, allowed):
     """SKILLS=on: {"extensions": [the MCP Skills extension]}, serving the workflow guides whose tools are in
     `allowed` (skills_server.py, docs/skills.md), and the startup line naming them. Off: {}, and skills_server is
@@ -1924,12 +1935,7 @@ def main(argv=None):
         name = "INSTRUCTIONS_PLAN_TRACKING" if tracking else "INSTRUCTIONS_PLAN"
         instructions = getattr(server_instructions, name, instructions)
         garmin_paths.allow_plan_writes(set(garmin_paths.WRITE_PATHS))
-    if allowed & CHECKIN_WRITE_TOOLS:
-        # CHECKIN=on: log_checkin writes the app's database; the text says so, whichever text it is.
-        instructions = server_instructions.with_checkin(instructions)
-    if _analysis_wanted(_FEATURES):
-        # ANALYSIS_STORE=on: analyze_activity keeps its numbers in the app's database; trends go to get_metric_trend.
-        instructions = server_instructions.with_analysis_store(instructions, "get_metric_trend" in allowed)
+    instructions = _with_database_writes(instructions, allowed)
     overrides: dict[str, Any] = {
         "name": SERVER_NAME,
         "title": SERVER_TITLE,
