@@ -198,6 +198,7 @@ With history search already on, the check-in uses its database and costs nothing
   instructions say "No tool changes Garmin data" and what it writes.
 - `get_checkins` (read-only) lists your check-ins of the last `days` (1-90, default 14), newest first,
   without a Garmin call.
+- `get_weekly_status` then also has the week's check-ins, `checkins` ([Weekly status](weekly-status.md#morning-check-ins)).
 
 Check-ins are kept 90 days. Neither name may go into `config/enabled-tools.txt`, and `GARMIN_ENABLED_TOOLS`
 cannot name `log_checkin` (it may leave `get_checkins` out). The rules are in

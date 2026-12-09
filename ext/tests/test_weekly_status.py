@@ -2465,5 +2465,198 @@ class TrainingPlanCounts(unittest.TestCase):
         self.assertEqual([c[0] for c in mod.calls], ["configured_store"])
 
 
+def join_checkin_threads(gate):
+    """Release a held fake check-in read and wait for the check-in threads (the CI isolation check)."""
+    gate.set()
+    for thread in threading.enumerate():
+        if thread.name == "checkin-status":
+            thread.join(5)
+
+
+class Checkins(unittest.TestCase):
+    """1.3.2: the week's morning check-ins (CHECKIN=on) in "checkins", as stored; nothing without the switch."""
+
+    PROFILE = "71000001"  # the fixtures' profile id (week_profile_id)
+
+    def setUp(self):
+        import checkin
+        import checkin_store as cs
+        import checkin_tools as ct
+        import daily_status as ds
+
+        self.checkin, self.cs, self.ct, self.ds = checkin, cs, ct, ds
+        self.addCleanup(checkin.configure, None)
+        self._log = (ds.log.handlers[:], ds.log.propagate)
+        ds.log.handlers, ds.log.propagate = [logging.NullHandler()], False
+        self.store = cs.MemoryCheckinStore(clock=lambda: dt.datetime(2026, 3, 8, 12, tzinfo=dt.timezone.utc))
+        self.fp = self.store.account_fp(self.PROFILE)
+        self.store.meta[cs.META_ACCOUNT] = self.fp
+
+    def tearDown(self):
+        self.ds.log.handlers, self.ds.log.propagate = self._log
+
+    def switch_on(self, store=None):
+        self.ct.register(lambda fn, name, description: fn, None, store=store or self.store, today=lambda: NOW.date())
+
+    def save(self, day, **fields):
+        self.store.save(self.fp, dt.date.fromisoformat(day), fields)
+
+    stable = staticmethod(TrainingPlanCounts.stable)
+
+    def test_switch_off_is_byte_identical(self):
+        async def nothing(*a, **k):
+            return None
+
+        with mock.patch.object(ws, "checkins_week", nothing):
+            golden = self.stable(build(text_format="markdown"))
+        self.assertEqual(self.stable(build(text_format="markdown")), golden)
+        self.checkin.configure(lambda hint, day: None)  # a reader for the day only: no span read
+        out = build(text_format="markdown")
+        self.assertEqual(self.stable(out), golden)
+        self.assertNotIn("checkins", out)
+        self.assertNotIn("check-in", out["text"])
+
+    def test_a_week_with_check_ins_and_a_cap(self):
+        base = build(text_format="markdown")
+        self.switch_on()
+        self.save("2026-03-02", feel=3, legs="heavy", symptoms="none", pain=0)
+        self.save("2026-03-04", feel=2, legs="sore", symptoms="nose_throat", pain=5, pain_location="knee", sharp=False)
+        self.save("2026-03-05", feel=4)
+        self.save("2026-02-28", feel=1, symptoms="chest_fever_aches")  # the week before: not counted
+        out = build(text_format="markdown")
+        block = out["checkins"]
+        self.assertEqual((block["days"], block["checked_in"], block["cap_days"]), (7, 3, 1))
+        self.assertEqual(
+            block["by_day"][1],
+            {
+                "date": "2026-03-04",
+                "feel": 2,
+                "legs": "sore",
+                "symptoms": "nose_throat",
+                "pain": 5,
+                "pain_location": "knee",
+                "sharp": False,
+                "caps": ["no_hard", "shorten"],
+            },
+        )
+        self.assertEqual([d["date"] for d in block["by_day"]], ["2026-03-02", "2026-03-04", "2026-03-05"])
+        self.assertEqual(block["by_day"][2]["legs"], None)  # not answered stays null
+        self.assertEqual(block["by_day"][0]["caps"], [])
+        self.assertEqual(block["symptoms"], {"none": 1, "nose_throat": 1, "chest_fever_aches": 0})
+        self.assertEqual(block["legs"], {"fresh": 0, "normal": 0, "heavy": 1, "sore": 1})
+        keys = list(out)
+        self.assertEqual(keys.index("checkins"), keys.index("sleep") + 1)
+        for key in ("level", "flags", "missing", "plan", "rules_version", "thresholds"):
+            self.assertEqual(out[key], base[key])
+        self.assertIn("**Morning check-in**\n- Checked in: 3 of 7 days · days with a cap: 1", out["text"])
+        self.assertIn("- Symptoms (days): none 1, nose and throat 1\n- Legs (days): heavy 1, sore 1", out["text"])
+        # This week's text is near MAX_WORDS: the day lines go first, the other details stay.
+        self.assertNotIn("Wed 4 Mar", out["text"])
+        self.assertIn("balanced range", out["text"])
+        self.assertLessEqual(sc.word_count(out["text"]), ws.MAX_WORDS)
+
+    def test_a_rest_cap_and_sharp_pain(self):
+        self.switch_on()
+        self.save(
+            "2026-03-03", feel=1, legs="sore", symptoms="chest_fever_aches", pain=2, pain_location="calf", sharp=True
+        )
+        (day,) = build()["checkins"]["by_day"]
+        self.assertEqual(day["caps"], ["rest", "no_hard", "shorten"])
+        self.assertEqual((day["pain"], day["pain_location"], day["sharp"]), (2, "calf", True))
+
+    def test_switch_on_and_nothing_stored(self):
+        self.switch_on()
+        out = build(text_format="markdown")
+        self.assertEqual(
+            out["checkins"],
+            {
+                "days": 7,
+                "checked_in": 0,
+                "by_day": [],
+                "cap_days": 0,
+                "symptoms": {"none": 0, "nose_throat": 0, "chest_fever_aches": 0},
+                "legs": {"fresh": 0, "normal": 0, "heavy": 0, "sore": 0},
+            },
+        )
+        self.assertIn("**Morning check-in**\n- Checked in: 0 of 7 days\n\n", out["text"])
+
+    def test_a_failed_or_slow_read_leaves_it_out(self):
+        import plan_store as ps
+
+        golden = self.stable(build())
+
+        class Broken(self.cs.MemoryCheckinStore):
+            def checkins(self, *a, **k):
+                raise ps.StoreError("check-in: database error: secret")
+
+        broken = Broken()
+        broken.meta[self.cs.META_ACCOUNT] = broken.account_fp(self.PROFILE)
+        self.switch_on(broken)
+        with self.assertLogs(self.ds.log, "WARNING") as logs:
+            out = build()
+        self.assertEqual(self.stable(out), golden)
+        self.assertNotIn("secret", "\n".join(logs.output))
+        gate = threading.Event()
+        self.addCleanup(join_checkin_threads, gate)
+        self.checkin.configure(lambda hint, day: None, lambda hint, a, b: gate.wait(5) and [])
+        with mock.patch.object(ws, "PLAN_TIMEOUT_S", 0.05), self.assertLogs(self.ds.log, "WARNING"):
+            out = build()
+        self.assertNotIn("checkins", out)
+        join_checkin_threads(gate)
+
+    def test_key_mode_has_it_too(self):
+        self.switch_on()
+        self.save("2026-03-06", feel=5, legs="fresh", symptoms="none", pain=0)
+        out = build(client=KeyModeClient(), key_mode=True)
+        self.assertEqual(out["checkins"]["checked_in"], 1)
+        self.assertEqual(out["checkins"]["legs"]["fresh"], 1)
+
+    def test_section_keeps_the_week_and_known_values_only(self):
+        caps = self.checkin.record_caps
+        start, end = dt.date(2026, 3, 1), dt.date(2026, 3, 7)
+        records = [
+            {"date": "2026-03-01", "feel": 9, "legs": "tired", "symptoms": "flu", "pain": 0},
+            {"date": "2026-03-01", "feel": 5},  # a second record of a date: the first one counts
+            {"date": "2026-03-08", "feel": 1},  # after the week
+            {"date": "not a date", "feel": 1},
+            "junk",
+        ]
+        block = ws.checkins_section(records, start, end, caps)
+        self.assertEqual(block["checked_in"], 1)
+        day = block["by_day"][0]
+        self.assertEqual((day["feel"], day["legs"], day["symptoms"]), (None, None, None))
+        self.assertEqual(ws.checkins_section(None, start, end, caps)["checked_in"], 0)
+
+    def test_the_day_lines_when_they_fit(self):
+        status = {
+            "start": "2026-03-01",
+            "end": "2026-03-07",
+            "level_en": "Green",
+            "checkins": ws.checkins_section(
+                [
+                    {
+                        "date": "2026-03-04",
+                        "feel": 2,
+                        "legs": "sore",
+                        "symptoms": "nose_throat",
+                        "pain": 5,
+                        "pain_location": "lower_back",
+                        "sharp": False,
+                    },
+                    {"date": "2026-03-05", "feel": 4},
+                ],
+                dt.date(2026, 3, 1),
+                dt.date(2026, 3, 7),
+                self.checkin.record_caps,
+            ),
+        }
+        text = ws.render_text(status)
+        self.assertIn(
+            "- Wed 4 Mar: feel 2, legs sore, symptoms nose and throat, pain 5 (lower back, not sharp); caps: no hard "
+            "session, shorten\n- Thu 5 Mar: feel 4, legs not answered, symptoms not answered, pain not answered",
+            text,
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -220,7 +220,7 @@ class NoteForMyCoach(unittest.TestCase):
 
     def test_fields_named_are_the_servers(self) -> None:
         # Each name the outline gives in backticks is a key of a tool's answer: get_weekly_status' (start, end,
-        # plan, training_plan, by_sport, sleep.nights_under_6h, feedback_by_date), plan_review_week's (metrics,
+        # plan, training_plan, by_sport, sleep.nights_under_6h, feedback_by_date, checkins), plan_review_week's (metrics,
         # a change's status and reason) and plan_preview's (changes.accepted).
         named = set()
         for name in re.findall(r"`([a-z_0-9.]+)`", self.raw):
@@ -236,6 +236,7 @@ class NoteForMyCoach(unittest.TestCase):
                 "sleep",
                 "nights_under_6h",
                 "feedback_by_date",
+                "checkins",
                 "metrics",
                 "changes",
                 "accepted",
@@ -253,6 +254,7 @@ class NoteForMyCoach(unittest.TestCase):
             "sleep",
             "nights_under_6h",
             "feedback_by_date",
+            "checkins",
         ):
             self.assertIn('"%s"' % key, weekly)
         review = read(PLAN_REVIEW) + read(PLAN_REVIEW_TOOLS)

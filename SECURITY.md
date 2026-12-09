@@ -372,8 +372,8 @@ Off by default (`CHECKIN=on`, from 1.3.0). Details a report may depend on:
   that account, or the check-in tools refuse, read nothing and store nothing; so a server signed in
   to another Garmin account never writes under, or reads, the recorded account's check-ins, even
   with history search off or before the worker runs again. When Garmin names no profile, nothing is
-  read or stored. `get_daily_status` passes the profile id of its own answers only as a hint, never
-  as the account: with a recorded account the hint is compared with it instead of the Garmin call
+  read or stored. `get_daily_status` and, since 1.3.2, `get_weekly_status` (the week's check-ins,
+  read-only) pass the profile id of their own answers only as a hint, never as the account: with a recorded account the hint is compared with it instead of the Garmin call
   (another profile's hint is refused); without one, a hint that differs from the account found
   makes the server look it up again. Every read and write checks the binding again in its
   transaction: when the history index marks another account, the check-in tools refuse.

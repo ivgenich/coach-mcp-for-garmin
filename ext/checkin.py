@@ -25,7 +25,8 @@ plan_store, standard library at import); no database, Garmin or log call here.
 
 checkin_for(account_hint, day) is what get_daily_status calls (rules v5): the stored record of that date, or
 None. checkin_tools.register() configures it with CHECKIN=on; with the switch off it answers None and enabled()
-is False, so the daily status leaves the "checkin" key out.
+is False, so the daily status leaves the "checkin" key out. checkins_between(account_hint, start, end) is the
+same read for a span of dates, which get_weekly_status calls (1.3.2).
 """
 
 from __future__ import annotations
@@ -33,7 +34,7 @@ from __future__ import annotations
 import datetime as dt
 import re
 import threading
-from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
+from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple, cast
 
 import plan_store as ps
 
@@ -250,18 +251,23 @@ def record_out(day: dt.date, record: Mapping[str, Any]) -> Record:
 # --- the read the daily status calls ------------------------------------------------------------------------------
 
 Reader = Callable[[Optional[str], dt.date], Optional[Record]]
+SpanReader = Callable[[Optional[str], dt.date, dt.date], List[Record]]
 _LOCK = threading.Lock()
-_STATE: Dict[str, Reader] = {}
+_STATE: Dict[str, Any] = {}
 
 
-def configure(reader: Optional[Reader]) -> None:
-    """Turn the check-in read on (reader(account_hint, day) -> record or None) or off (None).
-    checkin_tools.register() calls it with CHECKIN=on."""
+def configure(reader: Optional[Reader], span_reader: Optional[SpanReader] = None) -> None:
+    """Turn the check-in read on (reader(account_hint, day) -> record or None; span_reader(account_hint, start,
+    end) -> the records of those dates) or off (None, which turns both off). checkin_tools.register() calls it
+    with CHECKIN=on."""
     with _LOCK:
+        _STATE.pop("span", None)
         if reader is None:
             _STATE.pop("reader", None)
-        else:
-            _STATE["reader"] = reader
+            return
+        _STATE["reader"] = reader
+        if span_reader is not None:
+            _STATE["span"] = span_reader
 
 
 def enabled() -> bool:
@@ -283,7 +289,20 @@ def checkin_for(account_hint: Optional[str], day: dt.date) -> Optional[Record]:
     answer, or the stored data or the hint belongs to another Garmin account: the caller then shows no
     check-in. Blocking (a database call, at most one Garmin call): run it in a worker thread with a timeout."""
     with _LOCK:
-        reader = _STATE.get("reader")
+        reader: Optional[Reader] = _STATE.get("reader")
     if reader is None:
         return None
     return reader(account_hint, day)
+
+
+def checkins_between(account_hint: Optional[str], start: dt.date, end: dt.date) -> Optional[List[Record]]:
+    """The stored check-ins of the local dates start..end, oldest first, each as record_out() gives it, or None
+    when the check-in is off (enabled() False) or no span read is configured. [] when none is stored or no
+    Garmin account is found. The account and the failures are checkin_for's: CheckinUnavailable when the
+    database or the account lookup does not answer, or the data belongs to another account. Blocking: run it in
+    a worker thread with a timeout. get_weekly_status calls it (1.3.2)."""
+    with _LOCK:
+        on, span = "reader" in _STATE, _STATE.get("span")
+    if not on or span is None:
+        return None
+    return cast(List[Record], span(account_hint, start, end))

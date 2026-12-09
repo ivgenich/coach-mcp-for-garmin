@@ -412,6 +412,26 @@ class CheckinFor(unittest.TestCase):
         self.assertEqual(checkin.checkin_for(None, TODAY), {"date": "2026-12-07", "feel": 2})
         self.assertEqual(seen, [("123", TODAY), (None, TODAY)])
 
+    def test_the_span_read_weekly_status_calls(self):
+        """1.3.2: checkins_between is None with the switch off or without a span reader, else the reader's."""
+        start = TODAY - dt.timedelta(days=6)
+        self.assertIsNone(checkin.checkins_between("123", start, TODAY))
+        checkin.configure(lambda hint, day: None)
+        self.assertTrue(checkin.enabled())
+        self.assertIsNone(checkin.checkins_between("123", start, TODAY))
+        seen = []
+
+        def span(hint, first, last):
+            seen.append((hint, first, last))
+            return [{"date": first.isoformat(), "feel": 3}]
+
+        checkin.configure(lambda hint, day: None, span)
+        self.assertEqual(checkin.checkins_between("123", start, TODAY), [{"date": start.isoformat(), "feel": 3}])
+        self.assertEqual(seen, [("123", start, TODAY)])
+        checkin.configure(None)
+        self.assertIsNone(checkin.checkins_between("123", start, TODAY))
+        self.assertEqual(list(inspect.signature(checkin.checkins_between).parameters), ["account_hint", "start", "end"])
+
     def test_the_signature_daily_status_calls(self):
         params = list(inspect.signature(checkin.checkin_for).parameters)
         self.assertEqual(params, ["account_hint", "day"])

@@ -8,6 +8,12 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+### Added
+
+- With the check-in on, `get_weekly_status` adds `checkins`: the days checked in, each day's answers and caps as
+  stored, and the days per symptom group and legs answer; the coach note's "Logged" line gives those counts
+  ([Morning check-ins](docs/weekly-status.md#morning-check-ins)).
+
 ## [1.3.1] - 2026-12-08
 
 A patch release with no rules version and no change to the advice: the red-flag rule now starts the server
