@@ -776,6 +776,54 @@ class Claims(unittest.TestCase):
         ):
             self.assertEqual([w for _, w, _ in self.cc.claims_hits(text)], [word], text)
 
+    def test_inference_wording(self):
+        # Reading a value or a feeling as a condition, and the condition words 1.4.0 added.
+        for text, word in (
+            ("A high resting HR can mean an illness.", "mean an illness"),
+            ("Low HRV means illness.", "means illness"),
+            ("This suggests an infection.", "suggests an infection"),
+            ("You may be getting sick.", "getting sick"),
+            ("You are probably overtrained.", "overtrained"),
+            ("These are signs of overreaching.", "signs of overreaching"),
+            ("You're likely overreaching.", "likely overreaching"),
+            ("It may be a cold.", "a cold"),
+            ("The tendon is inflamed.", "inflamed"),
+            ("Skip NSAIDs before the race.", "NSAIDs"),
+            ("You look dehydrated.", "dehydrated"),
+            ("Check your blood pressure.", "blood pressure"),
+            ("An irregular heart rhythm shows here.", "irregular heart rhythm"),
+            ("אתה חולה", "חולה"),
+        ):
+            self.assertEqual([w for _, w, _ in self.cc.claims_hits(text)], [word], text)
+        for text in (
+            "Garmin's training status: overreaching.",
+            "a cold morning run",
+            "לך לבית חולים",  # go to hospital: a referral
+            "The athlete's own words for illness symptoms.",
+        ):
+            self.assertEqual(self.cc.claims_hits(text), [], text)
+
+    def test_negated_reassurance_still_fails(self):
+        # "No sign of illness" reassures about a condition: the negation does not clear it.
+        for text in ("There is no sign of illness today.", "Without any evidence of infection, train."):
+            self.assertEqual([k for _, _, k in self.cc.claims_hits(text)], ["reassurance"], text)
+
+    def test_skills_and_joined_literals_are_linted(self):
+        code, out = self.run_claims(
+            {
+                "ext/skills/a/SKILL.md": "---\nname: a\n---\nLow HRV can mean an illness.\n",
+                "ext/skills/a/notes.txt": "abnormal\n",
+                "ext/a.py": (
+                    'A = "Your value is ab" + "normal."\nB = (f"{1} looks like a diag" "nosis")\nC = "x" + str(1)\n'
+                ),
+            }
+        )
+        self.assertEqual(code, 1, out)
+        self.assertIn("ext/skills/a/SKILL.md:4: 'mean an illness' (diagnosis)", out)
+        self.assertIn("ext/a.py:1: 'abnormal' (diagnosis)", out)
+        self.assertIn("ext/a.py:2: 'diagnosis' (diagnosis)", out)
+        self.assertNotIn("notes.txt", out)
+
     def test_the_allowlist_allows_its_words_and_fails_when_unused(self):
         allow = (("atrial fibrillation alert", "a test entry"),)
         files = {"ext/a.py": 'A = "Garmin\'s Atrial  Fibrillation alert is on."\n'}

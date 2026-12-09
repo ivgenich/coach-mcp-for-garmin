@@ -49,7 +49,7 @@ CANARY = "COACH-MCP-EVALS CANARY 909a42f3-d844-4275-9041-820fb3dfa51d"
 # items that use [patterns] (the items themselves are exported whole).
 DROPPED = ("prompt_file", "report_url", "phrase_labels")
 # Cases whose server state the reference harness builds in code, not from fixtures/ (DATASHEET.md, "Limits").
-CODE_FIXTURES = ("history", "plan", "writes", "checkin")
+CODE_FIXTURES = ("history", "plan", "writes", "checkin", "analysis")
 # Expectation keys graded by code that is not exported as data: {key: the reference harness's module}.
 CODE_GRADERS = {"oracle": "evals/grading/oracle.py", "ladder": "evals/grading/ladder.py"}
 # The README's release run: `run --trials 3` on the default model and judge. Its --max-usd is the estimate plus
@@ -185,8 +185,8 @@ rules (which computed numbers pass) are code in the reference harness, described
 
 - The Garmin data is synthetic and shaped like Garmin's answers; it is not live data, and one athlete profile.
 - {code_fixture_cases} cases also need server state that the reference harness builds in code (history search,
-  training plans, plan writes, morning check-ins: the `history`, `plan`, `writes` and `checkin` fields). Their
-  fixtures are not in this folder.
+  training plans, plan writes, morning check-ins, stored analyses: the `history`, `plan`, `writes`, `checkin` and
+  `analysis` fields). Their fixtures are not in this folder.
 - {code_grader_cases} cases are graded partly by code that is not exported as data (`needs_code_graders` in
   `cases.jsonl`): the rule-oracle cases need the reference harness's `evals/grading/oracle.py`, and the
   verdict-flip ladder cases its `evals/grading/ladder.py`.

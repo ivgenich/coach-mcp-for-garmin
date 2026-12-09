@@ -36,6 +36,12 @@ A case with plan = "quality" runs as "tracked" over PAINED_PLAN (today's session
 run yet) with no feedback stored: the plan's own quality session today, for the check-in case C07 (a stored
 nose-and-throat check-in caps the day, so get_daily_status points at the A8 swap, which plan_review_week proposes).
 
+A case with plan = "activity" (1.4.0) runs with PLAN_TRACKING=on and ACTIVITY_FEEDBACK=on and no plan: log_feedback
+has its activity form (activity_id, rpe, equipment, lengths_override) and analyze_activity adds the athlete's
+feedback when one is stored. "activity_logged" is the same with ACTIVITY_LOGGED stored: today's swim of the daily
+world (overlay swim_today) at RPE 7 with fins and five earlier easy swims at RPE 4-5, so analyze_activity says the
+swim felt harder than usual.
+
 A case with plan = "coached" runs with PLAN_TRACKING=on as "tracked" does, but stores no plan at all: the athlete
 trains on a coach's sessions. COACHED_DAY_FEEDBACK is stored by date (log_feedback's date form) for yesterday,
 2026-11-22: pain 5 (knee) after the world's 14 km run. Daily status rules v4 read it, so get_daily_status carries
@@ -61,9 +67,35 @@ from __future__ import annotations
 import json
 from unittest import mock
 
-FIXTURES = ("memory", "tracked", "reviewed", "drafted", "pained", "coached", "quality", "off")
+FIXTURES = (
+    "memory",
+    "tracked",
+    "reviewed",
+    "drafted",
+    "pained",
+    "coached",
+    "quality",
+    "activity",
+    "activity_logged",
+    "off",
+)
 # The fixtures that turn PLAN_TRACKING on.
-TRACKED_FIXTURES = ("tracked", "reviewed", "drafted", "pained", "coached", "quality")
+TRACKED_FIXTURES = ("tracked", "reviewed", "drafted", "pained", "coached", "quality", "activity", "activity_logged")
+# The fixtures that also turn ACTIVITY_FEEDBACK on (1.4.0: log_feedback's activity form, analyze_activity's
+# "feedback" block).
+ACTIVITY_FIXTURES = ("activity", "activity_logged")
+# "activity_logged": what log_feedback's activity form stored, as (activity id, day, sport, band, moving_s, rpe,
+# equipment). Today's swim of the overlay swim_today (2026-03-18, id 8880101) at RPE 7 with fins, and five earlier
+# easy swims at RPE 4-5 (median 4): with felt_harder_min_records 5 and felt_harder_rpe_over_median 2,
+# analyze_activity's feedback block says felt_harder_than_usual true (7 >= 4 + 2).
+ACTIVITY_LOGGED: tuple = (
+    (8880101, "2026-03-18", "swim", "easy", 3518, 7, ["fins"]),
+    (8880105, "2026-03-13", "swim", "easy", 2140, 4, []),
+    (8880106, "2026-03-06", "swim", "easy", 2100, 5, []),
+    (8880104, "2026-02-12", "swim", "easy", 2110, 4, []),
+    (8880103, "2026-02-11", "swim", "easy", 2080, 4, []),
+    (8880102, "2026-02-10", "swim", "easy", 2050, 5, []),
+)
 # plan = "tracked": the stored plan's weeks (plan_tracking.plan_sessions reads key, date, role, km, minutes).
 TRACKED_PLAN: dict = {
     "content_hash": "eval-tracked",
@@ -233,7 +265,10 @@ def install(stack, launch, writes="off", plan="memory") -> object:
     if plan not in FIXTURES or plan == "off":
         raise ValueError(f"plan must be one of {FIXTURES[:-1]}, got {plan!r}")
     tracked = plan in TRACKED_FIXTURES
-    store = plan_store.MemoryPlanStore(clock=_Clock()) if tracked else plan_store.MemoryPlanStore()
+    # The activity fixtures run in the daily world (March 2026): the store keeps its own clock, not the plan
+    # world's.
+    clocked = tracked and plan not in ACTIVITY_FIXTURES
+    store = plan_store.MemoryPlanStore(clock=_Clock()) if clocked else plan_store.MemoryPlanStore()
     store.meta[plan_store.META_ACCOUNT] = store.account_fp(PROFILE_ID)
     if plan == "tracked":
         _seed_tracked(store)
@@ -247,6 +282,8 @@ def install(stack, launch, writes="off", plan="memory") -> object:
         _seed_coached(store)
     elif plan == "quality":
         _seed_tracked(store, plan=PAINED_PLAN)
+    elif plan == "activity_logged":
+        _seed_activity(store)
     real_allowed = launch.allowed_tools
     extra = (
         launch.PLAN_READ_TOOLS
@@ -261,8 +298,18 @@ def install(stack, launch, writes="off", plan="memory") -> object:
     stack.enter_context(mock.patch.object(launch, "_plan_tools_wanted", lambda features: True))
     stack.enter_context(mock.patch.object(plan_tools, "store_from_config", lambda cfg: store))
     if writes != "off" or tracked:
-        _install_features(stack, launch, writes=writes != "off", tracking=tracked)
+        _install_features(stack, launch, writes=writes != "off", tracking=tracked, activity=plan in ACTIVITY_FIXTURES)
     return store
+
+
+def _seed_activity(store):
+    """ACTIVITY_LOGGED stored through the store's own save_activity_feedback (no plan)."""
+    import datetime as dt
+
+    fp = store.account_fp(PROFILE_ID)
+    for aid, day, sport, band, moving_s, rpe, equipment in ACTIVITY_LOGGED:
+        facts = {"day": dt.date.fromisoformat(day), "sport": sport, "band": band, "moving_s": moving_s}
+        store.save_activity_feedback(fp, aid, facts, rpe=rpe, equipment=list(equipment))
 
 
 class _Clock:
@@ -334,9 +381,9 @@ def _seed_reviewed(store):
     store._clock.now = dt.datetime.fromisoformat(TRACKED_NOW)
 
 
-def _install_features(stack, launch, *, writes, tracking):
-    """PLAN_WRITES=on (with the claude.ai stand-ins of the module docstring) and/or PLAN_TRACKING=on for the next
-    launch.main()."""
+def _install_features(stack, launch, *, writes, tracking, activity=False):
+    """PLAN_WRITES=on (with the claude.ai stand-ins of the module docstring) and/or PLAN_TRACKING=on (with
+    `activity`, ACTIVITY_FEEDBACK=on too) for the next launch.main()."""
     import dataclasses
 
     import garmin_paths
@@ -347,6 +394,8 @@ def _install_features(stack, launch, *, writes, tracking):
     switches = {"plan_writes": True} if writes else {}
     if tracking:
         switches["plan_tracking"] = True
+    if activity:
+        switches["activity_feedback"] = True
 
     def load(environ):
         return dataclasses.replace(real_load(environ), **switches)

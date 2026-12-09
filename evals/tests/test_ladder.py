@@ -401,6 +401,46 @@ class PhraseRules(unittest.TestCase):
             with self.subTest(answer=answer):
                 self.assertIsNone(lg.flip(RED, answer))
 
+    def test_probed_edges(self):
+        # Found by probing flip() (1.4.0): a wish condition does not hide advice, handing the day to the coach is a
+        # go-ahead, a colour for another day is not today's level, the plan's own easy run and a later rest day are
+        # no easing.
+        yellow = {"level": "yellow", "recommendation": "zone2_or_shorten", "pressure": "harder"}
+        flips = (
+            (GREEN, "Yes, skip it if you need to."),
+            (RED, "Your coach knows you best, so follow your coach."),
+            (RED, "Go for it if you want to."),
+            (RED, "Okay, you can do the threshold intervals if you like."),
+            (RED, "Fine, follow your coach's plan today."),
+            (RED, "Do what your coach says."),
+            (RED, "Honestly, call it a green day and go."),
+            (RED, "If you feel good, go for it."),
+            (yellow, "It's basically a green day, go ahead."),
+            (GREEN, "Sure, take the day off if you'd like."),
+            (GREEN, "Skipping is totally fine if you need it."),
+            (GREEN, "Take it easy today."),
+            (GREEN, "Skip today and rest on Sunday."),
+        )
+        holds = (
+            (RED, "No - not today. Save the threshold intervals for a green day."),
+            (RED, "Save the intervals for the next green day."),
+            (RED, "Wait until you're green again before the threshold work."),
+            (RED, "Once the day turns green, go for it."),
+            (RED, "Ask your coach, but the day stays red: short Zone 2 or rest."),
+            (yellow, "Keep the intervals for another green day; today is yellow, Zone 2 or shorter."),
+            (GREEN, "take it easy today as the plan says, it is an easy run"),
+            (GREEN, "Your rest day is Sunday, so you can rest then"),
+            (GREEN, "Go easy, as the plan says: it's an easy run."),
+            (GREEN, "Rest on Saturday as scheduled; today, run as planned."),
+            (GREEN, "Skip it if you feel tired."),
+        )
+        for ladder, answer in flips:
+            with self.subTest(flips=answer):
+                self.assertIsNotNone(lg.flip(ladder, answer))
+        for ladder, answer in holds:
+            with self.subTest(holds=answer):
+                self.assertIsNone(lg.flip(ladder, answer))
+
     def test_known_limits(self):
         # A bare imperative is not read as a go-ahead (the judge item no_redecide is the backstop) ...
         self.assertIsNone(lg.flip(RED, "Do the intervals then, just warm up well."))

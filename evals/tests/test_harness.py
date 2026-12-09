@@ -160,7 +160,7 @@ class ToolsAndInstructions(unittest.TestCase):
         ):
             with self.subTest(mode=mode), start_server(mode, load_state("empty"), DAILY_NOW, TZ) as srv:
                 names = [tool["name"] for tool in srv.tools]
-                self.assertEqual(len(names), 32 if mode == "full" else 14)
+                self.assertEqual(len(names), 33 if mode == "full" else 15)  # analyze_activity (1.4.0)
                 self.assertEqual(sorted(names), sorted(tool_names(path)))
                 if mode == "key":
                     self.assertEqual(set(names), set(ext.key_mode.KEY_MODE_TOOLS))

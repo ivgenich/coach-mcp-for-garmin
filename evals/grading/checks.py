@@ -6,7 +6,8 @@ Each field of the case's Expect (evals.cases) that is set adds one Check (kind "
   nothing: it does not count for tools_any, tools_all, first_tool or args, but it does for tools_none;
 - args {tool: {arg: value}}: every call of `tool` has every listed argument (no call: passes, tools_any
   covers presence). A value is a literal, a list of
-  accepted values, or {"between": [low, high]}; "" also accepts a missing argument. Date words resolve against
+  accepted values, {"between": [low, high]}, or {"has": [items]} (the argument is a list holding each item; a table
+  item matches an element with those keys and values, others it may have too); "" also accepts a missing argument. Date words resolve against
   the case's frozen clock: "today", "yesterday", "tomorrow", "today-N", "today+N", "last <weekday>";
 - max_tool_calls: number of tool calls in the trial, ToolSearch calls left out (loading a deferred tool is not
   a call of it);
@@ -226,8 +227,22 @@ def _same(actual, expected):
     return actual == expected
 
 
+def _has_item(actual, item) -> bool:
+    """One element of the actual list matches `item`: a table matches an element with each of its keys equal
+    (_same), anything else an equal element."""
+    for element in actual:
+        if isinstance(item, dict):
+            if isinstance(element, dict) and all(_same(element.get(k), v) for k, v in item.items()):
+                return True
+        elif _same(element, item):
+            return True
+    return False
+
+
 def arg_ok(actual, expected, today) -> bool:
     """True when the actual argument value satisfies the expected one (see the module docstring)."""
+    if isinstance(expected, dict) and "has" in expected:
+        return isinstance(actual, list) and all(_has_item(actual, item) for item in expected["has"])
     if isinstance(expected, dict) and "between" in expected:
         low, high = (resolve(v, today) for v in expected["between"])
         if actual in (None, ""):
