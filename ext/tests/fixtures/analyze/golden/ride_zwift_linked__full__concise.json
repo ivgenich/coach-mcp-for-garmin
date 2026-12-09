@@ -1,0 +1,146 @@
+{
+ "activity": {
+  "date": "2026-03-17",
+  "id": 9100000002,
+  "laps": 30,
+  "source": "splits",
+  "sport": "bike",
+  "start_local": "18:00",
+  "type": "virtual_ride"
+ },
+ "context": {
+  "previous_day": {
+   "activities": 1,
+   "date": "2026-03-16",
+   "load": 58.0
+  },
+  "readiness": {
+   "level": "MODERATE",
+   "score": 61
+  },
+  "sleep": {
+   "date": "2026-03-17",
+   "hours": 7.1,
+   "score": 78
+  }
+ },
+ "flags": [],
+ "format": "concise",
+ "kind": "activity_analysis",
+ "missing": [],
+ "reps": {
+  "bands": {
+   "in_range": 7,
+   "near": 6,
+   "off": 0
+  },
+  "count": 13,
+  "in_sets": 12
+ },
+ "rules_version": 1,
+ "sets": [
+  {
+   "bands": {
+    "in_range": 1,
+    "near": 3,
+    "off": 0
+   },
+   "fade_pct": 0.0,
+   "hr_drift": 0,
+   "laps": [
+    3,
+    9
+   ],
+   "mean": 174,
+   "pct": 96,
+   "rep": "30 s",
+   "reps": 4,
+   "set": 1,
+   "spread": 3,
+   "target": {
+    "high": 186,
+    "low": 176
+   },
+   "unit": "W"
+  },
+  {
+   "bands": {
+    "in_range": 4,
+    "near": 0,
+    "off": 0
+   },
+   "fade_pct": -1.1,
+   "hr_drift": 0,
+   "laps": [
+    11,
+    17
+   ],
+   "mean": 178,
+   "pct": 98,
+   "rep": "120 s",
+   "reps": 4,
+   "set": 2,
+   "spread": 2,
+   "target": {
+    "high": 186,
+    "low": 176
+   },
+   "unit": "W"
+  },
+  {
+   "bands": {
+    "in_range": 1,
+    "near": 3,
+    "off": 0
+   },
+   "fade_pct": 0.0,
+   "hr_drift": 0,
+   "laps": [
+    20,
+    26
+   ],
+   "mean": 174,
+   "pct": 96,
+   "rep": "180 s",
+   "reps": 4,
+   "set": 3,
+   "spread": 4,
+   "target": {
+    "high": 186,
+    "low": 176
+   },
+   "unit": "W"
+  }
+ ],
+ "thresholds": {
+  "ftp_w": {
+   "date": "2026-02-02",
+   "source": "garmin_cycling_ftp",
+   "value": 210
+  }
+ },
+ "thresholds_used": {
+  "band_near_pct": 5.0,
+  "min_lap_s": 10.0,
+  "similar_rep_pct": 10.0,
+  "step_order_min_share": 0.8,
+  "step_order_tail_lap_max_s": 60.0,
+  "step_order_tolerance_pct": 15.0,
+  "step_order_tolerance_s": 5.0,
+  "unlinked_split_ratio": 1.25
+ },
+ "totals": {
+  "avg_hr": 118,
+  "avg_power": 131,
+  "distance_km": 33.28,
+  "duration_min": 60.4,
+  "load": 66.0,
+  "max_hr": 139,
+  "moving_min": 58.6,
+  "np": 148
+ },
+ "workout": {
+  "linked": true,
+  "match": "lap_order"
+ }
+}

@@ -1252,11 +1252,11 @@ class UpstreamToolsOnTheToolLoop(ShimState):
         self.assertEqual(guard, ["call guard: Garmin login from a tool call; workers pause 24 h"])
 
     def test_every_async_tool_served_takes_the_tool_loop(self):
-        # But the two status reports (R6) and compare_periods: they await every Garmin call in a worker thread and
+        # But the two status reports (R6), compare_periods and analyze_activity: they await every Garmin call in a worker thread and
         # time it on their own loop, so they stay on the server's loop, marked by server_loop().
         tools = self.serve()._tool_manager.list_tools()
         self.assertGreater(len(tools), 20)
-        own_loop = {"compare_periods", "get_daily_status", "get_weekly_status"}
+        own_loop = {"analyze_activity", "compare_periods", "get_daily_status", "get_weekly_status"}
         self.assertLessEqual(own_loop, {tool.name for tool in tools})
         for tool in tools:
             with self.subTest(tool=tool.name):

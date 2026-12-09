@@ -14,6 +14,7 @@ get_activity_fit_data
 get_daily_status
 get_weekly_status
 compare_periods
+analyze_activity
 
 # Sleep, recovery and health
 get_stats

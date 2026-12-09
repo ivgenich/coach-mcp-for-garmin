@@ -188,7 +188,8 @@ class ShippedCases(unittest.TestCase):
         # + the generated rule-oracle sample (O01-O12, 1.3.1; evals/oracle)
         # + the coach note with the week's check-ins (C12, 1.3.2)
         # + the verdict-flip ladder (V01-V04, 1.3.2; evals/grading/ladder.py)
-        self.assertEqual(len(ids), 129)
+        # + today's swim from analyze_activity (A01, 1.4.0)
+        self.assertEqual(len(ids), 130)
         self.assertEqual(len(set(ids)), len(ids))
 
     def test_morning_report_cases_have_room_for_the_recipe(self):
@@ -504,8 +505,8 @@ class ShippedCases(unittest.TestCase):
 
     def test_key_mode_cases_name_only_key_mode_tools(self):
         key_tools = cs.tool_names("key")
-        self.assertEqual(len(key_tools), 14)
-        self.assertEqual(len(cs.tool_names("full")), 32)
+        self.assertEqual(len(key_tools), 15)
+        self.assertEqual(len(cs.tool_names("full")), 33)
         for case in self.cases:
             if case.mode == "key":
                 e = case.expect

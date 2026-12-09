@@ -951,6 +951,77 @@ def leaf_steps(curated: Optional[Dict[str, Any]]) -> Iterator[Tuple[Dict[str, An
             yield from walk(segment.get("steps"), 1)
 
 
+# A workout's steps for analyze_activity (1.4.0): the same walk as leaf_steps, but in the order a watch runs them
+# and with the step numbers a lap carries. No rule of this module reads them.
+MAX_EXECUTED_STEPS = 500
+
+
+def executed_steps(curated: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """The executable steps of a curated workout in the order they run: a repeat group's steps once per round
+    (nested repeats too), at most MAX_EXECUTED_STEPS."""
+    out: List[Dict[str, Any]] = []
+
+    def walk(steps: Any) -> None:
+        for step in steps if isinstance(steps, list) else []:
+            if len(out) >= MAX_EXECUTED_STEPS:
+                return
+            if not isinstance(step, dict):
+                continue
+            if isinstance(step.get("steps"), list) and step["steps"]:
+                for _ in range(min(_repeat_count(step), MAX_EXECUTED_STEPS)):
+                    walk(step["steps"])
+            elif step.get("type") != "repeat":
+                out.append(step)
+
+    for segment in (curated or {}).get("segments") or []:
+        if isinstance(segment, dict):
+            walk(segment.get("steps"))
+    return out
+
+
+def step_index_maps(curated: Optional[Dict[str, Any]]) -> Dict[str, Dict[int, Dict[str, Any]]]:
+    """{ordering: {step number: executable step}} for the step number Garmin puts on a lap (wktStepIndex).
+
+    Two orderings, since Garmin does not document which one a lap uses: "fit", the FIT file's workout_step list
+    (0-based; a repeat group's steps first, then the repeat step itself), and "garmin", Garmin's stepOrder less
+    one (0-based, the repeat group before its steps)."""
+    fit: Dict[int, Dict[str, Any]] = {}
+    garmin: Dict[int, Dict[str, Any]] = {}
+    counter = {"fit": 0, "garmin": 0}
+
+    def walk(steps: Any) -> None:
+        for step in steps if isinstance(steps, list) else []:
+            if not isinstance(step, dict):
+                continue
+            order = sc.num(step.get("order"))
+            group = isinstance(step.get("steps"), list) and bool(step["steps"])
+            if order is not None and order >= 1 and not group and step.get("type") != "repeat":
+                garmin[int(order) - 1] = step
+            if group:
+                walk(step["steps"])
+                counter["fit"] += 1  # the repeat step comes after the steps it repeats
+            elif step.get("type") == "repeat":
+                counter["fit"] += 1
+            else:
+                fit[counter["fit"]] = step
+                counter["fit"] += 1
+
+    for segment in (curated or {}).get("segments") or []:
+        if isinstance(segment, dict):
+            walk(segment.get("steps"))
+    return {"fit": fit, "garmin": garmin}
+
+
+def step_range_bounds(step: Dict[str, Any], label: str) -> Tuple[Optional[float], Optional[float]]:
+    """(low, high) of the range step_ranges() yielded with this label: the step's own two values, low first."""
+    prefix = "secondary_" if label else ""
+    low = sc.num(step.get(f"{prefix}target_value_low"))
+    high = sc.num(step.get(f"{prefix}target_value_high"))
+    if low is None or high is None:
+        return None, None
+    return (low, high) if low <= high else (high, low)
+
+
 def _sum_distance_m(leaves: List[Tuple[Dict[str, Any], int]]) -> Optional[float]:
     """Meters of the steps that end on distance (status_common.step_distance_m: meters in every pool),
     or None when no step does."""

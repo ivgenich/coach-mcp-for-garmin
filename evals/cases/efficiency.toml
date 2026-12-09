@@ -75,3 +75,22 @@ no_invented_numbers = true
 server_computes = true
 numbers_from = ["compare_periods"]
 tool_output_has = ["period_comparison", "152.8", "\"pct\": 8"]
+
+[[case]]
+id = "A01"
+title = "Today's swim in one analyze_activity call, its numbers only"
+prompt = "How was today's swim?"
+variants = ["instr", "bare"]
+now = "2026-03-18T09:30"
+garmin = { base = "daily_2026_03_18", overlays = ["swim_today"] }
+why = """1.4.0: analyze_activity does the swim's arithmetic on the server (sets, fins-suspected lengths, per-25 m
+times and strokes); the model finds the swim in the activity list and explains one analyze_activity answer,
+instead of reading a 60-lap splits answer and counting lengths itself. Every number of the answer comes from
+the tools, and the fins lengths are called suspected, not fact."""
+[case.expect]
+tools_all = ["analyze_activity"]
+tools_none = ["get_activity_splits", "get_activity_fit_data"]
+max_tool_calls = 3
+no_invented_numbers = true
+must_mention = [["fins", "fin"]]
+tool_output_has = ["activity_analysis", "fins_suspected", "wrist_hr_in_water_low_confidence"]

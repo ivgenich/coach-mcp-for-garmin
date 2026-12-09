@@ -28,6 +28,10 @@ and so what a MAJOR, MINOR or PATCH release may change:
   pacing, the plan's week, workout review) served as `skill://` resources with the
   `io.modelcontextprotocol/skills` extension, each only when its tools are on; with the switch off the server's
   answers are unchanged ([Skills](docs/skills.md)).
+- `analyze_activity`, a read-only tool: one activity's reps against the planned workout's own targets, sets
+  (mean, spread, fade, HR drift) and a pool swim's lengths (normal, fins suspected, drill, rest), with the
+  threshold used and the morning's context; its own `ANALYSIS_RULES_VERSION` 1, in full and key mode
+  ([Analyze one activity](docs/analyze-activity.md)); eval case A01 asks "How was today's swim?".
 
 ### Fixed
 

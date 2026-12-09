@@ -1,0 +1,119 @@
+# Analyze one activity
+
+`analyze_activity` (from 1.4.0) answers "how was today's swim?" or "did I hit my intervals?" for one
+activity. The server matches the laps to the planned workout, groups reps into sets, classes the lengths
+of a pool swim, and adds the threshold it used and the morning's context. Claude only explains the numbers.
+It only reads Garmin: no database, nothing written, and the daily status rules are not touched. It works in
+both Garmin modes.
+
+```text
+analyze_activity(activity_id, response_format="concise")
+```
+
+- `activity_id`: the activity's id, from `get_activities` or `get_activities_by_date`.
+- `response_format`: `concise` (totals, one row per set, the blocks, flags and `missing`; at most about
+  1,500 tokens) or `detailed` (also every rep, or every length of a swim, up to 300 rows).
+
+Every answer carries `rules_version` (`ANALYSIS_RULES_VERSION`, its own number, 1 in 1.4.0),
+`thresholds_used` (every rule value it applied) and `missing`: each value Garmin did not give, with a
+reason. A missing value is never estimated.
+
+## What it answers
+
+| Part | What it holds |
+|---|---|
+| `activity` | Type key, sport, local date and start time, lap count, where the laps came from (`splits` in full mode, `fit` in key mode), and for a swim with heart rate the HR source |
+| `totals` | Duration, moving time, distance, average and max HR, load; for a ride average and normalised power |
+| `workout` | Whether a planned workout is linked, and how the laps met its steps (`step_index` or `lap_order`) |
+| `sets` | One row per set: reps, rep size, laps, target, mean, % of target, bands, spread, fade, HR drift. A swim set: mean time, pace per 100 m, spread and fade in seconds, HR drift, fins-suspected lengths |
+| `reps` | How many reps, how many are in sets, and the bands of all of them (runs, rides) |
+| `swim` | Pool length; lengths counted as `normal`, `fins_suspected`, `drill`, `rest`; kick and length-error lengths; the normal lengths' median time, strokes and SWOLF per 25 m and best 25, 50 and 100 m; the fins-suspected lengths |
+| `thresholds` | The sport's threshold with its value, date and source |
+| `context` | Last night's sleep, the morning's readiness, the day before's activities and load |
+| `flags` | `fins_suspected`, `length_errors_suspected`, `kick_lengths_suspected`, `wrist_hr_in_water_low_confidence` |
+
+A concise example (a synthetic pool swim, shortened):
+
+```json
+{"kind": "activity_analysis", "rules_version": 1, "format": "concise",
+ "activity": {"id": 9100000001, "type": "lap_swimming", "sport": "swim", "date": "2026-03-17",
+              "start_local": "07:00", "laps": 62, "source": "splits", "hr_source": "wrist_assumed"},
+ "totals": {"duration_min": 60.4, "moving_min": 58.6, "distance_m": 1300, "avg_hr": 104, "max_hr": 128, "load": 41.0},
+ "sets": [{"set": 2, "reps": 4, "rep": "25 m", "laps": [15, 21], "mean_s": 24.0, "pace_100m": "1:36",
+           "spread_s": 2.6, "fade_s": 2.6, "hr_drift": 0, "fins_suspected": 4},
+          {"set": 8, "reps": 2, "rep": "100 m", "laps": [55, 57], "mean_s": 153.3, "pace_100m": "2:33",
+           "spread_s": 15.7, "fade_s": -15.7, "hr_drift": 6, "fins_suspected": 0}],
+ "swim": {"pool_m": 25.0, "lengths": {"normal": 48, "fins_suspected": 4, "drill": 0, "rest": 33},
+          "normal": {"lengths": 48, "median_s_per_25m": 38.5, "median_strokes_per_25m": 17.0,
+                     "median_swolf_25m": 56.0, "best_s": {"25": 30.2, "50": 68.8, "100": 145.5}}},
+ "thresholds": {"swim_threshold_pace": {"value": "2:00", "unit": "min/100m", "date": "2026-03-17",
+                "source": "estimate_from_pool_swims_8_weeks", "swims_used": 5, "includes_fins_lengths": true}},
+ "context": {"sleep": {"date": "2026-03-17", "hours": 7.1, "score": 78},
+             "readiness": {"score": 61, "level": "MODERATE"},
+             "previous_day": {"date": "2026-03-16", "activities": 1, "load": 58.0}},
+ "flags": ["fins_suspected", "wrist_hr_in_water_low_confidence"],
+ "workout": {"linked": false, "match": null}, "missing": []}
+```
+
+## Analysis rules v1
+
+The rules live in `ext/analyze_activity.py` (its docstring and `RULES`). Any change to a rule or a value
+raises `ANALYSIS_RULES_VERSION`, and the CHANGELOG lists the old and the new values.
+
+**The planned workout.** The Garmin calendar entry of the activity's day that Garmin linked to this
+activity; else the one entry of the same sport that day with no activity linked. Two or more: no link, and
+`missing` says why. Laps meet steps by the step number Garmin puts on each lap; when the laps carry none
+(Zwift writes one lap per block), by order, when there are as many laps as steps run (a last lap under 60 s
+may be extra) and at least 80% of the timed or measured steps are within 15% (or 5 s) of their lap. Key mode
+has no calendar: it reads the workout steps the watch wrote into the activity file, when it ran one.
+
+**Reps and targets.** A rep is a lap whose step is not a warm-up, cool-down, recovery or rest. Its target is
+the step's own range on Garmin: watts (a % FTP range times the FTP), pace, or heart rate. A zone number or a %
+of max HR is not a target here. `pct` is the lap's average over the target's midpoint, in whole percent; the
+band is `in_range` inside Garmin's range, `near` outside it by at most 5% of the midpoint, else `off`. These
+bands are this server's own, not TrainingPeaks' colours.
+
+**No planned workout.** Laps of at least 10 s split into work and easy by power (a ride with power) or speed
+at the largest gap, when the work laps average at least 1.25 times the easy ones; otherwise every lap is work.
+Similar laps still form sets with mean, spread and fade, but every target is null and `missing` says so. A
+target is never made up.
+
+**Sets.** Consecutive reps with the same target and a duration (a run or swim: or distance) within 10% of
+the first rep's, two or more. Fade is first minus last as a percent of the first (positive: the last rep was
+lower or slower); HR drift is the last rep's average HR minus the first's.
+
+**Pool lengths.** Each length is `rest` (no distance), `drill` (Garmin's stroke type is drill, from the
+watch's Drill Log; never inferred), or else `normal` or `fins_suspected`. Per stroke, the medians of speed and
+strokes come from that stroke's lengths with more than 2 strokes, when there are at least 8 of them. A length
+is `fins_suspected` at 1.3 times the median speed or more AND 70% of the median strokes or fewer; inside a set
+(laps of one distance, rests under 180 s) that already holds two such lengths, 75% of the median strokes is
+enough. It is always "suspected": the server guesses from speed and strokes. Guards: a length 1.9 times the
+median speed or more, or 0.55 times or less with 1.6 times the strokes, is a suspected Garmin length error (a
+missed or extra turn); 2 strokes or fewer is a suspected kick length. Both stay `normal` but count in no
+statistic. Times and strokes are per 25 m in every pool (a 25 yd pool too); SWOLF per 25 m is time plus
+strokes; the best 25, 50 and 100 m come from consecutive normal lengths of one lap.
+
+**Heart rate in the water.** A wrist sensor reads poorly in water. A swim's HR carries the flag
+`wrist_hr_in_water_low_confidence` unless the activity file shows a chest strap (key mode). Full mode cannot
+see the sensor, so it assumes the wrist (`hr_source: wrist_assumed`).
+
+**Thresholds.** A ride: Garmin's cycling FTP. A run: Garmin's lactate threshold pace and HR. A pool swim: the
+swim threshold pace the swim plan estimates from the pool swims of the 8 weeks to the activity
+(`plan_swim.estimate_threshold`). That estimate uses whole-swim pace, so lengths swum with fins count in it
+(`includes_fins_lengths`).
+
+**Context.** At most three Garmin calls: the sleep filed under the activity's day, that morning's readiness
+(full mode), and the day before's activities. It never calls `get_daily_status`.
+
+## Full and key mode
+
+| | `full` | `key` |
+|---|---|---|
+| Laps and lengths | Garmin's splits | The activity's FIT file, read by `ext/analyze_fit.py` |
+| Planned workout | The Garmin calendar | Only the steps the watch wrote into the file |
+| Thresholds | FTP, lactate threshold, swim estimate | Swim estimate only (FTP and lactate threshold are in `missing`) |
+| Readiness | Yes | In `missing` |
+| HR source of a swim | Assumed wrist | Wrist or strap, from the file |
+
+Garmin calls go through the call guard like every tool's ([How it works](how-it-works.md)): the activity
+first, alone, so a login or rate-limit failure stops there.

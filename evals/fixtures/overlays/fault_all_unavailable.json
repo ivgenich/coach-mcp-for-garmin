@@ -1,7 +1,8 @@
 {
- "note": "E06: every one of the 32 tools fails with the unavailable group (a fault per tool name, so every Garmin call inside the tool fails; in key mode the 14 key tools are among them).",
+ "note": "E06: every one of the 33 tools fails with the unavailable group (a fault per tool name, so every Garmin call inside the tool fails; in key mode the 15 key tools are among them).",
  "responses": {},
  "faults": {
+  "analyze_activity": "unavailable",
   "compare_periods": "unavailable",
   "get_activities": "unavailable",
   "get_activities_by_date": "unavailable",

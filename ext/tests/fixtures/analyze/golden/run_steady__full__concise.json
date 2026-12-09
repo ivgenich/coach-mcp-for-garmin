@@ -1,0 +1,97 @@
+{
+ "activity": {
+  "date": "2026-03-15",
+  "id": 9100000004,
+  "laps": 11,
+  "source": "splits",
+  "sport": "run",
+  "start_local": "18:45",
+  "type": "running"
+ },
+ "context": {
+  "previous_day": {
+   "activities": 1,
+   "date": "2026-03-14",
+   "load": 58.0
+  },
+  "readiness": {
+   "level": "MODERATE",
+   "score": 61
+  },
+  "sleep": {
+   "date": "2026-03-15",
+   "hours": 7.1,
+   "score": 78
+  }
+ },
+ "flags": [],
+ "format": "concise",
+ "kind": "activity_analysis",
+ "missing": [
+  {
+   "field": "workout",
+   "reason": "no planned workout of this sport on the Garmin calendar that day"
+  },
+  {
+   "field": "reps.target",
+   "reason": "no planned workout is linked to this activity, so no rep has a target"
+  }
+ ],
+ "reps": {
+  "bands": null,
+  "count": 11,
+  "in_sets": 10
+ },
+ "rules_version": 1,
+ "sets": [
+  {
+   "bands": null,
+   "fade_pct": -1.1,
+   "hr_drift": 18,
+   "laps": [
+    1,
+    10
+   ],
+   "mean": "5:47",
+   "pct": null,
+   "rep": "1000 m",
+   "reps": 10,
+   "set": 1,
+   "spread": 9,
+   "spread_unit": "s",
+   "target": null,
+   "unit": "min/km"
+  }
+ ],
+ "thresholds": {
+  "lt_hr": {
+   "date": "2026-02-20",
+   "source": "garmin_lactate_threshold",
+   "value": 168
+  },
+  "lt_pace": {
+   "date": "2026-02-20",
+   "source": "garmin_lactate_threshold",
+   "unit": "min/km",
+   "value": "4:10"
+  }
+ },
+ "thresholds_used": {
+  "band_near_pct": 5.0,
+  "min_lap_s": 10.0,
+  "similar_rep_pct": 10.0,
+  "unlinked_split_ratio": 1.25
+ },
+ "totals": {
+  "avg_hr": 136,
+  "distance_km": 10.45,
+  "duration_min": 60.2,
+  "load": 95.0,
+  "max_hr": 151,
+  "moving_min": 58.4
+ },
+ "workout": {
+  "linked": false,
+  "match": null
+ }
+}
