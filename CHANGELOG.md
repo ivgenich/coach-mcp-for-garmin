@@ -13,7 +13,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - Feedback per activity, off by default (`ACTIVITY_FEEDBACK=on`, which needs `PLAN_TRACKING=on`): `log_feedback`
   also takes a Garmin `activity_id`, one record per activity (migration 007) with `rpe`, swim `equipment` and
   `lengths_override` from fixed lists, read back before it is stored, and `srpe` (RPE x moving minutes) in the
-  answer or in `missing`; kept 392 days, no free text, no change to the daily advice
+  answer or in `missing`; kept 392 days, no free text, no change to the daily advice; its one Garmin read is
+  guarded, an activity without an owner or a date in Garmin's summary is refused, and `equipment` left out
+  (`null`) stays apart from `[]` (none used)
   ([Feedback per activity](docs/training-plan.md#feedback-per-activity)).
 - Stored activity analyses, off by default (`ANALYSIS_STORE=on`, needs `DATABASE_URL`): `analyze_activity`'s
   results kept in the app's own database (numbers and a compact per-lap and per-length extract, never Garmin

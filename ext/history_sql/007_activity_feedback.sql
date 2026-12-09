@@ -18,7 +18,7 @@ CREATE TABLE IF NOT EXISTS history.activity_feedback (
     band             text,                              -- easy | moderate | hard; null: Garmin gave no label
     moving_s         integer,                           -- Garmin's moving time; null: Garmin gave none
     rpe              smallint NOT NULL,                 -- 1-10
-    equipment        text[] NOT NULL DEFAULT '{}',      -- activity_feedback.EQUIPMENT
+    equipment        text[],                            -- activity_feedback.EQUIPMENT; null: never given; '{}': none
     lengths_override jsonb NOT NULL DEFAULT '[]',       -- [{"length": n, "class": c}], activity_feedback.LENGTH_CLASSES
     created_at       timestamptz NOT NULL DEFAULT now(),
     updated_at       timestamptz NOT NULL DEFAULT now(),

@@ -208,7 +208,8 @@ CHECKIN_EFFECTS = {"log_checkin": "DESTRUCTIVE_TOOLS"}
 # app's database (the one Garmin call that may find the account goes through the guard inside analysis_tools),
 # read-only, in both Garmin modes, joined from the switch like CHECKIN_READ_TOOLS.
 ANALYSIS_READ_TOOLS = frozenset({"get_metric_trend"})
-# Tools that never call Garmin: the call guard skips them.
+# Tools the call guard skips: they never call Garmin, or guard their one Garmin call themselves (log_checkin,
+# get_metric_trend, and log_feedback's activity form with ACTIVITY_FEEDBACK=on: plan_tools.ActivityFeedback).
 NO_GARMIN_TOOLS = (
     HISTORY_TOOLS
     | frozenset({"plan_get"})
@@ -1417,7 +1418,7 @@ def patch(garmin_auth="full"):
         if _history_tools_wanted(_FEATURES):
             _register_history_tools(app, _FEATURES)
         if _plan_tools_wanted(_FEATURES):
-            _register_plan_tools(app, _FEATURES, get_client)
+            _register_plan_tools(app, _FEATURES, get_client, guard=lambda: _GUARD)
         if _checkin_wanted(_FEATURES):
             _register_checkin_tools(app, _FEATURES, get_client, guard=lambda: _GUARD, key_mode=keyed)
         if _analysis_wanted(_FEATURES):

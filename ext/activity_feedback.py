@@ -6,8 +6,10 @@ log_feedback's activity form (plan_tools.PlanService.feedback_activity) stores, 
 log_feedback always had), for a swim the equipment used (EQUIPMENT, a fixed list) and lengths the athlete says
 were of another kind (LENGTH_CLASSES, a fixed list), and beside them what Garmin's activity summary said when it
 was logged: the sport group, an intensity band from Garmin's training-effect label (BANDS) and the moving time.
-No free text, no names, no pain (pain stays with log_feedback's date and plan forms, the ones get_daily_status
-reads), so nothing here changes the daily advice.
+equipment is None until a call gives it (nothing declared: the store's NULL) and [] when the athlete said no
+equipment was used; a later call that leaves equipment out keeps the stored value. No free text, no names, no
+pain (pain stays with log_feedback's date and plan forms, the ones get_daily_status reads), so nothing here
+changes the daily advice.
 
 sRPE (Foster's session RPE) = rpe x moving minutes, computed on read from the stored moving time, never from an
 estimate: without Garmin's moving time it is null and listed in "missing".
@@ -57,7 +59,9 @@ HISTORY_DAYS = 180
 HISTORY_LIMIT = 50
 MOVING_MAX_S = 7 * 24 * 3600
 
-ERR_ACTIVITY_ID = "activity_id must be a Garmin activity id (digits only), from get_activities"
+ERR_ACTIVITY_ID = (
+    "activity_id must be a Garmin activity id (digits only), from get_activities or get_activities_by_date"
+)
 ERR_EQUIPMENT = "equipment must be a list of: " + ", ".join(EQUIPMENT)
 ERR_LENGTHS = (
     f'lengths_override must be a list of at most {OVERRIDES_MAX} items, each {{"length": n, "class": c}} with n a '
@@ -167,15 +171,17 @@ def check_facts(facts: Mapping[str, Any]) -> Dict[str, Any]:
 
 
 def merge(old: Optional[Mapping[str, Any]], given: Mapping[str, Any]) -> Dict[str, Any]:
-    """The values a call leaves: those given over the stored ones (old). A first record needs rpe."""
+    """The values a call leaves: those given over the stored ones (old). A first record needs rpe. equipment
+    stays None (never given: nothing declared) until a call gives a list; [] is "no equipment used"."""
     if not given:
         raise ActivityFeedbackError(ERR_NOTHING)
     if old is None and "rpe" not in given:
         raise ActivityFeedbackError(ERR_FIRST)
     was = old or {}
+    equipment = given.get("equipment", was.get("equipment"))
     return {
         "rpe": check_rpe(given.get("rpe", was.get("rpe"))),
-        "equipment": check_equipment(given.get("equipment", was.get("equipment") or [])),
+        "equipment": None if equipment is None else check_equipment(equipment),
         "lengths_override": check_lengths(given.get("lengths_override", was.get("lengths_override") or [])),
     }
 
@@ -239,6 +245,12 @@ def missing(row: Mapping[str, Any]) -> List[Dict[str, str]]:
     return out
 
 
+def equipment_of(row: Mapping[str, Any]) -> Optional[List[str]]:
+    """A row's equipment: None when never given (nothing declared), [] for "no equipment used", else the list."""
+    value = row.get("equipment")
+    return None if value is None else list(value)
+
+
 def record(row: Mapping[str, Any]) -> Dict[str, Any]:
     """A stored row as the read helpers and the answer give it."""
     day = row.get("day")
@@ -250,7 +262,7 @@ def record(row: Mapping[str, Any]) -> Dict[str, Any]:
         "sport": row.get("sport"),
         "intensity_band": row.get("band"),
         "rpe": row.get("rpe"),
-        "equipment": list(row.get("equipment") or []),
+        "equipment": equipment_of(row),
         "lengths_override": [dict(x) for x in row.get("lengths_override") or []],
         "moving_min": round(moving / 60.0, 1) if isinstance(moving, int) and moving > 0 else None,
         "srpe": srpe(row.get("rpe"), moving),
@@ -260,15 +272,20 @@ def record(row: Mapping[str, Any]) -> Dict[str, Any]:
 
 
 def read_back_en(row: Mapping[str, Any]) -> str:
-    """One line to say back: the activity, its effort and, for a swim, the equipment and the lengths."""
+    """One line to say back: the activity, its effort and, for a swim, the equipment ("equipment not given" when
+    no call gave it, "equipment: none (...)" for []) and the lengths."""
     day = row.get("day")
     head = f"Activity {row.get('activity_id')} ({row.get('sport') or 'other'}"
     head += f", {day.isoformat()})" if isinstance(day, dt.date) else ")"
     parts = [f"effort {row.get('rpe')} of 10"]
-    equipment = row.get("equipment") or []
+    equipment = equipment_of(row)
     lengths = row.get("lengths_override") or []
-    if equipment or row.get("sport") == "swim":
-        parts.append("equipment " + (", ".join(equipment) if equipment else "none"))
+    if equipment:
+        parts.append("equipment: " + ", ".join(equipment))
+    elif equipment is not None:
+        parts.append("equipment: none (no " + ", ".join(EQUIPMENT[:-1]) + " or " + EQUIPMENT[-1] + ")")
+    elif row.get("sport") == "swim":
+        parts.append("equipment not given")
     if lengths:
         parts.append("lengths " + ", ".join(f"{x['length']} {x['class']}" for x in lengths))
     return head + ": " + "; ".join(parts) + "."
@@ -302,16 +319,16 @@ def enabled() -> bool:
 
 def account_for_activity(raw: Any, *, store: Any = None) -> Optional[str]:
     """The account fingerprint log_feedback stores an activity's record under (the account the history index
-    recorded), or None: the switch off, no account yet, or Garmin names another owner for the activity
-    (owner_profile), as log_feedback refuses it. May raise the store's StoreError."""
+    recorded), or None: the switch off, no account yet, or Garmin names no owner or another owner for the
+    activity (owner_profile), as log_feedback refuses both. May raise the store's StoreError."""
     st = _store(store)
     if st is None:
         return None
-    fp = st.history_account()
-    if fp is None:
-        return None
     owner = owner_profile(raw)
-    if owner is not None and st.account_fp(owner) != fp:
+    if owner is None:  # fail closed: nothing shows the activity is this account's
+        return None
+    fp = st.history_account()
+    if fp is None or st.account_fp(owner) != fp:
         return None
     return str(fp)
 
@@ -330,8 +347,9 @@ def account_for_profile(profile_id: Any, *, store: Any = None) -> Optional[str]:
 
 def activity_feedback(account_fp: str, activity_id: Any, *, store: Any = None) -> Optional[Dict[str, Any]]:
     """The athlete's feedback for one activity (record(): rpe, equipment, lengths_override, srpe, logged_at, and
-    date, sport, intensity_band, moving_min, missing), or None: none stored, or the switch off. May raise the
-    store's StoreError or ValueError for a bad id."""
+    date, sport, intensity_band, moving_min, missing), or None: none stored, or the switch off. equipment is None
+    when never given (nothing declared) and [] when the athlete said none was used. May raise the store's
+    StoreError or ValueError for a bad id."""
     st = _store(store)
     if st is None:
         return None

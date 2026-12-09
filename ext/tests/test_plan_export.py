@@ -390,6 +390,7 @@ class Contract:
             ("2026-12-02", "swim", "easy", 1800),
         )
         self.assertEqual((rows[1]["rpe"], rows[1]["band"]), (8, None))
+        self.assertIsNone(rows[1]["equipment"])  # never given stays apart from [] (no equipment used)
         target = self.fresh()
         self.day_table(target, False)
         self.activity_table(target, True)
@@ -398,6 +399,7 @@ class Contract:
         self.assertEqual(without_time(pe.export_data(target)), without_time(doc))
         self.assertEqual(pe.import_data(target, doc)[pe.ACTIVITY_TABLE], (0, 2))
         self.assertEqual(target.activity_feedback(fp, ACT_ID)["lengths_override"], over)
+        self.assertIsNone(target.activity_feedback(fp, ACT_ID + 1)["equipment"])
 
     def test_activity_feedback_into_a_database_without_the_table_is_refused(self):
         store, fp, *_ = self.season()
@@ -558,6 +560,9 @@ class FileChecks(unittest.TestCase):
             "updated_at": "2026-12-02T07:00:00+00:00",
         }
         pe.check_document({**self.doc, pe.ACTIVITY_TABLE: [row]})
+        for equipment in (None, []):  # null: never given; []: no equipment used
+            tables, _meta = pe.check_document({**self.doc, pe.ACTIVITY_TABLE: [{**row, "equipment": equipment}]})
+            self.assertEqual(tables[pe.ACTIVITY_TABLE][0]["equipment"], equipment)
         for col, bad in (
             ("equipment", ["pull_buoy", "fins"]),  # not in the fixed order
             ("equipment", ["flippers"]),

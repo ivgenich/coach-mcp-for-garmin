@@ -20,10 +20,12 @@ from unittest import mock
 
 import activity_feedback as af
 import feature_config
+import garmin_guard
 import history_store as hs
 import plan_store as ps
 import plan_tools as pt
 import plan_tracking as tr
+import tool_errors
 
 UTC = dt.timezone.utc
 EXT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -79,6 +81,28 @@ class FakeClient:
         return self.answers[activity_id]
 
 
+class FakeGuard:
+    """The call guard's four methods (launch.py's GarminGuard), each call recorded."""
+
+    def __init__(self, blocked=False):
+        self.blocked = blocked
+        self.events = []
+
+    def before_call(self, caller):
+        self.events.append(("before", caller))
+        if self.blocked:
+            raise garmin_guard.GuardBlocked(tool_errors.RATE_LIMITED, 0)
+
+    def live_call_started(self):
+        self.events.append(("started",))
+
+    def live_call_finished(self):
+        self.events.append(("finished",))
+
+    def after_outcome(self, caller, group):
+        self.events.append(("outcome", caller, group))
+
+
 class Clock:
     def __init__(self, now):
         self.now = now
@@ -110,7 +134,7 @@ class Base(unittest.TestCase):
         self.store.meta[ps.META_ACCOUNT] = self.fp
         self.client = FakeClient()
         self.tool, self.description = self.register(True, self.store)
-        for name in ("garmin_ext.plans", "garmin_ext.status"):
+        for name in ("garmin_ext.plans", "garmin_ext.status", "garmin_ext.guard"):
             logger = logging.getLogger(name)
             saved = (logger.handlers[:], logger.propagate)
             logger.handlers, logger.propagate = [logging.NullHandler()], False
@@ -120,14 +144,15 @@ class Base(unittest.TestCase):
         self.addCleanup(af.configure, None)
         self.addCleanup(tr.configure, None)
 
-    def register(self, switch, store):
+    def register(self, switch, store, guard=None):
         added = {}
 
         def adder(fn, name=None, description=None, **kwargs):
             added[name] = (fn, description)
             return fn
 
-        pt.register(adder, Cfg(switch), lambda: self.client, store=store, today=lambda: TODAY)
+        guard_fn = (lambda: guard) if guard is not None else None
+        pt.register(adder, Cfg(switch), lambda: self.client, store=store, today=lambda: TODAY, guard=guard_fn)
         return added["log_feedback"]
 
     def call(self, tool=None, **kw):
@@ -261,6 +286,18 @@ class StoreContract:
         with self.assertRaises(ValueError):
             self.store.save_activity_feedback(self.fp, "21000000001", self.facts(), rpe=5)
         self.assertIsNone(self.store.activity_feedback(self.fp, SWIM_ID))
+
+    def test_equipment_never_given_is_kept_apart_from_none_used(self):
+        _, row = self.store.save_activity_feedback(self.fp, SWIM_ID, self.facts(), rpe=5)
+        self.assertIsNone(row["equipment"])
+        self.assertIsNone(self.store.activity_feedback(self.fp, SWIM_ID)["equipment"])
+        _, row = self.store.save_activity_feedback(self.fp, SWIM_ID, self.facts(), equipment=[])
+        self.assertEqual(row["equipment"], [])
+        _, row = self.store.save_activity_feedback(self.fp, SWIM_ID, self.facts(), rpe=7)  # left out: [] stays
+        self.assertEqual(self.store.activity_feedback(self.fp, SWIM_ID)["equipment"], [])
+        _, row = self.store.save_activity_feedback(self.fp, SWIM_ID, self.facts(), equipment=["snorkel"])
+        _, row = self.store.save_activity_feedback(self.fp, SWIM_ID, self.facts(), rpe=8)  # left out: kept
+        self.assertEqual(self.store.activity_feedback(self.fp, SWIM_ID)["equipment"], ["snorkel"])
 
     def test_facts_follow_garmin_and_keep_what_it_left_out(self):
         self.store.save_activity_feedback(self.fp, SWIM_ID, self.facts(), rpe=5)
@@ -397,7 +434,7 @@ class SwitchOn(Base):
         self.assertEqual((out["moving_min"], out["srpe"], out["missing"]), (30.0, 180, []))
         self.assertEqual(
             out["read_back_en"],
-            f"Activity {SWIM_ID} (swim, 2026-12-08): effort 6 of 10; equipment fins, pull_buoy; lengths 3 drill, "
+            f"Activity {SWIM_ID} (swim, 2026-12-08): effort 6 of 10; equipment: fins, pull_buoy; lengths 3 drill, "
             "12 fins.",
         )
         self.assertIn("read_back_en", out["note"])
@@ -428,7 +465,7 @@ class SwitchOn(Base):
     def test_refusals_before_any_read(self):
         cases = (
             ({"activity_id": SWIM_ID, "rpe": 5, "pain": 3, "pain_location": "knee"}, pt.ACTIVITY_PAIN_DETAIL),
-            ({"activity_id": SWIM_ID, "rpe": 5, "sharp": False}, pt.ACTIVITY_PAIN_DETAIL),
+            ({"activity_id": SWIM_ID, "rpe": 5, "sharp": True}, pt.ACTIVITY_PAIN_DETAIL),
             ({"activity_id": SWIM_ID, "rpe": 5, "workout_key": "20261208-run"}, pt.ACTIVITY_ALONE_DETAIL),
             ({"activity_id": SWIM_ID, "rpe": 5, "date": "2026-12-08"}, pt.ACTIVITY_ALONE_DETAIL),
             ({"activity_id": SWIM_ID, "rpe": 5, "plan_id": "a" * 32}, pt.ACTIVITY_ALONE_DETAIL),
@@ -459,7 +496,7 @@ class SwitchOn(Base):
         self.refused("older than", activity_id=RUN_ID, rpe=5)
         self.client.answers[RUN_ID] = activity("running", day=TODAY + dt.timedelta(days=1))
         self.refused("older than", activity_id=RUN_ID, rpe=5)
-        self.client.answers[RUN_ID] = activity("running", day=TODAY - dt.timedelta(days=af.LOG_DAYS - 1), owner=None)
+        self.client.answers[RUN_ID] = activity("running", day=TODAY - dt.timedelta(days=af.LOG_DAYS - 1))
         self.assertEqual(self.ok(activity_id=RUN_ID, rpe=5)["date"], "2026-12-02")
         self.assertEqual(list(self.store.activity_feedback_rows), [(self.fp, RUN_ID)])
 
@@ -509,6 +546,171 @@ class SwitchOn(Base):
         self.assertEqual((out["date"], out["rpe"]), ("2026-12-08", 4))
         self.assertNotIn("activity_id", out)
         self.assertEqual(self.store.activity_feedback(self.fp, SWIM_ID)["rpe"], 9)
+
+
+class CallGuard(Base):
+    """The activity form's one Garmin read goes through the call guard (launch.py skips log_feedback, a
+    NO_GARMIN_TOOLS tool): refused during a cooldown before any Garmin call, its outcome told to the guard."""
+
+    def guarded(self, guard):
+        self.tool, _ = self.register(True, self.store, guard=guard)
+
+    def test_a_blocked_guard_refuses_before_garmin(self):
+        guard = FakeGuard(blocked=True)
+        self.guarded(guard)
+        text = self.call(activity_id=SWIM_ID, rpe=5)
+        self.assertEqual(text, tool_errors.client_text(tool_errors.RATE_LIMITED))
+        self.assertEqual(self.client.calls, [])
+        self.assertEqual(self.store.activity_feedback_rows, {})
+        self.assertEqual(guard.events, [("before", garmin_guard.TOOL)])
+
+    def test_each_outcome_is_told_to_the_guard(self):
+        guard = FakeGuard()
+        self.guarded(guard)
+        self.ok(activity_id=SWIM_ID, rpe=5)
+        self.assertEqual(
+            guard.events,
+            [("before", garmin_guard.TOOL), ("started",), ("finished",), ("outcome", garmin_guard.TOOL, None)],
+        )
+        guard.events.clear()
+        self.refused(pt.ACTIVITY_UNKNOWN_DETAIL, activity_id=999, rpe=5)  # Garmin: 404
+        self.assertEqual(guard.events[-1][:2], ("outcome", garmin_guard.TOOL))
+        self.assertNotIn(guard.events[-1][2], garmin_guard.WORKER_PAUSE)
+
+    def test_a_429_starts_the_cooldown(self):
+        now = [1_000_000.0]
+        guard = garmin_guard.GarminGuard(zone="UTC", clock=lambda: now[0])
+        self.guarded(guard)
+        self.client.fail[SWIM_ID] = GarminConnectTooManyRequestsError("Garmin rate limit hit: 429")
+        self.assertTrue(self.call(activity_id=SWIM_ID, rpe=5).startswith("Error: Garmin rate limit"))
+        self.assertEqual(self.client.calls, [SWIM_ID])
+        with self.assertRaises(garmin_guard.GuardBlocked):
+            guard.before_call(garmin_guard.TOOL)
+        del self.client.fail[SWIM_ID]
+        text = self.call(activity_id=SWIM_ID, rpe=5)  # still in the cooldown: no second Garmin call
+        self.assertEqual(text, tool_errors.client_text(tool_errors.RATE_LIMITED))
+        self.assertEqual(self.client.calls, [SWIM_ID])
+
+    def test_clear_and_the_other_forms_never_touch_the_guard(self):
+        guard = FakeGuard(blocked=True)
+        self.guarded(guard)
+        self.assertFalse(self.ok(activity_id=SWIM_ID, clear=True)["cleared"])
+        self.ok(date="2026-12-08", rpe=4)
+        self.refused(af.ERR_RPE, activity_id=SWIM_ID, rpe=11)
+        self.assertEqual(guard.events, [])
+
+    def test_a_broken_guard_never_breaks_the_call(self):
+        class Broken(FakeGuard):
+            def before_call(self, caller):
+                raise RuntimeError("guard down")
+
+        self.guarded(Broken())
+        self.ok(activity_id=SWIM_ID, rpe=5)
+        self.assertEqual(self.client.calls, [SWIM_ID])
+
+    def test_get_activity_is_looked_up_off_the_event_loop(self):
+        """Upstream's proxy blocks at the attribute lookup while a login is pending (status_common.client_method):
+        the lookup must run in the worker thread, not on the event loop."""
+        import threading
+
+        seen = []
+        inner = self.client
+
+        class Proxy:
+            calls = inner.calls
+
+            def __getattr__(self, name):
+                seen.append((name, threading.current_thread() is threading.main_thread()))
+                return getattr(inner, name)
+
+        self.client = Proxy()
+        self.ok(activity_id=SWIM_ID, rpe=5)
+        self.assertIn(("get_activity", False), seen)
+        self.assertNotIn(("get_activity", True), seen)
+
+
+class FailClosed(Base):
+    """An activity whose owner or date Garmin does not give is refused: nothing proves it is this account's or of
+    the last 7 days."""
+
+    def test_no_owner_is_refused(self):
+        self.client.answers[RUN_ID] = activity("running", owner=None)
+        text = self.call(activity_id=RUN_ID, rpe=5)
+        self.assertEqual(text, pt.TEXT_ACTIVITY_INCOMPLETE)
+        self.assertEqual(self.store.activity_feedback_rows, {})
+
+    def test_no_date_is_refused(self):
+        raw = activity("running")
+        del raw["summaryDTO"]["startTimeLocal"]
+        self.client.answers[RUN_ID] = raw
+        self.assertEqual(self.call(activity_id=RUN_ID, rpe=5), pt.TEXT_ACTIVITY_INCOMPLETE)
+        self.assertEqual(self.store.activity_feedback_rows, {})
+
+    def test_account_for_activity_needs_the_owner(self):
+        self.assertEqual(af.account_for_activity(activity()), self.fp)
+        self.assertIsNone(af.account_for_activity(activity(owner="777")))
+        self.assertIsNone(af.account_for_activity(activity(owner=None)))
+        self.assertIsNone(af.account_for_activity("not a dict"))
+
+
+class EquipmentGivenOrNot(Base):
+    """equipment never given: nothing declared (None); equipment [] : no equipment used. A later call that leaves
+    equipment out keeps the stored value."""
+
+    def test_not_given_is_none_and_empty_is_none_used(self):
+        out = self.ok(activity_id=SWIM_ID, rpe=5)
+        self.assertIsNone(out["equipment"])
+        self.assertEqual(
+            out["read_back_en"], f"Activity {SWIM_ID} (swim, 2026-12-08): effort 5 of 10; equipment not given."
+        )
+        self.assertIsNone(af.activity_feedback(self.fp, SWIM_ID)["equipment"])
+        out = self.ok(activity_id=SWIM_ID, equipment=[])
+        self.assertEqual(out["equipment"], [])
+        self.assertEqual(
+            out["read_back_en"],
+            f"Activity {SWIM_ID} (swim, 2026-12-08): effort 5 of 10; equipment: none (no fins, pull_buoy, paddles, "
+            "snorkel or kickboard).",
+        )
+        self.assertEqual(af.activity_feedback(self.fp, SWIM_ID)["equipment"], [])
+        out = self.ok(activity_id=SWIM_ID, rpe=6)  # left out: [] stays
+        self.assertEqual(out["equipment"], [])
+        out = self.ok(activity_id=SWIM_ID, equipment=["fins"])
+        self.assertEqual(
+            out["read_back_en"], f"Activity {SWIM_ID} (swim, 2026-12-08): effort 6 of 10; equipment: fins."
+        )
+        out = self.ok(activity_id=SWIM_ID, lengths_override=[])  # left out: fins stays
+        self.assertEqual(out["equipment"], ["fins"])
+
+    def test_a_ride_says_nothing_about_equipment(self):
+        out = self.ok(activity_id=RIDE_ID, rpe=8)
+        self.assertIsNone(out["equipment"])
+        self.assertEqual(out["read_back_en"], f"Activity {RIDE_ID} (bike, 2026-12-08): effort 8 of 10.")
+
+    def test_merge_keeps_none_apart_from_empty(self):
+        self.assertIsNone(af.merge(None, {"rpe": 3})["equipment"])
+        self.assertEqual(af.merge({"rpe": 3, "equipment": None}, {"equipment": []})["equipment"], [])
+        self.assertEqual(af.merge({"rpe": 3, "equipment": ["fins"]}, {"rpe": 4})["equipment"], ["fins"])
+
+
+class PainWithActivity(Base):
+    """pain 0 and sharp false (the date form's defaults) say no pain: ignored with activity_id, never stored.
+    Any other pain value is refused there."""
+
+    def test_no_pain_values_are_ignored(self):
+        out = self.ok(activity_id=SWIM_ID, rpe=5, pain=0, sharp=False, pain_location="")
+        self.assertEqual(out["rpe"], 5)
+        self.assertNotIn("pain", out)
+        self.assertEqual(self.store.day_feedback_rows, {})
+
+    def test_pain_is_refused(self):
+        for kw in ({"pain": 1}, {"pain": 0, "pain_location": "knee"}, {"sharp": True}, {"pain": True}):
+            with self.subTest(kw=kw):
+                self.refused(pt.ACTIVITY_PAIN_DETAIL, activity_id=SWIM_ID, rpe=5, **kw)
+        self.assertEqual(self.client.calls, [])
+
+    def test_description_says_where_ids_and_lengths_come_from(self):
+        for words in ("get_activities_by_date", "analyze_activity", "progression", "pain 0", "equipment []"):
+            self.assertIn(words, self.description)
 
 
 class ReadHelpers(Base):

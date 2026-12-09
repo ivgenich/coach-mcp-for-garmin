@@ -2635,34 +2635,47 @@ plan path above is unchanged. Pain of 4 or more, or sharp pain, logged by date f
 ### Feedback per activity
 
 Since 1.4.0, with `ACTIVITY_FEEDBACK=on` (off by default; it needs `PLAN_TRACKING=on`), `log_feedback` also
-takes `activity_id`, a Garmin activity id from `get_activities`, instead of `workout_key` or `date`. It keeps
+takes `activity_id`, a Garmin activity id from `get_activities` or `get_activities_by_date`, instead of
+`workout_key` or `date`. It keeps
 one record per account and activity (`activity_feedback`, migration 007), so a brick or two swims on one day
 each get their own. With the switch off the tool has the arguments, the description and the answers it had
 before, byte for byte.
 
 - `rpe`: the effort, a whole number from 1 to 10, the scale of the other forms.
 - `equipment`, for a swim: a list from the fixed list `fins`, `pull_buoy`, `paddles`, `snorkel`,
-  `kickboard`.
+  `kickboard`. `[]` says no equipment was used; leaving `equipment` out declares nothing. The record keeps the
+  two apart: `equipment` is `null` until a call gives it (the database's NULL) and `[]` for "none used"
+  (`read_back_en` says "equipment not given" or "equipment: none (no fins, ...)").
 - `lengths_override`, for a swim: lengths the athlete says were of another kind, a list of
-  `{"length": n, "class": c}`. `n` is the length's number in the activity (1 is the first; rest lengths
-  count, as in Garmin's splits), at most 2000, each length once, at most 300 items. `c` is one of `normal`,
+  `{"length": n, "class": c}`. `n` is the length's number in the activity, the `n` of `analyze_activity`'s
+  answer (1 is the first; rest lengths count, as in Garmin's splits), at most 2000, each length once, at most 300 items. `c` is one of `normal`,
   `fins`, `drill`, `rest`, `kick`.
 
 There is no note field and no free text anywhere; an item with any other key is refused. Pain, its location
 and `sharp` are refused with `activity_id`: pain goes with `date` or `workout_key`, the forms
-`get_daily_status` reads. Nothing in this form changes the daily status's levels, flags or advice.
+`get_daily_status` reads. `pain` 0 and `sharp` false, which say "no pain" (the date form's defaults), are
+ignored there rather than refused, and nothing of them is stored. Nothing in this form changes the daily
+status's levels, flags or advice. A plan session that was also a Garmin activity is logged with `workout_key`
+for its rpe and pain (that record feeds the plan's progression hold), and with `activity_id` in a second call
+when `analyze_activity` should use it (rpe, and a swim's equipment and lengths).
 
-The server reads the activity's summary from Garmin once (one guarded call) and keeps, beside the athlete's
+The server reads the activity's summary from Garmin once and keeps, beside the athlete's
 values, the activity's local date, its sport group (`run`, `bike`, `swim`, `other`), an intensity band from
 Garmin's training-effect label (`easy`: recovery or aerobic base; `moderate`: tempo; `hard`: threshold,
 VO2 max, anaerobic or sprint; none for any other label) and the moving time. The activity must be of the
 last 7 days, today included, and of the signed-in account (Garmin's 404, or another owner, is refused as an
-unknown `activity_id`). `equipment` and `lengths_override` are refused for an activity that is not a swim.
-A rate limit or a login failure answers the usual `Error:` text; any other failure of that read stores
-nothing and answers a fixed `No data:` text.
+unknown `activity_id`). A summary without the owner's profile id or without the local start time is refused
+with a fixed `No data:` text and nothing stored: neither the owner nor the 7 days can be checked (before the
+1.4.0 review both passed). `equipment` and `lengths_override` are refused for an activity that is not a swim.
+That one read goes through the call guard like any Garmin tool call (launch.py's own guard skips
+`log_feedback`, whose other forms never call Garmin): during a rate-limit or login cooldown it is refused
+before Garmin with the usual rate-limit text, and a 429 or a login failure starts the cooldown. The client's
+method is looked up in the worker thread, never on the event loop. A rate limit or a login failure answers
+the usual `Error:` text; any other failure of that read stores nothing and answers a fixed `No data:` text.
 
 The first call for an activity needs `rpe`. A later call changes only what it gives: a list given replaces
-the stored one, and `[]` empties it. `activity_id` with `clear` true removes that activity's record without a
+the stored one, and `[]` empties it (for `equipment`: "none used"); a call that leaves `equipment` out keeps
+the stored value, `null` included. `activity_id` with `clear` true removes that activity's record without a
 Garmin call. Claude reads the values back to the athlete in one line before the call, and calls only after
 their yes; the answer gives `read_back_en`, the same line as stored, to say back.
 
@@ -2674,7 +2687,7 @@ is listed as `intensity_band` the same way.
 
 Other server code reads these records through `activity_feedback.py`: `activity_feedback(account_fp,
 activity_id)` gives one record (`rpe`, `equipment`, `lengths_override`, `srpe`, `logged_at` and the facts
-above), and `rpe_history(account_fp, sport, band)` the athlete's earlier records of one sport and band, newest
+above; `equipment` is `None` when never given and `[]` when none was used), and `rpe_history(account_fp, sport, band)` the athlete's earlier records of one sport and band, newest
 first, for "harder than usual" comparisons. With the switch off they read nothing.
 
 `analyze_activity` uses them (full mode, [Analyze one activity: how it felt](analyze-activity.md#how-it-felt)):

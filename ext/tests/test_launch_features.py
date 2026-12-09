@@ -1120,9 +1120,10 @@ class PlanToolPolicy(UpstreamCase):
         module = types.ModuleType("plan_tools")
         seen = {}
 
-        def register(adder, cfg, get_client, *, writes=False):
+        def register(adder, cfg, get_client, *, writes=False, guard=None):
             seen["writes"] = writes
             seen["client"] = get_client()
+            seen["guard"] = guard
             adder(lambda: "{}", name="plan_get", description="Stored plan.")
 
         module.register = register
@@ -1130,13 +1131,19 @@ class PlanToolPolicy(UpstreamCase):
         app = mock.Mock()
         cfg = feature_config.load(self.on(PLAN_WRITES="on"))
         self.launch._register_plan_tools(app, cfg, lambda: "client")
-        self.assertEqual(seen, {"writes": True, "client": "client"})
+        self.assertEqual(seen, {"writes": True, "client": "client", "guard": None})
+        self.launch._register_plan_tools(app, cfg, lambda: "client", guard="g")  # the activity form's call guard
+        self.assertEqual(seen["guard"], "g")
+        # launch.py hands its call guard over: log_feedback is in NO_GARMIN_TOOLS, so launch's own guard skips it
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "launch.py")) as fh:
+            self.assertIn("_register_plan_tools(app, _FEATURES, get_client, guard=lambda: _GUARD)", fh.read())
+        self.assertIn("log_feedback", self.launch.NO_GARMIN_TOOLS)
         app.tool.assert_called_once_with(name="plan_get", description="Stored plan.")
 
     def test_a_failing_register_leaves_the_server_up(self):
         module = types.ModuleType("plan_tools")
 
-        def register(adder, cfg, get_client, *, writes=False):
+        def register(adder, cfg, get_client, *, writes=False, guard=None):
             raise RuntimeError("TEST-ONLY detail")
 
         module.register = register

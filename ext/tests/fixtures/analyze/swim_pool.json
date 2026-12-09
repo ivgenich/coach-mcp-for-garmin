@@ -110,7 +110,8 @@
     "movingDuration": 3518.1,
     "startTimeGMT": "2026-03-17T07:00:00.0",
     "startTimeLocal": "2026-03-17T07:00:00.0"
-   }
+   },
+   "userProfileId": 424242
   },
   "get_activity_splits": {
    "activityId": 9100000001,
