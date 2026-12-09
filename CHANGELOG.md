@@ -10,6 +10,11 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ### Added
 
+- Feedback per activity, off by default (`ACTIVITY_FEEDBACK=on`, which needs `PLAN_TRACKING=on`): `log_feedback`
+  also takes a Garmin `activity_id`, one record per activity (migration 007) with `rpe`, swim `equipment` and
+  `lengths_override` from fixed lists, read back before it is stored, and `srpe` (RPE x moving minutes) in the
+  answer or in `missing`; kept 392 days, no free text, no change to the daily advice
+  ([Feedback per activity](docs/training-plan.md#feedback-per-activity)).
 - CI: the claims lint, `scripts/ci-checks.py claims`: no fixed text the server sends (every string literal of
   `ext/`, the recipes; and in the full test leg every served tool description, upstream's included) may use
   diagnosis or condition words, "abnormal", an injury-risk score or a clinical action; negations ("not medical

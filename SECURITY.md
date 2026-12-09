@@ -333,6 +333,14 @@ Off by default (`PLAN_TOOLS=on`). Details a report may depend on:
   only (never free text or symptoms). It is kept 392 days after its day, `clear` removes one day, and
   `HISTORY_FORGET=yes` drops it with the schema. Since `clear` removes the record of one day,
   `log_feedback` is annotated destructive (and idempotent); before 1.2.5 it was annotated additive.
+- **Feedback per activity (1.4.0).** Off by default: only with `ACTIVITY_FEEDBACK=on` (which needs
+  `PLAN_TRACKING=on`) does `log_feedback` take `activity_id`; with it off the tool's arguments, description
+  and answers are what they were. It stores, per account and Garmin activity, rpe 1-10, swim equipment and
+  length classes from fixed lists, and the activity's date, sport group, band and moving time from one guarded
+  Garmin read of that activity; no note field, no free text, no pain. An activity Garmin does not know or
+  names another owner for is refused, and so is one older than 7 days. Kept 392 days after the activity's
+  day; `clear` removes one activity; `HISTORY_FORGET=yes` drops it with the schema. The read-back before the
+  call is a rule for the model, as for the check-in, not a check.
 - **Arguments are checked before Garmin is.** `plan_review_week` refuses a `week_start` outside the
   plan (or more than 800 days back), an unknown `plan_id`, a missing open plan and an account the
   history index has not recorded before any Garmin call; before 1.2.0 it sent its 15 reads first,
