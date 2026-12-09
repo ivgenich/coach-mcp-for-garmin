@@ -1,4 +1,4 @@
-"""What this repository relies on in the INSTALLED garminconnect (the full test leg; the image pins 0.3.21).
+"""What this repository relies on in the INSTALLED garminconnect (the full test leg; the image pins 0.3.22).
 
     cd ext && python -m unittest discover -s tests -t tests -p test_garmin_library.py
 

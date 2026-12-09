@@ -14,6 +14,10 @@ and so what a MAJOR, MINOR or PATCH release may change:
   GO-2026-6860 in golang.org/x/net) are reviewed again and run to 2027-01-08, the policy's 30 days: 2.11.9 is
   still the newest Caddy release, and only Caddy's unreleased main line carries the fixes
   ([Image scan findings](docs/maintenance.md#image-scan-findings-for-maintainers)).
+- garminconnect 0.3.21 to 0.3.22: the login ticket no longer reaches an error text when the token exchange
+  after an MFA code fails. The setup page's login calls the library's client directly, so its steps are
+  unchanged; the library's new nutrition, consent and lifestyle calls are not used
+  ([garminconnect update](docs/maintenance.md#garminconnect-update-for-maintainers)).
 
 ## [1.3.1] - 2026-12-08
 

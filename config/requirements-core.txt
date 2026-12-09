@@ -5,10 +5,10 @@
 # (PIP_NO_INDEX=1 pip install -c /tmp/constraints.txt ...), which installs
 # nothing and fails the build if this file misses a package.
 # GENERATED, never edit by hand: scripts/lock.sh core rewrites it (and
-# `scripts/lock.sh --check` says when it is stale). Generated 1 Dec 2026 on
+# `scripts/lock.sh --check` says when it is stale). Generated 9 Dec 2026 on
 # python 3.12 by a real resolve of the Dockerfile's list:
 #   pip install --dry-run --ignore-installed --report r.json -c constraints.txt \
-#     python-dotenv==1.2.2 garminconnect==0.3.21 requests==2.33.0 \
+#     python-dotenv==1.2.2 garminconnect==0.3.22 requests==2.33.0 \
 #     "fitparse>=1.2.0" mcp==2.3.0
 # (the same 41 packages constraints.txt pins, without the telemetry file's and
 # the Personal API client's), then for each pin the sha256 of every
@@ -62,8 +62,8 @@ curl-cffi==0.15.0 \
     --hash=sha256:bda66404010e9ed743b1b83c20c86f24fe21a9a6873e17479d6e67e29d8ded28
 fitparse==1.2.0 \
     --hash=sha256:2d691022452dea6dabad13cc6e017ca467fe8a3a895cd3ac67a50a7bb716b4a9
-garminconnect==0.3.21 \
-    --hash=sha256:218f9da0bbfb7022e3a5c2f4ea58168a65de2d5293546ec87ab848e207e7acf9
+garminconnect==0.3.22 \
+    --hash=sha256:27139088246cf332cd231ebc59325c494ae013feb4af50954140a0491e76c956
 h11==0.16.0 \
     --hash=sha256:63cf8bbe7522de3bf65932fda1d9c2772064ffb3dae62d55932da54b31cb6c86
 httpcore2==2.16.2 \

@@ -63,7 +63,7 @@ updates:
     # Upstream's pyproject pins requests and python-dotenv exactly and the
     # Dockerfile re-checks that list: they move only with GARMIN_MCP_REF.
     # garminconnect is the Garmin login itself and is pinned apart from
-    # upstream (0.3.21; upstream's pyproject says 0.3.2): it moves by hand only,
+    # upstream (0.3.22; upstream's pyproject says 0.3.2): it moves by hand only,
     # with the hook tests and the owner's live login test
     # (docs/maintenance.md, "garminconnect update"), never by a pull request.
     ignore:
