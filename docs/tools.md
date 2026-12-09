@@ -9,7 +9,8 @@ tools that change data, which only their own switches turn on (each off by defau
 database, never Garmin; plan writes (`PLAN_WRITES=on`) add `plan_commit` and `plan_cancel`, which
 add and delete the plan's own workouts on the Garmin calendar
 ([below](#training-plan-writes)), and with both switches on `plan_apply_changes` too. The check-in switch
-(`CHECKIN=on`) adds `log_checkin`, which writes only the app's own database ([below](#morning-check-in)). In `key` mode the server exposes
+(`CHECKIN=on`) adds `log_checkin`, which writes only the app's own database ([below](#morning-check-in)). The analysis
+store (`ANALYSIS_STORE=on`) adds the read-only `get_metric_trend` ([below](#stored-activity-analyses)). In `key` mode the server exposes
 only the tools marked `yes` in the `key` column below, the names in
 `config/enabled-tools-key.txt`; `GARMIN_ENABLED_TOOLS` can narrow that list further.
 
@@ -208,6 +209,43 @@ With history search already on, the check-in uses its database and costs nothing
 Check-ins are kept 90 days. Neither name may go into `config/enabled-tools.txt`, and `GARMIN_ENABLED_TOOLS`
 cannot name `log_checkin` (it may leave `get_checkins` out). The rules are in
 [SECURITY.md](../SECURITY.md#how-the-check-in-behaves).
+
+### Stored activity analyses
+
+With `ANALYSIS_STORE=on` (from 1.4.0; off by default) the server keeps `analyze_activity`'s results in the app's
+own database, never Garmin, and has one more read-only tool, `get_metric_trend`, in full and key mode. The switch
+needs `DATABASE_URL` and an image built with `HISTORY=1`. Set it on the app (the tool, and storing each
+`analyze_activity` answer) and, with history search on, on the worker and the scheduler too: the worker then
+analyses and stores the last 6 months, paced ([History worker: stored activity
+analyses](history-worker.md#stored-activity-analyses)). With the switch off nothing is stored, `analyze_activity`
+answers exactly as before and `get_metric_trend` is not listed.
+
+What is stored: one row per account, activity and rules version, with the result's numbers and code words and a
+compact numeric extract per lap and pool length (numbers and fixed words, never a name, note or description).
+When `analyze_activity`'s rules version changes, the worker re-derives every result from its extract without
+calling Garmin. Rows are kept as long as the history (`history_extract.RETENTION_DAYS`, 392 days) and deleted at
+each app start, on each write and read, and by the worker's daily sweep; `HISTORY_FORGET=yes` drops them.
+
+#### get_metric_trend
+
+`get_metric_trend(metric, sport, start_date, end_date, filter)` reads only stored analyses: it never calls Garmin
+for data (one guarded call may find the account, as for the check-ins) and never analyses again. A series holds
+one rules version only; a session stored under another, or without a value for the metric, is listed in
+`missing` with its reason (`older_rules_not_rederived_yet`, `not_steady`, `not_long`, `no_normal_lengths`, ...).
+
+| `metric` | `sport` | `filter` | Definition |
+|---|---|---|---|
+| `swim_strokes_per_25m` | swim | a stroke or empty | strokes x 25 / metres over the normal lengths only (no drill, kick, rest, short or long lengths) |
+| `swim_seconds_per_25m` | swim | a stroke or empty | seconds x 25 / metres over the normal lengths only |
+| `ef` | run, bike | empty | efficiency factor: bike normalized power / average HR, run average speed (m/min) / average HR; steady sessions only (20 min or more, no interval or rest laps, and `get_weekly_status`'s steadiness rule) |
+| `decoupling` | run, bike | empty | aerobic decoupling (Friel, Pw:Hr and Pa:Hr): (EF of the second half - EF of the first half) / EF of the first half x 100, halves by timer time, a lap across the middle split pro rata; negative = heart rate rose relative to output, the sign `get_weekly_status` uses (Friel writes it positive); sessions of 60 min or more only |
+| `interval_compliance` | run, bike, swim | empty | % of target: the time-weighted mean of each work lap's average as a % of the middle of its target range |
+| `best_effort` | run, bike, swim | the effort | lap-based: the best average over whole consecutive laps lasting at least the effort's time (bike `power_1min`, `power_5min`, `power_20min`: W) or covering its distance (run `pace_1km`, `pace_5km`, `pace_10km`, swim `pace_100m`, `pace_400m`: seconds for that distance); not per-second data |
+
+The answer: `series` (`date`, `value`, `activity_id`), `n`, `slope_per_week` and `change_pct` (a least-squares
+line over the dates: its slope per week, and its change from the first date to the last as a % of its value on
+the first date; null below 2 sessions), `date_range` (asked and found), `unit`, `rules_version`, `definition` and
+`missing` (at most 60, then `missing_more`). `end_date` may not be after today and the range is at most 366 days.
 
 ## What the server adds to upstream's answers
 

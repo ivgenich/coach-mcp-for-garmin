@@ -2,6 +2,10 @@
  "database": {
   "ext/test_activity_feedback": 0.2,
   "ext/test_activity_feedback_pg": 1.0,
+  "ext/test_analysis_jobs": 0.8,
+  "ext/test_analysis_pg": 1.5,
+  "ext/test_analysis_store": 3.0,
+  "ext/test_analysis_tools": 0.6,
   "ext/test_analyze_activity": 0.7,
   "ext/test_analyze_support": 0.1,
   "ext/test_auth_config": 1.9,
@@ -160,6 +164,10 @@
  "full": {
   "ext/test_activity_feedback": 0.2,
   "ext/test_activity_feedback_pg": 0.1,
+  "ext/test_analysis_jobs": 0.8,
+  "ext/test_analysis_pg": 0.1,
+  "ext/test_analysis_store": 3.0,
+  "ext/test_analysis_tools": 0.6,
   "ext/test_analyze_activity": 0.7,
   "ext/test_analyze_support": 0.1,
   "ext/test_auth_config": 2.9,
@@ -318,6 +326,10 @@
  "stdlib": {
   "ext/test_activity_feedback": 0.2,
   "ext/test_activity_feedback_pg": 0.1,
+  "ext/test_analysis_jobs": 0.8,
+  "ext/test_analysis_pg": 0.1,
+  "ext/test_analysis_store": 0.3,
+  "ext/test_analysis_tools": 0.2,
   "ext/test_analyze_activity": 0.8,
   "ext/test_analyze_support": 0.1,
   "ext/test_auth_config": 1.7,

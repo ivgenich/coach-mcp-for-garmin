@@ -1,7 +1,7 @@
 """The history worker (ROLE=worker): claims jobs from the queue and runs their handlers.
 
 Handlers are registered by the modules that own each kind (history_jobs: index_day, build_week, sweep, rebuild;
-history_retrieval: embed_doc) with register(kind, handler, garmin=True|False, prepare=None). A handler is
+history_retrieval: embed_doc; analysis_jobs with ANALYSIS_STORE=on) with register(kind, handler, garmin=True|False, prepare=None). A handler is
 handler(job, ctx): ctx carries the store, the queue, the guard, the Garmin client, telemetry, the worker id and
 `conn`, the open transaction the job's own writes and follow-up jobs must use (queue.enqueue(..., conn=ctx.conn):
 the outbox). The worker then completes the job in that same transaction, so a crash leaves either everything or
@@ -65,6 +65,7 @@ HANDLER_MODULES = (
     "history_store",
     "history_embed",
     "history_retrieval",
+    "analysis_jobs",
 )
 
 

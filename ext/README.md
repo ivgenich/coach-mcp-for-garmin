@@ -126,6 +126,10 @@ a climb ends after 300 m below the threshold.
 | `activity_feedback.py` | Feedback per activity (`ACTIVITY_FEEDBACK=on`, 1.4.0): the fixed lists (`EQUIPMENT`, `LENGTH_CLASSES`, the bands from Garmin's training-effect label), the checks and merge of `log_feedback`'s activity form, sRPE (RPE x moving minutes, never estimated), the read-back line, and the read helpers `activity_feedback(account_fp, activity_id)`, `rpe_history(account_fp, sport, band)` and `account_for_profile(profile_id)`. Standard library only |
 | `checkin.py` | The morning check-in (`CHECKIN=on`): its six fields and checks, the merge of a correction (`merge`, `diff`), the read-back text, the caps a record sets (`record_caps`), the 90-day cutoff, and `checkin_for(account_hint, day)`, the read `get_daily_status` calls (the hint never picks the account). Standard library only |
 | `checkin_store.py` | The check-ins: `MemoryCheckinStore` (tests, evals) and `PgCheckinStore` (`history_sql/006_checkins.sql`, which it runs itself, so `DATABASE_URL` is enough and no history worker is needed); the account check, and the 90 days on every write and read and in `retention()` (the history sweep's) |
+| `analysis_trend.py` | The stored activity analyses' trend numbers (`ANALYSIS_STORE=on`): `session_metrics(extract)` (swim strokes and time per 25 m over normal lengths, EF on steady sessions, aerobic decoupling on long sessions, interval compliance, lap-based best efforts, each with a reason when missing) and the trend arithmetic (`trend`, `build_trend`: least-squares slope per week and % change, one rules version only). Standard library only |
+| `analysis_store.py` | The stored activity analyses: `MemoryAnalysisStore` and `PgAnalysisStore` (`history_sql/008_activity_analysis.sql`, which it runs itself), keyed by account, activity and rules version; `check_extract` and `clean_result` (numbers and code words only, never Garmin text), the `Analyzer` interface `analyze_activity` wires with `set_analyzer()`, and the history's retention |
+| `analysis_jobs.py` | The history worker's paced backfill with `ANALYSIS_STORE=on`: `analysis_sweep`, `analysis_scan` (one activity list per 14 days, six months back), `analysis_one` (one analysis, through the call guard, within its daily share and below `index_day`'s priority) and `analysis_rederive` (a rules-version change, from the stored extracts, no Garmin call) |
+| `analysis_tools.py` | `get_metric_trend` (registered with `ANALYSIS_STORE=on`, either mode; reads only stored analyses) and `after_analysis()`, the hook `analyze_activity` calls to store its result |
 | `checkin_tools.py` | `log_checkin` and `get_checkins`, registered by `launch.py` with `CHECKIN=on` in either mode: the answers, the fixed error texts, and the account (the history index's, else the profile id from one guarded Garmin call, kept for 6 hours) |
 
 ## Tool errors and text from Garmin
@@ -169,7 +173,7 @@ raises, and it keeps every script and emoji sequence readable.
   `get_daily_status`, `get_weekly_status`, `get_course_profile`, `compare_periods`, `analyze_activity`,
   `find_similar_weeks`, `search_history`, `plan_assess`, `plan_preview`, `plan_get`,
   `plan_review_week`, `plan_commit`, `plan_cancel`, `plan_apply_changes`, `log_feedback`,
-  `plan_activate`, `log_checkin` and `get_checkins`. Each cleans the Garmin text it reads itself, or puts none in its answer. The
+  `plan_activate`, `log_checkin`, `get_checkins` and `get_metric_trend`. Each cleans the Garmin text it reads itself, or puts none in its answer. The
   three status tools clean each name where they read it (`name_or_none()`, at most 100
   characters), before `isolate()`, any shortening and the hard-name keyword match: activity
   names (daily and weekly), planned workout names (daily), gear names (weekly) and the course

@@ -187,6 +187,86 @@ def start_checkin_retention(features, *, has_module=has_module):
     return thread
 
 
+def analysis_wanted(features):
+    """True when get_metric_trend is registered and analyze_activity stores its results: ANALYSIS_STORE=on with a
+    valid DATABASE_URL, ROLE=app, not while forgetting."""
+    return (
+        bool(getattr(features, "analysis_store", False))
+        and features.role == "app"
+        and bool(features.database_url_set)
+        and not features.history_forget
+    )
+
+
+def register_analysis_tools(app, features, get_client, guard=None, key_mode=False):
+    """analysis_tools.register(adder, features, get_client, guard=guard, key_mode=key_mode), with the same adder as
+    register_history_tools. A failure leaves the tool out and the server up."""
+    module = optional("analysis_tools")
+    if module is None:
+        return
+
+    def adder(fn, name=None, description=None, **kwargs):
+        if name is not None:
+            kwargs["name"] = name
+        if description is not None:
+            kwargs["description"] = description
+        return app.tool(**kwargs)(fn)
+
+    try:
+        module.register(adder, features, get_client, guard=guard, key_mode=key_mode)
+    except Exception as exc:  # noqa: BLE001
+        log.error("analysis store: the tool could not be registered (%s)", type(exc).__name__)
+
+
+ANALYSIS_RETENTION_FAILED = "analysis store: the deletion past the retention at startup failed (%s)"
+
+
+def start_analysis_setup(features):
+    """ANALYSIS_STORE=on: create the analysis table (analysis_store.PgAnalysisStore.migrate(), idempotent), then
+    delete every account's analyses past the history's retention, in a background thread, so the server starts at
+    once. No worker is needed for the table. A failure is one WARNING line (its type only)."""
+
+    def run():
+        try:
+            import analysis_store
+
+            store = analysis_store.PgAnalysisStore(features.database_url)
+            store.migrate()
+            log.info("analysis store: on")
+        except Exception as exc:  # noqa: BLE001
+            log.warning("analysis store: the table could not be created (%s)", _label(exc))
+            return
+        try:
+            store.retention()
+        except Exception as exc:  # noqa: BLE001 - every save and read deletes old rows too
+            log.warning(ANALYSIS_RETENTION_FAILED, _label(exc))
+
+    thread = threading.Thread(target=run, name="analysis-setup", daemon=True)
+    thread.start()
+    return thread
+
+
+def start_analysis_retention(features, *, has_module=has_module):
+    """The app with ANALYSIS_STORE off and DATABASE_URL set: delete the analyses past the retention that an earlier
+    run stored (retention(only_if_present=True): nothing when the table is not there; it is never created), in a
+    daemon thread. Without the database driver it does nothing. A failure is one fixed WARNING line."""
+    if not has_module("psycopg"):
+        return None
+    dsn = features.database_url
+
+    def run():
+        try:
+            import analysis_store
+
+            analysis_store.PgAnalysisStore(dsn).retention(only_if_present=True)
+        except Exception as exc:  # noqa: BLE001 - nothing may stop the server
+            log.warning(ANALYSIS_RETENTION_FAILED, _label(exc))
+
+    thread = threading.Thread(target=run, name="analysis-retention", daemon=True)
+    thread.start()
+    return thread
+
+
 def build_guard(features, environ):
     """The process's GarminGuard: on the Postgres shared state (garmin_guard_pg.PgSharedState, live=True: the
     live path answers from memory and writes in the background) with HISTORY_SEARCH=on, else in memory. A
