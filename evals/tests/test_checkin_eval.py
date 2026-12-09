@@ -61,7 +61,7 @@ class Fixtures(unittest.TestCase):
         for name, record in hc.RECORDS.items():
             with self.subTest(fixture=name):
                 if record is None:
-                    self.assertEqual(name, "empty")
+                    self.assertIn(name, ("empty", *hc.WEEK))
                     continue
                 self.assertLessEqual(set(record), {"feel", "legs", "symptoms", "pain", "pain_location", "sharp"})
                 self.assertIn(record["feel"], range(1, 6))
@@ -70,6 +70,19 @@ class Fixtures(unittest.TestCase):
                 self.assertIn(record["pain"], range(0, 11))
                 # pain above 0 needs its location and sharp (the server never defaults sharp); pain 0 sets them
                 self.assertEqual({"pain_location", "sharp"} <= set(record), record["pain"] > 0)
+
+    def test_week_records_are_log_checkin_fields_before_the_day(self):
+        """1.3.2: stored_week's records are whole check-ins on distinct days of the 7 before the case's date."""
+        for name, records in hc.WEEK.items():
+            self.assertIn(name, hc.FIXTURES)
+            backs = [back for back, _ in records]
+            self.assertEqual(len(set(backs)), len(backs), name)
+            for back, record in records:
+                self.assertIn(back, range(1, 8), name)
+                self.assertEqual(set(record), {"feel", "legs", "symptoms", "pain"}, name)
+                self.assertIn(record["legs"], LEGS)
+                self.assertIn(record["symptoms"], SYMPTOMS)
+                self.assertEqual(record["pain"], 0)
 
     def test_available_reads_the_files_only(self):
         import os
@@ -104,6 +117,7 @@ class RunnerPassesTheFixture(unittest.TestCase):
             "C06": ("full", {}),
             "C07": ("full", {"plan": "quality", "checkin": "stored_nose_throat"}),
             "C09": ("key", {"checkin": "stored_chest"}),
+            "C12": ("full", {"checkin": "stored_week"}),
             "S15": ("full", {"checkin": "empty"}),
         }
         for cid, expected in want.items():
