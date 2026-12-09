@@ -658,7 +658,8 @@ class SdkCheck(ShimState):
         real = inspect.signature(MCPServer.__init__)
         self.assertEqual(
             mcp2_compat._INIT_KWARGS,
-            ("name", "title", "website_url", "instructions", "version", "auth", "auth_server_provider"),
+            # extensions: the Skills extension (SKILLS=on, skills_server.py).
+            ("name", "title", "website_url", "instructions", "version", "auth", "auth_server_provider", "extensions"),
         )
         for name in mcp2_compat._INIT_KWARGS:
 

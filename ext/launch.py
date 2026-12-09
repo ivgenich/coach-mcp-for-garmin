@@ -85,6 +85,8 @@ below runs):
 - CHECKIN=on: log_checkin and get_checkins (checkin_tools.py) join the list
   in both Garmin modes, and the app creates their table at startup; it needs
   DATABASE_URL only, not HISTORY_SEARCH (docs/tools.md);
+- SKILLS=on: main() passes skills_server's MCP Skills extension to the server, which then serves the
+  workflow guides in ext/skills/ whose tools are on, as skill:// resources (docs/skills.md);
 - ROLE=worker or enqueue: main() runs worker.py's or enqueue.py's main()
   instead of the server (entrypoint.sh starts those directly;
   docs/history-worker.md).
@@ -1751,6 +1753,19 @@ def _build_setup_page(config, environ):
     return page
 
 
+def _skills_overrides(features, allowed):
+    """SKILLS=on: {"extensions": [the MCP Skills extension]}, serving the workflow guides whose tools are in
+    `allowed` (skills_server.py, docs/skills.md), and the startup line naming them. Off: {}, and skills_server is
+    never imported, so the server is built exactly as before."""
+    if not getattr(features, "skills", False):
+        return {}
+    import skills_server
+
+    extension = skills_server.build_extension(allowed)
+    print(f"launch: skills: {', '.join(skills_server.served_names(allowed)) or 'none'}", file=sys.stderr)
+    return {"extensions": [extension]}
+
+
 def _exit_config_errors(errors):
     for line in errors:
         print(f"launch: config error: {line}", file=sys.stderr)
@@ -1856,6 +1871,8 @@ def main(argv=None):
         "website_url": SERVER_URL,
         "version": SERVER_VERSION,
         "instructions": instructions,
+        # SKILLS=on: the Skills extension; off, no key at all (the server is built as before).
+        **_skills_overrides(_FEATURES, allowed),
     }
     middleware: tuple[Any, ...] = ()
     if auth_config.auth_required(os.environ):

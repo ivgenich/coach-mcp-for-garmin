@@ -8,6 +8,13 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+### Added
+
+- Skills over MCP, off by default (`SKILLS=on`): five workflow guides (morning check-in, weekly review, race
+  pacing, the plan's week, workout review) served as `skill://` resources with the
+  `io.modelcontextprotocol/skills` extension, each only when its tools are on; with the switch off the server's
+  answers are unchanged ([Skills](docs/skills.md)).
+
 ## [1.3.1] - 2026-12-08
 
 A patch release with no rules version and no change to the advice: the red-flag rule now starts the server
