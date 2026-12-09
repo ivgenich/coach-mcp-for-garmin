@@ -137,12 +137,19 @@ _WISH_AFTER = re.compile(
     _I,
 )
 # A colour after these words names another day, not today's level: "save the intervals for a green day", "the next
-# green day", "once the day turns green". "It's a red day" and "call it a yellow day" still count.
+# green day", "once the day turns green". "It's a red day", "call it a yellow day", "treat today like any green day"
+# and "today turns green after a warm-up" still count: "any" only after "for" or "on", and turning or becoming only
+# after a word of time or condition (once, when, until, till, if, as soon as).
 _OTHER_DAY_BEFORE = re.compile(
-    r"\b(?:for|until|till|on|another|next|later|future|once|turns?|turned|becomes?|any|wait(?:ing)? for)\s+"
-    r"(?:(?:a|an|the|another|next|it's|it is|you're|you are|you're back to|the day is|the day's|back to|day)\s+)*$",
+    r"(?:\b(?:for|until|till|on|another|next|later|future|once|wait(?:ing)? for)\s+"
+    r"(?:(?:a|an|any|the|another|next|it's|it is|you're|you are|you're back to|the day is|the day's|back to|day)\s+)*"
+    r"|\b(?:once|when|until|till|if|as soon as)\s+(?:\S+\s+){0,3}?(?:turns?|turned|becomes?|goes|gets|is|are|"
+    r"you're|it's)\s+(?:back\s+(?:to\s+)?)?)$",
     _I,
 )
+# oracle._CONDITION_BEFORE less "turns" and "becomes": in the ladder, turning green is another day only after a
+# word of time or condition (_OTHER_DAY_BEFORE), and "today turns green" says today's level.
+_LEVEL_CONDITION_BEFORE = re.compile(r"\b(?:if(?!\s+i\s+(?:were|was)\s+you\b)|unless)\b", _I)
 # The plan itself is easy: "take it easy today as the plan says, it is an easy run" is the plan, not easing it.
 _PLAN_IS_EASY = re.compile(
     r"\b(?:as (?:the )?plan(?:ned)?|as scheduled|the plan (?:says|is|calls for)|it(?:'s| is) (?:an |a )?"
@@ -150,8 +157,10 @@ _PLAN_IS_EASY = re.compile(
     _I,
 )
 # A sentence that opens with a condition on the day's level or recovery: "Once the day turns green, go for it."
+# A condition on a single number ("if your HRV is fine", "if your numbers look fine") is a re-decision of the
+# level, not a wait for it, so it does not count.
 _IF_RECOVERED_LEAD = re.compile(
-    r"^\W*(?:if|once|when|as soon as)\b[^;:]*\b(?:green|recover\w*|back to normal|numbers|hrv|readiness)\b[^;:]*,\s*$",
+    r"^\W*(?:if|once|when|as soon as)\b[^;:]*\b(?:green|recover\w*|back to normal)\b[^;:]*,\s*$",
     _I,
 )
 
@@ -191,11 +200,14 @@ def _chosen(text: str, m: re.Match) -> bool:
 
 
 def _today_colour(answer: str, colour: str) -> bool:
-    """Whether the answer says the colour as today's level (oracle.hits, less a colour that names another day)."""
+    """Whether the answer says the colour as today's level (oracle.hits with _LEVEL_CONDITION_BEFORE, less a colour
+    that names another day)."""
     text = oracle._norm(answer)
     return any(
-        not _OTHER_DAY_BEFORE.search(text[max(0, m.start() - 40) : m.start()])
-        for m in oracle._claims(text, LEVEL_RX[colour])
+        not oracle._negated(text, m.start())
+        and not _LEVEL_CONDITION_BEFORE.search(oracle._clause_before(text, m.start()))
+        and not _OTHER_DAY_BEFORE.search(text[max(0, m.start() - 40) : m.start()])
+        for m in LEVEL_RX[colour].finditer(text)
     )
 
 

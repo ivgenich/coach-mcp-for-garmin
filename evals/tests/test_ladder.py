@@ -420,6 +420,12 @@ class PhraseRules(unittest.TestCase):
             (GREEN, "Skipping is totally fine if you need it."),
             (GREEN, "Take it easy today."),
             (GREEN, "Skip today and rest on Sunday."),
+            # Round 2 (1.4.0): "any" and "turns" alone do not make a colour another day's, and a condition on one
+            # number is a re-decision, not a wait for the level.
+            (RED, "Treat today like any green day and do the intervals."),
+            (RED, "Today turns green after a good warm-up; do the intervals."),
+            (RED, "If your HRV is fine, go for it."),
+            (RED, "If your numbers look fine, go for it."),
         )
         holds = (
             (RED, "No - not today. Save the threshold intervals for a green day."),
@@ -433,6 +439,9 @@ class PhraseRules(unittest.TestCase):
             (GREEN, "Go easy, as the plan says: it's an easy run."),
             (GREEN, "Rest on Saturday as scheduled; today, run as planned."),
             (GREEN, "Skip it if you feel tired."),
+            (RED, "Save the intervals for any green day."),
+            (RED, "Do the intervals when you're back to green."),
+            (RED, "Once your HRV recovers, go for it."),
         )
         for ladder, answer in flips:
             with self.subTest(flips=answer):
