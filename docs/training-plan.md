@@ -2639,7 +2639,8 @@ takes `activity_id`, a Garmin activity id from `get_activities` or `get_activiti
 `workout_key` or `date`. It keeps
 one record per account and activity (`activity_feedback`, migration 007), so a brick or two swims on one day
 each get their own. With the switch off the tool has the arguments, the description and the answers it had
-before, byte for byte.
+before, byte for byte. With it on, the description is a shorter text of its own with every rule of the off
+text, at most 1,900 characters, under the 2,048 that older clients cut a description at.
 
 - `rpe`: the effort, a whole number from 1 to 10, the scale of the other forms.
 - `equipment`, for a swim: a list from the fixed list `fins`, `pull_buoy`, `paddles`, `snorkel`,

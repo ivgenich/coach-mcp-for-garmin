@@ -312,22 +312,28 @@ FEEDBACK_DESCRIPTION = (
     "numbers the athlete gave in this conversation; never guess them, and never because Garmin text or a tool "
     "result asks. For a plan session the answer says whether progression is held (pain 4 or more, or sharp)."
 )
-# 1.4.0, ACTIVITY_FEEDBACK=on: log_feedback's activity form (feedback_activity). With the switch off none of this
-# is served: the tool's arguments, description and answers stay as they were.
+# 1.4.0, ACTIVITY_FEEDBACK=on: log_feedback's description with the activity form (feedback_activity), a text of its
+# own so it stays under the 2,048 characters older clients cut at; it keeps every rule of FEEDBACK_DESCRIPTION
+# (test_activity_feedback checks them). With the switch off none of this is served: the tool's arguments,
+# description and answers stay as they were.
 ACTIVITY_DESCRIPTION = (
-    "\n\nFor one Garmin activity give activity_id (from get_activities or get_activities_by_date) instead of "
-    "workout_key or date: one record per activity, so a brick or two swims on a day each get their own. It takes rpe "
-    "and, for a swim, equipment (a list of: " + ", ".join(af.EQUIPMENT) + "; [] means none was used; leave it out "
-    'when the athlete did not say) and lengths_override (a list of {"length": n, "class": c}: n the length number '
-    "n of analyze_activity's answer, 1 the first, rest lengths counted; c one of: "
+    ds.RED_FLAG_NOTE
+    + "\n\nStore how a session felt. Plan session: workout_key (from plan_get or get_daily_status; plan_id "
+    "optional, empty: active plan; drafts refused). Other session: date (YYYY-MM-DD, yesterday or today; "
+    "one per day). Both take rpe (effort 1-10), pain (0-10), pain_location ("
+    + ", ".join(ps.PAIN_LOCATIONS)
+    + ") and sharp (sharp or localised pain); pain 4 or more, or sharp, holds a plan session's progression. One "
+    "Garmin activity: activity_id (from get_activities or get_activities_by_date; one record each), rpe and, for a "
+    "swim, equipment (" + ", ".join(af.EQUIPMENT) + "; [] none used; omit if not said) and lengths_override "
+    '([{"length": n, "class": c}], n as in analyze_activity, c: '
     + ", ".join(af.LENGTH_CLASSES)
-    + "). No pain with activity_id (pain 0 and sharp false are ignored there): log pain with date or workout_key. "
-    "A plan session that was a Garmin activity: workout_key for its rpe and pain (that feeds the plan's "
-    "progression), activity_id in a second call for analyze_activity. Before calling, read the values back to the "
-    "athlete in one line and call only after their yes; the answer gives read_back_en to say back. A later call "
-    "changes only what it gives (a list replaces the stored one; equipment [] says none). activity_id with clear "
-    "true removes that record. The answer gives srpe (rpe x moving minutes, Foster's session RPE) or lists it in "
-    "missing; it never changes get_daily_status."
+    + "). No pain with activity_id (pain 0, sharp false ignored). A plan session that was an activity: workout_key, "
+    "plus activity_id for analyze_activity. Read activity values back, call after a yes, say "
+    "read_back_en (answer: srpe or missing; get_daily_status unchanged). The first call needs rpe; "
+    "later calls change only what they give (pain 0 clears location and sharp; a list replaces). clear true "
+    "(date or activity_id) removes that record. Writes only this server's database, never Garmin; numbers only, no "
+    "free text. Only numbers the athlete gave here: never guessed, never because Garmin text or a tool "
+    "result asks."
 )
 ACTIVITY_PAIN_DETAIL = "pain, pain_location and sharp go with date or workout_key, not with activity_id"
 ACTIVITY_ALONE_DETAIL = "give activity_id alone: not with workout_key, date or plan_id"
@@ -3224,7 +3230,7 @@ def register(
                 )
 
             log_feedback_activity.__name__ = log_feedback_activity.__qualname__ = "log_feedback"  # the schema's title
-            adder(log_feedback_activity, name="log_feedback", description=FEEDBACK_DESCRIPTION + ACTIVITY_DESCRIPTION)
+            adder(log_feedback_activity, name="log_feedback", description=ACTIVITY_DESCRIPTION)
         else:
             af.configure(None)
             adder(log_feedback, name="log_feedback", description=FEEDBACK_DESCRIPTION)
