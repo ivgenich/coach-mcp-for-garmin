@@ -328,8 +328,8 @@ ACTIVITY_DESCRIPTION = (
     "swim, equipment (" + ", ".join(af.EQUIPMENT) + "; [] none used; omit if not said) and lengths_override "
     '([{"length": n, "class": c}], n as in analyze_activity, c: '
     + ", ".join(af.LENGTH_CLASSES)
-    + "). No pain with activity_id (pain 0, sharp false ignored). A plan session that was an activity: workout_key, "
-    "plus activity_id for analyze_activity. Read activity values back, call after a yes, say "
+    + "). No pain with activity_id (pain 0, sharp false ignored). A plan session that was an activity: two calls, "
+    "workout_key, then activity_id alone. Read activity values back, call after a yes, say "
     "read_back_en (answer: srpe or missing; get_daily_status unchanged). The first call needs rpe; "
     "later calls change only what they give (pain 0 clears location and sharp; a list replaces). clear true "
     "(date or activity_id) removes that record. Writes only this server's database, never Garmin; numbers only, no "
@@ -2118,12 +2118,10 @@ class PlanService:
         get_client: Callable[[], Any],
         store: Callable[[], ps.PlanStore],
         today: Callable[[], dt.date],
-        guard: Optional[Callable[[], Any]] = None,
     ) -> None:
         self._client = get_client
         self._store = store
         self._today = today
-        self._guard = guard  # launch.py's call guard; launch skips log_feedback (NO_GARMIN_TOOLS), so it is used here
 
     async def assess(self, **args: Any) -> str:
         today = self._today()
@@ -2811,7 +2809,8 @@ class ActivityFeedback:
         except (ps.StoreError, ValueError) as exc:
             log.warning("plans: log_feedback failed (%s)", type(exc).__name__)
             return _store_error_text(store)
-        analysis_tools.forget_activity(fp, aid)  # stored analyses may copy the cleared lengths and equipment
+        if removed:  # stored analyses may copy the cleared lengths and equipment
+            analysis_tools.forget_activity(fp, aid)
         note = NOTE_ACTIVITY_CLEARED if removed else NOTE_ACTIVITY_NOTHING
         return sc.compact_json({"cleared": removed, "activity_id": aid, "note": note})
 
