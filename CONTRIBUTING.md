@@ -86,6 +86,12 @@ holds hidden characters (`scripts/ci-checks.py text-scan` refuses them in a text
   `python3 -B scripts/ci-checks.py mypy-loose` (`check_untyped_defs` on every other module of `ext/`,
   `evals/` and `lab/`, tests left out). A new module is checked by one of the two; add it to `mypy.ini`
   when it passes the strict check.
+- No medical claims: the server is a wellness tool. `python3 -B scripts/ci-checks.py claims` fails when a
+  string literal of `ext/` (tool descriptions, instructions, answer, advice and error texts, the pages) or a
+  recipe names a condition, calls a value abnormal, diagnoses, scores an injury risk or advises a clinical
+  action; `test_deep_config_matrix.py` lints the descriptions a served server lists, upstream's too. A word
+  right after a negation ("not medical advice") passes, and so does a referral ("see a doctor", "seek medical
+  care"). Reword a text that fails; an exception goes into `CLAIMS_ALLOW` in that script, with its reason.
 - Every behaviour change comes with a test, and with the doc page that describes it.
 - Every tool stays read-only, except the plan write tools behind `PLAN_WRITES=on` (`plan_commit`,
   `plan_cancel`): they write only through a token's ops and only the server's own workouts

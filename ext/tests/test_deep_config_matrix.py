@@ -9,6 +9,8 @@ documented rules (feature_config's module docstring, SECURITY.md "How plan write
 - for every valid app combination: the allowed tools, every tool's effect annotations after patch(), and the
   server launch.main() really builds: served tools, hints, instructions and the Garmin write kinds the
   process admits (upstream);
+- the texts that server sends (its instructions, every tool's description and input schema, upstream's
+  included) pass scripts/ci-checks.py's claims lint (upstream);
 - the default configuration against pinned lists and hashes taken from the main branch.
 
     cd ext && python -m unittest discover -s tests -t tests -p test_deep_config_matrix.py
@@ -20,8 +22,10 @@ import asyncio
 import base64
 import contextlib
 import hashlib
+import importlib.util
 import io
 import itertools
+import json
 import os
 import secrets
 import sys
@@ -658,6 +662,29 @@ class ServedMatrix(UpstreamCase):
                     self.assertEqual(
                         sha(server.instructions), MAIN_KEYMODE_INSTRUCTIONS_DIGEST if key else MAIN_INSTRUCTIONS_SHA256
                     )
+                garmin_paths.allow_plan_writes(())
+
+    def test_every_served_text_passes_the_claims_lint(self):
+        """The claims lint reads ext/'s string literals; this reads what a server built by launch.main() lists,
+        so a description composed at registration (notes, upstream's docstrings) is linted too."""
+        root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        spec = importlib.util.spec_from_file_location("ci_checks", os.path.join(root, "scripts", "ci-checks.py"))
+        ci_checks = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(ci_checks)
+        plan = {"GARMIN_AUTH": "full", "HISTORY_SEARCH": "on", "PLAN_TOOLS": "on"}
+        for combo in (
+            {**plan, "PLAN_WRITES": "on", "PLAN_TRACKING": "on"},
+            {**plan, "PLAN_WRITES": "off", "PLAN_TRACKING": "off"},
+            {**key_env(self), "HISTORY_SEARCH": "on"},
+        ):
+            with self.subTest(auth=combo["GARMIN_AUTH"], writes=combo.get("PLAN_WRITES")):
+                _, server, _, _ = self.serve({**self.base, **combo})
+                problems = ci_checks.claims_problems("instructions", server.instructions or "")
+                for tool in asyncio.run(server.list_tools()):
+                    problems += ci_checks.claims_problems(tool.name, tool.description or "")
+                    schema = json.dumps(tool.input_schema, ensure_ascii=False)
+                    problems += ci_checks.claims_problems(tool.name + " input schema", schema)
+                self.assertEqual(problems, [])
                 garmin_paths.allow_plan_writes(())
 
     def test_narrowing_keeps_the_write_tools_and_their_guards(self):

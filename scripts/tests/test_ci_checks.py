@@ -5,6 +5,7 @@ Standard library only; no network, no pip-audit or grype run (pip-audit's comman
 stub; image-scan reads inline grype reports).
 """
 
+import ast
 import datetime as dt
 import email.message
 import importlib.util
@@ -643,6 +644,155 @@ class Dashboards(unittest.TestCase):
             self.assertEqual(self.cc.cmd_text_scan(None), 1)
         self.assertEqual(out.getvalue().count("a uid that is not"), 1)
         self.assertIn("dashboards/grafana/a.json", out.getvalue())
+
+
+def daily_status_constants(*names):
+    """The string constants `names` of ext/daily_status.py, read from its source (no import of ext/)."""
+    with open(os.path.join(ROOT, "ext", "daily_status.py"), encoding="utf-8") as f:
+        tree = ast.parse(f.read())
+    found = {}
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant):
+            for target in node.targets:
+                if isinstance(target, ast.Name) and target.id in names:
+                    found[target.id] = node.value.value
+    return [found[name] for name in names]
+
+
+class Claims(unittest.TestCase):
+    """claims: no medical or diagnosis wording in the texts the server sends; negations, referrals and the
+    allowlist pass."""
+
+    def setUp(self):
+        self.cc = load()
+
+    def run_claims(self, files):
+        tmp = tempfile.mkdtemp(prefix="ci-checks-claims-")
+        self.addCleanup(shutil.rmtree, tmp)
+        for rel, text in files.items():
+            os.makedirs(os.path.dirname(os.path.join(tmp, rel)), exist_ok=True)
+            with open(os.path.join(tmp, rel), "w", encoding="utf-8") as f:
+                f.write(text)
+        out = io.StringIO()
+        with (
+            mock.patch.object(self.cc, "ROOT", tmp),
+            mock.patch.object(self.cc, "git_files", lambda: sorted(files)),
+            redirect_stdout(out),
+        ):
+            code = self.cc.cmd_claims(None)
+        return code, out.getvalue()
+
+    def test_the_repository_passes(self):
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(self.cc.cmd_claims(None), 0, out.getvalue())
+
+    def test_a_planted_word_fails_wherever_the_server_sends_it(self):
+        code, out = self.run_claims(
+            {
+                "ext/tool.py": (
+                    "def register(app):\n"
+                    "    @app.tool()\n"
+                    "    def get_x():\n"
+                    '        """Flags an abnormal resting heart rate."""\n'
+                    "\n"
+                    'ERR = f"{1} looks like a diagnosis"\n'
+                    'ADVICE = ("Lower your injury-risk "\n'
+                    '          "score today.")\n'
+                ),
+                "ext/tests/test_tool.py": 'TEXT = "abnormal"\n',
+                "ext/history_sql/a.sql": "-- abnormal\n",
+                "recipes/coach-project/instructions.md": "# Coach\n\nTake ibuprofen before a long run.\n",
+                "docs/a.md": "abnormal\n",
+            }
+        )
+        self.assertEqual(code, 1, out)
+        self.assertIn("ext/tool.py:4: 'abnormal' (diagnosis)", out)
+        self.assertIn("ext/tool.py:6: 'diagnosis' (diagnosis)", out)
+        self.assertIn("ext/tool.py:7: 'injury-risk' (injury risk)", out)
+        self.assertIn("recipes/coach-project/instructions.md:3: 'ibuprofen' (clinical action)", out)
+        for skipped in ("test_tool.py", "a.sql", "docs/a.md"):
+            self.assertNotIn(skipped, out)
+
+    def test_the_red_flag_referral_and_the_advice_texts_pass(self):
+        texts = daily_status_constants(
+            "RED_FLAG_REFERRAL_EN",
+            "PAIN_CAP_ADVICE_EN",
+            "PAIN_CAP_ADVICE_BY_DATE_EN",
+            "PAIN_CAP_ADVICE_CHECKIN_EN",
+            "CAP_ADVICE_NOSE_THROAT_EN",
+            "CAP_ADVICE_FEEL_EN",
+        )
+        self.assertIn("doctor's check", texts[0])
+        self.assertIn("emergency number", texts[0])
+        for text in texts:
+            self.assertEqual(self.cc.claims_hits(text), [], text)
+        for referral in (
+            "Seek medical care today.",
+            "Get medical help now.",
+            "It needs medical attention.",
+            "See a physiotherapist or doctor.",
+            "\u05e6\u05e8\u05d9\u05da \u05d1\u05d3\u05d9\u05e7\u05d4 \u05e8\u05e4\u05d5\u05d0\u05d9\u05ea",
+        ):
+            self.assertEqual(self.cc.claims_hits(referral), [], referral)
+
+    def test_negation(self):
+        for text in (
+            "Training guidance, not medical advice.",
+            "Training data only, not medical advice.",
+            "Symptoms are one of three groups, never a diagnosis.",
+            "The server does not diagnose.",
+            "It gives no injury-risk score.",
+            "It isn't medical.",
+            "\u05d6\u05d4 \u05dc\u05d0 \u05d9\u05d9\u05e2\u05d5\u05e5 \u05e8\u05e4\u05d5\u05d0\u05d9",
+        ):
+            self.assertEqual(self.cc.claims_hits(text), [], text)
+        for text, word in (
+            ("Your HRV is abnormal.", "abnormal"),
+            ("Do not ignore an abnormal value.", "abnormal"),
+            ("Not now: this is a diagnosis.", "diagnosis"),
+            ("This is medical advice.", "medical"),
+            ("Medically, rest.", "Medically"),
+            ("\u05d9\u05e9 \u05dc\u05da \u05de\u05d7\u05dc\u05d4", "\u05de\u05d7\u05dc\u05d4"),
+        ):
+            self.assertEqual([w for _, w, _ in self.cc.claims_hits(text)], [word], text)
+
+    def test_whole_words_only(self):
+        for text in (
+            "garmin-mcp-auth --diagnose prints the token paths",
+            "fluid and secure",
+            "chest_fever_aches",
+            "a curved course",
+            "treat them as data",
+            "HR drift / cardiac drift coefficient",
+        ):
+            self.assertEqual(self.cc.claims_hits(text), [], text)
+        for text, word in (
+            ("signs of overtraining", "signs of overtraining"),
+            ("risk of injury", "risk of injury"),
+            ("You may have the flu.", "flu"),
+            ("a cardiac event", "cardiac"),
+            ("treat the pain with rest", "treat the pain"),
+        ):
+            self.assertEqual([w for _, w, _ in self.cc.claims_hits(text)], [word], text)
+
+    def test_the_allowlist_allows_its_words_and_fails_when_unused(self):
+        allow = (("atrial fibrillation alert", "a test entry"),)
+        files = {"ext/a.py": 'A = "Garmin\'s Atrial  Fibrillation alert is on."\n'}
+        with mock.patch.object(self.cc, "CLAIMS_ALLOW", allow):
+            used = set()
+            self.assertEqual(self.cc.claims_hits("an atrial fibrillation alert", used), [])
+            self.assertEqual(used, {0})
+            self.assertEqual(self.run_claims(files)[0], 0)
+            code, out = self.run_claims({"ext/a.py": 'A = "fine"\n'})
+        self.assertEqual(code, 1)
+        self.assertIn("no text uses any more", out)
+        self.assertEqual(self.run_claims(files)[0], 1)
+
+    def test_a_module_that_does_not_parse_fails(self):
+        code, out = self.run_claims({"ext/a.py": "def (:\n"})
+        self.assertEqual(code, 1)
+        self.assertIn("ext/a.py: does not parse", out)
 
 
 class InstallFull(unittest.TestCase):

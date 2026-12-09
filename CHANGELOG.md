@@ -8,6 +8,13 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+### Added
+
+- CI: the claims lint, `scripts/ci-checks.py claims`: no fixed text the server sends (every string literal of
+  `ext/`, the recipes; and in the full test leg every served tool description, upstream's included) may use
+  diagnosis or condition words, "abnormal", an injury-risk score or a clinical action; negations ("not medical
+  advice") and referrals ("seek medical care") pass ([Style](CONTRIBUTING.md#style)).
+
 ## [1.3.1] - 2026-12-08
 
 A patch release with no rules version and no change to the advice: the red-flag rule now starts the server

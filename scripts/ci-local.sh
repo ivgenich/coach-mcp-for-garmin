@@ -291,6 +291,7 @@ for t in shellcheck hadolint actionlint gitleaks; do
 done
 
 step text-scan "$PY" -B scripts/ci-checks.py text-scan
+step claims "$PY" -B scripts/ci-checks.py claims
 step pin-drift "$PY" -B scripts/ci-checks.py pin-drift
 step version "$PY" -B scripts/ci-checks.py version
 # The history venv holds every feature package (telemetry and history), so their metadata is checked too.
