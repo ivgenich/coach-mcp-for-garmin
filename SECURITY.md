@@ -389,6 +389,28 @@ Off by default (`CHECKIN=on`, from 1.3.0). Details a report may depend on:
   gets in, but a misled model could store wrong values or remove check-ins with `clear` or
   `clear_all`.
 
+## How the skills behave
+
+Off by default (`SKILLS=on`, from 1.4.0; [Skills](docs/skills.md)). Details a report may depend on:
+
+- **Guides only, read-only tools only.** A skill is a fixed text in the image (`ext/skills/`), served as a
+  `skill://` resource. It guides Claude through the read-only tools: no skill names a tool that changes data
+  (the plan writes, `log_feedback`, `plan_activate`, `log_checkin`), and none tells Claude to run code. Serving
+  a skill adds no tool, no write and no Garmin call, and changes no tool's policy: a write tool is still served
+  only by its own switch, under the rules above.
+- **Only the tools that are on.** A skill is served only when every tool it names is on in that mode; a part
+  of a skill that needs a switch is left out until the switch is on. Tests check every skill against every
+  mode.
+- **No text from Garmin.** A skill holds no Garmin value and no slot for one; its manifest (SHA-256 digest
+  and size) is computed from the bytes served.
+- **The safety rules stay always on.** Clients load a skill only on demand, so the red-flag rule and the data
+  rule stay in the server instructions and the tool descriptions; a skill repeats them, never replaces them.
+- **Off means unchanged.** With the switch off the module is not imported and the server's answers are byte for
+  byte those of 1.3.1.
+
+A skill that tells Claude to call a write tool or run code, or that a server serves while one of its tools is
+off, is in scope.
+
 ## Known advisories
 
 None. The advisory listed here until 1.2.1 (garminconnect 0.3.4 and older save the Garmin login

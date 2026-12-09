@@ -31,10 +31,13 @@ server does.
     CHECKIN                      off (default) | on: log_checkin and get_checkins, the morning check-in kept 90 days
                                  in the app's own database (never Garmin); needs DATABASE_URL only (not
                                  HISTORY_SEARCH), ROLE=app, either GARMIN_AUTH
+    SKILLS                       off (default) | on: the workflow guides of the MCP Skills extension (skill://
+                                 resources, docs/skills.md), only for the tools this server serves; ROLE=app,
+                                 either GARMIN_AUTH, no database
 
 LANGFUSE_* variables are read by the eval runner only, never by the server.
 
-Every error line is a fixed text (the ERR_T*, ERR_H*, ERR_P* and ERR_C* constants): no line
+Every error line is a fixed text (the ERR_T*, ERR_H*, ERR_P*, ERR_C* and ERR_S* constants): no line
 ever holds a value, so a secret pasted into the wrong variable is never
 printed. secret_values() lists the secret values (and the forms a log line
 could carry them in) for tool_errors.register_secret().
@@ -66,6 +69,7 @@ PLAN_TOOLS_ENV = "PLAN_TOOLS"
 PLAN_WRITES_ENV = "PLAN_WRITES"
 PLAN_TRACKING_ENV = "PLAN_TRACKING"
 CHECKIN_ENV = "CHECKIN"
+SKILLS_ENV = "SKILLS"
 
 ROLES = ("app", "worker", "enqueue")
 # Secrets: entrypoint.sh starts Caddy without them (env -u), and launch.py
@@ -157,6 +161,7 @@ ERR_P6 = "PLAN_TOOLS and PLAN_WRITES are read by ROLE=app only: leave them unset
 ERR_C1 = "CHECKIN must be off or on (the default is off)"
 ERR_C2 = "CHECKIN=on needs DATABASE_URL, the URL of the Postgres database that keeps check-ins; or set CHECKIN=off"
 ERR_C3 = "CHECKIN is read by ROLE=app only: leave it unset on the worker and enqueue services"
+ERR_S1 = "SKILLS must be off or on (the default is off)"
 ERR_T7 = (
     "TRACING=on needs the OpenTelemetry SDK, which this image does not have: build the image from this "
     "repository's Dockerfile, which always installs config/requirements-telemetry.txt"
@@ -203,6 +208,7 @@ class FeatureConfig:
     plan_writes: bool = False
     plan_tracking: bool = False
     checkin: bool = False
+    skills: bool = False
     database_url: Optional[str] = field(default=None, repr=False, compare=False)
     otlp_headers: Optional[str] = field(default=None, repr=False, compare=False)
     history_token_key: Optional[bytes] = field(default=None, repr=False, compare=False)
@@ -231,6 +237,8 @@ class FeatureConfig:
             parts.append("plan tracking on")
         if self.checkin:
             parts.append("check-in on")
+        if self.skills:
+            parts.append("skills on")
         return ", ".join(parts)
 
 
@@ -397,6 +405,14 @@ def _checkin_switch(env: Mapping[str, str], role: str, db_url: str, errors: List
     return bool(checkin)
 
 
+def _skills_switch(env: Mapping[str, str], errors: List[str]) -> bool:
+    """SKILLS as asked, with ERR_S1 added to errors for a value other than on or off."""
+    skills = _switch(env, SKILLS_ENV)
+    if skills is None:
+        errors.append(ERR_S1)
+    return bool(skills)
+
+
 def _parse(env: Mapping[str, str]) -> Tuple[FeatureConfig, List[str]]:
     errors: List[str] = []
     notes: List[str] = []
@@ -516,6 +532,8 @@ def _parse(env: Mapping[str, str]) -> Tuple[FeatureConfig, List[str]]:
         plan_writes=plan_ok and bool(plan_writes),
         plan_tracking=plan_ok and bool(plan_tracking),
         checkin=bool(checkin) and role == "app" and db_ok,
+        # Read by the app only (the worker and the scheduler serve no MCP); it needs nothing else.
+        skills=_skills_switch(env, errors) and role == "app",
         database_url=db_url if db_ok else None,
         otlp_headers=headers.strip() or None,
         history_token_key=token_key,

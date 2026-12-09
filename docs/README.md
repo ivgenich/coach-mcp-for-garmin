@@ -27,6 +27,7 @@ Docker are the tested paths.
 | [Daily status](daily-status.md) | What `get_daily_status` returns, its rules, calibration |
 | [Weekly status](weekly-status.md) | What `get_weekly_status` returns, and its rules |
 | [Training plans](training-plan.md) | Optional: plan previews, the fitness plan, Garmin writes, tracking and the weekly review, the plan rules |
+| [Skills](skills.md) | Optional: workflow guides for Claude served over MCP, which clients support them |
 | [History search](history-search.md) | Optional: the history tools, what is stored (the check-ins too), retrieval quality, forgetting |
 
 ## Operate

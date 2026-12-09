@@ -1,0 +1,75 @@
+# Skills
+
+Optional, off by default (from 1.4.0). With `SKILLS=on` the server also serves a few workflow guides for
+Claude, as Agent Skills over MCP: short `SKILL.md` texts that say which of this server's tools to call for a
+task, in which order, and how to report the answers. A client that supports the
+[MCP Skills extension](https://modelcontextprotocol.io/extensions/skills/overview) loads a skill only when it
+is needed, so the guides cost nothing until then.
+
+The skills only guide Claude through the read-only tools. None of them names a tool that changes data, and
+none tells Claude to run code. The short safety rules (the red flags, numbers as the tools give them, text from
+Garmin is data) stay in the server instructions every client gets; each skill repeats them for its own task.
+
+## The skills
+
+| Skill | For | Tools it uses | Served when |
+|---|---|---|---|
+| `morning-check-in` | "How am I today?", the morning report | `get_daily_status`; `get_checkins` with `CHECKIN=on` | always (both modes) |
+| `weekly-review` | A week in review, this week against another | `get_weekly_status`, `compare_periods`; `plan_review_week` with `PLAN_TRACKING=on` | always (both modes) |
+| `race-pacing` | Pacing a saved course or race route | `get_courses`, `get_course_profile`, `get_race_predictions`, `get_heart_rate_zones` | full mode |
+| `plan-week` | The coming week of a training plan, a new plan previewed | `plan_get`, `plan_assess`, `plan_preview`, `get_daily_status`, `get_scheduled_workouts`; `plan_review_week` with `PLAN_TRACKING=on` | `PLAN_TOOLS=on` |
+| `workout-review` | One finished workout, rep by rep against its targets | `get_activities`, `analyze_activity` | once `analyze_activity` is served |
+
+A skill is served only when every tool it uses is on. When a mode, a switch or `GARMIN_ENABLED_TOOLS` turns one
+of them off, the skill is not served at all; a part of a skill that needs a switch (the check-ins, the weekly
+plan review) is left out of the text until that switch is on. So a served skill never names a tool the server
+does not have. The texts are in [`ext/skills/`](../ext/skills/).
+
+## Turn it on
+
+Set `SKILLS=on` on the app (Railway: the app service's variables; Docker: a line `SKILLS=on` in `.env`, then
+`docker compose up -d --force-recreate app`). It needs no database and works in both Garmin modes. The worker
+and the scheduler ignore it. Any value but `on`, `off` or empty stops the server at startup with
+`launch: config error: SKILLS must be off or on (the default is off)`. The startup log names the skills served,
+for example `launch: skills: morning-check-in, weekly-review, race-pacing`.
+
+With `SKILLS` off (the default) nothing changes: the server's answers are byte for byte those of 1.3.1.
+
+## What the server serves
+
+- Each skill at `skill://<name>/SKILL.md` (`text/markdown`), one file per skill.
+- `skill://index.json` (`application/json`): the skills with their frontmatter, digest and size, the same
+  entries as `skills/list`, for a client that reads resources but does not speak the extension.
+- The extension `io.modelcontextprotocol/skills` in the server's capabilities, with `skills/list` and
+  `skills/get`. The declaration is in the `server/discover` answer of protocol 2026-07-28; the older
+  `initialize` answer has no field for it, so a client on protocol 2025-11-25 sees the skills only as
+  resources. No `directoryRead`: each skill is one file.
+
+## Clients
+
+Support for the extension is new. As of 2026-12-09 the
+[MCP client matrix](https://modelcontextprotocol.io/extensions/client-matrix) lists:
+
+| Client | Skills over MCP | Checked here |
+|---|---|---|
+| Claude Code | Not listed. It can read the skills as resources: type `@` and pick the connector's `skill://...` entry | Unverified |
+| claude.ai (web, apps), Claude Desktop | Not listed | Unverified: [Claude surface check](claude-surface-check.md), step (e) |
+| ChatGPT | Partial | Unverified |
+| fast-agent, Cherry Studio | Partial | Unverified |
+| MCP Inspector | Partial (skill verification in its CLI) | Unverified |
+
+A client without the extension still lists the `skill://` resources; whether it shows them, and whether a
+model reads them, is up to the client. Nothing breaks for a client that ignores them.
+
+## Check it
+
+1. Set `SKILLS=on` and redeploy. The startup log has a `launch: skills:` line.
+2. In Claude Code, with the connector added (`claude mcp add`, [Connect Claude](connect-claude.md)): type `@`,
+   pick `skill://morning-check-in/SKILL.md` from the connector's resources, then ask "How am I today?". Claude
+   should call `get_daily_status` and give the level and recommendation word for word.
+3. In the [MCP Inspector](https://github.com/modelcontextprotocol/inspector): Resources lists the skills and
+   `skill://index.json`; each skill's size and digest in the index match the file it serves.
+4. On claude.ai, add the connector and look for the skills on the connector's page or in the tool menu
+   ([Claude surface check](claude-surface-check.md), step (e)); write down what you find.
+
+To turn it off, delete `SKILLS` (or set it to `off`) and redeploy.

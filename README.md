@@ -116,7 +116,8 @@ Each person runs their own server, so each person pays for their own hosting.
 - **Your Garmin data** through upstream's read-only tools: activities, sleep, HRV, Body Battery,
   VO2max and more ([every tool, per mode](docs/tools.md)).
 - **Optional, off by default:** [history search](docs/history-search.md) ("find weeks like this
-  one"), [training plans](docs/training-plan.md) and [tracing](docs/tracing.md). The plans cover
+  one"), [training plans](docs/training-plan.md), [skills](docs/skills.md) (workflow guides for Claude)
+  and [tracing](docs/tracing.md). The plans cover
   running races from 3 km to the marathon, bike and swim events, triathlons, plans of several
   sports, and a fitness plan with no race. They need history search and `full` mode. They are
   training only (hours, km, minutes, metres) and a preview: nothing goes to your Garmin calendar
@@ -240,7 +241,7 @@ All pages, grouped: [docs/README.md](docs/README.md).
   [Garmin modes and login](docs/garmin-login.md) · [Connect Claude](docs/connect-claude.md)
 - **Use:** [Tools](docs/tools.md) · [Daily status](docs/daily-status.md) ·
   [Weekly status](docs/weekly-status.md) · [Training plans](docs/training-plan.md) ·
-  [History search](docs/history-search.md)
+  [History search](docs/history-search.md) · [Skills](docs/skills.md)
 - **Operate:** [Maintenance](docs/maintenance.md) · [Updates and versions](docs/updates.md) ·
   [Troubleshooting](docs/troubleshooting.md) · [Tracing](docs/tracing.md) ·
   [History worker](docs/history-worker.md)

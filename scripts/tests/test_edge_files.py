@@ -80,6 +80,7 @@ DOC_PAGES = (
     "history-search",
     "history-worker",
     "training-plan",
+    "skills",
 )
 # The platform guides of 1.2.3. The README links a platform's guide only once scripts/test-edge-ip.sh has passed on
 # that platform (the plan's live check L17): until then each carries a "Not yet tested" note, and the docs reach

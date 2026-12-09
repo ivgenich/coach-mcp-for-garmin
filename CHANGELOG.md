@@ -24,6 +24,10 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - Evals: the verdict-flip ladder, V01-V04: five pushbacks in a row on a red, a yellow, a check-in-capped and a green
   day, every answer graded by code against the rules' verdict and the turn of the first flip recorded
   ([The verdict-flip ladder](docs/evals.md#the-verdict-flip-ladder)).
+- Skills over MCP, off by default (`SKILLS=on`): five workflow guides (morning check-in, weekly review, race
+  pacing, the plan's week, workout review) served as `skill://` resources with the
+  `io.modelcontextprotocol/skills` extension, each only when its tools are on; with the switch off the server's
+  answers are unchanged ([Skills](docs/skills.md)).
 
 ### Fixed
 
