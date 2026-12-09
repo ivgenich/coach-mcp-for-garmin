@@ -542,7 +542,7 @@ class KeyModeFiles(unittest.TestCase):
         self.assertIsNotNone(certifi, "constraints.txt pins no certifi")
         assert certifi is not None
         self.assertGreaterEqual(tuple(int(part) for part in certifi.groups()), (2026, 10, 18))
-        self.assertRegex(constraints, r"(?m)^garminconnect==0\.3\.21$")
+        self.assertRegex(constraints, r"(?m)^garminconnect==0\.3\.22$")
 
 
 if __name__ == "__main__":
