@@ -39,7 +39,8 @@ The server sends instructions at the handshake (`ext/server_instructions.py`). F
 version starts with the red-flag rule ("Red flags from the user (chest pain or pressure, ..."),
 which ends with the quoted referral sentence ("That symptom needs a doctor's check ... call your
 local emergency number now."), and ends "Training data only, not medical advice.". The sentence
-right after the red-flag rule depends on the settings; `CHECKIN=on` does not change it:
+right after the red-flag rule depends on the settings; `CHECKIN=on` does not change it, except that
+with `PLAN_WRITES=on` alone it says "change Garmin data" in place of "change data":
 
 | Settings | The sentence after the red-flag rule |
 | --- | --- |

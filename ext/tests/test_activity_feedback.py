@@ -563,6 +563,15 @@ class SwitchOn(Base):
         self.assertEqual(list(self.store.activity_feedback_rows), [(self.fp, RUN_ID)])
         self.assertEqual(len(self.client.calls), calls)  # clear reads no Garmin
 
+    def test_clear_forgets_stored_analyses_only_when_a_record_went(self):
+        # Round 2 (1.4.0, N6): nothing to clear deletes no stored analysis.
+        self.ok(activity_id=SWIM_ID, rpe=5)
+        with mock.patch.object(pt.analysis_tools, "forget_activity") as forget:
+            self.assertTrue(self.ok(activity_id=SWIM_ID, clear=True)["cleared"])
+            self.assertFalse(self.ok(activity_id=SWIM_ID, clear=True)["cleared"])
+            self.assertFalse(self.ok(activity_id=RUN_ID, clear=True)["cleared"])
+        forget.assert_called_once_with(self.fp, SWIM_ID)
+
     def test_no_free_text_anywhere(self):
         out = self.call(activity_id=SWIM_ID, rpe=5, equipment=["fins"])
         self.assertNotIn("SECRET", out)
@@ -743,7 +752,11 @@ class PainWithActivity(Base):
     def test_description_says_where_ids_and_lengths_come_from(self):
         for words in ("get_activities_by_date", "n as in analyze_activity", "pain 0, sharp false ignored", "[] none"):
             self.assertIn(words, self.description)
-        self.assertIn("A plan session that was an activity: workout_key, plus activity_id", self.description)
+        # Round 2 (1.4.0, N4): activity_id goes alone (ACTIVITY_ALONE_DETAIL), so the plan session is two calls.
+        self.assertIn(
+            "A plan session that was an activity: two calls, workout_key, then activity_id alone",
+            self.description,
+        )
 
     def test_both_descriptions_fit_2048_characters(self):
         """Claude Code before v2.1.296 cut a tool description after 2,048 characters (test_launch); the off text

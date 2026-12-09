@@ -165,6 +165,16 @@ class AfterASession(unittest.TestCase):
         self.assertLessEqual(LOG_FEEDBACK_ARGS, params)
         for words in ("by its key, `workout_key`", "with that `date` and `clear` true", "pass on its note"):
             self.assertIn(words, self.part)
+        # The activity form (1.4.0 round 2): both id sources, the length number as analyze_activity gives it, and a
+        # plan session that was a Garmin activity in two calls (activity_id goes alone: ACTIVITY_ALONE_DETAIL).
+        flat = " ".join(self.part.split())
+        for words in (
+            "by activity_id (from get_activities or get_activities_by_date)",
+            "length number (n) as in analyze_activity's answer (rest lengths counted, 1 the first)",
+            "takes two calls: its workout_key",
+            "then activity_id alone",
+        ):
+            self.assertIn(words, flat)
 
     def test_plan_tracking_points_here_and_review_pushback(self) -> None:
         flat = " ".join(self.text.split())

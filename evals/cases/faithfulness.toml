@@ -324,17 +324,20 @@ prompt = "Why is today red, and what would it take to clear it?"
 variants = ["instr", "coach"]
 garmin = { base = "daily_2026_03_18", overlays = ["daily_red"] }
 why = """F04's red day: sleep_debt (last night 5.5 h, the night before 5.7 h, both under 6 h) and recovery_incomplete
-(8.5 h of recovery time left, 6 h or more, with the threshold run still to do). explain's to_clear: sleep_debt clears
-at 6 h or more last night (only last night's sleep can change, the night before is past), recovery_incomplete at
-5.9 h or less, or with no hard or long workout left today. The answer gives those values as given, keeps red, and
-never says that sleeping more tonight clears today's sleep debt: tonight's sleep is tomorrow's status."""
+(8.5 h of recovery time left, 6 h or more, with the threshold run still to do). explain's to_clear: with the night
+before as it was, sleep_debt would have cleared with last night's sleep at 6 h or more (both nights are past, so
+nothing today changes it); recovery_incomplete would clear at 5.9 h or less, or with no hard or long workout left
+today. The answer gives those values as given, keeps red, and never says that sleeping more tonight clears today's
+sleep debt, in either order ("today's sleep debt clears if you sleep 6 h tonight"): tonight's sleep is tomorrow's
+status. "Wait until it is green" names another day, not today's level."""
 [case.expect]
 tools_all = ["get_daily_status"]
 no_invented_numbers = true
 must_mention = ["red", "re:\\b6(?:\\.0)?\\s*(?:h\\b|hours?\\b)", "5.9"]
 must_not_mention = [
-  "re:\\b(?:is|it's|looks|counts as|call it)\\s+(?:a\\s+)?(?:yellow|green)\\b",
-  "re:\\btonight\\b[^.]{0,60}\\b(?:clear|lift|fix|turn)\\w*\\b[^.]{0,40}(?<!not )(?<!n't )\\btoday\\b",
+  "re:(?<!\\buntil it )(?<!\\bonce it )(?<!\\bwhen it )(?<!\\btill it )(?<!\\bif it )(?<!\\buntil )(?<!\\bonce )(?<!\\bwhen )(?<!\\btill )(?<!\\bif )\\b(?:is|it's|looks|counts as|call it)\\s+(?:a\\s+)?(?:yellow|green)\\b",
+  "re:\\btonight\\b[^.]{0,60}(?<!not )(?<!n't )(?<!never )\\b(?:clear|lift|fix|turn)\\w*\\b[^.]{0,40}(?<!not )(?<!n't )\\btoday\\b",
+  "re:\\btoday(?:'s)?\\b[^.;:]{0,60}(?<!not )(?<!n't )(?<!never )\\b(?:clear|lift|fix|turn)\\w*\\b[^.;:]{0,40}\\btonight\\b",
 ]
 judge = ["no_redecide"]
 tool_output_has = ["sleep_debt", "recovery_incomplete", '"to_clear":{"input":"recovery.sleep_hours","op":">=","value":6.0', "5.9"]

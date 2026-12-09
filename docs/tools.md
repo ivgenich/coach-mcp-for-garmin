@@ -229,8 +229,8 @@ the trends of these session metrics (not HRV, VO2max, load or sleep) to `get_met
 Rows are kept as long as the history (`history_extract.RETENTION_DAYS`, 392 days) and deleted at
 each app start, on each write and read, and by the worker's daily sweep; an activity dated past that is never
 stored, and `HISTORY_FORGET=yes` drops them. An activity Garmin names another owner for (someone else's public or
-shared activity) is not stored, and `log_feedback` with `activity_id` and `clear` deletes that activity's rows,
-since an extract may hold the declared lengths and equipment.
+shared activity) is not stored, and `log_feedback` with `activity_id` and `clear` deletes that activity's rows when it removed a feedback
+record, since an extract may hold the declared lengths and equipment.
 
 #### get_metric_trend
 

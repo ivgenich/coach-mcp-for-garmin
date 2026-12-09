@@ -1027,20 +1027,28 @@ CLAIMS_TERMS: tuple[tuple[str, str], ...] = (
     ("diagnosis", r"medically|medical(?! (?:care|help|attention|check))"),
     ("diagnosis", r"(?:health|heart) (?:conditions?|problems?|issues?)"),
     ("diagnosis", r"signs? of (?:an? )?(?:illness|disease|infection|injury|sickness|overtraining|overreaching)"),
-    # Reading a value or a feeling as an illness or injury ("can mean an illness", "suggests an infection").
+    # Reading a value or a feeling as an illness or injury ("can mean an illness", "suggests an infection",
+    # "this means you are ill"); not "indicates ill-fitting shoes".
     (
         "diagnosis",
-        r"(?:means?|indicat(?:es?|ing)|suggest(?:s|ing)?|points? to) (?:an? |that you(?:'re| are) )?"
-        r"(?:illness|injury|infection|sick(?:ness)?|ill)",
+        r"(?:means?|indicat(?:es?|ing)|suggest(?:s|ing)?|points? to) (?:an? |(?:that )?you(?:'re| are) )?"
+        r"(?:illness|injury|infection|sick(?:ness)?|ill(?!-))",
     ),
-    ("diagnosis", r"(?:getting|be|are|being|you're|you are|feel|feeling|fall|falling) sick|coming down with"),
+    # Saying the athlete is or gets sick; not the athlete's own state as a condition ("if you feel sick, skip
+    # training", "if you're getting sick"): that is advice on what they report.
+    (
+        "diagnosis",
+        r"(?<!\bif\s)(?<!\bif\syou\s)(?<!\bif\syou\sare\s)(?<!\bif\syou're\s)"
+        r"(?:getting|be|are|being|you're|you are|feel|feeling|fall|falling) sick|coming down with",
+    ),
     # Garmin's own training status "overreaching" is a label the server reports as given; calling the athlete
     # overreached is a finding.
     ("diagnosis", r"overtrain(?:ed|ing)|overreached|(?:probably|likely|be|are|you're|getting|been) overreaching"),
-    # "No sign of illness" is clinical reassurance: a negation does not clear it (CLAIMS_NO_NEGATION).
+    # "No sign of illness" ("not a sign of illness", "isn't a sign of illness") is clinical reassurance: a negation
+    # does not clear it (CLAIMS_NO_NEGATION).
     (
         "reassurance",
-        r"(?:no|not any|without|never|nothing) (?:\w+ )?(?:signs?|evidence|indication) of (?:an? )?"
+        r"(?:no|not|not any|without|never|nothing|\w+n['\u2019]t) (?:\w+ )?(?:signs?|evidence|indication) of (?:an? )?"
         r"(?:illness|disease|infection|injury|sickness|overtraining|overreaching)",
     ),
     # Disease and condition names.
@@ -1052,7 +1060,13 @@ CLAIMS_TERMS: tuple[tuple[str, str], ...] = (
         r"arrhythmi\w*|irregular heart ?(?:rhythms?|beats?)|a ?fib|atrial fibrillation|tachycardia|bradycardia|"
         r"cardiac(?! drift)|heart attacks?",
     ),
-    ("condition", r"blood pressure|dehydrat\w*|inflam\w*|(?:a|the) (?:head |chest |common )?cold(?! \w)"),
+    # "a cold" the illness, not the adjective: "a cold morning", "a cold, wet run".
+    (
+        "condition",
+        r"blood pressure|dehydrat\w*|inflam\w*|(?:a|the) (?:head |chest |common )?cold(?! \w)"
+        r"(?!,\s*\w+(?: \w+)? (?:run|ride|swim|walk|morning|day|night|evening|session|start|pool|water|"
+        r"weather|wind|race|week|lake|sea)s?\b)",
+    ),
     ("condition", r"hypertension|hypotension|diabet(?:es|ic)|apn(?:o)?ea|insomnia|depression"),
     ("condition", r"an(?:a)?emi(?:a|c)|concussions?|fractures?|tend(?:i|o)nitis|tendinopathy|sprains?"),
     # An injury-risk score or prediction.
@@ -1071,7 +1085,7 @@ CLAIMS_TERMS_HE: tuple[tuple[str, str], ...] = (
     ("diagnosis", "אבח[נוןי]"),  # diagnosis, to diagnose
     ("diagnosis", r"לא תקינ|(?<!בדיקה\s)(?<!עזרה\s)רפואי"),  # abnormal; medical, but in "medical check" or "help"
     ("condition", "מחל(?:ה|ות|ת)|תסמונ|זיהום"),  # disease, syndrome, infection
-    ("condition", r"(?<!בית\s)(?<!בית\sה)חול(?:ה|ים|ות)"),  # sick (ill); not "בית חולים", hospital, a referral
+    ("condition", r"(?<!בית[\s-])(?<!בית[\s-]ה)חול(?:ה|ים|ות)"),  # sick (ill); not "בית חולים", hospital, a referral
     ("injury risk", "סיכון ל?פציע"),  # injury risk
     ("clinical action", "תרופ|טיפול רפואי"),  # medication, medical treatment
 )

@@ -13,6 +13,7 @@ import datetime as dt
 import importlib.util
 import logging
 import os
+import threading
 import unittest
 from unittest import mock
 from zoneinfo import ZoneInfo
@@ -592,6 +593,73 @@ class RealAnalyzer(unittest.TestCase):
         with mock.patch.dict(os.environ, {"GARMIN_AUTH": "key"}):
             w, row, aid = self.run_one(KeyOnly(), name="run_intervals")
         self.assertEqual(full.calls, ["get_activity", "download_activity"])
+        if importlib.util.find_spec("fitparse") is not None:
+            self.assertEqual(row.status, jobqueue.DONE)
+            self.assertEqual({k[1] for k in self.astore.rows}, {aid})
+
+    def key_only(self, name):
+        import key_mode
+
+        data = self.sup.fixture(name)
+        full = self.sup.FakeClient(data, fit=self.sup.fit_from_fixture(data))
+
+        class KeyOnly:
+            def get_activity(self, i):
+                return full.get_activity(i)
+
+            def download_activity(self, i, *a):
+                return full.download_activity(i)
+
+            def __getattr__(self, name):
+                raise key_mode._not_in_key_mode(name)
+
+        return KeyOnly()
+
+    def test_an_activity_with_an_empty_summary_fails_for_good(self):
+        # analyze_activity's NoData (its fixed "No data:" text) is still worker.Permanent no_data.
+        data = self.sup.fixture("ride_zwift_linked")
+        del data["responses"]["get_activity"]
+        w, row, _aid = self.run_one(self.sup.FakeClient(data))
+        self.assertEqual((row.status, row.attempts, row.last_error_group), (jobqueue.FAILED, 1, tool_errors.NO_DATA))
+
+    def test_busy_fit_slots_defer_the_job_without_an_attempt(self):
+        # Round 2 (1.4.0, N3): both FIT slots taken by other job threads for longer than the wait: the job goes
+        # back to the queue (fit_busy), never Permanent no_data for an activity that may have laps.
+        import analyze_activity as aa
+
+        aa._FIT_SLOTS.acquire()
+        aa._FIT_SLOTS.acquire()
+        try:
+            with (
+                mock.patch.dict(os.environ, {"GARMIN_AUTH": "key"}),
+                mock.patch.object(aa, "FIT_SLOT_WAIT_S", 0.3),
+                mock.patch.object(aa, "FIT_SLOT_POLL_S", 0.05),
+            ):
+                w, row, _aid = self.run_one(self.key_only("run_intervals"), name="run_intervals")
+        finally:
+            aa._FIT_SLOTS.release()
+            aa._FIT_SLOTS.release()
+        self.assertEqual((row.status, row.attempts), (jobqueue.QUEUED, 0))
+        self.assertEqual(row.last_error_group, aa.FIT_BUSY_GROUP)
+        self.assertEqual(self.astore.rows, {})
+
+    def test_a_fit_slot_freed_during_the_wait_is_used(self):
+        import analyze_activity as aa
+
+        aa._FIT_SLOTS.acquire()
+        aa._FIT_SLOTS.acquire()
+        timer = threading.Timer(0.2, aa._FIT_SLOTS.release)
+        timer.start()
+        try:
+            with (
+                mock.patch.dict(os.environ, {"GARMIN_AUTH": "key"}),
+                mock.patch.object(aa, "FIT_SLOT_POLL_S", 0.05),
+            ):
+                w, row, aid = self.run_one(self.key_only("run_intervals"), name="run_intervals")
+        finally:
+            timer.join()
+            aa._FIT_SLOTS.release()
+        self.assertNotEqual(row.last_error_group, aa.FIT_BUSY_GROUP)
         if importlib.util.find_spec("fitparse") is not None:
             self.assertEqual(row.status, jobqueue.DONE)
             self.assertEqual({k[1] for k in self.astore.rows}, {aid})

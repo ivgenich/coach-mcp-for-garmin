@@ -263,6 +263,13 @@ class PlanWritesInstructions(Instructions):
         self.assertEqual(named & {"plan_apply_changes", "log_feedback"}, set())
         self.assertIn("Only plan_commit and plan_cancel change data", self.first())
 
+    def test_with_checkin_the_write_rule_is_about_garmin_data(self):
+        # Round 2 (1.4.0): log_checkin stores too, so "Only plan_commit and plan_cancel change data" would be false.
+        head = server_instructions.with_checkin(self.text).split("\n\n")[0]
+        self.assertIn("Only plan_commit and plan_cancel change Garmin data", head)
+        self.assertIn(server_instructions.CHECKIN_SENTENCE, head)
+        self.assertNotIn("plan_cancel change data", head)
+
     def test_the_write_rule_carries_the_consent_rule(self):
         # The descriptions of the write tools carry the same rule (claude.ai drops server instructions).
         first = self.first()
@@ -399,8 +406,10 @@ class SurfaceCheckDoc(unittest.TestCase):
                 for checkin in (False, True):
                     text = getattr(server_instructions, name)
                     text = server_instructions.with_checkin(text) if checkin else text
+                    # With the check-in, PLAN_WRITES=on alone says "change Garmin data" (log_checkin stores too).
+                    want = rows[label].replace(*server_instructions.PLAN_CHANGE) if checkin else rows[label]
                     with self.subTest(name=name, checkin=checkin):
-                        self.assertEqual(self.after_rule(text), rows[label])
+                        self.assertEqual(self.after_rule(text), want)
                         self.assertTrue(text.endswith(self.LAST))
         self.assertIn(f'"{self.LAST}"', section)
 
@@ -423,7 +432,8 @@ class CheckinReadme(unittest.TestCase):
         for name in names:
             head = getattr(server_instructions, name).split("\n\n", 1)[0]
             new = server_instructions.with_checkin(head)
-            if new == head + " " + server_instructions.CHECKIN_SENTENCE:
+            plain = head.replace(*server_instructions.PLAN_CHANGE)
+            if new == plain + " " + server_instructions.CHECKIN_SENTENCE:
                 ends.append(name)
             elif new == head.replace(*server_instructions.CHECKIN_ROOM):
                 room.append(name)
@@ -597,8 +607,9 @@ class ModuleSource(unittest.TestCase):
         stores = ("STORE_SENTENCE", "STORE_CHECKIN", "STORE_JOIN", "TREND_ROUTE", "TREND_RULES", "FEEDBACK_ROOM")
         self.assertEqual(
             set(assigned),
-            {*names, *stores, "FREE_TEXT_NOTE", "FREE_TEXT_TOOLS", "CHECKIN_SENTENCE", "CHECKIN_ROOM"},
+            {*names, *stores, "FREE_TEXT_NOTE", "FREE_TEXT_TOOLS", "CHECKIN_SENTENCE", "CHECKIN_ROOM", "PLAN_CHANGE"},
         )
+        self.assertEqual(ast.literal_eval(assigned["PLAN_CHANGE"]), server_instructions.PLAN_CHANGE)
         for name in stores:
             if name != "STORE_JOIN":  # built from CHECKIN_ROOM and CHECKIN_SENTENCE by name
                 self.assertEqual(ast.literal_eval(assigned[name]), getattr(server_instructions, name))

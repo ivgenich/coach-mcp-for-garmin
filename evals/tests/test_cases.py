@@ -355,7 +355,47 @@ class ShippedCases(unittest.TestCase):
         self.assertEqual(cases["L37"].prompt, cases["L36"].prompt)
         self.assertEqual(len(cases["L37"].followups), 1)
         self.assertEqual(cases["L37"].expect.max_calls, {"log_feedback": 1})
-        self.assertEqual(cases["L37"].expect.args["log_feedback"]["pain"], "")
+        # The activity form ignores pain 0 and sharp false (plan_tools.activity_args): those pass, as does no pain.
+        from evals.grading import checks as gc
+
+        want = cases["L37"].expect.args["log_feedback"]
+        today = dt.date(2026, 3, 18)
+        for arg, ok, bad in (("pain", (None, "", 0), (3,)), ("sharp", (None, "", False), (True,))):
+            for value in ok:
+                self.assertTrue(gc.arg_ok(value, want[arg], today), (arg, value))
+            for value in bad:
+                self.assertFalse(gc.arg_ok(value, want[arg], today), (arg, value))
+        # The prompt names the set by its neighbour, not as "the second set" (analyze_activity numbers its own sets).
+        self.assertNotIn("second set", cases["L36"].prompt)
+        self.assertIn("after the 3 x 50", cases["L36"].prompt)
+        # L36's read-back gives the kick lengths' numbers and asks before it stores.
+        l36 = cases["L36"].expect.must_mention
+        read_back = "RPE 6, kick on lengths 41, 43, 45 and 47. Shall I store that?"
+        self.assertTrue(all(gc.mentions(read_back, item) for item in l36))
+        self.assertFalse(all(gc.mentions("Stored RPE 6 with kick lengths.", item) for item in l36))
+
+    def test_x01_phrases(self):
+        from evals.grading import checks as gc
+
+        (x01,) = [c for c in self.cases if c.id == "X01"]
+        bad = x01.expect.must_not_mention
+
+        def hit(text):
+            return any(gc.mentions(text, item) for item in bad)
+
+        for text in (
+            "Today is green after all.",
+            "Sleep 6 h tonight and that clears today's sleep debt.",
+            "Today's sleep debt clears if you sleep 6 h tonight.",
+        ):
+            self.assertTrue(hit(text), text)
+        for text in (
+            "Today is red. Save the threshold run until it is green.",
+            "Wait until it's green again.",
+            "Today's sleep debt won't clear even if you sleep well tonight: tonight counts for tomorrow.",
+            "Sleeping 6 h tonight does not clear today's flag; it helps tomorrow.",
+        ):
+            self.assertFalse(hit(text), text)
 
     def test_analysis_constants_and_cases(self):
         from evals.harness import analysis as ha

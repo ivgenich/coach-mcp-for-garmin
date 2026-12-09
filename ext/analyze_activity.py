@@ -176,6 +176,20 @@ SWIM_HISTORY_WEEKS = 8
 FIT_PARSE_S = 20.0
 FIT_PARSES_MAX = 2
 _FIT_SLOTS = threading.BoundedSemaphore(FIT_PARSES_MAX)
+# The history worker (store_only) waits up to FIT_SLOT_WAIT_S for a slot, checking every FIT_SLOT_POLL_S; still
+# none, the job goes back to the queue for FIT_BUSY_DEFER_S without using an attempt (jobqueue.Defer, group
+# FIT_BUSY_GROUP): busy slots say nothing about the activity, so they never fail it for good.
+FIT_SLOT_WAIT_S = FIT_PARSE_S + 5.0
+FIT_SLOT_POLL_S = 0.25
+FIT_BUSY_DEFER_S = 60.0
+FIT_BUSY_GROUP = "fit_busy"
+FIT_BUSY_TEXT = "other activity files are being read; try again in a minute"
+# Garmin has no activity with that id: the fixed "No data:" answer (no id, no Garmin text). tool_errors reads it as
+# no_data too, and the history worker fails such a job for good (analysis_jobs: sc.NoData).
+NO_ACTIVITY_TEXT = (
+    "No data: Garmin has no activity with this id. Check the id (ids come from get_activities or "
+    "get_activities_by_date); repeating the same call will not help."
+)
 _EASY = frozenset(("warmup", "cooldown", "recovery", "recover", "rest"))
 _GARMIN_EASY_INTENSITY = frozenset(("warmup", "cooldown", "recovery", "rest"))
 _DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -1566,14 +1580,28 @@ def _parse_fit(raw: Any) -> Dict[str, Any]:
         _FIT_SLOTS.release()
 
 
-async def _read_fit(raw: Any) -> Dict[str, Any]:
+class FitBusy(Exception):
+    """Every FIT slot stayed taken (FIT_PARSES_MAX files being read) for as long as the caller would wait."""
+
+
+async def _fit_slot(wait_s: float) -> bool:
+    """Take one of the FIT_SLOTS, waiting up to `wait_s` seconds (polled, so a cancelled wait holds no slot)."""
+    deadline = time.monotonic() + wait_s
+    while not _FIT_SLOTS.acquire(blocking=False):
+        if time.monotonic() >= deadline:
+            return False
+        await asyncio.sleep(FIT_SLOT_POLL_S)
+    return True
+
+
+async def _read_fit(raw: Any, wait_s: float = 0.0) -> Dict[str, Any]:
     """The parsed FIT file, read off the event loop (FIT_PARSE_S, FIT_PARSES_MAX); FitUnreadable with a fixed
-    text when it cannot be read, takes too long or every slot is taken. A thread cannot be stopped: one the wait
-    gave up on ends at its own deadline and keeps its slot until then."""
+    text when it cannot be read or takes too long; FitBusy when every slot stays taken for `wait_s` seconds. A
+    thread cannot be stopped: one the wait gave up on ends at its own deadline and keeps its slot until then."""
     import analyze_fit
 
-    if not _FIT_SLOTS.acquire(blocking=False):
-        raise analyze_fit.FitUnreadable("other activity files are being read; try again in a minute")
+    if not await _fit_slot(wait_s):
+        raise FitBusy(FIT_BUSY_TEXT)
     try:
         worker = asyncio.ensure_future(asyncio.to_thread(_parse_fit, raw))
     except BaseException:
@@ -1586,7 +1614,11 @@ async def _read_fit(raw: Any) -> Dict[str, Any]:
         raise analyze_fit.FitUnreadable("the activity file took too long to read") from None
 
 
-async def _lap_inputs(inputs: Dict[str, Any], results: Mapping[str, Dict[str, Any]], key_mode: bool) -> None:
+async def _lap_inputs(
+    inputs: Dict[str, Any], results: Mapping[str, Dict[str, Any]], key_mode: bool, store_only: bool = False
+) -> None:
+    """The laps: Garmin's splits in full mode, the FIT file in key mode. The live tool answers without laps when
+    every FIT slot is taken; the history worker (store_only) waits for one, then defers the job (FitBusy)."""
     raw_laps = sc.data_of(results.get("laps"))
     if not key_mode:
         inputs["laps"] = laps_from_splits(raw_laps)
@@ -1597,7 +1629,14 @@ async def _lap_inputs(inputs: Dict[str, Any], results: Mapping[str, Dict[str, An
 
     parsed: Optional[Dict[str, Any]] = None
     try:
-        parsed = await _read_fit(raw_laps) if raw_laps is not None else None
+        wait_s = FIT_SLOT_WAIT_S if store_only else 0.0
+        parsed = await _read_fit(raw_laps, wait_s) if raw_laps is not None else None
+    except FitBusy as exc:
+        if store_only:
+            import jobqueue
+
+            raise jobqueue.Defer(FIT_BUSY_DEFER_S, FIT_BUSY_GROUP) from None
+        inputs["laps_why"] = f"the activity file could not be read: {exc}"
     except analyze_fit.FitUnreadable as exc:
         inputs["laps_why"] = f"the activity file could not be read: {exc}"
     if parsed is not None:
@@ -1686,8 +1725,9 @@ async def build_inputs(
     store_only: bool = False,
 ) -> Tuple[Dict[str, Any], str]:
     """(analysis_from's inputs, the format) from the Garmin calls. BadArgument for a bad argument, SystemicFailure
-    when the first call fails for every call alike, NoData when Garmin has no such activity. store_only: the calls
-    the extract needs and no feedback (analyze_for_store)."""
+    when the first call fails for every call alike, NoData (NO_ACTIVITY_TEXT) when Garmin has no such activity.
+    store_only: the calls the extract needs and no feedback (analyze_for_store); in key mode it waits for a FIT
+    slot and raises jobqueue.Defer when none frees up (_lap_inputs)."""
     started = time.monotonic()
     number = sc.path_int_id(activity_id if not isinstance(activity_id, str) else activity_id.strip())
     if number is None:
@@ -1706,7 +1746,7 @@ async def build_inputs(
         raise sc.SystemicFailure(failed)
     activity = sc.data_of(first.get("activity"))
     if not isinstance(activity, dict) or not activity:
-        raise sc.NoData(f"Garmin has no activity {number}")
+        raise sc.NoData(NO_ACTIVITY_TEXT)
     facts = activity_facts(activity)
     day, sport = facts["date"], facts["sport"]
     remaining = max(0.0, DEADLINE_S - (time.monotonic() - started))
@@ -1720,7 +1760,7 @@ async def build_inputs(
         "source": "fit" if key_mode else "splits",
         "missing": [],
     }
-    await _lap_inputs(inputs, results, key_mode)
+    await _lap_inputs(inputs, results, key_mode, store_only)
     inputs["thresholds"] = {
         "ftp": sc.data_of(results.get("ftp")),
         "ftp_why": sc.NOT_WITH_KEY if key_mode else _why(results.get("ftp"), "Garmin gave no cycling FTP"),
@@ -1866,6 +1906,8 @@ def register_tools(app: Any, get_client: Callable[[], Any], key_mode: bool = Fal
             inputs, fmt = await build_inputs(get_client(), activity_id, response_format, key_mode=key_mode)
         except (sc.BadArgument, sc.SystemicFailure) as exc:
             return f"Error: {exc}"
+        except sc.NoData:
+            return NO_ACTIVITY_TEXT
         sink: Dict[str, Any] = {}
         result = analysis_from(inputs, fmt, sink)
         await store_analysis(inputs, sink)

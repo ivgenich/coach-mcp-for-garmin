@@ -2677,7 +2677,8 @@ the usual `Error:` text; any other failure of that read stores nothing and answe
 The first call for an activity needs `rpe`. A later call changes only what it gives: a list given replaces
 the stored one, and `[]` empties it (for `equipment`: "none used"); a call that leaves `equipment` out keeps
 the stored value, `null` included. `activity_id` with `clear` true removes that activity's record without a
-Garmin call, and with `ANALYSIS_STORE=on` that activity's stored analyses too, since their extract may hold the
+Garmin call, and with `ANALYSIS_STORE=on` that activity's stored analyses too (only when there was a record to
+remove), since their extract may hold the
 declared lengths and equipment ([Tools: stored activity analyses](tools.md#stored-activity-analyses)); the
 history worker's next scan stores it again without the feedback. Claude reads the values back to the athlete
 in one line before the call, and calls only after

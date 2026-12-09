@@ -30,7 +30,8 @@ serve plan_apply_changes) say which tools change what. launch.main() picks the t
 sends INSTRUCTIONS.
 
 With CHECKIN=on log_checkin writes the athlete's morning check-in to the app's own database: launch.main()
-passes whichever text it picked through with_checkin(), which says so in the first paragraph. The default config
+passes whichever text it picked through with_checkin(), which says so in the first paragraph (and makes
+INSTRUCTIONS_PLAN's "change data" "change Garmin data"). The default config
 still sends INSTRUCTIONS word for word.
 
 With ACTIVITY_FEEDBACK=on log_feedback's activity form also keeps Garmin's date, sport, intensity band and moving
@@ -47,7 +48,10 @@ from what it read, rewritten the same way on every call, and its answer never de
 it keeps its numbers in this server's database, never that it changes data.
 
 Every text routes one workout ("How was my swim?", intervals) to analyze_activity and names it in the fixed-rules
-sentence (1.4.0). Each combination of the switches stays within 2,000 characters.
+sentence (1.4.0). Each combination of the switches stays within 2,000 characters; the longest are within a few
+characters of it, so the data rule is one short sentence and the course route says only "a course": who types
+names, titles, descriptions and notes (the owner, linked apps and coaches) is said in FREE_TEXT_NOTE, at the end
+of the description of each tool whose answer carries them.
 
 claude.ai drops server instructions today, so the data rule also ends the descriptions of the tools whose
 answers carry names and notes: launch.py's ReadOnlyFastMCP.add_tool() appends "\\n\\n" + FREE_TEXT_NOTE to the
@@ -200,6 +204,9 @@ INSTRUCTIONS_PLAN_TRACKING = (
 )
 
 CHECKIN_SENTENCE = "log_checkin stores only the user's morning check-in in this server's database."
+# INSTRUCTIONS_PLAN says only plan_commit and plan_cancel change data; with another writer of this server's database
+# (log_checkin, analyze_activity's store) that is about Garmin data only.
+PLAN_CHANGE = ("plan_cancel change data,", "plan_cancel change Garmin data,")
 # Where a text already says which tools write the app's database, with_checkin() adds log_checkin to that sentence
 # instead of adding CHECKIN_SENTENCE, to stay within 2,048 characters. Every error sentence stays (1.3.1).
 CHECKIN_ROOM = (
@@ -212,8 +219,10 @@ def with_checkin(text: str) -> str:
     """`text` (one of the five INSTRUCTIONS* texts) for a server with CHECKIN=on: in its first paragraph "No tool
     changes any data." becomes "No tool changes Garmin data; " + CHECKIN_SENTENCE; a text whose first paragraph
     holds CHECKIN_ROOM[0] gets CHECKIN_ROOM[1] in its place; any other text gets CHECKIN_SENTENCE at the end of
-    its first paragraph. The rest is unchanged; the result stays ASCII and within 2,048 characters."""
+    its first paragraph, and in a plan-write text "change data" becomes "change Garmin data" (log_checkin
+    changes data too). The rest is unchanged; the result stays ASCII and within 2,048 characters."""
     head, sep, rest = text.partition("\n\n")
+    head = head.replace(PLAN_CHANGE[0], PLAN_CHANGE[1], 1)
     if "No tool changes any data." in head:
         head = head.replace("No tool changes any data.", "No tool changes Garmin data; " + CHECKIN_SENTENCE, 1)
     elif CHECKIN_ROOM[0] in head:
@@ -266,7 +275,7 @@ def with_analysis_store(text: str, trend: bool) -> str:
     is unchanged; the result stays ASCII and within 2,048 characters. The switch off: launch.main() never calls
     it, so the text is the same byte for byte."""
     head, sep, rest = text.partition("\n\n")
-    head = head.replace("plan_cancel change data,", "plan_cancel change Garmin data,", 1)
+    head = head.replace(PLAN_CHANGE[0], PLAN_CHANGE[1], 1)
     if "No tool changes any data." in head:
         head = head.replace("No tool changes any data.", "No tool changes Garmin data; " + STORE_SENTENCE, 1)
     else:

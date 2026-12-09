@@ -291,10 +291,30 @@ class Calls(unittest.TestCase):
         self.assertEqual(client.calls, ["get_activity"])
 
     def test_no_such_activity(self):
+        import tool_errors
+
         data = sup.fixture("swim_pool")
         del data["responses"]["get_activity"]
-        with self.assertRaises(sc.NoData):
+        with self.assertRaises(sc.NoData) as caught:
             run("swim_pool", client=sup.FakeClient(data))
+        # Round 2 (1.4.0): the fixed "No data:" text, read as no_data wherever it lands (it was "Internal server
+        # error"), with no id in it.
+        text = str(caught.exception)
+        self.assertEqual(text, aa.NO_ACTIVITY_TEXT)
+        self.assertTrue(text.startswith("No data: ") and text.isascii())
+        self.assertNotIn(str(data["activity_id"]), text)
+        self.assertEqual(tool_errors.classify_text(text)[0], tool_errors.NO_DATA)
+        self.assertEqual(tool_errors.classify_exception(caught.exception)[0], tool_errors.NO_DATA)
+        # The tool answers it as its own text.
+        tools = []
+
+        class App:
+            def tool(self):
+                return lambda fn: tools.append(fn) or fn
+
+        aa.register_tools(App(), lambda: sup.FakeClient(data))
+        with mock.patch.object(ds, "_upstream", sup.upstream):
+            self.assertEqual(asyncio.run(tools[0](str(data["activity_id"]))), aa.NO_ACTIVITY_TEXT)
 
     def test_bad_arguments(self):
         client = sup.FakeClient(sup.fixture("swim_pool"))

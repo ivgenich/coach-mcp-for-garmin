@@ -214,7 +214,7 @@ database). With `CHECKIN=on` the text picked goes through `with_checkin()`: "No 
 data." becomes "No tool changes Garmin data; log_checkin stores only the user's morning check-in
 in this server's database." (in `INSTRUCTIONS_PLAN_TRACKING` `log_checkin` joins the sentence on what writes
 the app's database, and in `INSTRUCTIONS_PLAN` and `INSTRUCTIONS_TRACKING` the sentence ends the first
-paragraph). With `ACTIVITY_FEEDBACK=on` the text first goes through `with_activity_feedback()`: in
+paragraph; `INSTRUCTIONS_PLAN` then says "change Garmin data"). With `ACTIVITY_FEEDBACK=on` the text first goes through `with_activity_feedback()`: in
 `INSTRUCTIONS_TRACKING` `log_feedback`'s sentence adds what the activity form keeps from Garmin (the activity's date,
 sport, intensity band and moving time). With `ANALYSIS_STORE=on` the text then goes through `with_analysis_store()`:
 "No tool changes any data." becomes "No tool changes Garmin data; analyze_activity keeps its numbers in this
