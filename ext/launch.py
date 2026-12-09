@@ -1817,6 +1817,9 @@ def _build_setup_page(config, environ):
 
 def _with_database_writes(instructions, allowed):
     """`instructions` with what the app's own database keeps, whichever text main() picked."""
+    if getattr(_FEATURES, "activity_feedback", False) and "log_feedback" in allowed:
+        # ACTIVITY_FEEDBACK=on: log_feedback's activity form also keeps the activity's date, sport, band and time.
+        instructions = server_instructions.with_activity_feedback(instructions)
     if allowed & CHECKIN_WRITE_TOOLS:
         # CHECKIN=on: log_checkin writes the app's database; the text says so, whichever text it is.
         instructions = server_instructions.with_checkin(instructions)

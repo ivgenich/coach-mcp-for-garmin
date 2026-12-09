@@ -225,7 +225,7 @@ compact numeric extract per lap and pool length (numbers and fixed words, never 
 [Analyze one activity: stored analyses](analyze-activity.md#stored-analyses)). When `analyze_activity`'s rules
 version changes, the worker re-derives every result from its extract without calling Garmin. With the store on,
 the server's instructions say that `analyze_activity` keeps its numbers in this server's database, and route
-trends to `get_metric_trend`. Rows are kept as long as the history (`history_extract.RETENTION_DAYS`, 392 days) and deleted at
+the trends of these session metrics (not HRV, VO2max, load or sleep) to `get_metric_trend`. Rows are kept as long as the history (`history_extract.RETENTION_DAYS`, 392 days) and deleted at
 each app start, on each write and read, and by the worker's daily sweep; `HISTORY_FORGET=yes` drops them.
 
 #### get_metric_trend

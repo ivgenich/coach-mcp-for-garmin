@@ -419,9 +419,17 @@ class Pieces(unittest.TestCase):
         aa.register_tools(App(), lambda: None)
         text = tools[0].__doc__
         self.assertEqual(tools[0].__name__, "analyze_activity")
-        self.assertLess(len(text), 1000)
+        self.assertLess(len(text), 1200)
         for word in ("diagnos", "medical", "injur"):
             self.assertNotIn(word, text.lower())
+        # 1.4.0 review (L1): fins_suspected is a guess, the feedback block is named, and no context Garmin does not
+        # share in key mode is promised (readiness only "where Garmin shares" it).
+        flat = " ".join(text.split())
+        self.assertIn("the server's guess from speed and strokes: say fins may have been used", flat)
+        self.assertIn('"feedback" block', flat)
+        self.assertIn("felt_harder_than_usual", flat)
+        self.assertIn("the context Garmin shares", flat)
+        self.assertNotIn("readiness and the day before's load", flat)
 
 
 # --- stored analyses (ANALYSIS_STORE=on) and how it felt (ACTIVITY_FEEDBACK=on), 1.4.0 ------------------------
