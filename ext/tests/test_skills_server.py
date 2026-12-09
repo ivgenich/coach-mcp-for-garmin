@@ -276,6 +276,7 @@ MODES = {
         "CHECKIN": "on",
     },
     "key+checkin": {"GARMIN_AUTH": "key", "CHECKIN": "on", "DATABASE_URL": DB},
+    "key+analysis": {"GARMIN_AUTH": "key", "ANALYSIS_STORE": "on", "DATABASE_URL": DB},
     "full, narrowed": {**FULL, "GARMIN_ENABLED_TOOLS": "get_daily_status,get_courses,get_course_profile"},
 }
 EXPECTED = {
@@ -291,6 +292,7 @@ EXPECTED = {
         "workout-review",
     ],
     "key+checkin": ["morning-check-in", "weekly-review", "workout-review"],
+    "key+analysis": ["morning-check-in", "weekly-review", "workout-review"],
     "full, narrowed": ["morning-check-in"],
 }
 
@@ -334,6 +336,8 @@ class Modes(UpstreamCase):
         self.assertIn("plan_review_week", by_name(tracking)["weekly-review"])
         self.assertNotIn("get_checkins", by_name(plan)["morning-check-in"])
         self.assertIn("get_checkins", by_name(tracking)["morning-check-in"])
+        self.assertNotIn("get_metric_trend", by_name(ss.load(self.allowed(MODES["key"])))["workout-review"])
+        self.assertIn("get_metric_trend", by_name(ss.load(self.allowed(MODES["key+analysis"])))["workout-review"])
 
     def write_tools(self):
         return set(self.launch.OWN_WRITE_TOOLS) | set(self.launch._upstream_write_tools()) | WRITE_TOOLS

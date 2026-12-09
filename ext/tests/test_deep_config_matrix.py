@@ -576,6 +576,14 @@ class ServedMatrix(UpstreamCase):
         garmin_paths.allow_plan_writes(())
         launch = load_launch(self)
         self.addCleanup(setattr, sys, "stdout", sys.stdout)
+        # CHECKIN, ACTIVITY_FEEDBACK and ANALYSIS_STORE turn module state on at registration: off again after
+        # the test, or a later test in this process sees them on (test_launch_checkin.Served.test_off).
+        import activity_feedback
+        import analysis_tools
+        import checkin
+
+        for module in (checkin, activity_feedback, analysis_tools):
+            self.addCleanup(module.configure, None)
         for name in UPSTREAM_MODULES:
             module = getattr(garmin_mcp, name)
             self.addCleanup(setattr, module, "garmin_client", getattr(module, "garmin_client", None))

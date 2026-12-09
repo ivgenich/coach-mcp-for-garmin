@@ -89,7 +89,7 @@ class PgAnalyses(unittest.TestCase):
                 c, f"SELECT result::text || extract::text FROM {ast.TABLE} WHERE account_fp = %s", (self.fp,)
             )
         self.assertNotIn("CANARY", repr(text))
-        self.assertEqual(self.bound, [self.fp] * 5)
+        self.assertEqual(self.bound, [self.fp] * 10)  # each store checks it on its 4 saves and 1 trend read
 
     def test_a_job_transaction_commits_or_rolls_back_with_it(self):
         with self.assertRaises(RuntimeError):

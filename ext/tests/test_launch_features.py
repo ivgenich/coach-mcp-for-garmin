@@ -194,6 +194,13 @@ class SetupFeatures(unittest.TestCase):
         self.addCleanup(lambda: (root.handlers.__setitem__(slice(None), saved[0]), root.setLevel(saved[1])))
         # Runs first (cleanups are LIFO): a token thread a test started must not log into the next test.
         self.addCleanup(self.join_token_threads)
+        # With a DATABASE_URL and psycopg installed (the Postgres leg) these start real threads that import the real
+        # stores beside the fake plan_store of fake_history() and log into captured_records; test_launch_checkin
+        # and test_analysis_tools test them.
+        for name in ("_start_checkin_retention", "_start_analysis_retention"):
+            patcher = mock.patch.object(self.launch, name)
+            patcher.start()
+            self.addCleanup(patcher.stop)
 
     @staticmethod
     def join_token_threads():
@@ -1138,7 +1145,8 @@ class PlanToolPolicy(UpstreamCase):
         with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "launch.py")) as fh:
             self.assertIn("_register_plan_tools(app, _FEATURES, get_client, guard=lambda: _GUARD)", fh.read())
         self.assertIn("log_feedback", self.launch.NO_GARMIN_TOOLS)
-        app.tool.assert_called_once_with(name="plan_get", description="Stored plan.")
+        # once per _register_plan_tools call above
+        self.assertEqual(app.tool.call_args_list, [mock.call(name="plan_get", description="Stored plan.")] * 2)
 
     def test_a_failing_register_leaves_the_server_up(self):
         module = types.ModuleType("plan_tools")
