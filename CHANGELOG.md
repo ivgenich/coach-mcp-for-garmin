@@ -65,6 +65,13 @@ and so what a MAJOR, MINOR or PATCH release may change:
   call, an atomic daily share, no-op jobs on a worker without the switch (which `compose.history.yaml` now
   passes); the live store skips another owner's activity and rows past the retention, and `log_feedback`'s clear
   deletes the activity's stored analyses ([History worker](docs/history-worker.md#stored-activity-analyses)).
+- `analyze_activity` before release (review): key mode reads the FIT file in a worker thread, at most 20 s and two
+  files at a time, up to 8 MiB, keeping only the messages it needs and each length once; every damaged archive
+  is the one fixed "unreadable archive"; a yard pool's length stays in metres (50 yd was 41.81 m) and its set reps
+  are named in yards; a day-before load of 0 counts; length rows and `fins_suspected` entries carry `n`, the
+  `log_feedback` length number; sets give `first_lap` and `last_lap` for `laps`; equipment given as `[]` declares
+  no equipment and clears `fins_suspected`; a one-step steady workout is steady for `get_metric_trend`
+  ([Analyze one activity](docs/analyze-activity.md)).
 - Evals: `scripts/evals.sh` refuses to run on an evals venv that no longer matches the locked pins or the
   upstream commit, lists the differences and says to run `scripts/evals.sh setup`
   ([Run it](docs/evals.md#run-it)).

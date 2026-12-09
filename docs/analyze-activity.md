@@ -14,7 +14,8 @@ analyze_activity(activity_id, response_format="concise")
 
 - `activity_id`: the activity's id, from `get_activities` or `get_activities_by_date`.
 - `response_format`: `concise` (totals, one row per set, the blocks, flags and `missing`; at most about
-  1,500 tokens) or `detailed` (also every rep, or every length of a swim, up to 300 rows).
+  1,500 tokens) or `detailed` (also every rep, or every length of a swim, up to 300 rows; past them a swim's
+  `fins_suspected` lengths still come, and `rows_not_shown` counts the rest).
 
 Every answer carries `rules_version` (`ANALYSIS_RULES_VERSION`, its own number, 1 in 1.4.0),
 `thresholds_used` (every rule value it applied) and `missing`: each value Garmin did not give, with a
@@ -27,11 +28,11 @@ reason. A missing value is never estimated.
 | `activity` | Type key, sport, local date and start time, lap count, where the laps came from (`splits` in full mode, `fit` in key mode), and for a swim with heart rate the HR source |
 | `totals` | Duration, moving time, distance, average and max HR, load; for a ride average and normalised power |
 | `workout` | Whether a planned workout is linked, and how the laps met its steps (`step_index` or `lap_order`) |
-| `sets` | One row per set: reps, rep size, laps, target, mean, % of target, bands, spread, fade, HR drift. A swim set: mean time, pace per 100 m, spread and fade in seconds, HR drift, fins-suspected lengths |
+| `sets` | One row per set: reps, rep size, `first_lap` and `last_lap`, target, mean, % of target, bands, spread, fade, HR drift. A swim set: rep distance (in yards in a yard pool: `"100 yd"`), mean time, pace per 100 m, spread and fade in seconds, HR drift, fins-suspected lengths |
 | `reps` | How many reps, how many are in sets, and the bands of all of them (runs, rides) |
-| `swim` | Pool length; lengths counted as `normal`, `fins_suspected`, `drill`, `rest`; kick and length-error lengths; the normal lengths' median time, strokes and SWOLF per 25 m and best 25, 50 and 100 m; the fins-suspected lengths |
+| `swim` | Pool length in metres; lengths counted as `normal`, `fins_suspected`, `drill`, `rest`; kick and length-error lengths; the normal lengths' median time, strokes and SWOLF per 25 m and best 25, 50 and 100 m; the first 10 fins-suspected lengths, each with its number `n` and lap |
 | `thresholds` | The sport's threshold with its value, date and source |
-| `context` | Last night's sleep, the morning's readiness, the day before's activities and load |
+| `context` | Last night's sleep, the morning's readiness, the day before's activities and load (an activity with load 0 counts as 0) |
 | `feedback` | Only with `ACTIVITY_FEEDBACK=on` and a record for this activity: rpe, sRPE, equipment, the usual rpe and `felt_harder_than_usual` ([How it felt](#how-it-felt)) |
 | `flags` | `fins_suspected`, `length_errors_suspected`, `kick_lengths_suspected`, `wrist_hr_in_water_low_confidence`, `felt_harder_than_usual` |
 
@@ -42,9 +43,9 @@ A concise example (a synthetic pool swim, shortened):
  "activity": {"id": 9100000001, "type": "lap_swimming", "sport": "swim", "date": "2026-03-17",
               "start_local": "07:00", "laps": 62, "source": "splits", "hr_source": "wrist_assumed"},
  "totals": {"duration_min": 60.4, "moving_min": 58.6, "distance_m": 1300, "avg_hr": 104, "max_hr": 128, "load": 41.0},
- "sets": [{"set": 2, "reps": 4, "rep": "25 m", "laps": [15, 21], "mean_s": 24.0, "pace_100m": "1:36",
+ "sets": [{"set": 2, "reps": 4, "rep": "25 m", "first_lap": 15, "last_lap": 21, "mean_s": 24.0, "pace_100m": "1:36",
            "spread_s": 2.6, "fade_s": 2.6, "hr_drift": 0, "fins_suspected": 4},
-          {"set": 8, "reps": 2, "rep": "100 m", "laps": [55, 57], "mean_s": 153.3, "pace_100m": "2:33",
+          {"set": 8, "reps": 2, "rep": "100 m", "first_lap": 55, "last_lap": 57, "mean_s": 153.3, "pace_100m": "2:33",
            "spread_s": 15.7, "fade_s": -15.7, "hr_drift": 6, "fins_suspected": 0}],
  "swim": {"pool_m": 25.0, "lengths": {"normal": 48, "fins_suspected": 4, "drill": 0, "rest": 33},
           "normal": {"lengths": 48, "median_s_per_25m": 38.5, "median_strokes_per_25m": 17.0,
@@ -94,7 +95,14 @@ enough. It is always "suspected": the server guesses from speed and strokes. Gua
 median speed or more, or 0.55 times or less with 1.6 times the strokes, is a suspected Garmin length error (a
 missed or extra turn); 2 strokes or fewer is a suspected kick length. Both stay `normal` but count in no
 statistic. Times and strokes are per 25 m in every pool (a 25 yd pool too); SWOLF per 25 m is time plus
-strokes; the best 25, 50 and 100 m come from consecutive normal lengths of one lap.
+strokes; the best 25, 50 and 100 m come from consecutive normal lengths of one lap. The pool length is in
+metres in both modes (the FIT file stores metres for a yard pool too: 25 yd is 22.86 m, 50 yd 45.72 m). In a
+yard pool (20, 25, 33⅓ or 50 yd) a set's rep is named in yards: 4 lengths of 25 yd are `"100 yd"`, not
+`"91 m"`.
+
+**Length numbers.** Every row of the detailed length list and every `swim.fins_suspected` entry carries `n`,
+the length's number in the swim: 1 is the first length, rest lengths count. It is the number `log_feedback`'s
+`lengths_override` takes as `length`.
 
 **Heart rate in the water.** A wrist sensor reads poorly in water. A swim's HR carries the flag
 `wrist_hr_in_water_low_confidence` unless the activity file shows a chest strap (key mode). Full mode cannot
@@ -112,8 +120,10 @@ swim threshold pace the swim plan estimates from the pool swims of the 8 weeks t
 above run first; then the athlete's classes replace theirs. A declared length (`lengths_override`, length 1 is
 the swim's first length, rest lengths counted) keeps its class: `normal`, `fins`, `drill`, `rest` or `kick`; a
 length with no distance takes only `rest`. Equipment with `fins` turns every `fins_suspected` length into a
-declared `fins` length. Equipment without fins turns them into `normal` lengths, with a note; an empty equipment
-list declares nothing. The normal-length statistics then use these classes.
+declared `fins` length. Equipment without fins turns them into `normal` lengths, with a note. An equipment list
+given empty (`[]`) declares no equipment: the `fins_suspected` lengths become `normal` too, with the note
+"Declared: no equipment". Equipment never given declares nothing, and the suspicion stays. The normal-length
+statistics then use these classes.
 
 **Felt harder than usual.** The athlete's usual rpe is the median of their earlier records of the same sport and
 intensity band: the 180 days before the activity's day, at most the 50 newest, this activity left out
@@ -125,11 +135,17 @@ compares the session only with the athlete's own sessions; it feeds no other rul
 
 | | `full` | `key` |
 |---|---|---|
-| Laps and lengths | Garmin's splits | The activity's FIT file, read by `ext/analyze_fit.py` |
+| Laps and lengths | Garmin's splits | The activity's FIT file, read by `ext/analyze_fit.py` (see below) |
 | Planned workout | The Garmin calendar | Only the steps the watch wrote into the file |
 | Thresholds | FTP, lactate threshold, swim estimate | Swim estimate only (FTP and lactate threshold are in `missing`) |
 | Readiness | Yes | In `missing` |
 | HR source of a swim | Assumed wrist | Wrist or strap, from the file |
+
+In key mode the server reads the FIT file in a worker thread, never on its event loop, for at most 20 s, and at
+most two files at a time. A file over 8 MiB (a 24-hour ride with power, heart rate and GPS each second is about
+5 MB), a damaged archive, a file that takes longer, or a call while two files are being read gets no laps, and
+`missing` says why. Only the lap, length, workout step, session and device messages are kept; a lap's lengths
+must follow the previous lap's.
 
 Garmin calls go through the call guard like every tool's ([How it works](how-it-works.md)): the activity
 first, alone, so a login or rate-limit failure stops there.
@@ -141,10 +157,12 @@ activity](training-plan.md#feedback-per-activity)) and a `log_feedback` record f
 changes in two places:
 
 - A pool swim's lengths follow the athlete's declared lengths and equipment ([the rules](#analysis-rules-v1)).
-  The `swim` block gains `fins` and `kick` counts and a `feedback` part: `lengths_declared`, and `fins`, which
+  When the record declares something about the swim (equipment given, even empty, or declared lengths), the
+  `swim` block gains `fins` and `kick` counts and a `feedback` part: `lengths_declared`, and `fins`, which
   says where the fins lengths come from (`declared` or `suspected`, null when there are none). A declared length
   has `"src": "declared"` in the detailed list.
-- A `feedback` block: `rpe`, `srpe` (rpe x moving minutes), `equipment`, `usual_rpe` (`median`, `n`, `days`, or
+- A `feedback` block: `rpe`, `srpe` (rpe x moving minutes), `equipment` (null when none was given, `[]` for
+  none), `usual_rpe` (`median`, `n`, `days`, or
   null with the reason in `missing`) and `felt_harder_than_usual` (true, false, or null without enough earlier
   records); the flag `felt_harder_than_usual` when it is true.
 

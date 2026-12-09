@@ -62,7 +62,11 @@ Context. Last night's sleep (the night filed under the activity's day), the morn
 the day before's activities and load.
 
 concise: totals, set rows (at most concise_sets_max), the blocks, flags and missing, about 1,500 tokens at most.
-detailed adds every rep, or every length of a swim (at most detailed_rows_max rows).
+detailed adds every rep, or every length of a swim (at most detailed_rows_max rows, then the fins_suspected
+lengths past them). Every length row and swim.fins_suspected entry carries n, the length's number in the swim (1
+= the first, rest lengths counted): log_feedback's lengths_override "length". A set gives first_lap and
+last_lap. The pool length is in metres in both modes; in a yard pool (YARD_POOLS_M) a swim set's rep is named in
+yards.
 
 Names, notes and descriptions typed in Garmin never reach the answer; only numbers, type keys and dates do.
 
@@ -71,7 +75,9 @@ switch off or no record the answer is byte for byte the one above). The athlete'
 length (its "length" is the length number n: 1 = the first length, rest lengths counted); a length with no
 distance takes only "rest". The rules run first, then the declared classes replace theirs. Equipment with fins
 turns every fins_suspected length into a declared "fins" length; equipment logged without fins turns them into
-normal lengths (an empty equipment list declares nothing). The normal-length statistics then use these classes.
+normal lengths; an equipment list given empty ([]) declares no equipment and turns them into normal lengths too
+(note "Declared: no equipment"); equipment never given (None) declares nothing. The normal-length statistics then
+use these classes.
 The answer gains a "feedback" block: rpe, sRPE, equipment, the athlete's usual rpe (the median of their earlier
 records of the same sport and intensity band, at most felt_harder_records_max of the felt_harder_days days before
 the activity's day, this activity left out) and felt_harder_than_usual: true when there are at least
@@ -96,6 +102,7 @@ import os
 import re
 import statistics
 import sys
+import threading
 import time
 from typing import Any, Callable, Coroutine, Dict, List, Mapping, Optional, Sequence, Tuple
 
@@ -163,6 +170,12 @@ CHARS_PER_TOKEN = 3.0
 CALL_TIMEOUT_S = 30.0
 DEADLINE_S = 45.0
 SWIM_HISTORY_WEEKS = 8
+# Key mode: the activity's FIT file is read in a worker thread (never on the server's event loop), for at most
+# FIT_PARSE_S seconds (analyze_fit stops itself then), and at most FIT_PARSES_MAX files at a time; a call past
+# that answers without laps (security review M2).
+FIT_PARSE_S = 20.0
+FIT_PARSES_MAX = 2
+_FIT_SLOTS = threading.BoundedSemaphore(FIT_PARSES_MAX)
 _EASY = frozenset(("warmup", "cooldown", "recovery", "recover", "rest"))
 _GARMIN_EASY_INTENSITY = frozenset(("warmup", "cooldown", "recovery", "rest"))
 _DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -187,6 +200,12 @@ def _miss(missing: Missing, field: str, reason: str) -> None:
 def _pos(value: Any) -> Optional[float]:
     v = sc.num(value)
     return float(v) if v is not None and v > 0 else None
+
+
+def _load(value: Any) -> Optional[float]:
+    """A training load: 0 is a load (a short easy activity), a negative or missing one is not."""
+    v = sc.num(value)
+    return float(v) if v is not None and v >= 0 else None
 
 
 def _r(value: Optional[float], nd: int = 0) -> Any:
@@ -591,7 +610,8 @@ def _set_rows(reps: Sequence[Dict[str, Any]], sport: str) -> List[Dict[str, Any]
             "set": number,
             "reps": len(group),
             "rep": group[0]["rep"],
-            "laps": [group[0]["lap"], group[-1]["lap"]],
+            "first_lap": group[0]["lap"],
+            "last_lap": group[-1]["lap"],
             "unit": unit_of(kind, sport),
             "target": group[0]["target"],
             "mean": None,
@@ -760,8 +780,10 @@ _DECLARED = {"normal": "normal", "fins": "fins", "drill": "drill", "rest": "rest
 
 def apply_feedback(rows: List[Dict[str, Any]], feedback: Mapping[str, Any], missing: Missing) -> Dict[str, Any]:
     """The athlete's classes over the rules' (module docstring), in place; the swim block's "feedback" part.
-    feedback: {"equipment": [...], "over": {length number: declared class}}."""
-    equipment = list(feedback.get("equipment") or [])
+    feedback: {"equipment": [...] or None, "over": {length number: declared class}}. Equipment None: none was
+    declared (the suspicion stays); []: the athlete declared no equipment (the suspicion clears)."""
+    given = feedback.get("equipment")
+    equipment: Optional[List[str]] = None if given is None else list(given)
     over: Mapping[Any, str] = feedback.get("over") or {}
     numbers = {r.get("n") for r in rows}
     applied = cleared = 0
@@ -775,9 +797,9 @@ def apply_feedback(rows: List[Dict[str, Any]], feedback: Mapping[str, Any], miss
             r.update(cls=_DECLARED[declared], kick=False, error=False, src="declared")
             r.pop("by_set", None)
             applied += 1
-        elif r["cls"] == "fins_suspected" and "fins" in equipment:
+        elif r["cls"] == "fins_suspected" and equipment is not None and "fins" in equipment:
             r.update(cls="fins", src="declared")
-        elif r["cls"] == "fins_suspected" and equipment:
+        elif r["cls"] == "fins_suspected" and equipment is not None:
             r.update(cls="normal", src="declared")
             cleared += 1
     if ignored:
@@ -796,7 +818,8 @@ def apply_feedback(rows: List[Dict[str, Any]], feedback: Mapping[str, Any], miss
     }
     if cleared:
         part["fins_suspected_cleared"] = cleared
-        part["note"] = f"Equipment logged without fins: {cleared} length(s) that looked like fins count as normal."
+        why = "Declared: no equipment" if not equipment else "Equipment logged without fins"
+        part["note"] = f"{why}: {cleared} length(s) that looked like fins count as normal."
     return part
 
 
@@ -853,7 +876,7 @@ def swim_block(
         "length_error_suspected": sum(1 for r in rows if r["error"]),
         "normal": None,
         "fins_suspected": [
-            {"lap": r["lap"], "s": _r(r.get("seconds"), 1), "strokes": _r(r.get("strokes"))}
+            {"n": r.get("n"), "lap": r["lap"], "s": _r(r.get("seconds"), 1), "strokes": _r(r.get("strokes"))}
             for r in rows
             if r["cls"] == "fins_suspected"
         ][:FINS_LISTED],
@@ -877,9 +900,29 @@ def swim_block(
     return block, rows
 
 
-def swim_set_rows(laps: Sequence[Dict[str, Any]], rows: Sequence[Mapping[str, Any]]) -> List[Dict[str, Any]]:
-    """One row per swim set: reps, rep distance, mean time and pace, spread and fade (s), HR drift, and how many
-    of its lengths are fins_suspected."""
+# The yard pools (20, 25, 33 1/3 and 50 yd) in metres: a set's rep in such a pool is named in yards.
+YARD_POOLS_M = (18.288, 22.86, 30.48, 45.72)
+YARD_M = 0.9144
+
+
+def pool_unit(pool_m: Optional[float]) -> str:
+    """ "yd" for a yard pool (YARD_POOLS_M, within 2 cm), else "m"."""
+    if pool_m and any(abs(float(pool_m) - y) <= 0.02 for y in YARD_POOLS_M):
+        return "yd"
+    return "m"
+
+
+def _rep_distance(meters: float, unit: str) -> str:
+    """ "100 m", or "100 yd" for 91.44 m in a yard pool."""
+    return f"{int(round(meters / YARD_M))} yd" if unit == "yd" else f"{int(round(meters))} m"
+
+
+def swim_set_rows(
+    laps: Sequence[Dict[str, Any]], rows: Sequence[Mapping[str, Any]], pool_m: Optional[float] = None
+) -> List[Dict[str, Any]]:
+    """One row per swim set: reps, rep distance (in yards in a yard pool), its first and last lap, mean time and
+    pace, spread and fade (s), HR drift, and how many of its lengths are fins_suspected."""
+    unit = pool_unit(pool_m)
     by_n = {lap["n"]: lap for lap in laps}
     out = []
     for i, group in enumerate(swim_sets(laps), 1):
@@ -889,8 +932,9 @@ def swim_set_rows(laps: Sequence[Dict[str, Any]], rows: Sequence[Mapping[str, An
         row: Dict[str, Any] = {
             "set": i,
             "reps": len(items),
-            "rep": f"{int(round(meters))} m",
-            "laps": [group[0], group[-1]],
+            "rep": _rep_distance(meters, unit),
+            "first_lap": group[0],
+            "last_lap": group[-1],
             "mean_s": _r(math.fsum(secs) / len(secs), 1) if secs else None,
             "pace_100m": _pace(meters * len(secs) / math.fsum(secs), 100.0) if secs and meters else None,
             "spread_s": _r(max(secs) - min(secs), 1) if secs else None,
@@ -998,13 +1042,14 @@ def context_block(day: str, raw: Mapping[str, Any], missing: Missing, key_mode: 
             missing, "context.previous_day", raw.get("previous_why") or "the day before's activities could not be read"
         )
     else:
-        loads = [_pos(a.get("activityTrainingLoad")) for a in prev if isinstance(a, dict)]
+        loads = [_load(a.get("activityTrainingLoad")) for a in prev if isinstance(a, dict)]
+        known = [x for x in loads if x is not None]
         out["previous_day"] = {
             "date": (dt.date.fromisoformat(day) - dt.timedelta(days=1)).isoformat(),
             "activities": len(loads),
-            "load": _r(math.fsum(x for x in loads if x), 1) if loads and all(loads) else (0 if not loads else None),
+            "load": (_r(math.fsum(known), 1) if len(known) == len(loads) else None) if loads else 0,
         }
-        if loads and not all(loads):
+        if len(known) < len(loads):
             _miss(missing, "context.previous_day.load", "Garmin gave no load for some of that day's activities")
     return out
 
@@ -1028,7 +1073,7 @@ def _swim_part(
     block, rows = swim_block(laps, inputs.get("pool_m"), missing, inputs.get("swim_feedback"))
     if sink is not None:
         sink.update(rows=rows, pool=_pool_m(laps, inputs.get("pool_m")))
-    out["sets"] = swim_set_rows(laps, rows)
+    out["sets"] = swim_set_rows(laps, rows, _pool_m(laps, inputs.get("pool_m")))
     out["swim"] = block
     if block["fins_suspected"]:
         flags.append("fins_suspected")
@@ -1042,6 +1087,7 @@ def _swim_part(
         out["activity"]["hr_source"] = "wrist" if inputs.get("hr_strap") is False else "wrist_assumed"
     return [
         {
+            "n": r.get("n"),
             "lap": r["lap"],
             "cls": r["cls"],
             "s": _r(r.get("seconds"), 1),
@@ -1103,7 +1149,7 @@ def feel_block(
     out: Dict[str, Any] = {
         "rpe": rpe,
         "srpe": record.get("srpe"),
-        "equipment": list(record.get("equipment") or []),
+        "equipment": None if record.get("equipment") is None else list(record["equipment"]),
         "usual_rpe": None,
         "felt_harder_than_usual": None,
     }
@@ -1184,9 +1230,13 @@ def analysis_from(
         out["sets"] = out["sets"][:shown]
     if response_format == "detailed":
         cap = int(RULES["detailed_rows_max"])
-        out["lengths" if sport == "swim" and facts["pool"] else "rep_list"] = detail[:cap]
-        if len(detail) > cap:
-            out["rows_not_shown"] = len(detail) - cap
+        shown_rows = detail[:cap]
+        if sport == "swim" and facts["pool"]:
+            # past the cap, the fins_suspected lengths still come, each with its n (log_feedback's length)
+            shown_rows += [r for r in detail[cap:] if r.get("cls") == "fins_suspected"][:cap]
+        out["lengths" if sport == "swim" and facts["pool"] else "rep_list"] = shown_rows
+        if len(detail) > len(shown_rows):
+            out["rows_not_shown"] = len(detail) - len(shown_rows)
     out["thresholds"] = thresholds
     if facts["date"]:
         out["context"] = context_block(
@@ -1236,11 +1286,29 @@ def _length_input_cls(length: Mapping[str, Any]) -> str:
 
 
 def _swim_feedback(record: Optional[Mapping[str, Any]]) -> Optional[Dict[str, Any]]:
-    """apply_feedback's input from an activity_feedback record; None without one."""
+    """apply_feedback's input from an activity_feedback record; None without one, or when it declares nothing
+    about the swim (no equipment given, no lengths). The record's equipment is None when it was never given and
+    [] when the athlete gave an empty list (no equipment)."""
     if not isinstance(record, Mapping):
         return None
     over = {int(o["length"]): str(o["class"]) for o in record.get("lengths_override") or [] if isinstance(o, Mapping)}
-    return {"equipment": list(record.get("equipment") or []), "over": over}
+    given = record.get("equipment")
+    if given is None and not over:
+        return None
+    return {"equipment": None if given is None else list(given), "over": over}
+
+
+def _one_work_step(steps: Sequence[Optional[Mapping[str, Any]]]) -> bool:
+    """True when the laps met one work step only and its laps run together (no easy lap between them): a steady
+    workout (warm-up, one work step, cool-down; auto-laps may cut the work step into several laps). Its laps are
+    "active" in the extract, not "interval", so get_metric_trend counts the session as steady (review C5); a
+    repeat of work and rest steps stays "interval"."""
+    work = [
+        i for i, step in enumerate(steps) if step is not None and str(step.get("type") or "").lower() not in _EASY_KIND
+    ]
+    if not work or len({id(steps[i]) for i in work}) != 1:
+        return False
+    return work == list(range(work[0], work[-1] + 1))
 
 
 def extract_from(inputs: Mapping[str, Any], sink: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
@@ -1255,6 +1323,7 @@ def extract_from(inputs: Mapping[str, Any], sink: Mapping[str, Any]) -> Optional
     if not facts["date"] or not isinstance(laps, list):
         return None
     steps: Sequence[Optional[Mapping[str, Any]]] = sink.get("steps") or [None] * len(laps)
+    steady = _one_work_step(steps)
     rows: List[Dict[str, Any]] = []
     for i, (lap, step) in enumerate(zip(laps, steps)):
         row: Dict[str, Any] = {
@@ -1272,7 +1341,7 @@ def extract_from(inputs: Mapping[str, Any], sink: Mapping[str, Any]) -> Optional
         if step is not None:
             index = lap.get("step_index")
             row["step"] = index if isinstance(index, int) else i
-            row["kind"] = _EASY_KIND.get(str(step.get("type") or "").lower(), "interval")
+            row["kind"] = _EASY_KIND.get(str(step.get("type") or "").lower(), "active" if steady else "interval")
             target, _why = rep_target(step, facts["sport"], sink.get("ftp"))
             if target is not None:
                 row.update(lo=target["low"], hi=target["high"], tt=target["kind"])
@@ -1378,8 +1447,8 @@ def inputs_from_extract(extract: Mapping[str, Any]) -> Dict[str, Any]:
         "matched": (steps, "extract") if linked else ([None] * len(laps), None),
         "missing": [],
     }
-    if x["equipment"] is not None:
-        inputs["swim_feedback"] = {"equipment": list(x["equipment"]), "over": over}
+    if x["equipment"] is not None or over:
+        inputs["swim_feedback"] = {"equipment": None if x["equipment"] is None else list(x["equipment"]), "over": over}
     return inputs
 
 
@@ -1487,7 +1556,37 @@ def _calls(
     return calls
 
 
-def _lap_inputs(inputs: Dict[str, Any], results: Mapping[str, Dict[str, Any]], key_mode: bool) -> None:
+def _parse_fit(raw: Any) -> Dict[str, Any]:
+    """analyze_fit.parse in the calling (worker) thread, holding one of the FIT_SLOTS taken for it."""
+    import analyze_fit
+
+    try:
+        return analyze_fit.parse(raw, deadline=time.monotonic() + FIT_PARSE_S)
+    finally:
+        _FIT_SLOTS.release()
+
+
+async def _read_fit(raw: Any) -> Dict[str, Any]:
+    """The parsed FIT file, read off the event loop (FIT_PARSE_S, FIT_PARSES_MAX); FitUnreadable with a fixed
+    text when it cannot be read, takes too long or every slot is taken. A thread cannot be stopped: one the wait
+    gave up on ends at its own deadline and keeps its slot until then."""
+    import analyze_fit
+
+    if not _FIT_SLOTS.acquire(blocking=False):
+        raise analyze_fit.FitUnreadable("other activity files are being read; try again in a minute")
+    try:
+        worker = asyncio.ensure_future(asyncio.to_thread(_parse_fit, raw))
+    except BaseException:
+        _FIT_SLOTS.release()
+        raise
+    try:
+        return await asyncio.wait_for(asyncio.shield(worker), FIT_PARSE_S + 5.0)
+    except asyncio.TimeoutError:
+        worker.add_done_callback(lambda done: done.cancelled() or done.exception())
+        raise analyze_fit.FitUnreadable("the activity file took too long to read") from None
+
+
+async def _lap_inputs(inputs: Dict[str, Any], results: Mapping[str, Dict[str, Any]], key_mode: bool) -> None:
     raw_laps = sc.data_of(results.get("laps"))
     if not key_mode:
         inputs["laps"] = laps_from_splits(raw_laps)
@@ -1498,7 +1597,7 @@ def _lap_inputs(inputs: Dict[str, Any], results: Mapping[str, Dict[str, Any]], k
 
     parsed: Optional[Dict[str, Any]] = None
     try:
-        parsed = analyze_fit.parse(raw_laps) if raw_laps is not None else None
+        parsed = await _read_fit(raw_laps) if raw_laps is not None else None
     except analyze_fit.FitUnreadable as exc:
         inputs["laps_why"] = f"the activity file could not be read: {exc}"
     if parsed is not None:
@@ -1621,7 +1720,7 @@ async def build_inputs(
         "source": "fit" if key_mode else "splits",
         "missing": [],
     }
-    _lap_inputs(inputs, results, key_mode)
+    await _lap_inputs(inputs, results, key_mode)
     inputs["thresholds"] = {
         "ftp": sc.data_of(results.get("ftp")),
         "ftp_why": sc.NOT_WITH_KEY if key_mode else _why(results.get("ftp"), "Garmin gave no cycling FTP"),
