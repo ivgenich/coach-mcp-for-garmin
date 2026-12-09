@@ -247,8 +247,12 @@ class Hook(unittest.TestCase):
         fp = self.store.account_fp(PROFILE)
         plans = ps.MemoryPlanStore()
         feedback = pt.ActivityFeedback(lambda: None, lambda: plans, lambda: TODAY)
+        out = json.loads(feedback._clear(plans, fp, 7))  # no feedback record to clear: nothing is forgotten
+        self.assertEqual((out["activity_id"], out["cleared"]), (7, False))
+        self.assertEqual({k[1] for k in self.store.rows}, {7, 8})
+        plans.activity_feedback_rows[(fp, 7)] = {"rpe": 5}  # the record clear removes
         out = json.loads(feedback._clear(plans, fp, 7))
-        self.assertEqual(out["activity_id"], 7)
+        self.assertEqual((out["activity_id"], out["cleared"]), (7, True))
         self.assertEqual({k[1] for k in self.store.rows}, {8})
 
     def test_forget_activity_deletes_its_stored_analyses(self):
