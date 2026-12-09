@@ -8,6 +8,13 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+### Security
+
+- The two image scan exceptions for Go modules inside Caddy 2.11.9 (GO-2026-6865 in klauspost/compress,
+  GO-2026-6860 in golang.org/x/net) are reviewed again and run to 2027-01-08, the policy's 30 days: 2.11.9 is
+  still the newest Caddy release, and only Caddy's unreleased main line carries the fixes
+  ([Image scan findings](docs/maintenance.md#image-scan-findings-for-maintainers)).
+
 ## [1.3.1] - 2026-12-08
 
 A patch release with no rules version and no change to the advice: the red-flag rule now starts the server
