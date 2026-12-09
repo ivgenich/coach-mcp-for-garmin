@@ -62,7 +62,7 @@ My coach may set my sessions (TrainingPeaks or another calendar), which this ser
   2. Sessions: scheduled workouts done of those due (`plan`); with a server plan, its counts as given (`training_plan`, per sport with `by_sport`).
   3. Volume: per sport, and the change against the week before (compare_periods over the same dates, if it is in your tool list).
   4. Recovery: nights under 6 h (`sleep.nights_under_6h`), HRV status, load change, and the level and flags (get_weekly_status).
-  5. Logged: effort and pain I logged, only as a tool returns them (`feedback_by_date`; plan_review_week's `metrics`).
+  5. Logged: effort and pain I logged, only as a tool returns them (`feedback_by_date`; plan_review_week's `metrics`); my check-in counts as given (`checkins`: days checked in, per symptom group and legs answer).
   6. Plan changes: the review changes I approved (`changes.accepted` of plan_preview, or plan_review_week changes with `status` approved or applied), each with its `reason` as given.
   7. In my words: what I told you in this chat about pain, illness or how I feel, in my own words and marked as mine.
   8. The last line: "Drafted with Claude".

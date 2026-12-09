@@ -14,6 +14,11 @@ and so what a MAJOR, MINOR or PATCH release may change:
   `ext/`, the recipes; and in the full test leg every served tool description, upstream's included) may use
   diagnosis or condition words, "abnormal", an injury-risk score or a clinical action; negations ("not medical
   advice") and referrals ("seek medical care") pass ([Style](CONTRIBUTING.md#style)).
+- With the check-in on, `get_weekly_status` adds `checkins`: the days checked in, each day's answers and caps as
+  stored, and the days per symptom group and legs answer; the coach note's "Logged" line gives those counts
+  ([Morning check-ins](docs/weekly-status.md#morning-check-ins)).
+- Evals: C12, the coach note with the week's check-in counts, over the new `stored_week` fixture
+  ([What is measured](docs/evals.md#what-is-measured)).
 
 ## [1.3.1] - 2026-12-08
 

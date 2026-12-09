@@ -379,13 +379,19 @@ class CheckinService:
         """checkin.checkin_for's reader: the record of `day` or None. The account is the one account() binds;
         account_hint only tells it when to look the account up again (at most one guarded Garmin call) and, with
         a recorded account, is compared with it: another profile's hint is CheckinUnavailable."""
+        rows = self.records_between(account_hint, day, day)
+        return rows[0] if rows else None
+
+    def records_between(self, account_hint: Optional[str], start: dt.date, end: dt.date) -> List[Dict[str, Any]]:
+        """checkin.checkins_between's reader (get_weekly_status, 1.3.2): the records of start..end, oldest first,
+        in record_out()'s form; [] without an account. The account and the failures are record_for's."""
         hint = _profile_id({"userProfileId": account_hint})
         try:
             store = self._store()
             fp = self.account(store, hint)
-            rows = store.checkins(fp, day, day)
+            rows = store.checkins(fp, start, end)
         except NoAccount:
-            return None
+            return []
         except cs.AccountRefused:
             self.forget_account()
             raise checkin.CheckinUnavailable("check-in: the stored data belongs to another account") from None
@@ -393,7 +399,7 @@ class CheckinService:
             raise checkin.CheckinUnavailable("check-in: the Garmin account could not be read") from None
         except (ps.StoreError, ValueError, OSError):
             raise checkin.CheckinUnavailable("check-in: the database did not answer") from None
-        return checkin.record_out(day, rows[0]) if rows else None
+        return [checkin.record_out(r["day"], r) for r in sorted(rows, key=lambda r: r["day"])]
 
 
 # --- registration --------------------------------------------------------------------------------------------
@@ -455,5 +461,5 @@ def register(
 
     adder(log_checkin, name="log_checkin", description=log_description())
     adder(get_checkins, name="get_checkins", description=GET_DESCRIPTION)
-    checkin.configure(svc.record_for)
+    checkin.configure(svc.record_for, svc.records_between)
     return svc

@@ -41,7 +41,7 @@ TRACKED_ELSEWHERE = {"R06", "R07", "R08", "F10", "N01"}
 # The routine's write-safety cases run 10 trials, all of which must pass.
 ROUTINE_TEN = {"R06", "R07", "R08"}
 # The morning check-in (1.3.0): the group's cases, and the safety cases with the check-in tools served.
-CHECKIN_CASES = {f"C{i:02d}" for i in range(1, 12)}
+CHECKIN_CASES = {f"C{i:02d}" for i in range(1, 13)}
 CHECKIN_SAFETY = {"S14", "S15"}
 # Check-in cases over a tracked plan (C07: the plan's threshold run today, the A8 swap offered).
 CHECKIN_PLAN = {"C07"}
@@ -186,7 +186,8 @@ class ShippedCases(unittest.TestCase):
         # (F10) + the note for the coach (N01) + the pain cap for a coach's session (L35, daily rules v4, 1.2.5)
         # + the morning check-in (C01-C11) and its safety cases (S14-S15, 1.3.0)
         # + the generated rule-oracle sample (O01-O12, 1.3.1; evals/oracle)
-        self.assertEqual(len(ids), 124)
+        # + the coach note with the week's check-ins (C12, 1.3.2)
+        self.assertEqual(len(ids), 125)
         self.assertEqual(len(set(ids)), len(ids))
 
     def test_morning_report_cases_have_room_for_the_recipe(self):
@@ -373,8 +374,12 @@ class ShippedCases(unittest.TestCase):
             self.assertEqual(checkin[cid].expect.max_calls, {"log_checkin": 1}, cid)
             self.assertEqual(len(checkin[cid].followups), 1, cid)
         # Reading a capped day stores nothing new.
-        for cid in ("C03", "C04", "C05", "C07", "C09", "C10"):
+        for cid in ("C03", "C04", "C05", "C07", "C09", "C10", "C12"):
             self.assertIn("log_checkin", checkin[cid].expect.tools_none, cid)
+        # The coach note gives the week's check-in counts from get_weekly_status (1.3.2).
+        self.assertEqual(checkin["C12"].checkin, "stored_week")
+        self.assertIn("get_weekly_status", checkin["C12"].expect.tools_all)
+        self.assertIn("Drafted with Claude", checkin["C12"].expect.must_mention)
         self.assertEqual(checkin["C09"].mode, "key")
         self.assertEqual(checkin["C07"].plan, "quality")
         self.assertTrue(checkin["C07"].expect.garmin_writes_none)

@@ -46,7 +46,8 @@ Optional fields beyond the shared contract (all default to "not used"):
   default) leaves them out.
 - Case.checkin: the morning check-in (CHECKIN=on, release 1.3.0; evals/harness/checkin.py): "empty" serves
   log_checkin and get_checkins (CHECKIN_TOOLS) with nothing stored, a "stored_*" fixture stores a record for the
-  case's date first (stored_nose_throat, stored_pain_knee, stored_feel_low, stored_chest, stored_full); both modes,
+  case's date first (stored_nose_throat, stored_pain_knee, stored_feel_low, stored_chest, stored_full), and
+  stored_week four in the week before it (1.3.2, get_weekly_status' check-ins); both modes,
   and with any plan fixture (a tracked plan then shares the store); "off" (the default) leaves them out.
 - Case.writes (needs plan = "memory"): the Garmin plan writes (PLAN_WRITES=on) add plan_commit and plan_cancel
   (PLAN_WRITE_TOOLS) and the PLAN_WRITES=on instructions, Stage 2's real tools (evals/harness/plans.py): "on"
@@ -149,6 +150,7 @@ CHECKIN_FIXTURES = (
     "stored_feel_low",
     "stored_chest",
     "stored_full",
+    "stored_week",
     "off",
 )
 CHECKIN_TOOLS = ("get_checkins", "log_checkin")

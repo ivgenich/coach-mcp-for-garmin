@@ -63,6 +63,42 @@ climbing in its elevation samples is checked.
 With the [morning report recipe](../recipes/claude-ai-morning-report/README.md), the cloud
 routine adds the weekly report to the page's weekly tab on Sundays.
 
+## Morning check-ins
+
+Since 1.3.2, with the [morning check-in](tools.md#morning-check-in) on (`CHECKIN=on`), the answer also has
+`checkins`, right after `sleep`: the check-ins stored for the week's dates, as stored. It is read from the
+server's database, never Garmin, within 3 seconds; when the switch is off, or that read fails or is slower,
+there is no `checkins` key and the answer is as before. It works in both Garmin modes, feeds no flag and no
+level, and `RULES_VERSION` stays the same.
+
+- `days`: the days of the week (7); `checked_in`: the days with a stored check-in.
+- `by_day`: one entry per day with a check-in, oldest first: `date`, `feel`, `legs`, `symptoms`, `pain`,
+  `pain_location`, `sharp` (`null`: not answered), and `caps`, the caps that record sets under
+  [daily rules v5](daily-status.md#rules-version-5), as `log_checkin` lists them: `rest`, `no_hard`,
+  `shorten`. These are the record's caps, not that day's report: `shorten` acts only on a day a flag fired,
+  `no_hard` moves only a hard or long session, and that day's `get_daily_status` (its `caps[].changed`)
+  says whether a cap moved the recommendation.
+- `cap_days`: the days whose `caps` is not empty.
+- `symptoms` and `legs`: the days with each answer (`none`, `nose_throat`, `chest_fever_aches`; `fresh`,
+  `normal`, `heavy`, `sore`). A field not answered is not counted.
+
+```json
+"checkins": {"days": 7, "checked_in": 3, "by_day": [
+  {"date": "2026-03-02", "feel": 3, "legs": "heavy", "symptoms": "none", "pain": 0,
+   "pain_location": "none", "sharp": false, "caps": []},
+  {"date": "2026-03-04", "feel": 2, "legs": "sore", "symptoms": "nose_throat", "pain": 5,
+   "pain_location": "knee", "sharp": false, "caps": ["no_hard", "shorten"]},
+  {"date": "2026-03-05", "feel": 4, "legs": null, "symptoms": null, "pain": null,
+   "pain_location": null, "sharp": null, "caps": []}],
+ "cap_days": 1,
+ "symptoms": {"none": 1, "nose_throat": 1, "chest_fever_aches": 0},
+ "legs": {"fresh": 0, "normal": 0, "heavy": 1, "sore": 1}}
+```
+
+The text adds a "Morning check-in" part after Recovery: the days checked in and with a cap, the days per
+symptom group and legs answer, and one line per day when the text stays within its 300 words (the day
+lines are the first to go). Check-ins are kept 90 days, so an older week has none.
+
 ## Weekly status rules v3
 
 v3 (from v2): `completed` and `completion_pct` count only the workouts already due

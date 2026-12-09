@@ -447,6 +447,29 @@ class RecordFor(Case):
         self.assertEqual(checkin.checkin_for(PROFILE, TODAY)["feel"], 5)  # the matching hint: no Garmin call
         self.assertEqual(checkin.checkin_for(None, TODAY)["feel"], 5)  # then the cached account
 
+    def test_checkins_between_goes_through_register(self):
+        """1.3.2, get_weekly_status' read: the records of a span, oldest first, in record_out's form."""
+        self.addCleanup(checkin.configure, None)
+        ct.register(lambda fn, name, description: fn, None, store=self.store, today=lambda: TODAY)
+        fp = self.store.account_fp(PROFILE)
+        self.store.meta[cs.META_ACCOUNT] = fp
+        self.store.save(fp, TODAY, {"feel": 5})
+        self.store.save(fp, TODAY - dt.timedelta(days=2), {"legs": "sore"})
+        self.store.save(fp, TODAY - dt.timedelta(days=9), {"feel": 1})  # outside the span
+        out = checkin.checkins_between(PROFILE, TODAY - dt.timedelta(days=6), TODAY)
+        self.assertEqual([r["date"] for r in out], ["2026-12-05", "2026-12-07"])
+        self.assertEqual(out[0], checkin.record_out(TODAY - dt.timedelta(days=2), {"legs": "sore"}))
+        self.assertEqual(
+            checkin.checkins_between(PROFILE, TODAY - dt.timedelta(days=1), TODAY - dt.timedelta(days=1)), []
+        )
+
+    def test_records_between_failures_are_record_fors(self):
+        svc = self.service(store=BrokenStore())
+        with self.assertLogs("garmin_ext", "WARNING"):
+            logging.getLogger("garmin_ext").warning("marker")
+            with self.assertRaises(checkin.CheckinUnavailable):
+                svc.records_between(PROFILE, TODAY - dt.timedelta(days=6), TODAY)
+
 
 class DailyStatusReadsIt(unittest.TestCase):
     """daily_status' check-in adapter (rules v5) on the real checkin module: on, it gets checkin_for and reads

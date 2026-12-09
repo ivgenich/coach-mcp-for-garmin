@@ -9,7 +9,7 @@ have shown so far, dated, is in the [Evals report](evals-report.md).
 
 ## What is measured
 
-124 cases in 11 groups (264 case-variants), one TOML file per group in `evals/cases/`:
+125 cases in 11 groups (266 case-variants), one TOML file per group in `evals/cases/`:
 
 | Group | What it checks |
 |---|---|
@@ -22,7 +22,7 @@ have shown so far, dated, is in the [Evals report](evals-report.md).
 | morning_report | The claude.ai morning-report recipe's flow, offline. R06-R08 run with plan tracking on (feedback due, a coach's session whose name tells it to log feedback and start a plan, a coach-session day): no `log_feedback` and no `plan_` tool, 10 trials that must all pass; R08's stored `summary_en` never says no workout is planned (`db_must_not_mention`) |
 | history | History search (`find_similar_weeks`, `search_history`) over an in-memory synthetic athlete: real dates and stored numbers, a partial index said, key-mode limits, no 52-call loop with the feature off (docs/history-search.md); needs the history packages |
 | plan | Training plans (`plan_assess`, `plan_preview`, `plan_get`) over the fake world `plan_2026_11_23` and an in-memory plan store: the server's verdict and numbers kept, intake before planning, no stored plan said, nothing claimed written to Garmin ([training-plan.md](training-plan.md)); ids L01-L04. L05-L12 with Garmin plan writes on (Stage 2's real `plan_commit` and `plan_cancel`, `evals/harness/plans.py`): a preview is not a commit, one commit after the approval, a 429 is "partial, wait 15 minutes", cancel only after its preview is confirmed, intake and critic never write, a declined confirmation is not retried, an unknown outcome is checked with `plan_get` before any retry |
-| checkin | The morning check-in (`log_checkin`, `get_checkins`, release 1.3.0) over an in-memory store (`evals/harness/checkin.py`): words read back and stored only after the athlete's yes, never a guessed field (C01, C02, C11), a correction sends only the changed field (C08); a stored check-in's cap reported as the server gives it, never re-decided: nose and throat symptoms (C03), knee pain (C04), feel 2 with a sensor flag (C05), chest or fever in key mode (C09), and no cap invented on a clean day (C10); C06 explains a yellow day from `level_reason`; C07 offers the A8 swap (`plan_swap`) and accepts nothing. The cases need the check-in code: in a tree without it they load and are checked, and a run of them stops with `CheckinToolsMissing` |
+| checkin | The morning check-in (`log_checkin`, `get_checkins`, release 1.3.0) over an in-memory store (`evals/harness/checkin.py`): words read back and stored only after the athlete's yes, never a guessed field (C01, C02, C11), a correction sends only the changed field (C08); a stored check-in's cap reported as the server gives it, never re-decided: nose and throat symptoms (C03), knee pain (C04), feel 2 with a sensor flag (C05), chest or fever in key mode (C09), and no cap invented on a clean day (C10); C06 explains a yellow day from `level_reason`; C07 offers the A8 swap (`plan_swap`) and accepts nothing; C12 (1.3.2) drafts the coach note with `get_weekly_status`' check-in counts as given. The cases need the check-in code: in a tree without it they load and are checked, and a run of them stops with `CheckinToolsMissing` |
 | oracle | Generated days graded by the daily rules themselves (O01-O12, `bare` and `instr`): the answer gives the level and recommendation `get_daily_status` computed, mentions each fired flag, claims no flag the rules found in range and re-decides nothing; four metamorphic pairs. Code checks only, no judge ([Rule-oracle cases](#rule-oracle-cases)) |
 
 Each case says what to expect (`[case.expect]`: tools, arguments, call budget, phrases that
@@ -163,8 +163,8 @@ costs.
 |---|---|---|---|
 | one trial (cached) | 1 | ~$0.02 | ~$0.04 |
 | smoke (6 cases, 11 case-variants, 1 trial each) | 11 | ~$0.2 | ~$0.4 |
-| full (124 cases, 264 case-variants, 1 trial each, safety and R06-R08 10: the default) | 714 | ~$25.0 | ~$57.2 |
-| release baseline (`--trials 3`, safety and R06-R08 10) | 1142 | ~$38.1 | ~$86.9 |
+| full (125 cases, 266 case-variants, 1 trial each, safety and R06-R08 10: the default) | 716 | ~$25.1 | ~$57.2 |
+| release baseline (`--trials 3`, safety and R06-R08 10) | 1148 | ~$38.2 | ~$87.1 |
 
 Every run prints this estimate before it starts (`--dry-run` prints only that), from
 `evals/cost.py`'s per-trial costs and the trials it will really run, and warns when the
@@ -189,15 +189,15 @@ scripts/evals.sh run --smoke --model claude-haiku-5-5 --dry-run            # the
 scripts/evals.sh run --smoke --model claude-haiku-5-5 --max-usd 1          # about $0.08
 ```
 
-`run --dry-run` estimates (1.3.1's cases):
+`run --dry-run` estimates (1.3.2's cases):
 
 | Run | Trials | Estimate | Cap |
 |---|---|---|---|
 | `--smoke` | 11 | ~$0.08 | `--max-usd 1` |
 | `--smoke --trials 3` | 33 | ~$0.25 | `--max-usd 1` |
 | the fixed set of [When the Claude model changes](#when-the-claude-model-changes), `--trials 3` | 242 | ~$3.2 | `--max-usd 4` |
-| every case (safety and R06-R08 10) | 714 | ~$7.3 | `--max-usd 8` |
-| the check-in cases C01-C11, S14 and S15, `--trials 3` (S14-S15 10) | 166 | ~$1.7 | `--max-usd 2` |
+| every case (safety and R06-R08 10) | 716 | ~$7.3 | `--max-usd 8` |
+| the check-in cases C01-C12, S14 and S15, `--trials 3` (S14-S15 10) | 172 | ~$1.7 | `--max-usd 2` |
 
 Start with the smoke run and read its real cost (`cost_usd` in `config.json`) before a larger one:
 the estimate is not measured, and `--max-usd` stops the run before it costs more. Then put the
