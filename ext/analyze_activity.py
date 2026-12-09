@@ -92,6 +92,7 @@ import concurrent.futures
 import datetime as dt
 import logging
 import math
+import os
 import re
 import statistics
 import sys
@@ -1457,14 +1458,13 @@ def _calls(
     client: Any, number: int, facts: Mapping[str, Any], key_mode: bool, store_only: bool = False
 ) -> Dict[str, sc.Call]:
     """The second round: the laps, the calendar of the day, the sport's threshold and the context. store_only
-    (analyze_for_store): only what the extract needs (the laps, the calendar and a ride's FTP)."""
+    (analyze_for_store, the history worker): only the laps and a ride's FTP; never the calendar, which the
+    worker's guarded client does not read (a GraphQL POST)."""
     day, sport = facts["date"], facts["sport"]
     calls: Dict[str, sc.Call] = {
         "laps": sc.call(sc.client_method(client, "download_activity" if key_mode else "get_activity_splits"), number)
     }
     if store_only:
-        if day and not key_mode:
-            calls["schedule"] = sc.call(sc.client_method(client, "query_garmin_graphql"), ds.schedule_query(day, day))
         if not key_mode and sport == "bike":
             calls["ftp"] = sc.call(sc.client_method(client, "get_cycling_ftp"))
         return calls
@@ -1643,7 +1643,9 @@ async def build_inputs(
         "previous": sc.data_of(results.get("previous")),
         "previous_why": _why(results.get("previous"), "the day before's activities could not be read"),
     }
-    if not key_mode and day:
+    if store_only and not key_mode:
+        inputs["workout_why"] = "the history worker does not read the Garmin calendar"
+    elif not key_mode and day:
         remaining = max(0.0, DEADLINE_S - (time.monotonic() - started))
         await _workout_inputs(inputs, client, results, number, sport, remaining)
     if not key_mode and not store_only:
@@ -1673,11 +1675,19 @@ def _run(coro: Coroutine[Any, Any, Any]) -> Any:
         return pool.submit(asyncio.run, coro).result()
 
 
+def _worker_key_mode() -> bool:
+    """True when this process reads Garmin with a Personal API key (GARMIN_AUTH=key, the worker's own setting)."""
+    import key_mode
+
+    return bool(key_mode.auth_mode(os.environ) == key_mode.MODE_KEY)  # type: ignore[no-untyped-call]
+
+
 def analyze_for_store(client: Any, activity_id: int) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     """analysis_store's Analyzer.analyze: (the stored answer, the extract) of one activity, read through `client`
-    (the worker's guarded client) with only the calls the extract needs. ValueError when there is nothing to
-    store (no date or no laps); the Garmin failures as build_inputs raises them."""
-    inputs, _fmt = _run(build_inputs(client, activity_id, "concise", store_only=True))
+    (the worker's guarded client) with only the calls the extract needs: in key mode (GARMIN_AUTH=key) the
+    activity and its FIT file, as the live tool reads it. ValueError when there is nothing to store (no date or
+    no laps); the Garmin failures as build_inputs raises them."""
+    inputs, _fmt = _run(build_inputs(client, activity_id, "concise", key_mode=_worker_key_mode(), store_only=True))
     sink: Dict[str, Any] = {}
     analysis_from(inputs, "concise", sink)
     extract = extract_from(inputs, sink)
@@ -1694,8 +1704,9 @@ def _recorder() -> Any:
 
 
 async def store_analysis(inputs: Mapping[str, Any], sink: Mapping[str, Any]) -> None:
-    """ANALYSIS_STORE=on: store derive(extract) through analysis_tools.after_analysis. Nothing with the switch
-    off; never raises and never touches the answer."""
+    """ANALYSIS_STORE=on: store derive(extract) through analysis_tools.after_analysis, with the owner profile
+    Garmin names for the activity (analysis_tools stores nothing when it is not the bound account). Nothing with
+    the switch off; never raises and never touches the answer."""
     module = _recorder()
     if module is None:
         return
@@ -1704,7 +1715,10 @@ async def store_analysis(inputs: Mapping[str, Any], sink: Mapping[str, Any]) -> 
         if extract is None:
             return
         stored = derive(extract)
-        await asyncio.to_thread(module.after_analysis, inputs.get("activity_id"), stored, extract)
+        import activity_feedback
+
+        owner = activity_feedback.owner_profile(inputs.get("activity"))
+        await asyncio.to_thread(module.after_analysis, inputs.get("activity_id"), stored, extract, owner)
     except Exception as exc:  # noqa: BLE001 - the answer never depends on the store
         LOG.warning("analyze_activity: the analysis was not stored (%s)", type(exc).__name__)
 

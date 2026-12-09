@@ -1,19 +1,25 @@
 """Stored activity analyses (1.4.0, ANALYSIS_STORE=on): the history worker's jobs that fill and keep the store.
 
-worker.load_handlers() imports this module and calls register_jobs(register); it registers the four kinds only
-when ANALYSIS_STORE=on in the worker's environment. history_jobs.scheduled_jobs() adds the daily analysis_sweep
-with the switch on, and history_jobs.sweep() deletes the rows past the history's retention either way.
+worker.load_handlers() imports this module and calls register_jobs(register); with ANALYSIS_STORE=on in the
+worker's environment it registers the four kinds, without it each kind completes as a no-op (switched_off: the app
+with the switch on queues the sweep at its start, and no job may stay queued). history_jobs.scheduled_jobs() adds
+the daily analysis_sweep with the switch on, and history_jobs.sweep() deletes the rows past the history's
+retention either way.
 
 - analysis_sweep {} (no Garmin): the retention, an analysis_rederive when a stored row has another rules or
-  metrics version, the scan of the last SCAN_DAYS days (new activities), and the next older scan while the
-  backfill has not reached BACKFILL_DAYS back (meta META_OLDEST: the oldest day a scan finished).
+  metrics version, the scan of the last SCAN_DAYS days (new activities), the next older scan while the backfill
+  has not reached BACKFILL_DAYS back (meta META_OLDEST: the oldest day a scan finished), and one older window
+  the backfill has passed, a different one each day over REVISIT_WINDOWS (an analysis that failed for good is
+  tried again).
 - analysis_scan {"end", "chain"?}: one Garmin call, the activity list of the SCAN_DAYS days ending `end` (never
   before the backfill's first day); an analysis_one for each run, ride or swim not stored under the current
   rules; with "chain", META_OLDEST moves to the window's first day and the next older window is queued. A list
   that failed moves nothing: the next sweep queues the same window again.
 - analysis_one {"activity_id"}: Analyzer.analyze(client, id) on the worker's guarded client, then the row
   (analysis_store.make_row), in the job's transaction. An activity already stored under the current rules is not
-  fetched again.
+  fetched again. A guard refusal or a Defer inside the analysis (whose fetch_all turns it into a missing source)
+  reaches the worker loop as it came; another Garmin failure is retried by its group; Garmin having nothing
+  (no such activity, no laps) is worker.Permanent no_data.
 - analysis_rederive {"n"?}: up to REDERIVE_BATCH rows of another rules or metrics version re-derived from their
   extract (Analyzer.derive), no Garmin call; it queues itself again while rows remain. A row whose extract the
   rules cannot read is deleted, and the next scan analyses that activity again.
@@ -23,7 +29,8 @@ Pacing: every Garmin call goes through the worker's GuardedGarmin, so garmin_gua
 pause after a rate limit or a login failure). Sharing that budget with index_day: the scan and analysis jobs are
 queued at PRIORITY (below index_day's 0, so a queued index_day job is always claimed first), and they use at
 most DAILY_SHARE of the 300 daily calls (meta META_BUDGET counts them per local day; an analysis reserves
-CALLS_PER_ANALYSIS before it starts). Past the share the job waits for the next window (12:00 local) without
+CALLS_PER_ANALYSIS before it starts, the check and the write in one step, and gives back what it did not use).
+Past the share the job waits for the next window (12:00 local) without
 using an attempt. Resumable and idempotent: job keys are the window end and the activity id, a stored activity
 is skipped, and every write and follow-up job is in the job's own transaction.
 
@@ -36,6 +43,7 @@ import datetime as dt
 import logging
 import os
 import re
+import threading
 import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -59,8 +67,11 @@ CALLS_PER_ANALYSIS = 4
 REDERIVE_BATCH = 200
 META_BUDGET = "analysis_calls"  # "YYYY-MM-DD:n": the Garmin calls the analysis jobs used that local day
 META_OLDEST = "analysis_scanned_from"  # the oldest day the backfill's scans finished
+REVISIT_WINDOWS = -(-(BACKFILL_DAYS - SCAN_DAYS) // SCAN_DAYS)  # the older windows a daily revisit cycles through
 _KEY_UNSAFE = re.compile(r"[^A-Za-z0-9_:.-]")
 SPORTS = frozenset(at.SPORTS)
+# The daily share's check and reservation, one at a time in this process (the worker's job threads).
+_BUDGET_LOCK = threading.Lock()
 
 
 def switch_on(environ: Optional[Any] = None) -> bool:
@@ -101,20 +112,30 @@ def budget_used(store: Any, today: dt.date, conn: Any = None) -> int:
     return int(n) if day == today.isoformat() and n.isdigit() else 0
 
 
-def _budget_add(store: Any, today: dt.date, calls: int) -> None:
-    """Add `calls` to today's count, in its own transaction (a failed job's calls count too)."""
-    if calls <= 0:
+def _budget_add(store: Any, day: dt.date, calls: int) -> None:
+    """Add `calls` (negative: return what a reservation did not use) to `day`'s count, in its own transaction.
+    Nothing when the count already belongs to a later day, or to another day for a return."""
+    if calls == 0:
         return
-    with store.transaction() as conn:
-        used = budget_used(store, today, conn)
-        store.meta_set(META_BUDGET, f"{today.isoformat()}:{used + calls}", conn=conn)
+    with _BUDGET_LOCK, store.transaction() as conn:
+        raw = store.meta_get(META_BUDGET, conn=conn) or ""
+        stored_day = raw.partition(":")[0]
+        if stored_day and stored_day != day.isoformat() and (calls < 0 or stored_day > day.isoformat()):
+            return
+        used = budget_used(store, day, conn)
+        store.meta_set(META_BUDGET, f"{day.isoformat()}:{max(0, used + calls)}", conn=conn)
 
 
-def _budget_check(ctx: Any, calls: int) -> None:
-    """jobqueue.Defer until the next window start when `calls` more would pass DAILY_SHARE today."""
+def _budget_reserve(ctx: Any, calls: int) -> dt.date:
+    """Reserve `calls` of today's DAILY_SHARE before a job calls Garmin; the check and the write are one step
+    (a lock and one transaction), so job threads never pass the share together. jobqueue.Defer until the next
+    window start when the share has no room. Returns the day the reservation counts on."""
     today = _today()
-    if budget_used(ctx.store, today) + calls <= DAILY_SHARE:
-        return
+    with _BUDGET_LOCK, ctx.store.transaction() as conn:
+        used = budget_used(ctx.store, today, conn)
+        if used + calls <= DAILY_SHARE:
+            ctx.store.meta_set(META_BUDGET, f"{today.isoformat()}:{used + calls}", conn=conn)
+            return today
     import garmin_guard
 
     now = time.time()
@@ -123,11 +144,26 @@ def _budget_check(ctx: Any, calls: int) -> None:
 
 
 class _Counting:
-    """ctx.garmin with a count of the calls made through it (the budget). Attributes pass through."""
+    """ctx.garmin with a count of the calls made through it (the budget), safe across fetch_all's threads.
+    Attributes pass through. It also keeps the first refusal that belongs to the worker loop (GuardBlocked, a
+    jobqueue.Defer such as TokenStale: `blocked`) and the first other failure Garmin did not answer as "no data"
+    (`failed`): analyze_activity's fetch_all turns both into a missing source, and the job must not."""
 
     def __init__(self, inner: Any) -> None:
         self._inner = inner
+        self._lock = threading.Lock()
         self.calls = 0
+        self.blocked: Optional[BaseException] = None
+        self.failed: Optional[BaseException] = None
+
+    def _note(self, exc: BaseException) -> None:
+        with self._lock:
+            if hj._passthrough(exc):
+                self.calls -= 1  # refused before Garmin was called
+                if self.blocked is None:
+                    self.blocked = exc
+            elif self.failed is None and tool_errors.classify_exception(exc)[0] != tool_errors.NO_DATA:
+                self.failed = exc
 
     def __getattr__(self, name: str) -> Any:
         target = getattr(self._inner, name)
@@ -135,8 +171,13 @@ class _Counting:
             return target
 
         def call(*args: Any, **kwargs: Any) -> Any:
-            self.calls += 1
-            return target(*args, **kwargs)
+            with self._lock:
+                self.calls += 1
+            try:
+                return target(*args, **kwargs)
+            except Exception as exc:
+                self._note(exc)
+                raise
 
         call.__name__ = name
         return call
@@ -179,7 +220,21 @@ def sweep(job: Any, ctx: Any) -> None:
     if older is not None and older >= first:
         _enqueue(ctx, "analysis_scan", f"analysis_scan:{older.isoformat()}", {"end": older.isoformat(), "chain": True})
         queued += 1
+    again = _revisit_end(today, oldest)
+    if again is not None:
+        _enqueue(ctx, "analysis_scan", f"analysis_scan:{again.isoformat()}", {"end": again.isoformat()})
+        queued += 1
     LOG.info("analysis: sweep queued %d job(s)", queued)
+
+
+def _revisit_end(today: dt.date, oldest: Optional[dt.date]) -> Optional[dt.date]:
+    """The end of the one older window the daily sweep lists again, in turn over REVISIT_WINDOWS days, so an
+    activity whose analysis failed for good once (Garmin down for hours) is tried again within about two weeks.
+    None while the backfill has not passed that window yet (its chain lists it)."""
+    end = today - dt.timedelta(days=SCAN_DAYS * (1 + today.toordinal() % REVISIT_WINDOWS))
+    if oldest is None or end < oldest or end < _first_day(today):
+        return None
+    return end
 
 
 def _oldest(store: Any, conn: Any) -> Optional[dt.date]:
@@ -207,14 +262,14 @@ def prepare_scan(job: Any, ctx: Any) -> Dict[str, Any]:
     start, end = _window(job, today)
     if end < start:
         return {"end": end.isoformat(), "items": []}
-    _budget_check(ctx, 1)
+    day = _budget_reserve(ctx, 1)
     counting = _Counting(ctx.garmin)
     calls = hj._Calls(ctx, job)
     params = {"startDate": start.isoformat(), "endDate": end.isoformat(), "start": "0", "limit": str(LIST_LIMIT)}
     try:
         raw = calls.call(lambda: sc.activities_call(counting)(params=params))
     finally:
-        _budget_add(ctx.store, today, counting.calls)
+        _budget_add(ctx.store, day, counting.calls - 1)
     if raw is hj._FAILED:
         return {"end": end.isoformat(), "items": None}
     import weekly_status
@@ -278,13 +333,36 @@ def prepare_one(job: Any, ctx: Any) -> Dict[str, Any]:
     _fp, analyzer, aid, needed = _target(job, ctx)
     if not needed or analyzer is None:
         return {"activity_id": aid, "got": None}
-    _budget_check(ctx, CALLS_PER_ANALYSIS)
+    day = _budget_reserve(ctx, CALLS_PER_ANALYSIS)
     counting = _Counting(ctx.garmin)
+    failure: Optional[BaseException] = None
     try:
         answer, extract = analyzer.analyze(counting, aid)
+    except Exception as exc:
+        failure = _analyze_failure(counting, exc)
+        if failure is exc:
+            raise
     finally:
-        _budget_add(ctx.store, _today(), counting.calls)
+        _budget_add(ctx.store, day, counting.calls - CALLS_PER_ANALYSIS)
+    if failure is None:
+        failure = counting.blocked  # a source was refused: the answer is short of it; the worker loop waits
+    if failure is not None:
+        raise failure  # outside the except: the exception keeps its own chain (classify_exception reads it)
     return {"activity_id": aid, "got": (answer, extract)}
+
+
+def _analyze_failure(counting: _Counting, exc: BaseException) -> BaseException:
+    """What a failed analysis raises to the worker loop: a guard refusal or a Defer as it came (no attempt
+    used); else the first Garmin failure that was not "no data" (retried by its group); else, when Garmin had
+    nothing (sc.NoData: no such activity; ValueError: no date or no laps to store), worker.Permanent no_data,
+    never retried. The scan queues such an activity again only while Garmin still lists it."""
+    if counting.blocked is not None:
+        return counting.blocked
+    if counting.failed is not None:
+        return counting.failed
+    if isinstance(exc, (sc.NoData, ValueError)) and not hj._passthrough(exc):
+        return hj._permanent(tool_errors.NO_DATA)
+    return exc
 
 
 def analyze_one(job: Any, ctx: Any) -> None:
@@ -351,9 +429,18 @@ def scheduled_jobs(today: dt.date, environ: Optional[Any] = None) -> List[Tuple[
     return [("analysis_sweep", f"analysis_sweep:{today.isoformat()}", {})]
 
 
+def switched_off(job: Any, ctx: Any) -> None:
+    """The handler of the four kinds on a worker without ANALYSIS_STORE=on: the job is done and does nothing (the
+    app may have the switch on and queue the daily sweep; nothing must stay queued for ever)."""
+    LOG.info("analysis: a %s job did nothing: ANALYSIS_STORE is not on for this worker", job.kind)
+
+
 def register_jobs(register: Callable[..., Any], environ: Optional[Any] = None) -> None:
-    """Called by worker.load_handlers(): the four kinds, only with ANALYSIS_STORE=on."""
+    """Called by worker.load_handlers(): the four kinds with ANALYSIS_STORE=on; without it, each kind completes as
+    a no-op (switched_off, no Garmin call), so jobs queued by an app with the switch on never strand."""
     if not switch_on(environ):
+        for kind in KINDS:
+            register(kind, switched_off, garmin=False)
         return
     register("analysis_sweep", sweep, garmin=False)
     register("analysis_scan", scan, garmin=True, prepare=prepare_scan)

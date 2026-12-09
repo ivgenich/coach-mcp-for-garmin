@@ -112,6 +112,8 @@ services:
       HISTORY_TOKEN_KEY: ${HISTORY_TOKEN_KEY:-}
       REPORT_TZ: ${REPORT_TZ:?set REPORT_TZ in .env}
       WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-1}
+      # The stored activity analyses' paced backfill (docs/history-worker.md).
+      ANALYSIS_STORE: ${ANALYSIS_STORE:-off}
       HISTORY_FORGET: ${HISTORY_FORGET:-}
       TRACING: ${TRACING:-off}
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
@@ -158,6 +160,8 @@ services:
       HISTORY_SEARCH: "on"
       DATABASE_URL: postgresql://coach:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env (scripts/setup.sh makes it)}@db:5432/coach
       REPORT_TZ: ${REPORT_TZ:?set REPORT_TZ in .env}
+      # Adds the daily analysis_sweep (docs/history-worker.md).
+      ANALYSIS_STORE: ${ANALYSIS_STORE:-off}
       HISTORY_FORGET: ${HISTORY_FORGET:-}
       TRACING: ${TRACING:-off}
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}

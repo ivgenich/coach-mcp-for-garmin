@@ -114,16 +114,33 @@ class PgAnalyses(unittest.TestCase):
         self.assertTrue(self.store.delete(self.fp, 3, "2"))
         self.assertFalse(self.store.delete(self.fp, 3, "2"))
 
+    def plant(self, aid, day, fp):
+        """A row stored before its day passed the retention (save() refuses it now)."""
+        with self.store.transaction() as c:
+            self.store._upsert(c, fp, ast.make_row(aid, "1", answer("1"), extract(day)))
+
     def test_retention(self):
         keep = TODAY - dt.timedelta(days=hx.RETENTION_DAYS)
         gone = keep - dt.timedelta(days=1)
         self.put(1, keep)
-        self.put(2, gone, fp=self.other)
-        self.put(3, gone)  # a save purges this account's old rows before it stores: kept until the next one
+        self.plant(2, gone, self.other)
+        self.assertIsNot(self.store.save(self.fp, ast.make_row(3, "1", answer("1"), extract(gone))), True)
+        self.assertEqual(self.store.stored(self.fp, [3], "1"), set())  # a row dated past the retention: refused
+        self.plant(3, gone, self.fp)
         self.store.trend_rows(self.fp, "run", gone, TODAY)  # a read purges them
         self.assertEqual(self.store.stored(self.fp, [1, 3], "1"), {1})
         self.assertGreaterEqual(self.store.retention(), 1)  # every account's
         self.assertEqual(self.store.stored(self.other, [2], "1"), set())
+
+    def test_forget_one_activity(self):
+        day = TODAY - dt.timedelta(days=2)
+        self.put(1, day)
+        self.put(1, day, rules="2")
+        self.put(2, day)
+        self.put(1, day, fp=self.other)
+        self.assertEqual(self.store.forget(self.fp, 1), 2)
+        self.assertEqual(self.store.stored(self.fp, [1, 2], "1"), {2})
+        self.assertEqual(self.store.stored(self.other, [1], "1"), {1})
 
     def test_no_value_in_a_log_line(self):
         with self.assertLogs("garmin_ext.analysis", logging.WARNING) as logs:

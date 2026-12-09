@@ -10,15 +10,22 @@ exception's class name only.
 The account is found as for the check-ins (checkin_tools.CheckinService.account: the signed-in Garmin profile's
 fingerprint, at most one guarded Garmin call every 6 hours, refused when history.meta records another account).
 
-after_analysis(activity_id, answer, extract): analyze_activity calls it after it built its answer, with the same
-compact extract the worker stores. With the switch on it stores the analysis (analysis_store.make_row) under the
-answer's rules_version; any failure is one log line and changes nothing in the answer.
+after_analysis(activity_id, answer, extract, owner): analyze_activity calls it after it built its answer, with the
+same compact extract the worker stores and the owner profile Garmin names for the activity. With the switch on it
+stores the analysis (analysis_store.make_row) under the answer's rules_version, unless Garmin names an owner that
+is not this server's account (another person's public or shared activity: not this athlete's trend), or the
+activity is dated past the retention; any failure is one log line and changes nothing in the answer.
+
+forget_activity(account_fp, activity_id): log_feedback's clear calls it; it deletes that activity's stored
+analyses (their extract may hold the declared lengths and equipment). The next scan of the history worker
+analyses the activity again, without the feedback.
 """
 
 from __future__ import annotations
 
 import asyncio
 import datetime as dt
+import hmac
 import logging
 import threading
 from typing import Any, Callable, Dict, Mapping, Optional
@@ -201,8 +208,9 @@ class AnalysisService:
         out["note"] = NOTE
         return sc.compact_json(out)
 
-    def record(self, activity_id: Any, answer: Any, extract: Any) -> bool:
-        """Store one live analysis; False (one log line) when it was not stored. Never raises."""
+    def record(self, activity_id: Any, answer: Any, extract: Any, owner: Optional[str] = None) -> bool:
+        """Store one live analysis; False (one log line) when it was not stored. `owner`: the profile id Garmin
+        names as the activity's owner; when it is not this server's account nothing is stored. Never raises."""
         try:
             aid = sc.path_int_id(activity_id)
             rules = answer.get("rules_version") if isinstance(answer, Mapping) else None
@@ -210,12 +218,22 @@ class AnalysisService:
                 raise ValueError("analysis: no activity id or rules version")
             row = ast.make_row(aid, rules, answer, extract)
             store = self._store()
-            store.save(self._accounts.account(store), row)
+            fp = self._accounts.account(store)
+            if owner is not None and not hmac.compare_digest(str(store.account_fp(owner)), fp):
+                log.info("analysis: not stored: Garmin names another owner for the activity")
+                return False
+            if store.save(fp, row) is False:
+                log.info("analysis: not stored: the activity is older than the history's retention")
+                return False
         except Exception as exc:  # noqa: BLE001 - the answer never depends on the store
             label = exc.label() if isinstance(exc, ps.StoreError) else type(exc).__name__
             log.warning("analysis: the analysis was not stored (%s)", label)
             return False
         return True
+
+    def forget(self, account_fp: Any, activity_id: int) -> int:
+        """Delete the account's stored analyses of one activity (forget_activity); may raise the store's errors."""
+        return int(self._store().forget(account_fp, activity_id))
 
 
 def _newest_rules(rows: Any) -> Optional[str]:
@@ -232,16 +250,35 @@ def _newest_rules(rows: Any) -> Optional[str]:
 _RECORDER: Dict[str, Optional[AnalysisService]] = {"svc": None}
 
 
-def after_analysis(activity_id: Any, answer: Any, extract: Any) -> None:
-    """analyze_activity's hook: with ANALYSIS_STORE=on store the analysis, else nothing. Never raises and never
-    changes `answer`."""
+def after_analysis(activity_id: Any, answer: Any, extract: Any, owner: Optional[str] = None) -> None:
+    """analyze_activity's hook: with ANALYSIS_STORE=on store the analysis, else nothing. `owner`: the profile id
+    Garmin names as the activity's owner (activity_feedback.owner_profile). Never raises and never changes
+    `answer`."""
     svc = _RECORDER["svc"]
     if svc is None:
         return
     try:
-        svc.record(activity_id, answer, extract)
+        svc.record(activity_id, answer, extract, owner)
     except Exception:  # noqa: BLE001 - record() never raises; this is the last guard
         log.warning("analysis: the store hook failed")
+
+
+def forget_activity(account_fp: Any, activity_id: Any) -> int:
+    """log_feedback's clear: delete the account's stored analyses of one activity (every rules version), as their
+    extract may hold the athlete's declared lengths and equipment. With ANALYSIS_STORE off (nothing stored live)
+    nothing. Returns the rows deleted; never raises (a failure is one log line and 0)."""
+    svc = _RECORDER["svc"]
+    if svc is None:
+        return 0
+    try:
+        aid = sc.path_int_id(activity_id)
+        if aid is None:
+            return 0
+        return svc.forget(account_fp, aid)
+    except Exception as exc:  # noqa: BLE001 - the clear answer never depends on this store
+        label = exc.label() if isinstance(exc, ps.StoreError) else type(exc).__name__
+        log.warning("analysis: the stored analyses of a cleared activity were not deleted (%s)", label)
+        return 0
 
 
 def recording() -> bool:
