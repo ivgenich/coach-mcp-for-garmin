@@ -6,8 +6,9 @@ Pure and standard library only (the swim and set numbers come from analyze_activ
   extract (analysis_store.check_extract) when the analysis is stored, and again when METRICS_VERSION or the
   analysis rules change. {"values": {key: number}, "why": {key: reason}}: a key is a metric, or "metric:filter"
   (a swim stroke, a best effort). A metric that does not apply or cannot be computed has a reason, never a value.
-- trend(points) and build_trend(rows, ...): the series, n, the least-squares slope per week and the % change
-  over the range, from stored rows of one rules version only; every row left out is listed with its reason.
+- trend(points) and build_trend(rows, ...): the series, n, the least-squares slope per week, the change over the
+  range (in the metric's unit, and as a % except for decoupling) and which way is better, from stored rows of one
+  rules version only; every row left out is listed with its reason.
 
 The definitions (docs/tools.md#get_metric_trend says the same):
 
@@ -17,8 +18,10 @@ The definitions (docs/tools.md#get_metric_trend says the same):
   athlete's declared classes when the analysis had a log_feedback record). The filter names a stroke (freestyle,
   backstroke, breaststroke, butterfly): the same medians over that stroke's normal lengths.
 - ef (efficiency factor, Coggan and Friel): bike normalized power (W) / average heart rate; run average speed
-  (m/min) / average heart rate. Steady sessions only: at least STEADY_MIN_S long, no interval, rest or recovery
-  laps, and weekly_status.effort_steady true (indoors, or outdoors under its variability and climbing limits).
+  (m/min) / average heart rate. Steady sessions only: at least STEADY_MIN_S long, no rest or recovery laps, no
+  interval laps of more than one planned step (a workout of one work step, its laps all that step, is steady;
+  an interval lap without a step is not), and weekly_status.effort_steady true (indoors, or outdoors under its
+  variability and climbing limits).
 - decoupling (aerobic decoupling, Friel, "The Cyclist's Training Bible" and TrainingPeaks' Pw:Hr / Pa:Hr),
   lap-based (analyze_activity computes no decoupling; get_weekly_status' comes from per-second data): the
   session's timer time split in two equal halves (a lap across the middle split pro rata); EF of each half
@@ -32,6 +35,12 @@ The definitions (docs/tools.md#get_metric_trend says the same):
 - best_effort: lap-based, never from per-second samples: the best average over whole consecutive laps that
   together last at least the effort's time (power, W, higher is better) or cover at least its distance (the
   time for that distance at that average speed, s, lower is better).
+
+Which way is better (BETTER, the answer's "better"): fewer seconds and fewer strokes per 25 m, a higher EF, a
+higher best power and a lower best time ("lower" / "higher"); decoupling "closer_to_0" (either sign is a change
+between the halves); interval_compliance "closer_to_100" (100 is the middle of the targets; above it is not
+better). Decoupling is a % near 0, so a % of its start value means nothing: its change_pct is always null and
+"change" (percentage points) is the number to give.
 
 Training data only: wellness numbers, not medical advice.
 """
@@ -93,6 +102,7 @@ R_NO_TARGETS = "no_targets"
 R_FEW_LAPS = "too_few_laps"
 R_NOT_COVERED = "effort_not_covered"
 R_OLDER_RULES = "older_rules_not_rederived_yet"
+R_NOT_COMPUTED = "not_computed"  # a stored row with neither a value nor a known reason for this key
 REASONS = frozenset(
     {
         R_SPORT,
@@ -107,8 +117,19 @@ REASONS = frozenset(
         R_FEW_LAPS,
         R_NOT_COVERED,
         R_OLDER_RULES,
+        R_NOT_COMPUTED,
     }
 )
+# Which way is better, per metric (best_effort: per effort kind). The module docstring says why.
+BETTER = {
+    "swim_strokes_per_25m": "lower",
+    "swim_seconds_per_25m": "lower",
+    "ef": "higher",
+    "decoupling": "closer_to_0",
+    "interval_compliance": "closer_to_100",
+}
+EFFORT_BETTER = {"power": "higher", "distance": "lower"}
+NO_CHANGE_PCT = frozenset({"decoupling"})
 MISSING_MAX = 60
 
 
@@ -160,12 +181,20 @@ def _output(sport: str, lap: Mapping[str, Any]) -> Optional[float]:
     return v * 60.0 if v is not None else None  # m/min
 
 
+def _breaks(laps: Sequence[Mapping[str, Any]]) -> bool:
+    """True when the laps hold a rest or recovery lap, or interval laps that are not all one planned step."""
+    if any(lap.get("kind") in BREAK_KINDS - {"interval"} for lap in laps):
+        return True
+    steps = {lap.get("step") for lap in laps if lap.get("kind") == "interval"}
+    return bool(steps) and (len(steps) > 1 or None in steps)
+
+
 def _steady(extract: Mapping[str, Any], sport: str) -> Optional[str]:
     """None when the session is steady, else the reason it is not (or cannot be told)."""
     seconds = _pos(extract.get("seconds"))
     if seconds is None or seconds < STEADY_MIN_S:
         return R_SHORT
-    if any(lap.get("kind") in BREAK_KINDS for lap in extract.get("laps") or []):
+    if _breaks(extract.get("laps") or []):
         return R_NOT_STEADY
     import weekly_status  # its steadiness rule, so the weekly decoupling and this agree
 
@@ -324,11 +353,13 @@ def session_metrics(extract: Mapping[str, Any]) -> Dict[str, Any]:
 
 
 def trend(points: Sequence[Tuple[dt.date, float]]) -> Dict[str, Optional[float]]:
-    """{"slope_per_week", "change_pct"} of the least-squares line through `points` (x: days since the first
-    date). change_pct = 100 x (line at the last date - line at the first date) / line at the first date. None
-    with fewer than 2 points, every point on one date, or the line at 0 on the first date."""
+    """{"slope_per_week", "change", "change_pct"} of the least-squares line through `points` (x: days since the
+    first date). change = line at the last date - line at the first date; change_pct = 100 x change / |line at the
+    first date|. None with fewer than 2 points or every point on one date; change_pct also None with the line at
+    0 on the first date."""
+    none: Dict[str, Optional[float]] = {"slope_per_week": None, "change": None, "change_pct": None}
     if len(points) < 2:
-        return {"slope_per_week": None, "change_pct": None}
+        return none
     first = min(d for d, _v in points)
     xs = [float((d - first).days) for d, _v in points]
     ys = [float(v) for _d, v in points]
@@ -336,12 +367,12 @@ def trend(points: Sequence[Tuple[dt.date, float]]) -> Dict[str, Optional[float]]
     mx, my = sum(xs) / n, sum(ys) / n
     sxx = sum((x - mx) ** 2 for x in xs)
     if sxx <= 0:
-        return {"slope_per_week": None, "change_pct": None}
+        return none
     slope = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / sxx
     start = my - slope * mx
     end = start + slope * max(xs)
-    change = None if start == 0 else round((end - start) / abs(start) * 100.0, 1)
-    return {"slope_per_week": round(slope * 7.0, 4), "change_pct": change}
+    pct = None if start == 0 else round((end - start) / abs(start) * 100.0, 1)
+    return {"slope_per_week": round(slope * 7.0, 4), "change": round(end - start, 4), "change_pct": pct}
 
 
 def unit(metric: str, sport: str, filt: str) -> str:
@@ -350,6 +381,12 @@ def unit(metric: str, sport: str, filt: str) -> str:
     if metric == "best_effort":
         return EFFORT_UNITS[EFFORTS[sport][filt][0]]
     return UNITS[metric]
+
+
+def better(metric: str, sport: str, filt: str) -> str:
+    if metric == "best_effort":
+        return EFFORT_BETTER[EFFORTS[sport][filt][0]]
+    return BETTER[metric]
 
 
 def build_trend(
@@ -364,7 +401,8 @@ def build_trend(
 ) -> Dict[str, Any]:
     """The trend of `metric` (with `filt`) over stored rows [{activity_id, day, sport, rules_version,
     metrics_version, metrics}] of `sport` dated start..end. Only rows of rules_version and metrics_version are
-    read; any other row, and any row without a value, goes to `missing` with its reason."""
+    read; any other row, and any row without a value, goes to `missing` with its reason (R_NOT_COMPUTED when the
+    row gives none this module knows)."""
     key = metric_key(metric, filt)
     series: List[Dict[str, Any]] = []
     missing: List[Dict[str, Any]] = []
@@ -379,7 +417,7 @@ def build_trend(
         value = _num((metrics.get("values") or {}).get(key))
         if value is None:
             reason = (metrics.get("why") or {}).get(key) or (metrics.get("why") or {}).get(metric)
-            missing.append({**ref, "reason": reason if reason in REASONS else R_NO_OUTPUT})
+            missing.append({**ref, "reason": reason if reason in REASONS else R_NOT_COMPUTED})
             continue
         series.append({**ref, "value": value})
     line = trend([(dt.date.fromisoformat(p["date"]), p["value"]) for p in series])
@@ -397,7 +435,9 @@ def build_trend(
         },
         "n": len(series),
         "slope_per_week": line["slope_per_week"],
-        "change_pct": line["change_pct"],
+        "change": line["change"],
+        "change_pct": None if metric in NO_CHANGE_PCT else line["change_pct"],
+        "better": better(metric, sport, filt),
         "series": series,
         "missing": missing[:MISSING_MAX],
     }

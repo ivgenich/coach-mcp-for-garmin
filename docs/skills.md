@@ -18,7 +18,7 @@ Garmin is data) stay in the server instructions every client gets; each skill re
 | `weekly-review` | A week in review, this week against another | `get_weekly_status`, `compare_periods`; `plan_review_week` with `PLAN_TRACKING=on` | always (both modes) |
 | `race-pacing` | Pacing a saved course or race route | `get_courses`, `get_course_profile`, `get_race_predictions`, `get_heart_rate_zones` | full mode |
 | `plan-week` | The coming week of a training plan, a new plan previewed | `plan_get`, `plan_assess`, `plan_preview`, `get_daily_status`, `get_scheduled_workouts`; `plan_review_week` with `PLAN_TRACKING=on` | `PLAN_TOOLS=on` |
-| `workout-review` | One finished workout, rep by rep against its targets | `get_activities`, `analyze_activity`; says what the store keeps with `ANALYSIS_STORE=on` (`get_metric_trend`) | always (both modes), while `analyze_activity` is served |
+| `workout-review` | One finished workout, set by set against its targets (each rep with `detailed`) | `get_activities`, `analyze_activity`; says what the store keeps with `ANALYSIS_STORE=on` (`get_metric_trend`) | always (both modes), while `analyze_activity` is served |
 
 A skill is served only when every tool it uses is on. When a mode, a switch or `GARMIN_ENABLED_TOOLS` turns one
 of them off, the skill is not served at all; a part of a skill that needs a switch (the check-ins, the weekly
@@ -33,7 +33,7 @@ and the scheduler ignore it. Any value but `on`, `off` or empty stops the server
 `launch: config error: SKILLS must be off or on (the default is off)`. The startup log names the skills served,
 for example `launch: skills: morning-check-in, weekly-review, race-pacing`.
 
-With `SKILLS` off (the default) nothing changes: the server's answers are byte for byte those of 1.3.1.
+With `SKILLS` off (the default) nothing changes: the server's answers are the same as without the switch.
 
 ## What the server serves
 

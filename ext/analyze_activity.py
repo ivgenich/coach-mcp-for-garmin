@@ -1850,10 +1850,13 @@ def register_tools(app: Any, get_client: Callable[[], Any], key_mode: bool = Fal
         """One activity's intervals, sets and swim lengths, computed on the server: use it for "how was my
         swim/ride/run?" or "did I hit my intervals?" instead of reading splits.
 
-        Reps against the planned workout's own targets (% of target, in range / near / off), sets (mean,
-        spread, fade, HR drift); for a pool swim, lengths classed normal, drill, rest or fins_suspected, with
-        times, strokes and SWOLF per 25 m. Also the threshold used, last night's sleep, readiness and the day
-        before's load. Explain its numbers; do not recompute them. A value in "missing" is missing: say so.
+        Reps against the planned workout's own targets (% of the target's middle, in range / near / off), sets
+        (mean, spread, fade, HR drift); for a pool swim, lengths classed normal, drill, rest or fins_suspected
+        (the server's guess from speed and strokes: say fins may have been used), with times, strokes and SWOLF
+        per 25 m. Also the threshold used and the context Garmin shares (last night's sleep, readiness, the day
+        before's activities). With the athlete's log_feedback record for it, a "feedback" block: rpe, sRPE and
+        felt_harder_than_usual (rated harder than their usual for such sessions; an effort note, nothing more).
+        Explain its numbers; do not recompute them. A value in "missing" is missing: say so.
 
         Args:
             activity_id: Garmin activity id (from get_activities or get_activities_by_date).

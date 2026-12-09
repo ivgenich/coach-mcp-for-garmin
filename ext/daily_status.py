@@ -1611,8 +1611,8 @@ def _trend_rule(
     clear = at_least(low, 1, strict=False)
     en = (
         f"{name}: Garmin's 7-day HRV average was below the low end of the balanced range on each of {count} days; "
-        f"today {_num_en(weekly, 'ms')} against {_num_en(low, 'ms')}. The earlier days are past, so only today's can "
-        f"change: it would clear at {_num_en(clear, 'ms')} or more."
+        f"today {_num_en(weekly, 'ms')} against {_num_en(low, 'ms')}. With the earlier days as they were, this flag "
+        f"would have cleared with today's average at {_num_en(clear, 'ms')} or more."
     )
     rule = f"recovery.hrv_7d < recovery.hrv_range.balanced_low on each of {count} days"
     return _Rule("recovery.hrv_7d", weekly, low, rule, ">=", clear, en, _days(points, 1))
@@ -1645,8 +1645,8 @@ def _sleep_rule(
     prev = r["sleep_hours_prev"]
     en = (
         f"{name}: under {under} h of sleep two nights in a row (last night {_num_en(slept, 'h')}, the night before "
-        f"{_num_en(prev, 'h')}). The night before is past, so only last night's can change: it would clear at "
-        f"{_num_en(clear, 'h')} or more."
+        f"{_num_en(prev, 'h')}). With the night before as it was, this flag would have cleared with last night's "
+        f"sleep at {_num_en(clear, 'h')} or more."
     )
     rule = f"recovery.sleep_hours < {under} and recovery.sleep_hours_prev < {under}"
     return _Rule("recovery.sleep_hours", slept, line, rule, ">=", clear, en, _days([(slept, line), (prev, line)], 0.01))
@@ -3454,6 +3454,8 @@ def register_tools(app: Any, get_client: Callable[[], Any], key_mode: bool = Fal
         "checkin": the athlete's morning check-in; null: none stored, so you
         may offer one, never fill one in. "plan_swap": offer plan_review_week's
         swap; change nothing. "in_range" lists the rules that found nothing;
+        "explain", per fired flag, its value, threshold and the smallest
+        change that would clear it: use it when asked about a value.
         "plan_context" gives the plan's week, phase and races.
 
         Args:

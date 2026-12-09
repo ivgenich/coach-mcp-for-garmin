@@ -91,16 +91,18 @@ DEFINITIONS = {
 }
 NOTE = (
     "From this server's stored analyses only, one rules version; sessions without a value are in missing with the "
-    "reason. slope_per_week and change_pct come from a least-squares line over the dates. Report the numbers as "
-    "given. Training data only, not medical advice."
+    "reason. slope_per_week, change and change_pct come from a least-squares line over the dates (decoupling: "
+    "change in points, change_pct null); better says which way is better. Report the numbers as given. Training "
+    "data only, not medical advice."
 )
 DESCRIPTION = (
     "Trend of one session metric from this server's stored activity analyses (never Garmin, never re-analysed): "
     "metric swim_strokes_per_25m or swim_seconds_per_25m (swim, normal lengths), ef, decoupling or "
     "interval_compliance (run, bike), best_effort (run, bike, swim); sport run, bike or swim; start_date and end_date "
     "YYYY-MM-DD; filter: a stroke for the swim metrics, the effort for best_effort (e.g. power_5min, pace_1km). "
-    "Answers the series (date, value, activity_id), n, change_pct, slope_per_week, the date range and the "
-    "sessions left out in missing with a reason. Report the numbers as given."
+    "Answers the series (date, value, activity_id), n, slope_per_week, change, change_pct (null for decoupling), "
+    "better (lower, higher, closer_to_0 or closer_to_100), the date range and the sessions left out in missing "
+    "with a reason. Report the numbers as given."
 )
 
 

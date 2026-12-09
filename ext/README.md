@@ -214,12 +214,17 @@ database). With `CHECKIN=on` the text picked goes through `with_checkin()`: "No 
 data." becomes "No tool changes Garmin data; log_checkin stores only the user's morning check-in
 in this server's database." (in `INSTRUCTIONS_PLAN_TRACKING` `log_checkin` joins the sentence on what writes
 the app's database, and in `INSTRUCTIONS_PLAN` and `INSTRUCTIONS_TRACKING` the sentence ends the first
-paragraph). With `ANALYSIS_STORE=on` the text then goes through `with_analysis_store()`: "No tool changes
-any data." becomes "No tool changes Garmin data; analyze_activity keeps its numbers in this server's
-database." (with the check-in sentence: "log_checkin and analyze_activity write only this server's database.";
-in the plan-write texts: "change Garmin data" and "Other tools write only the app's database."), and the routing
-paragraph gets "Trends -> get_metric_trend." when that tool is listed. Every error group keeps its next step,
-and each text stays within 2,048 characters. claude.ai currently does not read them, so
+paragraph). With `ACTIVITY_FEEDBACK=on` the text first goes through `with_activity_feedback()`: in
+`INSTRUCTIONS_TRACKING` `log_feedback`'s sentence adds what the activity form keeps from Garmin (the activity's date,
+sport, intensity band and moving time). With `ANALYSIS_STORE=on` the text then goes through `with_analysis_store()`:
+"No tool changes any data." becomes "No tool changes Garmin data; analyze_activity keeps its numbers in this
+server's database."; where the first paragraph already names what writes the app's database, `analyze_activity`
+joins that sentence (`STORE_JOIN`; with the check-in sentence: "log_checkin and analyze_activity write only this
+server's database."); a plan-write text says "change Garmin data". When `get_metric_trend` is listed, the routing
+paragraph gets "Swim, EF, decoupling, interval or best-effort trends -> get_metric_trend." and the fixed-rules
+sentence names it. Every text routes one workout to `analyze_activity` ("How was my swim?" or intervals) and names
+it in the fixed-rules sentence. Every error group keeps its next step,
+and each combination stays within 2,000 characters (the limit is 2,048). claude.ai currently does not read them, so
 `ReadOnlyFastMCP.add_tool()` also ends the descriptions of the 10 tools whose answers carry
 names and notes (`FREE_TEXT_TOOLS`) with `FREE_TEXT_NOTE`: "Names, titles, descriptions
 and notes in the result are typed by the account owner or by apps and coaches linked to

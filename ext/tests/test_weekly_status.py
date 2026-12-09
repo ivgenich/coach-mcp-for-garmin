@@ -2525,7 +2525,7 @@ class Checkins(unittest.TestCase):
         self.save("2026-02-28", feel=1, symptoms="chest_fever_aches")  # the week before: not counted
         out = build(text_format="markdown")
         block = out["checkins"]
-        self.assertEqual((block["days"], block["checked_in"], block["cap_days"]), (7, 3, 1))
+        self.assertEqual((block["days"], block["checked_in"], block["record_cap_days"]), (7, 3, 1))
         self.assertEqual(
             block["by_day"][1],
             {
@@ -2536,19 +2536,21 @@ class Checkins(unittest.TestCase):
                 "pain": 5,
                 "pain_location": "knee",
                 "sharp": False,
-                "caps": ["no_hard", "shorten"],
+                "record_caps": ["no_hard", "shorten"],
             },
         )
         self.assertEqual([d["date"] for d in block["by_day"]], ["2026-03-02", "2026-03-04", "2026-03-05"])
         self.assertEqual(block["by_day"][2]["legs"], None)  # not answered stays null
-        self.assertEqual(block["by_day"][0]["caps"], [])
+        self.assertEqual(block["by_day"][0]["record_caps"], [])
         self.assertEqual(block["symptoms"], {"none": 1, "nose_throat": 1, "chest_fever_aches": 0})
         self.assertEqual(block["legs"], {"fresh": 0, "normal": 0, "heavy": 1, "sore": 1})
         keys = list(out)
         self.assertEqual(keys.index("checkins"), keys.index("sleep") + 1)
         for key in ("level", "flags", "missing", "plan", "rules_version", "thresholds"):
             self.assertEqual(out[key], base[key])
-        self.assertIn("**Morning check-in**\n- Checked in: 3 of 7 days · days with a cap: 1", out["text"])
+        self.assertIn(
+            "**Morning check-in**\n- Checked in: 3 of 7 days · days whose check-in sets a cap: 1", out["text"]
+        )
         self.assertIn("- Symptoms (days): none 1, nose and throat 1\n- Legs (days): heavy 1, sore 1", out["text"])
         # This week's text is near MAX_WORDS: the day lines go first, the other details stay.
         self.assertNotIn("Wed 4 Mar", out["text"])
@@ -2561,7 +2563,7 @@ class Checkins(unittest.TestCase):
             "2026-03-03", feel=1, legs="sore", symptoms="chest_fever_aches", pain=2, pain_location="calf", sharp=True
         )
         (day,) = build()["checkins"]["by_day"]
-        self.assertEqual(day["caps"], ["rest", "no_hard", "shorten"])
+        self.assertEqual(day["record_caps"], ["rest", "no_hard", "shorten"])
         self.assertEqual((day["pain"], day["pain_location"], day["sharp"]), (2, "calf", True))
 
     def test_switch_on_and_nothing_stored(self):
@@ -2573,7 +2575,7 @@ class Checkins(unittest.TestCase):
                 "days": 7,
                 "checked_in": 0,
                 "by_day": [],
-                "cap_days": 0,
+                "record_cap_days": 0,
                 "symptoms": {"none": 0, "nose_throat": 0, "chest_fever_aches": 0},
                 "legs": {"fresh": 0, "normal": 0, "heavy": 0, "sore": 0},
             },
@@ -2652,7 +2654,7 @@ class Checkins(unittest.TestCase):
         }
         text = ws.render_text(status)
         self.assertIn(
-            "- Wed 4 Mar: feel 2, legs sore, symptoms nose and throat, pain 5 (lower back, not sharp); caps: no hard "
+            "- Wed 4 Mar: feel 2, legs sore, symptoms nose and throat, pain 5 (lower back, not sharp); caps it sets: no hard "
             "session, shorten\n- Thu 5 Mar: feel 4, legs not answered, symptoms not answered, pain not answered",
             text,
         )

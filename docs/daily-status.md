@@ -420,7 +420,9 @@ Each entry has:
 - `to_clear_none`: `null`, or why there is no `to_clear`. The one value is `garmin_status`: `load_spike`
   from Garmin's ACWR status, a category Garmin sets, not a number (`threshold`, `margin` and `unit` are
   then `null`, and `value` is the status).
-- `en`: one English sentence with the same numbers.
+- `en`: one English sentence with the same numbers. For `hrv_low_trend` and `sleep_debt` it says what this
+  flag would have needed ("With the night before as it was, this flag would have cleared with last night's sleep
+  at 6 h or more."): the flag, not the level, and no past value that could still change.
 
 An example, last night's HRV 48 ms against a 7-day average of 60 ms:
 

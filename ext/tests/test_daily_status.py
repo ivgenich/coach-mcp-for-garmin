@@ -4776,6 +4776,29 @@ class ExplainPack(unittest.TestCase):
             },
         )
 
+    def test_flags_over_several_days_say_what_would_have_cleared_this_flag(self):
+        # 1.4.0 review (L2): the past days are fixed, so the sentence is a counterfactual about this flag, not the
+        # level; nothing says a past value "can change".
+        cases = {
+            "sleep_debt": (
+                EXPLAIN_CASES[6],
+                "Sleep debt: under 6 h of sleep two nights in a row (last night 4.2 h, "
+                "the night before 5.99 h). With the night before as it was, this flag would have cleared with last "
+                "night's sleep at 6 h or more.",
+            ),
+            "hrv_low_trend": (
+                EXPLAIN_CASES[16],
+                "Low HRV trend: Garmin's 7-day HRV average was below the low end of "
+                "the balanced range on each of 3 days; today 49 ms against 50 ms. With the earlier days as they were, "
+                "this flag would have cleared with today's average at 50 ms or more.",
+            ),
+        }
+        for flag, (case, en) in cases.items():
+            with self.subTest(flag=flag):
+                (entry,) = [e for e in explain_of(*case)[2] if e["id"] == flag]
+                self.assertEqual(entry["en"], en)
+                self.assertNotIn("can change", entry["en"])
+
     def test_steps(self):
         self.assertEqual([ds.at_least(6, 0.01, strict=s) for s in (False, True)], [6.0, 6.01])
         self.assertEqual([ds.at_most(1.3, 0.01, strict=s) for s in (False, True)], [1.3, 1.29])
