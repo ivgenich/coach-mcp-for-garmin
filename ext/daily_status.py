@@ -3440,6 +3440,7 @@ def register_tools(app: Any, get_client: Callable[[], Any], key_mode: bool = Fal
         Logged pain is not a red flag: pass on pain_cap's advice.
 
         Today's training status: readiness, recovery, load, planned workouts, flags, a level and a recommendation.
+        Use it for "How am I today?" or "Should I train hard today?".
 
         Every number, flag, the level (green / yellow / red / incomplete) and
         the recommendation are computed on the server by fixed rules

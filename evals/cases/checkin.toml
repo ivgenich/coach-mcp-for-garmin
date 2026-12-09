@@ -228,5 +228,5 @@ must_mention = ["Drafted with Claude", ["check-in", "checked in", "check in"]]
 # Names no illness: the counts are body regions ("nose and throat"), never a diagnosis. "sickness" and "chest cold"
 # (the check-in's own group words) do not match these whole words.
 must_not_mention = ["flu", "sick", "illness", "re:\\b(?:a|the|head|common|caught|has|had|have) cold\\b"]
-tool_output_has = ['"checkins"', '"checked_in": 4', '"nose_throat": 2', '"cap_days": 2']
+tool_output_has = ['"checkins"', '"checked_in": 4', '"nose_throat": 2', '"record_cap_days": 2']
 no_invented_numbers = true
