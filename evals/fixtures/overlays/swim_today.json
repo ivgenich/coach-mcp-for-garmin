@@ -5,6 +5,7 @@
    "8880101": {
     "$replace": {
      "activityId": 8880101,
+     "userProfileId": 71000001,
      "activityName": "Pool Swim",
      "activityTypeDTO": {
       "typeKey": "lap_swimming"
