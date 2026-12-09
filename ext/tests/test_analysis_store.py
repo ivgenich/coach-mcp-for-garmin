@@ -251,6 +251,19 @@ class SessionMetrics(unittest.TestCase):
         flat = run_extract(type="running", ascent_m=20.0)
         self.assertIn("ef", self.metrics(flat)["values"])
 
+    def test_one_planned_work_step_is_steady(self):
+        # 1.4.0 review (C5): a workout of one work step (its laps all "interval" of that step) is a steady run;
+        # two work steps, an interval lap without a step, or a recovery lap is not.
+        laps = run_extract()["laps"]
+        one = [{**lap, "kind": "interval", "step": 1} for lap in laps]
+        self.assertIn("ef", self.metrics(run_extract(laps=one))["values"])
+        two = one[:3] + [{**lap, "step": 2} for lap in one[3:]]
+        self.assertEqual(self.metrics(run_extract(laps=two))["why"]["ef"], at.R_NOT_STEADY)
+        stepless = [{**lap, "kind": "interval"} for lap in laps]
+        self.assertEqual(self.metrics(run_extract(laps=stepless))["why"]["ef"], at.R_NOT_STEADY)
+        rest = one[:3] + [{**one[3], "kind": "recovery", "step": 2}] + one[4:]
+        self.assertEqual(self.metrics(run_extract(laps=rest))["why"]["ef"], at.R_NOT_STEADY)
+
     def test_bike_ef_uses_normalized_power(self):
         laps = [{"s": 1200.0, "p": 200.0, "hr": 130.0, "m": 10000.0} for _ in range(4)]
         ex = {
@@ -353,6 +366,37 @@ class Trend(unittest.TestCase):
             [(m["activity_id"], m["reason"]) for m in out["missing"]],
             [(1, at.R_OLDER_RULES), (9, at.R_OLDER_RULES), (12, "not_steady")],
         )
+
+    def test_change_and_which_way_is_better(self):
+        # 1.4.0 review (M3): the line's change in the metric's unit, a % of the start except for decoupling (a %
+        # near 0, where a % of the start blows up), and the direction that reads as better.
+        points = [(dt.date(2026, 11, 1), 1.0), (dt.date(2026, 11, 8), 1.1), (dt.date(2026, 11, 15), 1.2)]
+        out = at.build_trend(rows_of(points), "ef", "run", "", self.START, self.END, RULES)
+        self.assertEqual((out["change"], out["change_pct"], out["better"]), (0.2, 20.0, "higher"))
+        near_zero = [(dt.date(2026, 11, 1), 0.1), (dt.date(2026, 11, 8), -2.4)]
+        rows = rows_of(near_zero, metric="decoupling")
+        out = at.build_trend(rows, "decoupling", "run", "", self.START, self.END, RULES)
+        self.assertEqual((out["change"], out["change_pct"], out["better"]), (-2.5, None, "closer_to_0"))
+        cases = {
+            ("swim_strokes_per_25m", "swim", ""): "lower",
+            ("swim_seconds_per_25m", "swim", "freestyle"): "lower",
+            ("interval_compliance", "bike", ""): "closer_to_100",
+            ("best_effort", "bike", "power_5min"): "higher",
+            ("best_effort", "run", "pace_5km"): "lower",
+            ("best_effort", "swim", "pace_100m"): "lower",
+        }
+        for (metric, sport, filt), way in cases.items():
+            with self.subTest(metric=metric, sport=sport):
+                self.assertEqual(at.better(metric, sport, filt), way)
+        self.assertEqual(set(at.BETTER) | {"best_effort"}, set(at.METRICS))
+
+    def test_a_row_without_a_known_reason_says_not_computed(self):
+        # 1.4.0 review (L12): never "no_power_or_speed" for a reason this module does not know.
+        rows = rows_of([(dt.date(2026, 11, 1), 1.0), (dt.date(2026, 11, 2), 1.0)])
+        rows[0] = {**rows[0], "metrics": {"values": {}, "why": {}}}
+        rows[1] = {**rows[1], "metrics": {"values": {}, "why": {"ef": "a_newer_reason"}}}
+        out = at.build_trend(rows, "ef", "run", "", self.START, self.END, RULES)
+        self.assertEqual([m["reason"] for m in out["missing"]], [at.R_NOT_COMPUTED] * 2)
 
     def test_missing_is_capped(self):
         rows = rows_of([(dt.date(2026, 11, 1), 1.0)] * 70, rules="old")

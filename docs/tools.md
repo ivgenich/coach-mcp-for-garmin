@@ -235,21 +235,26 @@ for data (one guarded call may find the account, as for the check-ins) and never
 one rules version only, and the swim and set numbers are `analyze_activity`'s own (the same functions), so a
 session's value is the number that tool gives for it. A session stored under another rules version, or without a
 value for the metric, is listed in
-`missing` with its reason (`older_rules_not_rederived_yet`, `not_steady`, `not_long`, `no_normal_lengths`, ...).
+`missing` with its reason (`older_rules_not_rederived_yet`, `not_steady`, `not_long`, `no_normal_lengths`, ...;
+`not_computed` when the stored row gives no reason the server knows).
 
 | `metric` | `sport` | `filter` | Definition |
 |---|---|---|---|
 | `swim_strokes_per_25m` | swim | a stroke or empty | `analyze_activity`'s median strokes per 25 m of the normal lengths (`swim.normal`: no fins, drill, kick, rest or length-error lengths; the athlete's declared classes when logged); a stroke: the same over that stroke's normal lengths |
 | `swim_seconds_per_25m` | swim | a stroke or empty | `analyze_activity`'s median seconds per 25 m of the normal lengths, as above |
-| `ef` | run, bike | empty | efficiency factor: bike normalized power / average HR, run average speed (m/min) / average HR; steady sessions only (20 min or more, no interval or rest laps, and `get_weekly_status`'s steadiness rule) |
+| `ef` | run, bike | empty | efficiency factor: bike normalized power / average HR, run average speed (m/min) / average HR; steady sessions only (20 min or more, no rest or recovery laps, no interval laps of more than one planned step, so a workout of one work step counts, and `get_weekly_status`'s steadiness rule) |
 | `decoupling` | run, bike | empty | lap-based aerobic decoupling (Friel, Pw:Hr and Pa:Hr; lap averages, not per-second data): (EF of the second half - EF of the first half) / EF of the first half x 100, halves by timer time, a lap across the middle split pro rata; negative = heart rate rose relative to output, the sign `get_weekly_status` uses (Friel writes it positive); sessions of 60 min or more only |
 | `interval_compliance` | run, bike | empty | `analyze_activity`'s sets: each set's % of target as its answer gives it (the set's mean over the middle of its target range), averaged over the session's sets with a target, weighted by their reps; sessions with a linked planned workout |
 | `best_effort` | run, bike, swim | the effort | lap-based: the best average over whole consecutive laps lasting at least the effort's time (bike `power_1min`, `power_5min`, `power_20min`: W) or covering its distance (run `pace_1km`, `pace_5km`, `pace_10km`, swim `pace_100m`, `pace_400m`: seconds for that distance); not per-second data |
 
-The answer: `series` (`date`, `value`, `activity_id`), `n`, `slope_per_week` and `change_pct` (a least-squares
-line over the dates: its slope per week, and its change from the first date to the last as a % of its value on
-the first date; null below 2 sessions), `date_range` (asked and found), `unit`, `rules_version`, `definition` and
-`missing` (at most 60, then `missing_more`). `end_date` may not be after today and the range is at most 366 days.
+The answer: `series` (`date`, `value`, `activity_id`), `n`, `slope_per_week`, `change` and `change_pct` (a
+least-squares line over the dates: its slope per week, its change from the first date to the last in the metric's
+unit, and that change as a % of its value on the first date; null below 2 sessions), `better`, `date_range` (asked
+and found), `unit`, `rules_version`, `definition` and `missing` (at most 60, then `missing_more`). `decoupling` is
+a % near 0, so its `change_pct` is always null: its `change` is in percentage points. `better` says which way
+reads as better: `lower` for the swim metrics and a best time (`pace_*`), `higher` for `ef` and a best power
+(`power_*`), `closer_to_0` for `decoupling` (either sign is a change between the halves) and `closer_to_100` for
+`interval_compliance` (100 is the middle of the targets; above it is not better). `end_date` may not be after today and the range is at most 366 days.
 
 ## What the server adds to upstream's answers
 

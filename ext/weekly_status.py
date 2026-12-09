@@ -62,7 +62,8 @@ Decisions worth knowing:
   and never leave this module (not in the result, the sources or the text).
 - Check-ins (1.3.2, CHECKIN=on): "checkins" holds the week's stored morning
   check-ins as stored (checkin.checkins_between), their counts, and the caps
-  each record sets under daily rules v5 (the caps log_checkin lists). It
+  each record sets under daily rules v5 (record_caps, the caps log_checkin
+  lists; not what changed that day's advice). It
   feeds no flag and no level; with the switch off, or when the read fails or
   is slower than PLAN_TIMEOUT_S, there is no "checkins" key.
 - Names typed in Garmin (the long session's activity name, gear names) are
@@ -1445,7 +1446,8 @@ def checkins_section(
     """The "checkins" block of the week start..end from the stored records (checkin.checkins_between): the days
     with a check-in of the days in the week, each day's fields as stored (daily_status.checkin_out: anything
     else reads as not answered) with the caps it sets under daily rules v5 (caps_of: checkin.record_caps, the
-    caps log_checkin lists), the days with a cap, and the days per symptom group and per legs answer (a field
+    caps log_checkin lists: record_caps, what the record sets, not what changed that day's advice), the days with
+    such a cap (record_cap_days), and the days per symptom group and per legs answer (a field
     not answered is not counted). One record per date, the first one given."""
     days: Dict[dt.date, Dict[str, Any]] = {}
     for value in records if isinstance(records, list) else []:
@@ -1453,13 +1455,13 @@ def checkins_section(
         record = ds.checkin_out(value)
         if day is None or record is None or not start <= day <= end or day in days:
             continue
-        days[day] = {"date": day.isoformat(), **record, "caps": list(caps_of(record))}
+        days[day] = {"date": day.isoformat(), **record, "record_caps": list(caps_of(record))}
     by_day = [days[d] for d in sorted(days)]
     return {
         "days": (end - start).days + 1,
         "checked_in": len(by_day),
         "by_day": by_day,
-        "cap_days": sum(1 for d in by_day if d["caps"]),
+        "record_cap_days": sum(1 for d in by_day if d["record_caps"]),
         "symptoms": {g: sum(1 for d in by_day if d["symptoms"] == g) for g in CHECKIN_SYMPTOMS},
         "legs": {g: sum(1 for d in by_day if d["legs"] == g) for g in CHECKIN_LEGS},
     }
@@ -1805,8 +1807,8 @@ def _sleep_txt(sleep: Mapping[str, Any], t: Mapping[str, Any]) -> str:
 
 
 def _checkin_day_txt(day: Mapping[str, Any]) -> str:
-    """One check-in day: "Wed 4 Mar: feel 2, legs sore, nose and throat, pain 5 (knee, not sharp); caps: no hard
-    session, shorten". A field not answered says so."""
+    """One check-in day: "Wed 4 Mar: feel 2, legs sore, nose and throat, pain 5 (knee, not sharp); caps it sets: no
+    hard session, shorten". A field not answered says so."""
     when = _iso_day(day.get("date"))
     parts = [f"feel {sc.num_txt(day['feel'])}" if day.get("feel") is not None else "feel not answered"]
     parts.append(f"legs {day['legs']}" if day.get("legs") else "legs not answered")
@@ -1821,8 +1823,8 @@ def _checkin_day_txt(day: Mapping[str, Any]) -> str:
         where = str(day.get("pain_location") or NO_DATA).replace("_", " ")
         parts.append(f"pain {sc.num_txt(pain)} ({where}, {'sharp' if day.get('sharp') else 'not sharp'})")
     text = (f"{sc.en_weekday(when, short=True)} {sc.en_date(when)}: " if when else "") + ", ".join(parts)
-    caps = [_CAP_EN.get(str(c), str(c)) for c in day.get("caps") or []]
-    return text + (f"; caps: {', '.join(caps)}" if caps else "")
+    caps = [_CAP_EN.get(str(c), str(c)) for c in day.get("record_caps") or []]
+    return text + (f"; caps it sets: {', '.join(caps)}" if caps else "")
 
 
 def _checkin_lines(block: Any, head: Callable[[str], None], item: Callable[..., None], by_day: bool) -> None:
@@ -1834,7 +1836,7 @@ def _checkin_lines(block: Any, head: Callable[[str], None], item: Callable[..., 
     head("Morning check-in")
     text = f"Checked in: {n(block.get('checked_in'))} of {_count(block.get('days'), 'day')}"
     if block.get("checked_in"):
-        text += f" · days with a cap: {n(block.get('cap_days'))}"
+        text += f" · days whose check-in sets a cap: {n(block.get('record_cap_days'))}"
     item(text)
     for label, counts, names in (
         ("Symptoms (days)", block.get("symptoms"), _SYMPTOMS_EN),
@@ -2089,6 +2091,8 @@ def register_tools(app: Any, get_client: Callable[[], Any], key_mode: bool = Fal
         means no value (listed in "missing"). decoupling_pct: negative = heart
         rate rose relative to power/speed in the second half (drift); within
         +-5% is stable; positive = output rose relative to heart rate.
+        "checkins" (when present): the week's morning check-ins as stored;
+        record_caps are the caps a record sets, not proof a session changed.
 
         Args:
             end_date: Last day of the week, YYYY-MM-DD. Empty = yesterday.
