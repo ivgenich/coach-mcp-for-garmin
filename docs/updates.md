@@ -5,6 +5,51 @@
 What a release means for you, the athlete and the owner of the server. Every change, with the
 numbers, is in [CHANGELOG.md](../CHANGELOG.md).
 
+<!-- Draft for 1.4.0: check the numbers, the date and the links at release. -->
+### 1.4.0: one workout rep by rep, how it felt, and skills for Claude
+
+1.4.0 is a minor release: it adds a new read-only tool, `analyze_activity`, and three new switches, all off
+by default. With every switch off the server's answers are those of 1.3.1, plus the new tool and the new
+answer fields below. No rules version of the daily or weekly status changes.
+
+**New**
+
+- **One workout, rep by rep.** `analyze_activity` compares a finished activity's reps with the planned
+  workout's own targets, sums up its sets and reads a pool swim length by length, in full and key mode. It
+  has its own rules version 1 ([Analyze one activity](analyze-activity.md)).
+- **Feedback per activity (opt-in).** With `ACTIVITY_FEEDBACK=on` (it needs `PLAN_TRACKING=on`, so `full`
+  mode and the training plans), `log_feedback` also takes one record per Garmin activity: how hard it felt
+  (rpe) and, for a swim, the equipment and the lengths of another kind. `analyze_activity` then uses them
+  ([Feedback per activity](training-plan.md#feedback-per-activity)).
+- **Stored activity analyses (opt-in).** With `ANALYSIS_STORE=on` the server keeps `analyze_activity`'s
+  numbers in its own database, never Garmin text, and adds the read-only `get_metric_trend`. It needs the
+  history image and `DATABASE_URL`. With history search on, set it on the worker and the scheduler too: the
+  worker then fills the last six months, slowly, inside the daily Garmin call budget
+  ([Stored activity analyses](tools.md#stored-activity-analyses)).
+- **Skills (opt-in).** With `SKILLS=on` the server serves five short workflow guides for Claude as `skill://`
+  resources, each only when its tools are on. No database needed ([Skills](skills.md)).
+- **`get_daily_status` explains its flags.** The new field `explain` gives each flag's value, threshold and
+  margin, and the smallest change that would clear it ([explain](daily-status.md#explain)).
+- **Check-ins in the week.** With the check-in on, `get_weekly_status` adds `checkins`, the week's answers
+  and counts ([Morning check-ins](weekly-status.md#morning-check-ins)).
+
+**Changed**
+
+- **garminconnect 0.3.22 (old: 0.3.21).** A login ticket no longer reaches an error text when the step after
+  an MFA code fails. Nothing changes in the login steps.
+
+**What to do after the update**
+
+- Railway from the template: a minor release is never installed by itself. Change the image tag of every
+  service by hand (the app, and with history search the worker and the scheduler)
+  ([Updates with the template](deploy-railway.md#updates-with-the-template)).
+- With a history database, the app and the worker apply migrations 007 (feedback per activity) and 008
+  (stored analyses) when they start. There is nothing to run; both only add tables.
+- To use a new switch, set it as its page says, then open the connector in claude.ai and choose **Refresh
+  tools list**. On Docker, `ANALYSIS_STORE=on` goes in `.env`, and the worker and the scheduler read it too
+  ([History search and training plans](deploy-docker.md#history-search-and-training-plans)).
+- Rolling back to 1.3.1: see [Roll back](#roll-back) for the new tables and the plans export.
+
 ### 1.3.1: the red-flag rule reaches Claude first, and new eval tools
 
 1.3.1 changes no rule and no advice. The red-flag rule (chest pain, fainting, fever and the like:
@@ -534,6 +579,18 @@ With the morning check-in on, a rollback to 1.2.8 or earlier stops the deletion 
 than 90 days. Before you roll back, remove them with `log_checkin`'s `clear_all`, or set
 `HISTORY_FORGET=yes` to delete the whole history database
 ([Forgetting](history-search.md#forgetting)).
+
+A rollback from 1.4.0 to 1.3.1 or earlier, with a history database:
+
+- The tables of migrations 007 (`activity_feedback`) and 008 (`activity_analysis`) stay in the database.
+  1.3.1 applies only its own migration files and skips versions it does not know, so it starts as before
+  and never reads them. It does not delete them after their retention days either: `HISTORY_FORGET=yes`
+  removes them with the whole history database ([Forgetting](history-search.md#forgetting)). Updating
+  to 1.4.0 again finds them as they were.
+- A plans export made by 1.4.0 has the same format version, so 1.3.1 imports it, but drops its feedback
+  per activity (the `activity_feedback` rows) without a word. The plans and the feedback by date come in
+  as usual. Keep the 1.4.0 file to import it again after the update
+  ([Back up before a deploy](maintenance.md#back-up-before-a-deploy-railway)).
 
 ## Support
 
