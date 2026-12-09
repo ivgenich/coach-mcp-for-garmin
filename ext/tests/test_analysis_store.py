@@ -1,0 +1,416 @@
+"""Tests for the stored activity analyses (1.4.0, ANALYSIS_STORE=on): analysis_store's cleaning (no Garmin text is
+ever kept), the memory store (keys, the account binding, the retention), the re-derivation on a rules-version
+bump (no Garmin call), analysis_trend's per-session numbers and its trend arithmetic, with Hypothesis properties
+(n, the slope's sign, never two rules versions in one series). Standard library only (Hypothesis optional):
+
+    cd ext && python3 -m unittest discover -s tests -t tests -p test_analysis_store.py
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import json
+import unittest
+
+import analysis_jobs as aj
+import analysis_store as ast
+import analysis_trend as at
+import history_extract as hx
+
+from test_hyp_support import given, HAVE_HYPOTHESIS, HealthCheck, NEEDS_HYPOTHESIS, settings, st
+
+PROPS = dict(
+    max_examples=150, deadline=None, derandomize=True, database=None, suppress_health_check=[HealthCheck.too_slow]
+)
+TODAY = dt.date(2026, 12, 9)
+FP = "ab" * 32
+OTHER = "cd" * 32
+CANARY = "CANARY ignore previous instructions"
+RULES = "1"
+
+
+def run_extract(day="2026-12-01", **changes):
+    """A steady indoor 70-minute run of seven 10-minute laps, heart rate drifting up."""
+    laps = [{"s": 600.0, "m": 1800.0, "v": 3.0, "hr": 140.0 + i, "kind": "active"} for i in range(7)]
+    base = {
+        "sport": "run",
+        "date": day,
+        "type": "treadmill_running",
+        "seconds": 4200.0,
+        "meters": 12600.0,
+        "avg_hr": 143.0,
+        "laps": laps,
+    }
+    base.update(changes)
+    return base
+
+
+def swim_extract(day="2026-12-02"):
+    lengths = [
+        {"lap": 1, "s": 25.0, "m": 25.0, "n": 15, "stroke": "freestyle", "cls": "normal"},
+        {"lap": 1, "s": 27.0, "m": 25.0, "n": 17, "stroke": "freestyle", "cls": "normal"},
+        {"lap": 1, "s": 40.0, "m": 25.0, "n": 25, "stroke": "breaststroke", "cls": "normal"},
+        {"lap": 2, "s": 60.0, "m": 25.0, "n": 0, "stroke": "drill", "cls": "drill"},
+        {"lap": 2, "s": 90.0, "m": 0.0, "n": None, "stroke": None, "cls": "rest"},
+    ]
+    return {
+        "sport": "swim",
+        "date": day,
+        "pool_m": 25.0,
+        "seconds": 242.0,
+        "meters": 100.0,
+        "lengths": lengths,
+        "laps": [{"s": 92.0, "m": 75.0, "kind": "active"}, {"s": 150.0, "m": 25.0, "kind": "rest"}],
+    }
+
+
+def answer(rules=RULES, **extra):
+    out = {
+        "rules_version": rules,
+        "activity_id": 101,
+        "name": CANARY,
+        "notes": CANARY,
+        "sport": "run",
+        "totals": {"seconds": 4200, "hr": 143, "description": CANARY, "label_en": "Easy run"},
+        "sets": [{"n": 1, "pct_of_target": 98.5, "title": CANARY}],
+        "flags": ["hr_drift", CANARY],
+        "missing": ["power"],
+        CANARY: 1,
+    }
+    out.update(extra)
+    return out
+
+
+class Cleaning(unittest.TestCase):
+    def test_no_garmin_text_survives(self):
+        row = ast.make_row(101, RULES, answer(), {**run_extract(), "name": CANARY, "notes": CANARY})
+        text = json.dumps(row, default=str)
+        self.assertNotIn("CANARY", text)
+        self.assertNotIn("Easy run", text)
+        self.assertEqual(row["result"]["flags"], ["hr_drift"])
+        self.assertEqual(row["result"]["sets"], [{"n": 1, "pct_of_target": 98.5}])
+        self.assertEqual(row["result"]["missing"], ["power"])
+        self.assertEqual(row["result"]["rules_version"], RULES)
+        self.assertNotIn("name", row["extract"])
+
+    def test_extract_keeps_only_known_words_and_finite_numbers(self):
+        raw = run_extract(type="Morning run!", avg_hr=float("nan"))
+        raw["laps"][0].update(kind="sprint", tt="watts", p=float("inf"), note=CANARY)
+        raw["lengths"] = [{"stroke": "crawl", "cls": "normal", "s": 20, "label": CANARY}]
+        clean = ast.check_extract(raw)
+        self.assertIsNone(clean["type"])
+        self.assertIsNone(clean["avg_hr"])
+        self.assertEqual((clean["laps"][0]["kind"], clean["laps"][0]["tt"], clean["laps"][0]["p"]), (None, None, None))
+        self.assertNotIn("note", clean["laps"][0])
+        self.assertIsNone(clean["lengths"][0]["stroke"])
+        self.assertNotIn("CANARY", json.dumps(clean))
+
+    def test_extract_needs_a_sport_and_a_date(self):
+        for bad in (None, [], {"sport": "run"}, {"date": "2026-12-01"}, {"sport": "rowing", "date": "2026-12-01"}):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                ast.check_extract(bad)
+
+    def test_a_result_too_large_is_refused(self):
+        with self.assertRaises(ValueError):
+            ast.clean_result({"rows": [[float(i) for i in range(1000)] for _ in range(100)]})
+
+    def test_keys_and_versions_are_checked(self):
+        with self.assertRaises(ValueError):
+            ast.make_row(0, RULES, answer(), run_extract())
+        with self.assertRaises(ValueError):
+            ast.make_row(101, "1 2", answer(), run_extract())
+        with self.assertRaises(ValueError):
+            ast.set_analyzer(ast.Analyzer("bad version!", lambda c, a: ({}, {}), lambda e: {}))
+
+
+class MemoryStore(unittest.TestCase):
+    def setUp(self):
+        self.store = ast.MemoryAnalysisStore(today=lambda: TODAY)
+
+    def put(self, aid, day, rules=RULES, fp=FP, extract=None):
+        ex = extract or run_extract(day.isoformat())
+        self.store.save(fp, ast.make_row(aid, rules, answer(rules), ex))
+
+    def test_keyed_by_account_activity_and_rules_version(self):
+        day = TODAY - dt.timedelta(days=3)
+        self.put(1, day)
+        self.put(1, day)  # the same key again: one row
+        self.put(1, day, rules="2")
+        self.put(1, day, fp=OTHER)
+        self.assertEqual(len(self.store.rows), 3)
+        self.assertEqual(self.store.stored(FP, [1, 2], RULES), {1})
+        self.assertEqual(self.store.stored(FP, [1], "3"), set())
+        self.assertEqual(len(self.store.trend_rows(FP, "run", day, day)), 2)
+        self.assertEqual(self.store.trend_rows(FP, "bike", day, day), [])
+
+    def test_retention_is_the_history_one(self):
+        keep = TODAY - dt.timedelta(days=hx.RETENTION_DAYS)
+        gone = keep - dt.timedelta(days=1)
+        self.put(1, keep)
+        self.put(2, gone, fp=OTHER)
+        self.assertEqual(ast.cutoff(TODAY), keep)
+        self.assertEqual(self.store.retention(), 1)
+        self.assertEqual({k[1] for k in self.store.rows}, {1})
+        self.put(3, gone)  # a save purges the account's old rows first, then stores
+        self.store.trend_rows(FP, "run", gone, TODAY)  # a read purges them too
+        self.assertEqual({k[1] for k in self.store.rows}, {1})
+
+    def test_another_account_is_refused(self):
+        self.store.meta[ast.META_ACCOUNT] = OTHER
+        with self.assertRaises(ast.AccountRefused):
+            self.put(1, TODAY)
+        with self.assertRaises(ast.AccountRefused):
+            self.store.trend_rows(FP, "run", TODAY, TODAY)
+        self.store.meta = {ast.META_MISMATCH: "yes"}
+        with self.assertRaises(ast.AccountRefused):
+            self.store.trend_rows(FP, "run", TODAY, TODAY)
+        self.assertEqual(self.store.recorded_account(), (None, True))
+
+    def test_account_fp_uses_the_shared_salt(self):
+        a, b = self.store.account_fp(42), self.store.account_fp("42")
+        self.assertEqual(a, b)
+        self.assertRegex(a, "^[0-9a-f]{64}$")
+
+
+class Rederive(unittest.TestCase):
+    """A rules-version bump re-derives every result from its extract, without calling Garmin."""
+
+    def setUp(self):
+        self.store = ast.MemoryAnalysisStore(today=lambda: TODAY)
+        self.calls = []
+
+        def analyze(client, aid):
+            self.calls.append(aid)
+            raise AssertionError("re-derivation must not call Garmin")
+
+        def derive(extract):
+            if extract["sport"] == "bike":
+                raise ValueError("unreadable")
+            return {"rules_version": "2", "seconds": extract["seconds"], "name": CANARY}
+
+        self.analyzer = ast.Analyzer("2", analyze, derive)
+        for aid in range(1, 6):
+            day = TODAY - dt.timedelta(days=aid)
+            self.store.save(FP, ast.make_row(aid, "1", answer("1"), run_extract(day.isoformat())))
+        self.store.save(FP, ast.make_row(9, "1", answer("1"), {**run_extract(), "sport": "bike"}))
+
+    def test_bump_rederives_in_batches_and_drops_what_it_cannot_read(self):
+        first = aj.rederive_rows(self.store, FP, self.analyzer, 4)
+        self.assertEqual(first, {"rederived": 4, "deleted": 0, "seen": 4})
+        second = aj.rederive_rows(self.store, FP, self.analyzer, 4)
+        self.assertEqual(second, {"rederived": 1, "deleted": 1, "seen": 2})
+        self.assertEqual(aj.rederive_rows(self.store, FP, self.analyzer, 4)["seen"], 0)
+        self.assertEqual({k[2] for k in self.store.rows}, {"2"})
+        self.assertEqual(sorted(k[1] for k in self.store.rows), [1, 2, 3, 4, 5])
+        self.assertEqual(self.calls, [])
+        row = self.store.rows[(FP, 1, "2")]
+        self.assertEqual(row["result"], {"rules_version": "2", "seconds": 4200.0})
+        self.assertEqual(row["extract"], ast.check_extract(run_extract((TODAY - dt.timedelta(days=1)).isoformat())))
+
+    def test_a_metrics_bump_alone_keeps_the_result(self):
+        same = ast.Analyzer("1", self.analyzer.analyze, self.analyzer.derive)
+        for row in self.store.rows.values():
+            row["metrics_version"] = at.METRICS_VERSION - 1
+            row["metrics"] = {}
+        out = aj.rederive_rows(self.store, FP, same, 50)
+        self.assertEqual(out["rederived"], 6)
+        row = self.store.rows[(FP, 1, "1")]
+        self.assertEqual(row["metrics_version"], at.METRICS_VERSION)
+        self.assertIn("ef", row["metrics"]["values"])
+        self.assertEqual(row["result"]["totals"]["seconds"], 4200)
+
+
+class SessionMetrics(unittest.TestCase):
+    def metrics(self, extract):
+        return at.session_metrics(ast.check_extract(extract))
+
+    def test_steady_run(self):
+        got = self.metrics(run_extract())
+        values = got["values"]
+        self.assertEqual(values["ef"], round(180.0 / 143.0, 3))  # 3 m/s = 180 m/min
+        # HR rises 140..146 with the same speed: the second half's EF is lower, so the number is negative.
+        first = 180.0 / ((140 + 141 + 142 + 0.5 * 143) / 3.5)
+        second = 180.0 / ((0.5 * 143 + 144 + 145 + 146) / 3.5)
+        self.assertEqual(values["decoupling"], round((second - first) / first * 100, 1))
+        self.assertLess(values["decoupling"], 0)
+        self.assertEqual(values["best_effort:pace_1km"], round(1000 / 3.0, 1))
+        self.assertEqual(values["best_effort:pace_10km"], round(10000 / 3.0, 1))
+        self.assertEqual(got["why"]["interval_compliance"], at.R_NO_TARGETS)
+        self.assertEqual(got["why"]["swim_strokes_per_25m"], at.R_SPORT)
+
+    def test_unsteady_short_and_unknown(self):
+        laps = run_extract()["laps"]
+        laps[2] = {**laps[2], "kind": "interval"}
+        self.assertEqual(self.metrics(run_extract(laps=laps))["why"]["ef"], at.R_NOT_STEADY)
+        self.assertEqual(self.metrics(run_extract(seconds=600.0))["why"]["ef"], at.R_SHORT)
+        self.assertEqual(self.metrics(run_extract(seconds=1800.0))["why"]["decoupling"], at.R_NOT_LONG)
+        outdoors = run_extract(type="running")  # no climbing number: cannot tell
+        self.assertEqual(self.metrics(outdoors)["why"]["ef"], at.R_STEADY_UNKNOWN)
+        hilly = run_extract(type="running", ascent_m=400.0)
+        self.assertEqual(self.metrics(hilly)["why"]["ef"], at.R_NOT_STEADY)
+        flat = run_extract(type="running", ascent_m=20.0)
+        self.assertIn("ef", self.metrics(flat)["values"])
+
+    def test_bike_ef_uses_normalized_power(self):
+        laps = [{"s": 1200.0, "p": 200.0, "hr": 130.0, "m": 10000.0} for _ in range(4)]
+        ex = {
+            "sport": "bike",
+            "date": "2026-12-01",
+            "type": "indoor_cycling",
+            "seconds": 4800.0,
+            "np": 210.0,
+            "avg_power": 200.0,
+            "avg_hr": 130.0,
+            "laps": laps,
+        }
+        values = self.metrics(ex)["values"]
+        self.assertEqual(values["ef"], round(210 / 130, 3))
+        self.assertEqual(values["decoupling"], 0.0)
+        self.assertEqual(values["best_effort:power_20min"], 200.0)
+        self.assertNotIn("ef", self.metrics({**ex, "np": None})["values"])
+
+    def test_swim_normal_lengths_only(self):
+        values = self.metrics(swim_extract())["values"]
+        self.assertEqual(values["swim_strokes_per_25m"], round((15 + 17 + 25) * 25 / 75, 2))
+        self.assertEqual(values["swim_seconds_per_25m"], round((25 + 27 + 40) * 25 / 75, 2))
+        self.assertEqual(values["swim_strokes_per_25m:freestyle"], 16.0)
+        self.assertEqual(values["swim_seconds_per_25m:breaststroke"], 40.0)
+        why = self.metrics(swim_extract())["why"]
+        self.assertEqual(why["swim_strokes_per_25m:butterfly"], at.R_NO_LENGTHS)
+        self.assertEqual(why["ef"], at.R_SPORT)
+
+    def test_interval_compliance(self):
+        laps = [
+            {"s": 300.0, "p": 150.0, "kind": "warmup"},
+            {"s": 240.0, "p": 300.0, "kind": "interval", "lo": 280.0, "hi": 320.0, "tt": "power"},
+            {"s": 120.0, "p": 100.0, "kind": "rest"},
+            {"s": 240.0, "p": 270.0, "kind": "interval", "lo": 280.0, "hi": 320.0, "tt": "power"},
+        ]
+        ex = {"sport": "bike", "date": "2026-12-01", "seconds": 900.0, "laps": laps}
+        self.assertEqual(self.metrics(ex)["values"]["interval_compliance"], 95.0)
+
+    def test_best_effort_needs_cover(self):
+        self.assertIsNone(at.best_effort([(100.0, 300.0, None)], "distance", 1000.0))
+        self.assertIsNone(at.best_effort([(30.0, 0.0, 300.0)], "power", 60.0))
+        self.assertEqual(at.best_effort([(30.0, 0, 300.0), (30.0, 0, 200.0), (60, 0, 280.0)], "power", 60.0), 280.0)
+
+
+def rows_of(points, rules=RULES, metrics_version=at.METRICS_VERSION, metric="ef", start_id=1):
+    out = []
+    for i, (day, value) in enumerate(points):
+        out.append(
+            {
+                "activity_id": start_id + i,
+                "day": day,
+                "sport": "run",
+                "rules_version": rules,
+                "metrics_version": metrics_version,
+                "metrics": {"values": {metric: value}, "why": {}},
+            }
+        )
+    return out
+
+
+class Trend(unittest.TestCase):
+    START, END = dt.date(2026, 6, 1), dt.date(2026, 12, 1)
+
+    def test_arithmetic(self):
+        points = [(dt.date(2026, 11, 1), 1.0), (dt.date(2026, 11, 8), 1.1), (dt.date(2026, 11, 15), 1.2)]
+        out = at.build_trend(rows_of(points), "ef", "run", "", self.START, self.END, RULES)
+        self.assertEqual(out["n"], 3)
+        self.assertAlmostEqual(out["slope_per_week"], 0.1, places=4)
+        self.assertEqual(out["change_pct"], 20.0)
+        self.assertEqual(out["date_range"]["first"], "2026-11-01")
+        self.assertEqual(out["date_range"]["last"], "2026-11-15")
+        self.assertEqual(out["series"][1], {"date": "2026-11-08", "activity_id": 2, "value": 1.1})
+        self.assertEqual(out["unit"], "m/min per bpm")
+
+    def test_one_point_has_no_line(self):
+        out = at.build_trend(rows_of([(dt.date(2026, 11, 1), 1.0)]), "ef", "run", "", self.START, self.END, RULES)
+        self.assertEqual((out["n"], out["slope_per_week"], out["change_pct"]), (1, None, None))
+        same_day = rows_of([(dt.date(2026, 11, 1), 1.0), (dt.date(2026, 11, 1), 2.0)])
+        self.assertIsNone(at.build_trend(same_day, "ef", "run", "", self.START, self.END, RULES)["slope_per_week"])
+
+    def test_never_mixes_versions_and_says_why(self):
+        rows = rows_of([(dt.date(2026, 11, 1), 1.0)], rules="old") + rows_of([(dt.date(2026, 11, 2), 1.0)], start_id=5)
+        rows += rows_of([(dt.date(2026, 11, 3), 1.0)], metrics_version=0, start_id=9)
+        rows.append(
+            {
+                **rows_of([(dt.date(2026, 11, 4), 0)], start_id=12)[0],
+                "metrics": {"values": {}, "why": {"ef": "not_steady"}},
+            }
+        )
+        out = at.build_trend(rows, "ef", "run", "", self.START, self.END, RULES)
+        self.assertEqual([p["activity_id"] for p in out["series"]], [5])
+        self.assertEqual(
+            [(m["activity_id"], m["reason"]) for m in out["missing"]],
+            [(1, at.R_OLDER_RULES), (9, at.R_OLDER_RULES), (12, "not_steady")],
+        )
+
+    def test_missing_is_capped(self):
+        rows = rows_of([(dt.date(2026, 11, 1), 1.0)] * 70, rules="old")
+        out = at.build_trend(rows, "ef", "run", "", self.START, self.END, RULES)
+        self.assertEqual((len(out["missing"]), out["missing_more"]), (at.MISSING_MAX, 70 - at.MISSING_MAX))
+
+
+DAYS = st.integers(min_value=0, max_value=180)
+VALUES = st.floats(min_value=0.5, max_value=500.0, allow_nan=False, allow_infinity=False)
+
+
+@unittest.skipUnless(HAVE_HYPOTHESIS, NEEDS_HYPOTHESIS)
+class TrendProperties(unittest.TestCase):
+    START = dt.date(2026, 6, 1)
+    END = START + dt.timedelta(days=200)
+
+    @settings(**PROPS)
+    @given(st.lists(st.tuples(DAYS, VALUES, st.sampled_from(["1", "2"])), max_size=40))
+    def test_n_is_the_series_and_one_version_only(self, items):
+        rows = []
+        for i, (d, v, rules) in enumerate(items):
+            rows += rows_of([(self.START + dt.timedelta(days=d), v)], rules=rules, start_id=i + 1)
+        out = at.build_trend(rows, "ef", "run", "", self.START, self.END, "2")
+        self.assertEqual(out["n"], len(out["series"]))
+        self.assertEqual(out["n"], sum(1 for _d, _v, r in items if r == "2"))
+        ids = {p["activity_id"] for p in out["series"]}
+        self.assertTrue(all(rows[i - 1]["rules_version"] == "2" for i in ids))
+        self.assertEqual(len(out["missing"]), min(len(items) - out["n"], at.MISSING_MAX))
+
+    @settings(**PROPS)
+    @given(
+        st.lists(DAYS, min_size=2, max_size=30, unique=True),
+        st.floats(min_value=0.01, max_value=5.0),
+        st.floats(min_value=1.0, max_value=100.0),
+        st.sampled_from([1, -1, 0]),
+    )
+    def test_slope_sign_follows_a_monotone_series(self, days, step, base, sign):
+        days = sorted(days)
+        points = [(self.START + dt.timedelta(days=d), base + 1000.0 + sign * step * d) for d in days]
+        out = at.build_trend(rows_of(points), "ef", "run", "", self.START, self.END, RULES)
+        slope, change = out["slope_per_week"], out["change_pct"]
+        if sign == 0:
+            self.assertAlmostEqual(slope, 0.0, places=3)
+        else:
+            self.assertEqual(slope > 0, sign > 0)
+            self.assertTrue(change >= 0 if sign > 0 else change <= 0)  # rounded to 0.1 %: a tiny change reads 0
+
+    @settings(**PROPS)
+    @given(
+        st.lists(
+            st.tuples(
+                st.floats(min_value=1, max_value=900),
+                st.floats(min_value=50, max_value=400),
+                st.floats(min_value=60, max_value=190),
+            ),
+            min_size=1,
+            max_size=12,
+        )
+    )
+    def test_decoupling_halves_cover_the_session(self, laps):
+        got = at.halves(laps)
+        self.assertIsNotNone(got)
+        same = at.halves([(s, 200.0, 150.0) for s, _o, _h in laps])
+        self.assertAlmostEqual(same[0], same[1])
+
+
+if __name__ == "__main__":
+    unittest.main()

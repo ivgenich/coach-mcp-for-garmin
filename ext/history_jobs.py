@@ -25,6 +25,8 @@ GuardedGarmin: call guard, token bucket, quiet window).
   already fetched again once only on the late sweep), the floor probes, weeks whose days are all final but
   whose row is missing or not final, and with "late" the empty or partial days of the last 30 days once more.
   Sets the lag gauge.
+- The stored activity analyses (ANALYSIS_STORE=on) have their own jobs in analysis_jobs; sweep deletes their
+  rows past the history's retention, and scheduled_jobs adds their daily analysis_sweep.
 - rebuild {}: re-derives every week and re-embeds every day and week from stored numbers, no Garmin calls (after
   a rules, text or numbers version change; scheduled_jobs() decides).
 
@@ -488,6 +490,20 @@ def _checkin_retention(store: Any) -> None:
         LOG.warning("check-in: retention skipped (%s)", type(exc).__name__)
 
 
+def _analysis_retention(store: Any) -> None:
+    """The stored activity analyses' retention beside the history's (analysis_store.retention, on its own
+    connection), for every install with the table, whether or not ANALYSIS_STORE is on now. The table missing or a
+    database error is logged with its type and never stops the sweep."""
+    try:
+        import analysis_store
+
+        analyses = analysis_store.for_history_store(store)
+        if analyses is not None:
+            analyses.retention(only_if_present=True)
+    except Exception as exc:  # noqa: BLE001 - the history sweep goes on
+        LOG.warning("analysis: retention skipped (%s)", type(exc).__name__)
+
+
 def sweep(job: Any, ctx: Any) -> None:
     p = job.payload or {}
     store, conn = ctx.store, ctx.conn
@@ -501,6 +517,7 @@ def sweep(job: Any, ctx: Any) -> None:
     _vectors_delete(ctx, removed.get("doc_ids") or [])
     _plan_retention(store, today)
     _checkin_retention(store)
+    _analysis_retention(store)
     if not fp:
         _enqueue(
             ctx, "index_day", f"index_day:{yesterday.isoformat()}", {"date": yesterday.isoformat(), "backfill": True}
@@ -643,13 +660,17 @@ def rebuild(job: Any, ctx: Any) -> None:
 
 def scheduled_jobs(store: Any, today: Optional[dt.date] = None) -> List[tuple[Any, ...]]:
     """[(kind, key, payload)] the scheduler (ROLE=enqueue) and the app's startup enqueue: the daily sweep (a
-    late sweep on Mondays) and a rebuild when a version changed."""
+    late sweep on Mondays), a rebuild when a version changed, and with ANALYSIS_STORE=on the analysis sweep
+    (analysis_jobs)."""
     today = today or _now().date()
     jobs = [("sweep", f"sweep:{today.isoformat()}", {"late": today.weekday() == 0})]
     if needs_rebuild(store):
         v = versions()
         key = f"rebuild:r{v[hs.META_RULES]}-t{v[hs.META_TEXT]}-n{v[hs.META_NUMBERS]}"
         jobs.append(("rebuild", key, {}))
+    import analysis_jobs
+
+    jobs.extend(analysis_jobs.scheduled_jobs(today))
     return jobs
 
 

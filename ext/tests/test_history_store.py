@@ -290,18 +290,21 @@ class MemoryStore(StoreContract, unittest.TestCase):
 
     def test_migrate_once(self):
         s = hs.MemoryHistoryStore()
-        self.assertEqual(s.migrate(), [1, 2, 3, 4, 5, 6])  # 006: the check-ins (1.3.0)
+        # 006: the check-ins (1.3.0); 008: the stored activity analyses (1.4.0). Every file, once, in order.
+        every = [v for v, _n, _p in hs.migration_files()]
+        self.assertEqual(s.migrate(), every)
+        self.assertTrue({1, 2, 3, 4, 5, 6, 8} <= set(every))
         self.assertEqual(s.migrate(), [])
 
     def test_a_build_before_005_migrates_nothing_after_it(self):
         """A rollback to 1.2.4 (migrations 001-004) after 1.2.5 recorded 005: the older build runs only its own
-        files, so it applies nothing and keeps the versions recorded (5, and 6 since 1.3.0)."""
+        files, so it applies nothing and keeps the versions recorded (5, 6 since 1.3.0, 8 since 1.4.0)."""
         s = hs.MemoryHistoryStore()
         s.migrate()
         before_5 = [f for f in hs.migration_files() if f[0] < 5]
         with mock.patch.object(hs, "migration_files", lambda folder=hs.SQL_DIR: before_5):
             self.assertEqual(s.migrate(), [])
-        self.assertEqual(s.migrated, [1, 2, 3, 4, 5, 6])
+        self.assertEqual(s.migrated, [v for v, _n, _p in hs.migration_files()])
 
 
 class Migrations(unittest.TestCase):

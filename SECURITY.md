@@ -47,6 +47,10 @@ In scope, this repository's code and configuration:
   fields, to read or change another account's check-ins, to keep one past its 90 days, or to find a
   check-in value in a log line, an error text or a trace.
   [How the check-in behaves](#how-the-check-in-behaves).
+- The stored activity analyses (`ANALYSIS_STORE=on`): any way to store Garmin text (a name, note or
+  description) in `history.activity_analysis`, to read another account's analyses, to keep one past
+  the history's retention, or to make the backfill call Garmin outside the call guard.
+  [How the analysis store behaves](#how-the-analysis-store-behaves).
 - Tool arguments: any way to make a tool read a Garmin address other than its own (for example a
   path segment such as `../` in an id).
 - Leaks of secrets, tokens, Garmin credentials or keys, or health data through tool answers,
@@ -388,6 +392,23 @@ Off by default (`CHECKIN=on`, from 1.3.0). Details a report may depend on:
   for the model, not a check. What a call can store is limited to the fixed fields, so no free text
   gets in, but a misled model could store wrong values or remove check-ins with `clear` or
   `clear_all`.
+
+## How the analysis store behaves
+
+Off by default (`ANALYSIS_STORE=on`, from 1.4.0; [Tools](docs/tools.md#stored-activity-analyses)). It writes
+only the app's own database, never Garmin, and adds one read-only tool, `get_metric_trend`.
+
+- **What is stored.** Numbers, booleans and code words only: `analysis_store.check_extract` keeps a fixed
+  set of keys and words, and `clean_result` drops every string outside a list of code keys and every
+  string that is not a lower-case code word, so no Garmin text reaches the table.
+- **The account.** Rows are keyed by the history index's account fingerprint, and every read and live
+  write first checks that `history.meta` flags no other account, as for the check-ins.
+- **Retention.** The history's (`RETENTION_DAYS`), on each write and read, at each app start and in the
+  worker's sweep; `HISTORY_FORGET=yes` drops the table with the schema.
+- **Garmin calls.** The backfill calls Garmin only through the worker's guarded client (reads only, the
+  shared bucket, the window and the cooldowns), at a lower priority than the history index and within
+  150 of the 300 daily calls. With the switch off, `analyze_activity` stores nothing and its answer is
+  the same byte for byte.
 
 ## Known advisories
 

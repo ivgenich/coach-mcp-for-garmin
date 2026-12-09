@@ -10,6 +10,14 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ### Added
 
+- Stored activity analyses, off by default (`ANALYSIS_STORE=on`, needs `DATABASE_URL`): `analyze_activity`'s
+  results kept in the app's own database (numbers and a compact per-lap and per-length extract, never Garmin
+  text; migration 008; the history's retention), re-derived from the extract on a rules-version change without
+  Garmin calls; the read-only `get_metric_trend` (swim strokes and time per 25 m, EF, aerobic decoupling,
+  interval compliance, best efforts: series, n, % change, slope per week, one rules version, exclusions with a
+  reason); and a paced 6-month backfill on the history worker that shares the daily call budget with `index_day`
+  ([Tools](docs/tools.md#stored-activity-analyses)).
+
 - CI: the claims lint, `scripts/ci-checks.py claims`: no fixed text the server sends (every string literal of
   `ext/`, the recipes; and in the full test leg every served tool description, upstream's included) may use
   diagnosis or condition words, "abnormal", an injury-risk score or a clinical action; negations ("not medical

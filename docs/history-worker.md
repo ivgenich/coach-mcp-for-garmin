@@ -172,7 +172,7 @@ afterwards.
 ## How the queue works
 
 Jobs live in the table `history.jobs`. Each has a `kind` (`index_day`, `build_week`,
-`embed_doc`, `sweep`, `rebuild`), a `key` (for example `index_day:2026-11-23`), a small JSON
+`embed_doc`, `sweep`, `rebuild`, and with `ANALYSIS_STORE=on` the [analysis kinds](#stored-activity-analyses)), a `key` (for example `index_day:2026-11-23`), a small JSON
 payload with dates only, a status (`queued`, `running`, `done`, `failed`), its attempts, the
 time it may run next, and a lease.
 
@@ -200,6 +200,26 @@ time it may run next, and a lease.
 - **Garmin limits are not failures.** A Garmin rate limit or login error pauses every worker
   (6 h or 24 h, below), and the job waits for that without using an attempt. So does a job
   the call guard holds back (quiet hours, a live call running, the bucket empty).
+
+## Stored activity analyses
+
+With `ANALYSIS_STORE=on` on the worker and the scheduler (from 1.4.0; [Tools](tools.md#stored-activity-analyses)),
+the scheduler adds a daily `analysis_sweep` and the worker runs four more kinds (`ext/analysis_jobs.py`):
+
+- `analysis_sweep` (no Garmin call): deletes rows past the retention, queues `analysis_rederive` when a row has
+  another rules version, the scan of the last 14 days, and the next older scan until the backfill has gone 6
+  months back (`history.meta` key `analysis_scanned_from`).
+- `analysis_scan`: one Garmin call, the activity list of 14 days; an `analysis_one` for each run, ride or swim not
+  stored under the current rules. A list that failed moves nothing: the next sweep tries the same window again.
+- `analysis_one`: one activity analysed through the guarded client and stored in the job's transaction. An
+  activity already stored is never fetched again.
+- `analysis_rederive`: 200 rows at a time re-derived from their stored extract, no Garmin call.
+
+Pacing and the shared budget: every call goes through the guard below (5 s apart, 300 a day, 12:00 to 22:00,
+the pause after a rate limit). The scan and analysis jobs are queued at priority -10, so a queued `index_day` job
+is always taken first, and they use at most 150 of the 300 daily calls (`history.meta` key `analysis_calls`).
+Past that share a job waits for the next window without using an attempt. Job keys are the window's last day
+and the activity id, so a crash, a restart or a second sweep resumes where it stopped and adds nothing twice.
 
 ## The shared Garmin call guard
 

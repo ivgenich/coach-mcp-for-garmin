@@ -31,10 +31,13 @@ server does.
     CHECKIN                      off (default) | on: log_checkin and get_checkins, the morning check-in kept 90 days
                                  in the app's own database (never Garmin); needs DATABASE_URL only (not
                                  HISTORY_SEARCH), ROLE=app, either GARMIN_AUTH
+    ANALYSIS_STORE               off (default) | on: analyze_activity's results stored in the app's own database
+                                 (never Garmin) and get_metric_trend; needs DATABASE_URL; any ROLE (the worker
+                                 runs the paced backfill, which needs HISTORY_SEARCH=on), either GARMIN_AUTH
 
 LANGFUSE_* variables are read by the eval runner only, never by the server.
 
-Every error line is a fixed text (the ERR_T*, ERR_H*, ERR_P* and ERR_C* constants): no line
+Every error line is a fixed text (the ERR_T*, ERR_H*, ERR_P*, ERR_C* and ERR_A* constants): no line
 ever holds a value, so a secret pasted into the wrong variable is never
 printed. secret_values() lists the secret values (and the forms a log line
 could carry them in) for tool_errors.register_secret().
@@ -66,6 +69,7 @@ PLAN_TOOLS_ENV = "PLAN_TOOLS"
 PLAN_WRITES_ENV = "PLAN_WRITES"
 PLAN_TRACKING_ENV = "PLAN_TRACKING"
 CHECKIN_ENV = "CHECKIN"
+ANALYSIS_STORE_ENV = "ANALYSIS_STORE"
 
 ROLES = ("app", "worker", "enqueue")
 # Secrets: entrypoint.sh starts Caddy without them (env -u), and launch.py
@@ -173,6 +177,15 @@ ERR_C4 = (
 )
 # The module ERR_C4 looks for.
 CHECKIN_PACKAGES = ("psycopg",)
+ERR_A1 = "ANALYSIS_STORE must be off or on (the default is off)"
+ERR_A2 = (
+    "ANALYSIS_STORE=on needs DATABASE_URL, the URL of the Postgres database that keeps the analyses; or set "
+    "ANALYSIS_STORE=off"
+)
+ERR_A3 = (
+    "ANALYSIS_STORE=on needs the database driver, which this image does not have: build it with the build argument "
+    "HISTORY=1 (Railway: add the service variable HISTORY=1 and redeploy; Docker: the history image)"
+)
 
 # Information lines (launch.py logs them at startup; never errors).
 NOTE_SDK_DISABLED = "tracing: off, because OTEL_SDK_DISABLED=true"
@@ -203,6 +216,7 @@ class FeatureConfig:
     plan_writes: bool = False
     plan_tracking: bool = False
     checkin: bool = False
+    analysis_store: bool = False
     database_url: Optional[str] = field(default=None, repr=False, compare=False)
     otlp_headers: Optional[str] = field(default=None, repr=False, compare=False)
     history_token_key: Optional[bytes] = field(default=None, repr=False, compare=False)
@@ -231,6 +245,8 @@ class FeatureConfig:
             parts.append("plan tracking on")
         if self.checkin:
             parts.append("check-in on")
+        if self.analysis_store:
+            parts.append("analysis store on")
         return ", ".join(parts)
 
 
@@ -397,6 +413,17 @@ def _checkin_switch(env: Mapping[str, str], role: str, db_url: str, errors: List
     return bool(checkin)
 
 
+def _analysis_switch(env: Mapping[str, str], db_url: str, errors: List[str]) -> bool:
+    """ANALYSIS_STORE as asked (True even when its needs are not met), with its ERR_A1-A2 lines added to errors."""
+    on = _switch(env, ANALYSIS_STORE_ENV)
+    if on is None:
+        errors.append(ERR_A1)
+        return False
+    if on and not db_url:
+        errors.append(ERR_A2)
+    return bool(on)
+
+
 def _parse(env: Mapping[str, str]) -> Tuple[FeatureConfig, List[str]]:
     errors: List[str] = []
     notes: List[str] = []
@@ -444,12 +471,12 @@ def _parse(env: Mapping[str, str]) -> Tuple[FeatureConfig, List[str]]:
     db_ok = bool(db_url) and _database_url_ok(db_url)
     forget_raw = _value(env, FORGET_ENV).lower()
     forget = forget_raw == "yes"
-    checkin = _checkin_switch(env, role, db_url, errors)
+    checkin, analysis = _checkin_switch(env, role, db_url, errors), _analysis_switch(env, db_url, errors)
     if forget_raw not in ("", "yes") and history:
         errors.append(ERR_H6)  # with history off only yes does something; other values are ignored
     if history and not db_url:
         errors.append(ERR_H2)
-    elif db_url and not db_ok and (history or forget or checkin):
+    elif db_url and not db_ok and (history or forget or checkin or analysis):
         errors.append(ERR_H3)
     if forget and not db_url:
         errors.append(ERR_H10)
@@ -516,6 +543,7 @@ def _parse(env: Mapping[str, str]) -> Tuple[FeatureConfig, List[str]]:
         plan_writes=plan_ok and bool(plan_writes),
         plan_tracking=plan_ok and bool(plan_tracking),
         checkin=bool(checkin) and role == "app" and db_ok,
+        analysis_store=bool(analysis) and db_ok,
         database_url=db_url if db_ok else None,
         otlp_headers=headers.strip() or None,
         history_token_key=token_key,
@@ -525,7 +553,7 @@ def _parse(env: Mapping[str, str]) -> Tuple[FeatureConfig, List[str]]:
 
 
 def problems(env: Mapping[str, str]) -> List[str]:
-    """The ERR_T*, ERR_H*, ERR_P* and ERR_C* lines for this environment, in a fixed order; [] when the settings are valid."""
+    """The ERR_T*, ERR_H*, ERR_P*, ERR_C* and ERR_A* lines for this environment, in a fixed order; [] when the settings are valid."""
     try:
         return _parse(env)[1]
     except Exception as exc:  # noqa: BLE001 - one fixed line, never a value
