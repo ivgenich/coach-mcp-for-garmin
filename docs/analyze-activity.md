@@ -144,11 +144,14 @@ compares the session only with the athlete's own sessions; it feeds no other rul
 In key mode the server reads the FIT file in a worker thread, never on its event loop, for at most 20 s, and at
 most two files at a time. A file over 8 MiB (a 24-hour ride with power, heart rate and GPS each second is about
 5 MB), a damaged archive, a file that takes longer, or a call while two files are being read gets no laps, and
-`missing` says why. Only the lap, length, workout step, session and device messages are kept; a lap's lengths
+`missing` says why. The history worker's stored analyses wait up to 25 s for a free slot instead, then put the
+job back for a minute without using an attempt ([History worker](history-worker.md#stored-activity-analyses)). Only the lap, length, workout step, session and device messages are kept; a lap's lengths
 must follow the previous lap's.
 
 Garmin calls go through the call guard like every tool's ([How it works](how-it-works.md)): the activity
-first, alone, so a login or rate-limit failure stops there.
+first, alone, so a login or rate-limit failure stops there. An id Garmin has no activity for answers "No data:
+Garmin has no activity with this id. Check the id (ids come from get_activities or get_activities_by_date);
+repeating the same call will not help."
 
 ## How it felt
 

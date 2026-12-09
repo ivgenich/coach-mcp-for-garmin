@@ -221,7 +221,8 @@ and does nothing (no Garmin call, a log line), so none stays queued. `compose.hi
   activity, its laps and, for a ride, the FTP; in `key` mode the activity and its FIT file. A call the guard
   holds back pauses the worker like an `index_day` call, without using an attempt, and nothing is stored short
   of it. An activity Garmin does not have, or one with no laps to store, fails at once (no retry); a Garmin
-  failure is retried as usual. The worker's client has no calendar read, so an analysis stored
+  failure is retried as usual. In `key` mode, when two other jobs are reading FIT files, it waits up to 25 s for
+  one to finish, then goes back to the queue for a minute without using an attempt (`fit_busy`). The worker's client has no calendar read, so an analysis stored
   by the worker has no planned-workout targets (`interval_compliance` lists it as `no_targets`) and no feedback;
   `analyze_activity` called from Claude stores the same activity again with them.
 - `analysis_rederive`: 200 rows at a time re-derived from their stored extract, no Garmin call.
@@ -273,7 +274,8 @@ SELECT key, attempts, last_error_group, finished_at FROM history.jobs WHERE stat
 `last_error_group` is a fixed name: `rate_limited`, `login`, `unavailable`, `no_data`,
 `bad_input`, `internal`, `lease_expired`, `token_stale`, `profile_missing`, `quiet_window`, `live_busy`,
 `bucket`, `cooldown`, `daily_cap`, `guard_unavailable` or a handler's own (for example
-`account_mismatch`, or `prepare_stale` when a day changed while its Garmin data was fetched).
+`account_mismatch`, `prepare_stale` when a day changed while its Garmin data was fetched, or `fit_busy` when
+every FIT slot stayed taken).
 
 To run a failed job again after fixing the cause, delete its row; the next sweep adds it
 again:
