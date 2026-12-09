@@ -2763,6 +2763,16 @@ class Tool(unittest.TestCase):
         for phrase in ("computed on the server", "as given", "null", "probe", "include_sources"):
             self.assertIn(phrase, doc)
 
+    def test_the_served_description_stays_under_2048_characters(self):
+        # test_launch.ServedTexts checks the served text in the full leg; this catches it without upstream.
+        import inspect
+
+        import server_instructions as si
+
+        doc = inspect.cleandoc(self.tools["get_daily_status"].__doc__).rstrip()
+        self.assertIn("get_daily_status", si.FREE_TEXT_TOOLS)
+        self.assertLessEqual(len(doc) + 2 + len(si.FREE_TEXT_NOTE), 2048)
+
     def test_docstring_starts_with_the_red_flag_note(self):
         # The same words as log_feedback's description starts with (plan_tools.FEEDBACK_DESCRIPTION), wrapped;
         # first (1.3.1), so a client that shows only the start of a description still shows it.

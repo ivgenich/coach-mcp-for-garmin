@@ -3439,33 +3439,31 @@ def register_tools(app: Any, get_client: Callable[[], Any], key_mode: bool = Fal
         severe or getting worse, call your local emergency number now."
         Logged pain is not a red flag: pass on pain_cap's advice.
 
-        Today's training status: readiness, recovery, load, planned workouts, flags, a level and a recommendation.
-        Use it for "How am I today?" or "Should I train hard today?".
+        Today's training status, for "How am I today?" or "Should I train hard today?": readiness, recovery, load,
+        planned workouts, flags, level and recommendation.
 
-        Every number, flag, the level (green / yellow / red / incomplete) and
-        the recommendation are computed on the server by fixed rules
-        (rules_version; thresholds are in the result). Report them as given:
-        do not recompute, re-threshold or change them, and add no numbers
-        that are not in the result. HRV and resting HR are compared with the
-        athlete's own 7-day averages. null means Garmin has no value yet
-        (listed in "missing"): say so, never guess. The recommendation is
-        advice, not a decision. "level_reason" says why the level is what it
-        is. "caps": what capped the recommendation (the athlete's check-in or
-        logged pain): pass on each advice_en; "pain_cap" names the pain.
-        "checkin": the athlete's morning check-in; null: none stored, so you
-        may offer one, never fill one in. "plan_swap": offer plan_review_week's
-        swap; change nothing. "in_range" lists the rules that found nothing;
-        "explain", per fired flag, its value, threshold and the smallest
-        change that would clear it: use it when asked about a value.
-        "plan_context" gives the plan's week, phase and races.
+        Every number, flag, level (green/yellow/red/incomplete) and
+        recommendation is computed on the server by fixed rules
+        (rules_version; thresholds in the result). Report them as given: do
+        not recompute, re-threshold or change them, and add no numbers not in
+        the result. HRV and resting HR: vs own 7-day averages. null: Garmin
+        has no value yet (listed in "missing"): say so, never guess. The
+        recommendation is advice, not a decision. "level_reason": why this
+        level. "caps": what capped the recommendation (the athlete's check-in
+        or logged pain): pass on each advice_en; "pain_cap" names the pain.
+        "checkin": the morning check-in; null: none stored, so you may offer
+        one, never fill one in. "plan_swap": offer plan_review_week's swap;
+        change nothing. "in_range": the rules that found nothing; "explain":
+        per fired flag, its value, threshold and the smallest change that
+        clears it; use it when asked. "plan_context": the plan's week, phase
+        and races.
 
         Args:
-            date: YYYY-MM-DD; empty means today in the server's time zone.
-            include_sources: Add per-source payload key paths (debugging only).
-            probe: Only check whether last night's sleep and Training
-                Readiness have synced (automation only).
-            text_format: "markdown" adds an English summary in "text"; empty
-                adds none.
+            date: YYYY-MM-DD; empty: today (server time zone).
+            include_sources: Per-source key paths (debugging).
+            probe: Only check whether last night's sleep and readiness synced
+                (automation).
+            text_format: "markdown" adds an English summary in "text".
         """
         # Only a bad argument and a failed first call answer as text here. Anything else is a bug: it
         # propagates to launch.py's tool-error wrapper, which logs the traceback under a ref and gives the

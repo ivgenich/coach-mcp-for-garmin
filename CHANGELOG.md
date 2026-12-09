@@ -61,6 +61,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ### Fixed
 
+- `get_daily_status`'s description, with its data note, is under 2,048 characters again (2,210 before): the
+  same rules in fewer words, so a client that cuts there keeps the end.
 - `scripts/setup.sh`: turning history off also removes `ACTIVITY_FEEDBACK` and `ANALYSIS_STORE`, moving to key
   mode also removes `ACTIVITY_FEEDBACK`, so the app still starts; `--check` names `ANALYSIS_STORE=on` or
   `ACTIVITY_FEEDBACK=on` without the history overlay, and `ACTIVITY_FEEDBACK=on` without `PLAN_TRACKING=on`
