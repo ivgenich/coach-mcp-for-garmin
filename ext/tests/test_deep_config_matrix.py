@@ -673,18 +673,33 @@ class ServedMatrix(UpstreamCase):
         ci_checks = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(ci_checks)
         plan = {"GARMIN_AUTH": "full", "HISTORY_SEARCH": "on", "PLAN_TOOLS": "on"}
+        # The 1.4.0 add-ons: the check-in and the analysis store add to the instructions, ACTIVITY_FEEDBACK to
+        # log_feedback and get_metric_trend's descriptions, SKILLS serves the skills' text.
+        addons = {"CHECKIN": "on", "ACTIVITY_FEEDBACK": "on", "ANALYSIS_STORE": "on", "SKILLS": "on"}
+        off = dict.fromkeys(addons, "off")
         for combo in (
-            {**plan, "PLAN_WRITES": "on", "PLAN_TRACKING": "on"},
-            {**plan, "PLAN_WRITES": "off", "PLAN_TRACKING": "off"},
-            {**key_env(self), "HISTORY_SEARCH": "on"},
+            {**plan, **off, "PLAN_WRITES": "on", "PLAN_TRACKING": "on"},
+            {**plan, **off, "PLAN_WRITES": "off", "PLAN_TRACKING": "off"},
+            {**plan, **addons, "PLAN_WRITES": "on", "PLAN_TRACKING": "on"},
+            {**plan, **addons, "PLAN_WRITES": "off", "PLAN_TRACKING": "on"},
+            {**key_env(self), **off, "HISTORY_SEARCH": "on"},
+            {**key_env(self), **addons, "ACTIVITY_FEEDBACK": "off", "HISTORY_SEARCH": "on"},
         ):
-            with self.subTest(auth=combo["GARMIN_AUTH"], writes=combo.get("PLAN_WRITES")):
+            with self.subTest(auth=combo["GARMIN_AUTH"], writes=combo.get("PLAN_WRITES"), addons=combo["SKILLS"]):
                 _, server, _, _ = self.serve({**self.base, **combo})
                 problems = ci_checks.claims_problems("instructions", server.instructions or "")
                 for tool in asyncio.run(server.list_tools()):
                     problems += ci_checks.claims_problems(tool.name, tool.description or "")
                     schema = json.dumps(tool.input_schema, ensure_ascii=False)
                     problems += ci_checks.claims_problems(tool.name + " input schema", schema)
+                skills = 0
+                for resource in asyncio.run(server.list_resources()):
+                    uri = str(resource.uri)
+                    if uri.startswith("skill://") and uri.endswith("/SKILL.md"):
+                        skills += 1
+                        for content in asyncio.run(server.read_resource(uri)):
+                            problems += ci_checks.claims_problems(uri, getattr(content, "content", "") or "")
+                self.assertEqual(skills > 0, combo["SKILLS"] == "on")
                 self.assertEqual(problems, [])
                 garmin_paths.allow_plan_writes(())
 

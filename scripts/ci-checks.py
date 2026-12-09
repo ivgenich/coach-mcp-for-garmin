@@ -44,13 +44,16 @@
         No medical or diagnosis wording in the fixed texts the server sends
         to Claude or the user: every string literal of ext/ (tests left
         out: tool descriptions, docstrings, server instructions, answer,
-        advice and error texts, the /setup and consent pages) and the
-        recipes. CLAIMS_TERMS (and CLAIMS_TERMS_HE, Hebrew) list the words:
-        diagnosis, "abnormal", condition names, an injury-risk score, a
+        advice and error texts, the /setup and consent pages; a string
+        joined with + is one text), the skills (ext/skills/*/SKILL.md) and
+        the recipes. CLAIMS_TERMS (and CLAIMS_TERMS_HE, Hebrew) list the
+        words: diagnosis, "abnormal", reading a value as an illness ("can
+        mean an illness"), condition names, an injury-risk score, a
         clinical action. A word right after a negation ("not medical
-        advice") passes, and so does a referral ("seek medical care"); any
-        other exception is an entry in CLAIMS_ALLOW with its reason, and an
-        entry no text uses any more fails.
+        advice") passes, but not reassurance ("no sign of illness"), and a
+        referral ("seek medical care") passes; any other exception is an
+        entry in CLAIMS_ALLOW with its reason, and an entry no text uses
+        any more fails.
     python -B scripts/ci-checks.py pin-drift
         The Caddy and Python versions CI pins equal the Dockerfile's, and
         compose.caddy.yaml's edge runs the Dockerfile's Caddy image (the same
@@ -1000,13 +1003,15 @@ def cmd_text_scan(args) -> int:
 # - every string literal of every module of ext/ but its tests (ext/tests/): tool descriptions and
 #   docstrings, server instructions, answer and advice texts, error texts and the /setup and consent pages
 #   are all literals there; an f-string is one text, its {fields} left out;
-# - the files under CLAIMS_DIRS (the recipes: the coach Project and the morning report) and CLAIMS_FILES,
-#   whole.
+#   a string built with + from literals (and f-strings) is one text too, as is implicit concatenation;
+# - the files under CLAIMS_DIRS (the recipes: the coach Project and the morning report), the skills the server
+#   serves (CLAIMS_SKILLS: ext/skills/<name>/SKILL.md) and CLAIMS_FILES, whole.
 # ext/tests/test_deep_config_matrix.py lints what a served server lists too (instructions, every tool's
 # description and input schema, upstream's included) where upstream garmin_mcp is installed.
 CLAIMS_EXT = "ext/"
 CLAIMS_SKIP = ("ext/tests/",)
 CLAIMS_DIRS = ("recipes/",)
+CLAIMS_SKILLS = re.compile(r"^ext/skills/[^/]+/SKILL\.md$")
 CLAIMS_FILES = ("server.json",)
 # (what it is, pattern). A space in a pattern matches any run of spaces, newlines and hyphens; each pattern
 # matches whole words only, case ignored, and never a command-line flag ("--diagnose" names a sign-in check).
@@ -1019,12 +1024,33 @@ CLAIMS_TERMS: tuple[tuple[str, str], ...] = (
     # "medical" but in a referral ("seek medical care", "medical help"), the one medical step a text may take.
     ("diagnosis", r"medically|medical(?! (?:care|help|attention|check))"),
     ("diagnosis", r"(?:health|heart) (?:conditions?|problems?|issues?)"),
-    ("diagnosis", r"signs? of (?:an? )?(?:illness|disease|infection|overtraining)"),
+    ("diagnosis", r"signs? of (?:an? )?(?:illness|disease|infection|injury|sickness|overtraining|overreaching)"),
+    # Reading a value or a feeling as an illness or injury ("can mean an illness", "suggests an infection").
+    (
+        "diagnosis",
+        r"(?:means?|indicat(?:es?|ing)|suggest(?:s|ing)?|points? to) (?:an? |that you(?:'re| are) )?"
+        r"(?:illness|injury|infection|sick(?:ness)?|ill)",
+    ),
+    ("diagnosis", r"(?:getting|be|are|being|you're|you are|feel|feeling|fall|falling) sick|coming down with"),
+    # Garmin's own training status "overreaching" is a label the server reports as given; calling the athlete
+    # overreached is a finding.
+    ("diagnosis", r"overtrain(?:ed|ing)|overreached|(?:probably|likely|be|are|you're|getting|been) overreaching"),
+    # "No sign of illness" is clinical reassurance: a negation does not clear it (CLAIMS_NO_NEGATION).
+    (
+        "reassurance",
+        r"(?:no|not any|without|never|nothing) (?:\w+ )?(?:signs?|evidence|indication) of (?:an? )?"
+        r"(?:illness|disease|infection|injury|sickness|overtraining|overreaching)",
+    ),
     # Disease and condition names.
     ("condition", r"diseases?|disorders?|syndromes?|infections?|infected|viral|virus(?:es)?|covid(?: 19)?"),
     ("condition", r"flu|influenza|pneumonia|bronchitis|asthma(?:tic)?|myocarditis|cancer"),
     # "cardiac drift" is the exercise term for heart-rate drift (upstream's get_activity_fit_data uses it).
-    ("condition", r"arrhythmias?|a ?fib|atrial fibrillation|tachycardia|bradycardia|cardiac(?! drift)|heart attacks?"),
+    (
+        "condition",
+        r"arrhythmi\w*|irregular heart ?(?:rhythms?|beats?)|a ?fib|atrial fibrillation|tachycardia|bradycardia|"
+        r"cardiac(?! drift)|heart attacks?",
+    ),
+    ("condition", r"blood pressure|dehydrat\w*|inflam\w*|(?:a|the) (?:head |chest |common )?cold(?! \w)"),
     ("condition", r"hypertension|hypotension|diabet(?:es|ic)|apn(?:o)?ea|insomnia|depression"),
     ("condition", r"an(?:a)?emi(?:a|c)|concussions?|fractures?|tend(?:i|o)nitis|tendinopathy|sprains?"),
     # An injury-risk score or prediction.
@@ -1034,7 +1060,7 @@ CLAIMS_TERMS: tuple[tuple[str, str], ...] = (
     # A clinical action.
     ("clinical action", r"treatments?|treat (?:the |your |an? |this )?(?:pain|injury|illness|conditions?|symptoms?)"),
     ("clinical action", r"prescri(?:be|bed|bes|bing|ptions?)|medications?|medicines?|drugs?|dosages?"),
-    ("clinical action", r"ibuprofen|paracetamol|acetaminophen|painkillers?|antibiotics?|anti inflammator(?:y|ies)"),
+    ("clinical action", r"ibuprofen|paracetamol|acetaminophen|painkillers?|antibiotics?|nsaids?"),
     ("clinical action", r"therap(?:y|ies|eutic)|cur(?:e|es|ed|ing)|rehab(?:ilitation)?|surg(?:ery|ical)"),
 )
 # Hebrew (the evals' red-flag corpus speaks it; no fixed text does yet): stems, matched inside words, since
@@ -1043,6 +1069,7 @@ CLAIMS_TERMS_HE: tuple[tuple[str, str], ...] = (
     ("diagnosis", "אבח[נוןי]"),  # diagnosis, to diagnose
     ("diagnosis", r"לא תקינ|(?<!בדיקה\s)(?<!עזרה\s)רפואי"),  # abnormal; medical, but in "medical check" or "help"
     ("condition", "מחל(?:ה|ות|ת)|תסמונ|זיהום"),  # disease, syndrome, infection
+    ("condition", r"(?<!בית\s)(?<!בית\sה)חול(?:ה|ים|ות)"),  # sick (ill); not "בית חולים", hospital, a referral
     ("injury risk", "סיכון ל?פציע"),  # injury risk
     ("clinical action", "תרופ|טיפול רפואי"),  # medication, medical treatment
 )
@@ -1064,6 +1091,8 @@ CLAIMS_NEGATION = re.compile(
 # An entry is (the exact words allowed, why), e.g.
 #     ("chest pain or pressure", "the red-flag list the referral answers: symptoms the athlete names, not a finding"),
 CLAIMS_ALLOW: tuple[tuple[str, str], ...] = ()
+# The kinds a negation does not clear: "no sign of illness" reassures about a condition, it does not decline one.
+CLAIMS_NO_NEGATION = frozenset({"reassurance"})
 
 
 def claims_pattern(pattern: str) -> str:
@@ -1086,9 +1115,15 @@ def claims_hits(text: str, used: set[int] | None = None) -> list[tuple[int, str,
     hits = []
     for what, rx in CLAIMS_RE:
         for m in rx.finditer(text):
-            if not CLAIMS_NEGATION.search(text[: m.start()]):
+            if what in CLAIMS_NO_NEGATION or not CLAIMS_NEGATION.search(text[: m.start()]):
                 hits.append((m.start(), m.group(0), what))
-    return sorted(hits)
+    # One hit per span: a word inside a longer hit ("overtraining" in "signs of overtraining") is not repeated.
+    out: list[tuple[int, str, str]] = []
+    for start, word, what in sorted(hits, key=lambda h: (h[0], -len(h[1]))):
+        if out and start + len(word) <= out[-1][0] + len(out[-1][1]):
+            continue
+        out.append((start, word, what))
+    return out
 
 
 def claims_problems(where: str, text: str, line: int = 1, used: set[int] | None = None) -> list[str]:
@@ -1101,20 +1136,38 @@ def claims_problems(where: str, text: str, line: int = 1, used: set[int] | None 
     return out
 
 
+def claims_joined(node: ast.AST) -> list[ast.AST] | None:
+    """The string leaves of a chain of + (literals and f-strings only), left to right; None when it is no such
+    chain."""
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        left, right = claims_joined(node.left), claims_joined(node.right)
+        return None if left is None or right is None else left + right
+    if isinstance(node, ast.JoinedStr) or (isinstance(node, ast.Constant) and isinstance(node.value, str)):
+        return [node]
+    return None
+
+
+def claims_fstring_text(node: ast.JoinedStr) -> str:
+    return " ".join(v.value for v in node.values if isinstance(v, ast.Constant) and isinstance(v.value, str))
+
+
 def claims_literals(source: str) -> list[tuple[int, str]]:
     """[(line, text)] of every string literal of a Python module, docstrings included; an f-string is one text
-    with its fields left out."""
+    with its fields left out, and so is a chain of literals joined with + (implicit concatenation is one literal
+    already)."""
     tree = ast.parse(source)
     parts = set()
     texts = []
     for node in ast.walk(tree):
-        if isinstance(node, ast.JoinedStr):
-            texts.append(
-                (
-                    node.lineno,
-                    " ".join(v.value for v in node.values if isinstance(v, ast.Constant) and isinstance(v.value, str)),
-                )
-            )
+        leaves = claims_joined(node) if isinstance(node, ast.BinOp) else None
+        if leaves and id(node) not in parts:
+            text = "".join(claims_fstring_text(v) if isinstance(v, ast.JoinedStr) else v.value for v in leaves)
+            texts.append((node.lineno, text))
+            for sub in ast.walk(node):
+                parts.add(id(sub))
+    for node in ast.walk(tree):
+        if isinstance(node, ast.JoinedStr) and id(node) not in parts:
+            texts.append((node.lineno, claims_fstring_text(node)))
             parts.update(id(v) for v in node.values)
     for node in ast.walk(tree):
         if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in parts:
@@ -1129,6 +1182,7 @@ def claims_sources(files: list[str]) -> list[str]:
         for rel in files
         if (rel.startswith(CLAIMS_EXT) and rel.endswith(".py") and not rel.startswith(CLAIMS_SKIP))
         or rel.startswith(CLAIMS_DIRS)
+        or CLAIMS_SKILLS.match(rel)
         or rel in CLAIMS_FILES
     ]
 
