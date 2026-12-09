@@ -8,6 +8,13 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+### Added
+
+- `analyze_activity`, a read-only tool: one activity's reps against the planned workout's own targets, sets
+  (mean, spread, fade, HR drift) and a pool swim's lengths (normal, fins suspected, drill, rest), with the
+  threshold used and the morning's context; its own `ANALYSIS_RULES_VERSION` 1, in full and key mode
+  ([Analyze one activity](docs/analyze-activity.md)); eval case A01 asks "How was today's swim?".
+
 ## [1.3.1] - 2026-12-08
 
 A patch release with no rules version and no change to the advice: the red-flag rule now starts the server

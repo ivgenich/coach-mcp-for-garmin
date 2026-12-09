@@ -205,7 +205,7 @@ A fault on a write name takes a write group, optionally `@N` (the first N such w
 `<arg>` is the state key (the first positional argument as a string); `*` means the call has none.
 Verified by `EveryToolAnswers` in `evals/tests/test_harness.py` (every tool, both modes, no method the fake lacks).
 
-### Full mode (32 tools)
+### Full mode (33 tools)
 
 | Tool | Garmin calls (state key) |
 |---|---|
@@ -241,10 +241,11 @@ Verified by `EveryToolAnswers` in `evals/tests/test_harness.py` (every tool, bot
 | `get_daily_status` | `get_stats(<D>)`, `get_sleep_data(<D>)` and `(<D-1>)`, `get_training_readiness(<D>)`, `get_hrv_data(<D>)`, `(<D-1>)`, `(<D-2>)`, `get_training_status(<D>)`, `query_garmin_graphql(<workoutScheduleSummariesScalar>)` for D..D+1, the activity list for D-1 and D, `get_workout_by_id(<id>)` per planned workout; `get_lactate_threshold(*)` / `get_cycling_ftp(*)` only for a pace/HR or power range target. `probe=true`: sleep and readiness only |
 | `get_weekly_status` | `get_device_last_used(*)`, `get_devices(*)`, `get_hrv_data(<E>)`, `(<E-7>)`, `(<E-14>)`, `(<E-21>)`, `get_sleep_data(<day>)` x7, the activity list for E-13..E, `get_training_status(<E>)` and `(<E-7>)`, `query_garmin_graphql(<workoutScheduleSummariesScalar>)`, `get_weigh_ins(<E-89>, E)`, `get_gear(<userProfileNumber>)`, `get_gear_stats(<gear uuid>)`, `download_activity(<long session id>)` then `get_activity_details(<id>)` if the FIT gives no drift |
 | `compare_periods` | the activity list for the period (`connectapi(activity-list path, params startDate/endDate/start/limit)`), then for the baseline (default: the same number of days right before) |
+| `analyze_activity` | `get_activity(<activity id>)`, then `get_activity_splits(<activity id>)`, `get_sleep_data(<D>)`, `get_training_readiness(<D>)`, `query_garmin_graphql(<workoutScheduleSummariesScalar>)` for D, the activity list for D-1, `get_cycling_ftp(*)` (a ride) or `get_lactate_threshold(*)` (a run), the swim list for the 8 weeks to D (a pool swim); `get_workout_by_id(<id>)` for a linked planned workout. D = the activity's local date |
 
 D = the asked date (default today); E = the week's end (default yesterday).
 
-### Key mode (14 tools)
+### Key mode (15 tools)
 
 Same state keys: `FakePersonalApiHttp` maps each Personal API path back to the garminconnect method key mode
 stands in for.
@@ -267,6 +268,7 @@ stands in for.
 |---|---|
 | `get_activities`, `get_activities_by_date`, `get_activity`, `get_stats`, `get_sleep_summary`, `get_sleep_summary_range`, `get_hrv_trend`, `get_body_battery`, `get_heart_rate_zones`, `compare_periods` | as in full mode |
 | `get_activity_fit_data` | `download_activity(<id>)`; `get_body_composition` -> `get_weigh_ins(<start>, end)` |
+| `analyze_activity` | `get_activity(<id>)`, `download_activity(<id>)` (the FIT file instead of the splits), `get_sleep_data(<D>)`, the activity list for D-1 (and a pool swim's 8 weeks); no readiness, calendar or thresholds |
 | `get_vo2max_trend` | the maxmet path; `get_training_status` is refused (fail closed, listed in `srv.missing`); with no reading in the range, `get_user_profile` is key mode's no data (no request) |
 | `get_daily_status` | `get_stats`, `get_sleep_data` (D, D-1), `get_hrv_data` (D..D-2), the activity list (D-1, D); readiness, training status and the calendar are skipped (`key_mode_note`) |
 | `get_weekly_status` | `get_hrv_data`, `get_sleep_data`, the activity list, `get_weigh_ins`, `download_activity` for the long session; devices, gear, training status and the calendar are skipped |

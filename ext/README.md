@@ -51,6 +51,7 @@ the server will (`auth_store.check_writable`). No line ever contains a secret.
 | `get_daily_status` | One day's status: a level (green, yellow, red, incomplete), a recommendation for today's planned workout, recovery metrics each beside your own baseline, training load, today's and tomorrow's planned workouts classed hard (relative to your lactate threshold and FTP, reported under `thresholds_athlete`) or long and marked done when a linked or same-day same-sport activity exists, the flags that fired and what data is missing. Done workouts no longer count for the hard-day rules; when all of today's are done the recommendation is `done_today`. Every number and decision is computed on the server by fixed rules ([Daily status rules v5](../docs/daily-status.md#daily-status-rules-v5)). `probe=true` only checks whether last night's sleep and Training Readiness have synced (2 Garmin calls); `text_format="markdown"` adds the English report text. Read-only. |
 | `get_weekly_status` | The 7 days ending `end_date` (default yesterday) against the 7 before: HRV trend, sleep, volume per sport, load, planned-workout completion over the workouts already due (linked by Garmin or matched by a same-sport activity from 1 day before to 2 days after the planned day, with how many were done on the planned day and how many still ahead are already linked), the week's long session, fitness, weight, gear mileage, flags. `text_format="markdown"` adds the English report text. Read-only. |
 | `compare_periods` | Totals, averages and changes between two date ranges (default: the last 7 days against the 7 before), per sport and in total: sessions, km, hours, average and longest session, duration-weighted average heart rate, load, pace or speed, and change = period minus baseline with a whole percent; the activities it counted and the days without one. A period whose activity search failed or filled its page has no totals and is listed in `missing`; a metric some sessions lack is null, never estimated. So a model reports sums instead of doing its own arithmetic. Read-only; key mode too. |
+| `analyze_activity` | One activity: its laps matched to the planned workout's steps (Garmin's step number on each lap, else lap order), reps against the step's own target range (% of the midpoint, in range / near / off), sets with mean, spread, fade and HR drift; a pool swim's lengths classed normal, fins_suspected, drill or rest with per-25 m times, strokes, SWOLF and best 25/50/100 m; the sport's threshold, last night's sleep, readiness and the day before's load. `concise` or `detailed`; `missing` with a reason for each gap ([Analyze one activity](../docs/analyze-activity.md)). Read-only; key mode reads the FIT file. |
 
 Climbs on a course are found by distance (a course has no timing), using the same 100 m
 grade window and 3% start threshold as upstream's time-based detection on recorded rides;
@@ -85,6 +86,8 @@ a climb ends after 300 m below the threshold.
 | `daily_status.py` | `get_daily_status`: the rules (`THRESHOLDS`, `RULES_VERSION`) and `render_text` |
 | `weekly_status.py` | `get_weekly_status`, same layout |
 | `compare_periods.py` | `compare_periods`: its rules (`RULES_VERSION`) in the module's docstring. Standard library only |
+| `analyze_activity.py` | `analyze_activity`: its rules (`ANALYSIS_RULES_VERSION`, `RULES`) in the module's docstring; reuses daily_status's step readers and plan_swim's threshold estimate. Standard library only |
+| `analyze_fit.py` | `analyze_activity`'s key-mode reader of the activity's FIT file (laps, lengths, workout steps, pool length, a paired HR strap), with fitparse |
 | `history_extract.py` | History search (off by default): the numbers stored per day and per week, from the status tools' own parsers and weekly rules; the field allowlist (`DAY_FIELDS`, `WEEK_FIELDS`, `check_numbers`), Garmin status codes checked against `^[A-Z_]{1,40}$`, empty and final days, key-mode masks. Never names, ids, notes or GPS. Standard library only |
 | `history_store.py` | History search: `HistoryStore` with `MemoryHistoryStore` (tests) and `PgHistoryStore` (Postgres schema `history`, psycopg 3 imported only there); idempotent upserts, versioned SQL migrations in `history_sql/`, the account fingerprint (HMAC of the Garmin profile id with a stored salt), retention, and `forget_all` (drops the schema and the LangChain collection, then `VACUUM`) |
 | `history_docs.py` | History search: the fixed-template English text, tags and metadata of each day and week document LangChain indexes; no model writes any of it. Standard library only (LangChain only in `to_langchain`) |
@@ -160,8 +163,8 @@ apps and coaches linked to the account, so it can carry invisible characters, bi
 controls, links or instructions aimed at the model. `text_hygiene.py` cleans it. It never
 raises, and it keeps every script and emoji sequence readable.
 
-- The wrapper leaves the answers of this repository's 17 own tools alone (`launch.OWN_TOOLS`):
-  `get_daily_status`, `get_weekly_status`, `get_course_profile`, `compare_periods`,
+- The wrapper leaves the answers of this repository's 18 own tools alone (`launch.OWN_TOOLS`):
+  `get_daily_status`, `get_weekly_status`, `get_course_profile`, `compare_periods`, `analyze_activity`,
   `find_similar_weeks`, `search_history`, `plan_assess`, `plan_preview`, `plan_get`,
   `plan_review_week`, `plan_commit`, `plan_cancel`, `plan_apply_changes`, `log_feedback`,
   `plan_activate`, `log_checkin` and `get_checkins`. Each cleans the Garmin text it reads itself, or puts none in its answer. The
@@ -171,7 +174,7 @@ raises, and it keeps every script and emoji sequence readable.
   name; with `include_sources`, the `debug` subtree is cleaned too (`clean_json`), and their
   markdown keeps its bidi isolates. The history tools pass their own JSON through
   `clean_tool_answer()`. `compare_periods` keeps only activity type keys that match
-  `[a-z][a-z0-9_]{0,59}`, and the plan and check-in tools answer no Garmin text (a workout name is
+  `[a-z][a-z0-9_]{0,59}`, `analyze_activity` answers numbers, type keys and dates only, and the plan and check-in tools answer no Garmin text (a workout name is
   read only to test its prefix). A new own tool that answers Garmin text cleans it itself: the wrapper
   will not.
 - Every other tool's successful answer passes through `clean_tool_answer()` in the

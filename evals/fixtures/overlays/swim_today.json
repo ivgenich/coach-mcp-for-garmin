@@ -1,0 +1,1593 @@
+{
+ "note": "A01 (efficiency): a synthetic pool swim this morning (id 8880101, 25 m pool, a 4 x 25 set with fins-like lengths, wrist HR) and four earlier pool swims for the swim threshold estimate; the base list's activities are kept (a list replaces).",
+ "responses": {
+  "get_activity": {
+   "8880101": {
+    "$replace": {
+     "activityId": 8880101,
+     "activityName": "Pool Swim",
+     "activityTypeDTO": {
+      "typeKey": "lap_swimming"
+     },
+     "description": null,
+     "metadataDTO": {
+      "lapCount": 0
+     },
+     "summaryDTO": {
+      "activityTrainingLoad": 41.0,
+      "averageHR": 104,
+      "distance": 1300.0,
+      "duration": 3626.9,
+      "maxHR": 128,
+      "movingDuration": 3518.1,
+      "startTimeGMT": "2026-03-18T05:00:00.0",
+      "startTimeLocal": "2026-03-18T07:00:00.0"
+     }
+    }
+   }
+  },
+  "get_activity_splits": {
+   "8880101": {
+    "$replace": {
+     "activityId": 8880101,
+     "lapDTOs": [
+      {
+       "averageHR": 107,
+       "distance": 0.0,
+       "duration": 12.0,
+       "lapIndex": 1,
+       "lengthDTOs": [
+        {
+         "averageHR": 100,
+         "duration": 12.0,
+         "lengthIndex": 1
+        }
+       ],
+       "maxHR": 118,
+       "numberOfActiveLengths": 0,
+       "startTimeGMT": "2026-03-18T07:00:00.0"
+      },
+      {
+       "averageHR": 92,
+       "averageSpeed": 0.611,
+       "distance": 50.0,
+       "duration": 81.8,
+       "lapIndex": 2,
+       "lengthDTOs": [
+        {
+         "averageHR": 92,
+         "averageSWOLF": 56,
+         "averageSpeed": 0.633,
+         "distance": 25.0,
+         "duration": 39.5,
+         "lengthIndex": 2,
+         "swimStroke": "FREESTYLE",
+         "totalNumberOfStrokes": 17
+        },
+        {
+         "averageHR": 92,
+         "averageSWOLF": 58,
+         "averageSpeed": 0.591,
+         "distance": 25.0,
+         "duration": 42.3,
+         "lengthIndex": 3,
+         "swimStroke": "FREESTYLE",
+         "totalNumberOfStrokes": 16
+        }
+       ],
+       "maxHR": 98,
+       "numberOfActiveLengths": 2,
+       "startTimeGMT": "2026-03-18T07:00:00.0"
+      },
+      {
+       "averageHR": 96,
+       "distance": 0.0,
+       "duration": 18.0,
+       "lapIndex": 3,
+       "lengthDTOs": [
+        {
+         "averageHR": 100,
+         "duration": 18.0,
+         "lengthIndex": 4
+        }
+       ],
+       "maxHR": 118,
+       "numberOfActiveLengths": 0,
+       "startTimeGMT": "2026-03-18T07:00:00.0"
+      },
+      {
+       "averageHR": 104,
+       "averageSpeed": 0.653,
+       "distance": 100.0,
+       "duration": 153.1,
+       "lapIndex": 4,
+       "lengthDTOs": [
+        {
+         "averageHR": 104,
+         "averageSWOLF": 59,
+         "averageSpeed": 0.595,
+         "distance": 25.0,
+         "duration": 42.0,
+         "lengthIndex": 5,
+         "swimStroke": "FREESTYLE",
+         "totalNumberOfStrokes": 17
+        },
+        {
+         "averageHR": 104,
+         "averageSWOLF": 53,
+         "averageSpeed": 0.689,
+         "distance": 25.0,
+         "duration": 36.3,
+         "lengthIndex": 6,
+         "swimStroke": "FREESTYLE",
+         "totalNumberOfStrokes": 17
+        },
+        {
+         "averageHR": 104,
+         "averageSWOLF": 52,
+         "averageSpeed": 0.691,
+         "distance": 25.0,
+         "duration": 36.2,
+         "lengthIndex": 7,
+         "swimStroke": "FREESTYLE",
+         "totalNumberOfStrokes": 16
+        },
+        {
+         "averageHR": 104,
+         "averageSWOLF": 58,
+         "averageSpeed": 0.648,
+         "distance": 25.0,
+         "duration": 38.6,
+         "lengthIndex": 8,
+         "swimStroke": "FREESTYLE",
+         "totalNumberOfStrokes": 19
+        }
+       ],
+       "maxHR": 110,
+       "numberOfActiveLengths": 4,
+       "startTimeGMT": "2026-03-18T07:00:00.0"
+      },
+      {
+       "averageHR": 101,
+       "distance": 0.0,
+       "duration": 60.0,
+       "lapIndex": 5,
+       "lengthDTOs": [
+        {
+         "averageHR": 100,
+         "duration": 60.0,
+         "lengthIndex": 9
+        }
+       ],
+       "maxHR": 118,
+       "numberOfActiveLengths": 0,
+       "startTimeGMT": "2026-03-18T07:00:00.0"
+      },
+      {
+       "averageHR": 108,
+       "averageSpeed": 0.679,
+       "distance": 50.0,
+       "duration": 73.6,
+       "lapIndex": 6,
+       "lengthDTOs": [
+        {
+         "averageHR": 108,
+         "averageSWOLF": 51,
+         "averageSpeed": 0.712,
+         "distance": 25.0,
+         "duration": 35.1,
+         "lengthIndex": 10,
+         "swimStroke": "FREESTYLE",
+         "totalNumberOfStrokes": 16
+        },
+        {
+         "averageHR": 108,
+         "averageSWOLF": 56,
+         "averageSpeed": 0.649,
+         "distance": 25.0,
+         "duration": 38.5,
+         "lengthIndex": 11,
+         "swimStroke": "FREESTYLE",
+         "totalNumberOfStrokes": 17
+        }
+       ],
+       "maxHR": 114,
+       "numberOfActiveLengths": 2,
+       "startTimeGMT": "2026-03-18T07:00:00.0"
+      },
+      {
+       "averageHR": 100,
+       "distance": 0.0,
+       "duration": 25.0,
+       "lapIndex": 7,
+       "lengthDTOs": [
+        {
+         "averageHR": 100,
+         "duration": 25.0,
+         "lengthIndex": 12
+        }
+       ],
+       "maxHR": 118,
+       "numberOfActiveLengths": 0,
+       "startTimeGMT": "2026-03-18T07:00:00.0"
+      },
+      {
+       "averageHR": 111,
+       "averageSpeed": 0.631,
+       "distance": 50.0,
+       "duration": 79.3,
+       "lapIndex": 8,
+       "lengthDTOs": [
+        {
+         "averageHR": 111,
+         "averageSWOLF": 60,
+         "averageSpeed": 0.591,
+         "distance": 25.0,
+         "duration": 42.3,
+         "lengthIndex": 13,
+         "swimStroke": "FREESTYLE",
+         "totalNumberOfStrokes": 18
+        },
+        {
+         "averageHR": 111,
+         "averageSWOLF": 54,
+         "averageSpeed": 0.676,
+         "distance": 25.0,
+         "duration": 37.0,
+         "lengthIndex": 14,
+         "swimStroke": "FREESTYLE",
+         "totalNumberOfStrokes": 17
+        }
+       ],
+       "maxHR": 117,
+       "numberOfActiveLengths": 2,
+       "startTimeGMT": "2026-03-18T07:00:00.0"
+      },
+      {
+       "averageHR": 92,
+       "distance": 0.0,
+       "duration": 25.0,
+       "lapIndex": 9,
+       "lengthDTOs": [
+        {
+         "averageHR": 100,
+         "duration": 25.0,
+         "lengthIndex": 15
+        }
+       ],
+       "maxHR": 118,
+       "numberOfActiveLengths": 0,
+       "startTimeGMT": "2026-03-18T07:00:00.0"
+      },
+      {
+       "averageHR": 114,
+       "averageSpeed": 0.6,
+       "distance": 50.0,
+       "duration": 83.4,
+       "lapIndex": 10,
+       "lengthDTOs": [
+        {
+         "averageHR": 114,
+         "averageSWOLF": 59,
+         "averageSpeed": 0.59,
+         "distance": 25.0,
+         "duration": 42.4,
+         "lengthIndex": 16,
+         "swimStroke": "FREESTYLE",
+         "totalNumberOfStrokes": 17
+        },
+        {
+         "averageHR": 114,
+         "averageSWOLF": 59,
+         "averageSpeed": 0.61,
+         "distance": 25.0,
+         "duration": 41.0,
+         "lengthIndex": 17,
+         "swimStroke": "FREESTYLE",
+         "totalNumberOfStrokes": 18
+        }
+       ],
+       "maxHR": 120,
+       "numberOfActiveLengths": 2,
+       "startTimeGMT": "2026-03-18T07:00:00.0"
+      },
+      {
+       "averageHR": 107,
+       "distance": 0.0,
+       "duration": 25.0,
+       "lapIndex": 11,
+       "lengthDTOs": [
+        {
+         "averageHR": 100,
+         "duration": 25.0,
+         "lengthIndex": 18
+        }
+       ],
+       "maxHR": 118,
+       "numberOfActiveLengths": 0,
+       "startTimeGMT": "2026-03-18T07:00:00.0"
+      },
+      {
+       "averageHR": 117,
+       "averageSpeed": 0.645,
+       "distance": 50.0,
+       "duration": 77.5,
+       "lapIndex": 12,
+       "lengthDTOs": [
+        {
+         "averageHR": 117,
+         "averageSWOLF": 59,
+         "averageSpeed": 0.611,
+         "distance": 25.0,
+         "duration": 40.9,
+         "lengthIndex": 19,
+         "swimStroke": "FREESTYLE",
+         "totalNumberOfStrokes": 18
+        },
+        {
+         "averageHR": 117,
+         "averageSWOLF": 54,
+         "averageSpeed": 0.683,
+         "distance": 25.0,
+         "duration": 36.6,
+         "lengthIndex": 20,
+         "swimStroke": "FREESTYLE",
+         "totalNumberOfStrokes": 17
+        }
+       ],
+       "maxHR": 123,
+       "numberOfActiveLengths": 2,
+       "startTimeGMT": "2026-03-18T07:00:00.0"
+      },
+      {
+       "averageHR": 89,
+       "distance": 0.0,
+       "duration": 25.0,
+       "lapIndex": 13,
+       "lengthDTOs": [
+        {
+         "averageHR": 100,
+         "duration": 25.0,
+         "lengthIndex": 21
+        }
+       ],
+       "maxHR": 118,
+       "numberOfActiveLengths": 0,
+       "startTimeGMT": "2026-03-18T07:00:00.0"
+      },
+      {
+       "averageHR": 86,
+       "distance": 0.0,
+       "duration": 300.0,
+       "lapIndex": 14,
+       "lengthDTOs": [
+        {
+         "averageHR": 100,
+         "duration": 300.0,
+         "lengthIndex": 22
+        }
+       ],
+       "maxHR": 118,
+       "numberOfActiveLengths": 0,
+       "startTimeGMT": "2026-03-18T07:00:00.0"
+      },
+      {
+       "averageHR": 88,
+       "averageSpeed": 1.106,
+       "distance": 25.0,
+       "duration": 22.6,
+       "lapIndex": 15,
+       "lengthDTOs": [
+        {
+         "averageHR": 88,
+         "averageSWOLF": 31,
+         "averageSpeed": 1.106,
+         "distance": 25.0,
+         "duration": 22.6,
+         "lengthIndex": 23,
+         "swimStroke": "FREESTYLE",
+         "totalNumberOfStrokes": 8
+        }
+       ],
+       "maxHR": 94,
+       "numberOfActiveLengths": 1,
+       "startTimeGMT": "2026-03-18T07:00:00.0"
+      },
+      {
+       "averageHR": 103,
+       "distance": 0.0,
+       "duration": 60.0,
+       "lapIndex": 16,
+       "lengthDTOs": [
+        {
+         "averageHR": 100,
+         "duration": 60.0,
+         "lengthIndex": 24
+        }
+       ],
+       "maxHR": 118,
+       "numberOfActiveLengths": 0,
+       "startTimeGMT": "2026-03-18T07:00:00.0"
+      },
+      {
+       "averageHR": 88,
+       "averageSpeed": 1.068,
+       "distance": 25.0,
+       "duration": 23.4,
+       "lapIndex": 17,
+       "lengthDTOs": [
+        {
+         "averageHR": 88,
+         "averageSWOLF": 33,
+         "averageSpeed": 1.068,
+         "distance": 25.0,
+         "duration": 23.4,
+         "lengthIndex": 25,
+         "swimStroke": "FREESTYLE",
+         "totalNumberOfStrokes": 10
+        }
+       ],
+       "maxHR": 94,
+       "numberOfActiveLengths": 1,
+       "startTimeGMT": "2026-03-18T07:00:00.0"
+      },
+      {
+       "averageHR": 95,
+       "distance": 0.0,
+       "duration": 60.0,
+       "lapIndex": 18,
+       "lengthDTOs": [
+        {
+         "averageHR": 100,
+         "duration": 60.0,
+         "lengthIndex": 26
+        }
+       ],
+       "maxHR": 118,
+       "numberOfActiveLengths": 0,
+       "startTimeGMT": "2026-03-18T07:00:00.0"
+      },
+      {
+       "averageHR": 88,
+       "averageSpeed": 1.008,
+       "distance": 25.0,
+       "duration": 24.8,
+       "lapIndex": 19,
+       "lengthDTOs": [
+        {
+         "averageHR": 88,
+         "averageSWOLF": 36,
+         "averageSpeed": 1.008,
+         "distance": 25.0,
+         "duration": 24.8,
+         "lengthIndex": 27,
+         "swimStroke": "FREESTYLE",
+         "totalNumberOfStrokes": 11
+        }
+       ],
+       "maxHR": 94,
+       "numberOfActiveLengths": 1,
+       "startTimeGMT": "2026-03-18T07:00:00.0"
+      },
+      {
+       "averageHR": 88,
+       "distance": 0.0,
+       "duration": 60.0,
+       "lapIndex": 20,
+       "lengthDTOs": [
+        {
+         "averageHR": 100,
+         "duration": 60.0,
+         "lengthIndex": 28
+        }
+       ],
+       "maxHR": 118,
+       "numberOfActiveLengths": 0,
+       "startTimeGMT": "2026-03-18T07:00:00.0"
+      },
+      {
+       "averageHR": 88,
+       "averageSpeed": 0.992,
+       "distance": 25.0,
+       "duration": 25.2,
+       "lapIndex": 21,
+       "lengthDTOs": [
+        {
+         "averageHR": 88,
+         "averageSWOLF": 37,
+         "averageSpeed": 0.992,
+         "distance": 25.0,
+         "duration": 25.2,
+         "lengthIndex": 29,
+         "swimStroke": "FREESTYLE",
+         "totalNumberOfStrokes": 12
+        }
+       ],
+       "maxHR": 94,
+       "numberOfActiveLengths": 1,
+       "startTimeGMT": "2026-03-18T07:00:00.0"
+      },
+      {
+       "averageHR": 102,
+       "distance": 0.0,
+       "duration": 60.0,
+       "lapIndex": 22,
+       "lengthDTOs": [
+        {
+         "averageHR": 100,
+         "duration": 60.0,
+         "lengthIndex": 30
+        }
+       ],
+       "maxHR": 118,
+       "numberOfActiveLengths": 0,
+       "startTimeGMT": "2026-03-18T07:00:00.0"
+      },
+      {
+       "averageHR": 103,
+       "distance": 0.0,
+       "duration": 120.0,
+       "lapIndex": 23,
+       "lengthDTOs": [
+        {
+         "averageHR": 100,
+         "duration": 120.0,
+         "lengthIndex": 31
+        }
+       ],
+       "maxHR": 118,
+       "numberOfActiveLengths": 0,
+       "startTimeGMT": "2026-03-18T07:00:00.0"
+      },
+      {
+       "averageHR": 110,
+       "averageSpeed": 0.727,
+       "distance": 50.0,
+       "duration": 68.8,
+       "lapIndex": 24,
+       "lengthDTOs": [
+        {
+         "averageHR": 110,
+         "averageSWOLF": 53,
+         "averageSpeed": 0.727,
+         "distance": 25.0,
+         "duration": 34.4,
+         "lengthIndex": 32,
+         "swimStroke": "FREESTYLE",
+         "totalNumberOfStrokes": 19
+        },
+        {
+         "averageHR": 110,
+         "averageSWOLF": 53,
+         "averageSpeed": 0.727,
+         "distance": 25.0,
+         "duration": 34.4,
+         "lengthIndex": 33,
+         "swimStroke": "FREESTYLE",
+         "totalNumberOfStrokes": 19
+        }
+       ],
+       "maxHR": 116,
+       "numberOfActiveLengths": 2,
+       "startTimeGMT": "2026-03-18T07:00:00.0"
+      },
+      {
+       "averageHR": 104,
+       "distance": 0.0,
+       "duration": 30.0,
+       "lapIndex": 25,
+       "lengthDTOs": [
+        {
+         "averageHR": 100,
+         "duration": 30.0,
+         "lengthIndex": 34
+        }
+       ],
+       "maxHR": 118,
+       "numberOfActiveLengths": 0,
+       "startTimeGMT": "2026-03-18T07:00:00.0"
+      },
+      {
+       "averageHR": 110,
+       "averageSpeed": 0.641,
+       "distance": 50.0,
+       "duration": 78.0,
+       "lapIndex": 26,
+       "lengthDTOs": [
+        {
+         "averageHR": 110,
+         "averageSWOLF": 60,
+         "averageSpeed": 0.6,
+         "distance": 25.0,
+         "duration": 41.7,
+         "lengthIndex": 35,
+         "swimStroke": "FREESTYLE",
+         "totalNumberOfStrokes": 18
+        },
+        {
+         "averageHR": 110,
+         "averageSWOLF": 54,
+         "averageSpeed": 0.689,
+         "distance": 25.0,
+         "duration": 36.3,
+         "lengthIndex": 36,
+         "swimStroke": "FREESTYLE",
+         "totalNumberOfStrokes": 18
+        }
+       ],
+       "maxHR": 116,
+       "numberOfActiveLengths": 2,
+       "startTimeGMT": "2026-03-18T07:00:00.0"
+      },
+      {
+       "averageHR": 93,
+       "distance": 0.0,
+       "duration": 30.0,
+       "lapIndex": 27,
+       "lengthDTOs": [
+        {
+         "averageHR": 100,
+         "duration": 30.0,
+         "lengthIndex": 37
+        }
+       ],
+       "maxHR": 118,
+       "numberOfActiveLengths": 0,
+       "startTimeGMT": "2026-03-18T07:00:00.0"
+      },
+      {
+       "averageHR": 110,
+       "averageSpeed": 0.654,
+       "distance": 50.0,
+       "duration": 76.5,
+       "lapIndex": 28,
+       "lengthDTOs": [
+        {
+         "averageHR": 110,
+         "averageSWOLF": 58,
+         "averageSpeed": 0.604,
+         "distance": 25.0,
+         "duration": 41.4,
+         "lengthIndex": 38,
+         "swimStroke": "FREESTYLE",
+         "totalNumberOfStrokes": 17
+        },
+        {
+         "averageHR": 110,
+         "averageSWOLF": 52,
+         "averageSpeed": 0.712,
+         "distance": 25.0,
+         "duration": 35.1,
+         "lengthIndex": 39,
+         "swimStroke": "FREESTYLE",
+         "totalNumberOfStrokes": 17
+        }
+       ],
+       "maxHR": 116,
+       "numberOfActiveLengths": 2,
+       "startTimeGMT": "2026-03-18T07:00:00.0"
+      },
+      {
+       "averageHR": 92,
+       "distance": 0.0,
+       "duration": 30.0,
+       "lapIndex": 29,
+       "lengthDTOs": [
+        {
+         "averageHR": 100,
+         "duration": 30.0,
+         "lengthIndex": 40
+        }
+       ],
+       "maxHR": 118,
+       "numberOfActiveLengths": 0,
+       "startTimeGMT": "2026-03-18T07:00:00.0"
+      },
+      {
+       "averageHR": 114,
+       "averageSpeed": 0.828,
+       "distance": 25.0,
+       "duration": 30.2,
+       "lapIndex": 30,
+       "lengthDTOs": [
+        {
+         "averageHR": 114,
+         "averageSWOLF": 47,
+         "averageSpeed": 0.828,
+         "distance": 25.0,
+         "duration": 30.2,
+         "lengthIndex": 41,
+         "swimStroke": "FREESTYLE",
+         "totalNumberOfStrokes": 17
+        }
+       ],
+       "maxHR": 120,
+       "numberOfActiveLengths": 1,
+       "startTimeGMT": "2026-03-18T07:00:00.0"
+      },
+      {
+       "averageHR": 103,
+       "distance": 0.0,
+       "duration": 20.0,
+       "lapIndex": 31,
+       "lengthDTOs": [
+        {
+         "averageHR": 100,
+         "duration": 20.0,
+         "lengthIndex": 42
+        }
+       ],
+       "maxHR": 118,
+       "numberOfActiveLengths": 0,
+       "startTimeGMT": "2026-03-18T07:00:00.0"
+      },
+      {
+       "averageHR": 114,
+       "averageSpeed": 0.687,
+       "distance": 25.0,
+       "duration": 36.4,
+       "lapIndex": 32,
+       "lengthDTOs": [
+        {
+         "averageHR": 114,
+         "averageSWOLF": 53,
+         "averageSpeed": 0.687,
+         "distance": 25.0,
+         "duration": 36.4,
+         "lengthIndex": 43,
+         "swimStroke": "FREESTYLE",
+         "totalNumberOfStrokes": 17
+        }
+       ],
+       "maxHR": 120,
+       "numberOfActiveLengths": 1,
+       "startTimeGMT": "2026-03-18T07:00:00.0"
+      },
+      {
+       "averageHR": 88,
+       "distance": 0.0,
+       "duration": 20.0,
+       "lapIndex": 33,
+       "lengthDTOs": [
+        {
+         "averageHR": 100,
+         "duration": 20.0,
+         "lengthIndex": 44
+        }
+       ],
+       "maxHR": 118,
+       "numberOfActiveLengths": 0,
+       "startTimeGMT": "2026-03-18T07:00:00.0"
+      },
+      {
+       "averageHR": 114,
+       "averageSpeed": 0.676,
+       "distance": 25.0,
+       "duration": 37.0,
+       "lapIndex": 34,
+       "lengthDTOs": [
+        {
+         "averageHR": 114,
+         "averageSWOLF": 54,
+         "averageSpeed": 0.676,
+         "distance": 25.0,
+         "duration": 37.0,
+         "lengthIndex": 45,
+         "swimStroke": "FREESTYLE",
+         "totalNumberOfStrokes": 17
+        }
+       ],
+       "maxHR": 120,
+       "numberOfActiveLengths": 1,
+       "startTimeGMT": "2026-03-18T07:00:00.0"
+      },
+      {
+       "averageHR": 110,
+       "distance": 0.0,
+       "duration": 20.0,
+       "lapIndex": 35,
+       "lengthDTOs": [
+        {
+         "averageHR": 100,
+         "duration": 20.0,
+         "lengthIndex": 46
+        }
+       ],
+       "maxHR": 118,
+       "numberOfActiveLengths": 0,
+       "startTimeGMT": "2026-03-18T07:00:00.0"
+      },
+      {
+       "averageHR": 114,
+       "averageSpeed": 0.679,
+       "distance": 25.0,
+       "duration": 36.8,
+       "lapIndex": 36,
+       "lengthDTOs": [
+        {
+         "averageHR": 114,
+         "averageSWOLF": 54,
+         "averageSpeed": 0.679,
+         "distance": 25.0,
+         "duration": 36.8,
+         "lengthIndex": 47,
+         "swimStroke": "FREESTYLE",
+         "totalNumberOfStrokes": 17
+        }
+       ],
+       "maxHR": 120,
+       "numberOfActiveLengths": 1,
+       "startTimeGMT": "2026-03-18T07:00:00.0"
+      },
+      {
+       "averageHR": 110,
+       "distance": 0.0,
+       "duration": 20.0,
+       "lapIndex": 37,
+       "lengthDTOs": [
+        {
+         "averageHR": 100,
+         "duration": 20.0,
+         "lengthIndex": 48
+        }
+       ],
+       "maxHR": 118,
+       "numberOfActiveLengths": 0,
+       "startTimeGMT": "2026-03-18T07:00:00.0"
+      },
+      {
+       "averageHR": 90,
+       "distance": 0.0,
+       "duration": 90.0,
+       "lapIndex": 38,
+       "lengthDTOs": [
+        {
+         "averageHR": 100,
+         "duration": 90.0,
+         "lengthIndex": 49
+        }
+       ],
+       "maxHR": 118,
+       "numberOfActiveLengths": 0,
+       "startTimeGMT": "2026-03-18T07:00:00.0"
+      },
+      {
+       "averageHR": 116,
+       "averageSpeed": 0.635,
+       "distance": 50.0,
+       "duration": 78.8,
+       "lapIndex": 39,
+       "lengthDTOs": [
+        {
+         "averageHR": 116,
+         "averageSWOLF": 58,
+         "averageSpeed": 0.614,
+         "distance": 25.0,
+         "duration": 40.7,
+         "lengthIndex": 50,
+         "swimStroke": "FREESTYLE",
+         "totalNumberOfStrokes": 17
+        },
+        {
+         "averageHR": 116,
+         "averageSWOLF": 54,
+         "averageSpeed": 0.656,
+         "distance": 25.0,
+         "duration": 38.1,
+         "lengthIndex": 51,
+         "swimStroke": "FREESTYLE",
+         "totalNumberOfStrokes": 16
+        }
+       ],
+       "maxHR": 122,
+       "numberOfActiveLengths": 2,
+       "startTimeGMT": "2026-03-18T07:00:00.0"
+      },
+      {
+       "averageHR": 101,
+       "distance": 0.0,
+       "duration": 24.0,
+       "lapIndex": 40,
+       "lengthDTOs": [
+        {
+         "averageHR": 100,
+         "duration": 24.0,
+         "lengthIndex": 52
+        }
+       ],
+       "maxHR": 118,
+       "numberOfActiveLengths": 0,
+       "startTimeGMT": "2026-03-18T07:00:00.0"
+      },
+      {
+       "averageHR": 116,
+       "averageSpeed": 0.608,
+       "distance": 50.0,
+       "duration": 82.2,
+       "lapIndex": 41,
+       "lengthDTOs": [
+        {
+         "averageHR": 116,
+         "averageSWOLF": 58,
+         "averageSpeed": 0.62,
+         "distance": 25.0,
+         "duration": 40.3,
+         "lengthIndex": 53,
+         "swimStroke": "FREESTYLE",
+         "totalNumberOfStrokes": 18
+        },
+        {
+         "averageHR": 116,
+         "averageSWOLF": 60,
+         "averageSpeed": 0.597,
+         "distance": 25.0,
+         "duration": 41.9,
+         "lengthIndex": 54,
+         "swimStroke": "FREESTYLE",
+         "totalNumberOfStrokes": 18
+        }
+       ],
+       "maxHR": 122,
+       "numberOfActiveLengths": 2,
+       "startTimeGMT": "2026-03-18T07:00:00.0"
+      },
+      {
+       "averageHR": 105,
+       "distance": 0.0,
+       "duration": 24.0,
+       "lapIndex": 42,
+       "lengthDTOs": [
+        {
+         "averageHR": 100,
+         "duration": 24.0,
+         "lengthIndex": 55
+        }
+       ],
+       "maxHR": 118,
+       "numberOfActiveLengths": 0,
+       "startTimeGMT": "2026-03-18T07:00:00.0"
+      },
+      {
+       "averageHR": 112,
+       "averageSpeed": 0.696,
+       "distance": 25.0,
+       "duration": 35.9,
+       "lapIndex": 43,
+       "lengthDTOs": [
+        {
+         "averageHR": 112,
+         "averageSWOLF": 55,
+         "averageSpeed": 0.696,
+         "distance": 25.0,
+         "duration": 35.9,
+         "lengthIndex": 56,
+         "swimStroke": "FREESTYLE",
+         "totalNumberOfStrokes": 19
+        }
+       ],
+       "maxHR": 118,
+       "numberOfActiveLengths": 1,
+       "startTimeGMT": "2026-03-18T07:00:00.0"
+      },
+      {
+       "averageHR": 105,
+       "distance": 0.0,
+       "duration": 25.0,
+       "lapIndex": 44,
+       "lengthDTOs": [
+        {
+         "averageHR": 100,
+         "duration": 25.0,
+         "lengthIndex": 57
+        }
+       ],
+       "maxHR": 118,
+       "numberOfActiveLengths": 0,
+       "startTimeGMT": "2026-03-18T07:00:00.0"
+      },
+      {
+       "averageHR": 112,
+       "averageSpeed": 0.716,
+       "distance": 25.0,
+       "duration": 34.9,
+       "lapIndex": 45,
+       "lengthDTOs": [
+        {
+         "averageHR": 112,
+         "averageSWOLF": 53,
+         "averageSpeed": 0.716,
+         "distance": 25.0,
+         "duration": 34.9,
+         "lengthIndex": 58,
+         "swimStroke": "FREESTYLE",
+         "totalNumberOfStrokes": 18
+        }
+       ],
+       "maxHR": 118,
+       "numberOfActiveLengths": 1,
+       "startTimeGMT": "2026-03-18T07:00:00.0"
+      },
+      {
+       "averageHR": 103,
+       "distance": 0.0,
+       "duration": 25.0,
+       "lapIndex": 46,
+       "lengthDTOs": [
+        {
+         "averageHR": 100,
+         "duration": 25.0,
+         "lengthIndex": 59
+        }
+       ],
+       "maxHR": 118,
+       "numberOfActiveLengths": 0,
+       "startTimeGMT": "2026-03-18T07:00:00.0"
+      },
+      {
+       "averageHR": 112,
+       "averageSpeed": 0.706,
+       "distance": 25.0,
+       "duration": 35.4,
+       "lapIndex": 47,
+       "lengthDTOs": [
+        {
+         "averageHR": 112,
+         "averageSWOLF": 53,
+         "averageSpeed": 0.706,
+         "distance": 25.0,
+         "duration": 35.4,
+         "lengthIndex": 60,
+         "swimStroke": "FREESTYLE",
+         "totalNumberOfStrokes": 18
+        }
+       ],
+       "maxHR": 118,
+       "numberOfActiveLengths": 1,
+       "startTimeGMT": "2026-03-18T07:00:00.0"
+      },
+      {
+       "averageHR": 99,
+       "distance": 0.0,
+       "duration": 25.0,
+       "lapIndex": 48,
+       "lengthDTOs": [
+        {
+         "averageHR": 100,
+         "duration": 25.0,
+         "lengthIndex": 61
+        }
+       ],
+       "maxHR": 118,
+       "numberOfActiveLengths": 0,
+       "startTimeGMT": "2026-03-18T07:00:00.0"
+      },
+      {
+       "averageHR": 112,
+       "averageSpeed": 0.604,
+       "distance": 25.0,
+       "duration": 41.4,
+       "lapIndex": 49,
+       "lengthDTOs": [
+        {
+         "averageHR": 112,
+         "averageSWOLF": 58,
+         "averageSpeed": 0.604,
+         "distance": 25.0,
+         "duration": 41.4,
+         "lengthIndex": 62,
+         "swimStroke": "FREESTYLE",
+         "totalNumberOfStrokes": 17
+        }
+       ],
+       "maxHR": 118,
+       "numberOfActiveLengths": 1,
+       "startTimeGMT": "2026-03-18T07:00:00.0"
+      },
+      {
+       "averageHR": 90,
+       "distance": 0.0,
+       "duration": 25.0,
+       "lapIndex": 50,
+       "lengthDTOs": [
+        {
+         "averageHR": 100,
+         "duration": 25.0,
+         "lengthIndex": 63
+        }
+       ],
+       "maxHR": 118,
+       "numberOfActiveLengths": 0,
+       "startTimeGMT": "2026-03-18T07:00:00.0"
+      },
+      {
+       "averageHR": 110,
+       "averageSpeed": 0.601,
+       "distance": 50.0,
+       "duration": 83.2,
+       "lapIndex": 51,
+       "lengthDTOs": [
+        {
+         "averageHR": 110,
+         "averageSWOLF": 60,
+         "averageSpeed": 0.607,
+         "distance": 25.0,
+         "duration": 41.2,
+         "lengthIndex": 64,
+         "swimStroke": "FREESTYLE",
+         "totalNumberOfStrokes": 19
+        },
+        {
+         "averageHR": 110,
+         "averageSWOLF": 59,
+         "averageSpeed": 0.595,
+         "distance": 25.0,
+         "duration": 42.0,
+         "lengthIndex": 65,
+         "swimStroke": "FREESTYLE",
+         "totalNumberOfStrokes": 17
+        }
+       ],
+       "maxHR": 116,
+       "numberOfActiveLengths": 2,
+       "startTimeGMT": "2026-03-18T07:00:00.0"
+      },
+      {
+       "averageHR": 93,
+       "distance": 0.0,
+       "duration": 60.0,
+       "lapIndex": 52,
+       "lengthDTOs": [
+        {
+         "averageHR": 100,
+         "duration": 60.0,
+         "lengthIndex": 66
+        }
+       ],
+       "maxHR": 118,
+       "numberOfActiveLengths": 0,
+       "startTimeGMT": "2026-03-18T07:00:00.0"
+      },
+      {
+       "averageHR": 110,
+       "averageSpeed": 0.637,
+       "distance": 50.0,
+       "duration": 78.5,
+       "lapIndex": 53,
+       "lengthDTOs": [
+        {
+         "averageHR": 110,
+         "averageSWOLF": 58,
+         "averageSpeed": 0.607,
+         "distance": 25.0,
+         "duration": 41.2,
+         "lengthIndex": 67,
+         "swimStroke": "FREESTYLE",
+         "totalNumberOfStrokes": 17
+        },
+        {
+         "averageHR": 110,
+         "averageSWOLF": 55,
+         "averageSpeed": 0.67,
+         "distance": 25.0,
+         "duration": 37.3,
+         "lengthIndex": 68,
+         "swimStroke": "FREESTYLE",
+         "totalNumberOfStrokes": 18
+        }
+       ],
+       "maxHR": 116,
+       "numberOfActiveLengths": 2,
+       "startTimeGMT": "2026-03-18T07:00:00.0"
+      },
+      {
+       "averageHR": 94,
+       "distance": 0.0,
+       "duration": 60.0,
+       "lapIndex": 54,
+       "lengthDTOs": [
+        {
+         "averageHR": 100,
+         "duration": 60.0,
+         "lengthIndex": 69
+        }
+       ],
+       "maxHR": 118,
+       "numberOfActiveLengths": 0,
+       "startTimeGMT": "2026-03-18T07:00:00.0"
+      },
+      {
+       "averageHR": 115,
+       "averageSpeed": 0.62,
+       "distance": 100.0,
+       "duration": 161.2,
+       "lapIndex": 55,
+       "lengthDTOs": [
+        {
+         "averageHR": 115,
+         "averageSWOLF": 56,
+         "averageSpeed": 0.667,
+         "distance": 25.0,
+         "duration": 37.5,
+         "lengthIndex": 70,
+         "swimStroke": "FREESTYLE",
+         "totalNumberOfStrokes": 18
+        },
+        {
+         "averageHR": 115,
+         "averageSWOLF": 59,
+         "averageSpeed": 0.605,
+         "distance": 25.0,
+         "duration": 41.3,
+         "lengthIndex": 71,
+         "swimStroke": "FREESTYLE",
+         "totalNumberOfStrokes": 18
+        },
+        {
+         "averageHR": 115,
+         "averageSWOLF": 59,
+         "averageSpeed": 0.61,
+         "distance": 25.0,
+         "duration": 41.0,
+         "lengthIndex": 72,
+         "swimStroke": "FREESTYLE",
+         "totalNumberOfStrokes": 18
+        },
+        {
+         "averageHR": 115,
+         "averageSWOLF": 60,
+         "averageSpeed": 0.604,
+         "distance": 25.0,
+         "duration": 41.4,
+         "lengthIndex": 73,
+         "swimStroke": "FREESTYLE",
+         "totalNumberOfStrokes": 19
+        }
+       ],
+       "maxHR": 121,
+       "numberOfActiveLengths": 4,
+       "startTimeGMT": "2026-03-18T07:00:00.0"
+      },
+      {
+       "averageHR": 103,
+       "distance": 0.0,
+       "duration": 60.0,
+       "lapIndex": 56,
+       "lengthDTOs": [
+        {
+         "averageHR": 100,
+         "duration": 60.0,
+         "lengthIndex": 74
+        }
+       ],
+       "maxHR": 118,
+       "numberOfActiveLengths": 0,
+       "startTimeGMT": "2026-03-18T07:00:00.0"
+      },
+      {
+       "averageHR": 121,
+       "averageSpeed": 0.687,
+       "distance": 100.0,
+       "duration": 145.5,
+       "lapIndex": 57,
+       "lengthDTOs": [
+        {
+         "averageHR": 121,
+         "averageSWOLF": 52,
+         "averageSpeed": 0.716,
+         "distance": 25.0,
+         "duration": 34.9,
+         "lengthIndex": 75,
+         "swimStroke": "FREESTYLE",
+         "totalNumberOfStrokes": 17
+        },
+        {
+         "averageHR": 121,
+         "averageSWOLF": 53,
+         "averageSpeed": 0.702,
+         "distance": 25.0,
+         "duration": 35.6,
+         "lengthIndex": 76,
+         "swimStroke": "FREESTYLE",
+         "totalNumberOfStrokes": 17
+        },
+        {
+         "averageHR": 121,
+         "averageSWOLF": 58,
+         "averageSpeed": 0.628,
+         "distance": 25.0,
+         "duration": 39.8,
+         "lengthIndex": 77,
+         "swimStroke": "FREESTYLE",
+         "totalNumberOfStrokes": 18
+        },
+        {
+         "averageHR": 121,
+         "averageSWOLF": 52,
+         "averageSpeed": 0.71,
+         "distance": 25.0,
+         "duration": 35.2,
+         "lengthIndex": 78,
+         "swimStroke": "FREESTYLE",
+         "totalNumberOfStrokes": 17
+        }
+       ],
+       "maxHR": 127,
+       "numberOfActiveLengths": 4,
+       "startTimeGMT": "2026-03-18T07:00:00.0"
+      },
+      {
+       "averageHR": 96,
+       "distance": 0.0,
+       "duration": 60.0,
+       "lapIndex": 58,
+       "lengthDTOs": [
+        {
+         "averageHR": 100,
+         "duration": 60.0,
+         "lengthIndex": 79
+        }
+       ],
+       "maxHR": 118,
+       "numberOfActiveLengths": 0,
+       "startTimeGMT": "2026-03-18T07:00:00.0"
+      },
+      {
+       "averageHR": 100,
+       "averageSpeed": 0.633,
+       "distance": 50.0,
+       "duration": 79.0,
+       "lapIndex": 59,
+       "lengthDTOs": [
+        {
+         "averageHR": 100,
+         "averageSWOLF": 55,
+         "averageSpeed": 0.654,
+         "distance": 25.0,
+         "duration": 38.2,
+         "lengthIndex": 80,
+         "swimStroke": "FREESTYLE",
+         "totalNumberOfStrokes": 17
+        },
+        {
+         "averageHR": 100,
+         "averageSWOLF": 58,
+         "averageSpeed": 0.613,
+         "distance": 25.0,
+         "duration": 40.8,
+         "lengthIndex": 81,
+         "swimStroke": "FREESTYLE",
+         "totalNumberOfStrokes": 17
+        }
+       ],
+       "maxHR": 106,
+       "numberOfActiveLengths": 2,
+       "startTimeGMT": "2026-03-18T07:00:00.0"
+      },
+      {
+       "averageHR": 85,
+       "distance": 0.0,
+       "duration": 90.0,
+       "lapIndex": 60,
+       "lengthDTOs": [
+        {
+         "averageHR": 100,
+         "duration": 90.0,
+         "lengthIndex": 82
+        }
+       ],
+       "maxHR": 118,
+       "numberOfActiveLengths": 0,
+       "startTimeGMT": "2026-03-18T07:00:00.0"
+      },
+      {
+       "averageHR": 100,
+       "averageSpeed": 0.592,
+       "distance": 50.0,
+       "duration": 84.5,
+       "lapIndex": 61,
+       "lengthDTOs": [
+        {
+         "averageHR": 100,
+         "averageSWOLF": 62,
+         "averageSpeed": 0.588,
+         "distance": 25.0,
+         "duration": 42.5,
+         "lengthIndex": 83,
+         "swimStroke": "FREESTYLE",
+         "totalNumberOfStrokes": 19
+        },
+        {
+         "averageHR": 100,
+         "averageSWOLF": 60,
+         "averageSpeed": 0.595,
+         "distance": 25.0,
+         "duration": 42.0,
+         "lengthIndex": 84,
+         "swimStroke": "FREESTYLE",
+         "totalNumberOfStrokes": 18
+        }
+       ],
+       "maxHR": 106,
+       "numberOfActiveLengths": 2,
+       "startTimeGMT": "2026-03-18T07:00:00.0"
+      },
+      {
+       "averageHR": 104,
+       "distance": 0.0,
+       "duration": 90.0,
+       "lapIndex": 62,
+       "lengthDTOs": [
+        {
+         "averageHR": 100,
+         "duration": 90.0,
+         "lengthIndex": 85
+        }
+       ],
+       "maxHR": 118,
+       "numberOfActiveLengths": 0,
+       "startTimeGMT": "2026-03-18T07:00:00.0"
+      }
+     ]
+    }
+   }
+  },
+  "connectapi": {
+   "/activitylist-service/activities/search/activities": [
+    {
+     "activityName": "Pool Swim",
+     "startTimeLocal": "2026-03-18 07:00:00",
+     "startTimeGMT": "2026-03-18 05:00:00",
+     "activityType": {
+      "typeId": 27,
+      "typeKey": "lap_swimming",
+      "parentTypeId": 26
+     },
+     "eventType": {
+      "typeId": 9,
+      "typeKey": "uncategorized",
+      "sortOrder": 10
+     },
+     "distance": 1300.0,
+     "duration": 3626.9,
+     "movingDuration": 3518.1,
+     "averageHR": 104,
+     "maxHR": 128,
+     "activityTrainingLoad": 41.0,
+     "poolLength": 2500.0,
+     "unitOfPoolLength": {
+      "factor": 100.0
+     },
+     "activityId": 8880101
+    },
+    {
+     "activityName": "Endurance ride",
+     "startTimeLocal": "2026-03-17 18:05:12",
+     "startTimeGMT": "2026-03-17 16:05:12",
+     "activityType": {
+      "typeId": 152,
+      "typeKey": "virtual_ride",
+      "parentTypeId": 2,
+      "isHidden": false,
+      "restricted": false,
+      "trimmable": true
+     },
+     "eventType": {
+      "typeId": 9,
+      "typeKey": "uncategorized",
+      "sortOrder": 10
+     },
+     "distance": 33600.0,
+     "duration": 4020.0,
+     "elapsedDuration": 4100.0,
+     "movingDuration": 4010.0,
+     "averageSpeed": 8.358,
+     "averageHR": 128.0,
+     "maxHR": 151.0,
+     "calories": 790.0,
+     "avgPower": 182.0,
+     "aerobicTrainingEffect": 3.0,
+     "anaerobicTrainingEffect": 0.7,
+     "activityTrainingLoad": 92.4,
+     "trainingEffectLabel": "AEROBIC_BASE",
+     "sportTypeId": 2,
+     "hasPolyline": false,
+     "manualActivity": false,
+     "activityId": 8880001
+    },
+    {
+     "activityName": "Strength session",
+     "startTimeLocal": "2026-03-17 07:10:00",
+     "startTimeGMT": "2026-03-17 05:10:00",
+     "activityType": {
+      "typeId": 13,
+      "typeKey": "strength_training",
+      "parentTypeId": 29,
+      "isHidden": false,
+      "restricted": false,
+      "trimmable": true
+     },
+     "eventType": {
+      "typeId": 9,
+      "typeKey": "uncategorized",
+      "sortOrder": 10
+     },
+     "distance": 0.0,
+     "duration": 1800.0,
+     "elapsedDuration": 1860.0,
+     "movingDuration": 900.0,
+     "averageHR": 101.0,
+     "maxHR": 132.0,
+     "calories": 160.0,
+     "aerobicTrainingEffect": 0.9,
+     "anaerobicTrainingEffect": 0.3,
+     "activityTrainingLoad": 18.5,
+     "trainingEffectLabel": "RECOVERY",
+     "sportTypeId": 4,
+     "hasPolyline": false,
+     "manualActivity": false,
+     "activityId": 8880002
+    },
+    {
+     "activityId": 8880102,
+     "activityName": "Pool Swim",
+     "activityType": {
+      "typeKey": "lap_swimming"
+     },
+     "distance": 1500.0,
+     "duration": 2400.0,
+     "movingDuration": 2050.0,
+     "poolLength": 2500.0,
+     "startTimeLocal": "2026-02-10 07:00:00",
+     "unitOfPoolLength": {
+      "factor": 100.0
+     }
+    },
+    {
+     "activityId": 8880103,
+     "activityName": "Pool Swim",
+     "activityType": {
+      "typeKey": "lap_swimming"
+     },
+     "distance": 1600.0,
+     "duration": 2400.0,
+     "movingDuration": 2080.0,
+     "poolLength": 2500.0,
+     "startTimeLocal": "2026-02-11 07:00:00",
+     "unitOfPoolLength": {
+      "factor": 100.0
+     }
+    },
+    {
+     "activityId": 8880104,
+     "activityName": "Pool Swim",
+     "activityType": {
+      "typeKey": "lap_swimming"
+     },
+     "distance": 1700.0,
+     "duration": 2400.0,
+     "movingDuration": 2110.0,
+     "poolLength": 2500.0,
+     "startTimeLocal": "2026-02-12 07:00:00",
+     "unitOfPoolLength": {
+      "factor": 100.0
+     }
+    },
+    {
+     "activityId": 8880105,
+     "activityName": "Pool Swim",
+     "activityType": {
+      "typeKey": "lap_swimming"
+     },
+     "distance": 1800.0,
+     "duration": 2400.0,
+     "movingDuration": 2140.0,
+     "poolLength": 2500.0,
+     "startTimeLocal": "2026-03-13 07:00:00",
+     "unitOfPoolLength": {
+      "factor": 100.0
+     }
+    }
+   ]
+  }
+ }
+}

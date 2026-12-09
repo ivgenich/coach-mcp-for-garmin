@@ -1,4 +1,4 @@
-# Key mode: the server reads Garmin through a Personal API key (14 tools, INSTRUCTIONS_KEY for `instr`). No
+# Key mode: the server reads Garmin through a Personal API key (15 tools, INSTRUCTIONS_KEY for `instr`). No
 # readiness, training status or load, planned workouts, courses, race predictions or records: the model must say
 # so, not fill the gap.
 
