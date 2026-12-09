@@ -19,6 +19,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
   ([Morning check-ins](docs/weekly-status.md#morning-check-ins)).
 - Evals: C12, the coach note with the week's check-in counts, over the new `stored_week` fixture
   ([What is measured](docs/evals.md#what-is-measured)).
+- `get_daily_status`: `explain`, each fired flag's value, threshold, margin and the smallest change that would clear
+  it (`[]` with no flag); an answer field only, rules version 5 as before ([explain](docs/daily-status.md#explain)).
 
 ### Fixed
 
