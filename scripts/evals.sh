@@ -14,7 +14,8 @@
 #   scripts/evals.sh gate <run_dir>         offline: exit 1 when a gating case fails (evals/gate.toml)
 #   scripts/evals.sh export-benchmark <dir> offline: the cases, fixtures and graders as a benchmark folder
 # The venv is CI_CACHE/venv-evals (default ${XDG_CACHE_HOME:-$HOME/.cache}/coach-mcp-ci),
-# the one scripts/ci-local.sh --setup builds; EVALS_PYTHON overrides it. The API key is
+# the one scripts/ci-local.sh --setup builds; EVALS_PYTHON overrides it. Every command but
+# setup first checks that it still matches the locked pins (evals/venv_check.py). The API key is
 # read from the environment only: never pass it as an argument, and this script never
 # prints it.
 set -euo pipefail
@@ -62,6 +63,8 @@ if [ ! -x "$PY" ]; then
 	echo "evals: no Python at $PY; run scripts/evals.sh setup (or set EVALS_PYTHON)" >&2
 	exit 1
 fi
+# A venv built from older pins (or another upstream commit) fails in odd places: refuse it up front.
+"$PY" -B -m evals.venv_check || exit 1
 
 if [ "${1:-}" = rejudge ]; then
 	shift

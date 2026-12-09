@@ -363,7 +363,7 @@ conflict with the image's).
 ## garminconnect update (for maintainers)
 
 `garminconnect` is the library that logs in to Garmin and sends every request in full mode. Since
-1.2.2 it is pinned apart from upstream garmin_mcp (0.3.21; upstream's `pyproject.toml` still says
+1.2.2 it is pinned apart from upstream garmin_mcp (0.3.22; upstream's `pyproject.toml` still says
 `garminconnect==0.3.2`, so `pip check` reports that conflict and CI expects it). Dependabot never
 proposes it. To move it:
 

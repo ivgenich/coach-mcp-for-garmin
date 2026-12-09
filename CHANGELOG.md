@@ -20,6 +20,23 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - Evals: C12, the coach note with the week's check-in counts, over the new `stored_week` fixture
   ([What is measured](docs/evals.md#what-is-measured)).
 
+### Fixed
+
+- Evals: `scripts/evals.sh` refuses to run on an evals venv that no longer matches the locked pins or the
+  upstream commit, lists the differences and says to run `scripts/evals.sh setup`
+  ([Run it](docs/evals.md#run-it)).
+
+### Security
+
+- The two image scan exceptions for Go modules inside Caddy 2.11.9 (GO-2026-6865 in klauspost/compress,
+  GO-2026-6860 in golang.org/x/net) are reviewed again and run to 2027-01-08, the policy's 30 days: 2.11.9 is
+  still the newest Caddy release, and only Caddy's unreleased main line carries the fixes
+  ([Image scan findings](docs/maintenance.md#image-scan-findings-for-maintainers)).
+- garminconnect 0.3.21 to 0.3.22: the login ticket no longer reaches an error text when the token exchange
+  after an MFA code fails. The setup page's login calls the library's client directly, so its steps are
+  unchanged; the library's new nutrition, consent and lifestyle calls are not used
+  ([garminconnect update](docs/maintenance.md#garminconnect-update-for-maintainers)).
+
 ## [1.3.1] - 2026-12-08
 
 A patch release with no rules version and no change to the advice: the red-flag rule now starts the server

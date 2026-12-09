@@ -87,7 +87,7 @@ RUN if [ "${#GARMIN_MCP_SHA256}" -ne 64 ] || [ -z "${GARMIN_MCP_SHA256##*[!0-9a-
     && export PIP_NO_INDEX=1 \
     && pip install -c /tmp/constraints.txt --require-hashes \
         "python-dotenv==1.2.2" \
-        "garminconnect==0.3.21" \
+        "garminconnect==0.3.22" \
         "requests==2.33.0" \
         "fitparse>=1.2.0" \
         "mcp==2.3.0"

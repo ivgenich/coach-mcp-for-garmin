@@ -620,7 +620,7 @@ class TokenManager:
 
 
 # --- garminconnect's validators (the same bad-input texts in both modes) -------------------------------------
-# The three copies below have the texts of garminconnect 0.3.2 and of 0.3.21 (they did not change between them).
+# The three copies below have the texts of garminconnect 0.3.2, 0.3.21 and 0.3.22 (they did not change between them).
 
 
 def _date_format(date_str, param_name="date"):

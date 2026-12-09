@@ -392,6 +392,6 @@ Off by default (`CHECKIN=on`, from 1.3.0). Details a report may depend on:
 ## Known advisories
 
 None. The advisory listed here until 1.2.1 (garminconnect 0.3.4 and older save the Garmin login
-tokens in a file that other users of the same machine can read) is closed since 1.2.2, which
-pins garminconnect 0.3.21: the library writes the token file owner-only (0600) in an owner-only
+tokens in a file that other users of the same machine can read) is closed since 1.2.2; the image
+now pins garminconnect 0.3.22: the library writes the token file owner-only (0600) in an owner-only
 folder (0700) by itself, and CI's audit skips no advisory. The [changelog](CHANGELOG.md) names it.
