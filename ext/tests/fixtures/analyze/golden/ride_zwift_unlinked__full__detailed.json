@@ -1,0 +1,297 @@
+{
+ "activity": {
+  "date": "2026-03-17",
+  "id": 9100000002,
+  "laps": 30,
+  "source": "splits",
+  "sport": "bike",
+  "start_local": "18:00",
+  "type": "virtual_ride"
+ },
+ "context": {
+  "previous_day": {
+   "activities": 1,
+   "date": "2026-03-16",
+   "load": 58.0
+  },
+  "readiness": {
+   "level": "MODERATE",
+   "score": 61
+  },
+  "sleep": {
+   "date": "2026-03-17",
+   "hours": 7.1,
+   "score": 78
+  }
+ },
+ "flags": [],
+ "format": "detailed",
+ "kind": "activity_analysis",
+ "missing": [
+  {
+   "field": "workout",
+   "reason": "no planned workout of this sport on the Garmin calendar that day"
+  },
+  {
+   "field": "reps.target",
+   "reason": "no planned workout is linked to this activity, so no rep has a target"
+  }
+ ],
+ "rep_list": [
+  {
+   "actual": 175,
+   "band": null,
+   "hr": 124,
+   "hr_max": 137,
+   "lap": 3,
+   "m": 311,
+   "pct": null,
+   "rep": "30 s",
+   "s": 30.0,
+   "set": 1,
+   "target": null
+  },
+  {
+   "actual": 173,
+   "band": null,
+   "hr": 123,
+   "hr_max": 136,
+   "lap": 5,
+   "m": 310,
+   "pct": null,
+   "rep": "30 s",
+   "s": 30.0,
+   "set": 1,
+   "target": null
+  },
+  {
+   "actual": 176,
+   "band": null,
+   "hr": 124,
+   "hr_max": 137,
+   "lap": 7,
+   "m": 312,
+   "pct": null,
+   "rep": "30 s",
+   "s": 30.0,
+   "set": 1,
+   "target": null
+  },
+  {
+   "actual": 174,
+   "band": null,
+   "hr": 124,
+   "hr_max": 136,
+   "lap": 9,
+   "m": 310,
+   "pct": null,
+   "rep": "30 s",
+   "s": 30.0,
+   "set": 1,
+   "target": null
+  },
+  {
+   "actual": 175,
+   "band": null,
+   "hr": 124,
+   "hr_max": 137,
+   "lap": 11,
+   "m": 1245,
+   "pct": null,
+   "rep": "120 s",
+   "s": 120.0,
+   "set": 2,
+   "target": null
+  },
+  {
+   "actual": 175,
+   "band": null,
+   "hr": 124,
+   "hr_max": 137,
+   "lap": 13,
+   "m": 1245,
+   "pct": null,
+   "rep": "120 s",
+   "s": 120.0,
+   "set": 2,
+   "target": null
+  },
+  {
+   "actual": 177,
+   "band": null,
+   "hr": 124,
+   "hr_max": 137,
+   "lap": 15,
+   "m": 1251,
+   "pct": null,
+   "rep": "120 s",
+   "s": 120.0,
+   "set": 2,
+   "target": null
+  },
+  {
+   "actual": 177,
+   "band": null,
+   "hr": 124,
+   "hr_max": 137,
+   "lap": 17,
+   "m": 1251,
+   "pct": null,
+   "rep": "120 s",
+   "s": 120.0,
+   "set": 2,
+   "target": null
+  },
+  {
+   "actual": 172,
+   "band": null,
+   "hr": 123,
+   "hr_max": 136,
+   "lap": 20,
+   "m": 1854,
+   "pct": null,
+   "rep": "180 s",
+   "s": 180.0,
+   "set": 3,
+   "target": null
+  },
+  {
+   "actual": 175,
+   "band": null,
+   "hr": 124,
+   "hr_max": 137,
+   "lap": 22,
+   "m": 1868,
+   "pct": null,
+   "rep": "180 s",
+   "s": 180.0,
+   "set": 3,
+   "target": null
+  },
+  {
+   "actual": 176,
+   "band": null,
+   "hr": 124,
+   "hr_max": 137,
+   "lap": 24,
+   "m": 1872,
+   "pct": null,
+   "rep": "180 s",
+   "s": 180.0,
+   "set": 3,
+   "target": null
+  },
+  {
+   "actual": 176,
+   "band": null,
+   "hr": 124,
+   "hr_max": 137,
+   "lap": 26,
+   "m": 1872,
+   "pct": null,
+   "rep": "180 s",
+   "s": 180.0,
+   "set": 3,
+   "target": null
+  },
+  {
+   "actual": 179,
+   "band": null,
+   "hr": 124,
+   "hr_max": 137,
+   "lap": 28,
+   "m": 2514,
+   "pct": null,
+   "rep": "240 s",
+   "s": 240.0,
+   "set": null,
+   "target": null
+  }
+ ],
+ "reps": {
+  "bands": null,
+  "count": 13,
+  "in_sets": 12
+ },
+ "rules_version": 1,
+ "sets": [
+  {
+   "bands": null,
+   "fade_pct": 0.6,
+   "hr_drift": 0,
+   "laps": [
+    3,
+    9
+   ],
+   "mean": 174,
+   "pct": null,
+   "rep": "30 s",
+   "reps": 4,
+   "set": 1,
+   "spread": 3,
+   "target": null,
+   "unit": "W"
+  },
+  {
+   "bands": null,
+   "fade_pct": -1.1,
+   "hr_drift": 0,
+   "laps": [
+    11,
+    17
+   ],
+   "mean": 176,
+   "pct": null,
+   "rep": "120 s",
+   "reps": 4,
+   "set": 2,
+   "spread": 2,
+   "target": null,
+   "unit": "W"
+  },
+  {
+   "bands": null,
+   "fade_pct": -2.3,
+   "hr_drift": 1,
+   "laps": [
+    20,
+    26
+   ],
+   "mean": 175,
+   "pct": null,
+   "rep": "180 s",
+   "reps": 4,
+   "set": 3,
+   "spread": 4,
+   "target": null,
+   "unit": "W"
+  }
+ ],
+ "thresholds": {
+  "ftp_w": {
+   "date": "2026-02-02",
+   "source": "garmin_cycling_ftp",
+   "value": 210
+  }
+ },
+ "thresholds_used": {
+  "band_near_pct": 5.0,
+  "min_lap_s": 10.0,
+  "similar_rep_pct": 10.0,
+  "unlinked_split_ratio": 1.25
+ },
+ "totals": {
+  "avg_hr": 118,
+  "avg_power": 131,
+  "distance_km": 33.25,
+  "duration_min": 60.4,
+  "load": 66.0,
+  "max_hr": 139,
+  "moving_min": 58.6,
+  "np": 148
+ },
+ "workout": {
+  "linked": false,
+  "match": null
+ }
+}

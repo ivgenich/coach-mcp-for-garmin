@@ -41,6 +41,7 @@ RULES = (
     ("daily", "ext/daily_status.py", "RULES_VERSION"),
     ("weekly", "ext/weekly_status.py", "RULES_VERSION"),
     ("compare_periods", "ext/compare_periods.py", "RULES_VERSION"),
+    ("analyze_activity", "ext/analyze_activity.py", "ANALYSIS_RULES_VERSION"),
     ("plan", "ext/plan_engine.py", "RULES_VERSION"),
     ("plan_fitness", "ext/plan_fitness.py", "FITNESS_RULES_VERSION"),
     ("plan_review", "ext/plan_review.py", "REVIEW_RULES_VERSION"),

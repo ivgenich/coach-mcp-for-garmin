@@ -53,6 +53,7 @@ KEY_MODE_TOOLS = frozenset(
         "get_daily_status",
         "get_weekly_status",
         "compare_periods",
+        "analyze_activity",
     }
 )
 KEY_OUR_TOOLS = ("get_daily_status", "get_weekly_status", "compare_periods")

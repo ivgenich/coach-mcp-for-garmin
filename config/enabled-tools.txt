@@ -30,6 +30,8 @@ get_daily_status
 get_weekly_status
 # Totals, averages and changes between two date ranges (this repo's ext/)
 compare_periods
+# One activity's intervals, sets and swim lengths (this repo's ext/)
+analyze_activity
 
 # Daily summary, sleep & recovery
 get_stats

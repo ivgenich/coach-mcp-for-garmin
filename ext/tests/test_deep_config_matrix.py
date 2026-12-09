@@ -56,7 +56,7 @@ ROLES = (None, "app", "worker", "enqueue", "APP", " Worker ")
 AUTHS = ("full", "key", " KEY ", "Full")
 
 # The default tool list (GARMIN_AUTH=full, every switch off), pinned from the main branch (1.0.5), with
-# compare_periods (1.2.4).
+# compare_periods (1.2.4) and analyze_activity (1.4.0).
 MAIN_DEFAULT_TOOLS = frozenset(
     {
         "get_activities",
@@ -91,6 +91,7 @@ MAIN_DEFAULT_TOOLS = frozenset(
         "get_personal_record",
         "get_progress_summary_between_dates",
         "compare_periods",
+        "analyze_activity",
     }
 )
 # SHA-256 of main's INSTRUCTIONS and INSTRUCTIONS_KEY (1.0.5, plus 1.2.4's compare_periods sentence and 1.3.1's
@@ -315,7 +316,7 @@ class DefaultsPinnedToMain(unittest.TestCase):
             contextlib.redirect_stderr(io.StringIO()) as err,
         ):
             code = launch._check_config_cli({**FULL, "REPORT_TZ": "UTC"})
-        self.assertEqual((code, err.getvalue()), (0, "launch: config OK (32 read-only tools)\n"))
+        self.assertEqual((code, err.getvalue()), (0, "launch: config OK (33 read-only tools)\n"))
 
 
 # --- upstream: --check-config, the allowed tools and their annotations ---------------------------------------
