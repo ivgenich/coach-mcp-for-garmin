@@ -18,6 +18,7 @@ from unittest import mock
 
 import analysis_jobs as aj
 import analysis_store as ast
+import analysis_trend as at
 import history_extract as hx
 
 DB_URL = os.environ.get("COACH_TEST_DATABASE_URL", "").strip()
@@ -107,7 +108,7 @@ class PgAnalyses(unittest.TestCase):
         analyzer = ast.Analyzer("2", lambda c, a: ({}, {}), lambda e: {"rules_version": "2", "s": e["seconds"]})
         out = aj.rederive_rows(self.store, self.fp, analyzer, 2)
         self.assertEqual(out, {"rederived": 2, "deleted": 0, "seen": 2})
-        self.assertEqual(len(self.store.stale(self.fp, "2", 1, 10)), 1)
+        self.assertEqual(len(self.store.stale(self.fp, "2", at.METRICS_VERSION, 10)), 1)
         aj.rederive_rows(self.store, self.fp, analyzer, 10)
         self.assertEqual(self.store.stored(self.fp, [1, 2, 3], "2"), {1, 2, 3})
         self.assertEqual(self.store.stored(self.fp, [1, 2, 3], "1"), set())
