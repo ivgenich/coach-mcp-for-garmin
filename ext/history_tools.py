@@ -165,7 +165,8 @@ SEARCH_DESCRIPTION = _COMMON + (
     "    order: relevance (default) or newest.\n"
     "    k: Number of results, 1-10 (default 5).\n"
     "    sport: run, bike, swim or other: only days or weeks with that sport, optional.\n"
-    "    min_km, max_km, min_minutes, max_minutes: Bounds on that sport's distance and time; need sport; "
+    "    min_km, max_km, min_minutes, max_minutes: Bounds on that sport's distance and time, ends included "
+    "(min_km=2 also finds exactly 2.0 km: for 'over 2 km' say so, or leave such a result out); need sport; "
     "0 = none. They are the day's (or week's) total for the sport, not one session: if a day's "
     "<sport>_sessions is above 1, say so."
 )
