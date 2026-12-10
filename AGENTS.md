@@ -24,6 +24,9 @@ doc page.
 - `evals/`: the live eval suite. A live run calls the Claude API and bills `ANTHROPIC_API_KEY`.
 - `lab/`: the model-training lab. It is not part of the product and never ships in the image.
 - `licenses/`: third-party licence texts the image ships (Caddy's).
+- `packaging/` and `vendor/`: the local install's package: its commands, and
+  upstream's code copied by `scripts/vendor-upstream.py` (never edit `vendor/` by hand). The image uses
+  neither.
 - `.github/`: the CI, image build and release workflows, and Dependabot's settings.
 
 Some files stay at the root because their tools look for them there:
@@ -33,8 +36,8 @@ Some files stay at the root because their tools look for them there:
   Dependabot reads them there.
 - `render.yaml` and `fly.toml`: Render's Blueprint and `fly launch` read the root.
 - `constraints.txt`: used by the Dockerfile and by Dependabot's pip entry for `/`.
-- `ruff.toml`, `ruff-ratchet.json`, `mypy.ini`, `pyproject.toml`, `.gitleaks.toml`: their tools
-  look there.
+- `ruff.toml`, `ruff-ratchet.json`, `mypy.ini`, `pyproject.toml`, `uv.lock`, `.gitleaks.toml`: their
+  tools look there (`pyproject.toml` and `uv.lock` also build the local install's package).
 - `LICENSE`, `NOTICE`, `README.md`, `SECURITY.md`, `CONTRIBUTING.md`, `CHANGELOG.md`: GitHub
   conventions.
 - `server.json`: the MCP Registry entry, which `mcp-publisher` reads at the root.

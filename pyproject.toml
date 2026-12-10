@@ -1,6 +1,9 @@
-# Project metadata only: nothing builds or installs this repository as a
-# package (no [build-system] on purpose; the image copies ext/ and config/, see
-# the Dockerfile). [project].version stays equal to ext/version.py
+# The project's metadata and the Python package of the local install
+# (docs/local-install.md): `uvx --from <this repository> coach-garmin`, and the
+# .mcpb bundle (scripts/build-mcpb.py), build a wheel from this file with
+# hatchling. The image does NOT use it: the Dockerfile still installs upstream
+# and the hashed pins with pip and copies ext/ and config/.
+# [project].version stays equal to ext/version.py
 # (`python -B scripts/ci-checks.py version` fails otherwise): bump both
 # together (docs/maintenance.md, "Release"). Lint settings stay in ruff.toml
 # and type-check settings in mypy.ini; both tools prefer those files to this
@@ -9,7 +12,99 @@
 name = "coach-mcp-for-garmin"
 version = "1.3.1"
 description = "Your Garmin data and a training coach in Claude: an MCP server you deploy for yourself."
-requires-python = ">=3.10"
+# garminconnect 0.3.22 needs Python 3.12 or newer. The repository's own tests
+# and scripts still run on 3.10 (CI's stdlib leg): they never install this.
+requires-python = ">=3.12"
+license = "MIT"
+license-files = ["LICENSE", "NOTICE", "vendor/garmin_mcp/LICENSE"]
+dependencies = [
+  # Exactly the image's packages: config/requirements-core.txt (upstream's
+  # dependencies with mcp 2.x, constraints.txt says why) and
+  # config/garmin-key-client.txt, at constraints.txt's versions.
+  # scripts/tests/test_packaging.py fails when a name or a version differs.
+  # The wheel carries upstream's code itself (vendor/garmin_mcp/,
+  # scripts/vendor-upstream.py): uv cannot install upstream's package beside
+  # mcp 2.x, which upstream caps.
+  "annotated-types==0.8.0",
+  "anyio==4.16.0",
+  "attrs==26.1.0",
+  "certifi==2026.11.20",
+  "cffi==2.1.1",
+  "charset-normalizer==3.4.1",
+  "click==8.5.1",
+  "cryptography==50.0.2",
+  "curl-cffi==0.15.0",
+  "fitparse==1.2.0",
+  "garmin-connect-personal-api-python==1.0.0",
+  "garminconnect==0.3.22",
+  "h11==0.16.0",
+  "httpcore2==2.16.2",
+  "httpx2==2.16.2",
+  "idna==3.20",
+  "jsonschema-specifications==2025.9.1",
+  "jsonschema==4.26.0",
+  "markdown-it-py==4.3.0",
+  "mcp-types==2.3.0",
+  "mcp==2.3.0",
+  "mdurl==0.1.2",
+  "opentelemetry-api==1.45.2",
+  "pycparser==3.12",
+  "pydantic-core==2.50.5",
+  "pydantic==2.14.4",
+  "pygments==2.21.0",
+  "pyjwt==2.15.1",
+  "python-dotenv==1.2.2",
+  "python-multipart==0.0.34",
+  "referencing==0.37.0",
+  "requests==2.33.0",
+  "rich==15.0.0",
+  "rpds-py==2026.9.1",
+  "sse-starlette==3.7.0",
+  "starlette==1.10.0",
+  "truststore==0.10.5",
+  "typing-extensions==4.16.0",
+  "typing-inspection==0.4.5",
+  "ua-generator==2.0.24",
+  "urllib3==2.8.0",
+  "uvicorn==0.54.0",
+  # Windows only, not in the image: the time zone data zoneinfo needs there
+  # (REPORT_TZ), click's terminal colours and mcp's Windows API package.
+  "colorama==0.4.6; sys_platform == 'win32'",
+  "pywin32==312; sys_platform == 'win32'",
+  "tzdata==2026.6; sys_platform == 'win32'",
+]
+
+[project.urls]
+Homepage = "https://github.com/ivgenich/coach-mcp-for-garmin"
+
+[project.scripts]
+coach-garmin = "coach_garmin:main"
+coach-garmin-login = "coach_garmin:login_main"
+
+# hatchling at config/requirements-build.txt's version.
+[build-system]
+requires = ["hatchling==1.33.0"]
+build-backend = "hatchling.build"
+
+# The wheel: packaging/coach_garmin/ as coach_garmin, ext/ (no tests, no
+# README) as coach_garmin/ext, the tool lists as coach_garmin/config (launch.py
+# reads ../config/ from its own folder) and upstream's code as garmin_mcp.
+# scripts/tests/test_packaging.py checks the file list of a built wheel.
+[tool.hatch.build.targets.wheel]
+only-include = [
+  "packaging/coach_garmin",
+  "ext",
+  "config/enabled-tools.txt",
+  "config/enabled-tools-key.txt",
+  "vendor/garmin_mcp",
+]
+exclude = ["ext/tests", "ext/README.md", "__pycache__", "*.pyc"]
+
+[tool.hatch.build.targets.wheel.sources]
+"packaging/coach_garmin" = "coach_garmin"
+"ext" = "coach_garmin/ext"
+"config" = "coach_garmin/config"
+"vendor/garmin_mcp" = "garmin_mcp"
 
 # coverage.py settings for the full test leg (CI's tests-full job and
 # scripts/ci-local.sh, both with --rcfile=pyproject.toml). The coverage

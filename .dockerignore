@@ -20,6 +20,13 @@ pyproject.toml
 server.json
 .editorconfig
 .gitattributes
+# The Python package of the local install (docs/local-install.md): its lock,
+# its entry points and upstream's vendored code. The image installs upstream
+# from its pinned archive instead, and builds no wheel.
+uv.lock
+packaging/
+vendor/
+dist/
 # Hypothesis's example cache from local test runs.
 **/.hypothesis/
 README.md

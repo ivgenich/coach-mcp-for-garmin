@@ -1,0 +1,33 @@
+{
+  "repository": "https://github.com/Taxuspt/garmin_mcp",
+  "ref": "a2ca5fcac34524b83814fe2fcf3d479f8a75983f",
+  "archive_sha256": "f4e9d7008da77ee400e3badfbd4a61c6820c5409a2dcd4d830620ed97fb00888",
+  "files": {
+    "garmin_mcp/LICENSE": "bb1743c29fc5c599115fdb9653f8cf3a4d98b820cf4e6d47bb4867beee371d98",
+    "garmin_mcp/__init__.py": "ce681467af488ea30b5b52e68d853b29d92f0ec026f2869c1825f1b215012480",
+    "garmin_mcp/__main__.py": "85958b88e60037a976e0ce132458d32f9414c3f8b9a71798f71f142e5eba893b",
+    "garmin_mcp/activity_analysis.py": "4b0af72cd3dc1f7fef4c46f3eee2b2dcb1e443573974414444bfe57254a8c166",
+    "garmin_mcp/activity_management.py": "40d6cc27d6068ceff432e6391dcd01da17c2a21f64807b628c5e0657bf04ceee",
+    "garmin_mcp/auth_cli.py": "2e8887ae7aa7b61f046c1fd5ce69b8a17c668b7b0508c1d234904b8ee232132a",
+    "garmin_mcp/calendar_events.py": "d2238cce326623b40596ae46786d9259ef922a86434030096a0c48f413e1b92f",
+    "garmin_mcp/challenges.py": "d574023f6219771f27f3b0c1a303865cddb8af6e5c3173368dafe9ecee25fe6c",
+    "garmin_mcp/courses.py": "416f1c536d9922bd77a4231a77c323d332bad948eb05b8e149cf35190353b0ff",
+    "garmin_mcp/data_management.py": "82911e510fde1baeefb5d84757f2b8e3131c307bd107507f4df24d9726bbc0da",
+    "garmin_mcp/devices.py": "09015fda75bfd3040edab122fb6b1b2996b513a808593b85b1d8edf3d4b29778",
+    "garmin_mcp/gear_management.py": "1a17b08cd09294dc1a6c514396c86f5a8f2c180262912186eae5a2a80b182bea",
+    "garmin_mcp/health_wellness.py": "9bea555fc2333f4074b53a334029cf21f8b158d07c1a737d09a63026af50de88",
+    "garmin_mcp/http_auth.py": "cc1feebeefc76b05157fee1ff5517f6f0d83d0054f893a4b25f9cc065ad8ae1a",
+    "garmin_mcp/nutrition.py": "ea6fa4dcdaec10de411634a4f5da381c4d263f56ec211de83fd27e4a13006ae0",
+    "garmin_mcp/token_utils.py": "820157977c7fc991e85c26470fcaf70cce44a7f63e287e5f1c8444c594ffbdd2",
+    "garmin_mcp/tool_annotations.py": "bceaccf957868eec8e0d49b60ed780305ee49040c9244ac4a4f88526a51e15a6",
+    "garmin_mcp/tool_profiles.py": "cb20dba32bba3d95bdd219b931d0e4be5ba5c4e2de9b7e1718bfa0fed8c2857a",
+    "garmin_mcp/training.py": "9fe0a2896ee03fc2a8a9bab1f791ac7210baa62e1cfe458b21c88e37261bc675",
+    "garmin_mcp/user_profile.py": "f0b6d5165872e8532b23b0b5a8bc0b5869b8eda0cd9f070a017f12ea6a6c6ed8",
+    "garmin_mcp/weight_management.py": "02ed9a36a76f14f764d106b6f1281f70aff6bbf9117651f80452f167d382048e",
+    "garmin_mcp/womens_health.py": "4419fbbfdcd98027851f21f54d0b49c7ac3f26fa85646653bfa5b105c074a7df",
+    "garmin_mcp/workout_builders.py": "d6fdf9facea6cf73bf7bb75f791d08b74a39156b2839d605fdc9ad5b2fd62868",
+    "garmin_mcp/workout_templates.py": "ce273bebfcbccf4918bf50486725474bbabc9badc0c6e97a5155dd277a38f0e8",
+    "garmin_mcp/workouts.py": "353d7da36b520fc8c2c1d554fa9a969a9740375c1c988c676667b17010d9d831",
+    "garmin_mcp/write_errors.py": "e07745adce20f3a7e4ee640723e71ac5257b8e6eefab24b42272a865d088f68c"
+  }
+}

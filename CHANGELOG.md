@@ -10,6 +10,10 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ### Added
 
+- A Python package for the local install: `pyproject.toml` builds a wheel with the commands `coach-garmin` (the
+  server over stdio) and `coach-garmin-login` (the Garmin login), pinned to the image's packages (`uv.lock`); it
+  carries upstream garmin_mcp's code at the Dockerfile's commit (`vendor/garmin_mcp/`, copied and checked by
+  `scripts/vendor-upstream.py`). The image is built as before.
 - Evals for 1.4.0: get_metric_trend (M01, M02), the explain field (X01), felt harder than usual (U01) and
   log_feedback's activity form (L36, L37) in new analysis and activity-feedback worlds; A01 asks for the fins
   lengths to be called suspected and runs in the coach Project too; the ladder grader reads conditions, other

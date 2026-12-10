@@ -21,3 +21,8 @@ ruff-ratchet.json linguist-generated=true
 # Fuzz inputs (the seed folders and dictionaries of ext/tests/fixtures/fuzz/): kept byte for byte, never a
 # line ending converted, so a saved failing input still fails the same way.
 ext/tests/fixtures/fuzz/** -text
+
+# The local install's package: uv writes uv.lock, and vendor/garmin_mcp/ is upstream's code copied by
+# scripts/vendor-upstream.py, kept byte for byte (vendor/UPSTREAM.json holds each file's SHA-256).
+uv.lock linguist-generated=true
+vendor/** -text linguist-vendored=true

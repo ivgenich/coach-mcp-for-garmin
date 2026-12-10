@@ -37,6 +37,11 @@ config/enabled-tools-key.txt
 config/image-digests.txt
 config/requirements-test.txt
 config/requirements-fuzz.txt
+# The Python package of the local install: its lock, entry points and
+# upstream's vendored code (the image installs upstream from its archive).
+uv.lock
+packaging/
+vendor/
 # Root files for people and tools: the docs, the project metadata and the MCP
 # Registry entry, the linters' and type checker's settings, the editor and git
 # attribute files, and the settings template (.env and its kin too, should a

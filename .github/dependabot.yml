@@ -53,7 +53,10 @@ updates:
     # feature files, the test-only file and the fuzz job's atheris,
     # requirements-fuzz.txt): a "/config" entry beside it opened every config/ update
     # twice (uuid-utils in #7 and #10), so there is none. pyproject.toml there
-    # lists no dependencies, so it adds nothing to update.
+    # lists the local install's dependencies at constraints.txt's versions
+    # (scripts/tests/test_packaging.py keeps them equal), so an update moves
+    # both; uv.lock is not this ecosystem's file: rerun `uv lock` on the
+    # branch (CI's local-install job fails while it is stale).
     directories: ["/", "/.github", "/evals", "/scripts"]
     schedule:
       interval: weekly

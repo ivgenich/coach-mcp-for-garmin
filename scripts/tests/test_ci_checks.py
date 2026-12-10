@@ -1843,14 +1843,15 @@ class PyprojectVersion(unittest.TestCase):
                     f.write('[project]\nversion = "1.2.3"\n')
                 self.assertEqual(self.cc.pyproject_problems("1.2.3"), [])
 
-    def test_the_repository_keeps_them_equal_and_builds_no_package(self):
+    def test_the_repository_keeps_them_equal(self):
         version, problem = self.cc.read_version()
         self.assertEqual(problem, "")
         self.assertEqual(self.cc.pyproject_problems(version), [])
         with open(os.path.join(ROOT, "pyproject.toml"), encoding="utf-8") as f:
             text = f.read()
-        self.assertNotRegex(text, r"(?m)^\[build-system\]")
-        self.assertRegex(text, r'(?m)^requires-python = ">=3\.10"$')
+        # The local install's package (scripts/tests/test_packaging.py) needs Python 3.12 (garminconnect 0.3.22);
+        # the tests and scripts still run on 3.10, and never install it.
+        self.assertRegex(text, r'(?m)^requires-python = ">=3\.12"$')
 
 
 class ServerJson(unittest.TestCase):

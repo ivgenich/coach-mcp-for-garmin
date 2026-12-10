@@ -321,8 +321,12 @@ commit that exists only in a fork), set `GARMIN_MCP_SHA256` to the new archive's
 (`curl -sSL https://github.com/Taxuspt/garmin_mcp/archive/<commit>.tar.gz | shasum -a 256`), regenerate
 `constraints.txt` from that commit's `uv.lock`, regenerate the hashed files with `scripts/lock.sh`
 (it rewrites `config/requirements-core.txt`, `config/requirements-build.txt` and the others from
-`constraints.txt` and the Dockerfile's requirement list; `scripts/lock.sh --check` only reports), and
-redeploy. The build fails, instead of the server, if the update breaks a hook or a helper `ext/` relies on.
+`constraints.txt` and the Dockerfile's requirement list; `scripts/lock.sh --check` only reports), copy
+the new commit into `vendor/garmin_mcp/` for the local install's package with
+`python3 -B scripts/vendor-upstream.py` (it downloads the same archive, refuses other bytes and rewrites
+`vendor/UPSTREAM.json`; a unit test fails while the copy is not the Dockerfile's commit), set the new pins
+in `pyproject.toml`'s `dependencies` too and run `uv lock` (`scripts/tests/test_packaging.py` fails
+while they differ from `constraints.txt`), and redeploy. The build fails, instead of the server, if the update breaks a hook or a helper `ext/` relies on.
 
 Hooks on upstream that `launch.patch()` checks at build time (beside the status modules' selfchecks):
 the course module's `register_tools` (where this repo's tools join), the pending login client's
@@ -507,7 +511,8 @@ a pass.
 ## Release (for maintainers)
 
 Set `VERSION` in `ext/version.py` to the new version (the release check fails if it
-differs), and `version` in `pyproject.toml`'s `[project]` table to the same, and in `server.json`
+differs), and `version` in `pyproject.toml`'s `[project]` table to the same (then run `uv lock`, which
+writes it into `uv.lock`; `scripts/tests/test_packaging.py` fails until it does), and in `server.json`
 both `version` and the image tag in `packages` (CI's `scripts/ci-checks.py version` fails while they
 differ), then run `scripts/release-check.py` before tagging (its header lists the checks). Commit and tag
 with `TZ=UTC` and your GitHub noreply address: the check refuses local time zone offsets on

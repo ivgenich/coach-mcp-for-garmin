@@ -60,6 +60,9 @@
 # owner's scripts (live-check.py, test-signin.py) run on any python3 from 3.10.
 # Raise it only together with STDLIB_PYTHON, mypy.ini and CONTRIBUTING.md.
 target-version = "py310"
+# vendor/garmin_mcp/ is upstream's code, copied unchanged by
+# scripts/vendor-upstream.py: neither linted nor laid out here.
+extend-exclude = ["vendor"]
 line-length = 120
 
 [format]
