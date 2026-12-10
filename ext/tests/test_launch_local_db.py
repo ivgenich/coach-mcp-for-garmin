@@ -20,6 +20,7 @@ from unittest import mock
 
 import analysis_store as ast
 import analysis_tools
+import analyze_activity  # noqa: F401 - the real module and its analyzer, imported before load_launch's stubs
 import checkin_store as cs
 import checkin_tools
 import feature_config
@@ -335,6 +336,27 @@ class Setup(Local):
         self.assertEqual([r.getMessage() for r in records], ["check-in: on", "analysis store: on"])
         self.assertIsInstance(local_db.store("checkin", self.path), cs.MemoryCheckinStore)
         self.assertIsInstance(local_db.store("analysis", self.path), ast.MemoryAnalysisStore)
+
+    def test_the_analysis_setup_rederives_older_rows_without_a_worker(self):
+        """Review 1.4.1 K3: a local install has no worker; rows of an older metrics version come back at start."""
+        import analysis_trend as at
+        from test_analysis_store import run_extract
+
+        analyzer = ast.analyzer()
+        store = local_db.store("analysis", self.path)
+        fp, _ = local_db.store("plan", self.path).bind_account("777")
+        day = (dt.date.today() - dt.timedelta(days=3)).isoformat()
+        extract = run_extract(day)
+        row = ast.make_row(5, analyzer.rules_version, analyzer.derive(dict(extract)), extract)
+        store.save(fp, {**row, "metrics_version": at.METRICS_VERSION - 1, "metrics": {}})
+        self.assertEqual(len(store.stale(fp, analyzer.rules_version, at.METRICS_VERSION, 10)), 1)
+        with captured_records() as records:
+            feature_startup.start_analysis_setup(self.cfg()).join(10)
+        self.assertIn("analysis store: re-derived 1 stored analysis(es), deleted 0", [r.getMessage() for r in records])
+        fresh = local_db.store("analysis", self.path)
+        self.assertEqual(fresh.stale(fp, analyzer.rules_version, at.METRICS_VERSION, 10), [])
+        (got,) = fresh.trend_rows(fp, "run", dt.date.fromisoformat(day), dt.date.fromisoformat(day))
+        self.assertEqual(got["metrics_version"], at.METRICS_VERSION)
 
 
 class LaunchStartup(Local):

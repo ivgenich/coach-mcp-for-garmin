@@ -177,6 +177,11 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - History search: when the app's startup migrations work and adding the catch-up jobs then fails, the app tries
   the startup again as for a failed migration, instead of leaving the jobs to the next scheduled enqueue
   ([History worker](docs/history-worker.md)).
+- Stored analyses with no worker (`ANALYSIS_STORE=on` without history search, or `LOCAL_DB`): the app re-derives the
+  rows of an older rules or metrics version at each start, in the background, up to 5,000 rows and without calling
+  Garmin, so after the update to metrics version 3 `get_metric_trend` no longer leaves all stored history out as
+  `older_rules_not_rederived_yet` for good; its description says `analyze_activity` stores such a session again
+  ([Tools](docs/tools.md#get_metric_trend)).
 
 ### Security
 

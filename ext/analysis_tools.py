@@ -110,7 +110,8 @@ DESCRIPTION = (
     "YYYY-MM-DD; filter: a stroke for the swim metrics, the effort for best_effort (e.g. power_5min, pace_1km). "
     "Answers the series (date, value, activity_id), n, slope_per_week, change, change_pct (null for decoupling), "
     "better (lower, higher, closer_to_0 or closer_to_100), the date range and the sessions left out in missing "
-    "with a reason. Report the numbers as given."
+    "with a reason. Report the numbers as given. A session listed as older_rules_not_rederived_yet is stored "
+    "again under the current rules by calling analyze_activity for it."
 )
 
 

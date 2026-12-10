@@ -45,8 +45,9 @@ Without `LOCAL_DB`, the switches need Postgres as before, and their `--check-con
   ([History search](history-search.md)). The plan tools never read the history index: they read Garmin and their
   own tables.
 - **No worker.** The stored analyses are only the ones `analyze_activity` makes when you ask for them: no
-  6-month backfill, and no re-derivation after a rules version change (`get_metric_trend` then says the versions
-  differ, as on a hosted server).
+  6-month backfill. After a rules or metrics version change the server re-derives the stored rows itself at its
+  next start, in the background and without calling Garmin; until then `get_metric_trend` lists them as
+  `older_rules_not_rederived_yet`.
 
 ## The file
 
