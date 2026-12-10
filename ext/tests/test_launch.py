@@ -1445,7 +1445,7 @@ class ServedTexts(RealServerCase):
             tools, without = handshake(server, mode)[2], handshake(plain, mode)[2]
             served[mode] = {name: tool.description for name, tool in tools.items()}
             self.assertEqual(set(tools), set(enabled_tools()))
-            self.assertEqual((len(tools), set(without)), (32, set(tools)))
+            self.assertEqual((len(tools), set(without)), (33, set(tools)))
             for name, tool in sorted(tools.items()):
                 with self.subTest(mode=mode, tool=name):
                     self.assertIs(tool.annotations.read_only_hint, True)
@@ -1465,7 +1465,7 @@ class ServedTexts(RealServerCase):
         # it, it is 1,867. No noted description may cross that line.
         noted = server_instructions.FREE_TEXT_TOOLS | set(self.launch.TOOL_NOTES)
         late = {name for name in noted if name in tools and len(served["legacy"][name]) > 2048}
-        self.assertEqual(late, set())
+        self.assertEqual(late, set(), {name: len(served["legacy"][name]) for name in late})
         # Each tool note is served, right before the data note on a free-text tool.
         for name, text in self.launch.TOOL_NOTES.items():
             with self.subTest(tool=name):
@@ -1511,8 +1511,8 @@ class LoginFailed(RealServerCase):
     def test_upstream_tools_and_the_course_tool(self):
         for mode, (answered, records) in self.call_everything(self.serve(), skip=STATUS_TOOLS).items():
             with self.subTest(mode=mode):
-                self.assertEqual(len(answered), 29)
-                self.assertEqual(sum(result.is_error for result in answered.values()), 29)
+                self.assertEqual(len(answered), 30)
+                self.assertEqual(sum(result.is_error for result in answered.values()), 30)
                 self.assert_login_answers(answered, records, HIDDEN_FAILURES)
 
     def test_status_tools(self):
@@ -1530,10 +1530,10 @@ class LoginFailed(RealServerCase):
         everything = self.call_everything(server, skip=STATUS_TOOLS)
         for mode, (answered, records) in everything.items():
             with self.subTest(mode=mode):
-                self.assertEqual(sum(result.is_error for result in answered.values()), 29)
+                self.assertEqual(sum(result.is_error for result in answered.values()), 30)
                 self.assert_login_answers(answered, records, HIDDEN_GARMIN_ERRORS)
         # Every call reached Garmin (the fake session) at least once, in both eras.
-        self.assertGreaterEqual(len(self.garmin_requests), 2 * 29)
+        self.assertGreaterEqual(len(self.garmin_requests), 2 * 30)
 
     def test_a_garmin_401_stops_the_status_tools_with_the_login_text(self):
         server = self.serve()

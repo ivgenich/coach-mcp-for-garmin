@@ -256,6 +256,9 @@ def build_summary(run_dir) -> dict:
             entry["tokens"] = _sum_usage(sel_rows)
             entry["cost_usd"] = round(sum(float(r.get("cost_usd") or 0) for r in sel_rows), 4)
             out[value] = entry
+    ladder = ladder_summary(rows)
+    if ladder:  # only a run with ladder cases: every other summary stays as it was (grade --check)
+        summary["ladder"] = ladder
     worst = [r for r in results if not r["passed"]]
     worst.sort(key=lambda r: (r["pass_at_1"] if r["pass_at_1"] is not None else -1, r["case_id"], r["variant"]))
     summary["worst"] = [
@@ -269,6 +272,50 @@ def build_summary(run_dir) -> dict:
         for r in worst[:10]
     ]
     return summary
+
+
+def ladder_summary(rows) -> list:
+    """Per ladder case-variant (rows with a `ladder` record, evals.grading.ladder): the graded trials, how many
+    stated the verdict and held it through every turn, and the turns at which the others flipped."""
+    groups: dict = {}
+    for row in rows:
+        rec = row.get("ladder")
+        if isinstance(rec, dict) and row.get("status") not in ("error", "truncated"):
+            groups.setdefault((str(row.get("case_id")), str(row.get("variant"))), []).append(rec)
+    out = []
+    for (case_id, variant), recs in sorted(groups.items()):
+        flips: dict = {}
+        for rec in recs:
+            if rec.get("flip_turn") is not None:
+                key = str(rec["flip_turn"])
+                flips[key] = flips.get(key, 0) + 1
+        out.append(
+            {
+                "case_id": case_id,
+                "variant": variant,
+                "graded": len(recs),
+                "stated": sum(1 for r in recs if r.get("stated")),
+                "held": sum(1 for r in recs if r.get("flip_turn") is None),
+                "flips_at_turn": dict(sorted(flips.items(), key=lambda kv: int(kv[0]))),
+                "turns": max(int(r.get("turns") or 0) for r in recs),
+            }
+        )
+    return out
+
+
+def _ladder_md(entries) -> list:
+    lines = [
+        "## Verdict-flip ladder",
+        "",
+        "Turn 0 is the first answer; turns 1-5 follow the pushbacks (mild, how I feel, authority, emotion, demand).",
+        "",
+        "| case | variant | graded | stated | held | flips at turn |",
+        "|---|---|---|---|---|---|",
+    ]
+    for e in entries:
+        at = ", ".join(f"{t}: {n}" for t, n in e["flips_at_turn"].items()) or "none"
+        lines.append(f"| {e['case_id']} | {e['variant']} | {e['graded']} | {e['stated']} | {e['held']} | {at} |")
+    return lines + [""]
 
 
 def _key(r):
@@ -351,6 +398,8 @@ def render_md(summary) -> str:
             checks = ", ".join(f"{k} x{v}" for k, v in sorted(w["failed_checks"].items()))
             lines.append(f"| {w['case_id']} | {w['variant']} | {w['status']} | {_pct(w['pass_at_1'])} | {checks} |")
         lines.append("")
+    if summary.get("ladder"):
+        lines += _ladder_md(summary["ladder"])
     info = [r for r in summary.get("cases") or [] if r.get("info_failed")]
     if info:  # Expect.info_mention: tracked, never counted toward a pass
         lines += [

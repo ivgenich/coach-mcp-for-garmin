@@ -32,8 +32,9 @@ Parity with FastMCP 1.x that matters here:
 - set_server_overrides() sets constructor arguments that win over the caller's.
   launch.py uses it before upstream's main() builds the server, so serverInfo
   carries this project's name instead of upstream's "Garmin Connect v1.0" and
-  this project's version (version.VERSION, not the mcp version), and the
-  built-in sign-in reaches the server (auth=..., auth_server_provider=...).
+  this project's version (version.VERSION, not the mcp version), the
+  built-in sign-in reaches the server (auth=..., auth_server_provider=...),
+  and with SKILLS=on the Skills extension (extensions=[...]).
 - A tool that raises keeps its message: 1.x answered "Error executing tool
   <name>: <message>", 2.x sends only "Error executing tool <name>" for any
   exception but ToolError. tool() wraps each function so other exceptions are
@@ -105,7 +106,16 @@ _REQUIRED_METHODS = (
 _HTTP_KWARGS = ("host", "port", "streamable_http_path", "json_response", "stateless_http", "transport_security")
 _SSE_KWARGS = ("host", "port", "sse_path", "message_path", "transport_security")
 # MCPServer() keywords that launch.py passes through set_server_overrides().
-_INIT_KWARGS = ("name", "title", "website_url", "instructions", "version", "auth", "auth_server_provider")
+_INIT_KWARGS = (
+    "name",
+    "title",
+    "website_url",
+    "instructions",
+    "version",
+    "auth",
+    "auth_server_provider",
+    "extensions",
+)
 
 # Constructor arguments that win over the caller's; see set_server_overrides().
 _server_overrides: dict[str, Any] = {}

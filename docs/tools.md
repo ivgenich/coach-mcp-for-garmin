@@ -9,7 +9,8 @@ tools that change data, which only their own switches turn on (each off by defau
 database, never Garmin; plan writes (`PLAN_WRITES=on`) add `plan_commit` and `plan_cancel`, which
 add and delete the plan's own workouts on the Garmin calendar
 ([below](#training-plan-writes)), and with both switches on `plan_apply_changes` too. The check-in switch
-(`CHECKIN=on`) adds `log_checkin`, which writes only the app's own database ([below](#morning-check-in)). In `key` mode the server exposes
+(`CHECKIN=on`) adds `log_checkin`, which writes only the app's own database ([below](#morning-check-in)). The analysis
+store (`ANALYSIS_STORE=on`) adds the read-only `get_metric_trend` ([below](#stored-activity-analyses)). In `key` mode the server exposes
 only the tools marked `yes` in the `key` column below, the names in
 `config/enabled-tools-key.txt`; `GARMIN_ENABLED_TOOLS` can narrow that list further.
 
@@ -32,7 +33,7 @@ shared-secret header in front of every HTTP path) are refused the same way: a se
 stops the server at startup, and the log line never shows the value. This server has its
 own tool list (above) and its own sign-in; `MCP_BEARER_TOKEN` is its static bearer header.
 
-`get_course_profile`, `get_daily_status`, `get_weekly_status` and `compare_periods` are not upstream's: this
+`get_course_profile`, `get_daily_status`, `get_weekly_status`, `compare_periods` and `analyze_activity` are not upstream's: this
 repo adds them from `ext/` (see [ext/README.md](../ext/README.md)). After adding a tool, open the Garmin
 connector on claude.ai (Customize → Connectors), choose **Refresh tools list** from the
 menu next to Disconnect, and start a new chat; claude.ai keeps the tool list it saw when
@@ -58,6 +59,7 @@ list** the same way, since claude.ai keeps the old descriptions too.
 | `get_daily_status` | One day's level, flags and recommendation (this project) | yes | yes |
 | `get_weekly_status` | A week against the week before (this project) | yes | yes |
 | `compare_periods` | Totals, averages and changes between two date ranges, per sport (this project) | yes | yes |
+| `analyze_activity` | One activity's reps against the planned targets, sets, and a pool swim's lengths (this project; [details](analyze-activity.md)) | yes | yes |
 | `get_stats` | One day's summary: resting heart rate, stress, Body Battery | yes | yes |
 | `get_sleep_summary` | One night's sleep | yes | yes |
 | `get_sleep_summary_range` | Sleep over several nights | yes | yes |
@@ -138,7 +140,11 @@ for one session of the plan (a later call changes only the values it gives). Sin
 workout synced to the Garmin calendar, another calendar workout or an unplanned session; it needs no plan,
 keeps one record per day, and `clear` removes that day's record
 ([Feedback by date](training-plan.md#feedback-by-date)); pain of 4 or more, or sharp, caps that day's and the
-next day's `get_daily_status` advice ([rules version 4](daily-status.md#rules-version-4)). It writes only the app's own database, never Garmin (the server's
+next day's `get_daily_status` advice ([rules version 4](daily-status.md#rules-version-4)). With `ACTIVITY_FEEDBACK=on`
+too (from 1.4.0; off by default) it also takes a Garmin `activity_id`: one record per activity with `rpe` and,
+for a swim, `equipment` and `lengths_override` from fixed lists, read back to you before it is stored, and
+an `srpe` (RPE times moving minutes) in the answer; it never changes the daily advice
+([Feedback per activity](training-plan.md#feedback-per-activity)). It writes only the app's own database, never Garmin (the server's
 instructions say so instead of "No tool changes any data."), so it is annotated idempotent and local-only (never read-only), and destructive because `clear` removes a record; only the switch adds
 it (`config/enabled-tools.txt` and `GARMIN_ENABLED_TOOLS` cannot name it). The same switch links finished
 activities to the plan's sessions; `plan_get` shows those links. Tracking follows the active plan only, so
@@ -198,10 +204,61 @@ With history search already on, the check-in uses its database and costs nothing
   instructions say "No tool changes Garmin data" and what it writes.
 - `get_checkins` (read-only) lists your check-ins of the last `days` (1-90, default 14), newest first,
   without a Garmin call.
+- `get_weekly_status` then also has the week's check-ins, `checkins` ([Weekly status](weekly-status.md#morning-check-ins)).
 
 Check-ins are kept 90 days. Neither name may go into `config/enabled-tools.txt`, and `GARMIN_ENABLED_TOOLS`
 cannot name `log_checkin` (it may leave `get_checkins` out). The rules are in
 [SECURITY.md](../SECURITY.md#how-the-check-in-behaves).
+
+### Stored activity analyses
+
+With `ANALYSIS_STORE=on` (from 1.4.0; off by default) the server keeps `analyze_activity`'s results in the app's
+own database, never Garmin, and has one more read-only tool, `get_metric_trend`, in full and key mode. The switch
+needs `DATABASE_URL` and an image built with `HISTORY=1`. Set it on the app (the tool, and storing each
+`analyze_activity` answer) and, with history search on, on the worker and the scheduler too: the worker then
+analyses and stores the last 6 months, paced ([History worker: stored activity
+analyses](history-worker.md#stored-activity-analyses)). With the switch off nothing is stored, `analyze_activity`
+answers exactly as before and `get_metric_trend` is not listed.
+
+What is stored: one row per account, activity and rules version, with the result's numbers and code words and a
+compact numeric extract per lap and pool length (numbers and fixed words, never a name, note or description;
+[Analyze one activity: stored analyses](analyze-activity.md#stored-analyses)). When `analyze_activity`'s rules
+version changes, the worker re-derives every result from its extract without calling Garmin. With the store on,
+the server's instructions say that `analyze_activity` keeps its numbers in this server's database, and route
+the trends of these session metrics (not HRV, VO2max, load or sleep) to `get_metric_trend`.
+Rows are kept as long as the history (`history_extract.RETENTION_DAYS`, 392 days) and deleted at
+each app start, on each write and read, and by the worker's daily sweep; an activity dated past that is never
+stored, and `HISTORY_FORGET=yes` drops them. An activity Garmin names another owner for (someone else's public or
+shared activity) is not stored, and `log_feedback` with `activity_id` and `clear` deletes that activity's rows when it removed a feedback
+record, since an extract may hold the declared lengths and equipment.
+
+#### get_metric_trend
+
+`get_metric_trend(metric, sport, start_date, end_date, filter)` reads only stored analyses: it never calls Garmin
+for data (one guarded call may find the account, as for the check-ins) and never analyses again. A series holds
+one rules version only, and the swim and set numbers are `analyze_activity`'s own (the same functions), so a
+session's value is the number that tool gives for it. A session stored under another rules version, or without a
+value for the metric, is listed in
+`missing` with its reason (`older_rules_not_rederived_yet`, `not_steady`, `not_long`, `no_normal_lengths`, ...;
+`not_computed` when the stored row gives no reason the server knows).
+
+| `metric` | `sport` | `filter` | Definition |
+|---|---|---|---|
+| `swim_strokes_per_25m` | swim | a stroke or empty | `analyze_activity`'s median strokes per 25 m of the normal lengths (`swim.normal`: no fins, drill, kick, rest or length-error lengths; the athlete's declared classes when logged); a stroke: the same over that stroke's normal lengths |
+| `swim_seconds_per_25m` | swim | a stroke or empty | `analyze_activity`'s median seconds per 25 m of the normal lengths, as above |
+| `ef` | run, bike | empty | efficiency factor: bike normalized power / average HR, run average speed (m/min) / average HR; steady sessions only (20 min or more, no rest or recovery laps, no interval laps of more than one planned step, so a workout of one work step counts, no set whose reps have other laps between them, such as a Zwift workout with a lap per block and no linked workout, and `get_weekly_status`'s steadiness rule) |
+| `decoupling` | run, bike | empty | lap-based aerobic decoupling (Friel, Pw:Hr and Pa:Hr; lap averages, not per-second data): (EF of the second half - EF of the first half) / EF of the first half x 100, halves by timer time, a lap across the middle split pro rata; negative = heart rate rose relative to output, the sign `get_weekly_status` uses (Friel writes it positive); sessions of 60 min or more only |
+| `interval_compliance` | run, bike | empty | `analyze_activity`'s sets: each set's % of target as its answer gives it (the set's mean over the middle of its target range), averaged over the session's sets with a target, weighted by their reps; sessions with a linked planned workout |
+| `best_effort` | run, bike, swim | the effort | lap-based: the best average over whole consecutive laps lasting at least the effort's time (bike `power_1min`, `power_5min`, `power_20min`: W) or covering its distance (run `pace_1km`, `pace_5km`, `pace_10km`, swim `pace_100m`, `pace_400m`: seconds for that distance); not per-second data. Swims count only normal lengths in a row within one lap, as `analyze_activity`'s `best_s` does (the same 100 m number); a swim without a normal length is `no_normal_lengths` |
+
+The answer: `series` (`date`, `value`, `activity_id`), `n`, `slope_per_week`, `change` and `change_pct` (a
+least-squares line over the dates: its slope per week, its change from the first date to the last in the metric's
+unit, and that change as a % of its value on the first date; null below 2 sessions), `better`, `date_range` (asked
+and found), `unit`, `rules_version`, `definition` and `missing` (at most 60, then `missing_more`). `decoupling` is
+a % near 0, so its `change_pct` is always null: its `change` is in percentage points. `better` says which way
+reads as better: `lower` for the swim metrics and a best time (`pace_*`), `higher` for `ef` and a best power
+(`power_*`), `closer_to_0` for `decoupling` (either sign is a change between the halves) and `closer_to_100` for
+`interval_compliance` (100 is the middle of the targets; above it is not better). `end_date` may not be after today and the range is at most 366 days.
 
 ## What the server adds to upstream's answers
 

@@ -82,6 +82,16 @@ index recorded, else the profile id from one guarded Garmin call, kept 6 hours
 ([SECURITY.md](../SECURITY.md#how-the-check-in-behaves)). The image needs the database driver, so build it
 with `HISTORY=1` (the history image).
 
+## Stored activity analyses
+
+With `ANALYSIS_STORE=on` (from 1.4.0; [Tools](tools.md#stored-activity-analyses)) the same schema holds
+`history.activity_analysis`: one row per account fingerprint, activity id and rules version with the result's
+numbers, the trend numbers `get_metric_trend` reads and the compact numeric extract they came from (never Garmin
+text). Like the check-ins it needs only `DATABASE_URL`: the app creates the table at startup
+(`ext/history_sql/008_activity_analysis.sql`, safe to run again), and with history search on its migrations run
+the same file as version 8. Rows are kept as long as the history (`RETENTION_DAYS`) and deleted at each app
+start, on each write and read and by the worker's daily sweep, with the switch off too.
+
 ## How far back the history goes
 
 The worker fills the history newest day first, one day at a time, up to a year back (plus 3 weeks for the

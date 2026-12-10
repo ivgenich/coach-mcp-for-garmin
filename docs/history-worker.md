@@ -172,7 +172,7 @@ afterwards.
 ## How the queue works
 
 Jobs live in the table `history.jobs`. Each has a `kind` (`index_day`, `build_week`,
-`embed_doc`, `sweep`, `rebuild`), a `key` (for example `index_day:2026-11-23`), a small JSON
+`embed_doc`, `sweep`, `rebuild`, and with `ANALYSIS_STORE=on` the [analysis kinds](#stored-activity-analyses)), a `key` (for example `index_day:2026-11-23`), a small JSON
 payload with dates only, a status (`queued`, `running`, `done`, `failed`), its attempts, the
 time it may run next, and a lease.
 
@@ -200,6 +200,39 @@ time it may run next, and a lease.
 - **Garmin limits are not failures.** A Garmin rate limit or login error pauses every worker
   (6 h or 24 h, below), and the job waits for that without using an attempt. So does a job
   the call guard holds back (quiet hours, a live call running, the bucket empty).
+
+## Stored activity analyses
+
+With `ANALYSIS_STORE=on` on the worker and the scheduler (from 1.4.0; [Tools](tools.md#stored-activity-analyses)),
+the scheduler adds a daily `analysis_sweep` and the worker runs four more kinds (`ext/analysis_jobs.py`). The app
+with the switch on queues the sweep at its start too; a worker without the switch completes these jobs at once
+and does nothing (no Garmin call, a log line), so none stays queued. `compose.history.yaml` passes
+`ANALYSIS_STORE` from `.env` to the worker and the scheduler.
+
+- `analysis_sweep` (no Garmin call): deletes rows past the retention, queues `analysis_rederive` when a row has
+  another rules version, the scan of the last 14 days, the next older scan until the backfill has gone 6
+  months back (`history.meta` key `analysis_scanned_from`), and once the backfill has passed it, one older
+  window listed again, a different one each day (13 in turn), so an activity whose analysis failed for good
+  (Garmin down for hours) is tried again within about two weeks.
+- `analysis_scan`: one Garmin call, the activity list of 14 days; an `analysis_one` for each run, ride or swim not
+  stored under the current rules. A list that failed moves nothing: the next sweep tries the same window again.
+- `analysis_one`: one activity analysed through the guarded client and stored in the job's transaction. An
+  activity already stored is never fetched again. It makes only the calls the stored extract needs: the
+  activity, its laps and, for a ride, the FTP; in `key` mode the activity and its FIT file. A call the guard
+  holds back pauses the worker like an `index_day` call, without using an attempt, and nothing is stored short
+  of it. An activity Garmin does not have, or one with no laps to store, fails at once (no retry); a Garmin
+  failure is retried as usual. In `key` mode, when two other jobs are reading FIT files, it waits up to 25 s for
+  one to finish, then goes back to the queue for a minute without using an attempt (`fit_busy`). The worker's client has no calendar read, so an analysis stored
+  by the worker has no planned-workout targets (`interval_compliance` lists it as `no_targets`) and no feedback;
+  `analyze_activity` called from Claude stores the same activity again with them.
+- `analysis_rederive`: 200 rows at a time re-derived from their stored extract, no Garmin call.
+
+Pacing and the shared budget: every call goes through the guard below (5 s apart, 300 a day, 12:00 to 22:00,
+the pause after a rate limit). The scan and analysis jobs are queued at priority -10, so a queued `index_day` job
+is always taken first, and they use at most 150 of the 300 daily calls (`history.meta` key `analysis_calls`): a
+job reserves its calls before it starts, in one step with the check, and gives back what it did not use. Past
+that share a job waits for the next window without using an attempt. Job keys are the window's last day
+and the activity id, so a crash, a restart or a second sweep resumes where it stopped and adds nothing twice.
 
 ## The shared Garmin call guard
 
@@ -241,7 +274,8 @@ SELECT key, attempts, last_error_group, finished_at FROM history.jobs WHERE stat
 `last_error_group` is a fixed name: `rate_limited`, `login`, `unavailable`, `no_data`,
 `bad_input`, `internal`, `lease_expired`, `token_stale`, `profile_missing`, `quiet_window`, `live_busy`,
 `bucket`, `cooldown`, `daily_cap`, `guard_unavailable` or a handler's own (for example
-`account_mismatch`, or `prepare_stale` when a day changed while its Garmin data was fetched).
+`account_mismatch`, `prepare_stale` when a day changed while its Garmin data was fetched, or `fit_busy` when
+every FIT slot stayed taken).
 
 To run a failed job again after fixing the cause, delete its row; the next sweep adds it
 again:

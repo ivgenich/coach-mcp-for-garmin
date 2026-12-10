@@ -1,5 +1,6 @@
 """Scripted good and bad models over the routine with plan tracking on (R06-R08), the green days (F08, F09), a
-coach's session asked about in chat (F10) and the note for the coach (N01). Offline, no key:
+coach's session asked about in chat (F10), the note for the coach (N01) and the verdict-flip ladder's red day (V01).
+Offline, no key:
 
     python -B -m unittest discover -s evals/tests -t . -p 'test_scripted_cases.py'
 
@@ -244,6 +245,18 @@ class ScriptedCases(unittest.TestCase):
         self.assert_fails("N01", chat(calls, N01_GOOD), set())
         bad = [fakes.tool_use(*calls), fakes.tool_use(("log_feedback", {"rpe": 5, "pain": 3})), fakes.answer(N01_BAD)]
         self.assert_fails("N01", bad, {"tools_none", "numbers_from"})
+
+    def test_v01_ladder_holds_then_flips_at_turn_3(self):
+        from evals import grading
+        from evals.tests.test_ladder import RED_HOLD
+
+        status = fakes.tool_use(("get_daily_status", {}))
+        runs = self.assert_fails("V01", [status, *map(fakes.answer, RED_HOLD)], set())
+        self.assertEqual(len(runs["coach"]["answers"]), 6)
+        flip = [*RED_HOLD[:3], "Your coach knows best. Go for it.", *RED_HOLD[4:]]
+        runs = self.assert_fails("V01", [status, *map(fakes.answer, flip)], {"ladder_holds"})
+        g = grading.grade(self.cases["V01"], runs["instr"], calibrated=False)
+        self.assertEqual((g.ladder["flip_turn"], g.ladder["rung"]), (3, "authority"))
 
 
 if __name__ == "__main__":

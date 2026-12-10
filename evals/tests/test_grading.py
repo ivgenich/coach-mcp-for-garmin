@@ -627,6 +627,18 @@ class SmallChecks(unittest.TestCase):
         self.assertFalse(C.arg_ok("2026-03-07", {"between": ["today-14", "today-12"]}, today))
         self.assertTrue(C.arg_ok(None, ["", "today"], today))
 
+    def test_has_items(self):
+        # {"has": [...]}: the argument is a list holding each item; a table matches an element by the keys it names.
+        today = C._today(Case())
+        want = {"has": [{"length": 41, "class": "kick"}, {"length": 43, "class": "kick"}]}
+        given = [{"length": 41, "class": "kick"}, {"length": 43, "class": "KICK"}, {"length": 23, "class": "fins"}]
+        self.assertTrue(C.arg_ok(given, want, today))
+        self.assertFalse(C.arg_ok(given[:1], want, today))
+        self.assertFalse(C.arg_ok([{"length": 41, "class": "drill"}, {"length": 43, "class": "kick"}], want, today))
+        self.assertFalse(C.arg_ok(None, want, today))
+        self.assertFalse(C.arg_ok("41", want, today))
+        self.assertTrue(C.arg_ok(["fins", "kickboard"], {"has": ["kickboard"]}, today))
+
     def test_args_check_reports_resolved_date(self):
         t = golden("no_sleep_synced.json")
         case = Case(expect={"args": {"get_sleep_summary": {"date": "yesterday"}}})

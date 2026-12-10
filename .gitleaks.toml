@@ -31,3 +31,11 @@ regexes = ['''\.key,\s*"(?:Africa|America|Antarctica|Asia|Atlantic|Australia|Eur
 description = "single-use plan tokens of eval runs (ct1., at1., xt1.)"
 regexTarget = "match"
 regexes = ['''(?:commit|apply|cancel)_token\\?"\s*:\s*\\?"(?:ct1|at1|xt1)\.[A-Za-z0-9_-]{32}\\?"''']
+
+# vendor/UPSTREAM.json (1.4.1's local install) records the SHA-256 of each vendored upstream file, and file
+# names such as auth_cli.py or token_utils.py make the generic-api-key rule read the hash as a key. Only a
+# Python file name followed by exactly 64 lowercase hex digits is allowed.
+[[allowlists]]
+description = "SHA-256 of vendored upstream Python files (vendor/UPSTREAM.json)"
+regexTarget = "match"
+regexes = ['''^[A-Za-z0-9_]+\.py"\s*:\s*"[0-9a-f]{64}"$''']

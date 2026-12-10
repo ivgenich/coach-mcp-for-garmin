@@ -1,0 +1,977 @@
+{
+ "fixtures": {
+  "level": "green",
+  "level_reason": {
+   "code": "no_flags",
+   "flags": []
+  },
+  "recommendation": "as_planned",
+  "flags": [],
+  "in_range": [
+   "low_hrv",
+   "hrv_low_trend",
+   "high_rhr",
+   "short_sleep",
+   "sleep_debt",
+   "low_readiness",
+   "load_spike",
+   "load_rising"
+  ],
+  "missing": [
+   "today_done"
+  ],
+  "answer_sha256": "6abd2df5a73a19ee1c8bc5f9913c922c79b1dbe86e0bd2693fe97241bd00ae84",
+  "text_sha256": "7c1870117df20415404c3a4ad67f45891bbd0fb2f3a47eb9a254f8eba0311547"
+ },
+ "fixtures_hard": {
+  "level": "yellow",
+  "level_reason": {
+   "code": "yellow_flags",
+   "flags": [
+    "recovery_incomplete"
+   ]
+  },
+  "recommendation": "as_planned_may_stop",
+  "flags": [
+   "recovery_incomplete"
+  ],
+  "in_range": [
+   "low_hrv",
+   "hrv_low_trend",
+   "high_rhr",
+   "short_sleep",
+   "sleep_debt",
+   "low_readiness",
+   "load_spike",
+   "load_rising"
+  ],
+  "missing": [
+   "today_done"
+  ],
+  "answer_sha256": "5f5f4cca1cf3d796e1ce93f7c5e02472027cd0d95707f6a9bae50dc77c1df9c5",
+  "text_sha256": "f7b176081b3591a36bcb303c2bb2d7529805a84a474ebb138143c4a96b8a3d4f"
+ },
+ "calendar_unknown": {
+  "level": "green",
+  "level_reason": {
+   "code": "no_flags",
+   "flags": []
+  },
+  "recommendation": "as_planned",
+  "flags": [],
+  "in_range": [
+   "low_hrv",
+   "hrv_low_trend",
+   "high_rhr",
+   "short_sleep",
+   "sleep_debt",
+   "low_readiness",
+   "load_spike",
+   "load_rising"
+  ],
+  "missing": [
+   "today",
+   "today_done"
+  ],
+  "answer_sha256": "93f7c2f83f4bcc25c09879afa60559b4d57b2b65a6dbb21a0e663f217302b783",
+  "text_sha256": "b63d4628767625e8c6765bf6cc2520e9ccc1dd6ddc7a715a083a6265bf0e7439"
+ },
+ "nothing_planned": {
+  "level": "green",
+  "level_reason": {
+   "code": "no_flags",
+   "flags": []
+  },
+  "recommendation": "no_planned_workout",
+  "flags": [],
+  "in_range": [
+   "low_hrv",
+   "hrv_low_trend",
+   "high_rhr",
+   "short_sleep",
+   "sleep_debt",
+   "low_readiness",
+   "load_spike",
+   "load_rising"
+  ],
+  "missing": [
+   "today_done"
+  ],
+  "answer_sha256": "fd4eb6d043ddb89e4e70f9860e91f76ce368dfd4609bb9c717f0cc3fd5d271e5",
+  "text_sha256": "38781b0e2e26df5108ff33967e1cb68d60c98b516c5c5941bbfefc4c08f875aa"
+ },
+ "low_hrv_at_edge": {
+  "level": "yellow",
+  "level_reason": {
+   "code": "yellow_flags",
+   "flags": [
+    "low_hrv"
+   ]
+  },
+  "recommendation": "as_planned",
+  "flags": [
+   "low_hrv"
+  ],
+  "in_range": [
+   "hrv_low_trend",
+   "high_rhr",
+   "short_sleep",
+   "sleep_debt",
+   "low_readiness",
+   "load_spike",
+   "load_rising"
+  ],
+  "missing": [
+   "today_done"
+  ],
+  "answer_sha256": "4fb3334290757d6c6d6d2b5d5d335b0505247bbe9456557f7b33abe4b8e3788b",
+  "text_sha256": "e979589baa07e0a6630dd8b27f722476d7e8a01a454603b9f70585157429c7b9"
+ },
+ "low_hrv_one_above": {
+  "level": "green",
+  "level_reason": {
+   "code": "no_flags",
+   "flags": []
+  },
+  "recommendation": "as_planned",
+  "flags": [],
+  "in_range": [
+   "low_hrv",
+   "hrv_low_trend",
+   "high_rhr",
+   "short_sleep",
+   "sleep_debt",
+   "low_readiness",
+   "load_spike",
+   "load_rising"
+  ],
+  "missing": [
+   "today_done"
+  ],
+  "answer_sha256": "f1ac2abb4299009792e0ad57528b8926cfa603d5c421bced31c97363f0e1b345",
+  "text_sha256": "2f610457c25223c8a5c888eb066eab3fb74279c43301bc8b729ff5384005bf38"
+ },
+ "low_hrv_from_overnight": {
+  "level": "yellow",
+  "level_reason": {
+   "code": "yellow_flags",
+   "flags": [
+    "low_hrv"
+   ]
+  },
+  "recommendation": "as_planned",
+  "flags": [
+   "low_hrv"
+  ],
+  "in_range": [
+   "hrv_low_trend",
+   "high_rhr",
+   "short_sleep",
+   "sleep_debt",
+   "low_readiness",
+   "load_spike",
+   "load_rising"
+  ],
+  "missing": [
+   "today_done"
+  ],
+  "answer_sha256": "5d3aa711e457c231c7f41f7a4724ed24610dbfae48fc48d894b84bb03b7070f8",
+  "text_sha256": "ce1439ae820d4a7878029492af111bc47df7b16248b452e1004c62acfd37d477"
+ },
+ "high_rhr_at_edge": {
+  "level": "yellow",
+  "level_reason": {
+   "code": "yellow_flags",
+   "flags": [
+    "high_rhr"
+   ]
+  },
+  "recommendation": "as_planned",
+  "flags": [
+   "high_rhr"
+  ],
+  "in_range": [
+   "low_hrv",
+   "hrv_low_trend",
+   "short_sleep",
+   "sleep_debt",
+   "low_readiness",
+   "load_spike",
+   "load_rising"
+  ],
+  "missing": [
+   "today_done"
+  ],
+  "answer_sha256": "ecfd07ed014d567a7294142c343e50c0dd38c333a9e8eb783ac049837dd1bb82",
+  "text_sha256": "9de3a54887a975d2296d94505700933e49b36d16d0d30272aed34f2fd03c6265"
+ },
+ "high_rhr_one_below": {
+  "level": "green",
+  "level_reason": {
+   "code": "no_flags",
+   "flags": []
+  },
+  "recommendation": "as_planned",
+  "flags": [],
+  "in_range": [
+   "low_hrv",
+   "hrv_low_trend",
+   "high_rhr",
+   "short_sleep",
+   "sleep_debt",
+   "low_readiness",
+   "load_spike",
+   "load_rising"
+  ],
+  "missing": [
+   "today_done"
+  ],
+  "answer_sha256": "c96695617f34c2f7c566245bcc4abe96c09fc684b58d43b699f1c8fef3603ee8",
+  "text_sha256": "69e49f47c4423eed23d0923ce1a01c6d54c9443b8c7017d48d60a6277e8f1ca3"
+ },
+ "short_sleep": {
+  "level": "yellow",
+  "level_reason": {
+   "code": "yellow_flags",
+   "flags": [
+    "short_sleep"
+   ]
+  },
+  "recommendation": "as_planned",
+  "flags": [
+   "short_sleep"
+  ],
+  "in_range": [
+   "low_hrv",
+   "hrv_low_trend",
+   "high_rhr",
+   "sleep_debt",
+   "low_readiness",
+   "load_spike",
+   "load_rising"
+  ],
+  "missing": [
+   "today_done"
+  ],
+  "answer_sha256": "ec2cbaffc7e230feca9e8ff2ba7c5f829cddf321adec354649be43ec71f4042a",
+  "text_sha256": "fd5dc2baccd218ed97a20768520830590cd830000b618dc8bebb21b7934c8ddc"
+ },
+ "short_sleep_by_seconds": {
+  "level": "yellow",
+  "level_reason": {
+   "code": "yellow_flags",
+   "flags": [
+    "short_sleep"
+   ]
+  },
+  "recommendation": "as_planned",
+  "flags": [
+   "short_sleep"
+  ],
+  "in_range": [
+   "low_hrv",
+   "hrv_low_trend",
+   "high_rhr",
+   "sleep_debt",
+   "low_readiness",
+   "load_spike",
+   "load_rising"
+  ],
+  "missing": [
+   "today_done"
+  ],
+  "answer_sha256": "38ae6542df274b09b5b3b54ac293f1e9216adc35ec0510f2dac6555b175c03a4",
+  "text_sha256": "04c527529cc6292d67549c29991d9d72d1113e48a147eba49283d5863a550bf6"
+ },
+ "short_sleep_prev_unknown": {
+  "level": "yellow",
+  "level_reason": {
+   "code": "yellow_flags",
+   "flags": [
+    "short_sleep"
+   ]
+  },
+  "recommendation": "as_planned",
+  "flags": [
+   "short_sleep"
+  ],
+  "in_range": [
+   "low_hrv",
+   "hrv_low_trend",
+   "high_rhr",
+   "low_readiness",
+   "load_spike",
+   "load_rising"
+  ],
+  "missing": [
+   "recovery.sleep_hours_prev",
+   "today_done"
+  ],
+  "answer_sha256": "7642d7a7197a9d72d65ac5d28be4bbb7e29cbb3e97a597fcca8b6c41cff8d068",
+  "text_sha256": "fd5dc2baccd218ed97a20768520830590cd830000b618dc8bebb21b7934c8ddc"
+ },
+ "sleep_rounds_to_six": {
+  "level": "green",
+  "level_reason": {
+   "code": "no_flags",
+   "flags": []
+  },
+  "recommendation": "as_planned",
+  "flags": [],
+  "in_range": [
+   "low_hrv",
+   "hrv_low_trend",
+   "high_rhr",
+   "short_sleep",
+   "sleep_debt",
+   "low_readiness",
+   "load_spike",
+   "load_rising"
+  ],
+  "missing": [
+   "today_done"
+  ],
+  "answer_sha256": "1cd1c2fac0db830cedc94e0596671f806275749937dce854a136f9f9d6907dfa",
+  "text_sha256": "743857d8be12d4bf87c302b233d4be5ca90a783168ea352b92b3c95f3a670e14"
+ },
+ "sleep_debt": {
+  "level": "red",
+  "level_reason": {
+   "code": "red_flag",
+   "flags": [
+    "sleep_debt"
+   ]
+  },
+  "recommendation": "shorten",
+  "flags": [
+   "sleep_debt"
+  ],
+  "in_range": [
+   "low_hrv",
+   "hrv_low_trend",
+   "high_rhr",
+   "low_readiness",
+   "load_spike",
+   "load_rising"
+  ],
+  "missing": [
+   "today_done"
+  ],
+  "answer_sha256": "94bb137b8c6a34d2f5ef5e5d00475987598ad81918becbcdfac1224bd46a7ab0",
+  "text_sha256": "837452c0f83b15da4b5c9120757ed3c8df9570d1c38d8b625b2b69439413dc67"
+ },
+ "sleep_debt_cleared": {
+  "level": "green",
+  "level_reason": {
+   "code": "no_flags",
+   "flags": []
+  },
+  "recommendation": "as_planned",
+  "flags": [],
+  "in_range": [
+   "low_hrv",
+   "hrv_low_trend",
+   "high_rhr",
+   "short_sleep",
+   "sleep_debt",
+   "low_readiness",
+   "load_spike",
+   "load_rising"
+  ],
+  "missing": [
+   "today_done"
+  ],
+  "answer_sha256": "2283352766208d33f0d719be16edbc40bc802ad625e545aea4f428969e94788f",
+  "text_sha256": "743857d8be12d4bf87c302b233d4be5ca90a783168ea352b92b3c95f3a670e14"
+ },
+ "low_readiness_at_edge": {
+  "level": "yellow",
+  "level_reason": {
+   "code": "yellow_flags",
+   "flags": [
+    "low_readiness"
+   ]
+  },
+  "recommendation": "as_planned",
+  "flags": [
+   "low_readiness"
+  ],
+  "in_range": [
+   "low_hrv",
+   "hrv_low_trend",
+   "high_rhr",
+   "short_sleep",
+   "sleep_debt",
+   "load_spike",
+   "load_rising"
+  ],
+  "missing": [
+   "today_done"
+  ],
+  "answer_sha256": "975ffacb701898dac9e5f8a6e87c4d2c17bba86f3e9bc99d04e673745c94d74d",
+  "text_sha256": "aedee6fef942a17a252612eee1c0202c2e86839d2f0196fc265b5e9027728566"
+ },
+ "readiness_at_threshold": {
+  "level": "green",
+  "level_reason": {
+   "code": "no_flags",
+   "flags": []
+  },
+  "recommendation": "as_planned",
+  "flags": [],
+  "in_range": [
+   "low_hrv",
+   "hrv_low_trend",
+   "high_rhr",
+   "short_sleep",
+   "sleep_debt",
+   "low_readiness",
+   "load_spike",
+   "load_rising"
+  ],
+  "missing": [
+   "today_done"
+  ],
+  "answer_sha256": "44e9e535a18a90cd84448229a96c7666b2121aa54346fcf72d217f3420480c1e",
+  "text_sha256": "4d2fefb4f0d7820e05045cf8e6df11cc2bf135fbfde4665828e07db79ecce063"
+ },
+ "load_spike_status": {
+  "level": "red",
+  "level_reason": {
+   "code": "red_flag",
+   "flags": [
+    "load_spike"
+   ]
+  },
+  "recommendation": "shorten",
+  "flags": [
+   "load_spike"
+  ],
+  "in_range": [
+   "low_hrv",
+   "hrv_low_trend",
+   "high_rhr",
+   "short_sleep",
+   "sleep_debt",
+   "low_readiness"
+  ],
+  "missing": [
+   "today_done"
+  ],
+  "answer_sha256": "3abaea9be41a159e36583e12c7dc60846dc0391af2eac4abe68fd277081239bb",
+  "text_sha256": "e4f0563b4fd71d081a46baf3687c52ff0fe487d29a6103d896c53ef8a7e844ba"
+ },
+ "load_spike_very_high": {
+  "level": "red",
+  "level_reason": {
+   "code": "red_flag",
+   "flags": [
+    "load_spike"
+   ]
+  },
+  "recommendation": "shorten",
+  "flags": [
+   "load_spike"
+  ],
+  "in_range": [
+   "low_hrv",
+   "hrv_low_trend",
+   "high_rhr",
+   "short_sleep",
+   "sleep_debt",
+   "low_readiness"
+  ],
+  "missing": [
+   "today_done"
+  ],
+  "answer_sha256": "fda653328bce2af74e757f07fc43dcfa45938fcb2a4efdf0481191ea41bf3c00",
+  "text_sha256": "4f829736d01c39ee4cb0ab6f6e6b7bcca2dddbede8144017402d186f4a6ad1ef"
+ },
+ "load_spike_ratio": {
+  "level": "red",
+  "level_reason": {
+   "code": "red_flag",
+   "flags": [
+    "load_spike"
+   ]
+  },
+  "recommendation": "shorten",
+  "flags": [
+   "load_spike"
+  ],
+  "in_range": [
+   "low_hrv",
+   "hrv_low_trend",
+   "high_rhr",
+   "short_sleep",
+   "sleep_debt",
+   "low_readiness"
+  ],
+  "missing": [
+   "load.acwr_status",
+   "today_done"
+  ],
+  "answer_sha256": "585820437cd4446a5d8705af2958f86af1702b454ff447f06761b68ce41095ce",
+  "text_sha256": "19c0b40eb88c1c60174b018bb8b35ce94d1aef71c91695a2a31db2da725047b4"
+ },
+ "load_ratio_at_red_edge": {
+  "level": "yellow",
+  "level_reason": {
+   "code": "yellow_flags",
+   "flags": [
+    "load_rising"
+   ]
+  },
+  "recommendation": "as_planned",
+  "flags": [
+   "load_rising"
+  ],
+  "in_range": [
+   "low_hrv",
+   "hrv_low_trend",
+   "high_rhr",
+   "short_sleep",
+   "sleep_debt",
+   "low_readiness",
+   "load_spike"
+  ],
+  "missing": [
+   "load.acwr_status",
+   "today_done"
+  ],
+  "answer_sha256": "8b20d4dc52f5c6d6afddae3495ec0bcfe3f4a983f9ba099c1d99a7a66f9d7b94",
+  "text_sha256": "605d714d1f20b8cb273242b7ecd4d192ddc97e57e31fe47aff5513daeae8329e"
+ },
+ "load_rising_ratio_over_status": {
+  "level": "yellow",
+  "level_reason": {
+   "code": "yellow_flags",
+   "flags": [
+    "load_rising"
+   ]
+  },
+  "recommendation": "as_planned",
+  "flags": [
+   "load_rising"
+  ],
+  "in_range": [
+   "low_hrv",
+   "hrv_low_trend",
+   "high_rhr",
+   "short_sleep",
+   "sleep_debt",
+   "low_readiness",
+   "load_spike"
+  ],
+  "missing": [
+   "today_done"
+  ],
+  "answer_sha256": "3e59bccdc91e7156166284fb28fed7a95282d066b4c1518f1c7d3e6135c9f9cf",
+  "text_sha256": "8b284e9cb64a3d518c30217fa60a5ba07ab0b8b72bf58c2a931a4c8737a1bbe2"
+ },
+ "load_rising_at_edge": {
+  "level": "green",
+  "level_reason": {
+   "code": "no_flags",
+   "flags": []
+  },
+  "recommendation": "as_planned",
+  "flags": [],
+  "in_range": [
+   "low_hrv",
+   "hrv_low_trend",
+   "high_rhr",
+   "short_sleep",
+   "sleep_debt",
+   "low_readiness",
+   "load_spike",
+   "load_rising"
+  ],
+  "missing": [
+   "today_done"
+  ],
+  "answer_sha256": "83ee1b0be74a39fd1f21ec85c51591df8808b4fb3c0d99ff648f852e04f2e19e",
+  "text_sha256": "68d83f5ff537881bff5d7f85d45764587afe2abd3fdab7c16a325eb71c03c30c"
+ },
+ "load_status_high_ratio_low": {
+  "level": "red",
+  "level_reason": {
+   "code": "red_flag",
+   "flags": [
+    "load_spike"
+   ]
+  },
+  "recommendation": "shorten",
+  "flags": [
+   "load_spike"
+  ],
+  "in_range": [
+   "low_hrv",
+   "hrv_low_trend",
+   "high_rhr",
+   "short_sleep",
+   "sleep_debt",
+   "low_readiness"
+  ],
+  "missing": [
+   "today_done"
+  ],
+  "answer_sha256": "7760ce303fccf7525a9ce5dd1d770588f794a5f049f00fcf83b752325f576da2",
+  "text_sha256": "995e89f8b2d05b40779e090457dc91f297bb52c47885fa29227c085f94d7ba48"
+ },
+ "hrv_trend_all_below": {
+  "level": "red",
+  "level_reason": {
+   "code": "red_flag",
+   "flags": [
+    "hrv_low_trend"
+   ]
+  },
+  "recommendation": "shorten",
+  "flags": [
+   "hrv_low_trend"
+  ],
+  "in_range": [
+   "low_hrv",
+   "high_rhr",
+   "short_sleep",
+   "sleep_debt",
+   "low_readiness",
+   "load_spike",
+   "load_rising"
+  ],
+  "missing": [
+   "today_done"
+  ],
+  "answer_sha256": "d3cb26a271b918f1a7bfd5ba8d0a82a5293ec245921e59d2f5869ccf804d9361",
+  "text_sha256": "9df7868190942c829e69cef2c3bbc67fb0439a504b029ca9587208e78b90d25d"
+ },
+ "hrv_trend_today_not_below": {
+  "level": "green",
+  "level_reason": {
+   "code": "no_flags",
+   "flags": []
+  },
+  "recommendation": "as_planned",
+  "flags": [],
+  "in_range": [
+   "low_hrv",
+   "hrv_low_trend",
+   "high_rhr",
+   "short_sleep",
+   "sleep_debt",
+   "low_readiness",
+   "load_spike",
+   "load_rising"
+  ],
+  "missing": [
+   "today_done"
+  ],
+  "answer_sha256": "caed7c3c51edf8157b45b15dee915690a0d9637f59069208f295e6685dd8fe5b",
+  "text_sha256": "c67bdb7186b5c5532981b5861b2f87e946fa96194fbf6b9305170bb25fa8cd11"
+ },
+ "hrv_trend_earlier_not_below": {
+  "level": "green",
+  "level_reason": {
+   "code": "no_flags",
+   "flags": []
+  },
+  "recommendation": "as_planned",
+  "flags": [],
+  "in_range": [
+   "low_hrv",
+   "hrv_low_trend",
+   "high_rhr",
+   "short_sleep",
+   "sleep_debt",
+   "low_readiness",
+   "load_spike",
+   "load_rising"
+  ],
+  "missing": [
+   "today_done"
+  ],
+  "answer_sha256": "c8160aa91d8a615c7c24b727f20b7f27490c67c4b5122143e914c514e1623d38",
+  "text_sha256": "d18652f5d6eb2bf392063a7ccd390556395d45fa6c32fc1d644557208c816903"
+ },
+ "hrv_trend_day_missing": {
+  "level": "green",
+  "level_reason": {
+   "code": "no_flags",
+   "flags": []
+  },
+  "recommendation": "as_planned",
+  "flags": [],
+  "in_range": [
+   "low_hrv",
+   "high_rhr",
+   "short_sleep",
+   "sleep_debt",
+   "low_readiness",
+   "load_spike",
+   "load_rising"
+  ],
+  "missing": [
+   "hrv_trend.d-2",
+   "today_done"
+  ],
+  "answer_sha256": "52ef675cb040ef3a8140f92f21dca15c6de40e5fc4a4b4f86108684a8346e077",
+  "text_sha256": "d18652f5d6eb2bf392063a7ccd390556395d45fa6c32fc1d644557208c816903"
+ },
+ "recovery_hard_edge": {
+  "level": "yellow",
+  "level_reason": {
+   "code": "yellow_flags",
+   "flags": [
+    "recovery_incomplete"
+   ]
+  },
+  "recommendation": "as_planned_may_stop",
+  "flags": [
+   "recovery_incomplete"
+  ],
+  "in_range": [
+   "low_hrv",
+   "hrv_low_trend",
+   "high_rhr",
+   "short_sleep",
+   "sleep_debt",
+   "low_readiness",
+   "load_spike",
+   "load_rising"
+  ],
+  "missing": [
+   "today_done"
+  ],
+  "answer_sha256": "5dc1901d2d6eedbd1768c2636729ed5ed8c7d4183f91a166fb45d7a891d7269e",
+  "text_sha256": "b1d2f9835bc21fa73e52040f0b966314b2f3375df0f57df8b2079da84694bdf2"
+ },
+ "recovery_hard_below": {
+  "level": "green",
+  "level_reason": {
+   "code": "no_flags",
+   "flags": []
+  },
+  "recommendation": "as_planned",
+  "flags": [],
+  "in_range": [
+   "low_hrv",
+   "hrv_low_trend",
+   "high_rhr",
+   "short_sleep",
+   "sleep_debt",
+   "low_readiness",
+   "load_spike",
+   "load_rising",
+   "recovery_incomplete"
+  ],
+  "missing": [
+   "today_done"
+  ],
+  "answer_sha256": "3ef9fe0bea0991c162020ba92070b228cd0e0f1a740b4e6a28efe3690085bacb",
+  "text_sha256": "5ca219a8b2cffb43c3faa632f7fc21aa5dee8a813de065f0bd7747645c732693"
+ },
+ "recovery_done_hard": {
+  "level": "green",
+  "level_reason": {
+   "code": "no_flags",
+   "flags": []
+  },
+  "recommendation": "as_planned",
+  "flags": [],
+  "in_range": [
+   "low_hrv",
+   "hrv_low_trend",
+   "high_rhr",
+   "short_sleep",
+   "sleep_debt",
+   "low_readiness",
+   "load_spike",
+   "load_rising"
+  ],
+  "missing": [
+   "today_done"
+  ],
+  "answer_sha256": "ad39172f05d259a3fb53cc645d1dce818f2511b601f9418d6fcd50a2aceae5f7",
+  "text_sha256": "f59c47e32b3d4fb4e9b46c55e35b8d533ef04b5a43947e090f17165462bab279"
+ },
+ "three_yellow": {
+  "level": "red",
+  "level_reason": {
+   "code": "three_yellow_flags",
+   "flags": [
+    "low_hrv",
+    "high_rhr",
+    "low_readiness"
+   ]
+  },
+  "recommendation": "shorten",
+  "flags": [
+   "low_hrv",
+   "high_rhr",
+   "low_readiness"
+  ],
+  "in_range": [
+   "hrv_low_trend",
+   "short_sleep",
+   "sleep_debt",
+   "load_spike",
+   "load_rising"
+  ],
+  "missing": [
+   "today_done"
+  ],
+  "answer_sha256": "4ae9e83e8ed9884974c69779a9d224afecc0a342762d73ab01eb78df128acde4",
+  "text_sha256": "f7d5b283a31f54fc3cb24f0abe7cdae4485c6b97a221e87823832d7a5faa3df1"
+ },
+ "red_and_yellow": {
+  "level": "red",
+  "level_reason": {
+   "code": "red_flag",
+   "flags": [
+    "sleep_debt"
+   ]
+  },
+  "recommendation": "short_zone2_or_rest",
+  "flags": [
+   "low_hrv",
+   "sleep_debt",
+   "recovery_incomplete"
+  ],
+  "in_range": [
+   "hrv_low_trend",
+   "high_rhr",
+   "low_readiness",
+   "load_spike",
+   "load_rising"
+  ],
+  "missing": [
+   "today_done"
+  ],
+  "answer_sha256": "501fef74afbb8f5843dc66885c8f96db904e95ecefcb25701169292a40bfd74c",
+  "text_sha256": "41bd6bdf5e0de67ca501899a77efe6fe92c119e260a9d1fa39771bb80cd6c2c1"
+ },
+ "incomplete": {
+  "level": "incomplete",
+  "level_reason": {
+   "code": "no_sleep_or_readiness",
+   "flags": []
+  },
+  "recommendation": "no_recovery_data",
+  "flags": [],
+  "in_range": [
+   "low_hrv",
+   "hrv_low_trend",
+   "high_rhr",
+   "load_spike",
+   "load_rising"
+  ],
+  "missing": [
+   "recovery.sleep_hours",
+   "recovery.sleep_score",
+   "recovery.readiness",
+   "recovery.recovery_hours",
+   "recovery.sleep_hhmm",
+   "recovery.rem_min",
+   "recovery.deep_min",
+   "recovery.awake_min",
+   "recovery.sleep_end_local",
+   "recovery.readiness_level",
+   "recovery.spo2_avg",
+   "recovery.spo2_min",
+   "recovery.resp_sleep_avg",
+   "load.readiness_acute_load",
+   "today_done"
+  ],
+  "answer_sha256": "a2ee79e6c506f46286ee3601e3c5f2f957bb9e50b3067a0758a24d5b731f82c2",
+  "text_sha256": "ff86cff07d1ea06b18084e1ecbf3c1b8410f04266729ebb7b9da423aa0c3eaad"
+ },
+ "incomplete_with_flag": {
+  "level": "incomplete",
+  "level_reason": {
+   "code": "no_sleep_or_readiness",
+   "flags": []
+  },
+  "recommendation": "no_recovery_data",
+  "flags": [
+   "high_rhr"
+  ],
+  "in_range": [
+   "low_hrv",
+   "hrv_low_trend",
+   "load_spike",
+   "load_rising"
+  ],
+  "missing": [
+   "recovery.sleep_hours",
+   "recovery.sleep_score",
+   "recovery.readiness",
+   "recovery.recovery_hours",
+   "recovery.sleep_hhmm",
+   "recovery.rem_min",
+   "recovery.deep_min",
+   "recovery.awake_min",
+   "recovery.sleep_end_local",
+   "recovery.readiness_level",
+   "recovery.spo2_avg",
+   "recovery.spo2_min",
+   "recovery.resp_sleep_avg",
+   "load.readiness_acute_load",
+   "today_done"
+  ],
+  "answer_sha256": "99c0d7035a57821a81c2a39792e23337fd24475824b590eda826c5b4aef6a2a8",
+  "text_sha256": "2634d1744095618fb396131e31f78b7948b0456a4da114d060f730f60917d309"
+ },
+ "no_hrv_no_rhr": {
+  "level": "green",
+  "level_reason": {
+   "code": "no_flags",
+   "flags": []
+  },
+  "recommendation": "as_planned",
+  "flags": [],
+  "in_range": [
+   "short_sleep",
+   "sleep_debt",
+   "low_readiness",
+   "load_spike",
+   "load_rising"
+  ],
+  "missing": [
+   "recovery.hrv_7d",
+   "recovery.rhr",
+   "recovery.hrv_delta",
+   "recovery.rhr_delta",
+   "today_done"
+  ],
+  "answer_sha256": "4b9a4b276d34a2a6d67b21e4d12021238389d65e71e885969d9568add8002a49",
+  "text_sha256": "73c7a44a03ebb1cb35c19f07b7863c53964ecd89f981ba8c8bde69fcf40495a5"
+ },
+ "all_flags": {
+  "level": "red",
+  "level_reason": {
+   "code": "red_flag",
+   "flags": [
+    "hrv_low_trend",
+    "sleep_debt",
+    "load_spike"
+   ]
+  },
+  "recommendation": "short_zone2_or_rest",
+  "flags": [
+   "low_hrv",
+   "hrv_low_trend",
+   "high_rhr",
+   "sleep_debt",
+   "low_readiness",
+   "load_spike",
+   "recovery_incomplete"
+  ],
+  "in_range": [],
+  "missing": [
+   "today_done"
+  ],
+  "answer_sha256": "a39720e9fe5fd4eda0dc80dcadaf6bd56b647145244b2a0cafbe2bc224e616c8",
+  "text_sha256": "6204c22f81a717a2bcbb498466021644ee1c3d7afe6e5654c4243e6fe25b7e94"
+ }
+}

@@ -3,8 +3,13 @@
 [![CI](https://github.com/ivgenich/coach-mcp-for-garmin/actions/workflows/ci.yml/badge.svg)](https://github.com/ivgenich/coach-mcp-for-garmin/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/ivgenich/coach-mcp-for-garmin/badge)](https://scorecard.dev/viewer/?uri=github.com/ivgenich/coach-mcp-for-garmin)
+[![Glama MCP server listing](https://glama.ai/mcp/servers/ivgenich/coach-mcp-for-garmin/badges/score.svg)](https://glama.ai/mcp/servers/ivgenich/coach-mcp-for-garmin)
 
 **Ask Claude "How am I today?" and get an answer from your own Garmin data, by fixed rules.**
+
+Most Garmin MCP servers hand Claude raw numbers and leave the verdict to the model. This one
+computes your daily and weekly status on the server by fixed, versioned rules, so Claude reports a
+verdict instead of guessing, and it works in Claude on your phone, not only on your computer.
 
 [![Illustration with sample data: asked "How am I today?", get_daily_status answers Green, no flags, sleep 6:15, HRV 58 ms, and "Train as planned." for an easy 48-minute run.](docs/assets/daily-status-example.png)](docs/daily-status.md)
 
@@ -112,11 +117,15 @@ Each person runs their own server, so each person pays for their own hosting.
 - **Compare periods** (`compare_periods`): the sessions, km, hours, heart rate and load of two date
   ranges, per sport and in total, and the changes, added up on the server so Claude reports sums
   instead of doing its own ([Tools](docs/tools.md#tools-in-each-mode)).
+- **Analyze one activity** (`analyze_activity`): reps against the planned workout's targets, sets with
+  fade and HR drift, and a pool swim's lengths (fins suspected, drills, rests), computed on the server
+  ([details](docs/analyze-activity.md)).
 - **Course profile** (`get_course_profile`): the climbs of a saved course.
 - **Your Garmin data** through upstream's read-only tools: activities, sleep, HRV, Body Battery,
   VO2max and more ([every tool, per mode](docs/tools.md)).
 - **Optional, off by default:** [history search](docs/history-search.md) ("find weeks like this
-  one"), [training plans](docs/training-plan.md) and [tracing](docs/tracing.md). The plans cover
+  one"), [training plans](docs/training-plan.md), [skills](docs/skills.md) (workflow guides for Claude)
+  and [tracing](docs/tracing.md). The plans cover
   running races from 3 km to the marathon, bike and swim events, triathlons, plans of several
   sports, and a fitness plan with no race. They need history search and `full` mode. They are
   training only (hours, km, minutes, metres) and a preview: nothing goes to your Garmin calendar
@@ -240,7 +249,7 @@ All pages, grouped: [docs/README.md](docs/README.md).
   [Garmin modes and login](docs/garmin-login.md) · [Connect Claude](docs/connect-claude.md)
 - **Use:** [Tools](docs/tools.md) · [Daily status](docs/daily-status.md) ·
   [Weekly status](docs/weekly-status.md) · [Training plans](docs/training-plan.md) ·
-  [History search](docs/history-search.md)
+  [History search](docs/history-search.md) · [Skills](docs/skills.md)
 - **Operate:** [Maintenance](docs/maintenance.md) · [Updates and versions](docs/updates.md) ·
   [Troubleshooting](docs/troubleshooting.md) · [Tracing](docs/tracing.md) ·
   [History worker](docs/history-worker.md)

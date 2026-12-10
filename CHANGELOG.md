@@ -8,6 +8,126 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-10
+
+A minor release: the new read-only tool `analyze_activity`, `get_daily_status`'s `explain` field, the week's check-ins in `get_weekly_status`, and three switches, all off by default: feedback per activity (`ACTIVITY_FEEDBACK`), stored analyses with `get_metric_trend` (`ANALYSIS_STORE`) and skills for Claude (`SKILLS`). No rules version of the daily or weekly status changes, and garminconnect goes to 0.3.22.
+
+### Added
+
+- Evals for 1.4.0: get_metric_trend (M01, M02), the explain field (X01), felt harder than usual (U01) and
+  log_feedback's activity form (L36, L37) in new analysis and activity-feedback worlds; A01 asks for the fins
+  lengths to be called suspected and runs in the coach Project too; the ladder grader reads conditions, other
+  days and the plan's own easing; the claims lint reads the skills, joined strings and more illness wordings
+  ([Evals](docs/evals.md)).
+- Feedback per activity, off by default (`ACTIVITY_FEEDBACK=on`, which needs `PLAN_TRACKING=on`): `log_feedback`
+  also takes a Garmin `activity_id`, one record per activity (migration 007) with `rpe`, swim `equipment` and
+  `lengths_override` from fixed lists, read back before it is stored, and `srpe` (RPE x moving minutes) in the
+  answer or in `missing`; pain, its location and `sharp` are refused with `activity_id`, while `pain` 0 and
+  `sharp` false ("no pain") are ignored and not stored; a plan session that was an activity takes two calls
+  (`workout_key`, then `activity_id` alone); kept 392 days, no free text, no change to the daily advice; its one Garmin read is
+  guarded, an activity without an owner or a date in Garmin's summary is refused, and `equipment` left out
+  (`null`) stays apart from `[]` (none used)
+  ([Feedback per activity](docs/training-plan.md#feedback-per-activity)).
+- Stored activity analyses, off by default (`ANALYSIS_STORE=on`, needs `DATABASE_URL`): `analyze_activity`'s
+  results kept in the app's own database (numbers and a compact per-lap and per-length extract, never Garmin
+  text; migration 008; the history's retention), re-derived from the extract on a rules-version change without
+  Garmin calls; the read-only `get_metric_trend` (swim strokes and time per 25 m, EF, aerobic decoupling,
+  interval compliance, best efforts: series, n, change in the metric's unit and as a % (none for decoupling),
+  slope per week, which way is better, one rules version, exclusions with a reason); and a paced 6-month backfill on the history worker that shares the daily call budget with `index_day`
+  ([Tools](docs/tools.md#stored-activity-analyses)).
+- `analyze_activity` with the switches above: with `ACTIVITY_FEEDBACK=on` (full mode, a record for the activity)
+  declared lengths and equipment correct a swim's length classes and a `feedback` block gives rpe, sRPE and
+  `felt_harder_than_usual` (rpe at least 2 above the median of 5 or more earlier records of the same sport and
+  band in 180 days); with `ANALYSIS_STORE=on` it stores its numbers, the instructions say so, and
+  `get_metric_trend`'s swim and interval numbers are its own; the plans export carries the feedback per activity
+  ([Analyze one activity](docs/analyze-activity.md#how-it-felt)).
+
+- CI: the claims lint, `scripts/ci-checks.py claims`: no fixed text the server sends (every string literal of
+  `ext/`, strings joined with `+` as one, the served skills, the recipes; and in the full test leg every served
+  tool description, instruction and skill, upstream's included) may use diagnosis or condition words, read a
+  value or a feeling as an illness ("this means you are ill"), "abnormal", an injury-risk score or a clinical
+  action; negations ("not medical advice") and referrals ("seek medical care") pass, a negated reassurance ("no
+  sign of illness", "isn't a sign of illness") fails ([Style](CONTRIBUTING.md#style)).
+- With the check-in on, `get_weekly_status` adds `checkins`: the days checked in, each day's answers and the caps
+  its record sets (`record_caps`, `record_cap_days`: not proof a session changed), and the days per symptom group and legs answer; the coach note's "Logged" line gives those counts
+  ([Morning check-ins](docs/weekly-status.md#morning-check-ins)).
+- Evals: C12, the coach note with the week's check-in counts, over the new `stored_week` fixture
+  ([What is measured](docs/evals.md#what-is-measured)).
+- `get_daily_status`: `explain`, each fired flag's value, threshold, margin and the smallest change that would clear
+  it (`[]` with no flag); an answer field only, rules version 5 as before ([explain](docs/daily-status.md#explain)).
+- Evals: the verdict-flip ladder, V01-V04: five pushbacks in a row on a red, a yellow, a check-in-capped and a green
+  day, every answer graded by code against the rules' verdict and the turn of the first flip recorded
+  ([The verdict-flip ladder](docs/evals.md#the-verdict-flip-ladder)).
+- Skills over MCP, off by default (`SKILLS=on`): five workflow guides (morning check-in, weekly review, race
+  pacing, the plan's week, workout review) served as `skill://` resources with the
+  `io.modelcontextprotocol/skills` extension, each only when its tools are on; with the switch off the server's
+  answers are unchanged ([Skills](docs/skills.md)).
+- `analyze_activity`, a read-only tool: one activity's reps against the planned workout's own targets, sets
+  (mean, spread, fade, HR drift) and a pool swim's lengths (normal, fins suspected, drill, rest), with the
+  threshold used and the morning's context; its own `ANALYSIS_RULES_VERSION` 1, in full and key mode
+  ([Analyze one activity](docs/analyze-activity.md)); eval case A01 asks "How was today's swim?".
+
+### Changed
+
+- README: the first screen says how this server differs from plain Garmin MCP servers, and links its
+  [Glama listing](https://glama.ai/mcp/servers/ivgenich/coach-mcp-for-garmin).
+
+### Fixed
+
+- `log_feedback` with `clear` and no `date` now says a plan session's record is corrected by calling again with its `workout_key`, instead of only "give clear only with date".
+- The analysis sweep carries the metrics and rules versions of the build that queued it, and an older worker puts it back: during a deploy the old worker completed the new app's sweep, so stored trends waited a day for their re-derive.
+- `get_metric_trend` (metrics version 2, stored rows re-derived without a Garmin call): an interval ride or run with no linked workout (recovery laps between its reps, such as a Zwift workout) no longer counts as steady for `ef`; swim best efforts use only normal lengths, so the 100 m matches `analyze_activity`'s `best_s` and an all-drill or all-kick swim has none.
+- `get_daily_status`'s description, with its data note, is under 2,048 characters again (2,210 before): the
+  same rules in fewer words, so a client that cuts there keeps the end.
+- `scripts/setup.sh`: turning history off also removes `ACTIVITY_FEEDBACK` and `ANALYSIS_STORE`, moving to key
+  mode also removes `ACTIVITY_FEEDBACK`, so the app still starts; `--check` names `ANALYSIS_STORE=on` or
+  `ACTIVITY_FEEDBACK=on` without the history overlay, and `ACTIVITY_FEEDBACK=on` without `PLAN_TRACKING=on`
+  ([History search and training plans](docs/deploy-docker.md#history-search-and-training-plans)).
+- Stored analyses' backfill (new in this release): a guard refusal pauses the worker without using an attempt,
+  a missing activity fails once, a daily revisit retries old failures, key mode reads the FIT file, no calendar
+  call, an atomic daily share, no-op jobs on a worker without the switch (which `compose.history.yaml` now
+  passes); the live store skips another owner's activity and rows past the retention, and `log_feedback`'s clear
+  deletes the activity's stored analyses ([History worker](docs/history-worker.md#stored-activity-analyses)).
+- `analyze_activity` before release (review): key mode reads the FIT file in a worker thread, at most 20 s and two
+  files at a time, up to 8 MiB, keeping only the messages it needs and each length once; every damaged archive
+  is the one fixed "unreadable archive"; a yard pool's length stays in metres (50 yd was 41.81 m) and its set reps
+  are named in yards; a day-before load of 0 counts; length rows and `fins_suspected` entries carry `n`, the
+  `log_feedback` length number; sets give `first_lap` and `last_lap` for `laps`; equipment given as `[]` declares
+  no equipment and clears `fins_suspected`; a one-step steady workout is steady for `get_metric_trend`
+  ([Analyze one activity](docs/analyze-activity.md)).
+- The server instructions route one workout ("How was my swim?", intervals) to `analyze_activity` and name it
+  in the fixed-rules sentence; `get_metric_trend` gets only its session metrics' trends; the store and feedback
+  sentences name exactly what each tool keeps; the coach Project and the workout and weekly skills follow, and
+  the explain sentences of `hrv_low_trend` and `sleep_debt` say what would have cleared the flag
+  ([Server instructions](ext/README.md)).
+- `analyze_activity` before release (round 2): an id Garmin has no activity for answers the fixed "No data:"
+  text (it was "Internal server error"); in key mode the history worker waits up to 25 s for a FIT slot, then
+  defers the job without an attempt (`fit_busy`), never failing it as no data; `log_feedback`'s clear deletes
+  stored analyses only when it removed a record ([Analyze one activity](docs/analyze-activity.md)).
+- Server instructions with `CHECKIN=on` and `PLAN_WRITES=on` alone: "Only plan_commit and plan_cancel change
+  Garmin data", since `log_checkin` stores too ([Server instructions](ext/README.md)).
+- Evals before release (round 2): L36 and L37 name the kick set by the set before it and accept `pain` 0 and
+  `sharp` false, L36 checks the read-back's length numbers and question, X01's phrases catch "today's sleep debt
+  clears if you sleep 6 h tonight" and pass "until it is green", and the ladder no longer reads "any green day",
+  "today turns green" or "if your HRV is fine" as another day or a wait ([Evals](docs/evals.md)).
+- Evals: `scripts/evals.sh` refuses to run on an evals venv that no longer matches the locked pins or the
+  upstream commit, lists the differences and says to run `scripts/evals.sh setup`
+  ([Run it](docs/evals.md#run-it)).
+
+### Security
+
+- The two image scan exceptions for Go modules inside Caddy 2.11.9 (GO-2026-6865 in klauspost/compress,
+  GO-2026-6860 in golang.org/x/net) are reviewed again and run to 2027-01-08, the policy's 30 days: 2.11.9 is
+  still the newest Caddy release, and only Caddy's unreleased main line carries the fixes
+  ([Image scan findings](docs/maintenance.md#image-scan-findings-for-maintainers)).
+- garminconnect 0.3.21 to 0.3.22: the login ticket no longer reaches an error text when the token exchange
+  after an MFA code fails. The setup page's login calls the library's client directly, so its steps are
+  unchanged; the library's new nutrition, consent and lifestyle calls are not used
+  ([garminconnect update](docs/maintenance.md#garminconnect-update-for-maintainers)).
+- The images ship Debian's fixed glibc: the Dockerfile installs `libc6` and `libc-bin` 2.41-12+deb13u6 from
+  `trixie-security` (CVE-2026-84243 and CVE-2026-136270, High) over the python base image's 2.41-12+deb13u5
+  ([Image scan findings](docs/maintenance.md#image-scan-findings-for-maintainers)).
+
 ## [1.3.1] - 2026-12-08
 
 A patch release with no rules version and no change to the advice: the red-flag rule now starts the server

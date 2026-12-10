@@ -301,6 +301,8 @@ jobs:
         run: actionlint -no-color
       - name: No hidden characters in the repository's text files
         run: python -B scripts/ci-checks.py text-scan
+      - name: No medical or diagnosis wording in the texts the server sends (ext/ string literals, the recipes)
+        run: python -B scripts/ci-checks.py claims
       - name: CI pins match the Dockerfile
         run: python -B scripts/ci-checks.py pin-drift
       - name: ext/version.py, and the tag on a release push

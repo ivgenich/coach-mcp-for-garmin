@@ -1,0 +1,120 @@
+{
+ "activity": {
+  "date": "2026-03-17",
+  "id": 9100000002,
+  "laps": 30,
+  "source": "splits",
+  "sport": "bike",
+  "start_local": "18:00",
+  "type": "virtual_ride"
+ },
+ "context": {
+  "previous_day": {
+   "activities": 1,
+   "date": "2026-03-16",
+   "load": 58.0
+  },
+  "readiness": {
+   "level": "MODERATE",
+   "score": 61
+  },
+  "sleep": {
+   "date": "2026-03-17",
+   "hours": 7.1,
+   "score": 78
+  }
+ },
+ "flags": [],
+ "format": "concise",
+ "kind": "activity_analysis",
+ "missing": [
+  {
+   "field": "workout",
+   "reason": "no planned workout of this sport on the Garmin calendar that day"
+  },
+  {
+   "field": "reps.target",
+   "reason": "no planned workout is linked to this activity, so no rep has a target"
+  }
+ ],
+ "reps": {
+  "bands": null,
+  "count": 13,
+  "in_sets": 12
+ },
+ "rules_version": 1,
+ "sets": [
+  {
+   "bands": null,
+   "fade_pct": 0.6,
+   "first_lap": 3,
+   "hr_drift": 0,
+   "last_lap": 9,
+   "mean": 174,
+   "pct": null,
+   "rep": "30 s",
+   "reps": 4,
+   "set": 1,
+   "spread": 3,
+   "target": null,
+   "unit": "W"
+  },
+  {
+   "bands": null,
+   "fade_pct": -1.1,
+   "first_lap": 11,
+   "hr_drift": 0,
+   "last_lap": 17,
+   "mean": 176,
+   "pct": null,
+   "rep": "120 s",
+   "reps": 4,
+   "set": 2,
+   "spread": 2,
+   "target": null,
+   "unit": "W"
+  },
+  {
+   "bands": null,
+   "fade_pct": -2.3,
+   "first_lap": 20,
+   "hr_drift": 1,
+   "last_lap": 26,
+   "mean": 175,
+   "pct": null,
+   "rep": "180 s",
+   "reps": 4,
+   "set": 3,
+   "spread": 4,
+   "target": null,
+   "unit": "W"
+  }
+ ],
+ "thresholds": {
+  "ftp_w": {
+   "date": "2026-02-02",
+   "source": "garmin_cycling_ftp",
+   "value": 210
+  }
+ },
+ "thresholds_used": {
+  "band_near_pct": 5.0,
+  "min_lap_s": 10.0,
+  "similar_rep_pct": 10.0,
+  "unlinked_split_ratio": 1.25
+ },
+ "totals": {
+  "avg_hr": 118,
+  "avg_power": 131,
+  "distance_km": 33.25,
+  "duration_min": 60.4,
+  "load": 66.0,
+  "max_hr": 139,
+  "moving_min": 58.6,
+  "np": 148
+ },
+ "workout": {
+  "linked": false,
+  "match": null
+ }
+}

@@ -12,19 +12,24 @@ FROM caddy:2.11.9@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b
 FROM python:3.12.16-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 
 # Debian fixed openssl in trixie-security (3.5.10-1~deb13u1, DSA-6682-1: nine High
-# advisories) before the python image above was rebuilt: it still has 3.5.9-1~deb13u1.
-# Python's ssl module uses libssl for the HTTPS calls to Garmin. So the three
-# packages of Debian's openssl the base image has are installed again, at exactly
-# the fixed version, from the security suite its apt sources already list; nothing
-# else is installed or upgraded. Remove this RUN once the python digest moves to an
-# image that has 3.5.10-1~deb13u1 or later (apt refuses to downgrade, so a newer base
-# fails the build here): scripts/ci-checks.py pin-drift fails as soon as the digest
-# moves, as a reminder (DEBIAN_PINS_BASE; docs/maintenance.md, "Image scan findings").
-# trixie-security lists only the newest version of a package: after Debian's next
-# openssl update this exact version is gone from it and the build fails here, so
-# move the three pins to the new version (or drop the RUN if the base has it).
+# advisories) and glibc (2.41-12+deb13u6: CVE-2026-84243 and CVE-2026-136270, both
+# High) before the python image above was rebuilt: it still has openssl
+# 3.5.9-1~deb13u1 and glibc 2.41-12+deb13u5. Python's ssl module uses libssl for the
+# HTTPS calls to Garmin, and every process links libc. So the packages of those two
+# the base image has (openssl's three, glibc's libc6 and libc-bin) are installed
+# again, each at exactly its fixed version, from the security suite its apt sources
+# already list; nothing else is installed or upgraded. Drop a package's pins once the
+# python digest moves to an image that has its fixed version or later (apt refuses
+# to downgrade, so a newer base fails the build here): scripts/ci-checks.py pin-drift
+# fails as soon as the digest moves, as a reminder (DEBIAN_PINS_BASE;
+# docs/maintenance.md, "Image scan findings"). trixie-security lists only the newest
+# version of a package: after Debian's next update of one of them its exact version
+# is gone from it and the build fails here, so move that package's pins to the new
+# version (or drop them if the base has it).
 RUN apt-get update \
     && apt-get install --yes --no-install-recommends \
+        libc-bin=2.41-12+deb13u6 \
+        libc6=2.41-12+deb13u6 \
         libssl3t64=3.5.10-1~deb13u1 \
         openssl=3.5.10-1~deb13u1 \
         openssl-provider-legacy=3.5.10-1~deb13u1 \
@@ -87,7 +92,7 @@ RUN if [ "${#GARMIN_MCP_SHA256}" -ne 64 ] || [ -z "${GARMIN_MCP_SHA256##*[!0-9a-
     && export PIP_NO_INDEX=1 \
     && pip install -c /tmp/constraints.txt --require-hashes \
         "python-dotenv==1.2.2" \
-        "garminconnect==0.3.21" \
+        "garminconnect==0.3.22" \
         "requests==2.33.0" \
         "fitparse>=1.2.0" \
         "mcp==2.3.0"

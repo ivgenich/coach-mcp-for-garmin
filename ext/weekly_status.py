@@ -60,6 +60,12 @@ Decisions worth knowing:
   get_gear_stats), km against the gear's maximumMeters when one is set.
   Gear uuids, the profile number and device ids are used for the calls only
   and never leave this module (not in the result, the sources or the text).
+- Check-ins (1.3.2, CHECKIN=on): "checkins" holds the week's stored morning
+  check-ins as stored (checkin.checkins_between), their counts, and the caps
+  each record sets under daily rules v5 (record_caps, the caps log_checkin
+  lists; not what changed that day's advice). It
+  feeds no flag and no level; with the switch off, or when the read fails or
+  is slower than PLAN_TIMEOUT_S, there is no "checkins" key.
 - Names typed in Garmin (the long session's activity name, gear names) are
   cleaned where they are read (text_hygiene.name_or_none); the include_sources
   debug subtree is cleaned as a whole. A failed source carries a fixed phrase
@@ -74,6 +80,7 @@ from __future__ import annotations
 
 import asyncio
 import datetime as dt
+import importlib
 import re
 import threading
 import time
@@ -1421,6 +1428,82 @@ async def feedback_by_date(data: Mapping[str, Any], start: dt.date, end: dt.date
     return found[0] if found is not None else None
 
 
+# 1.3.2: the week's morning check-ins (CHECKIN=on). The same fields and values as the daily status' "checkin"
+# (daily_status.checkin_out), the answers counted as given; no rule reads them here.
+CHECKIN_LEGS = ("fresh", "normal", "heavy", "sore")
+CHECKIN_SYMPTOMS = (ds.SYMPTOMS_NONE, ds.SYMPTOMS_ABOVE, ds.SYMPTOMS_BELOW)
+_SYMPTOMS_EN = {
+    ds.SYMPTOMS_NONE: "none",
+    ds.SYMPTOMS_ABOVE: "nose and throat",
+    ds.SYMPTOMS_BELOW: "chest, fever or aches",
+}
+_CAP_EN = {ds.CAP_REST: "rest", ds.CAP_NO_HARD: "no hard session", ds.CAP_SHORTEN: "shorten"}
+
+
+def checkins_section(
+    records: Any, start: dt.date, end: dt.date, caps_of: Callable[[Mapping[str, Any]], List[str]]
+) -> Dict[str, Any]:
+    """The "checkins" block of the week start..end from the stored records (checkin.checkins_between): the days
+    with a check-in of the days in the week, each day's fields as stored (daily_status.checkin_out: anything
+    else reads as not answered) with the caps it sets under daily rules v5 (caps_of: checkin.record_caps, the
+    caps log_checkin lists: record_caps, what the record sets, not what changed that day's advice), the days with
+    such a cap (record_cap_days), and the days per symptom group and per legs answer (a field
+    not answered is not counted). One record per date, the first one given."""
+    days: Dict[dt.date, Dict[str, Any]] = {}
+    for value in records if isinstance(records, list) else []:
+        day = _iso_day(value.get("date", value.get("day"))) if isinstance(value, Mapping) else None
+        record = ds.checkin_out(value)
+        if day is None or record is None or not start <= day <= end or day in days:
+            continue
+        days[day] = {"date": day.isoformat(), **record, "record_caps": list(caps_of(record))}
+    by_day = [days[d] for d in sorted(days)]
+    return {
+        "days": (end - start).days + 1,
+        "checked_in": len(by_day),
+        "by_day": by_day,
+        "record_cap_days": sum(1 for d in by_day if d["record_caps"]),
+        "symptoms": {g: sum(1 for d in by_day if d["symptoms"] == g) for g in CHECKIN_SYMPTOMS},
+        "legs": {g: sum(1 for d in by_day if d["legs"] == g) for g in CHECKIN_LEGS},
+    }
+
+
+async def checkins_week(data: Mapping[str, Any], start: dt.date, end: dt.date) -> Optional[Dict[str, Any]]:
+    """The week's "checkins" block (checkins_section) with the check-in on, read within PLAN_TIMEOUT_S in a
+    daemon thread (daily_status.plan_call, as the daily status reads its check-in); None when the switch is off,
+    the module is missing, or the read failed or was slower. The account hint is week_profile_id's (checkin.py
+    binds the account itself). Never raises; it feeds no flag and no level."""
+    try:
+        module = importlib.import_module("checkin")
+    except ImportError:
+        return None
+    try:
+        on = bool(module.enabled())
+        read, caps_of = module.checkins_between, module.record_caps
+    except Exception as exc:  # noqa: BLE001 - no check-in block, never a failed report
+        sc.log_soft_failure(ds.log, "checkin: the check-in reader is not available", exc)
+        return None
+    if not on:
+        return None
+    hint = week_profile_id(data, start, end)
+
+    def lookup() -> Tuple[Any]:
+        return (read(hint, start, end),)
+
+    found = await ds.plan_call(lookup, PLAN_TIMEOUT_S, what="checkin", expected=ds.checkin_expected())
+    if found is None or found[0] is None:
+        return None
+    return checkins_section(found[0], start, end, caps_of)
+
+
+def _with_checkins(status: Dict[str, Any], block: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """status with "checkins" right after "sleep" (None: status as it was)."""
+    if block is None:
+        return status
+    items = list(status.items())
+    at = [k for k, _ in items].index("sleep") + 1
+    return dict(items[:at] + [("checkins", block)] + items[at:])
+
+
 async def _with_plan_sections(
     status: Dict[str, Any],
     data: Mapping[str, Any],
@@ -1441,6 +1524,26 @@ async def _with_plan_sections(
     items = list(status.items())
     at = [k for k, _ in items].index("plan") + 1
     return dict(items[:at] + added + items[at:])
+
+
+async def _with_store_sections(
+    status: Dict[str, Any],
+    data: Mapping[str, Any],
+    start: dt.date,
+    end: dt.date,
+    zone: Any,
+    today: dt.date,
+    activities_ok: bool,
+    key_mode: bool,
+) -> Dict[str, Any]:
+    """status with what the server's own database adds, read side by side: the plan sections (_with_plan_sections,
+    full mode only) and the week's check-ins (checkins_week, both modes)."""
+    checkins = checkins_week(data, start, end)
+    if key_mode:
+        return _with_checkins(status, await checkins)
+    plans = _with_plan_sections(status, data, start, end, zone, today, activities_ok)
+    status, block = await asyncio.gather(plans, checkins)
+    return _with_checkins(status, block)
 
 
 async def build_weekly_status(
@@ -1552,8 +1655,7 @@ async def build_weekly_status(
         "body": body_section(weighs, start, end),
         "gear": gear,
     }
-    if not key_mode:
-        status = await _with_plan_sections(status, data, start, end, zone, current.date(), volume_ok)
+    status = await _with_store_sections(status, data, start, end, zone, current.date(), volume_ok, key_mode)
     if volume_cut:
         status["volume"]["change_pct"] = None
     flags = evaluate_flags(status)
@@ -1690,8 +1792,68 @@ def _plan_lines_txt(status: Mapping[str, Any], n: Callable[[Any], str]) -> List[
     return [t for t in texts if t]
 
 
-def _lines(status: Dict[str, Any], compact: bool) -> List[Tuple[str, List[Segment]]]:
-    """(kind, segments) lines: kind "head" (bold line), "item" (bullet) or "plain"."""
+def _sleep_txt(sleep: Mapping[str, Any], t: Mapping[str, Any]) -> str:
+    """The text's Sleep line."""
+    if not sleep.get("nights"):
+        return f"Sleep: {NO_DATA}"
+    n = sc.num_txt
+    text = (
+        f"Sleep: average {_hm(sleep.get('avg_hhmm'))} over {_count(sleep['nights'], 'night')}"
+        f" · under {n(t['sleep_h'])} h: {n(sleep.get('nights_under_6h'))}"
+    )
+    if sleep.get("avg_score") is not None:
+        text += f" · average score {n(sleep['avg_score'])}"
+    return text
+
+
+def _checkin_day_txt(day: Mapping[str, Any]) -> str:
+    """One check-in day: "Wed 4 Mar: feel 2, legs sore, nose and throat, pain 5 (knee, not sharp); caps it sets: no
+    hard session, shorten". A field not answered says so."""
+    when = _iso_day(day.get("date"))
+    parts = [f"feel {sc.num_txt(day['feel'])}" if day.get("feel") is not None else "feel not answered"]
+    parts.append(f"legs {day['legs']}" if day.get("legs") else "legs not answered")
+    symptoms = day.get("symptoms")
+    parts.append(f"symptoms {_SYMPTOMS_EN.get(str(symptoms), NO_DATA)}" if symptoms else "symptoms not answered")
+    pain = day.get("pain")
+    if pain is None:
+        parts.append("pain not answered")
+    elif pain == 0:
+        parts.append("no pain")
+    else:
+        where = str(day.get("pain_location") or NO_DATA).replace("_", " ")
+        parts.append(f"pain {sc.num_txt(pain)} ({where}, {'sharp' if day.get('sharp') else 'not sharp'})")
+    text = (f"{sc.en_weekday(when, short=True)} {sc.en_date(when)}: " if when else "") + ", ".join(parts)
+    caps = [_CAP_EN.get(str(c), str(c)) for c in day.get("record_caps") or []]
+    return text + (f"; caps it sets: {', '.join(caps)}" if caps else "")
+
+
+def _checkin_lines(block: Any, head: Callable[[str], None], item: Callable[..., None], by_day: bool) -> None:
+    """The text's "Morning check-in" part from status.checkins (nothing without the block): the days checked in,
+    the days per symptom group and legs answer, and with by_day one line per day."""
+    if not isinstance(block, dict):
+        return
+    n = sc.num_txt
+    head("Morning check-in")
+    text = f"Checked in: {n(block.get('checked_in'))} of {_count(block.get('days'), 'day')}"
+    if block.get("checked_in"):
+        text += f" · days whose check-in sets a cap: {n(block.get('record_cap_days'))}"
+    item(text)
+    for label, counts, names in (
+        ("Symptoms (days)", block.get("symptoms"), _SYMPTOMS_EN),
+        ("Legs (days)", block.get("legs"), {g: g for g in CHECKIN_LEGS}),
+    ):
+        shown = [f"{names[k]} {n(v)}" for k, v in (counts or {}).items() if k in names and v]
+        if shown:
+            item(f"{label}: " + ", ".join(shown))
+    if by_day:
+        for day in block.get("by_day") or []:
+            if isinstance(day, Mapping):
+                item(_checkin_day_txt(day))
+
+
+def _lines(status: Dict[str, Any], compact: bool, checkin_days: bool = False) -> List[Tuple[str, List[Segment]]]:
+    """(kind, segments) lines: kind "head" (bold line), "item" (bullet) or "plain". checkin_days: a line per
+    check-in day (with "checkins" only)."""
     t = {**THRESHOLDS, **(status.get("thresholds") or {})}
     n = sc.num_txt
     lines: List[Tuple[str, List[Segment]]] = []
@@ -1723,17 +1885,8 @@ def _lines(status: Dict[str, Any], compact: bool) -> List[Tuple[str, List[Segmen
         if not compact and hrv.get("balanced_low") is not None and hrv.get("balanced_upper") is not None:
             text += f" · balanced range {n(hrv['balanced_low'])}–{n(hrv['balanced_upper'])}"
         item(text)
-    sleep = status.get("sleep") or {}
-    if not sleep.get("nights"):
-        item(f"Sleep: {NO_DATA}")
-    else:
-        text = (
-            f"Sleep: average {_hm(sleep.get('avg_hhmm'))} over {_count(sleep['nights'], 'night')}"
-            f" · under {n(t['sleep_h'])} h: {n(sleep.get('nights_under_6h'))}"
-        )
-        if sleep.get("avg_score") is not None:
-            text += f" · average score {n(sleep['avg_score'])}"
-        item(text)
+    item(_sleep_txt(status.get("sleep") or {}, t))
+    _checkin_lines(status.get("checkins"), head, item, checkin_days)
 
     head("Volume (vs last week)")
     volume = status.get("volume") or {}
@@ -1885,16 +2038,19 @@ def render_text(status: Dict[str, Any], fmt: str = "markdown") -> str:
 
     fmt="markdown" (the only format): **bold**, "- " bullets, Markdown
     special characters escaped. Nulls print "no data". Gear lines only for
-    gear at or above the limit.
+    gear at or above the limit. Over MAX_WORDS, the check-in's day lines go
+    first, then the details the compact text leaves out.
     """
     if fmt != "markdown":
         raise ValueError("fmt must be 'markdown'")
     # Key mode: the text ends with the note, which counts toward MAX_WORDS.
     note = status.get("key_mode_note")
     end = [("plain", [(note, False)])] if note else []
-    text = _format(_lines(status, compact=False) + end)
-    if sc.word_count(text) > MAX_WORDS:
-        text = _format(_lines(status, compact=True) + end)
+    # 1.3.2: the check-in's day lines go first, so the rest of the text is as without them.
+    for compact, days in ((False, True), (False, False), (True, False)):
+        text = _format(_lines(status, compact, checkin_days=days) + end)
+        if sc.word_count(text) <= MAX_WORDS:
+            break
     return text
 
 
@@ -1935,6 +2091,8 @@ def register_tools(app: Any, get_client: Callable[[], Any], key_mode: bool = Fal
         means no value (listed in "missing"). decoupling_pct: negative = heart
         rate rose relative to power/speed in the second half (drift); within
         +-5% is stable; positive = output rose relative to heart rate.
+        "checkins" (when present): the week's morning check-ins as stored;
+        record_caps are the caps a record sets, not proof a session changed.
 
         Args:
             end_date: Last day of the week, YYYY-MM-DD. Empty = yesterday.

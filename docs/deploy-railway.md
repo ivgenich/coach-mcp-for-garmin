@@ -92,10 +92,10 @@ Get the files, in a terminal:
 ```
 git clone https://github.com/ivgenich/coach-mcp-for-garmin.git
 cd coach-mcp-for-garmin
-git checkout v1.3.1
+git checkout v1.4.0
 ```
 
-Use the newest release tag from the repository's **Releases** page in place of `v1.3.1`.
+Use the newest release tag from the repository's **Releases** page in place of `v1.4.0`.
 
 ```bash
 GARMIN_AUTH=full REPORT_TZ=Area/City ./scripts/deploy.sh    # your IANA zone, e.g. REPORT_TZ=Europe/London
@@ -142,7 +142,7 @@ with `git stash push`, and run it again. It needs git and a Railway CLI that has
 A release only. It stops, before it calls Railway, unless the checked-out commit is the commit of
 an annotated `vX.Y.Z` tag (every release has one; a lightweight tag made by hand does not count)
 that is on `origin/main` in your clone; it prints the tag it deploys
-(`Release v1.3.1 (on origin/main).`). A clone checked out at a release tag passes. If it says the
+(`Release v1.4.0 (on origin/main).`). A clone checked out at a release tag passes. If it says the
 tag is not on `origin/main` here, run `git fetch --tags origin` first. To deploy a commit that is
 not a release (your own change, say), add `--not-a-release`.
 
@@ -231,8 +231,10 @@ stops the server at startup with a `launch: config error:` line, like the settin
 | `OTEL_EXPORTER_OTLP_HEADERS` | usually, with `TRACING=on` | The service's auth header as `name=value`, a secret: set it with the `read -rs` line above. Caddy never sees it, and the server takes it out of its environment once read. |
 | `HISTORY_SEARCH` | no, default `off` | `on` adds the history tools `find_similar_weeks` and `search_history` ([History search](history-search.md)). Needs an image built with `HISTORY=1`, a Postgres service and a worker service. |
 | `CHECKIN` | no, default `off` | `on` adds the morning check-in tools `log_checkin` and `get_checkins` ([Morning check-in](tools.md#morning-check-in)). Needs an image built with `HISTORY=1` and `DATABASE_URL` (a Postgres service); pgvector, the worker and the cron service are not needed. Set it on the app service only. |
-| `HISTORY` | with `HISTORY_SEARCH=on` or `CHECKIN=on` | `1` makes Railway build the image with the history packages (about 140 MB more). Railway passes service variables to the build. Set it on the app (with history search also on the worker and the cron service), before their first build. |
-| `DATABASE_URL` | with `HISTORY_SEARCH=on` or `CHECKIN=on` | The Postgres URL, a secret. On Railway set it to the reference `${{Postgres.DATABASE_URL}}` in the dashboard, so the value is never typed. |
+| `SKILLS` | no, default `off` | `on` serves workflow guides for Claude as `skill://` resources, only for the tools that are on ([Skills](skills.md)). No database needed. Set it on the app service only. |
+| `ANALYSIS_STORE` | no, default `off` | `on` keeps `analyze_activity`'s results (numbers only) in the app's database and adds the read-only `get_metric_trend` ([Stored activity analyses](tools.md#stored-activity-analyses)). Needs an image built with `HISTORY=1` and `DATABASE_URL`. Set it on the app; with history search on, also on the worker and the cron service for the paced 6-month backfill. |
+| `HISTORY` | with `HISTORY_SEARCH=on`, `CHECKIN=on` or `ANALYSIS_STORE=on` | `1` makes Railway build the image with the history packages (about 140 MB more). Railway passes service variables to the build. Set it on the app (with history search also on the worker and the cron service), before their first build. |
+| `DATABASE_URL` | with `HISTORY_SEARCH=on`, `CHECKIN=on` or `ANALYSIS_STORE=on` | The Postgres URL, a secret. On Railway set it to the reference `${{Postgres.DATABASE_URL}}` in the dashboard, so the value is never typed. |
 | `HISTORY_TOKEN_KEY` | with `HISTORY_SEARCH=on` in `full` mode | 32 random bytes in base64 or hex, a secret, the same on the app and the worker: the worker reads the Garmin login from Postgres with it ([History worker](history-worker.md)). |
 | `ROLE` | no, default `app` | `worker` on the worker service, `enqueue` on the cron service; both need `HISTORY_SEARCH=on`. |
 | `WORKER_CONCURRENCY` | no, default `1` | Job threads in one worker, 1 to 4. More threads never mean more Garmin calls: every worker shares one rate limit. |

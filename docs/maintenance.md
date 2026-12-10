@@ -133,7 +133,7 @@ it: `railway variable delete MCP_BEARER_TOKEN`.
 ## Back up before a deploy (Railway)
 
 With history search on, the Postgres database holds your training plans, the feedback you logged after
-each session and the feedback by date. Two things need a copy before a deploy, and they are in two places:
+each session, the feedback by date and (from 1.4.0, `ACTIVITY_FEEDBACK=on`) the feedback per activity. Two things need a copy before a deploy, and they are in two places:
 
 - **The plans and the feedback** (in the database). From 1.2.5 on, `./scripts/deploy.sh` exports them
   before each upload when `HISTORY_SEARCH=on`: the running server writes them as JSON over `railway ssh`,
@@ -157,6 +157,12 @@ each session and the feedback by date. Two things need a copy before a deploy, a
   ```
 
   Delete the copies once the new version has run for a week without a rollback.
+
+The feedback per activity (`ACTIVITY_FEEDBACK=on`, [Training plans](training-plan.md#feedback-per-activity):
+rpe, equipment and declared lengths) is in the export from 1.4.0, as the table `activity_feedback`, when the
+database has it; importing it needs a server of 1.4.0 or later. The stored activity analyses (`ANALYSIS_STORE=on`,
+[Tools](tools.md#stored-activity-analyses)) are not: the worker computes them from Garmin again, as the history
+days.
 
 The morning check-ins (`CHECKIN=on`, [Tools](tools.md#morning-check-in)) are in the same database but not in
 the export: they are kept 90 days and a deploy changes none of them. A Postgres backup holds the check-ins
@@ -363,7 +369,7 @@ conflict with the image's).
 ## garminconnect update (for maintainers)
 
 `garminconnect` is the library that logs in to Garmin and sends every request in full mode. Since
-1.2.2 it is pinned apart from upstream garmin_mcp (0.3.21; upstream's `pyproject.toml` still says
+1.2.2 it is pinned apart from upstream garmin_mcp (0.3.22; upstream's `pyproject.toml` still says
 `garminconnect==0.3.2`, so `pip check` reports that conflict and CI expects it). Dependabot never
 proposes it. To move it:
 
@@ -418,17 +424,20 @@ differs from `git hash-object licenses/caddy/LICENSE`, vendor the new text (`--j
 Then add the tag and the blob id to `CADDY_LICENSE_BLOBS` in `scripts/tests/test_edge_files.py`, and put the new
 version in `NOTICE`.
 
-On top of the python base, the Dockerfile's first `RUN` installs Debian's openssl again at a fixed
-version: `libssl3t64`, `openssl` and `openssl-provider-legacy` (the three packages of Debian's openssl
-in the base image) at `3.5.10-1~deb13u1` from `trixie-security` (DSA-6682-1, nine High advisories),
-because `python:3.12.16-slim` still has `3.5.9-1~deb13u1`. Those pins were made for the base image's
+On top of the python base, the Dockerfile's first `RUN` installs Debian's openssl and glibc again at
+fixed versions: `libssl3t64`, `openssl` and `openssl-provider-legacy` (the three packages of Debian's
+openssl in the base image) at `3.5.10-1~deb13u1` from `trixie-security` (DSA-6682-1, nine High
+advisories), because `python:3.12.16-slim` still has `3.5.9-1~deb13u1`; and `libc6` and `libc-bin` at
+`2.41-12+deb13u6` (CVE-2026-84243 and CVE-2026-136270, High), because it still has `2.41-12+deb13u5`.
+Those pins were made for the base image's
 digest, which `DEBIAN_PINS_BASE` in `scripts/ci-checks.py` records: `ci-checks.py pin-drift` fails as
 soon as the Dockerfile's python digest moves (Dependabot's docker pull request included). Then look at
-the new image's openssl:
-`docker run --rm --entrypoint dpkg-query python:<tag>@sha256:<digest> -W libssl3t64 openssl openssl-provider-legacy`.
-At the pinned version or later, delete the `RUN apt-get ...` step and the comment above it and set
-`DEBIAN_PINS_BASE = ""` (a later version would fail the build anyway: apt refuses to downgrade). Still
-older, put the new digest into `DEBIAN_PINS_BASE` and keep the step. A build that fails with
+the new image's packages:
+`docker run --rm --entrypoint dpkg-query python:<tag>@sha256:<digest> -W libc6 libc-bin libssl3t64 openssl openssl-provider-legacy`.
+Drop the pins of each package at its pinned version or later (a later version would fail the build
+anyway: apt refuses to downgrade); with no pin left, delete the `RUN apt-get ...` step and the comment
+above it and set `DEBIAN_PINS_BASE = ""`. With pins left, put the new digest into `DEBIAN_PINS_BASE`
+and keep the step. A build that fails with
 `Version '3.5.10-1~deb13u1' for 'libssl3t64' was not found` means Debian has published a newer
 openssl update, which replaces this one in `trixie-security`: pin all three packages at that version.
 

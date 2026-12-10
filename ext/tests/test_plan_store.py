@@ -853,7 +853,7 @@ class MemoryStore(WriteContract, unittest.TestCase):
         self.store.set_status(ended, "cancelled")
         self.store.tokens["t"] = {"plan_id": fresh, "expires_at": self.clock.now - dt.timedelta(days=8)}
         out = self.store.retention()
-        self.assertEqual(out, {"plans": 1, "tokens": 1, "day_feedback": 0})
+        self.assertEqual(out, {"plans": 1, "tokens": 1, "day_feedback": 0, "activity_feedback": 0})
         self.assertIsNone(self.store.get_plan(self.fp, old))
         self.assertIsNotNone(self.store.get_plan(self.fp, ended))
         self.clock.now += dt.timedelta(days=ps.ENDED_DAYS + 1)
@@ -1123,7 +1123,9 @@ class PostgresStore(WriteContract, unittest.TestCase):
     def test_retention_on_the_callers_connection(self):
         pid, _, _ = self.save()
         with self.store.transaction() as conn:
-            self.assertEqual(self.store.retention(conn=conn), {"plans": 0, "tokens": 0, "day_feedback": 0})
+            self.assertEqual(
+                self.store.retention(conn=conn), {"plans": 0, "tokens": 0, "day_feedback": 0, "activity_feedback": 0}
+            )
         future = dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=ps.DRAFT_DAYS + 1)
         self.assertEqual(self.store.retention(future)["plans"], 1)
         self.assertIsNone(self.store.get_plan(self.fp, pid))
@@ -1157,7 +1159,9 @@ class ProtocolIsComplete(unittest.TestCase):
             return [(p.name, p.kind, p.default) for p in inspect.signature(fn).parameters.values()]
 
         proto = public(ps.PlanStore)
-        self.assertEqual(len(proto), 31)  # 1.2.5: save_day_feedback, day_feedback, clear_day_feedback
+        # 1.2.5: save_day_feedback, day_feedback, clear_day_feedback; 1.4.0: save_activity_feedback,
+        # activity_feedback, activity_rpe_history, clear_activity_feedback
+        self.assertEqual(len(proto), 35)
         stores = (ps.MemoryPlanStore, ps.PgPlanStore)
         for cls in stores:
             self.assertEqual(proto - public(cls), set(), cls.__name__)

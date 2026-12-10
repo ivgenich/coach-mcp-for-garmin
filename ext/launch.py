@@ -85,6 +85,12 @@ below runs):
 - CHECKIN=on: log_checkin and get_checkins (checkin_tools.py) join the list
   in both Garmin modes, and the app creates their table at startup; it needs
   DATABASE_URL only, not HISTORY_SEARCH (docs/tools.md);
+- SKILLS=on: main() passes skills_server's MCP Skills extension to the server, which then serves the
+  workflow guides in ext/skills/ whose tools are on, as skill:// resources (docs/skills.md);
+- ANALYSIS_STORE=on: get_metric_trend (analysis_tools.py) joins the list in
+  both Garmin modes, analyze_activity stores its results, and the app creates
+  their table at startup; it needs DATABASE_URL only (the worker's backfill
+  needs HISTORY_SEARCH=on; docs/tools.md, docs/history-worker.md);
 - ROLE=worker or enqueue: main() runs worker.py's or enqueue.py's main()
   instead of the server (entrypoint.sh starts those directly;
   docs/history-worker.md).
@@ -121,6 +127,7 @@ from typing import Any, cast
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
+import analyze_activity  # noqa: E402
 import auth_config  # noqa: E402
 import auth_http  # noqa: E402
 import auth_store  # noqa: E402
@@ -164,7 +171,9 @@ _KEY_MODE = False
 # registration. All of this repo's tools are read-only; a tool missing from
 # this set would register unannotated (and the read-only policy below would
 # refuse to expose it).
-EXTRA_READ_ONLY_TOOLS = frozenset({"compare_periods", "get_course_profile", "get_daily_status", "get_weekly_status"})
+EXTRA_READ_ONLY_TOOLS = frozenset(
+    {"analyze_activity", "compare_periods", "get_course_profile", "get_daily_status", "get_weekly_status"}
+)
 # The history-search tools (history_tools.py): read-only, they read only
 # Postgres and never call Garmin. They join the allowed list only with
 # HISTORY_SEARCH=on (allowed_tools()), outside config/enabled-tools.txt, and
@@ -195,12 +204,29 @@ PLAN_REVIEW_TOOLS = frozenset({"plan_review_week"})
 CHECKIN_WRITE_TOOLS = frozenset({"log_checkin"})
 CHECKIN_READ_TOOLS = frozenset({"get_checkins"})
 CHECKIN_EFFECTS = {"log_checkin": "DESTRUCTIVE_TOOLS"}
-# Tools that never call Garmin: the call guard skips them.
+# The stored activity analyses (ANALYSIS_STORE=on, which needs DATABASE_URL only): get_metric_trend reads only the
+# app's database (the one Garmin call that may find the account goes through the guard inside analysis_tools),
+# read-only, in both Garmin modes, joined from the switch like CHECKIN_READ_TOOLS.
+ANALYSIS_READ_TOOLS = frozenset({"get_metric_trend"})
+# Tools the call guard skips: they never call Garmin, or guard their one Garmin call themselves (log_checkin,
+# get_metric_trend, and log_feedback's activity form with ACTIVITY_FEEDBACK=on: plan_tools.ActivityFeedback).
 NO_GARMIN_TOOLS = (
-    HISTORY_TOOLS | frozenset({"plan_get"}) | PLAN_TRACKING_TOOLS | CHECKIN_WRITE_TOOLS | CHECKIN_READ_TOOLS
+    HISTORY_TOOLS
+    | frozenset({"plan_get"})
+    | PLAN_TRACKING_TOOLS
+    | CHECKIN_WRITE_TOOLS
+    | CHECKIN_READ_TOOLS
+    | ANALYSIS_READ_TOOLS
 )
 # This repo's read-only tools: patch() merges exactly these into upstream's READ_ONLY_TOOLS.
-OWN_READ_TOOLS = EXTRA_READ_ONLY_TOOLS | HISTORY_TOOLS | PLAN_READ_TOOLS | PLAN_REVIEW_TOOLS | CHECKIN_READ_TOOLS
+OWN_READ_TOOLS = (
+    EXTRA_READ_ONLY_TOOLS
+    | HISTORY_TOOLS
+    | PLAN_READ_TOOLS
+    | PLAN_REVIEW_TOOLS
+    | CHECKIN_READ_TOOLS
+    | ANALYSIS_READ_TOOLS
+)
 # The plan write tools. Never merged into READ_ONLY_TOOLS, and never named in config/enabled-tools.txt or
 # GARMIN_ENABLED_TOOLS (both stay errors). PLAN_WRITE_TOOLS join the allowed list only with PLAN_WRITES=on and
 # PLAN_TRACKING_TOOLS only with PLAN_TRACKING=on (allowed_tools()); patch() then merges them into upstream's
@@ -413,7 +439,7 @@ def allowed_tools(environ):
     With HISTORY_SEARCH=on (ROLE=app) the HISTORY_TOOLS join the list in
     both modes; with PLAN_TOOLS=on too the PLAN_READ_TOOLS join it (full mode
     only), and with PLAN_TRACKING=on the PLAN_REVIEW_TOOLS. With CHECKIN=on (ROLE=app) CHECKIN_READ_TOOLS
-    join it in both modes. Of OWN_WRITE_TOOLS only PLAN_WRITE_TOOLS (PLAN_WRITES=on), PLAN_TRACKING_TOOLS
+    join it in both modes, and with ANALYSIS_STORE=on (ROLE=app) ANALYSIS_READ_TOOLS. Of OWN_WRITE_TOOLS only PLAN_WRITE_TOOLS (PLAN_WRITES=on), PLAN_TRACKING_TOOLS
     (PLAN_TRACKING=on), PLAN_APPLY_TOOLS (both) and CHECKIN_WRITE_TOOLS (CHECKIN=on) join it, from their switch
     only, never from a tool list.
     """
@@ -444,6 +470,11 @@ def allowed_tools(environ):
         read_only = read_only | (CHECKIN_READ_TOOLS - write)
         if available is not None:
             available = frozenset(available) | CHECKIN_READ_TOOLS
+    if analysis_tool_names(features):
+        baked = list(baked) + sorted(ANALYSIS_READ_TOOLS)
+        read_only = read_only | (ANALYSIS_READ_TOOLS - write)
+        if available is not None:
+            available = frozenset(available) | ANALYSIS_READ_TOOLS
     allowed, errors = resolve_tools(environ, baked, read_only, write, available)
     if errors:
         raise ConfigError(errors)
@@ -460,6 +491,14 @@ def allowed_tools(environ):
             allowed = allowed | (PLAN_APPLY_TOOLS - _upstream_write_tools())
     allowed = allowed | ((checkin_tool_names(features) & CHECKIN_WRITE_TOOLS) - _upstream_write_tools())
     return allowed | (plan_tracking_tools(features, key_mode=available is not None) - _upstream_write_tools())
+
+
+def analysis_tool_names(features):
+    """The tool ANALYSIS_STORE=on turns on (get_metric_trend), ROLE=app only, in both Garmin modes; feature_config
+    allows the switch only with a valid DATABASE_URL."""
+    if not (getattr(features, "analysis_store", False) and features.role == "app"):
+        return frozenset()
+    return ANALYSIS_READ_TOOLS
 
 
 def checkin_tool_names(features):
@@ -1267,6 +1306,8 @@ def _package_errors(features):
         errors.append(feature_config.ERR_H11)
     if getattr(features, "checkin", False) and not all(_has_module(m) for m in feature_config.CHECKIN_PACKAGES):
         errors.append(feature_config.ERR_C4)
+    if getattr(features, "analysis_store", False) and not all(_has_module(m) for m in feature_config.CHECKIN_PACKAGES):
+        errors.append(feature_config.ERR_A3)
     return errors
 
 
@@ -1373,12 +1414,15 @@ def patch(garmin_auth="full"):
         daily_status.register_tools(app, get_client, key_mode=keyed)
         weekly_status.register_tools(app, get_client, key_mode=keyed)
         compare_periods.register_tools(app, get_client)
+        analyze_activity.register_tools(app, get_client, key_mode=keyed)
         if _history_tools_wanted(_FEATURES):
             _register_history_tools(app, _FEATURES)
         if _plan_tools_wanted(_FEATURES):
-            _register_plan_tools(app, _FEATURES, get_client)
+            _register_plan_tools(app, _FEATURES, get_client, guard=lambda: _GUARD)
         if _checkin_wanted(_FEATURES):
             _register_checkin_tools(app, _FEATURES, get_client, guard=lambda: _GUARD, key_mode=keyed)
+        if _analysis_wanted(_FEATURES):
+            _register_analysis_tools(app, _FEATURES, get_client, guard=lambda: _GUARD, key_mode=keyed)
         if _AUTH is not None:
             # The consent page and the root protected-resource metadata. app
             # is upstream's _ToolFilter, which passes custom_route() through.
@@ -1423,6 +1467,9 @@ _register_plan_tools = feature_startup.register_plan_tools
 _checkin_wanted = feature_startup.checkin_wanted
 _register_checkin_tools = feature_startup.register_checkin_tools
 _start_checkin_setup = feature_startup.start_checkin_setup
+_analysis_wanted = feature_startup.analysis_wanted
+_register_analysis_tools = feature_startup.register_analysis_tools
+_start_analysis_setup = feature_startup.start_analysis_setup
 _build_guard = feature_startup.build_guard
 _forget_history = feature_startup.forget_history
 _run_role = feature_startup.run_role
@@ -1446,7 +1493,13 @@ def _setup_features(features, environ, allowed=frozenset()):
 
     for value in feature_config.secret_values(features):
         tool_errors.register_secret(value)
-    if features.any_on or features.notes or features.history_forget or _checkin_wanted(features):
+    if (
+        features.any_on
+        or features.notes
+        or features.history_forget
+        or _checkin_wanted(features)
+        or _analysis_wanted(features)
+    ):
         _configure_logging()
     for note in features.notes:
         log.info("%s", note)
@@ -1500,6 +1553,12 @@ def _setup_features(features, environ, allowed=frozenset()):
     elif features.role == "app" and features.database_url_set:
         # CHECKIN off: still delete the check-ins past their 90 days an earlier run stored (only if the table is there).
         _start_checkin_retention(features)
+    if _analysis_wanted(features):
+        # ANALYSIS_STORE=on: the analysis table, created by the app itself (no worker needed), then the retention.
+        _start_analysis_setup(features)
+    elif features.role == "app" and features.database_url_set:
+        # ANALYSIS_STORE off: still delete the analyses past the retention an earlier run stored (if the table is there).
+        _start_analysis_retention(features)
 
 
 def _refresh_app_token():
@@ -1537,6 +1596,12 @@ def _start_checkin_retention(features):
     """feature_startup.start_checkin_retention() with this module's _has_module (CHECKIN off: the check-ins past
     their 90 days deleted in a daemon thread, when the table is there)."""
     return feature_startup.start_checkin_retention(features, has_module=_has_module)
+
+
+def _start_analysis_retention(features):
+    """feature_startup.start_analysis_retention() with this module's _has_module (ANALYSIS_STORE off: the analyses
+    past the retention deleted in a daemon thread, when the table is there)."""
+    return feature_startup.start_analysis_retention(features, has_module=_has_module)
 
 
 def _start_token_cleanup(features, reason=TOKEN_CLEANUP_HISTORY_OFF):
@@ -1751,6 +1816,33 @@ def _build_setup_page(config, environ):
     return page
 
 
+def _with_database_writes(instructions, allowed):
+    """`instructions` with what the app's own database keeps, whichever text main() picked."""
+    if getattr(_FEATURES, "activity_feedback", False) and "log_feedback" in allowed:
+        # ACTIVITY_FEEDBACK=on: log_feedback's activity form also keeps the activity's date, sport, band and time.
+        instructions = server_instructions.with_activity_feedback(instructions)
+    if allowed & CHECKIN_WRITE_TOOLS:
+        # CHECKIN=on: log_checkin writes the app's database; the text says so, whichever text it is.
+        instructions = server_instructions.with_checkin(instructions)
+    if _analysis_wanted(_FEATURES):
+        # ANALYSIS_STORE=on: analyze_activity keeps its numbers in the app's database; trends go to get_metric_trend.
+        instructions = server_instructions.with_analysis_store(instructions, "get_metric_trend" in allowed)
+    return instructions
+
+
+def _skills_overrides(features, allowed):
+    """SKILLS=on: {"extensions": [the MCP Skills extension]}, serving the workflow guides whose tools are in
+    `allowed` (skills_server.py, docs/skills.md), and the startup line naming them. Off: {}, and skills_server is
+    never imported, so the server is built exactly as before."""
+    if not getattr(features, "skills", False):
+        return {}
+    import skills_server
+
+    extension = skills_server.build_extension(allowed)
+    print(f"launch: skills: {', '.join(skills_server.served_names(allowed)) or 'none'}", file=sys.stderr)
+    return {"extensions": [extension]}
+
+
 def _exit_config_errors(errors):
     for line in errors:
         print(f"launch: config error: {line}", file=sys.stderr)
@@ -1847,15 +1939,15 @@ def main(argv=None):
         name = "INSTRUCTIONS_PLAN_TRACKING" if tracking else "INSTRUCTIONS_PLAN"
         instructions = getattr(server_instructions, name, instructions)
         garmin_paths.allow_plan_writes(set(garmin_paths.WRITE_PATHS))
-    if allowed & CHECKIN_WRITE_TOOLS:
-        # CHECKIN=on: log_checkin writes the app's database; the text says so, whichever text it is.
-        instructions = server_instructions.with_checkin(instructions)
+    instructions = _with_database_writes(instructions, allowed)
     overrides: dict[str, Any] = {
         "name": SERVER_NAME,
         "title": SERVER_TITLE,
         "website_url": SERVER_URL,
         "version": SERVER_VERSION,
         "instructions": instructions,
+        # SKILLS=on: the Skills extension; off, no key at all (the server is built as before).
+        **_skills_overrides(_FEATURES, allowed),
     }
     middleware: tuple[Any, ...] = ()
     if auth_config.auth_required(os.environ):

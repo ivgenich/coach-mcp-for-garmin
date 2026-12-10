@@ -641,7 +641,7 @@ class ByDate(ByDateBase):
         out = json.loads(self.svc.feedback(workout_key="20261202-run", rpe=5, pain=4, pain_location="calf"))
         self.assertEqual((out["plan_id"], out["progression_hold"], out["note"]), (pid, True, pt.NOTE_HOLD))
         self.assertEqual(self.store.day_feedback_rows, {})
-        self.assertIn("give clear only with date", self.svc.feedback(workout_key="20261202-run", clear=True))
+        self.assertIn(pt.CLEAR_ONLY_DETAIL, self.svc.feedback(workout_key="20261202-run", clear=True))
 
 
 class ByDateClear(ByDateBase):

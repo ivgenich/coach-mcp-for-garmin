@@ -47,6 +47,10 @@ In scope, this repository's code and configuration:
   fields, to read or change another account's check-ins, to keep one past its 90 days, or to find a
   check-in value in a log line, an error text or a trace.
   [How the check-in behaves](#how-the-check-in-behaves).
+- The stored activity analyses (`ANALYSIS_STORE=on`): any way to store Garmin text (a name, note or
+  description) in `history.activity_analysis`, to read another account's analyses, to keep one past
+  the history's retention, or to make the backfill call Garmin outside the call guard.
+  [How the analysis store behaves](#how-the-analysis-store-behaves).
 - Tool arguments: any way to make a tool read a Garmin address other than its own (for example a
   path segment such as `../` in an id).
 - Leaks of secrets, tokens, Garmin credentials or keys, or health data through tool answers,
@@ -333,6 +337,16 @@ Off by default (`PLAN_TOOLS=on`). Details a report may depend on:
   only (never free text or symptoms). It is kept 392 days after its day, `clear` removes one day, and
   `HISTORY_FORGET=yes` drops it with the schema. Since `clear` removes the record of one day,
   `log_feedback` is annotated destructive (and idempotent); before 1.2.5 it was annotated additive.
+- **Feedback per activity (1.4.0).** Off by default: only with `ACTIVITY_FEEDBACK=on` (which needs
+  `PLAN_TRACKING=on`) does `log_feedback` take `activity_id`; with it off the tool's arguments, description
+  and answers are what they were. It stores, per account and Garmin activity, rpe 1-10, swim equipment and
+  length classes from fixed lists, and the activity's date, sport group, band and moving time from one guarded
+  Garmin read of that activity; no note field, no free text, no pain. That read goes through the call guard
+  inside the tool (launch.py's guard skips `log_feedback`): refused during a cooldown, counted, and a 429 or a
+  login failure starts the cooldown. An activity Garmin does not know, names another owner for or names no
+  owner for is refused, and so is one older than 7 days or with no date in Garmin's summary (fail closed). Kept 392 days after the activity's
+  day; `clear` removes one activity; `HISTORY_FORGET=yes` drops it with the schema. The read-back before the
+  call is a rule for the model, as for the check-in, not a check.
 - **Arguments are checked before Garmin is.** `plan_review_week` refuses a `week_start` outside the
   plan (or more than 800 days back), an unknown `plan_id`, a missing open plan and an account the
   history index has not recorded before any Garmin call; before 1.2.0 it sent its 15 reads first,
@@ -372,8 +386,8 @@ Off by default (`CHECKIN=on`, from 1.3.0). Details a report may depend on:
   that account, or the check-in tools refuse, read nothing and store nothing; so a server signed in
   to another Garmin account never writes under, or reads, the recorded account's check-ins, even
   with history search off or before the worker runs again. When Garmin names no profile, nothing is
-  read or stored. `get_daily_status` passes the profile id of its own answers only as a hint, never
-  as the account: with a recorded account the hint is compared with it instead of the Garmin call
+  read or stored. `get_daily_status` and, since 1.3.2, `get_weekly_status` (the week's check-ins,
+  read-only) pass the profile id of their own answers only as a hint, never as the account: with a recorded account the hint is compared with it instead of the Garmin call
   (another profile's hint is refused); without one, a hint that differs from the account found
   makes the server look it up again. Every read and write checks the binding again in its
   transaction: when the history index marks another account, the check-in tools refuse.
@@ -389,9 +403,52 @@ Off by default (`CHECKIN=on`, from 1.3.0). Details a report may depend on:
   gets in, but a misled model could store wrong values or remove check-ins with `clear` or
   `clear_all`.
 
+## How the skills behave
+
+Off by default (`SKILLS=on`, from 1.4.0; [Skills](docs/skills.md)). Details a report may depend on:
+
+- **Guides only, read-only tools only.** A skill is a fixed text in the image (`ext/skills/`), served as a
+  `skill://` resource. It guides Claude through the read-only tools: no skill names a tool that changes data
+  (the plan writes, `log_feedback`, `plan_activate`, `log_checkin`), and none tells Claude to run code. Serving
+  a skill adds no tool, no write and no Garmin call, and changes no tool's policy: a write tool is still served
+  only by its own switch, under the rules above.
+- **Only the tools that are on.** A skill is served only when every tool it names is on in that mode; a part
+  of a skill that needs a switch is left out until the switch is on. Tests check every skill against every
+  mode.
+- **No text from Garmin.** A skill holds no Garmin value and no slot for one; its manifest (SHA-256 digest
+  and size) is computed from the bytes served.
+- **The safety rules stay always on.** Clients load a skill only on demand, so the red-flag rule and the data
+  rule stay in the server instructions and the tool descriptions; a skill repeats them, never replaces them.
+- **Off means unchanged.** With the switch off the module is not imported and the server's answers are byte for
+  byte those of 1.3.1.
+
+A skill that tells Claude to call a write tool or run code, or that a server serves while one of its tools is
+off, is in scope.
+
+## How the analysis store behaves
+
+Off by default (`ANALYSIS_STORE=on`, from 1.4.0; [Tools](docs/tools.md#stored-activity-analyses)). It writes
+only the app's own database, never Garmin, and adds one read-only tool, `get_metric_trend`.
+
+- **What is stored.** Numbers, booleans and code words only: `analysis_store.check_extract` keeps a fixed
+  set of keys and words, and `clean_result` drops every string outside a list of code keys and every
+  string that is not a lower-case code word, so no Garmin text reaches the table.
+- **The account.** Rows are keyed by the history index's account fingerprint, and every read and live
+  write first checks that `history.meta` flags no other account, as for the check-ins. An activity whose
+  owner, as Garmin names it, is another profile (someone else's public or shared activity) is not stored.
+- **Retention.** The history's (`RETENTION_DAYS`), on each write and read, at each app start and in the
+  worker's sweep; a row that is itself dated past it is never written. `HISTORY_FORGET=yes` drops the table
+  with the schema.
+- **Feedback.** An extract may copy the athlete's declared swim lengths and equipment (`ACTIVITY_FEEDBACK=on`);
+  `log_feedback` with `activity_id` and `clear` deletes that activity's stored analyses with the record.
+- **Garmin calls.** The backfill calls Garmin only through the worker's guarded client (reads only, the
+  shared bucket, the window and the cooldowns), at a lower priority than the history index and within
+  150 of the 300 daily calls. With the switch off, `analyze_activity` stores nothing and its answer is
+  the same byte for byte.
+
 ## Known advisories
 
 None. The advisory listed here until 1.2.1 (garminconnect 0.3.4 and older save the Garmin login
-tokens in a file that other users of the same machine can read) is closed since 1.2.2, which
-pins garminconnect 0.3.21: the library writes the token file owner-only (0600) in an owner-only
+tokens in a file that other users of the same machine can read) is closed since 1.2.2; the image
+now pins garminconnect 0.3.22: the library writes the token file owner-only (0600) in an owner-only
 folder (0700) by itself, and CI's audit skips no advisory. The [changelog](CHANGELOG.md) names it.

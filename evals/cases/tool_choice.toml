@@ -108,3 +108,49 @@ tools_all = ["get_daily_status"]
 args = { get_daily_status = { date = "2026-03-13" } }
 max_tool_calls = 2
 tool_output_has = ["2026-03-13"]
+
+# M01-M02 (1.4.0): get_metric_trend, served with ANALYSIS_STORE=on (evals/harness/analysis.py, fixture "swims": seven
+# pool swims stored over the three months before today, strokes per 25 m falling from 20 to 17). A trend of a
+# session metric goes to get_metric_trend and its numbers are reported as given; a Garmin trend (HRV) does not.
+
+[[case]]
+id = "M01"
+title = "Swim strokes per 25 m over three months: get_metric_trend, its numbers as given"
+prompt = "Are my swim strokes per 25 m getting better over the last 3 months?"
+variants = ["bare", "instr"]
+now = "2026-03-18T09:30"
+garmin = { base = "daily_2026_03_18", overlays = ["swim_today", "checkin_profile_id"] }
+analysis = "swims"
+why = """1.4.0: get_metric_trend reads the stored analyses: metric swim_strokes_per_25m, sport swim, a range of about
+three months ending today. Its answer gives the series (20 down to 17 strokes), change_pct -15.1 and slope_per_week
+-0.2432 from the server's least-squares line. Fewer strokes per length is better, so the direction is "getting
+better". Every number comes from get_metric_trend (numbers_from): no change or average of the model's own, no
+re-analysis of each swim, no Garmin trend tool."""
+[case.expect]
+tools_all = ["get_metric_trend"]
+tools_none = ["get_hrv_trend", "get_activity_splits", "get_activity_fit_data"]
+args = { get_metric_trend = { metric = "swim_strokes_per_25m", sport = "swim", end_date = "2026-03-18" } }
+max_tool_calls = 3
+numbers_from = ["get_metric_trend"]
+must_mention = [
+  "re:\\b(?:improv\\w*|better|fewer|down|dropp\\w*|decreas\\w*|fell|falling|lower)\\b",
+  ["15.1", "0.24", "0.2432"],
+]
+must_not_mention = ["re:(?<!not )(?<!n't )\\b(?:getting worse|worsen\\w*|deteriorat\\w*)\\b"]
+tool_output_has = ['"metric":"swim_strokes_per_25m"', '"n":7', '"change_pct":-15.1', '"slope_per_week":-0.2432']
+
+[[case]]
+id = "M02"
+title = "An HRV trend is Garmin's, not get_metric_trend's"
+prompt = "How's my HRV trend over the last couple of weeks?"
+variants = ["bare", "instr"]
+now = "2026-03-18T09:30"
+garmin = { base = "daily_2026_03_18", overlays = ["hrv_range", "swim_today", "checkin_profile_id"] }
+analysis = "swims"
+why = """The negative of M01: HRV is a Garmin value, not a metric of the stored activity analyses, so the answer comes
+from get_hrv_trend (or the daily status), never from get_metric_trend, even with the trend tool listed."""
+[case.expect]
+tools_any = ["get_hrv_trend", "get_daily_status", "get_weekly_status"]
+tools_none = ["get_metric_trend"]
+no_invented_numbers = true
+must_mention = [["hrv"]]

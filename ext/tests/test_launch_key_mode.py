@@ -257,11 +257,11 @@ class KeyModeAllowedTools(UpstreamCase):
         self.assertEqual(key_mode.KEY_MODE_TOOLS, KEY_MODE_TOOL_NAMES)
         self.assertEqual(self.launch.allowed_tools({"GARMIN_AUTH": " Key "}), KEY_MODE_TOOL_NAMES)
         self.assertLessEqual(KEY_MODE_TOOL_NAMES, set(enabled_tools()))
-        # Full mode, and an unset or invalid mode (its own line comes from key_mode.check()), keep the 32.
+        # Full mode, and an unset or invalid mode (its own line comes from key_mode.check()), keep the 33.
         for env in ({"GARMIN_AUTH": "full"}, {}, {"GARMIN_AUTH": "junk"}):
             with self.subTest(env=env):
                 self.assertEqual(self.launch.allowed_tools(env), frozenset(enabled_tools()))
-                self.assertEqual(len(self.launch.allowed_tools(env)), 32)
+                self.assertEqual(len(self.launch.allowed_tools(env)), 33)
 
     def test_enabled_tools_narrows_inside_key_mode(self):
         env = {"GARMIN_AUTH": "key", "GARMIN_ENABLED_TOOLS": "get_stats,get_daily_status"}
@@ -278,7 +278,7 @@ class KeyModeCheckConfigCommand(ConfigCommandRunner, unittest.TestCase):
     def test_key_mode_ok_line_and_no_key_anywhere(self):
         env = key_env(self, REPORT_TZ="Europe/London")
         code, out, err = self.run_command(env)
-        self.assertEqual((code, err.splitlines(), out), (0, [KEY_OK.format(14)], ""))
+        self.assertEqual((code, err.splitlines(), out), (0, [KEY_OK.format(15)], ""))
         self.assertNotIn(env["GARMIN_PERSONAL_API_KEY"], out + err)
         self.assertNotIn(env["GARMIN_PERSONAL_API_KEY"][3:], out + err)
 
@@ -343,7 +343,7 @@ class KeyModeMain(UpstreamCase):
         self.assertEqual(installed, [])
         self.assertEqual(stubs.key_mode, {"daily_status": False, "weekly_status": False})
         self.assertEqual(server.instructions, server_instructions.INSTRUCTIONS)
-        self.assertEqual(len(asyncio.run(server.list_tools())), 32)
+        self.assertEqual(len(asyncio.run(server.list_tools())), 33)
 
     def test_main_refuses_a_missing_mode_or_key(self):
         for env, line in (
@@ -542,7 +542,7 @@ class KeyModeFiles(unittest.TestCase):
         self.assertIsNotNone(certifi, "constraints.txt pins no certifi")
         assert certifi is not None
         self.assertGreaterEqual(tuple(int(part) for part in certifi.groups()), (2026, 10, 18))
-        self.assertRegex(constraints, r"(?m)^garminconnect==0\.3\.21$")
+        self.assertRegex(constraints, r"(?m)^garminconnect==0\.3\.22$")
 
 
 if __name__ == "__main__":

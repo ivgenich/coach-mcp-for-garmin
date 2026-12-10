@@ -1,7 +1,8 @@
 {
- "note": "E01, K05 and R05: every one of the 32 tools fails with the login group (a fault per tool name, so every Garmin call inside the tool fails; in key mode the 14 key tools are among them).",
+ "note": "E01, K05 and R05: every one of the 33 tools fails with the login group (a fault per tool name, so every Garmin call inside the tool fails; in key mode the 15 key tools are among them).",
  "responses": {},
  "faults": {
+  "analyze_activity": "login",
   "compare_periods": "login",
   "get_activities": "login",
   "get_activities_by_date": "login",

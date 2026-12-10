@@ -9,6 +9,8 @@ documented rules (feature_config's module docstring, SECURITY.md "How plan write
 - for every valid app combination: the allowed tools, every tool's effect annotations after patch(), and the
   server launch.main() really builds: served tools, hints, instructions and the Garmin write kinds the
   process admits (upstream);
+- the texts that server sends (its instructions, every tool's description and input schema, upstream's
+  included) pass scripts/ci-checks.py's claims lint (upstream);
 - the default configuration against pinned lists and hashes taken from the main branch.
 
     cd ext && python -m unittest discover -s tests -t tests -p test_deep_config_matrix.py
@@ -20,8 +22,10 @@ import asyncio
 import base64
 import contextlib
 import hashlib
+import importlib.util
 import io
 import itertools
+import json
 import os
 import secrets
 import sys
@@ -56,7 +60,7 @@ ROLES = (None, "app", "worker", "enqueue", "APP", " Worker ")
 AUTHS = ("full", "key", " KEY ", "Full")
 
 # The default tool list (GARMIN_AUTH=full, every switch off), pinned from the main branch (1.0.5), with
-# compare_periods (1.2.4).
+# compare_periods (1.2.4) and analyze_activity (1.4.0).
 MAIN_DEFAULT_TOOLS = frozenset(
     {
         "get_activities",
@@ -91,12 +95,14 @@ MAIN_DEFAULT_TOOLS = frozenset(
         "get_personal_record",
         "get_progress_summary_between_dates",
         "compare_periods",
+        "analyze_activity",
     }
 )
-# SHA-256 of main's INSTRUCTIONS and INSTRUCTIONS_KEY (1.0.5, plus 1.2.4's compare_periods sentence and 1.3.1's
-# red-flag rule at the start): the switches off must keep them word for word.
-MAIN_INSTRUCTIONS_SHA256 = "69831f6ae89f700aa23ca9f69647841d57bcbb2cd4d8228f2ed39750532a0ae4"
-MAIN_KEYMODE_INSTRUCTIONS_DIGEST = "f08fe8352d9a08b225f489b9846d8c9b4c8963112bc95ca5b923a15cb1726a8f"
+# SHA-256 of INSTRUCTIONS and INSTRUCTIONS_KEY (1.0.5, plus 1.2.4's compare_periods sentence, 1.3.1's red-flag rule
+# at the start, and 1.4.0's route to analyze_activity with the shorter wording that keeps every switch combination
+# within 2,000 characters): the switches off must keep them word for word.
+MAIN_INSTRUCTIONS_SHA256 = "dc66de97b58e75d61930b4b2b18671996b1770a54ed2a531bb13e50baf0e6d97"
+MAIN_KEYMODE_INSTRUCTIONS_DIGEST = "629768a587b2a0469312b64efb8ed871685da931b225531af024eafc9fc5320e"
 
 HISTORY_TOOLS = frozenset({"find_similar_weeks", "search_history"})
 PLAN_READ = frozenset({"plan_assess", "plan_get", "plan_preview"})
@@ -315,7 +321,7 @@ class DefaultsPinnedToMain(unittest.TestCase):
             contextlib.redirect_stderr(io.StringIO()) as err,
         ):
             code = launch._check_config_cli({**FULL, "REPORT_TZ": "UTC"})
-        self.assertEqual((code, err.getvalue()), (0, "launch: config OK (32 read-only tools)\n"))
+        self.assertEqual((code, err.getvalue()), (0, "launch: config OK (33 read-only tools)\n"))
 
 
 # --- upstream: --check-config, the allowed tools and their annotations ---------------------------------------
@@ -570,6 +576,14 @@ class ServedMatrix(UpstreamCase):
         garmin_paths.allow_plan_writes(())
         launch = load_launch(self)
         self.addCleanup(setattr, sys, "stdout", sys.stdout)
+        # CHECKIN, ACTIVITY_FEEDBACK and ANALYSIS_STORE turn module state on at registration: off again after
+        # the test, or a later test in this process sees them on (test_launch_checkin.Served.test_off).
+        import activity_feedback
+        import analysis_tools
+        import checkin
+
+        for module in (checkin, activity_feedback, analysis_tools):
+            self.addCleanup(module.configure, None)
         for name in UPSTREAM_MODULES:
             module = getattr(garmin_mcp, name)
             self.addCleanup(setattr, module, "garmin_client", getattr(module, "garmin_client", None))
@@ -658,6 +672,44 @@ class ServedMatrix(UpstreamCase):
                     self.assertEqual(
                         sha(server.instructions), MAIN_KEYMODE_INSTRUCTIONS_DIGEST if key else MAIN_INSTRUCTIONS_SHA256
                     )
+                garmin_paths.allow_plan_writes(())
+
+    def test_every_served_text_passes_the_claims_lint(self):
+        """The claims lint reads ext/'s string literals; this reads what a server built by launch.main() lists,
+        so a description composed at registration (notes, upstream's docstrings) is linted too."""
+        root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        spec = importlib.util.spec_from_file_location("ci_checks", os.path.join(root, "scripts", "ci-checks.py"))
+        ci_checks = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(ci_checks)
+        plan = {"GARMIN_AUTH": "full", "HISTORY_SEARCH": "on", "PLAN_TOOLS": "on"}
+        # The 1.4.0 add-ons: the check-in and the analysis store add to the instructions, ACTIVITY_FEEDBACK to
+        # log_feedback and get_metric_trend's descriptions, SKILLS serves the skills' text.
+        addons = {"CHECKIN": "on", "ACTIVITY_FEEDBACK": "on", "ANALYSIS_STORE": "on", "SKILLS": "on"}
+        off = dict.fromkeys(addons, "off")
+        for combo in (
+            {**plan, **off, "PLAN_WRITES": "on", "PLAN_TRACKING": "on"},
+            {**plan, **off, "PLAN_WRITES": "off", "PLAN_TRACKING": "off"},
+            {**plan, **addons, "PLAN_WRITES": "on", "PLAN_TRACKING": "on"},
+            {**plan, **addons, "PLAN_WRITES": "off", "PLAN_TRACKING": "on"},
+            {**key_env(self), **off, "HISTORY_SEARCH": "on"},
+            {**key_env(self), **addons, "ACTIVITY_FEEDBACK": "off", "HISTORY_SEARCH": "on"},
+        ):
+            with self.subTest(auth=combo["GARMIN_AUTH"], writes=combo.get("PLAN_WRITES"), addons=combo["SKILLS"]):
+                _, server, _, _ = self.serve({**self.base, **combo})
+                problems = ci_checks.claims_problems("instructions", server.instructions or "")
+                for tool in asyncio.run(server.list_tools()):
+                    problems += ci_checks.claims_problems(tool.name, tool.description or "")
+                    schema = json.dumps(tool.input_schema, ensure_ascii=False)
+                    problems += ci_checks.claims_problems(tool.name + " input schema", schema)
+                skills = 0
+                for resource in asyncio.run(server.list_resources()):
+                    uri = str(resource.uri)
+                    if uri.startswith("skill://") and uri.endswith("/SKILL.md"):
+                        skills += 1
+                        for content in asyncio.run(server.read_resource(uri)):
+                            problems += ci_checks.claims_problems(uri, getattr(content, "content", "") or "")
+                self.assertEqual(skills > 0, combo["SKILLS"] == "on")
+                self.assertEqual(problems, [])
                 garmin_paths.allow_plan_writes(())
 
     def test_narrowing_keeps_the_write_tools_and_their_guards(self):

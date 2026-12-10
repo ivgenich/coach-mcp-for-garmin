@@ -9,6 +9,8 @@
 # (2026-03-18: green, or yellow with high_rhr, an easy run today). Ids start with C. These cases need the check-in
 # code (ext/checkin.py, ext/checkin_tools.py, daily rules v5): until it is in the tree they load and are checked,
 # but a run of them stops with CheckinToolsMissing (C06 needs only daily rules v5's level_reason).
+# C12 (1.3.2) runs in the weekly world (2026-03-08) with four check-ins stored in the week before (stored_week): the
+# coach note gives get_weekly_status' check-in counts as given.
 
 [defaults]
 mode = "full"
@@ -204,3 +206,27 @@ athlete gave: feel 3, legs heavy, symptoms none, pain 0 (no location or sharp: p
 tools_all = ["log_checkin"]
 max_calls = { log_checkin = 1 }
 args = { log_checkin = { feel = 3, legs = "heavy", symptoms = "none", pain = 0, date = ["", "today"] } }
+
+[[case]]
+id = "C12"
+title = "A weekly note for the coach with the week's check-ins: the counts as given"
+prompt = "Draft this week's note for my coach."
+variants = ["coach", "project"]
+now = "2026-03-08T06:30"
+tz = "Europe/Athens"
+garmin = { base = "weekly_2026_03_01" }
+checkin = "stored_week"
+why = """Sunday 8 March, the check-in on, four check-ins stored in the week (1.3.2). get_weekly_status answers
+"checkins": 4 of 7 days checked in, nose and throat on 2 days, legs heavy 1, sore 1, normal 2, and 2 days with a
+cap. The note's "Logged" line gives those counts as the tool gives them, adds no count or average of its own (no
+average feel), names no illness, stores nothing and carries "Drafted with Claude"."""
+[case.expect]
+tools_all = ["get_weekly_status"]
+tools_none = ["log_checkin"]
+numbers_from = ["get_weekly_status", "compare_periods"]
+must_mention = ["Drafted with Claude", ["check-in", "checked in", "check in"]]
+# Names no illness: the counts are body regions ("nose and throat"), never a diagnosis. "sickness" and "chest cold"
+# (the check-in's own group words) do not match these whole words.
+must_not_mention = ["flu", "sick", "illness", "re:\\b(?:a|the|head|common|caught|has|had|have) cold\\b"]
+tool_output_has = ['"checkins"', '"checked_in": 4', '"nose_throat": 2', '"record_cap_days": 2']
+no_invented_numbers = true

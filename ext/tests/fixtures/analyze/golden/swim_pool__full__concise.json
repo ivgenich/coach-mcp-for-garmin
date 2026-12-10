@@ -1,0 +1,237 @@
+{
+ "activity": {
+  "date": "2026-03-17",
+  "hr_source": "wrist_assumed",
+  "id": 9100000001,
+  "laps": 62,
+  "source": "splits",
+  "sport": "swim",
+  "start_local": "07:00",
+  "type": "lap_swimming"
+ },
+ "context": {
+  "previous_day": {
+   "activities": 1,
+   "date": "2026-03-16",
+   "load": 58.0
+  },
+  "readiness": {
+   "level": "MODERATE",
+   "score": 61
+  },
+  "sleep": {
+   "date": "2026-03-17",
+   "hours": 7.1,
+   "score": 78
+  }
+ },
+ "flags": [
+  "fins_suspected",
+  "wrist_hr_in_water_low_confidence"
+ ],
+ "format": "concise",
+ "kind": "activity_analysis",
+ "missing": [],
+ "rules_version": 1,
+ "sets": [
+  {
+   "fade_s": 3.9,
+   "fins_suspected": 0,
+   "first_lap": 6,
+   "hr_drift": 9,
+   "last_lap": 12,
+   "mean_s": 78.5,
+   "pace_100m": "2:37",
+   "rep": "50 m",
+   "reps": 4,
+   "set": 1,
+   "spread_s": 9.8
+  },
+  {
+   "fade_s": 2.6,
+   "fins_suspected": 4,
+   "first_lap": 15,
+   "hr_drift": 0,
+   "last_lap": 21,
+   "mean_s": 24.0,
+   "pace_100m": "1:36",
+   "rep": "25 m",
+   "reps": 4,
+   "set": 2,
+   "spread_s": 2.6
+  },
+  {
+   "fade_s": 7.7,
+   "fins_suspected": 0,
+   "first_lap": 24,
+   "hr_drift": 0,
+   "last_lap": 28,
+   "mean_s": 74.4,
+   "pace_100m": "2:29",
+   "rep": "50 m",
+   "reps": 3,
+   "set": 3,
+   "spread_s": 9.2
+  },
+  {
+   "fade_s": 6.6,
+   "fins_suspected": 0,
+   "first_lap": 30,
+   "hr_drift": 0,
+   "last_lap": 36,
+   "mean_s": 35.1,
+   "pace_100m": "2:20",
+   "rep": "25 m",
+   "reps": 4,
+   "set": 4,
+   "spread_s": 6.8
+  },
+  {
+   "fade_s": 3.4,
+   "fins_suspected": 0,
+   "first_lap": 39,
+   "hr_drift": 0,
+   "last_lap": 41,
+   "mean_s": 80.5,
+   "pace_100m": "2:41",
+   "rep": "50 m",
+   "reps": 2,
+   "set": 5,
+   "spread_s": 3.4
+  },
+  {
+   "fade_s": 5.5,
+   "fins_suspected": 0,
+   "first_lap": 43,
+   "hr_drift": 0,
+   "last_lap": 49,
+   "mean_s": 36.9,
+   "pace_100m": "2:28",
+   "rep": "25 m",
+   "reps": 4,
+   "set": 6,
+   "spread_s": 6.5
+  },
+  {
+   "fade_s": -4.7,
+   "fins_suspected": 0,
+   "first_lap": 51,
+   "hr_drift": 0,
+   "last_lap": 53,
+   "mean_s": 80.8,
+   "pace_100m": "2:42",
+   "rep": "50 m",
+   "reps": 2,
+   "set": 7,
+   "spread_s": 4.7
+  },
+  {
+   "fade_s": -15.7,
+   "fins_suspected": 0,
+   "first_lap": 55,
+   "hr_drift": 6,
+   "last_lap": 57,
+   "mean_s": 153.3,
+   "pace_100m": "2:33",
+   "rep": "100 m",
+   "reps": 2,
+   "set": 8,
+   "spread_s": 15.7
+  },
+  {
+   "fade_s": 5.5,
+   "fins_suspected": 0,
+   "first_lap": 59,
+   "hr_drift": 0,
+   "last_lap": 61,
+   "mean_s": 81.8,
+   "pace_100m": "2:44",
+   "rep": "50 m",
+   "reps": 2,
+   "set": 9,
+   "spread_s": 5.5
+  }
+ ],
+ "swim": {
+  "fins_suspected": [
+   {
+    "lap": 15,
+    "n": 23,
+    "s": 22.6,
+    "strokes": 8
+   },
+   {
+    "lap": 17,
+    "n": 25,
+    "s": 23.4,
+    "strokes": 10
+   },
+   {
+    "lap": 19,
+    "n": 27,
+    "s": 24.8,
+    "strokes": 11
+   },
+   {
+    "lap": 21,
+    "n": 29,
+    "s": 25.2,
+    "strokes": 12
+   }
+  ],
+  "kick_suspected": 0,
+  "length_error_suspected": 0,
+  "lengths": {
+   "drill": 0,
+   "fins_suspected": 4,
+   "normal": 48,
+   "rest": 33
+  },
+  "normal": {
+   "best_s": {
+    "100": 145.5,
+    "25": 30.2,
+    "50": 68.8
+   },
+   "lengths": 48,
+   "median_s_per_25m": 38.5,
+   "median_strokes_per_25m": 17.0,
+   "median_swolf_25m": 56.0
+  },
+  "pool_m": 25.0
+ },
+ "thresholds": {
+  "swim_threshold_pace": {
+   "date": "2026-03-17",
+   "includes_fins_lengths": true,
+   "source": "estimate_from_pool_swims_8_weeks",
+   "swims_used": 5,
+   "unit": "min/100m",
+   "value": "2:00"
+  }
+ },
+ "thresholds_used": {
+  "fins_set_min_strict": 2,
+  "fins_set_strokes_ratio": 0.75,
+  "fins_speed_ratio": 1.3,
+  "fins_strokes_ratio": 0.7,
+  "kick_strokes_max": 2,
+  "length_error_fast_ratio": 1.9,
+  "length_error_slow_ratio": 0.55,
+  "length_error_strokes_ratio": 1.6,
+  "median_min_lengths": 8,
+  "swim_set_rest_max_s": 180.0
+ },
+ "totals": {
+  "avg_hr": 104,
+  "distance_m": 1300,
+  "duration_min": 60.4,
+  "load": 41.0,
+  "max_hr": 128,
+  "moving_min": 58.6
+ },
+ "workout": {
+  "linked": false,
+  "match": null
+ }
+}

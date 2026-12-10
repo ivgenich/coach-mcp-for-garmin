@@ -55,7 +55,7 @@ NOT_FOUND = _Missing("NOT_FOUND")
 # garminconnect's get_user_summary/get_stats on an empty day: "No data received from server".
 NO_SUMMARY = _Missing("NO_SUMMARY")
 
-# Every garminconnect.Garmin method the server's 32 tools call (README.md lists which tool calls which), and the
+# Every garminconnect.Garmin method the server's 33 tools call (README.md lists which tool calls which), and the
 # answer when the state has none: Garmin's own "nothing here" for that call. "connectapi" covers both
 # garmin.connectapi(path) and the garth client's garmin.client.connectapi(path) (courses); its default depends on
 # the path (_connectapi_default).

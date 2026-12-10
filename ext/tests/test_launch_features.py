@@ -194,6 +194,13 @@ class SetupFeatures(unittest.TestCase):
         self.addCleanup(lambda: (root.handlers.__setitem__(slice(None), saved[0]), root.setLevel(saved[1])))
         # Runs first (cleanups are LIFO): a token thread a test started must not log into the next test.
         self.addCleanup(self.join_token_threads)
+        # With a DATABASE_URL and psycopg installed (the Postgres leg) these start real threads that import the real
+        # stores beside the fake plan_store of fake_history() and log into captured_records; test_launch_checkin
+        # and test_analysis_tools test them.
+        for name in ("_start_checkin_retention", "_start_analysis_retention"):
+            patcher = mock.patch.object(self.launch, name)
+            patcher.start()
+            self.addCleanup(patcher.stop)
 
     @staticmethod
     def join_token_threads():
@@ -1120,9 +1127,10 @@ class PlanToolPolicy(UpstreamCase):
         module = types.ModuleType("plan_tools")
         seen = {}
 
-        def register(adder, cfg, get_client, *, writes=False):
+        def register(adder, cfg, get_client, *, writes=False, guard=None):
             seen["writes"] = writes
             seen["client"] = get_client()
+            seen["guard"] = guard
             adder(lambda: "{}", name="plan_get", description="Stored plan.")
 
         module.register = register
@@ -1130,13 +1138,20 @@ class PlanToolPolicy(UpstreamCase):
         app = mock.Mock()
         cfg = feature_config.load(self.on(PLAN_WRITES="on"))
         self.launch._register_plan_tools(app, cfg, lambda: "client")
-        self.assertEqual(seen, {"writes": True, "client": "client"})
-        app.tool.assert_called_once_with(name="plan_get", description="Stored plan.")
+        self.assertEqual(seen, {"writes": True, "client": "client", "guard": None})
+        self.launch._register_plan_tools(app, cfg, lambda: "client", guard="g")  # the activity form's call guard
+        self.assertEqual(seen["guard"], "g")
+        # launch.py hands its call guard over: log_feedback is in NO_GARMIN_TOOLS, so launch's own guard skips it
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "launch.py")) as fh:
+            self.assertIn("_register_plan_tools(app, _FEATURES, get_client, guard=lambda: _GUARD)", fh.read())
+        self.assertIn("log_feedback", self.launch.NO_GARMIN_TOOLS)
+        # once per _register_plan_tools call above
+        self.assertEqual(app.tool.call_args_list, [mock.call(name="plan_get", description="Stored plan.")] * 2)
 
     def test_a_failing_register_leaves_the_server_up(self):
         module = types.ModuleType("plan_tools")
 
-        def register(adder, cfg, get_client, *, writes=False):
+        def register(adder, cfg, get_client, *, writes=False, guard=None):
             raise RuntimeError("TEST-ONLY detail")
 
         module.register = register

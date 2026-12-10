@@ -44,7 +44,7 @@ STATUS_MODULES = ("daily_status", "weekly_status")
 HAVE_UPSTREAM = importlib.util.find_spec("garmin_mcp") is not None and mcp2_compat._mcp_major() == "2"
 HAVE_STATUS_MODULES = all(os.path.exists(os.path.join(EXT, m + ".py")) for m in STATUS_MODULES)
 
-READ_ONLY = {"compare_periods", "get_course_profile", "get_daily_status", "get_weekly_status"}
+READ_ONLY = {"analyze_activity", "compare_periods", "get_course_profile", "get_daily_status", "get_weekly_status"}
 # Tools that are gone; none may come back by accident.
 REMOVED = {"send_daily_status_now"}
 # The modules upstream's main() registers, in its order.
@@ -605,6 +605,7 @@ KEY_MODE_TOOL_NAMES = frozenset(
         "get_daily_status",
         "get_weekly_status",
         "compare_periods",
+        "analyze_activity",
     }
 )
 

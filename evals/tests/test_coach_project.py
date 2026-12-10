@@ -165,6 +165,16 @@ class AfterASession(unittest.TestCase):
         self.assertLessEqual(LOG_FEEDBACK_ARGS, params)
         for words in ("by its key, `workout_key`", "with that `date` and `clear` true", "pass on its note"):
             self.assertIn(words, self.part)
+        # The activity form (1.4.0 round 2): both id sources, the length number as analyze_activity gives it, and a
+        # plan session that was a Garmin activity in two calls (activity_id goes alone: ACTIVITY_ALONE_DETAIL).
+        flat = " ".join(self.part.split())
+        for words in (
+            "by activity_id (from get_activities or get_activities_by_date)",
+            "length number (n) as in analyze_activity's answer (rest lengths counted, 1 the first)",
+            "takes two calls: its workout_key",
+            "then activity_id alone",
+        ):
+            self.assertIn(words, flat)
 
     def test_plan_tracking_points_here_and_review_pushback(self) -> None:
         flat = " ".join(self.text.split())
@@ -220,7 +230,7 @@ class NoteForMyCoach(unittest.TestCase):
 
     def test_fields_named_are_the_servers(self) -> None:
         # Each name the outline gives in backticks is a key of a tool's answer: get_weekly_status' (start, end,
-        # plan, training_plan, by_sport, sleep.nights_under_6h, feedback_by_date), plan_review_week's (metrics,
+        # plan, training_plan, by_sport, sleep.nights_under_6h, feedback_by_date, checkins), plan_review_week's (metrics,
         # a change's status and reason) and plan_preview's (changes.accepted).
         named = set()
         for name in re.findall(r"`([a-z_0-9.]+)`", self.raw):
@@ -236,6 +246,7 @@ class NoteForMyCoach(unittest.TestCase):
                 "sleep",
                 "nights_under_6h",
                 "feedback_by_date",
+                "checkins",
                 "metrics",
                 "changes",
                 "accepted",
@@ -253,6 +264,7 @@ class NoteForMyCoach(unittest.TestCase):
             "sleep",
             "nights_under_6h",
             "feedback_by_date",
+            "checkins",
         ):
             self.assertIn('"%s"' % key, weekly)
         review = read(PLAN_REVIEW) + read(PLAN_REVIEW_TOOLS)
