@@ -393,8 +393,8 @@ class SignInMain(UpstreamCase):
         self.assertEqual(self.launch._SETUP.mode, "full")
         self.assertIn("setup page: on at https://coach.example.com/setup", logs)
         # The adapter's hook: the rate limit outermost, then owner_auth's
-        # registration filter, Origin check and iss parameter, all outside the
-        # SDK's own authentication.
+        # registration filter, Origin check, iss parameter and consent cookie, all
+        # outside the SDK's own authentication.
         self.assertEqual(
             [m.cls for m in app.user_middleware],
             [
@@ -403,6 +403,7 @@ class SignInMain(UpstreamCase):
                 owner_auth.RegistrationFilter,
                 owner_auth.OriginCheck,
                 owner_auth.IssuerParameter,
+                owner_auth.ConsentBrowserCookie,
                 AuthenticationMiddleware,
                 AuthContextMiddleware,
             ],
