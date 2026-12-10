@@ -163,8 +163,8 @@ class Harness(unittest.TestCase):
         self.store.analysis_store = self.astore
         self.inner = FakeGarmin(self.clock)
         self.analyzer = ast.Analyzer("1", fake_analyze, lambda e: {"rules_version": "1"})
+        self.addCleanup(ast.set_analyzer, ast._ANALYZER["analyzer"])  # the analyzer before the test, not None
         ast.set_analyzer(self.analyzer)
-        self.addCleanup(ast.set_analyzer, None)
         self.guard = None
         garmin = self.inner
         if self.paced:
@@ -583,9 +583,9 @@ class RealAnalyzer(unittest.TestCase):
         ):
             p.start()
             self.addCleanup(p.stop)
+        self.addCleanup(ast.set_analyzer, ast._ANALYZER["analyzer"])  # the analyzer before the test, not None
         ast.set_analyzer(None)
         aa._wire_store()
-        self.addCleanup(ast.set_analyzer, None)
         self.queue = jobqueue.MemoryJobQueue(rng=lambda: 0.5)
         self.store = hs.MemoryHistoryStore()
         self.store.meta_set(hs.META_ACCOUNT, FP)

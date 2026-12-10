@@ -797,6 +797,7 @@ class Recorder:
 
 class StoreWiring(unittest.TestCase):
     def setUp(self):
+        self.addCleanup(ast.set_analyzer, ast._ANALYZER["analyzer"])  # the analyzer before the test, not None
         ast.set_analyzer(None)
         aa._wire_store()
         self.addCleanup(atools.configure, None)
