@@ -117,7 +117,6 @@ max-statements = 80
 "ext/telemetry.py" = ["C901"]
 "ext/plan_tri.py" = ["C901"]
 "ext/launch.py" = ["C901"]
-"ext/plan_review.py" = ["PLR0915"]
 "ext/daily_status.py" = ["PLR0915"]
 "ext/tests/test_deep_engine_matrix.py" = ["E402", "E741", "B023", "ASYNC", "S103", "S311", "S324", "C901", "PLR0915"]
 "scripts/release-check.py" = ["C901", "PLR0915"]

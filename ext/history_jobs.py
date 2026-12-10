@@ -439,10 +439,11 @@ def _week_target(job: Any, ctx: Any) -> tuple[Any, ...]:
 
 
 def prepare_build_week(job: Any, ctx: Any) -> Optional[Dict[str, Any]]:
-    """Run by the worker before the job's transaction: the week's training status call, when it is needed."""
+    """Run by the worker before the job's transaction: the week's training status call, when it is needed
+    ("fetched" None when not: the handler then knows the prepare step ran, as prepare_index_day's)."""
     start, _today, _fp, _load, need = _week_target(job, ctx)
     if not need:
-        return None
+        return {"start": start.isoformat(), "fetched": None}
     end = start + dt.timedelta(days=6)
     return {"start": start.isoformat(), "fetched": (_Calls(ctx, job).method("get_training_status", end.isoformat()),)}
 
@@ -457,6 +458,10 @@ def build_week(job: Any, ctx: Any) -> None:
     mode = _mode()
     if need:
         got = _prepared_fetch(ctx, "start", start.isoformat())
+        if got is None and getattr(ctx, "prepared", None) is not None:
+            # 1.4.1 review C7: the prepare step found the load stored and fetched nothing, and the week row lost
+            # it since. Garmin is never called inside the transaction: run the job again shortly.
+            raise _defer(PREPARE_LOST_WAIT_S, "prepare_stale")
         raw = got[0] if got is not None else _Calls(ctx, job).method("get_training_status", end.isoformat())
         load = hx.load_numbers(raw, mode) if raw is not None else None
     numbers, final = compute_week(store, fp, start, mode, load, today, conn)

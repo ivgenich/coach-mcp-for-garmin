@@ -13,7 +13,8 @@ is in [history-worker.md](history-worker.md).
 | `find_similar_weeks` | weeks whose numbers look like a reference week, and what followed them | `end_date` (a day of the reference week; empty = the last complete week), `focus` (`overall`, `recovery`, `training`), `k` (1-10), `date_from`, `date_to` |
 | `search_history` | weeks or days by words, flags or sport; "when did I last ..." with `order=newest` | `query` (English words), `kind` (`week`, `day`), `flags` (comma-separated ids), `order` (`relevance`, `newest`), `k`, `date_from`, `date_to`, `sport` (`run`, `bike`, `swim`, `other`), `min_km`, `max_km`, `min_minutes`, `max_minutes` |
 
-Both read only Postgres and never call Garmin. Every answer is compact JSON:
+Both read only Postgres and never call Garmin. Dates are YYYY-MM-DD from 0002-01-01 to 9998-12-31 (from 1.4.1;
+before, a date at the calendar's edge was an internal error). Every answer is compact JSON:
 
 - `index`: `from`, `to`, `weeks`, `weeks_to` (the Sunday that ends the newest final indexed week), `days`,
   `complete` (every day from `from` to yesterday is stored, every day older than 3 days is final, and the
@@ -23,7 +24,9 @@ Both read only Postgres and never call Garmin. Every answer is compact JSON:
   built once all 7 of its days are final, 3 days after each day, and the worker gets one more day);
 - `reference` (find_similar_weeks): the reference week's dates and stored numbers; with no `end_date` and the
   last complete week not indexed yet, the newest stored week, with a `note` that says from about which date
-  the missing week will be indexed (its Sunday plus 3 days);
+  the missing week will be indexed (its Sunday plus 3 days). The same for an `end_date` inside the stored days
+  whose week is not built (from 1.4.1; before, it answered that the day is not in the index); when that week
+  should be built by now, the note says a day of it is missing;
 - `results`: for each week or day its dates, level, flags, tags, the stored `numbers`, a code-built `why`
   (find_similar_weeks: the closest numbers as "result vs reference"; search_history: each matching flag or tag
   with the stored numbers it is decided from, e.g. "has short_nights (nights_under_6h 5)", or for a word or
@@ -95,7 +98,9 @@ search runs.
 The check-in needs only `DATABASE_URL`, not history search: with `HISTORY_SEARCH` off there is no worker, no
 scheduler and no pgvector. At each start the app creates the schema, `history.meta` and `history.checkins`
 itself (`ext/history_sql/006_checkins.sql`, safe to run again; a failure is one log line and the tools answer
-"No data: ..." until the table is there). With history search on, its migrations run the same file as
+"No data: ..." until the table is there). When the database is not up yet, the app tries again after 5 s, 15 s and
+60 s, then every 5 minutes until it works (from 1.4.1; before, only the next start tried again); the analysis table
+below and history search's startup migrations do the same. With history search on, its migrations run the same file as
 version 6. The rows use the history index's account fingerprint and salt: the app takes the account the
 index recorded, else the profile id from one guarded Garmin call, kept 6 hours
 ([SECURITY.md](../SECURITY.md#how-the-check-in-behaves)). The image needs the database driver, so build it
@@ -160,7 +165,10 @@ first days of a break count as days with data; that only delays the stop, so it 
 
 Every stored day and week becomes a LangChain `Document` (`history_docs.py`): a fixed-template English text
 with numbers only as bands ("sleep short", "training heavy, up a lot"), tags from fixed rules, and the exact
-numbers in metadata. No model writes any of it.
+numbers in metadata. No model writes any of it. A week's tags read the weeks of the 28 days before it; `taper`
+is a week with at most 60% of the hours of the 2 to 4 weeks before, which averaged at least 2 h (from 1.4.1,
+text version 2: before, an empty week after empty weeks was a taper). A new text version rebuilds and re-embeds
+every document once, in the background.
 
 Three channels, each a LangChain retriever, fused with Reciprocal Rank Fusion (k = 60) by `EnsembleRetriever`:
 

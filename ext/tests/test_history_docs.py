@@ -144,6 +144,14 @@ class Tags(unittest.TestCase):
         self.assertIn("gap", rest)
         self.assertNotIn("taper", hd.week_tags(week(total_hours=5.0), before[:1]))
 
+    def test_no_taper_after_weeks_without_training(self):
+        """1.4.1 review C32: an empty week after two empty weeks was tagged taper (0 <= 0.6 x 0)."""
+        empty = week(total_hours=0.0, level="green", flags=[])
+        self.assertNotIn("taper", hd.week_tags(empty, [week(total_hours=0.0), week(total_hours=0.0)]))
+        self.assertNotIn("taper", hd.week_tags(empty, [week(total_hours=1.5), week(total_hours=2.0)]))  # mean 1.75
+        self.assertIn("taper", hd.week_tags(empty, [week(total_hours=2.0), week(total_hours=2.0)]))
+        self.assertEqual(hd.TEXT_VERSION, 2)
+
     def test_day_tags(self):
         tags = hd.day_tags(day(), ["short_sleep"])
         for tag in ("short_sleep", "high_stress", "double_day", "run_day", "bike_day", "long_session"):

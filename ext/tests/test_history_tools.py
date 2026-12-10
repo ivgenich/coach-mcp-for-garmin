@@ -21,6 +21,7 @@ from unittest import mock
 
 import history_store as hs
 import history_tools as ht
+import status_common as sc
 import tool_errors
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -73,6 +74,11 @@ class Arguments(unittest.TestCase):
             self.svc.find_similar_weeks(k=11),
             self.svc.find_similar_weeks(k="many"),
             self.svc.find_similar_weeks(date_from="2026-05-01", date_to="2026-01-01"),
+            # 1.4.1 review C28: at the calendar's edges the day search's margins raised OverflowError
+            self.svc.find_similar_weeks("9999-12-31"),
+            self.svc.find_similar_weeks(date_from="0001-01-01"),
+            self.svc.search_history("x", kind="day", date_to="9999-12-31"),
+            self.svc.search_history("x", kind="day", date_from="0001-01-01"),
             self.svc.search_history(),
             self.svc.search_history("x", kind="month"),
             self.svc.search_history("x", order="oldest"),
@@ -92,6 +98,7 @@ class Arguments(unittest.TestCase):
         for text in cases:
             self.assertTrue(bad(text), text)
             self.assertTrue(text.startswith("Error: Invalid input: "))
+        self.assertEqual((ht.DATE_MIN, ht.DATE_MAX), (sc.REPORT_DATE_MIN, sc.REPORT_DATE_MAX))
 
     def test_sport_alone_is_enough_and_zero_is_no_bound(self):
         self.assertEqual(
@@ -249,6 +256,26 @@ class Arguments(unittest.TestCase):
             self.assertIn(fid, ht.SEARCH_DESCRIPTION)
 
 
+class WeekDocs(unittest.TestCase):
+    def test_week_docs_ignore_weeks_older_than_28_days(self):
+        """1.4.1 review C32: the search built its week documents from the 4 stored weeks before each week, the
+        embed job (history_docs.build_document) from the weeks of the 28 days before; after a gap they differed
+        (a taper tag on one side only)."""
+        import history_docs as hd
+
+        fp, monday = "c" * 64, dt.date(2026, 3, 16)
+        numbers = {"total_hours": 5.0, "level": "green", "flags": [], "sessions": 3, "days_with_data": 7}
+        store = hs.MemoryHistoryStore()
+        for back, hours in ((56, 10.0), (49, 12.0)):  # 8 and 7 weeks before: outside the 28 days
+            store.upsert_week(fp, monday - dt.timedelta(days=back), {**numbers, "total_hours": hours}, True)
+        store.upsert_week(fp, monday, numbers, True)
+        weeks = store.weeks(fp, monday - dt.timedelta(days=70), monday)
+        ours = ht.HistoryService._week_docs(weeks)[monday.isoformat()]["metadata"]["tags"]
+        theirs = hd.build_document(store, fp, "week", monday)["metadata"]["tags"]
+        self.assertEqual(ours, theirs)
+        self.assertNotIn("taper", ours)
+
+
 @unittest.skipUnless(HAVE_LC, LC_SKIP)
 class SimilarWeeks(unittest.TestCase):
     def setUp(self):
@@ -302,6 +329,41 @@ class SimilarWeeks(unittest.TestCase):
     def test_outside_index(self):
         text = self.svc.find_similar_weeks("2019-01-01")
         self.assertTrue(text.startswith("No data: 2019-01-01 is not in the history index"))
+
+    def _without_weeks(self, *starts):
+        """The athlete's store with every day and every week but the weeks starting on `starts`."""
+        import history_retrieval as hr
+
+        a, store = self.a, hs.MemoryHistoryStore()
+        for w in a.store.weeks(a.account_fp, a.week0, a.today):
+            if w["start"] not in starts:
+                store.upsert_week(a.account_fp, w["start"], w["numbers"], True)
+        for d in a.store.days(a.account_fp, a.week0, a.today):
+            store.upsert_day(a.account_fp, d["date"], d["numbers"], True)
+        store.meta_set(hs.META_ACCOUNT, a.account_fp)
+        index = hr.MemoryDocIndex(None, a.account_fp)
+        index.add(A.documents(a))
+        return lambda today: ht.HistoryService(
+            store, lambda fp: index, today=lambda: today, search_channels=("keyword",)
+        )
+
+    def test_end_date_in_a_week_not_built_yet(self):
+        """1.4.1 review C29: an end_date inside the stored days' range whose week is not built yet was answered
+        "is not in the history index (it covers <that very range>)"; it falls back to the newest stored week
+        with a note, as the default reference does."""
+        last = A.LAST_WEEK_START
+        svc = self._without_weeks(last)
+        out = json.loads(svc(self.a.today).find_similar_weeks((last + dt.timedelta(days=3)).isoformat()))
+        self.assertEqual(out["reference"]["start"], (last - dt.timedelta(days=7)).isoformat())
+        note = out["reference"]["note"]
+        self.assertIn(f"The week of end_date ({last.isoformat()} to {(last + dt.timedelta(days=6)).isoformat()})", note)
+        self.assertIn("is not indexed yet", note)
+        # a week in the middle of the index that should be built by now: no "from about" date
+        gap = last - dt.timedelta(days=28)
+        out = json.loads(self._without_weeks(gap)(self.a.today).find_similar_weeks(gap.isoformat()))
+        self.assertEqual(out["reference"]["start"], last.isoformat())
+        self.assertIn("is not indexed (a day of it is missing)", out["reference"]["note"])
+        self.assertNotIn("from about", out["reference"]["note"])
 
     def test_two_week_user_gets_the_minimum_text(self):
         store = hs.MemoryHistoryStore()
@@ -442,6 +504,16 @@ class SearchHistory(unittest.TestCase):
         self.assertEqual(
             ht._text_why({"tags": ["taper"]}, [], [], {"total_hours": 3.1}), ["has taper (total_hours 3.1)"]
         )
+
+    def test_dates_at_the_calendars_edges_are_bad_input_not_an_overflow(self):
+        """1.4.1 review C28: date_to 9999-12-31 and date_from 0001-01-01 raised OverflowError in the day search."""
+        for kind in ("day", "week"):
+            for args in ({"date_to": "9999-12-31"}, {"date_from": "0001-01-01"}):
+                with self.subTest(kind=kind, **args):
+                    text = self.svc.search_history("short sleep", kind=kind, **args)
+                    self.assertTrue(bad(text), text)
+        self.assertTrue(bad(self.svc.find_similar_weeks(date_to="9999-12-31")))
+        self.assertFalse(bad(self.svc.search_history("short sleep", kind="day", date_to="9998-12-31")))
 
     def test_day_range_without_days_is_not_called_empty(self):
         text = self.svc.search_history("short sleep", kind="day", date_from="2020-01-01", date_to="2020-02-01")

@@ -585,21 +585,7 @@ def finish(plan: Dict[str, Any], inputs: pe.PlanInputs, sp: Split, fr: Mapping[s
         inner(_plan, fr, _as_built), _plan, inputs, sp, mp
     )
     inv = [{k: v for k, v in x.items() if k != "problems"} for x in out["_check"]["invariants"](out, fr, True)]
-    out["invariants"] = {
-        "ok": all(x["ok"] for x in inv),
-        "failed": [x for x in inv if not x["ok"]],
-        "checked": [x["id"] for x in inv if not x.get("not_enforced")],
-        "not_enforced": [{"id": x["id"], "detail": x["detail"]} for x in inv if x.get("not_enforced")],
-        "held": [
-            {
-                "id": x["id"],
-                "days": len(x["held"]),
-                "detail": "above the limit with nothing left to cut: " + "; ".join(x["held"][:5]),
-            }
-            for x in inv
-            if x.get("held")
-        ],
-    }
+    out["invariants"] = pe.invariants_answer(inv)
     return out
 
 

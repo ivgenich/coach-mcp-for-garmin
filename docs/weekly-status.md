@@ -98,7 +98,8 @@ level, and `RULES_VERSION` stays the same.
 
 The text adds a "Morning check-in" part after Recovery: the days checked in and whose check-in sets a cap,
 the days per symptom group and legs answer, and one line per day when the text stays within its 300 words (the day
-lines are the first to go). Check-ins are kept 90 days, so an older week has none.
+lines are the first to go). Check-ins are kept 90 days, so an older week has none, and from 1.4.1 neither has a
+week whose first days are past the 90 (before, it counted only the days still kept).
 
 ## Weekly status rules v3
 
@@ -116,7 +117,7 @@ was uneven (`long_session.steady` added).
 | Flag | Fires when | Level |
 |---|---|---|
 | `hrv_down` | 7-day HRV average ≤ 28-day average − 5 ms, or below your balanced range | yellow |
-| `short_nights` | 3 or more nights under 6 h | yellow |
+| `short_nights` | 3 or more nights under 6 h (a night's hours rounded to 2 places, as `get_daily_status` reads them; from 1.4.1) | yellow |
 | `volume_jump` | total hours ≥ 1.3 × the week before, which had at least 3 h | yellow |
 | `load_high` | Garmin's ACWR status is HIGH or VERY_HIGH | red |
 | `low_completion` | under 70% of the workouts due by today done (on the day, 1 day earlier or 2 days later), with at least 3 due | yellow |

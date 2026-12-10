@@ -34,7 +34,9 @@ stops the server at startup, and the log line never shows the value. This server
 own tool list (above) and its own sign-in; `MCP_BEARER_TOKEN` is its static bearer header.
 
 `get_course_profile`, `get_daily_status`, `get_weekly_status`, `compare_periods` and `analyze_activity` are not upstream's: this
-repo adds them from `ext/` (see [ext/README.md](../ext/README.md)). After adding a tool, open the Garmin
+repo adds them from `ext/` (see [ext/README.md](../ext/README.md)). Their date arguments, and
+`get_metric_trend`'s, take YYYY-MM-DD only, on every Python (from 1.4.1; before, the image's Python 3.12 also
+took `20261207` and `2026-W50-1`). After adding a tool, open the Garmin
 connector on claude.ai (Customize → Connectors), choose **Refresh tools list** from the
 menu next to Disconnect, and start a new chat; claude.ai keeps the tool list it saw when
 the connector was added. After a deploy that changes tool descriptions, use **Refresh tools

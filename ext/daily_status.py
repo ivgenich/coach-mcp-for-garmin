@@ -524,7 +524,7 @@ def sleep_end_local(dto: Optional[Dict[str, Any]], zone: ZoneInfo) -> Optional[s
 
 def sleep_hours(payload: Any, day: str) -> Optional[float]:
     dto = night(payload, day)
-    return round(dto["sleepTimeSeconds"] / 3600, 2) if dto else None
+    return sc.sleep_hours(dto["sleepTimeSeconds"] / 3600) if dto else None
 
 
 def extract_sleep(payload: Any, day: str, zone: ZoneInfo) -> Dict[str, Any]:
@@ -546,7 +546,7 @@ def extract_sleep(payload: Any, day: str, zone: ZoneInfo) -> Dict[str, Any]:
     if dto is None:
         return out
     seconds = dto["sleepTimeSeconds"]
-    out["sleep_hours"] = round(seconds / 3600, 2)
+    out["sleep_hours"] = sc.sleep_hours(seconds / 3600)
     out["sleep_hhmm"] = sc.hours_to_hmm(seconds / 3600)
     out["sleep_score"] = _pos_int(sc.dig(dto, "sleepScores", "overall", "value"))
     out["rem_min"] = _minutes(dto.get("remSleepSeconds"))
@@ -918,9 +918,11 @@ def schedule_query(start: str, end: str) -> Dict[str, str]:
 def schedule_entries(payload: Any) -> Optional[List[Dict[str, Any]]]:
     """Scheduled workouts from the GraphQL answer, rest days left out.
 
-    None when the answer carries no "data" object (a GraphQL error).
+    None when the answer carries no "data" object or any "errors" (a GraphQL error), as
+    weekly_status.parse_schedule reads it: a null field beside an error is an unknown calendar, not an empty
+    one (1.4.1 review C27; the plan writer reads "empty" as "none of our workouts are on it").
     """
-    if not isinstance(payload, dict) or not isinstance(payload.get("data"), dict):
+    if not isinstance(payload, dict) or payload.get("errors") or not isinstance(payload.get("data"), dict):
         return None
     items = payload["data"].get("workoutScheduleSummariesScalar") or []
     if not isinstance(items, list):

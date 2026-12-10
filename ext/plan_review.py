@@ -413,6 +413,67 @@ def _a8_changes(
     return out
 
 
+def _a2_signal(
+    health: Health, easy_rpe: Optional[float], rules: Mapping[str, Any], easy_noun: str
+) -> Optional[Tuple[str, str, Any, Any, Optional[List[Dict[str, Any]]]]]:
+    """Rule A2's signal, shared by the run and the sport review (1.4.1 review R4): (the reason's first sentence,
+    metric, value, threshold, also) for HRV down, else short nights, else a high ACWR with easy sessions (of
+    `easy_noun`, e.g. "runs") at or above acwr_easy_rpe; None when none holds. ACWR alone never deloads."""
+    acwr_high = health.acwr is not None and health.acwr > float(rules["acwr_max"])
+    acwr_ev = {"metric": "acwr", "value": health.acwr, "threshold": rules["acwr_max"]} if acwr_high else None
+    if "hrv_down" in health.flags:
+        drop = (
+            round(health.hrv_28d - health.hrv_7d, 1)
+            if health.hrv_7d is not None and health.hrv_28d is not None
+            else None
+        )
+        lead = (
+            f"Your 7-day HRV average is {_fmt(drop)} ms below the 28-day average (threshold {rules['hrv_drop_ms']} ms)."
+            if drop is not None
+            else "Your 7-day HRV average is below Garmin's balanced range."
+        )
+        return lead, "hrv_drop_ms", drop, rules["hrv_drop_ms"], [acwr_ev] if acwr_ev else None
+    if "short_nights" in health.flags:
+        return (
+            f"You had {health.short_nights} nights under 6 h this week (threshold {rules['short_nights']}).",
+            "short_nights",
+            health.short_nights,
+            rules["short_nights"],
+            [acwr_ev] if acwr_ev else None,
+        )
+    if acwr_high and easy_rpe is not None and easy_rpe >= float(rules["acwr_easy_rpe"]):
+        return (
+            f"Garmin's ACWR is {health.acwr} (above {rules['acwr_max']}) and your easy {easy_noun} felt RPE "
+            f"{_fmt(easy_rpe)} (threshold {rules['acwr_easy_rpe']}).",
+            "acwr",
+            health.acwr,
+            rules["acwr_max"],
+            [{"metric": "easy_rpe_mean", "value": easy_rpe, "threshold": rules["acwr_easy_rpe"]}],
+        )
+    return None
+
+
+def _pain_evidence(pain_max: Optional[int], sharp: bool, rules: Mapping[str, Any]) -> Tuple[str, Any, Any]:
+    """Rule A6's evidence (metric, value, threshold): sharp pain under the pain threshold names sharp, else pain."""
+    if sharp and (pain_max or 0) < int(rules["pain"]):
+        return "sharp", True, True
+    return "pain", pain_max, rules["pain"]
+
+
+def _health_metrics(pain_max: Optional[int], sharp: bool, health: Health) -> Dict[str, Any]:
+    """The pain and health half of a review's metrics, in the answer's key order."""
+    return {
+        "pain_max": pain_max,
+        "sharp": sharp,
+        "hrv": {"avg_7d": health.hrv_7d, "avg_28d": health.hrv_28d},
+        "short_nights": health.short_nights,
+        "acwr": health.acwr,
+        "flags": list(health.flags),
+        "today_level": health.today_level,
+        "today_caps": list(health.today_caps),
+    }
+
+
 def review_week(
     plan_id: str,
     body: Mapping[str, Any],
@@ -489,54 +550,12 @@ def review_week(
             rules["completion_min_pct"],
         )
     # A2: HRV down or short nights; ACWR only with another signal
-    acwr_high = health.acwr is not None and health.acwr > float(rules["acwr_max"])
-    acwr_ev = {"metric": "acwr", "value": health.acwr, "threshold": rules["acwr_max"]} if acwr_high else None
     deload_to = this.planned_km * float(rules["deload_factor"])
     a2_text = " Next week becomes a deload at {to} km instead of {frm} km."
-    if "hrv_down" in health.flags:
-        drop = (
-            round(health.hrv_28d - health.hrv_7d, 1)
-            if health.hrv_7d is not None and health.hrv_28d is not None
-            else None
-        )
-        lead = (
-            f"Your 7-day HRV average is {_fmt(drop)} ms below the 28-day average (threshold {rules['hrv_drop_ms']} ms)."
-            if drop is not None
-            else "Your 7-day HRV average is below Garmin's balanced range."
-        )
-        cap_next(
-            "A2",
-            "early_deload",
-            deload_to,
-            lead + a2_text,
-            "hrv_drop_ms",
-            drop,
-            rules["hrv_drop_ms"],
-            also=[acwr_ev] if acwr_ev else None,
-        )
-    elif "short_nights" in health.flags:
-        cap_next(
-            "A2",
-            "early_deload",
-            deload_to,
-            f"You had {health.short_nights} nights under 6 h this week (threshold {rules['short_nights']})." + a2_text,
-            "short_nights",
-            health.short_nights,
-            rules["short_nights"],
-            also=[acwr_ev] if acwr_ev else None,
-        )
-    elif acwr_high and this.easy_rpe is not None and this.easy_rpe >= float(rules["acwr_easy_rpe"]):
-        cap_next(
-            "A2",
-            "early_deload",
-            deload_to,
-            f"Garmin's ACWR is {health.acwr} (above {rules['acwr_max']}) and your easy runs felt RPE "
-            f"{_fmt(this.easy_rpe)} (threshold {rules['acwr_easy_rpe']})." + a2_text,
-            "acwr",
-            health.acwr,
-            rules["acwr_max"],
-            also=[{"metric": "easy_rpe_mean", "value": this.easy_rpe, "threshold": rules["acwr_easy_rpe"]}],
-        )
+    a2 = _a2_signal(health, this.easy_rpe, rules, "runs")
+    if a2 is not None:
+        lead, metric, value, threshold, also = a2
+        cap_next("A2", "early_deload", deload_to, lead + a2_text, metric, value, threshold, also=also)
     # A3: a missed long run
     if (
         this.long is not None
@@ -648,11 +667,7 @@ def review_week(
     # A6: pain
     if (pain_max is not None and pain_max >= int(rules["pain"])) or sharp:
         what = f"pain {pain_max}" + (" (sharp)" if sharp else "")
-        metric, value, threshold = (
-            ("sharp", True, True)
-            if sharp and (pain_max or 0) < int(rules["pain"])
-            else ("pain", pain_max, rules["pain"])
-        )
+        metric, value, threshold = _pain_evidence(pain_max, sharp, rules)
         held = cap_next(
             "A6",
             "hold_progression",
@@ -734,14 +749,7 @@ def review_week(
         ),
         "easy_rpe_mean": this.easy_rpe,
         "easy_rpe_mean_prev_week": prev.easy_rpe,
-        "pain_max": pain_max,
-        "sharp": sharp,
-        "hrv": {"avg_7d": health.hrv_7d, "avg_28d": health.hrv_28d},
-        "short_nights": health.short_nights,
-        "acwr": health.acwr,
-        "flags": list(health.flags),
-        "today_level": health.today_level,
-        "today_caps": list(health.today_caps),
+        **_health_metrics(pain_max, sharp, health),
         "next_week": {"week_start": nxt_start.isoformat(), "planned_km": nxt_km if nxt else None},
     }
     return {"rules_version": REVIEW_RULES_VERSION, "metrics": metrics, "changes": changes}
@@ -1840,54 +1848,12 @@ def review_sport_week(
             rules["completion_min_pct"],
         )
     # A2: HRV down or short nights; ACWR only with another signal (the easy sessions of this sport)
-    acwr_high = health.acwr is not None and health.acwr > float(rules["acwr_max"])
-    acwr_ev = {"metric": "acwr", "value": health.acwr, "threshold": rules["acwr_max"]} if acwr_high else None
     deload_to = this.planned * float(rules["deload_factor"])
     a2_text = f" Next week's {many} become a deload at {{to}} instead of {{frm}}."
-    if "hrv_down" in health.flags:
-        drop = (
-            round(health.hrv_28d - health.hrv_7d, 1)
-            if health.hrv_7d is not None and health.hrv_28d is not None
-            else None
-        )
-        lead = (
-            f"Your 7-day HRV average is {_fmt(drop)} ms below the 28-day average (threshold {rules['hrv_drop_ms']} ms)."
-            if drop is not None
-            else "Your 7-day HRV average is below Garmin's balanced range."
-        )
-        cap_next(
-            "A2",
-            "early_deload",
-            deload_to,
-            lead + a2_text,
-            "hrv_drop_ms",
-            drop,
-            rules["hrv_drop_ms"],
-            also=[acwr_ev] if acwr_ev else None,
-        )
-    elif "short_nights" in health.flags:
-        cap_next(
-            "A2",
-            "early_deload",
-            deload_to,
-            f"You had {health.short_nights} nights under 6 h this week (threshold {rules['short_nights']})." + a2_text,
-            "short_nights",
-            health.short_nights,
-            rules["short_nights"],
-            also=[acwr_ev] if acwr_ev else None,
-        )
-    elif acwr_high and this.easy_rpe is not None and this.easy_rpe >= float(rules["acwr_easy_rpe"]):
-        cap_next(
-            "A2",
-            "early_deload",
-            deload_to,
-            f"Garmin's ACWR is {health.acwr} (above {rules['acwr_max']}) and your easy {many} felt RPE "
-            f"{_fmt(this.easy_rpe)} (threshold {rules['acwr_easy_rpe']})." + a2_text,
-            "acwr",
-            health.acwr,
-            rules["acwr_max"],
-            also=[{"metric": "easy_rpe_mean", "value": this.easy_rpe, "threshold": rules["acwr_easy_rpe"]}],
-        )
+    a2 = _a2_signal(health, this.easy_rpe, rules, many)
+    if a2 is not None:
+        lead, metric, value, threshold, also = a2
+        cap_next("A2", "early_deload", deload_to, lead + a2_text, metric, value, threshold, also=also)
     # A3: a missed long session
     if (
         this.long is not None
@@ -1965,11 +1931,7 @@ def review_sport_week(
     # A6: pain after this sport's sessions
     if (pain_max is not None and pain_max >= int(rules["pain"])) or sharp:
         what = f"pain {pain_max}" + (" (sharp)" if sharp else "")
-        metric, value, threshold = (
-            ("sharp", True, True)
-            if sharp and (pain_max or 0) < int(rules["pain"])
-            else ("pain", pain_max, rules["pain"])
-        )
+        metric, value, threshold = _pain_evidence(pain_max, sharp, rules)
         held = cap_next(
             "A6",
             "hold_progression",
@@ -2053,14 +2015,7 @@ def review_sport_week(
         ),
         "easy_rpe_mean": this.easy_rpe,
         "easy_rpe_mean_prev_week": prev.easy_rpe,
-        "pain_max": pain_max,
-        "sharp": sharp,
-        "hrv": {"avg_7d": health.hrv_7d, "avg_28d": health.hrv_28d},
-        "short_nights": health.short_nights,
-        "acwr": health.acwr,
-        "flags": list(health.flags),
-        "today_level": health.today_level,
-        "today_caps": list(health.today_caps),
+        **_health_metrics(pain_max, sharp, health),
         "next_week": {"week_start": ns, "planned": nxt_amount if nxt else None},
     }
     return {"rules_version": REVIEW_RULES_VERSION, "metrics": metrics, "changes": changes}

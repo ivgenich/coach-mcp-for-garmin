@@ -842,6 +842,18 @@ class OtherSections(unittest.TestCase):
         self.assertEqual((sleep["nights"], sleep["nights_under_6h"], sleep["avg_hhmm"]), (1, 1, "5:30"))
         self.assertEqual(ws.sleep_section([None] * 7)["nights_under_6h"], None)
 
+    def test_a_night_just_under_6_h_counts_as_daily_reads_it(self):
+        """1.4.1 review C33: weekly compared the raw hours and daily the hours rounded to 2 places, so 21,582 to
+        21,599 s of sleep was a short night for weekly only."""
+        import daily_status as ds
+
+        for seconds, short in ((21590, False), (21581, True), (21600, False)):
+            with self.subTest(seconds=seconds):
+                raw = {"dailySleepDTO": {"calendarDate": "2026-03-02", "sleepTimeSeconds": seconds}}
+                night = ws.parse_sleep(raw, dt.date(2026, 3, 2))
+                self.assertEqual(ws.sleep_section([night])["nights_under_6h"], int(short))
+                self.assertEqual(ds.sleep_hours(raw, "2026-03-02") < ds.THRESHOLDS["sleep_h"], short)
+
     def test_weight_change_only_for_a_weigh_in_inside_the_week(self):
         weighs = ws.parse_weigh_ins(FX["weigh_ins"])
         body = ws.body_section(weighs, START, END)
@@ -2557,6 +2569,24 @@ class Checkins(unittest.TestCase):
         self.assertIn("balanced range", out["text"])
         self.assertLessEqual(sc.word_count(out["text"]), ws.MAX_WORDS)
 
+    def test_a_week_past_retention_has_no_block(self):
+        """1.4.1 review C30: the store keeps check-ins 90 days, so for a week that straddles the cutoff the block
+        counted only the days still kept ("checked in: 2 of 7"). It is left out, as for an older week."""
+        week_start = dt.date(2026, 3, 2)
+        clock = dt.datetime.combine(week_start + dt.timedelta(days=self.checkin.CHECKIN_DAYS + 2), dt.time(12))
+        store = self.cs.MemoryCheckinStore(clock=lambda: clock.replace(tzinfo=dt.timezone.utc))
+        store.meta[self.cs.META_ACCOUNT] = store.account_fp(self.PROFILE)
+        self.assertTrue(week_start < store.cutoff() <= week_start + dt.timedelta(days=6))
+        self.switch_on(store)
+        self.assertNotIn("checkins", build())
+        # three days earlier the whole week is within the 90 days: the block is there
+        store_now = self.cs.MemoryCheckinStore(
+            clock=lambda: clock.replace(tzinfo=dt.timezone.utc) - dt.timedelta(days=3)
+        )
+        store_now.meta[self.cs.META_ACCOUNT] = store_now.account_fp(self.PROFILE)
+        self.switch_on(store_now)
+        self.assertEqual(build()["checkins"]["days"], 7)
+
     def test_a_rest_cap_and_sharp_pain(self):
         self.switch_on()
         self.save(
@@ -2591,7 +2621,7 @@ class Checkins(unittest.TestCase):
             def checkins(self, *a, **k):
                 raise ps.StoreError("check-in: database error: secret")
 
-        broken = Broken()
+        broken = Broken(clock=self.store._clock)  # the fixtures' week is inside its 90 days
         broken.meta[self.cs.META_ACCOUNT] = broken.account_fp(self.PROFILE)
         self.switch_on(broken)
         with self.assertLogs(self.ds.log, "WARNING") as logs:

@@ -140,6 +140,31 @@ def register_checkin_tools(app, features, get_client, guard=None, key_mode=False
 
 CHECKIN_RETENTION_FAILED = "check-in: the 90-day deletion at startup failed (%s)"
 
+# 1.4.1 review C2: a database that was not up at the first try (Railway, Render, an external DATABASE_URL: only
+# Compose waits for it) left the tables uncreated until the next start, and the tools answered "still starting".
+# The setup threads now try again after these waits (seconds), then every SETUP_RETRY_EVERY_S, until one works.
+SETUP_RETRY_S = (5, 15, 60)
+SETUP_RETRY_EVERY_S = 300
+_SETUP_STOP = threading.Event()
+
+
+def _retry_wait(seconds):
+    """Wait `seconds` before the next setup attempt; True means stop trying (a test seam)."""
+    return _SETUP_STOP.wait(seconds)
+
+
+def retry_setup(attempt):
+    """Call attempt() until it returns True (done): again after SETUP_RETRY_S, then every SETUP_RETRY_EVERY_S.
+    attempt logs its own failure (one WARNING line, the type only) and returns True also for a failure no retry
+    can mend (a module missing from the image). False when told to stop (_retry_wait)."""
+    tries = 0
+    while not attempt():
+        wait = SETUP_RETRY_S[tries] if tries < len(SETUP_RETRY_S) else SETUP_RETRY_EVERY_S
+        tries += 1
+        if _retry_wait(wait):
+            return False
+    return True
+
 
 def _label(exc):
     """A failure's log label: StoreError's label() (SQLSTATE and class), else the class name. Never its text."""
@@ -152,10 +177,11 @@ def start_checkin_setup(features):
     and history.checkins, all idempotent; with LOCAL_DB the local file's store, whose migrate() does nothing), then
     delete every account's check-ins past their 90 days (retention()),
     in a background thread, so the server starts at once. The app runs it whether or not HISTORY_SEARCH is on: no
-    worker is needed. A failure is one WARNING line (its type only); the tools then answer that the database is
-    starting or did not answer."""
+    worker is needed. A failure is one WARNING line (its type only) and the table is tried again (retry_setup);
+    until then the tools answer that the database is starting or did not answer."""
+    made = []
 
-    def run():
+    def attempt():
         try:
             if local_db(features):
                 import local_db as ldb
@@ -169,9 +195,15 @@ def start_checkin_setup(features):
             log.info("check-in: on")
         except Exception as exc:  # noqa: BLE001
             log.warning("check-in: the table could not be created (%s)", _label(exc))
+            return isinstance(exc, ImportError)
+        made.append(store)
+        return True
+
+    def run():
+        if not retry_setup(attempt) or not made:
             return
         try:
-            store.retention()
+            made[0].retention()
         except Exception as exc:  # noqa: BLE001 - the tools delete old records on every read and write too
             log.warning(CHECKIN_RETENTION_FAILED, _label(exc))
 
@@ -242,9 +274,11 @@ def start_analysis_setup(features):
     """ANALYSIS_STORE=on: create the analysis table (analysis_store.PgAnalysisStore.migrate(), idempotent; with
     LOCAL_DB the local file's store), then
     delete every account's analyses past the history's retention, in a background thread, so the server starts at
-    once. No worker is needed for the table. A failure is one WARNING line (its type only)."""
+    once. No worker is needed for the table. A failure is one WARNING line (its type only) and the table is tried
+    again (retry_setup)."""
+    made = []
 
-    def run():
+    def attempt():
         try:
             if local_db(features):
                 import local_db as ldb
@@ -258,9 +292,15 @@ def start_analysis_setup(features):
             log.info("analysis store: on")
         except Exception as exc:  # noqa: BLE001
             log.warning("analysis store: the table could not be created (%s)", _label(exc))
+            return isinstance(exc, ImportError)
+        made.append(store)
+        return True
+
+    def run():
+        if not retry_setup(attempt) or not made:
             return
         try:
-            store.retention()
+            made[0].retention()
         except Exception as exc:  # noqa: BLE001 - every save and read deletes old rows too
             log.warning(ANALYSIS_RETENTION_FAILED, _label(exc))
 
@@ -412,11 +452,11 @@ def start_catch_up(features, guard, telemetry):
     once: the migrations in a fixed order (history_store's, then the shared guard state's of `guard`, then
     the job queue's), then the catch-up jobs: enqueue.catch_up(), which gets `telemetry` and enqueues
     history_jobs.scheduled_jobs() once, in one transaction (the sweep, a rebuild after a version change, the
-    analysis sweep). A failure is one WARNING line (its type only); the daily cron run enqueues the jobs later
-    anyway."""
+    analysis sweep). A failure is one WARNING line (its type only), and the whole startup is tried again
+    (retry_setup: every step is safe to run again), so the tables are there once the database answers."""
     guard_state = getattr(guard, "_state", None)
 
-    def run():
+    def attempt():
         try:
             import enqueue
             import history_store
@@ -435,6 +475,11 @@ def start_catch_up(features, guard, telemetry):
             log.info("history search: startup catch-up enqueued %s jobs", added if isinstance(added, int) else "the")
         except Exception as exc:  # noqa: BLE001
             log.warning("history search: the startup catch-up could not be enqueued (%s)", type(exc).__name__)
+            return isinstance(exc, ImportError)
+        return True
+
+    def run():
+        retry_setup(attempt)
 
     thread = threading.Thread(target=run, name="history-catch-up", daemon=True)
     thread.start()

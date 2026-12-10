@@ -110,7 +110,8 @@ for today).
 
 Every number, flag, level and recommendation is computed on the server by the rules
 below; Claude only phrases them. A value Garmin doesn't have is `null` and listed in
-`missing`, never guessed, and a rule that needs it is skipped. `missing` covers every
+`missing`, never guessed, and a rule that needs it is skipped; so is a value that is not a finite number
+(NaN, or infinity from 1.4.1). `missing` covers every
 `null` field of `recovery`, `load`, `today`, `today_done` and `tomorrow` (the fields the
 report text prints first, then the rest in answer order), except the ones `null` by
 design:
@@ -225,7 +226,8 @@ With plan tracking on, when you logged pain of 4 or more (0-10), or sharp pain, 
 the report's date; a session done a day early or late counts on the day it was done too), or
 (since [rules version 4](#rules-version-4)) by date for yesterday or today, the
 recommendation must not be a hard session. When a hard or long session is still to do today, on
-Garmin's calendar (as in the table; an unreadable calendar counts as hard) or the plan's own
+Garmin's calendar (as in the table; an unreadable calendar counts as hard, and from 1.4.1 so does an answer
+that carries a GraphQL error, as `get_weekly_status` already read it) or the plan's own
 session of today (role long, threshold, intervals, marathon pace or race, or one the plan marks
 hard or long, not yet done or partly done), any code that allows more than Zone 2
 (`as_planned`, `as_planned_may_stop`, `no_recovery_data`, `no_planned_workout`, `done_today`,

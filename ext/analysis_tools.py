@@ -129,11 +129,10 @@ def check_args(
         ok = f == ""
     if not ok:
         raise ValueError(ERR_FILTER)
-    try:
-        a = dt.date.fromisoformat(str(start_date).strip())
-        b = dt.date.fromisoformat(str(end_date).strip())
-    except ValueError:
-        raise ValueError(ERR_DATES) from None
+    a = sc.strict_date(str(start_date).strip())
+    b = sc.strict_date(str(end_date).strip())
+    if a is None or b is None:
+        raise ValueError(ERR_DATES)
     if a > b or b > today or (b - a).days + 1 > SPAN_DAYS_MAX:
         raise ValueError(ERR_DATES)
     return m, s, f, a, b

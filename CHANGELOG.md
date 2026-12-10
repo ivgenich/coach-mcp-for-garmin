@@ -60,6 +60,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - `plan_assess` and `plan_preview` say in their first paragraph that a plan is training only and, for the
   preview, that a change goes ahead only with the user's approval in this conversation; both texts run past
   6,000 characters.
+- `get_daily_status`, `get_weekly_status`, `compare_periods` and `get_metric_trend` take dates as YYYY-MM-DD only,
+  as their error texts say: the image's Python 3.12 also took `20261207` and `2026-W50-1` (owner-approved).
 
 ### Fixed
 
@@ -135,6 +137,30 @@ and so what a MAJOR, MINOR or PATCH release may change:
   not that all the metrics are within range.
 - `get_course_profile`'s `climb_rule` and description named a 100 m grade window; the window is 80 m (two 20 m
   steps each side), and the text now says so. No number changes.
+- `plan_preview` with `accept_changes` answers the commit token with `PLAN_WRITES=on` on the first accept too, and a
+  second accept with writes off no longer answers "Internal server error" after storing its version.
+- A database that is not up when the app starts no longer leaves the check-in, analysis or history tables uncreated
+  until the next start: the app tries again after 5 s, 15 s and 60 s, then every 5 minutes, one log line per try.
+- A Garmin calendar answer that carries a GraphQL error is an unreadable calendar in `get_daily_status`, the plan
+  tools and the plan writes too, as `get_weekly_status` read it, never an empty calendar.
+- `HISTORY_FORGET=yes` is refused also while a plan workout a crash left mid-upload or mid-schedule is on Garmin:
+  `--plan-cleanup` deletes those, and the guard did not count them.
+- `plan_commit`, `plan_cancel` and `plan_apply_changes` answer `refused` with reason `database` when the plan
+  database fails before the token is claimed (nothing written), instead of `unknown`.
+- The status tools read an infinite Garmin number (JSON `1e999`) as missing, as they read NaN, instead of passing
+  it to the rules and the rounding.
+- `find_similar_weeks` and `search_history` answer "Invalid input" for a date before 0002-01-01 or after
+  9998-12-31 instead of "Internal server error" (the day search's margins overflowed).
+- `find_similar_weeks` with an `end_date` whose week is not built yet uses the newest stored week with a note,
+  instead of saying the day is not in the index while naming a range that holds it.
+- `get_weekly_status` counts a night as under 6 h as `get_daily_status` does (its hours rounded to 2 places): a
+  night of 5 h 59 min 42 s to 5 h 59 min 59 s was short for the weekly report only.
+- `get_weekly_status` leaves out the `checkins` block for a week whose first days are past the check-ins' 90 days,
+  as for an older week, instead of counting only the days still kept.
+- History search (text version 2, rebuilt once in the background): an empty week after weeks without training is no
+  longer tagged `taper`, and the search reads a week's tags from the weeks of the 28 days before it, as the index does.
+- History worker: a week that lost its stored load after the prepare step is run again later (`prepare_stale`),
+  never fetched from Garmin inside the job's database transaction.
 
 ### Security
 

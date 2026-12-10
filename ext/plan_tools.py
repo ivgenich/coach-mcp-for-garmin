@@ -2413,6 +2413,9 @@ class PlanService:
         }
         if carried:
             answer["changes"]["carried"] = carried
+        # 1.4.1 review C22: the token sat under `if carried:`, so the first accept with writes on had none and a
+        # second accept with writes off failed on the hook's assert after storing its version
+        if self.commit_hook is not None:
             answer["commit"] = await asyncio.to_thread(self._commit, answer, snap, saved, today, days, profile)
         answer = _slim(answer)
         # answered, never stored, as plan_preview's own (release review T6: the accepted version left it out)
@@ -2940,6 +2943,21 @@ def _today() -> dt.date:
     return sc.today_local(sc.zone())
 
 
+# Every argument a plan tool passes on: plan_inputs' own (the swim ones come in **swim), and preview's
+_TOOL_ARGS = (
+    frozenset(plan_inputs.__code__.co_varnames[1 : plan_inputs.__code__.co_argcount])
+    | frozenset(SWIM_ARGS)
+    | {"plan_id", "commit_days", "accept_changes"}
+)
+
+
+def _given(scope: Mapping[str, Any]) -> Dict[str, Any]:
+    """A plan tool's arguments from its locals() (1.4.1 review R10: each list was typed twice, as the signature
+    and again as the call): every name the service's plan_inputs or preview takes. A closure's locals() also
+    hold its free variables (svc), so they are left out by name."""
+    return {k: v for k, v in scope.items() if k in _TOOL_ARGS}
+
+
 def register(
     adder: Callable[..., Any],
     cfg: Any,
@@ -2999,38 +3017,7 @@ def register(
         sport_hours: str = "",
         weeks: Optional[int] = None,
     ) -> str:
-        return await svc.assess(
-            race_date=race_date,
-            race_distance=race_distance,
-            goal_time=goal_time,
-            b_races=b_races,
-            run_days=run_days,
-            rest_days=rest_days,
-            long_run_day=long_run_day,
-            quality_per_week=quality_per_week,
-            max_long_km=max_long_km,
-            blocked_dates=blocked_dates,
-            distance_km=distance_km,
-            sport=sport,
-            plan_sports=plan_sports,
-            bike_days=bike_days,
-            long_ride_day=long_ride_day,
-            bike_quality=bike_quality,
-            max_long_ride_min=max_long_ride_min,
-            swim_days=swim_days,
-            long_swim_day=long_swim_day,
-            swim_quality=swim_quality,
-            max_long_swim_m=max_long_swim_m,
-            swim_threshold=swim_threshold,
-            pool_length=pool_length,
-            tri_preset=tri_preset,
-            legs=legs,
-            brick_day=brick_day,
-            goal=goal,
-            target_hours=target_hours,
-            sport_hours=sport_hours,
-            weeks=weeks,
-        )
+        return await svc.assess(**_given(locals()))
 
     @mcp2_compat.server_loop
     async def plan_preview(
@@ -3069,42 +3056,7 @@ def register(
         sport_hours: str = "",
         weeks: Optional[int] = None,
     ) -> str:
-        return await svc.preview(
-            plan_id=plan_id,
-            accept_changes=accept_changes,
-            race_date=race_date,
-            race_distance=race_distance,
-            goal_time=goal_time,
-            b_races=b_races,
-            run_days=run_days,
-            rest_days=rest_days,
-            long_run_day=long_run_day,
-            quality_per_week=quality_per_week,
-            max_long_km=max_long_km,
-            blocked_dates=blocked_dates,
-            overrides=overrides,
-            course_id=course_id,
-            distance_km=distance_km,
-            sport=sport,
-            plan_sports=plan_sports,
-            bike_days=bike_days,
-            long_ride_day=long_ride_day,
-            bike_quality=bike_quality,
-            max_long_ride_min=max_long_ride_min,
-            swim_days=swim_days,
-            long_swim_day=long_swim_day,
-            swim_quality=swim_quality,
-            max_long_swim_m=max_long_swim_m,
-            swim_threshold=swim_threshold,
-            pool_length=pool_length,
-            tri_preset=tri_preset,
-            legs=legs,
-            brick_day=brick_day,
-            goal=goal,
-            target_hours=target_hours,
-            sport_hours=sport_hours,
-            weeks=weeks,
-        )
+        return await svc.preview(**_given(locals()))
 
     @mcp2_compat.server_loop
     async def plan_get(plan_id: str = "") -> str:
@@ -3154,43 +3106,7 @@ def register(
             sport_hours: str = "",
             weeks: Optional[int] = None,
         ) -> str:
-            return await svc.preview(
-                plan_id=plan_id,
-                commit_days=commit_days,
-                accept_changes=accept_changes,
-                race_date=race_date,
-                race_distance=race_distance,
-                goal_time=goal_time,
-                b_races=b_races,
-                run_days=run_days,
-                rest_days=rest_days,
-                long_run_day=long_run_day,
-                quality_per_week=quality_per_week,
-                max_long_km=max_long_km,
-                blocked_dates=blocked_dates,
-                overrides=overrides,
-                course_id=course_id,
-                distance_km=distance_km,
-                sport=sport,
-                plan_sports=plan_sports,
-                bike_days=bike_days,
-                long_ride_day=long_ride_day,
-                bike_quality=bike_quality,
-                max_long_ride_min=max_long_ride_min,
-                swim_days=swim_days,
-                long_swim_day=long_swim_day,
-                swim_quality=swim_quality,
-                max_long_swim_m=max_long_swim_m,
-                swim_threshold=swim_threshold,
-                pool_length=pool_length,
-                tri_preset=tri_preset,
-                legs=legs,
-                brick_day=brick_day,
-                goal=goal,
-                target_hours=target_hours,
-                sport_hours=sport_hours,
-                weeks=weeks,
-            )
+            return await svc.preview(**_given(locals()))
 
         adder(
             plan_preview_w,

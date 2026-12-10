@@ -16,9 +16,6 @@
   "C901": 62,
   "PLR0915": 215
  },
- "ext/plan_review.py": {
-  "PLR0915": 85
- },
  "ext/plan_ride.py": {
   "C901": 39,
   "PLR0915": 137

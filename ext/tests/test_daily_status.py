@@ -33,6 +33,7 @@ mcp2_compat.register_finder()
 
 import daily_status as ds
 import status_common as sc
+import weekly_status as ws
 import tool_errors
 
 STATUS_LOG = logging.getLogger("garmin_ext.status")
@@ -1060,6 +1061,10 @@ class OtherExtraction(unittest.TestCase):
 
     def test_schedule_entries(self):
         self.assertIsNone(ds.schedule_entries({"data": None, "errors": [{"message": "x"}]}))
+        # 1.4.1 review C27: a data object with a null field and errors is an unknown calendar, as weekly reads it
+        partial = {"data": {"workoutScheduleSummariesScalar": None}, "errors": [{"message": "x"}]}
+        self.assertIsNone(ds.schedule_entries(partial))
+        self.assertIsNone(ws.parse_schedule(partial, dt.date(2026, 12, 7), dt.date(2026, 12, 13)))
         self.assertEqual(ds.schedule_entries({"data": {"workoutScheduleSummariesScalar": None}}), [])
         rest = {"data": {"workoutScheduleSummariesScalar": [entry(isRestDay=True), entry("Run")]}}
         self.assertEqual([e["workoutName"] for e in ds.schedule_entries(rest)], ["Run"])

@@ -382,12 +382,18 @@ class CheckinService:
         rows = self.records_between(account_hint, day, day)
         return rows[0] if rows else None
 
-    def records_between(self, account_hint: Optional[str], start: dt.date, end: dt.date) -> List[Dict[str, Any]]:
+    def records_between(
+        self, account_hint: Optional[str], start: dt.date, end: dt.date
+    ) -> Optional[List[Dict[str, Any]]]:
         """checkin.checkins_between's reader (get_weekly_status, 1.3.2): the records of start..end, oldest first,
-        in record_out()'s form; [] without an account. The account and the failures are record_for's."""
+        in record_out()'s form; [] without an account. None when start is before the retention cutoff: part of
+        the span is deleted, so a count would be short (1.4.1 review C30; get_weekly_status then has no block,
+        as for an older week). The account and the failures are record_for's."""
         hint = _profile_id({"userProfileId": account_hint})
         try:
             store = self._store()
+            if start < store.cutoff():
+                return None
             fp = self.account(store, hint)
             rows = store.checkins(fp, start, end)
         except NoAccount:

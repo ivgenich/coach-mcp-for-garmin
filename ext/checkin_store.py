@@ -151,6 +151,10 @@ class MemoryCheckinStore:
             }
         return old, new
 
+    def cutoff(self) -> dt.date:
+        """The first day whose records are kept now (checkin.cutoff at this store's clock)."""
+        return checkin.cutoff(self._clock())
+
     def checkins(self, account_fp: Any, date_from: Any, date_to: Any) -> List[Dict[str, Any]]:
         """The account's records from date_from to date_to (both included, never one past the cutoff), newest
         first, after deleting the account's records past the cutoff."""
@@ -260,6 +264,10 @@ class PgCheckinStore:
     def ready(self) -> bool:
         with self.transaction() as c:
             return self._rows(c, "SELECT to_regclass(%s)", (f"{SCHEMA}.checkins",))[0][0] is not None
+
+    def cutoff(self) -> dt.date:
+        """The first day whose records are kept now (checkin.cutoff, UTC now)."""
+        return checkin.cutoff(_utcnow())
 
     def _meta(self, c: Any) -> Dict[str, str]:
         rows = self._rows(

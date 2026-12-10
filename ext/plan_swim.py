@@ -2355,18 +2355,7 @@ def session_json(s: pe.Session, setup: SwimSetup, rules: Mapping[str, Any]) -> D
     if s.raw is not None:
         return copy.deepcopy(dict(s.raw))  # a stored session: the caller may change the copy
     if s.role == "b_race":
-        return {
-            "key": s.key,
-            "date": s.date.isoformat(),
-            "weekday": pe.WEEKDAYS[s.date.weekday()],
-            "role": s.role,
-            "km": 0.0,
-            "minutes": None,
-            "pace": None,
-            "hard_or_long": True,
-            "structure": s.note,
-            "steps": [],
-        }
+        return pe.b_race_json(s)
     main = next(
         (st for st, _t in _leaves(s.steps) if st.kind == "interval" and st.band in QUALITY_SWIMS + ("race",)), None
     )
@@ -2538,23 +2527,12 @@ def answer(
     real = [w for w in weeks if w.kind != "week0"]
     feas = feasibility(inputs, len(real), start.v0_raw, summ["peak_m"], summ["peak_long_m"] or 0.0, setup, rules)
     acwr = acwr_answer(weeks, ctx)
-    if ctx.load is not None and not ctx.load.lpm:
-        ctx.missing.append("training_load")
-    elif ctx.load is not None and not ctx.load.checks:
-        ctx.missing.append("garmin_load")
+    pe.note_missing_load(ctx.load, ctx.missing)
     plan: Dict[str, Any] = {
         "kind": "training_plan",
         "rules_version": pe.RULES_VERSION,
         "race": race_block(inputs, setup),
-        "b_races": [
-            {
-                "date": w.race.date.isoformat(),
-                "kind": w.race.kind,
-                "mini_taper": [w.mini[0].isoformat(), w.mini[-1].isoformat()],
-                "recovery": [w.recovery[0].isoformat(), w.recovery[-1].isoformat()],
-            }
-            for w in ctx.windows
-        ],
+        "b_races": pe.b_races_answer(ctx.windows),
         "start": {
             "sport": SPORT,
             "swim_m0": int(round(start.v0_raw)),
@@ -2582,21 +2560,7 @@ def answer(
         },
     }
     inv = pe.check_invariants(plan, rules)
-    plan["invariants"] = {
-        "ok": all(i["ok"] for i in inv),
-        "failed": [i for i in inv if not i["ok"]],
-        "checked": [i["id"] for i in inv if not i.get("not_enforced")],
-        "not_enforced": [{"id": i["id"], "detail": i["detail"]} for i in inv if i.get("not_enforced")],
-        "held": [
-            {
-                "id": i["id"],
-                "days": len(i["held"]),
-                "detail": "above the limit with nothing left to cut: " + "; ".join(i["held"][:5]),
-            }
-            for i in inv
-            if i.get("held")
-        ],
-    }
+    plan["invariants"] = pe.invariants_answer(inv)
     plan["what_if"] = []
     return plan
 

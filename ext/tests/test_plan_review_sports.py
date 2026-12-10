@@ -6,6 +6,7 @@ from __future__ import annotations
 import copy
 import dataclasses
 import datetime as dt
+import hashlib
 import json
 import os
 import unittest
@@ -807,6 +808,42 @@ class WhatIf(unittest.TestCase):
         )
         self.assertEqual(delta, 675)
         self.assertEqual([v["goal_time"] for v in plan["what_if"][:2]], [pe.hms(goal - delta), pe.hms(goal + delta)])
+
+
+class RunAndSportReviewPin(unittest.TestCase):
+    """1.4.1 review R4: review_week and review_sport_week share their A2 ladder, A6 evidence and health metrics.
+    This pins the full answers (changes, reasons, evidence, metrics, key order) of a run, a ride and a swim week
+    for every A2 branch, a red day and four kinds of feedback, so the shared code changes nothing."""
+
+    PIN = "f498c9fdaccf7b79a12429ac54a932a870b415fb174d466790d88ebcfcc39521"
+    HEALTH = {
+        "quiet": pr.Health(),
+        "hrv_drop": pr.Health(flags=("hrv_down",), hrv_7d=50.0, hrv_28d=56.0, acwr=1.4),
+        "hrv_range": pr.Health(flags=("hrv_down",), acwr=1.6),
+        "short_nights": pr.Health(flags=("short_nights",), short_nights=4, acwr=1.6),
+        "acwr_rpe": pr.Health(acwr=1.6),
+        "red": pr.Health(today_level="red", today_caps=("no_hard",)),
+    }
+
+    def test_answers_are_unchanged(self):
+        import test_plan_review as tpr
+
+        out = {}
+        run = tpr.Review("test_quiet_week_has_no_change")
+        run.setUp()
+        bike = SportReview("test_quiet_week_has_no_change")
+        bike.setUp()
+        swim = SwimReview("test_quiet_week_has_no_change")
+        swim.setUp()
+        for name, case in (("run", run), ("bike", bike), ("swim", swim)):
+            for label, health in self.HEALTH.items():
+                for rpe, pain, sharp in ((4, 0, False), (7, 0, False), (4, 5, False), (4, 2, True)):
+                    for k in list(case.feedback):
+                        case.feedback[k] = pr.Feedback(rpe, pain, sharp)
+                    out[f"{name}/{label}/{rpe}/{pain}/{sharp}"] = case.review(health=health)
+        rules = sorted({c["rule"] for v in out.values() for c in v["changes"]})
+        self.assertEqual(rules, ["A2", "A4", "A6"])
+        self.assertEqual(hashlib.sha256(json.dumps(out, default=str).encode()).hexdigest(), self.PIN)
 
 
 if __name__ == "__main__":

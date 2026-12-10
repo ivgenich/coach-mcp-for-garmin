@@ -321,18 +321,7 @@ def session_json(s: pe.Session, targets: Targets, race_km: Optional[float] = Non
     if s.raw is not None:
         return copy.deepcopy(dict(s.raw))
     if s.role == "b_race":  # v4 (step E): a B race of any sport, as the run and swim plans show it
-        return {
-            "key": s.key,
-            "date": s.date.isoformat(),
-            "weekday": pe.WEEKDAYS[s.date.weekday()],
-            "role": s.role,
-            "km": 0.0,
-            "minutes": None,
-            "pace": None,
-            "hard_or_long": True,
-            "structure": s.note,
-            "steps": [],
-        }
+        return pe.b_race_json(s)
     secs = ride_seconds(s)
     main = next((st for st in pe._leaves(s.steps) if st.kind == "interval"), None)
     out: Dict[str, Any] = {
