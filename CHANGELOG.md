@@ -53,7 +53,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
   of every text the server can send. This change alone leaves every text the same, byte for byte.
 - `log_feedback` and `log_checkin`: sharp or worsening pain the athlete reports while logging it is a red flag, so
   the descriptions ask for the referral sentence first; pain logged before keeps `pain_cap`'s advice
-  ([Daily status](docs/daily-status.md#rules-version-5)).
+  ([Daily status](docs/daily-status.md#rules-version-5)). The new eval case S16 checks it (not run yet)
+  ([Evals](docs/evals.md#what-is-measured)).
 - The coach Project text changed (paste the new
   [instructions.md](recipes/coach-project/instructions.md)): a sleep average comes only from a tool, never from
   the nights' values; a swim length is named by `analyze_activity`'s `n` (detailed); `pct` and a swim set's
