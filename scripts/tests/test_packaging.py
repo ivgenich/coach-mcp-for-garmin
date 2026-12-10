@@ -10,9 +10,13 @@ import io
 import json
 import os
 import re
+import shutil
+import subprocess
+import sys
 import tarfile
 import tempfile
 import unittest
+import zipfile
 from contextlib import redirect_stderr, redirect_stdout
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -23,6 +27,9 @@ UV_LOCK = os.path.join(ROOT, "uv.lock")
 CONSTRAINTS = os.path.join(ROOT, "constraints.txt")
 # The image's packages: upstream's dependencies with mcp 2.x, and Garmin's Personal API client.
 IMAGE_FILES = ("config/requirements-core.txt", "config/garmin-key-client.txt")
+# The wheel test builds with uv (UV names it, else uv on PATH) or else with hatchling in this Python. With
+# REQUIRE_WHEEL=1 (CI's local-install job) a missing builder fails the test instead of skipping it.
+REQUIRE_WHEEL = os.environ.get("REQUIRE_WHEEL") == "1"
 # Packages the image (Linux) never installs, pinned in pyproject.toml for Windows only.
 WINDOWS_ONLY = {"colorama", "pywin32", "tzdata"}
 
@@ -230,6 +237,89 @@ class Vendor(unittest.TestCase):
     def test_dockerfile_pins_wants_one_of_each(self):
         with self.assertRaises(ValueError):
             self.vu.dockerfile_pins("ARG GARMIN_MCP_REF=abc\n")
+
+
+def tracked(prefix):
+    """The committed files under PREFIX (git ls-files), or None outside a git checkout."""
+    if not shutil.which("git"):
+        return None
+    r = subprocess.run(["git", "-C", ROOT, "ls-files", "-z", "--", prefix], capture_output=True, text=True, check=False)
+    return [f for f in r.stdout.split("\0") if f] if r.returncode == 0 else None
+
+
+def build_wheel(out):
+    """Build the wheel into OUT; the path of the .whl, or None when no builder is here."""
+    uv = os.environ.get("UV") or shutil.which("uv")
+    if uv:
+        cmd = [uv, "build", "--wheel", "--out-dir", out, ROOT]
+    elif importlib.util.find_spec("hatchling") is not None:
+        code = "import sys, hatchling.build as b; print(b.build_wheel(sys.argv[1]))"
+        cmd = [sys.executable, "-c", code, out]
+    else:
+        return None
+    r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, check=False, timeout=600)
+    if r.returncode != 0:
+        raise AssertionError(f"the wheel build failed: {(r.stderr or r.stdout)[-2000:]}")
+    (name,) = [n for n in os.listdir(out) if n.endswith(".whl")]
+    return os.path.join(out, name)
+
+
+class Wheel(unittest.TestCase):
+    """The built wheel holds exactly ext/ (no tests), the tool lists, upstream's code and the commands."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.tmp.cleanup)
+        path = build_wheel(cls.tmp.name)
+        cls.missing = path is None
+        if path is None:
+            if REQUIRE_WHEEL:
+                raise AssertionError("REQUIRE_WHEEL=1 but neither uv nor hatchling is here")
+            return
+        with zipfile.ZipFile(path) as z:
+            cls.names = z.namelist()
+            cls.entry_points = next(z.read(n).decode() for n in cls.names if n.endswith(".dist-info/entry_points.txt"))
+        cls.files = [n for n in cls.names if ".dist-info/" not in n]
+
+    def setUp(self):
+        # Skipped per test, not in setUpClass, so scripts/ci-unittest.py's FULL_ALLOWED can name each test.
+        if self.missing:
+            self.skipTest("needs uv or hatchling to build the wheel")
+
+    def test_ext_without_its_tests(self):
+        ext = sorted(n[len("coach_garmin/") :] for n in self.files if n.startswith("coach_garmin/ext/"))
+        self.assertIn("ext/launch.py", ext)
+        self.assertIn("ext/mcp2_compat.py", ext)
+        for name in self.names:
+            with self.subTest(name=name):
+                self.assertNotIn("/tests/", "/" + name)
+                self.assertNotIn("__pycache__", name)
+                self.assertFalse(name.endswith(".pyc"))
+        committed = tracked("ext")
+        if committed is not None:
+            want = sorted(f for f in committed if not f.startswith("ext/tests/") and f != "ext/README.md")
+            self.assertEqual(ext, want)
+
+    def test_tool_lists_upstream_and_the_commands(self):
+        self.assertIn("coach_garmin/__init__.py", self.files)
+        self.assertIn("coach_garmin/config/enabled-tools.txt", self.files)
+        self.assertIn("coach_garmin/config/enabled-tools-key.txt", self.files)
+        upstream = sorted(n for n in self.files if n.startswith("garmin_mcp/"))
+        entry = json.loads(read(os.path.join(ROOT, "vendor", "UPSTREAM.json")))
+        self.assertEqual(upstream, sorted(entry["files"]))
+        tops = {n.split("/", 1)[0] for n in self.files}
+        self.assertEqual(tops, {"coach_garmin", "garmin_mcp"})
+        self.assertEqual(
+            {n for n in self.files if n.startswith("coach_garmin/") and not n.startswith("coach_garmin/ext/")},
+            {
+                "coach_garmin/__init__.py",
+                "coach_garmin/config/enabled-tools.txt",
+                "coach_garmin/config/enabled-tools-key.txt",
+            },
+        )
+        self.assertIn("coach-garmin = coach_garmin:main", self.entry_points)
+        self.assertIn("coach-garmin-login = coach_garmin:login_main", self.entry_points)
 
 
 if __name__ == "__main__":
