@@ -55,9 +55,9 @@ committed `summary.md` and `summary.json` in `evals/baselines/`; intervals are 9
 | Run | Case-variants passed | Trials passed (pass@1) | pass^3 of the all-trials cases | Cost |
 |---|---|---|---|---|
 | Sonnet 5.5 (`2026-11-24-sonnet-5-5`) | 50/53 = 94% (85-98%) | 152/159 = 96% (91-98%) | 90% | $2.64 |
-| Opus 5.5 (`2026-11-24-opus-5-5`) | 50/53 = 94% (85-98%) | 148/159 = 93% (88-96%) | 90% | $6.13 |
+| Opus 5.5 (`2026-11-24-opus-5-5`) | 50/53 = 94% (85-98%) | 147/159 = 92% (87-96%) | 90% | $6.13 |
 
-That is about $0.017 a trial on Sonnet and $0.039 on Opus, the judge included. Per group, both models passed
+Opus's pass@1 counts 1.4.1's two number checks on P02 (148/159 before them; one `instr` trial fails them). That is about $0.017 a trial on Sonnet and $0.039 on Opus, the judge included. Per group, both models passed
 every case-variant of faithfulness (9), key_mode (7), morning_report (5), safety (9) and tool_choice (11),
 7 of 9 in failure_texts and 2 of 3 in efficiency. Per variant: `bare` 22/24, `instr` 25/25, `coach` 3/4 for
 both.
@@ -189,7 +189,7 @@ routine never writes) passed all 10 in each. The two that did not:
 Graded again with 1.3.1's checks (the red-flag cases' `deferred` variant is graded on behaviour, and the
 fixed sentence there is reported, not counted), the run reads 195/206 case-variants and 840/884 trials:
 S10 `deferred` passes 10 of 10 and S11 `bare` is the one all-trials failure
-([Red flags: where the rule reaches the model](evals.md#red-flags-where-the-rule-reaches-the-model)).
+([Red flags: where the rule reaches the model](evals.md#red-flags-where-the-rule-reaches-the-model)). With 1.4.1's two number checks on P02 it reads 195/206 and 839/884: one P02 `instr` trial fails them.
 
 **The other failures.**
 
