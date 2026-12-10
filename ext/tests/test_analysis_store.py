@@ -288,10 +288,31 @@ class SessionMetrics(unittest.TestCase):
         self.assertIn("ef", self.metrics(run_extract(laps=one))["values"])
         two = one[:3] + [{**lap, "step": 2} for lap in one[3:]]
         self.assertEqual(self.metrics(run_extract(laps=two))["why"]["ef"], at.R_NOT_STEADY)
-        stepless = [{**lap, "kind": "interval"} for lap in laps]
-        self.assertEqual(self.metrics(run_extract(laps=stepless))["why"]["ef"], at.R_NOT_STEADY)
         rest = one[:3] + [{**one[3], "kind": "recovery", "step": 2}] + one[4:]
         self.assertEqual(self.metrics(run_extract(laps=rest))["why"]["ef"], at.R_NOT_STEADY)
+
+    def test_interval_laps_without_a_step_that_make_all_the_work_are_one_block(self):
+        # 1.4.1 (review C16): the worker reads no calendar, so its laps of a one-step workout have no step, and
+        # Garmin marks every lap of a plain run INTERVAL; such a session was "not steady". All the work in one run
+        # of stepless interval laps is one block; mixed with other work laps, cut by an easy lap, or an interval
+        # session (its sets have laps between their reps) it is not.
+        laps = run_extract()["laps"]
+        stepless = [{**lap, "kind": "interval"} for lap in laps]
+        self.assertIn("ef", self.metrics(run_extract(laps=stepless))["values"])
+        framed = [{**laps[0], "kind": "warmup"}] + stepless[1:-1] + [{**laps[-1], "kind": "cooldown"}]
+        self.assertIn("ef", self.metrics(run_extract(laps=framed))["values"])
+        mixed = stepless[:3] + [{**laps[3], "kind": "active"}] + stepless[4:]
+        self.assertEqual(self.metrics(run_extract(laps=mixed))["why"]["ef"], at.R_NOT_STEADY)
+        cut = stepless[:3] + [{**laps[3], "kind": "warmup"}] + stepless[4:]
+        self.assertEqual(self.metrics(run_extract(laps=cut))["why"]["ef"], at.R_NOT_STEADY)
+        fartlek = [{"s": 600.0, "m": 1500.0, "v": 2.5, "hr": 120.0, "kind": "interval"}]
+        for _ in range(5):
+            fartlek += [
+                {"s": 240.0, "m": 960.0, "v": 4.0, "hr": 170.0, "kind": "interval"},
+                {"s": 180.0, "m": 450.0, "v": 2.5, "hr": 135.0, "kind": "interval"},
+            ]
+        ex = run_extract(laps=fartlek, seconds=2700.0, meters=8550.0)
+        self.assertEqual(self.metrics(ex)["why"]["ef"], at.R_NOT_STEADY)
 
     def test_bike_ef_uses_normalized_power(self):
         laps = [{"s": 1200.0, "p": 200.0, "hr": 130.0, "m": 10000.0} for _ in range(4)]
@@ -393,6 +414,52 @@ class SessionMetrics(unittest.TestCase):
         self.assertIsNone(at.best_effort([(100.0, 300.0, None)], "distance", 1000.0))
         self.assertIsNone(at.best_effort([(30.0, 0.0, 300.0)], "power", 60.0))
         self.assertEqual(at.best_effort([(30.0, 0, 300.0), (30.0, 0, 200.0), (60, 0, 280.0)], "power", 60.0), 280.0)
+
+    def test_a_longer_window_can_be_the_best(self):
+        # 1.4.1 (review C19): only the shortest window from each lap was tried. Five 5-minute laps of 300, 300,
+        # 200, 300 and 300 W: the best 20 minutes or more is all five laps (280 W), not four of them (275 W).
+        laps = [(300.0, 0.0, p) for p in (300.0, 300.0, 200.0, 300.0, 300.0)]
+        self.assertEqual(at.best_effort(laps, "power", 1200.0), 280.0)
+        # 2 km in 600 s in the first lap alone; with the fast lap after it, 3 km in 700 s: 466.7 s for 2 km
+        runs = [(600.0, 2000.0, None), (100.0, 1000.0, None)]
+        self.assertAlmostEqual(at.best_effort(runs, "distance", 2000.0), 2000 * 700 / 3000)
+
+    def test_best_efforts_never_join_reps_across_recoveries(self):
+        # 1.4.1 (review C15): rest and recovery laps were dropped and the reps around them joined, so 4 x 8 min at
+        # 300 W with 4 min at 120 W between them stored a 20-minute best of 300 W. The laps stay in their order.
+        laps = [{"s": 900.0, "p": 150.0, "hr": 120.0, "kind": "warmup", "step": 0}]
+        for _ in range(4):
+            laps.append({"s": 480.0, "p": 300.0, "hr": 165.0, "kind": "interval", "step": 1})
+            laps.append({"s": 240.0, "p": 120.0, "hr": 130.0, "kind": "recovery", "step": 2})
+        laps.append({"s": 600.0, "p": 130.0, "hr": 120.0, "kind": "cooldown", "step": 3})
+        ride = {
+            "sport": "bike",
+            "date": "2026-12-01",
+            "type": "indoor_cycling",
+            "seconds": sum(lap["s"] for lap in laps),
+            "np": 250.0,
+            "avg_power": 200.0,
+            "avg_hr": 140.0,
+            "laps": laps,
+        }
+        values = self.metrics(ride)["values"]
+        self.assertEqual(values["best_effort:power_5min"], 300.0)
+        self.assertEqual(values["best_effort:power_20min"], (480 * 300 + 240 * 120 + 480 * 300) / 1200)  # 264 W
+        # The same ride without lap kinds (no linked workout) gives the same numbers.
+        bare = [{k: v for k, v in lap.items() if k not in ("kind", "step")} for lap in laps]
+        self.assertEqual(
+            {k: v for k, v in self.metrics({**ride, "laps": bare})["values"].items() if k.startswith("best_effort")},
+            {k: v for k, v in values.items() if k.startswith("best_effort")},
+        )
+        run = [{"s": 600.0, "m": 1800.0, "hr": 130.0, "kind": "warmup"}]
+        for _ in range(5):
+            run.append({"s": 220.0, "m": 1000.0, "hr": 170.0, "kind": "interval"})
+            run.append({"s": 180.0, "m": 300.0, "hr": 140.0, "kind": "recovery"})
+        ex = {"sport": "run", "date": "2026-12-01", "type": "running", "seconds": 3200.0, "laps": run}
+        pace = self.metrics(ex)["values"]
+        self.assertEqual(pace["best_effort:pace_1km"], 220.0)
+        self.assertNotEqual(pace["best_effort:pace_5km"], 5 * 220.0)  # never the five reps joined
+        self.assertEqual(pace["best_effort:pace_5km"], round(5000 * 1820 / 6200, 1))  # 5 reps and 4 recoveries
 
 
 def rows_of(points, rules=RULES, metrics_version=at.METRICS_VERSION, metric="ef", start_id=1):

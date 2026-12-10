@@ -41,6 +41,14 @@ and so what a MAJOR, MINOR or PATCH release may change:
   the Postgres stores' rules and retention; the signed-in Garmin account is bound from one guarded read at each
   start; no history search or worker ([Local database](docs/local-database.md)).
 
+### Fixed
+
+- `get_metric_trend`, metrics version 3 (the worker's sweep re-derives the stored rows, no Garmin call): best
+  efforts keep the rest and recovery laps in their place, so an interval session no longer joins its reps (4 x 8
+  min at 300 W read as a 20-minute best of 300 W) and every window long enough is tried; interval laps with no
+  planned step that make up all the work count as one steady block for `ef` (the worker's rows of a one-step
+  workout, plain runs Garmin marks INTERVAL); an ascent of 0 m is flat, not unknown, in analyses stored from now on.
+
 ## [1.4.0] - 2026-12-10
 
 A minor release: the new read-only tool `analyze_activity`, `get_daily_status`'s `explain` field, the week's check-ins in `get_weekly_status`, and three switches, all off by default: feedback per activity (`ACTIVITY_FEEDBACK`), stored analyses with `get_metric_trend` (`ANALYSIS_STORE`) and skills for Claude (`SKILLS`). No rules version of the daily or weekly status changes, and garminconnect goes to 0.3.22.

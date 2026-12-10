@@ -85,8 +85,8 @@ DEFINITIONS = {
         "the sets weighted by reps. Runs and rides with a linked planned workout."
     ),
     "best_effort": (
-        "Lap-based: the best average over whole consecutive laps lasting at least the effort's time (W) or "
-        "covering its distance (s for that distance); not per-second data."
+        "Lap-based: the best average over whole consecutive laps, rest and recovery laps in their place, lasting "
+        "at least the effort's time (W) or covering its distance (s for that distance); not per-second data."
     ),
 }
 NOTE = (

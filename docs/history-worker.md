@@ -210,7 +210,8 @@ and does nothing (no Garmin call, a log line), so none stays queued. `compose.hi
 `ANALYSIS_STORE` from `.env` to the worker and the scheduler.
 
 - `analysis_sweep` (no Garmin call): deletes rows past the retention, queues `analysis_rederive` when a row has
-  another rules version, the scan of the last 14 days, the next older scan until the backfill has gone 6
+  another rules or metrics version (1.4.1 raises the metrics version to 3, so its first sweep re-derives every
+  stored row), the scan of the last 14 days, the next older scan until the backfill has gone 6
   months back (`history.meta` key `analysis_scanned_from`), and once the backfill has passed it, one older
   window listed again, a different one each day (13 in turn), so an activity whose analysis failed for good
   (Garmin down for hours) is tried again within about two weeks.
@@ -224,8 +225,10 @@ and does nothing (no Garmin call, a log line), so none stays queued. `compose.hi
   failure is retried as usual. In `key` mode, when two other jobs are reading FIT files, it waits up to 25 s for
   one to finish, then goes back to the queue for a minute without using an attempt (`fit_busy`). The worker's client has no calendar read, so an analysis stored
   by the worker has no planned-workout targets (`interval_compliance` lists it as `no_targets`) and no feedback;
-  `analyze_activity` called from Claude stores the same activity again with them.
-- `analysis_rederive`: 200 rows at a time re-derived from their stored extract, no Garmin call.
+  `analyze_activity` called from Claude stores the same activity again with them. Its laps of a one-step workout
+  have no step, and count as one steady block for `ef` all the same.
+- `analysis_rederive`: 200 rows at a time re-derived from their stored extract, no Garmin call. It takes no Garmin
+  call and none of the daily share, so a new metrics version re-derives a six-month store within the day.
 
 Pacing and the shared budget: every call goes through the guard below (5 s apart, 300 a day, 12:00 to 22:00,
 the pause after a rate limit). The scan and analysis jobs are queued at priority -10, so a queued `index_day` job

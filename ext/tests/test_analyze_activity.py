@@ -864,6 +864,73 @@ class StoreWiring(unittest.TestCase):
         self.assertEqual(recorder.owners, ["777"])
 
 
+def one_step_workout():
+    """run_intervals reshaped into a workout of a warm-up, one 40-minute work step and a cool-down, the work step
+    recorded as 8 auto-laps (review 1.4.1, C16)."""
+    data = sup.fixture("run_intervals")
+    r = data["responses"]
+    (workout,) = r["get_workout_by_id"].values()
+    workout["workoutSegments"][0]["workoutSteps"] = [
+        {"endCondition": {"conditionTypeKey": "time"}, "endConditionValue": 600.0, "stepOrder": 1,
+         "stepType": {"stepTypeKey": "warmup"}, "type": "ExecutableStepDTO"},
+        {"endCondition": {"conditionTypeKey": "time"}, "endConditionValue": 2400.0, "stepOrder": 2,
+         "stepType": {"stepTypeKey": "interval"}, "targetType": {"workoutTargetTypeKey": "pace.zone"},
+         "targetValueOne": 3.2, "targetValueTwo": 3.5, "type": "ExecutableStepDTO"},
+        {"endCondition": {"conditionTypeKey": "lap.button"}, "endConditionValue": None, "stepOrder": 3,
+         "stepType": {"stepTypeKey": "cooldown"}, "type": "ExecutableStepDTO"},
+    ]  # fmt: skip
+    laps = [{"averageHR": 125, "averageMovingSpeed": 2.8, "distance": 1680.0, "duration": 600.0,
+             "intensityType": "WARMUP", "wktStepIndex": 0, "lapIndex": 1, "maxHR": 135}]  # fmt: skip
+    for i in range(8):
+        laps.append({"averageHR": 145 + i, "averageMovingSpeed": 3.33, "distance": 1000.0, "duration": 300.0,
+                     "intensityType": "INTERVAL", "wktStepIndex": 1, "lapIndex": i + 2, "maxHR": 155})  # fmt: skip
+    laps.append({"averageHR": 130, "averageMovingSpeed": 2.7, "distance": 810.0, "duration": 300.0,
+                 "intensityType": "COOLDOWN", "wktStepIndex": 2, "lapIndex": 10, "maxHR": 140})  # fmt: skip
+    r["get_activity_splits"]["lapDTOs"] = laps
+    summary = r["get_activity"]["summaryDTO"]
+    summary.update(duration=3300.0, distance=10490.0, averageHR=143, elevationGain=15.0)
+    return data
+
+
+def extract_of(data, store_only=False):
+    with mock.patch.object(ds, "_upstream", sup.upstream):
+        inputs, _fmt = asyncio.run(
+            aa.build_inputs(sup.FakeClient(data), data["activity_id"], "concise", store_only=store_only)
+        )
+    sink = {}
+    aa.analysis_from(inputs, "concise", sink)
+    return aa.extract_from(inputs, sink)
+
+
+class Review141(unittest.TestCase):
+    """Review 1.4.1: the stored numbers (C16, C17)."""
+
+    def test_the_worker_row_of_a_one_step_workout_has_the_live_ef(self):
+        # C16: the worker reads no calendar, so its laps had no step and the session was "not steady".
+        data = one_step_workout()
+        live_ex, worker_ex = extract_of(data), extract_of(data, store_only=True)
+        self.assertIsNone(worker_ex["laps"][1]["step"])
+        live_m, worker_m = at.session_metrics(live_ex), at.session_metrics(worker_ex)
+        self.assertIn("ef", live_m["values"])
+        self.assertEqual(worker_m["values"].get("ef"), live_m["values"]["ef"])
+
+    def test_the_plain_run_fixture_is_steady_when_its_ascent_is_known(self):
+        # run_steady: an easy run whose auto-laps Garmin marks INTERVAL, nothing planned. It has no ascent, so its
+        # EF cannot be told; with one (0 m too, C17) it has a value.
+        data = sup.fixture("run_steady")
+        self.assertEqual(at.session_metrics(extract_of(data))["why"]["ef"], at.R_STEADY_UNKNOWN)
+        for gain in (0.0, 0, 12.0):
+            with self.subTest(elevation_gain=gain):
+                data["responses"]["get_activity"]["summaryDTO"]["elevationGain"] = gain
+                ex = extract_of(data)
+                self.assertEqual(ex["ascent_m"], float(gain))
+                self.assertIn("ef", at.session_metrics(ex)["values"])
+        for gain in (-3.0, None, "0"):
+            with self.subTest(elevation_gain=gain):
+                data["responses"]["get_activity"]["summaryDTO"]["elevationGain"] = gain
+                self.assertIsNone(extract_of(data)["ascent_m"])
+
+
 SWIM = sup.fixture("swim_pool")
 SWIM_ID = SWIM["activity_id"]
 SWIM_DAY = dt.date(2026, 3, 17)

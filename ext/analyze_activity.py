@@ -218,6 +218,12 @@ def _pos(value: Any) -> Optional[float]:
     return float(v) if v is not None and v > 0 else None
 
 
+def _nonneg(value: Any) -> Optional[float]:
+    """A number of 0 or more (an ascent of 0 m is a real 0, not unknown), else None."""
+    v = sc.num(value)
+    return float(v) if v is not None and v >= 0 and math.isfinite(v) else None
+
+
 def _load(value: Any) -> Optional[float]:
     """A training load: 0 is a load (a short easy activity), a negative or missing one is not."""
     v = sc.num(value)
@@ -1398,7 +1404,7 @@ def extract_from(inputs: Mapping[str, Any], sink: Mapping[str, Any]) -> Optional
             "avg_hr": _pos(s.get("averageHR")),
             "avg_power": _pos(s.get("averagePower")),
             "np": _pos(s.get("normalizedPower")),
-            "ascent_m": _pos(s.get("elevationGain")),
+            "ascent_m": _nonneg(s.get("elevationGain")),
             "pool_m": sink.get("pool"),
             "laps": rows,
             "lengths": lengths,
