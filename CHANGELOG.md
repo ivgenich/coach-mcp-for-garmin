@@ -78,6 +78,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
   the pin-drift check compares tag and digest.
 - The image starts Caddy with an empty environment plus the five names it needs, instead of removing a list of
   secret names, so a secret setting a later release adds cannot reach it by being left off the list.
+- The Coolify template and its guide say they are for Coolify's Traefik proxy only; with its Caddy proxy, run
+  `scripts/test-edge-ip.sh` first ([Coolify](docs/deploy-vps.md#coolify)).
 
 ## [1.4.0] - 2026-12-10
 
