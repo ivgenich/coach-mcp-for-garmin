@@ -236,7 +236,15 @@ class _Durable:
         try:
             version = int(conn.execute("PRAGMA data_version").fetchone()[0])
             if version != self._seen:
-                self._load()
+                try:
+                    self._load()
+                except (
+                    ValueError,
+                    TypeError,
+                    KeyError,
+                    AttributeError,
+                ) as exc:  # a record that is not ours (hand edit)
+                    raise _error(ERR_DB, exc) from None
             result = fn(*args, **kwargs)
             self._flush()
             conn.execute("COMMIT")

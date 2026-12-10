@@ -69,5 +69,8 @@ Without `LOCAL_DB`, the switches need Postgres as before, and their `--check-con
   it held when it was taken.
 - **Logs.** A failure logs a fixed line with the error's class name only: never a value, an account or the
   file's path.
+- **A broken file.** A record the server cannot read (an edit by hand, a copy cut short) makes the tools answer
+  that the database did not answer, and logs `local database: database error`. Start over (above), or put back
+  a copy from a backup.
 
 See [SECURITY.md](../SECURITY.md#how-the-local-database-behaves) for the details a security report may depend on.
