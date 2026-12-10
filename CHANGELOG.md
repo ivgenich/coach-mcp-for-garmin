@@ -45,6 +45,19 @@ and so what a MAJOR, MINOR or PATCH release may change:
   with tracking and feedback per activity; never plan writes. The README's first screen says so
   ([Local database](docs/local-database.md#turn-it-on)).
 
+### Fixed
+
+- Update notes: the 1.4.0 steps now say to paste the new coach Project `instructions.md`; they left it out when
+  1.4.0 came out ([Updates](docs/updates.md#140-one-workout-rep-by-rep-how-it-felt-and-skills-for-claude)).
+- The public API names the JSON of `compare_periods`, `get_course_profile`, `analyze_activity`, `get_metric_trend`,
+  `log_checkin` and `get_checkins`, and the rules versions they carry, as the versions were already kept
+  ([The public API](docs/updates.md#the-public-api)).
+- Operate docs: `--plan-cleanup` runs `/opt/garmin-ext/launch.py` on the server; a Garmin mode switch on Docker
+  reruns setup.sh; a key renewal and an uninstall reach the history worker, every volume, `backups/` and
+  deploy.sh's own files; Railway's settings table lists the plan switches and `ACTIVITY_FEEDBACK`.
+- Docs: Training plans gives today's rules first and the rules history after; Tools lists the plan tools; stale
+  numbers and claims fixed (release 1.3.2, the eval and tool counts, claude.ai and the server instructions).
+
 ## [1.4.0] - 2026-12-10
 
 A minor release: the new read-only tool `analyze_activity`, `get_daily_status`'s `explain` field, the week's check-ins in `get_weekly_status`, and three switches, all off by default: feedback per activity (`ACTIVITY_FEEDBACK`), stored analyses with `get_metric_trend` (`ANALYSIS_STORE`) and skills for Claude (`SKILLS`). No rules version of the daily or weekly status changes, and garminconnect goes to 0.3.22.
