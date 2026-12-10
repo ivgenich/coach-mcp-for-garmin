@@ -9,9 +9,10 @@
 The bundle is a zip of the committed files the server needs (`git archive`, so nothing uncommitted gets
 in): pyproject.toml, uv.lock, LICENSE, NOTICE, packaging/coach_garmin/, ext/ without its tests and
 README, the two tool lists and vendor/garmin_mcp/, plus manifest.json (packaging/mcpb/manifest.json with
-the version of ext/version.py). Claude Desktop starts it with `uv run --frozen --no-install-project ...
-python packaging/coach_garmin/__main__.py`, which installs exactly uv.lock's packages, checked by their
-hashes, and runs the server from the bundle's files: the project is not built, so no build backend runs.
+the version of ext/version.py). Claude Desktop starts it with `uv run --frozen ... python
+packaging/coach_garmin/__main__.py`, which installs exactly uv.lock's packages, checked by their hashes,
+and runs the server from the bundle's files: pyproject.toml's `[tool.uv] package = false` keeps the
+project itself out (uv.lock lists it as virtual), so no build backend runs.
 
 The file is the same bytes wherever it is built: entries in name order, stored without compression (zlib
 builds differ), one fixed date and mode. So its SHA-256 is known before the release: server.json's mcpb
