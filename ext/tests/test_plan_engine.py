@@ -199,6 +199,34 @@ class GoldenPlans(unittest.TestCase):
                 self.assertEqual(stored["plan"]["content_hash"], plan["content_hash"])
                 self.assertEqual(stored["plan"], json.loads(json.dumps(plan)))
 
+    def test_answer_blocks_keep_their_key_order(self):
+        """1.4.1 review R6: the golden files are written with sorted keys, so they do not pin the live dict's key
+        order; the shared answer blocks (invariants, a B race session) must keep it in every planner."""
+        import importlib
+
+        for module in ("test_plan_engine", "test_plan_swim", "test_plan_bike", "test_plan_multi", "test_plan_fitness"):
+            goldens = importlib.import_module(module)
+            for name in goldens.GOLDEN:
+                with self.subTest(plan=name):
+                    plan = goldens.build(name)
+                    self.assertEqual(list(plan["invariants"]), ["ok", "failed", "checked", "not_enforced", "held"])
+                    for s in (s for w in plan["weeks"] for s in w["sessions"] if s["role"] == "b_race"):
+                        self.assertEqual(
+                            list(s)[:10],
+                            [
+                                "key",
+                                "date",
+                                "weekday",
+                                "role",
+                                "km",
+                                "minutes",
+                                "pace",
+                                "hard_or_long",
+                                "structure",
+                                "steps",
+                            ],
+                        )
+
     def test_g1_g5_weeks_unchanged_across_rules_bump(self):
         # rules v4 (1.2.0, any distance and later any sport) must not change a marathon or half plan: against the
         # stored g1-g5, only rules_version and content_hash (which hashes it) may differ
