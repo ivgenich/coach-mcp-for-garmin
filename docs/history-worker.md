@@ -128,7 +128,9 @@ startup without being shown: one made of printable characters (a phrase or passw
 encoded), bytes that count up or down (such as 0, 1, 2 ... 31), one short block repeated, or
 fewer than 16 different byte values. If the stored token is
 missing or about to expire, the worker's Garmin jobs wait 15 minutes (`token_stale`, no
-attempt used) until the app stores a fresh one. Each time the worker opens a new token it
+attempt used) until the app stores a fresh one. That happens for a few minutes before each
+expiry in normal operation, so the worker logs a WARNING only once the token has been stale for
+15 minutes (then at most once an hour). Each time the worker opens a new token it
 loads the Garmin profile again (one call of its own through the call guard), because
 garminconnect builds most addresses from the profile's display name; if Garmin's answer names
 no display name, the job waits 15 minutes (`profile_missing`) and stores nothing.

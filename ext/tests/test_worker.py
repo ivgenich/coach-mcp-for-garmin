@@ -490,6 +490,13 @@ class Dispatch(Base):
                 self.q.enqueue("index_day", f"index_day:2026-11-{10 + i}")
                 w.run_once()
                 self.clock.advance(60)
+            # the first STALE_GRACE_S are the normal gap before the app's publisher stores a new token
+            self.assertEqual([r for r in logs.records if r.levelname == "WARNING"], [])
+            self.clock.advance(worker.STALE_GRACE_S)
+            for i in range(2):
+                self.q.enqueue("index_day", f"index_day:2026-11-{15 + i}")
+                w.run_once()
+                self.clock.advance(60)
             self.clock.advance(worker.STALE_LOG_S)
             self.q.enqueue("index_day", "index_day:2026-11-19")
             w.run_once()
@@ -498,6 +505,29 @@ class Dispatch(Base):
         self.assertIn("token_stale", warnings[0].getMessage())
         self.assertEqual(worker.TOKEN_STALE, worker_garmin.TOKEN_STALE)
         self.assertGreaterEqual(sum(r.last_error_group == "token_stale" for r in self.q.rows()), 3)
+
+    def test_a_token_stale_for_minutes_before_its_refresh_logs_no_warning(self):
+        # review 1.4.1 C14: garminconnect calls a token expiring 900 s before its end, on both sides; the app's
+        # publisher refreshes it within 300 s. The worker's stale spells in between told the owner to check the key.
+        worker.clear()
+        self.addCleanup(worker.clear)
+        state = {"stale": True}
+
+        def job(job, ctx):
+            if state["stale"]:
+                raise worker_garmin.TokenStale()
+
+        w = self.make(handlers(index_day=(job, True)))
+        with self.assertNoLogs("garmin_ext.worker", "WARNING"):
+            for day in range(10, 14):
+                self.q.enqueue("index_day", f"index_day:2026-11-{day}")
+                w.run_once()  # stale
+                self.clock.advance(240)
+                state["stale"] = False
+                self.q.enqueue("index_day", f"index_day:2026-10-{day}")
+                w.run_once()  # the app stored a fresh token: the spell ends
+                self.clock.advance(3600)
+                state["stale"] = True
 
     def test_defer(self):
         def not_final(job, ctx):

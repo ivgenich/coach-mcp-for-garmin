@@ -74,6 +74,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
   reservation locks its `history.meta` row).
 - History worker, stored analyses: a 14-day scan window with more than 100 activities is read page by page
   instead of dropping the rest.
+- History worker (`full` mode): the WARNING about a stale Garmin token waits until the token has been stale for 15
+  minutes, so the normal minutes before each refresh no longer tell you to check the key and the login.
 
 ## [1.4.0] - 2026-12-10
 
