@@ -112,6 +112,7 @@ the hosted setup.
 | The Personal API key (`key` mode) | Claude Desktop's extension settings, or Claude Code's settings file |
 | `key` mode's access token, for 24 hours | `.config/garmin-key/token.json` in your home folder |
 | The local database, when it is on | `.local/share/coach-mcp/coach.db` in your home folder (on Windows `%LOCALAPPDATA%\coach-mcp\coach.db`) |
+| How the last Garmin calls ended (times and an error group, no Garmin data) | `.local/state/coach-mcp-for-garmin/garmin-status.json` in your home folder, readable by you only |
 | Python and the packages | uv's own folders (`uv cache dir` shows the cache) |
 
 The tokens are plain files in your home folder: anyone who can read your files can use your Garmin
@@ -125,5 +126,5 @@ line: change the version after `@v` to the new release's.
 ## Remove
 
 Remove the extension in **Settings > Extensions** (or `claude mcp remove garmin-coach --scope user`),
-then delete `.garminconnect`, `.garminconnect_base64` and `.config/garmin-key` in your home folder, and
-the local database's file if you turned it on. In `key` mode, also delete the key in Garmin Connect.
+then delete `.garminconnect`, `.garminconnect_base64`, `.config/garmin-key` and
+`.local/state/coach-mcp-for-garmin` in your home folder, and the local database's file if you turned it on. In `key` mode, also delete the key in Garmin Connect.

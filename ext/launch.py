@@ -1548,7 +1548,7 @@ def _setup_features(features, environ, allowed=frozenset()):
     feature_config.take_secrets(environ)
     _GUARD = _build_guard(features, environ)
     # The owner's record of the last Garmin outcomes, kept in a file the check command and the next start read.
-    _GUARD.notices.attach_file(garmin_notices.status_path(environ))
+    _GUARD.notices.attach_file(_status_path(environ))
     if not _KEY_MODE:
         garmin_guard.install_refresh_lock(_GUARD.refresh_lock)
         # garminconnect rewrites the token file after each refresh: atomically and owner-only from here on.
@@ -1727,11 +1727,23 @@ def _garmin_outcomes():
     return guard.outcomes() if guard is not None else garmin_notices.Outcomes()
 
 
+def _status_path(environ):
+    """garmin_notices.status_path(), except over stdio (a local install) with no AUTH_DB set: there the file is
+    always in the home folder (~/.local/state/coach-mcp-for-garmin/), never beside AUTH_DB's default /data, a
+    folder a computer may have for other uses and other users (security review X9). The image sets the transport,
+    so its server and `launch.py --garmin-status` keep finding the file on the volume."""
+    transport = (environ.get("GARMIN_MCP_TRANSPORT") or "stdio").strip().lower()
+    if transport == "stdio" and not (environ.get("AUTH_DB") or "").strip():
+        home = os.path.expanduser(garmin_notices.LOCAL_FOLDER)
+        environ = {**environ, "AUTH_DB": os.path.join(home, "auth.sqlite")}  # beside it, or the folder itself
+    return garmin_notices.status_path(environ)
+
+
 def _garmin_status_cli(environ):
     """--garmin-status: how the last Garmin calls ended, from the app's status file and, with history search
     on, the call guard's Postgres row (the worker's calls too). Prints only times and fixed texts. Exit 1 when
     the last outcome is a failure, else 0 (also when nothing is recorded)."""
-    found = [garmin_notices.load(garmin_notices.status_path(environ))]
+    found = [garmin_notices.load(_status_path(environ))]
     note = None
     try:
         features = feature_config.load(environ)

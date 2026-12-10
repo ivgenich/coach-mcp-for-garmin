@@ -503,6 +503,10 @@ Claude Code there, from the same code as the image:
   text in its settings file; Claude Desktop keeps the bundle's key as a secret setting. Anyone who can
   read your files, or run programs as you, can use your Garmin account through them: delete them, and
   the key in Garmin Connect, to revoke ([Local install](docs/local-install.md#remove)).
+- **The status file is in your home folder too.** How the last Garmin calls ended (two times and an error
+  group, no Garmin data) is kept in `.local/state/coach-mcp-for-garmin/garmin-status.json` (0600, its folder
+  0700), always there over stdio unless `AUTH_DB` is set: never in a `/data` folder the computer may have for
+  other users, where someone else could put a file of their own first.
 
 ## How the local database behaves
 

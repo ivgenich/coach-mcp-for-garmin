@@ -164,6 +164,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ### Security
 
+- The local install keeps its Garmin status file (how the last Garmin calls ended) in the home folder
+  (`.local/state/coach-mcp-for-garmin/`), never in a `/data` folder the computer has for other uses, and
+  [Local install](docs/local-install.md#where-things-live) lists it.
 - The `.mcpb` bundle no longer builds the project on your computer: Claude Desktop runs it with `uv run --frozen
   --no-install-project`, from the bundle's own files, so only `uv.lock`'s hash-checked packages are installed. It
   built a wheel with hatchling and four of its dependencies, by version and without hashes
