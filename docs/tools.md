@@ -81,8 +81,8 @@ list** the same way, since claude.ai keeps the old descriptions too.
 | `get_progress_summary_between_dates` | Totals per sport between two dates | yes | no |
 
 `get_course_profile` takes grades over 80 m (40 m each side of a point; its `climb_rule` field says so),
-and answers a course longer than 2,000 km with a fixed text instead of a profile: such a course is a
-broken or imported track, and the tool's grid would grow with it.
+and answers a course longer than 2,000 km with a fixed `No data:` text that says so instead of a profile:
+such a course is a broken or imported track, and the tool's grid would grow with it.
 
 `get_activity_fit_data` (upstream's) reads at most 8 MB of the activity file, 300,000 messages and 20 seconds;
 past that it answers `{"error": ...}` with a fixed reason ("activity file too large", "the activity file has too

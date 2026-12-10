@@ -1624,6 +1624,24 @@ class StatusToolsThroughTheServer(RealServerCase):
                 self.assertEqual([r.levelno for r in tool_error_records(records)], [logging.INFO])
         self.assertEqual(paths, ["/course-service/course/7"] * 2)
 
+    def test_a_course_past_2000_km_reaches_claude_as_its_own_text(self):
+        server = self.serve()
+        course = {
+            "courseId": 7,
+            "geoPoints": [{"distance": 0.0, "elevation": 1.0}, {"distance": 4e7, "elevation": 2.0}],
+        }
+        self.courses.garmin_client = types.SimpleNamespace(client=types.SimpleNamespace(connectapi=lambda path: course))
+        for mode in ERAS:
+            with captured_records() as records:
+                (result,) = call_tools(server, mode, [("get_course_profile", {"course_id": 7})])
+            with self.subTest(mode=mode):
+                self.assertFalse(result.is_error)
+                self.assertEqual(
+                    [block.text for block in result.content],
+                    [self.launch.course_profile.TOO_LONG_TEXT.format(course_id=7)],
+                )
+                self.assertEqual(tool_error_records(records), [])
+
 
 @unittest.skipUnless(HAVE_UPSTREAM, "needs upstream garmin_mcp on mcp 2.x")
 class CallToolHook(UpstreamCase):

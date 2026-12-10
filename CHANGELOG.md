@@ -173,7 +173,7 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - Caddy (the image's and the Docker HTTPS edge's) no longer logs the warning its proxy writes when a streamed
   answer is cut (a cancelled `/mcp` call, a restart): that line carried the query string and every request header
   but `Authorization` and `Cookie`, past the access log's filter.
-- `get_course_profile` answers a course longer than 2,000 km with a fixed text, and skips a point whose distance,
+- `get_course_profile` answers a course longer than 2,000 km with a fixed `No data:` text, and skips a point whose distance,
   coordinates or elevation is not a finite number: a broken or imported course could make its 20 m grid take
   hundreds of MB, and a `NaN` distance gave an internal error ([Tools](docs/tools.md#tools-in-each-mode)).
 - Every text value of an upstream answer that is not free text (an id, an enum word such as a FIT file's
