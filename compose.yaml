@@ -18,7 +18,7 @@ services:
     # (docs/updates.md). COACH_IMAGE in .env names another one, for example
     # the same version pinned by digest (docs/deploy-docker.md#verify-the-image). The release
     # checks keep this tag equal to ext/version.py.
-    image: ${COACH_IMAGE:-ghcr.io/ivgenich/coach-mcp-for-garmin:1.3.1}
+    image: ${COACH_IMAGE:-ghcr.io/ivgenich/coach-mcp-for-garmin:1.4.0}
     restart: unless-stopped
     env_file: .env
     environment:
