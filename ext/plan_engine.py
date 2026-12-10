@@ -6401,6 +6401,25 @@ def _day_ok_for(
     return None
 
 
+def checkpoint(weeks: List[Week], ctx: Context) -> Callable[[], None]:
+    """What one override edit may change (each week's sessions and planned-ratio fields, the cap's basis, the
+    warnings), saved now; the function returned puts it back. The run and the sport override loops share it
+    (1.4.1 review R14): a new Week field an edit can change is added here once."""
+    saved = [copy.deepcopy(w.sessions) for w in weeks]
+    saved_from = [(w.acwr_from, w.acwr_held, copy.deepcopy(w.acwr_ops), w.acwr_first) for w in weeks]
+    saved_cap = (dict(ctx.cap_as), dict(ctx.cap_ghosts))
+    saved_warnings = len(ctx.warnings)
+
+    def restore() -> None:
+        for w, sessions, was_w in zip(weeks, saved, saved_from):
+            w.sessions = sessions
+            w.acwr_from, w.acwr_held, w.acwr_ops, w.acwr_first = was_w
+        ctx.cap_as, ctx.cap_ghosts = saved_cap
+        del ctx.warnings[saved_warnings:]
+
+    return restore
+
+
 def apply_overrides(
     weeks: List[Week], ctx: Context, relaxed: bool = True
 ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
@@ -6420,10 +6439,7 @@ def apply_overrides(
     reduced: List[Tuple[Override, Optional[dt.date], Set[Tuple[str, str]]]] = []
     running = set(base) if base is not None else set()  # the relaxed problems after the edits so far
     for o in ctx.inputs.overrides:
-        saved = [copy.deepcopy(w.sessions) for w in weeks]
-        saved_from = [(w.acwr_from, w.acwr_held, copy.deepcopy(w.acwr_ops), w.acwr_first) for w in weeks]
-        saved_cap = (dict(ctx.cap_as), dict(ctx.cap_ghosts))
-        saved_warnings = len(ctx.warnings)
+        restore = checkpoint(weeks, ctx)
         before = _open_problems(weeks, ctx)
         reduce_only = o.kind in REDUCE_ONLY_OVERRIDES
         was = {s.key: (w, s) for w in weeks for s in w.sessions}
@@ -6443,11 +6459,7 @@ def apply_overrides(
         if ok:
             after = sorted(_open_problems(weeks, ctx) - before)
             if after:
-                for w, sessions, was_w in zip(weeks, saved, saved_from):
-                    w.sessions = sessions
-                    w.acwr_from, w.acwr_held, w.acwr_ops, w.acwr_first = was_w
-                ctx.cap_as, ctx.cap_ghosts = saved_cap
-                del ctx.warnings[saved_warnings:]
+                restore()
                 rule = after[0][0]
                 refused.append(_refuse(o, rule, "; ".join([p for r, p in after if r == rule][:5]), "the plan's rules"))
                 continue
