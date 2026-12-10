@@ -2850,7 +2850,8 @@ training numbers like the feedback by date, not health answers, and a comparison
 effort for a sport and band needs months of them. An active plan becomes `finished` the day after its A race (the daily `sweep`, and before a
 `plan_commit` activates another plan of the account), so a finished plan never blocks the next one.
 `HISTORY_FORGET=yes` removes them with the rest of the schema; it is refused (nothing removed) while the
-plans still have workouts on Garmin from today on: run `--plan-cleanup` first.
+plans still have workouts on Garmin from today on (the ones `--plan-cleanup` deletes, from 1.4.1 also a
+workout a crash left mid-upload or mid-schedule): run `--plan-cleanup` first.
 
 ## Garmin facts
 

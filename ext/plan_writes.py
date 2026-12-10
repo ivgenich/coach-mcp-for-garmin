@@ -2100,11 +2100,12 @@ def cleanup(
         return mine[pid]
 
     owned = {int(r["garmin_workout_id"]) for r in rows if r.get("garmin_workout_id") and r["state"] != "deleted"}
-    # Rows a crash left mid-request (uploading, scheduling) with a workout id are on Garmin too.
+    # Rows a crash left mid-request (uploading, scheduling) with a workout id are on Garmin too: the states the
+    # forget guard counts (plan_store.live_workouts), so the two agree.
     candidates = [
         r
         for r in rows
-        if r["state"] in ON_GARMIN + ("unknown", "uploading", "scheduling")
+        if r["state"] in ps.CLEANUP_STATES
         and r.get("garmin_workout_id")
         and not r.get("linked_activity_id")
         and r["date_local"] >= today

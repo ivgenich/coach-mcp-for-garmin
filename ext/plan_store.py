@@ -88,7 +88,18 @@ WORKOUT_STATES = (
 LIVE_STATES = ("uploading", "uploaded", "scheduling", "scheduled", "unscheduling", "unknown")
 # The rows `launch.py --plan-cleanup` deletes (with a Garmin id, unlinked, from a day on): HISTORY_FORGET is
 # refused while live_workouts(on_or_after=today) counts any, since the forget drops the rows that find them.
-CLEANUP_STATES = ("uploaded", "scheduled", "unscheduling", "unscheduled", "deleting", "unknown")
+# Rows a crash left mid-request (uploading, scheduling) with a workout id are on Garmin too (1.4.1 review C23:
+# the forget guard counted without them, while plan_writes.cleanup deleted them).
+CLEANUP_STATES = (
+    "uploaded",
+    "scheduled",
+    "unscheduling",
+    "unscheduled",
+    "deleting",
+    "unknown",
+    "uploading",
+    "scheduling",
+)
 META_SALT = "fp_salt"  # history_store.META_SALT: the same salt, so the fingerprints agree
 META_ACCOUNT = "account_fp"  # history_store.META_ACCOUNT: the account the history index belongs to
 META_MISMATCH = "account_mismatch"  # history_store.META_MISMATCH: "yes" while Garmin is another account

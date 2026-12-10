@@ -49,6 +49,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
   until the next start: the app tries again after 5 s, 15 s and 60 s, then every 5 minutes, one log line per try.
 - A Garmin calendar answer that carries a GraphQL error is an unreadable calendar in `get_daily_status`, the plan
   tools and the plan writes too, as `get_weekly_status` read it, never an empty calendar.
+- `HISTORY_FORGET=yes` is refused also while a plan workout a crash left mid-upload or mid-schedule is on Garmin:
+  `--plan-cleanup` deletes those, and the guard did not count them.
 
 ## [1.4.0] - 2026-12-10
 

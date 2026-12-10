@@ -1734,6 +1734,19 @@ class Cleanup(Base):
                     }
                 )
 
+    def test_the_forget_guard_counts_what_cleanup_deletes(self):
+        """1.4.1 review C23: rows a crash left in uploading or scheduling with a workout id are deleted by the
+        cleanup, so the HISTORY_FORGET guard (live_workouts) must count them too."""
+        pid, commit = self.preview()
+        self.commit(pid, commit["token"])
+        keys = sorted(k for (p, k), r in self.store.workout_rows.items() if p == pid and r.get("garmin_workout_id"))
+        self.assertGreaterEqual(len(keys), 2)
+        self.store.workout_rows[(pid, keys[0])]["state"] = "uploading"
+        self.store.workout_rows[(pid, keys[1])]["state"] = "scheduling"
+        counts = pw.cleanup(self.store, self.garmin, TODAY, dry_run=True, sleep=lambda s: None)
+        self.assertEqual(counts["rows"], self.store.live_workouts(on_or_after=TODAY))
+        self.assertEqual(counts["rows"], len(keys))
+
     def test_dry_run_and_run_delete_only_this_install(self):
         pid, commit = self.preview()
         self.commit(pid, commit["token"])
