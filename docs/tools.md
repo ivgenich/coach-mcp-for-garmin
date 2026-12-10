@@ -185,7 +185,8 @@ To turn it on:
   `CHECKIN=on` to `.env` ([History search and training plans](deploy-docker.md#history-search-and-training-plans)).
 - Render, Fly.io and Coolify: their templates have no Postgres database, so the check-in is not set up there.
 - **A local install** (Claude Desktop or Claude Code start the server over stdio): set `LOCAL_DB=on` and
-  `CHECKIN=on`; the check-ins are kept in a SQLite file ([Local database](local-database.md)).
+  `CHECKIN=on`, or tick the bundle's **Keep plans, check-ins and analyses on this computer**; the check-ins are
+  kept in a SQLite file ([Local database](local-database.md)).
 
 Cost: on Railway the Postgres service is about $3-5 a month ([History worker: Cost](history-worker.md#cost)).
 With history search already on, the check-in uses its database and costs nothing more.
