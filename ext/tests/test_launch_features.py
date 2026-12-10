@@ -510,12 +510,38 @@ class SetupFeatures(unittest.TestCase):
         self.assertEqual(order, ["store.migrate", "guard.migrate", "queue.migrate", "enqueue"])
         self.assertIn("history search: startup catch-up enqueued 4 jobs", [r.getMessage() for r in records])
         enqueue.catch_up = mock.Mock(side_effect=RuntimeError("db down"))
-        with mock.patch.dict(os.environ, {"REPORT_TZ": "UTC"}), captured_records() as records:
+        with (
+            mock.patch.dict(os.environ, {"REPORT_TZ": "UTC"}),
+            captured_records() as records,
+            mock.patch.object(self.launch.feature_startup, "_retry_wait", return_value=True),
+        ):
             self.launch._start_catch_up(cfg).join(10)
         # Only this thread's lines: a token-cleanup daemon thread left by another test may log here too.
         self.assertEqual(
             [r.getMessage() for r in records if r.threadName != "history-token-cleanup"],
             ["history search: the startup catch-up could not be enqueued (RuntimeError)"],
+        )
+        # 1.4.1 review C2: a failed startup is tried again (5 s, 15 s, 60 s, then every 5 minutes), migrations
+        # first, so the tables are there once the database answers
+        calls.clear()
+        enqueue.catch_up = mock.Mock(side_effect=[RuntimeError("db down"), {"added": 2}])
+        waits = []
+        with (
+            mock.patch.dict(os.environ, {"REPORT_TZ": "UTC"}),
+            captured_records() as records,
+            mock.patch.object(
+                self.launch.feature_startup, "_retry_wait", side_effect=lambda s: waits.append(s) and False
+            ),
+        ):
+            self.launch._start_catch_up(cfg).join(10)
+        self.assertEqual(waits, [5])
+        self.assertEqual([c[0] for c in calls].count("store.migrate"), 2)
+        self.assertEqual(
+            [r.getMessage() for r in records if r.threadName == "history-catch-up"],
+            [
+                "history search: the startup catch-up could not be enqueued (RuntimeError)",
+                "history search: startup catch-up enqueued 2 jobs",
+            ],
         )
 
     def test_full_mode_publishes_the_token_for_the_worker(self):

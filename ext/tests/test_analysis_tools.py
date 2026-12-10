@@ -376,10 +376,25 @@ class StartSetup(unittest.TestCase):
         self.assertEqual(calls, ["init", ("retention", {"only_if_present": True})])
         self.assertIsNone(feature_startup.start_analysis_retention(cfg, has_module=lambda m: False))
         Store.migrate = mock.Mock(side_effect=ps.StoreError("analysis: database error"))
-        with captured_records() as records:
+        with captured_records() as records, mock.patch.object(feature_startup, "_retry_wait", return_value=True):
             feature_startup.start_analysis_setup(cfg).join(10)
         lines = [r.getMessage() for r in records]
         self.assertEqual(lines, ["analysis store: the table could not be created (StoreError)"])
+        # 1.4.1 review C2: a failed first attempt is tried again, so the table is there once the database answers
+        calls.clear()
+        Store.migrate = mock.Mock(side_effect=[ps.StoreError("analysis: database error"), None])
+        waits = []
+        with (
+            captured_records() as records,
+            mock.patch.object(feature_startup, "_retry_wait", side_effect=lambda s: waits.append(s) and False),
+        ):
+            feature_startup.start_analysis_setup(cfg).join(10)
+        self.assertEqual(
+            [r.getMessage() for r in records],
+            ["analysis store: the table could not be created (StoreError)", "analysis store: on"],
+        )
+        self.assertEqual((waits, Store.migrate.call_count), ([5], 2))
+        self.assertEqual(calls, ["init", "init", ("retention", {})])
 
 
 @unittest.skipUnless(HAVE_UPSTREAM, "needs upstream garmin_mcp on mcp 2.x")

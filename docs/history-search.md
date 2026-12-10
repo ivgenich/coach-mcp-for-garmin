@@ -93,7 +93,9 @@ search runs.
 The check-in needs only `DATABASE_URL`, not history search: with `HISTORY_SEARCH` off there is no worker, no
 scheduler and no pgvector. At each start the app creates the schema, `history.meta` and `history.checkins`
 itself (`ext/history_sql/006_checkins.sql`, safe to run again; a failure is one log line and the tools answer
-"No data: ..." until the table is there). With history search on, its migrations run the same file as
+"No data: ..." until the table is there). When the database is not up yet, the app tries again after 5 s, 15 s and
+60 s, then every 5 minutes until it works (from 1.4.1; before, only the next start tried again); the analysis table
+below and history search's startup migrations do the same. With history search on, its migrations run the same file as
 version 6. The rows use the history index's account fingerprint and salt: the app takes the account the
 index recorded, else the profile id from one guarded Garmin call, kept 6 hours
 ([SECURITY.md](../SECURITY.md#how-the-check-in-behaves)). The image needs the database driver, so build it

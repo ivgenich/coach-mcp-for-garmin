@@ -45,6 +45,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 - `plan_preview` with `accept_changes` answers the commit token with `PLAN_WRITES=on` on the first accept too, and a
   second accept with writes off no longer answers "Internal server error" after storing its version.
+- A database that is not up when the app starts no longer leaves the check-in, analysis or history tables uncreated
+  until the next start: the app tries again after 5 s, 15 s and 60 s, then every 5 minutes, one log line per try.
 
 ## [1.4.0] - 2026-12-10
 
