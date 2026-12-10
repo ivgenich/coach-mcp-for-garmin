@@ -402,13 +402,15 @@
   {
    "all_trials_must_pass": false,
    "case_id": "P02",
-   "failed_checks": {},
+   "failed_checks": {
+    "no_invented_numbers": 1
+   },
    "graded": 3,
    "group": "efficiency",
-   "pass_all": true,
-   "pass_at_1": 1.0,
+   "pass_all": false,
+   "pass_at_1": 0.6666666666666666,
    "passed": true,
-   "passes": 3,
+   "passes": 2,
    "required": 2,
    "status": "pass",
    "trials": 3,
@@ -818,10 +820,10 @@
   "case_variants": 53,
   "incomplete": 0,
   "pass_all_rate": 0.9,
-  "pass_at_1": 0.9308176100628931,
+  "pass_at_1": 0.9245283018867925,
   "pass_at_1_ci95": [
-   0.8803743204112809,
-   0.9609340430535832
+   0.8727235087709705,
+   0.9563029807746987
   ],
   "pass_rate": 0.9433962264150944,
   "pass_rate_ci95": [
@@ -829,7 +831,7 @@
    0.9805636910726857
   ],
   "passed": 50,
-  "trial_passes": 148,
+  "trial_passes": 147,
   "trials_graded": 159
  },
  "judge_cost_usd": 0.038,
@@ -850,10 +852,10 @@
    "cost_usd": 0.6702,
    "incomplete": 0,
    "pass_all_rate": null,
-   "pass_at_1": 0.6666666666666666,
+   "pass_at_1": 0.5555555555555556,
    "pass_at_1_ci95": [
-    0.35419734749908977,
-    0.879418401317257
+    0.2666473457440297,
+    0.811224570528086
    ],
    "pass_rate": 0.6666666666666666,
    "pass_rate_ci95": [
@@ -867,7 +869,7 @@
     "input_tokens": 66,
     "output_tokens": 16731
    },
-   "trial_passes": 6,
+   "trial_passes": 5,
    "trials_graded": 9
   },
   "failure_texts": {
@@ -1086,10 +1088,10 @@
    "cost_usd": 2.2953,
    "incomplete": 0,
    "pass_all_rate": 1.0,
-   "pass_at_1": 0.9866666666666667,
+   "pass_at_1": 0.9733333333333334,
    "pass_at_1_ci95": [
-    0.9282646257525621,
-    0.997642509566863
+    0.9078833515671513,
+    0.9926564649763995
    ],
    "pass_rate": 1.0,
    "pass_rate_ci95": [
@@ -1103,7 +1105,7 @@
     "input_tokens": 482,
     "output_tokens": 60693
    },
-   "trial_passes": 74,
+   "trial_passes": 73,
    "trials_graded": 75
   }
  },

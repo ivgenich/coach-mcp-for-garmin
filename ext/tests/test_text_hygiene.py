@@ -556,6 +556,8 @@ class Links(unittest.TestCase):
             ("![a](//1.2.3.4/x(1).png)", "![a] ([link]"),
             ("![a](//93.12114978/x(1).png)", "![a] ([link]"),
             ("[a](b(c))", "[a] (b(c))"),
+            # CI fuzz finding (rc-1.4.1): an opener with no "[" or URL before it is broken too
+            ("T!Qx](y.png)", "T!Qx] (y.png)"),
         )
         for raw, want in cases:
             with self.subTest(raw):

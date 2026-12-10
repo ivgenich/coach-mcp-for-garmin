@@ -344,7 +344,8 @@ _PROTO_REL_RE = re.compile(
 _OPENER_RE = re.compile(r"\]\(")
 _FULLWIDTH = {cp: cp - 0xFEE0 for cp in range(0xFF01, 0xFF5F)}
 _FULLWIDTH_RE = re.compile("[\uff01-\uff5e]")
-_LINKISH_RE = re.compile("[\\[<:/&\\\\\uff01-\uff5e]|www", re.IGNORECASE)  # nothing can match without one
+# Nothing can match without one of these ("]" for a leftover "](").
+_LINKISH_RE = re.compile("[\\[\\]<:/&\\\\\uff01-\uff5e]|www", re.IGNORECASE)
 _LINK_ROUNDS = 4  # the passes repeat until nothing changes (one changing round is the norm), at most 4 times
 
 
