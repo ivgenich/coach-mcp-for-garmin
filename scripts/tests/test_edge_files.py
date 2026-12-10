@@ -1709,6 +1709,8 @@ SCORECARD_BADGE = re.compile(
     r"^https://(api\.scorecard\.dev/projects/github\.com/[^/]+/coach-mcp-for-garmin/badge"
     r"|scorecard\.dev/viewer/\?uri=github\.com/[^/]+/coach-mcp-for-garmin)$"
 )
+# The Glama MCP directory's listing page and its score badge (the awesome-mcp-servers list asks for this backlink).
+GLAMA_LISTING = re.compile(r"^https://glama\.ai/mcp/servers/[^/]+/coach-mcp-for-garmin(/badges/score\.svg)?$")
 
 
 def strip_code(text):
@@ -1758,6 +1760,7 @@ def link_problems(paths, root=ROOT):
                     "coach-mcp-for-garmin" in target.lower()
                     and not CI_BADGE.search(target)
                     and not SCORECARD_BADGE.search(target)
+                    and not GLAMA_LISTING.search(target)
                 ):
                     problems.append("%s: absolute link to this repository (use a relative link): %s" % (name, target))
                 continue
@@ -1906,6 +1909,7 @@ class DocLinks(unittest.TestCase):
                     "[x](http://example.com) [x](https://github.com/someone/coach-mcp-for-garmin)\n"
                     "[ok](https://scorecard.dev/viewer/?uri=github.com/someone/coach-mcp-for-garmin)\n"
                     "![ok](https://api.scorecard.dev/projects/github.com/someone/coach-mcp-for-garmin/badge)\n"
+                    "[![ok](https://glama.ai/mcp/servers/someone/coach-mcp-for-garmin/badges/score.svg)](https://glama.ai/mcp/servers/someone/coach-mcp-for-garmin)\n"
                     "[x](../../outside.md)\n"
                 )
             problems = link_problems([page], root=tmp)

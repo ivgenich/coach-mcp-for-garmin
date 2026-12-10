@@ -63,6 +63,11 @@ and so what a MAJOR, MINOR or PATCH release may change:
   threshold used and the morning's context; its own `ANALYSIS_RULES_VERSION` 1, in full and key mode
   ([Analyze one activity](docs/analyze-activity.md)); eval case A01 asks "How was today's swim?".
 
+### Changed
+
+- README: the first screen says how this server differs from plain Garmin MCP servers, and links its
+  [Glama listing](https://glama.ai/mcp/servers/ivgenich/coach-mcp-for-garmin).
+
 ### Fixed
 
 - The analysis sweep carries the metrics and rules versions of the build that queued it, and an older worker puts it back: during a deploy the old worker completed the new app's sweep, so stored trends waited a day for their re-derive.
