@@ -14,7 +14,8 @@ retention either way.
   has not reached BACKFILL_DAYS back (meta META_OLDEST: the oldest day a scan finished), and one older window
   the backfill has passed, a different one each day over REVISIT_WINDOWS (an analysis that failed for good is
   tried again).
-- analysis_scan {"end", "chain"?}: one Garmin call, the activity list of the SCAN_DAYS days ending `end` (never
+- analysis_scan {"end", "chain"?}: one Garmin call per LIST_LIMIT activities (at most LIST_PAGES), the activity
+  list of the SCAN_DAYS days ending `end` (never
   before the backfill's first day); an analysis_one for each run, ride or swim not stored under the current
   rules; with "chain", META_OLDEST moves to the window's first day and the next older window is queued. A list
   that failed moves nothing: the next sweep queues the same window again.
@@ -70,6 +71,7 @@ SWITCH_OFF_WAIT_S = 600.0
 BACKFILL_DAYS = 183  # six months
 SCAN_DAYS = 14
 LIST_LIMIT = 100
+LIST_PAGES = 5  # a window's list is read page by page (one budget call each) up to this many pages
 PRIORITY = -10
 DAILY_SHARE = 150  # of garmin_guard.BUCKET_DAILY_MAX (300): index_day keeps the rest
 CALLS_PER_ANALYSIS = 4
@@ -328,27 +330,54 @@ def _window(job: Any, today: dt.date) -> Tuple[dt.date, dt.date]:
     return start, end
 
 
+def _list_page(job: Any, ctx: Any, params: Dict[str, str]) -> Any:
+    """One page of the activity list, one budget call reserved (hj._FAILED when the call failed)."""
+    day = _budget_reserve(ctx, 1)
+    counting = _Counting(ctx.garmin)
+    try:
+        return hj._Calls(ctx, job).call(lambda: sc.activities_call(counting)(params=params))
+    finally:
+        _budget_add(ctx.store, day, counting.calls - 1)
+
+
+def _list_pages(job: Any, ctx: Any, start: dt.date, end: dt.date) -> Optional[List[Any]]:
+    """The window's activity list, LIST_LIMIT a page until a short page (review 1.4.1 C12: a window with more
+    activities than one page lost the rest for good), at most LIST_PAGES pages. None when a page failed (the
+    next sweep tries the window again)."""
+    out: List[Any] = []
+    for page in range(LIST_PAGES):
+        params = {
+            "startDate": start.isoformat(),
+            "endDate": end.isoformat(),
+            "start": str(page * LIST_LIMIT),
+            "limit": str(LIST_LIMIT),
+        }
+        raw = _list_page(job, ctx, params)
+        if raw is hj._FAILED:
+            return None
+        rows = raw if isinstance(raw, list) else []
+        out.extend(rows)
+        if len(rows) < LIST_LIMIT:
+            return out
+    LOG.warning("analysis: a scan window has more than %d activities; the older ones are not scanned", len(out))
+    return out
+
+
 def prepare_scan(job: Any, ctx: Any) -> Dict[str, Any]:
-    """The window's activity list: one Garmin call (none when the window lies before the backfill's first day)."""
+    """The window's activity list: one Garmin call a page of LIST_LIMIT (none when the window lies before the
+    backfill's first day)."""
     today = _today()
     start, end = _window(job, today)
     if end < start:
         return {"end": end.isoformat(), "items": []}
-    day = _budget_reserve(ctx, 1)
-    counting = _Counting(ctx.garmin)
-    calls = hj._Calls(ctx, job)
-    params = {"startDate": start.isoformat(), "endDate": end.isoformat(), "start": "0", "limit": str(LIST_LIMIT)}
-    try:
-        raw = calls.call(lambda: sc.activities_call(counting)(params=params))
-    finally:
-        _budget_add(ctx.store, day, counting.calls - 1)
-    if raw is hj._FAILED:
+    raw = _list_pages(job, ctx, start, end)
+    if raw is None:
         return {"end": end.isoformat(), "items": None}
     import weekly_status
 
     items = [
         {"id": a["id"], "sport": a["sport"]}
-        for a in weekly_status.parse_activities(raw or [], sc.zone())
+        for a in weekly_status.parse_activities(raw, sc.zone())
         if a.get("sport") in SPORTS and sc.path_int_id(a.get("id")) is not None and start <= a["date"] <= end
     ]
     return {"end": end.isoformat(), "items": items}

@@ -15,6 +15,7 @@ import logging
 import os
 import threading
 import time
+import types
 import unittest
 from unittest import mock
 from zoneinfo import ZoneInfo
@@ -531,6 +532,35 @@ class BudgetThreads(unittest.TestCase):
             aj._budget_reserve(ctx, aj.CALLS_PER_ANALYSIS)
         aj._budget_add(store, TODAY, -1)
         self.assertEqual(steps, [("lock", aj.META_BUDGET), ("get", aj.META_BUDGET)] * 2 + [("get", aj.META_BUDGET)])
+
+
+class ManyActivities(Harness):
+    def test_a_window_with_more_than_one_page_is_scanned_whole(self):
+        # review 1.4.1 C12: the scan read one page of LIST_LIMIT; the rest of a busy window was never queued.
+        inner = self.inner
+
+        def paged(path, params=None):
+            inner._enter("connectapi", params["start"])
+            day = TODAY - dt.timedelta(days=1)
+            acts = [{**FakeGarmin._act(day, 1, "running"), "activityId": 10**9 + k} for k in range(120)]
+            first = int(params["start"])
+            return acts[first : first + int(params["limit"])]
+
+        inner.connectapi = paged
+        job = types.SimpleNamespace(kind="analysis_scan", payload={"end": (TODAY - dt.timedelta(days=1)).isoformat()})
+        ctx = worker.Context(
+            store=self.store,
+            queue=self.queue,
+            guard=None,
+            garmin=inner,
+            telemetry=None,
+            worker_id="w-test",
+            conn=None,
+        )
+        got = aj.prepare_scan(job, ctx)
+        self.assertEqual(len(got["items"]), 120)
+        self.assertEqual([c[1] for c in inner.calls], ["0", "100"])
+        self.assertEqual(aj.budget_used(self.store, TODAY), 2)
 
 
 class RealAnalyzer(unittest.TestCase):

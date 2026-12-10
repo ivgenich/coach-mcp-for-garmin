@@ -72,6 +72,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
   ran a second time).
 - History worker, stored analyses: the daily share of Garmin calls holds across several worker processes too (the
   reservation locks its `history.meta` row).
+- History worker, stored analyses: a 14-day scan window with more than 100 activities is read page by page
+  instead of dropping the rest.
 
 ## [1.4.0] - 2026-12-10
 

@@ -225,7 +225,7 @@ that gets the switch a little later still finds the day's sweep. `compose.histor
   months back (`history.meta` key `analysis_scanned_from`), and once the backfill has passed it, one older
   window listed again, a different one each day (13 in turn), so an activity whose analysis failed for good
   (Garmin down for hours) is tried again within about two weeks.
-- `analysis_scan`: one Garmin call, the activity list of 14 days; an `analysis_one` for each run, ride or swim not
+- `analysis_scan`: one Garmin call per 100 activities (up to 5), the activity list of 14 days; an `analysis_one` for each run, ride or swim not
   stored under the current rules. A list that failed moves nothing: the next sweep tries the same window again.
 - `analysis_one`: one activity analysed through the guarded client and stored in the job's transaction. An
   activity already stored is never fetched again. It makes only the calls the stored extract needs: the
