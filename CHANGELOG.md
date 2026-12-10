@@ -10,6 +10,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ### Added
 
+- Lab: an offline illness watch backtest that counts how often candidate rules (resting HR up, with breathing
+  rate up or SpO2 down) would have fired over your own stored days, against your symptom check-ins; nothing in
+  the server changes ([Own-history backtest](docs/backtest.md#illness-watch-backtest)).
 - Evals for 1.4.0: get_metric_trend (M01, M02), the explain field (X01), felt harder than usual (U01) and
   log_feedback's activity form (L36, L37) in new analysis and activity-feedback worlds; A01 asks for the fins
   lengths to be called suspected and runs in the coach Project too; the ladder grader reads conditions, other
