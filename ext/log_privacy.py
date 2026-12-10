@@ -9,7 +9,10 @@
 - LevelStreamHandler: one line per record, INFO and below on stdout and WARNING and above on stderr, so a log
   viewer that marks stderr as errors (Railway) shows only real warnings and errors that way.
 - Every handler on the root logger gets a filter that replaces each value registered with
-  tool_errors.register_secret() with "<redacted>" in the message and the traceback text.
+  tool_errors.register_secret() with "<redacted>" in the message and the traceback text, and writes a record's
+  traceback itself (safe_traceback): the frames as Python prints them (file, line, function, the source line),
+  and each exception of the chain as its class and tool_errors.redact_internal() of its text, so a Garmin path,
+  query string or quoted Garmin value in an exception's text does not reach the log (security review S9).
 
 Standard library only (plus tool_errors from this folder); imports on Python 3.10. Idempotent; never raises.
 """
@@ -91,22 +94,63 @@ class _LibraryHandler(logging.Handler):
         pass
 
 
+_CAUSE = "\nThe above exception was the direct cause of the following exception:\n\n"
+_CONTEXT = "\nDuring handling of the above exception, another exception occurred:\n\n"
+# Each exception's text in a traceback; the chain is cut after this many exceptions, as a loop guard.
+_EXC_TEXT_LIMIT = 500
+_CHAIN_LIMIT = 16
+
+
+def _exc_line(exc: BaseException) -> str:
+    kind = type(exc)
+    name = (
+        kind.__qualname__ if kind.__module__ in ("builtins", "__main__") else f"{kind.__module__}.{kind.__qualname__}"
+    )
+    text = tool_errors.redact_internal(exc, _EXC_TEXT_LIMIT)
+    return f"{name}: {text}\n" if text else f"{name}\n"
+
+
+def safe_traceback(exc: BaseException) -> str:
+    """The traceback Python would print for `exc` and its chain (__cause__, else __context__ unless suppressed),
+    oldest first, with each exception's own text through tool_errors.redact_internal(). Frames are kept: they
+    hold this program's file names, line numbers, functions and source lines, never a value. Never raises."""
+    chain: "list[BaseException]" = []
+    seen: "set[int]" = set()
+    current: "BaseException | None" = exc
+    while current is not None and id(current) not in seen and len(chain) < _CHAIN_LIMIT:
+        seen.add(id(current))
+        chain.append(current)
+        cause = current.__cause__
+        current = cause if cause is not None else (None if current.__suppress_context__ else current.__context__)
+    parts = []
+    for i, item in enumerate(reversed(chain)):
+        if i:
+            older = chain[len(chain) - i]
+            parts.append(_CAUSE if item.__cause__ is older else _CONTEXT)
+        if item.__traceback__ is not None:
+            parts.append("Traceback (most recent call last):\n")
+            parts.extend(traceback.format_list(traceback.extract_tb(item.__traceback__)))
+        parts.append(_exc_line(item))
+    return "".join(parts).rstrip("\n")
+
+
 class SecretFilter(logging.Filter):
     """A handler filter: every registered secret (tool_errors.register_secret) becomes "<redacted>" in the
-    record's message and traceback text before the handler formats it. Never drops a record."""
+    record's message and traceback text before the handler formats it, and a record with an exception gets
+    safe_traceback() as its traceback text. Never drops a record."""
 
     coach_secret_filter = True
 
     def filter(self, record: logging.LogRecord) -> bool:
         try:
+            if record.exc_info and record.exc_info[1] is not None:
+                record.exc_text = safe_traceback(record.exc_info[1])
             if not tool_errors._SECRETS:
                 return True
             msg = record.getMessage()
             hidden = tool_errors._hide_secrets(msg)
             if hidden != msg:
                 record.msg, record.args = hidden, ()
-            if record.exc_info and not record.exc_text:
-                record.exc_text = "".join(traceback.format_exception(*record.exc_info)).rstrip("\n")
             if record.exc_text:
                 record.exc_text = tool_errors._hide_secrets(record.exc_text)
             if record.stack_info:

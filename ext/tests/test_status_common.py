@@ -885,10 +885,14 @@ class Fetching(unittest.TestCase):
             self.assertEqual(by_source[source].levelno, logging.ERROR, source)
             self.assertIn("group=internal: ", by_source[source].getMessage())
         for source, record in by_source.items():
-            message = record.getMessage()  # the line itself; a traceback (internal only) is not redacted
+            message = record.getMessage()  # the line itself; log_privacy formats an internal error's traceback
             with self.subTest(source=source):
                 for secret in (token, bearer, email, "\n", "\r", "Rate limit:", "rate limit:"):
                     self.assertNotIn(secret, message)
+                if source == "bug":
+                    # An internal error's quoted literal is hidden whole (redact_internal, security review S9).
+                    self.assertTrue(message.endswith("group=internal: KeyError: '\u2026'"), message)
+                    continue
                 self.assertIn("access_token=<redacted>", message)
                 self.assertIn("Bearer <redacted>", message)
                 self.assertIn("<email>", message)

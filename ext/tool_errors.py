@@ -885,3 +885,28 @@ def redact(text, limit=2000) -> str:
         line = rx.sub(repl, line)
     line = _SPACES_RE.sub(" ", line).strip(" ")
     return text_hygiene.cap(line, limit)
+
+
+# A quoted literal in an exception text: Python's own messages quote the value they could not read
+# ("could not convert string to float: '<Garmin text>'"). Kept only when it looks like a field name.
+_QUOTED_RE = re.compile(r"'([^'\n]{0,512})'|\"([^\"\n]{0,512})\"")
+_FIELD_NAME_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}")
+
+
+def _hide_quoted(match: "re.Match[str]") -> str:
+    inner = match.group(1) if match.group(1) is not None else match.group(2)
+    if not inner or _FIELD_NAME_RE.fullmatch(inner):
+        return match.group(0)
+    return "'" + text_hygiene.ELLIPSIS + "'"
+
+
+def redact_internal(text, limit=2000) -> str:
+    """redact(), then every non-empty quoted literal that is not field-name shaped (a letter or _, then letters,
+    digits or _, at most 64) becomes '…', cut to `limit` again: the line and the traceback of an internal error, where the text comes from
+    an exception that may quote a Garmin value (security review S9). KeyError: 'dailySleepDTO' stays readable;
+    ValueError: could not convert string to float: '<Garmin text>' does not. Never raises."""
+    line = redact(text, limit)
+    try:
+        return text_hygiene.cap(_QUOTED_RE.sub(_hide_quoted, line), limit if text_hygiene.is_int(limit) else 2000)
+    except Exception:  # noqa: BLE001 - never raises
+        return ""

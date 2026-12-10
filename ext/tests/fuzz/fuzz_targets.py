@@ -7,7 +7,7 @@ document, is a finding. No clock, no randomness, no file or network access: the 
     origin_header  auth_config.normal_origin: the Origin header that /mcp and the setup page check
     free_text      text_hygiene: names and notes typed in Garmin Connect
     tool_answer    text_hygiene.clean_tool_answer: an upstream tool's JSON answer
-    log_redact     tool_errors.redact and log_privacy.SecretFilter: a failure text and a log record with a secret
+    log_redact     tool_errors.redact, redact_internal and log_privacy.SecretFilter: a failure text and a log record with a secret
 
 Standard library only, and no atheris here: ext/tests/test_fuzz_targets.py runs every target on its seed corpus
 (ext/tests/fixtures/fuzz/<name>/) and on fixed-seed random inputs in every test run, and fuzz_atheris.py runs
@@ -225,13 +225,16 @@ def check_log_redact(data: bytes) -> None:
     before, after = text[:at] + secret[:cut], splitter + secret[cut:] + text[at:]
     with tool_errors.secret_scope(*FUZZ_SECRETS):
         line = tool_errors.redact(before + after, limit)
+        internal = tool_errors.redact_internal(before + after, limit)
         record = logging.LogRecord("garmin_ext.fuzz", logging.ERROR, __file__, 1, "%s%s", (before, after), None)
         log_privacy.SecretFilter().filter(record)
         message = record.getMessage()
     assert isinstance(line, str) and len(line) <= limit, (limit, ascii(line))
     assert DROPPED.search(line) is None, ascii(line)
+    assert isinstance(internal, str) and len(internal) <= limit and DROPPED.search(internal) is None, ascii(internal)
     for known in FUZZ_SECRETS:
         assert known not in line, ascii(line)
+        assert known not in internal, ascii(internal)
         assert known not in message, ascii(message)
 
 

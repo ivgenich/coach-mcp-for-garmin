@@ -80,7 +80,7 @@ a climb ends after 300 m below the threshold.
 | `setup_keys.py` | The setup page's keys, derived from `OWNER_SECRET` with PBKDF2 and a salt of their own: the CSRF key, and the AES-256-GCM key that seals a Personal API key entered on the page into `/data/setup` |
 | `own_data.py` | Run as root by `entrypoint.sh` before each server start: stops every leftover process of the user `app`, then gives `app` what is not its own on `/data`, without following a link or leaving the file system. Standard library only |
 | `tool_errors.py` | Failure groups (below): sorts a failure text or exception into a group, and builds the fixed client texts, the status tools' source phrases, the refs of internal errors and the redacted log text. Standard library only |
-| `log_privacy.py` | Log privacy for the app, the history worker and the scheduler: the Garmin client libraries' own log records (a failed call quotes the display name and Garmin's answer) become one fixed line, and registered secrets are redacted on the root handlers. Standard library only |
+| `log_privacy.py` | Log privacy for the app, the history worker and the scheduler: the Garmin client libraries' own log records (a failed call quotes the display name and Garmin's answer) become one fixed line, registered secrets are redacted on the root handlers, and a logged traceback keeps its frames with each exception's text redacted (`safe_traceback`). Standard library only |
 | `text_hygiene.py` | The free-text filter (below): drops invisible, control and bidi characters but keeps every script and emoji sequence readable, caps length without cutting a visible unit, replaces links and HTML tags, and cleans upstream's JSON answers (`clean_tool_answer`). Never raises. Standard library only |
 | `server_instructions.py` | The server instructions, the data note for tool descriptions, and the tools whose descriptions get it. Standard library only |
 | `course_profile.py` | `get_course_profile` |
@@ -149,7 +149,9 @@ bearer tokens, token and password values, emails, long secret-like strings):
 `tool error: tool=<name> group=<group>: <original error>`. An internal error has a ref in
 both the client text and the log line
 (`tool error: ref=<ref> tool=<name> group=internal: ...`), and the log has the traceback
-when the failure was an exception.
+when the failure was an exception. Its line and each exception's text in the traceback go
+through `tool_errors.redact_internal` (redact, then a quoted value that is not a field name
+becomes `'…'`); the frames stay (`log_privacy.safe_traceback`).
 
 | Group | `isError` | Client text starts | Log level |
 |---|---|---|---|

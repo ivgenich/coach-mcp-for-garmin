@@ -831,7 +831,7 @@ def _failure(name, group, detail, text, *, exc_info=None, original=None, message
     _CALL_GROUP.set(group)
     ref = tool_errors.new_ref() if group == tool_errors.INTERNAL else None
     tool = tool_errors.redact(name, limit=64)
-    line = tool_errors.redact(text)
+    line = tool_errors.redact_internal(text) if ref is not None else tool_errors.redact(text)
     try:
         if ref is not None:
             tool_log.error("tool error: ref=%s tool=%s group=internal: %s", ref, tool, line, exc_info=exc_info)

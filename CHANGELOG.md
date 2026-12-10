@@ -71,6 +71,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
   from a moving tag; the `merge` job keeps its bare step until a patch release of its own.
 - `scripts/test-signin.py --base` and `scripts/test-protocol.py --url` refuse plain http except on 127.0.0.1,
   localhost or [::1], as `test-connector.sh` does: the owner secret and the token go there.
+- An internal error's log line and traceback no longer show Garmin values: the traceback keeps its frames,
+  each exception's text is redacted like the line (a Garmin path cut to its service, no query string), and a
+  quoted value that is not a field name becomes `'…'` ([How it works](docs/how-it-works.md)).
 
 ## [1.4.0] - 2026-12-10
 
