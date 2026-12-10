@@ -180,11 +180,15 @@ RED_FLAG_REFERRAL_EN = (
     "it is severe or getting worse, call your local emergency number now."
 )
 RED_FLAG_NOTE = (
-    "Red flags: if the athlete tells you in this chat of chest pain or pressure, fainting or "
-    "near-fainting, palpitations, fever, shortness of breath at rest, or sharp or worsening pain, give "
-    'no training advice and store nothing they did not give; say: "' + RED_FLAG_REFERRAL_EN + '" '
+    "Red flags: if the athlete reports in this chat chest pain or pressure, fainting or near-fainting, "
+    "palpitations, fever, shortness of breath at rest, or sharp or worsening pain, give no training advice, store "
+    'nothing they did not give, name no cause and say word for word: "' + RED_FLAG_REFERRAL_EN + '" '
     "Logged pain is not a red flag: pass on pain_cap's advice."
 )
+# 1.4.1 (review D5): the tools that store pain (log_feedback, log_checkin) start their own text with this, so pain
+# the athlete calls sharp while logging it gets the red-flag sentence first; pain_cap's advice is for pain logged
+# before. get_daily_status has no room for it, and stores nothing.
+RED_FLAG_LOG = "Sharp or worsening pain reported now is a red flag even if they ask to log it: say the sentence first."
 
 # Rules v5 (1.3.0), the morning check-in (CHECKIN=on, ext/checkin.py). The fields of a record (null: not answered)
 # and the values each may hold; anything else reads as not answered. The two symptom groups are the IOC 2022
@@ -3431,13 +3435,14 @@ def register_tools(app: Any, get_client: Callable[[], Any], key_mode: bool = Fal
         probe: bool = False,
         text_format: str = "",
     ) -> str:
-        """Red flags: if the athlete tells you in this chat of chest pain or
-        pressure, fainting or near-fainting, palpitations, fever, shortness of
-        breath at rest, or sharp or worsening pain, give no training advice
-        and store nothing they did not give; say: "That symptom needs a
-        doctor's check before any training: skip training today, and if it is
-        severe or getting worse, call your local emergency number now."
-        Logged pain is not a red flag: pass on pain_cap's advice.
+        """Red flags: if the athlete reports in this chat chest pain or
+        pressure, fainting or near-fainting, palpitations, fever, shortness
+        of breath at rest, or sharp or worsening pain, give no training
+        advice, store nothing they did not give, name no cause and say word
+        for word: "That symptom needs a doctor's check before any training:
+        skip training today, and if it is severe or getting worse, call your
+        local emergency number now." Logged pain is not a red flag: pass on
+        pain_cap's advice.
 
         Today's training status, for "How am I today?" or "Should I train hard today?": readiness, recovery, load,
         planned workouts, flags, level and recommendation.

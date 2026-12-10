@@ -1,11 +1,13 @@
 ---
 name: morning-check-in
-description: Morning check-in on whether to train today. Use when the athlete asks how they are today, whether to go hard today, or for their morning report. Reads today's status and reports its level, flags and recommendation exactly as the server gives them.
+description: Morning report on whether to train today. Use when the athlete asks how they are today, whether to go hard today, or for their morning report. Reads today's status and reports its level, flags and recommendation exactly as the server gives them. Not for storing the athlete's own check-in answers.
 ---
 
 # Morning check-in
 
-This skill only reads. It changes no data and stores nothing.
+This skill only reads. It changes no data and stores nothing. Storing the athlete's own check-in
+answers (feel, legs, symptoms, pain) is not part of this skill: the tool that stores them has its own
+rules, and this skill never says that nothing can be stored.
 
 ## Red flags come first
 

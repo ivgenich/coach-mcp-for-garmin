@@ -225,7 +225,9 @@ joins that sentence (`STORE_JOIN`; with the check-in sentence: "log_checkin and 
 server's database."); a plan-write text says "change Garmin data". When `get_metric_trend` is listed, the routing
 paragraph gets "Swim, EF, decoupling, interval or best-effort trends -> get_metric_trend." and the fixed-rules
 sentence names it. Every text routes one workout to `analyze_activity` ("How was my swim?" or intervals) and names
-it in the fixed-rules sentence. Every error group keeps its next step,
+it in the fixed-rules sentence. The five texts are joined from named parts (`RED_FLAG_RULE`, `ROUTES`, `RULES`,
+`DATA_RULE`, `ERRORS`, `LAST_LINE` and their key and plan forms), so each rule is written once, and a test pins the
+SHA-256 of every combination. Every error group keeps its next step,
 and each combination stays within 2,000 characters (the limit is 2,048). claude.ai may not deliver them (not verified: [Claude surface check](../docs/claude-surface-check.md#a-are-this-servers-instructions-delivered), step (a)), so
 `ReadOnlyFastMCP.add_tool()` also ends the descriptions of the 10 tools whose answers carry
 names and notes (`FREE_TEXT_TOOLS`) with `FREE_TEXT_NOTE`: "Names, titles, descriptions

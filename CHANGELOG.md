@@ -93,6 +93,50 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - Activity feedback: two first saves of one activity at the same moment merge one after the other instead of the
   later one dropping the earlier one's values.
 
+### Changed
+
+- The five server instruction texts are joined from named parts, each rule written once; a test pins the SHA-256
+  of every text the server can send. This change alone leaves every text the same, byte for byte.
+- `log_feedback` and `log_checkin`: sharp or worsening pain the athlete reports while logging it is a red flag, so
+  the descriptions ask for the referral sentence first; pain logged before keeps `pain_cap`'s advice
+  ([Daily status](docs/daily-status.md#rules-version-5)).
+- The coach Project text changed (paste the new
+  [instructions.md](recipes/coach-project/instructions.md)): a sleep average comes only from a tool, never from
+  the nights' values; a swim length is named by `analyze_activity`'s `n` (detailed); `pct` and a swim set's
+  `fade_s` are read as given; sharp pain reported while logging gets the red-flag sentence first. Eval P02 now
+  fails a sleep average the model worked out itself ([Evals](docs/evals.md)).
+- `plan_assess` and `plan_preview` say in their first paragraph that a plan is training only and, for the
+  preview, that a change goes ahead only with the user's approval in this conversation; both texts run past
+  6,000 characters.
+
+### Fixed
+
+- The red-flag rule in the server instructions and at the start of the `get_daily_status`, `log_feedback` and
+  `log_checkin` descriptions now asks for the referral sentence word for word and for no cause named, as the
+  coach Project and the skills do; the instructions say the fixed rules and the data rule in fewer words to make
+  room (every text stays within 2,000 characters).
+- The server instructions no longer say that every `No data:` answer means Garmin has none (a store that did not
+  answer or another active plan also starts so): "its text says why".
+- `log_feedback` with `ACTIVITY_FEEDBACK=on`: the read-back is one full sentence for the activity form, as
+  `log_checkin`'s, and both descriptions say to repeat what a call by date or key stored; a swim length's `n` is
+  `lengths[].n` of `analyze_activity`'s detailed answer, never Claude's own count
+  ([Feedback per activity](docs/training-plan.md#feedback-per-activity)).
+- `analyze_activity`'s description says what `pct`, `fade_pct`, `hr_drift` and a swim set's `fade_s` and
+  `spread_s` mean, that `first_lap` and `last_lap` are lap numbers and that a length is named by its `n`, never
+  counted by Claude; the workout-review skill says the same ([Analyze one activity](docs/analyze-activity.md)).
+- `plan_preview`'s description names the `cap_km` edit and the `key` or `date` that `easy`, `cap_km` and
+  `cap_long` take, as the engine does.
+- Stale words in the plan texts: `plan_commit` writes the sessions listed (rides and swims too) and skips a day
+  with another workout of the same sport; `plan_apply_changes` and `plan_review_week` name rule A8's rest and
+  no-hard caps beside a red day; `race_date` is required for a race only.
+- `find_similar_weeks` and `search_history` no longer say that the server has no record of how the athlete felt:
+  the history holds none (check-ins and feedback are not searched).
+- The `morning-check-in` skill says that storing the athlete's own check-in is not part of it, so its "stores
+  nothing" no longer reads as "nothing can be stored"; the `race-pacing` skill quotes the stored plan's
+  `race_pacing` when there is one ([Skills](docs/skills.md)).
+- The morning report routine says on a green day with no flags that every rule that could run found nothing,
+  not that all the metrics are within range.
+
 ## [1.4.0] - 2026-12-10
 
 A minor release: the new read-only tool `analyze_activity`, `get_daily_status`'s `explain` field, the week's check-ins in `get_weekly_status`, and three switches, all off by default: feedback per activity (`ACTIVITY_FEEDBACK`), stored analyses with `get_metric_trend` (`ANALYSIS_STORE`) and skills for Claude (`SKILLS`). No rules version of the daily or weekly status changes, and garminconnect goes to 0.3.22.

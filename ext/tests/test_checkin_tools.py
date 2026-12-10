@@ -531,7 +531,10 @@ class Registration(Registered):
     def test_descriptions(self):
         log_text = self.added["log_checkin"][1]
         get_text = self.added["get_checkins"][1]
-        self.assertTrue(log_text.startswith(ds.RED_FLAG_NOTE + "\n\nStore the athlete's morning check-in"))
+        # 1.4.1 (review D5): sharp pain the athlete reports while checking in gets the red-flag sentence first.
+        self.assertTrue(
+            log_text.startswith(ds.RED_FLAG_NOTE + "\n\n" + ds.RED_FLAG_LOG + " Store the athlete's morning check-in")
+        )
         for phrase in (
             "never Garmin",
             "never guess",

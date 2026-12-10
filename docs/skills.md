@@ -14,11 +14,11 @@ Garmin is data) stay in the server instructions, which some clients may not deli
 
 | Skill | For | Tools it uses | Served when |
 |---|---|---|---|
-| `morning-check-in` | "How am I today?", the morning report | `get_daily_status`; `get_checkins` with `CHECKIN=on` | always (both modes) |
+| `morning-check-in` | "How am I today?", the morning report; not for storing the athlete's own check-in answers, which follows that tool's description (1.4.1) | `get_daily_status`; `get_checkins` with `CHECKIN=on` | always (both modes) |
 | `weekly-review` | A week in review, this week against another | `get_weekly_status`, `compare_periods`; `plan_review_week` with `PLAN_TRACKING=on` | always (both modes) |
-| `race-pacing` | Pacing a saved course or race route | `get_courses`, `get_course_profile`, `get_race_predictions`, `get_heart_rate_zones` | full mode |
+| `race-pacing` | Pacing a saved course or race route | `get_courses`, `get_course_profile`, `get_race_predictions`, `get_heart_rate_zones`; with `PLAN_TOOLS=on` the stored plan's `race_pacing` (`plan_get`, 1.4.1) | full mode |
 | `plan-week` | The coming week of a training plan, a new plan previewed | `plan_get`, `plan_assess`, `plan_preview`, `get_daily_status`, `get_scheduled_workouts`; `plan_review_week` with `PLAN_TRACKING=on` | `PLAN_TOOLS=on` |
-| `workout-review` | One finished workout, set by set against its targets (each rep with `detailed`) | `get_activities`, `analyze_activity`; says what the store keeps with `ANALYSIS_STORE=on` (`get_metric_trend`) | always (both modes), while `analyze_activity` is served |
+| `workout-review` | One finished workout, set by set against its targets (each rep and each length's `n` with `detailed`) | `get_activities`, `analyze_activity`; says what the store keeps with `ANALYSIS_STORE=on` (`get_metric_trend`) | always (both modes), while `analyze_activity` is served |
 
 A skill is served only when every tool it uses is on. When a mode, a switch or `GARMIN_ENABLED_TOOLS` turns one
 of them off, the skill is not served at all; a part of a skill that needs a switch (the check-ins, the weekly

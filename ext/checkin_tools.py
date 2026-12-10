@@ -104,7 +104,7 @@ def log_description() -> str:
     LOG_DESCRIPTION_HEAD, read at registration."""
     import daily_status
 
-    return daily_status.RED_FLAG_NOTE + "\n\n" + LOG_DESCRIPTION_HEAD
+    return daily_status.RED_FLAG_NOTE + "\n\n" + daily_status.RED_FLAG_LOG + " " + LOG_DESCRIPTION_HEAD
 
 
 GET_DESCRIPTION = (

@@ -721,7 +721,9 @@ class Pieces(unittest.TestCase):
         aa.register_tools(App(), lambda: None)
         text = tools[0].__doc__
         self.assertEqual(tools[0].__name__, "analyze_activity")
-        self.assertLess(len(text), 1200)
+        # 1.4.1 (review D1, D2): the field legend and the length numbers made it longer. The SDK serves the docstring
+        # as written, indentation included; it stays under 2,048 with room.
+        self.assertLess(len(text), 1900)
         for word in ("diagnos", "medical", "injur"):
             self.assertNotIn(word, text.lower())
         # 1.4.0 review (L1): fins_suspected is a guess, the feedback block is named, and no context Garmin does not
@@ -732,6 +734,18 @@ class Pieces(unittest.TestCase):
         self.assertIn("felt_harder_than_usual", flat)
         self.assertIn("the context Garmin shares", flat)
         self.assertNotIn("readiness and the day before's load", flat)
+        # 1.4.1 (review D1, D2): what pct, fade_pct, fade_s and hr_drift mean, and where a length's n comes from.
+        for words in (
+            "pct is its mean as a % of the middle of the target range (100 = the middle)",
+            "fade_pct is the first rep minus the last, in % of the first",
+            "fade_s, the last minus the first (positive: slower)",
+            "hr_drift is the last minus the first",
+            "first_lap and last_lap are lap numbers",
+            'n (each "lengths" row with detailed, and swim.fins_suspected)',
+            "never count lengths yourself",
+            "add no percentage of your own",
+        ):
+            self.assertIn(words, flat)
 
 
 # --- stored analyses (ANALYSIS_STORE=on) and how it felt (ACTIVITY_FEEDBACK=on), 1.4.0 ------------------------

@@ -53,7 +53,8 @@ matches. `get_activities_by_date` lists the single sessions of a day it finds.
 The guidance lives in the tool descriptions (claude.ai may not deliver server instructions; not verified:
 [Claude surface check](claude-surface-check.md#a-are-this-servers-instructions-delivered), step (a)): report stored numbers
 with their dates, compute nothing new, say when the index is partial or stale, and say that "tired" is judged
-from sleep, HRV, resting heart rate and stress because the server has no record of how the athlete felt.
+from sleep, HRV, resting heart rate and stress because the history holds no record of how the athlete felt
+(check-ins and feedback, when they are on, are stored apart and not searched; 1.4.1).
 
 "No data: ..." answers (not errors): the index is empty or still filling; the history belongs to a different
 Garmin account (set `HISTORY_FORGET=yes` once); a date outside the index; fewer than 8 indexed weeks with

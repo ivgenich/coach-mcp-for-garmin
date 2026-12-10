@@ -2228,7 +2228,7 @@ one record per account and activity (`activity_feedback`, migration 007), so a b
 each get their own. Two saves of one activity at the same moment run one after the other, the second merged into
 the first (also the first save of an activity). With the switch off the tool has the arguments, the description and the answers it had
 before, byte for byte. With it on, the description is a shorter text of its own with every rule of the off
-text, at most 1,900 characters, under the 2,048 that older clients cut a description at.
+text, within the 2,048 characters that older clients cut a description at (the tests measure it).
 
 - `rpe`: the effort, a whole number from 1 to 10, the scale of the other forms.
 - `equipment`, for a swim: a list from the fixed list `fins`, `pull_buoy`, `paddles`, `snorkel`,
@@ -2236,8 +2236,10 @@ text, at most 1,900 characters, under the 2,048 that older clients cut a descrip
   two apart: `equipment` is `null` until a call gives it (the database's NULL) and `[]` for "none used"
   (`read_back_en` says "equipment not given" or "equipment: none (no fins, ...)").
 - `lengths_override`, for a swim: lengths the athlete says were of another kind, a list of
-  `{"length": n, "class": c}`. `n` is the length's number in the activity, the `n` of `analyze_activity`'s
-  answer (1 is the first; rest lengths count, as in Garmin's splits), at most 2000, each length once, at most 300 items. `c` is one of `normal`,
+  `{"length": n, "class": c}`. `n` is the length's number in the activity (1 is the first; rest lengths
+  count, as in Garmin's splits), the `n` of `analyze_activity`'s detailed answer (`lengths[].n`; a concise
+  answer gives only a set's lap numbers), at most 2000, each length once, at most 300 items. The description
+  tells Claude never to count lengths itself (1.4.1). `c` is one of `normal`,
   `fins`, `drill`, `rest`, `kick`.
 
 There is no note field and no free text anywhere; an item with any other key is refused. Pain, its location
@@ -2270,7 +2272,10 @@ remove), since their extract may hold the
 declared lengths and equipment ([Tools: stored activity analyses](tools.md#stored-activity-analyses)); the
 history worker's next scan stores it again without the feedback. Claude reads the values back to the athlete
 in one line before the call, and calls only after
-their yes; the answer gives `read_back_en`, the same line as stored, to say back.
+their yes; the answer gives `read_back_en`, the same line as stored, to say back. After a call by date or
+`workout_key` Claude repeats what was stored in one line, as the description without the switch says too
+(1.4.1). Both descriptions start with the red-flag rule and say that sharp or worsening pain the athlete reports
+now is a red flag even when they ask to log it: Claude says the referral sentence first.
 
 The answer gives `stored`, `updated`, `activity_id`, `date`, `sport`, `intensity_band`, `rpe`, `equipment`,
 `lengths_override`, `moving_min`, `srpe`, `missing`, `read_back_en` and a note. `srpe` is Foster's session
@@ -2525,7 +2530,7 @@ writes (scope `plan:write`; the static `MCP_BEARER_TOKEN` never may):
    or whose session left the plan (deleted). A shorter window than an earlier commit's leaves the later days
    alone. A rebuilt plan never plans today (it keeps the stored session, rule 1), so today's workout is never
    removed by a commit (only replaced by a
-   red-day change, rule A8: today's session, still on today, with new content). No commit op deletes or
+   rule A8 change, a red day or a rest or no-hard cap: today's session, still on today, with new content). No commit op deletes or
    replaces a workout dated today or earlier on any other path: a session whose key's workout sits on today
    but which the version now places on another day (a moved session) writes nothing, and a version that has one
    session key or one day twice fails `one_run_per_day` (checked again on the version as stored, the kept

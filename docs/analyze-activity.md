@@ -84,7 +84,13 @@ target is never made up.
 
 **Sets.** Consecutive reps with the same target and a duration (a run or swim: or distance) within 10% of
 the first rep's, two or more. Fade is first minus last as a percent of the first (positive: the last rep was
-lower or slower); HR drift is the last rep's average HR minus the first's.
+lower or slower); HR drift is the last rep's average HR minus the first's. `pct` is the set's mean as a percent
+of the middle of its target range (100 is the middle), not a distance from the range. A swim set has no
+percent: `fade_s` is the last rep's seconds minus the first's (positive: the last was slower; the example's
+-15.7 means the last rep was 15.7 s faster) and `spread_s` the slowest minus the fastest. `first_lap` and
+`last_lap` are lap numbers, not length numbers. From 1.4.1 the tool's description says all this, tells Claude
+to quote a length's `n` (only the detailed answer has every length's) and never to count lengths or work out a
+percentage itself.
 
 **Pool lengths.** Each length is `rest` (no distance), `drill` (Garmin's stroke type is drill, from the
 watch's Drill Log; never inferred), or else `normal` or `fins_suspected`. Per stroke, the medians of speed and
