@@ -8,10 +8,6 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
-## [1.4.0] - 2026-12-10
-
-A minor release: the new read-only tool `analyze_activity`, `get_daily_status`'s `explain` field, the week's check-ins in `get_weekly_status`, and three switches, all off by default: feedback per activity (`ACTIVITY_FEEDBACK`), stored analyses with `get_metric_trend` (`ANALYSIS_STORE`) and skills for Claude (`SKILLS`). No rules version of the daily or weekly status changes, and garminconnect goes to 0.3.22.
-
 ### Added
 
 - Local install, no server: [Local install](docs/local-install.md) runs the read-only core on your computer for
@@ -29,6 +25,13 @@ A minor release: the new read-only tool `analyze_activity`, `get_daily_status`'s
 - `server.json` lists the `.mcpb` as a second package (`registryType` `mcpb`, stdio) with its release URL and
   SHA-256; `scripts/ci-checks.py version` checks the URL's version and release check R14 that the hash is the
   bundle of the commit.
+
+## [1.4.0] - 2026-12-10
+
+A minor release: the new read-only tool `analyze_activity`, `get_daily_status`'s `explain` field, the week's check-ins in `get_weekly_status`, and three switches, all off by default: feedback per activity (`ACTIVITY_FEEDBACK`), stored analyses with `get_metric_trend` (`ANALYSIS_STORE`) and skills for Claude (`SKILLS`). No rules version of the daily or weekly status changes, and garminconnect goes to 0.3.22.
+
+### Added
+
 - Evals for 1.4.0: get_metric_trend (M01, M02), the explain field (X01), felt harder than usual (U01) and
   log_feedback's activity form (L36, L37) in new analysis and activity-feedback worlds; A01 asks for the fins
   lengths to be called suspected and runs in the coach Project too; the ladder grader reads conditions, other
