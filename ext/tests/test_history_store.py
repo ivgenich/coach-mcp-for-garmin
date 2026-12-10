@@ -193,6 +193,16 @@ class StoreContract:
         self.assertEqual(s.meta_setdefault("y", "second"), "first")
         self.assertEqual(s.meta_get("y"), "first")
 
+    def test_meta_lock_keeps_the_value(self):
+        s = self.store
+        s.meta_set("budget.x", "2026-11-23:4")
+        with s.transaction() as c:
+            s.meta_lock("budget.x", conn=c)
+            self.assertEqual(s.meta_get("budget.x", conn=c), "2026-11-23:4")
+        with self.assertRaises(ValueError):
+            with s.transaction() as c:
+                s.meta_lock("Bad Key", conn=c)
+
     def test_account_fingerprint(self):
         s = self.store
         fp, status = hs.account_check(s, 123456789)
@@ -442,6 +452,19 @@ class PostgresStore(StoreContract, unittest.TestCase):
         with self.store.transaction() as c:
             left = [str(r[0]) for r in c.execute("SELECT langchain_id FROM history.doc_vectors").fetchall()]
         self.assertEqual(left, [keep_id])
+
+    def test_meta_lock_holds_a_second_transaction(self):
+        # review 1.4.1 C11: the analysis budget's read and write were one step per process only.
+        s = self.store
+        with s.transaction() as first:
+            s.meta_lock("analysis_budget", conn=first)
+            with self.assertRaises(hs.StoreError):
+                with s.transaction() as second:
+                    second.execute("SET LOCAL lock_timeout = '200ms'")
+                    s.meta_lock("analysis_budget", conn=second)
+        with s.transaction() as third:
+            s.meta_lock("analysis_budget", conn=third)  # free again once the first ended
+        self.assertEqual(s.meta_get("analysis_budget"), "")
 
     def test_retention_deletes_vectors_a_stopped_run_left(self):
         # review 1.4.1 C8: the days went in the first transaction, their vectors by id in a second; a run stopped

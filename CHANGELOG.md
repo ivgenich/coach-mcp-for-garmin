@@ -70,6 +70,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
   cooldown, so after you sign in again the waiting jobs run within the hour instead of the next day.
 - History search: the app's start enqueues the day's sweeps once, not twice (a sweep the worker had just claimed
   ran a second time).
+- History worker, stored analyses: the daily share of Garmin calls holds across several worker processes too (the
+  reservation locks its `history.meta` row).
 
 ## [1.4.0] - 2026-12-10
 

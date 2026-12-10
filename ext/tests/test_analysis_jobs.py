@@ -511,6 +511,27 @@ class BudgetThreads(unittest.TestCase):
         aj._budget_add(store, TODAY - dt.timedelta(days=1), -2)  # never on another day's count
         self.assertEqual(aj.budget_used(store, TODAY), len(got) * aj.CALLS_PER_ANALYSIS - 2)
 
+    def test_the_budget_is_read_under_the_meta_rows_lock(self):
+        # review 1.4.1 C11: _BUDGET_LOCK holds one process; two workers could both pass the share. The read and
+        # the write now follow meta_lock in the same transaction (a row lock on Postgres).
+        steps = []
+
+        class Spy(hs.MemoryHistoryStore):
+            def meta_lock(self, key, *, conn):
+                steps.append(("lock", key))
+
+            def meta_get(self, key, default=None, *, conn=None):
+                if key == aj.META_BUDGET:
+                    steps.append(("get", key))
+                return super().meta_get(key, default, conn=conn)
+
+        store = Spy()
+        ctx = mock.Mock(store=store)
+        with mock.patch.object(hj, "_now", lambda: NOW), mock.patch.dict(os.environ, {"REPORT_TZ": TZ_NAME}):
+            aj._budget_reserve(ctx, aj.CALLS_PER_ANALYSIS)
+        aj._budget_add(store, TODAY, -1)
+        self.assertEqual(steps, [("lock", aj.META_BUDGET), ("get", aj.META_BUDGET)] * 2 + [("get", aj.META_BUDGET)])
+
 
 class RealAnalyzer(unittest.TestCase):
     """analysis_one with analyze_activity's own analyzer on the worker's GuardedGarmin: a guard refusal reaches the

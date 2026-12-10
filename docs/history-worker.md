@@ -247,7 +247,8 @@ that gets the switch a little later still finds the day's sweep. `compose.histor
 Pacing and the shared budget: every call goes through the guard below (5 s apart, 300 a day, 12:00 to 22:00,
 the pause after a rate limit). The scan and analysis jobs are queued at priority -10, so a queued `index_day` job
 is always taken first, and they use at most 150 of the 300 daily calls (`history.meta` key `analysis_calls`): a
-job reserves its calls before it starts, in one step with the check, and gives back what it did not use. Past
+job reserves its calls before it starts, in one step with the check (under a lock on that row, so two workers
+never pass the share together), and gives back what it did not use. Past
 that share a job waits for the next window without using an attempt. Job keys are the window's last day
 and the activity id, so a crash, a restart or a second sweep resumes where it stopped and adds nothing twice.
 

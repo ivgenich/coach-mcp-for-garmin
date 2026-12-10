@@ -33,7 +33,8 @@ Pacing: every Garmin call goes through the worker's GuardedGarmin, so garmin_gua
 pause after a rate limit or a login failure). Sharing that budget with index_day: the scan and analysis jobs are
 queued at PRIORITY (below index_day's 0, so a queued index_day job is always claimed first), and they use at
 most DAILY_SHARE of the 300 daily calls (meta META_BUDGET counts them per local day; an analysis reserves
-CALLS_PER_ANALYSIS before it starts, the check and the write in one step, and gives back what it did not use).
+CALLS_PER_ANALYSIS before it starts, the check and the write in one step under the meta row's lock, so also across
+worker processes, and gives back what it did not use).
 Past the share the job waits for the next window (12:00 local) without
 using an attempt. Resumable and idempotent: job keys are the window end and the activity id, a stored activity
 is skipped, and every write and follow-up job is in the job's own transaction.
@@ -81,7 +82,8 @@ META_NOTHING = "analysis_nothing"
 REVISIT_WINDOWS = -(-(BACKFILL_DAYS - SCAN_DAYS) // SCAN_DAYS)  # the older windows a daily revisit cycles through
 _KEY_UNSAFE = re.compile(r"[^A-Za-z0-9_:.-]")
 SPORTS = frozenset(at.SPORTS)
-# The daily share's check and reservation, one at a time in this process (the worker's job threads).
+# The daily share's check and reservation, one at a time in this process (the worker's job threads); the meta
+# row's lock (_lock_budget) does the same across processes.
 _BUDGET_LOCK = threading.Lock()
 
 
@@ -123,12 +125,21 @@ def budget_used(store: Any, today: dt.date, conn: Any = None) -> int:
     return int(n) if day == today.isoformat() and n.isdigit() else 0
 
 
+def _lock_budget(store: Any, conn: Any) -> None:
+    """The META_BUDGET row locked for this transaction (history_store.meta_lock): two worker processes never pass
+    the share together (_BUDGET_LOCK holds only this process's threads)."""
+    lock = getattr(store, "meta_lock", None)
+    if callable(lock):
+        lock(META_BUDGET, conn=conn)
+
+
 def _budget_add(store: Any, day: dt.date, calls: int) -> None:
     """Add `calls` (negative: return what a reservation did not use) to `day`'s count, in its own transaction.
     Nothing when the count already belongs to a later day, or to another day for a return."""
     if calls == 0:
         return
     with _BUDGET_LOCK, store.transaction() as conn:
+        _lock_budget(store, conn)
         raw = store.meta_get(META_BUDGET, conn=conn) or ""
         stored_day = raw.partition(":")[0]
         if stored_day and stored_day != day.isoformat() and (calls < 0 or stored_day > day.isoformat()):
@@ -143,6 +154,7 @@ def _budget_reserve(ctx: Any, calls: int) -> dt.date:
     window start when the share has no room. Returns the day the reservation counts on."""
     today = _today()
     with _BUDGET_LOCK, ctx.store.transaction() as conn:
+        _lock_budget(ctx.store, conn)
         used = budget_used(ctx.store, today, conn)
         if used + calls <= DAILY_SHARE:
             ctx.store.meta_set(META_BUDGET, f"{today.isoformat()}:{used + calls}", conn=conn)
