@@ -1526,12 +1526,24 @@ class LoginFailed(RealServerCase):
 
     def test_on_stdio_the_login_text_names_the_local_login(self):
         """A local install: Claude passes on a command that exists there (coach-garmin-login), not garmin-mcp-auth."""
-        server = self.serve()
+        server = self.serve(local_install=True)
         (result,) = call_tools(server, "legacy", [("get_daily_status", {})])
         (text,) = [block.text for block in result.content]
         self.assertTrue(text.startswith("Error: Garmin login missing or expired. "))
         self.assertIn("run coach-garmin-login in a terminal", text)
         self.assertNotIn("garmin-mcp-auth", text)
+
+    def test_a_plain_stdio_launch_keeps_the_hosted_login_text(self):
+        """launch.py over stdio without the local install's entry (the eval harness, a hand-run image) is not a
+        local install: its login text is the hosted server's, even after a local install's main() in the same
+        process."""
+        self.serve(local_install=True)
+        server = self.serve()
+        (result,) = call_tools(server, "legacy", [("get_daily_status", {})])
+        (text,) = [block.text for block in result.content]
+        self.assertTrue(text.startswith("Error: Garmin login missing or expired. "))
+        self.assertIn("garmin-mcp-auth", text)
+        self.assertNotIn("coach-garmin-login", text)
 
     def test_a_garmin_401_reads_as_the_login_text(self):
         server = self.serve()

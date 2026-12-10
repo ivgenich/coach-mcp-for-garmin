@@ -175,8 +175,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - Local install on Windows (Python 3.12 has no `os.fchmod`): a refreshed Garmin token is now saved to its file, so
   a restart no longer needs a new `coach-garmin-login`, and the Garmin status file is written; a failed write of it
   closes its file and leaves no temporary file.
-- A server Claude starts over stdio (the local install) answers a missing or expired Garmin login with the local
-  remedy: run `coach-garmin-login` and restart Claude (`full` mode), or put a new key in this server's settings in
+- The local install (`coach-garmin` and the `.mcpb` bundle, over stdio) answers a missing or expired Garmin login
+  with the local remedy: run `coach-garmin-login` and restart Claude (`full` mode), or put a new key in this server's settings in
   Claude (`key` mode), not `garmin-mcp-auth` on a server; Troubleshooting has rows for the local install
   ([Troubleshooting](docs/troubleshooting.md)).
 - History worker, stored analyses (`key` mode): a FIT file that takes longer than 20 s to read is retried instead of

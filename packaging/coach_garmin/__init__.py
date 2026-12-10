@@ -62,7 +62,8 @@ def main() -> None:
     _ext_on_path()
     import launch
 
-    launch.main()  # type: ignore[no-untyped-call]  # launch is not in mypy.ini's strict list yet
+    # local_install: the login error names coach-garmin-login, not the hosted server's garmin-mcp-auth.
+    launch.main(local_install=True)  # type: ignore[no-untyped-call]  # launch is not in mypy.ini's strict list yet
 
 
 def login_main() -> None:

@@ -200,7 +200,8 @@ def load_launch(test, modules=None):
     status = mock.patch.object(garmin_notices, "status_path", lambda environ: os.path.join(folder, "status.json"))
     status.start()
     test.addCleanup(status.stop)
-    # main() on stdio turns on the local install's login text (tool_errors.use_local_texts): never past the test.
+    # main(local_install=True) on stdio turns on the local install's login text and main() turns it off
+    # (tool_errors.use_local_texts): never past the test.
     import tool_errors
 
     test.addCleanup(tool_errors.use_local_texts, tool_errors._LOCAL["on"])
@@ -495,8 +496,9 @@ class RealServerCase(UpstreamCase):
         quiet(self, "mcp", "garmin_mcp", "garminconnect", "garmin_ext")
         self.pristine = (self.upstream_register, self.upstream_read_only, garmin_mcp.FastMCP)
 
-    def serve(self):
-        """The server launch.main() built, once upstream's login has failed."""
+    def serve(self, local_install=False):
+        """The server launch.main() built, once upstream's login has failed (local_install: as coach-garmin
+        starts it)."""
         import garmin_mcp
         from mcp.server.mcpserver import MCPServer
 
@@ -516,7 +518,7 @@ class RealServerCase(UpstreamCase):
             )
             stack.enter_context(mock.patch.object(MCPServer, "run", lambda server, *a, **k: served.append(server)))
             stack.enter_context(contextlib.redirect_stderr(io.StringIO()))
-            self.launch.main([])
+            self.launch.main([], local_install=local_install)
             # The login thread prints its failure: let it finish in here.
             pending = garmin_mcp.activity_management.garmin_client._client
             deadline = time.monotonic() + 30
