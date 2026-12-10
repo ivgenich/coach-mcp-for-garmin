@@ -54,6 +54,9 @@ POLL_S = 2.0
 MAX_POLL_S = 30.0
 REAP_S = 60.0
 MAX_PAUSE_S = 900.0
+# A job a rate-limit or login cooldown blocked is parked at most this long, then claimed again (the guard blocks it
+# again while the cooldown lasts): a cooldown cleared early (the owner signed in again) frees it within the hour.
+PARK_MAX_S = 3600.0
 NOT_RETRIED = frozenset({tool_errors.BAD_INPUT, tool_errors.NO_DATA})
 TOKEN_STALE = "token_stale"  # worker_garmin.TOKEN_STALE: jobs wait for the app's Garmin token
 STALE_LOG_S = 3600.0  # the token_stale WARNING at most this often
@@ -442,7 +445,7 @@ class Worker:
         wait_until = until if until is not None and until > now else now + 60.0
         self.garmin_paused_until = min(wait_until, now + MAX_PAUSE_S)
         if group in jobqueue.NOT_ATTEMPTS:
-            self.queue.fail(job, group, retryable=True, until=wait_until)
+            self.queue.fail(job, group, retryable=True, until=min(wait_until, now + PARK_MAX_S))
         else:
             self.queue.defer(job, wait_until - now, group)
         return "blocked", group

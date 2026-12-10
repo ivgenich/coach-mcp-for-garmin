@@ -66,6 +66,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - History worker, retention: the daily sweeps delete rows past their retention also while another Garmin account
   is signed in, and the history sweep deletes every vector dated before the retention's first day, so a sweep
   stopped between its two steps no longer leaves a day's text in `history.doc_vectors` for good.
+- History worker: a job held back by a Garmin login or rate-limit cooldown waits an hour at a time, not the whole
+  cooldown, so after you sign in again the waiting jobs run within the hour instead of the next day.
 
 ## [1.4.0] - 2026-12-10
 

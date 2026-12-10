@@ -522,10 +522,28 @@ class Dispatch(Base):
         self.q.enqueue("embed_doc", "embed_doc:2026-11-21", priority=0)
         w.run_once()
         row = [r for r in self.q.rows() if r.key == "index_day:2026-11-23"][0]
-        self.assertEqual((row.status, row.attempts, row.next_run_at), (QUEUED, 0, until))
+        # parked for at most PARK_MAX_S, not the whole cooldown (review 1.4.1 C5)
+        self.assertEqual((row.status, row.attempts, row.next_run_at), (QUEUED, 0, self.clock() + worker.PARK_MAX_S))
         self.assertTrue(w.run_once())
         self.assertEqual(ran, ["embed_doc:2026-11-21"], "the other index_day waits; embed_doc runs")
         self.assertEqual(w.garmin_paused_until, self.clock() + worker.MAX_PAUSE_S)
+
+    def test_a_job_parked_for_a_login_is_claimable_within_the_hour(self):
+        # review 1.4.1 C5: a login cooldown parked the job for 24 h; when the owner signed in again and a live call
+        # cleared the cooldown, the parked jobs still waited a day.
+        until = self.clock() + 24 * 3600
+
+        def blocked(job, ctx):
+            raise GuardBlocked("login", until)
+
+        w = self.make(handlers(index_day=(blocked, True)))
+        self.q.enqueue("index_day", "index_day:2026-11-23")
+        w.run_once()
+        (row,) = self.q.rows()
+        self.assertEqual((row.status, row.attempts, row.last_error_group), (QUEUED, 0, "login"))
+        self.assertLessEqual(row.next_run_at, self.clock() + worker.PARK_MAX_S)
+        self.clock.t += worker.PARK_MAX_S
+        self.assertIsNotNone(self.q.claim("w-2", ["index_day"]))
 
     def test_crashed_worker_job_finishes_elsewhere(self):
         done = []

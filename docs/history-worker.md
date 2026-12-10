@@ -206,7 +206,8 @@ time it may run next, and a lease.
   ends without running, with one WARNING that says to deploy the same release to the app and the worker.
 - **Garmin limits are not failures.** A Garmin rate limit or login error pauses every worker
   (6 h or 24 h, below), and the job waits for that without using an attempt. So does a job
-  the call guard holds back (quiet hours, a live call running, the bucket empty).
+  the call guard holds back (quiet hours, a live call running, the bucket empty). A job waits for a
+  cooldown an hour at a time: when it ends early (you signed in to Garmin again), the jobs run within the hour.
 
 ## Stored activity analyses
 
