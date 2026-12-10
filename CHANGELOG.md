@@ -57,9 +57,6 @@ and so what a MAJOR, MINOR or PATCH release may change:
   deploy.sh's own files; Railway's settings table lists the plan switches and `ACTIVITY_FEEDBACK`.
 - Docs: Training plans gives today's rules first and the rules history after; Tools lists the plan tools; stale
   numbers and claims fixed (release 1.3.2, the eval and tool counts, claude.ai and the server instructions).
-
-### Fixed
-
 - `get_metric_trend`, metrics version 3 (the worker's sweep re-derives the stored rows, no Garmin call): best
   efforts keep the rest and recovery laps in their place, so an interval session no longer joins its reps (4 x 8
   min at 300 W read as a 20-minute best of 300 W) and every window long enough is tried; interval laps with no
