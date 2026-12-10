@@ -346,6 +346,55 @@ class History(unittest.TestCase):
         env = {"TRACING": "on", "HISTORY_SEARCH": "on", "ROLE": "x", "HISTORY_FORGET": "no", **FULL}
         self.assertEqual(fc.problems(env), [fc.ERR_T2, fc.ERR_H4, fc.ERR_H6, fc.ERR_H2, fc.ERR_H8])
 
+    def test_every_group_in_order(self):
+        """One bad value in each group: the lines come in _parse's fixed order, group by group (the order is part
+        of --check-config's output)."""
+        bad = "maybe"
+        env = {
+            "TRACING": bad,
+            "HISTORY_SEARCH": "on",
+            "ROLE": "x",
+            "DATABASE_URL": "x",
+            "CHECKIN": bad,
+            "ANALYSIS_STORE": bad,
+            "HISTORY_FORGET": bad,
+            "HISTORY_TOKEN_KEY": "zz",
+            "WORKER_CONCURRENCY": "two",
+            "PLAN_TOOLS": bad,
+            "PLAN_WRITES": bad,
+            "PLAN_TRACKING": bad,
+            "ACTIVITY_FEEDBACK": bad,
+            "SKILLS": bad,
+        }
+        want = [fc.ERR_T1, fc.ERR_H4, fc.ERR_C1, fc.ERR_A1, fc.ERR_H6, fc.ERR_H3, fc.ERR_H7, fc.ERR_H9]
+        want += [fc.ERR_P1, fc.ERR_P2, fc.ERR_P_TRACKING_VALUE, fc.ERR_P_ACTIVITY_VALUE, fc.ERR_S1]
+        self.assertEqual(fc.problems(env), want)
+        tracing = {
+            "TRACING": "on",
+            "OTEL_SDK_DISABLED": bad,
+            "OTEL_EXPORTER_OTLP_HEADERS": "no-equals",
+            "OTEL_PYTHON_X": "1",
+            "LOCAL_DB": "relative/path",
+            "CHECKIN": "on",
+            "ANALYSIS_STORE": "on",
+            "HISTORY_FORGET": "yes",
+            "PLAN_TOOLS": "on",
+        }
+        self.assertEqual(
+            fc.problems(tracing),
+            [
+                fc.ERR_T6,
+                fc.ERR_T2,
+                fc.ERR_T4,
+                fc.ERR_T5.format(name="OTEL_PYTHON_X"),
+                fc.ERR_L1,
+                fc.ERR_C2,
+                fc.ERR_A2,
+                fc.ERR_H10,
+                fc.ERR_P3,
+            ],
+        )
+
 
 class Plans(unittest.TestCase):
     def test_off_by_default(self):
