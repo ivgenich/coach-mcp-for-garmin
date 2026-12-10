@@ -12,7 +12,8 @@ python3 3.10 or newer runs it:
     read -rs MCP_BEARER_TOKEN && export MCP_BEARER_TOKEN      # optional, for S33
     python3 scripts/test-signin.py --base http://127.0.0.1:8000
 
---base is the server's origin, exactly as PUBLIC_URL (no path). The script
+--base is the server's origin, exactly as PUBLIC_URL (no path): https://, or
+plain http:// only on 127.0.0.1, localhost or [::1]. The script
 asks for OWNER_SECRET at a prompt that does not echo; it also takes it from
 the environment (scripts/e2e-local.py passes it that way), never as an
 argument. MCP_BEARER_TOKEN is optional and comes only from the environment;
@@ -1482,6 +1483,9 @@ def write_private_json(path: str, data) -> None:
     os.chmod(path, 0o600)
 
 
+LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1")
+
+
 def normalize_base(p: argparse.ArgumentParser, value: str) -> str:
     parts = urlsplit(value.strip())
     if (
@@ -1494,6 +1498,9 @@ def normalize_base(p: argparse.ArgumentParser, value: str) -> str:
         or parts.path not in ("", "/")
     ):
         p.error("--base must be the server's origin, e.g. https://your-app.up.railway.app (no path)")
+    # The owner secret is posted there: plain http only on this machine, as test-connector.sh (security review S8).
+    if parts.scheme == "http" and parts.hostname.lower() not in LOOPBACK_HOSTS:
+        p.error("--base must be https://, or plain http:// only on 127.0.0.1, localhost or [::1]")
     return f"{parts.scheme}://{parts.netloc}"
 
 

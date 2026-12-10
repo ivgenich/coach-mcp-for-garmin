@@ -20,7 +20,7 @@ import tempfile
 import threading
 import types
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -442,6 +442,7 @@ class ProtocolFlags(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tp = load(PROTOCOL, "test_protocol_script")
+        cls.ts = load(SIGNIN, "test_signin_script_for_protocol_flags")
 
     def setUp(self):
         self.tp.results.clear()
@@ -473,7 +474,35 @@ class ProtocolFlags(unittest.TestCase):
         ):
             with self.subTest(url=url):
                 self.assertIs(self.tp.preview_default(url), want)
-                self.assertIs(self.tp.parse_args(["--url", url]).preview, want)
+                if url.startswith("https://") or want:
+                    self.assertIs(self.tp.parse_args(["--url", url]).preview, want)
+
+    def refused(self, parse, argv):
+        """parse(argv) stops with argparse's exit 2; the message (stderr)."""
+        with redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit) as stop:
+            parse(argv)
+        self.assertEqual(stop.exception.code, 2)
+        return err.getvalue()
+
+    def test_plain_http_only_to_this_machine(self):
+        # Security review S8: the bearer token (test-protocol.py) and the owner secret (test-signin.py) go to
+        # that host; test-connector.sh's rule.
+        for url in (
+            "http://10.0.0.5:8000",
+            "http://127.0.0.2",
+            "http://localhost.example.org",
+            "http://app:8080",
+            "http://your-app.up.railway.app",
+            "ftp://127.0.0.1",
+            "http://user@127.0.0.1",
+        ):
+            with self.subTest(url=url):
+                self.assertIn("--url must be https://", self.refused(self.tp.parse_args, ["--url", url + "/mcp"]))
+                self.assertIn("--base must be", self.refused(self.ts.parse_args, ["--base", url]))
+        for url in ("https://your-app.up.railway.app", "http://127.0.0.1:8000", "http://LOCALHOST", "http://[::1]:9"):
+            with self.subTest(url=url):
+                self.assertTrue(self.tp.parse_args(["--url", url + "/mcp"]).url)
+                self.assertEqual(self.ts.parse_args(["--base", url])[1].base, url)
 
     def test_preview_flags_override(self):
         self.assertIs(self.tp.parse_args(["--url", "https://app.example.org/mcp", "--preview"]).preview, True)

@@ -69,6 +69,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
   ([Rotate the owner secret](docs/maintenance.md#rotate-the-owner-secret)).
 - The release workflow's `verify` job sets up buildx with the docker driver, so it starts no BuildKit container
   from a moving tag; the `merge` job keeps its bare step until a patch release of its own.
+- `scripts/test-signin.py --base` and `scripts/test-protocol.py --url` refuse plain http except on 127.0.0.1,
+  localhost or [::1], as `test-connector.sh` does: the owner secret and the token go there.
 
 ## [1.4.0] - 2026-12-10
 
