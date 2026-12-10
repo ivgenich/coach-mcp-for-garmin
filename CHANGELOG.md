@@ -46,6 +46,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - A sign-in link works only in the browser that started it: `/authorize` sets a 10-minute cookie for that
   sign-in and `/consent` refuses a request without it, so a consent link someone forwards to the owner gets them
   nothing ([SECURITY.md](SECURITY.md#how-the-sign-in-behaves)).
+- Caddy (the image's and the Docker HTTPS edge's) no longer logs the warning its proxy writes when a streamed
+  answer is cut (a cancelled `/mcp` call, a restart): that line carried the query string and every request header
+  but `Authorization` and `Cookie`, past the access log's filter.
 
 ## [1.4.0] - 2026-12-10
 
