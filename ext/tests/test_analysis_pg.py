@@ -115,6 +115,20 @@ class PgAnalyses(unittest.TestCase):
         self.assertTrue(self.store.delete(self.fp, 3, "2"))
         self.assertFalse(self.store.delete(self.fp, 3, "2"))
 
+    def test_a_rederived_old_row_never_replaces_a_newer_one(self):
+        # review 1.4.1 C20, as test_analysis_store's: the live row of the new rules stays, the old row goes
+        day = TODAY - dt.timedelta(days=1)
+        self.put(1, day, rules="1")
+        self.store.save(self.fp, ast.make_row(1, "2", {"rules_version": "2", "live": 1}, extract(day)))
+        analyzer = ast.Analyzer("2", lambda c, a: ({}, {}), lambda e: {"rules_version": "2", "s": e["seconds"]})
+        aj.rederive_rows(self.store, self.fp, analyzer, 10)
+        self.assertEqual(self.store.stored(self.fp, [1], "1"), set())
+        with self.store.transaction() as c:
+            (result,) = self.store._rows(
+                c, f"SELECT result FROM {ast.TABLE} WHERE account_fp = %s AND activity_id = 1", (self.fp,)
+            )
+        self.assertEqual(result[0], {"rules_version": "2", "live": 1})
+
     def plant(self, aid, day, fp):
         """A row stored before its day passed the retention (save() refuses it now)."""
         with self.store.transaction() as c:

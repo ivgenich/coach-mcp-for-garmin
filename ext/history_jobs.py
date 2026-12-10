@@ -20,15 +20,16 @@ GuardedGarmin: call guard, token bucket, quiet window).
 - build_week {"start" (a Monday), "cascade"?, "fetch_load"?}: the week's numbers from its stored days, plus one
   get_training_status in full mode (kept in the row, so rebuilds call nothing), then embed_doc for the week and
   build_week for the next week while cascade > 0 (its HRV and volume comparisons read this week).
-- sweep {"late"?}: retention, the last 3 days (late syncs), the newest missing day (starts the backfill
+- sweep {"late"?}: retention (also while history.meta flags another account), the last 3 days (late syncs), the newest missing day (starts the backfill
   chain), up to REFETCH_PER_SWEEP older days that are still not final (a source failed on every attempt; a day
   already fetched again once only on the late sweep), the floor probes, weeks whose days are all final but
   whose row is missing or not final, and with "late" the empty or partial days of the last 30 days once more.
   Sets the lag gauge.
 - The stored activity analyses (ANALYSIS_STORE=on) have their own jobs in analysis_jobs; sweep deletes their
   rows past the history's retention, and scheduled_jobs adds their daily analysis_sweep.
-- rebuild {}: re-derives every week and re-embeds every day and week from stored numbers, no Garmin calls (after
-  a rules, text or numbers version change; scheduled_jobs() decides).
+- rebuild {versions()}: re-derives every week and re-embeds every day and week from stored numbers, no Garmin calls
+  (after a rules, text or numbers version change; scheduled_jobs() decides). A worker whose versions are older
+  than the payload's puts it back (put_back: during a deploy the old worker must not store its old versions).
 
 A Garmin login or rate-limit failure is re-raised (the worker waits for the shared cooldown and uses no attempt);
 Garmin unavailable (a 5xx answer, a network failure, a timeout) is re-raised for a retry with backoff, and from
@@ -44,7 +45,8 @@ import datetime as dt
 import logging
 import os
 import re
-from typing import Any, Callable, Dict, List, Optional
+import time
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import history_docs
 import history_extract as hx
@@ -65,6 +67,10 @@ STOP_GROUPS = (tool_errors.LOGIN, tool_errors.RATE_LIMITED)
 REFETCH_PER_SWEEP = 5  # older non-final days fetched again per sweep (4 Garmin calls each)
 PROBE_DAYS = (7, 21, 49, 98)  # days before the backfill floor each sweep checks once for older data
 PREPARE_LOST_WAIT_S = 60  # the day's row changed between the prepare step and the transaction
+NEWER_BUILD_WAIT_S = 60.0  # a job a newer build queued waits this long on an older worker (the deploy replaces it)
+# A job put back for another build or switch (put_back) is put back only while it is younger than this; then it
+# ends doing nothing, with one WARNING, so a rolled-back or misconfigured worker never loops on it for ever.
+PUT_BACK_MAX_S = 2 * 3600.0
 # tool_errors puts an HTTP 403 in the unavailable group with the 5xx answers. A 403 does not go away on a retry:
 # it is a failed source, never retried. These are tool_errors' own 403 / 5xx spellings.
 _HTTP_403 = re.compile(r"api error 403(?!\d)|\(403\)", re.IGNORECASE)
@@ -93,6 +99,27 @@ def _defer(seconds: float, group: str) -> Exception:
     import jobqueue
 
     return jobqueue.Defer(seconds, group)
+
+
+def _wall() -> float:
+    """Epoch seconds, the clock of a job's created_at (tests replace this)."""
+    return time.time()
+
+
+def put_back(job: Any, seconds: float, group: str) -> None:
+    """Put the job back for `seconds` (jobqueue.Defer, no attempt) while it is younger than PUT_BACK_MAX_S; an
+    older one returns, so the handler ends it doing nothing, and one WARNING says so (deploy race guards: a job
+    from a newer build, or one the worker's switches cannot run yet). A job without a created_at is put back."""
+    created = getattr(job, "created_at", None)
+    if isinstance(created, bool) or not isinstance(created, (int, float)) or _wall() - created < PUT_BACK_MAX_S:
+        raise _defer(seconds, group)
+    LOG.warning(
+        "history: a %s job was put back for %.0f hours (%s); it ends without running. Give the worker the app's "
+        "release and switches",
+        getattr(job, "kind", "?"),
+        PUT_BACK_MAX_S / 3600,
+        group,
+    )
 
 
 def _passthrough(exc: BaseException) -> bool:
@@ -507,17 +534,18 @@ def _analysis_retention(store: Any) -> None:
 def sweep(job: Any, ctx: Any) -> None:
     p = job.payload or {}
     store, conn = ctx.store, ctx.conn
-    if store.meta_get(hs.META_MISMATCH, conn=conn) == "yes":
-        LOG.info("history: sweep skipped: the Garmin account changed")
-        return
     today = _now().date()
     yesterday = today - dt.timedelta(days=1)
-    fp = store.meta_get(hs.META_ACCOUNT, conn=conn)
+    # The retention first: it reads no Garmin data and holds for every account, also while another one is signed in.
     removed = store.retention(today - dt.timedelta(days=hx.RETENTION_DAYS))
     _vectors_delete(ctx, removed.get("doc_ids") or [])
     _plan_retention(store, today)
     _checkin_retention(store)
     _analysis_retention(store)
+    if store.meta_get(hs.META_MISMATCH, conn=conn) == "yes":
+        LOG.info("history: sweep queued nothing: the Garmin account changed")
+        return
+    fp = store.meta_get(hs.META_ACCOUNT, conn=conn)
     if not fp:
         _enqueue(
             ctx, "index_day", f"index_day:{yesterday.isoformat()}", {"date": yesterday.isoformat(), "backfill": True}
@@ -634,7 +662,29 @@ def needs_rebuild(store: Any) -> bool:
     return any(store.meta_get(k) != v for k, v in versions().items())
 
 
+def _version_key(value: Any) -> Optional[Tuple[int, ...]]:
+    parts = str(value).split(".")
+    return tuple(int(p) for p in parts) if all(p.isdigit() for p in parts) else None
+
+
+def _rebuild_from_newer_build(payload: Any) -> bool:
+    """True when the rebuild was queued by a build with a newer rules, text or numbers version than this
+    worker's (the payload carries versions()): an old worker must not rebuild with its rules and store its
+    versions during a deploy (the rebuild would then wait a day)."""
+    if not isinstance(payload, dict):
+        return False
+    for key, own in versions().items():
+        theirs, mine = _version_key(payload.get(key)), _version_key(own)
+        if theirs is not None and mine is not None and theirs > mine:
+            return True
+    return False
+
+
 def rebuild(job: Any, ctx: Any) -> None:
+    if _rebuild_from_newer_build(getattr(job, "payload", None)):
+        LOG.info("history: rebuild put back: a newer build queued it")
+        put_back(job, NEWER_BUILD_WAIT_S, "newer_build")
+        return
     store, conn = ctx.store, ctx.conn
     fp = _account(ctx)
     today = _now().date()
@@ -663,11 +713,13 @@ def scheduled_jobs(store: Any, today: Optional[dt.date] = None) -> List[tuple[An
     late sweep on Mondays), a rebuild when a version changed, and with ANALYSIS_STORE=on the analysis sweep
     (analysis_jobs)."""
     today = today or _now().date()
-    jobs = [("sweep", f"sweep:{today.isoformat()}", {"late": today.weekday() == 0})]
+    jobs: List[Tuple[str, str, Dict[str, Any]]] = [
+        ("sweep", f"sweep:{today.isoformat()}", {"late": today.weekday() == 0})
+    ]
     if needs_rebuild(store):
         v = versions()
         key = f"rebuild:r{v[hs.META_RULES]}-t{v[hs.META_TEXT]}-n{v[hs.META_NUMBERS]}"
-        jobs.append(("rebuild", key, {}))
+        jobs.append(("rebuild", key, dict(v)))  # the versions: an older worker puts it back (rebuild)
     import analysis_jobs
 
     jobs.extend(analysis_jobs.scheduled_jobs(today))

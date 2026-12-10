@@ -228,7 +228,9 @@ answers exactly as before and `get_metric_trend` is not listed.
 What is stored: one row per account, activity and rules version, with the result's numbers and code words and a
 compact numeric extract per lap and pool length (numbers and fixed words, never a name, note or description;
 [Analyze one activity: stored analyses](analyze-activity.md#stored-analyses)). When `analyze_activity`'s rules
-version changes, the worker re-derives every result from its extract without calling Garmin. With the store on,
+version changes, the worker re-derives every result from its extract without calling Garmin. A live call in which
+the calendar, the planned workout, a ride's FTP or the feedback store failed keeps an analysis already stored under
+the same rules (it would lose the targets or the declared lengths); with none stored it is stored. With the store on,
 the server's instructions say that `analyze_activity` keeps its numbers in this server's database, and route
 the trends of these session metrics (not HRV, VO2max, load or sleep) to `get_metric_trend`.
 Rows are kept as long as the history (`history_extract.RETENTION_DAYS`, 392 days) and deleted at
@@ -245,16 +247,21 @@ one rules version only, and the swim and set numbers are `analyze_activity`'s ow
 session's value is the number that tool gives for it. A session stored under another rules version, or without a
 value for the metric, is listed in
 `missing` with its reason (`older_rules_not_rederived_yet`, `not_steady`, `not_long`, `no_normal_lengths`, ...;
-`not_computed` when the stored row gives no reason the server knows).
+`not_computed` when the stored row gives no reason the server knows). Each row also keeps the metrics version it
+was computed with (3 from 1.4.1: best efforts with the recoveries in their place, stepless interval laps that make
+up all the work as one block); after a new one the worker's daily sweep re-derives every stored row from its
+extract without calling Garmin, 200 rows a job, and until then the row is listed as
+`older_rules_not_rederived_yet`. An ascent of 0 m counts as flat only in analyses stored from 1.4.1 on (an older
+extract kept it as unknown).
 
 | `metric` | `sport` | `filter` | Definition |
 |---|---|---|---|
 | `swim_strokes_per_25m` | swim | a stroke or empty | `analyze_activity`'s median strokes per 25 m of the normal lengths (`swim.normal`: no fins, drill, kick, rest or length-error lengths; the athlete's declared classes when logged); a stroke: the same over that stroke's normal lengths |
 | `swim_seconds_per_25m` | swim | a stroke or empty | `analyze_activity`'s median seconds per 25 m of the normal lengths, as above |
-| `ef` | run, bike | empty | efficiency factor: bike normalized power / average HR, run average speed (m/min) / average HR; steady sessions only (20 min or more, no rest or recovery laps, no interval laps of more than one planned step, so a workout of one work step counts, no set whose reps have other laps between them, such as a Zwift workout with a lap per block and no linked workout, and `get_weekly_status`'s steadiness rule) |
+| `ef` | run, bike | empty | efficiency factor: bike normalized power / average HR, run average speed (m/min) / average HR; steady sessions only (20 min or more, no rest or recovery laps, no interval laps of more than one planned step, so a workout of one work step counts, interval laps with no planned step only when they make up all the work in one run, as the worker stores a one-step workout or Garmin marks the laps of a plain run, no set whose reps have other laps between them, such as a Zwift workout with a lap per block and no linked workout, and `get_weekly_status`'s steadiness rule, where an ascent of 0 m counts as flat) |
 | `decoupling` | run, bike | empty | lap-based aerobic decoupling (Friel, Pw:Hr and Pa:Hr; lap averages, not per-second data): (EF of the second half - EF of the first half) / EF of the first half x 100, halves by timer time, a lap across the middle split pro rata; negative = heart rate rose relative to output, the sign `get_weekly_status` uses (Friel writes it positive); sessions of 60 min or more only |
 | `interval_compliance` | run, bike | empty | `analyze_activity`'s sets: each set's % of target as its answer gives it (the set's mean over the middle of its target range), averaged over the session's sets with a target, weighted by their reps; sessions with a linked planned workout |
-| `best_effort` | run, bike, swim | the effort | lap-based: the best average over whole consecutive laps lasting at least the effort's time (bike `power_1min`, `power_5min`, `power_20min`: W) or covering its distance (run `pace_1km`, `pace_5km`, `pace_10km`, swim `pace_100m`, `pace_400m`: seconds for that distance); not per-second data. Swims count only normal lengths in a row within one lap, as `analyze_activity`'s `best_s` does (the same 100 m number); a swim without a normal length is `no_normal_lengths` |
+| `best_effort` | run, bike, swim | the effort | lap-based: the best average over whole consecutive laps in their real order (rest and recovery laps stay in, so reps are never joined across a recovery; every window long enough is tried) lasting at least the effort's time (bike `power_1min`, `power_5min`, `power_20min`: W) or covering its distance (run `pace_1km`, `pace_5km`, `pace_10km`, swim `pace_100m`, `pace_400m`: seconds for that distance); not per-second data. Swims count only normal lengths in a row within one lap, as `analyze_activity`'s `best_s` does (the same 100 m number); a swim without a normal length is `no_normal_lengths` |
 
 The answer: `series` (`date`, `value`, `activity_id`), `n`, `slope_per_week`, `change` and `change_pct` (a
 least-squares line over the dates: its slope per week, its change from the first date to the last in the metric's

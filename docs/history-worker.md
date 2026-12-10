@@ -128,7 +128,9 @@ startup without being shown: one made of printable characters (a phrase or passw
 encoded), bytes that count up or down (such as 0, 1, 2 ... 31), one short block repeated, or
 fewer than 16 different byte values. If the stored token is
 missing or about to expire, the worker's Garmin jobs wait 15 minutes (`token_stale`, no
-attempt used) until the app stores a fresh one. Each time the worker opens a new token it
+attempt used) until the app stores a fresh one. That happens for a few minutes before each
+expiry in normal operation, so the worker logs a WARNING only once the token has been stale for
+15 minutes (then at most once an hour). Each time the worker opens a new token it
 loads the Garmin profile again (one call of its own through the call guard), because
 garminconnect builds most addresses from the profile's display name; if Garmin's answer names
 no display name, the job waits 15 minutes (`profile_missing`) and stores nothing.
@@ -197,40 +199,59 @@ time it may run next, and a lease.
 - **Retries.** A failed job waits 1 min, 5 min, 30 min, 2 h, then 6 h (each +-20% so retries
   spread out), and after 6 attempts it is `failed`: the dead-letter state, kept 30 days.
   Bad input and "no data" are not retried. Done jobs are deleted after 7 days.
+- **Retention.** The daily sweep deletes the days, weeks, their vectors (and any vector dated before the
+  retention's first day, so a sweep stopped half way leaves none for good), plans, check-ins and analyses past
+  their retention first, also while `history.meta` records another Garmin account (it then queues nothing else).
+- **Deploys.** The `analysis_sweep` and `rebuild` jobs carry the versions of the build that queued them. A
+  worker of an older build puts such a job back for a minute (`newer_build`), so during a deploy the old worker
+  never runs the new app's job with its old rules; after 2 hours (a worker left on an older release) the job
+  ends without running, with one WARNING that says to give the worker the app's release and switches (the
+  `switch_off` sweep above ends the same way).
 - **Garmin limits are not failures.** A Garmin rate limit or login error pauses every worker
   (6 h or 24 h, below), and the job waits for that without using an attempt. So does a job
-  the call guard holds back (quiet hours, a live call running, the bucket empty).
+  the call guard holds back (quiet hours, a live call running, the bucket empty). A job waits for a
+  cooldown an hour at a time: when it ends early (you signed in to Garmin again), the jobs run within the hour.
 
 ## Stored activity analyses
 
 With `ANALYSIS_STORE=on` on the worker and the scheduler (from 1.4.0; [Tools](tools.md#stored-activity-analyses)),
 the scheduler adds a daily `analysis_sweep` and the worker runs four more kinds (`ext/analysis_jobs.py`). The app
-with the switch on queues the sweep at its start too; a worker without the switch completes these jobs at once
-and does nothing (no Garmin call, a log line), so none stays queued. `compose.history.yaml` passes
+with the switch on queues the sweep at its start too; a worker without the switch completes these jobs and does
+nothing (no Garmin call, a log line), so none stays queued. The sweep it first puts back, every 10 minutes for up
+to 2 hours (`switch_off`): when you turn the switch on, the app often restarts before the worker, and the worker
+that gets the switch a little later still finds the day's sweep. `compose.history.yaml` passes
 `ANALYSIS_STORE` from `.env` to the worker and the scheduler.
 
 - `analysis_sweep` (no Garmin call): deletes rows past the retention, queues `analysis_rederive` when a row has
-  another rules version, the scan of the last 14 days, the next older scan until the backfill has gone 6
+  another rules or metrics version (1.4.1 raises the metrics version to 3, so its first sweep re-derives every
+  stored row), the scan of the last 14 days, the next older scan until the backfill has gone 6
   months back (`history.meta` key `analysis_scanned_from`), and once the backfill has passed it, one older
   window listed again, a different one each day (13 in turn), so an activity whose analysis failed for good
   (Garmin down for hours) is tried again within about two weeks.
-- `analysis_scan`: one Garmin call, the activity list of 14 days; an `analysis_one` for each run, ride or swim not
+- `analysis_scan`: one Garmin call per 100 activities (up to 5), the activity list of 14 days; an `analysis_one` for each run, ride or swim not
   stored under the current rules. A list that failed moves nothing: the next sweep tries the same window again.
 - `analysis_one`: one activity analysed through the guarded client and stored in the job's transaction. An
   activity already stored is never fetched again. It makes only the calls the stored extract needs: the
   activity, its laps and, for a ride, the FTP; in `key` mode the activity and its FIT file. A call the guard
   holds back pauses the worker like an `index_day` call, without using an attempt, and nothing is stored short
-  of it. An activity Garmin does not have, or one with no laps to store, fails at once (no retry); a Garmin
-  failure is retried as usual. In `key` mode, when two other jobs are reading FIT files, it waits up to 25 s for
+  of it. An activity Garmin does not have, or one with no laps to store, fails at once (no retry), and the
+  scans under the same rules version skip it from then on (`history.meta` key `analysis_nothing`: the newest
+  such activities, as many as fit); a Garmin failure is retried as usual, and so is a laps call that did not
+  answer within the analysis's 30 s (Garmin may have the laps). In `key` mode, when two other jobs are reading FIT files, it waits up to 25 s for
   one to finish, then goes back to the queue for a minute without using an attempt (`fit_busy`). The worker's client has no calendar read, so an analysis stored
   by the worker has no planned-workout targets (`interval_compliance` lists it as `no_targets`) and no feedback;
-  `analyze_activity` called from Claude stores the same activity again with them.
-- `analysis_rederive`: 200 rows at a time re-derived from their stored extract, no Garmin call.
+  `analyze_activity` called from Claude stores the same activity again with them. Its laps of a one-step workout
+  have no step, and count as one steady block for `ef` all the same.
+- `analysis_rederive`: 200 rows at a time re-derived from their stored extract, no Garmin call. It takes no Garmin
+  call and none of the daily share, so a new metrics version re-derives a six-month store within the day. When
+  the activity already has a row under the new rules version (`analyze_activity` stored it again with its
+  targets), that row stays and the old one is only deleted.
 
 Pacing and the shared budget: every call goes through the guard below (5 s apart, 300 a day, 12:00 to 22:00,
 the pause after a rate limit). The scan and analysis jobs are queued at priority -10, so a queued `index_day` job
 is always taken first, and they use at most 150 of the 300 daily calls (`history.meta` key `analysis_calls`): a
-job reserves its calls before it starts, in one step with the check, and gives back what it did not use. Past
+job reserves its calls before it starts, in one step with the check (under a lock on that row, so two workers
+never pass the share together), and gives back what it did not use. Past
 that share a job waits for the next window without using an attempt. Job keys are the window's last day
 and the activity id, so a crash, a restart or a second sweep resumes where it stopped and adds nothing twice.
 
@@ -280,8 +301,8 @@ SELECT key, attempts, last_error_group, finished_at FROM history.jobs WHERE stat
 `last_error_group` is a fixed name: `rate_limited`, `login`, `unavailable`, `no_data`,
 `bad_input`, `internal`, `lease_expired`, `token_stale`, `profile_missing`, `quiet_window`, `live_busy`,
 `bucket`, `cooldown`, `daily_cap`, `guard_unavailable` or a handler's own (for example
-`account_mismatch`, `prepare_stale` when a day changed while its Garmin data was fetched, or `fit_busy` when
-every FIT slot stayed taken).
+`account_mismatch`, `prepare_stale` when a day changed while its Garmin data was fetched, `fit_busy` when
+every FIT slot stayed taken, `newer_build` or `switch_off` for a job put back during a deploy).
 
 To run a failed job again after fixing the cause, delete its row; the next sweep adds it
 again:

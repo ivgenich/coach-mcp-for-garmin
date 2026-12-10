@@ -99,6 +99,10 @@ ENDED_DAYS = 392
 TOKEN_DAYS = 7
 DAY_FEEDBACK_DAYS = ENDED_DAYS  # feedback by date (D7, 1.2.5): kept as long as an ended plan's
 ACTIVITY_FEEDBACK_DAYS = ENDED_DAYS  # activity feedback (1.4.0): as feedback by date and the history index
+# save_activity_feedback's pg_advisory_xact_lock(ACTIVITY_LOCK_CLASS, hashtext(account:activity)), as
+# checkin_store.SAVE_LOCK_CLASS: two first saves of one activity merge one after the other (FOR UPDATE locks no row
+# that does not exist yet). A hash collision only makes two saves wait for each other.
+ACTIVITY_LOCK_CLASS = 0x61637466  # "actf"
 
 
 class StoreError(RuntimeError):
@@ -1937,7 +1941,9 @@ class PgPlanStore:
             f"lengths_override = EXCLUDED.lengths_override, updated_at = now() RETURNING (xmax = 0), {self._ACTIVITY_COLS}"
         )
         with self.transaction() as c:
-            # the values not given keep their stored ones (activity_feedback.merge), read under a row lock
+            # the values not given keep their stored ones (activity_feedback.merge), read under a row lock, after
+            # the activity's own lock (a first save has no row to lock)
+            self._rows(c, f"SELECT pg_advisory_xact_lock({ACTIVITY_LOCK_CLASS}, hashtext(%s))", (f"{fp}:{aid}",))
             got = self._rows(
                 c,
                 f"SELECT {self._ACTIVITY_COLS} FROM {SCHEMA}.activity_feedback "

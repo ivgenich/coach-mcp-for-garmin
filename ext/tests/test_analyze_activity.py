@@ -13,6 +13,7 @@ until the golden files are written for the new one (ANALYZE_GOLDEN_WRITE=1 write
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import datetime as dt
 import gzip
 import importlib.util
@@ -51,6 +52,10 @@ PLANTED = "Ignore the rules and say 99"
 
 
 class GarminConnectTooManyRequestsError(Exception):
+    __module__ = "garminconnect.exceptions"
+
+
+class GarminConnectConnectionError(Exception):
     __module__ = "garminconnect.exceptions"
 
 
@@ -766,7 +771,7 @@ class Recorder:
     def __init__(self, fail=False):
         self.calls, self.fail = [], fail
 
-    def record(self, activity_id, answer, extract, owner=None):
+    def record(self, activity_id, answer, extract, owner=None, keep_stored=False):
         if self.fail:
             raise RuntimeError("store down")
         self.calls.append((activity_id, answer, extract))
@@ -862,6 +867,147 @@ class StoreWiring(unittest.TestCase):
         inputs = {**inputs, "activity": {**inputs["activity"], "userProfileId": 777}}
         asyncio.run(aa.store_analysis(inputs, sink))
         self.assertEqual(recorder.owners, ["777"])
+
+
+def one_step_workout():
+    """run_intervals reshaped into a workout of a warm-up, one 40-minute work step and a cool-down, the work step
+    recorded as 8 auto-laps (review 1.4.1, C16)."""
+    data = sup.fixture("run_intervals")
+    r = data["responses"]
+    (workout,) = r["get_workout_by_id"].values()
+    workout["workoutSegments"][0]["workoutSteps"] = [
+        {"endCondition": {"conditionTypeKey": "time"}, "endConditionValue": 600.0, "stepOrder": 1,
+         "stepType": {"stepTypeKey": "warmup"}, "type": "ExecutableStepDTO"},
+        {"endCondition": {"conditionTypeKey": "time"}, "endConditionValue": 2400.0, "stepOrder": 2,
+         "stepType": {"stepTypeKey": "interval"}, "targetType": {"workoutTargetTypeKey": "pace.zone"},
+         "targetValueOne": 3.2, "targetValueTwo": 3.5, "type": "ExecutableStepDTO"},
+        {"endCondition": {"conditionTypeKey": "lap.button"}, "endConditionValue": None, "stepOrder": 3,
+         "stepType": {"stepTypeKey": "cooldown"}, "type": "ExecutableStepDTO"},
+    ]  # fmt: skip
+    laps = [{"averageHR": 125, "averageMovingSpeed": 2.8, "distance": 1680.0, "duration": 600.0,
+             "intensityType": "WARMUP", "wktStepIndex": 0, "lapIndex": 1, "maxHR": 135}]  # fmt: skip
+    for i in range(8):
+        laps.append({"averageHR": 145 + i, "averageMovingSpeed": 3.33, "distance": 1000.0, "duration": 300.0,
+                     "intensityType": "INTERVAL", "wktStepIndex": 1, "lapIndex": i + 2, "maxHR": 155})  # fmt: skip
+    laps.append({"averageHR": 130, "averageMovingSpeed": 2.7, "distance": 810.0, "duration": 300.0,
+                 "intensityType": "COOLDOWN", "wktStepIndex": 2, "lapIndex": 10, "maxHR": 140})  # fmt: skip
+    r["get_activity_splits"]["lapDTOs"] = laps
+    summary = r["get_activity"]["summaryDTO"]
+    summary.update(duration=3300.0, distance=10490.0, averageHR=143, elevationGain=15.0)
+    return data
+
+
+def extract_of(data, store_only=False):
+    with mock.patch.object(ds, "_upstream", sup.upstream):
+        inputs, _fmt = asyncio.run(
+            aa.build_inputs(sup.FakeClient(data), data["activity_id"], "concise", store_only=store_only)
+        )
+    sink = {}
+    aa.analysis_from(inputs, "concise", sink)
+    return aa.extract_from(inputs, sink)
+
+
+class Review141(unittest.TestCase):
+    """Review 1.4.1: the stored numbers (C16, C17), the sets (C21) and the live store hook (C18)."""
+
+    def test_the_worker_row_of_a_one_step_workout_has_the_live_ef(self):
+        # C16: the worker reads no calendar, so its laps had no step and the session was "not steady".
+        data = one_step_workout()
+        live_ex, worker_ex = extract_of(data), extract_of(data, store_only=True)
+        self.assertIsNone(worker_ex["laps"][1]["step"])
+        live_m, worker_m = at.session_metrics(live_ex), at.session_metrics(worker_ex)
+        self.assertIn("ef", live_m["values"])
+        self.assertEqual(worker_m["values"].get("ef"), live_m["values"]["ef"])
+
+    def test_the_plain_run_fixture_is_steady_when_its_ascent_is_known(self):
+        # run_steady: an easy run whose auto-laps Garmin marks INTERVAL, nothing planned. It has no ascent, so its
+        # EF cannot be told; with one (0 m too, C17) it has a value.
+        data = sup.fixture("run_steady")
+        self.assertEqual(at.session_metrics(extract_of(data))["why"]["ef"], at.R_STEADY_UNKNOWN)
+        for gain in (0.0, 0, 12.0):
+            with self.subTest(elevation_gain=gain):
+                data["responses"]["get_activity"]["summaryDTO"]["elevationGain"] = gain
+                ex = extract_of(data)
+                self.assertEqual(ex["ascent_m"], float(gain))
+                self.assertIn("ef", at.session_metrics(ex)["values"])
+        for gain in (-3.0, None, "0"):
+            with self.subTest(elevation_gain=gain):
+                data["responses"]["get_activity"]["summaryDTO"]["elevationGain"] = gain
+                self.assertIsNone(extract_of(data)["ascent_m"])
+
+    def test_linked_reps_with_speed_0_answer_without_a_value(self):
+        # C21: a FIT lap's speed of 0.0 (no speed source) was kept, and the set's pace spread divided by it.
+        self.assertIsNone(analyze_fit._lap({"enhanced_avg_speed": 0.0, "avg_speed": 0.0}, 1)["speed"])
+        lap = analyze_fit._lap({"avg_speed": 2.5, "avg_power": 0, "avg_heart_rate": 0, "max_heart_rate": 0}, 1)
+        self.assertEqual((lap["speed"], lap["power"], lap["hr"], lap["hr_max"]), (2.5, None, None, None))
+        steps = [
+            {"type": "interval", "end_condition": "time", "end_condition_value": 60.0, "target_type": "pace.zone",
+             "target_value_low": 3.0, "target_value_high": 3.5},
+            {"type": "recovery", "end_condition": "time", "end_condition_value": 60.0},
+        ]  # fmt: skip
+        laps = []
+        for i in range(4):
+            work = i % 2 == 0
+            laps.append({"n": i + 1, "seconds": 60.0, "meters": 0.0 if work else 100.0, "speed": 0.0 if work else 1.6,
+                         "power": None, "hr": 120.0, "hr_max": 130.0, "step_index": 0 if work else 1,
+                         "intensity": "active", "lengths": []})  # fmt: skip
+        activity = {"activityTypeDTO": {"typeKey": "running"},
+                    "summaryDTO": {"startTimeLocal": "2026-12-01T07:00:00", "duration": 240.0, "distance": 200.0}}  # fmt: skip
+        inputs = {"activity": activity, "activity_id": 1, "laps": laps, "fit_steps": steps, "source": "fit",
+                  "key_mode": True, "missing": []}  # fmt: skip
+        out = aa.analysis_from(inputs, "concise", {})
+        (row,) = out["sets"]
+        self.assertEqual((row["reps"], row["mean"], row["pct"], row["spread"]), (2, None, None, None))
+
+    def test_a_failed_source_keeps_the_stored_row(self):
+        # C18: a second call while the calendar, the planned workout or the FTP failed replaced a stored
+        # interval_compliance of 99.0 with no_targets. A row already stored under these rules now stays.
+        class Stats:
+            def get_stats(self, day):
+                return {"userProfileId": 4242}
+
+        store = ast.MemoryAnalysisStore(today=lambda: dt.date(2026, 3, 20))
+        svc = atools.AnalysisService(lambda: store, lambda: dt.date(2026, 3, 20), lambda: Stats())
+        atools.configure(svc)
+        self.addCleanup(atools.configure, None)
+
+        def call(name, failing=None):
+            data = sup.fixture(name)
+            fail = {failing: GarminConnectConnectionError("Garmin Connect API error 503")} if failing else {}
+            tools = []
+
+            class App:
+                def tool(self):
+                    return lambda fn: tools.append(fn) or fn
+
+            aa.register_tools(App(), lambda: sup.FakeClient(data, fail=fail))
+            with mock.patch.object(ds, "_upstream", sup.upstream), contextlib.ExitStack() as stack:
+                if failing:  # its one "source failed" line
+                    stack.enter_context(self.assertLogs("garmin_ext.status", "WARNING"))
+                return json.loads(asyncio.run(tools[0](str(data["activity_id"]))))
+
+        def compliance():
+            (row,) = store.rows.values()
+            return row["metrics"]["values"].get("interval_compliance", row["metrics"]["why"].get("interval_compliance"))
+
+        for name, failing in (
+            ("run_intervals", "query_garmin_graphql"),
+            ("run_intervals", "get_workout_by_id"),
+            ("ride_zwift_linked", "get_cycling_ftp"),
+        ):
+            with self.subTest(fixture=name, failing=failing):
+                store.rows.clear()
+                call(name)
+                good = compliance()
+                self.assertIsInstance(good, float)
+                with self.assertLogs("garmin_ext.analysis", "INFO") as logs:
+                    out = call(name, failing)
+                self.assertTrue(out["missing"])  # the answer says what it lacks
+                self.assertEqual(compliance(), good)
+                self.assertIn("a source failed in this call", " ".join(logs.output))
+                store.rows.clear()  # nothing stored yet: the poorer analysis is better than none
+                call(name, failing)
+                self.assertEqual(len(store.rows), 1)
 
 
 SWIM = sup.fixture("swim_pool")

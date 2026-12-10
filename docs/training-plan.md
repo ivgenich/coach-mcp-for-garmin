@@ -2225,7 +2225,8 @@ Since 1.4.0, with `ACTIVITY_FEEDBACK=on` (off by default; it needs `PLAN_TRACKIN
 takes `activity_id`, a Garmin activity id from `get_activities` or `get_activities_by_date`, instead of
 `workout_key` or `date`. It keeps
 one record per account and activity (`activity_feedback`, migration 007), so a brick or two swims on one day
-each get their own. With the switch off the tool has the arguments, the description and the answers it had
+each get their own. Two saves of one activity at the same moment run one after the other, the second merged into
+the first (also the first save of an activity). With the switch off the tool has the arguments, the description and the answers it had
 before, byte for byte. With it on, the description is a shorter text of its own with every rule of the off
 text, at most 1,900 characters, under the 2,048 that older clients cut a description at.
 
@@ -2273,7 +2274,8 @@ their yes; the answer gives `read_back_en`, the same line as stored, to say back
 
 The answer gives `stored`, `updated`, `activity_id`, `date`, `sport`, `intensity_band`, `rpe`, `equipment`,
 `lengths_override`, `moving_min`, `srpe`, `missing`, `read_back_en` and a note. `srpe` is Foster's session
-RPE, `rpe` times the moving minutes, rounded to a whole number. Without Garmin's moving time it is null and
+RPE, `rpe` times the moving minutes, rounded to a whole number. Without Garmin's moving time (or with one under
+half a second, which rounds to none) it is null and
 `missing` lists it (`{"field": "srpe", "reason": ...}`); it is never estimated. A missing training-effect label
 is listed as `intensity_band` the same way.
 

@@ -58,6 +58,44 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - Docs: Training plans gives today's rules first and the rules history after; Tools lists the plan tools; stale
   numbers and claims fixed (release 1.3.2, the eval and tool counts, claude.ai and the server instructions).
 
+### Fixed
+
+- `get_metric_trend`, metrics version 3 (the worker's sweep re-derives the stored rows, no Garmin call): best
+  efforts keep the rest and recovery laps in their place, so an interval session no longer joins its reps (4 x 8
+  min at 300 W read as a 20-minute best of 300 W) and every window long enough is tried; interval laps with no
+  planned step that make up all the work count as one steady block for `ef` (the worker's rows of a one-step
+  workout, plain runs Garmin marks INTERVAL); an ascent of 0 m is flat, not unknown, in analyses stored from now on.
+- `analyze_activity` in `key` mode: linked reps whose FIT laps have a speed of 0 (no speed source) answer with no
+  value for the set instead of an internal error; a FIT lap's power or heart rate of 0 is no value, as in the splits.
+- Stored analyses: an `analyze_activity` call in which the calendar, the planned workout, a ride's FTP or the
+  feedback store failed no longer replaces an analysis already stored under the same rules (it lost the targets).
+- Stored analyses: after a rules version change, re-deriving an old row no longer overwrites a row the activity
+  already has under the new rules (a live `analyze_activity` call's, with its targets); the old row is deleted.
+- `log_feedback`: an activity whose moving time Garmin gives as half a second or less is stored with no moving time
+  (`srpe` missing) instead of answering "Invalid input".
+- History worker, stored analyses: a laps call that answers after the analysis's timeout is retried instead of
+  failing the activity for good as "no laps"; an activity with nothing to store (no laps) is no longer queued
+  again by every scan of its window under the same rules version.
+- History worker, deploys: a worker without `ANALYSIS_STORE=on` puts the app's analysis sweep back for up to 2
+  hours instead of completing it, so turning the switch on no longer loses the day's scan; the history `rebuild`
+  carries its build's versions and an older worker puts it back; a job put back for a newer build ends after 2
+  hours with one WARNING instead of looping for ever after a rollback.
+- History worker, retention: the daily sweeps delete rows past their retention also while another Garmin account
+  is signed in, and the history sweep deletes every vector dated before the retention's first day, so a sweep
+  stopped between its two steps no longer leaves a day's text in `history.doc_vectors` for good.
+- History worker: a job held back by a Garmin login or rate-limit cooldown waits an hour at a time, not the whole
+  cooldown, so after you sign in again the waiting jobs run within the hour instead of the next day.
+- History search: the app's start enqueues the day's sweeps once, not twice (a sweep the worker had just claimed
+  ran a second time).
+- History worker, stored analyses: the daily share of Garmin calls holds across several worker processes too (the
+  reservation locks its `history.meta` row).
+- History worker, stored analyses: a 14-day scan window with more than 100 activities is read page by page
+  instead of dropping the rest.
+- History worker (`full` mode): the WARNING about a stale Garmin token waits until the token has been stale for 15
+  minutes, so the normal minutes before each refresh no longer tell you to check the key and the login.
+- Activity feedback: two first saves of one activity at the same moment merge one after the other instead of the
+  later one dropping the earlier one's values.
+
 ## [1.4.0] - 2026-12-10
 
 A minor release: the new read-only tool `analyze_activity`, `get_daily_status`'s `explain` field, the week's check-ins in `get_weekly_status`, and three switches, all off by default: feedback per activity (`ACTIVITY_FEEDBACK`), stored analyses with `get_metric_trend` (`ANALYSIS_STORE`) and skills for Claude (`SKILLS`). No rules version of the daily or weekly status changes, and garminconnect goes to 0.3.22.

@@ -410,9 +410,10 @@ def removed_text(result, default):
 def start_catch_up(features, guard, telemetry):
     """With history search on, the app's history startup, in a background thread so the server starts at
     once: the migrations in a fixed order (history_store's, then the shared guard state's of `guard`, then
-    the job queue's), then the catch-up jobs (the days missing from the index, enqueue.catch_up(), which gets
-    `telemetry`) and history_jobs.scheduled_jobs() (the sweep, a rebuild after a version change). A failure
-    is one WARNING line (its type only); the daily cron run enqueues the jobs later anyway."""
+    the job queue's), then the catch-up jobs: enqueue.catch_up(), which gets `telemetry` and enqueues
+    history_jobs.scheduled_jobs() once, in one transaction (the sweep, a rebuild after a version change, the
+    analysis sweep). A failure is one WARNING line (its type only); the daily cron run enqueues the jobs later
+    anyway."""
     guard_state = getattr(guard, "_state", None)
 
     def run():
@@ -432,13 +433,6 @@ def start_catch_up(features, guard, telemetry):
             out = enqueue.catch_up(queue, today, store=store, telemetry=telemetry)
             added = out.get("added") if isinstance(out, dict) else None
             log.info("history search: startup catch-up enqueued %s jobs", added if isinstance(added, int) else "the")
-            try:
-                import history_jobs
-
-                for kind, key, payload in history_jobs.scheduled_jobs(store, today):
-                    queue.enqueue(kind, key, payload)
-            except ImportError:
-                pass
         except Exception as exc:  # noqa: BLE001
             log.warning("history search: the startup catch-up could not be enqueued (%s)", type(exc).__name__)
 

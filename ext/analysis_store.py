@@ -442,10 +442,14 @@ class MemoryAnalysisStore:
         return True
 
     def replace(self, account_fp: Any, old_version: str, row: Mapping[str, Any], *, conn: Any = None) -> None:
-        """Store `row` and delete the same activity's row of `old_version` (a re-derivation)."""
+        """Store `row` and delete the same activity's row of `old_version` (a re-derivation). A row of another
+        rules version never overwrites one already stored under row's version (a newer analysis, a live call's
+        with its targets): then only the old row goes."""
         fp = _fp(account_fp)
         with self._lock:
-            self.save(fp, row, bound=False)
+            newer = (fp, _activity(row["activity_id"]), _rules(row["rules_version"])) in self.rows
+            if old_version == row["rules_version"] or not newer:
+                self.save(fp, row, bound=False)
             if old_version != row["rules_version"]:
                 self.rows.pop((fp, _activity(row["activity_id"]), _rules(old_version)), None)
 
@@ -616,15 +620,21 @@ class PgAnalysisStore:
     def _purge(self, c: Any, fp: str) -> None:
         self._rows(c, f"DELETE FROM {TABLE} WHERE account_fp = %s AND day < %s", (fp, cutoff(self._today())))
 
-    def _upsert(self, c: Any, fp: str, row: Mapping[str, Any]) -> None:
+    def _upsert(self, c: Any, fp: str, row: Mapping[str, Any], *, keep_existing: bool = False) -> None:
+        """Insert `row`, or update the stored row of its key; keep_existing: leave a stored row as it is."""
         j = self._Jsonb
+        conflict = (
+            "DO NOTHING"
+            if keep_existing
+            else "DO UPDATE SET day = EXCLUDED.day, "
+            "sport = EXCLUDED.sport, metrics_version = EXCLUDED.metrics_version, result = EXCLUDED.result, "
+            "metrics = EXCLUDED.metrics, extract = EXCLUDED.extract, updated_at = now()"
+        )
         self._rows(
             c,
             f"INSERT INTO {TABLE} (account_fp, {', '.join(ROW_COLUMNS)}) "
             "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) "
-            "ON CONFLICT (account_fp, activity_id, rules_version) DO UPDATE SET day = EXCLUDED.day, "
-            "sport = EXCLUDED.sport, metrics_version = EXCLUDED.metrics_version, result = EXCLUDED.result, "
-            "metrics = EXCLUDED.metrics, extract = EXCLUDED.extract, updated_at = now()",
+            f"ON CONFLICT (account_fp, activity_id, rules_version) {conflict}",
             (
                 fp,
                 _activity(row["activity_id"]),
@@ -653,7 +663,8 @@ class PgAnalysisStore:
         fp = _fp(account_fp)
         with self._use(conn) as c:
             if not past_retention(row, self._today()):
-                self._upsert(c, fp, row)
+                # another rules version never overwrites a row already stored under row's (MemoryAnalysisStore)
+                self._upsert(c, fp, row, keep_existing=old_version != row["rules_version"])
             if old_version != row["rules_version"]:
                 self._rows(
                     c,

@@ -14,6 +14,8 @@ import importlib.util
 import logging
 import os
 import threading
+import time
+import types
 import unittest
 from unittest import mock
 from zoneinfo import ZoneInfo
@@ -292,6 +294,39 @@ class Backfill(Harness):
         self.run_all()
         self.assertEqual(self.inner.calls, [])
 
+    def test_an_activity_with_nothing_to_store_is_not_queued_again(self):
+        # review 1.4.1 C13: a manual activity (no laps) failed no_data, and every scan of its window queued it again.
+        bare = TODAY.toordinal() * 10 + 1  # today's run
+
+        def analyze(client, aid, rules="1"):
+            if aid == bare:
+                client.get_activity(aid)
+                raise ValueError("analysis: the activity has no date or no laps to store")
+            return fake_analyze(client, aid, rules)
+
+        self.analyzer = ast.Analyzer("1", analyze, lambda e: {"rules_version": "1"})
+        ast.set_analyzer(self.analyzer)
+        self.sweep()
+        self.run_all()
+        self.assertEqual([r.status for r in self.rows("analysis_one") if r.key == f"analysis_one:{bare}"], ["failed"])
+        self.assertEqual(aj.nothing_to_store(self.store, "1"), {bare})
+        self.now += dt.timedelta(days=1)
+        self.sweep()
+        self.run_all()
+        self.assertEqual(len([r for r in self.rows("analysis_one") if r.key == f"analysis_one:{bare}"]), 1)
+        self.assertEqual(aj.nothing_to_store(self.store, "2"), set())  # another rules version tries it again
+
+    def test_the_nothing_mark_keeps_the_newest_ids_that_fit(self):
+        store = hs.MemoryHistoryStore()
+        for aid in range(10**10, 10**10 + 40):
+            aj._mark_nothing(store, "1", aid)
+        got = aj.nothing_to_store(store, "1")
+        self.assertIn(10**10 + 39, got)
+        self.assertNotIn(10**10, got)
+        self.assertLessEqual(len(store.meta_get(aj.META_NOTHING)), hs.META_VALUE_MAX)
+        aj._mark_nothing(store, "2", 5)
+        self.assertEqual((aj.nothing_to_store(store, "1"), aj.nothing_to_store(store, "2")), (set(), {5}))
+
     def test_bad_activity_id_fails_for_good(self):
         self.queue.enqueue("analysis_one", "analysis_one:x", {"activity_id": "1; drop"})
         self.run_all()
@@ -477,6 +512,56 @@ class BudgetThreads(unittest.TestCase):
         aj._budget_add(store, TODAY - dt.timedelta(days=1), -2)  # never on another day's count
         self.assertEqual(aj.budget_used(store, TODAY), len(got) * aj.CALLS_PER_ANALYSIS - 2)
 
+    def test_the_budget_is_read_under_the_meta_rows_lock(self):
+        # review 1.4.1 C11: _BUDGET_LOCK holds one process; two workers could both pass the share. The read and
+        # the write now follow meta_lock in the same transaction (a row lock on Postgres).
+        steps = []
+
+        class Spy(hs.MemoryHistoryStore):
+            def meta_lock(self, key, *, conn):
+                steps.append(("lock", key))
+
+            def meta_get(self, key, default=None, *, conn=None):
+                if key == aj.META_BUDGET:
+                    steps.append(("get", key))
+                return super().meta_get(key, default, conn=conn)
+
+        store = Spy()
+        ctx = mock.Mock(store=store)
+        with mock.patch.object(hj, "_now", lambda: NOW), mock.patch.dict(os.environ, {"REPORT_TZ": TZ_NAME}):
+            aj._budget_reserve(ctx, aj.CALLS_PER_ANALYSIS)
+        aj._budget_add(store, TODAY, -1)
+        self.assertEqual(steps, [("lock", aj.META_BUDGET), ("get", aj.META_BUDGET)] * 2 + [("get", aj.META_BUDGET)])
+
+
+class ManyActivities(Harness):
+    def test_a_window_with_more_than_one_page_is_scanned_whole(self):
+        # review 1.4.1 C12: the scan read one page of LIST_LIMIT; the rest of a busy window was never queued.
+        inner = self.inner
+
+        def paged(path, params=None):
+            inner._enter("connectapi", params["start"])
+            day = TODAY - dt.timedelta(days=1)
+            acts = [{**FakeGarmin._act(day, 1, "running"), "activityId": 10**9 + k} for k in range(120)]
+            first = int(params["start"])
+            return acts[first : first + int(params["limit"])]
+
+        inner.connectapi = paged
+        job = types.SimpleNamespace(kind="analysis_scan", payload={"end": (TODAY - dt.timedelta(days=1)).isoformat()})
+        ctx = worker.Context(
+            store=self.store,
+            queue=self.queue,
+            guard=None,
+            garmin=inner,
+            telemetry=None,
+            worker_id="w-test",
+            conn=None,
+        )
+        got = aj.prepare_scan(job, ctx)
+        self.assertEqual(len(got["items"]), 120)
+        self.assertEqual([c[1] for c in inner.calls], ["0", "100"])
+        self.assertEqual(aj.budget_used(self.store, TODAY), 2)
+
 
 class RealAnalyzer(unittest.TestCase):
     """analysis_one with analyze_activity's own analyzer on the worker's GuardedGarmin: a guard refusal reaches the
@@ -556,6 +641,24 @@ class RealAnalyzer(unittest.TestCase):
         self.assertEqual(row.status, jobqueue.QUEUED)
         self.assertEqual(row.attempts, 1)
         self.assertNotIn(row.last_error_group, worker.NOT_RETRIED)
+
+    def test_laps_that_answer_after_the_timeout_are_retried_not_failed_for_good(self):
+        # review 1.4.1 C10: a laps call held back past fetch_all's timeout raised nothing in its thread, so the
+        # analysis had no laps and the job ended no_data for good, although Garmin had them.
+        import analyze_activity as aa
+
+        data = self.sup.fixture("ride_zwift_linked")
+
+        class Slow(self.sup.FakeClient):
+            def get_activity_splits(self, activity_id):
+                time.sleep(0.4)
+                return super().get_activity_splits(activity_id)
+
+        with mock.patch.object(aa, "CALL_TIMEOUT_S", 0.1), self.assertLogs("garmin_ext.status", "WARNING"):
+            w, row, _aid = self.run_one(Slow(data))
+        self.assertEqual((row.status, row.attempts), (jobqueue.QUEUED, 1))
+        self.assertEqual(row.last_error_group, tool_errors.UNAVAILABLE)
+        self.assertEqual(self.astore.rows, {})
 
     def test_full_mode_stores_without_asking_the_calendar(self):
         import logging as _logging
@@ -699,8 +802,10 @@ class Switch(unittest.TestCase):
 
     def test_a_worker_with_the_switch_off_completes_the_apps_jobs(self):
         """The app with ANALYSIS_STORE=on queues the daily sweep at every start; a worker without the switch
-        claims it and completes it doing nothing, so no row stays queued (coach.queue.oldest_age)."""
-        queue = jobqueue.MemoryJobQueue()
+        completes the other kinds at once, doing nothing, and the sweep after putting it back for up to
+        hj.PUT_BACK_MAX_S (review 1.4.1 C1), so no row stays queued for ever (coach.queue.oldest_age)."""
+        clock = Clock(NOW.timestamp())
+        queue = jobqueue.MemoryJobQueue(clock=clock)
         store = hs.MemoryHistoryStore()
         store.meta_set(hs.META_ACCOUNT, FP)
         with mock.patch.dict(os.environ, {"ANALYSIS_STORE": "on", "REPORT_TZ": TZ_NAME}):
@@ -716,15 +821,56 @@ class Switch(unittest.TestCase):
                     )
                 )
         garmin = mock.Mock(side_effect=AssertionError("no Garmin call"))
-        w = worker.Worker(queue, store=store, garmin=garmin, handlers=handlers, heartbeat_s=0, worker_id="w-off")
+        w = worker.Worker(
+            queue, store=store, garmin=garmin, handlers=handlers, clock=clock, heartbeat_s=0, worker_id="w-off"
+        )
         w.garmin_paused_until = float("inf")  # only the garmin=False kinds run: the no-ops are among them
-        with mock.patch.object(hj, "_now", lambda: NOW), mock.patch.dict(os.environ, {"REPORT_TZ": TZ_NAME}):
-            while w.run_once():
-                pass
-        analysis = [r for r in queue.rows() if r.kind.startswith("analysis_")]
-        self.assertEqual({r.status for r in analysis}, {jobqueue.DONE})
-        self.assertEqual({r.kind for r in analysis}, {"analysis_sweep", "analysis_one"})
+
+        def drain():
+            with (
+                mock.patch.object(hj, "_now", lambda: NOW),
+                mock.patch.object(hj, "_wall", clock),
+                mock.patch.dict(os.environ, {"REPORT_TZ": TZ_NAME}),
+            ):
+                while w.run_once():
+                    pass
+
+        drain()
+        analysis = {r.kind: r for r in queue.rows() if r.kind.startswith("analysis_")}
+        self.assertEqual(analysis["analysis_one"].status, jobqueue.DONE)
+        sweep = analysis["analysis_sweep"]
+        self.assertEqual((sweep.status, sweep.attempts, sweep.last_error_group), (jobqueue.QUEUED, 0, "switch_off"))
+        clock.t += hj.PUT_BACK_MAX_S + aj.SWITCH_OFF_WAIT_S  # the worker never got the switch: the sweep ends
+        with self.assertLogs("garmin_ext.history", "WARNING") as logs:
+            drain()
+        self.assertEqual({r.status for r in queue.rows() if r.kind.startswith("analysis_")}, {jobqueue.DONE})
+        self.assertIn("analysis_sweep job was put back for 2 hours (switch_off)", logs.output[0])
         self.assertEqual(aj.scheduled_jobs(TODAY, environ={"ANALYSIS_STORE": "on"})[0][0], "analysis_sweep")
+
+    def test_a_worker_given_the_switch_later_runs_the_apps_sweep(self):
+        # review 1.4.1 C1: the app restarts with the switch first and queues today's sweep; the worker without it
+        # completed the sweep, and the worker that came up with the switch found nothing to run until the next day.
+        queue = jobqueue.MemoryJobQueue()
+        for kind, key, payload in aj.scheduled_jobs(TODAY, {"ANALYSIS_STORE": "on"}):
+            queue.enqueue(kind, key, payload)
+        store = hs.MemoryHistoryStore()
+        store.analysis_store = ast.MemoryAnalysisStore(today=lambda: TODAY)
+
+        def handlers(environ):
+            out = {}
+            aj.register_jobs(lambda kind, fn, garmin=True, prepare=None: out.__setitem__(
+                kind, worker.Handler(fn, garmin, prepare)), environ)  # fmt: skip
+            return out
+
+        old = worker.Worker(queue, store=store, handlers=handlers({}), heartbeat_s=0, worker_id="w-old")
+        self.assertTrue(old.run_once())
+        (row,) = queue.rows()
+        self.assertEqual((row.status, row.last_error_group), (jobqueue.QUEUED, "switch_off"))
+        queue._rows[row.id].next_run_at = 0  # the new worker comes up with the switch
+        new = worker.Worker(queue, store=store, handlers=handlers({"ANALYSIS_STORE": "on"}), heartbeat_s=0)
+        with mock.patch.dict(os.environ, {"REPORT_TZ": TZ_NAME}), mock.patch.object(hj, "_now", lambda: NOW):
+            self.assertTrue(new.run_once())
+        self.assertEqual(new.outcomes[-1][1:], ("analysis_sweep", jobqueue.DONE))
 
     def test_an_older_worker_puts_back_a_newer_builds_sweep(self):
         """1.4.0 app test: at a deploy the old worker (metrics version 1) completed the new app's sweep, found no
@@ -743,6 +889,18 @@ class Switch(unittest.TestCase):
             with self.subTest(payload=same):
                 self.assertFalse(aj._from_newer_build(same, analyzer))
 
+    def test_a_newer_builds_sweep_is_put_back_for_a_bounded_time(self):
+        # review 1.4.1 C4: after a rollback of the worker the newer build's sweep was put back every minute for
+        # ever. Past hj.PUT_BACK_MAX_S it ends doing nothing, with one WARNING.
+        payload = {"m": at.METRICS_VERSION + 1}
+        young = mock.Mock(kind="analysis_sweep", payload=payload, created_at=hj._wall() - 60)
+        self.assertRaises(jobqueue.Defer, aj.sweep, young, mock.Mock())
+        old = mock.Mock(kind="analysis_sweep", payload=payload, created_at=hj._wall() - hj.PUT_BACK_MAX_S - 1)
+        ctx = mock.Mock()
+        with self.assertLogs("garmin_ext.history", "WARNING"):
+            self.assertIsNone(aj.sweep(old, ctx))
+        ctx.store.meta_get.assert_not_called()  # it did not sweep with the older rules
+
     def test_history_schedule_adds_the_sweep_only_with_the_switch(self):
         store = hs.MemoryHistoryStore()
         with mock.patch.dict(os.environ, {"ANALYSIS_STORE": ""}):
@@ -758,6 +916,24 @@ class Switch(unittest.TestCase):
         store.analysis_store.rows[(FP, 1, "1")] = {**ast.make_row(1, "1", {}, ex), "account_fp": FP}
         hj._analysis_retention(store)
         self.assertEqual(store.analysis_store.rows, {})
+
+    def test_the_analysis_sweep_deletes_old_rows_under_an_account_mismatch(self):
+        # review 1.4.1 C9: the analysis sweep returned before its retention while another account was signed in.
+        store = hs.MemoryHistoryStore()
+        store.meta_set(hs.META_ACCOUNT, FP)
+        store.meta_set(hs.META_MISMATCH, "yes")
+        store.analysis_store = ast.MemoryAnalysisStore(today=lambda: TODAY)
+        old = TODAY - dt.timedelta(days=ast.retention_days() + 1)
+        store.analysis_store.rows[(FP, 1, "1")] = {
+            **ast.make_row(1, "1", {}, {"sport": "run", "date": old.isoformat()}),
+            "account_fp": FP,
+        }
+        queue = jobqueue.MemoryJobQueue()
+        ctx = mock.Mock(store=store, queue=queue, conn=None)
+        with mock.patch.object(hj, "_now", lambda: NOW), mock.patch.dict(os.environ, {"REPORT_TZ": TZ_NAME}):
+            aj.sweep(mock.Mock(payload={}), ctx)
+        self.assertEqual(store.analysis_store.rows, {})
+        self.assertEqual(queue.rows(), [])
 
     def test_metrics_version_is_part_of_the_rederive_key(self):
         self.assertIn(f"m{at.METRICS_VERSION}", aj._rederive_key("1.0+b", 0))

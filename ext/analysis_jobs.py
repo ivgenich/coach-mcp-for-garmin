@@ -2,17 +2,20 @@
 
 worker.load_handlers() imports this module and calls register_jobs(register); with ANALYSIS_STORE=on in the
 worker's environment it registers the four kinds, without it each kind completes as a no-op (switched_off: the app
-with the switch on queues the sweep at its start, and no job may stay queued). history_jobs.scheduled_jobs() adds
+with the switch on queues the sweep at its start, and no job may stay queued; the sweep is put back for up to
+two hours first, so a worker whose deploy with the switch is still coming does not complete it). history_jobs.scheduled_jobs() adds
 the daily analysis_sweep with the switch on, and history_jobs.sweep() deletes the rows past the history's
 retention either way.
 
 - analysis_sweep {"m", "rules"} (no Garmin; the metrics and rules versions of the build that queued it: a worker of
-  an older build puts it back, so during a deploy the old worker cannot complete the new app's sweep): the retention, an analysis_rederive when a stored row has another rules or
+  an older build puts it back for up to two hours, hj.put_back, so during a deploy the old worker cannot complete
+  the new app's sweep): the retention, an analysis_rederive when a stored row has another rules or
   metrics version, the scan of the last SCAN_DAYS days (new activities), the next older scan while the backfill
   has not reached BACKFILL_DAYS back (meta META_OLDEST: the oldest day a scan finished), and one older window
   the backfill has passed, a different one each day over REVISIT_WINDOWS (an analysis that failed for good is
   tried again).
-- analysis_scan {"end", "chain"?}: one Garmin call, the activity list of the SCAN_DAYS days ending `end` (never
+- analysis_scan {"end", "chain"?}: one Garmin call per LIST_LIMIT activities (at most LIST_PAGES), the activity
+  list of the SCAN_DAYS days ending `end` (never
   before the backfill's first day); an analysis_one for each run, ride or swim not stored under the current
   rules; with "chain", META_OLDEST moves to the window's first day and the next older window is queued. A list
   that failed moves nothing: the next sweep queues the same window again.
@@ -20,7 +23,8 @@ retention either way.
   (analysis_store.make_row), in the job's transaction. An activity already stored under the current rules is not
   fetched again. A guard refusal or a Defer inside the analysis (whose fetch_all turns it into a missing source)
   reaches the worker loop as it came; another Garmin failure is retried by its group; Garmin having nothing
-  (no such activity, no laps) is worker.Permanent no_data.
+  (no such activity, no laps) is worker.Permanent no_data, and the activity goes on META_NOTHING so later scans
+  under the same rules skip it.
 - analysis_rederive {"n"?}: up to REDERIVE_BATCH rows of another rules or metrics version re-derived from their
   extract (Analyzer.derive), no Garmin call; it queues itself again while rows remain. A row whose extract the
   rules cannot read is deleted, and the next scan analyses that activity again.
@@ -30,7 +34,8 @@ Pacing: every Garmin call goes through the worker's GuardedGarmin, so garmin_gua
 pause after a rate limit or a login failure). Sharing that budget with index_day: the scan and analysis jobs are
 queued at PRIORITY (below index_day's 0, so a queued index_day job is always claimed first), and they use at
 most DAILY_SHARE of the 300 daily calls (meta META_BUDGET counts them per local day; an analysis reserves
-CALLS_PER_ANALYSIS before it starts, the check and the write in one step, and gives back what it did not use).
+CALLS_PER_ANALYSIS before it starts, the check and the write in one step under the meta row's lock, so also across
+worker processes, and gives back what it did not use).
 Past the share the job waits for the next window (12:00 local) without
 using an attempt. Resumable and idempotent: job keys are the window end and the activity id, a stored activity
 is skipped, and every write and follow-up job is in the job's own transaction.
@@ -46,7 +51,7 @@ import os
 import re
 import threading
 import time
-from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
+from typing import Any, Callable, Dict, List, Mapping, Optional, Set, Tuple
 
 import analysis_store as ast
 import analysis_trend as at
@@ -61,19 +66,26 @@ SWITCH_ENV = "ANALYSIS_STORE"
 KINDS = ("analysis_sweep", "analysis_scan", "analysis_one", "analysis_rederive")
 # A sweep queued by a newer build waits this long on an older worker (the deploy replaces that worker).
 SWEEP_NEWER_WAIT_S = 60.0
+# A sweep on a worker without ANALYSIS_STORE=on waits this long (its own deploy with the switch may be coming).
+SWITCH_OFF_WAIT_S = 600.0
 BACKFILL_DAYS = 183  # six months
 SCAN_DAYS = 14
 LIST_LIMIT = 100
+LIST_PAGES = 5  # a window's list is read page by page (one budget call each) up to this many pages
 PRIORITY = -10
 DAILY_SHARE = 150  # of garmin_guard.BUCKET_DAILY_MAX (300): index_day keeps the rest
 CALLS_PER_ANALYSIS = 4
 REDERIVE_BATCH = 200
 META_BUDGET = "analysis_calls"  # "YYYY-MM-DD:n": the Garmin calls the analysis jobs used that local day
 META_OLDEST = "analysis_scanned_from"  # the oldest day the backfill's scans finished
+# "<rules version>:<id>,<id>,...": the newest activities Garmin had nothing to store for (no laps) under those rules;
+# the scan skips them, so a manual activity costs no calls every day (as many ids as fit in a meta value).
+META_NOTHING = "analysis_nothing"
 REVISIT_WINDOWS = -(-(BACKFILL_DAYS - SCAN_DAYS) // SCAN_DAYS)  # the older windows a daily revisit cycles through
 _KEY_UNSAFE = re.compile(r"[^A-Za-z0-9_:.-]")
 SPORTS = frozenset(at.SPORTS)
-# The daily share's check and reservation, one at a time in this process (the worker's job threads).
+# The daily share's check and reservation, one at a time in this process (the worker's job threads); the meta
+# row's lock (_lock_budget) does the same across processes.
 _BUDGET_LOCK = threading.Lock()
 
 
@@ -115,12 +127,21 @@ def budget_used(store: Any, today: dt.date, conn: Any = None) -> int:
     return int(n) if day == today.isoformat() and n.isdigit() else 0
 
 
+def _lock_budget(store: Any, conn: Any) -> None:
+    """The META_BUDGET row locked for this transaction (history_store.meta_lock): two worker processes never pass
+    the share together (_BUDGET_LOCK holds only this process's threads)."""
+    lock = getattr(store, "meta_lock", None)
+    if callable(lock):
+        lock(META_BUDGET, conn=conn)
+
+
 def _budget_add(store: Any, day: dt.date, calls: int) -> None:
     """Add `calls` (negative: return what a reservation did not use) to `day`'s count, in its own transaction.
     Nothing when the count already belongs to a later day, or to another day for a return."""
     if calls == 0:
         return
     with _BUDGET_LOCK, store.transaction() as conn:
+        _lock_budget(store, conn)
         raw = store.meta_get(META_BUDGET, conn=conn) or ""
         stored_day = raw.partition(":")[0]
         if stored_day and stored_day != day.isoformat() and (calls < 0 or stored_day > day.isoformat()):
@@ -135,6 +156,7 @@ def _budget_reserve(ctx: Any, calls: int) -> dt.date:
     window start when the share has no room. Returns the day the reservation counts on."""
     today = _today()
     with _BUDGET_LOCK, ctx.store.transaction() as conn:
+        _lock_budget(ctx.store, conn)
         used = budget_used(ctx.store, today, conn)
         if used + calls <= DAILY_SHARE:
             ctx.store.meta_set(META_BUDGET, f"{today.isoformat()}:{used + calls}", conn=conn)
@@ -209,13 +231,14 @@ def _from_newer_build(payload: Any, analyzer: Optional[ast.Analyzer]) -> bool:
 def sweep(job: Any, ctx: Any) -> None:
     if _from_newer_build(getattr(job, "payload", None), ast.analyzer()):
         LOG.info("analysis: sweep put back: a newer build queued it")
-        raise hj._defer(SWEEP_NEWER_WAIT_S, "newer_build")
-    store, conn = ctx.store, ctx.conn
-    if store.meta_get(hs.META_MISMATCH, conn=conn) == "yes":
-        LOG.info("analysis: sweep skipped: the Garmin account changed")
+        hj.put_back(job, SWEEP_NEWER_WAIT_S, "newer_build")  # returns once the job is too old: it ends here
         return
+    store, conn = ctx.store, ctx.conn
     astore = _store(ctx)
-    astore.retention(_today())
+    astore.retention(_today())  # every account's, also while another account is signed in
+    if store.meta_get(hs.META_MISMATCH, conn=conn) == "yes":
+        LOG.info("analysis: sweep queued nothing: the Garmin account changed")
+        return
     fp = store.meta_get(hs.META_ACCOUNT, conn=conn)
     analyzer = ast.analyzer()
     if not fp or analyzer is None:
@@ -264,6 +287,38 @@ def _oldest(store: Any, conn: Any) -> Optional[dt.date]:
         return None
 
 
+# --- activities with nothing to store --------------------------------------------------------------------------
+
+
+def nothing_to_store(store: Any, rules: str, conn: Any = None) -> Set[int]:
+    """The activity ids META_NOTHING holds for `rules` (another rules version's list counts for nothing)."""
+    raw = store.meta_get(META_NOTHING, conn=conn) or ""
+    version, sep, ids = raw.partition(":")
+    if not sep or version != str(rules):
+        return set()
+    return {int(i) for i in ids.split(",") if i.isdigit()}
+
+
+def _mark_nothing(store: Any, rules: str, activity_id: int) -> None:
+    """Add `activity_id` to META_NOTHING under `rules`, newest first, dropping the oldest ids that no longer fit;
+    in its own transaction (the job fails for good after this). A failure is one log line."""
+    try:
+        with store.transaction() as conn:
+            raw = store.meta_get(META_NOTHING, conn=conn) or ""
+            version, sep, old = raw.partition(":")
+            ids = [str(activity_id)] + [i for i in old.split(",") if i.isdigit() and i != str(activity_id)]
+            if not sep or version != str(rules):
+                ids = ids[:1]
+            value = f"{rules}:"
+            for i in ids:
+                if len(value) + len(i) + 1 > hs.META_VALUE_MAX:
+                    break
+                value += ("," if not value.endswith(":") else "") + i
+            store.meta_set(META_NOTHING, value, conn=conn)
+    except Exception as exc:  # noqa: BLE001 - the mark only saves calls
+        LOG.info("analysis: an activity with nothing to store was not marked (%s)", type(exc).__name__)
+
+
 # --- analysis_scan --------------------------------------------------------------------------------------------
 
 
@@ -275,27 +330,54 @@ def _window(job: Any, today: dt.date) -> Tuple[dt.date, dt.date]:
     return start, end
 
 
+def _list_page(job: Any, ctx: Any, params: Dict[str, str]) -> Any:
+    """One page of the activity list, one budget call reserved (hj._FAILED when the call failed)."""
+    day = _budget_reserve(ctx, 1)
+    counting = _Counting(ctx.garmin)
+    try:
+        return hj._Calls(ctx, job).call(lambda: sc.activities_call(counting)(params=params))
+    finally:
+        _budget_add(ctx.store, day, counting.calls - 1)
+
+
+def _list_pages(job: Any, ctx: Any, start: dt.date, end: dt.date) -> Optional[List[Any]]:
+    """The window's activity list, LIST_LIMIT a page until a short page (review 1.4.1 C12: a window with more
+    activities than one page lost the rest for good), at most LIST_PAGES pages. None when a page failed (the
+    next sweep tries the window again)."""
+    out: List[Any] = []
+    for page in range(LIST_PAGES):
+        params = {
+            "startDate": start.isoformat(),
+            "endDate": end.isoformat(),
+            "start": str(page * LIST_LIMIT),
+            "limit": str(LIST_LIMIT),
+        }
+        raw = _list_page(job, ctx, params)
+        if raw is hj._FAILED:
+            return None
+        rows = raw if isinstance(raw, list) else []
+        out.extend(rows)
+        if len(rows) < LIST_LIMIT:
+            return out
+    LOG.warning("analysis: a scan window has more than %d activities; the older ones are not scanned", len(out))
+    return out
+
+
 def prepare_scan(job: Any, ctx: Any) -> Dict[str, Any]:
-    """The window's activity list: one Garmin call (none when the window lies before the backfill's first day)."""
+    """The window's activity list: one Garmin call a page of LIST_LIMIT (none when the window lies before the
+    backfill's first day)."""
     today = _today()
     start, end = _window(job, today)
     if end < start:
         return {"end": end.isoformat(), "items": []}
-    day = _budget_reserve(ctx, 1)
-    counting = _Counting(ctx.garmin)
-    calls = hj._Calls(ctx, job)
-    params = {"startDate": start.isoformat(), "endDate": end.isoformat(), "start": "0", "limit": str(LIST_LIMIT)}
-    try:
-        raw = calls.call(lambda: sc.activities_call(counting)(params=params))
-    finally:
-        _budget_add(ctx.store, day, counting.calls - 1)
-    if raw is hj._FAILED:
+    raw = _list_pages(job, ctx, start, end)
+    if raw is None:
         return {"end": end.isoformat(), "items": None}
     import weekly_status
 
     items = [
         {"id": a["id"], "sport": a["sport"]}
-        for a in weekly_status.parse_activities(raw or [], sc.zone())
+        for a in weekly_status.parse_activities(raw, sc.zone())
         if a.get("sport") in SPORTS and sc.path_int_id(a.get("id")) is not None and start <= a["date"] <= end
     ]
     return {"end": end.isoformat(), "items": items}
@@ -320,6 +402,7 @@ def scan(job: Any, ctx: Any) -> None:
     ids = [sc.path_int_id(a["id"]) for a in items]
     wanted = sorted({i for i in ids if i is not None})
     have = _store(ctx).stored(fp, wanted, analyzer.rules_version, conn=conn) if wanted else set()
+    have |= nothing_to_store(store, analyzer.rules_version, conn=conn)  # Garmin had nothing to store: no laps
     for aid in wanted:
         if aid not in have:
             _enqueue(ctx, "analysis_one", f"analysis_one:{aid}", {"activity_id": aid})
@@ -361,6 +444,8 @@ def prepare_one(job: Any, ctx: Any) -> Dict[str, Any]:
         failure = _analyze_failure(counting, exc)
         if failure is exc:
             raise
+        if getattr(failure, "group", None) == tool_errors.NO_DATA:
+            _mark_nothing(ctx.store, analyzer.rules_version, aid)
     finally:
         _budget_add(ctx.store, day, counting.calls - CALLS_PER_ANALYSIS)
     if failure is None:
@@ -374,7 +459,7 @@ def _analyze_failure(counting: _Counting, exc: BaseException) -> BaseException:
     """What a failed analysis raises to the worker loop: a guard refusal or a Defer as it came (no attempt
     used); else the first Garmin failure that was not "no data" (retried by its group); else, when Garmin had
     nothing (sc.NoData: no such activity; ValueError: no date or no laps to store), worker.Permanent no_data,
-    never retried. The scan queues such an activity again only while Garmin still lists it."""
+    never retried. prepare_one then marks the activity (META_NOTHING), and the scans under the same rules skip it."""
     if counting.blocked is not None:
         return counting.blocked
     if counting.failed is not None:
@@ -454,7 +539,12 @@ def scheduled_jobs(today: dt.date, environ: Optional[Any] = None) -> List[Tuple[
 
 def switched_off(job: Any, ctx: Any) -> None:
     """The handler of the four kinds on a worker without ANALYSIS_STORE=on: the job is done and does nothing (the
-    app may have the switch on and queue the daily sweep; nothing must stay queued for ever)."""
+    app may have the switch on and queue the daily sweep; nothing must stay queued for ever). The sweep is first
+    put back for up to hj.PUT_BACK_MAX_S: when the owner turns the switch on, the app restarts first and queues it,
+    and the worker that completed it before its own restart left the day without a scan."""
+    if job.kind == "analysis_sweep":
+        LOG.info("analysis: sweep put back: ANALYSIS_STORE is not on for this worker")
+        hj.put_back(job, SWITCH_OFF_WAIT_S, "switch_off")
     LOG.info("analysis: a %s job did nothing: ANALYSIS_STORE is not on for this worker", job.kind)
 
 

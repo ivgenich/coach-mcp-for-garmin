@@ -183,4 +183,6 @@ lap, time, distance, strokes, stroke, the class it starts from, the athlete's de
 equipment). The answer itself never changes. A new rules version re-derives the stored parts from the extract
 without calling Garmin; `get_metric_trend`'s swim and set numbers come from these same rules, so a trend's value
 for a session is the number this tool gives. A declared length or equipment logged after the analysis reaches
-the stored numbers when the activity is analysed again.
+the stored numbers when the activity is analysed again. A call in which the calendar, the planned workout, a
+ride's FTP or the feedback store failed answers as usual (the gaps are in `missing`) but keeps a stored analysis
+of the same rules version as it is.

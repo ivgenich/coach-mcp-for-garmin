@@ -20,6 +20,7 @@ import gzip
 import importlib
 import io
 import lzma
+import math
 import time
 import zipfile
 import zlib
@@ -206,17 +207,23 @@ def _step(values: Mapping[str, Any]) -> Dict[str, Any]:
     return step
 
 
+def _pos(value: Any) -> Optional[float]:
+    """A number above 0, else None: a lap's speed, power and heart rate as the splits give them (0 is no value)."""
+    v = _num(value)
+    return v if v is not None and v > 0 and math.isfinite(v) else None
+
+
 def _lap(values: Mapping[str, Any], n: int) -> Dict[str, Any]:
-    speed = _num(values.get("enhanced_avg_speed")) or _num(values.get("avg_speed"))
+    speed = _pos(values.get("enhanced_avg_speed")) or _pos(values.get("avg_speed"))
     index = values.get("wkt_step_index")
     return {
         "n": n,
         "seconds": _num(values.get("total_timer_time")) or _num(values.get("total_elapsed_time")),
         "meters": _num(values.get("total_distance")),
         "speed": speed,
-        "power": _num(values.get("avg_power")),
-        "hr": _num(values.get("avg_heart_rate")),
-        "hr_max": _num(values.get("max_heart_rate")),
+        "power": _pos(values.get("avg_power")),
+        "hr": _pos(values.get("avg_heart_rate")),
+        "hr_max": _pos(values.get("max_heart_rate")),
         "step_index": int(index) if isinstance(index, int) and not isinstance(index, bool) and index >= 0 else None,
         "intensity": _intensity(values.get("intensity")),
         "first_length": values.get("first_length_index"),

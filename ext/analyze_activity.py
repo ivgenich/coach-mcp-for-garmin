@@ -218,6 +218,12 @@ def _pos(value: Any) -> Optional[float]:
     return float(v) if v is not None and v > 0 else None
 
 
+def _nonneg(value: Any) -> Optional[float]:
+    """A number of 0 or more (an ascent of 0 m is a real 0, not unknown), else None."""
+    v = sc.num(value)
+    return float(v) if v is not None and v >= 0 and math.isfinite(v) else None
+
+
 def _load(value: Any) -> Optional[float]:
     """A training load: 0 is a load (a short easy activity), a negative or missing one is not."""
     v = sc.num(value)
@@ -588,6 +594,8 @@ def _rep_row(
     lap: Mapping[str, Any], step: Optional[Mapping[str, Any]], target: Optional[Dict[str, Any]], kind: str, sport: str
 ) -> Dict[str, Any]:
     value = _metric_of(lap, kind)
+    if value is not None and not value > 0:
+        value = None  # a speed, power or heart rate of 0 is no value (a FIT lap without its sensor)
     row: Dict[str, Any] = {
         "lap": lap["n"],
         "set": None,
@@ -1398,7 +1406,7 @@ def extract_from(inputs: Mapping[str, Any], sink: Mapping[str, Any]) -> Optional
             "avg_hr": _pos(s.get("averageHR")),
             "avg_power": _pos(s.get("averagePower")),
             "np": _pos(s.get("normalizedPower")),
-            "ascent_m": _pos(s.get("elevationGain")),
+            "ascent_m": _nonneg(s.get("elevationGain")),
             "pool_m": sink.get("pool"),
             "laps": rows,
             "lengths": lengths,
@@ -1534,6 +1542,19 @@ def _why(result: Optional[Mapping[str, Any]], default: str) -> str:
     return default
 
 
+def _failed(result: Optional[Mapping[str, Any]]) -> bool:
+    """True when a call was made and failed (an error, a timeout, skipped at the deadline), not when Garmin
+    answered that it has nothing (no_data)."""
+    import tool_errors
+
+    return isinstance(result, Mapping) and not result.get("ok") and result.get("group") != tool_errors.NO_DATA
+
+
+def _source_failed(inputs: Dict[str, Any], name: str) -> None:
+    """Note a source of the stored parts that failed in this call (store_analysis then keeps a stored row)."""
+    inputs.setdefault("failed_sources", []).append(name)
+
+
 def _link_entry(
     entries: Sequence[Mapping[str, Any]], activity_id: int, sport: str
 ) -> Tuple[Optional[Mapping[str, Any]], Optional[str]]:
@@ -1642,6 +1663,8 @@ async def _lap_inputs(
     """The laps: Garmin's splits in full mode, the FIT file in key mode. The live tool answers without laps when
     every FIT slot is taken; the history worker (store_only) waits for one, then defers the job (FitBusy)."""
     raw_laps = sc.data_of(results.get("laps"))
+    if _failed(results.get("laps")):
+        _source_failed(inputs, "laps")  # a timeout or a skip: the laps may be there (analyze_for_store)
     if not key_mode:
         inputs["laps"] = laps_from_splits(raw_laps)
         inputs["laps_why"] = _why(results.get("laps"), "Garmin gave no laps for this activity")
@@ -1684,6 +1707,7 @@ async def _workout_inputs(
     entries = ds.schedule_entries(sc.data_of(results.get("schedule")))
     if entries is None:
         inputs["workout_why"] = _why(results.get("schedule"), "the Garmin calendar could not be read")
+        _source_failed(inputs, "schedule")
         return
     entry, why = _link_entry(entries, number, sport)
     spec = ds._workout_call(client, dict(entry)) if entry is not None else None
@@ -1694,6 +1718,8 @@ async def _workout_inputs(
     curated = _curate(sc.data_of(detail.get("workout")))
     if curated is None:
         inputs["workout_why"] = _why(detail.get("workout"), "the planned workout's steps could not be read")
+        if _failed(detail.get("workout")):
+            _source_failed(inputs, "workout")
     inputs["workout"] = curated
 
 
@@ -1731,6 +1757,7 @@ async def _feedback_inputs(
     except Exception as exc:  # noqa: BLE001 - the answer never depends on the feedback store
         LOG.warning("analyze_activity: the activity feedback could not be read (%s)", type(exc).__name__)
         inputs["feedback_why"] = "the feedback database did not answer"
+        _source_failed(inputs, "feedback")
         return
     if record is not None:
         inputs["feedback"] = record
@@ -1793,6 +1820,8 @@ async def build_inputs(
         "swim_why": _why(results.get("swims"), "the swim list could not be read"),
         "swim_date": day,
     }
+    if sport == "bike" and _failed(results.get("ftp")):
+        _source_failed(inputs, "ftp")  # a % of FTP target needs it
     swims = sc.data_of(results.get("swims"))
     if day and isinstance(swims, list):
         inputs["thresholds"]["swim_estimate"] = swim_estimate(swims, dt.date.fromisoformat(day))
@@ -1847,11 +1876,15 @@ def analyze_for_store(client: Any, activity_id: int) -> Tuple[Dict[str, Any], Di
     """analysis_store's Analyzer.analyze: (the stored answer, the extract) of one activity, read through `client`
     (the worker's guarded client) with only the calls the extract needs: in key mode (GARMIN_AUTH=key) the
     activity and its FIT file, as the live tool reads it. ValueError when there is nothing to store (no date or
-    no laps); the Garmin failures as build_inputs raises them."""
+    no laps); TimeoutError (retried, group unavailable) when the laps call failed without raising in its own
+    thread (fetch_all's timeout, a guard wait that ran past it, the deadline): Garmin may well have the laps; the
+    Garmin failures as build_inputs raises them."""
     inputs, _fmt = _run(build_inputs(client, activity_id, "concise", key_mode=_worker_key_mode(), store_only=True))
     sink: Dict[str, Any] = {}
     analysis_from(inputs, "concise", sink)
     extract = extract_from(inputs, sink)
+    if extract is None and "laps" in (inputs.get("failed_sources") or ()):
+        raise TimeoutError("analysis: the laps call did not answer in time")
     if extract is None:
         raise ValueError("analysis: the activity has no date or no laps to store")
     return derive(extract), extract
@@ -1866,8 +1899,10 @@ def _recorder() -> Any:
 
 async def store_analysis(inputs: Mapping[str, Any], sink: Mapping[str, Any]) -> None:
     """ANALYSIS_STORE=on: store derive(extract) through analysis_tools.after_analysis, with the owner profile
-    Garmin names for the activity (analysis_tools stores nothing when it is not the bound account). Nothing with
-    the switch off; never raises and never touches the answer."""
+    Garmin names for the activity (analysis_tools stores nothing when it is not the bound account). When a source
+    of the stored parts failed in this call (the calendar, the planned workout, a ride's FTP, the feedback store:
+    inputs["failed_sources"]), a row already stored under these rules is kept, not replaced by the poorer one.
+    Nothing with the switch off; never raises and never touches the answer."""
     module = _recorder()
     if module is None:
         return
@@ -1879,7 +1914,10 @@ async def store_analysis(inputs: Mapping[str, Any], sink: Mapping[str, Any]) -> 
         import activity_feedback
 
         owner = activity_feedback.owner_profile(inputs.get("activity"))
-        await asyncio.to_thread(module.after_analysis, inputs.get("activity_id"), stored, extract, owner)
+        degraded = bool(inputs.get("failed_sources"))
+        await asyncio.to_thread(
+            module.after_analysis, inputs.get("activity_id"), stored, extract, owner, keep_stored=degraded
+        )
     except Exception as exc:  # noqa: BLE001 - the answer never depends on the store
         LOG.warning("analyze_activity: the analysis was not stored (%s)", type(exc).__name__)
 
