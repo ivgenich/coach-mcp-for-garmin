@@ -291,7 +291,7 @@ class Tool(unittest.TestCase):
         }
         self.assertEqual(
             self.call(course_id=7),
-            "Error: course 7 is longer than 2,000 km; get_course_profile reads courses up to 2,000 km.",
+            "No data: course 7 is longer than 2,000 km; get_course_profile reads courses up to 2,000 km.",
         )
 
     def test_name_in_the_answer_is_cleaned(self):

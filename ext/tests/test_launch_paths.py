@@ -50,6 +50,7 @@ class CallerValuesThroughTheServer(RealServerCase):
     def test_fit_data_ids(self):
         # A huge id is a whole number, so the call reaches Garmin and fails on the login. An id that int()
         # refuses is bad input with the number detail, even when it holds the login words.
+        server = self.serve()  # first: main() on stdio picks the local install's login text
         login = tool_errors.client_text(tool_errors.LOGIN)
         number = tool_errors.client_text(tool_errors.BAD_INPUT, detail=tool_errors.NUMBER_DETAIL)
         cases = (
@@ -58,7 +59,6 @@ class CallerValuesThroughTheServer(RealServerCase):
             ("1:2", number, tool_errors.BAD_INPUT),
             ("rate limit " + "a" * 5000, number, tool_errors.BAD_INPUT),
         )
-        server = self.serve()
         for mode in ERAS:
             with captured_records() as records:
                 results = call_tools(

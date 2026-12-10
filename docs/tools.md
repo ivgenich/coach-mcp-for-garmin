@@ -81,8 +81,8 @@ list** the same way, since claude.ai keeps the old descriptions too.
 | `get_progress_summary_between_dates` | Totals per sport between two dates | yes | no |
 
 `get_course_profile` takes grades over 80 m (40 m each side of a point; its `climb_rule` field says so),
-and answers a course longer than 2,000 km with a fixed text instead of a profile: such a course is a
-broken or imported track, and the tool's grid would grow with it.
+and answers a course longer than 2,000 km with a fixed `No data:` text that says so instead of a profile:
+such a course is a broken or imported track, and the tool's grid would grow with it.
 
 `get_activity_fit_data` (upstream's) reads at most 8 MB of the activity file, 300,000 messages and 20 seconds,
 and at most 120,000 session, lap, event and record messages and 300,000 R-R intervals (what upstream keeps in
@@ -245,7 +245,8 @@ answers exactly as before and `get_metric_trend` is not listed.
 What is stored: one row per account, activity and rules version, with the result's numbers and code words and a
 compact numeric extract per lap and pool length (numbers and fixed words, never a name, note or description;
 [Analyze one activity: stored analyses](analyze-activity.md#stored-analyses)). When `analyze_activity`'s rules
-version changes, the worker re-derives every result from its extract without calling Garmin. A live call in which
+version changes, the worker re-derives every result from its extract without calling Garmin (with no worker, the
+app does it at each start). A live call in which
 the calendar, the planned workout, a ride's FTP or the feedback store failed keeps an analysis already stored under
 the same rules (it would lose the targets or the declared lengths); with none stored it is stored. With the store on,
 the server's instructions say that `analyze_activity` keeps its numbers in this server's database, and route
@@ -268,7 +269,9 @@ value for the metric, is listed in
 was computed with (3 from 1.4.1: best efforts with the recoveries in their place, stepless interval laps that make
 up all the work as one block); after a new one the worker's daily sweep re-derives every stored row from its
 extract without calling Garmin, 200 rows a job, and until then the row is listed as
-`older_rules_not_rederived_yet`. An ascent of 0 m counts as flat only in analyses stored from 1.4.1 on (an older
+`older_rules_not_rederived_yet`. With no worker (history search off, or a [local database](local-database.md)),
+the app re-derives them itself in the background at each start, up to 5,000 rows a start, also without calling
+Garmin. Calling `analyze_activity` for a session stores it again under the current versions at once. An ascent of 0 m counts as flat only in analyses stored from 1.4.1 on (an older
 extract kept it as unknown).
 
 | `metric` | `sport` | `filter` | Definition |

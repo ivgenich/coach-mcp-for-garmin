@@ -1524,6 +1524,15 @@ class LoginFailed(RealServerCase):
             with self.subTest(mode=mode):
                 self.assert_login_answers(answered, records, {})
 
+    def test_on_stdio_the_login_text_names_the_local_login(self):
+        """A local install: Claude passes on a command that exists there (coach-garmin-login), not garmin-mcp-auth."""
+        server = self.serve()
+        (result,) = call_tools(server, "legacy", [("get_daily_status", {})])
+        (text,) = [block.text for block in result.content]
+        self.assertTrue(text.startswith("Error: Garmin login missing or expired. "))
+        self.assertIn("run coach-garmin-login in a terminal", text)
+        self.assertNotIn("garmin-mcp-auth", text)
+
     def test_a_garmin_401_reads_as_the_login_text(self):
         server = self.serve()
         self.garmin_answering(401, {"message": "Unauthorized"})
@@ -1623,6 +1632,24 @@ class StatusToolsThroughTheServer(RealServerCase):
                 self.assert_one_line_per_failure(records, {"get_course_profile": tool_errors.NO_DATA})
                 self.assertEqual([r.levelno for r in tool_error_records(records)], [logging.INFO])
         self.assertEqual(paths, ["/course-service/course/7"] * 2)
+
+    def test_a_course_past_2000_km_reaches_claude_as_its_own_text(self):
+        server = self.serve()
+        course = {
+            "courseId": 7,
+            "geoPoints": [{"distance": 0.0, "elevation": 1.0}, {"distance": 4e7, "elevation": 2.0}],
+        }
+        self.courses.garmin_client = types.SimpleNamespace(client=types.SimpleNamespace(connectapi=lambda path: course))
+        for mode in ERAS:
+            with captured_records() as records:
+                (result,) = call_tools(server, mode, [("get_course_profile", {"course_id": 7})])
+            with self.subTest(mode=mode):
+                self.assertFalse(result.is_error)
+                self.assertEqual(
+                    [block.text for block in result.content],
+                    [self.launch.course_profile.TOO_LONG_TEXT.format(course_id=7)],
+                )
+                self.assertEqual(tool_error_records(records), [])
 
 
 @unittest.skipUnless(HAVE_UPSTREAM, "needs upstream garmin_mcp on mcp 2.x")

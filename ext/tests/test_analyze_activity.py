@@ -592,6 +592,8 @@ class FitSafety(unittest.TestCase):
         self.assertEqual(
             first["laps_why"], "the activity file could not be read: the activity file took too long to read"
         )
+        self.assertEqual(first["failed_sources"], ["laps"], "a slow read is a passing failure (review 1.4.1 K6)")
+        self.assertNotIn("failed_sources", second)
         self.assertEqual(taken.count(True), aa.FIT_PARSES_MAX - 1)  # the slow thread held its slot
         self.assertEqual(
             second["laps_why"],
@@ -873,6 +875,27 @@ class StoreWiring(unittest.TestCase):
         self.assertEqual([lap.get("step") for lap in extract["laps"]], [None] * len(extract["laps"]))
         self.assertEqual(stored["activity"], aa.stored_view(live("ride_zwift_linked")[0])["activity"])
         self.assertEqual(sorted(client.calls), ["get_activity", "get_activity_splits", "get_cycling_ftp"])
+
+    def test_a_key_mode_fit_read_past_its_time_is_retried_and_a_bad_file_is_not(self):
+        """Review 1.4.1 K6: a slow parse on a busy machine must not mark the activity "nothing to store" for good."""
+        data = sup.fixture("run_steady")
+        for error, want in (
+            (analyze_fit.FitTooSlow("the activity file took too long to read"), TimeoutError),
+            (analyze_fit.FitUnreadable("activity file too large"), ValueError),
+        ):
+            with self.subTest(error=str(error)):
+
+                def parse(raw, deadline=None, error=error):
+                    raise error
+
+                with (
+                    mock.patch.object(ds, "_upstream", sup.upstream),
+                    mock.patch.object(aa, "_worker_key_mode", lambda: True),
+                    mock.patch.object(analyze_fit, "parse", parse),
+                ):
+                    with self.assertRaises(want) as got:
+                        aa.analyze_for_store(sup.FakeClient(data, fit=b"FIT"), data["activity_id"])
+                self.assertIs(type(got.exception), want)
 
     def test_the_store_hook_passes_the_owner_garmin_names(self):
         recorder = Recorder()

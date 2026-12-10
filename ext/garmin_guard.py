@@ -601,7 +601,8 @@ def write_private_atomic(path: Any, text: str) -> None:
     new_fd, tmp = tempfile.mkstemp(dir=folder, prefix="." + os.path.basename(os.fspath(path)) + ".", suffix=".tmp")
     fd: Optional[int] = new_fd  # None once os.fdopen() owns it
     try:
-        os.fchmod(new_fd, TOKEN_FILE_MODE)
+        if hasattr(os, "fchmod"):  # Windows before Python 3.13 has none; mkstemp makes the file 0600 on POSIX
+            os.fchmod(new_fd, TOKEN_FILE_MODE)
         with os.fdopen(new_fd, "w", encoding="utf-8") as handle:
             fd = None
             handle.write(text)

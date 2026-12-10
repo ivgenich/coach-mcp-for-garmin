@@ -21,6 +21,7 @@ import importlib.util
 import logging
 import sys
 import threading
+import time
 
 import garmin_guard
 import status_common
@@ -258,12 +259,45 @@ def register_analysis_tools(app, features, get_client, guard=None, key_mode=Fals
 ANALYSIS_RETENTION_FAILED = "analysis store: the deletion past the retention at startup failed (%s)"
 
 
+ANALYSIS_REDERIVE_BATCH = 100  # rows re-derived per store call by the app without a worker
+ANALYSIS_REDERIVE_ROUNDS = 50  # at most this many batches at a start (5,000 rows); the rest at the next start
+ANALYSIS_REDERIVE_FAILED = "analysis store: re-deriving the stored analyses failed (%s)"
+
+
+def rederive_without_worker(store, *, batch=ANALYSIS_REDERIVE_BATCH, rounds=ANALYSIS_REDERIVE_ROUNDS):
+    """With no history worker (HISTORY_SEARCH off, or LOCAL_DB), nothing else re-derives the stored analyses after
+    a rules or metrics version change, and get_metric_trend would list each as older_rules_not_rederived_yet for
+    good. Re-derive the recorded account's rows from their extracts (analysis_store.rederive_rows: no Garmin call),
+    `batch` at a time, at most `rounds` batches; every row is re-derived or deleted, so each batch moves on. The
+    number re-derived. Never raises: a failure is one WARNING line (its type only)."""
+    try:
+        import analysis_store
+
+        analyzer = analysis_store.analyzer()
+        fp, _mismatch = store.recorded_account()
+        if not fp or analyzer is None:
+            return 0
+        done = deleted = 0
+        for _ in range(rounds):
+            out = analysis_store.rederive_rows(store, fp, analyzer, batch)
+            done, deleted = done + out["rederived"], deleted + out["deleted"]
+            if out["seen"] < batch:
+                break
+    except Exception as exc:  # noqa: BLE001 - the trend then lists the rows as not re-derived yet
+        log.warning(ANALYSIS_REDERIVE_FAILED, _label(exc))
+        return 0
+    if done or deleted:
+        log.info("analysis store: re-derived %d stored analysis(es), deleted %d", done, deleted)
+    return done
+
+
 def start_analysis_setup(features):
     """ANALYSIS_STORE=on: create the analysis table (analysis_store.PgAnalysisStore.migrate(), idempotent; with
     LOCAL_DB the local file's store), then
     delete every account's analyses past the history's retention, in a background thread, so the server starts at
     once. No worker is needed for the table. A failure is one WARNING line (its type only) and the table is tried
-    again (retry_setup)."""
+    again (retry_setup). Without history search there is no worker: the same thread then re-derives the stored
+    analyses of an older rules or metrics version (rederive_without_worker)."""
     made = []
 
     def attempt():
@@ -291,6 +325,8 @@ def start_analysis_setup(features):
             made[0].retention()
         except Exception as exc:  # noqa: BLE001 - every save and read deletes old rows too
             log.warning(ANALYSIS_RETENTION_FAILED, _label(exc))
+        if not features.history:  # with history search the worker's daily sweep re-derives them
+            rederive_without_worker(made[0])
 
     thread = threading.Thread(target=run, name="analysis-setup", daemon=True)
     thread.start()
@@ -441,7 +477,8 @@ def start_catch_up(features, guard, telemetry):
     the job queue's), then the catch-up jobs: enqueue.catch_up(), which gets `telemetry` and enqueues
     history_jobs.scheduled_jobs() once, in one transaction (the sweep, a rebuild after a version change, the
     analysis sweep). A failure is one WARNING line (its type only), and the whole startup is tried again
-    (retry_setup: every step is safe to run again), so the tables are there once the database answers."""
+    (retry_setup: every step is safe to run again), so the tables are there once the database answers; so is an
+    enqueue that failed after the migrations worked (catch_up answers "failed")."""
     guard_state = getattr(guard, "_state", None)
 
     def attempt():
@@ -459,6 +496,8 @@ def start_catch_up(features, guard, telemetry):
             queue.migrate()
             today = datetime.datetime.now(status_common.zone()).date()
             out = enqueue.catch_up(queue, today, store=store, telemetry=telemetry)
+            if isinstance(out, dict) and out.get("failed"):
+                return False  # the enqueue failed after the migrations (catch_up logged it): the whole step again
             added = out.get("added") if isinstance(out, dict) else None
             log.info("history search: startup catch-up enqueued %s jobs", added if isinstance(added, int) else "the")
         except Exception as exc:  # noqa: BLE001
@@ -474,7 +513,9 @@ def start_catch_up(features, guard, telemetry):
     return thread
 
 
-LOCAL_BIND_WAIT_S = 15 * 60  # no account bound yet (Garmin did not answer, or named none): try again this soon
+LOCAL_BIND_WAIT_S = 15 * 60  # the account was not read (Garmin did not answer, or named none): try again this soon
+LOCAL_CLIENT_WAIT_S = 60.0  # the first round waits up to this long for upstream's Garmin client (made after we start)
+LOCAL_CLIENT_POLL_S = 0.25
 LOCAL_UPKEEP_S = 24 * 3600  # the daily round: finished plans and every store's retention
 LOCAL_UPKEEP_FAILED = "local database: the upkeep failed (%s)"
 
@@ -534,18 +575,19 @@ def local_upkeep_round(features, guard, *, profile=local_profile_id):
     """One round of the local database's upkeep (LOCAL_DB). With the plan tools: check the signed-in Garmin
     account (local_profile_id) against the bound one (local_db bind_account: the first one is bound, another one
     is flagged, as the history index does on a hosted server; the plan tools read only the bound account's
-    plans), then finish the active plans whose race date has passed. Then each turned-on store's retention. True
-    when an account is bound (else the next round comes sooner). A failure is one WARNING line (its type only)."""
+    plans), then finish the active plans whose race date has passed. Then each turned-on store's retention. False
+    when the plan tools are on and the account could not be read (no client yet, Garmin failed, the guard refused),
+    bound or not: the next round then comes sooner. A failure is one WARNING line (its type only)."""
     import local_db as ldb
 
-    path, bound = local_db(features), True
+    path, checked = local_db(features), True
     try:
         if plan_tools_wanted(features):
             plans = ldb.store("plan", path)
             pid = profile(guard)
             if pid is not None:
                 plans.bind_account(pid)  # another account than the bound one: flagged, nothing overwritten
-            bound = pid is not None or plans.account_bound()
+            checked = pid is not None
             plans.finish_past(_local_today())
             plans.retention()
         if checkin_wanted(features):
@@ -554,19 +596,32 @@ def local_upkeep_round(features, guard, *, profile=local_profile_id):
             ldb.store("analysis", path).retention()
     except Exception as exc:  # noqa: BLE001 - nothing may stop the server
         log.warning(LOCAL_UPKEEP_FAILED, _label(exc))
-    return bound
+    return checked
 
 
-def start_local_upkeep(features, guard_fn, *, stop=None):
+def _wait_for_client(client, stop, wait_s):
+    """Until client() gives upstream's Garmin client, at most wait_s seconds, or until `stop` is set."""
+    deadline = time.monotonic() + wait_s
+    while client() is None and time.monotonic() < deadline:
+        if stop.wait(LOCAL_CLIENT_POLL_S):
+            return
+
+
+def start_local_upkeep(features, guard_fn, *, stop=None, client=None, wait_s=LOCAL_CLIENT_WAIT_S):
     """LOCAL_DB in the app: local_upkeep_round() in a daemon thread at startup, then every LOCAL_UPKEEP_S (every
-    LOCAL_BIND_WAIT_S while no account is bound), so the server starts at once. guard_fn gives the call guard.
-    `stop` (a threading.Event, tests) ends the loop."""
+    LOCAL_BIND_WAIT_S while the account could not be read), so the server starts at once. With the plan tools the
+    first round waits (up to wait_s) for upstream's Garmin client, which upstream's main() makes after this thread
+    starts. guard_fn gives the call guard; client (tests) finds the Garmin client. `stop` (a threading.Event,
+    tests) ends the loop."""
     stop = stop or threading.Event()
+    client = client or _local_garmin_client
 
     def run():
+        if plan_tools_wanted(features):
+            _wait_for_client(client, stop, wait_s)
         while True:
-            bound = local_upkeep_round(features, guard_fn())
-            if stop.wait(LOCAL_UPKEEP_S if bound else LOCAL_BIND_WAIT_S):
+            checked = local_upkeep_round(features, guard_fn())
+            if stop.wait(LOCAL_UPKEEP_S if checked else LOCAL_BIND_WAIT_S):
                 return
 
     thread = threading.Thread(target=run, name="local-db-upkeep", daemon=True)

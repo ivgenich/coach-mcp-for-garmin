@@ -126,7 +126,7 @@ class ActivateService:
             store = self._store()
             fp = store.history_account()
             if fp is None:  # like log_feedback: only the plans of the account the history index belongs to
-                return pt.TEXT_NO_ACCOUNT
+                return pt.no_account_text(store)
             row = store.get_plan(fp, pid)
             if row is None or not row.get("version_row"):
                 return pt.TEXT_NOT_FOUND

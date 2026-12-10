@@ -11,6 +11,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import unittest
+from unittest import mock
 
 import analysis_jobs as aj
 import analysis_store as ast
@@ -235,6 +236,33 @@ class Rederive(unittest.TestCase):
         row = self.store.rows[(FP, 1, "2")]
         self.assertEqual(row["result"], {"rules_version": "2", "seconds": 4200.0})
         self.assertEqual(row["extract"], ast.check_extract(run_extract((TODAY - dt.timedelta(days=1)).isoformat())))
+
+    def test_the_app_without_a_worker_rederives_bounded_and_without_garmin(self):
+        """Review 1.4.1 K3: ANALYSIS_STORE with no worker (no history search, or LOCAL_DB): after a version change
+        the app's start re-derives the rows, or get_metric_trend lists them as not re-derived for good."""
+        import feature_startup
+
+        self.assertEqual(feature_startup.rederive_without_worker(self.store), 0, "no account recorded: nothing")
+        self.store.meta[ast.META_ACCOUNT] = FP
+        with mock.patch.object(ast, "analyzer", lambda: self.analyzer):
+            with self.assertLogs("garmin_ext.launch", "INFO") as logs:
+                self.assertEqual(feature_startup.rederive_without_worker(self.store, batch=2, rounds=2), 4)
+            self.assertEqual(
+                logs.output, ["INFO:garmin_ext.launch:analysis store: re-derived 4 stored analysis(es), deleted 0"]
+            )
+            self.assertEqual(feature_startup.rederive_without_worker(self.store, batch=2, rounds=2), 1)  # and 1 deleted
+            self.assertEqual(self.store.stale(FP, "2", at.METRICS_VERSION, 50), [])
+            self.assertEqual(feature_startup.rederive_without_worker(self.store), 0)
+            with mock.patch.object(self.store, "stale", side_effect=RuntimeError("down: secret-db")):
+                with self.assertLogs("garmin_ext.launch", "WARNING") as logs:
+                    self.assertEqual(feature_startup.rederive_without_worker(self.store), 0)
+            self.assertEqual(
+                logs.output,
+                ["WARNING:garmin_ext.launch:analysis store: re-deriving the stored analyses failed (RuntimeError)"],
+            )
+        self.assertEqual(self.calls, [])
+        self.store.meta[ast.META_MISMATCH] = "yes"
+        self.assertEqual(feature_startup.rederive_without_worker(self.store), 0, "another account: nothing")
 
     def test_a_rederived_old_row_never_replaces_a_newer_one(self):
         # 1.4.1 (review C20): a row of the old rules (the worker's, no targets) and a live row of the new rules

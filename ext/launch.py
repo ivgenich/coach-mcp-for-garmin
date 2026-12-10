@@ -1872,6 +1872,14 @@ def _exit_config_errors(errors):
     sys.exit(1)
 
 
+def _use_mode(mode, environ):
+    """GARMIN_AUTH's mode for the error texts. Over stdio Claude starts the server on the user's computer: the login
+    text then names the local remedy (tool_errors.use_local_texts)."""
+    global _KEY_MODE
+    _KEY_MODE = mode == "key"
+    tool_errors.use_local_texts(not auth_config.auth_required(environ))
+
+
 def main(argv=None):
     global _AUTH, _KEY_MODE, _FEATURES, _SETUP, _KEY_FROM_ENV
 
@@ -1918,7 +1926,7 @@ def main(argv=None):
     if errors:
         _exit_config_errors(errors)
     mode = key_mode.auth_mode(os.environ)
-    _KEY_MODE = mode == "key"
+    _use_mode(mode, os.environ)
     patch(garmin_auth=mode)
     try:
         allowed = allowed_tools(os.environ)

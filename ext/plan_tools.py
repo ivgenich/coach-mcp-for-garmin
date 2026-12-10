@@ -87,6 +87,19 @@ TEXT_NO_ACCOUNT = (
     "No data: the history index has not recorded this Garmin account yet (or it belongs to another "
     "account), so stored plans are not shown. plan_preview still works."
 )
+# The local database (LOCAL_DB) has no history index: the server reads the account itself (feature_startup).
+TEXT_NO_ACCOUNT_LOCAL = (
+    "No data: this server has not read the signed-in Garmin account yet (it tries at start, then every 15 "
+    "minutes), or the local database belongs to another Garmin account (sign in to that one again, or quit "
+    "Claude and delete the file: docs/local-database.md), so stored plans are not shown. plan_preview still works."
+)
+
+
+def no_account_text(store: Any) -> str:
+    """TEXT_NO_ACCOUNT, or TEXT_NO_ACCOUNT_LOCAL for the local database's store (local_db: LOCAL is true)."""
+    return TEXT_NO_ACCOUNT_LOCAL if getattr(store, "LOCAL", False) else TEXT_NO_ACCOUNT
+
+
 NOTE = (
     "Every number, date, pace and warning was computed by the server's fixed plan rules (rules_version). "
     "Report them as given and change none; to change the plan, call plan_preview again with other inputs or "
@@ -2145,15 +2158,15 @@ def _not_owner(store: ps.PlanStore, profile: Optional[str], account_fp: str) -> 
     """None when Garmin account `profile` owns the plan stored under `account_fp`, else the text to answer. A
     store call (the fingerprint's salt): run it in a worker thread, never on the event loop (review 4 L1)."""
     if profile is None:
-        return TEXT_NO_ACCOUNT
+        return no_account_text(store)
     try:
         mine = store.account_fp(profile)
     except ps.StoreError as exc:
         log.warning("plans: the account could not be checked (%s)", exc.label())
         return _store_error_text(store)
     except ValueError:
-        return TEXT_NO_ACCOUNT
-    return None if mine == account_fp else TEXT_NO_ACCOUNT
+        return no_account_text(store)
+    return None if mine == account_fp else no_account_text(store)
 
 
 class PlanService:
@@ -2475,7 +2488,7 @@ class PlanService:
             fp = store.history_account()
             row = store.get_plan(fp, pid) if fp is not None else None
             if row is None or not row.get("version_row") or row.get("status") not in ps.OPEN_STATUSES:
-                return TEXT_NOT_FOUND if fp is not None else TEXT_NO_ACCOUNT
+                return TEXT_NOT_FOUND if fp is not None else no_account_text(store)
             found = store.changes_of(pid, list(ids))
             links = {str(r["workout_key"]): r.get("link_status") for r in store.links(pid)}
             # Verifier of final6 (F2): accepting stores a proposal (B-2) and the plan stays on its current version,
@@ -2635,7 +2648,7 @@ class PlanService:
             store = self._store()
             fp = store.history_account()
             if fp is None:  # only the plans of the account the history index belongs to
-                return TEXT_NO_ACCOUNT
+                return no_account_text(store)
             row = store.get_plan(fp, pid)
         except ps.StoreError as exc:
             log.warning("plans: plan_get failed (%s)", type(exc).__name__)
@@ -2705,7 +2718,7 @@ class PlanService:
             store = self._store()
             fp = store.history_account()
             if fp is None:  # like plan_get: only the plans of the account the history index belongs to
-                return TEXT_NO_ACCOUNT
+                return no_account_text(store)
             row = store.get_plan(fp, pid)  # no plan_id: the active plan, else the latest draft (refused below)
             if row is None or not row.get("version_row") or row.get("status") not in ps.OPEN_STATUSES:
                 return TEXT_NOT_FOUND if pid else TEXT_NO_PLAN
@@ -2784,7 +2797,7 @@ class PlanService:
             store = self._store()
             fp = store.history_account()
             if fp is None:  # like log_feedback for a plan session: the account the history index recorded only
-                return TEXT_NO_ACCOUNT
+                return no_account_text(store)
             if clear:
                 removed = store.clear_day_feedback(fp, day)
                 note = NOTE_DAY_CLEARED if removed else NOTE_DAY_NOTHING
@@ -2850,7 +2863,7 @@ class ActivityFeedback:
         except (ps.StoreError, ValueError) as exc:
             log.warning("plans: log_feedback failed (%s)", type(exc).__name__)
             return store, None, _store_error_text(store) if store is not None else TEXT_DB
-        return store, fp, (TEXT_NO_ACCOUNT if fp is None else None)
+        return store, fp, (no_account_text(store) if fp is None else None)
 
     def _clear(self, store: ps.PlanStore, fp: str, aid: int) -> str:
         try:

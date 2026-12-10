@@ -1114,6 +1114,10 @@ class ValidationDetail(unittest.TestCase):
 class ClientText(unittest.TestCase):
     """client_text(): the fixed text of each group."""
 
+    def setUp(self):
+        self.addCleanup(te.use_local_texts, te._LOCAL["on"])
+        te.use_local_texts(False)  # a hosted server's texts, whatever another test left
+
     def test_texts(self):
         for group, want in CLIENT_TEXTS.items():
             with self.subTest(group):
@@ -1295,9 +1299,20 @@ class RedactInternal(unittest.TestCase):
         for text, want in (
             ("could not convert string to float: 'Morning run with Jane'", f"could not convert string to float: '{e}'"),
             ("invalid literal for int() with base 10: '5:30'", f"invalid literal for int() with base 10: '{e}'"),
-            ("'dailySleepDTO'", "'dailySleepDTO'"),
-            ('no key "summaryId" in "Jane Doe"', f"no key \"summaryId\" in '{e}'"),
-            ("'' and '_x9'", "'' and '_x9'"),
+            ("KeyError: 'dailySleepDTO'", "KeyError: 'dailySleepDTO'"),
+            (KeyError("dailySleepDTO"), "'dailySleepDTO'"),  # the exception itself, as log_privacy passes it
+            ("'NoneType' object has no attribute 'get'", "'NoneType' object has no attribute 'get'"),
+            ("module 'os' has no attribute 'fchmod'", "module 'os' has no attribute 'fchmod'"),
+            (
+                "unsupported operand type(s) for +: 'int' and 'NoneType'",
+                "unsupported operand type(s) for +: 'int' and 'NoneType'",
+            ),
+            # Security review X6: a one-word value is not a field name where Python quotes a value.
+            ('no key "summaryId" in "Jane Doe"', f"no key '{e}' in '{e}'"),
+            ("'' and '_x9'", f"'' and '{e}'"),
+            ("could not convert string to float: 'Chertok'", f"could not convert string to float: '{e}'"),
+            ("'dana_cohen84'", f"'{e}'"),
+            ("'Jane' and 'str'", f"'{e}' and '{e}'"),
             (
                 "'<' not supported between instances of 'str' and 'NoneType'",
                 f"'{e}' not supported between instances of 'str' and 'NoneType'",
@@ -1309,6 +1324,25 @@ class RedactInternal(unittest.TestCase):
         ):
             with self.subTest(text=text):
                 self.assertEqual(te.redact_internal(text), want)
+
+    def test_long_mixed_and_unquoted_values(self):
+        """Security review X6: past 512 characters, both quote kinds, unquoted ids and coordinates, a cut literal."""
+        e = th.ELLIPSIS
+        long_value = "could not convert string to float: '" + "Dana Cohen easy run " * 30 + "'"
+        self.assertEqual(te.redact_internal(long_value), f"could not convert string to float: '{e}'")
+        mixed = "could not convert string to float: " + repr("""Tom's "easy" run with Dana""")
+        self.assertEqual(te.redact_internal(mixed), f"could not convert string to float: '{e}'")
+        self.assertEqual(
+            te.redact_internal("Garmin said: profile 12345678 at 32.0853,34.7818 (char 15)"),
+            f"Garmin said: profile {e} at {e},{e} (char 15)",
+        )
+        self.assertEqual(te.redact_internal(KeyError(1234567890123)), e)
+        for limit in (60, 120, 2000):
+            for size in (10, 100, 5000):
+                with self.subTest(limit=limit, size=size):
+                    line = te.redact_internal("float: '" + "Dana Cohen " * size + "'", limit)
+                    self.assertNotIn("Dana", line)
+                    self.assertLessEqual(len(line), limit)
 
     def test_limit_and_secrets(self):
         token = "TEST-ONLY-" + secrets.token_urlsafe(32)
@@ -1536,6 +1570,10 @@ def fake_api_key():
 class KeyModeClientText(unittest.TestCase):
     """Key mode changes the LOGIN and NO_DATA texts only, after their first words."""
 
+    def setUp(self):
+        self.addCleanup(te.use_local_texts, te._LOCAL["on"])
+        te.use_local_texts(False)  # a hosted server's texts, whatever another test left
+
     def test_texts(self):
         for group in te.GROUPS:
             with self.subTest(group):
@@ -1584,6 +1622,34 @@ class KeyModeClientText(unittest.TestCase):
         slipped = garmin_error("GarminPersonalApiError", "the request timed out", module="garmin_personal_api.errors")
         self.assertEqual(te.classify_exception(slipped)[0], te.UNAVAILABLE)
         self.assertEqual(te.classify_exception(RuntimeError("the request timed out"))[0], te.INTERNAL)
+
+
+class LocalClientText(unittest.TestCase):
+    """A local install (stdio): the login text names coach-garmin-login, or the server's settings in key mode;
+    every other text stays as it is."""
+
+    def setUp(self):
+        self.addCleanup(te.use_local_texts, te._LOCAL["on"])
+        te.use_local_texts(True)
+
+    def test_texts(self):
+        full, key = te.client_text(te.LOGIN), te.client_text(te.LOGIN, key_mode=True)
+        self.assertIn("run coach-garmin-login in a terminal", full)
+        self.assertIn("this server's settings in Claude", key)
+        for text in (full, key):
+            self.assertTrue(text.isascii() and text.isprintable())
+            self.assertLessEqual(len(text), 300)
+            self.assertTrue(text.startswith("Error: Garmin login missing or expired. "))
+            self.assertEqual(te.classify_text(text)[0], te.LOGIN)
+            for word in ("garmin-mcp-auth", "on the server", "owner"):
+                self.assertNotIn(word, text)
+        for group in te.GROUPS:
+            if group != te.LOGIN:
+                with self.subTest(group):
+                    self.assertEqual(te.client_text(group, ref=REF), CLIENT_TEXTS[group])
+        te.use_local_texts(False)
+        self.assertEqual(te.client_text(te.LOGIN), CLIENT_TEXTS[te.LOGIN])
+        self.assertEqual(te.client_text(te.LOGIN, key_mode=True), KEY_MODE_TEXTS[te.LOGIN])
 
 
 class RegisterSecret(unittest.TestCase):

@@ -27,7 +27,8 @@ updates the database tables when it starts.
 
 - The **app** answers the history tools from Postgres. It never runs jobs. At startup it
   adds the catch-up jobs in the background, so a first deploy starts indexing without
-  waiting for the scheduler.
+  waiting for the scheduler. When the database fails, it tries again after 5 s, 15 s and 60 s, then
+  every 5 minutes, until the migrations and the catch-up jobs are both done.
 - The **worker** takes jobs from the queue, calls Garmin under the shared call guard
   (below), computes the embeddings and writes Postgres. It serves nothing and needs no
   port, domain or volume.
@@ -237,7 +238,8 @@ that gets the switch a little later still finds the day's sweep. `compose.histor
   of it. An activity Garmin does not have, or one with no laps to store, fails at once (no retry), and the
   scans under the same rules version skip it from then on (`history.meta` key `analysis_nothing`: the newest
   such activities, as many as fit); a Garmin failure is retried as usual, and so is a laps call that did not
-  answer within the analysis's 30 s (Garmin may have the laps). In `key` mode, when two other jobs are reading FIT files, it waits up to 25 s for
+  answer within the analysis's 30 s (Garmin may have the laps), or, in `key` mode, a FIT file that took longer
+  than 20 s to read (a busy machine, not a bad file). In `key` mode, when two other jobs are reading FIT files, it waits up to 25 s for
   one to finish, then goes back to the queue for a minute without using an attempt (`fit_busy`). The worker's client has no calendar read, so an analysis stored
   by the worker has no planned-workout targets (`interval_compliance` lists it as `no_targets`) and no feedback;
   `analyze_activity` called from Claude stores the same activity again with them. Its laps of a one-step workout

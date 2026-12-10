@@ -284,6 +284,10 @@ class Registration(unittest.TestCase):
         self.assertEqual([n for n, _d in added], ["get_metric_trend"])
         self.assertLessEqual(len(added[0][1]), 1024)
         self.assertIs(atools._RECORDER["svc"], svc)
+        # Review 1.4.1 T15: what Claude can do about a row of older rules (a live call stores it again).
+        self.assertIn(
+            f"{at.R_OLDER_RULES} is stored again under the current rules by calling analyze_activity", added[0][1]
+        )
 
     def test_the_adder_and_a_failure(self):
         registered = []
@@ -364,12 +368,26 @@ class StartSetup(unittest.TestCase):
             def retention(self, **kw):
                 calls.append(("retention", kw))
 
+            def recorded_account(self):
+                calls.append("recorded_account")  # no worker: the re-derive asks for the account first
+                return None, False
+
         module = types.ModuleType("analysis_store")
         module.PgAnalysisStore = Store
+        module.analyzer = lambda: None
         fake_modules(self, analysis_store=module)
         cfg = feature_config.load({"ANALYSIS_STORE": "on", "DATABASE_URL": fake_db_url()})
         with captured_records():
             feature_startup.start_analysis_setup(cfg).join(10)
+        self.assertEqual(calls, ["init", "migrate", ("retention", {}), "recorded_account"])
+        calls.clear()
+        # With history search the worker's sweep re-derives: the app does not.
+        with_worker = feature_config.load(
+            {"ANALYSIS_STORE": "on", "DATABASE_URL": fake_db_url(), "HISTORY_SEARCH": "on"}
+        )
+        self.assertTrue(with_worker.history)
+        with captured_records():
+            feature_startup.start_analysis_setup(with_worker).join(10)
         self.assertEqual(calls, ["init", "migrate", ("retention", {})])
         calls.clear()
         feature_startup.start_analysis_retention(cfg, has_module=lambda m: True).join(10)
@@ -394,7 +412,7 @@ class StartSetup(unittest.TestCase):
             ["analysis store: the table could not be created (StoreError)", "analysis store: on"],
         )
         self.assertEqual((waits, Store.migrate.call_count), ([5], 2))
-        self.assertEqual(calls, ["init", "init", ("retention", {})])
+        self.assertEqual(calls, ["init", "init", ("retention", {}), "recorded_account"])
 
 
 @unittest.skipUnless(HAVE_UPSTREAM, "needs upstream garmin_mcp on mcp 2.x")
