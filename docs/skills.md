@@ -29,8 +29,9 @@ does not have. The texts are in [`ext/skills/`](../ext/skills/).
 ## Turn it on
 
 Set `SKILLS=on` on the app (Railway: the app service's variables; Docker: a line `SKILLS=on` in `.env`, then
-`docker compose up -d --force-recreate app`). It needs no database and works in both Garmin modes. The worker
-and the scheduler ignore it. Any value but `on`, `off` or empty stops the server at startup with
+`docker compose up -d --force-recreate app`). A [local install](local-install.md) with the `uvx` line: add
+`SKILLS=on` to the server's `env`; the Claude Desktop bundle has no setting for it. It needs no database and
+works in both Garmin modes. The worker and the scheduler ignore it. Any value but `on`, `off` or empty stops the server at startup with
 `launch: config error: SKILLS must be off or on (the default is off)`. The startup log names the skills served,
 for example `launch: skills: morning-check-in, weekly-review, race-pacing, workout-review`.
 
