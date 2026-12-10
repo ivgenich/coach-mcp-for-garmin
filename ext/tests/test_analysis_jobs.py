@@ -866,6 +866,24 @@ class Switch(unittest.TestCase):
         hj._analysis_retention(store)
         self.assertEqual(store.analysis_store.rows, {})
 
+    def test_the_analysis_sweep_deletes_old_rows_under_an_account_mismatch(self):
+        # review 1.4.1 C9: the analysis sweep returned before its retention while another account was signed in.
+        store = hs.MemoryHistoryStore()
+        store.meta_set(hs.META_ACCOUNT, FP)
+        store.meta_set(hs.META_MISMATCH, "yes")
+        store.analysis_store = ast.MemoryAnalysisStore(today=lambda: TODAY)
+        old = TODAY - dt.timedelta(days=ast.retention_days() + 1)
+        store.analysis_store.rows[(FP, 1, "1")] = {
+            **ast.make_row(1, "1", {}, {"sport": "run", "date": old.isoformat()}),
+            "account_fp": FP,
+        }
+        queue = jobqueue.MemoryJobQueue()
+        ctx = mock.Mock(store=store, queue=queue, conn=None)
+        with mock.patch.object(hj, "_now", lambda: NOW), mock.patch.dict(os.environ, {"REPORT_TZ": TZ_NAME}):
+            aj.sweep(mock.Mock(payload={}), ctx)
+        self.assertEqual(store.analysis_store.rows, {})
+        self.assertEqual(queue.rows(), [])
+
     def test_metrics_version_is_part_of_the_rederive_key(self):
         self.assertIn(f"m{at.METRICS_VERSION}", aj._rederive_key("1.0+b", 0))
         self.assertRegex(aj._rederive_key("1.0+b", 3), jobqueue.KEY_RE.pattern)

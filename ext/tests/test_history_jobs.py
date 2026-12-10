@@ -708,6 +708,20 @@ class Retention(Harness):
         self.assertEqual(self.store.days(fp, old, old), [])
         self.vectors.delete.assert_called_once_with(ids=[history_docs.doc_id("day", old)])
 
+    def test_a_sweep_under_an_account_mismatch_still_deletes_old_rows(self):
+        # review 1.4.1 C9: with history.meta flagging another account, the sweep returned before every retention.
+        fp = "e" * 64
+        self.store.meta_set(hs.META_ACCOUNT, fp)
+        self.store.meta_set(hs.META_MISMATCH, "yes")
+        old = TODAY - dt.timedelta(days=hx.RETENTION_DAYS + 3)
+        self.store.upsert_day(fp, old, {"mode": "key", "sessions": 0, "missing": []}, True)
+        job, ctx = self.ctx({})
+        ctx.vectors = self.vectors
+        hj.sweep(job, ctx)
+        self.assertEqual(self.store.days(fp, old, old), [])
+        self.vectors.delete.assert_called_once_with(ids=[history_docs.doc_id("day", old)])
+        self.assertEqual(self.queue.rows(), [])  # nothing queued for the other account
+
     def test_sweep_removes_check_ins_older_than_90_days(self):
         import checkin
         import checkin_store

@@ -20,7 +20,7 @@ GuardedGarmin: call guard, token bucket, quiet window).
 - build_week {"start" (a Monday), "cascade"?, "fetch_load"?}: the week's numbers from its stored days, plus one
   get_training_status in full mode (kept in the row, so rebuilds call nothing), then embed_doc for the week and
   build_week for the next week while cascade > 0 (its HRV and volume comparisons read this week).
-- sweep {"late"?}: retention, the last 3 days (late syncs), the newest missing day (starts the backfill
+- sweep {"late"?}: retention (also while history.meta flags another account), the last 3 days (late syncs), the newest missing day (starts the backfill
   chain), up to REFETCH_PER_SWEEP older days that are still not final (a source failed on every attempt; a day
   already fetched again once only on the late sweep), the floor probes, weeks whose days are all final but
   whose row is missing or not final, and with "late" the empty or partial days of the last 30 days once more.
@@ -534,17 +534,18 @@ def _analysis_retention(store: Any) -> None:
 def sweep(job: Any, ctx: Any) -> None:
     p = job.payload or {}
     store, conn = ctx.store, ctx.conn
-    if store.meta_get(hs.META_MISMATCH, conn=conn) == "yes":
-        LOG.info("history: sweep skipped: the Garmin account changed")
-        return
     today = _now().date()
     yesterday = today - dt.timedelta(days=1)
-    fp = store.meta_get(hs.META_ACCOUNT, conn=conn)
+    # The retention first: it reads no Garmin data and holds for every account, also while another one is signed in.
     removed = store.retention(today - dt.timedelta(days=hx.RETENTION_DAYS))
     _vectors_delete(ctx, removed.get("doc_ids") or [])
     _plan_retention(store, today)
     _checkin_retention(store)
     _analysis_retention(store)
+    if store.meta_get(hs.META_MISMATCH, conn=conn) == "yes":
+        LOG.info("history: sweep queued nothing: the Garmin account changed")
+        return
+    fp = store.meta_get(hs.META_ACCOUNT, conn=conn)
     if not fp:
         _enqueue(
             ctx, "index_day", f"index_day:{yesterday.isoformat()}", {"date": yesterday.isoformat(), "backfill": True}

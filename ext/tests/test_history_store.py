@@ -443,6 +443,24 @@ class PostgresStore(StoreContract, unittest.TestCase):
             left = [str(r[0]) for r in c.execute("SELECT langchain_id FROM history.doc_vectors").fetchall()]
         self.assertEqual(left, [keep_id])
 
+    def test_retention_deletes_vectors_a_stopped_run_left(self):
+        # review 1.4.1 C8: the days went in the first transaction, their vectors by id in a second; a run stopped
+        # in between left vectors whose days no later run deletes. Vectors dated before the cutoff go too.
+        old = MONDAY - dt.timedelta(days=30)
+        lid = history_docs.doc_id("day", old)
+        with self.store.transaction() as c:
+            c.execute(
+                "INSERT INTO history.doc_vectors (langchain_id, content, embedding, doc_key, kind, "
+                "start_date, end_date, account_fp, embed_model) VALUES (%s, 'x', "
+                "array_fill(0.1::real, ARRAY[384])::vector, 'k', 'day', %s, %s, %s, 'm')",
+                (lid, old.isoformat(), old.isoformat(), FP),
+            )
+        out = self.store.retention(MONDAY)
+        self.assertEqual((out["days"], out["vectors"]), (0, 1))
+        with self.store.transaction() as c:
+            left = c.execute("SELECT count(*) FROM history.doc_vectors WHERE langchain_id = %s", (lid,)).fetchone()[0]
+        self.assertEqual(left, 0)
+
     def test_jsonb_round_trip_keeps_types(self):
         self.store.upsert_day(FP, D, day(resp_sleep_avg=14.5), False)
         n = self.store.days(FP, D, D)[0]["numbers"]

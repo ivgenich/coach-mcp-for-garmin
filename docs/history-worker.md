@@ -197,6 +197,9 @@ time it may run next, and a lease.
 - **Retries.** A failed job waits 1 min, 5 min, 30 min, 2 h, then 6 h (each +-20% so retries
   spread out), and after 6 attempts it is `failed`: the dead-letter state, kept 30 days.
   Bad input and "no data" are not retried. Done jobs are deleted after 7 days.
+- **Retention.** The daily sweep deletes the days, weeks, their vectors (and any vector dated before the
+  retention's first day, so a sweep stopped half way leaves none for good), plans, check-ins and analyses past
+  their retention first, also while `history.meta` records another Garmin account (it then queues nothing else).
 - **Deploys.** The `analysis_sweep` and `rebuild` jobs carry the versions of the build that queued them. A
   worker of an older build puts such a job back for a minute (`newer_build`), so during a deploy the old worker
   never runs the new app's job with its old rules; after 2 hours (a worker left on an older release) the job
@@ -293,8 +296,8 @@ SELECT key, attempts, last_error_group, finished_at FROM history.jobs WHERE stat
 `last_error_group` is a fixed name: `rate_limited`, `login`, `unavailable`, `no_data`,
 `bad_input`, `internal`, `lease_expired`, `token_stale`, `profile_missing`, `quiet_window`, `live_busy`,
 `bucket`, `cooldown`, `daily_cap`, `guard_unavailable` or a handler's own (for example
-`account_mismatch`, `prepare_stale` when a day changed while its Garmin data was fetched, or `fit_busy` when
-every FIT slot stayed taken).
+`account_mismatch`, `prepare_stale` when a day changed while its Garmin data was fetched, `fit_busy` when
+every FIT slot stayed taken, `newer_build` or `switch_off` for a job put back during a deploy).
 
 To run a failed job again after fixing the cause, delete its row; the next sweep adds it
 again:

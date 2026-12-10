@@ -63,6 +63,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
   hours instead of completing it, so turning the switch on no longer loses the day's scan; the history `rebuild`
   carries its build's versions and an older worker puts it back; a job put back for a newer build ends after 2
   hours with one WARNING instead of looping for ever after a rollback.
+- History worker, retention: the daily sweeps delete rows past their retention also while another Garmin account
+  is signed in, and the history sweep deletes every vector dated before the retention's first day, so a sweep
+  stopped between its two steps no longer leaves a day's text in `history.doc_vectors` for good.
 
 ## [1.4.0] - 2026-12-10
 

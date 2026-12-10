@@ -689,7 +689,8 @@ class PgHistoryStore:
 
     def retention(self, cutoff) -> Dict[str, Any]:
         """Deletes days and weeks before cutoff (all accounts), then their vectors in history.doc_vectors (own
-        transaction, only when that table exists) and in the deprecated langchain_pg_* collection."""
+        transaction, only when that table exists; also every vector dated before cutoff) and in the deprecated
+        langchain_pg_* collection."""
         cut = _date(cutoff)
         with self.transaction() as c:
             days = [r[0] for r in self._rows(c, f"DELETE FROM {SCHEMA}.days WHERE day < %s RETURNING day", (cut,))]
@@ -705,15 +706,18 @@ class PgHistoryStore:
                     "(SELECT uuid FROM langchain_pg_collection WHERE name = %s)",
                     (ids, COLLECTION_NAME),
                 )
+        # The vectors of those days and weeks, and by date any an earlier run left behind (it stopped between the
+        # two transactions: its days are gone, so their ids are not known any more). start_date is YYYY-MM-DD text.
         vectors = 0
-        if ids:
-            with self.transaction() as c:
-                if self._rows(c, "SELECT to_regclass(%s)", (DOC_VECTORS,))[0][0] is not None:
-                    vectors = len(
-                        self._rows(
-                            c, f"DELETE FROM {DOC_VECTORS} WHERE langchain_id = ANY(%s::uuid[]) RETURNING 1", (ids,)
-                        )
+        with self.transaction() as c:
+            if self._rows(c, "SELECT to_regclass(%s)", (DOC_VECTORS,))[0][0] is not None:
+                vectors = len(
+                    self._rows(
+                        c,
+                        f"DELETE FROM {DOC_VECTORS} WHERE langchain_id = ANY(%s::uuid[]) OR start_date < %s RETURNING 1",
+                        (ids, cut.isoformat()),
                     )
+                )
         if days or weeks:
             LOG.info("history: retention removed %d days, %d weeks and %d vectors", len(days), len(weeks), vectors)
         return {"days": len(days), "weeks": len(weeks), "doc_ids": ids, "vectors": vectors}

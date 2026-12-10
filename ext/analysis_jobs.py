@@ -220,11 +220,11 @@ def sweep(job: Any, ctx: Any) -> None:
         hj.put_back(job, SWEEP_NEWER_WAIT_S, "newer_build")  # returns once the job is too old: it ends here
         return
     store, conn = ctx.store, ctx.conn
-    if store.meta_get(hs.META_MISMATCH, conn=conn) == "yes":
-        LOG.info("analysis: sweep skipped: the Garmin account changed")
-        return
     astore = _store(ctx)
-    astore.retention(_today())
+    astore.retention(_today())  # every account's, also while another account is signed in
+    if store.meta_get(hs.META_MISMATCH, conn=conn) == "yes":
+        LOG.info("analysis: sweep queued nothing: the Garmin account changed")
+        return
     fp = store.meta_get(hs.META_ACCOUNT, conn=conn)
     analyzer = ast.analyzer()
     if not fp or analyzer is None:
