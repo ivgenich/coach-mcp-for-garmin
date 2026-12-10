@@ -228,7 +228,9 @@ and does nothing (no Garmin call, a log line), so none stays queued. `compose.hi
   `analyze_activity` called from Claude stores the same activity again with them. Its laps of a one-step workout
   have no step, and count as one steady block for `ef` all the same.
 - `analysis_rederive`: 200 rows at a time re-derived from their stored extract, no Garmin call. It takes no Garmin
-  call and none of the daily share, so a new metrics version re-derives a six-month store within the day.
+  call and none of the daily share, so a new metrics version re-derives a six-month store within the day. When
+  the activity already has a row under the new rules version (`analyze_activity` stored it again with its
+  targets), that row stays and the old one is only deleted.
 
 Pacing and the shared budget: every call goes through the guard below (5 s apart, 300 a day, 12:00 to 22:00,
 the pause after a rate limit). The scan and analysis jobs are queued at priority -10, so a queued `index_day` job

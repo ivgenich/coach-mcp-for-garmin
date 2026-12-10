@@ -52,6 +52,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
   value for the set instead of an internal error; a FIT lap's power or heart rate of 0 is no value, as in the splits.
 - Stored analyses: an `analyze_activity` call in which the calendar, the planned workout, a ride's FTP or the
   feedback store failed no longer replaces an analysis already stored under the same rules (it lost the targets).
+- Stored analyses: after a rules version change, re-deriving an old row no longer overwrites a row the activity
+  already has under the new rules (a live `analyze_activity` call's, with its targets); the old row is deleted.
 
 ## [1.4.0] - 2026-12-10
 

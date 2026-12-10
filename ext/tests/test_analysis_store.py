@@ -236,6 +236,18 @@ class Rederive(unittest.TestCase):
         self.assertEqual(row["result"], {"rules_version": "2", "seconds": 4200.0})
         self.assertEqual(row["extract"], ast.check_extract(run_extract((TODAY - dt.timedelta(days=1)).isoformat())))
 
+    def test_a_rederived_old_row_never_replaces_a_newer_one(self):
+        # 1.4.1 (review C20): a row of the old rules (the worker's, no targets) and a live row of the new rules
+        # (with its targets) of one activity: the re-derived old row overwrote the live one. Now the old row goes.
+        live = ast.make_row(
+            1, "2", {"rules_version": "2", "live": 1}, run_extract((TODAY - dt.timedelta(days=1)).isoformat())
+        )
+        self.store.save(FP, live)
+        aj.rederive_rows(self.store, FP, self.analyzer, 50)
+        self.assertEqual([k for k in self.store.rows if k[1] == 1], [(FP, 1, "2")])
+        self.assertEqual(self.store.rows[(FP, 1, "2")]["result"], {"rules_version": "2", "live": 1})
+        self.assertEqual({k[2] for k in self.store.rows}, {"2"})
+
     def test_a_metrics_bump_alone_keeps_the_result(self):
         same = ast.Analyzer("1", self.analyzer.analyze, self.analyzer.derive)
         for row in self.store.rows.values():
