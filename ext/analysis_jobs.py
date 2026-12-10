@@ -6,7 +6,8 @@ with the switch on queues the sweep at its start, and no job may stay queued). h
 the daily analysis_sweep with the switch on, and history_jobs.sweep() deletes the rows past the history's
 retention either way.
 
-- analysis_sweep {} (no Garmin): the retention, an analysis_rederive when a stored row has another rules or
+- analysis_sweep {"m", "rules"} (no Garmin; the metrics and rules versions of the build that queued it: a worker of
+  an older build puts it back, so during a deploy the old worker cannot complete the new app's sweep): the retention, an analysis_rederive when a stored row has another rules or
   metrics version, the scan of the last SCAN_DAYS days (new activities), the next older scan while the backfill
   has not reached BACKFILL_DAYS back (meta META_OLDEST: the oldest day a scan finished), and one older window
   the backfill has passed, a different one each day over REVISIT_WINDOWS (an analysis that failed for good is
@@ -45,7 +46,7 @@ import os
 import re
 import threading
 import time
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
 
 import analysis_store as ast
 import analysis_trend as at
@@ -58,6 +59,8 @@ LOG = logging.getLogger("garmin_ext.analysis")
 
 SWITCH_ENV = "ANALYSIS_STORE"
 KINDS = ("analysis_sweep", "analysis_scan", "analysis_one", "analysis_rederive")
+# A sweep queued by a newer build waits this long on an older worker (the deploy replaces that worker).
+SWEEP_NEWER_WAIT_S = 60.0
 BACKFILL_DAYS = 183  # six months
 SCAN_DAYS = 14
 LIST_LIMIT = 100
@@ -190,7 +193,23 @@ def _rederive_key(rules: str, n: int) -> str:
     return f"analysis_rederive:{_KEY_UNSAFE.sub('-', rules)}:m{at.METRICS_VERSION}:{n}"
 
 
+def _from_newer_build(payload: Any, analyzer: Optional[ast.Analyzer]) -> bool:
+    """True when the sweep was queued by a build with a newer metrics or rules version than this worker's: during
+    a deploy the old worker may still run for a few seconds and must not complete the new app's sweep (it would
+    see no stale row and the re-derive would wait a day)."""
+    if not isinstance(payload, Mapping):
+        return False
+    m = payload.get("m")
+    if isinstance(m, int) and not isinstance(m, bool) and m > at.METRICS_VERSION:
+        return True
+    rules, own = payload.get("rules"), str(analyzer.rules_version) if analyzer is not None else ""
+    return isinstance(rules, str) and rules.isdigit() and own.isdigit() and int(rules) > int(own)
+
+
 def sweep(job: Any, ctx: Any) -> None:
+    if _from_newer_build(getattr(job, "payload", None), ast.analyzer()):
+        LOG.info("analysis: sweep put back: a newer build queued it")
+        raise hj._defer(SWEEP_NEWER_WAIT_S, "newer_build")
     store, conn = ctx.store, ctx.conn
     if store.meta_get(hs.META_MISMATCH, conn=conn) == "yes":
         LOG.info("analysis: sweep skipped: the Garmin account changed")
@@ -426,7 +445,11 @@ def scheduled_jobs(today: dt.date, environ: Optional[Any] = None) -> List[Tuple[
     """The daily analysis_sweep, with the switch on; [] without."""
     if not switch_on(environ):
         return []
-    return [("analysis_sweep", f"analysis_sweep:{today.isoformat()}", {})]
+    analyzer = ast.analyzer()
+    payload: Dict[str, Any] = {"m": at.METRICS_VERSION}
+    if analyzer is not None:
+        payload["rules"] = str(analyzer.rules_version)
+    return [("analysis_sweep", f"analysis_sweep:{today.isoformat()}", payload)]
 
 
 def switched_off(job: Any, ctx: Any) -> None:

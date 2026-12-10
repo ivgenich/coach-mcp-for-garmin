@@ -726,6 +726,23 @@ class Switch(unittest.TestCase):
         self.assertEqual({r.kind for r in analysis}, {"analysis_sweep", "analysis_one"})
         self.assertEqual(aj.scheduled_jobs(TODAY, environ={"ANALYSIS_STORE": "on"})[0][0], "analysis_sweep")
 
+    def test_an_older_worker_puts_back_a_newer_builds_sweep(self):
+        """1.4.0 app test: at a deploy the old worker (metrics version 1) completed the new app's sweep, found no
+        stale row, and the re-derive waited a day. The sweep carries its build's versions; an older worker defers."""
+        ((_kind, _key, payload),) = aj.scheduled_jobs(TODAY, environ={"ANALYSIS_STORE": "on"})
+        self.assertEqual(payload["m"], at.METRICS_VERSION)
+        newer = mock.Mock(payload={**payload, "m": at.METRICS_VERSION + 1})
+        with self.assertRaises(jobqueue.Defer) as caught:
+            aj.sweep(newer, mock.Mock())
+        self.assertEqual(caught.exception.group, "newer_build")
+        analyzer = ast.analyzer()
+        if analyzer is not None and str(analyzer.rules_version).isdigit():
+            ahead = mock.Mock(payload={"m": at.METRICS_VERSION, "rules": str(int(analyzer.rules_version) + 1)})
+            self.assertRaises(jobqueue.Defer, aj.sweep, ahead, mock.Mock())
+        for same in ({}, payload, {"m": at.METRICS_VERSION - 1}, {"m": True, "rules": "x"}):
+            with self.subTest(payload=same):
+                self.assertFalse(aj._from_newer_build(same, analyzer))
+
     def test_history_schedule_adds_the_sweep_only_with_the_switch(self):
         store = hs.MemoryHistoryStore()
         with mock.patch.dict(os.environ, {"ANALYSIS_STORE": ""}):
