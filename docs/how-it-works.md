@@ -169,8 +169,8 @@ and coaches linked to your Garmin account. Before they reach Claude, the server 
 invisible and control characters, caps their length and replaces most links and HTML tags
 with `[link]` and `[html]` (`ext/text_hygiene.py`). Every other text value of an upstream
 answer (an id, an enum word such as a FIT file's `sport`) loses its invisible characters and its
-markdown images, markdown links and HTML tags too; a plain URL stays there, since some are
-Garmin's own (`url`). The server instructions and tool
+markdown images (reference-style ones too, and the `]:` of a link definition), markdown links, HTML
+tags and `<https://...>` links too; a plain URL stays there, since some are Garmin's own (`url`). The server instructions and tool
 descriptions tell Claude that this text is data. That lowers the risk of prompt injection
 but cannot remove it: a visible instruction in a workout description still reaches Claude
 as text. Take care when the same chat also has connectors that can act, such as sending

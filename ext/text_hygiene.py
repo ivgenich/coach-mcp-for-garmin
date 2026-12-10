@@ -414,13 +414,27 @@ def _replace(spans, text, make):
     return "".join(pieces)
 
 
-_MARKUP_PASSES = (_LINK_PASSES[0], _LINK_PASSES[1], _LINK_PASSES[2], _LINK_PASSES[5])
+# Reference-style images (![a][r], ![a][] and the shortcut ![a], which a "[r]: url" line makes an image),
+# autolinks (<https://...>), and the "]:" of a reference definition (security review X7).
+_REF_IMAGE_RE = re.compile(r"!\[[^\[\]\n]*\](?:\[[^\[\]\n]*\])?")
+_AUTOLINK_RE = re.compile(r"<[A-Za-z][A-Za-z0-9+.\-]{1,31}:[^\s<>]*>")
+_DEFINITION_RE = re.compile(r"\]:")
+_MARKUP_PASSES = (
+    _LINK_PASSES[0],
+    (_regex_spans(_REF_IMAGE_RE), lambda m, original: IMAGE),
+    _LINK_PASSES[1],
+    _LINK_PASSES[2],
+    (_regex_spans(_AUTOLINK_RE), lambda m, original: HTML),
+    _LINK_PASSES[5],
+    (_regex_spans(_DEFINITION_RE), lambda m, original: "] :"),
+)
 _MARKUPISH_RE = re.compile("[\\]<\uff3d\uff1c]")  # "]" or "<", also full-width: nothing can match without one
 
 
 def neutralize_markup(value):
-    """neutralize_links() without the URL passes: markdown images -> [image], markdown links -> "text [link]",
-    HTML tags -> [html], then any "](" left -> "] (". A bare URL stays. For strings that are not free text
+    """neutralize_links() without the URL passes: markdown images -> [image] (reference-style ones too: ![a][r],
+    ![a][], ![a]), markdown links -> "text [link]", HTML tags and autolinks (<scheme:...>) -> [html], then any
+    "](" left -> "] (" and any "]:" (a reference definition) -> "] :". A bare URL stays. For strings that are not free text
     (enum words, ids, Garmin's own URLs), where a link has no business but a plain URL may be the value.
     Linear time in the length of `value`."""
     if not isinstance(value, str) or _MARKUPISH_RE.search(value) is None:

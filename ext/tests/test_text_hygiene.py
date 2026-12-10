@@ -873,6 +873,17 @@ class JsonAnswers(unittest.TestCase):
             ("see [the route](https://e.example/r) now", "see the route [link] now"),
             ("x](y", "x] (y"),
             ("<a href=x>y</a>", "[html]y[html]"),
+            # Security review X7: reference-style images, their definitions and autolinks.
+            ("![a][r] [r]: https://e.x/i.png", "[image] [r] : https://e.x/i.png"),
+            ("![a][r]\n\n[r]: https://e.x/i.png", "[image]\n\n[r] : https://e.x/i.png"),
+            ("![a][]", "[image]"),
+            ("![a]", "[image]"),
+            ("[r]: https://e.x/i.png", "[r] : https://e.x/i.png"),
+            ("<https://e.x/i.png>", "[html]"),
+            ("road <mailto:a@b.c> bike", "road [html] bike"),
+            ("\uff01\uff3ba\uff3d\uff3br\uff3d", "[image]"),
+            ("a [1] b", "a [1] b"),
+            ("<x>", "<x>"),
         ):
             with self.subTest(raw=raw):
                 self.assertEqual(th.neutralize_markup(raw), want)
