@@ -137,6 +137,52 @@ class Dependencies(unittest.TestCase):
         self.assertEqual(module.EXT, os.path.join(ROOT, "packaging", "coach_garmin", "ext"))
         self.assertEqual(module.SOURCE_ROOT, ROOT)
 
+    def test_the_bundle_checkbox_turns_on_the_local_database(self):
+        """The bundle's local_db checkbox arrives as LOCAL_DB=true or false (docs/local-database.md)."""
+        module = load("coach_garmin_checkbox_test", "packaging/coach_garmin/__init__.py")
+        plans = {"PLAN_TOOLS": "on", "PLAN_TRACKING": "on", "ACTIVITY_FEEDBACK": "on"}
+        cases = [
+            # full mode: the database, the check-in, the stored analyses and the plans; never PLAN_WRITES.
+            (
+                {"GARMIN_AUTH": "full", "LOCAL_DB": "true"},
+                {"GARMIN_AUTH": "full", "LOCAL_DB": "on", "CHECKIN": "on", "ANALYSIS_STORE": "on", **plans},
+            ),
+            # key mode has no plan tools.
+            (
+                {"GARMIN_AUTH": " key ", "LOCAL_DB": "True"},
+                {"GARMIN_AUTH": " key ", "LOCAL_DB": "on", "CHECKIN": "on", "ANALYSIS_STORE": "on"},
+            ),
+            # A switch already set keeps its value.
+            (
+                {"GARMIN_AUTH": "full", "LOCAL_DB": "true", "CHECKIN": "off"},
+                {"GARMIN_AUTH": "full", "LOCAL_DB": "on", "CHECKIN": "off", "ANALYSIS_STORE": "on", **plans},
+            ),
+            ({"GARMIN_AUTH": "full", "LOCAL_DB": "false"}, {"GARMIN_AUTH": "full", "LOCAL_DB": "off"}),
+            # The server's own values, and none, are left for its own check.
+            ({"LOCAL_DB": "on"}, {"LOCAL_DB": "on"}),
+            ({"LOCAL_DB": "/tmp/x.db"}, {"LOCAL_DB": "/tmp/x.db"}),
+            ({"LOCAL_DB": "yes"}, {"LOCAL_DB": "yes"}),
+            ({}, {}),
+        ]
+        for env, want in cases:
+            with self.subTest(env=env):
+                got = dict(env)
+                module.local_db_checkbox(got)
+                self.assertEqual(got, want)
+                self.assertNotIn("PLAN_WRITES", got)
+        # The switches it turns on are the ones the server reads, and the server accepts them all together.
+        ext = os.path.join(ROOT, "ext")
+        sys.path.insert(0, ext)
+        self.addCleanup(sys.path.remove, ext)
+        import feature_config
+
+        for auth in ("full", "key"):
+            with self.subTest(auth=auth):
+                env = {"GARMIN_AUTH": auth, "LOCAL_DB": "true", "HOME": "/home/x"}
+                module.local_db_checkbox(env)
+                self.assertEqual(feature_config.problems(env), [])
+                self.assertTrue(feature_config.load(env).local_db)
+
     def test_from_the_sources_ext_and_vendor_go_on_the_path(self):
         """Run from a checkout or the .mcpb folder (no coach_garmin/ext/): ROOT/ext, and ROOT/vendor when
         garmin_mcp is not installed."""
@@ -465,8 +511,9 @@ class Bundle(unittest.TestCase):
             ["run", "--frozen", "--no-editable", "--python", "3.12", "--directory", "${__dirname}", "coach-garmin"],
         )
         self.assertEqual(manifest["compatibility"]["runtimes"]["python"], ">=3.12")
-        # Every variable is a real setting, filled from a user_config entry of the same name, and only the
-        # key is optional and secret. GARMIN_AUTH has no default, as in the server and server.json.
+        # Every variable is a real setting, filled from a user_config entry of the same name; only the key and
+        # the local database are optional, and only the key is secret. GARMIN_AUTH has no default, as in the
+        # server and server.json.
         example = read(os.path.join(ROOT, ".env.example"))
         users = manifest["user_config"]
         for name, value in config["env"].items():
@@ -481,6 +528,11 @@ class Bundle(unittest.TestCase):
         self.assertEqual(
             [k for k, v in users.items() if v.get("sensitive")], ["garmin_personal_api_key"], "only the key is secret"
         )
+        # The local database is a checkbox, off unless ticked (docs/local-install.md); the launcher turns its
+        # true or false into LOCAL_DB's on or off.
+        local = users["local_db"]
+        self.assertEqual((local["type"], local["required"], local["default"]), ("boolean", False, False))
+        self.assertEqual(local["title"], "Keep plans, check-ins and analyses on this computer")
 
     def test_server_json_must_name_the_release_file_and_its_hash(self):
         sha = "a" * 64

@@ -40,6 +40,10 @@ and so what a MAJOR, MINOR or PATCH release may change:
   with plan tracking and feedback per activity, the check-ins and the stored analyses of a local install, with
   the Postgres stores' rules and retention; the signed-in Garmin account is bound from one guarded read at each
   start; no history search or worker ([Local database](docs/local-database.md)).
+- The Claude Desktop bundle has the setting **Keep plans, check-ins and analyses on this computer**, off unless
+  ticked: it turns on the local database with the check-in, the stored analyses and, in `full` mode, the plans
+  with tracking and feedback per activity; never plan writes. The README's first screen says so
+  ([Local database](docs/local-database.md#turn-it-on)).
 
 ## [1.4.0] - 2026-12-10
 

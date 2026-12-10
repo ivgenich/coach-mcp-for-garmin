@@ -13,7 +13,7 @@ verdict instead of guessing, and it works in Claude on your phone, not only on y
 
 | Try it locally | Use it from your phone |
 |---|---|
-| Free, about 2 minutes, for Claude Desktop and Claude Code on your computer: a bundle to open, or one `uvx` line. No server and no domain; the read-only core, without the plans, check-ins and feedback. [Local install](docs/local-install.md) | Hosted: your own server (Docker, a VPS, Railway and others) for claude.ai on the web, the phone apps and every other Claude app, with every optional feature. [Quickstart](#quickstart) |
+| Free, about 2 minutes, for Claude Desktop and Claude Code on your computer: a bundle to open, or one `uvx` line. No server and no domain; the read-only core, and the plans, check-ins and feedback in one file on your computer if you turn that on. No history search, and plans never go to your Garmin calendar. [Local install](docs/local-install.md) | Hosted: your own server (Docker, a VPS, Railway and others) for claude.ai on the web, the phone apps and every other Claude app, with every optional feature. [Quickstart](#quickstart) |
 
 [![Illustration with sample data: asked "How am I today?", get_daily_status answers Green, no flags, sleep 6:15, HRV 58 ms, and "Train as planned." for an easy 48-minute run.](docs/assets/daily-status-example.png)](docs/daily-status.md)
 

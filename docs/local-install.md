@@ -42,6 +42,8 @@ In `key` mode skip this step: [create a key](garmin-login.md#key-mode-create-a-k
    **Install**.
 3. Fill in the Garmin mode (`full` or `key`), your time zone and, in `key` mode only, your Garmin
    Personal API key. Claude Desktop keeps the key as a secret setting.
+4. Optional: tick **Keep plans, check-ins and analyses on this computer** to keep them in one file
+   on your computer ([Local database](local-database.md)). It is off unless you tick it.
 
 The first start takes a minute or two: uv downloads Python 3.12 and the server's packages, exactly
 the versions in the bundle's `uv.lock`, each checked by its hash.
@@ -88,12 +90,18 @@ and a recommendation for today. If it doesn't: [Troubleshooting](troubleshooting
 The read-only core: every tool of your mode ([Tools](tools.md) lists them), the daily and weekly
 status, the comparison of two periods, the course profile and the activity analysis.
 
-These need a database: [training plans](training-plan.md), the
+With the local database, also [training plans](training-plan.md) (`full` mode), the
 [morning check-in](tools.md#morning-check-in), [feedback](training-plan.md#feedback-per-activity) and
-stored activity analyses. A local install keeps them in one SQLite file when you turn on `LOCAL_DB`
-([Local database](local-database.md)); without it, their settings need `DATABASE_URL`, and the server
-does not start with them on and no database. [History search](history-search.md) and writing plans to
-the Garmin calendar need the hosted setup.
+stored activity analyses, kept in one SQLite file on your computer ([Local database](local-database.md)):
+
+- The bundle: tick **Keep plans, check-ins and analyses on this computer** in its settings
+  (**Settings > Extensions**). It turns on all of them that fit your mode.
+- The `uvx` line: add `LOCAL_DB=on` and the switches you want to its `env`
+  ([Turn it on](local-database.md#turn-it-on)).
+
+Without the local database these features need `DATABASE_URL`, and the server does not start with them
+on and no database. [History search](history-search.md) and writing plans to the Garmin calendar need
+the hosted setup.
 
 ## Where things live
 
@@ -102,6 +110,7 @@ the Garmin calendar need the hosted setup.
 | The Garmin login (`full` mode) | `.garminconnect` and `.garminconnect_base64` in your home folder (`GARMINTOKENS` moves them), readable by you only |
 | The Personal API key (`key` mode) | Claude Desktop's extension settings, or Claude Code's settings file |
 | `key` mode's access token, for 24 hours | `.config/garmin-key/token.json` in your home folder |
+| The local database, when it is on | `.local/share/coach-mcp/coach.db` in your home folder (on Windows `%LOCALAPPDATA%\coach-mcp\coach.db`) |
 | Python and the packages | uv's own folders (`uv cache dir` shows the cache) |
 
 The tokens are plain files in your home folder: anyone who can read your files can use your Garmin
@@ -115,5 +124,5 @@ line: change the version after `@v` to the new release's.
 ## Remove
 
 Remove the extension in **Settings > Extensions** (or `claude mcp remove garmin-coach --scope user`),
-then delete `.garminconnect`, `.garminconnect_base64` and `.config/garmin-key` in your home folder. In
-`key` mode, also delete the key in Garmin Connect.
+then delete `.garminconnect`, `.garminconnect_base64` and `.config/garmin-key` in your home folder, and
+the local database's file if you turned it on. In `key` mode, also delete the key in Garmin Connect.

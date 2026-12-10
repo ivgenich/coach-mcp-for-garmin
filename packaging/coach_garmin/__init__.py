@@ -15,12 +15,35 @@ goes on sys.path first. `python -m coach_garmin` runs coach-garmin.
 import importlib.util
 import os
 import sys
+from typing import MutableMapping
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 EXT = os.path.join(HERE, "ext")
 # Run from the sources instead of the wheel (a checkout, or the .mcpb folder should the host run
 # __main__.py as a file): ext/ and vendor/ are then two folders up, beside packaging/.
 SOURCE_ROOT = os.path.dirname(os.path.dirname(HERE))
+
+
+# The bundle's setting "Keep plans, check-ins and analyses on this computer" (packaging/mcpb/manifest.json) is a
+# checkbox, and Claude Desktop sends a checkbox as LOCAL_DB=true or false. true turns on the local database and
+# the switches it makes useful (docs/local-database.md); the plan switches only in full mode, where the plan
+# tools work. PLAN_WRITES stays off. A switch already set keeps its value.
+LOCAL_SWITCHES = ("CHECKIN", "ANALYSIS_STORE")
+LOCAL_PLAN_SWITCHES = ("PLAN_TOOLS", "PLAN_TRACKING", "ACTIVITY_FEEDBACK")
+
+
+def local_db_checkbox(env: MutableMapping[str, str]) -> None:
+    """LOCAL_DB=true: LOCAL_DB=on and the local switches; LOCAL_DB=false: LOCAL_DB=off. Any other value is left
+    as it is, for the server's own check."""
+    value = (env.get("LOCAL_DB") or "").strip().lower()
+    if value == "false":
+        env["LOCAL_DB"] = "off"
+    elif value == "true":
+        env["LOCAL_DB"] = "on"
+        full = (env.get("GARMIN_AUTH") or "").strip().lower() == "full"
+        for name in LOCAL_SWITCHES + (LOCAL_PLAN_SWITCHES if full else ()):
+            if not (env.get(name) or "").strip():
+                env[name] = "on"
 
 
 def _ext_on_path() -> None:
@@ -35,6 +58,7 @@ def _ext_on_path() -> None:
 def main() -> None:
     """coach-garmin: run the server over stdio (GARMIN_MCP_TRANSPORT may still say otherwise)."""
     os.environ.setdefault("GARMIN_MCP_TRANSPORT", "stdio")
+    local_db_checkbox(os.environ)
     _ext_on_path()
     import launch
 
