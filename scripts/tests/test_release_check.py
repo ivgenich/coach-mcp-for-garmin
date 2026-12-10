@@ -16,7 +16,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import livefakes
 
-ALL_IDS = ["R1", "R2", "R3", "R4", "R6", "R7", "R8", "R9", "R10", "R11", "R12", "R13"]
+ALL_IDS = ["R1", "R2", "R3", "R4", "R6", "R7", "R8", "R9", "R10", "R11", "R12", "R13", "R14"]
 
 
 class Base(unittest.TestCase):
@@ -87,7 +87,10 @@ class GoodRepoTest(Base):
         self.assertIn(
             "PASS R9 personal details: 2 denylist entries, 0 hits in the HEAD tree, commit metadata and history", out
         )
-        self.assertIn("PASS R10 modes: 2 scripts are executable in the index", out)
+        self.assertIn("PASS R10 modes: 3 scripts are executable in the index", out)
+        self.assertRegex(
+            out, r"PASS R14 bundle: server.json names the release's coach-mcp-for-garmin.mcpb, sha256 [0-9a-f]{64}\n"
+        )
         self.assertTrue(out.rstrip().endswith("RESULT: PASS (ready to tag v1.0.0)"), out)
         code, out = self.rc("--expect-tag")
         self.assertEqual(code, 1, out)
@@ -358,8 +361,9 @@ class CommitIdTest(Base):
         branch = self.branch_commit()
         released = self.repo.git("rev-parse", "HEAD~1").strip()
         self.repo.write("docs/evals.md", f"# Evals\n\nRun before on `{branch[:7]}` and after.\n")
+        # Outside ext/: a change there changes the .mcpb bundle, which R14 checks.
         self.repo.write(
-            "ext/notes.py",
+            "lab/notes.py",
             f"# fixed after {released[:9]} (the release before)\n"
             "UUID = '0f8fad5b-d9cb-469f-a165-70867728950e'  # not a commit here\n"
             f"PIN = '{'ab' * 32}'  # a sha256, too long to be an id\n",
@@ -938,6 +942,38 @@ class StaticTest(unittest.TestCase):
             "python3 scripts/release-check.py --version 1.0.0 [--denylist FILE] [--expect-tag] [--since COMMIT]", text
         )
         self.assertNotRegex(text, r"\b(push|commit|tag -a)\b.*check=True")
+
+
+class BundleTest(Base):
+    """R14: server.json names the .mcpb bundle that the HEAD tree's scripts/build-mcpb.py builds."""
+
+    def test_a_changed_bundle_file_fails_until_server_json_follows(self):
+        self.repo.write("ext/launch.py", "x = 1\n")
+        self.repo.commit("ext")
+        self.repo.sync_changelog()
+        code, out = self.rc()
+        self.assertIn("FAIL R14 bundle: server.json's mcpb fileSha256 is ", out)
+        self.assertIn("run scripts/build-mcpb.py --write-server-json and commit", out)
+        self.assertOnlyFails(out, "R14")
+        livefakes.write_bundle_files(self.repo, "1.0.0")
+        self.repo.commit("server.json")
+        self.repo.sync_changelog()
+        code, out = self.rc()
+        self.assertEqual(code, 0, out)
+
+    def test_another_release_url_or_no_script_fails(self):
+        with open(os.path.join(self.repo.path, "server.json"), encoding="utf-8") as f:
+            text = f.read()
+        self.repo.write("server.json", text.replace("/v1.0.0/", "/v0.9.0/"))
+        self.repo.commit("url")
+        self.repo.sync_changelog()
+        code, out = self.rc()
+        self.assertIn("FAIL R14 bundle: server.json's mcpb identifier must be https://github.com/", out)
+        self.repo.remove("scripts/build-mcpb.py")
+        self.repo.commit("no script")
+        self.repo.sync_changelog()
+        code, out = self.rc()
+        self.assertIn("FAIL R14 bundle: scripts/build-mcpb.py is not in the HEAD tree", out)
 
 
 if __name__ == "__main__":

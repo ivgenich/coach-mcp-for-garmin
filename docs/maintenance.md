@@ -513,8 +513,13 @@ a pass.
 Set `VERSION` in `ext/version.py` to the new version (the release check fails if it
 differs), and `version` in `pyproject.toml`'s `[project]` table to the same (then run `uv lock`, which
 writes it into `uv.lock`; `scripts/tests/test_packaging.py` fails until it does), and in `server.json`
-both `version` and the image tag in `packages` (CI's `scripts/ci-checks.py version` fails while they
-differ), then run `scripts/release-check.py` before tagging (its header lists the checks). Commit and tag
+both `version` and the image tag in `packages` and the `vX.Y.Z` in the `.mcpb` URL (CI's
+`scripts/ci-checks.py version` fails while they differ). Commit, then run
+`python3 -B scripts/build-mcpb.py --write-server-json`: it builds the Claude Desktop bundle from that
+commit (the same bytes on every build) and writes its SHA-256 into `server.json`'s `fileSha256`; commit
+that too (a later change to a bundled file, such as `ext/`, `pyproject.toml` or `uv.lock`, needs the
+step again). Then run `scripts/release-check.py` before tagging (its header lists the checks; R14 builds
+the bundle again and compares). Commit and tag
 with `TZ=UTC` and your GitHub noreply address: the check refuses local time zone offsets on
 commits made after the previous release tag (before the first tag, after the baseline commit
 named in the script; `--since COMMIT` overrides it), and on the tag itself. Add a
@@ -752,7 +757,9 @@ A tag such as `v1.2.7-rc1` cannot rehearse it: the workflow starts on it, but it
 ### The MCP Registry entry
 
 `server.json` describes the server for the [MCP Registry](https://registry.modelcontextprotocol.io):
-its name `io.github.ivgenich/coach-mcp-for-garmin` and the published image. It lists no `remotes`:
+its name `io.github.ivgenich/coach-mcp-for-garmin`, the published image, and the release's
+`coach-mcp-for-garmin.mcpb` by its URL and SHA-256 (attach the file to the GitHub Release before you
+publish the entry: clients check the hash when they download it). It lists no `remotes`:
 there is no shared hosted server, each person deploys their own (the README's Quickstart). The registry lists the image only if the image carries the label
 `io.modelcontextprotocol.server.name` with that same name; the release workflow sets it on both images.
 So publish an entry only after the release's images are out (images of 1.2.3 and older have no label).

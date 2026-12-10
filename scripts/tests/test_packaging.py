@@ -485,6 +485,7 @@ class Bundle(unittest.TestCase):
     def test_server_json_must_name_the_release_file_and_its_hash(self):
         sha = "a" * 64
         url = self.bm.RELEASE_URL.format(version="1.2.3")
+        self.assertEqual(load("ci_checks_for_url", "scripts/ci-checks.py").MCPB_URL, self.bm.RELEASE_URL)
         self.assertEqual(
             url, "https://github.com/ivgenich/coach-mcp-for-garmin/releases/download/v1.2.3/coach-mcp-for-garmin.mcpb"
         )

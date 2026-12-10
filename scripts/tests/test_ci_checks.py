@@ -1868,7 +1868,13 @@ class ServerJson(unittest.TestCase):
             json.dump(entry, f)
 
     def test_a_different_version_or_image_is_a_problem(self):
-        good = {"version": "1.2.3", "packages": [{"registryType": "oci", "identifier": self.cc.IMAGE + ":1.2.3"}]}
+        bundle = {
+            "registryType": "mcpb",
+            "identifier": self.cc.MCPB_URL.format(version="1.2.3"),
+            "fileSha256": "a" * 64,
+        }
+        oci = {"registryType": "oci", "identifier": self.cc.IMAGE + ":1.2.3"}
+        good = {"version": "1.2.3", "packages": [oci, bundle]}
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "server.json")
             with mock.patch.object(self.cc, "SERVER_JSON", path):
@@ -1883,15 +1889,23 @@ class ServerJson(unittest.TestCase):
                 for entry, want in (
                     ({**good, "version": "1.2.2"}, "server.json's version is 1.2.2"),
                     (
-                        {**good, "packages": [{"registryType": "oci", "identifier": self.cc.IMAGE + ":1.2.2"}]},
+                        {**good, "packages": [{**oci, "identifier": self.cc.IMAGE + ":1.2.2"}, bundle]},
                         "it names " + self.cc.IMAGE + ":1.2.2",
                     ),
                     (
-                        {**good, "packages": [{"registryType": "oci", "identifier": self.cc.IMAGE + ":latest"}]},
+                        {**good, "packages": [{**oci, "identifier": self.cc.IMAGE + ":latest"}, bundle]},
                         ":latest",
                     ),
-                    ({**good, "packages": []}, "it names none"),
-                    ({**good, "packages": good["packages"] * 2}, "must name one OCI package"),
+                    ({**good, "packages": [bundle]}, "OCI package, " + self.cc.IMAGE + ":1.2.3; it names none"),
+                    ({**good, "packages": [oci, oci, bundle]}, "must name one OCI package"),
+                    ({**good, "packages": [oci]}, "mcpb package, https://github.com/"),
+                    ({**good, "packages": [oci, bundle, bundle]}, "must name one mcpb package"),
+                    (
+                        {**good, "packages": [oci, {**bundle, "identifier": self.cc.MCPB_URL.format(version="1.2.2")}]},
+                        "/v1.2.2/coach-mcp-for-garmin.mcpb",
+                    ),
+                    ({**good, "packages": [oci, {**bundle, "fileSha256": "A" * 64}]}, "64 lowercase hex"),
+                    ({**good, "packages": [oci, {k: v for k, v in bundle.items() if k != "fileSha256"}]}, "fileSha256"),
                 ):
                     with self.subTest(want=want):
                         self.write(path, entry)
@@ -1919,7 +1933,7 @@ class ServerJson(unittest.TestCase):
         self.assertNotIn("remotes", entry)
 
     def test_the_variables_are_the_servers(self):
-        (package,) = self.entry["packages"]
+        (package,) = [p for p in self.entry["packages"] if p["registryType"] == "oci"]
         env = {v["name"]: v for v in package["environmentVariables"]}
         with open(os.path.join(ROOT, ".env.example"), encoding="utf-8") as f:
             example = f.read()
@@ -1937,6 +1951,24 @@ class ServerJson(unittest.TestCase):
         self.assertEqual(env["GARMIN_AUTH"]["choices"], ["full", "key"])
         self.assertTrue(env["OWNER_SECRET"].get("isSecret"))
         self.assertNotIn("default", env["REPORT_TZ"])
+
+    def test_the_bundle_entry_asks_what_its_manifest_asks(self):
+        """The mcpb package: stdio, and the settings the bundle's manifest asks for (packaging/mcpb/manifest.json),
+        with the same required and secret marks; GARMIN_AUTH as in the image's entry."""
+        (package,) = [p for p in self.entry["packages"] if p["registryType"] == "mcpb"]
+        self.assertEqual(package["transport"], {"type": "stdio"})
+        self.assertIn("mcp", package["identifier"])
+        with open(os.path.join(ROOT, "packaging", "mcpb", "manifest.json"), encoding="utf-8") as f:
+            manifest = json.load(f)
+        users = manifest["user_config"]
+        env = {v["name"]: v for v in package["environmentVariables"]}
+        self.assertEqual(set(env), set(manifest["server"]["mcp_config"]["env"]))
+        for name, var in env.items():
+            with self.subTest(name=name):
+                self.assertEqual(var["isRequired"], users[name.lower()]["required"])
+                self.assertEqual(var.get("isSecret", False), users[name.lower()].get("sensitive", False))
+        self.assertEqual(env["GARMIN_AUTH"]["choices"], ["full", "key"])
+        self.assertNotIn("default", env["GARMIN_AUTH"])
 
 
 class UpstreamLag(unittest.TestCase):

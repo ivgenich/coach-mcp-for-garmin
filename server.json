@@ -56,6 +56,33 @@
           "default": "http://localhost:8080"
         }
       ]
+    },
+    {
+      "registryType": "mcpb",
+      "identifier": "https://github.com/ivgenich/coach-mcp-for-garmin/releases/download/v1.3.1/coach-mcp-for-garmin.mcpb",
+      "fileSha256": "2528b47977b809372a0c3f043bae3bf98d7bc0907cb4a25426b2a073d214d0fa",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "GARMIN_AUTH",
+          "description": "How the server reads Garmin; no default. full: log in once with coach-garmin-login in a terminal, every tool. key: a Garmin Personal API key, fewer tools",
+          "isRequired": true,
+          "choices": ["full", "key"]
+        },
+        {
+          "name": "REPORT_TZ",
+          "description": "Your IANA time zone, e.g. Europe/London; no default",
+          "isRequired": true
+        },
+        {
+          "name": "GARMIN_PERSONAL_API_KEY",
+          "description": "key mode only: your Garmin Personal API key",
+          "isRequired": false,
+          "isSecret": true
+        }
+      ]
     }
   ]
 }

@@ -82,7 +82,9 @@
         ext/version.py holds one VERSION = "X.Y.Z"; on a tag push
         (GITHUB_REF_TYPE=tag) the tag must be vX.Y.Z, and pyproject.toml's
         [project].version must be X.Y.Z always, and so must server.json's
-        version and the tag of the image it names. With --print: print
+        version, the tag of the image it names and the release in the URL
+        of its .mcpb (whose fileSha256 is 64 hex digits; release-check R14
+        checks it is the bundle's). With --print: print
         X.Y.Z alone (for scripts/ci-smoke.sh). compose.yaml and
         compose.history.yaml name the published images by one exact version,
         never "latest"; on a tag push that version must be X.Y.Z too.
@@ -273,6 +275,8 @@ HISTORY_SERVICES = ("db", "worker", "scheduler")
 # them from the checkout instead (COMPOSE_FILE in .env; SETUP_SOURCE=build scripts/setup.sh writes it).
 IMAGE = "ghcr.io/ivgenich/coach-mcp-for-garmin"
 HISTORY_IMAGE = IMAGE + "-history"
+# The Claude Desktop bundle a release carries (scripts/build-mcpb.py), as server.json names it.
+MCPB_URL = "https://github.com/ivgenich/coach-mcp-for-garmin/releases/download/v{version}/coach-mcp-for-garmin.mcpb"
 COMPOSE_BUILD = os.path.join(ROOT, "compose.build.yaml")
 COMPOSE_HISTORY_BUILD = os.path.join(ROOT, "compose.history-build.yaml")
 CHANGELOG = os.path.join(ROOT, "CHANGELOG.md")
@@ -1361,8 +1365,10 @@ def pyproject_problems(version: str) -> list[str]:
 
 
 def server_json_problems(version: str) -> list[str]:
-    """Why server.json (the MCP Registry entry) does not describe release VERSION: its version and the tag of
-    its one OCI package (IMAGE:X.Y.Z) must both be VERSION (none when they are)."""
+    """Why server.json (the MCP Registry entry) does not describe release VERSION: its version, the tag of
+    its one OCI package (IMAGE:X.Y.Z) and the release of its one mcpb package's URL must all be VERSION, and
+    that package's fileSha256 must be 64 hex digits (none when they are). Whether the hash is the bundle's is
+    release-check R14's (scripts/build-mcpb.py builds the same bytes from a commit)."""
     try:
         with open(SERVER_JSON, encoding="utf-8") as f:
             entry = json.load(f)
@@ -1379,6 +1385,17 @@ def server_json_problems(version: str) -> list[str]:
         problems.append(
             f"server.json must name one OCI package, {IMAGE}:{version}; it names "
             f"{', '.join(map(str, images)) or 'none'}"
+        )
+    bundles = [p for p in entry.get("packages") or [] if p.get("registryType") == "mcpb"]
+    if [p.get("identifier") for p in bundles] != [MCPB_URL.format(version=version)]:
+        problems.append(
+            f"server.json must name one mcpb package, {MCPB_URL.format(version=version)}; it names "
+            f"{', '.join(str(p.get('identifier')) for p in bundles) or 'none'}"
+        )
+    elif not re.fullmatch(r"[0-9a-f]{64}", str(bundles[0].get("fileSha256"))):
+        problems.append(
+            "server.json's mcpb package needs fileSha256, 64 lowercase hex digits: "
+            "run scripts/build-mcpb.py --write-server-json"
         )
     return problems
 
