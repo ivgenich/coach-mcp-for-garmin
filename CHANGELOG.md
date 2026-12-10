@@ -183,8 +183,11 @@ and so what a MAJOR, MINOR or PATCH release may change:
   `sport`) now loses markdown images, markdown links and HTML tags too, so a crafted file in the account cannot
   hand Claude an image link there; a plain URL stays ([How it works](docs/how-it-works.md#text-from-garmin-is-untrusted)).
 - `get_activity_fit_data` (upstream's) reads at most 8 MB of the activity file, 300,000 messages and 20 seconds,
-  and keeps no parsed message: a crafted 3 MB file took 25 s and 950 MB, on the loop every upstream tool shares
-  (`ext/upstream_fit.py`, upstream unchanged; [Tools](docs/tools.md#tools-in-each-mode)).
+  keeps no parsed message, and stops past 120,000 session, lap, event and record messages or 300,000 R-R
+  intervals: a crafted 3 MB file took 25 s and 950 MB, on the loop every upstream tool shares, and a file inside
+  the message cap with long R-R arrays still took about 1 GB. With `include_records=true` the answer keeps at most
+  1,000 records and R-R intervals, evenly spaced (`ext/upstream_fit.py`, upstream unchanged;
+  [Tools](docs/tools.md#tools-in-each-mode)).
 - An `OWNER_SECRET` built from repeats, runs such as `abc` or `123`, or common words (below the 16-piece floor
   `MCP_BEARER_TOKEN` must reach) now gets a warning line at start, in `launch.py --check-config` and in
   `scripts/setup.sh --check`; the server still starts, and 1.4.2 will refuse it

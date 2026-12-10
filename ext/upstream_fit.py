@@ -8,11 +8,21 @@ so install() replaces two module names that _parse_fit looks up at call time:
 - _extract_fit_bytes: analyze_fit.fit_bytes, which reads at most analyze_fit.MAX_FIT_BYTES (8 MB) of the ZIP
   entry, the gzip stream or the raw file, whatever a header claims;
 - fitparse: a stand-in whose FitFile keeps no message it has read (fitparse keeps every one in a list it never
-  trims), and stops after MAX_MESSAGES messages or DEADLINE_S seconds.
+  trims), and stops after MAX_MESSAGES messages or DEADLINE_S seconds, and once the file holds more than MAX_ROWS
+  session, lap, event and record messages or more than MAX_RR_VALUES R-R values (security review X3: upstream
+  keeps a dict for each such message and a tuple for each R-R value, so a file inside the message cap still took
+  about 1 GB);
+
+and wraps a third, _parse_fit itself (get_activity_fit_data calls it by its module name): with include_records,
+the answer's `records` and `rr_intervals_seconds` keep at most MAX_ANSWER_ROWS entries each, evenly spaced over the
+activity, and `records_sampled` / `rr_intervals_sampled` say so ({"every", "kept", "total"}).
 
 Each stop raises analyze_fit.FitUnreadable with a fixed text, never the file's bytes. Upstream's own `except`
 around _parse_fit answers it as {"error": <that text>, ...}. check() fails the Dockerfile's patch() when an
-upstream bump moves either name.
+upstream bump moves any of these names.
+
+Upstream's tools run on mcp2_compat's tool loop, a thread of its own, not on the server's event loop: a long
+parse holds up the next upstream tool call (they run one at a time by design), never the sign-in or /healthz.
 """
 
 from __future__ import annotations
@@ -28,16 +38,29 @@ import analyze_fit
 # A 24-hour ride with a record each second is 86,400 records; with heart-rate variability logged, about as many
 # hrv messages again. 300,000 leaves room for that and stops a file of tiny crafted records early.
 MAX_MESSAGES = 300_000
+# What upstream keeps in memory (security review X3): a dict of about 20 values for each session, lap, event and
+# record message, and a tuple for each R-R value it accepts (0.2 to 3 s). The 24-hour ride above has 86,400
+# records and, at 100 beats a minute, 144,000 R-R values; at these caps upstream's lists stay near 400 MB.
+MAX_ROWS = 120_000
+MAX_RR_VALUES = 300_000
+_ROW_MESSAGES = frozenset({"session", "lap", "event", "record"})
+_RR_LOW, _RR_HIGH = 0.2, 3.0  # the R-R values upstream keeps, in seconds
+# include_records: at most this many records and R-R intervals each in an answer (a 1-hour ride has 3,600 records,
+# and each is about 350 characters of JSON).
+MAX_ANSWER_ROWS = 1_000
 # analyze_fit's own deadline: fitparse decodes about 12,000 messages a second.
 DEADLINE_S = 20.0
 _CLOCK_EVERY = 256
 TOO_MANY = "the activity file has too many messages"
+TOO_MANY_ROWS = "the activity file has too many records"
 TOO_SLOW = "the activity file took too long to read"
 _MODULE = "garmin_mcp.activity_analysis"
 _ERROR = (
     "upstream_fit: garmin_mcp.activity_analysis._parse_fit no longer reads the file through the module names "
-    "_extract_fit_bytes and fitparse.FitFile; update ext/upstream_fit.py for this upstream version"
+    "_extract_fit_bytes and fitparse.FitFile, or get_activity_fit_data no longer calls _parse_fit by its module "
+    "name; update ext/upstream_fit.py for this upstream version"
 )
+_ANSWER_LISTS = (("records", "records_sampled"), ("rr_intervals_seconds", "rr_intervals_sampled"))
 
 
 class _BoundedFitparse:
@@ -46,19 +69,38 @@ class _BoundedFitparse:
 
     def __init__(self, fitparse: Any, max_messages: int, deadline_s: float) -> None:
         self._fitparse = fitparse
-        self.FitFile = bounded_fitfile(fitparse, max_messages, deadline_s)
+        self.FitFile = bounded_fitfile(fitparse, max_messages, deadline_s, MAX_ROWS, MAX_RR_VALUES)
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self._fitparse, name)
 
 
-def bounded_fitfile(fitparse: Any, max_messages: int = MAX_MESSAGES, deadline_s: float = DEADLINE_S) -> Any:
+def _rr_values(message: Any) -> int:
+    """How many R-R values of an hrv message upstream keeps (its `time` field, one value or an array)."""
+    try:
+        value = message.get_value("time")
+    except Exception:  # noqa: BLE001 - a message fitparse could not name: nothing kept
+        return 0
+    values = value if isinstance(value, (list, tuple)) else (value,)
+    return sum(1 for v in values if isinstance(v, (int, float)) and _RR_LOW < v < _RR_HIGH)
+
+
+def bounded_fitfile(
+    fitparse: Any,
+    max_messages: int = MAX_MESSAGES,
+    deadline_s: float = DEADLINE_S,
+    max_rows: int = MAX_ROWS,
+    max_rr_values: int = MAX_RR_VALUES,
+) -> Any:
     """A fitparse.FitFile subclass that keeps no message it has read and raises FitUnreadable past
-    `max_messages` messages or `deadline_s` seconds after it was made."""
+    `max_messages` messages, `deadline_s` seconds after it was made, `max_rows` session, lap, event and record
+    messages, or `max_rr_values` R-R values."""
 
     class BoundedFitFile(fitparse.FitFile):  # type: ignore[misc]
         def __init__(self, *args: Any, **kwargs: Any) -> None:
             self._bound_read = 0
+            self._bound_rows = 0
+            self._bound_rr = 0
             self._bound_deadline = time.monotonic() + deadline_s
             super().__init__(*args, **kwargs)
 
@@ -70,9 +112,54 @@ def bounded_fitfile(fitparse: Any, max_messages: int = MAX_MESSAGES, deadline_s:
                 raise analyze_fit.FitUnreadable(TOO_SLOW)
             message = super()._parse_message()
             self._messages.clear()
+            self._count(message)
             return message
 
+        def _count(self, message: Any) -> None:
+            if not hasattr(message, "def_mesg") or not hasattr(message, "fields"):
+                return  # a definition message, or the end of the file
+            name = getattr(message, "name", None)
+            if name in _ROW_MESSAGES:
+                self._bound_rows += 1
+                if self._bound_rows > max_rows:
+                    raise analyze_fit.FitUnreadable(TOO_MANY_ROWS)
+            elif name == "hrv":
+                self._bound_rr += _rr_values(message)
+                if self._bound_rr > max_rr_values:
+                    raise analyze_fit.FitUnreadable(TOO_MANY_ROWS)
+
     return BoundedFitFile
+
+
+def sample_answer(result: Any, max_rows: Optional[int] = None) -> Any:
+    """Cut the answer's `records` and `rr_intervals_seconds` to at most `max_rows` entries each: every n-th entry,
+    so the series still spans the whole activity, with {"every", "kept", "total"} under `records_sampled` and
+    `rr_intervals_sampled`. Anything else passes unchanged."""
+    if not isinstance(result, dict):
+        return result
+    max_rows = MAX_ANSWER_ROWS if max_rows is None else max_rows
+    for key, note in _ANSWER_LISTS:
+        rows = result.get(key)
+        if isinstance(rows, list) and len(rows) > max_rows:
+            every = -(-len(rows) // max_rows)
+            kept = rows[::every]
+            result[key] = kept
+            result[note] = {"every": every, "kept": len(kept), "total": len(rows)}
+    return result
+
+
+def bounded_parse(parse: Any) -> Any:
+    """Upstream's _parse_fit with sample_answer() on what it returns (idempotent: a wrapped one is returned)."""
+    if getattr(parse, "coach_bounded", False):
+        return parse
+
+    def _parse_fit(fit_bytes: Any, include_records: bool = False) -> Any:
+        result = parse(fit_bytes, include_records=include_records)
+        return sample_answer(result) if include_records else result
+
+    _parse_fit.coach_bounded = True  # type: ignore[attr-defined]
+    _parse_fit.__wrapped__ = parse  # type: ignore[attr-defined]
+    return _parse_fit
 
 
 def _module() -> Optional[Any]:
@@ -111,6 +198,16 @@ def check(module: Optional[Any] = None) -> None:
         getattr(module, "_extract_fit_bytes", None)
     ):
         raise RuntimeError(_ERROR)
+    tools = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.AsyncFunctionDef) and node.name == "get_activity_fit_data"
+    ]
+    if len(tools) != 1 or not any(
+        isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "_parse_fit"
+        for node in ast.walk(tools[0])
+    ):
+        raise RuntimeError(_ERROR)
 
 
 def install(module: Optional[Any] = None) -> bool:
@@ -119,6 +216,9 @@ def install(module: Optional[Any] = None) -> bool:
     if module is None:
         return False
     module._extract_fit_bytes = analyze_fit.fit_bytes
+    parse = getattr(module, "_parse_fit", None)
+    if callable(parse):
+        module._parse_fit = bounded_parse(parse)
     fitparse = getattr(module, "fitparse", None)
     if fitparse is not None and not isinstance(fitparse, _BoundedFitparse):
         module.fitparse = _BoundedFitparse(fitparse, MAX_MESSAGES, DEADLINE_S)

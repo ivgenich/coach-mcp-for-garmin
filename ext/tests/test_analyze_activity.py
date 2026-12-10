@@ -1243,6 +1243,53 @@ class UpstreamFitBounds(unittest.TestCase):
         import upstream_fit
 
         self.assertEqual((upstream_fit.MAX_MESSAGES, upstream_fit.DEADLINE_S), (300_000, 20.0))
+        # Security review X3: what upstream keeps, not only what fitparse reads.
+        self.assertEqual(
+            (upstream_fit.MAX_ROWS, upstream_fit.MAX_RR_VALUES, upstream_fit.MAX_ANSWER_ROWS), (120_000, 300_000, 1_000)
+        )
+
+    @unittest.skipUnless(HAVE_FITPARSE, NEEDS_FITPARSE)
+    def test_rows_and_rr_values_are_counted_in_crafted_files(self):
+        # Security review X3: a file of hrv messages with 120-value R-R arrays passed the message cap and took about
+        # 1 GB in upstream's list; one of plain records took 18 s and gave a 65 MB answer. Counted here, with small
+        # caps so the test stays fast.
+        import fitparse
+        import upstream_fit
+
+        hrv = _crafted_hrv_fit(messages=60, values=120)  # 7,200 R-R values of 0.8 s
+        cls = upstream_fit.bounded_fitfile(fitparse, max_rr_values=7_200)
+        self.assertEqual(sum(1 for m in cls(io.BytesIO(hrv)).get_messages() if m.name == "hrv"), 60)
+        records = _crafted_record_fit(500)
+        cls = upstream_fit.bounded_fitfile(fitparse, max_rows=500)
+        self.assertEqual(sum(1 for m in cls(io.BytesIO(records)).get_messages() if m.name == "record"), 500)
+        for cls, raw in (
+            (upstream_fit.bounded_fitfile(fitparse, max_rr_values=7_199), hrv),
+            (upstream_fit.bounded_fitfile(fitparse, max_rows=499), records),
+        ):
+            with self.assertRaises(analyze_fit.FitUnreadable) as got:
+                for _ in cls(io.BytesIO(raw)).get_messages():
+                    pass
+            self.assertEqual(str(got.exception), upstream_fit.TOO_MANY_ROWS)
+        # The filler value 65.535 s (no beat) is not kept by upstream, so it is not counted.
+        filler = _crafted_hrv_fit(messages=60, values=120, ms=65535)
+        cls = upstream_fit.bounded_fitfile(fitparse, max_rr_values=0)
+        self.assertEqual(sum(1 for _ in cls(io.BytesIO(filler)).get_messages()), 60)
+
+    def test_an_answer_keeps_at_most_max_answer_rows_of_each_series(self):
+        import upstream_fit
+
+        result = {"records": list(range(2_500)), "rr_intervals_seconds": list(range(900)), "session": {}}
+        upstream_fit.sample_answer(result, max_rows=1_000)
+        self.assertEqual(result["records"][:3], [0, 3, 6])
+        self.assertEqual(result["records_sampled"], {"every": 3, "kept": 834, "total": 2_500})
+        self.assertEqual(len(result["rr_intervals_seconds"]), 900)  # under the cap: unchanged, no note
+        self.assertNotIn("rr_intervals_sampled", result)
+        self.assertEqual(upstream_fit.sample_answer("error text"), "error text")
+        calls = []
+        wrapped = upstream_fit.bounded_parse(lambda raw, include_records: calls.append(include_records) or dict(result))
+        self.assertIs(upstream_fit.bounded_parse(wrapped), wrapped)  # idempotent
+        self.assertEqual(wrapped(b"", include_records=False)["records_sampled"]["total"], 2_500)
+        self.assertEqual(calls, [False])
 
     @unittest.skipUnless(HAVE_FITPARSE, NEEDS_FITPARSE)
     def test_the_bounded_file_stops_and_keeps_nothing(self):
@@ -1296,6 +1343,7 @@ class UpstreamFitBounds(unittest.TestCase):
         saved = (upstream._extract_fit_bytes, upstream.fitparse)
         self.addCleanup(setattr, upstream, "_extract_fit_bytes", saved[0])
         self.addCleanup(setattr, upstream, "fitparse", saved[1])
+        self.addCleanup(setattr, upstream, "_parse_fit", upstream._parse_fit)
         upstream_fit.install(upstream)
         upstream_fit.check(upstream)  # read from the source: still true after install()
         parsed = upstream._parse_fit(sup.fit_from_fixture(sup.fixture("swim_pool")), include_records=False)
@@ -1312,6 +1360,65 @@ class UpstreamFitBounds(unittest.TestCase):
             with self.assertRaises(analyze_fit.FitUnreadable) as got:
                 upstream._parse_fit(sup.fit_from_fixture(sup.fixture("swim_pool")), include_records=False)
         self.assertEqual(str(got.exception), upstream_fit.TOO_MANY)
+        # include_records: at most MAX_ANSWER_ROWS records, spread over the activity (security review X3).
+        upstream.fitparse = saved[1]
+        upstream_fit.install(upstream)
+        with mock.patch.object(upstream_fit, "MAX_ANSWER_ROWS", 100):
+            parsed = upstream._parse_fit(_crafted_record_fit(250), include_records=True)
+        self.assertEqual(len(parsed["records"]), 84)
+        self.assertEqual(parsed["records_sampled"], {"every": 3, "kept": 84, "total": 250})
+        self.assertIn("records_sampled", json.dumps(parsed, default=str))
+
+    def test_check_refuses_an_upstream_tool_that_does_not_call_parse_fit_by_name(self):
+        import tempfile
+        import upstream_fit
+
+        reader = (
+            "def _extract_fit_bytes(b):\n    return b\n\n"
+            "def _parse_fit(b, r):\n    return fitparse.FitFile(_extract_fit_bytes(b))\n\n"
+        )
+        with tempfile.TemporaryDirectory(prefix="upstream-fit-") as tmp:
+            for n, tool in enumerate(
+                (
+                    "async def get_activity_fit_data(i):\n    return _parse_fit(i, False)\n",
+                    "async def get_activity_fit_data(i):\n    return other(i)\n",
+                    "",
+                )
+            ):
+                path = os.path.join(tmp, f"fake_tool_{n}.py")
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write(reader + "def register_tools(app):\n    " + tool.replace("\n", "\n    ") + "pass\n")
+                spec = importlib.util.spec_from_file_location(f"fake_tool_{n}", path)
+                module = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(module)
+                with self.subTest(n=n):
+                    if n == 0:
+                        upstream_fit.check(module)
+                    else:
+                        with self.assertRaises(RuntimeError):
+                            upstream_fit.check(module)
+
+
+def _crafted_fit(body: bytes) -> bytes:
+    """A FIT file around `body` (the probe's shape: a 14-byte header with its CRC, the CRC of the whole at the end)."""
+    header = struct.pack("<BBHI4s", 14, 0x20, 2132, len(body), b".FIT")
+    header += struct.pack("<H", sup.crc16(header))
+    out = header + body
+    return out + struct.pack("<H", sup.crc16(out))
+
+
+def _crafted_hrv_fit(messages: int, values: int, ms: int = 800) -> bytes:
+    """`messages` hrv messages (global 78), each with a `time` array of `values` R-R values of `ms` milliseconds."""
+    body = struct.pack("<BBBHB", 0x40, 0, 0, 78, 1) + struct.pack("<BBB", 0, 2 * values, 0x84)
+    body += (struct.pack("<B", 0) + struct.pack("<%dH" % values, *([ms] * values))) * messages
+    return _crafted_fit(body)
+
+
+def _crafted_record_fit(count: int) -> bytes:
+    """`count` record messages (global 20) of timestamp, heart rate and distance, one a second."""
+    body = struct.pack("<BBBHB", 0x40, 0, 0, 20, 3) + struct.pack("<BBBBBBBBB", 253, 4, 0x86, 3, 1, 0x02, 5, 4, 0x86)
+    body += b"".join(struct.pack("<BIBI", 0, 1_000_000_000 + i, 140, i * 300) for i in range(count))
+    return _crafted_fit(body)
 
 
 if __name__ == "__main__":

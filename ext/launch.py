@@ -1468,7 +1468,7 @@ def patch(garmin_auth="full"):
     _merge_checkin_effects(tool_annotations, checkin_tool_names(_FEATURES))
     courses.register_tools = register_tools
     _keep_tools_on_the_loop()
-    upstream_fit.install()  # get_activity_fit_data: 8 MB, 300,000 messages, 20 s (both modes)
+    upstream_fit.install()  # get_activity_fit_data: 8 MB, 300,000 messages, 120,000 rows, 20 s (both modes)
     if not keyed:
         # Full mode: no Garmin request leaves with a path a caller bent (key mode's client refuses its own),
         # and garminconnect sends each call once (its own retries off: the call guard decides about another).

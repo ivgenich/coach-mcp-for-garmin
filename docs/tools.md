@@ -84,10 +84,14 @@ list** the same way, since claude.ai keeps the old descriptions too.
 and answers a course longer than 2,000 km with a fixed text instead of a profile: such a course is a
 broken or imported track, and the tool's grid would grow with it.
 
-`get_activity_fit_data` (upstream's) reads at most 8 MB of the activity file, 300,000 messages and 20 seconds;
-past that it answers `{"error": ...}` with a fixed reason ("activity file too large", "the activity file has too
-many messages", "the activity file took too long to read"). A real activity stays far below: a 24-hour ride with
-a record each second is about 5 MB.
+`get_activity_fit_data` (upstream's) reads at most 8 MB of the activity file, 300,000 messages and 20 seconds,
+and at most 120,000 session, lap, event and record messages and 300,000 R-R intervals (what upstream keeps in
+memory); past that it answers `{"error": ...}` with a fixed reason ("activity file too large", "the activity file
+has too many messages", "the activity file has too many records", "the activity file took too long to read"). A
+real activity stays below: a 24-hour ride with a record each second is about 5 MB, 86,400 records and, at 100
+beats a minute, 144,000 R-R intervals. With `include_records=true` the answer keeps at most 1,000 records and
+1,000 R-R intervals, evenly spaced over the activity; `records_sampled` and `rr_intervals_sampled` then give
+`every`, `kept` and `total`.
 
 With history search on (`HISTORY_SEARCH=on`, on Railway or on Docker), the server also has
 `find_similar_weeks` (past weeks most like a given week) and `search_history` (stored days and
