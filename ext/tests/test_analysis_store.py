@@ -15,6 +15,7 @@ import unittest
 import analysis_jobs as aj
 import analysis_store as ast
 import analysis_trend as at
+import analyze_activity
 import history_extract as hx
 
 from test_hyp_support import given, HAVE_HYPOTHESIS, HealthCheck, NEEDS_HYPOTHESIS, settings, st
@@ -321,6 +322,57 @@ class SessionMetrics(unittest.TestCase):
         why = self.metrics(swim_extract())["why"]
         self.assertEqual(why["swim_strokes_per_25m:butterfly"], at.R_NO_LENGTHS)
         self.assertEqual(why["ef"], at.R_SPORT)
+
+    def test_unlinked_interval_ride_is_not_steady(self):
+        # 1.4.0 app test (3.3): a Zwift workout with a lap per block and no linked workout (no lap kinds) was
+        # counted as steady. Reps with recovery laps between them are an interval session; even auto-laps are not.
+        laps = [{"s": 600.0, "p": 120.0, "hr": 110.0}]
+        for _ in range(4):
+            laps += [{"s": 180.0, "p": 260.0, "hr": 150.0}, {"s": 120.0, "p": 100.0, "hr": 120.0}]
+        laps.append({"s": 600.0, "p": 110.0, "hr": 105.0})
+        ex = {
+            "sport": "bike",
+            "date": "2026-12-09",
+            "type": "virtual_ride",
+            "seconds": sum(lap["s"] for lap in laps),
+            "np": 180.0,
+            "avg_power": 150.0,
+            "avg_hr": 125.0,
+            "laps": laps,
+        }
+        self.assertEqual(self.metrics(ex)["why"]["ef"], at.R_NOT_STEADY)
+        steady = [{"s": 600.0, "p": 120.0, "hr": 110.0}] + [{"s": 600.0, "p": 200.0, "hr": 135.0} for _ in range(4)]
+        ex2 = {**ex, "seconds": 3000.0, "laps": steady}
+        self.assertIn("ef", self.metrics(ex2)["values"])  # a warm-up, then one block in auto-laps
+
+    def test_swim_best_effort_is_the_answers_best_s(self):
+        # 1.4.0 app test (3.6): the trend's 100 m was lap-based (146.2) and the answer's best_s normal lengths
+        # (146.1), and an all-kick or all-drill swim got a best time. Now both use best_normal_s.
+        lengths = [
+            {"lap": 1, "s": 36.6, "m": 25.0, "n": 17, "stroke": "freestyle", "cls": "normal"},
+            {"lap": 1, "s": 36.5, "m": 25.0, "n": 17, "stroke": "freestyle", "cls": "normal"},
+            {"lap": 1, "s": 36.4, "m": 25.0, "n": 17, "stroke": "freestyle", "cls": "normal"},
+            {"lap": 1, "s": 36.6, "m": 25.0, "n": 17, "stroke": "freestyle", "cls": "normal"},
+            {"lap": 1, "s": 50.0, "m": 25.0, "n": 0, "stroke": "drill", "cls": "drill"},
+        ]
+        ex = {
+            "sport": "swim",
+            "date": "2026-12-09",
+            "pool_m": 25.0,
+            "seconds": 196.1,
+            "meters": 125.0,
+            "lengths": lengths,
+            "laps": [{"s": 196.1, "m": 125.0, "kind": "active"}],
+        }
+        got = self.metrics(ex)
+        self.assertEqual(got["values"]["best_effort:pace_100m"], 146.1)
+        derived = analyze_activity.derive(ast.check_extract(ex))
+        self.assertEqual(derived["swim"]["normal"]["best_s"]["100"], 146.1)
+        self.assertEqual(got["why"]["best_effort:pace_400m"], at.R_NOT_COVERED)
+        drills = {**ex, "lengths": [{**length, "stroke": "drill", "cls": "drill", "n": 0} for length in lengths]}
+        why = self.metrics(drills)["why"]
+        self.assertEqual(why["best_effort:pace_100m"], at.R_NO_LENGTHS)
+        self.assertEqual(why["best_effort:pace_400m"], at.R_NO_LENGTHS)
 
     def test_interval_compliance(self):
         laps = [

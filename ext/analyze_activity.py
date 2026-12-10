@@ -196,6 +196,8 @@ _DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 _TYPE_KEY_RE = re.compile(r"[a-z][a-z0-9_]{0,59}")
 _STROKES = frozenset(("freestyle", "backstroke", "breaststroke", "butterfly", "drill", "mixed", "im"))
 BEST_DISTANCES_M = (25, 50, 100)
+# The swim best efforts get_metric_trend keeps (analysis_trend.EFFORTS["swim"]), by best_normal_s.
+TREND_SWIM_EFFORTS_M = (100, 400)
 # The swim block lists at most this many fins_suspected lengths (lengths.fins_suspected counts them all).
 FINS_LISTED = 10
 
@@ -768,23 +770,34 @@ def _per25(value: float, meters: float) -> float:
     return value * 25.0 / meters
 
 
+def best_normal_s(rows: Sequence[Mapping[str, Any]], pool_m: float, target: float) -> Optional[float]:
+    """The fastest time (s) for `target` m over consecutive normal lengths of one lap (no fins, drill, kick, rest or
+    length-error length), scaled to `target` when the pool does not divide it; None when no run of lengths covers
+    it, or when the pool is more than 10% off a whole number of lengths. get_metric_trend's swim best efforts use
+    it too, so the trend and this answer give the same number."""
+    k = max(1, int(round(target / pool_m)))
+    if abs(k * pool_m - target) > 0.1 * target:
+        return None
+    best: Optional[float] = None
+    by_lap: Dict[int, List[Mapping[str, Any]]] = {}
+    for r in rows:
+        by_lap.setdefault(r["lap"], []).append(r)
+    for items in by_lap.values():
+        for i in range(len(items) - k + 1):
+            window = items[i : i + k]
+            if all(w["cls"] == "normal" and not w["kick"] and not w["error"] and w.get("seconds") for w in window):
+                total = math.fsum(float(w["seconds"]) for w in window) * target / (k * pool_m)
+                best = total if best is None or total < best else best
+    return best
+
+
 def _best(rows: Sequence[Mapping[str, Any]], pool_m: float) -> Dict[str, Any]:
     out: Dict[str, Any] = {}
     for target in BEST_DISTANCES_M:
         k = max(1, int(round(target / pool_m)))
         if abs(k * pool_m - target) > 0.1 * target:
             continue
-        best: Optional[float] = None
-        by_lap: Dict[int, List[Mapping[str, Any]]] = {}
-        for r in rows:
-            by_lap.setdefault(r["lap"], []).append(r)
-        for items in by_lap.values():
-            for i in range(len(items) - k + 1):
-                window = items[i : i + k]
-                if all(w["cls"] == "normal" and not w["kick"] and not w["error"] and w.get("seconds") for w in window):
-                    total = math.fsum(float(w["seconds"]) for w in window) * target / (k * pool_m)
-                    best = total if best is None or total < best else best
-        out[str(target)] = _r(best, 1)
+        out[str(target)] = _r(best_normal_s(rows, pool_m, target), 1)
     return out
 
 
@@ -1491,7 +1504,9 @@ def derive(extract: Mapping[str, Any]) -> Dict[str, Any]:
 
 def trend_numbers(extract: Mapping[str, Any]) -> Dict[str, Any]:
     """The numbers get_metric_trend keeps for one session, by these same rules (analysis_trend.session_metrics):
-    {"swim": {"" or a stroke: normal_stats()}, "sets": [(reps, % of target)] of the sets that have one}."""
+    {"swim": {"" or a stroke: normal_stats()}, "swim_best": {"100" / "400": best_normal_s() or None},
+    "sets": [(reps, % of target)] of the sets that have one, "interval_sets": a set's reps have other laps between
+    them}."""
     sink: Dict[str, Any] = {}
     analysis_from(inputs_from_extract(extract), "detailed", sink)
     swim: Dict[str, Any] = {}
@@ -1499,8 +1514,15 @@ def trend_numbers(extract: Mapping[str, Any]) -> Dict[str, Any]:
     if rows is not None and pool:
         for stroke in ("",) + tuple(sorted(_STROKES - {"drill", "mixed", "im"})):
             swim[stroke] = normal_stats(rows, float(pool), stroke or None)
-    sets = [(int(r["reps"]), float(r["pct"])) for r in sink.get("sets") or [] if r.get("pct") is not None]
-    return {"swim": swim, "sets": sets}
+    swim_best: Dict[str, Optional[float]] = {}
+    if rows is not None and pool:
+        for target in TREND_SWIM_EFFORTS_M:
+            swim_best[str(target)] = best_normal_s(rows, float(pool), target)
+    all_sets = sink.get("sets") or []
+    sets = [(int(r["reps"]), float(r["pct"])) for r in all_sets if r.get("pct") is not None]
+    # A set whose reps have other laps between them (recoveries) is an interval session, linked or not.
+    gaps = any(int(r["last_lap"]) - int(r["first_lap"]) + 1 > int(r["reps"]) for r in all_sets)
+    return {"swim": swim, "swim_best": swim_best, "sets": sets, "interval_sets": gaps}
 
 
 # --- Garmin calls -----------------------------------------------------------------------------------------------

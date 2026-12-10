@@ -65,6 +65,7 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ### Fixed
 
+- `get_metric_trend` (metrics version 2, stored rows re-derived without a Garmin call): an interval ride or run with no linked workout (recovery laps between its reps, such as a Zwift workout) no longer counts as steady for `ef`; swim best efforts use only normal lengths, so the 100 m matches `analyze_activity`'s `best_s` and an all-drill or all-kick swim has none.
 - `get_daily_status`'s description, with its data note, is under 2,048 characters again (2,210 before): the
   same rules in fewer words, so a client that cuts there keeps the end.
 - `scripts/setup.sh`: turning history off also removes `ACTIVITY_FEEDBACK` and `ANALYSIS_STORE`, moving to key

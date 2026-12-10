@@ -20,8 +20,9 @@ The definitions (docs/tools.md#get_metric_trend says the same):
 - ef (efficiency factor, Coggan and Friel): bike normalized power (W) / average heart rate; run average speed
   (m/min) / average heart rate. Steady sessions only: at least STEADY_MIN_S long, no rest or recovery laps, no
   interval laps of more than one planned step (a workout of one work step, its laps all that step, is steady;
-  an interval lap without a step is not), and weekly_status.effort_steady true (indoors, or outdoors under its
-  variability and climbing limits).
+  an interval lap without a step is not), no set whose reps have other laps between them (an interval session
+  without a linked workout, such as a Zwift workout with a lap per block), and weekly_status.effort_steady true
+  (indoors, or outdoors under its variability and climbing limits).
 - decoupling (aerobic decoupling, Friel, "The Cyclist's Training Bible" and TrainingPeaks' Pw:Hr / Pa:Hr),
   lap-based (analyze_activity computes no decoupling; get_weekly_status' comes from per-second data): the
   session's timer time split in two equal halves (a lap across the middle split pro rata); EF of each half
@@ -34,7 +35,9 @@ The definitions (docs/tools.md#get_metric_trend says the same):
   a target, weighted by their reps. Runs and rides with a linked planned workout (a swim's sets have no target).
 - best_effort: lap-based, never from per-second samples: the best average over whole consecutive laps that
   together last at least the effort's time (power, W, higher is better) or cover at least its distance (the
-  time for that distance at that average speed, s, lower is better).
+  time for that distance at that average speed, s, lower is better). Swims: analyze_activity.best_normal_s, the
+  fastest consecutive normal lengths within one lap (so 100 m is the answer's best_s["100"]); a swim without a
+  normal length has no_normal_lengths.
 
 Which way is better (BETTER, the answer's "better"): fewer seconds and fewer strokes per 25 m, a higher EF, a
 higher best power and a lower best time ("lower" / "higher"); decoupling "closer_to_0" (either sign is a change
@@ -51,7 +54,7 @@ import datetime as dt
 import math
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
-METRICS_VERSION = 1
+METRICS_VERSION = 2  # 2: an interval set with recoveries is not steady; swim best efforts from normal lengths
 SPORTS = ("run", "bike", "swim")
 METRICS = (
     "swim_strokes_per_25m",
@@ -189,12 +192,12 @@ def _breaks(laps: Sequence[Mapping[str, Any]]) -> bool:
     return bool(steps) and (len(steps) > 1 or None in steps)
 
 
-def _steady(extract: Mapping[str, Any], sport: str) -> Optional[str]:
+def _steady(extract: Mapping[str, Any], sport: str, numbers: Mapping[str, Any]) -> Optional[str]:
     """None when the session is steady, else the reason it is not (or cannot be told)."""
     seconds = _pos(extract.get("seconds"))
     if seconds is None or seconds < STEADY_MIN_S:
         return R_SHORT
-    if _breaks(extract.get("laps") or []):
+    if _breaks(extract.get("laps") or []) or numbers.get("interval_sets"):
         return R_NOT_STEADY
     import weekly_status  # its steadiness rule, so the weekly decoupling and this agree
 
@@ -212,8 +215,10 @@ def _steady(extract: Mapping[str, Any], sport: str) -> Optional[str]:
     return None if steady else R_NOT_STEADY
 
 
-def _ef(extract: Mapping[str, Any], sport: str, values: Dict[str, float], why: Dict[str, str]) -> None:
-    reason = _steady(extract, sport)
+def _ef(
+    extract: Mapping[str, Any], sport: str, numbers: Mapping[str, Any], values: Dict[str, float], why: Dict[str, str]
+) -> None:
+    reason = _steady(extract, sport, numbers)
     hr = _pos(extract.get("avg_hr"))
     if reason is None and hr is None:
         reason = R_NO_HR
@@ -310,7 +315,20 @@ def best_effort(laps: Sequence[Tuple[float, float, Optional[float]]], kind: str,
     return best
 
 
-def _best(extract: Mapping[str, Any], sport: str, values: Dict[str, float], why: Dict[str, str]) -> None:
+def _best(
+    extract: Mapping[str, Any], sport: str, numbers: Mapping[str, Any], values: Dict[str, float], why: Dict[str, str]
+) -> None:
+    if sport == "swim":  # analyze_activity's normal lengths, so the trend and best_s agree (module docstring)
+        has_normal = _num(((numbers.get("swim") or {}).get("") or {}).get("median_s_per_25m")) is not None
+        best = numbers.get("swim_best") or {}
+        for name, (_kind, size) in EFFORTS["swim"].items():
+            key = metric_key("best_effort", name)
+            value = _num(best.get(str(int(size))))
+            if value is not None:
+                values[key] = round(value, 1)
+            else:
+                why[key] = R_NOT_COVERED if has_normal else R_NO_LENGTHS
+        return
     rows = [
         (float(lap["s"]), _pos(lap.get("m")) or 0.0, _pos(lap.get("p")))
         for lap in _laps(extract)
@@ -341,11 +359,11 @@ def session_metrics(extract: Mapping[str, Any]) -> Dict[str, Any]:
     if sport == "swim":
         _swim(numbers, values, why)
     if sport in ("run", "bike"):
-        _ef(extract, sport, values, why)
+        _ef(extract, sport, numbers, values, why)
         _decoupling(extract, sport, values, why)
         _compliance(numbers, values, why)
     if sport in SPORTS:
-        _best(extract, sport, values, why)
+        _best(extract, sport, numbers, values, why)
     return {"values": values, "why": why}
 
 

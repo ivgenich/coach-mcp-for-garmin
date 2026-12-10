@@ -674,11 +674,11 @@ class Review140(unittest.TestCase):
         steady = [warm] + [work] * (len(laps) - 2) + [cool]
         extract = aa.extract_from(inputs, {"steps": steady})
         self.assertEqual([x["kind"] for x in extract["laps"]], ["warmup"] + ["active"] * (len(laps) - 2) + ["cooldown"])
-        self.assertNotEqual(at._steady(extract, "run"), at.R_NOT_STEADY)
+        self.assertNotEqual(at._steady(extract, "run", {}), at.R_NOT_STEADY)
         repeats = [warm] + [work, rest] * ((len(laps) - 2) // 2) + [cool] * (len(laps) - 1 - 2 * ((len(laps) - 2) // 2))
         kinds = [x["kind"] for x in aa.extract_from(inputs, {"steps": repeats})["laps"]]
         self.assertIn("interval", kinds)
-        self.assertEqual(at._steady(aa.extract_from(inputs, {"steps": repeats}), "run"), at.R_NOT_STEADY)
+        self.assertEqual(at._steady(aa.extract_from(inputs, {"steps": repeats}), "run", {}), at.R_NOT_STEADY)
         two = (
             [warm]
             + [work, {"type": "active"}] * ((len(laps) - 2) // 2)
