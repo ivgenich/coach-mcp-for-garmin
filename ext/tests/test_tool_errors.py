@@ -1586,6 +1586,34 @@ class KeyModeClientText(unittest.TestCase):
         self.assertEqual(te.classify_exception(RuntimeError("the request timed out"))[0], te.INTERNAL)
 
 
+class LocalClientText(unittest.TestCase):
+    """A local install (stdio): the login text names coach-garmin-login, or the server's settings in key mode;
+    every other text stays as it is."""
+
+    def setUp(self):
+        self.addCleanup(te.use_local_texts, te._LOCAL["on"])
+        te.use_local_texts(True)
+
+    def test_texts(self):
+        full, key = te.client_text(te.LOGIN), te.client_text(te.LOGIN, key_mode=True)
+        self.assertIn("run coach-garmin-login in a terminal", full)
+        self.assertIn("this server's settings in Claude", key)
+        for text in (full, key):
+            self.assertTrue(text.isascii() and text.isprintable())
+            self.assertLessEqual(len(text), 300)
+            self.assertTrue(text.startswith("Error: Garmin login missing or expired. "))
+            self.assertEqual(te.classify_text(text)[0], te.LOGIN)
+            for word in ("garmin-mcp-auth", "on the server", "owner"):
+                self.assertNotIn(word, text)
+        for group in te.GROUPS:
+            if group != te.LOGIN:
+                with self.subTest(group):
+                    self.assertEqual(te.client_text(group, ref=REF), CLIENT_TEXTS[group])
+        te.use_local_texts(False)
+        self.assertEqual(te.client_text(te.LOGIN), CLIENT_TEXTS[te.LOGIN])
+        self.assertEqual(te.client_text(te.LOGIN, key_mode=True), KEY_MODE_TEXTS[te.LOGIN])
+
+
 class RegisterSecret(unittest.TestCase):
     """Key mode's redaction: register_secret, the ApiKey row and api_?key."""
 

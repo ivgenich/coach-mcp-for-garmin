@@ -200,6 +200,10 @@ def load_launch(test, modules=None):
     status = mock.patch.object(garmin_notices, "status_path", lambda environ: os.path.join(folder, "status.json"))
     status.start()
     test.addCleanup(status.stop)
+    # main() on stdio turns on the local install's login text (tool_errors.use_local_texts): never past the test.
+    import tool_errors
+
+    test.addCleanup(tool_errors.use_local_texts, tool_errors._LOCAL["on"])
     sys.modules.pop("launch", None)
     if modules:
         sys.modules.update(modules)

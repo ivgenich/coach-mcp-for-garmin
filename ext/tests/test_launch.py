@@ -1524,6 +1524,15 @@ class LoginFailed(RealServerCase):
             with self.subTest(mode=mode):
                 self.assert_login_answers(answered, records, {})
 
+    def test_on_stdio_the_login_text_names_the_local_login(self):
+        """A local install: Claude passes on a command that exists there (coach-garmin-login), not garmin-mcp-auth."""
+        server = self.serve()
+        (result,) = call_tools(server, "legacy", [("get_daily_status", {})])
+        (text,) = [block.text for block in result.content]
+        self.assertTrue(text.startswith("Error: Garmin login missing or expired. "))
+        self.assertIn("run coach-garmin-login in a terminal", text)
+        self.assertNotIn("garmin-mcp-auth", text)
+
     def test_a_garmin_401_reads_as_the_login_text(self):
         server = self.serve()
         self.garmin_answering(401, {"message": "Unauthorized"})

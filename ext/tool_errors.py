@@ -143,6 +143,29 @@ _KEY_MODE_TEXTS = {
         "or get_activities_by_date); repeating the same call will not help."
     ),
 }
+# A local install (stdio: Claude starts the server on the user's own computer) has no server owner and no
+# garmin-mcp-auth: its login text names coach-garmin-login (full mode) or the server's settings in Claude (key
+# mode), same first words. launch.main() turns it on with use_local_texts(); the other texts do not change.
+_LOCAL_LOGIN_TEXTS = {
+    False: (
+        "Error: Garmin login missing or expired. This server cannot read Garmin data until the user logs in to "
+        "Garmin again: run coach-garmin-login in a terminal (docs/local-install.md, step 1), then restart Claude. "
+        "Retrying will not help until then."
+    ),
+    True: (
+        "Error: Garmin login missing or expired. This server cannot read Garmin data until the user makes a new "
+        "Personal API key in Garmin Connect and puts it in this server's settings in Claude. Retrying will not "
+        "help until then."
+    ),
+}
+_LOCAL = {"on": False}
+
+
+def use_local_texts(on: bool) -> None:
+    """Give the local install's login text from now on (launch.main(): the server runs over stdio)."""
+    _LOCAL["on"] = bool(on)
+
+
 # The plan write tools (plan_commit, plan_cancel; PLAN_WRITES=on): a failure that reaches launch's _failure() may
 # come after a write landed, so no text says "retry". Every group but bad input (refused before Garmin).
 WRITE_SUFFIX = "Some Garmin changes may have been made: call plan_get before calling this tool again."
@@ -717,8 +740,11 @@ def client_text(group, *, ref=None, detail=None, today=None, key_mode=False) -> 
     returned; None -> GENERIC_DETAIL; made printable ASCII and cut to 200 characters). With DATE_DETAIL and
     `today` a "YYYY-MM-DD" str, the detail gains ", for example <today> (today)". INTERNAL needs `ref`, 8
     lowercase hex characters from new_ref(). With `key_mode` true (GARMIN_AUTH=key), LOGIN and NO_DATA give
-    their key-mode texts (_KEY_MODE_TEXTS, same first words); the other groups do not change. Raises ValueError
-    for an unknown group or INTERNAL without a valid ref: both are programming errors."""
+    their key-mode texts (_KEY_MODE_TEXTS, same first words); the other groups do not change. After
+    use_local_texts(True), LOGIN gives the local install's text of the mode. Raises ValueError for an unknown
+    group or INTERNAL without a valid ref: both are programming errors."""
+    if group == LOGIN and _LOCAL["on"]:
+        return _LOCAL_LOGIN_TEXTS[bool(key_mode)]
     if key_mode and isinstance(group, str) and group in _KEY_MODE_TEXTS:
         return _KEY_MODE_TEXTS[group]
     if not isinstance(group, str) or group not in _CLIENT_TEXTS:
