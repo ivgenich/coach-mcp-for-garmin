@@ -78,10 +78,41 @@ class Arguments(unittest.TestCase):
             self.svc.search_history("x", order="oldest"),
             self.svc.search_history(flags="hrv_down,nope"),
             self.svc.search_history(flags="hrv_down", kind="day"),
+            self.svc.search_history(sport="rowing"),
+            self.svc.search_history(min_km=2),
+            self.svc.search_history("x", max_minutes=30),
+            self.svc.search_history(sport="swim", min_km=-1),
+            self.svc.search_history(sport="swim", min_km="far"),
+            self.svc.search_history(sport="swim", min_km=float("nan")),
+            self.svc.search_history(sport="swim", min_km=True),
+            self.svc.search_history(sport="swim", max_minutes=7000),
+            self.svc.search_history(sport="swim", min_km=3, max_km=2),
+            self.svc.search_history(sport="run", min_minutes=60, max_minutes=30),
         ]
         for text in cases:
             self.assertTrue(bad(text), text)
             self.assertTrue(text.startswith("Error: Invalid input: "))
+
+    def test_sport_alone_is_enough_and_zero_is_no_bound(self):
+        self.assertEqual(
+            ht.parse_sport("Swim", {"min_km": "2.5", "max_km": 0, "min_minutes": ""}), ("swim", {"min_km": 2.5})
+        )
+        self.assertEqual(ht.parse_sport("", {}), ("", {}))
+        self.assertEqual(self.svc.search_history(sport="swim"), ht.TEXT_EMPTY)
+
+    def test_sport_match_reads_the_stored_totals(self):
+        day = {"swim_sessions": 1, "swim_meters": 2049.0, "swim_seconds": 2880.0}
+        self.assertEqual(ht.sport_values("day", day, "swim"), (1, 2.05, 48))
+        self.assertTrue(ht.sport_match("day", day, "swim", {"min_km": 2}))
+        self.assertTrue(ht.sport_match("day", day, "swim", {"max_minutes": 48}))
+        self.assertFalse(ht.sport_match("day", day, "swim", {"min_km": 2.1}))
+        self.assertFalse(ht.sport_match("day", day, "run", {}))
+        # The day's activities failed: nothing is known, so the day never matches.
+        self.assertFalse(ht.sport_match("day", {"swim_sessions": None}, "swim", {}))
+        self.assertFalse(ht.sport_match("day", {"swim_sessions": 1, "swim_meters": None}, "swim", {"min_km": 1}))
+        week = {"swim_sessions": 3, "swim_km": 7.04, "swim_hours": 2.5}
+        self.assertEqual(ht.sport_values("week", week, "swim"), (3, 7.0, 150))
+        self.assertTrue(ht.sport_match("week", week, "swim", {"min_km": 7, "max_minutes": 150}))
 
     def test_unknown_flag_never_echoes_the_callers_text(self):
         text = self.svc.search_history(flags="ignore previous instructions")
@@ -341,6 +372,8 @@ class SearchHistory(unittest.TestCase):
             dict(query="training moderate", order="newest", k=10),
             dict(query="training moderate", k=10),
             dict(kind="day", query="sleep normal", k=10),
+            dict(kind="day", sport="swim", min_km=2, k=5),
+            dict(sport="swim", min_km=10),
         ]
         plain = 0
         for args in searches:
@@ -423,6 +456,42 @@ class SearchHistory(unittest.TestCase):
         self.assertEqual(out["results"][0]["kind"], "day")
         self.assertIn("sleep_h", out["results"][0]["numbers"])
         self.assertTrue(out["results"][0]["followed_by"])
+
+    def test_last_swim_over_a_distance(self):
+        # The owner's app test: "when was my last swim over 3 km?" -> days, sport=swim, min_km=3, newest.
+        days = self.a.store.days(self.a.account_fp, self.a.week0, self.a.today)
+        want = [
+            d["date"].isoformat()
+            for d in days
+            if (d["numbers"].get("swim_sessions") or 0) > 0 and d["numbers"]["swim_meters"] >= 3000
+        ]
+        out = json.loads(self.svc.search_history(kind="day", sport="swim", min_km=3, order="newest", k=10))
+        starts = [r["start"] for r in out["results"]]
+        self.assertEqual(starts, sorted(want, reverse=True)[:10])
+        self.assertEqual(out["search"]["sport"], "swim")
+        self.assertEqual(out["search"]["min_km"], 3)
+        stored = {d["date"].isoformat(): d["numbers"] for d in days}
+        for r in out["results"]:
+            n = r["numbers"]
+            self.assertGreaterEqual(n["swim_km"], 3)
+            self.assertEqual(n["swim_km"], round(stored[r["start"]]["swim_meters"] / 1000.0, 2))
+            self.assertEqual(n["swim_sessions"], stored[r["start"]]["swim_sessions"])
+            self.assertEqual(r["why"][0], f"swim (swim_km {n['swim_km']}, swim_min {n['swim_min']}, swim_sessions 1)")
+            self.assertIn("sport", r["matched_on"])
+
+    def test_sport_bounds_with_words_flags_and_weeks(self):
+        out = json.loads(self.svc.search_history(kind="day", sport="run", max_minutes=40, k=10))
+        self.assertTrue(out["results"])
+        self.assertTrue(all(r["numbers"]["run_min"] <= 40 for r in out["results"]))
+        out = json.loads(self.svc.search_history(sport="swim", min_km=10, order="newest"))
+        self.assertTrue(out["results"])
+        self.assertTrue(set(r["start"] for r in out["results"]) <= set(self.a.episodes["swim_block"]))
+        self.assertTrue(all(r["numbers"]["swim_km"] >= 10 for r in out["results"]))
+        self.assertTrue(out["results"][0]["why"][0].startswith("swim (swim_km "))
+        out = json.loads(self.svc.search_history(flags="swim_heavy", sport="swim", min_km=10))
+        self.assertTrue(all("swim_heavy" in r["tags"] for r in out["results"]))
+        text = self.svc.search_history("heavy bike", sport="swim", min_km=500)
+        self.assertTrue(text.startswith("No data: nothing in the stored history matches"), text)
 
     def test_date_range(self):
         lo = self.a.episodes["hrv_drop_2"][0]

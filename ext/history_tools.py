@@ -7,8 +7,10 @@ reference week, builds the answer and keeps every text fixed.
 
 Answer (compact JSON): "index" (from, to, weeks, weeks_to, days, complete, stale, mode), the "reference" week for
 find_similar_weeks, and "results": each with its dates, the stored numbers, a code-built "why", what
-"followed_by" in the next 1-2 weeks (days: the next 3 days), "matched_on" (numbers, keywords, meaning) and
-what is "missing". Every number is a stored value computed by the server's rules; the descriptions tell
+"followed_by" in the next 1-2 weeks (days: the next 3 days), "matched_on" (numbers, keywords, meaning, flags,
+sport) and what is "missing". search_history's sport filter (sport, min_km, max_km, min_minutes, max_minutes)
+reads the stored per-sport totals of each day or week (history_extract's <sport>_sessions, _meters, _seconds,
+_km, _hours), so it needs no new stored field and no rebuild; a day with two swims is filtered on their sum. Every number is a stored value computed by the server's rules; the descriptions tell
 the model to report them with their dates and not to compute new ones. Answers go through
 text_hygiene.clean_tool_answer like upstream's.
 
@@ -66,6 +68,10 @@ WEEK_NUMBERS = (
     "bike_hours",
     "swim_hours",
     "other_hours",
+    "run_km",
+    "bike_km",
+    "swim_km",
+    "other_km",
     "acwr",
     "acwr_status",
     "load_acute",
@@ -83,6 +89,9 @@ DAY_NUMBERS = (
     "sessions",
 )
 WEEK_NOT_STORED = ("plan", "gear", "long_session")
+SPORTS = ("run", "bike", "swim", "other")
+# search_history's sport bounds: (argument, the largest value). 0 or empty = no bound.
+BOUNDS = (("min_km", 1000.0), ("max_km", 1000.0), ("min_minutes", 6000.0), ("max_minutes", 6000.0))
 
 NOTE = (
     "Numbers are stored values computed by the server's rules. Cite them with their dates; do not compute "
@@ -141,9 +150,10 @@ FIND_DESCRIPTION = _COMMON + (
 SEARCH_DESCRIPTION = _COMMON + (
     "Finds past weeks or days by words and by flags: 'a heavy bike block', 'a taper', 'weeks with short "
     "nights', 'when did HRV last drop'. Write query in English (translate the user's words). For 'when did "
-    "I last ...' use order=newest with flags. Each result has why, followed_by and matched_on.\n\n"
+    "I last ...' use order=newest with flags. For 'my last swim over 2 km' use kind=day, sport=swim, min_km=2, "
+    "order=newest. Each result has why, followed_by and matched_on.\n\n"
     "Args:\n"
-    "    query: English words, optional when flags are given.\n"
+    "    query: English words, optional when flags or sport are given.\n"
     "    kind: week (default) or day.\n"
     "    flags: Comma-separated flag or tag ids the result must have. Week: hrv_down, short_nights, "
     "volume_jump, load_high, run_heavy, bike_heavy, swim_heavy, volume_drop, taper, rest_week, no_training, "
@@ -152,7 +162,11 @@ SEARCH_DESCRIPTION = _COMMON + (
     "long_session, double_day.\n"
     "    date_from, date_to: Optional range, YYYY-MM-DD.\n"
     "    order: relevance (default) or newest.\n"
-    "    k: Number of results, 1-10 (default 5)."
+    "    k: Number of results, 1-10 (default 5).\n"
+    "    sport: run, bike, swim or other: only days or weeks with that sport, optional.\n"
+    "    min_km, max_km, min_minutes, max_minutes: Bounds on that sport's distance and time; need sport; "
+    "0 = none. They are the day's (or week's) total for the sport, not one session: if a day's "
+    "<sport>_sessions is above 1, say so."
 )
 
 
@@ -187,6 +201,74 @@ def _choice(value: Any, name: str, allowed: Sequence[str], default: str) -> str:
     if text not in allowed:
         raise BadInput(f"{name} must be one of: {', '.join(allowed)}")
     return text
+
+
+def _parse_bound(value: Any, name: str, top: float) -> Optional[float]:
+    """None for empty or 0 (no bound), else a number from 0 to top."""
+    if value in (None, ""):
+        return None
+    if isinstance(value, bool):
+        raise BadInput(f"{name} must be a number")
+    try:
+        number = float(str(value).strip())
+    except (TypeError, ValueError):
+        raise BadInput(f"{name} must be a number") from None
+    if not 0 <= number <= top:  # NaN fails this too
+        raise BadInput(f"{name} must be a number from 0 to {top:g}")
+    return number or None
+
+
+def parse_sport(sport: Any, bounds: Mapping[str, Any]) -> Tuple[str, Dict[str, float]]:
+    """(sport or "", {bound name: value}) for search_history; a bound needs a sport, a min at most its max."""
+    name = _choice(sport, "sport", ("",) + SPORTS, "")
+    out: Dict[str, float] = {}
+    for key, top in BOUNDS:
+        v = _parse_bound(bounds.get(key), key, top)
+        if v is not None:
+            out[key] = v
+    if out and not name:
+        raise BadInput("min_km, max_km, min_minutes and max_minutes need a sport")
+    for unit in ("km", "minutes"):
+        lo, hi = out.get(f"min_{unit}"), out.get(f"max_{unit}")
+        if lo is not None and hi is not None and hi < lo:
+            raise BadInput(f"max_{unit} must be at least min_{unit}")
+    return name, out
+
+
+def sport_values(kind: str, numbers: Mapping[str, Any], sport: str) -> Tuple[Any, Any, Any]:
+    """(sessions, km, minutes) of one sport in a stored day or week, as the answer shows them (None: not
+    stored, e.g. the day's activities failed)."""
+    sessions = numbers.get(f"{sport}_sessions")
+    if kind == "day":
+        meters, secs = numbers.get(f"{sport}_meters"), numbers.get(f"{sport}_seconds")
+        km = round(meters / 1000.0, 2) if meters is not None else None
+        minutes = int(round(secs / 60.0)) if secs is not None else None
+    else:
+        km = _round(numbers.get(f"{sport}_km"))
+        hours = numbers.get(f"{sport}_hours")
+        minutes = int(round(hours * 60.0)) if hours is not None else None
+    return sessions, km, minutes
+
+
+def sport_match(kind: str, numbers: Mapping[str, Any], sport: str, bounds: Mapping[str, float]) -> bool:
+    """The day or week has the sport (a session) and its total distance and time are within the bounds."""
+    sessions, km, minutes = sport_values(kind, numbers, sport)
+    if not isinstance(sessions, int) or sessions < 1:
+        return False
+    for unit, value in (("km", km), ("minutes", minutes)):
+        lo, hi = bounds.get(f"min_{unit}"), bounds.get(f"max_{unit}")
+        if (lo is not None or hi is not None) and value is None:
+            return False
+        if (lo is not None and value < lo) or (hi is not None and value > hi):
+            return False
+    return True
+
+
+def _sport_why(kind: str, sport: str, shown: Mapping[str, Any]) -> str:
+    """'swim (swim_km 2.1, swim_min 50, swim_sessions 1)': the shown numbers the sport filter read."""
+    keys = ("_km", "_min", "_sessions") if kind == "day" else ("_km", "_hours")
+    values = [f"{sport}{k} {shown[sport + k]}" for k in keys if shown.get(sport + k) is not None]
+    return f"{sport} ({', '.join(values)})" if values else sport
 
 
 def known_ids(kind: str) -> Tuple[str, ...]:
@@ -262,6 +344,10 @@ def _day_numbers(n: Mapping[str, Any]) -> Dict[str, Any]:
         secs = n.get(f"{sport}_seconds")
         if secs:
             out[f"{sport}_min"] = int(round(secs / 60.0))
+        if n.get(f"{sport}_meters"):
+            out[f"{sport}_km"] = round(n[f"{sport}_meters"] / 1000.0, 2)
+        if n.get(f"{sport}_sessions"):
+            out[f"{sport}_sessions"] = n[f"{sport}_sessions"]
     return out
 
 
@@ -600,7 +686,13 @@ class HistoryService:
         date_to: str = "",
         order: str = "relevance",
         k: Any = DEFAULT_K,
+        sport: str = "",
+        min_km: Any = None,
+        max_km: Any = None,
+        min_minutes: Any = None,
+        max_minutes: Any = None,
     ) -> str:
+        bounds = {"min_km": min_km, "max_km": max_km, "min_minutes": min_minutes, "max_minutes": max_minutes}
         try:
             kind = _choice(kind, "kind", ("week", "day"), "week")
             order = _choice(order, "order", ("relevance", "newest"), "relevance")
@@ -612,17 +704,27 @@ class HistoryService:
             if query is not None and not isinstance(query, str):
                 raise BadInput("query must be text")
             words = (query or "").strip()
-            if not words and not wanted:
-                raise BadInput("give query words or flags")
+            sport, limits = parse_sport(sport, bounds)
+            if not words and not wanted and not sport:
+                raise BadInput("give query words, flags or a sport")
         except BadInput as exc:
             return tool_errors.bad_input_text(str(exc))
         try:
-            return self._search_history(words, kind, wanted, lo, hi, order, k)
+            return self._search_history(words, kind, wanted, lo, hi, order, k, sport, limits)
         except _db_errors() as exc:  # every database read: a fixed text; anything else is a bug for launch
             return self._db_failure(exc)
 
     def _search_history(
-        self, words: str, kind: str, wanted: List[str], lo: Optional[dt.date], hi: Optional[dt.date], order: str, k: int
+        self,
+        words: str,
+        kind: str,
+        wanted: List[str],
+        lo: Optional[dt.date],
+        hi: Optional[dt.date],
+        order: str,
+        k: int,
+        sport: str = "",
+        limits: Optional[Mapping[str, float]] = None,
     ) -> str:
         import history_retrieval as hr
 
@@ -653,6 +755,8 @@ class HistoryService:
                 return False
             md = docs[start]["metadata"]
             have = set(md.get("flags") or []) | set(md.get("tags") or [])
+            if sport and not sport_match(kind, rows[start]["numbers"], sport, limits or {}):
+                return False
             return all(f in have for f in wanted)
 
         metas: Dict[str, Dict[str, Any]] = {}
@@ -691,11 +795,15 @@ class HistoryService:
             meta = dict(metas.get(start, {}))
             if wanted and "flags" not in meta.get("matched_on", []):
                 meta["matched_on"] = list(meta.get("matched_on", [])) + ["flags"]
+            if sport:
+                meta["matched_on"] = list(meta.get("matched_on", [])) + ["sport"]
             if kind == "week":
                 result = self._week_result(len(results) + 1, rows[start], docs[start], rows, docs, meta)
             else:
                 result = self._day_result(len(results) + 1, rows[start], docs[start], docs, meta)
             result["why"] = _text_why(md, wanted, tokens, result["numbers"], result["matched_on"], kind)
+            if sport:
+                result["why"] = [_sport_why(kind, sport, result["numbers"])] + result["why"][: WHY_MAX - 1]
             results.append(result)
         _metric("search_history", "ok" if results else "empty", used)
         if not results:
@@ -711,6 +819,9 @@ class HistoryService:
             "results": results,
             "note": NOTE,
         }
+        if sport:
+            answer["search"]["sport"] = sport
+            answer["search"].update({key: (int(v) if v == int(v) else v) for key, v in (limits or {}).items()})
         if words and not tokens:
             answer["search"]["note"] = "No English words in query: only the meaning channel ran."
         return self._answer(answer)
@@ -730,7 +841,7 @@ def _db_errors() -> tuple:
     return (hr.HistoryUnavailable, hs.StoreError)
 
 
-_CHANNEL_WORD = {"numbers": "numbers", "keyword": "keywords", "vector": "meaning", "flags": "flags"}
+_CHANNEL_WORD = {"numbers": "numbers", "keyword": "keywords", "vector": "meaning", "flags": "flags", "sport": "sport"}
 
 
 # The stored numbers each flag or tag is decided from (history_extract's flags, history_docs.TAG_RULES), so a
@@ -931,9 +1042,15 @@ def register(adder: Callable[..., Any], cfg: Any, service: Optional[HistoryServi
         date_to: str = "",
         order: str = "relevance",
         k: int = DEFAULT_K,
+        sport: str = "",
+        min_km: Optional[float] = None,
+        max_km: Optional[float] = None,
+        min_minutes: Optional[float] = None,
+        max_minutes: Optional[float] = None,
     ) -> str:
+        limits = {"min_km": min_km, "max_km": max_km, "min_minutes": min_minutes, "max_minutes": max_minutes}
         return await anyio.to_thread.run_sync(
-            lambda: svc().search_history(query, kind, flags, date_from, date_to, order, k)
+            lambda: svc().search_history(query, kind, flags, date_from, date_to, order, k, sport, **limits)
         )
 
     adder(find_similar_weeks, name="find_similar_weeks", description=FIND_DESCRIPTION)

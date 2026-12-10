@@ -25,6 +25,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - `server.json` lists the `.mcpb` as a second package (`registryType` `mcpb`, stdio) with its release URL and
   SHA-256; `scripts/ci-checks.py version` checks the URL's version and release check R14 that the hash is the
   bundle of the commit.
+- `search_history` takes `sport`, `min_km`, `max_km`, `min_minutes` and `max_minutes`, so "when was my last swim
+  over 3 km?" has an answer; day results show each sport's km and sessions, week results its km. It reads the
+  totals the index already stores: no rebuild ([History search](docs/history-search.md#the-sport-filter)).
 
 ## [1.4.0] - 2026-12-10
 

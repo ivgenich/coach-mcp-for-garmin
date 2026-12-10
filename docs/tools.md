@@ -80,7 +80,8 @@ list** the same way, since claude.ai keeps the old descriptions too.
 
 With history search on (`HISTORY_SEARCH=on`, on Railway or on Docker), the server also has
 `find_similar_weeks` (past weeks most like a given week) and `search_history` (stored days and
-weeks that match words, flags or dates), in both modes. They read only your own Postgres and
+weeks that match words, flags, dates, or a sport's distance and time, such as your last swim over 3 km),
+in both modes. They read only your own Postgres and
 never call Garmin. They are not in `config/enabled-tools.txt`: the switch adds them, and
 `GARMIN_ENABLED_TOOLS`, when set, can narrow them away like any other tool.
 [History search](history-search.md).

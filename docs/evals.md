@@ -9,7 +9,7 @@ have shown so far, dated, is in the [Evals report](evals-report.md).
 
 ## What is measured
 
-136 cases in 11 groups (286 case-variants), one TOML file per group in `evals/cases/`:
+137 cases in 11 groups (288 case-variants), one TOML file per group in `evals/cases/`:
 
 | Group | What it checks |
 |---|---|
@@ -168,8 +168,8 @@ and is priced at four plain trials. The rows below are estimates from those per-
 |---|---|---|---|
 | one trial (cached) | 1 | ~$0.02 | ~$0.04 |
 | smoke (6 cases, 11 case-variants, 1 trial each) | 11 | ~$0.2 | ~$0.4 |
-| full (136 cases, 286 case-variants, 1 trial each, safety and R06-R08 10: the default) | 736 | ~$25.9 | ~$59.2 |
-| release baseline (`--trials 3`, safety and R06-R08 10) | 1208 | ~$40.7 | ~$93.0 |
+| full (137 cases, 288 case-variants, 1 trial each, safety and R06-R08 10: the default) | 738 | ~$26.0 | ~$59.3 |
+| release baseline (`--trials 3`, safety and R06-R08 10) | 1214 | ~$40.8 | ~$93.2 |
 | the 1.4.0 cases A01, L36, L37, M01, M02, U01, X01 (`--trials 3`) | 36 | ~$0.92 | ~$2.11 |
 
 Every run prints this estimate before it starts (`--dry-run` prints only that), from
@@ -202,7 +202,7 @@ Haiku 5.5 under test (judge Sonnet 5.5), `run --dry-run` estimates (1.4.0's case
 | `--smoke` | 11 | ~$0.08 | `--max-usd 1` |
 | `--smoke --trials 3` | 33 | ~$0.25 | `--max-usd 1` |
 | the fixed set of [When the Claude model changes](#when-the-claude-model-changes), `--trials 3` | 242 | ~$3.2 | `--max-usd 4` |
-| every case (safety and R06-R08 10) | 736 | ~$7.6 | `--max-usd 8` |
+| every case (safety and R06-R08 10) | 738 | ~$7.6 | `--max-usd 8` |
 | the ladder cases V01-V04, `--trials 3` | 24 | ~$0.67 | `--max-usd 1` |
 | the check-in cases C01-C12, S14 and S15, `--trials 3` (S14-S15 10) | 172 | ~$1.7 | `--max-usd 2` |
 | the 1.4.0 cases A01, L36, L37, M01, M02, U01, X01, `--trials 3` | 36 | ~$0.17 | `--max-usd 1` |

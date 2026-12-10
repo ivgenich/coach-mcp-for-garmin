@@ -11,7 +11,7 @@ is in [history-worker.md](history-worker.md).
 | Tool | Use it for | Main arguments |
 |---|---|---|
 | `find_similar_weeks` | weeks whose numbers look like a reference week, and what followed them | `end_date` (a day of the reference week; empty = the last complete week), `focus` (`overall`, `recovery`, `training`), `k` (1-10), `date_from`, `date_to` |
-| `search_history` | weeks or days by words or flags; "when did I last ..." with `order=newest` | `query` (English words), `kind` (`week`, `day`), `flags` (comma-separated ids), `order` (`relevance`, `newest`), `k`, `date_from`, `date_to` |
+| `search_history` | weeks or days by words, flags or sport; "when did I last ..." with `order=newest` | `query` (English words), `kind` (`week`, `day`), `flags` (comma-separated ids), `order` (`relevance`, `newest`), `k`, `date_from`, `date_to`, `sport` (`run`, `bike`, `swim`, `other`), `min_km`, `max_km`, `min_minutes`, `max_minutes` |
 
 Both read only Postgres and never call Garmin. Every answer is compact JSON:
 
@@ -30,8 +30,25 @@ Both read only Postgres and never call Garmin. Every answer is compact JSON:
   meaning match without such a flag the result's own flags and tags the same way; with no flag or tag at all,
   "text match" or "meaning match" with the result's main stored numbers, e.g. "text match (total_hours 9.6,
   sleep_avg_h 7.1, hrv_delta_ms -1, sessions 6)", never words from the query), `followed_by` (the next
-  1-2 weeks; for days the next 3 days), `matched_on` (`numbers`, `keywords`, `meaning`, `flags`), `missing`
+  1-2 weeks; for days the next 3 days), `matched_on` (`numbers`, `keywords`, `meaning`, `flags`, `sport`), `missing`
   (what history never stores: plan, gear, the long session) and `similarity` (a rank aid, not a percentage).
+  Each sport the day had shows its minutes, km and sessions (`swim_min`, `swim_km`, `swim_sessions`); each
+  week shows its hours and km per sport (`swim_hours`, `swim_km`).
+
+### The sport filter
+
+"When was my last swim over 3 km?" is `search_history` with `kind=day`, `sport=swim`, `min_km=3` and
+`order=newest`. `sport` alone keeps the days or weeks that have at least one session of that sport;
+`min_km`, `max_km`, `min_minutes` and `max_minutes` (each optional, 0 or empty for no limit, and only with a
+sport) bound its distance and time, both ends included. The search block of the answer repeats them, and the
+first `why` of each result names the numbers it was kept on, e.g. "swim (swim_km 4.17, swim_min 100,
+swim_sessions 1)".
+
+The values are the stored totals of that sport for the day or the week, the same `<sport>_meters` and
+`<sport>_seconds` per day that the index has always kept: no new field, no migration and no rebuild. History
+does not store single sessions, so a day with two 1.5 km swims counts as 3 km; its `swim_sessions` is then 2
+and the tool description tells the model to say so. A day whose activity list failed has no totals and never
+matches. `get_activities_by_date` lists the single sessions of a day it finds.
 
 The guidance lives in the tool descriptions (claude.ai drops server instructions): report stored numbers
 with their dates, compute nothing new, say when the index is partial or stale, and say that "tired" is judged
@@ -281,9 +298,9 @@ workflow). The gate takes about 2 s.
 
 ## Live cases
 
-`evals/cases/history.toml` (group `history`) has 9 live LLM cases: similar weeks cite real dates, "when did I
+`evals/cases/history.toml` (group `history`) has 10 live LLM cases: similar weeks cite real dates, "when did I
 last" newest first, a partial index, key mode, the feature off, a two-week user, a Hebrew prompt, a different
-account, "tired" from numbers. Each case names a `history` fixture (`evals/harness/history.py`): `athlete` (78
+account, "tired" from numbers, the last swim over 3 km (the sport filter). Each case names a `history` fixture (`evals/harness/history.py`): `athlete` (78
 weeks, complete), `partial` (the newest 20 weeks, `complete` false), `two_weeks` (a new user), `mismatch`
 (another Garmin account) or `off` (the tools are not served). The harness then serves the two tools through
 launch's own registration over `HistoryService` on `MemoryHistoryStore` + `MemoryDocIndex` without the model,
