@@ -491,6 +491,31 @@ class Flow(unittest.TestCase):
         self.assertEqual(run(self.review_svc.review(plan_id="", week_start="")), pt.TEXT_DRAFT)
         self.assertEqual((self.store.links(draft), self.store.changes_of(draft)), ([], []))
 
+    def test_the_first_accept_with_writes_on_has_a_commit_token(self):
+        """1.4.1 review C22: the token was made only when earlier changes were carried, so the first accept had
+        none although the docs promise one with PLAN_WRITES=on."""
+        out = self.review(week_start="2027-11-29")
+        ids = [c["change_id"] for c in out["changes"]]
+        acc = json.loads(run(self.plans.preview(plan_id=self.pid, accept_changes=",".join(ids))))
+        self.assertEqual(acc["stored"]["version"], 2)
+        self.assertNotIn("carried", acc["changes"])
+        self.assertTrue(acc["commit"]["token"], acc["commit"])
+
+    def test_a_second_accept_with_writes_off_answers_json(self):
+        """1.4.1 review C22: with PLAN_WRITES=off (no commit hook) a second accept that carries earlier changes
+        failed on an assert after storing its version, and the tool answered "Internal server error"."""
+        self.plans.commit_hook = None
+        out = self.review(week_start="2027-11-29")
+        kinds = {c["change_id"]: c["kind"] for c in out["changes"]}
+        first = sorted(c for c, k in kinds.items() if k == "easy_band")
+        second = sorted(c for c, k in kinds.items() if k in ("repeat_volume", "hold_progression"))
+        a1 = json.loads(run(self.plans.preview(plan_id=self.pid, accept_changes=",".join(first))))
+        self.assertNotIn("commit", a1)
+        a2 = json.loads(run(self.plans.preview(plan_id=self.pid, accept_changes=",".join(second))))
+        self.assertEqual(sorted(a2["changes"]["carried"]), sorted(a1["changes"]["applied"]))
+        self.assertEqual(a2["stored"]["version"], 3)
+        self.assertNotIn("commit", a2)
+
     def test_without_writes_no_apply(self):
         self.review_svc.apply_hook = None
         out = self.review(week_start="2027-11-29")

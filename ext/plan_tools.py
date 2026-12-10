@@ -2401,6 +2401,9 @@ class PlanService:
         }
         if carried:
             answer["changes"]["carried"] = carried
+        # 1.4.1 review C22: the token sat under `if carried:`, so the first accept with writes on had none and a
+        # second accept with writes off failed on the hook's assert after storing its version
+        if self.commit_hook is not None:
             answer["commit"] = await asyncio.to_thread(self._commit, answer, snap, saved, today, days, profile)
         answer = _slim(answer)
         # answered, never stored, as plan_preview's own (release review T6: the accepted version left it out)
