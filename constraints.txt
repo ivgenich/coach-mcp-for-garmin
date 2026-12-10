@@ -64,7 +64,7 @@ curl-cffi==0.15.0
 fitparse==1.2.0
 # Garmin's official Personal API client (Apache-2.0). Installed in every image by
 # hash from config/garmin-key-client.txt, imported only with GARMIN_AUTH=key.
-garmin-connect-personal-api-python==1.0.0
+garmin-connect-personal-api-python==1.1.0
 garminconnect==0.3.22
 googleapis-common-protos==1.76.0
 h11==0.16.0
@@ -97,7 +97,7 @@ referencing==0.37.0
 requests==2.33.0
 rich==15.0.0
 rpds-py==2026.9.1
-sse-starlette==3.7.0
+sse-starlette==3.7.1
 starlette==1.10.0
 truststore==0.10.5
 typing-inspection==0.4.5
