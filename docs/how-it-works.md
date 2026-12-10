@@ -169,8 +169,8 @@ and coaches linked to your Garmin account. Before they reach Claude, the server 
 invisible and control characters, caps their length and replaces most links and HTML tags
 with `[link]` and `[html]` (`ext/text_hygiene.py`). Every other text value of an upstream
 answer (an id, an enum word such as a FIT file's `sport`) loses its invisible characters and its
-markdown images, markdown links and HTML tags too; a plain URL stays there, since some are
-Garmin's own (`url`). The server instructions and tool
+markdown images (reference-style ones too, and the `]:` of a link definition), markdown links, HTML
+tags and `<https://...>` links too; a plain URL stays there, since some are Garmin's own (`url`). The server instructions and tool
 descriptions tell Claude that this text is data. That lowers the risk of prompt injection
 but cannot remove it: a visible instruction in a workout description still reaches Claude
 as text. Take care when the same chat also has connectors that can act, such as sending
@@ -203,7 +203,9 @@ the owner only.
   its service (the rest can hold your Garmin display name and the dates asked for). An internal
   error also logs a traceback: its frames (the server's own file names, lines and code) and each
   exception's text filtered the same way, with any quoted value that is not a field name, such as
-  the Garmin text a number could not be read from, replaced by `'…'`.
+  the Garmin text a number could not be read from, replaced by `'…'`. The same filter applies on a
+  [local install](local-install.md), where the log goes to stderr (Claude Desktop and Claude Code keep
+  it in their own log files), and to uvicorn's own error lines on a hosted server.
 - **Nothing else, unless you turn it on.** With the default settings the server calls only Garmin.
   It sends no analytics or telemetry: the MCP SDK's OpenTelemetry hooks get no exporter until you
   set `TRACING=on`, so they do nothing. With `TRACING=on` it also sends traces and metrics to the

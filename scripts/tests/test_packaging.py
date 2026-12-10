@@ -214,6 +214,14 @@ class Vendor(unittest.TestCase):
         self.assertIn("garmin_mcp/LICENSE", entry["files"])
         self.assertIn("garmin_mcp/auth_cli.py", entry["files"])
 
+    def test_ci_compares_vendor_with_the_pinned_archive(self):
+        # Security review X4: the test above trusts UPSTREAM.json, a file of the same commit; CI's --check does not.
+        workflow = read(os.path.join(ROOT, ".github", "workflows", "ci.yml"))
+        job = workflow.split("\n  local-install:\n", 1)[1].split("\n  upstream-lag:\n", 1)[0]
+        self.assertIn("run: python -B scripts/vendor-upstream.py --check\n", job)
+        self.assertNotIn("permissions:", job)  # the workflow's own: contents: read
+        self.assertNotIn("secrets.", job)
+
     def archive(self, ref, members):
         buf = io.BytesIO()
         with tarfile.open(fileobj=buf, mode="w:gz") as tar:
@@ -504,12 +512,25 @@ class Bundle(unittest.TestCase):
         self.assertEqual(manifest["server"]["type"], "uv")
         config = manifest["server"]["mcp_config"]
         self.assertEqual(config["command"], "uv")
-        # Exactly uv.lock's packages (--frozen), installed, not linked to the folder (--no-editable), on the
-        # Python CI tests (3.12), from the bundle's own folder.
+        # Exactly uv.lock's packages (--frozen), each checked by its hash, on the Python CI tests (3.12), from the
+        # bundle's own folder. The project itself is not built (--no-install-project: security review X5): no
+        # build backend runs, since hatchling and its dependencies are in no lock. The server runs from the
+        # bundle's sources (the manifest's entry_point), which find ext/ and vendor/ beside packaging/.
         self.assertEqual(
             config["args"],
-            ["run", "--frozen", "--no-editable", "--python", "3.12", "--directory", "${__dirname}", "coach-garmin"],
+            [
+                "run",
+                "--frozen",
+                "--no-install-project",
+                "--python",
+                "3.12",
+                "--directory",
+                "${__dirname}",
+                "python",
+                manifest["server"]["entry_point"],
+            ],
         )
+        self.assertEqual(manifest["server"]["entry_point"], "packaging/coach_garmin/__main__.py")
         self.assertEqual(manifest["compatibility"]["runtimes"]["python"], ">=3.12")
         # Every variable is a real setting, filled from a user_config entry of the same name; only the key and
         # the local database are optional, and only the key is secret. GARMIN_AUTH has no default, as in the

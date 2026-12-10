@@ -173,9 +173,33 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ### Security
 
-- A sign-in link works only in the browser that started it: `/authorize` sets a 10-minute cookie for that
-  sign-in and `/consent` refuses a request without it, so a consent link someone forwards to the owner gets them
-  nothing ([SECURITY.md](SECURITY.md#how-the-sign-in-behaves)).
+- CI's pip-audit also reads every PyPI package of `uv.lock`: colorama, pywin32 and tzdata, pinned for the local
+  install on Windows only, were in no file it read ([SECURITY.md](SECURITY.md#the-local-install)).
+- Lab: the backtest reports (`backtest.*`, `illness.*`, with the dates of pain and illness episodes) are written
+  owner-only, 0600 in a 0700 folder the script creates ([Own-history backtest](docs/backtest.md)).
+- `scripts/setup.sh --check` runs `launch.py --garmin-status` as the app user, as the check beside it does, and
+  [Garmin login](docs/garmin-login.md#is-garmin-still-working) gives the Docker command with `--user app`: it ran
+  as root with the container's capabilities.
+- The local install keeps its Garmin status file (how the last Garmin calls ended) in the home folder
+  (`.local/state/coach-mcp-for-garmin/`), never in a `/data` folder the computer has for other uses, and
+  [Local install](docs/local-install.md#where-things-live) lists it.
+- The `.mcpb` bundle no longer builds the project on your computer: Claude Desktop runs it with `uv run --frozen
+  --no-install-project`, from the bundle's own files, so only `uv.lock`'s hash-checked packages are installed. It
+  built a wheel with hatchling and four of its dependencies, by version and without hashes
+  ([SECURITY.md](SECURITY.md#the-local-install)).
+- CI's local-install job runs `scripts/vendor-upstream.py --check`: it compares `vendor/garmin_mcp/` with GitHub's
+  archive of the Dockerfile's commit, checked by its SHA-256. The unit test compared the files only with
+  `vendor/UPSTREAM.json`, which a commit could change along with them ([Maintenance](docs/maintenance.md)).
+- Every app start sets up the server's log filter, the stdio transport with no switch on too (the default local
+  install): there an internal error's traceback reached Claude's log file with the Garmin text it quoted.
+  uvicorn's own error lines get the filter as well ([How it works](docs/how-it-works.md)).
+- A consent link works only in the browser that started the sign-in: `/authorize` sets a 10-minute cookie for
+  that sign-in and `/consent` refuses a request without it, so a consent link someone forwards to the owner gets
+  them nothing. An `/authorize` link opens once while its sign-in waits, so a copy forwarded after Claude opened
+  it gets an error. A copy of the `/authorize` link whose sign-in is not waiting (never opened, or ended) still
+  shows the owner the form, which now says that the account that started the sign-in gets access; the server
+  cannot tell that request from the owner's own
+  ([SECURITY.md](SECURITY.md#how-the-sign-in-behaves)).
 - Caddy (the image's and the Docker HTTPS edge's) no longer logs the warning its proxy writes when a streamed
   answer is cut (a cancelled `/mcp` call, a restart): that line carried the query string and every request header
   but `Authorization` and `Cookie`, past the access log's filter.
@@ -183,11 +207,15 @@ and so what a MAJOR, MINOR or PATCH release may change:
   coordinates or elevation is not a finite number: a broken or imported course could make its 20 m grid take
   hundreds of MB, and a `NaN` distance gave an internal error ([Tools](docs/tools.md#tools-in-each-mode)).
 - Every text value of an upstream answer that is not free text (an id, an enum word such as a FIT file's
-  `sport`) now loses markdown images, markdown links and HTML tags too, so a crafted file in the account cannot
-  hand Claude an image link there; a plain URL stays ([How it works](docs/how-it-works.md#text-from-garmin-is-untrusted)).
+  `sport`) now loses markdown images (inline and reference-style, and the `]:` of a link definition), markdown
+  links, HTML tags and `<scheme:...>` links too, so a crafted file in the account cannot hand Claude an image link
+  there; a plain URL stays ([How it works](docs/how-it-works.md#text-from-garmin-is-untrusted)).
 - `get_activity_fit_data` (upstream's) reads at most 8 MB of the activity file, 300,000 messages and 20 seconds,
-  and keeps no parsed message: a crafted 3 MB file took 25 s and 950 MB, on the loop every upstream tool shares
-  (`ext/upstream_fit.py`, upstream unchanged; [Tools](docs/tools.md#tools-in-each-mode)).
+  keeps no parsed message, and stops past 120,000 session, lap, event and record messages or 300,000 R-R
+  intervals: a crafted 3 MB file took 25 s and 950 MB, on the loop every upstream tool shares, and a file inside
+  the message cap with long R-R arrays still took about 1 GB. With `include_records=true` the answer keeps at most
+  1,000 records and R-R intervals, evenly spaced (`ext/upstream_fit.py`, upstream unchanged;
+  [Tools](docs/tools.md#tools-in-each-mode)).
 - An `OWNER_SECRET` built from repeats, runs such as `abc` or `123`, or common words (below the 16-piece floor
   `MCP_BEARER_TOKEN` must reach) now gets a warning line at start, in `launch.py --check-config` and in
   `scripts/setup.sh --check`; the server still starts, and 1.4.2 will refuse it

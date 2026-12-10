@@ -333,7 +333,7 @@ jobs:
           echo "$RUNNER_TEMP/bin" >>"$GITHUB_PATH"
       - name: gitleaks over every commit (findings redacted)
         run: gitleaks git --redact --no-banner --no-color --verbose .
-      - name: pip-audit on every pinned requirements file (one run each)
+      - name: pip-audit on every pinned requirements file and on uv.lock (one run each)
         run: python -B scripts/ci-checks.py audit
 
   smoke:
@@ -474,7 +474,8 @@ jobs:
           retention-days: 14
 
   local-install:
-    # The local install (docs/local-install.md), as a user gets it, on Linux and macOS: uv (pinned, sha256
+    # The local install (docs/local-install.md), as a user gets it, on Linux and macOS: on Linux, vendor/ against
+    # upstream's hash-pinned archive; uv (pinned, sha256
     # checked by scripts/ci-tools.sh), uv.lock current, the wheel's file list (REQUIRE_WHEEL=1: no skip),
     # then `uvx --from` this checkout and the .mcpb bundle (run with its manifest's own command), each
     # started over stdio in full and key mode (a stand-in key) and its tools/list compared with
@@ -499,6 +500,12 @@ jobs:
         run: |
           scripts/ci-tools.sh "$RUNNER_TEMP/bin" uv
           echo "$RUNNER_TEMP/bin" >>"$GITHUB_PATH"
+      - name: vendor/garmin_mcp/ is upstream's code at the Dockerfile's hash-pinned archive, byte for byte
+        # The unit test compares vendor/ only with vendor/UPSTREAM.json, a file of the same commit; this downloads
+        # GitHub's archive of GARMIN_MCP_REF, refuses it unless its SHA-256 is GARMIN_MCP_SHA256, and compares
+        # every file (security review X4). Release builds wait for CI on the tagged commit (release-image.yml).
+        if: matrix.os == 'ubuntu-24.04'
+        run: python -B scripts/vendor-upstream.py --check
       - name: uv.lock is current, and the wheel holds what it should (no skip)
         env:
           REQUIRE_WHEEL: "1"

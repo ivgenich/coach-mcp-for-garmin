@@ -21,6 +21,7 @@ import garmin_notices as n
 import tool_errors
 
 NOW = 1_796_000_000.0  # 2026-11-30 00:53:20 UTC
+REAL_STATUS_PATH = n.status_path  # load_launch() stands a temporary folder in for it
 
 
 class Clock:
@@ -250,6 +251,31 @@ class StatusCommand(unittest.TestCase):
 
     def test_nothing_recorded(self):
         self.assertEqual(self.run_cli(self.env), (0, "No Garmin call recorded yet.\n"))
+
+    def test_a_local_install_keeps_the_file_in_the_home_folder(self):
+        # Security review X9: over stdio with no AUTH_DB, never AUTH_DB's default /data, even when it exists.
+        home = tempfile.TemporaryDirectory()
+        self.addCleanup(home.cleanup)
+        data = os.path.join(home.name, "data")
+        os.mkdir(data)
+        local = os.path.join(home.name, ".local", "state", "coach-mcp-for-garmin", n.FILE_NAME)
+        with (
+            mock.patch.object(n, "status_path", REAL_STATUS_PATH),
+            mock.patch.object(n, "DEFAULT_AUTH_DB", os.path.join(data, "auth.sqlite")),
+            mock.patch.dict(os.environ, {"HOME": home.name, "USERPROFILE": home.name}),
+        ):
+            for transport in (None, "stdio", " STDIO "):
+                env = {} if transport is None else {"GARMIN_MCP_TRANSPORT": transport}
+                with self.subTest(transport=transport):
+                    self.assertEqual(self.launch._status_path(env), local)
+            self.assertEqual(n.status_path({}), os.path.join(data, n.FILE_NAME))  # what the image's server uses
+            image = {"GARMIN_MCP_TRANSPORT": "streamable-http"}
+            self.assertEqual(self.launch._status_path(image), os.path.join(data, n.FILE_NAME))
+            # An AUTH_DB set over stdio is the user's own choice, and is kept.
+            self.assertEqual(
+                self.launch._status_path({"GARMIN_MCP_TRANSPORT": "stdio", **self.env}),
+                os.path.join(os.path.dirname(self.env["AUTH_DB"]), n.FILE_NAME),
+            )
 
     def test_failing_exits_1(self):
         r = n.Recorder()

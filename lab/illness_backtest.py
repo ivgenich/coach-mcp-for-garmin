@@ -495,12 +495,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print(f"illness_backtest: cannot run: {exc}", file=sys.stderr)
         return 2
     report = illness_backtest(export, account, params, rules)
-    os.makedirs(args.out, exist_ok=True)
-    with open(os.path.join(args.out, "illness.json"), "w", encoding="utf-8") as fh:
-        json.dump(report, fh, indent=2, sort_keys=True)
-        fh.write("\n")
-    with open(os.path.join(args.out, "illness.md"), "w", encoding="utf-8") as fh:
-        fh.write(render_md(report))
+    bt.make_private_dir(args.out)
+    bt.write_private(os.path.join(args.out, "illness.json"), json.dumps(report, indent=2, sort_keys=True) + "\n")
+    bt.write_private(os.path.join(args.out, "illness.md"), render_md(report))
     fired = sum(r["fire_days"] for r in report["rules"].values())
     print(
         f"illness_backtest: {report['stored_days']} stored days, {report['labelled_days']} labelled, "

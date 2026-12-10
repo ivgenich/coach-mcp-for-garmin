@@ -57,7 +57,7 @@ from a terminal:
 
 ```
 python /opt/garmin-ext/launch.py --garmin-status     # in the server's shell (railway ssh, fly ssh console)
-docker compose exec app python /opt/garmin-ext/launch.py --garmin-status    # Docker
+docker compose exec --user app app python /opt/garmin-ext/launch.py --garmin-status    # Docker
 ```
 
 It exits 1 when the last call failed (0 otherwise, also before the first call), and

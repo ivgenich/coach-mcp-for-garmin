@@ -29,20 +29,22 @@ if HAVE_MCP2:
 WRITE = "plan:write"
 # SHA-256 of main's (1.0.5) consent page bodies for fixed inputs (owner_auth._form_page, PUBLIC_URL
 # https://coach.example.com, request id PENDING, started now): the claude.ai callback, the same after a wrong
-# secret, and a loopback callback with no client name.
+# secret, and a loopback callback with no client name. 1.4.1 (security review X1) adds one sentence to the
+# non-loopback line ("... and the account there that started this sign-in gets access, even if it is not yours."):
+# the two claude.ai hashes are of that page, the loopback one is still main's.
 MAIN_PAGE_SHA256 = {
     (
         "https://claude.ai/api/mcp/auth_callback",
         "Claude",
         None,
         200,
-    ): "bc384df0cfbaa607a60ae2c70df9b60607d9c9880f99c47ce79506787f597a0f",
+    ): "c99101ddca2add82026f19b19c6deb9ea650005d80cc86693b21faaea4e3720c",
     (
         "https://claude.ai/api/mcp/auth_callback",
         "Claude",
         "Wrong secret.",
         403,
-    ): "a2530a2d0aa9597afa57a0e8e7ca66d0555c0e193348c50b8f9025f93eabc4b6",
+    ): "cdb2db2053f7515d5cd4d412a245ccf111d38d85ea2be7aa88f019a34da2ec62",
     (
         "http://localhost:1234/callback",
         None,

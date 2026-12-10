@@ -139,6 +139,22 @@ Details a report may depend on:
   server to their own Claude account and sends the owner the consent link gets nothing from it.
   The approve, deny and third-strike answers remove the cookie. `SameSite=Lax`, not `Strict`: the
   browser reaches `/consent` by a redirect from a request Claude's site started.
+- **An `/authorize` link opens once.** One client's request with one PKCE code challenge gets one
+  consent request: while it waits (at most 10 minutes, unless denied or pushed out by the same
+  client's newer sign-ins), and while its code is kept, the same `/authorize` link answers an
+  `invalid_request` error to the client's callback, with no cookie and no form (the log says
+  `authorize: refused, client … opened this sign-in link before`). Claude opens the link in the
+  browser of whoever started the sign-in, so a copy of it forwarded to the owner in that time gets
+  only the error.
+- **What the server cannot stop: a forwarded `/authorize` link whose sign-in is not waiting.**
+  Someone who adds this server to their own Claude account can copy the `/authorize` link without
+  opening it, or wait until its sign-in has ended, and send it to the owner. The owner's browser then gets its own cookie and the normal form,
+  and after the owner secret goes back to Claude's callback with that person's `state`. The server
+  cannot tell this request from the owner's own sign-in: both arrive from a browser with no cookie
+  and the same headers. Here the control is the owner: the form says to approve only a sign-in
+  started just now, to press Deny for a link someone sent, and that the account that started the
+  sign-in gets access. A full fix needs the client: Claude's callback would have to refuse a
+  `state` that the browser's own Claude session did not start. That is outside this repository.
 - **The static token.** `MCP_BEARER_TOKEN` must be 32 to 512 characters with at least 10
   different from 64 characters, 7 under that (the owner secret needs 12; 10 is what every `openssl
   rand -hex 32` token passes, 7 what every `openssl rand -hex 16` token passes: 32 hex digits have
@@ -476,9 +492,12 @@ Claude Code there, from the same code as the image:
 - **The `uvx` line is not pinned like the image.** The image installs every package by its hash and
   is signed. `uvx --from git+...@vX.Y.Z` builds the package from that tag's source and installs the
   exact versions `pyproject.toml` pins, but from PyPI without checking their hashes, and its build
-  backend (hatchling) as uv picks it. The `.mcpb` bundle is closer: `uv run --frozen` installs exactly
-  `uv.lock`'s packages and checks each by its hash, and the file itself carries a signed build
-  provenance and its SHA-256 on the release page. A tag can be moved by whoever controls the
+  backend (hatchling) as uv picks it. The `.mcpb` bundle is closer: `uv run --frozen
+  --no-install-project` installs exactly `uv.lock`'s packages and checks each by its hash, and runs the
+  server from the bundle's own files, so no build backend runs and nothing outside `uv.lock` is installed
+  (uv itself and the Python it downloads are uv's); the file itself carries a signed build provenance and
+  its SHA-256 on the release page. CI's pip-audit reads every PyPI package of `uv.lock`, the Windows-only
+  ones the image never installs (colorama, pywin32, tzdata) too. A tag can be moved by whoever controls the
   repository; a release file cannot be changed (the repository's releases are immutable).
 - **Tokens are files in your home folder.** The Garmin login is saved in `.garminconnect` (owner-only,
   0700 and 0600) and a base64 copy in `.garminconnect_base64`; `key` mode caches its 24-hour access
@@ -486,6 +505,10 @@ Claude Code there, from the same code as the image:
   text in its settings file; Claude Desktop keeps the bundle's key as a secret setting. Anyone who can
   read your files, or run programs as you, can use your Garmin account through them: delete them, and
   the key in Garmin Connect, to revoke ([Local install](docs/local-install.md#remove)).
+- **The status file is in your home folder too.** How the last Garmin calls ended (two times and an error
+  group, no Garmin data) is kept in `.local/state/coach-mcp-for-garmin/garmin-status.json` (0600, its folder
+  0700), always there over stdio unless `AUTH_DB` is set: never in a `/data` folder the computer may have for
+  other users, where someone else could put a file of their own first.
 
 ## How the local database behaves
 

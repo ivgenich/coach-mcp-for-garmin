@@ -10,6 +10,7 @@ import io
 import json
 import os
 import random
+import stat
 import tempfile
 import unittest
 from unittest import mock
@@ -277,6 +278,10 @@ class Cli(unittest.TestCase):
             out = os.path.join(tmp, "report")
             code, printed, _ = self.run_main(["-", "--out", out], stdin="\n".join(export_lines(athlete())))
             self.assertEqual(code, 0)
+            if os.name == "posix":  # security review X12: the dates of illness episodes, owner-only
+                self.assertEqual(stat.S_IMODE(os.stat(out).st_mode), 0o700)
+                for name in ("illness.md", "illness.json"):
+                    self.assertEqual(stat.S_IMODE(os.stat(os.path.join(out, name)).st_mode), 0o600, name)
             with open(os.path.join(out, "illness.md"), encoding="utf-8") as fh:
                 md = fh.read()
             with open(os.path.join(out, "illness.json"), encoding="utf-8") as fh:

@@ -102,7 +102,7 @@ class StoreCase(unittest.TestCase):
             redirect_uri="https://claude.ai/api/mcp/auth_callback",
             redirect_uri_explicit=True,
             state="state-1",
-            code_challenge="c" * 43,
+            code_challenge=secrets.token_urlsafe(32),
             scopes="offline_access",
             resource="https://coach.example.com/mcp",
             ttl=600,
@@ -460,6 +460,26 @@ class SingleUse(StoreCase):
 
 
 class PendingCaps(StoreCase):
+    def test_one_request_opens_once(self):
+        # Security review X1: the same client and code challenge give one consent request, waiting or with a code.
+        store = self.open()
+        client_id, other = self.add_client(store), self.add_client(store)
+        challenge = "k" * 43
+        first = self.add_pending(store, client_id, code_challenge=challenge)
+        with self.assertRaises(auth_store.RequestOpenedError):
+            self.add_pending(store, client_id, code_challenge=challenge)
+        self.assertEqual(self.sql("SELECT COUNT(*) FROM pending"), [(1,)])
+        self.add_pending(store, other, code_challenge=challenge)  # another client's request is its own
+        self.assertIsNotNone(
+            store.approve_pending(hash_secret(first), code_hash=hash_secret(fresh("ac")), code_ttl=300)
+        )
+        with self.assertRaises(auth_store.RequestOpenedError):  # it has a code now
+            self.add_pending(store, client_id, code_challenge=challenge)
+        late = "m" * 43
+        self.add_pending(store, client_id, code_challenge=late, ttl=60)
+        self.clock.advance(61)
+        self.add_pending(store, client_id, code_challenge=late)  # an expired request without a code is gone
+
     def test_per_client_cap_deletes_own_oldest(self):
         store = self.open()
         client_id, other = self.add_client(store), self.add_client(store)
@@ -482,7 +502,7 @@ class PendingCaps(StoreCase):
             redirect_uri="https://x/cb",
             redirect_uri_explicit=True,
             state=None,
-            code_challenge="c" * 43,
+            code_challenge=secrets.token_urlsafe(32),
             scopes="",
             resource="r",
             ttl=600,

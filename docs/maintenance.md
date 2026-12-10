@@ -338,7 +338,8 @@ commit that exists only in a fork), set `GARMIN_MCP_SHA256` to the new archive's
 `constraints.txt` and the Dockerfile's requirement list; `scripts/lock.sh --check` only reports), copy
 the new commit into `vendor/garmin_mcp/` for the local install's package with
 `python3 -B scripts/vendor-upstream.py` (it downloads the same archive, refuses other bytes and rewrites
-`vendor/UPSTREAM.json`; a unit test fails while the copy is not the Dockerfile's commit), set the new pins
+`vendor/UPSTREAM.json`; a unit test fails while the copy is not the Dockerfile's commit, and CI's local-install
+job runs `--check`, which compares every file with the hash-pinned archive itself), set the new pins
 in `pyproject.toml`'s `dependencies` too and run `uv lock` (`scripts/tests/test_packaging.py` fails
 while they differ from `constraints.txt`), and redeploy. The build fails, instead of the server, if the update breaks a hook or a helper `ext/` relies on.
 
