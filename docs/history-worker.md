@@ -205,7 +205,8 @@ time it may run next, and a lease.
 - **Deploys.** The `analysis_sweep` and `rebuild` jobs carry the versions of the build that queued them. A
   worker of an older build puts such a job back for a minute (`newer_build`), so during a deploy the old worker
   never runs the new app's job with its old rules; after 2 hours (a worker left on an older release) the job
-  ends without running, with one WARNING that says to deploy the same release to the app and the worker.
+  ends without running, with one WARNING that says to give the worker the app's release and switches (the
+  `switch_off` sweep above ends the same way).
 - **Garmin limits are not failures.** A Garmin rate limit or login error pauses every worker
   (6 h or 24 h, below), and the job waits for that without using an attempt. So does a job
   the call guard holds back (quiet hours, a live call running, the bucket empty). A job waits for a

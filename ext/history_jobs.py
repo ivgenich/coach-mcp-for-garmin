@@ -46,7 +46,7 @@ import logging
 import os
 import re
 import time
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import history_docs
 import history_extract as hx
@@ -114,8 +114,8 @@ def put_back(job: Any, seconds: float, group: str) -> None:
     if isinstance(created, bool) or not isinstance(created, (int, float)) or _wall() - created < PUT_BACK_MAX_S:
         raise _defer(seconds, group)
     LOG.warning(
-        "history: a %s job was put back for %.0f hours (%s); it ends without running. Deploy the same release to "
-        "the app and the worker",
+        "history: a %s job was put back for %.0f hours (%s); it ends without running. Give the worker the app's "
+        "release and switches",
         getattr(job, "kind", "?"),
         PUT_BACK_MAX_S / 3600,
         group,
@@ -662,7 +662,7 @@ def needs_rebuild(store: Any) -> bool:
     return any(store.meta_get(k) != v for k, v in versions().items())
 
 
-def _version_key(value: Any) -> Optional[tuple]:
+def _version_key(value: Any) -> Optional[Tuple[int, ...]]:
     parts = str(value).split(".")
     return tuple(int(p) for p in parts) if all(p.isdigit() for p in parts) else None
 
@@ -713,7 +713,9 @@ def scheduled_jobs(store: Any, today: Optional[dt.date] = None) -> List[tuple[An
     late sweep on Mondays), a rebuild when a version changed, and with ANALYSIS_STORE=on the analysis sweep
     (analysis_jobs)."""
     today = today or _now().date()
-    jobs = [("sweep", f"sweep:{today.isoformat()}", {"late": today.weekday() == 0})]
+    jobs: List[Tuple[str, str, Dict[str, Any]]] = [
+        ("sweep", f"sweep:{today.isoformat()}", {"late": today.weekday() == 0})
+    ]
     if needs_rebuild(store):
         v = versions()
         key = f"rebuild:r{v[hs.META_RULES]}-t{v[hs.META_TEXT]}-n{v[hs.META_NUMBERS]}"

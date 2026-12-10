@@ -51,7 +51,7 @@ import os
 import re
 import threading
 import time
-from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
+from typing import Any, Callable, Dict, List, Mapping, Optional, Set, Tuple
 
 import analysis_store as ast
 import analysis_trend as at
@@ -290,7 +290,7 @@ def _oldest(store: Any, conn: Any) -> Optional[dt.date]:
 # --- activities with nothing to store --------------------------------------------------------------------------
 
 
-def nothing_to_store(store: Any, rules: str, conn: Any = None) -> set:
+def nothing_to_store(store: Any, rules: str, conn: Any = None) -> Set[int]:
     """The activity ids META_NOTHING holds for `rules` (another rules version's list counts for nothing)."""
     raw = store.meta_get(META_NOTHING, conn=conn) or ""
     version, sep, ids = raw.partition(":")
