@@ -54,6 +54,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
   feedback store failed no longer replaces an analysis already stored under the same rules (it lost the targets).
 - Stored analyses: after a rules version change, re-deriving an old row no longer overwrites a row the activity
   already has under the new rules (a live `analyze_activity` call's, with its targets); the old row is deleted.
+- `log_feedback`: an activity whose moving time Garmin gives as half a second or less is stored with no moving time
+  (`srpe` missing) instead of answering "Invalid input".
 
 ## [1.4.0] - 2026-12-10
 

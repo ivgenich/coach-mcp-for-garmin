@@ -210,6 +210,7 @@ def summary_facts(raw: Any) -> Dict[str, Any]:
     band = LABEL_BANDS.get(label.strip().upper()) if isinstance(label, str) else None
     moving = sc.num(s.get("movingDuration"))
     moving_s = int(round(moving)) if moving is not None and 0 < moving <= MOVING_MAX_S else None
+    moving_s = moving_s or None  # under half a second rounds to 0: no moving time, never a refused call
     return {"day": day, "sport": sport, "band": band, "moving_s": moving_s}
 
 

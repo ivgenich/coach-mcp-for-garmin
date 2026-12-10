@@ -233,6 +233,13 @@ class Validation(unittest.TestCase):
         self.assertEqual(af.summary_facts(activity(label="TEMPO"))["band"], "moderate")
         self.assertIsNone(af.summary_facts(activity(label="NO_BENEFIT"))["band"])
         self.assertIsNone(af.summary_facts(activity(moving=None))["moving_s"])
+        # review 1.4.1 C26: a moving time of 0.5 s or less rounded to 0, which check_facts refused
+        for tiny in (0.3, 0.5):
+            with self.subTest(moving=tiny):
+                facts = af.summary_facts(activity(moving=tiny))
+                self.assertIsNone(facts["moving_s"])
+                self.assertIsNone(af.check_facts(facts)["moving_s"])
+        self.assertEqual(af.summary_facts(activity(moving=0.6))["moving_s"], 1)
         self.assertEqual(af.summary_facts({}), {"day": None, "sport": "other", "band": None, "moving_s": None})
 
 

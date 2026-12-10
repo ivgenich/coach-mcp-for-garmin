@@ -2689,7 +2689,8 @@ their yes; the answer gives `read_back_en`, the same line as stored, to say back
 
 The answer gives `stored`, `updated`, `activity_id`, `date`, `sport`, `intensity_band`, `rpe`, `equipment`,
 `lengths_override`, `moving_min`, `srpe`, `missing`, `read_back_en` and a note. `srpe` is Foster's session
-RPE, `rpe` times the moving minutes, rounded to a whole number. Without Garmin's moving time it is null and
+RPE, `rpe` times the moving minutes, rounded to a whole number. Without Garmin's moving time (or with one under
+half a second, which rounds to none) it is null and
 `missing` lists it (`{"field": "srpe", "reason": ...}`); it is never estimated. A missing training-effect label
 is listed as `intensity_band` the same way.
 
