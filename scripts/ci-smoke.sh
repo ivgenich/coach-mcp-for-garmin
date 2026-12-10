@@ -16,7 +16,7 @@
 # it with HISTORY_SEARCH, PLAN_TOOLS, PLAN_TRACKING and PLAN_WRITES on, then with
 # only HISTORY_SEARCH and PLAN_TOOLS, then in key mode with only CHECKIN on (a
 # database of its own), against a throwaway pgvector container
-# (SMOKE_PG_IMAGE, default CI's pgvector/pgvector:0.8.7-pg17) on an internal
+# (SMOKE_PG_IMAGE, default CI's pgvector/pgvector:0.8.7-pg17, by digest) on an internal
 # Docker network of their own: no Garmin login and no way out of that network.
 # The expected tools come from config/enabled-tools.txt (full mode) and
 # config/enabled-tools-key.txt (key mode), plus launch.py's own tool sets for
@@ -545,7 +545,7 @@ if [ "${SMOKE_PLAN:-1}" = 0 ]; then
 	echo "NOTE  plan: SMOKE_PLAN=0, the plan legs are skipped"
 else
 	HIMAGE="${SMOKE_HISTORY_IMAGE:-$IMAGE-history}"
-	PG_IMAGE="${SMOKE_PG_IMAGE:-pgvector/pgvector:0.8.7-pg17}"
+	PG_IMAGE="${SMOKE_PG_IMAGE:-pgvector/pgvector:0.8.7-pg17@sha256:b513c48566e4777cd3370451400000c78eda6a08131d68f4c31d4a76f27bd8fd}"
 	if [ "${SMOKE_BUILD:-1}" != 0 ]; then
 		if docker build --build-arg HISTORY=1 -t "$HIMAGE" . >"$WORK/build-history.log" 2>&1; then
 			check build-history yes "docker build --build-arg HISTORY=1 -t $HIMAGE (the history self-checks passed)"

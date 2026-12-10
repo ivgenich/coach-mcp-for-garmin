@@ -1563,12 +1563,21 @@ class HistoryComposeRules(unittest.TestCase):
 
     def test_pgvector_pins(self):
         compose = f"  db:\n    image: {PGVECTOR}\n"
-        workflow = "      postgres:\n        image: pgvector/pgvector:0.8.7-pg17\n"
-        smoke = 'PG_IMAGE="${SMOKE_PG_IMAGE:-pgvector/pgvector:0.8.7-pg17}"\n'
+        workflow = f"      postgres:\n        image: {PGVECTOR}\n"
+        smoke = f'PG_IMAGE="${{SMOKE_PG_IMAGE:-{PGVECTOR}}}"\n'
         self.assertEqual(self.cc.pgvector_pin_problems(compose, workflow, smoke), [])
         problems = self.cc.pgvector_pin_problems(compose, workflow.replace("0.8.7", "0.8.1"), smoke)
         self.assertEqual(len(problems), 1, problems)
-        self.assertIn("ci.yml uses 0.8.1-pg17; change them together", problems[0])
+        self.assertIn("ci.yml uses 0.8.1-pg17@sha256:", problems[0])
+        self.assertTrue(problems[0].endswith("; change them together"), problems[0])
+        # Security review S10: the tag alone is not enough, in either place.
+        for bare_workflow, bare_smoke in (
+            (workflow.split("@")[0] + "\n", smoke),
+            (workflow, 'PG_IMAGE="${SMOKE_PG_IMAGE:-pgvector/pgvector:0.8.7-pg17}"\n'),
+        ):
+            problems = self.cc.pgvector_pin_problems(compose, bare_workflow, bare_smoke)
+            self.assertEqual(len(problems), 1, problems)
+            self.assertIn("uses 0.8.7-pg17; change them together", problems[0])
         problems = self.cc.pgvector_pin_problems("  db:\n    image: pgvector/pgvector:0.8.7-pg17\n", workflow, smoke)
         self.assertIn("cannot read one pgvector", problems[0])
 

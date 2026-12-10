@@ -74,6 +74,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - An internal error's log line and traceback no longer show Garmin values: the traceback keeps its frames,
   each exception's text is redacted like the line (a Garmin path cut to its service, no query string), and a
   quoted value that is not a field name becomes `'…'` ([How it works](docs/how-it-works.md)).
+- CI's Postgres service and `scripts/ci-smoke.sh` pin `pgvector/pgvector` by digest too, as `compose.history.yaml` does;
+  the pin-drift check compares tag and digest.
 
 ## [1.4.0] - 2026-12-10
 
