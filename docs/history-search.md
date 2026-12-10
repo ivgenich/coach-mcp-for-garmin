@@ -161,7 +161,10 @@ first days of a break count as days with data; that only delays the stop, so it 
 
 Every stored day and week becomes a LangChain `Document` (`history_docs.py`): a fixed-template English text
 with numbers only as bands ("sleep short", "training heavy, up a lot"), tags from fixed rules, and the exact
-numbers in metadata. No model writes any of it.
+numbers in metadata. No model writes any of it. A week's tags read the weeks of the 28 days before it; `taper`
+is a week with at most 60% of the hours of the 2 to 4 weeks before, which averaged at least 2 h (from 1.4.1,
+text version 2: before, an empty week after empty weeks was a taper). A new text version rebuilds and re-embeds
+every document once, in the background.
 
 Three channels, each a LangChain retriever, fused with Reciprocal Rank Fusion (k = 60) by `EnsembleRetriever`:
 

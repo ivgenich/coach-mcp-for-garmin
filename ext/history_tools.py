@@ -481,7 +481,9 @@ class HistoryService:
         out: Dict[str, Dict[str, Any]] = {}
         ordered = sorted(weeks, key=lambda r: _d(r["start"]))
         for i, row in enumerate(ordered):
-            before = [r["numbers"] for r in reversed(ordered[max(0, i - 4) : i])]
+            # the weeks of the 28 days before, as history_docs.build_document reads them (1.4.1 review C32)
+            first = _d(row["start"]) - dt.timedelta(days=28)
+            before = [r["numbers"] for r in reversed(ordered[max(0, i - 4) : i]) if _d(r["start"]) >= first]
             out[_iso(row["start"])] = history_docs.week_document({**row, "start": _d(row["start"])}, before)
         return out
 

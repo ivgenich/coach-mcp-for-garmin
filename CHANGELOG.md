@@ -68,6 +68,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
   night of 5 h 59 min 42 s to 5 h 59 min 59 s was short for the weekly report only.
 - `get_weekly_status` leaves out the `checkins` block for a week whose first days are past the check-ins' 90 days,
   as for an older week, instead of counting only the days still kept.
+- History search (text version 2, rebuilt once in the background): an empty week after weeks without training is no
+  longer tagged `taper`, and the search reads a week's tags from the weeks of the 28 days before it, as the index does.
 
 ## [1.4.0] - 2026-12-10
 

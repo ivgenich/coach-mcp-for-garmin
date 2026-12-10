@@ -253,6 +253,26 @@ class Arguments(unittest.TestCase):
             self.assertIn(fid, ht.SEARCH_DESCRIPTION)
 
 
+class WeekDocs(unittest.TestCase):
+    def test_week_docs_ignore_weeks_older_than_28_days(self):
+        """1.4.1 review C32: the search built its week documents from the 4 stored weeks before each week, the
+        embed job (history_docs.build_document) from the weeks of the 28 days before; after a gap they differed
+        (a taper tag on one side only)."""
+        import history_docs as hd
+
+        fp, monday = "c" * 64, dt.date(2026, 3, 16)
+        numbers = {"total_hours": 5.0, "level": "green", "flags": [], "sessions": 3, "days_with_data": 7}
+        store = hs.MemoryHistoryStore()
+        for back, hours in ((56, 10.0), (49, 12.0)):  # 8 and 7 weeks before: outside the 28 days
+            store.upsert_week(fp, monday - dt.timedelta(days=back), {**numbers, "total_hours": hours}, True)
+        store.upsert_week(fp, monday, numbers, True)
+        weeks = store.weeks(fp, monday - dt.timedelta(days=70), monday)
+        ours = ht.HistoryService._week_docs(weeks)[monday.isoformat()]["metadata"]["tags"]
+        theirs = hd.build_document(store, fp, "week", monday)["metadata"]["tags"]
+        self.assertEqual(ours, theirs)
+        self.assertNotIn("taper", ours)
+
+
 @unittest.skipUnless(HAVE_LC, LC_SKIP)
 class SimilarWeeks(unittest.TestCase):
     def setUp(self):
