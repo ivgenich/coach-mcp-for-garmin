@@ -169,7 +169,8 @@
         pip-audit (installed in this Python) on constraints.txt, the hashed
         feature files, the test-only file and every other pinned file (the
         CI tools, the eval harness, the lock tools, the image's build
-        backends, the lab notebook, the fuzz job's atheris), one run each,
+        backends, the lab notebook, the fuzz job's atheris), and the PyPI
+        packages of uv.lock (the local install's Windows-only ones too), one run each,
         with the reviewed exceptions in AUDIT_IGNORES (each has a review-by date; one
         that matches no finding any more fails, so it gets removed).
     python -B scripts/ci-checks.py image-scan REPORT...
@@ -403,6 +404,14 @@ AUDIT_MORE_REQUIREMENTS = (
     BUILD_REQUIREMENTS,
     os.path.join(ROOT, "lab", "cloud", "requirements-notebook.txt"),
     os.path.join(ROOT, "config", "requirements-fuzz.txt"),
+)
+# The local install's lock (pyproject.toml's pins, uv.lock): its PyPI packages are audited as one more run, from
+# a requirements file written for the run. Most are constraints.txt's; colorama, pywin32 and tzdata are pinned
+# for Windows only and are in no requirements file (security review X13).
+UV_LOCK = os.path.join(ROOT, "uv.lock")
+_UV_LOCK_PACKAGE_RE = re.compile(
+    r'(?m)^\[\[package\]\]\nname = "([A-Za-z0-9][A-Za-z0-9._-]*)"\nversion = "([^"\s]+)"\n'
+    r'source = \{ registry = "https://pypi\.org/simple" \}'
 )
 # Licence families allowed for the feature packages (SPDX ids, compared case-insensitively).
 ALLOWED_LICENSES = {
@@ -2371,10 +2380,19 @@ def audit_files() -> list[str]:
     return [CONSTRAINTS] + [path for path, _ in FEATURE_REQUIREMENTS] + [TEST_REQUIREMENTS, *AUDIT_MORE_REQUIREMENTS]
 
 
+def uv_lock_pins(text: str) -> list[str]:
+    """`name==version` of every PyPI package of uv.lock's text (the project itself, built from its folder, is
+    not one), in the lock's order. ValueError when there is none: the lock's layout changed."""
+    pins = [f"{name}=={version}" for name, version in _UV_LOCK_PACKAGE_RE.findall(text)]
+    if not pins:
+        raise ValueError("uv.lock lists no PyPI package in the layout this check reads")
+    return pins
+
+
 def cmd_audit(args) -> int:
     """pip-audit on audit_files(), one run per file: pip-audit refuses to mix a file without hashes
-    (constraints.txt) with hash-pinned ones in one run. Any run that fails or writes no report
-    fails the step. A finding fails unless AUDIT_IGNORES names it (by id or alias) and its review date has not
+    (constraints.txt) with hash-pinned ones in one run; then one run on uv.lock's packages (uv_lock_pins(),
+    written to a file for the run). Any run that fails or writes no report fails the step. A finding fails unless AUDIT_IGNORES names it (by id or alias) and its review date has not
     passed; an exception that matches nothing any more fails too, so none lingers."""
     problems, reasons = [], {}
     for vuln, review_by, reason in AUDIT_IGNORES:
@@ -2383,7 +2401,17 @@ def cmd_audit(args) -> int:
             problems.append(f"the exception for {vuln} passed its review date {review_by}: review it ({reason})")
     dependencies, failed_runs = [], []
     with tempfile.TemporaryDirectory(prefix="ci-audit-") as tmp:
-        for i, path in enumerate(audit_files()):
+        runs = [(path, os.path.relpath(path, ROOT)) for path in audit_files()]
+        try:
+            lock_pins = uv_lock_pins(read(UV_LOCK))
+        except (OSError, ValueError) as e:
+            problems.append(f"uv.lock: not audited: {e}")
+        else:
+            lock_file = os.path.join(tmp, "uv-lock-requirements.txt")
+            with open(lock_file, "w", encoding="utf-8") as f:
+                f.write("".join(pin + "\n" for pin in lock_pins))
+            runs.append((lock_file, "uv.lock"))
+        for i, (path, label) in enumerate(runs):
             report = os.path.join(tmp, f"audit-{i}.json")
             cmd = [
                 sys.executable,
@@ -2406,13 +2434,11 @@ def cmd_audit(args) -> int:
             try:
                 data = json.loads(read(report))
             except (OSError, ValueError):
-                problems.append(
-                    f"pip-audit wrote no report for {os.path.relpath(path, ROOT)} (exit status {rc}); see above"
-                )
+                problems.append(f"pip-audit wrote no report for {label} (exit status {rc}); see above")
                 continue
             dependencies += data.get("dependencies", [])
             if rc != 0:
-                failed_runs.append((os.path.relpath(path, ROOT), rc))
+                failed_runs.append((label, rc))
     used, findings, audited = set(), set(), 0
     for dep in dependencies:
         if dep.get("skip_reason"):

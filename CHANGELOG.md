@@ -164,6 +164,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ### Security
 
+- CI's pip-audit also reads every PyPI package of `uv.lock`: colorama, pywin32 and tzdata, pinned for the local
+  install on Windows only, were in no file it read ([SECURITY.md](SECURITY.md#the-local-install)).
 - Lab: the backtest reports (`backtest.*`, `illness.*`, with the dates of pain and illness episodes) are written
   owner-only, 0600 in a 0700 folder the script creates ([Own-history backtest](docs/backtest.md)).
 - `scripts/setup.sh --check` runs `launch.py --garmin-status` as the app user, as the check beside it does, and

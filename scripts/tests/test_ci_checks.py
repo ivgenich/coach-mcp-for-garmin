@@ -489,12 +489,26 @@ class Audit(unittest.TestCase):
         """pip-audit refuses to mix the unhashed constraints.txt with the hash-pinned feature and test
         files in one run ("does not contain a hash"), so each file is a run of its own."""
         cc = load()
-        seen = []
-        code, _ = self.audit(cc, self.stub(seen))
+        seen, lock_files = [], []
+
+        def run(cmd, check=False):
+            path = cmd[cmd.index("--requirement") + 1]
+            if os.path.basename(path) == "uv-lock-requirements.txt":
+                lock_files.append(cc.read(path))  # read while the run's folder is still there
+            return self.stub(seen)(cmd, check)
+
+        code, _ = self.audit(cc, run)
         self.assertEqual(code, 0)
         files = [[c[i + 1] for i, a in enumerate(c) if a == "--requirement"] for c in seen]
+        # The last run is uv.lock's packages, from a file written for it (security review X13).
+        self.assertEqual(os.path.basename(files[-1][0]), "uv-lock-requirements.txt")
+        pins = lock_files[0].splitlines()
+        self.assertEqual(pins, cc.uv_lock_pins(cc.read(cc.UV_LOCK)))
+        for name in ("colorama", "pywin32", "tzdata", "garminconnect", "mcp"):
+            self.assertTrue([p for p in pins if p.startswith(name + "==")], name)
+        self.assertFalse([p for p in pins if p.startswith("coach-mcp-for-garmin==")])  # the project is not on PyPI
         self.assertEqual(
-            [[os.path.relpath(f, ROOT) for f in run] for run in files],
+            [[os.path.relpath(f, ROOT) for f in run] for run in files[:-1]],
             [
                 ["constraints.txt"],
                 ["config/requirements-telemetry.txt"],
@@ -508,6 +522,16 @@ class Audit(unittest.TestCase):
                 ["config/requirements-fuzz.txt"],
             ],
         )
+
+    def test_an_unreadable_lock_fails_the_audit(self):
+        cc = load()
+        self.assertRaises(ValueError, cc.uv_lock_pins, "version = 1\n")
+        seen = []
+        with mock.patch.object(cc, "UV_LOCK", os.path.join(ROOT, "missing-uv.lock")):
+            code, out = self.audit(cc, self.stub(seen))
+        self.assertEqual(code, 1)
+        self.assertIn("uv.lock: not audited", out)
+        self.assertEqual(len(seen), len(cc.audit_files()))  # the files still run
 
     def test_every_pinned_requirements_file_is_audited(self):
         """A file of `name==version` pins that git tracks is audited, unless constraints.txt pins all of it at
