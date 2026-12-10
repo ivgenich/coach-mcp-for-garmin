@@ -31,8 +31,9 @@ A table that is not there (check-in never turned on) prints an error and the exp
 lists the tables it got. When the database holds more than one Garmin account, pass `--account` with the
 start of one fingerprint; a start that matches no account is refused.
 
-The script writes `backtest.md` and `backtest.json` to the `--out` folder and prints one line of counts. It
-never prints a health value, and it sends nothing anywhere.
+The script writes `backtest.md` and `backtest.json` to the `--out` folder and prints one line of counts. The
+files are readable by you only (0600; a folder the script creates, 0700), since they hold the dates of your
+pain and illness episodes. It never prints a health value, and it sends nothing anywhere.
 
 Its tests use a synthetic athlete only: `python3 -B -m unittest discover -s lab -t lab -p test_backtest.py`
 from the repository root (`-p test_illness_backtest.py` for the illness watch backtest below).
@@ -118,7 +119,7 @@ The rule runs in this report only. It is not in the daily status and it never al
 A second offline script, `lab/illness_backtest.py`, for the illness watch on the roadmap: it replays a few
 candidate rules over your stored days and counts how often each would have fired, before any of them may go
 near the daily status. It reads the same export, writes `illness.md` and `illness.json` to the `--out` folder
-(outside the repository, as above) and prints one line of counts. It never prints a health value and sends
+(outside the repository and readable by you only, as above) and prints one line of counts. It never prints a health value and sends
 nothing anywhere. Nothing in the server, its tools, its rules versions or its advice changes.
 
 ```

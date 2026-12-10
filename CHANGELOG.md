@@ -164,6 +164,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ### Security
 
+- Lab: the backtest reports (`backtest.*`, `illness.*`, with the dates of pain and illness episodes) are written
+  owner-only, 0600 in a 0700 folder the script creates ([Own-history backtest](docs/backtest.md)).
 - `scripts/setup.sh --check` runs `launch.py --garmin-status` as the app user, as the check beside it does, and
   [Garmin login](docs/garmin-login.md#is-garmin-still-working) gives the Docker command with `--user app`: it ran
   as root with the container's capabilities.
