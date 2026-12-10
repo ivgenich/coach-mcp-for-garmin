@@ -1,0 +1,255 @@
+"""How the last Garmin calls ended, for the server owner (the setup page and `launch.py --garmin-status`).
+
+The owner should learn that Garmin access fails before a tool breaks in a chat. The call guard
+(garmin_guard.GarminGuard) hears every Garmin outcome of this process: each tool call, each worker call and
+each refusal of its own. It hands them to a Recorder, which keeps three values:
+
+- last_ok_at: the epoch second of the last call Garmin answered (a "no data" answer counts: Garmin answered);
+- last_fail_at and last_fail_group: the last failure, as one of the fixed groups in GROUPS.
+
+Nothing else: no tool name, no argument, no Garmin value, no id, email or token. Other outcomes (bad input,
+an internal error) say nothing about Garmin access and are not recorded.
+
+The app process also keeps the three values in a small JSON file (status_path()), so a check run in another
+process (`launch.py --garmin-status`, scripts/setup.sh --check) and the next start see them. With history
+search on, the guard's Postgres row holds them too (garmin_guard_pg), so the worker's calls count.
+
+Standard library only; thread-safe; never raises to a caller that records.
+"""
+
+from __future__ import annotations
+
+import datetime
+import json
+import logging
+import math
+import os
+import tempfile
+import threading
+import time
+from typing import Any, Callable, List, Mapping, NamedTuple, Optional
+
+log = logging.getLogger("garmin_ext.notices")
+
+# The fixed failure groups (tool_errors' names for the first three; a test keeps them equal).
+LOGIN, RATE_LIMITED, UNAVAILABLE, GUARD_PAUSE = "login", "rate_limited", "unavailable", "guard_pause"
+GROUPS = (LOGIN, RATE_LIMITED, UNAVAILABLE, GUARD_PAUSE)
+# tool_errors' no_data: Garmin answered, with nothing in it.
+NO_DATA = "no_data"
+GROUP_TEXT = {
+    LOGIN: "Garmin login missing or expired",
+    RATE_LIMITED: "Garmin rate limit",
+    UNAVAILABLE: "Garmin Connect did not answer",
+    GUARD_PAUSE: "calls paused by the server's call guard after a rate limit",
+}
+GROUP_FIX = {
+    LOGIN: "Log in to Garmin again (full mode) or store a new key (key mode): docs/garmin-login.md.",
+    RATE_LIMITED: "Wait: the server pauses its own calls and tries again later.",
+    UNAVAILABLE: "Usually passes by itself; if it lasts, check that Garmin Connect works in a browser.",
+    GUARD_PAUSE: "Wait: the pause ends by itself 15 minutes after the rate limit.",
+}
+
+FILE_NAME = "garmin-status.json"
+FILE_VERSION = 1
+LOCAL_FOLDER = os.path.join("~", ".local", "state", "coach-mcp-for-garmin")
+DEFAULT_AUTH_DB = "/data/auth.sqlite"  # auth_config.DEFAULT_AUTH_DB (a test keeps them equal)
+OK_WRITE_EVERY = 60.0  # a success rewrites the file at most this often (a failure always does)
+FUTURE_SLACK = 86400.0  # a stored time further ahead than this is not believed
+
+
+class Outcomes(NamedTuple):
+    """The three values; None where nothing was recorded."""
+
+    last_ok_at: Optional[float] = None
+    last_fail_at: Optional[float] = None
+    last_fail_group: Optional[str] = None
+
+    @property
+    def failing(self) -> bool:
+        """True when the last recorded outcome is a failure."""
+        if self.last_fail_at is None:
+            return False
+        return self.last_ok_at is None or self.last_fail_at > self.last_ok_at
+
+    @property
+    def empty(self) -> bool:
+        return self.last_ok_at is None and self.last_fail_at is None
+
+
+def notice_group(group: Optional[str]) -> Optional[str]:
+    """What a tool_errors group (or GUARD_PAUSE) means here: "ok" for None (answered) and no_data, the group
+    itself for login, rate_limited, unavailable and guard_pause, None for anything else (not about Garmin
+    access)."""
+    if group is None or group == NO_DATA:
+        return "ok"
+    if group in GROUPS:
+        return group
+    return None
+
+
+def _time(value: Any, now: float) -> Optional[float]:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    number = float(value)
+    if not math.isfinite(number) or number <= 0 or number > now + FUTURE_SLACK:
+        return None
+    return number
+
+
+def clean(raw: Any, now: Optional[float] = None) -> Outcomes:
+    """Outcomes from a mapping (the file, a database row): every value checked, anything odd dropped."""
+    if not isinstance(raw, Mapping):
+        return Outcomes()
+    now = time.time() if now is None else now
+    ok = _time(raw.get("last_ok_at"), now)
+    fail = _time(raw.get("last_fail_at"), now)
+    group = raw.get("last_fail_group")
+    if fail is None or group not in GROUPS:
+        fail, group = None, None
+    return Outcomes(ok, fail, group)
+
+
+def merge(*many: Optional[Outcomes]) -> Outcomes:
+    """The latest success and the latest failure (with its group) of all of them."""
+    ok: Optional[float] = None
+    fail: Optional[float] = None
+    group: Optional[str] = None
+    for one in many:
+        if one is None:
+            continue
+        if one.last_ok_at is not None and (ok is None or one.last_ok_at > ok):
+            ok = one.last_ok_at
+        if one.last_fail_at is not None and (fail is None or one.last_fail_at > fail):
+            fail, group = one.last_fail_at, one.last_fail_group
+    return Outcomes(ok, fail, group)
+
+
+def status_path(environ: Mapping[str, str]) -> str:
+    """Where the app keeps the file: beside the sign-in database (AUTH_DB, default /data/auth.sqlite, the
+    image's volume) when that folder exists, else ~/.local/state/coach-mcp-for-garmin/ (a local run, stdio). The
+    server and the check run in the same environment find the same file."""
+    db = (environ.get("AUTH_DB") or "").strip() or DEFAULT_AUTH_DB
+    folder = os.path.dirname(os.path.abspath(db))
+    if not os.path.isdir(folder):
+        folder = os.path.expanduser(LOCAL_FOLDER)
+    return os.path.join(folder, FILE_NAME)
+
+
+def load(path: str, now: Optional[float] = None) -> Outcomes:
+    """The file's values, or empty Outcomes when it is missing or unreadable. Never raises."""
+    try:
+        with open(path, encoding="utf-8") as handle:
+            raw = json.loads(handle.read(4096))
+    except (OSError, ValueError):
+        return Outcomes()
+    return clean(raw, now)
+
+
+def _write(path: str, outcomes: Outcomes) -> None:
+    """The file, written whole (a temporary file renamed over it), owner-only."""
+    folder = os.path.dirname(path) or "."
+    os.makedirs(folder, mode=0o700, exist_ok=True)
+    text = json.dumps({"v": FILE_VERSION, **outcomes._asdict()}, sort_keys=True)
+    fd, tmp = tempfile.mkstemp(dir=folder, prefix="." + FILE_NAME + ".", suffix=".tmp")
+    try:
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+class Recorder:
+    """This process's three values, and the file when attach_file() named one (the app process)."""
+
+    def __init__(self, clock: Callable[[], float] = time.time) -> None:
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._outcomes = Outcomes()
+        self._path: Optional[str] = None
+        self._written_at: Optional[float] = None
+        self._written_failing = False
+        self._warned = False
+
+    def attach_file(self, path: str) -> None:
+        """Keep the values in `path` from now on; what it holds already (an earlier run) is read first."""
+        with self._lock:
+            self._path = path
+            self._outcomes = merge(self._outcomes, load(path, self._clock()))
+            self._written_at = None
+
+    def outcomes(self) -> Outcomes:
+        with self._lock:
+            return self._outcomes
+
+    def record(self, group: Optional[str], at: Optional[float] = None) -> None:
+        """Record one outcome: "ok" or one of GROUPS (anything else is ignored). Never raises."""
+        try:
+            if group != "ok" and group not in GROUPS:
+                return
+            with self._lock:
+                now = self._clock() if at is None else at
+                old = self._outcomes
+                if group == "ok":
+                    self._outcomes = Outcomes(max(now, old.last_ok_at or 0.0), old.last_fail_at, old.last_fail_group)
+                elif old.last_fail_at is None or now >= old.last_fail_at:
+                    self._outcomes = Outcomes(old.last_ok_at, now, group)
+                path, snapshot = self._path, self._outcomes
+                due = path is not None and (
+                    group != "ok"
+                    or self._written_failing
+                    or self._written_at is None
+                    or now - self._written_at >= OK_WRITE_EVERY
+                )
+                if due:
+                    self._written_at, self._written_failing = now, snapshot.failing
+            if due and path is not None:
+                self._save(path, snapshot)
+        except Exception:  # noqa: BLE001 - bookkeeping never breaks a call
+            pass
+
+    def _save(self, path: str, snapshot: Outcomes) -> None:
+        try:
+            _write(path, snapshot)
+        except Exception as exc:  # noqa: BLE001
+            if not self._warned:
+                self._warned = True
+                log.warning("garmin status: the status file was not written (%s)", type(exc).__name__)
+
+
+def _when(epoch: float, now: float) -> str:
+    stamp = datetime.datetime.fromtimestamp(epoch, datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    age = max(0, int(now - epoch))
+    if age < 120:
+        ago = "just now"
+    elif age < 7200:
+        ago = f"{age // 60} minutes ago"
+    elif age < 172800:
+        ago = f"{age // 3600} hours ago"
+    else:
+        ago = f"{age // 86400} days ago"
+    return f"{stamp} ({ago})"
+
+
+def lines(outcomes: Outcomes, now: Optional[float] = None) -> List[str]:
+    """Plain lines for the owner: the last success, the last failure and its group, and what to do when the
+    last outcome is a failure. Only times and fixed texts."""
+    now = time.time() if now is None else now
+    if outcomes.empty:
+        return ["No Garmin call recorded yet."]
+    out = [
+        "Last Garmin success: "
+        + (_when(outcomes.last_ok_at, now) if outcomes.last_ok_at is not None else "none recorded")
+    ]
+    if outcomes.last_fail_at is not None and outcomes.last_fail_group in GROUP_TEXT:
+        out.append(f"Last Garmin failure: {_when(outcomes.last_fail_at, now)}: {GROUP_TEXT[outcomes.last_fail_group]}")
+    else:
+        out.append("Last Garmin failure: none recorded")
+    if outcomes.failing and outcomes.last_fail_group in GROUP_FIX:
+        out.append("Garmin access is failing now. " + GROUP_FIX[outcomes.last_fail_group])
+    return out

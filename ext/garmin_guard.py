@@ -30,6 +30,9 @@ it in code, and with history search on it also keeps the background worker
   Client._token_lock around a refresh, so that lock is always taken BEFORE
   refresh_lock, never after (launch._refresh_app_token does the same).
 
+Every outcome also goes to the owner's record (garmin_notices, GarminGuard.notices and outcomes()): the time
+of the last success and of the last failure with its fixed group, for the setup page and the check command.
+
 The state lives behind the SharedState protocol: MemoryState here (one
 process; the default, and the only one with history search off), and the
 Postgres one in garmin_guard_pg.py (several processes). The live path never
@@ -53,6 +56,8 @@ import threading
 import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, NamedTuple, Optional, Protocol, Tuple
+
+import garmin_notices
 
 log = logging.getLogger("garmin_ext.guard")
 
@@ -270,6 +275,8 @@ class GarminGuard:
         self._shared_cooldowns: Dict[str, float] = {}
         self._logged_shared_error = False
         self.refresh_lock = threading.Lock()
+        # How the last Garmin calls ended, for the owner (garmin_notices): times and fixed group names only.
+        self.notices = garmin_notices.Recorder(clock)
 
     # --- shared-state access ---------------------------------------------------------------------------
 
@@ -320,6 +327,7 @@ class GarminGuard:
         if caller == TOOL:
             blocked = _live_block(self._cooldowns_for_live(now), now)
             if blocked is not None:
+                self._note(garmin_notices.GUARD_PAUSE)
                 raise GuardBlocked(blocked[1], blocked[0])
             return
         self._worker_check(now)
@@ -399,6 +407,37 @@ class GarminGuard:
                             self._shared_read_at = None
         except Exception:  # noqa: BLE001 - bookkeeping never breaks a call
             pass
+        self._note(group)
+
+    def _note(self, group: Optional[str]) -> None:
+        """Hand the outcome to the owner's record (garmin_notices) here and in the shared state. Never raises."""
+        try:
+            notice = garmin_notices.notice_group(group)
+            if notice is None:
+                return
+            now = self._clock()
+            self.notices.record(notice, now)
+            record = getattr(self._state, "record_outcome", None) if self._shared else None
+            if callable(record):
+                try:
+                    record(now, notice)
+                except Exception as exc:  # noqa: BLE001
+                    self._shared_failed(exc)
+        except Exception:  # noqa: BLE001 - bookkeeping never breaks a call
+            pass
+
+    def outcomes(self) -> garmin_notices.Outcomes:
+        """How the last Garmin calls ended: this process's record merged with the shared state's (the worker's
+        calls too, with history search on). Never raises."""
+        mine = self.notices.outcomes()
+        read = getattr(self._state, "get_outcomes", None) if self._shared else None
+        if not callable(read):
+            return mine
+        try:
+            return garmin_notices.merge(mine, read())
+        except Exception as exc:  # noqa: BLE001
+            self._shared_failed(exc)
+            return mine
 
     def _beat(self, force: bool = False) -> None:
         """Write the live heartbeat here and in the shared state (the shared state may skip a write it made a

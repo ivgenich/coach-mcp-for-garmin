@@ -54,6 +54,7 @@ import auth_config
 # FAKE_WORKER_LOG, FAKE_SCHEDULER_LOG, FAKE_DB_VOLUME=1 (the database volume
 # exists), FAKE_PGDUMP_FAIL=1, FAKE_JOBS (what psql prints for the job queue, one
 # "status|count" per line separated by ";", default "done|12;queued|3"), FAKE_PSQL_FAIL=1.
+# FAKE_GARMIN_STATUS and FAKE_GARMIN_STATUS_RC: what launch.py --garmin-status prints, and its exit code.
 # Images: docker image inspect finds none; FAKE_PULL_FAIL=1 (docker pull fails).
 FAKE_DOCKER = r"""#!{python}
 import io, os, sys, tarfile
@@ -124,6 +125,9 @@ elif a[:1] == ["exec"]:
         for line in env("FAKE_JOBS", "done|12;queued|3").split(";"):
             if line:
                 print(line)
+    elif "--garmin-status" in a:
+        print(env("FAKE_GARMIN_STATUS", "Last Garmin success: 2026-12-10 08:00 UTC (just now)"))
+        sys.exit(int(env("FAKE_GARMIN_STATUS_RC", "0")))
     elif "python" in a:
         print(env("FAKE_READYZ", "200"))
 elif a[:1] == ["stop"]:
@@ -660,6 +664,27 @@ class SetupScript(unittest.TestCase):
             out,
             log,
         )
+
+    def test_check_shows_the_last_garmin_calls(self):
+        self.check(self.install()[0] == 0, "")
+        rc, out, log = self.box.run({}, args=("--check",))
+        self.assertIn("Garmin calls: Last Garmin success: 2026-12-10 08:00 UTC (just now)", out)
+        self.assertIn("launch.py --garmin-status", log)
+        self.assertNotIn("Garmin access is failing", out)
+        failing = "Last Garmin success: none recorded\nLast Garmin failure: x: Garmin login missing or expired"
+        rc, out, log = self.box.run({"FAKE_GARMIN_STATUS": failing, "FAKE_GARMIN_STATUS_RC": "1"}, args=("--check",))
+        self.check(
+            rc == 1
+            and "Garmin calls: Last Garmin failure: x: Garmin login missing or expired" in out
+            and "Garmin access is failing" in out
+            and "docs/garmin-login.md" in out,
+            out,
+            log,
+        )
+        # An older image without --garmin-status: a warning, not a problem.
+        rc, out, log = self.box.run({"FAKE_GARMIN_STATUS": "", "FAKE_GARMIN_STATUS_RC": "2"}, args=("--check",))
+        self.assertIn("Garmin calls: the app did not say", out)
+        self.assertNotIn("Garmin access is failing", out)
 
     def test_check_flags_missing_files_and_open_modes(self):
         rc, out, _ = self.box.run({}, args=("--check",))

@@ -3,7 +3,8 @@
 ## Garmin login expired (full mode)
 
 The Garmin login tokens last about 6 months. When they expire, tool calls answer `Error: Garmin login missing or
-expired. ...`, while `/readyz` can still say 200.
+expired. ...`, while `/readyz` can still say 200. To catch it early, look at **Garmin calls** on the setup page or
+run `launch.py --garmin-status` ([Is Garmin still working?](garmin-login.md#is-garmin-still-working)).
 
 On the setup page: open `https://<your-host>/setup`, type the owner secret, and under **Garmin
 login** type your Garmin email and password. Because a login is already stored, the form asks for

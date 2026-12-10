@@ -18,6 +18,7 @@ import logging
 import os
 import re
 import secrets
+import shutil
 import socket
 import subprocess
 import sys
@@ -191,6 +192,14 @@ def load_launch(test, modules=None):
                 sys.modules[n] = mod
 
     test.addCleanup(restore)
+    # main() keeps the owner's Garmin status file (garmin_notices): in a temporary folder here, never in HOME.
+    import garmin_notices
+
+    folder = tempfile.mkdtemp(prefix="garmin-status-test-")
+    test.addCleanup(shutil.rmtree, folder, True)
+    status = mock.patch.object(garmin_notices, "status_path", lambda environ: os.path.join(folder, "status.json"))
+    status.start()
+    test.addCleanup(status.stop)
     sys.modules.pop("launch", None)
     if modules:
         sys.modules.update(modules)

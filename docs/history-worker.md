@@ -246,6 +246,12 @@ state is one row in Postgres (`history.guard_state`):
 - one bucket for all workers: at most one call every 5 seconds and 300 a day;
 - workers call Garmin only from 12:00 to 22:00 local time (`REPORT_TZ`).
 
+The row also keeps when a Garmin call last worked and when one last failed, with the fixed reason
+(`login`, `rate_limited`, `unavailable` or `guard_pause`), from the app and every worker, for the
+setup page and `launch.py --garmin-status`
+([Is Garmin still working?](garmin-login.md#is-garmin-still-working)). A success is written at most
+once a minute.
+
 The app never waits on Postgres for this: it keeps its own copy and writes in the
 background. A worker that cannot reach Postgres makes no Garmin call at all.
 

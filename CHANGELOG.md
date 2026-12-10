@@ -31,6 +31,10 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - Lab: an offline illness watch backtest that counts how often candidate rules (resting HR up, with breathing
   rate up or SpO2 down) would have fired over your own stored days, against your symptom check-ins; nothing in
   the server changes ([Own-history backtest](docs/backtest.md#illness-watch-backtest)).
+- Owner notices: the setup page's **Garmin calls**, `launch.py --garmin-status` and `scripts/setup.sh --check`
+  show when the last Garmin call worked and when one last failed, with a fixed reason (login, rate limit, no
+  answer, guard pause), so an expired login shows before a tool fails; times and reason names only
+  ([Is Garmin still working?](docs/garmin-login.md#is-garmin-still-working)).
 
 ## [1.4.0] - 2026-12-10
 

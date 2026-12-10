@@ -23,6 +23,10 @@ config/enabled-tools.txt, and no environment variable can add a write tool.
                                       client-IP header Caddy is to read
                                       (auth_config.effective_edge_header) on
                                       stdout: entrypoint.sh, before Caddy starts
+    python launch.py --garmin-status  how the last Garmin calls ended (the
+                                      times and the fixed failure group,
+                                      garmin_notices.py); exit 1 when the
+                                      last one failed
     python launch.py --export-plans FILE | --import-plans FILE [--rebind-account]
                                       write the training plans and their
                                       feedback to a JSON file, or add a file's
@@ -137,6 +141,7 @@ import course_profile  # noqa: E402
 import feature_config  # noqa: E402
 import feature_startup  # noqa: E402
 import garmin_guard  # noqa: E402
+import garmin_notices  # noqa: E402
 import garmin_paths  # noqa: E402
 import mcp2_compat  # noqa: E402
 import plan_engine  # noqa: E402
@@ -1527,6 +1532,8 @@ def _setup_features(features, environ, allowed=frozenset()):
                 log.error("tracing: setup failed (%s); tracing stays off", type(exc).__name__)
     feature_config.take_secrets(environ)
     _GUARD = _build_guard(features, environ)
+    # The owner's record of the last Garmin outcomes, kept in a file the check command and the next start read.
+    _GUARD.notices.attach_file(garmin_notices.status_path(environ))
     if not _KEY_MODE:
         garmin_guard.install_refresh_lock(_GUARD.refresh_lock)
         # garminconnect rewrites the token file after each refresh: atomically and owner-only from here on.
@@ -1691,6 +1698,39 @@ def _garmin_login_state():
         return "unknown"
 
 
+def _garmin_outcomes():
+    """How the last Garmin calls ended (garmin_notices.Outcomes), for the setup page's dashboard."""
+    guard = _GUARD
+    return guard.outcomes() if guard is not None else garmin_notices.Outcomes()
+
+
+def _garmin_status_cli(environ):
+    """--garmin-status: how the last Garmin calls ended, from the app's status file and, with history search
+    on, the call guard's Postgres row (the worker's calls too). Prints only times and fixed texts. Exit 1 when
+    the last outcome is a failure, else 0 (also when nothing is recorded)."""
+    found = [garmin_notices.load(garmin_notices.status_path(environ))]
+    note = None
+    try:
+        features = feature_config.load(environ)
+        shared = features.history and features.database_url_set
+    except Exception:  # noqa: BLE001 - the file alone still answers
+        shared = False
+    if shared:
+        try:
+            import garmin_guard_pg
+
+            zone = status_common.zone((environ.get("REPORT_TZ") or "").strip() or None)
+            found.append(garmin_guard_pg.PgSharedState(features.database_url or "", zone).get_outcomes())
+        except Exception as exc:  # noqa: BLE001 - one line, never the error text (it may hold the DSN)
+            note = f"The shared record in Postgres was not read ({type(exc).__name__}); this shows the app's file only."
+    outcomes = garmin_notices.merge(*found)
+    for line in garmin_notices.lines(outcomes):
+        print(line)
+    if note:
+        print(note)
+    return 1 if outcomes.failing else 0
+
+
 def _check_login_state_hook():
     """Raise RuntimeError unless upstream still has the pending client whose login_state() the setup page reads
     (the Dockerfile's patch() fails the build when an upstream bump moves it)."""
@@ -1799,6 +1839,7 @@ def _build_setup_page(config, environ):
             key_cache=key_mode.cache_path(environ),
             on_rate_limit=_setup_rate_limited,
             login_state=_garmin_login_state,
+            outcomes=_garmin_outcomes,
         )
     else:
         guard = _GUARD
@@ -1811,6 +1852,7 @@ def _build_setup_page(config, environ):
             refresh_lock=guard.refresh_lock if guard is not None else None,
             on_rate_limit=_setup_rate_limited,
             login_state=_garmin_login_state,
+            outcomes=_garmin_outcomes,
         )
     log.info("setup page: on at %s%s", config.public_url, auth_config.SETUP_PATH)
     return page
@@ -1853,10 +1895,10 @@ def main(argv=None):
     global _AUTH, _KEY_MODE, _FEATURES, _SETUP, _KEY_FROM_ENV
 
     args = sys.argv[1:] if argv is None else list(argv)
-    if args == ["--check-config"]:
-        sys.exit(_check_config_cli(os.environ))
-    if args == ["--check-config", "--print-edge-header"]:
-        sys.exit(_check_config_cli(os.environ, print_edge_header=True))
+    if args in (["--check-config"], ["--check-config", "--print-edge-header"]):
+        sys.exit(_check_config_cli(os.environ, print_edge_header=len(args) == 2))
+    if args == ["--garmin-status"]:
+        sys.exit(_garmin_status_cli(os.environ))
     if args[:1] == ["--plan-cleanup"]:
         # The owner's cleanup of the plan's own workouts (plan_writes.cleanup_cli); works with PLAN_WRITES off.
         import plan_writes
@@ -1871,7 +1913,7 @@ def main(argv=None):
         sys.exit(plan_export.cli(os.environ, args))
     if args:
         sys.exit(
-            "usage: launch.py [--check-config [--print-edge-header] | --plan-cleanup [--dry-run] [--orphans] | "
+            "usage: launch.py [--check-config [--print-edge-header] | --garmin-status | --plan-cleanup [--dry-run] [--orphans] | "
             "--export-plans FILE | --import-plans FILE [--rebind-account]]"
         )
 
