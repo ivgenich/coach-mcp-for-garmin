@@ -241,6 +241,24 @@ def report_date(day: dt.date, name: str, value: Any) -> dt.date:
     return day
 
 
+_ISO_DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", re.ASCII)
+
+
+def strict_date(text: Any) -> Optional[dt.date]:
+    """The date `text` names when it is exactly YYYY-MM-DD (ASCII digits, a real day), else None.
+
+    date.fromisoformat alone also takes 20261207 and 2026-W50-1 from Python 3.11 on, but not on 3.10, so the
+    tools' arguments would differ between the image (3.12) and the stdlib test leg (3.10), and the error texts
+    say YYYY-MM-DD (1.4.1 review R7). The caller strips spaces when it allows them.
+    """
+    if not isinstance(text, str) or not _ISO_DAY.fullmatch(text):
+        return None
+    try:
+        return dt.date.fromisoformat(text)
+    except ValueError:  # 2026-02-30
+        return None
+
+
 def parse_date(value: Optional[str], tz: ZoneInfo) -> dt.date:
     """'' or None -> today in tz; 'YYYY-MM-DD' -> that date; else BadArgument (a ValueError).
 
@@ -248,10 +266,9 @@ def parse_date(value: Optional[str], tz: ZoneInfo) -> dt.date:
     """
     if value is None or not str(value).strip():
         return today_local(tz)
-    try:
-        day = dt.date.fromisoformat(str(value).strip())
-    except ValueError:
-        raise BadArgument(f"date must be YYYY-MM-DD, got {value!r}") from None
+    day = strict_date(str(value).strip())
+    if day is None:
+        raise BadArgument(f"date must be YYYY-MM-DD, got {value!r}")
     return report_date(day, "date", value)
 
 

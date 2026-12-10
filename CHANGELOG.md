@@ -41,6 +41,11 @@ and so what a MAJOR, MINOR or PATCH release may change:
   the Postgres stores' rules and retention; the signed-in Garmin account is bound from one guarded read at each
   start; no history search or worker ([Local database](docs/local-database.md)).
 
+### Changed
+
+- `get_daily_status`, `get_weekly_status`, `compare_periods` and `get_metric_trend` take dates as YYYY-MM-DD only,
+  as their error texts say: the image's Python 3.12 also took `20261207` and `2026-W50-1` (owner-approved).
+
 ### Fixed
 
 - `plan_preview` with `accept_changes` answers the commit token with `PLAN_WRITES=on` on the first accept too, and a

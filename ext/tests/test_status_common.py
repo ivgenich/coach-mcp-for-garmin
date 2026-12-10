@@ -4,6 +4,7 @@ cd ext && python3 -m unittest discover -s tests -t tests -v
 """
 
 import asyncio
+import contextlib
 import datetime as dt
 import logging
 import os
@@ -11,6 +12,7 @@ import re
 import secrets
 import threading
 import time
+import types
 import unittest
 from unittest import mock
 from zoneinfo import ZoneInfo
@@ -1006,6 +1008,91 @@ class SoftFailure(unittest.TestCase):
         )
         self.assertFalse(any("SECRET" in line for line in logs.output))
         self.assertEqual(sc.failure_place(ValueError("x")), "")
+
+
+class _LooseDate(dt.date):
+    """date.fromisoformat as Python 3.11 and later read it (20261207, 2026-W50-1, 2026W501), on any Python."""
+
+    @classmethod
+    def fromisoformat(cls, text):
+        week = re.fullmatch(r"([0-9]{4})-?W([0-9]{2})-?([0-9])", text)
+        if week:
+            return dt.date.fromisocalendar(*map(int, week.groups()))
+        compact = re.fullmatch(r"([0-9]{4})([0-9]{2})([0-9]{2})", text)
+        if compact:
+            return dt.date(*map(int, compact.groups()))
+        return dt.date.fromisoformat(text)
+
+
+@contextlib.contextmanager
+def _loose_fromisoformat(module):
+    """`module.dt` and `status_common.dt` (the datetime module) replaced by a copy whose date is _LooseDate."""
+    stand_in = types.ModuleType("datetime")
+    for k in dir(dt):
+        if not k.startswith("__"):
+            setattr(stand_in, k, getattr(dt, k))
+    stand_in.date = _LooseDate
+    with mock.patch.object(module, "dt", stand_in), mock.patch.object(sc, "dt", stand_in):
+        yield
+
+
+class StrictDates(unittest.TestCase):
+    """1.4.1 review R7 (owner-approved): every date argument is YYYY-MM-DD only, as the error texts say. Before,
+    four tool-argument sites called date.fromisoformat alone, which takes 20261207 and 2026-W50-1 on the image's
+    Python 3.12 but not on the stdlib leg's 3.10. Each case runs with a fromisoformat that takes them, so the test
+    proves the refusal on every Python, not only where the interpreter refuses by itself."""
+
+    REFUSED = (
+        "20261207",
+        "2026-W50-1",
+        "2026W501",
+        "20261207/x",
+        "２０２６-１２-０７",
+        "2026-02-30",
+        "2026-12-07T00:00",
+    )
+
+    def sites(self):
+        import analysis_tools
+        import compare_periods
+        import weekly_status
+
+        today = dt.date(2026, 12, 9)
+        now = dt.datetime(2026, 12, 9, 8, 0)
+        return {
+            "status_common.parse_date": (sc, lambda v: sc.parse_date(v, TZ)),
+            "compare_periods._day": (compare_periods, lambda v: compare_periods._day(v, "period_end")),
+            "weekly_status._end_date": (weekly_status, lambda v: weekly_status._end_date(v, now)),
+            "analysis_tools.check_args": (
+                analysis_tools,
+                lambda v: analysis_tools.check_args("ef", "run", v, v, None, today)[3],
+            ),
+        }
+
+    def test_the_loose_stand_in_takes_what_python_3_11_takes(self):
+        self.assertEqual(_LooseDate.fromisoformat("20261207"), dt.date(2026, 12, 7))
+        self.assertEqual(_LooseDate.fromisoformat("2026-W50-1"), dt.date(2026, 12, 7))
+
+    def test_strict_date(self):
+        self.assertEqual(sc.strict_date("2026-12-07"), dt.date(2026, 12, 7))
+        for value in self.REFUSED + (" 2026-12-07", "", None, 20261207):
+            with self.subTest(value=value):
+                self.assertIsNone(sc.strict_date(value))
+        with _loose_fromisoformat(sc):
+            for value in self.REFUSED:
+                with self.subTest(loose=value):
+                    self.assertIsNone(sc.strict_date(value))
+
+    def test_every_tool_argument_site_takes_only_yyyy_mm_dd(self):
+        for name, (module, parse) in self.sites().items():
+            with self.subTest(site=name):
+                self.assertEqual(parse("2026-12-07"), dt.date(2026, 12, 7))
+                self.assertEqual(parse(" 2026-12-07 "), dt.date(2026, 12, 7))  # spaces are still stripped
+            for loose in (False, True):
+                with _loose_fromisoformat(module) if loose else contextlib.nullcontext():
+                    for value in self.REFUSED:
+                        with self.subTest(site=name, value=value, loose=loose), self.assertRaises(ValueError):
+                            parse(value)
 
 
 if __name__ == "__main__":

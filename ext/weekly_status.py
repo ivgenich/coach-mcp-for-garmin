@@ -1256,10 +1256,9 @@ async def _gear_chain(
 def _end_date(value: Any, current: dt.datetime) -> dt.date:
     if value is None or not str(value).strip():
         return current.date() - dt.timedelta(days=1)
-    try:
-        day = dt.date.fromisoformat(str(value).strip())
-    except ValueError:
-        raise sc.BadArgument(f"end_date must be YYYY-MM-DD, got {value!r}") from None
+    day = sc.strict_date(str(value).strip())
+    if day is None:
+        raise sc.BadArgument(f"end_date must be YYYY-MM-DD, got {value!r}")
     return sc.report_date(day, "end_date", value)  # BadArgument outside 0002-01-01..9998-12-31
 
 
