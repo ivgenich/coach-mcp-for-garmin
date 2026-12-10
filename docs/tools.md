@@ -192,8 +192,8 @@ With history search already on, the check-in uses its database and costs nothing
 
 - `log_checkin` stores this morning's check-in in the app's own database, never Garmin.
   - Fields: `feel` (1-5, 5 best), `legs` (`fresh`, `normal`, `heavy`, `sore`), `symptoms` (`none`,
-    `nose_throat` for nose and throat only, `chest_fever_aches` for a chest cold, cough, fever or body
-    aches), `pain` (0-10) with `pain_location` (the list `log_feedback` uses) and `sharp`. A pain above 0
+    `nose_throat` for nose and throat only, `chest_fever_aches` for a chest cold, cough, fever, body
+    aches or unusual tiredness), `pain` (0-10) with `pain_location` (the list `log_feedback` uses) and `sharp`. A pain above 0
     needs its location and sharp (given now or stored before); the server never guesses them. The answer
     has the `caps` the record sets for that day's `get_daily_status` (`rest`, `no_hard`, `shorten`, the
     names its `caps` uses) and `read_back_en`, one line to read back.

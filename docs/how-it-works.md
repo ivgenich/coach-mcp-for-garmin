@@ -209,7 +209,11 @@ the owner only.
   `get_checkins` answer them to your AI client like any tool answer, and nothing else sends them out
   ([Tools](tools.md#morning-check-in)). With `ACTIVITY_FEEDBACK=on` it keeps, per Garmin activity, the
   effort you gave and for a swim the equipment and lengths you named (fixed words only), for 392 days
-  ([Feedback per activity](training-plan.md#feedback-per-activity)).
+  ([Feedback per activity](training-plan.md#feedback-per-activity)). With `ANALYSIS_STORE=on` it keeps
+  `analyze_activity`'s numbers and a compact extract per lap and length, for the history's retention
+  ([Stored activity analyses](tools.md#stored-activity-analyses)); with `PLAN_TRACKING=on`, the effort
+  and pain you log, for 392 days. Both stay in your own Postgres (or, on a local install, the
+  [local database](local-database.md) file).
 
 On the server, `/data` holds the Garmin login tokens (`full` mode) and the sign-in database. In
 `key` mode the key itself is in your server's settings (`GARMIN_PERSONAL_API_KEY`), or sealed on

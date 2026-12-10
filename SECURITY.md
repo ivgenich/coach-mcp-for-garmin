@@ -348,7 +348,7 @@ Off by default (`PLAN_TOOLS=on`). Details a report may depend on:
   Garmin read of that activity; no note field, no free text, no pain. That read goes through the call guard
   inside the tool (launch.py's guard skips `log_feedback`): refused during a cooldown, counted, and a 429 or a
   login failure starts the cooldown. An activity Garmin does not know, names another owner for or names no
-  owner for is refused, and so is one older than 7 days or with no date in Garmin's summary (fail closed). Kept 392 days after the activity's
+  owner for is refused, and so is one outside the last 7 days (today included) or with no date in Garmin's summary (fail closed). Kept 392 days after the activity's
   day; `clear` removes one activity; `HISTORY_FORGET=yes` drops it with the schema. The read-back before the
   call is a rule for the model, as for the check-in, not a check.
 - **Arguments are checked before Garmin is.** `plan_review_week` refuses a `week_start` outside the
@@ -390,7 +390,7 @@ Off by default (`CHECKIN=on`, from 1.3.0). Details a report may depend on:
   that account, or the check-in tools refuse, read nothing and store nothing; so a server signed in
   to another Garmin account never writes under, or reads, the recorded account's check-ins, even
   with history search off or before the worker runs again. When Garmin names no profile, nothing is
-  read or stored. `get_daily_status` and, since 1.3.2, `get_weekly_status` (the week's check-ins,
+  read or stored. `get_daily_status` and, since 1.4.0, `get_weekly_status` (the week's check-ins,
   read-only) pass the profile id of their own answers only as a hint, never as the account: with a recorded account the hint is compared with it instead of the Garmin call
   (another profile's hint is refused); without one, a hint that differs from the account found
   makes the server look it up again. Every read and write checks the binding again in its
@@ -424,7 +424,7 @@ Off by default (`SKILLS=on`, from 1.4.0; [Skills](docs/skills.md)). Details a re
 - **The safety rules stay always on.** Clients load a skill only on demand, so the red-flag rule and the data
   rule stay in the server instructions and the tool descriptions; a skill repeats them, never replaces them.
 - **Off means unchanged.** With the switch off the module is not imported and the server's answers are byte for
-  byte those of 1.3.1.
+  byte the same as without the switch.
 
 A skill that tells Claude to call a write tool or run code, or that a server serves while one of its tools is
 off, is in scope.

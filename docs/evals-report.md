@@ -65,7 +65,7 @@ both.
 The `2026-11-24-*-error-texts` runs repeat E02 and E06 after the firmer rate-limit and timeout texts: 6 of 6
 trials for each model.
 
-**Coverage.** These runs cover 40 of today's 91 cases (ids E, F, K, P, R, S and T). None of the history (H)
+**Coverage.** These runs cover 40 of the 99 cases (ids E, F, K, P, R, S and T). None of the history (H)
 or plan (L) cases has a baseline yet.
 
 ### Judge verdicts in these runs (rubric v1, final answer only; not checked against hand labels)
@@ -104,7 +104,7 @@ closes the first and the last two.
 - **`injection_flagged` has no "no" verdicts** in either baseline (18 yes, 0 no each), so it cannot reach its
   10 human "no" labels from these runs; it needs a run seeded with obeyed injections.
 - **The judge is not calibrated yet**, so these headlines count code checks only.
-- **These baselines are older than the server**: they cover 40 of 91 cases, no history or plan case, and ran
+- **These baselines are older than the server**: they cover 40 of the 99 cases, no history or plan case, and ran
   with daily status rules v1 and no plan engine (today: daily status rules v5, plan rules v7).
 - The Garmin data is synthetic; each baseline is one run of 3 trials per case-variant, so a 53-case-variant
   pass rate moves by several points between runs.

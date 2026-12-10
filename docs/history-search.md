@@ -50,7 +50,8 @@ does not store single sessions, so a day with two 1.5 km swims counts as 3 km; i
 and the tool description tells the model to say so. A day whose activity list failed has no totals and never
 matches. `get_activities_by_date` lists the single sessions of a day it finds.
 
-The guidance lives in the tool descriptions (claude.ai drops server instructions): report stored numbers
+The guidance lives in the tool descriptions (claude.ai may not deliver server instructions; not verified:
+[Claude surface check](claude-surface-check.md#a-are-this-servers-instructions-delivered), step (a)): report stored numbers
 with their dates, compute nothing new, say when the index is partial or stale, and say that "tired" is judged
 from sleep, HRV, resting heart rate and stress because the server has no record of how the athlete felt.
 
@@ -172,7 +173,8 @@ The numbers channel compares 8 recovery features (HRV 7-day average and its chan
 6 h, sleep score, resting HR, stress, Body Battery) and 10 training features (hours, change, sessions, hours
 per sport, ACWR, acute load, chronic load change); `focus` picks one set or both. A feature whose MAD is 0 is
 dropped (never divided by), a missing value is masked (never zero, so key-mode weeks compare on what they
-have), and a pair must share at least as many features as the reference has (at least 3). Fewer than 8 usable
+have), and a pair must share at least 6 features (as many as the reference has when it has fewer, never
+under 3). Fewer than 8 usable
 weeks is a clear "No data". The reference week and the 2 weeks on each side are never returned.
 
 An optional reranker (`history_retrieval.RERANK`, off) wraps the fused retriever in a
@@ -186,11 +188,13 @@ such as "week" or "bike" is in nearly every document), then sorts those by date.
 
 ### LangChain 1.x layout (checked 24 Nov 2026)
 
-| Package (pinned) | What we use |
+The exact versions are pinned in `config/requirements-history.txt`.
+
+| Package | What we use |
 |---|---|
-| `langchain-core` 1.7.6 | `Embeddings`, `BaseRetriever`, `Document`, `BaseCrossEncoder`, `InMemoryVectorStore` |
-| `langchain-classic` 1.0.8 | `EnsembleRetriever`, `ContextualCompressionRetriever`, `CrossEncoderReranker` (in 1.x these left the `langchain` package; the slim `langchain` 1.x has agents only and pulls langgraph, so it is not installed) |
-| `langchain-postgres` 0.0.19 | `PGVectorStore` + `PGEngine` (v2: one table per store, metadata columns, HNSW). The older `PGVector` class (collection tables `langchain_pg_*`) is deprecated since 0.0.14 and not used |
+| `langchain-core` 1.x | `Embeddings`, `BaseRetriever`, `Document`, `BaseCrossEncoder`, `InMemoryVectorStore` |
+| `langchain-classic` 1.x | `EnsembleRetriever`, `ContextualCompressionRetriever`, `CrossEncoderReranker` (in 1.x these left the `langchain` package; the slim `langchain` 1.x has agents only and pulls langgraph, so it is not installed) |
+| `langchain-postgres` 0.0.x | `PGVectorStore` + `PGEngine` (v2: one table per store, metadata columns, HNSW). The older `PGVector` class (collection tables `langchain_pg_*`) is deprecated since 0.0.14 and not used |
 
 langchain-postgres also offers hybrid search inside `PGVectorStore` (`HybridSearchConfig`: a tsvector
 column, `plainto_tsquery`, RRF or weighted fusion). It is not used: it fuses only vector and keyword (the
