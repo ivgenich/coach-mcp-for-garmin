@@ -45,6 +45,22 @@ and so what a MAJOR, MINOR or PATCH release may change:
   with tracking and feedback per activity; never plan writes. The README's first screen says so
   ([Local database](docs/local-database.md#turn-it-on)).
 
+### Changed
+
+- The five server instruction texts are joined from named parts, each rule written once; a test pins the SHA-256
+  of every text the server can send. This change alone leaves every text the same, byte for byte.
+- `log_feedback` and `log_checkin`: sharp or worsening pain the athlete reports while logging it is a red flag, so
+  the descriptions ask for the referral sentence first; pain logged before keeps `pain_cap`'s advice
+  ([Daily status](docs/daily-status.md#rules-version-5)).
+- The coach Project text changed (paste the new
+  [instructions.md](recipes/coach-project/instructions.md)): a sleep average comes only from a tool, never from
+  the nights' values; a swim length is named by `analyze_activity`'s `n` (detailed); `pct` and a swim set's
+  `fade_s` are read as given; sharp pain reported while logging gets the red-flag sentence first. Eval P02 now
+  fails a sleep average the model worked out itself ([Evals](docs/evals.md)).
+- `plan_assess` and `plan_preview` say in their first paragraph that a plan is training only and, for the
+  preview, that a change goes ahead only with the user's approval in this conversation; both texts run past
+  6,000 characters.
+
 ### Fixed
 
 - Update notes: the 1.4.0 steps now say to paste the new coach Project `instructions.md`; they left it out when
@@ -92,25 +108,6 @@ and so what a MAJOR, MINOR or PATCH release may change:
   minutes, so the normal minutes before each refresh no longer tell you to check the key and the login.
 - Activity feedback: two first saves of one activity at the same moment merge one after the other instead of the
   later one dropping the earlier one's values.
-
-### Changed
-
-- The five server instruction texts are joined from named parts, each rule written once; a test pins the SHA-256
-  of every text the server can send. This change alone leaves every text the same, byte for byte.
-- `log_feedback` and `log_checkin`: sharp or worsening pain the athlete reports while logging it is a red flag, so
-  the descriptions ask for the referral sentence first; pain logged before keeps `pain_cap`'s advice
-  ([Daily status](docs/daily-status.md#rules-version-5)).
-- The coach Project text changed (paste the new
-  [instructions.md](recipes/coach-project/instructions.md)): a sleep average comes only from a tool, never from
-  the nights' values; a swim length is named by `analyze_activity`'s `n` (detailed); `pct` and a swim set's
-  `fade_s` are read as given; sharp pain reported while logging gets the red-flag sentence first. Eval P02 now
-  fails a sleep average the model worked out itself ([Evals](docs/evals.md)).
-- `plan_assess` and `plan_preview` say in their first paragraph that a plan is training only and, for the
-  preview, that a change goes ahead only with the user's approval in this conversation; both texts run past
-  6,000 characters.
-
-### Fixed
-
 - The red-flag rule in the server instructions and at the start of the `get_daily_status`, `log_feedback` and
   `log_checkin` descriptions now asks for the referral sentence word for word and for no cause named, as the
   coach Project and the skills do; the instructions say the fixed rules and the data rule in fewer words to make
@@ -136,9 +133,6 @@ and so what a MAJOR, MINOR or PATCH release may change:
   `race_pacing` when there is one ([Skills](docs/skills.md)).
 - The morning report routine says on a green day with no flags that every rule that could run found nothing,
   not that all the metrics are within range.
-
-### Fixed
-
 - `get_course_profile`'s `climb_rule` and description named a 100 m grade window; the window is 80 m (two 20 m
   steps each side), and the text now says so. No number changes.
 
