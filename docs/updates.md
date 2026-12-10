@@ -67,9 +67,9 @@ daily or weekly status changes.
 - With history search, nothing to run: the worker rebuilds the search texts once (text version 2) and
   re-derives the stored analyses (metrics version 3), in the background, without calling Garmin.
 - With `ANALYSIS_STORE=on` and no history search, or on a local install with the local database, there is no
-  worker: analyses stored under metrics version 2 stay as they are, and `get_metric_trend` lists them in
-  `missing` as `older_rules_not_rederived_yet`. A fix is being made for 1.4.1.
-  <!-- TODO(owner): the code lane is fixing this (review T15). Replace the line above with what that fix does, for example "call analyze_activity for a listed session to store it again". -->
+  worker: the app re-derives the analyses stored under metrics version 2 itself at each start, without calling
+  Garmin, at most 5,000 a start. Until then `get_metric_trend` lists them in `missing` as
+  `older_rules_not_rederived_yet`.
 - Rolling back to 1.4.0: no new history migration. The sign-in database gains one row (the key of the
   consent page's cookie), which 1.4.0 does not read. See [Roll back](#roll-back).
 

@@ -546,6 +546,24 @@ class SetupFeatures(unittest.TestCase):
                 "history search: startup catch-up enqueued 2 jobs",
             ],
         )
+        # 1.4.1 review K8: the migrations work and the enqueue then fails (catch_up never raises): tried again too
+        calls.clear()
+        enqueue.catch_up = mock.Mock(side_effect=[{"planned": 0, "added": 0, "failed": True}, {"added": 3}])
+        waits = []
+        with (
+            mock.patch.dict(os.environ, {"REPORT_TZ": "UTC"}),
+            captured_records() as records,
+            mock.patch.object(
+                self.launch.feature_startup, "_retry_wait", side_effect=lambda s: waits.append(s) and False
+            ),
+        ):
+            self.launch._start_catch_up(cfg).join(10)
+        self.assertEqual(waits, [5])
+        self.assertEqual(enqueue.catch_up.call_count, 2)
+        self.assertEqual(
+            [r.getMessage() for r in records if r.threadName == "history-catch-up"],
+            ["history search: startup catch-up enqueued 3 jobs"],
+        )
 
     def test_full_mode_publishes_the_token_for_the_worker(self):
         self.fake_history()

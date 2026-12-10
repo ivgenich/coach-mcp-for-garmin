@@ -20,6 +20,7 @@ from unittest import mock
 
 import analysis_store as ast
 import analysis_tools
+import analyze_activity  # noqa: F401 - the real module and its analyzer, imported before load_launch's stubs
 import checkin_store as cs
 import checkin_tools
 import feature_config
@@ -102,7 +103,7 @@ class ToolsOnTheFile(Local):
 
         for module in (plan_tracking, activity_feedback, checkin):
             self.addCleanup(module.configure, *((None, None) if module is checkin else (None,)))
-        for module in (plan_tools, checkin_tools):
+        for module in (plan_tools, checkin_tools, analysis_tools):
             patcher = mock.patch.dict(module._STORE, clear=True)
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -116,6 +117,7 @@ class ToolsOnTheFile(Local):
         client = FakeClient([{"userProfileId": 777}] * 4)
         plan_tools.register(adder, cfg, lambda: client, today=lambda: TODAY)
         checkin_tools.register(adder, cfg, lambda: client, today=lambda: TODAY)
+        analysis_tools.register(adder, cfg, lambda: client, today=lambda: TODAY)
 
     def call(self, name, **kwargs):
         import asyncio
@@ -123,7 +125,7 @@ class ToolsOnTheFile(Local):
         return asyncio.run(self.added[name](**kwargs))
 
     def test_plans_and_check_ins_are_kept_in_the_file(self):
-        self.assertEqual(self.call("plan_get"), plan_tools.TEXT_NO_ACCOUNT)  # no account bound yet
+        self.assertEqual(self.call("plan_get"), plan_tools.TEXT_NO_ACCOUNT_LOCAL)  # no account bound yet
         plans = local_db.store("plan", self.path)
         fp, _ = plans.bind_account("777")
         pid, _, _ = plans.save_preview(fp, None, dt.date(2027, 4, 4), 1, {}, {"weeks": []}, "b" * 64)
@@ -134,6 +136,27 @@ class ToolsOnTheFile(Local):
         self.assertEqual(restarted.get_plan(fp, pid)["status"], "active")
         (row,) = local_db.SqliteCheckinStore(local_db.LocalDB(self.path)).checkins(fp, TODAY, TODAY)
         self.assertEqual(row["feel"], 4)
+
+    def test_another_account_names_the_local_way_out(self):
+        """HISTORY_FORGET=yes would stop a local server at startup: the texts say to delete the file instead."""
+        local_db.store("plan", self.path).bind_account("888")  # the file is someone else's; Garmin answers 777
+        local_db.store("plan", self.path).bind_account("777")  # flagged
+        texts = {
+            "plan_get": self.call("plan_get"),
+            "log_checkin": self.call("log_checkin", feel=4),
+            "get_metric_trend": self.call(
+                "get_metric_trend", metric="ef", sport="run", start_date="2026-11-01", end_date="2026-11-30"
+            ),
+        }
+        self.assertEqual(texts["plan_get"], plan_tools.TEXT_NO_ACCOUNT_LOCAL)
+        self.assertEqual(texts["log_checkin"], checkin_tools.TEXT_OTHER_ACCOUNT_LOCAL)
+        self.assertEqual(texts["get_metric_trend"], analysis_tools.TEXT_OTHER_ACCOUNT_LOCAL)
+        for name, text in texts.items():
+            with self.subTest(name):
+                self.assertTrue(text.startswith("No data: "))
+                self.assertIn("docs/local-database.md", text)
+                self.assertNotIn("HISTORY_FORGET", text)
+                self.assertNotIn("history index", text)
 
 
 class FakeGuard:
@@ -217,6 +240,15 @@ class Upkeep(Local):
         self.assertFalse(feature_startup.local_upkeep_round(cfg, None, profile=lambda guard: None))
         self.assertFalse(local_db.store("plan", self.path).account_bound())
 
+    def test_a_failed_read_with_a_bound_account_asks_again_sooner(self):
+        """A cooldown, no network or an expired login at start: the check comes in 15 minutes, not 24 hours."""
+        cfg = self.cfg()
+        self.assertTrue(feature_startup.local_upkeep_round(cfg, None, profile=lambda guard: "777"))
+        plans = local_db.store("plan", self.path)
+        fp = plans.account_fp("777")
+        self.assertFalse(feature_startup.local_upkeep_round(cfg, None, profile=lambda guard: None))
+        self.assertEqual(plans.history_account(), fp, "the bound account is kept")
+
     def test_without_the_plan_tools_garmin_is_not_asked(self):
         cfg = self.cfg(PLAN_TOOLS=None, PLAN_TRACKING=None, ACTIVITY_FEEDBACK=None)
         asked = []
@@ -243,6 +275,57 @@ class Upkeep(Local):
         self.assertFalse(thread.is_alive())
         self.assertEqual(rounds, ["guard"])
 
+    def test_the_first_round_waits_for_the_garmin_client(self):
+        """upstream's main() makes the client after the thread starts: the account check must not run first."""
+        cfg = self.cfg()
+        stop, asks, seen = threading.Event(), [], []
+
+        def client():
+            asks.append(1)
+            return "client" if len(asks) > 3 else None
+
+        def round_(features, guard):
+            seen.append(len(asks))
+            stop.set()
+            return True
+
+        with (
+            mock.patch.object(feature_startup, "LOCAL_CLIENT_POLL_S", 0.01),
+            mock.patch.object(feature_startup, "local_upkeep_round", round_),
+        ):
+            thread = feature_startup.start_local_upkeep(cfg, lambda: None, stop=stop, client=client)
+            thread.join(10)
+        self.assertFalse(thread.is_alive())
+        self.assertEqual(seen, [4], "one round, after the client was there")
+
+    def test_no_client_in_time_still_runs_the_round(self):
+        cfg = self.cfg()
+        stop, rounds = threading.Event(), []
+
+        def round_(features, guard):
+            rounds.append(guard)
+            stop.set()
+            return False
+
+        with (
+            mock.patch.object(feature_startup, "LOCAL_CLIENT_POLL_S", 0.01),
+            mock.patch.object(feature_startup, "local_upkeep_round", round_),
+        ):
+            thread = feature_startup.start_local_upkeep(
+                cfg, lambda: "guard", stop=stop, client=lambda: None, wait_s=0.05
+            )
+            thread.join(10)
+        self.assertEqual(rounds, ["guard"])
+
+    def test_without_the_plan_tools_the_round_does_not_wait(self):
+        cfg = self.cfg(PLAN_TOOLS=None, PLAN_TRACKING=None, ACTIVITY_FEEDBACK=None)
+        stop, asks = threading.Event(), []
+        stop.set()
+        with mock.patch.object(feature_startup, "local_upkeep_round", lambda f, g: True):
+            thread = feature_startup.start_local_upkeep(cfg, lambda: None, stop=stop, client=lambda: asks.append(1))
+            thread.join(10)
+        self.assertEqual(asks, [])
+
 
 class Setup(Local):
     def test_the_check_in_and_analysis_setups_use_the_file(self):
@@ -253,6 +336,27 @@ class Setup(Local):
         self.assertEqual([r.getMessage() for r in records], ["check-in: on", "analysis store: on"])
         self.assertIsInstance(local_db.store("checkin", self.path), cs.MemoryCheckinStore)
         self.assertIsInstance(local_db.store("analysis", self.path), ast.MemoryAnalysisStore)
+
+    def test_the_analysis_setup_rederives_older_rows_without_a_worker(self):
+        """Review 1.4.1 K3: a local install has no worker; rows of an older metrics version come back at start."""
+        import analysis_trend as at
+        from test_analysis_store import run_extract
+
+        analyzer = ast.analyzer()
+        store = local_db.store("analysis", self.path)
+        fp, _ = local_db.store("plan", self.path).bind_account("777")
+        day = (dt.date.today() - dt.timedelta(days=3)).isoformat()
+        extract = run_extract(day)
+        row = ast.make_row(5, analyzer.rules_version, analyzer.derive(dict(extract)), extract)
+        store.save(fp, {**row, "metrics_version": at.METRICS_VERSION - 1, "metrics": {}})
+        self.assertEqual(len(store.stale(fp, analyzer.rules_version, at.METRICS_VERSION, 10)), 1)
+        with captured_records() as records:
+            feature_startup.start_analysis_setup(self.cfg()).join(10)
+        self.assertIn("analysis store: re-derived 1 stored analysis(es), deleted 0", [r.getMessage() for r in records])
+        fresh = local_db.store("analysis", self.path)
+        self.assertEqual(fresh.stale(fp, analyzer.rules_version, at.METRICS_VERSION, 10), [])
+        (got,) = fresh.trend_rows(fp, "run", dt.date.fromisoformat(day), dt.date.fromisoformat(day))
+        self.assertEqual(got["metrics_version"], at.METRICS_VERSION)
 
 
 class LaunchStartup(Local):

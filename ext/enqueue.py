@@ -85,12 +85,13 @@ def run(
 def catch_up(
     queue, today: dt.date, *, store=None, telemetry=None, plan: Callable[[object, dt.date], list] = default_plan
 ) -> dict:
-    """The app's startup call. Never raises: a fixed log line names the error class."""
+    """The app's startup call. Never raises: a fixed log line names the error class, and the answer holds
+    "failed": True so the app's startup tries again (feature_startup.start_catch_up)."""
     try:
         out = run(queue, today, store=store, telemetry=telemetry, plan=plan)
     except Exception as exc:  # noqa: BLE001
-        log.warning("history: startup enqueue failed (%s); the scheduler will enqueue later", type(exc).__name__)
-        return {"planned": 0, "added": 0}
+        log.warning("history: startup enqueue failed (%s); the app tries again", type(exc).__name__)
+        return {"planned": 0, "added": 0, "failed": True}
     log.info("history: startup enqueue: %d job(s) planned, %d new", out["planned"], out["added"])
     return out
 

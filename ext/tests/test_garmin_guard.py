@@ -677,6 +677,18 @@ class AtomicTokenDump(unittest.TestCase):
         with open(os.path.join(self.dir, "garmin_tokens.json"), encoding="utf-8") as handle:
             self.assertEqual(json.load(handle), {"di_token": "plain"})
 
+    def test_without_os_fchmod_the_token_is_still_saved(self):
+        """Windows before Python 3.13 has no os.fchmod: the refreshed token must still reach the disk."""
+        fchmod = os.fchmod
+        del os.fchmod
+        self.addCleanup(setattr, os, "fchmod", fchmod)
+        gg.install_atomic_token_dump()
+        self.Client("refreshed").dump(self.dir)
+        with open(os.path.join(self.dir, "garmin_tokens.json"), encoding="utf-8") as handle:
+            self.assertEqual(json.load(handle), {"di_token": "refreshed"})
+        self.assertEqual(stat.S_IMODE(os.stat(os.path.join(self.dir, "garmin_tokens.json")).st_mode), 0o600)
+        self.assertEqual(os.listdir(self.dir), ["garmin_tokens.json"])
+
     def test_without_garminconnect_or_dumps(self):
         del self.Client.dumps
         self.assertFalse(gg.install_atomic_token_dump())

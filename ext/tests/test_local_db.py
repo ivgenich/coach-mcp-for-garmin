@@ -246,6 +246,24 @@ class Transactions(TempFile, unittest.TestCase):
         self.assertNotIn("123", "\n".join(logs.output))
         blocker.execute("ROLLBACK")
 
+    def test_a_record_that_is_not_valid_json_is_a_store_error_without_values(self):
+        """A hand edit or a copy cut short: the fixed local-database text, never a raw JSONDecodeError."""
+        pid, _, _ = self.preview()
+        conn = sqlite3.connect(self.path, isolation_level=None)
+        self.addCleanup(conn.close)
+        for broken in ('{"secret-123": ', '["not", "hashable"]'):
+            with self.subTest(broken=broken):
+                conn.execute("UPDATE records SET value = ? WHERE kind = 'plan.plans'", (broken,))
+                if broken.startswith("["):  # a key that cannot be a dict key
+                    conn.execute("UPDATE records SET key = ? WHERE kind = 'plan.plans'", (broken,))
+                with self.assertLogs("garmin_ext.local_db", logging.WARNING) as logs:
+                    with self.assertRaises(ps.StoreError) as cm:
+                        fresh(self.store).get_plan(self.fp, pid)
+                self.assertEqual(str(cm.exception), local_db.ERR_DB)
+                self.assertNotIn("secret", "\n".join(logs.output))
+                with self.assertRaises(ps.StoreError):
+                    local_db.SqlitePlanStore(local_db.LocalDB(self.path))  # the first read at startup too
+
     def test_the_answers_are_copies(self):
         pid, _, _ = self.preview()
         row = self.store.get_plan(self.fp)

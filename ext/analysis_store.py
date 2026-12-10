@@ -172,6 +172,26 @@ def analyzer() -> Optional[Analyzer]:
     return _ANALYZER["analyzer"]
 
 
+def rederive_rows(astore: Any, fp: str, analyzer: Analyzer, limit: int, conn: Any = None) -> Dict[str, int]:
+    """Re-derive up to `limit` of the account's rows of another rules or metrics version from their extract:
+    {"rederived", "deleted", "seen"}. No Garmin call."""
+    rows = astore.stale(fp, analyzer.rules_version, at.METRICS_VERSION, limit, conn=conn)
+    out = {"rederived": 0, "deleted": 0, "seen": len(rows)}
+    for row in rows:
+        old = row["rules_version"]
+        try:
+            answer = row["result"] if old == analyzer.rules_version else analyzer.derive(dict(row["extract"]))
+            new = make_row(int(row["activity_id"]), analyzer.rules_version, answer, row["extract"])
+        except Exception as exc:  # noqa: BLE001 - an extract the rules cannot read: the scan analyses it again
+            LOG.info("analysis: a stored extract could not be re-derived (%s); it is deleted", type(exc).__name__)
+            astore.delete(fp, int(row["activity_id"]), old, conn=conn)
+            out["deleted"] += 1
+            continue
+        astore.replace(fp, old, new, conn=conn)
+        out["rederived"] += 1
+    return out
+
+
 # --- cleaning ------------------------------------------------------------------------------------------------
 
 

@@ -456,7 +456,7 @@ class ReviewService:
             store = self._store()
             fp = store.history_account()
             if fp is None:
-                return pt.TEXT_NO_ACCOUNT
+                return pt.no_account_text(store)
             plan = store.get_plan(fp, pid)
         except (ps.StoreError, ValueError) as exc:
             log.warning("plans: plan_review_week could not read the store (%s)", type(exc).__name__)

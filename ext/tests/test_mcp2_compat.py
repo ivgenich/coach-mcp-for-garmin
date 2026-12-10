@@ -1177,6 +1177,9 @@ class UpstreamToolsOnTheToolLoop(ShimState):
         self.addCleanup(mcp2_compat.set_server_overrides)
         self.addCleanup(mcp2_compat.set_asgi_middleware)
         self.addCleanup(setattr, launch, "_AUTH", None)
+        import tool_errors
+
+        self.addCleanup(tool_errors.use_local_texts, tool_errors._LOCAL["on"])  # main() on stdio turns it on
         served = []
         env = {
             "GARMIN_MCP_TRANSPORT": "stdio",

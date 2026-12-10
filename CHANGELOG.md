@@ -41,7 +41,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
   `HISTORY_SEARCH`, not with `PLAN_WRITES`): one owner-only SQLite file (Python's own `sqlite3`) keeps the plans
   with plan tracking and feedback per activity, the check-ins and the stored analyses of a local install, with
   the Postgres stores' rules and retention; the signed-in Garmin account is bound from one guarded read at each
-  start; no history search or worker ([Local database](docs/local-database.md)).
+  start, once Garmin's client is up, and again every 15 minutes while that read fails; with another account the
+  answers say to sign in to the first one again or delete the file, never `HISTORY_FORGET`; no history search or
+  worker ([Local database](docs/local-database.md)).
 - The Claude Desktop bundle has the setting **Keep plans, check-ins and analyses on this computer**, off unless
   ticked: it turns on the local database with the check-in, the stored analyses and, in `full` mode, the plans
   with tracking and feedback per activity; never plan writes. The README's first screen says so
@@ -170,6 +172,25 @@ and so what a MAJOR, MINOR or PATCH release may change:
   longer tagged `taper`, and the search reads a week's tags from the weeks of the 28 days before it, as the index does.
 - History worker: a week that lost its stored load after the prepare step is run again later (`prepare_stale`),
   never fetched from Garmin inside the job's database transaction.
+- Local install on Windows (Python 3.12 has no `os.fchmod`): a refreshed Garmin token is now saved to its file, so
+  a restart no longer needs a new `coach-garmin-login`, and the Garmin status file is written; a failed write of it
+  closes its file and leaves no temporary file.
+- A server Claude starts over stdio (the local install) answers a missing or expired Garmin login with the local
+  remedy: run `coach-garmin-login` and restart Claude (`full` mode), or put a new key in this server's settings in
+  Claude (`key` mode), not `garmin-mcp-auth` on a server; Troubleshooting has rows for the local install
+  ([Troubleshooting](docs/troubleshooting.md)).
+- History worker, stored analyses (`key` mode): a FIT file that takes longer than 20 s to read is retried instead of
+  marking the activity "nothing to store" for good under the same rules version, and a live `analyze_activity`
+  call with such a read no longer replaces an analysis already stored
+  ([History worker](docs/history-worker.md#stored-activity-analyses)).
+- History search: when the app's startup migrations work and adding the catch-up jobs then fails, the app tries
+  the startup again as for a failed migration, instead of leaving the jobs to the next scheduled enqueue
+  ([History worker](docs/history-worker.md)).
+- Stored analyses with no worker (`ANALYSIS_STORE=on` without history search, or `LOCAL_DB`): the app re-derives the
+  rows of an older rules or metrics version at each start, in the background, up to 5,000 rows and without calling
+  Garmin, so after the update to metrics version 3 `get_metric_trend` no longer leaves all stored history out as
+  `older_rules_not_rederived_yet` for good; its description says `analyze_activity` stores such a session again
+  ([Tools](docs/tools.md#get_metric_trend)).
 
 ### Security
 
@@ -203,7 +224,7 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - Caddy (the image's and the Docker HTTPS edge's) no longer logs the warning its proxy writes when a streamed
   answer is cut (a cancelled `/mcp` call, a restart): that line carried the query string and every request header
   but `Authorization` and `Cookie`, past the access log's filter.
-- `get_course_profile` answers a course longer than 2,000 km with a fixed text, and skips a point whose distance,
+- `get_course_profile` answers a course longer than 2,000 km with a fixed `No data:` text, and skips a point whose distance,
   coordinates or elevation is not a finite number: a broken or imported course could make its 20 m grid take
   hundreds of MB, and a `NaN` distance gave an internal error ([Tools](docs/tools.md#tools-in-each-mode)).
 - Every text value of an upstream answer that is not free text (an id, an enum word such as a FIT file's
@@ -225,8 +246,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - `scripts/test-signin.py --base` and `scripts/test-protocol.py --url` refuse plain http except on 127.0.0.1,
   localhost or [::1], as `test-connector.sh` does: the owner secret and the token go there.
 - An internal error's log line and traceback no longer show Garmin values: the traceback keeps its frames,
-  each exception's text is redacted like the line (a Garmin path cut to its service, no query string), and a
-  quoted value that is not a field name becomes `'…'` ([How it works](docs/how-it-works.md)).
+  each exception's text is redacted like the line (a Garmin path cut to its service, no query string), every
+  quoted value becomes `'…'` (whatever its length or quotes; only a key, attribute, module or type name Python
+  quotes stays), and an unquoted id or coordinate becomes `…` ([How it works](docs/how-it-works.md)).
 - CI's Postgres service and `scripts/ci-smoke.sh` pin `pgvector/pgvector` by digest too, as `compose.history.yaml` does;
   the pin-drift check compares tag and digest.
 - The image starts Caddy with an empty environment plus the five names it needs, instead of removing a list of

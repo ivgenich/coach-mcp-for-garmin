@@ -44,7 +44,9 @@ _PROFILE_TARGET_POINTS = 500
 _PROFILE_MAX_POINTS = 2000
 # The longest course read: 2,000 km keeps the 20 m grid at 100,000 points.
 _MAX_COURSE_M = 2_000_000.0
-TOO_LONG_TEXT = "Error: course {course_id} is longer than 2,000 km; get_course_profile reads courses up to 2,000 km."
+# "No data:", not "Error:": launch.py's wrapper passes an own tool's "No data:" text on as it is, while an
+# "Error:" text it does not know becomes "Internal server error".
+TOO_LONG_TEXT = "No data: course {course_id} is longer than 2,000 km; get_course_profile reads courses up to 2,000 km."
 
 _EARTH_RADIUS_M = 6371000.0
 

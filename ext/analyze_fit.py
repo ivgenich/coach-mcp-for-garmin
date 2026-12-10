@@ -70,6 +70,10 @@ class FitUnreadable(ValueError):
     """The file is not a FIT file fitparse can read (a fixed text, never the file's bytes)."""
 
 
+class FitTooSlow(FitUnreadable):
+    """The read ran past its deadline: a busy machine, not a bad file, so the history worker tries it again."""
+
+
 def fit_bytes(raw: Any) -> bytes:
     """The FIT bytes of Garmin's download: a ZIP (its first .fit entry), gzip or raw FIT."""
     if not isinstance(raw, (bytes, bytearray)) or not raw:
@@ -243,7 +247,7 @@ def _streaming_file(fitparse: Any, data: bytes, deadline: Optional[float]) -> An
         def _parse_message(self) -> Any:
             self.read += 1
             if deadline is not None and self.read % _CLOCK_EVERY == 1 and time.monotonic() > deadline:
-                raise FitUnreadable("the activity file took too long to read")
+                raise FitTooSlow("the activity file took too long to read")
             message = super()._parse_message()
             self._messages.clear()
             return message

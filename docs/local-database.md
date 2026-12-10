@@ -45,8 +45,9 @@ Without `LOCAL_DB`, the switches need Postgres as before, and their `--check-con
   ([History search](history-search.md)). The plan tools never read the history index: they read Garmin and their
   own tables.
 - **No worker.** The stored analyses are only the ones `analyze_activity` makes when you ask for them: no
-  6-month backfill, and no re-derivation after a rules version change (`get_metric_trend` then says the versions
-  differ, as on a hosted server).
+  6-month backfill. After a rules or metrics version change the server re-derives the stored rows itself at its
+  next start, in the background and without calling Garmin; until then `get_metric_trend` lists them as
+  `older_rules_not_rederived_yet`.
 
 ## The file
 
@@ -59,13 +60,18 @@ Without `LOCAL_DB`, the switches need Postgres as before, and their `--check-con
   and feedback after 392 days, check-ins after 90 days, analyses after the history's retention.
 - **The account.** With no history index to record your Garmin account, the server reads it itself: at each
   start, one guarded Garmin read (today's daily summary) gives the profile id, and the first one is kept (as a
-  fingerprint, never the id). Until then `plan_get` answers that no account is recorded yet. If the server is
+  fingerprint, never the id). When that read fails (no network, a Garmin pause, an expired login), it tries again
+  every 15 minutes. Until the first read `plan_get` answers that the account is not read yet. If the server is
   later signed in to another Garmin account, the stored plans, check-ins and analyses are hidden, as on a
-  hosted server.
+  hosted server, and the answers say to sign in to the first account again or to start over (below), never
+  `HISTORY_FORGET`, which needs `DATABASE_URL`.
 - **Starting over.** Quit the clients and delete the file (and the `-journal` file next to it, if there is
   one). This is the local `HISTORY_FORGET`: everything in it is gone, and a backup of your computer keeps what
   it held when it was taken.
 - **Logs.** A failure logs a fixed line with the error's class name only: never a value, an account or the
   file's path.
+- **A broken file.** A record the server cannot read (an edit by hand, a copy cut short) makes the tools answer
+  that the database did not answer, and logs `local database: database error`. Start over (above), or put back
+  a copy from a backup.
 
 See [SECURITY.md](../SECURITY.md#how-the-local-database-behaves) for the details a security report may depend on.
