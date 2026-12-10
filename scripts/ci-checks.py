@@ -233,6 +233,10 @@ import unicodedata
 import urllib.error
 import urllib.request
 
+# release_identity.py sits beside this script: found also when the script is loaded by path (the tests do).
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from release_identity import NOREPLY, is_noreply, is_utc
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DOCKERFILE = os.path.join(ROOT, "Dockerfile")
 CONSTRAINTS = os.path.join(ROOT, "constraints.txt")
@@ -2311,9 +2315,6 @@ def cmd_compose(args) -> int:
     return finish("compose", problems)
 
 
-NOREPLY = "@users.noreply.github.com"
-
-
 def identity_problems(commit: list[str], tagger: list[str] | None, tag: str) -> list[str]:
     """Why a release must not publish from this commit and tag. COMMIT is [author email, committer email, author
     offset, committer offset] of the tagged commit; TAGGER is [tagger email, tagger offset], or None when TAG is
@@ -2325,9 +2326,9 @@ def identity_problems(commit: list[str], tagger: list[str] | None, tag: str) -> 
     else:
         named.append((f"the tag {tag}'s tagger", tagger[0], tagger[1]))
     for who, email, offset in named:
-        if not email.strip().strip("<>").lower().endswith(NOREPLY):
+        if not is_noreply(email):
             problems.append(f"{who} is not a GitHub noreply address (...{NOREPLY})")
-        if offset.strip() != "+0000":
+        if not is_utc(offset):
             problems.append(f"{who}'s date is not in UTC (+0000); make release commits and tags with TZ=UTC")
     if problems:
         problems.append(

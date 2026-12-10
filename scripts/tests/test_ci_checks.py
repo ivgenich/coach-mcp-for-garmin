@@ -1782,6 +1782,23 @@ class Identity(unittest.TestCase):
         problems = self.cc.identity_problems([self.NOREPLY, self.NOREPLY, "+0000", "+0000"], None, "v1.2.4")
         self.assertIn("the tag v1.2.4 is not an annotated tag", problems[0])
 
+    def test_release_check_shares_the_rule(self):
+        """ci-checks.py identity and release-check.py R6 read one rule, scripts/release_identity.py, and neither
+        writes its own copy of the address or the offset."""
+        rule = self.cc.is_noreply
+        self.assertEqual(rule.__module__, "release_identity")
+        self.assertTrue(rule(f"<{self.NOREPLY}>") and rule(self.NOREPLY.upper()))
+        self.assertFalse(rule(self.PERSONAL))
+        self.assertTrue(self.cc.is_utc(" +0000\n"))
+        self.assertFalse(self.cc.is_utc("+0100"))
+        for name in ("ci-checks.py", "release-check.py"):
+            with open(os.path.join(ROOT, "scripts", name), encoding="utf-8") as f:
+                code = f.read()
+            with self.subTest(script=name):
+                self.assertIn("from release_identity import", code)
+                self.assertNotIn('NOREPLY = "', code)
+                self.assertNotIn(".endswith(NOREPLY)", code)
+
     @unittest.skipUnless(shutil.which("git"), "needs git on PATH")
     def test_reads_the_commit_and_the_tag_from_git(self):
         with tempfile.TemporaryDirectory() as repo:

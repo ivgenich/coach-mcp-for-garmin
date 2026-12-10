@@ -45,7 +45,10 @@ import sys
 import tarfile
 import tempfile
 
-NOREPLY = "@users.noreply.github.com"
+# release_identity.py sits beside this script: found also when the script is loaded by path (the tests do).
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from release_identity import is_noreply, is_utc
+
 VERSION_RE = re.compile(r"^\d+\.\d+\.\d+$")
 REQUIRED_FILES = (".gitignore", "LICENSE", "README.md", "CHANGELOG.md", "SECURITY.md")
 FORBIDDEN_NAMES = (
@@ -453,7 +456,7 @@ def count_bad_mail(rows):
         sha, _, mails = row.partition("\0")
         if sha.strip() in KNOWN_WEB_MERGES:
             continue
-        if not all(e.strip().lower().endswith(NOREPLY) for e in mails.split("\0")):
+        if not all(is_noreply(e) for e in mails.split("\0")):
             bad += 1
     return bad
 
@@ -463,7 +466,7 @@ def count_bad_zone(rows):
     KNOWN_WEB_MERGES: their offset is GitHub's too."""
     rows = [r.split() for r in rows if r.strip()]
     rows = [r for r in rows if r[0] not in KNOWN_WEB_MERGES]
-    return sum(1 for r in rows if any(o != "+0000" for o in r[1:])), len(rows)
+    return sum(1 for r in rows if not all(is_utc(o) for o in r[1:])), len(rows)
 
 
 def scope_base(repo, tag, since):
@@ -739,7 +742,7 @@ def main(argv=None):
         # R6 identity and offsets
         problems = []
         code, local_email = repo.git("config", "--local", "user.email", check=False)
-        if code != 0 or not local_email.strip().lower().endswith(NOREPLY):
+        if code != 0 or not is_noreply(local_email):
             problems.append("repo-local user.email is not a GitHub noreply address")
         # Local branches and tags only: remote-tracking branches hold Dependabot's commits, which
         # GitHub signs with its own committer address and which are never released as they are.
@@ -761,9 +764,9 @@ def main(argv=None):
                 "for-each-ref", f"refs/tags/{tag}", "--format=%(taggeremail)%00%(taggerdate:format:%z)"
             ).strip()
             mail, _, zone = tagger.partition("\0")
-            if not mail.strip().strip("<>").lower().endswith(NOREPLY):
+            if not is_noreply(mail):
                 problems.append("the tag's tagger email is not a GitHub noreply address")
-            if zone.strip() != "+0000":
+            if not is_utc(zone):
                 problems.append("the tag carries a local time zone offset; tag with TZ=UTC")
         if problems:
             add("FAIL", "R6 identity:", "; ".join(problems))
