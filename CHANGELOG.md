@@ -57,7 +57,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - The coach Project text changed (paste the new
   [instructions.md](recipes/coach-project/instructions.md)): a sleep average comes only from a tool, never from
   the nights' values; a swim length is named by `analyze_activity`'s `n` (detailed); `pct` and a swim set's
-  `fade_s` are read as given; sharp pain reported while logging gets the red-flag sentence first. Eval P02 now
+  `fade_s` are read as given; sharp pain reported while logging gets the red-flag sentence first, and once that pain
+  is logged its cap, note or `pain_cap` never softens the sentence: it stands for the day. Eval P02 now
   fails a sleep average the model worked out itself ([Evals](docs/evals.md)).
 - `plan_assess` and `plan_preview` say in their first paragraph that a plan is training only and, for the
   preview, that a change goes ahead only with the user's approval in this conversation; both texts run past
