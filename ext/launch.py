@@ -156,6 +156,7 @@ import tool_errors  # noqa: E402
 import upstream_fit  # noqa: E402
 import version  # noqa: E402
 import weekly_status  # noqa: E402
+import wire  # noqa: E402
 
 log = logging.getLogger("garmin_ext.launch")
 # One line per failed tool call (call_tool() below); the adapter's own line
@@ -914,47 +915,9 @@ def _record_tool_call(name, outcome, group, seconds, result, guard):
         pass
 
 
-# The first path segments of the Garmin Connect API that garminconnect and garmin_mcp call (collected from
-# their URL constants); telemetry.GARMIN_ENDPOINT_FAMILIES is the same list (a test keeps them equal). Any
-# other segment, such as a display name in a "/latest/<name>" path, is reported as "other".
-GARMIN_ENDPOINT_FAMILIES = frozenset(
-    (
-        "activity-service",
-        "activitylist-service",
-        "adhocchallenge-service",
-        "badge-service",
-        "badgechallenge-service",
-        "biometric-service",
-        "bloodpressure-service",
-        "calendar-service",
-        "course-service",
-        "device-service",
-        "download-service",
-        "fitnessage-service",
-        "fitnessstats-service",
-        "gcs-golfcommunity",
-        "gear-service",
-        "goal-service",
-        "graphql-gateway",
-        "hrv-service",
-        "lifestylelogging-service",
-        "metrics-service",
-        "mobile-gateway",
-        "nutrition-service",
-        "periodichealth-service",
-        "personalrecord-service",
-        "sleep-service",
-        "trainingplan-service",
-        "upload-service",
-        "userprofile-service",
-        "userstats-service",
-        "usersummary-service",
-        "web-gateway",
-        "weight-service",
-        "wellness-service",
-        "workout-service",
-    )
-)
+# The first path segments of the Garmin Connect API that garminconnect and garmin_mcp call (wire.py, the list
+# telemetry reads too). Any other segment, such as a display name in a "/latest/<name>" path, is "other".
+GARMIN_ENDPOINT_FAMILIES = wire.GARMIN_ENDPOINT_FAMILIES
 _SOURCE_RE = re.compile(r"^[a-z][a-z0-9_]{0,40}$")
 
 

@@ -67,6 +67,7 @@ import plan_dto
 import plan_store as ps
 import status_common as sc
 import tool_errors
+import wire
 
 log = logging.getLogger("garmin_ext.plans")
 
@@ -1670,7 +1671,7 @@ def _apply_version(store: ps.PlanStore, plan: Mapping[str, Any], payload: Mappin
     return int(version)
 
 
-MAX_CHANGE_IDS = 20
+MAX_CHANGE_IDS = wire.MAX_CHANGE_IDS
 
 
 def parse_change_ids(value: Any) -> List[str]:

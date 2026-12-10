@@ -47,6 +47,7 @@ import plan_store as ps
 import plan_tracking
 import status_common as sc
 import tool_errors
+import wire
 
 log = logging.getLogger("garmin_ext.plans")
 
@@ -544,7 +545,7 @@ def parse_plan_id(value: Any) -> Optional[str]:
     return text
 
 
-_COURSE_ID_RE = re.compile(r"[1-9][0-9]{0,14}", re.ASCII)
+_COURSE_ID_RE = wire.COURSE_ID_RE
 
 
 def parse_course_id(value: Any) -> Optional[int]:

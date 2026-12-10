@@ -61,6 +61,8 @@ import secrets
 import threading
 from typing import Any, Callable, Dict, Iterator, List, Mapping, Optional, Protocol, Set, Tuple
 
+import wire
+
 LOG = logging.getLogger("garmin_ext.plans")
 
 SCHEMA = "history"
@@ -508,7 +510,7 @@ def _activity_row(
 # plan_review's proposals: a change id (c + 16 hex, derived from the plan, the week and the rule), a kind from
 # CHANGE_KINDS, from/to values and evidence as small JSON objects of numbers, dates and enums, and a reason the
 # server built (printable ASCII, no caller text). Status only moves forward: proposed -> approved -> applied.
-CHANGE_ID_RE = re.compile(r"c[0-9a-f]{16}", re.ASCII)
+CHANGE_ID_RE = wire.CHANGE_ID_RE
 CHANGE_STATUSES = ("proposed", "approved", "applied")
 CHANGE_KINDS = (
     "repeat_volume",
@@ -619,7 +621,7 @@ def _utcnow() -> dt.datetime:
 # TOKEN_FIRST_USE of issue; from the first use on, resumable for TOKEN_RESUME (expires_at moves then). A token
 # that is done replays its stored result.
 
-TOKEN_RE = re.compile(r"(ct|at|xt)1\.[A-Za-z0-9_-]{32}", re.ASCII)
+TOKEN_RE = wire.TOKEN_RE
 TOKEN_PREFIXES = {"commit": "ct1", "apply": "at1", "cancel": "xt1"}
 TOKEN_STATUSES = ("issued", "running", "partial", "done", "expired")
 # claim_token moves only these to running: never a token another call finished (done) or one retired (expired).
@@ -630,7 +632,7 @@ TOKEN_RESUME = dt.timedelta(hours=24)
 # when the plan is rebuilt on a later day. A retired row (replaced by a new workout) keeps "~<hash8>[-<n>]" after it.
 # The slots are plan_sports.SESSION_SLOTS (1.2.0 adds bike, swim and brick; the sport is read from the key, so the
 # stored rows need no migration).
-SESSION_KEY_RE = re.compile(r"[0-9]{8}-(run|race|b|bike|swim|brick)", re.ASCII)
+SESSION_KEY_RE = wire.SESSION_KEY_RE
 WORKOUT_KEY_RE = re.compile(r"[0-9]{8}-(run|race|b|bike|swim|brick)(~[0-9a-f]{8}(-[1-9][0-9]{0,2})?)?", re.ASCII)
 ROLE_RE = re.compile(r"[a-z_]{1,16}", re.ASCII)
 MAX_GARMIN_ID = 2**63 - 1  # the bigint columns of plan_workouts (003) hold no larger id

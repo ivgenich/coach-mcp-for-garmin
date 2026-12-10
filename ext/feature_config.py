@@ -64,6 +64,7 @@ from dataclasses import dataclass, field
 from typing import List, Mapping, Optional, Tuple
 
 import auth_config
+import wire
 
 TRACING_ENV = "TRACING"
 HISTORY_ENV = "HISTORY_SEARCH"
@@ -91,25 +92,12 @@ ROLES = ("app", "worker", "enqueue")
 # Secrets: entrypoint.sh starts Caddy without them (env -u), and launch.py
 # takes them out of os.environ once read.
 SECRET_ENVS = (OTLP_HEADERS_ENV, DATABASE_URL_ENV, TOKEN_KEY_ENV)
-# OpenTelemetry variables the server sets itself: one of them set by hand
-# could add a resource attribute, an exporter or a sampler the export filter
-# was not written for.
-REFUSED_OTEL = (
-    "OTEL_RESOURCE_ATTRIBUTES",
-    "OTEL_TRACES_EXPORTER",
-    "OTEL_METRICS_EXPORTER",
-    "OTEL_LOGS_EXPORTER",
-    "OTEL_SERVICE_NAME",
-    "OTEL_METRICS_EXEMPLAR_FILTER",
-    "OTEL_TRACES_SAMPLER",
-    "OTEL_TRACES_SAMPLER_ARG",
-    "OTEL_PROPAGATORS",
-)
-REFUSED_OTEL_PREFIX = "OTEL_PYTHON_"
-# Every OTEL_EXPORTER_OTLP_* variable is refused too (per-signal endpoints, headers, certificates, protocol,
-# timeout, compression: the exporters are configured in code), except these two.
-REFUSED_OTEL_EXPORTER_PREFIX = "OTEL_EXPORTER_OTLP_"
-ALLOWED_OTEL_EXPORTER = ("OTEL_EXPORTER_OTLP_ENDPOINT", "OTEL_EXPORTER_OTLP_HEADERS")
+# OpenTelemetry variables the server sets itself, and the prefixes it refuses (wire.py holds them; telemetry
+# refuses the same names).
+REFUSED_OTEL = wire.REFUSED_OTEL
+REFUSED_OTEL_PREFIX = wire.REFUSED_OTEL_PREFIX
+REFUSED_OTEL_EXPORTER_PREFIX = wire.REFUSED_OTEL_EXPORTER_PREFIX
+ALLOWED_OTEL_EXPORTER = wire.ALLOWED_OTEL_EXPORTER
 HEADERS_MAX = 2048
 TOKEN_KEY_BYTES = 32
 TOKEN_KEY_MIN_DISTINCT = 16  # a random 32-byte key has about 30 distinct byte values
