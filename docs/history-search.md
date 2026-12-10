@@ -23,7 +23,9 @@ Both read only Postgres and never call Garmin. Every answer is compact JSON:
   built once all 7 of its days are final, 3 days after each day, and the worker gets one more day);
 - `reference` (find_similar_weeks): the reference week's dates and stored numbers; with no `end_date` and the
   last complete week not indexed yet, the newest stored week, with a `note` that says from about which date
-  the missing week will be indexed (its Sunday plus 3 days);
+  the missing week will be indexed (its Sunday plus 3 days). The same for an `end_date` inside the stored days
+  whose week is not built (from 1.4.1; before, it answered that the day is not in the index); when that week
+  should be built by now, the note says a day of it is missing. Dates are taken from 0002-01-01 to 9998-12-31;
 - `results`: for each week or day its dates, level, flags, tags, the stored `numbers`, a code-built `why`
   (find_similar_weeks: the closest numbers as "result vs reference"; search_history: each matching flag or tag
   with the stored numbers it is decided from, e.g. "has short_nights (nights_under_6h 5)", or for a word or

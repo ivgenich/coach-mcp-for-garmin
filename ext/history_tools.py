@@ -170,6 +170,9 @@ SEARCH_DESCRIPTION = _COMMON + (
 )
 
 
+DATE_MIN, DATE_MAX = dt.date(2, 1, 1), dt.date(9998, 12, 31)  # status_common.REPORT_DATE_MIN and _MAX
+
+
 class BadInput(ValueError):
     """A bad argument; str() is the detail for tool_errors' bad-input text (fixed words and code ids)."""
 
@@ -180,9 +183,14 @@ def _parse_date(value: Any, name: str) -> Optional[dt.date]:
     if not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value.strip()):
         raise BadInput(f"{name} must be a date written YYYY-MM-DD")
     try:
-        return dt.date.fromisoformat(value.strip())
+        day = dt.date.fromisoformat(value.strip())
     except ValueError:
         raise BadInput(f"{name} must be a real calendar date written YYYY-MM-DD") from None
+    # 1.4.1 review C28: the day search reads 2 days before and 3 after the range, which raised OverflowError
+    # (an internal error) at 0001-01-01 and 9999-12-31; the status tools' report_date range
+    if not DATE_MIN <= day <= DATE_MAX:
+        raise BadInput(f"{name} must be a date between {DATE_MIN.isoformat()} and {DATE_MAX.isoformat()}")
+    return day
 
 
 def _parse_k(value: Any) -> int:
@@ -617,7 +625,12 @@ class HistoryService:
         if ref_day is not None:
             ref_start = _monday(ref_day).isoformat()
             if ref_start not in by_start:
-                return TEXT_OUTSIDE.format(day=ref_day.isoformat(), start=index["from"], end=index["to"])
+                # 1.4.1 review C29: a day inside the stored days' range whose week is not built yet was answered
+                # "not in the history index (it covers <that range>)"; it falls back as the default reference does
+                if not (index.get("from") and index.get("to") and index["from"] <= ref_day.isoformat() <= index["to"]):
+                    return TEXT_OUTSIDE.format(day=ref_day.isoformat(), start=index["from"], end=index["to"])
+                note = not_indexed_note(_d(ref_start) + dt.timedelta(days=6), today=self.today())
+                ref_start = max(by_start)
         else:
             ref_start = (_monday(self.today()) - dt.timedelta(days=7)).isoformat()
             if ref_start not in by_start:
@@ -974,14 +987,22 @@ def expected_week_end(today: dt.date) -> dt.date:
     return latest - dt.timedelta(days=(latest.weekday() + 1) % 7)
 
 
-def not_indexed_note(week_end: dt.date) -> str:
-    """The reference note when the last complete week (ending on Sunday `week_end`) is not indexed yet."""
+def not_indexed_note(week_end: dt.date, today: Optional[dt.date] = None) -> str:
+    """The reference note when the last complete week (ending on Sunday `week_end`) is not indexed yet. With
+    `today`, the note for end_date's week: "the week of end_date", and when its days should be final already
+    (a day the index is missing), no date."""
     import history_extract as hx
 
     start = week_end - dt.timedelta(days=6)
     ready = week_end + dt.timedelta(days=hx.FINAL_AFTER_DAYS)
+    which = "The last complete week" if today is None else "The week of end_date"
+    if today is not None and ready + dt.timedelta(days=1) < today:  # the worker gets one more day to build it
+        return (
+            f"{which} ({start.isoformat()} to {week_end.isoformat()}) is not indexed (a day of it is missing). "
+            "The reference is the newest stored week."
+        )
     return (
-        f"The last complete week ({start.isoformat()} to {week_end.isoformat()}) is not indexed yet: a week "
+        f"{which} ({start.isoformat()} to {week_end.isoformat()}) is not indexed yet: a week "
         f"is indexed once all its days are final, {hx.FINAL_AFTER_DAYS} days after each day, so from about "
         f"{ready.isoformat()}. The reference is the newest stored week."
     )

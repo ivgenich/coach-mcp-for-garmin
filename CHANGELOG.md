@@ -60,6 +60,10 @@ and so what a MAJOR, MINOR or PATCH release may change:
   database fails before the token is claimed (nothing written), instead of `unknown`.
 - The status tools read an infinite Garmin number (JSON `1e999`) as missing, as they read NaN, instead of passing
   it to the rules and the rounding.
+- `find_similar_weeks` and `search_history` answer "Invalid input" for a date before 0002-01-01 or after
+  9998-12-31 instead of "Internal server error" (the day search's margins overflowed).
+- `find_similar_weeks` with an `end_date` whose week is not built yet uses the newest stored week with a note,
+  instead of saying the day is not in the index while naming a range that holds it.
 
 ## [1.4.0] - 2026-12-10
 
