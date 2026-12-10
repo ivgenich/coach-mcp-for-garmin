@@ -110,7 +110,8 @@ for today).
 
 Every number, flag, level and recommendation is computed on the server by the rules
 below; Claude only phrases them. A value Garmin doesn't have is `null` and listed in
-`missing`, never guessed, and a rule that needs it is skipped. `missing` covers every
+`missing`, never guessed, and a rule that needs it is skipped; so is a value that is not a finite number
+(NaN, or infinity from 1.4.1). `missing` covers every
 `null` field of `recovery`, `load`, `today`, `today_done` and `tomorrow` (the fields the
 report text prints first, then the rest in answer order), except the ones `null` by
 design:

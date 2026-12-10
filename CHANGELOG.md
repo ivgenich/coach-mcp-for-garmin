@@ -58,6 +58,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
   `--plan-cleanup` deletes those, and the guard did not count them.
 - `plan_commit`, `plan_cancel` and `plan_apply_changes` answer `refused` with reason `database` when the plan
   database fails before the token is claimed (nothing written), instead of `unknown`.
+- The status tools read an infinite Garmin number (JSON `1e999`) as missing, as they read NaN, instead of passing
+  it to the rules and the rounding.
 
 ## [1.4.0] - 2026-12-10
 

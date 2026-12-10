@@ -246,6 +246,10 @@ class Payloads(unittest.TestCase):
         self.assertIsNone(sc.num(True))
         self.assertIsNone(sc.num("5"))
         self.assertIsNone(sc.num(float("nan")))
+        # 1.4.1 review R18: infinity is no number either (JSON reads 1e999 as inf)
+        for value in (float("inf"), float("-inf"), 1e999):
+            self.assertIsNone(sc.num(value))
+        self.assertEqual(sc.num(1e308), 1e308)
         self.assertEqual(sc.rnd(4.6), 5)
         self.assertIsInstance(sc.rnd(4.6), int)
         self.assertEqual(sc.rnd(6.85, 1), round(6.85, 1))

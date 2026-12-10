@@ -24,6 +24,7 @@ import contextvars
 import datetime as dt
 import json
 import logging
+import math
 import os
 import re
 import time
@@ -386,10 +387,14 @@ def num_txt(value: Any) -> str:
 
 
 def num(value: Any) -> Optional[float]:
-    """A real number, else None (bools, strings, NaN and None are not numbers)."""
+    """A finite real number, else None (bools, strings, NaN, infinity and None are not numbers).
+
+    Infinity passed before 1.4.1 (review R18): a Garmin value of 1e999 (JSON reads it as inf) then reached the
+    rules and the rounding, where round(inf) raises OverflowError.
+    """
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
-    if value != value:  # NaN
+    if isinstance(value, float) and not math.isfinite(value):  # NaN, inf, -inf
         return None
     return value
 
