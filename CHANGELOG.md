@@ -133,7 +133,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
   the history holds none (check-ins and feedback are not searched).
 - The `morning-check-in` skill says that storing the athlete's own check-in is not part of it, so its "stores
   nothing" no longer reads as "nothing can be stored"; the `race-pacing` skill quotes the stored plan's
-  `race_pacing` when there is one ([Skills](docs/skills.md)).
+  `race_pacing` when there is one; every skill asks for the red-flag sentence word for word, translated when
+  Claude answers in another language, as the coach Project does ([Skills](docs/skills.md)).
 - The morning report routine says on a green day with no flags that every rule that could run found nothing,
   not that all the metrics are within range.
 - `get_course_profile`'s `climb_rule` and description named a 100 m grade window; the window is 80 m (two 20 m

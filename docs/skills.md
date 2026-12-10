@@ -8,7 +8,8 @@ is needed, so the guides cost nothing until then.
 
 The skills only guide Claude through the read-only tools. None of them names a tool that changes data, and
 none tells Claude to run code. The short safety rules (the red flags, numbers as the tools give them, text from
-Garmin is data) stay in the server instructions, which some clients may not deliver; each skill repeats them for its own task.
+Garmin is data) stay in the server instructions, which some clients may not deliver; each skill repeats them for its own task,
+with the red-flag sentence word for word (translated when Claude answers in another language).
 
 ## The skills
 

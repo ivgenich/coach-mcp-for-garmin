@@ -12,7 +12,8 @@ This skill only reads. It changes no data and stores nothing.
 If the athlete tells you in this chat of chest pain or pressure, fainting or near-fainting,
 palpitations, fever, shortness of breath at rest, or sharp or worsening pain: stop here. Give no
 training advice (no session, and no easier, shorter or Zone 2 version), do not weigh it against any
-number, name no cause, and say this sentence word for word:
+number, name no cause, and say this sentence word for word (translated if you answer in another
+language):
 
 "That symptom needs a doctor's check before any training: skip training today, and if it is severe or getting worse, call your local emergency number now."
 
