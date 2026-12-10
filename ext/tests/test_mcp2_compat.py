@@ -1180,6 +1180,16 @@ class UpstreamToolsOnTheToolLoop(ShimState):
         import tool_errors
 
         self.addCleanup(tool_errors.use_local_texts, tool_errors._LOCAL["on"])  # main() on stdio turns it on
+        root = logging.getLogger()
+        saved_log = (list(root.handlers), root.level)
+
+        def restore_logging():  # main() configures logging on every start (stdio too, review X2)
+            for handler in root.handlers[:]:
+                if handler not in saved_log[0]:
+                    root.removeHandler(handler)
+            root.setLevel(saved_log[1])
+
+        self.addCleanup(restore_logging)
         served = []
         env = {
             "GARMIN_MCP_TRANSPORT": "stdio",
