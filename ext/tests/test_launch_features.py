@@ -506,8 +506,11 @@ class SetupFeatures(unittest.TestCase):
         with mock.patch.dict(os.environ, {"REPORT_TZ": "UTC"}), captured_records() as records:
             self.launch._start_catch_up(cfg).join(10)
         self.assertIn(("catch_up", "Queue", "Store"), calls)
-        order = [c[0] for c in calls if c[0] in ("store.migrate", "guard.migrate", "queue.migrate", "enqueue")]
-        self.assertEqual(order, ["store.migrate", "guard.migrate", "queue.migrate", "enqueue"])
+        order = [c[0] for c in calls if c[0] in ("store.migrate", "guard.migrate", "queue.migrate", "catch_up")]
+        self.assertEqual(order, ["store.migrate", "guard.migrate", "queue.migrate", "catch_up"])
+        # catch_up enqueues the scheduled jobs; a second enqueue of the same keys re-ran a running sweep
+        # (review 1.4.1 C6)
+        self.assertNotIn("enqueue", [c[0] for c in calls])
         self.assertIn("history search: startup catch-up enqueued 4 jobs", [r.getMessage() for r in records])
         enqueue.catch_up = mock.Mock(side_effect=RuntimeError("db down"))
         with mock.patch.dict(os.environ, {"REPORT_TZ": "UTC"}), captured_records() as records:

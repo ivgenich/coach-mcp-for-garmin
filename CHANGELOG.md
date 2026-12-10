@@ -68,6 +68,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
   stopped between its two steps no longer leaves a day's text in `history.doc_vectors` for good.
 - History worker: a job held back by a Garmin login or rate-limit cooldown waits an hour at a time, not the whole
   cooldown, so after you sign in again the waiting jobs run within the hour instead of the next day.
+- History search: the app's start enqueues the day's sweeps once, not twice (a sweep the worker had just claimed
+  ran a second time).
 
 ## [1.4.0] - 2026-12-10
 
