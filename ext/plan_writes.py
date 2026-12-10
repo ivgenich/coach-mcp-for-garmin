@@ -1296,24 +1296,9 @@ class WriteService:
             return sc.compact_json(refused(pid, "superseded"))
         if _status_changed("apply", plan, row):
             return sc.compact_json(refused(pid, "plan_changed"))
-        today = self._today()
-        ops = list(payload.get("ops") or [])
-        shown = _runnable(ops, today, payload, "apply")
-        stored_result = row.get("result")
-        previous: Mapping[str, Any] = stored_result if isinstance(stored_result, dict) else {}
-        if row["status"] == "issued":
-            answer = await self._confirmed(ctx, "apply", shown, _binding("apply", pid, token, sorted(ids)))
-            if _is_input_required(answer):
-                return answer
-            if answer == "declined":
-                return sc.compact_json(
-                    _answer("declined", pid, confirmed_by=None, written=[], remaining=len(shown), note=NOTE_DECLINED)
-                )
-            confirmed_by = "elicitation" if answer == "accepted" else "token"
-        else:
-            confirmed_by = str(previous.get("confirmed_by") or "token")
-        result = await asyncio.to_thread(self._execute_locked, "apply", plan, row, token, ops, today, confirmed_by)
-        return sc.compact_json(result)
+        return await self._confirm_and_execute(
+            ctx, "apply", pid, plan, row, token, payload, _binding("apply", pid, token, sorted(ids))
+        )
 
     def _cancel_preview(self, pid: str) -> Dict[str, Any]:
         try:
@@ -1364,13 +1349,31 @@ class WriteService:
             return sc.compact_json(refused(pid, "superseded"))
         if _status_changed(action, plan, row):
             return sc.compact_json(refused(pid, "plan_changed"))
+        return await self._confirm_and_execute(
+            ctx, action, pid, plan, row, token, row["ops"], _binding(action, pid, token)
+        )
+
+    async def _confirm_and_execute(
+        self,
+        ctx: Any,
+        action: str,
+        pid: str,
+        plan: Dict[str, Any],
+        row: Dict[str, Any],
+        token: str,
+        payload: Mapping[str, Any],
+        binding: str,
+    ) -> Any:
+        """The tail every token gate shares (commit, cancel and apply, after their own refusals): the user's
+        confirmation for a token not used yet (the one of its first use for a resumed token), then the writes
+        under the plan's lock in a worker thread (1.4.1 review R5: written twice before)."""
         today = self._today()
-        ops = list(row["ops"].get("ops") or [])
-        shown = _runnable(ops, today, row["ops"], action)
+        ops = list(payload.get("ops") or [])
+        shown = _runnable(ops, today, payload, action)
         stored_result = row.get("result")
         previous: Mapping[str, Any] = stored_result if isinstance(stored_result, dict) else {}
         if row["status"] == "issued":
-            answer = await self._confirmed(ctx, action, shown, _binding(action, pid, token))
+            answer = await self._confirmed(ctx, action, shown, binding)
             if _is_input_required(answer):
                 return answer
             if answer == "declined":
