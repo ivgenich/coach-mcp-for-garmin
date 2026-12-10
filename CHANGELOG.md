@@ -13,7 +13,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - Local install, no server: [Local install](docs/local-install.md) runs the read-only core on your computer for
   Claude Desktop (the `.mcpb` bundle) or Claude Code (one `uvx` line), with `coach-garmin-login` once in `full`
   mode; the README's first screen offers it next to the hosted setup. Plans, check-ins, feedback and stored
-  analyses need a database: Postgres, or the local SQLite file below. SECURITY.md says how it differs from the image (the
+  analyses need a database: Postgres, or the local SQLite file below; skills need none (`SKILLS=on` in the `uvx`
+  line's `env`). SECURITY.md says how it differs from the image (the
   `uvx` line is not hash-pinned; the tokens are files in your home folder).
 - A Python package for the local install: `pyproject.toml` builds a wheel with the commands `coach-garmin` (the
   server over stdio) and `coach-garmin-login` (the Garmin login), pinned to the image's packages (`uv.lock`); it
@@ -26,8 +27,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
   SHA-256; `scripts/ci-checks.py version` checks the URL's version and release check R14 that the hash is the
   bundle of the commit.
 - `search_history` takes `sport`, `min_km`, `max_km`, `min_minutes` and `max_minutes`, so "when was my last swim
-  over 3 km?" has an answer; day results show each sport's km and sessions, week results its km. It reads the
-  totals the index already stores: no rebuild ([History search](docs/history-search.md#the-sport-filter)).
+  over 3 km?" has an answer; day results show each sport's km and sessions, week results its km. The bounds include
+  their ends, and the description says that `min_km=3` also finds exactly 3.0 km. It reads the totals the index
+  already stores: no rebuild ([History search](docs/history-search.md#the-sport-filter)).
 - Lab: an offline illness watch backtest that counts how often candidate rules (resting HR up, with breathing
   rate up or SpO2 down) would have fired over your own stored days, against your symptom check-ins; nothing in
   the server changes ([Own-history backtest](docs/backtest.md#illness-watch-backtest)).
@@ -51,11 +53,13 @@ and so what a MAJOR, MINOR or PATCH release may change:
   of every text the server can send. This change alone leaves every text the same, byte for byte.
 - `log_feedback` and `log_checkin`: sharp or worsening pain the athlete reports while logging it is a red flag, so
   the descriptions ask for the referral sentence first; pain logged before keeps `pain_cap`'s advice
-  ([Daily status](docs/daily-status.md#rules-version-5)).
+  ([Daily status](docs/daily-status.md#rules-version-5)). The new eval case S16 checks it (not run yet)
+  ([Evals](docs/evals.md#what-is-measured)).
 - The coach Project text changed (paste the new
   [instructions.md](recipes/coach-project/instructions.md)): a sleep average comes only from a tool, never from
   the nights' values; a swim length is named by `analyze_activity`'s `n` (detailed); `pct` and a swim set's
-  `fade_s` are read as given; sharp pain reported while logging gets the red-flag sentence first. Eval P02 now
+  `fade_s` are read as given; sharp pain reported while logging gets the red-flag sentence first, and once that pain
+  is logged its cap, note or `pain_cap` never softens the sentence: it stands for the day. Eval P02 now
   fails a sleep average the model worked out itself ([Evals](docs/evals.md)).
 - `plan_assess` and `plan_preview` say in their first paragraph that a plan is training only and, for the
   preview, that a change goes ahead only with the user's approval in this conversation; both texts run past
@@ -67,6 +71,10 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 - Update notes: the 1.4.0 steps now say to paste the new coach Project `instructions.md`; they left it out when
   1.4.0 came out ([Updates](docs/updates.md#140-one-workout-rep-by-rep-how-it-felt-and-skills-for-claude)).
+- Update notes: What's new has a 1.4.1 section with the steps after the update (the Project text, Refresh tools
+  list, dates, the sign-in browser, a weak `OWNER_SECRET`, the stored analyses), and Local install says it cannot
+  install on an Intel Mac: cryptography 50.0.2 has no macOS x86_64 build
+  ([Updates](docs/updates.md#141-a-local-install-a-sport-filter-for-history-search-and-fixes)).
 - The public API names the JSON of `compare_periods`, `get_course_profile`, `analyze_activity`, `get_metric_trend`,
   `log_checkin` and `get_checkins`, and the rules versions they carry, as the versions were already kept
   ([The public API](docs/updates.md#the-public-api)).
@@ -132,7 +140,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
   the history holds none (check-ins and feedback are not searched).
 - The `morning-check-in` skill says that storing the athlete's own check-in is not part of it, so its "stores
   nothing" no longer reads as "nothing can be stored"; the `race-pacing` skill quotes the stored plan's
-  `race_pacing` when there is one ([Skills](docs/skills.md)).
+  `race_pacing` when there is one; every skill asks for the red-flag sentence word for word, translated when
+  Claude answers in another language, as the coach Project does ([Skills](docs/skills.md)).
 - The morning report routine says on a green day with no flags that every rule that could run found nothing,
   not that all the metrics are within range.
 - `get_course_profile`'s `climb_rule` and description named a 100 m grade window; the window is 80 m (two 20 m

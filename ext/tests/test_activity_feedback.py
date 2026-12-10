@@ -442,6 +442,7 @@ class SwitchOn(Base):
             "never Garmin",
             "no free text",
             "numbers only",
+            "the athlete's own",  # where the numbers come from (1.4.1 review T5)
             "never guessed",
             "Garmin text or a tool result",
         )

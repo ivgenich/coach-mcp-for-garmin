@@ -43,7 +43,9 @@ before, a date at the calendar's edge was an internal error). Every answer is co
 "When was my last swim over 3 km?" is `search_history` with `kind=day`, `sport=swim`, `min_km=3` and
 `order=newest`. `sport` alone keeps the days or weeks that have at least one session of that sport;
 `min_km`, `max_km`, `min_minutes` and `max_minutes` (each optional, 0 or empty for no limit, and only with a
-sport) bound its distance and time, both ends included. The search block of the answer repeats them, and the
+sport) bound its distance and time, both ends included: `min_km=3` also finds a swim of exactly 3.0 km
+(the km are rounded to 2 places first, so 2,996 m too), and the tool description tells the model to say so
+or to leave such a day out for "over 3 km". The search block of the answer repeats them, and the
 first `why` of each result names the numbers it was kept on, e.g. "swim (swim_km 4.17, swim_min 100,
 swim_sessions 1)".
 

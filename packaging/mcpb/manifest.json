@@ -3,8 +3,8 @@
   "name": "coach-mcp-for-garmin",
   "display_name": "Coach MCP for Garmin",
   "version": "0.0.0",
-  "description": "Your Garmin Connect data and a rule-based training coach in Claude. Every tool only reads.",
-  "long_description": "Runs on this computer and reads one person's Garmin Connect data: activities, sleep, HRV, training status and more, with a daily and weekly status computed by fixed, versioned rules. full mode logs in to Garmin once with coach-garmin-login in a terminal; key mode uses a Garmin Personal API key, with fewer tools. Plans, check-ins, feedback and stored analyses can be kept in one file on this computer, if you tick that setting; history search and writing plans to Garmin need the hosted setup. Not affiliated with Garmin. Not medical advice.",
+  "description": "Your Garmin Connect data and a rule-based training coach in Claude. No tool changes your Garmin data.",
+  "long_description": "Runs on this computer and reads one person's Garmin Connect data: activities, sleep, HRV, training status and more, with a daily and weekly status computed by fixed, versioned rules. full mode needs one Garmin login in a terminal first (Local install, step 1); key mode uses a Garmin Personal API key, with fewer tools. Plans, check-ins, feedback and stored analyses can be kept in one file on this computer, if you tick that setting; history search and writing plans to Garmin need the hosted setup. Not affiliated with Garmin. Not medical advice.",
   "author": {
     "name": "ivgenich",
     "url": "https://github.com/ivgenich"
@@ -37,7 +37,7 @@
     "garmin_auth": {
       "type": "string",
       "title": "Garmin mode",
-      "description": "full: every tool; log in once first with coach-garmin-login in a terminal. key: a Garmin Personal API key, fewer tools.",
+      "description": "full: every tool; log in to Garmin once first (the uvx line in Local install, step 1). key: a Garmin Personal API key, fewer tools.",
       "required": true
     },
     "report_tz": {
@@ -57,7 +57,7 @@
     "local_db": {
       "type": "boolean",
       "title": "Keep plans, check-ins and analyses on this computer",
-      "description": "Turns on training plans (full mode), the morning check-in, feedback and stored activity analyses, kept in one file readable by you only. Plans are never written to your Garmin calendar.",
+      "description": "Turns on the morning check-in and stored activity analyses and, in full mode, training plans with feedback, kept in one file readable by you only. Plans are never written to your Garmin calendar.",
       "required": false,
       "default": false
     }

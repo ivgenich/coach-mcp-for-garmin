@@ -16,6 +16,9 @@ from your phone or on claude.ai, deploy it instead: the [Quickstart](../README.m
   the first time.
 - Your [Garmin mode](garmin-login.md#choose-a-mode), `full` or `key`, and your time zone as an IANA
   name, such as `Europe/London`.
+- Not an Intel Mac: the bundle and the `uvx` line cannot install on a Mac with an Intel processor,
+  because cryptography 50.0.2, which the server needs, has no build for macOS on x86_64. Use the hosted
+  setup there ([Quickstart](../README.md#quickstart)).
 
 ## 1. Log in to Garmin once (full mode)
 
@@ -90,9 +93,9 @@ and a recommendation for today. If it doesn't: [Troubleshooting](troubleshooting
 The read-only core: every tool of your mode ([Tools](tools.md) lists them), the daily and weekly
 status, the comparison of two periods, the course profile and the activity analysis.
 
-With the local database, also [training plans](training-plan.md) (`full` mode), the
-[morning check-in](tools.md#morning-check-in), [feedback](training-plan.md#feedback-per-activity) and
-stored activity analyses, kept in one SQLite file on your computer ([Local database](local-database.md)):
+With the local database, also the [morning check-in](tools.md#morning-check-in), stored activity
+analyses and, in `full` mode, [training plans](training-plan.md) with
+[feedback](training-plan.md#feedback-per-activity), kept in one SQLite file on your computer ([Local database](local-database.md)):
 
 - The bundle: tick **Keep plans, check-ins and analyses on this computer** in its settings
   (**Settings > Extensions**). It turns on all of them that fit your mode.
@@ -102,6 +105,9 @@ stored activity analyses, kept in one SQLite file on your computer ([Local datab
 Without the local database these features need `DATABASE_URL`, and the server does not start with them
 on and no database. [History search](history-search.md) and writing plans to the Garmin calendar need
 the hosted setup.
+
+[Skills](skills.md) need no database: with the `uvx` line, add `SKILLS=on` to its `env` (the bundle has
+no setting for them).
 
 ## Where things live
 

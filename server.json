@@ -60,14 +60,14 @@
     {
       "registryType": "mcpb",
       "identifier": "https://github.com/ivgenich/coach-mcp-for-garmin/releases/download/v1.4.0/coach-mcp-for-garmin.mcpb",
-      "fileSha256": "0135da7ed41454d4a2b3bdf73818fbb7abd3c0823dd2ddb22f87228ae364f4fc",
+      "fileSha256": "a5b346fc2a155e20572019eaf1e67ceb7c1345cbc78ffbd653228086a022bf99",
       "transport": {
         "type": "stdio"
       },
       "environmentVariables": [
         {
           "name": "GARMIN_AUTH",
-          "description": "How the server reads Garmin; no default. full: log in once with coach-garmin-login in a terminal, every tool. key: a Garmin Personal API key, fewer tools",
+          "description": "How the server reads Garmin; no default. full: log in to Garmin once first (the uvx line in Local install, step 1), every tool. key: a Garmin Personal API key, fewer tools",
           "isRequired": true,
           "choices": ["full", "key"]
         },
@@ -84,7 +84,7 @@
         },
         {
           "name": "LOCAL_DB",
-          "description": "true: keep plans (full mode), check-ins, feedback and stored analyses in one file on this computer; default false",
+          "description": "true: keep check-ins and stored analyses and, in full mode, plans with feedback in one file on this computer; default false",
           "isRequired": false,
           "default": "false",
           "choices": ["true", "false"]
