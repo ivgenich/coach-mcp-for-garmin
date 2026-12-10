@@ -630,11 +630,12 @@ except urllib.error.HTTPError as e:
 except Exception:
     print(0)' 2>/dev/null | tr -dc '0-9' || true
 }
-# The app's record of how the last Garmin calls ended (launch.py --garmin-status): times and fixed texts
-# only. A problem when the last call failed; a warning when the app cannot say (an older image).
+# The app's record of how the last Garmin calls ended (launch.py --garmin-status, as the app user, which owns
+# the status file): times and fixed texts only. A problem when the last call failed; a warning when the app
+# cannot say (an older image).
 garmin_status_check() {
 	local out="" rc=0 line=""
-	out="$(docker compose exec -T app python /opt/garmin-ext/launch.py --garmin-status 2>/dev/null)" || rc=$?
+	out="$(docker compose exec -T --user app app python /opt/garmin-ext/launch.py --garmin-status 2>/dev/null)" || rc=$?
 	if [[ -z $out ]] || ((rc > 1)); then
 		warn "Garmin calls: the app did not say how its last Garmin calls ended (docker compose logs app)."
 		return 0

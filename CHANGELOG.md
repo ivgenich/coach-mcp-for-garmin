@@ -164,6 +164,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ### Security
 
+- `scripts/setup.sh --check` runs `launch.py --garmin-status` as the app user, as the check beside it does, and
+  [Garmin login](docs/garmin-login.md#is-garmin-still-working) gives the Docker command with `--user app`: it ran
+  as root with the container's capabilities.
 - The local install keeps its Garmin status file (how the last Garmin calls ended) in the home folder
   (`.local/state/coach-mcp-for-garmin/`), never in a `/data` folder the computer has for other uses, and
   [Local install](docs/local-install.md#where-things-live) lists it.

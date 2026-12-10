@@ -673,7 +673,8 @@ class SetupScript(unittest.TestCase):
         self.check(self.install()[0] == 0, "")
         rc, out, log = self.box.run({}, args=("--check",))
         self.assertIn("Garmin calls: Last Garmin success: 2026-12-10 08:00 UTC (just now)", out)
-        self.assertIn("launch.py --garmin-status", log)
+        # As the app user, like the check beside it (security review X11): not root with the container's capabilities.
+        self.assertIn("docker compose exec -T --user app app python /opt/garmin-ext/launch.py --garmin-status", log)
         self.assertNotIn("Garmin access is failing", out)
         failing = "Last Garmin success: none recorded\nLast Garmin failure: x: Garmin login missing or expired"
         rc, out, log = self.box.run({"FAKE_GARMIN_STATUS": failing, "FAKE_GARMIN_STATUS_RC": "1"}, args=("--check",))
