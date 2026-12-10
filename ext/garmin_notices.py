@@ -90,10 +90,10 @@ def notice_group(group: Optional[str]) -> Optional[str]:
 def _time(value: Any, now: float) -> Optional[float]:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
-    value = float(value)
-    if not math.isfinite(value) or value <= 0 or value > now + FUTURE_SLACK:
+    number = float(value)
+    if not math.isfinite(number) or number <= 0 or number > now + FUTURE_SLACK:
         return None
-    return value
+    return number
 
 
 def clean(raw: Any, now: Optional[float] = None) -> Outcomes:

@@ -1720,7 +1720,7 @@ def _garmin_status_cli(environ):
             import garmin_guard_pg
 
             zone = status_common.zone((environ.get("REPORT_TZ") or "").strip() or None)
-            found.append(garmin_guard_pg.PgSharedState(features.database_url, zone).get_outcomes())
+            found.append(garmin_guard_pg.PgSharedState(features.database_url or "", zone).get_outcomes())
         except Exception as exc:  # noqa: BLE001 - one line, never the error text (it may hold the DSN)
             note = f"The shared record in Postgres was not read ({type(exc).__name__}); this shows the app's file only."
     outcomes = garmin_notices.merge(*found)
