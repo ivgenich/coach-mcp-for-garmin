@@ -202,8 +202,11 @@ the owner only.
   original error with tokens, passwords, keys and emails removed, and a Garmin request path cut to
   its service (the rest can hold your Garmin display name and the dates asked for). An internal
   error also logs a traceback: its frames (the server's own file names, lines and code) and each
-  exception's text filtered the same way, with any quoted value that is not a field name, such as
-  the Garmin text a number could not be read from, replaced by `'…'`.
+  exception's text filtered the same way, with every quoted value, such as the Garmin text a number
+  could not be read from, replaced by `'…'`, whatever its length or quotes. Only a key, attribute, module
+  or type name Python quotes stays (`KeyError: 'dailySleepDTO'`), and an unquoted number of 7 or more
+  digits or with 4 or more decimals (an id, a coordinate) becomes `…`. A name in unquoted text from a
+  library is not recognised.
 - **Nothing else, unless you turn it on.** With the default settings the server calls only Garmin.
   It sends no analytics or telemetry: the MCP SDK's OpenTelemetry hooks get no exporter until you
   set `TRACING=on`, so they do nothing. With `TRACING=on` it also sends traces and metrics to the
