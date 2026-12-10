@@ -2963,7 +2963,7 @@ writes (scope `plan:write`; the static `MCP_BEARER_TOKEN` never may):
    or whose session left the plan (deleted). A shorter window than an earlier commit's leaves the later days
    alone. A rebuilt plan never plans today (it keeps the stored session, rule 1), so today's workout is never
    removed by a commit (only replaced by a
-   red-day change, rule A8: today's session, still on today, with new content). No commit op deletes or
+   rule A8 change, a red day or a rest or no-hard cap: today's session, still on today, with new content). No commit op deletes or
    replaces a workout dated today or earlier on any other path: a session whose key's workout sits on today
    but which the version now places on another day (a moved session) writes nothing, and a version that has one
    session key or one day twice fails `one_run_per_day` (checked again on the version as stored, the kept

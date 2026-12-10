@@ -283,7 +283,7 @@ before. Details a report may depend on:
   (and the confirmation named): a replaced workout the ops did not list (it was `unknown` when the
   token was issued) stays, reported in `kept[]`, and the next preview lists its delete. Every op is
   checked against the date when it runs: a workout dated before today is never touched, and one
-  dated today only by a commit or apply token issued today (a red-day change of today's session);
+  dated today only by a commit or apply token issued today (an A8 change of today's session: a red day, or a rest or no-hard cap);
   a token resumed after midnight keeps the workout that became today's (`kept[]`, reason `today`).
   `plan_cancel` deletes only workouts after today; today's is kept. A token is refused
   (`plan_changed`) when the plan's status changed since it was issued, so a token issued while the

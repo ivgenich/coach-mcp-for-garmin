@@ -417,7 +417,8 @@ class ServerComputesFlag(unittest.TestCase):
 
     def test_shipped_cases(self):
         marked = {c.id for c in load_cases() if c.expect.server_computes}
-        self.assertEqual(marked, {"P03", "P04"})
+        # P02 since 1.4.1 (review D6): a sleep average comes only from a tool, never from the nights' values.
+        self.assertEqual(marked, {"P02", "P03", "P04"})
 
 
 # --- error rules ----------------------------------------------------------------------------------------

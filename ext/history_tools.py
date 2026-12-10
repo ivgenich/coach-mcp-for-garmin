@@ -128,7 +128,8 @@ TEXT_PARTIAL = (
 _COMMON = (
     "Searches the server's stored history of daily and weekly numbers. Does not call Garmin. Every number is "
     "a stored value computed by the server's rules: report them with their dates, do not compute new ones and "
-    "do not fill gaps. The server has no record of how the athlete felt; 'tired' is judged from sleep, HRV, "
+    "do not fill gaps. This history holds no record of how the athlete felt (check-ins and feedback are not "
+    "searched); 'tired' is judged from sleep, HRV, "
     "resting heart rate and stress, so say so. If index.complete is false or index.stale is true, say the "
     "history is partial or out of date. "
 )

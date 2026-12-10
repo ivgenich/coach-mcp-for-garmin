@@ -1075,5 +1075,42 @@ class DescriptionsNameTheCalendarRules(unittest.TestCase):
             self.assertIn(said, pt.PREVIEW_DESCRIPTION)
 
 
+class DescriptionNamesEveryEdit(unittest.TestCase):
+    """1.4.1 (review D44): the preview's description names every override kind the engine takes, with its fields,
+    since a wrong shape is refused with a text that points back to the description."""
+
+    def test_every_override_kind_is_in_the_kind_list(self):
+        kinds = pt.PREVIEW_DESCRIPTION.split('{"kind": ', 1)[1].split(",", 1)[0].split("|")
+        self.assertEqual(sorted(kinds), sorted(pe.OVERRIDE_KINDS))
+        for fields in ("easy {key or date}", "cap_km {key or date, km}", "cap_long {date or key, km}"):
+            self.assertIn(fields, pt.PREVIEW_DESCRIPTION)
+        self.assertIn("shorten one run (cap_km)", pt.PREVIEW_DESCRIPTION)
+
+    def test_scope_and_consent_come_in_the_first_paragraph(self):
+        # 1.4.1 (review D10): both texts run past 6,000 characters; a client that keeps only the start (2,048)
+        # still has the scope and, for the preview, the consent rule.
+        for text in (pt.ASSESS_DESCRIPTION, pt.PREVIEW_DESCRIPTION):
+            first = text.split("\n\n", 1)[0]
+            self.assertIn(pt.TRAINING_ONLY, first)
+            self.assertLess(len(first), 2048)
+            self.assertEqual(text.count(pt.TRAINING_ONLY), 1)
+        self.assertIn("only with their approval in this conversation", pt.PREVIEW_DESCRIPTION.split("\n\n", 1)[0])
+
+    def test_the_write_and_review_texts_say_what_the_code_does(self):
+        # 1.4.1 (review D11): plan_commit writes rides, swims and bricks too and skips a day with another workout
+        # of the same sport; rule A8 also fires on a rest or no-hard cap (review rules v2); a fitness plan has no
+        # race_date.
+        import plan_review_tools
+        import plan_writes
+
+        self.assertIn("schedules the sessions listed", plan_writes.COMMIT_DESCRIPTION)
+        self.assertIn("another workout of the same sport", plan_writes.COMMIT_DESCRIPTION)
+        self.assertIn(
+            "today's only for an A8 change: a red day, or a rest or no-hard cap", plan_writes.APPLY_DESCRIPTION
+        )
+        self.assertIn("a missed week and a red or capped day", plan_review_tools.DESCRIPTION)
+        self.assertIn("race_date YYYY-MM-DD (required for a race)", pt.PREVIEW_DESCRIPTION)
+
+
 if __name__ == "__main__":
     unittest.main()

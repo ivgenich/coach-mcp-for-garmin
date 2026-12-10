@@ -233,6 +233,9 @@ class Arguments(unittest.TestCase):
             self.assertLessEqual(len(d), 2048)
             self.assertIn("Does not call Garmin", d)
             self.assertIn("how the athlete felt", d)
+            # 1.4.1 (review D12): with CHECKIN=on the server does keep how the athlete felt, only not here.
+            self.assertIn("This history holds no record of how the athlete felt (check-ins and feedback", d)
+            self.assertNotIn("The server has no record", d)
             d.encode("ascii")
         self.assertIn("English", ht.SEARCH_DESCRIPTION)
 

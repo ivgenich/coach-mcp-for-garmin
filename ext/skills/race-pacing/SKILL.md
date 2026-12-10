@@ -30,6 +30,11 @@ word for word:
    listed climb, start the first part no harder than the zone the athlete names for the race, and
    say where the longest or steepest climb is. Never compute a target pace, a split per km or a
    finish time yourself.
+<!-- if: plan_get -->
+6. If the athlete's stored plan was previewed for this race with its course, plan_get shows its
+   `race_pacing`: the server's per-segment paces at the goal time. Give those as returned in place
+   of the general advice above.
+<!-- end -->
 
 ## Rules
 

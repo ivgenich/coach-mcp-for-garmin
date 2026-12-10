@@ -98,7 +98,8 @@ Steps:
      whose rule is in `in_range` is within range: never call it low. With
      level `incomplete`, say that the data is not complete yet (sleep, HRV or
      readiness not synced) and the level is not set. Only with level `green`
-     and no flags, say that all the metrics are within range.
+     and no flags, say that every rule that could run found nothing (a value
+     in `missing` was not checked).
    - `stored_at`: the JSON's `generated_at`.
    Build the whole object before the call; never send an empty or partial
    `data`. For UPDATE pass `if_version` = the `version` from your read in

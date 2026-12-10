@@ -1920,9 +1920,16 @@ def register_tools(app: Any, get_client: Callable[[], Any], key_mode: bool = Fal
         felt_harder_than_usual (rated harder than their usual for such sessions; an effort note, nothing more).
         Explain its numbers; do not recompute them. A value in "missing" is missing: say so.
 
+        A set's pct is its mean as a % of the middle of the target range (100 = the middle), not a distance from
+        the range; fade_pct is the first rep minus the last, in % of the first (positive: the last was lower or
+        slower); hr_drift is the last minus the first. A swim set has seconds only: spread_s, and fade_s, the last
+        minus the first (positive: slower). first_lap and last_lap are lap numbers. A swim length's number is its
+        n (each "lengths" row with detailed, and swim.fins_suspected), rest lengths counted: quote n as given and
+        never count lengths yourself. Give these as returned; add no percentage of your own.
+
         Args:
             activity_id: Garmin activity id (from get_activities or get_activities_by_date).
-            response_format: concise (sets and totals) or detailed (adds every rep or length).
+            response_format: concise (sets and totals) or detailed (adds every rep or length, with its n).
         """
         try:
             inputs, fmt = await build_inputs(get_client(), activity_id, response_format, key_mode=key_mode)
