@@ -646,6 +646,36 @@ class Registration(unittest.TestCase):
         self.assertIn("commit_days", self.added["plan_preview"][0].__code__.co_varnames)
         self.assertIn("plan_commit", self.added["plan_preview"][1])
 
+    SIGNATURES = {  # SHA-256 of str(inspect.signature(fn)): the input schema the SDK builds from it
+        (False, "plan_assess"): "c7375cedf1502f290a787d17e720e595d61df1a4824595f41ad1d53ad507e79b",
+        (False, "plan_preview"): "f58b96f29315b2cc6bc48810c5f23cfdcb9bf6daa3b2a535d1b4fb2f42964546",
+        (True, "plan_assess"): "c7375cedf1502f290a787d17e720e595d61df1a4824595f41ad1d53ad507e79b",
+        (True, "plan_preview"): "aa79eb123a54b716f0b9519d147bca41f86b20057db87286399906c8eaf90d3e",
+    }
+
+    def test_signatures_and_every_argument_passed_on(self):
+        """1.4.1 review R10: the tool functions' signatures stay as they were (tools/list is built from them), and
+        each passes every argument it takes on to the service, under its own name."""
+        import hashlib
+        import inspect
+        from unittest import mock
+
+        for writes in (False, True):
+            self.added.clear()
+            pt.register(
+                self.adder, None, lambda: FakeClient(), writes=writes, store=ps.MemoryPlanStore(), today=lambda: TODAY
+            )
+            for name, method in (("plan_assess", "assess"), ("plan_preview", "preview")):
+                with self.subTest(writes=writes, tool=name):
+                    fn = self.added[name][0]
+                    sig = inspect.signature(fn)
+                    self.assertEqual(hashlib.sha256(str(sig).encode()).hexdigest(), self.SIGNATURES[(writes, name)])
+                    given = {p: f"value-{i}" for i, p in enumerate(sig.parameters)}
+                    with mock.patch.object(pt.PlanService, method, mock.AsyncMock(return_value="ok")) as called:
+                        self.assertEqual(asyncio.run(fn(**given)), "ok")
+                    self.assertEqual(called.call_args.args, ())
+                    self.assertEqual(called.call_args.kwargs, given)
+
     def test_descriptions_carry_the_roles(self):
         pt.register(self.adder, None, lambda: FakeClient(), store=ps.MemoryPlanStore(), today=lambda: TODAY)
         self.assertIn("intake interviewer", self.added["plan_assess"][1])
