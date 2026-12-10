@@ -44,6 +44,20 @@ def optional(name):
         return None
 
 
+def _adder(app):
+    """adder(fn, name=None, description=None, **kwargs): registers one tool with app.tool(**kwargs), through
+    upstream's filter and the read-only gate, like this repo's other tools."""
+
+    def adder(fn, name=None, description=None, **kwargs):
+        if name is not None:
+            kwargs["name"] = name
+        if description is not None:
+            kwargs["description"] = description
+        return app.tool(**kwargs)(fn)
+
+    return adder
+
+
 def history_tools_wanted(features):
     """True when the history tools are registered: HISTORY_SEARCH=on, ROLE=app, not while forgetting."""
     return features.history and features.role == "app" and not features.history_forget
@@ -57,13 +71,7 @@ def register_history_tools(app, features):
     if module is None:
         return
 
-    def adder(fn, name=None, description=None, **kwargs):
-        if name is not None:
-            kwargs["name"] = name
-        if description is not None:
-            kwargs["description"] = description
-        return app.tool(**kwargs)(fn)
-
+    adder = _adder(app)
     try:
         module.register(adder, features)
     except Exception as exc:  # noqa: BLE001
@@ -94,13 +102,7 @@ def register_plan_tools(app, features, get_client, guard=None):
     if module is None:
         return
 
-    def adder(fn, name=None, description=None, **kwargs):
-        if name is not None:
-            kwargs["name"] = name
-        if description is not None:
-            kwargs["description"] = description
-        return app.tool(**kwargs)(fn)
-
+    adder = _adder(app)
     try:
         module.register(adder, features, get_client, writes=bool(getattr(features, "plan_writes", False)), guard=guard)
     except Exception as exc:  # noqa: BLE001
@@ -125,13 +127,7 @@ def register_checkin_tools(app, features, get_client, guard=None, key_mode=False
     if module is None:
         return
 
-    def adder(fn, name=None, description=None, **kwargs):
-        if name is not None:
-            kwargs["name"] = name
-        if description is not None:
-            kwargs["description"] = description
-        return app.tool(**kwargs)(fn)
-
+    adder = _adder(app)
     try:
         module.register(adder, features, get_client, guard=guard, key_mode=key_mode)
     except Exception as exc:  # noqa: BLE001
@@ -254,13 +250,7 @@ def register_analysis_tools(app, features, get_client, guard=None, key_mode=Fals
     if module is None:
         return
 
-    def adder(fn, name=None, description=None, **kwargs):
-        if name is not None:
-            kwargs["name"] = name
-        if description is not None:
-            kwargs["description"] = description
-        return app.tool(**kwargs)(fn)
-
+    adder = _adder(app)
     try:
         module.register(adder, features, get_client, guard=guard, key_mode=key_mode)
     except Exception as exc:  # noqa: BLE001
