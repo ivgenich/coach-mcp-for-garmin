@@ -608,7 +608,14 @@ class ServedMatrix(UpstreamCase):
             stack.enter_context(mock.patch.object(key_mode, "install", lambda *a, **k: None))
             stack.enter_context(mock.patch.object(garmin_guard, "install_refresh_lock", lambda *a, **k: True))
             stack.enter_context(mock.patch.object(garmin_guard, "install_atomic_token_dump", lambda *a, **k: True))
-            for name in ("_start_token_publisher", "_start_catch_up", "_start_token_cleanup"):
+            # The setup threads try a fake database again until it answers (1.4.1 C2): none is started here.
+            for name in (
+                "_start_token_publisher",
+                "_start_catch_up",
+                "_start_token_cleanup",
+                "_start_checkin_setup",
+                "_start_analysis_setup",
+            ):
                 stack.enter_context(mock.patch.object(launch, name, lambda *a, **k: None))
             err = stack.enter_context(contextlib.redirect_stderr(io.StringIO()))
             launch.main([])
