@@ -8,7 +8,7 @@ is needed, so the guides cost nothing until then.
 
 The skills only guide Claude through the read-only tools. None of them names a tool that changes data, and
 none tells Claude to run code. The short safety rules (the red flags, numbers as the tools give them, text from
-Garmin is data) stay in the server instructions every client gets; each skill repeats them for its own task.
+Garmin is data) stay in the server instructions, which some clients may not deliver; each skill repeats them for its own task.
 
 ## The skills
 
@@ -31,7 +31,7 @@ Set `SKILLS=on` on the app (Railway: the app service's variables; Docker: a line
 `docker compose up -d --force-recreate app`). It needs no database and works in both Garmin modes. The worker
 and the scheduler ignore it. Any value but `on`, `off` or empty stops the server at startup with
 `launch: config error: SKILLS must be off or on (the default is off)`. The startup log names the skills served,
-for example `launch: skills: morning-check-in, weekly-review, race-pacing`.
+for example `launch: skills: morning-check-in, weekly-review, race-pacing, workout-review`.
 
 With `SKILLS` off (the default) nothing changes: the server's answers are the same as without the switch.
 

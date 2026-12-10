@@ -232,6 +232,7 @@ stops the server at startup with a `launch: config error:` line, like the settin
 | `HISTORY_SEARCH` | no, default `off` | `on` adds the history tools `find_similar_weeks` and `search_history` ([History search](history-search.md)). Needs an image built with `HISTORY=1`, a Postgres service and a worker service. |
 | `CHECKIN` | no, default `off` | `on` adds the morning check-in tools `log_checkin` and `get_checkins` ([Morning check-in](tools.md#morning-check-in)). Needs an image built with `HISTORY=1` and `DATABASE_URL` (a Postgres service); pgvector, the worker and the cron service are not needed. Set it on the app service only. |
 | `SKILLS` | no, default `off` | `on` serves workflow guides for Claude as `skill://` resources, only for the tools that are on ([Skills](skills.md)). No database needed. Set it on the app service only. |
+| `PLAN_TOOLS`, `PLAN_WRITES`, `PLAN_TRACKING`, `ACTIVITY_FEEDBACK` | no, default `off` | Training plans ([Turning it on](training-plan.md#turning-it-on)): `PLAN_WRITES` and `PLAN_TRACKING` need `PLAN_TOOLS=on`, and `ACTIVITY_FEEDBACK` needs `PLAN_TRACKING=on`. They need `HISTORY_SEARCH=on` and `GARMIN_AUTH=full`. Set them on the app service only: the worker does not start with them. |
 | `ANALYSIS_STORE` | no, default `off` | `on` keeps `analyze_activity`'s results (numbers only) in the app's database and adds the read-only `get_metric_trend` ([Stored activity analyses](tools.md#stored-activity-analyses)). Needs an image built with `HISTORY=1` and `DATABASE_URL`. Set it on the app; with history search on, also on the worker and the cron service for the paced 6-month backfill. |
 | `HISTORY` | with `HISTORY_SEARCH=on`, `CHECKIN=on` or `ANALYSIS_STORE=on` | `1` makes Railway build the image with the history packages (about 140 MB more). Railway passes service variables to the build. Set it on the app (with history search also on the worker and the cron service), before their first build. |
 | `DATABASE_URL` | with `HISTORY_SEARCH=on`, `CHECKIN=on` or `ANALYSIS_STORE=on` | The Postgres URL, a secret. On Railway set it to the reference `${{Postgres.DATABASE_URL}}` in the dashboard, so the value is never typed. |
@@ -255,8 +256,8 @@ Both are off by default, and nothing changes until you set their variables (tabl
   header of your tracing service. [Tracing](tracing.md) walks through Grafana Cloud's free tier.
 - **History search** needs three more services in the same Railway project: a Postgres with the
   `vector` extension (private network only), a worker (this repository again, with `ROLE=worker`)
-  and a cron service (`ROLE=enqueue`, once a day). Set `HISTORY=1` and `HISTORY_SEARCH=on` on all
-  three, and deploy them from your clone, the same commit as the app, with
+  and a cron service (`ROLE=enqueue`, once a day). Set `HISTORY=1` and `HISTORY_SEARCH=on` on the
+  app, the worker and the cron service, and deploy them from your clone, the same commit as the app, with
   `./scripts/deploy.sh --worker` and `--scheduler` ([History worker](history-worker.md#set-it-up-on-railway)
   has the steps); [History search](history-search.md) says what is stored and how
   to delete it.

@@ -15,7 +15,14 @@ Nothing else changes: the tools, their answers and their rules are the same as o
 
 ## Turn it on
 
-Add `LOCAL_DB` and the switches you want to the `env` of the server in your client's MCP settings:
+**The Claude Desktop bundle:** tick **Keep plans, check-ins and analyses on this computer** in the
+extension's settings (**Settings > Extensions**). It sets `LOCAL_DB=on` with `CHECKIN`, `ANALYSIS_STORE`
+and, in `full` mode, `PLAN_TOOLS`, `PLAN_TRACKING` and `ACTIVITY_FEEDBACK`; never `PLAN_WRITES`. Untick it
+to turn them off again: the file stays until you delete it. (The tick sends `LOCAL_DB=true`, and the
+`coach-garmin` command turns that into these lines; `LOCAL_DB=true` in a `uvx` line's `env` does the same.)
+
+**The `uvx` line, or any other client:** add `LOCAL_DB` and the switches you want to the `env` of the
+server in your client's MCP settings:
 
 | Setting | Value |
 |---|---|

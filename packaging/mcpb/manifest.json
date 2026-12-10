@@ -4,7 +4,7 @@
   "display_name": "Coach MCP for Garmin",
   "version": "0.0.0",
   "description": "Your Garmin Connect data and a rule-based training coach in Claude. Every tool only reads.",
-  "long_description": "Runs on this computer and reads one person's Garmin Connect data: activities, sleep, HRV, training status and more, with a daily and weekly status computed by fixed, versioned rules. full mode logs in to Garmin once with coach-garmin-login in a terminal; key mode uses a Garmin Personal API key, with fewer tools. Plans, check-ins, feedback and stored analyses need the hosted setup with a database. Not affiliated with Garmin. Not medical advice.",
+  "long_description": "Runs on this computer and reads one person's Garmin Connect data: activities, sleep, HRV, training status and more, with a daily and weekly status computed by fixed, versioned rules. full mode logs in to Garmin once with coach-garmin-login in a terminal; key mode uses a Garmin Personal API key, with fewer tools. Plans, check-ins, feedback and stored analyses can be kept in one file on this computer, if you tick that setting; history search and writing plans to Garmin need the hosted setup. Not affiliated with Garmin. Not medical advice.",
   "author": {
     "name": "ivgenich",
     "url": "https://github.com/ivgenich"
@@ -27,7 +27,8 @@
       "env": {
         "GARMIN_AUTH": "${user_config.garmin_auth}",
         "REPORT_TZ": "${user_config.report_tz}",
-        "GARMIN_PERSONAL_API_KEY": "${user_config.garmin_personal_api_key}"
+        "GARMIN_PERSONAL_API_KEY": "${user_config.garmin_personal_api_key}",
+        "LOCAL_DB": "${user_config.local_db}"
       }
     }
   },
@@ -52,6 +53,13 @@
       "required": false,
       "sensitive": true,
       "default": ""
+    },
+    "local_db": {
+      "type": "boolean",
+      "title": "Keep plans, check-ins and analyses on this computer",
+      "description": "Turns on training plans (full mode), the morning check-in, feedback and stored activity analyses, kept in one file readable by you only. Plans are never written to your Garmin calendar.",
+      "required": false,
+      "default": false
     }
   },
   "compatibility": {

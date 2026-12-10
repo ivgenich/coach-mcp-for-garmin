@@ -40,6 +40,23 @@ and so what a MAJOR, MINOR or PATCH release may change:
   with plan tracking and feedback per activity, the check-ins and the stored analyses of a local install, with
   the Postgres stores' rules and retention; the signed-in Garmin account is bound from one guarded read at each
   start; no history search or worker ([Local database](docs/local-database.md)).
+- The Claude Desktop bundle has the setting **Keep plans, check-ins and analyses on this computer**, off unless
+  ticked: it turns on the local database with the check-in, the stored analyses and, in `full` mode, the plans
+  with tracking and feedback per activity; never plan writes. The README's first screen says so
+  ([Local database](docs/local-database.md#turn-it-on)).
+
+### Fixed
+
+- Update notes: the 1.4.0 steps now say to paste the new coach Project `instructions.md`; they left it out when
+  1.4.0 came out ([Updates](docs/updates.md#140-one-workout-rep-by-rep-how-it-felt-and-skills-for-claude)).
+- The public API names the JSON of `compare_periods`, `get_course_profile`, `analyze_activity`, `get_metric_trend`,
+  `log_checkin` and `get_checkins`, and the rules versions they carry, as the versions were already kept
+  ([The public API](docs/updates.md#the-public-api)).
+- Operate docs: `--plan-cleanup` runs `/opt/garmin-ext/launch.py` on the server; a Garmin mode switch on Docker
+  reruns setup.sh; a key renewal and an uninstall reach the history worker, every volume, `backups/` and
+  deploy.sh's own files; Railway's settings table lists the plan switches and `ACTIVITY_FEEDBACK`.
+- Docs: Training plans gives today's rules first and the rules history after; Tools lists the plan tools; stale
+  numbers and claims fixed (release 1.3.2, the eval and tool counts, claude.ai and the server instructions).
 
 ## [1.4.0] - 2026-12-10
 

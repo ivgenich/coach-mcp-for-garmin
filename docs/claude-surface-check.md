@@ -39,7 +39,7 @@ The server sends instructions at the handshake (`ext/server_instructions.py`). F
 version starts with the red-flag rule ("Red flags from the user (chest pain or pressure, ..."),
 which ends with the quoted referral sentence ("That symptom needs a doctor's check ... call your
 local emergency number now."), and ends "Training data only, not medical advice.". The sentence
-right after the red-flag rule depends on the settings; `CHECKIN=on` does not change it, except that
+right after the red-flag rule depends on the settings; `CHECKIN=on` and `ANALYSIS_STORE=on` do not change it, except that
 with `PLAN_WRITES=on` alone it says "change Garmin data" in place of "change data":
 
 | Settings | The sentence after the red-flag rule |
@@ -91,8 +91,9 @@ matters (roadmap A-5).
 
 ## (c) Is a long tool description cut?
 
-Two descriptions are longer than 2,048 characters: `get_activity_fit_data` (about 2,600,
-upstream's text) and, with `PLAN_TOOLS=on`, `plan_preview` (about 7,900).
+Three descriptions are longer than 2,048 characters: `get_activity_fit_data` (about 2,600,
+upstream's text) and, with `PLAN_TOOLS=on`, `plan_assess` (about 6,800) and `plan_preview` (about 7,900;
+8,300 with plan writes).
 
 1. New chat, ask: *Without calling it: quote the last sentence of the description of the
    get_activity_fit_data tool word for word.* Uncut, it is the warning that per-second records
@@ -143,7 +144,8 @@ line). So the token confirmation stays the path for plan writes there, and the m
 
 ## (e) Skills, MCP Apps and tasks for a custom connector
 
-This server serves no skills, apps or tasks yet; the question is what the client offers.
+With `SKILLS=on` this server serves five skills ([Skills](skills.md)); it serves no apps or tasks yet.
+Turn `SKILLS` on for this check; the question is what the client offers.
 
 1. In the log line (f), note any `extensions(...)` entries (an MCP Apps or skills identifier) and
    whether `tasks` appears.
@@ -173,7 +175,7 @@ the protocol era claude.ai speaks (`via=initialize` or `via=envelope`), and the 
 
 ## Results
 
-Copy this table into the roadmap's "Not verified" list and into the 1.2.5 plan, with the date.
+Write the results into this table, with the date.
 
 | Check | Web | iOS | Android |
 |---|---|---|---|

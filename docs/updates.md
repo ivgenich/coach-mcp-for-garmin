@@ -42,9 +42,16 @@ answer fields and the new server instructions below. No rules version of the dai
 
 **What to do after the update**
 
-- Railway from the template: a minor release is never installed by itself. Change the image tag of every
-  service by hand (the app, and with history search the worker and the scheduler)
+- Railway with deploy.sh: `git checkout v1.4.0`, then `./scripts/deploy.sh`, and with history search
+  `--worker` and `--scheduler`. Docker: `./scripts/setup.sh --upgrade v1.4.0`
+  ([How to update](#how-to-update)).
+- Railway from the template (not published yet): a minor release is never installed by itself. Change the
+  image tag of every service by hand (the app, and with history search the worker and the scheduler)
   ([Updates with the template](deploy-railway.md#updates-with-the-template)).
+- Paste the new [instructions.md](../recipes/coach-project/instructions.md) into your coach Project, with your
+  "My details" lines: it sends one workout to `analyze_activity`, uses `explain`, and adds feedback per
+  activity and the week's check-ins. A Project keeps the old text until you do. (This step was missing from
+  these notes when 1.4.0 came out.)
 - With a history database, the app and the worker apply migrations 007 (feedback per activity) and 008
   (stored analyses) when they start. There is nothing to run; both only add tables.
 - To use a new switch, set it as its page says, then open the connector in claude.ai and choose **Refresh
@@ -493,17 +500,20 @@ You may rely on these; only a MAJOR release breaks them:
 1. **Tool names and arguments**: the names, types and defaults of each tool's arguments.
 2. **The default tool list of each mode**: removing a tool from it is MAJOR; adding a read-only tool
    is PATCH ([Versions](#versions)).
-3. **The JSON of `get_daily_status` and `get_weekly_status`**: every field name, the values of
-   `level` and `recommendation`, the flag names, and what each means.
-4. **`RULES_VERSION`**: each status carries it as `rules_version`. Any change to a rule or a
-   threshold raises it, and the CHANGELOG lists the old and the new values. Removing or renaming
-   a flag, a level or a recommendation is MAJOR.
+3. **The JSON of this server's own tools**: `get_daily_status` and `get_weekly_status` (every field
+   name, the values of `level` and `recommendation`, the flag names, and what each means), and in the
+   same way `compare_periods`, `get_course_profile`, `analyze_activity`, `get_metric_trend`,
+   `log_checkin` and `get_checkins`. A new field is a PATCH; removing or renaming one is MAJOR.
+4. **The rules versions**: each status carries its `RULES_VERSION` as `rules_version`, and so do
+   `compare_periods`, `analyze_activity` (`ANALYSIS_RULES_VERSION`) and `get_metric_trend` (its metrics
+   version), each its own number. Any change to a rule or a threshold raises it, and the CHANGELOG lists
+   the old and the new values. Removing or renaming a flag, a level or a recommendation is MAJOR.
 5. **Settings**: the names, accepted values and meaning of the variables in `.env.example`,
    `GARMIN_AUTH` included.
 6. **The connector URL** (`https://<your-host>/mcp`) and the sign-in Claude uses.
-7. **What `/data` keeps**: the `full`-mode Garmin login, `key` mode's cached 24-hour access token
-   and your Claude sign-ins; an update keeps them. The key itself is in your server's settings,
-   which an update keeps too.
+7. **What `/data` keeps**: the `full`-mode Garmin login, `key` mode's cached 24-hour access token,
+   a key you typed on the setup page (sealed) and your Claude sign-ins; an update keeps them. A key
+   set as a variable is in your server's settings, which an update keeps too.
 8. **The first words of the tool error texts**, the same in both modes:
    `Error: Garmin login missing or expired.`, `Error: Garmin rate limit.`,
    `Error: Garmin Connect did not answer`, `Error: Invalid input:`,
@@ -565,7 +575,8 @@ claude.ai and choose **Refresh tools list** ([Tools](tools.md)).
 
 Roll back if a new version misbehaves: redeploy the previous deployment or image. On
 Railway: dashboard → the service → **Deployments** → the last deployment from before the
-change → **Redeploy**. The `/data` volume (Garmin login) is untouched. deploy.sh's record does not
+change → **Redeploy**. With history search, do the same on the worker and the cron service. The
+`/data` volume (Garmin login) is untouched. deploy.sh's record does not
 see that redeploy, nor a rollback to a release before 1.2.5: after one, delete that service's lines
 from the record ([The pre-race freeze](maintenance.md#the-pre-race-freeze)).
 

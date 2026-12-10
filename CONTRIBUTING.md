@@ -95,10 +95,11 @@ holds hidden characters (`scripts/ci-checks.py text-scan` refuses them in a text
   does a referral ("see a doctor", "seek medical care"), but a negated reassurance ("no sign of illness", "isn't a sign of illness") fails.
   Reword a text that fails; an exception goes into `CLAIMS_ALLOW` in that script, with its reason.
 - Every behaviour change comes with a test, and with the doc page that describes it.
-- Every tool stays read-only, except the plan write tools behind `PLAN_WRITES=on` (`plan_commit`,
-  `plan_cancel`): they write only through a token's ops and only the server's own workouts
-  ([SECURITY.md](SECURITY.md#how-plan-writes-behave)). A new write needs its own switch, default
-  off. No secret, key or Garmin value may reach a log line, an error text or a trace.
+- No tool changes Garmin data, except the plan write tools behind `PLAN_WRITES=on` (`plan_commit`,
+  `plan_cancel`, and `plan_apply_changes` with `PLAN_TRACKING=on`): they write only through a token's ops
+  and only the server's own workouts ([SECURITY.md](SECURITY.md#how-plan-writes-behave)). `log_feedback`,
+  `plan_activate` and `log_checkin` write only the app's own database, each behind its own switch. A new
+  write needs its own switch, default off. No secret, key or Garmin value may reach a log line, an error text or a trace.
 - Add a line under `## [Unreleased]` in [CHANGELOG.md](CHANGELOG.md) for anything a user notices.
 - Version numbers follow one written rule, [Versions](docs/updates.md#versions) (a new read-only tool, an
   optional argument, an answer field or a new rules version is a patch); don't restate it elsewhere.

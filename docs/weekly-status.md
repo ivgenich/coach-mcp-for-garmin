@@ -65,7 +65,7 @@ routine adds the weekly report to the page's weekly tab on Sundays.
 
 ## Morning check-ins
 
-Since 1.3.2, with the [morning check-in](tools.md#morning-check-in) on (`CHECKIN=on`), the answer also has
+Since 1.4.0, with the [morning check-in](tools.md#morning-check-in) on (`CHECKIN=on`), the answer also has
 `checkins`, right after `sleep`: the check-ins stored for the week's dates, as stored. It is read from the
 server's database, never Garmin, within 3 seconds; when the switch is off, or that read fails or is slower,
 there is no `checkins` key and the answer is as before. It works in both Garmin modes, feeds no flag and no

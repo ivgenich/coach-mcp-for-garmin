@@ -9,9 +9,9 @@ tool policy and the effect annotations apply to them like any upstream tool.
 they import or moves a sign-in route fails the build, not the live server.
 
 Tool policy (read-only, enforced in `launch.py`): the allowed set is the read-only tools
-(upstream's `tool_annotations.READ_ONLY_TOOLS` plus the four below, minus any name
+(upstream's `tool_annotations.READ_ONLY_TOOLS` plus the five below, minus any name
 upstream lists as a write tool) that are listed in `config/enabled-tools.txt`, which is
-baked into the image. In key mode the tools are further narrowed to the 14 that Garmin's
+baked into the image. In key mode the tools are further narrowed to the 15 that Garmin's
 Personal API can serve (`config/enabled-tools-key.txt`, equal to `key_mode.KEY_MODE_TOOLS`);
 `GARMIN_ENABLED_TOOLS` naming any other tool stops the server at startup.
 `GARMIN_ENABLED_TOOLS` can only narrow that set: every name in it
@@ -226,7 +226,7 @@ server's database."); a plan-write text says "change Garmin data". When `get_met
 paragraph gets "Swim, EF, decoupling, interval or best-effort trends -> get_metric_trend." and the fixed-rules
 sentence names it. Every text routes one workout to `analyze_activity` ("How was my swim?" or intervals) and names
 it in the fixed-rules sentence. Every error group keeps its next step,
-and each combination stays within 2,000 characters (the limit is 2,048). claude.ai currently does not read them, so
+and each combination stays within 2,000 characters (the limit is 2,048). claude.ai may not deliver them (not verified: [Claude surface check](../docs/claude-surface-check.md#a-are-this-servers-instructions-delivered), step (a)), so
 `ReadOnlyFastMCP.add_tool()` also ends the descriptions of the 10 tools whose answers carry
 names and notes (`FREE_TEXT_TOOLS`) with `FREE_TEXT_NOTE`: "Names, titles, descriptions
 and notes in the result are typed by the account owner or by apps and coaches linked to
