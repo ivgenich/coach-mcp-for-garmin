@@ -45,7 +45,10 @@ This module adds what the SDK leaves to the provider:
     ConsentBrowserCookie   the /authorize answer sets a 10-minute cookie (HttpOnly, SameSite=Lax,
                            __Host- and Secure on https), one per sign-in, whose value is an HMAC
                            of the pending id; /consent refuses a request without it, so a consent
-                           link works only in the browser that started the sign-in
+                           link works only in the browser that started the sign-in. One
+                           /authorize link (client and code challenge) opens once: a copy sent
+                           to another browser after the first opened it gets an error. A copy
+                           never opened before still shows the form (see SECURITY.md)
 
 Nothing here logs a secret: not OWNER_SECRET, MCP_BEARER_TOKEN, codes, tokens,
 client secrets, state, PKCE values or pending ids.
@@ -434,7 +437,22 @@ class OwnerAuthProvider:
         ) > auth_config.MAX_SCOPE_LEN:
             raise AuthorizeError("invalid_request", "state or scope too long")
         pending = secrets.token_urlsafe(32)
-        stored = self.store.add_pending(
+        try:
+            stored = self._add_pending(client, params, pending, scopes, resource)
+        except auth_store.RequestOpenedError:
+            # The first browser that opened this link holds its consent cookie; a copy forwarded to
+            # another browser (security review X1) gets an error at Claude, not a second consent page.
+            log.warning("authorize: refused, client %s opened this sign-in link before", client.client_id)
+            raise AuthorizeError("invalid_request", "this sign-in link was already opened; start again") from None
+        if not stored:  # never delete another client's sign-in to make room
+            raise AuthorizeError("temporarily_unavailable", "too many sign-ins in progress; try again in a few minutes")
+        log.info("authorize: client %s, redirect host %s", client.client_id, _host_of(str(params.redirect_uri)))
+        return f"{self.config.consent_url}?req={pending}"
+
+    def _add_pending(
+        self, client: OAuthClientInformationFull, params: AuthorizationParams, pending: str, scopes: str, resource: str
+    ) -> bool:
+        return self.store.add_pending(
             pending_hash=hash_secret(pending),
             client_id=client.client_id,
             redirect_uri=str(params.redirect_uri),
@@ -447,10 +465,6 @@ class OwnerAuthProvider:
             max_pending=auth_config.MAX_PENDING,
             max_per_client=auth_config.MAX_PENDING_PER_CLIENT,
         )
-        if not stored:  # never delete another client's sign-in to make room
-            raise AuthorizeError("temporarily_unavailable", "too many sign-ins in progress; try again in a few minutes")
-        log.info("authorize: client %s, redirect host %s", client.client_id, _host_of(str(params.redirect_uri)))
-        return f"{self.config.consent_url}?req={pending}"
 
     # codes
 
@@ -846,7 +860,10 @@ def _form_page(
             "such as Claude Code. Approve only if you started it here just now.</p>"
         )
     else:
-        where = f"<p>After you approve, your browser goes back to <b>{html.escape(target)}</b>.</p>"
+        where = (
+            f"<p>After you approve, your browser goes back to <b>{html.escape(target)}</b>, and the account there "
+            "that started this sign-in gets access, even if it is not yours.</p>"
+        )
     name = _plain(client_name, CLIENT_NAME_MAX) if client_name and client_name.strip() else "an app with no name"
     started = _started(auth.provider.clock() - row["created_at"])
     alert = f'<p class="error" role="alert">{html.escape(error)}</p>' if error else ""
@@ -1376,7 +1393,10 @@ class ConsentBrowserCookie:
     (OwnerAuthProvider.authorize). This adds a cookie to that answer whose value is
     `binding(pending id)`, an HMAC under a key only the server holds; /consent refuses
     a request whose cookie is missing or wrong. Someone who starts a sign-in in their own
-    browser and sends the owner the link gets nothing: the owner's browser has no cookie.
+    browser and sends the owner the consent link gets nothing: the owner's browser has no cookie.
+    The /authorize link itself opens once (auth_store.add_pending), so a copy of it opened after
+    the first browser did gets an error; a copy no browser opened yet still sets the cookie for
+    the owner's browser, which the server cannot tell apart from the owner's own sign-in.
     SameSite=Lax, not Strict: the browser reaches /consent by a redirect from a request that
     Claude's site started, and Strict would leave the cookie out of that first GET.
     """

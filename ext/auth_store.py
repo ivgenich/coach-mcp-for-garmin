@@ -177,6 +177,10 @@ class ClientLimitError(RuntimeError):
     """MAX_CLIENTS is reached and no client may be evicted."""
 
 
+class RequestOpenedError(RuntimeError):
+    """This client's authorization request (its code challenge) was opened before: it is waiting or has a code."""
+
+
 class _Rollback(Exception):
     """Raised inside a transaction to undo it and report a refusal."""
 
@@ -711,10 +715,19 @@ class AuthStore:
     ) -> bool:
         """Store a consent request and touch the client. Past max_per_client live rows,
         this client's own oldest go first. False (nothing stored or deleted) when the
-        table already holds max_pending live rows: another client's row is never deleted."""
+        table already holds max_pending live rows: another client's row is never deleted.
+        Raises RequestOpenedError (nothing stored or deleted) when this client's request with
+        this code challenge is already waiting or already has a code: one /authorize link opens once."""
         try:
             with self._tx() as db:
                 now = self.clock()
+                opened = db.execute(
+                    "SELECT 1 FROM pending WHERE client_id = ? AND code_challenge = ? AND expires_at > ? "
+                    "UNION ALL SELECT 1 FROM codes WHERE client_id = ? AND code_challenge = ? LIMIT 1",
+                    (client_id, code_challenge, now, client_id, code_challenge),
+                ).fetchone()
+                if opened is not None:
+                    raise RequestOpenedError()
                 own = [
                     r[0]
                     for r in db.execute(

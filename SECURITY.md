@@ -139,6 +139,21 @@ Details a report may depend on:
   server to their own Claude account and sends the owner the consent link gets nothing from it.
   The approve, deny and third-strike answers remove the cookie. `SameSite=Lax`, not `Strict`: the
   browser reaches `/consent` by a redirect from a request Claude's site started.
+- **An `/authorize` link opens once.** One client's request with one PKCE code challenge gets one
+  consent request: while it waits, and while its code is kept, the same `/authorize` link answers
+  an `invalid_request` error to the client's callback, with no cookie and no form (the log says
+  `authorize: refused, client … opened this sign-in link before`). Claude opens the link in the
+  browser of whoever started the sign-in, so a copy of it forwarded to the owner after that gets
+  only the error.
+- **What the server cannot stop: a forwarded `/authorize` link no browser opened yet.** Someone
+  who adds this server to their own Claude account can copy the `/authorize` link without opening
+  it and send it to the owner. The owner's browser then gets its own cookie and the normal form,
+  and after the owner secret goes back to Claude's callback with that person's `state`. The server
+  cannot tell this request from the owner's own sign-in: both arrive from a browser with no cookie
+  and the same headers. Here the control is the owner: the form says to approve only a sign-in
+  started just now, to press Deny for a link someone sent, and that the account that started the
+  sign-in gets access. A full fix needs the client: Claude's callback would have to refuse a
+  `state` that the browser's own Claude session did not start. That is outside this repository.
 - **The static token.** `MCP_BEARER_TOKEN` must be 32 to 512 characters with at least 10
   different from 64 characters, 7 under that (the owner secret needs 12; 10 is what every `openssl
   rand -hex 32` token passes, 7 what every `openssl rand -hex 16` token passes: 32 hex digits have

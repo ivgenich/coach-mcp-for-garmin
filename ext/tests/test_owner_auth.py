@@ -1563,7 +1563,8 @@ class Consent(SignInCase):
         for expected in (
             "You are signing in to <b>coach.example.com</b>.",
             "App: <b>Claude</b> (not verified)",
-            "After you approve, your browser goes back to <b>claude.ai</b>.",
+            "After you approve, your browser goes back to <b>claude.ai</b>, and the account there that started "
+            "this sign-in gets access, even if it is not yours.",
             "Started less than a minute ago.",
             "This gives read-only access to your Garmin data on this server.",
             "Approve only a sign-in you started yourself just now. If someone sent you this link, press Deny.",
@@ -1845,6 +1846,54 @@ class ConsentBrowser(SignInCase):
         self.assertTrue([line for line in self.logs.auth_lines("WARNING") if "did not start this sign-in" in line])
         self.approve(flow)  # the browser that started it still can
         self.assertEqual(self.exchange(flow).status_code, 200)
+
+    def authorize_params(self, challenge, state="attacker-state"):
+        return {
+            "response_type": "code",
+            "client_id": self.claude["client_id"],
+            "redirect_uri": CALLBACK,
+            "code_challenge": challenge,
+            "code_challenge_method": "S256",
+            "state": state,
+            "scope": "offline_access",
+            "resource": RESOURCE,
+        }
+
+    def test_a_forwarded_authorize_link_opened_before_gets_an_error(self):
+        # Security review X1: Claude opens the /authorize link in the browser of whoever started the sign-in,
+        # which takes it; the same link sent to the owner's browser gets an error at Claude, no cookie, no form.
+        verifier, challenge = pkce()
+        first = self.client.get("/authorize", params=self.authorize_params(challenge))
+        self.assertEqual(first.status_code, 302, why(first))
+        owner = self.other_browser()
+        again = owner.get("/authorize", params=self.authorize_params(challenge))
+        self.assertIn(again.status_code, (302, 303), why(again))
+        location = again.headers["location"]
+        self.assertTrue(location.startswith(CALLBACK), "the error goes back to the client")
+        self.assertEqual(query_of(location)["error"], "invalid_request")
+        self.assertNotIn("set-cookie", again.headers)
+        self.assertEqual(self.sql("SELECT COUNT(*) FROM pending"), [(1,)])
+        self.assertTrue([line for line in self.logs.auth_lines("WARNING") if "opened this sign-in link before" in line])
+        # The same link after the sign-in ended with a code: refused too, even in the first browser.
+        self.post_consent(query_of(first.headers["location"])["req"], secret=self.owner_secret)
+        self.assertNotIn(
+            "/consent", self.client.get("/authorize", params=self.authorize_params(challenge)).headers["location"]
+        )
+        # Another sign-in of the same client (a new challenge) still opens.
+        self.start(self.claude)
+
+    def test_a_forwarded_authorize_link_no_browser_opened_still_shows_the_form(self):
+        # What the server cannot tell apart (SECURITY.md, "How the sign-in behaves"): a copy of the /authorize
+        # link that no browser opened yet. The owner's browser gets its own cookie and the form, which names the
+        # risk; the owner secret and the page's "started it yourself just now" are the control.
+        verifier, challenge = pkce()
+        owner = self.other_browser()
+        response = owner.get("/authorize", params=self.authorize_params(challenge))
+        self.assertEqual(response.status_code, 302, why(response))
+        page = owner.get("/consent", params={"req": query_of(response.headers["location"])["req"]})
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("gets access, even if it is not yours", page.text)
+        self.assertIn("If someone sent you this link, press Deny.", page.text)
 
     def test_a_wrong_cookie_value_is_refused(self):
         flow = self.start(self.claude)
