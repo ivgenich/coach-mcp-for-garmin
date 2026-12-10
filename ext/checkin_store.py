@@ -32,7 +32,6 @@ MIGRATE_LOCK_ID.
 
 from __future__ import annotations
 
-import contextlib
 import copy
 import datetime as dt
 import hmac
@@ -41,16 +40,17 @@ import os
 import re
 import secrets
 import threading
-from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import checkin
+import pg_store
 import plan_store as ps
 
 LOG = logging.getLogger("garmin_ext.checkin")
 
 SCHEMA = "history"
 SQL_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "history_sql", "006_checkins.sql")
-MIGRATE_LOCK_ID = 0x636F6163  # history_store.MIGRATE_LOCK_ID: the app, a worker and this never migrate at once
+MIGRATE_LOCK_ID = pg_store.MIGRATE_LOCK_ID  # the app, a worker and this never migrate at once
 # save()'s pg_advisory_xact_lock(SAVE_LOCK_CLASS, hashtext(account:day)): two int4 keys, a key space Postgres keeps
 # apart from the one-bigint MIGRATE_LOCK_ID. A hash collision only makes two saves wait for each other.
 SAVE_LOCK_CLASS = 0x63686B6E  # "chkn"
@@ -203,15 +203,16 @@ def _psycopg() -> Any:
     return psycopg
 
 
-def _db_error(text: str, exc: BaseException) -> StoreError:
-    """The StoreError for a driver error, and one log line with the SQLSTATE and the class name only."""
-    error = StoreError(text, exc)
-    LOG.warning("%s (%s)", text, error.label())
-    return error
+class PgCheckinStore(pg_store.PgStore):
+    """The store on Postgres (psycopg 3); its table comes from 006_checkins.sql (migrate()). The connection, _rows
+    and _meta_setdefault are pg_store.PgStore's."""
 
-
-class PgCheckinStore:
-    """The store on Postgres (psycopg 3); its table comes from 006_checkins.sql (migrate())."""
+    SCHEMA = SCHEMA
+    APPLICATION_NAME = "coach-mcp-checkin"
+    TEXT_CONNECT = "check-in: cannot connect to the database"
+    TEXT_ERROR = "check-in: database error"
+    LOG = LOG
+    ERROR = StoreError
 
     def __init__(self, dsn: str) -> None:
         if not isinstance(dsn, str) or not dsn.strip():
@@ -221,35 +222,6 @@ class PgCheckinStore:
 
     def __repr__(self) -> str:  # never the URL
         return "PgCheckinStore()"
-
-    @contextlib.contextmanager
-    def transaction(self) -> Iterator[Any]:
-        import jobqueue
-
-        try:  # the limits every history connection carries (jobqueue), named in pg_stat_activity
-            conn = self._psycopg.connect(
-                self._dsn,
-                connect_timeout=jobqueue.CONNECT_TIMEOUT_S,
-                application_name="coach-mcp-checkin",
-                options=jobqueue.pg_options(jobqueue.STATEMENT_TIMEOUT_MS),
-            )
-        except self._psycopg.Error as exc:
-            raise _db_error("check-in: cannot connect to the database", exc) from None
-        try:
-            with conn:
-                yield conn
-        except self._psycopg.Error as exc:
-            raise _db_error("check-in: database error", exc) from None
-        finally:
-            conn.close()
-
-    def _rows(self, conn: Any, sql: str, params: Optional[Tuple[Any, ...]] = None) -> List[Tuple[Any, ...]]:
-        try:
-            with conn.cursor() as cur:
-                cur.execute(sql, params)
-                return list(cur.fetchall()) if cur.description else []
-        except self._psycopg.Error as exc:
-            raise _db_error("check-in: database error", exc) from None
 
     def migrate(self) -> None:
         """006_checkins.sql, under history_store's advisory lock (a second service waits for the first)."""
@@ -277,17 +249,9 @@ class PgCheckinStore:
 
     def account_fp(self, profile_id: Any) -> str:
         pid = _profile(profile_id)
-        salt = secrets.token_hex(32)
-        sql = (
-            f"WITH ins AS (INSERT INTO {SCHEMA}.meta (key, value) VALUES (%s, %s) ON CONFLICT (key) DO NOTHING "
-            f"RETURNING value) SELECT value FROM ins UNION ALL SELECT value FROM {SCHEMA}.meta WHERE key = %s "
-            "LIMIT 1"
-        )
         with self.transaction() as c:
-            rows = self._rows(c, sql, (META_SALT, salt, META_SALT)) or self._rows(
-                c, f"SELECT value FROM {SCHEMA}.meta WHERE key = %s", (META_SALT,)
-            )
-        return ps.fingerprint(str(rows[0][0]), pid)
+            salt = self._meta_setdefault(c, META_SALT, secrets.token_hex(32))
+        return ps.fingerprint(salt, pid)
 
     def recorded_account(self) -> Tuple[Optional[str], bool]:
         with self.transaction() as c:

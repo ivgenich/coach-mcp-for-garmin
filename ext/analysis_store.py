@@ -67,6 +67,7 @@ import threading
 from typing import Any, Callable, Dict, Iterable, Iterator, List, Mapping, Optional, Set, Tuple
 
 import analysis_trend as at
+import pg_store
 import plan_store as ps
 
 LOG = logging.getLogger("garmin_ext.analysis")
@@ -74,7 +75,7 @@ LOG = logging.getLogger("garmin_ext.analysis")
 SCHEMA = "history"
 TABLE = f"{SCHEMA}.activity_analysis"
 SQL_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "history_sql", "008_activity_analysis.sql")
-MIGRATE_LOCK_ID = 0x636F6163  # history_store.MIGRATE_LOCK_ID
+MIGRATE_LOCK_ID = pg_store.MIGRATE_LOCK_ID
 META_SALT = ps.META_SALT
 META_ACCOUNT = ps.META_ACCOUNT
 META_MISMATCH = ps.META_MISMATCH
@@ -520,17 +521,19 @@ def _psycopg() -> Tuple[Any, Any]:
     return psycopg, Jsonb
 
 
-def _db_error(text: str, exc: BaseException) -> StoreError:
-    error = StoreError(text, exc)
-    LOG.warning("%s (%s)", text, error.label())
-    return error
-
-
 ROW_COLUMNS = ("activity_id", "rules_version", "day", "sport", "metrics_version", "result", "metrics", "extract")
 
 
-class PgAnalysisStore:
-    """The store on Postgres (psycopg 3); its table comes from 008_activity_analysis.sql (migrate())."""
+class PgAnalysisStore(pg_store.PgStore):
+    """The store on Postgres (psycopg 3); its table comes from 008_activity_analysis.sql (migrate()). The
+    connection, _use, _rows and _meta_setdefault are pg_store.PgStore's."""
+
+    SCHEMA = SCHEMA
+    APPLICATION_NAME = "coach-mcp-analysis"
+    TEXT_CONNECT = "analysis: cannot connect to the database"
+    TEXT_ERROR = "analysis: database error"
+    LOG = LOG
+    ERROR = StoreError
 
     def __init__(self, dsn: str, today: Callable[[], dt.date] = _today) -> None:
         if not isinstance(dsn, str) or not dsn.strip():
@@ -541,43 +544,6 @@ class PgAnalysisStore:
 
     def __repr__(self) -> str:  # never the URL
         return "PgAnalysisStore()"
-
-    @contextlib.contextmanager
-    def transaction(self) -> Iterator[Any]:
-        import jobqueue
-
-        try:
-            conn = self._psycopg.connect(
-                self._dsn,
-                connect_timeout=jobqueue.CONNECT_TIMEOUT_S,
-                application_name="coach-mcp-analysis",
-                options=jobqueue.pg_options(jobqueue.STATEMENT_TIMEOUT_MS),
-            )
-        except self._psycopg.Error as exc:
-            raise _db_error("analysis: cannot connect to the database", exc) from None
-        try:
-            with conn:
-                yield conn
-        except self._psycopg.Error as exc:
-            raise _db_error("analysis: database error", exc) from None
-        finally:
-            conn.close()
-
-    @contextlib.contextmanager
-    def _use(self, conn: Any) -> Iterator[Any]:
-        if conn is not None:
-            yield conn
-            return
-        with self.transaction() as own:
-            yield own
-
-    def _rows(self, conn: Any, sql: str, params: Optional[Tuple[Any, ...]] = None) -> List[Tuple[Any, ...]]:
-        try:
-            with conn.cursor() as cur:
-                cur.execute(sql, params)
-                return list(cur.fetchall()) if cur.description else []
-        except self._psycopg.Error as exc:
-            raise _db_error("analysis: database error", exc) from None
 
     def migrate(self) -> None:
         """008_activity_analysis.sql, under history_store's advisory lock."""
@@ -601,17 +567,9 @@ class PgAnalysisStore:
 
     def account_fp(self, profile_id: Any) -> str:
         pid = _profile(profile_id)
-        salt = secrets.token_hex(32)
-        sql = (
-            f"WITH ins AS (INSERT INTO {SCHEMA}.meta (key, value) VALUES (%s, %s) ON CONFLICT (key) DO NOTHING "
-            f"RETURNING value) SELECT value FROM ins UNION ALL SELECT value FROM {SCHEMA}.meta WHERE key = %s "
-            "LIMIT 1"
-        )
         with self.transaction() as c:
-            rows = self._rows(c, sql, (META_SALT, salt, META_SALT)) or self._rows(
-                c, f"SELECT value FROM {SCHEMA}.meta WHERE key = %s", (META_SALT,)
-            )
-        return ps.fingerprint(str(rows[0][0]), pid)
+            salt = self._meta_setdefault(c, META_SALT, secrets.token_hex(32))
+        return ps.fingerprint(salt, pid)
 
     def recorded_account(self) -> Tuple[Optional[str], bool]:
         with self.transaction() as c:

@@ -35,6 +35,7 @@ ENGINE_FILES = (
     "course_profile.py",
     "daily_status.py",
     "mcp2_compat.py",
+    "pg_store.py",
     "plan_bike.py",
     "plan_dto.py",
     "plan_engine.py",

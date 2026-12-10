@@ -1154,7 +1154,15 @@ class ProtocolIsComplete(unittest.TestCase):
         import inspect
 
         def public(cls):
-            return {n for n, v in vars(cls).items() if callable(v) and not n.startswith("_")}
+            """The public methods, the inherited ones too (PgPlanStore's transaction is pg_store.PgStore's); not
+            a class held as an attribute (PgStore.ERROR)."""
+            return {
+                n
+                for k in cls.__mro__
+                if k is not object
+                for n, v in vars(k).items()
+                if callable(v) and not n.startswith("_") and not isinstance(v, type)
+            }
 
         def params(fn):
             return [(p.name, p.kind, p.default) for p in inspect.signature(fn).parameters.values()]
