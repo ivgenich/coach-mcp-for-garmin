@@ -10,7 +10,7 @@
 # one. This file also holds coverage.py's settings (below).
 [project]
 name = "coach-mcp-for-garmin"
-version = "1.3.1"
+version = "1.4.0"
 description = "Your Garmin data and a training coach in Claude: an MCP server you deploy for yourself."
 # garminconnect 0.3.22 needs Python 3.12 or newer. The repository's own tests
 # and scripts still run on 3.10 (CI's stdlib leg): they never install this.

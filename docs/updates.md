@@ -5,7 +5,6 @@
 What a release means for you, the athlete and the owner of the server. Every change, with the
 numbers, is in [CHANGELOG.md](../CHANGELOG.md).
 
-<!-- Draft for 1.4.0: check the numbers, the date and the links at release. -->
 ### 1.4.0: one workout rep by rep, how it felt, and skills for Claude
 
 1.4.0 is a minor release: it adds a new read-only tool, `analyze_activity`, and three new switches, all off
