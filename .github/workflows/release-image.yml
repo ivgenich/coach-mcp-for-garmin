@@ -31,6 +31,9 @@
 #               both; only then it works the tags out again (a newer release
 #               may have been tagged while this one waited) and puts X.Y and
 #               latest on the same digest.
+#   mcpb        the Claude Desktop bundle (scripts/build-mcpb.py): built from
+#               the tagged commit, the file server.json names by SHA-256,
+#               attested and kept as a release file beside the images'.
 #   verify      on a clean runner with no login: pulls each image and checks
 #               the signature and the attestation against this workflow and
 #               this tag.
@@ -488,6 +491,58 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-files${{ matrix.suffix }}
+          path: ${{ runner.temp }}/release-files/
+          if-no-files-found: error
+          retention-days: 30
+
+  mcpb:
+    # The Claude Desktop bundle (docs/local-install.md), after the owner's approval: built from the tagged
+    # commit with scripts/build-mcpb.py, which writes the same bytes on every build and refuses a server.json
+    # whose mcpb entry is not this file and its SHA-256 (release check R14 checked the same before the tag).
+    # Attested like the images, and kept as release files for the owner to attach to the GitHub Release
+    # (docs/maintenance.md, "Releasing the images").
+    name: Claude Desktop bundle (.mcpb)
+    needs: [check, gate]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      # Sigstore's keyless certificate for the attestation, and storing the attestation.
+      id-token: write
+      attestations: write
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+      WORKFLOW_PATH: ${{ github.repository }}/.github/workflows/release-image.yml
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the bundle from the tagged commit; server.json must name it and its SHA-256
+        run: |
+          python3 -B scripts/build-mcpb.py --ref "$GITHUB_SHA" --out "$RUNNER_TEMP/release-files" --check-server-json
+          cd "$RUNNER_TEMP/release-files"
+          sha256sum -c coach-mcp-for-garmin.mcpb.sha256
+      - name: Attest the build provenance of the bundle
+        id: attest
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/release-files/coach-mcp-for-garmin.mcpb
+          # The storage record needs artifact-metadata: write; the attestation does not.
+          create-storage-record: false
+      - name: Keep the provenance bundle beside the file, and check it as a user would
+        env:
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          file="$RUNNER_TEMP/release-files/coach-mcp-for-garmin-$VERSION.mcpb.sigstore.json"
+          cp "$BUNDLE" "$file"
+          gh attestation verify "$RUNNER_TEMP/release-files/coach-mcp-for-garmin.mcpb" --bundle "$file" \
+            --repo "$GITHUB_REPOSITORY" --signer-workflow "$WORKFLOW_PATH" --source-ref "$GITHUB_REF" \
+            --deny-self-hosted-runners
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-files-mcpb
           path: ${{ runner.temp }}/release-files/
           if-no-files-found: error
           retention-days: 30

@@ -3,7 +3,7 @@
 The wheel puts this repository's ext/ at coach_garmin/ext/, config/enabled-tools*.txt at
 coach_garmin/config/ (launch.py reads ../config/ from its own folder, as in the image) and upstream's
 code at garmin_mcp/. ext/'s modules import each other by their bare names, as in the image, so ext/
-goes on sys.path first.
+goes on sys.path first. `python -m coach_garmin` runs coach-garmin.
 
 - coach-garmin: the server over stdio for Claude Desktop or Claude Code. stdio means no sign-in and no
   setup page (ext/auth_config.py): the client starts the server itself, on this computer.
@@ -12,15 +12,24 @@ goes on sys.path first.
   or GARMINTOKENS).
 """
 
+import importlib.util
 import os
 import sys
 
-EXT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ext")
+HERE = os.path.dirname(os.path.abspath(__file__))
+EXT = os.path.join(HERE, "ext")
+# Run from the sources instead of the wheel (a checkout, or the .mcpb folder should the host run
+# __main__.py as a file): ext/ and vendor/ are then two folders up, beside packaging/.
+SOURCE_ROOT = os.path.dirname(os.path.dirname(HERE))
 
 
 def _ext_on_path() -> None:
-    if EXT not in sys.path:
-        sys.path.insert(0, EXT)
+    ext = EXT if os.path.isdir(EXT) else os.path.join(SOURCE_ROOT, "ext")
+    if ext not in sys.path:
+        sys.path.insert(0, ext)
+    vendor = os.path.join(SOURCE_ROOT, "vendor")
+    if importlib.util.find_spec("garmin_mcp") is None and os.path.isdir(vendor):
+        sys.path.insert(1, vendor)
 
 
 def main() -> None:

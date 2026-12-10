@@ -99,6 +99,10 @@ only-include = [
   "vendor/garmin_mcp",
 ]
 exclude = ["ext/tests", "ext/README.md", "__pycache__", "*.pyc"]
+# An editable install (`uv run` without --no-editable, in a checkout or the
+# .mcpb folder) cannot use the sources mapping below: it puts these folders on
+# sys.path instead, and coach_garmin finds ext/ beside them.
+dev-mode-dirs = ["packaging", "vendor"]
 
 [tool.hatch.build.targets.wheel.sources]
 "packaging/coach_garmin" = "coach_garmin"

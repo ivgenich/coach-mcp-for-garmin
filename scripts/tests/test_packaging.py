@@ -18,6 +18,7 @@ import tempfile
 import unittest
 import zipfile
 from contextlib import redirect_stderr, redirect_stdout
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPTS = os.path.dirname(HERE)
@@ -134,6 +135,21 @@ class Dependencies(unittest.TestCase):
         for func in entries.values():
             self.assertTrue(callable(getattr(module, func)))
         self.assertEqual(module.EXT, os.path.join(ROOT, "packaging", "coach_garmin", "ext"))
+        self.assertEqual(module.SOURCE_ROOT, ROOT)
+
+    def test_from_the_sources_ext_and_vendor_go_on_the_path(self):
+        """Run from a checkout or the .mcpb folder (no coach_garmin/ext/): ROOT/ext, and ROOT/vendor when
+        garmin_mcp is not installed."""
+        module = load("coach_garmin_path_test", "packaging/coach_garmin/__init__.py")
+        saved = list(sys.path)
+        self.addCleanup(lambda: sys.path.__setitem__(slice(None), saved))
+        wanted = [os.path.join(ROOT, "ext"), os.path.join(ROOT, "vendor")]
+        sys.path[:] = [p for p in sys.path if p not in wanted]
+        with mock.patch.object(module.importlib.util, "find_spec", return_value=None):
+            module._ext_on_path()
+        self.assertEqual(sys.path[:2], wanted)
+        main = read(os.path.join(ROOT, "packaging", "coach_garmin", "__main__.py"))
+        self.assertIn("from coach_garmin import main", main)
 
 
 class Vendor(unittest.TestCase):
@@ -314,12 +330,184 @@ class Wheel(unittest.TestCase):
             {n for n in self.files if n.startswith("coach_garmin/") and not n.startswith("coach_garmin/ext/")},
             {
                 "coach_garmin/__init__.py",
+                "coach_garmin/__main__.py",
                 "coach_garmin/config/enabled-tools.txt",
                 "coach_garmin/config/enabled-tools-key.txt",
             },
         )
         self.assertIn("coach-garmin = coach_garmin:main", self.entry_points)
         self.assertIn("coach-garmin-login = coach_garmin:login_main", self.entry_points)
+
+
+def committed_tree(dest):
+    """Extract `git archive HEAD` into DEST with build-mcpb's own helper; False outside a git checkout."""
+    if not shutil.which("git") or tracked("ext") is None:
+        return False
+    load("build_mcpb_tree", "scripts/build-mcpb.py").extract_ref("HEAD", dest)
+    return True
+
+
+class Bundle(unittest.TestCase):
+    """scripts/build-mcpb.py: the .mcpb is the same bytes on every build, holds what the server needs and a
+    manifest that fits the v0.4 schema and the server's settings."""
+
+    def setUp(self):
+        self.bm = load("build_mcpb_under_test", "scripts/build-mcpb.py")
+        self.template = json.loads(read(os.path.join(ROOT, "packaging", "mcpb", "manifest.json")))
+
+    def fake_tree(self, tmp):
+        for rel, text in (
+            ("pyproject.toml", '[project]\nversion = "1.2.3"\n'),
+            ("uv.lock", "version = 1\n"),
+            ("LICENSE", "MIT\n"),
+            ("NOTICE", "notice\n"),
+            ("packaging/coach_garmin/__init__.py", ""),
+            ("packaging/mcpb/manifest.json", json.dumps(self.template)),
+            ("ext/version.py", 'VERSION = "1.2.3"\n'),
+            ("ext/launch.py", "x = 1\n"),
+            ("ext/README.md", "notes\n"),
+            ("ext/tests/test_x.py", "t\n"),
+            ("ext/__pycache__/launch.cpython-312.pyc", "\0"),
+            ("config/enabled-tools.txt", "get_stats\n"),
+            ("config/enabled-tools-key.txt", "get_stats\n"),
+            ("config/requirements-core.txt", "x\n"),
+            ("vendor/garmin_mcp/__init__.py", ""),
+            ("vendor/UPSTREAM.json", "{}\n"),
+            ("README.md", "readme\n"),
+        ):
+            path = os.path.join(tmp, *rel.split("/"))
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(text)
+
+    def test_the_same_bytes_with_the_files_the_server_needs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.fake_tree(tmp)
+            data, version = self.bm.bundle(tmp)
+            again, _ = self.bm.bundle(tmp)
+            # Another file time does not change the bytes.
+            os.utime(os.path.join(tmp, "ext", "launch.py"), (1, 1))
+            self.assertEqual(self.bm.bundle(tmp)[0], data)
+        self.assertEqual((data, version), (again, "1.2.3"))
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            infos = z.infolist()
+            names = [i.filename for i in infos]
+            built = json.loads(z.read("manifest.json"))
+        self.assertEqual(
+            names,
+            [
+                "LICENSE",
+                "NOTICE",
+                "config/enabled-tools-key.txt",
+                "config/enabled-tools.txt",
+                "ext/launch.py",
+                "ext/version.py",
+                "manifest.json",
+                "packaging/coach_garmin/__init__.py",
+                "pyproject.toml",
+                "uv.lock",
+                "vendor/garmin_mcp/__init__.py",
+            ],
+        )
+        for info in infos:
+            with self.subTest(name=info.filename):
+                self.assertEqual(info.date_time, (1980, 1, 1, 0, 0, 0))
+                self.assertEqual(info.compress_type, zipfile.ZIP_STORED)
+                self.assertEqual(info.external_attr >> 16, 0o100644)
+        self.assertEqual(built, {**self.template, "version": "1.2.3"})
+
+    def test_a_missing_file_or_another_version_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.fake_tree(tmp)
+            with open(os.path.join(tmp, "pyproject.toml"), "w", encoding="utf-8") as f:
+                f.write('[project]\nversion = "1.2.4"\n')
+            with self.assertRaises(ValueError):
+                self.bm.bundle(tmp)
+            with open(os.path.join(tmp, "pyproject.toml"), "w", encoding="utf-8") as f:
+                f.write('[project]\nversion = "1.2.3"\n')
+            os.remove(os.path.join(tmp, "uv.lock"))
+            with self.assertRaises(ValueError):
+                self.bm.bundle(tmp)
+
+    def test_the_committed_tree_builds_and_holds_no_tests(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            if not committed_tree(tmp):
+                self.skipTest("needs git and a checkout")
+            data, version = self.bm.bundle(tmp)
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            names = z.namelist()
+            built = json.loads(z.read("manifest.json"))
+        self.assertEqual(built["version"], version)
+        self.assertIn("ext/launch.py", names)
+        self.assertIn("vendor/garmin_mcp/LICENSE", names)
+        self.assertIn("packaging/coach_garmin/__main__.py", names)
+        self.assertIn(built["server"]["entry_point"], names)
+        self.assertFalse([n for n in names if n.startswith("ext/tests/") or n == "ext/README.md"])
+        self.assertFalse([n for n in names if n.startswith((".venv/", "server/lib/", "server/venv/"))])
+
+    def test_the_manifest_fits_the_schema_and_the_server(self):
+        manifest = {**self.template, "version": "1.2.3"}
+        try:
+            import jsonschema
+        except ImportError:
+            jsonschema = None
+        if jsonschema is not None:
+            schema = json.loads(read(os.path.join(HERE, "mcpb-manifest-v0.4.schema.json")))
+            jsonschema.validate(manifest, schema)
+        self.assertEqual(manifest["manifest_version"], "0.4")
+        self.assertEqual(manifest["server"]["type"], "uv")
+        config = manifest["server"]["mcp_config"]
+        self.assertEqual(config["command"], "uv")
+        # Exactly uv.lock's packages (--frozen), installed, not linked to the folder (--no-editable), on the
+        # Python CI tests (3.12), from the bundle's own folder.
+        self.assertEqual(
+            config["args"],
+            ["run", "--frozen", "--no-editable", "--python", "3.12", "--directory", "${__dirname}", "coach-garmin"],
+        )
+        self.assertEqual(manifest["compatibility"]["runtimes"]["python"], ">=3.12")
+        # Every variable is a real setting, filled from a user_config entry of the same name, and only the
+        # key is optional and secret. GARMIN_AUTH has no default, as in the server and server.json.
+        example = read(os.path.join(ROOT, ".env.example"))
+        users = manifest["user_config"]
+        for name, value in config["env"].items():
+            with self.subTest(name=name):
+                self.assertRegex(example, r"(?m)^#? ?%s=" % name)
+                self.assertEqual(value, "${user_config.%s}" % name.lower())
+        self.assertEqual(set(users), {name.lower() for name in config["env"]})
+        self.assertTrue(users["garmin_personal_api_key"]["sensitive"])
+        self.assertFalse(users["garmin_personal_api_key"]["required"])
+        self.assertNotIn("default", users["garmin_auth"])
+        self.assertTrue(users["garmin_auth"]["required"] and users["report_tz"]["required"])
+        self.assertEqual(
+            [k for k, v in users.items() if v.get("sensitive")], ["garmin_personal_api_key"], "only the key is secret"
+        )
+
+    def test_server_json_must_name_the_release_file_and_its_hash(self):
+        sha = "a" * 64
+        url = self.bm.RELEASE_URL.format(version="1.2.3")
+        self.assertEqual(
+            url, "https://github.com/ivgenich/coach-mcp-for-garmin/releases/download/v1.2.3/coach-mcp-for-garmin.mcpb"
+        )
+        good = {"packages": [{"registryType": "oci"}, {"registryType": "mcpb", "identifier": url, "fileSha256": sha}]}
+        self.assertEqual(self.bm.server_json_problems(json.dumps(good), "1.2.3", sha), [])
+        (problem,) = self.bm.server_json_problems(json.dumps(good), "1.2.3", "b" * 64)
+        self.assertIn("run scripts/build-mcpb.py --write-server-json", problem)
+        (problem,) = self.bm.server_json_problems(json.dumps(good), "1.2.4", sha)
+        self.assertIn("identifier must be", problem)
+        (problem,) = self.bm.server_json_problems(json.dumps({"packages": []}), "1.2.3", sha)
+        self.assertIn("one mcpb package", problem)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "server.json")
+            old = self.bm.RELEASE_URL.format(version="1.2.2")
+            text = '{\n  "packages": [\n    {"identifier": "%s",\n     "fileSha256": "%s"}\n  ]\n}\n' % (old, "0" * 64)
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(text)
+            self.bm.write_server_json(path, "1.2.3", sha)
+            self.assertEqual(read(path), text.replace(old, url).replace("0" * 64, sha))
+            with open(path, "w", encoding="utf-8") as f:
+                f.write("{}")
+            with self.assertRaises(ValueError):
+                self.bm.write_server_json(path, "1.2.3", sha)
 
 
 if __name__ == "__main__":

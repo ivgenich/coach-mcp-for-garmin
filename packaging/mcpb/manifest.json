@@ -1,0 +1,63 @@
+{
+  "manifest_version": "0.4",
+  "name": "coach-mcp-for-garmin",
+  "display_name": "Coach MCP for Garmin",
+  "version": "0.0.0",
+  "description": "Your Garmin Connect data and a rule-based training coach in Claude. Every tool only reads.",
+  "long_description": "Runs on this computer and reads one person's Garmin Connect data: activities, sleep, HRV, training status and more, with a daily and weekly status computed by fixed, versioned rules. full mode logs in to Garmin once with coach-garmin-login in a terminal; key mode uses a Garmin Personal API key, with fewer tools. Plans, check-ins, feedback and stored analyses need the hosted setup with a database. Not affiliated with Garmin. Not medical advice.",
+  "author": {
+    "name": "ivgenich",
+    "url": "https://github.com/ivgenich"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ivgenich/coach-mcp-for-garmin"
+  },
+  "homepage": "https://github.com/ivgenich/coach-mcp-for-garmin",
+  "documentation": "https://github.com/ivgenich/coach-mcp-for-garmin/blob/main/docs/local-install.md",
+  "support": "https://github.com/ivgenich/coach-mcp-for-garmin/issues",
+  "license": "MIT",
+  "keywords": ["garmin", "training", "fitness", "sleep", "hrv"],
+  "server": {
+    "type": "uv",
+    "entry_point": "packaging/coach_garmin/__main__.py",
+    "mcp_config": {
+      "command": "uv",
+      "args": ["run", "--frozen", "--no-editable", "--python", "3.12", "--directory", "${__dirname}", "coach-garmin"],
+      "env": {
+        "GARMIN_AUTH": "${user_config.garmin_auth}",
+        "REPORT_TZ": "${user_config.report_tz}",
+        "GARMIN_PERSONAL_API_KEY": "${user_config.garmin_personal_api_key}"
+      }
+    }
+  },
+  "tools_generated": true,
+  "user_config": {
+    "garmin_auth": {
+      "type": "string",
+      "title": "Garmin mode",
+      "description": "full: every tool; log in once first with coach-garmin-login in a terminal. key: a Garmin Personal API key, fewer tools.",
+      "required": true
+    },
+    "report_tz": {
+      "type": "string",
+      "title": "Time zone",
+      "description": "Your IANA time zone, such as Europe/London: the status tools use it for today and yesterday.",
+      "required": true
+    },
+    "garmin_personal_api_key": {
+      "type": "string",
+      "title": "Garmin Personal API key",
+      "description": "key mode only: the key you created in Garmin Connect on the web. Leave it empty in full mode.",
+      "required": false,
+      "sensitive": true,
+      "default": ""
+    }
+  },
+  "compatibility": {
+    "platforms": ["darwin", "win32", "linux"],
+    "runtimes": {
+      "python": ">=3.12"
+    }
+  }
+}

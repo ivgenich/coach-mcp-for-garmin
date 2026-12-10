@@ -209,7 +209,9 @@ class Permissions(unittest.TestCase):
         self.jobs = jobs(RELEASE)
 
     def test_the_jobs(self):
-        self.assertEqual(list(self.jobs), ["check", "ci-passed", "gate", "build-test", "build-push", "merge", "verify"])
+        self.assertEqual(
+            list(self.jobs), ["check", "ci-passed", "gate", "build-test", "build-push", "merge", "mcpb", "verify"]
+        )
 
     def test_read_only_by_default(self):
         self.assertRegex(read(RELEASE), r"(?m)^permissions:\n  contents: read\n\n")
@@ -222,6 +224,7 @@ class Permissions(unittest.TestCase):
             "build-test": {"contents": "read"},
             "build-push": {"contents": "read", "packages": "write"},
             "merge": {"contents": "read", "packages": "write", "id-token": "write", "attestations": "write"},
+            "mcpb": {"contents": "read", "id-token": "write", "attestations": "write"},
             "verify": {"contents": "read", "attestations": "read"},
         }
         for name, lines in self.jobs.items():
@@ -645,6 +648,36 @@ class ReleaseChecks(unittest.TestCase):
             '            --signer-workflow "$WORKFLOW_PATH" --source-ref "$GITHUB_REF" --deny-self-hosted-runners',
             check,
         )
+
+    def test_the_mcpb_is_built_after_the_gate_checked_against_server_json_and_attested(self):
+        """The Claude Desktop bundle: after the owner's approval, built from the tagged commit with the hash
+        server.json carries, attested, its provenance bundle checked, and kept as release files."""
+        job = self.jobs["mcpb"]
+        self.assertIn("    needs: [check, gate]", job)
+        self.assertIn("    " + ON_TAG, job)
+        found = steps(job)
+        at = lambda text: next(i for i, step in enumerate(found) if text in step)  # noqa: E731
+        build, attest = at("build-mcpb.py"), at("actions/attest@")
+        keep, upload = at("Keep the provenance bundle"), at("actions/upload-artifact@")
+        self.assertEqual([build, attest, keep, upload], [1, 2, 3, 4])
+        self.assertIn(
+            'python3 -B scripts/build-mcpb.py --ref "$GITHUB_SHA" --out "$RUNNER_TEMP/release-files" '
+            "--check-server-json",
+            found[build],
+        )
+        self.assertIn("sha256sum -c coach-mcp-for-garmin.mcpb.sha256", found[build])
+        self.assertIn(
+            "          subject-path: ${{ runner.temp }}/release-files/coach-mcp-for-garmin.mcpb\n", found[attest]
+        )
+        self.assertIn('file="$RUNNER_TEMP/release-files/coach-mcp-for-garmin-$VERSION.mcpb.sigstore.json"', found[keep])
+        self.assertIn('--bundle "$file"', found[keep])
+        self.assertIn("--deny-self-hosted-runners", found[keep])
+        for line in (
+            "name: release-files-mcpb",
+            "path: ${{ runner.temp }}/release-files/",
+            "if-no-files-found: error",
+        ):
+            self.assertIn("          " + line + "\n", found[upload])
 
     def test_attestation_and_signature_are_on_the_digest(self):
         found = steps(self.jobs["merge"])

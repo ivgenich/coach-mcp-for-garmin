@@ -699,13 +699,15 @@ that is the reminder):
 2. Then approve the waiting `owner approval` job (the `release` environment): GitHub asks only after
    CI passed. Until then no job that can write a package has started.
 3. When the run is green, copy the two `pinned:` lines from the run's summary (version and
-   digest of each image) into the GitHub Release notes the same day, and attach the run's two
-   release files, the signed provenance bundles of the images, when you create the release:
+   digest of each image) into the GitHub Release notes the same day, and attach the run's release
+   files when you create the release: the signed provenance bundles of the two images, and the Claude
+   Desktop bundle `coach-mcp-for-garmin.mcpb` with its `.sha256` and its own provenance bundle (the
+   `mcpb` job):
    `gh run download <run id> -p 'release-files*' -D release-files`, then
-   `gh release create vX.Y.Z --verify-tag --title X.Y.Z --notes-file <notes> release-files/*/*.sigstore.json`.
+   `gh release create vX.Y.Z --verify-tag --title X.Y.Z --notes-file <notes> release-files/*/*`.
    The repository's releases are immutable (Settings, General, Releases), so files cannot be added
-   once a release is published; the run's `verify` jobs have already checked both files against the
-   images. A release with no files is one OpenSSF Scorecard skips (Signed-Releases). The next release's commit adds
+   once a release is published; the run's `verify` jobs have already checked the images' files against
+   the images, and the `mcpb` job the bundle's against the bundle. A release with no files is one OpenSSF Scorecard skips (Signed-Releases). The next release's commit adds
    the same two values to `config/image-digests.txt` on `main`, one a line as
    `<name>:X.Y.Z@sha256:<digest>` (a digest exists only once the image does, and `main` keeps one
    commit per release, so there is no commit of its own after the tag). `scripts/setup.sh` then

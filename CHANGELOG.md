@@ -14,6 +14,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
   server over stdio) and `coach-garmin-login` (the Garmin login), pinned to the image's packages (`uv.lock`); it
   carries upstream garmin_mcp's code at the Dockerfile's commit (`vendor/garmin_mcp/`, copied and checked by
   `scripts/vendor-upstream.py`). The image is built as before.
+- A Claude Desktop bundle, `coach-mcp-for-garmin.mcpb` (`scripts/build-mcpb.py`, the same bytes on every build):
+  Claude Desktop runs it with uv from its `uv.lock`, and asks for the Garmin mode, the time zone and, in `key`
+  mode, the key. The release workflow builds it from the tag, checks it against `server.json` and attests it.
 - Evals for 1.4.0: get_metric_trend (M01, M02), the explain field (X01), felt harder than usual (U01) and
   log_feedback's activity form (L36, L37) in new analysis and activity-feedback worlds; A01 asks for the fins
   lengths to be called suspected and runs in the coach Project too; the ladder grader reads conditions, other
