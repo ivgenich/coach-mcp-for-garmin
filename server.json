@@ -81,6 +81,13 @@
           "description": "key mode only: your Garmin Personal API key",
           "isRequired": false,
           "isSecret": true
+        },
+        {
+          "name": "LOCAL_DB",
+          "description": "true: keep plans (full mode), check-ins, feedback and stored analyses in one file on this computer; default false",
+          "isRequired": false,
+          "default": "false",
+          "choices": ["true", "false"]
         }
       ]
     }
