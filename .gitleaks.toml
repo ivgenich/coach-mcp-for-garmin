@@ -31,3 +31,13 @@ regexes = ['''\.key,\s*"(?:Africa|America|Antarctica|Asia|Atlantic|Australia|Eur
 description = "single-use plan tokens of eval runs (ct1., at1., xt1.)"
 regexTarget = "match"
 regexes = ['''(?:commit|apply|cancel)_token\\?"\s*:\s*\\?"(?:ct1|at1|xt1)\.[A-Za-z0-9_-]{32}\\?"''']
+
+# vendor/UPSTREAM.json (scripts/vendor-upstream.py) records the SHA-256 of each vendored upstream file; a name
+# such as "token_utils.py" next to 64 hex digits reads as a key to the generic-api-key rule. Only in that file,
+# and only a .py file name followed by a SHA-256.
+[[allowlists]]
+description = "SHA-256 digests of the vendored upstream files (vendor/UPSTREAM.json)"
+condition = "AND"
+paths = ['''^vendor/UPSTREAM\.json$''']
+regexTarget = "match"
+regexes = ['''^[A-Za-z0-9_-]+\.py"\s*:\s*"[0-9a-f]{64}"$''']
