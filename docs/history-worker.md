@@ -27,7 +27,8 @@ updates the database tables when it starts.
 
 - The **app** answers the history tools from Postgres. It never runs jobs. At startup it
   adds the catch-up jobs in the background, so a first deploy starts indexing without
-  waiting for the scheduler.
+  waiting for the scheduler. When the database fails, it tries again after 5 s, 15 s and 60 s, then
+  every 5 minutes, until the migrations and the catch-up jobs are both done.
 - The **worker** takes jobs from the queue, calls Garmin under the shared call guard
   (below), computes the embeddings and writes Postgres. It serves nothing and needs no
   port, domain or volume.

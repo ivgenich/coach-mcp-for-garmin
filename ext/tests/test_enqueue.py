@@ -59,10 +59,12 @@ class Run(unittest.TestCase):
             raise ConnectionError("db down: password=hunter2")
 
         with self.assertLogs("garmin_ext.enqueue", "WARNING") as logs:
-            self.assertEqual(enqueue.catch_up(q, MONDAY, plan=broken), {"planned": 0, "added": 0})
+            self.assertEqual(enqueue.catch_up(q, MONDAY, plan=broken), {"planned": 0, "added": 0, "failed": True})
         self.assertNotIn("hunter2", "\n".join(logs.output))
         with self.assertLogs("garmin_ext.enqueue", "INFO"):
-            self.assertEqual(enqueue.catch_up(q, MONDAY, plan=fake_plan)["added"], 2)
+            out = enqueue.catch_up(q, MONDAY, plan=fake_plan)
+        self.assertEqual(out["added"], 2)
+        self.assertNotIn("failed", out)
 
     def test_broken_telemetry_is_ignored(self):
         q = MemoryJobQueue()

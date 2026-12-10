@@ -174,6 +174,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
   marking the activity "nothing to store" for good under the same rules version, and a live `analyze_activity`
   call with such a read no longer replaces an analysis already stored
   ([History worker](docs/history-worker.md#stored-activity-analyses)).
+- History search: when the app's startup migrations work and adding the catch-up jobs then fails, the app tries
+  the startup again as for a failed migration, instead of leaving the jobs to the next scheduled enqueue
+  ([History worker](docs/history-worker.md)).
 
 ### Security
 

@@ -454,7 +454,8 @@ def start_catch_up(features, guard, telemetry):
     the job queue's), then the catch-up jobs: enqueue.catch_up(), which gets `telemetry` and enqueues
     history_jobs.scheduled_jobs() once, in one transaction (the sweep, a rebuild after a version change, the
     analysis sweep). A failure is one WARNING line (its type only), and the whole startup is tried again
-    (retry_setup: every step is safe to run again), so the tables are there once the database answers."""
+    (retry_setup: every step is safe to run again), so the tables are there once the database answers; so is an
+    enqueue that failed after the migrations worked (catch_up answers "failed")."""
     guard_state = getattr(guard, "_state", None)
 
     def attempt():
@@ -472,6 +473,8 @@ def start_catch_up(features, guard, telemetry):
             queue.migrate()
             today = datetime.datetime.now(status_common.zone()).date()
             out = enqueue.catch_up(queue, today, store=store, telemetry=telemetry)
+            if isinstance(out, dict) and out.get("failed"):
+                return False  # the enqueue failed after the migrations (catch_up logged it): the whole step again
             added = out.get("added") if isinstance(out, dict) else None
             log.info("history search: startup catch-up enqueued %s jobs", added if isinstance(added, int) else "the")
         except Exception as exc:  # noqa: BLE001
