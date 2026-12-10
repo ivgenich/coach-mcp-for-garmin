@@ -35,7 +35,7 @@ The script writes `backtest.md` and `backtest.json` to the `--out` folder and pr
 never prints a health value, and it sends nothing anywhere.
 
 Its tests use a synthetic athlete only: `python3 -B -m unittest discover -s lab -t lab -p test_backtest.py`
-from the repository root.
+from the repository root (`-p test_illness_backtest.py` for the illness watch backtest below).
 
 ## What it counts
 
@@ -112,6 +112,60 @@ The rule runs in this report only. It is not in the daily status and it never al
   little.
 - Training data only, not medical advice. An alert-style illness watch in the product would be "ongoing
   monitoring" in the sense of FDA's January 2026 wellness guidance; that is one more reason it stays a report.
+
+## Illness watch backtest
+
+A second offline script, `lab/illness_backtest.py`, for the illness watch on the roadmap: it replays a few
+candidate rules over your stored days and counts how often each would have fired, before any of them may go
+near the daily status. It reads the same export, writes `illness.md` and `illness.json` to the `--out` folder
+(outside the repository, as above) and prints one line of counts. It never prints a health value and sends
+nothing anywhere. Nothing in the server, its tools, its rules versions or its advice changes.
+
+```
+psql "$DATABASE_URL" -At -f lab/backtest_export.sql | python3 lab/illness_backtest.py - --out ~/backtest/illness
+```
+
+With `-` the export goes straight from `psql` into the script, so no copy of your data lands on disk; a file
+path works too. `--account` works as above.
+
+**The rules** (version 1, `PARAMS` and `RULES` in the script). Each compares one morning's numbers with your own
+baseline: the median of the 28 days before that morning (at least 14 with a value). The baseline never reads
+the morning itself or a later day, so a rule only uses what was known that morning. The signals: resting heart
+rate 4 bpm or more above its baseline, night breathing rate (`resp_sleep_avg`) 1 breath a minute or more above,
+night average SpO2 (`spo2_avg`) 2 points or more below. The margins are choices for this backtest, not values
+from a paper.
+
+| Rule | Fires when |
+|---|---|
+| `rhr_only` | resting HR up (for comparison) |
+| `rhr_resp` | resting HR up and breathing rate up |
+| `rhr_spo2` | resting HR up and SpO2 down |
+| `rhr_resp_or_spo2` | resting HR up, and breathing rate up or SpO2 down |
+| `rhr_resp_2d` | `rhr_resp` on 2 mornings in a row (it fires on the second) |
+| `rhr_resp_or_spo2_2d` | `rhr_resp_or_spo2` on 2 mornings in a row |
+
+To try other margins or rules, pass `--rules FILE` with a JSON object such as
+`{"params": {"rhr_rise_bpm": 5, "lead_days": 2}, "rules": {"mine": {"also": "spo2", "days": 2}}}`. The file's
+rules replace the default set, and the report's version then reads `custom`.
+
+**What it counts, per rule:**
+
+- mornings it ran, days and runs it fired (consecutive days are one run), fires per 100 mornings, and the dates;
+- mornings it could not run, by reason, with dates: `no_row`, `empty_day`, a signal missing that morning (for
+  example `spo2_missing`), or a baseline with too few values (`rhr_baseline_short`). A rule that is already
+  settled without the missing signal still runs: resting HR not up means "no", whatever SpO2 says;
+- against the symptom check-ins, once for either symptom group and once for `chest_fever_aches` only: illnesses
+  (a run of symptom days, as above) **found** when the rule fired on one of the 3 mornings before the first
+  symptom day, **missed** when it ran on one of them and stayed quiet, **not scorable** when it could run on none
+  of them; the **lead time** of each found illness (days from the first alert to the first symptom day);
+- each run of alerts outside an illness is a **hit** when an illness begins in the 3 days after it, a **false
+  alarm** when none does and you answered the symptoms question on one of those days, else **unlabelled**;
+  the positive predictive value per run, with its interval; fire days while already ill, apart.
+
+**Caveats.** Labels are few: check-ins are kept 90 days and a person has few colds a year, so the rates are
+very uncertain and a run on most stored days is unlabelled. Garmin's resting HR for a day can still change after
+the morning, and the stored value is the last one fetched, so `rhr` may hold a little of the day after the
+morning. Breathing rate and SpO2 need a watch that records them at night. The other caveats above hold too.
 
 A threshold change you decide on after reading the report goes the usual way: see
 [Daily status, Calibration](daily-status.md#calibration).

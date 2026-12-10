@@ -28,6 +28,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - `search_history` takes `sport`, `min_km`, `max_km`, `min_minutes` and `max_minutes`, so "when was my last swim
   over 3 km?" has an answer; day results show each sport's km and sessions, week results its km. It reads the
   totals the index already stores: no rebuild ([History search](docs/history-search.md#the-sport-filter)).
+- Lab: an offline illness watch backtest that counts how often candidate rules (resting HR up, with breathing
+  rate up or SpO2 down) would have fired over your own stored days, against your symptom check-ins; nothing in
+  the server changes ([Own-history backtest](docs/backtest.md#illness-watch-backtest)).
 
 ## [1.4.0] - 2026-12-10
 

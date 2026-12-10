@@ -18,7 +18,8 @@ the agent:  plan_get -> [translate request -> edits] -> plan_preview -> refused?
 ```
 
 Also in `lab/`, apart from the model: the [own-history backtest](../docs/backtest.md) (`lab/backtest.py`), an
-offline report of the daily flags over the athlete's own stored days.
+offline report of the daily flags over the athlete's own stored days, and the illness watch backtest
+(`lab/illness_backtest.py`), which counts how often candidate illness rules would have fired.
 
 **Nothing here is part of the product.** The coach server never imports `lab/`, and production advice
 stays with the fixed, versioned rules. The trained model runs only in the lab, or next to Claude for
