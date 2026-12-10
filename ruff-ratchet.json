@@ -5,10 +5,6 @@
  "ext/daily_status.py": {
   "PLR0915": 81
  },
- "ext/feature_config.py": {
-  "C901": 31,
-  "PLR0915": 89
- },
  "ext/launch.py": {
   "C901": 30
  },

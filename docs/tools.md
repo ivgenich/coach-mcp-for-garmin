@@ -184,6 +184,8 @@ To turn it on:
 - **Docker**: the only database there comes with history search. Turn history search on, then add
   `CHECKIN=on` to `.env` ([History search and training plans](deploy-docker.md#history-search-and-training-plans)).
 - Render, Fly.io and Coolify: their templates have no Postgres database, so the check-in is not set up there.
+- **A local install** (Claude Desktop or Claude Code start the server over stdio): set `LOCAL_DB=on` and
+  `CHECKIN=on`; the check-ins are kept in a SQLite file ([Local database](local-database.md)).
 
 Cost: on Railway the Postgres service is about $3-5 a month ([History worker: Cost](history-worker.md#cost)).
 With history search already on, the check-in uses its database and costs nothing more.
@@ -215,7 +217,8 @@ cannot name `log_checkin` (it may leave `get_checkins` out). The rules are in
 
 With `ANALYSIS_STORE=on` (from 1.4.0; off by default) the server keeps `analyze_activity`'s results in the app's
 own database, never Garmin, and has one more read-only tool, `get_metric_trend`, in full and key mode. The switch
-needs `DATABASE_URL` and an image built with `HISTORY=1`. Set it on the app (the tool, and storing each
+needs `DATABASE_URL` and an image built with `HISTORY=1` (a local install: `LOCAL_DB`,
+[Local database](local-database.md)). Set it on the app (the tool, and storing each
 `analyze_activity` answer) and, with history search on, on the worker and the scheduler too: the worker then
 analyses and stores the last 6 months, paced ([History worker: stored activity
 analyses](history-worker.md#stored-activity-analyses)). With the switch off nothing is stored, `analyze_activity`

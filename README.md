@@ -253,7 +253,8 @@ All pages, grouped: [docs/README.md](docs/README.md).
   [Garmin modes and login](docs/garmin-login.md) · [Connect Claude](docs/connect-claude.md)
 - **Use:** [Tools](docs/tools.md) · [Daily status](docs/daily-status.md) ·
   [Weekly status](docs/weekly-status.md) · [Training plans](docs/training-plan.md) ·
-  [History search](docs/history-search.md) · [Skills](docs/skills.md)
+  [History search](docs/history-search.md) · [Skills](docs/skills.md) ·
+  [Local database](docs/local-database.md)
 - **Operate:** [Maintenance](docs/maintenance.md) · [Updates and versions](docs/updates.md) ·
   [Troubleshooting](docs/troubleshooting.md) · [Tracing](docs/tracing.md) ·
   [History worker](docs/history-worker.md)

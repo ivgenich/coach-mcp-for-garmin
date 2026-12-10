@@ -35,6 +35,11 @@ and so what a MAJOR, MINOR or PATCH release may change:
   show when the last Garmin call worked and when one last failed, with a fixed reason (login, rate limit, no
   answer, guard pause), so an expired login shows before a tool fails; times and reason names only
   ([Is Garmin still working?](docs/garmin-login.md#is-garmin-still-working)).
+- A local database, off by default (`LOCAL_DB=on` or a file path; stdio only, not beside `DATABASE_URL` or
+  `HISTORY_SEARCH`, not with `PLAN_WRITES`): one owner-only SQLite file (Python's own `sqlite3`) keeps the plans
+  with plan tracking and feedback per activity, the check-ins and the stored analyses of a local install, with
+  the Postgres stores' rules and retention; the signed-in Garmin account is bound from one guarded read at each
+  start; no history search or worker ([Local database](docs/local-database.md)).
 
 ## [1.4.0] - 2026-12-10
 

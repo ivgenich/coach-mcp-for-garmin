@@ -459,6 +459,117 @@ class Checkin(unittest.TestCase):
         self.assertLessEqual(len(fc.ERR_C2), 120)
 
 
+class LocalDb(unittest.TestCase):
+    """LOCAL_DB (1.4.1): a local install's SQLite file in place of Postgres, over stdio only, never beside
+    DATABASE_URL or HISTORY_SEARCH, never with PLAN_WRITES; the hosted setups' lines stay as they were."""
+
+    HOME = {"HOME": "/home/runner"}
+    ALL = {
+        "PLAN_TOOLS": "on",
+        "PLAN_TRACKING": "on",
+        "ACTIVITY_FEEDBACK": "on",
+        "CHECKIN": "on",
+        "ANALYSIS_STORE": "on",
+    }
+
+    def test_off_by_default(self):
+        for env in ({}, {"LOCAL_DB": "off"}, {"LOCAL_DB": " OFF "}, {"LOCAL_DB": ""}):
+            with self.subTest(env=sorted(env)):
+                self.assertEqual(fc.problems(env), [])
+                self.assertIsNone(fc.load(env).local_db)
+        self.assertIsNone(fc.FeatureConfig().local_db)
+
+    def test_on_turns_on_the_plans_check_ins_and_analyses_without_postgres(self):
+        env = {**FULL, **self.HOME, **self.ALL, "LOCAL_DB": "on"}
+        self.assertEqual(fc.problems(env), [])
+        cfg = fc.load(env)
+        self.assertEqual(cfg.local_db, "/home/runner/.local/share/coach-mcp/coach.db")
+        self.assertEqual(
+            (cfg.plan_tools, cfg.plan_tracking, cfg.activity_feedback, cfg.checkin, cfg.analysis_store),
+            (True, True, True, True, True),
+        )
+        self.assertFalse(cfg.history or cfg.database_url_set or cfg.plan_writes)
+        self.assertEqual(
+            cfg.summary(),
+            "plan tools on, plan tracking on, activity feedback on, check-in on, analysis store on, local database on",
+        )
+        self.assertNotIn("runner", repr(cfg))  # the path names the user: never in a startup line
+        stdio = {**env, "GARMIN_MCP_TRANSPORT": " STDIO "}
+        self.assertEqual((fc.problems(stdio), fc.load(stdio).local_db), ([], cfg.local_db))
+
+    def test_check_ins_and_analyses_in_key_mode_but_plans_need_full_mode(self):
+        env = {**KEY, **self.HOME, "LOCAL_DB": "on", "CHECKIN": "on", "ANALYSIS_STORE": "on"}
+        self.assertEqual(fc.problems(env), [])
+        self.assertTrue(fc.load(env).checkin and fc.load(env).analysis_store)
+        self.assertEqual(fc.problems({**env, "PLAN_TOOLS": "on"}), [fc.ERR_P4])
+
+    def test_the_file_path(self):
+        cases = {
+            "/data/coach.db": "/data/coach.db",
+            "~/coach.db": "/home/runner/coach.db",
+            " /a b/c.db ": "/a b/c.db",
+        }
+        for raw, path in cases.items():
+            with self.subTest(raw=raw):
+                env = {**self.HOME, "LOCAL_DB": raw}
+                self.assertEqual((fc.problems(env), fc.load(env).local_db), ([], path))
+        for raw in ("coach.db", "./coach.db", "~other/x.db", "/a\nb.db", "/" + "a" * 1100, "yes"):
+            with self.subTest(raw=raw[:12]):
+                env = {**self.HOME, "LOCAL_DB": raw}
+                self.assertEqual(fc.problems(env), [fc.ERR_L1])
+                self.assertIsNone(fc.load(env).local_db)
+
+    def test_the_default_folder(self):
+        path = fc.default_local_path
+        self.assertEqual(path({"XDG_DATA_HOME": "/x", "HOME": "/h"}), "/x/coach-mcp/coach.db")
+        self.assertEqual(path({"XDG_DATA_HOME": "rel", "HOME": "/h"}), "/h/.local/share/coach-mcp/coach.db")
+        self.assertIsNone(path({}))
+        self.assertIsNone(path({"HOME": "relative"}))
+        self.assertEqual(fc.problems({"LOCAL_DB": "on"}), [fc.ERR_L4])
+        self.assertIsNone(fc.load({"LOCAL_DB": "on"}).local_db)
+
+    def test_only_over_stdio_and_never_on_a_platform(self):
+        for extra in (
+            {"GARMIN_MCP_TRANSPORT": "streamable-http"},
+            {"GARMIN_MCP_TRANSPORT": "sse"},
+            {"RAILWAY_ENVIRONMENT_ID": "x"},
+            {"RENDER": "true", "RENDER_SERVICE_ID": "x"},
+            {"FLY_APP_NAME": "x", "FLY_MACHINE_ID": "y"},
+        ):
+            with self.subTest(extra=sorted(extra)):
+                env = {**FULL, **self.HOME, **self.ALL, **extra, "LOCAL_DB": "on"}
+                lines = fc.problems(env)
+                self.assertIn(fc.ERR_L2, lines)
+                self.assertIn(fc.ERR_P3, lines)  # no database at all then: the hosted lines, as before
+                self.assertIn(fc.ERR_C2, lines)
+                cfg = fc.load(env)
+                self.assertFalse(cfg.local_db or cfg.plan_tools or cfg.checkin or cfg.analysis_store)
+
+    def test_never_beside_postgres(self):
+        for extra in ({"DATABASE_URL": db_url()}, {"HISTORY_SEARCH": "on", "DATABASE_URL": db_url()}):
+            with self.subTest(extra=sorted(extra)):
+                env = {**KEY, **self.HOME, **extra, "LOCAL_DB": "on"}
+                self.assertIn(fc.ERR_L3, fc.problems(env))
+                self.assertIsNone(fc.load(env).local_db)
+
+    def test_plan_writes_are_refused(self):
+        env = {**FULL, **self.HOME, "LOCAL_DB": "on", "PLAN_TOOLS": "on", "PLAN_WRITES": "on"}
+        self.assertEqual(fc.problems(env), [fc.ERR_L5])
+        cfg = fc.load(env)
+        self.assertTrue(cfg.plan_tools)
+        self.assertFalse(cfg.plan_writes)
+        self.assertNotIn(fc.NOTE_PLAN_WRITES, cfg.notes)
+
+    def test_hosted_lines_are_unchanged(self):
+        self.assertEqual(fc.problems({**FULL, "PLAN_TOOLS": "on"}), [fc.ERR_P3])
+        self.assertEqual(fc.problems({"CHECKIN": "on"}), [fc.ERR_C2])
+        self.assertEqual(fc.problems({"ANALYSIS_STORE": "on"}), [fc.ERR_A2])
+
+    def test_texts_are_fixed_and_ascii(self):
+        for line in (fc.ERR_L1, fc.ERR_L2, fc.ERR_L3, fc.ERR_L4, fc.ERR_L5, fc.ERR_L6):
+            self.assertTrue(line.isascii() and line.isprintable())
+
+
 class Secrets(unittest.TestCase):
     def test_secret_values_cover_each_form(self):
         password = "TEST-ONLY-pw%2F" + secrets.token_urlsafe(8)

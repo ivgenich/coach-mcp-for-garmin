@@ -113,7 +113,6 @@ max-statements = 80
 "ext/plan_engine.py" = ["C901", "PLR0915"]
 "ext/plan_swim.py" = ["C901", "PLR0915"]
 "ext/weekly_status.py" = ["C901", "PLR0915"]
-"ext/feature_config.py" = ["C901", "PLR0915"]
 "ext/plan_sport_overrides.py" = ["C901"]
 "ext/telemetry.py" = ["C901"]
 "ext/plan_tri.py" = ["C901"]

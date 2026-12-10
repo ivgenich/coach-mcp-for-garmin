@@ -21,7 +21,7 @@ server does.
                                  makes it); required with HISTORY_SEARCH=on in full mode
     WORKER_CONCURRENCY           1 (default) to 4: job threads in one worker
     PLAN_TOOLS                   off (default) | on: the training-plan read tools (plan_assess, plan_preview,
-                                 plan_get); needs HISTORY_SEARCH=on and GARMIN_AUTH=full, ROLE=app only
+                                 plan_get); needs HISTORY_SEARCH=on (or LOCAL_DB) and GARMIN_AUTH=full, ROLE=app only
     PLAN_WRITES                  off (default) | on: needs PLAN_TOOLS=on; plan_commit and plan_cancel write the
                                  plan's own workouts to Garmin (docs/training-plan.md)
     PLAN_TRACKING                off (default) | on: needs PLAN_TOOLS=on; links finished activities to the plan's
@@ -32,17 +32,21 @@ server does.
                                  record per Garmin activity (rpe, swim equipment, lengths_override; 1.4.0)
     CHECKIN                      off (default) | on: log_checkin and get_checkins, the morning check-in kept 90 days
                                  in the app's own database (never Garmin); needs DATABASE_URL only (not
-                                 HISTORY_SEARCH), ROLE=app, either GARMIN_AUTH
+                                 HISTORY_SEARCH) or LOCAL_DB, ROLE=app, either GARMIN_AUTH
     SKILLS                       off (default) | on: the workflow guides of the MCP Skills extension (skill://
                                  resources, docs/skills.md), only for the tools this server serves; ROLE=app,
                                  either GARMIN_AUTH, no database
     ANALYSIS_STORE               off (default) | on: analyze_activity's results stored in the app's own database
-                                 (never Garmin) and get_metric_trend; needs DATABASE_URL; any ROLE (the worker
+                                 (never Garmin) and get_metric_trend; needs DATABASE_URL or LOCAL_DB; any ROLE (the worker
                                  runs the paced backfill, which needs HISTORY_SEARCH=on), either GARMIN_AUTH
+    LOCAL_DB                     off (default) | on | an absolute file path: a local install's SQLite file (on: the
+                                 user's data folder, local_db.default_path) in place of Postgres for PLAN_TOOLS,
+                                 PLAN_TRACKING, ACTIVITY_FEEDBACK, CHECKIN and ANALYSIS_STORE; GARMIN_MCP_TRANSPORT=
+                                 stdio only, without DATABASE_URL or HISTORY_SEARCH, and not with PLAN_WRITES (1.4.1)
 
 LANGFUSE_* variables are read by the eval runner only, never by the server.
 
-Every error line is a fixed text (the ERR_T*, ERR_H*, ERR_P*, ERR_C*, ERR_S* and ERR_A* constants): no line
+Every error line is a fixed text (the ERR_T*, ERR_H*, ERR_P*, ERR_C*, ERR_S*, ERR_A* and ERR_L* constants): no line
 ever holds a value, so a secret pasted into the wrong variable is never
 printed. secret_values() lists the secret values (and the forms a log line
 could carry them in) for tool_errors.register_secret().
@@ -53,6 +57,7 @@ from __future__ import annotations
 import base64
 import binascii
 import ipaddress
+import os
 import re
 import urllib.parse
 from dataclasses import dataclass, field
@@ -77,6 +82,10 @@ ACTIVITY_FEEDBACK_ENV = "ACTIVITY_FEEDBACK"
 CHECKIN_ENV = "CHECKIN"
 SKILLS_ENV = "SKILLS"
 ANALYSIS_STORE_ENV = "ANALYSIS_STORE"
+LOCAL_DB_ENV = "LOCAL_DB"
+TRANSPORT_ENV = "GARMIN_MCP_TRANSPORT"
+LOCAL_DB_DIR = "coach-mcp"
+LOCAL_DB_FILE = "coach.db"
 
 ROLES = ("app", "worker", "enqueue")
 # Secrets: entrypoint.sh starts Caddy without them (env -u), and launch.py
@@ -196,6 +205,21 @@ ERR_A3 = (
     "ANALYSIS_STORE=on needs the database driver, which this image does not have: build it with the build argument "
     "HISTORY=1 (Railway: add the service variable HISTORY=1 and redeploy; Docker: the history image)"
 )
+ERR_L1 = "LOCAL_DB must be off, on, or the absolute path of the database file (the default is off)"
+ERR_L2 = (
+    "LOCAL_DB is for a local install that Claude starts over stdio: it needs GARMIN_MCP_TRANSPORT=stdio (a hosted "
+    "server keeps its data in Postgres, DATABASE_URL)"
+)
+ERR_L3 = "LOCAL_DB cannot be used with DATABASE_URL or HISTORY_SEARCH=on: use one database, not both"
+ERR_L4 = "LOCAL_DB=on needs a home folder (HOME is not set): give the database file's absolute path instead"
+ERR_L5 = (
+    "PLAN_WRITES=on cannot be used with LOCAL_DB: writing a plan to Garmin needs the sign-in of a hosted server "
+    "(the plan:write consent); plan_activate and plan tracking work without it"
+)
+ERR_L6 = (
+    "LOCAL_DB needs Python's sqlite3 module, which this Python does not have: install a Python built with it "
+    "(python.org's installers and most system Pythons are)"
+)
 
 # Information lines (launch.py logs them at startup; never errors).
 NOTE_SDK_DISABLED = "tracing: off, because OTEL_SDK_DISABLED=true"
@@ -229,6 +253,7 @@ class FeatureConfig:
     checkin: bool = False
     skills: bool = False
     analysis_store: bool = False
+    local_db: Optional[str] = field(default=None, repr=False)  # the file's path: not a secret, but kept out of logs
     database_url: Optional[str] = field(default=None, repr=False, compare=False)
     otlp_headers: Optional[str] = field(default=None, repr=False, compare=False)
     history_token_key: Optional[bytes] = field(default=None, repr=False, compare=False)
@@ -263,6 +288,8 @@ class FeatureConfig:
             parts.append("skills on")
         if self.analysis_store:
             parts.append("analysis store on")
+        if self.local_db:
+            parts.append("local database on")
         return ", ".join(parts)
 
 
@@ -416,7 +443,7 @@ def _garmin_auth(env: Mapping[str, str]) -> str:
     return "key" if value == "key" else "full"
 
 
-def _checkin_switch(env: Mapping[str, str], role: str, db_url: str, errors: List[str]) -> bool:
+def _checkin_switch(env: Mapping[str, str], role: str, db_url: str, errors: List[str], local: bool = False) -> bool:
     """CHECKIN as asked (True even when its needs are not met), with its ERR_C1-C3 lines added to errors."""
     checkin = _switch(env, CHECKIN_ENV)
     if checkin is None:
@@ -424,7 +451,7 @@ def _checkin_switch(env: Mapping[str, str], role: str, db_url: str, errors: List
         return False
     if checkin and role != "app":
         errors.append(ERR_C3)
-    elif checkin and not db_url:
+    elif checkin and not db_url and not local:
         errors.append(ERR_C2)
     return bool(checkin)
 
@@ -459,15 +486,97 @@ def _activity_switch(env: Mapping[str, str], plan_tracking: bool, errors: List[s
     return activity
 
 
-def _analysis_switch(env: Mapping[str, str], db_url: str, errors: List[str]) -> bool:
+def _analysis_switch(env: Mapping[str, str], db_url: str, errors: List[str], local: bool = False) -> bool:
     """ANALYSIS_STORE as asked (True even when its needs are not met), with its ERR_A1-A2 lines added to errors."""
     on = _switch(env, ANALYSIS_STORE_ENV)
     if on is None:
         errors.append(ERR_A1)
         return False
-    if on and not db_url:
+    if on and not db_url and not local:
         errors.append(ERR_A2)
     return bool(on)
+
+
+def _local_db(env: Mapping[str, str], errors: List[str]) -> Optional[str]:
+    """LOCAL_DB's file path (on: local_db.default_path; ~/ expanded from HOME), or None when off or not valid, with
+    its ERR_L1-L4 lines added to errors. Reads `env` only, never the file system."""
+    raw = _value(env, LOCAL_DB_ENV)
+    if raw.lower() in ("", "off"):
+        return None
+    if raw.lower() == "on":
+        path = default_local_path(env)
+        if path is None:
+            errors.append(ERR_L4)
+            return None
+    else:
+        path = raw
+        home = _value(env, "HOME")
+        if (raw == "~" or raw.startswith("~/")) and home:
+            path = home + raw[1:]
+        if any(ch < " " or ch == "\x7f" for ch in path) or len(path) > 1024 or not os.path.isabs(path):
+            errors.append(ERR_L1)
+            return None
+    if _value(env, TRANSPORT_ENV).lower() not in ("", "stdio") or _on_platform(env):
+        errors.append(ERR_L2)
+        return None
+    return path
+
+
+def default_local_path(env: Mapping[str, str], os_name: Optional[str] = None) -> Optional[str]:
+    """LOCAL_DB=on's file, from `env` only: XDG_DATA_HOME/coach-mcp/coach.db, else LOCALAPPDATA\\coach-mcp\\coach.db
+    on Windows, else HOME/.local/share/coach-mcp/coach.db; None when none of them is an absolute path."""
+    name = os_name or os.name
+
+    def absolute(var: str) -> Optional[str]:
+        value = _value(env, var)
+        return value if value and os.path.isabs(value) else None
+
+    base = absolute("XDG_DATA_HOME")
+    if base is None and name == "nt":
+        base = absolute("LOCALAPPDATA")
+    if base is None:
+        home = absolute("HOME") or (absolute("USERPROFILE") if name == "nt" else None)
+        base = os.path.join(home, ".local", "share") if home else None
+    return os.path.join(base, LOCAL_DB_DIR, LOCAL_DB_FILE) if base else None
+
+
+def _plan_settings(
+    env: Mapping[str, str], role: str, plan_db: bool, local: bool, garmin_auth: str, errors: List[str], notes: List[str]
+) -> dict:
+    """The plan switches as they take effect (PLAN_TOOLS, PLAN_WRITES, PLAN_TRACKING, ACTIVITY_FEEDBACK), with their
+    ERR_P* and ERR_L5 lines added to errors and NOTE_PLAN_WRITES to notes. plan_db: the history database or the
+    local file (LOCAL_DB, `local`) is there."""
+    plan_tools = _switch(env, PLAN_TOOLS_ENV)
+    if plan_tools is None:
+        errors.append(ERR_P1)
+        plan_tools = False
+    plan_writes = _switch(env, PLAN_WRITES_ENV)
+    if plan_writes is None:
+        errors.append(ERR_P2)
+        plan_writes = False
+    if (plan_tools or plan_writes) and role != "app":
+        errors.append(ERR_P6)
+    elif plan_tools:
+        if not plan_db:
+            errors.append(ERR_P3)
+        if garmin_auth != "full":
+            errors.append(ERR_P4)
+    if plan_writes and not plan_tools:
+        errors.append(ERR_P5)
+    elif plan_writes and local:
+        errors.append(ERR_L5)
+    plan_tracking = _tracking_switch(env, bool(plan_tools), errors)
+    activity_feedback = _activity_switch(env, plan_tracking, errors)
+    plan_ok = bool(plan_tools) and plan_db and garmin_auth == "full" and role == "app"
+    writes = plan_ok and bool(plan_writes) and not local
+    if writes:
+        notes.append(NOTE_PLAN_WRITES)
+    return {
+        "plan_tools": plan_ok,
+        "plan_writes": writes,
+        "plan_tracking": plan_ok and bool(plan_tracking),
+        "activity_feedback": plan_ok and bool(plan_tracking) and bool(activity_feedback),
+    }
 
 
 def _parse(env: Mapping[str, str]) -> Tuple[FeatureConfig, List[str]]:
@@ -515,9 +624,14 @@ def _parse(env: Mapping[str, str]) -> Tuple[FeatureConfig, List[str]]:
 
     db_url = _value(env, DATABASE_URL_ENV)
     db_ok = bool(db_url) and _database_url_ok(db_url)
+    local = _local_db(env, errors)
+    if local and (history or db_url):
+        errors.append(ERR_L3)
+        local = None
     forget_raw = _value(env, FORGET_ENV).lower()
     forget = forget_raw == "yes"
-    checkin, analysis = _checkin_switch(env, role, db_url, errors), _analysis_switch(env, db_url, errors)
+    checkin = _checkin_switch(env, role, db_url, errors, bool(local))
+    analysis = _analysis_switch(env, db_url, errors, bool(local))
     if forget_raw not in ("", "yes") and history:
         errors.append(ERR_H6)  # with history off only yes does something; other values are ignored
     if history and not db_url:
@@ -545,28 +659,7 @@ def _parse(env: Mapping[str, str]) -> Tuple[FeatureConfig, List[str]]:
             errors.append(ERR_H9)
         concurrency = 1
 
-    plan_tools = _switch(env, PLAN_TOOLS_ENV)
-    if plan_tools is None:
-        errors.append(ERR_P1)
-        plan_tools = False
-    plan_writes = _switch(env, PLAN_WRITES_ENV)
-    if plan_writes is None:
-        errors.append(ERR_P2)
-        plan_writes = False
-    if (plan_tools or plan_writes) and role != "app":
-        errors.append(ERR_P6)
-    elif plan_tools:
-        if not history:
-            errors.append(ERR_P3)
-        if garmin_auth != "full":
-            errors.append(ERR_P4)
-    if plan_writes and not plan_tools:
-        errors.append(ERR_P5)
-    plan_tracking = _tracking_switch(env, bool(plan_tools), errors)
-    activity_feedback = _activity_switch(env, plan_tracking, errors)
-    plan_ok = bool(plan_tools) and bool(history) and garmin_auth == "full" and role == "app"
-    if plan_ok and plan_writes:
-        notes.append(NOTE_PLAN_WRITES)
+    plans = _plan_settings(env, role, bool(history) or bool(local), bool(local), garmin_auth, errors, notes)
 
     effective_tracing = bool(tracing) and not sdk_disabled
     cfg = FeatureConfig(
@@ -581,14 +674,15 @@ def _parse(env: Mapping[str, str]) -> Tuple[FeatureConfig, List[str]]:
         history_token_key_set=token_key is not None,
         worker_concurrency=concurrency,
         garmin_auth=garmin_auth,
-        plan_tools=plan_ok,
-        plan_writes=plan_ok and bool(plan_writes),
-        plan_tracking=plan_ok and bool(plan_tracking),
-        activity_feedback=plan_ok and bool(plan_tracking) and bool(activity_feedback),
-        checkin=bool(checkin) and role == "app" and db_ok,
+        plan_tools=plans["plan_tools"],
+        plan_writes=plans["plan_writes"],
+        plan_tracking=plans["plan_tracking"],
+        activity_feedback=plans["activity_feedback"],
+        checkin=bool(checkin) and role == "app" and (db_ok or bool(local)),
         # Read by the app only (the worker and the scheduler serve no MCP); it needs nothing else.
         skills=_skills_switch(env, errors) and role == "app",
-        analysis_store=bool(analysis) and db_ok,
+        analysis_store=bool(analysis) and (db_ok or bool(local)),
+        local_db=local,
         database_url=db_url if db_ok else None,
         otlp_headers=headers.strip() or None,
         history_token_key=token_key,
