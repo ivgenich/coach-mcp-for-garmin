@@ -60,6 +60,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - Every text value of an upstream answer that is not free text (an id, an enum word such as a FIT file's
   `sport`) now loses markdown images, markdown links and HTML tags too, so a crafted file in the account cannot
   hand Claude an image link there; a plain URL stays ([How it works](docs/how-it-works.md#text-from-garmin-is-untrusted)).
+- `get_activity_fit_data` (upstream's) reads at most 8 MB of the activity file, 300,000 messages and 20 seconds,
+  and keeps no parsed message: a crafted 3 MB file took 25 s and 950 MB, on the loop every upstream tool shares
+  (`ext/upstream_fit.py`, upstream unchanged; [Tools](docs/tools.md#tools-in-each-mode)).
 
 ## [1.4.0] - 2026-12-10
 

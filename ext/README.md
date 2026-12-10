@@ -90,6 +90,7 @@ a climb ends after 300 m below the threshold.
 | `compare_periods.py` | `compare_periods`: its rules (`RULES_VERSION`) in the module's docstring. Standard library only |
 | `analyze_activity.py` | `analyze_activity`: its rules (`ANALYSIS_RULES_VERSION`, `RULES`) in the module's docstring; reuses daily_status's step readers and plan_swim's threshold estimate. With `ACTIVITY_FEEDBACK=on` it reads the athlete's record (declared lengths, equipment, the usual-effort check); at import it wires its analyzer into `analysis_store` (`extract_from`, `derive`, `stored_view`, `analyze_for_store`) and gives `get_metric_trend` its swim and set numbers (`trend_numbers`). Standard library only |
 | `analyze_fit.py` | `analyze_activity`'s key-mode reader of the activity's FIT file (laps, lengths, workout steps, pool length, a paired HR strap), with fitparse |
+| `upstream_fit.py` | Bounds upstream's FIT reader (`get_activity_fit_data`) without editing upstream: `analyze_fit`'s 8 MB cap, at most 300,000 messages, 20 seconds, no message kept (`install()` from `launch.patch()`) |
 | `history_extract.py` | History search (off by default): the numbers stored per day and per week, from the status tools' own parsers and weekly rules; the field allowlist (`DAY_FIELDS`, `WEEK_FIELDS`, `check_numbers`), Garmin status codes checked against `^[A-Z_]{1,40}$`, empty and final days, key-mode masks. Never names, ids, notes or GPS. Standard library only |
 | `history_store.py` | History search: `HistoryStore` with `MemoryHistoryStore` (tests) and `PgHistoryStore` (Postgres schema `history`, psycopg 3 imported only there); idempotent upserts, versioned SQL migrations in `history_sql/`, the account fingerprint (HMAC of the Garmin profile id with a stored salt), retention, and `forget_all` (drops the schema and the LangChain collection, then `VACUUM`) |
 | `history_docs.py` | History search: the fixed-template English text, tags and metadata of each day and week document LangChain indexes; no model writes any of it. Standard library only (LangChain only in `to_langchain`) |
@@ -192,7 +193,9 @@ raises, and it keeps every script and emoji sequence readable.
   ending `Name`, `Description` or `Notes`, and a few more: `is_free_text_key`) are cleaned
   in full: links and HTML tags become `[link]` and `[html]`, markdown images `[image]`,
   and the text is capped at 100 characters for names and 2,000 for descriptions and
-  notes. Keys and non-string values never change, printable ASCII strings outside
+  notes. Strings outside free-text keys lose markdown images, markdown links and HTML tags
+  (`neutralize_markup`: a FIT file's own enum string, such as `sport`, is the case); bare URLs
+  stay. Keys and non-string values never change, other printable ASCII strings outside
   free-text keys (ids, timestamps, URLs) come back identical, and the JSON stays valid.
   An answer with nothing to clean is returned byte for byte. Non-JSON answers are left
   alone.
