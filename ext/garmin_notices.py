@@ -19,6 +19,7 @@ Standard library only; thread-safe; never raises to a caller that records.
 
 from __future__ import annotations
 
+import contextlib
 import datetime
 import json
 import logging
@@ -150,17 +151,21 @@ def _write(path: str, outcomes: Outcomes) -> None:
     folder = os.path.dirname(path) or "."
     os.makedirs(folder, mode=0o700, exist_ok=True)
     text = json.dumps({"v": FILE_VERSION, **outcomes._asdict()}, sort_keys=True)
-    fd, tmp = tempfile.mkstemp(dir=folder, prefix="." + FILE_NAME + ".", suffix=".tmp")
+    new_fd, tmp = tempfile.mkstemp(dir=folder, prefix="." + FILE_NAME + ".", suffix=".tmp")
+    fd: Optional[int] = new_fd  # None once os.fdopen() owns it
     try:
-        os.fchmod(fd, 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        if hasattr(os, "fchmod"):  # Windows before Python 3.13 has none; mkstemp makes the file 0600 on POSIX
+            os.fchmod(new_fd, 0o600)
+        with os.fdopen(new_fd, "w", encoding="utf-8") as handle:
+            fd = None
             handle.write(text)
         os.replace(tmp, path)
     except BaseException:
-        try:
+        if fd is not None:
+            with contextlib.suppress(OSError):
+                os.close(fd)
+        with contextlib.suppress(OSError):
             os.unlink(tmp)
-        except OSError:
-            pass
         raise
 
 

@@ -161,6 +161,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
   longer tagged `taper`, and the search reads a week's tags from the weeks of the 28 days before it, as the index does.
 - History worker: a week that lost its stored load after the prepare step is run again later (`prepare_stale`),
   never fetched from Garmin inside the job's database transaction.
+- Local install on Windows (Python 3.12 has no `os.fchmod`): a refreshed Garmin token is now saved to its file, so
+  a restart no longer needs a new `coach-garmin-login`, and the Garmin status file is written; a failed write of it
+  closes its file and leaves no temporary file.
 
 ### Security
 

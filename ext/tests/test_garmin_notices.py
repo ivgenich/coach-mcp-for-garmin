@@ -140,6 +140,37 @@ class File(unittest.TestCase):
         self.assertEqual(r.outcomes(), n.Outcomes(NOW + 32, NOW + 31, "login"))
         self.assertEqual(sorted(os.listdir(os.path.dirname(self.path))), [n.FILE_NAME])
 
+    def test_without_os_fchmod_the_file_is_still_written(self):
+        """Windows before Python 3.13 has no os.fchmod."""
+        fchmod = os.fchmod
+        del os.fchmod
+        self.addCleanup(setattr, os, "fchmod", fchmod)
+        r = n.Recorder(Clock())
+        r.attach_file(self.path)
+        r.record("login")
+        self.assertEqual(self.read()["last_fail_group"], "login")
+        self.assertEqual(sorted(os.listdir(os.path.dirname(self.path))), [n.FILE_NAME])
+
+    def test_a_failed_write_closes_its_file_and_removes_it(self):
+        opened = []
+        real_mkstemp = tempfile.mkstemp
+
+        def mkstemp(*args, **kwargs):
+            fd, tmp = real_mkstemp(*args, **kwargs)
+            opened.append(fd)
+            return fd, tmp
+
+        with (
+            mock.patch.object(n.tempfile, "mkstemp", mkstemp),
+            mock.patch.object(n.os, "fdopen", side_effect=OSError("no")),
+        ):
+            with self.assertRaises(OSError):
+                n._write(self.path, n.Outcomes())
+        self.assertEqual(len(opened), 1)
+        with self.assertRaises(OSError):
+            os.fstat(opened[0])  # closed
+        self.assertEqual(os.listdir(os.path.dirname(self.path)), [])
+
     def test_attach_reads_an_earlier_run(self):
         os.makedirs(os.path.dirname(self.path))
         with open(self.path, "w", encoding="utf-8") as f:
