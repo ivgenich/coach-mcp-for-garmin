@@ -59,6 +59,10 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - History worker, stored analyses: a laps call that answers after the analysis's timeout is retried instead of
   failing the activity for good as "no laps"; an activity with nothing to store (no laps) is no longer queued
   again by every scan of its window under the same rules version.
+- History worker, deploys: a worker without `ANALYSIS_STORE=on` puts the app's analysis sweep back for up to 2
+  hours instead of completing it, so turning the switch on no longer loses the day's scan; the history `rebuild`
+  carries its build's versions and an older worker puts it back; a job put back for a newer build ends after 2
+  hours with one WARNING instead of looping for ever after a rollback.
 
 ## [1.4.0] - 2026-12-10
 

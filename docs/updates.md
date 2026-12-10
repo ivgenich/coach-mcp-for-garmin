@@ -584,6 +584,9 @@ than 90 days. Before you roll back, remove them with `log_checkin`'s `clear_all`
 
 A rollback from 1.4.0 to 1.3.1 or earlier, with a history database:
 
+- Queued `analysis_*` jobs stay in `history.jobs`: 1.3.1 never claims them, so the queue's oldest-job age
+  grows. Delete them with
+  `DELETE FROM history.jobs WHERE kind LIKE 'analysis%' AND status = 'queued'`.
 - The tables of migrations 007 (`activity_feedback`) and 008 (`activity_analysis`) stay in the database.
   1.3.1 applies only its own migration files and skips versions it does not know, so it starts as before
   and never reads them. It does not delete them after their retention days either: `HISTORY_FORGET=yes`

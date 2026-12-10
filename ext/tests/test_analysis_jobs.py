@@ -751,8 +751,10 @@ class Switch(unittest.TestCase):
 
     def test_a_worker_with_the_switch_off_completes_the_apps_jobs(self):
         """The app with ANALYSIS_STORE=on queues the daily sweep at every start; a worker without the switch
-        claims it and completes it doing nothing, so no row stays queued (coach.queue.oldest_age)."""
-        queue = jobqueue.MemoryJobQueue()
+        completes the other kinds at once, doing nothing, and the sweep after putting it back for up to
+        hj.PUT_BACK_MAX_S (review 1.4.1 C1), so no row stays queued for ever (coach.queue.oldest_age)."""
+        clock = Clock(NOW.timestamp())
+        queue = jobqueue.MemoryJobQueue(clock=clock)
         store = hs.MemoryHistoryStore()
         store.meta_set(hs.META_ACCOUNT, FP)
         with mock.patch.dict(os.environ, {"ANALYSIS_STORE": "on", "REPORT_TZ": TZ_NAME}):
@@ -768,15 +770,56 @@ class Switch(unittest.TestCase):
                     )
                 )
         garmin = mock.Mock(side_effect=AssertionError("no Garmin call"))
-        w = worker.Worker(queue, store=store, garmin=garmin, handlers=handlers, heartbeat_s=0, worker_id="w-off")
+        w = worker.Worker(
+            queue, store=store, garmin=garmin, handlers=handlers, clock=clock, heartbeat_s=0, worker_id="w-off"
+        )
         w.garmin_paused_until = float("inf")  # only the garmin=False kinds run: the no-ops are among them
-        with mock.patch.object(hj, "_now", lambda: NOW), mock.patch.dict(os.environ, {"REPORT_TZ": TZ_NAME}):
-            while w.run_once():
-                pass
-        analysis = [r for r in queue.rows() if r.kind.startswith("analysis_")]
-        self.assertEqual({r.status for r in analysis}, {jobqueue.DONE})
-        self.assertEqual({r.kind for r in analysis}, {"analysis_sweep", "analysis_one"})
+
+        def drain():
+            with (
+                mock.patch.object(hj, "_now", lambda: NOW),
+                mock.patch.object(hj, "_wall", clock),
+                mock.patch.dict(os.environ, {"REPORT_TZ": TZ_NAME}),
+            ):
+                while w.run_once():
+                    pass
+
+        drain()
+        analysis = {r.kind: r for r in queue.rows() if r.kind.startswith("analysis_")}
+        self.assertEqual(analysis["analysis_one"].status, jobqueue.DONE)
+        sweep = analysis["analysis_sweep"]
+        self.assertEqual((sweep.status, sweep.attempts, sweep.last_error_group), (jobqueue.QUEUED, 0, "switch_off"))
+        clock.t += hj.PUT_BACK_MAX_S + aj.SWITCH_OFF_WAIT_S  # the worker never got the switch: the sweep ends
+        with self.assertLogs("garmin_ext.history", "WARNING") as logs:
+            drain()
+        self.assertEqual({r.status for r in queue.rows() if r.kind.startswith("analysis_")}, {jobqueue.DONE})
+        self.assertIn("analysis_sweep job was put back for 2 hours (switch_off)", logs.output[0])
         self.assertEqual(aj.scheduled_jobs(TODAY, environ={"ANALYSIS_STORE": "on"})[0][0], "analysis_sweep")
+
+    def test_a_worker_given_the_switch_later_runs_the_apps_sweep(self):
+        # review 1.4.1 C1: the app restarts with the switch first and queues today's sweep; the worker without it
+        # completed the sweep, and the worker that came up with the switch found nothing to run until the next day.
+        queue = jobqueue.MemoryJobQueue()
+        for kind, key, payload in aj.scheduled_jobs(TODAY, {"ANALYSIS_STORE": "on"}):
+            queue.enqueue(kind, key, payload)
+        store = hs.MemoryHistoryStore()
+        store.analysis_store = ast.MemoryAnalysisStore(today=lambda: TODAY)
+
+        def handlers(environ):
+            out = {}
+            aj.register_jobs(lambda kind, fn, garmin=True, prepare=None: out.__setitem__(
+                kind, worker.Handler(fn, garmin, prepare)), environ)  # fmt: skip
+            return out
+
+        old = worker.Worker(queue, store=store, handlers=handlers({}), heartbeat_s=0, worker_id="w-old")
+        self.assertTrue(old.run_once())
+        (row,) = queue.rows()
+        self.assertEqual((row.status, row.last_error_group), (jobqueue.QUEUED, "switch_off"))
+        queue._rows[row.id].next_run_at = 0  # the new worker comes up with the switch
+        new = worker.Worker(queue, store=store, handlers=handlers({"ANALYSIS_STORE": "on"}), heartbeat_s=0)
+        with mock.patch.dict(os.environ, {"REPORT_TZ": TZ_NAME}), mock.patch.object(hj, "_now", lambda: NOW):
+            self.assertTrue(new.run_once())
+        self.assertEqual(new.outcomes[-1][1:], ("analysis_sweep", jobqueue.DONE))
 
     def test_an_older_worker_puts_back_a_newer_builds_sweep(self):
         """1.4.0 app test: at a deploy the old worker (metrics version 1) completed the new app's sweep, found no
@@ -794,6 +837,18 @@ class Switch(unittest.TestCase):
         for same in ({}, payload, {"m": at.METRICS_VERSION - 1}, {"m": True, "rules": "x"}):
             with self.subTest(payload=same):
                 self.assertFalse(aj._from_newer_build(same, analyzer))
+
+    def test_a_newer_builds_sweep_is_put_back_for_a_bounded_time(self):
+        # review 1.4.1 C4: after a rollback of the worker the newer build's sweep was put back every minute for
+        # ever. Past hj.PUT_BACK_MAX_S it ends doing nothing, with one WARNING.
+        payload = {"m": at.METRICS_VERSION + 1}
+        young = mock.Mock(kind="analysis_sweep", payload=payload, created_at=hj._wall() - 60)
+        self.assertRaises(jobqueue.Defer, aj.sweep, young, mock.Mock())
+        old = mock.Mock(kind="analysis_sweep", payload=payload, created_at=hj._wall() - hj.PUT_BACK_MAX_S - 1)
+        ctx = mock.Mock()
+        with self.assertLogs("garmin_ext.history", "WARNING"):
+            self.assertIsNone(aj.sweep(old, ctx))
+        ctx.store.meta_get.assert_not_called()  # it did not sweep with the older rules
 
     def test_history_schedule_adds_the_sweep_only_with_the_switch(self):
         store = hs.MemoryHistoryStore()

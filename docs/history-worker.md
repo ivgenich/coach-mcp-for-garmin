@@ -197,6 +197,10 @@ time it may run next, and a lease.
 - **Retries.** A failed job waits 1 min, 5 min, 30 min, 2 h, then 6 h (each +-20% so retries
   spread out), and after 6 attempts it is `failed`: the dead-letter state, kept 30 days.
   Bad input and "no data" are not retried. Done jobs are deleted after 7 days.
+- **Deploys.** The `analysis_sweep` and `rebuild` jobs carry the versions of the build that queued them. A
+  worker of an older build puts such a job back for a minute (`newer_build`), so during a deploy the old worker
+  never runs the new app's job with its old rules; after 2 hours (a worker left on an older release) the job
+  ends without running, with one WARNING that says to deploy the same release to the app and the worker.
 - **Garmin limits are not failures.** A Garmin rate limit or login error pauses every worker
   (6 h or 24 h, below), and the job waits for that without using an attempt. So does a job
   the call guard holds back (quiet hours, a live call running, the bucket empty).
@@ -205,8 +209,10 @@ time it may run next, and a lease.
 
 With `ANALYSIS_STORE=on` on the worker and the scheduler (from 1.4.0; [Tools](tools.md#stored-activity-analyses)),
 the scheduler adds a daily `analysis_sweep` and the worker runs four more kinds (`ext/analysis_jobs.py`). The app
-with the switch on queues the sweep at its start too; a worker without the switch completes these jobs at once
-and does nothing (no Garmin call, a log line), so none stays queued. `compose.history.yaml` passes
+with the switch on queues the sweep at its start too; a worker without the switch completes these jobs and does
+nothing (no Garmin call, a log line), so none stays queued. The sweep it first puts back, every 10 minutes for up
+to 2 hours (`switch_off`): when you turn the switch on, the app often restarts before the worker, and the worker
+that gets the switch a little later still finds the day's sweep. `compose.history.yaml` passes
 `ANALYSIS_STORE` from `.env` to the worker and the scheduler.
 
 - `analysis_sweep` (no Garmin call): deletes rows past the retention, queues `analysis_rederive` when a row has

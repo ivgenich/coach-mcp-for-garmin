@@ -663,6 +663,32 @@ class Weeks(Harness):
         self.assertIn(f"embed_doc:week:{first}", embeds)
         self.assertIn("embed_doc:day:2026-03-15", embeds)
 
+    def test_an_older_worker_puts_back_a_newer_builds_rebuild(self):
+        # review 1.4.1 C3: the old worker claimed the new app's rebuild during a deploy, rebuilt with its own rules
+        # and stored its own versions; the rebuild then waited a day. The job carries its build's versions now.
+        self.store.meta_set(hs.META_ACCOUNT, "f" * 64)
+        self.store.meta_set(hs.META_RULES, "0.0")
+        ((_kind, _key, payload),) = [j for j in hj.scheduled_jobs(self.store, TODAY) if j[0] == "rebuild"]
+        self.assertEqual(payload, hj.versions())
+        major, minor = (int(x) for x in payload[hs.META_RULES].split("."))
+        newer = {**payload, hs.META_RULES: f"{major}.{minor + 1}"}
+        _job, ctx = self.ctx({})
+        young = types.SimpleNamespace(kind="rebuild", payload=newer, created_at=hj._wall() - 60)
+        with self.assertRaises(jobqueue.Defer) as caught:
+            hj.rebuild(young, ctx)
+        self.assertEqual(caught.exception.group, "newer_build")
+        self.assertTrue(hj.needs_rebuild(self.store))  # nothing stored with this worker's versions
+        old = types.SimpleNamespace(kind="rebuild", payload=newer, created_at=hj._wall() - hj.PUT_BACK_MAX_S - 1)
+        with self.assertLogs("garmin_ext.history", "WARNING"):
+            hj.rebuild(old, ctx)  # a rolled-back worker: it ends, bounded, without rebuilding
+        self.assertTrue(hj.needs_rebuild(self.store))
+        older = {**payload, hs.META_NUMBERS: "0"}
+        for same in ({}, payload, older, {hs.META_RULES: "x"}):
+            with self.subTest(payload=same):
+                self.store.meta_set(hs.META_RULES, "0.0")
+                hj.rebuild(types.SimpleNamespace(kind="rebuild", payload=same, created_at=hj._wall()), ctx)
+                self.assertFalse(hj.needs_rebuild(self.store))
+
     def test_scheduled_sweep_is_late_on_mondays(self):
         self.assertEqual(
             hj.scheduled_jobs(self.store, dt.date(2026, 3, 23)), [("sweep", "sweep:2026-03-23", {"late": True})]

@@ -2,12 +2,14 @@
 
 worker.load_handlers() imports this module and calls register_jobs(register); with ANALYSIS_STORE=on in the
 worker's environment it registers the four kinds, without it each kind completes as a no-op (switched_off: the app
-with the switch on queues the sweep at its start, and no job may stay queued). history_jobs.scheduled_jobs() adds
+with the switch on queues the sweep at its start, and no job may stay queued; the sweep is put back for up to
+two hours first, so a worker whose deploy with the switch is still coming does not complete it). history_jobs.scheduled_jobs() adds
 the daily analysis_sweep with the switch on, and history_jobs.sweep() deletes the rows past the history's
 retention either way.
 
 - analysis_sweep {"m", "rules"} (no Garmin; the metrics and rules versions of the build that queued it: a worker of
-  an older build puts it back, so during a deploy the old worker cannot complete the new app's sweep): the retention, an analysis_rederive when a stored row has another rules or
+  an older build puts it back for up to two hours, hj.put_back, so during a deploy the old worker cannot complete
+  the new app's sweep): the retention, an analysis_rederive when a stored row has another rules or
   metrics version, the scan of the last SCAN_DAYS days (new activities), the next older scan while the backfill
   has not reached BACKFILL_DAYS back (meta META_OLDEST: the oldest day a scan finished), and one older window
   the backfill has passed, a different one each day over REVISIT_WINDOWS (an analysis that failed for good is
@@ -62,6 +64,8 @@ SWITCH_ENV = "ANALYSIS_STORE"
 KINDS = ("analysis_sweep", "analysis_scan", "analysis_one", "analysis_rederive")
 # A sweep queued by a newer build waits this long on an older worker (the deploy replaces that worker).
 SWEEP_NEWER_WAIT_S = 60.0
+# A sweep on a worker without ANALYSIS_STORE=on waits this long (its own deploy with the switch may be coming).
+SWITCH_OFF_WAIT_S = 600.0
 BACKFILL_DAYS = 183  # six months
 SCAN_DAYS = 14
 LIST_LIMIT = 100
@@ -213,7 +217,8 @@ def _from_newer_build(payload: Any, analyzer: Optional[ast.Analyzer]) -> bool:
 def sweep(job: Any, ctx: Any) -> None:
     if _from_newer_build(getattr(job, "payload", None), ast.analyzer()):
         LOG.info("analysis: sweep put back: a newer build queued it")
-        raise hj._defer(SWEEP_NEWER_WAIT_S, "newer_build")
+        hj.put_back(job, SWEEP_NEWER_WAIT_S, "newer_build")  # returns once the job is too old: it ends here
+        return
     store, conn = ctx.store, ctx.conn
     if store.meta_get(hs.META_MISMATCH, conn=conn) == "yes":
         LOG.info("analysis: sweep skipped: the Garmin account changed")
@@ -493,7 +498,12 @@ def scheduled_jobs(today: dt.date, environ: Optional[Any] = None) -> List[Tuple[
 
 def switched_off(job: Any, ctx: Any) -> None:
     """The handler of the four kinds on a worker without ANALYSIS_STORE=on: the job is done and does nothing (the
-    app may have the switch on and queue the daily sweep; nothing must stay queued for ever)."""
+    app may have the switch on and queue the daily sweep; nothing must stay queued for ever). The sweep is first
+    put back for up to hj.PUT_BACK_MAX_S: when the owner turns the switch on, the app restarts first and queues it,
+    and the worker that completed it before its own restart left the day without a scan."""
+    if job.kind == "analysis_sweep":
+        LOG.info("analysis: sweep put back: ANALYSIS_STORE is not on for this worker")
+        hj.put_back(job, SWITCH_OFF_WAIT_S, "switch_off")
     LOG.info("analysis: a %s job did nothing: ANALYSIS_STORE is not on for this worker", job.kind)
 
 
