@@ -620,17 +620,17 @@ leaked=$(grep -E -c '^(OWNER_SECRET|MCP_BEARER_TOKEN|PUBLIC_URL|PLAN_TOOLS)=' "$
 garmin=$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$(hid scheduler)" 2>/dev/null | grep -E -c '^(GARMIN_AUTH|GARMIN_PERSONAL_API_KEY|HISTORY_TOKEN_KEY)=' || true)
 check history/service-env "$(yes_if test "$leaked$garmin" = 00)" "the worker and the scheduler get $leaked of the app's own settings; the scheduler $garmin of GARMIN_AUTH, GARMIN_PERSONAL_API_KEY, HISTORY_TOKEN_KEY (want 0 and 0)"
 # Caddy's /proc/1/environ cannot be read from inside (setpriv, no-new-privileges), so this reads the
-# app container's environment and takes out the names entrypoint.sh unsets before it starts Caddy.
-# The overlay empties POSTGRES_PASSWORD for the app, and entrypoint.sh unsets it for Caddy as well (with
-# history off, .env still holds it and no overlay empties it).
-unset_names=$(grep -o -- '-u [A-Z_]*' entrypoint.sh | sed 's/^-u //' | sort -u | paste -sd'|' -)
+# app container's environment and keeps only the names entrypoint.sh hands Caddy on its `exec env -i` line
+# (security review S11). The overlay empties POSTGRES_PASSWORD for the app, and it is not one of those names
+# (with history off, .env still holds it and no overlay empties it).
+kept_names=$(sed -n 's/^exec env -i \(.*\) setpriv .*/\1/p' entrypoint.sh | grep -o '[A-Z_][A-Z0-9_]*=' | tr -d = | sort -u | paste -sd'|' - || true)
 hinspect app '{{range .Config.Env}}{{println .}}{{end}}' >"$WORK/history-app-env.txt"
-grep -Ev "^($unset_names)=" "$WORK/history-app-env.txt" >"$WORK/history-caddy-env.txt" || true
+grep -E "^($kept_names)=" "$WORK/history-app-env.txt" >"$WORK/history-caddy-env.txt" || true
 ok=no
-[ -n "$unset_names" ] && [ "$(history_hits "$WORK/history-caddy-env.txt")" = 0 ] &&
+[ -n "$kept_names" ] && [ "$(history_hits "$WORK/history-caddy-env.txt")" = 0 ] &&
 	grep -qx 'POSTGRES_PASSWORD=' "$WORK/history-app-env.txt" && ! grep -q '^POSTGRES_PASSWORD=' "$WORK/history-caddy-env.txt" &&
 	grep -q '^PORT=' "$WORK/history-caddy-env.txt" && ok=yes
-check history/caddy-env "$ok" "what Caddy (the app's PID 1) gets, the app's environment without the names entrypoint.sh unsets, holds no secret value and no POSTGRES_PASSWORD; the app's POSTGRES_PASSWORD is empty"
+check history/caddy-env "$ok" "what Caddy (the app's PID 1) gets, the app's environment cut to the names entrypoint.sh's env -i line keeps (${kept_names:-none found}), holds no secret value and no POSTGRES_PASSWORD; the app's POSTGRES_PASSWORD is empty"
 
 # A down and up (the containers go, the volumes stay) keeps the data.
 dh down --timeout 10 >/dev/null 2>&1 || true

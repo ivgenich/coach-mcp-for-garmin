@@ -300,6 +300,21 @@ class HistoryLeg(unittest.TestCase):
         # The tool list Claude sees names history search's and the plan's tools.
         self.assertIn("find_similar_weeks search_history plan_assess plan_get plan_preview", self.text)
 
+    def test_caddy_env_reads_the_names_entrypoint_keeps(self):
+        """history/caddy-env cuts the app's environment to the names of entrypoint.sh's `exec env -i` line. When it
+        read `-u NAME` words that line no longer had, grep found none and set -e ended the script there."""
+        (line,) = [x for x in self.text.splitlines() if x.startswith("kept_names=$(")]
+        out = subprocess.run(
+            ["bash", "-c", "set -euo pipefail; " + line + '; printf %s "$kept_names"'],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+        names = set(out.split("|"))
+        self.assertLessEqual({"PORT", "GARMIN_MCP_PORT", "EDGE_CLIENT_IP_HEADER"}, names)
+        self.assertFalse(names & {*SECRETS, "POSTGRES_PASSWORD", "PGPASSWORD", "DATABASE_URL", "HISTORY_TOKEN_KEY"})
+
 
 class HistoryCompose(unittest.TestCase):
     """compose.history.yaml itself: what only a reading of the file can show."""
