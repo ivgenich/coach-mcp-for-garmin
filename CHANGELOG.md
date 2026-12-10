@@ -41,6 +41,11 @@ and so what a MAJOR, MINOR or PATCH release may change:
   the Postgres stores' rules and retention; the signed-in Garmin account is bound from one guarded read at each
   start; no history search or worker ([Local database](docs/local-database.md)).
 
+### Fixed
+
+- `get_course_profile`'s `climb_rule` and description named a 100 m grade window; the window is 80 m (two 20 m
+  steps each side), and the text now says so. No number changes.
+
 ### Security
 
 - A sign-in link works only in the browser that started it: `/authorize` sets a 10-minute cookie for that
@@ -49,6 +54,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - Caddy (the image's and the Docker HTTPS edge's) no longer logs the warning its proxy writes when a streamed
   answer is cut (a cancelled `/mcp` call, a restart): that line carried the query string and every request header
   but `Authorization` and `Cookie`, past the access log's filter.
+- `get_course_profile` answers a course longer than 2,000 km with a fixed text, and skips a point whose distance,
+  coordinates or elevation is not a finite number: a broken or imported course could make its 20 m grid take
+  hundreds of MB, and a `NaN` distance gave an internal error ([Tools](docs/tools.md#tools-in-each-mode)).
 
 ## [1.4.0] - 2026-12-10
 

@@ -7,6 +7,7 @@ import json
 import random
 import re
 import unittest
+from unittest import mock
 
 import course_profile as cp
 import status_common as sc
@@ -68,6 +69,21 @@ class DetectClimbs(unittest.TestCase):
         self.assertAlmostEqual(cs[0]["avg_grade_pct"], 5.0, delta=0.3)
         self.assertAlmostEqual(cs[1]["avg_grade_pct"], 8.0, delta=0.3)
 
+    def test_the_rule_text_names_the_grade_window_it_uses(self):
+        # Correctness review C31 (1.4.1): the window is 80 m (two 20 m steps each side), and the text says so.
+        # An 80 m ramp at 10% in flat ground reports 10.0, the steepest 80 m.
+        result = cp.analyze_course(course([(1000, 0), (80, 10), (1000, 0)], step_m=10.0), include_profile=False)
+        self.assertEqual(
+            result["climb_rule"],
+            "starts at >= 3% grade over 80 m, ends after 300 m below it, kept if it gains >= 30 m; "
+            "max_grade_pct is the steepest 80 m; total_ascent_m includes dips' recovery",
+        )
+        grades = cp._grades(
+            cp._resample(cp._distance_elevation(course([(1000, 0), (80, 10), (1000, 0)])["geoPoints"]), 20.0)
+        )
+        self.assertAlmostEqual(max(grades), 10.0, places=6)
+        self.assertEqual(cp._GRADE_SPAN_M, 80.0)
+
     def test_max_grade_finds_steep_ramp(self):
         (c,) = climbs_of(course([(1000, 0), (1000, 4), (200, 12), (1000, 4), (1000, 0)]))
         self.assertGreater(c["max_grade_pct"], 10.5)
@@ -114,6 +130,35 @@ class Points(unittest.TestCase):
         gap[1] = {"elevation": 1}
         self.assertAlmostEqual(cp._distance_elevation(gap)[-1][0], cp._distance_elevation(full)[-1][0], places=6)
         self.assertAlmostEqual(cp._distance_elevation(gap)[-1][0], 285.9, delta=1)  # 3 x 0.001 deg at 31 N
+
+    def test_non_finite_values_are_dropped(self):
+        # Security review S5 (1.4.1): json.loads takes NaN and Infinity; such a point is skipped, never a crash.
+        nan, inf = float("nan"), float("inf")
+        own = [
+            {"distance": 0, "elevation": 1},
+            {"distance": nan, "elevation": 2},
+            {"distance": inf, "elevation": 3},
+            {"distance": 10, "elevation": inf},
+            {"distance": 20, "elevation": 4},
+        ]
+        self.assertEqual(cp._distance_elevation(own), [(0.0, 1.0), (20.0, 4.0)])
+        coords = [{"latitude": 31.0, "longitude": -100.0 + i * 0.001, "elevation": 0} for i in range(3)]
+        coords.insert(1, {"latitude": inf, "longitude": -100.0, "elevation": 0})
+        coords.insert(2, {"latitude": 31.0, "longitude": nan, "elevation": 0})
+        self.assertAlmostEqual(cp._distance_elevation(coords)[-1][0], 190.6, delta=1)
+        with self.assertRaises(sc.NoData):
+            cp.analyze_course({"geoPoints": [{"distance": 0, "elevation": 1}, {"distance": nan, "elevation": 2}]})
+
+    def test_a_course_past_2000_km_is_refused_before_the_grid(self):
+        # Security review S5 (1.4.1): the 20 m grid is sized from the course's own distance; a broken or imported
+        # course spanning the globe allocated hundreds of MB. Past 2,000 km: CourseTooLong (a NoData), at once.
+        far = {"geoPoints": [{"distance": 0.0, "elevation": 10.0}, {"distance": 40_000_000.0, "elevation": 20.0}]}
+        with mock.patch.object(cp, "_resample", side_effect=AssertionError("grid built")):
+            with self.assertRaises(cp.CourseTooLong) as ctx:
+                cp.analyze_course(far)
+        self.assertIsInstance(ctx.exception, sc.NoData)
+        just = {"geoPoints": [{"distance": 0.0, "elevation": 10.0}, {"distance": 2_000_000.0, "elevation": 20.0}]}
+        self.assertEqual(cp.analyze_course(just, include_profile=False)["distance_m"], 2_000_000)
 
     def test_too_few_points_raises(self):
         with self.assertRaises(ValueError):
@@ -238,6 +283,16 @@ class Tool(unittest.TestCase):
         self.client.client.response = {"courseId": 7, "geoPoints": [{"distance": "x", "elevation": 5.0}]}
         with self.assertRaises(ValueError):  # a crash in the analysis propagates too
             self.call(course_id=7)
+
+    def test_a_course_past_2000_km_gets_a_fixed_text(self):
+        self.client.client.response = {
+            "courseId": 7,
+            "geoPoints": [{"distance": 0.0, "elevation": 10.0}, {"distance": 40_000_000.0, "elevation": 20.0}],
+        }
+        self.assertEqual(
+            self.call(course_id=7),
+            "Error: course 7 is longer than 2,000 km; get_course_profile reads courses up to 2,000 km.",
+        )
 
     def test_name_in_the_answer_is_cleaned(self):
         self.client.client.response = dict(

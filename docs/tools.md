@@ -78,6 +78,10 @@ list** the same way, since claude.ai keeps the old descriptions too.
 | `get_personal_record` | Personal records | yes | no |
 | `get_progress_summary_between_dates` | Totals per sport between two dates | yes | no |
 
+`get_course_profile` takes grades over 80 m (40 m each side of a point; its `climb_rule` field says so),
+and answers a course longer than 2,000 km with a fixed text instead of a profile: such a course is a
+broken or imported track, and the tool's grid would grow with it.
+
 With history search on (`HISTORY_SEARCH=on`, on Railway or on Docker), the server also has
 `find_similar_weeks` (past weeks most like a given week) and `search_history` (stored days and
 weeks that match words, flags, dates, or a sport's distance and time, such as your last swim over 3 km),
