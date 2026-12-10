@@ -140,14 +140,15 @@ Details a report may depend on:
   The approve, deny and third-strike answers remove the cookie. `SameSite=Lax`, not `Strict`: the
   browser reaches `/consent` by a redirect from a request Claude's site started.
 - **An `/authorize` link opens once.** One client's request with one PKCE code challenge gets one
-  consent request: while it waits, and while its code is kept, the same `/authorize` link answers
-  an `invalid_request` error to the client's callback, with no cookie and no form (the log says
+  consent request: while it waits (at most 10 minutes, unless denied or pushed out by the same
+  client's newer sign-ins), and while its code is kept, the same `/authorize` link answers an
+  `invalid_request` error to the client's callback, with no cookie and no form (the log says
   `authorize: refused, client … opened this sign-in link before`). Claude opens the link in the
-  browser of whoever started the sign-in, so a copy of it forwarded to the owner after that gets
+  browser of whoever started the sign-in, so a copy of it forwarded to the owner in that time gets
   only the error.
-- **What the server cannot stop: a forwarded `/authorize` link no browser opened yet.** Someone
-  who adds this server to their own Claude account can copy the `/authorize` link without opening
-  it and send it to the owner. The owner's browser then gets its own cookie and the normal form,
+- **What the server cannot stop: a forwarded `/authorize` link whose sign-in is not waiting.**
+  Someone who adds this server to their own Claude account can copy the `/authorize` link without
+  opening it, or wait until its sign-in has ended, and send it to the owner. The owner's browser then gets its own cookie and the normal form,
   and after the owner secret goes back to Claude's callback with that person's `state`. The server
   cannot tell this request from the owner's own sign-in: both arrive from a browser with no cookie
   and the same headers. Here the control is the owner: the form says to approve only a sign-in

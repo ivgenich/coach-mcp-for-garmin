@@ -186,9 +186,10 @@ and so what a MAJOR, MINOR or PATCH release may change:
   uvicorn's own error lines get the filter as well ([How it works](docs/how-it-works.md)).
 - A consent link works only in the browser that started the sign-in: `/authorize` sets a 10-minute cookie for
   that sign-in and `/consent` refuses a request without it, so a consent link someone forwards to the owner gets
-  them nothing. An `/authorize` link opens once, so a copy forwarded after Claude opened it gets an error. A copy
-  of the `/authorize` link that no browser opened yet still shows the owner the form, which now says that the
-  account that started the sign-in gets access; the server cannot tell that request from the owner's own
+  them nothing. An `/authorize` link opens once while its sign-in waits, so a copy forwarded after Claude opened
+  it gets an error. A copy of the `/authorize` link whose sign-in is not waiting (never opened, or ended) still
+  shows the owner the form, which now says that the account that started the sign-in gets access; the server
+  cannot tell that request from the owner's own
   ([SECURITY.md](SECURITY.md#how-the-sign-in-behaves)).
 - Caddy (the image's and the Docker HTTPS edge's) no longer logs the warning its proxy writes when a streamed
   answer is cut (a cancelled `/mcp` call, a restart): that line carried the query string and every request header

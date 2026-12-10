@@ -46,9 +46,10 @@ This module adds what the SDK leaves to the provider:
                            __Host- and Secure on https), one per sign-in, whose value is an HMAC
                            of the pending id; /consent refuses a request without it, so a consent
                            link works only in the browser that started the sign-in. One
-                           /authorize link (client and code challenge) opens once: a copy sent
-                           to another browser after the first opened it gets an error. A copy
-                           never opened before still shows the form (see SECURITY.md)
+                           /authorize link (client and code challenge) opens once while its
+                           sign-in waits or its code is kept: a copy sent to another browser
+                           then gets an error. A copy whose sign-in is not waiting (never
+                           opened, or ended) still shows the form (see SECURITY.md)
 
 Nothing here logs a secret: not OWNER_SECRET, MCP_BEARER_TOKEN, codes, tokens,
 client secrets, state, PKCE values or pending ids.
