@@ -1,7 +1,8 @@
 # CI: unit tests (two legs; the full one with a coverage floor), the sign-in end
 # to end, the eval tests offline, lint and the type check, secrets, known
 # vulnerabilities, a container smoke test and the Docker Compose path on amd64
-# and arm64, the fuzz targets under atheris; weekly and on demand only, the
+# and arm64, the fuzz targets under atheris, the local install (uvx and the
+# .mcpb bundle over stdio, Linux and macOS); weekly and on demand only, the
 # upstream lag (upstream-lag, the last job). Nothing here needs a secret or a
 # Garmin login. Every action is pinned to a full commit SHA; the tools are
 # pinned in scripts/ci-tools.sh, .github/ci-requirements.txt and
@@ -471,6 +472,60 @@ jobs:
           path: ${{ runner.temp }}/fuzz/failures/
           if-no-files-found: warn
           retention-days: 14
+
+  local-install:
+    # The local install (docs/local-install.md), as a user gets it, on Linux and macOS: uv (pinned, sha256
+    # checked by scripts/ci-tools.sh), uv.lock current, the wheel's file list (REQUIRE_WHEEL=1: no skip),
+    # then `uvx --from` this checkout and the .mcpb bundle (run with its manifest's own command), each
+    # started over stdio in full and key mode (a stand-in key) and its tools/list compared with
+    # config/enabled-tools*.txt. No Garmin login, no tool called. About 3 minutes.
+    name: local install (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      REPORT_TZ: Europe/London
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.TOOLS_PYTHON }}
+      - name: Install uv and uvx (pinned, sha256 checked)
+        run: |
+          scripts/ci-tools.sh "$RUNNER_TEMP/bin" uv
+          echo "$RUNNER_TEMP/bin" >>"$GITHUB_PATH"
+      - name: uv.lock is current, and the wheel holds what it should (no skip)
+        env:
+          REQUIRE_WHEEL: "1"
+        run: |
+          uv lock --check
+          python -B -m unittest discover -s scripts/tests -t scripts/tests -p test_packaging.py
+      - name: uvx from this checkout, full and key mode, against config/enabled-tools*.txt
+        run: |
+          version=$(python -B scripts/ci-checks.py version --print)
+          GARMIN_AUTH=full python -B scripts/ci-stdio-probe.py --tools config/enabled-tools.txt --version "$version" \
+            -- uvx --python 3.12 --from . coach-garmin
+          GARMIN_AUTH=key GARMIN_PERSONAL_API_KEY=ci-stand-in-key-not-a-real-one python -B scripts/ci-stdio-probe.py \
+            --tools config/enabled-tools-key.txt --version "$version" -- uvx --python 3.12 --from . coach-garmin
+      - name: The .mcpb bundle, unpacked and started as Claude Desktop does, full and key mode
+        env:
+          RUNNER_OS_NAME: ${{ matrix.os }}
+        run: |
+          version=$(python -B scripts/ci-checks.py version --print)
+          python -B scripts/build-mcpb.py --out "$RUNNER_TEMP/mcpb"
+          mkdir "$RUNNER_TEMP/mcpb/unpacked"
+          python -B -m zipfile -e "$RUNNER_TEMP/mcpb/coach-mcp-for-garmin.mcpb" "$RUNNER_TEMP/mcpb/unpacked"
+          GARMIN_AUTH=full python -B scripts/ci-stdio-probe.py --tools config/enabled-tools.txt --version "$version" \
+            --mcpb "$RUNNER_TEMP/mcpb/unpacked"
+          GARMIN_AUTH=key GARMIN_PERSONAL_API_KEY=ci-stand-in-key-not-a-real-one python -B scripts/ci-stdio-probe.py \
+            --tools config/enabled-tools-key.txt --version "$version" --mcpb "$RUNNER_TEMP/mcpb/unpacked"
+          # The same bytes on every runner: compare this line between the two jobs and a local build.
+          echo "- $RUNNER_OS_NAME: $(cat "$RUNNER_TEMP/mcpb/coach-mcp-for-garmin.mcpb.sha256")" >>"$GITHUB_STEP_SUMMARY"
 
   upstream-lag:
     # Weekly (the Monday schedule) and on demand only, never on a push or pull request: how far upstream

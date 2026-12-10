@@ -510,5 +510,83 @@ class Bundle(unittest.TestCase):
                 self.bm.write_server_json(path, "1.2.3", sha)
 
 
+FAKE_SERVER = """
+import json, sys
+tools = json.loads(sys.argv[1])
+mode = sys.argv[2]
+if mode == "exit":
+    sys.exit(3)
+for line in sys.stdin:
+    msg = json.loads(line)
+    if mode == "noise":
+        print("hello from print()", flush=True)
+    if msg.get("method") == "initialize":
+        info = {"name": "coach-mcp-for-garmin", "version": "1.2.3"}
+        print(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "result": {"serverInfo": info}}), flush=True)
+    elif msg.get("method") == "tools/list":
+        print(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "result": {"tools": tools}}), flush=True)
+"""
+
+
+class StdioProbe(unittest.TestCase):
+    """scripts/ci-stdio-probe.py against a stand-in server: the names, the hints and a server that fails."""
+
+    def setUp(self):
+        self.sp = load("ci_stdio_probe_under_test", "scripts/ci-stdio-probe.py")
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.server = os.path.join(tmp.name, "server.py")
+        with open(self.server, "w", encoding="utf-8") as f:
+            f.write(FAKE_SERVER)
+        self.list = os.path.join(tmp.name, "tools.txt")
+        with open(self.list, "w", encoding="utf-8") as f:
+            f.write("# tools\nget_stats\nget_activities  # a comment\n")
+
+    def run_probe(self, tools, mode="ok", version="1.2.3"):
+        cmd = [sys.executable, "-I", self.server, json.dumps(tools), mode]
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = self.sp.main(["--tools", self.list, "--version", version, "--timeout", "30", "--", *cmd])
+        return code, out.getvalue()
+
+    def tool(self, name, read_only=True):
+        return {"name": name, "annotations": {"readOnlyHint": read_only}}
+
+    def test_the_listed_names_and_read_only_hints_pass(self):
+        code, out = self.run_probe([self.tool("get_stats"), self.tool("get_activities")])
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out.count("PASS "), 3)
+
+    def test_another_list_a_write_tool_or_another_version_fails(self):
+        for tools, version, want in (
+            ([self.tool("get_stats")], "1.2.3", "missing get_activities"),
+            ([self.tool("get_stats"), self.tool("get_activities"), self.tool("x")], "1.2.3", "not expected x"),
+            ([self.tool("get_stats"), self.tool("get_activities", False)], "1.2.3", "not: get_activities"),
+            ([self.tool("get_stats"), {"name": "get_activities"}], "1.2.3", "not: get_activities"),
+            ([self.tool("get_stats"), self.tool("get_activities")], "1.2.4", "FAIL serverInfo"),
+        ):
+            with self.subTest(want=want):
+                code, out = self.run_probe(tools, version=version)
+                self.assertEqual(code, 1)
+                self.assertIn(want, out)
+
+    def test_the_bundle_command_comes_from_its_manifest(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest = {
+                "server": {"mcp_config": {"command": "uv", "args": ["run", "--directory", "${__dirname}", "x"]}}
+            }
+            with open(os.path.join(tmp, "manifest.json"), "w", encoding="utf-8") as f:
+                json.dump(manifest, f)
+            self.assertEqual(self.sp.mcpb_command(tmp), ["uv", "run", "--directory", os.path.abspath(tmp), "x"])
+
+    def test_a_server_that_exits_or_prints_to_stdout_fails(self):
+        code, out = self.run_probe([], mode="exit")
+        self.assertEqual(code, 1)
+        self.assertIn("exited (status 3)", out)
+        code, out = self.run_probe([self.tool("get_stats"), self.tool("get_activities")], mode="noise")
+        self.assertEqual(code, 1)
+        self.assertIn("not JSON", out)
+
+
 if __name__ == "__main__":
     unittest.main()
