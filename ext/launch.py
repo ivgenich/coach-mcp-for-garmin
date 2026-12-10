@@ -1347,6 +1347,8 @@ def _check_config_lines(environ):
         print(f"launch: config error: {line}", file=sys.stderr)
     if errors:
         return 1
+    for line in auth_config.owner_secret_warnings(environ):
+        print(f"launch: config warning: {line}", file=sys.stderr)
     features = feature_config.load(environ)
     extra = features.summary()
     if features.role != "app":
@@ -2026,6 +2028,8 @@ def main(argv=None):
             sys.exit(1)
         config = cast(auth_config.AuthConfig, config)  # (config, []) or (None, errors)
         _configure_logging()
+        for line in auth_config.owner_secret_warnings(os.environ):
+            log.warning("sign-in: %s", line)
         import owner_auth
 
         _AUTH = owner_auth.build(config)

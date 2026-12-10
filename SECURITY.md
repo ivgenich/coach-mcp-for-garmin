@@ -147,6 +147,10 @@ Details a report may depend on:
   stretch seen earlier in the token and a common password word as one piece each, it needs at least
   16 pieces (a generated token has about one per character; `0123456789` four times has 2). This is
   a floor against hand-picked tokens, not a strength meter: generate the token.
+  The owner secret gets the same 16-piece floor as a warning in 1.4.1: an `OWNER_SECRET` below it
+  starts the server with one warning line (`sign-in: OWNER_SECRET is easy to guess: ...`), and
+  `launch.py --check-config` and `scripts/setup.sh --check` show the same line; 1.4.2 will refuse
+  it. The deploy scripts and templates generate a secret that passes.
   Wrong tokens on `/mcp` get `401` with no rate limit, as access tokens are 256-bit; each caller
   address that sends one is logged once an hour (`mcp: refused a bearer token from ...`), never
   the token: at most 50 addresses an hour one by one, then one line an hour with the count of the

@@ -374,6 +374,15 @@ class SignInMain(UpstreamCase):
         )
         self.assertEqual(mcp2_compat._asgi_middleware, [])
 
+    def test_a_guessable_owner_secret_is_logged_at_start(self):
+        # Security review S6 (1.4.1): the server starts, with one warning line that never holds the secret.
+        weak = "passwordpassword1234567890abcdef"
+        with mock.patch.object(auth_store, "SECRET_FP_ITERATIONS", 1000):
+            server, err, code, logs = self.serve(sign_in_env(self.db, OWNER_SECRET=weak, SETUP_PAGE="off"))
+        self.assertIsNone(code, err)
+        self.assertIn("sign-in: " + auth_config.WARN_A17, logs)
+        self.assertNotIn(weak, "\n".join(logs) + err)
+
     def test_main_with_the_real_owner_auth(self):
         import owner_auth
         from mcp.server.auth.middleware.auth_context import AuthContextMiddleware
@@ -679,6 +688,20 @@ class SignInCheckConfig(unittest.TestCase):
         (_, errors), opened = self.check(env, writable=[line])
         self.assertEqual(errors, [line])
         opened.assert_called_once_with(self.db)
+
+    def test_a_guessable_owner_secret_is_a_warning_line(self):
+        # Security review S6 (1.4.1): a warning, not an error; 1.4.2 will refuse it.
+        weak = "passwordpassword1234567890abcdef"
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            code = self.launch._check_config_cli(sign_in_env(self.db, REPORT_TZ="UTC", OWNER_SECRET=weak))
+        lines = err.getvalue().splitlines()
+        self.assertEqual(code, 0)
+        self.assertEqual(lines[0], "launch: config warning: " + auth_config.WARN_A17)
+        self.assertTrue(lines[-1].startswith("launch: config OK"), lines)
+        self.assertNotIn(weak, err.getvalue())
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(self.launch._check_config_cli(sign_in_env(self.db, REPORT_TZ="UTC")), 0)
+        self.assertNotIn("warning", err.getvalue())
 
     def test_the_real_auth_db_check(self):
         # Valid settings: the file is created 0600, as the server would.

@@ -647,6 +647,19 @@ garmin_status_check() {
 	fi
 	return 0
 }
+# The app's own check of OWNER_SECRET (launch.py --check-config, as the app user): a secret built from
+# repeats, runs or common words gets a warning in 1.4.1, and 1.4.2 refuses it. Only the warning text is
+# shown, never the secret.
+owner_secret_strength_check() {
+	local out="" line=""
+	out="$(docker compose exec -T --user app app python /opt/garmin-ext/launch.py --check-config 2>&1 >/dev/null)" || true
+	while IFS= read -r line; do
+		if [[ $line == "launch: config warning: "* ]]; then
+			warn "${line#launch: config warning: }"
+		fi
+	done <<<"$out"
+	return 0
+}
 # grep -c reads the whole log: grep -q would stop early, and under pipefail the
 # SIGPIPE it gives docker compose logs would make a connected tunnel look down.
 tunnel_connected() {
@@ -1618,6 +1631,7 @@ do_check() {
 					problem "/readyz: no answer (${code:-none})." "docker compose logs app"
 				fi
 				garmin_status_check
+				owner_secret_strength_check
 			fi
 		fi
 	fi

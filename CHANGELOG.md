@@ -63,6 +63,10 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - `get_activity_fit_data` (upstream's) reads at most 8 MB of the activity file, 300,000 messages and 20 seconds,
   and keeps no parsed message: a crafted 3 MB file took 25 s and 950 MB, on the loop every upstream tool shares
   (`ext/upstream_fit.py`, upstream unchanged; [Tools](docs/tools.md#tools-in-each-mode)).
+- An `OWNER_SECRET` built from repeats, runs such as `abc` or `123`, or common words (below the 16-piece floor
+  `MCP_BEARER_TOKEN` must reach) now gets a warning line at start, in `launch.py --check-config` and in
+  `scripts/setup.sh --check`; the server still starts, and 1.4.2 will refuse it
+  ([Rotate the owner secret](docs/maintenance.md#rotate-the-owner-secret)).
 
 ## [1.4.0] - 2026-12-10
 

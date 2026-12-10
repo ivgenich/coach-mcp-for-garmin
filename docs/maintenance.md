@@ -65,6 +65,10 @@ the service's **Variables** (`OWNER_SECRET`; with the CLI,
 project folder (`grep '^OWNER_SECRET=' .env`). Set a new one when you can't read it, or when it may have
 leaked.
 
+Set a new one too when the server's log, `launch.py --check-config` or `scripts/setup.sh --check` says
+`OWNER_SECRET is easy to guess`: a secret picked by hand from repeats, runs such as `abc` or `123`, or
+common words. 1.4.1 still starts with it; 1.4.2 will refuse it. The commands below make one that passes.
+
 Do it right away if the secret may have leaked. It also signs everyone out, ends every setup-page
 session, and makes a Personal API key you entered on the setup page unreadable (enter the key
 again on the page afterwards):

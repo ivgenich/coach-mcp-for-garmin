@@ -880,6 +880,10 @@ class NewOwnerSecret(unittest.TestCase):
             )
             self.assertEqual(len(value), 47)
             self.assertGreaterEqual(len(set(value.replace("-", ""))), 12)
+            # S6 (1.4.1): never the warning a guessable OWNER_SECRET gets.
+            import auth_config
+
+            self.assertGreaterEqual(auth_config.bearer_pieces(value), auth_config.STATIC_BEARER_MIN_PIECES)
             outputs.append(value)
         self.assertNotEqual(outputs[0], outputs[1], "two runs gave the same secret")
 
