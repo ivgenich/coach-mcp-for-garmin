@@ -16,6 +16,9 @@ from your phone or on claude.ai, deploy it instead: the [Quickstart](../README.m
   the first time.
 - Your [Garmin mode](garmin-login.md#choose-a-mode), `full` or `key`, and your time zone as an IANA
   name, such as `Europe/London`.
+- Not an Intel Mac: the bundle and the `uvx` line cannot install on a Mac with an Intel processor,
+  because cryptography 50.0.2, which the server needs, has no build for macOS on x86_64. Use the hosted
+  setup there ([Quickstart](../README.md#quickstart)).
 
 ## 1. Log in to Garmin once (full mode)
 

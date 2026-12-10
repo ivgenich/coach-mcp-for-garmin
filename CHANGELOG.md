@@ -71,6 +71,10 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 - Update notes: the 1.4.0 steps now say to paste the new coach Project `instructions.md`; they left it out when
   1.4.0 came out ([Updates](docs/updates.md#140-one-workout-rep-by-rep-how-it-felt-and-skills-for-claude)).
+- Update notes: What's new has a 1.4.1 section with the steps after the update (the Project text, Refresh tools
+  list, dates, the sign-in browser, a weak `OWNER_SECRET`, the stored analyses), and Local install says it cannot
+  install on an Intel Mac: cryptography 50.0.2 has no macOS x86_64 build
+  ([Updates](docs/updates.md#141-a-local-install-a-sport-filter-for-history-search-and-fixes)).
 - The public API names the JSON of `compare_periods`, `get_course_profile`, `analyze_activity`, `get_metric_trend`,
   `log_checkin` and `get_checkins`, and the rules versions they carry, as the versions were already kept
   ([The public API](docs/updates.md#the-public-api)).
