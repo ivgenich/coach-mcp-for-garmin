@@ -51,6 +51,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
   tools and the plan writes too, as `get_weekly_status` read it, never an empty calendar.
 - `HISTORY_FORGET=yes` is refused also while a plan workout a crash left mid-upload or mid-schedule is on Garmin:
   `--plan-cleanup` deletes those, and the guard did not count them.
+- `plan_commit`, `plan_cancel` and `plan_apply_changes` answer `refused` with reason `database` when the plan
+  database fails before the token is claimed (nothing written), instead of `unknown`.
 
 ## [1.4.0] - 2026-12-10
 

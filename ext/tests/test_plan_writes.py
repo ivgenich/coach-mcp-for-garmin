@@ -615,6 +615,21 @@ class Commit(Base):
         with self.assertLogs("garmin_ext.plans", "WARNING"):
             self.assertEqual(run(svc.commit(plan_id=pid, commit_token=commit["token"])), pw.TEXT_DB)
 
+    def test_a_store_failure_before_the_claim_is_refused_with_no_writes(self):
+        """1.4.1 review C24: a StoreError before the token is claimed (move_plan, the version, the claim) reached
+        the catch-all and answered `unknown`; nothing can have been written then, so it is refused."""
+        pid, commit = self.preview()
+
+        def broken(*a, **k):
+            raise ps.StoreError("plans: database error TEST-ONLY")
+
+        self.store.move_plan = broken
+        with self.assertLogs("garmin_ext.plans", "WARNING") as logs:
+            out = self.commit(pid, commit["token"])
+        self.assertEqual((out["status"], out["reason"]), ("refused", "database"), out)
+        self.assertEqual(self.garmin.writes(), [])
+        self.assertNotIn("TEST-ONLY", "\n".join(logs.output))
+
     def test_an_unexpected_failure_is_unknown_never_raised(self):
         pid, commit = self.preview()
         self.garmin.client.post = lambda *a, **k: (_ for _ in ()).throw(KeyError("bug"))

@@ -1504,6 +1504,10 @@ class WriteService:
         except ps.TokenRefused as exc:
             return refused(pid, "expired" if exc.reason == "expired" else "unknown_token")
         except Exception as exc:  # noqa: BLE001 - never raise from a write: say what may have happened
+            if isinstance(exc, ps.StoreError) and not claimed:
+                # 1.4.1 review C24: the store failed before the token was claimed, so nothing was written to Garmin
+                log.warning("plans: plan_%s could not use the store (%s)", action, type(exc).__name__)
+                return {"status": "refused", "plan_id": pid, "reason": "database", "note": TEXT_DB}
             log.error("plans: plan_%s stopped (%s)", action, type(exc).__name__)
             result = _answer(
                 "unknown",
