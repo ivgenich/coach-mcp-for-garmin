@@ -263,6 +263,51 @@ class FeatureConfig:
     def any_on(self) -> bool:
         return self.tracing or self.history
 
+    # Which tools the app serves, each condition written once with every part it needs, so a hand-built
+    # FeatureConfig (plan_writes=True without plan_tools) serves nothing extra. launch.allowed_tools and its
+    # *_tool_names functions read these; feature_startup's *_wanted add "not while forgetting". Garmin's key
+    # mode is the caller's part: it comes from the environment.
+    @property
+    def plan_db(self) -> bool:
+        """The plans have a database: the history's (HISTORY_SEARCH=on) or the local file (LOCAL_DB)."""
+        return bool(self.history) or bool(self.local_db)
+
+    @property
+    def serves_history_tools(self) -> bool:
+        """HISTORY_SEARCH=on in the app."""
+        return bool(self.history) and self.role == "app"
+
+    @property
+    def serves_plan_tools(self) -> bool:
+        """PLAN_TOOLS=on with a plan database, in the app."""
+        return bool(self.plan_tools) and self.plan_db and self.role == "app"
+
+    @property
+    def serves_tracking(self) -> bool:
+        """PLAN_TRACKING=on with the plan tools served."""
+        return bool(self.plan_tracking) and self.serves_plan_tools
+
+    @property
+    def serves_plan_writes(self) -> bool:
+        """PLAN_WRITES=on with PLAN_TOOLS=on and HISTORY_SEARCH=on, in the app, never with LOCAL_DB."""
+        return (
+            bool(self.plan_writes)
+            and bool(self.plan_tools)
+            and bool(self.history)
+            and self.role == "app"
+            and not self.local_db
+        )
+
+    @property
+    def serves_checkin(self) -> bool:
+        """CHECKIN=on in the app."""
+        return bool(self.checkin) and self.role == "app"
+
+    @property
+    def serves_analysis(self) -> bool:
+        """ANALYSIS_STORE=on in the app."""
+        return bool(self.analysis_store) and self.role == "app"
+
     def summary(self) -> str:
         """A short text for the startup and --check-config lines: '' when both features are off and ROLE=app."""
         parts = []

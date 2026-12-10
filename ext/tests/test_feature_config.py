@@ -630,6 +630,38 @@ class Secrets(unittest.TestCase):
         self.assertEqual(env, {"KEEP": "1"})
 
 
+class Serves(unittest.TestCase):
+    """The serves_* properties hold each tool group's full condition, so a hand-built FeatureConfig with one switch
+    and not the switches it needs serves nothing extra (launch.allowed_tools reads them)."""
+
+    def test_each_needs_every_part(self):
+        cfg = fc.FeatureConfig
+        app_writes = dict(plan_writes=True, plan_tools=True, history=True)
+        self.assertTrue(cfg(**app_writes).serves_plan_writes)
+        for broken in (
+            dict(app_writes, plan_tools=False),
+            dict(app_writes, history=False),
+            dict(app_writes, role="worker"),
+            dict(app_writes, local_db="/x.db"),
+            dict(plan_writes=True),
+        ):
+            with self.subTest(broken=broken):
+                self.assertFalse(cfg(**broken).serves_plan_writes)
+        self.assertTrue(cfg(plan_tools=True, local_db="/x.db").serves_plan_tools)
+        self.assertFalse(cfg(plan_tools=True).serves_plan_tools)
+        self.assertFalse(cfg(plan_tracking=True, history=True).serves_tracking)
+        self.assertTrue(cfg(plan_tracking=True, plan_tools=True, history=True).serves_tracking)
+        for name, field in (
+            ("serves_history_tools", "history"),
+            ("serves_checkin", "checkin"),
+            ("serves_analysis", "analysis_store"),
+        ):
+            with self.subTest(name=name):
+                self.assertTrue(getattr(cfg(**{field: True}), name))
+                self.assertFalse(getattr(cfg(**{field: True}, role="worker"), name))
+                self.assertFalse(getattr(cfg(), name))
+
+
 class NeverRaises(unittest.TestCase):
     def test_odd_mappings(self):
         class Broken(dict):
