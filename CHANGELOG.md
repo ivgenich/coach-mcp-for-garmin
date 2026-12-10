@@ -70,6 +70,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
   as for an older week, instead of counting only the days still kept.
 - History search (text version 2, rebuilt once in the background): an empty week after weeks without training is no
   longer tagged `taper`, and the search reads a week's tags from the weeks of the 28 days before it, as the index does.
+- History worker: a week that lost its stored load after the prepare step is run again later (`prepare_stale`),
+  never fetched from Garmin inside the job's database transaction.
 
 ## [1.4.0] - 2026-12-10
 

@@ -280,7 +280,7 @@ SELECT key, attempts, last_error_group, finished_at FROM history.jobs WHERE stat
 `last_error_group` is a fixed name: `rate_limited`, `login`, `unavailable`, `no_data`,
 `bad_input`, `internal`, `lease_expired`, `token_stale`, `profile_missing`, `quiet_window`, `live_busy`,
 `bucket`, `cooldown`, `daily_cap`, `guard_unavailable` or a handler's own (for example
-`account_mismatch`, `prepare_stale` when a day changed while its Garmin data was fetched, or `fit_busy` when
+`account_mismatch`, `prepare_stale` when a day or a week changed while its Garmin data was fetched, or `fit_busy` when
 every FIT slot stayed taken).
 
 To run a failed job again after fixing the cause, delete its row; the next sweep adds it

@@ -633,6 +633,19 @@ class Weeks(Harness):
             hj.build_week(job, ctx)
         self.assertEqual(cm.exception.group, "not_final")
 
+    def test_a_week_that_lost_its_load_after_the_prepare_step_is_deferred_not_fetched(self):
+        """1.4.1 review C7: prepare_build_week answered None when no fetch was needed, so the handler could not
+        tell that from no prepare step and called Garmin inside the job's transaction."""
+        monday = dt.date(2026, 3, 9)
+        self.fill(monday - dt.timedelta(days=28), monday + dt.timedelta(days=6))
+        job, ctx = self.ctx({"start": monday.isoformat()})
+        ctx.prepared = {"start": monday.isoformat(), "fetched": None}  # prepare found the load stored
+        with self.assertRaises(jobqueue.Defer) as cm:
+            hj.build_week(job, ctx)
+        self.assertEqual(cm.exception.group, "prepare_stale")
+        self.assertEqual(self.garmin.calls, [])
+        self.assertEqual(self.store.weeks("f" * 64, monday, monday), [])
+
     def test_full_mode_reads_the_load_once_and_cascades(self):
         first = dt.date(2026, 2, 2)
         self.fill(first - dt.timedelta(days=28), dt.date(2026, 3, 15))
