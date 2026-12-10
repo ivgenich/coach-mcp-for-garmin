@@ -59,7 +59,8 @@ Without `LOCAL_DB`, the switches need Postgres as before, and their `--check-con
   and feedback after 392 days, check-ins after 90 days, analyses after the history's retention.
 - **The account.** With no history index to record your Garmin account, the server reads it itself: at each
   start, one guarded Garmin read (today's daily summary) gives the profile id, and the first one is kept (as a
-  fingerprint, never the id). Until then `plan_get` answers that no account is recorded yet. If the server is
+  fingerprint, never the id). When that read fails (no network, a Garmin pause, an expired login), it tries again
+  every 15 minutes. Until the first read `plan_get` answers that no account is recorded yet. If the server is
   later signed in to another Garmin account, the stored plans, check-ins and analyses are hidden, as on a
   hosted server.
 - **Starting over.** Quit the clients and delete the file (and the `-journal` file next to it, if there is

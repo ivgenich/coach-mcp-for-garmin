@@ -217,6 +217,15 @@ class Upkeep(Local):
         self.assertFalse(feature_startup.local_upkeep_round(cfg, None, profile=lambda guard: None))
         self.assertFalse(local_db.store("plan", self.path).account_bound())
 
+    def test_a_failed_read_with_a_bound_account_asks_again_sooner(self):
+        """A cooldown, no network or an expired login at start: the check comes in 15 minutes, not 24 hours."""
+        cfg = self.cfg()
+        self.assertTrue(feature_startup.local_upkeep_round(cfg, None, profile=lambda guard: "777"))
+        plans = local_db.store("plan", self.path)
+        fp = plans.account_fp("777")
+        self.assertFalse(feature_startup.local_upkeep_round(cfg, None, profile=lambda guard: None))
+        self.assertEqual(plans.history_account(), fp, "the bound account is kept")
+
     def test_without_the_plan_tools_garmin_is_not_asked(self):
         cfg = self.cfg(PLAN_TOOLS=None, PLAN_TRACKING=None, ACTIVITY_FEEDBACK=None)
         asked = []
@@ -242,6 +251,57 @@ class Upkeep(Local):
         self.assertTrue(thread.daemon)
         self.assertFalse(thread.is_alive())
         self.assertEqual(rounds, ["guard"])
+
+    def test_the_first_round_waits_for_the_garmin_client(self):
+        """upstream's main() makes the client after the thread starts: the account check must not run first."""
+        cfg = self.cfg()
+        stop, asks, seen = threading.Event(), [], []
+
+        def client():
+            asks.append(1)
+            return "client" if len(asks) > 3 else None
+
+        def round_(features, guard):
+            seen.append(len(asks))
+            stop.set()
+            return True
+
+        with (
+            mock.patch.object(feature_startup, "LOCAL_CLIENT_POLL_S", 0.01),
+            mock.patch.object(feature_startup, "local_upkeep_round", round_),
+        ):
+            thread = feature_startup.start_local_upkeep(cfg, lambda: None, stop=stop, client=client)
+            thread.join(10)
+        self.assertFalse(thread.is_alive())
+        self.assertEqual(seen, [4], "one round, after the client was there")
+
+    def test_no_client_in_time_still_runs_the_round(self):
+        cfg = self.cfg()
+        stop, rounds = threading.Event(), []
+
+        def round_(features, guard):
+            rounds.append(guard)
+            stop.set()
+            return False
+
+        with (
+            mock.patch.object(feature_startup, "LOCAL_CLIENT_POLL_S", 0.01),
+            mock.patch.object(feature_startup, "local_upkeep_round", round_),
+        ):
+            thread = feature_startup.start_local_upkeep(
+                cfg, lambda: "guard", stop=stop, client=lambda: None, wait_s=0.05
+            )
+            thread.join(10)
+        self.assertEqual(rounds, ["guard"])
+
+    def test_without_the_plan_tools_the_round_does_not_wait(self):
+        cfg = self.cfg(PLAN_TOOLS=None, PLAN_TRACKING=None, ACTIVITY_FEEDBACK=None)
+        stop, asks = threading.Event(), []
+        stop.set()
+        with mock.patch.object(feature_startup, "local_upkeep_round", lambda f, g: True):
+            thread = feature_startup.start_local_upkeep(cfg, lambda: None, stop=stop, client=lambda: asks.append(1))
+            thread.join(10)
+        self.assertEqual(asks, [])
 
 
 class Setup(Local):
