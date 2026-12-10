@@ -46,7 +46,8 @@ In `key` mode skip this step: [create a key](garmin-login.md#key-mode-create-a-k
    on your computer ([Local database](local-database.md)). It is off unless you tick it.
 
 The first start takes a minute or two: uv downloads Python 3.12 and the server's packages, exactly
-the versions in the bundle's `uv.lock`, each checked by its hash.
+the versions in the bundle's `uv.lock`, each checked by its hash. The server runs from the bundle's
+own files: nothing is built on your computer.
 
 To check the file first, compare its SHA-256 with `coach-mcp-for-garmin.mcpb.sha256` from the same
 release (`shasum -a 256 coach-mcp-for-garmin.mcpb`), or check where it was built with the GitHub CLI:

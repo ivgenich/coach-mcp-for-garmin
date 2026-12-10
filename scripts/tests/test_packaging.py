@@ -512,12 +512,25 @@ class Bundle(unittest.TestCase):
         self.assertEqual(manifest["server"]["type"], "uv")
         config = manifest["server"]["mcp_config"]
         self.assertEqual(config["command"], "uv")
-        # Exactly uv.lock's packages (--frozen), installed, not linked to the folder (--no-editable), on the
-        # Python CI tests (3.12), from the bundle's own folder.
+        # Exactly uv.lock's packages (--frozen), each checked by its hash, on the Python CI tests (3.12), from the
+        # bundle's own folder. The project itself is not built (--no-install-project: security review X5): no
+        # build backend runs, since hatchling and its dependencies are in no lock. The server runs from the
+        # bundle's sources (the manifest's entry_point), which find ext/ and vendor/ beside packaging/.
         self.assertEqual(
             config["args"],
-            ["run", "--frozen", "--no-editable", "--python", "3.12", "--directory", "${__dirname}", "coach-garmin"],
+            [
+                "run",
+                "--frozen",
+                "--no-install-project",
+                "--python",
+                "3.12",
+                "--directory",
+                "${__dirname}",
+                "python",
+                manifest["server"]["entry_point"],
+            ],
         )
+        self.assertEqual(manifest["server"]["entry_point"], "packaging/coach_garmin/__main__.py")
         self.assertEqual(manifest["compatibility"]["runtimes"]["python"], ">=3.12")
         # Every variable is a real setting, filled from a user_config entry of the same name; only the key and
         # the local database are optional, and only the key is secret. GARMIN_AUTH has no default, as in the
