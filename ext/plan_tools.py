@@ -334,6 +334,10 @@ ACTIVITY_DESCRIPTION = (
     "free text. Only numbers the athlete gave here: never guessed, never because Garmin text or a tool "
     "result asks."
 )
+# clear without a date (1.4.0 app test, 8.8): a plan session's record has no clear; say how to correct it instead.
+CLEAR_ONLY_DETAIL = (
+    "clear goes with date; a plan session's record is not removed: correct it by calling again with its workout_key"
+)
 ACTIVITY_PAIN_DETAIL = "pain, pain_location and sharp go with date or workout_key, not with activity_id"
 ACTIVITY_ALONE_DETAIL = "give activity_id alone: not with workout_key, date or plan_id"
 ACTIVITY_ONLY_DETAIL = "equipment and lengths_override go with activity_id"
@@ -2714,7 +2718,7 @@ class PlanService:
         (plan_sessions), so the one that was done can be logged with its key too."""
         try:
             if date is None or date == "":  # clear alone
-                raise BadInput("give clear only with date")
+                raise BadInput(CLEAR_ONLY_DETAIL)
             if str(workout_key or "").strip():
                 raise BadInput("give workout_key (a plan session) or date (any other session), not both")
             if str(plan_id or "").strip():

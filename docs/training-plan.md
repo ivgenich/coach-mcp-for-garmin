@@ -2620,7 +2620,9 @@ for a day needs `rpe`; a later call changes only the values it gives). It needs 
 tracking on and the Garmin account the history index recorded. One record per account and day
 (`day_feedback`, migration 005): two sessions on one day share it. `workout_key` and `date` together,
 `plan_id` with `date`, a date further back or ahead are refused with a fixed `Invalid input` text.
-`date` with `clear` true (and no values) removes that day's record, for a day logged by mistake.
+`date` with `clear` true (and no values) removes that day's record, for a day logged by mistake. A plan
+session's record has no `clear`: `clear` without `date` is refused with a text that says to correct it by
+calling again with its `workout_key`.
 
 The answer gives the values now stored (`stored`, `updated`, `date`, `rpe`, `pain`, `pain_location`,
 `sharp`) and a note; at pain 4 or more, or sharp pain, the note says to tell the coach before the next hard
