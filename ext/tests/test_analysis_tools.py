@@ -107,8 +107,8 @@ class Service(unittest.TestCase):
         self.client = Client()
         self.svc = atools.AnalysisService(lambda: self.store, lambda: TODAY, lambda: self.client)
         self.fp = self.store.account_fp(PROFILE)
+        self.addCleanup(ast.set_analyzer, ast._ANALYZER["analyzer"])  # the analyzer before the test, not None
         ast.set_analyzer(ast.Analyzer("2", lambda c, a: ({}, {}), lambda e: {}))
-        self.addCleanup(ast.set_analyzer, None)
         for i in range(6):
             day = TODAY - dt.timedelta(days=7 * (6 - i))
             rules = "1" if i == 0 else "2"

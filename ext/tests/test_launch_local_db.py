@@ -20,7 +20,7 @@ from unittest import mock
 
 import analysis_store as ast
 import analysis_tools
-import analyze_activity  # noqa: F401 - the real module and its analyzer, imported before load_launch's stubs
+import analyze_activity  # the real module and its analyzer, imported before load_launch's stubs
 import checkin_store as cs
 import checkin_tools
 import feature_config
@@ -342,6 +342,10 @@ class Setup(Local):
         import analysis_trend as at
         from test_analysis_store import run_extract
 
+        # analyze_activity's own analyzer, whatever another module of this process left wired.
+        self.addCleanup(ast.set_analyzer, ast._ANALYZER["analyzer"])
+        ast.set_analyzer(None)
+        analyze_activity._wire_store()
         analyzer = ast.analyzer()
         store = local_db.store("analysis", self.path)
         fp, _ = local_db.store("plan", self.path).bind_account("777")
