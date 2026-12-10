@@ -67,6 +67,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
   `MCP_BEARER_TOKEN` must reach) now gets a warning line at start, in `launch.py --check-config` and in
   `scripts/setup.sh --check`; the server still starts, and 1.4.2 will refuse it
   ([Rotate the owner secret](docs/maintenance.md#rotate-the-owner-secret)).
+- The release workflow's `verify` job sets up buildx with the docker driver, so it starts no BuildKit container
+  from a moving tag; the `merge` job keeps its bare step until a patch release of its own.
 
 ## [1.4.0] - 2026-12-10
 
