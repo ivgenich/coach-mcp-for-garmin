@@ -80,7 +80,8 @@ SHA-256 hashes, the secrets of registered clients as issued (a client secret alo
 token). A new owner secret revokes every sign-in (see
 [Rotate the owner secret](maintenance.md#rotate-the-owner-secret)). The sign-in endpoints
 (`/consent`, `/authorize`, `/register`) are rate-limited per caller address, and three
-wrong secrets cancel a sign-in. With an https `PUBLIC_URL`, the sign-in page (its rate-limit answer
+wrong secrets cancel a sign-in. The sign-in page opens only in the browser that started the
+sign-in (a cookie the `/authorize` answer sets), so a link someone forwards does not work. With an https `PUBLIC_URL`, the sign-in page (its rate-limit answer
 too) carries `Strict-Transport-Security: max-age=31536000`, and so does every answer of the Docker HTTPS edge
 (choice 2), where HTTPS ends on your own server: a browser that saw it never sends this host a
 plain-http request again, so nobody on its network path can serve it a copy of the page. There is
@@ -103,7 +104,8 @@ ends HTTPS and sets `CF-Connecting-IP` itself to the address that connected to i
 value the caller sent, and drops the caller's `X-Real-IP` and `X-Forwarded-For`; the server
 container still publishes no port. That edge keeps no access log, and while the server container
 is down (a restart or an upgrade) it answers `502` without logging the request, so its log never
-holds a query string or a request header either. Caddy hands the
+holds a query string or a request header either. Neither Caddy logs the line its proxy writes when a
+streamed answer is cut (a cancelled call, a restart), which would carry the whole request. Caddy hands the
 address to the server as `X-Client-IP`; it feeds only the rate limits, never the sign-in
 decision. Caddy drops `X-Forwarded-For`, and the server
 tells uvicorn to trust no proxy header (an empty `FORWARDED_ALLOW_IPS`), so callers who
@@ -156,14 +158,19 @@ straight from `entrypoint.sh` into Python: no Caddy, no web server, no volume. I
 app stores its Garmin login in Postgres sealed with `HISTORY_TOKEN_KEY`, and the worker reads it
 from there and never refreshes it ([History worker](history-worker.md)). The secrets of the
 optional features (`OTEL_EXPORTER_OTLP_HEADERS`, `DATABASE_URL`, `HISTORY_TOKEN_KEY`) go to
-Python only, never to Caddy, and the server takes them out of its environment once read.
+Python only, never to Caddy, and the server takes them out of its environment once read. Caddy
+starts with an empty environment plus `PATH`, `HOME`, its two ports and `EDGE_CLIENT_IP_HEADER`, so
+no setting reaches it unless `entrypoint.sh` names it.
 
 ## Text from Garmin is untrusted
 
 Names, descriptions and notes come from you or from apps
 and coaches linked to your Garmin account. Before they reach Claude, the server removes
 invisible and control characters, caps their length and replaces most links and HTML tags
-with `[link]` and `[html]` (`ext/text_hygiene.py`), and the server instructions and tool
+with `[link]` and `[html]` (`ext/text_hygiene.py`). Every other text value of an upstream
+answer (an id, an enum word such as a FIT file's `sport`) loses its invisible characters and its
+markdown images, markdown links and HTML tags too; a plain URL stays there, since some are
+Garmin's own (`url`). The server instructions and tool
 descriptions tell Claude that this text is data. That lowers the risk of prompt injection
 but cannot remove it: a visible instruction in a workout description still reaches Claude
 as text. Take care when the same chat also has connectors that can act, such as sending
@@ -194,7 +201,9 @@ the owner only.
   2026). The server's logs keep no tokens, secrets or query strings; a failed tool call logs its
   original error with tokens, passwords, keys and emails removed, and a Garmin request path cut to
   its service (the rest can hold your Garmin display name and the dates asked for). An internal
-  error also logs a traceback, which is not filtered.
+  error also logs a traceback: its frames (the server's own file names, lines and code) and each
+  exception's text filtered the same way, with any quoted value that is not a field name, such as
+  the Garmin text a number could not be read from, replaced by `'…'`.
 - **Nothing else, unless you turn it on.** With the default settings the server calls only Garmin.
   It sends no analytics or telemetry: the MCP SDK's OpenTelemetry hooks get no exporter until you
   set `TRACING=on`, so they do nothing. With `TRACING=on` it also sends traces and metrics to the

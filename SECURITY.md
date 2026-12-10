@@ -130,6 +130,15 @@ Details a report may depend on:
   `ALLOWED_ORIGINS` (comma-separated). Requests without `Origin` (Claude's servers, Claude Code
   and other programs) are not affected. `ORIGIN_CHECK=off` turns the check off.
 - **Authorization responses** carry `iss` (RFC 9207), and the server's metadata says so.
+- **The consent link works only in the browser that started the sign-in.** The `/authorize`
+  answer sets a cookie for that sign-in (`__Host-coach_consent_…`: `Secure`, `HttpOnly`,
+  `SameSite=Lax`, 10 minutes; `coach_consent_…` without `Secure` on a loopback http
+  `PUBLIC_URL`) whose value is an HMAC of the request id under a random key in the sign-in
+  database. `/consent` answers `403` ("Open the sign-in in the same browser") to a GET or POST
+  without it, before the owner secret is read, and counts no strike. So someone who adds this
+  server to their own Claude account and sends the owner the consent link gets nothing from it.
+  The approve, deny and third-strike answers remove the cookie. `SameSite=Lax`, not `Strict`: the
+  browser reaches `/consent` by a redirect from a request Claude's site started.
 - **The static token.** `MCP_BEARER_TOKEN` must be 32 to 512 characters with at least 10
   different from 64 characters, 7 under that (the owner secret needs 12; 10 is what every `openssl
   rand -hex 32` token passes, 7 what every `openssl rand -hex 16` token passes: 32 hex digits have
@@ -138,6 +147,10 @@ Details a report may depend on:
   stretch seen earlier in the token and a common password word as one piece each, it needs at least
   16 pieces (a generated token has about one per character; `0123456789` four times has 2). This is
   a floor against hand-picked tokens, not a strength meter: generate the token.
+  The owner secret gets the same 16-piece floor as a warning in 1.4.1: an `OWNER_SECRET` below it
+  starts the server with one warning line (`sign-in: OWNER_SECRET is easy to guess: ...`), and
+  `launch.py --check-config` and `scripts/setup.sh --check` show the same line; 1.4.2 will refuse
+  it. The deploy scripts and templates generate a secret that passes.
   Wrong tokens on `/mcp` get `401` with no rate limit, as access tokens are 256-bit; each caller
   address that sends one is logged once an hour (`mcp: refused a bearer token from ...`), never
   the token: at most 50 addresses an hour one by one, then one line an hour with the count of the

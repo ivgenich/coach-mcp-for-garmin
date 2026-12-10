@@ -6,16 +6,19 @@ course, finds its climbs on the server, and can add an elevation profile
 thinned to about 500 points.
 
 A course has no timing, so climbs are delimited by distance, unlike the
-time-based detection get_activity_fit_data runs on recorded rides. Grade uses
-the same 100 m window and 3% threshold, so the numbers line up with it.
+time-based detection get_activity_fit_data runs on recorded rides. Grade is
+taken over an 80 m window (two 20 m grid steps each side of a point) with a
+3% threshold; the climb_rule text names the same width.
 
 The analysis functions are pure (standard library only) so the tests run
 without garmin_mcp installed; launch.py wires register_tools into upstream.
 
 The course name is typed in Garmin, so it is cleaned where it is read
-(text_hygiene.name_or_none). The tool catches nothing: a Garmin error, and
-NoData for a course without elevation, reach launch.py's tool-error wrapper,
-which answers each with a fixed text.
+(text_hygiene.name_or_none). A course longer than 2,000 km gets a fixed text
+(TOO_LONG_TEXT): the 20 m grid would otherwise grow with whatever distance a
+broken or imported course claims. Otherwise the tool catches nothing: a Garmin
+error, and NoData for a course without elevation, reach launch.py's tool-error
+wrapper, which answers each with a fixed text.
 """
 
 import json
@@ -27,7 +30,11 @@ import text_hygiene as th
 
 # Resample the course onto a fixed distance grid before taking grades.
 _GRID_M = 20.0
-# Grade over a window centred on each grid point, as in get_activity_fit_data.
+# Grade over a window centred on each grid point: two grid steps each side, 80 m in all. climb_rule names
+# _GRADE_SPAN_M; changing it changes every course's climbs.
+_GRADE_HALF_STEPS = 2
+_GRADE_SPAN_M = 2 * _GRADE_HALF_STEPS * _GRID_M
+# How far a climb's ends may move to the lowest (start) or highest (end) point.
 _GRADE_WINDOW_M = 100.0
 _GRADE_CLAMP_PCT = 40.0
 # A climb ends once grade stays below the threshold for longer than this.
@@ -35,6 +42,9 @@ _FLAT_TOLERANCE_M = 300.0
 # Default profile size, and the cap when the caller asks for a finer step.
 _PROFILE_TARGET_POINTS = 500
 _PROFILE_MAX_POINTS = 2000
+# The longest course read: 2,000 km keeps the 20 m grid at 100,000 points.
+_MAX_COURSE_M = 2_000_000.0
+TOO_LONG_TEXT = "Error: course {course_id} is longer than 2,000 km; get_course_profile reads courses up to 2,000 km."
 
 _EARTH_RADIUS_M = 6371000.0
 
@@ -43,7 +53,11 @@ def _haversine_m(a: Dict[str, Any], b: Dict[str, Any]) -> float:
     lat1, lon1 = math.radians(a["latitude"]), math.radians(a["longitude"])
     lat2, lon2 = math.radians(b["latitude"]), math.radians(b["longitude"])
     h = math.sin((lat2 - lat1) / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin((lon2 - lon1) / 2) ** 2
-    return 2 * _EARTH_RADIUS_M * math.asin(math.sqrt(h))
+    return 2 * _EARTH_RADIUS_M * math.asin(math.sqrt(min(1.0, h)))
+
+
+def _finite(value: Any) -> bool:
+    return isinstance(value, (int, float)) and math.isfinite(value)
 
 
 def _distance_elevation(geo_points: Sequence[Dict[str, Any]]) -> List[Tuple[float, float]]:
@@ -53,7 +67,8 @@ def _distance_elevation(geo_points: Sequence[Dict[str, Any]]) -> List[Tuple[floa
     sums great-circle distances, each measured from the last point that had
     coordinates (a point without them is skipped, not a break in the route).
     Points without elevation, and points that don't move the distance
-    forward, are dropped.
+    forward, are dropped; so is a point whose distance, coordinates or
+    elevation is not a finite number.
     """
     use_own = bool(geo_points) and all(p.get("distance") is not None for p in geo_points)
     out: List[Tuple[float, float]] = []
@@ -62,12 +77,16 @@ def _distance_elevation(geo_points: Sequence[Dict[str, Any]]) -> List[Tuple[floa
     for p in geo_points:
         if use_own:
             dist = float(p["distance"])
+            if not math.isfinite(dist):
+                continue
         elif p.get("latitude") is not None and p.get("longitude") is not None:
+            if not (_finite(p["latitude"]) and _finite(p["longitude"])):
+                continue
             if prev is not None:
                 dist += _haversine_m(prev, p)
             prev = p
         ele = p.get("elevation")
-        if ele is None:
+        if ele is None or not math.isfinite(float(ele)):
             continue
         if out and dist <= out[-1][0]:
             continue
@@ -96,8 +115,8 @@ def _resample(points: List[Tuple[float, float]], step_m: float) -> List[Tuple[fl
 
 
 def _grades(grid: List[Tuple[float, float]]) -> List[float]:
-    """Grade % at each grid point over a centred _GRADE_WINDOW_M window."""
-    half = max(1, int(round(_GRADE_WINDOW_M / 2 / _GRID_M)))
+    """Grade % at each grid point over a centred _GRADE_SPAN_M window."""
+    half = _GRADE_HALF_STEPS
     out = []
     for i in range(len(grid)):
         lo, hi = max(0, i - half), min(len(grid) - 1, i + half)
@@ -204,12 +223,14 @@ def analyze_course(
     """The tool's result for one /course-service/course/{id} response.
 
     Raises status_common.NoData (a ValueError) when fewer than two points
-    carry an elevation.
+    carry an elevation, and CourseTooLong (a NoData) past _MAX_COURSE_M.
     """
     geo_points = data.get("geoPoints") or []
     points = _distance_elevation(geo_points)
     if len(points) < 2:
         raise sc.NoData("course has fewer than two points with elevation")
+    if points[-1][0] - points[0][0] > _MAX_COURSE_M:
+        raise CourseTooLong("course longer than 2000 km")
 
     grid = _resample(points, _GRID_M)
     climbs = detect_climbs(grid, min_grade_pct=min_grade_pct, min_gain_m=min_gain_m)
@@ -227,9 +248,9 @@ def analyze_course(
         "max_elevation_m": round(max(elevations)),
         "geo_points_count": len(geo_points),
         "climb_rule": (
-            f"starts at >= {min_grade_pct:g}% grade over {_GRADE_WINDOW_M:g} m, "
+            f"starts at >= {min_grade_pct:g}% grade over {_GRADE_SPAN_M:g} m, "
             f"ends after {_FLAT_TOLERANCE_M:g} m below it, kept if it gains >= {min_gain_m:g} m; "
-            "max_grade_pct is the steepest 100 m; total_ascent_m includes dips' recovery"
+            f"max_grade_pct is the steepest {_GRADE_SPAN_M:g} m; total_ascent_m includes dips' recovery"
         ),
         "climbs_count": len(climbs),
         "climbs": climbs,
@@ -237,6 +258,10 @@ def analyze_course(
     if include_profile:
         result["profile"] = build_profile(points, step_m)
     return result
+
+
+class CourseTooLong(sc.NoData):
+    """The course claims more than _MAX_COURSE_M; the tool answers TOO_LONG_TEXT."""
 
 
 def _round_or_none(value: Any) -> Optional[int]:
@@ -260,7 +285,7 @@ def register_tools(app: Any, get_client: Callable[[], Any], activity_names: Opti
         """Elevation profile and climbs of a Garmin Connect course, for pacing.
 
         Returns course totals plus every climb (start/end km, length,
-        elevation gain, average grade, steepest 100 m grade). With
+        elevation gain, average grade, steepest 80 m grade). With
         include_profile, adds [distance_km, elevation_m] pairs: about 500
         points by default (one every ~160 m on an 80 km course, ~3k tokens).
         Every number is computed on the server: report the numbers as given
@@ -275,18 +300,21 @@ def register_tools(app: Any, get_client: Callable[[], Any], activity_names: Opti
             min_grade_pct: Grade at which a climb starts (default 3).
             min_gain_m: Smallest elevation gain reported as a climb (default 30).
         """
-        # No try: a Garmin error and NoData propagate to launch.py's tool-error wrapper.
+        # A Garmin error and NoData propagate to launch.py's tool-error wrapper.
         data = get_client().client.connectapi(f"/course-service/course/{course_id}")
         if not isinstance(data, dict) or not data.get("geoPoints"):
             return f"Error: course {course_id} not found or missing geoPoints."
-        result = analyze_course(
-            data,
-            include_profile=include_profile,
-            step_m=step_m,
-            min_grade_pct=min_grade_pct,
-            min_gain_m=min_gain_m,
-            activity_names=activity_names,
-        )
+        try:
+            result = analyze_course(
+                data,
+                include_profile=include_profile,
+                step_m=step_m,
+                min_grade_pct=min_grade_pct,
+                min_gain_m=min_gain_m,
+                activity_names=activity_names,
+            )
+        except CourseTooLong:
+            return TOO_LONG_TEXT.format(course_id=int(course_id))
         # Compact: indent=2 would put each profile number on its own line.
         return json.dumps(result, ensure_ascii=False, separators=(",", ":"))
 

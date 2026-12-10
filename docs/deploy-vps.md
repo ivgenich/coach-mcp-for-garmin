@@ -56,6 +56,10 @@ tunnel, from `deploy/coolify/compose.yaml`.
 > documentation describes but that were not yet run end to end: `SERVICE_URL_APP_8080` is the
 > domain's `https://` address with no port, and Traefik replaces a caller's own `X-Real-IP` with
 > the address that connected. Run `scripts/test-edge-ip.sh` against your server once it is up.
+>
+> The file is for Coolify's default proxy, Traefik, only. Coolify can run Caddy as its proxy
+> instead, which may pass a caller's own `X-Real-IP` through and so let anyone dodge the sign-in
+> limits: with that proxy, run `scripts/test-edge-ip.sh` before you rely on the server.
 
 1. In Coolify: your project, **New Resource**, **Docker Compose Empty** (or **Docker Compose**),
    and paste the contents of `deploy/coolify/compose.yaml` from the release you want.

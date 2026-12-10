@@ -42,6 +42,10 @@ This module adds what the SDK leaves to the provider:
                            PUBLIC_URL's, Claude's web apps' or in ALLOWED_ORIGINS
     IssuerParameter        RFC 9207: `iss` on every authorization response, and
                            authorization_response_iss_parameter_supported in the metadata
+    ConsentBrowserCookie   the /authorize answer sets a 10-minute cookie (HttpOnly, SameSite=Lax,
+                           __Host- and Secure on https), one per sign-in, whose value is an HMAC
+                           of the pending id; /consent refuses a request without it, so a consent
+                           link works only in the browser that started the sign-in
 
 Nothing here logs a secret: not OWNER_SECRET, MCP_BEARER_TOKEN, codes, tokens,
 client secrets, state, PKCE values or pending ids.
@@ -81,7 +85,7 @@ from typing import (
     Set,
     Tuple,
 )
-from urllib.parse import quote, urlsplit
+from urllib.parse import parse_qs, quote, urlsplit
 
 from mcp.server.auth.json_response import PydanticJSONResponse
 from mcp.server.auth.provider import (
@@ -122,6 +126,8 @@ CONSENT_MAX_FIELDS = 10
 CLIENT_NAME_MAX = 80
 LOG_VALUE_MAX = 120
 REPLAY_MAX_ENTRIES = 1024
+CONSENT_COOKIE_HOST = "__Host-coach_consent"  # https: pinned to this exact host, Secure, no Domain
+CONSENT_COOKIE_LOCAL = "coach_consent"  # a loopback http PUBLIC_URL only
 LOOPBACK_URL_HOSTS = frozenset({"127.0.0.1", "localhost", "[::1]"})  # as pydantic spells them
 
 REDIRECT_HELP = (
@@ -324,6 +330,13 @@ class OwnerAuthProvider:
         # store has its own lock per operation. Nothing awaits while holding it.
         self._lock = threading.Lock()
         self._replay: "OrderedDict[str, _Replay]" = OrderedDict()
+        self._binding_key: Optional[bytes] = None
+
+    def browser_binding(self, pending_id: str) -> str:
+        """The consent cookie's value for one pending id: HMAC-SHA256 under the store's own random key."""
+        if self._binding_key is None:
+            self._binding_key = self.store.consent_binding_key()
+        return hmac.new(self._binding_key, pending_id.encode("utf-8"), hashlib.sha256).hexdigest()
 
     @property
     def clock(self) -> Callable[[], float]:
@@ -705,6 +718,10 @@ def asgi_middleware(auth: OwnerAuth) -> List[Tuple[type, Dict[str, Any]]]:
         ),
         (OriginCheck, {"allowed": auth.config.allowed_origins, "enabled": auth.config.origin_check}),
         (IssuerParameter, {"issuer": auth.config.public_url, "consent_url": auth.config.consent_url}),
+        (
+            ConsentBrowserCookie,
+            {"public_url": auth.config.public_url, "binding": auth.provider.browser_binding},
+        ),
     ]
 
 
@@ -749,6 +766,40 @@ def _expired_page() -> HTMLResponse:
 
 def _message_page(status: int, title: str, text: str) -> HTMLResponse:
     return _page(title, f"<p>{html.escape(text)}</p>", status)
+
+
+def _other_browser_page() -> HTMLResponse:
+    return _page(
+        "Open the sign-in in the same browser",
+        "<p>This sign-in link works only in the browser that started it. If you started it, start again "
+        "from your Claude app in this browser. If someone sent you this link, close this page.</p>",
+        403,
+    )
+
+
+def consent_cookie_name(public_url: str, pending_id: str) -> str:
+    """One cookie per sign-in, so two sign-ins started in one browser both work: the name ends in 12 hex
+    characters of the pending id's SHA-256 (the value is what proves the browser)."""
+    base = CONSENT_COOKIE_HOST if public_url.startswith("https://") else CONSENT_COOKIE_LOCAL
+    return f"{base}_{hash_secret(pending_id)[:12]}"
+
+
+def consent_cookie(public_url: str, pending_id: str, value: str, max_age: int) -> str:
+    """The Set-Cookie value of one sign-in's browser cookie (Max-Age 0 removes it)."""
+    secure = "; Secure" if public_url.startswith("https://") else ""
+    name = consent_cookie_name(public_url, pending_id)
+    return f"{name}={value}; Path=/; Max-Age={max_age}; HttpOnly; SameSite=Lax{secure}"
+
+
+def _same_browser(auth: OwnerAuth, request: Request, pending_id: str) -> bool:
+    given = request.cookies.get(consent_cookie_name(auth.config.public_url, pending_id)) or ""
+    return bool(given) and _same_secret(given, auth.provider.browser_binding(pending_id))
+
+
+def _ended(auth: OwnerAuth, pending_id: str, response: Response) -> Response:
+    # The sign-in is over: the browser drops its cookie.
+    response.headers.append("set-cookie", consent_cookie(auth.config.public_url, pending_id, "", 0))
+    return response
 
 
 def _redirect(url: str) -> RedirectResponse:
@@ -860,6 +911,8 @@ def _consent_get(auth: OwnerAuth, store: AuthStore, request: Request) -> Respons
     exists, name = _client_name(store, row["client_id"])
     if not exists:
         return _expired_page()
+    if not _same_browser(auth, request, pending_id):
+        return _other_browser_page()
     return _form_page(auth, pending_id, row, name)
 
 
@@ -894,23 +947,31 @@ async def _consent_post(auth: OwnerAuth, store: AuthStore, request: Request) -> 
     row = store.get_pending(pending_hash) if pending_id else None
     if row is None:
         return _expired_page()
-    # 6. Deny needs no secret.
+    # 6. Only in the browser that started the sign-in (the cookie the /authorize answer set).
+    if not _same_browser(auth, request, pending_id):
+        log.warning("consent: refused, the browser did not start this sign-in")
+        return _other_browser_page()
+    # 7. Deny needs no secret.
     if action == "deny":
         taken = store.take_pending(pending_hash)
         if taken is None:
             return _expired_page()
         log.info("consent: denied for client %s", taken["client_id"])
-        return _redirect(
-            construct_redirect_uri(
-                taken["redirect_uri"], error="access_denied", state=taken["state"], iss=auth.config.public_url
-            )
+        return _ended(
+            auth,
+            pending_id,
+            _redirect(
+                construct_redirect_uri(
+                    taken["redirect_uri"], error="access_denied", state=taken["state"], iss=auth.config.public_url
+                )
+            ),
         )
-    # 7. A scripted submit without the button still approves.
+    # 8. A scripted submit without the button still approves.
     if action is None and secret:
         action = "approve"
     if action != "approve":
         return _message_page(400, "Bad request", "Press Approve or Deny on the sign-in page.")
-    # 8. Wrong secret: three strikes end the request and tell the app.
+    # 9. Wrong secret: three strikes end the request and tell the app.
     if not _same_secret(secret, auth.config.owner_secret):
         counted = store.pending_failure(pending_hash, max_failures=auth_config.MAX_SECRET_FAILURES)
         if counted is None:
@@ -918,17 +979,21 @@ async def _consent_post(auth: OwnerAuth, store: AuthStore, request: Request) -> 
         failures, failed_row, deleted = counted
         log.warning("consent: wrong owner secret (%d of %d)", failures, auth_config.MAX_SECRET_FAILURES)
         if deleted:
-            return _redirect(
-                construct_redirect_uri(
-                    failed_row["redirect_uri"],
-                    error="access_denied",
-                    state=failed_row["state"],
-                    iss=auth.config.public_url,
-                )
+            return _ended(
+                auth,
+                pending_id,
+                _redirect(
+                    construct_redirect_uri(
+                        failed_row["redirect_uri"],
+                        error="access_denied",
+                        state=failed_row["state"],
+                        iss=auth.config.public_url,
+                    )
+                ),
             )
         _, name = _client_name(store, failed_row["client_id"])
         return _form_page(auth, pending_id, failed_row, name, error="Wrong secret.", status=403)
-    # 9. Approved: take the request and mint the code in one transaction. plan:write only from
+    # 10. Approved: take the request and mint the code in one transaction. plan:write only from
     #    the box, and only while the page offers it (PLAN_WRITES is read again here).
     write = first(WRITE_FIELD) == "yes" and auth.provider.writes_offered()
     code = "ac_" + secrets.token_urlsafe(32)
@@ -944,8 +1009,12 @@ async def _consent_post(auth: OwnerAuth, store: AuthStore, request: Request) -> 
     log.info("consent: approved for client %s%s", taken["client_id"], " with plan:write" if write else "")
     # The OAuth parameters come from the stored request, never from the form. iss (RFC 9207) is the
     # issuer exactly as the metadata names it: AuthSettings keeps PUBLIC_URL's spelling (build()).
-    return _redirect(
-        construct_redirect_uri(taken["redirect_uri"], code=code, state=taken["state"], iss=auth.config.public_url)
+    return _ended(
+        auth,
+        pending_id,
+        _redirect(
+            construct_redirect_uri(taken["redirect_uri"], code=code, state=taken["state"], iss=auth.config.public_url)
+        ),
     )
 
 
@@ -1298,6 +1367,55 @@ class IssuerParameter:
             return body
         data[ISS_SUPPORTED] = True
         return json.dumps(data, separators=(",", ":")).encode("utf-8")
+
+
+class ConsentBrowserCookie:
+    """Ties a consent link to the browser that started the sign-in.
+
+    The SDK answers a good /authorize with a redirect to <consent_url>?req=<pending id>
+    (OwnerAuthProvider.authorize). This adds a cookie to that answer whose value is
+    `binding(pending id)`, an HMAC under a key only the server holds; /consent refuses
+    a request whose cookie is missing or wrong. Someone who starts a sign-in in their own
+    browser and sends the owner the link gets nothing: the owner's browser has no cookie.
+    SameSite=Lax, not Strict: the browser reaches /consent by a redirect from a request that
+    Claude's site started, and Strict would leave the cookie out of that first GET.
+    """
+
+    def __init__(self, app: Any, *, public_url: str, binding: Callable[[str], str]) -> None:
+        self.app = app
+        self.public_url = public_url
+        self.prefix = public_url + auth_config.CONSENT_PATH + "?"
+        self.binding = binding
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope.get("type") == "http" and scope.get("path") == "/authorize":
+            await self.app(scope, receive, self._sender(send))
+        else:
+            await self.app(scope, receive, send)
+
+    def _sender(self, send: Send) -> Send:
+        async def sender(message: Message) -> None:
+            if message.get("type") == "http.response.start" and message.get("status") in (302, 303):
+                cookie = self._cookie_for(message.get("headers", []))
+                if cookie is not None:
+                    message = {**message, "headers": [*message.get("headers", []), (b"set-cookie", cookie)]}
+            await send(message)
+
+        return sender
+
+    def _cookie_for(self, headers: Sequence[Tuple[bytes, bytes]]) -> Optional[bytes]:
+        for name, value in headers:
+            if name.lower() != b"location":
+                continue
+            location = value.decode("latin-1")
+            if not location.startswith(self.prefix):
+                return None
+            pending = parse_qs(location[len(self.prefix) :]).get("req", [""])[0]
+            if not pending:
+                return None
+            value_text = self.binding(pending)
+            return consent_cookie(self.public_url, pending, value_text, auth_config.PENDING_TTL).encode("latin-1")
+        return None
 
 
 # --- build-time check ----------------------------------------------------------------------------

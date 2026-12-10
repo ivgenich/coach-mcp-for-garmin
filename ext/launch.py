@@ -153,6 +153,7 @@ import server_instructions  # noqa: E402
 import status_common  # noqa: E402
 import tool_answers  # noqa: E402
 import tool_errors  # noqa: E402
+import upstream_fit  # noqa: E402
 import version  # noqa: E402
 import weekly_status  # noqa: E402
 
@@ -830,7 +831,7 @@ def _failure(name, group, detail, text, *, exc_info=None, original=None, message
     _CALL_GROUP.set(group)
     ref = tool_errors.new_ref() if group == tool_errors.INTERNAL else None
     tool = tool_errors.redact(name, limit=64)
-    line = tool_errors.redact(text)
+    line = tool_errors.redact_internal(text) if ref is not None else tool_errors.redact(text)
     try:
         if ref is not None:
             tool_log.error("tool error: ref=%s tool=%s group=internal: %s", ref, tool, line, exc_info=exc_info)
@@ -1346,6 +1347,8 @@ def _check_config_lines(environ):
         print(f"launch: config error: {line}", file=sys.stderr)
     if errors:
         return 1
+    for line in auth_config.owner_secret_warnings(environ):
+        print(f"launch: config warning: {line}", file=sys.stderr)
     features = feature_config.load(environ)
     extra = features.summary()
     if features.role != "app":
@@ -1409,6 +1412,8 @@ def patch(garmin_auth="full"):
     _check_login_state_hook()
     # ... and the one place upstream moves a tool body to a worker thread, which _keep_tools_on_the_loop() undoes.
     _check_off_event_loop_hook()
+    # ... and the two names of upstream's FIT reader that upstream_fit.install() bounds (security review S3).
+    upstream_fit.check()
     # The SDK keeps the first tool registered under a name: an upstream tool
     # named like one of this repo's, registered before it, would be served in
     # its place, labelled read-only by the READ_ONLY_TOOLS merge below.
@@ -1463,6 +1468,7 @@ def patch(garmin_auth="full"):
     _merge_checkin_effects(tool_annotations, checkin_tool_names(_FEATURES))
     courses.register_tools = register_tools
     _keep_tools_on_the_loop()
+    upstream_fit.install()  # get_activity_fit_data: 8 MB, 300,000 messages, 20 s (both modes)
     if not keyed:
         # Full mode: no Garmin request leaves with a path a caller bent (key mode's client refuses its own),
         # and garminconnect sends each call once (its own retries off: the call guard decides about another).
@@ -2022,6 +2028,8 @@ def main(argv=None):
             sys.exit(1)
         config = cast(auth_config.AuthConfig, config)  # (config, []) or (None, errors)
         _configure_logging()
+        for line in auth_config.owner_secret_warnings(os.environ):
+            log.warning("sign-in: %s", line)
         import owner_auth
 
         _AUTH = owner_auth.build(config)

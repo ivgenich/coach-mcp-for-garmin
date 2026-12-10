@@ -156,6 +156,97 @@ class OneLineLogRecords(unittest.TestCase):
 
 
 @unittest.skipUnless(importlib.util.find_spec("uvicorn") is not None, "needs uvicorn")
+class TracebackPrivacy(unittest.TestCase):
+    """Security review S9: an internal error's line and traceback hold no Garmin path, query string or quoted
+    Garmin value (the review's tb_leak.py cases), through the filter every root handler gets."""
+
+    NAME = "Jane%20Doe-Runner"
+    NOTE = "Morning run with a coach note from Garmin"
+
+    def records(self, log, exc_info, logger=None):
+        import log_privacy
+
+        stream = io.StringIO()
+        handler = logging.StreamHandler(stream)
+        handler.addFilter(log_privacy.SecretFilter())
+        logger = logger or logging.getLogger("garmin_ext.test_s9")
+        logger.addHandler(handler)
+        self.addCleanup(setattr, logger, "propagate", logger.propagate)
+        logger.propagate = False
+        self.addCleanup(logger.removeHandler, handler)
+        log(logger, exc_info)
+        return stream.getvalue()
+
+    def garmin_failure(self):
+        class HTTPError(Exception):
+            pass
+
+        class GarminConnectConnectionError(Exception):
+            pass
+
+        url = f"https://connectapi.garmin.com/usersummary-service/usersummary/daily/{self.NAME}?calendarDate=2026-12-09"
+        try:
+            try:
+                raise HTTPError(f"409 Client Error: Conflict for url: {url}")
+            except HTTPError as e:
+                raise GarminConnectConnectionError(f"API Error 409 - {e}") from e
+        except GarminConnectConnectionError as exc:
+            return exc
+
+    def test_a_garmin_path_in_the_chain_is_cut_to_its_service(self):
+        exc = self.garmin_failure()
+        group, _detail, _root, text = tool_errors.classify_exception(exc)
+        out = self.records(
+            lambda log, e: log.error(
+                "tool error: ref=%s tool=%s group=internal: %s",
+                "deadbeef",
+                "get_stats",
+                tool_errors.redact_internal(text),
+                exc_info=e,
+            ),
+            exc,
+        )
+        self.assertIn("Traceback (most recent call last):", out)
+        self.assertIn("The above exception was the direct cause of the following exception:", out)
+        self.assertIn("test_launch_logging.py", out)  # the frames stay
+        self.assertIn("usersummary-service/", out)
+        for leak in (self.NAME, "Jane", "calendarDate", "2026-12-09"):
+            self.assertNotIn(leak, out)
+
+    def test_a_quoted_garmin_value_is_hidden_and_a_field_name_kept(self):
+        import status_common
+
+        try:
+            float(self.NOTE)
+        except ValueError as exc:
+            _group, _detail, _root, text = tool_errors.classify_exception(exc)
+            out = self.records(
+                lambda log, e: status_common._log_failure("activities", "internal", "cafebabe", text, e),
+                exc,
+                status_common.log,
+            )
+        self.assertNotIn("coach note", out)
+        self.assertIn("ValueError: could not convert string to float: '\u2026'", out)
+        try:
+            {}["dailySleepDTO"]
+        except KeyError as exc:
+            out = self.records(lambda log, e: log.error("x", exc_info=e), exc)
+        self.assertIn("KeyError: 'dailySleepDTO'", out)
+
+    def test_a_registered_secret_is_still_hidden_and_the_chain_ends(self):
+        import log_privacy
+
+        secret = "TEST-ONLY-" + os.urandom(12).hex()
+        a = RuntimeError(f"token {secret}")
+        b = ValueError("second")
+        a.__context__, b.__context__ = b, a  # a loop
+        with tool_errors.secret_scope(secret):
+            out = self.records(lambda log, e: log.error("x", exc_info=e), a)
+        self.assertNotIn(secret, out)
+        self.assertIn("<redacted>", out)
+        self.assertLessEqual(out.count("RuntimeError"), log_privacy._CHAIN_LIMIT)
+
+
 class UvicornLogSplit(unittest.TestCase):
     """uvicorn's own INFO lines on stdout with a network transport, its warnings on stderr; never on stdio."""
 

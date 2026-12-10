@@ -38,8 +38,9 @@ the sign-in, as the steps below describe. By hand:
 5. You are back in claude.ai, and Claude can use the Garmin tools.
 
 The sign-in page works once, for 10 minutes, and three wrong secrets cancel it; start
-again from claude.ai. Approve only a sign-in you started yourself: if someone sends you a
-link to this page, click **Deny**.
+again from claude.ai. It works only in the browser that started the sign-in: the link opened
+in another browser shows "Open the sign-in in the same browser", so a link someone sends you
+does not work for you. Approve only a sign-in you started yourself.
 
 One sign-in serves claude.ai on the web, the desktop and mobile apps, cloud routines, and
 Claude Code logged in with the same claude.ai account. If Claude later shows **Reconnect**

@@ -958,7 +958,7 @@ def _log_failure(source: str, group: str, ref: Optional[str], text: Any, exc: Op
             "status source failed: ref=%s source=%s group=internal: %s",
             ref,
             source,
-            tool_errors.redact(text),
+            tool_errors.redact_internal(text),
             exc_info=exc,
         )
         return

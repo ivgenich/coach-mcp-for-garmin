@@ -1287,6 +1287,38 @@ class NewRef(unittest.TestCase):
             self.assertTrue(text.startswith(f"Error: Internal server error (ref {ref})"))
 
 
+class RedactInternal(unittest.TestCase):
+    """redact_internal() (security review S9): redact(), then a quoted literal that is not a field name is hidden."""
+
+    def test_quoted_values(self):
+        e = th.ELLIPSIS
+        for text, want in (
+            ("could not convert string to float: 'Morning run with Jane'", f"could not convert string to float: '{e}'"),
+            ("invalid literal for int() with base 10: '5:30'", f"invalid literal for int() with base 10: '{e}'"),
+            ("'dailySleepDTO'", "'dailySleepDTO'"),
+            ('no key "summaryId" in "Jane Doe"', f"no key \"summaryId\" in '{e}'"),
+            ("'' and '_x9'", "'' and '_x9'"),
+            (
+                "'<' not supported between instances of 'str' and 'NoneType'",
+                f"'{e}' not supported between instances of 'str' and 'NoneType'",
+            ),
+            (
+                "url https://connectapi.garmin.com/usersummary-service/usersummary/daily/Jane?d=1",
+                "url https://connectapi.garmin.com/usersummary-service/" + e,
+            ),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(te.redact_internal(text), want)
+
+    def test_limit_and_secrets(self):
+        token = "TEST-ONLY-" + secrets.token_urlsafe(32)
+        with te.secret_scope(token):
+            line = te.redact_internal(f"'{token}' " * 400, 120)
+        self.assertLessEqual(len(line), 120)
+        self.assertNotIn(token, line)
+        self.assertEqual(te.redact_internal(None), "None")
+
+
 class Redact(unittest.TestCase):
     """redact(): secrets, tokens and emails never reach a log line."""
 

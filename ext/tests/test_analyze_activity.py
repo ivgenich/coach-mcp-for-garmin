@@ -1206,5 +1206,113 @@ class Feel(unittest.TestCase):
         self.assertEqual(out["swim"]["lengths"]["fins_suspected"], 4)
 
 
+def _upstream_activity_analysis():
+    """Upstream's garmin_mcp.activity_analysis (after mcp2_compat.install()), or None where it is missing."""
+    try:
+        import mcp2_compat
+
+        mcp2_compat.install()
+        import garmin_mcp.activity_analysis as upstream
+    except Exception:  # noqa: BLE001 - not installed, or an SDK this adapter does not know
+        return None
+    return upstream
+
+
+class UpstreamFitBounds(unittest.TestCase):
+    """Security review S3 (1.4.1): upstream's get_activity_fit_data read any FIT file with no cap; upstream_fit
+    bounds its reader to analyze_fit's 8 MB, 300,000 messages and 20 seconds, without editing upstream."""
+
+    def fake_module(self):
+        fitparse = type("FakeFitparse", (), {"FitFile": object, "profile": "kept"})()
+        return type("Upstream", (), {"_extract_fit_bytes": None, "fitparse": fitparse})()
+
+    def test_install_replaces_the_two_names_once(self):
+        import upstream_fit
+
+        module = self.fake_module()
+        real = module.fitparse
+        self.assertTrue(upstream_fit.install(module))
+        self.assertIs(module._extract_fit_bytes, analyze_fit.fit_bytes)
+        bounded = module.fitparse
+        self.assertEqual(bounded.profile, "kept")  # every other name is fitparse's own
+        self.assertTrue(issubclass(bounded.FitFile, real.FitFile))
+        upstream_fit.install(module)
+        self.assertIs(module.fitparse, bounded)  # idempotent
+
+    def test_the_bounds(self):
+        import upstream_fit
+
+        self.assertEqual((upstream_fit.MAX_MESSAGES, upstream_fit.DEADLINE_S), (300_000, 20.0))
+
+    @unittest.skipUnless(HAVE_FITPARSE, NEEDS_FITPARSE)
+    def test_the_bounded_file_stops_and_keeps_nothing(self):
+        import fitparse
+        import upstream_fit
+
+        raw = analyze_fit.fit_bytes(sup.fit_from_fixture(sup.fixture("swim_pool")))
+        whole = upstream_fit.bounded_fitfile(fitparse)(io.BytesIO(raw))
+        count = sum(1 for _ in whole.get_messages())
+        self.assertGreater(count, 100)
+        self.assertEqual(whole._messages, [])
+        for cls, text in (
+            (upstream_fit.bounded_fitfile(fitparse, max_messages=50), upstream_fit.TOO_MANY),
+            (upstream_fit.bounded_fitfile(fitparse, deadline_s=-1.0), upstream_fit.TOO_SLOW),
+        ):
+            with self.subTest(text=text):
+                with self.assertRaises(analyze_fit.FitUnreadable) as got:
+                    for _ in cls(io.BytesIO(raw)).get_messages():
+                        pass
+                self.assertEqual(str(got.exception), text)
+
+    def test_check_refuses_an_upstream_that_reads_the_file_another_way(self):
+        import tempfile
+        import upstream_fit
+
+        with tempfile.TemporaryDirectory(prefix="upstream-fit-") as tmp:
+            for n, body in enumerate(
+                (
+                    "def _parse_fit(b, r):\n    return fitparse.FitFile(b)\n",
+                    "def _parse_fit(b, r):\n    return _extract_fit_bytes(b)\n",
+                    "def other(b):\n    return fitparse.FitFile(_extract_fit_bytes(b))\n",
+                )
+            ):
+                path = os.path.join(tmp, f"fake_upstream_{n}.py")
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write("def _extract_fit_bytes(b):\n    return b\n\n" + body)
+                spec = importlib.util.spec_from_file_location(f"fake_upstream_{n}", path)
+                module = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(module)
+                with self.subTest(n=n), self.assertRaises(RuntimeError):
+                    upstream_fit.check(module)
+
+    @unittest.skipUnless(HAVE_FITPARSE, NEEDS_FITPARSE)
+    def test_upstreams_reader_is_bounded(self):
+        import upstream_fit
+
+        upstream = _upstream_activity_analysis()
+        if upstream is None:
+            self.skipTest("needs upstream garmin_mcp (the full test leg)")
+        upstream_fit.check(upstream)
+        saved = (upstream._extract_fit_bytes, upstream.fitparse)
+        self.addCleanup(setattr, upstream, "_extract_fit_bytes", saved[0])
+        self.addCleanup(setattr, upstream, "fitparse", saved[1])
+        upstream_fit.install(upstream)
+        upstream_fit.check(upstream)  # read from the source: still true after install()
+        parsed = upstream._parse_fit(sup.fit_from_fixture(sup.fixture("swim_pool")), include_records=False)
+        self.assertIn("session", parsed)
+        big = b"\x0e" + b"\x00" * analyze_fit.MAX_FIT_BYTES
+        with self.assertRaises(analyze_fit.FitUnreadable):  # the ZIP's header claims more than 8 MB
+            upstream._parse_fit(_zip(big), include_records=False)
+        with self.assertRaises(analyze_fit.FitUnreadable) as got:  # read no further than 8 MB
+            upstream._parse_fit(gzip.compress(big), include_records=False)
+        self.assertEqual(str(got.exception), "activity file too large")
+        with mock.patch.object(upstream_fit, "MAX_MESSAGES", 50):
+            upstream.fitparse = saved[1]
+            upstream_fit.install(upstream)
+            with self.assertRaises(analyze_fit.FitUnreadable) as got:
+                upstream._parse_fit(sup.fit_from_fixture(sup.fixture("swim_pool")), include_records=False)
+        self.assertEqual(str(got.exception), upstream_fit.TOO_MANY)
+
+
 if __name__ == "__main__":
     unittest.main()

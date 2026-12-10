@@ -55,6 +55,7 @@ import auth_config
 # exists), FAKE_PGDUMP_FAIL=1, FAKE_JOBS (what psql prints for the job queue, one
 # "status|count" per line separated by ";", default "done|12;queued|3"), FAKE_PSQL_FAIL=1.
 # FAKE_GARMIN_STATUS and FAKE_GARMIN_STATUS_RC: what launch.py --garmin-status prints, and its exit code.
+# FAKE_CHECK_CONFIG: what launch.py --check-config writes to stderr (default: the OK line).
 # Images: docker image inspect finds none; FAKE_PULL_FAIL=1 (docker pull fails).
 FAKE_DOCKER = r"""#!{python}
 import io, os, sys, tarfile
@@ -128,6 +129,9 @@ elif a[:1] == ["exec"]:
     elif "--garmin-status" in a:
         print(env("FAKE_GARMIN_STATUS", "Last Garmin success: 2026-12-10 08:00 UTC (just now)"))
         sys.exit(int(env("FAKE_GARMIN_STATUS_RC", "0")))
+    elif "--check-config" in a:
+        print("ignored on stdout")
+        sys.stderr.write(env("FAKE_CHECK_CONFIG", "launch: config OK (30 read-only tools)") + "\n")
     elif "python" in a:
         print(env("FAKE_READYZ", "200"))
 elif a[:1] == ["stop"]:
@@ -685,6 +689,22 @@ class SetupScript(unittest.TestCase):
         rc, out, log = self.box.run({"FAKE_GARMIN_STATUS": "", "FAKE_GARMIN_STATUS_RC": "2"}, args=("--check",))
         self.assertIn("Garmin calls: the app did not say", out)
         self.assertNotIn("Garmin access is failing", out)
+
+    def test_check_shows_the_apps_owner_secret_warning(self):
+        # Security review S6 (1.4.1): the app's own check, as the app user; a warning, not a problem.
+        self.check(self.install()[0] == 0, "")
+        rc, out, log = self.box.run({}, args=("--check",))
+        self.assertIn("exec -T --user app app python /opt/garmin-ext/launch.py --check-config", log)
+        self.assertNotIn("OWNER_SECRET is easy to guess", out)
+        self.assertNotIn("ignored on stdout", out)
+        warning = "OWNER_SECRET is easy to guess: ... 1.4.2 will refuse it."
+        rc2, out, _ = self.box.run(
+            {"FAKE_CHECK_CONFIG": "launch: config warning: " + warning + "\nlaunch: config OK (30 read-only tools)"},
+            args=("--check",),
+        )
+        self.assertIn("!!  " + warning, out)
+        self.assertNotIn("config OK", out)
+        self.assertEqual(rc2, rc)  # not counted as a problem
 
     def test_check_flags_missing_files_and_open_modes(self):
         rc, out, _ = self.box.run({}, args=("--check",))

@@ -20,7 +20,7 @@ import tempfile
 import threading
 import types
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -442,6 +442,7 @@ class ProtocolFlags(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tp = load(PROTOCOL, "test_protocol_script")
+        cls.ts = load(SIGNIN, "test_signin_script_for_protocol_flags")
 
     def setUp(self):
         self.tp.results.clear()
@@ -473,7 +474,35 @@ class ProtocolFlags(unittest.TestCase):
         ):
             with self.subTest(url=url):
                 self.assertIs(self.tp.preview_default(url), want)
-                self.assertIs(self.tp.parse_args(["--url", url]).preview, want)
+                if url.startswith("https://") or want:
+                    self.assertIs(self.tp.parse_args(["--url", url]).preview, want)
+
+    def refused(self, parse, argv):
+        """parse(argv) stops with argparse's exit 2; the message (stderr)."""
+        with redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit) as stop:
+            parse(argv)
+        self.assertEqual(stop.exception.code, 2)
+        return err.getvalue()
+
+    def test_plain_http_only_to_this_machine(self):
+        # Security review S8: the bearer token (test-protocol.py) and the owner secret (test-signin.py) go to
+        # that host; test-connector.sh's rule.
+        for url in (
+            "http://10.0.0.5:8000",
+            "http://127.0.0.2",
+            "http://localhost.example.org",
+            "http://app:8080",
+            "http://your-app.up.railway.app",
+            "ftp://127.0.0.1",
+            "http://user@127.0.0.1",
+        ):
+            with self.subTest(url=url):
+                self.assertIn("--url must be https://", self.refused(self.tp.parse_args, ["--url", url + "/mcp"]))
+                self.assertIn("--base must be", self.refused(self.ts.parse_args, ["--base", url]))
+        for url in ("https://your-app.up.railway.app", "http://127.0.0.1:8000", "http://LOCALHOST", "http://[::1]:9"):
+            with self.subTest(url=url):
+                self.assertTrue(self.tp.parse_args(["--url", url + "/mcp"]).url)
+                self.assertEqual(self.ts.parse_args(["--base", url])[1].base, url)
 
     def test_preview_flags_override(self):
         self.assertIs(self.tp.parse_args(["--url", "https://app.example.org/mcp", "--preview"]).preview, True)
@@ -820,6 +849,29 @@ class SigninFlags(unittest.TestCase):
         self.assertEqual(public.consent_page_checks(resp(**hsts), []), [])
         self.assertEqual(public.consent_page_checks(resp(), []), ["Strict-Transport-Security"])
 
+    def test_consent_cookies_are_kept_and_sent_back_to_consent_only(self):
+        import email.message
+
+        check = self.check()
+        headers = email.message.Message()
+        headers["Set-Cookie"] = "__Host-coach_consent_abc=v1; Path=/; Max-Age=600; HttpOnly; SameSite=Lax; Secure"
+        headers["Set-Cookie"] = "other=x; Path=/"
+        check.keep_cookies(self.ts.Resp(302, headers, b""))
+        self.assertEqual(check.cookies, {"__Host-coach_consent_abc": "v1"})
+        self.assertIn("v1", check.secrets["consent_cookie"])
+        gone = email.message.Message()
+        gone["Set-Cookie"] = "__Host-coach_consent_abc=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax; Secure"
+        check.keep_cookies(self.ts.Resp(303, gone, b""))
+        self.assertEqual(check.cookies, {})
+        for n in range(45):
+            many = email.message.Message()
+            many["Set-Cookie"] = f"coach_consent_{n:03d}=v; Path=/; Max-Age=600"
+            check.keep_cookies(self.ts.Resp(302, many, b""))
+        self.assertEqual(len(check.cookies), 40)
+        self.assertNotIn("coach_consent_000", check.cookies)
+        self.assertIn("S49", self.ts.ORDER)
+        self.assertLess(self.ts.ORDER.index("S49"), self.ts.ORDER.index("S14"))  # before S14 uses the link
+
     def test_bad_protocol_args_are_refused(self):
         with open(os.devnull, "w") as null:
             old, sys.stderr = sys.stderr, null
@@ -959,7 +1011,7 @@ class SigninFlags(unittest.TestCase):
         text = read(SIGNIN)
         doc = " ".join(text.split('"""', 2)[1].split())
         self.assertIn(
-            "--live a real deployment: only the smoke subset (S1-S6, S10, S11, S14, S23, S27, S28, S32, "
+            "--live a real deployment: only the smoke subset (S1-S6, S10, S11, S49, S14, S23, S27, S28, S32, "
             "S33, and S46 with --run-protocol). It registers three clients, signs in once (twice with "
             "--run-protocol) and revokes those sign-ins (S32, S46).",
             doc,

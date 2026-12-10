@@ -14,7 +14,10 @@ linked to the account, so they are untrusted text. This module:
 - replaces markdown images with [image], markdown links with "text [link]", most URLs with [link] (also when
   ":", "/" or "." is escaped or written as a character reference) and HTML tags with [html], and breaks any
   inline-link opener "](" left over;
-- cleans every string value of an upstream JSON answer and keeps the JSON valid (clean_tool_answer).
+- cleans every string value of an upstream JSON answer and keeps the JSON valid (clean_tool_answer): free text
+  as above, every other string without invisible characters and without markdown images, markdown links or
+  HTML tags (neutralize_markup), so an enum or id field of a crafted file (a FIT file's `sport`) carries no
+  image a client would load; bare URLs stay there (Garmin's own `url` fields).
 
 The per-character pass runs in two phases, so cleaning is idempotent: f(f(x)) == f(x).
 
@@ -411,6 +414,27 @@ def _replace(spans, text, make):
     return "".join(pieces)
 
 
+_MARKUP_PASSES = (_LINK_PASSES[0], _LINK_PASSES[1], _LINK_PASSES[2], _LINK_PASSES[5])
+_MARKUPISH_RE = re.compile("[\\]<\uff3d\uff1c]")  # "]" or "<", also full-width: nothing can match without one
+
+
+def neutralize_markup(value):
+    """neutralize_links() without the URL passes: markdown images -> [image], markdown links -> "text [link]",
+    HTML tags -> [html], then any "](" left -> "] (". A bare URL stays. For strings that are not free text
+    (enum words, ids, Garmin's own URLs), where a link has no business but a plain URL may be the value.
+    Linear time in the length of `value`."""
+    if not isinstance(value, str) or _MARKUPISH_RE.search(value) is None:
+        return value
+    text = value
+    for _ in range(_LINK_ROUNDS):
+        before = text
+        for spans, make in _MARKUP_PASSES:
+            text = _replace(spans, text, make)
+        if text is before:
+            break
+    return text
+
+
 def neutralize_links(value):
     """Markdown images -> [image]; markdown links -> "text [link]" (just [link] when the text is empty); HTML
     tags -> [html]; URLs with a scheme or "www." and protocol-relative links -> [link], also when ":", "/" or
@@ -488,7 +512,7 @@ def _clean_leaf(value, key):
     if is_free_text_key(key):
         new = clean_free_text(value, free_text_cap(key))
     else:
-        new = strip_invisible(value)
+        new = neutralize_markup(strip_invisible(value))
     return value if new == value else new
 
 
@@ -556,7 +580,7 @@ def _clean_tree(top, key):
 def clean_json(obj, key=None) -> tuple:
     """(cleaned object, changed). A dict cleans each value with its own key; a list or tuple cleans each item
     with the parent's key; a str under a free-text key gets clean_free_text() with that key's cap, any other
-    str gets strip_invisible(); everything else is left alone. Dict keys never change. When nothing changed
+    str gets strip_invisible() and neutralize_markup(); everything else is left alone. Dict keys never change. When nothing changed
     the original object comes back (identity), so the caller can skip a re-dump."""
     if isinstance(obj, _CONTAINERS):
         new = _clean_tree(obj, key)

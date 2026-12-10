@@ -2174,9 +2174,10 @@ def history_problems(config: dict, mode: str) -> list[str]:
 
 
 def pgvector_pin_problems(compose_history: str, workflow: str, smoke: str) -> list[str]:
-    """compose.history.yaml's db runs the pgvector tag that CI's Postgres tests and scripts/ci-smoke.sh use."""
+    """compose.history.yaml's db runs the pgvector tag and digest that CI's Postgres tests and scripts/ci-smoke.sh
+    use (security review S10: those two had the tag only)."""
     images = re.findall(r"^\s+image:\s+(pgvector/pgvector:\S+)\s*$", compose_history, re.M)
-    tags = [m.group(1) for m in (PGVECTOR_IMAGE.match(i) for i in images) if m]
+    tags = [i.split(":", 1)[1] for i in images if PGVECTOR_IMAGE.match(i)]
     if len(images) != 1 or len(tags) != 1:
         return [f"cannot read one pgvector/pgvector:<tag>@sha256:<digest> image from compose.history.yaml ({images})"]
     others = {

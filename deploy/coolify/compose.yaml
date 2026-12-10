@@ -31,7 +31,9 @@ services:
       # key (a Garmin Personal API key, pasted on the setup page).
       GARMIN_AUTH: ${GARMIN_AUTH:-full}
       # Traefik names the caller in X-Real-IP; the sign-in rate limits key on
-      # it. With a CDN in front of Coolify, set the CDN's header instead and
+      # it. Traefik only: with Coolify's Caddy proxy a caller's own X-Real-IP
+      # may pass through, so run scripts/test-edge-ip.sh before you rely on it.
+      # With a CDN in front of Coolify, set the CDN's header instead and
       # accept traffic only from the CDN (docs/deploy-vps.md).
       EDGE_CLIENT_IP_HEADER: X-Real-IP
     volumes:

@@ -8,8 +8,9 @@ Standard library only. When a caddy binary is found, `caddy validate` and
 `caddy adapt` also run on the Caddyfile (neither starts a listener); without
 one those tests are skipped. deploy.sh never runs: its new_owner_secret and
 public_origin functions are taken out with a regex and run on their own
-with bash, so no railway command can run. Nothing here binds a port or uses
-the network. A generated secret is compared in memory and never printed.
+with bash, so no railway command can run. Only one test binds ports: with a
+caddy binary, CaddyRun starts Caddy and a stub upstream on 127.0.0.1. Nothing
+here uses the network. A generated secret is compared in memory and never printed.
 The docs checks read Markdown as text: every relative link and anchor
 resolves, the must-keep texts are where the docs say, and the docs agree
 with the config files they describe (tool lists, .env.example, RULES_VERSION,
@@ -26,9 +27,12 @@ import os
 import re
 import secrets
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import unicodedata
 import unittest
 import urllib.parse
@@ -347,6 +351,8 @@ class CaddyBinary(unittest.TestCase):
                 ("/register",): {"handler": "request_body", "max_size": 64000},
             },
         )
+        # Caddy's own lines leave reverse_proxy's out (S2: its WARN line carries the whole request).
+        self.assertIn("http.handlers.reverse_proxy", config["logging"]["logs"]["default"]["exclude"])
         # The access log: every request header deleted, the query string masked.
         (access,) = [log for name, log in config["logging"]["logs"].items() if name != "default"]
         self.assertEqual(access["writer"], {"output": "stdout"})
@@ -381,6 +387,100 @@ class CaddyBinary(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr[-2000:])
                 (server,) = json.loads(result.stdout)["apps"]["http"]["servers"].values()
                 self.assertEqual(server["client_ip_headers"], [header])
+
+
+@unittest.skipUnless(CADDY, "no caddy binary found")
+class CaddyRun(unittest.TestCase):
+    """Security review S2 (1.4.1): when a streamed answer is cut, reverse_proxy logs a WARN line with the whole
+    request (query string, every header but Authorization and Cookie) on Caddy's default logger, past the access
+    log's filter. The global `log default` block leaves those lines out; the access log line stays."""
+
+    QUERY = "QSECRET" + secrets.token_hex(8)
+    HEADER = "HSECRET" + secrets.token_hex(8)
+
+    def stub_upstream(self):
+        """A loopback upstream that starts a text/event-stream answer and closes it halfway."""
+        srv = socket.socket()
+        srv.bind(("127.0.0.1", 0))
+        srv.listen(8)
+        srv.settimeout(20)
+        self.addCleanup(srv.close)
+
+        def serve():
+            try:
+                while True:
+                    conn, _ = srv.accept()
+                    with conn:
+                        conn.recv(65536)
+                        conn.sendall(
+                            b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: 1000\r\n\r\npartial"
+                        )
+                        time.sleep(0.2)
+            except OSError:
+                return
+
+        threading.Thread(target=serve, daemon=True).start()
+        return srv.getsockname()[1]
+
+    @staticmethod
+    def free_port():
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            return probe.getsockname()[1]
+
+    def test_a_cut_stream_logs_no_query_string_or_header(self):
+        tmp = tempfile.mkdtemp(prefix="caddy-run-")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        upstream, port = self.stub_upstream(), self.free_port()
+        env = {"PATH": "/usr/bin:/bin", "PORT": str(port), "GARMIN_MCP_PORT": str(upstream)}
+        for name in ("HOME", "XDG_DATA_HOME", "XDG_CONFIG_HOME"):
+            env[name] = tmp
+        out_path, err_path = os.path.join(tmp, "out"), os.path.join(tmp, "err")
+        with open(out_path, "wb") as out, open(err_path, "wb") as err:
+            caddy = subprocess.Popen(
+                [CADDY, "run", "--config", CADDYFILE, "--adapter", "caddyfile"],
+                env=env,
+                cwd=tmp,
+                stdout=out,
+                stderr=err,
+            )
+        try:
+            deadline = time.monotonic() + 20
+            while True:
+                try:
+                    socket.create_connection(("127.0.0.1", port), timeout=1).close()
+                    break
+                except OSError:
+                    if time.monotonic() > deadline or caddy.poll() is not None:
+                        self.fail("caddy did not start")
+                    time.sleep(0.1)
+            import http.client
+
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+            conn.request(
+                "POST",
+                f"/mcp?code={self.QUERY}&state=abc",
+                body=b"{}",
+                headers={"Content-Type": "application/json", "X-Api-Key": self.HEADER},
+            )
+            response = conn.getresponse()
+            try:
+                response.read()
+            except (http.client.IncompleteRead, ConnectionResetError):
+                pass
+            conn.close()
+            time.sleep(0.5)
+        finally:
+            caddy.terminate()
+            caddy.wait(timeout=20)
+        with open(out_path, encoding="utf-8", errors="replace") as f:
+            stdout = f.read()
+        with open(err_path, encoding="utf-8", errors="replace") as f:
+            stderr = f.read()
+        for secret in (self.QUERY, self.HEADER):
+            self.assertNotIn(secret, stdout + stderr)
+        self.assertIn('"uri":"/mcp?REDACTED"', stdout)  # the access log line is still written
+        self.assertNotIn("http.handlers.reverse_proxy", stderr)
 
 
 def handlers(node, name):
@@ -440,7 +540,13 @@ class EdgeCaddyfile(unittest.TestCase):
         before_proxy = site[: site.index("reverse_proxy app:8080 {")]
         self.assertIn("header -Server", before_proxy)
         self.assertIn("header -Via", before_proxy)
-        self.assertFalse([line for line in self.lines if line == "log" or line.startswith("log ")])
+        site_logs = [line for line in site if line == "log" or line.startswith("log ")]
+        self.assertFalse(site_logs)
+        # Caddy's own lines leave reverse_proxy's out (S2), as in the image's Caddyfile.
+        self.assertEqual(caddy_block(self.lines, "log default"), ["exclude http.handlers.reverse_proxy"])
+        self.assertEqual(
+            caddy_block(code_lines(read(CADDYFILE)), "log default"), ["exclude http.handlers.reverse_proxy"]
+        )
 
     def test_port_80_has_no_banner(self):
         # N-7: Caddy's automatic http->https redirect sends "Server: Caddy" and the site's header -Server does not
@@ -518,7 +624,8 @@ class EdgeCaddyfile(unittest.TestCase):
                 for handler in handlers(where, "headers"):
                     deleted.update(handler.get("response", {}).get("delete", []))
                 self.assertTrue({"Server", "Via"} <= deleted, sorted(deleted))
-            self.assertNotIn("logs", config.get("logging", {}))  # no access log
+            # No access log; Caddy's own lines leave reverse_proxy's out (S2: its WARN line carries the request).
+            self.assertEqual(config["logging"]["logs"], {"default": {"exclude": ["http.handlers.reverse_proxy"]}})
             hsts = [
                 h["response"]["set"]["Strict-Transport-Security"]
                 for h in handlers(server["routes"], "headers")
@@ -773,6 +880,10 @@ class NewOwnerSecret(unittest.TestCase):
             )
             self.assertEqual(len(value), 47)
             self.assertGreaterEqual(len(set(value.replace("-", ""))), 12)
+            # S6 (1.4.1): never the warning a guessable OWNER_SECRET gets.
+            import auth_config
+
+            self.assertGreaterEqual(auth_config.bearer_pieces(value), auth_config.STATIC_BEARER_MIN_PIECES)
             outputs.append(value)
         self.assertNotEqual(outputs[0], outputs[1], "two runs gave the same secret")
 
@@ -1043,31 +1154,65 @@ class EntrypointFeatures(unittest.TestCase):
         self.text = read(os.path.join(ROOT, "entrypoint.sh"))
         self.code = [line.strip() for line in self.text.splitlines() if not line.lstrip().startswith("#")]
 
-    def test_caddy_gets_no_feature_secret(self):
+    CADDY_ENV = {"PATH", "HOME", "PORT", "GARMIN_MCP_PORT", "EDGE_CLIENT_IP_HEADER"}
+
+    def caddy_line(self):
+        (caddy,) = [line for line in self.code if "caddy run" in line]
+        return caddy
+
+    def test_caddy_gets_only_the_names_it_needs(self):
+        # Security review S11: an empty environment plus a list of names, not a list of names to remove, so a
+        # secret a later release adds cannot reach Caddy by being forgotten here.
+        caddy = self.caddy_line()
+        self.assertTrue(caddy.startswith("exec env -i "), caddy)
+        words = caddy.split(" setpriv ", 1)[0].split()[3:]
+        self.assertEqual({w.split("=", 1)[0] for w in words}, self.CADDY_ENV)
+        self.assertNotIn(" -u ", caddy)
+
+    def test_the_caddyfile_reads_only_names_caddy_gets(self):
+        names = set(re.findall(r"\{\$([A-Z_]+)", read(os.path.join(ROOT, "Caddyfile"))))
+        self.assertEqual(names, {"PORT", "GARMIN_MCP_PORT", "EDGE_CLIENT_IP_HEADER"})
+        self.assertLessEqual(names, self.CADDY_ENV)
+
+    def test_caddy_starts_with_no_secret(self):
         import feature_config
-
-        (caddy,) = [line for line in self.code if "caddy run" in line]
-        words = caddy.split("caddy run", 1)[0].split()
-        unset = {words[i + 1] for i, word in enumerate(words[:-1]) if word == "-u"}
-        self.assertLessEqual(set(feature_config.SECRET_ENVS), unset)
-        self.assertLessEqual({"PGPASSWORD", "LANGFUSE_SECRET_KEY", "LANGFUSE_PUBLIC_KEY"}, unset)
-
-    def test_caddy_gets_no_database_password_with_history_off(self):
-        # compose.yaml hands the app every line of .env (env_file). Turning history search off in setup.sh
-        # drops compose.history.yaml, which empties POSTGRES_PASSWORD for the app, and keeps the password in
-        # .env for the kept database volume: so only entrypoint.sh's list can keep it from Caddy.
-        (caddy,) = [line for line in self.code if "caddy run" in line]
-        words = caddy.split("caddy run", 1)[0].split()
-        unset = {words[i + 1] for i, word in enumerate(words[:-1]) if word == "-u"}
-        self.assertLessEqual({"POSTGRES_PASSWORD", "PGPASSWORD", "DATABASE_URL", "HISTORY_TOKEN_KEY"}, unset)
-
-    def test_caddy_gets_no_per_signal_otlp_headers(self):
         import telemetry
 
-        (caddy,) = [line for line in self.code if "caddy run" in line]
-        words = caddy.split("caddy run", 1)[0].split()
-        unset = {words[i + 1] for i, word in enumerate(words[:-1]) if word == "-u"}
-        self.assertLessEqual({telemetry.HEADERS_ENV, *telemetry.SIGNAL_HEADERS_ENV}, unset)
+        with tempfile.TemporaryDirectory() as tmp:
+            stub = os.path.join(tmp, "setpriv")
+            with open(stub, "w", encoding="utf-8") as f:
+                f.write(f"#!{sys.executable}\nimport json, os\nprint(json.dumps(dict(os.environ)))\n")
+            os.chmod(stub, 0o755)
+            secrets_now = {
+                "OWNER_SECRET",
+                "MCP_BEARER_TOKEN",
+                "GARMIN_PERSONAL_API_KEY",
+                "POSTGRES_PASSWORD",
+                "PGPASSWORD",
+                "LANGFUSE_SECRET_KEY",
+                "LANGFUSE_PUBLIC_KEY",
+                "A_SECRET_OF_A_LATER_RELEASE",
+                telemetry.HEADERS_ENV,
+                *telemetry.SIGNAL_HEADERS_ENV,
+                *feature_config.SECRET_ENVS,
+            }
+            env = {name: "fake-" + os.urandom(6).hex() for name in secrets_now}
+            env.update(
+                PATH=tmp + ":/usr/bin:/bin", PORT="8080", GARMIN_MCP_PORT="8000", EDGE_CLIENT_IP_HEADER="X-Real-IP"
+            )
+            result = subprocess.run(
+                ["sh", "-c", self.caddy_line()], env=env, capture_output=True, text=True, timeout=30
+            )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        got = json.loads(result.stdout)
+        # Python's C-locale coercion (PEP 538) and macOS add these two to the stub's own process.
+        for added in ("LC_CTYPE", "__CF_USER_TEXT_ENCODING"):
+            got.pop(added, None)
+        self.assertEqual(set(got), self.CADDY_ENV)
+        self.assertEqual(
+            (got["HOME"], got["PORT"], got["GARMIN_MCP_PORT"], got["EDGE_CLIENT_IP_HEADER"]),
+            ("/home/caddy", "8080", "8000", "X-Real-IP"),
+        )
 
     def run_role_block(self, role, shell):
         start = self.text.index("role=$(printf")
@@ -1328,9 +1473,12 @@ class EntrypointUsers(unittest.TestCase):
             self.assertRegex(line, r"^(edge_header=\$\()?\(?run_as app python /opt/garmin-ext/\w+\.py\b", line)
         (caddy,) = [line for line in self.code if "caddy run" in line]
         self.assertIn(
-            " HOME=/home/caddy setpriv --reuid=caddy --regid=caddy --init-groups --no-new-privs -- caddy run ", caddy
+            ' EDGE_CLIENT_IP_HEADER="$EDGE_CLIENT_IP_HEADER" setpriv --reuid=caddy --regid=caddy --init-groups'
+            " --no-new-privs -- caddy run ",
+            caddy,
         )
-        self.assertTrue(caddy.startswith("exec env -u "), caddy)
+        self.assertIn(" HOME=/home/caddy ", caddy)
+        self.assertTrue(caddy.startswith("exec env -i "), caddy)
 
     def test_data_is_given_to_app_before_the_check_and_before_each_start(self):
         def first(needle):

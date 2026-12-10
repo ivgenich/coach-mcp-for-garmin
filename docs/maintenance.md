@@ -70,6 +70,10 @@ the service's **Variables** (`OWNER_SECRET`; with the CLI,
 project folder (`grep '^OWNER_SECRET=' .env`). Set a new one when you can't read it, or when it may have
 leaked.
 
+Set a new one too when the server's log, `launch.py --check-config` or `scripts/setup.sh --check` says
+`OWNER_SECRET is easy to guess`: a secret picked by hand from repeats, runs such as `abc` or `123`, or
+common words. 1.4.1 still starts with it; 1.4.2 will refuse it. The commands below make one that passes.
+
 Do it right away if the secret may have leaked. It also signs everyone out, ends every setup-page
 session, and makes a Personal API key you entered on the setup page unreadable (enter the key
 again on the page afterwards):
@@ -459,9 +463,9 @@ The compose files at the top run three more images, pinned by tag and digest the
 Dependabot proposes them too (its docker-compose entry; never the project's own images). Each pull
 request is a reminder: apply it on the release branch together with its partners, then close it.
 `caddy` in `compose.caddy.yaml` stays equal to the Dockerfile's `FROM caddy:` and
-`scripts/ci-tools.sh`; `pgvector/pgvector` in `compose.history.yaml` stays equal to the postgres
-service in `.github/workflows/ci.yml` and the `SMOKE_PG_IMAGE` default in `scripts/ci-smoke.sh` (CI's
-pin-drift check fails until all of them move); `cloudflare/cloudflared` in `compose.yaml` has no
+`scripts/ci-tools.sh`; `pgvector/pgvector` in `compose.history.yaml` stays equal, tag and digest, to the
+postgres service in `.github/workflows/ci.yml` and the `SMOKE_PG_IMAGE` default in `scripts/ci-smoke.sh`
+(CI's pin-drift check fails until all of them move); `cloudflare/cloudflared` in `compose.yaml` has no
 partner.
 
 Two more images take part in a release build and are pinned the same way, in the `env:` block of

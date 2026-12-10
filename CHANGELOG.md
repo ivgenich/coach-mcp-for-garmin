@@ -137,6 +137,46 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - The morning report routine says on a green day with no flags that every rule that could run found nothing,
   not that all the metrics are within range.
 
+### Fixed
+
+- `get_course_profile`'s `climb_rule` and description named a 100 m grade window; the window is 80 m (two 20 m
+  steps each side), and the text now says so. No number changes.
+
+### Security
+
+- A sign-in link works only in the browser that started it: `/authorize` sets a 10-minute cookie for that
+  sign-in and `/consent` refuses a request without it, so a consent link someone forwards to the owner gets them
+  nothing ([SECURITY.md](SECURITY.md#how-the-sign-in-behaves)).
+- Caddy (the image's and the Docker HTTPS edge's) no longer logs the warning its proxy writes when a streamed
+  answer is cut (a cancelled `/mcp` call, a restart): that line carried the query string and every request header
+  but `Authorization` and `Cookie`, past the access log's filter.
+- `get_course_profile` answers a course longer than 2,000 km with a fixed text, and skips a point whose distance,
+  coordinates or elevation is not a finite number: a broken or imported course could make its 20 m grid take
+  hundreds of MB, and a `NaN` distance gave an internal error ([Tools](docs/tools.md#tools-in-each-mode)).
+- Every text value of an upstream answer that is not free text (an id, an enum word such as a FIT file's
+  `sport`) now loses markdown images, markdown links and HTML tags too, so a crafted file in the account cannot
+  hand Claude an image link there; a plain URL stays ([How it works](docs/how-it-works.md#text-from-garmin-is-untrusted)).
+- `get_activity_fit_data` (upstream's) reads at most 8 MB of the activity file, 300,000 messages and 20 seconds,
+  and keeps no parsed message: a crafted 3 MB file took 25 s and 950 MB, on the loop every upstream tool shares
+  (`ext/upstream_fit.py`, upstream unchanged; [Tools](docs/tools.md#tools-in-each-mode)).
+- An `OWNER_SECRET` built from repeats, runs such as `abc` or `123`, or common words (below the 16-piece floor
+  `MCP_BEARER_TOKEN` must reach) now gets a warning line at start, in `launch.py --check-config` and in
+  `scripts/setup.sh --check`; the server still starts, and 1.4.2 will refuse it
+  ([Rotate the owner secret](docs/maintenance.md#rotate-the-owner-secret)).
+- The release workflow's `verify` job sets up buildx with the docker driver, so it starts no BuildKit container
+  from a moving tag; the `merge` job keeps its bare step until a patch release of its own.
+- `scripts/test-signin.py --base` and `scripts/test-protocol.py --url` refuse plain http except on 127.0.0.1,
+  localhost or [::1], as `test-connector.sh` does: the owner secret and the token go there.
+- An internal error's log line and traceback no longer show Garmin values: the traceback keeps its frames,
+  each exception's text is redacted like the line (a Garmin path cut to its service, no query string), and a
+  quoted value that is not a field name becomes `'…'` ([How it works](docs/how-it-works.md)).
+- CI's Postgres service and `scripts/ci-smoke.sh` pin `pgvector/pgvector` by digest too, as `compose.history.yaml` does;
+  the pin-drift check compares tag and digest.
+- The image starts Caddy with an empty environment plus the five names it needs, instead of removing a list of
+  secret names, so a secret setting a later release adds cannot reach it by being left off the list.
+- The Coolify template and its guide say they are for Coolify's Traefik proxy only; with its Caddy proxy, run
+  `scripts/test-edge-ip.sh` first ([Coolify](docs/deploy-vps.md#coolify)).
+
 ## [1.4.0] - 2026-12-10
 
 A minor release: the new read-only tool `analyze_activity`, `get_daily_status`'s `explain` field, the week's check-ins in `get_weekly_status`, and three switches, all off by default: feedback per activity (`ACTIVITY_FEEDBACK`), stored analyses with `get_metric_trend` (`ANALYSIS_STORE`) and skills for Claude (`SKILLS`). No rules version of the daily or weekly status changes, and garminconnect goes to 0.3.22.

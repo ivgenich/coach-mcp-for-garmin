@@ -7,7 +7,7 @@ document, is a finding. No clock, no randomness, no file or network access: the 
     origin_header  auth_config.normal_origin: the Origin header that /mcp and the setup page check
     free_text      text_hygiene: names and notes typed in Garmin Connect
     tool_answer    text_hygiene.clean_tool_answer: an upstream tool's JSON answer
-    log_redact     tool_errors.redact and log_privacy.SecretFilter: a failure text and a log record with a secret
+    log_redact     tool_errors.redact, redact_internal and log_privacy.SecretFilter: a failure text and a log record with a secret
 
 Standard library only, and no atheris here: ext/tests/test_fuzz_targets.py runs every target on its seed corpus
 (ext/tests/fixtures/fuzz/<name>/) and on fixed-seed random inputs in every test run, and fuzz_atheris.py runs
@@ -148,8 +148,9 @@ def _dumped_key(key: str) -> str:
 def _same_tree(old: Any, new: Any, dumped: bool = True) -> None:
     """`new` is `old` with only its strings cleaned: the same types, keys in the same order (when `new` was dumped
     and read back, each as a JSON dump and reload give it back: _dumped_key), the same list lengths and other values; a string under a free-text
-    key is clean_free_text() of the old one with that key's cap, any other string strip_invisible() of it (a list
-    item counts under its list's key). Walked with a stack: a deep tree never hits the recursion limit."""
+    key is clean_free_text() of the old one with that key's cap, any other string neutralize_markup() of its
+    strip_invisible() (a list item counts under its list's key), and no cleaned string holds "](" (full-width
+    too). Walked with a stack: a deep tree never hits the recursion limit."""
     stack: List[Tuple[Any, Any, Optional[str]]] = [(old, new, None)]
     while stack:
         a, b, key = stack.pop()
@@ -166,7 +167,9 @@ def _same_tree(old: Any, new: Any, dumped: bool = True) -> None:
             if th.is_free_text_key(key):
                 assert b == th.clean_free_text(a, th.free_text_cap(key)), (key, ascii(a), ascii(b))
             else:
-                assert b == th.strip_invisible(a), (key, ascii(a), ascii(b))
+                assert b == th.neutralize_markup(th.strip_invisible(a)), (key, ascii(a), ascii(b))
+            if dumped:  # a cleaned string holds no inline-link opener: no markdown link or image is left
+                assert "](" not in b.translate(th._FULLWIDTH), (key, ascii(b))
         else:
             assert a == b or (a != a and b != b), (a, b)  # NaN is not equal to itself
 
@@ -222,13 +225,16 @@ def check_log_redact(data: bytes) -> None:
     before, after = text[:at] + secret[:cut], splitter + secret[cut:] + text[at:]
     with tool_errors.secret_scope(*FUZZ_SECRETS):
         line = tool_errors.redact(before + after, limit)
+        internal = tool_errors.redact_internal(before + after, limit)
         record = logging.LogRecord("garmin_ext.fuzz", logging.ERROR, __file__, 1, "%s%s", (before, after), None)
         log_privacy.SecretFilter().filter(record)
         message = record.getMessage()
     assert isinstance(line, str) and len(line) <= limit, (limit, ascii(line))
     assert DROPPED.search(line) is None, ascii(line)
+    assert isinstance(internal, str) and len(internal) <= limit and DROPPED.search(internal) is None, ascii(internal)
     for known in FUZZ_SECRETS:
         assert known not in line, ascii(line)
+        assert known not in internal, ascii(internal)
         assert known not in message, ascii(message)
 
 

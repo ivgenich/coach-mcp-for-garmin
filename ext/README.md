@@ -48,7 +48,7 @@ the server will (`auth_store.check_writable`). No line ever contains a secret.
 
 | Tool | What it adds |
 |---|---|
-| `get_course_profile` | A course's climbs (start/end km, length, gain, average and steepest-100 m grade) and an elevation profile thinned to ~500 points. Upstream's `get_course_details` counts the geo points but returns none. |
+| `get_course_profile` | A course's climbs (start/end km, length, gain, average and steepest-80 m grade) and an elevation profile thinned to ~500 points. Upstream's `get_course_details` counts the geo points but returns none. |
 | `get_daily_status` | One day's status: a level (green, yellow, red, incomplete), a recommendation for today's planned workout, recovery metrics each beside your own baseline, training load, today's and tomorrow's planned workouts classed hard (relative to your lactate threshold and FTP, reported under `thresholds_athlete`) or long and marked done when a linked or same-day same-sport activity exists, the flags that fired and what data is missing. Done workouts no longer count for the hard-day rules; when all of today's are done the recommendation is `done_today`. Every number and decision is computed on the server by fixed rules ([Daily status rules v5](../docs/daily-status.md#daily-status-rules-v5)). `probe=true` only checks whether last night's sleep and Training Readiness have synced (2 Garmin calls); `text_format="markdown"` adds the English report text. Read-only. |
 | `get_weekly_status` | The 7 days ending `end_date` (default yesterday) against the 7 before: HRV trend, sleep, volume per sport, load, planned-workout completion over the workouts already due (linked by Garmin or matched by a same-sport activity from 1 day before to 2 days after the planned day, with how many were done on the planned day and how many still ahead are already linked), the week's long session, fitness, weight, gear mileage, flags. `text_format="markdown"` adds the English report text. Read-only. |
 | `compare_periods` | Totals, averages and changes between two date ranges (default: the last 7 days against the 7 before), per sport and in total: sessions, km, hours, average and longest session, duration-weighted average heart rate, load, pace or speed, and change = period minus baseline with a whole percent; the activities it counted and the days without one. A period whose activity search failed or filled its page has no totals and is listed in `missing`; a metric some sessions lack is null, never estimated. So a model reports sums instead of doing its own arithmetic. Read-only; key mode too. |
@@ -80,7 +80,7 @@ a climb ends after 300 m below the threshold.
 | `setup_keys.py` | The setup page's keys, derived from `OWNER_SECRET` with PBKDF2 and a salt of their own: the CSRF key, and the AES-256-GCM key that seals a Personal API key entered on the page into `/data/setup` |
 | `own_data.py` | Run as root by `entrypoint.sh` before each server start: stops every leftover process of the user `app`, then gives `app` what is not its own on `/data`, without following a link or leaving the file system. Standard library only |
 | `tool_errors.py` | Failure groups (below): sorts a failure text or exception into a group, and builds the fixed client texts, the status tools' source phrases, the refs of internal errors and the redacted log text. Standard library only |
-| `log_privacy.py` | Log privacy for the app, the history worker and the scheduler: the Garmin client libraries' own log records (a failed call quotes the display name and Garmin's answer) become one fixed line, and registered secrets are redacted on the root handlers. Standard library only |
+| `log_privacy.py` | Log privacy for the app, the history worker and the scheduler: the Garmin client libraries' own log records (a failed call quotes the display name and Garmin's answer) become one fixed line, registered secrets are redacted on the root handlers, and a logged traceback keeps its frames with each exception's text redacted (`safe_traceback`). Standard library only |
 | `text_hygiene.py` | The free-text filter (below): drops invisible, control and bidi characters but keeps every script and emoji sequence readable, caps length without cutting a visible unit, replaces links and HTML tags, and cleans upstream's JSON answers (`clean_tool_answer`). Never raises. Standard library only |
 | `server_instructions.py` | The server instructions, the data note for tool descriptions, and the tools whose descriptions get it. Standard library only |
 | `course_profile.py` | `get_course_profile` |
@@ -90,6 +90,7 @@ a climb ends after 300 m below the threshold.
 | `compare_periods.py` | `compare_periods`: its rules (`RULES_VERSION`) in the module's docstring. Standard library only |
 | `analyze_activity.py` | `analyze_activity`: its rules (`ANALYSIS_RULES_VERSION`, `RULES`) in the module's docstring; reuses daily_status's step readers and plan_swim's threshold estimate. With `ACTIVITY_FEEDBACK=on` it reads the athlete's record (declared lengths, equipment, the usual-effort check); at import it wires its analyzer into `analysis_store` (`extract_from`, `derive`, `stored_view`, `analyze_for_store`) and gives `get_metric_trend` its swim and set numbers (`trend_numbers`). Standard library only |
 | `analyze_fit.py` | `analyze_activity`'s key-mode reader of the activity's FIT file (laps, lengths, workout steps, pool length, a paired HR strap), with fitparse |
+| `upstream_fit.py` | Bounds upstream's FIT reader (`get_activity_fit_data`) without editing upstream: `analyze_fit`'s 8 MB cap, at most 300,000 messages, 20 seconds, no message kept (`install()` from `launch.patch()`) |
 | `history_extract.py` | History search (off by default): the numbers stored per day and per week, from the status tools' own parsers and weekly rules; the field allowlist (`DAY_FIELDS`, `WEEK_FIELDS`, `check_numbers`), Garmin status codes checked against `^[A-Z_]{1,40}$`, empty and final days, key-mode masks. Never names, ids, notes or GPS. Standard library only |
 | `history_store.py` | History search: `HistoryStore` with `MemoryHistoryStore` (tests) and `PgHistoryStore` (Postgres schema `history`, psycopg 3 imported only there); idempotent upserts, versioned SQL migrations in `history_sql/`, the account fingerprint (HMAC of the Garmin profile id with a stored salt), retention, and `forget_all` (drops the schema and the LangChain collection, then `VACUUM`) |
 | `history_docs.py` | History search: the fixed-template English text, tags and metadata of each day and week document LangChain indexes; no model writes any of it. Standard library only (LangChain only in `to_langchain`) |
@@ -148,7 +149,9 @@ bearer tokens, token and password values, emails, long secret-like strings):
 `tool error: tool=<name> group=<group>: <original error>`. An internal error has a ref in
 both the client text and the log line
 (`tool error: ref=<ref> tool=<name> group=internal: ...`), and the log has the traceback
-when the failure was an exception.
+when the failure was an exception. Its line and each exception's text in the traceback go
+through `tool_errors.redact_internal` (redact, then a quoted value that is not a field name
+becomes `'…'`); the frames stay (`log_privacy.safe_traceback`).
 
 | Group | `isError` | Client text starts | Log level |
 |---|---|---|---|
@@ -192,7 +195,9 @@ raises, and it keeps every script and emoji sequence readable.
   ending `Name`, `Description` or `Notes`, and a few more: `is_free_text_key`) are cleaned
   in full: links and HTML tags become `[link]` and `[html]`, markdown images `[image]`,
   and the text is capped at 100 characters for names and 2,000 for descriptions and
-  notes. Keys and non-string values never change, printable ASCII strings outside
+  notes. Strings outside free-text keys lose markdown images, markdown links and HTML tags
+  (`neutralize_markup`: a FIT file's own enum string, such as `sport`, is the case); bare URLs
+  stay. Keys and non-string values never change, other printable ASCII strings outside
   free-text keys (ids, timestamps, URLs) come back identical, and the JSON stays valid.
   An answer with nothing to clean is returned byte for byte. Non-JSON answers are left
   alone.
