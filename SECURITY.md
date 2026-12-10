@@ -130,6 +130,15 @@ Details a report may depend on:
   `ALLOWED_ORIGINS` (comma-separated). Requests without `Origin` (Claude's servers, Claude Code
   and other programs) are not affected. `ORIGIN_CHECK=off` turns the check off.
 - **Authorization responses** carry `iss` (RFC 9207), and the server's metadata says so.
+- **The consent link works only in the browser that started the sign-in.** The `/authorize`
+  answer sets a cookie for that sign-in (`__Host-coach_consent_…`: `Secure`, `HttpOnly`,
+  `SameSite=Lax`, 10 minutes; `coach_consent_…` without `Secure` on a loopback http
+  `PUBLIC_URL`) whose value is an HMAC of the request id under a random key in the sign-in
+  database. `/consent` answers `403` ("Open the sign-in in the same browser") to a GET or POST
+  without it, before the owner secret is read, and counts no strike. So someone who adds this
+  server to their own Claude account and sends the owner the consent link gets nothing from it.
+  The approve, deny and third-strike answers remove the cookie. `SameSite=Lax`, not `Strict`: the
+  browser reaches `/consent` by a redirect from a request Claude's site started.
 - **The static token.** `MCP_BEARER_TOKEN` must be 32 to 512 characters with at least 10
   different from 64 characters, 7 under that (the owner secret needs 12; 10 is what every `openssl
   rand -hex 32` token passes, 7 what every `openssl rand -hex 16` token passes: 32 hex digits have

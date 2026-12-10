@@ -13,8 +13,9 @@ What is kept, and how:
     codes     authorization codes, single use, 5 minutes
     grants    one per approved sign-in: a token family that is revoked as a whole
     tokens    access tokens (1 hour) and rotating refresh tokens (30 days)
-    meta      the schema version, a PBKDF2 fingerprint of OWNER_SECRET and the setup
-              page's key-derivation salt (setup_kdf_salt, its own random bytes)
+    meta      the schema version, a PBKDF2 fingerprint of OWNER_SECRET, the setup
+              page's key-derivation salt (setup_kdf_salt, its own random bytes) and
+              the key of the consent page's browser cookie (consent_binding_key)
     setup_sessions  the setup page's signed-in sessions (30 minutes, at most 3)
     setup_attempts  when the setup page asked Garmin for a login or checked a key, so
                     the per-server cap survives a restart (kept 24 hours)
@@ -60,6 +61,8 @@ SETUP_ATTEMPT_KEEP = 86400  # setup_attempts rows stay 24 h (the longest window 
 BUCKET_KEEP = 3600  # a client's address bucket stays 1 h (add_client reads it for 10 minutes)
 SETUP_SALT_BYTES = 16
 SETUP_SALT_KEY = "setup_kdf_salt"
+CONSENT_KEY_BYTES = 32
+CONSENT_KEY_KEY = "consent_binding_key"
 
 _FRESH_START = "; deleting the file signs everyone out and starts fresh"
 
@@ -481,6 +484,22 @@ class AuthStore:
             salt = secrets.token_bytes(SETUP_SALT_BYTES)
             db.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", (SETUP_SALT_KEY, salt.hex()))
             return salt
+
+    def consent_binding_key(self) -> bytes:
+        """The HMAC key of the consent page's browser cookie (owner_auth.ConsentBrowserCookie): 32 random
+        bytes in meta, made on first use. A damaged row is replaced: sign-ins waiting then start again."""
+        with self._tx() as db:
+            row = db.execute("SELECT value FROM meta WHERE key = ?", (CONSENT_KEY_KEY,)).fetchone()
+            if row is not None:
+                try:
+                    key = bytes.fromhex(row["value"])
+                except ValueError:
+                    key = b""
+                if len(key) == CONSENT_KEY_BYTES:
+                    return key
+            key = secrets.token_bytes(CONSENT_KEY_BYTES)
+            db.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", (CONSENT_KEY_KEY, key.hex()))
+            return key
 
     def create_setup_session(
         self, id_hash: str, *, ip: str, ttl: float = SETUP_SESSION_TTL, max_live: int = SETUP_MAX_SESSIONS

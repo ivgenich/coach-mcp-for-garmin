@@ -820,6 +820,29 @@ class SigninFlags(unittest.TestCase):
         self.assertEqual(public.consent_page_checks(resp(**hsts), []), [])
         self.assertEqual(public.consent_page_checks(resp(), []), ["Strict-Transport-Security"])
 
+    def test_consent_cookies_are_kept_and_sent_back_to_consent_only(self):
+        import email.message
+
+        check = self.check()
+        headers = email.message.Message()
+        headers["Set-Cookie"] = "__Host-coach_consent_abc=v1; Path=/; Max-Age=600; HttpOnly; SameSite=Lax; Secure"
+        headers["Set-Cookie"] = "other=x; Path=/"
+        check.keep_cookies(self.ts.Resp(302, headers, b""))
+        self.assertEqual(check.cookies, {"__Host-coach_consent_abc": "v1"})
+        self.assertIn("v1", check.secrets["consent_cookie"])
+        gone = email.message.Message()
+        gone["Set-Cookie"] = "__Host-coach_consent_abc=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax; Secure"
+        check.keep_cookies(self.ts.Resp(303, gone, b""))
+        self.assertEqual(check.cookies, {})
+        for n in range(45):
+            many = email.message.Message()
+            many["Set-Cookie"] = f"coach_consent_{n:03d}=v; Path=/; Max-Age=600"
+            check.keep_cookies(self.ts.Resp(302, many, b""))
+        self.assertEqual(len(check.cookies), 40)
+        self.assertNotIn("coach_consent_000", check.cookies)
+        self.assertIn("S49", self.ts.ORDER)
+        self.assertLess(self.ts.ORDER.index("S49"), self.ts.ORDER.index("S14"))  # before S14 uses the link
+
     def test_bad_protocol_args_are_refused(self):
         with open(os.devnull, "w") as null:
             old, sys.stderr = sys.stderr, null
@@ -959,7 +982,7 @@ class SigninFlags(unittest.TestCase):
         text = read(SIGNIN)
         doc = " ".join(text.split('"""', 2)[1].split())
         self.assertIn(
-            "--live a real deployment: only the smoke subset (S1-S6, S10, S11, S14, S23, S27, S28, S32, "
+            "--live a real deployment: only the smoke subset (S1-S6, S10, S11, S49, S14, S23, S27, S28, S32, "
             "S33, and S46 with --run-protocol). It registers three clients, signs in once (twice with "
             "--run-protocol) and revokes those sign-ins (S32, S46).",
             doc,

@@ -84,8 +84,18 @@ class Stub(BaseHTTPRequestHandler):
         query = {k: v[0] for k, v in parse_qs(url.query).items()}
         if url.path == "/authorize":
             type(self).state = {"state": query.get("state"), "challenge": query.get("code_challenge")}
-            self.reply(302, {}, {"Location": "http://stub/consent?req=r1"})
+            self.reply(
+                302,
+                {},
+                {
+                    "Location": "http://stub/consent?req=r1",
+                    "Set-Cookie": "coach_consent_r1=b1; Path=/; Max-Age=600; HttpOnly; SameSite=Lax",
+                },
+            )
         elif url.path == "/consent":
+            if self.headers.get("Cookie") != "coach_consent_r1=b1":  # only the browser that started (S1)
+                self.reply(403, {})
+                return
             box = (
                 (
                     '<label><input type="checkbox" name="plan_write" value="yes">'
@@ -106,7 +116,11 @@ class Stub(BaseHTTPRequestHandler):
             return
         if path == "/consent":
             fields = {k: v[0] for k, v in parse_qs(raw.decode()).items()}
-            if fields.get("secret") != OWNER or self.headers.get("Sec-Fetch-Site") != "same-origin":
+            if (
+                fields.get("secret") != OWNER
+                or self.headers.get("Sec-Fetch-Site") != "same-origin"
+                or self.headers.get("Cookie") != "coach_consent_r1=b1"
+            ):
                 self.reply(403, {})
                 return
             type(self).state["write"] = fields.get("plan_write") == "yes" and type(self).offer_write

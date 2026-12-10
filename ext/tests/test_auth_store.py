@@ -1357,6 +1357,20 @@ class SetupSessions(StoreCase):
         # The attempts stay: they protect the Garmin account, whoever holds the secret.
         self.assertEqual(len(store.setup_attempt_times("garmin_login", 0)), 1)
 
+    def test_the_consent_binding_key_is_made_once_and_a_damaged_one_replaced(self):
+        store = self.open()
+        key = store.consent_binding_key()
+        self.assertEqual(len(key), 32)
+        self.assertEqual(store.consent_binding_key(), key)
+        self.assertEqual(self.sql("SELECT value FROM meta WHERE key = 'consent_binding_key'"), [(key.hex(),)])
+        db = sqlite3.connect(self.path)
+        db.execute("UPDATE meta SET value = 'not hex' WHERE key = 'consent_binding_key'")
+        db.commit()
+        db.close()
+        fresh_key = store.consent_binding_key()
+        self.assertEqual(len(fresh_key), 32)
+        self.assertNotEqual(fresh_key, key)
+
     def test_attempts_are_counted_by_kind_window_and_outcome_and_purged_after_a_day(self):
         store = self.open()
         start = self.clock()

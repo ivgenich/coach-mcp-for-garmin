@@ -18,13 +18,13 @@ the environment (scripts/e2e-local.py passes it that way), never as an
 argument. MCP_BEARER_TOKEN is optional and comes only from the environment;
 S33 needs it.
 
-Every check prints one line: PASS, FAIL or INFO, the check ID (S1-S48), and a short
+Every check prints one line: PASS, FAIL or INFO, the check ID (S1-S49), and a short
 detail with status codes and yes/no only.
 The script never prints a secret, a token, a code, a state or a page link.
 Exit status 0 means no FAIL.
 
   --live            a real deployment: only the smoke subset (S1-S6,
-                    S10, S11, S14, S23, S27, S28, S32, S33, and S46 with
+                    S10, S11, S49, S14, S23, S27, S28, S32, S33, and S46 with
                     --run-protocol). It registers three clients, signs in once
                     (twice with --run-protocol) and revokes those sign-ins
                     (S32, S46).
@@ -52,9 +52,12 @@ Exit status 0 means no FAIL.
 
 Every request carries X-Real-IP and X-Client-IP with a documentation address
 (203.0.113.n), a new one for each check, so the sign-in rate limits that one
-check fills never touch another. Checks run in this order: S1-S35,
-then S47 and S48, then S40-S46, then the rate-limit checks S36-S39 last (S38
-fills the client table).
+check fills never touch another. Checks run in this order: S1-S11, S49,
+S12-S35, then S47 and S48, then S40-S46, then the rate-limit checks S36-S39
+last (S38 fills the client table).
+
+The script keeps the consent cookies the server sets on /authorize, as a
+browser does, and sends them back to /consent.
 
   S4   the authorization server metadata (10 items) includes
        authorization_response_iss_parameter_supported: true (RFC 9207).
@@ -67,6 +70,9 @@ fills the client table).
        /revoke get 405 with an Allow header; a CORS preflight OPTIONS
        /register gets the SDK's 200, direct and through Caddy, and registers
        nothing either way.
+  S49  S10's consent link opened without the cookie /authorize set (another
+       browser) gets 403 and no form, and an approve with the owner secret
+       is refused; the link still works with the cookie.
 """
 
 from __future__ import annotations
@@ -127,10 +133,11 @@ TOOL_CALL_BUDGET = 20.0  # seconds, S45
 LOGIN_PREFIX = "Error: Garmin login missing or expired."  # S45: the start of the server's fixed login-error text
 
 ORDER = (
-    "S1 S2 S3 S4 S5 S5b S6 S7 S8 S9 S10 S11 S12 S13 S14 S15 S16 S17 S18 S19 S20 S21 S22 S23 S24 S25 S26 S27 "
+    "S1 S2 S3 S4 S5 S5b S6 S7 S8 S9 S10 S11 S49 S12 S13 S14 S15 S16 S17 S18 S19 S20 S21 S22 S23 S24 S25 S26 S27 "
     "S28 S29 S30 S31 S32 S33 S34 S35 S47 S48 S40 S41 S42 S43 S44 S45 S46 S36 S37 S38 S39"
 ).split()
-LIVE = set("S1 S2 S3 S4 S5 S5b S6 S10 S11 S14 S23 S27 S28 S32 S33".split())
+LIVE = set("S1 S2 S3 S4 S5 S5b S6 S10 S11 S49 S14 S23 S27 S28 S32 S33".split())
+CONSENT_COOKIES = ("__Host-coach_consent_", "coach_consent_")  # one per sign-in, set by /authorize
 DEFAULT = object()
 
 
@@ -238,6 +245,7 @@ class SignInCheck:
         self.secrets = {}
         self.credentials = []  # [client_id, client_secret] of every confidential client
         self.edge = []  # (status, Server header?, Via header?) of every response (S43)
+        self.cookies = {}  # the consent cookies /authorize set, sent back to /consent as a browser does
         self.next_ip = 1
         self.keep("owner_secret", owner_secret)
         self.keep("static_bearer", static_bearer)
@@ -295,8 +303,10 @@ class SignInCheck:
         json_body=None,
         client_ip_header=None,
         timeout=None,
+        cookies=True,
     ) -> Resp:
-        """One request on a fresh connection; redirects are never followed."""
+        """One request on a fresh connection; redirects are never followed. A request to /consent carries
+        the consent cookies kept so far, unless `cookies` is False (another browser)."""
         if target.startswith(self.base + "/"):
             target = target[len(self.base) :]
         if not target.startswith("/"):
@@ -308,6 +318,8 @@ class SignInCheck:
         elif form is not None:
             body = urlencode(form).encode("ascii")
             hdrs["Content-Type"] = "application/x-www-form-urlencoded"
+        if cookies and self.cookies and target.startswith("/consent"):
+            hdrs["Cookie"] = "; ".join(f"{k}={v}" for k, v in self.cookies.items())
         hdrs.update(headers or {})
         parts = urlsplit(self.base)
         port = parts.port or (443 if self.https else 80)
@@ -342,7 +354,23 @@ class SignInCheck:
         finally:
             conn.close()
         self.edge.append((r.status, r.has("server"), r.has("via")))
+        self.keep_cookies(r)
         return r
+
+    def keep_cookies(self, r: Resp) -> None:
+        """Keep the consent cookies a response sets; Max-Age=0 removes one."""
+        for line in r.headers.get_all("set-cookie") or []:
+            pair, _, attributes = line.partition(";")
+            name, _, value = pair.strip().partition("=")
+            if not name.startswith(CONSENT_COOKIES):
+                continue
+            if "max-age=0" in attributes.lower().replace(" ", ""):
+                self.cookies.pop(name, None)
+            else:
+                self.cookies[name] = value
+                self.keep("consent_cookie", value)
+                while len(self.cookies) > 40:  # the rate-limit checks start many sign-ins: keep the newest
+                    self.cookies.pop(next(iter(self.cookies)))
 
     def mcp(self, token, method, params, *, ip, req_id=1, path="/mcp", session=None, timeout=None) -> Resp:
         msg = {"jsonrpc": "2.0", "method": method}
@@ -446,14 +474,25 @@ class SignInCheck:
         return req
 
     def consent_post(
-        self, req, *, ip, secret, action="approve", site="same-origin", client_ip_header=None, headers=None
+        self,
+        req,
+        *,
+        ip,
+        secret,
+        action="approve",
+        site="same-origin",
+        client_ip_header=None,
+        headers=None,
+        cookies=True,
     ) -> Resp:
         form = {"req": req, "username": "owner", "secret": secret}
         if action is not None:
             form["action"] = action
         sent = {"Sec-Fetch-Site": site} if site else {}
         sent.update(headers or {})
-        return self.http("POST", "/consent", ip=ip, form=form, headers=sent, client_ip_header=client_ip_header)
+        return self.http(
+            "POST", "/consent", ip=ip, form=form, headers=sent, client_ip_header=client_ip_header, cookies=cookies
+        )
 
     def wrong_secret(self) -> str:
         value = "wrong-" + secrets.token_urlsafe(24)
@@ -743,6 +782,19 @@ class SignInCheck:
                 if not problems
                 else "wrong: " + "; ".join(problems)
             ),
+        )
+
+    def s49(self):
+        p = self.need(self.main, "S10's consent link")
+        ip = self.ip()
+        page = self.http("GET", p.consent_url, ip=ip, cookies=False)
+        r = self.consent_post(p.req, ip=ip, secret=self.owner_secret, cookies=False)
+        again = self.http("GET", p.consent_url, ip=ip)
+        no_form = "<form" not in page.text.lower()
+        ok = page.status == 403 and no_form and r.status == 403 and not r.has("location") and again.status == 200
+        return ok, (
+            f"without the cookie: GET HTTP {page.status}, no form: {yn(no_form)}; approve HTTP {r.status}, "
+            f"Location: {yn(r.has('location'))}; with the cookie GET HTTP {again.status}"
         )
 
     def s12(self):
