@@ -67,7 +67,7 @@
       "environmentVariables": [
         {
           "name": "GARMIN_AUTH",
-          "description": "How the server reads Garmin; no default. full: log in once with coach-garmin-login in a terminal, every tool. key: a Garmin Personal API key, fewer tools",
+          "description": "How the server reads Garmin; no default. full: log in to Garmin once first (the uvx line in Local install, step 1), every tool. key: a Garmin Personal API key, fewer tools",
           "isRequired": true,
           "choices": ["full", "key"]
         },
@@ -84,7 +84,7 @@
         },
         {
           "name": "LOCAL_DB",
-          "description": "true: keep plans (full mode), check-ins, feedback and stored analyses in one file on this computer; default false",
+          "description": "true: keep check-ins and stored analyses and, in full mode, plans with feedback in one file on this computer; default false",
           "isRequired": false,
           "default": "false",
           "choices": ["true", "false"]

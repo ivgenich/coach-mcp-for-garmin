@@ -90,9 +90,9 @@ and a recommendation for today. If it doesn't: [Troubleshooting](troubleshooting
 The read-only core: every tool of your mode ([Tools](tools.md) lists them), the daily and weekly
 status, the comparison of two periods, the course profile and the activity analysis.
 
-With the local database, also [training plans](training-plan.md) (`full` mode), the
-[morning check-in](tools.md#morning-check-in), [feedback](training-plan.md#feedback-per-activity) and
-stored activity analyses, kept in one SQLite file on your computer ([Local database](local-database.md)):
+With the local database, also the [morning check-in](tools.md#morning-check-in), stored activity
+analyses and, in `full` mode, [training plans](training-plan.md) with
+[feedback](training-plan.md#feedback-per-activity), kept in one SQLite file on your computer ([Local database](local-database.md)):
 
 - The bundle: tick **Keep plans, check-ins and analyses on this computer** in its settings
   (**Settings > Extensions**). It turns on all of them that fit your mode.
