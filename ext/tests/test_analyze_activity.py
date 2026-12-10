@@ -903,7 +903,7 @@ def extract_of(data, store_only=False):
 
 
 class Review141(unittest.TestCase):
-    """Review 1.4.1: the stored numbers (C16, C17)."""
+    """Review 1.4.1: the stored numbers (C16, C17) and the sets (C21)."""
 
     def test_the_worker_row_of_a_one_step_workout_has_the_live_ef(self):
         # C16: the worker reads no calendar, so its laps had no step and the session was "not steady".
@@ -929,6 +929,30 @@ class Review141(unittest.TestCase):
             with self.subTest(elevation_gain=gain):
                 data["responses"]["get_activity"]["summaryDTO"]["elevationGain"] = gain
                 self.assertIsNone(extract_of(data)["ascent_m"])
+
+    def test_linked_reps_with_speed_0_answer_without_a_value(self):
+        # C21: a FIT lap's speed of 0.0 (no speed source) was kept, and the set's pace spread divided by it.
+        self.assertIsNone(analyze_fit._lap({"enhanced_avg_speed": 0.0, "avg_speed": 0.0}, 1)["speed"])
+        lap = analyze_fit._lap({"avg_speed": 2.5, "avg_power": 0, "avg_heart_rate": 0, "max_heart_rate": 0}, 1)
+        self.assertEqual((lap["speed"], lap["power"], lap["hr"], lap["hr_max"]), (2.5, None, None, None))
+        steps = [
+            {"type": "interval", "end_condition": "time", "end_condition_value": 60.0, "target_type": "pace.zone",
+             "target_value_low": 3.0, "target_value_high": 3.5},
+            {"type": "recovery", "end_condition": "time", "end_condition_value": 60.0},
+        ]  # fmt: skip
+        laps = []
+        for i in range(4):
+            work = i % 2 == 0
+            laps.append({"n": i + 1, "seconds": 60.0, "meters": 0.0 if work else 100.0, "speed": 0.0 if work else 1.6,
+                         "power": None, "hr": 120.0, "hr_max": 130.0, "step_index": 0 if work else 1,
+                         "intensity": "active", "lengths": []})  # fmt: skip
+        activity = {"activityTypeDTO": {"typeKey": "running"},
+                    "summaryDTO": {"startTimeLocal": "2026-12-01T07:00:00", "duration": 240.0, "distance": 200.0}}  # fmt: skip
+        inputs = {"activity": activity, "activity_id": 1, "laps": laps, "fit_steps": steps, "source": "fit",
+                  "key_mode": True, "missing": []}  # fmt: skip
+        out = aa.analysis_from(inputs, "concise", {})
+        (row,) = out["sets"]
+        self.assertEqual((row["reps"], row["mean"], row["pct"], row["spread"]), (2, None, None, None))
 
 
 SWIM = sup.fixture("swim_pool")

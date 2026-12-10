@@ -594,6 +594,8 @@ def _rep_row(
     lap: Mapping[str, Any], step: Optional[Mapping[str, Any]], target: Optional[Dict[str, Any]], kind: str, sport: str
 ) -> Dict[str, Any]:
     value = _metric_of(lap, kind)
+    if value is not None and not value > 0:
+        value = None  # a speed, power or heart rate of 0 is no value (a FIT lap without its sensor)
     row: Dict[str, Any] = {
         "lap": lap["n"],
         "set": None,

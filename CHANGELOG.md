@@ -48,6 +48,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
   min at 300 W read as a 20-minute best of 300 W) and every window long enough is tried; interval laps with no
   planned step that make up all the work count as one steady block for `ef` (the worker's rows of a one-step
   workout, plain runs Garmin marks INTERVAL); an ascent of 0 m is flat, not unknown, in analyses stored from now on.
+- `analyze_activity` in `key` mode: linked reps whose FIT laps have a speed of 0 (no speed source) answer with no
+  value for the set instead of an internal error; a FIT lap's power or heart rate of 0 is no value, as in the splits.
 
 ## [1.4.0] - 2026-12-10
 
