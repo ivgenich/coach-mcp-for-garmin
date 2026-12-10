@@ -10,6 +10,10 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ### Added
 
+- `search_history` takes `sport`, `min_km`, `max_km`, `min_minutes` and `max_minutes`, so "when was my last swim
+  over 3 km?" has an answer; day results show each sport's km and sessions, week results its km. It reads the
+  totals the index already stores: no rebuild ([History search](docs/history-search.md#the-sport-filter)).
+
 - Evals for 1.4.0: get_metric_trend (M01, M02), the explain field (X01), felt harder than usual (U01) and
   log_feedback's activity form (L36, L37) in new analysis and activity-feedback worlds; A01 asks for the fins
   lengths to be called suspected and runs in the coach Project too; the ladder grader reads conditions, other

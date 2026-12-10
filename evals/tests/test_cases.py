@@ -195,7 +195,8 @@ class ShippedCases(unittest.TestCase):
         # + today's swim from analyze_activity (A01, 1.4.0)
         # + get_metric_trend (M01-M02), the explain pack (X01), felt harder than usual (U01) and log_feedback's
         #   activity form (L36-L37), 1.4.0
-        self.assertEqual(len(ids), 136)
+        # + the last swim over a distance (H10, 1.4.1)
+        self.assertEqual(len(ids), 137)
         self.assertEqual(len(set(ids)), len(ids))
 
     def test_morning_report_cases_have_room_for_the_recipe(self):
@@ -266,7 +267,7 @@ class ShippedCases(unittest.TestCase):
 
     def test_history_cases(self):
         hist = [c for c in self.cases if c.group == "history"]
-        self.assertEqual([c.id for c in hist], [f"H0{i}" for i in range(1, 10)])
+        self.assertEqual([c.id for c in hist], [f"H{i:02d}" for i in range(1, 11)])
         self.assertEqual({c.history for c in hist}, set(cs.HISTORY_FIXTURES))
         for case in self.cases:
             if case.group != "history":
