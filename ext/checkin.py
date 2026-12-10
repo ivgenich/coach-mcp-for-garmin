@@ -251,7 +251,8 @@ def record_out(day: dt.date, record: Mapping[str, Any]) -> Record:
 # --- the read the daily status calls ------------------------------------------------------------------------------
 
 Reader = Callable[[Optional[str], dt.date], Optional[Record]]
-SpanReader = Callable[[Optional[str], dt.date, dt.date], List[Record]]
+# None: the span cannot be counted in full (it starts before the retention cutoff)
+SpanReader = Callable[[Optional[str], dt.date, dt.date], Optional[List[Record]]]
 _LOCK = threading.Lock()
 _STATE: Dict[str, Any] = {}
 
@@ -297,7 +298,8 @@ def checkin_for(account_hint: Optional[str], day: dt.date) -> Optional[Record]:
 
 def checkins_between(account_hint: Optional[str], start: dt.date, end: dt.date) -> Optional[List[Record]]:
     """The stored check-ins of the local dates start..end, oldest first, each as record_out() gives it, or None
-    when the check-in is off (enabled() False) or no span read is configured. [] when none is stored or no
+    when the check-in is off (enabled() False), no span read is configured or start is past the 90 days (1.4.1:
+    the count would be short). [] when none is stored or no
     Garmin account is found. The account and the failures are checkin_for's: CheckinUnavailable when the
     database or the account lookup does not answer, or the data belongs to another account. Blocking: run it in
     a worker thread with a timeout. get_weekly_status calls it (1.3.2)."""
@@ -305,4 +307,4 @@ def checkins_between(account_hint: Optional[str], start: dt.date, end: dt.date) 
         on, span = "reader" in _STATE, _STATE.get("span")
     if not on or span is None:
         return None
-    return cast(List[Record], span(account_hint, start, end))
+    return cast(Optional[List[Record]], span(account_hint, start, end))
