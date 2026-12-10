@@ -92,8 +92,8 @@ matters (roadmap A-5).
 ## (c) Is a long tool description cut?
 
 Three descriptions are longer than 2,048 characters: `get_activity_fit_data` (about 2,600,
-upstream's text) and, with `PLAN_TOOLS=on`, `plan_assess` (about 6,800) and `plan_preview` (about 7,900;
-8,300 with plan writes).
+upstream's text) and, with `PLAN_TOOLS=on`, `plan_assess` (about 6,800) and `plan_preview` (about 8,200;
+8,500 with plan writes).
 
 1. New chat, ask: *Without calling it: quote the last sentence of the description of the
    get_activity_fit_data tool word for word.* Uncut, it is the warning that per-second records
