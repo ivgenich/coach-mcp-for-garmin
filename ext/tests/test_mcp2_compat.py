@@ -21,7 +21,9 @@ import io
 import json
 import logging
 import os
+import shutil
 import sys
+import tempfile
 import threading
 import time
 import types
@@ -31,6 +33,7 @@ from unittest import mock
 EXT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # ext/: the modules under test
 sys.path.insert(0, EXT)
 
+import garmin_notices
 import mcp2_compat
 
 TARGET = "mcp.server.fastmcp"
@@ -1181,6 +1184,11 @@ class UpstreamToolsOnTheToolLoop(ShimState):
             "REPORT_TZ": "UTC",
             "GARMIN_AUTH": "full",
         }
+        folder = tempfile.mkdtemp(prefix="garmin-status-test-")
+        self.addCleanup(shutil.rmtree, folder, True)
+        status = mock.patch.object(garmin_notices, "status_path", lambda environ: os.path.join(folder, "status.json"))
+        status.start()  # main() keeps the owner's Garmin status file: never in HOME
+        self.addCleanup(status.stop)
         with contextlib.ExitStack() as stack:
             stack.enter_context(mock.patch.dict(os.environ, env))
             for key in (

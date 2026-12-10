@@ -10,6 +10,10 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ### Added
 
+- Owner notices: the setup page's **Garmin calls**, `launch.py --garmin-status` and `scripts/setup.sh --check`
+  show when the last Garmin call worked and when one last failed, with a fixed reason (login, rate limit, no
+  answer, guard pause), so an expired login shows before a tool fails; times and reason names only
+  ([Is Garmin still working?](docs/garmin-login.md#is-garmin-still-working)).
 - Evals for 1.4.0: get_metric_trend (M01, M02), the explain field (X01), felt harder than usual (U01) and
   log_feedback's activity form (L36, L37) in new analysis and activity-feedback worlds; A01 asks for the fins
   lengths to be called suspected and runs in the coach Project too; the ladder grader reads conditions, other

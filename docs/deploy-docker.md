@@ -210,7 +210,9 @@ trailing slash, or open the link setup.sh printed: [Connect Claude](connect-clau
 ```
 
 It changes nothing. It lists the settings by name (never their values), the state of the two
-containers (`app` and `tunnel`, or `app` and `edge`), what `/readyz` says, and runs
+containers (`app` and `tunnel`, or `app` and `edge`), what `/readyz` says, how the last Garmin
+calls ended (a problem when the last one failed:
+[Is Garmin still working?](garmin-login.md#is-garmin-still-working)), and runs
 `./scripts/test-connector.sh https://<your-host>` when this computer can reach the server's public
 URL. For choice 2 it also says whether the edge serves a valid certificate (or its log shows one
 was obtained, or that getting one failed) and whether the host name points at this machine. Each

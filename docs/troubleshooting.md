@@ -94,6 +94,9 @@ place to look on all of them.
 - **The health check fails.** `docker compose ps` shows whether `app` is healthy, and
   `docker compose logs app` shows the `launch: config error:` lines. Fix `.env`, then
   `docker compose up -d --force-recreate app`. `./scripts/setup.sh --check` names what is wrong.
+- **Is Garmin still working?** `./scripts/setup.sh --check` shows when the last Garmin call worked
+  and when one last failed, and why
+  ([Is Garmin still working?](garmin-login.md#is-garmin-still-working)).
 - **Data lost.** The `coach-data` volume keeps the Garmin login and the sign-ins across restarts
   and upgrades. Only `docker compose down --volumes` deletes it: use a plain `docker compose down`
   ([Backup and restore](deploy-docker.md#backup-and-restore)).

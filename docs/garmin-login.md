@@ -47,6 +47,26 @@ that it shows the host you are setting up, the Garmin login form (`full` mode) o
 - To replace a Garmin login or key that already works, the page asks for the owner secret again.
 - The page cannot change `GARMIN_AUTH`, and it never shows a password, a key or a token back.
 
+### Is Garmin still working?
+
+The page also shows **Garmin calls**: when the server last reached Garmin, and when a call last
+failed, with one of four reasons: the login is missing or expired, Garmin's rate limit, Garmin did
+not answer, or the server's own pause after a rate limit. When the last call failed, a warning says
+what to do. So you can see a login that expired before a tool fails in a chat. The same lines come
+from a terminal:
+
+```
+python /opt/garmin-ext/launch.py --garmin-status     # in the server's shell (railway ssh, fly ssh console)
+docker compose exec app python /opt/garmin-ext/launch.py --garmin-status    # Docker
+```
+
+It exits 1 when the last call failed (0 otherwise, also before the first call), and
+`./scripts/setup.sh --check` shows it. The server keeps only these times and the reason's name,
+never a Garmin value, an id, an email or a token: in memory, in `garmin-status.json` beside the
+sign-in database (`/data` in the image; `~/.local/state/coach-mcp-for-garmin/` on a computer
+without `/data`, such as a local stdio run), and with history search on in its Postgres row, so the
+worker's calls count too.
+
 How the page protects the owner secret, your password and your Garmin account is written in
 [SECURITY.md](../SECURITY.md#how-the-setup-page-behaves).
 

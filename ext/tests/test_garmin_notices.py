@@ -1,0 +1,286 @@
+"""Tests for garmin_notices.py: the owner's record of how the last Garmin calls ended, and how the call guard
+feeds it.
+
+    cd ext && python3 -B -m unittest discover -s tests -t tests -p test_garmin_notices.py
+"""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import os
+import stat
+import tempfile
+import unittest
+from unittest import mock
+
+import auth_config
+import garmin_guard
+import garmin_notices as n
+import tool_errors
+
+NOW = 1_796_000_000.0  # 2026-11-30 00:53:20 UTC
+
+
+class Clock:
+    def __init__(self, t=NOW):
+        self.t = t
+
+    def __call__(self):
+        return self.t
+
+
+class Groups(unittest.TestCase):
+    def test_names_match_tool_errors_and_auth_config(self):
+        self.assertEqual(
+            (n.LOGIN, n.RATE_LIMITED, n.UNAVAILABLE),
+            (tool_errors.LOGIN, tool_errors.RATE_LIMITED, tool_errors.UNAVAILABLE),
+        )
+        self.assertEqual(n.NO_DATA, tool_errors.NO_DATA)
+        self.assertEqual(n.DEFAULT_AUTH_DB, auth_config.DEFAULT_AUTH_DB)
+        self.assertEqual(set(n.GROUP_TEXT), set(n.GROUPS))
+        self.assertEqual(set(n.GROUP_FIX), set(n.GROUPS))
+
+    def test_notice_group(self):
+        self.assertEqual(n.notice_group(None), "ok")
+        self.assertEqual(n.notice_group(tool_errors.NO_DATA), "ok")
+        for group in n.GROUPS:
+            self.assertEqual(n.notice_group(group), group)
+        for group in (tool_errors.BAD_INPUT, tool_errors.INTERNAL, "other"):
+            self.assertIsNone(n.notice_group(group))
+
+
+class Values(unittest.TestCase):
+    def test_clean_drops_anything_odd(self):
+        good = n.clean({"last_ok_at": NOW - 5, "last_fail_at": NOW - 1, "last_fail_group": "login"}, NOW)
+        self.assertEqual(good, n.Outcomes(NOW - 5, NOW - 1, "login"))
+        self.assertTrue(good.failing)
+        for raw in (
+            None,
+            [],
+            {"last_ok_at": "x"},
+            {"last_ok_at": True},
+            {"last_ok_at": float("inf")},
+            {"last_ok_at": -1},
+            {"last_ok_at": NOW + 10 * 86400},
+            {"last_fail_at": NOW, "last_fail_group": "someone@example.com"},
+            {"last_fail_at": None, "last_fail_group": "login"},
+        ):
+            with self.subTest(raw=raw):
+                self.assertTrue(n.clean(raw, NOW).empty)
+
+    def test_failing(self):
+        self.assertFalse(n.Outcomes().failing)
+        self.assertFalse(n.Outcomes(NOW, NOW - 1, "login").failing)
+        self.assertTrue(n.Outcomes(None, NOW, "login").failing)
+        self.assertTrue(n.Outcomes(NOW - 1, NOW, "unavailable").failing)
+
+    def test_merge_keeps_the_latest_of_each(self):
+        a = n.Outcomes(NOW - 10, NOW - 5, "login")
+        b = n.Outcomes(NOW - 20, NOW - 2, "rate_limited")
+        self.assertEqual(n.merge(a, None, b), n.Outcomes(NOW - 10, NOW - 2, "rate_limited"))
+        self.assertEqual(n.merge(), n.Outcomes())
+
+    def test_lines_hold_times_and_fixed_texts_only(self):
+        self.assertEqual(n.lines(n.Outcomes(), NOW), ["No Garmin call recorded yet."])
+        ok = n.lines(n.Outcomes(NOW - 30, None, None), NOW)
+        self.assertEqual(ok[0], "Last Garmin success: 2026-11-30 00:52 UTC (just now)")
+        self.assertEqual(ok[1], "Last Garmin failure: none recorded")
+        self.assertEqual(len(ok), 2)
+        bad = n.lines(n.Outcomes(NOW - 3 * 86400, NOW - 600, "login"), NOW)
+        self.assertIn("(3 days ago)", bad[0])
+        self.assertEqual(
+            bad[1], "Last Garmin failure: 2026-11-30 00:43 UTC (10 minutes ago): Garmin login missing or expired"
+        )
+        self.assertTrue(bad[2].startswith("Garmin access is failing now. Log in to Garmin again"))
+        # An older failure: shown, but no "failing now".
+        old = n.lines(n.Outcomes(NOW - 60, NOW - 5 * 3600, "rate_limited"), NOW)
+        self.assertIn("(5 hours ago): Garmin rate limit", old[1])
+        self.assertEqual(len(old), 2)
+
+
+class File(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = tmp.name
+        self.path = os.path.join(self.dir, "data", n.FILE_NAME)
+
+    def read(self):
+        with open(self.path, encoding="utf-8") as f:
+            return json.load(f)
+
+    def test_status_path_beside_auth_db_else_local_folder(self):
+        db = os.path.join(self.dir, "auth.sqlite")
+        self.assertEqual(n.status_path({"AUTH_DB": db}), os.path.join(self.dir, n.FILE_NAME))
+        with mock.patch.dict(os.environ, {"HOME": self.dir}):
+            path = n.status_path({"AUTH_DB": os.path.join(self.dir, "missing", "auth.sqlite")})
+        self.assertEqual(path, os.path.join(self.dir, ".local", "state", "coach-mcp-for-garmin", n.FILE_NAME))
+
+    def test_recorder_writes_owner_only_and_throttles_successes(self):
+        clock = Clock()
+        r = n.Recorder(clock)
+        r.attach_file(self.path)
+        r.record("ok")
+        self.assertEqual(self.read(), {"v": 1, "last_ok_at": NOW, "last_fail_at": None, "last_fail_group": None})
+        self.assertEqual(stat.S_IMODE(os.stat(self.path).st_mode), 0o600)
+        clock.t += 30
+        r.record("ok")
+        self.assertEqual(self.read()["last_ok_at"], NOW, "a success within a minute is not written")
+        self.assertEqual(r.outcomes().last_ok_at, NOW + 30, "but it counts in memory")
+        clock.t += 1
+        r.record("login")
+        self.assertEqual(self.read()["last_fail_group"], "login", "a failure is always written")
+        clock.t += 1
+        r.record("ok")
+        self.assertEqual(self.read()["last_ok_at"], NOW + 32, "the first success after a failure is written")
+        r.record("bad_input")
+        r.record("someone@example.com")
+        self.assertEqual(r.outcomes(), n.Outcomes(NOW + 32, NOW + 31, "login"))
+        self.assertEqual(sorted(os.listdir(os.path.dirname(self.path))), [n.FILE_NAME])
+
+    def test_attach_reads_an_earlier_run(self):
+        os.makedirs(os.path.dirname(self.path))
+        with open(self.path, "w", encoding="utf-8") as f:
+            json.dump({"v": 1, "last_ok_at": NOW - 100, "last_fail_at": NOW - 50, "last_fail_group": "unavailable"}, f)
+        r = n.Recorder(Clock())
+        r.attach_file(self.path)
+        self.assertEqual(r.outcomes(), n.Outcomes(NOW - 100, NOW - 50, "unavailable"))
+        self.assertEqual(n.load(os.path.join(self.dir, "nothing.json")), n.Outcomes())
+
+    def test_a_write_that_fails_logs_one_line_and_never_raises(self):
+        blocker = os.path.join(self.dir, "file")
+        with open(blocker, "w", encoding="utf-8") as f:
+            f.write("x")
+        r = n.Recorder(Clock())
+        r.attach_file(os.path.join(blocker, n.FILE_NAME))  # a folder under a file: cannot be made
+        with self.assertLogs("garmin_ext.notices", "WARNING") as logs:
+            r.record("login")
+            r.record("rate_limited")
+        self.assertEqual(len(logs.records), 1)
+        self.assertNotIn(self.dir, logs.output[0])
+        self.assertEqual(r.outcomes().last_fail_group, "rate_limited")
+
+
+class Guard(unittest.TestCase):
+    def make(self, state=None):
+        self.clock = Clock()
+        return garmin_guard.GarminGuard(state, zone="UTC", clock=self.clock)
+
+    def test_the_guard_records_each_outcome(self):
+        guard = self.make()
+        guard.after_outcome(garmin_guard.TOOL, None)
+        self.assertEqual(guard.outcomes(), n.Outcomes(NOW, None, None))
+        self.clock.t += 1
+        guard.after_outcome(garmin_guard.WORKER, tool_errors.UNAVAILABLE)
+        self.assertEqual(guard.outcomes(), n.Outcomes(NOW, NOW + 1, "unavailable"))
+        self.clock.t += 1
+        guard.after_outcome(garmin_guard.TOOL, tool_errors.BAD_INPUT)  # not about Garmin access
+        guard.after_outcome(garmin_guard.TOOL, tool_errors.INTERNAL)
+        self.assertEqual(guard.outcomes(), n.Outcomes(NOW, NOW + 1, "unavailable"))
+        guard.after_outcome(garmin_guard.TOOL, tool_errors.NO_DATA)  # Garmin answered
+        self.assertFalse(guard.outcomes().failing)
+
+    def test_a_live_call_the_guard_refuses_is_a_guard_pause(self):
+        guard = self.make()
+        with self.assertLogs("garmin_ext.guard", "WARNING"):
+            guard.after_outcome(garmin_guard.TOOL, tool_errors.RATE_LIMITED)
+        self.assertEqual(guard.outcomes().last_fail_group, "rate_limited")
+        self.clock.t += 5
+        with self.assertRaises(garmin_guard.GuardBlocked):
+            guard.before_call(garmin_guard.TOOL)
+        self.assertEqual(guard.outcomes(), n.Outcomes(None, NOW + 5, "guard_pause"))
+
+    def test_a_worker_refusal_is_not_recorded(self):
+        guard = self.make()
+        with self.assertRaises(garmin_guard.GuardBlocked):  # the quiet window or the bucket: normal pacing
+            for _ in range(3):
+                guard.before_call(garmin_guard.WORKER)
+        self.assertTrue(guard.outcomes().empty)
+
+    def test_shared_outcomes_are_merged_and_a_broken_state_never_breaks_a_call(self):
+        class Shared(garmin_guard.MemoryState):
+            def __init__(self):
+                super().__init__()
+                self.recorded = []
+
+            def record_outcome(self, at, group):
+                self.recorded.append((at, group))
+
+            def get_outcomes(self):
+                return n.Outcomes(NOW - 100, NOW + 50, "login")
+
+        shared = Shared()
+        guard = self.make(shared)
+        guard.after_outcome(garmin_guard.TOOL, None)
+        self.assertEqual(shared.recorded, [(NOW, "ok")])
+        self.assertEqual(guard.outcomes(), n.Outcomes(NOW, NOW + 50, "login"))
+
+        class Broken(garmin_guard.MemoryState):
+            def record_outcome(self, at, group):
+                raise ConnectionError("down")
+
+            def get_outcomes(self):
+                raise ConnectionError("down")
+
+        guard = self.make(Broken())
+        with self.assertLogs("garmin_ext.guard", "WARNING"):
+            guard.after_outcome(garmin_guard.TOOL, tool_errors.LOGIN)
+        self.assertEqual(guard.outcomes().last_fail_group, "login")
+
+
+class StatusCommand(unittest.TestCase):
+    """launch.py --garmin-status: the file (and the Postgres row with history on), times and fixed texts only."""
+
+    def setUp(self):
+        from test_launch_support import Stubs, load_launch
+
+        self.launch = load_launch(self, Stubs().modules)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.env = {"AUTH_DB": os.path.join(tmp.name, "auth.sqlite"), "GARMIN_AUTH": "full", "REPORT_TZ": "UTC"}
+        self.path = n.status_path(self.env)
+
+    def run_cli(self, env):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = self.launch._garmin_status_cli(env)
+        return code, out.getvalue()
+
+    def test_nothing_recorded(self):
+        self.assertEqual(self.run_cli(self.env), (0, "No Garmin call recorded yet.\n"))
+
+    def test_failing_exits_1(self):
+        r = n.Recorder()
+        r.attach_file(self.path)
+        r.record("ok", NOW - 100)
+        r.record("login", NOW - 10)
+        code, out = self.run_cli(self.env)
+        self.assertEqual(code, 1)
+        self.assertIn("Garmin login missing or expired", out)
+        self.assertIn("Garmin access is failing now.", out)
+        r.record("ok", NOW)
+        self.assertEqual(self.run_cli(self.env)[0], 0)
+
+    def test_an_unreadable_database_is_one_line_without_the_dsn(self):
+        dsn = "postgresql://coach:TEST-ONLY-pw@db.invalid:5432/coach"
+        env = dict(self.env, HISTORY_SEARCH="on", DATABASE_URL=dsn)
+        fake = mock.Mock()
+        fake.PgSharedState.side_effect = ConnectionError("cannot reach " + dsn)
+        with mock.patch.dict("sys.modules", {"garmin_guard_pg": fake}):
+            code, out = self.run_cli(env)
+        self.assertEqual(code, 0)
+        self.assertIn("The shared record in Postgres was not read (ConnectionError)", out)
+        self.assertNotIn("TEST-ONLY", out)
+
+    def test_main_takes_the_flag(self):
+        with mock.patch.object(self.launch, "_garmin_status_cli", return_value=1) as cli:
+            with self.assertRaises(SystemExit) as cm:
+                self.launch.main(["--garmin-status"])
+        self.assertEqual(cm.exception.code, 1)
+        cli.assert_called_once()
+
+
+if __name__ == "__main__":
+    unittest.main()

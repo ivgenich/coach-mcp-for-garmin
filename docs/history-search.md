@@ -57,7 +57,7 @@ Everything lives in one Postgres schema, `history`, in the database `DATABASE_UR
 | `history.doc_vectors` | each day's and week's document (a fixed-template English text built from those numbers, with the numbers as bands) and its 384-number embedding, for search |
 | `history.meta` | the account fingerprint (an HMAC of the Garmin profile id with a random salt; never the id), the salt, versions and the backfill floor |
 | `history.jobs` | the job queue: job kinds, dates and counters, never Garmin answers |
-| `history.guard_state` | the shared Garmin call guard's row (cooldowns and counters) |
+| `history.guard_state` | the shared Garmin call guard's row (cooldowns and counters, and the times of the last Garmin success and failure with the failure's fixed reason) |
 | `history.garmin_token` | full mode only: the app's Garmin token file, sealed with AES-256-GCM under `HISTORY_TOKEN_KEY`, so the worker can call Garmin |
 
 A day fetched again (the Monday recheck, or a day fetched again because it was not final) takes the new

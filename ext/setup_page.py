@@ -78,6 +78,7 @@ from starlette.responses import RedirectResponse, Response
 
 import auth_config
 import auth_http
+import garmin_notices
 import secure_form
 import setup_garmin
 import setup_keys
@@ -273,6 +274,8 @@ class SetupPage:
     key_ok: Callable[[str], bool] = lambda key: False  # key mode: the key's shape (key_mode.key_ok)
     key_cache: Optional[str] = None  # key mode: the token cache file of the key in use
     login_state: Callable[[], str] = lambda: "unknown"  # upstream's /readyz state, read server-side
+    # How the last Garmin calls ended (the call guard's record, garmin_notices): times and fixed groups only.
+    outcomes: Callable[[], garmin_notices.Outcomes] = garmin_notices.Outcomes
     # Around a Garmin step's thread (tests). Not upstream's per-thread stderr silence: the step's WARNING
     # lines (a failed login, Garmin's rate limit) are written from that thread and must reach the log.
     thread_context: Callable[[], ContextManager[Any]] = contextlib.nullcontext
@@ -465,6 +468,22 @@ def _step_up_field(what: str) -> str:
     )
 
 
+def _calls_section(page: SetupPage) -> str:
+    """The last Garmin success and failure (garmin_notices.lines), so the owner sees a failing login before a
+    tool breaks in a chat. A warning when the last outcome is a failure."""
+    try:
+        outcomes = page.outcomes()
+        text = garmin_notices.lines(outcomes, page.clock())
+    except Exception:  # noqa: BLE001 - a status block, never a failure of the page
+        return ""
+    # When it fails, the last line says so and what to do: shown as a warning.
+    last = len(text) - 1 if outcomes.failing else -1
+    items = "".join(
+        f'<p class="{"warn" if i == last else "small"}">{html.escape(line)}</p>' for i, line in enumerate(text)
+    )
+    return f"<h2>Garmin calls</h2>{items}"
+
+
 def _garmin_section(page: SetupPage, session: Mapping[str, Any]) -> str:
     login = page.login
     if login is None:
@@ -620,6 +639,7 @@ def _dashboard(
 ) -> Response:
     note = f'<p class="error" role="alert">{html.escape(alert)}</p>' if alert else ""
     garmin = _garmin_section(page, session) if page.mode == FULL else _key_section(page, session)
+    garmin += _calls_section(page)
     connect = (
         "<h2>Connect Claude</h2><p>When Garmin is connected, add this server to Claude: "
         '<a href="/setup/connector">the connector URL and the steps</a>.</p>'
@@ -1003,6 +1023,7 @@ def build(
     key_ok: Optional[Callable[[str], bool]] = None,
     key_cache: Optional[str] = None,
     login_state: Optional[Callable[[], str]] = None,
+    outcomes: Optional[Callable[[], garmin_notices.Outcomes]] = None,
     thread_context: Optional[Callable[[], ContextManager[Any]]] = None,
     restarter: Optional[Restarter] = None,
     clock: Callable[[], float] = time.time,
@@ -1022,6 +1043,8 @@ def build(
     )
     if login_state is not None:
         page.login_state = login_state
+    if outcomes is not None:
+        page.outcomes = outcomes
     if thread_context is not None:
         page.thread_context = thread_context
     if mode == FULL:
