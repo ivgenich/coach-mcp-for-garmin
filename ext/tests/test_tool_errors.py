@@ -1114,6 +1114,10 @@ class ValidationDetail(unittest.TestCase):
 class ClientText(unittest.TestCase):
     """client_text(): the fixed text of each group."""
 
+    def setUp(self):
+        self.addCleanup(te.use_local_texts, te._LOCAL["on"])
+        te.use_local_texts(False)  # a hosted server's texts, whatever another test left
+
     def test_texts(self):
         for group, want in CLIENT_TEXTS.items():
             with self.subTest(group):
@@ -1535,6 +1539,10 @@ def fake_api_key():
 
 class KeyModeClientText(unittest.TestCase):
     """Key mode changes the LOGIN and NO_DATA texts only, after their first words."""
+
+    def setUp(self):
+        self.addCleanup(te.use_local_texts, te._LOCAL["on"])
+        te.use_local_texts(False)  # a hosted server's texts, whatever another test left
 
     def test_texts(self):
         for group in te.GROUPS:
