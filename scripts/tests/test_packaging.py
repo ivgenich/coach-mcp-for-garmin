@@ -214,6 +214,14 @@ class Vendor(unittest.TestCase):
         self.assertIn("garmin_mcp/LICENSE", entry["files"])
         self.assertIn("garmin_mcp/auth_cli.py", entry["files"])
 
+    def test_ci_compares_vendor_with_the_pinned_archive(self):
+        # Security review X4: the test above trusts UPSTREAM.json, a file of the same commit; CI's --check does not.
+        workflow = read(os.path.join(ROOT, ".github", "workflows", "ci.yml"))
+        job = workflow.split("\n  local-install:\n", 1)[1].split("\n  upstream-lag:\n", 1)[0]
+        self.assertIn("run: python -B scripts/vendor-upstream.py --check\n", job)
+        self.assertNotIn("permissions:", job)  # the workflow's own: contents: read
+        self.assertNotIn("secrets.", job)
+
     def archive(self, ref, members):
         buf = io.BytesIO()
         with tarfile.open(fileobj=buf, mode="w:gz") as tar:

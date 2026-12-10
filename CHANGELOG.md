@@ -164,6 +164,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ### Security
 
+- CI's local-install job runs `scripts/vendor-upstream.py --check`: it compares `vendor/garmin_mcp/` with GitHub's
+  archive of the Dockerfile's commit, checked by its SHA-256. The unit test compared the files only with
+  `vendor/UPSTREAM.json`, which a commit could change along with them ([Maintenance](docs/maintenance.md)).
 - Every app start sets up the server's log filter, the stdio transport with no switch on too (the default local
   install): there an internal error's traceback reached Claude's log file with the Garmin text it quoted.
   uvicorn's own error lines get the filter as well ([How it works](docs/how-it-works.md)).

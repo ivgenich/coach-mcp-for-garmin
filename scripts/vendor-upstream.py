@@ -11,8 +11,10 @@ exactly the commit the image installs: the Dockerfile's GARMIN_MCP_REF, in GitHu
 SHA-256 is the Dockerfile's GARMIN_MCP_SHA256. This script downloads that archive, refuses other
 bytes, and copies src/garmin_mcp/ and upstream's LICENSE (MIT) into vendor/garmin_mcp/. It writes
 vendor/UPSTREAM.json with the ref, the archive's SHA-256 and the SHA-256 of every copied file;
-scripts/tests/test_vendor_upstream.py checks offline that both values equal the Dockerfile's and that
-the files on disk are exactly those. Run it after every GARMIN_MCP_REF bump. Standard library only.
+scripts/tests/test_packaging.py (Vendor) checks offline that both values equal the Dockerfile's and that
+the files on disk are exactly those. That test cannot tell an edited file whose line in UPSTREAM.json was
+edited too: CI's local-install job runs --check, which compares vendor/ with the archive itself. Run it
+after every GARMIN_MCP_REF bump. Standard library only.
 """
 
 import argparse
