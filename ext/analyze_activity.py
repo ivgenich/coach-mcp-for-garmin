@@ -1654,7 +1654,7 @@ async def _read_fit(raw: Any, wait_s: float = 0.0) -> Dict[str, Any]:
         return await asyncio.wait_for(asyncio.shield(worker), FIT_PARSE_S + 5.0)
     except asyncio.TimeoutError:
         worker.add_done_callback(lambda done: done.cancelled() or done.exception())
-        raise analyze_fit.FitUnreadable("the activity file took too long to read") from None
+        raise analyze_fit.FitTooSlow("the activity file took too long to read") from None
 
 
 async def _lap_inputs(
@@ -1684,6 +1684,8 @@ async def _lap_inputs(
         inputs["laps_why"] = f"the activity file could not be read: {exc}"
     except analyze_fit.FitUnreadable as exc:
         inputs["laps_why"] = f"the activity file could not be read: {exc}"
+        if isinstance(exc, analyze_fit.FitTooSlow):
+            _source_failed(inputs, "laps")  # the laps are there: the worker retries, a stored row is kept
     if parsed is not None:
         inputs["laps"] = parsed["laps"]
         inputs["fit_steps"] = parsed["steps"] or None
@@ -1877,8 +1879,8 @@ def analyze_for_store(client: Any, activity_id: int) -> Tuple[Dict[str, Any], Di
     (the worker's guarded client) with only the calls the extract needs: in key mode (GARMIN_AUTH=key) the
     activity and its FIT file, as the live tool reads it. ValueError when there is nothing to store (no date or
     no laps); TimeoutError (retried, group unavailable) when the laps call failed without raising in its own
-    thread (fetch_all's timeout, a guard wait that ran past it, the deadline): Garmin may well have the laps; the
-    Garmin failures as build_inputs raises them."""
+    thread (fetch_all's timeout, a guard wait that ran past it, the deadline), or in key mode when the FIT read
+    ran past its time (FitTooSlow): Garmin may well have the laps; the Garmin failures as build_inputs raises them."""
     inputs, _fmt = _run(build_inputs(client, activity_id, "concise", key_mode=_worker_key_mode(), store_only=True))
     sink: Dict[str, Any] = {}
     analysis_from(inputs, "concise", sink)

@@ -170,6 +170,10 @@ and so what a MAJOR, MINOR or PATCH release may change:
   remedy: run `coach-garmin-login` and restart Claude (`full` mode), or put a new key in this server's settings in
   Claude (`key` mode), not `garmin-mcp-auth` on a server; Troubleshooting has rows for the local install
   ([Troubleshooting](docs/troubleshooting.md)).
+- History worker, stored analyses (`key` mode): a FIT file that takes longer than 20 s to read is retried instead of
+  marking the activity "nothing to store" for good under the same rules version, and a live `analyze_activity`
+  call with such a read no longer replaces an analysis already stored
+  ([History worker](docs/history-worker.md#stored-activity-analyses)).
 
 ### Security
 
