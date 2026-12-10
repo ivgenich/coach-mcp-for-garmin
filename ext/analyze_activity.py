@@ -1663,6 +1663,8 @@ async def _lap_inputs(
     """The laps: Garmin's splits in full mode, the FIT file in key mode. The live tool answers without laps when
     every FIT slot is taken; the history worker (store_only) waits for one, then defers the job (FitBusy)."""
     raw_laps = sc.data_of(results.get("laps"))
+    if _failed(results.get("laps")):
+        _source_failed(inputs, "laps")  # a timeout or a skip: the laps may be there (analyze_for_store)
     if not key_mode:
         inputs["laps"] = laps_from_splits(raw_laps)
         inputs["laps_why"] = _why(results.get("laps"), "Garmin gave no laps for this activity")
@@ -1874,11 +1876,15 @@ def analyze_for_store(client: Any, activity_id: int) -> Tuple[Dict[str, Any], Di
     """analysis_store's Analyzer.analyze: (the stored answer, the extract) of one activity, read through `client`
     (the worker's guarded client) with only the calls the extract needs: in key mode (GARMIN_AUTH=key) the
     activity and its FIT file, as the live tool reads it. ValueError when there is nothing to store (no date or
-    no laps); the Garmin failures as build_inputs raises them."""
+    no laps); TimeoutError (retried, group unavailable) when the laps call failed without raising in its own
+    thread (fetch_all's timeout, a guard wait that ran past it, the deadline): Garmin may well have the laps; the
+    Garmin failures as build_inputs raises them."""
     inputs, _fmt = _run(build_inputs(client, activity_id, "concise", key_mode=_worker_key_mode(), store_only=True))
     sink: Dict[str, Any] = {}
     analysis_from(inputs, "concise", sink)
     extract = extract_from(inputs, sink)
+    if extract is None and "laps" in (inputs.get("failed_sources") or ()):
+        raise TimeoutError("analysis: the laps call did not answer in time")
     if extract is None:
         raise ValueError("analysis: the activity has no date or no laps to store")
     return derive(extract), extract

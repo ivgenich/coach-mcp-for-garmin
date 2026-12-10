@@ -20,7 +20,8 @@ retention either way.
   (analysis_store.make_row), in the job's transaction. An activity already stored under the current rules is not
   fetched again. A guard refusal or a Defer inside the analysis (whose fetch_all turns it into a missing source)
   reaches the worker loop as it came; another Garmin failure is retried by its group; Garmin having nothing
-  (no such activity, no laps) is worker.Permanent no_data.
+  (no such activity, no laps) is worker.Permanent no_data, and the activity goes on META_NOTHING so later scans
+  under the same rules skip it.
 - analysis_rederive {"n"?}: up to REDERIVE_BATCH rows of another rules or metrics version re-derived from their
   extract (Analyzer.derive), no Garmin call; it queues itself again while rows remain. A row whose extract the
   rules cannot read is deleted, and the next scan analyses that activity again.
@@ -70,6 +71,9 @@ CALLS_PER_ANALYSIS = 4
 REDERIVE_BATCH = 200
 META_BUDGET = "analysis_calls"  # "YYYY-MM-DD:n": the Garmin calls the analysis jobs used that local day
 META_OLDEST = "analysis_scanned_from"  # the oldest day the backfill's scans finished
+# "<rules version>:<id>,<id>,...": the newest activities Garmin had nothing to store for (no laps) under those rules;
+# the scan skips them, so a manual activity costs no calls every day (as many ids as fit in a meta value).
+META_NOTHING = "analysis_nothing"
 REVISIT_WINDOWS = -(-(BACKFILL_DAYS - SCAN_DAYS) // SCAN_DAYS)  # the older windows a daily revisit cycles through
 _KEY_UNSAFE = re.compile(r"[^A-Za-z0-9_:.-]")
 SPORTS = frozenset(at.SPORTS)
@@ -264,6 +268,38 @@ def _oldest(store: Any, conn: Any) -> Optional[dt.date]:
         return None
 
 
+# --- activities with nothing to store --------------------------------------------------------------------------
+
+
+def nothing_to_store(store: Any, rules: str, conn: Any = None) -> set:
+    """The activity ids META_NOTHING holds for `rules` (another rules version's list counts for nothing)."""
+    raw = store.meta_get(META_NOTHING, conn=conn) or ""
+    version, sep, ids = raw.partition(":")
+    if not sep or version != str(rules):
+        return set()
+    return {int(i) for i in ids.split(",") if i.isdigit()}
+
+
+def _mark_nothing(store: Any, rules: str, activity_id: int) -> None:
+    """Add `activity_id` to META_NOTHING under `rules`, newest first, dropping the oldest ids that no longer fit;
+    in its own transaction (the job fails for good after this). A failure is one log line."""
+    try:
+        with store.transaction() as conn:
+            raw = store.meta_get(META_NOTHING, conn=conn) or ""
+            version, sep, old = raw.partition(":")
+            ids = [str(activity_id)] + [i for i in old.split(",") if i.isdigit() and i != str(activity_id)]
+            if not sep or version != str(rules):
+                ids = ids[:1]
+            value = f"{rules}:"
+            for i in ids:
+                if len(value) + len(i) + 1 > hs.META_VALUE_MAX:
+                    break
+                value += ("," if not value.endswith(":") else "") + i
+            store.meta_set(META_NOTHING, value, conn=conn)
+    except Exception as exc:  # noqa: BLE001 - the mark only saves calls
+        LOG.info("analysis: an activity with nothing to store was not marked (%s)", type(exc).__name__)
+
+
 # --- analysis_scan --------------------------------------------------------------------------------------------
 
 
@@ -320,6 +356,7 @@ def scan(job: Any, ctx: Any) -> None:
     ids = [sc.path_int_id(a["id"]) for a in items]
     wanted = sorted({i for i in ids if i is not None})
     have = _store(ctx).stored(fp, wanted, analyzer.rules_version, conn=conn) if wanted else set()
+    have |= nothing_to_store(store, analyzer.rules_version, conn=conn)  # Garmin had nothing to store: no laps
     for aid in wanted:
         if aid not in have:
             _enqueue(ctx, "analysis_one", f"analysis_one:{aid}", {"activity_id": aid})
@@ -361,6 +398,8 @@ def prepare_one(job: Any, ctx: Any) -> Dict[str, Any]:
         failure = _analyze_failure(counting, exc)
         if failure is exc:
             raise
+        if getattr(failure, "group", None) == tool_errors.NO_DATA:
+            _mark_nothing(ctx.store, analyzer.rules_version, aid)
     finally:
         _budget_add(ctx.store, day, counting.calls - CALLS_PER_ANALYSIS)
     if failure is None:
@@ -374,7 +413,7 @@ def _analyze_failure(counting: _Counting, exc: BaseException) -> BaseException:
     """What a failed analysis raises to the worker loop: a guard refusal or a Defer as it came (no attempt
     used); else the first Garmin failure that was not "no data" (retried by its group); else, when Garmin had
     nothing (sc.NoData: no such activity; ValueError: no date or no laps to store), worker.Permanent no_data,
-    never retried. The scan queues such an activity again only while Garmin still lists it."""
+    never retried. prepare_one then marks the activity (META_NOTHING), and the scans under the same rules skip it."""
     if counting.blocked is not None:
         return counting.blocked
     if counting.failed is not None:

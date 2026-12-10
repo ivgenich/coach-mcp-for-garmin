@@ -14,6 +14,7 @@ import importlib.util
 import logging
 import os
 import threading
+import time
 import unittest
 from unittest import mock
 from zoneinfo import ZoneInfo
@@ -292,6 +293,39 @@ class Backfill(Harness):
         self.run_all()
         self.assertEqual(self.inner.calls, [])
 
+    def test_an_activity_with_nothing_to_store_is_not_queued_again(self):
+        # review 1.4.1 C13: a manual activity (no laps) failed no_data, and every scan of its window queued it again.
+        bare = TODAY.toordinal() * 10 + 1  # today's run
+
+        def analyze(client, aid, rules="1"):
+            if aid == bare:
+                client.get_activity(aid)
+                raise ValueError("analysis: the activity has no date or no laps to store")
+            return fake_analyze(client, aid, rules)
+
+        self.analyzer = ast.Analyzer("1", analyze, lambda e: {"rules_version": "1"})
+        ast.set_analyzer(self.analyzer)
+        self.sweep()
+        self.run_all()
+        self.assertEqual([r.status for r in self.rows("analysis_one") if r.key == f"analysis_one:{bare}"], ["failed"])
+        self.assertEqual(aj.nothing_to_store(self.store, "1"), {bare})
+        self.now += dt.timedelta(days=1)
+        self.sweep()
+        self.run_all()
+        self.assertEqual(len([r for r in self.rows("analysis_one") if r.key == f"analysis_one:{bare}"]), 1)
+        self.assertEqual(aj.nothing_to_store(self.store, "2"), set())  # another rules version tries it again
+
+    def test_the_nothing_mark_keeps_the_newest_ids_that_fit(self):
+        store = hs.MemoryHistoryStore()
+        for aid in range(10**10, 10**10 + 40):
+            aj._mark_nothing(store, "1", aid)
+        got = aj.nothing_to_store(store, "1")
+        self.assertIn(10**10 + 39, got)
+        self.assertNotIn(10**10, got)
+        self.assertLessEqual(len(store.meta_get(aj.META_NOTHING)), hs.META_VALUE_MAX)
+        aj._mark_nothing(store, "2", 5)
+        self.assertEqual((aj.nothing_to_store(store, "1"), aj.nothing_to_store(store, "2")), (set(), {5}))
+
     def test_bad_activity_id_fails_for_good(self):
         self.queue.enqueue("analysis_one", "analysis_one:x", {"activity_id": "1; drop"})
         self.run_all()
@@ -556,6 +590,24 @@ class RealAnalyzer(unittest.TestCase):
         self.assertEqual(row.status, jobqueue.QUEUED)
         self.assertEqual(row.attempts, 1)
         self.assertNotIn(row.last_error_group, worker.NOT_RETRIED)
+
+    def test_laps_that_answer_after_the_timeout_are_retried_not_failed_for_good(self):
+        # review 1.4.1 C10: a laps call held back past fetch_all's timeout raised nothing in its thread, so the
+        # analysis had no laps and the job ended no_data for good, although Garmin had them.
+        import analyze_activity as aa
+
+        data = self.sup.fixture("ride_zwift_linked")
+
+        class Slow(self.sup.FakeClient):
+            def get_activity_splits(self, activity_id):
+                time.sleep(0.4)
+                return super().get_activity_splits(activity_id)
+
+        with mock.patch.object(aa, "CALL_TIMEOUT_S", 0.1), self.assertLogs("garmin_ext.status", "WARNING"):
+            w, row, _aid = self.run_one(Slow(data))
+        self.assertEqual((row.status, row.attempts), (jobqueue.QUEUED, 1))
+        self.assertEqual(row.last_error_group, tool_errors.UNAVAILABLE)
+        self.assertEqual(self.astore.rows, {})
 
     def test_full_mode_stores_without_asking_the_calendar(self):
         import logging as _logging

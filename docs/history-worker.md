@@ -221,8 +221,10 @@ and does nothing (no Garmin call, a log line), so none stays queued. `compose.hi
   activity already stored is never fetched again. It makes only the calls the stored extract needs: the
   activity, its laps and, for a ride, the FTP; in `key` mode the activity and its FIT file. A call the guard
   holds back pauses the worker like an `index_day` call, without using an attempt, and nothing is stored short
-  of it. An activity Garmin does not have, or one with no laps to store, fails at once (no retry); a Garmin
-  failure is retried as usual. In `key` mode, when two other jobs are reading FIT files, it waits up to 25 s for
+  of it. An activity Garmin does not have, or one with no laps to store, fails at once (no retry), and the
+  scans under the same rules version skip it from then on (`history.meta` key `analysis_nothing`: the newest
+  such activities, as many as fit); a Garmin failure is retried as usual, and so is a laps call that did not
+  answer within the analysis's 30 s (Garmin may have the laps). In `key` mode, when two other jobs are reading FIT files, it waits up to 25 s for
   one to finish, then goes back to the queue for a minute without using an attempt (`fit_busy`). The worker's client has no calendar read, so an analysis stored
   by the worker has no planned-workout targets (`interval_compliance` lists it as `no_targets`) and no feedback;
   `analyze_activity` called from Claude stores the same activity again with them. Its laps of a one-step workout

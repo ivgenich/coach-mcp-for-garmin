@@ -56,6 +56,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
   already has under the new rules (a live `analyze_activity` call's, with its targets); the old row is deleted.
 - `log_feedback`: an activity whose moving time Garmin gives as half a second or less is stored with no moving time
   (`srpe` missing) instead of answering "Invalid input".
+- History worker, stored analyses: a laps call that answers after the analysis's timeout is retried instead of
+  failing the activity for good as "no laps"; an activity with nothing to store (no laps) is no longer queued
+  again by every scan of its window under the same rules version.
 
 ## [1.4.0] - 2026-12-10
 
