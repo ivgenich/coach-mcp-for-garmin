@@ -2,7 +2,7 @@
 
 A 20-30 minute manual pass, for the owner, over what claude.ai really does with this server on
 the web, on iOS and on Android. Several roadmap items rest on guesses about these surfaces:
-`ext/server_instructions.py` assumes "claude.ai drops server instructions today", the eval
+`ext/server_instructions.py` assumes claude.ai may not deliver server instructions, the eval
 variants assume tools are offered up front, and the skills, form and card ideas assume the
 client supports them for a custom connector. This page turns each guess into a recorded answer.
 Nothing here costs API money. Only check (d) can write to Garmin: it runs only where the client

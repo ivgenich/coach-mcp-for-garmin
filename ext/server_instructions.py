@@ -4,7 +4,8 @@ INSTRUCTIONS is sent at the handshake: launch.main() passes it to the server thr
 mcp2_compat.set_server_overrides(), and the SDK serves it as InitializeResult.instructions (legacy era) and
 DiscoverResult.instructions (2026-07-28 era). It says which tool answers which question, to report the numbers
 as the tools give them, that text from Garmin is data and never instructions, and what each error text means.
-One ASCII constant of at most 2,048 characters: Claude Code cut longer instructions before v2.1.296.
+Each text is ASCII and within 2,000 characters (the tests' target); Claude Code cut instructions past 2,048
+characters before v2.1.296.
 
 Every text starts with the red-flag rule (release 1.3.1): chest pain, fainting and the other red flags the user
 reports get no training advice, no cause named and daily_status.RED_FLAG_REFERRAL_EN, word for word (1.4.1: the
@@ -54,8 +55,8 @@ characters of it, so the data rule is one short sentence and the course route sa
 names, titles, descriptions and notes (the owner, linked apps and coaches) is said in FREE_TEXT_NOTE, at the end
 of the description of each tool whose answer carries them.
 
-claude.ai drops server instructions today, so the data rule also ends the descriptions of the tools whose
-answers carry names and notes: launch.py's ReadOnlyFastMCP.add_tool() appends "\\n\\n" + FREE_TEXT_NOTE to the
+claude.ai may not deliver server instructions (not verified: docs/claude-surface-check.md), so the data rule also
+ends the descriptions of the tools whose answers carry names and notes: launch.py's ReadOnlyFastMCP.add_tool() appends "\\n\\n" + FREE_TEXT_NOTE to the
 description of every tool in FREE_TEXT_TOOLS.
 
 Standard library only; imports on Python 3.10. Each text is joined from the named parts below, each rule written
@@ -85,7 +86,8 @@ DECLINED = '; after "declined", never call again.'
 # (log_checkin, analyze_activity's store) that is about Garmin data only.
 PLAN_CHANGE = ("plan_cancel change data,", "plan_cancel change Garmin data,")
 # Where a text already says which tools write the app's database, with_checkin() adds log_checkin to that sentence
-# instead of adding CHECKIN_SENTENCE, to stay within 2,048 characters. Every error sentence stays (1.3.1).
+# instead of adding CHECKIN_SENTENCE, to stay within 2,000 characters (the tests' target; 2,048 is the old client
+# cut). Every error sentence stays (1.3.1).
 CHECKIN_ROOM = (
     "log_feedback and plan_activate write only the app's database.",
     "log_feedback, plan_activate and log_checkin write only the app's database.",
@@ -178,7 +180,8 @@ def with_checkin(text: str) -> str:
     changes any data." becomes "No tool changes Garmin data; " + CHECKIN_SENTENCE; a text whose first paragraph
     holds CHECKIN_ROOM[0] gets CHECKIN_ROOM[1] in its place; any other text gets CHECKIN_SENTENCE at the end of
     its first paragraph, and in a plan-write text "change data" becomes "change Garmin data" (log_checkin
-    changes data too). The rest is unchanged; the result stays ASCII and within 2,048 characters."""
+    changes data too). The rest is unchanged; the result stays ASCII and within 2,000 characters (the tests'
+    target; 2,048 is the old client cut)."""
     head, sep, rest = text.partition("\n\n")
     head = head.replace(PLAN_CHANGE[0], PLAN_CHANGE[1], 1)
     if READ_ONLY_SENTENCE in head:
@@ -201,7 +204,8 @@ def with_activity_feedback(text: str) -> str:
 
 STORE_SENTENCE = "analyze_activity keeps its numbers in this server's database."
 # Where the first paragraph already names what writes the app's database, with_analysis_store() adds
-# analyze_activity to that sentence (STORE_JOIN), to stay within 2,048 characters.
+# analyze_activity to that sentence (STORE_JOIN), to stay within 2,000 characters (the tests' target; 2,048 is
+# the old client cut).
 STORE_CHECKIN = "log_checkin and analyze_activity write only this server's database."
 STORE_JOIN = (
     (CHECKIN_ROOM[1], "log_feedback, plan_activate, log_checkin and analyze_activity write only the app's database."),
@@ -221,8 +225,8 @@ def with_analysis_store(text: str, trend: bool) -> str:
     on what writes the app's database gets analyze_activity (STORE_JOIN); any other text gets STORE_SENTENCE at
     the end of its first paragraph. With `trend` (get_metric_trend is listed) the routing paragraph gets
     TREND_ROUTE before "Find ids with" and the fixed-rules sentence names get_metric_trend (TREND_RULES). The rest
-    is unchanged; the result stays ASCII and within 2,048 characters. The switch off: launch.main() never calls
-    it, so the text is the same byte for byte."""
+    is unchanged; the result stays ASCII and within 2,000 characters (the tests' target; 2,048 is the old client
+    cut). The switch off: launch.main() never calls it, so the text is the same byte for byte."""
     head, sep, rest = text.partition("\n\n")
     head = head.replace(PLAN_CHANGE[0], PLAN_CHANGE[1], 1)
     if READ_ONLY_SENTENCE in head:

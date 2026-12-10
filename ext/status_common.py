@@ -143,7 +143,8 @@ class SystemicFailure(tool_errors.KnownFailure):
 # data for some sources. The status tools never call them: fetch_all(skip=...)
 # records each as "skipped: " + NOT_WITH_KEY, and every key-mode report carries
 # KEY_MODE_NOTE ("key_mode_note", and the last line of its markdown), because
-# claude.ai drops the server instructions that would otherwise explain the gaps.
+# claude.ai may not deliver the server instructions that would otherwise explain the gaps (not verified:
+# docs/claude-surface-check.md).
 NOT_WITH_KEY = "not available with a Garmin Personal API key"
 KEY_MODE_NOTE = (
     "This server reads Garmin through a Personal API key, so training readiness, training status and "

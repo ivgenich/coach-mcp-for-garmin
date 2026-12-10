@@ -276,7 +276,8 @@ class PlanWritesInstructions(Instructions):
         self.assertNotIn("plan_cancel change data", head)
 
     def test_the_write_rule_carries_the_consent_rule(self):
-        # The descriptions of the write tools carry the same rule (claude.ai drops server instructions).
+        # The descriptions of the write tools carry the same rule (claude.ai may not deliver server instructions;
+        # not verified: docs/claude-surface-check.md).
         first = self.first()
         for phrase in (
             "only the plan's own workouts",
