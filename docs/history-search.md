@@ -140,7 +140,9 @@ first days of a break count as days with data; that only delays the stop, so it 
   ([history-worker.md](history-worker.md#stopping-redeploying-forgetting)). The schema also holds the
   training plans' records (and the effort and pain logged by date) and the install tag that find their workouts on Garmin, so the forget is refused
   (one ERROR line, nothing removed) while the plans still have workouts on Garmin from today on: run
-  `python ext/launch.py --plan-cleanup` first ([training-plan.md](training-plan.md)), then redeploy with
+  `python /opt/garmin-ext/launch.py --plan-cleanup` on the server first (Railway:
+  `railway ssh --service <app> -- python /opt/garmin-ext/launch.py --plan-cleanup`; Docker:
+  `docker compose exec app python /opt/garmin-ext/launch.py --plan-cleanup`), then redeploy with
   the flag still set. To keep the plans and their feedback, export them first
   ([Back up before a deploy](maintenance.md#back-up-before-a-deploy-railway)). It drops the check-ins too;
   `log_checkin` with `clear_all` removes only those.

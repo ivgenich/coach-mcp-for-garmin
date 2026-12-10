@@ -52,7 +52,12 @@ place of the old one, without typing it on a command line:
 - Railway, in the dashboard: the service's **Variables**, `GARMIN_PERSONAL_API_KEY`, then deploy
   the change.
 - Docker: the key command in [Settings](deploy-docker.md#settings), then
-  `docker compose up -d --force-recreate app`.
+  `docker compose up -d --force-recreate app worker` (without history search, `app` alone).
+
+With history search in `key` mode the worker has its own copy of the key: on Railway set
+`GARMIN_PERSONAL_API_KEY` on the worker service too (unless it is a shared variable) and run
+`./scripts/deploy.sh --worker`. A key renewed on the setup page does not reach the worker: set it as a
+variable instead.
 
 The server makes a new access token from the new key by itself. Then delete the old key in
 Garmin Connect.
@@ -79,7 +84,7 @@ Without deploy.sh:
 - Railway, with the CLI (this deploys the change):
 
   ```
-  S="$(LC_ALL=C tr -dc 23456789abcdefghjkmnpqrstuvwxyz </dev/urandom | head -c 30 | sed 's/...../&-/g; s/-$//')"; printf '%s' "$S" | railway variable set OWNER_SECRET --stdin; unset S
+  S="$(LC_ALL=C tr -dc 23456789abcdefghjkmnpqrstuvwxyz </dev/urandom | head -c 40 | sed 's/...../&-/g; s/-$//')"; printf '%s' "$S" | railway variable set OWNER_SECRET --stdin; unset S
   ```
 
   Then read it with `railway variable list --kv | grep ^OWNER_SECRET=`.
@@ -248,9 +253,11 @@ history worker has indexed its first day.
      ready). Railway keeps a deleted volume for up to 48 hours and emails you a link to restore
      it; the wipe has already emptied it.
    - Docker: in the project folder, run `docker compose down --volumes --rmi all`. It removes
-     the containers, the `coach-data` volume (the Garmin login or key cache, and every sign-in)
-     and the images. Then run `rm .env tunnel.env`. In the Cloudflare dashboard, delete the
-     tunnel (**Networking → Tunnels**) and the DNS record of its hostname if one is left.
+     the containers, every volume (the Garmin login or key cache, every sign-in, the stored history
+     and, for choice 2, the certificate) and the images. Then run `rm .env tunnel.env` and delete
+     `backups/` if you made backups: a backup holds the Garmin login. In the Cloudflare dashboard,
+     delete the tunnel (**Networking → Tunnels**) and the DNS record of its hostname if one is left;
+     with your own domain, delete its DNS record.
    - Render, Fly.io and Coolify: the **Remove** part of each guide
      ([Render](deploy-render.md#remove), [Fly.io](deploy-fly.md#remove)); in Coolify, delete the
      resource with its volumes.
@@ -263,7 +270,9 @@ history worker has indexed its first day.
    project; Postgres backups can still hold copies, so check your Railway backup settings
    ([History search](history-search.md#forgetting)). Tracing: delete the tracing project or stack
    at your tracing service and revoke its token.
-5. **Optional:** delete the Claude chats that hold your health data, the routines and the page of
+5. **Your own computer.** If you deployed with deploy.sh, delete `~/.local/state/coach-mcp/` (its
+   deploy record and the plan exports, which hold health numbers) and `~/.config/coach-mcp/race-dates`.
+6. **Optional:** delete the Claude chats that hold your health data, the routines and the page of
    the morning report recipe, and the owner secret in your password manager.
 
 ## The pre-race freeze
@@ -422,8 +431,8 @@ tokens once a week has passed without a rollback.
 The two base images (`caddy` and `python` in the Dockerfile) are pinned by tag and by digest.
 Dependabot proposes new ones; to bump by hand, change the tag and put in the digest that
 `docker buildx imagetools inspect <image>:<tag>` prints. Keep the Caddy version equal to
-`scripts/ci-tools.sh` and the Python version equal to `FULL_PYTHON` in
-`.github/workflows/ci.yml`. A Caddy bump also checks Caddy's license at the new tag:
+`scripts/ci-tools.sh` and the Python version equal to `FULL_PYTHON` in the four workflows that set it
+(`ci.yml`, `canary.yml`, `evals.yml` and `release-image.yml` in `.github/workflows/`). A Caddy bump also checks Caddy's license at the new tag:
 `gh api 'repos/caddyserver/caddy/contents/LICENSE?ref=v<tag>' --jq .sha` prints its blob id. When it
 differs from `git hash-object licenses/caddy/LICENSE`, vendor the new text (`--jq .content | base64 -d`).
 Then add the tag and the blob id to `CADDY_LICENSE_BLOBS` in `scripts/tests/test_edge_files.py`, and put the new

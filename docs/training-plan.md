@@ -3039,8 +3039,10 @@ writes (scope `plan:write`; the static `MCP_BEARER_TOKEN` never may):
    calendar shows on its day, read around that day when the call's calendar read did not cover it) are
    unscheduled, then the workout is deleted, since deleting a workout is not known to remove its entries.
    When that calendar cannot be read, nothing is deleted; the next call tries again.
-7. `python ext/launch.py --plan-cleanup [--dry-run] [--orphans]` (the owner, e.g. `railway run`; needs
-   `DATABASE_URL`, `GARMIN_AUTH=full` and the Garmin login) deletes this install's own workouts from today on,
+7. `python /opt/garmin-ext/launch.py --plan-cleanup [--dry-run] [--orphans]`, run on the server by the owner
+   (Railway: `railway ssh --service <app> -- python /opt/garmin-ext/launch.py --plan-cleanup`; Docker:
+   `docker compose exec app python /opt/garmin-ext/launch.py --plan-cleanup`; it needs `DATABASE_URL`,
+   `GARMIN_AUTH=full` and the Garmin login, which the server has) deletes this install's own workouts from today on,
    of the plans of the Garmin account logged in, also with `PLAN_WRITES=off`, rows a crash left mid-request
    (`uploading`, `scheduling`, `unknown` with a workout id) included. With `--orphans` it also
    deletes library workouts with this install's marker that no row owns, only those on the calendar today or

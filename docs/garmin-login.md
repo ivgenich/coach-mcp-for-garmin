@@ -35,7 +35,7 @@ status still work, with fewer values, and each says so in a note:
 
 ## The setup page
 
-Every server on the network has a setup page at `https://<your-host>/setup` (turn it off with
+Every hosted server has a setup page at `https://<your-host>/setup` (turn it off with
 `SETUP_PAGE=off`). It asks for the owner secret first: the `OWNER_SECRET` your deploy made. After
 that it shows the host you are setting up, the Garmin login form (`full` mode) or the key form
 (`key` mode), and a page with the connector URL for Claude. You need no terminal.
@@ -177,17 +177,24 @@ one: [Renew the Garmin key](maintenance.md#renew-the-garmin-key-key-mode).
 
 ## Switch modes
 
-Change `GARMIN_AUTH` and deploy again:
+Change `GARMIN_AUTH` and deploy again.
+
+Docker: run `./scripts/setup.sh` again, answer no to "Keep the settings in .env as they are?" and
+choose the other mode (in `key` mode it asks for the key; create one first). It writes the lines that
+fit the mode (in `full` mode it removes the key, in `key` mode the plan lines) and restarts the
+services, the history worker too. Changing `GARMIN_AUTH` in `.env` by hand is not enough: with history
+search the server then stops (the plan switches need `full` mode, and `full` mode needs
+`HISTORY_TOKEN_KEY`, which only setup.sh makes), and the worker keeps the old mode.
+
+Railway, with history search: change the same variables on the worker service too (unless it uses
+shared variables) and run `./scripts/deploy.sh --worker`.
 
 - From `full` to `key`: create a key first. Railway: `GARMIN_AUTH=key ./scripts/deploy.sh` asks
-  for it. Docker: set `GARMIN_AUTH=key` in `.env`, add the key with the command in
-  [Settings](deploy-docker.md#settings), then run `docker compose up -d --force-recreate app`.
-  The Garmin login tokens stay on `/data` until you delete them: `railway ssh -- rm -rf /data/tokens`
+  for it. The Garmin login tokens stay on `/data` until you delete them: `railway ssh -- rm -rf /data/tokens`
   on Railway, `docker compose exec app rm -rf /data/tokens` with Docker.
 - From `key` to `full`: remove the key setting first, since the server does not start in `full`
   mode while `GARMIN_PERSONAL_API_KEY` is set. Railway: `railway variable delete GARMIN_PERSONAL_API_KEY`,
-  then `GARMIN_AUTH=full ./scripts/deploy.sh`. Docker: delete the `GARMIN_PERSONAL_API_KEY` line
-  in `.env`, set `GARMIN_AUTH=full`, then `docker compose up -d --force-recreate app`. Then do the
+  then `GARMIN_AUTH=full ./scripts/deploy.sh`. Then do the
   [one-time login](#full-mode-the-one-time-login), and delete the key in Garmin Connect.
   If old login tokens from an earlier `full` mode are still on `/data`, the server does not notice
   the new login by itself. Delete them before you switch (the commands above), or log in with

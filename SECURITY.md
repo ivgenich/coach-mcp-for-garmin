@@ -302,7 +302,7 @@ before. Details a report may depend on:
   worker never gets the switch.
 - **Off again.** Turning the switch off unregisters the write tools: tokens that already carry
   `plan:write` keep the scope but have nothing to call. The plan's workouts stay on the calendar until
-  `python ext/launch.py --plan-cleanup` deletes the store's own future workouts of the Garmin account
+  `python /opt/garmin-ext/launch.py --plan-cleanup`, run on the server, deletes the store's own future workouts of the Garmin account
   logged in (rows of another account's plans are kept). Library workouts with this install's marker
   that no row owns are deleted only with `--orphans`, and only those on the calendar today or later,
   never on an earlier day and never linked to an activity. `HISTORY_FORGET=yes` is refused while such

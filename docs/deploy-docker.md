@@ -74,7 +74,7 @@ Let's Encrypt learns only the domain name, and every certificate it issues is pu
 Certificate Transparency logs, so the name of your server becomes public.
 
 Either way, your computer keeps the settings files and the `coach-data` volume (the Garmin login or
-key cache, and the sign-ins). With choice 2 it also keeps the `edge-certs` volume: the certificate
+key cache, a key typed on the setup page, sealed, and the sign-ins). With choice 2 it also keeps the `edge-certs` volume: the certificate
 and the Let's Encrypt account.
 
 ## Cloudflare settings that block Claude
@@ -363,9 +363,14 @@ the same database, so they too come only with history search. Add the line `ANAL
 and run `docker compose up -d --force-recreate app worker scheduler`: the worker and the scheduler read it
 too, for the paced backfill of the last six months. The
 [feedback per activity](training-plan.md#feedback-per-activity) (`ACTIVITY_FEEDBACK=on`) needs
-`PLAN_TRACKING=on`, so `full` mode and the training plans. `./scripts/setup.sh --check` reports
+`PLAN_TRACKING=on`, so `full` mode and the training plans: add the lines `PLAN_TRACKING=on` and
+`ACTIVITY_FEEDBACK=on` to `.env` and run `docker compose up -d --force-recreate app` (the worker and the
+scheduler do not read them). setup.sh writes neither line. `./scripts/setup.sh --check` reports
 `ANALYSIS_STORE=on` or `ACTIVITY_FEEDBACK=on` without `compose.history.yaml`, and `ACTIVITY_FEEDBACK=on`
 without `PLAN_TRACKING=on`, as problems.
+
+The [skills](skills.md) (`SKILLS=on`) need no database: add the line `SKILLS=on` to `.env` and run
+`docker compose up -d --force-recreate app`.
 
 To turn it off, run setup.sh again and answer no (or `SETUP_HISTORY=no`). It removes
 `HISTORY_SEARCH`, `CHECKIN`, `ANALYSIS_STORE`, the plan switches (with `ACTIVITY_FEEDBACK`) and
@@ -413,7 +418,7 @@ and loads the dump in one transaction), then it starts everything. `--restore` w
 file alone restores only the database.
 
 On a new computer: put back `.env` (with the same `POSTGRES_PASSWORD`; the dump does not hold the
-database password) and `tunnel.env`, run `./scripts/setup.sh` once (it builds and starts, which
+database password) and `tunnel.env`, run `./scripts/setup.sh` once (it pulls the image and starts, which
 creates the empty database), then `./scripts/setup.sh --restore backups/coach-data-<date>-<time>.tar.gz`.
 
 ## Upgrade and roll back
@@ -422,7 +427,7 @@ Upgrade to a release by its tag (the **Releases** page and [CHANGELOG.md](../CHA
 them):
 
 ```
-./scripts/setup.sh --upgrade v1.2.2
+./scripts/setup.sh --upgrade vX.Y.Z
 ```
 
 It refuses to run if the checkout has local changes. It makes a backup first, then runs
@@ -443,7 +448,7 @@ updates its own data when it starts.
 That is why the backup comes first, and with history search on it includes a dump of the database.
 
 **Roll back.** At the end the upgrade prints the command: the same one with the tag you came from,
-such as `./scripts/setup.sh --upgrade v1.2.1`. It checks out that tag and starts that release's
+such as `./scripts/setup.sh --upgrade v1.3.1`. It checks out that tag and starts that release's
 image again. The older exact version stays in the registry, so nothing is rebuilt. Going back
 to 1.2.1 or older builds from the checkout, as those releases did. Then, only if the newer release
 changed the data:
@@ -474,7 +479,7 @@ built by this repository's release workflow from the release's tag, and pin it s
 cannot hand you anything else. Both steps are optional: `compose.yaml` runs the release's exact
 version without them.
 
-In the examples, `1.2.2` is the release and the image is the server's,
+In the examples, `1.4.0` is the release and the image is the server's,
 `ghcr.io/ivgenich/coach-mcp-for-garmin`. For history search, do the same with
 `ghcr.io/ivgenich/coach-mcp-for-garmin-history`.
 
@@ -483,7 +488,7 @@ In the examples, `1.2.2` is the release and the image is the server's,
 A tag is a name the registry could point elsewhere. A digest names the bytes themselves.
 
 ```
-docker buildx imagetools inspect ghcr.io/ivgenich/coach-mcp-for-garmin:1.2.2
+docker buildx imagetools inspect ghcr.io/ivgenich/coach-mcp-for-garmin:1.4.0
 ```
 
 The `Digest:` line near the top, `sha256:` and 64 characters, is the digest of the release for
@@ -496,12 +501,12 @@ With [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) (no 
 
 ```
 cosign verify ghcr.io/ivgenich/coach-mcp-for-garmin@sha256:<digest> \
-  --certificate-identity https://github.com/ivgenich/coach-mcp-for-garmin/.github/workflows/release-image.yml@refs/tags/v1.2.2 \
+  --certificate-identity https://github.com/ivgenich/coach-mcp-for-garmin/.github/workflows/release-image.yml@refs/tags/v1.4.0 \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
 It passes only if that digest was signed by this repository's release workflow, running for the
-tag `v1.2.2`. Use the tag of your release in the identity: an identity that fits any tag would also
+tag `v1.4.0`. Use the tag of your release in the identity: an identity that fits any tag would also
 accept an older release's image under a newer name.
 
 With the [GitHub CLI](https://cli.github.com/), logged in (`gh auth login`):
@@ -510,14 +515,14 @@ With the [GitHub CLI](https://cli.github.com/), logged in (`gh auth login`):
 gh attestation verify oci://ghcr.io/ivgenich/coach-mcp-for-garmin@sha256:<digest> \
   --repo ivgenich/coach-mcp-for-garmin \
   --signer-workflow ivgenich/coach-mcp-for-garmin/.github/workflows/release-image.yml \
-  --source-ref refs/tags/v1.2.2 --deny-self-hosted-runners
+  --source-ref refs/tags/v1.4.0 --deny-self-hosted-runners
 ```
 
 It checks the build provenance GitHub recorded for that digest: which workflow built it, from which
 tag and commit, on a GitHub-hosted runner.
 
 From 1.2.6 on, the release's page on GitHub also has that provenance as a file, one for each image:
-`coach-mcp-for-garmin-1.2.8.provenance.sigstore.json` and the same with `-history`. It is the signed
+`coach-mcp-for-garmin-1.4.0.provenance.sigstore.json` and the same with `-history`. It is the signed
 Sigstore bundle the release workflow made. Download it, then add `--bundle <file>` to the command above
 (with the release's own tag in `--source-ref`): `gh` then checks that file instead of the copy GitHub
 stores. Releases here are immutable, so the file cannot be swapped after the release is published.
@@ -532,13 +537,13 @@ the label `org.opencontainers.image.revision`, so you can read exactly what was 
 Put the version and the digest in `.env`:
 
 ```
-COACH_IMAGE=ghcr.io/ivgenich/coach-mcp-for-garmin:1.2.2@sha256:<digest>
+COACH_IMAGE=ghcr.io/ivgenich/coach-mcp-for-garmin:1.4.0@sha256:<digest>
 ```
 
 and, with history search on, the history image's own digest:
 
 ```
-COACH_HISTORY_IMAGE=ghcr.io/ivgenich/coach-mcp-for-garmin-history:1.2.2@sha256:<its digest>
+COACH_HISTORY_IMAGE=ghcr.io/ivgenich/coach-mcp-for-garmin-history:1.4.0@sha256:<its digest>
 ```
 
 Then `docker compose up -d`. Docker now refuses any image whose bytes differ. These lines do not
@@ -549,7 +554,7 @@ shows what they hold.
 ### What is in the image
 
 - The software list (SBOM) and the build record are stored beside each image:
-  `docker buildx imagetools inspect ghcr.io/ivgenich/coach-mcp-for-garmin:1.2.2 --format '{{ json .SBOM }}'`
+  `docker buildx imagetools inspect ghcr.io/ivgenich/coach-mcp-for-garmin:1.4.0 --format '{{ json .SBOM }}'`
   and the same with `.Provenance`.
 - The labels name the repository, the version, the commit and the licence (MIT, this project's;
   the packages inside keep their own).
@@ -599,7 +604,7 @@ Open `.env` in a text editor and set:
 Generate your owner secret. This command writes it into `.env` and prints nothing:
 
 ```
-(umask 077; S="$(LC_ALL=C tr -dc 23456789abcdefghjkmnpqrstuvwxyz </dev/urandom | head -c 30 | sed 's/...../&-/g; s/-$//')"; grep -v '^OWNER_SECRET=' .env > .env.tmp; printf 'OWNER_SECRET=%s\n' "$S" >> .env.tmp && mv .env.tmp .env)
+(umask 077; S="$(LC_ALL=C tr -dc 23456789abcdefghjkmnpqrstuvwxyz </dev/urandom | head -c 40 | sed 's/...../&-/g; s/-$//')"; grep -v '^OWNER_SECRET=' .env > .env.tmp; printf 'OWNER_SECRET=%s\n' "$S" >> .env.tmp && mv .env.tmp .env)
 ```
 
 Read it with `grep '^OWNER_SECRET=' .env` and save it in your password manager.
