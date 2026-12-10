@@ -76,6 +76,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
   instead of dropping the rest.
 - History worker (`full` mode): the WARNING about a stale Garmin token waits until the token has been stale for 15
   minutes, so the normal minutes before each refresh no longer tell you to check the key and the login.
+- Activity feedback: two first saves of one activity at the same moment merge one after the other instead of the
+  later one dropping the earlier one's values.
 
 ## [1.4.0] - 2026-12-10
 

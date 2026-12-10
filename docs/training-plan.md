@@ -2641,7 +2641,8 @@ Since 1.4.0, with `ACTIVITY_FEEDBACK=on` (off by default; it needs `PLAN_TRACKIN
 takes `activity_id`, a Garmin activity id from `get_activities` or `get_activities_by_date`, instead of
 `workout_key` or `date`. It keeps
 one record per account and activity (`activity_feedback`, migration 007), so a brick or two swims on one day
-each get their own. With the switch off the tool has the arguments, the description and the answers it had
+each get their own. Two saves of one activity at the same moment run one after the other, the second merged into
+the first (also the first save of an activity). With the switch off the tool has the arguments, the description and the answers it had
 before, byte for byte. With it on, the description is a shorter text of its own with every rule of the off
 text, at most 1,900 characters, under the 2,048 that older clients cut a description at.
 

@@ -6,6 +6,7 @@ service), where history_store's migrations create the plan tables (003).
 
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
 import hashlib
 import importlib.util
@@ -1222,6 +1223,29 @@ class _FakeDriver:
                 pass
 
         return Conn()
+
+
+class ActivityFeedbackLock(unittest.TestCase):
+    def test_a_first_save_locks_the_activity_before_it_reads(self):
+        # review 1.4.1 C25: SELECT ... FOR UPDATE locks nothing while no row exists, so two first saves of one
+        # activity both merged against "no row". The activity's advisory lock comes first now.
+        store = object.__new__(ps.PgPlanStore)
+        store._Jsonb = lambda v: v
+        seen = []
+        stored = (5, dt.date(2026, 12, 1), "run", None, 1800, 6, None, "[]", None, None)
+
+        def rows(conn, sql, params=None):
+            seen.append((sql, params))
+            return [(True, *stored)] if sql.startswith("INSERT") else []
+
+        store._rows = rows
+        store.transaction = contextlib.nullcontext
+        facts = {"day": dt.date(2026, 12, 1), "sport": "run", "band": None, "moving_s": 1800}
+        store.save_activity_feedback("a" * 64, 5, facts, rpe=6)
+        self.assertEqual([sql.split()[0] for sql, _p in seen], ["SELECT", "SELECT", "INSERT"])
+        self.assertIn("pg_advisory_xact_lock", seen[0][0])
+        self.assertEqual(seen[0][1], ("a" * 64 + ":5",))
+        self.assertIn("FOR UPDATE", seen[1][0])
 
 
 class DatabaseCause(unittest.TestCase):
