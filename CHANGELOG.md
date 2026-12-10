@@ -209,8 +209,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - `scripts/test-signin.py --base` and `scripts/test-protocol.py --url` refuse plain http except on 127.0.0.1,
   localhost or [::1], as `test-connector.sh` does: the owner secret and the token go there.
 - An internal error's log line and traceback no longer show Garmin values: the traceback keeps its frames,
-  each exception's text is redacted like the line (a Garmin path cut to its service, no query string), and a
-  quoted value that is not a field name becomes `'…'` ([How it works](docs/how-it-works.md)).
+  each exception's text is redacted like the line (a Garmin path cut to its service, no query string), every
+  quoted value becomes `'…'` (whatever its length or quotes; only a key, attribute, module or type name Python
+  quotes stays), and an unquoted id or coordinate becomes `…` ([How it works](docs/how-it-works.md)).
 - CI's Postgres service and `scripts/ci-smoke.sh` pin `pgvector/pgvector` by digest too, as `compose.history.yaml` does;
   the pin-drift check compares tag and digest.
 - The image starts Caddy with an empty environment plus the five names it needs, instead of removing a list of

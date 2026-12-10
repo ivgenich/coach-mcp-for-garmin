@@ -914,25 +914,69 @@ def redact(text, limit=2000) -> str:
 
 
 # A quoted literal in an exception text: Python's own messages quote the value they could not read
-# ("could not convert string to float: '<Garmin text>'"). Kept only when it looks like a field name.
-_QUOTED_RE = re.compile(r"'([^'\n]{0,512})'|\"([^\"\n]{0,512})\"")
+# ("could not convert string to float: '<Garmin text>'"). No length bound (the scan is linear), and a backslash
+# escape counts as part of the literal, so Python's repr of a value holding both quote kinds ('Tom\'s "easy" run')
+# is one literal (security review X6).
+_QUOTED_RE = re.compile(r"'((?:[^'\\\n]|\\.)*)'|\"((?:[^\"\\\n]|\\.)*)\"")
 _FIELD_NAME_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}")
+# A field-name-shaped literal is kept only where Python names a key, an attribute, a module or a type, never a
+# value: a one-word value (a display name such as 'Chertok') looks the same (X6). The text just before it:
+_KEEP_BEFORE_RE = re.compile(
+    r"(?:KeyError: |has no attribute |module |type object |argument of type |instances of |\) for [^:'\"]{1,8}: )$"
+)
+_KEEP_AFTER = " object"  # 'NoneType' object is not subscriptable / has no attribute ...
+_AND = "' and "  # the second type of "instances of 'str' and 'NoneType'", when the first was kept
+# Unquoted Garmin values a text may still hold: an id of 7 digits or more, a coordinate (4 or more decimals).
+_LONG_NUMBER_RE = re.compile(r"(?<![\w.])-?(?:\d{7,}|\d{1,3}\.\d{4,})(?![\w.])")
 
 
-def _hide_quoted(match: "re.Match[str]") -> str:
-    inner = match.group(1) if match.group(1) is not None else match.group(2)
-    if not inner or _FIELD_NAME_RE.fullmatch(inner):
-        return match.group(0)
-    return "'" + text_hygiene.ELLIPSIS + "'"
+def _hide_literals(line: str) -> str:
+    out, at, kept_end = [], 0, -1
+    for match in _QUOTED_RE.finditer(line):
+        inner = match.group(1) if match.group(1) is not None else match.group(2)
+        start = match.start()
+        keep = not inner or (
+            _FIELD_NAME_RE.fullmatch(inner) is not None
+            and (
+                _KEEP_BEFORE_RE.search(line, max(0, start - 24), start) is not None
+                or line.startswith(_KEEP_AFTER, match.end())
+                or (kept_end >= 0 and line[kept_end - 1 : start] == _AND)
+            )
+        )
+        out.append(line[at:start])
+        out.append(match.group(0) if keep else "'" + text_hygiene.ELLIPSIS + "'")
+        kept_end = match.end() if keep and inner else -1
+        at = match.end()
+    out.append(line[at:])
+    return "".join(out)
+
+
+def _hide_open_quote(line: str) -> str:
+    """A line cut inside a quoted literal: from its opening quote on becomes '…' (an odd count of that quote
+    after the whole literals were handled)."""
+    for quote in ("'", '"'):
+        if line.count(quote) % 2:
+            return line[: line.rfind(quote)] + "'" + text_hygiene.ELLIPSIS + "'"
+    return line
 
 
 def redact_internal(text, limit=2000) -> str:
-    """redact(), then every non-empty quoted literal that is not field-name shaped (a letter or _, then letters,
-    digits or _, at most 64) becomes '…', cut to `limit` again: the line and the traceback of an internal error, where the text comes from
-    an exception that may quote a Garmin value (security review S9). KeyError: 'dailySleepDTO' stays readable;
-    ValueError: could not convert string to float: '<Garmin text>' does not. Never raises."""
-    line = redact(text, limit)
+    """The line and the traceback of an internal error, where the text comes from an exception that may quote a
+    Garmin value (security review S9, X6): redact() with room for 4 x `limit` (so a quoted literal is whole
+    before the cut), then every non-empty quoted literal becomes '…' unless it is field-name shaped (a letter or
+    _, then letters, digits or _, at most 64) where Python names a key, an attribute, a module or a type
+    (KeyError: 'dailySleepDTO', 'NoneType' object has no attribute 'get'; a KeyError passed as the exception
+    itself too). Then an unquoted number of 7 or more digits or with 4 or more decimals (an id, a coordinate)
+    becomes …, the line is cut to `limit`, and a literal the cut left open is hidden from its quote on. A
+    one-word value (could not convert string to float: 'Chertok') is hidden; a name in unquoted text is not.
+    Never raises."""
+    limit = limit if text_hygiene.is_int(limit) else 2000
     try:
-        return text_hygiene.cap(_QUOTED_RE.sub(_hide_quoted, line), limit if text_hygiene.is_int(limit) else 2000)
+        prefix = "KeyError: " if isinstance(text, KeyError) else ""
+        line = _hide_literals(prefix + redact(text, 4 * max(limit, 0) + 256))[len(prefix) :]
+        line = _LONG_NUMBER_RE.sub(text_hygiene.ELLIPSIS, line)
+        if len(line) <= limit:
+            return _hide_open_quote(line) if line.endswith(text_hygiene.ELLIPSIS) else line
+        return text_hygiene.cap(_hide_open_quote(text_hygiene.cap(line, max(limit - 3, 1))), limit)
     except Exception:  # noqa: BLE001 - never raises
         return ""
