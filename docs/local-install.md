@@ -88,10 +88,12 @@ and a recommendation for today. If it doesn't: [Troubleshooting](troubleshooting
 The read-only core: every tool of your mode ([Tools](tools.md) lists them), the daily and weekly
 status, the comparison of two periods, the course profile and the activity analysis.
 
-These need a database, so only the hosted setup has them: [training plans](training-plan.md), the
-[morning check-in](tools.md#morning-check-in), [feedback](training-plan.md#feedback-per-activity),
-stored activity analyses and [history search](history-search.md). Their settings need `DATABASE_URL`,
-and the server does not start with them on and no database.
+These need a database: [training plans](training-plan.md), the
+[morning check-in](tools.md#morning-check-in), [feedback](training-plan.md#feedback-per-activity) and
+stored activity analyses. A local install keeps them in one SQLite file when you turn on `LOCAL_DB`
+([Local database](local-database.md)); without it, their settings need `DATABASE_URL`, and the server
+does not start with them on and no database. [History search](history-search.md) and writing plans to
+the Garmin calendar need the hosted setup.
 
 ## Where things live
 

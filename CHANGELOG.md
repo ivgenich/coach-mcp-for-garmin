@@ -13,7 +13,7 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - Local install, no server: [Local install](docs/local-install.md) runs the read-only core on your computer for
   Claude Desktop (the `.mcpb` bundle) or Claude Code (one `uvx` line), with `coach-garmin-login` once in `full`
   mode; the README's first screen offers it next to the hosted setup. Plans, check-ins, feedback and stored
-  analyses still need the hosted setup with a database. SECURITY.md says how it differs from the image (the
+  analyses need a database: Postgres, or the local SQLite file below. SECURITY.md says how it differs from the image (the
   `uvx` line is not hash-pinned; the tokens are files in your home folder).
 - A Python package for the local install: `pyproject.toml` builds a wheel with the commands `coach-garmin` (the
   server over stdio) and `coach-garmin-login` (the Garmin login), pinned to the image's packages (`uv.lock`); it

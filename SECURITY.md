@@ -458,7 +458,8 @@ Claude Code there, from the same code as the image:
 - **No network, no sign-in.** Claude starts the server and talks to it over stdio: it listens on no
   port and has no sign-in or setup page (`ext/auth_config.py`). Only the program that started it can
   talk to it. The tool policy is the image's: the read-only tools of `config/enabled-tools.txt`, and
-  no write switch works without a database.
+  no switch that stores data works without a database: Postgres, or the local SQLite file
+  ([How the local database behaves](#how-the-local-database-behaves)). `PLAN_WRITES` is refused there.
 - **The `uvx` line is not pinned like the image.** The image installs every package by its hash and
   is signed. `uvx --from git+...@vX.Y.Z` builds the package from that tag's source and installs the
   exact versions `pyproject.toml` pins, but from PyPI without checking their hashes, and its build
