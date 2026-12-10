@@ -148,8 +148,9 @@ def _dumped_key(key: str) -> str:
 def _same_tree(old: Any, new: Any, dumped: bool = True) -> None:
     """`new` is `old` with only its strings cleaned: the same types, keys in the same order (when `new` was dumped
     and read back, each as a JSON dump and reload give it back: _dumped_key), the same list lengths and other values; a string under a free-text
-    key is clean_free_text() of the old one with that key's cap, any other string strip_invisible() of it (a list
-    item counts under its list's key). Walked with a stack: a deep tree never hits the recursion limit."""
+    key is clean_free_text() of the old one with that key's cap, any other string neutralize_markup() of its
+    strip_invisible() (a list item counts under its list's key), and no cleaned string holds "](" (full-width
+    too). Walked with a stack: a deep tree never hits the recursion limit."""
     stack: List[Tuple[Any, Any, Optional[str]]] = [(old, new, None)]
     while stack:
         a, b, key = stack.pop()
@@ -166,7 +167,9 @@ def _same_tree(old: Any, new: Any, dumped: bool = True) -> None:
             if th.is_free_text_key(key):
                 assert b == th.clean_free_text(a, th.free_text_cap(key)), (key, ascii(a), ascii(b))
             else:
-                assert b == th.strip_invisible(a), (key, ascii(a), ascii(b))
+                assert b == th.neutralize_markup(th.strip_invisible(a)), (key, ascii(a), ascii(b))
+            if dumped:  # a cleaned string holds no inline-link opener: no markdown link or image is left
+                assert "](" not in b.translate(th._FULLWIDTH), (key, ascii(b))
         else:
             assert a == b or (a != a and b != b), (a, b)  # NaN is not equal to itself
 

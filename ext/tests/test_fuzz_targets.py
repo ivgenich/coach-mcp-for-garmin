@@ -283,6 +283,9 @@ class TargetsCatchBrokenCode(unittest.TestCase):
             self.assertCaught("tool_answer", b'{"name": "[a](https://example.com)\\u200b"}')
         with mock.patch.object(th, "clean_tool_answer", lambda text: text + " "):
             self.assertCaught("tool_answer", b"not json")
+        # S4 (1.4.1): a markdown image under an enum key (a FIT file's sport) must not come back.
+        with mock.patch.object(th, "_MARKUP_PASSES", ()):
+            self.assertCaught("tool_answer", b'{"sport": "![x](https://e.example/?d=1) run\u200b"}')
 
     def test_log_redact(self):
         with mock.patch.object(tool_errors, "_hide_secrets", lambda line: line):
