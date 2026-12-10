@@ -1,8 +1,8 @@
 """The Garmin request path guard and the argument checks before Garmin (security fix, 25 Nov 2026).
 
 launch.py installs the guard on garminconnect's Client in full mode (patch()) and runs the argument checks in
-call_tool(); worker_garmin.py installs the same guard before its first full-mode client. Standard library and
-tool_errors only, so the rules are testable without upstream; garminconnect is imported only by the hook
+call_tool(); worker_garmin.py installs the same guard before its first full-mode client. Standard library,
+tool_errors and wire only, so the rules are testable without upstream; garminconnect is imported only by the hook
 check and the install.
 
 Argument checks: upstream tools that put a caller value into a Garmin path with too little checking:
@@ -53,6 +53,7 @@ import urllib.parse
 from typing import Any, Callable, Iterable, Optional
 
 import tool_errors
+import wire
 
 # --- Argument checks before Garmin ----------------------------------------------------------------------------
 _WORKOUT_ID_RE = re.compile(
@@ -91,7 +92,7 @@ def _plan_id_ok(value):
     return isinstance(value, str) and (value == "" or _PLAN_ID_RE.fullmatch(value) is not None)
 
 
-_COURSE_ID_RE = re.compile(r"[1-9][0-9]{0,14}", re.ASCII)
+_COURSE_ID_RE = wire.COURSE_ID_RE
 
 
 def _course_id_ok(value):
@@ -104,7 +105,7 @@ def _course_id_ok(value):
     return isinstance(value, str) and (value in ("", "0") or _COURSE_ID_RE.fullmatch(value) is not None)
 
 
-_WORKOUT_KEY_RE = re.compile(r"[0-9]{8}-(run|race|b|bike|swim|brick)", re.ASCII)
+_WORKOUT_KEY_RE = wire.SESSION_KEY_RE
 # plan_store.PAIN_LOCATIONS (test_plan_tracking checks they agree); "" means none.
 PAIN_LOCATIONS = frozenset(
     {
@@ -144,7 +145,7 @@ def _pain_location_ok(value):
     return isinstance(value, str) and value in PAIN_LOCATIONS
 
 
-_TOKEN_RE = re.compile(r"(ct|at|xt)1\.[A-Za-z0-9_-]{32}", re.ASCII)
+_TOKEN_RE = wire.TOKEN_RE
 
 
 def _token_ok(value, prefix):
@@ -165,8 +166,8 @@ def _apply_token_ok(value):
     return _token_ok(value, "at")
 
 
-_CHANGE_ID_RE = re.compile(r"c[0-9a-f]{16}", re.ASCII)  # plan_store.CHANGE_ID_RE
-MAX_CHANGE_IDS = 20  # plan_writes.MAX_CHANGE_IDS
+_CHANGE_ID_RE = wire.CHANGE_ID_RE
+MAX_CHANGE_IDS = wire.MAX_CHANGE_IDS
 
 
 def _change_ids_ok(value, empty=False):

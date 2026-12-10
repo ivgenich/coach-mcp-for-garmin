@@ -55,6 +55,8 @@ import time
 import urllib.parse
 from typing import Any
 
+import wire
+
 log = logging.getLogger("garmin_ext.telemetry")
 
 SERVICE_NAME = "coach-mcp-for-garmin"
@@ -70,26 +72,16 @@ METRIC_INTERVAL_MS = 60000
 SHUTDOWN_CAP_S = 3.0
 ERROR_LOG_EVERY_S = 600.0
 
-# Variables that could add exporters or attributes past the allowlist, or print spans to the logs.
-# feature_config reports them (ERR_T*); setup() also refuses to start while any is set.
-REFUSED_ENV = (
-    "OTEL_RESOURCE_ATTRIBUTES",
-    "OTEL_SERVICE_NAME",
-    "OTEL_TRACES_EXPORTER",
-    "OTEL_METRICS_EXPORTER",
-    "OTEL_LOGS_EXPORTER",
-    "OTEL_METRICS_EXEMPLAR_FILTER",
-    "OTEL_TRACES_SAMPLER",
-    "OTEL_TRACES_SAMPLER_ARG",
-    "OTEL_PROPAGATORS",
-)
-REFUSED_ENV_PREFIXES = ("OTEL_PYTHON_",)
+# Variables that could add exporters or attributes past the allowlist, or print spans to the logs, held in
+# wire.py: feature_config reports them (ERR_T*); setup() also refuses to start while any is set.
+REFUSED_ENV = wire.REFUSED_OTEL
+REFUSED_ENV_PREFIXES = (wire.REFUSED_OTEL_PREFIX,)
 HEADERS_ENV = "OTEL_EXPORTER_OTLP_HEADERS"
-# Every other OTEL_EXPORTER_OTLP_* variable is refused (feature_config.REFUSED_OTEL does the same): the OTLP
-# exporter reads them itself, e.g. the per-signal _TRACES_HEADERS / _METRICS_HEADERS are merged into its
-# headers past take_headers, and _TRACES_ENDPOINT would send spans somewhere else.
-OTLP_ENV_PREFIX = "OTEL_EXPORTER_OTLP_"
-OTLP_ENV_ALLOWED = ("OTEL_EXPORTER_OTLP_ENDPOINT", HEADERS_ENV)
+# Every other OTEL_EXPORTER_OTLP_* variable is refused: the OTLP exporter reads them itself, e.g. the per-signal
+# _TRACES_HEADERS / _METRICS_HEADERS are merged into its headers past take_headers, and _TRACES_ENDPOINT would
+# send spans somewhere else.
+OTLP_ENV_PREFIX = wire.REFUSED_OTEL_EXPORTER_PREFIX
+OTLP_ENV_ALLOWED = wire.ALLOWED_OTEL_EXPORTER
 # The per-signal header variables: take_headers removes them from the environment with the main one.
 SIGNAL_HEADERS_ENV = (
     "OTEL_EXPORTER_OTLP_TRACES_HEADERS",
@@ -98,46 +90,9 @@ SIGNAL_HEADERS_ENV = (
 )
 
 
-# The Garmin API path families a "garmin GET <family>" span and garmin.endpoint_family may name
-# (launch.GARMIN_ENDPOINT_FAMILIES is the same list); anything else is "other".
-GARMIN_ENDPOINT_FAMILIES = frozenset(
-    (
-        "activity-service",
-        "activitylist-service",
-        "adhocchallenge-service",
-        "badge-service",
-        "badgechallenge-service",
-        "biometric-service",
-        "bloodpressure-service",
-        "calendar-service",
-        "course-service",
-        "device-service",
-        "download-service",
-        "fitnessage-service",
-        "fitnessstats-service",
-        "gcs-golfcommunity",
-        "gear-service",
-        "goal-service",
-        "graphql-gateway",
-        "hrv-service",
-        "lifestylelogging-service",
-        "metrics-service",
-        "mobile-gateway",
-        "nutrition-service",
-        "periodichealth-service",
-        "personalrecord-service",
-        "sleep-service",
-        "trainingplan-service",
-        "upload-service",
-        "userprofile-service",
-        "userstats-service",
-        "usersummary-service",
-        "web-gateway",
-        "weight-service",
-        "wellness-service",
-        "workout-service",
-    )
-)
+# The Garmin API path families a "garmin GET <family>" span and garmin.endpoint_family may name (wire.py, the
+# list launch reads too); anything else is "other".
+GARMIN_ENDPOINT_FAMILIES = wire.GARMIN_ENDPOINT_FAMILIES
 
 
 def _refused(name) -> bool:

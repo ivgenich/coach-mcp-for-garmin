@@ -81,7 +81,7 @@ class TracingHooks(unittest.TestCase):
     def test_endpoint_families_match_telemetry(self):
         import telemetry
 
-        self.assertEqual(self.launch.GARMIN_ENDPOINT_FAMILIES, telemetry.GARMIN_ENDPOINT_FAMILIES)
+        self.assertIs(self.launch.GARMIN_ENDPOINT_FAMILIES, telemetry.GARMIN_ENDPOINT_FAMILIES)  # wire.py's
 
     def test_source_spans_and_the_sources_counter(self):
         sc = status_common

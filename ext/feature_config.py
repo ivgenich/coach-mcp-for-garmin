@@ -64,6 +64,7 @@ from dataclasses import dataclass, field
 from typing import List, Mapping, Optional, Tuple
 
 import auth_config
+import wire
 
 TRACING_ENV = "TRACING"
 HISTORY_ENV = "HISTORY_SEARCH"
@@ -91,25 +92,12 @@ ROLES = ("app", "worker", "enqueue")
 # Secrets: entrypoint.sh starts Caddy without them (env -u), and launch.py
 # takes them out of os.environ once read.
 SECRET_ENVS = (OTLP_HEADERS_ENV, DATABASE_URL_ENV, TOKEN_KEY_ENV)
-# OpenTelemetry variables the server sets itself: one of them set by hand
-# could add a resource attribute, an exporter or a sampler the export filter
-# was not written for.
-REFUSED_OTEL = (
-    "OTEL_RESOURCE_ATTRIBUTES",
-    "OTEL_TRACES_EXPORTER",
-    "OTEL_METRICS_EXPORTER",
-    "OTEL_LOGS_EXPORTER",
-    "OTEL_SERVICE_NAME",
-    "OTEL_METRICS_EXEMPLAR_FILTER",
-    "OTEL_TRACES_SAMPLER",
-    "OTEL_TRACES_SAMPLER_ARG",
-    "OTEL_PROPAGATORS",
-)
-REFUSED_OTEL_PREFIX = "OTEL_PYTHON_"
-# Every OTEL_EXPORTER_OTLP_* variable is refused too (per-signal endpoints, headers, certificates, protocol,
-# timeout, compression: the exporters are configured in code), except these two.
-REFUSED_OTEL_EXPORTER_PREFIX = "OTEL_EXPORTER_OTLP_"
-ALLOWED_OTEL_EXPORTER = ("OTEL_EXPORTER_OTLP_ENDPOINT", "OTEL_EXPORTER_OTLP_HEADERS")
+# OpenTelemetry variables the server sets itself, and the prefixes it refuses (wire.py holds them; telemetry
+# refuses the same names).
+REFUSED_OTEL = wire.REFUSED_OTEL
+REFUSED_OTEL_PREFIX = wire.REFUSED_OTEL_PREFIX
+REFUSED_OTEL_EXPORTER_PREFIX = wire.REFUSED_OTEL_EXPORTER_PREFIX
+ALLOWED_OTEL_EXPORTER = wire.ALLOWED_OTEL_EXPORTER
 HEADERS_MAX = 2048
 TOKEN_KEY_BYTES = 32
 TOKEN_KEY_MIN_DISTINCT = 16  # a random 32-byte key has about 30 distinct byte values
@@ -262,6 +250,51 @@ class FeatureConfig:
     @property
     def any_on(self) -> bool:
         return self.tracing or self.history
+
+    # Which tools the app serves, each condition written once with every part it needs, so a hand-built
+    # FeatureConfig (plan_writes=True without plan_tools) serves nothing extra. launch.allowed_tools and its
+    # *_tool_names functions read these; feature_startup's *_wanted add "not while forgetting". Garmin's key
+    # mode is the caller's part: it comes from the environment.
+    @property
+    def plan_db(self) -> bool:
+        """The plans have a database: the history's (HISTORY_SEARCH=on) or the local file (LOCAL_DB)."""
+        return bool(self.history) or bool(self.local_db)
+
+    @property
+    def serves_history_tools(self) -> bool:
+        """HISTORY_SEARCH=on in the app."""
+        return bool(self.history) and self.role == "app"
+
+    @property
+    def serves_plan_tools(self) -> bool:
+        """PLAN_TOOLS=on with a plan database, in the app."""
+        return bool(self.plan_tools) and self.plan_db and self.role == "app"
+
+    @property
+    def serves_tracking(self) -> bool:
+        """PLAN_TRACKING=on with the plan tools served."""
+        return bool(self.plan_tracking) and self.serves_plan_tools
+
+    @property
+    def serves_plan_writes(self) -> bool:
+        """PLAN_WRITES=on with PLAN_TOOLS=on and HISTORY_SEARCH=on, in the app, never with LOCAL_DB."""
+        return (
+            bool(self.plan_writes)
+            and bool(self.plan_tools)
+            and bool(self.history)
+            and self.role == "app"
+            and not self.local_db
+        )
+
+    @property
+    def serves_checkin(self) -> bool:
+        """CHECKIN=on in the app."""
+        return bool(self.checkin) and self.role == "app"
+
+    @property
+    def serves_analysis(self) -> bool:
+        """ANALYSIS_STORE=on in the app."""
+        return bool(self.analysis_store) and self.role == "app"
 
     def summary(self) -> str:
         """A short text for the startup and --check-config lines: '' when both features are off and ROLE=app."""
@@ -579,10 +612,9 @@ def _plan_settings(
     }
 
 
-def _parse(env: Mapping[str, str]) -> Tuple[FeatureConfig, List[str]]:
-    errors: List[str] = []
-    notes: List[str] = []
-
+def _tracing(env: Mapping[str, str], errors: List[str], notes: List[str]) -> Tuple[bool, bool, str, str]:
+    """(TRACING as asked, OTEL_SDK_DISABLED is true, the endpoint, the headers as written), with the ERR_T1-T6
+    lines added to errors and the tracing notes to notes."""
     tracing = _switch(env, TRACING_ENV)
     if tracing is None:
         errors.append(ERR_T1)
@@ -609,7 +641,11 @@ def _parse(env: Mapping[str, str]) -> Tuple[FeatureConfig, List[str]]:
             notes.append(NOTE_SDK_DISABLED)
     elif endpoint or headers:
         notes.append(NOTE_TRACING_OFF_SETTINGS)
+    return tracing, sdk_disabled, endpoint, headers
 
+
+def _history_role(env: Mapping[str, str], errors: List[str]) -> Tuple[bool, str]:
+    """(HISTORY_SEARCH as asked, ROLE as it takes effect), with the ERR_H1, ERR_H4 and ERR_H5 lines added."""
     history = _switch(env, HISTORY_ENV)
     if history is None:
         errors.append(ERR_H1)
@@ -621,7 +657,14 @@ def _parse(env: Mapping[str, str]) -> Tuple[FeatureConfig, List[str]]:
         role = "app"  # with history off the old server ignored ROLE; an unknown value runs the app
     elif role != "app" and not history:
         errors.append(ERR_H5.format(role=role))
+    return history, role
 
+
+def _databases(
+    env: Mapping[str, str], history: bool, role: str, errors: List[str], notes: List[str]
+) -> Tuple[str, bool, Optional[str], bool, bool, bool]:
+    """(DATABASE_URL, it is valid, LOCAL_DB's path or None, HISTORY_FORGET=yes, CHECKIN as asked, ANALYSIS_STORE
+    as asked), with their ERR_L*, ERR_C*, ERR_A* and ERR_H2, H3, H6, H10 lines added in this order."""
     db_url = _value(env, DATABASE_URL_ENV)
     db_ok = bool(db_url) and _database_url_ok(db_url)
     local = _local_db(env, errors)
@@ -643,8 +686,13 @@ def _parse(env: Mapping[str, str]) -> Tuple[FeatureConfig, List[str]]:
     # DATABASE_URL with history search and the forget off: a database kept for later (or the check-in's), not an error.
     elif db_url and not history and forget:
         notes.append(NOTE_HISTORY_OFF_DATABASE)
+    return db_url, db_ok, local, forget, checkin, analysis
 
-    garmin_auth = _garmin_auth(env)
+
+def _token_key(
+    env: Mapping[str, str], history: bool, role: str, garmin_auth: str, errors: List[str]
+) -> Optional[bytes]:
+    """HISTORY_TOKEN_KEY decoded, or None when unset, not valid or weak, with the ERR_H7, H8 and H12 lines added."""
     key_raw = _value(env, TOKEN_KEY_ENV)
     key_bytes = _decode_key_bytes(key_raw) if key_raw else None
     token_key = key_bytes if key_bytes is not None and not weak_key(key_bytes) else None
@@ -652,13 +700,29 @@ def _parse(env: Mapping[str, str]) -> Tuple[FeatureConfig, List[str]]:
         errors.append(ERR_H7 if key_bytes is None else ERR_H12)
     if history and garmin_auth == "full" and role in ("app", "worker") and not key_raw:
         errors.append(ERR_H8)
+    return token_key
 
+
+def _worker_concurrency(env: Mapping[str, str], history: bool, errors: List[str]) -> int:
+    """WORKER_CONCURRENCY (1 when unset or not valid), with the ERR_H9 line added when history search is on."""
     concurrency = _concurrency(_value(env, CONCURRENCY_ENV))
     if concurrency is None:
         if history:
             errors.append(ERR_H9)
         concurrency = 1
+    return concurrency
 
+
+def _parse(env: Mapping[str, str]) -> Tuple[FeatureConfig, List[str]]:
+    """(the FeatureConfig, the error lines): each group's lines in this fixed order, which problems() keeps."""
+    errors: List[str] = []
+    notes: List[str] = []
+    tracing, sdk_disabled, endpoint, headers = _tracing(env, errors, notes)
+    history, role = _history_role(env, errors)
+    db_url, db_ok, local, forget, checkin, analysis = _databases(env, history, role, errors, notes)
+    garmin_auth = _garmin_auth(env)
+    token_key = _token_key(env, history, role, garmin_auth, errors)
+    concurrency = _worker_concurrency(env, history, errors)
     plans = _plan_settings(env, role, bool(history) or bool(local), bool(local), garmin_auth, errors, notes)
 
     effective_tracing = bool(tracing) and not sdk_disabled

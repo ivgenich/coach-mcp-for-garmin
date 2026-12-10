@@ -32,8 +32,8 @@ worker took) can no longer change the job.
 Error groups stored in `last_error_group` are fixed names (GROUP_RE), never raw error text. Keys and payloads
 carry dates and kinds, never health values or names.
 
-Standard library only at import time: psycopg (3) is imported inside PgJobQueue, so the stdlib test leg imports
-this module and runs every MemoryJobQueue test.
+Standard library only at import time (pg_store is too): psycopg (3) is imported inside PgJobQueue, so the stdlib
+test leg imports this module and runs every MemoryJobQueue test.
 """
 
 from __future__ import annotations
@@ -50,6 +50,8 @@ import secrets
 import threading
 import time
 from typing import Any, Callable, Iterable, Optional
+
+import pg_store
 
 log = logging.getLogger("garmin_ext.jobs")
 
@@ -619,8 +621,9 @@ _SQL_PURGE = (
 )
 _SQL_STATS = "SELECT kind, status, extract(epoch from next_run_at)::float8, last_error_group FROM history.jobs"
 # Two services may start at once: one migrates, the other waits (CREATE ... IF NOT EXISTS races otherwise).
-# The same key as history_store.MIGRATE_LOCK_ID ("coac"), so every history migration takes one lock.
-MIGRATE_LOCK_ID = 0x636F6163
+# pg_store.MIGRATE_LOCK_ID ("coac"), the key history_store, checkin_store and analysis_store take too, so every
+# history migration takes one lock.
+MIGRATE_LOCK_ID = pg_store.MIGRATE_LOCK_ID
 MIGRATE_LOCK = f"SELECT pg_advisory_xact_lock({MIGRATE_LOCK_ID})"
 
 

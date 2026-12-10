@@ -44,9 +44,23 @@ def optional(name):
         return None
 
 
+def _adder(app):
+    """adder(fn, name=None, description=None, **kwargs): registers one tool with app.tool(**kwargs), through
+    upstream's filter and the read-only gate, like this repo's other tools."""
+
+    def adder(fn, name=None, description=None, **kwargs):
+        if name is not None:
+            kwargs["name"] = name
+        if description is not None:
+            kwargs["description"] = description
+        return app.tool(**kwargs)(fn)
+
+    return adder
+
+
 def history_tools_wanted(features):
     """True when the history tools are registered: HISTORY_SEARCH=on, ROLE=app, not while forgetting."""
-    return features.history and features.role == "app" and not features.history_forget
+    return features.serves_history_tools and not features.history_forget
 
 
 def register_history_tools(app, features):
@@ -57,13 +71,7 @@ def register_history_tools(app, features):
     if module is None:
         return
 
-    def adder(fn, name=None, description=None, **kwargs):
-        if name is not None:
-            kwargs["name"] = name
-        if description is not None:
-            kwargs["description"] = description
-        return app.tool(**kwargs)(fn)
-
+    adder = _adder(app)
     try:
         module.register(adder, features)
     except Exception as exc:  # noqa: BLE001
@@ -72,14 +80,14 @@ def register_history_tools(app, features):
 
 def local_db(features):
     """LOCAL_DB's file path (feature_config allows it only over stdio, without Postgres), or None."""
-    return getattr(features, "local_db", None) or None
+    return features.local_db or None
 
 
 def plan_tools_wanted(features):
     """True when the plan read tools are registered: PLAN_TOOLS=on (feature_config allows it only with
     HISTORY_SEARCH=on or LOCAL_DB, GARMIN_AUTH=full and ROLE=app) and the history tools are registered too, or
     LOCAL_DB is set (no history tools there)."""
-    if not getattr(features, "plan_tools", False):
+    if not features.plan_tools:
         return False
     if local_db(features):
         return features.role == "app"
@@ -94,15 +102,9 @@ def register_plan_tools(app, features, get_client, guard=None):
     if module is None:
         return
 
-    def adder(fn, name=None, description=None, **kwargs):
-        if name is not None:
-            kwargs["name"] = name
-        if description is not None:
-            kwargs["description"] = description
-        return app.tool(**kwargs)(fn)
-
+    adder = _adder(app)
     try:
-        module.register(adder, features, get_client, writes=bool(getattr(features, "plan_writes", False)), guard=guard)
+        module.register(adder, features, get_client, writes=bool(features.plan_writes), guard=guard)
     except Exception as exc:  # noqa: BLE001
         log.error("training plans: the tools could not be registered (%s)", type(exc).__name__)
 
@@ -111,8 +113,7 @@ def checkin_wanted(features):
     """True when the check-in tools are registered: CHECKIN=on (feature_config allows it only with ROLE=app and a
     valid DATABASE_URL or LOCAL_DB, in either Garmin mode and without HISTORY_SEARCH), not while forgetting."""
     return (
-        bool(getattr(features, "checkin", False))
-        and features.role == "app"
+        features.serves_checkin
         and (bool(features.database_url_set) or bool(local_db(features)))
         and not features.history_forget
     )
@@ -125,13 +126,7 @@ def register_checkin_tools(app, features, get_client, guard=None, key_mode=False
     if module is None:
         return
 
-    def adder(fn, name=None, description=None, **kwargs):
-        if name is not None:
-            kwargs["name"] = name
-        if description is not None:
-            kwargs["description"] = description
-        return app.tool(**kwargs)(fn)
-
+    adder = _adder(app)
     try:
         module.register(adder, features, get_client, guard=guard, key_mode=key_mode)
     except Exception as exc:  # noqa: BLE001
@@ -240,8 +235,7 @@ def analysis_wanted(features):
     """True when get_metric_trend is registered and analyze_activity stores its results: ANALYSIS_STORE=on with a
     valid DATABASE_URL or LOCAL_DB, ROLE=app, not while forgetting."""
     return (
-        bool(getattr(features, "analysis_store", False))
-        and features.role == "app"
+        features.serves_analysis
         and (bool(features.database_url_set) or bool(local_db(features)))
         and not features.history_forget
     )
@@ -254,13 +248,7 @@ def register_analysis_tools(app, features, get_client, guard=None, key_mode=Fals
     if module is None:
         return
 
-    def adder(fn, name=None, description=None, **kwargs):
-        if name is not None:
-            kwargs["name"] = name
-        if description is not None:
-            kwargs["description"] = description
-        return app.tool(**kwargs)(fn)
-
+    adder = _adder(app)
     try:
         module.register(adder, features, get_client, guard=guard, key_mode=key_mode)
     except Exception as exc:  # noqa: BLE001

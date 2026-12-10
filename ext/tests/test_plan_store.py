@@ -1154,7 +1154,15 @@ class ProtocolIsComplete(unittest.TestCase):
         import inspect
 
         def public(cls):
-            return {n for n, v in vars(cls).items() if callable(v) and not n.startswith("_")}
+            """The public methods, the inherited ones too (PgPlanStore's transaction is pg_store.PgStore's); not
+            a class held as an attribute (PgStore.ERROR)."""
+            return {
+                n
+                for k in cls.__mro__
+                if k is not object
+                for n, v in vars(k).items()
+                if callable(v) and not n.startswith("_") and not isinstance(v, type)
+            }
 
         def params(fn):
             return [(p.name, p.kind, p.default) for p in inspect.signature(fn).parameters.values()]
@@ -1306,6 +1314,146 @@ class DatabaseCause(unittest.TestCase):
     def test_an_error_without_a_driver_cause_has_neither(self):
         err = ps.StoreError("x: y")
         self.assertEqual((err.sqlstate, err.cause, err.label()), (None, None, "StoreError"))
+
+
+class _RecordingDriver:
+    """A driver that records every connect's arguments and every statement, and answers each statement with the
+    next of `answers` (rows, or None for a statement that returns none)."""
+
+    Error = _FakeDriverError
+
+    def __init__(self, answers=()):
+        self.connects, self.statements, self.answers = [], [], list(answers)
+
+    def connect(self, *args, **kwargs):
+        self.connects.append((args, kwargs))
+        driver = self
+
+        class Cursor:
+            description = None
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_exc):
+                return False
+
+            def execute(self, sql, params=None):
+                driver.statements.append((sql, params))
+                self.rows = driver.answers.pop(0) if driver.answers else None
+                self.description = None if self.rows is None else ("value",)
+
+            def fetchall(self):
+                return self.rows
+
+        class Conn:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_exc):
+                return False
+
+            def cursor(self):
+                return Cursor()
+
+            def close(self):
+                pass
+
+        return Conn()
+
+
+class EveryPgStore(unittest.TestCase):
+    """The four Postgres stores connect with the same limits under their own name, turn a driver error into their
+    own fixed texts on their own logger, and set the account salt with one statement. Runs without Postgres."""
+
+    DSN = "postgresql://u:SECRET-URL@h/db"
+
+    def stores(self):
+        import analysis_store
+        import checkin_store
+
+        return (
+            (ps.PgPlanStore, "garmin_ext.plans", "plans", "coach-mcp-plans", ps.StoreError),
+            (hs.PgHistoryStore, "garmin_ext.history", "history", "coach-mcp-history", hs.StoreError),
+            (checkin_store.PgCheckinStore, "garmin_ext.checkin", "check-in", "coach-mcp-checkin", ps.StoreError),
+            (analysis_store.PgAnalysisStore, "garmin_ext.analysis", "analysis", "coach-mcp-analysis", ps.StoreError),
+        )
+
+    def make(self, cls, driver):
+        store = object.__new__(cls)
+        store._dsn, store._psycopg = self.DSN, driver
+        return store
+
+    def test_connect_rows_and_errors(self):
+        import jobqueue
+
+        for cls, logger, prefix, app, error in self.stores():
+            with self.subTest(store=cls.__name__):
+                self.assertNotIn("SECRET", repr(self.make(cls, _RecordingDriver())))
+                driver = _RecordingDriver([[(1, "a")], None])
+                store = self.make(cls, driver)
+                with store.transaction() as conn:
+                    self.assertEqual(store._rows(conn, "SELECT %s", (1,)), [(1, "a")])
+                    self.assertEqual(store._rows(conn, "SELECT 1"), [])
+                want = {
+                    "connect_timeout": jobqueue.CONNECT_TIMEOUT_S,
+                    "application_name": app,
+                    "options": jobqueue.pg_options(jobqueue.STATEMENT_TIMEOUT_MS),
+                }
+                if cls is hs.PgHistoryStore:
+                    want["autocommit"] = False
+                self.assertEqual(driver.connects, [((self.DSN,), want)])
+                self.assertEqual(driver.statements, [("SELECT %s", (1,)), ("SELECT 1", None)])
+                for kw, text in (
+                    ({"run_error": QueryCanceled("x")}, f"{prefix}: database error"),
+                    ({"connect_error": _FakeDriverError("x")}, f"{prefix}: cannot connect to the database"),
+                ):
+                    failing = self.make(cls, _FakeDriver(**kw))
+                    with self.assertLogs(logger, level="WARNING") as logs, self.assertRaises(error) as raised:
+                        with failing.transaction() as conn:
+                            failing._rows(conn, "SELECT 1")
+                    self.assertIs(type(raised.exception), error)
+                    self.assertEqual(str(raised.exception), text)
+                    self.assertEqual(len(logs.records), 1)
+                    self.assertTrue(logs.records[0].getMessage().startswith(text + " (StoreError "))
+
+    def test_the_account_salt_is_one_statement_for_every_store(self):
+        seen = set()
+        for cls, *_rest in self.stores():
+            if cls is hs.PgHistoryStore:  # its salt goes through meta_setdefault (the worker's account check)
+                continue
+            with self.subTest(store=cls.__name__):
+                driver = _RecordingDriver([[("ab" * 32,)]])
+                fp = self.make(cls, driver).account_fp(12345)
+                self.assertEqual(fp, ps.fingerprint("ab" * 32, "12345"))
+                [(sql, params)] = driver.statements
+                self.assertEqual((params[0], params[2]), ("fp_salt", "fp_salt"))
+                seen.add(sql)
+        driver = _RecordingDriver([[("v",)]])
+        self.assertEqual(self.make(hs.PgHistoryStore, driver).meta_setdefault("fp_salt", "x"), "v")
+        seen.add(driver.statements[0][0])
+        self.assertEqual(len(seen), 1, seen)
+        self.assertIn("ON CONFLICT (key) DO NOTHING RETURNING value", seen.pop())
+
+    def test_one_migration_lock(self):
+        import analysis_store
+        import checkin_store
+        import jobqueue
+
+        self.assertEqual(
+            {
+                hs.MIGRATE_LOCK_ID,
+                checkin_store.MIGRATE_LOCK_ID,
+                analysis_store.MIGRATE_LOCK_ID,
+                jobqueue.MIGRATE_LOCK_ID,
+            },
+            {0x636F6163},
+        )
+        for cls in (checkin_store.PgCheckinStore, analysis_store.PgAnalysisStore):
+            with self.subTest(store=cls.__name__):
+                driver = _RecordingDriver()
+                self.make(cls, driver).migrate()
+                self.assertIn(("SELECT pg_advisory_xact_lock(%s)", (0x636F6163,)), driver.statements)
 
 
 if __name__ == "__main__":

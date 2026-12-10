@@ -551,7 +551,7 @@ class ActivityFeedbackInstructions(unittest.TestCase):
         with open(os.path.join(EXT, "launch.py"), encoding="utf-8") as f:
             source = f.read()
         call = source.index("server_instructions.with_activity_feedback(instructions)")
-        guard = source.rindex('if getattr(_FEATURES, "activity_feedback", False)', 0, call)
+        guard = source.rindex("if _FEATURES.activity_feedback", 0, call)
         self.assertLess(guard, call)
         self.assertLess(call, source.index("server_instructions.with_checkin(instructions)"))
 

@@ -49,13 +49,14 @@ from typing import Any, Dict, Iterator, List, Mapping, Optional, Protocol
 
 import history_extract as hx
 import jobqueue
+import pg_store
 
 LOG = logging.getLogger("garmin_ext.history")
 
 SCHEMA = "history"
 SQL_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "history_sql")
 MIGRATION_RE = re.compile(r"^(\d{3})_[a-z0-9_]{1,60}\.sql$")
-MIGRATE_LOCK_ID = 0x636F6163  # "coac": pg_advisory_xact_lock key for migrate()
+MIGRATE_LOCK_ID = pg_store.MIGRATE_LOCK_ID  # "coac": pg_advisory_xact_lock key for migrate()
 META_KEY_RE = re.compile(r"^[a-z0-9_.:-]{1,64}$")
 META_VALUE_MAX = 256
 FP_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -79,35 +80,9 @@ META_INDEX_MODE = "index_mode"  # full, key or mixed (the modes the stored days 
 ACCOUNT_OK, ACCOUNT_NEW, ACCOUNT_MISMATCH = "ok", "new", "mismatch"
 
 
-class StoreError(RuntimeError):
-    """A database failure, with a fixed text (never the SQL, the values or the URL). `sqlstate` and `cause`
-    keep the safe part of the driver's error, the five-character SQLSTATE and the exception class name
-    (jobqueue.db_cause), so a log can tell a timeout from a missing table; both are None when the failure did
-    not come from the driver."""
-
-    def __init__(self, text: str, cause: Optional[BaseException] = None) -> None:
-        super().__init__(text)
-        if cause is None:
-            self.sqlstate: Optional[str] = None
-            self.cause: Optional[str] = None
-        else:
-            import jobqueue
-
-            self.sqlstate, self.cause = jobqueue.db_cause(cause)
-
-    def label(self) -> str:
-        """For a log line: "StoreError 57014 QueryCanceled", or the class name alone without a cause."""
-        import jobqueue
-
-        return " ".join(x for x in (type(self).__name__, jobqueue.db_cause_label(self.sqlstate, self.cause)) if x)
-
-
-def _db_error(text: str, exc: BaseException) -> StoreError:
-    """The StoreError for a driver error: the fixed `text` for the caller, and one log line with the SQLSTATE
-    and the class name (no message, no SQL, no values). Raise it `from None`."""
-    error = StoreError(text, exc)
-    LOG.warning("%s (%s)", text, error.label())
-    return error
+class StoreError(pg_store.StoreErrorBase):
+    """A history database failure, with a fixed text (pg_store.StoreErrorBase). Not plan_store.StoreError:
+    `except plan_store.StoreError` does not catch a history failure."""
 
 
 class HistoryStore(Protocol):
@@ -433,9 +408,17 @@ def _psycopg():
     return psycopg, Jsonb
 
 
-class PgHistoryStore:
+class PgHistoryStore(pg_store.PgStore):
     """HistoryStore on Postgres (psycopg 3). One short connection per call, or the caller's `conn` (the job's
-    transaction, so a job's rows and its follow-up jobs commit together)."""
+    transaction, so a job's rows and its follow-up jobs commit together). transaction(), _use and _rows are
+    pg_store.PgStore's; _connect is this store's own (autocommit, and no statement limit for VACUUM)."""
+
+    SCHEMA = SCHEMA
+    APPLICATION_NAME = "coach-mcp-history"
+    TEXT_CONNECT = "history: cannot connect to the database"
+    TEXT_ERROR = "history: database error"
+    LOG = LOG
+    ERROR = StoreError
 
     def __init__(self, dsn: str) -> None:
         if not isinstance(dsn, str) or not dsn.strip():
@@ -446,7 +429,7 @@ class PgHistoryStore:
     def __repr__(self) -> str:  # never the URL
         return "PgHistoryStore()"
 
-    def _connect(self, autocommit: bool = False, statement_timeout_ms: int = jobqueue.STATEMENT_TIMEOUT_MS):
+    def _connect(self, autocommit: bool = False, statement_timeout_ms: int = jobqueue.STATEMENT_TIMEOUT_MS) -> Any:
         """A connection with the limits every history connection carries (jobqueue: connect timeout, statement,
         lock and idle-in-transaction limits), named in pg_stat_activity."""
         try:
@@ -454,39 +437,11 @@ class PgHistoryStore:
                 self._dsn,
                 autocommit=autocommit,
                 connect_timeout=jobqueue.CONNECT_TIMEOUT_S,
-                application_name="coach-mcp-history",
+                application_name=self.APPLICATION_NAME,
                 options=jobqueue.pg_options(statement_timeout_ms),
             )
         except self._psycopg.Error as exc:
-            raise _db_error("history: cannot connect to the database", exc) from None
-
-    @contextlib.contextmanager
-    def transaction(self) -> Iterator[Any]:
-        conn = self._connect()
-        try:
-            with conn:
-                yield conn
-        except self._psycopg.Error as exc:
-            raise _db_error("history: database error", exc) from None
-        finally:
-            conn.close()
-
-    @contextlib.contextmanager
-    def _use(self, conn: Any) -> Iterator[Any]:
-        if conn is not None:
-            yield conn
-            return
-        with self.transaction() as own:
-            yield own
-
-    def _rows(self, conn, sql: str, params: Optional[tuple] = None) -> List[tuple]:
-        """Run one statement (or, with no params, a whole migration file) and return its rows."""
-        try:
-            with conn.cursor() as cur:
-                cur.execute(sql, params)
-                return cur.fetchall() if cur.description else []
-        except self._psycopg.Error as exc:
-            raise _db_error("history: database error", exc) from None
+            raise self._db_error(self.TEXT_CONNECT, exc) from None
 
     # -- schema
 
@@ -654,16 +609,12 @@ class PgHistoryStore:
 
     def meta_setdefault(self, key, value, *, conn=None) -> str:
         """Store value unless the key exists; returns the stored value (one round trip, race-free)."""
-        sql = (
-            f"WITH ins AS (INSERT INTO {SCHEMA}.meta (key, value) VALUES (%s, %s) ON CONFLICT (key) DO NOTHING "
-            f"RETURNING value) SELECT value FROM ins UNION ALL SELECT value FROM {SCHEMA}.meta WHERE key = %s "
-            "LIMIT 1"
-        )
+        insert, read = pg_store.meta_setdefault_sql(SCHEMA)
         k = _meta_key(key)
         with self._use(conn) as c:
-            rows = self._rows(c, sql, (k, _meta_value(value), k))
+            rows = self._rows(c, insert, (k, _meta_value(value), k))
             if not rows:  # another transaction inserted it after this statement's snapshot: read it now
-                rows = self._rows(c, f"SELECT value FROM {SCHEMA}.meta WHERE key = %s", (k,))
+                rows = self._rows(c, read, (k,))
             return rows[0][0]
 
     def coverage(self, account_fp=None) -> Dict[str, Any]:

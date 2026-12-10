@@ -49,7 +49,6 @@ with all of them.
 from __future__ import annotations
 
 import base64
-import contextlib
 import copy
 import datetime as dt
 import hashlib
@@ -60,6 +59,9 @@ import re
 import secrets
 import threading
 from typing import Any, Callable, Dict, Iterator, List, Mapping, Optional, Protocol, Set, Tuple
+
+import pg_store
+import wire
 
 LOG = logging.getLogger("garmin_ext.plans")
 
@@ -116,35 +118,9 @@ ACTIVITY_FEEDBACK_DAYS = ENDED_DAYS  # activity feedback (1.4.0): as feedback by
 ACTIVITY_LOCK_CLASS = 0x61637466  # "actf"
 
 
-class StoreError(RuntimeError):
-    """A database failure, with a fixed text (never the SQL, the values or the URL). `sqlstate` and `cause`
-    keep the safe part of the driver's error, the five-character SQLSTATE and the exception class name
-    (jobqueue.db_cause), so a log can tell a timeout from a missing table; both are None when the failure did
-    not come from the driver."""
-
-    def __init__(self, text: str, cause: Optional[BaseException] = None) -> None:
-        super().__init__(text)
-        if cause is None:
-            self.sqlstate: Optional[str] = None
-            self.cause: Optional[str] = None
-        else:
-            import jobqueue
-
-            self.sqlstate, self.cause = jobqueue.db_cause(cause)
-
-    def label(self) -> str:
-        """For a log line: "StoreError 57014 QueryCanceled", or the class name alone without a cause."""
-        import jobqueue
-
-        return " ".join(x for x in (type(self).__name__, jobqueue.db_cause_label(self.sqlstate, self.cause)) if x)
-
-
-def _db_error(text: str, exc: BaseException) -> StoreError:
-    """The StoreError for a driver error: the fixed `text` for the caller, and one log line with the SQLSTATE
-    and the class name (no message, no SQL, no values). Raise it `from None`."""
-    error = StoreError(text, exc)
-    LOG.warning("%s (%s)", text, error.label())
-    return error
+class StoreError(pg_store.StoreErrorBase):
+    """A plan, check-in or analysis database failure, with a fixed text (pg_store.StoreErrorBase). Not
+    history_store.StoreError: `except StoreError` here does not catch a history failure."""
 
 
 class PlanNotFound(LookupError):
@@ -508,7 +484,7 @@ def _activity_row(
 # plan_review's proposals: a change id (c + 16 hex, derived from the plan, the week and the rule), a kind from
 # CHANGE_KINDS, from/to values and evidence as small JSON objects of numbers, dates and enums, and a reason the
 # server built (printable ASCII, no caller text). Status only moves forward: proposed -> approved -> applied.
-CHANGE_ID_RE = re.compile(r"c[0-9a-f]{16}", re.ASCII)
+CHANGE_ID_RE = wire.CHANGE_ID_RE
 CHANGE_STATUSES = ("proposed", "approved", "applied")
 CHANGE_KINDS = (
     "repeat_volume",
@@ -619,7 +595,7 @@ def _utcnow() -> dt.datetime:
 # TOKEN_FIRST_USE of issue; from the first use on, resumable for TOKEN_RESUME (expires_at moves then). A token
 # that is done replays its stored result.
 
-TOKEN_RE = re.compile(r"(ct|at|xt)1\.[A-Za-z0-9_-]{32}", re.ASCII)
+TOKEN_RE = wire.TOKEN_RE
 TOKEN_PREFIXES = {"commit": "ct1", "apply": "at1", "cancel": "xt1"}
 TOKEN_STATUSES = ("issued", "running", "partial", "done", "expired")
 # claim_token moves only these to running: never a token another call finished (done) or one retired (expired).
@@ -630,7 +606,7 @@ TOKEN_RESUME = dt.timedelta(hours=24)
 # when the plan is rebuilt on a later day. A retired row (replaced by a new workout) keeps "~<hash8>[-<n>]" after it.
 # The slots are plan_sports.SESSION_SLOTS (1.2.0 adds bike, swim and brick; the sport is read from the key, so the
 # stored rows need no migration).
-SESSION_KEY_RE = re.compile(r"[0-9]{8}-(run|race|b|bike|swim|brick)", re.ASCII)
+SESSION_KEY_RE = wire.SESSION_KEY_RE
 WORKOUT_KEY_RE = re.compile(r"[0-9]{8}-(run|race|b|bike|swim|brick)(~[0-9a-f]{8}(-[1-9][0-9]{0,2})?)?", re.ASCII)
 ROLE_RE = re.compile(r"[a-z_]{1,16}", re.ASCII)
 MAX_GARMIN_ID = 2**63 - 1  # the bigint columns of plan_workouts (003) hold no larger id
@@ -1347,8 +1323,16 @@ def _psycopg() -> Tuple[Any, Any]:
     return psycopg, Jsonb
 
 
-class PgPlanStore:
-    """PlanStore on Postgres (psycopg 3); the tables come from history_store's migrations (003)."""
+class PgPlanStore(pg_store.PgStore):
+    """PlanStore on Postgres (psycopg 3); the tables come from history_store's migrations (003). The connection,
+    _rows and _meta_setdefault are pg_store.PgStore's."""
+
+    SCHEMA = SCHEMA
+    APPLICATION_NAME = "coach-mcp-plans"
+    TEXT_CONNECT = "plans: cannot connect to the database"
+    TEXT_ERROR = "plans: database error"
+    LOG = LOG
+    ERROR = StoreError
 
     def __init__(self, dsn: str) -> None:
         if not isinstance(dsn, str) or not dsn.strip():
@@ -1359,57 +1343,9 @@ class PgPlanStore:
     def __repr__(self) -> str:  # never the URL
         return "PgPlanStore()"
 
-    @contextlib.contextmanager
-    def transaction(self) -> Iterator[Any]:
-        import jobqueue
-
-        try:  # the limits every history connection carries (jobqueue), named in pg_stat_activity
-            conn = self._psycopg.connect(
-                self._dsn,
-                connect_timeout=jobqueue.CONNECT_TIMEOUT_S,
-                application_name="coach-mcp-plans",
-                options=jobqueue.pg_options(jobqueue.STATEMENT_TIMEOUT_MS),
-            )
-        except self._psycopg.Error as exc:
-            raise _db_error("plans: cannot connect to the database", exc) from None
-        try:
-            with conn:
-                yield conn
-        except self._psycopg.Error as exc:
-            raise _db_error("plans: database error", exc) from None
-        finally:
-            conn.close()
-
-    @contextlib.contextmanager
-    def _use(self, conn: Any) -> Iterator[Any]:
-        if conn is not None:
-            yield conn
-            return
-        with self.transaction() as own:
-            yield own
-
-    def _rows(self, conn: Any, sql: str, params: Optional[tuple] = None) -> List[tuple]:
-        try:
-            with conn.cursor() as cur:
-                cur.execute(sql, params)
-                return cur.fetchall() if cur.description else []
-        except self._psycopg.Error as exc:
-            raise _db_error("plans: database error", exc) from None
-
     def ready(self) -> bool:
         with self.transaction() as c:
             return self._rows(c, "SELECT to_regclass(%s)", (f"{SCHEMA}.plans",))[0][0] is not None
-
-    def _meta_setdefault(self, c: Any, key: str, value: str) -> str:
-        sql = (
-            f"WITH ins AS (INSERT INTO {SCHEMA}.meta (key, value) VALUES (%s, %s) ON CONFLICT (key) DO NOTHING "
-            f"RETURNING value) SELECT value FROM ins UNION ALL SELECT value FROM {SCHEMA}.meta WHERE key = %s "
-            "LIMIT 1"
-        )
-        rows = self._rows(c, sql, (key, value, key)) or self._rows(
-            c, f"SELECT value FROM {SCHEMA}.meta WHERE key = %s", (key,)
-        )
-        return str(rows[0][0])
 
     def account_fp(self, profile_id: Any) -> str:
         pid = _profile(profile_id)

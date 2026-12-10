@@ -35,6 +35,7 @@ ENGINE_FILES = (
     "course_profile.py",
     "daily_status.py",
     "mcp2_compat.py",
+    "pg_store.py",
     "plan_bike.py",
     "plan_dto.py",
     "plan_engine.py",
@@ -50,6 +51,7 @@ ENGINE_FILES = (
     "test_plan_engine.py",
     "text_hygiene.py",
     "tool_errors.py",
+    "wire.py",
 )
 DATA_FILES = ("cases.jsonl", "train.jsonl", "val.jsonl", "test.jsonl")
 OPTIONAL_DATA = ("episodes.jsonl", "train_para.jsonl", "persona.jsonl", "real.jsonl", "manifest.json")

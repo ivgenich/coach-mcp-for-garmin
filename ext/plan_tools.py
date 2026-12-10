@@ -47,6 +47,7 @@ import plan_store as ps
 import plan_tracking
 import status_common as sc
 import tool_errors
+import wire
 
 log = logging.getLogger("garmin_ext.plans")
 
@@ -544,7 +545,7 @@ def parse_plan_id(value: Any) -> Optional[str]:
     return text
 
 
-_COURSE_ID_RE = re.compile(r"[1-9][0-9]{0,14}", re.ASCII)
+_COURSE_ID_RE = wire.COURSE_ID_RE
 
 
 def parse_course_id(value: Any) -> Optional[int]:
@@ -648,6 +649,78 @@ def _optional_number(value: Any, name: str, lo: float, hi: float, whole: bool = 
     if not math.isfinite(number) or not lo <= number <= hi or (whole and number != int(number)):
         raise BadInput(f"{name} must be {'a whole' if whole else 'a'} number from {lo:g} to {hi:g}")
     return number
+
+
+def _race_distance(
+    race_sport: str, race_distance: Any, distance_km: Any, tri_preset: Any, legs: Any, brick_day: Any
+) -> Tuple[Dict[str, Any], str, Optional[float]]:
+    """(a triathlon's fields, race_distance as PlanInputs takes it, distance_m) for the race's sport, or BadInput."""
+    tri: Dict[str, Any] = {}
+    distance_m: Optional[float]
+    if race_sport == "tri":
+        tri, distance = tri_fields(race_distance, distance_km, tri_preset, legs, brick_day)
+        distance_m = None
+    elif race_sport == "swim":
+        if str(race_distance or "").strip().lower() not in ("", "custom", "marathon"):
+            raise BadInput("race_distance is for running; a swim takes distance_km")
+        distance, distance_m = "custom", parse_swim_distance(distance_km)
+    elif race_sport != "run":
+        if str(race_distance or "").strip().lower() not in ("", "custom", "marathon"):  # marathon: the default
+            raise BadInput("race_distance is for running races: a bike race takes distance_km (or goal_time)")
+        distance, distance_m = "custom", parse_bike_km(distance_km)
+    else:
+        distance = str(race_distance or "marathon").strip().lower()
+        if distance not in pe.RACE_DISTANCES:
+            raise BadInput("race_distance must be 5k, 10k, half, marathon or custom")
+        distance_m = parse_distance_km(distance, distance_km)
+    return tri, distance, distance_m
+
+
+def _run_limits(
+    run_given: bool,
+    quality_per_week: Any,
+    max_long_km: Any,
+    race: dt.date,
+    distance: str,
+    distance_m: Optional[float],
+    race_sport: str,
+) -> Tuple[int, float]:
+    """(quality_per_week, max_long_km) checked, or BadInput; quality_per_week not given is the default, 2."""
+    try:
+        quality = int(quality_per_week) if run_given else 2  # not given: the default, told apart from 2 (F5)
+        long_km = float(max_long_km)
+    except (TypeError, ValueError):
+        raise BadInput("quality_per_week and max_long_km must be numbers") from None
+    if quality not in (0, 1, 2):
+        raise BadInput("quality_per_week must be 0, 1 or 2")
+    long_min = (
+        float(
+            pe.RULES["max_long_km_min"][
+                pe.PlanInputs(race_date=race, race_distance=distance, distance_m=distance_m).rules_distance
+            ]
+        )
+        if race_sport == "run"
+        else 6.0
+    )
+    if not long_min <= long_km <= 32:
+        raise BadInput(f"max_long_km must be from {long_min:g} to 32")
+    return quality, long_km
+
+
+def _with_quality_given(
+    inputs: pe.PlanInputs, run_given: bool, rides_given: bool, swims_planned: bool, swim: Mapping[str, Any]
+) -> pe.PlanInputs:
+    """A triathlon's or a plan of several sports' inputs with quality_given: the sports whose quality count the
+    athlete gave."""
+    # 1.2 (F5): the run and swim counts given in a plan of several sports, so one equal to the sport-alone
+    # default (2) is kept instead of the coordinator's default
+    # 1.2.0 live test (B3): a bike_quality given is recorded too, so the plan says when a week cannot keep it
+    given = (
+        (("run",) if run_given and "run" in inputs.sports else ())
+        + (("bike",) if rides_given and "bike" in inputs.sports else ())
+        + (("swim",) if swims_planned and str(swim.get("swim_quality") or "").strip() else ())
+    )
+    return dataclasses.replace(inputs, quality_given=given)
 
 
 def plan_inputs(
@@ -755,42 +828,9 @@ def plan_inputs(
     if not MIN_PLAN_DAYS <= (race - today).days <= MAX_PLAN_DAYS:
         raise BadInput(f"race_date must be {MIN_PLAN_DAYS} to {MAX_PLAN_DAYS} days from today")
     race_sport = parse_sport(sport)
-    tri: Dict[str, Any] = {}
-    if race_sport == "tri":
-        tri, distance = tri_fields(race_distance, distance_km, tri_preset, legs, brick_day)
-        distance_m = None
-    elif race_sport == "swim":
-        if str(race_distance or "").strip().lower() not in ("", "custom", "marathon"):
-            raise BadInput("race_distance is for running; a swim takes distance_km")
-        distance, distance_m = "custom", parse_swim_distance(distance_km)
-    elif race_sport != "run":
-        if str(race_distance or "").strip().lower() not in ("", "custom", "marathon"):  # marathon: the default
-            raise BadInput("race_distance is for running races: a bike race takes distance_km (or goal_time)")
-        distance, distance_m = "custom", parse_bike_km(distance_km)
-    else:
-        distance = str(race_distance or "marathon").strip().lower()
-        if distance not in pe.RACE_DISTANCES:
-            raise BadInput("race_distance must be 5k, 10k, half, marathon or custom")
-        distance_m = parse_distance_km(distance, distance_km)
+    tri, distance, distance_m = _race_distance(race_sport, race_distance, distance_km, tri_preset, legs, brick_day)
     run_given = str(quality_per_week if quality_per_week is not None else "").strip() != ""
-    try:
-        quality = int(quality_per_week) if run_given else 2  # not given: the default, told apart from 2 (F5)
-        long_km = float(max_long_km)
-    except (TypeError, ValueError):
-        raise BadInput("quality_per_week and max_long_km must be numbers") from None
-    if quality not in (0, 1, 2):
-        raise BadInput("quality_per_week must be 0, 1 or 2")
-    long_min = (
-        float(
-            pe.RULES["max_long_km_min"][
-                pe.PlanInputs(race_date=race, race_distance=distance, distance_m=distance_m).rules_distance
-            ]
-        )
-        if race_sport == "run"
-        else 6.0
-    )
-    if not long_min <= long_km <= 32:
-        raise BadInput(f"max_long_km must be from {long_min:g} to 32")
+    quality, long_km = _run_limits(run_given, quality_per_week, max_long_km, race, distance, distance_m, race_sport)
     defaults = pe.PlanInputs(race_date=race)
     rest = parse_days(rest_days, "rest_days")
     run = parse_days(run_days, "run_days")
@@ -838,15 +878,7 @@ def plan_inputs(
         **tri,
     )
     if race_sport == "tri" or len(inputs.sports) > 1:
-        # 1.2 (F5): the run and swim counts given in a plan of several sports, so one equal to the sport-alone
-        # default (2) is kept instead of the coordinator's default
-        # 1.2.0 live test (B3): a bike_quality given is recorded too, so the plan says when a week cannot keep it
-        given = (
-            (("run",) if run_given and "run" in inputs.sports else ())
-            + (("bike",) if quality_rides is not None and "bike" in inputs.sports else ())
-            + (("swim",) if swims_planned and str(swim.get("swim_quality") or "").strip() else ())
-        )
-        inputs = dataclasses.replace(inputs, quality_given=given)
+        inputs = _with_quality_given(inputs, run_given, quality_rides is not None, swims_planned, swim)
     check_days_left(
         inputs, rest is not None, {"run": run is not None, "bike": bool(bikes), "swim": swim_given is not None}
     )

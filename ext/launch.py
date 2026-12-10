@@ -156,6 +156,7 @@ import tool_errors  # noqa: E402
 import upstream_fit  # noqa: E402
 import version  # noqa: E402
 import weekly_status  # noqa: E402
+import wire  # noqa: E402
 
 log = logging.getLogger("garmin_ext.launch")
 # One line per failed tool call (call_tool() below); the adapter's own line
@@ -460,15 +461,15 @@ def allowed_tools(environ):
     available = key_mode.KEY_MODE_TOOLS if _is_key_mode(environ) else None
     baked = read_enabled_tools_file()
     features = feature_config.load(environ)
-    if features.history and features.role == "app":
+    if features.serves_history_tools:
         baked = list(baked) + sorted(HISTORY_TOOLS)
         read_only = read_only | (HISTORY_TOOLS - write)
         if available is not None:
             available = frozenset(available) | HISTORY_TOOLS
-    if features.plan_tools and _plan_db(features) and features.role == "app" and available is None:
+    if features.serves_plan_tools and available is None:
         baked = list(baked) + sorted(PLAN_READ_TOOLS)
         read_only = read_only | (PLAN_READ_TOOLS - write)
-        if getattr(features, "plan_tracking", False):
+        if features.serves_tracking:
             baked = list(baked) + sorted(PLAN_REVIEW_TOOLS)
             read_only = read_only | (PLAN_REVIEW_TOOLS - write)
     if checkin_tool_names(features):
@@ -484,31 +485,19 @@ def allowed_tools(environ):
     allowed, errors = resolve_tools(environ, baked, read_only, write, available)
     if errors:
         raise ConfigError(errors)
-    if (
-        features.plan_writes
-        and features.plan_tools
-        and features.history
-        and features.role == "app"
-        and not _local_db(features)
-        and available is None
-    ):
+    if features.serves_plan_writes and available is None:
         # Only from the switch: never from the file or GARMIN_ENABLED_TOOLS, and never an upstream write tool.
         allowed = allowed | (PLAN_WRITE_TOOLS - _upstream_write_tools())
-        if getattr(features, "plan_tracking", False):
+        if features.plan_tracking:
             allowed = allowed | (PLAN_APPLY_TOOLS - _upstream_write_tools())
     allowed = allowed | ((checkin_tool_names(features) & CHECKIN_WRITE_TOOLS) - _upstream_write_tools())
     return allowed | (plan_tracking_tools(features, key_mode=available is not None) - _upstream_write_tools())
 
 
-def _plan_db(features):
-    """True when the plans have a database: the history's (HISTORY_SEARCH=on) or the local file (LOCAL_DB)."""
-    return bool(features.history) or bool(_local_db(features))
-
-
 def analysis_tool_names(features):
     """The tool ANALYSIS_STORE=on turns on (get_metric_trend), ROLE=app only, in both Garmin modes; feature_config
     allows the switch only with a valid DATABASE_URL."""
-    if not (getattr(features, "analysis_store", False) and features.role == "app"):
+    if not features.serves_analysis:
         return frozenset()
     return ANALYSIS_READ_TOOLS
 
@@ -516,7 +505,7 @@ def analysis_tool_names(features):
 def checkin_tool_names(features):
     """The check-in tools CHECKIN=on turns on (log_checkin and get_checkins), ROLE=app only, in both Garmin modes;
     feature_config allows the switch only with a valid DATABASE_URL."""
-    if not (getattr(features, "checkin", False) and features.role == "app"):
+    if not features.serves_checkin:
         return frozenset()
     return CHECKIN_WRITE_TOOLS | CHECKIN_READ_TOOLS
 
@@ -524,12 +513,7 @@ def checkin_tool_names(features):
 def plan_tracking_tools(features, *, key_mode=False):
     """The tracking write tools PLAN_TRACKING=on turns on (PLAN_TRACKING_TOOLS: log_feedback and plan_activate,
     which write only the app's database), full mode and ROLE=app only."""
-    if key_mode or not (
-        getattr(features, "plan_tracking", False)
-        and features.plan_tools
-        and _plan_db(features)
-        and features.role == "app"
-    ):
+    if key_mode or not features.serves_tracking:
         return frozenset()
     return PLAN_TRACKING_TOOLS & OWN_WRITE_TOOLS
 
@@ -931,47 +915,9 @@ def _record_tool_call(name, outcome, group, seconds, result, guard):
         pass
 
 
-# The first path segments of the Garmin Connect API that garminconnect and garmin_mcp call (collected from
-# their URL constants); telemetry.GARMIN_ENDPOINT_FAMILIES is the same list (a test keeps them equal). Any
-# other segment, such as a display name in a "/latest/<name>" path, is reported as "other".
-GARMIN_ENDPOINT_FAMILIES = frozenset(
-    (
-        "activity-service",
-        "activitylist-service",
-        "adhocchallenge-service",
-        "badge-service",
-        "badgechallenge-service",
-        "biometric-service",
-        "bloodpressure-service",
-        "calendar-service",
-        "course-service",
-        "device-service",
-        "download-service",
-        "fitnessage-service",
-        "fitnessstats-service",
-        "gcs-golfcommunity",
-        "gear-service",
-        "goal-service",
-        "graphql-gateway",
-        "hrv-service",
-        "lifestylelogging-service",
-        "metrics-service",
-        "mobile-gateway",
-        "nutrition-service",
-        "periodichealth-service",
-        "personalrecord-service",
-        "sleep-service",
-        "trainingplan-service",
-        "upload-service",
-        "userprofile-service",
-        "userstats-service",
-        "usersummary-service",
-        "web-gateway",
-        "weight-service",
-        "wellness-service",
-        "workout-service",
-    )
-)
+# The first path segments of the Garmin Connect API that garminconnect and garmin_mcp call (wire.py, the list
+# telemetry reads too). Any other segment, such as a display name in a "/latest/<name>" path, is "other".
+GARMIN_ENDPOINT_FAMILIES = wire.GARMIN_ENDPOINT_FAMILIES
 _SOURCE_RE = re.compile(r"^[a-z][a-z0-9_]{0,40}$")
 
 
@@ -1321,9 +1267,9 @@ def _package_errors(features):
         if not _has_module("sqlite3"):
             errors.append(feature_config.ERR_L6)
         return errors
-    if getattr(features, "checkin", False) and not all(_has_module(m) for m in feature_config.CHECKIN_PACKAGES):
+    if features.checkin and not all(_has_module(m) for m in feature_config.CHECKIN_PACKAGES):
         errors.append(feature_config.ERR_C4)
-    if getattr(features, "analysis_store", False) and not all(_has_module(m) for m in feature_config.CHECKIN_PACKAGES):
+    if features.analysis_store and not all(_has_module(m) for m in feature_config.CHECKIN_PACKAGES):
         errors.append(feature_config.ERR_A3)
     return errors
 
@@ -1461,7 +1407,7 @@ def patch(garmin_auth="full"):
     # Only the read tools: a write tool must never be labelled read-only.
     tool_annotations.READ_ONLY_TOOLS = tool_annotations.READ_ONLY_TOOLS | OWN_READ_TOOLS
     _upstream_write_tools()  # the snapshot, before anything below changes upstream's write sets
-    if getattr(_FEATURES, "plan_writes", False) and not keyed:
+    if _FEATURES.plan_writes and not keyed:
         _merge_write_effects(tool_annotations, tracking=bool(plan_tracking_tools(_FEATURES, key_mode=keyed)))
     # With the switches off the upstream sets stay untouched.
     _merge_tracking_effects(tool_annotations, plan_tracking_tools(_FEATURES, key_mode=keyed))
@@ -1888,7 +1834,7 @@ def _build_setup_page(config, environ):
 
 def _with_database_writes(instructions, allowed):
     """`instructions` with what the app's own database keeps, whichever text main() picked."""
-    if getattr(_FEATURES, "activity_feedback", False) and "log_feedback" in allowed:
+    if _FEATURES.activity_feedback and "log_feedback" in allowed:
         # ACTIVITY_FEEDBACK=on: log_feedback's activity form also keeps the activity's date, sport, band and time.
         instructions = server_instructions.with_activity_feedback(instructions)
     if allowed & CHECKIN_WRITE_TOOLS:
@@ -1904,7 +1850,7 @@ def _skills_overrides(features, allowed):
     """SKILLS=on: {"extensions": [the MCP Skills extension]}, serving the workflow guides whose tools are in
     `allowed` (skills_server.py, docs/skills.md), and the startup line naming them. Off: {}, and skills_server is
     never imported, so the server is built exactly as before."""
-    if not getattr(features, "skills", False):
+    if not features.skills:
         return {}
     import skills_server
 
