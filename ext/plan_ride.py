@@ -1961,10 +1961,7 @@ def bike_answer(bp: BikePlan, all_weeks: List[pe.Week]) -> Dict[str, Any]:
     long_s = max((pb.ride_seconds(s) for w in real for s in w.sessions if s.role == "long"), default=0.0)
     feas = feasibility(bp, len([w for w in all_weeks if w.kind != "week0"]), peak_s, long_s)
     acwr = acwr_answer(bp, all_weeks)
-    if ctx.load is not None and not ctx.load.lpm:
-        ctx.missing.append("training_load")
-    elif ctx.load is not None and not ctx.load.checks:
-        ctx.missing.append("garmin_load")
+    pe.note_missing_load(ctx.load, ctx.missing)
     basis_weeks: Dict[str, Dict[str, Any]] = {
         w.start.isoformat(): {"base_s": sw(w).base}
         for w in all_weeks
@@ -2007,21 +2004,7 @@ def bike_answer(bp: BikePlan, all_weeks: List[pe.Week]) -> Dict[str, Any]:
     }
     inv = bike_invariants_built(bp, all_weeks)
     inv = [{k: v for k, v in x.items() if k != "problems"} for x in inv]
-    plan["invariants"] = {
-        "ok": all(x["ok"] for x in inv),
-        "failed": [x for x in inv if not x["ok"]],
-        "checked": [x["id"] for x in inv if not x.get("not_enforced")],
-        "not_enforced": [{"id": x["id"], "detail": x["detail"]} for x in inv if x.get("not_enforced")],
-        "held": [
-            {
-                "id": x["id"],
-                "days": len(x["held"]),
-                "detail": "above the limit with nothing left to cut: " + "; ".join(x["held"][:5]),
-            }
-            for x in inv
-            if x.get("held")
-        ],
-    }
+    plan["invariants"] = pe.invariants_answer(inv)
     plan["what_if"] = []
     return plan
 

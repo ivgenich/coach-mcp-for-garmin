@@ -7726,6 +7726,51 @@ def structure_text(s: Session, paces: Paces) -> str:
     return ", ".join(one(st) for st in s.steps)
 
 
+def invariants_answer(inv: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
+    """A plan answer's "invariants" block from the checked invariants: ok, failed, checked, not_enforced and held,
+    in that order. Every planner builds it here (1.4.1 review R6: five copies before)."""
+    return {
+        "ok": all(i["ok"] for i in inv),
+        "failed": [i for i in inv if not i["ok"]],
+        "checked": [i["id"] for i in inv if not i.get("not_enforced")],
+        "not_enforced": [{"id": i["id"], "detail": i["detail"]} for i in inv if i.get("not_enforced")],
+        "held": [
+            {
+                "id": i["id"],
+                "days": len(i["held"]),
+                "detail": "above the limit with nothing left to cut: " + "; ".join(i["held"][:5]),
+            }
+            for i in inv
+            if i.get("held")
+        ],
+    }
+
+
+def note_missing_load(load: Optional["LoadModel"], missing: List[str]) -> None:
+    """The planned-load model's gaps in the answer's missing: training_load without a per-minute load (lpm),
+    else garmin_load without Garmin's own load to check it against (shared by every planner, review R6)."""
+    if load is not None and not load.lpm:
+        missing.append("training_load")
+    elif load is not None and not load.checks:
+        missing.append("garmin_load")
+
+
+def b_race_json(s: Session) -> Dict[str, Any]:
+    """A B race of any sport as the swim, ride and multisport plans show it (its kind as the structure)."""
+    return {
+        "key": s.key,
+        "date": s.date.isoformat(),
+        "weekday": WEEKDAYS[s.date.weekday()],
+        "role": s.role,
+        "km": 0.0,
+        "minutes": None,
+        "pace": None,
+        "hard_or_long": True,
+        "structure": s.note,
+        "steps": [],
+    }
+
+
 def session_json(s: Session, paces: Paces) -> Dict[str, Any]:
     if s.raw is not None:  # a rebuilt plan's day up to today: as stored
         return copy.deepcopy(s.raw)
@@ -8184,23 +8229,12 @@ def build_plan(
     ctx.warnings.extend(blocked_run_warning(weeks))
     ctx.warnings.extend(calendar_warnings(snap.fixed, weeks, inputs, ctx.windows, snap.today))
     drop_unused_band_warnings(weeks, ctx.warnings)
-    if ctx.load is not None and not ctx.load.lpm:
-        ctx.missing.append("training_load")
-    elif ctx.load is not None and not ctx.load.checks:
-        ctx.missing.append("garmin_load")
+    note_missing_load(ctx.load, ctx.missing)
     plan: Dict[str, Any] = {
         "kind": "training_plan",
         "rules_version": RULES_VERSION,
         "race": race_block(inputs, paces),
-        "b_races": [
-            {
-                "date": w.race.date.isoformat(),
-                "kind": w.race.kind,
-                "mini_taper": [w.mini[0].isoformat(), w.mini[-1].isoformat()],
-                "recovery": [w.recovery[0].isoformat(), w.recovery[-1].isoformat()],
-            }
-            for w in ctx.windows
-        ],
+        "b_races": b_races_answer(ctx.windows),
         "start": {
             "km0": km(ctx.km0),
             "longest_run_8w_km": km(ctx.longest) if snap.longest_run_8w_m else None,
@@ -8224,21 +8258,7 @@ def build_plan(
         inv = check_invariants(plan, rules)
     else:
         inv, kept = merged_invariants(plan, rules)
-    plan["invariants"] = {
-        "ok": all(i["ok"] for i in inv),
-        "failed": [i for i in inv if not i["ok"]],
-        "checked": [i["id"] for i in inv if not i.get("not_enforced")],
-        "not_enforced": [{"id": i["id"], "detail": i["detail"]} for i in inv if i.get("not_enforced")],
-        "held": [
-            {
-                "id": i["id"],
-                "days": len(i["held"]),
-                "detail": "above the limit with nothing left to cut: " + "; ".join(i["held"][:5]),
-            }
-            for i in inv
-            if i.get("held")
-        ],
-    }
+    plan["invariants"] = invariants_answer(inv)
     if kept:
         plan["invariants"]["history"] = kept
         plan["warnings"] = _dedupe(

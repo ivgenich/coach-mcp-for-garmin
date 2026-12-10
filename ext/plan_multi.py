@@ -3410,18 +3410,7 @@ def _session_json(mp: MultiPlan, s: pe.Session) -> Dict[str, Any]:
         out["brick"] = True
         return out
     if s.role == "b_race":  # 1.2: as every single-sport plan shows a B race (its kind as the structure)
-        return {
-            "key": s.key,
-            "date": s.date.isoformat(),
-            "weekday": pe.WEEKDAYS[s.date.weekday()],
-            "role": s.role,
-            "km": 0.0,
-            "minutes": None,
-            "pace": None,
-            "hard_or_long": True,
-            "structure": s.note,
-            "steps": [],
-        }
+        return pe.b_race_json(s)
     return mp.planner_of(s).session_json(s)
 
 
@@ -4800,10 +4789,7 @@ def multi_answer(mp: MultiPlan, anchored: bool, born: Optional[dt.date]) -> Dict
     echo = inputs.echo()
     summ = multi_summary(mp, merged)
     feas = multi_feasibility(mp, len([w for w in merged if w.kind != "week0"]), summ["by_sport"])
-    if mp.model is not None and not mp.model.lpm:
-        mp.missing.append("training_load")
-    elif mp.model is not None and not mp.model.checks:
-        mp.missing.append("garmin_load")
+    pe.note_missing_load(mp.model, mp.missing)
     first_ctx = next(p.ctx for p in mp.planners.values() if p.ctx is not None)
     # the overrides the coordinator applied, in order (plan_tools stores only these: _check ctx)
     first_ctx.applied_overrides = list(mp.applied_overrides)
@@ -4869,21 +4855,7 @@ def multi_answer(mp: MultiPlan, anchored: bool, born: Optional[dt.date]) -> Dict
         {k: v for k, v in x.items() if k != "problems"}
         for x in multi_invariants(mp, merged) + plan_said(mp, merged, plan["warnings"])
     ]
-    plan["invariants"] = {
-        "ok": all(x["ok"] for x in inv),
-        "failed": [x for x in inv if not x["ok"]],
-        "checked": [x["id"] for x in inv if not x.get("not_enforced")],
-        "not_enforced": [{"id": x["id"], "detail": x["detail"]} for x in inv if x.get("not_enforced")],
-        "held": [
-            {
-                "id": x["id"],
-                "days": len(x["held"]),
-                "detail": "above the limit with nothing left to cut: " + "; ".join(x["held"][:5]),
-            }
-            for x in inv
-            if x.get("held")
-        ],
-    }
+    plan["invariants"] = pe.invariants_answer(inv)
     plan["what_if"] = []
     del anchored, born
     return plan
