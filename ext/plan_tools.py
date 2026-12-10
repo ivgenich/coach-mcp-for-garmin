@@ -2910,10 +2910,17 @@ _STORE_LOCK = threading.Lock()
 
 
 def store_from_config(cfg: Any) -> Any:
-    """The app's PgPlanStore (built once, on the first call that needs it)."""
+    """The app's PgPlanStore, or with LOCAL_DB the local file's (local_db), built once, on the first call that
+    needs it."""
     with _STORE_LOCK:
         if "store" not in _STORE:
-            _STORE["store"] = ps.PgPlanStore(getattr(cfg, "database_url", None) or "")
+            path = getattr(cfg, "local_db", None)
+            if path:
+                import local_db
+
+                _STORE["store"] = local_db.store("plan", path)
+            else:
+                _STORE["store"] = ps.PgPlanStore(getattr(cfg, "database_url", None) or "")
         return _STORE["store"]
 
 

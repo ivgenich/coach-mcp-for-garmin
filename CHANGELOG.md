@@ -10,6 +10,11 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ### Added
 
+- A local database, off by default (`LOCAL_DB=on` or a file path; stdio only, not beside `DATABASE_URL` or
+  `HISTORY_SEARCH`, not with `PLAN_WRITES`): one owner-only SQLite file (Python's own `sqlite3`) keeps the plans
+  with plan tracking and feedback per activity, the check-ins and the stored analyses of a local install, with
+  the Postgres stores' rules and retention; the signed-in Garmin account is bound from one guarded read at each
+  start; no history search or worker ([Local database](docs/local-database.md)).
 - Evals for 1.4.0: get_metric_trend (M01, M02), the explain field (X01), felt harder than usual (U01) and
   log_feedback's activity form (L36, L37) in new analysis and activity-feedback worlds; A01 asks for the fins
   lengths to be called suspected and runs in the coach Project too; the ladder grader reads conditions, other

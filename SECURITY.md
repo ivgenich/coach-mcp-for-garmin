@@ -446,6 +446,33 @@ only the app's own database, never Garmin, and adds one read-only tool, `get_met
   150 of the 300 daily calls. With the switch off, `analyze_activity` stores nothing and its answer is
   the same byte for byte.
 
+## How the local database behaves
+
+Off by default (`LOCAL_DB`, from 1.4.1; [Local database](docs/local-database.md)). It gives a local install
+(stdio, one person, no Postgres) one SQLite file for the plan tools with plan tracking and feedback per
+activity, the check-ins and the stored analyses. Details a report may depend on:
+
+- **Local only.** `--check-config` refuses it unless `GARMIN_MCP_TRANSPORT` is `stdio`, on Railway, Render
+  and Fly.io, beside `DATABASE_URL` or `HISTORY_SEARCH=on`, and with `PLAN_WRITES=on`: with the file, no
+  tool writes to Garmin. The tools and their rules are the ones above; only where the rows are kept changes.
+- **The same rules as Postgres.** Each store is the memory store its module's contract tests hold equal to
+  the Postgres one, kept in the file: each call is one SQLite transaction that rolls back on any failure.
+  Values are checked in Python before anything is written, as on Postgres; no Garmin text is stored.
+- **The file.** Created owner-only (0600, its folder 0700) under the user's data folder, or at the absolute
+  path given; an existing file others can read is made owner-only when opened. It holds no Garmin login, key
+  or token. Deleting it is the local `HISTORY_FORGET`.
+- **The account.** With no history index, the app reads the signed-in profile id itself at each start (one
+  Garmin read of today's daily summary through the call guard, like a tool's) and keeps the first account's
+  fingerprint in the file. A later, different account is flagged and nothing is overwritten: the plans are
+  hidden and the check-ins and analyses refused, as when the history index flags another account.
+- **Retention.** The Postgres stores' own, at each start and once a day, and on each check-in and analysis
+  write and read.
+- **Logs.** A failure logs a fixed line with the error's class name only: never a value, an account, a key
+  or the file's path.
+
+A local database a hosted server can turn on, a file created readable by others, or a value or path in a
+log line is in scope.
+
 ## Known advisories
 
 None. The advisory listed here until 1.2.1 (garminconnect 0.3.4 and older save the Garmin login

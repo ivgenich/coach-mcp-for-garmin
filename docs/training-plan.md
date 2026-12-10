@@ -23,7 +23,8 @@ week you want to reach and holds there.
 | `PLAN_TRACKING` | `on` (default `off`; it needs `PLAN_TOOLS=on`): links finished activities to the active plan's sessions and serves `plan_activate` and `log_feedback` ([Tracking](#tracking)) and `plan_review_week` ([Weekly review](#weekly-review)); with `PLAN_WRITES=on` too, also `plan_apply_changes` |
 | `ACTIVITY_FEEDBACK` | `on` (default `off`; it needs `PLAN_TRACKING=on`; from 1.4.0): `log_feedback` also takes a Garmin `activity_id`, one record per activity ([Feedback per activity](#feedback-per-activity)) |
 
-`PLAN_TOOLS=on` needs `HISTORY_SEARCH=on` (the previews are kept in the same Postgres, schema `history`) and
+`PLAN_TOOLS=on` needs `HISTORY_SEARCH=on` (the previews are kept in the same Postgres, schema `history`; a
+local install uses `LOCAL_DB` instead, [Local database](local-database.md)) and
 `GARMIN_AUTH=full` (Garmin's Personal API key does not serve the lactate threshold, the race predictions or
 the calendar). Set it on the app service only: `--check-config` refuses it on `ROLE=worker` and
 `ROLE=enqueue`. With `HISTORY_FORGET=yes` the plan tools are off, like the history tools. The default

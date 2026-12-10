@@ -180,7 +180,7 @@ EXTRA_READ_ONLY_TOOLS = frozenset(
 # GARMIN_ENABLED_TOOLS may narrow them away like any other tool.
 HISTORY_TOOLS = frozenset({"find_similar_weeks", "search_history"})
 # The training-plan read tools (plan_tools.py): they join the allowed list only with PLAN_TOOLS=on (which needs
-# HISTORY_SEARCH=on, GARMIN_AUTH=full and ROLE=app), outside config/enabled-tools.txt, like HISTORY_TOOLS.
+# HISTORY_SEARCH=on or LOCAL_DB, GARMIN_AUTH=full and ROLE=app), outside config/enabled-tools.txt, like HISTORY_TOOLS.
 # plan_assess and plan_preview call Garmin (the call guard counts them); plan_get reads only Postgres.
 PLAN_READ_TOOLS = frozenset({"plan_assess", "plan_get", "plan_preview"})
 # The plan tracking write tools (PLAN_TRACKING=on, which needs PLAN_TOOLS=on): log_feedback (RPE and pain) and
@@ -459,7 +459,7 @@ def allowed_tools(environ):
         read_only = read_only | (HISTORY_TOOLS - write)
         if available is not None:
             available = frozenset(available) | HISTORY_TOOLS
-    if features.plan_tools and features.history and features.role == "app" and available is None:
+    if features.plan_tools and _plan_db(features) and features.role == "app" and available is None:
         baked = list(baked) + sorted(PLAN_READ_TOOLS)
         read_only = read_only | (PLAN_READ_TOOLS - write)
         if getattr(features, "plan_tracking", False):
@@ -483,6 +483,7 @@ def allowed_tools(environ):
         and features.plan_tools
         and features.history
         and features.role == "app"
+        and not _local_db(features)
         and available is None
     ):
         # Only from the switch: never from the file or GARMIN_ENABLED_TOOLS, and never an upstream write tool.
@@ -491,6 +492,11 @@ def allowed_tools(environ):
             allowed = allowed | (PLAN_APPLY_TOOLS - _upstream_write_tools())
     allowed = allowed | ((checkin_tool_names(features) & CHECKIN_WRITE_TOOLS) - _upstream_write_tools())
     return allowed | (plan_tracking_tools(features, key_mode=available is not None) - _upstream_write_tools())
+
+
+def _plan_db(features):
+    """True when the plans have a database: the history's (HISTORY_SEARCH=on) or the local file (LOCAL_DB)."""
+    return bool(features.history) or bool(_local_db(features))
 
 
 def analysis_tool_names(features):
@@ -515,7 +521,7 @@ def plan_tracking_tools(features, *, key_mode=False):
     if key_mode or not (
         getattr(features, "plan_tracking", False)
         and features.plan_tools
-        and features.history
+        and _plan_db(features)
         and features.role == "app"
     ):
         return frozenset()
@@ -1304,6 +1310,11 @@ def _package_errors(features):
         _has_module(m) for m in feature_config.HISTORY_PACKAGES
     ):
         errors.append(feature_config.ERR_H11)
+    if _local_db(features):
+        # The local file needs only the standard library's sqlite3, never the Postgres driver.
+        if not _has_module("sqlite3"):
+            errors.append(feature_config.ERR_L6)
+        return errors
     if getattr(features, "checkin", False) and not all(_has_module(m) for m in feature_config.CHECKIN_PACKAGES):
         errors.append(feature_config.ERR_C4)
     if getattr(features, "analysis_store", False) and not all(_has_module(m) for m in feature_config.CHECKIN_PACKAGES):
@@ -1460,6 +1471,8 @@ def patch(garmin_auth="full"):
 # small functions here that look that state up at call time, and _setup_features() calls them by name, so a
 # test that sets launch._GUARD or patches launch._start_catch_up sees the same behaviour as before the split.
 _optional = feature_startup.optional
+_local_db = feature_startup.local_db
+_start_local_upkeep_fn = feature_startup.start_local_upkeep
 _history_tools_wanted = feature_startup.history_tools_wanted
 _register_history_tools = feature_startup.register_history_tools
 _plan_tools_wanted = feature_startup.plan_tools_wanted
@@ -1499,6 +1512,7 @@ def _setup_features(features, environ, allowed=frozenset()):
         or features.history_forget
         or _checkin_wanted(features)
         or _analysis_wanted(features)
+        or _local_db(features)
     ):
         _configure_logging()
     for note in features.notes:
@@ -1559,6 +1573,14 @@ def _setup_features(features, environ, allowed=frozenset()):
     elif features.role == "app" and features.database_url_set:
         # ANALYSIS_STORE off: still delete the analyses past the retention an earlier run stored (if the table is there).
         _start_analysis_retention(features)
+    if _local_db(features) and features.role == "app":
+        # LOCAL_DB: the bound Garmin account, finished plans and the retention, at startup and once a day.
+        _start_local_upkeep(features)
+
+
+def _start_local_upkeep(features):
+    """feature_startup.start_local_upkeep() with this process's call guard."""
+    return _start_local_upkeep_fn(features, lambda: _GUARD)
 
 
 def _refresh_app_token():
