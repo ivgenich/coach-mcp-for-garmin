@@ -76,6 +76,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
   quoted value that is not a field name becomes `'…'` ([How it works](docs/how-it-works.md)).
 - CI's Postgres service and `scripts/ci-smoke.sh` pin `pgvector/pgvector` by digest too, as `compose.history.yaml` does;
   the pin-drift check compares tag and digest.
+- The image starts Caddy with an empty environment plus the five names it needs, instead of removing a list of
+  secret names, so a secret setting a later release adds cannot reach it by being left off the list.
 
 ## [1.4.0] - 2026-12-10
 

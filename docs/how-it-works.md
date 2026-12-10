@@ -158,7 +158,9 @@ straight from `entrypoint.sh` into Python: no Caddy, no web server, no volume. I
 app stores its Garmin login in Postgres sealed with `HISTORY_TOKEN_KEY`, and the worker reads it
 from there and never refreshes it ([History worker](history-worker.md)). The secrets of the
 optional features (`OTEL_EXPORTER_OTLP_HEADERS`, `DATABASE_URL`, `HISTORY_TOKEN_KEY`) go to
-Python only, never to Caddy, and the server takes them out of its environment once read.
+Python only, never to Caddy, and the server takes them out of its environment once read. Caddy
+starts with an empty environment plus `PATH`, `HOME`, its two ports and `EDGE_CLIENT_IP_HEADER`, so
+no setting reaches it unless `entrypoint.sh` names it.
 
 ## Text from Garmin is untrusted
 
