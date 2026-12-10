@@ -202,6 +202,7 @@ class _Durable:
 
     _TABLES: Dict[str, str] = {}
     _OPS: Tuple[str, ...] = ()
+    LOCAL = True  # the tools' answers name the local way out (delete the file), never HISTORY_FORGET
 
     def _attach(self, db: LocalDB) -> None:
         self._db = db

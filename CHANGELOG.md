@@ -39,8 +39,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
   `HISTORY_SEARCH`, not with `PLAN_WRITES`): one owner-only SQLite file (Python's own `sqlite3`) keeps the plans
   with plan tracking and feedback per activity, the check-ins and the stored analyses of a local install, with
   the Postgres stores' rules and retention; the signed-in Garmin account is bound from one guarded read at each
-  start, once Garmin's client is up, and again every 15 minutes while that read fails; no history search or worker
-  ([Local database](docs/local-database.md)).
+  start, once Garmin's client is up, and again every 15 minutes while that read fails; with another account the
+  answers say to sign in to the first one again or delete the file, never `HISTORY_FORGET`; no history search or
+  worker ([Local database](docs/local-database.md)).
 - The Claude Desktop bundle has the setting **Keep plans, check-ins and analyses on this computer**, off unless
   ticked: it turns on the local database with the check-in, the stored analyses and, in `full` mode, the plans
   with tracking and feedback per activity; never plan writes. The README's first screen says so

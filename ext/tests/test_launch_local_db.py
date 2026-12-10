@@ -102,7 +102,7 @@ class ToolsOnTheFile(Local):
 
         for module in (plan_tracking, activity_feedback, checkin):
             self.addCleanup(module.configure, *((None, None) if module is checkin else (None,)))
-        for module in (plan_tools, checkin_tools):
+        for module in (plan_tools, checkin_tools, analysis_tools):
             patcher = mock.patch.dict(module._STORE, clear=True)
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -116,6 +116,7 @@ class ToolsOnTheFile(Local):
         client = FakeClient([{"userProfileId": 777}] * 4)
         plan_tools.register(adder, cfg, lambda: client, today=lambda: TODAY)
         checkin_tools.register(adder, cfg, lambda: client, today=lambda: TODAY)
+        analysis_tools.register(adder, cfg, lambda: client, today=lambda: TODAY)
 
     def call(self, name, **kwargs):
         import asyncio
@@ -123,7 +124,7 @@ class ToolsOnTheFile(Local):
         return asyncio.run(self.added[name](**kwargs))
 
     def test_plans_and_check_ins_are_kept_in_the_file(self):
-        self.assertEqual(self.call("plan_get"), plan_tools.TEXT_NO_ACCOUNT)  # no account bound yet
+        self.assertEqual(self.call("plan_get"), plan_tools.TEXT_NO_ACCOUNT_LOCAL)  # no account bound yet
         plans = local_db.store("plan", self.path)
         fp, _ = plans.bind_account("777")
         pid, _, _ = plans.save_preview(fp, None, dt.date(2027, 4, 4), 1, {}, {"weeks": []}, "b" * 64)
@@ -134,6 +135,27 @@ class ToolsOnTheFile(Local):
         self.assertEqual(restarted.get_plan(fp, pid)["status"], "active")
         (row,) = local_db.SqliteCheckinStore(local_db.LocalDB(self.path)).checkins(fp, TODAY, TODAY)
         self.assertEqual(row["feel"], 4)
+
+    def test_another_account_names_the_local_way_out(self):
+        """HISTORY_FORGET=yes would stop a local server at startup: the texts say to delete the file instead."""
+        local_db.store("plan", self.path).bind_account("888")  # the file is someone else's; Garmin answers 777
+        local_db.store("plan", self.path).bind_account("777")  # flagged
+        texts = {
+            "plan_get": self.call("plan_get"),
+            "log_checkin": self.call("log_checkin", feel=4),
+            "get_metric_trend": self.call(
+                "get_metric_trend", metric="ef", sport="run", start_date="2026-11-01", end_date="2026-11-30"
+            ),
+        }
+        self.assertEqual(texts["plan_get"], plan_tools.TEXT_NO_ACCOUNT_LOCAL)
+        self.assertEqual(texts["log_checkin"], checkin_tools.TEXT_OTHER_ACCOUNT_LOCAL)
+        self.assertEqual(texts["get_metric_trend"], analysis_tools.TEXT_OTHER_ACCOUNT_LOCAL)
+        for name, text in texts.items():
+            with self.subTest(name):
+                self.assertTrue(text.startswith("No data: "))
+                self.assertIn("docs/local-database.md", text)
+                self.assertNotIn("HISTORY_FORGET", text)
+                self.assertNotIn("history index", text)
 
 
 class FakeGuard:

@@ -61,6 +61,12 @@ TEXT_OTHER_ACCOUNT = (
     "so the stored analyses are off. The server owner can sign in to that account again, or start over with "
     "HISTORY_FORGET=yes (docs/history-search.md#forgetting)."
 )
+# The local database (LOCAL_DB): HISTORY_FORGET needs DATABASE_URL, so the way out is deleting the file.
+TEXT_OTHER_ACCOUNT_LOCAL = (
+    "No data: the local database belongs to another Garmin account than the one this server is signed in to, so "
+    "the stored analyses are off. Sign in to that account again, or quit Claude and delete the database file to "
+    "start over (docs/local-database.md)."
+)
 TEXT_DB = "No data: the analysis database did not answer. Try again in a few minutes."
 TEXT_STARTING = "No data: the analysis database is still starting (its table is being created). Try again in a minute."
 
@@ -166,7 +172,7 @@ class AnalysisService:
             return TEXT_NO_ACCOUNT
         if isinstance(exc, (cs.AccountRefused, ast.AccountRefused)):
             self._accounts.forget_account()
-            return TEXT_OTHER_ACCOUNT
+            return TEXT_OTHER_ACCOUNT_LOCAL if getattr(store, "LOCAL", False) else TEXT_OTHER_ACCOUNT
         if isinstance(exc, garmin_guard.GuardBlocked):
             return tool_errors.client_text(tool_errors.RATE_LIMITED)
         if isinstance(exc, checkin_tools.GarminLookupFailed):
