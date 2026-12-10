@@ -842,6 +842,18 @@ class OtherSections(unittest.TestCase):
         self.assertEqual((sleep["nights"], sleep["nights_under_6h"], sleep["avg_hhmm"]), (1, 1, "5:30"))
         self.assertEqual(ws.sleep_section([None] * 7)["nights_under_6h"], None)
 
+    def test_a_night_just_under_6_h_counts_as_daily_reads_it(self):
+        """1.4.1 review C33: weekly compared the raw hours and daily the hours rounded to 2 places, so 21,582 to
+        21,599 s of sleep was a short night for weekly only."""
+        import daily_status as ds
+
+        for seconds, short in ((21590, False), (21581, True), (21600, False)):
+            with self.subTest(seconds=seconds):
+                raw = {"dailySleepDTO": {"calendarDate": "2026-03-02", "sleepTimeSeconds": seconds}}
+                night = ws.parse_sleep(raw, dt.date(2026, 3, 2))
+                self.assertEqual(ws.sleep_section([night])["nights_under_6h"], int(short))
+                self.assertEqual(ds.sleep_hours(raw, "2026-03-02") < ds.THRESHOLDS["sleep_h"], short)
+
     def test_weight_change_only_for_a_weigh_in_inside_the_week(self):
         weighs = ws.parse_weigh_ins(FX["weigh_ins"])
         body = ws.body_section(weighs, START, END)

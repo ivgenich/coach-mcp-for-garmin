@@ -64,6 +64,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
   9998-12-31 instead of "Internal server error" (the day search's margins overflowed).
 - `find_similar_weeks` with an `end_date` whose week is not built yet uses the newest stored week with a note,
   instead of saying the day is not in the index while naming a range that holds it.
+- `get_weekly_status` counts a night as under 6 h as `get_daily_status` does (its hours rounded to 2 places): a
+  night of 5 h 59 min 42 s to 5 h 59 min 59 s was short for the weekly report only.
 
 ## [1.4.0] - 2026-12-10
 

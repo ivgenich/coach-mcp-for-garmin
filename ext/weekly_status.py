@@ -540,7 +540,7 @@ def sleep_section(nights: List[Optional[Dict[str, Any]]], sleep_h: Optional[floa
         "avg_h": round(avg, 2),
         "avg_hhmm": sc.hours_to_hmm(avg),
         "nights": len(got),
-        "nights_under_6h": sum(1 for h in hours if h < sleep_h),
+        "nights_under_6h": sum(1 for h in hours if sc.sleep_hours(h) < sleep_h),
         "avg_score": sc.rnd(sum(scores) / len(scores)) if scores else None,
     }
 

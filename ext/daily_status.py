@@ -520,7 +520,7 @@ def sleep_end_local(dto: Optional[Dict[str, Any]], zone: ZoneInfo) -> Optional[s
 
 def sleep_hours(payload: Any, day: str) -> Optional[float]:
     dto = night(payload, day)
-    return round(dto["sleepTimeSeconds"] / 3600, 2) if dto else None
+    return sc.sleep_hours(dto["sleepTimeSeconds"] / 3600) if dto else None
 
 
 def extract_sleep(payload: Any, day: str, zone: ZoneInfo) -> Dict[str, Any]:
@@ -542,7 +542,7 @@ def extract_sleep(payload: Any, day: str, zone: ZoneInfo) -> Dict[str, Any]:
     if dto is None:
         return out
     seconds = dto["sleepTimeSeconds"]
-    out["sleep_hours"] = round(seconds / 3600, 2)
+    out["sleep_hours"] = sc.sleep_hours(seconds / 3600)
     out["sleep_hhmm"] = sc.hours_to_hmm(seconds / 3600)
     out["sleep_score"] = _pos_int(sc.dig(dto, "sleepScores", "overall", "value"))
     out["rem_min"] = _minutes(dto.get("remSleepSeconds"))

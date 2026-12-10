@@ -335,6 +335,13 @@ def hours_to_hmm(hours: Any) -> Optional[str]:
     return f"{total_min // 60}:{total_min % 60:02d}"
 
 
+def sleep_hours(hours: float) -> float:
+    """A night's hours as the sleep rules compare them with their limit, rounded to 2 places: daily_status's
+    sleep_hours and weekly_status's nights_under_6h, so a 21,590 s night is "under 6 h" in neither (1.4.1 review
+    C33: weekly compared the raw hours)."""
+    return round(hours, 2)
+
+
 # --- report text (shared by daily_status and weekly_status) ---------------------
 
 NO_VALUE = "no data"  # a null value in the report text
