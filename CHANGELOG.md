@@ -45,6 +45,22 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 - The five server instruction texts are joined from named parts, each rule written once; a test pins the SHA-256
   of every text the server can send. This change alone leaves every text the same, byte for byte.
+- `log_feedback` and `log_checkin`: sharp or worsening pain the athlete reports while logging it is a red flag, so
+  the descriptions ask for the referral sentence first; pain logged before keeps `pain_cap`'s advice
+  ([Daily status](docs/daily-status.md#rules-version-5)).
+
+### Fixed
+
+- The red-flag rule in the server instructions and at the start of the `get_daily_status`, `log_feedback` and
+  `log_checkin` descriptions now asks for the referral sentence word for word and for no cause named, as the
+  coach Project and the skills do; the instructions say the fixed rules and the data rule in fewer words to make
+  room (every text stays within 2,000 characters).
+- The server instructions no longer say that every `No data:` answer means Garmin has none (a store that did not
+  answer or another active plan also starts so): "its text says why".
+- `log_feedback` with `ACTIVITY_FEEDBACK=on`: the read-back is one full sentence for the activity form, as
+  `log_checkin`'s, and both descriptions say to repeat what a call by date or key stored; a swim length's `n` is
+  `lengths[].n` of `analyze_activity`'s detailed answer, never Claude's own count
+  ([Feedback per activity](docs/training-plan.md#feedback-per-activity)).
 
 ## [1.4.0] - 2026-12-10
 

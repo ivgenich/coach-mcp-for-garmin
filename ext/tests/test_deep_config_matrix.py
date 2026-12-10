@@ -99,10 +99,11 @@ MAIN_DEFAULT_TOOLS = frozenset(
     }
 )
 # SHA-256 of INSTRUCTIONS and INSTRUCTIONS_KEY (1.0.5, plus 1.2.4's compare_periods sentence, 1.3.1's red-flag rule
-# at the start, and 1.4.0's route to analyze_activity with the shorter wording that keeps every switch combination
-# within 2,000 characters): the switches off must keep them word for word.
-MAIN_INSTRUCTIONS_SHA256 = "dc66de97b58e75d61930b4b2b18671996b1770a54ed2a531bb13e50baf0e6d97"
-MAIN_KEYMODE_INSTRUCTIONS_DIGEST = "629768a587b2a0469312b64efb8ed871685da931b225531af024eafc9fc5320e"
+# at the start, 1.4.0's route to analyze_activity with the shorter wording that keeps every switch combination
+# within 2,000 characters, and 1.4.1's red-flag rule that names no cause and asks for the sentence word for word,
+# with "No data:" texts read for their reason): the switches off must keep them word for word.
+MAIN_INSTRUCTIONS_SHA256 = "54f93768671f2e5ef941d5fa9cc49aa2ad891a2e1a4e7d32e4e1910ad9ff39b6"
+MAIN_KEYMODE_INSTRUCTIONS_DIGEST = "6e1f92e22b6a2c4716ecc6ea72bbd5e9db0b3d8cfc87144e1ce85b3d4ddcf407"
 
 HISTORY_TOOLS = frozenset({"find_similar_weeks", "search_history"})
 PLAN_READ = frozenset({"plan_assess", "plan_get", "plan_preview"})

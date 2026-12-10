@@ -441,8 +441,16 @@ class SwitchOn(Base):
         for rule in rules:
             with self.subTest(rule=rule):
                 self.assertIn(rule, self.description)
-        for word in ("activity_id", "read_back_en", "srpe", "missing", "get_daily_status", *af.EQUIPMENT):
+        for word in ("activity_id", "read_back_en", "get_daily_status", *af.EQUIPMENT):
             self.assertIn(word, self.description)
+        # 1.4.1 (review D7): one read-back rule for the activity form, in log_checkin's words; the other forms repeat
+        # what was stored, as the off text says.
+        self.assertIn("With activity_id, read the values back in one line, call only after a yes", self.description)
+        self.assertIn("other calls: repeat what was stored", self.description)
+        self.assertIn("After it stores, repeat what it stored in one line.", pt.FEEDBACK_DESCRIPTION)
+        # 1.4.1 (review D5): pain reported as sharp now gets the red-flag sentence even when it is logged.
+        for text in (self.description, pt.FEEDBACK_DESCRIPTION):
+            self.assertTrue(text.startswith(pt.ds.RED_FLAG_NOTE + "\n\n" + pt.ds.RED_FLAG_LOG + " Store how a"))
         for word in af.LENGTH_CLASSES:
             self.assertIn(word, self.description)
         self.assertTrue(self.description.isascii())
@@ -750,7 +758,9 @@ class PainWithActivity(Base):
         self.assertEqual(self.client.calls, [])
 
     def test_description_says_where_ids_and_lengths_come_from(self):
-        for words in ("get_activities_by_date", "n as in analyze_activity", "pain 0, sharp false ignored", "[] none"):
+        # 1.4.1 (review D1): a length's n comes from analyze_activity's detailed answer, never Claude's own count.
+        n_rule = "n: lengths[].n of analyze_activity detailed, never your own count"
+        for words in ("get_activities_by_date", n_rule, "pain 0, sharp false ignored", "[] none"):
             self.assertIn(words, self.description)
         # Round 2 (1.4.0, N4): activity_id goes alone (ACTIVITY_ALONE_DETAIL), so the plan session is two calls.
         self.assertIn(
@@ -760,14 +770,14 @@ class PainWithActivity(Base):
 
     def test_both_descriptions_fit_2048_characters(self):
         """Claude Code before v2.1.296 cut a tool description after 2,048 characters (test_launch); the off text
-        stays as it was, the on text is its own and keeps headroom."""
+        stays as it was, the on text is its own. 1.4.1 spent its headroom on the length rule, the read-back and the
+        red-flag words (review D1, D4, D5, D7): both are within 2,048 measured here."""
         off_tool, off = self.register(False, ps.MemoryPlanStore())
         self.assertEqual(off, pt.FEEDBACK_DESCRIPTION)
         for text in (off, self.description):
             with self.subTest(chars=len(text)):
                 self.assertLessEqual(len(text), 2048)
                 self.assertTrue(text.isascii())
-        self.assertLessEqual(len(self.description), 1900)
 
 
 class ReadHelpers(Base):

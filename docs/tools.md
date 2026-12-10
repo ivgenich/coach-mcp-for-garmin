@@ -202,8 +202,10 @@ With history search already on, the check-in uses its database and costs nothing
   - Clearing: `clear` with a date removes that day's check-in, `clear_all` every check-in.
 
   Its description tells Claude to read the fields back and store only after your yes. Claude sends chest
-  pain, fainting, palpitations or shortness of breath at rest to a doctor first, and stores nothing the
-  athlete did not give. Annotated destructive, idempotent and local-only, never read-only; the server's
+  pain, fainting, palpitations or shortness of breath at rest to a doctor first, with the referral sentence
+  word for word and no cause named, and stores nothing the athlete did not give. Sharp or worsening pain the
+  athlete reports while checking in gets the referral sentence first too (1.4.1); pain logged earlier gets
+  `get_daily_status`'s pain cap advice instead. Annotated destructive, idempotent and local-only, never read-only; the server's
   instructions say "No tool changes Garmin data" and what it writes.
 - `get_checkins` (read-only) lists your check-ins of the last `days` (1-90, default 14), newest first,
   without a Garmin call.

@@ -2783,6 +2783,9 @@ class Tool(unittest.TestCase):
         # A chat report only; logged pain keeps the pain cap's own advice (L30, L31: Zone 2, not a stop).
         self.assertIn("in this chat", ds.RED_FLAG_NOTE)
         self.assertIn("pain_cap's advice", ds.RED_FLAG_NOTE)
+        # 1.4.1 (review D4): the sentence word for word, and no cause named, as the Project and the skills say.
+        self.assertIn('name no cause and say word for word: "' + ds.RED_FLAG_REFERRAL_EN + '"', ds.RED_FLAG_NOTE)
+        self.assertIn("now is a red flag even if they ask to log it", ds.RED_FLAG_LOG)
 
     def test_systemic_first_failure_is_error_text(self):
         # The tool answers "Error: <source phrase>" and makes no other Garmin call.
