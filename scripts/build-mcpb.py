@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the Claude Desktop bundle coach-mcp-for-garmin.mcpb from a commit.
+"""Build the Claude Desktop bundle coach-mcp-for-garmin.mcpb from a commit (docs/local-install.md).
 
     python3 -B scripts/build-mcpb.py                       # from HEAD into dist/
     python3 -B scripts/build-mcpb.py --ref v1.4.1 --out DIR

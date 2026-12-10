@@ -71,6 +71,9 @@ connectors (a test server, for example), turn on only one of them per chat there
 
 ## Claude Code
 
+Without a server at all, Claude Code can start the server itself on your computer:
+[Local install](local-install.md). The rest of this section connects it to your deployed server.
+
 Logged in to Claude Code with the same claude.ai account, you already have the connector.
 To connect Claude Code on its own instead:
 

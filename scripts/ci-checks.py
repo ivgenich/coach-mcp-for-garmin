@@ -87,7 +87,8 @@
         checks it is the bundle's). With --print: print
         X.Y.Z alone (for scripts/ci-smoke.sh). compose.yaml and
         compose.history.yaml name the published images by one exact version,
-        never "latest"; on a tag push that version must be X.Y.Z too.
+        never "latest", and the uvx lines of docs/local-install.md and the
+        README one release tag; on a tag push both must be X.Y.Z too.
     python -B scripts/ci-checks.py complexity [--ruff PATH] [--update]
         The size ratchet for the files ruff.toml lets over its size limits
         (C901 branches, PLR0915 statements): ruff-ratchet.json records each
@@ -1427,6 +1428,29 @@ def compose_image_pins(compose: str, compose_history: str) -> tuple[str, list[st
     return (versions[0] if versions and not problems else ""), problems
 
 
+def local_install_pins(texts: dict[str, str]) -> tuple[str, list[str]]:
+    """(the release the docs' uvx lines install, problems). Each `coach-mcp-for-garmin@vX.Y.Z` of the given
+    {name: text} (docs/local-install.md and the README) must name one and the same version."""
+    found = {
+        (name, v) for name, text in texts.items() for v in re.findall(r"coach-mcp-for-garmin@v(\d+\.\d+\.\d+)\b", text)
+    }
+    versions = sorted({v for _, v in found})
+    if len(versions) > 1:
+        where = ", ".join(f"{name} v{v}" for name, v in sorted(found))
+        return "", [f"the uvx lines name more than one release ({where}); give them all the same vX.Y.Z"]
+    return (versions[0] if versions else ""), []
+
+
+def repo_local_install_pins() -> tuple[str, list[str]]:
+    texts = {}
+    for rel in ("README.md", os.path.join("docs", "local-install.md"), os.path.join("docs", "connect-claude.md")):
+        try:
+            texts[rel] = read(os.path.join(ROOT, rel))
+        except OSError:
+            continue
+    return local_install_pins(texts)
+
+
 def repo_image_pins() -> tuple[str, list[str]]:
     try:
         return compose_image_pins(read(COMPOSE), read(COMPOSE_HISTORY))
@@ -1446,7 +1470,8 @@ def cmd_version(args) -> int:
         return 0
     say(f"version: ext/version.py says {version}")
     pinned, problems = repo_image_pins()
-    problems = pyproject_problems(version) + server_json_problems(version) + problems
+    uvx, uvx_problems = repo_local_install_pins()
+    problems = pyproject_problems(version) + server_json_problems(version) + problems + uvx_problems
     if pinned:
         say(f"version: compose.yaml and compose.history.yaml run the published images at {pinned}")
     if os.environ.get("GITHUB_REF_TYPE") == "tag":
@@ -1459,6 +1484,8 @@ def cmd_version(args) -> int:
             problems.append(
                 f"the compose files pin the images at {pinned}, not {version}; a release names its own images"
             )
+        if uvx and uvx != version:
+            problems.append(f"the docs' uvx lines install v{uvx}, not v{version}; a release names its own tag")
     return finish("version", problems)
 
 

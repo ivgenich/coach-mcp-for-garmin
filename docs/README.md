@@ -14,6 +14,7 @@ Every page of Coach MCP for Garmin, grouped by what you want to do. New here? St
 | [Deploy on Render](deploy-render.md) | The Render Blueprint. Not yet tested |
 | [Garmin modes and login](garmin-login.md) | `full` or `key`, the setup page, the login in a terminal, the key |
 | [Connect Claude](connect-claude.md) | claude.ai, Team and Enterprise, the apps, Claude Code, other MCP clients |
+| [Local install](local-install.md) | No server: the `.mcpb` bundle for Claude Desktop or one `uvx` line for Claude Code, the Garmin login, what works locally, where the tokens live |
 
 The Render, Fly.io and Coolify guides are previews: the sign-in rate limits there rely on a
 client-IP header that `scripts/test-edge-ip.sh` has not yet checked on a real service. Railway and

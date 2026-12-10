@@ -514,7 +514,9 @@ Set `VERSION` in `ext/version.py` to the new version (the release check fails if
 differs), and `version` in `pyproject.toml`'s `[project]` table to the same (then run `uv lock`, which
 writes it into `uv.lock`; `scripts/tests/test_packaging.py` fails until it does), and in `server.json`
 both `version` and the image tag in `packages` and the `vX.Y.Z` in the `.mcpb` URL (CI's
-`scripts/ci-checks.py version` fails while they differ). Commit, then run
+`scripts/ci-checks.py version` fails while they differ), and the `@vX.Y.Z` of the `uvx` lines in
+[Local install](local-install.md) (`scripts/ci-checks.py version` on the tag refuses another). Commit,
+then run
 `python3 -B scripts/build-mcpb.py --write-server-json`: it builds the Claude Desktop bundle from that
 commit (the same bytes on every build) and writes its SHA-256 into `server.json`'s `fileSha256`; commit
 that too (a later change to a bundled file, such as `ext/`, `pyproject.toml` or `uv.lock`, needs the
@@ -707,7 +709,7 @@ that is the reminder):
    digest of each image) into the GitHub Release notes the same day, and attach the run's release
    files when you create the release: the signed provenance bundles of the two images, and the Claude
    Desktop bundle `coach-mcp-for-garmin.mcpb` with its `.sha256` and its own provenance bundle (the
-   `mcpb` job):
+   `mcpb` job; [Local install](local-install.md)):
    `gh run download <run id> -p 'release-files*' -D release-files`, then
    `gh release create vX.Y.Z --verify-tag --title X.Y.Z --notes-file <notes> release-files/*/*`.
    The repository's releases are immutable (Settings, General, Releases), so files cannot be added

@@ -64,6 +64,10 @@ In scope, this repository's code and configuration:
   that publishes them (`.github/workflows/release-image.yml` and its build action, `.github/actions/build-test-image`): any way to publish
   an image this repository's release did not build, to replace a published version, or to pass the
   checks in [Verify the image](docs/deploy-docker.md#verify-the-image) with other bytes.
+- The local install (`pyproject.toml`, `uv.lock`, `packaging/`, `scripts/build-mcpb.py` and the
+  release's `.mcpb`): any way the server it starts opens a network port, exposes a write tool or skips
+  the tool policy, or any way to pass the bundle's SHA-256 or provenance check with other bytes.
+  [The local install](#the-local-install).
 - `key` mode: any way the Garmin Personal API key or its cached access token leaves the server,
   or reaches a host other than Garmin's.
 - The filter for text from Garmin, where it does less than
@@ -445,6 +449,29 @@ only the app's own database, never Garmin, and adds one read-only tool, `get_met
   shared bucket, the window and the cooldowns), at a lower priority than the history index and within
   150 of the 300 daily calls. With the switch off, `analyze_activity` stores nothing and its answer is
   the same byte for byte.
+
+## The local install
+
+[Local install](docs/local-install.md) runs the server on your own computer, for Claude Desktop or
+Claude Code there, from the same code as the image:
+
+- **No network, no sign-in.** Claude starts the server and talks to it over stdio: it listens on no
+  port and has no sign-in or setup page (`ext/auth_config.py`). Only the program that started it can
+  talk to it. The tool policy is the image's: the read-only tools of `config/enabled-tools.txt`, and
+  no write switch works without a database.
+- **The `uvx` line is not pinned like the image.** The image installs every package by its hash and
+  is signed. `uvx --from git+...@vX.Y.Z` builds the package from that tag's source and installs the
+  exact versions `pyproject.toml` pins, but from PyPI without checking their hashes, and its build
+  backend (hatchling) as uv picks it. The `.mcpb` bundle is closer: `uv run --frozen` installs exactly
+  `uv.lock`'s packages and checks each by its hash, and the file itself carries a signed build
+  provenance and its SHA-256 on the release page. A tag can be moved by whoever controls the
+  repository; a release file cannot be changed (the repository's releases are immutable).
+- **Tokens are files in your home folder.** The Garmin login is saved in `.garminconnect` (owner-only,
+  0700 and 0600) and a base64 copy in `.garminconnect_base64`; `key` mode caches its 24-hour access
+  token in `.config/garmin-key/`. Claude Code keeps a Personal API key you pass with `--env` in plain
+  text in its settings file; Claude Desktop keeps the bundle's key as a secret setting. Anyone who can
+  read your files, or run programs as you, can use your Garmin account through them: delete them, and
+  the key in Garmin Connect, to revoke ([Local install](docs/local-install.md#remove)).
 
 ## Known advisories
 

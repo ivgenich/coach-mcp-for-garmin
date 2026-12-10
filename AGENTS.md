@@ -24,7 +24,7 @@ doc page.
 - `evals/`: the live eval suite. A live run calls the Claude API and bills `ANTHROPIC_API_KEY`.
 - `lab/`: the model-training lab. It is not part of the product and never ships in the image.
 - `licenses/`: third-party licence texts the image ships (Caddy's).
-- `packaging/` and `vendor/`: the local install's package: its commands, and
+- `packaging/` and `vendor/`: the local install's package (docs/local-install.md): its commands, and
   upstream's code copied by `scripts/vendor-upstream.py` (never edit `vendor/` by hand). The image uses
   neither.
 - `.github/`: the CI, image build and release workflows, and Dependabot's settings.

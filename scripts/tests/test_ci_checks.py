@@ -1854,6 +1854,39 @@ class PyprojectVersion(unittest.TestCase):
         self.assertRegex(text, r'(?m)^requires-python = ">=3\.12"$')
 
 
+class LocalInstallPins(unittest.TestCase):
+    """version: the docs' uvx lines install one release tag, and on a tag push the tagged one."""
+
+    def setUp(self):
+        self.cc = load()
+
+    def test_one_version_or_a_problem(self):
+        line = "uvx --from git+https://github.com/ivgenich/coach-mcp-for-garmin@v{} coach-garmin"
+        self.assertEqual(
+            self.cc.local_install_pins({"a": line.format("1.4.1"), "b": line.format("1.4.1")}), ("1.4.1", [])
+        )
+        self.assertEqual(self.cc.local_install_pins({"a": "no line"}), ("", []))
+        pinned, (problem,) = self.cc.local_install_pins({"a": line.format("1.4.1"), "b": line.format("1.4.0")})
+        self.assertEqual(pinned, "")
+        self.assertIn("a v1.4.1, b v1.4.0", problem)
+
+    def test_the_repository_names_one_and_a_tag_push_wants_it(self):
+        pinned, problems = self.cc.repo_local_install_pins()
+        self.assertEqual(problems, [])
+        self.assertRegex(pinned, r"^\d+\.\d+\.\d+$")
+        version, _ = self.cc.read_version()
+        env = {"GITHUB_REF_TYPE": "tag", "GITHUB_REF_NAME": f"v{version}"}
+        out = io.StringIO()
+        with (
+            mock.patch.dict(os.environ, env),
+            mock.patch.object(self.cc, "repo_local_install_pins", return_value=("9.9.9", [])),
+            redirect_stdout(out),
+        ):
+            code = self.cc.cmd_version(mock.Mock(print=False))
+        self.assertEqual(code, 1)
+        self.assertIn(f"the docs' uvx lines install v9.9.9, not v{version}", out.getvalue())
+
+
 class ServerJson(unittest.TestCase):
     """version: server.json (the MCP Registry entry) names the release's version and image; its texts agree with
     the server's serverInfo and with .env.example."""

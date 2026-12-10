@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Copy upstream garmin_mcp into vendor/garmin_mcp/ for the Python package of the local install.
+"""Copy upstream garmin_mcp into vendor/garmin_mcp/ for the local install's package (docs/local-install.md).
 
     python3 -B scripts/vendor-upstream.py            # download, check, rewrite vendor/
     python3 -B scripts/vendor-upstream.py --check    # download, check, compare; write nothing

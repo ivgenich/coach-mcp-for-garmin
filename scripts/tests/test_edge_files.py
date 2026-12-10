@@ -67,6 +67,7 @@ DOC_PAGES = (
     "deploy-docker",
     "garmin-login",
     "connect-claude",
+    "local-install",
     "tools",
     "daily-status",
     "weekly-status",
@@ -1711,6 +1712,10 @@ SCORECARD_BADGE = re.compile(
 )
 # The Glama MCP directory's listing page and its score badge (the awesome-mcp-servers list asks for this backlink).
 GLAMA_LISTING = re.compile(r"^https://glama\.ai/mcp/servers/[^/]+/coach-mcp-for-garmin(/badges/score\.svg)?$")
+# The newest release's Claude Desktop bundle (docs/local-install.md): a release file has no relative link.
+RELEASE_FILE = re.compile(
+    r"^https://github\.com/[^/]+/coach-mcp-for-garmin/releases/latest/download/coach-mcp-for-garmin\.mcpb$"
+)
 
 
 def strip_code(text):
@@ -1761,6 +1766,7 @@ def link_problems(paths, root=ROOT):
                     and not CI_BADGE.search(target)
                     and not SCORECARD_BADGE.search(target)
                     and not GLAMA_LISTING.search(target)
+                    and not RELEASE_FILE.search(target)
                 ):
                     problems.append("%s: absolute link to this repository (use a relative link): %s" % (name, target))
                 continue
