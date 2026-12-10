@@ -1872,15 +1872,18 @@ def _exit_config_errors(errors):
     sys.exit(1)
 
 
-def _use_mode(mode, environ):
-    """GARMIN_AUTH's mode for the error texts. Over stdio Claude starts the server on the user's computer: the login
-    text then names the local remedy (tool_errors.use_local_texts)."""
+def _use_mode(mode, environ, local_install=False):
+    """GARMIN_AUTH's mode for the error texts. The local install (coach-garmin, the .mcpb: local_install=True) over
+    stdio runs on the user's computer: the login text then names the local remedy (tool_errors.use_local_texts).
+    Any other launch, stdio too (the image, the eval harness), keeps the hosted server's texts."""
     global _KEY_MODE
     _KEY_MODE = mode == "key"
-    tool_errors.use_local_texts(not auth_config.auth_required(environ))
+    tool_errors.use_local_texts(bool(local_install) and not auth_config.auth_required(environ))
 
 
-def main(argv=None):
+# local_install: started by the local install's coach-garmin command (packaging/coach_garmin, the .mcpb too), whose
+# login error names coach-garmin-login (_use_mode).
+def main(argv=None, local_install=False):
     global _AUTH, _KEY_MODE, _FEATURES, _SETUP, _KEY_FROM_ENV
 
     args = sys.argv[1:] if argv is None else list(argv)
@@ -1926,7 +1929,7 @@ def main(argv=None):
     if errors:
         _exit_config_errors(errors)
     mode = key_mode.auth_mode(os.environ)
-    _use_mode(mode, os.environ)
+    _use_mode(mode, os.environ, local_install)
     patch(garmin_auth=mode)
     try:
         allowed = allowed_tools(os.environ)

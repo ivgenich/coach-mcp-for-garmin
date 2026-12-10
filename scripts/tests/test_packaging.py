@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import types
 import unittest
 import zipfile
 from contextlib import redirect_stderr, redirect_stdout
@@ -182,6 +183,23 @@ class Dependencies(unittest.TestCase):
                 module.local_db_checkbox(env)
                 self.assertEqual(feature_config.problems(env), [])
                 self.assertTrue(feature_config.load(env).local_db)
+
+    def test_coach_garmin_starts_the_server_as_a_local_install(self):
+        """main() runs launch.main(local_install=True) over stdio: the login error names coach-garmin-login. A
+        plain launch.py over stdio (the eval harness) keeps the hosted server's texts (ext/tests/test_launch.py)."""
+        module = load("coach_garmin_main_test", "packaging/coach_garmin/__init__.py")
+        calls = []
+        fake = types.ModuleType("launch")
+        fake.main = lambda *a, **k: calls.append((a, k))
+        with (
+            mock.patch.dict(sys.modules, {"launch": fake}),
+            mock.patch.dict(os.environ, {}, clear=False),
+            mock.patch.object(module, "_ext_on_path"),
+        ):
+            os.environ.pop("GARMIN_MCP_TRANSPORT", None)
+            module.main()
+            self.assertEqual(os.environ["GARMIN_MCP_TRANSPORT"], "stdio")
+        self.assertEqual(calls, [((), {"local_install": True})])
 
     def test_from_the_sources_ext_and_vendor_go_on_the_path(self):
         """Run from a checkout or the .mcpb folder (no coach_garmin/ext/): ROOT/ext, and ROOT/vendor when

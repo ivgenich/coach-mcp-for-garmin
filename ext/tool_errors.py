@@ -143,9 +143,10 @@ _KEY_MODE_TEXTS = {
         "or get_activities_by_date); repeating the same call will not help."
     ),
 }
-# A local install (stdio: Claude starts the server on the user's own computer) has no server owner and no
-# garmin-mcp-auth: its login text names coach-garmin-login (full mode) or the server's settings in Claude (key
-# mode), same first words. launch.main() turns it on with use_local_texts(); the other texts do not change.
+# A local install (coach-garmin or the .mcpb over stdio: Claude starts the server on the user's own computer) has no
+# server owner and no garmin-mcp-auth: its login text names coach-garmin-login (full mode) or the server's settings
+# in Claude (key mode), same first words. launch.main(local_install=True) turns it on with use_local_texts(); the
+# other texts do not change, and a plain stdio launch of launch.py keeps the hosted texts.
 _LOCAL_LOGIN_TEXTS = {
     False: (
         "Error: Garmin login missing or expired. This server cannot read Garmin data until the user logs in to "
@@ -162,7 +163,7 @@ _LOCAL = {"on": False}
 
 
 def use_local_texts(on: bool) -> None:
-    """Give the local install's login text from now on (launch.main(): the server runs over stdio)."""
+    """Give the local install's login text from now on (launch.main(local_install=True) over stdio)."""
     _LOCAL["on"] = bool(on)
 
 

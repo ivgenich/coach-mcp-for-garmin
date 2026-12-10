@@ -1179,7 +1179,7 @@ class UpstreamToolsOnTheToolLoop(ShimState):
         self.addCleanup(setattr, launch, "_AUTH", None)
         import tool_errors
 
-        self.addCleanup(tool_errors.use_local_texts, tool_errors._LOCAL["on"])  # main() on stdio turns it on
+        self.addCleanup(tool_errors.use_local_texts, tool_errors._LOCAL["on"])  # main() sets it
         root = logging.getLogger()
         saved_log = (list(root.handlers), root.level)
 
