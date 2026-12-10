@@ -131,7 +131,7 @@ ROUTES_PLAN = ROUTE_DAY + ROUTE_WEEK + ROUTE_COURSE + ROUTE_WORKOUT + ROUTE_PLAN
 
 # The fixed rules.
 REPORT = "Report numbers as the tools give them."
-FIXED = " compute by fixed rules: never recompute or adjust them."
+FIXED = " compute by fixed rules: never recompute or adjust results."
 COMPUTE = " Sums, averages and changes: call compare_periods, never compute them."
 MISSING = " Never estimate a missing value; say so."
 RULES = (
