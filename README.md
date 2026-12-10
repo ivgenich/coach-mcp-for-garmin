@@ -3,8 +3,13 @@
 [![CI](https://github.com/ivgenich/coach-mcp-for-garmin/actions/workflows/ci.yml/badge.svg)](https://github.com/ivgenich/coach-mcp-for-garmin/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/ivgenich/coach-mcp-for-garmin/badge)](https://scorecard.dev/viewer/?uri=github.com/ivgenich/coach-mcp-for-garmin)
+[![Glama MCP server listing](https://glama.ai/mcp/servers/ivgenich/coach-mcp-for-garmin/badges/score.svg)](https://glama.ai/mcp/servers/ivgenich/coach-mcp-for-garmin)
 
 **Ask Claude "How am I today?" and get an answer from your own Garmin data, by fixed rules.**
+
+Most Garmin MCP servers hand Claude raw numbers and leave the verdict to the model. This one
+computes your daily and weekly status on the server by fixed, versioned rules, so Claude reports a
+verdict instead of guessing, and it works in Claude on your phone, not only on your computer.
 
 [![Illustration with sample data: asked "How am I today?", get_daily_status answers Green, no flags, sleep 6:15, HRV 58 ms, and "Train as planned." for an easy 48-minute run.](docs/assets/daily-status-example.png)](docs/daily-status.md)
 

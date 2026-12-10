@@ -63,6 +63,11 @@ and so what a MAJOR, MINOR or PATCH release may change:
   threshold used and the morning's context; its own `ANALYSIS_RULES_VERSION` 1, in full and key mode
   ([Analyze one activity](docs/analyze-activity.md)); eval case A01 asks "How was today's swim?".
 
+### Changed
+
+- README: the first screen says how this server differs from plain Garmin MCP servers, and links its
+  [Glama listing](https://glama.ai/mcp/servers/ivgenich/coach-mcp-for-garmin).
+
 ### Fixed
 
 - `get_metric_trend` (metrics version 2, stored rows re-derived without a Garmin call): an interval ride or run with no linked workout (recovery laps between its reps, such as a Zwift workout) no longer counts as steady for `ef`; swim best efforts use only normal lengths, so the 100 m matches `analyze_activity`'s `best_s` and an all-drill or all-kick swim has none.
