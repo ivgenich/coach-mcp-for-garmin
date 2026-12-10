@@ -66,6 +66,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
   instead of saying the day is not in the index while naming a range that holds it.
 - `get_weekly_status` counts a night as under 6 h as `get_daily_status` does (its hours rounded to 2 places): a
   night of 5 h 59 min 42 s to 5 h 59 min 59 s was short for the weekly report only.
+- `get_weekly_status` leaves out the `checkins` block for a week whose first days are past the check-ins' 90 days,
+  as for an older week, instead of counting only the days still kept.
 
 ## [1.4.0] - 2026-12-10
 

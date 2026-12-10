@@ -2569,6 +2569,24 @@ class Checkins(unittest.TestCase):
         self.assertIn("balanced range", out["text"])
         self.assertLessEqual(sc.word_count(out["text"]), ws.MAX_WORDS)
 
+    def test_a_week_past_retention_has_no_block(self):
+        """1.4.1 review C30: the store keeps check-ins 90 days, so for a week that straddles the cutoff the block
+        counted only the days still kept ("checked in: 2 of 7"). It is left out, as for an older week."""
+        week_start = dt.date(2026, 3, 2)
+        clock = dt.datetime.combine(week_start + dt.timedelta(days=self.checkin.CHECKIN_DAYS + 2), dt.time(12))
+        store = self.cs.MemoryCheckinStore(clock=lambda: clock.replace(tzinfo=dt.timezone.utc))
+        store.meta[self.cs.META_ACCOUNT] = store.account_fp(self.PROFILE)
+        self.assertTrue(week_start < store.cutoff() <= week_start + dt.timedelta(days=6))
+        self.switch_on(store)
+        self.assertNotIn("checkins", build())
+        # three days earlier the whole week is within the 90 days: the block is there
+        store_now = self.cs.MemoryCheckinStore(
+            clock=lambda: clock.replace(tzinfo=dt.timezone.utc) - dt.timedelta(days=3)
+        )
+        store_now.meta[self.cs.META_ACCOUNT] = store_now.account_fp(self.PROFILE)
+        self.switch_on(store_now)
+        self.assertEqual(build()["checkins"]["days"], 7)
+
     def test_a_rest_cap_and_sharp_pain(self):
         self.switch_on()
         self.save(
@@ -2603,7 +2621,7 @@ class Checkins(unittest.TestCase):
             def checkins(self, *a, **k):
                 raise ps.StoreError("check-in: database error: secret")
 
-        broken = Broken()
+        broken = Broken(clock=self.store._clock)  # the fixtures' week is inside its 90 days
         broken.meta[self.cs.META_ACCOUNT] = broken.account_fp(self.PROFILE)
         self.switch_on(broken)
         with self.assertLogs(self.ds.log, "WARNING") as logs:

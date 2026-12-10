@@ -98,7 +98,8 @@ level, and `RULES_VERSION` stays the same.
 
 The text adds a "Morning check-in" part after Recovery: the days checked in and whose check-in sets a cap,
 the days per symptom group and legs answer, and one line per day when the text stays within its 300 words (the day
-lines are the first to go). Check-ins are kept 90 days, so an older week has none.
+lines are the first to go). Check-ins are kept 90 days, so an older week has none, and from 1.4.1 neither has a
+week whose first days are past the 90 (before, it counted only the days still kept).
 
 ## Weekly status rules v3
 
