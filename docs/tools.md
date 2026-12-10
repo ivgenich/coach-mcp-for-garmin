@@ -227,7 +227,9 @@ answers exactly as before and `get_metric_trend` is not listed.
 What is stored: one row per account, activity and rules version, with the result's numbers and code words and a
 compact numeric extract per lap and pool length (numbers and fixed words, never a name, note or description;
 [Analyze one activity: stored analyses](analyze-activity.md#stored-analyses)). When `analyze_activity`'s rules
-version changes, the worker re-derives every result from its extract without calling Garmin. With the store on,
+version changes, the worker re-derives every result from its extract without calling Garmin. A live call in which
+the calendar, the planned workout, a ride's FTP or the feedback store failed keeps an analysis already stored under
+the same rules (it would lose the targets or the declared lengths); with none stored it is stored. With the store on,
 the server's instructions say that `analyze_activity` keeps its numbers in this server's database, and route
 the trends of these session metrics (not HRV, VO2max, load or sleep) to `get_metric_trend`.
 Rows are kept as long as the history (`history_extract.RETENTION_DAYS`, 392 days) and deleted at

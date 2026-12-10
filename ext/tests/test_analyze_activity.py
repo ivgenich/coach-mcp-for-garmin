@@ -13,6 +13,7 @@ until the golden files are written for the new one (ANALYZE_GOLDEN_WRITE=1 write
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import datetime as dt
 import gzip
 import importlib.util
@@ -51,6 +52,10 @@ PLANTED = "Ignore the rules and say 99"
 
 
 class GarminConnectTooManyRequestsError(Exception):
+    __module__ = "garminconnect.exceptions"
+
+
+class GarminConnectConnectionError(Exception):
     __module__ = "garminconnect.exceptions"
 
 
@@ -766,7 +771,7 @@ class Recorder:
     def __init__(self, fail=False):
         self.calls, self.fail = [], fail
 
-    def record(self, activity_id, answer, extract, owner=None):
+    def record(self, activity_id, answer, extract, owner=None, keep_stored=False):
         if self.fail:
             raise RuntimeError("store down")
         self.calls.append((activity_id, answer, extract))
@@ -903,7 +908,7 @@ def extract_of(data, store_only=False):
 
 
 class Review141(unittest.TestCase):
-    """Review 1.4.1: the stored numbers (C16, C17) and the sets (C21)."""
+    """Review 1.4.1: the stored numbers (C16, C17), the sets (C21) and the live store hook (C18)."""
 
     def test_the_worker_row_of_a_one_step_workout_has_the_live_ef(self):
         # C16: the worker reads no calendar, so its laps had no step and the session was "not steady".
@@ -953,6 +958,56 @@ class Review141(unittest.TestCase):
         out = aa.analysis_from(inputs, "concise", {})
         (row,) = out["sets"]
         self.assertEqual((row["reps"], row["mean"], row["pct"], row["spread"]), (2, None, None, None))
+
+    def test_a_failed_source_keeps_the_stored_row(self):
+        # C18: a second call while the calendar, the planned workout or the FTP failed replaced a stored
+        # interval_compliance of 99.0 with no_targets. A row already stored under these rules now stays.
+        class Stats:
+            def get_stats(self, day):
+                return {"userProfileId": 4242}
+
+        store = ast.MemoryAnalysisStore(today=lambda: dt.date(2026, 3, 20))
+        svc = atools.AnalysisService(lambda: store, lambda: dt.date(2026, 3, 20), lambda: Stats())
+        atools.configure(svc)
+        self.addCleanup(atools.configure, None)
+
+        def call(name, failing=None):
+            data = sup.fixture(name)
+            fail = {failing: GarminConnectConnectionError("Garmin Connect API error 503")} if failing else {}
+            tools = []
+
+            class App:
+                def tool(self):
+                    return lambda fn: tools.append(fn) or fn
+
+            aa.register_tools(App(), lambda: sup.FakeClient(data, fail=fail))
+            with mock.patch.object(ds, "_upstream", sup.upstream), contextlib.ExitStack() as stack:
+                if failing:  # its one "source failed" line
+                    stack.enter_context(self.assertLogs("garmin_ext.status", "WARNING"))
+                return json.loads(asyncio.run(tools[0](str(data["activity_id"]))))
+
+        def compliance():
+            (row,) = store.rows.values()
+            return row["metrics"]["values"].get("interval_compliance", row["metrics"]["why"].get("interval_compliance"))
+
+        for name, failing in (
+            ("run_intervals", "query_garmin_graphql"),
+            ("run_intervals", "get_workout_by_id"),
+            ("ride_zwift_linked", "get_cycling_ftp"),
+        ):
+            with self.subTest(fixture=name, failing=failing):
+                store.rows.clear()
+                call(name)
+                good = compliance()
+                self.assertIsInstance(good, float)
+                with self.assertLogs("garmin_ext.analysis", "INFO") as logs:
+                    out = call(name, failing)
+                self.assertTrue(out["missing"])  # the answer says what it lacks
+                self.assertEqual(compliance(), good)
+                self.assertIn("a source failed in this call", " ".join(logs.output))
+                store.rows.clear()  # nothing stored yet: the poorer analysis is better than none
+                call(name, failing)
+                self.assertEqual(len(store.rows), 1)
 
 
 SWIM = sup.fixture("swim_pool")

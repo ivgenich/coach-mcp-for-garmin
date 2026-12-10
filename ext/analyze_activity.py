@@ -1542,6 +1542,19 @@ def _why(result: Optional[Mapping[str, Any]], default: str) -> str:
     return default
 
 
+def _failed(result: Optional[Mapping[str, Any]]) -> bool:
+    """True when a call was made and failed (an error, a timeout, skipped at the deadline), not when Garmin
+    answered that it has nothing (no_data)."""
+    import tool_errors
+
+    return isinstance(result, Mapping) and not result.get("ok") and result.get("group") != tool_errors.NO_DATA
+
+
+def _source_failed(inputs: Dict[str, Any], name: str) -> None:
+    """Note a source of the stored parts that failed in this call (store_analysis then keeps a stored row)."""
+    inputs.setdefault("failed_sources", []).append(name)
+
+
 def _link_entry(
     entries: Sequence[Mapping[str, Any]], activity_id: int, sport: str
 ) -> Tuple[Optional[Mapping[str, Any]], Optional[str]]:
@@ -1692,6 +1705,7 @@ async def _workout_inputs(
     entries = ds.schedule_entries(sc.data_of(results.get("schedule")))
     if entries is None:
         inputs["workout_why"] = _why(results.get("schedule"), "the Garmin calendar could not be read")
+        _source_failed(inputs, "schedule")
         return
     entry, why = _link_entry(entries, number, sport)
     spec = ds._workout_call(client, dict(entry)) if entry is not None else None
@@ -1702,6 +1716,8 @@ async def _workout_inputs(
     curated = _curate(sc.data_of(detail.get("workout")))
     if curated is None:
         inputs["workout_why"] = _why(detail.get("workout"), "the planned workout's steps could not be read")
+        if _failed(detail.get("workout")):
+            _source_failed(inputs, "workout")
     inputs["workout"] = curated
 
 
@@ -1739,6 +1755,7 @@ async def _feedback_inputs(
     except Exception as exc:  # noqa: BLE001 - the answer never depends on the feedback store
         LOG.warning("analyze_activity: the activity feedback could not be read (%s)", type(exc).__name__)
         inputs["feedback_why"] = "the feedback database did not answer"
+        _source_failed(inputs, "feedback")
         return
     if record is not None:
         inputs["feedback"] = record
@@ -1801,6 +1818,8 @@ async def build_inputs(
         "swim_why": _why(results.get("swims"), "the swim list could not be read"),
         "swim_date": day,
     }
+    if sport == "bike" and _failed(results.get("ftp")):
+        _source_failed(inputs, "ftp")  # a % of FTP target needs it
     swims = sc.data_of(results.get("swims"))
     if day and isinstance(swims, list):
         inputs["thresholds"]["swim_estimate"] = swim_estimate(swims, dt.date.fromisoformat(day))
@@ -1874,8 +1893,10 @@ def _recorder() -> Any:
 
 async def store_analysis(inputs: Mapping[str, Any], sink: Mapping[str, Any]) -> None:
     """ANALYSIS_STORE=on: store derive(extract) through analysis_tools.after_analysis, with the owner profile
-    Garmin names for the activity (analysis_tools stores nothing when it is not the bound account). Nothing with
-    the switch off; never raises and never touches the answer."""
+    Garmin names for the activity (analysis_tools stores nothing when it is not the bound account). When a source
+    of the stored parts failed in this call (the calendar, the planned workout, a ride's FTP, the feedback store:
+    inputs["failed_sources"]), a row already stored under these rules is kept, not replaced by the poorer one.
+    Nothing with the switch off; never raises and never touches the answer."""
     module = _recorder()
     if module is None:
         return
@@ -1887,7 +1908,10 @@ async def store_analysis(inputs: Mapping[str, Any], sink: Mapping[str, Any]) -> 
         import activity_feedback
 
         owner = activity_feedback.owner_profile(inputs.get("activity"))
-        await asyncio.to_thread(module.after_analysis, inputs.get("activity_id"), stored, extract, owner)
+        degraded = bool(inputs.get("failed_sources"))
+        await asyncio.to_thread(
+            module.after_analysis, inputs.get("activity_id"), stored, extract, owner, keep_stored=degraded
+        )
     except Exception as exc:  # noqa: BLE001 - the answer never depends on the store
         LOG.warning("analyze_activity: the analysis was not stored (%s)", type(exc).__name__)
 
