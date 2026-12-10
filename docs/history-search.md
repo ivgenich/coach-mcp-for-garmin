@@ -13,7 +13,8 @@ is in [history-worker.md](history-worker.md).
 | `find_similar_weeks` | weeks whose numbers look like a reference week, and what followed them | `end_date` (a day of the reference week; empty = the last complete week), `focus` (`overall`, `recovery`, `training`), `k` (1-10), `date_from`, `date_to` |
 | `search_history` | weeks or days by words, flags or sport; "when did I last ..." with `order=newest` | `query` (English words), `kind` (`week`, `day`), `flags` (comma-separated ids), `order` (`relevance`, `newest`), `k`, `date_from`, `date_to`, `sport` (`run`, `bike`, `swim`, `other`), `min_km`, `max_km`, `min_minutes`, `max_minutes` |
 
-Both read only Postgres and never call Garmin. Every answer is compact JSON:
+Both read only Postgres and never call Garmin. Dates are YYYY-MM-DD from 0002-01-01 to 9998-12-31 (from 1.4.1;
+before, a date at the calendar's edge was an internal error). Every answer is compact JSON:
 
 - `index`: `from`, `to`, `weeks`, `weeks_to` (the Sunday that ends the newest final indexed week), `days`,
   `complete` (every day from `from` to yesterday is stored, every day older than 3 days is final, and the
@@ -25,7 +26,7 @@ Both read only Postgres and never call Garmin. Every answer is compact JSON:
   last complete week not indexed yet, the newest stored week, with a `note` that says from about which date
   the missing week will be indexed (its Sunday plus 3 days). The same for an `end_date` inside the stored days
   whose week is not built (from 1.4.1; before, it answered that the day is not in the index); when that week
-  should be built by now, the note says a day of it is missing. Dates are taken from 0002-01-01 to 9998-12-31;
+  should be built by now, the note says a day of it is missing;
 - `results`: for each week or day its dates, level, flags, tags, the stored `numbers`, a code-built `why`
   (find_similar_weeks: the closest numbers as "result vs reference"; search_history: each matching flag or tag
   with the stored numbers it is decided from, e.g. "has short_nights (nights_under_6h 5)", or for a word or
