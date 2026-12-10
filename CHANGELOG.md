@@ -164,6 +164,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ### Security
 
+- Every app start sets up the server's log filter, the stdio transport with no switch on too (the default local
+  install): there an internal error's traceback reached Claude's log file with the Garmin text it quoted.
+  uvicorn's own error lines get the filter as well ([How it works](docs/how-it-works.md)).
 - A consent link works only in the browser that started the sign-in: `/authorize` sets a 10-minute cookie for
   that sign-in and `/consent` refuses a request without it, so a consent link someone forwards to the owner gets
   them nothing. An `/authorize` link opens once, so a copy forwarded after Claude opened it gets an error. A copy

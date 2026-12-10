@@ -172,11 +172,17 @@ def quiet_libraries() -> None:
             logger.handlers[:] = [_LibraryHandler()]
 
 
+def guard_handler(handler: logging.Handler) -> logging.Handler:
+    """SecretFilter on one handler (idempotent); returns the handler."""
+    if not any(getattr(f, "coach_secret_filter", False) for f in handler.filters):
+        handler.addFilter(_SECRET_FILTER)
+    return handler
+
+
 def guard_root_handlers() -> None:
     """SecretFilter on every handler the root logger has now (idempotent)."""
     for handler in logging.getLogger().handlers:
-        if not any(getattr(f, "coach_secret_filter", False) for f in handler.filters):
-            handler.addFilter(_SECRET_FILTER)
+        guard_handler(handler)
 
 
 def install() -> None:

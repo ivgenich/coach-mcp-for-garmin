@@ -22,7 +22,7 @@ from unittest import mock
 import tool_errors
 import feature_config
 
-from test_launch_support import fake_db_url, fake_modules, keep_uvicorn_log_config, load_launch, Stubs
+from test_launch_support import fake_db_url, fake_modules, keep_uvicorn_log_config, load_launch, RealServerCase, Stubs
 
 
 class OneLineLogRecords(unittest.TestCase):
@@ -289,6 +289,23 @@ class UvicornLogSplit(unittest.TestCase):
         self.assertIn("something to look at", err)
         self.assertNotIn("Started server process", err)
 
+    def test_an_asgi_traceback_gets_the_filter(self):
+        # Security review X2: uvicorn.error does not propagate, so its handler needs the filter of its own.
+        self.assertTrue(self.launch._split_uvicorn_logs("streamable-http"))
+        import uvicorn
+
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            uvicorn.Config(app=None, log_level="info")
+            note = "Morning run with a coach note from Garmin"  # a variable: the frame's source line stays in
+            try:
+                float(note)
+            except ValueError:
+                logging.getLogger("uvicorn.error").exception("Exception in ASGI application")
+        self.assertIn("Exception in ASGI application", err.getvalue())
+        self.assertIn("ValueError: could not convert string to float: '\u2026'", err.getvalue())
+        self.assertNotIn("coach note", out.getvalue() + err.getvalue())
+
     def test_stdio_does_not(self):
         for transport in ("stdio", None, " STDIO "):
             with self.subTest(transport=transport):
@@ -301,3 +318,56 @@ class UvicornLogSplit(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StdioFullModeLogging(RealServerCase):
+    """Security review X2: the default local install (stdio, full mode, no switch) sets up the same log handler
+    as every other start, so an internal error's traceback goes through SecretFilter and safe_traceback, and
+    nothing but the protocol reaches stdout. Before 1.4.1's fix the SDK's rich handler printed the exception's
+    own text (a Garmin value)."""
+
+    def setUp(self):
+        super().setUp()
+        root = logging.getLogger()
+        saved = (list(root.handlers), root.level)
+
+        def restore():
+            root.handlers[:] = saved[0]
+            root.setLevel(saved[1])
+
+        self.addCleanup(restore)
+        root.handlers[:] = []
+        for name in FEATURE_SWITCHES:
+            os.environ.pop(name, None)
+
+    def test_the_root_handler_has_the_filter_and_writes_to_stderr(self):
+        self.serve()
+        root = logging.getLogger()
+        self.assertEqual(
+            [(type(h).__name__, [type(f).__name__ for f in h.filters]) for h in root.handlers],
+            [("_LineHandler", ["SecretFilter"])],
+        )
+        out, err = io.StringIO(), io.StringIO()
+        note = "Morning run with a coach note from Garmin"
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            try:
+                float(note)
+            except ValueError:  # a logger the case does not silence, as garmin_ext is
+                logging.getLogger("coach_test_x2").exception("tool error: ref=cafebabe tool=get_stats")
+        self.assertEqual(out.getvalue(), "")
+        self.assertIn("ValueError: could not convert string to float: '\u2026'", err.getvalue())
+        self.assertNotIn("coach note", err.getvalue())
+
+
+FEATURE_SWITCHES = (
+    "LOCAL_DB",
+    "CHECKIN",
+    "PLAN_TOOLS",
+    "PLAN_TRACKING",
+    "HISTORY_SEARCH",
+    "ANALYSIS_STORE",
+    "SKILLS",
+    "TRACING",
+    "ACTIVITY_FEEDBACK",
+    "DATABASE_URL",
+)

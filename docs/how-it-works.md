@@ -203,7 +203,9 @@ the owner only.
   its service (the rest can hold your Garmin display name and the dates asked for). An internal
   error also logs a traceback: its frames (the server's own file names, lines and code) and each
   exception's text filtered the same way, with any quoted value that is not a field name, such as
-  the Garmin text a number could not be read from, replaced by `'…'`.
+  the Garmin text a number could not be read from, replaced by `'…'`. The same filter applies on a
+  [local install](local-install.md), where the log goes to stderr (Claude Desktop and Claude Code keep
+  it in their own log files), and to uvicorn's own error lines on a hosted server.
 - **Nothing else, unless you turn it on.** With the default settings the server calls only Garmin.
   It sends no analytics or telemetry: the MCP SDK's OpenTelemetry hooks get no exporter until you
   set `TRACING=on`, so they do nothing. With `TRACING=on` it also sends traces and metrics to the

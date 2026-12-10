@@ -1510,22 +1510,17 @@ def _start_catch_up(features):
 
 
 def _setup_features(features, environ, allowed=frozenset()):
-    """Startup of the optional features in the app (main()), in this order: their notes logged, the secrets
+    """Startup of the optional features in the app (main()), in this order: logging set up (every start), their notes logged, the secrets
     registered for redaction, tracing set up, the secrets taken out of `environ`, the call guard built (with
     the refresh lock and the atomic token-file write in full mode), the history forgotten when asked, the catch-up started."""
     global _TELEMETRY, _GUARD
 
     for value in feature_config.secret_values(features):
         tool_errors.register_secret(value)
-    if (
-        features.any_on
-        or features.notes
-        or features.history_forget
-        or _checkin_wanted(features)
-        or _analysis_wanted(features)
-        or _local_db(features)
-    ):
-        _configure_logging()
+    # Every app start, stdio with no switch too (security review X2): before upstream's main() builds the
+    # server, so the SDK finds this handler (SecretFilter, safe_traceback, stderr only on stdio) and adds no
+    # rich handler of its own, which printed an internal error's traceback with its Garmin text.
+    _configure_logging()
     for note in features.notes:
         log.info("%s", note)
     _TELEMETRY = None
