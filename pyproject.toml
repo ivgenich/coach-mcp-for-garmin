@@ -99,10 +99,8 @@ only-include = [
   "vendor/garmin_mcp",
 ]
 exclude = ["ext/tests", "ext/README.md", "__pycache__", "*.pyc"]
-# An editable install (`uv run` without --no-editable, in a checkout) cannot
-# use the sources mapping below: it puts these folders on sys.path instead, and
-# coach_garmin finds ext/ beside them. The .mcpb builds nothing: it runs
-# packaging/coach_garmin/__main__.py with --no-install-project.
+# An editable install cannot use the sources mapping below: it puts these
+# folders on sys.path instead, and coach_garmin finds ext/ beside them.
 dev-mode-dirs = ["packaging", "vendor"]
 
 [tool.hatch.build.targets.wheel.sources]
@@ -110,6 +108,15 @@ dev-mode-dirs = ["packaging", "vendor"]
 "ext" = "coach_garmin/ext"
 "config" = "coach_garmin/config"
 "vendor/garmin_mcp" = "garmin_mcp"
+
+# `uv run` and `uv sync` in this folder install uv.lock's packages but never
+# build or install the project itself (uv.lock lists it as virtual). The .mcpb
+# bundle relies on it: Claude Desktop runs `uv run --frozen ... python
+# packaging/coach_garmin/__main__.py` from the bundle's own files, so no build
+# backend runs on the user's computer (security review X5). uvx --from and
+# uv build still build the wheel with hatchling.
+[tool.uv]
+package = false
 
 # coverage.py settings for the full test leg (CI's tests-full job and
 # scripts/ci-local.sh, both with --rcfile=pyproject.toml). The coverage

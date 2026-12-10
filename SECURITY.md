@@ -492,9 +492,10 @@ Claude Code there, from the same code as the image:
 - **The `uvx` line is not pinned like the image.** The image installs every package by its hash and
   is signed. `uvx --from git+...@vX.Y.Z` builds the package from that tag's source and installs the
   exact versions `pyproject.toml` pins, but from PyPI without checking their hashes, and its build
-  backend (hatchling) as uv picks it. The `.mcpb` bundle is closer: `uv run --frozen
-  --no-install-project` installs exactly `uv.lock`'s packages and checks each by its hash, and runs the
-  server from the bundle's own files, so no build backend runs and nothing outside `uv.lock` is installed
+  backend (hatchling) as uv picks it. The `.mcpb` bundle is closer: `uv run --frozen`
+  installs exactly `uv.lock`'s packages and checks each by its hash, and runs the server from the bundle's
+  own files. `pyproject.toml` sets `[tool.uv] package = false`, so uv never builds the project itself: no
+  build backend runs and nothing outside `uv.lock` is installed
   (uv itself and the Python it downloads are uv's); the file itself carries a signed build provenance and
   its SHA-256 on the release page. CI's pip-audit reads every PyPI package of `uv.lock`, the Windows-only
   ones the image never installs (colorama, pywin32, tzdata) too. A tag can be moved by whoever controls the

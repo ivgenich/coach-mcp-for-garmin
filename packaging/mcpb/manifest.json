@@ -23,7 +23,7 @@
     "entry_point": "packaging/coach_garmin/__main__.py",
     "mcp_config": {
       "command": "uv",
-      "args": ["run", "--frozen", "--no-install-project", "--python", "3.12", "--directory", "${__dirname}", "python", "packaging/coach_garmin/__main__.py"],
+      "args": ["run", "--frozen", "--python", "3.12", "--directory", "${__dirname}", "python", "packaging/coach_garmin/__main__.py"],
       "env": {
         "GARMIN_AUTH": "${user_config.garmin_auth}",
         "REPORT_TZ": "${user_config.report_tz}",

@@ -513,15 +513,16 @@ class Bundle(unittest.TestCase):
         config = manifest["server"]["mcp_config"]
         self.assertEqual(config["command"], "uv")
         # Exactly uv.lock's packages (--frozen), each checked by its hash, on the Python CI tests (3.12), from the
-        # bundle's own folder. The project itself is not built (--no-install-project: security review X5): no
-        # build backend runs, since hatchling and its dependencies are in no lock. The server runs from the
-        # bundle's sources (the manifest's entry_point), which find ext/ and vendor/ beside packaging/.
+        # bundle's own folder. The project itself is not built (security review X5): pyproject.toml's
+        # `[tool.uv] package = false` makes it virtual in uv.lock, so no build backend runs (hatchling and its
+        # dependencies are in no lock). `uv run` has no --no-install-project (uv 0.13.13 refuses it). The server
+        # runs from the bundle's sources (the manifest's entry_point), which find ext/ and vendor/ beside
+        # packaging/.
         self.assertEqual(
             config["args"],
             [
                 "run",
                 "--frozen",
-                "--no-install-project",
                 "--python",
                 "3.12",
                 "--directory",
@@ -529,6 +530,10 @@ class Bundle(unittest.TestCase):
                 "python",
                 manifest["server"]["entry_point"],
             ],
+        )
+        self.assertRegex(table(read(PYPROJECT), "tool.uv"), r"(?m)^package = false$")
+        self.assertRegex(
+            read(UV_LOCK), r'(?m)^name = "coach-mcp-for-garmin"\nversion = "[^"]+"\nsource = \{ virtual = "\." \}$'
         )
         self.assertEqual(manifest["server"]["entry_point"], "packaging/coach_garmin/__main__.py")
         self.assertEqual(manifest["compatibility"]["runtimes"]["python"], ">=3.12")

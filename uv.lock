@@ -178,7 +178,7 @@ wheels = [
 [[package]]
 name = "coach-mcp-for-garmin"
 version = "1.4.0"
-source = { editable = "." }
+source = { virtual = "." }
 dependencies = [
     { name = "annotated-types" },
     { name = "anyio" },
