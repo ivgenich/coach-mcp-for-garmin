@@ -155,7 +155,6 @@ class OneLineLogRecords(unittest.TestCase):
         self.assertEqual(order, ["logging", "main"])
 
 
-@unittest.skipUnless(importlib.util.find_spec("uvicorn") is not None, "needs uvicorn")
 class TracebackPrivacy(unittest.TestCase):
     """Security review S9: an internal error's line and traceback hold no Garmin path, query string or quoted
     Garmin value (the review's tb_leak.py cases), through the filter every root handler gets."""
@@ -247,6 +246,7 @@ class TracebackPrivacy(unittest.TestCase):
         self.assertLessEqual(out.count("RuntimeError"), log_privacy._CHAIN_LIMIT)
 
 
+@unittest.skipUnless(importlib.util.find_spec("uvicorn") is not None, "needs uvicorn")
 class UvicornLogSplit(unittest.TestCase):
     """uvicorn's own INFO lines on stdout with a network transport, its warnings on stderr; never on stdio."""
 
