@@ -399,27 +399,38 @@ class CaddyRun(unittest.TestCase):
     HEADER = "HSECRET" + secrets.token_hex(8)
 
     def stub_upstream(self):
-        """A loopback upstream that starts a text/event-stream answer and closes it halfway."""
+        """A loopback upstream that starts a text/event-stream answer and closes it halfway. Its thread stops and
+        is joined in the cleanups: a close() does not wake a blocked accept() on Linux, so it polls a stop flag."""
         srv = socket.socket()
         srv.bind(("127.0.0.1", 0))
         srv.listen(8)
-        srv.settimeout(20)
-        self.addCleanup(srv.close)
+        srv.settimeout(0.1)
+        stop = threading.Event()
 
         def serve():
-            try:
-                while True:
+            while not stop.is_set():
+                try:
                     conn, _ = srv.accept()
-                    with conn:
+                except socket.timeout:
+                    continue
+                except OSError:
+                    return
+                with conn:
+                    try:
+                        conn.settimeout(5)
                         conn.recv(65536)
                         conn.sendall(
                             b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: 1000\r\n\r\npartial"
                         )
-                        time.sleep(0.2)
-            except OSError:
-                return
+                        stop.wait(0.2)
+                    except OSError:
+                        pass
 
-        threading.Thread(target=serve, daemon=True).start()
+        thread = threading.Thread(target=serve, daemon=True)
+        thread.start()
+        self.addCleanup(srv.close)
+        self.addCleanup(thread.join, 10)
+        self.addCleanup(stop.set)
         return srv.getsockname()[1]
 
     @staticmethod
