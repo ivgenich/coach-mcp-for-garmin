@@ -624,10 +624,9 @@ def _plan_settings(
     }
 
 
-def _parse(env: Mapping[str, str]) -> Tuple[FeatureConfig, List[str]]:
-    errors: List[str] = []
-    notes: List[str] = []
-
+def _tracing(env: Mapping[str, str], errors: List[str], notes: List[str]) -> Tuple[bool, bool, str, str]:
+    """(TRACING as asked, OTEL_SDK_DISABLED is true, the endpoint, the headers as written), with the ERR_T1-T6
+    lines added to errors and the tracing notes to notes."""
     tracing = _switch(env, TRACING_ENV)
     if tracing is None:
         errors.append(ERR_T1)
@@ -654,7 +653,11 @@ def _parse(env: Mapping[str, str]) -> Tuple[FeatureConfig, List[str]]:
             notes.append(NOTE_SDK_DISABLED)
     elif endpoint or headers:
         notes.append(NOTE_TRACING_OFF_SETTINGS)
+    return tracing, sdk_disabled, endpoint, headers
 
+
+def _history_role(env: Mapping[str, str], errors: List[str]) -> Tuple[bool, str]:
+    """(HISTORY_SEARCH as asked, ROLE as it takes effect), with the ERR_H1, ERR_H4 and ERR_H5 lines added."""
     history = _switch(env, HISTORY_ENV)
     if history is None:
         errors.append(ERR_H1)
@@ -666,7 +669,14 @@ def _parse(env: Mapping[str, str]) -> Tuple[FeatureConfig, List[str]]:
         role = "app"  # with history off the old server ignored ROLE; an unknown value runs the app
     elif role != "app" and not history:
         errors.append(ERR_H5.format(role=role))
+    return history, role
 
+
+def _databases(
+    env: Mapping[str, str], history: bool, role: str, errors: List[str], notes: List[str]
+) -> Tuple[str, bool, Optional[str], bool, bool, bool]:
+    """(DATABASE_URL, it is valid, LOCAL_DB's path or None, HISTORY_FORGET=yes, CHECKIN as asked, ANALYSIS_STORE
+    as asked), with their ERR_L*, ERR_C*, ERR_A* and ERR_H2, H3, H6, H10 lines added in this order."""
     db_url = _value(env, DATABASE_URL_ENV)
     db_ok = bool(db_url) and _database_url_ok(db_url)
     local = _local_db(env, errors)
@@ -688,8 +698,13 @@ def _parse(env: Mapping[str, str]) -> Tuple[FeatureConfig, List[str]]:
     # DATABASE_URL with history search and the forget off: a database kept for later (or the check-in's), not an error.
     elif db_url and not history and forget:
         notes.append(NOTE_HISTORY_OFF_DATABASE)
+    return db_url, db_ok, local, forget, checkin, analysis
 
-    garmin_auth = _garmin_auth(env)
+
+def _token_key(
+    env: Mapping[str, str], history: bool, role: str, garmin_auth: str, errors: List[str]
+) -> Optional[bytes]:
+    """HISTORY_TOKEN_KEY decoded, or None when unset, not valid or weak, with the ERR_H7, H8 and H12 lines added."""
     key_raw = _value(env, TOKEN_KEY_ENV)
     key_bytes = _decode_key_bytes(key_raw) if key_raw else None
     token_key = key_bytes if key_bytes is not None and not weak_key(key_bytes) else None
@@ -697,13 +712,29 @@ def _parse(env: Mapping[str, str]) -> Tuple[FeatureConfig, List[str]]:
         errors.append(ERR_H7 if key_bytes is None else ERR_H12)
     if history and garmin_auth == "full" and role in ("app", "worker") and not key_raw:
         errors.append(ERR_H8)
+    return token_key
 
+
+def _worker_concurrency(env: Mapping[str, str], history: bool, errors: List[str]) -> int:
+    """WORKER_CONCURRENCY (1 when unset or not valid), with the ERR_H9 line added when history search is on."""
     concurrency = _concurrency(_value(env, CONCURRENCY_ENV))
     if concurrency is None:
         if history:
             errors.append(ERR_H9)
         concurrency = 1
+    return concurrency
 
+
+def _parse(env: Mapping[str, str]) -> Tuple[FeatureConfig, List[str]]:
+    """(the FeatureConfig, the error lines): each group's lines in this fixed order, which problems() keeps."""
+    errors: List[str] = []
+    notes: List[str] = []
+    tracing, sdk_disabled, endpoint, headers = _tracing(env, errors, notes)
+    history, role = _history_role(env, errors)
+    db_url, db_ok, local, forget, checkin, analysis = _databases(env, history, role, errors, notes)
+    garmin_auth = _garmin_auth(env)
+    token_key = _token_key(env, history, role, garmin_auth, errors)
+    concurrency = _worker_concurrency(env, history, errors)
     plans = _plan_settings(env, role, bool(history) or bool(local), bool(local), garmin_auth, errors, notes)
 
     effective_tracing = bool(tracing) and not sdk_disabled
