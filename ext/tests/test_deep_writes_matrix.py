@@ -272,6 +272,12 @@ class ReadFaults(b.DeepBase):
                 lambda q: {"errors": [{"message": "x"}]},
                 "calendar_unreadable",
             ),
+            # 1.4.1 review C27: a null field beside errors is an unknown calendar, never an empty one
+            "calendar_errors_null_field": (
+                "query_garmin_graphql",
+                lambda q: {"data": {"workoutScheduleSummariesScalar": None}, "errors": [{"message": "x"}]},
+                "calendar_unreadable",
+            ),
             "calendar_not_a_list": (
                 "query_garmin_graphql",
                 lambda q: {"data": {"workoutScheduleSummariesScalar": {"x": 1}}},

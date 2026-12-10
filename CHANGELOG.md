@@ -47,6 +47,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
   second accept with writes off no longer answers "Internal server error" after storing its version.
 - A database that is not up when the app starts no longer leaves the check-in, analysis or history tables uncreated
   until the next start: the app tries again after 5 s, 15 s and 60 s, then every 5 minutes, one log line per try.
+- A Garmin calendar answer that carries a GraphQL error is an unreadable calendar in `get_daily_status`, the plan
+  tools and the plan writes too, as `get_weekly_status` read it, never an empty calendar.
 
 ## [1.4.0] - 2026-12-10
 

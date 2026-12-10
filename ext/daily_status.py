@@ -914,9 +914,11 @@ def schedule_query(start: str, end: str) -> Dict[str, str]:
 def schedule_entries(payload: Any) -> Optional[List[Dict[str, Any]]]:
     """Scheduled workouts from the GraphQL answer, rest days left out.
 
-    None when the answer carries no "data" object (a GraphQL error).
+    None when the answer carries no "data" object or any "errors" (a GraphQL error), as
+    weekly_status.parse_schedule reads it: a null field beside an error is an unknown calendar, not an empty
+    one (1.4.1 review C27; the plan writer reads "empty" as "none of our workouts are on it").
     """
-    if not isinstance(payload, dict) or not isinstance(payload.get("data"), dict):
+    if not isinstance(payload, dict) or payload.get("errors") or not isinstance(payload.get("data"), dict):
         return None
     items = payload["data"].get("workoutScheduleSummariesScalar") or []
     if not isinstance(items, list):
