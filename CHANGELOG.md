@@ -8,6 +8,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+## [1.4.3] - 2026-12-13
+
 ### Changed
 
 - Code layout: the large modules are split by topic into packages, their code moved unchanged and each
