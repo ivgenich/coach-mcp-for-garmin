@@ -189,7 +189,7 @@ class Select(unittest.TestCase):
         chosen, _ = self.cc.select(["scripts/ci-changed.py"], sources)
         self.assertEqual(chosen, ["scripts/tests/test_ci_changed.py"])
         # Tests that read modules by file name: the text lint and the launch parts.
-        self.assertIn("ext/tests/test_plan_text_lint.py", self.cc.select(["ext/plan_swim.py"], sources)[0])
+        self.assertIn("ext/tests/test_plan_text_lint.py", self.cc.select(["ext/plan_tri.py"], sources)[0])
         self.assertIn("ext/tests/test_launch.py", self.cc.select(["ext/tool_answers.py"], sources)[0])
 
 
