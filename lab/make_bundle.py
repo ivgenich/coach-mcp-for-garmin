@@ -9,7 +9,8 @@ Layout inside the zip mirrors the repo, so lab/plan_cases.py finds ../ext as it 
   lab/data/{cases,train,val,test}.jsonl (+ episodes.jsonl, train_para.jsonl, persona.jsonl, real.jsonl and
                            manifest.json when present)
   ext/<ENGINE_FILES>       the engine and what it imports, standard library only (test_plan_engine.py,
-                           ext/tests/ in the repo, goes in beside the engine as ext/test_plan_engine.py)
+                           ext/tests/ in the repo, goes in beside the engine as ext/test_plan_engine.py; a
+                           package's files as <package>/<file>)
 
 ENGINE_FILES is the closure of the lab's imports into ext/ (plan_cases imports plan_engine and the golden cases
 in test_plan_engine; reward imports plan_tools for parse_overrides, which pulls in the plan modules and their
@@ -53,7 +54,11 @@ ENGINE_FILES = (
     "plan_fitness.py",
     "plan_sport_overrides.py",
     "plan_sports.py",
-    "plan_store.py",
+    "plan_store/__init__.py",
+    "plan_store/base.py",
+    "plan_store/checks.py",
+    "plan_store/memory.py",
+    "plan_store/pg.py",
     "plan_swim.py",
     "plan_tools.py",
     "plan_tracking.py",
@@ -85,8 +90,9 @@ f = common.make_reward_func(cases)
 r = common.grpo_records(rows["train"])
 f(completions=[x["expected_json"] for x in r], case_id=[x["case_id"] for x in r], expected_json=[x["expected_json"] for x in r])
 ext = os.path.abspath(os.path.join(lab, "..", "ext"))
-print(json.dumps(sorted(os.path.basename(m.__file__) for m in list(sys.modules.values())
-                        if getattr(m, "__file__", None) and os.path.abspath(m.__file__).startswith(ext))))
+rel = [os.path.relpath(os.path.abspath(m.__file__), ext).replace(os.sep, "/") for m in list(sys.modules.values())
+       if getattr(m, "__file__", None) and os.path.abspath(m.__file__).startswith(ext)]
+print(json.dumps(sorted(r[len("tests/"):] if r.startswith("tests/") else r for r in rel)))
 """
 
 
