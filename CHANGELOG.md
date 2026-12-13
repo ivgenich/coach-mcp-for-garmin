@@ -55,6 +55,11 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - [Image scan findings](docs/maintenance.md#image-scan-findings-for-maintainers) asks for a monthly review of
   each scan exception, as the Monday scheduled run fails after its date. Caddy 2.11.9 is still the newest
   release (checked 13 December 2026), so the two Caddy entries keep their date, 12 January 2027.
+- Railway templates leave image auto-updates off: a PATCH can change answers, and the pre-race freeze covers
+  `deploy.sh` only ([Deploy on Railway](docs/deploy-railway.md#updates-with-the-template)).
+- Docs: Python 3.14 in the local install lines and maintainer notes; Render, Fly.io and Coolify say the maintainer
+  does not test them on each release; a step-by-step
+  [restore drill](docs/maintenance.md#restore-drill-about-45-minutes) against a throwaway Railway Postgres.
 
 ### Fixed
 
