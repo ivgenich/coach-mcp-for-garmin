@@ -279,6 +279,35 @@
     "__init__"
    ]
   ],
+  "plan_tools": [
+   [
+    "texts"
+   ],
+   [
+    "parse"
+   ],
+   [
+    "inputs"
+   ],
+   [
+    "snapshot"
+   ],
+   [
+    "answers"
+   ],
+   [
+    "build_queue"
+   ],
+   [
+    "feedback"
+   ],
+   [
+    "service"
+   ],
+   [
+    "__init__"
+   ]
+  ],
   "plan_tracking": [
    [
     "config"
@@ -288,6 +317,29 @@
    ],
    [
     "state"
+   ],
+   [
+    "__init__"
+   ]
+  ],
+  "plan_writes": [
+   [
+    "base"
+   ],
+   [
+    "ops"
+   ],
+   [
+    "executor"
+   ],
+   [
+    "service"
+   ],
+   [
+    "hooks"
+   ],
+   [
+    "orphans"
    ],
    [
     "__init__"
