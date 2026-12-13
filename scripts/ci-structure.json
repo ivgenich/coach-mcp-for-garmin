@@ -110,5 +110,134 @@
   "scripts/tests/test_release_image.py": 1572,
   "scripts/tests/test_script_flags.py": 1123,
   "scripts/tests/test_setup_script.py": 2172
- }
+ },
+ "layers": [
+  {
+   "name": "core",
+   "modules": [
+    "auth_config",
+    "auth_http",
+    "client_probe",
+    "garmin_notices",
+    "log_privacy",
+    "mcp2_compat",
+    "own_data",
+    "pg_store",
+    "plan_confirm",
+    "server_instructions",
+    "telemetry",
+    "text_hygiene",
+    "tool_errors",
+    "version",
+    "wire"
+   ]
+  },
+  {
+   "name": "rules and stores",
+   "modules": [
+    "analysis_store",
+    "analysis_trend",
+    "analyze_fit",
+    "auth_store",
+    "checkin",
+    "checkin_store",
+    "feature_config",
+    "garmin_guard",
+    "garmin_guard_pg",
+    "garmin_paths",
+    "history_embed",
+    "history_retrieval",
+    "jobqueue",
+    "plan_bike",
+    "plan_engine",
+    "plan_engine_answer",
+    "plan_engine_calendar",
+    "plan_engine_checks",
+    "plan_engine_core",
+    "plan_engine_fill",
+    "plan_engine_history",
+    "plan_engine_load",
+    "plan_engine_overrides",
+    "plan_engine_paces",
+    "plan_engine_targets",
+    "plan_engine_weeks",
+    "plan_fitness",
+    "plan_multi",
+    "plan_ride",
+    "plan_sport_overrides",
+    "plan_sports",
+    "plan_store",
+    "plan_swim",
+    "plan_tracking",
+    "plan_tri",
+    "secure_form",
+    "status_common",
+    "upstream_fit"
+   ]
+  },
+  {
+   "name": "answers",
+   "modules": [
+    "activity_feedback",
+    "analyze_activity",
+    "compare_periods",
+    "course_profile",
+    "daily_status",
+    "history_docs",
+    "history_extract",
+    "history_store",
+    "plan_dto",
+    "plan_export",
+    "plan_review",
+    "weekly_status"
+   ]
+  },
+  {
+   "name": "tools",
+   "modules": [
+    "analysis_jobs",
+    "analysis_tools",
+    "checkin_tools",
+    "enqueue",
+    "feature_startup",
+    "history_jobs",
+    "history_tools",
+    "key_mode",
+    "launch_logging",
+    "local_db",
+    "owner_auth",
+    "plan_activate",
+    "plan_review_tools",
+    "plan_tools",
+    "plan_writes",
+    "setup_garmin",
+    "setup_keys",
+    "setup_page",
+    "skills_server",
+    "tool_answers",
+    "worker",
+    "worker_garmin"
+   ]
+  },
+  {
+   "name": "launch",
+   "modules": [
+    "launch"
+   ]
+  }
+ ],
+ "lazy_upward": [
+  "analysis_store -> history_extract",
+  "analysis_trend -> analyze_activity",
+  "analysis_trend -> weekly_status",
+  "analyze_activity -> key_mode",
+  "analyze_activity -> plan_tools",
+  "history_retrieval -> history_docs",
+  "history_retrieval -> history_store",
+  "history_retrieval -> worker",
+  "pg_store -> jobqueue",
+  "plan_store -> activity_feedback",
+  "telemetry -> feature_config"
+ ],
+ "packages": {}
 }
