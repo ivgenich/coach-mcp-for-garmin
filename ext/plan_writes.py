@@ -157,6 +157,8 @@ REFUSED_REASONS = {
 class BadInput(ValueError):
     """A bad argument; str() is a fixed detail without the value."""
 
+    __module__ = "plan_writes"  # log lines name it module.Class (log_privacy): the same in every file of the package
+
 
 def marker(tag: str, plan_id: str, key: str, dto_hash: str) -> str:
     return f"{MARKER_HEAD} {tag} {plan_id} {key} h{dto_hash[:8]}"
@@ -581,6 +583,8 @@ def op_summary(ops: Iterable[Mapping[str, Any]]) -> List[Dict[str, Any]]:
 
 class ReadFailed(Exception):
     """A Garmin read before the writes failed; .group is tool_errors' group (or None)."""
+
+    __module__ = "plan_writes"  # log lines name it module.Class (log_privacy): the same in every file of the package
 
     def __init__(self, reason: str, group: Optional[str]) -> None:
         super().__init__(reason)

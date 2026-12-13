@@ -381,6 +381,8 @@ GET_DESCRIPTION = (
 class BadInput(ValueError):
     """A bad argument; str() is a fixed detail without the value."""
 
+    __module__ = "plan_tools"  # log lines name it module.Class (log_privacy): the same in every file of the package
+
 
 # --- arguments -------------------------------------------------------------------------------------------------
 
@@ -1799,6 +1801,8 @@ TEXT_BUSY = "Error: plan builder busy (other plan calls are queued); try again i
 class Busy(Exception):
     """off_loop: BUILD_QUEUE_MAX calls already wait for the build lock (review 4 L3); answer TEXT_BUSY."""
 
+    __module__ = "plan_tools"  # log lines name it module.Class (log_privacy): the same in every file of the package
+
 
 class _BuildQueue:
     """One event loop's build lock and the number of calls waiting for it."""
@@ -2010,6 +2014,8 @@ def activity_args(
 
 class ActivityIncomplete(ValueError):
     """Garmin's summary did not name the activity's owner or its date: nothing proves the activity may be logged."""
+
+    __module__ = "plan_tools"  # log lines name it module.Class (log_privacy): the same in every file of the package
 
 
 def activity_facts(raw: Any, today: dt.date) -> Dict[str, Any]:
