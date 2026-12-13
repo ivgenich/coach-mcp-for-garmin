@@ -25,7 +25,8 @@ with the red-flag sentence word for word (translated when Claude answers in anot
 From 1.4.2 `plan-week` also holds the how-to that the descriptions of `plan_assess` and `plan_preview` carried
 before: the full list of what to ask before a new plan, and how the server builds plans of several sports, fitness
 plans and plans around calendar workouts ([Tools](tools.md)). The descriptions keep the arguments and every safety,
-scope and consent sentence, so a client that loads no skill still calls the tools right.
+scope and consent sentence, so a client that loads no skill still has them. Whether answers change without the
+skill is measured by the eval run that needs the owner's go ([Evals](evals.md)).
 
 A skill is served only when every tool it uses is on. When a mode, a switch or `GARMIN_ENABLED_TOOLS` turns one
 of them off, the skill is not served at all; a part of a skill that needs a switch (the check-ins, the weekly
