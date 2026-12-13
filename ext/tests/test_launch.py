@@ -708,7 +708,7 @@ class ConfigFile(unittest.TestCase):
         text = read(DOCKERFILE_FILE)
         copies = {tuple(line.split()[1:]) for line in text.splitlines() if line.startswith("COPY ")}
         self.assertIn(("ext/", "/opt/garmin-ext/"), copies)
-        # launch.py reads ../config/enabled-tools.txt relative to itself.
+        # launch reads ../config/enabled-tools.txt relative to its folder (tool_policy.ENABLED_TOOLS_FILE).
         baked = os.path.normpath(os.path.join("/opt/garmin-ext", os.pardir, "config", "enabled-tools.txt"))
         self.assertIn(("config/enabled-tools.txt", baked), copies)
         # The build check validates the baked list, so the file must be there first.
