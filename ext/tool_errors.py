@@ -236,6 +236,8 @@ class KnownFailure(Exception):
     """Base of the failures whose text this repository wrote and the table can read (status_common's
     BadArgument, NoData and SystemicFailure subclass it). classify_exception() gives them the full table."""
 
+    __module__ = "tool_errors"  # log lines name it module.Class (log_privacy): the same in every file of the package
+
 
 # --- the table, top to bottom ----------------------------------------------------------------------------
 
