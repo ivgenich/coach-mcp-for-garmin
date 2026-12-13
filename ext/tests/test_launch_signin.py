@@ -263,7 +263,14 @@ class SignInMain(UpstreamCase):
             served.append(server)
             self.run_environ = dict(os.environ)  # what uvicorn.Config would read
 
-        base = {"GARMIN_MCP_STATELESS_HTTP": "true", "GARMIN_MCP_HOST": "127.0.0.1", "GARMIN_MCP_PORT": "8331", **FULL}
+        # SKILLS off: skills are on by default from 1.4.2, and these tests compare the sign-in settings without them.
+        base = {
+            "GARMIN_MCP_STATELESS_HTTP": "true",
+            "GARMIN_MCP_HOST": "127.0.0.1",
+            "GARMIN_MCP_PORT": "8331",
+            "SKILLS": "off",
+            **FULL,
+        }
         with contextlib.ExitStack() as stack:
             stack.enter_context(mock.patch.dict(os.environ, {**base, **env}))
             for key in (
