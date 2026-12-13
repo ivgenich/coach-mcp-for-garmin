@@ -310,6 +310,29 @@ class Imports(unittest.TestCase):
         self.assertEqual(rc, 1, out)
         self.assertIn('pkg.late: in no layer of "packages"["pkg"]: place it', out)
 
+    def test_a_low_file_importing_its_own_package_facade_is_an_upward_import(self):
+        # R3 #2: `from pkg import name`, `import pkg` and `from . import name` inside the package load its
+        # __init__.py, the top layer.
+        self.table["packages"] = {"pkg": [["core"], ["extra"], ["__init__"]]}
+        for line in ("from pkg import thing\n", "import pkg\n", "from . import thing\n"):
+            with self.subTest(line=line):
+                self.write("ext/pkg/core.py", line)
+                rc, out = self.run_imports()
+                self.assertEqual(rc, 1, out)
+                self.assertIn("ext/pkg/core.py:1: pkg.core imports pkg.__init__ (layer 2) from layer 0", out)
+        # Naming a file of the package still targets that file, and __init__.py may use its own names.
+        for line in ("from pkg import extra\n", "from . import extra\n", "import pkg.extra\n"):
+            with self.subTest(line=line):
+                self.write("ext/pkg/core.py", line)
+                rc, out = self.run_imports()
+                self.assertEqual(rc, 1, out)
+                self.assertIn("pkg.core imports pkg.extra (layer 1) from layer 0", out)
+                self.assertNotIn("pkg.__init__", out)
+        self.write("ext/pkg/core.py", "import rules\n")
+        self.write("ext/pkg/__init__.py", "from pkg.core import thing\nfrom .extra import more\nimport pkg\n")
+        rc, out = self.run_imports()
+        self.assertEqual(rc, 0, out)
+
     def test_a_bad_table_stops_with_status_2(self):
         self.table["layers"] = [["base"]]
         rc, out = self.run_imports()

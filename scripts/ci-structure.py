@@ -37,7 +37,9 @@ package ext/<pkg>/ is one module, its top name. Read with ast, nothing is import
 - Outside a package, code imports the package, never one of its modules (`plan_store`, not
   `plan_store.base`): the package's __init__.py re-exports what others use.
 - "packages" may give a package's own layers ({"plan_engine": [["core"], ["fill", "load"], ["__init__"]]},
-  its modules lowest first): then the same rules hold between the modules inside it.
+  its modules lowest first): then the same rules hold between the modules inside it. Inside a package,
+  `import pkg`, `from pkg import name` and `from . import name` (a name that is no file of it) load its
+  __init__.py, so they count as imports of "__init__".
   importlib.import_module("name") and __import__("name") with a constant name count as imports.
 
 Standard library only; Python 3.10 or newer. Exit status 0 when the check passes, 1 when it fails, 2 when
@@ -221,22 +223,34 @@ def _is_type_checking(node: ast.If) -> bool:
     )
 
 
+def _whole(top: str, own: str) -> tuple[str, str | None]:
+    """The target of importing the module TOP as a whole: inside OWN's own package that loads its
+    __init__.py, the package's top layer."""
+    return (top, "__init__" if top == own else None)
+
+
 def _targets(node: ast.AST, own: str, subs: set[str]) -> list[tuple[str, str | None]]:
     """(module, module inside it or None) for each import NODE makes: absolute names, relative ones (inside
-    OWN's package) and import_module("name") / __import__("name") with a constant."""
+    OWN's package) and import_module("name") / __import__("name") with a constant. Inside a package,
+    `import pkg`, `from pkg import name` and `from . import name` with a name that is no file of the package
+    go through the package's facade: their target is pkg.__init__."""
     if isinstance(node, ast.Import):
-        return [(a.name.split(".")[0], (a.name.split(".") + [None])[1]) for a in node.names]
+        found = []
+        for a in node.names:
+            parts = a.name.split(".")
+            found.append((parts[0], parts[1]) if len(parts) > 1 else _whole(parts[0], own))
+        return found
     if isinstance(node, ast.ImportFrom):
         if node.level:
             if node.module:
                 return [(own, node.module.split(".")[0])]
-            return [(own, a.name) for a in node.names]
+            return [(own, a.name if a.name in subs else "__init__") for a in node.names]
         if not node.module:
             return []
         top, _, rest = node.module.partition(".")
         if rest:
             return [(top, rest.split(".")[0])]
-        return [(top, a.name if top == own and a.name in subs else None) for a in node.names]
+        return [(top, a.name) if top == own and a.name in subs else _whole(top, own) for a in node.names]
     if (
         isinstance(node, ast.Call)
         and node.args
@@ -245,7 +259,7 @@ def _targets(node: ast.AST, own: str, subs: set[str]) -> list[tuple[str, str | N
         and isinstance(node.args[0].value, str)
     ):
         name = node.args[0].value.split(".")
-        return [(name[0], (name + [None])[1])]
+        return [(name[0], name[1]) if len(name) > 1 else _whole(name[0], own)]
     return []
 
 
