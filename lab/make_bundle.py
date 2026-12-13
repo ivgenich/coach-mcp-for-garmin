@@ -79,7 +79,10 @@ ENGINE_FILES = (
     "status_common.py",
     "test_plan_engine.py",
     "text_hygiene.py",
-    "tool_errors.py",
+    "tool_errors/__init__.py",
+    "tool_errors/classify.py",
+    "tool_errors/redaction.py",
+    "tool_errors/texts.py",
     "wire.py",
 )
 DATA_FILES = ("cases.jsonl", "train.jsonl", "val.jsonl", "test.jsonl")
