@@ -282,6 +282,25 @@
    [
     "__init__"
    ]
+  ],
+  "weekly_status": [
+   [
+    "base"
+   ],
+   [
+    "parse",
+    "sections",
+    "text"
+   ],
+   [
+    "fetch"
+   ],
+   [
+    "report"
+   ],
+   [
+    "__init__"
+   ]
   ]
  }
 }
