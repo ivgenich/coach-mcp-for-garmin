@@ -19,7 +19,6 @@
   "evals/tests/test_judge.py": 952,
   "evals/tests/test_oracle.py": 920,
   "evals/tests/test_runner.py": 924,
-  "ext/analyze_activity.py": 1985,
   "ext/auth_store.py": 1039,
   "ext/daily_status.py": 3759,
   "ext/garmin_guard.py": 983,
@@ -29,16 +28,9 @@
   "ext/jobqueue.py": 827,
   "ext/key_mode.py": 1148,
   "ext/launch.py": 1730,
-  "ext/owner_auth.py": 1502,
-  "ext/plan_engine.py": 1369,
-  "ext/plan_engine_core.py": 1187,
-  "ext/plan_engine_fill.py": 1319,
-  "ext/plan_engine_load.py": 1058,
   "ext/plan_fitness.py": 977,
   "ext/plan_multi/layout.py": 1141,
-  "ext/plan_tools.py": 3221,
   "ext/plan_tri.py": 1020,
-  "ext/plan_writes.py": 2277,
   "ext/setup_page.py": 1139,
   "ext/status_common.py": 1184,
   "ext/telemetry.py": 1320,
@@ -147,17 +139,6 @@
     "jobqueue",
     "plan_bike",
     "plan_engine",
-    "plan_engine_answer",
-    "plan_engine_calendar",
-    "plan_engine_checks",
-    "plan_engine_core",
-    "plan_engine_fill",
-    "plan_engine_history",
-    "plan_engine_load",
-    "plan_engine_overrides",
-    "plan_engine_paces",
-    "plan_engine_targets",
-    "plan_engine_weeks",
     "plan_fitness",
     "plan_multi",
     "plan_ride",
@@ -238,6 +219,100 @@
   "telemetry -> feature_config"
  ],
  "packages": {
+  "analyze_activity": [
+   [
+    "rules"
+   ],
+   [
+    "laps"
+   ],
+   [
+    "reps"
+   ],
+   [
+    "swim"
+   ],
+   [
+    "answer"
+   ],
+   [
+    "stored"
+   ],
+   [
+    "fetch"
+   ],
+   [
+    "__init__"
+   ]
+  ],
+  "owner_auth": [
+   [
+    "base"
+   ],
+   [
+    "provider"
+   ],
+   [
+    "consent"
+   ],
+   [
+    "asgi"
+   ],
+   [
+    "__init__"
+   ]
+  ],
+  "plan_engine": [
+   [
+    "rules"
+   ],
+   [
+    "planners",
+    "sessions"
+   ],
+   [
+    "inputs"
+   ],
+   [
+    "samples",
+    "weeks",
+    "whatif"
+   ],
+   [
+    "calendar",
+    "history",
+    "paces"
+   ],
+   [
+    "model",
+    "pacing"
+   ],
+   [
+    "answer",
+    "cap"
+   ],
+   [
+    "targets"
+   ],
+   [
+    "fill_parts"
+   ],
+   [
+    "place"
+   ],
+   [
+    "checks",
+    "fill"
+   ],
+   [
+    "after",
+    "build_core",
+    "overrides"
+   ],
+   [
+    "__init__"
+   ]
+  ],
   "plan_multi": [
    [
     "rules"
@@ -393,6 +468,58 @@
    ],
    [
     "state"
+   ],
+   [
+    "__init__"
+   ]
+  ],
+  "plan_tools": [
+   [
+    "texts"
+   ],
+   [
+    "parse"
+   ],
+   [
+    "inputs"
+   ],
+   [
+    "snapshot"
+   ],
+   [
+    "answers"
+   ],
+   [
+    "build_queue"
+   ],
+   [
+    "feedback"
+   ],
+   [
+    "service"
+   ],
+   [
+    "__init__"
+   ]
+  ],
+  "plan_writes": [
+   [
+    "base"
+   ],
+   [
+    "ops"
+   ],
+   [
+    "executor"
+   ],
+   [
+    "service"
+   ],
+   [
+    "hooks"
+   ],
+   [
+    "orphans"
    ],
    [
     "__init__"

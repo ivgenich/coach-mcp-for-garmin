@@ -13,22 +13,11 @@ import math
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import plan_sports
-from plan_engine_core import (
-    B_RACE_KINDS,
-    BRace,
-    by_distance,
-    km,
-    Meters,
-    monday,
-    PlanInputs,
-    QUALITY_ROLES,
-    ROLES,
-    Session,
-    session_key,
-    SESSION_SLOTS,
-    Step,
-)
-from plan_engine_weeks import Context, plan_ceiling, Week
+from plan_engine.rules import B_RACE_KINDS, km, Meters, monday, QUALITY_ROLES, ROLES
+from plan_engine.sessions import Session, session_key, SESSION_SLOTS, Step
+from plan_engine.planners import by_distance
+from plan_engine.inputs import BRace, PlanInputs
+from plan_engine.weeks import Context, plan_ceiling, Week
 
 
 # --- an existing plan rebuilt (build_plan(history=...), rule 1) -----------------------------------------------

@@ -10,8 +10,10 @@ import dataclasses
 import datetime as dt
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
-from plan_engine_core import b_race_blocks, FixedSession, monday, PlanInputs, Session, WEEKDAYS
-from plan_engine_weeks import B_KIND_TEXT, b_long_limit, BWindow, Context, Week
+from plan_engine.rules import b_race_blocks, monday, WEEKDAYS
+from plan_engine.sessions import Session
+from plan_engine.inputs import FixedSession, PlanInputs
+from plan_engine.weeks import B_KIND_TEXT, b_long_limit, BWindow, Context, Week
 
 
 # --- calendar stand-ins (1.2.0 app test 1.5, owner decision D-cal) --------------------------------------------

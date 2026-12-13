@@ -86,7 +86,7 @@ with the owner's go.
 ## Small files
 
 - Never create a large file. Split logic into small modules, one topic each (one reason to change), as
-  `ext/plan_engine_*.py` split `ext/plan_engine.py` in 1.4.2. A Python module, a shell script or a test
+  the package `ext/plan_engine/` splits the plan engine. A Python module, a shell script or a test
   module stays under 800 lines; plan a split so each new module lands near 600 or less. A module under
   about 150 lines needs a reason (state, import order, `__init__`): many tiny files are as bad as one huge one.
 - Never grow a file that is already over 800 lines: put new code in a new module, and when you change such a

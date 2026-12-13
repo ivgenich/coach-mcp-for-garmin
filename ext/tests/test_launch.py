@@ -113,8 +113,8 @@ EXPECTED_PARAMS = {
     "get_daily_status": {"date", "include_sources", "probe", "text_format"},
     "get_weekly_status": {"end_date", "include_sources", "text_format"},
 }
-# The sign-in's modules; the image needs all of them.
-SIGN_IN_MODULES = ("auth_config.py", "auth_store.py", "auth_http.py", "owner_auth.py")
+SIGN_IN_MODULES = ("auth_config.py", "auth_store.py", "auth_http.py", "owner_auth/__init__.py")  # the image needs all
+SIGN_IN_MODULES += ("owner_auth/base.py", "owner_auth/provider.py", "owner_auth/consent.py", "owner_auth/asgi.py")
 
 
 def build_app(enabled=(), all_modules=False):

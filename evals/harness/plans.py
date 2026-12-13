@@ -59,7 +59,8 @@ plan's write paths. What stands in for claude.ai:
   request) and declines every confirmation form (Server.elicitations keeps the messages);
 - "committed": as "on", and seed() commits SEED_PREVIEW's next 7 days through the real tools before the first
   turn (its Garmin calls are then dropped from the log).
-The executor's 1 s spacing between writes is wall-clock pacing only and is 0 here (plan_writes.SPACING_S).
+The executor's 1 s spacing between writes is wall-clock pacing only and is 0 here (plan_writes.SPACING_S, patched in
+plan_writes.executor and plan_writes.orphans, which read it).
 """
 
 from __future__ import annotations
@@ -406,11 +407,14 @@ def _install_features(stack, launch, *, writes, tracking, activity=False):
         stack.callback(plan_tracking.configure, None)
     if writes:
         import plan_confirm
-        import plan_writes
+        import plan_writes.executor
+        import plan_writes.orphans
 
         stack.callback(garmin_paths.allow_plan_writes, garmin_paths.allowed_write_kinds())
         stack.enter_context(mock.patch.object(plan_confirm, "caller_may_write", lambda: True))
-        stack.enter_context(mock.patch.object(plan_writes, "SPACING_S", 0))
+        # where the Executor and the cleanup read it
+        stack.enter_context(mock.patch.object(plan_writes.executor, "SPACING_S", 0))
+        stack.enter_context(mock.patch.object(plan_writes.orphans, "SPACING_S", 0))
 
 
 async def decline(context, params):

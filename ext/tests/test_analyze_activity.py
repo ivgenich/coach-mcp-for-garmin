@@ -576,7 +576,7 @@ class FitSafety(unittest.TestCase):
 
         async def body():
             first, second = {"missing": []}, {"missing": []}
-            with mock.patch.object(analyze_fit, "parse", slow), mock.patch.object(aa, "FIT_PARSE_S", -4.9):
+            with mock.patch.object(analyze_fit, "parse", slow), mock.patch.object(aa.fetch, "FIT_PARSE_S", -4.9):
                 await aa._lap_inputs(first, laps, True)  # the wait gives up at once; the thread goes on
             taken = [aa._FIT_SLOTS.acquire(blocking=False) for _ in range(aa.FIT_PARSES_MAX)]
             try:
@@ -891,7 +891,7 @@ class StoreWiring(unittest.TestCase):
 
                 with (
                     mock.patch.object(ds, "_upstream", sup.upstream),
-                    mock.patch.object(aa, "_worker_key_mode", lambda: True),
+                    mock.patch.object(aa.fetch, "_worker_key_mode", lambda: True),
                     mock.patch.object(analyze_fit, "parse", parse),
                 ):
                     with self.assertRaises(want) as got:

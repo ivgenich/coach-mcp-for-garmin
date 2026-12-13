@@ -19,7 +19,7 @@ them out, so the numbers here cannot be re-derived from the repository alone.
 - **A learning and portfolio lab**: how far a small open model gets on one narrow task when the plan engine
   is the reward and the judge, measured against fixed baselines.
 - **Never part of the product.** The coach server never imports `lab/`; production advice stays with the
-  fixed, versioned rules (`ext/plan_engine.py`), and Claude only explains them. No adapter is published and
+  fixed, versioned rules (`ext/plan_engine/`), and Claude only explains them. No adapter is published and
   nothing serves the model outside the notebook that evaluated it.
 - **Out of scope:** any real athlete's plan, medical or injury questions, bike, swim and multisport plans
   (the lab covers run plans only), and any language beyond the English and Hebrew it was tested on.
@@ -180,7 +180,7 @@ left agent success at 55/60 and added one apply-without-yes: within the noise, a
 - **No serving.** The model ran only in the notebook, for its evals; nothing measured its latency or cost
   against Claude.
 - **The engine has moved on.** Both runs used the engine as it was before 1.2.0's last fixes (registry data
-  `d1`). Plan rules are now v7 (`RULES_VERSION` in `ext/plan_engine.py`, since 1.2.4). Under 1.2.0, persona row
+  `d1`). Plan rules are now v7 (`RULES_VERSION` in `ext/plan_engine/__init__.py`, since 1.2.4). Under 1.2.0, persona row
   B-8 became an agent-only no-change row; in 1.2.5 the persona rows that named a v7-changed session or distance
   (A-9, A-42, B-4, A-11, A-20) got v7 words, with the same expected edits. The data is rebuilt on v7 as `d2`
   (fingerprint `a66d53e85ffa...`, deterministic): on it the oracle scores 1.000 on both splits and 60/60

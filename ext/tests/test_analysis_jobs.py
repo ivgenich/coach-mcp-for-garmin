@@ -654,7 +654,7 @@ class RealAnalyzer(unittest.TestCase):
                 time.sleep(0.4)
                 return super().get_activity_splits(activity_id)
 
-        with mock.patch.object(aa, "CALL_TIMEOUT_S", 0.1), self.assertLogs("garmin_ext.status", "WARNING"):
+        with mock.patch.object(aa.fetch, "CALL_TIMEOUT_S", 0.1), self.assertLogs("garmin_ext.status", "WARNING"):
             w, row, _aid = self.run_one(Slow(data))
         self.assertEqual((row.status, row.attempts), (jobqueue.QUEUED, 1))
         self.assertEqual(row.last_error_group, tool_errors.UNAVAILABLE)
@@ -735,8 +735,8 @@ class RealAnalyzer(unittest.TestCase):
         try:
             with (
                 mock.patch.dict(os.environ, {"GARMIN_AUTH": "key"}),
-                mock.patch.object(aa, "FIT_SLOT_WAIT_S", 0.3),
-                mock.patch.object(aa, "FIT_SLOT_POLL_S", 0.05),
+                mock.patch.object(aa.fetch, "FIT_SLOT_WAIT_S", 0.3),
+                mock.patch.object(aa.fetch, "FIT_SLOT_POLL_S", 0.05),
             ):
                 w, row, _aid = self.run_one(self.key_only("run_intervals"), name="run_intervals")
         finally:
@@ -756,7 +756,7 @@ class RealAnalyzer(unittest.TestCase):
         try:
             with (
                 mock.patch.dict(os.environ, {"GARMIN_AUTH": "key"}),
-                mock.patch.object(aa, "FIT_SLOT_POLL_S", 0.05),
+                mock.patch.object(aa.fetch, "FIT_SLOT_POLL_S", 0.05),
             ):
                 w, row, aid = self.run_one(self.key_only("run_intervals"), name="run_intervals")
         finally:

@@ -21,7 +21,7 @@ A quick check before a commit, not CI: the whole set runs with scripts/ci-local.
   compose files, the Dockerfile, the workflows and the docs by path), else, for a file in a folder
   of a folder (ext/tests/fixtures/...; not ext/tests itself), every test that names that folder;
 - a changed module X_part.py whose X.py in the same folder imports it also counts as X (a module split into
-  parts behind a facade: plan_engine_*.py behind plan_engine.py, launch_logging.py, worker_garmin.py), since
+  parts behind a facade: launch_logging.py behind launch.py, worker_garmin.py behind worker.py), since
   the tests load the facade;
 - a Python file of a package, ext/<pkg>/... or scripts/<pkg>/... (not a test folder), counts as the package
   <pkg>, never as its own base name (checks.py, fill.py, __init__.py are names many files share): the tests

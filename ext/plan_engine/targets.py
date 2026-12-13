@@ -8,8 +8,9 @@ from __future__ import annotations
 import datetime as dt
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
-from plan_engine_core import _floor_m, by_distance, EPS_M, km, long_run_weekday, Meters, QUALITY_ROLES
-from plan_engine_weeks import (
+from plan_engine.rules import _floor_m, EPS_M, km, Meters, QUALITY_ROLES
+from plan_engine.planners import by_distance, long_run_weekday
+from plan_engine.weeks import (
     Context,
     easy_cap,
     late_full_limit,
@@ -19,9 +20,10 @@ from plan_engine_weeks import (
     plan_ceiling,
     Week,
 )
-from plan_engine_calendar import base_floor, calendar_week, closed_days, long_gap, step_counts
-from plan_engine_load import _lost_after_cap, _planned, acwr_taken, enforce_acwr
-from plan_engine_history import _derived_base
+from plan_engine.calendar import base_floor, calendar_week, closed_days, long_gap, step_counts
+from plan_engine.model import _planned, acwr_taken
+from plan_engine.cap import _lost_after_cap, enforce_acwr
+from plan_engine.history import _derived_base
 
 
 # warnings that say why a normal week is held under the start (stalled_weeks): the cap on one session, the load
