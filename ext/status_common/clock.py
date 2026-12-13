@@ -138,16 +138,19 @@ def parse_date(value: Optional[str], tz: ZoneInfo) -> dt.date:
 
 
 def failure_place(exc: BaseException) -> str:
-    """Where an exception was raised, for a log line: "plan_tracking.py:602 day_sessions" (the innermost
-    frame's file name without its folder, line and function). Never the exception's message or a value. ""
-    for an exception that was never raised."""
+    """Where an exception was raised, for a log line: "plan_tracking/state.py:602 day_sessions" (the innermost
+    frame's file name, with its package folder when it is in one, line and function). Never the exception's
+    message or a value. "" for an exception that was never raised."""
     tb = exc.__traceback__
     if tb is None:
         return ""
     while tb.tb_next is not None:
         tb = tb.tb_next
     code = tb.tb_frame.f_code
-    return f"{os.path.basename(code.co_filename)}:{tb.tb_lineno} {code.co_name}"
+    folder, name = os.path.split(code.co_filename)
+    if os.path.exists(os.path.join(folder, "__init__.py")):  # a file of a package: say which package
+        name = f"{os.path.basename(folder)}/{name}"
+    return f"{name}:{tb.tb_lineno} {code.co_name}"
 
 
 def log_soft_failure(logger: logging.Logger, text: str, exc: BaseException, expected: Tuple[type, ...] = ()) -> None:
