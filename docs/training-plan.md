@@ -2084,7 +2084,7 @@ fixed text instead (see below). `plan_get` still shows the latest draft, with a 
 A plan becomes active through `plan_activate` (below, also with `PLAN_WRITES` off) or on its first
 `plan_commit`. Tracking works on the plan's own sessions (date, sport, role), not on Garmin writes; a
 session's Garmin workout id (`plan_commit`) is only an extra link. Rules
-(`ext/plan_tracking.py`):
+(`ext/plan_tracking/links.py`):
 
 - An activity completes a session of the same sport from 1 day before to 1 day after its date
   (`status_common.match_completion_pairs`), never an activity that started before the plan was activated.
