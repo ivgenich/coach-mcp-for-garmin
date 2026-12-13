@@ -44,9 +44,11 @@ Docker: `scripts/ci-smoke.sh`; so does the Docker Compose path test, `scripts/ci
 The data path end to end, with no Docker and no Garmin account (it needs uv and network for the first
 install): `python3 -B scripts/ci-data-probe.py stdio --work "$(mktemp -d)" -- uvx --python 3.14 --from . coach-garmin`
 starts the server from this checkout as a user does, over the eval harness's fake Garmin, calls tools with
-data, restarts it on the same local database and checks its log for fixture values (`--mcpb DIR` does the
-same for an unpacked bundle). CI runs it in the local-install job, and over HTTP in the image
-(`scripts/ci-smoke.sh`).
+data (one with a failing Garmin call), restarts it on the same local database with a client that declines the
+check-in form (nothing may be stored), and checks that no input schema has a `ctx` property and that its log
+holds no fixture value (`--mcpb DIR` does the same for an unpacked bundle). CI runs it in the local-install job,
+and over HTTP in the image (`scripts/ci-smoke.sh`). uv reuses its build of this folder until `pyproject.toml`
+changes: after editing `ext/`, run `touch pyproject.toml` first, or the server runs the old code.
 
 Before a commit, the quick check is `scripts/ci-local.sh --changed`: only the test modules your
 change touches (the tests that load a changed module or name a changed file; everything that
