@@ -597,7 +597,9 @@ other pages point here). For a version MAJOR.MINOR.PATCH:
   [public API](#the-public-api) working: a new read-only tool, a new optional argument, a new field in
   an answer, or a new rules version (a status or plan `RULES_VERSION` goes up, and the CHANGELOG lists
   the old and the new values). 1.2.1 (daily rules version 3) and 1.2.4 (`compare_periods`, plan rules
-  version 7) were patches.
+  version 7) were patches. A PATCH may also refuse an unsafe value of a secret when the release before
+  warned about it, and turn a read-only feature on by default; the release note says what to do (1.4.2:
+  an easy-to-guess `OWNER_SECRET`, and skills on).
 - **MINOR** (1.1.0, 1.2.0): a new area of the server, such as the training plans (1.1.0) or plans for
   every sport (1.2.0), or a new write tool, which always comes behind its own setting, off by default.
 - **MAJOR** (2.0.0): a change that can break what you built on the public API. The CHANGELOG then

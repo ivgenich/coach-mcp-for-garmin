@@ -816,6 +816,10 @@ For such a change:
 2. Release it alone: a patch release with that change and nothing else, before a release with server
    changes, so a refused push costs one patch number and no feature release waits on it.
 
+1.4.2 is the one exception, by the owner's choice: its `merge` job sets up buildx with the docker driver
+(no new permission, secret, login or push step) and ships with the server changes. If that job fails at
+the release, the next patch fixes it.
+
 A tag such as `v1.2.7-rc1` cannot rehearse it: the workflow starts on it, but its check job wants
 `vX.Y.Z` equal to `ext/version.py` and stops before anything is built or pushed.
 

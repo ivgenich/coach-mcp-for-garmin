@@ -10,9 +10,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ### Added
 
-- The `race-week` skill for the days before a race, read-only: its numbers come only from `get_course_profile`,
-  `get_race_predictions` and `get_heart_rate_zones`; it gives no fuelling or fluid numbers and puts the red-flag
-  rule first.
+- The `race-week` skill for the days before a race, read-only: its numbers come only from `get_courses` (to pick
+  the course), `get_course_profile`, `get_race_predictions` and `get_heart_rate_zones`; it gives no fuelling or
+  fluid numbers and puts the red-flag rule first.
 - `log_checkin` asks in a confirm form when the calling client declares form elicitation, and stores or removes
   only on approval; without forms the read-back stays.
 - Evals: tool-search arms on the Claude API's tool search (`api_all`, `api_deferred`, `api_core`), skill variants
@@ -22,6 +22,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - Daily rules v6 runs in shadow: with the check-in on, `get_daily_status` logs one line with what a check-in's
   carried-over cap would recommend; the answer, `level`, `flags`, `recommendation` and `rules_version` (5) are
   unchanged. `RULES_V6=off` turns it off ([Daily status](docs/daily-status.md#rules-version-6-shadow)).
+- `CHECKIN_FORM` (on by default): `off` turns `log_checkin`'s confirm form off, for a client that declares forms
+  but cannot show one ([Tools](docs/tools.md#morning-check-in)).
 
 ### Changed
 
@@ -30,8 +32,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
   the secret; every generated secret passes. `scripts/setup.sh` uses the same rule: a re-run puts a new secret in
   `.env` and says so, and `--check` names the problem
   ([Updates](docs/updates.md#142-an-easy-to-guess-owner-secret-stops-the-server)).
-- Skill descriptions name the requests each serves, so the right skill comes first: `race-week` only for an
-  entered race in its final days, `workout-review` for a finished swim, run or ride. `plan_get` says it shows the
+- Skill descriptions name the requests each serves, so the pinned requests find the right skill first:
+  `race-week` only for an entered race in its final days, `workout-review` for a finished swim, run or ride. `plan_get` says it shows the
   stored plan. The findability lint fails when a pinned case finds another skill first.
 - The image, CI and the `.mcpb` run Python 3.14 (`python:3.14.11-slim`, from 3.12.16). Configs with
   `--python 3.12` keep working.
@@ -42,7 +44,7 @@ and so what a MAJOR, MINOR or PATCH release may change:
   modules; `plan_engine` re-exports every name, and no plan changed (the golden plans' `content_hash` is unchanged).
 - `label todo` lists no_redecide, red_flag_referral and missing_not_estimated first.
 - Skills are on by default: `SKILLS` unset is on, `SKILLS=off` turns them off ([Skills](docs/skills.md)).
-- Shorter `plan_assess` (6,824 to 4,470 characters) and `plan_preview` (8,220 to 6,907) descriptions; their
+- Shorter `plan_assess` (6,824 to 4,539 characters) and `plan_preview` (8,220 to 6,976) descriptions; their
   how-to moved to the `plan-week` skill.
 - The release workflow's `merge` job sets up buildx with the docker driver too, so no release job starts a
   BuildKit container from a moving tag; `imagetools create` pushes with the job's login as before.
@@ -61,9 +63,17 @@ and so what a MAJOR, MINOR or PATCH release may change:
   does not test them on each release; a step-by-step
   [restore drill](docs/maintenance.md#restore-drill-about-45-minutes) against a throwaway Railway Postgres.
 - The local install needs uv 0.9.0 or newer (it fetches Python 3.14).
+- The check-in form waits 1 minute, lists every field it changes (a pain correction shows the whole pain), and
+  every check comes before it. A refused answer says `"approved": false`, and no answer gets a neutral note, never
+  "the athlete did not approve".
+- The rules v6 shadow's INFO line holds only the date, same or differs and the carried day, once per report date;
+  the codes are at DEBUG.
 
 ### Fixed
 
+- A check-in form approved after midnight stores the date it showed; a shadow read that cannot start no longer
+  fails `get_daily_status`.
+- `setup.sh` lowercases the owner secret without a pipe.
 - The eval gate fails a replay run and a run with nothing gated, instead of printing GATE PASSED.
 - On the local install, `coach-garmin-login` and the server's log name `coach-garmin-login` and Claude, not
   `garmin-mcp-auth` or "your MCP client".

@@ -300,6 +300,8 @@ APP_ONLY_ENV = (
     "PLAN_TRACKING",
     "ACTIVITY_FEEDBACK",
     "CHECKIN",
+    "CHECKIN_FORM",
+    "RULES_V6",
     "SKILLS",
     "COMPOSE_FILE",
     "DOMAIN",
