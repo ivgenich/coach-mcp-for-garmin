@@ -20,12 +20,13 @@ from typing import Any
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 PROJECT = os.path.join(REPO, "recipes", "coach-project", "instructions.md")
 DAILY_STATUS = os.path.join(REPO, "ext", "daily_status")  # a package: read() reads all its files
-PLAN_TOOLS = os.path.join(REPO, "ext", "plan_tools.py")
+PLAN_TOOLS = os.path.join(REPO, "ext", "plan_tools", "__init__.py")
+PLAN_SERVICE = os.path.join(REPO, "ext", "plan_tools", "service.py")
 WEEKLY_STATUS = os.path.join(REPO, "ext", "weekly_status")  # a package, as DAILY_STATUS
 COMPARE_PERIODS = os.path.join(REPO, "ext", "compare_periods.py")
-PLAN_REVIEW = os.path.join(REPO, "ext", "plan_review.py")
+PLAN_REVIEW = os.path.join(REPO, "ext", "plan_review", "run_rules.py")
 PLAN_REVIEW_TOOLS = os.path.join(REPO, "ext", "plan_review_tools.py")
-PLAN_STORE = os.path.join(REPO, "ext", "plan_store.py")
+PLAN_STORE = os.path.join(REPO, "ext", "plan_store", "checks.py")
 MORNING_ROUTINE = os.path.join(REPO, "recipes", "claude-ai-morning-report", "daily-report.md")
 # The log_feedback arguments the debrief names (1.2.5: date and clear for a session that is not the plan's).
 LOG_FEEDBACK_ARGS = {"workout_key", "date", "clear"}
@@ -161,14 +162,14 @@ class AfterASession(unittest.TestCase):
             self.assertIn(words, self.part)
 
     def test_fields_named_are_the_servers(self) -> None:
-        server = read(DAILY_STATUS) + read(PLAN_TOOLS)
+        server = read(DAILY_STATUS) + read(PLAN_SERVICE)
         named = set(re.findall(r"`([a-z_]+)(?:\.[a-z_]+)?`", self.part)) - LOG_FEEDBACK_ARGS
         self.assertEqual(named, {"feedback_due", "feedback_for", "load", "pain_cap", "capped", "plan_sessions"})
         for field in named | {"yesterday", "progression_hold", "pain_location", "note"}:
             self.assertIn('"%s"' % field, server)  # a key of a tool's answer
 
     def test_arguments_named_are_log_feedbacks(self) -> None:
-        # The names the text gives log_feedback are the tool's own parameters (ext/plan_tools.py, read with ast).
+        # The names the text gives log_feedback are the tool's own parameters (ext/plan_tools/__init__.py, read with ast).
         tree = ast.parse(read(PLAN_TOOLS))
         tool = next(
             node for node in ast.walk(tree) if isinstance(node, ast.AsyncFunctionDef) and node.name == "log_feedback"
@@ -282,7 +283,7 @@ class NoteForMyCoach(unittest.TestCase):
         review = read(PLAN_REVIEW) + read(PLAN_REVIEW_TOOLS)
         for key in ("metrics", "changes", "status", "reason"):
             self.assertIn('"%s"' % key, review)
-        self.assertIn('"changes": {"accepted": accepted', read(PLAN_TOOLS))
+        self.assertIn('"changes": {"accepted": accepted', read(PLAN_SERVICE))
         self.assertIn('CHANGE_STATUSES = ("proposed", "approved", "applied")', read(PLAN_STORE))
 
     def test_the_athletes_words_are_marked_and_the_coach_decides(self) -> None:

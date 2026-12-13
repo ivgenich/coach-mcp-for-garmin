@@ -30,20 +30,9 @@
   "ext/key_mode.py": 1148,
   "ext/launch.py": 2059,
   "ext/owner_auth.py": 1502,
-  "ext/plan_engine.py": 1369,
-  "ext/plan_engine_core.py": 1187,
-  "ext/plan_engine_fill.py": 1319,
-  "ext/plan_engine_load.py": 1058,
   "ext/plan_fitness.py": 977,
-  "ext/plan_multi.py": 5382,
-  "ext/plan_review.py": 2558,
-  "ext/plan_ride.py": 2309,
-  "ext/plan_store.py": 2047,
-  "ext/plan_swim.py": 3066,
-  "ext/plan_tools.py": 3221,
-  "ext/plan_tracking.py": 1164,
+  "ext/plan_multi/layout.py": 1141,
   "ext/plan_tri.py": 1020,
-  "ext/plan_writes.py": 2277,
   "ext/setup_page.py": 1139,
   "ext/telemetry.py": 1320,
   "ext/tests/test_activity_feedback.py": 855,
@@ -72,7 +61,7 @@
   "ext/tests/test_plan_engine.py": 2144,
   "ext/tests/test_plan_engine_122.py": 1359,
   "ext/tests/test_plan_engine_repros.py": 1214,
-  "ext/tests/test_plan_fitness.py": 1374,
+  "ext/tests/test_plan_fitness.py": 1377,
   "ext/tests/test_plan_multi.py": 2611,
   "ext/tests/test_plan_review.py": 839,
   "ext/tests/test_plan_review_sports.py": 850,
@@ -92,7 +81,6 @@
   "ext/tests/test_weekly_status.py": 2695,
   "ext/tests/test_worker_garmin.py": 849,
   "ext/tool_errors.py": 992,
-  "scripts/ci-checks.py": 2956,
   "scripts/ci-unittest.py": 1418,
   "scripts/deploy.sh": 1447,
   "scripts/e2e-local.py": 879,
@@ -101,15 +89,16 @@
   "scripts/setup.sh": 2031,
   "scripts/test-protocol.py": 903,
   "scripts/test-signin.py": 1584,
-  "scripts/tests/test_ci_checks.py": 3029,
   "scripts/tests/test_ci_unittest_parallel.py": 900,
   "scripts/tests/test_deploy_script.py": 1227,
-  "scripts/tests/test_edge_files.py": 2891,
   "scripts/tests/test_live_check.py": 1068,
   "scripts/tests/test_release_check.py": 980,
   "scripts/tests/test_release_image.py": 1572,
   "scripts/tests/test_script_flags.py": 1123,
   "scripts/tests/test_setup_script.py": 2172
+ },
+ "reasons": {
+  "ext/plan_multi/layout.py": "MultiLayout is one class of 1,055 lines, moved whole out of plan_multi.py in 1.4.3; a class over the limit is cut by topic in its own reviewed change, never in a move"
  },
  "layers": [
   {
@@ -150,17 +139,6 @@
     "jobqueue",
     "plan_bike",
     "plan_engine",
-    "plan_engine_answer",
-    "plan_engine_calendar",
-    "plan_engine_checks",
-    "plan_engine_core",
-    "plan_engine_fill",
-    "plan_engine_history",
-    "plan_engine_load",
-    "plan_engine_overrides",
-    "plan_engine_paces",
-    "plan_engine_targets",
-    "plan_engine_weeks",
     "plan_fitness",
     "plan_multi",
     "plan_ride",
@@ -240,6 +218,282 @@
   "telemetry -> feature_config"
  ],
  "packages": {
+  "plan_engine": [
+   [
+    "rules"
+   ],
+   [
+    "planners",
+    "sessions"
+   ],
+   [
+    "inputs"
+   ],
+   [
+    "samples",
+    "weeks",
+    "whatif"
+   ],
+   [
+    "calendar",
+    "history",
+    "paces"
+   ],
+   [
+    "model",
+    "pacing"
+   ],
+   [
+    "answer",
+    "cap"
+   ],
+   [
+    "targets"
+   ],
+   [
+    "fill_parts"
+   ],
+   [
+    "place"
+   ],
+   [
+    "checks",
+    "fill"
+   ],
+   [
+    "after",
+    "build_core",
+    "overrides"
+   ],
+   [
+    "__init__"
+   ]
+  ],
+  "plan_multi": [
+   [
+    "rules"
+   ],
+   [
+    "layout"
+   ],
+   [
+    "planners"
+   ],
+   [
+    "cap"
+   ],
+   [
+    "facts"
+   ],
+   [
+    "weeks"
+   ],
+   [
+    "checks"
+   ],
+   [
+    "invariants"
+   ],
+   [
+    "answers"
+   ],
+   [
+    "overrides"
+   ],
+   [
+    "build"
+   ],
+   [
+    "whatif"
+   ],
+   [
+    "__init__"
+   ]
+  ],
+  "plan_review": [
+   [
+    "rules"
+   ],
+   [
+    "sessions"
+   ],
+   [
+    "run_rules"
+   ],
+   [
+    "sport_rules"
+   ],
+   [
+    "run_edits"
+   ],
+   [
+    "sport_edits"
+   ],
+   [
+    "apply"
+   ],
+   [
+    "__init__"
+   ]
+  ],
+  "plan_ride": [
+   [
+    "state"
+   ],
+   [
+    "targets"
+   ],
+   [
+    "fill_easy"
+   ],
+   [
+    "fill"
+   ],
+   [
+    "cap"
+   ],
+   [
+    "checks"
+   ],
+   [
+    "weeks"
+   ],
+   [
+    "answers"
+   ],
+   [
+    "__init__"
+   ]
+  ],
+  "plan_store": [
+   [
+    "base"
+   ],
+   [
+    "checks"
+   ],
+   [
+    "memory",
+    "pg"
+   ],
+   [
+    "__init__"
+   ]
+  ],
+  "plan_swim": [
+   [
+    "rules"
+   ],
+   [
+    "pool"
+   ],
+   [
+    "sessions"
+   ],
+   [
+    "place"
+   ],
+   [
+    "week_notes"
+   ],
+   [
+    "fill"
+   ],
+   [
+    "cap"
+   ],
+   [
+    "checks"
+   ],
+   [
+    "weeks"
+   ],
+   [
+    "answers"
+   ],
+   [
+    "__init__"
+   ]
+  ],
+  "plan_tracking": [
+   [
+    "config"
+   ],
+   [
+    "links"
+   ],
+   [
+    "state"
+   ],
+   [
+    "__init__"
+   ]
+  ],
+  "plan_tools": [
+   [
+    "texts"
+   ],
+   [
+    "parse"
+   ],
+   [
+    "inputs"
+   ],
+   [
+    "snapshot"
+   ],
+   [
+    "answers"
+   ],
+   [
+    "build_queue"
+   ],
+   [
+    "feedback"
+   ],
+   [
+    "service"
+   ],
+   [
+    "__init__"
+   ]
+  ],
+  "plan_writes": [
+   [
+    "base"
+   ],
+   [
+    "ops"
+   ],
+   [
+    "executor"
+   ],
+   [
+    "service"
+   ],
+   [
+    "hooks"
+   ],
+   [
+    "orphans"
+   ],
+   [
+    "__init__"
+   ]
+  ],
+  "status_common": [
+   [
+    "base"
+   ],
+   [
+    "clock",
+    "garmin",
+    "fetch"
+   ],
+   [
+    "__init__"
+   ]
+  ],
   "daily_status": [
    [
     "consts"
@@ -262,19 +516,6 @@
    ],
    [
     "report"
-   ],
-   [
-    "__init__"
-   ]
-  ],
-  "status_common": [
-   [
-    "base"
-   ],
-   [
-    "clock",
-    "garmin",
-    "fetch"
    ],
    [
     "__init__"

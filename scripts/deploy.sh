@@ -198,7 +198,7 @@ fi
 # A new OWNER_SECRET: 40 characters from 23456789abcdefghjkmnpqrstuvwxyz (31
 # symbols, no 0, 1, i, l or o; about 198 bits), printed as 8 groups of 5 joined
 # by "-", so it can be typed on a phone: the same length and shape as
-# scripts/setup.sh makes (scripts/tests/test_edge_files.py holds the two together). The
+# scripts/setup.sh makes (scripts/tests/test_edge_files_scripts.py holds the two together). The
 # pipe reads all 4096 bytes and the first 40 are cut in bash: a pipe closed
 # early (a head -c 40 at its end) would make tr fail on the closed pipe, which
 # pipefail turns into a failure.
@@ -353,7 +353,7 @@ FREEZE_DAYS=10
 # running server. A name that ends in / is a folder; scripts/ci- is a prefix.
 FREEZE_ALLOW=(
   docs/ recipes/ evals/ lab/
-  .github/ scripts/ci- scripts/tests/ ext/tests/
+  .github/ scripts/ci- scripts/cichecks/ scripts/tests/ ext/tests/
   README.md CHANGELOG.md CONTRIBUTING.md SECURITY.md AGENTS.md CLAUDE.md
   ruff.toml ruff-ratchet.json mypy.ini .gitleaks.toml
 )

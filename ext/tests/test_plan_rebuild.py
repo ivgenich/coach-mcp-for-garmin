@@ -17,7 +17,7 @@ import unittest
 from unittest import mock
 
 import plan_engine as pe
-import plan_engine_overrides
+import plan_engine.overrides as plan_engine_overrides
 import plan_review as pr
 import plan_store as ps
 import plan_tools as pt

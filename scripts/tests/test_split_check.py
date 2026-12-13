@@ -251,6 +251,24 @@ class Snapshots(unittest.TestCase):
         )
         self.assertEqual(self.sc.compare_modules(before, before), [])
 
+    def test_ext_exceptions_keep_a_class_named_after_a_module_that_is_gone(self):
+        # plan_engine.rules.PlanError keeps __module__ "plan_engine_core" (its log lines) after the module left.
+        with tempfile.TemporaryDirectory() as ext:
+            with open(os.path.join(ext, "split_check_new.py"), "w", encoding="utf-8") as f:
+                f.write(
+                    "class Kept(ValueError):\n    __module__ = 'split_check_gone'\n\n\n"
+                    "class Plain(Exception):\n    pass\n"
+                )
+            sys.path.insert(0, ext)
+            try:
+                module = importlib.import_module("split_check_new")
+                found = self.sc.ext_exceptions(ext, [module])
+            finally:
+                sys.path.remove(ext)
+                sys.modules.pop("split_check_new", None)
+        self.assertIn("split_check_gone.Kept", found)
+        self.assertIn("split_check_new.Plain", found)
+
     def test_ext_module_names_walk_packages_and_leave_the_tests_out(self):
         with tempfile.TemporaryDirectory() as ext:
             for path in ("a.py", "pkg/__init__.py", "pkg/sub.py", "pkg/inner/__init__.py", "pkg/inner/x.py",
