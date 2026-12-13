@@ -1054,6 +1054,53 @@ class ToolLoop(ShimState):
         self.assertEqual(asyncio.run(body()), ("set by the caller", "set by the caller"))
 
 
+class WrapperAnnotations(unittest.TestCase):
+    """H1 of 1.4.2: the tool wrapper keeps annotations set after the def (no SDK needed).
+
+    plan_writes and checkin_tools set fn.__annotations__["ctx"] to the SDK's Context after
+    the def. On Python 3.14 functools.wraps copies __annotate__ instead of __annotations__,
+    which lost that, so ctx became a tool argument and plan writes skipped the confirmation.
+    """
+
+    class Ctx:
+        pass
+
+    class Refused(Exception):
+        pass
+
+    def check(self, fn):
+        import typing
+
+        fn.__annotations__ = {"date": str, "ctx": typing.Any, "return": str}
+        fn.__annotations__["ctx"] = typing.Optional[self.Ctx]  # as plan_writes does, after the def
+        wrapper = mcp2_compat._keep_error_text(fn, (), self.Refused)
+        hints = typing.get_type_hints(wrapper)
+        self.assertEqual(hints["ctx"], typing.Optional[self.Ctx])
+        self.assertEqual(inspect.signature(wrapper).parameters["ctx"].annotation, typing.Optional[self.Ctx])
+        # The wrapper has its own copy: a later change to fn's dict does not reach it.
+        self.assertIsNot(wrapper.__annotations__, fn.__annotations__)
+
+    def test_async_tool(self):
+        async def tool(date="", ctx=None):
+            return date
+
+        self.check(tool)
+
+    def test_sync_tool(self):
+        def tool(date="", ctx=None):
+            return date
+
+        self.check(tool)
+
+    def test_a_callable_without_annotations(self):
+        class Call:
+            def __call__(self, date=""):
+                return date
+
+        wrapper = mcp2_compat._keep_error_text(Call(), (), self.Refused)
+        self.assertEqual(wrapper(date="x"), "x")
+
+
 class LogRecords(logging.Handler):
     def __init__(self):
         super().__init__(logging.DEBUG)

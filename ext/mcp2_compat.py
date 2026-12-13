@@ -34,13 +34,15 @@ Parity with FastMCP 1.x that matters here:
   carries this project's name instead of upstream's "Garmin Connect v1.0" and
   this project's version (version.VERSION, not the mcp version), the
   built-in sign-in reaches the server (auth=..., auth_server_provider=...),
-  and with SKILLS=on the Skills extension (extensions=[...]).
+  and the Skills extension (extensions=[...]) unless SKILLS=off.
 - A tool that raises keeps its message: 1.x answered "Error executing tool
   <name>: <message>", 2.x sends only "Error executing tool <name>" for any
   exception but ToolError. tool() wraps each function so other exceptions are
   re-raised as ToolError(message), e.g. "Garmin login failed. Run
   'garmin-mcp-auth' ...". functools.wraps keeps name, docstring and signature,
-  so input schemas do not change. (On the server launch.py builds, its
+  and the wrapper gets the function's annotations as they are at that time (on
+  Python 3.14 functools.wraps alone would rebuild them from the def), so input
+  schemas do not change and a ctx parameter still gets the request Context. (On the server launch.py builds, its
   call_tool() override then answers every failure with a fixed text and
   logs it once; the adapter logs the exception at DEBUG only.)
 
@@ -469,8 +471,23 @@ def _keep_error_text(fn, passthrough, ToolError, find_context_parameter=None):
             except Exception as exc:
                 raise convert(exc) from exc
 
+    _copy_annotations(fn, wrapper)
     setattr(wrapper, TOOL_LOOP_MARKER, on_tool_loop)
     return wrapper
+
+
+def _copy_annotations(fn, wrapper):
+    """Give wrapper fn's current annotations, the ones set after def included.
+
+    plan_writes and checkin_tools set fn.__annotations__["ctx"] after the def, so the SDK
+    hands that parameter the request Context. functools.wraps copies __annotations__ up to
+    Python 3.13; from 3.14 it copies __annotate__, which rebuilds the annotations of the def
+    and loses the added ones, so ctx became a tool argument. Assigning the dict works the
+    same on 3.10 to 3.14 (on 3.14 it also clears the copied __annotate__).
+    """
+    annotations = getattr(fn, "__annotations__", None)
+    if isinstance(annotations, dict):
+        wrapper.__annotations__ = dict(annotations)
 
 
 def _build(version, MCPServer):

@@ -565,6 +565,43 @@ class Registration(Registered):
         self.assertNotRegex(log_text, r"(?i)\b(influenza|covid|pneumonia|diagnos)")
 
 
+def _have_mcp2():
+    try:
+        import mcp2_compat
+
+        mcp2_compat.install()
+        from mcp.server.mcpserver import Context  # noqa: F401
+    except Exception:  # noqa: BLE001
+        return False
+    return True
+
+
+@unittest.skipUnless(_have_mcp2(), "needs mcp 2.x")
+class ServedWithContext(unittest.TestCase):
+    """On the real SDK (H1 of 1.4.2): the request Context reaches log_checkin and stays out of its input schema.
+    On Python 3.14 functools.wraps lost the ctx annotation set after the def, so ctx became an argument."""
+
+    def test_context_is_injected(self):
+        from mcp.server.fastmcp import FastMCP
+
+        self.addCleanup(checkin.configure, None)
+        app = FastMCP("test")
+        store = cs.MemoryCheckinStore()
+        store.meta[cs.META_ACCOUNT] = store.account_fp(PROFILE)
+        ct.register(
+            lambda fn, name=None, description=None: app.tool(name=name, description=description)(fn),
+            None,
+            FakeClient,
+            store=store,
+            today=lambda: TODAY,
+        )
+        tools = {t.name: t for t in asyncio.run(app.list_tools())}
+        self.assertNotIn("ctx", tools["log_checkin"].input_schema["properties"])
+        self.assertIn("feel", tools["log_checkin"].input_schema["properties"])
+        result = asyncio.run(app.call_tool("log_checkin", {"feel": 4}))
+        self.assertTrue(json.loads(result.content[0].text)["stored"])
+
+
 class ConfirmForm(Case):
     """1.4.2: the confirm form. log_confirmed() asks through the confirm function before log() runs when the call's
     client shows forms; "unsupported" (no forms) keeps log() as before. The real plan_confirm.ask_form is used
