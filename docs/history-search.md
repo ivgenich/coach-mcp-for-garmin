@@ -334,7 +334,7 @@ graded on and that every result carries its dates and the numbers behind its mat
 ## Dependencies
 
 `config/requirements-history.txt` is the whole hash-pinned closure (32 packages beyond `constraints.txt`),
-resolved on Python 3.12 against the image's pins from releases at least two weeks old, installed only with
+resolved on Python 3.14 against the image's pins from releases at least two weeks old, installed only with
 the build arg `HISTORY=1`. `tokenizers` is installed without its declared `huggingface-hub` dependency:
 importing it never loads the hub, and this code downloads the model itself. `langsmith` is installed without
 `orjson`: it falls back to the standard json module, and orjson 3.13.0 has advisories with no fixed release

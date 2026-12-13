@@ -207,15 +207,7 @@ only. Three things about `railway ssh` have not been checked on a real service:
 3. that a command run over `railway ssh` sees the service's `DATABASE_URL`; if not, both say
    `DATABASE_URL is not set` and change nothing.
 
-Check them once, after 1.2.5 runs on your server and outside a race freeze:
-
-1. Run the export command above. `grep -c '"format":"coach-mcp-plans"' plans.json` prints 1 when the file
-   holds the export (it prints no health number).
-2. Run the import command above with that file. The database already has every row, so it prints
-   `plans import: added plans 0 of ...` with 0 added in every table, and changes nothing.
-3. If the export holds no such line, or the import says `not JSON` or `DATABASE_URL is not set`, the
-   transport does not work: deploy with `DEPLOY_EXPORT=off`, back the database up another way, and open an
-   issue with the message only, never the file.
+The [restore drill](#restore-drill-about-45-minutes) below checks all three.
 
 The import adds only the rows the database does not have, so running it twice adds nothing the second time
 and never overwrites a newer row. It first creates the tables when the database is empty. Import the newest
@@ -243,6 +235,53 @@ the server first starts there, and every account keeps its rows.
 A full restore on a new Postgres: deploy with the new `DATABASE_URL`, run the import (with
 `--rebind-account` if it asks for it), then check `plan_get` in Claude. `plan_get` shows the plans once the
 history worker has indexed its first day.
+
+### Restore drill (about 45 minutes)
+
+Do it once, outside a race freeze, on a server with `HISTORY_SEARCH=on` and at least one stored plan. It
+answers the three questions above and proves that an export restores into an empty database. It uses a
+throwaway Postgres in the same Railway project; the live database only gets read, and the app's variables
+do not change, so nothing redeploys. Work in your clone, linked to the project (`railway status` names it).
+
+1. **A throwaway database (10 minutes).** In the project: New, Database, PostgreSQL, from the same pgvector
+   template as your history database (the Postgres step of
+   [History worker](history-worker.md#set-it-up-on-railway)).
+   Name the service `restore-drill`, keep it private (no TCP proxy), and wait until it is green.
+2. **Export from the live server.** Run the export command above (`plans.json`), then
+   `grep -c '"format":"coach-mcp-plans"' plans.json`. It must print 1: questions 1 and 3 are answered.
+   It prints 0, or the command said `DATABASE_URL is not set`: stop here and go to **Write down the
+   result** below.
+3. **Import into the throwaway database.** Read its private address into a shell variable, so it lands in
+   no file and no shell history, check that it is set, and run the import on the app with that address for
+   this one command:
+
+   ```bash
+   DRILL_URL="$(railway variables --service restore-drill --kv | sed -n 's/^DATABASE_URL=//p')"
+   test -n "$DRILL_URL" && echo set
+   railway ssh --service coach-mcp-for-garmin -- env "DATABASE_URL=$DRILL_URL" python /opt/garmin-ext/launch.py --import-plans - < plans.json
+   ```
+
+   It must print `plans import: added plans N of N, ...` with every table's two numbers equal: the empty
+   database took every row, and question 2 is answered. `plans file: not JSON` means the long line was cut.
+   If the check printed nothing, `DRILL_URL` is empty: check the service's name, since an empty address
+   only gets `DATABASE_URL is not set` and changes nothing.
+4. **Run the same import again.** It must print 0 added in every table: a second import adds nothing.
+5. **Export the throwaway database and compare.**
+
+   ```bash
+   (umask 077; railway ssh --service coach-mcp-for-garmin -- env "DATABASE_URL=$DRILL_URL" python /opt/garmin-ext/launch.py --export-plans - > drill.json)
+   python3 -c 'import json,sys; a,b=(json.loads(next(l for l in open(f) if l.startswith("{"))) for f in sys.argv[1:]); m=["meta "+k for k in ("fp_salt","plan_install_tag") if a["meta"][k]!=b["meta"][k]]; t=[k for k in a if k not in ("exported_at","server_version","meta") and a[k]!=b.get(k)]; print("same" if not m+t else "differ: "+", ".join(m+t))' plans.json drill.json
+   ```
+
+   It must print `same`; otherwise it names the tables (never a value) that differ. It reads only each
+   file's JSON line, so a line of counts next to it does no harm. The throwaway file has no `account_fp`
+   (only the history worker writes it), so the comparison leaves it out.
+6. **Clean up.** Delete the `restore-drill` service and its volume on the project canvas, run
+   `unset DRILL_URL`, and delete `drill.json`. Keep `plans.json` only in a private folder, as any export.
+7. **Write down the result** with the date and the server version, here in place of "Not yet tried on
+   Railway" (and close the matching issue, if any). If a step failed, the transport does not work: deploy
+   with `DEPLOY_EXPORT=off`, back the database up another way (the Postgres service's backups), and open an
+   issue with the message only, never the file.
 
 ## Uninstall and revoke
 
@@ -400,7 +439,7 @@ proposes it. To move it:
 2. Change the version in `constraints.txt` and in the Dockerfile's requirement list, then run
    `scripts/lock.sh core`. A release younger than 14 days needs the owner's exception (the script
    prints a NOTE for it).
-3. Run the full test leg (`REQUIRE_UPSTREAM=1 python -B scripts/ci-unittest.py` in a Python 3.12
+3. Run the full test leg (`REQUIRE_UPSTREAM=1 python -B scripts/ci-unittest.py` in a Python 3.14
    environment built by `scripts/ci-checks.py install-full`). The hook tests fail when the
    library moved something `ext/` wraps: the request path guard (`ext/garmin_paths.py`), the
    token refresh lock, the token file write and the retry switch (`ext/garmin_guard.py`). The
@@ -446,22 +485,21 @@ differs from `git hash-object licenses/caddy/LICENSE`, vendor the new text (`--j
 Then add the tag and the blob id to `CADDY_LICENSE_BLOBS` in `scripts/tests/test_edge_files.py`, and put the new
 version in `NOTICE`.
 
-On top of the python base, the Dockerfile's first `RUN` installs Debian's openssl and glibc again at
-fixed versions: `libssl3t64`, `openssl` and `openssl-provider-legacy` (the three packages of Debian's
-openssl in the base image) at `3.5.10-1~deb13u1` from `trixie-security` (DSA-6682-1, nine High
-advisories), because `python:3.12.16-slim` still has `3.5.9-1~deb13u1`; and `libc6` and `libc-bin` at
-`2.41-12+deb13u6` (CVE-2026-84243 and CVE-2026-136270, High), because it still has `2.41-12+deb13u5`.
+On top of the python base, the Dockerfile's first `RUN` installs Debian's glibc again at a fixed
+version: `libc6` and `libc-bin` at `2.41-12+deb13u6` from `trixie-security` (CVE-2026-84243 and
+CVE-2026-136270, High), because `python:3.14.11-slim` still has `2.41-12+deb13u5`. Its openssl is already
+the fixed `3.5.10-1~deb13u1`, so 1.4.1's openssl pins are gone (1.4.2).
 Those pins were made for the base image's
 digest, which `DEBIAN_PINS_BASE` in `scripts/ci-checks.py` records: `ci-checks.py pin-drift` fails as
 soon as the Dockerfile's python digest moves (Dependabot's docker pull request included). Then look at
 the new image's packages:
-`docker run --rm --entrypoint dpkg-query python:<tag>@sha256:<digest> -W libc6 libc-bin libssl3t64 openssl openssl-provider-legacy`.
+`docker run --rm --entrypoint dpkg-query python:<tag>@sha256:<digest> -W libc6 libc-bin`.
 Drop the pins of each package at its pinned version or later (a later version would fail the build
 anyway: apt refuses to downgrade); with no pin left, delete the `RUN apt-get ...` step and the comment
 above it and set `DEBIAN_PINS_BASE = ""`. With pins left, put the new digest into `DEBIAN_PINS_BASE`
 and keep the step. A build that fails with
-`Version '3.5.10-1~deb13u1' for 'libssl3t64' was not found` means Debian has published a newer
-openssl update, which replaces this one in `trixie-security`: pin all three packages at that version.
+`Version '2.41-12+deb13u6' for 'libc6' was not found` means Debian has published a newer
+glibc update, which replaces this one in `trixie-security`: pin both packages at that version.
 
 The compose files at the top run three more images, pinned by tag and digest the same way, and
 Dependabot proposes them too (its docker-compose entry; never the project's own images). Each pull
@@ -503,7 +541,7 @@ To clear a failure, in this order:
    `FULL_PYTHON` in the four workflows that set it). When Debian has the fix but no rebuilt python image does
    yet, install the fixed packages again on top of the base, each `name=<fixed version>`, in the
    Dockerfile's `apt-get` step, and record the base digest in `DEBIAN_PINS_BASE`, as is done for
-   openssl now (the base images above). That ships the fix instead of an exception. Debian's
+   glibc now (the base images above). That ships the fix instead of an exception. Debian's
    security suite lists only the newest version of a package, so the next update of a pinned
    package makes the pinned version unavailable and the image build fails at that step (in CI and
    in the release workflow): move the pins to the new version, or drop them if the base image has it.

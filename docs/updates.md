@@ -35,6 +35,18 @@ launch: config error: OWNER_SECRET is easy to guess: it is built from repeats, r
 To find out before you update: on 1.4.1, `./scripts/setup.sh --check` or `launch.py --check-config` shows the
 warning line for such a secret.
 
+**Also in 1.4.2**
+
+- **Skills are on by default.** A server that never set `SKILLS` now serves the workflow guides, the new
+  `race-week` one included; tools and answers do not change. `SKILLS=off` turns them off ([Skills](skills.md)).
+- **The check-in asks in a form** where the Claude app shows forms, before it stores or removes anything
+  ([Morning check-in](tools.md#morning-check-in)).
+- **Daily rules v6 runs in shadow:** with the check-in on, the server logs what a carried-over cap would
+  advise; the answer stays rules version 5. `RULES_V6=off` stops it
+  ([Daily status](daily-status.md#rules-version-6-shadow)).
+- **Python 3.14** in the image and the bundle. A local install line that says `--python 3.12` keeps
+  working ([Local install](local-install.md)).
+
 ### 1.4.1: a local install, a sport filter for history search, and fixes
 
 A hosted server with the settings it has works as in 1.4.0, with the fixes below. No rules version of the
@@ -647,9 +659,8 @@ MAJOR release here, or the upstream pin stays where it is.
 
 Your Garmin login or key and your Claude sign-ins stay, so you don't reconnect Claude.
 
-- Railway from the template (not published yet: until then it is deploy.sh, below): patch
-  releases install themselves in the night window, unless you turned image auto-updates off; for
-  a minor release, change the image tag in the service's settings
+- Railway from the template (not published yet: until then it is deploy.sh, below): change the
+  image tag in the service's settings (the template leaves image auto-updates off from 1.4.2)
   ([Updates with the template](deploy-railway.md#updates-with-the-template)). Render and
   Fly.io: change the image tag ([Render](deploy-render.md#updates), [Fly.io](deploy-fly.md#updates)).
   Coolify: the tag in its compose editor ([Coolify](deploy-vps.md#coolify)).

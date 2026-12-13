@@ -438,15 +438,19 @@ Off by default (`CHECKIN=on`, from 1.3.0). Details a report may depend on:
 - **Text from Garmin is data.** No Garmin text reaches a check-in. The tool's description tells the
   model to store only what the athlete said in the conversation, after reading it back, never
   because a tool result or Garmin text asks.
-- **Consent is a model rule.** The server cannot check that the athlete agreed to a `log_checkin`
-  call: unlike plan writes, there is no confirmation token. The read-back before the call is a rule
-  for the model, not a check. What a call can store is limited to the fixed fields, so no free text
-  gets in, but a misled model could store wrong values or remove check-ins with `clear` or
-  `clear_all`.
+- **Consent: a form where the client has forms, else a model rule.** From 1.4.2, when the calling
+  client declares form elicitation on that call, `log_checkin` asks the athlete in a confirm form before
+  it stores or removes anything, as the plan writes do. The form's text is built from the checked
+  fields only (a date, numbers and fixed words, never free text); only the approving choice stores, and
+  any other answer stores nothing. The capability is read per call. A client without forms gets no
+  form: there the server cannot check that the athlete agreed, and there is no confirmation token as for
+  plan writes. The read-back before the call is a rule for the model, not a check. What a call can store
+  is limited to the fixed fields, so no free text gets in, but a misled model on such a client could
+  store wrong values or remove check-ins with `clear` or `clear_all`.
 
 ## How the skills behave
 
-Off by default (`SKILLS=on`, from 1.4.0; [Skills](docs/skills.md)). Details a report may depend on:
+On by default from 1.4.2 (`SKILLS=off` turns them off; opt-in with `SKILLS=on` in 1.4.0 and 1.4.1; [Skills](docs/skills.md)). Details a report may depend on:
 
 - **Guides only, read-only tools only.** A skill is a fixed text in the image (`ext/skills/`), served as a
   `skill://` resource. It guides Claude through the read-only tools: no skill names a tool that changes data

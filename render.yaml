@@ -1,6 +1,7 @@
 # render.yaml: the Render Blueprint behind the "Deploy to Render" button
 # (docs/deploy-render.md). One web service from the image each release
 # publishes, with a disk for /data. Field names: https://render.com/docs/blueprint-spec
+# The maintainer does not test Render on each release.
 #
 # What it leaves out on purpose:
 # - PUBLIC_URL: the server takes RENDER_EXTERNAL_URL, which Render sets
