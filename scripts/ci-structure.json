@@ -234,6 +234,49 @@
   "telemetry -> feature_config"
  ],
  "packages": {
+  "analyze_activity": [
+   [
+    "rules"
+   ],
+   [
+    "laps"
+   ],
+   [
+    "reps"
+   ],
+   [
+    "swim"
+   ],
+   [
+    "answer"
+   ],
+   [
+    "stored"
+   ],
+   [
+    "fetch"
+   ],
+   [
+    "__init__"
+   ]
+  ],
+  "owner_auth": [
+   [
+    "base"
+   ],
+   [
+    "provider"
+   ],
+   [
+    "consent"
+   ],
+   [
+    "asgi"
+   ],
+   [
+    "__init__"
+   ]
+  ],
   "plan_multi": [
    [
     "rules"
