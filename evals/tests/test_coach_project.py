@@ -19,7 +19,7 @@ from typing import Any
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 PROJECT = os.path.join(REPO, "recipes", "coach-project", "instructions.md")
-DAILY_STATUS = os.path.join(REPO, "ext", "daily_status.py")
+DAILY_STATUS = os.path.join(REPO, "ext", "daily_status")  # a package: read() reads all its files
 PLAN_TOOLS = os.path.join(REPO, "ext", "plan_tools.py")
 WEEKLY_STATUS = os.path.join(REPO, "ext", "weekly_status.py")
 COMPARE_PERIODS = os.path.join(REPO, "ext", "compare_periods.py")
@@ -44,9 +44,20 @@ MY_DETAILS = (
 )
 
 
+def files_of(path: str) -> list[str]:
+    """A package folder's Python files (sorted), or the one file."""
+    if os.path.isdir(path):
+        return [os.path.join(path, name) for name in sorted(os.listdir(path)) if name.endswith(".py")]
+    return [path]
+
+
 def read(path: str) -> str:
-    with open(path, encoding="utf-8") as f:
-        return f.read()
+    """A file's text; for a package folder, its files' texts one after the other."""
+    texts = []
+    for name in files_of(path):
+        with open(name, encoding="utf-8") as f:
+            texts.append(f.read())
+    return "\n".join(texts)
 
 
 def section(text: str, heading: str) -> str:
@@ -61,10 +72,11 @@ def section(text: str, heading: str) -> str:
 
 
 def module_constant(path: str, name: str) -> Any:
-    """A literal module-level constant of a Python file, read with ast."""
-    for node in ast.parse(read(path)).body:
-        if isinstance(node, ast.Assign) and any(getattr(t, "id", None) == name for t in node.targets):
-            return ast.literal_eval(node.value)
+    """A literal module-level constant of a Python file (or of a file of a package), read with ast."""
+    for file in files_of(path):
+        for node in ast.parse(read(file)).body:
+            if isinstance(node, ast.Assign) and any(getattr(t, "id", None) == name for t in node.targets):
+                return ast.literal_eval(node.value)
     raise AssertionError(f"{name} not found in {os.path.relpath(path, REPO)}")
 
 

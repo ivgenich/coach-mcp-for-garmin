@@ -684,8 +684,8 @@ class Dashboards(unittest.TestCase):
 
 
 def daily_status_constants(*names):
-    """The string constants `names` of ext/daily_status.py, read from its source (no import of ext/)."""
-    with open(os.path.join(ROOT, "ext", "daily_status.py"), encoding="utf-8") as f:
+    """The string constants `names` of ext/daily_status/consts.py, read from its source (no import of ext/)."""
+    with open(os.path.join(ROOT, "ext", "daily_status", "consts.py"), encoding="utf-8") as f:
         tree = ast.parse(f.read())
     found = {}
     for node in tree.body:
