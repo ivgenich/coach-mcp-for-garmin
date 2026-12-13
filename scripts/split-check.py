@@ -465,13 +465,20 @@ def exception_classes() -> dict:
     import mcp2_compat
 
     mcp2_compat.register_finder()
-    errors = []
+    errors, loaded = [], []
     names = ext_module_names(ext)
     for name in names:
         try:
-            importlib.import_module(name)
+            loaded.append(importlib.import_module(name))
         except BaseException as e:  # noqa: BLE001 - a module that cannot import is reported, not fatal here
             errors.append(f"{name}: {type(e).__name__}: {str(e)[:200]}")
+    return {"classes": sorted(ext_exceptions(ext, loaded)), "import_errors": errors, "modules": len(names)}
+
+
+def ext_exceptions(ext: str, loaded: list) -> set[str]:
+    """module.QualName of every exception class defined in ext/: its module's file is in ext/, or (a class that
+    keeps the name of a module a split took away, for its log lines) its module is not loaded and an ext/ module
+    holds it."""
     found = set()
     todo = [BaseException]
     while todo:
@@ -481,7 +488,16 @@ def exception_classes() -> dict:
         path = os.path.abspath(getattr(module, "__file__", "") or "")
         if path.startswith(ext + os.sep) and "<locals>" not in cls.__qualname__:
             found.add(f"{cls.__module__}.{cls.__qualname__}")
-    return {"classes": sorted(found), "import_errors": errors, "modules": len(names)}
+    for module in loaded:
+        for value in vars(module).values():
+            if (
+                isinstance(value, type)
+                and issubclass(value, BaseException)
+                and value.__module__ not in sys.modules
+                and "<locals>" not in value.__qualname__
+            ):
+                found.add(f"{value.__module__}.{value.__qualname__}")
+    return found
 
 
 def cmd_modules(args: argparse.Namespace) -> int:

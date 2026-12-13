@@ -12,7 +12,7 @@ from unittest import mock
 
 import plan_bike as pb
 import plan_engine as pe
-import plan_engine_calendar
+import plan_engine.calendar as plan_engine_calendar
 import plan_fitness as pf
 import plan_multi as pm
 import plan_ride as pr

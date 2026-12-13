@@ -11,25 +11,11 @@ import math
 import re
 from typing import Any, Callable, Dict, FrozenSet, Iterable, List, Mapping, Optional, Sequence, Set, Tuple
 
-from plan_engine_core import (
-    _floor_m,
-    a_an,
-    EPS_M,
-    hard_seconds,
-    hms,
-    km,
-    long_run_weekday,
-    LONG_YIELD_SHARE,
-    Meters,
-    Override,
-    pace_text,
-    PlanInputs,
-    QUALITY_ROLES,
-    RULES,
-    rules_for,
-    Snapshot,
-)
-from plan_engine_weeks import (
+from plan_engine.rules import _floor_m, a_an, EPS_M, km, LONG_YIELD_SHARE, Meters, pace_text, QUALITY_ROLES, RULES
+from plan_engine.sessions import hard_seconds
+from plan_engine.planners import hms, long_run_weekday, rules_for
+from plan_engine.inputs import Override, PlanInputs, Snapshot
+from plan_engine.weeks import (
     b_long_limit,
     Context,
     late_long_limit,
@@ -43,8 +29,8 @@ from plan_engine_weeks import (
     SportWeek,
     Week,
 )
-from plan_engine_paces import corrected_goal_s, race_prediction
-from plan_engine_calendar import (
+from plan_engine.paces import corrected_goal_s, race_prediction
+from plan_engine.calendar import (
     base_floor,
     calendar_counted_problems,
     CALENDAR_NOUN,
@@ -53,9 +39,11 @@ from plan_engine_calendar import (
     long_gap,
     step_counts,
 )
-from plan_engine_load import _built_m, _leaves, acwr_held, acwr_taken, EASY_ROLES, easy_share_over
-from plan_engine_targets import week_base
-from plan_engine_fill import _adjacent_ok, _mini_days, long_day_options
+from plan_engine.model import _built_m, _leaves, acwr_taken, EASY_ROLES, easy_share_over
+from plan_engine.cap import acwr_held
+from plan_engine.targets import week_base
+from plan_engine.fill_parts import _adjacent_ok, _mini_days
+from plan_engine.place import long_day_options
 
 
 # --- invariants (Engine v1 item 9) ----------------------------------------------------------------------------
