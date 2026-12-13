@@ -8,9 +8,12 @@ import ast
 import glob
 import os
 import re
+import sys
 import unicodedata
 import unittest
 
+# The support module sits beside this file: found also when the file is run by path (ci-local.sh --changed).
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_edge_files_support import (
     CHANGELOG,
     DEPLOY,
@@ -29,7 +32,6 @@ from test_edge_files_support import (
     rel,
     section,
 )
-
 
 CONSTRAINTS = os.path.join(ROOT, "constraints.txt")
 VERSION_PY = os.path.join(EXT, "version.py")

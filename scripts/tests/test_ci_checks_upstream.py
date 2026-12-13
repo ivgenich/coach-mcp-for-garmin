@@ -5,12 +5,15 @@ from __future__ import annotations
 import io
 import os
 import re
+import sys
 import tempfile
 import unittest
 import urllib.parse
 from contextlib import redirect_stdout
 from unittest import mock
 
+# The support module sits beside this file: found also when the file is run by path (ci-local.sh --changed).
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_ci_checks_support import (
     ROOT,
     load,

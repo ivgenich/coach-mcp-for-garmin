@@ -25,9 +25,12 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
+# The support module sits beside this file: found also when the file is run by path (ci-local.sh --changed).
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_edge_files_support import (
     AGENTS_MD,
     COMPOSE,
@@ -35,7 +38,6 @@ from test_edge_files_support import (
     code_lines,
     read,
 )
-
 
 DOCKERIGNORE = os.path.join(ROOT, ".dockerignore")
 GITIGNORE = os.path.join(ROOT, ".gitignore")

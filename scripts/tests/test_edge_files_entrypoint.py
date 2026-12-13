@@ -11,6 +11,8 @@ import sys
 import tempfile
 import unittest
 
+# The support module sits beside this file: found also when the file is run by path (ci-local.sh --changed).
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_edge_files_support import (
     CADDYFILE,
     EXT,
@@ -18,7 +20,6 @@ from test_edge_files_support import (
     read,
     shell_function,
 )
-
 
 # sh, and dash (the image's /bin/sh) where it is installed.
 SHELLS = [name for name in ("sh", "dash") if shutil.which(name)]

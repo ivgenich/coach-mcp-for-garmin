@@ -7,10 +7,13 @@ import io
 import json
 import os
 import shutil
+import sys
 import tempfile
 import unittest
 from contextlib import redirect_stdout
 
+# The support module sits beside this file: found also when the file is run by path (ci-local.sh --changed).
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_ci_checks_support import (
     ROOT,
     load,
