@@ -260,7 +260,8 @@ Postgres, and the model files are public.
 `history_retrieval.register_jobs()` registers `embed_doc {"kind": "day"|"week", "start": "YYYY-MM-DD"}` with
 the worker (no Garmin calls). It builds the document from the stored numbers (`history_docs.build_document`),
 embeds it and upserts its row under `history_docs.doc_id`; a day that became empty deletes its row. A bad
-payload or a different account fails the job at once; a missing model defers it. The vector write uses the
+payload or a different account fails the job at once; a missing model (not downloaded yet, or its download
+failed less than 24 hours ago) defers it for 6 hours without using one of its attempts. The vector write uses the
 vector store's own connection, not the job's transaction: if the worker dies between them the job simply
 runs again, and the upsert makes that harmless. `history_retrieval.worker_vectors(dsn)` is the worker's
 `Context.vectors` (deletes rows by id for retention).
