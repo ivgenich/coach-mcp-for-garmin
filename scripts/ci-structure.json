@@ -104,7 +104,6 @@
   "scripts/setup.sh": 2031,
   "scripts/test-protocol.py": 903,
   "scripts/test-signin.py": 1584,
-  "scripts/tests/test_ci_checks.py": 3029,
   "scripts/tests/test_ci_unittest_parallel.py": 900,
   "scripts/tests/test_deploy_script.py": 1227,
   "scripts/tests/test_live_check.py": 1068,
