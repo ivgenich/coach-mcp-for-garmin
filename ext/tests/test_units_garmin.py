@@ -327,7 +327,7 @@ class SteadinessUnits(unittest.TestCase):
 
         client = mock.Mock()
         client.download_activity.return_value = b"FIT-BYTES"
-        with mock.patch.object(ws, "_load_fit_helpers", return_value=("ORIGINAL", parse_fit, True)):
+        with mock.patch("weekly_status.fetch._load_fit_helpers", return_value=("ORIGINAL", parse_fit, True)):
             return ws._fit_drift(client, 91000003, act)
 
     def test_note(self):

@@ -1076,13 +1076,14 @@ class StrictDates(unittest.TestCase):
         import analysis_tools
         import compare_periods
         import weekly_status
+        from weekly_status import report as weekly_report  # where _end_date reads dt
 
         today = dt.date(2026, 12, 9)
         now = dt.datetime(2026, 12, 9, 8, 0)
         return {
             "status_common.parse_date": (sc, lambda v: sc.parse_date(v, TZ)),
             "compare_periods._day": (compare_periods, lambda v: compare_periods._day(v, "period_end")),
-            "weekly_status._end_date": (weekly_status, lambda v: weekly_status._end_date(v, now)),
+            "weekly_status._end_date": (weekly_report, lambda v: weekly_status._end_date(v, now)),
             "analysis_tools.check_args": (
                 analysis_tools,
                 lambda v: analysis_tools.check_args("ef", "run", v, v, None, today)[3],

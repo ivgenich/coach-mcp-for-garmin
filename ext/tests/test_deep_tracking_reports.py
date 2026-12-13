@@ -1060,7 +1060,7 @@ def weekly_fx(acts, schedule_items=(), device=True, hrv=None, sleep=None):
 
 def build_weekly(fx, end_date="", now=None, tz=TZ_NAME, fail=None, **kw):
     now = now or dt.datetime(2026, 12, 7, 6, 30, tzinfo=ZoneInfo(tz))
-    with mock.patch.object(ws, "_load_fit_helpers", tws.fit_helpers()):
+    with mock.patch("weekly_status.fetch._load_fit_helpers", tws.fit_helpers()):
         return asyncio.run(ws.build_weekly_status(tws.FakeClient(fx, fail=fail), end_date, tz=tz, now=now, **kw))
 
 
@@ -1068,7 +1068,7 @@ def golden_weekly(fx, **kw):
     async def nothing(*a, **k):
         return False, None
 
-    with mock.patch.object(ws, "plan_counts", nothing):
+    with mock.patch("weekly_status.report.plan_counts", nothing):
         return build_weekly(fx, **kw)
 
 
@@ -1289,7 +1289,7 @@ class WeeklyAccount(Quiet):
         gate = threading.Event()
         self.addCleanup(join_plan_threads, gate)
         self.use(Spy(self.store, block_in=("links",), gate=gate))
-        with mock.patch.object(ws, "PLAN_TIMEOUT_S", 0.2), self.assertLogs(ds.log, "WARNING"):
+        with mock.patch("weekly_status.report.PLAN_TIMEOUT_S", 0.2), self.assertLogs(ds.log, "WARNING"):
             out = build_weekly(fx)
         self.assertNotIn("training_plan", out)
         join_plan_threads(gate)
