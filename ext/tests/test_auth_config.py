@@ -329,15 +329,16 @@ class OwnerSecret(unittest.TestCase):
                 self.assertEqual(self.errors(secret), [ERR_A5])
 
     def test_a5_bounds_pass(self):
-        base = "abcdefghijklmnopqrstuvwxyz0123456789"
+        base = "q7Xk2m9W:z4Lw7Q!4kx92mK9mzq2w74xm4z9XQ7k2wT#aR8vN0e"  # random-looking: 16+ pieces (A17)
         self.assertEqual(self.errors(base[:32]), [])
-        self.assertEqual(self.errors((base * 8)[:256]), [])
-        self.assertEqual(self.errors("a b c d e f g h i j k l m n o p q"), [])  # inner spaces are fine
+        self.assertEqual(self.errors((base * 6)[:256]), [])
+        self.assertEqual(self.errors("q 7 X k 2 m 9 W z 4 L w 7 Q ! x 9"), [])  # inner spaces are fine
 
     def test_a6_only_after_a5(self):
         self.assertEqual(self.errors("ab" * 16), [ERR_A6])
         self.assertEqual(self.errors("abcdefghijk" * 3), [ERR_A6])  # 11 distinct characters
-        self.assertEqual(self.errors("abcdefghijkl" * 3), [])  # 12
+        self.assertEqual(self.errors("q7Xk2m9W:zL!" * 3), [ac.ERR_A17])  # 12, but repeats: A17
+        self.assertEqual(self.errors("q7Xk2m9W:zL!Tw4e8Rb1Ny5u3Hc6Vj0P"), [])  # 12+ different, no repeats
         self.assertEqual(self.errors("ab" * 10), [ERR_A5])  # A5 wins, A6 not checked
 
     def test_a7_same_as_bearer(self):
@@ -352,41 +353,62 @@ class OwnerSecret(unittest.TestCase):
 
 
 class OwnerSecretStrength(unittest.TestCase):
-    """Security review S6 (1.4.1, owner decision): an OWNER_SECRET built from repeats, runs or common words gets
-    one warning line (launch.py logs it at start, --check-config prints it); 1.4.2 will refuse it. Not an error
-    yet: the server starts."""
+    """Security review S6: an OWNER_SECRET built from repeats, runs or common words (below the 16 pieces
+    MCP_BEARER_TOKEN needs) warned in 1.4.1 and is refused from 1.4.2 with one fixed line, ERR_A17."""
 
     WEAK = ("passwordpassword1234567890abcdef", "abcdefghijklaaaaaaaaaaaaaaaaaaaa", "qwertyuiopasdfghjklzxcvbnm123456")
 
-    def test_a_guessable_secret_warns_but_starts(self):
+    def test_a_guessable_secret_is_refused(self):
         for secret in self.WEAK:
             with self.subTest(pieces=ac.bearer_pieces(secret)):
-                env = good_env(OWNER_SECRET=secret)
-                self.assertIsNotNone(ac.config_from_environ(env)[0])  # still accepted in 1.4.1
-                self.assertEqual(ac.owner_value_warnings(env), [ac.WARN_A17])
+                config, errors = ac.config_from_environ(good_env(OWNER_SECRET=secret))
+                self.assertIsNone(config)
+                self.assertEqual(errors, [ac.ERR_A17])
                 self.assertFalse(ac.static_bearer_ok(secret))  # the same values MCP_BEARER_TOKEN must not be
-        self.assertIn("1.4.2 will refuse it", ac.WARN_A17)
-        for secret in self.WEAK:
-            self.assertNotIn(secret, ac.WARN_A17)
+                self.assertNotIn(secret, ac.ERR_A17)
+        self.assertNotIn("\n", ac.ERR_A17)
 
-    def test_generated_secrets_never_warn(self):
+    def test_a6_and_a5_come_first(self):
+        self.assertEqual(ac.config_from_environ(good_env(OWNER_SECRET="ab" * 16))[1], [ERR_A6])
+        self.assertEqual(ac.config_from_environ(good_env(OWNER_SECRET="ab" * 10))[1], [ERR_A5])
+
+    def test_the_floor_is_the_bearer_floor(self):
+        # 16 pieces pass, 15 do not: fifteen random characters plus one run of 17 ("abc...q") is 16 pieces.
+        base = "Zk3$Wq9!Lm2^Tx7"
+        self.assertEqual(ac.bearer_pieces(base + "abcdefghijklmnopq"), 16)
+        self.assertEqual(ac.config_from_environ(good_env(OWNER_SECRET=base + "abcdefghijklmnopq"))[1], [])
+        self.assertEqual(ac.bearer_pieces(base[:-1] + "abcdefghijklmnopqr"), 15)
+        self.assertEqual(
+            ac.config_from_environ(good_env(OWNER_SECRET=base[:-1] + "abcdefghijklmnopqr"))[1], [ac.ERR_A17]
+        )
+
+    def test_generated_secrets_always_pass(self):
         import random
 
         rng = random.Random(7)
-        alphabet = "23456789abcdefghjkmnpqrstuvwxyz"  # docs/maintenance.md's Railway CLI line
+        railway_cli = "23456789abcdefghjkmnpqrstuvwxyz"  # docs/maintenance.md's Railway CLI line
+        setup_sh = "23456789abcdefghjkmnpqrstuvwxyz"  # scripts/setup.sh's ALPHABET (deploy.sh's too)
+        template = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"  # the Railway template
         for _ in range(2000):
+            raw = "".join(rng.choice(setup_sh) for _ in range(40))
             for secret in (
                 secrets.token_urlsafe(32),
                 secrets.token_hex(32),
-                "-".join("".join(rng.choice(alphabet) for _ in range(5)) for _ in range(6)),
+                "-".join("".join(rng.choice(railway_cli) for _ in range(5)) for _ in range(6)),
+                "-".join(raw[i : i + 5] for i in range(0, 40, 5)),
+                "".join(rng.choice(template) for _ in range(48)),
             ):
-                self.assertEqual(ac.owner_value_warnings(good_env(OWNER_SECRET=secret)), [], secret)
+                if len(set(secret)) < ac.OWNER_SECRET_MIN_DISTINCT:
+                    continue  # A6's own (rare) refusal; new_owner_secret draws again for it
+                self.assertEqual(ac.config_from_environ(good_env(OWNER_SECRET=secret))[1], [], secret)
 
-    def test_no_warning_without_the_sign_in_or_for_a_refused_secret(self):
-        weak = self.WEAK[0]
-        self.assertEqual(ac.owner_value_warnings(good_env(OWNER_SECRET=weak, GARMIN_MCP_TRANSPORT="stdio")), [])
-        self.assertEqual(ac.owner_value_warnings(good_env(OWNER_SECRET="ab" * 16)), [])  # A6 is the error there
-        self.assertEqual(ac.owner_value_warnings(good_env(OWNER_SECRET=None)), [])
+    def test_no_warning_lines_any_more(self):
+        for secret in self.WEAK + ("ab" * 16, None, fake_secret()):
+            self.assertEqual(ac.owner_value_warnings(good_env(OWNER_SECRET=secret)), [])
+
+    def test_stdio_needs_no_secret(self):
+        # The local install (coach-garmin, the .mcpb) runs over stdio: no sign-in, so no secret is read.
+        self.assertFalse(ac.auth_required(good_env(OWNER_SECRET=self.WEAK[0], GARMIN_MCP_TRANSPORT="stdio")))
 
 
 class StaticBearer(unittest.TestCase):
