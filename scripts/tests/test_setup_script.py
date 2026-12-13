@@ -2107,9 +2107,7 @@ class OwnerPiecesInBash(unittest.TestCase):
                     timeout=60,
                     env=dict(os.environ, LC_ALL=locale),
                 )
-                # A runner without the locale installed makes bash warn and fall back to C: still a valid run.
-                errors = [line for line in p.stderr.splitlines() if "warning: setlocale" not in line]
-                self.assertEqual(errors, [])
+                self.assertEqual([e for e in p.stderr.splitlines() if "setlocale" not in e], [])  # no locale: C
                 want = ["".join(c.lower() if "A" <= c <= "Z" else c for c in v) for v in values]
                 self.assertEqual(p.stdout.split("\n")[:-1], want)
 
