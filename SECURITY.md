@@ -526,11 +526,14 @@ activity, the check-ins and the stored analyses. Details a report may depend on:
 - **The file.** Created owner-only (0600, its folder 0700) under the user's data folder, or at the absolute
   path given; an existing file others can read is made owner-only when opened. It holds no Garmin login, key
   or token. Deleting it is the local `HISTORY_FORGET`.
-- **The account.** With no history index, the app reads the signed-in profile id itself at each start (one
-  Garmin read of today's daily summary through the call guard, like a tool's, again every 15 minutes while it
-  fails) and keeps the first account's fingerprint in the file. A later, different account is flagged and
-  nothing is overwritten: the plans are hidden and the check-ins and analyses refused, as when the history index
-  flags another account.
+- **The account.** With the plan tools on and no history index, the app reads the signed-in profile id itself
+  at each start (one Garmin read of today's daily summary through the call guard, like a tool's, again every 15
+  minutes while it fails) and keeps the first account's fingerprint in the file. A later, different account is
+  flagged and nothing is overwritten: the plans are hidden and the check-ins and analyses refused, as when the
+  history index flags another account. Unlike the history index's flag, this one is cleared when the first
+  account is read again at a start: its data was never changed under the flag. Without the plan tools nothing
+  is read or bound; every row is still kept and read under its own account's fingerprint, so one account never
+  reads another's.
 - **Retention.** The Postgres stores' own, at each start and once a day, and on each check-in and analysis
   write and read.
 - **Logs.** A failure logs a fixed line with the error's class name only: never a value, an account, a key

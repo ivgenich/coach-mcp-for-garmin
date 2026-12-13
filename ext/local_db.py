@@ -308,7 +308,9 @@ class _Durable:
 
     def bind_account(self, profile_id: Any) -> Tuple[str, str]:
         """(fingerprint, ACCOUNT_OK | ACCOUNT_NEW | ACCOUNT_MISMATCH) for the signed-in Garmin profile id:
-        history_store.account_check's rules on the shared meta table."""
+        history_store.account_check's rules on the shared meta table, except that the bound account signed in
+        again clears the flag another one set (nothing is written under the flag, so its data comes back as it
+        was; the answers tell the user to sign in to it again)."""
         return self._run(self._bind, (profile_id,), {})  # type: ignore[no-any-return]
 
     def _bind(self, profile_id: Any) -> Tuple[str, str]:
@@ -323,6 +325,8 @@ class _Durable:
             meta[ps.META_ACCOUNT] = fp
             return fp, ACCOUNT_NEW
         if hmac.compare_digest(str(stored), fp):
+            if meta.pop(ps.META_MISMATCH, None) is not None:
+                LOG.info("local database: the first Garmin account is back")
             return fp, ACCOUNT_OK
         if meta.get(ps.META_MISMATCH) != "yes":
             meta[ps.META_MISMATCH] = "yes"

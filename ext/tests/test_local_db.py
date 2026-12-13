@@ -308,8 +308,35 @@ class Binding(TempFile, unittest.TestCase):
             self.assertEqual(self.store.bind_account("999"), (fp, local_db.ACCOUNT_MISMATCH))
         self.assertNotIn("999", "\n".join(logs.output))
         self.assertIsNone(self.store.history_account())  # plan_get then shows nothing, as on Postgres
-        self.assertEqual(self.store.bind_account("123"), (fp, local_db.ACCOUNT_OK))  # nothing was overwritten
-        self.assertIsNone(self.store.history_account())  # the flag stays: deleting the file starts over
+        self.assertIsNone(self.store.bind_account("999") and self.store.history_account())  # still hidden
+
+    def test_the_first_account_signed_in_again_gets_its_data_back(self):
+        """Review 1.4.1 C2: the answers tell the user to sign in to the first account again; the flag another
+        account set stayed, so that never worked and only deleting the file was left. A's next start clears it:
+        A's plans, check-ins and analyses come back, and B is still refused."""
+        db = local_db.LocalDB(self.path)
+        checkins = local_db.SqliteCheckinStore(db)
+        analyses = local_db.SqliteAnalysisStore(db)
+        fp, _ = self.store.bind_account("123")
+        day = dt.datetime.now(UTC).date()
+        checkins.save(fp, day, {"feel": 4})
+        other = self.store.account_fp("999")
+        with self.assertLogs("garmin_ext.local_db", logging.WARNING):
+            self.assertEqual(self.store.bind_account("999")[1], local_db.ACCOUNT_MISMATCH)
+        with self.assertRaises(cs.AccountRefused):
+            checkins.checkins(fp, day, day)
+        with self.assertLogs("garmin_ext.local_db", logging.INFO) as logs:
+            self.assertEqual(self.store.bind_account("123"), (fp, local_db.ACCOUNT_OK))
+        self.assertEqual(logs.output, ["INFO:garmin_ext.local_db:local database: the first Garmin account is back"])
+        self.assertEqual(self.store.history_account(), fp)
+        self.assertEqual(local_db.SqlitePlanStore(local_db.LocalDB(self.path)).history_account(), fp)  # in the file
+        self.assertEqual(checkins.checkins(fp, day, day)[0]["feel"], 4)
+        self.assertEqual(analyses.recorded_account(), (fp, False))
+        with self.assertRaises(cs.AccountRefused):
+            checkins.save(other, day, {"feel": 1})
+        with self.assertLogs("garmin_ext.local_db", logging.WARNING):
+            self.assertEqual(self.store.bind_account("999"), (fp, local_db.ACCOUNT_MISMATCH))
+        self.assertIsNone(self.store.history_account())
 
     def test_a_bad_profile_id_is_refused(self):
         for bad in (None, True, "", " ", 1.5):

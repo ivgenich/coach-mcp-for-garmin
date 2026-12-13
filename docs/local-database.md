@@ -59,13 +59,17 @@ Without `LOCAL_DB`, the switches need Postgres as before, and their `--check-con
   one SQLite transaction, and one waits for the other (up to 10 seconds, then "the database did not answer").
 - **Retention.** The same as on Postgres, run at each start and once a day: drafts after 30 days, ended plans
   and feedback after 392 days, check-ins after 90 days, analyses after the history's retention.
-- **The account.** With no history index to record your Garmin account, the server reads it itself: at each
-  start, one guarded Garmin read (today's daily summary) gives the profile id, and the first one is kept (as a
-  fingerprint, never the id). When that read fails (no network, a Garmin pause, an expired login), it tries again
-  every 15 minutes. Until the first read `plan_get` answers that the account is not read yet. If the server is
-  later signed in to another Garmin account, the stored plans, check-ins and analyses are hidden, as on a
-  hosted server, and the answers say to sign in to the first account again or to start over (below), never
-  `HISTORY_FORGET`, which needs `DATABASE_URL`.
+- **The account.** With the plan tools (`PLAN_TOOLS=on`, `full` mode only), there is no history index to record
+  your Garmin account, so the server reads it itself: at each start, one guarded Garmin read (today's daily
+  summary) gives the profile id, and the first one is kept (as a fingerprint, never the id). When that read fails
+  (no network, a Garmin pause, an expired login), it tries again every 15 minutes. Until the first read
+  `plan_get` answers that the account is not read yet. If the server is later signed in to another Garmin
+  account, the stored plans, check-ins and analyses are hidden, as on a hosted server, and the answers say to
+  sign in to the first account again or to start over (below), never `HISTORY_FORGET`, which needs
+  `DATABASE_URL`. Signed in to the first account again, the read at the next start brings its data back as it
+  was; nothing was written under the other account. Without the plan tools (always in `key` mode) the server
+  makes no such read and binds no account: each check-in and analysis is kept under its own account's
+  fingerprint, so another account finds none of the first one's.
 - **Starting over.** Quit the clients and delete the file (and the `-journal` file next to it, if there is
   one). This is the local `HISTORY_FORGET`: everything in it is gone, and a backup of your computer keeps what
   it held when it was taken.
