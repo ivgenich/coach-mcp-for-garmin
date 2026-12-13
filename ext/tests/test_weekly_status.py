@@ -282,7 +282,7 @@ def fit_helpers(pct=-6.1, error=None, **session_fields):
 
 
 def build(client=None, end_date="2026-03-07", fit=None, **kw):
-    with mock.patch("weekly_status.fetch._load_fit_helpers", fit or fit_helpers()):
+    with mock.patch.object(ws.fetch, "_load_fit_helpers", fit or fit_helpers()):
         return asyncio.run(ws.build_weekly_status(client or FakeClient(), end_date, tz=TZ_NAME, now=NOW, **kw))
 
 
@@ -1463,7 +1463,7 @@ class EndToEnd(unittest.TestCase):
 
         async def timed():
             started = time.monotonic()
-            with mock.patch("weekly_status.fetch._load_fit_helpers", fit_helpers()):
+            with mock.patch.object(ws.fetch, "_load_fit_helpers", fit_helpers()):
                 status = await ws.build_weekly_status(client, "2026-03-07", tz=TZ_NAME, now=NOW)
             return status, time.monotonic() - started
 
@@ -2002,7 +2002,7 @@ class Tool(unittest.TestCase):
         self.addCleanup(env.stop)
 
     def call(self, **kw):
-        with mock.patch("weekly_status.fetch._load_fit_helpers", fit_helpers()):
+        with mock.patch.object(ws.fetch, "_load_fit_helpers", fit_helpers()):
             return asyncio.run(self.tools["get_weekly_status"](**kw))
 
     def test_unset_or_bad_report_tz_is_error_text(self):
@@ -2196,7 +2196,7 @@ class KeyMode(unittest.TestCase):
 
     def test_systemic_first_failure_keeps_the_skip_reasons(self):
         client = KeyModeClient(fail={"connectapi": GarminConnectTooManyRequestsError("Too many requests (429)")})
-        with mock.patch("weekly_status.fetch._load_fit_helpers", fit_helpers()):
+        with mock.patch.object(ws.fetch, "_load_fit_helpers", fit_helpers()):
             results = asyncio.run(
                 sc.fetch_all(
                     ws._round1_calls(client, dt.date(2026, 3, 1), dt.date(2026, 3, 7)),
@@ -2241,7 +2241,7 @@ class KeyMode(unittest.TestCase):
         ws.register_tools(App(), lambda: KeyModeClient(), key_mode=True)
         with (
             mock.patch.dict(os.environ, {"REPORT_TZ": TZ_NAME}),
-            mock.patch("weekly_status.fetch._load_fit_helpers", fit_helpers()),
+            mock.patch.object(ws.fetch, "_load_fit_helpers", fit_helpers()),
         ):
             status = json.loads(asyncio.run(tools["get_weekly_status"](end_date="2026-03-07")))
         self.assertEqual(status["key_mode_note"], sc.KEY_MODE_NOTE)
