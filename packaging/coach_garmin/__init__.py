@@ -98,9 +98,9 @@ class Reworded:
 def reword_streams(stdout: bool) -> None:
     """Wrap sys.stderr (and sys.stdout when stdout is True) in Reworded, once."""
     if not isinstance(sys.stderr, Reworded) and sys.stderr is not None:
-        sys.stderr = Reworded(sys.stderr)  # type: ignore[assignment]
+        sys.stderr = Reworded(sys.stderr)
     if stdout and not isinstance(sys.stdout, Reworded) and sys.stdout is not None:
-        sys.stdout = Reworded(sys.stdout)  # type: ignore[assignment]
+        sys.stdout = Reworded(sys.stdout)
 
 
 def _ext_on_path() -> None:
