@@ -422,11 +422,19 @@ async def ask_form(
     bind: str = "",
     description: Optional[str] = None,
     log_name: str = "plan confirm",
+    no_answer: str = "declined",
+    timeout_s: Optional[float] = None,
+    no_back_channel: str = "the token confirms",
 ) -> Union[ConfirmResult, Any]:
     """Ask the user one yes/no form: confirm()'s mechanics for any caller (the plan writes, and from 1.4.2
     log_checkin). `message` is the caller's fixed text, built from numbers, dates and fixed words only; `labels`
     (refuse, approve) the field's two choices; `kind` names the action and, with `bind`, ties round 2's answer
-    to this very call; `description` is the field's help line; `log_name` starts this module's log lines.
+    to this very call; `description` is the field's help line; `log_name` starts this module's log lines;
+    `no_answer` is the answer for no answer at all (a timeout, a cancel, an error in the ask), "declined" by
+    default (the plan writes) and the check-in's own word for it (checkin_tools.NO_ANSWER), so its answer never
+    says the user refused a form they did not see; `timeout_s` the wait for an answer on older protocols
+    (CONFIRM_TIMEOUT_S by default); `no_back_channel` the end of the log line when the connection cannot ask
+    (what the caller does instead: the plan writes' token, the check-in's read-back).
 
     The capability is read per call: on protocol 2026-07-28 the SDK builds the session's client_capabilities
     from each request's _meta envelope, so a client that declares form elicitation on one call and not on the
@@ -449,9 +457,13 @@ async def ask_form(
                 return "unsupported"
             log.info("%s: asked through the input-required round", log_name)
             return ask
-        if _is_yes(*_answer_of(responses), labels[1]):
+        action, content = _answer_of(responses)
+        if _is_yes(action, content, labels[1]):
             log.info("%s: accepted", log_name)
             return "accepted"
+        if action == "cancel":
+            log.info("%s: the form was dismissed, counted as %s", log_name, no_answer)
+            return no_answer
         log.info("%s: declined", log_name)
         return "declined"
     if not _can_ask(session):
@@ -463,22 +475,27 @@ async def ask_form(
                 requested_schema=_schema(labels, description),
                 related_request_id=_request_id(ctx),
             ),
-            timeout=CONFIRM_TIMEOUT_S,
+            timeout=CONFIRM_TIMEOUT_S if timeout_s is None else timeout_s,
         )
     except asyncio.TimeoutError:
-        log.info("%s: no answer within %d s, counted as declined", log_name, int(CONFIRM_TIMEOUT_S))
-        return "declined"
+        wait = CONFIRM_TIMEOUT_S if timeout_s is None else timeout_s
+        log.info("%s: no answer within %d s, counted as %s", log_name, int(wait), no_answer)
+        return no_answer
     except Exception as exc:  # noqa: BLE001 - any failure to ask is a no; the type only, never a value
         if type(exc).__name__ == "NoBackChannelError":
             # The connection cannot carry a server-to-client request (stateless HTTP): the user was never
             # asked, so this is no answer at all, not a no.
-            log.info("%s: the connection cannot ask the user, the token confirms", log_name)
+            log.info("%s: the connection cannot ask the user, %s", log_name, no_back_channel)
             return "unsupported"
-        log.warning("%s: elicitation failed (%s), counted as declined", log_name, type(exc).__name__)
-        return "declined"
-    if _is_yes(getattr(result, "action", None), getattr(result, "content", None), labels[1]):
+        log.warning("%s: elicitation failed (%s), counted as %s", log_name, type(exc).__name__, no_answer)
+        return no_answer
+    action = getattr(result, "action", None)
+    if _is_yes(action, getattr(result, "content", None), labels[1]):
         log.info("%s: accepted", log_name)
         return "accepted"
+    if action == "cancel":
+        log.info("%s: the form was dismissed", log_name)
+        return no_answer
     log.info("%s: declined", log_name)
     return "declined"
 

@@ -136,7 +136,9 @@ read-back. The server reads the capability on each call, not once per connection
 
 Record: form shown or not, what it looked like, whether Decline worked, per surface; and what
 the log line (f) declared under `elicitation(...)` for the same client. A client that declares
-`form` but shows nothing is the case to report.
+`form` but shows nothing is the case to report. For the check-in there is a way out meanwhile:
+`CHECKIN_FORM=off` on the app turns its form off, so `log_checkin` stores after the chat read-back
+again ([Tools](tools.md#morning-check-in)).
 
 Decides: roadmap A-8 (forms beyond the plan-write confirm) and the morning check-in through a
 form (F1-06); whether the token confirmation stays the main path on phones.
@@ -186,6 +188,10 @@ Leave `SKILLS` unset or `on` for this check; the question is what the client off
 
 Record: per surface, which of skills, apps and tasks the client declares and whether the UI
 shows a place for them.
+
+Seen 2026-12-13: in Claude Code, the skills of the claude.ai connector show as the model's own skills,
+named `claude_ai_Garmin_coach:<name>` (five of them, from a server running an earlier version with
+`SKILLS=on`). claude.ai itself is not checked yet.
 
 Decides: shipping the coach workflows as skills served by the server (F1-05), the Today card as
 an MCP App (F1-08), and the form check-in's place (F1-06): the roadmap items that come after the

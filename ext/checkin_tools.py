@@ -23,21 +23,26 @@ checks, in its own transaction, that the stored data does not belong to another 
 The confirm form (1.4.2): when the call's client declares form elicitation, log_checkin asks the athlete in a form
 before it stores or removes anything (plan_confirm.ask_form, as the plan writes ask; on protocol 2026-07-28 the
 input-required round). The form's text is built from the checked fields only: a date, numbers and fixed words,
-never free text. Only the approving choice stores; any other answer stores nothing and says so (NOTE_DECLINED).
+never free text. Only the approving choice stores, for the date the form named (a form approved after midnight
+still stores the day it showed); any other answer stores nothing and says so with "approved": false: NOTE_DECLINED
+when the athlete chose not to, NOTE_NO_ANSWER when the form got no answer (a timeout, a cancel, an error).
 A client without forms keeps the read-back in the description: Claude reads the fields back and calls after the
-athlete's yes. The capability is read per call (on 2026-07-28 from each request's _meta). log_feedback has no form.
+athlete's yes. The capability is read per call (on 2026-07-28 from each request's _meta). CHECKIN_FORM=off
+(feature_config) turns the form off for every client: log_checkin then always uses the read-back. log_feedback has
+no form.
 """
 
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import datetime as dt
 import functools
 import hmac
 import logging
 import threading
 import time
-from typing import Any, Callable, Dict, List, Optional, Tuple, Union
+from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple, Union
 
 import checkin
 import checkin_store as cs
@@ -94,6 +99,11 @@ NOTE_DECLINED = (
     "The athlete did not approve this in the confirm form, so nothing was stored or removed. Do not call again "
     "for it unless the athlete asks again."
 )
+# No answer: the form timed out, was dismissed or could not be shown. Neutral: never says the athlete refused.
+NOTE_NO_ANSWER = (
+    "The confirm form got no answer, so nothing was stored or removed. Ask the athlete whether to store it before "
+    "calling again."
+)
 # The confirm form (module docstring): its labels (refuse, approve), its kinds and its texts. Every value in a form
 # text is a checked field: a date, a number or a fixed word.
 FORM_SAVE = ("Don't store", "Store it")
@@ -119,7 +129,7 @@ LOG_DESCRIPTION_HEAD = (
     "athlete's words into these fields. A field they did not give stays out: never guess one ('meh' is not a feel "
     "number, so ask once). Pain above 0 needs pain_location and sharp: ask, never assume not sharp. Before calling, "
     "read the fields back in one line and call only after the athlete's yes (an app with forms also asks in one; "
-    "stored false: not approved, do not retry). date: empty for today, or YYYY-MM-DD "
+    "approved false: follow its note, no retry). date: empty for today, or YYYY-MM-DD "
     "for yesterday. Calling again for the same date changes only the fields given and keeps the others, so a "
     "correction sends only the changed field; the answer lists changed, kept and not_answered and gives "
     "read_back_en to say back. clear true with a date removes that day's check-in; clear_all true removes every "
@@ -146,9 +156,36 @@ GET_DESCRIPTION = (
 )
 
 
-def form_message(day: dt.date, given: Dict[str, Any], clear: bool, clear_all: bool) -> Tuple[str, str, Tuple[str, str]]:
+def _pain_text(pain: Any, location: Any, sharp: Any) -> List[str]:
+    """The pain group's words for the form: "no pain" for 0 (its location none and not sharp go without
+    saying), else "pain P of 10" with "at the <location>" and "sharp" or "not sharp" when known; a location or
+    sharp without the pain (a correction of one part) as "pain location <location>" and "sharp"/"not sharp"."""
+    parts = []
+    if pain is not None and int(pain) == 0:
+        return ["no pain"]
+    loc = None
+    if location is not None and location != "none":
+        loc = checkin.check_field("pain_location", location).replace("_", " ")
+    if pain is not None:
+        parts.append(f"pain {int(pain)} of 10" + (f" at the {loc}" if loc else ""))
+    elif loc:
+        parts.append(f"pain location {loc}")
+    if sharp is not None:
+        parts.append("sharp" if sharp is True else "not sharp")
+    return parts
+
+
+def form_message(
+    day: dt.date,
+    given: Dict[str, Any],
+    clear: bool,
+    clear_all: bool,
+    merged: Optional[Mapping[str, Any]] = None,
+) -> Tuple[str, str, Tuple[str, str]]:
     """(kind, text, labels) of the confirm form for one checked log_checkin call: `given` comes from
-    checkin.given_fields(), so every value is a number, a bool or a fixed word."""
+    checkin.given_fields(), so every value is a number, a bool or a fixed word. Every given field shows. When
+    `merged` (the record the call leaves, checkin.merge) is passed and the call gives any part of the pain
+    group, the form shows the whole pain group as it will be stored (review 1.4.2 R4-1)."""
     if clear_all:
         labels = FORM_CLEAR_ALL
         lines = ["Remove every check-in stored on this server?"]
@@ -166,14 +203,9 @@ def form_message(day: dt.date, given: Dict[str, Any], clear: bool, clear_all: bo
             parts.append(f"legs {checkin.check_field('legs', given['legs'])}")
         if given.get("symptoms") is not None:
             parts.append(_FORM_SYMPTOMS[checkin.check_field("symptoms", given["symptoms"])])
-        if given.get("pain") is not None:
-            pain = int(given["pain"])
-            text = "no pain" if pain == 0 else f"pain {pain} of 10"
-            if given.get("pain_location") is not None:
-                text += " at the " + checkin.check_field("pain_location", given["pain_location"]).replace("_", " ")
-            parts.append(text)
-        if given.get("sharp") is not None:
-            parts.append("sharp" if given["sharp"] is True else "not sharp")
+        if any(given.get(k) is not None for k in ("pain", "pain_location", "sharp")):
+            group = merged if merged is not None else given
+            parts += _pain_text(group.get("pain"), group.get("pain_location"), group.get("sharp"))
         lines = [
             f"Store this check-in for {day.isoformat()} on this server (never Garmin)?",
             (", ".join(parts) or "nothing").capitalize() + ".",
@@ -191,9 +223,17 @@ def form_binding(day: dt.date, given: Dict[str, Any], clear: bool, clear_all: bo
     return plan_confirm.binding(day.isoformat(), sorted(given.items()), bool(clear), bool(clear_all))
 
 
+# How long the check-in's form waits for an answer on older protocols (review 1.4.2 R4-9): under the common
+# client tool-call limits, so a client does not report a timeout while the form is still open. The plan writes
+# keep plan_confirm.CONFIRM_TIMEOUT_S (180 s).
+CHECKIN_CONFIRM_TIMEOUT_S = 60.0
+# What default_confirm answers when the form got no answer (a timeout, a cancel, an error), apart from "declined".
+NO_ANSWER = "no_answer"
+
+
 async def default_confirm(ctx: Any, *, kind: str, message: str, labels: Tuple[str, str], bind: str) -> Any:
-    """plan_confirm.ask_form for the check-in: "accepted", "declined", "unsupported" or round 1's
-    InputRequiredResult."""
+    """plan_confirm.ask_form for the check-in: "accepted", "declined" (the athlete chose not to), NO_ANSWER,
+    "unsupported" or round 1's InputRequiredResult."""
     import plan_confirm
 
     return await plan_confirm.ask_form(
@@ -204,6 +244,9 @@ async def default_confirm(ctx: Any, *, kind: str, message: str, labels: Tuple[st
         bind=bind,
         description=FORM_FIELD_HELP.format(approve=labels[1]),
         log_name="check-in confirm",
+        no_answer=NO_ANSWER,
+        timeout_s=CHECKIN_CONFIRM_TIMEOUT_S,
+        no_back_channel="the read-back path follows",
     )
 
 
@@ -233,6 +276,31 @@ def _flag(value: Any) -> bool:
     if not isinstance(value, bool):
         raise checkin.CheckinError(ERR_FLAG)
     return value
+
+
+# The failures of the store and the account a log_checkin answers with a fixed text (_failure_text).
+_STORE_FAILURES = (
+    NoAccount,
+    cs.AccountRefused,
+    garmin_guard.GuardBlocked,
+    GarminLookupFailed,
+    ps.StoreError,
+    ValueError,
+    OSError,
+)
+
+
+@dataclasses.dataclass
+class _Prepared:
+    """A log_checkin call that passed every check (CheckinService._prepare): what _write needs."""
+
+    day: dt.date
+    given: Dict[str, Any]
+    clear: bool
+    clear_all: bool
+    store: Any
+    fp: str
+    merged: Optional[Dict[str, Any]]
 
 
 class CheckinService:
@@ -373,6 +441,50 @@ class CheckinService:
             raise checkin.CheckinError(checkin.ERR_NO_FIELD)
         return checkin.checkin_day(date, self._today()), given, clear_v, False
 
+    def _prepare(self, args: Mapping[str, Any]) -> Union[str, "_Prepared"]:
+        """Every check before a write, so a refusal never follows an approved form (review 1.4.2 R4-10): the
+        arguments, the store, the account and, for a save, the merge with the stored record of the day
+        (checkin.merge: a pain without its parts is refused here). An answer text (an error) or a _Prepared."""
+        fields = {name: args.get(name) for name in checkin.FIELDS}
+        try:
+            day, given, clear_v, all_v = self._log_args(
+                args.get("date", ""), fields, args.get("clear", False), args.get("clear_all", False)
+            )
+        except checkin.CheckinError as exc:
+            return tool_errors.bad_input_text(str(exc))
+        store = None
+        try:
+            store = self._store()
+            fp = self.account(store)
+            merged = None
+            if not (clear_v or all_v):
+                rows = store.checkins(fp, day, day)
+                old = {f: rows[0].get(f) for f in checkin.FIELDS} if rows else None
+                merged = checkin.merge(old, given)
+        except checkin.CheckinError as exc:  # the merge with the stored record (a pain without its parts)
+            return tool_errors.bad_input_text(str(exc))
+        except _STORE_FAILURES as exc:
+            return self._failure_text("log_checkin", exc, store)
+        return _Prepared(day, given, clear_v, all_v, store, fp, merged)
+
+    def _write(self, prep: "_Prepared") -> str:
+        """The write of a _Prepared call: remove, remove all, or save (the store merges again in its own
+        transaction, so a record changed meanwhile is merged as it is now)."""
+        try:
+            if prep.clear_all:
+                removed = int(prep.store.clear_all(prep.fp))
+                return sc.compact_json({"cleared": removed, "note": NOTE_CLEARED_ALL})
+            if prep.clear:
+                gone = bool(prep.store.clear(prep.fp, prep.day))
+                note = NOTE_CLEARED if gone else NOTE_NOTHING
+                return sc.compact_json({"cleared": gone, "date": prep.day.isoformat(), "note": note})
+            old, new = prep.store.save(prep.fp, prep.day, prep.given)
+        except checkin.CheckinError as exc:
+            return tool_errors.bad_input_text(str(exc))
+        except _STORE_FAILURES as exc:
+            return self._failure_text("log_checkin", exc, prep.store)
+        return sc.compact_json(self._stored_answer(prep.day, old, new))
+
     def log(
         self,
         date: Any = "",
@@ -385,77 +497,52 @@ class CheckinService:
         clear: Any = False,
         clear_all: Any = False,
     ) -> str:
-        fields = {
+        args = {
+            "date": date,
             "feel": feel,
             "legs": legs,
             "symptoms": symptoms,
             "pain": pain,
             "pain_location": pain_location,
             "sharp": sharp,
+            "clear": clear,
+            "clear_all": clear_all,
         }
-        try:
-            day, given, clear_v, all_v = self._log_args(date, fields, clear, clear_all)
-        except checkin.CheckinError as exc:
-            return tool_errors.bad_input_text(str(exc))
-        store = None
-        try:
-            store = self._store()
-            fp = self.account(store)
-            if all_v:
-                removed = int(store.clear_all(fp))
-                return sc.compact_json({"cleared": removed, "note": NOTE_CLEARED_ALL})
-            if clear_v:
-                gone = bool(store.clear(fp, day))
-                note = NOTE_CLEARED if gone else NOTE_NOTHING
-                return sc.compact_json({"cleared": gone, "date": day.isoformat(), "note": note})
-            old, new = store.save(fp, day, given)
-        except checkin.CheckinError as exc:  # the merge with the stored record (a pain without its parts)
-            return tool_errors.bad_input_text(str(exc))
-        except (
-            NoAccount,
-            cs.AccountRefused,
-            garmin_guard.GuardBlocked,
-            GarminLookupFailed,
-            ps.StoreError,
-            ValueError,
-            OSError,
-        ) as exc:
-            return self._failure_text("log_checkin", exc, store)
-        return sc.compact_json(self._stored_answer(day, old, new))
+        prep = self._prepare(args)
+        return prep if isinstance(prep, str) else self._write(prep)
 
     async def log_confirmed(self, ctx: Any = None, **args: Any) -> Any:
-        """log_checkin with the confirm form (module docstring): the arguments are checked first (a bad one gets
-        its error, no form); then, when the call's client shows forms, the athlete approves in a form before
-        log() runs. Returns log()'s answer, NOTE_DECLINED's, or round 1's InputRequiredResult (protocol
-        2026-07-28), which the tool returns as is. Without a confirm function or a form, log() as before."""
+        """log_checkin with the confirm form (module docstring). Every check comes first (_prepare: the
+        arguments, the store, the account, the merge), so an error never asks a form; then, when the call's
+        client shows forms, the athlete approves in a form, and the write is for the date the form named.
+        Returns the write's answer, a refused answer ("approved": false with NOTE_DECLINED or NOTE_NO_ANSWER), or
+        round 1's InputRequiredResult (protocol 2026-07-28), which the tool returns as is. Without a confirm
+        function (CHECKIN_FORM=off) or a form, it writes as log() does."""
+        prep = await asyncio.to_thread(self._prepare, args)
+        if isinstance(prep, str):
+            return prep
         if self._confirm is None:
-            return await asyncio.to_thread(lambda: self.log(**args))
-        fields = {name: args.get(name) for name in checkin.FIELDS}
-        try:
-            day, given, clear_v, all_v = self._log_args(
-                args.get("date", ""), fields, args.get("clear"), args.get("clear_all")
-            )
-        except checkin.CheckinError as exc:
-            return tool_errors.bad_input_text(str(exc))
-        kind, message, labels = form_message(day, given, clear_v, all_v)
+            return await asyncio.to_thread(self._write, prep)
+        day, given, clear_v, all_v = prep.day, prep.given, prep.clear, prep.clear_all
+        kind, message, labels = form_message(day, given, clear_v, all_v, merged=prep.merged)
         try:
             answer = await self._confirm(
                 ctx, kind=kind, message=message, labels=labels, bind=form_binding(day, given, clear_v, all_v)
             )
         except Exception as exc:  # noqa: BLE001 - a failed form stores nothing; the type only, never a value
             log.info("check-in: the confirm form failed (%s)", type(exc).__name__)
-            answer = "declined"
+            answer = NO_ANSWER
         if getattr(answer, "result_type", None) == "input_required":
             return answer
-        if answer == "unsupported":
-            return await asyncio.to_thread(lambda: self.log(**args))
-        if answer != "accepted":
+        if answer not in ("accepted", "unsupported"):
             out: Dict[str, Any] = {"cleared": False} if (clear_v or all_v) else {"stored": False}
+            out["approved"] = False
             if not all_v:
                 out["date"] = day.isoformat()
-            out["note"] = NOTE_DECLINED
+            out["note"] = NOTE_DECLINED if answer == "declined" else NOTE_NO_ANSWER
             return sc.compact_json(out)
-        return await asyncio.to_thread(lambda: self.log(**args))
+        # What was approved is what is stored: the form's date, not the day it is when the answer comes back.
+        return await asyncio.to_thread(self._write, prep)
 
     @staticmethod
     def _stored_answer(day: dt.date, old: Optional[Dict[str, Any]], new: Dict[str, Any]) -> Dict[str, Any]:
@@ -575,14 +662,22 @@ def register(
     """Register log_checkin and get_checkins through adder(fn, name=..., description=...) (launch.py's), and
     configure checkin.checkin_for. cfg is the FeatureConfig (its database_url); get_client gives the Garmin
     client at call time and guard the call guard; store and today replace the Postgres store and the clock
-    (tests, evals); confirm replaces the confirm form's ask (default_confirm). Returns the service."""
+    (tests, evals); confirm replaces the confirm form's ask (default_confirm). With CHECKIN_FORM=off
+    (cfg.checkin_form False) there is no form at all: log_checkin always takes the read-back path. Returns the
+    service."""
     import mcp2_compat
 
     import plan_confirm
 
     store_fn = (lambda: store) if store is not None else (lambda: store_from_config(cfg))
+    form = getattr(cfg, "checkin_form", True) is not False
     svc = CheckinService(
-        store_fn, today or _today, get_client, guard, key_mode=key_mode, confirm=confirm or default_confirm
+        store_fn,
+        today or _today,
+        get_client,
+        guard,
+        key_mode=key_mode,
+        confirm=(confirm or default_confirm) if form else None,
     )
 
     # It takes the request Context (so the SDK runs it on the server's loop and hands plan_confirm the session

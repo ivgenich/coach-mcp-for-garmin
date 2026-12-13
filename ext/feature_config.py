@@ -33,6 +33,8 @@ server does.
     CHECKIN                      off (default) | on: log_checkin and get_checkins, the morning check-in kept 90 days
                                  in the app's own database (never Garmin); needs DATABASE_URL only (not
                                  HISTORY_SEARCH) or LOCAL_DB, ROLE=app, either GARMIN_AUTH
+    CHECKIN_FORM                 on (default) | off: log_checkin's confirm form for clients that declare forms (1.4.2);
+                                 off sends every call to the read-back path; read by ROLE=app only
     SKILLS                       on (default from 1.4.2; off before) | off: the workflow guides of the MCP Skills
                                  extension (skill:// resources, docs/skills.md), only for the tools this server
                                  serves; ROLE=app, either GARMIN_AUTH, no database
@@ -82,6 +84,7 @@ PLAN_TRACKING_ENV = "PLAN_TRACKING"
 ACTIVITY_FEEDBACK_ENV = "ACTIVITY_FEEDBACK"
 CHECKIN_ENV = "CHECKIN"
 SKILLS_ENV = "SKILLS"
+CHECKIN_FORM_ENV = "CHECKIN_FORM"
 ANALYSIS_STORE_ENV = "ANALYSIS_STORE"
 LOCAL_DB_ENV = "LOCAL_DB"
 TRANSPORT_ENV = "GARMIN_MCP_TRANSPORT"
@@ -168,6 +171,7 @@ ERR_C1 = "CHECKIN must be off or on (the default is off)"
 ERR_C2 = "CHECKIN=on needs DATABASE_URL, the URL of the Postgres database that keeps check-ins; or set CHECKIN=off"
 ERR_C3 = "CHECKIN is read by ROLE=app only: leave it unset on the worker and enqueue services"
 ERR_S1 = "SKILLS must be on or off (the default is on)"
+ERR_C5 = "CHECKIN_FORM must be on or off (the default is on)"
 ERR_T7 = (
     "TRACING=on needs the OpenTelemetry SDK, which this image does not have: build the image from this "
     "repository's Dockerfile, which always installs config/requirements-telemetry.txt"
@@ -239,6 +243,7 @@ class FeatureConfig:
     plan_tracking: bool = False
     activity_feedback: bool = False
     checkin: bool = False
+    checkin_form: bool = True
     skills: bool = True
     analysis_store: bool = False
     local_db: Optional[str] = field(default=None, repr=False)  # the file's path: not a secret, but kept out of logs
@@ -318,6 +323,8 @@ class FeatureConfig:
             parts.append("activity feedback on")
         if self.checkin:
             parts.append("check-in on")
+            if not self.checkin_form:
+                parts.append("check-in form off")  # on is the default, so only off is named
         if not self.skills and self.role == "app":
             parts.append("skills off")  # on is the default (1.4.2), so only off is named
         if self.analysis_store:
@@ -499,6 +506,18 @@ def _skills_switch(env: Mapping[str, str], errors: List[str]) -> bool:
     if skills is None:
         errors.append(ERR_S1)
     return bool(skills)
+
+
+def _checkin_form_switch(env: Mapping[str, str], errors: List[str]) -> bool:
+    """CHECKIN_FORM as asked: on when unset or blank (the default), off only for off; ERR_C5 added to errors for
+    any other value (then on: the form, the safer side)."""
+    if not _value(env, CHECKIN_FORM_ENV):
+        return True
+    form = _switch(env, CHECKIN_FORM_ENV)
+    if form is None:
+        errors.append(ERR_C5)
+        return True
+    return form
 
 
 def _tracking_switch(env: Mapping[str, str], plan_tools: bool, errors: List[str]) -> bool:
@@ -751,6 +770,7 @@ def _parse(env: Mapping[str, str]) -> Tuple[FeatureConfig, List[str]]:
         plan_tracking=plans["plan_tracking"],
         activity_feedback=plans["activity_feedback"],
         checkin=bool(checkin) and role == "app" and (db_ok or bool(local)),
+        checkin_form=_checkin_form_switch(env, errors),
         # Read by the app only (the worker and the scheduler serve no MCP); it needs nothing else.
         skills=_skills_switch(env, errors) and role == "app",
         analysis_store=bool(analysis) and (db_ok or bool(local)),
