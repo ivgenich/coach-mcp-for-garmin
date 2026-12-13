@@ -2510,6 +2510,10 @@ _LOOKUP_LOGS = {
         "checkin: the check-in lookup failed",
         "checkin: the check-in lookup took longer than %ss; the report has no check-in",
     ),
+    "shadow": (
+        "rules v6 shadow: the earlier check-ins lookup failed",
+        "rules v6 shadow: the earlier check-ins lookup took longer than %ss; no shadow for this report",
+    ),
 }
 
 
@@ -2519,8 +2523,9 @@ async def plan_call(
     """work() in a daemon thread, awaited at most timeout_s: its result, or None when it raised or was slower.
 
     A daemon thread, not the loop's executor: a stuck database call must hold up neither the answer nor the
-    process shutdown. what ("plan" or "checkin") picks the log lines and names the thread; an `expected` failure
-    (the check-in store did not answer) is a warning, anything else an error (sc.log_soft_failure)."""
+    process shutdown. what ("plan", "checkin" or "shadow") picks the log lines and names the thread; an
+    `expected` failure (the check-in store did not answer) is a warning, anything else an error
+    (sc.log_soft_failure)."""
     failed, slow = _LOOKUP_LOGS[what]
     loop = asyncio.get_running_loop()
     done: "asyncio.Future[Optional[_T]]" = loop.create_future()
@@ -3045,6 +3050,92 @@ async def _no_plan() -> Optional[PlanFacts]:
     return None
 
 
+# --- daily rules v6, in shadow (1.4.2) ---------------------------------------------------------------------------
+#
+# v6 carries a check-in's cap to the days after it (checkin.carried_caps). In this version it runs in shadow only
+# (RULES_V6, checkin.rules_v6_mode): the check-ins of the 7 days before the report's date are read after the v5
+# read (so the account is cached and no second Garmin call is made; at most SHADOW_TIMEOUT_S), and once the v5
+# cap stage has made the answer, the code v6 would give is worked out and one log line records the two codes
+# when a cap is carried. The answer is never changed: no key, no level, no flag, no recommendation, and
+# rules_version stays RULES_VERSION. Not in the answer at all, so Claude cannot pass a shadow verdict on as
+# advice (the owner keeps v5 advice until after the A race; a recent_symptoms field waits for 1.5.0).
+SHADOW_TIMEOUT_S = 1.0
+SHADOW_LOG = "rules v6 shadow: report %s: v5 %s, v6 %s (%s); carried %s"
+
+
+def _read_earlier(day: dt.date, account: Optional[str]) -> Tuple[Any]:
+    """The check-ins of the CARRY_DAYS days before `day` (checkin.checkins_between), in a 1-tuple."""
+    module = importlib.import_module("checkin")
+    start = day - dt.timedelta(days=int(module.CARRY_DAYS))
+    return (module.checkins_between(account, start, day - dt.timedelta(days=1)),)
+
+
+async def shadow_earlier(day: dt.date, payloads: Mapping[str, Any]) -> Optional[List[Any]]:
+    """The earlier check-ins rules v6 reads, or None: RULES_V6=off, the check-in off, a failure, a timeout, or
+    a span the store cannot give whole (past the 90 days)."""
+    try:
+        module = importlib.import_module("checkin")
+        mode = getattr(module, "rules_v6_mode", None)  # a check-in module before 1.4.2 has none: no shadow
+        if mode is None or mode() != module.RULES_V6_SHADOW or not module.enabled():
+            return None
+    except Exception as exc:  # noqa: BLE001 - no shadow, never a failed report
+        sc.log_soft_failure(log, "rules v6 shadow: not available", exc)
+        return None
+    account = profile_id(payloads)
+    found = await plan_call(
+        lambda: _read_earlier(day, account), SHADOW_TIMEOUT_S, what="shadow", expected=checkin_expected()
+    )
+    earlier = found[0] if found is not None else None
+    return earlier if isinstance(earlier, list) else None
+
+
+def shadow_v6(
+    status: Mapping[str, Any],
+    record: Optional[Mapping[str, Any]],
+    earlier: Any,
+    planned: Optional[List[Dict[str, Any]]] = None,
+    plan_hard_left: bool = False,
+    pain: Optional[Mapping[str, Any]] = None,
+) -> Optional[Dict[str, Any]]:
+    """Daily rules v6 on a finished v5 status, without touching it: {"date", "v5", "v6", "carried"} when a cap is
+    carried (checkin.carried_caps), else None. Each carried cap acts on the code the one before left, as in
+    caps_for: rest makes the code rest, no_hard is the pain table (pain_capped) on the same planned workouts
+    and hard session the v5 caps read. So v6 is never weaker than v5."""
+    try:
+        module = importlib.import_module("checkin")
+        day = dt.date.fromisoformat(str(status.get("date")))
+    except (ImportError, ValueError):
+        return None
+    carried = module.carried_caps(day, record, earlier)
+    if not carried:
+        return None
+    v5 = str(status.get("recommendation"))
+    today = planned if planned is not None else status.get("today")
+    hard_left = plan_hard_left or bool(pain and pain.get("hard_left"))
+    code, level = v5, str(status.get("level"))
+    for item in carried:
+        code = CAP_REST if item["cap"] == CAP_REST else pain_capped(code, level, today, hard_left)
+    return {"date": day.isoformat(), "v5": v5, "v6": code, "carried": carried}
+
+
+def log_shadow(shadow: Mapping[str, Any]) -> None:
+    """One INFO line: the report's date, the v5 and v6 codes, same or differs, and where each carried cap comes
+    from ("symptoms 2d", "pain 1d"). Fixed words, a date and small numbers only: never a symptom, a pain value, a
+    location or a Garmin value; a code that is not one of RECOMMENDATION_EN's reads "other"."""
+
+    def code(value: Any) -> str:
+        return value if isinstance(value, str) and value in RECOMMENDATION_EN else "other"
+
+    v5, v6 = code(shadow.get("v5")), code(shadow.get("v6"))
+    parts = []
+    for item in shadow.get("carried") or []:
+        kind = "symptoms" if item.get("source") == "carried_symptoms" else "pain"
+        days = item.get("days")
+        parts.append(f"{kind} {days if isinstance(days, int) and not isinstance(days, bool) else '?'}d")
+    when = dt.date.fromisoformat(str(shadow.get("date"))).isoformat()
+    log.info(SHADOW_LOG, when, v5, v6, "same" if v5 == v6 else "differs", ", ".join(parts) or "none")
+
+
 async def finish_status(
     status: Dict[str, Any],
     day: dt.date,
@@ -3058,7 +3149,7 @@ async def finish_status(
     """The last steps of a full status (rules v5): the plan section (full mode only, add_plan) and the check-in
     (both modes, checkin_lookup) side by side, then the one cap stage (apply_caps)."""
     plan = _no_plan() if key_mode else add_plan(status, day, zone, payloads, entries, today_entries, now)
-    facts, (shown, record) = await asyncio.gather(plan, checkin_lookup(day, payloads))
+    facts, (shown, record, earlier) = await asyncio.gather(plan, _checkin_and_earlier(day, payloads))
     if shown:
         status["checkin"] = record
     if facts is None:
@@ -3068,6 +3159,26 @@ async def finish_status(
     context = status.get("plan_context")
     if isinstance(context, dict) and "pain_cap" in status:  # the check-in's pain counts too
         context["pain_cap"] = True
+    if earlier is not None:  # rules v6 in shadow: one log line, never the answer
+        try:
+            shadow = (
+                shadow_v6(status, record, earlier)
+                if facts is None
+                else shadow_v6(status, record, earlier, facts.planned, facts.hard_left, facts.pain)
+            )
+            if shadow is not None:
+                log_shadow(shadow)
+        except Exception as exc:  # noqa: BLE001 - the answer is made; the shadow never fails it
+            sc.log_soft_failure(log, "rules v6 shadow: failed", exc)
+
+
+async def _checkin_and_earlier(
+    day: dt.date, payloads: Mapping[str, Any]
+) -> Tuple[bool, Optional[Dict[str, Any]], Optional[List[Any]]]:
+    """checkin_lookup, then (only when it answered) the earlier check-ins rules v6 reads in shadow."""
+    shown, record = await checkin_lookup(day, payloads)
+    earlier = await shadow_earlier(day, payloads) if shown else None
+    return shown, record, earlier
 
 
 # --- text ---------------------------------------------------------------------

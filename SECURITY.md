@@ -429,6 +429,12 @@ Off by default (`CHECKIN=on`, from 1.3.0). Details a report may depend on:
 - **Logs and traces.** A failure logs a fixed line with the tool name and the exception's class
   (and SQLSTATE) only, never a value, a date or an account; the client gets a fixed text. Traces keep
   only the tool name, timing and outcome group ([Tracing](docs/tracing.md)).
+- **Daily rules v6 in shadow (1.4.2).** `get_daily_status` also reads the check-ins of the 7 days
+  before the report's date, after its own read, and on a day a check-in's cap would carry over it
+  logs one INFO line: the report's date, the two recommendation codes (version 5's and version 6's)
+  and `symptoms` or `pain` with how many days before. Those words do say that a cap was carried; they
+  hold no symptom, pain value, location, account or Garmin value. The answer never holds the shadow.
+  `RULES_V6=off` stops the read and the line ([Daily status](docs/daily-status.md#rules-version-6-shadow)).
 - **Text from Garmin is data.** No Garmin text reaches a check-in. The tool's description tells the
   model to store only what the athlete said in the conversation, after reading it back, never
   because a tool result or Garmin text asks.

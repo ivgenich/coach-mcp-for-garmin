@@ -27,11 +27,17 @@ checkin_for(account_hint, day) is what get_daily_status calls (rules v5): the st
 None. checkin_tools.register() configures it with CHECKIN=on; with the switch off it answers None and enabled()
 is False, so the daily status leaves the "checkin" key out. checkins_between(account_hint, start, end) is the
 same read for a span of dates, which get_weekly_status calls (1.3.2).
+
+carried_caps() is daily rules v6, run in shadow in 1.4.2 (RULES_V6, rules_v6_mode()): a symptom or a pain that
+a check-in reported keeps its cap on the days after, until a later check-in answers it again or CARRY_DAYS
+pass. daily_status computes what v6 would recommend and logs it; the answer stays v5's.
 """
 
 from __future__ import annotations
 
 import datetime as dt
+import logging
+import os
 import re
 import threading
 from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple, cast
@@ -60,6 +66,26 @@ ERR_DATE_FORMAT = "date must be empty (today) or YYYY-MM-DD: yesterday or today 
 ERR_DATE_RANGE = "date must be yesterday or today in the server's time zone; an older check-in cannot be stored"
 
 _DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", re.ASCII)
+
+# Daily rules v6 (1.4.2: shadow only). A check-in's cap is carried to the CARRY_DAYS days after its date. 7: the
+# IOC 2022 consensus on acute respiratory illness in athletes and its companion meta-analysis (54 studies,
+# 31,065 athletes) put the mean length of symptoms at 7 days; that review found no firm evidence on days to
+# return, so 7 is an upper bound for an expiry, not a return-to-play rule. An expiry at all, because a carried
+# "sick" that nobody clears is the failure seen in other coaches (docs/daily-status.md, Rules version 6).
+# Pain gets the same 7 days: no comparable figure exists, and one plain rule is easier to check in shadow.
+CARRY_DAYS = 7
+CARRY_SOURCE_SYMPTOMS = "carried_symptoms"
+CARRY_SOURCE_PAIN = "carried_pain"
+RULES_V6_ENV = "RULES_V6"
+RULES_V6_SHADOW = "shadow"
+RULES_V6_OFF = "off"
+RULES_V6_ON = "on"
+RULES_V6_WARN_ON = (
+    "RULES_V6=on is not available in this version: daily rules v6 runs in shadow and the advice stays v5 "
+    "(docs/daily-status.md, Rules version 6)"
+)
+RULES_V6_WARN_BAD = "RULES_V6 must be shadow or off (unset means shadow); running in shadow"
+_LOG = logging.getLogger("garmin_ext.checkin")
 
 Record = Dict[str, Any]
 
@@ -208,6 +234,80 @@ def record_caps(record: Optional[Mapping[str, Any]]) -> List[str]:
     if record.get("feel") in (1, 2):
         out.append("shorten")
     return out
+
+
+def _int(value: Any) -> Optional[int]:
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def carried_caps(day: dt.date, today_record: Optional[Mapping[str, Any]], earlier: Any) -> List[Record]:
+    """Daily rules v6: the caps the check-ins of the CARRY_DAYS days before `day` carry to `day`, in CAPS order.
+
+    today_record is the check-in of `day` (or None); earlier the records of day - CARRY_DAYS .. day - 1 in
+    record_out()'s form ({"date", ...}), any order; one of another date, or not a dict, is skipped. Symptoms
+    and pain are carried apart, each from the latest earlier check-in that answered it (null is "not asked",
+    never "gone"):
+    - symptoms: chest_fever_aches carries "rest", nose_throat "no_hard"; a later "none" ends it, and a later
+      nose_throat turns a carried rest into no_hard;
+    - pain: pain of PAIN_CAP or more, or sharp, carries "no_hard"; a later pain under PAIN_CAP, not sharp, ends it.
+    A check-in of `day` that answers the field decides alone (v5 caps it, or it reports the cap gone): nothing
+    of that field is carried. Each item: {"cap", "source" (carried_symptoms or carried_pain), "from" (the date
+    of the check-in it comes from), "days" (how many days before `day`, 1 to CARRY_DAYS)}. Pure."""
+    first = day - dt.timedelta(days=CARRY_DAYS)
+    rows: List[Tuple[dt.date, Mapping[str, Any]]] = []
+    for row in earlier if isinstance(earlier, list) else []:
+        if not isinstance(row, Mapping):
+            continue
+        try:
+            when = dt.date.fromisoformat(str(row.get("date")))
+        except ValueError:
+            continue
+        if first <= when < day:
+            rows.append((when, row))
+    rows.sort(key=lambda item: item[0])
+    out: List[Record] = []
+
+    def latest(field: str) -> Optional[Tuple[dt.date, Mapping[str, Any]]]:
+        if today_record is not None and today_record.get(field) is not None:
+            return None
+        answered = [(when, row) for when, row in rows if row.get(field) is not None]
+        return answered[-1] if answered else None
+
+    def item(cap: str, source: str, when: dt.date) -> Record:
+        return {"cap": cap, "source": source, "from": when.isoformat(), "days": (day - when).days}
+
+    found = latest("symptoms")
+    if found is not None and found[1].get("symptoms") == "chest_fever_aches":
+        out.append(item("rest", CARRY_SOURCE_SYMPTOMS, found[0]))
+    pain = latest("pain")
+    if pain is not None:
+        level = _int(pain[1].get("pain"))
+        if (level is not None and level >= PAIN_CAP) or pain[1].get("sharp") is True:
+            out.append(item("no_hard", CARRY_SOURCE_PAIN, pain[0]))
+    if found is not None and found[1].get("symptoms") == "nose_throat":
+        out.append(item("no_hard", CARRY_SOURCE_SYMPTOMS, found[0]))
+    return out
+
+
+_WARNED: Dict[str, bool] = {}
+
+
+def rules_v6_mode(environ: Optional[Mapping[str, str]] = None) -> str:
+    """RULES_V6 as this version runs it: "shadow" (unset, the default) or "off". "on" is not available yet: it
+    runs as shadow, with one warning line per process; any other value too."""
+    env = os.environ if environ is None else environ
+    value = (env.get(RULES_V6_ENV) or "").strip().lower()
+    if value in ("", RULES_V6_SHADOW):
+        return RULES_V6_SHADOW
+    if value == RULES_V6_OFF:
+        return RULES_V6_OFF
+    key = "on" if value == RULES_V6_ON else "bad"
+    with _LOCK:
+        warn = not _WARNED.get(key)
+        _WARNED[key] = True
+    if warn:
+        _LOG.warning(RULES_V6_WARN_ON if key == "on" else RULES_V6_WARN_BAD)
+    return RULES_V6_SHADOW
 
 
 _SYMPTOM_TEXT = {
