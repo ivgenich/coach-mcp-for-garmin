@@ -354,6 +354,7 @@ FREEZE_DAYS=10
 FREEZE_ALLOW=(
   docs/ recipes/ evals/ lab/
   .github/ scripts/ci- scripts/cichecks/ scripts/tests/ ext/tests/
+  scripts/split-check.py scripts/split_served.py
   README.md CHANGELOG.md CONTRIBUTING.md SECURITY.md AGENTS.md CLAUDE.md
   ruff.toml ruff-ratchet.json mypy.ini .gitleaks.toml
 )
