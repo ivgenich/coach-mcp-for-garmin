@@ -352,9 +352,8 @@ FREEZE_DAYS=10
 # What may change in the freeze without an override: nothing here reaches the
 # running server. A name that ends in / is a folder; scripts/ci- is a prefix.
 FREEZE_ALLOW=(
-  docs/ recipes/ evals/ lab/
+  docs/ recipes/ evals/ lab/ scripts/split-check.py scripts/split_served.py
   .github/ scripts/ci- scripts/cichecks/ scripts/tests/ ext/tests/
-  scripts/split-check.py scripts/split_served.py
   README.md CHANGELOG.md CONTRIBUTING.md SECURITY.md AGENTS.md CLAUDE.md
   ruff.toml ruff-ratchet.json mypy.ini .gitleaks.toml
 )
