@@ -21,8 +21,8 @@ same (none lost, none doubled); a test that moved to another module is listed.
 served: the real server over the eval harness's fake Garmin (evals/harness), in a few fixed worlds: each
 world's tools/list (names, descriptions, input schemas, in order) and instructions, and the answers of a
 fixed set of tool calls (plan_assess, plan_preview and plan_get on the golden plans' inputs, get_daily_status,
-get_weekly_status, analyze_activity, get_metric_trend, log_checkin and its read-back, search_history and
-find_similar_weeks), random ids masked. --compare: everything identical.
+get_weekly_status, analyze_activity, get_metric_trend, log_checkin and its read-back, search_history,
+find_similar_weeks, get_course_profile, compare_periods, plan_review_week), random ids masked. --compare: everything identical.
 
 modules: every exception class of ext/ (module.QualName, what log_privacy writes in a log line) after
 importing every module of ext/. --compare: the same set.

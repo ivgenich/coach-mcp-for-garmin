@@ -49,6 +49,30 @@ WORLDS = [
         ],
     ),
     (
+        "courses",
+        {},
+        "daily_2026_03_18",
+        ["courses"],
+        "2026-03-18T06:30",
+        "Europe/Athens",
+        [
+            ("course1", "get_course_profile", {"course_id": 78000001}),
+            ("course2", "get_course_profile", {"course_id": 78000002, "include_profile": False}),
+            ("course3", "get_course_profile", {"course_id": 78000003, "min_grade_pct": 5.0}),
+            (
+                "compare",
+                "compare_periods",
+                {
+                    "start_date": "2026-03-09",
+                    "end_date": "2026-03-15",
+                    "compare_start_date": "2026-03-02",
+                    "compare_end_date": "2026-03-08",
+                },
+            ),  # fmt: skip
+            ("compare_run", "compare_periods", {"start_date": "2026-02-16", "end_date": "2026-03-15", "sport": "run"}),
+        ],
+    ),
+    (
         "weekly",
         {},
         "weekly_2026_03_01",
