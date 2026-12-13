@@ -8,6 +8,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+## [1.4.2] - 2026-12-13
+
 ### Added
 
 - The `race-week` skill for the days before a race, read-only: its numbers come only from `get_courses` (to pick
@@ -42,7 +44,7 @@ and so what a MAJOR, MINOR or PATCH release may change:
   `--python 3.12` keep working.
 - CI calls tools with data through the wheel, the `.mcpb` and the image over a fake Garmin, checks that the local
   database survives a restart and that no fixture value reaches the log. Windows joins the local-install check
-  (not yet blocking; not yet passed).
+  (it passes; not yet blocking).
 - The plan engine (`plan_engine.py`, about 8,800 lines) is split by area into eleven `plan_engine_*.py`
   modules; `plan_engine` re-exports every name, and no plan changed (the golden plans' `content_hash` is unchanged).
 - `label todo` lists no_redecide, red_flag_referral and missing_not_estimated first.

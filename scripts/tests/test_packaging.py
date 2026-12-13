@@ -179,7 +179,9 @@ class Dependencies(unittest.TestCase):
 
         for auth in ("full", "key"):
             with self.subTest(auth=auth):
-                env = {"GARMIN_AUTH": auth, "LOCAL_DB": "true", "HOME": "/home/x"}
+                # An absolute home on this system ("/home/x" has no drive on Windows).
+                home = os.path.join(os.path.abspath(os.sep), "home", "x")
+                env = {"GARMIN_AUTH": auth, "LOCAL_DB": "true", "HOME": home}
                 module.local_db_checkbox(env)
                 self.assertEqual(feature_config.problems(env), [])
                 self.assertTrue(feature_config.load(env).local_db)
