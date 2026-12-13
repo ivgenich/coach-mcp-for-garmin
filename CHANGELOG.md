@@ -8,6 +8,24 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+### Changed
+
+- Code layout: the large modules are split by topic into packages, their code moved unchanged and each
+  package re-exporting every old name. plan_store, plan_review and plan_tracking; plan_swim, plan_ride and
+  plan_multi (`MultiLayout` moves whole); plan_tools and plan_writes; the plan engine is one package,
+  `ext/plan_engine/` (its twelve modules moved in, the four over 800 lines cut by topic); status_common,
+  daily_status and weekly_status; analyze_activity and owner_auth; tool_errors. `launch.py`'s tool names
+  and tool policy move to `tool_policy.py`, and `feature_config`'s texts to `feature_config_texts.py`. No
+  tool, answer, plan, schema, sign-in or log text changes; the golden plans' `content_hash` is unchanged,
+  and exception classes keep their old log names (`plan_engine_core.PlanError`, `status_common.NoData`).
+- Log privacy reads the registered secrets through `tool_errors.has_secrets()`.
+- Maintainers: `scripts/ci-checks.py` is split into the package `scripts/cichecks/` (the script keeps its
+  path, subcommands and output), and its tests and `scripts/tests/test_edge_files.py` into topic modules;
+  the edge checks also read the files of ext/'s packages. `scripts/split-check.py` proves a split only
+  moved code (moves, test ids, served answers, exception names); `scripts/ci-structure.py imports` checks
+  the import layers and each package's internal order; `ci-changed.py` counts a file of a package as the
+  package. `config/image-digests.txt` pins the 1.4.2 images.
+
 ## [1.4.2] - 2026-12-13
 
 ### Added
