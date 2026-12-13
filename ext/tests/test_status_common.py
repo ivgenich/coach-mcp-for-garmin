@@ -250,6 +250,17 @@ class Payloads(unittest.TestCase):
         for value in (float("inf"), float("-inf"), 1e999):
             self.assertIsNone(sc.num(value))
         self.assertEqual(sc.num(1e308), 1e308)
+        # Review 1.4.1 C13: JSON reads 1 followed by 400 zeros as an int, which no float holds (OverflowError in
+        # the rules); an int beyond 2**53 is not a number Garmin sends.
+        self.assertEqual(sc.num(2**53), 2**53)
+        self.assertEqual(sc.num(-(2**53)), -(2**53))
+        for value in (2**53 + 1, -(2**53) - 1, 10**400):
+            self.assertIsNone(sc.num(value))
+        import daily_status
+
+        payload = {"dailySleepDTO": {"calendarDate": "2026-12-07", "sleepTimeSeconds": 10**400}}
+        sleep = daily_status.extract_sleep(payload, "2026-12-07", ZoneInfo("UTC"))
+        self.assertIsNone(sleep["sleep_hours"])
         self.assertEqual(sc.rnd(4.6), 5)
         self.assertIsInstance(sc.rnd(4.6), int)
         self.assertEqual(sc.rnd(6.85, 1), round(6.85, 1))

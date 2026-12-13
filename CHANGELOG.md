@@ -171,8 +171,8 @@ A patch release: a local install on your own computer (the Claude Desktop bundle
   database fails before the token is claimed (nothing written by that call), instead of `unknown`. That note and
   the other refusal notes say "nothing was written to Garmin by this call": a token an earlier call left
   `partial` already has workouts on Garmin.
-- The status tools read an infinite Garmin number (JSON `1e999`) as missing, as they read NaN, instead of passing
-  it to the rules and the rounding.
+- The status tools read an infinite Garmin number (JSON `1e999`) and a whole number beyond 2^53 (which no float
+  holds) as missing, as they read NaN, instead of passing it to the rules and the rounding.
 - `find_similar_weeks` and `search_history` answer "Invalid input" for a date before 0002-01-01 or after
   9998-12-31 instead of "Internal server error" (the day search's margins overflowed).
 - `find_similar_weeks` with an `end_date` whose week is not built yet uses the newest stored week with a note,
