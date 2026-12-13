@@ -239,5 +239,61 @@
   "plan_store -> activity_feedback",
   "telemetry -> feature_config"
  ],
- "packages": {}
+ "packages": {
+  "plan_review": [
+   [
+    "rules"
+   ],
+   [
+    "sessions"
+   ],
+   [
+    "run_rules"
+   ],
+   [
+    "sport_rules"
+   ],
+   [
+    "run_edits"
+   ],
+   [
+    "sport_edits"
+   ],
+   [
+    "apply"
+   ],
+   [
+    "__init__"
+   ]
+  ],
+  "plan_store": [
+   [
+    "base"
+   ],
+   [
+    "checks"
+   ],
+   [
+    "memory",
+    "pg"
+   ],
+   [
+    "__init__"
+   ]
+  ],
+  "plan_tracking": [
+   [
+    "config"
+   ],
+   [
+    "links"
+   ],
+   [
+    "state"
+   ],
+   [
+    "__init__"
+   ]
+  ]
+ }
 }
