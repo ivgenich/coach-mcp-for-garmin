@@ -344,11 +344,12 @@ class ClientTools:
         }
 
     def definitions(self) -> list[dict]:
-        return [
-            copy.deepcopy(self.skill_def if n == LOAD_SKILL else CLIENT_TOOLS[n])
-            for n in self.names
-            if n in self.loaded
-        ]
+        out: list[dict] = []
+        for n in self.names:
+            if n in self.loaded:
+                definition = self.skill_def if n == LOAD_SKILL else CLIENT_TOOLS[n]
+                out.append(copy.deepcopy(definition or {}))
+        return out
 
     def server_definitions(self) -> list[dict]:
         """The deferred server tools loaded so far, in load order (their definitions as MCP lists them)."""
