@@ -83,6 +83,16 @@ with the owner's go.
   argument, answer field or rules version is a PATCH. Don't restate the rule elsewhere.
 - Plain, short English in docs, comments and messages.
 
+## Small files
+
+- Never create a large file. Split logic into small modules, one topic each (as `ext/plan_engine_*.py`
+  split `ext/plan_engine.py` in 1.4.2): a new Python module stays under 800 lines.
+- Never grow a file that is already over 800 lines: put new code in a new module, and when you change
+  such a file, move a topic out of it if you can.
+- A split moves code without changing behaviour: no plan, answer or log line changes, the golden plans'
+  `content_hash` stays the same, and the old module re-exports what other code imports from it.
+- Tests and docs follow the same rule: one test module per topic.
+
 ## Commits and releases
 
 - Commit with `TZ=UTC` and a GitHub noreply identity (`<id>+<user>@users.noreply.github.com`).
