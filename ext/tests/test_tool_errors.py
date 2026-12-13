@@ -1665,10 +1665,10 @@ class RegisterSecret(unittest.TestCase):
     """Key mode's redaction: register_secret, the ApiKey row and api_?key."""
 
     def setUp(self):
-        self.saved = te._SECRETS
+        self.saved = te.registered_secrets()
 
     def tearDown(self):
-        te._SECRETS = self.saved
+        te._restore_secrets(self.saved)
 
     def test_forms(self):
         key = fake_api_key()
@@ -1703,12 +1703,12 @@ class RegisterSecret(unittest.TestCase):
     def test_short_values_and_non_strings_are_ignored(self):
         for value in ("", "short", "1234567", None, 12345678, b"bytes-value-here", ["list-value"]):
             te.register_secret(value)
-        self.assertEqual(te._SECRETS, self.saved)
+        self.assertEqual(te.registered_secrets(), self.saved)
         self.assertEqual(te.redact("short words 1234567 stay"), "short words 1234567 stay")
         te.register_secret("12345678")
         self.assertEqual(te.redact("a 12345678 b"), "a <redacted> b")
         te.register_secret("12345678")
-        self.assertEqual(te._SECRETS.count("12345678"), 1)
+        self.assertEqual(te.registered_secrets().count("12345678"), 1)
 
     def test_longest_first_and_cut_input(self):
         key = fake_api_key()
@@ -1789,16 +1789,16 @@ class SecretScope(unittest.TestCase):
     """secret_scope(): values hidden only while a block runs (the setup page's Garmin email and password)."""
 
     def setUp(self):
-        saved = (te._SECRETS, dict(te._SCOPED))
-        self.addCleanup(lambda: (setattr(te, "_SECRETS", saved[0]), te._SCOPED.clear(), te._SCOPED.update(saved[1])))
+        saved = (te.registered_secrets(), dict(te._SCOPED))
+        self.addCleanup(lambda: (te._restore_secrets(saved[0]), te._SCOPED.clear(), te._SCOPED.update(saved[1])))
 
     def test_hidden_inside_forgotten_after(self):
         email, password = f"runner-{secrets.token_hex(4)}@example.com", "pw_" + secrets.token_urlsafe(12)
         line = f"login failed for {email} with {password}"
         with te.secret_scope(email, password):
             self.assertEqual(te.redact(line), "login failed for <redacted> with <redacted>")
-        self.assertNotIn(email, te._SECRETS)
-        self.assertNotIn(password, te._SECRETS)
+        self.assertNotIn(email, te.registered_secrets())
+        self.assertNotIn(password, te.registered_secrets())
         self.assertEqual(te._SCOPED, {})
 
     def test_forgotten_after_an_error_too(self):
@@ -1806,7 +1806,7 @@ class SecretScope(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             with te.secret_scope(value):
                 raise RuntimeError("x")
-        self.assertNotIn(value, te._SECRETS)
+        self.assertNotIn(value, te.registered_secrets())
 
     def test_short_and_non_text_values_are_ignored(self):
         with te.secret_scope("123456", None, 5, "short"):
@@ -1817,21 +1817,21 @@ class SecretScope(unittest.TestCase):
         value = "pw_" + secrets.token_urlsafe(12)
         with te.secret_scope(value, value):
             with te.secret_scope(value):
-                self.assertIn(value, te._SECRETS)
-            self.assertIn(value, te._SECRETS)
-        self.assertNotIn(value, te._SECRETS)
+                self.assertIn(value, te.registered_secrets())
+            self.assertIn(value, te.registered_secrets())
+        self.assertNotIn(value, te.registered_secrets())
 
     def test_a_value_registered_for_good_stays(self):
         kept = "own_" + secrets.token_urlsafe(24)
         te.register_secret(kept)
         with te.secret_scope(kept):
             pass
-        self.assertIn(kept, te._SECRETS)
+        self.assertIn(kept, te.registered_secrets())
         # ... also when it is registered while a block holds it.
         later = "key_" + secrets.token_urlsafe(24)
         with te.secret_scope(later):
             te.register_secret(later)
-        self.assertIn(later, te._SECRETS)
+        self.assertIn(later, te.registered_secrets())
         self.assertEqual(te._SCOPED, {})
 
 

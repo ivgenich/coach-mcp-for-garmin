@@ -883,6 +883,24 @@ def secret_scope(*values):
                     _SECRETS = tuple(s for s in _SECRETS if s != value)
 
 
+def registered_secrets() -> tuple[str, ...]:
+    """The values redact() hides now (register_secret(), secret_scope()), longest first. Other modules and tests
+    read them here, never as tool_errors._SECRETS: that name is rebound on every change."""
+    return _SECRETS
+
+
+def has_secrets() -> bool:
+    """True when a value is registered (log_privacy's filter has nothing to hide without one)."""
+    return bool(_SECRETS)
+
+
+def _restore_secrets(saved) -> None:
+    """Tests only: put back the values registered_secrets() gave before the test."""
+    global _SECRETS
+    with _SECRETS_LOCK:
+        _SECRETS = tuple(saved)
+
+
 def _redact_secrets(line: str) -> str:
     # The name says "redact": CodeQL's clear-text logging query reads a call named like "hide_secrets" as a
     # secret, and flagged every log line the redacted text reached (code-scanning alerts #53, #54).
