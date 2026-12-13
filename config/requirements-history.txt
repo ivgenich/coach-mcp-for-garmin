@@ -8,6 +8,11 @@
 # requests, anyio, httpx2, certifi, ...). tokenizers is listed WITHOUT its
 # declared dependency huggingface-hub (and hf_xet, fsspec, ...): importing
 # tokenizers never loads it, and this code downloads the model itself.
+# orjson is left out too (scripts/lock.py drops it from the resolve): only
+# langsmith requires it, and langsmith falls back to the standard json module
+# without it (langsmith/_internal/_orjson.py). Left out since 1.4.1, when
+# orjson 3.13.0 had four memory-safety advisories and no fixed release
+# (PYSEC-2026-4403 to 4406).
 #
 # Generated 24 Nov 2026 on Python 3.12 by a real resolve against the image's
 # pins, limited to releases uploaded at least two weeks earlier:
@@ -83,13 +88,6 @@ onnxruntime==1.32.0 \
     --hash=sha256:99e1074c4b2197accd5073052a465361be17b89c093b8ffb6e6bd8f986c52df8 \
     --hash=sha256:d52510bbbcc880c13b826f7d75cdf33ac5cf0bb864d960000fc29ce73f0cb83e \
     --hash=sha256:e36c187006e7a7c8b8d6d57f1a209dd63f52430dca6c282b177718ad6b841054
-orjson==3.13.0 \
-    --hash=sha256:65c4e0e106ccc7265b488385659117a6805c37d042f737558ecd68aa0c67ad8f \
-    --hash=sha256:6ff2a2c67f35202f7d823753d38ad371a9b7fc297567cdfff4420e763cb9f6f8 \
-    --hash=sha256:ae1d895cf7bbfd50ef34bb63bb727b14514f259f3e3f8dd010783bd38e864c6e \
-    --hash=sha256:bceadfd314bd238f584fc229a4bbaf0e573597e7a026dec5429fbf29fd66c641 \
-    --hash=sha256:fb8644dc6d705e1269ed2842bf4dbe2b4e50d670de503bf79d5cef3a5148a4c7 \
-    --hash=sha256:fbbad6b9b1da43f25c1f5b20cd5a268e028a2fc95d5a8d1ade6059973bc71584
 packaging==26.3 \
     --hash=sha256:d7193f7c8e4e93f444fde0262bf90af30e16fa0ad0ad44cb553c87339b23cd1c
 pgvector==0.3.6 \

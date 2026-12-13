@@ -88,8 +88,10 @@ LINUX_TARGET = (
 # `pip install -c /tmp/constraints.txt` re-check; "name==" takes the version from constraints.txt, or from
 # the file's own pin when constraints.txt has none). constrained: resolve under constraints.txt.
 # minus: recipes whose packages are left out of this file (they are installed from that file).
-# pinned_alone: packages added without their dependencies, at the file's own pin. cooldown: `--upgrade`
-# adds --uploaded-prior-to. oneline: "name==version --hash=..." on one line (the key client's file).
+# pinned_alone: packages added without their dependencies, at the file's own pin. left_out: packages of the
+# resolve this file leaves out on purpose (each with its reason beside it; scripts/ci-checks.py's
+# EXTRA_EXPECTED_CONFLICTS lists the `pip check` line each one causes). cooldown: `--upgrade` adds
+# --uploaded-prior-to. oneline: "name==version --hash=..." on one line (the key client's file).
 RECIPES = {
     "tools": {
         "file": "scripts/lock-tools.txt",
@@ -141,6 +143,10 @@ RECIPES = {
         "scope": "posix",
         "minus": ("core",),
         "pinned_alone": ("tokenizers",),
+        # orjson: only langsmith requires it, and langsmith falls back to the standard json module without it
+        # (langsmith/_internal/_orjson.py). Left out since 1.4.1: orjson 3.13.0 has four memory-safety
+        # advisories with no fixed release (PYSEC-2026-4403 to 4406), and history search needs no fast JSON.
+        "left_out": ("orjson",),
         "cooldown": True,
     },
     "test": {
@@ -379,6 +385,9 @@ def build_hashed(name: str, pypi: PyPI, work: str, upgrade: bool, today: datetim
     for other in recipe.get("minus", ()):
         for pkg in pins_of(read(RECIPES[other]["file"])):
             pins.pop(pkg, None)
+    for pkg in recipe.get("left_out", ()):
+        if pins.pop(norm(pkg), None) is None:
+            say(f"NOTE: {recipe['file']}: {pkg} is left out on purpose but the resolve no longer has it")
     for pkg in recipe.get("pinned_alone", ()):
         if norm(pkg) not in own:
             raise ValueError(f"{recipe['file']}: {pkg} is added by hand at its own pin, which is missing")

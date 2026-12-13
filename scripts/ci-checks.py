@@ -29,7 +29,8 @@
     python -B scripts/ci-checks.py pip-check
         `pip check` in this Python reports nothing but the deliberate
         conflicts: EXPECTED_CONFLICTS and EXTRA_EXPECTED_CONFLICTS (tokenizers
-        without huggingface-hub, see config/requirements-history.txt). For
+        without huggingface-hub and langsmith without orjson, see
+        config/requirements-history.txt). For
         the venvs that add the history, test or eval packages with --no-deps
         on top of the image's: verify-env checks only the image's set, and a
         dependency one of those packages caps (langsmith's uuid-utils<1.0)
@@ -341,8 +342,12 @@ EXPECTED_CONFLICTS = (
     ),
 )
 # `pip check` lines that are deliberate in the venvs with the extra packages (pip-check), beside
-# EXPECTED_CONFLICTS: config/requirements-history.txt installs tokenizers without huggingface-hub.
-EXTRA_EXPECTED_CONFLICTS = (re.compile(r"^tokenizers \S+ requires huggingface-hub, which is not installed\.$"),)
+# EXPECTED_CONFLICTS: config/requirements-history.txt installs tokenizers without huggingface-hub, and
+# langsmith without orjson (langsmith falls back to the standard json module; scripts/lock.py says why).
+EXTRA_EXPECTED_CONFLICTS = (
+    re.compile(r"^tokenizers \S+ requires huggingface-hub, which is not installed\.$"),
+    re.compile(r"^langsmith \S+ requires orjson, which is not installed\.$"),
+)
 # Advisories pip-audit may skip: (id, review-by date, reason). After the date
 # the audit fails until someone reviews the entry and moves the date. None now: PYSEC-2026-3467
 # (garminconnect<=0.3.4 wrote its token file with mode 0644) was skipped until 1.2.1 and is closed by the
@@ -465,7 +470,6 @@ LICENSES = {
     "langsmith": "MIT",
     "numpy": "BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0",
     "onnxruntime": "MIT",
-    "orjson": "MPL-2.0 AND (Apache-2.0 OR MIT)",
     "packaging": "Apache-2.0 OR BSD-2-Clause",
     "pgvector": "MIT",
     "psycopg": "LGPL-3.0-only",

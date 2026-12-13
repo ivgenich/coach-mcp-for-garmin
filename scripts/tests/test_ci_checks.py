@@ -279,6 +279,7 @@ class PipCheck(unittest.TestCase):
     """pip-check: `pip check` in a venv with the history, test or eval packages on top of the image's."""
 
     TOKENIZERS = "tokenizers 0.23.3 requires huggingface-hub, which is not installed."
+    LANGSMITH = "langsmith 0.15.0 requires orjson, which is not installed."
     MCP = "garmin-mcp 0.1.0 has requirement mcp<2,>=1.28.1, but you have mcp 2.3.0."
     GARMINCONNECT = "garmin-mcp 0.1.0 has requirement garminconnect==0.3.2, but you have garminconnect 0.3.21."
     UUID_UTILS = "langsmith 0.14.17 has requirement uuid-utils<1.0,>=0.12.0, but you have uuid-utils 1.2.0."
@@ -300,9 +301,9 @@ class PipCheck(unittest.TestCase):
         return code, out.getvalue()
 
     def test_the_deliberate_lines_pass(self):
-        code, out = self.run_check("\n".join([self.TOKENIZERS, self.GARMINCONNECT, self.MCP]) + "\n")
+        code, out = self.run_check("\n".join([self.TOKENIZERS, self.LANGSMITH, self.GARMINCONNECT, self.MCP]) + "\n")
         self.assertEqual(code, 0, out)
-        self.assertIn("3 pip check lines, 3 of them deliberate", out)
+        self.assertIn("4 pip check lines, 4 of them deliberate", out)
 
     def test_no_broken_requirements_passes(self):
         code, out = self.run_check("No broken requirements found.\n", returncode=0)
@@ -326,13 +327,25 @@ class PipCheck(unittest.TestCase):
                 code, out = self.run_check(line + "\n")
                 self.assertEqual(code, 1, out)
 
+    def test_langsmith_line_is_exact(self):
+        """orjson is left out on purpose (scripts/lock.py); only langsmith may miss it, and only miss it."""
+        for line in (
+            "langsmith 0.15.0 requires zstandard, which is not installed.",
+            "other 1.0 requires orjson, which is not installed.",
+            "langsmith 0.15.0 has requirement orjson>=3.11, but you have orjson 3.9.0.",
+        ):
+            with self.subTest(line=line):
+                code, out = self.run_check(line + "\n")
+                self.assertEqual(code, 1, out)
+
     def test_pip_failing_without_a_report_fails(self):
         code, out = self.run_check("", returncode=1, stderr="No module named pip\n")
         self.assertEqual(code, 1, out)
         self.assertIn("no report: No module named pip", out)
 
     def test_verify_env_does_not_take_the_tokenizers_line(self):
-        self.assertFalse(any(p.match(self.TOKENIZERS) for p in self.cc.EXPECTED_CONFLICTS))
+        for line in (self.TOKENIZERS, self.LANGSMITH):
+            self.assertFalse(any(p.match(line) for p in self.cc.EXPECTED_CONFLICTS), line)
 
     def test_ci_the_live_eval_workflow_and_the_local_run_all_run_it_in_the_extra_venvs(self):
         def text(*parts):

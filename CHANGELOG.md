@@ -260,6 +260,10 @@ A patch release: a local install on your own computer (the Claude Desktop bundle
   secret names, so a secret setting a later release adds cannot reach it by being left off the list.
 - The Coolify template and its guide say they are for Coolify's Traefik proxy only; with its Caddy proxy, run
   `scripts/test-edge-ip.sh` first ([Coolify](docs/deploy-vps.md#coolify)).
+- The history image (`HISTORY=1`) no longer installs orjson: 3.13.0 has four memory-safety advisories in `loads`
+  and the compact serializer with no fixed release (PYSEC-2026-4403 to 4406). Only langsmith requires it, and
+  langsmith falls back to the standard json module; `scripts/lock.sh` leaves it out
+  ([History search](docs/history-search.md#dependencies)).
 
 ## [1.4.0] - 2026-12-10
 
