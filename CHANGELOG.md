@@ -251,8 +251,9 @@ A patch release: a local install on your own computer (the Claude Desktop bundle
   hundreds of MB, and a `NaN` distance gave an internal error ([Tools](docs/tools.md#tools-in-each-mode)).
 - Every text value of an upstream answer that is not free text (an id, an enum word such as a FIT file's
   `sport`) now loses markdown images (inline and reference-style, and the `]:` of a link definition; any `![` left
-  becomes `! [`, so cleaning a cleaned value again changes nothing), markdown links, HTML tags and `<scheme:...>`
-  links too, so a crafted file in the account cannot hand Claude an image link there; a plain URL stays
+  becomes `! [`, so cleaning a cleaned value again changes nothing), markdown links, most HTML tags (the ones that
+  can load or link something: `a`, `img`, `svg`, `iframe`, `script`, `style` and the like) and `<scheme:...>` links
+  too, so a crafted file in the account cannot hand Claude an image link there; a plain URL stays
   ([How it works](docs/how-it-works.md#text-from-garmin-is-untrusted)).
 - `get_activity_fit_data` (upstream's) reads at most 8 MB of the activity file, 300,000 messages and 20 seconds,
   keeps no parsed message, and stops past 120,000 session, lap, event and record messages or 300,000 R-R

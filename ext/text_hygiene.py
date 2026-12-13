@@ -439,7 +439,8 @@ _MARKUPISH_RE = re.compile("[\\]<\uff3d\uff1c]")  # "]" or "<", also full-width:
 
 def neutralize_markup(value):
     """neutralize_links() without the URL passes: markdown images -> [image] (reference-style ones too: ![a][r],
-    ![a][], ![a]), markdown links -> "text [link]", HTML tags and autolinks (<scheme:...>) -> [html], then any
+    ![a][], ![a]), markdown links -> "text [link]", the HTML tags of _HTML_START_RE (the ones that can load or
+    link something; <b> or <div> stay) and autolinks (<scheme:...>) -> [html], then any
     "](" left -> "] (", any "]:" (a reference definition) -> "] :" and any "![" left -> "! [". Cleaning the result
     again changes nothing. A bare URL stays. For strings that are not free text
     (enum words, ids, Garmin's own URLs), where a link has no business but a plain URL may be the value.
