@@ -12,7 +12,7 @@ as the "window" text, rendered from the exact Garmin workout JSON (plan_dto) a l
 
 register(adder, cfg, get_client, *, writes=False) is called by feature_startup like history_tools.register.
 With `writes` (PLAN_WRITES=on) plan_preview also issues a commit token and plan_writes registers plan_commit
-and plan_cancel (plan_writes.py says how they write).
+and plan_cancel (plan_writes/__init__.py says how they write).
 
 Errors: a bad argument answers "Invalid input: <fixed detail>" (never the value); a Garmin failure of the
 first call answers like the status tools ("Error: <source phrase>"); a database failure answers a fixed

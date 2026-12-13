@@ -79,7 +79,7 @@ accepted (invariants hold), or refused with the rule it breaks
 | Edits as data | `Override` (`:304`), `PlanInputs.overrides` (`:348`) |
 | Check a plan | `check_invariants(plan)` (`:5188`) returns `[{id, ok, detail}]` |
 | Which edits were refused | the built plan's `overrides.applied` / `overrides.refused` |
-| Parse edits from JSON | `parse_overrides`, `ext/plan_tools.py:320` (imported directly: about 0.1 s, standard library only) |
+| Parse edits from JSON | `parse_overrides`, `ext/plan_tools/parse.py:124` (imported directly: about 0.1 s, standard library only) |
 | Sample athletes and plans | `GOLDEN` in `ext/tests/test_plan_engine.py` (inputs + snapshot) holds the run plans G1-G8 |
 
 No Garmin, MCP or database is needed. Everything runs offline in Python.
