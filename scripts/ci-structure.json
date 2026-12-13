@@ -19,7 +19,6 @@
   "evals/tests/test_judge.py": 952,
   "evals/tests/test_oracle.py": 920,
   "evals/tests/test_runner.py": 924,
-  "ext/analyze_activity.py": 1985,
   "ext/auth_store.py": 1039,
   "ext/daily_status.py": 3759,
   "ext/feature_config.py": 859,
@@ -30,7 +29,6 @@
   "ext/jobqueue.py": 827,
   "ext/key_mode.py": 1148,
   "ext/launch.py": 2059,
-  "ext/owner_auth.py": 1502,
   "ext/plan_fitness.py": 977,
   "ext/plan_multi/layout.py": 1141,
   "ext/plan_tri.py": 1020,
@@ -221,6 +219,49 @@
   "telemetry -> feature_config"
  ],
  "packages": {
+  "analyze_activity": [
+   [
+    "rules"
+   ],
+   [
+    "laps"
+   ],
+   [
+    "reps"
+   ],
+   [
+    "swim"
+   ],
+   [
+    "answer"
+   ],
+   [
+    "stored"
+   ],
+   [
+    "fetch"
+   ],
+   [
+    "__init__"
+   ]
+  ],
+  "owner_auth": [
+   [
+    "base"
+   ],
+   [
+    "provider"
+   ],
+   [
+    "consent"
+   ],
+   [
+    "asgi"
+   ],
+   [
+    "__init__"
+   ]
+  ],
   "plan_engine": [
    [
     "rules"

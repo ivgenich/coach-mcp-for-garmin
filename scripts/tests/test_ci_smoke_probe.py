@@ -492,8 +492,8 @@ class Drift(unittest.TestCase):
         self.assertEqual(local, self.launch["PLAN_TRACKING_TOOLS"] | self.launch["CHECKIN_WRITE_TOOLS"])
 
     def test_probe_sign_in_names_are_ext_names(self):
-        self.assertIn(self.probe.WRITE_BOX_TEXT, _read(os.path.join(EXT, "owner_auth.py")))
-        self.assertEqual(_strings(os.path.join(EXT, "owner_auth.py"))["WRITE_FIELD"], self.probe.WRITE_FIELD)
+        self.assertIn(self.probe.WRITE_BOX_TEXT, _read(os.path.join(EXT, "owner_auth", "consent.py")))
+        self.assertEqual(_strings(os.path.join(EXT, "owner_auth", "consent.py"))["WRITE_FIELD"], self.probe.WRITE_FIELD)
         self.assertEqual(_strings(os.path.join(EXT, "plan_confirm.py"))["WRITE_SCOPE"], self.probe.WRITE_SCOPE)
         self.assertIn(self.probe.CALLBACK, _read(os.path.join(EXT, "auth_config.py")))
 

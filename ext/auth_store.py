@@ -1,7 +1,7 @@
 """Sign-in records in one sqlite file (AUTH_DB, default /data/auth.sqlite).
 
-Standard library only. owner_auth.py is the only caller of the record
-methods; `launch.py --check-config` calls check_writable() before Caddy starts.
+Standard library only. owner_auth (ext/owner_auth/) is the only caller of the
+record methods; `launch.py --check-config` calls check_writable() before Caddy starts.
 
 What is kept, and how:
 

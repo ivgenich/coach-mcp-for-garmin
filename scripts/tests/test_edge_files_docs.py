@@ -240,7 +240,7 @@ class Docs(unittest.TestCase):
 
     def test_ext_readme_lists_the_sign_in_modules(self):
         text = read(EXT_README)
-        for needed in ("auth_config.py", "auth_store.py", "owner_auth.py", "auth_http.py", "set_asgi_middleware"):
+        for needed in ("auth_config.py", "auth_store.py", "owner_auth/", "auth_http.py", "set_asgi_middleware"):
             with self.subTest(needed=needed):
                 self.assertTrue(needed in text, "ext/README.md does not mention " + needed)
 
