@@ -389,6 +389,39 @@ def refused_argument(name, arguments):
     return None
 
 
+def _schema_types(prop):
+    """The JSON types a property's schema allows: its "type" (a name or a list) and those of anyOf/oneOf."""
+    if not isinstance(prop, dict):
+        return set()
+    found = prop.get("type")
+    types = (
+        {found}
+        if isinstance(found, str)
+        else {t for t in found if isinstance(t, str)}
+        if isinstance(found, list)
+        else set()
+    )
+    for key in ("anyOf", "oneOf"):
+        for part in prop.get(key) or ():
+            types |= _schema_types(part)
+    return types
+
+
+def bool_number_argument(schema, arguments):
+    """(argument name, bad-input detail) for the first argument given a JSON true or false whose schema allows an
+    integer or a number and no boolean, or None (review 1.4.1 E3: the SDK's argument model reads true as 1 before
+    the tool runs, so a tool cannot refuse it itself). The name comes from the schema, never the value."""
+    props = schema.get("properties") if isinstance(schema, dict) else None
+    if not isinstance(props, dict) or not isinstance(arguments, dict):
+        return None
+    for argument, value in arguments.items():
+        if isinstance(value, bool) and argument in props:
+            types = _schema_types(props[argument])
+            if types & {"integer", "number"} and "boolean" not in types:
+                return argument, f"{argument} must be a number, not true or false"
+    return None
+
+
 # --- Garmin request path guard ----------------------------------------------------------------------------------
 _PATH_REFUSED_PARTS = ("%", "#", "\\", "//", "?")
 _ESCAPED_SLASH_RE = re.compile(r"%2f", re.IGNORECASE)

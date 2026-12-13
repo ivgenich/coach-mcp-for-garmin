@@ -214,6 +214,10 @@ A patch release: a local install on your own computer (the Claude Desktop bundle
 - History search: an `embed_doc` job whose model is missing (its download failed) waits 6 hours without using an
   attempt, as the docs said, instead of failing with a database error after a few tries; the vector store's add
   had turned the model's error into a database error ([History search](docs/history-search.md#worker-job-embed_doc)).
+- A JSON `true` or `false` for a number argument (`search_history`'s `min_km` or `k`, `log_checkin`'s `feel` or
+  `pain`, any tool's) answers "Invalid input" before the tool runs: the MCP SDK read it as 1 or 0, so the tools'
+  own refusals of it never ran and `min_km=true` searched from 1 km
+  ([Troubleshooting](docs/troubleshooting.md)).
 
 ### Security
 

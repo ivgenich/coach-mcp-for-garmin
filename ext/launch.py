@@ -577,6 +577,7 @@ def _merge_checkin_effects(tool_annotations, names):
 # this module always had (tests, docs and the Dockerfile's build check use them).
 ARGUMENT_CHECKS = garmin_paths.ARGUMENT_CHECKS
 refused_argument = garmin_paths.refused_argument
+bool_number_argument = garmin_paths.bool_number_argument
 PATH_REFUSED_TEXT = garmin_paths.PATH_REFUSED_TEXT
 GarminPathRefused = garmin_paths.GarminPathRefused
 garmin_path_ok = garmin_paths.garmin_path_ok
@@ -658,10 +659,15 @@ def read_only_server_class(base, allowed):
             return super().add_tool(fn, name, *args, **kwargs)
 
         async def call_tool(self, name, arguments, context=None):
-            # A caller value that would reach a Garmin path unchecked: refused before the guard (it must not
-            # count as a call, nor start a cooldown) and before Garmin. Never logs the value.
+            # A caller value that would reach a Garmin path unchecked, or true/false for a number (the SDK would
+            # read it as 1 or 0): refused before the guard (it must not count as a call, nor start a cooldown) and
+            # before Garmin. Never logs the value.
             try:
-                refused = refused_argument(name, arguments) if name in allowed else None
+                refused = (
+                    refused_argument(name, arguments) or bool_number_argument(self._coach_schema(name), arguments)
+                    if name in allowed
+                    else None
+                )
             except Exception:  # noqa: BLE001 - a check that breaks refuses rather than passes
                 refused = ("an argument", tool_errors.GENERIC_DETAIL)
             if refused is not None:
@@ -707,6 +713,15 @@ def read_only_server_class(base, allowed):
                         name, "ok" if group is None else "error", group, time.monotonic() - started, result, guard
                     )
                 _CALL_GROUP.reset(token)
+
+        def _coach_schema(self, name):
+            """The tool's input schema as the SDK keeps it; None when it has none or cannot be read (then no bool
+            check, never a refused call)."""
+            try:
+                tool = self._tool_manager.get_tool(name)
+                return None if tool is None else tool.parameters
+            except Exception:  # noqa: BLE001 - an SDK without _tool_manager: the tools' own checks remain
+                return None
 
         async def _coach_call_tool(self, name, arguments, context=None):
             import anyio.to_thread
