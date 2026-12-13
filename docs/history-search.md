@@ -41,7 +41,8 @@ before, a date at the calendar's edge was an internal error). Every answer is co
 ### The sport filter
 
 "When was my last swim over 3 km?" is `search_history` with `kind=day`, `sport=swim`, `min_km=3` and
-`order=newest`. `sport` alone keeps the days or weeks that have at least one session of that sport;
+`order=newest`; query words added to such a call do not change the answer (the newest match comes first).
+`sport` alone keeps the days or weeks that have at least one session of that sport;
 `min_km`, `max_km`, `min_minutes` and `max_minutes` (each optional, 0 or empty for no limit, and only with a
 sport) bound its distance and time, both ends included: `min_km=3` also finds a swim of exactly 3.0 km
 (the km are rounded to 2 places first, so 2,996 m too), and the tool description tells the model to say so
@@ -193,9 +194,12 @@ An optional reranker (`history_retrieval.RERANK`, off) wraps the fused retriever
 
 The channels each tool uses come from the ablation below: `find_similar_weeks` runs the numbers channel,
 `search_history` the vector channel; without the model (download back-off) `search_history` falls back to
-the keyword channel. Flags filter both tools' results, and `order=newest` sorts by date. With query words,
-`order=newest` first keeps only the `k` most relevant results that hold the rarest query word (a common word
-such as "week" or "bike" is in nearly every document), then sorts those by date.
+the keyword channel. Flags filter both tools' results, and `order=newest` sorts by date. With query words and
+no sport or flags, `order=newest` first keeps only the `k` most relevant results that hold the rarest query word
+(a common word such as "week" or "bike" is in nearly every document), then sorts those by date. With a sport or
+flags, `order=newest` selects by them alone, from every stored day or week, and the words do not change which
+results come: "my last swim of 3 km or more" is the newest such day, also when the query says so in words, and
+also for days the vector channel has not embedded yet.
 
 ### LangChain 1.x layout (checked 24 Nov 2026)
 

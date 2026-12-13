@@ -554,6 +554,34 @@ class SearchHistory(unittest.TestCase):
             self.assertEqual(r["why"][0], f"swim (swim_km {n['swim_km']}, swim_min {n['swim_min']}, swim_sessions 1)")
             self.assertIn("sport", r["matched_on"])
 
+    def newest_swims(self, km):
+        days = self.a.store.days(self.a.account_fp, self.a.week0, self.a.today)
+        want = [
+            d["date"].isoformat()
+            for d in days
+            if (d["numbers"].get("swim_sessions") or 0) > 0 and d["numbers"]["swim_meters"] >= km * 1000
+        ]
+        return sorted(want, reverse=True)
+
+    def test_last_swim_with_query_words_is_the_newest_match(self):
+        """Review 1.4.1 E2: with order=newest, a sport and query words, the words chose the k results first
+        (FETCH_K candidates, then the relevance floor), so 'last swim of 3 km or more' answered an older swim.
+        With a sport or flags, newest now selects by the filter alone; the words only explain."""
+        want = self.newest_swims(3)
+        self.assertGreater(len(want), 3)
+        for words in ("last swim of 3 km or more", "long swim", "swim"):
+            for k in (1, 3):
+                with self.subTest(words=words, k=k):
+                    out = json.loads(
+                        self.svc.search_history(words, kind="day", sport="swim", min_km=3, order="newest", k=k)
+                    )
+                    self.assertEqual([r["start"] for r in out["results"]], want[:k])
+        out = json.loads(self.svc.search_history("short nights", flags="short_nights", order="newest", k=2))
+        self.assertEqual(
+            [r["start"] for r in out["results"]],
+            sorted(self.a.episodes["sleep_debt_2"] + self.a.episodes["sleep_debt_1"], reverse=True)[:2],
+        )
+
     def test_sport_bounds_with_words_flags_and_weeks(self):
         out = json.loads(self.svc.search_history(kind="day", sport="run", max_minutes=40, k=10))
         self.assertTrue(out["results"])
@@ -607,6 +635,48 @@ class Register(unittest.TestCase):
         self.assertEqual(got["find_similar_weeks"][1], ht.FIND_DESCRIPTION)
         text = asyncio.run(got["search_history"][0](flags="hrv_down", order="newest"))
         self.assertEqual(json.loads(text)["kind"], "history_search")
+
+
+DB_URL = os.environ.get("COACH_TEST_DATABASE_URL", "")
+HAVE_PG = HAVE_LC and all(importlib.util.find_spec(m) is not None for m in ("psycopg", "langchain_postgres"))
+
+
+@unittest.skipUnless(
+    DB_URL and HAVE_PG, "needs COACH_TEST_DATABASE_URL (a Postgres with pgvector) and the history packages"
+)
+class SearchHistoryPostgres(unittest.TestCase):
+    """search_history over a real PgDocIndex (pgvector and its keyword SQL), the synthetic athlete's days."""
+
+    def setUp(self):
+        import uuid
+
+        import history_embed
+        import history_retrieval as hr
+
+        self.a = athlete()
+        hr.ensure_doc_table(DB_URL)
+        index = hr.PgDocIndex(DB_URL, history_embed.hash_embeddings(), self.a.account_fp, embed_model="test")
+        docs = A.documents(self.a)
+        for d in docs:
+            d.id = str(uuid.uuid4())
+        index.add(docs)
+        self.addCleanup(lambda: index.delete([d.id for d in docs]))
+        self.svc = ht.HistoryService(self.a.store, lambda fp: index, today=lambda: self.a.today)
+
+    def test_last_swim_with_query_words_is_the_newest_match(self):
+        # Review 1.4.1 E2, both channels on Postgres: "when was my last swim of 3 km or more?"
+        want = SearchHistory.newest_swims(self, 3)
+        for k in (1, 5):
+            with self.subTest(k=k):
+                out = json.loads(
+                    self.svc.search_history(
+                        "last swim of 3 km or more", kind="day", sport="swim", min_km=3, order="newest", k=k
+                    )
+                )
+                self.assertEqual([r["start"] for r in out["results"]], want[:k])
+        # Words alone still rank by relevance (no filter: the floor keeps the newest of a common word away).
+        out = json.loads(self.svc.search_history("heavy bike block", order="newest", k=3))
+        self.assertTrue(out["results"])
 
 
 if __name__ == "__main__":

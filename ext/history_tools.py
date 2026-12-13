@@ -152,7 +152,8 @@ SEARCH_DESCRIPTION = _COMMON + (
     "Finds past weeks or days by words and by flags: 'a heavy bike block', 'a taper', 'weeks with short "
     "nights', 'when did HRV last drop'. Write query in English (translate the user's words). For 'when did "
     "I last ...' use order=newest with flags. For 'my last swim over 2 km' use kind=day, sport=swim, min_km=2, "
-    "order=newest. Each result has why, followed_by and matched_on.\n\n"
+    "order=newest. With order=newest and sport or flags, results are the newest matches, whatever the query. "
+    "Each result has why, followed_by and matched_on.\n\n"
     "Args:\n"
     "    query: English words, optional when flags or sport are given.\n"
     "    kind: week (default) or day.\n"
@@ -778,7 +779,11 @@ class HistoryService:
 
         metas: Dict[str, Dict[str, Any]] = {}
         used: List[str] = []
-        if words:
+        # "My last swim over 3 km": with order=newest and a sport or flags, the filter alone selects (the newest
+        # match first, also with query words, which then only explain); words never cut the matches to the
+        # most relevant k first (review 1.4.1 E2).
+        by_filter = order == "newest" and bool(sport or wanted)
+        if words and not by_filter:
             req_index = self.index_for(fp)
             channels = self._channels(req_index, self.search_channels)
             req = hr.SearchRequest(
@@ -799,7 +804,7 @@ class HistoryService:
         else:
             ranked = [s for s in docs if keep(s)]
         tokens = hr.query_tokens(words)
-        if words and order == "newest":
+        if words and order == "newest" and not by_filter:
             # Only results above a relevance floor are re-sorted by date: a common query word matches nearly
             # every document, and the newest of those would otherwise come first.
             contents = {s: docs[s].get("page_content", "") for s in docs if lo_s <= s <= hi_s}
