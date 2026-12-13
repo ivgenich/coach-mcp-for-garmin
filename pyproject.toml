@@ -127,7 +127,7 @@ package = false
 # (parallel), and `coverage combine` joins them before the report, so the floor
 # is checked on every worker's lines together. Set COVERAGE_FILE to a path
 # outside the repository (CI and ci-local.sh do) so nothing is written here.
-# Reading this file needs Python 3.11 or newer (tomllib); the full leg runs 3.12.
+# Reading this file needs Python 3.11 or newer (tomllib); the full leg runs 3.14.
 [tool.coverage.run]
 source = ["ext"]
 # Patterns, not paths: the suites run with ext/ as the working directory.
@@ -137,7 +137,7 @@ omit = [
 ]
 parallel = true
 patch = ["subprocess"]
-# Measure with sys.monitoring (Python 3.12 and newer; the full leg runs 3.12).
+# Measure with sys.monitoring (Python 3.12 and newer; the full leg runs 3.14).
 # Lines only, no branches, so it reports what the C tracer does at about half
 # the time: the full leg in four workers took 246 s with it and 491 s without
 # (1 Dec 2026), 91.84% both times on the tree 1.2.2 started from.

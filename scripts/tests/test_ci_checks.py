@@ -1427,14 +1427,13 @@ class DebianPins(unittest.TestCase):
         (problem,) = self.cc.debian_pin_problems("FROM python:3.12.16-slim\n", "")
         self.assertIn("cannot read one 'FROM python:<tag>@sha256:<digest>' line", problem)
 
-    def test_the_repository_pins_openssl_for_its_base_and_lists_no_exception_for_it(self):
+    def test_the_repository_pins_glibc_for_its_base_and_lists_no_exception_for_it(self):
         text = self.cc.read(self.cc.DOCKERFILE)
         self.assertEqual(self.cc.debian_pin_problems(text, self.cc.DEBIAN_PINS_BASE), [])
         pins = self.cc.dockerfile_debian_pins(text)
-        self.assertEqual(sorted(pins), ["libc-bin", "libc6", "libssl3t64", "openssl", "openssl-provider-legacy"])
-        # one version per source package: glibc's two, openssl's three
+        # python:3.14.11-slim has openssl's fix already (1.4.2): only glibc's two packages, at one version
+        self.assertEqual(sorted(pins), ["libc-bin", "libc6"])
         self.assertEqual(len({pins["libc-bin"], pins["libc6"]}), 1, pins)
-        self.assertEqual(len({pins[n] for n in ("libssl3t64", "openssl", "openssl-provider-legacy")}), 1, pins)
         # A pinned package needs no image-scan exception: the pin is the fix.
         for vuln, _, reason in self.cc.IMAGE_SCAN_IGNORES:
             for name in pins:

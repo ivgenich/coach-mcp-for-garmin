@@ -24,13 +24,13 @@ export PYTHONDONTWRITEBYTECODE=1
 
 CACHE="${CI_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/coach-mcp-ci}"
 VENV="$CACHE/venv-evals"
-PY312="${CI_PY312:-python3.12}"
+PY314="${CI_PY314:-python3.14}"
 PY="${EVALS_PYTHON:-$VENV/bin/python}"
 
 if [ "${1:-}" = setup ]; then
 	mkdir -p "$CACHE"
 	rm -rf "$VENV"
-	"$PY312" -m venv "$VENV"
+	"$PY314" -m venv "$VENV"
 	"$VENV/bin/python" -B scripts/ci-checks.py install-full
 	"$VENV/bin/python" -m pip install --disable-pip-version-check --require-hashes -r evals/requirements.txt
 	# The history cases (H01-H10) need the history packages, as in ci-local.sh --setup and evals.yml.

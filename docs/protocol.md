@@ -36,14 +36,14 @@ the descriptions of the tools whose answers carry names and notes.
 
 Check both eras after a deploy. This needs the mcp client at the version `constraints.txt` pins
 and a token in `MCP_BEARER_TOKEN`: the optional static token (see
-[Claude Code](connect-claude.md#claude-code)). In your clone, with `python3.12` installed,
+[Claude Code](connect-claude.md#claude-code)). In your clone, with `python3.14` installed,
 the first two lines below make a Python with that client once, in `~/.cache/coach-mcp-ci`
 (about a minute; it is the same Python `scripts/ci-local.sh --setup` builds, without the
 linters, so it works on any platform; [ext/README.md](../ext/README.md) lists the other CI
 commands). The commands:
 
 ```bash
-python3.12 -m venv ~/.cache/coach-mcp-ci/venv-full   # once
+python3.14 -m venv ~/.cache/coach-mcp-ci/venv-full   # once
 ~/.cache/coach-mcp-ci/venv-full/bin/python -B scripts/ci-checks.py install-full   # once
 read -rs MCP_BEARER_TOKEN && export MCP_BEARER_TOKEN   # paste the static token; not echoed, not in history
 ~/.cache/coach-mcp-ci/venv-full/bin/python scripts/test-protocol.py --url https://<your-host>/mcp

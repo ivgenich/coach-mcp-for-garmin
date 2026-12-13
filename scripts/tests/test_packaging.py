@@ -530,7 +530,7 @@ class Bundle(unittest.TestCase):
         self.assertEqual(manifest["server"]["type"], "uv")
         config = manifest["server"]["mcp_config"]
         self.assertEqual(config["command"], "uv")
-        # Exactly uv.lock's packages (--frozen), each checked by its hash, on the Python CI tests (3.12), from the
+        # Exactly uv.lock's packages (--frozen), each checked by its hash, on the image's Python (3.14), from the
         # bundle's own folder. The project itself is not built (security review X5): pyproject.toml's
         # `[tool.uv] package = false` makes it virtual in uv.lock, so no build backend runs (hatchling and its
         # dependencies are in no lock). `uv run` has no --no-install-project (uv 0.13.13 refuses it). The server
@@ -542,7 +542,7 @@ class Bundle(unittest.TestCase):
                 "run",
                 "--frozen",
                 "--python",
-                "3.12",
+                "3.14",
                 "--directory",
                 "${__dirname}",
                 "python",

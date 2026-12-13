@@ -75,7 +75,7 @@ env:
   REGISTRY: ghcr.io
   PYTHONDONTWRITEBYTECODE: "1"
   PIP_DISABLE_PIP_VERSION_CHECK: "1"
-  FULL_PYTHON: "3.12.16" # the image's Python, as in ci.yml
+  FULL_PYTHON: "3.14.11" # the image's Python, as in ci.yml
   IMAGE: ghcr.io/ivgenich/coach-mcp-for-garmin
   HISTORY_IMAGE: ghcr.io/ivgenich/coach-mcp-for-garmin-history
   # The locally loaded images the smoke test runs. They are never pushed.

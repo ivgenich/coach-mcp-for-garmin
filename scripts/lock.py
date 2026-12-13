@@ -6,7 +6,7 @@
     scripts/lock.sh core telemetry     # only these
     scripts/lock.sh --upgrade history  # let the file's own packages move (two-week cooldown)
 
-scripts/lock.sh builds a throwaway Python 3.12 virtual environment, installs the generator's own tools
+scripts/lock.sh builds a throwaway Python 3.14 virtual environment, installs the generator's own tools
 into it by hash (scripts/lock-tools.txt: pip and pip-tools at fixed versions, so two people get the same
 bytes) and runs this file there. Nothing is installed anywhere else, and nothing but PyPI is read.
 
@@ -33,8 +33,8 @@ governed by constraints.txt, adds `--uploaded-prior-to` 14 days ago: the same tw
 than 14 days ago is reported as a NOTE (the owner decides about an exception).
 
 Then, for each package of the result, the sha256 of the files PyPI lists for that version (the JSON API)
-that a Python 3.12 could install: wheels tagged cp312, abi3 (cp3X, X <= 12) or py3; when a version has
-wheels for cp312 itself, its abi3 wheels are left out, as pip on 3.12 never picks them. The platforms
+that a Python 3.14 could install: wheels tagged cp314, abi3 (cp3X, X <= 14) or py3; when a version has
+wheels for cp314 itself, its abi3 wheels are left out, as pip on 3.14 never picks them. The platforms
 differ per file, as they did when each was first written (its `scope`):
     image   manylinux x86_64 and aarch64, macOS, and pure wheels (what the image and a developer's Mac use)
     posix   every manylinux architecture, macOS, and pure wheels
@@ -70,7 +70,7 @@ CONSTRAINTS = "constraints.txt"
 DOCKERFILE = "Dockerfile"
 PYPI_JSON = "https://pypi.org/pypi/{name}/{version}/json"
 COOLDOWN_DAYS = 14
-PYTHON_MINOR = 12  # the image's Python (FULL_PYTHON in ci.yml); lock.sh refuses another one
+PYTHON_MINOR = 14  # the image's Python (FULL_PYTHON in ci.yml); lock.sh refuses another one
 # The cross-platform resolve the history and test files' headers describe.
 LINUX_TARGET = (
     "--platform",
@@ -222,7 +222,7 @@ def dockerfile_requirements(text: str) -> list[str]:
     return re.findall(r"\"([^\"\n]+)\"", m.group(1))
 
 
-# --- which of a version's files a Python 3.12 could install -------------------------------------------------
+# --- which of a version's files a Python 3.14 could install -------------------------------------------------
 
 
 def wheel_tags(filename: str):
@@ -234,8 +234,8 @@ def wheel_tags(filename: str):
 
 
 def wheel_kind(pys: list[str], abis: list[str]) -> str:
-    """ "cp": built for CPython 3.12 itself; "abi3": the stable ABI of 3.12 or older; "pure": any Python 3;
-    "": a Python 3.12 cannot install it."""
+    """ "cp": built for CPython 3.14 itself; "abi3": the stable ABI of 3.14 or older; "pure": any Python 3;
+    "": a Python 3.14 cannot install it."""
     own = f"cp3{PYTHON_MINOR}"
     if own in pys and own in abis:
         return "cp"
@@ -273,7 +273,7 @@ def wanted_hashes(files: list[dict], scope: str) -> list[str]:
         return sorted(wheels)
     sdists = sorted(item["digests"]["sha256"] for item in files if item.get("packagetype") == "sdist")
     if not sdists:
-        raise ValueError("PyPI lists no wheel for Python 3.12 and no sdist")
+        raise ValueError(f"PyPI lists no wheel for Python 3.{PYTHON_MINOR} and no sdist")
     return sdists
 
 

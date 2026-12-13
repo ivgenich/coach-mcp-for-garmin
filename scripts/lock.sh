@@ -7,22 +7,23 @@
 #   scripts/lock.sh --check            write nothing; exit 1 when one would change
 #   scripts/lock.sh core telemetry     only these (names: scripts/lock.py --help)
 #   scripts/lock.sh --upgrade history  let that file's own packages move
-# Needs python3.12 (the image's Python: pip resolves for the Python it runs
-# on) and network access to PyPI; LOCK_PYTHON names another 3.12 binary.
+# Needs python3.14 (the image's Python: pip resolves for the Python it runs
+# on) and network access to PyPI; LOCK_PYTHON names another 3.14 binary
+# (`uv python install 3.14` puts one at `uv python find 3.14`).
 # It builds a throwaway virtual environment, installs scripts/lock-tools.txt
 # into it by hash (pip and pip-tools at fixed versions) and runs lock.py
 # there. Nothing is installed anywhere else; only pypi.org is read.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-python="${LOCK_PYTHON:-python3.12}"
+python="${LOCK_PYTHON:-python3.14}"
 
 if ! command -v "$python" >/dev/null 2>&1; then
-	echo "lock.sh: $python not found (set LOCK_PYTHON to a Python 3.12)" >&2
+	echo "lock.sh: $python not found (set LOCK_PYTHON to a Python 3.14)" >&2
 	exit 2
 fi
-if ! "$python" -c 'import sys; sys.exit(0 if sys.version_info[:2] == (3, 12) else 1)'; then
-	echo "lock.sh: $python is not Python 3.12" >&2
+if ! "$python" -c 'import sys; sys.exit(0 if sys.version_info[:2] == (3, 14) else 1)'; then
+	echo "lock.sh: $python is not Python 3.14" >&2
 	exit 2
 fi
 
