@@ -1577,7 +1577,7 @@ RATCHET = os.path.join(ROOT, "ruff-ratchet.json")
 SIZE_RULES = {"C901": "max-complexity", "PLR0915": "max-statements"}
 # The repository's ceiling: no function of a listed file may pass it (every other file keeps ruff.toml's
 # lower limits). The largest values in the repository, measured 5 Dec 2026 with ruff 0.17.6: C901 67
-# (ext/plan_engine_checks.py's _invariant_problems) and PLR0915 215 (ext/plan_multi.py's _build_combined; 73 / 233
+# (ext/plan_engine/checks.py's _invariant_problems) and PLR0915 215 (ext/plan_multi.py's _build_combined; 73 / 233
 # when the limits came in, 1 Dec 2026). Lower a value when the largest function shrinks (the check says
 # so), never raise it. It was ruff-ceiling.toml, a second ruff run, until 1.2.4.
 SIZE_CEILING = {"C901": 67, "PLR0915": 215}
