@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Run every CI step that needs neither Docker nor GitHub, on this machine.
 #   scripts/ci-local.sh --setup    once, and again after a pin changes: build four
-#                                  venvs and fetch the pinned tools (needs network)
+#                                  venvs and fetch the pinned tools (needs network).
+#                                  Every other run stops when a built venv's Python
+#                                  is not the Dockerfile's (3.14): run --setup again
 #   scripts/ci-local.sh            run the steps; each ends PASS, FAIL or SKIP
 #   scripts/ci-local.sh --strict   a step that cannot run here fails instead
 #   scripts/ci-local.sh --compose  also run the Docker Compose path test
@@ -97,6 +99,23 @@ if [ "$SETUP" = yes ]; then
 	scripts/ci-tools.sh "$BIN" actionlint caddy gitleaks hadolint shellcheck
 	echo "ci-local: setup done in $CACHE (CI's full leg uses Python 3.14.11; this one is $("$PY314" -V 2>&1))"
 	exit 0
+fi
+
+# A venv built before the image moved to another Python (or with an older one) passes tests that CI's
+# legs fail: 1.4.2's ctx bug failed only on 3.14. Each built venv must run the Dockerfile's Python minor.
+IMAGE_PY=$(sed -n 's/^FROM python:\([0-9][0-9]*\.[0-9][0-9]*\)\..*/\1/p' Dockerfile)
+stale=no
+for v in "$FULL" "$TOOLS" "$EVALS" "$HISTORYV"; do
+	[ -x "$v/bin/python" ] || continue
+	got=$("$v/bin/python" -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null || echo unknown)
+	if [ "$got" != "$IMAGE_PY" ]; then
+		echo "ci-local: $v runs Python $got; the image and CI run $IMAGE_PY" >&2
+		stale=yes
+	fi
+done
+if [ "$stale" = yes ]; then
+	echo "ci-local: run scripts/ci-local.sh --setup to rebuild the venvs (CI_PY314 names the Python to use)" >&2
+	exit 1
 fi
 
 RESULTS=()

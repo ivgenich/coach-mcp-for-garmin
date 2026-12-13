@@ -36,7 +36,8 @@ files in a temporary folder (`tempfile`): each worker has one of its own. More o
 The other CI steps (the full test leg with upstream garmin_mcp and the pinned mcp, the linters,
 the secret scan) run on your computer with `scripts/ci-local.sh`: run
 `scripts/ci-local.sh --setup` once (it needs network and `python3.10` and `python3.14`), then
-`scripts/ci-local.sh`. It writes nothing into the repository. The container smoke test needs
+`scripts/ci-local.sh`. It stops when a venv it built runs another Python than the image's (a venv
+from before 1.4.2's move to 3.14): run `--setup` again. It writes nothing into the repository. The container smoke test needs
 Docker: `scripts/ci-smoke.sh`; so does the Docker Compose path test, `scripts/ci-compose.sh`
 (`scripts/ci-local.sh --compose`). More: [ext/README.md](ext/README.md).
 

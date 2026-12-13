@@ -109,9 +109,9 @@ scripts/evals.sh setup        # or scripts/ci-local.sh --setup, which builds it 
 ```
 
 Every other `scripts/evals.sh` command first checks that this environment still matches the locked
-pins (`evals/requirements.txt`, `config/requirements-history.txt`, `constraints.txt`) and the
-Dockerfile's upstream commit, and refuses to run when it does not: it lists the differences and says
-to run `scripts/evals.sh setup` again. That happens after a pull that moved a pin.
+pins (`evals/requirements.txt`, `config/requirements-history.txt`, `constraints.txt`), the
+Dockerfile's upstream commit and the image's Python (3.14), and refuses to run when it does not: it lists the differences and says
+to run `scripts/evals.sh setup` again. That happens after a pull that moved a pin or the Python.
 
 Then, with the key in the environment (never as an argument; nothing prints or stores it):
 

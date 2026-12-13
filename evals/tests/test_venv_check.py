@@ -61,6 +61,19 @@ class Problems(unittest.TestCase):
             [f"garmin-mcp is at not installed from a pinned commit; the Dockerfile's GARMIN_MCP_REF is {'a' * 12}"],
         )
 
+    def test_another_python_minor_fails(self):
+        # M2 of 1.4.2: a venv built on 3.12 passed what CI's 3.14 legs failed.
+        files = dict(FILES, Dockerfile=f"FROM python:3.14.11-slim@sha256:00 AS base\nARG GARMIN_MCP_REF={REF}\n")
+
+        def read(rel):
+            return files[rel]
+
+        def problems(python):
+            return venv_check.problems(read, MATCHING.get, lambda: REF, python=python)
+
+        self.assertEqual(problems((3, 14)), [])
+        self.assertEqual(problems((3, 12)), ["Python 3.12 runs this venv; the image runs 3.14"])
+
     def test_an_unreadable_lock_is_a_problem(self):
         files = {k: v for k, v in FILES.items() if k != "config/requirements-history.txt"}
         self.assertEqual(

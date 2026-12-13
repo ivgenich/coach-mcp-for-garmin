@@ -179,6 +179,29 @@ class CommandLine(unittest.TestCase):
         self.assertIn("exit 0\nfi\n", mode)  # nothing of the full run follows
         self.assertEqual(text.count("\nlint_steps\n"), 1)  # the full run still lints, once
 
+    def test_ci_local_refuses_a_venv_on_another_python(self):
+        # M2 of 1.4.2: a venv from before the move to 3.14 passed what CI failed; ci-local now stops first.
+        with tempfile.TemporaryDirectory() as cache:
+            bindir = os.path.join(cache, "venv-full", "bin")
+            os.makedirs(bindir)
+            fake = os.path.join(bindir, "python")
+            with open(fake, "w", encoding="utf-8") as f:
+                f.write("#!/bin/sh\necho 3.12\n")
+            os.chmod(fake, 0o755)
+            env = dict(os.environ, CI_CACHE=cache)
+            p = subprocess.run(
+                ["bash", os.path.join(ROOT, "scripts", "ci-local.sh"), "--changed=HEAD"],
+                capture_output=True,
+                text=True,
+                check=False,
+                env=env,
+                timeout=60,
+            )
+        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+        self.assertIn("venv-full runs Python 3.12; the image and CI run 3.14", p.stderr)
+        self.assertIn("run scripts/ci-local.sh --setup", p.stderr)
+        self.assertNotIn("--- ", p.stdout)  # no step ran
+
 
 if __name__ == "__main__":
     unittest.main()

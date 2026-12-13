@@ -6,8 +6,8 @@ instead of failing halfway (or grading with other packages than the lock says).
 
 It compares the installed versions with the `name==version` pins of evals/requirements.txt and
 config/requirements-history.txt (each must be installed at its pin), of constraints.txt (each installed one
-must be at its pin: the image's pins, which install-full installs), and upstream garmin-mcp's commit with the
-Dockerfile's GARMIN_MCP_REF. Standard library only: it must run in a broken venv too.
+must be at its pin: the image's pins, which install-full installs), upstream garmin-mcp's commit with the
+Dockerfile's GARMIN_MCP_REF, and the venv's Python minor with the Dockerfile's `FROM python:`. Standard library only: it must run in a broken venv too.
 """
 
 from __future__ import annotations
@@ -30,6 +30,7 @@ UPSTREAM = "garmin-mcp"
 FIX = "run scripts/evals.sh setup to rebuild it"
 _PIN = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)==([^\s;\\]+)")
 _REF = re.compile(r"^ARG GARMIN_MCP_REF=([0-9a-f]{40})$", re.M)
+_IMAGE_PY = re.compile(r"^FROM python:(\d+)\.(\d+)[.\-]", re.M)
 
 
 def norm(name: str) -> str:
@@ -69,6 +70,7 @@ def problems(
     read: Callable[[str], str],
     version: Callable[[str], Optional[str]] = installed_version,
     upstream_ref: Callable[[], Optional[str]] = installed_upstream_ref,
+    python: tuple[int, int] = (sys.version_info[0], sys.version_info[1]),
 ) -> list[str]:
     """What differs between the environment and the locks; [] when nothing does."""
     found = []
@@ -90,10 +92,15 @@ def problems(
             elif have != want:
                 found.append(f"{name} {have} is installed; {rel} pins {want}")
     try:
-        refs = _REF.findall(read("Dockerfile"))
+        dockerfile = read("Dockerfile")
     except OSError as e:
-        refs = []
+        dockerfile = ""
         found.append(f"Dockerfile: cannot read it ({e.strerror})")
+    refs = _REF.findall(dockerfile)
+    image = _IMAGE_PY.search(dockerfile)
+    if image and (int(image.group(1)), int(image.group(2))) != python:
+        # A venv from before the image's Python move passes what CI fails (1.4.2's ctx bug was 3.14 only).
+        found.append(f"Python {python[0]}.{python[1]} runs this venv; the image runs {image.group(1)}.{image.group(2)}")
     if len(refs) == 1:
         have_ref = upstream_ref()
         if have_ref != refs[0]:
