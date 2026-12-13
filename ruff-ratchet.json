@@ -2,7 +2,7 @@
  "evals/cases.py": {
   "C901": 29
  },
- "ext/daily_status.py": {
+ "ext/daily_status/report.py": {
   "PLR0915": 81
  },
  "ext/launch.py": {
