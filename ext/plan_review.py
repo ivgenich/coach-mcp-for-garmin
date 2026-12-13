@@ -986,6 +986,8 @@ def _totals(week: Dict[str, Any]) -> None:
 
 
 class _Refused(Exception):
+    __module__ = "plan_review"  # log lines name it module.Class (log_privacy): the same in every file of the package
+
     def __init__(self, rule: str, value: Any, limit: Any) -> None:
         super().__init__(rule)
         self.rule, self.value, self.limit = rule, value, limit
