@@ -508,7 +508,7 @@ class Drift(unittest.TestCase):
         self.assertIn('parts.append("check-in on")', _read(os.path.join(EXT, "feature_config.py")))
 
     def test_smoke_refusal_reasons_are_plan_writes_reasons(self):
-        writes, smoke = _read(os.path.join(EXT, "plan_writes.py")), _read(SMOKE)
+        writes, smoke = _read(os.path.join(EXT, "plan_writes", "base.py")), _read(SMOKE)
         for reason in ("no_write_permission", "unknown_token"):
             with self.subTest(reason=reason):
                 self.assertIn(f'"{reason}":', writes)

@@ -31,6 +31,8 @@ import garmin_guard
 import garmin_paths
 import plan_store as ps
 import plan_writes as pw
+import plan_writes.executor
+import plan_writes.orphans
 import test_deep_writes_base as b
 from test_launch_support import (
     fake_db_url,
@@ -111,7 +113,8 @@ class ServedConfirmation(UpstreamCase):
             (plan_tools, "store_from_config", lambda cfg: self.store),
             (plan_tools, "_today", lambda: b.TODAY),
             (plan_confirm, "caller_may_write", lambda: True),
-            (pw, "SPACING_S", 0),
+            (plan_writes.executor, "SPACING_S", 0),  # where the Executor and the cleanup read it
+            (plan_writes.orphans, "SPACING_S", 0),
         ):
             patcher = mock.patch.object(target, attribute, value)
             patcher.start()

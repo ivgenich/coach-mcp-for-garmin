@@ -37,9 +37,7 @@
   "ext/plan_engine_load.py": 1058,
   "ext/plan_fitness.py": 977,
   "ext/plan_multi/layout.py": 1141,
-  "ext/plan_tools.py": 3221,
   "ext/plan_tri.py": 1020,
-  "ext/plan_writes.py": 2277,
   "ext/setup_page.py": 1139,
   "ext/status_common.py": 1184,
   "ext/telemetry.py": 1320,
@@ -393,6 +391,58 @@
    ],
    [
     "state"
+   ],
+   [
+    "__init__"
+   ]
+  ],
+  "plan_tools": [
+   [
+    "texts"
+   ],
+   [
+    "parse"
+   ],
+   [
+    "inputs"
+   ],
+   [
+    "snapshot"
+   ],
+   [
+    "answers"
+   ],
+   [
+    "build_queue"
+   ],
+   [
+    "feedback"
+   ],
+   [
+    "service"
+   ],
+   [
+    "__init__"
+   ]
+  ],
+  "plan_writes": [
+   [
+    "base"
+   ],
+   [
+    "ops"
+   ],
+   [
+    "executor"
+   ],
+   [
+    "service"
+   ],
+   [
+    "hooks"
+   ],
+   [
+    "orphans"
    ],
    [
     "__init__"

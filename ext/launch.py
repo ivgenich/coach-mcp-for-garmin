@@ -187,7 +187,7 @@ EXTRA_READ_ONLY_TOOLS = frozenset(
 # HISTORY_SEARCH=on (allowed_tools()), outside config/enabled-tools.txt, and
 # GARMIN_ENABLED_TOOLS may narrow them away like any other tool.
 HISTORY_TOOLS = frozenset({"find_similar_weeks", "search_history"})
-# The training-plan read tools (plan_tools.py): they join the allowed list only with PLAN_TOOLS=on (which needs
+# The training-plan read tools (plan_tools/): they join the allowed list only with PLAN_TOOLS=on (which needs
 # HISTORY_SEARCH=on or LOCAL_DB, GARMIN_AUTH=full and ROLE=app), outside config/enabled-tools.txt, like HISTORY_TOOLS.
 # plan_assess and plan_preview call Garmin (the call guard counts them); plan_get reads only Postgres.
 PLAN_READ_TOOLS = frozenset({"plan_assess", "plan_get", "plan_preview"})
