@@ -912,7 +912,7 @@ HOOK_ERROR = (
 # The tool-error modules: launch.py imports them, so the image must ship them.
 TOOL_ERROR_MODULES = ("text_hygiene.py", "tool_errors/", "server_instructions.py")  # a folder: a package
 # The modules launch.py was split into (it re-exports their names); the image needs all of them.
-LAUNCH_PARTS = ("garmin_paths.py", "tool_answers.py", "feature_startup.py", "launch_logging.py")
+LAUNCH_PARTS = ("garmin_paths.py", "tool_answers.py", "feature_startup.py", "launch_logging.py", "tool_policy.py")
 
 # Failure texts as upstream answers them.
 NOT_FOUND_TEXT = (
