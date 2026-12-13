@@ -91,7 +91,16 @@ with the owner's go.
   such a file, move a topic out of it if you can.
 - A split moves code without changing behaviour: no plan, answer or log line changes, the golden plans'
   `content_hash` stays the same, and the old module re-exports what other code imports from it.
-- Tests and docs follow the same rule: one test module per topic.
+- Split by topic (one reason to change), not by line count alone: many tiny files with logic spread
+  across them are as bad as one huge file.
+- A new split makes a package (`ext/<name>/` with an `__init__.py` that re-exports), not a row of
+  `<name>_*.py` files, so `import <name>` keeps working.
+- Imports go one way (core, then rules, then answers, then tools), never in a circle.
+- Tables, word lists and long texts go in data files (TOML or JSON), not in code.
+- A move is its own commit, never mixed with a behaviour change; list it in `.git-blame-ignore-revs`.
+- Generated code (`vendor/`, the lock files), fixtures and golden files are exempt.
+- Tests follow the same rule: one test module per topic. A long reference doc may stay one page when
+  code and the CHANGELOG link to its anchors.
 
 ## Commits and releases
 
