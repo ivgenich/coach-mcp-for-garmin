@@ -98,6 +98,8 @@ class Arguments(unittest.TestCase):
         for text in cases:
             self.assertTrue(bad(text), text)
             self.assertTrue(text.startswith("Error: Invalid input: "))
+        # Review 1.4.1 E5: the choices listed an empty one first ("one of: , run, ...").
+        self.assertIn("sport must be one of: run, bike, swim, other", self.svc.search_history(sport="tennis"))
         self.assertEqual((ht.DATE_MIN, ht.DATE_MAX), (sc.REPORT_DATE_MIN, sc.REPORT_DATE_MAX))
 
     def test_sport_alone_is_enough_and_zero_is_no_bound(self):

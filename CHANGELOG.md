@@ -35,7 +35,8 @@ A patch release: a local install on your own computer (the Claude Desktop bundle
   their ends, and the description says that `min_km=3` also finds exactly 3.0 km. It reads the totals the index
   already stores: no rebuild ([History search](docs/history-search.md#the-sport-filter)). With `order=newest` and
   a sport or flags, the filter alone picks the results, so query words added to such a call (or days not embedded
-  yet) no longer give an older match first.
+  yet) no longer give an older match first. Another sport is refused with the four names (the text listed an
+  empty fifth).
 - Lab: an offline illness watch backtest that counts how often candidate rules (resting HR up, with breathing
   rate up or SpO2 down) would have fired over your own stored days, against your symptom check-ins; nothing in
   the server changes ([Own-history backtest](docs/backtest.md#illness-watch-backtest)).

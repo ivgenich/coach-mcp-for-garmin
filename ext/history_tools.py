@@ -231,7 +231,8 @@ def _parse_bound(value: Any, name: str, top: float) -> Optional[float]:
 
 def parse_sport(sport: Any, bounds: Mapping[str, Any]) -> Tuple[str, Dict[str, float]]:
     """(sport or "", {bound name: value}) for search_history; a bound needs a sport, a min at most its max."""
-    name = _choice(sport, "sport", ("",) + SPORTS, "")
+    empty = not (sport if isinstance(sport, str) else "").strip()
+    name = "" if empty else _choice(sport, "sport", SPORTS, "")  # the error lists the sports, not ""
     out: Dict[str, float] = {}
     for key, top in BOUNDS:
         v = _parse_bound(bounds.get(key), key, top)
