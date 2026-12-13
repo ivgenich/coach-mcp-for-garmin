@@ -43,7 +43,7 @@ class NoBackChannelError(Exception):
 
 class RealConfirm(b.DeepBase):
     def service(self, store=None, **options):
-        opts = {"sleep": self.sleep, "join_s": 0.3, "clock": lambda: self.mono[0], **options}
+        opts = {"sleep": self.sleep, "join_s": 10.0, "clock": lambda: self.mono[0], **options}
         st = store if store is not None else self.store
         return pw.WriteService(
             lambda: self.garmin,
@@ -445,7 +445,7 @@ class ScopeEnv(b.DeepBase):
     """The deep-write environment with the real scope check (no tests of its own)."""
 
     def service(self, store=None, **options):
-        opts = {"sleep": self.sleep, "join_s": 0.3, "clock": lambda: self.mono[0], **options}
+        opts = {"sleep": self.sleep, "join_s": 10.0, "clock": lambda: self.mono[0], **options}
         return pw.WriteService(
             lambda: self.garmin,
             lambda: self.store,

@@ -87,6 +87,7 @@ class ApplyDeep(unittest.TestCase):
 
     def test_an_unknown_upload_mid_apply_is_adopted(self):
         apply, ids = self.fresh_apply()
+        self.writes._options["join_s"] = tpw.BLOCKED_JOIN_S  # a write blocks on purpose: do not wait 10 s for it
         self.garmin.faults["create"] = ["block"]
         out = self.once(apply["token"], ids)
         self.assertEqual(out["status"], "unknown", out)

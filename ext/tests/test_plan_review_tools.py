@@ -109,7 +109,7 @@ class Flow(unittest.TestCase):
             lambda: self.today,
             may_write=lambda: self.may_write,
             confirm=confirm,
-            executor_options={"sleep": lambda s: None, "join_s": 0.3},
+            executor_options={"sleep": lambda s: None, "join_s": 10.0},
         )
         self.review_svc = prt.ReviewService(
             lambda: self.garmin, lambda: self.store, lambda: self.today, daily_level=self._level
@@ -724,7 +724,7 @@ class SportFlow(unittest.TestCase):
             lambda: self.today,
             may_write=lambda: self.may_write,
             confirm=confirm,
-            executor_options={"sleep": lambda s: None, "join_s": 0.3},
+            executor_options={"sleep": lambda s: None, "join_s": 10.0},
         )
         self.review_svc = prt.ReviewService(
             lambda: self.garmin, lambda: self.store, lambda: self.today, daily_level=self._level

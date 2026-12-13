@@ -23,6 +23,7 @@ import plan_store as ps
 import plan_writes as pw
 
 TODAY = dt.date(2026, 12, 1)
+BLOCKED_JOIN_S = 0.3  # the wait for a write that blocks on purpose (FakeGarmin's "block" fault)
 PROFILE = 123456
 T0 = dt.datetime(2026, 12, 1, 7, 0, tzinfo=dt.timezone.utc)
 
@@ -256,7 +257,10 @@ class Base(unittest.TestCase):
                 raise self.confirm_answer
             return self.confirm_answer
 
-        opts = {"sleep": lambda s: None, "join_s": 0.3, "clock": lambda: self.mono[0], **options}
+        # join_s: how long run_request waits for a fake write's thread. A join ends as soon as the thread does, so
+        # 10 s costs nothing unless a write blocks; 0.3 s (BLOCKED_JOIN_S) made a loaded machine see "unknown"
+        # (review 1.4.2 R1 F2), so only the tests that block a write on purpose pass it.
+        opts = {"sleep": lambda s: None, "join_s": 10.0, "clock": lambda: self.mono[0], **options}
         return pw.WriteService(
             get_client or (lambda: self.garmin),
             lambda: self.store,
@@ -392,6 +396,7 @@ class Commit(Base):
     def test_a_late_post_after_the_timeout_leaves_one_workout(self):
         """The first upload hangs past the helper's wait and lands afterwards; the retry adopts it by its marker
         instead of uploading again: one workout and one calendar entry."""
+        self.svc = self.service(join_s=BLOCKED_JOIN_S)  # a write blocks on purpose: do not wait 10 s for it
         pid, commit = self.preview(sessions=[session("20261202-run", TODAY + dt.timedelta(days=1))])
         self.garmin.faults["create"] = ["block"]
         out = self.commit(pid, commit["token"])
@@ -425,6 +430,7 @@ class Commit(Base):
         self.assertEqual(len(self.garmin.library), 1)
 
     def test_an_unknown_schedule_is_settled_from_the_calendar(self):
+        self.svc = self.service(join_s=BLOCKED_JOIN_S)  # a write blocks on purpose: do not wait 10 s for it
         pid, commit = self.preview(sessions=[session("20261202-run", TODAY + dt.timedelta(days=1))])
         self.garmin.faults["schedule"] = ["block"]
         self.assertEqual(self.commit(pid, commit["token"])["status"], "unknown")
@@ -921,6 +927,7 @@ class Lifecycle(Base):
         """When the token was issued the old workout was `unknown`, so its ops name no delete: the token writes
         only its ops (the replacement) and keeps the old workout (kept[]); the next preview lists its delete
         (and the confirmation its remove), and that token deletes it."""
+        self.svc = self.service(join_s=BLOCKED_JOIN_S)  # a write blocks on purpose: do not wait 10 s for it
         day = TODAY + dt.timedelta(days=1)
         pid, c1 = self.preview(sessions=[session("20261202-run", day)])
         self.garmin.faults["schedule"] = ["block"]
@@ -1067,6 +1074,7 @@ class Guards(Base):
         self.garmin.get_workouts = paged
 
     def _landed_late(self, pid, token):
+        self.svc = self.service(join_s=BLOCKED_JOIN_S)  # a write blocks on purpose: do not wait 10 s for it
         self.garmin.faults["create"] = ["block"]  # the POST outlives the call (read timeout) and lands later
         self.assertEqual(self.commit(pid, token)["status"], "unknown")
         self.garmin.blocked.set()
@@ -1140,6 +1148,7 @@ class Guards(Base):
     def test_an_unknown_upload_never_adopts_a_workout_another_row_owns(self):
         """A day replaced back to an earlier content while that content's old workout is still on Garmin (retired
         row K~h): two library workouts carry the same marker; the unknown upload adopts the one no row owns."""
+        self.svc = self.service(join_s=BLOCKED_JOIN_S)  # a write blocks on purpose: do not wait 10 s for it
         d1 = TODAY + dt.timedelta(days=1)
         key = "20261202-run"
         pid, c1 = self.preview(sessions=[session(key, d1, km=8.0)], content="a")
