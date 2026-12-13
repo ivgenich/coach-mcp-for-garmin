@@ -21,6 +21,7 @@ from test_ci_checks_support import (
     HASH,
     ROOT,
     load,
+    patch_cc,
 )
 
 
@@ -42,9 +43,9 @@ class TestPins(unittest.TestCase):
         test = self.write("test.txt", test_text)
         features = [(self.write("feature.txt", feature_text), False)] if feature_text else []
         with (
-            mock.patch.object(self.cc, "TEST_REQUIREMENTS", test),
-            mock.patch.object(self.cc, "FEATURE_REQUIREMENTS", features),
-            mock.patch.object(
+            patch_cc(self.cc, "TEST_REQUIREMENTS", test),
+            patch_cc(self.cc, "FEATURE_REQUIREMENTS", features),
+            patch_cc(
                 self.cc, "TEST_LICENSES", licenses if licenses is not None else {"cov": "Apache-2.0", "hyp": "MPL-2.0"}
             ),
             redirect_stdout(io.StringIO()),
@@ -84,12 +85,12 @@ class TestPins(unittest.TestCase):
         freeze = [f"garmin-mcp @ {self.cc.UPSTREAM_URL.format(ref=ref)}", "alpha==1.0"] + freeze_lines
         out = io.StringIO()
         with (
-            mock.patch.object(self.cc, "TEST_REQUIREMENTS", test),
-            mock.patch.object(self.cc, "constraints", lambda: {"alpha": "1.0"}),
-            mock.patch.object(self.cc, "read", lambda path, real=self.cc.read: real(path) if path == test else ""),
-            mock.patch.object(self.cc, "dockerfile_ref", lambda text: ref),
-            mock.patch.object(self.cc, "EXPECTED_CONFLICTS", []),
-            mock.patch.object(self.cc, "pip_output", lambda *a: freeze if a[0] == "freeze" else []),
+            patch_cc(self.cc, "TEST_REQUIREMENTS", test),
+            patch_cc(self.cc, "constraints", lambda: {"alpha": "1.0"}),
+            patch_cc(self.cc, "read", lambda path, real=self.cc.read: real(path) if path == test else ""),
+            patch_cc(self.cc, "dockerfile_ref", lambda text: ref),
+            patch_cc(self.cc, "EXPECTED_CONFLICTS", []),
+            patch_cc(self.cc, "pip_output", lambda *a: freeze if a[0] == "freeze" else []),
             redirect_stdout(out),
         ):
             code = self.cc.cmd_verify_env(mock.Mock(freeze=None))
@@ -104,9 +105,9 @@ class TestPins(unittest.TestCase):
         )
         out = io.StringIO()
         with (
-            mock.patch.object(self.cc, "constraints", lambda: {"alpha": "1.0"}),
-            mock.patch.object(self.cc, "read", lambda p, real=self.cc.read: real(p) if p == path else ""),
-            mock.patch.object(self.cc, "dockerfile_ref", lambda text: ref),
+            patch_cc(self.cc, "constraints", lambda: {"alpha": "1.0"}),
+            patch_cc(self.cc, "read", lambda p, real=self.cc.read: real(p) if p == path else ""),
+            patch_cc(self.cc, "dockerfile_ref", lambda text: ref),
             redirect_stdout(out),
         ):
             code = self.cc.cmd_verify_env(mock.Mock(freeze=path))
@@ -146,11 +147,11 @@ class TestPins(unittest.TestCase):
         freeze = [f"garmin-mcp @ {self.cc.UPSTREAM_URL.format(ref=ref)}", "alpha==1.0"]
         out = io.StringIO()
         with (
-            mock.patch.object(self.cc, "TEST_REQUIREMENTS", test),
-            mock.patch.object(self.cc, "constraints", lambda: {"alpha": "1.0"}),
-            mock.patch.object(self.cc, "read", lambda path, real=self.cc.read: real(path) if path == test else ""),
-            mock.patch.object(self.cc, "dockerfile_ref", lambda text: ref),
-            mock.patch.object(self.cc, "pip_output", lambda *a: freeze if a[0] == "freeze" else lines),
+            patch_cc(self.cc, "TEST_REQUIREMENTS", test),
+            patch_cc(self.cc, "constraints", lambda: {"alpha": "1.0"}),
+            patch_cc(self.cc, "read", lambda path, real=self.cc.read: real(path) if path == test else ""),
+            patch_cc(self.cc, "dockerfile_ref", lambda text: ref),
+            patch_cc(self.cc, "pip_output", lambda *a: freeze if a[0] == "freeze" else lines),
             redirect_stdout(out),
         ):
             code = self.cc.cmd_verify_env(mock.Mock(freeze=None))

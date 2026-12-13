@@ -22,6 +22,7 @@ from test_ci_checks_support import (
     HASH,
     ROOT,
     load,
+    patch_cc,
 )
 
 
@@ -50,10 +51,8 @@ class FeatureFiles(unittest.TestCase):
 
     def check(self, files, pins, licenses=None):
         with (
-            mock.patch.object(self.cc, "FEATURE_REQUIREMENTS", files),
-            mock.patch.object(
-                self.cc, "LICENSES", licenses if licenses is not None else {"alpha": "MIT", "beta": "Apache-2.0"}
-            ),
+            patch_cc(self.cc, "FEATURE_REQUIREMENTS", files),
+            patch_cc(self.cc, "LICENSES", licenses if licenses is not None else {"alpha": "MIT", "beta": "Apache-2.0"}),
             redirect_stdout(io.StringIO()),
         ):
             return self.cc.feature_pin_problems(pins)
@@ -127,7 +126,7 @@ class Licenses(unittest.TestCase):
 
         out = io.StringIO()
         with (
-            mock.patch.object(self.cc, "LICENSES", licenses),
+            patch_cc(self.cc, "LICENSES", licenses),
             mock.patch.object(md, "distribution", distribution),
             redirect_stdout(out),
         ):
@@ -170,7 +169,7 @@ class Audit(unittest.TestCase):
         out = io.StringIO()
         with (
             mock.patch.object(cc.subprocess, "run", run),
-            mock.patch.object(cc, "AUDIT_IGNORES", ()),
+            patch_cc(cc, "AUDIT_IGNORES", ()),
             redirect_stdout(out),
         ):
             code = cc.cmd_audit(None)
@@ -218,7 +217,7 @@ class Audit(unittest.TestCase):
         cc = load()
         self.assertRaises(ValueError, cc.uv_lock_pins, "version = 1\n")
         seen = []
-        with mock.patch.object(cc, "UV_LOCK", os.path.join(ROOT, "missing-uv.lock")):
+        with patch_cc(cc, "UV_LOCK", os.path.join(ROOT, "missing-uv.lock")):
             code, out = self.audit(cc, self.stub(seen))
         self.assertEqual(code, 1)
         self.assertIn("uv.lock: not audited", out)
@@ -281,7 +280,7 @@ class Audit(unittest.TestCase):
             out = io.StringIO()
             with (
                 mock.patch.object(cc.subprocess, "run", self.stub([], vulns=vulns)),
-                mock.patch.object(cc, "AUDIT_IGNORES", ignores),
+                patch_cc(cc, "AUDIT_IGNORES", ignores),
                 redirect_stdout(out),
             ):
                 return cc.cmd_audit(None), out.getvalue()
@@ -369,7 +368,7 @@ class DebianPins(unittest.TestCase):
     def test_pin_drift_fails_when_the_base_moves(self):
         out = io.StringIO()
         with (
-            mock.patch.object(self.cc, "DEBIAN_PINS_BASE", "sha256:" + "0" * 64),
+            patch_cc(self.cc, "DEBIAN_PINS_BASE", "sha256:" + "0" * 64),
             mock.patch.object(self.cc.sys, "argv", ["ci-checks.py", "pin-drift"]),
             redirect_stdout(out),
         ):
@@ -419,7 +418,7 @@ class ImageScan(unittest.TestCase):
         if summary:
             env["GITHUB_STEP_SUMMARY"] = summary
         with (
-            mock.patch.object(self.cc, "IMAGE_SCAN_IGNORES", ignores),
+            patch_cc(self.cc, "IMAGE_SCAN_IGNORES", ignores),
             mock.patch.dict(os.environ, env, clear=True),
             mock.patch.object(self.cc.sys, "argv", ["ci-checks.py", "image-scan", *paths]),
             redirect_stdout(out),

@@ -14,6 +14,7 @@ from unittest import mock
 from test_ci_checks_support import (
     ROOT,
     load,
+    patch_cc,
 )
 
 
@@ -173,7 +174,7 @@ class Canary(unittest.TestCase):
             with (
                 mock.patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": summary}),
                 mock.patch.object(self.cc.subprocess, "run", return_value=mock.Mock(returncode=returncode)) as run,
-                mock.patch.object(self.cc, "pip_output", return_value=["garmin-mcp 0.1.0 has requirement x"]),
+                patch_cc(self.cc, "pip_output", return_value=["garmin-mcp 0.1.0 has requirement x"]),
                 redirect_stdout(out),
             ):
                 code = self.cc.cmd_canary_install(mock.Mock(dry_run=dry_run), fetch=fetch)

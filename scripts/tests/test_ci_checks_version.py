@@ -17,6 +17,7 @@ from test_ci_checks_support import (
     IMAGE,
     ROOT,
     load,
+    patch_cc,
 )
 
 
@@ -136,7 +137,7 @@ class Identity(unittest.TestCase):
             git("tag", "-a", "v9.9.9", "-m", "v9.9.9")
             git("tag", "v9.9.8")
             sha = git("rev-parse", "HEAD")
-            with mock.patch.object(self.cc, "ROOT", repo):
+            with patch_cc(self.cc, "ROOT", repo):
                 commit, tagger = self.cc.read_identity(sha, "v9.9.9")
                 self.assertEqual(commit, [self.NOREPLY, self.NOREPLY, "+0000", "+0200"])
                 self.assertEqual(tagger, [f"<{self.NOREPLY}>", "+0200"])
@@ -164,7 +165,7 @@ class PyprojectVersion(unittest.TestCase):
     def test_a_different_or_missing_version_is_a_problem(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "pyproject.toml")
-            with mock.patch.object(self.cc, "PYPROJECT", path):
+            with patch_cc(self.cc, "PYPROJECT", path):
                 (problem,) = self.cc.pyproject_problems("1.2.3")
                 self.assertIn("cannot read pyproject.toml", problem)
                 for text, want in (
@@ -223,7 +224,7 @@ class LocalInstallPins(unittest.TestCase):
         out = io.StringIO()
         with (
             mock.patch.dict(os.environ, env),
-            mock.patch.object(self.cc, "repo_local_install_pins", return_value=("9.9.9", [])),
+            patch_cc(self.cc, "repo_local_install_pins", return_value=("9.9.9", [])),
             redirect_stdout(out),
         ):
             code = self.cc.cmd_version(mock.Mock(print=False))
@@ -254,7 +255,7 @@ class ServerJson(unittest.TestCase):
         good = {"version": "1.2.3", "packages": [oci, bundle]}
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "server.json")
-            with mock.patch.object(self.cc, "SERVER_JSON", path):
+            with patch_cc(self.cc, "SERVER_JSON", path):
                 (problem,) = self.cc.server_json_problems("1.2.3")
                 self.assertIn("cannot read server.json", problem)
                 with open(path, "w", encoding="utf-8") as f:

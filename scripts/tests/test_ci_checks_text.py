@@ -10,11 +10,11 @@ import shutil
 import tempfile
 import unittest
 from contextlib import redirect_stdout
-from unittest import mock
 
 from test_ci_checks_support import (
     ROOT,
     load,
+    patch_cc,
 )
 
 
@@ -63,8 +63,8 @@ class Dashboards(unittest.TestCase):
                 f.write(text)
         out = io.StringIO()
         with (
-            mock.patch.object(self.cc, "ROOT", tmp),
-            mock.patch.object(self.cc, "git_files", lambda: sorted(files)),
+            patch_cc(self.cc, "ROOT", tmp),
+            patch_cc(self.cc, "git_files", lambda: sorted(files)),
             redirect_stdout(out),
         ):
             self.assertEqual(self.cc.cmd_text_scan(None), 1)
@@ -101,8 +101,8 @@ class Claims(unittest.TestCase):
                 f.write(text)
         out = io.StringIO()
         with (
-            mock.patch.object(self.cc, "ROOT", tmp),
-            mock.patch.object(self.cc, "git_files", lambda: sorted(files)),
+            patch_cc(self.cc, "ROOT", tmp),
+            patch_cc(self.cc, "git_files", lambda: sorted(files)),
             redirect_stdout(out),
         ):
             code = self.cc.cmd_claims(None)
@@ -266,7 +266,7 @@ class Claims(unittest.TestCase):
     def test_the_allowlist_allows_its_words_and_fails_when_unused(self):
         allow = (("atrial fibrillation alert", "a test entry"),)
         files = {"ext/a.py": 'A = "Garmin\'s Atrial  Fibrillation alert is on."\n'}
-        with mock.patch.object(self.cc, "CLAIMS_ALLOW", allow):
+        with patch_cc(self.cc, "CLAIMS_ALLOW", allow):
             used = set()
             self.assertEqual(self.cc.claims_hits("an atrial fibrillation alert", used), [])
             self.assertEqual(used, {0})
