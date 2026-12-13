@@ -1,6 +1,6 @@
 ---
 name: race-week
-description: The days before a race. Use when the athlete's race is this week or next and they ask how to get ready, what to know about the course, or what the server predicts for race day. Reads the saved course's climbs, the race predictions and the heart-rate zones and reports their numbers as given. Gives no fuelling or fluid numbers.
+description: Getting ready for an entered race in its final days. Use only when the athlete names an upcoming race and asks how to get ready for it, what its course holds, or its predicted finish time. Reads the saved course's climbs, the race predictions and the heart-rate zones and reports their numbers as given. Gives no fuelling or fluid numbers.
 ---
 
 # Race week

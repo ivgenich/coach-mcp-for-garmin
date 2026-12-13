@@ -372,7 +372,8 @@ GET_DESCRIPTION = (
     "or the one with plan_id) as "
     "plan_preview last built it, with the day it was built. Reads the database only, never Garmin. Its numbers are those of that day; "
     "run plan_preview again for today's. For the active plan this is the current version, the one tracking "
-    "follows; stored.proposed_version names a newer preview the user has not agreed to yet."
+    "follows; stored.proposed_version names a newer preview the user has not agreed to yet. Use it to show the "
+    "athlete the training plan stored for them: the next days or the whole plan."
 )
 
 
