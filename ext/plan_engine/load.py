@@ -13,27 +13,10 @@ import re
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 import plan_sports
-from plan_engine.core import (
-    _floor_m,
-    _planner,
-    a_an,
-    BRace,
-    DISTANCES,
-    EPS_M,
-    hard_seconds,
-    km,
-    make_session,
-    Meters,
-    PlanInputs,
-    QUALITY_ROLES,
-    RULES,
-    Seconds,
-    Session,
-    session_key,
-    session_seconds,
-    Snapshot,
-    Step,
-)
+from plan_engine.rules import _floor_m, a_an, DISTANCES, EPS_M, km, Meters, QUALITY_ROLES, RULES, Seconds
+from plan_engine.sessions import hard_seconds, make_session, Session, session_key, session_seconds, Step
+from plan_engine.planners import _planner
+from plan_engine.inputs import BRace, PlanInputs, Snapshot
 from plan_engine.weeks import BWindow, Context, Week
 from plan_engine.paces import realistic_goal_s
 from plan_engine.calendar import acwr_calendar_clause, calendar_volume_text

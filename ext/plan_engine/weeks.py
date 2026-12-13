@@ -11,28 +11,21 @@ import datetime as dt
 from typing import TYPE_CHECKING, Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import plan_sports
-from plan_engine.core import (
+from plan_engine.rules import (
     _floor_m,
-    _planner,
     a_an,
     b_race_blocks,
     b_race_runs,
-    BRace,
-    by_distance,
     EPS_M,
-    FixedSession,
-    long_run_weekday,
     Meters,
     monday,
-    Override,
-    Paces,
     PlanError,
-    PlanInputs,
     RULES,
-    Session,
-    Snapshot,
     week1_start,
 )
+from plan_engine.sessions import Paces, Session
+from plan_engine.planners import _planner, by_distance, long_run_weekday
+from plan_engine.inputs import BRace, FixedSession, Override, PlanInputs, Snapshot
 
 if TYPE_CHECKING:
     from plan_engine.load import LoadModel

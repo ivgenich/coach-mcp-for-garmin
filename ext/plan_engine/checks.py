@@ -11,24 +11,10 @@ import math
 import re
 from typing import Any, Callable, Dict, FrozenSet, Iterable, List, Mapping, Optional, Sequence, Set, Tuple
 
-from plan_engine.core import (
-    _floor_m,
-    a_an,
-    EPS_M,
-    hard_seconds,
-    hms,
-    km,
-    long_run_weekday,
-    LONG_YIELD_SHARE,
-    Meters,
-    Override,
-    pace_text,
-    PlanInputs,
-    QUALITY_ROLES,
-    RULES,
-    rules_for,
-    Snapshot,
-)
+from plan_engine.rules import _floor_m, a_an, EPS_M, km, LONG_YIELD_SHARE, Meters, pace_text, QUALITY_ROLES, RULES
+from plan_engine.sessions import hard_seconds
+from plan_engine.planners import hms, long_run_weekday, rules_for
+from plan_engine.inputs import Override, PlanInputs, Snapshot
 from plan_engine.weeks import (
     b_long_limit,
     Context,

@@ -11,33 +11,25 @@ import datetime as dt
 import math
 from typing import Any, Dict, List, Mapping, Optional, Tuple
 
-from plan_engine.core import (
-    _planner,
+from plan_engine.rules import (
     B_RACE_KINDS,
-    by_distance,
     DISTANCES,
-    FixedSession,
-    hms,
     km,
-    long_run_weekday,
     MAX_EASY_BAND_SLOWDOWN,
     Meters,
     MetersPerSecond,
-    mp_label,
-    multisport,
     OVERRIDE_KINDS,
     pace_text,
-    Paces,
     PlanError,
-    PlanInputs,
     PREDICTION_DISTANCES,
     RACE_DISTANCES,
     RULES,
-    rules_for,
-    Snapshot,
     TEXT_B_RACE_KIND,
     WEEKDAYS,
 )
+from plan_engine.sessions import Paces
+from plan_engine.planners import _planner, by_distance, hms, long_run_weekday, mp_label, multisport, rules_for
+from plan_engine.inputs import FixedSession, PlanInputs, Snapshot
 from plan_engine.weeks import Context
 
 

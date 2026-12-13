@@ -11,18 +11,9 @@ import datetime as dt
 import re
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Set, Tuple
 
-from plan_engine.core import (
-    _floor_m,
-    EPS_M,
-    km,
-    make_session,
-    Meters,
-    Override,
-    REDUCE_ONLY_OVERRIDES,
-    RULES,
-    Session,
-    WEEKDAYS,
-)
+from plan_engine.rules import _floor_m, EPS_M, km, Meters, REDUCE_ONLY_OVERRIDES, RULES, WEEKDAYS
+from plan_engine.sessions import make_session, Session
+from plan_engine.inputs import Override
 from plan_engine.weeks import b_long_limit, Context, late_long_limit, Week
 from plan_engine.load import reenforce_acwr
 from plan_engine.fill import _adjacent_ok, _cap_week, _mini_days

@@ -8,7 +8,8 @@ from __future__ import annotations
 import datetime as dt
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
-from plan_engine.core import _floor_m, by_distance, EPS_M, km, long_run_weekday, Meters, QUALITY_ROLES
+from plan_engine.rules import _floor_m, EPS_M, km, Meters, QUALITY_ROLES
+from plan_engine.planners import by_distance, long_run_weekday
 from plan_engine.weeks import (
     Context,
     easy_cap,

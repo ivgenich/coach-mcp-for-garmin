@@ -12,26 +12,21 @@ import itertools
 import math
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Set, Tuple
 
-from plan_engine.core import (
+from plan_engine.rules import (
     _floor_m,
     a_an,
     EPS_M,
-    FixedSession,
-    hard_seconds,
     km,
-    long_run_weekday,
     LONG_YIELD_SHARE,
-    make_session,
     Meters,
     monday,
     QUALITY_ROLES,
-    quality_work,
     RULES,
-    Session,
-    session_key,
-    Step,
     week1_start,
 )
+from plan_engine.sessions import hard_seconds, make_session, quality_work, Session, session_key, Step
+from plan_engine.planners import long_run_weekday
+from plan_engine.inputs import FixedSession
 from plan_engine.weeks import (
     b_first_long_day,
     B_KIND_TEXT,
