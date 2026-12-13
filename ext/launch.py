@@ -341,6 +341,8 @@ REFUSED_UPSTREAM_SETTINGS = (
 class ConfigError(Exception):
     """Startup configuration problems; .errors holds one line per problem."""
 
+    __module__ = "launch"  # the module.Class a log line would name, wherever the class is defined
+
     def __init__(self, errors):
         self.errors = list(errors)
         super().__init__("; ".join(self.errors))
