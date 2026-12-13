@@ -42,7 +42,8 @@ from plan_engine.calendar import (
 from plan_engine.model import _built_m, _leaves, acwr_taken, EASY_ROLES, easy_share_over
 from plan_engine.cap import acwr_held
 from plan_engine.targets import week_base
-from plan_engine.fill import _adjacent_ok, _mini_days, long_day_options
+from plan_engine.fill_parts import _adjacent_ok, _mini_days
+from plan_engine.place import long_day_options
 
 
 # --- invariants (Engine v1 item 9) ----------------------------------------------------------------------------

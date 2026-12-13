@@ -303,13 +303,10 @@ from plan_engine.targets import (
     stalled_weeks as stalled_weeks,
     week_base as week_base,
 )
-from plan_engine.fill import (
+from plan_engine.fill_parts import (
     _adjacent_ok as _adjacent_ok,
     _cap_at_long_run as _cap_at_long_run,
-    _cap_week as _cap_week,
     _easy_run_count as _easy_run_count,
-    _FALLBACK_TEXT as _FALLBACK_TEXT,
-    _long_moved_text as _long_moved_text,
     _quality_displaced as _quality_displaced,
     _quality_moves as _quality_moves,
     _spread_days as _spread_days,
@@ -317,14 +314,21 @@ from plan_engine.fill import (
     blocked_run_warning as blocked_run_warning,
     BLOCKED_RUNS_NAMED as BLOCKED_RUNS_NAMED,
     EASY_STEP_M as EASY_STEP_M,
-    fill_week as fill_week,
     first_long_note as first_long_note,
-    long_day_options as long_day_options,
     NOTE_FIRST_LONG as NOTE_FIRST_LONG,
     NOTE_SORE as NOTE_SORE,
-    place_week as place_week,
     quality_left as quality_left,
     week0 as week0,
+)
+from plan_engine.place import (
+    _FALLBACK_TEXT as _FALLBACK_TEXT,
+    _long_moved_text as _long_moved_text,
+    long_day_options as long_day_options,
+    place_week as place_week,
+)
+from plan_engine.fill import (
+    _cap_week as _cap_week,
+    fill_week as fill_week,
 )
 from plan_engine.checks import (
     _classified,
