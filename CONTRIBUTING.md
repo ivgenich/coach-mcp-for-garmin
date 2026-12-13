@@ -102,6 +102,10 @@ holds hidden characters (`scripts/ci-checks.py text-scan` refuses them in a text
   `python3 -B scripts/ci-structure.py size` checks them against `scripts/ci-structure.json`, which lists
   the files over 800 today and the paths left out (AGENTS.md, "Small files"). A file that shrank is only
   noted; `python3 -B scripts/ci-structure.py size --update` lowers its number.
+- Imports in `ext/` go one way: `python3 -B scripts/ci-structure.py imports` checks each module-level import
+  against the layers of `scripts/ci-structure.json` (core, rules and stores, answers, tools, launch). A new
+  module goes into a layer there; an upward import inside a function needs its pair in `"lazy_upward"` and a
+  comment saying why.
 - Layout: `ruff format .` with the ruff `.github/ci-requirements.txt` pins; CI runs `ruff format --check`.
 - Types: `mypy` passes (strict, on the modules `mypy.ini` lists in `files`), and so does
   `python3 -B scripts/ci-checks.py mypy-loose` (`check_untyped_defs` on every other module of `ext/`,
@@ -124,3 +128,31 @@ holds hidden characters (`scripts/ci-checks.py text-scan` refuses them in a text
 - Add a line under `## [Unreleased]` in [CHANGELOG.md](CHANGELOG.md) for anything a user notices.
 - Version numbers follow one written rule, [Versions](docs/updates.md#versions) (a new read-only tool, an
   optional argument, an answer field or a new rules version is a patch); don't restate it elsewhere.
+
+## Splitting a module
+
+A split moves code and changes nothing else (AGENTS.md, "Small files"). Each `Move:` commit holds moved code,
+import lines and re-exports only; anything else (an accessor, `mypy.ini`, `ruff.toml`, the layers) is its own
+commit. `scripts/split-check.py` gives the proof; take the snapshots on the branch's base first:
+
+```sh
+BASE=rc-X.Y.Z
+python3 -B scripts/split-check.py test-ids --rev $BASE --save /tmp/ids.json
+python3 -B scripts/split-check.py served --rev $BASE --save /tmp/served.json
+python3 -B scripts/split-check.py modules --rev $BASE --save /tmp/modules.json
+# ... the Move: commits ...
+python3 -B scripts/split-check.py moves $BASE --each      # every Move: commit only moves code
+python3 -B scripts/split-check.py moves $BASE             # the branch: "changed" only from your edit commits
+python3 -B scripts/split-check.py test-ids --compare /tmp/ids.json
+python3 -B scripts/split-check.py served --compare /tmp/served.json
+python3 -B scripts/split-check.py modules --compare /tmp/modules.json
+python3 -B scripts/ci-structure.py size && python3 -B scripts/ci-structure.py imports
+```
+
+- `moves`: every top-level definition that left a file is somewhere else with an identical AST.
+- `test-ids`: no test lost or doubled (the `Class.test` ids of each suite, loaded, not run).
+- `served`: the tool list (names, descriptions, schemas), the instructions and the answers of a fixed set of
+  calls over the eval harness's fake Garmin are byte for byte the same (`scripts/split_served.py`).
+- `modules`: every exception class keeps its `module.QualName`, which log lines print.
+- The golden plans' `content_hash` stays the same, and the plan Hypothesis modules pass at their default
+  number of examples. `scripts/ci-changed.py` counts a file of a package as the package.
