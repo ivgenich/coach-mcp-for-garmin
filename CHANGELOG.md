@@ -186,7 +186,9 @@ A patch release: a local install on your own computer (the Claude Desktop bundle
   a restart no longer needs a new `coach-garmin-login`, and the Garmin status file is written; a failed write of it
   closes its file and leaves no temporary file. `key` mode starts there too: its default token cache path,
   `~/.config/garmin-key/token.json` with Windows' `\` after the home folder and `/` in the rest, broke the path
-  rule, so the server stopped with an error about `GARMIN_KEY_TOKEN_CACHE`, which the user never set.
+  rule, so the server stopped with an error about `GARMIN_KEY_TOKEN_CACHE`, which the user never set. A
+  `LOCAL_DB` path that starts with `~` takes the home folder from `USERPROFILE` when `HOME` is not set (Windows
+  sets none, so the docs' own `~/coach/coach.db` was refused), and `~\` works there too.
 - The local install (`coach-garmin` and the `.mcpb` bundle, over stdio) answers a missing or expired Garmin login
   with the local remedy: run `coach-garmin-login` and restart Claude (`full` mode), or put a new key in this server's settings in
   Claude (`key` mode), not `garmin-mcp-auth` on a server; Troubleshooting has rows for the local install

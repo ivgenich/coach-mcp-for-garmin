@@ -531,8 +531,9 @@ def _analysis_switch(env: Mapping[str, str], db_url: str, errors: List[str], loc
 
 
 def _local_db(env: Mapping[str, str], errors: List[str]) -> Optional[str]:
-    """LOCAL_DB's file path (on: local_db.default_path; ~/ expanded from HOME), or None when off or not valid, with
-    its ERR_L1-L4 lines added to errors. Reads `env` only, never the file system."""
+    """LOCAL_DB's file path (on: local_db.default_path; ~/ expanded from HOME, or when HOME is not set (Windows)
+    from USERPROFILE; on Windows ~\\ works too), or None when off or not valid, with its ERR_L1-L4 lines added to
+    errors. Reads `env` only, never the file system."""
     raw = _value(env, LOCAL_DB_ENV)
     if raw.lower() in ("", "off"):
         return None
@@ -543,9 +544,12 @@ def _local_db(env: Mapping[str, str], errors: List[str]) -> Optional[str]:
             return None
     else:
         path = raw
-        home = _value(env, "HOME")
-        if (raw == "~" or raw.startswith("~/")) and home:
+        windows = os.name == "nt"
+        home = _value(env, "HOME") or _value(env, "USERPROFILE")
+        if (raw == "~" or raw.startswith(("~/", "~\\") if windows else "~/")) and home:
             path = home + raw[1:]
+            if windows:
+                path = os.path.normpath(path)  # C:\Users\ann/coach.db: one kind of separator
         if any(ch < " " or ch == "\x7f" for ch in path) or len(path) > 1024 or not os.path.isabs(path):
             errors.append(ERR_L1)
             return None

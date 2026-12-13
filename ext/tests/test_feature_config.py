@@ -10,6 +10,7 @@ from __future__ import annotations
 import base64
 import secrets
 import unittest
+from unittest import mock
 
 import feature_config as fc
 
@@ -567,6 +568,27 @@ class LocalDb(unittest.TestCase):
                 env = {**self.HOME, "LOCAL_DB": raw}
                 self.assertEqual(fc.problems(env), [fc.ERR_L1])
                 self.assertIsNone(fc.load(env).local_db)
+
+    def test_the_file_path_on_windows(self):
+        """Review 1.4.1 C6: ~ came from HOME only, which Windows does not set, so the doc's own example
+        LOCAL_DB=~/coach/coach.db was refused there. Simulated with ntpath and os.name nt."""
+        import ntpath
+        import types
+
+        fake = types.SimpleNamespace(name="nt", path=ntpath, environ={}, sep="\\")
+        win = {"USERPROFILE": r"C:\Users\ann", "GARMIN_AUTH": "full", "REPORT_TZ": "UTC"}
+        with mock.patch.object(fc, "os", fake):
+            for raw in ("~/coach/coach.db", r"~\coach\coach.db"):
+                with self.subTest(raw=raw):
+                    errors = []
+                    self.assertEqual(fc._local_db({**win, "LOCAL_DB": raw}, errors), r"C:\Users\ann\coach\coach.db")
+                    self.assertEqual(errors, [])
+            errors = []
+            self.assertIsNone(fc._local_db({**win, "USERPROFILE": "", "LOCAL_DB": "~/coach.db"}, errors))
+            self.assertEqual(errors, [fc.ERR_L1])
+        no_home = {"USERPROFILE": "/Users/ann", "GARMIN_AUTH": "full", "REPORT_TZ": "UTC", "LOCAL_DB": "~/coach.db"}
+        self.assertEqual((fc.problems(no_home), fc.load(no_home).local_db), ([], "/Users/ann/coach.db"))
+        self.assertEqual(fc.load({**no_home, "HOME": "/home/b"}).local_db, "/home/b/coach.db")
 
     def test_the_default_folder(self):
         path = fc.default_local_path

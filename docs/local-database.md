@@ -26,7 +26,7 @@ server in your client's MCP settings:
 
 | Setting | Value |
 |---|---|
-| `LOCAL_DB` | `on` (default `off`): the file is `~/.local/share/coach-mcp/coach.db` (`$XDG_DATA_HOME/coach-mcp/coach.db` when that is set; on Windows `%LOCALAPPDATA%\coach-mcp\coach.db`). Or the file's absolute path, such as `~/coach/coach.db` |
+| `LOCAL_DB` | `on` (default `off`): the file is `~/.local/share/coach-mcp/coach.db` (`$XDG_DATA_HOME/coach-mcp/coach.db` when that is set; on Windows `%LOCALAPPDATA%\coach-mcp\coach.db`). Or the file's absolute path, such as `~/coach/coach.db` (`~` is your home folder, on Windows too: `~\coach\coach.db` or `C:\Users\<you>\coach\coach.db`) |
 | `PLAN_TOOLS`, `PLAN_TRACKING`, `ACTIVITY_FEEDBACK`, `CHECKIN`, `ANALYSIS_STORE` | `on`, each as on a hosted server. The plan tools need `GARMIN_AUTH=full`, as always |
 
 `--check-config` refuses `LOCAL_DB`:
