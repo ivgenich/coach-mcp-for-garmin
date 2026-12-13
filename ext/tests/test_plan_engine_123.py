@@ -677,7 +677,7 @@ class SupportingLongDayMovedIsSaid(unittest.TestCase):
 
     def test_the_sessions_do_not_change(self):
         plan = self.plan(plan_sports=("run", "bike"))
-        with unittest.mock.patch.object(pm, "_support_long_day_moved", return_value=[]):
+        with unittest.mock.patch.object(pm.answers, "_support_long_day_moved", return_value=[]):
             bare = self.plan(plan_sports=("run", "bike"))
         self.assertEqual(pe.plan_answer(plan)["weeks"], pe.plan_answer(bare)["weeks"])
 

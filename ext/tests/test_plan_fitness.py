@@ -998,7 +998,10 @@ class LongRideBeforeTheLongRun(unittest.TestCase):
         # long day searched as before (Saturday closed to it), the plan has no more sessions of any role
         for sports, hours in ((("run", "bike"), 6.0), (("run", "bike", "swim"), 8.0)):
             now = plan_for(fit(sports, hours), self.SNAP)
-            with unittest.mock.patch.object(pm, "long_pair_allowed", lambda i: i.sport == "tri"):
+            with (
+                unittest.mock.patch.object(pm.layout, "long_pair_allowed", lambda i: i.sport == "tri"),
+                unittest.mock.patch.object(pm.weeks, "long_pair_allowed", lambda i: i.sport == "tri"),
+            ):
                 before = plan_for(fit(sports, hours), self.SNAP)
             self.assertNotEqual(self.longs(before, "bike"), self.longs(now, "bike"))
             self.assertNotIn(5, set(self.longs(before, "bike").values()))
