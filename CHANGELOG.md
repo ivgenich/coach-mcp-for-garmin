@@ -167,7 +167,9 @@ A patch release: a local install on your own computer (the Claude Desktop bundle
 - `HISTORY_FORGET=yes` is refused also while a plan workout a crash left mid-upload or mid-schedule is on Garmin:
   `--plan-cleanup` deletes those, and the guard did not count them.
 - `plan_commit`, `plan_cancel` and `plan_apply_changes` answer `refused` with reason `database` when the plan
-  database fails before the token is claimed (nothing written), instead of `unknown`.
+  database fails before the token is claimed (nothing written by that call), instead of `unknown`. That note and
+  the other refusal notes say "nothing was written to Garmin by this call": a token an earlier call left
+  `partial` already has workouts on Garmin.
 - The status tools read an infinite Garmin number (JSON `1e999`) as missing, as they read NaN, instead of passing
   it to the rules and the rounding.
 - `find_similar_weeks` and `search_history` answer "Invalid input" for a date before 0002-01-01 or after
