@@ -13,13 +13,21 @@ and so what a MAJOR, MINOR or PATCH release may change:
 ### Changed
 
 - Code layout: the large modules are split by topic into packages, their code moved unchanged and each
-  package re-exporting every old name. plan_store, plan_review and plan_tracking; plan_swim, plan_ride and
-  plan_multi (`MultiLayout` moves whole); plan_tools and plan_writes; the plan engine is one package,
-  `ext/plan_engine/` (its twelve modules moved in, the four over 800 lines cut by topic); status_common,
-  daily_status and weekly_status; analyze_activity and owner_auth; tool_errors. `launch.py`'s tool names
-  and tool policy move to `tool_policy.py`, and `feature_config`'s texts to `feature_config_texts.py`. No
-  tool, answer, plan, schema, sign-in or log text changes; the golden plans' `content_hash` is unchanged,
-  and exception classes keep their old log names (`plan_engine_core.PlanError`, `status_common.NoData`).
+  package re-exporting every name its old module defined. plan_store, plan_review and plan_tracking;
+  plan_swim, plan_ride and plan_multi (`MultiLayout` moves whole); plan_tools and plan_writes; the plan
+  engine is one package, `ext/plan_engine/` (its twelve modules moved in, the four over 800 lines cut by
+  topic); status_common, daily_status and weekly_status; analyze_activity and owner_auth; tool_errors.
+  `launch.py`'s tool names and tool policy move to `tool_policy.py`, and `feature_config`'s texts to
+  `feature_config_texts.py`. No tool, answer, plan, schema or sign-in changes; the golden plans'
+  `content_hash` is unchanged.
+- For code that imports ext/'s modules (nothing in this repository is affected): the eleven
+  `plan_engine_*` modules of 1.4.2 are gone (import `plan_engine`), and a name an old module only imported
+  (`owner_auth.hash_secret`, `plan_multi.pso`) is no longer reachable through it. Exception classes keep
+  their old `__module__` (`plan_engine_core.PlanError`, `status_common.NoData`); other classes and the
+  functions give their new file (`owner_auth.provider.OwnerAuthProvider`).
+- Logs: the message lines are the same, but a soft failure's place now names the file inside its package
+  (`plan_store/checks.py:95 check_link`, was `plan_store.py:343 check_link`), and traceback frames name the
+  new files (`status_common/fetch.py`, was `status_common.py`).
 - Log privacy reads the registered secrets through `tool_errors.has_secrets()`.
 - Maintainers: `scripts/ci-checks.py` is split into the package `scripts/cichecks/` (the script keeps its
   path, subcommands and output), and its tests and `scripts/tests/test_edge_files.py` into topic modules;
@@ -65,7 +73,7 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - CI calls tools with data through the wheel, the `.mcpb` and the image over a fake Garmin, checks that the local
   database survives a restart and that no fixture value reaches the log. Windows joins the local-install check
   (it passes; not yet blocking).
-- The plan engine (`plan_engine.py`, about 8,800 lines) is split by area into eleven `plan_engine_*.py`
+- The plan engine (`ext/plan_engine.py`, about 8,800 lines) is split by area into eleven `plan_engine_*.py`
   modules; `plan_engine` re-exports every name, and no plan changed (the golden plans' `content_hash` is unchanged).
 - `label todo` lists no_redecide, red_flag_referral and missing_not_estimated first.
 - Skills are on by default: `SKILLS` unset is on, `SKILLS=off` turns them off ([Skills](docs/skills.md)).
