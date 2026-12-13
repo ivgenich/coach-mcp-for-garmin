@@ -8,6 +8,26 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+### Changed
+
+- The release workflow's `merge` job sets up buildx with the docker driver too, so no release job starts a
+  BuildKit container from a moving tag; `imagetools create` pushes with the job's login as before.
+- `config/image-digests.txt` holds the 1.4.1 image digests, so `scripts/setup.sh` pulls 1.4.1 by digest.
+- cloudflared 2026.11.2 for the Docker path's tunnel (Dependabot PR #33).
+- sigstore/cosign-installer v4.1.4 in the release workflow (Dependabot PR #34).
+- uvicorn 0.55.0, sse-starlette 3.7.1 and Garmin's key client 1.1.0 in the image and the local install, and
+  anthropic 2.14.0 for the evals (Dependabot PR #36). cryptography stays at 50.0.2: 51.0.1 is inside the
+  two-week cooldown, fixes no advisory and still has no macOS x86_64 wheel.
+- [Image scan findings](docs/maintenance.md#image-scan-findings-for-maintainers) asks for a monthly review of
+  each scan exception, as the Monday scheduled run fails after its date. Caddy 2.11.9 is still the newest
+  release (checked 13 December 2026), so the two Caddy entries keep their date, 12 January 2027.
+
+### Fixed
+
+- Code-scanning alerts #50-#54 (clear-text logging): the functions behind them return fixed or redacted lines,
+  but their names said "secret", which CodeQL reads as the secret itself; they are renamed
+  (`_redact_secrets`, `_owner_value_errors`, `owner_value_warnings`). No log line changes.
+
 ## [1.4.1] - 2026-12-13
 
 A patch release: a local install on your own computer (the Claude Desktop bundle or one `uvx` line, with an optional local database), `search_history`'s sport and size filters, owner notices of the last Garmin success and failure, `get_metric_trend`'s metrics version 3, and fixes from the 1.4.0 review. No rules version of the daily or weekly status changes, and every tool still only reads.
