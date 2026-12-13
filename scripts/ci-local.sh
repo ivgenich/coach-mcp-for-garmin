@@ -173,7 +173,7 @@ gitleaks_files() { # the files git would commit: tracked and new, ignored ones l
 
 # ruff three times: the rules of ruff.toml, the format ([format] there; `ruff format .` fixes it), then each
 # file ruff.toml lets over its size limits against its own recorded size (ruff-ratchet.json) and the
-# repository's ceiling (SIZE_CEILING in scripts/ci-checks.py). Before them, the 800-line rule and the import
+# repository's ceiling (SIZE_CEILING in scripts/cichecks/sizes.py). Before them, the 800-line rule and the import
 # direction (scripts/ci-structure.py size and imports), which need no tool.
 lint_steps() {
 	step file-size "$(any_python)" -B scripts/ci-structure.py size

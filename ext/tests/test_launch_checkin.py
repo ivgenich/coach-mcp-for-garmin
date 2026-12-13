@@ -432,7 +432,7 @@ class ToolPolicy(UpstreamCase):
 
 
 @unittest.skipUnless(
-    HAVE_UPSTREAM and HAVE_STATUS_MODULES, "needs upstream garmin_mcp and ext/daily_status.py, weekly_status.py"
+    HAVE_UPSTREAM and HAVE_STATUS_MODULES, "needs upstream garmin_mcp and ext/daily_status/, weekly_status/"
 )
 class Served(RealServerCase):
     """launch.main() with CHECKIN=on: both tools listed with their hints, the instructions say what log_checkin

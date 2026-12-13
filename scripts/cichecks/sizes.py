@@ -103,7 +103,7 @@ def ratchet_problems(
                 if over:
                     problems.append(
                         f"{rel}: {rule} {max(over)} is over the repository's ceiling ({ceiling[rule]}, "
-                        "SIZE_CEILING in scripts/ci-checks.py). Split the function; never raise the "
+                        "SIZE_CEILING in scripts/cichecks/sizes.py). Split the function; never raise the "
                         "ceiling"
                     )
                 if isinstance(now, int):
@@ -129,7 +129,7 @@ def ratchet_problems(
         if top < ceiling[rule]:
             notes.append(
                 f"the largest {rule} is {top}, under the ceiling ({ceiling[rule]}): lower SIZE_CEILING's "
-                f"{rule} to {top} in scripts/ci-checks.py"
+                f"{rule} to {top} in scripts/cichecks/sizes.py"
             )
     return problems, notes
 

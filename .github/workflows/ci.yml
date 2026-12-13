@@ -347,7 +347,7 @@ jobs:
   smoke:
     # The container smoke test, then grype on both built images (on every push, pull request and the Monday
     # cron), and on Mondays the published images too: a High or Critical finding with a fixed version fails,
-    # unless scripts/ci-checks.py lists it in IMAGE_SCAN_IGNORES (docs/maintenance.md, "Image scan findings").
+    # unless scripts/cichecks/vulns.py lists it in IMAGE_SCAN_IGNORES (docs/maintenance.md, "Image scan findings").
     name: container smoke test
     runs-on: ubuntu-24.04
     timeout-minutes: 30

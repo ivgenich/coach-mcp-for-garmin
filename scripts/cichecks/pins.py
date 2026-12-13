@@ -63,7 +63,7 @@ def feature_pin_problems(pins: dict[str, str]) -> list[str]:
                 problems.append(f"{rel} pins {name}=={version} but {seen[name][0]} pins {seen[name][1]}")
             seen.setdefault(name, (rel, version))
             if name not in LICENSES:
-                problems.append(f"{rel}: {name} has no reviewed licence in LICENSES (scripts/ci-checks.py)")
+                problems.append(f"{rel}: {name} has no reviewed licence in LICENSES (scripts/cichecks/licenses.py)")
         say(f"pin-drift: {rel}: {len(file_pins)} hash-pinned packages")
     for name in sorted(set(LICENSES) - set(seen)):
         problems.append(f"LICENSES lists {name}, which no feature requirements file pins: remove the row")
@@ -107,7 +107,7 @@ def test_pin_problems(pins: dict[str, str]) -> list[str]:
             "must not touch an image package"
         )
     for name in sorted(set(file_pins) - set(TEST_LICENSES)):
-        problems.append(f"{rel}: {name} has no reviewed licence in TEST_LICENSES (scripts/ci-checks.py)")
+        problems.append(f"{rel}: {name} has no reviewed licence in TEST_LICENSES (scripts/cichecks/licenses.py)")
     for name in sorted(set(TEST_LICENSES) - set(file_pins)):
         problems.append(f"TEST_LICENSES lists {name}, which {rel} does not pin: remove the row")
     say(f"pin-drift: {rel}: {len(file_pins)} hash-pinned packages")
@@ -228,7 +228,7 @@ def debian_pin_problems(dockerfile: str, pinned_base: str) -> list[str]:
     if not pins:
         if pinned_base:
             return [
-                'the Dockerfile pins no Debian package any more: set DEBIAN_PINS_BASE in scripts/ci-checks.py to ""'
+                'the Dockerfile pins no Debian package any more: set DEBIAN_PINS_BASE in scripts/cichecks/pins.py to ""'
             ]
         return []
     if bases[0] != pinned_base:

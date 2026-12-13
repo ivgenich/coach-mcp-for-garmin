@@ -97,7 +97,7 @@ holds hidden characters (`scripts/ci-checks.py text-scan` refuses them in a text
 - Python 3.10 compatible; `ruff check .` passes (`ruff.toml`), and so does
   `python3 -B scripts/ci-checks.py complexity` (no file that `ruff.toml` lets over the size limits grows
   past its own recorded size, `ruff-ratchet.json`, and no function there past the repository's ceiling,
-  `SIZE_CEILING` in that script). Shell scripts pass `shellcheck`.
+  `SIZE_CEILING` in `scripts/cichecks/sizes.py`). Shell scripts pass `shellcheck`.
 - No Python module, shell script or Markdown page over 800 lines appears, and none that is over grows:
   `python3 -B scripts/ci-structure.py size` checks them against `scripts/ci-structure.json`, which lists
   the files over 800 today and the paths left out (AGENTS.md, "Small files"). A file that shrank is only
@@ -118,7 +118,7 @@ holds hidden characters (`scripts/ci-checks.py text-scan` refuses them in a text
   action; `test_deep_config_matrix.py` lints the descriptions, instructions and skills a served server lists in
   every switch combination, upstream's too. A word right after a negation ("not medical advice") passes, and so
   does a referral ("see a doctor", "seek medical care"), but a negated reassurance ("no sign of illness", "isn't a sign of illness") fails.
-  Reword a text that fails; an exception goes into `CLAIMS_ALLOW` in that script, with its reason.
+  Reword a text that fails; an exception goes into `CLAIMS_ALLOW` in `scripts/cichecks/text.py`, with its reason.
 - Every behaviour change comes with a test, and with the doc page that describes it.
 - No tool changes Garmin data, except the plan write tools behind `PLAN_WRITES=on` (`plan_commit`,
   `plan_cancel`, and `plan_apply_changes` with `PLAN_TRACKING=on`): they write only through a token's ops

@@ -50,9 +50,9 @@
 # from growing: it holds each listed file to its own largest values, recorded
 # in ruff-ratchet.json (the numbers of record: the comments below only say
 # which rule a file is over), and every listed function to the largest value
-# in the repository (SIZE_CEILING and CEILING_EXEMPT there). To change a
-# listed function, split it. When one shrank, or a merge changed a listed
-# file, run `python -B scripts/ci-checks.py complexity --update` and commit
+# in the repository (SIZE_CEILING and CEILING_EXEMPT in
+# scripts/cichecks/sizes.py). To change a listed function, split it. When one
+# shrank, or a merge changed a listed file, run `python -B scripts/ci-checks.py complexity --update` and commit
 # the table: a number goes down, never up. When a file fits the limits, take
 # it off the list and update the table.
 # py310 is the oldest Python the code must run on, not the image's (3.14): CI's

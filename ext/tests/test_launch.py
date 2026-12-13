@@ -263,7 +263,7 @@ class OffEventLoopHook(UpstreamCase):
 
 
 @unittest.skipUnless(
-    HAVE_UPSTREAM and HAVE_STATUS_MODULES, "needs upstream garmin_mcp and ext/daily_status.py, weekly_status.py"
+    HAVE_UPSTREAM and HAVE_STATUS_MODULES, "needs upstream garmin_mcp and ext/daily_status/, weekly_status/"
 )
 class RealModules(UpstreamCase):
     """The same wiring with the real modules: names, annotations, arguments."""
@@ -702,7 +702,7 @@ class ConfigFile(unittest.TestCase):
         ):
             with self.subTest(path=path):
                 self.assertTrue(any(docker_ignores(p, path) for p in patterns), path)
-        self.assertFalse(any(docker_ignores(p, "ext/daily_status.py") for p in patterns))
+        self.assertFalse(any(docker_ignores(p, "ext/daily_status/__init__.py") for p in patterns))  # a real file
 
     def test_image_bakes_the_tool_list_where_launch_reads_it(self):
         text = read(DOCKERFILE_FILE)

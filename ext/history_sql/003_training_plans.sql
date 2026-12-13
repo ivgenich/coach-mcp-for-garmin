@@ -1,4 +1,4 @@
--- Training plans (plan_store.py): numbers, enums, dates and the server's own Garmin ids only; never names,
+-- Training plans (ext/plan_store/): numbers, enums, dates and the server's own Garmin ids only; never names,
 -- notes or free text from Garmin or the user. Every table the plan stages need (1: plans and versions;
 -- 2: workouts and tokens; 3: feedback and links; 4: changes), created at once so later stages add no
 -- migration. Statuses and enums are checked in plan_store (Python), not by CHECK constraints: a constraint

@@ -471,7 +471,7 @@ def handshake(server, mode):
 
 
 @unittest.skipUnless(
-    HAVE_UPSTREAM and HAVE_STATUS_MODULES, "needs upstream garmin_mcp and ext/daily_status.py, weekly_status.py"
+    HAVE_UPSTREAM and HAVE_STATUS_MODULES, "needs upstream garmin_mcp and ext/daily_status/, weekly_status/"
 )
 class RealServerCase(UpstreamCase):
     """launch.main() with the real status modules on the stdio transport, run()

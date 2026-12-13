@@ -9,7 +9,7 @@ owner uploads it under Settings, General, Social preview).
 
 Sample data only, never a real account: the numbers are the synthetic Garmin payloads in
 ext/tests/fixtures/daily_status/ (the daily status tests' made-up day, Wednesday 18 March
-2026), run through daily_status_from in ext/daily_status.py. So the level, the flags and the
+2026), run through daily_status_from in ext/daily_status/. So the level, the flags and the
 recommendation in the picture are the rules' own (docs/daily-status.md), not typed by hand.
 The script makes no Garmin call and reads no setting.
 

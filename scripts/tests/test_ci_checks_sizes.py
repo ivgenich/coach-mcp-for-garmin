@@ -120,7 +120,9 @@ class Complexity(unittest.TestCase):
         self.assertEqual(problems, [])
         self.assertEqual(
             notes,
-            ["the largest C901 is 40, under the ceiling (45): lower SIZE_CEILING's C901 to 40 in scripts/ci-checks.py"],
+            [
+                "the largest C901 is 40, under the ceiling (45): lower SIZE_CEILING's C901 to 40 in scripts/cichecks/sizes.py"
+            ],
         )
         # An exempt pair does not count as the largest: b's 30 is.
         problems, notes = self.problems(
