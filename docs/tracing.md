@@ -26,7 +26,9 @@ The code is `ext/telemetry.py`. Privacy is built in three layers:
 2. An export filter rebuilds every span and metric point before it is encoded, including the
    spans the MCP SDK makes on its own. Anything outside the allowlist is dropped. Span events
    (where exception messages and tracebacks live) and status messages are dropped. A tool name
-   the server does not serve becomes `other` (a client could put any text there). The JSON-RPC
+   the server does not serve becomes `other` (a client could put any text there). An SDK span keeps its
+   name only for a known MCP method (`tools/call`, `resources/read`, and from 1.4.2 the Skills extension's
+   `skills/list` and `skills/get`); any other name leaves as `span`. The JSON-RPC
    request id is kept only when it is short and plain (`^[A-Za-z0-9-]{1,64}$`).
 3. The `OTEL_EXPORTER_OTLP_HEADERS` value (your Grafana token) is taken out of the process
    environment at start and every part of it is registered with the log redaction, so no log
