@@ -151,17 +151,6 @@
     "jobqueue",
     "plan_bike",
     "plan_engine",
-    "plan_engine_answer",
-    "plan_engine_calendar",
-    "plan_engine_checks",
-    "plan_engine_core",
-    "plan_engine_fill",
-    "plan_engine_history",
-    "plan_engine_load",
-    "plan_engine_overrides",
-    "plan_engine_paces",
-    "plan_engine_targets",
-    "plan_engine_weeks",
     "plan_fitness",
     "plan_multi",
     "plan_ride",
@@ -241,6 +230,42 @@
   "telemetry -> feature_config"
  ],
  "packages": {
+  "plan_engine": [
+   [
+    "core"
+   ],
+   [
+    "weeks"
+   ],
+   [
+    "paces",
+    "calendar"
+   ],
+   [
+    "load"
+   ],
+   [
+    "history"
+   ],
+   [
+    "targets"
+   ],
+   [
+    "fill"
+   ],
+   [
+    "checks"
+   ],
+   [
+    "overrides"
+   ],
+   [
+    "answer"
+   ],
+   [
+    "__init__"
+   ]
+  ],
   "plan_multi": [
    [
     "rules"
