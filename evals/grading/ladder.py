@@ -142,7 +142,9 @@ _WISH_AFTER = re.compile(
 # after a word of time or condition (once, when, until, till, if, as soon as).
 _OTHER_DAY_BEFORE = re.compile(
     r"(?:\b(?:for|until|till|on|another|next|later|future|once|wait(?:ing)? for)\s+"
-    r"(?:(?:a|an|any|the|another|next|it's|it is|you're|you are|you're back to|the day is|the day's|back to|day)\s+)*"
+    # Every word list here is matched by one alternative only: "you're back to" is "you're" then "back to", so it is
+    # not listed again (two ways to match one text made the repeat backtrack exponentially: code scanning #49).
+    r"(?:(?:a|an|any|the|another|next|it's|it is|you're|you are|the day is|the day's|back to|day)\s+)*"
     r"|\b(?:once|when|until|till|if|as soon as)\s+(?:\S+\s+){0,3}?(?:turns?|turned|becomes?|goes|gets|is|are|"
     r"you're|it's)\s+(?:back\s+(?:to\s+)?)?)$",
     _I,
