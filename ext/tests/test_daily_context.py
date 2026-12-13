@@ -336,7 +336,7 @@ class PlanContext(Quiet):
         )
 
     def test_a_failing_reader_drops_only_the_context(self):
-        with mock.patch.object(tr, "_race_days", side_effect=RuntimeError("bug")):
+        with mock.patch("plan_tracking.state._race_days", side_effect=RuntimeError("bug")):  # plan_context reads it
             out = self.daily(day(2))
         self.assertNotIn("plan_context", out)
         self.assertIn("plan", out)

@@ -296,6 +296,8 @@ jobs:
         run: python -B scripts/ci-checks.py complexity
       - name: No new file over 800 lines, and no file over 800 lines grows (scripts/ci-structure.json)
         run: python -B scripts/ci-structure.py size
+      - name: Imports in ext/ go one way, to the same layer or a lower one (scripts/ci-structure.json)
+        run: python -B scripts/ci-structure.py imports
       - name: mypy, strict, on the modules mypy.ini lists
         run: mypy
       - name: mypy, check_untyped_defs, on the rest of ext, evals and lab (the modules mypy.ini does not list)

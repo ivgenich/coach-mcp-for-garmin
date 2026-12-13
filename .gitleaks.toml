@@ -25,7 +25,7 @@ regexTarget = "match"
 regexes = ['''\.key,\s*"(?:Africa|America|Antarctica|Asia|Atlantic|Australia|Europe|Indian|Pacific)/[A-Za-z_]+"''']
 
 # Committed eval transcripts (evals/baselines) hold the plan tokens an in-memory eval plan store issued: random,
-# single-use, and gone with the store when the trial ended. Only the token format (ext/plan_store.py: ct1, at1 or
+# single-use, and gone with the store when the trial ended. Only the token format (ext/plan_store/checks.py: ct1, at1 or
 # xt1, a dot, then 32 URL-safe base64 characters) right after a token key is allowed.
 [[allowlists]]
 description = "single-use plan tokens of eval runs (ct1., at1., xt1.)"
