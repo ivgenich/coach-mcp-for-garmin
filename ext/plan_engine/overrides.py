@@ -15,7 +15,7 @@ from plan_engine.rules import _floor_m, EPS_M, km, Meters, REDUCE_ONLY_OVERRIDES
 from plan_engine.sessions import make_session, Session
 from plan_engine.inputs import Override
 from plan_engine.weeks import b_long_limit, Context, late_long_limit, Week
-from plan_engine.load import reenforce_acwr
+from plan_engine.cap import reenforce_acwr
 from plan_engine.fill import _adjacent_ok, _cap_week, _mini_days
 from plan_engine.checks import _adjacent_hard_pairs, _classified, _hard_days, _invariant_problems, check_invariants
 

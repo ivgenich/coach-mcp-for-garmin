@@ -39,7 +39,8 @@ from plan_engine.calendar import (
     long_gap,
     step_counts,
 )
-from plan_engine.load import _built_m, _leaves, acwr_held, acwr_taken, EASY_ROLES, easy_share_over
+from plan_engine.model import _built_m, _leaves, acwr_taken, EASY_ROLES, easy_share_over
+from plan_engine.cap import acwr_held
 from plan_engine.targets import week_base
 from plan_engine.fill import _adjacent_ok, _mini_days, long_day_options
 

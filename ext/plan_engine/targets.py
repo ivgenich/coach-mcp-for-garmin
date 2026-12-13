@@ -21,7 +21,8 @@ from plan_engine.weeks import (
     Week,
 )
 from plan_engine.calendar import base_floor, calendar_week, closed_days, long_gap, step_counts
-from plan_engine.load import _lost_after_cap, _planned, acwr_taken, enforce_acwr
+from plan_engine.model import _planned, acwr_taken
+from plan_engine.cap import _lost_after_cap, enforce_acwr
 from plan_engine.history import _derived_base
 
 

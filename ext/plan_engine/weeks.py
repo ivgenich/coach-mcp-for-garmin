@@ -28,7 +28,7 @@ from plan_engine.planners import _planner, by_distance, long_run_weekday
 from plan_engine.inputs import BRace, FixedSession, Override, PlanInputs, Snapshot
 
 if TYPE_CHECKING:
-    from plan_engine.load import LoadModel
+    from plan_engine.model import LoadModel
 
 
 # --- multisport: one sport's weekly volume (v4) ---------------------------------------------------------------

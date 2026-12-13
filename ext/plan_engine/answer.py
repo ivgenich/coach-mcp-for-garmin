@@ -18,7 +18,7 @@ from plan_engine.sessions import hard_seconds, Paces, Session, session_seconds, 
 from plan_engine.planners import hms, long_run_weekday, rules_for
 from plan_engine.inputs import BRace, PlanInputs
 from plan_engine.weeks import b_window_side, BWindow, Week
-from plan_engine.load import _leaves, easy_share_over, LoadModel
+from plan_engine.model import _leaves, easy_share_over, LoadModel
 from plan_engine.history import history_session
 
 

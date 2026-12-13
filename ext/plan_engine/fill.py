@@ -54,7 +54,7 @@ from plan_engine.calendar import (
     calendar_week,
     near_calendar_long,
 )
-from plan_engine.load import _planned, EASY_ROLES
+from plan_engine.model import _planned, EASY_ROLES
 from plan_engine.targets import hard_quality, quality_base
 
 
