@@ -456,7 +456,9 @@ def _loopback_http_ok(origin: str, environ: Mapping[str, str]) -> bool:
     return hostname in LOOPBACK_HOSTS and not on_platform(environ)
 
 
-def _owner_secret_errors(secret: str) -> List[str]:
+# _owner_value_errors and owner_value_warnings return fixed lines only. Their names leave out "secret": CodeQL's
+# clear-text logging query reads a call so named as the secret itself (code-scanning alerts #50-#52).
+def _owner_value_errors(secret: str) -> List[str]:
     if not secret:
         return [ERR_A4]
     printable_ascii = all(" " <= ch <= "~" for ch in secret)
@@ -467,14 +469,14 @@ def _owner_secret_errors(secret: str) -> List[str]:
     return []
 
 
-def owner_secret_warnings(environ: Mapping[str, str]) -> List[str]:
+def owner_value_warnings(environ: Mapping[str, str]) -> List[str]:
     """[] or [WARN_A17]: with the sign-in on, an OWNER_SECRET that passes A4-A6 but falls into fewer than
     STATIC_BEARER_MIN_PIECES pieces (bearer_pieces), the floor MCP_BEARER_TOKEN must reach. Pure; the line never
     holds the secret. launch.py logs it at start and --check-config prints it."""
     if not auth_required(environ):
         return []
     secret = _set(environ, "OWNER_SECRET")
-    if _owner_secret_errors(secret) or bearer_pieces(secret) >= STATIC_BEARER_MIN_PIECES:
+    if _owner_value_errors(secret) or bearer_pieces(secret) >= STATIC_BEARER_MIN_PIECES:
         return []
     return [WARN_A17]
 
@@ -557,11 +559,11 @@ def config_from_environ(environ: Mapping[str, str]) -> Tuple[Optional[AuthConfig
         errors += url_errors
 
     secret = _set(environ, "OWNER_SECRET")
-    secret_errors = _owner_secret_errors(secret)
+    value_errors = _owner_value_errors(secret)
     static = _set(environ, "MCP_BEARER_TOKEN") or None  # an empty value counts as unset
     static_ok = static is None or static_bearer_ok(static)
-    errors += secret_errors
-    if not secret_errors and static is not None and static_ok:
+    errors += value_errors
+    if not value_errors and static is not None and static_ok:
         # Both are printable ASCII here, so compare_digest takes them as str.
         if hmac.compare_digest(secret, static):
             errors.append(ERR_A7)

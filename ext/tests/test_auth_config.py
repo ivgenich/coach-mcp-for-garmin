@@ -363,7 +363,7 @@ class OwnerSecretStrength(unittest.TestCase):
             with self.subTest(pieces=ac.bearer_pieces(secret)):
                 env = good_env(OWNER_SECRET=secret)
                 self.assertIsNotNone(ac.config_from_environ(env)[0])  # still accepted in 1.4.1
-                self.assertEqual(ac.owner_secret_warnings(env), [ac.WARN_A17])
+                self.assertEqual(ac.owner_value_warnings(env), [ac.WARN_A17])
                 self.assertFalse(ac.static_bearer_ok(secret))  # the same values MCP_BEARER_TOKEN must not be
         self.assertIn("1.4.2 will refuse it", ac.WARN_A17)
         for secret in self.WEAK:
@@ -380,13 +380,13 @@ class OwnerSecretStrength(unittest.TestCase):
                 secrets.token_hex(32),
                 "-".join("".join(rng.choice(alphabet) for _ in range(5)) for _ in range(6)),
             ):
-                self.assertEqual(ac.owner_secret_warnings(good_env(OWNER_SECRET=secret)), [], secret)
+                self.assertEqual(ac.owner_value_warnings(good_env(OWNER_SECRET=secret)), [], secret)
 
     def test_no_warning_without_the_sign_in_or_for_a_refused_secret(self):
         weak = self.WEAK[0]
-        self.assertEqual(ac.owner_secret_warnings(good_env(OWNER_SECRET=weak, GARMIN_MCP_TRANSPORT="stdio")), [])
-        self.assertEqual(ac.owner_secret_warnings(good_env(OWNER_SECRET="ab" * 16)), [])  # A6 is the error there
-        self.assertEqual(ac.owner_secret_warnings(good_env(OWNER_SECRET=None)), [])
+        self.assertEqual(ac.owner_value_warnings(good_env(OWNER_SECRET=weak, GARMIN_MCP_TRANSPORT="stdio")), [])
+        self.assertEqual(ac.owner_value_warnings(good_env(OWNER_SECRET="ab" * 16)), [])  # A6 is the error there
+        self.assertEqual(ac.owner_value_warnings(good_env(OWNER_SECRET=None)), [])
 
 
 class StaticBearer(unittest.TestCase):

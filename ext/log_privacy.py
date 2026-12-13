@@ -148,13 +148,13 @@ class SecretFilter(logging.Filter):
             if not tool_errors._SECRETS:
                 return True
             msg = record.getMessage()
-            hidden = tool_errors._hide_secrets(msg)
+            hidden = tool_errors._redact_secrets(msg)
             if hidden != msg:
                 record.msg, record.args = hidden, ()
             if record.exc_text:
-                record.exc_text = tool_errors._hide_secrets(record.exc_text)
+                record.exc_text = tool_errors._redact_secrets(record.exc_text)
             if record.stack_info:
-                record.stack_info = tool_errors._hide_secrets(record.stack_info)
+                record.stack_info = tool_errors._redact_secrets(record.stack_info)
         except Exception:  # noqa: BLE001 - a record that cannot be read is passed on unchanged
             pass
         return True
