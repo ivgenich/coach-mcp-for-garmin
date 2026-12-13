@@ -2597,8 +2597,8 @@ class RerunBaseMixAndGivenCountAreSaid(unittest.TestCase):
     def test_the_sessions_do_not_change(self):
         plan = self.gran_fondo(bike_quality=2)
         with (
-            unittest.mock.patch.object(pr, "_say_base_mix"),
-            unittest.mock.patch.object(pr, "count_given", return_value=False),
+            unittest.mock.patch.multiple(pr.weeks, _say_base_mix=unittest.mock.DEFAULT, count_given=lambda bp: False),
+            unittest.mock.patch.object(pr.fill, "count_given", return_value=False),
         ):
             bare = self.gran_fondo(bike_quality=2)
         self.assertEqual(
