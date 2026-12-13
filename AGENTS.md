@@ -85,24 +85,36 @@ with the owner's go.
 
 ## Small files
 
-- Never create a large file. Split logic into small modules, one topic each (as `ext/plan_engine_*.py`
-  split `ext/plan_engine.py` in 1.4.2): a new Python module stays under 800 lines.
-- Never grow a file that is already over 800 lines: put new code in a new module, and when you change
-  such a file, move a topic out of it if you can.
-- A split moves code without changing behaviour: no plan, answer or log line changes, the golden plans'
-  `content_hash` stays the same, and the old module re-exports what other code imports from it.
-- Split by topic (one reason to change), not by line count alone: many tiny files with logic spread
-  across them are as bad as one huge file.
-- A new split makes a package (`ext/<name>/` with an `__init__.py` that re-exports), not a row of
-  `<name>_*.py` files, so `import <name>` keeps working.
-- Imports go one way (core, then rules, then answers, then tools), never in a circle.
-- Tables, word lists and long texts go in data files, not in code: JSON for `ext/` and `scripts/`
-  (Python 3.10 has no `tomllib`), TOML only in `evals/`. Keep moved text inside `ci-checks.py claims`.
+- Never create a large file. Split logic into small modules, one topic each (one reason to change), as
+  `ext/plan_engine_*.py` split `ext/plan_engine.py` in 1.4.2. A Python module, a shell script or a test
+  module stays under 800 lines; plan a split so each new module lands near 600 or less. A module under
+  about 150 lines needs a reason (state, import order, `__init__`): many tiny files are as bad as one huge one.
+- Never grow a file that is already over 800 lines: put new code in a new module, and when you change such a
+  file, move a topic out of it if you can. A fix that cannot wait may grow one by hand, with the reason in
+  the commit message; the next release moves a topic out.
+- A class or function that is over the limit by itself is cut in its own reviewed change, never in a move.
+- One topic moved out of a file may be a sibling module (`launch_logging.py`); three or more make a package
+  (`ext/<name>/` with an `__init__.py` that re-exports), so `import <name>` keeps working. A file run by path
+  (`launch.py`, `scripts/ci-checks.py`) stays a file, and its parts get another name.
+- A split moves code without changing behaviour: no plan, answer or log line changes, and the golden plans'
+  `content_hash` stays the same. The old module re-exports every name other code or a test uses, including
+  imported modules that tests reach through it. A moved exception class keeps its old `__module__` (logs name
+  it), and code that compares a module name (`cls.__module__ == "jobqueue"`) is checked. State that is
+  rebound with `global` and read from another module (`tool_errors._SECRETS`) gets an accessor first, in
+  its own commit with a test, before any move. A test that patches a name patches it where the code reads it.
 - A move is its own commit, never mixed with a behaviour change, with a message that starts `Move:`
   (no `.git-blame-ignore-revs`: branch commit ids do not survive the squash; use `git blame -M -C -C`).
-- Generated code (`vendor/`, the lock files), fixtures and golden files are exempt.
-- Tests follow the same rule: one test module per topic. A long reference doc may stay one page when
-  code and the CHANGELOG link to its anchors.
+- Imports go one way (core, then rules and stores, then answers, then tools, then `launch`), never in a
+  circle; a lazy import that closes a circle needs a comment saying why.
+- Rule tables and served texts live in their own small module of the package (`rules.py`, `texts.py`):
+  they carry comments, types and a rules version. A data file is for a plain list with no comments or
+  logic: JSON outside `evals/` (Python 3.10 has no `tomllib`), TOML in `evals/`.
+- Tests are flat files `test_<module>_<topic>.py`, with shared fixtures in `test_<module>_support.py`. A test
+  module is split only after its source module's split is merged and proven, never in the same commit.
+- Exempt: generated code (`vendor/`, the lock files, `evals/baselines/`), fixtures, golden files,
+  `CHANGELOG.md`, and the long reference pages `docs/training-plan.md`, `docs/evals.md` and
+  `docs/maintenance.md`, whose anchors code and the CHANGELOG link to. `scripts/setup.sh` and
+  `scripts/deploy.sh` replace the checkout they run from: never split them; new logic goes in a helper.
 
 ## Commits and releases
 
