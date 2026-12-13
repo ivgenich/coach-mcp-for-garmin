@@ -24,6 +24,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
   unchanged. `RULES_V6=off` turns it off ([Daily status](docs/daily-status.md#rules-version-6-shadow)).
 - `CHECKIN_FORM` (on by default): `off` turns `log_checkin`'s confirm form off, for a client that declares forms
   but cannot show one ([Tools](docs/tools.md#morning-check-in)).
+- A size guard, `scripts/ci-structure.py size`, in CI and `scripts/ci-local.sh`: a new Python, shell or Markdown
+  file over 800 lines fails, and so does a file over 800 that grows past its number in `scripts/ci-structure.json`.
+  A file that shrank is only noted, and `--update` lowers its number.
 
 ### Changed
 
