@@ -244,6 +244,47 @@
   "telemetry -> feature_config"
  ],
  "packages": {
+  "plan_multi": [
+   [
+    "rules"
+   ],
+   [
+    "layout"
+   ],
+   [
+    "planners"
+   ],
+   [
+    "cap"
+   ],
+   [
+    "facts"
+   ],
+   [
+    "weeks"
+   ],
+   [
+    "checks"
+   ],
+   [
+    "invariants"
+   ],
+   [
+    "answers"
+   ],
+   [
+    "overrides"
+   ],
+   [
+    "build"
+   ],
+   [
+    "whatif"
+   ],
+   [
+    "__init__"
+   ]
+  ],
   "plan_review": [
    [
     "rules"
@@ -270,6 +311,35 @@
     "__init__"
    ]
   ],
+  "plan_ride": [
+   [
+    "state"
+   ],
+   [
+    "targets"
+   ],
+   [
+    "fill_easy"
+   ],
+   [
+    "fill"
+   ],
+   [
+    "cap"
+   ],
+   [
+    "checks"
+   ],
+   [
+    "weeks"
+   ],
+   [
+    "answers"
+   ],
+   [
+    "__init__"
+   ]
+  ],
   "plan_store": [
    [
     "base"
@@ -280,6 +350,41 @@
    [
     "memory",
     "pg"
+   ],
+   [
+    "__init__"
+   ]
+  ],
+  "plan_swim": [
+   [
+    "rules"
+   ],
+   [
+    "pool"
+   ],
+   [
+    "sessions"
+   ],
+   [
+    "place"
+   ],
+   [
+    "week_notes"
+   ],
+   [
+    "fill"
+   ],
+   [
+    "cap"
+   ],
+   [
+    "checks"
+   ],
+   [
+    "weeks"
+   ],
+   [
+    "answers"
    ],
    [
     "__init__"
