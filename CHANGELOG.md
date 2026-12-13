@@ -76,6 +76,8 @@ A patch release: a local install on your own computer (the Claude Desktop bundle
   Claude Code line), then says what the coach does: verdicts by fixed rules, plans, check-ins, the activity
   analysis and the red-flag rule; it names the Garmin API of each mode and its Python library. `server.json`'s
   description says the same in short, and `scripts/ci-checks.py version` checks the README bundle link's tag.
+- `glama.json` at the root names the owner as the maintainer of the Glama listing, so the owner can claim it;
+  the image leaves it out.
 
 ### Fixed
 

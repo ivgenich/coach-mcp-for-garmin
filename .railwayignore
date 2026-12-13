@@ -42,8 +42,8 @@ config/requirements-fuzz.txt
 uv.lock
 packaging/
 vendor/
-# Root files for people and tools: the docs, the project metadata and the MCP
-# Registry entry, the linters' and type checker's settings, the editor and git
+# Root files for people and tools: the docs, the project metadata, the MCP
+# Registry entry and the Glama listing's maintainers, the linters' and type checker's settings, the editor and git
 # attribute files, and the settings template (.env and its kin too, should a
 # manual upload from a clone carry one).
 README.md
@@ -52,6 +52,7 @@ SECURITY.md
 CONTRIBUTING.md
 pyproject.toml
 server.json
+glama.json
 ruff.toml
 ruff-ratchet.json
 mypy.ini

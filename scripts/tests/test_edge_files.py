@@ -2615,7 +2615,15 @@ class ComposeFile(unittest.TestCase):
 
 # Claude Code's local files: one person's settings and the agent worktrees (whole copies of the repository).
 CLAUDE_LOCAL = (".claude/settings.local.json", ".claude/worktrees/agent-x/ext/launch.py")
-ROOT_TOOL_FILES = ("AGENTS.md", "CLAUDE.md", "pyproject.toml", "server.json", ".editorconfig", ".gitattributes")
+ROOT_TOOL_FILES = (
+    "AGENTS.md",
+    "CLAUDE.md",
+    "pyproject.toml",
+    "server.json",
+    "glama.json",
+    ".editorconfig",
+    ".gitattributes",
+)
 CLAUDE_SETTINGS = os.path.join(ROOT, ".claude", "settings.json")
 
 
@@ -2650,6 +2658,19 @@ def dockerignore_hides(patterns, path):
         if any(compiled.fullmatch(prefix) for prefix in prefixes):
             hidden = not negate
     return hidden
+
+
+class GlamaJson(unittest.TestCase):
+    """glama.json: the Glama listing's maintainers (Glama's schema has that one field). The owner claims the
+    listing with it, so it names the repository's owner and nothing else."""
+
+    def test_it_names_the_owner(self):
+        with open(os.path.join(ROOT, "glama.json"), encoding="utf-8") as f:
+            entry = json.load(f)
+        with open(os.path.join(ROOT, "server.json"), encoding="utf-8") as f:
+            owner = json.load(f)["repository"]["url"].split("github.com/", 1)[1].split("/")[0]
+        self.assertEqual(entry, {"$schema": "https://glama.ai/mcp/schemas/server.json", "maintainers": [owner]})
+        self.assertIn("`glama.json`", read(AGENTS_MD))
 
 
 class IgnoreFiles(unittest.TestCase):

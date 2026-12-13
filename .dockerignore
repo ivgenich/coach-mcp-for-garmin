@@ -12,12 +12,13 @@ dashboards/
 # Claude Code's folder: settings and agent worktrees (whole copies of the repository).
 .claude/
 # Root files for tools and coding agents that the image never reads: the notes for
-# agents (AGENTS.md, CLAUDE.md), the project metadata and the MCP Registry entry, and
-# the editor and git attribute files.
+# agents (AGENTS.md, CLAUDE.md), the project metadata, the MCP Registry entry, the Glama
+# listing's maintainers, and the editor and git attribute files.
 AGENTS.md
 CLAUDE.md
 pyproject.toml
 server.json
+glama.json
 .editorconfig
 .gitattributes
 # The Python package of the local install (docs/local-install.md): its lock,
