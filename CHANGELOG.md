@@ -77,7 +77,9 @@ A patch release: a local install on your own computer (the Claude Desktop bundle
   preview, that a change goes ahead only with the user's approval in this conversation; both texts run past
   6,000 characters.
 - `get_daily_status`, `get_weekly_status`, `compare_periods` and `get_metric_trend` take dates as YYYY-MM-DD only,
-  as their error texts say: the image's Python 3.12 also took `20261207` and `2026-W50-1` (owner-approved).
+  as their error texts say: the image's Python 3.12 also took `20261207` and `2026-W50-1` (owner-approved). The
+  update notes say that a script sending them gets "Invalid input", also where a Railway template installs the
+  patch by itself ([What's new](docs/updates.md)).
 
 ### Fixed
 
