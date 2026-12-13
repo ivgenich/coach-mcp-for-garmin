@@ -90,8 +90,8 @@ with the owner's go.
   module stays under 800 lines; plan a split so each new module lands near 600 or less. A module under
   about 150 lines needs a reason (state, import order, `__init__`): many tiny files are as bad as one huge one.
 - Never grow a file that is already over 800 lines: put new code in a new module, and when you change such a
-  file, move a topic out of it if you can. A fix that cannot wait may grow one by hand, with the reason in
-  the commit message; the next release moves a topic out.
+  file, move a topic out of it if you can. A fix that cannot wait may grow one, raising its number in
+  `scripts/ci-structure.json` by hand with the reason in the commit message; the next release moves a topic out.
 - A class or function that is over the limit by itself is cut in its own reviewed change, never in a move.
 - One topic moved out of a file may be a sibling module (`launch_logging.py`); three or more make a package
   (`ext/<name>/` with an `__init__.py` that re-exports), so `import <name>` keeps working. A file run by path
@@ -115,6 +115,8 @@ with the owner's go.
   `CHANGELOG.md`, and the long reference pages `docs/training-plan.md`, `docs/evals.md` and
   `docs/maintenance.md`, whose anchors code and the CHANGELOG link to. `scripts/setup.sh` and
   `scripts/deploy.sh` replace the checkout they run from: never split them; new logic goes in a helper.
+- `python3 -B scripts/ci-structure.py size` enforces the line limit (CI and `scripts/ci-local.sh` run it); after
+  a file shrinks, `--update` lowers its number in `scripts/ci-structure.json`.
 
 ## Commits and releases
 
