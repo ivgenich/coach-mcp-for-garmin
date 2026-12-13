@@ -11,7 +11,11 @@ still exists with an identical AST (ast.dump, positions left out) in the same fi
 (also under if or try), docstrings, __all__ and plain aliases (name = other.name) are free. A definition whose name is
 still there with another AST is "changed", one that is nowhere is "lost": either fails. New statements are
 listed as notes. --each checks every commit of BASE..HEAD whose subject starts "Move:" against its parent,
-and there a new statement fails too: a move commit holds moved code, imports and re-exports only.
+and there a new statement fails too: a move commit holds moved code, imports and re-exports only; a range
+with no "Move:" commit fails, since nothing was checked. The limit of the proof: statements are matched as a
+multiset over all changed files, so a deleted definition counts as moved when an identical statement appears
+anywhere (a small helper such as read() that two files define alike), the report may then name the wrong
+pair, and the order of top-level statements is not compared.
 
 test-ids: the test ids that load-only discovery finds in ext/tests, scripts/tests and evals/tests, as each
 suite's CI step loads them (ext/tests and scripts/tests with the history venv, evals/tests with the evals
@@ -223,6 +227,9 @@ def cmd_moves(args: argparse.Namespace) -> int:
         if subject.startswith("Move:"):
             seen += 1
             ok &= report_moves(f"{sha[:10]} {subject[:60]}", check_range(f"{sha}^", sha), True)
+    if not seen:
+        say(f'moves --each: no commit of {args.base}..{args.rev or "HEAD"} starts "Move:": nothing checked, FAIL')
+        return 1
     say(f"moves --each: {seen} Move: commit(s)" + ("" if ok else ", FAIL"))
     return 0 if ok else 1
 

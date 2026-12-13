@@ -147,6 +147,14 @@ class Moves(unittest.TestCase):
         self.assertEqual(p.returncode, 1, p.stdout)
         self.assertIn("new: sneaked: ext/b.py", p.stdout)
 
+    def test_each_fails_when_no_commit_of_the_range_is_a_move(self):
+        # R3 #6: after a squash, or with subjects spelled otherwise, nothing is checked: that is no proof.
+        move_mover(self.repo)
+        self.repo.commit("mover goes to b.py")
+        p = self.repo.run("moves", "base", "--each")
+        self.assertEqual(p.returncode, 1, p.stdout)
+        self.assertIn('moves --each: no commit of base..HEAD starts "Move:": nothing checked, FAIL', p.stdout)
+
     def test_rev_compares_two_commits_and_an_unknown_base_cannot_run(self):
         move_mover(self.repo, body="    return 0\n")
         self.repo.commit("edit")
