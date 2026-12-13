@@ -2303,7 +2303,7 @@ class DocsMatchConfig(unittest.TestCase):
     def test_rules_headings_carry_rules_version(self):
         for module, page, title, const in (
             ("daily_status/consts.py", "daily-status", "Daily status rules", "RULES_VERSION"),
-            ("weekly_status.py", "weekly-status", "Weekly status rules", "RULES_VERSION"),
+            ("weekly_status/base.py", "weekly-status", "Weekly status rules", "RULES_VERSION"),
             ("plan_engine.py", "training-plan", "Plan rules", "RULES_VERSION"),
             ("plan_review.py", "training-plan", "Plan review rules", "REVIEW_RULES_VERSION"),
             ("analyze_activity.py", "analyze-activity", "Analysis rules", "ANALYSIS_RULES_VERSION"),

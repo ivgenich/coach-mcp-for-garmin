@@ -39,7 +39,7 @@ FINGERPRINT_KINDS = ("system", "instructions", "project_text", "tools", "user")
 # (name, file, constant): the server's rules versions, read with ast (never imported: no upstream needed).
 RULES = (
     ("daily", "ext/daily_status/consts.py", "RULES_VERSION"),
-    ("weekly", "ext/weekly_status.py", "RULES_VERSION"),
+    ("weekly", "ext/weekly_status/base.py", "RULES_VERSION"),
     ("compare_periods", "ext/compare_periods.py", "RULES_VERSION"),
     ("analyze_activity", "ext/analyze_activity.py", "ANALYSIS_RULES_VERSION"),
     ("plan", "ext/plan_engine.py", "RULES_VERSION"),
