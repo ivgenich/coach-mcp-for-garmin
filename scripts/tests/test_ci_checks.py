@@ -2772,7 +2772,7 @@ class MypyLoose(unittest.TestCase):
         self.assertIn("note: LOOSE CONFIG", r.stdout)
         self.assertIn("note: FILE ext/launch.py\n", r.stdout)
         self.assertIn("note: FILE evals/runner.py\n", r.stdout)
-        self.assertNotIn("note: FILE ext/plan_engine.py\n", r.stdout)  # strict
+        self.assertNotIn("note: FILE ext/plan_engine/__init__.py\n", r.stdout)  # strict
         self.assertNotIn("note: FILE ext/tests/", r.stdout)
         self.assertIn("mypy-loose: PASS", r.stdout)
 
