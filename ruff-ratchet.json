@@ -28,9 +28,13 @@
   "C901": 62,
   "PLR0915": 215
  },
- "ext/plan_ride.py": {
+ "ext/plan_ride/checks.py": {
   "C901": 39,
   "PLR0915": 137
+ },
+ "ext/plan_ride/fill.py": {
+  "C901": 29,
+  "PLR0915": 96
  },
  "ext/plan_sport_overrides.py": {
   "C901": 43
