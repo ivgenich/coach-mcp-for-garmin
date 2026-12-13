@@ -1668,7 +1668,7 @@ class StatusToolsThroughTheServer(RealServerCase):
             raise KeyError("no-such-key")
 
         with (
-            mock.patch.object(self.launch.daily_status, "build_daily_status", broken),
+            mock.patch("daily_status.report.build_daily_status", broken),
             caught_by_the_override() as caught,
             captured_records() as records,
         ):

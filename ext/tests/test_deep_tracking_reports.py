@@ -251,7 +251,7 @@ def golden_daily(data, **kw):
     async def nothing(*a, **k):
         return None
 
-    with mock.patch.object(ds, "add_plan", nothing):
+    with mock.patch("daily_status.finish.add_plan", nothing):
         return build_daily(data, **kw)
 
 
@@ -540,7 +540,7 @@ class DailyStoreFailures(Quiet):
         gate = threading.Event()
         self.addCleanup(join_plan_threads, gate)
         self.use(Spy(self.store, block_in=("tracked_plan",), gate=gate))
-        with mock.patch.object(ds, "PLAN_TIMEOUT_S", 0.2), self.assertLogs(ds.log, "WARNING") as logs:
+        with mock.patch("daily_status.plan.PLAN_TIMEOUT_S", 0.2), self.assertLogs(ds.log, "WARNING") as logs:
             started = time.monotonic()
             out = build_daily(self.data)
         self.assertLess(time.monotonic() - started, 5.0)
@@ -706,7 +706,7 @@ class DailyPainCap(Quiet):
         gate = threading.Event()
         self.addCleanup(join_plan_threads, gate)
         self.use(Spy(self.store, block_in=("feedback",), gate=gate))
-        with mock.patch.object(ds, "PLAN_TIMEOUT_S", 0.2), self.assertLogs(ds.log, "WARNING"):
+        with mock.patch("daily_status.plan.PLAN_TIMEOUT_S", 0.2), self.assertLogs(ds.log, "WARNING"):
             out = build_daily(data, when=day(2), text_format="markdown")
         self.assertEqual(stable(out), golden)
         join_plan_threads(gate)
@@ -983,7 +983,7 @@ class DailyPainByDate(Quiet):
         self.addCleanup(join_plan_threads, gate)
         self.use(Spy(self.store, block_in=("day_feedback",), gate=gate))
         golden = stable(golden_daily(data, when=day(2), text_format="markdown"))
-        with mock.patch.object(ds, "PLAN_TIMEOUT_S", 0.2), self.assertLogs(ds.log, "WARNING"):
+        with mock.patch("daily_status.plan.PLAN_TIMEOUT_S", 0.2), self.assertLogs(ds.log, "WARNING"):
             out = build_daily(data, when=day(2), text_format="markdown")
         self.assertEqual(stable(out), golden)
         join_plan_threads(gate)
@@ -1060,7 +1060,7 @@ def weekly_fx(acts, schedule_items=(), device=True, hrv=None, sleep=None):
 
 def build_weekly(fx, end_date="", now=None, tz=TZ_NAME, fail=None, **kw):
     now = now or dt.datetime(2026, 12, 7, 6, 30, tzinfo=ZoneInfo(tz))
-    with mock.patch.object(ws, "_load_fit_helpers", tws.fit_helpers()):
+    with mock.patch("weekly_status.fetch._load_fit_helpers", tws.fit_helpers()):
         return asyncio.run(ws.build_weekly_status(tws.FakeClient(fx, fail=fail), end_date, tz=tz, now=now, **kw))
 
 
@@ -1068,7 +1068,7 @@ def golden_weekly(fx, **kw):
     async def nothing(*a, **k):
         return False, None
 
-    with mock.patch.object(ws, "plan_counts", nothing):
+    with mock.patch("weekly_status.report.plan_counts", nothing):
         return build_weekly(fx, **kw)
 
 
@@ -1289,7 +1289,7 @@ class WeeklyAccount(Quiet):
         gate = threading.Event()
         self.addCleanup(join_plan_threads, gate)
         self.use(Spy(self.store, block_in=("links",), gate=gate))
-        with mock.patch.object(ws, "PLAN_TIMEOUT_S", 0.2), self.assertLogs(ds.log, "WARNING"):
+        with mock.patch("weekly_status.report.PLAN_TIMEOUT_S", 0.2), self.assertLogs(ds.log, "WARNING"):
             out = build_weekly(fx)
         self.assertNotIn("training_plan", out)
         join_plan_threads(gate)
