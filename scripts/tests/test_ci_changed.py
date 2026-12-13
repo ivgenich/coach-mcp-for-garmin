@@ -35,7 +35,7 @@ SOURCES = {
     "scripts/tests/test_tool.py": "import test_files as fixtures_of\nNAME = 'ci-tool.py'\n",
     "ext/tests/test_lint.py": "MODULES = ('beta.py',)\n# alpha_beta.py is another name; the tests\n",
     "ext/tests/test_old.py": "import retired\n",
-    # A facade and its parts (plan_engine.py and plan_engine_*.py): the tests load the facade only.
+    # A facade and its parts (launch.py and launch_logging.py): the tests load the facade only.
     "ext/omega.py": "from omega_part import thing\n",
     "ext/omega_part.py": "thing = 1\n",
     "ext/omega_other.py": "X = 2\n",
@@ -106,15 +106,13 @@ class Select(unittest.TestCase):
         )
 
     def test_a_part_of_a_facade_counts_as_the_facade(self):
-        # R4-3 of 1.4.2: plan_engine_fill.py is loaded through plan_engine.py, which the plan tests import.
+        # R4-3 of 1.4.2: a part (launch_logging.py) is loaded through its facade (launch.py), which the tests import.
         self.assertEqual(self.chosen("ext/omega_part.py"), ["ext/tests/test_omega.py"])
         # A module the facade does not import is not a part of it.
         self.assertEqual(self.chosen("ext/omega_other.py"), [])
         src = self.cc.read_sources()
-        self.assertEqual(self.cc.facades("ext/plan_engine_fill.py", src), ["plan_engine"])
-        self.assertEqual(
-            self.cc.select(["ext/plan_engine_fill.py"], src)[0], self.cc.select(["ext/plan_engine.py"], src)[0]
-        )
+        self.assertEqual(self.cc.facades("ext/launch_logging.py", src), ["launch"])
+        self.assertEqual(self.cc.select(["ext/launch_logging.py"], src)[0], self.cc.select(["ext/launch.py"], src)[0])
         self.assertEqual(self.cc.facades("ext/checkin_tools.py", src), [])
 
     def test_eval_paths_select_eval_tests_never_the_tests_folder(self):

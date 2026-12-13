@@ -44,7 +44,7 @@ class Bundle(unittest.TestCase):
             data = write_tiny(tmp)
             zpath = os.path.join(tmp, "lab_bundle.zip")
             names = mb.make(zpath, data)
-            self.assertIn("ext/plan_engine.py", names)
+            self.assertIn("ext/plan_engine/__init__.py", names)
             self.assertIn("ext/test_plan_engine.py", names)  # from ext/tests/, beside the engine as before
             self.assertIn("lab/cloud/lab_pipeline.ipynb", names)
             self.assertIn("lab/data/cases.jsonl", names)
