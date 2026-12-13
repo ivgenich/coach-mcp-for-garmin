@@ -362,6 +362,34 @@ class Setup(Local):
         (got,) = fresh.trend_rows(fp, "run", dt.date.fromisoformat(day), dt.date.fromisoformat(day))
         self.assertEqual(got["metrics_version"], at.METRICS_VERSION)
 
+    def test_the_rederive_needs_no_bound_account(self):
+        """Review 1.4.1 C1: without the plan tools (key mode, or the bundle's box without them) nothing binds the
+        account, and the start still re-derives the rows the analysis tool stored."""
+        import analysis_trend as at
+        from test_analysis_store import run_extract
+
+        self.addCleanup(ast.set_analyzer, ast._ANALYZER["analyzer"])
+        ast.set_analyzer(None)
+        analyze_activity._wire_store()
+        analyzer = ast.analyzer()
+        cfg = self.cfg(PLAN_TOOLS=None, PLAN_TRACKING=None, ACTIVITY_FEEDBACK=None)
+        self.assertFalse(feature_startup.plan_tools_wanted(cfg))
+        store = local_db.store("analysis", self.path)
+        fp = store.account_fp("777")
+        day = (dt.date.today() - dt.timedelta(days=3)).isoformat()
+        for aid in (5, 6):
+            extract = run_extract(day)
+            row = ast.make_row(aid, analyzer.rules_version, analyzer.derive(dict(extract)), extract)
+            store.save(fp, {**row, "metrics_version": at.METRICS_VERSION - 1, "metrics": {}})
+        feature_startup.local_upkeep_round(cfg, None, profile=lambda guard: "777")
+        self.assertEqual(store.recorded_account(), (None, False))
+        with captured_records() as records:
+            feature_startup.start_analysis_setup(cfg).join(10)
+        self.assertIn("analysis store: re-derived 2 stored analysis(es), deleted 0", [r.getMessage() for r in records])
+        self.assertEqual(
+            local_db.store("analysis", self.path).stale(fp, analyzer.rules_version, at.METRICS_VERSION, 10), []
+        )
+
 
 class LaunchStartup(Local):
     def setUp(self):

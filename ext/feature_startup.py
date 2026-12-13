@@ -267,22 +267,28 @@ ANALYSIS_REDERIVE_FAILED = "analysis store: re-deriving the stored analyses fail
 def rederive_without_worker(store, *, batch=ANALYSIS_REDERIVE_BATCH, rounds=ANALYSIS_REDERIVE_ROUNDS):
     """With no history worker (HISTORY_SEARCH off, or LOCAL_DB), nothing else re-derives the stored analyses after
     a rules or metrics version change, and get_metric_trend would list each as older_rules_not_rederived_yet for
-    good. Re-derive the recorded account's rows from their extracts (analysis_store.rederive_rows: no Garmin call),
-    `batch` at a time, at most `rounds` batches; every row is re-derived or deleted, so each batch moves on. The
-    number re-derived. Never raises: a failure is one WARNING line (its type only)."""
+    good. Re-derive the rows of every account that has stale ones (store.stale_accounts: often no account is
+    recorded here, as only the history worker and the local plan tools record one) from their extracts
+    (analysis_store.rederive_rows: no Garmin call, no account's data shown), `batch` at a time, at most `rounds`
+    batches in all; every row is re-derived or deleted, so each batch moves on. Nothing while another Garmin
+    account is flagged. The number re-derived. Never raises: a failure is one WARNING line (its type only)."""
     try:
         import analysis_store
+        import analysis_trend
 
         analyzer = analysis_store.analyzer()
-        fp, _mismatch = store.recorded_account()
-        if not fp or analyzer is None:
+        _fp, mismatch = store.recorded_account()
+        if mismatch or analyzer is None:
             return 0
         done = deleted = 0
-        for _ in range(rounds):
-            out = analysis_store.rederive_rows(store, fp, analyzer, batch)
-            done, deleted = done + out["rederived"], deleted + out["deleted"]
-            if out["seen"] < batch:
-                break
+        left = rounds
+        for fp in store.stale_accounts(analyzer.rules_version, analysis_trend.METRICS_VERSION):
+            while left > 0:
+                left -= 1
+                out = analysis_store.rederive_rows(store, fp, analyzer, batch)
+                done, deleted = done + out["rederived"], deleted + out["deleted"]
+                if out["seen"] < batch:
+                    break
     except Exception as exc:  # noqa: BLE001 - the trend then lists the rows as not re-derived yet
         log.warning(ANALYSIS_REDERIVE_FAILED, _label(exc))
         return 0

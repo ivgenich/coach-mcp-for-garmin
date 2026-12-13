@@ -418,7 +418,8 @@ class SqliteCheckinStore(_Durable, checkin_store.MemoryCheckinStore):
 
 @_durable_ops
 class SqliteAnalysisStore(_Durable, analysis_store.MemoryAnalysisStore):
-    """analysis_store's interface on the local file (no worker: no backfill and no re-derivation here)."""
+    """analysis_store's interface on the local file (no worker: no backfill; the app's start re-derives the rows
+    of an older rules or metrics version, feature_startup.rederive_without_worker)."""
 
     _TABLES = {"rows": "analysis.rows"}
     _OPS = (
@@ -431,6 +432,7 @@ class SqliteAnalysisStore(_Durable, analysis_store.MemoryAnalysisStore):
         "stored",
         "trend_rows",
         "stale",
+        "stale_accounts",
         "retention",
     )
 

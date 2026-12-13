@@ -115,6 +115,17 @@ class PgAnalyses(unittest.TestCase):
         self.assertTrue(self.store.delete(self.fp, 3, "2"))
         self.assertFalse(self.store.delete(self.fp, 3, "2"))
 
+    def test_stale_accounts_lists_each_account_with_stale_rows(self):
+        # review 1.4.1 C1: the app without a worker re-derives every account's rows, none recorded or not
+        self.put(1, TODAY - dt.timedelta(days=1))
+        self.put(2, TODAY - dt.timedelta(days=1), fp=self.other)
+        self.put(3, TODAY - dt.timedelta(days=1), fp=self.other)
+        got = self.store.stale_accounts("2", at.METRICS_VERSION, 10_000)
+        self.assertIn(self.fp, got)
+        self.assertIn(self.other, got)
+        self.assertEqual(got, sorted(set(got)))
+        self.assertNotIn(self.fp, self.store.stale_accounts("1", at.METRICS_VERSION, 10_000))
+
     def test_a_rederived_old_row_never_replaces_a_newer_one(self):
         # review 1.4.1 C20, as test_analysis_store's: the live row of the new rules stays, the old row goes
         day = TODAY - dt.timedelta(days=1)

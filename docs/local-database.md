@@ -46,7 +46,8 @@ Without `LOCAL_DB`, the switches need Postgres as before, and their `--check-con
   own tables.
 - **No worker.** The stored analyses are only the ones `analyze_activity` makes when you ask for them: no
   6-month backfill. After a rules or metrics version change the server re-derives the stored rows itself at its
-  next start, in the background and without calling Garmin; until then `get_metric_trend` lists them as
+  next start, in the background and without calling Garmin (not while the file flags another Garmin account,
+  below); until then `get_metric_trend` lists them as
   `older_rules_not_rederived_yet`.
 
 ## The file

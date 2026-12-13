@@ -192,7 +192,8 @@ A patch release: a local install on your own computer (the Claude Desktop bundle
   ([History worker](docs/history-worker.md)).
 - Stored analyses with no worker (`ANALYSIS_STORE=on` without history search, or `LOCAL_DB`): the app re-derives the
   rows of an older rules or metrics version at each start, in the background, up to 5,000 rows and without calling
-  Garmin, so after the update to metrics version 3 `get_metric_trend` no longer leaves all stored history out as
+  Garmin, for every account the store holds, also when none is recorded (only the worker and the local plan tools
+  record one; nothing while another account is flagged), so after the update to metrics version 3 `get_metric_trend` no longer leaves all stored history out as
   `older_rules_not_rederived_yet` for good; its description says `analyze_activity` stores such a session again
   ([Tools](docs/tools.md#get_metric_trend)).
 

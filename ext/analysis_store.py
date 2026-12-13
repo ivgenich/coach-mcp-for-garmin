@@ -520,6 +520,13 @@ class MemoryAnalysisStore:
             ]
         return rows[:limit]
 
+    def stale_accounts(self, rules_version: str, metrics_version: int, limit: int = 1000) -> List[str]:
+        """Up to `limit` account fingerprints, sorted, that have rows of another rules or metrics version."""
+        rules = _rules(rules_version)
+        with self._lock:
+            fps = {f2 for (f2, _i, v), r in self.rows.items() if v != rules or r["metrics_version"] != metrics_version}
+        return sorted(fps)[:limit]
+
     def retention(self, today: Optional[dt.date] = None, *, only_if_present: bool = False) -> int:
         with self._lock:
             gone = cutoff(today or self._today())
@@ -705,6 +712,16 @@ class PgAnalysisStore(pg_store.PgStore):
                 (_fp(account_fp), _rules(rules_version), int(metrics_version), int(limit)),
             )
         return [dict(zip(ROW_COLUMNS, r)) for r in rows]
+
+    def stale_accounts(self, rules_version: str, metrics_version: int, limit: int = 1000) -> List[str]:
+        with self.transaction() as c:
+            rows = self._rows(
+                c,
+                f"SELECT DISTINCT account_fp FROM {TABLE} WHERE rules_version <> %s OR metrics_version <> %s "
+                "ORDER BY account_fp LIMIT %s",
+                (_rules(rules_version), int(metrics_version), int(limit)),
+            )
+        return [str(r[0]) for r in rows]
 
     def retention(self, today: Optional[dt.date] = None, *, only_if_present: bool = False) -> int:
         gone = cutoff(today or self._today())
