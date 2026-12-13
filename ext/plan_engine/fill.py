@@ -1,5 +1,6 @@
-"""Placement (plan_engine, rules 6, 7 and 11): the sessions of a week laid on its days (fill_week), the fallbacks and
-their warnings, the B-race notes, week 0 and the limits report.
+"""Placement (plan_engine, rules 6, 7 and 11): the sessions of a week laid on its days (fill_week), the dry fill
+(_free_dry) and a week cut to a limit (_cap_week). The long run's and the quality days are in place, the helpers
+(displaced runs, the long and easy runs, B-race notes, week 0) in fill_parts.
 
 Pure and standard library only; plan_engine re-exports every name here.
 """

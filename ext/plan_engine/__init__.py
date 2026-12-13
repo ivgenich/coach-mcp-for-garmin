@@ -54,15 +54,16 @@ plans are the same as in v3):
 Units: Meters, Seconds and MetersPerSecond are NewTypes, converted to km, minutes and min/km only in the
 answer, so mypy catches a km/m or pace/speed mix-up.
 
-The engine's modules (1.4.2: split from this file by area, no rule changed): plan_engine_core (units, RULES, the
-inputs, steps and sessions, _planner), plan_engine_weeks (weeks, phases, B windows, Context, long-run limits),
-plan_engine_paces (goal, predictions, pace bands, context, check_inputs), plan_engine_calendar (calendar stand-ins),
-plan_engine_load (the planned ACWR and the load cap), plan_engine_history (a stored plan rebuilt),
-plan_engine_targets (weekly targets), plan_engine_fill (placement), plan_engine_checks (invariants, long_said,
-feasibility), plan_engine_overrides (overrides), plan_engine_answer (the answer JSON, the rules on a stored plan).
-This module keeps the rest (build_plan, what-if, assess, selfcheck) and re-exports every public name of the others,
-so plan_engine.X reaches each of them; a private name (_x) is reached here only when this module uses it, else in
-its own module.
+The engine's modules (split by area in 1.4.2, a package since 1.4.3; no rule changed): rules (units, RULES,
+PlanError), sessions (steps and sessions), planners (_planner), inputs (the inputs and the snapshot), weeks (weeks,
+phases, B windows, Context, long-run limits), paces (goal, predictions, pace bands, context, check_inputs), calendar
+(calendar stand-ins), model (the planned ACWR), cap (the load cap), history (a stored plan rebuilt), targets (weekly
+targets), fill_parts, place and fill (placement), checks (invariants, long_said, feasibility), overrides, answer
+(the answer JSON, the rules on a stored plan), build_core (the build's core), pacing (race pacing), after (the
+checks and warnings after the build), samples (selfcheck's data) and whatif (the what-if's parts). This module keeps
+build_plan, what_if, what_if_sport, assess and selfcheck (they call build_plan) and re-exports every public name of
+the others, so plan_engine.X reaches each of them; a private name (_x) is reached here only when this module, or
+code that left it in 1.4.3, uses it, else in its own module.
 """
 
 from __future__ import annotations
