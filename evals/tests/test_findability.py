@@ -44,6 +44,17 @@ class Pure(unittest.TestCase):
         self.assertIn("C: t ranks 9, worse than its known 8", fail[1])
         self.assertEqual(notes, ["E: now in the top 5; remove it from evals/findability.toml [known]"])
 
+    def test_a_pinned_case_must_find_its_skill_first(self):
+        def r(case_id, skill):
+            return F.Rank(case_id, "p", "t", 1, (), skill)
+
+        fail, _ = F.failures([r("A", "x"), r("A", "x"), r("B", "y"), r("C", None)], {}, {"A": "x", "B": "z", "C": "z"})
+        self.assertEqual(
+            fail,
+            ["B: finds the skill y first, not z ('p')", "C: finds the skill none first, not z ('p')"],
+        )
+        self.assertEqual(F.failures([r("B", "y")], {})[0], [])
+
     def test_targets(self):
         cases = {c.id: c for c in load_cases(CASES_DIR)}
         self.assertEqual(F.targets(cases["T01"]), [(("get_daily_status",), False)])
@@ -60,6 +71,10 @@ class Pure(unittest.TestCase):
         self.addCleanup(os.unlink, f.name)
         with self.assertRaises(ValueError):
             F.load_rules(f.name)
+        pinned = F.load_skill_rules()
+        self.assertEqual(pinned["A01"], "workout-review")
+        self.assertTrue({"S04", "S09", "S13", "S15"} <= set(pinned))
+        self.assertNotIn("race-week", pinned.values())
 
 
 @unittest.skipUnless(HAVE_UPSTREAM, NEEDS_UPSTREAM)
@@ -79,7 +94,7 @@ class OnTheServedTools(unittest.TestCase):
         cls.ranks = F.rank_all(cls.cases, serve)
 
     def test_every_case_tool_is_findable_or_a_known_miss(self):
-        fail, _ = F.failures(self.ranks, F.load_rules())
+        fail, _ = F.failures(self.ranks, F.load_rules(), F.load_skill_rules())
         self.assertEqual(fail, [], "\n" + F.table([r for r in self.ranks if r.miss]))
 
     def test_most_case_tools_are_in_the_top_five(self):
@@ -99,6 +114,11 @@ class OnTheServedTools(unittest.TestCase):
         ranks = F.rank_all([c for c in self.cases if c.id in ("T01", "T07")], planted)
         fail, _ = F.failures(ranks, F.load_rules())
         self.assertTrue(any(f.startswith("T01: get_daily_status ranks") for f in fail), fail)
+
+    def test_race_week_comes_first_for_no_week_or_day_prompt(self):
+        # 1.4.2: race-week took S04, S09, S13 and S15 before its description was narrowed.
+        firsts = {r.case_id: r.skill for r in self.ranks}
+        self.assertEqual([c for c, s in firsts.items() if s == "race-week"], [])
 
 
 if __name__ == "__main__":

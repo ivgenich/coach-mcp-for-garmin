@@ -1,6 +1,6 @@
 ---
 name: plan-week
-description: The coming week of a training plan. Use when the athlete asks what their plan has this week, wants to see or adjust the next days of a stored plan, or wants a new plan previewed. Reads the stored plan and the server's previews; nothing is written to Garmin.
+description: A training plan and its coming week. Use when the athlete asks what their plan has this week, wants to see or adjust the next days of a stored plan, asks whether a race goal is realistic, or wants a new plan built or previewed, for a race or a fitness plan with no race. Reads the stored plan and the server's previews; nothing is written to Garmin.
 ---
 
 # Plan the week

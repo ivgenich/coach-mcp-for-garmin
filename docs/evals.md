@@ -695,7 +695,9 @@ the descriptions the server serves now? The search is the BM25 of the `ToolSearc
 process. A tool below the top 5 (the API tool search's default results) is a miss.
 `evals/tests/test_findability.py` runs it in the normal offline test leg and fails on a new miss, or on a known
 miss (`evals/findability.toml`, with the rank it may keep) that got worse; it also fails a planted
-description that drops the words a prompt uses. The output also names the skill each prompt finds first.
+description that drops the words a prompt uses. The output also names the skill each prompt finds first, and
+the lint fails when a case pinned in `evals/findability.toml` `[skills]` finds another skill first (1.4.2: the
+new `race-week` skill came first for the week's and the day's prompts until its description was narrowed).
 
 A prompt is not what a model types into a search, so the lint is a floor: it catches a description that loses
 a user's words (a text cut, a rename) before any live run. The API's own search also reads argument names and

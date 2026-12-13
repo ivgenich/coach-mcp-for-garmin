@@ -11,8 +11,10 @@ default results) is a miss. The lint fails on a miss, unless evals/findability.t
 may keep (a known miss): it then fails only when the rank gets worse. A known miss that now ranks in the top TOP
 is reported, so its line can go.
 
-The skills (ext/skills, as the server serves them) are ranked the same way, for reading only: the skill each
-prompt finds first.
+The skills (ext/skills, as the server serves them) are ranked the same way: the skill each prompt finds first.
+evals/findability.toml [skills] pins that first skill for some cases (1.4.2: a skill whose name or description
+over-matches takes the prompts of another, as race-week once took the week's and the day's); the lint fails when
+a pinned case finds another skill first.
 
 A prompt is not what a model types into a search; the lint is a floor: a description that loses the words a
 user says (a text cut, a rename) shows here before a live run. The API's own BM25 also reads argument names and
@@ -44,7 +46,7 @@ class Rank:
     tool: str  # the tool ranked (for tools_any: the best ranked of them)
     rank: int | None  # 1 is first; None when the search does not find it at all
     top: tuple  # the first TOP tools the search finds
-    skill: str | None  # the skill the prompt finds first (reading only)
+    skill: str | None  # the skill the prompt finds first (checked for the cases [skills] pins)
 
     @property
     def miss(self) -> bool:
@@ -153,10 +155,28 @@ def load_rules(path=RULES) -> dict:
     return {k: None if v == NOT_FOUND else v for k, v in known.items()}
 
 
-def failures(ranks: list[Rank], known: dict) -> tuple[list, list]:
-    """(failures, notes): a miss not listed, a known miss ranked worse than listed (or not found), and, as notes,
-    known misses that now rank in the top TOP."""
+def load_skill_rules(path=RULES) -> dict:
+    """{case id: the skill its prompt must find first} from evals/findability.toml ([skills])."""
+    with open(path, "rb") as f:
+        doc = tomllib.load(f)
+    pinned = doc.get("skills", {})
+    if not isinstance(pinned, dict) or not all(isinstance(v, str) and v for v in pinned.values()):
+        raise ValueError(f"{path}: [skills] maps a case id to the skill its prompt finds first")
+    return dict(pinned)
+
+
+def failures(ranks: list[Rank], known: dict, skills: dict | None = None) -> tuple[list, list]:
+    """(failures, notes): a miss not listed, a known miss ranked worse than listed (or not found), a pinned case
+    whose prompt finds another skill first (`skills`, [skills]), and, as notes, known misses that now rank in the
+    top TOP."""
     fail, notes = [], []
+    seen: set = set()
+    for r in ranks:
+        want = (skills or {}).get(r.case_id)
+        if want is not None and r.case_id not in seen:
+            seen.add(r.case_id)
+            if r.skill != want:
+                fail.append(f"{r.case_id}: finds the skill {r.skill or 'none'} first, not {want} ({r.prompt!r})")
     worst: dict = {}
     for r in ranks:
         worst[r.case_id] = max(worst.get(r.case_id, 0), r.rank or 10_000)
@@ -194,7 +214,7 @@ def main(argv=None) -> int:
 
     ranks = rank_all(load_cases(args.cases_dir))
     print(table(ranks))
-    fail, notes = failures(ranks, load_rules())
+    fail, notes = failures(ranks, load_rules(), load_skill_rules())
     hits = sum(1 for r in ranks if not r.miss)
     print(f"\n{hits} of {len(ranks)} case tools in the top {TOP}")
     for n in notes:

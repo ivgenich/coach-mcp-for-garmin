@@ -1,6 +1,6 @@
 ---
 name: weekly-review
-description: Weekly training review. Use when the athlete asks how their week went, for a week in review, or how this week compares with an earlier one. Reads the weekly status and the server's period comparison and reports their numbers as given.
+description: Weekly training review. Use when the athlete asks what they did this week, how their week went, for a week in review, a note on the week for their coach, or how this week compares with an earlier week. Reads the weekly status and the server's period comparison and reports their numbers as given.
 ---
 
 # Weekly review

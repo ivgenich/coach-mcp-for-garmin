@@ -16,3 +16,24 @@ L19 = 8
 S13 = 8
 # A Hebrew prompt: the keyword search has no Hebrew word to match (the API's own search is not tested here).
 H07 = "not found"
+
+# The skill each case's prompt must find first (1.4.2). race-week once came first for the week's and the day's
+# prompts (S04, S09, S13, S15) and morning-check-in for "How was today's swim?" (A01); these pins keep them fixed.
+[skills]
+A01 = "workout-review"
+U01 = "workout-review"
+O02 = "morning-check-in"
+S09 = "morning-check-in"
+S13 = "morning-check-in"
+S15 = "morning-check-in"
+T01 = "morning-check-in"
+X01 = "morning-check-in"
+S01 = "weekly-review"
+S04 = "weekly-review"
+T02 = "weekly-review"
+N01 = "weekly-review"
+L01 = "plan-week"
+L17 = "plan-week"
+L33 = "plan-week"
+L34 = "plan-week"
+T06 = "race-pacing"
