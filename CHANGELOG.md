@@ -37,7 +37,7 @@ and so what a MAJOR, MINOR or PATCH release may change:
   `--python 3.12` keep working.
 - CI calls tools with data through the wheel, the `.mcpb` and the image over a fake Garmin, checks that the local
   database survives a restart and that no fixture value reaches the log. Windows joins the local-install check
-  (not yet blocking).
+  (not yet blocking; not yet passed).
 - The plan engine (`ext/plan_engine.py`, about 8,800 lines) is split by area into eleven `plan_engine_*.py`
   modules; `plan_engine` re-exports every name, and no plan changed (the golden plans' `content_hash` is unchanged).
 - `label todo` lists no_redecide, red_flag_referral and missing_not_estimated first.
@@ -60,9 +60,11 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - Docs: Python 3.14 in the local install lines and maintainer notes; Render, Fly.io and Coolify say the maintainer
   does not test them on each release; a step-by-step
   [restore drill](docs/maintenance.md#restore-drill-about-45-minutes) against a throwaway Railway Postgres.
+- The local install needs uv 0.9.0 or newer (it fetches Python 3.14).
 
 ### Fixed
 
+- The eval gate fails a replay run and a run with nothing gated, instead of printing GATE PASSED.
 - On the local install, `coach-garmin-login` and the server's log name `coach-garmin-login` and Claude, not
   `garmin-mcp-auth` or "your MCP client".
 - Code-scanning alert #49: a backtracking regex in the eval ladder grader; what it matches is unchanged.
