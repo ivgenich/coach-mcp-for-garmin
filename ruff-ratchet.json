@@ -35,8 +35,12 @@
  "ext/plan_sport_overrides.py": {
   "C901": 43
  },
- "ext/plan_swim.py": {
+ "ext/plan_swim/checks.py": {
   "C901": 55,
+  "PLR0915": 167
+ },
+ "ext/plan_swim/fill.py": {
+  "C901": 43,
   "PLR0915": 186
  },
  "ext/plan_tri.py": {
