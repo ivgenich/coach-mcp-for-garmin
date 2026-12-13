@@ -664,7 +664,7 @@ def read_only_server_class(base, allowed):
             # before Garmin. Never logs the value.
             try:
                 refused = (
-                    refused_argument(name, arguments) or bool_number_argument(self._coach_schema(name), arguments)
+                    refused_argument(name, arguments) or bool_number_argument(_tool_schema(self, name), arguments)
                     if name in allowed
                     else None
                 )
@@ -713,15 +713,6 @@ def read_only_server_class(base, allowed):
                         name, "ok" if group is None else "error", group, time.monotonic() - started, result, guard
                     )
                 _CALL_GROUP.reset(token)
-
-        def _coach_schema(self, name):
-            """The tool's input schema as the SDK keeps it; None when it has none or cannot be read (then no bool
-            check, never a refused call)."""
-            try:
-                tool = self._tool_manager.get_tool(name)
-                return None if tool is None else tool.parameters
-            except Exception:  # noqa: BLE001 - an SDK without _tool_manager: the tools' own checks remain
-                return None
 
         async def _coach_call_tool(self, name, arguments, context=None):
             import anyio.to_thread
@@ -789,6 +780,16 @@ def read_only_server_class(base, allowed):
                 )
 
     return ReadOnlyFastMCP
+
+
+def _tool_schema(server, name):
+    """The tool's input schema as the SDK keeps it; None when it has none or cannot be read (then no bool check,
+    never a refused call)."""
+    try:
+        tool = server._tool_manager.get_tool(name)
+        return None if tool is None else tool.parameters
+    except Exception:  # noqa: BLE001 - an SDK without _tool_manager: the tools' own checks remain
+        return None
 
 
 def _is_input_required(result):
