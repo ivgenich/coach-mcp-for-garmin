@@ -517,6 +517,12 @@ is, why the risk is acceptable here, and what removes the entry. After the date 
 until someone reviews the entry; an entry that matches no fixable High or Critical finding any
 more fails too, so it gets removed.
 
+While an entry stands, review it once a month, before its date: the Monday scheduled run fails on
+the first Monday after the date even when no code changed. Look for a release that carries the fix
+(for Caddy, its releases page); if there is one, bump and remove the entry; if not, move the date
+(at most 30 days from the day you check) and write "Checked <date>" with what you found in the
+comment above `IMAGE_SCAN_IGNORES`.
+
 To bump grype: take the four lines (Linux x86_64 and aarch64, macOS arm64 and x86_64) from the
 release's `grype_<version>_checksums.txt` and change them in `scripts/ci-tools.sh` (Dependabot
 does not read that file). grype downloads its vulnerability database on each run; a database
