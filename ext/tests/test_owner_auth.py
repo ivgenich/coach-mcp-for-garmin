@@ -2174,7 +2174,7 @@ class Refresh(SignInCase):
         self.assertEqual(self.grant_reasons(), [None])
 
     def test_the_replay_map_is_bounded(self):
-        with mock.patch.object(owner_auth, "REPLAY_MAX_ENTRIES", 2):
+        with mock.patch.object(owner_auth.provider, "REPLAY_MAX_ENTRIES", 2):
             flows = [self.flow]
             for _ in range(2):
                 self.clock.advance(1)  # grants are listed by creation time
