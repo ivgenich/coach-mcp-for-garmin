@@ -62,6 +62,11 @@ CATALOGUE: Tuple[SkillSpec, ...] = (
         "race-pacing",
         frozenset({"get_courses", "get_course_profile", "get_race_predictions", "get_heart_rate_zones"}),
     ),
+    # 1.4.2: the days before a race, with the same tools as race-pacing; its numbers come only from those.
+    SkillSpec(
+        "race-week",
+        frozenset({"get_courses", "get_course_profile", "get_race_predictions", "get_heart_rate_zones"}),
+    ),
     SkillSpec(
         "plan-week",
         frozenset({"plan_get", "plan_assess", "plan_preview", "get_daily_status", "get_scheduled_workouts"}),

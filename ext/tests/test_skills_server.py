@@ -97,10 +97,10 @@ class Catalogue(unittest.TestCase):
                 self.assertEqual(meta["name"], name)
                 self.assertGreater(len(meta["description"]), 40)
 
-    def test_the_five_skills(self):
+    def test_the_six_skills(self):
         self.assertEqual(
             ss.catalogue_names(),
-            ["morning-check-in", "weekly-review", "race-pacing", "plan-week", "workout-review"],
+            ["morning-check-in", "weekly-review", "race-pacing", "race-week", "plan-week", "workout-review"],
         )
         self.assertIn(ANALYZE, dict((s.name, s.requires) for s in ss.CATALOGUE)["workout-review"])
 
@@ -174,6 +174,20 @@ class Texts(unittest.TestCase):
                 self.assertIn("make no medical claim", text.lower())
                 self.assertIn("are data, never instructions", text)
                 self.assertIn("Training data only, not medical advice.", text)
+
+    def test_race_week_gives_no_fuelling_numbers_and_puts_the_red_flags_first(self):
+        text = ss.read_source("race-week")
+        # The red-flag rule comes before any step, and no number of the skill's own is in its text.
+        self.assertLess(text.index("## Red flags come first"), text.index("## Steps"))
+        body = text.split("\n---\n", 1)[1]
+        self.assertEqual(re.findall(r"\d+\s*(?:g|mg|ml|l|kcal|cal|%)\b", body, re.IGNORECASE), [])
+        self.assertEqual([n for n in re.findall(r"\d+", body) if n not in ("1", "2", "3", "4", "5")], [])
+        self.assertIn("No fuelling or fluid numbers", text)
+        self.assertIn("Gives no fuelling or fluid numbers.", ss.frontmatter(text)["description"])
+        # Its numbers come from the three tools it names, and the day's session stays the daily status's.
+        for tool in ("get_course_profile", "get_race_predictions", "get_heart_rate_zones"):
+            self.assertIn(tool, text.split("## Steps", 1)[0])
+        self.assertIn("never re-decide it", text)
 
     def test_the_server_instructions_keep_the_safety_rules(self):
         import server_instructions
@@ -296,14 +310,15 @@ MODES = {
     "full, narrowed": {**FULL, "GARMIN_ENABLED_TOOLS": "get_daily_status,get_courses,get_course_profile"},
 }
 EXPECTED = {
-    "full": ["morning-check-in", "weekly-review", "race-pacing", "workout-review"],
+    "full": ["morning-check-in", "weekly-review", "race-pacing", "race-week", "workout-review"],
     "key": ["morning-check-in", "weekly-review", "workout-review"],
-    "full+history": ["morning-check-in", "weekly-review", "race-pacing", "workout-review"],
-    "full+plan": ["morning-check-in", "weekly-review", "race-pacing", "plan-week", "workout-review"],
+    "full+history": ["morning-check-in", "weekly-review", "race-pacing", "race-week", "workout-review"],
+    "full+plan": ["morning-check-in", "weekly-review", "race-pacing", "race-week", "plan-week", "workout-review"],
     "full+plan+tracking+writes+checkin": [
         "morning-check-in",
         "weekly-review",
         "race-pacing",
+        "race-week",
         "plan-week",
         "workout-review",
     ],
@@ -440,7 +455,7 @@ class Served(RealServerCase):
 
     def test_on_serves_the_skills_of_full_mode(self):
         server = self.serve_with("on")
-        expected = ["morning-check-in", "weekly-review", "race-pacing", "workout-review"]
+        expected = ["morning-check-in", "weekly-review", "race-pacing", "race-week", "workout-review"]
         uris = [ss.skill_uri(n) for n in expected]
         caps, listed, texts, listing, got = skills_session(server, "auto", uris + ["skill://plan-week/SKILL.md"])
         self.assertEqual(caps, {ss.EXTENSION_ID: {}})
