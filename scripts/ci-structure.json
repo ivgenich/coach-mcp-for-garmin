@@ -95,7 +95,6 @@
   "ext/tests/test_worker_garmin.py": 849,
   "ext/tool_errors.py": 992,
   "ext/weekly_status.py": 2163,
-  "scripts/ci-checks.py": 2956,
   "scripts/ci-unittest.py": 1418,
   "scripts/deploy.sh": 1447,
   "scripts/e2e-local.py": 879,
