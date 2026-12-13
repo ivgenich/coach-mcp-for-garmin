@@ -439,7 +439,10 @@ def cmd_run(args, client_factory=None, harness=None) -> int:
         finished=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     )
     write_json(os.path.join(run_dir, "config.json"), config)
-    say(f"spent ${budget.spent:.4f} in {budget.calls} API calls; results in {run_dir}")
+    if args.replay:
+        say(f"replayed {budget.calls} recorded answers (no API call, $0); results in {run_dir}")
+    else:
+        say(f"spent ${budget.spent:.4f} in {budget.calls} API calls; results in {run_dir}")
     if stopped:
         say(f"incomplete: stopped at --max-usd {args.max_usd:.2f}")
         return 3

@@ -142,6 +142,17 @@ class Selection(unittest.TestCase):
         trials = {c.id: n for c, _, n in plan}
         self.assertEqual((trials["T01"], trials["S10"]), (3, 10))
 
+    def test_no_arm_case_brings_the_client_tool_search(self):
+        # Review L7 of 1.4.2: the API's search tool and the client ToolSearch fake in one request would blur what an
+        # arm measures. No arm case names client tools (M01 and M02 are tool_choice.toml's, not the routine's).
+        by_id = {c.id: c for c in self.cases}
+        with_extra = {
+            i: by_id[i].extra_tools for i in variants.TOOL_SEARCH_CASES if getattr(by_id[i], "extra_tools", ())
+        }
+        self.assertEqual(with_extra, {})
+        for name in ("api_all", "api_deferred", "api_core"):
+            self.assertFalse(variants.get(name).deferred, name)  # so the runner adds no ToolSearch either
+
     def test_named_cases_run_the_arm_and_their_own_asked_variants(self):
         plan = cli.select(self.cases, ["T01", "L05"], False, ["instr", "api_all"], None)
         self.assertEqual(
@@ -250,6 +261,8 @@ class ReplayThroughTheRunner(unittest.TestCase):
     def test_the_run_finishes_without_a_key_and_passes(self):
         self.assertEqual(self.rc, 0, self.out)
         self.assertIn("no API call, no key, no cost", self.out)
+        self.assertIn("replayed 12 recorded answers (no API call, $0)", self.out)  # L9 of 1.4.2
+        self.assertNotIn("API calls", self.out)
         with open(os.path.join(self.run_dir, "config.json"), encoding="utf-8") as f:
             config = json.load(f)
         self.assertEqual(config["replay"], RECORDING)
@@ -352,6 +365,32 @@ class ReplayFile(unittest.TestCase):
             for key in rec["trials"]:
                 case_id, variant = key.split("/")[:2]
                 self.assertIn(variant, variants.experiment_names(), key)
+
+    def test_a_paused_turn_is_recorded_as_paused(self):
+        # L8 of 1.4.2: the runner continues a pause_turn with a second assistant message; the recording keeps it.
+        search = [{"type": "server_tool_use", "id": "srvtoolu_1", "name": "tool_search_tool_regex", "input": {}}]
+        call = [{"type": "tool_use", "id": "toolu_1", "name": "get_daily_status", "input": {}}]
+        result = [{"type": "tool_result", "tool_use_id": "toolu_1", "content": "{}"}]
+        answer = [{"type": "text", "text": "ok"}]
+        tr = {
+            "case_id": "T01",
+            "variant": "api_all",
+            "trial": 1,
+            "stop_reason": "end_turn",
+            "messages": [
+                {"role": "user", "content": "x"},
+                {"role": "assistant", "content": search},
+                {"role": "assistant", "content": call},
+                {"role": "user", "content": result},
+                {"role": "assistant", "content": answer},
+            ],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            os.makedirs(os.path.join(tmp, "transcripts"))
+            with open(os.path.join(tmp, "transcripts", "T01__api_all__t1.json"), "w", encoding="utf-8") as f:
+                json.dump(tr, f)
+            steps = replay.record(tmp)["trials"]["T01/api_all/t1"]
+        self.assertEqual([s["stop_reason"] for s in steps], ["pause_turn", "tool_use", "end_turn"])
 
     def test_a_missing_trial_is_an_error_not_a_guess(self):
         client = replay.ReplayClient({"trials": {"T01/api_all": [{"content": [], "stop_reason": "end_turn"}]}})

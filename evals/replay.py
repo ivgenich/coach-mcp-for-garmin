@@ -1,6 +1,6 @@
 """Replay a recorded run through the real runner and server: no API key, no network, no cost.
 
-    scripts/evals.sh run --replay evals/fixtures/replay/tool_search.json --variants api_all,api_deferred,api_core
+    scripts/evals.sh run --replay evals/recordings/tool_search.json --variants api_all,api_deferred,api_core --cases T01,H02
     python -m evals.replay record <run_dir> <out.json>      a recording from a live run's transcripts
 
 A recording is JSON: {"schema": 1, "model": the model it answers as, "source": where its answers come from,
@@ -20,7 +20,8 @@ catches a request the real API would answer with a 400:
 - every tool_reference in the history names a tool of the request.
 
 record(run_dir) turns a run's transcripts into a recording: each assistant message becomes a response (its
-stop_reason "tool_use" when it calls a client tool, else the trial's own), with zero usage. Replaying it re-runs the
+stop_reason "tool_use" when it calls a client tool, "pause_turn" when another assistant message follows it, the
+trial's own for the last one, else "end_turn"), with zero usage. Replaying it re-runs the
 same answers through today's server and graders: what changed is the code, not the model.
 
 Standard library only.
@@ -154,6 +155,17 @@ def _response(content: list, stop: str) -> dict:
     }
 
 
+def _stop_of(content: list, last: bool, following: list, tr: dict) -> str:
+    """The stop_reason a recorded assistant message had: "tool_use" when it calls a client tool; "pause_turn" when
+    another assistant message follows it directly (the runner continues a paused turn without a user message);
+    the trial's own for its last message; else "end_turn"."""
+    if any(b.get("type") == "tool_use" for b in content if isinstance(b, dict)):
+        return "tool_use"
+    if following and following[0].get("role") == "assistant":
+        return "pause_turn"
+    return (tr.get("stop_reason") or "end_turn") if last else "end_turn"
+
+
 def record(run_dir: str) -> dict:
     """A recording of the run's transcripts (see the module docstring), keyed by case, variant and trial."""
     tdir = os.path.join(run_dir, "transcripts")
@@ -165,14 +177,12 @@ def record(run_dir: str) -> dict:
         with open(os.path.join(tdir, name), encoding="utf-8") as f:
             tr = json.load(f)
         model = model or tr.get("model") or ""
-        assistant = [m for m in tr.get("messages") or [] if m.get("role") == "assistant"]
+        messages = tr.get("messages") or []
+        at = [i for i, m in enumerate(messages) if m.get("role") == "assistant"]
         steps = []
-        for i, m in enumerate(assistant):
-            content = m.get("content") if isinstance(m.get("content"), list) else []
-            calls = any(b.get("type") == "tool_use" for b in content if isinstance(b, dict))
-            last = i == len(assistant) - 1
-            stop = "tool_use" if calls else (tr.get("stop_reason") or "end_turn") if last else "end_turn"
-            steps.append(_response(content, stop))
+        for n, i in enumerate(at):
+            content = messages[i].get("content") if isinstance(messages[i].get("content"), list) else []
+            steps.append(_response(content, _stop_of(content, n == len(at) - 1, messages[i + 1 : i + 2], tr)))
         if steps:
             trials[f"{tr['case_id']}/{tr['variant']}/t{tr['trial']}"] = steps
     return {"schema": SCHEMA, "model": model, "source": f"recorded from {os.path.basename(run_dir)}", "trials": trials}
