@@ -6,22 +6,22 @@
 [![Glama MCP server listing](https://glama.ai/mcp/servers/ivgenich/coach-mcp-for-garmin/badges/score.svg)](https://glama.ai/mcp/servers/ivgenich/coach-mcp-for-garmin)
 
 **Install the coach on your computer** for Claude Desktop or Claude Code: free, no server. It needs
-[uv](https://docs.astral.sh/uv/getting-started/installation/), on Windows, Linux or a Mac with Apple
+[uv](https://docs.astral.sh/uv/getting-started/installation/) 0.9.0 or newer (`uv self update`), on Windows, Linux or a Mac with Apple
 silicon. In `full` mode, first log in to Garmin once in a terminal (your email, password and the
 code Garmin sends):
 
 ```sh
-uvx --python 3.12 --from git+https://github.com/ivgenich/coach-mcp-for-garmin@v1.4.1 coach-garmin-login
+uvx --python 3.14 --from git+https://github.com/ivgenich/coach-mcp-for-garmin@v1.4.2 coach-garmin-login
 ```
 
 - **Claude Desktop:** open
-  [coach-mcp-for-garmin.mcpb](https://github.com/ivgenich/coach-mcp-for-garmin/releases/download/v1.4.1/coach-mcp-for-garmin.mcpb),
+  [coach-mcp-for-garmin.mcpb](https://github.com/ivgenich/coach-mcp-for-garmin/releases/download/v1.4.2/coach-mcp-for-garmin.mcpb),
   click **Install**, and fill in the Garmin mode and your time zone. Tick **Keep plans, check-ins and
   analyses on this computer** to keep those too.
 - **Claude Code:** one line (put your own time zone):
 
   ```sh
-  claude mcp add garmin-coach --scope user --env GARMIN_AUTH=full --env REPORT_TZ=Europe/London -- uvx --python 3.12 --from git+https://github.com/ivgenich/coach-mcp-for-garmin@v1.4.1 coach-garmin
+  claude mcp add garmin-coach --scope user --env GARMIN_AUTH=full --env REPORT_TZ=Europe/London -- uvx --python 3.14 --from git+https://github.com/ivgenich/coach-mcp-for-garmin@v1.4.2 coach-garmin
   ```
 
 - **On your phone and on claude.ai:** deploy your own server instead: [Quickstart](#quickstart).
@@ -158,12 +158,13 @@ Each person runs their own server, so each person pays for their own hosting.
 - **Course profile** (`get_course_profile`): the climbs of a saved course.
 - **Your Garmin data** through upstream's read-only tools: activities, sleep, HRV, Body Battery,
   VO2max and more ([every tool, per mode](docs/tools.md)).
+- **On by default:** [skills](docs/skills.md), workflow guides for Claude (`SKILLS=off` turns them off).
 - **Optional, off by default:** [history search](docs/history-search.md) ("find weeks like this
   one"), [training plans](docs/training-plan.md) with
   [feedback per activity](docs/training-plan.md#feedback-per-activity), the
   [morning check-in](docs/tools.md#morning-check-in),
-  [stored activity analyses](docs/tools.md#stored-activity-analyses) with their trends,
-  [skills](docs/skills.md) (workflow guides for Claude) and [tracing](docs/tracing.md). The plans cover
+  [stored activity analyses](docs/tools.md#stored-activity-analyses) with their trends, and
+  [tracing](docs/tracing.md). The plans cover
   running races from 3 km to the marathon, bike and swim events, triathlons, plans of several
   sports, and a fitness plan with no race. They need `full` mode, and history search on a server or the
   [local database](docs/local-database.md) on your computer. They are
@@ -295,7 +296,8 @@ All pages, grouped: [docs/README.md](docs/README.md).
   [Troubleshooting](docs/troubleshooting.md) · [Tracing](docs/tracing.md) ·
   [History worker](docs/history-worker.md)
 - **Develop:** [How it works](docs/how-it-works.md) · [MCP protocol](docs/protocol.md) ·
-  [Evals](docs/evals.md) · [ext/README.md](ext/README.md) ·
+  [Evals](docs/evals.md) · [Evals report](docs/evals-report.md) (what the evals have shown, with dates) ·
+  [ext/README.md](ext/README.md) ·
   [Lab: a trained plan-edit agent](lab/README.md)
 
 ## License and credit

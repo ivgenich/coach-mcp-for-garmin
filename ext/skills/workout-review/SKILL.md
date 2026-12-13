@@ -1,6 +1,6 @@
 ---
 name: workout-review
-description: Review of one finished workout. Use when the athlete asks how a session went, whether they hit their reps, or how a swim's lengths looked. Reads the server's analysis of one activity, set by set against its targets, and reports it as given.
+description: Review of one finished workout. Use when the athlete asks how a finished session went, how today's or yesterday's swim, run or ride was, whether they hit their reps, or how a swim's lengths looked. Reads the server's analysis of one activity, set by set against its targets, and reports it as given.
 ---
 
 # Workout review

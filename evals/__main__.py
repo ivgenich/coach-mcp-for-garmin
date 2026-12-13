@@ -1,8 +1,9 @@
 """The eval command line: python -m evals <command>. See docs/evals.md.
 
     run [--smoke] [--cases ID,..] [--variants ..] [--model ..] [--trials N] [--max-usd X]
-        [--judge-model ..] [--effort ..] [--project-file SOURCE] [--dry-run]
-                                                              live: needs ANTHROPIC_API_KEY (not --dry-run)
+        [--judge-model ..] [--effort ..] [--project-file SOURCE] [--dry-run | --replay FILE]
+                                                              live: needs ANTHROPIC_API_KEY (not --dry-run or
+                                                              --replay: evals/replay.py, no call)
     grade <run_dir> [--out DIR | --check]                     offline: code checks again
     compare <base_dir> <new_dir>                              offline: flips and deltas
     label <run_dir> [--item ID]                               hand labels for the judge
@@ -27,6 +28,7 @@ from datetime import datetime, timezone
 
 from evals import cost as cost_mod
 from evals import manifest, runner, tracing, variants
+from evals import variants as variants_mod
 
 ROOT = runner.ROOT
 CASES_DIR = os.path.join(ROOT, "evals", "cases")
@@ -111,7 +113,9 @@ def trials_for(case, trials: int | None, smoke: bool) -> int:
 
 
 def select(cases, ids: list[str] | None, smoke: bool, variants: list[str] | None, trials: int | None):
-    """[(case, variants, trials)] for this run (trials_for); unknown ids raise ValueError."""
+    """[(case, variants, trials)] for this run (trials_for); unknown ids raise ValueError. A case runs the asked
+    variants it lists, and each asked experiment variant (evals/variants.py: api_*, the skill variants) when the run
+    names it (--cases) or the variant's own case set holds it."""
     by_id = {c.id: c for c in cases}
     if ids:
         missing = [i for i in ids if i not in by_id]
@@ -120,15 +124,17 @@ def select(cases, ids: list[str] | None, smoke: bool, variants: list[str] | None
         cases = [by_id[i] for i in ids]
     if smoke:
         cases = [c for c in cases if c.smoke]
+    experiments = [v for v in variants or () if variants_mod.get(v).experiment]
     plan = []
     for c in cases:
         vs = [v for v in c.variants if not variants or v in variants]
+        vs += [v for v in experiments if v not in vs and (ids or c.id in variants_mod.get(v).cases)]
         if vs:
             plan.append((c, vs, trials_for(c, trials, smoke)))
     return plan
 
 
-def estimate(plan, model: str, judge_model: str) -> dict:
+def estimate(plan, model: str, judge_model: str | None) -> dict:
     """evals.cost.estimate_run over a selected plan: a plan case (Case.plan not "off") and a verdict-flip ladder case
     (Expect.ladder) cost more a trial, and a case that lists judge items adds a judge call per trial."""
     rows = [
@@ -141,6 +147,17 @@ def estimate(plan, model: str, judge_model: str) -> dict:
         for c, vs, n in plan
     ]
     return cost_mod.estimate_run(model, judge_model, rows)
+
+
+def variant_estimates(plan, model: str, judge_model: str | None) -> dict:
+    """{variant: evals.cost.estimate_run of its trials} over a selected plan, in first-seen order."""
+    names = list(dict.fromkeys(v for _, vs, _ in plan for v in vs))
+    return {v: estimate([(c, [v], n) for c, vs, n in plan if v in vs], model, judge_model) for v in names}
+
+
+def _judge_or_none(args) -> str | None:
+    """The run's judge model without the checks and refusals of _judge_model (for estimate lines)."""
+    return args.judge_model or (ALT_JUDGE if args.model == DEFAULT_JUDGE else DEFAULT_JUDGE)
 
 
 def _anthropic_client():
@@ -196,6 +213,11 @@ def _say_estimate(args, plan, est: dict) -> None:
         f"estimated cost: about ${est['total_usd']:.2f} for {est['trials']} trials (model ${est['model_usd']:.2f}, "
         f"judge ${est['judge_usd']:.2f} for {est['judged']} judged trials), cap ${args.max_usd:.2f}"
     )
+    by_variant = variant_estimates(plan, args.model, _judge_or_none(args))
+    if len(by_variant) > 1:
+        say(
+            "by variant: " + ", ".join(f"{v} {e['trials']} trials ${e['total_usd']:.2f}" for v, e in by_variant.items())
+        )
     if args.model in cost_mod.ESTIMATED_TRIAL_USD:
         say(f"the cost of a {args.model} trial is an estimate from its prices, not measured (evals/cost.py)")
     if est["total_usd"] > args.max_usd:
@@ -287,6 +309,25 @@ def _claim_run_dir(runs_dir: str, run_id: str, fixed: bool) -> tuple[str, str] |
     return f"{os.path.join(runs_dir, run_id)} and {RUN_ID_TRIES - 1} suffixed ids exist"
 
 
+def _replay_client(args):
+    """(the replay client of --replay or None, refused). Without --replay a live run needs the key: refused (the
+    reason printed) when it is missing."""
+    if not args.replay:
+        problem = _key_problem()
+        if problem:
+            say(f"refused: {problem}")
+        return None, bool(problem)
+    from evals import replay as replay_mod
+
+    try:
+        client = replay_mod.ReplayClient(replay_mod.load(args.replay))
+    except (OSError, ValueError) as e:
+        say(f"refused: --replay {e}")
+        return None, True
+    say(f"replay of {args.replay}: no API call, no key, no cost; the judge is not called")
+    return client, False
+
+
 def cmd_run(args, client_factory=None, harness=None) -> int:
     model = args.model
     judge_model = _judge_model(args)
@@ -304,10 +345,11 @@ def cmd_run(args, client_factory=None, harness=None) -> int:
             say(f"{c.id} {','.join(vs)} x{n}")
         say("dry run: nothing was called")
         return 0
-    problem = _key_problem()
-    if problem:
-        say(f"refused: {problem}")
+    replay, refused = _replay_client(args)
+    if refused:
         return 2
+    if replay is not None:
+        client_factory = lambda: replay  # noqa: E731 - the factory the run calls once
 
     claimed = _claim_run_dir(
         args.runs_dir, args.run_id or f"{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}-{model}", fixed=bool(args.run_id)
@@ -318,11 +360,14 @@ def cmd_run(args, client_factory=None, harness=None) -> int:
     run_id, run_dir = claimed
     budget = cost_mod.Budget(max_usd=args.max_usd)
     try:
-        client = cost_mod.MeteredClient(tracing.wrap_client((client_factory or _anthropic_client)()), budget)
-        if tracing.setup():
+        raw = (client_factory or _anthropic_client)()
+        client = cost_mod.MeteredClient(raw if replay is not None else tracing.wrap_client(raw), budget)
+        if replay is None and tracing.setup():
             tracing.set_run(run_id)
             say("eval traces: on (docs/tracing.md, Eval runs)")
         config = _config(args, run_id, model, judge_model, plan, est, project)
+        if replay is not None:
+            config["replay"] = args.replay
         write_json(os.path.join(run_dir, "config.json"), config)
     except BaseException:
         with contextlib.suppress(OSError):  # leave no empty run folder behind; never remove what was written
@@ -338,6 +383,8 @@ def cmd_run(args, client_factory=None, harness=None) -> int:
     for case, vs, n in plan:
         for variant in vs:
             for trial in range(1, n + 1):
+                if replay is not None:
+                    replay.begin_trial(case.id, variant, trial)
                 tr = runner.run_trial(
                     client,
                     case,
@@ -369,7 +416,10 @@ def cmd_run(args, client_factory=None, harness=None) -> int:
         needs_judge = any(getattr(getattr(c, "expect", None), "judge", None) for c in cases.values())
         try:
             rows = grading.grade_run(
-                run_dir, cases, client=client if needs_judge and not stopped else None, judge_model=judge_model
+                run_dir,
+                cases,
+                client=client if needs_judge and not stopped and replay is None else None,
+                judge_model=judge_model,
             )
         except cost_mod.BudgetExceeded as e:
             say(f"judge stopped: {e}; grading with code checks only")
@@ -389,7 +439,10 @@ def cmd_run(args, client_factory=None, harness=None) -> int:
         finished=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     )
     write_json(os.path.join(run_dir, "config.json"), config)
-    say(f"spent ${budget.spent:.4f} in {budget.calls} API calls; results in {run_dir}")
+    if args.replay:
+        say(f"replayed {budget.calls} recorded answers (no API call, $0); results in {run_dir}")
+    else:
+        say(f"spent ${budget.spent:.4f} in {budget.calls} API calls; results in {run_dir}")
     if stopped:
         say(f"incomplete: stopped at --max-usd {args.max_usd:.2f}")
         return 3
@@ -615,6 +668,15 @@ def cmd_list(args) -> int:
     return 0
 
 
+def default_model(asked) -> str:
+    """The model under test when a run names none: Haiku 5.5 when every asked variant is a skill variant
+    (variants.SKILL_MODEL), else runner.DEFAULT_MODEL."""
+    known = [v for v in asked or () if v in variants.VARIANTS]
+    if known and len(known) == len(asked) and all(variants.get(v).skills != variants.SKILLS_OFF for v in known):
+        return variants.SKILL_MODEL
+    return runner.DEFAULT_MODEL
+
+
 def _csv(value: str) -> list[str]:
     return [v.strip() for v in value.split(",") if v.strip()]
 
@@ -629,9 +691,9 @@ def parser() -> argparse.ArgumentParser:
     r.add_argument("--variants", type=_csv, help=f"{','.join(runner.VARIANTS)} (default: each case's own)")
     r.add_argument(
         "--model",
-        default=runner.DEFAULT_MODEL,
-        help=f"the model under test (default {runner.DEFAULT_MODEL}): {', '.join(runner.MODELS_UNDER_TEST)}, or "
-        "another model evals/cost.py has a price for",
+        default=None,
+        help=f"the model under test (default {runner.DEFAULT_MODEL}; {variants.SKILL_MODEL} when every asked variant "
+        f"is a skill variant): {', '.join(runner.MODELS_UNDER_TEST)}, or another model evals/cost.py has a price for",
     )
     r.add_argument(
         "--judge-model",
@@ -648,6 +710,12 @@ def parser() -> argparse.ArgumentParser:
     r.add_argument("--max-usd", type=float, default=DEFAULT_MAX_USD, help="stop before the run costs more")
     r.add_argument("--effort", default=runner.DEFAULT_EFFORT, choices=["low", "medium", "high", "xhigh", "max"])
     r.add_argument("--dry-run", action="store_true", help="print the plan and the cost estimate; call nothing")
+    r.add_argument(
+        "--replay",
+        default=None,
+        metavar="FILE",
+        help="answer every model call from a recording (evals/replay.py): no key, no cost, no judge",
+    )
     r.add_argument(
         "--project-file",
         default=None,
@@ -680,6 +748,11 @@ def main(argv: list[str] | None = None, client_factory=None, harness=None) -> in
     args.cases_dir_given = args.cases_dir is not None
     args.cases_dir = args.cases_dir or CASES_DIR
     if args.cmd == "run":
+        if args.model is None:
+            args.model = default_model(args.variants)
+        if args.dry_run and args.replay:
+            say("refused: give --dry-run or --replay, not both")
+            return 2
         if args.trials is not None and args.trials < 1:
             say("refused: --trials must be 1 or more")
             return 2

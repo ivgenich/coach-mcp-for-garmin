@@ -17,6 +17,7 @@ import unittest
 from unittest import mock
 
 import plan_engine as pe
+import plan_engine_overrides
 import plan_review as pr
 import plan_store as ps
 import plan_tools as pt
@@ -450,7 +451,7 @@ class OverrideOnRebuild(RebuildCase):
             no_easy(b)
             return [{"edit": o.echo()}], []
 
-        with mock.patch.object(pe, "_apply_one", edit):
+        with mock.patch.object(plan_engine_overrides, "_apply_one", edit):
             applied, refused = pe.apply_overrides(weeks, ctx)
         self.assertEqual(applied, [])
         self.assertEqual([r["rule"] for r in refused], ["easy_share"])

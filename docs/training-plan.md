@@ -2689,7 +2689,7 @@ G3, G6 and G17-G19) and names more weeks in a triathlon's `fewer_run_days` (G13-
   under the 4 km easy minimum, so they are one run. A triathlon's run already had both rules (`_cap_at_long_run`,
   `fewer_run_days`). Now in a plan of runs the long run takes what an easy or strides run of the week's split has
   over it (not in a week with a blocked date, whose runs rule 11 holds), 100 m at a time from the longest such run,
-  so the week keeps its km, up to the long run's own caps (`plan_engine._long_most`: a normal week's long target; a
+  so the week keeps its km, up to the long run's own caps (`plan_engine_fill._long_most`: a normal week's long target; a
   reduced week's share of the week, the distance's longest long run, the time cap and the long run it scales; and
   the calendar's room, rule 3's late limit and rule 7's B-race limit on its day): G2's week 4 is a 7.5 km strides
   run and a 7.6 km long run. What the long run cannot take stays on the easy runs (cutting them to the long run
@@ -2740,7 +2740,7 @@ others change warnings only. G1-G19 change only in
   Sunday's easy runs were both gone). Such a day now takes no share of the easy km, so the other easy runs
   stay as they are. The easy run whose day the moved session takes is still lost, and `blocked_run_dropped`
   names it, with its date in `dates`: "week 5: the 4.1 km run on 2028-01-01, whose day a session moved off a
-  blocked date takes" (`plan_engine._runs_displaced`; an easy run the new layout has on a day that held none
+  blocked date takes" (`plan_engine_fill._runs_displaced`; an easy run the new layout has on a day that held none
   counts as that run kept). A day is said so only when the week without blocked dates has the session now on
   it (its role or key) on a blocked date, and such a day is named first; a day the new layout gives to a
   session from an open day says "whose day the week's new layout gives to another session" (it said the
@@ -2760,7 +2760,7 @@ others change warnings only. G1-G19 change only in
   2027-12-07 (the load cap would hold it at 4.0 km without the blocked date)", or "(the load cap would drop it
   without the blocked date)". The second number is found by the cap's own cuts on the week without blocked
   dates in the blocked week's place, as the plan stands when that week is placed
-  (`plan_engine._lost_after_cap`); a cut a later pass makes (after a moved session, an override) is not in it.
+  (`plan_engine_load._lost_after_cap`); a cut a later pass makes (after a moved session, an override) is not in it.
   In a plan of runs only: a plan of several sports caps the load of all its sports together and keeps the
   plain text. Report only: no session changes.
 - **Two given counts: the supporting sport's yields.** The item above lets a supporting sport's

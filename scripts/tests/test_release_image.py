@@ -200,11 +200,11 @@ class Pins(unittest.TestCase):
 
     def test_the_jobs_that_only_run_imagetools_start_no_moving_builder(self):
         # Security review S7: a bare setup-buildx-action boots BuildKit from moby/buildkit:buildx-stable-1.
-        # verify uses the docker driver (no container). merge still has the bare step: it pushes, and a change
-        # there ships alone in a patch release (docs/maintenance.md, "A change to how the images are
-        # published"); delete it from this list when that release lands.
+        # verify and merge use the docker driver (no container); the build jobs pin the BuildKit image.
         bare = "docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1"
-        self.assertIn("      - uses: " + bare + "\n        with:\n          driver: docker\n", read(RELEASE))
+        self.assertEqual(
+            read(RELEASE).count("      - uses: " + bare + "\n        with:\n          driver: docker\n"), 2
+        )
         unpinned = []
         for name, lines in jobs(RELEASE).items():
             code = text.code_lines("\n".join(lines))
@@ -213,7 +213,7 @@ class Pins(unittest.TestCase):
                     following = code[i + 1 : i + 3]
                     if not any("driver: docker" in f or "driver-opts: image=" in f for f in following):
                         unpinned.append(name)
-        self.assertEqual(unpinned, ["merge"])
+        self.assertEqual(unpinned, [])
 
     def test_the_python_is_ci_ymls(self):
         want = re.findall(r'(?m)^  FULL_PYTHON: "(\d+\.\d+\.\d+)"', read(text.WORKFLOW))

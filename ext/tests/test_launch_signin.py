@@ -263,7 +263,14 @@ class SignInMain(UpstreamCase):
             served.append(server)
             self.run_environ = dict(os.environ)  # what uvicorn.Config would read
 
-        base = {"GARMIN_MCP_STATELESS_HTTP": "true", "GARMIN_MCP_HOST": "127.0.0.1", "GARMIN_MCP_PORT": "8331", **FULL}
+        # SKILLS off: skills are on by default from 1.4.2, and these tests compare the sign-in settings without them.
+        base = {
+            "GARMIN_MCP_STATELESS_HTTP": "true",
+            "GARMIN_MCP_HOST": "127.0.0.1",
+            "GARMIN_MCP_PORT": "8331",
+            "SKILLS": "off",
+            **FULL,
+        }
         with contextlib.ExitStack() as stack:
             stack.enter_context(mock.patch.dict(os.environ, {**base, **env}))
             for key in (
@@ -374,13 +381,13 @@ class SignInMain(UpstreamCase):
         )
         self.assertEqual(mcp2_compat._asgi_middleware, [])
 
-    def test_a_guessable_owner_secret_is_logged_at_start(self):
-        # Security review S6 (1.4.1): the server starts, with one warning line that never holds the secret.
+    def test_a_guessable_owner_secret_stops_the_start(self):
+        # Security review S6: a warning in 1.4.1, refused from 1.4.2 with one fixed line that never holds it.
         weak = "passwordpassword1234567890abcdef"
         with mock.patch.object(auth_store, "SECRET_FP_ITERATIONS", 1000):
             server, err, code, logs = self.serve(sign_in_env(self.db, OWNER_SECRET=weak, SETUP_PAGE="off"))
-        self.assertIsNone(code, err)
-        self.assertIn("sign-in: " + auth_config.WARN_A17, logs)
+        self.assertEqual(code, 1)
+        self.assertIn("launch: config error: " + auth_config.ERR_A17, err)
         self.assertNotIn(weak, "\n".join(logs) + err)
 
     def test_main_with_the_real_owner_auth(self):
@@ -689,15 +696,13 @@ class SignInCheckConfig(unittest.TestCase):
         self.assertEqual(errors, [line])
         opened.assert_called_once_with(self.db)
 
-    def test_a_guessable_owner_secret_is_a_warning_line(self):
-        # Security review S6 (1.4.1): a warning, not an error; 1.4.2 will refuse it.
+    def test_a_guessable_owner_secret_is_an_error_line(self):
+        # Security review S6: a warning line in 1.4.1, an error from 1.4.2.
         weak = "passwordpassword1234567890abcdef"
         with contextlib.redirect_stderr(io.StringIO()) as err:
             code = self.launch._check_config_cli(sign_in_env(self.db, REPORT_TZ="UTC", OWNER_SECRET=weak))
-        lines = err.getvalue().splitlines()
-        self.assertEqual(code, 0)
-        self.assertEqual(lines[0], "launch: config warning: " + auth_config.WARN_A17)
-        self.assertTrue(lines[-1].startswith("launch: config OK"), lines)
+        self.assertEqual(code, 1)
+        self.assertEqual(err.getvalue().splitlines(), ["launch: config error: " + auth_config.ERR_A17])
         self.assertNotIn(weak, err.getvalue())
         with contextlib.redirect_stderr(io.StringIO()) as err:
             self.assertEqual(self.launch._check_config_cli(sign_in_env(self.db, REPORT_TZ="UTC")), 0)

@@ -1,6 +1,6 @@
 ---
 name: race-pacing
-description: Pacing a race or a saved course. Use when the athlete asks how to pace a race route, where the climbs are, or what finish time the server predicts. Reads the saved course's climb profile, the race predictions and the heart-rate zones and reports their numbers as given.
+description: Pacing a race or a saved course. Use when the athlete asks how to pace a race route, where the climbs are, or what finish time the server predicts. Reads the saved course's climb profile, the race predictions and the heart-rate zones and reports their numbers as given. Not for the final days before an entered race.
 ---
 
 # Race pacing

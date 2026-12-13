@@ -59,9 +59,24 @@ def write_tool(name, destructive, read_only=False, idempotent=True, open_world=T
     }
 
 
+SKILL_TEXT = "---\nname: morning-check-in\ndescription: d\n---\n# Morning\n"
+
+
+def skill_entry(name, text=SKILL_TEXT, size=None):
+    uri = f"skill://{name}/SKILL.md"
+    data = text.encode()
+    digest = "sha256:" + hashlib.sha256(data).hexdigest()
+    return {
+        "uri": uri,
+        "frontmatter": {"name": name, "description": "d"},
+        "resources": [{"uri": uri, "digest": digest, "size": len(data) if size is None else size}],
+    }
+
+
 class Stub(BaseHTTPRequestHandler):
     tools = []
     called = []
+    skills = [skill_entry("morning-check-in")]  # None: skills/list answers "Method not found" (SKILLS=off)
     instructions = "the instructions"
     offer_write = True
     state = {}
@@ -156,6 +171,13 @@ class Stub(BaseHTTPRequestHandler):
             }
         elif method == "tools/list":
             result = {"tools": type(self).tools}
+        elif method == "skills/list":
+            if type(self).skills is None:
+                self.reply(200, {"jsonrpc": "2.0", "id": rid, "error": {"code": -32601, "message": "Method not found"}})
+                return
+            result = {"skills": type(self).skills}
+        elif method == "resources/read":
+            result = {"contents": [{"uri": body["params"]["uri"], "text": SKILL_TEXT}]}
         elif method == "tools/call":
             name = body["params"]["name"]
             type(self).called.append(name)
@@ -238,6 +260,19 @@ class Probe(unittest.TestCase):
             lines["write-tools"],
         )
         self.assertEqual(Stub.called, ["get_stats"])
+
+    def test_a_ctx_property_in_an_input_schema_fails(self):
+        # H1 of 1.4.2: on Python 3.14 plan_commit listed ctx and ran without the confirmation round.
+        bad = dict(write_tool("plan_commit", False), inputSchema={"type": "object", "properties": {"ctx": {}}})
+        code, lines = self.run_probe(
+            [read_tool("get_stats"), bad], "get_stats,plan_commit", "--write-tools", "plan_commit"
+        )
+        self.assertEqual(code, 1)
+        self.assertIn(
+            "FAIL  probe/tools/no-ctx: no input schema has a ctx property; has: plan_commit", lines["tools/no-ctx"]
+        )
+        code, lines = self.run_probe([read_tool("get_stats")], "get_stats")
+        self.assertIn("PASS  probe/tools/no-ctx", lines["tools/no-ctx"])
 
     def test_write_tools_fail_on_wrong_hints_or_a_missing_tool(self):
         tools = [
@@ -338,6 +373,31 @@ class Probe(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertTrue(lines["oauth/consent-box"].startswith("FAIL"))
         self.assertTrue(lines["oauth/grant"].startswith("FAIL"))
+
+    def test_skills_are_listed_and_read_back(self):
+        tools = [read_tool("get_stats")]
+        try:
+            code, lines = self.run_probe(tools, "get_stats")
+            self.assertEqual(code, 0, lines)
+            self.assertIn("1 skills: morning-check-in", lines["skills"])
+            self.assertIn("PASS  probe/skills/read", lines["skills/read"])
+            code, lines = self.run_probe(tools, "get_stats", "--expect-skills", "morning-check-in,race-week")
+            self.assertEqual(code, 1)
+            self.assertIn("FAIL  probe/skills", lines["skills"])
+            Stub.skills = [skill_entry("morning-check-in", size=3)]
+            code, lines = self.run_probe(tools, "get_stats")
+            self.assertEqual(code, 1)
+            self.assertIn("wrong or missing: skill://morning-check-in/SKILL.md", lines["skills/read"])
+            Stub.skills = []
+            code, lines = self.run_probe(tools, "get_stats")
+            self.assertEqual(code, 1, "a server with skills on lists at least one")
+            Stub.skills = None
+            code, lines = self.run_probe(tools, "get_stats", "--expect-skills", "none")
+            self.assertEqual(code, 0, lines)
+            code, lines = self.run_probe(tools, "get_stats")
+            self.assertEqual(code, 1)
+        finally:
+            Stub.skills = [skill_entry("morning-check-in")]
 
     def test_usage_errors(self):
         for extra in (("--write-tools", "delete_workout"), ("--write-tools", "get_stats")):

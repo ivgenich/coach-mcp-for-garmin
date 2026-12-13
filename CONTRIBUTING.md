@@ -35,10 +35,27 @@ files in a temporary folder (`tempfile`): each worker has one of its own. More o
 
 The other CI steps (the full test leg with upstream garmin_mcp and the pinned mcp, the linters,
 the secret scan) run on your computer with `scripts/ci-local.sh`: run
-`scripts/ci-local.sh --setup` once (it needs network and `python3.10` and `python3.12`), then
-`scripts/ci-local.sh`. It writes nothing into the repository. The container smoke test needs
+`scripts/ci-local.sh --setup` once (it needs network and `python3.10` and `python3.14`), then
+`scripts/ci-local.sh`. It stops when a venv it built runs another Python than the image's (a venv
+from before 1.4.2's move to 3.14): run `--setup` again. It writes nothing into the repository. The container smoke test needs
 Docker: `scripts/ci-smoke.sh`; so does the Docker Compose path test, `scripts/ci-compose.sh`
 (`scripts/ci-local.sh --compose`). More: [ext/README.md](ext/README.md).
+
+The data path end to end, with no Docker and no Garmin account (it needs uv and network for the first
+install): `python3 -B scripts/ci-data-probe.py stdio --work "$(mktemp -d)" -- uvx --python 3.14 --from . coach-garmin`
+starts the server from this checkout as a user does, over the eval harness's fake Garmin, calls tools with
+data (one with a failing Garmin call), restarts it on the same local database with a client that declines the
+check-in form (nothing may be stored), and checks that no input schema has a `ctx` property and that its log
+holds no fixture value (`--mcpb DIR` does the same for an unpacked bundle). CI runs it in the local-install job,
+and over HTTP in the image (`scripts/ci-smoke.sh`). uv reuses its build of this folder until `pyproject.toml`
+changes: after editing `ext/`, run `touch pyproject.toml` first, or the server runs the old code.
+
+The skills and the check-in confirm form end to end: `scripts/e2e-skills-forms.py`, with the full venv's Python
+(`~/.cache/coach-mcp-ci/venv-full/bin/python -B scripts/e2e-skills-forms.py`). It starts the real server over
+stdio and HTTP and connects with the official client, with and without form support, in both protocols. CI runs
+it in the `tests (full)` job, and `scripts/ci-local.sh` beside its `e2e` step. The eval tests run through
+`scripts/ci-eval-tests.py` (the evals venv), which fails on a skip it does not list: a package that stops
+importing must not turn a test class into a silent skip.
 
 Before a commit, the quick check is `scripts/ci-local.sh --changed`: only the test modules your
 change touches (the tests that load a changed module or name a changed file; everything that
@@ -58,11 +75,11 @@ on 300 fixed-seed random inputs in every test run, and checks that each target f
 is broken. A defect a target finds gets a test there (an `expectedFailure` one until it is fixed).
 
 CI's `fuzz` job runs each target for 60 seconds under [atheris](https://github.com/google/atheris), a
-coverage-guided fuzzer built on libFuzzer. atheris has wheels for Linux x86_64 only (Python 3.12 or newer),
+coverage-guided fuzzer built on libFuzzer. atheris has wheels for Linux x86_64 only (CI runs it on Python 3.14, the image's),
 so it is pinned by hash in a file of its own, `config/requirements-fuzz.txt`. On such a machine:
 
 ```bash
-python3.12 -m venv /tmp/fuzz-venv
+python3.14 -m venv /tmp/fuzz-venv
 /tmp/fuzz-venv/bin/pip install --require-hashes --no-deps -r config/requirements-fuzz.txt
 mkdir -p /tmp/fuzz-corpus   # new inputs go into the first folder, not into the repository
 /tmp/fuzz-venv/bin/python -B ext/tests/fuzz/fuzz_atheris.py log_redact /tmp/fuzz-corpus \
@@ -81,6 +98,10 @@ holds hidden characters (`scripts/ci-checks.py text-scan` refuses them in a text
   `python3 -B scripts/ci-checks.py complexity` (no file that `ruff.toml` lets over the size limits grows
   past its own recorded size, `ruff-ratchet.json`, and no function there past the repository's ceiling,
   `SIZE_CEILING` in that script). Shell scripts pass `shellcheck`.
+- No Python module, shell script or Markdown page over 800 lines appears, and none that is over grows:
+  `python3 -B scripts/ci-structure.py size` checks them against `scripts/ci-structure.json`, which lists
+  the files over 800 today and the paths left out (AGENTS.md, "Small files"). A file that shrank is only
+  noted; `python3 -B scripts/ci-structure.py size --update` lowers its number.
 - Layout: `ruff format .` with the ruff `.github/ci-requirements.txt` pins; CI runs `ruff format --check`.
 - Types: `mypy` passes (strict, on the modules `mypy.ini` lists in `files`), and so does
   `python3 -B scripts/ci-checks.py mypy-loose` (`check_untyped_defs` on every other module of `ext/`,

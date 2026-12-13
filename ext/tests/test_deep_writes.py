@@ -47,6 +47,7 @@ def wait_for(cond, timeout=10.0):
 
 class LateLanding(b.DeepBase):
     def test_a_middle_upload_that_lands_late_is_adopted_once(self):
+        self.svc = self.service(join_s=b.BLOCKED_JOIN_S)  # a write blocks on purpose: do not wait 10 s for it
         pid, c = self.preview()
         self.garmin.faults["upload"] = {2: BLOCK}
         out = self.commit(pid, c["token"])
@@ -69,6 +70,7 @@ class LateLanding(b.DeepBase):
         self.assert_no_double_writes()
 
     def test_a_late_schedule_is_settled_from_the_calendar_once(self):
+        self.svc = self.service(join_s=b.BLOCKED_JOIN_S)  # a write blocks on purpose: do not wait 10 s for it
         pid, c = self.preview()
         self.garmin.faults["schedule"] = {3: BLOCK}
         self.assertEqual(self.commit(pid, c["token"])["status"], "unknown")

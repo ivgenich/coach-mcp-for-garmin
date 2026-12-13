@@ -10,10 +10,16 @@ from your phone or on claude.ai, deploy it instead: the [Quickstart](../README.m
 
 ## What you need
 
-- Claude Desktop or Claude Code, on macOS, Windows or Linux.
+- Claude Desktop or Claude Code, on macOS, Windows or Linux. Every change is checked on Linux and macOS:
+  CI starts the server as the `uvx` line and the bundle do and calls its tools with test data, the
+  local database across a restart included. Windows: CI runs the same check there
+  since 1.4.2, and it passed for 1.4.2, but it does not yet stop a release when it fails.
 - [uv](https://docs.astral.sh/uv/getting-started/installation/), the Python package manager
-  (`brew install uv` on a Mac with Homebrew). You do not need Python itself: uv fetches Python 3.12
-  the first time.
+  (`brew install uv` on a Mac with Homebrew). You do not need Python itself: uv fetches Python 3.14
+  the first time (the image's Python since 1.4.2). That needs uv 0.9.0 (October 2025) or newer, the
+  first that fetches Python 3.14: check with `uv --version`, update with `uv self update` (or
+  `brew upgrade uv`). A line or config that still says `--python 3.12` keeps working: 3.12 is the
+  oldest Python the server runs on.
 - Your [Garmin mode](garmin-login.md#choose-a-mode), `full` or `key`, and your time zone as an IANA
   name, such as `Europe/London`.
 - Not an Intel Mac: the bundle and the `uvx` line cannot install on a Mac with an Intel processor,
@@ -25,13 +31,18 @@ from your phone or on claude.ai, deploy it instead: the [Quickstart](../README.m
 In a terminal:
 
 ```sh
-uvx --python 3.12 --from git+https://github.com/ivgenich/coach-mcp-for-garmin@v1.4.1 coach-garmin-login
+uvx --python 3.14 --from git+https://github.com/ivgenich/coach-mcp-for-garmin@v1.4.2 coach-garmin-login
 ```
 
 It asks for your Garmin email, password and the code Garmin sends. The password is used once and
 never stored. The login is saved in your home folder, in `.garminconnect` (with a copy in
 `.garminconnect_base64`), and the server reads it from there. Several failed logins in a row can
 rate-limit your Garmin account for hours, so check what you type.
+
+The login is upstream garmin-mcp's, and from 1.4.2 its messages name this install's own command and
+next step: `coach-garmin-login` (also for `--verify`, `--diagnose` and `--force-reauth`) and "Add
+Coach MCP for Garmin to Claude", not `garmin-mcp-auth` or "your MCP client". The server's own
+messages in Claude's MCP log do the same.
 
 In `key` mode skip this step: [create a key](garmin-login.md#key-mode-create-a-key) instead.
 
@@ -48,7 +59,7 @@ In `key` mode skip this step: [create a key](garmin-login.md#key-mode-create-a-k
 4. Optional: tick **Keep plans, check-ins and analyses on this computer** to keep them in one file
    on your computer ([Local database](local-database.md)). It is off unless you tick it.
 
-The first start takes a minute or two: uv downloads Python 3.12 and the server's packages, exactly
+The first start takes a minute or two: uv downloads Python 3.14 and the server's packages, exactly
 the versions in the bundle's `uv.lock`, each checked by its hash. The server runs from the bundle's
 own files: nothing is built on your computer.
 
@@ -61,7 +72,7 @@ release (`shasum -a 256 coach-mcp-for-garmin.mcpb`), or check where it was built
 One line (`full` mode; put your own time zone):
 
 ```sh
-claude mcp add garmin-coach --scope user --env GARMIN_AUTH=full --env REPORT_TZ=Europe/London -- uvx --python 3.12 --from git+https://github.com/ivgenich/coach-mcp-for-garmin@v1.4.1 coach-garmin
+claude mcp add garmin-coach --scope user --env GARMIN_AUTH=full --env REPORT_TZ=Europe/London -- uvx --python 3.14 --from git+https://github.com/ivgenich/coach-mcp-for-garmin@v1.4.2 coach-garmin
 ```
 
 In `key` mode use `--env GARMIN_AUTH=key --env GARMIN_PERSONAL_API_KEY=<your key>` instead. Claude
@@ -75,7 +86,7 @@ The same command works in Claude Desktop without the bundle: in its config file
   "mcpServers": {
     "garmin-coach": {
       "command": "uvx",
-      "args": ["--python", "3.12", "--from", "git+https://github.com/ivgenich/coach-mcp-for-garmin@v1.4.1", "coach-garmin"],
+      "args": ["--python", "3.14", "--from", "git+https://github.com/ivgenich/coach-mcp-for-garmin@v1.4.2", "coach-garmin"],
       "env": {"GARMIN_AUTH": "full", "REPORT_TZ": "Europe/London"}
     }
   }
@@ -107,8 +118,8 @@ Without the local database these features need `DATABASE_URL`, and the server do
 on and no database. [History search](history-search.md) and writing plans to the Garmin calendar need
 the hosted setup.
 
-[Skills](skills.md) need no database: with the `uvx` line, add `SKILLS=on` to its `env` (the bundle has
-no setting for them).
+[Skills](skills.md) need no database and are on by default from 1.4.2; `SKILLS=off` in the `uvx` line's
+`env` turns them off (the bundle has no setting for them).
 
 ## Where things live
 
@@ -126,8 +137,10 @@ account through them. [SECURITY.md](../SECURITY.md#the-local-install) says more.
 
 ## Update
 
-The bundle: download the new release's `coach-mcp-for-garmin.mcpb` and open it again. The `uvx`
-line: change the version after `@v` to the new release's.
+First update uv (`uv self update`, or `brew upgrade uv`): from 1.4.2 the server runs on Python 3.14,
+which uv fetches from version 0.9.0 on. The bundle: download the new release's
+`coach-mcp-for-garmin.mcpb` and open it again. The `uvx` line: change the version after `@v` to the
+new release's.
 
 ## Remove
 

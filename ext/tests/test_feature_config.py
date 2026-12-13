@@ -365,10 +365,11 @@ class History(unittest.TestCase):
             "PLAN_WRITES": bad,
             "PLAN_TRACKING": bad,
             "ACTIVITY_FEEDBACK": bad,
+            "CHECKIN_FORM": bad,
             "SKILLS": bad,
         }
         want = [fc.ERR_T1, fc.ERR_H4, fc.ERR_C1, fc.ERR_A1, fc.ERR_H6, fc.ERR_H3, fc.ERR_H7, fc.ERR_H9]
-        want += [fc.ERR_P1, fc.ERR_P2, fc.ERR_P_TRACKING_VALUE, fc.ERR_P_ACTIVITY_VALUE, fc.ERR_S1]
+        want += [fc.ERR_P1, fc.ERR_P2, fc.ERR_P_TRACKING_VALUE, fc.ERR_P_ACTIVITY_VALUE, fc.ERR_C5, fc.ERR_S1]
         self.assertEqual(fc.problems(env), want)
         tracing = {
             "TRACING": "on",
@@ -498,8 +499,34 @@ class Checkin(unittest.TestCase):
                 self.assertFalse(fc.load({"CHECKIN": value, "DATABASE_URL": db_url()}).checkin)
                 self.assertNotIn("TEST-ONLY", "".join(lines))
 
+    def test_the_form_switch_is_on_by_default(self):
+        """CHECKIN_FORM (1.4.2, review R1 F5): unset or blank is on, off turns the confirm form off; any other value
+        is ERR_C5 (a fixed line, never the value) and counts as on."""
+        on = {**FULL, "CHECKIN": "on", "DATABASE_URL": db_url()}
+        for value in (None, "", " ", "on", " ON "):
+            env = dict(on) if value is None else {**on, "CHECKIN_FORM": value}
+            with self.subTest(value=value):
+                self.assertEqual(fc.problems(env), [])
+                self.assertTrue(fc.load(env).checkin_form)
+                self.assertEqual(fc.load(env).summary(), "check-in on")
+        self.assertTrue(fc.FeatureConfig().checkin_form)
+        for value in ("off", " Off "):
+            env = {**on, "CHECKIN_FORM": value}
+            self.assertEqual(fc.problems(env), [])
+            self.assertFalse(fc.load(env).checkin_form)
+            self.assertEqual(fc.load(env).summary(), "check-in on, check-in form off")
+        for value in ("no", "false", "0", "TEST-ONLY-secret"):
+            with self.subTest(value=value[:4]):
+                lines = fc.problems({**on, "CHECKIN_FORM": value})
+                self.assertEqual(lines, [fc.ERR_C5])
+                self.assertNotIn("TEST-ONLY", "".join(lines))
+                self.assertTrue(fc.load({**on, "CHECKIN_FORM": value}).checkin_form)
+        # Checked even with the check-in off, as SKILLS is: a typo shows before the switch is turned on.
+        self.assertEqual(fc.problems({"CHECKIN_FORM": "maybe"}), [fc.ERR_C5])
+        self.assertEqual(fc.load({"CHECKIN_FORM": "off"}).summary(), "")
+
     def test_texts_are_fixed_and_ascii(self):
-        for line in (fc.ERR_C1, fc.ERR_C2, fc.ERR_C3, fc.ERR_C4):
+        for line in (fc.ERR_C1, fc.ERR_C2, fc.ERR_C3, fc.ERR_C4, fc.ERR_C5):
             self.assertTrue(line.isascii() and line.isprintable())
         self.assertEqual(fc.CHECKIN_PACKAGES, ("psycopg",))
 

@@ -495,6 +495,19 @@ class Cost(unittest.TestCase):
         self.assertAlmostEqual(cost.Budget().estimate(req), (tokens * p_write + p_out) / 1e6)
         self.assertGreater(cost.Budget().estimate(req), (tokens * p_in + p_out) / 1e6)
 
+    def test_a_request_with_the_api_search_tool_counts_its_input_several_times(self):
+        # Review L6 of 1.4.2: one call with the API's tool search tool may run several sampling passes.
+        tools = [{"name": "get_stats", "description": "d" * 3000, "input_schema": {"type": "object"}}]
+        plain = {"model": MODEL, "tools": tools, "messages": [], "max_tokens": 1}
+        search = dict(
+            plain, tools=[{"type": "tool_search_tool_bm25_20251119", "name": "tool_search_tool_bm25"}, *tools]
+        )
+        p_in, p_out, _, p_write = cost.price(MODEL)
+        size = len(json.dumps({k: search.get(k) for k in ("tools", "system", "messages")}))
+        want = (cost.SEARCH_PASSES * size / cost.CHARS_PER_TOKEN * max(p_in, p_write) + p_out) / 1e6
+        self.assertAlmostEqual(cost.Budget().estimate(search), want)
+        self.assertGreater(cost.Budget().estimate(search), 2 * cost.Budget().estimate(plain))
+
     def test_first_call_estimate(self):
         b = cost.Budget(max_usd=0.01)
         with self.assertRaises(cost.BudgetExceeded):  # 4,000 output tokens alone are $0.08 on Opus 5.5

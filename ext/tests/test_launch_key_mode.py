@@ -301,7 +301,8 @@ class KeyModeMain(UpstreamCase):
         return serve_key_mode(self, env)
 
     def test_key_mode_serves_the_key_tools_and_texts(self):
-        env = key_env(self, GARMIN_PERSONAL_API_BASE_URL="")
+        # SKILLS off: on by default from 1.4.2; this test compares the server's settings without them.
+        env = key_env(self, GARMIN_PERSONAL_API_BASE_URL="", SKILLS="off")
         launch, stubs, server, installed, err, code = self.serve(env)
         self.assertIsNone(code, err)
         self.assertEqual({t.name for t in asyncio.run(server.list_tools())}, KEY_MODE_TOOL_NAMES)

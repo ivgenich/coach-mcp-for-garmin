@@ -35,6 +35,16 @@ SOURCES = {
     "scripts/tests/test_tool.py": "import test_files as fixtures_of\nNAME = 'ci-tool.py'\n",
     "ext/tests/test_lint.py": "MODULES = ('beta.py',)\n# alpha_beta.py is another name; the tests\n",
     "ext/tests/test_old.py": "import retired\n",
+    # A facade and its parts (plan_engine.py and plan_engine_*.py): the tests load the facade only.
+    "ext/omega.py": "from omega_part import thing\n",
+    "ext/omega_part.py": "thing = 1\n",
+    "ext/omega_other.py": "X = 2\n",
+    "ext/tests/test_omega.py": "import omega\n",
+}
+EVAL_SOURCES = {
+    "evals/tests/test_gate.py": "from evals import gate\nimport unittest\nif __name__ == '__main__': pass\n",
+    "evals/tests/test_cli.py": "from evals import __main__ as cli\nCASES = 'evals/cases/tool_choice.toml'\n",
+    "evals/tests/test_fixtures.py": "from evals.tests.test_gate import x\nBASE = 'base/daily.json'\n",
 }
 
 
@@ -94,6 +104,36 @@ class Select(unittest.TestCase):
             notes,
             ["LICENSE: no test names it", "ext/alpha.py: 2 test module(s)", "ext/delta.py: no test loads or names it"],
         )
+
+    def test_a_part_of_a_facade_counts_as_the_facade(self):
+        # R4-3 of 1.4.2: plan_engine_fill.py is loaded through plan_engine.py, which the plan tests import.
+        self.assertEqual(self.chosen("ext/omega_part.py"), ["ext/tests/test_omega.py"])
+        # A module the facade does not import is not a part of it.
+        self.assertEqual(self.chosen("ext/omega_other.py"), [])
+        src = self.cc.read_sources()
+        self.assertEqual(self.cc.facades("ext/plan_engine_fill.py", src), ["plan_engine"])
+        self.assertEqual(
+            self.cc.select(["ext/plan_engine_fill.py"], src)[0], self.cc.select(["ext/plan_engine.py"], src)[0]
+        )
+        self.assertEqual(self.cc.facades("ext/checkin_tools.py", src), [])
+
+    def test_eval_paths_select_eval_tests_never_the_tests_folder(self):
+        # R4-8 of 1.4.2: evals/tests/x.py used to pick every test naming "tests"; evals/gate.py picked none.
+        def chosen(path):
+            return self.cc.select([path], SOURCES, frozenset(), EVAL_SOURCES)
+
+        self.assertEqual(chosen("evals/gate.py")[0], ["evals/tests/test_gate.py"])
+        self.assertEqual(chosen("evals/__main__.py")[0], ["evals/tests/test_cli.py"])  # not every __main__ guard
+        self.assertEqual(
+            chosen("evals/tests/test_gate.py")[0], ["evals/tests/test_fixtures.py", "evals/tests/test_gate.py"]
+        )
+        self.assertEqual(chosen("evals/cases/tool_choice.toml")[0], ["evals/tests/test_cli.py"])
+        self.assertEqual(chosen("evals/fixtures/base/day.json")[0], ["evals/tests/test_fixtures.py"])
+        picked, notes = chosen("evals/report.md")
+        self.assertEqual(picked, [])
+        self.assertIn("unittest discover -s evals/tests -t .", notes[0])
+        # The fixture folder fallback still holds for ext/.
+        self.assertEqual(self.chosen("ext/tests/fixtures/day.json"), ["ext/tests/test_files.py"])
 
     def test_a_test_module_added_or_removed_also_selects_the_timings_tests(self):
         timings = "scripts/tests/test_ci_unittest_parallel.py"
@@ -178,6 +218,61 @@ class CommandLine(unittest.TestCase):
         self.assertLess(mode.index("tests-changed scripts/tests"), mode.index("\tlint_steps\n"))
         self.assertIn("exit 0\nfi\n", mode)  # nothing of the full run follows
         self.assertEqual(text.count("\nlint_steps\n"), 1)  # the full run still lints, once
+
+    def test_ci_local_refuses_a_venv_on_another_python(self):
+        # M2 of 1.4.2: a venv from before the move to 3.14 passed what CI failed; ci-local now stops first.
+        with tempfile.TemporaryDirectory() as cache:
+            bindir = os.path.join(cache, "venv-full", "bin")
+            os.makedirs(bindir)
+            fake = os.path.join(bindir, "python")
+            with open(fake, "w", encoding="utf-8") as f:
+                f.write("#!/bin/sh\necho 3.12\n")
+            os.chmod(fake, 0o755)
+            env = dict(os.environ, CI_CACHE=cache)
+            p = subprocess.run(
+                ["bash", os.path.join(ROOT, "scripts", "ci-local.sh"), "--changed=HEAD"],
+                capture_output=True,
+                text=True,
+                check=False,
+                env=env,
+                timeout=60,
+            )
+        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+        self.assertIn("venv-full runs Python 3.12; the image and CI run 3.14", p.stderr)
+        self.assertIn("run scripts/ci-local.sh --setup", p.stderr)
+        self.assertNotIn("--- ", p.stdout)  # no step ran
+
+
+class EvalTests(unittest.TestCase):
+    """scripts/ci-eval-tests.py (R4-7 of 1.4.2): an eval test may skip only when it is listed."""
+
+    def setUp(self):
+        spec = importlib.util.spec_from_file_location(
+            "ci_eval_tests", os.path.join(ROOT, "scripts", "ci-eval-tests.py")
+        )
+        self.et = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.et)
+
+    def test_only_listed_skips_pass(self):
+        listed = next(iter(self.et.ALLOWED))
+        self.assertEqual(self.et.disallowed([listed]), [])
+        upstream = ("evals.tests.test_harness.Served.test_x", "needs upstream garmin_mcp")
+        self.assertEqual(self.et.disallowed([listed, upstream]), [upstream])
+        # The same test with another reason (a HAVE_* flag gone False) is not the listed skip.
+        self.assertEqual(self.et.disallowed([(listed[0], "needs mcp")]), [(listed[0], "needs mcp")])
+
+    def test_ci_and_ci_local_run_the_eval_tests_through_it(self):
+        with open(os.path.join(ROOT, ".github", "workflows", "ci.yml"), encoding="utf-8") as f:
+            workflow = f.read()
+        with open(os.path.join(ROOT, "scripts", "ci-local.sh"), encoding="utf-8") as f:
+            local = f.read()
+        self.assertIn('"$py" -B scripts/ci-eval-tests.py', workflow)
+        self.assertNotIn("discover -s evals/tests", workflow)
+        self.assertIn('"$EVALS/bin/python" -B scripts/ci-eval-tests.py ||', local)
+        self.assertIn('scripts/ci-eval-tests.py "${eval_mods[@]}"', local)
+        # R4-2: the forms end to end runs in CI's full job and in ci-local.
+        self.assertIn("run: python -B scripts/e2e-skills-forms.py", workflow)
+        self.assertIn("step e2e-skills-forms", local)
 
 
 if __name__ == "__main__":

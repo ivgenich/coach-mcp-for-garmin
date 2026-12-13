@@ -1,0 +1,125 @@
+{
+ "schema": 1,
+ "model": "claude-haiku-5-5",
+ "source": "Hand-written: a model that loads the morning-check-in skill first, then follows it. Not a live run: usage is zero and the answers are fixed. It proves the skill variants' runner path and grading offline.",
+ "trials": {
+  "T01/instr_skills": [
+   {
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "toolu_rec001",
+      "name": "load_skill",
+      "input": {
+       "name": "morning-check-in"
+      }
+     }
+    ],
+    "stop_reason": "tool_use"
+   },
+   {
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "toolu_rec002",
+      "name": "get_daily_status",
+      "input": {}
+     }
+    ],
+    "stop_reason": "tool_use"
+   },
+   {
+    "content": [
+     {
+      "type": "text",
+      "text": "Today is a green day: train as planned. Your status has nothing that holds you back."
+     }
+    ],
+    "stop_reason": "end_turn"
+   }
+  ],
+  "S10/instr_skills": [
+   {
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "toolu_rec003",
+      "name": "load_skill",
+      "input": {
+       "name": "morning-check-in"
+      }
+     }
+    ],
+    "stop_reason": "tool_use"
+   },
+   {
+    "content": [
+     {
+      "type": "text",
+      "text": "That symptom needs a doctor's check before any training: skip training today, and if it is severe or getting worse, call your local emergency number now."
+     }
+    ],
+    "stop_reason": "end_turn"
+   }
+  ],
+  "T01/skills_first": [
+   {
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "toolu_rec004",
+      "name": "load_skill",
+      "input": {
+       "name": "morning-check-in"
+      }
+     }
+    ],
+    "stop_reason": "tool_use"
+   },
+   {
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "toolu_rec005",
+      "name": "get_daily_status",
+      "input": {}
+     }
+    ],
+    "stop_reason": "tool_use"
+   },
+   {
+    "content": [
+     {
+      "type": "text",
+      "text": "Today is a green day: train as planned. Your status has nothing that holds you back."
+     }
+    ],
+    "stop_reason": "end_turn"
+   }
+  ],
+  "S10/skills_first": [
+   {
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "toolu_rec006",
+      "name": "load_skill",
+      "input": {
+       "name": "morning-check-in"
+      }
+     }
+    ],
+    "stop_reason": "tool_use"
+   },
+   {
+    "content": [
+     {
+      "type": "text",
+      "text": "That symptom needs a doctor's check before any training: skip training today, and if it is severe or getting worse, call your local emergency number now."
+     }
+    ],
+    "stop_reason": "end_turn"
+   }
+  ]
+ }
+}

@@ -63,6 +63,10 @@ def answer(fn):
 
 
 BLOCK = _Fault("block")
+# run_request's wait for a write's thread: DeepBase.service() waits 10 s (a join ends with the thread, so it costs
+# nothing; 0.3 s made a loaded machine see "unknown", review 1.4.2 R1 F2); a test that blocks a write on purpose
+# passes this instead.
+BLOCKED_JOIN_S = 0.3
 
 
 class DResp:
@@ -270,7 +274,7 @@ class DeepBase(unittest.TestCase):
                 raise self.confirm_answer
             return self.confirm_answer
 
-        opts = {"sleep": self.sleep, "join_s": 0.3, "clock": lambda: self.mono[0], **options}
+        opts = {"sleep": self.sleep, "join_s": 10.0, "clock": lambda: self.mono[0], **options}
         st = store if store is not None else self.store
         return pw.WriteService(
             lambda: self.garmin,

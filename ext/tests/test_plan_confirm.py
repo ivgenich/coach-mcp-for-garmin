@@ -13,7 +13,10 @@ The sign-in that grants the scope is tested end to end in test_owner_auth
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import importlib.metadata
+import io
+import json
 import logging
 import os
 import sys
@@ -540,6 +543,127 @@ class CallerMayWrite(NoThreadLeak):
 
         self.assertEqual(plan_confirm.STATIC_CLIENT_ID, owner_auth.STATIC_CLIENT_ID)
         self.assertEqual(owner_auth.WRITE_SCOPE, plan_confirm.WRITE_SCOPE)
+
+
+PV_META = "io.modelcontextprotocol/protocolVersion"
+CC_META = "io.modelcontextprotocol/clientCapabilities"
+
+
+@unittest.skipUnless(HAVE_MCP2, "needs mcp 2.x")
+class PerRequestCapability(unittest.TestCase):
+    """V1 (13 Dec 2026, rows 1-2): on protocol 2026-07-28 Claude declares the elicitation capability on each
+    tools/call in params._meta, and it can change between calls. The SDK builds the request's connection from that
+    envelope, so _supports_form and ask_form answer per call. Proved over the real streamable HTTP app (the
+    production path), with raw JSON-RPC posts that differ only in the capability they declare."""
+
+    def serve(self):
+        from typing import Union
+
+        from mcp.server.mcpserver import Context, MCPServer
+
+        server = MCPServer("per-request-capability")
+
+        async def supports(ctx=None):
+            return "form" if plan_confirm._supports_form(plan_confirm._session_of(ctx)) else "no form"
+
+        async def ask(ctx=None):
+            return await plan_confirm.ask_form(ctx, kind="test", message="Store it?", labels=("No", "Yes"), bind="b")
+
+        # String annotations (from __future__) would not resolve here: set them as the product's tools do.
+        supports.__annotations__.update(ctx=Context, **{"return": str})
+        ask.__annotations__.update(ctx=Context, **{"return": Union[str, plan_confirm.input_required_class()]})
+        server.add_tool(supports, name="supports")
+        server.add_tool(ask, name="ask")
+        return server.streamable_http_app()
+
+    def post(self, app, request_id, tool, capabilities):
+        body = json.dumps(
+            {
+                "jsonrpc": "2.0",
+                "id": request_id,
+                "method": "tools/call",
+                "params": {
+                    "name": tool,
+                    "arguments": {},
+                    "_meta": {PV_META: "2026-07-28", CC_META: capabilities},
+                },
+            }
+        ).encode()
+        headers = [
+            (b"host", b"127.0.0.1:8000"),
+            (b"content-type", b"application/json"),
+            (b"accept", b"application/json, text/event-stream"),
+            (b"mcp-protocol-version", b"2026-07-28"),
+            (b"mcp-method", b"tools/call"),
+            (b"mcp-name", tool.encode()),
+            (b"content-length", str(len(body)).encode()),
+        ]
+        scope = {
+            "type": "http",
+            "asgi": {"version": "3.0"},
+            "http_version": "1.1",
+            "method": "POST",
+            "scheme": "http",
+            "path": "/mcp",
+            "raw_path": b"/mcp",
+            "root_path": "",
+            "query_string": b"",
+            "headers": headers,
+            "client": ("127.0.0.1", 50000),
+            "server": ("127.0.0.1", 8000),
+        }
+        return scope, body
+
+    def exchange(self, calls):
+        # MCPServer sets up the root logger (a rich handler): undone below, so later tests log as before.
+        root = logging.getLogger()
+        saved = (root.handlers[:], root.level)
+        self.addCleanup(lambda: (root.handlers.__setitem__(slice(None), saved[0]), root.setLevel(saved[1])))
+        app = self.serve()
+        out = []
+
+        async def go():
+            async with app.router.lifespan_context(app):
+                for request_id, (tool, capabilities) in enumerate(calls):
+                    scope, body = self.post(app, request_id, tool, capabilities)
+                    chunks = [{"type": "http.request", "body": body, "more_body": False}]
+                    sent = []
+
+                    async def receive():
+                        if chunks:
+                            return chunks.pop()
+                        await asyncio.sleep(3600)
+
+                    async def send(message):
+                        sent.append(message)
+
+                    await app(scope, receive, send)
+                    raw = b"".join(m.get("body", b"") for m in sent if m["type"] == "http.response.body")
+                    out.append(json.loads(raw)["result"])
+
+        with contextlib.redirect_stderr(io.StringIO()):
+            logger = logging.getLogger("mcp")
+            level = logger.level
+            logger.setLevel(logging.WARNING)
+            try:
+                asyncio.run(go())
+            finally:
+                logger.setLevel(level)
+        return out
+
+    def test_two_calls_with_different_meta_get_different_answers(self):
+        form, url_only, none = {"elicitation": {"form": {}}}, {"elicitation": {"url": {}}}, {}
+        calls = [("supports", form), ("supports", none), ("supports", url_only), ("supports", {"elicitation": {}})]
+        calls += [("supports", form)]
+        answers = [r["content"][0]["text"] for r in self.exchange(calls)]
+        self.assertEqual(answers, ["form", "no form", "no form", "form", "form"])
+
+    def test_only_the_call_that_declares_forms_gets_a_form(self):
+        first, second = self.exchange([("ask", {"elicitation": {"form": {}}}), ("ask", {})])
+        self.assertEqual(first["resultType"], "input_required")
+        self.assertEqual(first["inputRequests"]["confirm"]["params"]["message"], "Store it?")
+        self.assertEqual(second["resultType"], "complete")
+        self.assertEqual(second["content"][0]["text"], "unsupported")
 
 
 class WithoutMcp(NoThreadLeak):

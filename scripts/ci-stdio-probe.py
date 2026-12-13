@@ -49,8 +49,10 @@ class Server:
         self.proc.stdin.write(json.dumps(message) + "\n")
         self.proc.stdin.flush()
 
-    def answer(self, want_id: int, timeout: float) -> dict:
-        """The answer with id WANT_ID; ValueError for a line that is not JSON, or when none comes in time."""
+    def answer(self, want_id: int, timeout: float, on_request=None) -> dict:
+        """The answer with id WANT_ID; ValueError for a line that is not JSON, or when none comes in time. With
+        ON_REQUEST, a request from the server (elicitation/create) meanwhile gets on_request(message) as its
+        result; without it, it is left unanswered."""
         while True:
             try:
                 line = self.lines.get(timeout=timeout)
@@ -62,7 +64,9 @@ class Server:
                 message = json.loads(line)
             except ValueError:
                 raise ValueError(f"stdout holds a line that is not JSON: {line[:120]!r}") from None
-            if isinstance(message, dict) and message.get("id") == want_id:
+            if isinstance(message, dict) and "method" in message and "id" in message and on_request is not None:
+                self.send({"jsonrpc": "2.0", "id": message["id"], "result": on_request(message)})
+            elif isinstance(message, dict) and message.get("id") == want_id:
                 return message
 
     def close(self) -> int:
@@ -73,6 +77,13 @@ class Server:
         except subprocess.TimeoutExpired:
             self.proc.kill()
             return self.proc.wait()
+
+
+def schema_properties(tool: dict) -> dict:
+    """The input schema's properties. A `ctx` among them means the SDK did not see the Context annotation
+    (1.4.2 on Python 3.14): the tool would run without the request Context, and a plan write without its
+    confirmation round."""
+    return (tool.get("inputSchema") or {}).get("properties") or {}
 
 
 def probe(cmd: list[str], want: set[str], version: str, timeout: float) -> list[tuple[bool, str]]:
@@ -103,6 +114,10 @@ def probe(cmd: list[str], want: set[str], version: str, timeout: float) -> list[
         results.append(
             (not writable, "every tool is readOnlyHint=true" + (f"; not: {', '.join(writable)}" if writable else ""))
         )
+        with_ctx = sorted(str(t.get("name")) for t in tools if "ctx" in schema_properties(t))
+        results.append(
+            (not with_ctx, "no input schema has a ctx property" + (f"; has: {', '.join(with_ctx)}" if with_ctx else ""))
+        )
     except (OSError, ValueError) as e:
         results.append((False, str(e)))
     finally:
@@ -122,14 +137,14 @@ def mcpb_command(folder: str) -> list[str]:
     return [config["command"]] + [arg.replace("${__dirname}", folder) for arg in config.get("args", [])]
 
 
-def _initialize() -> dict:
+def _initialize(capabilities: "dict | None" = None) -> dict:
     return {
         "jsonrpc": "2.0",
         "id": 1,
         "method": "initialize",
         "params": {
             "protocolVersion": PROTOCOL,
-            "capabilities": {},
+            "capabilities": capabilities or {},
             "clientInfo": {"name": "ci-stdio-probe", "version": "1"},
         },
     }

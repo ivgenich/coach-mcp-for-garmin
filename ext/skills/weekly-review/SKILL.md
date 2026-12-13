@@ -1,6 +1,6 @@
 ---
 name: weekly-review
-description: Weekly training review. Use when the athlete asks how their week went, for a week in review, or how this week compares with an earlier one. Reads the weekly status and the server's period comparison and reports their numbers as given.
+description: Weekly training review. Use when the athlete asks what they did this week, how their week went, for a week in review, a note on the week for their coach, or how this week compares with an earlier week. Reads the weekly status and the server's period comparison and reports their numbers as given.
 ---
 
 # Weekly review
@@ -21,7 +21,9 @@ language):
 
 1. Call get_weekly_status with no end date: the server takes the 7 days that ended yesterday and
    compares them with the 7 days before. For another week, pass its last day as `end_date`.
-2. Give the answer first, in one or two sentences: the week's level and the main trend, as given.
+2. Say first which 7 days the answer covers (its `start` to `end`: asked mid-week, the default is
+   not the calendar week). Then the answer, in one or two sentences: the week's level and the main
+   trend, as given.
 3. Then the evidence, each line only if the answer has it: the dates (`start` to `end`); volume per
    sport; sleep, with the nights under 6 h; HRV; training load and its change; the flags; and the
    `checkins` block when present (days checked in, per symptom group and legs answer, as counted).

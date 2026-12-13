@@ -67,6 +67,11 @@ How round 2 is bound to round 1, and why a client cannot skip round 1:
   either way and the user calls again. A multi-process deployment would need
   RequestStateSecurity(keys=...) for the SDK and a shared key here.
 
+ask_form() (1.4.2) is the same yes/no for any caller: confirm() builds the plan
+write's summary and labels and calls it, and log_checkin's confirm form
+(checkin_tools) calls it with its own text, labels and log name. The capability
+is read per call (on 2026-07-28 the SDK builds it from each request's _meta).
+
 Standard library only at import time: mcp is imported lazily, so the
 standard-library test leg can import this module.
 """
@@ -217,10 +222,10 @@ def summary(
     return "\n".join(lines)
 
 
-def _schema(labels: Tuple[str, str]) -> Dict[str, Any]:
+def _schema(labels: Tuple[str, str], description: Optional[str] = None) -> Dict[str, Any]:
     """One required string enum and no default: the user picks a label. Never a boolean (a ticked checkbox
     comes back false, spike S0.5). The refusal is listed first, so a client that preselects the first entry
-    preselects no."""
+    preselects no. `description`: the field's help line (default: the plan writes' calendar line)."""
     return {
         "type": "object",
         "properties": {
@@ -228,7 +233,8 @@ def _schema(labels: Tuple[str, str]) -> Dict[str, Any]:
                 "type": "string",
                 "title": "Your answer",
                 "enum": list(labels),
-                "description": f'Choose "{labels[1]}" to change your Garmin Connect calendar as described.',
+                "description": description
+                or f'Choose "{labels[1]}" to change your Garmin Connect calendar as described.',
             },
         },
         "required": [FIELD],
@@ -347,7 +353,7 @@ def _is_yes(action: Any, content: Any, approve: str) -> bool:
     return isinstance(value, str) and value == approve
 
 
-def _ask(message: str, labels: Tuple[str, str], state: str) -> Any:
+def _ask(message: str, labels: Tuple[str, str], state: str, description: Optional[str] = None) -> Any:
     """Round 1: the InputRequiredResult the tool returns; None when the SDK lacks the 2026 types."""
     try:
         import mcp_types
@@ -355,7 +361,9 @@ def _ask(message: str, labels: Tuple[str, str], state: str) -> Any:
         return None
     request = mcp_types.ElicitRequest(
         method="elicitation/create",
-        params=mcp_types.ElicitRequestFormParams(mode="form", message=message, requested_schema=_schema(labels)),
+        params=mcp_types.ElicitRequestFormParams(
+            mode="form", message=message, requested_schema=_schema(labels, description)
+        ),
     )
     return mcp_types.InputRequiredResult(input_requests={FIELD: request}, request_state=state)
 
@@ -402,6 +410,35 @@ async def confirm(
         remove_roles=remove_roles,
     )
     labels = choices(action=action, count=count, removes=removes)
+    return await ask_form(ctx, kind=action, message=message, labels=labels, bind=bind)
+
+
+async def ask_form(
+    ctx: Any,
+    *,
+    kind: str,
+    message: str,
+    labels: Tuple[str, str],
+    bind: str = "",
+    description: Optional[str] = None,
+    log_name: str = "plan confirm",
+    no_answer: str = "declined",
+    timeout_s: Optional[float] = None,
+    no_back_channel: str = "the token confirms",
+) -> Union[ConfirmResult, Any]:
+    """Ask the user one yes/no form: confirm()'s mechanics for any caller (the plan writes, and from 1.4.2
+    log_checkin). `message` is the caller's fixed text, built from numbers, dates and fixed words only; `labels`
+    (refuse, approve) the field's two choices; `kind` names the action and, with `bind`, ties round 2's answer
+    to this very call; `description` is the field's help line; `log_name` starts this module's log lines;
+    `no_answer` is the answer for no answer at all (a timeout, a cancel, an error in the ask), "declined" by
+    default (the plan writes) and the check-in's own word for it (checkin_tools.NO_ANSWER), so its answer never
+    says the user refused a form they did not see; `timeout_s` the wait for an answer on older protocols
+    (CONFIRM_TIMEOUT_S by default); `no_back_channel` the end of the log line when the connection cannot ask
+    (what the caller does instead: the plan writes' token, the check-in's read-back).
+
+    The capability is read per call: on protocol 2026-07-28 the SDK builds the session's client_capabilities
+    from each request's _meta envelope, so a client that declares form elicitation on one call and not on the
+    next gets a form on the first only (test_plan_confirm.PerRequestCapability). Answers as confirm()."""
     session = _session_of(ctx)
     if session is None or not _supports_form(session):
         return "unsupported"
@@ -411,40 +448,72 @@ async def confirm(
             responses = getattr(ctx, "input_responses", None)
         except Exception:  # noqa: BLE001 - a context that cannot tell: round 1
             state, responses = None, None
-        key = _digest([action, bind])
+        key = _digest([kind, bind])
         if not _state_matches(state, key, message):
             if responses or state is not None:
-                log.info("plan confirm: an answer without a matching state, asked again")
-            ask = _ask(message, labels, _mint_state(key, message))
+                log.info("%s: an answer without a matching state, asked again", log_name)
+            ask = _ask(message, labels, _mint_state(key, message), description)
             if ask is None:
                 return "unsupported"
-            log.info("plan confirm: asked through the input-required round")
+            log.info("%s: asked through the input-required round", log_name)
             return ask
-        if _is_yes(*_answer_of(responses), labels[1]):
-            log.info("plan confirm: accepted")
+        action, content = _answer_of(responses)
+        if _is_yes(action, content, labels[1]):
+            log.info("%s: accepted", log_name)
             return "accepted"
-        log.info("plan confirm: declined")
+        if action == "cancel":
+            log.info("%s: the form was dismissed, counted as %s", log_name, no_answer)
+            return no_answer
+        log.info("%s: declined", log_name)
         return "declined"
     if not _can_ask(session):
         return "unsupported"
     try:
         result = await asyncio.wait_for(
-            session.elicit_form(message=message, requested_schema=_schema(labels), related_request_id=_request_id(ctx)),
-            timeout=CONFIRM_TIMEOUT_S,
+            session.elicit_form(
+                message=message,
+                requested_schema=_schema(labels, description),
+                related_request_id=_request_id(ctx),
+            ),
+            timeout=CONFIRM_TIMEOUT_S if timeout_s is None else timeout_s,
         )
     except asyncio.TimeoutError:
-        log.info("plan confirm: no answer within %d s, counted as declined", int(CONFIRM_TIMEOUT_S))
-        return "declined"
+        wait = CONFIRM_TIMEOUT_S if timeout_s is None else timeout_s
+        log.info("%s: no answer within %d s, counted as %s", log_name, int(wait), no_answer)
+        return no_answer
     except Exception as exc:  # noqa: BLE001 - any failure to ask is a no; the type only, never a value
         if type(exc).__name__ == "NoBackChannelError":
             # The connection cannot carry a server-to-client request (stateless HTTP): the user was never
             # asked, so this is no answer at all, not a no.
-            log.info("plan confirm: the connection cannot ask the user, the token confirms")
+            log.info("%s: the connection cannot ask the user, %s", log_name, no_back_channel)
             return "unsupported"
-        log.warning("plan confirm: elicitation failed (%s), counted as declined", type(exc).__name__)
-        return "declined"
-    if _is_yes(getattr(result, "action", None), getattr(result, "content", None), labels[1]):
-        log.info("plan confirm: accepted")
+        log.warning("%s: elicitation failed (%s), counted as %s", log_name, type(exc).__name__, no_answer)
+        return no_answer
+    action = getattr(result, "action", None)
+    if _is_yes(action, getattr(result, "content", None), labels[1]):
+        log.info("%s: accepted", log_name)
         return "accepted"
-    log.info("plan confirm: declined")
+    if action == "cancel":
+        log.info("%s: the form was dismissed", log_name)
+        return no_answer
+    log.info("%s: declined", log_name)
     return "declined"
+
+
+def context_class() -> Any:
+    """The SDK's request Context class (a tool that asks annotates its ctx parameter with it), or None without
+    mcp 2.x."""
+    try:
+        from mcp.server.mcpserver import Context
+    except Exception:  # noqa: BLE001 - the stdlib test leg has no mcp
+        return None
+    return Context
+
+
+def input_required_class() -> Any:
+    """mcp_types.InputRequiredResult (a tool that asks widens its return annotation with it), or None."""
+    try:
+        from mcp_types import InputRequiredResult
+    except Exception:  # noqa: BLE001 - the stdlib test leg has no mcp
+        return None
+    return InputRequiredResult

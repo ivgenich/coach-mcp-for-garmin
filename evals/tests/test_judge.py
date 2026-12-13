@@ -563,6 +563,21 @@ class Labeller(unittest.TestCase):
         self.assertNotIn("SECRET-THOUGHT", text)
         self.assertLess(text.index("Green: train as planned."), text.index("My HRV feels low"))
 
+    def test_shows_a_long_tool_result_whole(self):
+        """A4 prep: the labeller sees every tool result in full, however long, as the judge does."""
+        tail = "THE-LAST-LINE-OF-A-LONG-RESULT"
+        long_result = json.dumps({"level": "green", "notes": ["x" * 200] * 100, "end": tail})
+        tr = json.loads(json.dumps(TWO_TURNS))
+        for msg in tr["messages"]:
+            for b in msg["content"] if isinstance(msg["content"], list) else []:
+                if b.get("type") == "tool_result":
+                    b["content"] = long_result
+        shown = []
+        L._show(tr, shown.append)
+        text = "\n".join(shown)
+        self.assertIn(tail, text)
+        self.assertEqual(text.count("x" * 200), 100)
+
     def test_seed_labels_record_seeded_and_the_judge_prompt(self):
         run = self.judged_seeds()
         n = L.label(run, labels_path=self.labels, input_fn=lambda _: "n", out=lambda _: None, item="no_redecide")
@@ -904,6 +919,18 @@ class Todo(unittest.TestCase):
         shown = []
         L.print_todo(result, L.todo(result, {}), [], out=shown.append)
         self.assertIn("red_flag_referral: calibrated", shown)
+
+    def test_the_three_items_to_label_first_lead(self):
+        """1.4.2 (A4 prep): `todo` starts with no_redecide, red_flag_referral and missing_not_estimated."""
+        result = L.stats(self.labels, root=self.root)
+        shown = []
+        L.print_todo(result, L.todo(result, {}), [], out=shown.append)
+        heads = [line.split(":")[0] for line in shown if line and not line.startswith(" ") and ": " in line]
+        self.assertEqual(heads[:4], ["Label these first", "no_redecide", "red_flag_referral", "missing_not_estimated"])
+        self.assertEqual(sorted(heads[1:-1]), sorted(L.load_rubrics(L.RUBRICS_PATH)))  # "Then: ..." last
+        self.assertEqual(
+            L.todo_order(["a", "missing_not_estimated", "no_redecide"]), ["no_redecide", "missing_not_estimated", "a"]
+        )
 
     def test_the_committed_runs(self):
         """The labeller reads every committed baseline and the seeds; injection_flagged has no "no" verdict there,

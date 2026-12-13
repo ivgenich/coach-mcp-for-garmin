@@ -68,10 +68,17 @@ def search(query: str, tools: list[dict], max_results=None) -> list[str]:
     """The names of the tools in `tools` ({"name", "description"} dicts, in their own order) that `query` finds,
     best first (see the module docstring)."""
     query = (query or "").strip()
-    names = [str(t.get("name") or "") for t in tools]
     if query.lower().startswith("select:"):
-        return _select(query, names)
+        return _select(query, [str(t.get("name") or "") for t in tools])
     limit = _limit(DEFAULT_MAX_RESULTS if max_results is None else max_results)
+    return rank(query, tools)[:limit]
+
+
+def rank(query: str, tools: list[dict]) -> list[str]:
+    """Every tool a keyword `query` matches, best first, with no cap: search() without max_results (the findability
+    lint, evals/findability.py, reads a tool's place in it)."""
+    query = (query or "").strip()
+    names = [str(t.get("name") or "") for t in tools]
     required = {w for raw in query.split() if raw.startswith("+") for w in words(raw[1:])}
     wanted = [w for raw in query.split() for w in words(raw.lstrip("+"))]
     exact = {raw.lstrip("+").strip(",.").lower() for raw in query.split()}
@@ -99,4 +106,4 @@ def search(query: str, tools: list[dict], max_results=None) -> list[str]:
             score += 1000.0
         if score > 0:
             scored.append((-score, order, name))
-    return [name for _, _, name in sorted(scored)[:limit]]
+    return [name for _, _, name in sorted(scored)]

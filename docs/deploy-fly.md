@@ -8,6 +8,7 @@ browser setup page does the Garmin login.
 > `Fly-Client-IP`, which Fly Proxy sets to the caller's address. Fly does not document that it
 > replaces a value the caller sent. Until `scripts/test-edge-ip.sh` has passed on a Fly.io app
 > (the date goes here), this guide is a preview, and the README marks it "Not yet tested".
+> The maintainer does not test Fly.io on each release.
 
 Below, `<app>` is the name you give the app: its address is `https://<app>.fly.dev`.
 

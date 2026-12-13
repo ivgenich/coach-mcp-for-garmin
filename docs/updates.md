@@ -5,6 +5,52 @@
 What a release means for you, the athlete and the owner of the server. Every change, with the
 numbers, is in [CHANGELOG.md](../CHANGELOG.md).
 
+### 1.4.2: an easy-to-guess owner secret stops the server
+
+From 1.4.2 the server does not start with an `OWNER_SECRET` picked by hand from repeats, runs such as `abc` or
+`123`, or common words (1.4.1 only warned). A secret that the deploy scripts, `scripts/setup.sh` or a template
+made always passes; the local install has no owner secret.
+
+**What you see.** The new version does not come up: on Railway the new deployment crashes at start; with Docker
+`scripts/setup.sh --upgrade` says `app is not healthy`. The server's log has one line, which never shows the
+secret:
+
+```
+launch: config error: OWNER_SECRET is easy to guess: it is built from repeats, runs such as abc or 123, or common words. Set a new one (docs/maintenance.md, Rotate the owner secret) and sign in again
+```
+
+**What to do.** Set a new secret, then sign in to the connector again with it:
+
+- Railway with deploy.sh: `./scripts/deploy.sh --rotate-secret`
+  ([Rotate the owner secret](maintenance.md#rotate-the-owner-secret)).
+- Docker: run `./scripts/setup.sh` (1.4.2's, which the upgrade checked out). It finds the guessable secret,
+  puts a new one in `.env` and says so in one line (`OWNER_SECRET was easy to guess ...`), then starts the
+  server. `SETUP_NONINTERACTIVE=1` never changes an existing `.env`: it stops and names `OWNER_SECRET`, so run
+  it without that once. `./scripts/setup.sh --check` names the problem too.
+- Other hosts: set a new `OWNER_SECRET` in the service's settings
+  ([Rotate the owner secret](maintenance.md#rotate-the-owner-secret)) and redeploy.
+- Then in claude.ai, **Reconnect** the Garmin connector (Customize → Connectors) and type the new secret on
+  the sign-in page; in Claude Code, `/mcp`. Every earlier sign-in ends with the old secret.
+- In key mode with the Garmin key typed on the setup page: the new secret cannot open the stored key, so the
+  server deletes it and the setup page asks for the key again ([Key mode](garmin-login.md#key-mode-create-a-key)).
+
+To find out before you update: on 1.4.1, `./scripts/setup.sh --check` or `launch.py --check-config` shows the
+warning line for such a secret.
+
+**Also in 1.4.2**
+
+- **Skills are on by default.** A server that never set `SKILLS` now serves the workflow guides, the new
+  `race-week` one included; tools and answers do not change. `SKILLS=off` turns them off ([Skills](skills.md)).
+- **The check-in asks in a form** where the Claude app shows forms, before it stores or removes anything
+  ([Morning check-in](tools.md#morning-check-in)).
+- **Daily rules v6 runs in shadow:** with the check-in on, the server logs what a carried-over cap would
+  advise; the answer stays rules version 5. `RULES_V6=off` stops it
+  ([Daily status](daily-status.md#rules-version-6-shadow)).
+- **Python 3.14** in the image and the bundle. A local install line that says `--python 3.12` keeps
+  working ([Local install](local-install.md)).
+- Open the connector in claude.ai and choose **Refresh tools list**: the descriptions of `plan_assess`,
+  `plan_preview`, `plan_get` and `log_checkin` changed.
+
 ### 1.4.1: a local install, a sport filter for history search, and fixes
 
 A hosted server with the settings it has works as in 1.4.0, with the fixes below. No rules version of the
@@ -36,7 +82,8 @@ daily or weekly status changes.
   `get_metric_trend`: `20261207` and `2026-W50-1` are refused.
 - **A sign-in link works only in the browser that started it**
   ([How the sign-in behaves](../SECURITY.md#how-the-sign-in-behaves)).
-- **An easy-to-guess `OWNER_SECRET`** starts the server with a warning. 1.4.2 will refuse it.
+- **An easy-to-guess `OWNER_SECRET`** starts the server with a warning. 1.4.2 refuses it: the server does not
+  start ([below](#142-an-easy-to-guess-owner-secret-stops-the-server)).
 - **`get_metric_trend`, metrics version 3 (old: 2):** best efforts no longer join reps across a recovery
   ([Stored activity analyses](tools.md#stored-activity-analyses)).
 - **History search, text version 2 (old: 1):** an empty week after weeks without training is no longer
@@ -63,7 +110,7 @@ daily or weekly status changes.
   "Open the sign-in in the same browser". Start again from claude.ai in the browser where you will finish
   ([Connect Claude](connect-claude.md)).
 - Run `./scripts/setup.sh --check` (or `launch.py --check-config`). If it says `OWNER_SECRET is easy to
-  guess`, set a new one before 1.4.2, which will refuse it
+  guess`, set a new one before 1.4.2, which refuses it and does not start
   ([Rotate the owner secret](maintenance.md#rotate-the-owner-secret)).
 - With history search, nothing to run: the worker rebuilds the search texts once (text version 2) and
   re-derives the stored analyses (metrics version 3), in the background, without calling Garmin.
@@ -550,15 +597,17 @@ other pages point here). For a version MAJOR.MINOR.PATCH:
   [public API](#the-public-api) working: a new read-only tool, a new optional argument, a new field in
   an answer, or a new rules version (a status or plan `RULES_VERSION` goes up, and the CHANGELOG lists
   the old and the new values). 1.2.1 (daily rules version 3) and 1.2.4 (`compare_periods`, plan rules
-  version 7) were patches.
+  version 7) were patches. A PATCH may also refuse an unsafe value of a secret when the release before
+  warned about it, and turn a read-only feature on by default; the release note says what to do (1.4.2:
+  an easy-to-guess `OWNER_SECRET`, and skills on).
 - **MINOR** (1.1.0, 1.2.0): a new area of the server, such as the training plans (1.1.0) or plans for
   every sport (1.2.0), or a new write tool, which always comes behind its own setting, off by default.
 - **MAJOR** (2.0.0): a change that can break what you built on the public API. The CHANGELOG then
   says what to change.
 
 So a patch can change the advice: with a new rules version, the same data can get another level or
-recommendation. Read the CHANGELOG before you update. A service deployed from the Railway template
-installs patches by itself ([Updates with the template](deploy-railway.md#updates-with-the-template)).
+recommendation. Read the CHANGELOG before you update. From 1.4.2 the Railway template leaves image
+auto-updates off ([Updates with the template](deploy-railway.md#updates-with-the-template)).
 
 The server reports its version to clients as `serverInfo.version`. Each release has a
 `vX.Y.Z` tag and an entry on the repository's **Releases** page, and from 1.2.2 on two container
@@ -616,9 +665,8 @@ MAJOR release here, or the upstream pin stays where it is.
 
 Your Garmin login or key and your Claude sign-ins stay, so you don't reconnect Claude.
 
-- Railway from the template (not published yet: until then it is deploy.sh, below): patch
-  releases install themselves in the night window, unless you turned image auto-updates off; for
-  a minor release, change the image tag in the service's settings
+- Railway from the template (not published yet: until then it is deploy.sh, below): change the
+  image tag in the service's settings (the template leaves image auto-updates off from 1.4.2)
   ([Updates with the template](deploy-railway.md#updates-with-the-template)). Render and
   Fly.io: change the image tag ([Render](deploy-render.md#updates), [Fly.io](deploy-fly.md#updates)).
   Coolify: the tag in its compose editor ([Coolify](deploy-vps.md#coolify)).

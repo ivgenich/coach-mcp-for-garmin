@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Run every CI step that needs neither Docker nor GitHub, on this machine.
 #   scripts/ci-local.sh --setup    once, and again after a pin changes: build four
-#                                  venvs and fetch the pinned tools (needs network)
+#                                  venvs and fetch the pinned tools (needs network).
+#                                  Every other run stops when a built venv's Python
+#                                  is not the Dockerfile's (3.14): run --setup again
 #   scripts/ci-local.sh            run the steps; each ends PASS, FAIL or SKIP
 #   scripts/ci-local.sh --strict   a step that cannot run here fails instead
 #   scripts/ci-local.sh --compose  also run the Docker Compose path test
@@ -19,7 +21,8 @@
 # It writes nothing into the repository. Everything it builds lives in CI_CACHE
 # (default ${XDG_CACHE_HOME:-$HOME/.cache}/coach-mcp-ci). Pythons: CI_PY310
 # (default python3.10; it must have no mcp and no upstream: the stdlib leg) and
-# CI_PY312 (default python3.12; --setup builds the venvs with it).
+# CI_PY314 (default python3.14, the image's Python; --setup builds the venvs with it;
+# `uv python install 3.14` gives one, at `uv python find 3.14`).
 # The container smoke test needs Docker: scripts/ci-smoke.sh. So does the
 # Docker Compose path test, scripts/ci-compose.sh, which --compose runs with
 # venv-full's Python (it builds the image, so it takes a few minutes).
@@ -39,7 +42,7 @@ export PYTHONDONTWRITEBYTECODE=1
 
 CACHE="${CI_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/coach-mcp-ci}"
 PY310="${CI_PY310:-python3.10}"
-PY312="${CI_PY312:-python3.12}"
+PY314="${CI_PY314:-python3.14}"
 BIN="$CACHE/bin"
 FULL="$CACHE/venv-full"
 TOOLS="$CACHE/venv-tools"
@@ -70,32 +73,49 @@ done
 have() { command -v "$1" >/dev/null 2>&1; }
 
 if [ "$SETUP" = yes ]; then
-	have "$PY312" || {
-		echo "ci-local: $PY312 not found; set CI_PY312" >&2
+	have "$PY314" || {
+		echo "ci-local: $PY314 not found; set CI_PY314" >&2
 		exit 1
 	}
 	mkdir -p "$CACHE"
 	rm -rf "$FULL" "$TOOLS" "$EVALS" "$HISTORYV"
-	"$PY312" -m venv "$FULL"
+	"$PY314" -m venv "$FULL"
 	"$FULL/bin/python" -B scripts/ci-checks.py install-full
 	"$FULL/bin/python" -m pip install --disable-pip-version-check --require-hashes --no-deps \
 		-r config/requirements-test.txt
-	"$PY312" -m venv "$HISTORYV"
+	"$PY314" -m venv "$HISTORYV"
 	"$HISTORYV/bin/python" -B scripts/ci-checks.py install-full
 	"$HISTORYV/bin/python" -m pip install --disable-pip-version-check --require-hashes --no-deps \
 		-r config/requirements-history.txt
 	"$HISTORYV/bin/python" -m pip install --disable-pip-version-check --require-hashes --no-deps \
 		-r config/requirements-test.txt
-	"$PY312" -m venv "$EVALS"
+	"$PY314" -m venv "$EVALS"
 	"$EVALS/bin/python" -B scripts/ci-checks.py install-full
 	"$EVALS/bin/python" -m pip install --disable-pip-version-check --require-hashes -r evals/requirements.txt
 	"$EVALS/bin/python" -m pip install --disable-pip-version-check --require-hashes --no-deps \
 		-r config/requirements-history.txt
-	"$PY312" -m venv "$TOOLS"
+	"$PY314" -m venv "$TOOLS"
 	"$TOOLS/bin/python" -m pip install --disable-pip-version-check --require-hashes -r .github/ci-requirements.txt
 	scripts/ci-tools.sh "$BIN" actionlint caddy gitleaks hadolint shellcheck
-	echo "ci-local: setup done in $CACHE (CI's full leg uses Python 3.12.16; this one is $("$PY312" -V 2>&1))"
+	echo "ci-local: setup done in $CACHE (CI's full leg uses Python 3.14.11; this one is $("$PY314" -V 2>&1))"
 	exit 0
+fi
+
+# A venv built before the image moved to another Python (or with an older one) passes tests that CI's
+# legs fail: 1.4.2's ctx bug failed only on 3.14. Each built venv must run the Dockerfile's Python minor.
+IMAGE_PY=$(sed -n 's/^FROM python:\([0-9][0-9]*\.[0-9][0-9]*\)\..*/\1/p' Dockerfile)
+stale=no
+for v in "$FULL" "$TOOLS" "$EVALS" "$HISTORYV"; do
+	[ -x "$v/bin/python" ] || continue
+	got=$("$v/bin/python" -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null || echo unknown)
+	if [ "$got" != "$IMAGE_PY" ]; then
+		echo "ci-local: $v runs Python $got; the image and CI run $IMAGE_PY" >&2
+		stale=yes
+	fi
+done
+if [ "$stale" = yes ]; then
+	echo "ci-local: run scripts/ci-local.sh --setup to rebuild the venvs (CI_PY314 names the Python to use)" >&2
+	exit 1
 fi
 
 RESULTS=()
@@ -120,7 +140,8 @@ evals_offline() { # the eval tests, then each committed baseline graded again an
 	# The history eval tests skip without the history packages: here a missing package fails.
 	"$EVALS/bin/python" -B -c 'import evals.harness.history as h; assert h.available(), "history packages missing"' ||
 		return 1
-	"$EVALS/bin/python" -B -m unittest discover -s evals/tests -t . || return 1
+	# Every eval test, failing on a skip scripts/ci-eval-tests.py does not list (as CI's evals job).
+	"$EVALS/bin/python" -B scripts/ci-eval-tests.py || return 1
 	for d in evals/baselines/*/; do
 		[ -d "$d/transcripts" ] || continue
 		"$EVALS/bin/python" -B -m evals grade "$d" --check || rc=1
@@ -152,8 +173,10 @@ gitleaks_files() { # the files git would commit: tracked and new, ignored ones l
 
 # ruff three times: the rules of ruff.toml, the format ([format] there; `ruff format .` fixes it), then each
 # file ruff.toml lets over its size limits against its own recorded size (ruff-ratchet.json) and the
-# repository's ceiling (SIZE_CEILING in scripts/ci-checks.py).
+# repository's ceiling (SIZE_CEILING in scripts/ci-checks.py). Before them, the 800-line rule
+# (scripts/ci-structure.py size), which needs no tool.
 lint_steps() {
+	step file-size "$(any_python)" -B scripts/ci-structure.py size
 	if [ -x "$TOOLS/bin/ruff" ]; then
 		step ruff "$TOOLS/bin/ruff" check --no-cache .
 		step ruff-format "$TOOLS/bin/ruff" format --check --no-cache .
@@ -186,10 +209,12 @@ if [ "$CHANGED" = yes ]; then
 	chosen=$("$PY" -B scripts/ci-changed.py ${CHANGED_BASE:+"$CHANGED_BASE"}) || exit 2
 	ext_mods=()
 	script_mods=()
+	eval_mods=()
 	while IFS= read -r m; do
 		case "$m" in
 		ext/tests/*) ext_mods+=("$(basename "$m" .py)") ;;
 		scripts/tests/*) script_mods+=("$m") ;;
+		evals/tests/*) eval_mods+=("evals.tests.$(basename "$m" .py)") ;;
 		esac
 	done <<<"$chosen"
 	if [ "${#ext_mods[@]}" -gt 0 ]; then
@@ -198,7 +223,14 @@ if [ "$CHANGED" = yes ]; then
 	if [ "${#script_mods[@]}" -gt 0 ]; then
 		step "tests-changed scripts/tests (${#script_mods[@]} modules)" env PATH="$BIN:$PATH" "$TEST_PY" -B -m unittest "${script_mods[@]}"
 	fi
-	if [ "${#ext_mods[@]}" -eq 0 ] && [ "${#script_mods[@]}" -eq 0 ]; then
+	if [ "${#eval_mods[@]}" -gt 0 ]; then
+		if [ -x "$EVALS/bin/python" ]; then
+			step "tests-changed evals/tests (${#eval_mods[@]} modules)" "$EVALS/bin/python" -B scripts/ci-eval-tests.py "${eval_mods[@]}"
+		else
+			skip "tests-changed evals/tests" "no evals venv (run --setup)"
+		fi
+	fi
+	if [ "${#ext_mods[@]}" -eq 0 ] && [ "${#script_mods[@]}" -eq 0 ] && [ "${#eval_mods[@]}" -eq 0 ]; then
 		echo "--- tests-changed: no test module is touched by the change"
 	fi
 	lint_steps
@@ -239,10 +271,14 @@ if [ -x "$FULL/bin/python" ]; then
 	else
 		skip e2e "no caddy (run --setup)"
 	fi
+	# The skills and the check-in form through the real server, over stdio and HTTP, with clients that show
+	# forms (as CI's tests (full) job); it needs mcp 2.x and upstream, which this venv has.
+	step e2e-skills-forms "$FULL/bin/python" -B scripts/e2e-skills-forms.py
 else
 	skip verify-env "no full venv (run scripts/ci-local.sh --setup)"
 	skip tests-full "no full venv (run scripts/ci-local.sh --setup)"
 	skip e2e "no full venv (run scripts/ci-local.sh --setup)"
+	skip e2e-skills-forms "no full venv (run scripts/ci-local.sh --setup)"
 fi
 
 # pip check in the venvs with the history, test-only and eval packages on top of the image's (installed

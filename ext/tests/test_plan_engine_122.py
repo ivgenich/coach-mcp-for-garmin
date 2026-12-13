@@ -12,6 +12,7 @@ from unittest import mock
 
 import plan_bike as pb
 import plan_engine as pe
+import plan_engine_calendar
 import plan_fitness as pf
 import plan_multi as pm
 import plan_ride as pr
@@ -1133,7 +1134,7 @@ class CalendarSessionsOnARestDay(unittest.TestCase):
                 # no race term: a fitness plan says the same text
                 for word in ("race", "taper", "peak"):
                     self.assertNotIn(word, said[0]["detail"])
-                with mock.patch.object(pe, "calendar_rest_day_warnings", return_value=[]):
+                with mock.patch.object(plan_engine_calendar, "calendar_rest_day_warnings", return_value=[]):
                     silent = build(inputs, self.snap(fixed))
                 self.assertEqual(pe.plan_answer(silent)["weeks"], pe.plan_answer(plan)["weeks"])
                 self.assertEqual(warnings_of(silent, "calendar_on_rest_day"), [])

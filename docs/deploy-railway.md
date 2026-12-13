@@ -47,13 +47,13 @@ the history template, Postgres stays on Railway's private network: add no TCP pr
 
 ### Updates with the template
 
-The template turns on Railway's image auto-updates for patch releases (`X.Y.Z` to `X.Y.Z+1`),
-in the night window (02:00-06:00 UTC). Auto-updates install new patch images without the
-signature check in [Verify the image](deploy-docker.md#verify-the-image). Turn them off if you
-want to verify first: the service's **Settings**, **Source**, auto updates. A patch can add a
-read-only tool or a new rules version ([Versions](updates.md#versions)). A minor or major release
-is never installed by itself: after reading the [CHANGELOG](../CHANGELOG.md), change the image
-tag in the service's **Settings**, **Source**.
+From 1.4.2 the template leaves Railway's image auto-updates off: a patch can add a read-only tool or a
+new rules version, which changes answers ([Versions](updates.md#versions)), and the
+[pre-race freeze](maintenance.md#the-pre-race-freeze) covers deploy.sh only, not auto-updates.
+Auto-updates would also skip the signature check in [Verify the image](deploy-docker.md#verify-the-image).
+To update, after reading the [CHANGELOG](../CHANGELOG.md), change the image tag in the service's
+**Settings**, **Source**. A service made from an earlier template may still have them on: turn them off
+there (**Settings**, **Source**, auto updates).
 
 The volume keeps the Garmin login and the sign-ins across updates. Railway backs up a volume
 before an update only on the Pro plan; on Hobby, keep your own copy of what matters: the owner
@@ -92,10 +92,10 @@ Get the files, in a terminal:
 ```
 git clone https://github.com/ivgenich/coach-mcp-for-garmin.git
 cd coach-mcp-for-garmin
-git checkout v1.4.1
+git checkout v1.4.2
 ```
 
-Use the newest release tag from the repository's **Releases** page in place of `v1.4.1`.
+Use the newest release tag from the repository's **Releases** page in place of `v1.4.2`.
 
 ```bash
 GARMIN_AUTH=full REPORT_TZ=Area/City ./scripts/deploy.sh    # your IANA zone, e.g. REPORT_TZ=Europe/London
@@ -142,7 +142,7 @@ with `git stash push`, and run it again. It needs git and a Railway CLI that has
 A release only. It stops, before it calls Railway, unless the checked-out commit is the commit of
 an annotated `vX.Y.Z` tag (every release has one; a lightweight tag made by hand does not count)
 that is on `origin/main` in your clone; it prints the tag it deploys
-(`Release v1.4.1 (on origin/main).`). A clone checked out at a release tag passes. If it says the
+(`Release v1.4.2 (on origin/main).`). A clone checked out at a release tag passes. If it says the
 tag is not on `origin/main` here, run `git fetch --tags origin` first. To deploy a commit that is
 not a release (your own change, say), add `--not-a-release`.
 
@@ -231,7 +231,9 @@ stops the server at startup with a `launch: config error:` line, like the settin
 | `OTEL_EXPORTER_OTLP_HEADERS` | usually, with `TRACING=on` | The service's auth header as `name=value`, a secret: set it with the `read -rs` line above. Caddy never sees it, and the server takes it out of its environment once read. |
 | `HISTORY_SEARCH` | no, default `off` | `on` adds the history tools `find_similar_weeks` and `search_history` ([History search](history-search.md)). Needs an image built with `HISTORY=1`, a Postgres service and a worker service. |
 | `CHECKIN` | no, default `off` | `on` adds the morning check-in tools `log_checkin` and `get_checkins` ([Morning check-in](tools.md#morning-check-in)). Needs an image built with `HISTORY=1` and `DATABASE_URL` (a Postgres service); pgvector, the worker and the cron service are not needed. Set it on the app service only. |
-| `SKILLS` | no, default `off` | `on` serves workflow guides for Claude as `skill://` resources, only for the tools that are on ([Skills](skills.md)). No database needed. Set it on the app service only. |
+| `CHECKIN_FORM` | no, default `on` | With `CHECKIN=on`: where the Claude app shows forms, `log_checkin` asks in a confirm form before it stores or removes anything. `off` never shows it (every call takes the read-back path), for an app that says it shows forms but cannot show this one ([Morning check-in](tools.md#morning-check-in)). Set it on the app service only. |
+| `RULES_V6` | no, default `shadow` | With `CHECKIN=on`: `shadow` logs one line per report date when daily rules version 6 would carry a check-in's cap over (`same` or `differs`); the advice stays version 5. `off` stops it; `on` is not available in this version and runs as `shadow` ([Rules version 6](daily-status.md#rules-version-6-shadow)). Set it on the app service only. |
+| `SKILLS` | no, default `on` (from 1.4.2; `off` before) | Serves workflow guides for Claude as `skill://` resources, only for the tools that are on ([Skills](skills.md)); `off` turns them off. No database needed. Set it on the app service only. |
 | `PLAN_TOOLS`, `PLAN_WRITES`, `PLAN_TRACKING`, `ACTIVITY_FEEDBACK` | no, default `off` | Training plans ([Turning it on](training-plan.md#turning-it-on)): `PLAN_WRITES` and `PLAN_TRACKING` need `PLAN_TOOLS=on`, and `ACTIVITY_FEEDBACK` needs `PLAN_TRACKING=on`. They need `HISTORY_SEARCH=on` and `GARMIN_AUTH=full`. Set them on the app service only: the worker does not start with them. |
 | `ANALYSIS_STORE` | no, default `off` | `on` keeps `analyze_activity`'s results (numbers only) in the app's database and adds the read-only `get_metric_trend` ([Stored activity analyses](tools.md#stored-activity-analyses)). Needs an image built with `HISTORY=1` and `DATABASE_URL`. Set it on the app; with history search on, also on the worker and the cron service for the paced 6-month backfill. |
 | `HISTORY` | with `HISTORY_SEARCH=on`, `CHECKIN=on` or `ANALYSIS_STORE=on` | `1` makes Railway build the image with the history packages (about 140 MB more). Railway passes service variables to the build. Set it on the app (with history search also on the worker and the cron service), before their first build. |

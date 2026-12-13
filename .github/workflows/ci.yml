@@ -2,7 +2,8 @@
 # to end, the eval tests offline, lint and the type check, secrets, known
 # vulnerabilities, a container smoke test and the Docker Compose path on amd64
 # and arm64, the fuzz targets under atheris, the local install (uvx and the
-# .mcpb bundle over stdio, Linux and macOS); weekly and on demand only, the
+# .mcpb bundle over stdio, with tools called over a fake Garmin; Linux, macOS
+# and Windows); weekly and on demand only, the
 # upstream lag (upstream-lag, the last job). Nothing here needs a secret or a
 # Garmin login. Every action is pinned to a full commit SHA; the tools are
 # pinned in scripts/ci-tools.sh, .github/ci-requirements.txt and
@@ -33,9 +34,9 @@ defaults:
     shell: bash
 
 env:
-  FULL_PYTHON: "3.12.16" # the image's Python (Dockerfile: FROM python:3.12.16-slim)
+  FULL_PYTHON: "3.14.11" # the image's Python (Dockerfile: FROM python:3.14.11-slim)
   STDLIB_PYTHON: "3.10"
-  TOOLS_PYTHON: "3.12"
+  TOOLS_PYTHON: "3.14"
   PYTHONDONTWRITEBYTECODE: "1"
   PIP_DISABLE_PIP_VERSION_CHECK: "1"
 
@@ -134,6 +135,8 @@ jobs:
           python -B -m coverage report --rcfile=pyproject.toml
       - name: Sign-in end to end on 127.0.0.1 (fake secrets, no Garmin login)
         run: python -B scripts/e2e-local.py --work "$RUNNER_TEMP/e2e" --caddy "$RUNNER_TEMP/bin/caddy"
+      - name: Skills and the check-in form end to end (the real server over stdio and HTTP, clients that show forms)
+        run: python -B scripts/e2e-skills-forms.py
 
   tests-postgres:
     # History search's Postgres code (job queue, shared Garmin guard, history store, retrieval) against a real
@@ -255,7 +258,8 @@ jobs:
           py="$RUNNER_TEMP/venv-evals/bin/python"
           # The history eval tests skip without the history packages: here a missing package fails.
           "$py" -B -c 'import evals.harness.history as h; assert h.available(), "history packages missing"'
-          "$py" -B -m unittest discover -s evals/tests -t .
+          # Every eval test; a skip not listed in scripts/ci-eval-tests.py fails (a HAVE_* flag gone False).
+          "$py" -B scripts/ci-eval-tests.py
           # Each baseline graded again in a temporary copy must give its committed grades.jsonl and summaries
           # byte for byte (--check); a grader change that is meant regrades the baselines in the same commit.
           rc=0
@@ -290,6 +294,8 @@ jobs:
         run: ruff format --check --no-cache --output-format github .
       - name: ruff, each file ruff.toml lets over its size limits against its own recorded size and the ceiling
         run: python -B scripts/ci-checks.py complexity
+      - name: No new file over 800 lines, and no file over 800 lines grows (scripts/ci-structure.json)
+        run: python -B scripts/ci-structure.py size
       - name: mypy, strict, on the modules mypy.ini lists
         run: mypy
       - name: mypy, check_untyped_defs, on the rest of ext, evals and lab (the modules mypy.ini does not list)
@@ -474,19 +480,26 @@ jobs:
           retention-days: 14
 
   local-install:
-    # The local install (docs/local-install.md), as a user gets it, on Linux and macOS: on Linux, vendor/ against
-    # upstream's hash-pinned archive; uv (pinned, sha256
+    # The local install (docs/local-install.md), as a user gets it, on Linux, macOS and Windows: on Linux, vendor/
+    # against upstream's hash-pinned archive; uv (pinned, sha256
     # checked by scripts/ci-tools.sh), uv.lock current, the wheel's file list (REQUIRE_WHEEL=1: no skip),
     # then `uvx --from` this checkout and the .mcpb bundle (run with its manifest's own command), each
     # started over stdio in full and key mode (a stand-in key) and its tools/list compared with
-    # config/enabled-tools*.txt. No Garmin login, no tool called. About 3 minutes.
+    # config/enabled-tools*.txt. Then the data path (scripts/ci-data-probe.py): the same two commands over the
+    # eval harness's fake Garmin, tools called with data, the local database kept across a restart, and the
+    # server's stderr checked for fixture values; on Linux also on Python 3.12, the oldest the package takes
+    # (configs written before 1.4.2 say `--python 3.12`). No Garmin login, nothing reaches Garmin. About 4
+    # minutes. Windows (docs/local-install.md promises it) runs the same steps but the vendor check; it is
+    # new in 1.4.2 and allowed to fail until it has passed on a few pushes (continue-on-error): its result
+    # shows in the job list.
     name: local install (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15]
+        os: [ubuntu-24.04, macos-15, windows-2025]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    continue-on-error: ${{ matrix.os == 'windows-2025' }}
+    timeout-minutes: 25
     env:
       REPORT_TZ: Europe/London
     steps:
@@ -516,9 +529,16 @@ jobs:
         run: |
           version=$(python -B scripts/ci-checks.py version --print)
           GARMIN_AUTH=full python -B scripts/ci-stdio-probe.py --tools config/enabled-tools.txt --version "$version" \
-            -- uvx --python 3.12 --from . coach-garmin
+            -- uvx --python 3.14 --from . coach-garmin
           GARMIN_AUTH=key GARMIN_PERSONAL_API_KEY=ci-stand-in-key-not-a-real-one python -B scripts/ci-stdio-probe.py \
-            --tools config/enabled-tools-key.txt --version "$version" -- uvx --python 3.12 --from . coach-garmin
+            --tools config/enabled-tools-key.txt --version "$version" -- uvx --python 3.14 --from . coach-garmin
+      - name: The data path through uvx, over the fake Garmin (tools with data, the local database across a restart, the log)
+        run: |
+          python -B scripts/ci-data-probe.py stdio --work "$RUNNER_TEMP/data-uvx" -- uvx --python 3.14 --from . coach-garmin
+      - name: The data path on Python 3.12, the oldest the package takes
+        if: matrix.os == 'ubuntu-24.04'
+        run: |
+          python -B scripts/ci-data-probe.py stdio --work "$RUNNER_TEMP/data-uvx-312" -- uvx --python 3.12 --from . coach-garmin
       - name: The .mcpb bundle, unpacked and started as Claude Desktop does, full and key mode
         env:
           RUNNER_OS_NAME: ${{ matrix.os }}
@@ -531,8 +551,11 @@ jobs:
             --mcpb "$RUNNER_TEMP/mcpb/unpacked"
           GARMIN_AUTH=key GARMIN_PERSONAL_API_KEY=ci-stand-in-key-not-a-real-one python -B scripts/ci-stdio-probe.py \
             --tools config/enabled-tools-key.txt --version "$version" --mcpb "$RUNNER_TEMP/mcpb/unpacked"
-          # The same bytes on every runner: compare this line between the two jobs and a local build.
+          # The same bytes on every runner: compare this line between the jobs and a local build.
           echo "- $RUNNER_OS_NAME: $(cat "$RUNNER_TEMP/mcpb/coach-mcp-for-garmin.mcpb.sha256")" >>"$GITHUB_STEP_SUMMARY"
+      - name: The data path through the .mcpb bundle (its checkbox, LOCAL_DB=true)
+        run: |
+          python -B scripts/ci-data-probe.py stdio --work "$RUNNER_TEMP/data-mcpb" --mcpb "$RUNNER_TEMP/mcpb/unpacked"
 
   upstream-lag:
     # Weekly (the Monday schedule) and on demand only, never on a push or pull request: how far upstream

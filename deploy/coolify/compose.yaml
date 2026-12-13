@@ -1,5 +1,6 @@
 # deploy/coolify/compose.yaml: coach-mcp-for-garmin as a Coolify "Docker
-# Compose" resource (docs/deploy-vps.md#coolify). Coolify's own proxy
+# Compose" resource (docs/deploy-vps.md#coolify). The maintainer does not test
+# Coolify on each release. Coolify's own proxy
 # (Traefik) ends HTTPS, so there is no Caddy edge and no tunnel here. The
 # ${SERVICE_...} values are Coolify's magic variables, filled in when the
 # resource is created (https://coolify.io/docs/knowledge-base/docker/compose):
@@ -13,7 +14,7 @@ services:
     # The release's own image by its exact version (the release checks keep it
     # equal to compose.yaml's). To update: change the tag here, in Coolify's
     # compose editor, after reading the CHANGELOG, and redeploy.
-    image: ghcr.io/ivgenich/coach-mcp-for-garmin:1.4.1
+    image: ghcr.io/ivgenich/coach-mcp-for-garmin:1.4.2
     restart: unless-stopped
     environment:
       # Naming SERVICE_URL_APP_8080 makes Coolify route the domain to this

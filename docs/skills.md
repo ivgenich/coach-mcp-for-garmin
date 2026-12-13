@@ -1,7 +1,7 @@
 # Skills
 
-Optional, off by default (from 1.4.0). With `SKILLS=on` the server also serves a few workflow guides for
-Claude, as Agent Skills over MCP: short `SKILL.md` texts that say which of this server's tools to call for a
+On by default from 1.4.2 (opt-in with `SKILLS=on` in 1.4.0 and 1.4.1). The server also serves a few workflow
+guides for Claude, as Agent Skills over MCP: short `SKILL.md` texts that say which of this server's tools to call for a
 task, in which order, and how to report the answers. A client that supports the
 [MCP Skills extension](https://modelcontextprotocol.io/extensions/skills/overview) loads a skill only when it
 is needed, so the guides cost nothing until then.
@@ -18,24 +18,41 @@ with the red-flag sentence word for word (translated when Claude answers in anot
 | `morning-check-in` | "How am I today?", the morning report; not for storing the athlete's own check-in answers, which follows that tool's description (1.4.1) | `get_daily_status`; `get_checkins` with `CHECKIN=on` | always (both modes) |
 | `weekly-review` | A week in review, this week against another | `get_weekly_status`, `compare_periods`; `plan_review_week` with `PLAN_TRACKING=on` | always (both modes) |
 | `race-pacing` | Pacing a saved course or race route | `get_courses`, `get_course_profile`, `get_race_predictions`, `get_heart_rate_zones`; with `PLAN_TOOLS=on` the stored plan's `race_pacing` (`plan_get`, 1.4.1) | full mode |
+| `race-week` | The days before a race: the course's climbs, the predicted time, race effort in words (1.4.2). Its numbers come only from the four tools it names (`get_courses` only to pick the course); it gives no fuelling or fluid numbers and puts the red-flag rule first | `get_courses`, `get_course_profile`, `get_race_predictions`, `get_heart_rate_zones`; `get_daily_status` for a training day | full mode |
 | `plan-week` | The coming week of a training plan, a new plan previewed | `plan_get`, `plan_assess`, `plan_preview`, `get_daily_status`, `get_scheduled_workouts`; `plan_review_week` with `PLAN_TRACKING=on` | `PLAN_TOOLS=on` |
 | `workout-review` | One finished workout, set by set against its targets (each rep and each length's `n` with `detailed`) | `get_activities`, `analyze_activity`; says what the store keeps with `ANALYSIS_STORE=on` (`get_metric_trend`) | always (both modes), while `analyze_activity` is served |
+
+From 1.4.2 `plan-week` also holds the how-to that the descriptions of `plan_assess` and `plan_preview` carried
+before: the full list of what to ask before a new plan, and how the server builds plans of several sports, fitness
+plans and plans around calendar workouts ([Tools](tools.md)). The descriptions keep the arguments and every safety,
+scope and consent sentence, so a client that loads no skill still has them. Whether answers change with the
+shorter texts is not measured yet: that eval run waits for the owner's go ([Evals](evals.md)).
 
 A skill is served only when every tool it uses is on. When a mode, a switch or `GARMIN_ENABLED_TOOLS` turns one
 of them off, the skill is not served at all; a part of a skill that needs a switch (the check-ins, the weekly
 plan review, the stored analyses) is left out of the text until that switch is on. So a served skill never names a tool the server
 does not have. The texts are in [`ext/skills/`](../ext/skills/).
 
-## Turn it on
+## The setting
 
-Set `SKILLS=on` on the app (Railway: the app service's variables; Docker: a line `SKILLS=on` in `.env`, then
-`docker compose up -d --force-recreate app`). A [local install](local-install.md) with the `uvx` line: add
-`SKILLS=on` to the server's `env`; the Claude Desktop bundle has no setting for it. It needs no database and
-works in both Garmin modes. The worker and the scheduler ignore it. Any value but `on`, `off` or empty stops the server at startup with
-`launch: config error: SKILLS must be off or on (the default is off)`. The startup log names the skills served,
-for example `launch: skills: morning-check-in, weekly-review, race-pacing, workout-review`.
+| Release | `SKILLS` unset | `SKILLS=on` | `SKILLS=off` |
+|---|---|---|---|
+| 1.4.0, 1.4.1 | off | on | off |
+| 1.4.2 and later | **on** | on | off |
 
-With `SKILLS` off (the default) nothing changes: the server's answers are the same as without the switch.
+So from 1.4.2 a server that never set `SKILLS` serves the skills after the update. Nothing else changes: the
+tools, their descriptions and the server instructions are the same with the skills on or off; only the
+`skill://` resources, `skills/list` and `skills/get` are added. It needs no database and works in both Garmin
+modes, the [local install](local-install.md) and the Claude Desktop bundle included. The worker and the
+scheduler ignore it. The startup log names the skills served, for example
+`launch: skills: morning-check-in, weekly-review, race-pacing, race-week, workout-review`.
+
+To turn them off, set `SKILLS=off` on the app (Railway: the app service's variables; Docker: a line
+`SKILLS=off` in `.env`, then `docker compose up -d --force-recreate app`; the `uvx` line: `SKILLS=off` in the
+server's `env`). On Railway and Docker the startup check line then says `skills off`; the local install
+prints no such line, and there the sign is that no `launch: skills:` line appears. The server then answers as
+1.4.1 did without the switch. Any value but `on`, `off` or empty stops the server at startup with
+`launch: config error: SKILLS must be on or off (the default is on)`.
 
 ## What the server serves
 
@@ -54,7 +71,7 @@ Support for the extension is new. As of 2026-12-09 the
 
 | Client | Skills over MCP | Checked here |
 |---|---|---|
-| Claude Code | Not listed. It can read the skills as resources: type `@` and pick the connector's `skill://...` entry | Unverified |
+| Claude Code | Not listed. It can read the skills as resources: type `@` and pick the connector's `skill://...` entry | Seen 2026-12-13: a Claude Code session with the claude.ai connector listed the server's skills among its own skills, named `claude_ai_Garmin_coach:<name>` (morning-check-in, weekly-review, race-pacing, plan-week, workout-review, from an earlier server version) |
 | claude.ai (web, apps), Claude Desktop | Not listed | Unverified: [Claude surface check](claude-surface-check.md), step (e) |
 | ChatGPT | Partial | Unverified |
 | fast-agent, Cherry Studio | Partial | Unverified |
@@ -65,7 +82,7 @@ model reads them, is up to the client. Nothing breaks for a client that ignores 
 
 ## Check it
 
-1. Set `SKILLS=on` and redeploy. The startup log has a `launch: skills:` line.
+1. Deploy 1.4.2 or later with `SKILLS` unset or `on`. The startup log has a `launch: skills:` line.
 2. In Claude Code, with the connector added (`claude mcp add`, [Connect Claude](connect-claude.md)): type `@`,
    pick `skill://morning-check-in/SKILL.md` from the connector's resources, then ask "How am I today?". Claude
    should call `get_daily_status` and give the level and recommendation word for word.
@@ -74,4 +91,4 @@ model reads them, is up to the client. Nothing breaks for a client that ignores 
 4. On claude.ai, add the connector and look for the skills on the connector's page or in the tool menu
    ([Claude surface check](claude-surface-check.md), step (e)); write down what you find.
 
-To turn it off, delete `SKILLS` (or set it to `off`) and redeploy.
+To turn it off, set `SKILLS=off` and redeploy.

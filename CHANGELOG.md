@@ -8,6 +8,85 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+## [1.4.2] - 2026-12-13
+
+### Added
+
+- The `race-week` skill for the days before a race, read-only: its numbers come only from `get_courses` (to pick
+  the course), `get_course_profile`, `get_race_predictions` and `get_heart_rate_zones`; it gives no fuelling or
+  fluid numbers and puts the red-flag rule first.
+- `log_checkin` asks in a confirm form when the calling client declares form elicitation, and stores or removes
+  only on approval; without forms the read-back stays.
+- Evals: tool-search arms on the Claude API's tool search (`api_all`, `api_deferred`, `api_core`), skill variants
+  (`instr_skills`, `skills_first`), `run --replay` and `scripts/evals.sh arms`; report only until a live run.
+- Findability lint: each eval case's tool must rank in the top 5 of a keyword search over the served descriptions
+  (`scripts/evals.sh findability`).
+- Daily rules v6 runs in shadow: with the check-in on, `get_daily_status` logs one line with what a check-in's
+  carried-over cap would recommend; the answer, `level`, `flags`, `recommendation` and `rules_version` (5) are
+  unchanged. `RULES_V6=off` turns it off ([Daily status](docs/daily-status.md#rules-version-6-shadow)).
+- `CHECKIN_FORM` (on by default): `off` turns `log_checkin`'s confirm form off, for a client that declares forms
+  but cannot show one ([Tools](docs/tools.md#morning-check-in)).
+- A size guard, `scripts/ci-structure.py size`, in CI and `scripts/ci-local.sh`: a new Python, shell or Markdown
+  file over 800 lines fails, and so does a file over 800 that grows past its number in `scripts/ci-structure.json`.
+  A file that shrank is only noted, and `--update` lowers its number.
+
+### Changed
+
+- A server whose `OWNER_SECRET` is built from repeats, runs such as `abc` or `123`, or common words no longer
+  starts (1.4.1 only warned). It stops with one fixed line, `OWNER_SECRET is easy to guess: ...`, which never holds
+  the secret; every generated secret passes. `scripts/setup.sh` uses the same rule: a re-run puts a new secret in
+  `.env` and says so, and `--check` names the problem
+  ([Updates](docs/updates.md#142-an-easy-to-guess-owner-secret-stops-the-server)).
+- Skill descriptions name the requests each serves, so the pinned requests find the right skill first:
+  `race-week` only for an entered race in its final days, `workout-review` for a finished swim, run or ride. `plan_get` says it shows the
+  stored plan. The findability lint fails when a pinned case finds another skill first.
+- The image, CI and the `.mcpb` run Python 3.14 (`python:3.14.11-slim`, from 3.12.16). Configs with
+  `--python 3.12` keep working.
+- CI calls tools with data through the wheel, the `.mcpb` and the image over a fake Garmin, checks that the local
+  database survives a restart and that no fixture value reaches the log. Windows joins the local-install check
+  (it passes; not yet blocking).
+- The plan engine (`ext/plan_engine.py`, about 8,800 lines) is split by area into eleven `plan_engine_*.py`
+  modules; `plan_engine` re-exports every name, and no plan changed (the golden plans' `content_hash` is unchanged).
+- `label todo` lists no_redecide, red_flag_referral and missing_not_estimated first.
+- Skills are on by default: `SKILLS` unset is on, `SKILLS=off` turns them off ([Skills](docs/skills.md)).
+- Shorter `plan_assess` (6,824 to 4,539 characters) and `plan_preview` (8,220 to 6,976) descriptions; their
+  how-to moved to the `plan-week` skill.
+- The release workflow's `merge` job sets up buildx with the docker driver too, so no release job starts a
+  BuildKit container from a moving tag; `imagetools create` pushes with the job's login as before.
+- `config/image-digests.txt` holds the 1.4.1 image digests, so `scripts/setup.sh` pulls 1.4.1 by digest.
+- cloudflared 2026.11.2 for the Docker path's tunnel (Dependabot PR #33).
+- sigstore/cosign-installer v4.1.4 in the release workflow (Dependabot PR #34).
+- uvicorn 0.55.0, sse-starlette 3.7.1 and Garmin's key client 1.1.0 in the image and the local install, and
+  anthropic 2.14.0 for the evals (Dependabot PR #36). cryptography stays at 50.0.2: 51.0.1 is inside the
+  two-week cooldown, fixes no advisory and still has no macOS x86_64 wheel.
+- [Image scan findings](docs/maintenance.md#image-scan-findings-for-maintainers) asks for a monthly review of
+  each scan exception, as the Monday scheduled run fails after its date. Caddy 2.11.9 is still the newest
+  release (checked 13 December 2026), so the two Caddy entries keep their date, 12 January 2027.
+- Railway templates leave image auto-updates off: a PATCH can change answers, and the pre-race freeze covers
+  `deploy.sh` only ([Deploy on Railway](docs/deploy-railway.md#updates-with-the-template)).
+- Docs: Python 3.14 in the local install lines and maintainer notes; Render, Fly.io and Coolify say the maintainer
+  does not test them on each release; a step-by-step
+  [restore drill](docs/maintenance.md#restore-drill-about-45-minutes) against a throwaway Railway Postgres.
+- The local install needs uv 0.9.0 or newer (it fetches Python 3.14).
+- The check-in form waits 1 minute, lists every field it changes (a pain correction shows the whole pain), and
+  every check comes before it. A refused answer says `"approved": false`, and no answer gets a neutral note, never
+  "the athlete did not approve".
+- The rules v6 shadow's INFO line holds only the date, same or differs and the carried day, once per report date;
+  the codes are at DEBUG.
+
+### Fixed
+
+- A check-in form approved after midnight stores the date it showed; a shadow read that cannot start no longer
+  fails `get_daily_status`.
+- `setup.sh` lowercases the owner secret without a pipe.
+- The eval gate fails a replay run and a run with nothing gated, instead of printing GATE PASSED.
+- On the local install, `coach-garmin-login` and the server's log name `coach-garmin-login` and Claude, not
+  `garmin-mcp-auth` or "your MCP client".
+- Code-scanning alert #49: a backtracking regex in the eval ladder grader; what it matches is unchanged.
+- Code-scanning alerts #50-#54 (clear-text logging): the functions behind them return fixed or redacted lines,
+  but their names said "secret", which CodeQL reads as the secret itself; they are renamed
+  (`_redact_secrets`, `_owner_value_errors`, `owner_value_warnings`). No log line changes.
+
 ## [1.4.1] - 2026-12-13
 
 A patch release: a local install on your own computer (the Claude Desktop bundle or one `uvx` line, with an optional local database), `search_history`'s sport and size filters, owner notices of the last Garmin success and failure, `get_metric_trend`'s metrics version 3, and fixes from the 1.4.0 review. No rules version of the daily or weekly status changes, and every tool still only reads.

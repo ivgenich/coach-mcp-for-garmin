@@ -29,6 +29,17 @@ SWIM_M = [3000, 3500, 3000, 3500, 3200, 3600, 3400, 3600]
 # the modules whose strings become plan answers, warnings and refusals
 TEXT_MODULES = (
     "plan_engine.py",
+    "plan_engine_core.py",
+    "plan_engine_weeks.py",
+    "plan_engine_paces.py",
+    "plan_engine_calendar.py",
+    "plan_engine_load.py",
+    "plan_engine_history.py",
+    "plan_engine_targets.py",
+    "plan_engine_fill.py",
+    "plan_engine_checks.py",
+    "plan_engine_overrides.py",
+    "plan_engine_answer.py",
     "plan_multi.py",
     "plan_ride.py",
     "plan_swim.py",

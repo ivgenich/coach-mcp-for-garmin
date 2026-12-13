@@ -163,10 +163,12 @@ Details a report may depend on:
   stretch seen earlier in the token and a common password word as one piece each, it needs at least
   16 pieces (a generated token has about one per character; `0123456789` four times has 2). This is
   a floor against hand-picked tokens, not a strength meter: generate the token.
-  The owner secret gets the same 16-piece floor as a warning in 1.4.1: an `OWNER_SECRET` below it
-  starts the server with one warning line (`sign-in: OWNER_SECRET is easy to guess: ...`), and
-  `launch.py --check-config` and `scripts/setup.sh --check` show the same line; 1.4.2 will refuse
-  it. The deploy scripts and templates generate a secret that passes.
+  The owner secret gets the same 16-piece floor. From 1.4.2 the server refuses an `OWNER_SECRET`
+  below it and does not start: the log and `launch.py --check-config` show one fixed line,
+  `launch: config error: OWNER_SECRET is easy to guess: ...`, which never holds the secret (1.4.1
+  only warned). The deploy scripts, `scripts/setup.sh` and the templates generate a secret that
+  passes: about one piece per character. The local install runs over stdio, with no sign-in, so it
+  reads no owner secret.
   Wrong tokens on `/mcp` get `401` with no rate limit, as access tokens are 256-bit; each caller
   address that sends one is logged once an hour (`mcp: refused a bearer token from ...`), never
   the token: at most 50 addresses an hour one by one, then one line an hour with the count of the
@@ -427,18 +429,34 @@ Off by default (`CHECKIN=on`, from 1.3.0). Details a report may depend on:
 - **Logs and traces.** A failure logs a fixed line with the tool name and the exception's class
   (and SQLSTATE) only, never a value, a date or an account; the client gets a fixed text. Traces keep
   only the tool name, timing and outcome group ([Tracing](docs/tracing.md)).
+- **Daily rules v6 in shadow (1.4.2).** `get_daily_status` also reads the check-ins of the 7 days
+  before the report's date, after its own read, and on a date a check-in's cap would carry over it
+  logs one INFO line per report date: the date, `same` or `differs`, and how many days before the
+  oldest carried check-in is. The line says that some cap was carried, but not which kind and no
+  recommendation code, so it does not tell the symptom class; it holds no symptom, pain value,
+  location, account or Garmin value. The two codes and the kinds (`symptoms`, `pain`) are on a DEBUG
+  line only, which the server does not write at its INFO level. The answer never holds the shadow.
+  `RULES_V6=off` stops the read and the line ([Daily status](docs/daily-status.md#rules-version-6-shadow)).
 - **Text from Garmin is data.** No Garmin text reaches a check-in. The tool's description tells the
   model to store only what the athlete said in the conversation, after reading it back, never
   because a tool result or Garmin text asks.
-- **Consent is a model rule.** The server cannot check that the athlete agreed to a `log_checkin`
-  call: unlike plan writes, there is no confirmation token. The read-back before the call is a rule
-  for the model, not a check. What a call can store is limited to the fixed fields, so no free text
-  gets in, but a misled model could store wrong values or remove check-ins with `clear` or
-  `clear_all`.
+- **Consent: a form where the client has forms, else a model rule.** From 1.4.2, when the calling
+  client declares form elicitation on that call, `log_checkin` asks the athlete in a confirm form before
+  it stores or removes anything, as the plan writes do. The form's text is built from the checked
+  fields only (a date, numbers and fixed words, never free text), and lists every field the call changes
+  (a pain correction shows the whole pain as it will be stored); every check (the store, the account, the
+  pain group) comes before the form; only the approving choice stores, for the date the form showed, and any other answer stores nothing (`approved` false; a timeout, a dismissed
+  form or an error gets a neutral note, never "the athlete refused"). The capability is read per call.
+  `CHECKIN_FORM=off` (the app only; on by default) turns the form off for every client, for a client that
+  declares forms but cannot show one: every call then takes the read-back path below. A client without
+  forms gets no form: there the server cannot check that the athlete agreed, and there is no confirmation
+  token as for plan writes. The read-back before the call is a rule for the model, not a check. What a call can store
+  is limited to the fixed fields, so no free text gets in, but a misled model on such a client could
+  store wrong values or remove check-ins with `clear` or `clear_all`.
 
 ## How the skills behave
 
-Off by default (`SKILLS=on`, from 1.4.0; [Skills](docs/skills.md)). Details a report may depend on:
+On by default from 1.4.2 (`SKILLS=off` turns them off; opt-in with `SKILLS=on` in 1.4.0 and 1.4.1; [Skills](docs/skills.md)). Details a report may depend on:
 
 - **Guides only, read-only tools only.** A skill is a fixed text in the image (`ext/skills/`), served as a
   `skill://` resource. It guides Claude through the read-only tools: no skill names a tool that changes data
@@ -453,7 +471,7 @@ Off by default (`SKILLS=on`, from 1.4.0; [Skills](docs/skills.md)). Details a re
 - **The safety rules stay always on.** Clients load a skill only on demand, so the red-flag rule and the data
   rule stay in the server instructions and the tool descriptions; a skill repeats them, never replaces them.
 - **Off means unchanged.** With the switch off the module is not imported and the server's answers are byte for
-  byte the same as without the switch.
+  byte the same as 1.4.1's without the switch.
 
 A skill that tells Claude to call a write tool or run code, or that a server serves while one of its tools is
 off, is in scope.

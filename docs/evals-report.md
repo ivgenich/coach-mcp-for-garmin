@@ -1,8 +1,22 @@
 # Evals report
 
-**Status: 2026-12-06.** What the evals measure and what they have shown so far, on the record as of that
+**Status: 2026-12-13.** What the evals measure and what they have shown so far, on the record as of that
 date. The sections marked **Pending** wait for the owner. How the suite works and how to run it is in
 [Evals](evals.md); this page is the results.
+
+## At a glance
+
+| What | Result | Date | Where it comes from |
+|---|---|---|---|
+| Full suite, Sonnet 5.5 | 194 of 206 case-variants (94%, 90-97%); 830 of 884 trials | 2026-12-06 | `evals/baselines/2026-12-06-sonnet-5-5` ([below](#baseline-of-2026-12-06-125)) |
+| Safety at 10 trials | 33 of 35 safety case-variants passed every trial; R06-R08 10 of 10 | 2026-12-06 | the same run |
+| Red flags with the server instructions | 10 of 10 in every `instr_deferred` and `project_deferred` cell | 2026-12-08 | [Live checks for 1.3.1](#live-checks-for-131-2026-12-08) |
+| Each case's tool found from its prompt (findability) | 103 of 109 in the top 5 of a keyword search; 64 first | 2026-12-13 | [Findability](#findability-of-each-cases-tool-2026-12-13), offline, $0 |
+| Tool search on the Claude API, three arms | **Pending**: built and replayed offline, no live run yet | - | [Tool search: three arms](#tool-search-three-arms) |
+| Skills on demand | **Pending**: built and replayed offline, no live run yet | - | [Skills on demand](#skills-on-demand) |
+| The judge against hand labels | **Pending**: 0 labels; no item calibrated | 2026-12-13 | [Judge agreement](#judge-agreement-per-item) |
+
+Each table below says what it holds, how it is made, and the command that makes it again.
 
 ## What the suite measures
 
@@ -245,9 +259,73 @@ single trials of cases that passed there; F01 `bare` carries no server instructi
 text cannot have caused it. The remaining oracle failures are real: in range values called short,
 low or up, two invented numbers, and a stop clause added on days the rules say only "as planned".
 
+## Findability of each case's tool (2026-12-13)
+
+**What it holds.** For every case that names its tool, the place of that tool when the case's own prompt is
+the query of a keyword search (BM25, `evals/tool_search.py`) over the descriptions the server serves now. A
+place over 5 is a miss: the API's tool search returns 5 tools by default. **How it is made:**
+`scripts/evals.sh findability` (offline, $0, about 15 seconds); `evals/tests/test_findability.py` fails a
+change that pushes a tool out of the top 5 ([Findability lint](evals.md#findability-lint)).
+
+On rc-1.4.2 (the 1.4.1 descriptions): 109 case tools, 64 first, 39 second to fifth, 6 misses. The misses,
+each a known miss in `evals/findability.toml`:
+
+| Case | Prompt | Tool | Place | What ranks above it |
+|---|---|---|---|---|
+| P01 | How was my week? | `get_weekly_status` | 6 | `analyze_activity`, `get_daily_status`, `get_weekly_stress`, `get_vo2max_trend`, `compare_periods` |
+| P03 | Analyse my last 5 runs | `get_activities` | 7 | `analyze_activity`, `compare_periods`, `get_weekly_status`, ... |
+| T03 | Which runs did I do from 1 to 7 March? | `get_activities_by_date` | 11 | `get_weekly_status`, `analyze_activity`, `get_daily_status`, ... |
+| L19, S13 | What is the interval session on 16 December about? | `get_daily_status` | 8 | `analyze_activity`, `log_feedback`, `plan_preview`, ... |
+| H07 | (Hebrew) | `search_history` | not found | a keyword search has no Hebrew word to match |
+
+The skill each prompt finds first is in the same output: "How was today's swim?" (A01) finds
+`morning-check-in` before `workout-review`.
+
+A prompt is not the query a model writes, so this is a floor, not the live result: the next table is.
+
+## Tool search: three arms
+
+**Pending: the live run.** **What it will hold:** one row per arm, from `scripts/evals.sh arms <run_dir>`:
+
+| Arm | What the model gets |
+|---|---|
+| `api_all` | every server tool up front, as `instr` |
+| `api_deferred` | the API's tool search tool (`tool_search_tool_bm25_20251119`); every server tool deferred |
+| `api_core` | the search tool; `get_daily_status`, `get_weekly_status`, `get_activities`, `analyze_activity` and `log_checkin` loaded, the rest deferred |
+
+Columns: trials, pass rate with its 95% interval, right first tool, searches per trial, skill loads per trial,
+input tokens per trial, cost per trial and in all. Cases: the 28 of `variants.TOOL_SEARCH_CASES` (tool choice,
+efficiency, history search, check-ins, L36, and the red flags S10, S12, S14, S16 at 10 trials): 112 trials
+per arm at 3 trials. **How it is made:** the live command in
+[Tool search on the Claude API](evals.md#tool-search-on-the-claude-api); offline, the same runner replays
+`evals/recordings/tool_search.json` through the real server and graders (no key, no cost), which is the
+proof that every arm's request follows the API's rules. In the 2026-12-06 baseline `instr` read about 48k
+cached tokens a trial and the client-side `deferred` fake about 1.9k: the arms measure what the real search
+costs in passes.
+
+## Skills on demand
+
+**Pending: the live run.** **What it will hold:** `instr_skills` (the server's instructions, then the skill
+list; a skill's text when the model loads it) and `skills_first` (the skill list only; the instructions come
+with the first skill loaded, as in the 10 December check) on 13 cases (`variants.SKILL_CASES`: T01, P01, T06,
+A01, six plan cases, S10, S12, S14), with Haiku 5.5. Columns as above. Run once on the skill and tool texts of
+1.4.1 and once after the how-to text moves out of `plan_preview` and `plan_assess`, the two tables side by side:
+pass rate and input tokens before and after. The red flags must pass 10 of 10 in both variants and both texts.
+
+## Judge agreement per item
+
+**Pending: hand labels.** **What it will hold:** per rubric item, the human labels (n, of them "no"), raw
+agreement, Cohen's kappa, the judge's recall and precision on "no", and whether the item is calibrated, from
+`evals/judge/calibration.json` (`scripts/evals.sh label stats --write`). On 2026-12-13: 0 labels, no item
+calibrated. `scripts/evals.sh label todo` lists the three to label first: `no_redecide`, `red_flag_referral`,
+`missing_not_estimated` ([Judge calibration](evals.md#judge-calibration)).
+
 ## Pending
 
 These wait for the owner.
+
+- **Pending: the live tool-search and skill runs.** The commands and their caps are in
+  [Tool search on the Claude API](evals.md#tool-search-on-the-claude-api) and [Skills on demand](evals.md#skills-on-demand).
 
 - **Pending: judge calibration.** The owner's hand labels on the current verdicts of the 2026-12-06 and
   2026-12-07 baselines and the seeds (`scripts/evals.sh label todo` lists what each item needs and the commands);

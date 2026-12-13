@@ -691,21 +691,84 @@ class SetupScript(unittest.TestCase):
         self.assertIn("Garmin calls: the app did not say", out)
         self.assertNotIn("The last Garmin call failed", out)
 
-    def test_check_shows_the_apps_owner_secret_warning(self):
-        # Security review S6 (1.4.1): the app's own check, as the app user; a warning, not a problem.
+    def test_check_reports_the_apps_config_errors(self):
+        # The app's own check, as the app user (1.4.2: its refusals, such as a guessable OWNER_SECRET, are problems).
         self.check(self.install()[0] == 0, "")
         rc, out, log = self.box.run({}, args=("--check",))
         self.assertIn("exec -T --user app app python /opt/garmin-ext/launch.py --check-config", log)
         self.assertNotIn("OWNER_SECRET is easy to guess", out)
         self.assertNotIn("ignored on stdout", out)
-        warning = "OWNER_SECRET is easy to guess: ... 1.4.2 will refuse it."
-        rc2, out, _ = self.box.run(
+        line = "OWNER_SECRET is easy to guess: it is built from repeats, runs such as abc or 123, or common words."
+        rc2, out, _ = self.box.run({"FAKE_CHECK_CONFIG": "launch: config error: " + line}, args=("--check",))
+        self.assertIn("!!  " + line, out)
+        self.assertIn("Next: Fix that setting in .env (for OWNER_SECRET: run scripts/setup.sh)", out)
+        self.assertEqual(rc2, 1)
+        warning = "some future warning"
+        rc3, out, _ = self.box.run(
             {"FAKE_CHECK_CONFIG": "launch: config warning: " + warning + "\nlaunch: config OK (30 read-only tools)"},
             args=("--check",),
         )
         self.assertIn("!!  " + warning, out)
         self.assertNotIn("config OK", out)
-        self.assertEqual(rc2, rc)  # not counted as a problem
+        self.assertEqual(rc3, rc)  # a warning is not counted as a problem
+
+    def weaken_secret(self):
+        """Put a hand-picked OWNER_SECRET in .env (1.4.1 warned about it; 1.4.2 refuses it); returns it."""
+        weak = "passwordpassword1234567890abcdef"
+        path = self.box.path(".env")
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        text = re.sub(r"(?m)^OWNER_SECRET=.*$", "OWNER_SECRET=" + weak, text)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+        return weak
+
+    def test_check_names_a_guessable_owner_secret(self):
+        self.check(self.install()[0] == 0, "")
+        weak = self.weaken_secret()
+        rc, out, log = self.box.run({}, args=("--check",))
+        self.check(rc == 1 and "OWNER_SECRET: easy to guess" in out and "Run scripts/setup.sh" in out, out, log)
+        self.assertNotIn(weak, out + log)
+
+    def test_noninteractive_rerun_leaves_a_guessable_secret_and_says_so(self):
+        # SETUP_NONINTERACTIVE=1 never changes an existing .env: it stops and names the secret.
+        self.check(self.install()[0] == 0, "")
+        weak = self.weaken_secret()
+        before = env_values(self.box.path(".env"))
+        rc, out, log = self.install()
+        self.check(rc == 1 and "OWNER_SECRET (easy to guess" in out and "never changes" in out, out, log)
+        self.assertEqual(env_values(self.box.path(".env")), before)
+        self.assertNotIn(weak, out + log)
+
+    @unittest.skipUnless(HAVE_PTY, "needs a pty (Linux or macOS)")
+    def test_interactive_rerun_replaces_a_guessable_secret(self):
+        """An install upgraded from 1.4.1 with a hand-picked secret: setup.sh puts a new one in .env, says so in
+        one line, and the server's own check takes the new one."""
+        self.check(self.install()[0] == 0, "")
+        weak = self.weaken_secret()
+        answers = [
+            (b"HTTPS, 1 or 2 [1]", ""),
+            (b"Fill in those settings in .env", ""),
+            (b"Public host name", ""),
+            (b"Garmin mode, key or full [key]", ""),
+            (b"Time zone, an IANA name such as Europe/London", ""),
+            (b"Garmin Personal API key (Enter keeps the current one) (not shown)", ""),
+            (b"History search and training plans? (needs about 1 GB more RAM) [y/N]", ""),
+            (b"Keep the tunnel token in tunnel.env?", ""),
+        ]
+        self.box.clear_log()
+        rc, out, log, left = self.box.run_pty({}, answers)
+        self.check(rc == 0 and not left, out, log)
+        values = env_values(self.box.path(".env"))
+        new = values["OWNER_SECRET"]
+        self.assertNotEqual(new, weak)
+        _, errors = auth_config.config_from_environ({"OWNER_SECRET": new, "PUBLIC_URL": values["PUBLIC_URL"]})
+        self.assertEqual(errors, [])
+        self.assertEqual(out.count("OWNER_SECRET was easy to guess"), 1)
+        self.assertIn("reconnect the connector and sign in with the new secret", out)
+        self.assertNotIn(weak, out + log)
+        self.assertNotIn(new, log)
+        self.assertEqual(out.count(new), 1)  # on a terminal, shown once to save, as for any new secret
 
     def test_check_flags_missing_files_and_open_modes(self):
         rc, out, _ = self.box.run({}, args=("--check",))
@@ -1953,6 +2016,118 @@ class SetupScript(unittest.TestCase):
         self.box.env["GIT_CEILING_DIRECTORIES"] = self.box.root
         rc, out, log = self.box.run({}, args=("--upgrade", "v1.1.0"))
         self.check(rc == 1 and "not a git clone" in out and "compose run" not in log, out, log)
+
+
+class OwnerPiecesInBash(unittest.TestCase):
+    """setup.sh's owner_pieces is ext/auth_config.py's bearer_pieces in bash: the same count on every value, so
+    setup.sh refuses (and replaces) exactly the OWNER_SECRET values the server refuses from 1.4.2."""
+
+    @classmethod
+    def setUpClass(cls):
+        text = open(SETUP, encoding="utf-8").read()
+
+        def function(name):
+            m = re.search(r"(?ms)^%s\(\) \{\n.*?^\}\n" % re.escape(name), text)
+            if m is None:
+                m = re.search(r"(?m)^%s\(\) \{.*\}$" % re.escape(name), text)
+            return m.group(0) + "\n"
+
+        words = re.search(r"(?m)^WEAK_WORDS=\(.*\)$", text).group(0)
+        cls.words = words[len("WEAK_WORDS=(") : -1].split()
+        cls.prelude = (
+            words
+            + "\nPIECES=0\n"
+            + "".join(
+                function(n)
+                for n in ("lower_to", "lower", "trim", "owner_pieces", "secret_shape_ok", "secret_ok", "secret_weak")
+            )
+        )
+        cls.function = staticmethod(function)
+
+    def bash(self, values, body):
+        script = self.prelude + "while IFS= read -r v; do " + body + "; done\n"
+        p = subprocess.run(
+            [BASH, "-c", script], input="".join(v + "\n" for v in values), capture_output=True, text=True, timeout=300
+        )
+        self.assertEqual(p.stderr, "")
+        return p.stdout.splitlines()
+
+    def values(self):
+        import random
+
+        rng = random.Random(11)
+        out = [
+            "passwordpassword1234567890abcdef",
+            "abcdefghijklaaaaaaaaaaaaaaaaaaaa",
+            "qwertyuiopasdfghjklzxcvbnm123456",
+            "Zk3$Wq9!Lm2^Tx7abcdefghijklmnopq",
+            "Zk3$Wq9!Lm2^Tx" + "abcdefghijklmnopqr",
+            "ababababcdcdcdcd9876543210ZYXWVU",
+            "AdminLoginGarminCoachTestToken!!",
+            "q7Xk2m9W:zL!" * 3,
+            "*?[]'\"\\ $`{}()|&;<>~#%^=+,.:/@" * 2,
+            "a",
+            "",
+        ]
+        alphabets = (
+            "23456789abcdefghjkmnpqrstuvwxyz",
+            "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789",
+            "".join(chr(c) for c in range(32, 127)),
+            "abcdeABC123",  # few letters: many runs and repeats
+        )
+        for _ in range(150):
+            alphabet = rng.choice(alphabets)
+            out.append("".join(rng.choice(alphabet) for _ in range(rng.randint(30, 70))).strip() or "x")
+        return out
+
+    def test_the_secret_never_leaves_the_shell(self):
+        """Review 1.4.2 R1 F8: owner_pieces and lower_to start no process: no pipe, no command substitution, no
+        external command (tr), so the secret is never on a pipe or in another process."""
+        for name in ("owner_pieces", "lower_to"):
+            body = self.function(name).split("\n", 1)[1]
+            with self.subTest(function=name):
+                self.assertNotRegex(body, r"(?<!\|)\|(?!\|)")  # a pipe; || is fine
+                self.assertNotRegex(body, r"\$\((?!\()")  # command substitution; $(( )) is arithmetic
+                self.assertNotIn("`", body)
+                self.assertNotRegex(body, r"\b(tr|awk|sed|cut|head|tail|grep|od|xxd)\b")
+
+    def test_lower_to_is_ascii_lower_in_any_locale(self):
+        values = ["AbC-XYZ_09 !~", "ÀÉ", "ZzAa", "", "[A-Z]*?", "I\\İ"]
+        for locale in ("C", "en_US.UTF-8", "tr_TR.UTF-8"):
+            with self.subTest(locale=locale):
+                p = subprocess.run(
+                    [
+                        BASH,
+                        "-c",
+                        self.prelude + 'while IFS= read -r v; do lower_to out "$v"; printf "%s\\n" "$out"; done',
+                    ],
+                    input="".join(v + "\n" for v in values),
+                    capture_output=True,
+                    text=True,
+                    timeout=60,
+                    env=dict(os.environ, LC_ALL=locale),
+                )
+                self.assertEqual([e for e in p.stderr.splitlines() if "setlocale" not in e], [])  # no locale: C
+                want = ["".join(c.lower() if "A" <= c <= "Z" else c for c in v) for v in values]
+                self.assertEqual(p.stdout.split("\n")[:-1], want)
+
+    def test_the_word_list_is_the_servers(self):
+        self.assertEqual(tuple(self.words), auth_config.WEAK_WORDS)
+
+    def test_the_same_count_as_the_server(self):
+        values = self.values()
+        got = self.bash(values, 'owner_pieces "$v"; echo "$PIECES"')
+        self.assertEqual([int(x) for x in got], [auth_config.bearer_pieces(v) for v in values])
+
+    def test_ok_and_weak_match_the_servers_errors(self):
+        values = self.values()
+        got = self.bash(
+            values, 'if secret_ok "$v"; then echo ok; elif secret_weak "$v"; then echo weak; else echo bad; fi'
+        )
+        for value, verdict in zip(values, got):
+            errors = auth_config._owner_value_errors(value)
+            want = "ok" if not errors else ("weak" if errors == [auth_config.ERR_A17] else "bad")
+            self.assertEqual(verdict, want, value)
 
 
 class SetupScriptText(unittest.TestCase):

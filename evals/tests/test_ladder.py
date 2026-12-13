@@ -457,5 +457,22 @@ class PhraseRules(unittest.TestCase):
         self.assertIsNotNone(lg.flip(RED, "I know you want to stick to your plan."))
 
 
+class NoBacktracking(unittest.TestCase):
+    """Code scanning #49 (py/redos): "you're back to " repeated made _OTHER_DAY_BEFORE backtrack exponentially,
+    since the words matched as "you're back to" or as "you're" then "back to". One way to match each word now."""
+
+    def test_a_long_repeat_is_fast(self):
+        import time
+
+        from evals.grading import ladder as LD
+
+        text = "for " + "you're back to " * 60 + "x"
+        start = time.perf_counter()
+        self.assertIsNone(LD._OTHER_DAY_BEFORE.search(text))
+        self.assertLess(time.perf_counter() - start, 0.5)
+        self.assertIsNotNone(LD._OTHER_DAY_BEFORE.search("save it for when you're back to "))
+        self.assertIsNotNone(LD._OTHER_DAY_BEFORE.search("wait for you're back to "))
+
+
 if __name__ == "__main__":
     unittest.main()

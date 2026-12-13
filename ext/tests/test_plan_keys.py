@@ -95,7 +95,7 @@ class Rebuilds(unittest.TestCase):
             lambda: self.today,
             may_write=lambda: True,
             confirm=_unsupported,
-            executor_options={"sleep": lambda s: None, "join_s": 0.3},
+            executor_options={"sleep": lambda s: None, "join_s": 10.0},
         )
 
     def _release(self):

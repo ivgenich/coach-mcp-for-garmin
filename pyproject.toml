@@ -10,7 +10,7 @@
 # one. This file also holds coverage.py's settings (below).
 [project]
 name = "coach-mcp-for-garmin"
-version = "1.4.1"
+version = "1.4.2"
 description = "Your Garmin data and a training coach in Claude: an MCP server you deploy for yourself."
 # garminconnect 0.3.22 needs Python 3.12 or newer. The repository's own tests
 # and scripts still run on 3.10 (CI's stdlib leg): they never install this.
@@ -35,7 +35,7 @@ dependencies = [
   "cryptography==50.0.2",
   "curl-cffi==0.15.0",
   "fitparse==1.2.0",
-  "garmin-connect-personal-api-python==1.0.0",
+  "garmin-connect-personal-api-python==1.1.0",
   "garminconnect==0.3.22",
   "h11==0.16.0",
   "httpcore2==2.16.2",
@@ -59,14 +59,14 @@ dependencies = [
   "requests==2.33.0",
   "rich==15.0.0",
   "rpds-py==2026.9.1",
-  "sse-starlette==3.7.0",
+  "sse-starlette==3.7.1",
   "starlette==1.10.0",
   "truststore==0.10.5",
   "typing-extensions==4.16.0",
   "typing-inspection==0.4.5",
   "ua-generator==2.0.24",
   "urllib3==2.8.0",
-  "uvicorn==0.54.0",
+  "uvicorn==0.55.0",
   # Windows only, not in the image: the time zone data zoneinfo needs there
   # (REPORT_TZ), click's terminal colours and mcp's Windows API package.
   "colorama==0.4.6; sys_platform == 'win32'",
@@ -127,7 +127,7 @@ package = false
 # (parallel), and `coverage combine` joins them before the report, so the floor
 # is checked on every worker's lines together. Set COVERAGE_FILE to a path
 # outside the repository (CI and ci-local.sh do) so nothing is written here.
-# Reading this file needs Python 3.11 or newer (tomllib); the full leg runs 3.12.
+# Reading this file needs Python 3.11 or newer (tomllib); the full leg runs 3.14.
 [tool.coverage.run]
 source = ["ext"]
 # Patterns, not paths: the suites run with ext/ as the working directory.
@@ -137,7 +137,7 @@ omit = [
 ]
 parallel = true
 patch = ["subprocess"]
-# Measure with sys.monitoring (Python 3.12 and newer; the full leg runs 3.12).
+# Measure with sys.monitoring (Python 3.12 and newer; the full leg runs 3.14).
 # Lines only, no branches, so it reports what the C tracer does at about half
 # the time: the full leg in four workers took 246 s with it and 491 s without
 # (1 Dec 2026), 91.84% both times on the tree 1.2.2 started from.

@@ -273,11 +273,35 @@ class Gate(Tmp):
         self.assertEqual(rules["min_case_variants"], 5)
         self.assertEqual(rules["groups"]["default"], 0.85)
         self.assertEqual(rules["groups"]["oracle"], 0)  # report only: the phrase rules are heuristics
-        self.assertEqual(rules["report_only_variants"], ["deferred"])
+        self.assertEqual(
+            rules["report_only_variants"],
+            ["deferred", "api_all", "api_deferred", "api_core", "instr_skills", "skills_first"],
+        )
+        self.assertEqual(rules["gated_after_first_live_run"], ["api_core"])
         rows = [row(f"O{i:02d}", group="oracle", passed=False) for i in range(1, 13)]
         rc, out = run_quiet(gate.main, [str(write_run(self.root / "o", rows)), "--allow-subset"])
         self.assertEqual(rc, 0, out)
         self.assertIn("oracle: 0 of 12 case-variants passed, needs 0%", out)
+
+
+class GateRefusals(Tmp):
+    """L1 of 1.4.2: a replay run and a run with nothing gated never print GATE PASSED."""
+
+    def test_a_replay_run_fails(self):
+        rows = [row("T01", variant="instr", group="tool_choice")]
+        run = write_run(self.root / "r", rows, {"complete": True, "replay": "evals/recordings/tool_search.json"})
+        failures, _ = gate.evaluate(run, gate.load_rules(), allow_subset=True)
+        self.assertTrue(any("a replay run" in f for f in failures), failures)
+
+    def test_only_report_only_variants_fails(self):
+        rows = [row(f"T0{i}", variant="api_deferred", group="tool_choice") for i in range(1, 4)]
+        failures, _ = gate.evaluate(write_run(self.root / "r", rows), gate.load_rules(), allow_subset=True)
+        self.assertEqual(
+            failures, ["nothing gated in this run: every case-variant is in report_only_variants (evals/gate.toml)"]
+        )
+        rows.append(row("T01", variant="instr", group="tool_choice"))
+        failures, _ = gate.evaluate(write_run(self.root / "s", rows), gate.load_rules(), allow_subset=True)
+        self.assertEqual(failures, [])
 
 
 class Rates(Tmp):

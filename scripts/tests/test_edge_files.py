@@ -1739,24 +1739,23 @@ class DockerfileFeatures(unittest.TestCase):
         others.add("garmin-connect-personal-api-python")
         self.assertEqual(set(pins) - set(locked), others)
 
-    def test_openssl_and_glibc_are_installed_again_at_the_debian_fix_first(self):
-        """The base image's openssl and glibc are older than Debian's security fixes: the first RUN installs
-        exactly their packages again (glibc's two, openssl's three), each source package's at its one fixed
-        version, from the suites the base image lists, and leaves no apt lists behind (scripts/ci-checks.py
-        pin-drift ties the pins to the base digest)."""
+    def test_glibc_is_installed_again_at_the_debian_fix_first(self):
+        """The base image's glibc is older than Debian's security fix: the first RUN installs exactly its two
+        packages again, at its one fixed version, from the suites the base image lists, and leaves no apt lists
+        behind (scripts/ci-checks.py pin-drift ties the pins to the base digest). python:3.14.11-slim has
+        openssl's fix already, so openssl's pins of 1.4.1 are gone (1.4.2)."""
         text = read(os.path.join(ROOT, "Dockerfile"))
         runs = [" ".join(line.split()) for line in text.replace("\\\n", " ").splitlines() if line.startswith("RUN ")]
         apt = [run for run in runs if "apt-get" in run or "dpkg" in run]
         self.assertEqual(apt, runs[:1], apt)  # one apt step, before every pip step
         found = re.fullmatch(
             r"RUN apt-get update && apt-get install --yes --no-install-recommends "
-            r"libc-bin=(\S+) libc6=(\S+) libssl3t64=(\S+) openssl=(\S+) openssl-provider-legacy=(\S+) "
+            r"libc-bin=(\S+) libc6=(\S+) "
             r"&& rm -rf /var/lib/apt/lists/\*",
             apt[0],
         )
         self.assertIsNotNone(found, apt[0])
-        self.assertEqual(len(set(found.groups()[:2])), 1, found.groups())  # glibc
-        self.assertEqual(len(set(found.groups()[2:])), 1, found.groups())  # openssl
+        self.assertEqual(len(set(found.groups())), 1, found.groups())  # glibc
         self.assertLess(text.index("\nFROM python:"), text.index("\nRUN apt-get update"))
         for other in ("sources.list", "--target-release", "--allow-downgrades", "apt-get upgrade"):
             with self.subTest(other=other):
@@ -1990,7 +1989,7 @@ class Docs(unittest.TestCase):
         # UX-V5: ci-local.sh --setup also fetches linters pinned only for Linux x86_64 and
         # macOS arm64, so it exits 1 elsewhere; the protocol check needs only the full venv.
         text = read(doc("protocol"))
-        self.assertIn("python3.12 -m venv ~/.cache/coach-mcp-ci/venv-full", text)
+        self.assertIn("python3.14 -m venv ~/.cache/coach-mcp-ci/venv-full", text)
         self.assertIn("~/.cache/coach-mcp-ci/venv-full/bin/python -B scripts/ci-checks.py install-full", text)
         commands = "\n".join(re.findall(r"(?s)```bash\n(.*?)```", text))
         self.assertNotIn("ci-local.sh", commands)

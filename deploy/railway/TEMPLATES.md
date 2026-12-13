@@ -12,14 +12,15 @@ Guide for the person deploying: [Deploy on Railway](../../docs/deploy-railway.md
 
 One service, `app`.
 
-- **Source:** Docker image `ghcr.io/ivgenich/coach-mcp-for-garmin:1.4.1`. A bare `X.Y.Z` tag, so
-  image auto-updates can move it.
+- **Source:** Docker image `ghcr.io/ivgenich/coach-mcp-for-garmin:1.4.2`. A bare `X.Y.Z` tag, which
+  the person deploying moves by hand.
 - **Networking:** public HTTP on, with a generated `*.up.railway.app` domain, target port 8080.
 - **Healthcheck path:** `/healthz` (never `/readyz`: it stays 503 until the Garmin login).
 - **Volume:** mounted at `/data`.
-- **Image auto-updates:** on, "patches only", maintenance window Night (02:00-06:00 UTC).
-  Minor releases (a new area or a new write tool, `docs/updates.md#versions`) stay a manual
-  change after reading the CHANGELOG. Railway does not check the image signature (`docs/updates.md`).
+- **Image auto-updates:** off (from 1.4.2). A PATCH can change answers (a new rules version,
+  `docs/updates.md#versions`), and the pre-race freeze, which stops changes in race week, covers
+  deploy.sh only, not a template's auto-updates. Every update is a manual tag change after reading the
+  CHANGELOG; Railway does not check the image signature either (`docs/updates.md`).
 - **Restart policy:** on failure.
 - **Not set:** `RAILWAY_RUN_UID`. The image has no `USER` line: `entrypoint.sh` starts as root,
   gives `/data` to the user `app` and then drops privileges.
@@ -43,7 +44,7 @@ reads the app's Garmin login from Postgres with `HISTORY_TOKEN_KEY`.
 
 ### `app`
 
-As in template 1, from `ghcr.io/ivgenich/coach-mcp-for-garmin-history:1.4.1`, with its volume at
+As in template 1, from `ghcr.io/ivgenich/coach-mcp-for-garmin-history:1.4.2`, with its volume at
 `/data`, public networking and the healthcheck `/healthz`.
 
 | Variable | Value | Notes |
@@ -117,9 +118,9 @@ Railway account that publishes them. For each template:
    update" bullet for the template says the same). Put back the bug form's
    "Railway (template)" option (`.github/ISSUE_TEMPLATE/bug.yml`) and the README's two template
    sentences: Garmin modes (the template sets `GARMIN_AUTH` to `full`) and Updates and versions (a
-   template's server installs patch releases by itself unless you turn that off).
-10. Turn image auto-updates on for the deployed service if the composer does not carry the
-    setting (service settings, **Source**, **Auto Updates**: patches only, Night window).
+   template's server updates only when you change its image tag).
+10. Check that image auto-updates are off for the deployed service (service settings, **Source**,
+    **Auto Updates**), whatever the composer carries.
 
 After each release: edit both templates in the composer and move the image tags to the new
 version (the release checks keep the tags in this file equal to the release's own).

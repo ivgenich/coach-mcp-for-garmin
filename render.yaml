@@ -1,6 +1,7 @@
 # render.yaml: the Render Blueprint behind the "Deploy to Render" button
 # (docs/deploy-render.md). One web service from the image each release
 # publishes, with a disk for /data. Field names: https://render.com/docs/blueprint-spec
+# The maintainer does not test Render on each release.
 #
 # What it leaves out on purpose:
 # - PUBLIC_URL: the server takes RENDER_EXTERNAL_URL, which Render sets
@@ -31,7 +32,7 @@ services:
       # The release's own image by its exact version (the release checks keep
       # it equal to compose.yaml's). To update, change the tag in the dashboard
       # after reading the CHANGELOG (docs/deploy-render.md, Updates).
-      url: ghcr.io/ivgenich/coach-mcp-for-garmin:1.4.1
+      url: ghcr.io/ivgenich/coach-mcp-for-garmin:1.4.2
     # 0.5 CPU and 512 MB. If the logs show the server restarting out of memory,
     # move it to standard (2 GB) in the dashboard.
     plan: starter

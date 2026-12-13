@@ -56,6 +56,11 @@ JUDGE_CALL_USD = {"claude-haiku-5-5": 0.0005}
 USAGE_KEYS = ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
 FIRST_CALL_OUTPUT_TOKENS = 4000
 CHARS_PER_TOKEN = 3.5
+# A request with the API's tool search tool may run several sampling passes on the server in one messages.create
+# (each search, then the answer), each reading the input again. The projection counts its input this many times
+# (review L6 of 1.4.2; not measured yet: the arms have had no live run). Its deferred definitions are counted as
+# input too, which they mostly are not, so the bound has more headroom than this alone.
+SEARCH_PASSES = 3
 
 
 class UnknownModel(ValueError):
@@ -136,6 +141,12 @@ def add_usage(total: dict[str, int], usage) -> dict[str, int]:
     return total
 
 
+def _has_search_tool(request: dict) -> bool:
+    """True when the request carries the API's tool search tool (type tool_search_tool_*)."""
+    tools = request.get("tools") or []
+    return any(isinstance(t, dict) and str(t.get("type", "")).startswith("tool_search_tool") for t in tools)
+
+
 @dataclass
 class Budget:
     """Running cost of a run and its cap (max_usd None = no cap)."""
@@ -153,7 +164,8 @@ class Budget:
         p_in, p_out, _, p_write = price(request.get("model", ""))
         size = len(json.dumps({k: request.get(k) for k in ("tools", "system", "messages")}, default=str))
         out_tokens = request.get("max_tokens") or FIRST_CALL_OUTPUT_TOKENS
-        return (size / CHARS_PER_TOKEN * max(p_in, p_write) + out_tokens * p_out) / 1_000_000
+        passes = SEARCH_PASSES if _has_search_tool(request) else 1
+        return (passes * size / CHARS_PER_TOKEN * max(p_in, p_write) + out_tokens * p_out) / 1_000_000
 
     def check(self, request: dict) -> None:
         """BudgetExceeded when the projected call would cross the cap."""

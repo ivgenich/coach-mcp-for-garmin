@@ -3,7 +3,8 @@
 #   scripts/ci-tools.sh DIR TOOL...
 #   TOOL: actionlint caddy gitleaks grype hadolint shellcheck uv
 # Platforms: Linux x86_64 (GitHub's ubuntu-24.04 runner) and aarch64, macOS
-# arm64 and x86_64.
+# arm64 and x86_64; on Windows x86_64 (Git Bash: CI's local-install job) uv only,
+# as uv.exe and uvx.exe.
 # Add DIR to PATH afterwards. A tool already in DIR at the pinned version is
 # kept. To bump a tool, change its four lines below; take each sha256 from the
 # publisher's checksum file on the release page (caddy lists sha512 there:
@@ -43,6 +44,7 @@ uv 0.13.13 linux-x86_64 f5721ccf97321af0b405ca7d615a830a332848e3dfb293bcd93e95c8
 uv 0.13.13 darwin-arm64 9e859ab62a9ad9a37ad8f33bb6982fd1529f1d6cd166355b77eb30fec703a5e5 https://github.com/astral-sh/uv/releases/download/0.13.13/uv-aarch64-apple-darwin.tar.gz
 uv 0.13.13 linux-aarch64 0fde2c32458c8679c6abfd391a99a3c313527d777859ac2331aa9882bff0aa9e https://github.com/astral-sh/uv/releases/download/0.13.13/uv-aarch64-unknown-linux-gnu.tar.gz
 uv 0.13.13 darwin-x86_64 3d03adbdd9f943190a6cc21042396d084f5389a2f2fdeea947616ed8f39d90f5 https://github.com/astral-sh/uv/releases/download/0.13.13/uv-x86_64-apple-darwin.tar.gz
+uv 0.13.13 windows-x86_64 b656d0fee47bfac6d2656743c74131b248aaadcfa7359fa0b0c05b07d8ed576a https://github.com/astral-sh/uv/releases/download/0.13.13/uv-x86_64-pc-windows-msvc.zip
 '
 
 die() {
@@ -58,20 +60,25 @@ Linux-x86_64) platform=linux-x86_64 ;;
 Linux-aarch64 | Linux-arm64) platform=linux-aarch64 ;;
 Darwin-arm64) platform=darwin-arm64 ;;
 Darwin-x86_64) platform=darwin-x86_64 ;;
+MINGW*-x86_64 | MSYS*-x86_64) platform=windows-x86_64 ;;
 *) die "no pins for $(uname -s) $(uname -m); install the tools yourself" ;;
 esac
 mkdir -p "$dir/.downloads"
 
 sha256() {
-	if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1
+	# From stdin: given a file name with a backslash (Windows' $RUNNER_TEMP is D:\a\_temp),
+	# sha256sum and shasum put a "\" before the digest.
+	if command -v sha256sum >/dev/null 2>&1; then sha256sum <"$1"; else shasum -a 256 <"$1"; fi | cut -d' ' -f1
 }
+exe=""
+[ "$platform" = windows-x86_64 ] && exe=.exe
 
 for tool in "$@"; do
 	line=$(printf '%s\n' "$PINS" | awk -v t="$tool" -v p="$platform" '$1 == t && $3 == p')
 	[ -n "$line" ] || die "unknown tool '$tool'"
 	read -r _ version _ sum url <<<"$line"
 	stamp="$dir/.$tool.version"
-	if [ -x "$dir/$tool" ] && [ "$(cat "$stamp" 2>/dev/null)" = "$version $sum" ]; then
+	if [ -x "$dir/$tool$exe" ] && [ "$(cat "$stamp" 2>/dev/null)" = "$version $sum" ]; then
 		echo "ci-tools: $tool $version already in $dir"
 		continue
 	fi
@@ -96,6 +103,19 @@ for tool in "$@"; do
 			chmod 0755 "$dir/uvx"
 		fi
 		rm -rf "$tmp"
+		;;
+	*.zip)
+		# Windows (uv only): uv.exe and uvx.exe. Git Bash may lack unzip; the job's Python reads zip files.
+		tmp=$(mktemp -d)
+		if command -v unzip >/dev/null 2>&1; then unzip -q "$file" -d "$tmp"; else python -m zipfile -e "$file" "$tmp"; fi
+		for exe in "$tool.exe" uvx.exe; do
+			[ -f "$tmp/$exe" ] || die "$tool $version: no '$exe' file in ${url##*/}"
+			mv "$tmp/$exe" "$dir/$exe"
+		done
+		rm -rf "$tmp" "$file"
+		echo "$version $sum" >"$stamp"
+		echo "ci-tools: $tool $version installed in $dir (sha256 checked)"
+		continue
 		;;
 	*) cp "$file" "$dir/$tool" ;;
 	esac
