@@ -8,6 +8,10 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+## [1.4.1] - 2026-12-13
+
+A patch release: a local install on your own computer (the Claude Desktop bundle or one `uvx` line, with an optional local database), `search_history`'s sport and size filters, owner notices of the last Garmin success and failure, `get_metric_trend`'s metrics version 3, and fixes from the 1.4.0 review. No rules version of the daily or weekly status changes, and every tool still only reads.
+
 ### Added
 
 - Local install, no server: [Local install](docs/local-install.md) runs the read-only core on your computer for
