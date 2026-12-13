@@ -272,6 +272,16 @@ def check_tools(label, code, tools, want, writes):
             not missing and not wrong,
             detail if missing or wrong else detail + "; listed, readOnlyHint=false, hints of their kind",
         )
+    # A ctx property means the SDK did not see the Context annotation (1.4.2 on Python 3.14): the tool would
+    # run without the request Context, and a plan write without its confirmation round.
+    with_ctx = sorted(
+        str(t.get("name")) for t in tools if "ctx" in ((t.get("inputSchema") or {}).get("properties") or {})
+    )
+    record(
+        f"{label}/no-ctx",
+        not with_ctx,
+        "no input schema has a ctx property" + (f"; has: {', '.join(with_ctx)}" if with_ctx else ""),
+    )
     return {t.get("name"): t.get("annotations") or {} for t in tools}
 
 

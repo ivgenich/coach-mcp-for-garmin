@@ -89,8 +89,9 @@ below runs):
 - CHECKIN=on: log_checkin and get_checkins (checkin_tools.py) join the list
   in both Garmin modes, and the app creates their table at startup; it needs
   DATABASE_URL only, not HISTORY_SEARCH (docs/tools.md);
-- SKILLS=on: main() passes skills_server's MCP Skills extension to the server, which then serves the
-  workflow guides in ext/skills/ whose tools are on, as skill:// resources (docs/skills.md);
+- SKILLS (on by default from 1.4.2; SKILLS=off turns it off): main() passes skills_server's MCP Skills
+  extension to the server, which then serves the workflow guides in ext/skills/ whose tools are on, as
+  skill:// resources (docs/skills.md);
 - ANALYSIS_STORE=on: get_metric_trend (analysis_tools.py) joins the list in
   both Garmin modes, analyze_activity stores its results, and the app creates
   their table at startup; it needs DATABASE_URL only (the worker's backfill
@@ -1874,9 +1875,9 @@ def _with_database_writes(instructions, allowed):
 
 
 def _skills_overrides(features, allowed):
-    """SKILLS=on: {"extensions": [the MCP Skills extension]}, serving the workflow guides whose tools are in
-    `allowed` (skills_server.py, docs/skills.md), and the startup line naming them. Off: {}, and skills_server is
-    never imported, so the server is built exactly as before."""
+    """SKILLS on (the default from 1.4.2): {"extensions": [the MCP Skills extension]}, serving the workflow guides
+    whose tools are in `allowed` (skills_server.py, docs/skills.md), and the startup line naming them. SKILLS=off:
+    {}, and skills_server is never imported, so the server is built as before 1.4.2."""
     if not features.skills:
         return {}
     import skills_server
@@ -2000,7 +2001,7 @@ def main(argv=None, local_install=False):
         "website_url": SERVER_URL,
         "version": SERVER_VERSION,
         "instructions": instructions,
-        # SKILLS=on: the Skills extension; off, no key at all (the server is built as before).
+        # SKILLS on (the default): the Skills extension; SKILLS=off, no key at all (the server is built as before).
         **_skills_overrides(_FEATURES, allowed),
     }
     middleware: tuple[Any, ...] = ()

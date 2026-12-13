@@ -36,16 +36,26 @@ files in a temporary folder (`tempfile`): each worker has one of its own. More o
 The other CI steps (the full test leg with upstream garmin_mcp and the pinned mcp, the linters,
 the secret scan) run on your computer with `scripts/ci-local.sh`: run
 `scripts/ci-local.sh --setup` once (it needs network and `python3.10` and `python3.14`), then
-`scripts/ci-local.sh`. It writes nothing into the repository. The container smoke test needs
+`scripts/ci-local.sh`. It stops when a venv it built runs another Python than the image's (a venv
+from before 1.4.2's move to 3.14): run `--setup` again. It writes nothing into the repository. The container smoke test needs
 Docker: `scripts/ci-smoke.sh`; so does the Docker Compose path test, `scripts/ci-compose.sh`
 (`scripts/ci-local.sh --compose`). More: [ext/README.md](ext/README.md).
 
 The data path end to end, with no Docker and no Garmin account (it needs uv and network for the first
 install): `python3 -B scripts/ci-data-probe.py stdio --work "$(mktemp -d)" -- uvx --python 3.14 --from . coach-garmin`
 starts the server from this checkout as a user does, over the eval harness's fake Garmin, calls tools with
-data, restarts it on the same local database and checks its log for fixture values (`--mcpb DIR` does the
-same for an unpacked bundle). CI runs it in the local-install job, and over HTTP in the image
-(`scripts/ci-smoke.sh`).
+data (one with a failing Garmin call), restarts it on the same local database with a client that declines the
+check-in form (nothing may be stored), and checks that no input schema has a `ctx` property and that its log
+holds no fixture value (`--mcpb DIR` does the same for an unpacked bundle). CI runs it in the local-install job,
+and over HTTP in the image (`scripts/ci-smoke.sh`). uv reuses its build of this folder until `pyproject.toml`
+changes: after editing `ext/`, run `touch pyproject.toml` first, or the server runs the old code.
+
+The skills and the check-in confirm form end to end: `scripts/e2e-skills-forms.py`, with the full venv's Python
+(`~/.cache/coach-mcp-ci/venv-full/bin/python -B scripts/e2e-skills-forms.py`). It starts the real server over
+stdio and HTTP and connects with the official client, with and without form support, in both protocols. CI runs
+it in the `tests (full)` job, and `scripts/ci-local.sh` beside its `e2e` step. The eval tests run through
+`scripts/ci-eval-tests.py` (the evals venv), which fails on a skip it does not list: a package that stops
+importing must not turn a test class into a silent skip.
 
 Before a commit, the quick check is `scripts/ci-local.sh --changed`: only the test modules your
 change touches (the tests that load a changed module or name a changed file; everything that

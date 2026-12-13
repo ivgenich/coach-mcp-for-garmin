@@ -12,12 +12,14 @@ from your phone or on claude.ai, deploy it instead: the [Quickstart](../README.m
 
 - Claude Desktop or Claude Code, on macOS, Windows or Linux. Every change is checked on Linux and macOS:
   CI starts the server as the `uvx` line and the bundle do and calls its tools with test data, the
-  local database across a restart included. The same check runs on Windows since 1.4.2, but it does not
-  yet stop a release when it fails.
+  local database across a restart included. Windows is not yet tested: CI runs the same check there
+  since 1.4.2, but it has not passed yet and does not stop a release when it fails.
 - [uv](https://docs.astral.sh/uv/getting-started/installation/), the Python package manager
   (`brew install uv` on a Mac with Homebrew). You do not need Python itself: uv fetches Python 3.14
-  the first time (the image's Python since 1.4.2). A line or config that still says `--python 3.12`
-  keeps working: 3.12 is the oldest Python the server runs on.
+  the first time (the image's Python since 1.4.2). That needs uv 0.9.0 (October 2025) or newer, the
+  first that fetches Python 3.14: check with `uv --version`, update with `uv self update` (or
+  `brew upgrade uv`). A line or config that still says `--python 3.12` keeps working: 3.12 is the
+  oldest Python the server runs on.
 - Your [Garmin mode](garmin-login.md#choose-a-mode), `full` or `key`, and your time zone as an IANA
   name, such as `Europe/London`.
 - Not an Intel Mac: the bundle and the `uvx` line cannot install on a Mac with an Intel processor,
@@ -135,8 +137,10 @@ account through them. [SECURITY.md](../SECURITY.md#the-local-install) says more.
 
 ## Update
 
-The bundle: download the new release's `coach-mcp-for-garmin.mcpb` and open it again. The `uvx`
-line: change the version after `@v` to the new release's.
+First update uv (`uv self update`, or `brew upgrade uv`): from 1.4.2 the server runs on Python 3.14,
+which uv fetches from version 0.9.0 on. The bundle: download the new release's
+`coach-mcp-for-garmin.mcpb` and open it again. The `uvx` line: change the version after `@v` to the
+new release's.
 
 ## Remove
 

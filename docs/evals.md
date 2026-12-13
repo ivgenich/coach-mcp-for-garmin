@@ -109,9 +109,9 @@ scripts/evals.sh setup        # or scripts/ci-local.sh --setup, which builds it 
 ```
 
 Every other `scripts/evals.sh` command first checks that this environment still matches the locked
-pins (`evals/requirements.txt`, `config/requirements-history.txt`, `constraints.txt`) and the
-Dockerfile's upstream commit, and refuses to run when it does not: it lists the differences and says
-to run `scripts/evals.sh setup` again. That happens after a pull that moved a pin.
+pins (`evals/requirements.txt`, `config/requirements-history.txt`, `constraints.txt`), the
+Dockerfile's upstream commit and the image's Python (3.14), and refuses to run when it does not: it lists the differences and says
+to run `scripts/evals.sh setup` again. That happens after a pull that moved a pin or the Python.
 
 Then, with the key in the environment (never as an argument; nothing prints or stores it):
 
@@ -486,6 +486,9 @@ minute", "112 (bpm)").
 
 - the run has no `config.json` (then it cannot tell whether the run finished), stopped early
   (`"complete": false`) or has no graded trial;
+- the run is a replay (`"replay"` in `config.json`: recorded answers, not a live run), or all of its
+  case-variants are in `report_only_variants`, so nothing in it is gated (1.4.2: such runs printed
+  `GATE PASSED` before);
 - the run's plan (`config.json`) leaves out a case-variant of the default plan (every case with
   its own variants and trials) or runs one with fewer trials. `--allow-subset` reports such a
   partial run instead of failing it;
@@ -662,7 +665,10 @@ scripts/evals.sh run --variants api_all,api_deferred,api_core --cases S10,S12,S1
 scripts/evals.sh run --smoke --variants api_all,api_deferred,api_core --model claude-haiku-5-5 --max-usd 1
 ```
 
-Haiku 5.5's cost per trial is an estimate (`evals/cost.py`), not measured yet.
+Haiku 5.5's cost per trial is an estimate (`evals/cost.py`), not measured yet. One call with the API's search
+tool can run several sampling passes on the server, each reading the input again, so before each such call the
+`--max-usd` check counts its input three times (`SEARCH_PASSES`, not measured yet either). The cap stays a stop
+before the call that would cross it, with that margin.
 
 ## Skills on demand
 
@@ -707,7 +713,8 @@ descriptions. Today's ranks are in the [evals report](evals-report.md#findabilit
 
 `scripts/evals.sh run --replay FILE` runs the selected trials through the real in-process server, runner and
 graders, with every model call answered from a recording (`evals/replay.py`): no key, no network, no cost. The
-judge is not called. `config.json` records `"replay": FILE`. Before it answers, the replay checks each request
+judge is not called. `config.json` records `"replay": FILE`, and the gate fails such a run: recorded answers
+prove the harness, never a release. Before it answers, the replay checks each request
 against the API rules the tool-search arms must keep: no `cache_control` on a deferred tool, a search tool
 (never deferred) whenever a tool is deferred, at most four cache breakpoints, no `tool_result` for a server
 tool's call, and every `tool_reference` naming a tool of the request.

@@ -6,7 +6,7 @@
 [![Glama MCP server listing](https://glama.ai/mcp/servers/ivgenich/coach-mcp-for-garmin/badges/score.svg)](https://glama.ai/mcp/servers/ivgenich/coach-mcp-for-garmin)
 
 **Install the coach on your computer** for Claude Desktop or Claude Code: free, no server. It needs
-[uv](https://docs.astral.sh/uv/getting-started/installation/), on Windows, Linux or a Mac with Apple
+[uv](https://docs.astral.sh/uv/getting-started/installation/) 0.9.0 or newer (`uv self update`), on Windows, Linux or a Mac with Apple
 silicon. In `full` mode, first log in to Garmin once in a terminal (your email, password and the
 code Garmin sends):
 

@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Run every CI step that needs neither Docker nor GitHub, on this machine.
 #   scripts/ci-local.sh --setup    once, and again after a pin changes: build four
-#                                  venvs and fetch the pinned tools (needs network)
+#                                  venvs and fetch the pinned tools (needs network).
+#                                  Every other run stops when a built venv's Python
+#                                  is not the Dockerfile's (3.14): run --setup again
 #   scripts/ci-local.sh            run the steps; each ends PASS, FAIL or SKIP
 #   scripts/ci-local.sh --strict   a step that cannot run here fails instead
 #   scripts/ci-local.sh --compose  also run the Docker Compose path test
@@ -99,6 +101,23 @@ if [ "$SETUP" = yes ]; then
 	exit 0
 fi
 
+# A venv built before the image moved to another Python (or with an older one) passes tests that CI's
+# legs fail: 1.4.2's ctx bug failed only on 3.14. Each built venv must run the Dockerfile's Python minor.
+IMAGE_PY=$(sed -n 's/^FROM python:\([0-9][0-9]*\.[0-9][0-9]*\)\..*/\1/p' Dockerfile)
+stale=no
+for v in "$FULL" "$TOOLS" "$EVALS" "$HISTORYV"; do
+	[ -x "$v/bin/python" ] || continue
+	got=$("$v/bin/python" -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null || echo unknown)
+	if [ "$got" != "$IMAGE_PY" ]; then
+		echo "ci-local: $v runs Python $got; the image and CI run $IMAGE_PY" >&2
+		stale=yes
+	fi
+done
+if [ "$stale" = yes ]; then
+	echo "ci-local: run scripts/ci-local.sh --setup to rebuild the venvs (CI_PY314 names the Python to use)" >&2
+	exit 1
+fi
+
 RESULTS=()
 step() { # step NAME COMMAND...
 	local name=$1
@@ -121,7 +140,8 @@ evals_offline() { # the eval tests, then each committed baseline graded again an
 	# The history eval tests skip without the history packages: here a missing package fails.
 	"$EVALS/bin/python" -B -c 'import evals.harness.history as h; assert h.available(), "history packages missing"' ||
 		return 1
-	"$EVALS/bin/python" -B -m unittest discover -s evals/tests -t . || return 1
+	# Every eval test, failing on a skip scripts/ci-eval-tests.py does not list (as CI's evals job).
+	"$EVALS/bin/python" -B scripts/ci-eval-tests.py || return 1
 	for d in evals/baselines/*/; do
 		[ -d "$d/transcripts" ] || continue
 		"$EVALS/bin/python" -B -m evals grade "$d" --check || rc=1
@@ -187,10 +207,12 @@ if [ "$CHANGED" = yes ]; then
 	chosen=$("$PY" -B scripts/ci-changed.py ${CHANGED_BASE:+"$CHANGED_BASE"}) || exit 2
 	ext_mods=()
 	script_mods=()
+	eval_mods=()
 	while IFS= read -r m; do
 		case "$m" in
 		ext/tests/*) ext_mods+=("$(basename "$m" .py)") ;;
 		scripts/tests/*) script_mods+=("$m") ;;
+		evals/tests/*) eval_mods+=("evals.tests.$(basename "$m" .py)") ;;
 		esac
 	done <<<"$chosen"
 	if [ "${#ext_mods[@]}" -gt 0 ]; then
@@ -199,7 +221,14 @@ if [ "$CHANGED" = yes ]; then
 	if [ "${#script_mods[@]}" -gt 0 ]; then
 		step "tests-changed scripts/tests (${#script_mods[@]} modules)" env PATH="$BIN:$PATH" "$TEST_PY" -B -m unittest "${script_mods[@]}"
 	fi
-	if [ "${#ext_mods[@]}" -eq 0 ] && [ "${#script_mods[@]}" -eq 0 ]; then
+	if [ "${#eval_mods[@]}" -gt 0 ]; then
+		if [ -x "$EVALS/bin/python" ]; then
+			step "tests-changed evals/tests (${#eval_mods[@]} modules)" "$EVALS/bin/python" -B scripts/ci-eval-tests.py "${eval_mods[@]}"
+		else
+			skip "tests-changed evals/tests" "no evals venv (run --setup)"
+		fi
+	fi
+	if [ "${#ext_mods[@]}" -eq 0 ] && [ "${#script_mods[@]}" -eq 0 ] && [ "${#eval_mods[@]}" -eq 0 ]; then
 		echo "--- tests-changed: no test module is touched by the change"
 	fi
 	lint_steps
@@ -240,10 +269,14 @@ if [ -x "$FULL/bin/python" ]; then
 	else
 		skip e2e "no caddy (run --setup)"
 	fi
+	# The skills and the check-in form through the real server, over stdio and HTTP, with clients that show
+	# forms (as CI's tests (full) job); it needs mcp 2.x and upstream, which this venv has.
+	step e2e-skills-forms "$FULL/bin/python" -B scripts/e2e-skills-forms.py
 else
 	skip verify-env "no full venv (run scripts/ci-local.sh --setup)"
 	skip tests-full "no full venv (run scripts/ci-local.sh --setup)"
 	skip e2e "no full venv (run scripts/ci-local.sh --setup)"
+	skip e2e-skills-forms "no full venv (run scripts/ci-local.sh --setup)"
 fi
 
 # pip check in the venvs with the history, test-only and eval packages on top of the image's (installed

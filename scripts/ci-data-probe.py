@@ -21,11 +21,13 @@ garmin_mcp to load and then makes its background login return the fake client (a
 process). Without COACH_DATA_PROBE_STATE the hook does nothing. GARMINTOKENS points to an empty folder, so no
 real login is ever read; the fake answers every Garmin call, so nothing reaches Garmin.
 
-stdio: run 1 calls get_daily_status, get_weekly_status, get_activities, analyze_activity (a pool swim) and
-log_checkin, with the local database on (LOCAL_DB: a file path, or with --mcpb the bundle's checkbox,
+stdio: run 1 calls get_daily_status, get_weekly_status, get_activities, analyze_activity (a pool swim),
+log_checkin and get_activity_hr_in_timezones, whose Garmin call fails (the fake's "internal" fault: the error
+path's log lines are checked too), with the local database on (LOCAL_DB: a file path, or with --mcpb the bundle's checkbox,
 LOCAL_DB=true, which puts the file under XDG_DATA_HOME, or LOCALAPPDATA on Windows). The server is stopped and
-started again on the same file: run 2 calls get_checkins and get_metric_trend, which must find run 1's
-check-in and stored swim. Then the file must be owner-only (not on Windows), and the server's own output on
+started again on the same file, with a client that shows forms: run 2 calls log_checkin, whose form it declines
+(nothing may be stored: this needs the request Context), then get_checkins and get_metric_trend, which must
+find run 1's check-in and stored swim. In both runs no tool's input schema may have a ctx property. Then the file must be owner-only (not on Windows), and the server's own output on
 stderr must hold none of the fixture's names, notes and ids (activity, workout and account).
 http (the image, started by ci-smoke.sh with the folder mounted): the four read calls and compare_periods,
 with MCP_BEARER_TOKEN from the environment (never printed). logs: FILE (the container's log, written after
@@ -61,6 +63,14 @@ ANCHOR = dt.date(2026, 3, 18)  # the base fixture's day ("anchor")
 SWIM_ID = "8880101"  # swim_today.json's pool swim, this morning
 TZ = "UTC"
 CHECKIN = {"feel": 4, "legs": "heavy", "symptoms": "nose_throat"}  # log_checkin takes words of fixed lists
+DECLINED_CHECKIN = {"feel": 2, "legs": "fresh"}  # run 2 sends it, and its form is declined: never stored
+# The error path: this upstream tool's Garmin call fails as a bug would (the fake's "internal" fault), so the
+# server's failure log (with its traceback) is in what the log check reads. No other call uses this method.
+FAULTED = ("get_activity_hr_in_timezones", {"activity_id": int(SWIM_ID)})
+FAULTS = {FAULTED[0]: "internal"}
+FORMS = {"elicitation": {"form": {}}}  # run 2's client shows forms
+DAY_FILE = "day.json"
+_SITECUSTOMIZE = f"import {HOOK_MODULE}\n\n{HOOK_MODULE}.install()\n"
 # Epoch milliseconds (the sleep times): any integer in this range is a moment, never an id.
 _MS_RANGE = (1_400_000_000_000, 2_200_000_000_000)
 _DATE_RE = re.compile(r"(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)")
@@ -177,11 +187,23 @@ def secrets_of(state):
     return sorted(found)
 
 
+def _own_hook(hook):
+    """True when HOOK holds the sitecustomize.py that prepare() writes."""
+    try:
+        with open(os.path.join(hook, "sitecustomize.py"), encoding="utf-8") as f:
+            return f.read() == _SITECUSTOMIZE
+    except OSError:
+        return False
+
+
 def prepare(work, today=None):
     """Write the hook folder WORK/hook; returns its path. The fixture's day becomes TODAY (default: today in UTC)."""
     today = today or dt.datetime.now(dt.timezone.utc).date()
     hook = os.path.join(work, "hook")
     if os.path.exists(hook):
+        # Only a folder this probe wrote before: --work given by mistake must not lose someone's own "hook".
+        if not _own_hook(hook):
+            raise SystemExit(f"ci-data-probe: {hook} exists and is not this probe's folder; give an empty --work")
         shutil.rmtree(hook)
     harness = os.path.join(hook, HOOK_PACKAGE, "harness")
     os.makedirs(harness)
@@ -196,10 +218,13 @@ def prepare(work, today=None):
             f.write("")
     shutil.copyfile(os.path.abspath(__file__), os.path.join(hook, HOOK_MODULE + ".py"))
     with open(os.path.join(hook, "sitecustomize.py"), "w", encoding="utf-8") as f:
-        f.write(f"import {HOOK_MODULE}\n\n{HOOK_MODULE}.install()\n")
+        f.write(_SITECUSTOMIZE)
     state = shift(load_state(), (today - ANCHOR).days)
+    state["faults"] = dict(state.get("faults") or {}, **FAULTS)
     with open(os.path.join(hook, "state.json"), "w", encoding="utf-8") as f:
         json.dump(state, f)
+    with open(os.path.join(hook, DAY_FILE), "w", encoding="utf-8") as f:
+        json.dump({"day": today.isoformat()}, f)
     with open(os.path.join(hook, "secrets.json"), "w", encoding="utf-8") as f:
         json.dump(secrets_of(state), f)
     # The image's server runs as another user: the folder is mounted read-only, readable by all.
@@ -215,6 +240,20 @@ def prepare(work, today=None):
 
 def today_utc():
     return dt.datetime.now(dt.timezone.utc).date()
+
+
+def prepared_day(hook):
+    """The day `prepare` moved the fixture to: the checks want that day, not the clock's, which may have passed
+    00:00 UTC since."""
+    with open(os.path.join(hook, DAY_FILE), encoding="utf-8") as f:
+        return dt.date.fromisoformat(json.load(f)["day"])
+
+
+def crossed_midnight(results, day):
+    """A failed run that crossed 00:00 UTC says so: the server's today is then a day the fixture lacks."""
+    if not all(ok for ok, _ in results) and today_utc() != day:
+        results.append((False, f"the run crossed 00:00 UTC (the fixture's day is {day}): run it again"))
+    return results
 
 
 def _json(text):
@@ -267,20 +306,29 @@ def _stdio_module():
 
 
 class StdioClient:
-    def __init__(self, probe, cmd, timeout):
+    """One server process. With FORMS as capabilities the client shows forms, and declines each one it is
+    asked (elicitation/create); `asked` counts them."""
+
+    def __init__(self, probe, cmd, timeout, capabilities=None):
         self.server = probe.Server(cmd)
         self.timeout = timeout
         self.next_id = 1
-        self.init = self.request("initialize", probe._initialize()["params"])
+        self.asked = 0
+        self.init = self.request("initialize", probe._initialize(capabilities)["params"])
         self.server.send({"jsonrpc": "2.0", "method": "notifications/initialized"})
+
+    def _decline(self, message):
+        if message.get("method") == "elicitation/create":
+            self.asked += 1
+        return {"action": "decline"}
 
     def request(self, method, params):
         self.next_id += 1
         self.server.send({"jsonrpc": "2.0", "id": self.next_id, "method": method, "params": params})
-        return self.server.answer(self.next_id, self.timeout)
+        return self.server.answer(self.next_id, self.timeout, on_request=self._decline)
 
     def tools(self):
-        return {t.get("name") for t in (self.request("tools/list", {}).get("result") or {}).get("tools") or []}
+        return (self.request("tools/list", {}).get("result") or {}).get("tools") or []
 
     def call(self, name, args):
         answer = self.request("tools/call", {"name": name, "arguments": args})
@@ -307,9 +355,16 @@ def db_settings(work, mcpb):
     return {"LOCAL_DB": path, "CHECKIN": "on", "ANALYSIS_STORE": "on"}, path
 
 
+def ctx_result(run, tools):
+    """No input schema has a ctx property: one would mean the SDK did not see the Context annotation (1.4.2 on
+    Python 3.14), so log_checkin ran without its form and a plan write without its confirmation round."""
+    has = sorted(str(t.get("name")) for t in tools if "ctx" in ((t.get("inputSchema") or {}).get("properties") or {}))
+    return (not has, f"run {run}: no input schema has a ctx property" + (f"; has: {', '.join(has)}" if has else ""))
+
+
 def run_stdio(cmd, work, hook, mcpb, timeout):
     results = []
-    today = today_utc()
+    today = prepared_day(hook)
     tokens = os.path.join(work, "no-garmin-login")
     os.makedirs(tokens, exist_ok=True)
     db_env, db_file = db_settings(work, mcpb)
@@ -338,22 +393,38 @@ def run_stdio(cmd, work, hook, mcpb, timeout):
     for run in (1, 2):
         client = None
         try:
-            client = StdioClient(probe, cmd, timeout)
-            names = client.tools()
-            want = {c[0] for c in calls} | {"log_checkin", "get_checkins", "get_metric_trend"}
+            client = StdioClient(probe, cmd, timeout, capabilities=FORMS if run == 2 else None)
+            tools = client.tools()
+            names = {t.get("name") for t in tools}
+            want = {c[0] for c in calls} | {"log_checkin", "get_checkins", "get_metric_trend", FAULTED[0]}
             missing = sorted(want - names)
             results.append(
                 (not missing, f"run {run}: {len(names)} tools listed" + (f"; missing {missing}" if missing else ""))
             )
+            results.append(ctx_result(run, tools))
             if run == 1:
                 for name, args, need in calls:
                     results.append(judge(name, *client.call(name, args), want=need))
                 results.append(judge("log_checkin", *client.call("log_checkin", dict(CHECKIN))))
-            else:
-                text, err = client.call("get_checkins", {"days": 3})
+                text, err = client.call(*FAULTED)
                 results.append(
-                    judge("get_checkins after a restart", text, err, want=[today.isoformat(), '"nose_throat"'])
+                    (
+                        bool(err) and "Traceback" not in text,
+                        f"{FAULTED[0]} with a failing Garmin call: isError {bool(err)}, {len(text)} characters",
+                    )
                 )
+            else:
+                # The form round through the real server: the client shows forms and declines, so nothing is
+                # stored. Without the request Context (1.4.2's ctx bug) there is no form and it would be stored.
+                text, err = client.call("log_checkin", dict(DECLINED_CHECKIN))
+                ok, detail = judge("log_checkin with its form declined", text, err, want=['"stored":false'])
+                results.append((ok and client.asked == 1, f"{detail}; forms asked: {client.asked} (want 1)"))
+                text, err = client.call("get_checkins", {"days": 3})
+                ok, detail = judge(
+                    "get_checkins after a restart", text, err, want=[today.isoformat(), '"nose_throat"', '"heavy"']
+                )
+                kept = '"fresh"' in text
+                results.append((ok and not kept, detail + ("; holds the declined check-in" if kept else "")))
                 text, err = client.call(
                     "get_metric_trend",
                     {
@@ -383,7 +454,7 @@ def run_stdio(cmd, work, hook, mcpb, timeout):
     results += grep_results(log, hook, "the server's stderr")
     if not all(ok for ok, _ in results):
         sys.stderr.write(_redact(log, hook)[-6000:])
-    return results
+    return crossed_midnight(results, today)
 
 
 def grep_results(log, hook, where):
@@ -391,8 +462,12 @@ def grep_results(log, hook, where):
         secrets = json.load(f)
     hits = log_problems(log, secrets)
     lines = len(log.splitlines())
+    # No values would make the check pass whatever the log holds.
     return [
-        (not hits, f"no fixture name, note or id in {where} ({lines} lines, {len(secrets)} values; {len(hits)} found)")
+        (
+            bool(secrets) and not hits,
+            f"no fixture name, note or id in {where} ({lines} lines, {len(secrets)} values; {len(hits)} found)",
+        )
     ]
 
 
@@ -411,7 +486,7 @@ def run_http(url, hook):
     smoke = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(smoke)
     results = []
-    today = today_utc()
+    today = prepared_day(hook)
     calls, week_ago = read_calls(today)
     calls = calls + [
         (
@@ -434,7 +509,7 @@ def run_http(url, hook):
             results.append((ok, f"{detail}; HTTP {code}"))
     except (OSError, ValueError, KeyError) as e:
         results.append((False, f"the calls over HTTP: {type(e).__name__}: {e}"))
-    return results
+    return crossed_midnight(results, today)
 
 
 def run_logs(hook, log_file):

@@ -250,7 +250,7 @@ def strict_date(text: Any) -> Optional[dt.date]:
     """The date `text` names when it is exactly YYYY-MM-DD (ASCII digits, a real day), else None.
 
     date.fromisoformat alone also takes 20261207 and 2026-W50-1 from Python 3.11 on, but not on 3.10, so the
-    tools' arguments would differ between the image (3.12) and the stdlib test leg (3.10), and the error texts
+    tools' arguments would differ between the image (3.14) and the stdlib test leg (3.10), and the error texts
     say YYYY-MM-DD (1.4.1 review R7). The caller strips spaces when it allows them.
     """
     if not isinstance(text, str) or not _ISO_DAY.fullmatch(text):

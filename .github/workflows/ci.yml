@@ -135,6 +135,8 @@ jobs:
           python -B -m coverage report --rcfile=pyproject.toml
       - name: Sign-in end to end on 127.0.0.1 (fake secrets, no Garmin login)
         run: python -B scripts/e2e-local.py --work "$RUNNER_TEMP/e2e" --caddy "$RUNNER_TEMP/bin/caddy"
+      - name: Skills and the check-in form end to end (the real server over stdio and HTTP, clients that show forms)
+        run: python -B scripts/e2e-skills-forms.py
 
   tests-postgres:
     # History search's Postgres code (job queue, shared Garmin guard, history store, retrieval) against a real
@@ -256,7 +258,8 @@ jobs:
           py="$RUNNER_TEMP/venv-evals/bin/python"
           # The history eval tests skip without the history packages: here a missing package fails.
           "$py" -B -c 'import evals.harness.history as h; assert h.available(), "history packages missing"'
-          "$py" -B -m unittest discover -s evals/tests -t .
+          # Every eval test; a skip not listed in scripts/ci-eval-tests.py fails (a HAVE_* flag gone False).
+          "$py" -B scripts/ci-eval-tests.py
           # Each baseline graded again in a temporary copy must give its committed grades.jsonl and summaries
           # byte for byte (--check); a grader change that is meant regrades the baselines in the same commit.
           rc=0

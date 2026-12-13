@@ -718,7 +718,14 @@ class StdioProbe(unittest.TestCase):
     def test_the_listed_names_and_read_only_hints_pass(self):
         code, out = self.run_probe([self.tool("get_stats"), self.tool("get_activities")])
         self.assertEqual(code, 0, out)
-        self.assertEqual(out.count("PASS "), 3)
+        self.assertEqual(out.count("PASS "), 4)
+
+    def test_a_ctx_property_in_an_input_schema_fails(self):
+        # H1 of 1.4.2: on Python 3.14 plan_commit listed ctx and ran without the confirmation round.
+        bad = dict(self.tool("get_activities"), inputSchema={"type": "object", "properties": {"ctx": {}}})
+        code, out = self.run_probe([self.tool("get_stats"), bad])
+        self.assertEqual(code, 1)
+        self.assertIn("no input schema has a ctx property; has: get_activities", out)
 
     def test_another_list_a_write_tool_or_another_version_fails(self):
         for tools, version, want in (

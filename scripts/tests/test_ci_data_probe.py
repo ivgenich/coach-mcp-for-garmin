@@ -133,6 +133,43 @@ class HookFolder(unittest.TestCase):
         swims = [a for a in state["responses"]["get_activity"].values() if isinstance(a, dict)]
         self.assertTrue(any(str(a.get("activityId")) == self.p.SWIM_ID for a in swims))
 
+    def test_the_day_is_kept_and_one_fault_is_set(self):
+        # L5 of 1.4.2: the checks want the prepared day, not the clock's; the error path has its own fault.
+        self.assertEqual(self.p.prepared_day(self.hook), self.today)
+        with open(os.path.join(self.hook, "state.json"), encoding="utf-8") as f:
+            state = json.load(f)
+        self.assertEqual(state["faults"], {"get_activity_hr_in_timezones": "internal"})
+        self.assertNotIn(self.p.FAULTED[0], {c[0] for c in self.p.read_calls(self.today)[0]})
+        failed = [(False, "x")]
+        self.assertIn("crossed 00:00 UTC", self.p.crossed_midnight(failed, self.today)[-1][1])
+        self.assertEqual(self.p.crossed_midnight([(True, "x")], self.today), [(True, "x")])
+
+    def test_prepare_again_replaces_only_its_own_folder(self):
+        # R4-14 of 1.4.2: a "hook" folder the probe did not write is never removed.
+        self.p.prepare(self.tmp.name, today=self.today)  # its own: replaced
+        with tempfile.TemporaryDirectory() as work:
+            other = os.path.join(work, "hook")
+            os.makedirs(other)
+            with open(os.path.join(other, "keep.txt"), "w", encoding="utf-8") as f:
+                f.write("mine")
+            with self.assertRaises(SystemExit):
+                self.p.prepare(work, today=self.today)
+            self.assertTrue(os.path.isfile(os.path.join(other, "keep.txt")))
+
+    def test_an_empty_value_list_fails_the_log_check(self):
+        with open(os.path.join(self.hook, "secrets.json"), "w", encoding="utf-8") as f:
+            json.dump([], f)
+        ((ok, detail),) = self.p.grep_results("INFO anything\n", self.hook, "the log")
+        self.assertFalse(ok, detail)
+
+    def test_a_ctx_property_fails(self):
+        good = {"name": "a", "inputSchema": {"properties": {"date": {}}}}
+        bad = {"name": "log_checkin", "inputSchema": {"properties": {"ctx": {}}}}
+        self.assertTrue(self.p.ctx_result(1, [good, {"name": "b"}])[0])
+        ok, detail = self.p.ctx_result(2, [good, bad])
+        self.assertFalse(ok)
+        self.assertIn("has: log_checkin", detail)
+
     def _child(self, env_state, check_first):
         """A child Python with the hook folder and a stand-in garmin_mcp on PYTHONPATH: what its login returns."""
         stub = os.path.join(self.tmp.name, "stub")

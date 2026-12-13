@@ -261,6 +261,19 @@ class Probe(unittest.TestCase):
         )
         self.assertEqual(Stub.called, ["get_stats"])
 
+    def test_a_ctx_property_in_an_input_schema_fails(self):
+        # H1 of 1.4.2: on Python 3.14 plan_commit listed ctx and ran without the confirmation round.
+        bad = dict(write_tool("plan_commit", False), inputSchema={"type": "object", "properties": {"ctx": {}}})
+        code, lines = self.run_probe(
+            [read_tool("get_stats"), bad], "get_stats,plan_commit", "--write-tools", "plan_commit"
+        )
+        self.assertEqual(code, 1)
+        self.assertIn(
+            "FAIL  probe/tools/no-ctx: no input schema has a ctx property; has: plan_commit", lines["tools/no-ctx"]
+        )
+        code, lines = self.run_probe([read_tool("get_stats")], "get_stats")
+        self.assertIn("PASS  probe/tools/no-ctx", lines["tools/no-ctx"])
+
     def test_write_tools_fail_on_wrong_hints_or_a_missing_tool(self):
         tools = [
             read_tool("get_stats"),

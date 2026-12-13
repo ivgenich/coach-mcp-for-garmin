@@ -7,6 +7,8 @@ Offline: it reads grades.jsonl and config.json only, so no key and no cost. It f
 
 - the run has no config.json (it cannot tell whether the run finished), stopped early (config.json "complete":
   false) or has no graded trial;
+- the run is a replay (config.json "replay": recorded answers, not a live run), or every one of its case-variants
+  is in a report_only variant (nothing in it is gated);
 - the run's plan (config.json "plan") leaves out a case-variant of the default plan (every case in evals/cases with
   its variants and trials), or runs one with fewer trials, unless --allow-subset (a partial run is then reported,
   not failed);
@@ -196,6 +198,14 @@ def evaluate(run_dir, rules, allow_subset=False, default=None) -> tuple[list, li
         failures.append("the run stopped early (config.json complete: false)")
     if not any(r["graded"] for r in results):
         failures.append("no graded trial")
+    if config.get("replay"):
+        # Recorded answers (evals/replay.py), not the model's: such a run proves the harness, never a release.
+        failures.append(
+            "a replay run (config.json replay): recorded answers, not a live run; the gate judges live runs only"
+        )
+    report_only = set(rules.get("report_only_variants") or ())
+    if results and all(r["variant"] in report_only for r in results):
+        failures.append("nothing gated in this run: every case-variant is in report_only_variants (evals/gate.toml)")
     cover_fail, cover_lines = _coverage(config, default_plan() if default is None else default, allow_subset)
     must_fail, must_lines = _all_trials(results, rules.get("report_only_variants", ()))
     group_fail, group_lines = _groups(results, rules)

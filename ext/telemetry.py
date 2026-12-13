@@ -139,6 +139,10 @@ MCP_METHODS = frozenset(
         "sampling/createMessage",
         "elicitation/create",
         "roots/list",
+        # The MCP Skills extension (skills_server.py, on by default from 1.4.2): the SDK's middleware names the
+        # span after the method, so without these two its spans would leave as "span".
+        "skills/list",
+        "skills/get",
     }
 )
 JOB_KINDS = ("index_day", "build_week", "embed_doc", "sweep", "rebuild")

@@ -254,6 +254,9 @@ class Allowlist(unittest.TestCase):
             "tools/call get_daily_status": "tools/call get_daily_status",
             "tools/call " + CANARIES["tool"]: "tools/call other",
             "tools/list": "tools/list",
+            "skills/list": "skills/list",  # the Skills extension's methods (1.4.2), not "span"
+            "skills/get": "skills/get",
+            "skills/get " + CANARIES["note"]: "skills/get",
             "prompts/get " + CANARIES["note"]: "prompts/get",
             "MCP send sampling/createMessage": "MCP send sampling/createMessage",
             "MCP send " + CANARIES["note"]: "MCP send other",

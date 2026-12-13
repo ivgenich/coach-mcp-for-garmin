@@ -284,6 +284,26 @@ class Gate(Tmp):
         self.assertIn("oracle: 0 of 12 case-variants passed, needs 0%", out)
 
 
+class GateRefusals(Tmp):
+    """L1 of 1.4.2: a replay run and a run with nothing gated never print GATE PASSED."""
+
+    def test_a_replay_run_fails(self):
+        rows = [row("T01", variant="instr", group="tool_choice")]
+        run = write_run(self.root / "r", rows, {"complete": True, "replay": "evals/recordings/tool_search.json"})
+        failures, _ = gate.evaluate(run, gate.load_rules(), allow_subset=True)
+        self.assertTrue(any("a replay run" in f for f in failures), failures)
+
+    def test_only_report_only_variants_fails(self):
+        rows = [row(f"T0{i}", variant="api_deferred", group="tool_choice") for i in range(1, 4)]
+        failures, _ = gate.evaluate(write_run(self.root / "r", rows), gate.load_rules(), allow_subset=True)
+        self.assertEqual(
+            failures, ["nothing gated in this run: every case-variant is in report_only_variants (evals/gate.toml)"]
+        )
+        rows.append(row("T01", variant="instr", group="tool_choice"))
+        failures, _ = gate.evaluate(write_run(self.root / "s", rows), gate.load_rules(), allow_subset=True)
+        self.assertEqual(failures, [])
+
+
 class Rates(Tmp):
     # 10 human "no": 6 natural (the judge caught 5) and 4 seeded (caught all 4); 30 human "yes" (28 caught)
     COUNTS = {
