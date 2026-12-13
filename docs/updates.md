@@ -5,6 +5,36 @@
 What a release means for you, the athlete and the owner of the server. Every change, with the
 numbers, is in [CHANGELOG.md](../CHANGELOG.md).
 
+### 1.4.2: an easy-to-guess owner secret stops the server
+
+From 1.4.2 the server does not start with an `OWNER_SECRET` picked by hand from repeats, runs such as `abc` or
+`123`, or common words (1.4.1 only warned). A secret that the deploy scripts, `scripts/setup.sh` or a template
+made always passes; the local install has no owner secret.
+
+**What you see.** The new version does not come up: on Railway the new deployment crashes at start; with Docker
+`scripts/setup.sh --upgrade` says `app is not healthy`. The server's log has one line, which never shows the
+secret:
+
+```
+launch: config error: OWNER_SECRET is easy to guess: it is built from repeats, runs such as abc or 123, or common words. Set a new one (docs/maintenance.md, Rotate the owner secret) and sign in again
+```
+
+**What to do.** Set a new secret, then sign in to the connector again with it:
+
+- Railway with deploy.sh: `./scripts/deploy.sh --rotate-secret`
+  ([Rotate the owner secret](maintenance.md#rotate-the-owner-secret)).
+- Docker: run `./scripts/setup.sh` (1.4.2's, which the upgrade checked out). It finds the guessable secret,
+  puts a new one in `.env` and says so in one line (`OWNER_SECRET was easy to guess ...`), then starts the
+  server. `SETUP_NONINTERACTIVE=1` never changes an existing `.env`: it stops and names `OWNER_SECRET`, so run
+  it without that once. `./scripts/setup.sh --check` names the problem too.
+- Other hosts: set a new `OWNER_SECRET` in the service's settings
+  ([Rotate the owner secret](maintenance.md#rotate-the-owner-secret)) and redeploy.
+- Then in claude.ai, **Reconnect** the Garmin connector (Customize → Connectors) and type the new secret on
+  the sign-in page; in Claude Code, `/mcp`. Every earlier sign-in ends with the old secret.
+
+To find out before you update: on 1.4.1, `./scripts/setup.sh --check` or `launch.py --check-config` shows the
+warning line for such a secret.
+
 ### 1.4.1: a local install, a sport filter for history search, and fixes
 
 A hosted server with the settings it has works as in 1.4.0, with the fixes below. No rules version of the
@@ -36,7 +66,8 @@ daily or weekly status changes.
   `get_metric_trend`: `20261207` and `2026-W50-1` are refused.
 - **A sign-in link works only in the browser that started it**
   ([How the sign-in behaves](../SECURITY.md#how-the-sign-in-behaves)).
-- **An easy-to-guess `OWNER_SECRET`** starts the server with a warning. 1.4.2 will refuse it.
+- **An easy-to-guess `OWNER_SECRET`** starts the server with a warning. 1.4.2 refuses it: the server does not
+  start ([below](#142-an-easy-to-guess-owner-secret-stops-the-server)).
 - **`get_metric_trend`, metrics version 3 (old: 2):** best efforts no longer join reps across a recovery
   ([Stored activity analyses](tools.md#stored-activity-analyses)).
 - **History search, text version 2 (old: 1):** an empty week after weeks without training is no longer
@@ -63,7 +94,7 @@ daily or weekly status changes.
   "Open the sign-in in the same browser". Start again from claude.ai in the browser where you will finish
   ([Connect Claude](connect-claude.md)).
 - Run `./scripts/setup.sh --check` (or `launch.py --check-config`). If it says `OWNER_SECRET is easy to
-  guess`, set a new one before 1.4.2, which will refuse it
+  guess`, set a new one before 1.4.2, which refuses it and does not start
   ([Rotate the owner secret](maintenance.md#rotate-the-owner-secret)).
 - With history search, nothing to run: the worker rebuilds the search texts once (text version 2) and
   re-derives the stored analyses (metrics version 3), in the background, without calling Garmin.
