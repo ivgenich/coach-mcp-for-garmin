@@ -81,7 +81,7 @@ _EMOJIISH = (
     (0x1FC00, 0x1FFFD),
 )
 # Scripts whose orthography uses ZWJ or ZWNJ between letters. By range, not unicodedata, so py3.10 and
-# py3.12 decide alike.
+# py3.14 (each Python has its own Unicode version) decide alike.
 _JOINING = (
     (0x0600, 0x08FF),
     (0x0900, 0x0DFF),
@@ -620,9 +620,10 @@ def clean_tool_answer(text):
 
     Not a str, not a JSON object or array, or not valid JSON: returned unchanged. Nothing to clean: the same
     object comes back. Otherwise re-dumped with ensure_ascii, with indent=2 when the original had a newline
-    and compact separators when it did not, as upstream dumps. When the indented dump fails (nesting deeper
-    than the pure-Python encoder's recursion limit, which py3.12's json.loads accepts), the compact dump is
-    used, so a cleaned tree is never dropped for the raw text."""
+    and compact separators when it did not, as upstream dumps. When the indented dump fails (on Python 3.13 and
+    older, nesting deeper than the pure-Python indent encoder's recursion limit, which json.loads accepts), the
+    compact dump is used, so a cleaned tree is never dropped for the raw text. On 3.14 (the image) the C encoder
+    writes the indented dump at any depth json.loads takes, so that fallback does not happen there."""
     if not isinstance(text, str):
         return text
     start = _JSON_SPACE_RE.match(text).end()  # type: ignore[union-attr]  # matches "": never None

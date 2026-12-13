@@ -60,8 +60,9 @@ plan_engine_paces (goal, predictions, pace bands, context, check_inputs), plan_e
 plan_engine_load (the planned ACWR and the load cap), plan_engine_history (a stored plan rebuilt),
 plan_engine_targets (weekly targets), plan_engine_fill (placement), plan_engine_checks (invariants, long_said,
 feasibility), plan_engine_overrides (overrides), plan_engine_answer (the answer JSON, the rules on a stored plan).
-This module keeps the rest (build_plan, what-if, assess, selfcheck) and re-exports every name of the others, so
-plan_engine.X reaches each of them.
+This module keeps the rest (build_plan, what-if, assess, selfcheck) and re-exports every public name of the others,
+so plan_engine.X reaches each of them; a private name (_x) is reached here only when this module uses it, else in
+its own module.
 """
 
 from __future__ import annotations
