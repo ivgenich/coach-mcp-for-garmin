@@ -2361,7 +2361,7 @@ replays), and joins only with both `PLAN_WRITES=on` and `PLAN_TRACKING=on`.
 
 ## Plan review rules v2
 
-`ext/plan_review.py` (`REVIEW_RULES_VERSION = 2`, release 1.3.0; the numbers in `REVIEW_RULES`). A week is Monday to Sunday;
+`ext/plan_review/rules.py` (`REVIEW_RULES_VERSION = 2`, release 1.3.0; the numbers in `REVIEW_RULES`). A week is Monday to Sunday;
 every change targets the week after the reviewed one (A8: today), only while that week has not ended. A
 session counts as due once it is settled (done, partial, replaced or missed); a run counts up to its planned
 km.
