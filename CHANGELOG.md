@@ -256,7 +256,9 @@ A patch release: a local install on your own computer (the Claude Desktop bundle
 - `get_activity_fit_data` (upstream's) reads at most 8 MB of the activity file, 300,000 messages and 20 seconds,
   keeps no parsed message, and stops past 120,000 session, lap, event and record messages or 300,000 R-R
   intervals: a crafted 3 MB file took 25 s and 950 MB, on the loop every upstream tool shares, and a file inside
-  the message cap with long R-R arrays still took about 1 GB. With `include_records=true` the answer keeps at most
+  the message cap with long R-R arrays still took about 1 GB. It also stops once laps x (records + R-R intervals)
+  passes 50,000,000 (about 3 s of upstream's per-lap work after the read: a 0.8 MB file of 10,000 laps took 56 s),
+  and the answer keeps at most 1,000 laps and gear shifts. With `include_records=true` the answer keeps at most
   1,000 records and R-R intervals, evenly spaced (`ext/upstream_fit.py`, upstream unchanged;
   [Tools](docs/tools.md#tools-in-each-mode)).
 - An `OWNER_SECRET` built from repeats, runs such as `abc` or `123`, or common words (below the 16-piece floor
