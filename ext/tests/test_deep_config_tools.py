@@ -182,7 +182,7 @@ class AllowedToolsWithLists(UpstreamCase):
     def allowed(self, env, baked=None):
         if baked is None:
             return self.launch.allowed_tools(env)
-        with mock.patch.object(self.launch, "read_enabled_tools_file", return_value=list(baked)):
+        with mock.patch.object(self.launch.tool_policy, "read_enabled_tools_file", return_value=list(baked)):
             return self.launch.allowed_tools(env)
 
     def errors(self, env, baked=None):
