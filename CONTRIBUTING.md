@@ -50,6 +50,13 @@ holds no fixture value (`--mcpb DIR` does the same for an unpacked bundle). CI r
 and over HTTP in the image (`scripts/ci-smoke.sh`). uv reuses its build of this folder until `pyproject.toml`
 changes: after editing `ext/`, run `touch pyproject.toml` first, or the server runs the old code.
 
+The skills and the check-in confirm form end to end: `scripts/e2e-skills-forms.py`, with the full venv's Python
+(`~/.cache/coach-mcp-ci/venv-full/bin/python -B scripts/e2e-skills-forms.py`). It starts the real server over
+stdio and HTTP and connects with the official client, with and without form support, in both protocols. CI runs
+it in the `tests (full)` job, and `scripts/ci-local.sh` beside its `e2e` step. The eval tests run through
+`scripts/ci-eval-tests.py` (the evals venv), which fails on a skip it does not list: a package that stops
+importing must not turn a test class into a silent skip.
+
 Before a commit, the quick check is `scripts/ci-local.sh --changed`: only the test modules your
 change touches (the tests that load a changed module or name a changed file; everything that
 differs from `origin/main`, or from another base with `--changed=<ref>`; a test module added or
