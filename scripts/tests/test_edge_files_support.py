@@ -82,7 +82,7 @@ def section(text, heading):
 
 def ext_modules():
     """The server's Python files, relative to ext/: the flat modules and the files of its packages
-    (ext/plan_store/base.py is "plan_store/base.py"); the tests, history_sql and caches left out."""
+    (ext/<package>/<file>.py is "<package>/<file>.py"); the tests, history_sql and caches left out."""
     found = []
     for folder, dirs, files in os.walk(EXT):
         rel_folder = os.path.relpath(folder, EXT)
