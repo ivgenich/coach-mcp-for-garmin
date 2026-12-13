@@ -56,7 +56,10 @@ TEXT_MODULES = (
     "plan_review/sport_edits.py",
     "plan_review/apply.py",
     "plan_review_tools.py",
-    "plan_tracking.py",
+    "plan_tracking/__init__.py",
+    "plan_tracking/config.py",
+    "plan_tracking/links.py",
+    "plan_tracking/state.py",
     "plan_sports.py",
     "plan_fitness.py",
 )
