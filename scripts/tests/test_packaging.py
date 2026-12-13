@@ -195,11 +195,77 @@ class Dependencies(unittest.TestCase):
             mock.patch.dict(sys.modules, {"launch": fake}),
             mock.patch.dict(os.environ, {}, clear=False),
             mock.patch.object(module, "_ext_on_path"),
+            mock.patch.object(sys, "stderr", io.StringIO()),
+            mock.patch.object(sys, "stdout", io.StringIO()),
         ):
             os.environ.pop("GARMIN_MCP_TRANSPORT", None)
             module.main()
             self.assertEqual(os.environ["GARMIN_MCP_TRANSPORT"], "stdio")
+            # stderr is reworded; stdout, the MCP protocol, is left as it is.
+            self.assertIsInstance(sys.stderr, module.Reworded)
+            self.assertIsInstance(sys.stdout, io.StringIO)
         self.assertEqual(calls, [((), {"local_install": True})])
+
+    def test_upstream_wording_names_this_projects_command(self):
+        """1.4.2: what upstream's login and server print names coach-garmin-login and Claude, not
+        garmin-mcp-auth and "your MCP client"; vendor/ itself is unchanged."""
+        module = load("coach_garmin_wording_test", "packaging/coach_garmin/__init__.py")
+        out = io.StringIO()
+        stream = module.Reworded(out)
+        print("1. Add the server to your MCP client (e.g., Claude Desktop)", file=stream)
+        print("\nRun 'garmin-mcp-auth --force-reauth' to re-authenticate.", file=stream)
+        print("  3. Restart your MCP client\n", file=stream)
+        stream.writelines(["Garmin MCP Pre-Authentication Tool\n"])
+        text = out.getvalue()
+        self.assertIn("Add Coach MCP for Garmin to Claude (docs/local-install.md, step 2)", text)
+        self.assertIn("Run 'coach-garmin-login --force-reauth'", text)
+        self.assertIn("3. Restart Claude\n", text)
+        self.assertIn("Coach MCP for Garmin: Garmin login", text)
+        self.assertEqual(stream.getvalue(), text)  # anything else goes to the wrapped stream
+        # Every string upstream's login and server can print, reworded, keeps neither phrase.
+        vendor = os.path.join(ROOT, "vendor", "garmin_mcp")
+        seen = 0
+        for name in ("auth_cli.py", "__init__.py", "token_utils.py"):
+            source = read(os.path.join(vendor, name))
+            for literal in re.findall(r'(?:f?"((?:[^"\\\n]|\\.)*)")', source):
+                if "garmin-mcp-auth" in literal or "MCP client" in literal or "Garmin MCP" in literal:
+                    seen += 1
+                    with self.subTest(literal=literal):
+                        after = module.reword(literal)
+                        self.assertNotIn("garmin-mcp-auth", after)
+                        self.assertNotRegex(after, r"(to|your) MCP client|Garmin MCP (server|Pre-)")
+        self.assertGreater(seen, 10)
+        # The epilog of --help is one triple-quoted string: every example line names this command.
+        epilog = re.search(r'epilog="""(.*?)"""', read(os.path.join(vendor, "auth_cli.py")), re.S).group(1)
+        self.assertNotIn("garmin-mcp-auth", module.reword(epilog))
+        self.assertIn("coach-garmin-login --verify", module.reword(epilog))
+
+    def test_coach_garmin_login_rewords_both_streams(self):
+        module = load("coach_garmin_login_test", "packaging/coach_garmin/__init__.py")
+        printed = []
+        fake_cli = types.ModuleType("garmin_mcp.auth_cli")
+
+        def upstream_main():
+            print("Run 'garmin-mcp-auth' without --verify to authenticate.")
+            print("Run: garmin-mcp-auth", file=sys.stderr)
+            printed.append((sys.stdout, sys.stderr))
+
+        fake_cli.main = upstream_main
+        fake_pkg = types.ModuleType("garmin_mcp")
+        fake_compat = types.ModuleType("mcp2_compat")
+        fake_compat.register_finder = lambda: None
+        out, err = io.StringIO(), io.StringIO()
+        with (
+            mock.patch.dict(
+                sys.modules, {"garmin_mcp": fake_pkg, "garmin_mcp.auth_cli": fake_cli, "mcp2_compat": fake_compat}
+            ),
+            mock.patch.object(module, "_ext_on_path"),
+            mock.patch.object(sys, "stdout", out),
+            mock.patch.object(sys, "stderr", err),
+        ):
+            module.login_main()
+        self.assertEqual(out.getvalue(), "Run 'coach-garmin-login' without --verify to authenticate.\n")
+        self.assertEqual(err.getvalue(), "Run: coach-garmin-login\n")
 
     def test_from_the_sources_ext_and_vendor_go_on_the_path(self):
         """Run from a checkout or the .mcpb folder (no coach_garmin/ext/): ROOT/ext, and ROOT/vendor when
