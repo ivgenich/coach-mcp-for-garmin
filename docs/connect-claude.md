@@ -38,8 +38,11 @@ the sign-in, as the steps below describe. By hand:
 5. You are back in claude.ai, and Claude can use the Garmin tools.
 
 The sign-in page works once, for 10 minutes, and three wrong secrets cancel it; start
-again from claude.ai. Approve only a sign-in you started yourself: if someone sends you a
-link to this page, click **Deny**.
+again from claude.ai. It works only in the browser that started the sign-in: the link opened
+in another browser shows "Open the sign-in in the same browser". The server cannot catch
+every link someone sends you, though: approve only a sign-in you started yourself just now,
+since the account that started it gets the access
+([SECURITY.md](../SECURITY.md#how-the-sign-in-behaves)).
 
 One sign-in serves claude.ai on the web, the desktop and mobile apps, cloud routines, and
 Claude Code logged in with the same claude.ai account. If Claude later shows **Reconnect**
@@ -70,6 +73,9 @@ then use it too. In a chat, **+ → Connectors** shows whether it is on. If you 
 connectors (a test server, for example), turn on only one of them per chat there.
 
 ## Claude Code
+
+Without a server at all, Claude Code can start the server itself on your computer:
+[Local install](local-install.md). The rest of this section connects it to your deployed server.
 
 Logged in to Claude Code with the same claude.ai account, you already have the connector.
 To connect Claude Code on its own instead:

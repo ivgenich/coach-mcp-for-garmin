@@ -64,6 +64,10 @@ In scope, this repository's code and configuration:
   that publishes them (`.github/workflows/release-image.yml` and its build action, `.github/actions/build-test-image`): any way to publish
   an image this repository's release did not build, to replace a published version, or to pass the
   checks in [Verify the image](docs/deploy-docker.md#verify-the-image) with other bytes.
+- The local install (`pyproject.toml`, `uv.lock`, `packaging/`, `scripts/build-mcpb.py` and the
+  release's `.mcpb`): any way the server it starts opens a network port, exposes a write tool or skips
+  the tool policy, or any way to pass the bundle's SHA-256 or provenance check with other bytes.
+  [The local install](#the-local-install).
 - `key` mode: any way the Garmin Personal API key or its cached access token leaves the server,
   or reaches a host other than Garmin's.
 - The filter for text from Garmin, where it does less than
@@ -126,6 +130,31 @@ Details a report may depend on:
   `ALLOWED_ORIGINS` (comma-separated). Requests without `Origin` (Claude's servers, Claude Code
   and other programs) are not affected. `ORIGIN_CHECK=off` turns the check off.
 - **Authorization responses** carry `iss` (RFC 9207), and the server's metadata says so.
+- **The consent link works only in the browser that started the sign-in.** The `/authorize`
+  answer sets a cookie for that sign-in (`__Host-coach_consent_…`: `Secure`, `HttpOnly`,
+  `SameSite=Lax`, 10 minutes; `coach_consent_…` without `Secure` on a loopback http
+  `PUBLIC_URL`) whose value is an HMAC of the request id under a random key in the sign-in
+  database. `/consent` answers `403` ("Open the sign-in in the same browser") to a GET or POST
+  without it, before the owner secret is read, and counts no strike. So someone who adds this
+  server to their own Claude account and sends the owner the consent link gets nothing from it.
+  The approve, deny and third-strike answers remove the cookie. `SameSite=Lax`, not `Strict`: the
+  browser reaches `/consent` by a redirect from a request Claude's site started.
+- **An `/authorize` link opens once.** One client's request with one PKCE code challenge gets one
+  consent request: while it waits (at most 10 minutes, unless denied or pushed out by the same
+  client's newer sign-ins), and while its code is kept, the same `/authorize` link answers an
+  `invalid_request` error to the client's callback, with no cookie and no form (the log says
+  `authorize: refused, client … opened this sign-in link before`). Claude opens the link in the
+  browser of whoever started the sign-in, so a copy of it forwarded to the owner in that time gets
+  only the error.
+- **What the server cannot stop: a forwarded `/authorize` link whose sign-in is not waiting.**
+  Someone who adds this server to their own Claude account can copy the `/authorize` link without
+  opening it, or wait until its sign-in has ended, and send it to the owner. The owner's browser then gets its own cookie and the normal form,
+  and after the owner secret goes back to Claude's callback with that person's `state`. The server
+  cannot tell this request from the owner's own sign-in: both arrive from a browser with no cookie
+  and the same headers. Here the control is the owner: the form says to approve only a sign-in
+  started just now, to press Deny for a link someone sent, and that the account that started the
+  sign-in gets access. A full fix needs the client: Claude's callback would have to refuse a
+  `state` that the browser's own Claude session did not start. That is outside this repository.
 - **The static token.** `MCP_BEARER_TOKEN` must be 32 to 512 characters with at least 10
   different from 64 characters, 7 under that (the owner secret needs 12; 10 is what every `openssl
   rand -hex 32` token passes, 7 what every `openssl rand -hex 16` token passes: 32 hex digits have
@@ -134,6 +163,10 @@ Details a report may depend on:
   stretch seen earlier in the token and a common password word as one piece each, it needs at least
   16 pieces (a generated token has about one per character; `0123456789` four times has 2). This is
   a floor against hand-picked tokens, not a strength meter: generate the token.
+  The owner secret gets the same 16-piece floor as a warning in 1.4.1: an `OWNER_SECRET` below it
+  starts the server with one warning line (`sign-in: OWNER_SECRET is easy to guess: ...`), and
+  `launch.py --check-config` and `scripts/setup.sh --check` show the same line; 1.4.2 will refuse
+  it. The deploy scripts and templates generate a secret that passes.
   Wrong tokens on `/mcp` get `401` with no rate limit, as access tokens are 256-bit; each caller
   address that sends one is logged once an hour (`mcp: refused a bearer token from ...`), never
   the token: at most 50 addresses an hour one by one, then one line an hour with the count of the
@@ -279,7 +312,7 @@ before. Details a report may depend on:
   (and the confirmation named): a replaced workout the ops did not list (it was `unknown` when the
   token was issued) stays, reported in `kept[]`, and the next preview lists its delete. Every op is
   checked against the date when it runs: a workout dated before today is never touched, and one
-  dated today only by a commit or apply token issued today (a red-day change of today's session);
+  dated today only by a commit or apply token issued today (an A8 change of today's session: a red day, or a rest or no-hard cap);
   a token resumed after midnight keeps the workout that became today's (`kept[]`, reason `today`).
   `plan_cancel` deletes only workouts after today; today's is kept. A token is refused
   (`plan_changed`) when the plan's status changed since it was issued, so a token issued while the
@@ -298,7 +331,7 @@ before. Details a report may depend on:
   worker never gets the switch.
 - **Off again.** Turning the switch off unregisters the write tools: tokens that already carry
   `plan:write` keep the scope but have nothing to call. The plan's workouts stay on the calendar until
-  `python ext/launch.py --plan-cleanup` deletes the store's own future workouts of the Garmin account
+  `python /opt/garmin-ext/launch.py --plan-cleanup`, run on the server, deletes the store's own future workouts of the Garmin account
   logged in (rows of another account's plans are kept). Library workouts with this install's marker
   that no row owns are deleted only with `--orphans`, and only those on the calendar today or later,
   never on an earlier day and never linked to an activity. `HISTORY_FORGET=yes` is refused while such
@@ -344,7 +377,7 @@ Off by default (`PLAN_TOOLS=on`). Details a report may depend on:
   Garmin read of that activity; no note field, no free text, no pain. That read goes through the call guard
   inside the tool (launch.py's guard skips `log_feedback`): refused during a cooldown, counted, and a 429 or a
   login failure starts the cooldown. An activity Garmin does not know, names another owner for or names no
-  owner for is refused, and so is one older than 7 days or with no date in Garmin's summary (fail closed). Kept 392 days after the activity's
+  owner for is refused, and so is one outside the last 7 days (today included) or with no date in Garmin's summary (fail closed). Kept 392 days after the activity's
   day; `clear` removes one activity; `HISTORY_FORGET=yes` drops it with the schema. The read-back before the
   call is a rule for the model, as for the check-in, not a check.
 - **Arguments are checked before Garmin is.** `plan_review_week` refuses a `week_start` outside the
@@ -386,7 +419,7 @@ Off by default (`CHECKIN=on`, from 1.3.0). Details a report may depend on:
   that account, or the check-in tools refuse, read nothing and store nothing; so a server signed in
   to another Garmin account never writes under, or reads, the recorded account's check-ins, even
   with history search off or before the worker runs again. When Garmin names no profile, nothing is
-  read or stored. `get_daily_status` and, since 1.3.2, `get_weekly_status` (the week's check-ins,
+  read or stored. `get_daily_status` and, since 1.4.0, `get_weekly_status` (the week's check-ins,
   read-only) pass the profile id of their own answers only as a hint, never as the account: with a recorded account the hint is compared with it instead of the Garmin call
   (another profile's hint is refused); without one, a hint that differs from the account found
   makes the server look it up again. Every read and write checks the binding again in its
@@ -420,7 +453,7 @@ Off by default (`SKILLS=on`, from 1.4.0; [Skills](docs/skills.md)). Details a re
 - **The safety rules stay always on.** Clients load a skill only on demand, so the red-flag rule and the data
   rule stay in the server instructions and the tool descriptions; a skill repeats them, never replaces them.
 - **Off means unchanged.** With the switch off the module is not imported and the server's answers are byte for
-  byte those of 1.3.1.
+  byte the same as without the switch.
 
 A skill that tells Claude to call a write tool or run code, or that a server serves while one of its tools is
 off, is in scope.
@@ -445,6 +478,69 @@ only the app's own database, never Garmin, and adds one read-only tool, `get_met
   shared bucket, the window and the cooldowns), at a lower priority than the history index and within
   150 of the 300 daily calls. With the switch off, `analyze_activity` stores nothing and its answer is
   the same byte for byte.
+
+## The local install
+
+[Local install](docs/local-install.md) runs the server on your own computer, for Claude Desktop or
+Claude Code there, from the same code as the image:
+
+- **No network, no sign-in.** Claude starts the server and talks to it over stdio: it listens on no
+  port and has no sign-in or setup page (`ext/auth_config.py`). Only the program that started it can
+  talk to it. The tool policy is the image's: the read-only tools of `config/enabled-tools.txt`, and
+  no switch that stores data works without a database: Postgres, or the local SQLite file
+  ([How the local database behaves](#how-the-local-database-behaves)). `PLAN_WRITES` is refused there.
+- **The `uvx` line is not pinned like the image.** The image installs every package by its hash and
+  is signed. `uvx --from git+...@vX.Y.Z` builds the package from that tag's source and installs the
+  exact versions `pyproject.toml` pins, but from PyPI without checking their hashes, and its build
+  backend (hatchling) as uv picks it. The `.mcpb` bundle is closer: `uv run --frozen`
+  installs exactly `uv.lock`'s packages and checks each by its hash, and runs the server from the bundle's
+  own files. `pyproject.toml` sets `[tool.uv] package = false`, so uv never builds the project itself: no
+  build backend runs and nothing outside `uv.lock` is installed
+  (uv itself and the Python it downloads are uv's); the file itself carries a signed build provenance and
+  its SHA-256 on the release page. CI's pip-audit reads every PyPI package of `uv.lock`, the Windows-only
+  ones the image never installs (colorama, pywin32, tzdata) too. A tag can be moved by whoever controls the
+  repository; a release file cannot be changed (the repository's releases are immutable).
+- **Tokens are files in your home folder.** The Garmin login is saved in `.garminconnect` (owner-only,
+  0700 and 0600) and a base64 copy in `.garminconnect_base64`; `key` mode caches its 24-hour access
+  token in `.config/garmin-key/`. Claude Code keeps a Personal API key you pass with `--env` in plain
+  text in its settings file; Claude Desktop keeps the bundle's key as a secret setting. Anyone who can
+  read your files, or run programs as you, can use your Garmin account through them: delete them, and
+  the key in Garmin Connect, to revoke ([Local install](docs/local-install.md#remove)).
+- **The status file is in your home folder too.** How the last Garmin calls ended (two times and an error
+  group, no Garmin data) is kept in `.local/state/coach-mcp-for-garmin/garmin-status.json` (0600, its folder
+  0700), always there over stdio unless `AUTH_DB` is set: never in a `/data` folder the computer may have for
+  other users, where someone else could put a file of their own first.
+
+## How the local database behaves
+
+Off by default (`LOCAL_DB`, from 1.4.1; [Local database](docs/local-database.md)). It gives a local install
+(stdio, one person, no Postgres) one SQLite file for the plan tools with plan tracking and feedback per
+activity, the check-ins and the stored analyses. Details a report may depend on:
+
+- **Local only.** `--check-config` refuses it unless `GARMIN_MCP_TRANSPORT` is `stdio`, on Railway, Render
+  and Fly.io, beside `DATABASE_URL` or `HISTORY_SEARCH=on`, and with `PLAN_WRITES=on`: with the file, no
+  tool writes to Garmin. The tools and their rules are the ones above; only where the rows are kept changes.
+- **The same rules as Postgres.** Each store is the memory store its module's contract tests hold equal to
+  the Postgres one, kept in the file: each call is one SQLite transaction that rolls back on any failure.
+  Values are checked in Python before anything is written, as on Postgres; no Garmin text is stored.
+- **The file.** Created owner-only (0600, its folder 0700) under the user's data folder, or at the absolute
+  path given; an existing file others can read is made owner-only when opened. It holds no Garmin login, key
+  or token. Deleting it is the local `HISTORY_FORGET`.
+- **The account.** With the plan tools on and no history index, the app reads the signed-in profile id itself
+  at each start (one Garmin read of today's daily summary through the call guard, like a tool's, again every 15
+  minutes while it fails) and keeps the first account's fingerprint in the file. A later, different account is
+  flagged and nothing is overwritten: the plans are hidden and the check-ins and analyses refused, as when the
+  history index flags another account. Unlike the history index's flag, this one is cleared when the first
+  account is read again at a start: its data was never changed under the flag. Without the plan tools nothing
+  is read or bound; every row is still kept and read under its own account's fingerprint, so one account never
+  reads another's.
+- **Retention.** The Postgres stores' own, at each start and once a day, and on each check-in and analysis
+  write and read.
+- **Logs.** A failure logs a fixed line with the error's class name only: never a value, an account, a key
+  or the file's path.
+
+A local database a hosted server can turn on, a file created readable by others, or a value or path in a
+log line is in scope.
 
 ## Known advisories
 

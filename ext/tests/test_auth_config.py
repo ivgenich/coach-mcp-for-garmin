@@ -351,6 +351,44 @@ class OwnerSecret(unittest.TestCase):
         self.assertEqual(self.errors(spaced, MCP_BEARER_TOKEN=spaced), [ERR_A8])
 
 
+class OwnerSecretStrength(unittest.TestCase):
+    """Security review S6 (1.4.1, owner decision): an OWNER_SECRET built from repeats, runs or common words gets
+    one warning line (launch.py logs it at start, --check-config prints it); 1.4.2 will refuse it. Not an error
+    yet: the server starts."""
+
+    WEAK = ("passwordpassword1234567890abcdef", "abcdefghijklaaaaaaaaaaaaaaaaaaaa", "qwertyuiopasdfghjklzxcvbnm123456")
+
+    def test_a_guessable_secret_warns_but_starts(self):
+        for secret in self.WEAK:
+            with self.subTest(pieces=ac.bearer_pieces(secret)):
+                env = good_env(OWNER_SECRET=secret)
+                self.assertIsNotNone(ac.config_from_environ(env)[0])  # still accepted in 1.4.1
+                self.assertEqual(ac.owner_secret_warnings(env), [ac.WARN_A17])
+                self.assertFalse(ac.static_bearer_ok(secret))  # the same values MCP_BEARER_TOKEN must not be
+        self.assertIn("1.4.2 will refuse it", ac.WARN_A17)
+        for secret in self.WEAK:
+            self.assertNotIn(secret, ac.WARN_A17)
+
+    def test_generated_secrets_never_warn(self):
+        import random
+
+        rng = random.Random(7)
+        alphabet = "23456789abcdefghjkmnpqrstuvwxyz"  # docs/maintenance.md's Railway CLI line
+        for _ in range(2000):
+            for secret in (
+                secrets.token_urlsafe(32),
+                secrets.token_hex(32),
+                "-".join("".join(rng.choice(alphabet) for _ in range(5)) for _ in range(6)),
+            ):
+                self.assertEqual(ac.owner_secret_warnings(good_env(OWNER_SECRET=secret)), [], secret)
+
+    def test_no_warning_without_the_sign_in_or_for_a_refused_secret(self):
+        weak = self.WEAK[0]
+        self.assertEqual(ac.owner_secret_warnings(good_env(OWNER_SECRET=weak, GARMIN_MCP_TRANSPORT="stdio")), [])
+        self.assertEqual(ac.owner_secret_warnings(good_env(OWNER_SECRET="ab" * 16)), [])  # A6 is the error there
+        self.assertEqual(ac.owner_secret_warnings(good_env(OWNER_SECRET=None)), [])
+
+
 class StaticBearer(unittest.TestCase):
     def errors(self, token):
         return ac.config_from_environ(good_env(MCP_BEARER_TOKEN=token))[1]

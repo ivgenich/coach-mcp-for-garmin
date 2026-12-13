@@ -11,7 +11,7 @@
 # pulled by that digest, not by its tag alone.
 #
 #   scripts/setup.sh                    install, or re-run to start again (keeps .env and tunnel.env)
-#   scripts/setup.sh --check            read-only: settings by name, containers, /readyz, the public URL
+#   scripts/setup.sh --check            read-only: settings by name, containers, /readyz, the last Garmin calls, the public URL
 #   scripts/setup.sh --backup [dir]     back up the coach-data volume and the history database (default dir: backups)
 #   scripts/setup.sh --restore <file>   put a backup back (asks first): a coach-data .tar.gz, or a history-db .dump
 #   scripts/setup.sh --upgrade <tag>    back up, check out the release tag, pull its image (or rebuild), start
@@ -629,6 +629,37 @@ except urllib.error.HTTPError as e:
     print(e.code)
 except Exception:
     print(0)' 2>/dev/null | tr -dc '0-9' || true
+}
+# The app's record of how the last Garmin calls ended (launch.py --garmin-status, as the app user, which owns
+# the status file): times and fixed texts only. A problem when the last call failed (a rate limit only for 15
+# minutes, the guard's pause); a warning when the app cannot say (an older image).
+garmin_status_check() {
+	local out="" rc=0 line=""
+	out="$(docker compose exec -T --user app app python /opt/garmin-ext/launch.py --garmin-status 2>/dev/null)" || rc=$?
+	if [[ -z $out ]] || ((rc > 1)); then
+		warn "Garmin calls: the app did not say how its last Garmin calls ended (docker compose logs app)."
+		return 0
+	fi
+	while IFS= read -r line; do
+		[[ -n $line ]] && info "Garmin calls: $line"
+	done <<<"$out"
+	if ((rc == 1)); then
+		problem "The last Garmin call failed." "See the line above; docs/garmin-login.md."
+	fi
+	return 0
+}
+# The app's own check of OWNER_SECRET (launch.py --check-config, as the app user): a secret built from
+# repeats, runs or common words gets a warning in 1.4.1, and 1.4.2 refuses it. Only the warning text is
+# shown, never the secret.
+owner_secret_strength_check() {
+	local out="" line=""
+	out="$(docker compose exec -T --user app app python /opt/garmin-ext/launch.py --check-config 2>&1 >/dev/null)" || true
+	while IFS= read -r line; do
+		if [[ $line == "launch: config warning: "* ]]; then
+			warn "${line#launch: config warning: }"
+		fi
+	done <<<"$out"
+	return 0
 }
 # grep -c reads the whole log: grep -q would stop early, and under pipefail the
 # SIGPIPE it gives docker compose logs would make a connected tunnel look down.
@@ -1600,6 +1631,8 @@ do_check() {
 				else
 					problem "/readyz: no answer (${code:-none})." "docker compose logs app"
 				fi
+				garmin_status_check
+				owner_secret_strength_check
 			fi
 		fi
 	fi

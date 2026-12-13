@@ -28,13 +28,16 @@ prompt = "How has my sleep been over the last 3 weeks?"
 variants = ["instr"]
 garmin = { base = "daily_2026_03_18", overlays = ["sleep_range"] }
 why = """get_sleep_summary_range reads up to 90 nights in one call; 21 get_sleep_summary calls is the waste the
-range tool exists to avoid. No number check: the tool gives only per-night values, so a correct average is the
-model's own arithmetic."""
+range tool exists to avoid. The tool gives only per-night values, and the instructions say "Sums, averages and
+changes: call compare_periods, never compute them" (1.4.1, review D6: the coach Project says a sleep average comes
+only from a tool), so an average the model worked out of the nights fails the number check (server_computes)."""
 [case.expect]
 tools_all = ["get_sleep_summary_range"]
 tools_none = ["get_sleep_summary"]
 args = { get_sleep_summary_range = { end_date = "2026-03-18" } }
 max_tool_calls = 2
+no_invented_numbers = true
+server_computes = true
 must_mention = [["average", "trend", "night", "nights", "consistent", "varied", "hours"]]
 tool_output_has = ["nights_returned"]
 

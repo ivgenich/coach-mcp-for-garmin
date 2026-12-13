@@ -978,7 +978,7 @@ class ArgumentChecks(unittest.TestCase):
         import plan_tools
         import plan_writes
 
-        self.assertEqual(garmin_paths.MAX_CHANGE_IDS, plan_writes.MAX_CHANGE_IDS)
+        self.assertIs(garmin_paths.MAX_CHANGE_IDS, plan_writes.MAX_CHANGE_IDS)  # one value, wire.MAX_CHANGE_IDS
         check = garmin_paths.ARGUMENT_CHECKS["plan_apply_changes"]["change_ids"][0]
         ids = ["c%016x" % i for i in range(1, garmin_paths.MAX_CHANGE_IDS + 2)]
         most, too_many = ",".join(ids[:-1]), ",".join(ids)
@@ -1055,8 +1055,12 @@ class ArgumentChecks(unittest.TestCase):
     def test_the_rules_agree_with_the_store(self):
         import plan_store
 
-        self.assertEqual(plan_store.TOKEN_RE.pattern, garmin_paths._TOKEN_RE.pattern)
-        self.assertEqual(plan_store.CHANGE_ID_RE.pattern, garmin_paths._CHANGE_ID_RE.pattern)
+        import plan_tools
+
+        # One pattern each, in wire.py: the store and the argument check read the same object.
+        self.assertIs(plan_store.TOKEN_RE, garmin_paths._TOKEN_RE)
+        self.assertIs(plan_store.CHANGE_ID_RE, garmin_paths._CHANGE_ID_RE)
+        self.assertIs(plan_tools._COURSE_ID_RE, garmin_paths._COURSE_ID_RE)
         self.assertEqual(set(plan_store.TOKEN_PREFIXES.values()), {"ct1", "xt1", "at1"})
         for action, check in (("commit", "commit_token"), ("cancel", "cancel_token"), ("apply", "apply_token")):
             minted = plan_store.new_token(action)
@@ -1065,7 +1069,7 @@ class ArgumentChecks(unittest.TestCase):
                 for other in {"commit_token", "cancel_token", "apply_token"} - {check}:
                     self.assertFalse(cases_check(other)(minted))
         # Every session key the argument check admits is one the store admits, and the shapes agree.
-        self.assertEqual(plan_store.SESSION_KEY_RE.pattern, garmin_paths._WORKOUT_KEY_RE.pattern)
+        self.assertIs(plan_store.SESSION_KEY_RE, garmin_paths._WORKOUT_KEY_RE)
         for key in CASES["workout_key"][0]:
             self.assertTrue(plan_store.key_ok(key, retired=False))
 

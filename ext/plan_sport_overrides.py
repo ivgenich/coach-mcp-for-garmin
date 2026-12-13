@@ -135,10 +135,7 @@ def apply(
     reduced: List[Tuple[pe.Override, Optional[dt.date], Set[Tuple[str, str]]]] = []
     running = set(base) if base is not None else set()  # the relaxed problems after the edits so far
     for o in ctx.inputs.overrides:
-        saved = [copy.deepcopy(w.sessions) for w in weeks]
-        saved_from = [(w.acwr_from, w.acwr_held, copy.deepcopy(w.acwr_ops), w.acwr_first) for w in weeks]
-        saved_cap = (dict(ctx.cap_as), dict(ctx.cap_ghosts))
-        saved_warnings = len(ctx.warnings)
+        restore = pe.checkpoint(weeks, ctx)
         before = _problem_set(merged(weeks, ctx, ops.problems))
         reduce_only = o.kind in pe.REDUCE_ONLY_OVERRIDES
         was = {s.key: (w, s) for w in weeks for s in w.sessions}
@@ -156,11 +153,7 @@ def apply(
         if ok:
             after = sorted(_problem_set(merged(weeks, ctx, ops.problems)) - before)
             if after:
-                for w, sessions, was_w in zip(weeks, saved, saved_from):
-                    w.sessions = sessions
-                    w.acwr_from, w.acwr_held, w.acwr_ops, w.acwr_first = was_w
-                ctx.cap_as, ctx.cap_ghosts = saved_cap
-                del ctx.warnings[saved_warnings:]
+                restore()
                 rule = after[0][0]
                 refused.append(
                     pe._refuse(o, rule, "; ".join([p for r, p in after if r == rule][:5]), "the plan's rules")

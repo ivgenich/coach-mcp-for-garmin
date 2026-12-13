@@ -74,10 +74,9 @@ def _bad(detail: str) -> sc.BadArgument:
 def _day(value: Any, name: str) -> Optional[dt.date]:
     if value is None or not str(value).strip():
         return None
-    try:
-        day = dt.date.fromisoformat(str(value).strip())
-    except ValueError:
-        raise _bad(f"{name} must be a date written YYYY-MM-DD") from None
+    day = sc.strict_date(str(value).strip())
+    if day is None:
+        raise _bad(f"{name} must be a date written YYYY-MM-DD")
     if not sc.REPORT_DATE_MIN <= day <= sc.REPORT_DATE_MAX:
         raise _bad(f"{name} must be a date written YYYY-MM-DD")
     return day

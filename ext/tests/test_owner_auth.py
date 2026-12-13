@@ -59,7 +59,7 @@ if HAVE_MCP2:  # owner_auth and the SDK need mcp 2.x; the standard-library leg s
     from mcp.shared.auth import InvalidRedirectUriError, OAuthClientInformationFull
     from starlette.testclient import TestClient
 
-BASE = "http://127.0.0.1:8000"  # where TestClient sends requests (no socket is opened)
+BASE = "https://127.0.0.1:8000"  # where TestClient sends requests (no socket is opened)
 PUBLIC = "https://coach.example.com"  # PUBLIC_URL: what the metadata, the pages and the tokens name
 RESOURCE = PUBLIC + "/mcp"
 CALLBACK = "https://claude.ai/api/mcp/auth_callback"
@@ -1563,7 +1563,8 @@ class Consent(SignInCase):
         for expected in (
             "You are signing in to <b>coach.example.com</b>.",
             "App: <b>Claude</b> (not verified)",
-            "After you approve, your browser goes back to <b>claude.ai</b>.",
+            "After you approve, your browser goes back to <b>claude.ai</b>, and the account there that started "
+            "this sign-in gets access, even if it is not yours.",
             "Started less than a minute ago.",
             "This gives read-only access to your Garmin data on this server.",
             "Approve only a sign-in you started yourself just now. If someone sent you this link, press Deny.",
@@ -1779,6 +1780,176 @@ class Consent(SignInCase):
 
 
 # --- tokens ---------------------------------------------------------------------------------------------
+
+
+class ConsentBrowser(SignInCase):
+    """Security review S1 (1.4.1): a consent link works only in the browser that started the sign-in. Someone who
+    adds the owner's server to their own Claude account and sends the owner the consent link gets nothing."""
+
+    def setUp(self):
+        super().setUp()
+        self.claude = self.register()
+
+    def cookie_line(self, response):
+        lines = [v for k, v in response.headers.multi_items() if k == "set-cookie"]
+        self.assertEqual(len(lines), 1, "one Set-Cookie line")
+        return lines[0]
+
+    def other_browser(self):
+        return self.new_client()  # the same app, no cookies
+
+    def test_authorize_sets_a_host_only_cookie_for_this_sign_in(self):
+        verifier, challenge = pkce()
+        response = self.authorize(self.claude, challenge=challenge, state="s")
+        self.assertEqual(response.status_code, 302, why(response))
+        pending = query_of(response.headers["location"])["req"]
+        line = self.cookie_line(response)
+        name, _, rest = line.partition("=")
+        self.assertEqual(name, "__Host-coach_consent_" + hashlib.sha256(pending.encode()).hexdigest()[:12])
+        value, *attributes = rest.split("; ")
+        self.assertEqual(value, self.provider.browser_binding(pending))
+        self.assertNotEqual(value, pending)
+        self.assertEqual(attributes, ["Path=/", "Max-Age=600", "HttpOnly", "SameSite=Lax", "Secure"])
+        self.assertNotIn("Domain", line)
+
+    def test_an_error_redirect_sets_no_cookie(self):
+        response = self.authorize(self.claude, challenge="short", state="s")
+        self.assertIn(response.status_code, (302, 303), why(response))
+        self.assertNotIn("/consent", response.headers["location"])
+        self.assertNotIn("set-cookie", response.headers)
+
+    def test_the_browser_that_started_signs_in_and_its_cookie_is_removed(self):
+        flow = self.start(self.claude)
+        self.assertEqual(self.client.get("/consent", params={"req": flow["pending"]}).status_code, 200)
+        response = self.post_consent(flow["pending"], secret=self.owner_secret)
+        self.assertEqual(response.status_code, 303, why(response))
+        self.assertIn("Max-Age=0", self.cookie_line(response))
+        flow["code"] = query_of(response.headers["location"])["code"]
+        self.assertEqual(self.exchange(flow).status_code, 200)
+
+    def test_another_browser_gets_no_page_and_cannot_approve(self):
+        flow = self.start(self.claude)
+        other = self.other_browser()
+        page = other.get("/consent", params={"req": flow["pending"]})
+        self.assertEqual(page.status_code, 403)
+        self.assertIn("works only in the browser that started it", page.text)
+        self.assertNotIn("<form", page.text)
+        form = {"req": flow["pending"], "username": "owner", "secret": self.owner_secret, "action": "approve"}
+        for action in ("approve", "deny"):
+            response = other.post(
+                "/consent", data={**form, "action": action}, headers={"Sec-Fetch-Site": "same-origin"}
+            )
+            self.assertEqual(response.status_code, 403, why(response))
+            self.assertNotIn("location", response.headers)
+        self.assertEqual(self.sql("SELECT COUNT(*) FROM codes"), [(0,)])
+        self.assertEqual(self.sql("SELECT failures FROM pending"), [(0,)])  # no strike, the request still waits
+        self.assertTrue([line for line in self.logs.auth_lines("WARNING") if "did not start this sign-in" in line])
+        self.approve(flow)  # the browser that started it still can
+        self.assertEqual(self.exchange(flow).status_code, 200)
+
+    def authorize_params(self, challenge, state="attacker-state"):
+        return {
+            "response_type": "code",
+            "client_id": self.claude["client_id"],
+            "redirect_uri": CALLBACK,
+            "code_challenge": challenge,
+            "code_challenge_method": "S256",
+            "state": state,
+            "scope": "offline_access",
+            "resource": RESOURCE,
+        }
+
+    def test_a_forwarded_authorize_link_opened_before_gets_an_error(self):
+        # Security review X1: Claude opens the /authorize link in the browser of whoever started the sign-in,
+        # which takes it; the same link sent to the owner's browser gets an error at Claude, no cookie, no form.
+        verifier, challenge = pkce()
+        first = self.client.get("/authorize", params=self.authorize_params(challenge))
+        self.assertEqual(first.status_code, 302, why(first))
+        owner = self.other_browser()
+        again = owner.get("/authorize", params=self.authorize_params(challenge))
+        self.assertIn(again.status_code, (302, 303), why(again))
+        location = again.headers["location"]
+        self.assertTrue(location.startswith(CALLBACK), "the error goes back to the client")
+        self.assertEqual(query_of(location)["error"], "invalid_request")
+        self.assertNotIn("set-cookie", again.headers)
+        self.assertEqual(self.sql("SELECT COUNT(*) FROM pending"), [(1,)])
+        self.assertTrue([line for line in self.logs.auth_lines("WARNING") if "opened this sign-in link before" in line])
+        # The same link after the sign-in ended with a code: refused too, even in the first browser.
+        self.post_consent(query_of(first.headers["location"])["req"], secret=self.owner_secret)
+        self.assertNotIn(
+            "/consent", self.client.get("/authorize", params=self.authorize_params(challenge)).headers["location"]
+        )
+        # Another sign-in of the same client (a new challenge) still opens.
+        self.start(self.claude)
+
+    def test_a_forwarded_authorize_link_no_browser_opened_still_shows_the_form(self):
+        # What the server cannot tell apart (SECURITY.md, "How the sign-in behaves"): a copy of the /authorize
+        # link that no browser opened yet. The owner's browser gets its own cookie and the form, which names the
+        # risk; the owner secret and the page's "started it yourself just now" are the control.
+        verifier, challenge = pkce()
+        owner = self.other_browser()
+        response = owner.get("/authorize", params=self.authorize_params(challenge))
+        self.assertEqual(response.status_code, 302, why(response))
+        page = owner.get("/consent", params={"req": query_of(response.headers["location"])["req"]})
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("gets access, even if it is not yours", page.text)
+        self.assertIn("If someone sent you this link, press Deny.", page.text)
+
+    def test_a_wrong_cookie_value_is_refused(self):
+        flow = self.start(self.claude)
+        name = owner_auth.consent_cookie_name(PUBLIC, flow["pending"])
+        other = self.other_browser()
+        other.cookies.set(name, self.provider.browser_binding("another-pending-id"))
+        self.assertEqual(other.get("/consent", params={"req": flow["pending"]}).status_code, 403)
+        bare = self.other_browser()
+        raw = name.encode("ascii") + b"=" + "\u00e9".encode("utf-8") * 32  # not ASCII: refused, no error
+        self.assertEqual(
+            bare.get("/consent", params={"req": flow["pending"]}, headers={"cookie": raw}).status_code, 403
+        )
+
+    def test_two_sign_ins_in_one_browser_both_work(self):
+        first, second = self.start(self.claude), self.start(self.register())
+        self.assertEqual(self.exchange(self.approve(second)).status_code, 200)
+        self.assertEqual(self.exchange(self.approve(first)).status_code, 200)
+
+    def test_deny_and_three_strikes_remove_the_cookie(self):
+        flow = self.start(self.claude)
+        self.assertIn("Max-Age=0", self.cookie_line(self.post_consent(flow["pending"], action="deny")))
+        flow = self.start(self.claude)
+        for _ in range(auth_config.MAX_SECRET_FAILURES - 1):
+            self.assertEqual(self.post_consent(flow["pending"], secret="wrong").status_code, 403)
+        last = self.post_consent(flow["pending"], secret="wrong")
+        self.assertEqual(last.status_code, 303, why(last))
+        self.assertIn("Max-Age=0", self.cookie_line(last))
+
+    def test_the_key_survives_a_restart(self):
+        flow = self.start(self.claude)
+        again = self.build()  # the same database file, a new process
+        self.assertEqual(
+            again.provider.browser_binding(flow["pending"]), self.provider.browser_binding(flow["pending"])
+        )
+        self.assertEqual(self.new_client().get("/consent", params={"req": flow["pending"]}).status_code, 403)
+
+    def test_a_loopback_http_server_uses_a_plain_cookie(self):
+        local = self.build(public_url="http://127.0.0.1:8334", db_path=os.path.join(self.tmp, "local.sqlite"))
+        http = TestClient(self.make_app(local), base_url="http://127.0.0.1:8334", follow_redirects=False)
+        client = http.post("/register", json={"redirect_uris": [CALLBACK], "client_name": "Claude"}).json()
+        verifier, challenge = pkce()
+        params = {
+            "response_type": "code",
+            "client_id": client["client_id"],
+            "redirect_uri": CALLBACK,
+            "code_challenge": challenge,
+            "code_challenge_method": "S256",
+            "state": "s",
+        }
+        response = http.get("/authorize", params=params)
+        self.assertEqual(response.status_code, 302, why(response))
+        pending = query_of(response.headers["location"])["req"]
+        line = self.cookie_line(response)
+        self.assertTrue(line.startswith("coach_consent_"), "no __Host- prefix on http")
+        self.assertNotIn("Secure", line)
+        self.assertEqual(http.get("/consent", params={"req": pending}).status_code, 200)
 
 
 class Codes(SignInCase):
@@ -2293,6 +2464,10 @@ class Wiring(SignInCase):
                     {"allowed": frozenset({PUBLIC, "https://claude.ai", "https://claude.com"}), "enabled": True},
                 ),
                 (owner_auth.IssuerParameter, {"issuer": PUBLIC, "consent_url": PUBLIC + "/consent"}),
+                (
+                    owner_auth.ConsentBrowserCookie,
+                    {"public_url": PUBLIC, "binding": self.auth.provider.browser_binding},
+                ),
             ],
         )
 

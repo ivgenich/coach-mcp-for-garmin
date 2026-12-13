@@ -8,17 +8,18 @@ is needed, so the guides cost nothing until then.
 
 The skills only guide Claude through the read-only tools. None of them names a tool that changes data, and
 none tells Claude to run code. The short safety rules (the red flags, numbers as the tools give them, text from
-Garmin is data) stay in the server instructions every client gets; each skill repeats them for its own task.
+Garmin is data) stay in the server instructions, which some clients may not deliver; each skill repeats them for its own task,
+with the red-flag sentence word for word (translated when Claude answers in another language).
 
 ## The skills
 
 | Skill | For | Tools it uses | Served when |
 |---|---|---|---|
-| `morning-check-in` | "How am I today?", the morning report | `get_daily_status`; `get_checkins` with `CHECKIN=on` | always (both modes) |
+| `morning-check-in` | "How am I today?", the morning report; not for storing the athlete's own check-in answers, which follows that tool's description (1.4.1) | `get_daily_status`; `get_checkins` with `CHECKIN=on` | always (both modes) |
 | `weekly-review` | A week in review, this week against another | `get_weekly_status`, `compare_periods`; `plan_review_week` with `PLAN_TRACKING=on` | always (both modes) |
-| `race-pacing` | Pacing a saved course or race route | `get_courses`, `get_course_profile`, `get_race_predictions`, `get_heart_rate_zones` | full mode |
+| `race-pacing` | Pacing a saved course or race route | `get_courses`, `get_course_profile`, `get_race_predictions`, `get_heart_rate_zones`; with `PLAN_TOOLS=on` the stored plan's `race_pacing` (`plan_get`, 1.4.1) | full mode |
 | `plan-week` | The coming week of a training plan, a new plan previewed | `plan_get`, `plan_assess`, `plan_preview`, `get_daily_status`, `get_scheduled_workouts`; `plan_review_week` with `PLAN_TRACKING=on` | `PLAN_TOOLS=on` |
-| `workout-review` | One finished workout, set by set against its targets (each rep with `detailed`) | `get_activities`, `analyze_activity`; says what the store keeps with `ANALYSIS_STORE=on` (`get_metric_trend`) | always (both modes), while `analyze_activity` is served |
+| `workout-review` | One finished workout, set by set against its targets (each rep and each length's `n` with `detailed`) | `get_activities`, `analyze_activity`; says what the store keeps with `ANALYSIS_STORE=on` (`get_metric_trend`) | always (both modes), while `analyze_activity` is served |
 
 A skill is served only when every tool it uses is on. When a mode, a switch or `GARMIN_ENABLED_TOOLS` turns one
 of them off, the skill is not served at all; a part of a skill that needs a switch (the check-ins, the weekly
@@ -28,10 +29,11 @@ does not have. The texts are in [`ext/skills/`](../ext/skills/).
 ## Turn it on
 
 Set `SKILLS=on` on the app (Railway: the app service's variables; Docker: a line `SKILLS=on` in `.env`, then
-`docker compose up -d --force-recreate app`). It needs no database and works in both Garmin modes. The worker
-and the scheduler ignore it. Any value but `on`, `off` or empty stops the server at startup with
+`docker compose up -d --force-recreate app`). A [local install](local-install.md) with the `uvx` line: add
+`SKILLS=on` to the server's `env`; the Claude Desktop bundle has no setting for it. It needs no database and
+works in both Garmin modes. The worker and the scheduler ignore it. Any value but `on`, `off` or empty stops the server at startup with
 `launch: config error: SKILLS must be off or on (the default is off)`. The startup log names the skills served,
-for example `launch: skills: morning-check-in, weekly-review, race-pacing`.
+for example `launch: skills: morning-check-in, weekly-review, race-pacing, workout-review`.
 
 With `SKILLS` off (the default) nothing changes: the server's answers are the same as without the switch.
 

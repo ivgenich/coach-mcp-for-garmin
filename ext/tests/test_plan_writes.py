@@ -615,6 +615,46 @@ class Commit(Base):
         with self.assertLogs("garmin_ext.plans", "WARNING"):
             self.assertEqual(run(svc.commit(plan_id=pid, commit_token=commit["token"])), pw.TEXT_DB)
 
+    def test_a_store_failure_before_the_claim_is_refused_with_no_writes(self):
+        """1.4.1 review C24: a StoreError before the token is claimed (move_plan, the version, the claim) reached
+        the catch-all and answered `unknown`; nothing can have been written then, so it is refused."""
+        pid, commit = self.preview()
+
+        def broken(*a, **k):
+            raise ps.StoreError("plans: database error TEST-ONLY")
+
+        self.store.move_plan = broken
+        with self.assertLogs("garmin_ext.plans", "WARNING") as logs:
+            out = self.commit(pid, commit["token"])
+        self.assertEqual((out["status"], out["reason"]), ("refused", "database"), out)
+        self.assertEqual(self.garmin.writes(), [])
+        self.assertNotIn("TEST-ONLY", "\n".join(logs.output))
+
+    def test_a_store_failure_on_a_resumed_token_says_by_this_call(self):
+        """Review 1.4.1 C7: a token left partial by a rate limit (one workout on Garmin) and a store failure before
+        the claim on the next call answered "nothing was written to Garmin", untrue of the token. Each refusal
+        text now speaks of this call only."""
+        pid, commit = self.preview()
+        self.garmin.faults["create"] = [None, GarminConnectTooManyRequestsError("Too many")]
+        self.assertEqual(self.commit(pid, commit["token"])["status"], "partial")
+        on_garmin = len(self.garmin.library)
+        self.assertGreater(on_garmin, 0)
+        real = self.store.install_tag
+
+        def broken(*a, **k):
+            raise ps.StoreError("plans: database error")
+
+        self.store.install_tag = broken
+        with self.assertLogs("garmin_ext.plans", "WARNING"):
+            out = self.commit(pid, commit["token"])
+        self.assertEqual((out["status"], out["reason"]), ("refused", "database"), out)
+        self.assertIn("nothing was written to Garmin by this call", out["note"])
+        self.assertEqual(len(self.garmin.library), on_garmin)
+        self.store.install_tag = real
+        self.assertEqual(self.commit(pid, commit["token"])["status"], "done")
+        for text in (pw.TEXT_DB, pw.NOTE_REFUSED, pw.REFUSED_REASONS["plan_changed"]):
+            self.assertIn("by this call", text)
+
     def test_an_unexpected_failure_is_unknown_never_raised(self):
         pid, commit = self.preview()
         self.garmin.client.post = lambda *a, **k: (_ for _ in ()).throw(KeyError("bug"))
@@ -1733,6 +1773,25 @@ class Cleanup(Base):
                         "associatedActivityId": linked,
                     }
                 )
+
+    def test_the_forget_guard_counts_what_cleanup_deletes(self):
+        """1.4.1 review C23: rows a crash left in uploading or scheduling with a workout id are deleted by the
+        cleanup, so the HISTORY_FORGET guard (live_workouts) must count them too."""
+        pid, commit = self.preview()
+        self.commit(pid, commit["token"])
+        keys = sorted(k for (p, k), r in self.store.workout_rows.items() if p == pid and r.get("garmin_workout_id"))
+        self.assertGreaterEqual(len(keys), 2)
+        self.store.workout_rows[(pid, keys[0])]["state"] = "uploading"
+        self.store.workout_rows[(pid, keys[1])]["state"] = "scheduling"
+        counts = pw.cleanup(self.store, self.garmin, TODAY, dry_run=True, sleep=lambda s: None)
+        self.assertEqual(counts["rows"], self.store.live_workouts(on_or_after=TODAY))
+        self.assertEqual(counts["rows"], len(keys))
+        # Review 1.4.1 C8: a row a crash left uploading before Garmin gave an id is counted by neither (the
+        # cleanup cannot find it), as the CHANGELOG and training-plan.md now say.
+        del self.store.workout_rows[(pid, keys[0])]["garmin_workout_id"]
+        counts = pw.cleanup(self.store, self.garmin, TODAY, dry_run=True, sleep=lambda s: None)
+        self.assertEqual(counts["rows"], self.store.live_workouts(on_or_after=TODAY))
+        self.assertEqual(counts["rows"], len(keys) - 1)
 
     def test_dry_run_and_run_delete_only_this_install(self):
         pid, commit = self.preview()

@@ -60,6 +60,9 @@
 # owner's scripts (live-check.py, test-signin.py) run on any python3 from 3.10.
 # Raise it only together with STDLIB_PYTHON, mypy.ini and CONTRIBUTING.md.
 target-version = "py310"
+# vendor/garmin_mcp/ is upstream's code, copied unchanged by
+# scripts/vendor-upstream.py: neither linted nor laid out here.
+extend-exclude = ["vendor"]
 line-length = 120
 
 [format]
@@ -110,12 +113,10 @@ max-statements = 80
 "ext/plan_engine.py" = ["C901", "PLR0915"]
 "ext/plan_swim.py" = ["C901", "PLR0915"]
 "ext/weekly_status.py" = ["C901", "PLR0915"]
-"ext/feature_config.py" = ["C901", "PLR0915"]
 "ext/plan_sport_overrides.py" = ["C901"]
 "ext/telemetry.py" = ["C901"]
 "ext/plan_tri.py" = ["C901"]
 "ext/launch.py" = ["C901"]
-"ext/plan_review.py" = ["PLR0915"]
 "ext/daily_status.py" = ["PLR0915"]
 "ext/tests/test_deep_engine_matrix.py" = ["E402", "E741", "B023", "ASYNC", "S103", "S311", "S324", "C901", "PLR0915"]
 "scripts/release-check.py" = ["C901", "PLR0915"]

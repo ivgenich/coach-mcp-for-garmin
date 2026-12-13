@@ -12,7 +12,8 @@ import json
 import text_hygiene
 
 # --- Description notes for upstream tools ---------------------------------------------------------------------
-# What upstream's answers leave unclear, said where the model reads it (claude.ai drops server instructions).
+# What upstream's answers leave unclear, said where the model reads it (claude.ai may not deliver server
+# instructions; not verified: docs/claude-surface-check.md).
 # add_tool() ends the description with "\n\n" + the note, before the free-text note. Short: a noted description
 # stays under the 2,048 characters Claude Code kept before v2.1.296.
 _ACUTE_BAND_NOTE = (

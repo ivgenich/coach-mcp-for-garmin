@@ -14,7 +14,10 @@ linked to the account, so they are untrusted text. This module:
 - replaces markdown images with [image], markdown links with "text [link]", most URLs with [link] (also when
   ":", "/" or "." is escaped or written as a character reference) and HTML tags with [html], and breaks any
   inline-link opener "](" left over;
-- cleans every string value of an upstream JSON answer and keeps the JSON valid (clean_tool_answer).
+- cleans every string value of an upstream JSON answer and keeps the JSON valid (clean_tool_answer): free text
+  as above, every other string without invisible characters and without markdown images, markdown links or
+  HTML tags (neutralize_markup), so an enum or id field of a crafted file (a FIT file's `sport`) carries no
+  image a client would load; bare URLs stay there (Garmin's own `url` fields).
 
 The per-character pass runs in two phases, so cleaning is idempotent: f(f(x)) == f(x).
 
@@ -341,7 +344,8 @@ _PROTO_REL_RE = re.compile(
 _OPENER_RE = re.compile(r"\]\(")
 _FULLWIDTH = {cp: cp - 0xFEE0 for cp in range(0xFF01, 0xFF5F)}
 _FULLWIDTH_RE = re.compile("[\uff01-\uff5e]")
-_LINKISH_RE = re.compile("[\\[<:/&\\\\\uff01-\uff5e]|www", re.IGNORECASE)  # nothing can match without one
+# Nothing can match without one of these ("]" for a leftover "](").
+_LINKISH_RE = re.compile("[\\[\\]<:/&\\\\\uff01-\uff5e]|www", re.IGNORECASE)
 _LINK_ROUNDS = 4  # the passes repeat until nothing changes (one changing round is the norm), at most 4 times
 
 
@@ -409,6 +413,48 @@ def _replace(spans, text, make):
         return text
     pieces.append(text[last:])
     return "".join(pieces)
+
+
+# Reference-style images (![a][r], ![a][] and the shortcut ![a], which a "[r]: url" line makes an image),
+# autolinks (<https://...>), and the "]:" of a reference definition (security review X7).
+_REF_IMAGE_RE = re.compile(r"!\[[^\[\]\n]*\](?:\[[^\[\]\n]*\])?")
+_AUTOLINK_RE = re.compile(r"<[A-Za-z][A-Za-z0-9+.\-]{1,31}:[^\s<>]*>")
+_DEFINITION_RE = re.compile(r"\]:")
+# Review 1.4.1 C11: a "!" left before a "[" a later pass made ("!!!!!<a>" -> "!!!![html]" -> ...) began a new
+# image at each round, so the result depended on the round cap and a second cleaning changed it. The last pass
+# breaks every "![" left, so no image can start there and the passes reach a fixed point.
+_IMAGE_START_RE = re.compile(r"!\[")
+_MARKUP_PASSES = (
+    _LINK_PASSES[0],
+    (_regex_spans(_REF_IMAGE_RE), lambda m, original: IMAGE),
+    _LINK_PASSES[1],
+    _LINK_PASSES[2],
+    (_regex_spans(_AUTOLINK_RE), lambda m, original: HTML),
+    _LINK_PASSES[5],
+    (_regex_spans(_DEFINITION_RE), lambda m, original: "] :"),
+    (_regex_spans(_IMAGE_START_RE), lambda m, original: "! ["),
+)
+_MARKUPISH_RE = re.compile("[\\]<\uff3d\uff1c]")  # "]" or "<", also full-width: nothing can match without one
+
+
+def neutralize_markup(value):
+    """neutralize_links() without the URL passes: markdown images -> [image] (reference-style ones too: ![a][r],
+    ![a][], ![a]), markdown links -> "text [link]", the HTML tags of _HTML_START_RE (the ones that can load or
+    link something; <b> or <div> stay) and autolinks (<scheme:...>) -> [html], then any
+    "](" left -> "] (", any "]:" (a reference definition) -> "] :" and any "![" left -> "! [". Cleaning the result
+    again changes nothing. A bare URL stays. For strings that are not free text
+    (enum words, ids, Garmin's own URLs), where a link has no business but a plain URL may be the value.
+    Linear time in the length of `value`."""
+    if not isinstance(value, str) or _MARKUPISH_RE.search(value) is None:
+        return value
+    text = value
+    for _ in range(_LINK_ROUNDS):
+        before = text
+        for spans, make in _MARKUP_PASSES:
+            text = _replace(spans, text, make)
+        if text is before:
+            break
+    return text
 
 
 def neutralize_links(value):
@@ -488,7 +534,7 @@ def _clean_leaf(value, key):
     if is_free_text_key(key):
         new = clean_free_text(value, free_text_cap(key))
     else:
-        new = strip_invisible(value)
+        new = neutralize_markup(strip_invisible(value))
     return value if new == value else new
 
 
@@ -556,7 +602,7 @@ def _clean_tree(top, key):
 def clean_json(obj, key=None) -> tuple:
     """(cleaned object, changed). A dict cleans each value with its own key; a list or tuple cleans each item
     with the parent's key; a str under a free-text key gets clean_free_text() with that key's cap, any other
-    str gets strip_invisible(); everything else is left alone. Dict keys never change. When nothing changed
+    str gets strip_invisible() and neutralize_markup(); everything else is left alone. Dict keys never change. When nothing changed
     the original object comes back (identity), so the caller can skip a re-dump."""
     if isinstance(obj, _CONTAINERS):
         new = _clean_tree(obj, key)

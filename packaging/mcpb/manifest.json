@@ -1,0 +1,71 @@
+{
+  "manifest_version": "0.4",
+  "name": "coach-mcp-for-garmin",
+  "display_name": "Coach MCP for Garmin",
+  "version": "0.0.0",
+  "description": "Your Garmin Connect data and a rule-based training coach in Claude. No tool changes your Garmin data.",
+  "long_description": "Runs on this computer and reads one person's Garmin Connect data: activities, sleep, HRV, training status and more, with a daily and weekly status computed by fixed, versioned rules. full mode needs one Garmin login in a terminal first (Local install, step 1); key mode uses a Garmin Personal API key, with fewer tools. Plans, check-ins, feedback and stored analyses can be kept in one file on this computer, if you tick that setting; history search and writing plans to Garmin need the hosted setup. Not affiliated with Garmin. Not medical advice.",
+  "author": {
+    "name": "ivgenich",
+    "url": "https://github.com/ivgenich"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ivgenich/coach-mcp-for-garmin"
+  },
+  "homepage": "https://github.com/ivgenich/coach-mcp-for-garmin",
+  "documentation": "https://github.com/ivgenich/coach-mcp-for-garmin/blob/main/docs/local-install.md",
+  "support": "https://github.com/ivgenich/coach-mcp-for-garmin/issues",
+  "license": "MIT",
+  "keywords": ["garmin", "training", "fitness", "sleep", "hrv"],
+  "server": {
+    "type": "uv",
+    "entry_point": "packaging/coach_garmin/__main__.py",
+    "mcp_config": {
+      "command": "uv",
+      "args": ["run", "--frozen", "--python", "3.12", "--directory", "${__dirname}", "python", "packaging/coach_garmin/__main__.py"],
+      "env": {
+        "GARMIN_AUTH": "${user_config.garmin_auth}",
+        "REPORT_TZ": "${user_config.report_tz}",
+        "GARMIN_PERSONAL_API_KEY": "${user_config.garmin_personal_api_key}",
+        "LOCAL_DB": "${user_config.local_db}"
+      }
+    }
+  },
+  "tools_generated": true,
+  "user_config": {
+    "garmin_auth": {
+      "type": "string",
+      "title": "Garmin mode",
+      "description": "full: every tool; log in to Garmin once first (the uvx line in Local install, step 1). key: a Garmin Personal API key, fewer tools.",
+      "required": true
+    },
+    "report_tz": {
+      "type": "string",
+      "title": "Time zone",
+      "description": "Your IANA time zone, such as Europe/London: the status tools use it for today and yesterday.",
+      "required": true
+    },
+    "garmin_personal_api_key": {
+      "type": "string",
+      "title": "Garmin Personal API key",
+      "description": "key mode only: the key you created in Garmin Connect on the web. Leave it empty in full mode.",
+      "required": false,
+      "sensitive": true,
+      "default": ""
+    },
+    "local_db": {
+      "type": "boolean",
+      "title": "Keep plans, check-ins and analyses on this computer",
+      "description": "Turns on the morning check-in and stored activity analyses and, in full mode, training plans with feedback, kept in one file readable by you only. Plans are never written to your Garmin calendar.",
+      "required": false,
+      "default": false
+    }
+  },
+  "compatibility": {
+    "platforms": ["darwin", "win32", "linux"],
+    "runtimes": {
+      "python": ">=3.12"
+    }
+  }
+}

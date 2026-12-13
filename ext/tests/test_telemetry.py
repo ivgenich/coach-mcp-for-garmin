@@ -314,10 +314,12 @@ class TablesAgree(unittest.TestCase):
     def test_refused_variables_are_feature_configs(self):
         import feature_config as fc
 
-        self.assertEqual(set(t.REFUSED_ENV), set(fc.REFUSED_OTEL))
+        # One table, in wire.py: telemetry and feature_config read the same objects.
+        self.assertIs(t.REFUSED_ENV, fc.REFUSED_OTEL)
         self.assertEqual(t.REFUSED_ENV_PREFIXES, (fc.REFUSED_OTEL_PREFIX,))
-        self.assertEqual(t.OTLP_ENV_PREFIX, fc.REFUSED_OTEL_EXPORTER_PREFIX)
-        self.assertEqual(set(t.OTLP_ENV_ALLOWED), set(fc.ALLOWED_OTEL_EXPORTER))
+        self.assertIs(t.OTLP_ENV_PREFIX, fc.REFUSED_OTEL_EXPORTER_PREFIX)
+        self.assertIs(t.OTLP_ENV_ALLOWED, fc.ALLOWED_OTEL_EXPORTER)
+        self.assertIn(t.HEADERS_ENV, t.OTLP_ENV_ALLOWED)
         env = dict.fromkeys(
             [
                 *fc.REFUSED_OTEL,

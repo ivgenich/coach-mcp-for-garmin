@@ -25,7 +25,9 @@ import history_extract as hx
 import history_store as hs
 import status_common as sc
 
-TEXT_VERSION = 1
+# 2 (1.4.1): no taper after weeks that averaged under rest_week_h, and the store's 28-day rule for the weeks
+# before in the search's own documents too (review C32); a change here rebuilds and re-embeds every document.
+TEXT_VERSION = 2
 DOC_NAMESPACE = uuid.UUID("6f3c2a4e-9b1d-5c7e-8a2f-0d4b6e8c1a3f")
 
 WEEK_TAGS = (
@@ -68,7 +70,7 @@ TAG_RULES = {
     "heavy_share": 0.6,  # <sport>_heavy: the sport is >= 60% of the week's hours ...
     "heavy_min_h": 4,  # ... and at least 4 h
     "volume_drop_pct": -30,  # volume_drop: change_pct <= -30 with prev_total_hours >= 3
-    "taper_ratio": 0.6,  # taper: hours <= 60% of the mean of the 2-4 weeks before, level not red
+    "taper_ratio": 0.6,  # taper: hours <= 60% of the mean of the 2-4 weeks before (at least rest_week_h), not red
     "rest_week_h": 2,  # rest_week: under 2 h of training
     "sleep_good_h": 7.5,  # sleep_good: average >= 7.5 h over >= 5 nights
     "high_stress": 51,  # Garmin's "high" stress band starts at 51
@@ -160,8 +162,15 @@ def week_tags(n: Mapping[str, Any], before: Sequence[Mapping[str, Any]] = ()) ->
         if n.get("sessions") == 0 and (n.get("days_with_data") or 0) >= t["gap_days"]:
             tags.add("no_training")
         prior = [w.get("total_hours") for w in list(before)[:4] if w.get("total_hours") is not None]
-        # The comprehension dropped the None values.
-        if len(prior) >= 2 and total <= t["taper_ratio"] * (sum(prior) / len(prior)) and n.get("level") != "red":  # type: ignore[arg-type]
+        # The comprehension dropped the None values. A taper follows training: after weeks that averaged under
+        # rest_week_h an empty week is no taper (1.4.1 review C32).
+        mean = sum(prior) / len(prior) if len(prior) >= 2 else None  # type: ignore[arg-type]
+        if (
+            mean is not None
+            and mean >= t["rest_week_h"]
+            and total <= t["taper_ratio"] * mean
+            and n.get("level") != "red"
+        ):
             tags.add("taper")
     pct, prev = n.get("change_pct"), n.get("prev_total_hours")
     if pct is not None and prev is not None and prev >= 3 and pct <= t["volume_drop_pct"]:

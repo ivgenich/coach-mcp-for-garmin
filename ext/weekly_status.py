@@ -540,7 +540,7 @@ def sleep_section(nights: List[Optional[Dict[str, Any]]], sleep_h: Optional[floa
         "avg_h": round(avg, 2),
         "avg_hhmm": sc.hours_to_hmm(avg),
         "nights": len(got),
-        "nights_under_6h": sum(1 for h in hours if h < sleep_h),
+        "nights_under_6h": sum(1 for h in hours if sc.sleep_hours(h) < sleep_h),
         "avg_score": sc.rnd(sum(scores) / len(scores)) if scores else None,
     }
 
@@ -1256,10 +1256,9 @@ async def _gear_chain(
 def _end_date(value: Any, current: dt.datetime) -> dt.date:
     if value is None or not str(value).strip():
         return current.date() - dt.timedelta(days=1)
-    try:
-        day = dt.date.fromisoformat(str(value).strip())
-    except ValueError:
-        raise sc.BadArgument(f"end_date must be YYYY-MM-DD, got {value!r}") from None
+    day = sc.strict_date(str(value).strip())
+    if day is None:
+        raise sc.BadArgument(f"end_date must be YYYY-MM-DD, got {value!r}")
     return sc.report_date(day, "end_date", value)  # BadArgument outside 0002-01-01..9998-12-31
 
 

@@ -67,6 +67,7 @@ import threading
 from typing import Any, Callable, Dict, Iterable, Iterator, List, Mapping, Optional, Set, Tuple
 
 import analysis_trend as at
+import pg_store
 import plan_store as ps
 
 LOG = logging.getLogger("garmin_ext.analysis")
@@ -74,7 +75,7 @@ LOG = logging.getLogger("garmin_ext.analysis")
 SCHEMA = "history"
 TABLE = f"{SCHEMA}.activity_analysis"
 SQL_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "history_sql", "008_activity_analysis.sql")
-MIGRATE_LOCK_ID = 0x636F6163  # history_store.MIGRATE_LOCK_ID
+MIGRATE_LOCK_ID = pg_store.MIGRATE_LOCK_ID
 META_SALT = ps.META_SALT
 META_ACCOUNT = ps.META_ACCOUNT
 META_MISMATCH = ps.META_MISMATCH
@@ -169,6 +170,26 @@ def analyzer() -> Optional[Analyzer]:
         with contextlib.suppress(ImportError):
             importlib.import_module(ANALYZER_MODULE)  # its import calls set_analyzer()
     return _ANALYZER["analyzer"]
+
+
+def rederive_rows(astore: Any, fp: str, analyzer: Analyzer, limit: int, conn: Any = None) -> Dict[str, int]:
+    """Re-derive up to `limit` of the account's rows of another rules or metrics version from their extract:
+    {"rederived", "deleted", "seen"}. No Garmin call."""
+    rows = astore.stale(fp, analyzer.rules_version, at.METRICS_VERSION, limit, conn=conn)
+    out = {"rederived": 0, "deleted": 0, "seen": len(rows)}
+    for row in rows:
+        old = row["rules_version"]
+        try:
+            answer = row["result"] if old == analyzer.rules_version else analyzer.derive(dict(row["extract"]))
+            new = make_row(int(row["activity_id"]), analyzer.rules_version, answer, row["extract"])
+        except Exception as exc:  # noqa: BLE001 - an extract the rules cannot read: the scan analyses it again
+            LOG.info("analysis: a stored extract could not be re-derived (%s); it is deleted", type(exc).__name__)
+            astore.delete(fp, int(row["activity_id"]), old, conn=conn)
+            out["deleted"] += 1
+            continue
+        astore.replace(fp, old, new, conn=conn)
+        out["rederived"] += 1
+    return out
 
 
 # --- cleaning ------------------------------------------------------------------------------------------------
@@ -442,10 +463,14 @@ class MemoryAnalysisStore:
         return True
 
     def replace(self, account_fp: Any, old_version: str, row: Mapping[str, Any], *, conn: Any = None) -> None:
-        """Store `row` and delete the same activity's row of `old_version` (a re-derivation)."""
+        """Store `row` and delete the same activity's row of `old_version` (a re-derivation). A row of another
+        rules version never overwrites one already stored under row's version (a newer analysis, a live call's
+        with its targets): then only the old row goes."""
         fp = _fp(account_fp)
         with self._lock:
-            self.save(fp, row, bound=False)
+            newer = (fp, _activity(row["activity_id"]), _rules(row["rules_version"])) in self.rows
+            if old_version == row["rules_version"] or not newer:
+                self.save(fp, row, bound=False)
             if old_version != row["rules_version"]:
                 self.rows.pop((fp, _activity(row["activity_id"]), _rules(old_version)), None)
 
@@ -495,6 +520,13 @@ class MemoryAnalysisStore:
             ]
         return rows[:limit]
 
+    def stale_accounts(self, rules_version: str, metrics_version: int, limit: int = 1000) -> List[str]:
+        """Up to `limit` account fingerprints, sorted, that have rows of another rules or metrics version."""
+        rules = _rules(rules_version)
+        with self._lock:
+            fps = {f2 for (f2, _i, v), r in self.rows.items() if v != rules or r["metrics_version"] != metrics_version}
+        return sorted(fps)[:limit]
+
     def retention(self, today: Optional[dt.date] = None, *, only_if_present: bool = False) -> int:
         with self._lock:
             gone = cutoff(today or self._today())
@@ -516,17 +548,19 @@ def _psycopg() -> Tuple[Any, Any]:
     return psycopg, Jsonb
 
 
-def _db_error(text: str, exc: BaseException) -> StoreError:
-    error = StoreError(text, exc)
-    LOG.warning("%s (%s)", text, error.label())
-    return error
-
-
 ROW_COLUMNS = ("activity_id", "rules_version", "day", "sport", "metrics_version", "result", "metrics", "extract")
 
 
-class PgAnalysisStore:
-    """The store on Postgres (psycopg 3); its table comes from 008_activity_analysis.sql (migrate())."""
+class PgAnalysisStore(pg_store.PgStore):
+    """The store on Postgres (psycopg 3); its table comes from 008_activity_analysis.sql (migrate()). The
+    connection, _use, _rows and _meta_setdefault are pg_store.PgStore's."""
+
+    SCHEMA = SCHEMA
+    APPLICATION_NAME = "coach-mcp-analysis"
+    TEXT_CONNECT = "analysis: cannot connect to the database"
+    TEXT_ERROR = "analysis: database error"
+    LOG = LOG
+    ERROR = StoreError
 
     def __init__(self, dsn: str, today: Callable[[], dt.date] = _today) -> None:
         if not isinstance(dsn, str) or not dsn.strip():
@@ -537,43 +571,6 @@ class PgAnalysisStore:
 
     def __repr__(self) -> str:  # never the URL
         return "PgAnalysisStore()"
-
-    @contextlib.contextmanager
-    def transaction(self) -> Iterator[Any]:
-        import jobqueue
-
-        try:
-            conn = self._psycopg.connect(
-                self._dsn,
-                connect_timeout=jobqueue.CONNECT_TIMEOUT_S,
-                application_name="coach-mcp-analysis",
-                options=jobqueue.pg_options(jobqueue.STATEMENT_TIMEOUT_MS),
-            )
-        except self._psycopg.Error as exc:
-            raise _db_error("analysis: cannot connect to the database", exc) from None
-        try:
-            with conn:
-                yield conn
-        except self._psycopg.Error as exc:
-            raise _db_error("analysis: database error", exc) from None
-        finally:
-            conn.close()
-
-    @contextlib.contextmanager
-    def _use(self, conn: Any) -> Iterator[Any]:
-        if conn is not None:
-            yield conn
-            return
-        with self.transaction() as own:
-            yield own
-
-    def _rows(self, conn: Any, sql: str, params: Optional[Tuple[Any, ...]] = None) -> List[Tuple[Any, ...]]:
-        try:
-            with conn.cursor() as cur:
-                cur.execute(sql, params)
-                return list(cur.fetchall()) if cur.description else []
-        except self._psycopg.Error as exc:
-            raise _db_error("analysis: database error", exc) from None
 
     def migrate(self) -> None:
         """008_activity_analysis.sql, under history_store's advisory lock."""
@@ -597,17 +594,9 @@ class PgAnalysisStore:
 
     def account_fp(self, profile_id: Any) -> str:
         pid = _profile(profile_id)
-        salt = secrets.token_hex(32)
-        sql = (
-            f"WITH ins AS (INSERT INTO {SCHEMA}.meta (key, value) VALUES (%s, %s) ON CONFLICT (key) DO NOTHING "
-            f"RETURNING value) SELECT value FROM ins UNION ALL SELECT value FROM {SCHEMA}.meta WHERE key = %s "
-            "LIMIT 1"
-        )
         with self.transaction() as c:
-            rows = self._rows(c, sql, (META_SALT, salt, META_SALT)) or self._rows(
-                c, f"SELECT value FROM {SCHEMA}.meta WHERE key = %s", (META_SALT,)
-            )
-        return ps.fingerprint(str(rows[0][0]), pid)
+            salt = self._meta_setdefault(c, META_SALT, secrets.token_hex(32))
+        return ps.fingerprint(salt, pid)
 
     def recorded_account(self) -> Tuple[Optional[str], bool]:
         with self.transaction() as c:
@@ -616,15 +605,21 @@ class PgAnalysisStore:
     def _purge(self, c: Any, fp: str) -> None:
         self._rows(c, f"DELETE FROM {TABLE} WHERE account_fp = %s AND day < %s", (fp, cutoff(self._today())))
 
-    def _upsert(self, c: Any, fp: str, row: Mapping[str, Any]) -> None:
+    def _upsert(self, c: Any, fp: str, row: Mapping[str, Any], *, keep_existing: bool = False) -> None:
+        """Insert `row`, or update the stored row of its key; keep_existing: leave a stored row as it is."""
         j = self._Jsonb
+        conflict = (
+            "DO NOTHING"
+            if keep_existing
+            else "DO UPDATE SET day = EXCLUDED.day, "
+            "sport = EXCLUDED.sport, metrics_version = EXCLUDED.metrics_version, result = EXCLUDED.result, "
+            "metrics = EXCLUDED.metrics, extract = EXCLUDED.extract, updated_at = now()"
+        )
         self._rows(
             c,
             f"INSERT INTO {TABLE} (account_fp, {', '.join(ROW_COLUMNS)}) "
             "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) "
-            "ON CONFLICT (account_fp, activity_id, rules_version) DO UPDATE SET day = EXCLUDED.day, "
-            "sport = EXCLUDED.sport, metrics_version = EXCLUDED.metrics_version, result = EXCLUDED.result, "
-            "metrics = EXCLUDED.metrics, extract = EXCLUDED.extract, updated_at = now()",
+            f"ON CONFLICT (account_fp, activity_id, rules_version) {conflict}",
             (
                 fp,
                 _activity(row["activity_id"]),
@@ -653,7 +648,8 @@ class PgAnalysisStore:
         fp = _fp(account_fp)
         with self._use(conn) as c:
             if not past_retention(row, self._today()):
-                self._upsert(c, fp, row)
+                # another rules version never overwrites a row already stored under row's (MemoryAnalysisStore)
+                self._upsert(c, fp, row, keep_existing=old_version != row["rules_version"])
             if old_version != row["rules_version"]:
                 self._rows(
                     c,
@@ -716,6 +712,16 @@ class PgAnalysisStore:
                 (_fp(account_fp), _rules(rules_version), int(metrics_version), int(limit)),
             )
         return [dict(zip(ROW_COLUMNS, r)) for r in rows]
+
+    def stale_accounts(self, rules_version: str, metrics_version: int, limit: int = 1000) -> List[str]:
+        with self.transaction() as c:
+            rows = self._rows(
+                c,
+                f"SELECT DISTINCT account_fp FROM {TABLE} WHERE rules_version <> %s OR metrics_version <> %s "
+                "ORDER BY account_fp LIMIT %s",
+                (_rules(rules_version), int(metrics_version), int(limit)),
+            )
+        return [str(r[0]) for r in rows]
 
     def retention(self, today: Optional[dt.date] = None, *, only_if_present: bool = False) -> int:
         gone = cutoff(today or self._today())

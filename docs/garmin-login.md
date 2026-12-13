@@ -35,7 +35,7 @@ status still work, with fewer values, and each says so in a note:
 
 ## The setup page
 
-Every server on the network has a setup page at `https://<your-host>/setup` (turn it off with
+Every hosted server has a setup page at `https://<your-host>/setup` (turn it off with
 `SETUP_PAGE=off`). It asks for the owner secret first: the `OWNER_SECRET` your deploy made. After
 that it shows the host you are setting up, the Garmin login form (`full` mode) or the key form
 (`key` mode), and a page with the connector URL for Claude. You need no terminal.
@@ -46,6 +46,27 @@ that it shows the host you are setting up, the Garmin login form (`full` mode) o
 - A setup session lasts 30 minutes and is not extended. At most 3 are open at once.
 - To replace a Garmin login or key that already works, the page asks for the owner secret again.
 - The page cannot change `GARMIN_AUTH`, and it never shows a password, a key or a token back.
+
+### Is Garmin still working?
+
+The page also shows **Garmin calls**: when the server last reached Garmin, and when a call last
+failed, with one of four reasons: the login is missing or expired, Garmin's rate limit, Garmin did
+not answer, or the server's own pause after a rate limit. When the last call failed, a warning
+("The last Garmin call failed.") says what to do; after a rate limit or a pause only for 15 minutes,
+since the server calls Garmin again after that, and the failure itself stays listed. So you can see a
+login that expired before a tool fails in a chat. The same lines come from a terminal:
+
+```
+python /opt/garmin-ext/launch.py --garmin-status     # in the server's shell (railway ssh, fly ssh console)
+docker compose exec --user app app python /opt/garmin-ext/launch.py --garmin-status    # Docker
+```
+
+It exits 1 while that warning shows (0 otherwise, also before the first call), and
+`./scripts/setup.sh --check` shows it. The server keeps only these times and the reason's name,
+never a Garmin value, an id, an email or a token: in memory, in `garmin-status.json` beside the
+sign-in database (`/data` in the image; `~/.local/state/coach-mcp-for-garmin/` on a computer
+without `/data`, such as a local stdio run), and with history search on in its Postgres row, so the
+worker's calls count too.
 
 How the page protects the owner secret, your password and your Garmin account is written in
 [SECURITY.md](../SECURITY.md#how-the-setup-page-behaves).
@@ -157,17 +178,24 @@ one: [Renew the Garmin key](maintenance.md#renew-the-garmin-key-key-mode).
 
 ## Switch modes
 
-Change `GARMIN_AUTH` and deploy again:
+Change `GARMIN_AUTH` and deploy again.
+
+Docker: run `./scripts/setup.sh` again, answer no to "Keep the settings in .env as they are?" and
+choose the other mode (in `key` mode it asks for the key; create one first). It writes the lines that
+fit the mode (in `full` mode it removes the key, in `key` mode the plan lines) and restarts the
+services, the history worker too. Changing `GARMIN_AUTH` in `.env` by hand is not enough: with history
+search the server then stops (the plan switches need `full` mode, and `full` mode needs
+`HISTORY_TOKEN_KEY`, which only setup.sh makes), and the worker keeps the old mode.
+
+Railway, with history search: change the same variables on the worker service too (unless it uses
+shared variables) and run `./scripts/deploy.sh --worker`.
 
 - From `full` to `key`: create a key first. Railway: `GARMIN_AUTH=key ./scripts/deploy.sh` asks
-  for it. Docker: set `GARMIN_AUTH=key` in `.env`, add the key with the command in
-  [Settings](deploy-docker.md#settings), then run `docker compose up -d --force-recreate app`.
-  The Garmin login tokens stay on `/data` until you delete them: `railway ssh -- rm -rf /data/tokens`
+  for it. The Garmin login tokens stay on `/data` until you delete them: `railway ssh -- rm -rf /data/tokens`
   on Railway, `docker compose exec app rm -rf /data/tokens` with Docker.
 - From `key` to `full`: remove the key setting first, since the server does not start in `full`
   mode while `GARMIN_PERSONAL_API_KEY` is set. Railway: `railway variable delete GARMIN_PERSONAL_API_KEY`,
-  then `GARMIN_AUTH=full ./scripts/deploy.sh`. Docker: delete the `GARMIN_PERSONAL_API_KEY` line
-  in `.env`, set `GARMIN_AUTH=full`, then `docker compose up -d --force-recreate app`. Then do the
+  then `GARMIN_AUTH=full ./scripts/deploy.sh`. Then do the
   [one-time login](#full-mode-the-one-time-login), and delete the key in Garmin Connect.
   If old login tokens from an earlier `full` mode are still on `/data`, the server does not notice
   the new login by itself. Delete them before you switch (the commands above), or log in with

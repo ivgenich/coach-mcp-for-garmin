@@ -274,6 +274,27 @@ class Recipes(unittest.TestCase):
         text, _ = self.build("telemetry", resolved, files)
         self.assertEqual(lock.pins_of(lock.split_header(text)[1]), {"newpkg": "1.0"})
 
+    def test_the_history_file_leaves_orjson_out(self):
+        """orjson (langsmith's optional fast JSON) is dropped from the resolve on purpose; a resolve without it
+        gets a note, so a stale entry is seen."""
+        self.assertIn("orjson", lock.RECIPES["history"]["left_out"])
+        with open(os.path.join(ROOT, "config", "requirements-history.txt"), encoding="utf-8") as handle:
+            own = lock.pins_of(handle.read())
+        self.assertNotIn("orjson", own)
+        tok = own["tokenizers"]
+        resolved = {"langsmith": ("0.15.0", "langsmith"), "orjson": ("3.13.0", "orjson")}
+        files = {
+            ("langsmith", "0.15.0"): [wheel("langsmith-0.15.0-py3-none-any.whl", "a")],
+            ("tokenizers", tok): [wheel(f"tokenizers-{tok}-cp39-abi3-macosx_11_0_arm64.whl", "b")],
+        }
+        with mock.patch.object(lock, "say") as say:
+            text, _ = self.build("history", resolved, files)
+        self.assertEqual(lock.pins_of(lock.split_header(text)[1]), {"langsmith": "0.15.0", "tokenizers": tok})
+        self.assertEqual(say.call_args_list, [])
+        with mock.patch.object(lock, "say") as say:
+            self.build("history", {"langsmith": ("0.15.0", "langsmith")}, files)
+        self.assertIn("orjson is left out on purpose but the resolve no longer has it", say.call_args.args[0])
+
     def test_a_young_pin_is_reported_not_refused(self):
         resolved = {"coverage": ("7.0", "coverage")}
         files = {("coverage", "7.0"): [wheel("coverage-7.0-py3-none-any.whl", "a")]}

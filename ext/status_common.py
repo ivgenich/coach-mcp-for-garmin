@@ -24,6 +24,7 @@ import contextvars
 import datetime as dt
 import json
 import logging
+import math
 import os
 import re
 import time
@@ -142,7 +143,8 @@ class SystemicFailure(tool_errors.KnownFailure):
 # data for some sources. The status tools never call them: fetch_all(skip=...)
 # records each as "skipped: " + NOT_WITH_KEY, and every key-mode report carries
 # KEY_MODE_NOTE ("key_mode_note", and the last line of its markdown), because
-# claude.ai drops the server instructions that would otherwise explain the gaps.
+# claude.ai may not deliver the server instructions that would otherwise explain the gaps (not verified:
+# docs/claude-surface-check.md).
 NOT_WITH_KEY = "not available with a Garmin Personal API key"
 KEY_MODE_NOTE = (
     "This server reads Garmin through a Personal API key, so training readiness, training status and "
@@ -241,6 +243,24 @@ def report_date(day: dt.date, name: str, value: Any) -> dt.date:
     return day
 
 
+_ISO_DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", re.ASCII)
+
+
+def strict_date(text: Any) -> Optional[dt.date]:
+    """The date `text` names when it is exactly YYYY-MM-DD (ASCII digits, a real day), else None.
+
+    date.fromisoformat alone also takes 20261207 and 2026-W50-1 from Python 3.11 on, but not on 3.10, so the
+    tools' arguments would differ between the image (3.12) and the stdlib test leg (3.10), and the error texts
+    say YYYY-MM-DD (1.4.1 review R7). The caller strips spaces when it allows them.
+    """
+    if not isinstance(text, str) or not _ISO_DAY.fullmatch(text):
+        return None
+    try:
+        return dt.date.fromisoformat(text)
+    except ValueError:  # 2026-02-30
+        return None
+
+
 def parse_date(value: Optional[str], tz: ZoneInfo) -> dt.date:
     """'' or None -> today in tz; 'YYYY-MM-DD' -> that date; else BadArgument (a ValueError).
 
@@ -248,10 +268,9 @@ def parse_date(value: Optional[str], tz: ZoneInfo) -> dt.date:
     """
     if value is None or not str(value).strip():
         return today_local(tz)
-    try:
-        day = dt.date.fromisoformat(str(value).strip())
-    except ValueError:
-        raise BadArgument(f"date must be YYYY-MM-DD, got {value!r}") from None
+    day = strict_date(str(value).strip())
+    if day is None:
+        raise BadArgument(f"date must be YYYY-MM-DD, got {value!r}")
     return report_date(day, "date", value)
 
 
@@ -317,6 +336,13 @@ def hours_to_hmm(hours: Any) -> Optional[str]:
     return f"{total_min // 60}:{total_min % 60:02d}"
 
 
+def sleep_hours(hours: float) -> float:
+    """A night's hours as the sleep rules compare them with their limit, rounded to 2 places: daily_status's
+    sleep_hours and weekly_status's nights_under_6h, so a 21,590 s night is "under 6 h" in neither (1.4.1 review
+    C33: weekly compared the raw hours)."""
+    return round(hours, 2)
+
+
 # --- report text (shared by daily_status and weekly_status) ---------------------
 
 NO_VALUE = "no data"  # a null value in the report text
@@ -368,11 +394,21 @@ def num_txt(value: Any) -> str:
 # --- numbers and nested payloads ----------------------------------------------
 
 
+INT_MAX = 2**53  # the largest int every float holds exactly; Garmin sends none larger
+
+
 def num(value: Any) -> Optional[float]:
-    """A real number, else None (bools, strings, NaN and None are not numbers)."""
+    """A finite real number, else None (bools, strings, NaN, infinity and None are not numbers).
+
+    Infinity passed before 1.4.1 (review R18): a Garmin value of 1e999 (JSON reads it as inf) then reached the
+    rules and the rounding, where round(inf) raises OverflowError. So did an int past 2**53 (review C13): JSON reads
+    a 400-digit number as an int that no float holds, and the rules' division raised OverflowError.
+    """
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
-    if value != value:  # NaN
+    if isinstance(value, float) and not math.isfinite(value):  # NaN, inf, -inf
+        return None
+    if isinstance(value, int) and abs(value) > INT_MAX:
         return None
     return value
 
@@ -958,7 +994,7 @@ def _log_failure(source: str, group: str, ref: Optional[str], text: Any, exc: Op
             "status source failed: ref=%s source=%s group=internal: %s",
             ref,
             source,
-            tool_errors.redact(text),
+            tool_errors.redact_internal(text),
             exc_info=exc,
         )
         return

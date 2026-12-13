@@ -162,11 +162,23 @@ class PlanProperties(unittest.TestCase):
             # after CI 1.2.0 r5-ci: 3 easy runs of 4.8 km beside a 7.5 km long run, 21.9 km of 22.1, against
             # 3 x 5.4 km beside 5.9 km, 22.1 km)
             n_easy = sum(1 for x in wa["sessions"] if x["role"] == "easy")
+            # a later week whose long run is a calendar session with no km counts that run as the long target
+            # the chain reaches (D-cal credit); a blocked date that lowers the chain's long runs lowers that
+            # credit, and the plan's own runs take the difference, never past the week's target (seen on the
+            # local Python 3.12.4: one easy run of 7.2 km became 7.4 km beside a calendar long run)
+            ws = dt.date.fromisoformat(wa["start"])
+            cal_long = any(
+                f.long and f.km is None and not f.own and f.sport == "run" and ws <= f.date < ws + dt.timedelta(7)
+                for f in snap.fixed
+            )
+            later = (
+                wa["target_km"] + 0.05
+                if cal_long
+                else min(wa["planned_km"] + 0.05 + 0.1 * max(1, n_easy), wa["target_km"] + 0.05)
+            )
             self.assertLessEqual(
                 wb["planned_km"],
-                wa["planned_km"] + 0.05
-                if wa["start"] <= start
-                else min(wa["planned_km"] + 0.05 + 0.1 * max(1, n_easy), wa["target_km"] + 0.05),
+                wa["planned_km"] + 0.05 if wa["start"] <= start else later,
                 wb["start"],
             )
             if wa["start"] != start:

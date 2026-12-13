@@ -20,9 +20,10 @@ The definitions (docs/tools.md#get_metric_trend says the same):
 - ef (efficiency factor, Coggan and Friel): bike normalized power (W) / average heart rate; run average speed
   (m/min) / average heart rate. Steady sessions only: at least STEADY_MIN_S long, no rest or recovery laps, no
   interval laps of more than one planned step (a workout of one work step, its laps all that step, is steady;
-  an interval lap without a step is not), no set whose reps have other laps between them (an interval session
-  without a linked workout, such as a Zwift workout with a lap per block), and weekly_status.effort_steady true
-  (indoors, or outdoors under its variability and climbing limits).
+  interval laps with no step are steady only when they make up all the work in one run, with no other work lap
+  among them), no set whose reps have other laps between them (an interval session without a linked workout,
+  such as a Zwift workout with a lap per block), and weekly_status.effort_steady true (indoors, or outdoors under
+  its variability and climbing limits; an ascent of 0 m is a number).
 - decoupling (aerobic decoupling, Friel, "The Cyclist's Training Bible" and TrainingPeaks' Pw:Hr / Pa:Hr),
   lap-based (analyze_activity computes no decoupling; get_weekly_status' comes from per-second data): the
   session's timer time split in two equal halves (a lap across the middle split pro rata); EF of each half
@@ -33,9 +34,10 @@ The definitions (docs/tools.md#get_metric_trend says the same):
 - interval_compliance: analyze_activity's sets (through trend_numbers): each set's % of target as the answer
   gives it (the set's mean / the middle of its target range x 100, whole), averaged over the session's sets with
   a target, weighted by their reps. Runs and rides with a linked planned workout (a swim's sets have no target).
-- best_effort: lap-based, never from per-second samples: the best average over whole consecutive laps that
-  together last at least the effort's time (power, W, higher is better) or cover at least its distance (the
-  time for that distance at that average speed, s, lower is better). Swims: analyze_activity.best_normal_s, the
+- best_effort: lap-based, never from per-second samples: the best average over whole consecutive laps, in their
+  real order with the rest and recovery laps in them, that together last at least the effort's time (power, W,
+  higher is better) or cover at least its distance (the time for that distance at that average speed, s, lower
+  is better); every such window is tried. Swims: analyze_activity.best_normal_s, the
   fastest consecutive normal lengths within one lap (so 100 m is the answer's best_s["100"]); a swim without a
   normal length has no_normal_lengths.
 
@@ -54,7 +56,12 @@ import datetime as dt
 import math
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
-METRICS_VERSION = 2  # 2: an interval set with recoveries is not steady; swim best efforts from normal lengths
+# 2: an interval set with recoveries is not steady; swim best efforts from normal lengths.
+# 3 (1.4.1): best efforts over the laps in their real order, recoveries in (never reps joined across them), the
+# best of every window; interval laps with no planned step that make up all the work are one block (the worker's
+# rows of a steady workout get an EF). Raised so the daily sweep re-derives every stored row from its extract
+# (analysis_rederive, no Garmin call).
+METRICS_VERSION = 3
 SPORTS = ("run", "bike", "swim")
 METRICS = (
     "swim_strokes_per_25m",
@@ -185,10 +192,18 @@ def _output(sport: str, lap: Mapping[str, Any]) -> Optional[float]:
 
 
 def _breaks(laps: Sequence[Mapping[str, Any]]) -> bool:
-    """True when the laps hold a rest or recovery lap, or interval laps that are not all one planned step."""
+    """True when the laps hold a rest or recovery lap, or interval laps that are not one block: laps of more than
+    one planned step, or, with no planned step at all, interval laps mixed with other work laps or cut by an easy
+    lap. Interval laps with no step that make up all the work in one run are one block: the history worker reads
+    no calendar, so its laps of a one-step workout have no step, and Garmin marks every lap of a plain run
+    INTERVAL (C16). An interval session of that shape is still caught by its sets (interval_sets)."""
     if any(lap.get("kind") in BREAK_KINDS - {"interval"} for lap in laps):
         return True
     steps = {lap.get("step") for lap in laps if lap.get("kind") == "interval"}
+    if steps == {None}:
+        work = [i for i, lap in enumerate(laps) if lap.get("kind") not in ("warmup", "cooldown")]
+        mixed = any(laps[i].get("kind") != "interval" for i in work)
+        return mixed or work != list(range(work[0], work[-1] + 1))
     return bool(steps) and (len(steps) > 1 or None in steps)
 
 
@@ -290,9 +305,11 @@ def _compliance(numbers: Mapping[str, Any], values: Dict[str, float], why: Dict[
 
 
 def best_effort(laps: Sequence[Tuple[float, float, Optional[float]]], kind: str, size: float) -> Optional[float]:
-    """The lap-based best effort over `laps` [(seconds, metres, watts)]: the highest time-weighted power of
-    whole consecutive laps lasting at least `size` s ("power"), or the lowest time for `size` m at the average
-    speed of whole consecutive laps covering at least `size` m ("distance"). None when no run of laps covers it."""
+    """The lap-based best effort over `laps` [(seconds, metres, watts)] in their real order (rest and recovery laps
+    included, so reps are never joined across a recovery): the highest time-weighted power of whole consecutive
+    laps lasting at least `size` s ("power"; a lap without power ends the window), or the lowest time for `size` m
+    at the average speed of whole consecutive laps covering at least `size` m ("distance"). Every window long
+    enough is tried, not only the shortest from each lap. None when no run of laps covers it."""
     best: Optional[float] = None
     for i in range(len(laps)):
         secs = metres = work = 0.0
@@ -307,11 +324,9 @@ def best_effort(laps: Sequence[Tuple[float, float, Optional[float]]], kind: str,
                 if secs >= size:
                     value = work / secs
                     best = value if best is None else max(best, value)
-                    break
             elif metres >= size:
                 value = size * secs / metres
                 best = value if best is None else min(best, value)
-                break
     return best
 
 
@@ -329,11 +344,8 @@ def _best(
             else:
                 why[key] = R_NOT_COVERED if has_normal else R_NO_LENGTHS
         return
-    rows = [
-        (float(lap["s"]), _pos(lap.get("m")) or 0.0, _pos(lap.get("p")))
-        for lap in _laps(extract)
-        if lap.get("kind") not in ("rest", "recovery")
-    ]
+    # Every lap in its order: a recovery lap stays in the window (C15: dropping it joined the reps around it).
+    rows = [(float(lap["s"]), _pos(lap.get("m")) or 0.0, _pos(lap.get("p"))) for lap in _laps(extract)]
     for name, (kind, size) in EFFORTS.get(sport, {}).items():
         key = metric_key("best_effort", name)
         value = best_effort(rows, kind, size)

@@ -143,6 +143,30 @@ _KEY_MODE_TEXTS = {
         "or get_activities_by_date); repeating the same call will not help."
     ),
 }
+# A local install (coach-garmin or the .mcpb over stdio: Claude starts the server on the user's own computer) has no
+# server owner and no garmin-mcp-auth: its login text names coach-garmin-login (full mode) or the server's settings
+# in Claude (key mode), same first words. launch.main(local_install=True) turns it on with use_local_texts(); the
+# other texts do not change, and a plain stdio launch of launch.py keeps the hosted texts.
+_LOCAL_LOGIN_TEXTS = {
+    False: (
+        "Error: Garmin login missing or expired. This server cannot read Garmin data until the user logs in to "
+        "Garmin again: run coach-garmin-login in a terminal (docs/local-install.md, step 1), then restart Claude. "
+        "Retrying will not help until then."
+    ),
+    True: (
+        "Error: Garmin login missing or expired. This server cannot read Garmin data until the user makes a new "
+        "Personal API key in Garmin Connect and puts it in this server's settings in Claude. Retrying will not "
+        "help until then."
+    ),
+}
+_LOCAL = {"on": False}
+
+
+def use_local_texts(on: bool) -> None:
+    """Give the local install's login text from now on (launch.main(local_install=True) over stdio)."""
+    _LOCAL["on"] = bool(on)
+
+
 # The plan write tools (plan_commit, plan_cancel; PLAN_WRITES=on): a failure that reaches launch's _failure() may
 # come after a write landed, so no text says "retry". Every group but bad input (refused before Garmin).
 WRITE_SUFFIX = "Some Garmin changes may have been made: call plan_get before calling this tool again."
@@ -382,11 +406,16 @@ def _attr(obj, name, default=None):
         return default
 
 
-def _prepare(text):
-    """The copy of `text` the table reads: upstream's network hint removed, caller echoes blanked."""
-    text = _HINTS_RE.sub("", text)
+def mask_echoes(text):
+    """`text` with the caller's values it quotes blanked ("got '?'", "unknown tool: ?"): a bad-input log line
+    (review 1.4.1 E4: arguments are never logged)."""
     text = _QUOTED_ECHO_RE.sub(r"\1'?'", text)
     return _TAIL_ECHO_RE.sub(r"\1?", text)
+
+
+def _prepare(text):
+    """The copy of `text` the table reads: upstream's network hint removed, caller echoes blanked."""
+    return mask_echoes(_HINTS_RE.sub("", text))
 
 
 def _with_number(detail, m):
@@ -717,8 +746,11 @@ def client_text(group, *, ref=None, detail=None, today=None, key_mode=False) -> 
     returned; None -> GENERIC_DETAIL; made printable ASCII and cut to 200 characters). With DATE_DETAIL and
     `today` a "YYYY-MM-DD" str, the detail gains ", for example <today> (today)". INTERNAL needs `ref`, 8
     lowercase hex characters from new_ref(). With `key_mode` true (GARMIN_AUTH=key), LOGIN and NO_DATA give
-    their key-mode texts (_KEY_MODE_TEXTS, same first words); the other groups do not change. Raises ValueError
-    for an unknown group or INTERNAL without a valid ref: both are programming errors."""
+    their key-mode texts (_KEY_MODE_TEXTS, same first words); the other groups do not change. After
+    use_local_texts(True), LOGIN gives the local install's text of the mode. Raises ValueError for an unknown
+    group or INTERNAL without a valid ref: both are programming errors."""
+    if group == LOGIN and _LOCAL["on"]:
+        return _LOCAL_LOGIN_TEXTS[bool(key_mode)]
     if key_mode and isinstance(group, str) and group in _KEY_MODE_TEXTS:
         return _KEY_MODE_TEXTS[group]
     if not isinstance(group, str) or group not in _CLIENT_TEXTS:
@@ -885,3 +917,74 @@ def redact(text, limit=2000) -> str:
         line = rx.sub(repl, line)
     line = _SPACES_RE.sub(" ", line).strip(" ")
     return text_hygiene.cap(line, limit)
+
+
+# A quoted literal in an exception text: Python's own messages quote the value they could not read
+# ("could not convert string to float: '<Garmin text>'"). No length bound (the scan is linear), and a backslash
+# escape counts as part of the literal, so Python's repr of a value holding both quote kinds ('Tom\'s "easy" run')
+# is one literal (security review X6).
+_QUOTED_RE = re.compile(r"'((?:[^'\\\n]|\\.)*)'|\"((?:[^\"\\\n]|\\.)*)\"")
+_FIELD_NAME_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}")
+# A field-name-shaped literal is kept only where Python names a key, an attribute, a module or a type, never a
+# value: a one-word value (a display name such as 'Dvorak') looks the same (X6). The text just before it:
+_KEEP_BEFORE_RE = re.compile(
+    r"(?:KeyError: |has no attribute |module |type object |argument of type |instances of |\) for [^:'\"]{1,8}: )$"
+)
+_KEEP_AFTER = " object"  # 'NoneType' object is not subscriptable / has no attribute ...
+_AND = "' and "  # the second type of "instances of 'str' and 'NoneType'", when the first was kept
+# Unquoted Garmin values a text may still hold: an id of 7 digits or more, a coordinate (4 or more decimals).
+_LONG_NUMBER_RE = re.compile(r"(?<![\w.])-?(?:\d{7,}|\d{1,3}\.\d{4,})(?![\w.])")
+
+
+def _hide_literals(line: str) -> str:
+    out, at, kept_end = [], 0, -1
+    for match in _QUOTED_RE.finditer(line):
+        inner = match.group(1) if match.group(1) is not None else match.group(2)
+        start = match.start()
+        keep = not inner or (
+            _FIELD_NAME_RE.fullmatch(inner) is not None
+            and (
+                _KEEP_BEFORE_RE.search(line, max(0, start - 24), start) is not None
+                or line.startswith(_KEEP_AFTER, match.end())
+                or (kept_end >= 0 and line[kept_end - 1 : start] == _AND)
+            )
+        )
+        out.append(line[at:start])
+        out.append(match.group(0) if keep else "'" + text_hygiene.ELLIPSIS + "'")
+        kept_end = match.end() if keep and inner else -1
+        at = match.end()
+    out.append(line[at:])
+    return "".join(out)
+
+
+def _hide_open_quote(line: str) -> str:
+    """A line cut inside a quoted literal: from its opening quote on becomes '…' (an odd count of that quote
+    after the whole literals were handled)."""
+    for quote in ("'", '"'):
+        if line.count(quote) % 2:
+            return line[: line.rfind(quote)] + "'" + text_hygiene.ELLIPSIS + "'"
+    return line
+
+
+def redact_internal(text, limit=2000) -> str:
+    """The line and the traceback of an internal error, where the text comes from an exception that may quote a
+    Garmin value (security review S9, X6): redact() with room for 4 x `limit` (so a quoted literal is whole
+    before the cut), then every non-empty quoted literal becomes '…' unless it is field-name shaped (a letter or
+    _, then letters, digits or _, at most 64) where Python names a key, an attribute, a module or a type
+    (KeyError: 'dailySleepDTO', 'NoneType' object has no attribute 'get'; a KeyError passed as the exception
+    itself too). Then an unquoted number of 7 or more digits or with 4 or more decimals (an id, a coordinate)
+    becomes …, the line is cut to `limit`, and a literal the cut left open is hidden from its quote on. A
+    one-word value (could not convert string to float: 'Dvorak') is hidden; a name in unquoted text is not.
+    Never raises."""
+    limit = limit if text_hygiene.is_int(limit) else 2000
+    try:
+        prefix = "KeyError: " if isinstance(text, KeyError) else ""
+        line = _hide_literals(prefix + redact(text, 4 * max(limit, 0) + 256))[len(prefix) :]
+        line = _LONG_NUMBER_RE.sub(text_hygiene.ELLIPSIS, line)
+        if len(line) <= limit:
+            short = _hide_open_quote(line) if line.endswith(text_hygiene.ELLIPSIS) else line
+            if len(short) <= limit:  # closing an open literal as '…' adds a character
+                return short
+        return text_hygiene.cap(_hide_open_quote(text_hygiene.cap(line, max(limit - 3, 1))), limit)
+    except Exception:  # noqa: BLE001 - never raises
+        return ""

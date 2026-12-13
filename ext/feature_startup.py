@@ -5,7 +5,7 @@ launch._setup_features() calls these in its order: the call guard (build_guard),
 (forget_history), and the background threads: the catch-up (start_catch_up), the token publisher for the
 worker (start_token_publisher), the cleanup of a token a full-mode history setup left behind
 (start_token_cleanup) and the check-in table (start_checkin_setup), or with CHECKIN off the check-ins' 90 days
-(start_checkin_retention). run_role() runs worker.py or enqueue.py instead of the server. Nothing here reads
+(start_checkin_retention); with LOCAL_DB the local database's upkeep (start_local_upkeep). run_role() runs worker.py or enqueue.py instead of the server. Nothing here reads
 launch.py's module state: launch passes the call guard, the telemetry module and the refresh hook in, so a
 test that sets launch._GUARD or patches launch._start_catch_up sees the same behaviour as before the split.
 
@@ -21,6 +21,7 @@ import importlib.util
 import logging
 import sys
 import threading
+import time
 
 import garmin_guard
 import status_common
@@ -44,9 +45,23 @@ def optional(name):
         return None
 
 
+def _adder(app):
+    """adder(fn, name=None, description=None, **kwargs): registers one tool with app.tool(**kwargs), through
+    upstream's filter and the read-only gate, like this repo's other tools."""
+
+    def adder(fn, name=None, description=None, **kwargs):
+        if name is not None:
+            kwargs["name"] = name
+        if description is not None:
+            kwargs["description"] = description
+        return app.tool(**kwargs)(fn)
+
+    return adder
+
+
 def history_tools_wanted(features):
     """True when the history tools are registered: HISTORY_SEARCH=on, ROLE=app, not while forgetting."""
-    return features.history and features.role == "app" and not features.history_forget
+    return features.serves_history_tools and not features.history_forget
 
 
 def register_history_tools(app, features):
@@ -57,23 +72,27 @@ def register_history_tools(app, features):
     if module is None:
         return
 
-    def adder(fn, name=None, description=None, **kwargs):
-        if name is not None:
-            kwargs["name"] = name
-        if description is not None:
-            kwargs["description"] = description
-        return app.tool(**kwargs)(fn)
-
+    adder = _adder(app)
     try:
         module.register(adder, features)
     except Exception as exc:  # noqa: BLE001
         log.error("history search: the tools could not be registered (%s)", type(exc).__name__)
 
 
+def local_db(features):
+    """LOCAL_DB's file path (feature_config allows it only over stdio, without Postgres), or None."""
+    return features.local_db or None
+
+
 def plan_tools_wanted(features):
     """True when the plan read tools are registered: PLAN_TOOLS=on (feature_config allows it only with
-    HISTORY_SEARCH=on, GARMIN_AUTH=full and ROLE=app) and the history tools are registered too."""
-    return bool(getattr(features, "plan_tools", False)) and history_tools_wanted(features)
+    HISTORY_SEARCH=on or LOCAL_DB, GARMIN_AUTH=full and ROLE=app) and the history tools are registered too, or
+    LOCAL_DB is set (no history tools there)."""
+    if not features.plan_tools:
+        return False
+    if local_db(features):
+        return features.role == "app"
+    return history_tools_wanted(features)
 
 
 def register_plan_tools(app, features, get_client, guard=None):
@@ -84,26 +103,19 @@ def register_plan_tools(app, features, get_client, guard=None):
     if module is None:
         return
 
-    def adder(fn, name=None, description=None, **kwargs):
-        if name is not None:
-            kwargs["name"] = name
-        if description is not None:
-            kwargs["description"] = description
-        return app.tool(**kwargs)(fn)
-
+    adder = _adder(app)
     try:
-        module.register(adder, features, get_client, writes=bool(getattr(features, "plan_writes", False)), guard=guard)
+        module.register(adder, features, get_client, writes=bool(features.plan_writes), guard=guard)
     except Exception as exc:  # noqa: BLE001
         log.error("training plans: the tools could not be registered (%s)", type(exc).__name__)
 
 
 def checkin_wanted(features):
     """True when the check-in tools are registered: CHECKIN=on (feature_config allows it only with ROLE=app and a
-    valid DATABASE_URL, in either Garmin mode and without HISTORY_SEARCH), not while forgetting."""
+    valid DATABASE_URL or LOCAL_DB, in either Garmin mode and without HISTORY_SEARCH), not while forgetting."""
     return (
-        bool(getattr(features, "checkin", False))
-        and features.role == "app"
-        and bool(features.database_url_set)
+        features.serves_checkin
+        and (bool(features.database_url_set) or bool(local_db(features)))
         and not features.history_forget
     )
 
@@ -115,13 +127,7 @@ def register_checkin_tools(app, features, get_client, guard=None, key_mode=False
     if module is None:
         return
 
-    def adder(fn, name=None, description=None, **kwargs):
-        if name is not None:
-            kwargs["name"] = name
-        if description is not None:
-            kwargs["description"] = description
-        return app.tool(**kwargs)(fn)
-
+    adder = _adder(app)
     try:
         module.register(adder, features, get_client, guard=guard, key_mode=key_mode)
     except Exception as exc:  # noqa: BLE001
@@ -129,6 +135,31 @@ def register_checkin_tools(app, features, get_client, guard=None, key_mode=False
 
 
 CHECKIN_RETENTION_FAILED = "check-in: the 90-day deletion at startup failed (%s)"
+
+# 1.4.1 review C2: a database that was not up at the first try (Railway, Render, an external DATABASE_URL: only
+# Compose waits for it) left the tables uncreated until the next start, and the tools answered "still starting".
+# The setup threads now try again after these waits (seconds), then every SETUP_RETRY_EVERY_S, until one works.
+SETUP_RETRY_S = (5, 15, 60)
+SETUP_RETRY_EVERY_S = 300
+_SETUP_STOP = threading.Event()
+
+
+def _retry_wait(seconds):
+    """Wait `seconds` before the next setup attempt; True means stop trying (a test seam)."""
+    return _SETUP_STOP.wait(seconds)
+
+
+def retry_setup(attempt):
+    """Call attempt() until it returns True (done): again after SETUP_RETRY_S, then every SETUP_RETRY_EVERY_S.
+    attempt logs its own failure (one WARNING line, the type only) and returns True also for a failure no retry
+    can mend (a module missing from the image). False when told to stop (_retry_wait)."""
+    tries = 0
+    while not attempt():
+        wait = SETUP_RETRY_S[tries] if tries < len(SETUP_RETRY_S) else SETUP_RETRY_EVERY_S
+        tries += 1
+        if _retry_wait(wait):
+            return False
+    return True
 
 
 def _label(exc):
@@ -139,23 +170,36 @@ def _label(exc):
 
 def start_checkin_setup(features):
     """CHECKIN=on: create the check-in table (checkin_store.PgCheckinStore.migrate(): schema history, history.meta
-    and history.checkins, all idempotent), then delete every account's check-ins past their 90 days (retention()),
+    and history.checkins, all idempotent; with LOCAL_DB the local file's store, whose migrate() does nothing), then
+    delete every account's check-ins past their 90 days (retention()),
     in a background thread, so the server starts at once. The app runs it whether or not HISTORY_SEARCH is on: no
-    worker is needed. A failure is one WARNING line (its type only); the tools then answer that the database is
-    starting or did not answer."""
+    worker is needed. A failure is one WARNING line (its type only) and the table is tried again (retry_setup);
+    until then the tools answer that the database is starting or did not answer."""
+    made = []
 
-    def run():
+    def attempt():
         try:
-            import checkin_store
+            if local_db(features):
+                import local_db as ldb
 
-            store = checkin_store.PgCheckinStore(features.database_url)
+                store = ldb.store("checkin", local_db(features))
+            else:
+                import checkin_store
+
+                store = checkin_store.PgCheckinStore(features.database_url)
             store.migrate()
             log.info("check-in: on")
         except Exception as exc:  # noqa: BLE001
             log.warning("check-in: the table could not be created (%s)", _label(exc))
+            return isinstance(exc, ImportError)
+        made.append(store)
+        return True
+
+    def run():
+        if not retry_setup(attempt) or not made:
             return
         try:
-            store.retention()
+            made[0].retention()
         except Exception as exc:  # noqa: BLE001 - the tools delete old records on every read and write too
             log.warning(CHECKIN_RETENTION_FAILED, _label(exc))
 
@@ -190,11 +234,10 @@ def start_checkin_retention(features, *, has_module=has_module):
 
 def analysis_wanted(features):
     """True when get_metric_trend is registered and analyze_activity stores its results: ANALYSIS_STORE=on with a
-    valid DATABASE_URL, ROLE=app, not while forgetting."""
+    valid DATABASE_URL or LOCAL_DB, ROLE=app, not while forgetting."""
     return (
-        bool(getattr(features, "analysis_store", False))
-        and features.role == "app"
-        and bool(features.database_url_set)
+        features.serves_analysis
+        and (bool(features.database_url_set) or bool(local_db(features)))
         and not features.history_forget
     )
 
@@ -206,13 +249,7 @@ def register_analysis_tools(app, features, get_client, guard=None, key_mode=Fals
     if module is None:
         return
 
-    def adder(fn, name=None, description=None, **kwargs):
-        if name is not None:
-            kwargs["name"] = name
-        if description is not None:
-            kwargs["description"] = description
-        return app.tool(**kwargs)(fn)
-
+    adder = _adder(app)
     try:
         module.register(adder, features, get_client, guard=guard, key_mode=key_mode)
     except Exception as exc:  # noqa: BLE001
@@ -222,25 +259,80 @@ def register_analysis_tools(app, features, get_client, guard=None, key_mode=Fals
 ANALYSIS_RETENTION_FAILED = "analysis store: the deletion past the retention at startup failed (%s)"
 
 
+ANALYSIS_REDERIVE_BATCH = 100  # rows re-derived per store call by the app without a worker
+ANALYSIS_REDERIVE_ROUNDS = 50  # at most this many batches at a start (5,000 rows); the rest at the next start
+ANALYSIS_REDERIVE_FAILED = "analysis store: re-deriving the stored analyses failed (%s)"
+
+
+def rederive_without_worker(store, *, batch=ANALYSIS_REDERIVE_BATCH, rounds=ANALYSIS_REDERIVE_ROUNDS):
+    """With no history worker (HISTORY_SEARCH off, or LOCAL_DB), nothing else re-derives the stored analyses after
+    a rules or metrics version change, and get_metric_trend would list each as older_rules_not_rederived_yet for
+    good. Re-derive the rows of every account that has stale ones (store.stale_accounts: often no account is
+    recorded here, as only the history worker and the local plan tools record one) from their extracts
+    (analysis_store.rederive_rows: no Garmin call, no account's data shown), `batch` at a time, at most `rounds`
+    batches in all; every row is re-derived or deleted, so each batch moves on. Nothing while another Garmin
+    account is flagged. The number re-derived. Never raises: a failure is one WARNING line (its type only)."""
+    try:
+        import analysis_store
+        import analysis_trend
+
+        analyzer = analysis_store.analyzer()
+        _fp, mismatch = store.recorded_account()
+        if mismatch or analyzer is None:
+            return 0
+        done = deleted = 0
+        left = rounds
+        for fp in store.stale_accounts(analyzer.rules_version, analysis_trend.METRICS_VERSION):
+            while left > 0:
+                left -= 1
+                out = analysis_store.rederive_rows(store, fp, analyzer, batch)
+                done, deleted = done + out["rederived"], deleted + out["deleted"]
+                if out["seen"] < batch:
+                    break
+    except Exception as exc:  # noqa: BLE001 - the trend then lists the rows as not re-derived yet
+        log.warning(ANALYSIS_REDERIVE_FAILED, _label(exc))
+        return 0
+    if done or deleted:
+        log.info("analysis store: re-derived %d stored analysis(es), deleted %d", done, deleted)
+    return done
+
+
 def start_analysis_setup(features):
-    """ANALYSIS_STORE=on: create the analysis table (analysis_store.PgAnalysisStore.migrate(), idempotent), then
+    """ANALYSIS_STORE=on: create the analysis table (analysis_store.PgAnalysisStore.migrate(), idempotent; with
+    LOCAL_DB the local file's store), then
     delete every account's analyses past the history's retention, in a background thread, so the server starts at
-    once. No worker is needed for the table. A failure is one WARNING line (its type only)."""
+    once. No worker is needed for the table. A failure is one WARNING line (its type only) and the table is tried
+    again (retry_setup). Without history search there is no worker: the same thread then re-derives the stored
+    analyses of an older rules or metrics version (rederive_without_worker)."""
+    made = []
 
-    def run():
+    def attempt():
         try:
-            import analysis_store
+            if local_db(features):
+                import local_db as ldb
 
-            store = analysis_store.PgAnalysisStore(features.database_url)
+                store = ldb.store("analysis", local_db(features))
+            else:
+                import analysis_store
+
+                store = analysis_store.PgAnalysisStore(features.database_url)
             store.migrate()
             log.info("analysis store: on")
         except Exception as exc:  # noqa: BLE001
             log.warning("analysis store: the table could not be created (%s)", _label(exc))
+            return isinstance(exc, ImportError)
+        made.append(store)
+        return True
+
+    def run():
+        if not retry_setup(attempt) or not made:
             return
         try:
-            store.retention()
+            made[0].retention()
         except Exception as exc:  # noqa: BLE001 - every save and read deletes old rows too
             log.warning(ANALYSIS_RETENTION_FAILED, _label(exc))
+        if not features.history:  # with history search the worker's daily sweep re-derives them
+            rederive_without_worker(made[0])
 
     thread = threading.Thread(target=run, name="analysis-setup", daemon=True)
     thread.start()
@@ -388,12 +480,14 @@ def removed_text(result, default):
 def start_catch_up(features, guard, telemetry):
     """With history search on, the app's history startup, in a background thread so the server starts at
     once: the migrations in a fixed order (history_store's, then the shared guard state's of `guard`, then
-    the job queue's), then the catch-up jobs (the days missing from the index, enqueue.catch_up(), which gets
-    `telemetry`) and history_jobs.scheduled_jobs() (the sweep, a rebuild after a version change). A failure
-    is one WARNING line (its type only); the daily cron run enqueues the jobs later anyway."""
+    the job queue's), then the catch-up jobs: enqueue.catch_up(), which gets `telemetry` and enqueues
+    history_jobs.scheduled_jobs() once, in one transaction (the sweep, a rebuild after a version change, the
+    analysis sweep). A failure is one WARNING line (its type only), and the whole startup is tried again
+    (retry_setup: every step is safe to run again), so the tables are there once the database answers; so is an
+    enqueue that failed after the migrations worked (catch_up answers "failed")."""
     guard_state = getattr(guard, "_state", None)
 
-    def run():
+    def attempt():
         try:
             import enqueue
             import history_store
@@ -408,19 +502,135 @@ def start_catch_up(features, guard, telemetry):
             queue.migrate()
             today = datetime.datetime.now(status_common.zone()).date()
             out = enqueue.catch_up(queue, today, store=store, telemetry=telemetry)
+            if isinstance(out, dict) and out.get("failed"):
+                return False  # the enqueue failed after the migrations (catch_up logged it): the whole step again
             added = out.get("added") if isinstance(out, dict) else None
             log.info("history search: startup catch-up enqueued %s jobs", added if isinstance(added, int) else "the")
-            try:
-                import history_jobs
-
-                for kind, key, payload in history_jobs.scheduled_jobs(store, today):
-                    queue.enqueue(kind, key, payload)
-            except ImportError:
-                pass
         except Exception as exc:  # noqa: BLE001
             log.warning("history search: the startup catch-up could not be enqueued (%s)", type(exc).__name__)
+            return isinstance(exc, ImportError)
+        return True
+
+    def run():
+        retry_setup(attempt)
 
     thread = threading.Thread(target=run, name="history-catch-up", daemon=True)
+    thread.start()
+    return thread
+
+
+LOCAL_BIND_WAIT_S = 15 * 60  # the account was not read (Garmin did not answer, or named none): try again this soon
+LOCAL_CLIENT_WAIT_S = 60.0  # the first round waits up to this long for upstream's Garmin client (made after we start)
+LOCAL_CLIENT_POLL_S = 0.25
+LOCAL_UPKEEP_S = 24 * 3600  # the daily round: finished plans and every store's retention
+LOCAL_UPKEEP_FAILED = "local database: the upkeep failed (%s)"
+
+
+def _local_today():
+    try:
+        return status_common.today_local(status_common.zone())
+    except ValueError:  # REPORT_TZ unset or unknown: UTC
+        return datetime.datetime.now(datetime.timezone.utc).date()
+
+
+def _local_garmin_client():
+    """upstream's logged-in Garmin client (courses.garmin_client), as the tools get it; None without one."""
+    try:
+        from garmin_mcp import courses
+    except Exception:  # noqa: BLE001
+        return None
+    return getattr(courses, "garmin_client", None)
+
+
+def local_profile_id(guard, get_client=_local_garmin_client, today=_local_today):
+    """The signed-in Garmin profile id from today's daily summary (get_stats), else yesterday's, or None: one or
+    two Garmin reads through the call guard, as a tool call's. Never raises; a failure is None."""
+    client = get_client()
+    if client is None:
+        return None
+    import daily_status
+    import tool_errors
+
+    day = today()
+    for when in (day, day - datetime.timedelta(days=1)):
+        group = None
+        try:
+            if guard is not None:
+                guard.before_call(garmin_guard.TOOL)
+                guard.live_call_started()
+            try:
+                stats = client.get_stats(when.isoformat())
+            except Exception as exc:  # noqa: BLE001 - classified for the guard; never its text
+                group = tool_errors.classify_exception(exc)[0]
+                stats = None
+            finally:
+                if guard is not None:
+                    guard.live_call_finished()
+                    guard.after_outcome(garmin_guard.TOOL, group)
+        except Exception:  # noqa: BLE001 - the guard refused (a cooldown): try at the next round
+            return None
+        if group is not None and group != tool_errors.NO_DATA:
+            return None
+        pid = daily_status.profile_id({"stats": stats})
+        if pid is not None:
+            return pid
+    return None
+
+
+def local_upkeep_round(features, guard, *, profile=local_profile_id):
+    """One round of the local database's upkeep (LOCAL_DB). With the plan tools: check the signed-in Garmin
+    account (local_profile_id) against the bound one (local_db bind_account: the first one is bound, another one
+    is flagged, as the history index does on a hosted server; the plan tools read only the bound account's
+    plans), then finish the active plans whose race date has passed. Then each turned-on store's retention. False
+    when the plan tools are on and the account could not be read (no client yet, Garmin failed, the guard refused),
+    bound or not: the next round then comes sooner. A failure is one WARNING line (its type only)."""
+    import local_db as ldb
+
+    path, checked = local_db(features), True
+    try:
+        if plan_tools_wanted(features):
+            plans = ldb.store("plan", path)
+            pid = profile(guard)
+            if pid is not None:
+                plans.bind_account(pid)  # another account than the bound one: flagged, nothing overwritten
+            checked = pid is not None
+            plans.finish_past(_local_today())
+            plans.retention()
+        if checkin_wanted(features):
+            ldb.store("checkin", path).retention()
+        if analysis_wanted(features):
+            ldb.store("analysis", path).retention()
+    except Exception as exc:  # noqa: BLE001 - nothing may stop the server
+        log.warning(LOCAL_UPKEEP_FAILED, _label(exc))
+    return checked
+
+
+def _wait_for_client(client, stop, wait_s):
+    """Until client() gives upstream's Garmin client, at most wait_s seconds, or until `stop` is set."""
+    deadline = time.monotonic() + wait_s
+    while client() is None and time.monotonic() < deadline:
+        if stop.wait(LOCAL_CLIENT_POLL_S):
+            return
+
+
+def start_local_upkeep(features, guard_fn, *, stop=None, client=None, wait_s=LOCAL_CLIENT_WAIT_S):
+    """LOCAL_DB in the app: local_upkeep_round() in a daemon thread at startup, then every LOCAL_UPKEEP_S (every
+    LOCAL_BIND_WAIT_S while the account could not be read), so the server starts at once. With the plan tools the
+    first round waits (up to wait_s) for upstream's Garmin client, which upstream's main() makes after this thread
+    starts. guard_fn gives the call guard; client (tests) finds the Garmin client. `stop` (a threading.Event,
+    tests) ends the loop."""
+    stop = stop or threading.Event()
+    client = client or _local_garmin_client
+
+    def run():
+        if plan_tools_wanted(features):
+            _wait_for_client(client, stop, wait_s)
+        while True:
+            checked = local_upkeep_round(features, guard_fn())
+            if stop.wait(LOCAL_UPKEEP_S if checked else LOCAL_BIND_WAIT_S):
+                return
+
+    thread = threading.Thread(target=run, name="local-db-upkeep", daemon=True)
     thread.start()
     return thread
 

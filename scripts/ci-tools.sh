@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 # Install pinned CI tools into one folder, each download checked by SHA-256.
 #   scripts/ci-tools.sh DIR TOOL...
-#   TOOL: actionlint caddy gitleaks grype hadolint shellcheck
+#   TOOL: actionlint caddy gitleaks grype hadolint shellcheck uv
 # Platforms: Linux x86_64 (GitHub's ubuntu-24.04 runner) and aarch64, macOS
 # arm64 and x86_64.
 # Add DIR to PATH afterwards. A tool already in DIR at the pinned version is
 # kept. To bump a tool, change its four lines below; take each sha256 from the
 # publisher's checksum file on the release page (caddy lists sha512 there:
 # check the download against it, then pin its sha256); caddy must stay the Dockerfile's `FROM caddy:` version
-# (scripts/ci-checks.py pin-drift checks that).
+# (scripts/ci-checks.py pin-drift checks that). uv also installs its uvx; keep it
+# at the version that wrote uv.lock, so CI's `uv lock --check` reads the lock as
+# it was written.
 set -euo pipefail
 
 # tool version platform sha256 url
@@ -37,6 +39,10 @@ shellcheck 0.11.0 linux-x86_64 b7af85e41cc99489dcc21d66c6d5f3685138f06d34651e6d3
 shellcheck 0.11.0 darwin-arm64 339b930feb1ea764467013cc1f72d09cd6b869ebf1013296ba9055ab2ffbd26f https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.darwin.aarch64.tar.gz
 shellcheck 0.11.0 linux-aarch64 68a8133197a50beb8803f8d42f9908d1af1c5540d4bb05fdfca8c1fa47decefc https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.linux.aarch64.tar.gz
 shellcheck 0.11.0 darwin-x86_64 c2c15e08df0e8fbc374c335b230a7ee958c313fa5714817a59aa59f1aa594f51 https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.darwin.x86_64.tar.gz
+uv 0.13.13 linux-x86_64 f5721ccf97321af0b405ca7d615a830a332848e3dfb293bcd93e95c829ab37a9 https://github.com/astral-sh/uv/releases/download/0.13.13/uv-x86_64-unknown-linux-gnu.tar.gz
+uv 0.13.13 darwin-arm64 9e859ab62a9ad9a37ad8f33bb6982fd1529f1d6cd166355b77eb30fec703a5e5 https://github.com/astral-sh/uv/releases/download/0.13.13/uv-aarch64-apple-darwin.tar.gz
+uv 0.13.13 linux-aarch64 0fde2c32458c8679c6abfd391a99a3c313527d777859ac2331aa9882bff0aa9e https://github.com/astral-sh/uv/releases/download/0.13.13/uv-aarch64-unknown-linux-gnu.tar.gz
+uv 0.13.13 darwin-x86_64 3d03adbdd9f943190a6cc21042396d084f5389a2f2fdeea947616ed8f39d90f5 https://github.com/astral-sh/uv/releases/download/0.13.13/uv-x86_64-apple-darwin.tar.gz
 '
 
 die() {
@@ -44,7 +50,7 @@ die() {
 	exit 1
 }
 
-[ $# -ge 2 ] || die "usage: $0 DIR TOOL... (TOOL: actionlint caddy gitleaks grype hadolint shellcheck)"
+[ $# -ge 2 ] || die "usage: $0 DIR TOOL... (TOOL: actionlint caddy gitleaks grype hadolint shellcheck uv)"
 dir=$1
 shift
 case "$(uname -s)-$(uname -m)" in
@@ -83,6 +89,12 @@ for tool in "$@"; do
 		bin=$(find "$tmp" -type f -name "$tool" | head -n 1)
 		[ -n "$bin" ] || die "$tool $version: no '$tool' file in ${url##*/}"
 		mv "$bin" "$dir/$tool"
+		if [ "$tool" = uv ]; then
+			uvx=$(find "$tmp" -type f -name uvx | head -n 1)
+			[ -n "$uvx" ] || die "uv $version: no 'uvx' file in ${url##*/}"
+			mv "$uvx" "$dir/uvx"
+			chmod 0755 "$dir/uvx"
+		fi
 		rm -rf "$tmp"
 		;;
 	*) cp "$file" "$dir/$tool" ;;

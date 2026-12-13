@@ -216,8 +216,38 @@ class StartCheckinSetup(unittest.TestCase):
         def make(dsn):
             raise cs.StoreError("check-in: cannot connect to the database")
 
-        lines = self.run_setup(make)
+        with mock.patch.object(feature_startup, "_retry_wait", return_value=True):
+            lines = self.run_setup(make)
         self.assertEqual(lines, ["check-in: the table could not be created (StoreError)"])
+
+    def test_a_failed_first_attempt_is_tried_again(self):
+        """1.4.1 review C2: one attempt per app start left the table uncreated when the database came up after
+        the app (Railway, Render, an external database), and the tools answered "still starting" until the next
+        start. The setup thread tries again after 5 s, 15 s, 60 s, then every 5 minutes."""
+        store = mock.Mock()
+        store.migrate.side_effect = [cs.StoreError("check-in: cannot connect to the database"), None]
+        waits = []
+        with mock.patch.object(feature_startup, "_retry_wait", side_effect=lambda s: waits.append(s) and False):
+            lines = self.run_setup(lambda dsn: store)
+        self.assertEqual(lines, ["check-in: the table could not be created (StoreError)", "check-in: on"])
+        self.assertEqual(waits, [5])
+        self.assertEqual([c[0] for c in store.method_calls], ["migrate", "migrate", "retention"])
+
+    def test_a_database_that_never_answers_is_one_warning_per_attempt(self):
+        waits = []
+
+        def wait(seconds):
+            waits.append(seconds)
+            return len(waits) >= 6
+
+        def make(dsn):
+            raise cs.StoreError("check-in: cannot connect to postgresql://user:secret@db/x")
+
+        with mock.patch.object(feature_startup, "_retry_wait", side_effect=wait):
+            lines = self.run_setup(make)
+        self.assertEqual(waits, [5, 15, 60, 300, 300, 300])
+        self.assertEqual(lines, ["check-in: the table could not be created (StoreError)"] * 6)
+        self.assertFalse(any("secret" in line for line in lines))
 
     def test_a_failed_deletion_is_one_warning_after_the_table(self):
         store = mock.Mock()

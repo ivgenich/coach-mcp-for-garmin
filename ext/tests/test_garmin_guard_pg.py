@@ -162,6 +162,7 @@ class FakeDB:
 
     def __init__(self):
         self.row = [None, None, None, None, None, 0, None, None]
+        self.outcomes = [None, None, None]  # last_ok_at, last_fail_at, last_fail_group
         self.lock = threading.Lock()
         self.calls = []
         self.fail = False
@@ -209,6 +210,13 @@ class FakeConn:
         db.calls.append(sql.split()[0])
         if sql.startswith("SELECT cooldown_until"):
             return _Cursor(tuple(db.row))
+        if sql is g._SQL_OUTCOMES_READ:
+            return _Cursor(tuple(db.outcomes))
+        if sql is g._SQL_OK:
+            db.outcomes[0] = max(db.outcomes[0] or params["t"], params["t"])
+        elif sql is g._SQL_FAIL:
+            if db.outcomes[1] is None or db.outcomes[1] <= params["t"]:
+                db.outcomes[1], db.outcomes[2] = params["t"], params["g"]
         if sql is g._SQL_TAKE:
             db.row[3], db.row[4], db.row[5] = params["t"], params["d"], params["n"]
         elif sql in g._SQL_COOLDOWN.values():
@@ -453,6 +461,51 @@ class PgOnFake(unittest.TestCase):
             s.close()
         s.close()
 
+    def test_outcomes_from_one_process_reach_the_other(self):
+        worker = self.make()
+        app = g.PgSharedState("postgresql://fake", TZ, clock=self.clock, connect=self.db.connect)
+        worker.record_outcome(NOON, "ok")
+        worker.record_outcome(NOON + 10, "login")
+        self.assertEqual(self.db.outcomes, [NOON, NOON + 10, "login"])
+        got = app.get_outcomes()
+        self.assertEqual((got.last_ok_at, got.last_fail_at, got.last_fail_group), (NOON, NOON + 10, "login"))
+        self.assertTrue(got.failing)
+        # An older failure never replaces a newer one's group.
+        app.record_outcome(NOON + 5, "unavailable")
+        self.assertEqual(self.db.outcomes[1:], [NOON + 10, "login"])
+        # Anything but "ok" and the fixed groups is dropped, never written.
+        before = list(self.db.calls)
+        app.record_outcome(NOON + 20, "bad_input")
+        self.assertEqual(self.db.calls, before)
+
+    def test_successes_reach_the_row_at_most_once_a_minute(self):
+        s = self.make()
+        s.record_outcome(NOON, "ok")
+        s.record_outcome(NOON + 30, "ok")
+        self.assertEqual(self.db.outcomes[0], NOON)
+        s.record_outcome(NOON + 61, "ok")
+        self.assertEqual(self.db.outcomes[0], NOON + 61)
+        # After a failure, the next success is written at once (the owner sees it work again).
+        s.record_outcome(NOON + 70, "rate_limited")
+        s.record_outcome(NOON + 75, "ok")
+        self.assertEqual(self.db.outcomes, [NOON + 75, NOON + 70, "rate_limited"])
+        self.assertFalse(s.get_outcomes().failing)
+
+    def test_a_bad_row_value_is_dropped(self):
+        s = self.make()
+        self.db.outcomes = [float("nan"), NOON, "drop table"]
+        got = s.get_outcomes()
+        self.assertEqual((got.last_ok_at, got.last_fail_at, got.last_fail_group), (None, None, None))
+
+    def test_live_outcomes_never_wait_on_the_database(self):
+        s = self.make(live=True)
+        self.db.gate = threading.Event()  # every connect blocks
+        started = time.monotonic()
+        s.record_outcome(NOON, "login")
+        got = s.get_outcomes()
+        self.assertLess(time.monotonic() - started, 1.0)
+        self.assertEqual(got.last_fail_group, "login")
+
     def test_repr_hides_the_dsn(self):
         self.assertNotIn("fake", repr(self.make()))
 
@@ -474,6 +527,7 @@ class PgReal(unittest.TestCase):
             c.execute(
                 "UPDATE history.guard_state SET cooldown_until = NULL, cooldown_group = NULL, "
                 "rate_limited_until = NULL, login_until = NULL, "
+                "last_ok_at = NULL, last_fail_at = NULL, last_fail_group = NULL, "
                 "last_live_at = NULL, last_token_at = NULL, day_key = NULL, day_count = 0 WHERE id = 1"
             )
 
@@ -510,6 +564,13 @@ class PgReal(unittest.TestCase):
         self.s.clear_cooldown("rate_limited")
         self.assertEqual(other.get_cooldowns(), {})
         self.assertTrue(other.take_token())
+
+    def test_outcomes_shared(self):
+        other = g.PgSharedState(DSN, TZ, clock=self.clock)
+        self.s.record_outcome(NOON, "ok")
+        self.s.record_outcome(NOON + 5, "rate_limited")
+        got = other.get_outcomes()
+        self.assertEqual((got.last_ok_at, got.last_fail_at, got.last_fail_group), (NOON, NOON + 5, "rate_limited"))
 
     def test_migrate_upgrades_a_1_2_3_table(self):
         """A table 1.2.3 made (no per-group columns, a cooldown in the old pair): migrate() adds the columns

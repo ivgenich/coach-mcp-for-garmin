@@ -10,6 +10,7 @@ import json
 import os
 import random
 import re
+import stat
 import tempfile
 import unittest
 from unittest import mock
@@ -300,6 +301,15 @@ class Privacy(unittest.TestCase):
                 code = bt.main([src, "--out", os.path.join(tmp, "report")])
             self.assertEqual(code, 0, err.getvalue())
             self.assertEqual(sorted(os.listdir(os.path.join(tmp, "report"))), ["backtest.json", "backtest.md"])
+            if os.name == "posix":  # security review X12: owner-only, an old file too
+                self.assertEqual(stat.S_IMODE(os.stat(os.path.join(tmp, "report")).st_mode), 0o700)
+                for name in ("backtest.json", "backtest.md"):
+                    path = os.path.join(tmp, "report", name)
+                    self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o600, name)
+                os.chmod(path, 0o644)
+                with contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(bt.main([src, "--out", os.path.join(tmp, "report")]), 0)
+                self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o600)
             self.assertNotIn(str(SENTINEL), out.getvalue())
             with open(os.path.join(tmp, "report", "backtest.json"), encoding="utf-8") as fh:
                 self.assertEqual(json.load(fh)["format"], bt.FORMAT)

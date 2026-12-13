@@ -10,6 +10,13 @@
 {
 	# No admin API and no saved config.
 	admin off
+	# Caddy's own lines leave out reverse_proxy's: when a streamed answer is cut
+	# (a cancelled /mcp call, a restart), it logs a WARN line with the whole
+	# request, its query string and every header but Authorization and Cookie,
+	# past the access log's filter. A 502 still shows in the access log.
+	log default {
+		exclude http.handlers.reverse_proxy
+	}
 	persist_config off
 	# The address Let's Encrypt writes to about the certificate. Optional:
 	# empty, Caddy registers without one.

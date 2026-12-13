@@ -8,7 +8,9 @@ today?" and "how many rate-limit errors did Garmin give this week, and who cause
 
 The recommended backend is **Grafana Cloud Free** (traces, metrics, dashboards and alerts in
 one place, 14 days of data, no card needed). Everything is set in the Railway dashboard: no
-code change, no deploy script flag, nothing running on your computer.
+code change, no deploy script flag, nothing running on your computer. Docker: put the same three
+lines in `.env` and run `docker compose up -d --force-recreate app` (with history search, add
+`worker scheduler`).
 
 Live eval runs (`python -m evals run`, normally the manual GitHub Actions job) can also send
 their traces, with tokens and dollars per model call, to **Langfuse** and to the same Grafana
@@ -89,7 +91,7 @@ your deployment ([deploy-railway.md](deploy-railway.md)).
    in Grafana open **Explore**, pick the traces data source and search for service name
    `coach-mcp-for-garmin`. A trace appears within about a minute.
 
-A wrong value stops the server before it starts, with one `ERR_T...` line in the deploy logs
+A wrong value stops the server before it starts, with one `launch: config error:` line about `TRACING` or `OTEL_...` in the deploy logs
 (`launch.py --check-config` runs these checks; the header value is never printed). Each header
 name must be an HTTP header name (letters, digits and ``!#$%&'*+-.^_`|~``, such as
 `X-Scope-OrgID` or `X_Scope_OrgID`), and each value printable ASCII after URL decoding (`%20` for a

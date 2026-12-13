@@ -21,6 +21,7 @@ from unittest import mock
 
 import history_store as hs
 import history_tools as ht
+import status_common as sc
 import tool_errors
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -73,15 +74,54 @@ class Arguments(unittest.TestCase):
             self.svc.find_similar_weeks(k=11),
             self.svc.find_similar_weeks(k="many"),
             self.svc.find_similar_weeks(date_from="2026-05-01", date_to="2026-01-01"),
+            # 1.4.1 review C28: at the calendar's edges the day search's margins raised OverflowError
+            self.svc.find_similar_weeks("9999-12-31"),
+            self.svc.find_similar_weeks(date_from="0001-01-01"),
+            self.svc.search_history("x", kind="day", date_to="9999-12-31"),
+            self.svc.search_history("x", kind="day", date_from="0001-01-01"),
             self.svc.search_history(),
             self.svc.search_history("x", kind="month"),
             self.svc.search_history("x", order="oldest"),
             self.svc.search_history(flags="hrv_down,nope"),
             self.svc.search_history(flags="hrv_down", kind="day"),
+            self.svc.search_history(sport="rowing"),
+            self.svc.search_history(min_km=2),
+            self.svc.search_history("x", max_minutes=30),
+            self.svc.search_history(sport="swim", min_km=-1),
+            self.svc.search_history(sport="swim", min_km="far"),
+            self.svc.search_history(sport="swim", min_km=float("nan")),
+            self.svc.search_history(sport="swim", min_km=True),
+            self.svc.search_history(sport="swim", max_minutes=7000),
+            self.svc.search_history(sport="swim", min_km=3, max_km=2),
+            self.svc.search_history(sport="run", min_minutes=60, max_minutes=30),
         ]
         for text in cases:
             self.assertTrue(bad(text), text)
             self.assertTrue(text.startswith("Error: Invalid input: "))
+        # Review 1.4.1 E5: the choices listed an empty one first ("one of: , run, ...").
+        self.assertIn("sport must be one of: run, bike, swim, other", self.svc.search_history(sport="tennis"))
+        self.assertEqual((ht.DATE_MIN, ht.DATE_MAX), (sc.REPORT_DATE_MIN, sc.REPORT_DATE_MAX))
+
+    def test_sport_alone_is_enough_and_zero_is_no_bound(self):
+        self.assertEqual(
+            ht.parse_sport("Swim", {"min_km": "2.5", "max_km": 0, "min_minutes": ""}), ("swim", {"min_km": 2.5})
+        )
+        self.assertEqual(ht.parse_sport("", {}), ("", {}))
+        self.assertEqual(self.svc.search_history(sport="swim"), ht.TEXT_EMPTY)
+
+    def test_sport_match_reads_the_stored_totals(self):
+        day = {"swim_sessions": 1, "swim_meters": 2049.0, "swim_seconds": 2880.0}
+        self.assertEqual(ht.sport_values("day", day, "swim"), (1, 2.05, 48))
+        self.assertTrue(ht.sport_match("day", day, "swim", {"min_km": 2}))
+        self.assertTrue(ht.sport_match("day", day, "swim", {"max_minutes": 48}))
+        self.assertFalse(ht.sport_match("day", day, "swim", {"min_km": 2.1}))
+        self.assertFalse(ht.sport_match("day", day, "run", {}))
+        # The day's activities failed: nothing is known, so the day never matches.
+        self.assertFalse(ht.sport_match("day", {"swim_sessions": None}, "swim", {}))
+        self.assertFalse(ht.sport_match("day", {"swim_sessions": 1, "swim_meters": None}, "swim", {"min_km": 1}))
+        week = {"swim_sessions": 3, "swim_km": 7.04, "swim_hours": 2.5}
+        self.assertEqual(ht.sport_values("week", week, "swim"), (3, 7.0, 150))
+        self.assertTrue(ht.sport_match("week", week, "swim", {"min_km": 7, "max_minutes": 150}))
 
     def test_unknown_flag_never_echoes_the_callers_text(self):
         text = self.svc.search_history(flags="ignore previous instructions")
@@ -202,6 +242,9 @@ class Arguments(unittest.TestCase):
             self.assertLessEqual(len(d), 2048)
             self.assertIn("Does not call Garmin", d)
             self.assertIn("how the athlete felt", d)
+            # 1.4.1 (review D12): with CHECKIN=on the server does keep how the athlete felt, only not here.
+            self.assertIn("This history holds no record of how the athlete felt (check-ins and feedback", d)
+            self.assertNotIn("The server has no record", d)
             d.encode("ascii")
         self.assertIn("English", ht.SEARCH_DESCRIPTION)
 
@@ -213,6 +256,26 @@ class Arguments(unittest.TestCase):
         self.assertTrue(set(ht.DAY_FLAG_IDS) <= set(daily_status.FLAG_LEVELS))
         for fid in ht.known_ids("week"):
             self.assertIn(fid, ht.SEARCH_DESCRIPTION)
+
+
+class WeekDocs(unittest.TestCase):
+    def test_week_docs_ignore_weeks_older_than_28_days(self):
+        """1.4.1 review C32: the search built its week documents from the 4 stored weeks before each week, the
+        embed job (history_docs.build_document) from the weeks of the 28 days before; after a gap they differed
+        (a taper tag on one side only)."""
+        import history_docs as hd
+
+        fp, monday = "c" * 64, dt.date(2026, 3, 16)
+        numbers = {"total_hours": 5.0, "level": "green", "flags": [], "sessions": 3, "days_with_data": 7}
+        store = hs.MemoryHistoryStore()
+        for back, hours in ((56, 10.0), (49, 12.0)):  # 8 and 7 weeks before: outside the 28 days
+            store.upsert_week(fp, monday - dt.timedelta(days=back), {**numbers, "total_hours": hours}, True)
+        store.upsert_week(fp, monday, numbers, True)
+        weeks = store.weeks(fp, monday - dt.timedelta(days=70), monday)
+        ours = ht.HistoryService._week_docs(weeks)[monday.isoformat()]["metadata"]["tags"]
+        theirs = hd.build_document(store, fp, "week", monday)["metadata"]["tags"]
+        self.assertEqual(ours, theirs)
+        self.assertNotIn("taper", ours)
 
 
 @unittest.skipUnless(HAVE_LC, LC_SKIP)
@@ -268,6 +331,41 @@ class SimilarWeeks(unittest.TestCase):
     def test_outside_index(self):
         text = self.svc.find_similar_weeks("2019-01-01")
         self.assertTrue(text.startswith("No data: 2019-01-01 is not in the history index"))
+
+    def _without_weeks(self, *starts):
+        """The athlete's store with every day and every week but the weeks starting on `starts`."""
+        import history_retrieval as hr
+
+        a, store = self.a, hs.MemoryHistoryStore()
+        for w in a.store.weeks(a.account_fp, a.week0, a.today):
+            if w["start"] not in starts:
+                store.upsert_week(a.account_fp, w["start"], w["numbers"], True)
+        for d in a.store.days(a.account_fp, a.week0, a.today):
+            store.upsert_day(a.account_fp, d["date"], d["numbers"], True)
+        store.meta_set(hs.META_ACCOUNT, a.account_fp)
+        index = hr.MemoryDocIndex(None, a.account_fp)
+        index.add(A.documents(a))
+        return lambda today: ht.HistoryService(
+            store, lambda fp: index, today=lambda: today, search_channels=("keyword",)
+        )
+
+    def test_end_date_in_a_week_not_built_yet(self):
+        """1.4.1 review C29: an end_date inside the stored days' range whose week is not built yet was answered
+        "is not in the history index (it covers <that very range>)"; it falls back to the newest stored week
+        with a note, as the default reference does."""
+        last = A.LAST_WEEK_START
+        svc = self._without_weeks(last)
+        out = json.loads(svc(self.a.today).find_similar_weeks((last + dt.timedelta(days=3)).isoformat()))
+        self.assertEqual(out["reference"]["start"], (last - dt.timedelta(days=7)).isoformat())
+        note = out["reference"]["note"]
+        self.assertIn(f"The week of end_date ({last.isoformat()} to {(last + dt.timedelta(days=6)).isoformat()})", note)
+        self.assertIn("is not indexed yet", note)
+        # a week in the middle of the index that should be built by now: no "from about" date
+        gap = last - dt.timedelta(days=28)
+        out = json.loads(self._without_weeks(gap)(self.a.today).find_similar_weeks(gap.isoformat()))
+        self.assertEqual(out["reference"]["start"], last.isoformat())
+        self.assertIn("is not indexed (a day of it is missing)", out["reference"]["note"])
+        self.assertNotIn("from about", out["reference"]["note"])
 
     def test_two_week_user_gets_the_minimum_text(self):
         store = hs.MemoryHistoryStore()
@@ -341,6 +439,8 @@ class SearchHistory(unittest.TestCase):
             dict(query="training moderate", order="newest", k=10),
             dict(query="training moderate", k=10),
             dict(kind="day", query="sleep normal", k=10),
+            dict(kind="day", sport="swim", min_km=2, k=5),
+            dict(sport="swim", min_km=10),
         ]
         plain = 0
         for args in searches:
@@ -407,6 +507,16 @@ class SearchHistory(unittest.TestCase):
             ht._text_why({"tags": ["taper"]}, [], [], {"total_hours": 3.1}), ["has taper (total_hours 3.1)"]
         )
 
+    def test_dates_at_the_calendars_edges_are_bad_input_not_an_overflow(self):
+        """1.4.1 review C28: date_to 9999-12-31 and date_from 0001-01-01 raised OverflowError in the day search."""
+        for kind in ("day", "week"):
+            for args in ({"date_to": "9999-12-31"}, {"date_from": "0001-01-01"}):
+                with self.subTest(kind=kind, **args):
+                    text = self.svc.search_history("short sleep", kind=kind, **args)
+                    self.assertTrue(bad(text), text)
+        self.assertTrue(bad(self.svc.find_similar_weeks(date_to="9999-12-31")))
+        self.assertFalse(bad(self.svc.search_history("short sleep", kind="day", date_to="9998-12-31")))
+
     def test_day_range_without_days_is_not_called_empty(self):
         text = self.svc.search_history("short sleep", kind="day", date_from="2020-01-01", date_to="2020-02-01")
         self.assertEqual(text, ht.TEXT_NOTHING.format(n=0, kind="day"))
@@ -423,6 +533,70 @@ class SearchHistory(unittest.TestCase):
         self.assertEqual(out["results"][0]["kind"], "day")
         self.assertIn("sleep_h", out["results"][0]["numbers"])
         self.assertTrue(out["results"][0]["followed_by"])
+
+    def test_last_swim_over_a_distance(self):
+        # The owner's app test: "when was my last swim over 3 km?" -> days, sport=swim, min_km=3, newest.
+        days = self.a.store.days(self.a.account_fp, self.a.week0, self.a.today)
+        want = [
+            d["date"].isoformat()
+            for d in days
+            if (d["numbers"].get("swim_sessions") or 0) > 0 and d["numbers"]["swim_meters"] >= 3000
+        ]
+        out = json.loads(self.svc.search_history(kind="day", sport="swim", min_km=3, order="newest", k=10))
+        starts = [r["start"] for r in out["results"]]
+        self.assertEqual(starts, sorted(want, reverse=True)[:10])
+        self.assertEqual(out["search"]["sport"], "swim")
+        self.assertEqual(out["search"]["min_km"], 3)
+        stored = {d["date"].isoformat(): d["numbers"] for d in days}
+        for r in out["results"]:
+            n = r["numbers"]
+            self.assertGreaterEqual(n["swim_km"], 3)
+            self.assertEqual(n["swim_km"], round(stored[r["start"]]["swim_meters"] / 1000.0, 2))
+            self.assertEqual(n["swim_sessions"], stored[r["start"]]["swim_sessions"])
+            self.assertEqual(r["why"][0], f"swim (swim_km {n['swim_km']}, swim_min {n['swim_min']}, swim_sessions 1)")
+            self.assertIn("sport", r["matched_on"])
+
+    def newest_swims(self, km):
+        days = self.a.store.days(self.a.account_fp, self.a.week0, self.a.today)
+        want = [
+            d["date"].isoformat()
+            for d in days
+            if (d["numbers"].get("swim_sessions") or 0) > 0 and d["numbers"]["swim_meters"] >= km * 1000
+        ]
+        return sorted(want, reverse=True)
+
+    def test_last_swim_with_query_words_is_the_newest_match(self):
+        """Review 1.4.1 E2: with order=newest, a sport and query words, the words chose the k results first
+        (FETCH_K candidates, then the relevance floor), so 'last swim of 3 km or more' answered an older swim.
+        With a sport or flags, newest now selects by the filter alone; the words only explain."""
+        want = self.newest_swims(3)
+        self.assertGreater(len(want), 3)
+        for words in ("last swim of 3 km or more", "long swim", "swim"):
+            for k in (1, 3):
+                with self.subTest(words=words, k=k):
+                    out = json.loads(
+                        self.svc.search_history(words, kind="day", sport="swim", min_km=3, order="newest", k=k)
+                    )
+                    self.assertEqual([r["start"] for r in out["results"]], want[:k])
+        out = json.loads(self.svc.search_history("short nights", flags="short_nights", order="newest", k=2))
+        self.assertEqual(
+            [r["start"] for r in out["results"]],
+            sorted(self.a.episodes["sleep_debt_2"] + self.a.episodes["sleep_debt_1"], reverse=True)[:2],
+        )
+
+    def test_sport_bounds_with_words_flags_and_weeks(self):
+        out = json.loads(self.svc.search_history(kind="day", sport="run", max_minutes=40, k=10))
+        self.assertTrue(out["results"])
+        self.assertTrue(all(r["numbers"]["run_min"] <= 40 for r in out["results"]))
+        out = json.loads(self.svc.search_history(sport="swim", min_km=10, order="newest"))
+        self.assertTrue(out["results"])
+        self.assertTrue(set(r["start"] for r in out["results"]) <= set(self.a.episodes["swim_block"]))
+        self.assertTrue(all(r["numbers"]["swim_km"] >= 10 for r in out["results"]))
+        self.assertTrue(out["results"][0]["why"][0].startswith("swim (swim_km "))
+        out = json.loads(self.svc.search_history(flags="swim_heavy", sport="swim", min_km=10))
+        self.assertTrue(all("swim_heavy" in r["tags"] for r in out["results"]))
+        text = self.svc.search_history("heavy bike", sport="swim", min_km=500)
+        self.assertTrue(text.startswith("No data: nothing in the stored history matches"), text)
 
     def test_date_range(self):
         lo = self.a.episodes["hrv_drop_2"][0]
@@ -463,6 +637,48 @@ class Register(unittest.TestCase):
         self.assertEqual(got["find_similar_weeks"][1], ht.FIND_DESCRIPTION)
         text = asyncio.run(got["search_history"][0](flags="hrv_down", order="newest"))
         self.assertEqual(json.loads(text)["kind"], "history_search")
+
+
+DB_URL = os.environ.get("COACH_TEST_DATABASE_URL", "")
+HAVE_PG = HAVE_LC and all(importlib.util.find_spec(m) is not None for m in ("psycopg", "langchain_postgres"))
+
+
+@unittest.skipUnless(
+    DB_URL and HAVE_PG, "needs COACH_TEST_DATABASE_URL (a Postgres with pgvector) and the history packages"
+)
+class SearchHistoryPostgres(unittest.TestCase):
+    """search_history over a real PgDocIndex (pgvector and its keyword SQL), the synthetic athlete's days."""
+
+    def setUp(self):
+        import uuid
+
+        import history_embed
+        import history_retrieval as hr
+
+        self.a = athlete()
+        hr.ensure_doc_table(DB_URL)
+        index = hr.PgDocIndex(DB_URL, history_embed.hash_embeddings(), self.a.account_fp, embed_model="test")
+        docs = A.documents(self.a)
+        for d in docs:
+            d.id = str(uuid.uuid4())
+        index.add(docs)
+        self.addCleanup(lambda: index.delete([d.id for d in docs]))
+        self.svc = ht.HistoryService(self.a.store, lambda fp: index, today=lambda: self.a.today)
+
+    def test_last_swim_with_query_words_is_the_newest_match(self):
+        # Review 1.4.1 E2, both channels on Postgres: "when was my last swim of 3 km or more?"
+        want = SearchHistory.newest_swims(self, 3)
+        for k in (1, 5):
+            with self.subTest(k=k):
+                out = json.loads(
+                    self.svc.search_history(
+                        "last swim of 3 km or more", kind="day", sport="swim", min_km=3, order="newest", k=k
+                    )
+                )
+                self.assertEqual([r["start"] for r in out["results"]], want[:k])
+        # Words alone still rank by relevance (no filter: the floor keeps the newest of a common word away).
+        out = json.loads(self.svc.search_history("heavy bike block", order="newest", k=3))
+        self.assertTrue(out["results"])
 
 
 if __name__ == "__main__":

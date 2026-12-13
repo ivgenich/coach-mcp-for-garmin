@@ -5,11 +5,41 @@
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/ivgenich/coach-mcp-for-garmin/badge)](https://scorecard.dev/viewer/?uri=github.com/ivgenich/coach-mcp-for-garmin)
 [![Glama MCP server listing](https://glama.ai/mcp/servers/ivgenich/coach-mcp-for-garmin/badges/score.svg)](https://glama.ai/mcp/servers/ivgenich/coach-mcp-for-garmin)
 
-**Ask Claude "How am I today?" and get an answer from your own Garmin data, by fixed rules.**
+**Install the coach on your computer** for Claude Desktop or Claude Code: free, no server. It needs
+[uv](https://docs.astral.sh/uv/getting-started/installation/), on Windows, Linux or a Mac with Apple
+silicon. In `full` mode, first log in to Garmin once in a terminal (your email, password and the
+code Garmin sends):
 
-Most Garmin MCP servers hand Claude raw numbers and leave the verdict to the model. This one
-computes your daily and weekly status on the server by fixed, versioned rules, so Claude reports a
-verdict instead of guessing, and it works in Claude on your phone, not only on your computer.
+```sh
+uvx --python 3.12 --from git+https://github.com/ivgenich/coach-mcp-for-garmin@v1.4.1 coach-garmin-login
+```
+
+- **Claude Desktop:** open
+  [coach-mcp-for-garmin.mcpb](https://github.com/ivgenich/coach-mcp-for-garmin/releases/download/v1.4.1/coach-mcp-for-garmin.mcpb),
+  click **Install**, and fill in the Garmin mode and your time zone. Tick **Keep plans, check-ins and
+  analyses on this computer** to keep those too.
+- **Claude Code:** one line (put your own time zone):
+
+  ```sh
+  claude mcp add garmin-coach --scope user --env GARMIN_AUTH=full --env REPORT_TZ=Europe/London -- uvx --python 3.12 --from git+https://github.com/ivgenich/coach-mcp-for-garmin@v1.4.1 coach-garmin
+  ```
+
+- **On your phone and on claude.ai:** deploy your own server instead: [Quickstart](#quickstart).
+
+`key` mode, the plans and check-ins on your computer, and what works only on a server:
+[Local install](docs/local-install.md).
+
+**A training coach in Claude, on your own Garmin data: verdicts by fixed rules, plans and morning
+check-ins.**
+
+Ask "How am I today?" and the server, not the model, turns last night's recovery and your planned
+workouts into a green, yellow or red level and a recommendation for today, by fixed rules with a
+version number; "How was my week?" gets your week against the one before, the same way. Claude
+reports the verdict instead of guessing. The coach also checks one workout rep by rep against its
+targets and, if you turn them on, builds training plans (a preview) and keeps a morning check-in that
+caps the day's advice. Tell Claude about chest pain, fainting or another warning sign, and Claude is
+told to give no training advice for the day and to send you to a doctor. With your own server it
+works in Claude on your phone too.
 
 [![Illustration with sample data: asked "How am I today?", get_daily_status answers Green, no flags, sleep 6:15, HRV 58 ms, and "Train as planned." for an easy 48-minute run.](docs/assets/daily-status-example.png)](docs/daily-status.md)
 
@@ -17,25 +47,30 @@ verdict instead of guessing, and it works in Claude on your phone, not only on y
 |---|---|
 | "How am I today?" | A green, yellow or red level and a recommendation for today ([Daily status](docs/daily-status.md)) |
 | "How was my week?" | This week against the last one, per sport ([Weekly status](docs/weekly-status.md)) |
+| "How was my swim?" | One workout rep by rep against its planned targets, and a pool swim length by length ([Analyze one activity](docs/analyze-activity.md)) |
 | "Compare November with October" | Totals, averages and changes between two periods |
 | "Show me the climbs on my race course" | A saved Garmin course's climbs and elevation profile (`full` mode) |
 | "Build me a plan for my half marathon" | A training plan, with optional plans turned on (`full` mode, preview: [Training plans](docs/training-plan.md)) |
 | "Feel 2/5, heavy legs, runny nose" | Stored as your morning check-in, and today's advice capped by it (optional, `CHECKIN=on`: [Morning check-in](docs/tools.md#morning-check-in)) |
 
-Coach MCP for Garmin is an MCP server you deploy for yourself. MCP (Model Context Protocol) is the
-open standard Claude uses to call tools on servers like this one: you add your server to Claude as a
-connector, and it works in Claude on the web, in the desktop and mobile apps, and in Claude Code. On
-top of the tools of [Taxuspt/garmin_mcp](https://github.com/Taxuspt/garmin_mcp) it adds the daily
-and weekly status, the comparison of two periods, the course climb profile, the optional plans and
-an optional morning check-in. Their numbers and levels come from fixed, versioned rules on the
-server, so Claude reports them instead of guessing. By default every tool only reads.
+Coach MCP for Garmin is an MCP server you run for yourself: on your computer, or on your own server
+for every Claude app. MCP (Model Context Protocol) is the open standard Claude uses to call tools on
+servers like this one. It wraps the Garmin tools of
+[Taxuspt/garmin_mcp](https://github.com/Taxuspt/garmin_mcp) and adds the daily and weekly status, the
+comparison of two periods, the activity analysis, the course climb profile, the optional plans and
+the optional morning check-in. By default every tool only reads.
 
-> **Read this first.** This project is not affiliated with or endorsed by Garmin. In `full` mode
-> it reaches Garmin through an unofficial interface that may stop working, may breach Garmin's
-> terms and can get your Garmin account restricted; `key` mode uses Garmin's official Personal
-> API under Garmin's own terms, with less data. Several failed Garmin logins in a row can
-> rate-limit your Garmin account for hours or days. Not medical advice. Your Garmin data goes to the
-> AI provider you use. Details: [Risks and privacy](#risks-and-privacy).
+Which Garmin API it uses: in `full` mode, the unofficial Garmin Connect web interface, through the
+[garminconnect](https://github.com/cyberjunky/python-garminconnect) Python library (0.3.22); in `key`
+mode, Garmin's official Personal API, through Garmin's own client,
+[garmin-connect-personal-api-python](https://github.com/garmin/connect-personal-api-python) (1.0.0).
+
+> **Read this first.** This project is not affiliated with or endorsed by Garmin. The unofficial
+> interface of `full` mode may stop working, may breach Garmin's terms of use and can get your
+> Garmin account restricted; `key` mode follows the terms you accept when you create the key, and
+> gives less data. Several failed Garmin logins in a row can rate-limit your Garmin account for
+> hours or days. Not medical advice. Your Garmin data goes to the AI provider you use. Details:
+> [Risks and privacy](#risks-and-privacy).
 
 ## Quickstart
 
@@ -83,7 +118,7 @@ which you can change to `key`.
 | `GARMIN_AUTH` | What you get | How the server reaches Garmin |
 |---|---|---|
 | `full` | Every tool: activities with laps and time in zones, sleep and recovery, training readiness, status and load, planned workouts, courses, records, the daily and weekly status, period comparisons | You log in once on your server's setup page with your Garmin email, password and code; the server keeps Garmin's login tokens. An unofficial interface |
-| `key` | Less: activities, sleep, HRV, daily stats, Body Battery, heart-rate zones and VO2max, the daily and weekly status and period comparisons. No laps or time in zones, weekly stress, training readiness, training status or load, endurance score, lactate threshold, cycling FTP, progress summaries, planned workouts, courses, race predictions, records or training plans | A Garmin Personal API key you create on the Garmin Connect website and paste on the setup page; Garmin's official API, which the server only reads with |
+| `key` | Less: activities, sleep, HRV, daily stats, Body Battery, heart-rate zones and VO2max, the daily and weekly status and period comparisons. No raw laps or time in zones (`analyze_activity` still reads one activity's laps from its file), weekly stress, training readiness, training status or load, endurance score, lactate threshold, cycling FTP, progress summaries, planned workouts, courses, race predictions, records or training plans | A Garmin Personal API key you create on the Garmin Connect website and paste on the setup page; Garmin's official API, which the server only reads with |
 
 Upkeep: `full`, log in again on the setup page about every 6 months; `key`, a new key before it
 expires. [More](docs/garmin-login.md).
@@ -124,10 +159,14 @@ Each person runs their own server, so each person pays for their own hosting.
 - **Your Garmin data** through upstream's read-only tools: activities, sleep, HRV, Body Battery,
   VO2max and more ([every tool, per mode](docs/tools.md)).
 - **Optional, off by default:** [history search](docs/history-search.md) ("find weeks like this
-  one"), [training plans](docs/training-plan.md), [skills](docs/skills.md) (workflow guides for Claude)
-  and [tracing](docs/tracing.md). The plans cover
+  one"), [training plans](docs/training-plan.md) with
+  [feedback per activity](docs/training-plan.md#feedback-per-activity), the
+  [morning check-in](docs/tools.md#morning-check-in),
+  [stored activity analyses](docs/tools.md#stored-activity-analyses) with their trends,
+  [skills](docs/skills.md) (workflow guides for Claude) and [tracing](docs/tracing.md). The plans cover
   running races from 3 km to the marathon, bike and swim events, triathlons, plans of several
-  sports, and a fitness plan with no race. They need history search and `full` mode. They are
+  sports, and a fitness plan with no race. They need `full` mode, and history search on a server or the
+  [local database](docs/local-database.md) on your computer. They are
   training only (hours, km, minutes, metres) and a preview: nothing goes to your Garmin calendar
   unless you turn Garmin writes on (`PLAN_WRITES=on`) and approve each write.
 - **Recipes for claude.ai:** a [coach Project](recipes/coach-project/README.md) and an
@@ -162,7 +201,7 @@ server, with their own Garmin login or key and their own owner secret.
   key. Treat the key like a password.
 - **Not medical advice.** The levels and recommendations are fixed rules over Garmin's numbers,
   for general fitness only. When you tell Claude about chest pain, fainting or another warning
-  sign, the tool descriptions and the coach Project tell it to give no training advice for the day
+  sign, the server instructions, the tool descriptions and the coach Project tell it to give no training advice for the day
   and to send you to a doctor: an instruction to the model, not a guarantee.
 - **What leaves your server.** Your AI client receives the data you ask about and sends it to its
   provider, for example Anthropic for Claude, under that provider's terms and your settings
@@ -220,8 +259,8 @@ This is a personal project, maintained on a best-effort basis, with no SLA.
 
 ## For engineers
 
-- **Evals:** 99 cases in 9 groups (tool choice, faithfulness, safety, error texts, efficiency, key mode,
-  morning report, history search, training plans), 206 case-variants, run Claude against a fake Garmin
+- **Evals:** 138 cases in 11 groups (tool choice, faithfulness, safety, error texts, efficiency, key mode,
+  morning report, history search, training plans, the check-in, rule-oracle days), 291 case-variants, run Claude against a fake Garmin
   world with the server's real tools. Code checks grade every trial; a Haiku judge reports on the rest, and
   each of its rubric items counts only once it agrees with hand labels ([Evals](docs/evals.md#judge-calibration)).
   The committed baselines are graded again offline on every CI run; on 2026-11-24, over the 40 cases of
@@ -248,8 +287,10 @@ All pages, grouped: [docs/README.md](docs/README.md).
   [Fly.io](docs/deploy-fly.md) · [Railway](docs/deploy-railway.md) · [Render](docs/deploy-render.md) ·
   [Garmin modes and login](docs/garmin-login.md) · [Connect Claude](docs/connect-claude.md)
 - **Use:** [Tools](docs/tools.md) · [Daily status](docs/daily-status.md) ·
-  [Weekly status](docs/weekly-status.md) · [Training plans](docs/training-plan.md) ·
-  [History search](docs/history-search.md) · [Skills](docs/skills.md)
+  [Weekly status](docs/weekly-status.md) · [Analyze one activity](docs/analyze-activity.md) ·
+  [Training plans](docs/training-plan.md) ·
+  [History search](docs/history-search.md) · [Skills](docs/skills.md) ·
+  [Local database](docs/local-database.md)
 - **Operate:** [Maintenance](docs/maintenance.md) · [Updates and versions](docs/updates.md) ·
   [Troubleshooting](docs/troubleshooting.md) · [Tracing](docs/tracing.md) ·
   [History worker](docs/history-worker.md)

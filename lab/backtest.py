@@ -87,6 +87,21 @@ class ExportError(ValueError):
 # --- reading the export ------------------------------------------------------------------------------------
 
 
+def make_private_dir(path: str) -> None:
+    """The report folder, owner-only (0700) when this call creates it (security review X12: the reports hold
+    the dates of illness episodes and pain)."""
+    os.makedirs(path, mode=0o700, exist_ok=True)
+
+
+def write_private(path: str, text: str) -> None:
+    """One report file, owner-only (0600) from its creation; a file already there is replaced and set to 0600."""
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        if hasattr(os, "fchmod"):
+            os.fchmod(fh.fileno(), 0o600)
+        fh.write(text)
+
+
 def _day(value: Any) -> Optional[dt.date]:
     try:
         return dt.date.fromisoformat(str(value)[:10])
@@ -684,12 +699,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print(f"backtest: cannot read the export: {exc}", file=sys.stderr)
         return 2
     report = backtest(export, account)
-    os.makedirs(args.out, exist_ok=True)
-    with open(os.path.join(args.out, "backtest.json"), "w", encoding="utf-8") as fh:
-        json.dump(report, fh, indent=2, sort_keys=True)
-        fh.write("\n")
-    with open(os.path.join(args.out, "backtest.md"), "w", encoding="utf-8") as fh:
-        fh.write(render_md(report))
+    make_private_dir(args.out)
+    write_private(os.path.join(args.out, "backtest.json"), json.dumps(report, indent=2, sort_keys=True) + "\n")
+    write_private(os.path.join(args.out, "backtest.md"), render_md(report))
     cov = report["coverage"]
     print(
         f"backtest: {cov.get('days_in_range', 0)} days, {cov.get('replayed_fully', 0)} replayed fully, "

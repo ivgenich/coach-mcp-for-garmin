@@ -59,6 +59,12 @@ TEXT_OTHER_ACCOUNT = (
     "so check-ins are off. The server owner can sign in to that account again, or start over with "
     "HISTORY_FORGET=yes (docs/history-search.md#forgetting)."
 )
+# The local database (LOCAL_DB): HISTORY_FORGET needs DATABASE_URL, so the way out is deleting the file.
+TEXT_OTHER_ACCOUNT_LOCAL = (
+    "No data: the local database belongs to another Garmin account than the one this server is signed in to, so "
+    "check-ins are off. Sign in to that account again, or quit Claude and delete the database file to start over "
+    "(docs/local-database.md)."
+)
 TEXT_DB = "No data: the check-in database did not answer; nothing was stored. Try again in a few minutes."
 TEXT_STARTING = (
     "No data: the check-in database is still starting (its table is being created); nothing was stored. Try "
@@ -104,14 +110,15 @@ def log_description() -> str:
     LOG_DESCRIPTION_HEAD, read at registration."""
     import daily_status
 
-    return daily_status.RED_FLAG_NOTE + "\n\n" + LOG_DESCRIPTION_HEAD
+    return daily_status.RED_FLAG_NOTE + "\n\n" + daily_status.RED_FLAG_LOG + " " + LOG_DESCRIPTION_HEAD
 
 
 GET_DESCRIPTION = (
     "The athlete's stored morning check-ins of the last `days` days (1-90, default 14), newest first: feel, legs, "
-    "symptoms, pain, pain_location and sharp per date, null for a field not answered. Reads only this server's "
-    "database, never Garmin; check-ins are kept 90 days. Use it when the athlete asks what is stored. Report the "
-    "values as given and never fill in a field."
+    "symptoms, pain, pain_location and sharp per date, null for a field not answered. The check-ins come from this "
+    "server's database, not from Garmin (one Garmin read every 6 hours at most tells which account is signed in); "
+    "they are kept 90 days. Use it when the athlete asks what is stored. Report the values as given and never fill "
+    "in a field."
 )
 
 
@@ -245,7 +252,7 @@ class CheckinService:
             return TEXT_NO_ACCOUNT
         if isinstance(exc, cs.AccountRefused):
             self.forget_account()
-            return TEXT_OTHER_ACCOUNT
+            return TEXT_OTHER_ACCOUNT_LOCAL if getattr(store, "LOCAL", False) else TEXT_OTHER_ACCOUNT
         if isinstance(exc, garmin_guard.GuardBlocked):
             return tool_errors.client_text(tool_errors.RATE_LIMITED)
         if isinstance(exc, GarminLookupFailed):
@@ -382,12 +389,18 @@ class CheckinService:
         rows = self.records_between(account_hint, day, day)
         return rows[0] if rows else None
 
-    def records_between(self, account_hint: Optional[str], start: dt.date, end: dt.date) -> List[Dict[str, Any]]:
+    def records_between(
+        self, account_hint: Optional[str], start: dt.date, end: dt.date
+    ) -> Optional[List[Dict[str, Any]]]:
         """checkin.checkins_between's reader (get_weekly_status, 1.3.2): the records of start..end, oldest first,
-        in record_out()'s form; [] without an account. The account and the failures are record_for's."""
+        in record_out()'s form; [] without an account. None when start is before the retention cutoff: part of
+        the span is deleted, so a count would be short (1.4.1 review C30; get_weekly_status then has no block,
+        as for an older week). The account and the failures are record_for's."""
         hint = _profile_id({"userProfileId": account_hint})
         try:
             store = self._store()
+            if start < store.cutoff():
+                return None
             fp = self.account(store, hint)
             rows = store.checkins(fp, start, end)
         except NoAccount:
@@ -409,10 +422,17 @@ _STORE_LOCK = threading.Lock()
 
 
 def store_from_config(cfg: Any) -> Any:
-    """The app's PgCheckinStore on DATABASE_URL (built once, on the first call that needs it)."""
+    """The app's PgCheckinStore on DATABASE_URL, or with LOCAL_DB the local file's (local_db), built once, on the
+    first call that needs it."""
     with _STORE_LOCK:
         if "store" not in _STORE:
-            _STORE["store"] = cs.PgCheckinStore(getattr(cfg, "database_url", None) or "")
+            path = getattr(cfg, "local_db", None)
+            if path:
+                import local_db
+
+                _STORE["store"] = local_db.store("checkin", path)
+            else:
+                _STORE["store"] = cs.PgCheckinStore(getattr(cfg, "database_url", None) or "")
         return _STORE["store"]
 
 

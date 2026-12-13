@@ -827,11 +827,13 @@ class PgDocIndex:
             ids.append(str(d.id) if getattr(d, "id", None) else doc_uuid(self.account_fp, m["doc_id"]))
         if not prepared:
             return 0
+        import history_embed
+
         try:
             with no_tracing():
                 self.store().add_documents(prepared, ids=ids)
-        except HistoryUnavailable:
-            raise
+        except (HistoryUnavailable, history_embed.ModelUnavailable):
+            raise  # a missing model is not a database error: embed_doc defers the job for it (no attempt used)
         except Exception:  # noqa: BLE001
             log.warning("history vector add: %s", DB_ERROR_TEXT)
             raise HistoryUnavailable("database") from None

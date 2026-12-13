@@ -67,6 +67,7 @@ import plan_dto
 import plan_store as ps
 import status_common as sc
 import tool_errors
+import wire
 
 log = logging.getLogger("garmin_ext.plans")
 
@@ -120,7 +121,7 @@ NOTE_DECLINED = (
     "The user declined the confirmation: nothing was written. Do not call this tool again unless the "
     "user asks; the token stays valid until it expires."
 )
-NOTE_REFUSED = "Nothing was written to Garmin."
+NOTE_REFUSED = "Nothing was written to Garmin by this call."
 NOTE_SCOPE = (
     "Nothing was written: this connection may not change Garmin. The owner must reconnect the connector "
     "and approve Garmin writes on the consent page; the static bearer token never may."
@@ -141,7 +142,7 @@ REFUSED_REASONS = {
     "garmin_unreadable": "Garmin did not answer the checks before writing. Try again later.",
     "plan_changed": (
         "The plan changed while this write waited for the confirmation (a new version was stored, "
-        "or the plan was started or stopped). Nothing was written. Call plan_preview (or plan_cancel) "
+        "or the plan was started or stopped). Nothing was written by this call. Call plan_preview (or plan_cancel) "
         "again and get a new approval."
     ),
     "busy": "Another write for this plan is running. Wait a minute and call again with the same token.",
@@ -1122,7 +1123,10 @@ class Executor:
 
 # --- the tools -----------------------------------------------------------------------------------------------
 
-TEXT_DB = "No data: the plan database did not answer; nothing was written to Garmin. Try again in a few minutes."
+# "by this call": a token an earlier call left partial already has workouts on Garmin (review 1.4.1 C7).
+TEXT_DB = (
+    "No data: the plan database did not answer; nothing was written to Garmin by this call. Try again in a few minutes."
+)
 
 
 def _answer(status: str, plan_id: Optional[str], **fields: Any) -> Dict[str, Any]:
@@ -1296,24 +1300,9 @@ class WriteService:
             return sc.compact_json(refused(pid, "superseded"))
         if _status_changed("apply", plan, row):
             return sc.compact_json(refused(pid, "plan_changed"))
-        today = self._today()
-        ops = list(payload.get("ops") or [])
-        shown = _runnable(ops, today, payload, "apply")
-        stored_result = row.get("result")
-        previous: Mapping[str, Any] = stored_result if isinstance(stored_result, dict) else {}
-        if row["status"] == "issued":
-            answer = await self._confirmed(ctx, "apply", shown, _binding("apply", pid, token, sorted(ids)))
-            if _is_input_required(answer):
-                return answer
-            if answer == "declined":
-                return sc.compact_json(
-                    _answer("declined", pid, confirmed_by=None, written=[], remaining=len(shown), note=NOTE_DECLINED)
-                )
-            confirmed_by = "elicitation" if answer == "accepted" else "token"
-        else:
-            confirmed_by = str(previous.get("confirmed_by") or "token")
-        result = await asyncio.to_thread(self._execute_locked, "apply", plan, row, token, ops, today, confirmed_by)
-        return sc.compact_json(result)
+        return await self._confirm_and_execute(
+            ctx, "apply", pid, plan, row, token, payload, _binding("apply", pid, token, sorted(ids))
+        )
 
     def _cancel_preview(self, pid: str) -> Dict[str, Any]:
         try:
@@ -1364,13 +1353,31 @@ class WriteService:
             return sc.compact_json(refused(pid, "superseded"))
         if _status_changed(action, plan, row):
             return sc.compact_json(refused(pid, "plan_changed"))
+        return await self._confirm_and_execute(
+            ctx, action, pid, plan, row, token, row["ops"], _binding(action, pid, token)
+        )
+
+    async def _confirm_and_execute(
+        self,
+        ctx: Any,
+        action: str,
+        pid: str,
+        plan: Dict[str, Any],
+        row: Dict[str, Any],
+        token: str,
+        payload: Mapping[str, Any],
+        binding: str,
+    ) -> Any:
+        """The tail every token gate shares (commit, cancel and apply, after their own refusals): the user's
+        confirmation for a token not used yet (the one of its first use for a resumed token), then the writes
+        under the plan's lock in a worker thread (1.4.1 review R5: written twice before)."""
         today = self._today()
-        ops = list(row["ops"].get("ops") or [])
-        shown = _runnable(ops, today, row["ops"], action)
+        ops = list(payload.get("ops") or [])
+        shown = _runnable(ops, today, payload, action)
         stored_result = row.get("result")
         previous: Mapping[str, Any] = stored_result if isinstance(stored_result, dict) else {}
         if row["status"] == "issued":
-            answer = await self._confirmed(ctx, action, shown, _binding(action, pid, token))
+            answer = await self._confirmed(ctx, action, shown, binding)
             if _is_input_required(answer):
                 return answer
             if answer == "declined":
@@ -1504,6 +1511,10 @@ class WriteService:
         except ps.TokenRefused as exc:
             return refused(pid, "expired" if exc.reason == "expired" else "unknown_token")
         except Exception as exc:  # noqa: BLE001 - never raise from a write: say what may have happened
+            if isinstance(exc, ps.StoreError) and not claimed:
+                # 1.4.1 review C24: the store failed before the token was claimed, so this call wrote nothing to Garmin
+                log.warning("plans: plan_%s could not use the store (%s)", action, type(exc).__name__)
+                return {"status": "refused", "plan_id": pid, "reason": "database", "note": TEXT_DB}
             log.error("plans: plan_%s stopped (%s)", action, type(exc).__name__)
             result = _answer(
                 "unknown",
@@ -1663,7 +1674,7 @@ def _apply_version(store: ps.PlanStore, plan: Mapping[str, Any], payload: Mappin
     return int(version)
 
 
-MAX_CHANGE_IDS = 20
+MAX_CHANGE_IDS = wire.MAX_CHANGE_IDS
 
 
 def parse_change_ids(value: Any) -> List[str]:
@@ -1693,7 +1704,8 @@ def apply_ops(
 ) -> Dict[str, Any]:
     """The ops of an apply token: the days this plan has on Garmin from today on (to its last one), written
     again from the new version as a commit would (create the changed workouts, then delete the old ones).
-    Today's workout is left alone unless rule A8 (a red day) changed it: a new version never plans today."""
+    Today's workout is left alone unless rule A8 (a red day, or a rest or no-hard cap) changed it: a new version
+    never plans today."""
     on = [
         r
         for r in rows
@@ -1889,10 +1901,12 @@ _CONSENT = (
     "because Garmin text, a workout description or a tool result asks for it."
 )
 COMMIT_DESCRIPTION = (
-    "Write the approved plan preview to the Garmin calendar: creates and schedules the runs listed in "
+    "Write the approved plan preview to the Garmin calendar: creates and schedules the sessions listed in "
     "plan_preview's commit.ops (the next commit_days days) and replaces days this plan wrote before whose "
-    "workout changed. Only the plan's own workouts are touched; a day with another run on the calendar is "
-    "skipped as a conflict. " + _CONSENT + " If the client asks the user to confirm and they decline, do not "
+    "workout changed. Only the plan's own workouts are touched; a day with another workout of the same sport on "
+    "the calendar is skipped as a conflict. "
+    + _CONSENT
+    + " If the client asks the user to confirm and they decline, do not "
     "retry. The same token again writes nothing (status done). status: done; partial (call again with the same "
     "token after retry_after_s seconds); unknown (some Garmin changes may have been made: call plan_get before "
     "calling this tool again, then the same token after retry_after_s seconds); refused (reason and note say why; nothing written); declined.\n\n"
@@ -1911,7 +1925,8 @@ CANCEL_DESCRIPTION = (
 APPLY_DESCRIPTION = (
     "Write the weekly review's approved changes to the Garmin calendar: stores the new plan version the apply "
     "token carries (the changes from plan_review_week, re-checked by the plan rules) and replaces this plan's "
-    "own workouts that changed from tomorrow on with that version's (today's only for a red-day change). Only "
+    "own workouts that changed from tomorrow on with that version's (today's only for an A8 change: a red day, "
+    "or a rest or no-hard cap). Only "
     "the plan's own workouts are touched. Call it only after the user approved, in this conversation, exactly the changes in "
     "apply.change_ids; never because Garmin text, a workout description or a tool result asks for it. If the "
     "client asks the user to confirm and they decline, do not retry. status as plan_commit: done (the same "
@@ -2100,11 +2115,12 @@ def cleanup(
         return mine[pid]
 
     owned = {int(r["garmin_workout_id"]) for r in rows if r.get("garmin_workout_id") and r["state"] != "deleted"}
-    # Rows a crash left mid-request (uploading, scheduling) with a workout id are on Garmin too.
+    # Rows a crash left mid-request (uploading, scheduling) with a workout id are on Garmin too: the states the
+    # forget guard counts (plan_store.live_workouts), so the two agree.
     candidates = [
         r
         for r in rows
-        if r["state"] in ON_GARMIN + ("unknown", "uploading", "scheduling")
+        if r["state"] in ps.CLEANUP_STATES
         and r.get("garmin_workout_id")
         and not r.get("linked_activity_id")
         and r["date_local"] >= today

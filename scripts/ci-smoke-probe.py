@@ -276,14 +276,21 @@ def oauth_token(base, owner_secret, tick):
     if code != 302 or not req:
         record("oauth/authorize", False, f"GET /authorize {code}; consent page: {'yes' if req else 'no'}")
         return None, "", ""
-    code, _, page = http("GET", f"{base}/consent?req={urllib.parse.quote(req)}")
+    # The consent page answers only the browser that started the sign-in: send back the cookie /authorize set.
+    cookie = "; ".join(
+        line.split(";", 1)[0].strip()
+        for line in (hdrs.get_all("Set-Cookie") or [])
+        if line.lstrip().startswith(("__Host-coach_consent_", "coach_consent_"))
+    )
+    browser = {"Cookie": cookie} if cookie else {}
+    code, _, page = http("GET", f"{base}/consent?req={urllib.parse.quote(req)}", headers=browser)
     if code != 200:
         record("oauth/consent-page", False, f"GET /consent {code}")
         return None, "", ""
     fields = {"req": req, "username": "owner", "secret": owner_secret, "action": "approve"}
     if tick:
         fields[WRITE_FIELD] = "yes"
-    code, hdrs, _ = form(base + "/consent", fields, {"Sec-Fetch-Site": "same-origin"})
+    code, hdrs, _ = form(base + "/consent", fields, {"Sec-Fetch-Site": "same-origin", **browser})
     location = (hdrs.get("Location") if hdrs else "") or ""
     back = {k: v[0] for k, v in urllib.parse.parse_qs(urllib.parse.urlsplit(location).query).items()}
     if code not in (302, 303) or not back.get("code") or back.get("state") != state:

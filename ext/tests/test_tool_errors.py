@@ -1114,6 +1114,10 @@ class ValidationDetail(unittest.TestCase):
 class ClientText(unittest.TestCase):
     """client_text(): the fixed text of each group."""
 
+    def setUp(self):
+        self.addCleanup(te.use_local_texts, te._LOCAL["on"])
+        te.use_local_texts(False)  # a hosted server's texts, whatever another test left
+
     def test_texts(self):
         for group, want in CLIENT_TEXTS.items():
             with self.subTest(group):
@@ -1285,6 +1289,77 @@ class NewRef(unittest.TestCase):
             self.assertRegex(ref, r"^[0-9a-f]{8}$")
             text = te.client_text(te.INTERNAL, ref=ref)
             self.assertTrue(text.startswith(f"Error: Internal server error (ref {ref})"))
+
+
+class RedactInternal(unittest.TestCase):
+    """redact_internal() (security review S9): redact(), then a quoted literal that is not a field name is hidden."""
+
+    def test_hiding_an_open_quote_never_passes_the_limit(self):
+        # Found by the log_redact fuzz target: a line that fits but ends inside an open literal grew by one
+        # character when the literal was closed as '…'.
+        e = th.ELLIPSIS
+        for limit in range(0, 16):
+            for text in ("'x'ab'" + e, "'x'ab'c", "'x'\u0680\u200c\u0680'abcdefgh", "a'" + e):
+                got = te.redact_internal(text, limit)
+                self.assertLessEqual(len(got), max(limit, 1), (text, limit, got))
+
+    def test_quoted_values(self):
+        e = th.ELLIPSIS
+        for text, want in (
+            ("could not convert string to float: 'Morning run with Jane'", f"could not convert string to float: '{e}'"),
+            ("invalid literal for int() with base 10: '5:30'", f"invalid literal for int() with base 10: '{e}'"),
+            ("KeyError: 'dailySleepDTO'", "KeyError: 'dailySleepDTO'"),
+            (KeyError("dailySleepDTO"), "'dailySleepDTO'"),  # the exception itself, as log_privacy passes it
+            ("'NoneType' object has no attribute 'get'", "'NoneType' object has no attribute 'get'"),
+            ("module 'os' has no attribute 'fchmod'", "module 'os' has no attribute 'fchmod'"),
+            (
+                "unsupported operand type(s) for +: 'int' and 'NoneType'",
+                "unsupported operand type(s) for +: 'int' and 'NoneType'",
+            ),
+            # Security review X6: a one-word value is not a field name where Python quotes a value.
+            ('no key "summaryId" in "Jane Doe"', f"no key '{e}' in '{e}'"),
+            ("'' and '_x9'", f"'' and '{e}'"),
+            ("could not convert string to float: 'Dvorak'", f"could not convert string to float: '{e}'"),
+            ("'dana_cohen84'", f"'{e}'"),
+            ("'Jane' and 'str'", f"'{e}' and '{e}'"),
+            (
+                "'<' not supported between instances of 'str' and 'NoneType'",
+                f"'{e}' not supported between instances of 'str' and 'NoneType'",
+            ),
+            (
+                "url https://connectapi.garmin.com/usersummary-service/usersummary/daily/Jane?d=1",
+                "url https://connectapi.garmin.com/usersummary-service/" + e,
+            ),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(te.redact_internal(text), want)
+
+    def test_long_mixed_and_unquoted_values(self):
+        """Security review X6: past 512 characters, both quote kinds, unquoted ids and coordinates, a cut literal."""
+        e = th.ELLIPSIS
+        long_value = "could not convert string to float: '" + "Dana Cohen easy run " * 30 + "'"
+        self.assertEqual(te.redact_internal(long_value), f"could not convert string to float: '{e}'")
+        mixed = "could not convert string to float: " + repr("""Tom's "easy" run with Dana""")
+        self.assertEqual(te.redact_internal(mixed), f"could not convert string to float: '{e}'")
+        self.assertEqual(
+            te.redact_internal("Garmin said: profile 12345678 at 32.0853,34.7818 (char 15)"),
+            f"Garmin said: profile {e} at {e},{e} (char 15)",
+        )
+        self.assertEqual(te.redact_internal(KeyError(1234567890123)), e)
+        for limit in (60, 120, 2000):
+            for size in (10, 100, 5000):
+                with self.subTest(limit=limit, size=size):
+                    line = te.redact_internal("float: '" + "Dana Cohen " * size + "'", limit)
+                    self.assertNotIn("Dana", line)
+                    self.assertLessEqual(len(line), limit)
+
+    def test_limit_and_secrets(self):
+        token = "TEST-ONLY-" + secrets.token_urlsafe(32)
+        with te.secret_scope(token):
+            line = te.redact_internal(f"'{token}' " * 400, 120)
+        self.assertLessEqual(len(line), 120)
+        self.assertNotIn(token, line)
+        self.assertEqual(te.redact_internal(None), "None")
 
 
 class Redact(unittest.TestCase):
@@ -1504,6 +1579,10 @@ def fake_api_key():
 class KeyModeClientText(unittest.TestCase):
     """Key mode changes the LOGIN and NO_DATA texts only, after their first words."""
 
+    def setUp(self):
+        self.addCleanup(te.use_local_texts, te._LOCAL["on"])
+        te.use_local_texts(False)  # a hosted server's texts, whatever another test left
+
     def test_texts(self):
         for group in te.GROUPS:
             with self.subTest(group):
@@ -1552,6 +1631,34 @@ class KeyModeClientText(unittest.TestCase):
         slipped = garmin_error("GarminPersonalApiError", "the request timed out", module="garmin_personal_api.errors")
         self.assertEqual(te.classify_exception(slipped)[0], te.UNAVAILABLE)
         self.assertEqual(te.classify_exception(RuntimeError("the request timed out"))[0], te.INTERNAL)
+
+
+class LocalClientText(unittest.TestCase):
+    """A local install (stdio): the login text names coach-garmin-login, or the server's settings in key mode;
+    every other text stays as it is."""
+
+    def setUp(self):
+        self.addCleanup(te.use_local_texts, te._LOCAL["on"])
+        te.use_local_texts(True)
+
+    def test_texts(self):
+        full, key = te.client_text(te.LOGIN), te.client_text(te.LOGIN, key_mode=True)
+        self.assertIn("run coach-garmin-login in a terminal", full)
+        self.assertIn("this server's settings in Claude", key)
+        for text in (full, key):
+            self.assertTrue(text.isascii() and text.isprintable())
+            self.assertLessEqual(len(text), 300)
+            self.assertTrue(text.startswith("Error: Garmin login missing or expired. "))
+            self.assertEqual(te.classify_text(text)[0], te.LOGIN)
+            for word in ("garmin-mcp-auth", "on the server", "owner"):
+                self.assertNotIn(word, text)
+        for group in te.GROUPS:
+            if group != te.LOGIN:
+                with self.subTest(group):
+                    self.assertEqual(te.client_text(group, ref=REF), CLIENT_TEXTS[group])
+        te.use_local_texts(False)
+        self.assertEqual(te.client_text(te.LOGIN), CLIENT_TEXTS[te.LOGIN])
+        self.assertEqual(te.client_text(te.LOGIN, key_mode=True), KEY_MODE_TEXTS[te.LOGIN])
 
 
 class RegisterSecret(unittest.TestCase):

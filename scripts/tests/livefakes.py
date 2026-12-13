@@ -9,6 +9,8 @@
 Fake data only: every token or secret is built at run time by the tests.
 """
 
+import hashlib
+import importlib.util
 import json
 import os
 import shutil
@@ -250,6 +252,35 @@ def release_image_files(version="1.0.0"):
     }
 
 
+def write_bundle_files(repo, version):
+    """The files scripts/build-mcpb.py bundles (R14), the real script itself, and a server.json that names the
+    bundle they make."""
+    with open(os.path.join(ROOT, "scripts", "build-mcpb.py"), encoding="utf-8") as f:
+        repo.write("scripts/build-mcpb.py", f.read(), 0o755)
+    with open(os.path.join(ROOT, "packaging", "mcpb", "manifest.json"), encoding="utf-8") as f:
+        repo.write("packaging/mcpb/manifest.json", f.read())
+    for rel, text in (
+        ("pyproject.toml", f'[project]\nname = "x"\nversion = "{version}"\n'),
+        ("uv.lock", "version = 1\n"),
+        ("NOTICE", "notice\n"),
+        ("packaging/coach_garmin/__init__.py", ""),
+        ("config/enabled-tools.txt", "get_stats\n"),
+        ("config/enabled-tools-key.txt", "get_stats\n"),
+        ("vendor/garmin_mcp/__init__.py", ""),
+    ):
+        repo.write(rel, text)
+    spec = importlib.util.spec_from_file_location("build_mcpb_fake", os.path.join(ROOT, "scripts", "build-mcpb.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    data, _ = module.bundle(repo.path)
+    url = module.RELEASE_URL.format(version=version)
+    entry = {
+        "version": version,
+        "packages": [{"registryType": "mcpb", "identifier": url, "fileSha256": hashlib.sha256(data).hexdigest()}],
+    }
+    repo.write("server.json", json.dumps(entry, indent=2) + "\n")
+
+
 def good_repo(path, version="1.0.0", changelog_day=None):
     """A repository that passes release-check (with a fake gitleaks that finds nothing)."""
     repo = GitRepo(path)
@@ -265,6 +296,7 @@ def good_repo(path, version="1.0.0", changelog_day=None):
     repo.write("scripts/tool.py", "#!/usr/bin/env python3\nprint('x')\n", 0o755)
     repo.write("scripts/helper.py", "X = 1\n")
     repo.write("CHANGELOG.md", "# Changelog\n\n## [Unreleased]\n\n## [0.0.0] - 2000-01-01\n")
+    write_bundle_files(repo, version)
     repo.commit("first")
     day = changelog_day or repo.head_utc_day()
     repo.write("CHANGELOG.md", f"# Changelog\n\n## [Unreleased]\n\n## [{version}] - {day}\n\n### Added\n- all\n")

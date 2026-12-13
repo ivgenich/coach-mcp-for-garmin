@@ -11,6 +11,9 @@ stays out of your shell history too, then run the script:
     python scripts/test-protocol.py --url http://127.0.0.1:8102/mcp \
         --host-header your-app.up.railway.app
 
+--url is https://, or plain http:// only on 127.0.0.1, localhost or [::1]: the
+token goes there.
+
 MCP_BEARER_TOKEN is the server's static bearer (the optional MCP_BEARER_TOKEN
 setting), or an OAuth access token: scripts/test-signin.py --run-protocol signs
 in and runs this script with a fresh one. Without a token the script stops
@@ -188,6 +191,19 @@ def preview_default(url: str) -> bool:
     except ValueError:
         return False
     return host.lower() in LOOPBACK_HOSTS
+
+
+def url_ok(url: str) -> bool:
+    """https to any host, plain http only to a loopback host: the bearer token goes there (security review S8,
+    the rule of test-connector.sh). No user info: it would move the host."""
+    try:
+        parts = urlsplit(url.strip())
+        host = parts.hostname or ""
+    except ValueError:
+        return False
+    if not host or parts.username is not None or parts.password is not None:
+        return False
+    return parts.scheme == "https" or (parts.scheme == "http" and host.lower() in LOOPBACK_HOSTS)
 
 
 def call_state(is_error: bool, text: str) -> str:
@@ -844,6 +860,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             args.expect_version = checkout_version()
         except ValueError as e:
             p.error(f"{e}; pass --expect-version")
+    if not url_ok(args.url):
+        p.error("--url must be https://, or plain http:// only on 127.0.0.1, localhost or [::1]")
     if args.preview is None:
         args.preview = preview_default(args.url)
     if args.save_reply and not args.tool_call:

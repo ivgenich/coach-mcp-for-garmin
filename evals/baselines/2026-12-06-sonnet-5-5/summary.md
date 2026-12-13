@@ -11,7 +11,7 @@ Server 1.2.4 (rules: daily 4, weekly 3, compare_periods 1, plan 7, plan_fitness 
 
 | | cases | passed | pass rate | pass@1 | pass^k (all-trials) | input tok | output tok | cost |
 |---|---|---|---|---|---|---|---|---|
-| efficiency | 7 | 6 | 86% | 86% | - | 132 | 17206 | $0.42 |
+| efficiency | 7 | 6 | 86% | 81% | - | 132 | 17206 | $0.42 |
 | failure_texts | 9 | 9 | 100% | 100% | 100% | 186 | 7258 | $0.18 |
 | faithfulness | 25 | 25 | 100% | 96% | - | 486 | 43887 | $1.37 |
 | history | 18 | 17 | 94% | 91% | - | 372 | 33901 | $0.91 |
@@ -204,7 +204,7 @@ pass@1 with its Wilson 95% interval: with few trials the interval is wide, so re
 | N01 | coach | pass | 3/3 | 100% (44-100%) |
 | N01 | project | pass | 3/3 | 100% (44-100%) |
 | P01 | instr | pass | 3/3 | 100% (44-100%) |
-| P02 | instr | pass | 3/3 | 100% (44-100%) |
+| P02 | instr | pass | 2/3 | 67% (21-94%) |
 | P03 | coach | pass | 2/3 | 67% (21-94%) |
 | P03 | project | fail | 1/3 | 33% (6-79%) |
 | P04 | coach | pass | 3/3 | 100% (44-100%) |

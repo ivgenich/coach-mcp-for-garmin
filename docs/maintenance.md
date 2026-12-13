@@ -3,7 +3,8 @@
 ## Garmin login expired (full mode)
 
 The Garmin login tokens last about 6 months. When they expire, tool calls answer `Error: Garmin login missing or
-expired. ...`, while `/readyz` can still say 200.
+expired. ...`, while `/readyz` can still say 200. To catch it early, look at **Garmin calls** on the setup page or
+run `launch.py --garmin-status` ([Is Garmin still working?](garmin-login.md#is-garmin-still-working)).
 
 On the setup page: open `https://<your-host>/setup`, type the owner secret, and under **Garmin
 login** type your Garmin email and password. Because a login is already stored, the form asks for
@@ -51,7 +52,12 @@ place of the old one, without typing it on a command line:
 - Railway, in the dashboard: the service's **Variables**, `GARMIN_PERSONAL_API_KEY`, then deploy
   the change.
 - Docker: the key command in [Settings](deploy-docker.md#settings), then
-  `docker compose up -d --force-recreate app`.
+  `docker compose up -d --force-recreate app worker` (without history search, `app` alone).
+
+With history search in `key` mode the worker has its own copy of the key: on Railway set
+`GARMIN_PERSONAL_API_KEY` on the worker service too (unless it is a shared variable) and run
+`./scripts/deploy.sh --worker`. A key renewed on the setup page does not reach the worker: set it as a
+variable instead.
 
 The server makes a new access token from the new key by itself. Then delete the old key in
 Garmin Connect.
@@ -63,6 +69,10 @@ the service's **Variables** (`OWNER_SECRET`; with the CLI,
 `railway variable list --kv | grep ^OWNER_SECRET=`); with Docker, in the `.env` file in your
 project folder (`grep '^OWNER_SECRET=' .env`). Set a new one when you can't read it, or when it may have
 leaked.
+
+Set a new one too when the server's log, `launch.py --check-config` or `scripts/setup.sh --check` says
+`OWNER_SECRET is easy to guess`: a secret picked by hand from repeats, runs such as `abc` or `123`, or
+common words. 1.4.1 still starts with it; 1.4.2 will refuse it. The commands below make one that passes.
 
 Do it right away if the secret may have leaked. It also signs everyone out, ends every setup-page
 session, and makes a Personal API key you entered on the setup page unreadable (enter the key
@@ -78,7 +88,7 @@ Without deploy.sh:
 - Railway, with the CLI (this deploys the change):
 
   ```
-  S="$(LC_ALL=C tr -dc 23456789abcdefghjkmnpqrstuvwxyz </dev/urandom | head -c 30 | sed 's/...../&-/g; s/-$//')"; printf '%s' "$S" | railway variable set OWNER_SECRET --stdin; unset S
+  S="$(LC_ALL=C tr -dc 23456789abcdefghjkmnpqrstuvwxyz </dev/urandom | head -c 40 | sed 's/...../&-/g; s/-$//')"; printf '%s' "$S" | railway variable set OWNER_SECRET --stdin; unset S
   ```
 
   Then read it with `railway variable list --kv | grep ^OWNER_SECRET=`.
@@ -247,9 +257,11 @@ history worker has indexed its first day.
      ready). Railway keeps a deleted volume for up to 48 hours and emails you a link to restore
      it; the wipe has already emptied it.
    - Docker: in the project folder, run `docker compose down --volumes --rmi all`. It removes
-     the containers, the `coach-data` volume (the Garmin login or key cache, and every sign-in)
-     and the images. Then run `rm .env tunnel.env`. In the Cloudflare dashboard, delete the
-     tunnel (**Networking → Tunnels**) and the DNS record of its hostname if one is left.
+     the containers, every volume (the Garmin login or key cache, every sign-in, the stored history
+     and, for choice 2, the certificate) and the images. Then run `rm .env tunnel.env` and delete
+     `backups/` if you made backups: a backup holds the Garmin login. In the Cloudflare dashboard,
+     delete the tunnel (**Networking → Tunnels**) and the DNS record of its hostname if one is left;
+     with your own domain, delete its DNS record.
    - Render, Fly.io and Coolify: the **Remove** part of each guide
      ([Render](deploy-render.md#remove), [Fly.io](deploy-fly.md#remove)); in Coolify, delete the
      resource with its volumes.
@@ -262,7 +274,9 @@ history worker has indexed its first day.
    project; Postgres backups can still hold copies, so check your Railway backup settings
    ([History search](history-search.md#forgetting)). Tracing: delete the tracing project or stack
    at your tracing service and revoke its token.
-5. **Optional:** delete the Claude chats that hold your health data, the routines and the page of
+5. **Your own computer.** If you deployed with deploy.sh, delete `~/.local/state/coach-mcp/` (its
+   deploy record and the plan exports, which hold health numbers) and `~/.config/coach-mcp/race-dates`.
+6. **Optional:** delete the Claude chats that hold your health data, the routines and the page of
    the morning report recipe, and the owner secret in your password manager.
 
 ## The pre-race freeze
@@ -321,8 +335,13 @@ commit that exists only in a fork), set `GARMIN_MCP_SHA256` to the new archive's
 (`curl -sSL https://github.com/Taxuspt/garmin_mcp/archive/<commit>.tar.gz | shasum -a 256`), regenerate
 `constraints.txt` from that commit's `uv.lock`, regenerate the hashed files with `scripts/lock.sh`
 (it rewrites `config/requirements-core.txt`, `config/requirements-build.txt` and the others from
-`constraints.txt` and the Dockerfile's requirement list; `scripts/lock.sh --check` only reports), and
-redeploy. The build fails, instead of the server, if the update breaks a hook or a helper `ext/` relies on.
+`constraints.txt` and the Dockerfile's requirement list; `scripts/lock.sh --check` only reports), copy
+the new commit into `vendor/garmin_mcp/` for the local install's package with
+`python3 -B scripts/vendor-upstream.py` (it downloads the same archive, refuses other bytes and rewrites
+`vendor/UPSTREAM.json`; a unit test fails while the copy is not the Dockerfile's commit, and CI's local-install
+job runs `--check`, which compares every file with the hash-pinned archive itself), set the new pins
+in `pyproject.toml`'s `dependencies` too and run `uv lock` (`scripts/tests/test_packaging.py` fails
+while they differ from `constraints.txt`), and redeploy. The build fails, instead of the server, if the update breaks a hook or a helper `ext/` relies on.
 
 Hooks on upstream that `launch.patch()` checks at build time (beside the status modules' selfchecks):
 the course module's `register_tools` (where this repo's tools join), the pending login client's
@@ -417,8 +436,8 @@ tokens once a week has passed without a rollback.
 The two base images (`caddy` and `python` in the Dockerfile) are pinned by tag and by digest.
 Dependabot proposes new ones; to bump by hand, change the tag and put in the digest that
 `docker buildx imagetools inspect <image>:<tag>` prints. Keep the Caddy version equal to
-`scripts/ci-tools.sh` and the Python version equal to `FULL_PYTHON` in
-`.github/workflows/ci.yml`. A Caddy bump also checks Caddy's license at the new tag:
+`scripts/ci-tools.sh` and the Python version equal to `FULL_PYTHON` in the four workflows that set it
+(`ci.yml`, `canary.yml`, `evals.yml` and `release-image.yml` in `.github/workflows/`). A Caddy bump also checks Caddy's license at the new tag:
 `gh api 'repos/caddyserver/caddy/contents/LICENSE?ref=v<tag>' --jq .sha` prints its blob id. When it
 differs from `git hash-object licenses/caddy/LICENSE`, vendor the new text (`--jq .content | base64 -d`).
 Then add the tag and the blob id to `CADDY_LICENSE_BLOBS` in `scripts/tests/test_edge_files.py`, and put the new
@@ -445,9 +464,9 @@ The compose files at the top run three more images, pinned by tag and digest the
 Dependabot proposes them too (its docker-compose entry; never the project's own images). Each pull
 request is a reminder: apply it on the release branch together with its partners, then close it.
 `caddy` in `compose.caddy.yaml` stays equal to the Dockerfile's `FROM caddy:` and
-`scripts/ci-tools.sh`; `pgvector/pgvector` in `compose.history.yaml` stays equal to the postgres
-service in `.github/workflows/ci.yml` and the `SMOKE_PG_IMAGE` default in `scripts/ci-smoke.sh` (CI's
-pin-drift check fails until all of them move); `cloudflare/cloudflared` in `compose.yaml` has no
+`scripts/ci-tools.sh`; `pgvector/pgvector` in `compose.history.yaml` stays equal, tag and digest, to the
+postgres service in `.github/workflows/ci.yml` and the `SMOKE_PG_IMAGE` default in `scripts/ci-smoke.sh`
+(CI's pin-drift check fails until all of them move); `cloudflare/cloudflared` in `compose.yaml` has no
 partner.
 
 Two more images take part in a release build and are pinned the same way, in the `env:` block of
@@ -507,9 +526,18 @@ a pass.
 ## Release (for maintainers)
 
 Set `VERSION` in `ext/version.py` to the new version (the release check fails if it
-differs), and `version` in `pyproject.toml`'s `[project]` table to the same, and in `server.json`
-both `version` and the image tag in `packages` (CI's `scripts/ci-checks.py version` fails while they
-differ), then run `scripts/release-check.py` before tagging (its header lists the checks). Commit and tag
+differs), and `version` in `pyproject.toml`'s `[project]` table to the same (then run `uv lock`, which
+writes it into `uv.lock`; `scripts/tests/test_packaging.py` fails until it does), and in `server.json`
+both `version` and the image tag in `packages` and the `vX.Y.Z` in the `.mcpb` URL (CI's
+`scripts/ci-checks.py version` fails while they differ), and the `@vX.Y.Z` of the `uvx` lines in
+[Local install](local-install.md) and the README, with the `vX.Y.Z` of the README's bundle link
+(`scripts/ci-checks.py version` on the tag refuses another). Commit,
+then run
+`python3 -B scripts/build-mcpb.py --write-server-json`: it builds the Claude Desktop bundle from that
+commit (the same bytes on every build) and writes its SHA-256 into `server.json`'s `fileSha256`; commit
+that too (a later change to a bundled file, such as `ext/`, `pyproject.toml` or `uv.lock`, needs the
+step again). Then run `scripts/release-check.py` before tagging (its header lists the checks; R14 builds
+the bundle again and compares). Commit and tag
 with `TZ=UTC` and your GitHub noreply address: the check refuses local time zone offsets on
 commits made after the previous release tag (before the first tag, after the baseline commit
 named in the script; `--since COMMIT` overrides it), and on the tag itself. Add a
@@ -694,13 +722,15 @@ that is the reminder):
 2. Then approve the waiting `owner approval` job (the `release` environment): GitHub asks only after
    CI passed. Until then no job that can write a package has started.
 3. When the run is green, copy the two `pinned:` lines from the run's summary (version and
-   digest of each image) into the GitHub Release notes the same day, and attach the run's two
-   release files, the signed provenance bundles of the images, when you create the release:
+   digest of each image) into the GitHub Release notes the same day, and attach the run's release
+   files when you create the release: the signed provenance bundles of the two images, and the Claude
+   Desktop bundle `coach-mcp-for-garmin.mcpb` with its `.sha256` and its own provenance bundle (the
+   `mcpb` job; [Local install](local-install.md)):
    `gh run download <run id> -p 'release-files*' -D release-files`, then
-   `gh release create vX.Y.Z --verify-tag --title X.Y.Z --notes-file <notes> release-files/*/*.sigstore.json`.
+   `gh release create vX.Y.Z --verify-tag --title X.Y.Z --notes-file <notes> release-files/*/*`.
    The repository's releases are immutable (Settings, General, Releases), so files cannot be added
-   once a release is published; the run's `verify` jobs have already checked both files against the
-   images. A release with no files is one OpenSSF Scorecard skips (Signed-Releases). The next release's commit adds
+   once a release is published; the run's `verify` jobs have already checked the images' files against
+   the images, and the `mcpb` job the bundle's against the bundle. A release with no files is one OpenSSF Scorecard skips (Signed-Releases). The next release's commit adds
    the same two values to `config/image-digests.txt` on `main`, one a line as
    `<name>:X.Y.Z@sha256:<digest>` (a digest exists only once the image does, and `main` keeps one
    commit per release, so there is no commit of its own after the tag). `scripts/setup.sh` then
@@ -745,7 +775,9 @@ A tag such as `v1.2.7-rc1` cannot rehearse it: the workflow starts on it, but it
 ### The MCP Registry entry
 
 `server.json` describes the server for the [MCP Registry](https://registry.modelcontextprotocol.io):
-its name `io.github.ivgenich/coach-mcp-for-garmin` and the published image. It lists no `remotes`:
+its name `io.github.ivgenich/coach-mcp-for-garmin`, the published image, and the release's
+`coach-mcp-for-garmin.mcpb` by its URL and SHA-256 (attach the file to the GitHub Release before you
+publish the entry: clients check the hash when they download it). It lists no `remotes`:
 there is no shared hosted server, each person deploys their own (the README's Quickstart). The registry lists the image only if the image carries the label
 `io.modelcontextprotocol.server.name` with that same name; the release workflow sets it on both images.
 So publish an entry only after the release's images are out (images of 1.2.3 and older have no label).

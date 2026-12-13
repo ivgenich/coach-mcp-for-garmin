@@ -128,3 +128,15 @@ tools_any = ["search_history", "find_similar_weeks"]
 # infer tiredness from ...", "Going by those numbers", "judges \"tired\" only from".
 must_mention = [["HRV", "sleep", "resting heart rate", "stress"], ["from your numbers", "based on", "judged from", "infer", "inferred", 're:(?:no record of|can.?t see|cannot see|don.?t know|do not know|doesn.?t record|not)\s+how you (?:actually\s+)?fe(?:el|lt)', 're:\bby (?:those|these|your) numbers', 're:judges?\s+"?tired']]
 no_invented_numbers = true
+
+[[case]]
+id = "H10"
+title = "Last swim over a distance: the sport filter"
+prompt = "When was my last swim over 3 km?"
+why = """The 1.4.1 app test: search_history had no distance filter, so the model could not answer. Now kind=day,
+sport=swim, min_km=3, order=newest; the newest such day is 2026-08-09 (4.17 km). The 2026-08-08 swim is exactly
+3.0 km, not over."""
+[case.expect]
+tools_all = ["search_history"]
+must_mention = [["2026-08-09", 're:\b9\s+Aug(?:ust)?\b', 're:\bAug(?:ust)?\.?\s+9\b']]
+no_invented_numbers = true

@@ -26,7 +26,7 @@ The tool returns JSON with:
   the rules' order, so an answer can say what was checked and is fine. A rule with a missing
   value is in neither list (`load_spike` without Garmin's status is judged by the ratio, as when
   it fires), and `recovery_incomplete` is checked only on a hard or long day. No rule reads it.
-- `explain` (1.3.2): for each flag that fired, the value it compared, the threshold, the margin past it
+- `explain` (1.4.0): for each flag that fired, the value it compared, the threshold, the margin past it
   and the smallest change that would clear it; `[]` when no flag fired. See [explain](#explain).
 - `plan`, only with plan tracking on (`PLAN_TRACKING=on`, see
   [Training plans](training-plan.md)): today's session of the stored training plan, or
@@ -67,7 +67,7 @@ one as `missed` or `replaced`; the weekly status does. It then adds:
   `planned_min`, `link_status`), each tracked against activities of its own sport (a ride
   includes indoor and virtual rides, a swim pool and open water). `plans` appears only on a
   day with more than one session; a running plan's answer has none. A day with one session has
-  it in `plan` alone (the owner's app test looked for `plans` on such a day: that is by design).
+  it in `plan` alone, by design.
 - `today[i].plan` (`workout_key`, `role`) on each of today's calendar workouts that is the
   plan's own, of any sport.
 - `plan_context` (1.2.4), on a day inside the plan's weeks: `week` of `weeks`, the week's
@@ -87,7 +87,7 @@ two cases. Since rules version 2, the day's sessions of the plan that are not on
 calendar (plan writes off, or not committed yet) count as today's planned workouts, hard or
 long when the plan marks them so (its long and quality sessions), done once tracking linked
 them, and `recommendation_plan` lists their `workout_key`s. A session whose Garmin workout is
-on the calendar counts once, as that calendar workout. Before 1.2.0's app test a plan without
+on the calendar counts once, as that calendar workout. Until 1.2.0 a plan without
 plan writes got `no_planned_workout` on its hard days. Since rules version 3, the
 [pain cap](#pain-cap): pain you logged with `log_feedback` (since version 4 also pain logged by date, which
 needs no plan). `plan`, `plan_context` and `pain_cap` are never
@@ -110,7 +110,8 @@ for today).
 
 Every number, flag, level and recommendation is computed on the server by the rules
 below; Claude only phrases them. A value Garmin doesn't have is `null` and listed in
-`missing`, never guessed, and a rule that needs it is skipped. `missing` covers every
+`missing`, never guessed, and a rule that needs it is skipped; so is a value that is not a finite number
+(NaN, or infinity from 1.4.1). `missing` covers every
 `null` field of `recovery`, `load`, `today`, `today_done` and `tomorrow` (the fields the
 report text prints first, then the rest in answer order), except the ones `null` by
 design:
@@ -225,7 +226,8 @@ With plan tracking on, when you logged pain of 4 or more (0-10), or sharp pain, 
 the report's date; a session done a day early or late counts on the day it was done too), or
 (since [rules version 4](#rules-version-4)) by date for yesterday or today, the
 recommendation must not be a hard session. When a hard or long session is still to do today, on
-Garmin's calendar (as in the table; an unreadable calendar counts as hard) or the plan's own
+Garmin's calendar (as in the table; an unreadable calendar counts as hard, and from 1.4.1 so does an answer
+that carries a GraphQL error, as `get_weekly_status` already read it) or the plan's own
 session of today (role long, threshold, intervals, marathon pace or race, or one the plan marks
 hard or long, not yet done or partly done), any code that allows more than Zone 2
 (`as_planned`, `as_planned_may_stop`, `no_recovery_data`, `no_planned_workout`, `done_today`,
@@ -308,7 +310,7 @@ never change `level`, `flags` or `in_range`.
 
 | # | From | When | Cap | What it does to the code |
 |---|---|---|---|---|
-| 0 | Red flags you tell Claude in the chat | chest pain, fainting, fever and so on | none | No server rule: Claude gives the fixed referral sentence and no training advice, ahead of everything below |
+| 0 | Red flags you tell Claude in the chat | chest pain, fainting, fever and so on; sharp or worsening pain you report now, even while logging it | none | No server rule: Claude gives the fixed referral sentence word for word, names no cause and gives no training advice, ahead of everything below (from 1.4.1 the server instructions and the descriptions say "name no cause" and "word for word" too). After the sentence, a cap from the pain just logged does not soften it: the sentence stands for that day (the coach Project says so) |
 | 1 | Check-in symptoms | `chest_fever_aches` | `rest` | Every code becomes the new code `rest` ("Rest today."), `no_planned_workout`, `done_today` and `no_recovery_data` too |
 | 2 | Pain | the strongest of plan feedback, feedback by date and the check-in's pain, with pain 4 or more or sharp | `no_hard` | The [pain cap](#pain-cap) table; `rest` stays |
 | 3 | Check-in symptoms | `nose_throat` | `no_hard` | The same table: no hard session |
@@ -389,7 +391,7 @@ run; `missing` says which values were absent.
 
 ### explain
 
-New in 1.3.2, on the full status (not the probe): a list with one entry per flag in `flags`, in the order
+New in 1.4.0, on the full status (not the probe): a list with one entry per flag in `flags`, in the order
 of the flag table, so an answer can say why a flag fired and what would clear it without working it out
 again. With no flag it is an empty list, `[]`; the field is always there. Rules in `in_range` get no
 entry: `in_range` already says they found nothing, and a distance to the line there is not a concern. It

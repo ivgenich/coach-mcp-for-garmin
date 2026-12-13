@@ -67,6 +67,8 @@ RUN apt-get update \
 # shasum -a 256`), the list, constraints.txt, config/requirements-core.txt and
 # (when upstream's build-system changes) config/requirements-build.txt together;
 # scripts/lock.sh rewrites the hashed files from the list and constraints.txt.
+# The local install's package carries a copy of the same commit
+# (scripts/vendor-upstream.py rewrites vendor/ from these two values).
 ARG GARMIN_MCP_REF=a2ca5fcac34524b83814fe2fcf3d479f8a75983f
 ARG GARMIN_MCP_SHA256=f4e9d7008da77ee400e3badfbd4a61c6820c5409a2dcd4d830620ed97fb00888
 

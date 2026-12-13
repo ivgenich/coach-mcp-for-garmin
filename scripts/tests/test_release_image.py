@@ -198,6 +198,23 @@ class Pins(unittest.TestCase):
                     self.assertRegex(ref, "@sha256:[0-9a-f]{64}$")
         self.assertIn("BUILDKIT_IMAGE", read(os.path.join(ROOT, "docs", "maintenance.md")))
 
+    def test_the_jobs_that_only_run_imagetools_start_no_moving_builder(self):
+        # Security review S7: a bare setup-buildx-action boots BuildKit from moby/buildkit:buildx-stable-1.
+        # verify uses the docker driver (no container). merge still has the bare step: it pushes, and a change
+        # there ships alone in a patch release (docs/maintenance.md, "A change to how the images are
+        # published"); delete it from this list when that release lands.
+        bare = "docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1"
+        self.assertIn("      - uses: " + bare + "\n        with:\n          driver: docker\n", read(RELEASE))
+        unpinned = []
+        for name, lines in jobs(RELEASE).items():
+            code = text.code_lines("\n".join(lines))
+            for i, line in enumerate(code):
+                if "docker/setup-buildx-action@" in line:
+                    following = code[i + 1 : i + 3]
+                    if not any("driver: docker" in f or "driver-opts: image=" in f for f in following):
+                        unpinned.append(name)
+        self.assertEqual(unpinned, ["merge"])
+
     def test_the_python_is_ci_ymls(self):
         want = re.findall(r'(?m)^  FULL_PYTHON: "(\d+\.\d+\.\d+)"', read(text.WORKFLOW))
         self.assertEqual(re.findall(r'(?m)^  FULL_PYTHON: "(\d+\.\d+\.\d+)"', read(RELEASE)), want)
@@ -209,7 +226,9 @@ class Permissions(unittest.TestCase):
         self.jobs = jobs(RELEASE)
 
     def test_the_jobs(self):
-        self.assertEqual(list(self.jobs), ["check", "ci-passed", "gate", "build-test", "build-push", "merge", "verify"])
+        self.assertEqual(
+            list(self.jobs), ["check", "ci-passed", "gate", "build-test", "build-push", "merge", "mcpb", "verify"]
+        )
 
     def test_read_only_by_default(self):
         self.assertRegex(read(RELEASE), r"(?m)^permissions:\n  contents: read\n\n")
@@ -222,6 +241,7 @@ class Permissions(unittest.TestCase):
             "build-test": {"contents": "read"},
             "build-push": {"contents": "read", "packages": "write"},
             "merge": {"contents": "read", "packages": "write", "id-token": "write", "attestations": "write"},
+            "mcpb": {"contents": "read", "id-token": "write", "attestations": "write"},
             "verify": {"contents": "read", "attestations": "read"},
         }
         for name, lines in self.jobs.items():
@@ -645,6 +665,36 @@ class ReleaseChecks(unittest.TestCase):
             '            --signer-workflow "$WORKFLOW_PATH" --source-ref "$GITHUB_REF" --deny-self-hosted-runners',
             check,
         )
+
+    def test_the_mcpb_is_built_after_the_gate_checked_against_server_json_and_attested(self):
+        """The Claude Desktop bundle: after the owner's approval, built from the tagged commit with the hash
+        server.json carries, attested, its provenance bundle checked, and kept as release files."""
+        job = self.jobs["mcpb"]
+        self.assertIn("    needs: [check, gate]", job)
+        self.assertIn("    " + ON_TAG, job)
+        found = steps(job)
+        at = lambda text: next(i for i, step in enumerate(found) if text in step)  # noqa: E731
+        build, attest = at("build-mcpb.py"), at("actions/attest@")
+        keep, upload = at("Keep the provenance bundle"), at("actions/upload-artifact@")
+        self.assertEqual([build, attest, keep, upload], [1, 2, 3, 4])
+        self.assertIn(
+            'python3 -B scripts/build-mcpb.py --ref "$GITHUB_SHA" --out "$RUNNER_TEMP/release-files" '
+            "--check-server-json",
+            found[build],
+        )
+        self.assertIn("sha256sum -c coach-mcp-for-garmin.mcpb.sha256", found[build])
+        self.assertIn(
+            "          subject-path: ${{ runner.temp }}/release-files/coach-mcp-for-garmin.mcpb\n", found[attest]
+        )
+        self.assertIn('file="$RUNNER_TEMP/release-files/coach-mcp-for-garmin-$VERSION.mcpb.sigstore.json"', found[keep])
+        self.assertIn('--bundle "$file"', found[keep])
+        self.assertIn("--deny-self-hosted-runners", found[keep])
+        for line in (
+            "name: release-files-mcpb",
+            "path: ${{ runner.temp }}/release-files/",
+            "if-no-files-found: error",
+        ):
+            self.assertIn("          " + line + "\n", found[upload])
 
     def test_attestation_and_signature_are_on_the_digest(self):
         found = steps(self.jobs["merge"])

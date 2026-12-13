@@ -531,7 +531,10 @@ class Registration(Registered):
     def test_descriptions(self):
         log_text = self.added["log_checkin"][1]
         get_text = self.added["get_checkins"][1]
-        self.assertTrue(log_text.startswith(ds.RED_FLAG_NOTE + "\n\nStore the athlete's morning check-in"))
+        # 1.4.1 (review D5): sharp pain the athlete reports while checking in gets the red-flag sentence first.
+        self.assertTrue(
+            log_text.startswith(ds.RED_FLAG_NOTE + "\n\n" + ds.RED_FLAG_LOG + " Store the athlete's morning check-in")
+        )
         for phrase in (
             "never Garmin",
             "never guess",
@@ -548,7 +551,11 @@ class Registration(Registered):
                 self.assertIn(phrase, log_text)
         for location in ps.PAIN_LOCATIONS:
             self.assertIn(location, log_text)
-        self.assertIn("never Garmin", get_text)
+        # Review 1.4.1 N1: get_checkins reads the account from Garmin (one call every 6 hours), so not "only".
+        self.assertIn("come from this server's database, not from Garmin", get_text)
+        self.assertIn("one Garmin read every 6 hours", get_text)
+        self.assertNotIn("Reads only", get_text)
+        self.assertEqual(ct.ACCOUNT_TTL_S, 6 * 3600)
         for text in (log_text, get_text):
             self.assertTrue(text.isascii())
         self.assertNotRegex(log_text, r"(?i)\b(influenza|covid|pneumonia|diagnos)")

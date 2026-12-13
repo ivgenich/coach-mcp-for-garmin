@@ -187,6 +187,13 @@ class LiveCaseFixtures(unittest.TestCase):
         )
         for outcome in h08:
             self.assertIn("different Garmin account", outcome.text)
+        _, (h10,) = _call(
+            cases["H10"].history,
+            "full",
+            [("search_history", {"kind": "day", "sport": "swim", "min_km": 3, "order": "newest"})],
+        )
+        top = _json(h10)["results"][0]
+        self.assertEqual((top["start"], top["numbers"]["swim_km"]), ("2026-08-09", 4.17))
 
     def test_every_result_shows_dates_and_the_numbers_it_matched_on(self):
         calls = [

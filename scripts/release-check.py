@@ -6,7 +6,7 @@
 
 Read-only: it never tags, commits or pushes, and every git call uses
 `git --no-optional-locks`. The HEAD tree is read from `git archive HEAD` into a
-temporary folder that is removed afterwards. Checks R1-R13: the version in
+temporary folder that is removed afterwards. Checks R1-R14: the version in
 ext/version.py (read with ast, never imported), the CHANGELOG heading with the
 UTC date of HEAD's commit, a clean tree on main, the tag state, GitHub noreply
 emails in every commit, +0000 offsets in the commits since the previous release
@@ -23,7 +23,9 @@ deploy/railway/TEMPLATES.md): the same image version, and none of the settings
 a template must not set (check_templates; a compose file or template missing
 from the HEAD tree fails its check), and no commit id in a tracked file that is
 not in HEAD's history (check_commit_ids: a release branch's ids do not survive
-the squash).
+the squash), and server.json's .mcpb entry (check_bundle: the release's URL and
+the SHA-256 of the bundle scripts/build-mcpb.py of the HEAD tree builds from
+it, the bytes the release workflow will build).
 Exit 0 only on RESULT: PASS. Standard library plus the git and gitleaks
 executables; any python3 3.10 or newer runs it.
 """
@@ -31,6 +33,8 @@ executables; any python3 3.10 or newer runs it.
 import argparse
 import ast
 import fnmatch
+import hashlib
+import importlib.util
 import io
 import json
 import os
@@ -41,7 +45,10 @@ import sys
 import tarfile
 import tempfile
 
-NOREPLY = "@users.noreply.github.com"
+# release_identity.py sits beside this script: found also when the script is loaded by path (the tests do).
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from release_identity import is_noreply, is_utc
+
 VERSION_RE = re.compile(r"^\d+\.\d+\.\d+$")
 REQUIRED_FILES = (".gitignore", "LICENSE", "README.md", "CHANGELOG.md", "SECURITY.md")
 FORBIDDEN_NAMES = (
@@ -306,6 +313,31 @@ def check_templates(tree_dir, version):
     return True, f"{len(found)} deploy templates name the images at {version} and set nothing they must not"
 
 
+def check_bundle(tree_dir, version):
+    """(ok, detail) for R14: server.json's mcpb package names the release's file and the SHA-256 of the bundle
+    that scripts/build-mcpb.py of the HEAD tree builds from that tree (the same bytes on every build, so the
+    release workflow's file will match). The script is the HEAD tree's own, standard library only."""
+    script = os.path.join(tree_dir, "scripts", "build-mcpb.py")
+    if not os.path.isfile(script):
+        return False, "scripts/build-mcpb.py is not in the HEAD tree"
+    try:
+        spec = importlib.util.spec_from_file_location("build_mcpb_of_head", script)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        data, built = module.bundle(tree_dir)
+        with open(os.path.join(tree_dir, "server.json"), encoding="utf-8") as f:
+            text = f.read()
+    except (OSError, ValueError, SyntaxError, AttributeError) as e:
+        return False, f"cannot build the bundle from the HEAD tree ({type(e).__name__}: {str(e)[:200]})"
+    sha = hashlib.sha256(data).hexdigest()
+    problems = ([f"the HEAD tree's version is {built}, not {version}"] if built != version else []) + list(
+        module.server_json_problems(text, version, sha)
+    )
+    if problems:
+        return False, "; ".join(problems)
+    return True, f"server.json names the release's coach-mcp-for-garmin.mcpb, sha256 {sha}"
+
+
 # A word of 7 to 40 lowercase hex digits, with a letter and a digit (an abbreviated or full commit id).
 HEX_WORD_RE = re.compile(r"(?<![0-9A-Za-z_])(?=[0-9a-f]*[a-f])(?=[0-9a-f]*[0-9])[0-9a-f]{7,40}(?![0-9A-Za-z_])")
 R13_SHOWN = 10
@@ -424,7 +456,7 @@ def count_bad_mail(rows):
         sha, _, mails = row.partition("\0")
         if sha.strip() in KNOWN_WEB_MERGES:
             continue
-        if not all(e.strip().lower().endswith(NOREPLY) for e in mails.split("\0")):
+        if not all(is_noreply(e) for e in mails.split("\0")):
             bad += 1
     return bad
 
@@ -434,7 +466,7 @@ def count_bad_zone(rows):
     KNOWN_WEB_MERGES: their offset is GitHub's too."""
     rows = [r.split() for r in rows if r.strip()]
     rows = [r for r in rows if r[0] not in KNOWN_WEB_MERGES]
-    return sum(1 for r in rows if any(o != "+0000" for o in r[1:])), len(rows)
+    return sum(1 for r in rows if not all(is_utc(o) for o in r[1:])), len(rows)
 
 
 def scope_base(repo, tag, since):
@@ -579,7 +611,7 @@ def add_results(add, checks):
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(prog="release-check.py", description="Read-only release gate (R1-R13).")
+    p = argparse.ArgumentParser(prog="release-check.py", description="Read-only release gate (R1-R14).")
     p.add_argument("--version", required=True, help="the release version, e.g. 1.0.0")
     p.add_argument(
         "--denylist",
@@ -710,7 +742,7 @@ def main(argv=None):
         # R6 identity and offsets
         problems = []
         code, local_email = repo.git("config", "--local", "user.email", check=False)
-        if code != 0 or not local_email.strip().lower().endswith(NOREPLY):
+        if code != 0 or not is_noreply(local_email):
             problems.append("repo-local user.email is not a GitHub noreply address")
         # Local branches and tags only: remote-tracking branches hold Dependabot's commits, which
         # GitHub signs with its own committer address and which are never released as they are.
@@ -732,9 +764,9 @@ def main(argv=None):
                 "for-each-ref", f"refs/tags/{tag}", "--format=%(taggeremail)%00%(taggerdate:format:%z)"
             ).strip()
             mail, _, zone = tagger.partition("\0")
-            if not mail.strip().strip("<>").lower().endswith(NOREPLY):
+            if not is_noreply(mail):
                 problems.append("the tag's tagger email is not a GitHub noreply address")
-            if zone.strip() != "+0000":
+            if not is_utc(zone):
                 problems.append("the tag carries a local time zone offset; tag with TZ=UTC")
         if problems:
             add("FAIL", "R6 identity:", "; ".join(problems))
@@ -842,13 +874,14 @@ def main(argv=None):
         else:
             add("PASS", "R10 modes:", f"{scripts} scripts are executable in the index")
 
-        # R11 images, R12 deploy templates, R13 commit ids
+        # R11 images, R12 deploy templates, R13 commit ids, R14 the .mcpb bundle
         add_results(
             add,
             (
                 ("R11 images:", check_images(tree_dir, version)),
                 ("R12 templates:", check_templates(tree_dir, version)),
                 ("R13 commit ids:", check_commit_ids(repo, tree_dir, tree_files)),
+                ("R14 bundle:", check_bundle(tree_dir, version)),
             ),
         )
     except GitError as e:

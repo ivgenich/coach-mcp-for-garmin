@@ -17,6 +17,8 @@ garmin-key/
 
 # Python
 __pycache__/
+# Wheels and bundles built here (uv build, scripts/build-mcpb.py)
+dist/
 *.pyc
 .venv/
 venv/

@@ -172,6 +172,12 @@ ERR_A13 = (
 ERR_A14 = "ALLOWED_ORIGINS: at most 10 entries"
 ERR_A15 = "ORIGIN_CHECK must be on or off (unset means on)"
 ERR_A16 = "SETUP_PAGE must be on or off (unset means on)"
+# A warning, not an error, in 1.4.1; 1.4.2 refuses such a secret (security review S6).
+WARN_A17 = (
+    "OWNER_SECRET is easy to guess: it is built from repeats, runs such as abc or 123, or common words, "
+    "the check MCP_BEARER_TOKEN must pass. This version still starts with it; 1.4.2 will refuse it. "
+    "Set a new one (docs/maintenance.md, Rotate the owner secret) and sign in again"
+)
 
 # EDGE_CLIENT_IP_HEADER: the header Caddy reads the caller's address from (the Caddyfile's client_ip_headers),
 # which keys the sign-in and setup-page rate limits (auth_http.py). Caddy trusts that header from every peer,
@@ -459,6 +465,18 @@ def _owner_secret_errors(secret: str) -> List[str]:
     if len(set(secret)) < OWNER_SECRET_MIN_DISTINCT:
         return [ERR_A6]
     return []
+
+
+def owner_secret_warnings(environ: Mapping[str, str]) -> List[str]:
+    """[] or [WARN_A17]: with the sign-in on, an OWNER_SECRET that passes A4-A6 but falls into fewer than
+    STATIC_BEARER_MIN_PIECES pieces (bearer_pieces), the floor MCP_BEARER_TOKEN must reach. Pure; the line never
+    holds the secret. launch.py logs it at start and --check-config prints it."""
+    if not auth_required(environ):
+        return []
+    secret = _set(environ, "OWNER_SECRET")
+    if _owner_secret_errors(secret) or bearer_pieces(secret) >= STATIC_BEARER_MIN_PIECES:
+        return []
+    return [WARN_A17]
 
 
 def _redirect_ok(uri: str) -> bool:

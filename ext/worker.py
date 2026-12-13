@@ -11,7 +11,8 @@ stays open while a Garmin call waits for the guard.
 
 What a handler may raise, and what happens to the job:
 - jobqueue.Defer(seconds, group): back to the queue after `seconds`, no attempt used (a week whose days are not
-  final, a stored token that is stale: that one also logs a WARNING, at most once every STALE_LOG_S);
+  final, a stored token that is stale: that one also logs a WARNING once the token has been stale STALE_GRACE_S,
+  at most once every STALE_LOG_S);
 - garmin_guard.GuardBlocked(group, until): back to the queue until `until`; rate_limited and login use no attempt
   (they wait for the shared cooldown), neither do the guard's other groups; the worker then claims only kinds
   registered with garmin=False until `until` (at most MAX_PAUSE_S);
@@ -54,9 +55,15 @@ POLL_S = 2.0
 MAX_POLL_S = 30.0
 REAP_S = 60.0
 MAX_PAUSE_S = 900.0
+# A job a rate-limit or login cooldown blocked is parked at most this long, then claimed again (the guard blocks it
+# again while the cooldown lasts): a cooldown cleared early (the owner signed in again) frees it within the hour.
+PARK_MAX_S = 3600.0
 NOT_RETRIED = frozenset({tool_errors.BAD_INPUT, tool_errors.NO_DATA})
 TOKEN_STALE = "token_stale"  # worker_garmin.TOKEN_STALE: jobs wait for the app's Garmin token
 STALE_LOG_S = 3600.0  # the token_stale WARNING at most this often
+# ...and only once the token has been stale this long: in the last minutes before each expiry the worker calls the
+# token stale before the app's publisher (every 5 minutes) has stored a new one, in normal operation.
+STALE_GRACE_S = 900.0
 # Modules that may register job handlers; each one that exists and has register_jobs(register) is called.
 HANDLER_MODULES = (
     "history_jobs",
@@ -86,9 +93,9 @@ class Handler:
 
 _HANDLERS: dict = {}
 _LOCK = threading.Lock()
-_STALE_LOGGED: dict[str, Optional[float]] = {
-    "at": None
-}  # when the token_stale WARNING was last logged (all worker threads)
+# When the token_stale WARNING was last logged, and since when the token is stale (all worker threads; a
+# Garmin job that completes ends the stale spell).
+_STALE_LOGGED: dict[str, Optional[float]] = {"at": None, "since": None}
 
 
 def register(kind: str, handler: Callable, *, garmin: bool = True, prepare: Optional[Callable] = None) -> None:
@@ -114,7 +121,7 @@ def clear() -> None:
     """Tests only."""
     with _LOCK:
         _HANDLERS.clear()
-        _STALE_LOGGED["at"] = None
+        _STALE_LOGGED["at"] = _STALE_LOGGED["since"] = None
 
 
 @dataclasses.dataclass
@@ -381,6 +388,9 @@ class Worker:
                 if ctx.lost.is_set():
                     raise jobqueue.LeaseLost()
                 self.queue.complete(job, conn=conn)
+            if handler.garmin:
+                with _LOCK:
+                    _STALE_LOGGED["since"] = None
             return jobqueue.DONE, None
         except jobqueue.LeaseLost:
             log.info("worker: job %s (%s) lost its lease; its changes were rolled back", job.id, job.kind)
@@ -416,13 +426,20 @@ class Worker:
             return status or "lost", group
 
     def _log_stale(self, seconds: float) -> None:
-        """One WARNING at most every STALE_LOG_S (across worker threads) while jobs wait for the Garmin token."""
+        """One WARNING at most every STALE_LOG_S (across worker threads) while jobs wait for the Garmin token, once
+        it has been stale for STALE_GRACE_S (review 1.4.1 C14: before that it is the normal refresh gap; INFO)."""
         now = self._clock()
         with _LOCK:
+            since = _STALE_LOGGED["since"]
+            if since is None or now < since:
+                since = _STALE_LOGGED["since"] = now
             last = _STALE_LOGGED["at"]
-            if last is not None and 0 <= now - last < STALE_LOG_S:
-                return
-            _STALE_LOGGED["at"] = now
+            quiet = now - since < STALE_GRACE_S or (last is not None and 0 <= now - last < STALE_LOG_S)
+            if not quiet:
+                _STALE_LOGGED["at"] = now
+        if quiet:
+            log.info("worker: Garmin jobs wait %.0f s for a fresh Garmin token from the app", seconds)
+            return
         log.warning(
             "worker: Garmin jobs wait %.0f s: no usable Garmin token from the app (group=%s). Check "
             "that the app runs with HISTORY_SEARCH=on, the same HISTORY_TOKEN_KEY and a working Garmin "
@@ -442,7 +459,7 @@ class Worker:
         wait_until = until if until is not None and until > now else now + 60.0
         self.garmin_paused_until = min(wait_until, now + MAX_PAUSE_S)
         if group in jobqueue.NOT_ATTEMPTS:
-            self.queue.fail(job, group, retryable=True, until=wait_until)
+            self.queue.fail(job, group, retryable=True, until=min(wait_until, now + PARK_MAX_S))
         else:
             self.queue.defer(job, wait_until - now, group)
         return "blocked", group

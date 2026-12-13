@@ -99,10 +99,12 @@ MAIN_DEFAULT_TOOLS = frozenset(
     }
 )
 # SHA-256 of INSTRUCTIONS and INSTRUCTIONS_KEY (1.0.5, plus 1.2.4's compare_periods sentence, 1.3.1's red-flag rule
-# at the start, and 1.4.0's route to analyze_activity with the shorter wording that keeps every switch combination
-# within 2,000 characters): the switches off must keep them word for word.
-MAIN_INSTRUCTIONS_SHA256 = "dc66de97b58e75d61930b4b2b18671996b1770a54ed2a531bb13e50baf0e6d97"
-MAIN_KEYMODE_INSTRUCTIONS_DIGEST = "629768a587b2a0469312b64efb8ed871685da931b225531af024eafc9fc5320e"
+# at the start, 1.4.0's route to analyze_activity with the shorter wording that keeps every switch combination
+# within 2,000 characters, and 1.4.1's red-flag rule that names no cause and asks for the sentence word for word,
+# with "No data:" texts read for their reason, and "never recompute or adjust results"): the switches off must keep
+# them word for word.
+MAIN_INSTRUCTIONS_SHA256 = "90619340dc9220ca38c2cd521cb49f1a2785c9f8feedd144d59eb1ebb0485d67"
+MAIN_KEYMODE_INSTRUCTIONS_DIGEST = "f0e006bc112bb585fb5b10c718d196880db2fa1374f0150aeaba0a6cbc3a2774"
 
 HISTORY_TOOLS = frozenset({"find_similar_weeks", "search_history"})
 PLAN_READ = frozenset({"plan_assess", "plan_get", "plan_preview"})
@@ -607,7 +609,14 @@ class ServedMatrix(UpstreamCase):
             stack.enter_context(mock.patch.object(key_mode, "install", lambda *a, **k: None))
             stack.enter_context(mock.patch.object(garmin_guard, "install_refresh_lock", lambda *a, **k: True))
             stack.enter_context(mock.patch.object(garmin_guard, "install_atomic_token_dump", lambda *a, **k: True))
-            for name in ("_start_token_publisher", "_start_catch_up", "_start_token_cleanup"):
+            # The setup threads try a fake database again until it answers (1.4.1 C2): none is started here.
+            for name in (
+                "_start_token_publisher",
+                "_start_catch_up",
+                "_start_token_cleanup",
+                "_start_checkin_setup",
+                "_start_analysis_setup",
+            ):
                 stack.enter_context(mock.patch.object(launch, name, lambda *a, **k: None))
             err = stack.enter_context(contextlib.redirect_stderr(io.StringIO()))
             launch.main([])

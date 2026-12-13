@@ -36,7 +36,7 @@
 # COACH_HISTORY_IMAGE in .env names another one, for example the same version
 # pinned by digest (docs/deploy-docker.md#verify-the-image). The release checks keep this tag
 # equal to ext/version.py and to compose.yaml's.
-x-history-image: &history-image ${COACH_HISTORY_IMAGE:-ghcr.io/ivgenich/coach-mcp-for-garmin-history:1.4.0}
+x-history-image: &history-image ${COACH_HISTORY_IMAGE:-ghcr.io/ivgenich/coach-mcp-for-garmin-history:1.4.1}
 
 # worker and scheduler start through the same entrypoint.sh as the app (root
 # only to give app its /data, then setpriv to app), so they keep the app's
@@ -67,8 +67,8 @@ services:
 
   db:
     # pgvector's official image, pinned by tag and by the digest of the tag's
-    # multi-platform index (amd64 and arm64). The same tag as CI's Postgres
-    # tests and scripts/ci-smoke.sh (scripts/ci-checks.py pin-drift). Bumped by
+    # multi-platform index (amd64 and arm64). The same tag and digest as CI's
+    # Postgres tests and scripts/ci-smoke.sh (scripts/ci-checks.py pin-drift). Bumped by
     # hand in all three (Dependabot's docker-compose entry would miss the other two).
     image: pgvector/pgvector:0.8.7-pg17@sha256:b513c48566e4777cd3370451400000c78eda6a08131d68f4c31d4a76f27bd8fd
     restart: unless-stopped

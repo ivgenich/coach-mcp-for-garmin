@@ -5,10 +5,6 @@
  "ext/daily_status.py": {
   "PLR0915": 81
  },
- "ext/feature_config.py": {
-  "C901": 31,
-  "PLR0915": 89
- },
  "ext/launch.py": {
   "C901": 30
  },
@@ -19,9 +15,6 @@
  "ext/plan_multi.py": {
   "C901": 62,
   "PLR0915": 215
- },
- "ext/plan_review.py": {
-  "PLR0915": 85
  },
  "ext/plan_ride.py": {
   "C901": 39,

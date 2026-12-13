@@ -8,6 +8,301 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+## [1.4.1] - 2026-12-13
+
+A patch release: a local install on your own computer (the Claude Desktop bundle or one `uvx` line, with an optional local database), `search_history`'s sport and size filters, owner notices of the last Garmin success and failure, `get_metric_trend`'s metrics version 3, and fixes from the 1.4.0 review. No rules version of the daily or weekly status changes, and every tool still only reads.
+
+### Added
+
+- Local install, no server: [Local install](docs/local-install.md) runs the read-only core on your computer for
+  Claude Desktop (the `.mcpb` bundle) or Claude Code (one `uvx` line), with `coach-garmin-login` once in `full`
+  mode; the README's first screen offers it next to the hosted setup. Plans, check-ins, feedback and stored
+  analyses need a database: Postgres, or the local SQLite file below; skills need none (`SKILLS=on` in the `uvx`
+  line's `env`). SECURITY.md says how it differs from the image (the
+  `uvx` line is not hash-pinned; the tokens are files in your home folder).
+- A Python package for the local install: `pyproject.toml` builds a wheel with the commands `coach-garmin` (the
+  server over stdio) and `coach-garmin-login` (the Garmin login), pinned to the image's packages (`uv.lock`); it
+  carries upstream garmin_mcp's code at the Dockerfile's commit (`vendor/garmin_mcp/`, copied and checked by
+  `scripts/vendor-upstream.py`). The image is built as before.
+- A Claude Desktop bundle, `coach-mcp-for-garmin.mcpb` (`scripts/build-mcpb.py`, the same bytes on every build):
+  Claude Desktop runs it with uv from its `uv.lock`, and asks for the Garmin mode, the time zone and, in `key`
+  mode, the key. The release workflow builds it from the tag, checks it against `server.json` and attests it.
+- `server.json` lists the `.mcpb` as a second package (`registryType` `mcpb`, stdio) with its release URL and
+  SHA-256; `scripts/ci-checks.py version` checks the URL's version and release check R14 that the hash is the
+  bundle of the commit.
+- `search_history` takes `sport`, `min_km`, `max_km`, `min_minutes` and `max_minutes`, so "when was my last swim
+  over 3 km?" has an answer; day results show each sport's km and sessions, week results its km. The bounds include
+  their ends, and the description says that `min_km=3` also finds exactly 3.0 km. It reads the totals the index
+  already stores: no rebuild ([History search](docs/history-search.md#the-sport-filter)). With `order=newest` and
+  a sport or flags, the filter alone picks the results, so query words added to such a call (or days not embedded
+  yet) no longer give an older match first. Another sport is refused with the four names (the text listed an
+  empty fifth).
+- Lab: an offline illness watch backtest that counts how often candidate rules (resting HR up, with breathing
+  rate up or SpO2 down) would have fired over your own stored days, against your symptom check-ins; nothing in
+  the server changes ([Own-history backtest](docs/backtest.md#illness-watch-backtest)).
+- Owner notices: the setup page's **Garmin calls**, `launch.py --garmin-status` and `scripts/setup.sh --check`
+  show when the last Garmin call worked and when one last failed, with a fixed reason (login, rate limit, no
+  answer, guard pause), so an expired login shows before a tool fails; times and reason names only. When the last
+  call failed they say "The last Garmin call failed" and what to do (exit 1, a problem in `--check`); after a rate
+  limit or a guard pause only for 15 minutes, since the guard lets calls through again after that
+  ([Is Garmin still working?](docs/garmin-login.md#is-garmin-still-working)).
+- A local database, off by default (`LOCAL_DB=on` or a file path; stdio only, not beside `DATABASE_URL` or
+  `HISTORY_SEARCH`, not with `PLAN_WRITES`): one owner-only SQLite file (Python's own `sqlite3`) keeps the plans
+  with plan tracking and feedback per activity, the check-ins and the stored analyses of a local install, with
+  the Postgres stores' rules and retention; with the plan tools, the signed-in Garmin account is bound from one
+  guarded read at each start, once Garmin's client is up, and again every 15 minutes while that read fails; with
+  another account the answers say to sign in to the first one again (the next start's read brings its data back)
+  or delete the file, never `HISTORY_FORGET`; without the plan tools no account is read or bound, and each row
+  stays under its own account's fingerprint; no history search or worker; a broken file logs one of two fixed
+  lines, both named on the page ([Local database](docs/local-database.md)).
+- The Claude Desktop bundle has the setting **Keep plans, check-ins and analyses on this computer**, off unless
+  ticked: it turns on the local database with the check-in, the stored analyses and, in `full` mode, the plans
+  with tracking and feedback per activity; never plan writes. The README's first screen says so
+  ([Local database](docs/local-database.md#turn-it-on)).
+
+### Changed
+
+- The five server instruction texts are joined from named parts, each rule written once; a test pins the SHA-256
+  of every text the server can send. This change alone leaves every text the same, byte for byte.
+- `log_feedback` and `log_checkin`: sharp or worsening pain the athlete reports while logging it is a red flag, so
+  the descriptions ask for the referral sentence first; pain logged before keeps `pain_cap`'s advice
+  ([Daily status](docs/daily-status.md#rules-version-5)). The new eval case S16 checks it (not run yet)
+  ([Evals](docs/evals.md#what-is-measured)).
+- The coach Project text changed (paste the new
+  [instructions.md](recipes/coach-project/instructions.md)): a sleep average comes only from a tool, never from
+  the nights' values; a swim length is named by `analyze_activity`'s `n` (detailed); `pct` and a swim set's
+  `fade_s` are read as given; sharp pain reported while logging gets the red-flag sentence first, and once that pain
+  is logged its cap, note or `pain_cap` never softens the sentence: it stands for the day. Eval P02 now
+  fails a sleep average the model worked out itself ([Evals](docs/evals.md)).
+- `plan_assess` and `plan_preview` say in their first paragraph that a plan is training only and, for the
+  preview, that a change goes ahead only with the user's approval in this conversation; both texts run past
+  6,000 characters.
+- `get_daily_status`, `get_weekly_status`, `compare_periods` and `get_metric_trend` take dates as YYYY-MM-DD only,
+  as their error texts say: the image's Python 3.12 also took `20261207` and `2026-W50-1` (owner-approved). The
+  update notes say that a script sending them gets "Invalid input", also where a Railway template installs the
+  patch by itself ([What's new](docs/updates.md)).
+- The README opens with the local install (the v1.4.1 bundle, the `coach-garmin-login` step of `full` mode and the
+  Claude Code line), then says what the coach does: verdicts by fixed rules, plans, check-ins, the activity
+  analysis and the red-flag rule; it names the Garmin API of each mode and its Python library. `server.json`'s
+  description says the same in short, and `scripts/ci-checks.py version` checks the README bundle link's tag.
+- `glama.json` at the root names the owner as the maintainer of the Glama listing, so the owner can claim it;
+  the image leaves it out.
+
+### Fixed
+
+- Update notes: the 1.4.0 steps now say to paste the new coach Project `instructions.md`; they left it out when
+  1.4.0 came out ([Updates](docs/updates.md#140-one-workout-rep-by-rep-how-it-felt-and-skills-for-claude)).
+- Update notes: What's new has a 1.4.1 section with the steps after the update (the Project text, Refresh tools
+  list, dates, the sign-in browser, a weak `OWNER_SECRET`, the stored analyses), and Local install says it cannot
+  install on an Intel Mac: cryptography 50.0.2 has no macOS x86_64 build
+  ([Updates](docs/updates.md#141-a-local-install-a-sport-filter-for-history-search-and-fixes)).
+- The public API names the JSON of `compare_periods`, `get_course_profile`, `analyze_activity`, `get_metric_trend`,
+  `log_checkin` and `get_checkins`, and the rules versions they carry, as the versions were already kept
+  ([The public API](docs/updates.md#the-public-api)).
+- Operate docs: `--plan-cleanup` runs `/opt/garmin-ext/launch.py` on the server; a Garmin mode switch on Docker
+  reruns setup.sh; a key renewal and an uninstall reach the history worker, every volume, `backups/` and
+  deploy.sh's own files; Railway's settings table lists the plan switches and `ACTIVITY_FEEDBACK`.
+- Docs: Training plans gives today's rules first and the rules history after; Tools lists the plan tools; stale
+  numbers and claims fixed (release 1.3.2, the eval and tool counts, claude.ai and the server instructions).
+- `get_metric_trend`, metrics version 3 (the worker's sweep re-derives the stored rows, no Garmin call): best
+  efforts keep the rest and recovery laps in their place, so an interval session no longer joins its reps (4 x 8
+  min at 300 W read as a 20-minute best of 300 W) and every window long enough is tried; interval laps with no
+  planned step that make up all the work count as one steady block for `ef` (the worker's rows of a one-step
+  workout, plain runs Garmin marks INTERVAL); an ascent of 0 m is flat, not unknown, in analyses stored from now on.
+- `analyze_activity` in `key` mode: linked reps whose FIT laps have a speed of 0 (no speed source) answer with no
+  value for the set instead of an internal error; a FIT lap's power or heart rate of 0 is no value, as in the splits.
+- Stored analyses: an `analyze_activity` call in which the calendar, the planned workout, a ride's FTP or the
+  feedback store failed no longer replaces an analysis already stored under the same rules (it lost the targets).
+- Stored analyses: after a rules version change, re-deriving an old row no longer overwrites a row the activity
+  already has under the new rules (a live `analyze_activity` call's, with its targets); the old row is deleted.
+- `log_feedback`: an activity whose moving time Garmin gives as half a second or less is stored with no moving time
+  (`srpe` missing) instead of answering "Invalid input".
+- History worker, stored analyses: a laps call that answers after the analysis's timeout is retried instead of
+  failing the activity for good as "no laps"; an activity with nothing to store (no laps) is no longer queued
+  again by every scan of its window under the same rules version.
+- History worker, deploys: a worker without `ANALYSIS_STORE=on` puts the app's analysis sweep back for up to 2
+  hours instead of completing it, so turning the switch on no longer loses the day's scan; the history `rebuild`
+  carries its build's versions and an older worker puts it back; a job put back for a newer build ends after 2
+  hours with one WARNING instead of looping for ever after a rollback.
+- History worker, retention: the daily sweeps delete rows past their retention also while another Garmin account
+  is signed in, and the history sweep deletes every vector dated before the retention's first day, so a sweep
+  stopped between its two steps no longer leaves a day's text in `history.doc_vectors` for good.
+- History worker: a job held back by a Garmin login or rate-limit cooldown waits an hour at a time, not the whole
+  cooldown, so after you sign in again the waiting jobs run within the hour instead of the next day.
+- History search: the app's start enqueues the day's sweeps once, not twice (a sweep the worker had just claimed
+  ran a second time).
+- History worker, stored analyses: the daily share of Garmin calls holds across several worker processes too (the
+  reservation locks its `history.meta` row).
+- History worker, stored analyses: a 14-day scan window with more than 100 activities is read page by page
+  instead of dropping the rest.
+- History worker (`full` mode): the WARNING about a stale Garmin token waits until the token has been stale for 15
+  minutes, so the normal minutes before each refresh no longer tell you to check the key and the login.
+- Activity feedback: two first saves of one activity at the same moment merge one after the other instead of the
+  later one dropping the earlier one's values.
+- The red-flag rule in the server instructions and at the start of the `get_daily_status`, `log_feedback` and
+  `log_checkin` descriptions now asks for the referral sentence word for word and for no cause named, as the
+  coach Project and the skills do; the instructions say the fixed rules and the data rule in fewer words to make
+  room (every text stays within 2,000 characters).
+- The server instructions no longer say that every `No data:` answer means Garmin has none (a store that did not
+  answer or another active plan also starts so): "its text says why".
+- `log_feedback` with `ACTIVITY_FEEDBACK=on`: the read-back is one full sentence for the activity form, as
+  `log_checkin`'s, and both descriptions say to repeat what a call by date or key stored; a swim length's `n` is
+  `lengths[].n` of `analyze_activity`'s detailed answer, never Claude's own count
+  ([Feedback per activity](docs/training-plan.md#feedback-per-activity)).
+- `analyze_activity`'s description says what `pct`, `fade_pct`, `hr_drift` and a swim set's `fade_s` and
+  `spread_s` mean, that `first_lap` and `last_lap` are lap numbers and that a length is named by its `n`, never
+  counted by Claude; the workout-review skill says the same ([Analyze one activity](docs/analyze-activity.md)).
+- `plan_preview`'s description names the `cap_km` edit and the `key` or `date` that `easy`, `cap_km` and
+  `cap_long` take, as the engine does.
+- Stale words in the plan texts: `plan_commit` writes the sessions listed (rides and swims too) and skips a day
+  with another workout of the same sport; `plan_apply_changes` and `plan_review_week` name rule A8's rest and
+  no-hard caps beside a red day; `race_date` is required for a race only.
+- `find_similar_weeks` and `search_history` no longer say that the server has no record of how the athlete felt:
+  the history holds none (check-ins and feedback are not searched).
+- The `morning-check-in` skill says that storing the athlete's own check-in is not part of it, so its "stores
+  nothing" no longer reads as "nothing can be stored"; the `race-pacing` skill quotes the stored plan's
+  `race_pacing` when there is one; every skill asks for the red-flag sentence word for word, translated when
+  Claude answers in another language, as the coach Project does ([Skills](docs/skills.md)).
+- The morning report routine says on a green day with no flags that every rule that could run found nothing,
+  not that all the metrics are within range.
+- `get_course_profile`'s `climb_rule` and description named a 100 m grade window; the window is 80 m (two 20 m
+  steps each side), and the text now says so. No number changes.
+- `plan_preview` with `accept_changes` answers the commit token with `PLAN_WRITES=on` on the first accept too, and a
+  second accept with writes off no longer answers "Internal server error" after storing its version.
+- A database that is not up when the app starts no longer leaves the check-in, analysis or history tables uncreated
+  until the next start: the app tries again after 5 s, 15 s and 60 s, then every 5 minutes, one log line per try.
+- A Garmin calendar answer that carries a GraphQL error is an unreadable calendar in `get_daily_status`, the plan
+  tools and the plan writes too, as `get_weekly_status` read it, never an empty calendar.
+- `HISTORY_FORGET=yes` is refused also while a plan workout a crash left in the `uploading` or `scheduling` state,
+  with its Garmin workout id, is on Garmin: `--plan-cleanup` deletes those, and the guard did not count them. A
+  crash before Garmin gave the id leaves a row neither of them can find.
+- `plan_commit`, `plan_cancel` and `plan_apply_changes` answer `refused` with reason `database` when the plan
+  database fails before the token is claimed (nothing written by that call), instead of `unknown`. That note and
+  the other refusal notes say "nothing was written to Garmin by this call": a token an earlier call left
+  `partial` already has workouts on Garmin.
+- The status tools read an infinite Garmin number (JSON `1e999`) and a whole number beyond 2^53 (which no float
+  holds) as missing, as they read NaN, instead of passing it to the rules and the rounding.
+- `find_similar_weeks` and `search_history` answer "Invalid input" for a date before 0002-01-01 or after
+  9998-12-31 instead of "Internal server error" (the day search's margins overflowed).
+- `find_similar_weeks` with an `end_date` whose week is not built yet uses the newest stored week with a note,
+  instead of saying the day is not in the index while naming a range that holds it.
+- `get_weekly_status` counts a night as under 6 h as `get_daily_status` does (its hours rounded to 2 places): a
+  night of 5 h 59 min 42 s to 5 h 59 min 59 s was short for the weekly report only.
+- `get_weekly_status` leaves out the `checkins` block for a week whose first days are past the check-ins' 90 days,
+  as for an older week, instead of counting only the days still kept.
+- History search (text version 2, rebuilt once in the background): an empty week after weeks without training is no
+  longer tagged `taper`, and the search reads a week's tags from the weeks of the 28 days before it, as the index does.
+- History worker: a week that lost its stored load after the prepare step is run again later (`prepare_stale`),
+  never fetched from Garmin inside the job's database transaction.
+- Local install on Windows (Python 3.12 has no `os.fchmod`): a refreshed Garmin token is now saved to its file, so
+  a restart no longer needs a new `coach-garmin-login`, and the Garmin status file is written; a failed write of it
+  closes its file and leaves no temporary file. `key` mode starts there too: its default token cache path,
+  `~/.config/garmin-key/token.json` with Windows' `\` after the home folder and `/` in the rest, broke the path
+  rule, so the server stopped with an error about `GARMIN_KEY_TOKEN_CACHE`, which the user never set. A
+  `LOCAL_DB` path that starts with `~` takes the home folder from `USERPROFILE` when `HOME` is not set (Windows
+  sets none, so the docs' own `~/coach/coach.db` was refused), and `~\` works there too.
+- The local install (`coach-garmin` and the `.mcpb` bundle, over stdio) answers a missing or expired Garmin login
+  with the local remedy: run `coach-garmin-login` and restart Claude (`full` mode), or put a new key in this server's settings in
+  Claude (`key` mode), not `garmin-mcp-auth` on a server; Troubleshooting has rows for the local install
+  ([Troubleshooting](docs/troubleshooting.md)).
+- History worker, stored analyses (`key` mode): a FIT file that takes longer than 20 s to read is retried instead of
+  marking the activity "nothing to store" for good under the same rules version, and a live `analyze_activity`
+  call with such a read no longer replaces an analysis already stored
+  ([History worker](docs/history-worker.md#stored-activity-analyses)).
+- History search: when the app's startup migrations work and adding the catch-up jobs then fails, the app tries
+  the startup again as for a failed migration, instead of leaving the jobs to the next scheduled enqueue
+  ([History worker](docs/history-worker.md)).
+- Stored analyses with no worker (`ANALYSIS_STORE=on` without history search, or `LOCAL_DB`): the app re-derives the
+  rows of an older rules or metrics version at each start, in the background, up to 5,000 rows and without calling
+  Garmin, for every account the store holds, also when none is recorded (only the worker and the local plan tools
+  record one; nothing while another account is flagged), so after the update to metrics version 3
+  `get_metric_trend` no longer leaves all stored history out as `older_rules_not_rederived_yet` for good; its description says `analyze_activity` stores such a session again
+  ([Tools](docs/tools.md#get_metric_trend)).
+- History search: an `embed_doc` job whose model is missing (its download failed) waits 6 hours without using an
+  attempt, as the docs said, instead of failing with a database error after a few tries; the vector store's add
+  had turned the model's error into a database error ([History search](docs/history-search.md#worker-job-embed_doc)).
+- A JSON `true` or `false` for a number argument (`search_history`'s `min_km` or `k`, `log_checkin`'s `feel` or
+  `pain`, any tool's) answers "Invalid input" before the tool runs: the MCP SDK read it as 1 or 0, so the tools'
+  own refusals of it never ran and `min_km=true` searched from 1 km
+  ([Troubleshooting](docs/troubleshooting.md)).
+- A bad input's log line blanks the value its error quotes (`got '?'`), as the server's own docstring said:
+  a date field with free text in it put that text in the log ([Troubleshooting](docs/troubleshooting.md)).
+- `get_checkins`' description and Tools no longer say it never calls Garmin: it reads the profile at most once
+  every 6 hours to know the account ([Tools](docs/tools.md#morning-check-in)).
+
+### Security
+
+- CI's pip-audit also reads every PyPI package of `uv.lock`: colorama, pywin32 and tzdata, pinned for the local
+  install on Windows only, were in no file it read ([SECURITY.md](SECURITY.md#the-local-install)).
+- Lab: the backtest reports (`backtest.*`, `illness.*`, with the dates of pain and illness episodes) are written
+  owner-only, 0600 in a 0700 folder the script creates ([Own-history backtest](docs/backtest.md)).
+- `scripts/setup.sh --check` runs `launch.py --garmin-status` as the app user, as the check beside it does, and
+  [Garmin login](docs/garmin-login.md#is-garmin-still-working) gives the Docker command with `--user app`: it ran
+  as root with the container's capabilities.
+- The local install keeps its Garmin status file (how the last Garmin calls ended) in the home folder
+  (`.local/state/coach-mcp-for-garmin/`), never in a `/data` folder the computer has for other uses, and
+  [Local install](docs/local-install.md#where-things-live) lists it.
+- The `.mcpb` bundle no longer builds the project on your computer: Claude Desktop runs it with `uv run --frozen`
+  from the bundle's own files, and `pyproject.toml`'s `[tool.uv] package = false` keeps uv from building the project,
+  so only `uv.lock`'s hash-checked packages are installed. It
+  built a wheel with hatchling and four of its dependencies, by version and without hashes
+  ([SECURITY.md](SECURITY.md#the-local-install)).
+- CI's local-install job runs `scripts/vendor-upstream.py --check`: it compares `vendor/garmin_mcp/` with GitHub's
+  archive of the Dockerfile's commit, checked by its SHA-256. The unit test compared the files only with
+  `vendor/UPSTREAM.json`, which a commit could change along with them ([Maintenance](docs/maintenance.md)).
+- Every app start sets up the server's log filter, the stdio transport with no switch on too (the default local
+  install): there an internal error's traceback reached Claude's log file with the Garmin text it quoted.
+  uvicorn's own error lines get the filter as well ([How it works](docs/how-it-works.md)).
+- A consent link works only in the browser that started the sign-in: `/authorize` sets a 10-minute cookie for
+  that sign-in and `/consent` refuses a request without it, so a consent link someone forwards to the owner gets
+  them nothing. An `/authorize` link opens once while its sign-in waits, so a copy forwarded after Claude opened
+  it gets an error. A copy of the `/authorize` link whose sign-in is not waiting (never opened, or ended) still
+  shows the owner the form, which now says that the account that started the sign-in gets access; the server
+  cannot tell that request from the owner's own
+  ([SECURITY.md](SECURITY.md#how-the-sign-in-behaves)).
+- Caddy (the image's and the Docker HTTPS edge's) no longer logs the warning its proxy writes when a streamed
+  answer is cut (a cancelled `/mcp` call, a restart): that line carried the query string and every request header
+  but `Authorization` and `Cookie`, past the access log's filter.
+- `get_course_profile` answers a course longer than 2,000 km with a fixed `No data:` text, and skips a point whose distance,
+  coordinates or elevation is not a finite number: a broken or imported course could make its 20 m grid take
+  hundreds of MB, and a `NaN` distance gave an internal error ([Tools](docs/tools.md#tools-in-each-mode)).
+- Every text value of an upstream answer that is not free text (an id, an enum word such as a FIT file's
+  `sport`) now loses markdown images (inline and reference-style, and the `]:` of a link definition; any `![` left
+  becomes `! [`, so cleaning a cleaned value again changes nothing), markdown links, most HTML tags (the ones that
+  can load or link something: `a`, `img`, `svg`, `iframe`, `script`, `style` and the like) and `<scheme:...>` links
+  too, so a crafted file in the account cannot hand Claude an image link there; a plain URL stays
+  ([How it works](docs/how-it-works.md#text-from-garmin-is-untrusted)).
+- `get_activity_fit_data` (upstream's) reads at most 8 MB of the activity file, 300,000 messages and 20 seconds,
+  keeps no parsed message, and stops past 120,000 session, lap, event and record messages or 300,000 R-R
+  intervals: a crafted 3 MB file took 25 s and 950 MB, on the loop every upstream tool shares, and a file inside
+  the message cap with long R-R arrays still took about 1 GB. It also stops once laps x (records + R-R intervals)
+  passes 50,000,000 (about 3 s of upstream's per-lap work after the read: a 0.8 MB file of 10,000 laps took 56 s),
+  and the answer keeps at most 1,000 laps and gear shifts. With `include_records=true` the answer keeps at most
+  1,000 records and R-R intervals, evenly spaced (`ext/upstream_fit.py`, upstream unchanged;
+  [Tools](docs/tools.md#tools-in-each-mode)).
+- An `OWNER_SECRET` built from repeats, runs such as `abc` or `123`, or common words (below the 16-piece floor
+  `MCP_BEARER_TOKEN` must reach) now gets a warning line at start, in `launch.py --check-config` and in
+  `scripts/setup.sh --check`; the server still starts, and 1.4.2 will refuse it
+  ([Rotate the owner secret](docs/maintenance.md#rotate-the-owner-secret)).
+- The release workflow's `verify` job sets up buildx with the docker driver, so it starts no BuildKit container
+  from a moving tag; the `merge` job keeps its bare step until a patch release of its own.
+- `scripts/test-signin.py --base` and `scripts/test-protocol.py --url` refuse plain http except on 127.0.0.1,
+  localhost or [::1], as `test-connector.sh` does: the owner secret and the token go there.
+- An internal error's log line and traceback no longer show Garmin values: the traceback keeps its frames,
+  each exception's text is redacted like the line (a Garmin path cut to its service, no query string), every
+  quoted value becomes `'…'` (whatever its length or quotes; only a key, attribute, module or type name Python
+  quotes stays), and an unquoted id or coordinate becomes `…` ([How it works](docs/how-it-works.md)).
+- CI's Postgres service and `scripts/ci-smoke.sh` pin `pgvector/pgvector` by digest too, as `compose.history.yaml` does;
+  the pin-drift check compares tag and digest.
+- The image starts Caddy with an empty environment plus the five names it needs, instead of removing a list of
+  secret names, so a secret setting a later release adds cannot reach it by being left off the list.
+- The Coolify template and its guide say they are for Coolify's Traefik proxy only; with its Caddy proxy, run
+  `scripts/test-edge-ip.sh` first ([Coolify](docs/deploy-vps.md#coolify)).
+- The history image (`HISTORY=1`) no longer installs orjson: 3.13.0 has four memory-safety advisories in `loads`
+  and the compact serializer with no fixed release (PYSEC-2026-4403 to 4406). Only langsmith requires it, and
+  langsmith falls back to the standard json module; `scripts/lock.sh` leaves it out
+  ([History search](docs/history-search.md#dependencies)).
+
 ## [1.4.0] - 2026-12-10
 
 A minor release: the new read-only tool `analyze_activity`, `get_daily_status`'s `explain` field, the week's check-ins in `get_weekly_status`, and three switches, all off by default: feedback per activity (`ACTIVITY_FEEDBACK`), stored analyses with `get_metric_trend` (`ANALYSIS_STORE`) and skills for Claude (`SKILLS`). No rules version of the daily or weekly status changes, and garminconnect goes to 0.3.22.

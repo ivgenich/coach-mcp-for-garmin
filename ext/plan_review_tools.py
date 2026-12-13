@@ -64,7 +64,8 @@ NOTE_APPLY = (
 DESCRIPTION = (
     "Review one week of the tracked training plan and propose changes for the next week by fixed rules: "
     "completion of the planned volume, HRV and short nights, Garmin's ACWR (never the only reason), a missed long "
-    "session, easy-session RPE, quality sessions done faster than planned, pain, a missed week and a red day. "
+    "session, easy-session RPE, quality sessions done faster than planned, pain, a missed week and a red or "
+    "capped day. "
     "Every sport the plan schedules is reviewed in its own unit (runs in km, rides in minutes, swims in metres). "
     "Each change has a change_id, a reason sentence with its number, and evidence (metric, value, threshold). "
     "Changes only hold or reduce load. Nothing changes until the user approves: then call plan_preview with "
@@ -455,7 +456,7 @@ class ReviewService:
             store = self._store()
             fp = store.history_account()
             if fp is None:
-                return pt.TEXT_NO_ACCOUNT
+                return pt.no_account_text(store)
             plan = store.get_plan(fp, pid)
         except (ps.StoreError, ValueError) as exc:
             log.warning("plans: plan_review_week could not read the store (%s)", type(exc).__name__)

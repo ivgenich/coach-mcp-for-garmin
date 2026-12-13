@@ -29,7 +29,8 @@
     python -B scripts/ci-checks.py pip-check
         `pip check` in this Python reports nothing but the deliberate
         conflicts: EXPECTED_CONFLICTS and EXTRA_EXPECTED_CONFLICTS (tokenizers
-        without huggingface-hub, see config/requirements-history.txt). For
+        without huggingface-hub and langsmith without orjson, see
+        config/requirements-history.txt). For
         the venvs that add the history, test or eval packages with --no-deps
         on top of the image's: verify-env checks only the image's set, and a
         dependency one of those packages caps (langsmith's uuid-utils<1.0)
@@ -82,10 +83,13 @@
         ext/version.py holds one VERSION = "X.Y.Z"; on a tag push
         (GITHUB_REF_TYPE=tag) the tag must be vX.Y.Z, and pyproject.toml's
         [project].version must be X.Y.Z always, and so must server.json's
-        version and the tag of the image it names. With --print: print
+        version, the tag of the image it names and the release in the URL
+        of its .mcpb (whose fileSha256 is 64 hex digits; release-check R14
+        checks it is the bundle's). With --print: print
         X.Y.Z alone (for scripts/ci-smoke.sh). compose.yaml and
         compose.history.yaml name the published images by one exact version,
-        never "latest"; on a tag push that version must be X.Y.Z too.
+        never "latest", and the uvx lines of docs/local-install.md and the
+        README one release tag; on a tag push both must be X.Y.Z too.
     python -B scripts/ci-checks.py complexity [--ruff PATH] [--update]
         The size ratchet for the files ruff.toml lets over its size limits
         (C901 branches, PLR0915 statements): ruff-ratchet.json records each
@@ -166,7 +170,8 @@
         pip-audit (installed in this Python) on constraints.txt, the hashed
         feature files, the test-only file and every other pinned file (the
         CI tools, the eval harness, the lock tools, the image's build
-        backends, the lab notebook, the fuzz job's atheris), one run each,
+        backends, the lab notebook, the fuzz job's atheris), and the PyPI
+        packages of uv.lock (the local install's Windows-only ones too), one run each,
         with the reviewed exceptions in AUDIT_IGNORES (each has a review-by date; one
         that matches no finding any more fails, so it gets removed).
     python -B scripts/ci-checks.py image-scan REPORT...
@@ -230,6 +235,10 @@ import unicodedata
 import urllib.error
 import urllib.request
 
+# release_identity.py sits beside this script: found also when the script is loaded by path (the tests do).
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from release_identity import NOREPLY, is_noreply, is_utc
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DOCKERFILE = os.path.join(ROOT, "Dockerfile")
 CONSTRAINTS = os.path.join(ROOT, "constraints.txt")
@@ -273,6 +282,8 @@ HISTORY_SERVICES = ("db", "worker", "scheduler")
 # them from the checkout instead (COMPOSE_FILE in .env; SETUP_SOURCE=build scripts/setup.sh writes it).
 IMAGE = "ghcr.io/ivgenich/coach-mcp-for-garmin"
 HISTORY_IMAGE = IMAGE + "-history"
+# The Claude Desktop bundle a release carries (scripts/build-mcpb.py), as server.json names it.
+MCPB_URL = "https://github.com/ivgenich/coach-mcp-for-garmin/releases/download/v{version}/coach-mcp-for-garmin.mcpb"
 COMPOSE_BUILD = os.path.join(ROOT, "compose.build.yaml")
 COMPOSE_HISTORY_BUILD = os.path.join(ROOT, "compose.history-build.yaml")
 CHANGELOG = os.path.join(ROOT, "CHANGELOG.md")
@@ -331,8 +342,12 @@ EXPECTED_CONFLICTS = (
     ),
 )
 # `pip check` lines that are deliberate in the venvs with the extra packages (pip-check), beside
-# EXPECTED_CONFLICTS: config/requirements-history.txt installs tokenizers without huggingface-hub.
-EXTRA_EXPECTED_CONFLICTS = (re.compile(r"^tokenizers \S+ requires huggingface-hub, which is not installed\.$"),)
+# EXPECTED_CONFLICTS: config/requirements-history.txt installs tokenizers without huggingface-hub, and
+# langsmith without orjson (langsmith falls back to the standard json module; scripts/lock.py says why).
+EXTRA_EXPECTED_CONFLICTS = (
+    re.compile(r"^tokenizers \S+ requires huggingface-hub, which is not installed\.$"),
+    re.compile(r"^langsmith \S+ requires orjson, which is not installed\.$"),
+)
 # Advisories pip-audit may skip: (id, review-by date, reason). After the date
 # the audit fails until someone reviews the entry and moves the date. None now: PYSEC-2026-3467
 # (garminconnect<=0.3.4 wrote its token file with mode 0644) was skipped until 1.2.1 and is closed by the
@@ -351,22 +366,22 @@ DEBIAN_PINS_BASE = "sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c004
 # date, reason). The date is at most IMAGE_SCAN_REVIEW_DAYS ahead; after it the scan fails until someone
 # reviews the entry: a bump that fixes it (then remove the entry) or a new date. docs/maintenance.md, "Image
 # scan findings". Both are Go modules compiled into /usr/bin/caddy, and the image copies the official binary
-# unchanged. Checked 2026-12-09: caddy 2.11.9 (2026-11-05) is still the newest release and ships both old
+# unchanged. Checked 2026-12-13: caddy 2.11.9 (2026-11-05) is still the newest release and ships both old
 # modules; caddy's master branch has both fixes (compress 1.20.3, x/net 0.62.0) but no release carries them.
-# 2027-01-08 is the furthest date the rule above allows (IMAGE_SCAN_REVIEW_DAYS, counted from the day of the
+# 2027-01-12 is the furthest date the rule above allows (IMAGE_SCAN_REVIEW_DAYS, counted from the day of the
 # review): the entries let the scan pass up to that day. Check Caddy again before it: bump Caddy if a release
 # carries the fixes, else move the date (at most IMAGE_SCAN_REVIEW_DAYS from that day).
 IMAGE_SCAN_IGNORES: tuple[tuple[str, str, str], ...] = (
     (
         "CVE-2026-116591",
-        "2027-01-08",
+        "2027-01-12",
         "GO-2026-6865, github.com/klauspost/compress 1.20.1 in /usr/bin/caddy (fixed in 1.20.2): a panic when "
         "decoding a two-block frame. The image's Caddyfile has no encode directive and decodes no request or "
         "response body; remove once a caddy release carries 1.20.2 or later.",
     ),
     (
         "CVE-2026-78661",
-        "2027-01-08",
+        "2027-01-12",
         "GO-2026-6860, golang.org/x/net 0.60.0 in /usr/bin/caddy (fixed in 0.62.0): slow HTML parsing of many "
         "short text runs. The image's Caddyfile parses no HTML (no templates, no markdown); remove once a caddy "
         "release carries x/net 0.62.0 or later.",
@@ -398,6 +413,14 @@ AUDIT_MORE_REQUIREMENTS = (
     BUILD_REQUIREMENTS,
     os.path.join(ROOT, "lab", "cloud", "requirements-notebook.txt"),
     os.path.join(ROOT, "config", "requirements-fuzz.txt"),
+)
+# The local install's lock (pyproject.toml's pins, uv.lock): its PyPI packages are audited as one more run, from
+# a requirements file written for the run. Most are constraints.txt's; colorama, pywin32 and tzdata are pinned
+# for Windows only and are in no requirements file (security review X13).
+UV_LOCK = os.path.join(ROOT, "uv.lock")
+_UV_LOCK_PACKAGE_RE = re.compile(
+    r'(?m)^\[\[package\]\]\nname = "([A-Za-z0-9][A-Za-z0-9._-]*)"\nversion = "([^"\s]+)"\n'
+    r'source = \{ registry = "https://pypi\.org/simple" \}'
 )
 # Licence families allowed for the feature packages (SPDX ids, compared case-insensitively).
 ALLOWED_LICENSES = {
@@ -447,7 +470,6 @@ LICENSES = {
     "langsmith": "MIT",
     "numpy": "BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0",
     "onnxruntime": "MIT",
-    "orjson": "MPL-2.0 AND (Apache-2.0 OR MIT)",
     "packaging": "Apache-2.0 OR BSD-2-Clause",
     "pgvector": "MIT",
     "psycopg": "LGPL-3.0-only",
@@ -1361,8 +1383,10 @@ def pyproject_problems(version: str) -> list[str]:
 
 
 def server_json_problems(version: str) -> list[str]:
-    """Why server.json (the MCP Registry entry) does not describe release VERSION: its version and the tag of
-    its one OCI package (IMAGE:X.Y.Z) must both be VERSION (none when they are)."""
+    """Why server.json (the MCP Registry entry) does not describe release VERSION: its version, the tag of
+    its one OCI package (IMAGE:X.Y.Z) and the release of its one mcpb package's URL must all be VERSION, and
+    that package's fileSha256 must be 64 hex digits (none when they are). Whether the hash is the bundle's is
+    release-check R14's (scripts/build-mcpb.py builds the same bytes from a commit)."""
     try:
         with open(SERVER_JSON, encoding="utf-8") as f:
             entry = json.load(f)
@@ -1379,6 +1403,17 @@ def server_json_problems(version: str) -> list[str]:
         problems.append(
             f"server.json must name one OCI package, {IMAGE}:{version}; it names "
             f"{', '.join(map(str, images)) or 'none'}"
+        )
+    bundles = [p for p in entry.get("packages") or [] if p.get("registryType") == "mcpb"]
+    if [p.get("identifier") for p in bundles] != [MCPB_URL.format(version=version)]:
+        problems.append(
+            f"server.json must name one mcpb package, {MCPB_URL.format(version=version)}; it names "
+            f"{', '.join(str(p.get('identifier')) for p in bundles) or 'none'}"
+        )
+    elif not re.fullmatch(r"[0-9a-f]{64}", str(bundles[0].get("fileSha256"))):
+        problems.append(
+            "server.json's mcpb package needs fileSha256, 64 lowercase hex digits: "
+            "run scripts/build-mcpb.py --write-server-json"
         )
     return problems
 
@@ -1410,6 +1445,31 @@ def compose_image_pins(compose: str, compose_history: str) -> tuple[str, list[st
     return (versions[0] if versions and not problems else ""), problems
 
 
+def local_install_pins(texts: dict[str, str]) -> tuple[str, list[str]]:
+    """(the release the docs' uvx lines install, problems). Each `coach-mcp-for-garmin@vX.Y.Z` and each bundle link
+    `coach-mcp-for-garmin/releases/download/vX.Y.Z/` of the given {name: text} (docs/local-install.md and the
+    README) must name one and the same version."""
+    pin = r"coach-mcp-for-garmin(?:@v|/releases/download/v)(\d+\.\d+\.\d+)\b"
+    found = {(name, v) for name, text in texts.items() for v in re.findall(pin, text)}
+    versions = sorted({v for _, v in found})
+    if len(versions) > 1:
+        where = ", ".join(f"{name} v{v}" for name, v in sorted(found))
+        return "", [
+            f"the uvx lines and bundle links name more than one release ({where}); give them all the same vX.Y.Z"
+        ]
+    return (versions[0] if versions else ""), []
+
+
+def repo_local_install_pins() -> tuple[str, list[str]]:
+    texts = {}
+    for rel in ("README.md", os.path.join("docs", "local-install.md"), os.path.join("docs", "connect-claude.md")):
+        try:
+            texts[rel] = read(os.path.join(ROOT, rel))
+        except OSError:
+            continue
+    return local_install_pins(texts)
+
+
 def repo_image_pins() -> tuple[str, list[str]]:
     try:
         return compose_image_pins(read(COMPOSE), read(COMPOSE_HISTORY))
@@ -1429,7 +1489,8 @@ def cmd_version(args) -> int:
         return 0
     say(f"version: ext/version.py says {version}")
     pinned, problems = repo_image_pins()
-    problems = pyproject_problems(version) + server_json_problems(version) + problems
+    uvx, uvx_problems = repo_local_install_pins()
+    problems = pyproject_problems(version) + server_json_problems(version) + problems + uvx_problems
     if pinned:
         say(f"version: compose.yaml and compose.history.yaml run the published images at {pinned}")
     if os.environ.get("GITHUB_REF_TYPE") == "tag":
@@ -1442,6 +1503,8 @@ def cmd_version(args) -> int:
             problems.append(
                 f"the compose files pin the images at {pinned}, not {version}; a release names its own images"
             )
+        if uvx and uvx != version:
+            problems.append(f"the docs' uvx lines install v{uvx}, not v{version}; a release names its own tag")
     return finish("version", problems)
 
 
@@ -2130,9 +2193,10 @@ def history_problems(config: dict, mode: str) -> list[str]:
 
 
 def pgvector_pin_problems(compose_history: str, workflow: str, smoke: str) -> list[str]:
-    """compose.history.yaml's db runs the pgvector tag that CI's Postgres tests and scripts/ci-smoke.sh use."""
+    """compose.history.yaml's db runs the pgvector tag and digest that CI's Postgres tests and scripts/ci-smoke.sh
+    use (security review S10: those two had the tag only)."""
     images = re.findall(r"^\s+image:\s+(pgvector/pgvector:\S+)\s*$", compose_history, re.M)
-    tags = [m.group(1) for m in (PGVECTOR_IMAGE.match(i) for i in images) if m]
+    tags = [i.split(":", 1)[1] for i in images if PGVECTOR_IMAGE.match(i)]
     if len(images) != 1 or len(tags) != 1:
         return [f"cannot read one pgvector/pgvector:<tag>@sha256:<digest> image from compose.history.yaml ({images})"]
     others = {
@@ -2266,9 +2330,6 @@ def cmd_compose(args) -> int:
     return finish("compose", problems)
 
 
-NOREPLY = "@users.noreply.github.com"
-
-
 def identity_problems(commit: list[str], tagger: list[str] | None, tag: str) -> list[str]:
     """Why a release must not publish from this commit and tag. COMMIT is [author email, committer email, author
     offset, committer offset] of the tagged commit; TAGGER is [tagger email, tagger offset], or None when TAG is
@@ -2280,9 +2341,9 @@ def identity_problems(commit: list[str], tagger: list[str] | None, tag: str) -> 
     else:
         named.append((f"the tag {tag}'s tagger", tagger[0], tagger[1]))
     for who, email, offset in named:
-        if not email.strip().strip("<>").lower().endswith(NOREPLY):
+        if not is_noreply(email):
             problems.append(f"{who} is not a GitHub noreply address (...{NOREPLY})")
-        if offset.strip() != "+0000":
+        if not is_utc(offset):
             problems.append(f"{who}'s date is not in UTC (+0000); make release commits and tags with TZ=UTC")
     if problems:
         problems.append(
@@ -2326,10 +2387,19 @@ def audit_files() -> list[str]:
     return [CONSTRAINTS] + [path for path, _ in FEATURE_REQUIREMENTS] + [TEST_REQUIREMENTS, *AUDIT_MORE_REQUIREMENTS]
 
 
+def uv_lock_pins(text: str) -> list[str]:
+    """`name==version` of every PyPI package of uv.lock's text (the project itself, built from its folder, is
+    not one), in the lock's order. ValueError when there is none: the lock's layout changed."""
+    pins = [f"{name}=={version}" for name, version in _UV_LOCK_PACKAGE_RE.findall(text)]
+    if not pins:
+        raise ValueError("uv.lock lists no PyPI package in the layout this check reads")
+    return pins
+
+
 def cmd_audit(args) -> int:
     """pip-audit on audit_files(), one run per file: pip-audit refuses to mix a file without hashes
-    (constraints.txt) with hash-pinned ones in one run. Any run that fails or writes no report
-    fails the step. A finding fails unless AUDIT_IGNORES names it (by id or alias) and its review date has not
+    (constraints.txt) with hash-pinned ones in one run; then one run on uv.lock's packages (uv_lock_pins(),
+    written to a file for the run). Any run that fails or writes no report fails the step. A finding fails unless AUDIT_IGNORES names it (by id or alias) and its review date has not
     passed; an exception that matches nothing any more fails too, so none lingers."""
     problems, reasons = [], {}
     for vuln, review_by, reason in AUDIT_IGNORES:
@@ -2338,7 +2408,17 @@ def cmd_audit(args) -> int:
             problems.append(f"the exception for {vuln} passed its review date {review_by}: review it ({reason})")
     dependencies, failed_runs = [], []
     with tempfile.TemporaryDirectory(prefix="ci-audit-") as tmp:
-        for i, path in enumerate(audit_files()):
+        runs = [(path, os.path.relpath(path, ROOT)) for path in audit_files()]
+        try:
+            lock_pins = uv_lock_pins(read(UV_LOCK))
+        except (OSError, ValueError) as e:
+            problems.append(f"uv.lock: not audited: {e}")
+        else:
+            lock_file = os.path.join(tmp, "uv-lock-requirements.txt")
+            with open(lock_file, "w", encoding="utf-8") as f:
+                f.write("".join(pin + "\n" for pin in lock_pins))
+            runs.append((lock_file, "uv.lock"))
+        for i, (path, label) in enumerate(runs):
             report = os.path.join(tmp, f"audit-{i}.json")
             cmd = [
                 sys.executable,
@@ -2361,13 +2441,11 @@ def cmd_audit(args) -> int:
             try:
                 data = json.loads(read(report))
             except (OSError, ValueError):
-                problems.append(
-                    f"pip-audit wrote no report for {os.path.relpath(path, ROOT)} (exit status {rc}); see above"
-                )
+                problems.append(f"pip-audit wrote no report for {label} (exit status {rc}); see above")
                 continue
             dependencies += data.get("dependencies", [])
             if rc != 0:
-                failed_runs.append((os.path.relpath(path, ROOT), rc))
+                failed_runs.append((label, rc))
     used, findings, audited = set(), set(), 0
     for dep in dependencies:
         if dep.get("skip_reason"):

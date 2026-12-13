@@ -21,7 +21,9 @@ import io
 import json
 import logging
 import os
+import shutil
 import sys
+import tempfile
 import threading
 import time
 import types
@@ -31,6 +33,7 @@ from unittest import mock
 EXT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # ext/: the modules under test
 sys.path.insert(0, EXT)
 
+import garmin_notices
 import mcp2_compat
 
 TARGET = "mcp.server.fastmcp"
@@ -1174,6 +1177,19 @@ class UpstreamToolsOnTheToolLoop(ShimState):
         self.addCleanup(mcp2_compat.set_server_overrides)
         self.addCleanup(mcp2_compat.set_asgi_middleware)
         self.addCleanup(setattr, launch, "_AUTH", None)
+        import tool_errors
+
+        self.addCleanup(tool_errors.use_local_texts, tool_errors._LOCAL["on"])  # main() sets it
+        root = logging.getLogger()
+        saved_log = (list(root.handlers), root.level)
+
+        def restore_logging():  # main() configures logging on every start (stdio too, review X2)
+            for handler in root.handlers[:]:
+                if handler not in saved_log[0]:
+                    root.removeHandler(handler)
+            root.setLevel(saved_log[1])
+
+        self.addCleanup(restore_logging)
         served = []
         env = {
             "GARMIN_MCP_TRANSPORT": "stdio",
@@ -1181,6 +1197,11 @@ class UpstreamToolsOnTheToolLoop(ShimState):
             "REPORT_TZ": "UTC",
             "GARMIN_AUTH": "full",
         }
+        folder = tempfile.mkdtemp(prefix="garmin-status-test-")
+        self.addCleanup(shutil.rmtree, folder, True)
+        status = mock.patch.object(garmin_notices, "status_path", lambda environ: os.path.join(folder, "status.json"))
+        status.start()  # main() keeps the owner's Garmin status file: never in HOME
+        self.addCleanup(status.stop)
         with contextlib.ExitStack() as stack:
             stack.enter_context(mock.patch.dict(os.environ, env))
             for key in (

@@ -13,8 +13,10 @@ fingerprint, at most one guarded Garmin call every 6 hours, refused when history
 after_analysis(activity_id, answer, extract, owner): analyze_activity calls it after it built its answer, with the
 same compact extract the worker stores and the owner profile Garmin names for the activity. With the switch on it
 stores the analysis (analysis_store.make_row) under the answer's rules_version, unless Garmin names an owner that
-is not this server's account (another person's public or shared activity: not this athlete's trend), or the
-activity is dated past the retention; any failure is one log line and changes nothing in the answer.
+is not this server's account (another person's public or shared activity: not this athlete's trend), the
+activity is dated past the retention, or a source of the stored parts failed in this call (the calendar, the
+planned workout, a ride's FTP, the feedback store) and a row of that rules version is already stored; any failure
+is one log line and changes nothing in the answer.
 
 forget_activity(account_fp, activity_id): log_feedback's clear calls it; it deletes that activity's stored
 analyses (their extract may hold the declared lengths and equipment). The next scan of the history worker
@@ -59,6 +61,12 @@ TEXT_OTHER_ACCOUNT = (
     "so the stored analyses are off. The server owner can sign in to that account again, or start over with "
     "HISTORY_FORGET=yes (docs/history-search.md#forgetting)."
 )
+# The local database (LOCAL_DB): HISTORY_FORGET needs DATABASE_URL, so the way out is deleting the file.
+TEXT_OTHER_ACCOUNT_LOCAL = (
+    "No data: the local database belongs to another Garmin account than the one this server is signed in to, so "
+    "the stored analyses are off. Sign in to that account again, or quit Claude and delete the database file to "
+    "start over (docs/local-database.md)."
+)
 TEXT_DB = "No data: the analysis database did not answer. Try again in a few minutes."
 TEXT_STARTING = "No data: the analysis database is still starting (its table is being created). Try again in a minute."
 
@@ -85,8 +93,8 @@ DEFINITIONS = {
         "the sets weighted by reps. Runs and rides with a linked planned workout."
     ),
     "best_effort": (
-        "Lap-based: the best average over whole consecutive laps lasting at least the effort's time (W) or "
-        "covering its distance (s for that distance); not per-second data."
+        "Lap-based: the best average over whole consecutive laps, rest and recovery laps in their place, lasting "
+        "at least the effort's time (W) or covering its distance (s for that distance); not per-second data."
     ),
 }
 NOTE = (
@@ -102,7 +110,8 @@ DESCRIPTION = (
     "YYYY-MM-DD; filter: a stroke for the swim metrics, the effort for best_effort (e.g. power_5min, pace_1km). "
     "Answers the series (date, value, activity_id), n, slope_per_week, change, change_pct (null for decoupling), "
     "better (lower, higher, closer_to_0 or closer_to_100), the date range and the sessions left out in missing "
-    "with a reason. Report the numbers as given."
+    "with a reason. Report the numbers as given. A session listed as older_rules_not_rederived_yet is stored "
+    "again under the current rules by calling analyze_activity for it."
 )
 
 
@@ -127,11 +136,10 @@ def check_args(
         ok = f == ""
     if not ok:
         raise ValueError(ERR_FILTER)
-    try:
-        a = dt.date.fromisoformat(str(start_date).strip())
-        b = dt.date.fromisoformat(str(end_date).strip())
-    except ValueError:
-        raise ValueError(ERR_DATES) from None
+    a = sc.strict_date(str(start_date).strip())
+    b = sc.strict_date(str(end_date).strip())
+    if a is None or b is None:
+        raise ValueError(ERR_DATES)
     if a > b or b > today or (b - a).days + 1 > SPAN_DAYS_MAX:
         raise ValueError(ERR_DATES)
     return m, s, f, a, b
@@ -165,7 +173,7 @@ class AnalysisService:
             return TEXT_NO_ACCOUNT
         if isinstance(exc, (cs.AccountRefused, ast.AccountRefused)):
             self._accounts.forget_account()
-            return TEXT_OTHER_ACCOUNT
+            return TEXT_OTHER_ACCOUNT_LOCAL if getattr(store, "LOCAL", False) else TEXT_OTHER_ACCOUNT
         if isinstance(exc, garmin_guard.GuardBlocked):
             return tool_errors.client_text(tool_errors.RATE_LIMITED)
         if isinstance(exc, checkin_tools.GarminLookupFailed):
@@ -210,9 +218,12 @@ class AnalysisService:
         out["note"] = NOTE
         return sc.compact_json(out)
 
-    def record(self, activity_id: Any, answer: Any, extract: Any, owner: Optional[str] = None) -> bool:
+    def record(
+        self, activity_id: Any, answer: Any, extract: Any, owner: Optional[str] = None, *, keep_stored: bool = False
+    ) -> bool:
         """Store one live analysis; False (one log line) when it was not stored. `owner`: the profile id Garmin
-        names as the activity's owner; when it is not this server's account nothing is stored. Never raises."""
+        names as the activity's owner; when it is not this server's account nothing is stored. keep_stored (a
+        source failed in this call): a row of the same rules version already stored stays. Never raises."""
         try:
             aid = sc.path_int_id(activity_id)
             rules = answer.get("rules_version") if isinstance(answer, Mapping) else None
@@ -223,6 +234,9 @@ class AnalysisService:
             fp = self._accounts.account(store)
             if owner is not None and not hmac.compare_digest(str(store.account_fp(owner)), fp):
                 log.info("analysis: not stored: Garmin names another owner for the activity")
+                return False
+            if keep_stored and aid in store.stored(fp, [aid], rules):
+                log.info("analysis: not stored: a source failed in this call, the stored analysis stays")
                 return False
             if store.save(fp, row) is False:
                 log.info("analysis: not stored: the activity is older than the history's retention")
@@ -252,15 +266,18 @@ def _newest_rules(rows: Any) -> Optional[str]:
 _RECORDER: Dict[str, Optional[AnalysisService]] = {"svc": None}
 
 
-def after_analysis(activity_id: Any, answer: Any, extract: Any, owner: Optional[str] = None) -> None:
+def after_analysis(
+    activity_id: Any, answer: Any, extract: Any, owner: Optional[str] = None, *, keep_stored: bool = False
+) -> None:
     """analyze_activity's hook: with ANALYSIS_STORE=on store the analysis, else nothing. `owner`: the profile id
-    Garmin names as the activity's owner (activity_feedback.owner_profile). Never raises and never changes
+    Garmin names as the activity's owner (activity_feedback.owner_profile); keep_stored: a source of the stored
+    parts failed in this call, so a row already stored under these rules stays. Never raises and never changes
     `answer`."""
     svc = _RECORDER["svc"]
     if svc is None:
         return
     try:
-        svc.record(activity_id, answer, extract, owner)
+        svc.record(activity_id, answer, extract, owner, keep_stored=keep_stored)
     except Exception:  # noqa: BLE001 - record() never raises; this is the last guard
         log.warning("analysis: the store hook failed")
 
@@ -299,10 +316,17 @@ _STORE_LOCK = threading.Lock()
 
 
 def store_from_config(cfg: Any) -> Any:
-    """The app's PgAnalysisStore on DATABASE_URL (built once, on the first call that needs it)."""
+    """The app's PgAnalysisStore on DATABASE_URL, or with LOCAL_DB the local file's (local_db), built once, on the
+    first call that needs it."""
     with _STORE_LOCK:
         if "store" not in _STORE:
-            _STORE["store"] = ast.PgAnalysisStore(getattr(cfg, "database_url", None) or "")
+            path = getattr(cfg, "local_db", None)
+            if path:
+                import local_db
+
+                _STORE["store"] = local_db.store("analysis", path)
+            else:
+                _STORE["store"] = ast.PgAnalysisStore(getattr(cfg, "database_url", None) or "")
         return _STORE["store"]
 
 

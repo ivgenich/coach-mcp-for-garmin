@@ -11,9 +11,10 @@ is in [history-worker.md](history-worker.md).
 | Tool | Use it for | Main arguments |
 |---|---|---|
 | `find_similar_weeks` | weeks whose numbers look like a reference week, and what followed them | `end_date` (a day of the reference week; empty = the last complete week), `focus` (`overall`, `recovery`, `training`), `k` (1-10), `date_from`, `date_to` |
-| `search_history` | weeks or days by words or flags; "when did I last ..." with `order=newest` | `query` (English words), `kind` (`week`, `day`), `flags` (comma-separated ids), `order` (`relevance`, `newest`), `k`, `date_from`, `date_to` |
+| `search_history` | weeks or days by words, flags or sport; "when did I last ..." with `order=newest` | `query` (English words), `kind` (`week`, `day`), `flags` (comma-separated ids), `order` (`relevance`, `newest`), `k`, `date_from`, `date_to`, `sport` (`run`, `bike`, `swim`, `other`), `min_km`, `max_km`, `min_minutes`, `max_minutes` |
 
-Both read only Postgres and never call Garmin. Every answer is compact JSON:
+Both read only Postgres and never call Garmin. Dates are YYYY-MM-DD from 0002-01-01 to 9998-12-31 (from 1.4.1;
+before, a date at the calendar's edge was an internal error). Every answer is compact JSON:
 
 - `index`: `from`, `to`, `weeks`, `weeks_to` (the Sunday that ends the newest final indexed week), `days`,
   `complete` (every day from `from` to yesterday is stored, every day older than 3 days is final, and the
@@ -23,19 +24,43 @@ Both read only Postgres and never call Garmin. Every answer is compact JSON:
   built once all 7 of its days are final, 3 days after each day, and the worker gets one more day);
 - `reference` (find_similar_weeks): the reference week's dates and stored numbers; with no `end_date` and the
   last complete week not indexed yet, the newest stored week, with a `note` that says from about which date
-  the missing week will be indexed (its Sunday plus 3 days);
+  the missing week will be indexed (its Sunday plus 3 days). The same for an `end_date` inside the stored days
+  whose week is not built (from 1.4.1; before, it answered that the day is not in the index); when that week
+  should be built by now, the note says a day of it is missing;
 - `results`: for each week or day its dates, level, flags, tags, the stored `numbers`, a code-built `why`
   (find_similar_weeks: the closest numbers as "result vs reference"; search_history: each matching flag or tag
   with the stored numbers it is decided from, e.g. "has short_nights (nights_under_6h 5)", or for a word or
   meaning match without such a flag the result's own flags and tags the same way; with no flag or tag at all,
   "text match" or "meaning match" with the result's main stored numbers, e.g. "text match (total_hours 9.6,
   sleep_avg_h 7.1, hrv_delta_ms -1, sessions 6)", never words from the query), `followed_by` (the next
-  1-2 weeks; for days the next 3 days), `matched_on` (`numbers`, `keywords`, `meaning`, `flags`), `missing`
+  1-2 weeks; for days the next 3 days), `matched_on` (`numbers`, `keywords`, `meaning`, `flags`, `sport`), `missing`
   (what history never stores: plan, gear, the long session) and `similarity` (a rank aid, not a percentage).
+  Each sport the day had shows its minutes, km and sessions (`swim_min`, `swim_km`, `swim_sessions`); each
+  week shows its hours and km per sport (`swim_hours`, `swim_km`).
 
-The guidance lives in the tool descriptions (claude.ai drops server instructions): report stored numbers
+### The sport filter
+
+"When was my last swim over 3 km?" is `search_history` with `kind=day`, `sport=swim`, `min_km=3` and
+`order=newest`; query words added to such a call do not change the answer (the newest match comes first).
+`sport` alone keeps the days or weeks that have at least one session of that sport;
+`min_km`, `max_km`, `min_minutes` and `max_minutes` (each optional, 0 or empty for no limit, and only with a
+sport) bound its distance and time, both ends included: `min_km=3` also finds a swim of exactly 3.0 km
+(the km are rounded to 2 places first, so 2,996 m too), and the tool description tells the model to say so
+or to leave such a day out for "over 3 km". The search block of the answer repeats them, and the
+first `why` of each result names the numbers it was kept on, e.g. "swim (swim_km 4.17, swim_min 100,
+swim_sessions 1)".
+
+The values are the stored totals of that sport for the day or the week, the same `<sport>_meters` and
+`<sport>_seconds` per day that the index has always kept: no new field, no migration and no rebuild. History
+does not store single sessions, so a day with two 1.5 km swims counts as 3 km; its `swim_sessions` is then 2
+and the tool description tells the model to say so. A day whose activity list failed has no totals and never
+matches. `get_activities_by_date` lists the single sessions of a day it finds.
+
+The guidance lives in the tool descriptions (claude.ai may not deliver server instructions; not verified:
+[Claude surface check](claude-surface-check.md#a-are-this-servers-instructions-delivered), step (a)): report stored numbers
 with their dates, compute nothing new, say when the index is partial or stale, and say that "tired" is judged
-from sleep, HRV, resting heart rate and stress because the server has no record of how the athlete felt.
+from sleep, HRV, resting heart rate and stress because the history holds no record of how the athlete felt
+(check-ins and feedback, when they are on, are stored apart and not searched; 1.4.1).
 
 "No data: ..." answers (not errors): the index is empty or still filling; the history belongs to a different
 Garmin account (set `HISTORY_FORGET=yes` once); a date outside the index; fewer than 8 indexed weeks with
@@ -57,7 +82,7 @@ Everything lives in one Postgres schema, `history`, in the database `DATABASE_UR
 | `history.doc_vectors` | each day's and week's document (a fixed-template English text built from those numbers, with the numbers as bands) and its 384-number embedding, for search |
 | `history.meta` | the account fingerprint (an HMAC of the Garmin profile id with a random salt; never the id), the salt, versions and the backfill floor |
 | `history.jobs` | the job queue: job kinds, dates and counters, never Garmin answers |
-| `history.guard_state` | the shared Garmin call guard's row (cooldowns and counters) |
+| `history.guard_state` | the shared Garmin call guard's row (cooldowns and counters, and the times of the last Garmin success and failure with the failure's fixed reason) |
 | `history.garmin_token` | full mode only: the app's Garmin token file, sealed with AES-256-GCM under `HISTORY_TOKEN_KEY`, so the worker can call Garmin |
 
 A day fetched again (the Monday recheck, or a day fetched again because it was not final) takes the new
@@ -76,7 +101,9 @@ search runs.
 The check-in needs only `DATABASE_URL`, not history search: with `HISTORY_SEARCH` off there is no worker, no
 scheduler and no pgvector. At each start the app creates the schema, `history.meta` and `history.checkins`
 itself (`ext/history_sql/006_checkins.sql`, safe to run again; a failure is one log line and the tools answer
-"No data: ..." until the table is there). With history search on, its migrations run the same file as
+"No data: ..." until the table is there). When the database is not up yet, the app tries again after 5 s, 15 s and
+60 s, then every 5 minutes until it works (from 1.4.1; before, only the next start tried again); the analysis table
+below and history search's startup migrations do the same. With history search on, its migrations run the same file as
 version 6. The rows use the history index's account fingerprint and salt: the app takes the account the
 index recorded, else the profile id from one guarded Garmin call, kept 6 hours
 ([SECURITY.md](../SECURITY.md#how-the-check-in-behaves)). The image needs the database driver, so build it
@@ -123,7 +150,9 @@ first days of a break count as days with data; that only delays the stop, so it 
   ([history-worker.md](history-worker.md#stopping-redeploying-forgetting)). The schema also holds the
   training plans' records (and the effort and pain logged by date) and the install tag that find their workouts on Garmin, so the forget is refused
   (one ERROR line, nothing removed) while the plans still have workouts on Garmin from today on: run
-  `python ext/launch.py --plan-cleanup` first ([training-plan.md](training-plan.md)), then redeploy with
+  `python /opt/garmin-ext/launch.py --plan-cleanup` on the server first (Railway:
+  `railway ssh --service <app> -- python /opt/garmin-ext/launch.py --plan-cleanup`; Docker:
+  `docker compose exec app python /opt/garmin-ext/launch.py --plan-cleanup`), then redeploy with
   the flag still set. To keep the plans and their feedback, export them first
   ([Back up before a deploy](maintenance.md#back-up-before-a-deploy-railway)). It drops the check-ins too;
   `log_checkin` with `clear_all` removes only those.
@@ -139,7 +168,10 @@ first days of a break count as days with data; that only delays the stop, so it 
 
 Every stored day and week becomes a LangChain `Document` (`history_docs.py`): a fixed-template English text
 with numbers only as bands ("sleep short", "training heavy, up a lot"), tags from fixed rules, and the exact
-numbers in metadata. No model writes any of it.
+numbers in metadata. No model writes any of it. A week's tags read the weeks of the 28 days before it; `taper`
+is a week with at most 60% of the hours of the 2 to 4 weeks before, which averaged at least 2 h (from 1.4.1,
+text version 2: before, an empty week after empty weeks was a taper). A new text version rebuilds and re-embeds
+every document once, in the background.
 
 Three channels, each a LangChain retriever, fused with Reciprocal Rank Fusion (k = 60) by `EnsembleRetriever`:
 
@@ -153,7 +185,8 @@ The numbers channel compares 8 recovery features (HRV 7-day average and its chan
 6 h, sleep score, resting HR, stress, Body Battery) and 10 training features (hours, change, sessions, hours
 per sport, ACWR, acute load, chronic load change); `focus` picks one set or both. A feature whose MAD is 0 is
 dropped (never divided by), a missing value is masked (never zero, so key-mode weeks compare on what they
-have), and a pair must share at least as many features as the reference has (at least 3). Fewer than 8 usable
+have), and a pair must share at least 6 features (as many as the reference has when it has fewer, never
+under 3). Fewer than 8 usable
 weeks is a clear "No data". The reference week and the 2 weeks on each side are never returned.
 
 An optional reranker (`history_retrieval.RERANK`, off) wraps the fused retriever in a
@@ -161,17 +194,22 @@ An optional reranker (`history_retrieval.RERANK`, off) wraps the fused retriever
 
 The channels each tool uses come from the ablation below: `find_similar_weeks` runs the numbers channel,
 `search_history` the vector channel; without the model (download back-off) `search_history` falls back to
-the keyword channel. Flags filter both tools' results, and `order=newest` sorts by date. With query words,
-`order=newest` first keeps only the `k` most relevant results that hold the rarest query word (a common word
-such as "week" or "bike" is in nearly every document), then sorts those by date.
+the keyword channel. Flags filter both tools' results, and `order=newest` sorts by date. With query words and
+no sport or flags, `order=newest` first keeps only the `k` most relevant results that hold the rarest query word
+(a common word such as "week" or "bike" is in nearly every document), then sorts those by date. With a sport or
+flags, `order=newest` selects by them alone, from every stored day or week, and the words do not change which
+results come: "my last swim of 3 km or more" is the newest such day, also when the query says so in words, and
+also for days the vector channel has not embedded yet.
 
 ### LangChain 1.x layout (checked 24 Nov 2026)
 
-| Package (pinned) | What we use |
+The exact versions are pinned in `config/requirements-history.txt`.
+
+| Package | What we use |
 |---|---|
-| `langchain-core` 1.7.6 | `Embeddings`, `BaseRetriever`, `Document`, `BaseCrossEncoder`, `InMemoryVectorStore` |
-| `langchain-classic` 1.0.8 | `EnsembleRetriever`, `ContextualCompressionRetriever`, `CrossEncoderReranker` (in 1.x these left the `langchain` package; the slim `langchain` 1.x has agents only and pulls langgraph, so it is not installed) |
-| `langchain-postgres` 0.0.19 | `PGVectorStore` + `PGEngine` (v2: one table per store, metadata columns, HNSW). The older `PGVector` class (collection tables `langchain_pg_*`) is deprecated since 0.0.14 and not used |
+| `langchain-core` 1.x | `Embeddings`, `BaseRetriever`, `Document`, `BaseCrossEncoder`, `InMemoryVectorStore` |
+| `langchain-classic` 1.x | `EnsembleRetriever`, `ContextualCompressionRetriever`, `CrossEncoderReranker` (in 1.x these left the `langchain` package; the slim `langchain` 1.x has agents only and pulls langgraph, so it is not installed) |
+| `langchain-postgres` 0.0.x | `PGVectorStore` + `PGEngine` (v2: one table per store, metadata columns, HNSW). The older `PGVector` class (collection tables `langchain_pg_*`) is deprecated since 0.0.14 and not used |
 
 langchain-postgres also offers hybrid search inside `PGVectorStore` (`HybridSearchConfig`: a tsvector
 column, `plainto_tsquery`, RRF or weighted fusion). It is not used: it fuses only vector and keyword (the
@@ -226,7 +264,8 @@ Postgres, and the model files are public.
 `history_retrieval.register_jobs()` registers `embed_doc {"kind": "day"|"week", "start": "YYYY-MM-DD"}` with
 the worker (no Garmin calls). It builds the document from the stored numbers (`history_docs.build_document`),
 embeds it and upserts its row under `history_docs.doc_id`; a day that became empty deletes its row. A bad
-payload or a different account fails the job at once; a missing model defers it. The vector write uses the
+payload or a different account fails the job at once; a missing model (not downloaded yet, or its download
+failed less than 24 hours ago) defers it for 6 hours without using one of its attempts. The vector write uses the
 vector store's own connection, not the job's transaction: if the worker dies between them the job simply
 runs again, and the upsert makes that harmless. `history_retrieval.worker_vectors(dsn)` is the worker's
 `Context.vectors` (deletes rows by id for retention).
@@ -281,9 +320,9 @@ workflow). The gate takes about 2 s.
 
 ## Live cases
 
-`evals/cases/history.toml` (group `history`) has 9 live LLM cases: similar weeks cite real dates, "when did I
+`evals/cases/history.toml` (group `history`) has 10 live LLM cases: similar weeks cite real dates, "when did I
 last" newest first, a partial index, key mode, the feature off, a two-week user, a Hebrew prompt, a different
-account, "tired" from numbers. Each case names a `history` fixture (`evals/harness/history.py`): `athlete` (78
+account, "tired" from numbers, the last swim over 3 km (the sport filter). Each case names a `history` fixture (`evals/harness/history.py`): `athlete` (78
 weeks, complete), `partial` (the newest 20 weeks, `complete` false), `two_weeks` (a new user), `mismatch`
 (another Garmin account) or `off` (the tools are not served). The harness then serves the two tools through
 launch's own registration over `HistoryService` on `MemoryHistoryStore` + `MemoryDocIndex` without the model,
@@ -294,8 +333,10 @@ graded on and that every result carries its dates and the numbers behind its mat
 
 ## Dependencies
 
-`config/requirements-history.txt` is the whole hash-pinned closure (33 packages beyond `constraints.txt`),
+`config/requirements-history.txt` is the whole hash-pinned closure (32 packages beyond `constraints.txt`),
 resolved on Python 3.12 against the image's pins from releases at least two weeks old, installed only with
 the build arg `HISTORY=1`. `tokenizers` is installed without its declared `huggingface-hub` dependency:
-importing it never loads the hub, and this code downloads the model itself. The local test venv is
+importing it never loads the hub, and this code downloads the model itself. `langsmith` is installed without
+`orjson`: it falls back to the standard json module, and orjson 3.13.0 has advisories with no fixed release
+(`scripts/lock.sh` leaves it out of the resolve). The local test venv is
 `~/.cache/coach-mcp-ci/venv-history` (venv-full's packages plus this file).

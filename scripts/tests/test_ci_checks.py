@@ -279,6 +279,7 @@ class PipCheck(unittest.TestCase):
     """pip-check: `pip check` in a venv with the history, test or eval packages on top of the image's."""
 
     TOKENIZERS = "tokenizers 0.23.3 requires huggingface-hub, which is not installed."
+    LANGSMITH = "langsmith 0.15.0 requires orjson, which is not installed."
     MCP = "garmin-mcp 0.1.0 has requirement mcp<2,>=1.28.1, but you have mcp 2.3.0."
     GARMINCONNECT = "garmin-mcp 0.1.0 has requirement garminconnect==0.3.2, but you have garminconnect 0.3.21."
     UUID_UTILS = "langsmith 0.14.17 has requirement uuid-utils<1.0,>=0.12.0, but you have uuid-utils 1.2.0."
@@ -300,9 +301,9 @@ class PipCheck(unittest.TestCase):
         return code, out.getvalue()
 
     def test_the_deliberate_lines_pass(self):
-        code, out = self.run_check("\n".join([self.TOKENIZERS, self.GARMINCONNECT, self.MCP]) + "\n")
+        code, out = self.run_check("\n".join([self.TOKENIZERS, self.LANGSMITH, self.GARMINCONNECT, self.MCP]) + "\n")
         self.assertEqual(code, 0, out)
-        self.assertIn("3 pip check lines, 3 of them deliberate", out)
+        self.assertIn("4 pip check lines, 4 of them deliberate", out)
 
     def test_no_broken_requirements_passes(self):
         code, out = self.run_check("No broken requirements found.\n", returncode=0)
@@ -326,13 +327,25 @@ class PipCheck(unittest.TestCase):
                 code, out = self.run_check(line + "\n")
                 self.assertEqual(code, 1, out)
 
+    def test_langsmith_line_is_exact(self):
+        """orjson is left out on purpose (scripts/lock.py); only langsmith may miss it, and only miss it."""
+        for line in (
+            "langsmith 0.15.0 requires zstandard, which is not installed.",
+            "other 1.0 requires orjson, which is not installed.",
+            "langsmith 0.15.0 has requirement orjson>=3.11, but you have orjson 3.9.0.",
+        ):
+            with self.subTest(line=line):
+                code, out = self.run_check(line + "\n")
+                self.assertEqual(code, 1, out)
+
     def test_pip_failing_without_a_report_fails(self):
         code, out = self.run_check("", returncode=1, stderr="No module named pip\n")
         self.assertEqual(code, 1, out)
         self.assertIn("no report: No module named pip", out)
 
     def test_verify_env_does_not_take_the_tokenizers_line(self):
-        self.assertFalse(any(p.match(self.TOKENIZERS) for p in self.cc.EXPECTED_CONFLICTS))
+        for line in (self.TOKENIZERS, self.LANGSMITH):
+            self.assertFalse(any(p.match(line) for p in self.cc.EXPECTED_CONFLICTS), line)
 
     def test_ci_the_live_eval_workflow_and_the_local_run_all_run_it_in_the_extra_venvs(self):
         def text(*parts):
@@ -489,12 +502,26 @@ class Audit(unittest.TestCase):
         """pip-audit refuses to mix the unhashed constraints.txt with the hash-pinned feature and test
         files in one run ("does not contain a hash"), so each file is a run of its own."""
         cc = load()
-        seen = []
-        code, _ = self.audit(cc, self.stub(seen))
+        seen, lock_files = [], []
+
+        def run(cmd, check=False):
+            path = cmd[cmd.index("--requirement") + 1]
+            if os.path.basename(path) == "uv-lock-requirements.txt":
+                lock_files.append(cc.read(path))  # read while the run's folder is still there
+            return self.stub(seen)(cmd, check)
+
+        code, _ = self.audit(cc, run)
         self.assertEqual(code, 0)
         files = [[c[i + 1] for i, a in enumerate(c) if a == "--requirement"] for c in seen]
+        # The last run is uv.lock's packages, from a file written for it (security review X13).
+        self.assertEqual(os.path.basename(files[-1][0]), "uv-lock-requirements.txt")
+        pins = lock_files[0].splitlines()
+        self.assertEqual(pins, cc.uv_lock_pins(cc.read(cc.UV_LOCK)))
+        for name in ("colorama", "pywin32", "tzdata", "garminconnect", "mcp"):
+            self.assertTrue([p for p in pins if p.startswith(name + "==")], name)
+        self.assertFalse([p for p in pins if p.startswith("coach-mcp-for-garmin==")])  # the project is not on PyPI
         self.assertEqual(
-            [[os.path.relpath(f, ROOT) for f in run] for run in files],
+            [[os.path.relpath(f, ROOT) for f in run] for run in files[:-1]],
             [
                 ["constraints.txt"],
                 ["config/requirements-telemetry.txt"],
@@ -508,6 +535,16 @@ class Audit(unittest.TestCase):
                 ["config/requirements-fuzz.txt"],
             ],
         )
+
+    def test_an_unreadable_lock_fails_the_audit(self):
+        cc = load()
+        self.assertRaises(ValueError, cc.uv_lock_pins, "version = 1\n")
+        seen = []
+        with mock.patch.object(cc, "UV_LOCK", os.path.join(ROOT, "missing-uv.lock")):
+            code, out = self.audit(cc, self.stub(seen))
+        self.assertEqual(code, 1)
+        self.assertIn("uv.lock: not audited", out)
+        self.assertEqual(len(seen), len(cc.audit_files()))  # the files still run
 
     def test_every_pinned_requirements_file_is_audited(self):
         """A file of `name==version` pins that git tracks is audited, unless constraints.txt pins all of it at
@@ -1563,12 +1600,21 @@ class HistoryComposeRules(unittest.TestCase):
 
     def test_pgvector_pins(self):
         compose = f"  db:\n    image: {PGVECTOR}\n"
-        workflow = "      postgres:\n        image: pgvector/pgvector:0.8.7-pg17\n"
-        smoke = 'PG_IMAGE="${SMOKE_PG_IMAGE:-pgvector/pgvector:0.8.7-pg17}"\n'
+        workflow = f"      postgres:\n        image: {PGVECTOR}\n"
+        smoke = f'PG_IMAGE="${{SMOKE_PG_IMAGE:-{PGVECTOR}}}"\n'
         self.assertEqual(self.cc.pgvector_pin_problems(compose, workflow, smoke), [])
         problems = self.cc.pgvector_pin_problems(compose, workflow.replace("0.8.7", "0.8.1"), smoke)
         self.assertEqual(len(problems), 1, problems)
-        self.assertIn("ci.yml uses 0.8.1-pg17; change them together", problems[0])
+        self.assertIn("ci.yml uses 0.8.1-pg17@sha256:", problems[0])
+        self.assertTrue(problems[0].endswith("; change them together"), problems[0])
+        # Security review S10: the tag alone is not enough, in either place.
+        for bare_workflow, bare_smoke in (
+            (workflow.split("@")[0] + "\n", smoke),
+            (workflow, 'PG_IMAGE="${SMOKE_PG_IMAGE:-pgvector/pgvector:0.8.7-pg17}"\n'),
+        ):
+            problems = self.cc.pgvector_pin_problems(compose, bare_workflow, bare_smoke)
+            self.assertEqual(len(problems), 1, problems)
+            self.assertIn("uses 0.8.7-pg17; change them together", problems[0])
         problems = self.cc.pgvector_pin_problems("  db:\n    image: pgvector/pgvector:0.8.7-pg17\n", workflow, smoke)
         self.assertIn("cannot read one pgvector", problems[0])
 
@@ -1773,6 +1819,23 @@ class Identity(unittest.TestCase):
         problems = self.cc.identity_problems([self.NOREPLY, self.NOREPLY, "+0000", "+0000"], None, "v1.2.4")
         self.assertIn("the tag v1.2.4 is not an annotated tag", problems[0])
 
+    def test_release_check_shares_the_rule(self):
+        """ci-checks.py identity and release-check.py R6 read one rule, scripts/release_identity.py, and neither
+        writes its own copy of the address or the offset."""
+        rule = self.cc.is_noreply
+        self.assertEqual(rule.__module__, "release_identity")
+        self.assertTrue(rule(f"<{self.NOREPLY}>") and rule(self.NOREPLY.upper()))
+        self.assertFalse(rule(self.PERSONAL))
+        self.assertTrue(self.cc.is_utc(" +0000\n"))
+        self.assertFalse(self.cc.is_utc("+0100"))
+        for name in ("ci-checks.py", "release-check.py"):
+            with open(os.path.join(ROOT, "scripts", name), encoding="utf-8") as f:
+                code = f.read()
+            with self.subTest(script=name):
+                self.assertIn("from release_identity import", code)
+                self.assertNotIn('NOREPLY = "', code)
+                self.assertNotIn(".endswith(NOREPLY)", code)
+
     @unittest.skipUnless(shutil.which("git"), "needs git on PATH")
     def test_reads_the_commit_and_the_tag_from_git(self):
         with tempfile.TemporaryDirectory() as repo:
@@ -1843,14 +1906,55 @@ class PyprojectVersion(unittest.TestCase):
                     f.write('[project]\nversion = "1.2.3"\n')
                 self.assertEqual(self.cc.pyproject_problems("1.2.3"), [])
 
-    def test_the_repository_keeps_them_equal_and_builds_no_package(self):
+    def test_the_repository_keeps_them_equal(self):
         version, problem = self.cc.read_version()
         self.assertEqual(problem, "")
         self.assertEqual(self.cc.pyproject_problems(version), [])
         with open(os.path.join(ROOT, "pyproject.toml"), encoding="utf-8") as f:
             text = f.read()
-        self.assertNotRegex(text, r"(?m)^\[build-system\]")
-        self.assertRegex(text, r'(?m)^requires-python = ">=3\.10"$')
+        # The local install's package (scripts/tests/test_packaging.py) needs Python 3.12 (garminconnect 0.3.22);
+        # the tests and scripts still run on 3.10, and never install it.
+        self.assertRegex(text, r'(?m)^requires-python = ">=3\.12"$')
+
+
+class LocalInstallPins(unittest.TestCase):
+    """version: the docs' uvx lines install one release tag, and on a tag push the tagged one."""
+
+    def setUp(self):
+        self.cc = load()
+
+    def test_one_version_or_a_problem(self):
+        line = "uvx --from git+https://github.com/ivgenich/coach-mcp-for-garmin@v{} coach-garmin"
+        self.assertEqual(
+            self.cc.local_install_pins({"a": line.format("1.4.1"), "b": line.format("1.4.1")}), ("1.4.1", [])
+        )
+        self.assertEqual(self.cc.local_install_pins({"a": "no line"}), ("", []))
+        pinned, (problem,) = self.cc.local_install_pins({"a": line.format("1.4.1"), "b": line.format("1.4.0")})
+        self.assertEqual(pinned, "")
+        self.assertIn("a v1.4.1, b v1.4.0", problem)
+        # The README's bundle link names the release too: it moves with the uvx lines.
+        bundle = "https://github.com/ivgenich/coach-mcp-for-garmin/releases/download/v{}/coach-mcp-for-garmin.mcpb"
+        both = {"a": line.format("1.4.1"), "b": bundle.format("1.4.1")}
+        self.assertEqual(self.cc.local_install_pins(both), ("1.4.1", []))
+        pinned, (problem,) = self.cc.local_install_pins({**both, "b": bundle.format("1.4.0")})
+        self.assertEqual(pinned, "")
+        self.assertIn("a v1.4.1, b v1.4.0", problem)
+
+    def test_the_repository_names_one_and_a_tag_push_wants_it(self):
+        pinned, problems = self.cc.repo_local_install_pins()
+        self.assertEqual(problems, [])
+        self.assertRegex(pinned, r"^\d+\.\d+\.\d+$")
+        version, _ = self.cc.read_version()
+        env = {"GITHUB_REF_TYPE": "tag", "GITHUB_REF_NAME": f"v{version}"}
+        out = io.StringIO()
+        with (
+            mock.patch.dict(os.environ, env),
+            mock.patch.object(self.cc, "repo_local_install_pins", return_value=("9.9.9", [])),
+            redirect_stdout(out),
+        ):
+            code = self.cc.cmd_version(mock.Mock(print=False))
+        self.assertEqual(code, 1)
+        self.assertIn(f"the docs' uvx lines install v9.9.9, not v{version}", out.getvalue())
 
 
 class ServerJson(unittest.TestCase):
@@ -1867,7 +1971,13 @@ class ServerJson(unittest.TestCase):
             json.dump(entry, f)
 
     def test_a_different_version_or_image_is_a_problem(self):
-        good = {"version": "1.2.3", "packages": [{"registryType": "oci", "identifier": self.cc.IMAGE + ":1.2.3"}]}
+        bundle = {
+            "registryType": "mcpb",
+            "identifier": self.cc.MCPB_URL.format(version="1.2.3"),
+            "fileSha256": "a" * 64,
+        }
+        oci = {"registryType": "oci", "identifier": self.cc.IMAGE + ":1.2.3"}
+        good = {"version": "1.2.3", "packages": [oci, bundle]}
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "server.json")
             with mock.patch.object(self.cc, "SERVER_JSON", path):
@@ -1882,15 +1992,23 @@ class ServerJson(unittest.TestCase):
                 for entry, want in (
                     ({**good, "version": "1.2.2"}, "server.json's version is 1.2.2"),
                     (
-                        {**good, "packages": [{"registryType": "oci", "identifier": self.cc.IMAGE + ":1.2.2"}]},
+                        {**good, "packages": [{**oci, "identifier": self.cc.IMAGE + ":1.2.2"}, bundle]},
                         "it names " + self.cc.IMAGE + ":1.2.2",
                     ),
                     (
-                        {**good, "packages": [{"registryType": "oci", "identifier": self.cc.IMAGE + ":latest"}]},
+                        {**good, "packages": [{**oci, "identifier": self.cc.IMAGE + ":latest"}, bundle]},
                         ":latest",
                     ),
-                    ({**good, "packages": []}, "it names none"),
-                    ({**good, "packages": good["packages"] * 2}, "must name one OCI package"),
+                    ({**good, "packages": [bundle]}, "OCI package, " + self.cc.IMAGE + ":1.2.3; it names none"),
+                    ({**good, "packages": [oci, oci, bundle]}, "must name one OCI package"),
+                    ({**good, "packages": [oci]}, "mcpb package, https://github.com/"),
+                    ({**good, "packages": [oci, bundle, bundle]}, "must name one mcpb package"),
+                    (
+                        {**good, "packages": [oci, {**bundle, "identifier": self.cc.MCPB_URL.format(version="1.2.2")}]},
+                        "/v1.2.2/coach-mcp-for-garmin.mcpb",
+                    ),
+                    ({**good, "packages": [oci, {**bundle, "fileSha256": "A" * 64}]}, "64 lowercase hex"),
+                    ({**good, "packages": [oci, {k: v for k, v in bundle.items() if k != "fileSha256"}]}, "fileSha256"),
                 ):
                     with self.subTest(want=want):
                         self.write(path, entry)
@@ -1918,7 +2036,7 @@ class ServerJson(unittest.TestCase):
         self.assertNotIn("remotes", entry)
 
     def test_the_variables_are_the_servers(self):
-        (package,) = self.entry["packages"]
+        (package,) = [p for p in self.entry["packages"] if p["registryType"] == "oci"]
         env = {v["name"]: v for v in package["environmentVariables"]}
         with open(os.path.join(ROOT, ".env.example"), encoding="utf-8") as f:
             example = f.read()
@@ -1936,6 +2054,24 @@ class ServerJson(unittest.TestCase):
         self.assertEqual(env["GARMIN_AUTH"]["choices"], ["full", "key"])
         self.assertTrue(env["OWNER_SECRET"].get("isSecret"))
         self.assertNotIn("default", env["REPORT_TZ"])
+
+    def test_the_bundle_entry_asks_what_its_manifest_asks(self):
+        """The mcpb package: stdio, and the settings the bundle's manifest asks for (packaging/mcpb/manifest.json),
+        with the same required and secret marks; GARMIN_AUTH as in the image's entry."""
+        (package,) = [p for p in self.entry["packages"] if p["registryType"] == "mcpb"]
+        self.assertEqual(package["transport"], {"type": "stdio"})
+        self.assertIn("mcp", package["identifier"])
+        with open(os.path.join(ROOT, "packaging", "mcpb", "manifest.json"), encoding="utf-8") as f:
+            manifest = json.load(f)
+        users = manifest["user_config"]
+        env = {v["name"]: v for v in package["environmentVariables"]}
+        self.assertEqual(set(env), set(manifest["server"]["mcp_config"]["env"]))
+        for name, var in env.items():
+            with self.subTest(name=name):
+                self.assertEqual(var["isRequired"], users[name.lower()]["required"])
+                self.assertEqual(var.get("isSecret", False), users[name.lower()].get("sensitive", False))
+        self.assertEqual(env["GARMIN_AUTH"]["choices"], ["full", "key"])
+        self.assertNotIn("default", env["GARMIN_AUTH"])
 
 
 class UpstreamLag(unittest.TestCase):

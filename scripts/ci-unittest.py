@@ -142,6 +142,14 @@ FULL_ALLOWED = {
         "test_daily_status.EndToEnd.test_without_upstream_workouts_are_unstructured_guesses",
         "covers the plain-python path",
     ),
+    # The full legs have neither uv nor hatchling (the Dockerfile's replay uninstalls the build backends):
+    # CI's local-install job builds the wheel and runs these with REQUIRE_WHEEL=1, where a skip fails.
+    ("scripts/tests", "test_packaging.Wheel.test_ext_without_its_tests", "needs uv or hatchling to build the wheel"),
+    (
+        "scripts/tests",
+        "test_packaging.Wheel.test_tool_lists_upstream_and_the_commands",
+        "needs uv or hatchling to build the wheel",
+    ),
     # Linux runners have case-sensitive disks; macOS (the default APFS) runs it.
     (
         "scripts/tests",

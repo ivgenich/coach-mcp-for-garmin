@@ -12,7 +12,7 @@ This skill only reads. It changes no data and stores nothing.
 If the athlete tells you in this chat of chest pain or pressure, fainting or near-fainting,
 palpitations, fever, shortness of breath at rest, or sharp or worsening pain: stop here. Give no
 training or race advice, do not weigh it against any number, name no cause, and say this sentence
-word for word:
+word for word (translated if you answer in another language):
 
 "That symptom needs a doctor's check before any training: skip training today, and if it is severe or getting worse, call your local emergency number now."
 
@@ -30,6 +30,11 @@ word for word:
    listed climb, start the first part no harder than the zone the athlete names for the race, and
    say where the longest or steepest climb is. Never compute a target pace, a split per km or a
    finish time yourself.
+<!-- if: plan_get -->
+6. If the athlete's stored plan was previewed for this race with its course, plan_get shows its
+   `race_pacing`: the server's per-segment paces at the goal time. Give those as returned in place
+   of the general advice above.
+<!-- end -->
 
 ## Rules
 

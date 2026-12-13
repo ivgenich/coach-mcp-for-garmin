@@ -646,6 +646,36 @@ class Registration(unittest.TestCase):
         self.assertIn("commit_days", self.added["plan_preview"][0].__code__.co_varnames)
         self.assertIn("plan_commit", self.added["plan_preview"][1])
 
+    SIGNATURES = {  # SHA-256 of str(inspect.signature(fn)): the input schema the SDK builds from it
+        (False, "plan_assess"): "c7375cedf1502f290a787d17e720e595d61df1a4824595f41ad1d53ad507e79b",
+        (False, "plan_preview"): "f58b96f29315b2cc6bc48810c5f23cfdcb9bf6daa3b2a535d1b4fb2f42964546",
+        (True, "plan_assess"): "c7375cedf1502f290a787d17e720e595d61df1a4824595f41ad1d53ad507e79b",
+        (True, "plan_preview"): "aa79eb123a54b716f0b9519d147bca41f86b20057db87286399906c8eaf90d3e",
+    }
+
+    def test_signatures_and_every_argument_passed_on(self):
+        """1.4.1 review R10: the tool functions' signatures stay as they were (tools/list is built from them), and
+        each passes every argument it takes on to the service, under its own name."""
+        import hashlib
+        import inspect
+        from unittest import mock
+
+        for writes in (False, True):
+            self.added.clear()
+            pt.register(
+                self.adder, None, lambda: FakeClient(), writes=writes, store=ps.MemoryPlanStore(), today=lambda: TODAY
+            )
+            for name, method in (("plan_assess", "assess"), ("plan_preview", "preview")):
+                with self.subTest(writes=writes, tool=name):
+                    fn = self.added[name][0]
+                    sig = inspect.signature(fn)
+                    self.assertEqual(hashlib.sha256(str(sig).encode()).hexdigest(), self.SIGNATURES[(writes, name)])
+                    given = {p: f"value-{i}" for i, p in enumerate(sig.parameters)}
+                    with mock.patch.object(pt.PlanService, method, mock.AsyncMock(return_value="ok")) as called:
+                        self.assertEqual(asyncio.run(fn(**given)), "ok")
+                    self.assertEqual(called.call_args.args, ())
+                    self.assertEqual(called.call_args.kwargs, given)
+
     def test_descriptions_carry_the_roles(self):
         pt.register(self.adder, None, lambda: FakeClient(), store=ps.MemoryPlanStore(), today=lambda: TODAY)
         self.assertIn("intake interviewer", self.added["plan_assess"][1])
@@ -1073,6 +1103,43 @@ class DescriptionsNameTheCalendarRules(unittest.TestCase):
             "never cuts them",
         ):
             self.assertIn(said, pt.PREVIEW_DESCRIPTION)
+
+
+class DescriptionNamesEveryEdit(unittest.TestCase):
+    """1.4.1 (review D44): the preview's description names every override kind the engine takes, with its fields,
+    since a wrong shape is refused with a text that points back to the description."""
+
+    def test_every_override_kind_is_in_the_kind_list(self):
+        kinds = pt.PREVIEW_DESCRIPTION.split('{"kind": ', 1)[1].split(",", 1)[0].split("|")
+        self.assertEqual(sorted(kinds), sorted(pe.OVERRIDE_KINDS))
+        for fields in ("easy {key or date}", "cap_km {key or date, km}", "cap_long {date or key, km}"):
+            self.assertIn(fields, pt.PREVIEW_DESCRIPTION)
+        self.assertIn("shorten one run (cap_km)", pt.PREVIEW_DESCRIPTION)
+
+    def test_scope_and_consent_come_in_the_first_paragraph(self):
+        # 1.4.1 (review D10): both texts run past 6,000 characters; a client that keeps only the start (2,048)
+        # still has the scope and, for the preview, the consent rule.
+        for text in (pt.ASSESS_DESCRIPTION, pt.PREVIEW_DESCRIPTION):
+            first = text.split("\n\n", 1)[0]
+            self.assertIn(pt.TRAINING_ONLY, first)
+            self.assertLess(len(first), 2048)
+            self.assertEqual(text.count(pt.TRAINING_ONLY), 1)
+        self.assertIn("only with their approval in this conversation", pt.PREVIEW_DESCRIPTION.split("\n\n", 1)[0])
+
+    def test_the_write_and_review_texts_say_what_the_code_does(self):
+        # 1.4.1 (review D11): plan_commit writes rides, swims and bricks too and skips a day with another workout
+        # of the same sport; rule A8 also fires on a rest or no-hard cap (review rules v2); a fitness plan has no
+        # race_date.
+        import plan_review_tools
+        import plan_writes
+
+        self.assertIn("schedules the sessions listed", plan_writes.COMMIT_DESCRIPTION)
+        self.assertIn("another workout of the same sport", plan_writes.COMMIT_DESCRIPTION)
+        self.assertIn(
+            "today's only for an A8 change: a red day, or a rest or no-hard cap", plan_writes.APPLY_DESCRIPTION
+        )
+        self.assertIn("a missed week and a red or capped day", plan_review_tools.DESCRIPTION)
+        self.assertIn("race_date YYYY-MM-DD (required for a race)", pt.PREVIEW_DESCRIPTION)
 
 
 if __name__ == "__main__":

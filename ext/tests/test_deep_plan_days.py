@@ -971,7 +971,7 @@ class Sim:
 
     def check_writes(self, executed: List[Dict[str, Any]], action: str = "cleanup") -> None:
         """Past and done sessions never deleted or rewritten; today's never removed by a commit or apply unless it
-        schedules today's new workout (a red-day change, rule A8); non-ours never written."""
+        schedules today's new workout (an A8 change: a red day, or a rest or no-hard cap); non-ours never written."""
         rescheduled = {x["date"] for x in executed if x["op"] == "schedule"}
         for x in executed:
             today = x["today"].isoformat()

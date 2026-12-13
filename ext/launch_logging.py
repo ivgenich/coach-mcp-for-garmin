@@ -58,8 +58,12 @@ def configure_logging() -> None:
 
 def uvicorn_line_handler(split: bool = True) -> log_privacy.LevelStreamHandler:
     """The handler uvicorn's dictConfig builds for its "default" handler: INFO on stdout, warnings and errors
-    on stderr (log_privacy.LevelStreamHandler; uvicorn's own formatter replaces the format given here)."""
-    return log_privacy.LevelStreamHandler(LOG_FORMAT, split=split)
+    on stderr (log_privacy.LevelStreamHandler; uvicorn's own formatter replaces the format given here). With
+    log_privacy's SecretFilter: uvicorn.error does not propagate to the root logger, so a traceback it prints
+    ("Exception in ASGI application") gets safe_traceback() and the secret redaction here (security review X2)."""
+    handler = log_privacy.LevelStreamHandler(LOG_FORMAT, split=split)
+    log_privacy.guard_handler(handler)
+    return handler
 
 
 def split_uvicorn_logs(transport: str | None) -> bool:

@@ -1,8 +1,8 @@
 """The Garmin request path guard and the argument checks before Garmin (security fix, 25 Nov 2026).
 
 launch.py installs the guard on garminconnect's Client in full mode (patch()) and runs the argument checks in
-call_tool(); worker_garmin.py installs the same guard before its first full-mode client. Standard library and
-tool_errors only, so the rules are testable without upstream; garminconnect is imported only by the hook
+call_tool(); worker_garmin.py installs the same guard before its first full-mode client. Standard library,
+tool_errors and wire only, so the rules are testable without upstream; garminconnect is imported only by the hook
 check and the install.
 
 Argument checks: upstream tools that put a caller value into a Garmin path with too little checking:
@@ -53,6 +53,7 @@ import urllib.parse
 from typing import Any, Callable, Iterable, Optional
 
 import tool_errors
+import wire
 
 # --- Argument checks before Garmin ----------------------------------------------------------------------------
 _WORKOUT_ID_RE = re.compile(
@@ -91,7 +92,7 @@ def _plan_id_ok(value):
     return isinstance(value, str) and (value == "" or _PLAN_ID_RE.fullmatch(value) is not None)
 
 
-_COURSE_ID_RE = re.compile(r"[1-9][0-9]{0,14}", re.ASCII)
+_COURSE_ID_RE = wire.COURSE_ID_RE
 
 
 def _course_id_ok(value):
@@ -104,7 +105,7 @@ def _course_id_ok(value):
     return isinstance(value, str) and (value in ("", "0") or _COURSE_ID_RE.fullmatch(value) is not None)
 
 
-_WORKOUT_KEY_RE = re.compile(r"[0-9]{8}-(run|race|b|bike|swim|brick)", re.ASCII)
+_WORKOUT_KEY_RE = wire.SESSION_KEY_RE
 # plan_store.PAIN_LOCATIONS (test_plan_tracking checks they agree); "" means none.
 PAIN_LOCATIONS = frozenset(
     {
@@ -144,7 +145,7 @@ def _pain_location_ok(value):
     return isinstance(value, str) and value in PAIN_LOCATIONS
 
 
-_TOKEN_RE = re.compile(r"(ct|at|xt)1\.[A-Za-z0-9_-]{32}", re.ASCII)
+_TOKEN_RE = wire.TOKEN_RE
 
 
 def _token_ok(value, prefix):
@@ -165,8 +166,8 @@ def _apply_token_ok(value):
     return _token_ok(value, "at")
 
 
-_CHANGE_ID_RE = re.compile(r"c[0-9a-f]{16}", re.ASCII)  # plan_store.CHANGE_ID_RE
-MAX_CHANGE_IDS = 20  # plan_writes.MAX_CHANGE_IDS
+_CHANGE_ID_RE = wire.CHANGE_ID_RE
+MAX_CHANGE_IDS = wire.MAX_CHANGE_IDS
 
 
 def _change_ids_ok(value, empty=False):
@@ -385,6 +386,39 @@ def refused_argument(name, arguments):
     for argument, (check, detail) in checks.items():
         if argument in arguments and not check(arguments[argument]):
             return argument, (detail(arguments[argument]) if callable(detail) else detail)
+    return None
+
+
+def _schema_types(prop):
+    """The JSON types a property's schema allows: its "type" (a name or a list) and those of anyOf/oneOf."""
+    if not isinstance(prop, dict):
+        return set()
+    found = prop.get("type")
+    types = (
+        {found}
+        if isinstance(found, str)
+        else {t for t in found if isinstance(t, str)}
+        if isinstance(found, list)
+        else set()
+    )
+    for key in ("anyOf", "oneOf"):
+        for part in prop.get(key) or ():
+            types |= _schema_types(part)
+    return types
+
+
+def bool_number_argument(schema, arguments):
+    """(argument name, bad-input detail) for the first argument given a JSON true or false whose schema allows an
+    integer or a number and no boolean, or None (review 1.4.1 E3: the SDK's argument model reads true as 1 before
+    the tool runs, so a tool cannot refuse it itself). The name comes from the schema, never the value."""
+    props = schema.get("properties") if isinstance(schema, dict) else None
+    if not isinstance(props, dict) or not isinstance(arguments, dict):
+        return None
+    for argument, value in arguments.items():
+        if isinstance(value, bool) and argument in props:
+            types = _schema_types(props[argument])
+            if types & {"integer", "number"} and "boolean" not in types:
+                return argument, f"{argument} must be a number, not true or false"
     return None
 
 

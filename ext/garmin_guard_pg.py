@@ -17,6 +17,9 @@ asks for a token; take_token checks them again inside the lock, so a race betwee
 - no token while a live (MCP tool) call ran in the last LIVE_GAP_S seconds: live calls first;
 - at most one token every SPACING_S seconds (a bucket of one token refilled every 5 s);
 - at most DAY_CAP tokens a local day.
+The row also keeps how the last Garmin calls ended, from every process (last_ok_at, last_fail_at and
+last_fail_group, one of garmin_notices.GROUPS): record_outcome() and get_outcomes(), for the owner's setup page
+and `launch.py --garmin-status`. Times and fixed group names only.
 decide() is that rule as a pure function; PgSharedState runs it inside the row lock, LocalSharedState under a
 threading.Lock (tests, and the live path's copy).
 
@@ -42,6 +45,8 @@ import time
 from typing import Any, Callable, Dict, List, Optional, Tuple, TypeVar, cast
 from zoneinfo import ZoneInfo
 
+import garmin_notices
+
 log = logging.getLogger("garmin_ext.guard")
 
 T = TypeVar("T")
@@ -53,6 +58,7 @@ WINDOW_END = 22  # local hour, exclusive
 LIVE_GAP_S = 60.0
 LIVE_WRITE_S = 10.0  # the live heartbeat reaches the database at most this often (unless forced)
 REFRESH_S = 15.0  # the live path's copy of the shared row is at most this old (when asked)
+OUTCOME_WRITE_S = 60.0  # a success reaches the row at most this often (a failure always does)
 
 # Why take_token_decision() said no (fixed names, the same as garmin_guard's GuardBlocked groups where they
 # overlap).
@@ -86,6 +92,10 @@ CREATE TABLE IF NOT EXISTS history.guard_state (
 );
 ALTER TABLE history.guard_state ADD COLUMN IF NOT EXISTS rate_limited_until double precision;
 ALTER TABLE history.guard_state ADD COLUMN IF NOT EXISTS login_until double precision;
+ALTER TABLE history.guard_state ADD COLUMN IF NOT EXISTS last_ok_at double precision;
+ALTER TABLE history.guard_state ADD COLUMN IF NOT EXISTS last_fail_at double precision;
+ALTER TABLE history.guard_state ADD COLUMN IF NOT EXISTS last_fail_group text
+    CHECK (last_fail_group IS NULL OR last_fail_group ~ '^[a-z_]{1,32}$');
 INSERT INTO history.guard_state (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
 """
 
@@ -186,6 +196,7 @@ class LocalSharedState:
         self.state = State()
         self._limits: Dict[str, Any] = {"spacing_s": spacing_s, "day_cap": day_cap, "live_gap_s": live_gap_s}
         self.granted: List[float] = []  # tests: the time of every token handed out
+        self.outcomes = garmin_notices.Recorder(clock)  # how the last Garmin calls ended (no file)
 
     def get_cooldowns(self) -> Dict[str, float]:
         """{group: until} of the cooldowns still running."""
@@ -212,6 +223,13 @@ class LocalSharedState:
     def last_live(self) -> Optional[float]:
         with self._lock:
             return self.state.last_live_at
+
+    def record_outcome(self, at: float, group: str) -> None:
+        """How a Garmin call ended (garmin_notices): "ok" or one of garmin_notices.GROUPS."""
+        self.outcomes.record(group, at)
+
+    def get_outcomes(self) -> garmin_notices.Outcomes:
+        return self.outcomes.outcomes()
 
     def take_token_decision(self, now: Optional[float] = None) -> Decision:
         with self._lock:
@@ -260,6 +278,23 @@ _SQL_CLEAR = {
     )
     for group, column in _COLUMN.items()
 }
+_SQL_OUTCOMES_READ = "SELECT last_ok_at, last_fail_at, last_fail_group FROM history.guard_state WHERE id = 1"
+_SQL_OK = "UPDATE history.guard_state SET last_ok_at = GREATEST(COALESCE(last_ok_at, %(t)s), %(t)s) WHERE id = 1"
+# Every SET expression sees the row as it was, so the group follows the time it belongs to.
+_SQL_FAIL = (
+    "UPDATE history.guard_state SET "
+    "last_fail_group = CASE WHEN last_fail_at IS NULL OR last_fail_at <= %(t)s THEN %(g)s ELSE last_fail_group END, "
+    "last_fail_at = GREATEST(COALESCE(last_fail_at, %(t)s), %(t)s) WHERE id = 1"
+)
+
+
+def outcomes_from_row(row: Any) -> garmin_notices.Outcomes:
+    """The row's three outcome values, checked (garmin_notices.clean)."""
+    if row is None:
+        return garmin_notices.Outcomes()
+    return garmin_notices.clean({"last_ok_at": row[0], "last_fail_at": row[1], "last_fail_group": row[2]})
+
+
 _SQL_LIVE = "UPDATE history.guard_state SET last_live_at = GREATEST(COALESCE(last_live_at, %(t)s), %(t)s) WHERE id = 1"
 
 
@@ -310,6 +345,8 @@ class PgSharedState:
         self._logged = False
         self._last_live_write: Optional[float] = None
         self._last_refresh: Optional[float] = None
+        self._last_ok_write: Optional[float] = None
+        self._last_outcome_refresh: Optional[float] = None
         self._jobs: Optional[queue_mod.Queue[Any]] = None
         self._thread: Optional[threading.Thread] = None
         self._start_lock = threading.Lock()
@@ -443,6 +480,42 @@ class PgSharedState:
     def last_live(self) -> Optional[float]:
         self._refresh()
         return self.local.last_live()
+
+    def record_outcome(self, at: float, group: str) -> None:
+        """How a Garmin call ended (garmin_notices): "ok" or one of garmin_notices.GROUPS. A success reaches the
+        row at most every OUTCOME_WRITE_S, unless the last outcome was a failure; a failure always does."""
+        if group != "ok" and group not in garmin_notices.GROUPS:
+            return
+        was_failing = self.local.get_outcomes().failing
+        self.local.record_outcome(at, group)
+        t = float(at)
+        if group == "ok":
+            if not was_failing and self._last_ok_write is not None and t - self._last_ok_write < OUTCOME_WRITE_S:
+                return
+            self._last_ok_write = t
+            self._do(lambda c: c.execute(_SQL_OK, {"t": t}))
+        else:
+            self._do(lambda c: c.execute(_SQL_FAIL, {"t": t, "g": group}))
+
+    def _pull_outcomes(self, c: Any) -> garmin_notices.Outcomes:
+        shared = outcomes_from_row(c.execute(_SQL_OUTCOMES_READ).fetchone())
+        local = self.local.outcomes
+        if shared.last_ok_at is not None:
+            local.record("ok", shared.last_ok_at)
+        if shared.last_fail_at is not None and shared.last_fail_group is not None:
+            local.record(shared.last_fail_group, shared.last_fail_at)
+        return shared
+
+    def get_outcomes(self) -> garmin_notices.Outcomes:
+        """The row's outcomes merged with this process's. Live: from the copy, refreshed in the background at
+        most every REFRESH_S; a worker or a check reads the row (a database error is raised)."""
+        if self._live:
+            now = self._clock()
+            if self._last_outcome_refresh is None or now - self._last_outcome_refresh >= REFRESH_S:
+                self._last_outcome_refresh = now
+                self._background(self._pull_outcomes)
+            return self.local.get_outcomes()
+        return garmin_notices.merge(self.local.get_outcomes(), self._run(self._pull_outcomes))
 
     def take_token_decision(self, now: Optional[float] = None) -> Decision:
         """decide() inside the row lock. A database error is raised (the guard refuses the worker)."""

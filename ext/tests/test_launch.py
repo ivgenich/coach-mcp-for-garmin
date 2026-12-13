@@ -51,6 +51,7 @@ import threading
 import time
 import types
 import unittest
+from typing import Optional
 import zoneinfo
 from unittest import mock
 
@@ -774,14 +775,14 @@ class ConfigFile(unittest.TestCase):
         self.assertEqual(len(runs), 2, runs)  # --check-config, then the server
         for line in runs:
             self.assertRegex(line, r"^(edge_header=\$\()?\(?run_as app python /opt/garmin-ext/launch\.py\b")
-        # Caddy, the edge, starts without either secret, and env keeps it PID 1.
+        # Caddy, the edge, starts with an empty environment plus the names it needs (security review S11), and
+        # env keeps it PID 1. test_edge_files.py runs the line.
         (caddy,) = [line for line in code if "caddy run" in line]
-        self.assertTrue(caddy.startswith("exec env "), caddy)
-        words = caddy.split("caddy run", 1)[0].split()
-        unset = {words[i + 1] for i, word in enumerate(words[:-1]) if word == "-u"}
-        self.assertLessEqual({"OWNER_SECRET", "MCP_BEARER_TOKEN", "GARMIN_PERSONAL_API_KEY"}, unset)
+        self.assertTrue(caddy.startswith("exec env -i "), caddy)
+        kept = {w.split("=", 1)[0] for w in caddy.split(" setpriv ", 1)[0].split()[3:]}
+        self.assertFalse({"OWNER_SECRET", "MCP_BEARER_TOKEN", "GARMIN_PERSONAL_API_KEY"} & kept)
         # EDGE_CLIENT_IP_HEADER reaches Caddy (the Caddyfile reads it).
-        self.assertNotIn("EDGE_CLIENT_IP_HEADER", unset)
+        self.assertIn("EDGE_CLIENT_IP_HEADER", kept)
         # MCP_BEARER_TOKEN is optional now; launch.py --check-config checks it.
         self.assertNotIn("MCP_BEARER_TOKEN is not set", text)
 
@@ -939,6 +940,11 @@ async def typed(activity_id: int) -> str:
     return str(activity_id)
 
 
+async def bounds(min_km: Optional[float] = None, k: int = 5, on: bool = False) -> str:
+    """Takes an optional number, a whole number and a switch."""
+    return repr((min_km, k, on))
+
+
 async def protocol_error() -> str:
     """Raises the SDK's protocol error."""
     from mcp.shared.exceptions import MCPError
@@ -1022,6 +1028,7 @@ class ToolCallOverride(unittest.TestCase):
             "structured",
             "raises_boom",
             "typed",
+            "bounds",
             "protocol_error",
             "returns_error_result",
             "failing_async",
@@ -1034,7 +1041,16 @@ class ToolCallOverride(unittest.TestCase):
         tool = self.server.tool
         tool(name="get_sleep_summary", structured_output=False)(answers)
         # As upstream registers its tools: no output schema.
-        for fn in (answers, raises_boom, typed, protocol_error, returns_error_result, failing_async, two_blocks):
+        for fn in (
+            answers,
+            raises_boom,
+            typed,
+            bounds,
+            protocol_error,
+            returns_error_result,
+            failing_async,
+            two_blocks,
+        ):
             tool(structured_output=False)(fn)
         tool(name="structured", structured_output=True)(answers)
         for name in ("get_activity", *ours):
@@ -1195,6 +1211,57 @@ class ToolCallOverride(unittest.TestCase):
                 )
                 self.assertEqual([r.getMessage() for r in records if value in r.getMessage()], [])
                 self.assertNotIn(value, result.content[0].text)
+
+    def test_a_bad_input_line_masks_the_callers_value(self):
+        """Review 1.4.1 E4: a bad date's error text quotes the caller's value ("got '...'"), and the log line kept
+        it, though _failure says arguments are never logged. The line now holds the masked copy."""
+        import status_common
+        import zoneinfo
+
+        value = "chest pain since monday, mail me x@example.com"
+        try:
+            status_common.parse_date(value, zoneinfo.ZoneInfo("UTC"))
+        except Exception as exc:  # noqa: BLE001
+            group, detail = tool_errors.classify_exception(exc)[:2]
+            text = str(exc)
+        self.assertIn(value, text)
+        with captured_records() as records:
+            self.launch._failure("get_daily_status", group, detail, text)
+        (record,) = tool_error_records(records)
+        self.assertEqual(group, tool_errors.BAD_INPUT)
+        self.assertNotIn("chest", record.getMessage())
+        self.assertIn("got '?'", record.getMessage())
+
+    def test_true_or_false_for_a_number_is_bad_input(self):
+        """Review 1.4.1 E3: the SDK's argument model turned JSON true into 1 before a tool ran, so the tools' own
+        refusals of a bool were dead (search_history read min_km=true as 1 km, log_checkin feel=true as 1). The
+        call gate refuses a JSON bool for an integer or number argument first; a switch still takes one."""
+        for mode in ERAS:
+            with captured_records() as records:
+                results = self.call(
+                    mode,
+                    [
+                        ("bounds", {"min_km": True}),
+                        ("bounds", {"k": False}),
+                        ("typed", {"activity_id": True}),
+                        ("bounds", {"min_km": 2.5, "k": 3, "on": True}),
+                        ("bounds", {"min_km": None}),
+                    ],
+                )
+            with self.subTest(mode=mode):
+                for result, arg in zip(results[:3], ("min_km", "k", "activity_id")):
+                    self.assertTrue(result.is_error)
+                    self.assertEqual(
+                        [b.text for b in result.content],
+                        [
+                            tool_errors.client_text(
+                                tool_errors.BAD_INPUT, detail=f"{arg} must be a number, not true or false"
+                            )
+                        ],
+                    )
+                self.assertEqual(results[3].content[0].text, "(2.5, 3, True)")
+                self.assertEqual(results[4].content[0].text, "(None, 5, False)")
+                self.assertEqual(len(tool_error_records(records)), 3)
 
     def test_a_huge_unknown_tool_name_answers_fast_and_logs_a_short_name(self):
         # redact() used to run in quadratic time on a long name, on the event loop. A 1 MB name now
@@ -1524,6 +1591,27 @@ class LoginFailed(RealServerCase):
             with self.subTest(mode=mode):
                 self.assert_login_answers(answered, records, {})
 
+    def test_on_stdio_the_login_text_names_the_local_login(self):
+        """A local install: Claude passes on a command that exists there (coach-garmin-login), not garmin-mcp-auth."""
+        server = self.serve(local_install=True)
+        (result,) = call_tools(server, "legacy", [("get_daily_status", {})])
+        (text,) = [block.text for block in result.content]
+        self.assertTrue(text.startswith("Error: Garmin login missing or expired. "))
+        self.assertIn("run coach-garmin-login in a terminal", text)
+        self.assertNotIn("garmin-mcp-auth", text)
+
+    def test_a_plain_stdio_launch_keeps_the_hosted_login_text(self):
+        """launch.py over stdio without the local install's entry (the eval harness, a hand-run image) is not a
+        local install: its login text is the hosted server's, even after a local install's main() in the same
+        process."""
+        self.serve(local_install=True)
+        server = self.serve()
+        (result,) = call_tools(server, "legacy", [("get_daily_status", {})])
+        (text,) = [block.text for block in result.content]
+        self.assertTrue(text.startswith("Error: Garmin login missing or expired. "))
+        self.assertIn("garmin-mcp-auth", text)
+        self.assertNotIn("coach-garmin-login", text)
+
     def test_a_garmin_401_reads_as_the_login_text(self):
         server = self.serve()
         self.garmin_answering(401, {"message": "Unauthorized"})
@@ -1623,6 +1711,24 @@ class StatusToolsThroughTheServer(RealServerCase):
                 self.assert_one_line_per_failure(records, {"get_course_profile": tool_errors.NO_DATA})
                 self.assertEqual([r.levelno for r in tool_error_records(records)], [logging.INFO])
         self.assertEqual(paths, ["/course-service/course/7"] * 2)
+
+    def test_a_course_past_2000_km_reaches_claude_as_its_own_text(self):
+        server = self.serve()
+        course = {
+            "courseId": 7,
+            "geoPoints": [{"distance": 0.0, "elevation": 1.0}, {"distance": 4e7, "elevation": 2.0}],
+        }
+        self.courses.garmin_client = types.SimpleNamespace(client=types.SimpleNamespace(connectapi=lambda path: course))
+        for mode in ERAS:
+            with captured_records() as records:
+                (result,) = call_tools(server, mode, [("get_course_profile", {"course_id": 7})])
+            with self.subTest(mode=mode):
+                self.assertFalse(result.is_error)
+                self.assertEqual(
+                    [block.text for block in result.content],
+                    [self.launch.course_profile.TOO_LONG_TEXT.format(course_id=7)],
+                )
+                self.assertEqual(tool_error_records(records), [])
 
 
 @unittest.skipUnless(HAVE_UPSTREAM, "needs upstream garmin_mcp on mcp 2.x")

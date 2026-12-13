@@ -34,7 +34,9 @@ stops the server at startup, and the log line never shows the value. This server
 own tool list (above) and its own sign-in; `MCP_BEARER_TOKEN` is its static bearer header.
 
 `get_course_profile`, `get_daily_status`, `get_weekly_status`, `compare_periods` and `analyze_activity` are not upstream's: this
-repo adds them from `ext/` (see [ext/README.md](../ext/README.md)). After adding a tool, open the Garmin
+repo adds them from `ext/` (see [ext/README.md](../ext/README.md)). Their date arguments, and
+`get_metric_trend`'s, take YYYY-MM-DD only, on every Python (from 1.4.1; before, the image's Python 3.12 also
+took `20261207` and `2026-W50-1`). After adding a tool, open the Garmin
 connector on claude.ai (Customize → Connectors), choose **Refresh tools list** from the
 menu next to Disconnect, and start a new chat; claude.ai keeps the tool list it saw when
 the connector was added. After a deploy that changes tool descriptions, use **Refresh tools
@@ -78,36 +80,50 @@ list** the same way, since claude.ai keeps the old descriptions too.
 | `get_personal_record` | Personal records | yes | no |
 | `get_progress_summary_between_dates` | Totals per sport between two dates | yes | no |
 
+`get_course_profile` takes grades over 80 m (40 m each side of a point; its `climb_rule` field says so),
+and answers a course longer than 2,000 km with a fixed `No data:` text that says so instead of a profile:
+such a course is a broken or imported track, and the tool's grid would grow with it.
+
+`get_activity_fit_data` (upstream's) reads at most 8 MB of the activity file, 300,000 messages and 20 seconds,
+and at most 120,000 session, lap, event and record messages and 300,000 R-R intervals (what upstream keeps in
+memory). Upstream's own work after the read, which matches each lap against the records and the R-R intervals, is
+bounded too: laps x (records + R-R intervals) at most 50,000,000, about 3 more seconds. Past any of these it answers
+`{"error": ...}` with a fixed reason ("activity file too large", "the activity file has too many messages", "the
+activity file has too many records", "the activity file took too long to read", "the activity file has too many
+laps for its records to be read in time"). A real activity stays below: a 24-hour run with a record each second
+is about 5 MB, 86,400 records and, at 100 beats a minute, 144,000 R-R intervals, with 200 laps of 1 km. The answer
+keeps at most 1,000 laps (and gear shifts), and with `include_records=true` at most 1,000 records and 1,000 R-R
+intervals, evenly spaced over the activity; `laps_sampled`, `shifts_sampled`, `records_sampled` and
+`rr_intervals_sampled` then give `every`, `kept` and `total`.
+
 With history search on (`HISTORY_SEARCH=on`, on Railway or on Docker), the server also has
 `find_similar_weeks` (past weeks most like a given week) and `search_history` (stored days and
-weeks that match words, flags or dates), in both modes. They read only your own Postgres and
+weeks that match words, flags, dates, or a sport's distance and time, such as your last swim over 3 km),
+in both modes. They read only your own Postgres and
 never call Garmin. They are not in `config/enabled-tools.txt`: the switch adds them, and
 `GARMIN_ENABLED_TOOLS`, when set, can narrow them away like any other tool.
 [History search](history-search.md).
 
-With training plans on as well (`PLAN_TOOLS=on`, full mode only), the server also has `plan_assess`
-(is a running race goal realistic: a 5K, 10K, half, marathon or custom distance from 3 km to the marathon
-(`race_distance`, `distance_km`), for the plan the same arguments would build, B races and the dates you cannot run
-(`blocked_dates`) included; or a bike race, `sport` `bike` with `distance_km` from 20 to 400, answered per sport
-with the ride minutes and the FTP; or a swim race of 0.4 to 10 km in a pool or open water, `sport` `swim` with
-`distance_km`, `swim_days`, `long_swim_day`, `swim_quality`, `max_long_swim_m`, `swim_threshold` per 100 m and
-`pool_length` 25m, 50m or 25yd; or, with no race, a fitness plan: `goal` `fitness` with `plan_sports` and
-`target_hours`, [Fitness plan](training-plan.md#fitness-plan)), `plan_preview` (the whole plan to race day, or a
-fitness plan's block, stored as a draft; for a bike race
-timed rides with % FTP or heart-rate zone targets, with `bike_days`, `long_ride_day`, `bike_quality`,
-`max_long_ride_min` and `plan_sports`; for a swim race pool sets in the pool's unit; B races of any kind,
-`tri_full`, `tri_half`, `tri_olympic`, `tri_sprint`, `run`, `bike` or `swim`, planned around by the sports they
-share hard-day spacing with; `overrides` for every sport, a bike plan's caps in `minutes` and a swim plan's in
-`m`, with an optional `sport`; a triathlon (`sport` `tri` with `tri_preset` or `legs`) or a race with several
-`plan_sports` takes B races, overrides and what-if variants too: each override goes to its sport's sessions,
-the sport read from `sport`, else the key, the unit or the day, and `rest` without a sport rests every sport that
-day; a new preview of a stored plan, `plan_id` with no `overrides`, keeps the stored version's edits, refusing
-with `carried` the ones that no longer fit, while given `overrides` replace them and `overrides.dropped` lists
-the ones left out; at most 20 edits a call, and a plan with edits answers no what-if variants, `what_if_skipped`) and `plan_get`
-(the stored plan, without Garmin: the one with `plan_id`, else the active plan, else the draft previewed
-most recently). They only read: nothing is written to Garmin unless plan writes are
-on too (below). Like the history tools they are not in `config/enabled-tools.txt`.
-[Training plans](training-plan.md).
+With training plans on as well (`PLAN_TOOLS=on`, full mode only), the server also has three tools that only
+read and preview. Nothing is written to Garmin unless plan writes are on too (below). Like the history tools
+they are not in `config/enabled-tools.txt`. Arguments and rules: [Training plans](training-plan.md).
+
+- `plan_assess`: is a race goal realistic, for the plan the same arguments would build, B races and the dates
+  you cannot run (`blocked_dates`) included. The race is a run from 3 km to the marathon (`race_distance`,
+  `distance_km`), a bike race (`sport` `bike`, 20 to 400 km, answered with the ride minutes and the FTP), a swim
+  race of 0.4 to 10 km in a pool (`pool_length` 25m, 50m or 25yd) or open water (`sport` `swim`), a triathlon
+  (`sport` `tri`) or a race with several `plan_sports`. With no race it assesses a fitness plan (`goal`
+  `fitness` with `plan_sports` and `target_hours`, [Fitness plan](training-plan.md#fitness-plan)).
+- `plan_preview`: the whole plan to race day, or a fitness plan's block, stored as a draft: runs with pace
+  bands, timed rides with % FTP or heart-rate zone targets, pool sets in the pool's unit, and B races of any
+  kind (`tri_full`, `tri_half`, `tri_olympic`, `tri_sprint`, `run`, `bike`, `swim`) planned around. It takes
+  `overrides` in every sport, at most 20 a call; a plan with edits answers no what-if variants
+  (`what_if_skipped`). Each edit goes to its sport's sessions; `rest` without a sport rests every sport that day. A new
+  preview of a stored plan (`plan_id` with no `overrides`) keeps the stored edits, refusing with `carried` the
+  ones that no longer fit; given `overrides` replace them, and `overrides.dropped` lists the ones left out
+  ([Overrides](training-plan.md#overrides)).
+- `plan_get`: the stored plan, without Garmin: the one with `plan_id`, else the active plan, else the draft
+  previewed most recently.
 
 ### Training-plan writes
 
@@ -133,40 +149,43 @@ client supports it, the server asks you yes or no before each write; no answer w
 Each description tells Claude to call them only after you approved the preview in the conversation. The switch, the token and the scope are listed in [SECURITY.md](../SECURITY.md#how-plan-writes-behave).
 Neither name may go into `config/enabled-tools.txt` or `GARMIN_ENABLED_TOOLS`.
 
-With plan tracking on too (`PLAN_TRACKING=on`, which needs `PLAN_TOOLS=on`), the server also has
-`log_feedback`: RPE (1-10), pain (0-10), a pain location from a fixed list and whether the pain is sharp,
-for one session of the plan (a later call changes only the values it gives). Since 1.2.5 it also takes a
-`date` (yesterday or today) instead of a session key, for any session that is not the plan's: a coach's
-workout synced to the Garmin calendar, another calendar workout or an unplanned session; it needs no plan,
-keeps one record per day, and `clear` removes that day's record
-([Feedback by date](training-plan.md#feedback-by-date)); pain of 4 or more, or sharp, caps that day's and the
-next day's `get_daily_status` advice ([rules version 4](daily-status.md#rules-version-4)). With `ACTIVITY_FEEDBACK=on`
-too (from 1.4.0; off by default) it also takes a Garmin `activity_id`: one record per activity with `rpe` and,
-for a swim, `equipment` and `lengths_override` from fixed lists, read back to you before it is stored, and
-an `srpe` (RPE times moving minutes) in the answer; it never changes the daily advice
-([Feedback per activity](training-plan.md#feedback-per-activity)). It writes only the app's own database, never Garmin (the server's
-instructions say so instead of "No tool changes any data."), so it is annotated idempotent and local-only (never read-only), and destructive because `clear` removes a record; only the switch adds
-it (`config/enabled-tools.txt` and `GARMIN_ENABLED_TOOLS` cannot name it). The same switch links finished
-activities to the plan's sessions; `plan_get` shows those links. Tracking follows the active plan only, so
-the switch also adds `plan_activate`: it starts following a stored draft (`action` `start`, with the
-`version` you approved; on the active plan it adopts a newer version, since a `plan_preview` of the active
-plan is only a proposal until you agree) or stops following the active plan (`stop`: it becomes a draft again; refused while
-the plan has workouts on the Garmin calendar). It never calls Garmin, writes only the app's own database and
-is annotated additive, idempotent and local-only; its description tells Claude to call it only after you agreed in the
-conversation. With `PLAN_WRITES=on`, `plan_commit` also starts a plan.
-[Training plans: tracking](training-plan.md#tracking).
+With plan tracking on too (`PLAN_TRACKING=on`, which needs `PLAN_TOOLS=on`), the server links finished
+activities to the active plan's sessions (`plan_get` shows the links) and adds three tools. Only the switch adds
+them: `config/enabled-tools.txt` and `GARMIN_ENABLED_TOOLS` cannot name them. None writes to Garmin
+([Training plans: tracking](training-plan.md#tracking)).
 
-The same switch adds `plan_review_week`, the weekly review: it reads the week from Garmin and the plan database
-and proposes changes for the next week by fixed rules that only hold or reduce load, each with a reason and
-its evidence. Every sport the plan schedules is reviewed in its own unit: runs in km, rides in minutes (indoor
-and virtual rides count), swims in metres (pool and open water); a plan with rides or swims answers `sports`
-and `metrics.by_sport`, and each change names its `sport`
-([in every sport](training-plan.md#weekly-review-and-what-if-in-every-sport)). It is annotated read-only: it stores its proposals in the app's own database only, the same
-bookkeeping as the links. A proposal changes nothing until you approve it: `plan_preview` with
-`accept_changes` patches the stored plan version with them into a proposed version that `plan_activate` starts
-once you agree (a second accept before that builds on the first: `changes.carried`), and with `PLAN_WRITES=on` too `plan_apply_changes`
-(destructive, idempotent; the `plan:write` scope, as `plan_commit`) writes that version's workouts with the
-review's apply token. [Training plans: weekly review](training-plan.md#weekly-review).
+- `log_feedback`: RPE (1-10), pain (0-10), a pain location from a fixed list and whether the pain is sharp,
+  stored in the app's own database.
+  - For one session of the plan, by its key; a later call changes only the values it gives.
+  - Since 1.2.5, by `date` (yesterday or today) for a session that is not the plan's (a coach's workout,
+    another calendar workout, an unplanned session): it needs no plan, keeps one record per day, and `clear`
+    removes it ([Feedback by date](training-plan.md#feedback-by-date)). Pain of 4 or more, or sharp, caps that
+    day's and the next day's `get_daily_status` advice ([rules version 4](daily-status.md#rules-version-4)).
+  - With `ACTIVITY_FEEDBACK=on` too (from 1.4.0, off by default), by Garmin `activity_id`: one record per
+    activity with `rpe` and, for a swim, `equipment` and `lengths_override` from fixed lists, read back to you
+    before it is stored, and `srpe` (RPE times moving minutes) in the answer. It never changes the daily advice
+    ([Feedback per activity](training-plan.md#feedback-per-activity)).
+  - Annotated idempotent, local-only and destructive (`clear` removes a record), never read-only; the server's
+    instructions say it writes only this server's database instead of "No tool changes any data."
+- `plan_activate`: tracking follows the active plan only. `start` follows a stored draft at the `version` you
+  approved (on the active plan it adopts a newer version: a `plan_preview` of the active plan is only a proposal
+  until you agree); `stop` makes the active plan a draft again, refused while the plan has workouts on the
+  Garmin calendar. It never calls Garmin, writes only the app's own database, and is annotated additive,
+  idempotent and local-only; its description tells Claude to call it only after you agreed. With
+  `PLAN_WRITES=on`, `plan_commit` also starts a plan.
+- `plan_review_week`: the weekly review. It reads the week from Garmin and the plan database and proposes
+  changes for the next week by fixed rules that only hold or reduce load, each with a reason and its evidence.
+  Each sport is reviewed in its own unit: runs in km, rides in minutes (indoor and virtual rides count),
+  swims in metres (pool and open water); a plan with rides or
+  swims answers `sports` and `metrics.by_sport`, and each change names its `sport`
+  ([in every sport](training-plan.md#weekly-review-and-what-if-in-every-sport)). It is annotated read-only: it
+  stores its proposals in the app's own database only, as it does the links.
+  - A proposal changes nothing until you approve it: `plan_preview` with `accept_changes` patches the stored
+    version into a proposed one that `plan_activate` starts once you agree (a second accept builds on the first:
+    `changes.carried`).
+  - With `PLAN_WRITES=on` too, `plan_apply_changes` (destructive, idempotent; the `plan:write` scope, as
+    `plan_commit`) writes that version's workouts with the review's apply token
+    ([Training plans: weekly review](training-plan.md#weekly-review)).
 
 ### Morning check-in
 
@@ -183,14 +202,17 @@ To turn it on:
 - **Docker**: the only database there comes with history search. Turn history search on, then add
   `CHECKIN=on` to `.env` ([History search and training plans](deploy-docker.md#history-search-and-training-plans)).
 - Render, Fly.io and Coolify: their templates have no Postgres database, so the check-in is not set up there.
+- **A local install** (Claude Desktop or Claude Code start the server over stdio): set `LOCAL_DB=on` and
+  `CHECKIN=on`, or tick the bundle's **Keep plans, check-ins and analyses on this computer**; the check-ins are
+  kept in a SQLite file ([Local database](local-database.md)).
 
 Cost: on Railway the Postgres service is about $3-5 a month ([History worker: Cost](history-worker.md#cost)).
 With history search already on, the check-in uses its database and costs nothing more.
 
 - `log_checkin` stores this morning's check-in in the app's own database, never Garmin.
   - Fields: `feel` (1-5, 5 best), `legs` (`fresh`, `normal`, `heavy`, `sore`), `symptoms` (`none`,
-    `nose_throat` for nose and throat only, `chest_fever_aches` for a chest cold, cough, fever or body
-    aches), `pain` (0-10) with `pain_location` (the list `log_feedback` uses) and `sharp`. A pain above 0
+    `nose_throat` for nose and throat only, `chest_fever_aches` for a chest cold, cough, fever, body
+    aches or unusual tiredness), `pain` (0-10) with `pain_location` (the list `log_feedback` uses) and `sharp`. A pain above 0
     needs its location and sharp (given now or stored before); the server never guesses them. The answer
     has the `caps` the record sets for that day's `get_daily_status` (`rest`, `no_hard`, `shorten`, the
     names its `caps` uses) and `read_back_en`, one line to read back.
@@ -199,11 +221,14 @@ With history search already on, the check-in uses its database and costs nothing
   - Clearing: `clear` with a date removes that day's check-in, `clear_all` every check-in.
 
   Its description tells Claude to read the fields back and store only after your yes. Claude sends chest
-  pain, fainting, palpitations or shortness of breath at rest to a doctor first, and stores nothing the
-  athlete did not give. Annotated destructive, idempotent and local-only, never read-only; the server's
+  pain, fainting, palpitations or shortness of breath at rest to a doctor first, with the referral sentence
+  word for word and no cause named, and stores nothing the athlete did not give. Sharp or worsening pain the
+  athlete reports while checking in gets the referral sentence first too (1.4.1); pain logged earlier gets
+  `get_daily_status`'s pain cap advice instead. Annotated destructive, idempotent and local-only, never read-only; the server's
   instructions say "No tool changes Garmin data" and what it writes.
 - `get_checkins` (read-only) lists your check-ins of the last `days` (1-90, default 14), newest first,
-  without a Garmin call.
+  from the app's database; to know which account is signed in it reads your Garmin profile at most once
+  every 6 hours (`get_stats`), and that read can fail like any Garmin call.
 - `get_weekly_status` then also has the week's check-ins, `checkins` ([Weekly status](weekly-status.md#morning-check-ins)).
 
 Check-ins are kept 90 days. Neither name may go into `config/enabled-tools.txt`, and `GARMIN_ENABLED_TOOLS`
@@ -214,7 +239,8 @@ cannot name `log_checkin` (it may leave `get_checkins` out). The rules are in
 
 With `ANALYSIS_STORE=on` (from 1.4.0; off by default) the server keeps `analyze_activity`'s results in the app's
 own database, never Garmin, and has one more read-only tool, `get_metric_trend`, in full and key mode. The switch
-needs `DATABASE_URL` and an image built with `HISTORY=1`. Set it on the app (the tool, and storing each
+needs `DATABASE_URL` and an image built with `HISTORY=1` (a local install: `LOCAL_DB`,
+[Local database](local-database.md)). Set it on the app (the tool, and storing each
 `analyze_activity` answer) and, with history search on, on the worker and the scheduler too: the worker then
 analyses and stores the last 6 months, paced ([History worker: stored activity
 analyses](history-worker.md#stored-activity-analyses)). With the switch off nothing is stored, `analyze_activity`
@@ -223,7 +249,10 @@ answers exactly as before and `get_metric_trend` is not listed.
 What is stored: one row per account, activity and rules version, with the result's numbers and code words and a
 compact numeric extract per lap and pool length (numbers and fixed words, never a name, note or description;
 [Analyze one activity: stored analyses](analyze-activity.md#stored-analyses)). When `analyze_activity`'s rules
-version changes, the worker re-derives every result from its extract without calling Garmin. With the store on,
+version changes, the worker re-derives every result from its extract without calling Garmin (with no worker, the
+app does it at each start). A live call in which
+the calendar, the planned workout, a ride's FTP or the feedback store failed keeps an analysis already stored under
+the same rules (it would lose the targets or the declared lengths); with none stored it is stored. With the store on,
 the server's instructions say that `analyze_activity` keeps its numbers in this server's database, and route
 the trends of these session metrics (not HRV, VO2max, load or sleep) to `get_metric_trend`.
 Rows are kept as long as the history (`history_extract.RETENTION_DAYS`, 392 days) and deleted at
@@ -240,16 +269,23 @@ one rules version only, and the swim and set numbers are `analyze_activity`'s ow
 session's value is the number that tool gives for it. A session stored under another rules version, or without a
 value for the metric, is listed in
 `missing` with its reason (`older_rules_not_rederived_yet`, `not_steady`, `not_long`, `no_normal_lengths`, ...;
-`not_computed` when the stored row gives no reason the server knows).
+`not_computed` when the stored row gives no reason the server knows). Each row also keeps the metrics version it
+was computed with (3 from 1.4.1: best efforts with the recoveries in their place, stepless interval laps that make
+up all the work as one block); after a new one the worker's daily sweep re-derives every stored row from its
+extract without calling Garmin, 200 rows a job, and until then the row is listed as
+`older_rules_not_rederived_yet`. With no worker (history search off, or a [local database](local-database.md)),
+the app re-derives them itself in the background at each start, up to 5,000 rows a start, also without calling
+Garmin. Calling `analyze_activity` for a session stores it again under the current versions at once. An ascent of 0 m counts as flat only in analyses stored from 1.4.1 on (an older
+extract kept it as unknown).
 
 | `metric` | `sport` | `filter` | Definition |
 |---|---|---|---|
 | `swim_strokes_per_25m` | swim | a stroke or empty | `analyze_activity`'s median strokes per 25 m of the normal lengths (`swim.normal`: no fins, drill, kick, rest or length-error lengths; the athlete's declared classes when logged); a stroke: the same over that stroke's normal lengths |
 | `swim_seconds_per_25m` | swim | a stroke or empty | `analyze_activity`'s median seconds per 25 m of the normal lengths, as above |
-| `ef` | run, bike | empty | efficiency factor: bike normalized power / average HR, run average speed (m/min) / average HR; steady sessions only (20 min or more, no rest or recovery laps, no interval laps of more than one planned step, so a workout of one work step counts, no set whose reps have other laps between them, such as a Zwift workout with a lap per block and no linked workout, and `get_weekly_status`'s steadiness rule) |
+| `ef` | run, bike | empty | efficiency factor: bike normalized power / average HR, run average speed (m/min) / average HR; steady sessions only (20 min or more, no rest or recovery laps, no interval laps of more than one planned step, so a workout of one work step counts, interval laps with no planned step only when they make up all the work in one run, as the worker stores a one-step workout or Garmin marks the laps of a plain run, no set whose reps have other laps between them, such as a Zwift workout with a lap per block and no linked workout, and `get_weekly_status`'s steadiness rule, where an ascent of 0 m counts as flat) |
 | `decoupling` | run, bike | empty | lap-based aerobic decoupling (Friel, Pw:Hr and Pa:Hr; lap averages, not per-second data): (EF of the second half - EF of the first half) / EF of the first half x 100, halves by timer time, a lap across the middle split pro rata; negative = heart rate rose relative to output, the sign `get_weekly_status` uses (Friel writes it positive); sessions of 60 min or more only |
 | `interval_compliance` | run, bike | empty | `analyze_activity`'s sets: each set's % of target as its answer gives it (the set's mean over the middle of its target range), averaged over the session's sets with a target, weighted by their reps; sessions with a linked planned workout |
-| `best_effort` | run, bike, swim | the effort | lap-based: the best average over whole consecutive laps lasting at least the effort's time (bike `power_1min`, `power_5min`, `power_20min`: W) or covering its distance (run `pace_1km`, `pace_5km`, `pace_10km`, swim `pace_100m`, `pace_400m`: seconds for that distance); not per-second data. Swims count only normal lengths in a row within one lap, as `analyze_activity`'s `best_s` does (the same 100 m number); a swim without a normal length is `no_normal_lengths` |
+| `best_effort` | run, bike, swim | the effort | lap-based: the best average over whole consecutive laps in their real order (rest and recovery laps stay in, so reps are never joined across a recovery; every window long enough is tried) lasting at least the effort's time (bike `power_1min`, `power_5min`, `power_20min`: W) or covering its distance (run `pace_1km`, `pace_5km`, `pace_10km`, swim `pace_100m`, `pace_400m`: seconds for that distance); not per-second data. Swims count only normal lengths in a row within one lap, as `analyze_activity`'s `best_s` does (the same 100 m number); a swim without a normal length is `no_normal_lengths` |
 
 The answer: `series` (`date`, `value`, `activity_id`), `n`, `slope_per_week`, `change` and `change_pct` (a
 least-squares line over the dates: its slope per week, its change from the first date to the last in the metric's

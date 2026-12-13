@@ -115,6 +115,53 @@ class PgAnalyses(unittest.TestCase):
         self.assertTrue(self.store.delete(self.fp, 3, "2"))
         self.assertFalse(self.store.delete(self.fp, 3, "2"))
 
+    def test_stale_accounts_lists_each_account_with_stale_rows(self):
+        # review 1.4.1 C1: the app without a worker re-derives every account's rows, none recorded or not
+        self.put(1, TODAY - dt.timedelta(days=1))
+        self.put(2, TODAY - dt.timedelta(days=1), fp=self.other)
+        self.put(3, TODAY - dt.timedelta(days=1), fp=self.other)
+        got = self.store.stale_accounts("2", at.METRICS_VERSION, 10_000)
+        self.assertIn(self.fp, got)
+        self.assertIn(self.other, got)
+        self.assertEqual(got, sorted(set(got)))
+        self.assertNotIn(self.fp, self.store.stale_accounts("1", at.METRICS_VERSION, 10_000))
+
+    def test_the_app_without_a_worker_rederives_on_postgres_with_no_account_recorded(self):
+        # review 1.4.1 C1, the hosted case: ANALYSIS_STORE=on and DATABASE_URL, no history search, so nothing
+        # records the account. The start re-derives the rows the real stale_accounts query lists. The database is
+        # shared, so only this test's two accounts are handed on, and history.meta is not read.
+        import feature_startup
+
+        for aid, fp in ((1, self.fp), (2, self.fp), (3, self.other)):
+            self.put(aid, TODAY - dt.timedelta(days=aid), fp=fp)
+        analyzer = ast.Analyzer("2", lambda c, a: ({}, {}), lambda e: {"rules_version": "2", "s": e["seconds"]})
+        listed = self.store.stale_accounts("2", at.METRICS_VERSION, 10_000)
+        self.assertTrue({self.fp, self.other} <= set(listed))
+        mine = [fp for fp in listed if fp in (self.fp, self.other)]
+        with (
+            mock.patch.object(ast, "analyzer", lambda: analyzer),
+            mock.patch.object(self.store, "recorded_account", lambda: (None, False)),
+            mock.patch.object(self.store, "stale_accounts", lambda *a, **k: mine),
+        ):
+            self.assertEqual(feature_startup.rederive_without_worker(self.store), 3)
+        self.assertEqual(self.store.stored(self.fp, [1, 2], "2"), {1, 2})
+        self.assertEqual(self.store.stored(self.other, [3], "2"), {3})
+        self.assertEqual(self.store.stale(self.fp, "2", at.METRICS_VERSION, 10), [])
+
+    def test_a_rederived_old_row_never_replaces_a_newer_one(self):
+        # review 1.4.1 C20, as test_analysis_store's: the live row of the new rules stays, the old row goes
+        day = TODAY - dt.timedelta(days=1)
+        self.put(1, day, rules="1")
+        self.store.save(self.fp, ast.make_row(1, "2", {"rules_version": "2", "live": 1}, extract(day)))
+        analyzer = ast.Analyzer("2", lambda c, a: ({}, {}), lambda e: {"rules_version": "2", "s": e["seconds"]})
+        aj.rederive_rows(self.store, self.fp, analyzer, 10)
+        self.assertEqual(self.store.stored(self.fp, [1], "1"), set())
+        with self.store.transaction() as c:
+            (result,) = self.store._rows(
+                c, f"SELECT result FROM {ast.TABLE} WHERE account_fp = %s AND activity_id = 1", (self.fp,)
+            )
+        self.assertEqual(result[0], {"rules_version": "2", "live": 1})
+
     def plant(self, aid, day, fp):
         """A row stored before its day passed the retention (save() refuses it now)."""
         with self.store.transaction() as c:

@@ -5,6 +5,79 @@
 What a release means for you, the athlete and the owner of the server. Every change, with the
 numbers, is in [CHANGELOG.md](../CHANGELOG.md).
 
+### 1.4.1: a local install, a sport filter for history search, and fixes
+
+A hosted server with the settings it has works as in 1.4.0, with the fixes below. No rules version of the
+daily or weekly status changes.
+
+**New**
+
+- **Local install.** The read-only core on your own computer for Claude Desktop (a bundle to open) or Claude
+  Code (one `uvx` line): no server, no domain, no owner secret ([Local install](local-install.md)). Not on an
+  Intel Mac yet (below).
+- **A local database (opt-in, local install only).** `LOCAL_DB` keeps the plans, the check-ins, the feedback
+  and the stored analyses in one file on your computer; no history search, and plans are never written to
+  Garmin ([Local database](local-database.md)).
+- **"When was my last swim of 3 km or more?"** `search_history` takes `sport`, `min_km`, `max_km`,
+  `min_minutes` and `max_minutes`, both ends included ([The sport filter](history-search.md#the-sport-filter)).
+- **Is Garmin still working?** The setup page, `launch.py --garmin-status` and `setup.sh --check` show the last
+  Garmin success and failure, so an expired login shows before a tool fails
+  ([Is Garmin still working?](garmin-login.md#is-garmin-still-working)).
+- **For the owner:** an illness watch backtest in `lab/`, offline, over your own stored days
+  ([Illness watch backtest](backtest.md#illness-watch-backtest)).
+
+**Changed**
+
+- **The red-flag rule** in the server instructions and in three tool descriptions asks for the referral
+  sentence word for word and for no cause named. Sharp or worsening pain you report while logging it gets the
+  sentence first, and a cap from that pain, once logged, does not soften it. Claude gets the new texts when
+  the connector reconnects.
+- **Dates are YYYY-MM-DD only** in `get_daily_status`, `get_weekly_status`, `compare_periods` and
+  `get_metric_trend`: `20261207` and `2026-W50-1` are refused.
+- **A sign-in link works only in the browser that started it**
+  ([How the sign-in behaves](../SECURITY.md#how-the-sign-in-behaves)).
+- **An easy-to-guess `OWNER_SECRET`** starts the server with a warning. 1.4.2 will refuse it.
+- **`get_metric_trend`, metrics version 3 (old: 2):** best efforts no longer join reps across a recovery
+  ([Stored activity analyses](tools.md#stored-activity-analyses)).
+- **History search, text version 2 (old: 1):** an empty week after weeks without training is no longer
+  tagged `taper`.
+- **The coach Project text** ([instructions.md](../recipes/coach-project/instructions.md)): a sleep average
+  comes only from a tool, a swim length is named by its `n`, and sharp pain reported while logging gets the
+  red-flag sentence first.
+
+**What to do after the update**
+
+- Railway with deploy.sh: `git checkout v1.4.1`, then `./scripts/deploy.sh`, and with history search
+  `--worker` and `--scheduler`. Docker: `./scripts/setup.sh --upgrade v1.4.1`. Other hosts: change the image
+  tag ([How to update](#how-to-update)).
+- Local install: it is new in 1.4.1, so follow [Local install](local-install.md); its lines name `@v1.4.1`.
+  For a later release, open its bundle again, or change the version after `@v` in the `uvx` line
+  ([Update](local-install.md#update)).
+- Paste the new [instructions.md](../recipes/coach-project/instructions.md) into your coach Project, with your
+  "My details" lines. A Project keeps the old text until you do.
+- Open the connector in claude.ai and choose **Refresh tools list**: `search_history` has new arguments and
+  several tool descriptions changed.
+- A script or routine that passes a date as `20261207` must send `2026-12-07`: from 1.4.1 it gets "Invalid
+  input" instead, also on a Railway template service, which installs this patch by itself.
+- Sign in to the connector in one browser, start to end: the sign-in link opened in another browser shows
+  "Open the sign-in in the same browser". Start again from claude.ai in the browser where you will finish
+  ([Connect Claude](connect-claude.md)).
+- Run `./scripts/setup.sh --check` (or `launch.py --check-config`). If it says `OWNER_SECRET is easy to
+  guess`, set a new one before 1.4.2, which will refuse it
+  ([Rotate the owner secret](maintenance.md#rotate-the-owner-secret)).
+- With history search, nothing to run: the worker rebuilds the search texts once (text version 2) and
+  re-derives the stored analyses (metrics version 3), in the background, without calling Garmin.
+- With `ANALYSIS_STORE=on` and no history search, or on a local install with the local database, there is no
+  worker: the app re-derives the analyses stored under metrics version 2 itself at each start, without calling
+  Garmin, at most 5,000 a start. Until then `get_metric_trend` lists them in `missing` as
+  `older_rules_not_rederived_yet`.
+- Rolling back to 1.4.0: no new history migration. The sign-in database gains one row (the key of the
+  consent page's cookie), which 1.4.0 does not read. See [Roll back](#roll-back).
+
+**Not on an Intel Mac.** The Claude Desktop bundle and the `uvx` line cannot install on a Mac with an Intel
+processor: cryptography 50.0.2, which the server needs, has no build for macOS on x86_64. Use the hosted
+setup there ([Quickstart](../README.md#quickstart)).
+
 ### 1.4.0: one workout rep by rep, how it felt, and skills for Claude
 
 1.4.0 is a minor release: it adds a new read-only tool, `analyze_activity`, and three new switches, all off
@@ -42,9 +115,16 @@ answer fields and the new server instructions below. No rules version of the dai
 
 **What to do after the update**
 
-- Railway from the template: a minor release is never installed by itself. Change the image tag of every
-  service by hand (the app, and with history search the worker and the scheduler)
+- Railway with deploy.sh: `git checkout v1.4.0`, then `./scripts/deploy.sh`, and with history search
+  `--worker` and `--scheduler`. Docker: `./scripts/setup.sh --upgrade v1.4.0`
+  ([How to update](#how-to-update)).
+- Railway from the template (not published yet): a minor release is never installed by itself. Change the
+  image tag of every service by hand (the app, and with history search the worker and the scheduler)
   ([Updates with the template](deploy-railway.md#updates-with-the-template)).
+- Paste the new [instructions.md](../recipes/coach-project/instructions.md) into your coach Project, with your
+  "My details" lines: it sends one workout to `analyze_activity`, uses `explain`, and adds feedback per
+  activity and the week's check-ins. A Project keeps the old text until you do. (This step was missing from
+  these notes when 1.4.0 came out.)
 - With a history database, the app and the worker apply migrations 007 (feedback per activity) and 008
   (stored analyses) when they start. There is nothing to run; both only add tables.
 - To use a new switch, set it as its page says, then open the connector in claude.ai and choose **Refresh
@@ -493,17 +573,20 @@ You may rely on these; only a MAJOR release breaks them:
 1. **Tool names and arguments**: the names, types and defaults of each tool's arguments.
 2. **The default tool list of each mode**: removing a tool from it is MAJOR; adding a read-only tool
    is PATCH ([Versions](#versions)).
-3. **The JSON of `get_daily_status` and `get_weekly_status`**: every field name, the values of
-   `level` and `recommendation`, the flag names, and what each means.
-4. **`RULES_VERSION`**: each status carries it as `rules_version`. Any change to a rule or a
-   threshold raises it, and the CHANGELOG lists the old and the new values. Removing or renaming
-   a flag, a level or a recommendation is MAJOR.
+3. **The JSON of this server's own tools**: `get_daily_status` and `get_weekly_status` (every field
+   name, the values of `level` and `recommendation`, the flag names, and what each means), and in the
+   same way `compare_periods`, `get_course_profile`, `analyze_activity`, `get_metric_trend`,
+   `log_checkin` and `get_checkins`. A new field is a PATCH; removing or renaming one is MAJOR.
+4. **The rules versions**: each status carries its `RULES_VERSION` as `rules_version`, and so do
+   `compare_periods`, `analyze_activity` (`ANALYSIS_RULES_VERSION`) and `get_metric_trend` (its metrics
+   version), each its own number. Any change to a rule or a threshold raises it, and the CHANGELOG lists
+   the old and the new values. Removing or renaming a flag, a level or a recommendation is MAJOR.
 5. **Settings**: the names, accepted values and meaning of the variables in `.env.example`,
    `GARMIN_AUTH` included.
 6. **The connector URL** (`https://<your-host>/mcp`) and the sign-in Claude uses.
-7. **What `/data` keeps**: the `full`-mode Garmin login, `key` mode's cached 24-hour access token
-   and your Claude sign-ins; an update keeps them. The key itself is in your server's settings,
-   which an update keeps too.
+7. **What `/data` keeps**: the `full`-mode Garmin login, `key` mode's cached 24-hour access token,
+   a key you typed on the setup page (sealed) and your Claude sign-ins; an update keeps them. A key
+   set as a variable is in your server's settings, which an update keeps too.
 8. **The first words of the tool error texts**, the same in both modes:
    `Error: Garmin login missing or expired.`, `Error: Garmin rate limit.`,
    `Error: Garmin Connect did not answer`, `Error: Invalid input:`,
@@ -565,7 +648,8 @@ claude.ai and choose **Refresh tools list** ([Tools](tools.md)).
 
 Roll back if a new version misbehaves: redeploy the previous deployment or image. On
 Railway: dashboard → the service → **Deployments** → the last deployment from before the
-change → **Redeploy**. The `/data` volume (Garmin login) is untouched. deploy.sh's record does not
+change → **Redeploy**. With history search, do the same on the worker and the cron service. The
+`/data` volume (Garmin login) is untouched. deploy.sh's record does not
 see that redeploy, nor a rollback to a release before 1.2.5: after one, delete that service's lines
 from the record ([The pre-race freeze](maintenance.md#the-pre-race-freeze)).
 
@@ -584,6 +668,9 @@ than 90 days. Before you roll back, remove them with `log_checkin`'s `clear_all`
 
 A rollback from 1.4.0 to 1.3.1 or earlier, with a history database:
 
+- Queued `analysis_*` jobs stay in `history.jobs`: 1.3.1 never claims them, so the queue's oldest-job age
+  grows. Delete them with
+  `DELETE FROM history.jobs WHERE kind LIKE 'analysis%' AND status = 'queued'`.
 - The tables of migrations 007 (`activity_feedback`) and 008 (`activity_analysis`) stay in the database.
   1.3.1 applies only its own migration files and skips versions it does not know, so it starts as before
   and never reads them. It does not delete them after their retention days either: `HISTORY_FORGET=yes`
