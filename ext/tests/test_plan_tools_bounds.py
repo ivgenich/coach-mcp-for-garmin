@@ -6,6 +6,7 @@ builds no what-if variants. On test_plan_tools' fake Garmin and MemoryPlanStore.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import threading
 import time
@@ -18,6 +19,7 @@ import plan_engine as pe
 import plan_review_tools as prt
 import plan_store as ps
 import plan_tools as pt
+import plan_tools.service
 import plan_writes as pw
 import test_plan_review_tools as tprt
 import test_plan_tools as tpt
@@ -496,8 +498,18 @@ class BoundedQueue(tpt.Base):
         async def busy(*args):
             raise pt.Busy()
 
-        with unittest.mock.patch.object(pt, "off_loop", busy):
+        with busy_off_loop(busy):
             self.assertEqual(asyncio.run(self.svc.assess(**tpt.ARGS)), pt.TEXT_BUSY)
+
+
+@contextlib.contextmanager
+def busy_off_loop(busy):
+    """off_loop replaced where it is read: plan_review_tools reads pt.off_loop, PlanService its own module's."""
+    with (
+        unittest.mock.patch.object(pt, "off_loop", busy),
+        unittest.mock.patch.object(plan_tools.service, "off_loop", busy),
+    ):
+        yield
 
 
 class BusyReviewedPlan(ReviewedPlan):
@@ -508,13 +520,13 @@ class BusyReviewedPlan(ReviewedPlan):
         raise pt.Busy()
 
     def test_accept_answers_busy(self):
-        with unittest.mock.patch.object(pt, "off_loop", self._busy):
+        with busy_off_loop(self._busy):
             out = asyncio.run(self.plans.preview(plan_id=self.pid, accept_changes=",".join(self.ids)))
         self.assertEqual(out, pt.TEXT_BUSY)
 
     def test_review_answers_with_a_busy_apply(self):
         self.review_svc.apply_hook = pw.apply_section
-        with unittest.mock.patch.object(pt, "off_loop", self._busy):
+        with busy_off_loop(self._busy):
             out = json.loads(asyncio.run(self.review_svc.review(plan_id=self.pid, week_start=tprt.WEEK.isoformat())))
         self.assertEqual([c["change_id"] for c in out["changes"]], self.ids)
         self.assertEqual(out["apply"], {"token": None, "why": prt.WHY_BUSY})
@@ -562,7 +574,7 @@ async def with_full_queue(coro_fn):
 
 
 class SnapshotSpy:
-    """Counts pt.fetch_snapshot calls (plan_tools and plan_review_tools both call it through pt)."""
+    """Counts fetch_snapshot calls (plan_review_tools calls pt.fetch_snapshot, PlanService plan_tools.service's)."""
 
     def __init__(self, test: unittest.TestCase) -> None:
         self.calls = 0
@@ -572,9 +584,10 @@ class SnapshotSpy:
             self.calls += 1
             return await real(*args, **kwargs)
 
-        patch = unittest.mock.patch.object(pt, "fetch_snapshot", spy)
-        patch.start()
-        test.addCleanup(patch.stop)
+        for mod in (pt, plan_tools.service):  # plan_review_tools reads pt.fetch_snapshot, PlanService its own
+            patch = unittest.mock.patch.object(mod, "fetch_snapshot", spy)
+            patch.start()
+            test.addCleanup(patch.stop)
 
 
 class BusyBeforeGarmin(tpt.Base):
