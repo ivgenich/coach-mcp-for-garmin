@@ -776,7 +776,7 @@ class ConfigFile(unittest.TestCase):
         for line in runs:
             self.assertRegex(line, r"^(edge_header=\$\()?\(?run_as app python /opt/garmin-ext/launch\.py\b")
         # Caddy, the edge, starts with an empty environment plus the names it needs (security review S11), and
-        # env keeps it PID 1. test_edge_files.py runs the line.
+        # env keeps it PID 1. test_edge_files_entrypoint.py runs the line.
         (caddy,) = [line for line in code if "caddy run" in line]
         self.assertTrue(caddy.startswith("exec env -i "), caddy)
         kept = {w.split("=", 1)[0] for w in caddy.split(" setpriv ", 1)[0].split()[3:]}

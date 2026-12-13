@@ -72,11 +72,11 @@
  "lab/testsets/check_testset.py": {
   "C901": 30
  },
- "scripts/ci-checks.py": {
-  "C901": 26
- },
  "scripts/ci-smoke-probe.py": {
   "PLR0915": 87
+ },
+ "scripts/cichecks/compose.py": {
+  "C901": 26
  },
  "scripts/live-check.py": {
   "C901": 54,
