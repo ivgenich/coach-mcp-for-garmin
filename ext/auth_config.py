@@ -172,10 +172,12 @@ ERR_A13 = (
 ERR_A14 = "ALLOWED_ORIGINS: at most 10 entries"
 ERR_A15 = "ORIGIN_CHECK must be on or off (unset means on)"
 ERR_A16 = "SETUP_PAGE must be on or off (unset means on)"
-# A warning, not an error, in 1.4.1; 1.4.2 refuses such a secret (security review S6).
-WARN_A17 = (
-    "OWNER_SECRET is easy to guess: it is built from repeats, runs such as abc or 123, or common words, "
-    "the check MCP_BEARER_TOKEN must pass. This version still starts with it; 1.4.2 will refuse it. "
+# Security review S6: a warning in 1.4.1, refused from 1.4.2. The floor is MCP_BEARER_TOKEN's 16 pieces
+# (bearer_pieces): every secret the project generates has about one piece per character (setup.sh and deploy.sh:
+# 40 random characters in groups of 5, about 47 pieces; the Railway template: 48 letters and digits; Render's
+# generateValue: a random 256-bit value; CI: openssl rand -hex 32), so only a hand-picked secret is refused.
+ERR_A17 = (
+    "OWNER_SECRET is easy to guess: it is built from repeats, runs such as abc or 123, or common words. "
     "Set a new one (docs/maintenance.md, Rotate the owner secret) and sign in again"
 )
 
@@ -466,19 +468,16 @@ def _owner_value_errors(secret: str) -> List[str]:
         return [ERR_A5]
     if len(set(secret)) < OWNER_SECRET_MIN_DISTINCT:
         return [ERR_A6]
+    if bearer_pieces(secret) < STATIC_BEARER_MIN_PIECES:
+        return [ERR_A17]
     return []
 
 
 def owner_value_warnings(environ: Mapping[str, str]) -> List[str]:
-    """[] or [WARN_A17]: with the sign-in on, an OWNER_SECRET that passes A4-A6 but falls into fewer than
-    STATIC_BEARER_MIN_PIECES pieces (bearer_pieces), the floor MCP_BEARER_TOKEN must reach. Pure; the line never
-    holds the secret. launch.py logs it at start and --check-config prints it."""
-    if not auth_required(environ):
-        return []
-    secret = _set(environ, "OWNER_SECRET")
-    if _owner_value_errors(secret) or bearer_pieces(secret) >= STATIC_BEARER_MIN_PIECES:
-        return []
-    return [WARN_A17]
+    """Always []: 1.4.1 warned here about a guessable OWNER_SECRET; from 1.4.2 config_from_environ refuses it
+    (ERR_A17). launch.py still calls this at start and in --check-config, so it stays."""
+    del environ
+    return []
 
 
 def _redirect_ok(uri: str) -> bool:
@@ -542,7 +541,7 @@ def static_bearer_ok(token: str) -> bool:
 def config_from_environ(environ: Mapping[str, str]) -> Tuple[Optional[AuthConfig], List[str]]:
     """Pure: no file system, no network, never raises for a bad value. (config, []) or (None, errors).
 
-    Error order: A12, A1-A3, A4-A7, A8, A9, A10-A11, A13-A14, A15, A16. No error line contains
+    Error order: A12, A1-A3, A4-A7 (A17 with A4-A6), A8, A9, A10-A11, A13-A14, A15, A16. No error line contains
     the text of OWNER_SECRET or MCP_BEARER_TOKEN.
     """
     errors: List[str] = []

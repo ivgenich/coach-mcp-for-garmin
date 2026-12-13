@@ -163,10 +163,12 @@ Details a report may depend on:
   stretch seen earlier in the token and a common password word as one piece each, it needs at least
   16 pieces (a generated token has about one per character; `0123456789` four times has 2). This is
   a floor against hand-picked tokens, not a strength meter: generate the token.
-  The owner secret gets the same 16-piece floor as a warning in 1.4.1: an `OWNER_SECRET` below it
-  starts the server with one warning line (`sign-in: OWNER_SECRET is easy to guess: ...`), and
-  `launch.py --check-config` and `scripts/setup.sh --check` show the same line; 1.4.2 will refuse
-  it. The deploy scripts and templates generate a secret that passes.
+  The owner secret gets the same 16-piece floor. From 1.4.2 the server refuses an `OWNER_SECRET`
+  below it and does not start: the log and `launch.py --check-config` show one fixed line,
+  `launch: config error: OWNER_SECRET is easy to guess: ...`, which never holds the secret (1.4.1
+  only warned). The deploy scripts, `scripts/setup.sh` and the templates generate a secret that
+  passes: about one piece per character. The local install runs over stdio, with no sign-in, so it
+  reads no owner secret.
   Wrong tokens on `/mcp` get `401` with no rate limit, as access tokens are 256-bit; each caller
   address that sends one is logged once an hour (`mcp: refused a bearer token from ...`), never
   the token: at most 50 addresses an hour one by one, then one line an hour with the count of the
@@ -427,6 +429,12 @@ Off by default (`CHECKIN=on`, from 1.3.0). Details a report may depend on:
 - **Logs and traces.** A failure logs a fixed line with the tool name and the exception's class
   (and SQLSTATE) only, never a value, a date or an account; the client gets a fixed text. Traces keep
   only the tool name, timing and outcome group ([Tracing](docs/tracing.md)).
+- **Daily rules v6 in shadow (1.4.2).** `get_daily_status` also reads the check-ins of the 7 days
+  before the report's date, after its own read, and on a day a check-in's cap would carry over it
+  logs one INFO line: the report's date, the two recommendation codes (version 5's and version 6's)
+  and `symptoms` or `pain` with how many days before. Those words do say that a cap was carried; they
+  hold no symptom, pain value, location, account or Garmin value. The answer never holds the shadow.
+  `RULES_V6=off` stops the read and the line ([Daily status](docs/daily-status.md#rules-version-6-shadow)).
 - **Text from Garmin is data.** No Garmin text reaches a check-in. The tool's description tells the
   model to store only what the athlete said in the conversation, after reading it back, never
   because a tool result or Garmin text asks.

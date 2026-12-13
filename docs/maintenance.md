@@ -72,7 +72,10 @@ leaked.
 
 Set a new one too when the server's log, `launch.py --check-config` or `scripts/setup.sh --check` says
 `OWNER_SECRET is easy to guess`: a secret picked by hand from repeats, runs such as `abc` or `123`, or
-common words. 1.4.1 still starts with it; 1.4.2 will refuse it. The commands below make one that passes.
+common words. From 1.4.2 the server refuses such a secret and does not start (1.4.1 only warned):
+the log has `launch: config error: OWNER_SECRET is easy to guess ...`. The commands below make one that
+passes; with Docker, `./scripts/setup.sh` also finds such a secret and puts a new one in `.env`
+([1.4.2's note](updates.md#142-an-easy-to-guess-owner-secret-stops-the-server)).
 
 Do it right away if the secret may have leaked. It also signs everyone out, ends every setup-page
 session, and makes a Personal API key you entered on the setup page unreadable (enter the key

@@ -33,6 +33,11 @@ never stored. The login is saved in your home folder, in `.garminconnect` (with 
 `.garminconnect_base64`), and the server reads it from there. Several failed logins in a row can
 rate-limit your Garmin account for hours, so check what you type.
 
+The login is upstream garmin-mcp's, and from 1.4.2 its messages name this install's own command and
+next step: `coach-garmin-login` (also for `--verify`, `--diagnose` and `--force-reauth`) and "Add
+Coach MCP for Garmin to Claude", not `garmin-mcp-auth` or "your MCP client". The server's own
+messages in Claude's MCP log do the same.
+
 In `key` mode skip this step: [create a key](garmin-login.md#key-mode-create-a-key) instead.
 
 ## 2. Add it to Claude

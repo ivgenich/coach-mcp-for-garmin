@@ -15,7 +15,9 @@ no process running.
     full mode (GARMIN_AUTH=full), REPORT_TZ=UTC.
  2. ext/launch.py --check-config: a good environment must print exactly
     "launch: config OK (<n> read-only tools)" and create AUTH_DB with mode
-    0600; a bad one must print exactly the A2, A3, A5 and A8 lines.
+    0600; a bad one must print exactly the A2, A3, A5 and A8 lines. An OWNER_SECRET built from repeats,
+    runs or common words (1.4.2) must stop both --check-config and the server itself with exactly one
+    line, A17, and create no AUTH_DB; the fake secret of step 1 (random) starts the legs below.
  3. Direct leg: the server on --server-port with PUBLIC_URL=http://127.0.0.1:<port>;
     scripts/test-signin.py --run-protocol, then scripts/test-protocol.py with
     the static bearer.
@@ -96,6 +98,13 @@ BAD_ENV_LINES = (
     ),
 )
 BAD_ENV = {"PUBLIC_URL": "http://example.com/mcp", "OWNER_SECRET": "short", "MCP_BEARER_TOKEN": "bad token"}
+# 1.4.2: an OWNER_SECRET that passes A5 and A6 (32+ characters, 12+ different) but falls into fewer than 16
+# pieces (ext/auth_config.py, bearer_pieces): the start stops with A17.
+WEAK_OWNER_SECRET = "passwordpassword1234567890abcdef"
+A17_LINE = (
+    "OWNER_SECRET is easy to guess: it is built from repeats, runs such as abc or 123, or common words. "
+    "Set a new one (docs/maintenance.md, Rotate the owner secret) and sign in again"
+)
 LOOPBACK_BIND = "default_bind 127.0.0.1"  # the one line the Caddy leg adds to the repo's Caddyfile
 # A "rate limit:" line of ext/auth_http.py; the address is the bucket's caller.
 RATE_LIMIT_LINE = re.compile(r"rate limit: \S+ \S+ \([^)]*\) from (\S+), retry in \d+s")
@@ -487,6 +496,31 @@ class E2E:
             "no secret text in the output" if not leaked else "secret text in the output: " + ", ".join(leaked),
         )
 
+    def weak_secret(self) -> None:
+        """1.4.2: a guessable OWNER_SECRET stops --check-config and the server's own start with one A17 line."""
+        cwd = self.folder("weak-secret")
+        env = self.server_env("weak-secret", f"http://127.0.0.1:{self.a.server_port}")
+        env.update(OWNER_SECRET=WEAK_OWNER_SECRET, AUTH_DB=os.path.join(cwd, "weak.sqlite"))
+        for name, argv in (("check-config", [self.launch, "--check-config"]), ("start", [self.launch])):
+            p = subprocess.run(
+                [self.a.python, *argv],
+                env=env,
+                cwd=cwd,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                timeout=300,
+            )
+            lines = [line for line in p.stderr.splitlines() if line.startswith("launch: config ")]
+            exact = lines == [PREFIX + A17_LINE]
+            out = p.stdout + p.stderr
+            step(
+                f"weak-secret/{name}",
+                p.returncode == 1 and exact and WEAK_OWNER_SECRET not in out and not os.path.exists(env["AUTH_DB"]),
+                f"exit {p.returncode}; exactly the A17 line: {yn(exact)}; secret in the output: "
+                f"{yn(WEAK_OWNER_SECRET in out)}; AUTH_DB created: {yn(os.path.exists(env['AUTH_DB']))}",
+            )
+
     def caddy_listens_on_loopback(self, caddyfile: str, cenv: dict, cwd: str, edge: int):
         """`caddy adapt` (no listener) of the copy: every server listens on 127.0.0.1:<edge> only."""
         try:
@@ -770,6 +804,7 @@ class E2E:
             return 1
         try:
             self.check_config(tools)
+            self.weak_secret()
             for leg in self.a.legs:
                 if leg == "live":
                     self.live_leg(leg)

@@ -1,6 +1,6 @@
 """Tests for checkin.py and checkin_store.MemoryCheckinStore: the check-in's fields and checks, the merge of a
 correction, the read-back, the caps, the dates, the 90 days on write and read, the account binding, the
-migration file and checkin_for (1.3.0, CHECKIN=on).
+migration file and checkin_for (1.3.0, CHECKIN=on), and daily rules v6's carry-over (1.4.2, in shadow).
 
     cd ext && python -m unittest discover -s tests -t tests -p test_checkin.py
 
@@ -450,6 +450,109 @@ class CheckinFor(unittest.TestCase):
         self.assertEqual(checkin.SYMPTOMS, ("none", "nose_throat", "chest_fever_aches"))
         self.assertEqual(checkin.LEGS, ("fresh", "normal", "heavy", "sore"))
         self.assertEqual(checkin.FIELDS, ("feel", "legs", "symptoms", "pain", "pain_location", "sharp"))
+
+
+def rec(day, **kw):
+    """A check-in in record_out()'s form: every field null but the ones given."""
+    out = {"date": day.isoformat() if isinstance(day, dt.date) else day}
+    out.update(dict.fromkeys(checkin.FIELDS))
+    out.update(kw)
+    return out
+
+
+def ago(n):
+    return TODAY - dt.timedelta(days=n)
+
+
+class CarryOver(unittest.TestCase):
+    """Daily rules v6 (1.4.2, shadow only): a check-in's cap holds on the days after it until a later check-in
+    answers that field again or CARRY_DAYS pass."""
+
+    def caps(self, earlier, today=None):
+        return [(c["cap"], c["source"], c["days"]) for c in checkin.carried_caps(TODAY, today, earlier)]
+
+    def test_seven_days_from_the_ioc_review(self):
+        self.assertEqual(checkin.CARRY_DAYS, 7)
+
+    def test_each_symptom_group_and_pain_is_carried(self):
+        self.assertEqual(self.caps([rec(ago(1), symptoms="chest_fever_aches")]), [("rest", "carried_symptoms", 1)])
+        self.assertEqual(self.caps([rec(ago(2), symptoms="nose_throat")]), [("no_hard", "carried_symptoms", 2)])
+        pain = rec(ago(1), pain=4, pain_location="knee", sharp=False)
+        self.assertEqual(self.caps([pain]), [("no_hard", "carried_pain", 1)])
+        sharp = rec(ago(3), pain=2, pain_location="knee", sharp=True)
+        self.assertEqual(self.caps([sharp]), [("no_hard", "carried_pain", 3)])
+        both = [rec(ago(1), symptoms="chest_fever_aches", pain=6, pain_location="calf", sharp=False)]
+        self.assertEqual(self.caps(both), [("rest", "carried_symptoms", 1), ("no_hard", "carried_pain", 1)])
+        item = checkin.carried_caps(TODAY, None, [rec(ago(2), symptoms="nose_throat")])[0]
+        self.assertEqual(item, {"cap": "no_hard", "source": "carried_symptoms", "from": ago(2).isoformat(), "days": 2})
+
+    def test_nothing_under_the_cap_is_carried(self):
+        for row in (
+            rec(ago(1), symptoms="none"),
+            rec(ago(1), pain=3, pain_location="knee", sharp=False),
+            rec(ago(1), pain=0, pain_location="none", sharp=False),
+            rec(ago(1), feel=1, legs="sore"),  # feel and legs are never carried
+        ):
+            with self.subTest(row=row):
+                self.assertEqual(self.caps([row]), [])
+
+    def test_it_expires_after_seven_days(self):
+        self.assertEqual(self.caps([rec(ago(7), symptoms="chest_fever_aches")]), [("rest", "carried_symptoms", 7)])
+        self.assertEqual(self.caps([rec(ago(8), symptoms="chest_fever_aches")]), [])
+        self.assertEqual(self.caps([rec(TODAY, symptoms="chest_fever_aches")]), [])  # today's is v5's own
+
+    def test_a_later_answer_ends_or_changes_it(self):
+        chest = rec(ago(4), symptoms="chest_fever_aches")
+        self.assertEqual(self.caps([chest, rec(ago(2), symptoms="none")]), [])
+        self.assertEqual(self.caps([chest, rec(ago(2), symptoms="nose_throat")]), [("no_hard", "carried_symptoms", 2)])
+        # a check-in that did not answer the field is "not asked", never "gone"
+        self.assertEqual(self.caps([chest, rec(ago(2), feel=4)]), [("rest", "carried_symptoms", 4)])
+        pain = rec(ago(3), pain=7, pain_location="knee", sharp=True)
+        self.assertEqual(self.caps([pain, rec(ago(1), pain=2, pain_location="knee", sharp=False)]), [])
+        self.assertEqual(self.caps([pain, rec(ago(1), symptoms="none")]), [("no_hard", "carried_pain", 3)])
+        # order of the rows does not matter
+        self.assertEqual(self.caps([rec(ago(2), symptoms="none"), chest]), [])
+
+    def test_todays_check_in_decides_its_own_fields(self):
+        chest = [rec(ago(1), symptoms="chest_fever_aches", pain=5, pain_location="knee", sharp=False)]
+        self.assertEqual(self.caps(chest, today=rec(TODAY, symptoms="none")), [("no_hard", "carried_pain", 1)])
+        self.assertEqual(
+            self.caps(chest, today=rec(TODAY, pain=0, pain_location="none", sharp=False)),
+            [("rest", "carried_symptoms", 1)],
+        )
+        self.assertEqual(
+            self.caps(chest, today=rec(TODAY, feel=3)),
+            [("rest", "carried_symptoms", 1), ("no_hard", "carried_pain", 1)],
+        )
+
+    def test_bad_rows_are_skipped(self):
+        rows = [None, "x", {"date": "not a date", "symptoms": "chest_fever_aches"}, {"symptoms": "chest_fever_aches"}]
+        self.assertEqual(self.caps(rows), [])
+        self.assertEqual(self.caps(None), [])
+        self.assertEqual(
+            self.caps([rec(ago(1), symptoms="chest_fever_aches")], today={}), [("rest", "carried_symptoms", 1)]
+        )
+
+
+class RulesV6Setting(unittest.TestCase):
+    def setUp(self):
+        checkin._WARNED.clear()
+        self.addCleanup(checkin._WARNED.clear)
+
+    def test_shadow_by_default_and_off(self):
+        self.assertEqual(checkin.rules_v6_mode({}), "shadow")
+        self.assertEqual(checkin.rules_v6_mode({"RULES_V6": " Shadow "}), "shadow")
+        self.assertEqual(checkin.rules_v6_mode({"RULES_V6": "off"}), "off")
+
+    def test_on_is_not_available_yet(self):
+        with self.assertLogs("garmin_ext.checkin", "WARNING") as logs:
+            self.assertEqual(checkin.rules_v6_mode({"RULES_V6": "on"}), "shadow")
+            self.assertEqual(checkin.rules_v6_mode({"RULES_V6": "on"}), "shadow")
+            self.assertEqual(checkin.rules_v6_mode({"RULES_V6": "maybe"}), "shadow")
+        self.assertEqual(len(logs.output), 2)  # once per kind, per process
+        self.assertIn(checkin.RULES_V6_WARN_ON, logs.output[0])
+        self.assertIn(checkin.RULES_V6_WARN_BAD, logs.output[1])
+        self.assertNotIn("maybe", "\n".join(logs.output))
 
 
 if __name__ == "__main__":
