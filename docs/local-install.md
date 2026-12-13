@@ -12,8 +12,8 @@ from your phone or on claude.ai, deploy it instead: the [Quickstart](../README.m
 
 - Claude Desktop or Claude Code, on macOS, Windows or Linux. Every change is checked on Linux and macOS:
   CI starts the server as the `uvx` line and the bundle do and calls its tools with test data, the
-  local database across a restart included. Windows is not yet tested: CI runs the same check there
-  since 1.4.2, but it has not passed yet and does not stop a release when it fails.
+  local database across a restart included. Windows: CI runs the same check there
+  since 1.4.2, and it passed for 1.4.2, but it does not yet stop a release when it fails.
 - [uv](https://docs.astral.sh/uv/getting-started/installation/), the Python package manager
   (`brew install uv` on a Mac with Homebrew). You do not need Python itself: uv fetches Python 3.14
   the first time (the image's Python since 1.4.2). That needs uv 0.9.0 (October 2025) or newer, the
@@ -31,7 +31,7 @@ from your phone or on claude.ai, deploy it instead: the [Quickstart](../README.m
 In a terminal:
 
 ```sh
-uvx --python 3.14 --from git+https://github.com/ivgenich/coach-mcp-for-garmin@v1.4.1 coach-garmin-login
+uvx --python 3.14 --from git+https://github.com/ivgenich/coach-mcp-for-garmin@v1.4.2 coach-garmin-login
 ```
 
 It asks for your Garmin email, password and the code Garmin sends. The password is used once and
@@ -72,7 +72,7 @@ release (`shasum -a 256 coach-mcp-for-garmin.mcpb`), or check where it was built
 One line (`full` mode; put your own time zone):
 
 ```sh
-claude mcp add garmin-coach --scope user --env GARMIN_AUTH=full --env REPORT_TZ=Europe/London -- uvx --python 3.14 --from git+https://github.com/ivgenich/coach-mcp-for-garmin@v1.4.1 coach-garmin
+claude mcp add garmin-coach --scope user --env GARMIN_AUTH=full --env REPORT_TZ=Europe/London -- uvx --python 3.14 --from git+https://github.com/ivgenich/coach-mcp-for-garmin@v1.4.2 coach-garmin
 ```
 
 In `key` mode use `--env GARMIN_AUTH=key --env GARMIN_PERSONAL_API_KEY=<your key>` instead. Claude
@@ -86,7 +86,7 @@ The same command works in Claude Desktop without the bundle: in its config file
   "mcpServers": {
     "garmin-coach": {
       "command": "uvx",
-      "args": ["--python", "3.14", "--from", "git+https://github.com/ivgenich/coach-mcp-for-garmin@v1.4.1", "coach-garmin"],
+      "args": ["--python", "3.14", "--from", "git+https://github.com/ivgenich/coach-mcp-for-garmin@v1.4.2", "coach-garmin"],
       "env": {"GARMIN_AUTH": "full", "REPORT_TZ": "Europe/London"}
     }
   }
