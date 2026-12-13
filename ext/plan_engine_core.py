@@ -377,6 +377,8 @@ LONG_YIELD_SHARE = 0.10
 class PlanError(ValueError):
     """Inputs the engine cannot plan from; str() is a fixed text with code ids only."""
 
+    __module__ = "plan_engine_core"  # log lines name it module.Class (log_privacy): the same after the engine's split
+
 
 # --- inputs ---------------------------------------------------------------------------------------------------
 
