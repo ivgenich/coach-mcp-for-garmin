@@ -1,7 +1,7 @@
-"""plan_engine reaches the other planners through one entry, plan_engine._planner() (in plan_engine_core), which
+"""plan_engine reaches the other planners through one entry, plan_engine._planner() (in plan_engine.core), which
 imports only the planner it is asked for. Standard library only.
 
-Each planner module imports plan_engine, so plan_engine and its modules (plan_engine_*.py) cannot import them at
+Each planner module imports plan_engine, so plan_engine and its modules (ext/plan_engine/*.py) cannot import them at
 the top; a run plan must not load the multisport modules (the lab bundle's closure, lab/make_bundle.py --check, is
 the run planner's).
 """
@@ -20,9 +20,11 @@ import plan_engine as pe
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 EXT = os.path.dirname(HERE)  # ext/: the modules under test
-# plan_engine.py and the modules it is split into (1.4.2): the engine's own imports among them are allowed.
-ENGINE_FILES = sorted(glob.glob(os.path.join(EXT, "plan_engine*.py")))
-ENGINE_MODULES = {os.path.splitext(os.path.basename(p))[0] for p in ENGINE_FILES}
+# The engine package's files (one package since 1.4.3): the engine's own imports among them are allowed.
+ENGINE_FILES = sorted(glob.glob(os.path.join(EXT, "plan_engine", "*.py")))
+ENGINE_MODULES = {"plan_engine"} | {
+    "plan_engine." + os.path.splitext(os.path.basename(p))[0] for p in ENGINE_FILES if not p.endswith("__init__.py")
+}
 ENTRY = "_planner"
 PLANNERS = {
     "fitness": "plan_fitness",
@@ -35,7 +37,7 @@ PLANNERS = {
 
 def _planner_imports() -> list:
     """(enclosing function or None, module) for every `import plan_*` / `from plan_* import` in the engine's files,
-    leaving out the engine's own modules (plan_engine, plan_engine_*)."""
+    leaving out the engine's own modules (plan_engine, plan_engine.*)."""
     found = []
 
     def visit(node: ast.AST, owner) -> None:
@@ -75,7 +77,7 @@ print(json.dumps(sorted(m for m in sys.modules if m.startswith("plan_"))))
 class TestOneEntry(unittest.TestCase):
     def test_the_engine_files_are_found(self):
         self.assertIn("plan_engine", ENGINE_MODULES)
-        self.assertIn("plan_engine_core", ENGINE_MODULES)
+        self.assertIn("plan_engine.core", ENGINE_MODULES)
 
     def test_only_the_entry_imports_a_planner(self):
         found = _planner_imports()
