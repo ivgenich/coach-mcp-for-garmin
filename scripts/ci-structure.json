@@ -242,5 +242,19 @@
   "plan_store -> activity_feedback",
   "telemetry -> feature_config"
  ],
- "packages": {}
+ "packages": {
+  "status_common": [
+   [
+    "base"
+   ],
+   [
+    "clock",
+    "garmin",
+    "fetch"
+   ],
+   [
+    "__init__"
+   ]
+  ]
+ }
 }
