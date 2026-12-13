@@ -107,7 +107,6 @@
   "scripts/tests/test_ci_checks.py": 3029,
   "scripts/tests/test_ci_unittest_parallel.py": 900,
   "scripts/tests/test_deploy_script.py": 1227,
-  "scripts/tests/test_edge_files.py": 2891,
   "scripts/tests/test_live_check.py": 1068,
   "scripts/tests/test_release_check.py": 980,
   "scripts/tests/test_release_image.py": 1572,
