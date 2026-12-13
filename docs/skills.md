@@ -1,7 +1,7 @@
 # Skills
 
-Optional, off by default (from 1.4.0). With `SKILLS=on` the server also serves a few workflow guides for
-Claude, as Agent Skills over MCP: short `SKILL.md` texts that say which of this server's tools to call for a
+On by default from 1.4.2 (opt-in with `SKILLS=on` in 1.4.0 and 1.4.1). The server also serves a few workflow
+guides for Claude, as Agent Skills over MCP: short `SKILL.md` texts that say which of this server's tools to call for a
 task, in which order, and how to report the answers. A client that supports the
 [MCP Skills extension](https://modelcontextprotocol.io/extensions/skills/overview) loads a skill only when it
 is needed, so the guides cost nothing until then.
@@ -26,16 +26,25 @@ of them off, the skill is not served at all; a part of a skill that needs a swit
 plan review, the stored analyses) is left out of the text until that switch is on. So a served skill never names a tool the server
 does not have. The texts are in [`ext/skills/`](../ext/skills/).
 
-## Turn it on
+## The setting
 
-Set `SKILLS=on` on the app (Railway: the app service's variables; Docker: a line `SKILLS=on` in `.env`, then
-`docker compose up -d --force-recreate app`). A [local install](local-install.md) with the `uvx` line: add
-`SKILLS=on` to the server's `env`; the Claude Desktop bundle has no setting for it. It needs no database and
-works in both Garmin modes. The worker and the scheduler ignore it. Any value but `on`, `off` or empty stops the server at startup with
-`launch: config error: SKILLS must be off or on (the default is off)`. The startup log names the skills served,
-for example `launch: skills: morning-check-in, weekly-review, race-pacing, workout-review`.
+| Release | `SKILLS` unset | `SKILLS=on` | `SKILLS=off` |
+|---|---|---|---|
+| 1.4.0, 1.4.1 | off | on | off |
+| 1.4.2 and later | **on** | on | off |
 
-With `SKILLS` off (the default) nothing changes: the server's answers are the same as without the switch.
+So from 1.4.2 a server that never set `SKILLS` serves the skills after the update. Nothing else changes: the
+tools, their descriptions and the server instructions are the same with the skills on or off; only the
+`skill://` resources, `skills/list` and `skills/get` are added. It needs no database and works in both Garmin
+modes, the [local install](local-install.md) and the Claude Desktop bundle included. The worker and the
+scheduler ignore it. The startup log names the skills served, for example
+`launch: skills: morning-check-in, weekly-review, race-pacing, race-week, workout-review`.
+
+To turn them off, set `SKILLS=off` on the app (Railway: the app service's variables; Docker: a line
+`SKILLS=off` in `.env`, then `docker compose up -d --force-recreate app`; the `uvx` line: `SKILLS=off` in the
+server's `env`). The startup line then says `skills off`, and the server answers as 1.4.1 did without the
+switch. Any value but `on`, `off` or empty stops the server at startup with
+`launch: config error: SKILLS must be on or off (the default is on)`.
 
 ## What the server serves
 
@@ -65,7 +74,7 @@ model reads them, is up to the client. Nothing breaks for a client that ignores 
 
 ## Check it
 
-1. Set `SKILLS=on` and redeploy. The startup log has a `launch: skills:` line.
+1. Deploy 1.4.2 or later with `SKILLS` unset or `on`. The startup log has a `launch: skills:` line.
 2. In Claude Code, with the connector added (`claude mcp add`, [Connect Claude](connect-claude.md)): type `@`,
    pick `skill://morning-check-in/SKILL.md` from the connector's resources, then ask "How am I today?". Claude
    should call `get_daily_status` and give the level and recommendation word for word.
@@ -74,4 +83,4 @@ model reads them, is up to the client. Nothing breaks for a client that ignores 
 4. On claude.ai, add the connector and look for the skills on the connector's page or in the tool menu
    ([Claude surface check](claude-surface-check.md), step (e)); write down what you find.
 
-To turn it off, delete `SKILLS` (or set it to `off`) and redeploy.
+To turn it off, set `SKILLS=off` and redeploy.

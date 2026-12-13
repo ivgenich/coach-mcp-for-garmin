@@ -33,9 +33,9 @@ server does.
     CHECKIN                      off (default) | on: log_checkin and get_checkins, the morning check-in kept 90 days
                                  in the app's own database (never Garmin); needs DATABASE_URL only (not
                                  HISTORY_SEARCH) or LOCAL_DB, ROLE=app, either GARMIN_AUTH
-    SKILLS                       off (default) | on: the workflow guides of the MCP Skills extension (skill://
-                                 resources, docs/skills.md), only for the tools this server serves; ROLE=app,
-                                 either GARMIN_AUTH, no database
+    SKILLS                       on (default from 1.4.2; off before) | off: the workflow guides of the MCP Skills
+                                 extension (skill:// resources, docs/skills.md), only for the tools this server
+                                 serves; ROLE=app, either GARMIN_AUTH, no database
     ANALYSIS_STORE               off (default) | on: analyze_activity's results stored in the app's own database
                                  (never Garmin) and get_metric_trend; needs DATABASE_URL or LOCAL_DB; any ROLE (the worker
                                  runs the paced backfill, which needs HISTORY_SEARCH=on), either GARMIN_AUTH
@@ -167,7 +167,7 @@ ERR_P6 = "PLAN_TOOLS and PLAN_WRITES are read by ROLE=app only: leave them unset
 ERR_C1 = "CHECKIN must be off or on (the default is off)"
 ERR_C2 = "CHECKIN=on needs DATABASE_URL, the URL of the Postgres database that keeps check-ins; or set CHECKIN=off"
 ERR_C3 = "CHECKIN is read by ROLE=app only: leave it unset on the worker and enqueue services"
-ERR_S1 = "SKILLS must be off or on (the default is off)"
+ERR_S1 = "SKILLS must be on or off (the default is on)"
 ERR_T7 = (
     "TRACING=on needs the OpenTelemetry SDK, which this image does not have: build the image from this "
     "repository's Dockerfile, which always installs config/requirements-telemetry.txt"
@@ -239,7 +239,7 @@ class FeatureConfig:
     plan_tracking: bool = False
     activity_feedback: bool = False
     checkin: bool = False
-    skills: bool = False
+    skills: bool = True
     analysis_store: bool = False
     local_db: Optional[str] = field(default=None, repr=False)  # the file's path: not a secret, but kept out of logs
     database_url: Optional[str] = field(default=None, repr=False, compare=False)
@@ -297,7 +297,8 @@ class FeatureConfig:
         return bool(self.analysis_store) and self.role == "app"
 
     def summary(self) -> str:
-        """A short text for the startup and --check-config lines: '' when both features are off and ROLE=app."""
+        """A short text for the startup and --check-config lines: the settings that differ from the defaults ('' when
+        none does and ROLE=app)."""
         parts = []
         if self.role != "app":
             parts.append(f"ROLE={self.role}")
@@ -317,8 +318,8 @@ class FeatureConfig:
             parts.append("activity feedback on")
         if self.checkin:
             parts.append("check-in on")
-        if self.skills:
-            parts.append("skills on")
+        if not self.skills and self.role == "app":
+            parts.append("skills off")  # on is the default (1.4.2), so only off is named
         if self.analysis_store:
             parts.append("analysis store on")
         if self.local_db:
@@ -490,7 +491,10 @@ def _checkin_switch(env: Mapping[str, str], role: str, db_url: str, errors: List
 
 
 def _skills_switch(env: Mapping[str, str], errors: List[str]) -> bool:
-    """SKILLS as asked, with ERR_S1 added to errors for a value other than on or off."""
+    """SKILLS as asked: on when unset or blank (the default from 1.4.2), off only for off; ERR_S1 added to errors
+    for any other value (then off)."""
+    if not _value(env, SKILLS_ENV):
+        return True
     skills = _switch(env, SKILLS_ENV)
     if skills is None:
         errors.append(ERR_S1)

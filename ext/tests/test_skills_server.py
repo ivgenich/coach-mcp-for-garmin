@@ -241,18 +241,30 @@ class Rendering(unittest.TestCase):
 
 
 class Switch(unittest.TestCase):
-    def test_off_by_default_and_on_only_for_the_app(self):
-        self.assertFalse(feature_config.load({}).skills)
+    def test_on_by_default_and_only_for_the_app(self):
+        # On by default from 1.4.2 (off before): unset and blank are on, only off turns it off.
+        self.assertTrue(feature_config.load({}).skills)
+        self.assertTrue(feature_config.load({"SKILLS": "  "}).skills)
+        self.assertTrue(feature_config.FeatureConfig().skills)
         self.assertFalse(feature_config.load({"SKILLS": "off"}).skills)
+        self.assertFalse(feature_config.load({"SKILLS": " OFF "}).skills)
         self.assertTrue(feature_config.load({"SKILLS": "on"}).skills)
         self.assertTrue(feature_config.load({"SKILLS": " ON "}).skills)
+        self.assertEqual(feature_config.problems({}), [])
         self.assertEqual(feature_config.problems({"SKILLS": "on"}), [])
         self.assertEqual(feature_config.problems({"SKILLS": "yes"}), [feature_config.ERR_S1])
+        self.assertEqual(feature_config.ERR_S1, "SKILLS must be on or off (the default is on)")
         self.assertFalse(feature_config.load({"SKILLS": "yes"}).skills)
-        worker = {"SKILLS": "on", "ROLE": "worker", "HISTORY_SEARCH": "on"}
-        self.assertFalse(feature_config.load(worker).skills)
-        self.assertIn("skills on", feature_config.load({"SKILLS": "on"}).summary())
+        for worker in (
+            {"ROLE": "worker", "HISTORY_SEARCH": "on"},
+            {"SKILLS": "on", "ROLE": "worker", "HISTORY_SEARCH": "on"},
+        ):
+            self.assertFalse(feature_config.load(worker).skills)
+            self.assertNotIn("skills", feature_config.load(worker).summary())
+        # The startup line names what differs from the defaults: off, never the default on.
         self.assertEqual(feature_config.load({}).summary(), "")
+        self.assertEqual(feature_config.load({"SKILLS": "on"}).summary(), "")
+        self.assertEqual(feature_config.load({"SKILLS": "off"}).summary(), "skills off")
 
 
 # --- the modes: what each server serves -------------------------------------------------------------------------
@@ -450,17 +462,26 @@ class Served(RealServerCase):
         self.assertEqual(sorted(listed), sorted(uris + [ss.INDEX_URI]))
         self.assertEqual([e["uri"] for e in listing["skills"]], uris)
 
-    def test_off_serves_no_skill_and_the_same_answers_as_unset(self):
+    def test_unset_is_on(self):
+        # On by default from 1.4.2: a server without SKILLS answers as one with SKILLS=on.
+        unset = self.serve_with(None)
+        on = self.serve_with("on")
+        for mode in ("legacy", "auto"):
+            with self.subTest(mode=mode):
+                answer = wire(unset, mode)
+                self.assertEqual(answer, wire(on, mode))
+                self.assertIn("skill://", answer)
+        self.assertIn("skills/list", unset._lowlevel_server._request_handlers)
+
+    def test_off_serves_no_skill(self):
         # SKILLS off: launch.main() must not even import skills_server (a None entry makes the import fail).
         with mock.patch.dict(sys.modules, {"skills_server": None}):
-            unset = self.serve_with(None)
-            answers = {mode: wire(unset, mode) for mode in ("legacy", "auto")}
             off = self.serve_with("off")
             for mode in ("legacy", "auto"):
                 with self.subTest(mode=mode):
-                    self.assertEqual(wire(off, mode), answers[mode])
-                    self.assertNotIn("skill://", answers[mode])
-                    self.assertNotIn(ss.EXTENSION_ID, answers[mode])
+                    answer = wire(off, mode)
+                    self.assertNotIn("skill://", answer)
+                    self.assertNotIn(ss.EXTENSION_ID, answer)
         self.assertEqual(off._extensions, [])
         self.assertNotIn("skills/list", off._lowlevel_server._request_handlers)
 

@@ -369,8 +369,8 @@ scheduler do not read them). setup.sh writes neither line. `./scripts/setup.sh -
 `ANALYSIS_STORE=on` or `ACTIVITY_FEEDBACK=on` without `compose.history.yaml`, and `ACTIVITY_FEEDBACK=on`
 without `PLAN_TRACKING=on`, as problems.
 
-The [skills](skills.md) (`SKILLS=on`) need no database: add the line `SKILLS=on` to `.env` and run
-`docker compose up -d --force-recreate app`.
+The [skills](skills.md) need no database and are on by default from 1.4.2 (off before). To turn them off, add
+the line `SKILLS=off` to `.env` and run `docker compose up -d --force-recreate app`.
 
 To turn it off, run setup.sh again and answer no (or `SETUP_HISTORY=no`). It removes
 `HISTORY_SEARCH`, `CHECKIN`, `ANALYSIS_STORE`, the plan switches (with `ACTIVITY_FEEDBACK`) and
