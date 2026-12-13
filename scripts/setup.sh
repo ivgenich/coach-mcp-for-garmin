@@ -98,7 +98,28 @@ trim() {
 	s="${s%"${s##*[![:space:]]}"}"
 	printf '%s' "$s"
 }
-lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
+# lower_to NAME VALUE: sets the caller's variable NAME to VALUE with A-Z in lower case, in bash itself (bash 3.2
+# has no ${s,,}; no tr, no pipe, no subshell), whatever the locale. Other characters stay as they are.
+lower_to() {
+	local _lt_in=$2 _lt_out="" _lt_c _lt_head _lt_i
+	local _lt_up=ABCDEFGHIJKLMNOPQRSTUVWXYZ _lt_low=abcdefghijklmnopqrstuvwxyz
+	for ((_lt_i = 0; _lt_i < ${#_lt_in}; _lt_i++)); do
+		_lt_c=${_lt_in:_lt_i:1}
+		case $_lt_up in
+		*"$_lt_c"*)
+			_lt_head=${_lt_up%%"$_lt_c"*}
+			_lt_c=${_lt_low:${#_lt_head}:1}
+			;;
+		esac
+		_lt_out+=$_lt_c
+	done
+	printf -v "$1" '%s' "$_lt_out"
+}
+lower() {
+	local _l
+	lower_to _l "$1"
+	printf '%s' "$_l"
+}
 
 # --- questions ----------------------------------------------------------------
 REPLY_TEXT=""
@@ -220,12 +241,13 @@ secret_weak() {
 # ignored, a run of 3+ characters that step by -1, 0 or +1 (aaa, abc, 987), a
 # stretch of 3+ already seen earlier (overlap allowed) and a WEAK_WORDS word each
 # count as one piece, longest first; every other character is a piece of its own.
-# Sets PIECES; prints nothing (the value never leaves this shell).
+# Sets PIECES; prints nothing, and starts no process, pipe or subshell (lower_to
+# included): the value never leaves this shell.
 WEAK_WORDS=(password passw0rd secret token bearer admin login letmein welcome changeme qwerty asdf zxcv iloveyou monkey dragon master garmin coach test)
 PIECES=0
 owner_pieces() {
 	local t n i=0 best j k w a b step
-	t="$(lower "$1")"
+	lower_to t "$1"
 	n=${#t}
 	PIECES=0
 	while ((i < n)); do
