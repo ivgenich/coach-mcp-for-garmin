@@ -96,12 +96,15 @@ with the owner's go.
 - One topic moved out of a file may be a sibling module (`launch_logging.py`); three or more make a package
   (`ext/<name>/` with an `__init__.py` that re-exports), so `import <name>` keeps working. A file run by path
   (`launch.py`, `scripts/ci-checks.py`) stays a file, and its parts get another name.
-- A split moves code without changing behaviour: no plan, answer or log line changes, and the golden plans'
-  `content_hash` stays the same. The old module re-exports every name other code or a test uses, including
-  imported modules that tests reach through it. A moved exception class keeps its old `__module__` (logs name
-  it), and code that compares a module name (`cls.__module__ == "jobqueue"`) is checked. State that is
-  rebound with `global` and read from another module (`tool_errors._SECRETS`) gets an accessor first, in
-  its own commit with a test, before any move. A test that patches a name patches it where the code reads it.
+- A split moves code without changing behaviour: no plan, answer or log message changes (only file names in
+  a traceback or a failure place follow the code), and the golden plans' `content_hash` stays the same.
+  The old module re-exports every name other code or a test uses, including imported modules that tests
+  reach through it. A moved exception class keeps its old `__module__` (logs name it), and code that
+  compares a module name (`cls.__module__ == "jobqueue"`) is checked. State that is rebound with `global`
+  and read from another module (`tool_errors._SECRETS`) gets an accessor first, in its own commit with a
+  test, before any move. A test that patches a name patches it where the code reads it, by module object
+  (`mock.patch.object(ws.fetch, ...)`), not by dotted name, when a test stand-in may replace the package:
+  Python 3.10 resolves `"weekly_status.fetch...."` through the stand-in.
 - A move is its own commit, never mixed with a behaviour change, with a message that starts `Move:`
   (no `.git-blame-ignore-revs`: branch commit ids do not survive the squash; use `git blame -M -C -C`).
 - Imports go one way (core, then rules and stores, then answers, then tools, then `launch`), never in a
