@@ -1046,6 +1046,19 @@ class E2EFlags(unittest.TestCase):
         self.assertEqual([cid for cid, _ in self.e2e.BAD_ENV_LINES], ["A2", "A3", "A5", "A8"])
         self.assertTrue(run.run_dir.startswith(self.tmp + os.sep))
 
+    def test_the_weak_secret_leg_matches_the_server(self):
+        """1.4.2: e2e-local.py's A17 line is auth_config's, and its weak secret is one the server refuses."""
+        ext = os.path.join(ROOT, "ext")
+        sys.path.insert(0, ext)
+        self.addCleanup(sys.path.remove, ext)
+        import auth_config
+
+        self.assertEqual(self.e2e.A17_LINE, auth_config.ERR_A17)
+        env = {"GARMIN_MCP_TRANSPORT": "streamable-http", "PUBLIC_URL": "http://127.0.0.1:8670"}
+        _, errors = auth_config.config_from_environ(dict(env, OWNER_SECRET=self.e2e.WEAK_OWNER_SECRET))
+        self.assertEqual(errors, [auth_config.ERR_A17])
+        self.assertEqual(auth_config.config_from_environ(dict(env, OWNER_SECRET=self.e2e.fake_owner_secret()))[1], [])
+
     def test_legs(self):
         self.assertEqual(self.e2e.parse_args(["--work", self.tmp]).legs, ["direct", "caddy", "live"])
         self.assertEqual(self.e2e.parse_args(["--work", self.tmp, "--legs", "live"]).legs, ["live"])
