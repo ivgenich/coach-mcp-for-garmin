@@ -341,6 +341,7 @@ class DocPaths(unittest.TestCase):
             )
         ]
         files += glob.glob(os.path.join(ROOT, "scripts", "*.sh")) + glob.glob(os.path.join(ROOT, "scripts", "*.py"))
+        files += glob.glob(os.path.join(ROOT, "scripts", "cichecks", "*.py"))  # scripts/ci-checks.py's parts
         files += [p for p in glob.glob(os.path.join(EXT, "*.py")) if not os.path.basename(p).startswith("test_")]
         files += glob.glob(os.path.join(ROOT, "config", "*"))
         for path in sorted(p for p in files if os.path.isfile(p)):
