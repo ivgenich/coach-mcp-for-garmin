@@ -142,7 +142,7 @@ python3 -B scripts/split-check.py served --rev $BASE --save /tmp/served.json
 python3 -B scripts/split-check.py modules --rev $BASE --save /tmp/modules.json
 # ... the Move: commits ...
 python3 -B scripts/split-check.py moves $BASE --each      # every Move: commit only moves code
-python3 -B scripts/split-check.py moves $BASE             # and the branch as a whole loses nothing
+python3 -B scripts/split-check.py moves $BASE             # the branch: "changed" only from your edit commits
 python3 -B scripts/split-check.py test-ids --compare /tmp/ids.json
 python3 -B scripts/split-check.py served --compare /tmp/served.json
 python3 -B scripts/split-check.py modules --compare /tmp/modules.json
