@@ -274,6 +274,7 @@ class PreRaceFreeze(_Case):
             "lab/l.py",
             ".github/workflows/ci.yml",
             "scripts/ci-checks.py",
+            "scripts/cichecks/common.py",
             "scripts/tests/test_x.py",
             "ext/tests/test_y.py",
             "CHANGELOG.md",

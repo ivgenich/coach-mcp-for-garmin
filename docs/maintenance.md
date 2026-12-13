@@ -344,7 +344,7 @@ not change in race week.
 In the window, deploy.sh compares the commit you deploy with the last deploy of the same service
 in the record (the app, the worker and the scheduler each have their own). It goes on when every
 file that differs is in `docs/`, `recipes/`, `evals/`, `lab/`, `.github/`, `ext/tests/`,
-`scripts/tests/`, a `scripts/ci-*` file, `README.md`, `CHANGELOG.md`, `CONTRIBUTING.md`,
+`scripts/tests/`, `scripts/cichecks/`, a `scripts/ci-*` file, `README.md`, `CHANGELOG.md`, `CONTRIBUTING.md`,
 `SECURITY.md`, `AGENTS.md`, `CLAUDE.md` or a lint settings file (`ruff.toml`, `ruff-ratchet.json`,
 `mypy.ini`, `.gitleaks.toml`): none of these reaches the running server. Otherwise it stops,
 lists up to 10 of the other files and changes nothing. It also stops in the window when it cannot
