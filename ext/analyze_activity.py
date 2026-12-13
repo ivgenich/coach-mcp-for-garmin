@@ -1626,6 +1626,8 @@ def _parse_fit(raw: Any) -> Dict[str, Any]:
 class FitBusy(Exception):
     """Every FIT slot stayed taken (FIT_PARSES_MAX files being read) for as long as the caller would wait."""
 
+    __module__ = "analyze_activity"  # log lines name it module.Class (log_privacy), in every file of the package
+
 
 async def _fit_slot(wait_s: float) -> bool:
     """Take one of the FIT_SLOTS, waiting up to `wait_s` seconds (polled, so a cancelled wait holds no slot)."""
