@@ -20,8 +20,25 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - Findability lint: each eval case's tool must rank in the top 5 of a keyword search over the served descriptions
   (`scripts/evals.sh findability`).
 
+- Daily rules v6 runs in shadow: with the check-in on, `get_daily_status` logs one line with what a check-in's
+  carried-over cap would recommend; the answer, `level`, `flags`, `recommendation` and `rules_version` (5) are
+  unchanged. `RULES_V6=off` turns it off ([Daily status](docs/daily-status.md#rules-version-6-shadow)).
+
 ### Changed
 
+- A server whose `OWNER_SECRET` is built from repeats, runs such as `abc` or `123`, or common words no longer
+  starts (1.4.1 only warned). It stops with one fixed line, `OWNER_SECRET is easy to guess: ...`, which never holds
+  the secret; every generated secret passes. `scripts/setup.sh` uses the same rule: a re-run puts a new secret in
+  `.env` and says so, and `--check` names the problem
+  ([Updates](docs/updates.md#142-an-easy-to-guess-owner-secret-stops-the-server)).
+- Skill descriptions name the requests each serves, so the right skill comes first: `race-week` only for an
+  entered race in its final days, `workout-review` for a finished swim, run or ride. `plan_get` says it shows the
+  stored plan. The findability lint fails when a pinned case finds another skill first.
+- The image, CI and the `.mcpb` run Python 3.14 (`python:3.14.11-slim`, from 3.12.16). Configs with
+  `--python 3.12` keep working.
+- CI calls tools with data through the wheel, the `.mcpb` and the image over a fake Garmin, checks that the local
+  database survives a restart and that no fixture value reaches the log. Windows joins the local-install check
+  (not yet blocking).
 - The plan engine (`ext/plan_engine.py`, about 8,800 lines) is split by area into eleven `plan_engine_*.py`
   modules; `plan_engine` re-exports every name, and no plan changed (the golden plans' `content_hash` is unchanged).
 - `label todo` lists no_redecide, red_flag_referral and missing_not_estimated first.
@@ -42,6 +59,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ### Fixed
 
+- On the local install, `coach-garmin-login` and the server's log name `coach-garmin-login` and Claude, not
+  `garmin-mcp-auth` or "your MCP client".
 - Code-scanning alert #49: a backtracking regex in the eval ladder grader; what it matches is unchanged.
 - Code-scanning alerts #50-#54 (clear-text logging): the functions behind them return fixed or redacted lines,
   but their names said "secret", which CodeQL reads as the secret itself; they are renamed
