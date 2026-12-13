@@ -116,6 +116,7 @@
     "auth_config",
     "auth_http",
     "client_probe",
+    "feature_config_texts",
     "garmin_notices",
     "log_privacy",
     "mcp2_compat",
