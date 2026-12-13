@@ -1212,6 +1212,26 @@ class ToolCallOverride(unittest.TestCase):
                 self.assertEqual([r.getMessage() for r in records if value in r.getMessage()], [])
                 self.assertNotIn(value, result.content[0].text)
 
+    def test_a_bad_input_line_masks_the_callers_value(self):
+        """Review 1.4.1 E4: a bad date's error text quotes the caller's value ("got '...'"), and the log line kept
+        it, though _failure says arguments are never logged. The line now holds the masked copy."""
+        import status_common
+        import zoneinfo
+
+        value = "chest pain since monday, mail me x@example.com"
+        try:
+            status_common.parse_date(value, zoneinfo.ZoneInfo("UTC"))
+        except Exception as exc:  # noqa: BLE001
+            group, detail = tool_errors.classify_exception(exc)[:2]
+            text = str(exc)
+        self.assertIn(value, text)
+        with captured_records() as records:
+            self.launch._failure("get_daily_status", group, detail, text)
+        (record,) = tool_error_records(records)
+        self.assertEqual(group, tool_errors.BAD_INPUT)
+        self.assertNotIn("chest", record.getMessage())
+        self.assertIn("got '?'", record.getMessage())
+
     def test_true_or_false_for_a_number_is_bad_input(self):
         """Review 1.4.1 E3: the SDK's argument model turned JSON true into 1 before a tool ran, so the tools' own
         refusals of a bool were dead (search_history read min_km=true as 1 km, log_checkin feel=true as 1). The

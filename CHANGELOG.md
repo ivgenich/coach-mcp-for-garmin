@@ -218,6 +218,8 @@ A patch release: a local install on your own computer (the Claude Desktop bundle
   `pain`, any tool's) answers "Invalid input" before the tool runs: the MCP SDK read it as 1 or 0, so the tools'
   own refusals of it never ran and `min_km=true` searched from 1 km
   ([Troubleshooting](docs/troubleshooting.md)).
+- A bad input's log line blanks the value its error quotes (`got '?'`), as the server's own docstring said:
+  a date field with free text in it put that text in the log ([Troubleshooting](docs/troubleshooting.md)).
 
 ### Security
 

@@ -822,15 +822,19 @@ def _failure(name, group, detail, text, *, exc_info=None, original=None, message
     `original` is the result the tool returned, if it returned one: a no_data
     answer keeps its structured "result" form. `message` replaces the group's
     fixed client text (one of tool_errors' own constants, never caller text).
-    Arguments are never logged,
-    and the tool name (caller text for an unknown tool) is redacted too.
+    Arguments are never logged: a bad input's text is logged with the values it
+    quotes blanked (tool_errors.mask_echoes), and the tool name (caller text for
+    an unknown tool) is redacted too.
     """
     from mcp_types import CallToolResult, TextContent
 
     _CALL_GROUP.set(group)
     ref = tool_errors.new_ref() if group == tool_errors.INTERNAL else None
     tool = tool_errors.redact(name, limit=64)
-    line = tool_errors.redact_internal(text) if ref is not None else tool_errors.redact(text)
+    if ref is not None:
+        line = tool_errors.redact_internal(text)
+    else:  # a bad input's text may quote the caller's value: logged blanked, as the table reads it
+        line = tool_errors.redact(tool_errors.mask_echoes(text) if group == tool_errors.BAD_INPUT else text)
     try:
         if ref is not None:
             tool_log.error("tool error: ref=%s tool=%s group=internal: %s", ref, tool, line, exc_info=exc_info)
