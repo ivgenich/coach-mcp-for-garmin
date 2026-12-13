@@ -101,7 +101,7 @@ itself (the run refuses). One trial per case by default (safety cases and R06-R0
 ## Run it
 
 Live runs cost money and are only started by hand. Once, build the Python environment
-(Python 3.12 with this repo's pins, the hashed `anthropic` pin and the history pins the history
+(Python 3.14 with this repo's pins, the hashed `anthropic` pin and the history pins the history
 cases need):
 
 ```bash

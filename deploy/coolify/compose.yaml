@@ -1,5 +1,6 @@
 # deploy/coolify/compose.yaml: coach-mcp-for-garmin as a Coolify "Docker
-# Compose" resource (docs/deploy-vps.md#coolify). Coolify's own proxy
+# Compose" resource (docs/deploy-vps.md#coolify). The maintainer does not test
+# Coolify on each release. Coolify's own proxy
 # (Traefik) ends HTTPS, so there is no Caddy edge and no tunnel here. The
 # ${SERVICE_...} values are Coolify's magic variables, filled in when the
 # resource is created (https://coolify.io/docs/knowledge-base/docker/compose):

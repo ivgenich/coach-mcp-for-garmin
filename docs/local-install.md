@@ -116,8 +116,8 @@ Without the local database these features need `DATABASE_URL`, and the server do
 on and no database. [History search](history-search.md) and writing plans to the Garmin calendar need
 the hosted setup.
 
-[Skills](skills.md) need no database: with the `uvx` line, add `SKILLS=on` to its `env` (the bundle has
-no setting for them).
+[Skills](skills.md) need no database and are on by default from 1.4.2; `SKILLS=off` in the `uvx` line's
+`env` turns them off (the bundle has no setting for them).
 
 ## Where things live
 

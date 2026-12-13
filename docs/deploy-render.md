@@ -9,6 +9,7 @@ time zone. You need no terminal: the browser setup page does the Garmin login.
 > Render does not document this; community measurements show it. Until
 > `scripts/test-edge-ip.sh` has passed on a Render service (the date goes here), this guide is a
 > preview, and the README marks it "Not yet tested".
+> The maintainer does not test Render on each release.
 
 Below, `<name>.onrender.com` stands for your service's address: Render shows it on the service's
 page.
