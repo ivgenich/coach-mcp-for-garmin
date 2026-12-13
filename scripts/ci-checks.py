@@ -240,7 +240,6 @@ import urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from release_identity import NOREPLY, is_noreply, is_utc
 from cichecks.common import (  # noqa: F401 - re-exported: the tests load this script as ci_checks
-    BUILD_REQUIREMENTS,
     COMPOSE,
     COMPOSE_BUILD,
     COMPOSE_CADDY,
@@ -294,6 +293,16 @@ from cichecks.pins import (  # noqa: F401 - re-exported: the tests load this scr
     feature_pin_problems,
     pgvector_pin_problems,
     test_pin_problems,
+)
+from cichecks.vulns import (  # noqa: F401 - re-exported: the tests load this script as ci_checks
+    AUDIT_IGNORES,
+    IMAGE_SCAN_IGNORES,
+    UV_LOCK,
+    audit_files,
+    cmd_audit,
+    cmd_image_scan,
+    image_scan_exceptions,
+    uv_lock_pins,
 )
 
 
@@ -353,62 +362,6 @@ COMPOSE_CAPS = {
     "scheduler": _START_CAPS,
     "db": {"CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID"},
 }
-# Advisories pip-audit may skip: (id, review-by date, reason). After the date
-# the audit fails until someone reviews the entry and moves the date. None now: PYSEC-2026-3467
-# (garminconnect<=0.3.4 wrote its token file with mode 0644) was skipped until 1.2.1 and is closed by the
-# garminconnect pin of 1.2.2.
-AUDIT_IGNORES: tuple[tuple[str, str, str], ...] = ()
-
-# Image scan findings (grype, fixable High or Critical) the image-scan command may let pass: (id, review-by
-# date, reason). The date is at most IMAGE_SCAN_REVIEW_DAYS ahead; after it the scan fails until someone
-# reviews the entry: a bump that fixes it (then remove the entry) or a new date. docs/maintenance.md, "Image
-# scan findings". Both are Go modules compiled into /usr/bin/caddy, and the image copies the official binary
-# unchanged. Checked 2026-12-13: caddy 2.11.9 (2026-11-05) is still the newest release and ships both old
-# modules; caddy's master branch has both fixes (compress 1.20.3, x/net 0.62.0) but no release carries them.
-# 2027-01-12 is the furthest date the rule above allows (IMAGE_SCAN_REVIEW_DAYS, counted from the day of the
-# review): the entries let the scan pass up to that day. Check Caddy again before it: bump Caddy if a release
-# carries the fixes, else move the date (at most IMAGE_SCAN_REVIEW_DAYS from that day).
-IMAGE_SCAN_IGNORES: tuple[tuple[str, str, str], ...] = (
-    (
-        "CVE-2026-116591",
-        "2027-01-12",
-        "GO-2026-6865, github.com/klauspost/compress 1.20.1 in /usr/bin/caddy (fixed in 1.20.2): a panic when "
-        "decoding a two-block frame. The image's Caddyfile has no encode directive and decodes no request or "
-        "response body; remove once a caddy release carries 1.20.2 or later.",
-    ),
-    (
-        "CVE-2026-78661",
-        "2027-01-12",
-        "GO-2026-6860, golang.org/x/net 0.60.0 in /usr/bin/caddy (fixed in 0.62.0): slow HTML parsing of many "
-        "short text runs. The image's Caddyfile parses no HTML (no templates, no markdown); remove once a caddy "
-        "release carries x/net 0.62.0 or later.",
-    ),
-)
-IMAGE_SCAN_REVIEW_DAYS = 30
-IMAGE_SCAN_BLOCKING = ("Critical", "High")
-IMAGE_SCAN_SEVERITIES = ("Critical", "High", "Medium", "Low", "Negligible", "Unknown")
-# The other pinned requirements files the audit reads, one run each. None of them is in the image's packages,
-# but each installs code: the CI tools (pip-audit itself among them), the eval harness (in the job that holds
-# ANTHROPIC_API_KEY), scripts/lock.sh's tools, the image build's backends (as root, before its two source
-# builds), the lab's cloud notebook (pinned without hashes) and CI's fuzz job (atheris).
-# config/requirements-core.txt and config/garmin-key-client.txt need no run: constraints.txt pins all of them at
-# the same versions.
-AUDIT_MORE_REQUIREMENTS = (
-    os.path.join(ROOT, ".github", "ci-requirements.txt"),
-    os.path.join(ROOT, "evals", "requirements.txt"),
-    os.path.join(ROOT, "scripts", "lock-tools.txt"),
-    BUILD_REQUIREMENTS,
-    os.path.join(ROOT, "lab", "cloud", "requirements-notebook.txt"),
-    os.path.join(ROOT, "config", "requirements-fuzz.txt"),
-)
-# The local install's lock (pyproject.toml's pins, uv.lock): its PyPI packages are audited as one more run, from
-# a requirements file written for the run. Most are constraints.txt's; colorama, pywin32 and tzdata are pinned
-# for Windows only and are in no requirements file (security review X13).
-UV_LOCK = os.path.join(ROOT, "uv.lock")
-_UV_LOCK_PACKAGE_RE = re.compile(
-    r'(?m)^\[\[package\]\]\nname = "([A-Za-z0-9][A-Za-z0-9._-]*)"\nversion = "([^"\s]+)"\n'
-    r'source = \{ registry = "https://pypi\.org/simple" \}'
-)
 # Grafana dashboards: exported JSON must not carry the stack's address or data source uids.
 DASHBOARDS_GLOB = ("dashboards/grafana/", ".json")
 DASHBOARD_UID_RE = re.compile(r"^\$\{DS_[A-Z0-9_]+\}$")
@@ -1668,103 +1621,6 @@ def cmd_identity(args) -> int:
     return finish("identity", identity_problems(commit, tagger, args.tag))
 
 
-def audit_files() -> list[str]:
-    """The files the audit reads, in its order: constraints.txt, FEATURE_REQUIREMENTS, TEST_REQUIREMENTS and
-    AUDIT_MORE_REQUIREMENTS."""
-    return [CONSTRAINTS] + [path for path, _ in FEATURE_REQUIREMENTS] + [TEST_REQUIREMENTS, *AUDIT_MORE_REQUIREMENTS]
-
-
-def uv_lock_pins(text: str) -> list[str]:
-    """`name==version` of every PyPI package of uv.lock's text (the project itself, built from its folder, is
-    not one), in the lock's order. ValueError when there is none: the lock's layout changed."""
-    pins = [f"{name}=={version}" for name, version in _UV_LOCK_PACKAGE_RE.findall(text)]
-    if not pins:
-        raise ValueError("uv.lock lists no PyPI package in the layout this check reads")
-    return pins
-
-
-def cmd_audit(args) -> int:
-    """pip-audit on audit_files(), one run per file: pip-audit refuses to mix a file without hashes
-    (constraints.txt) with hash-pinned ones in one run; then one run on uv.lock's packages (uv_lock_pins(),
-    written to a file for the run). Any run that fails or writes no report fails the step. A finding fails unless AUDIT_IGNORES names it (by id or alias) and its review date has not
-    passed; an exception that matches nothing any more fails too, so none lingers."""
-    problems, reasons = [], {}
-    for vuln, review_by, reason in AUDIT_IGNORES:
-        reasons[vuln] = reason
-        if dt.date.fromisoformat(review_by) < dt.date.today():
-            problems.append(f"the exception for {vuln} passed its review date {review_by}: review it ({reason})")
-    dependencies, failed_runs = [], []
-    with tempfile.TemporaryDirectory(prefix="ci-audit-") as tmp:
-        runs = [(path, os.path.relpath(path, ROOT)) for path in audit_files()]
-        try:
-            lock_pins = uv_lock_pins(read(UV_LOCK))
-        except (OSError, ValueError) as e:
-            problems.append(f"uv.lock: not audited: {e}")
-        else:
-            lock_file = os.path.join(tmp, "uv-lock-requirements.txt")
-            with open(lock_file, "w", encoding="utf-8") as f:
-                f.write("".join(pin + "\n" for pin in lock_pins))
-            runs.append((lock_file, "uv.lock"))
-        for i, (path, label) in enumerate(runs):
-            report = os.path.join(tmp, f"audit-{i}.json")
-            cmd = [
-                sys.executable,
-                "-m",
-                "pip_audit",
-                "--requirement",
-                path,
-                "--no-deps",
-                "--disable-pip",
-                "--strict",
-                "--progress-spinner",
-                "off",
-                "--format",
-                "json",
-                "--output",
-                report,
-            ]
-            say("audit: pip-audit " + " ".join(shlex.quote(c) for c in cmd[3:-2]))
-            rc = subprocess.run(cmd, check=False).returncode
-            try:
-                data = json.loads(read(report))
-            except (OSError, ValueError):
-                problems.append(f"pip-audit wrote no report for {label} (exit status {rc}); see above")
-                continue
-            dependencies += data.get("dependencies", [])
-            if rc != 0:
-                failed_runs.append((label, rc))
-    used, findings, audited = set(), set(), 0
-    for dep in dependencies:
-        if dep.get("skip_reason"):
-            problems.append(f"{dep.get('name')}: not audited: {dep['skip_reason']}")
-            continue
-        audited += 1
-        for v in dep.get("vulns", []):
-            ids = {v.get("id"), *(v.get("aliases") or [])}
-            line = (
-                f"{dep.get('name')} {dep.get('version')}: {v.get('id')} "
-                f"({', '.join(sorted(v.get('aliases') or [])) or 'no alias'}); "
-                f"fixed in {', '.join(v.get('fix_versions') or []) or 'no release yet'}"
-            )
-            if line in findings:
-                continue  # pip-audit can list one finding twice
-            findings.add(line)
-            hit = sorted(ids & set(reasons))
-            if hit:
-                used.update(hit)
-                say(f"audit: reviewed exception {hit[0]}: {line}")
-            else:
-                problems.append(f"known vulnerability: {line}")
-    for vuln in sorted(set(reasons) - used):
-        problems.append(f"the exception for {vuln} matches no finding any more: remove it from AUDIT_IGNORES")
-    if failed_runs and not findings and not problems:
-        problems += [
-            f"pip-audit exited with status {rc} on {path} and no finding; see above" for path, rc in failed_runs
-        ]
-    say(f"audit: pinned packages audited: {audited}; findings: {len(findings)}")
-    return finish("audit", problems)
-
-
 # --- upstream lag ------------------------------------------------------------------------
 
 UPSTREAM_REPO = "Taxuspt/garmin_mcp"
@@ -2051,126 +1907,6 @@ def cmd_canary_selfcheck(args) -> int:
         if os.path.exists(path):
             os.remove(path)
     return finish("canary-selfcheck", problems)
-
-
-def image_scan_exceptions(today: dt.date) -> tuple[dict[str, str], list[str]]:
-    """IMAGE_SCAN_IGNORES as {id: reason}, and the problems with the entries themselves: a review date that
-    passed, lies more than IMAGE_SCAN_REVIEW_DAYS ahead, or is no date."""
-    reasons, problems = {}, []
-    for vuln, review_by, reason in IMAGE_SCAN_IGNORES:
-        reasons[vuln] = reason
-        try:
-            when = dt.date.fromisoformat(review_by)
-        except ValueError:
-            problems.append(f"the exception for {vuln} has no review date YYYY-MM-DD ({review_by!r})")
-            continue
-        if when < today:
-            problems.append(f"the exception for {vuln} passed its review date {review_by}: review it ({reason})")
-        elif (when - today).days > IMAGE_SCAN_REVIEW_DAYS:
-            problems.append(
-                f"the exception for {vuln} is dated {review_by}, more than {IMAGE_SCAN_REVIEW_DAYS} "
-                "days ahead: review it sooner"
-            )
-    return reasons, problems
-
-
-def image_scan_report(path: str) -> tuple[list, str]:
-    """The matches of one grype JSON report and a problem ("" when none): a report that is missing, is not
-    JSON, or has no `matches` list and `descriptor` fails closed."""
-    try:
-        data = json.loads(read(path))
-    except (OSError, ValueError) as e:
-        return [], f"cannot read the grype report {path}: {e}"
-    if (
-        not isinstance(data, dict)
-        or not isinstance(data.get("matches"), list)
-        or not isinstance(data.get("descriptor"), dict)
-    ):
-        return [], f"{path} is no grype JSON report (no matches list and descriptor)"
-    return data["matches"], ""
-
-
-def image_scan_finding(match) -> tuple[str, set[str], str, bool]:
-    """One grype match: its line, its ids (the vulnerability's and the related ones), its severity, and whether
-    a fixed version exists."""
-    vuln = match.get("vulnerability") or {}
-    art = match.get("artifact") or {}
-    fix = vuln.get("fix") or {}
-    ids = {vuln.get("id")} | {r.get("id") for r in match.get("relatedVulnerabilities") or []}
-    severity = vuln.get("severity") or "Unknown"
-    fixable = fix.get("state") == "fixed"
-    line = (
-        f"{art.get('name')} {art.get('version')} ({art.get('type')}): {vuln.get('id')} {severity}; "
-        f"fixed in {', '.join(fix.get('versions') or []) or 'no release yet'}"
-    )
-    return line, {i for i in ids if i}, severity, fixable
-
-
-def image_scan_summary(counts: dict[tuple[str, bool], int], blocking: list[str], excepted: list[str]) -> None:
-    """A short table for the GitHub job summary, when GITHUB_STEP_SUMMARY names a file."""
-    path = os.environ.get("GITHUB_STEP_SUMMARY")
-    if not path:
-        return
-    rows = ["### Image scan (grype)", "", "| Severity | Fixed version exists | No fix |", "| --- | --- | --- |"]
-    rows += [
-        f"| {sev} | {counts.get((sev, True), 0)} | {counts.get((sev, False), 0)} |"
-        for sev in IMAGE_SCAN_SEVERITIES
-        if counts.get((sev, True)) or counts.get((sev, False))
-    ]
-    rows += [""] + [f"- fails: {line}" for line in blocking] + [f"- reviewed exception: {line}" for line in excepted]
-    try:
-        with open(path, "a", encoding="utf-8") as f:
-            f.write("\n".join(rows) + "\n\n")
-    except OSError as e:
-        say(f"image-scan: cannot write the job summary: {e}")
-
-
-def cmd_image_scan(args) -> int:
-    """grype's JSON reports of the images (one per image, --by-cve): a High or Critical finding with a fixed
-    version fails unless IMAGE_SCAN_IGNORES names it; findings repeated across reports count once."""
-    reasons, problems = image_scan_exceptions(dt.date.today())
-    seen, counts, used = set(), {}, set()
-    blocking, excepted, unfixed = [], [], []
-    for path in args.reports:
-        matches, problem = image_scan_report(path)
-        if problem:
-            problems.append(problem)
-            continue
-        for match in matches:
-            line, ids, severity, fixable = image_scan_finding(match)
-            if line in seen:
-                continue
-            seen.add(line)
-            counts[(severity, fixable)] = counts.get((severity, fixable), 0) + 1
-            if severity not in IMAGE_SCAN_BLOCKING:
-                continue
-            if not fixable:
-                unfixed.append(line)
-                continue
-            hit = sorted(ids & set(reasons))
-            if hit:
-                used.update(hit)
-                excepted.append(line)
-                say(f"image-scan: reviewed exception {hit[0]}: {line}")
-            else:
-                blocking.append(line)
-                problems.append(f"known fixable vulnerability: {line}")
-    for vuln in sorted(set(reasons) - used):
-        problems.append(
-            f"the exception for {vuln} matches no fixable High or Critical finding any more: "
-            "remove it from IMAGE_SCAN_IGNORES"
-        )
-    for line in sorted(unfixed):
-        say(f"image-scan: no fix yet (information): {line}")
-    say(
-        "image-scan: findings by severity (fixed version exists / no fix): "
-        + ", ".join(
-            f"{sev} {counts.get((sev, True), 0)}/{counts.get((sev, False), 0)}" for sev in IMAGE_SCAN_SEVERITIES
-        )
-    )
-    say(f"image-scan: {len(args.reports)} report(s), {len(seen)} distinct findings")
-    image_scan_summary(counts, blocking, excepted)
-    return finish("image-scan", problems)
 
 
 def main() -> int:
