@@ -3055,12 +3055,22 @@ async def _no_plan() -> Optional[PlanFacts]:
 # v6 carries a check-in's cap to the days after it (checkin.carried_caps). In this version it runs in shadow only
 # (RULES_V6, checkin.rules_v6_mode): the check-ins of the 7 days before the report's date are read after the v5
 # read (so the account is cached and no second Garmin call is made; at most SHADOW_TIMEOUT_S), and once the v5
-# cap stage has made the answer, the code v6 would give is worked out and one log line records the two codes
-# when a cap is carried. The answer is never changed: no key, no level, no flag, no recommendation, and
+# cap stage has made the answer, the code v6 would give is worked out and, when a cap is carried, one INFO line
+# per report date per process says whether v6 would differ (log_shadow; the two codes and the cap kinds go at
+# DEBUG only). The answer is never changed: no key, no level, no flag, no recommendation, and
 # rules_version stays RULES_VERSION. Not in the answer at all, so Claude cannot pass a shadow verdict on as
 # advice (the owner keeps v5 advice until after the A race; a recent_symptoms field waits for 1.5.0).
 SHADOW_TIMEOUT_S = 1.0
-SHADOW_LOG = "rules v6 shadow: report %s: v5 %s, v6 %s (%s); carried %s"
+# INFO: the report's date, same or differs, and how many days back the oldest carried check-in is. No code and no
+# kind: a code with a kind (or the kind alone) tells the symptom class (review R1 F4).
+SHADOW_LOG = "rules v6 shadow: report %s: %s; carried from %s"
+# DEBUG only: the two recommendation codes and where each carried cap comes from.
+SHADOW_LOG_DEBUG = "rules v6 shadow detail: report %s: v5 %s, v6 %s; carried %s"
+# The report dates this process has logged the INFO line for (one line per date, so the lines count days, not
+# calls); the oldest are dropped past SHADOW_DATES_MAX.
+SHADOW_DATES_MAX = 400
+_SHADOW_LOGGED: Dict[str, None] = {}
+_SHADOW_LOCK = threading.Lock()
 
 
 def _read_earlier(day: dt.date, account: Optional[str]) -> Tuple[Any]:
@@ -3118,22 +3128,43 @@ def shadow_v6(
     return {"date": day.isoformat(), "v5": v5, "v6": code, "carried": carried}
 
 
+def _first_shadow_of(when: str) -> bool:
+    """True the first time this process logs the shadow for report date `when`."""
+    with _SHADOW_LOCK:
+        if when in _SHADOW_LOGGED:
+            return False
+        _SHADOW_LOGGED[when] = None
+        while len(_SHADOW_LOGGED) > SHADOW_DATES_MAX:
+            del _SHADOW_LOGGED[next(iter(_SHADOW_LOGGED))]
+        return True
+
+
 def log_shadow(shadow: Mapping[str, Any]) -> None:
-    """One INFO line: the report's date, the v5 and v6 codes, same or differs, and where each carried cap comes
-    from ("symptoms 2d", "pain 1d"). Fixed words, a date and small numbers only: never a symptom, a pain value, a
-    location or a Garmin value; a code that is not one of RECOMMENDATION_EN's reads "other"."""
+    """The shadow's log lines. INFO, once per report date per process: the date, same or differs, and how many
+    days back the oldest carried check-in is ("2d"). DEBUG, on every full report: the v5 and v6 codes and where
+    each carried cap comes from ("symptoms 2d", "pain 1d"). Fixed words, a date and small numbers only: never a
+    symptom, a pain value, a location or a Garmin value; a code that is not one of RECOMMENDATION_EN's reads
+    "other"."""
 
     def code(value: Any) -> str:
         return value if isinstance(value, str) and value in RECOMMENDATION_EN else "other"
 
+    def age(value: Any) -> Optional[int]:
+        return value if isinstance(value, int) and not isinstance(value, bool) else None
+
     v5, v6 = code(shadow.get("v5")), code(shadow.get("v6"))
-    parts = []
+    parts, ages = [], []
     for item in shadow.get("carried") or []:
         kind = "symptoms" if item.get("source") == "carried_symptoms" else "pain"
-        days = item.get("days")
-        parts.append(f"{kind} {days if isinstance(days, int) and not isinstance(days, bool) else '?'}d")
+        days = age(item.get("days"))
+        parts.append(f"{kind} {'?' if days is None else days}d")
+        if days is not None:
+            ages.append(days)
     when = dt.date.fromisoformat(str(shadow.get("date"))).isoformat()
-    log.info(SHADOW_LOG, when, v5, v6, "same" if v5 == v6 else "differs", ", ".join(parts) or "none")
+    log.debug(SHADOW_LOG_DEBUG, when, v5, v6, ", ".join(parts) or "none")
+    if _first_shadow_of(when):
+        oldest = f"{max(ages)}d" if ages else "?d"
+        log.info(SHADOW_LOG, when, "same" if v5 == v6 else "differs", oldest)
 
 
 async def finish_status(
@@ -3177,7 +3208,12 @@ async def _checkin_and_earlier(
 ) -> Tuple[bool, Optional[Dict[str, Any]], Optional[List[Any]]]:
     """checkin_lookup, then (only when it answered) the earlier check-ins rules v6 reads in shadow."""
     shown, record = await checkin_lookup(day, payloads)
-    earlier = await shadow_earlier(day, payloads) if shown else None
+    earlier = None
+    if shown:
+        try:
+            earlier = await shadow_earlier(day, payloads)
+        except Exception as exc:  # noqa: BLE001 - a thread that cannot start, say: no shadow, never a failed report
+            sc.log_soft_failure(log, "rules v6 shadow: failed", exc)
     return shown, record, earlier
 
 

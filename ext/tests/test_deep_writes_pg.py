@@ -128,6 +128,7 @@ class PgDeep(b.DeepBase):
         self.assertEqual(len(self.garmin.uploads()), 3)
 
     def test_a_late_upload_is_adopted_after_the_quarantine(self):
+        self.svc = self.service(join_s=b.BLOCKED_JOIN_S)  # a write blocks on purpose: do not wait 10 s for it
         pid, c = self.preview()
         self.garmin.faults["upload"] = {2: BLOCK}
         self.assertEqual(self.commit(pid, c["token"])["status"], "unknown")

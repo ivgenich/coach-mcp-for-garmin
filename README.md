@@ -158,12 +158,13 @@ Each person runs their own server, so each person pays for their own hosting.
 - **Course profile** (`get_course_profile`): the climbs of a saved course.
 - **Your Garmin data** through upstream's read-only tools: activities, sleep, HRV, Body Battery,
   VO2max and more ([every tool, per mode](docs/tools.md)).
+- **On by default:** [skills](docs/skills.md), workflow guides for Claude (`SKILLS=off` turns them off).
 - **Optional, off by default:** [history search](docs/history-search.md) ("find weeks like this
   one"), [training plans](docs/training-plan.md) with
   [feedback per activity](docs/training-plan.md#feedback-per-activity), the
   [morning check-in](docs/tools.md#morning-check-in),
-  [stored activity analyses](docs/tools.md#stored-activity-analyses) with their trends,
-  [skills](docs/skills.md) (workflow guides for Claude) and [tracing](docs/tracing.md). The plans cover
+  [stored activity analyses](docs/tools.md#stored-activity-analyses) with their trends, and
+  [tracing](docs/tracing.md). The plans cover
   running races from 3 km to the marathon, bike and swim events, triathlons, plans of several
   sports, and a fitness plan with no race. They need `full` mode, and history search on a server or the
   [local database](docs/local-database.md) on your computer. They are

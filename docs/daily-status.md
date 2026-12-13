@@ -407,22 +407,39 @@ a check-in's cap to the next days:
 the check-ins of the 7 days before the report's date from its own database (one more read, at most
 1 second, after the version 5 read; never Garmin). A failure or a slower read is one warning line
 (`rules v6 shadow: the earlier check-ins lookup failed (<class>)` or `... took longer than 1.0s`)
-and no shadow; the answer is the same. A report more than 90 days back has no shadow (those
-check-ins are gone).
+and no shadow; the answer is the same. A report more than 83 days back has no shadow: its 7 days
+before start past the 90 days check-ins are kept.
 
-**How to read the shadow.** On a day a cap is carried, the log has one line (INFO):
+**How to read the shadow.** On a report date a cap is carried, the log has one line (INFO), once
+per date while the server runs (a restart can add one more for the same date):
 
 ```
-rules v6 shadow: report 2027-01-12: v5 as_planned, v6 rest (differs); carried symptoms 2d
+rules v6 shadow: report 2027-01-12: differs; carried from 2d
 ```
 
-The report's date, the code version 5 gave and the code version 6 would give, `same` or `differs`,
-and where each carried cap comes from: `symptoms` or `pain`, and how many days before. No symptom,
-pain value, location or Garmin value is in it. No line means nothing was carried. To count the
-days version 6 would have changed the advice, search the log for `rules v6 shadow:` and `differs`
-(Railway: the service's **Logs**; Docker: `docker compose logs app | grep 'rules v6 shadow'`; the
-local install: Claude's MCP log for the server). The check-ins themselves stay in the database for
-90 days (`get_checkins`), so a day can be checked by hand against the table above.
+It holds only the report's date, `same` or `differs` (whether version 6 would give other advice
+than version 5), and how many days before the oldest carried check-in is. No recommendation code,
+no cap kind (`symptoms` or `pain`), no symptom, pain value, location or Garmin value is in it, so
+the line does not tell what the athlete reported. It is written the first time a full
+`get_daily_status` of that date carries a cap; a later report of the same date (after a workout,
+say) writes no new line. No line means nothing was carried. To count the days version 6 would have
+changed the advice, search the log for `rules v6 shadow:` and `differs` (Railway: the service's
+**Logs**; Docker: `docker compose logs app | grep 'rules v6 shadow'`; the local install: Claude's
+MCP log for the server).
+
+The two codes and where each cap comes from are on a second line at DEBUG level, written on every
+full report:
+
+```
+rules v6 shadow detail: report 2027-01-12: v5 as_planned, v6 rest; carried symptoms 2d
+```
+
+The server logs INFO and above, so this line is not written in normal use (no setting turns it on):
+it is for tests, and for a developer who runs the server with the logger `garmin_ext.plans` at
+DEBUG. A code with a cap kind tells the symptom class (`v6 rest` with `symptoms` can only be
+`chest_fever_aches`), which is why it stays out of the INFO line. To check a `differs` day by hand:
+version 5's code is that day's `recommendation` in `get_daily_status`, and `get_checkins` (the
+check-ins stay 90 days) with the table above gives version 6's.
 
 **The setting.** `RULES_V6` (app service only):
 

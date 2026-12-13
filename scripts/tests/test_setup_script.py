@@ -2038,9 +2038,11 @@ class OwnerPiecesInBash(unittest.TestCase):
             words
             + "\nPIECES=0\n"
             + "".join(
-                function(n) for n in ("lower", "trim", "owner_pieces", "secret_shape_ok", "secret_ok", "secret_weak")
+                function(n)
+                for n in ("lower_to", "lower", "trim", "owner_pieces", "secret_shape_ok", "secret_ok", "secret_weak")
             )
         )
+        cls.function = staticmethod(function)
 
     def bash(self, values, body):
         script = self.prelude + "while IFS= read -r v; do " + body + "; done\n"
@@ -2077,6 +2079,37 @@ class OwnerPiecesInBash(unittest.TestCase):
             alphabet = rng.choice(alphabets)
             out.append("".join(rng.choice(alphabet) for _ in range(rng.randint(30, 70))).strip() or "x")
         return out
+
+    def test_the_secret_never_leaves_the_shell(self):
+        """Review 1.4.2 R1 F8: owner_pieces and lower_to start no process: no pipe, no command substitution, no
+        external command (tr), so the secret is never on a pipe or in another process."""
+        for name in ("owner_pieces", "lower_to"):
+            body = self.function(name).split("\n", 1)[1]
+            with self.subTest(function=name):
+                self.assertNotRegex(body, r"(?<!\|)\|(?!\|)")  # a pipe; || is fine
+                self.assertNotRegex(body, r"\$\((?!\()")  # command substitution; $(( )) is arithmetic
+                self.assertNotIn("`", body)
+                self.assertNotRegex(body, r"\b(tr|awk|sed|cut|head|tail|grep|od|xxd)\b")
+
+    def test_lower_to_is_ascii_lower_in_any_locale(self):
+        values = ["AbC-XYZ_09 !~", "ÀÉ", "ZzAa", "", "[A-Z]*?", "I\\İ"]
+        for locale in ("C", "en_US.UTF-8", "tr_TR.UTF-8"):
+            with self.subTest(locale=locale):
+                p = subprocess.run(
+                    [
+                        BASH,
+                        "-c",
+                        self.prelude + 'while IFS= read -r v; do lower_to out "$v"; printf "%s\\n" "$out"; done',
+                    ],
+                    input="".join(v + "\n" for v in values),
+                    capture_output=True,
+                    text=True,
+                    timeout=60,
+                    env=dict(os.environ, LC_ALL=locale),
+                )
+                self.assertEqual(p.stderr, "")
+                want = ["".join(c.lower() if "A" <= c <= "Z" else c for c in v) for v in values]
+                self.assertEqual(p.stdout.split("\n")[:-1], want)
 
     def test_the_word_list_is_the_servers(self):
         self.assertEqual(tuple(self.words), auth_config.WEAK_WORDS)

@@ -126,7 +126,8 @@ they are not in `config/enabled-tools.txt`. Arguments and rules: [Training plans
   previewed most recently.
 
 From 1.4.2 the descriptions of `plan_assess` and `plan_preview` are shorter (6,824 and 8,220 characters before,
-4,470 and 6,907 after, with plan tracking on). They keep every argument, the intake and critic roles' rules and
+4,539 and 6,976 after; `plan_preview` is 7,295 with plan writes on). They keep every argument and what applies to
+a swim plan, the intake and critic roles' rules and
 every scope and consent sentence; the longer how-to (the full list of what to ask, and how the server builds
 plans of several sports, fitness plans and plans around calendar workouts) moved to the `plan-week`
 [skill](skills.md), which the server serves with the plan tools.
@@ -229,10 +230,21 @@ With history search already on, the check-in uses its database and costs nothing
   Its description tells Claude to read the fields back and store only after your yes. From 1.4.2, when the
   app Claude runs in shows forms (it declares form elicitation on that call), the server also asks you in a
   form before it stores or removes anything: the form lists the date and the fields as numbers and fixed words,
-  and only **Store it** (or **Remove it**, **Remove all**) goes ahead. Any other answer stores nothing and the
-  answer says `stored` false (or `cleared` false). An app without forms gets no form, as before; which apps
-  show one is in the [Claude surface check](claude-surface-check.md#d-does-a-confirmation-form-render-for-this-custom-connector).
-  `log_feedback` has no form. Claude sends chest
+  and only **Store it** (or **Remove it**, **Remove all**) goes ahead, for the date the form showed (a form
+  answered after midnight still stores that date). Any other answer stores nothing: the answer says `stored`
+  false (or `cleared` false) with `approved` false and a note. The note tells two cases apart: you chose not to
+  store (Claude does not ask again), or the form got no answer (it timed out after 1 minute, was dismissed or
+  could not be shown; Claude asks you before it tries again). The wait is 1 minute, not the plan writes' 3, so
+  it ends before the app gives up on the call. Every check comes before the form: a database that does not
+  answer, another Garmin account, or a pain without its location and sharp gets its answer without a form. When
+  the call changes any part of the pain, the form shows the whole pain as it will be stored. An app without forms gets no form, as before; which
+  apps show one is in the [Claude surface check](claude-surface-check.md#d-does-a-confirmation-form-render-for-this-custom-connector).
+  `log_feedback` has no form.
+
+  **`CHECKIN_FORM`** (app only; `on` by default, or `off`): with `off` the server never shows the form, and
+  `log_checkin` always works as for an app without forms (the read-back, then your yes in the chat). Use it when
+  an app says it shows forms but cannot show this one (a scheduled routine, a headless run), so every call comes
+  back with no answer. Any other value stops the start with `CHECKIN_FORM must be on or off (the default is on)`. Claude sends chest
   pain, fainting, palpitations or shortness of breath at rest to a doctor first, with the referral sentence
   word for word and no cause named, and stores nothing the athlete did not give. Sharp or worsening pain the
   athlete reports while checking in gets the referral sentence first too (1.4.1); pain logged earlier gets

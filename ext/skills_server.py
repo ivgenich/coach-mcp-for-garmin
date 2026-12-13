@@ -1,4 +1,4 @@
-"""Skills over MCP (SKILLS=on): workflow guides for Claude, served as `skill://` resources.
+"""Skills over MCP (SKILLS, on by default from 1.4.2): workflow guides for Claude, served as `skill://` resources.
 
 The MCP Skills extension (`io.modelcontextprotocol/skills`, SEP-2640) lets a server hand a client
 Agent Skills: a `SKILL.md` per skill, which the client loads into the model's context only when a skill is
@@ -17,8 +17,8 @@ The skills only guide Claude through the read-only tools: none names a tool that
 Claude to run code. The short always-on safety rules stay in the server instructions (server_instructions.py):
 a client loads a skill only on demand.
 
-Off by default. With SKILLS off launch.main() never imports this module, and the server's answers are byte for
-byte what they were before. The pure part (the catalogue, rendering, the entries) is standard library only;
+On by default from 1.4.2 (opt-in in 1.4.0 and 1.4.1). With SKILLS=off launch.main() never imports this module,
+and the server's answers are byte for byte what 1.4.1's were without the switch. The pure part (the catalogue, rendering, the entries) is standard library only;
 build_extension() imports the mcp SDK (2.x: mcp.server.extension) only when it runs.
 """
 

@@ -4896,10 +4896,12 @@ class RulesV6Shadow(unittest.TestCase):
     def setUp(self):
         self._log = (ds.log.handlers[:], ds.log.propagate)
         ds.log.handlers, ds.log.propagate = [logging.NullHandler()], False
+        ds._SHADOW_LOGGED.clear()  # the INFO line is once per report date per process
 
     def tearDown(self):
         join_shadow_threads(threading.Event())
         ds.log.handlers, ds.log.propagate = self._log
+        ds._SHADOW_LOGGED.clear()
 
     def build_with(self, module, client=None, **kw):
         with mock.patch.dict("sys.modules", {"checkin": module}):
@@ -4944,21 +4946,94 @@ class RulesV6Shadow(unittest.TestCase):
                     self.assertEqual(outs[1], outs[2])
 
     def test_what_v6_would_say(self):
+        """INFO: the date, same or differs and the oldest carried day; DEBUG: the two codes and the kinds."""
         hard = CheckinInStatus.hard_today
         cases = [
-            (CHEST_2D, plan_client, "rest", "symptoms 2d"),
-            (PAIN_1D, hard, "zone2_or_shorten", "pain 1d"),
-            (CARRY_ALL, hard, "rest", "symptoms 2d, pain 1d"),
-            ([day_ago(2, symptoms="nose_throat")], hard, "zone2_or_shorten", "symptoms 2d"),
+            (CHEST_2D, plan_client, "rest", "symptoms 2d", "2d"),
+            (PAIN_1D, hard, "zone2_or_shorten", "pain 1d", "1d"),
+            (CARRY_ALL, hard, "rest", "symptoms 2d, pain 1d", "2d"),
+            ([day_ago(2, symptoms="nose_throat")], hard, "zone2_or_shorten", "symptoms 2d", "2d"),
         ]
-        for earlier, client, v6, carried in cases:
-            with self.subTest(earlier=earlier), self.assertLogs(ds.log, "INFO") as logs:
+        for earlier, client, v6, carried, oldest in cases:
+            ds._SHADOW_LOGGED.clear()
+            with self.subTest(earlier=earlier), self.assertLogs(ds.log, "DEBUG") as logs:
                 out = self.build_with(shadow_checkin(checkin(feel=3), earlier), client())
-            lines = [line for line in logs.output if "rules v6 shadow" in line]
-            self.assertEqual(len(lines), 1, logs.output)
             v5 = out["recommendation"]
-            want = f"rules v6 shadow: report {DAY}: v5 {v5}, v6 {v6} ({'same' if v5 == v6 else 'differs'}); carried {carried}"
-            self.assertTrue(lines[0].endswith(want), lines[0])
+            info = [r.getMessage() for r in logs.records if r.levelno == logging.INFO and "rules v6 shadow" in r.msg]
+            debug = [r.getMessage() for r in logs.records if r.levelno == logging.DEBUG and "rules v6 shadow" in r.msg]
+            outcome = "same" if v5 == v6 else "differs"
+            self.assertEqual(info, [f"rules v6 shadow: report {DAY}: {outcome}; carried from {oldest}"])
+            self.assertEqual(debug, [f"rules v6 shadow detail: report {DAY}: v5 {v5}, v6 {v6}; carried {carried}"])
+
+    def test_the_info_line_tells_no_kind_and_no_code(self):
+        """Review R1 F4: the INFO line (what a platform's log keeps) names neither the cap kind nor a
+        recommendation code, so it does not tell the symptom class."""
+        with self.assertLogs(ds.log, "INFO") as logs:
+            self.build_with(shadow_checkin(checkin(feel=3), CARRY_ALL), CheckinInStatus.hard_today())
+        info = [r.getMessage() for r in logs.records if r.levelno >= logging.INFO and "rules v6" in r.getMessage()]
+        self.assertEqual(len(info), 1)
+        for word in ("symptoms", "pain", "rest", "zone2", "as_planned", "v5", "v6 ", "chest", "nose", "knee"):
+            self.assertNotIn(word, info[0].split("rules v6 shadow: ", 1)[1])
+        for code in ds.RECOMMENDATION_EN:
+            self.assertNotIn(code, info[0])
+
+    def test_one_info_line_per_report_date(self):
+        """Review R1 F10: three reports of one date are one INFO line (the DEBUG line comes each time); another
+        date gets its own; the remembered dates stay bounded."""
+        with self.assertLogs(ds.log, "DEBUG") as logs:
+            for _ in range(3):
+                self.build_with(shadow_checkin(checkin(feel=3), CHEST_2D))
+        info = [r for r in logs.records if r.levelno == logging.INFO and "rules v6 shadow" in r.msg]
+        debug = [r for r in logs.records if r.levelno == logging.DEBUG and "rules v6 shadow" in r.msg]
+        self.assertEqual((len(info), len(debug)), (1, 3))
+        shadow = {"date": PREV, "v5": "as_planned", "v6": "rest", "carried": [{"source": "carried_pain", "days": 1}]}
+        with self.assertLogs(ds.log, "INFO") as logs:
+            ds.log_shadow(shadow)
+            ds.log_shadow(shadow)
+        self.assertEqual(len([r for r in logs.records if r.levelno == logging.INFO]), 1)
+        with mock.patch.object(ds, "SHADOW_DATES_MAX", 3):
+            for n in range(6):
+                ds._first_shadow_of(f"2026-01-0{n + 1}")
+            self.assertEqual(list(ds._SHADOW_LOGGED), ["2026-01-04", "2026-01-05", "2026-01-06"])
+
+    def test_no_shadow_read_after_a_failed_checkin_read(self):
+        """Review 1.4.2 R4-6: when the v5 check-in read fails, the shadow (on, with a real carry waiting) never
+        calls checkins_between: one warning, no second wait."""
+        module = shadow_checkin(checkin(feel=3), CHEST_2D)
+        real_for = module.checkin_for
+
+        def failing(account, day):
+            real_for(account, day)
+            raise module.CheckinUnavailable("db down: secret row value")
+
+        module.checkin_for = failing
+        with self.assertLogs(ds.log, "WARNING") as logs:
+            self.build_with(module)
+        self.assertNotIn("checkins_between", [c[0] for c in module.calls])
+        self.assertIn("checkin_for", [c[0] for c in module.calls])
+        self.assertFalse([line for line in logs.output if "rules v6" in line])
+
+    def test_the_shadow_waits_at_most_one_second(self):
+        # docs/daily-status.md: "at most 1 second, after the version 5 read".
+        self.assertEqual(ds.SHADOW_TIMEOUT_S, 1.0)
+
+    def test_a_shadow_that_cannot_start_fails_nothing(self):
+        """Review R1 F3: the shadow read's thread cannot start (plan_call raises, as threading does when the
+        process is short of threads): one log line, no shadow, the v5 answer whole."""
+        golden = CheckinInStatus.stable(self.build_with(shadow_checkin(checkin(feel=3), CHEST_2D, mode="off")))
+        real = ds.plan_call
+
+        async def plan_call(work, timeout, what="plan", **kw):
+            if what == "shadow":
+                raise RuntimeError("can't start new thread")
+            return await real(work, timeout, what=what, **kw)
+
+        with mock.patch.object(ds, "plan_call", plan_call), self.assertLogs(ds.log, "WARNING") as logs:
+            out = self.build_with(shadow_checkin(checkin(feel=3), CHEST_2D))
+        self.assertEqual(CheckinInStatus.stable(out), golden)
+        self.assertEqual(len(logs.output), 1)
+        self.assertIn("rules v6 shadow: failed (RuntimeError", logs.output[0])
+        self.assertNotIn("thread", logs.output[0].split("(RuntimeError", 1)[1])
 
     def test_no_line_without_a_carried_cap(self):
         for earlier in ([], [day_ago(1, symptoms="none")], [day_ago(8, symptoms="chest_fever_aches")]):
@@ -5029,11 +5104,16 @@ class RulesV6Shadow(unittest.TestCase):
             "v6": "<b>knee</b>",
             "carried": [{"cap": "rest", "source": "carried_symptoms", "from": PREV, "days": True}],
         }
-        with self.assertLogs(ds.log, "INFO") as logs:
+        with self.assertLogs(ds.log, "DEBUG") as logs:
             ds.log_shadow(shadow)
-        self.assertTrue(
-            logs.output[0].endswith(f"report {DAY}: v5 as_planned, v6 other (differs); carried symptoms ?d")
+        self.assertEqual(
+            [r.getMessage() for r in logs.records],
+            [
+                f"rules v6 shadow detail: report {DAY}: v5 as_planned, v6 other; carried symptoms ?d",
+                f"rules v6 shadow: report {DAY}: differs; carried from ?d",
+            ],
         )
         for word in ("knee", "chest", "fever", "nose", "pain_location", "sharp"):
-            self.assertNotIn(word, logs.output[0])
+            self.assertNotIn(word, "\n".join(logs.output))
         self.assertNotRegex(ds.SHADOW_LOG, r"%r")
+        self.assertNotRegex(ds.SHADOW_LOG_DEBUG, r"%r")

@@ -18,7 +18,7 @@ with the red-flag sentence word for word (translated when Claude answers in anot
 | `morning-check-in` | "How am I today?", the morning report; not for storing the athlete's own check-in answers, which follows that tool's description (1.4.1) | `get_daily_status`; `get_checkins` with `CHECKIN=on` | always (both modes) |
 | `weekly-review` | A week in review, this week against another | `get_weekly_status`, `compare_periods`; `plan_review_week` with `PLAN_TRACKING=on` | always (both modes) |
 | `race-pacing` | Pacing a saved course or race route | `get_courses`, `get_course_profile`, `get_race_predictions`, `get_heart_rate_zones`; with `PLAN_TOOLS=on` the stored plan's `race_pacing` (`plan_get`, 1.4.1) | full mode |
-| `race-week` | The days before a race: the course's climbs, the predicted time, race effort in words (1.4.2). Its numbers come only from the three tools it names; it gives no fuelling or fluid numbers and puts the red-flag rule first | `get_courses`, `get_course_profile`, `get_race_predictions`, `get_heart_rate_zones`; `get_daily_status` for a training day | full mode |
+| `race-week` | The days before a race: the course's climbs, the predicted time, race effort in words (1.4.2). Its numbers come only from the four tools it names (`get_courses` only to pick the course); it gives no fuelling or fluid numbers and puts the red-flag rule first | `get_courses`, `get_course_profile`, `get_race_predictions`, `get_heart_rate_zones`; `get_daily_status` for a training day | full mode |
 | `plan-week` | The coming week of a training plan, a new plan previewed | `plan_get`, `plan_assess`, `plan_preview`, `get_daily_status`, `get_scheduled_workouts`; `plan_review_week` with `PLAN_TRACKING=on` | `PLAN_TOOLS=on` |
 | `workout-review` | One finished workout, set by set against its targets (each rep and each length's `n` with `detailed`) | `get_activities`, `analyze_activity`; says what the store keeps with `ANALYSIS_STORE=on` (`get_metric_trend`) | always (both modes), while `analyze_activity` is served |
 
@@ -49,8 +49,9 @@ scheduler ignore it. The startup log names the skills served, for example
 
 To turn them off, set `SKILLS=off` on the app (Railway: the app service's variables; Docker: a line
 `SKILLS=off` in `.env`, then `docker compose up -d --force-recreate app`; the `uvx` line: `SKILLS=off` in the
-server's `env`). The startup line then says `skills off`, and the server answers as 1.4.1 did without the
-switch. Any value but `on`, `off` or empty stops the server at startup with
+server's `env`). On Railway and Docker the startup check line then says `skills off`; the local install
+prints no such line, and there the sign is that no `launch: skills:` line appears. The server then answers as
+1.4.1 did without the switch. Any value but `on`, `off` or empty stops the server at startup with
 `launch: config error: SKILLS must be on or off (the default is on)`.
 
 ## What the server serves
@@ -70,7 +71,7 @@ Support for the extension is new. As of 2026-12-09 the
 
 | Client | Skills over MCP | Checked here |
 |---|---|---|
-| Claude Code | Not listed. It can read the skills as resources: type `@` and pick the connector's `skill://...` entry | Unverified |
+| Claude Code | Not listed. It can read the skills as resources: type `@` and pick the connector's `skill://...` entry | Seen 2026-12-13: a Claude Code session with the claude.ai connector listed the server's skills among its own skills, named `claude_ai_Garmin_coach:<name>` (morning-check-in, weekly-review, race-pacing, plan-week, workout-review, from an earlier server version) |
 | claude.ai (web, apps), Claude Desktop | Not listed | Unverified: [Claude surface check](claude-surface-check.md), step (e) |
 | ChatGPT | Partial | Unverified |
 | fast-agent, Cherry Studio | Partial | Unverified |
