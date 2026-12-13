@@ -1045,8 +1045,7 @@ class _LooseDate(dt.date):
 
 @contextlib.contextmanager
 def _loose_fromisoformat(module):
-    """`module.dt` and `status_common.clock.dt` (the datetime module strict_date reads) replaced by a copy whose
-    date is _LooseDate."""
+    """`module.dt` and `status_common.clock.dt` (strict_date's datetime) replaced by a copy whose date is _LooseDate."""
     stand_in = types.ModuleType("datetime")
     for k in dir(dt):
         if not k.startswith("__"):
@@ -1076,14 +1075,13 @@ class StrictDates(unittest.TestCase):
         import analysis_tools
         import compare_periods
         import weekly_status
-        from weekly_status import report as weekly_report  # where _end_date reads dt
 
         today = dt.date(2026, 12, 9)
         now = dt.datetime(2026, 12, 9, 8, 0)
         return {
             "status_common.parse_date": (sc, lambda v: sc.parse_date(v, TZ)),
             "compare_periods._day": (compare_periods, lambda v: compare_periods._day(v, "period_end")),
-            "weekly_status._end_date": (weekly_report, lambda v: weekly_status._end_date(v, now)),
+            "weekly_status._end_date": (weekly_status.report, lambda v: weekly_status._end_date(v, now)),
             "analysis_tools.check_args": (
                 analysis_tools,
                 lambda v: analysis_tools.check_args("ef", "run", v, v, None, today)[3],

@@ -1467,11 +1467,8 @@ class EndToEnd(unittest.TestCase):
                 status = await ws.build_weekly_status(client, "2026-03-07", tz=TZ_NAME, now=NOW)
             return status, time.monotonic() - started
 
-        with (
-            mock.patch("weekly_status.base.DEADLINE_S", 1.0),  # read by _left
-            mock.patch("weekly_status.report.CALL_TIMEOUT_S", 0.6),  # round one
-            mock.patch("weekly_status.fetch.CALL_TIMEOUT_S", 0.6),  # the chains
-        ):
+        report, fetch = (mock.patch(f"weekly_status.{m}.CALL_TIMEOUT_S", 0.6) for m in ("report", "fetch"))
+        with mock.patch("weekly_status.base.DEADLINE_S", 1.0), report, fetch:  # round one, the chains, _left
             status, took = asyncio.run(timed())
         # About 1.0 s with the deadline; at least 2.1 s without it (0.6 s weigh-in timeout + 1.5 s FIT).
         self.assertLess(took, 1.8)

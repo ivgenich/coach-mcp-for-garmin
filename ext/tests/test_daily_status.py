@@ -2490,10 +2490,8 @@ class FailedFirstCall(unittest.TestCase):
         for probe, _, key in self.FIRST:
             with self.subTest(probe=probe):
                 client = FakeClient(slow={key: 0.6})
-                with (
-                    mock.patch("daily_status.report.CALL_TIMEOUT_S", 0.2),
-                    self.assertRaises(sc.SystemicFailure) as ctx,
-                ):
+                timeout = mock.patch("daily_status.report.CALL_TIMEOUT_S", 0.2)
+                with timeout, self.assertRaises(sc.SystemicFailure) as ctx:
                     build(client, probe=probe)
                 self.assertTrue(str(ctx.exception).startswith("timeout after "), str(ctx.exception))
                 self.assertEqual(client.calls, [key])
