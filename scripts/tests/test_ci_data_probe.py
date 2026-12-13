@@ -144,6 +144,18 @@ class HookFolder(unittest.TestCase):
         self.assertIn("crossed 00:00 UTC", self.p.crossed_midnight(failed, self.today)[-1][1])
         self.assertEqual(self.p.crossed_midnight([(True, "x")], self.today), [(True, "x")])
 
+    def test_prepare_again_replaces_only_its_own_folder(self):
+        # R4-14 of 1.4.2: a "hook" folder the probe did not write is never removed.
+        self.p.prepare(self.tmp.name, today=self.today)  # its own: replaced
+        with tempfile.TemporaryDirectory() as work:
+            other = os.path.join(work, "hook")
+            os.makedirs(other)
+            with open(os.path.join(other, "keep.txt"), "w", encoding="utf-8") as f:
+                f.write("mine")
+            with self.assertRaises(SystemExit):
+                self.p.prepare(work, today=self.today)
+            self.assertTrue(os.path.isfile(os.path.join(other, "keep.txt")))
+
     def test_an_empty_value_list_fails_the_log_check(self):
         with open(os.path.join(self.hook, "secrets.json"), "w", encoding="utf-8") as f:
             json.dump([], f)

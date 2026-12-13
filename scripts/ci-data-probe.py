@@ -70,6 +70,7 @@ FAULTED = ("get_activity_hr_in_timezones", {"activity_id": int(SWIM_ID)})
 FAULTS = {FAULTED[0]: "internal"}
 FORMS = {"elicitation": {"form": {}}}  # run 2's client shows forms
 DAY_FILE = "day.json"
+_SITECUSTOMIZE = f"import {HOOK_MODULE}\n\n{HOOK_MODULE}.install()\n"
 # Epoch milliseconds (the sleep times): any integer in this range is a moment, never an id.
 _MS_RANGE = (1_400_000_000_000, 2_200_000_000_000)
 _DATE_RE = re.compile(r"(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)")
@@ -186,11 +187,23 @@ def secrets_of(state):
     return sorted(found)
 
 
+def _own_hook(hook):
+    """True when HOOK holds the sitecustomize.py that prepare() writes."""
+    try:
+        with open(os.path.join(hook, "sitecustomize.py"), encoding="utf-8") as f:
+            return f.read() == _SITECUSTOMIZE
+    except OSError:
+        return False
+
+
 def prepare(work, today=None):
     """Write the hook folder WORK/hook; returns its path. The fixture's day becomes TODAY (default: today in UTC)."""
     today = today or dt.datetime.now(dt.timezone.utc).date()
     hook = os.path.join(work, "hook")
     if os.path.exists(hook):
+        # Only a folder this probe wrote before: --work given by mistake must not lose someone's own "hook".
+        if not _own_hook(hook):
+            raise SystemExit(f"ci-data-probe: {hook} exists and is not this probe's folder; give an empty --work")
         shutil.rmtree(hook)
     harness = os.path.join(hook, HOOK_PACKAGE, "harness")
     os.makedirs(harness)
@@ -205,7 +218,7 @@ def prepare(work, today=None):
             f.write("")
     shutil.copyfile(os.path.abspath(__file__), os.path.join(hook, HOOK_MODULE + ".py"))
     with open(os.path.join(hook, "sitecustomize.py"), "w", encoding="utf-8") as f:
-        f.write(f"import {HOOK_MODULE}\n\n{HOOK_MODULE}.install()\n")
+        f.write(_SITECUSTOMIZE)
     state = shift(load_state(), (today - ANCHOR).days)
     state["faults"] = dict(state.get("faults") or {}, **FAULTS)
     with open(os.path.join(hook, "state.json"), "w", encoding="utf-8") as f:
