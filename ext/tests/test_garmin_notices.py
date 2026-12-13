@@ -94,11 +94,33 @@ class Values(unittest.TestCase):
         self.assertEqual(
             bad[1], "Last Garmin failure: 2026-11-30 00:43 UTC (10 minutes ago): Garmin login missing or expired"
         )
-        self.assertTrue(bad[2].startswith("Garmin access is failing now. Log in to Garmin again"))
-        # An older failure: shown, but no "failing now".
+        self.assertTrue(bad[2].startswith("The last Garmin call failed. Log in to Garmin again"))
+        # An older failure: shown, but no "failed" line.
         old = n.lines(n.Outcomes(NOW - 60, NOW - 5 * 3600, "rate_limited"), NOW)
         self.assertIn("(5 hours ago): Garmin rate limit", old[1])
         self.assertEqual(len(old), 2)
+
+    def test_a_rate_limit_or_guard_pause_is_over_after_15_minutes(self):
+        """Review 1.4.1 C4: a rate limit or a guard pause with no call after it stayed "failing now" for hours,
+        though the guard lets calls through again 15 minutes after a rate limit. With no worker nothing calls
+        Garmin until the user does. Such a failure is shown, without the warning, once 15 minutes have passed;
+        a login failure stays a warning until a call works."""
+        self.assertEqual(n.PAUSE_OVER_S, garmin_guard.LIVE_PAUSE[garmin_guard.RATE_LIMITED])
+        for group in ("rate_limited", "guard_pause"):
+            for ok in (None, NOW - 30 * 3600):
+                with self.subTest(group=group, ok=ok):
+                    fresh = n.Outcomes(ok, NOW - 600, group)
+                    self.assertTrue(fresh.failing_now(NOW))
+                    self.assertTrue(n.lines(fresh, NOW)[2].startswith("The last Garmin call failed. Wait"))
+                    over = n.Outcomes(ok, NOW - 20 * 3600, group)
+                    self.assertTrue(over.failing)  # still the last outcome
+                    self.assertFalse(over.failing_now(NOW))
+                    self.assertEqual(len(n.lines(over, NOW)), 2)
+                    self.assertFalse(n.Outcomes(ok, NOW - n.PAUSE_OVER_S, group).failing_now(NOW))
+        for group in ("login", "unavailable"):
+            self.assertTrue(n.Outcomes(None, NOW - 20 * 3600, group).failing_now(NOW))
+        self.assertFalse(n.Outcomes(NOW, NOW - 60, "login").failing_now(NOW))
+        self.assertFalse(n.Outcomes().failing_now(NOW))
 
 
 class File(unittest.TestCase):
@@ -316,9 +338,21 @@ class StatusCommand(unittest.TestCase):
         code, out = self.run_cli(self.env)
         self.assertEqual(code, 1)
         self.assertIn("Garmin login missing or expired", out)
-        self.assertIn("Garmin access is failing now.", out)
+        self.assertIn("The last Garmin call failed.", out)
         r.record("ok", NOW)
         self.assertEqual(self.run_cli(self.env)[0], 0)
+
+    def test_an_old_rate_limit_exits_0(self):
+        # Review 1.4.1 C4: NOW is past by days; the guard lets calls through 15 minutes after a rate limit.
+        r = n.Recorder()
+        r.attach_file(self.path)
+        r.record("ok", NOW - 100)
+        r.record("rate_limited", NOW - 10)
+        r.record("guard_pause", NOW)
+        code, out = self.run_cli(self.env)
+        self.assertEqual(code, 0)
+        self.assertIn("calls paused by the server's call guard after a rate limit", out)
+        self.assertNotIn("failed.", out)
 
     def test_an_unreadable_database_is_one_line_without_the_dsn(self):
         dsn = "postgresql://coach:TEST-ONLY-pw@db.invalid:5432/coach"

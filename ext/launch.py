@@ -1704,12 +1704,12 @@ def _garmin_status_cli(environ):
             found.append(garmin_guard_pg.PgSharedState(features.database_url or "", zone).get_outcomes())
         except Exception as exc:  # noqa: BLE001 - one line, never the error text (it may hold the DSN)
             note = f"The shared record in Postgres was not read ({type(exc).__name__}); this shows the app's file only."
-    outcomes = garmin_notices.merge(*found)
-    for line in garmin_notices.lines(outcomes):
+    outcomes, now = garmin_notices.merge(*found), time.time()
+    for line in garmin_notices.lines(outcomes, now):
         print(line)
     if note:
         print(note)
-    return 1 if outcomes.failing else 0
+    return 1 if outcomes.failing_now(now) else 0
 
 
 def _check_login_state_hook():

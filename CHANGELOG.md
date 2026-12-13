@@ -39,7 +39,9 @@ A patch release: a local install on your own computer (the Claude Desktop bundle
   the server changes ([Own-history backtest](docs/backtest.md#illness-watch-backtest)).
 - Owner notices: the setup page's **Garmin calls**, `launch.py --garmin-status` and `scripts/setup.sh --check`
   show when the last Garmin call worked and when one last failed, with a fixed reason (login, rate limit, no
-  answer, guard pause), so an expired login shows before a tool fails; times and reason names only
+  answer, guard pause), so an expired login shows before a tool fails; times and reason names only. When the last
+  call failed they say "The last Garmin call failed" and what to do (exit 1, a problem in `--check`); after a rate
+  limit or a guard pause only for 15 minutes, since the guard lets calls through again after that
   ([Is Garmin still working?](docs/garmin-login.md#is-garmin-still-working)).
 - A local database, off by default (`LOCAL_DB=on` or a file path; stdio only, not beside `DATABASE_URL` or
   `HISTORY_SEARCH`, not with `PLAN_WRITES`): one owner-only SQLite file (Python's own `sqlite3`) keeps the plans

@@ -51,16 +51,17 @@ that it shows the host you are setting up, the Garmin login form (`full` mode) o
 
 The page also shows **Garmin calls**: when the server last reached Garmin, and when a call last
 failed, with one of four reasons: the login is missing or expired, Garmin's rate limit, Garmin did
-not answer, or the server's own pause after a rate limit. When the last call failed, a warning says
-what to do. So you can see a login that expired before a tool fails in a chat. The same lines come
-from a terminal:
+not answer, or the server's own pause after a rate limit. When the last call failed, a warning
+("The last Garmin call failed.") says what to do; after a rate limit or a pause only for 15 minutes,
+since the server calls Garmin again after that, and the failure itself stays listed. So you can see a
+login that expired before a tool fails in a chat. The same lines come from a terminal:
 
 ```
 python /opt/garmin-ext/launch.py --garmin-status     # in the server's shell (railway ssh, fly ssh console)
 docker compose exec --user app app python /opt/garmin-ext/launch.py --garmin-status    # Docker
 ```
 
-It exits 1 when the last call failed (0 otherwise, also before the first call), and
+It exits 1 while that warning shows (0 otherwise, also before the first call), and
 `./scripts/setup.sh --check` shows it. The server keeps only these times and the reason's name,
 never a Garmin value, an id, an email or a token: in memory, in `garmin-status.json` beside the
 sign-in database (`/data` in the image; `~/.local/state/coach-mcp-for-garmin/` on a computer

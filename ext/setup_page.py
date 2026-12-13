@@ -470,14 +470,15 @@ def _step_up_field(what: str) -> str:
 
 def _calls_section(page: SetupPage) -> str:
     """The last Garmin success and failure (garmin_notices.lines), so the owner sees a failing login before a
-    tool breaks in a chat. A warning when the last outcome is a failure."""
+    tool breaks in a chat. A warning when the last outcome is a failure that still calls for action."""
     try:
-        outcomes = page.outcomes()
-        text = garmin_notices.lines(outcomes, page.clock())
+        outcomes, now = page.outcomes(), page.clock()
+        text = garmin_notices.lines(outcomes, now)
+        failing = outcomes.failing_now(now)
     except Exception:  # noqa: BLE001 - a status block, never a failure of the page
         return ""
     # When it fails, the last line says so and what to do: shown as a warning.
-    last = len(text) - 1 if outcomes.failing else -1
+    last = len(text) - 1 if failing else -1
     items = "".join(
         f'<p class="{"warn" if i == last else "small"}">{html.escape(line)}</p>' for i, line in enumerate(text)
     )
