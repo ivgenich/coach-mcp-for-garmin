@@ -2084,7 +2084,7 @@ fixed text instead (see below). `plan_get` still shows the latest draft, with a 
 A plan becomes active through `plan_activate` (below, also with `PLAN_WRITES` off) or on its first
 `plan_commit`. Tracking works on the plan's own sessions (date, sport, role), not on Garmin writes; a
 session's Garmin workout id (`plan_commit`) is only an extra link. Rules
-(`ext/plan_tracking.py`):
+(`ext/plan_tracking/links.py`):
 
 - An activity completes a session of the same sport from 1 day before to 1 day after its date
   (`status_common.match_completion_pairs`), never an activity that started before the plan was activated.
@@ -2361,7 +2361,7 @@ replays), and joins only with both `PLAN_WRITES=on` and `PLAN_TRACKING=on`.
 
 ## Plan review rules v2
 
-`ext/plan_review.py` (`REVIEW_RULES_VERSION = 2`, release 1.3.0; the numbers in `REVIEW_RULES`). A week is Monday to Sunday;
+`ext/plan_review/rules.py` (`REVIEW_RULES_VERSION = 2`, release 1.3.0; the numbers in `REVIEW_RULES`). A week is Monday to Sunday;
 every change targets the week after the reviewed one (A8: today), only while that week has not ended. A
 session counts as due once it is settled (done, partial, replaced or missed); a run counts up to its planned
 km.

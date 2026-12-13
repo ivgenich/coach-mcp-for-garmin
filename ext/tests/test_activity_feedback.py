@@ -384,7 +384,7 @@ class SwitchOff(Base):
             {"workout_key": "20261208-run", "date": "2026-12-08", "rpe": 5},
             {"date": "2026-12-07", "rpe": 0},
         )
-        with mock.patch.object(ps, "new_plan_id", lambda: "ab" * 16):  # the same plan id in both
+        with mock.patch("plan_store.memory.new_plan_id", lambda: "ab" * 16):  # the same plan id in both, where read
             off_tool, _ = self.register(False, stores())
             on_tool, _ = self.register(True, stores())
         for kw in calls:

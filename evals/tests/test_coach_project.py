@@ -23,9 +23,9 @@ DAILY_STATUS = os.path.join(REPO, "ext", "daily_status.py")
 PLAN_TOOLS = os.path.join(REPO, "ext", "plan_tools.py")
 WEEKLY_STATUS = os.path.join(REPO, "ext", "weekly_status.py")
 COMPARE_PERIODS = os.path.join(REPO, "ext", "compare_periods.py")
-PLAN_REVIEW = os.path.join(REPO, "ext", "plan_review.py")
+PLAN_REVIEW = os.path.join(REPO, "ext", "plan_review", "run_rules.py")
 PLAN_REVIEW_TOOLS = os.path.join(REPO, "ext", "plan_review_tools.py")
-PLAN_STORE = os.path.join(REPO, "ext", "plan_store.py")
+PLAN_STORE = os.path.join(REPO, "ext", "plan_store", "checks.py")
 MORNING_ROUTINE = os.path.join(REPO, "recipes", "claude-ai-morning-report", "daily-report.md")
 # The log_feedback arguments the debrief names (1.2.5: date and clear for a session that is not the plan's).
 LOG_FEEDBACK_ARGS = {"workout_key", "date", "clear"}
