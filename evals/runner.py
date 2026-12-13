@@ -28,6 +28,19 @@ ToolSearch present, ArtifactData is deferred: offered only after a search names 
 deferred variant, the server's tools. Their calls are in tool_calls like any other; the database's final state
 is the transcript's "db".
 
+The tool-search arms (api_all, api_deferred, api_core; evals/variants.py) use the Claude API's own tool search tool
+(TOOL_SEARCH_API, run on Anthropic's servers), not the fake: the request carries every server tool's definition, the
+deferred ones with "defer_loading": true, and the search tool itself (never deferred). The API runs each search
+inside the model call and answers with server_tool_use and tool_search_tool_result blocks; they stay in the history
+unchanged, and the runner records each search ("tool_searches": its query and the tools it found) and the tools it
+loaded ("loaded_tools"; api_core's always-loaded tools are "core_tools"). No tool_result goes back for a search.
+
+The skill variants (instr_skills, skills_first) list each skill the server serves (ext/skills, read at run time
+through ext/skills_server.py, so a changed skill text is the one measured) in the system prompt and fake a
+load_skill client tool (ClientTools.offer_skills) that answers the skill's text as the server serves it. In
+skills_first the server's instructions are not in the system prompt: the first skill loaded brings them after its
+text, as in the 10 Dec spike. A load_skill call is recorded like any tool call; grading leaves it out of the counts.
+
 History search: a case's history fixture (Case.history, evals/harness/history.py) goes to
 start_server(history=...) when it is not "off"; other cases call start_server as before. The
 same goes for Case.plan (plan=...), Case.writes (writes=..., the plan write tools) and Case.checkin
@@ -36,7 +49,10 @@ same goes for Case.plan (plan=...), Case.writes (writes=..., the plan write tool
 Prompt caching: one breakpoint on the last tool definition (tools are identical for
 every case of a mode; in a deferred variant the list grows as ToolSearch loads tools,
 so each load starts a new cache prefix), one on the system prompt, and top-level
-automatic caching for the growing conversation.
+automatic caching for the growing conversation. A tool-search arm never puts a
+breakpoint on a deferred tool (the API answers 400): api_core puts it on its last
+always-loaded tool, api_deferred on none (its system prompt's breakpoint caches the
+search tool before it).
 
 Each transcript holds a "fingerprint" (evals.manifest.fingerprint): hashes of the
 system text, the server instructions and Project text in it (as the variant sends
@@ -49,6 +65,7 @@ from __future__ import annotations
 import copy
 import json
 import os
+import sys
 import time
 from datetime import datetime, timezone
 
@@ -72,6 +89,12 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 COACH_PROMPT = os.path.join("recipes", "coach-project", "instructions.md")
 
 
+# The Claude API's tool search tool (BM25: natural-language queries), as the request's tools list names it. It is
+# a server tool: the API runs it, and it is never deferred.
+TOOL_SEARCH_API = {"type": "tool_search_tool_bm25_20251119", "name": "tool_search_tool_bm25"}
+LOAD_SKILL = "load_skill"
+
+
 class HarnessError(RuntimeError):
     """The harness failed (not the model): the trial cannot be graded."""
 
@@ -82,11 +105,12 @@ def read_coach_prompt(root: str = ROOT) -> str:
         return f.read().strip()
 
 
-def build_system(variant: str, clock: str, instructions: str, coach: str | None = None, deferred=()) -> str:
+def build_system(variant: str, clock: str, instructions: str, coach: str | None = None, deferred=(), skills=()) -> str:
     """System prompt of a variant (evals/variants.py): the clock line (evals.harness.clock_line: the frozen date,
-    weekday, time and time zone); then the server instructions (instr, coach, instr_deferred); then the coach
-    Project text (coach, project, project_deferred: `coach`, else the working tree's); then, in a deferred variant,
-    the names of the deferred server tools (`deferred`) and how to load them. bare is the clock line only."""
+    weekday, time and time zone); then the server instructions (instr, coach, instr_deferred, the api_* arms,
+    instr_skills); then the coach Project text (coach, project, project_deferred: `coach`, else the working tree's);
+    then, in a deferred variant, the names of the deferred server tools (`deferred`) and how to load them; then, in
+    a skill variant, the skill list (`skills`: (name, description) pairs). bare is the clock line only."""
     v = variants_mod.get(variant)
     parts = [clock]
     if v.instructions:
@@ -95,6 +119,8 @@ def build_system(variant: str, clock: str, instructions: str, coach: str | None 
         parts.append(coach if coach is not None else read_coach_prompt())
     if v.deferred and deferred:
         parts.append(variants_mod.deferred_note(deferred))
+    if v.skills != variants_mod.SKILLS_OFF and skills:
+        parts.append(variants_mod.skills_note(skills))
     return "\n\n".join(p for p in parts if p)
 
 
@@ -106,6 +132,50 @@ def api_tools(tools: list[dict]) -> list[dict]:
     if out:
         out[-1] = {**out[-1], "cache_control": {"type": "ephemeral"}}
     return out
+
+
+def api_search_tools(tools: list[dict], core=()) -> list[dict]:
+    """The tools of a tool-search arm's request: the API's search tool, then the server tools in `core` (loaded up
+    front, a cache breakpoint on the last one), then every other server tool with "defer_loading": true and never a
+    cache breakpoint (the API answers 400 for one on a deferred tool). With no core tool the request carries no
+    tool breakpoint: the system prompt's caches the search tool."""
+    loaded = api_tools([t for t in tools if t["name"] in core])
+    deferred = [
+        {"name": t["name"], "description": t.get("description") or "", "input_schema": t["input_schema"]}
+        | {"defer_loading": True}
+        for t in tools
+        if t["name"] not in core
+    ]
+    return [dict(TOOL_SEARCH_API), *loaded, *deferred]
+
+
+def record_searches(content: list[dict], tr: dict) -> None:
+    """Add the API tool searches of one assistant message to tr["tool_searches"] ({"query", "found", and "error"
+    for a failed search}) and the deferred tools they found to tr["loaded_tools"] (each once, in order)."""
+    queries = {b.get("id"): (b.get("input") or {}) for b in content if b.get("type") == "server_tool_use"}
+    for b in content:
+        if b.get("type") != "tool_search_tool_result":
+            continue
+        result = b.get("content") or {}
+        found = [r.get("tool_name") for r in result.get("tool_references") or [] if isinstance(r, dict)]
+        ask = queries.get(b.get("tool_use_id"), {})
+        entry = {"query": ask.get("query", ask.get("pattern", "")), "found": found}
+        if result.get("type") == "tool_search_tool_result_error":
+            entry["error"] = result.get("error_code") or "error"
+        tr.setdefault("tool_searches", []).append(entry)
+        loaded, deferred = tr.setdefault("loaded_tools", []), set(tr.get("deferred_tools") or ())
+        loaded.extend(n for n in dict.fromkeys(found) if n in deferred and n not in loaded)
+
+
+def served_skills(tool_names) -> list:
+    """The skills a server serving `tool_names` serves, as (name, description, text): ext/skills_server.load, read
+    now from the working tree's ext/skills, so the text measured is the text served."""
+    ext = os.path.join(ROOT, "ext")
+    if ext not in sys.path:
+        sys.path.insert(0, ext)
+    import skills_server
+
+    return [(s.name, s.frontmatter["description"], s.text) for s in skills_server.load(tool_names)]
 
 
 def tool_docs(tools: list[dict]) -> list[str]:
@@ -238,6 +308,31 @@ class ClientTools:
         self.seeded = copy.deepcopy(self.docs)
         self.deferred: dict[str, dict] = {}  # deferred server tools by name, in the server's order
         self.server_loaded: list[str] = []  # the deferred server tools ToolSearch loaded, in load order
+        self.skills: dict[str, str] = {}  # offer_skills: skill name -> its text
+        self.skill_def: dict | None = None
+        self.first_skill_note = ""  # skills_first: what the first skill loaded brings after its text
+        self.skills_loaded: list[str] = []
+
+    def offer_skills(self, skills, first_note: str = "") -> None:
+        """Offer the skills ((name, description, text) triples) through a load_skill tool, loaded from the start.
+        `first_note` (skills_first: the server's instructions) follows the first skill's text, once."""
+        self.skills = {name: text for name, _, text in skills}
+        self.skill_def = {
+            "name": LOAD_SKILL,
+            "description": (
+                "Loads the full text of one of this server's skills (listed in the system prompt) by its name. "
+                "Follow the skill once it is loaded."
+            ),
+            "input_schema": {
+                "type": "object",
+                "properties": {"name": {"type": "string", "enum": list(self.skills)}},
+                "required": ["name"],
+                "additionalProperties": False,
+            },
+        }
+        self.first_skill_note = first_note
+        self.names.append(LOAD_SKILL)
+        self.loaded.add(LOAD_SKILL)
 
     def defer(self, server_tools: list[dict]) -> None:
         """Withhold these server tools ({"name", "description", "input_schema"}): ToolSearch loads them."""
@@ -249,7 +344,11 @@ class ClientTools:
         }
 
     def definitions(self) -> list[dict]:
-        return [copy.deepcopy(CLIENT_TOOLS[n]) for n in self.names if n in self.loaded]
+        return [
+            copy.deepcopy(self.skill_def if n == LOAD_SKILL else CLIENT_TOOLS[n])
+            for n in self.names
+            if n in self.loaded
+        ]
 
     def server_definitions(self) -> list[dict]:
         """The deferred server tools loaded so far, in load order (their definitions as MCP lists them)."""
@@ -277,11 +376,22 @@ class ClientTools:
             return f"Tool {name} is not loaded; load it with ToolSearch first.", True
         if name == "ToolSearch":
             return self._search(str(args.get("query", "")), args.get("max_results"))
+        if name == LOAD_SKILL:
+            return self._load_skill(str(args.get("name", "")))
         return self._artifact_data(args)
+
+    def _load_skill(self, name: str) -> tuple[str, bool]:
+        if name not in self.skills:
+            return f"No skill named {name!r}; the skills are: {', '.join(self.skills)}.", True
+        text = self.skills[name]
+        if not self.skills_loaded and self.first_skill_note:
+            text += "\n\n" + self.first_skill_note
+        self.skills_loaded.append(name)
+        return text, False
 
     def _catalog(self) -> list[dict]:
         """What ToolSearch searches: the client tools other than itself, then the deferred server tools."""
-        client = [CLIENT_TOOLS[n] for n in self.names if n != "ToolSearch"]
+        client = [CLIENT_TOOLS[n] for n in self.names if n not in ("ToolSearch", LOAD_SKILL)]
         return client + list(self.deferred.values())
 
     def _search(self, query: str, max_results=None) -> tuple[str, bool]:
@@ -411,6 +521,35 @@ def _harness():
     return harness
 
 
+def _offer_tools(v, srv, ctools, tr: dict) -> tuple[list, list, list]:
+    """How variant `v` offers the server's tools and skills: (the server tools sent up front, api_core's core tool
+    names, the skills offered as (name, description, text)). Records the deferred, core and loaded tools and the
+    skills in `tr`."""
+    names = [t["name"] for t in srv.tools]
+    upfront: list[dict] = []
+    core: list[str] = []
+    if v.deferred and ctools is not None:
+        ctools.defer(srv.tools)
+        tr["deferred_tools"] = list(names)
+        tr["loaded_tools"] = []
+    elif v.api_search:
+        core = [n for n in v.core if n in names]
+        upfront = api_search_tools(srv.tools, core)
+        tr["core_tools"] = core
+        tr["deferred_tools"] = [n for n in names if n not in core]
+        tr["loaded_tools"] = []
+        tr["tool_searches"] = []
+    else:
+        upfront = api_tools(srv.tools)
+    skills: list = []
+    if v.skills != variants_mod.SKILLS_OFF and ctools is not None:
+        skills = served_skills(names)
+        first = srv.instructions.strip() if v.skills == variants_mod.SKILLS_FIRST else ""
+        ctools.offer_skills(skills, first)
+        tr["skills"] = [name for name, _, _ in skills]
+    return upfront, core, skills
+
+
 def run_trial(
     client,
     case,
@@ -462,11 +601,12 @@ def run_trial(
     upfront: list[dict] = []
     trace_token = tracing.begin_trial(case.id, variant, trial, model)
     try:
-        deferred = variants_mod.get(variant).deferred
+        v = variants_mod.get(variant)
+        deferred = v.deferred
         extra = tuple(getattr(case, "extra_tools", ()) or ())
         if deferred and "ToolSearch" not in extra:
             extra += ("ToolSearch",)
-        if extra:
+        if extra or v.skills != variants_mod.SKILLS_OFF:
             ctools = ClientTools(extra, getattr(case, "report_url", None), resolve_seed(case, harness))
         g = case.garmin or {}
         state = harness.load_state(g.get("base", "empty"), list(g.get("overlays") or []), dict(g.get("faults") or {}))
@@ -486,24 +626,23 @@ def run_trial(
             server_kw["analysis"] = analysis
         with harness.start_server(mode=case.mode, state=state, now=case.now, tz=case.tz, **server_kw) as srv:
             names = [t["name"] for t in srv.tools]
-            if deferred and ctools is not None:
-                ctools.defer(srv.tools)
-                tr["deferred_tools"] = list(names)
-                tr["loaded_tools"] = []
-            else:
-                upfront = api_tools(srv.tools)
+            upfront, core, skills = _offer_tools(v, srv, ctools, tr)
             system = build_system(
-                variant, harness.clock_line(case.now, case.tz), srv.instructions, coach_prompt, deferred=names
+                variant,
+                harness.clock_line(case.now, case.tz),
+                srv.instructions,
+                coach_prompt,
+                deferred=names,
+                skills=[(name, description) for name, description, _ in skills],
             )
             tracing.known_tools(names)
             tr["system"] = system
             # every server tool's name (a deferred variant lists them in the system prompt), then the client tools
             # loaded at the start
             tr["tools"] = names + [t["name"] for t in (ctools.definitions() if ctools else [])]
-            tr["tool_docs"] = tool_docs(upfront)
+            tr["tool_docs"] = tool_docs([t for t in srv.tools if t["name"] in core] if v.api_search else upfront)
             # What the model saw, as hashes (evals.manifest): the texts the variant's system prompt holds, and every
             # server tool as the server lists it (a deferred variant offers the same tools, behind ToolSearch).
-            v = variants_mod.get(variant)
             tr["fingerprint"] = manifest.fingerprint(
                 system,
                 names,
@@ -527,6 +666,12 @@ def run_trial(
         if ctools is not None and ctools.deferred:
             tr["loaded_tools"] = list(ctools.server_loaded)
             tr["tool_docs"] = tool_docs(upfront + ctools.server_definitions())
+        if ctools is not None and ctools.skills:
+            tr["skills_loaded"] = list(ctools.skills_loaded)
+        if srv is not None and "core_tools" in tr:  # an API tool-search arm: the core tools, then those it found
+            by_name = {t["name"]: t for t in srv.tools}
+            seen = [n for n in tr["core_tools"] + tr["loaded_tools"] if n in by_name]
+            tr["tool_docs"] = tool_docs([by_name[n] for n in seen])
         if srv is not None and not tr["garmin_calls"]:
             try:
                 tr["garmin_calls"] = garmin_calls(srv.calls)
@@ -574,6 +719,8 @@ def _loop(client, case, model, effort, max_turns, srv, system, tools, tr, ctools
             served = response.get("model") or ""
             tr["served_models"].append(served)
             content = [as_dict(b) for b in response.get("content") or []]
+            if "tool_searches" in tr:
+                record_searches(content, tr)
             if not content:  # the API rejects an empty assistant message in the middle: the trial ends here
                 tr["stop_reason"] = response.get("stop_reason")
                 tr["answers"].append("")

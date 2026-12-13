@@ -273,7 +273,11 @@ class Gate(Tmp):
         self.assertEqual(rules["min_case_variants"], 5)
         self.assertEqual(rules["groups"]["default"], 0.85)
         self.assertEqual(rules["groups"]["oracle"], 0)  # report only: the phrase rules are heuristics
-        self.assertEqual(rules["report_only_variants"], ["deferred"])
+        self.assertEqual(
+            rules["report_only_variants"],
+            ["deferred", "api_all", "api_deferred", "api_core", "instr_skills", "skills_first"],
+        )
+        self.assertEqual(rules["gated_after_first_live_run"], ["api_core"])
         rows = [row(f"O{i:02d}", group="oracle", passed=False) for i in range(1, 13)]
         rc, out = run_quiet(gate.main, [str(write_run(self.root / "o", rows)), "--allow-subset"])
         self.assertEqual(rc, 0, out)

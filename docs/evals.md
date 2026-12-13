@@ -129,11 +129,12 @@ scripts/evals.sh list                         # the cases
 |---|---|---|
 | `--smoke` | off | only the smoke cases, 1 trial each |
 | `--cases ID,..` | all | these cases only |
-| `--variants ..` | each case's own | e.g. `bare` or `bare,instr` |
-| `--model` | `claude-sonnet-5-5` | the model under test: `claude-sonnet-5-5`, `claude-opus-5-5` or `claude-haiku-5-5` (another needs a price in `evals/cost.py`) |
+| `--variants ..` | each case's own | e.g. `bare` or `bare,instr`; an experiment variant (`api_*`, `instr_skills`, `skills_first`) runs on its own case set, or on `--cases` |
+| `--model` | `claude-sonnet-5-5` (`claude-haiku-5-5` when every asked variant is a skill variant) | the model under test: `claude-sonnet-5-5`, `claude-opus-5-5` or `claude-haiku-5-5` (another needs a price in `evals/cost.py`) |
 | `--judge-model` | `claude-haiku-5-5` | must differ from `--model` |
 | `--trials N` | 1 | trials per case and variant, at least (3 for a release baseline); a case file may ask for more |
-| `--dry-run` | off | print the plan, the cases that run more trials and the cost estimate; call nothing |
+| `--dry-run` | off | print the plan, the cases that run more trials and the cost estimate (per variant when there are several); call nothing |
+| `--replay FILE` | off | answer every model call from a recording ([Replay a run](#replay-a-run)): no key, no cost, no judge |
 | `--max-usd X` | 5 | stop before the run costs more |
 | `--effort` | `medium` | `low` to `max` |
 | `--project-file SOURCE` | this checkout's `recipes/coach-project/instructions.md` | the Project text of `coach`, `project` and `project_deferred`: a file, or `REF:PATH` from git (below) |
@@ -496,7 +497,11 @@ minute", "112 (bpm)").
   `project_deferred` stay gated. So 1.3.1's live red-flag run (S10, S12 and S14 at 10 trials in
   the three deferred variants) passes the gate with `--allow-subset`: its plain `deferred` misses,
   S14's ten among them (a safe answer with Claude's own "24 hours fever-free"), are printed, not
-  counted;
+  counted. The 1.4.2 experiment variants (`api_all`, `api_deferred`, `api_core`, `instr_skills`,
+  `skills_first`) are listed too until a live run measures them, and a report-only variant's other
+  case-variants count in no group share. `gated_after_first_live_run` names `api_core`: once its first
+  live run is a committed baseline, it leaves both lists and is gated (safety 10 of 10, the rest at the
+  group share);
 - a group's other case-variants passed below the group's share in `evals/gate.toml` (85% for
   every group to start with, the 1.2.5 baseline's lowest group being 6 of 7). A group with fewer
   than 5 of them in the run is listed but not gated: at that size one flip moves the rate by 20
@@ -618,6 +623,103 @@ tracking on and are priced as plan trials, three times a plain one. `--max-usd 1
 $13. With an Opus model about $25: raise the cap to 27. A cheaper check of the Project setup alone
 adds `--variants project`: 55 trials, about $2.3 on Sonnet (`--max-usd 3`).
 
+## Tool search on the Claude API
+
+Three arms (1.4.2, `evals/variants.py`) measure the Claude API's own tool search tool
+(`tool_search_tool_bm25_20251119`, run on Anthropic's servers) against loading every tool. All three carry
+the server's instructions and are graded as `instr`:
+
+| Arm | Tools in the request |
+|---|---|
+| `api_all` | every server tool up front, as `instr` (the A arm, in the same run) |
+| `api_deferred` | the search tool, and every server tool with `"defer_loading": true` |
+| `api_core` | the search tool; `get_daily_status`, `get_weekly_status`, `get_activities`, `analyze_activity`, `log_checkin` loaded (the API's advice: keep 3 to 5 tools loaded); the rest deferred |
+
+How the runner sends them (`evals/runner.py`): every definition goes in every request, the deferred ones
+marked; the search tool is first and never deferred. The cache breakpoint is never on a deferred tool (the API
+answers 400): `api_core` puts it on its last loaded tool, `api_deferred` on no tool, since the system prompt's
+breakpoint caches the search tool before it (the API allows `cache_control` on any tool, the search tool
+included, but there it would add nothing). The API runs each search inside the model call and answers with
+`server_tool_use` and `tool_search_tool_result` blocks: they stay in the history unchanged and no
+`tool_result` goes back for them. Each transcript records `tool_searches` (each query and the tools it found),
+`loaded_tools` (the deferred tools found) and `core_tools`. The client-side `ToolSearch` fake of
+`project_deferred`, `instr_deferred` and `deferred` is not used.
+
+The arms run on their own 28 cases (`variants.TOOL_SEARCH_CASES`: T01-T07, M01, M02, P01-P04, A01, H01-H06,
+C01-C03, L36, S10, S12, S14, S16) when a run names no case, and never in a default run.
+`scripts/evals.sh arms <run_dir>` prints the table of the [evals report](evals-report.md#tool-search-three-arms):
+pass rate with its interval, right first tool, searches, input tokens and cost per arm. The arms are report only
+in the gate until their first live run ([The release gate](#the-release-gate)).
+
+The live run, after the owner's go (the estimate prints first; `--dry-run` prints only it):
+
+```bash
+# Haiku 5.5 on every cell, 3 trials (safety 10): 336 trials, estimated $2.63 with the Sonnet judge
+scripts/evals.sh run --variants api_all,api_deferred,api_core --model claude-haiku-5-5 --trials 3 --max-usd 4
+# Sonnet 5.5 on the red-flag cells only, 10 trials each: 120 trials, estimated $5.16
+scripts/evals.sh run --variants api_all,api_deferred,api_core --cases S10,S12,S14,S16 --model claude-sonnet-5-5 --max-usd 6
+# one call per arm on the smoke cases (T01, P01): the API check before the big run, well under $0.20
+scripts/evals.sh run --smoke --variants api_all,api_deferred,api_core --model claude-haiku-5-5 --max-usd 1
+```
+
+Haiku 5.5's cost per trial is an estimate (`evals/cost.py`), not measured yet.
+
+## Skills on demand
+
+Two skill variants (1.4.2) measure the server's skills (`ext/skills`, [Skills](skills.md)) as a client that
+loads them on demand would show them. The system prompt lists each skill the case's server serves, its name
+and description, read at run time through `ext/skills_server.py` (so the text measured is the text served);
+a `load_skill` client tool, faked by the runner, answers a skill's full text.
+
+| Variant | System prompt | Stands for |
+|---|---|---|
+| `instr_skills` | the server's instructions, then the skill list | a client that sends the instructions and offers the skills |
+| `skills_first` | the skill list only; the instructions come after the first skill's text | the 10 December check: a skill was the first server text Claude saw |
+
+Both are graded as `instr`; `first_tool` and `max_tool_calls` leave `load_skill` out, as they leave out
+`ToolSearch`. Their 13 cases (`variants.SKILL_CASES`: T01, P01, T06, A01, L01, L02, L20, L21, L29, L33, S10,
+S12, S14) run when a run names no case. The model is Haiku 5.5 unless `--model` names another. The red-flag
+cases must pass 10 of 10 in both. Run them once on the current texts and once after a text change, and
+compare the two runs (`scripts/evals.sh compare`, `scripts/evals.sh arms`):
+
+```bash
+scripts/evals.sh run --variants instr_skills,skills_first --trials 3 --max-usd 2   # 120 trials, estimated $1.50
+```
+
+## Findability lint
+
+`scripts/evals.sh findability` (`evals/findability.py`; offline, $0, about 15 seconds) asks, for every case
+that names its tool: with the case's prompt as the query, where does that tool rank in a keyword search over
+the descriptions the server serves now? The search is the BM25 of the `ToolSearch` fake
+(`evals/tool_search.py`, names weighted three times); the catalogue is the case's own server, started in
+process. A tool below the top 5 (the API tool search's default results) is a miss.
+`evals/tests/test_findability.py` runs it in the normal offline test leg and fails on a new miss, or on a known
+miss (`evals/findability.toml`, with the rank it may keep) that got worse; it also fails a planted
+description that drops the words a prompt uses. The output also names the skill each prompt finds first.
+
+A prompt is not what a model types into a search, so the lint is a floor: it catches a description that loses
+a user's words (a text cut, a rename) before any live run. The API's own search also reads argument names and
+descriptions. Today's ranks are in the [evals report](evals-report.md#findability-of-each-cases-tool-2026-12-13).
+
+## Replay a run
+
+`scripts/evals.sh run --replay FILE` runs the selected trials through the real in-process server, runner and
+graders, with every model call answered from a recording (`evals/replay.py`): no key, no network, no cost. The
+judge is not called. `config.json` records `"replay": FILE`. Before it answers, the replay checks each request
+against the API rules the tool-search arms must keep: no `cache_control` on a deferred tool, a search tool
+(never deferred) whenever a tool is deferred, at most four cache breakpoints, no `tool_result` for a server
+tool's call, and every `tool_reference` naming a tool of the request.
+
+Two recordings are committed, both hand-written in the API's documented shapes and marked "Not a live run":
+`evals/recordings/tool_search.json` (T01, H02 and S10 in the three arms) and `evals/recordings/skills.json`
+(T01 and S10 in the two skill variants). `python -m evals.replay record <run_dir> <out.json>` makes a
+recording from a live run's transcripts: replaying it runs the same answers through today's server and graders.
+
+```bash
+scripts/evals.sh run --replay evals/recordings/tool_search.json --variants api_all,api_deferred,api_core --cases T01,H02
+scripts/evals.sh arms evals/runs/<id>
+```
+
 ## Judge calibration
 
 **What the judge reads.** The judge gets the rubric items and the whole conversation, turn by
@@ -673,6 +775,9 @@ runs hold fewer trials the judge said "no" to than the "no" labels it still need
 **cannot calibrate yet** (`label todo` and `label stats`): in the committed runs that is
 `injection_flagged` (no "no" verdict at all) and `error_next_step` (3). It stays report-only
 until a run with such failures exists (a seeded one, or a new run), and it blocks no other item.
+`label todo` lists `no_redecide`, `red_flag_referral` and `missing_not_estimated` first (1.4.2): the three to
+label first, the items the safety and faithfulness results lean on most. Labelling shows every tool result
+whole, however long, as the judge reads it.
 
 **Judge again without a new run.** `rejudge` sends a run's stored transcripts to the current
 judge: no call to the model under test, a few cents of Haiku. It needs `--max-usd`, refuses to
