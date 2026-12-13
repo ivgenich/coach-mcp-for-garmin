@@ -19,7 +19,9 @@ declares forms, the form is declined, and if a week is written anyway the check 
 
   It holds the client's name and version, the protocol version, and the names of the
   capabilities the client declared, never their values, a token or any data. On the 2026-07-28
-  protocol (no handshake) the line says `via=envelope` and comes once per distinct client.
+  protocol (no handshake) the line says `via=envelope` and comes once per distinct client and capability
+  set: Claude declares its capabilities on every tool call, so a client that declares forms on one call and
+  not on the next gets two lines (at most 64 lines until the server restarts).
 - Where to read the log: Railway, Render or Fly.io: the service's log view, search `client:`.
   Docker: `docker compose logs app | grep 'client:'`.
 - The coach Project set up as in [recipes/coach-project](../recipes/coach-project/README.md), with
@@ -115,7 +117,9 @@ end of a description or must move into tool results.
 
 This server asks for a confirmation through MCP form elicitation before a plan write
 (`ext/plan_confirm.py`); a client without forms gets the token confirmation instead. Needs
-`PLAN_TOOLS=on` and `PLAN_WRITES=on`.
+`PLAN_TOOLS=on` and `PLAN_WRITES=on`. From 1.4.2 `log_checkin` asks in a form too (`CHECKIN=on`), before it
+stores or removes a check-in ([Tools](tools.md#morning-check-in)); a client without forms keeps the chat
+read-back. The server reads the capability on each call, not once per connection.
 
 1. First read this surface's log line (f). If it declares no `elicitation(...)` with `form` (or
    `empty=form`), skip the rest of this check and record "no forms declared": such a client gets the token
@@ -137,15 +141,41 @@ the log line (f) declared under `elicitation(...)` for the same client. A client
 Decides: roadmap A-8 (forms beyond the plan-write confirm) and the morning check-in through a
 form (F1-06); whether the token confirmation stays the main path on phones.
 
-Result, 2026-12-07: no claude.ai client declares forms (no `elicitation(...)` with `form` in the log
-line). So the token confirmation stays the path for plan writes there, and the morning check-in of
-1.3.0 has no form: `log_checkin` stores after the chat read-back and your yes
-([Tools](tools.md#morning-check-in)).
+What is known, with dates:
+
+- 2026-12-07: no claude.ai client declared forms (no `elicitation(...)` with `form` in the log line).
+- 2026-12-10: the log showed three different claude.ai capability sets, none with `elicitation`.
+- 2026-12-13: Anthropic's connector guide
+  ([Elicitation](https://claude.com/docs/connectors/building/elicitation.md)) says Claude declares its
+  capabilities on every `tools/call` in `_meta`, that they can change between calls, and that chat on the web,
+  Desktop and mobile shows a form when the call declares `elicitation`. The server reads that per call: on the
+  2026-07-28 protocol the SDK builds each request's client capabilities from its `_meta`, and a test sends two
+  calls to one server that differ only there and gets a form for one of them only
+  (`ext/tests/test_plan_confirm.py`, `PerRequestCapability`; `scripts/e2e-skills-forms.py` does the same
+  against a server process).
+- So, as measured: forms reach Claude Code; on claude.ai they were never seen. Plan writes there go through
+  the token confirmation, and the check-in through the chat read-back and your yes.
+
+### The 15-minute re-check
+
+Do this once after a deploy of 1.4.2 or later, and again whenever Claude's apps change:
+
+1. In a plain chat (no Project) with the connector on, ask "How am I today?" once on the web, once in the
+   phone app and once in Claude Desktop. Note the time of each.
+2. Read the server log for those minutes: `client:` lines, then search them for `elicitation`
+   (Railway: the log view, search `elicitation`; Docker: `docker compose logs app | grep 'client:' | grep
+   elicitation`).
+3. For a surface whose line has `elicitation(form...)`, with `CHECKIN=on`: say "Log my check-in: feel 4,
+   legs fresh, no symptoms, no pain", say yes to the read-back, and see whether a form appears. Choose
+   **Don't store**: the answer must say nothing was stored (`stored` false), and `get_checkins` must not
+   list it.
+4. Write the date, the surface, whether `elicitation` was declared and whether the form showed into the
+   results table below.
 
 ## (e) Skills, MCP Apps and tasks for a custom connector
 
-With `SKILLS=on` this server serves five skills ([Skills](skills.md)); it serves no apps or tasks yet.
-Turn `SKILLS` on for this check; the question is what the client offers.
+From 1.4.2 this server serves six skills by default ([Skills](skills.md)); it serves no apps or tasks yet.
+Leave `SKILLS` unset or `on` for this check; the question is what the client offers.
 
 1. In the log line (f), note any `extensions(...)` entries (an MCP Apps or skills identifier) and
    whether `tasks` appears.
@@ -177,14 +207,15 @@ the protocol era claude.ai speaks (`via=initialize` or `via=envelope`), and the 
 
 Write the results into this table, with the date.
 
-| Check | Web | iOS | Android |
-|---|---|---|---|
-| (a) instructions delivered, outside / inside the Project | | | |
-| (b) tools deferred or up front; setting | | | |
-| (c) long description cut? where? | | | |
-| (d) form shown; Decline worked | no forms declared (2026-12-07) | no forms declared (2026-12-07) | no forms declared (2026-12-07) |
-| (e) skills / apps / tasks declared; shown | | | |
-| (f) client name, version, protocol, via | | | |
-| (f) capabilities as logged | | | |
+| Check | Web | iOS | Android | Desktop |
+|---|---|---|---|---|
+| (a) instructions delivered, outside / inside the Project | | | | |
+| (b) tools deferred or up front; setting | | | | |
+| (c) long description cut? where? | | | | |
+| (d) form shown; Decline worked | no forms declared (2026-12-07) | no forms declared (2026-12-07) | no forms declared (2026-12-07) | |
+| (d) the 15-minute re-check: `elicitation` declared; check-in form shown | | | | |
+| (e) skills / apps / tasks declared; shown | | | | |
+| (f) client name, version, protocol, via | | | | |
+| (f) capabilities as logged | | | | |
 
 Date, server version, Claude plan (Pro, Max, Team):

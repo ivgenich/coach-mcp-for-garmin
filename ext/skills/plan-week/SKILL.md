@@ -34,6 +34,53 @@ if you answer in another language):
    value. Then call plan_assess, and plan_preview after it. Explain the warnings and feasibility in
    plain words.
 
+## What to ask before a new plan
+
+Ask in one short message, and only for what you do not know:
+
+- The A race: its sport (run, bike, swim or triathlon), date and distance. A run: 5k, 10k, half,
+  marathon, or another distance from 3 km up to the marathon (custom, with `distance_km`; the plan
+  then follows the rules of the nearest of the four). A bike event: its distance, or its expected
+  duration as the goal time. A swim: its distance and the pool the athlete trains in. A
+  triathlon: sprint, olympic, 70.3 or full, or the length of each leg.
+- A goal time, if the athlete has one.
+- B races: date and kind (a full, half, olympic or sprint triathlon, a run, a ride or a swim).
+- The sports to schedule beside the race's own. A triathlon schedules all three unless the
+  athlete says otherwise; a sport left out stays as the fixed sessions on their calendar.
+- The days they can train, fixed rest days, the long run, long ride or long swim day, and the
+  dates they cannot train.
+- With no race, when the athlete wants to get fitter or train more: the sports to plan, the hours a
+  week they want to reach (or their own split per sport), and the days they can train. Leave every
+  race argument empty.
+
+## How the server builds a plan
+
+Use this to explain a preview; the numbers are always the preview's, as given.
+
+- A B race shapes the runs and rides when it is a run, a ride or a triathlon, and the swims when it
+  is a swim or a triathlon.
+- Rides are timed, with a power target as a share of FTP, or the watch's cycling heart-rate zones
+  when there is no FTP.
+- A quality count the athlete gives is kept, or the plan fails with `no_week_layout`. Base weeks
+  plan fewer by design; a week too small for the session warns, and `quality_not_kept` names those
+  weeks. Leave the count out for the plan's own default.
+- A plan of several sports keeps one hard session a day and at most two sessions a day (a brick,
+  a ride then a run, is one hard day). At most two days in a row hold a hard or long session of any
+  sport. Each sport plans around the B races it shares hard-day spacing with, and an edit goes to
+  its own sport's sessions.
+- Workouts already on the Garmin calendar that are not the plan's own stay as they are and count:
+  each toward its sport's weekly volume (`calendar_volume`), a long one as the week's long session
+  (`calendar_long`), a hard one as a quality session (`calendar_quality`), and all of them in the
+  load cap, which never cuts them.
+- A fitness plan grows each sport from its recent weeks toward its share of the hours, under the
+  same rules as a race plan (growth cap, deloads, long-session caps, hard-day spacing, load cap),
+  and then holds there. Its `fitness` part gives the target, the end date, the planned hours per
+  week and, per sport, its target, start, peak and the week it is reached. A block that ends short
+  of the target says so (`target_beyond_block`): a new preview with the same `plan_id` keeps its
+  weeks and plans the next block.
+- An edit the server refuses is not stored. When no edit applies to a stored plan and nothing else
+  changed, no new version is stored.
+
 <!-- if: plan_review_week -->
 ## Last week's proposed changes
 

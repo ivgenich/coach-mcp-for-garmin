@@ -116,6 +116,26 @@ class Middleware(unittest.TestCase):
         self.assertIn("name=b", lines[1])
         self.assertIn("no more until the server restarts", lines[2])
 
+    def test_one_client_whose_capabilities_change_gets_a_line_per_set(self):
+        # 1.4.2 (V1, rows 1-3): Claude declares elicitation per tools/call, and it can change between calls. The
+        # owner's re-check (docs/claude-surface-check.md, (d)) greps these lines, so each set must show.
+        probe = cp.ClientProbe()
+
+        def ctx(capabilities):
+            params = types.SimpleNamespace(client_info={"name": "claude-ai", "version": "1"})
+            session = types.SimpleNamespace(client_params=params, client_capabilities=capabilities)
+            return types.SimpleNamespace(
+                method="tools/call", params={}, request_id=1, protocol_version="2026-07-28", session=session
+            )
+
+        with captured_records("garmin_ext.client_probe") as records:
+            for caps in ({}, {"elicitation": {"form": {}}}, {}, {"elicitation": {"form": {}}}):
+                run(probe, ctx(caps), {})
+        lines = [r.getMessage() for r in records]
+        self.assertEqual(len(lines), 2, lines)
+        self.assertNotIn("elicitation", lines[0])
+        self.assertIn("capabilities=elicitation(form)", lines[1])
+
     def test_a_bug_turns_the_probe_off_and_the_request_goes_on(self):
         probe = cp.ClientProbe()
 

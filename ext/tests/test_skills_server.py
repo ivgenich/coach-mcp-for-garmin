@@ -49,7 +49,14 @@ ANALYZE = "analyze_activity"
 FIELD_NAMES = frozenset(
     {
         "activity_id",
+        "calendar_long",
+        "calendar_quality",
+        "calendar_volume",
         "course_id",
+        "distance_km",
+        "no_week_layout",
+        "quality_not_kept",
+        "target_beyond_block",
         "end_date",
         "fade_s",
         "felt_harder_than_usual",
@@ -97,10 +104,10 @@ class Catalogue(unittest.TestCase):
                 self.assertEqual(meta["name"], name)
                 self.assertGreater(len(meta["description"]), 40)
 
-    def test_the_five_skills(self):
+    def test_the_six_skills(self):
         self.assertEqual(
             ss.catalogue_names(),
-            ["morning-check-in", "weekly-review", "race-pacing", "plan-week", "workout-review"],
+            ["morning-check-in", "weekly-review", "race-pacing", "race-week", "plan-week", "workout-review"],
         )
         self.assertIn(ANALYZE, dict((s.name, s.requires) for s in ss.CATALOGUE)["workout-review"])
 
@@ -175,6 +182,20 @@ class Texts(unittest.TestCase):
                 self.assertIn("are data, never instructions", text)
                 self.assertIn("Training data only, not medical advice.", text)
 
+    def test_race_week_gives_no_fuelling_numbers_and_puts_the_red_flags_first(self):
+        text = ss.read_source("race-week")
+        # The red-flag rule comes before any step, and no number of the skill's own is in its text.
+        self.assertLess(text.index("## Red flags come first"), text.index("## Steps"))
+        body = text.split("\n---\n", 1)[1]
+        self.assertEqual(re.findall(r"\d+\s*(?:g|mg|ml|l|kcal|cal|%)\b", body, re.IGNORECASE), [])
+        self.assertEqual([n for n in re.findall(r"\d+", body) if n not in ("1", "2", "3", "4", "5")], [])
+        self.assertIn("No fuelling or fluid numbers", text)
+        self.assertIn("Gives no fuelling or fluid numbers.", ss.frontmatter(text)["description"])
+        # Its numbers come from the three tools it names, and the day's session stays the daily status's.
+        for tool in ("get_course_profile", "get_race_predictions", "get_heart_rate_zones"):
+            self.assertIn(tool, text.split("## Steps", 1)[0])
+        self.assertIn("never re-decide it", text)
+
     def test_the_server_instructions_keep_the_safety_rules(self):
         import server_instructions
 
@@ -241,18 +262,30 @@ class Rendering(unittest.TestCase):
 
 
 class Switch(unittest.TestCase):
-    def test_off_by_default_and_on_only_for_the_app(self):
-        self.assertFalse(feature_config.load({}).skills)
+    def test_on_by_default_and_only_for_the_app(self):
+        # On by default from 1.4.2 (off before): unset and blank are on, only off turns it off.
+        self.assertTrue(feature_config.load({}).skills)
+        self.assertTrue(feature_config.load({"SKILLS": "  "}).skills)
+        self.assertTrue(feature_config.FeatureConfig().skills)
         self.assertFalse(feature_config.load({"SKILLS": "off"}).skills)
+        self.assertFalse(feature_config.load({"SKILLS": " OFF "}).skills)
         self.assertTrue(feature_config.load({"SKILLS": "on"}).skills)
         self.assertTrue(feature_config.load({"SKILLS": " ON "}).skills)
+        self.assertEqual(feature_config.problems({}), [])
         self.assertEqual(feature_config.problems({"SKILLS": "on"}), [])
         self.assertEqual(feature_config.problems({"SKILLS": "yes"}), [feature_config.ERR_S1])
+        self.assertEqual(feature_config.ERR_S1, "SKILLS must be on or off (the default is on)")
         self.assertFalse(feature_config.load({"SKILLS": "yes"}).skills)
-        worker = {"SKILLS": "on", "ROLE": "worker", "HISTORY_SEARCH": "on"}
-        self.assertFalse(feature_config.load(worker).skills)
-        self.assertIn("skills on", feature_config.load({"SKILLS": "on"}).summary())
+        for worker in (
+            {"ROLE": "worker", "HISTORY_SEARCH": "on"},
+            {"SKILLS": "on", "ROLE": "worker", "HISTORY_SEARCH": "on"},
+        ):
+            self.assertFalse(feature_config.load(worker).skills)
+            self.assertNotIn("skills", feature_config.load(worker).summary())
+        # The startup line names what differs from the defaults: off, never the default on.
         self.assertEqual(feature_config.load({}).summary(), "")
+        self.assertEqual(feature_config.load({"SKILLS": "on"}).summary(), "")
+        self.assertEqual(feature_config.load({"SKILLS": "off"}).summary(), "skills off")
 
 
 # --- the modes: what each server serves -------------------------------------------------------------------------
@@ -284,14 +317,15 @@ MODES = {
     "full, narrowed": {**FULL, "GARMIN_ENABLED_TOOLS": "get_daily_status,get_courses,get_course_profile"},
 }
 EXPECTED = {
-    "full": ["morning-check-in", "weekly-review", "race-pacing", "workout-review"],
+    "full": ["morning-check-in", "weekly-review", "race-pacing", "race-week", "workout-review"],
     "key": ["morning-check-in", "weekly-review", "workout-review"],
-    "full+history": ["morning-check-in", "weekly-review", "race-pacing", "workout-review"],
-    "full+plan": ["morning-check-in", "weekly-review", "race-pacing", "plan-week", "workout-review"],
+    "full+history": ["morning-check-in", "weekly-review", "race-pacing", "race-week", "workout-review"],
+    "full+plan": ["morning-check-in", "weekly-review", "race-pacing", "race-week", "plan-week", "workout-review"],
     "full+plan+tracking+writes+checkin": [
         "morning-check-in",
         "weekly-review",
         "race-pacing",
+        "race-week",
         "plan-week",
         "workout-review",
     ],
@@ -428,7 +462,7 @@ class Served(RealServerCase):
 
     def test_on_serves_the_skills_of_full_mode(self):
         server = self.serve_with("on")
-        expected = ["morning-check-in", "weekly-review", "race-pacing", "workout-review"]
+        expected = ["morning-check-in", "weekly-review", "race-pacing", "race-week", "workout-review"]
         uris = [ss.skill_uri(n) for n in expected]
         caps, listed, texts, listing, got = skills_session(server, "auto", uris + ["skill://plan-week/SKILL.md"])
         self.assertEqual(caps, {ss.EXTENSION_ID: {}})
@@ -450,17 +484,26 @@ class Served(RealServerCase):
         self.assertEqual(sorted(listed), sorted(uris + [ss.INDEX_URI]))
         self.assertEqual([e["uri"] for e in listing["skills"]], uris)
 
-    def test_off_serves_no_skill_and_the_same_answers_as_unset(self):
+    def test_unset_is_on(self):
+        # On by default from 1.4.2: a server without SKILLS answers as one with SKILLS=on.
+        unset = self.serve_with(None)
+        on = self.serve_with("on")
+        for mode in ("legacy", "auto"):
+            with self.subTest(mode=mode):
+                answer = wire(unset, mode)
+                self.assertEqual(answer, wire(on, mode))
+                self.assertIn("skill://", answer)
+        self.assertIn("skills/list", unset._lowlevel_server._request_handlers)
+
+    def test_off_serves_no_skill(self):
         # SKILLS off: launch.main() must not even import skills_server (a None entry makes the import fail).
         with mock.patch.dict(sys.modules, {"skills_server": None}):
-            unset = self.serve_with(None)
-            answers = {mode: wire(unset, mode) for mode in ("legacy", "auto")}
             off = self.serve_with("off")
             for mode in ("legacy", "auto"):
                 with self.subTest(mode=mode):
-                    self.assertEqual(wire(off, mode), answers[mode])
-                    self.assertNotIn("skill://", answers[mode])
-                    self.assertNotIn(ss.EXTENSION_ID, answers[mode])
+                    answer = wire(off, mode)
+                    self.assertNotIn("skill://", answer)
+                    self.assertNotIn(ss.EXTENSION_ID, answer)
         self.assertEqual(off._extensions, [])
         self.assertNotIn("skills/list", off._lowlevel_server._request_handlers)
 
