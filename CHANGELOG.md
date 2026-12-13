@@ -53,7 +53,8 @@ A patch release: a local install on your own computer (the Claude Desktop bundle
   guarded read at each start, once Garmin's client is up, and again every 15 minutes while that read fails; with
   another account the answers say to sign in to the first one again (the next start's read brings its data back)
   or delete the file, never `HISTORY_FORGET`; without the plan tools no account is read or bound, and each row
-  stays under its own account's fingerprint; no history search or worker ([Local database](docs/local-database.md)).
+  stays under its own account's fingerprint; no history search or worker; a broken file logs one of two fixed
+  lines, both named on the page ([Local database](docs/local-database.md)).
 - The Claude Desktop bundle has the setting **Keep plans, check-ins and analyses on this computer**, off unless
   ticked: it turns on the local database with the check-in, the stored analyses and, in `full` mode, the plans
   with tracking and feedback per activity; never plan writes. The README's first screen says so

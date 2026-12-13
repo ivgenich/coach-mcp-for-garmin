@@ -264,6 +264,22 @@ class Transactions(TempFile, unittest.TestCase):
                 with self.assertRaises(ps.StoreError):
                     local_db.SqlitePlanStore(local_db.LocalDB(self.path))  # the first read at startup too
 
+    def test_a_file_cut_short_or_not_a_database_cannot_be_opened(self):
+        """Review 1.4.1 N4: local-database.md names this line too ("cannot open the file"), beside
+        "database error" for a record the server cannot read."""
+        self.preview()
+        with open(self.path, "rb") as f:
+            head = f.read(1500)
+        for name, data in (("cut", head), ("text", b"not a database\n" * 200)):
+            with self.subTest(name=name):
+                with open(self.path, "wb") as f:
+                    f.write(data)
+                with self.assertLogs("garmin_ext.local_db", logging.WARNING) as logs:
+                    with self.assertRaises(ps.StoreError) as cm:
+                        local_db.SqlitePlanStore(local_db.LocalDB(self.path)).account_fp("123")
+                self.assertEqual(str(cm.exception), local_db.ERR_OPEN)
+                self.assertIn("WARNING:garmin_ext.local_db:local database: cannot open the file (", logs.output[0])
+
     def test_the_answers_are_copies(self):
         pid, _, _ = self.preview()
         row = self.store.get_plan(self.fp)
