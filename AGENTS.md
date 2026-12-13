@@ -96,8 +96,10 @@ with the owner's go.
 - A new split makes a package (`ext/<name>/` with an `__init__.py` that re-exports), not a row of
   `<name>_*.py` files, so `import <name>` keeps working.
 - Imports go one way (core, then rules, then answers, then tools), never in a circle.
-- Tables, word lists and long texts go in data files (TOML or JSON), not in code.
-- A move is its own commit, never mixed with a behaviour change; list it in `.git-blame-ignore-revs`.
+- Tables, word lists and long texts go in data files, not in code: JSON for `ext/` and `scripts/`
+  (Python 3.10 has no `tomllib`), TOML only in `evals/`. Keep moved text inside `ci-checks.py claims`.
+- A move is its own commit, never mixed with a behaviour change, with a message that starts `Move:`
+  (no `.git-blame-ignore-revs`: branch commit ids do not survive the squash; use `git blame -M -C -C`).
 - Generated code (`vendor/`, the lock files), fixtures and golden files are exempt.
 - Tests follow the same rule: one test module per topic. A long reference doc may stay one page when
   code and the CHANGELOG link to its anchors.
