@@ -527,8 +527,8 @@ often each flag fired on days you felt fine or tired, and proposes at most five 
 threshold changes in the page's calibration tab (it needs at least 14 days with a feel
 pick). It changes nothing itself. With the history store and the check-in on, the offline
 [own-history backtest](backtest.md) counts the same thing over every stored day, with
-intervals. To apply a proposal, edit `THRESHOLDS` in `ext/daily_status.py` (or
-`ext/weekly_status.py`), bump `RULES_VERSION`, run the tests and deploy. A changed threshold changes the public API: see
+intervals. To apply a proposal, edit `THRESHOLDS` in `ext/daily_status/consts.py` (or
+`ext/weekly_status/base.py`), bump `RULES_VERSION`, run the tests and deploy. A changed threshold changes the public API: see
 [Updates and versions](updates.md#the-public-api).
 
 ## In key mode

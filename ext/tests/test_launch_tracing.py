@@ -16,6 +16,8 @@ import mcp2_compat
 import tool_errors
 import garmin_guard
 import status_common
+import test_daily_status as tds  # its fake Garmin, over the real daily_status (imported before any stub)
+import test_weekly_status as tws  # the same for weekly_status
 
 from test_launch_support import (
     call_tools,
@@ -117,6 +119,20 @@ class TracingHooks(unittest.TestCase):
         spans = sorted(c[0] for c in self.names("span"))
         self.assertEqual(spans, ["source hrv", "source other", "source sleep", "source stats"])
         self.assertIn(("span.set", {"outcome": "missing", "error_group": "no_data"}), self.tel.calls)
+
+    def test_the_status_reports_call_the_traced_fetch_all(self):
+        """launch replaces status_common.fetch_all on the package; get_daily_status and get_weekly_status look it
+        up there (sc.fetch_all) when they run. A file of their packages that bound fetch_all itself would skip the
+        tracing with no error."""
+        self.launch._trace_status_sources()
+        quiet(self, "garmin_ext")
+        for build, source in ((tds.build, "sleep"), (tws.build, "activities")):  # each report's first call
+            with self.subTest(source=source):
+                self.tel.calls.clear()
+                build()
+                counted = {c[2]["source"] for c in self.names("count") if c[0] == "coach.status.sources"}
+                self.assertIn(source, counted)
+                self.assertIn(f"source {source}", {c[0] for c in self.names("span")})
 
     def test_sources_are_untouched_while_tracing_is_off(self):
         sc = status_common

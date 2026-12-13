@@ -43,7 +43,7 @@ STATUS_MODULES = ("daily_status", "weekly_status")
 # launch.patch() installs the mcp 2.x adapter and refuses any other mcp (the
 # image pins mcp 2.3.0), so under mcp 1.x the tests that call it are skipped.
 HAVE_UPSTREAM = importlib.util.find_spec("garmin_mcp") is not None and mcp2_compat._mcp_major() == "2"
-HAVE_STATUS_MODULES = all(os.path.exists(os.path.join(EXT, m + ".py")) for m in STATUS_MODULES)
+HAVE_STATUS_MODULES = all(os.path.exists(os.path.join(EXT, m, "__init__.py")) for m in STATUS_MODULES)  # packages
 
 READ_ONLY = {"analyze_activity", "compare_periods", "get_course_profile", "get_daily_status", "get_weekly_status"}
 # Tools that are gone; none may come back by accident.

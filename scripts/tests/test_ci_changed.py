@@ -267,7 +267,7 @@ class Packages(unittest.TestCase):
         src = self.cc.read_sources()
         for flat, files in (
             ("ext/plan_tri.py", ("checks.py", "fill.py", "__init__.py")),
-            ("ext/daily_status.py", ("rules.py", "text.py")),
+            ("ext/compare_periods.py", ("rules.py", "text.py")),
             ("ext/plan_store.py", ("__init__.py", "base.py")),
         ):
             want = self.cc.select([flat], src)[0]
