@@ -64,7 +64,7 @@ accepted (invariants hold), or refused with the rule it breaks
 - **Input:** the request, plus a compact summary of the plan: weeks, dates, session keys, roles and km.
 - **Output:** a JSON list of edits in the format `plan_preview` takes, or `[]` when the request cannot be
   done safely (for example it would add load).
-- **Edit kinds** (`ext/plan_engine.py:304`, `Override`; `weekday` is a name, `mon`..`sun`):
+- **Edit kinds** (`Override` in `ext/plan_engine_core.py`; `weekday` is a name, `mon`..`sun`):
   - `move {key, date}`, `swap {date, date_b}`, `rest {date}`, `easy {key | date}`
   - `cap_week_km {week_start, km}`, `cap_km {key | date, km}`
   - `long_run_day {week_start, weekday}`, `cap_long {date | key, km}`
@@ -75,7 +75,7 @@ accepted (invariants hold), or refused with the rule it breaks
 
 | Need | Where |
 |---|---|
-| Build a plan from inputs | `build_plan(inputs, snap)`, `ext/plan_engine.py:5834` |
+| Build a plan from inputs | `build_plan(inputs, snap)`, `ext/plan_engine.py` |
 | Edits as data | `Override` (`:304`), `PlanInputs.overrides` (`:348`) |
 | Check a plan | `check_invariants(plan)` (`:5188`) returns `[{id, ok, detail}]` |
 | Which edits were refused | the built plan's `overrides.applied` / `overrides.refused` |

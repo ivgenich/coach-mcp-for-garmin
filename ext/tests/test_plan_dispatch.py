@@ -1,13 +1,15 @@
-"""plan_engine reaches the other planners through one entry, plan_engine._planner(), which imports only the
-planner it is asked for. Standard library only.
+"""plan_engine reaches the other planners through one entry, plan_engine._planner() (in plan_engine_core), which
+imports only the planner it is asked for. Standard library only.
 
-Each planner module imports plan_engine, so plan_engine cannot import them at the top; a run plan must not load
-the multisport modules (the lab bundle's closure, lab/make_bundle.py --check, is the run planner's).
+Each planner module imports plan_engine, so plan_engine and its modules (plan_engine_*.py) cannot import them at
+the top; a run plan must not load the multisport modules (the lab bundle's closure, lab/make_bundle.py --check, is
+the run planner's).
 """
 
 from __future__ import annotations
 
 import ast
+import glob
 import json
 import os
 import subprocess
@@ -18,7 +20,9 @@ import plan_engine as pe
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 EXT = os.path.dirname(HERE)  # ext/: the modules under test
-ENGINE = os.path.join(EXT, "plan_engine.py")
+# plan_engine.py and the modules it is split into (1.4.2): the engine's own imports among them are allowed.
+ENGINE_FILES = sorted(glob.glob(os.path.join(EXT, "plan_engine*.py")))
+ENGINE_MODULES = {os.path.splitext(os.path.basename(p))[0] for p in ENGINE_FILES}
 ENTRY = "_planner"
 PLANNERS = {
     "fitness": "plan_fitness",
@@ -30,7 +34,8 @@ PLANNERS = {
 
 
 def _planner_imports() -> list:
-    """(enclosing function or None, module) for every `import plan_*` / `from plan_* import` in plan_engine.py."""
+    """(enclosing function or None, module) for every `import plan_*` / `from plan_* import` in the engine's files,
+    leaving out the engine's own modules (plan_engine, plan_engine_*)."""
     found = []
 
     def visit(node: ast.AST, owner) -> None:
@@ -43,11 +48,12 @@ def _planner_imports() -> list:
                 names = [a.name for a in child.names]
             elif isinstance(child, ast.ImportFrom) and child.module:
                 names = [child.module]
-            found.extend((owner, n) for n in names if n.split(".")[0].startswith("plan_"))
+            found.extend((owner, n) for n in names if n.split(".")[0].startswith("plan_") and n not in ENGINE_MODULES)
             visit(child, owner)
 
-    with open(ENGINE, encoding="utf-8") as fh:
-        visit(ast.parse(fh.read()), None)
+    for path in ENGINE_FILES:
+        with open(path, encoding="utf-8") as fh:
+            visit(ast.parse(fh.read()), None)
     return found
 
 
@@ -67,6 +73,10 @@ print(json.dumps(sorted(m for m in sys.modules if m.startswith("plan_"))))
 
 
 class TestOneEntry(unittest.TestCase):
+    def test_the_engine_files_are_found(self):
+        self.assertIn("plan_engine", ENGINE_MODULES)
+        self.assertIn("plan_engine_core", ENGINE_MODULES)
+
     def test_only_the_entry_imports_a_planner(self):
         found = _planner_imports()
         self.assertEqual(
@@ -74,7 +84,7 @@ class TestOneEntry(unittest.TestCase):
             [],
             "plan_engine reaches another planner through _planner() only",
         )
-        self.assertEqual([m for owner, m in found if owner is None], ["plan_sports"])
+        self.assertEqual(sorted({m for owner, m in found if owner is None}), ["plan_sports"])
         self.assertEqual(sorted(m for owner, m in found if owner == ENTRY), sorted(PLANNERS.values()))
 
     def test_the_entry_returns_the_module_asked_for(self):
