@@ -181,9 +181,7 @@ def load_launch(test, modules=None):
     sys.modules is restored when the test ends, so no stub leaks into other
     test modules.
     """
-    # tool_policy (launch's tool names and policy) comes afresh with it: its upstream write-set snapshot was
-    # launch's own before the split.
-    names = ("launch", "tool_policy") + STATUS_MODULES
+    names = ("launch", "tool_policy") + STATUS_MODULES  # tool_policy afresh too: its snapshot was launch's own
     saved = {n: sys.modules.get(n) for n in names}
 
     def restore():
@@ -207,10 +205,9 @@ def load_launch(test, modules=None):
     import tool_errors
 
     test.addCleanup(tool_errors.use_local_texts, tool_errors._LOCAL["on"])
-    sys.modules.pop("launch", None)
-    sys.modules.pop("tool_policy", None)
-    if modules:
-        sys.modules.update(modules)
+    for name in ("launch", "tool_policy"):
+        sys.modules.pop(name, None)
+    sys.modules.update(modules or {})
     return importlib.import_module("launch")
 
 
