@@ -232,35 +232,50 @@
  "packages": {
   "plan_engine": [
    [
-    "core"
+    "rules"
    ],
    [
-    "weeks"
+    "planners",
+    "sessions"
    ],
    [
-    "paces",
-    "calendar"
+    "inputs"
    ],
    [
-    "load"
+    "samples",
+    "weeks",
+    "whatif"
    ],
    [
-    "history"
+    "calendar",
+    "history",
+    "paces"
+   ],
+   [
+    "model",
+    "pacing"
+   ],
+   [
+    "answer",
+    "cap"
    ],
    [
     "targets"
    ],
    [
+    "fill_parts"
+   ],
+   [
+    "place"
+   ],
+   [
+    "checks",
     "fill"
    ],
    [
-    "checks"
-   ],
-   [
+    "after",
+    "build_core",
     "overrides"
-   ],
-   [
-    "answer"
    ],
    [
     "__init__"
