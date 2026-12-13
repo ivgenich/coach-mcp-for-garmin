@@ -32,6 +32,8 @@ TEXT_MODULES = (
     "plan_engine_core.py",
     "plan_engine_weeks.py",
     "plan_engine_paces.py",
+    "plan_engine_calendar.py",
+    "plan_engine_load.py",
     "plan_multi.py",
     "plan_ride.py",
     "plan_swim.py",

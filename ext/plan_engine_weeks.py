@@ -35,7 +35,7 @@ from plan_engine_core import (
 )
 
 if TYPE_CHECKING:
-    from plan_engine import LoadModel
+    from plan_engine_load import LoadModel
 
 
 # --- multisport: one sport's weekly volume (v4) ---------------------------------------------------------------
