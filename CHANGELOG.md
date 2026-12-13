@@ -15,9 +15,16 @@ and so what a MAJOR, MINOR or PATCH release may change:
   rule first.
 - `log_checkin` asks in a confirm form when the calling client declares form elicitation, and stores or removes
   only on approval; without forms the read-back stays.
+- Evals: tool-search arms on the Claude API's tool search (`api_all`, `api_deferred`, `api_core`), skill variants
+  (`instr_skills`, `skills_first`), `run --replay` and `scripts/evals.sh arms`; report only until a live run.
+- Findability lint: each eval case's tool must rank in the top 5 of a keyword search over the served descriptions
+  (`scripts/evals.sh findability`).
 
 ### Changed
 
+- The plan engine (`ext/plan_engine.py`, about 8,800 lines) is split by area into eleven `plan_engine_*.py`
+  modules; `plan_engine` re-exports every name, and no plan changed (the golden plans' `content_hash` is unchanged).
+- `label todo` lists no_redecide, red_flag_referral and missing_not_estimated first.
 - Skills are on by default: `SKILLS` unset is on, `SKILLS=off` turns them off ([Skills](docs/skills.md)).
 - Shorter `plan_assess` (6,824 to 4,470 characters) and `plan_preview` (8,220 to 6,907) descriptions; their
   how-to moved to the `plan-week` skill.
@@ -35,6 +42,7 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ### Fixed
 
+- Code-scanning alert #49: a backtracking regex in the eval ladder grader; what it matches is unchanged.
 - Code-scanning alerts #50-#54 (clear-text logging): the functions behind them return fixed or redacted lines,
   but their names said "secret", which CodeQL reads as the secret itself; they are renamed
   (`_redact_secrets`, `_owner_value_errors`, `owner_value_warnings`). No log line changes.
