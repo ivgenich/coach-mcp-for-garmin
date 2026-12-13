@@ -49,7 +49,7 @@
   "C901": 81,
   "PLR0915": 178
  },
- "ext/weekly_status.py": {
+ "ext/weekly_status/text.py": {
   "C901": 38,
   "PLR0915": 133
  },
