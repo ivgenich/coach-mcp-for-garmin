@@ -125,6 +125,12 @@ they are not in `config/enabled-tools.txt`. Arguments and rules: [Training plans
 - `plan_get`: the stored plan, without Garmin: the one with `plan_id`, else the active plan, else the draft
   previewed most recently.
 
+From 1.4.2 the descriptions of `plan_assess` and `plan_preview` are shorter (6,824 and 8,220 characters before,
+4,470 and 6,907 after, with plan tracking on). They keep every argument, the intake and critic roles' rules and
+every scope and consent sentence; the longer how-to (the full list of what to ask, and how the server builds
+plans of several sports, fitness plans and plans around calendar workouts) moved to the `plan-week`
+[skill](skills.md), which the server serves with the plan tools.
+
 ### Training-plan writes
 
 With `PLAN_WRITES=on` as well (it needs `PLAN_TOOLS=on`; full mode only), the server also has two tools that

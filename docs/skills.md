@@ -22,6 +22,11 @@ with the red-flag sentence word for word (translated when Claude answers in anot
 | `plan-week` | The coming week of a training plan, a new plan previewed | `plan_get`, `plan_assess`, `plan_preview`, `get_daily_status`, `get_scheduled_workouts`; `plan_review_week` with `PLAN_TRACKING=on` | `PLAN_TOOLS=on` |
 | `workout-review` | One finished workout, set by set against its targets (each rep and each length's `n` with `detailed`) | `get_activities`, `analyze_activity`; says what the store keeps with `ANALYSIS_STORE=on` (`get_metric_trend`) | always (both modes), while `analyze_activity` is served |
 
+From 1.4.2 `plan-week` also holds the how-to that the descriptions of `plan_assess` and `plan_preview` carried
+before: the full list of what to ask before a new plan, and how the server builds plans of several sports, fitness
+plans and plans around calendar workouts ([Tools](tools.md)). The descriptions keep the arguments and every safety,
+scope and consent sentence, so a client that loads no skill still calls the tools right.
+
 A skill is served only when every tool it uses is on. When a mode, a switch or `GARMIN_ENABLED_TOOLS` turns one
 of them off, the skill is not served at all; a part of a skill that needs a switch (the check-ins, the weekly
 plan review, the stored analyses) is left out of the text until that switch is on. So a served skill never names a tool the server

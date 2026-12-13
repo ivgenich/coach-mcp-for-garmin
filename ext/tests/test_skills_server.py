@@ -49,7 +49,14 @@ ANALYZE = "analyze_activity"
 FIELD_NAMES = frozenset(
     {
         "activity_id",
+        "calendar_long",
+        "calendar_quality",
+        "calendar_volume",
         "course_id",
+        "distance_km",
+        "no_week_layout",
+        "quality_not_kept",
+        "target_beyond_block",
         "end_date",
         "fade_s",
         "felt_harder_than_usual",
