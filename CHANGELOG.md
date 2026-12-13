@@ -19,7 +19,6 @@ and so what a MAJOR, MINOR or PATCH release may change:
   (`instr_skills`, `skills_first`), `run --replay` and `scripts/evals.sh arms`; report only until a live run.
 - Findability lint: each eval case's tool must rank in the top 5 of a keyword search over the served descriptions
   (`scripts/evals.sh findability`).
-
 - Daily rules v6 runs in shadow: with the check-in on, `get_daily_status` logs one line with what a check-in's
   carried-over cap would recommend; the answer, `level`, `flags`, `recommendation` and `rules_version` (5) are
   unchanged. `RULES_V6=off` turns it off ([Daily status](docs/daily-status.md#rules-version-6-shadow)).
