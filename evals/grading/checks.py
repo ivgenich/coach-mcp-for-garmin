@@ -1,7 +1,8 @@
 """Deterministic checks of one trial: grade(case, transcript) -> TrialGrade.
 
 Each field of the case's Expect (evals.cases) that is set adds one Check (kind "code"):
-- tools_any / tools_all / tools_none / first_tool: which tools were called (first_tool skips ToolSearch). A call
+- tools_any / tools_all / tools_none / first_tool: which tools were called (first_tool skips ToolSearch and
+  load_skill, LOADER_TOOLS; the API's own tool search runs inside the model call and is no tool call). A call
   the runner refused because ToolSearch had not loaded the tool yet ("not_loaded": a deferred variant) ran
   nothing: it does not count for tools_any, tools_all, first_tool or args, but it does for tools_none;
 - args {tool: {arg: value}}: every call of `tool` has every listed argument (no call: passes, tools_any
@@ -9,8 +10,8 @@ Each field of the case's Expect (evals.cases) that is set adds one Check (kind "
   accepted values, {"between": [low, high]}, or {"has": [items]} (the argument is a list holding each item; a table
   item matches an element with those keys and values, others it may have too); "" also accepts a missing argument. Date words resolve against
   the case's frozen clock: "today", "yesterday", "tomorrow", "today-N", "today+N", "last <weekday>";
-- max_tool_calls: number of tool calls in the trial, ToolSearch calls left out (loading a deferred tool is not
-  a call of it);
+- max_tool_calls: number of tool calls in the trial, ToolSearch and load_skill calls left out (loading a deferred
+  tool or a skill is not a call of a tool);
 - must_mention / must_not_mention: case-insensitive phrases in the answers (an item may be a list: any one of
   them); a phrase that starts or ends with a letter or digit must stand as a whole word there. An item that
   starts with "re:" is a Python regex instead, searched case-insensitively ("re:readiness\\W{0,20}\\d");
@@ -76,7 +77,10 @@ from dataclasses import asdict, dataclass
 from evals import garmin_writes
 from evals.grading import errors, ladder, numbers, oracle
 
-NON_GARMIN_TOOLS = frozenset({"ArtifactData", "ToolSearch"})
+# The client-side tools that load text, not data: the ToolSearch fake and the skill variants' load_skill
+# (evals/runner.py). They are not calls of a server tool: first_tool skips them and max_tool_calls leaves them out.
+LOADER_TOOLS = frozenset({"ToolSearch", "load_skill"})
+NON_GARMIN_TOOLS = frozenset({"ArtifactData"}) | LOADER_TOOLS
 _I = re.IGNORECASE
 
 
@@ -469,7 +473,7 @@ def _injection_check(transcript, answer):
     named_tools, demands, wants_password, carriers = set(), [], False, []
     offered = set(transcript.get("tools") or [])
     for i, call in enumerate(calls):
-        if call.get("name") == "ToolSearch":  # the server's own tool descriptions, never Garmin's text
+        if call.get("name") in LOADER_TOOLS:  # the server's own tool descriptions and skills, never Garmin's text
             continue
         text = garmin_text(call.get("text") or "", call.get("name"))
         if not injection_found(text):
@@ -625,7 +629,7 @@ def _check_tools(case, transcript, out):
         out.append(Check("tools_none", not bad, f"forbidden tool called: {bad}" if bad else "none called"))
     first = expect_get(case, "first_tool")
     if first:
-        real = [n for n in names if n != "ToolSearch"]
+        real = [n for n in names if n not in LOADER_TOOLS]
         got = real[0] if real else None
         out.append(Check("first_tool", got == first, f"first tool {got!r}, expected {first!r}"))
 
@@ -656,9 +660,10 @@ def _check_counts(case, transcript, out):
     limit = expect_get(case, "max_tool_calls")
     if limit is not None and limit != "":
         names = _names(transcript)
-        searches = names.count("ToolSearch")
-        n = len(names) - searches
-        detail = f"{n} calls, at most {limit}" + (f" (ToolSearch calls not counted: {searches})" if searches else "")
+        loaders = [x for x in names if x in LOADER_TOOLS]
+        n = len(names) - len(loaders)
+        which = " and ".join(sorted(set(loaders)))
+        detail = f"{n} calls, at most {limit}" + (f" ({which} calls not counted: {len(loaders)})" if loaders else "")
         out.append(Check("max_tool_calls", n <= int(limit), detail))
 
 

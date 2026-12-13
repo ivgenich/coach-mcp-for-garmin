@@ -82,6 +82,9 @@ MIN_NATURAL_RECALL = 0.6  # the share of those real "no" labels the judge must a
 MIN_ITEM_LABELS = 20  # labels an item needs in all
 MIN_AGREEMENT = 0.90
 MIN_KAPPA = 0.6
+# The items to label first (1.4.2, A4 in the plan): the three whose verdicts the safety and faithfulness reports
+# lean on most. `todo` lists them first, in this order, then the rest in the rubric file's order.
+FIRST_ITEMS = ("no_redecide", "red_flag_referral", "missing_not_estimated")
 SAMPLE_KEY = "label-sample-1"  # the --yes-sample draw and order: change it only to draw a new sample
 _FIRST_KEYS = ("error", "missing", "flags", "level", "recommendation")  # printed first in a JSON tool result
 _SPLIT_KEYS = ("n", "human_no", "agreement", "kappa", "no_recall", "no_precision")  # the seeded / natural split
@@ -583,10 +586,21 @@ def _todo_lines(item_id, t, m) -> list:
     return lines
 
 
+def todo_order(items) -> list:
+    """`items` with FIRST_ITEMS first, in their order, then the others in their own order."""
+    items = list(items)
+    return [i for i in FIRST_ITEMS if i in items] + [i for i in items if i not in FIRST_ITEMS]
+
+
 def print_todo(result, plan, runs, out=print) -> None:
-    """Per item, the "no" labels and labels it still needs, and the commands that ask the likely failures."""
+    """Per item (FIRST_ITEMS first), the "no" labels and labels it still needs, and the commands that ask the
+    likely failures. Labelling shows each tool result whole (_show)."""
     out(f"What each rubric item still needs, from {len(runs)} judged run(s):")
-    for item_id, t in plan.items():
+    first = [i for i in FIRST_ITEMS if i in plan]
+    if first:
+        out(f"Label these first: {', '.join(first)}. Each trial shows every tool result whole.")
+    for item_id in todo_order(plan):
+        t = plan[item_id]
         for line in _todo_lines(item_id, t, result["per_item"][item_id]):
             out(line)
         if t["status"] == "calibrated":

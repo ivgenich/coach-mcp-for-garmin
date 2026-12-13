@@ -341,7 +341,9 @@ def _texts(cases) -> dict:
         "rubrics.json": _dump(_rubrics()),
         "error_rules.json": _dump(_error_rules()),
         "checks.json": _dump(CHECKS),
-        "variants.json": _dump({n: dataclasses.asdict(v) for n, v in sorted(VARIANTS.items())}),
+        "variants.json": _dump(
+            {n: {**dataclasses.asdict(v), "deferred": v.deferred} for n, v in sorted(VARIANTS.items())}
+        ),
         "inspect_task.py": INSPECT_TASK,
     }
 

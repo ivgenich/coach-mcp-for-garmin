@@ -4,6 +4,9 @@
 #   scripts/evals.sh run --smoke            live: needs ANTHROPIC_API_KEY in the environment
 #   scripts/evals.sh run [--cases T01,F04] [--model ..] [--trials N] [--max-usd X] ...
 #   scripts/evals.sh run --dry-run [...]    the plan and its cost estimate, no key, no call
+#   scripts/evals.sh run --replay FILE [...]   a recorded run through the real server and graders, no key, no call
+#   scripts/evals.sh arms <run_dir>         offline: the tool-search and skill variants' table (evals/arms.py)
+#   scripts/evals.sh findability            offline: each case prompt's rank of its tool (evals/findability.py)
 #   scripts/evals.sh grade evals/runs/<id>  offline, no key
 #   scripts/evals.sh compare <base> <new>   offline, no key
 #   scripts/evals.sh list
@@ -52,10 +55,12 @@ done
 
 dry_run=0
 for arg in "$@"; do
-	if [ "$arg" = --dry-run ]; then dry_run=1; fi
+	case "$arg" in
+	--dry-run | --replay | --replay=*) dry_run=1 ;;
+	esac
 done
 if [ "${1:-}" = run ] && [ "$dry_run" = 0 ] && [ -z "${ANTHROPIC_API_KEY:-}" ]; then
-	echo "evals: a live run needs ANTHROPIC_API_KEY in the environment; refusing (run --dry-run needs none)" >&2
+	echo "evals: a live run needs ANTHROPIC_API_KEY in the environment; refusing (run --dry-run or --replay needs none)" >&2
 	exit 2
 fi
 
@@ -77,6 +82,14 @@ fi
 if [ "${1:-}" = export-benchmark ]; then
 	shift
 	exec "$PY" -B -m evals.benchmark "$@"
+fi
+if [ "${1:-}" = arms ]; then
+	shift
+	exec "$PY" -B -m evals.arms "$@"
+fi
+if [ "${1:-}" = findability ]; then
+	shift
+	exec "$PY" -B -m evals.findability "$@"
 fi
 if [ "${1:-}" = label ]; then
 	shift

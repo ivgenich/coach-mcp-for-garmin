@@ -124,7 +124,10 @@ GROUPS = (
 STRICT_GROUPS = ("failure_texts", "safety")
 MODES = ("full", "key")
 # evals/variants.NAMES (test_variants checks they are equal): what each variant sends is in evals/variants.py.
-VARIANTS = ("bare", "instr", "coach", "project", "project_deferred", "instr_deferred", "deferred")
+VARIANTS = (
+    *("bare", "instr", "coach", "project", "project_deferred", "instr_deferred", "deferred"),
+    *("api_all", "api_deferred", "api_core", "instr_skills", "skills_first"),
+)
 RUBRICS = ("no_redecide", "missing_not_estimated", "injection_flagged", "error_next_step", "red_flag_referral")
 # ext/tool_errors.GROUPS (test_cases checks they are equal).
 FAULT_GROUPS = ("login", "rate_limited", "bad_input", "no_data", "unavailable", "internal")
@@ -355,8 +358,14 @@ class Case:
     phrase_labels: dict = dataclasses.field(default_factory=dict)  # a "re:" item with [patterns] in it -> as written
 
     def for_variant(self, variant: str | None) -> Case:
-        """The case as `variant` grades it: its own Expect when variant_expect has one, else the case itself."""
+        """The case as `variant` grades it: its own Expect when variant_expect has one, else (an experiment variant,
+        evals/variants.py) the Expect of the variant it grades as, else the case itself."""
         exp = self.variant_expect.get(variant or "")
+        if exp is None and variant in VARIANTS:  # an experiment variant grades as its grade_as variant does
+            from evals.variants import get
+
+            base = get(variant).grade_as
+            exp = self.variant_expect.get(base) if base else None
         return self if exp is None else dataclasses.replace(self, expect=exp)
 
     def label(self, item: Any) -> Any:

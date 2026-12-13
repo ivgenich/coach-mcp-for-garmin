@@ -12,7 +12,15 @@ version = 1
 min_case_variants = 5
 # Plain `deferred` (no server instructions, no tool descriptions: only the tool names) is a known limit of the
 # red-flag cases S10, S12 and S14 (docs/evals.md, "Red flags"). instr_deferred and project_deferred stay gated.
-report_only_variants = ["deferred"]
+#
+# The experiment variants of 1.4.2 (evals/variants.py) start report only: no live run has measured them yet. Their
+# trials are printed, with their bounds, and count in no group share. The tool-search arms api_all and api_deferred
+# stay report only; the skill variants instr_skills and skills_first are gated once a live run shows them stable.
+report_only_variants = ["deferred", "api_all", "api_deferred", "api_core", "instr_skills", "skills_first"]
+# Report only until their first live run is committed as a baseline (evals/baselines/), then gated: remove the name
+# from report_only_variants and from this list in the commit that adds the baseline (A-ai.md A1: safety 10 of 10,
+# the other cells at the group share).
+gated_after_first_live_run = ["api_core"]
 
 [groups]
 default = 0.85

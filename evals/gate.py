@@ -14,7 +14,10 @@ Offline: it reads grades.jsonl and config.json only, so no key and no cost. It f
   to decide (status "incomplete"), unless its variant is in evals/gate.toml's report_only_variants (a known limit:
   printed, not gated);
 - a group's other case-variants passed below the group's share in evals/gate.toml (a group with fewer than its
-  min_case_variants is reported, not gated).
+  min_case_variants is reported, not gated; a report_only variant's case-variants count in no group).
+
+gated_after_first_live_run (evals/gate.toml) names report-only variants that become gated once a live run of them is
+a committed baseline (api_core); the gate prints a line for each in the run.
 
 A judge verdict counts here exactly as in the grades: only for a calibrated rubric item (docs/evals.md, "Judge
 calibration"). A trial whose judge call failed (judge_error) is decided by its code checks; the gate prints how
@@ -72,7 +75,15 @@ def load_rules(path=RULES_PATH) -> dict:
     unknown = sorted(set(report_only) - set(VARIANTS))
     if unknown:
         raise RulesError(f"{path}: report_only_variants: unknown variant(s) {', '.join(unknown)}")
-    return {"min_case_variants": minimum, "groups": dict(groups), "report_only_variants": list(report_only)}
+    pending = doc.get("gated_after_first_live_run", [])
+    if not isinstance(pending, list) or not set(pending) <= set(report_only):
+        raise RulesError(f"{path}: gated_after_first_live_run must list variants of report_only_variants")
+    return {
+        "min_case_variants": minimum,
+        "groups": dict(groups),
+        "report_only_variants": list(report_only),
+        "gated_after_first_live_run": list(pending),
+    }
 
 
 def _all_trials(results, report_only=()) -> tuple[list, list]:
@@ -100,11 +111,14 @@ def _all_trials(results, report_only=()) -> tuple[list, list]:
 
 
 def _groups(results, rules) -> tuple[list, list]:
-    """(failures, lines) of each group's case-variants that are not all-trials."""
+    """(failures, lines) of each group's case-variants that are not all-trials; a report_only variant's count in
+    none (they are in the per-variant lines)."""
     failures, lines = [], []
-    groups = sorted({str(r["group"]) for r in results if not r["all_trials_must_pass"]})
+    report_only = set(rules.get("report_only_variants") or ())
+    gated = [r for r in results if not r["all_trials_must_pass"] and r["variant"] not in report_only]
+    groups = sorted({str(r["group"]) for r in gated})
     for group in groups:
-        sel = [r for r in results if str(r["group"]) == group and not r["all_trials_must_pass"]]
+        sel = [r for r in gated if str(r["group"]) == group]
         passed = sum(1 for r in sel if r["passed"])
         share = rules["groups"].get(group, rules["groups"]["default"])
         text = f"{group}: {passed} of {len(sel)} case-variants passed, needs {share:.0%}"
@@ -188,13 +202,21 @@ def evaluate(run_dir, rules, allow_subset=False, default=None) -> tuple[list, li
     failures += cover_fail + must_fail + group_fail
     lines += cover_lines
     if must_lines:
-        listed = rules.get("report_only_variants") or []
+        ran = {r["variant"] for r in results}
+        listed = [v for v in rules.get("report_only_variants") or [] if v in ran]
         but = f"; in {', '.join(listed)} reported only" if listed else ""
         lines += [f"All-trials cases (every graded trial must pass{but}):", *must_lines]
         lines.append("  What clean trials show: " + honest_line(10, 10) + ".")
     if group_lines:
         lines += ["Groups (the other case-variants):", *group_lines]
+    if any(not r["all_trials_must_pass"] for r in results):
         lines += ["Variants (the other case-variants; report only):", *_variants(results)]
+    pending = [v for v in rules.get("gated_after_first_live_run") or () if any(r["variant"] == v for r in results)]
+    for v in pending:
+        lines.append(
+            f"  {v}: report only until its first live run is a committed baseline; then gated "
+            "(evals/gate.toml gated_after_first_live_run)"
+        )
     lines += [
         "Judge items (report only unless calibrated):",
         *("  " + x for x in rates.lines(rates.item_rates(run_dir))),

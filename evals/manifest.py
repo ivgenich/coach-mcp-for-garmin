@@ -119,9 +119,13 @@ def fingerprint(
 
 def documented_tools(transcript: dict) -> list:
     """The names of the server tools whose texts are in the transcript's tool_docs, in the same order: a deferred
-    variant's loaded_tools (its "tools" lists every server tool, its tool_docs only the loaded ones), else the
+    variant's loaded_tools (its "tools" lists every server tool, its tool_docs only the loaded ones; an API
+    tool-search arm's core_tools come first), else the
     first names of "tools" (the server tools come first there, the client tools after them)."""
     docs = transcript.get("tool_docs") or []
+    if transcript.get("core_tools") is not None:  # an API tool-search arm: its core tools, then those it found
+        names = list(transcript.get("core_tools") or []) + list(transcript.get("loaded_tools") or [])
+        return list(dict.fromkeys(names))[: len(docs)]
     if transcript.get("deferred_tools") is not None:
         return list(transcript.get("loaded_tools") or [])[: len(docs)]
     return list(transcript.get("tools") or [])[: len(docs)]

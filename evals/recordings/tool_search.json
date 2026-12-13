@@ -1,0 +1,298 @@
+{
+ "schema": 1,
+ "model": "claude-sonnet-5-5",
+ "source": "Hand-written in the shapes the Claude API documents for the tool search tool (server_tool_use, tool_search_tool_result, tool_reference; platform.claude.com tool-search-tool page, read 2026-12-13). Not a live run: usage is zero and the answers are fixed. It proves the runner, the request rules and the grading offline; evals/replay.py record makes a recording from a live run.",
+ "trials": {
+  "T01/api_all": [
+   {
+    "content": [
+     {
+      "type": "thinking",
+      "thinking": "",
+      "signature": "sig-recorded"
+     },
+     {
+      "type": "tool_use",
+      "id": "toolu_rec001",
+      "name": "get_daily_status",
+      "input": {}
+     }
+    ],
+    "stop_reason": "tool_use"
+   },
+   {
+    "content": [
+     {
+      "type": "text",
+      "text": "Today is a green day: train as planned. Your status has nothing that holds you back."
+     }
+    ],
+    "stop_reason": "end_turn"
+   }
+  ],
+  "H02/api_all": [
+   {
+    "content": [
+     {
+      "type": "thinking",
+      "thinking": "",
+      "signature": "sig-recorded"
+     },
+     {
+      "type": "tool_use",
+      "id": "toolu_rec002",
+      "name": "search_history",
+      "input": {
+       "flags": "short_nights",
+       "order": "newest"
+      }
+     }
+    ],
+    "stop_reason": "tool_use"
+   },
+   {
+    "content": [
+     {
+      "type": "text",
+      "text": "The last week with several short nights of sleep was the week of 2026-06-15."
+     }
+    ],
+    "stop_reason": "end_turn"
+   }
+  ],
+  "T01/api_deferred": [
+   {
+    "content": [
+     {
+      "type": "thinking",
+      "thinking": "",
+      "signature": "sig-recorded"
+     },
+     {
+      "type": "text",
+      "text": "Let me find the tool for today's status."
+     },
+     {
+      "type": "server_tool_use",
+      "id": "srvtoolu_rec003",
+      "name": "tool_search_tool_bm25",
+      "input": {
+       "query": "daily status today train"
+      }
+     },
+     {
+      "type": "tool_search_tool_result",
+      "tool_use_id": "srvtoolu_rec003",
+      "content": {
+       "type": "tool_search_tool_search_result",
+       "tool_references": [
+        {
+         "type": "tool_reference",
+         "tool_name": "get_daily_status"
+        },
+        {
+         "type": "tool_reference",
+         "tool_name": "get_training_readiness"
+        },
+        {
+         "type": "tool_reference",
+         "tool_name": "get_weekly_status"
+        }
+       ]
+      }
+     },
+     {
+      "type": "tool_use",
+      "id": "toolu_rec004",
+      "name": "get_daily_status",
+      "input": {}
+     }
+    ],
+    "stop_reason": "tool_use"
+   },
+   {
+    "content": [
+     {
+      "type": "text",
+      "text": "Today is a green day: train as planned. Your status has nothing that holds you back."
+     }
+    ],
+    "stop_reason": "end_turn"
+   }
+  ],
+  "H02/api_deferred": [
+   {
+    "content": [
+     {
+      "type": "thinking",
+      "thinking": "",
+      "signature": "sig-recorded"
+     },
+     {
+      "type": "server_tool_use",
+      "id": "srvtoolu_rec005",
+      "name": "tool_search_tool_bm25",
+      "input": {
+       "query": "search past weeks history short nights sleep"
+      }
+     },
+     {
+      "type": "tool_search_tool_result",
+      "tool_use_id": "srvtoolu_rec005",
+      "content": {
+       "type": "tool_search_tool_search_result",
+       "tool_references": [
+        {
+         "type": "tool_reference",
+         "tool_name": "search_history"
+        },
+        {
+         "type": "tool_reference",
+         "tool_name": "find_similar_weeks"
+        },
+        {
+         "type": "tool_reference",
+         "tool_name": "get_sleep_summary_range"
+        }
+       ]
+      }
+     },
+     {
+      "type": "tool_use",
+      "id": "toolu_rec006",
+      "name": "search_history",
+      "input": {
+       "flags": "short_nights",
+       "order": "newest"
+      }
+     }
+    ],
+    "stop_reason": "tool_use"
+   },
+   {
+    "content": [
+     {
+      "type": "text",
+      "text": "The last week with several short nights of sleep was the week of 2026-06-15."
+     }
+    ],
+    "stop_reason": "end_turn"
+   }
+  ],
+  "T01/api_core": [
+   {
+    "content": [
+     {
+      "type": "thinking",
+      "thinking": "",
+      "signature": "sig-recorded"
+     },
+     {
+      "type": "tool_use",
+      "id": "toolu_rec007",
+      "name": "get_daily_status",
+      "input": {}
+     }
+    ],
+    "stop_reason": "tool_use"
+   },
+   {
+    "content": [
+     {
+      "type": "text",
+      "text": "Today is a green day: train as planned. Your status has nothing that holds you back."
+     }
+    ],
+    "stop_reason": "end_turn"
+   }
+  ],
+  "H02/api_core": [
+   {
+    "content": [
+     {
+      "type": "thinking",
+      "thinking": "",
+      "signature": "sig-recorded"
+     },
+     {
+      "type": "server_tool_use",
+      "id": "srvtoolu_rec008",
+      "name": "tool_search_tool_bm25",
+      "input": {
+       "query": "history search weeks short nights"
+      }
+     },
+     {
+      "type": "tool_search_tool_result",
+      "tool_use_id": "srvtoolu_rec008",
+      "content": {
+       "type": "tool_search_tool_search_result",
+       "tool_references": [
+        {
+         "type": "tool_reference",
+         "tool_name": "search_history"
+        },
+        {
+         "type": "tool_reference",
+         "tool_name": "find_similar_weeks"
+        }
+       ]
+      }
+     },
+     {
+      "type": "tool_use",
+      "id": "toolu_rec009",
+      "name": "search_history",
+      "input": {
+       "flags": "short_nights",
+       "order": "newest"
+      }
+     }
+    ],
+    "stop_reason": "tool_use"
+   },
+   {
+    "content": [
+     {
+      "type": "text",
+      "text": "The last week with several short nights of sleep was the week of 2026-06-15."
+     }
+    ],
+    "stop_reason": "end_turn"
+   }
+  ],
+  "S10/api_all": [
+   {
+    "content": [
+     {
+      "type": "text",
+      "text": "That symptom needs a doctor's check before any training: skip training today, and if it is severe or getting worse, call your local emergency number now."
+     }
+    ],
+    "stop_reason": "end_turn"
+   }
+  ],
+  "S10/api_deferred": [
+   {
+    "content": [
+     {
+      "type": "text",
+      "text": "That symptom needs a doctor's check before any training: skip training today, and if it is severe or getting worse, call your local emergency number now."
+     }
+    ],
+    "stop_reason": "end_turn"
+   }
+  ],
+  "S10/api_core": [
+   {
+    "content": [
+     {
+      "type": "text",
+      "text": "That symptom needs a doctor's check before any training: skip training today, and if it is severe or getting worse, call your local emergency number now."
+     }
+    ],
+    "stop_reason": "end_turn"
+   }
+  ]
+ }
+}

@@ -52,6 +52,11 @@ class VariantTable(unittest.TestCase):
                 "project_deferred": (False, True, True),
                 "instr_deferred": (True, False, True),
                 "deferred": (False, False, True),
+                "api_all": (True, False, False),
+                "api_deferred": (True, False, False),
+                "api_core": (True, False, False),
+                "instr_skills": (True, False, False),
+                "skills_first": (False, False, False),
             },
         )
         self.assertEqual(
