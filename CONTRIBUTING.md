@@ -98,6 +98,10 @@ holds hidden characters (`scripts/ci-checks.py text-scan` refuses them in a text
   `python3 -B scripts/ci-checks.py complexity` (no file that `ruff.toml` lets over the size limits grows
   past its own recorded size, `ruff-ratchet.json`, and no function there past the repository's ceiling,
   `SIZE_CEILING` in that script). Shell scripts pass `shellcheck`.
+- No Python module, shell script or Markdown page over 800 lines appears, and none that is over grows:
+  `python3 -B scripts/ci-structure.py size` checks them against `scripts/ci-structure.json`, which lists
+  the files over 800 today and the paths left out (AGENTS.md, "Small files"). A file that shrank is only
+  noted; `python3 -B scripts/ci-structure.py size --update` lowers its number.
 - Layout: `ruff format .` with the ruff `.github/ci-requirements.txt` pins; CI runs `ruff format --check`.
 - Types: `mypy` passes (strict, on the modules `mypy.ini` lists in `files`), and so does
   `python3 -B scripts/ci-checks.py mypy-loose` (`check_untyped_defs` on every other module of `ext/`,
