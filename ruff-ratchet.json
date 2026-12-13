@@ -20,6 +20,9 @@
   "C901": 43,
   "PLR0915": 128
  },
+ "ext/plan_engine/place.py": {
+  "C901": 27
+ },
  "ext/plan_engine/targets.py": {
   "C901": 42,
   "PLR0915": 144
