@@ -762,7 +762,7 @@ class Fetching(unittest.TestCase):
             calls = {f"c{i}": sc.call(work) for i in range(4)}
             return await asyncio.gather(sc.fetch_all(calls), sc.fetch_all(calls))
 
-        with mock.patch.object(sc, "PROCESS_CONCURRENCY", 3):
+        with mock.patch("status_common.fetch.PROCESS_CONCURRENCY", 3):  # where _process_semaphore reads it
             first, second = asyncio.run(two_reports())
         self.assertTrue(all(r["ok"] for r in [*first.values(), *second.values()]))
         self.assertEqual(peak[0], 3)  # 8 calls, each report allowing 6, at most 3 at once together
@@ -1045,13 +1045,14 @@ class _LooseDate(dt.date):
 
 @contextlib.contextmanager
 def _loose_fromisoformat(module):
-    """`module.dt` and `status_common.dt` (the datetime module) replaced by a copy whose date is _LooseDate."""
+    """`module.dt` and `status_common.clock.dt` (the datetime module strict_date reads) replaced by a copy whose
+    date is _LooseDate."""
     stand_in = types.ModuleType("datetime")
     for k in dir(dt):
         if not k.startswith("__"):
             setattr(stand_in, k, getattr(dt, k))
     stand_in.date = _LooseDate
-    with mock.patch.object(module, "dt", stand_in), mock.patch.object(sc, "dt", stand_in):
+    with mock.patch.object(module, "dt", stand_in), mock.patch("status_common.clock.dt", stand_in):
         yield
 
 
