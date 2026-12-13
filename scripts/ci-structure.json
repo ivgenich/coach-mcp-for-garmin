@@ -243,6 +243,33 @@
   "telemetry -> feature_config"
  ],
  "packages": {
+  "daily_status": [
+   [
+    "consts"
+   ],
+   [
+    "extract"
+   ],
+   [
+    "rules",
+    "text",
+    "workouts"
+   ],
+   [
+    "explain",
+    "plan"
+   ],
+   [
+    "assemble",
+    "finish"
+   ],
+   [
+    "report"
+   ],
+   [
+    "__init__"
+   ]
+  ],
   "status_common": [
    [
     "base"
