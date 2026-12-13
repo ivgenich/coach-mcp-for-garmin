@@ -38,6 +38,6 @@ regexes = ['''(?:commit|apply|cancel)_token\\?"\s*:\s*\\?"(?:ct1|at1|xt1)\.[A-Za
 [[allowlists]]
 description = "SHA-256 digests of the vendored upstream files (vendor/UPSTREAM.json)"
 condition = "AND"
-paths = ['''^vendor/UPSTREAM\.json$''']
+paths = ['''(?:^|/)vendor/UPSTREAM\.json$''']
 regexTarget = "match"
 regexes = ['''^[A-Za-z0-9_-]+\.py"\s*:\s*"[0-9a-f]{64}"$''']
