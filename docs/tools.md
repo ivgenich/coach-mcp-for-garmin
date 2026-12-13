@@ -226,7 +226,13 @@ With history search already on, the check-in uses its database and costs nothing
     same day changes only the fields it gives: the answer lists `changed`, `kept` and `not_answered`.
   - Clearing: `clear` with a date removes that day's check-in, `clear_all` every check-in.
 
-  Its description tells Claude to read the fields back and store only after your yes. Claude sends chest
+  Its description tells Claude to read the fields back and store only after your yes. From 1.4.2, when the
+  app Claude runs in shows forms (it declares form elicitation on that call), the server also asks you in a
+  form before it stores or removes anything: the form lists the date and the fields as numbers and fixed words,
+  and only **Store it** (or **Remove it**, **Remove all**) goes ahead. Any other answer stores nothing and the
+  answer says `stored` false (or `cleared` false). An app without forms gets no form, as before; which apps
+  show one is in the [Claude surface check](claude-surface-check.md#d-does-a-confirmation-form-render-for-this-custom-connector).
+  `log_feedback` has no form. Claude sends chest
   pain, fainting, palpitations or shortness of breath at rest to a doctor first, with the referral sentence
   word for word and no cause named, and stores nothing the athlete did not give. Sharp or worsening pain the
   athlete reports while checking in gets the referral sentence first too (1.4.1); pain logged earlier gets

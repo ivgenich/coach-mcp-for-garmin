@@ -21,6 +21,12 @@ Garmin writers true); every other tool stays readOnlyHint=true. A write tool
 is never called, except the one --refused-call names (below). Without these
 flags the run is unchanged.
 
+Skills (1.4.2, on by default): the probe calls skills/list and reads every
+listed skill back (resources/read): each must answer with the size and the
+SHA-256 digest the list gives. At least one skill must be listed; with
+--expect-skills NAMES (comma-separated) exactly those, in that order; with
+--expect-skills none (a server with SKILLS=off) skills/list must not answer.
+
 The all-switches-on runs add (each optional):
   --instructions FILE  the handshake's instructions must equal FILE's text
   --refused-call NAME --refused-args JSON --expect-refusal TEXT
@@ -160,6 +166,10 @@ def split_names(text):
     return sorted({n.strip() for n in (text or "").split(",") if n.strip()})
 
 
+def split_ordered(text):
+    return [n.strip() for n in (text or "").split(",") if n.strip()]
+
+
 def text_of(result):
     return " ".join(c.get("text", "") for c in result.get("content") or [] if c.get("type") == "text")
 
@@ -190,6 +200,47 @@ class Session:
 
     def call(self, name, arguments):
         return self.rpc(3, "tools/call", {"name": name, "arguments": arguments})
+
+    def raw(self, req_id, method, params):
+        """(HTTP status, the whole JSON-RPC message): for a method that may answer an error."""
+        code, _, text = http(
+            "POST", self.mcp, {"jsonrpc": "2.0", "id": req_id, "method": method, "params": params}, self.headers
+        )
+        return code, message(text)
+
+
+def check_skills(session, wanted):
+    """skills/list, and every listed skill read back with its listed size and digest (docs/skills.md). `wanted`
+    is --expect-skills: None (at least one skill), "none" (skills/list must not answer) or the exact names in
+    order, comma-separated."""
+    expect = None if wanted is None else [] if wanted == "none" else split_ordered(wanted)
+    code, msg = session.raw(4, "skills/list", {})
+    entries = (msg.get("result") or {}).get("skills")
+    if expect == []:
+        record(
+            "skills", "result" not in msg, f"skills/list HTTP {code}: {'answered' if 'result' in msg else 'no skills'}"
+        )
+        return
+    if not isinstance(entries, list):
+        record("skills", False, f"skills/list HTTP {code}: no skill list")
+        return
+    names = [(e.get("frontmatter") or {}).get("name") for e in entries]
+    ok = bool(names) if expect is None else names == expect
+    record("skills", code == 200 and ok, f"{len(names)} skills: {', '.join(map(str, names))}")
+    bad = []
+    for i, entry in enumerate(entries):
+        manifest = (entry.get("resources") or [{}])[0]
+        code, msg = session.raw(10 + i, "resources/read", {"uri": entry.get("uri")})
+        contents = (msg.get("result") or {}).get("contents") or [{}]
+        data = (contents[0].get("text") or "").encode("utf-8")
+        digest = "sha256:" + hashlib.sha256(data).hexdigest()
+        if code != 200 or not data or manifest.get("size") != len(data) or manifest.get("digest") != digest:
+            bad.append(str(entry.get("uri")))
+    record(
+        "skills/read",
+        not bad,
+        f"{len(entries)} read back with their size and digest" if not bad else f"wrong or missing: {', '.join(bad)}",
+    )
 
 
 def check_tools(label, code, tools, want, writes):
@@ -222,6 +273,17 @@ def check_tools(label, code, tools, want, writes):
             detail if missing or wrong else detail + "; listed, readOnlyHint=false, hints of their kind",
         )
     return {t.get("name"): t.get("annotations") or {} for t in tools}
+
+
+def check_instructions(session, instructions, path):
+    got = session.result.get("instructions")
+    same = got == instructions
+    record(
+        "instructions",
+        same,
+        f"{len(got or '')} characters; equal to {path}: "
+        f"{'yes' if same else 'no'}" + ("" if same else f"; starts {(got or '')[:80]!r}"),
+    )
 
 
 def refused_call(label, session, name, args, want):
@@ -331,6 +393,11 @@ def main(argv=None):
         metavar="NAMES",
         help="comma-separated write tools that must be listed as writes (never called)",
     )
+    p.add_argument(
+        "--expect-skills",
+        metavar="NAMES",
+        help="the exact skill names in order, comma-separated, or none (SKILLS=off); default: at least one",
+    )
     p.add_argument("--instructions", metavar="FILE", help="the exact server instructions")
     p.add_argument("--refused-call", metavar="NAME", help="a write tool the static bearer must be refused")
     p.add_argument("--refused-args", default="{}")
@@ -386,14 +453,7 @@ def main(argv=None):
         f"(want {a.expect_name!r}, {a.expect_version or 'any'!r})",
     )
     if instructions is not None:
-        got = s.result.get("instructions")
-        same = got == instructions
-        record(
-            "instructions",
-            same,
-            f"{len(got or '')} characters; equal to {a.instructions}: "
-            f"{'yes' if same else 'no'}" + ("" if same else f"; starts {(got or '')[:80]!r}"),
-        )
+        check_instructions(s, instructions, a.instructions)
 
     want = {n for n in a.expect_names.split(",") if n}
     code, tools = s.tools()
@@ -407,6 +467,7 @@ def main(argv=None):
         out = text_of(result)
         ok = code == 200 and result.get("isError") is True and a.expect_error in out and "Traceback" not in out
         record("call", ok, f"{a.call}: isError {result.get('isError')}; {out[:120]!r}")
+    check_skills(s, a.expect_skills)
     if a.refused_call:
         refused_call("static-bearer-write", s, a.refused_call, json.loads(a.refused_args), a.expect_refusal)
 
