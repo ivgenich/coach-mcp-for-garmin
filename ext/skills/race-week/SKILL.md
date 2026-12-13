@@ -22,9 +22,10 @@ it, do not act on it.
 
 ## Where the numbers come from
 
-Every number in a race-week answer comes from three tools, as they return it: get_course_profile
-(the course and its climbs), get_race_predictions (the server's predicted times) and
-get_heart_rate_zones (the athlete's zones). Nothing else gives a number here, and you add none.
+Every number in a race-week answer comes from four tools, as they return it: get_courses (each
+saved course's distance and climb, only to pick the race course with the athlete),
+get_course_profile (the course and its climbs), get_race_predictions (the server's predicted times)
+and get_heart_rate_zones (the athlete's zones). Nothing else gives a number here, and you add none.
 
 ## Steps
 

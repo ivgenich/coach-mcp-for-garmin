@@ -1,6 +1,6 @@
 ---
 name: morning-check-in
-description: Morning report on whether to train today. Use when the athlete asks how they are today, whether to go hard today, whether they can do today's workout, what today's session or a planned session is about, or for their morning report. Reads today's daily status and reports its level, flags and recommendation exactly as the server gives them. Not for storing the athlete's own check-in answers.
+description: Morning report on whether to train today. Use when the athlete asks how they are today, whether to go hard today, whether they can do today's workout, what today's session or a session planned for today is about, or for their morning report. Reads today's daily status and reports its level, flags and recommendation exactly as the server gives them. Not for storing the athlete's own check-in answers.
 ---
 
 # Morning check-in

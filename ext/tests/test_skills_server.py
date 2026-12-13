@@ -191,8 +191,10 @@ class Texts(unittest.TestCase):
         self.assertEqual([n for n in re.findall(r"\d+", body) if n not in ("1", "2", "3", "4", "5")], [])
         self.assertIn("No fuelling or fluid numbers", text)
         self.assertIn("Gives no fuelling or fluid numbers.", ss.frontmatter(text)["description"])
-        # Its numbers come from the three tools it names, and the day's session stays the daily status's.
-        for tool in ("get_course_profile", "get_race_predictions", "get_heart_rate_zones"):
+        # Its numbers come from the four tools it names (review 1.4.2 R1 F11: get_courses' too, to pick the course),
+        # and the day's session stays the daily status's.
+        self.assertIn("comes from four tools", text)
+        for tool in ("get_courses", "get_course_profile", "get_race_predictions", "get_heart_rate_zones"):
             self.assertIn(tool, text.split("## Steps", 1)[0])
         self.assertIn("never re-decide it", text)
 
