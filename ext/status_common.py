@@ -128,15 +128,21 @@ class BadArgument(tool_errors.KnownFailure, ValueError):
     not the caller).
     """
 
+    __module__ = "status_common"  # log lines name it module.Class (log_privacy): the same in every file of the package
+
 
 class NoData(tool_errors.KnownFailure, ValueError):
     """Garmin has nothing usable for the request (a course without elevation points); groups as no data."""
+
+    __module__ = "status_common"  # log lines name it module.Class (log_privacy): the same in every file of the package
 
 
 class SystemicFailure(tool_errors.KnownFailure):
     """The first Garmin call of a report failed in a way every other call
     would share (login, rate limit, network, stall); no other call was made.
     str() is the source phrase or fetch_all's 'timeout after Ns'."""
+
+    __module__ = "status_common"  # log lines name it module.Class (log_privacy): the same in every file of the package
 
 
 # Key mode (GARMIN_AUTH=key, ext/key_mode.py): Garmin's Personal API has no
