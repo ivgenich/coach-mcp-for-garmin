@@ -26,6 +26,7 @@ Every number in a race-week answer comes from four tools, as they return it: get
 saved course's distance and climb, only to pick the race course with the athlete),
 get_course_profile (the course and its climbs), get_race_predictions (the server's predicted times)
 and get_heart_rate_zones (the athlete's zones). Nothing else gives a number here, and you add none.
+For per-segment pacing of a stored plan, see the race-pacing skill.
 
 ## Steps
 
@@ -41,8 +42,9 @@ and get_heart_rate_zones (the athlete's zones). Nothing else gives a number here
 4. Call get_heart_rate_zones before you name a zone, every time: zones change. Give the zone bounds
    as returned.
 <!-- if: get_daily_status -->
-5. For a training day this week, call get_daily_status and give its level and `recommendation_en`
-   word for word. The status decides the day's session, race week or not; never re-decide it.
+5. For today's session, call get_daily_status with no date and give its level and
+   `recommendation_en` word for word. The status decides today's session, race week or not; never re-decide it.
+   A later day's status is not known until that morning.
 <!-- end -->
 
 ## What the answer holds

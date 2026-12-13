@@ -31,6 +31,8 @@ launch: config error: OWNER_SECRET is easy to guess: it is built from repeats, r
   ([Rotate the owner secret](maintenance.md#rotate-the-owner-secret)) and redeploy.
 - Then in claude.ai, **Reconnect** the Garmin connector (Customize → Connectors) and type the new secret on
   the sign-in page; in Claude Code, `/mcp`. Every earlier sign-in ends with the old secret.
+- In key mode with the Garmin key typed on the setup page: the new secret cannot open the stored key, so the
+  server deletes it and the setup page asks for the key again ([Key mode](garmin-login.md#key-mode-create-a-key)).
 
 To find out before you update: on 1.4.1, `./scripts/setup.sh --check` or `launch.py --check-config` shows the
 warning line for such a secret.
@@ -46,6 +48,8 @@ warning line for such a secret.
   ([Daily status](daily-status.md#rules-version-6-shadow)).
 - **Python 3.14** in the image and the bundle. A local install line that says `--python 3.12` keeps
   working ([Local install](local-install.md)).
+- Open the connector in claude.ai and choose **Refresh tools list**: the descriptions of `plan_assess`,
+  `plan_preview`, `plan_get` and `log_checkin` changed.
 
 ### 1.4.1: a local install, a sport filter for history search, and fixes
 
@@ -600,8 +604,8 @@ other pages point here). For a version MAJOR.MINOR.PATCH:
   says what to change.
 
 So a patch can change the advice: with a new rules version, the same data can get another level or
-recommendation. Read the CHANGELOG before you update. A service deployed from the Railway template
-installs patches by itself ([Updates with the template](deploy-railway.md#updates-with-the-template)).
+recommendation. Read the CHANGELOG before you update. From 1.4.2 the Railway template leaves image
+auto-updates off ([Updates with the template](deploy-railway.md#updates-with-the-template)).
 
 The server reports its version to clients as `serverInfo.version`. Each release has a
 `vX.Y.Z` tag and an entry on the repository's **Releases** page, and from 1.2.2 on two container

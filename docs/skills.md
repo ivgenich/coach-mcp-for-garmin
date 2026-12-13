@@ -49,8 +49,9 @@ scheduler ignore it. The startup log names the skills served, for example
 
 To turn them off, set `SKILLS=off` on the app (Railway: the app service's variables; Docker: a line
 `SKILLS=off` in `.env`, then `docker compose up -d --force-recreate app`; the `uvx` line: `SKILLS=off` in the
-server's `env`). The startup line then says `skills off`, and the server answers as 1.4.1 did without the
-switch. Any value but `on`, `off` or empty stops the server at startup with
+server's `env`). On Railway and Docker the startup check line then says `skills off`; the local install
+prints no such line, and there the sign is that no `launch: skills:` line appears. The server then answers as
+1.4.1 did without the switch. Any value but `on`, `off` or empty stops the server at startup with
 `launch: config error: SKILLS must be on or off (the default is on)`.
 
 ## What the server serves
@@ -70,7 +71,7 @@ Support for the extension is new. As of 2026-12-09 the
 
 | Client | Skills over MCP | Checked here |
 |---|---|---|
-| Claude Code | Not listed. It can read the skills as resources: type `@` and pick the connector's `skill://...` entry | Unverified |
+| Claude Code | Not listed. It can read the skills as resources: type `@` and pick the connector's `skill://...` entry | Seen 2026-12-13: a Claude Code session with the claude.ai connector listed the server's skills among its own skills, named `claude_ai_Garmin_coach:<name>` (morning-check-in, weekly-review, race-pacing, plan-week, workout-review, from an earlier server version) |
 | claude.ai (web, apps), Claude Desktop | Not listed | Unverified: [Claude surface check](claude-surface-check.md), step (e) |
 | ChatGPT | Partial | Unverified |
 | fast-agent, Cherry Studio | Partial | Unverified |
