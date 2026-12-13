@@ -54,7 +54,17 @@ ENGINE_FILES = (
     "plan_sport_overrides.py",
     "plan_sports.py",
     "plan_store.py",
-    "plan_swim.py",
+    "plan_swim/__init__.py",
+    "plan_swim/answers.py",
+    "plan_swim/cap.py",
+    "plan_swim/checks.py",
+    "plan_swim/fill.py",
+    "plan_swim/place.py",
+    "plan_swim/pool.py",
+    "plan_swim/rules.py",
+    "plan_swim/sessions.py",
+    "plan_swim/week_notes.py",
+    "plan_swim/weeks.py",
     "plan_tools.py",
     "plan_tracking.py",
     "plan_tri.py",
@@ -85,7 +95,8 @@ f = common.make_reward_func(cases)
 r = common.grpo_records(rows["train"])
 f(completions=[x["expected_json"] for x in r], case_id=[x["case_id"] for x in r], expected_json=[x["expected_json"] for x in r])
 ext = os.path.abspath(os.path.join(lab, "..", "ext"))
-print(json.dumps(sorted(os.path.basename(m.__file__) for m in list(sys.modules.values())
+print(json.dumps(sorted(os.path.relpath(m.__file__, ext).replace(os.sep, "/").removeprefix("tests/")
+                        for m in list(sys.modules.values())
                         if getattr(m, "__file__", None) and os.path.abspath(m.__file__).startswith(ext))))
 """
 
