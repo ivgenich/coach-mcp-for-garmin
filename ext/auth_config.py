@@ -1,7 +1,7 @@
 """Sign-in settings: the constants and the environment check.
 
 Standard library only (it runs in `launch.py --check-config` on any Python
-3.10+, before Caddy starts). owner_auth.py builds the sign-in from the
+3.10+, before Caddy starts). owner_auth/ builds the sign-in from the
 AuthConfig made here; auth_store.py keeps its records.
 
 Sign-in is on whenever GARMIN_MCP_TRANSPORT is not stdio (the image always
