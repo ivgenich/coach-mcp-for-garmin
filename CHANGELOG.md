@@ -179,7 +179,9 @@ A patch release: a local install on your own computer (the Claude Desktop bundle
   never fetched from Garmin inside the job's database transaction.
 - Local install on Windows (Python 3.12 has no `os.fchmod`): a refreshed Garmin token is now saved to its file, so
   a restart no longer needs a new `coach-garmin-login`, and the Garmin status file is written; a failed write of it
-  closes its file and leaves no temporary file.
+  closes its file and leaves no temporary file. `key` mode starts there too: its default token cache path,
+  `~/.config/garmin-key/token.json` with Windows' `\` after the home folder and `/` in the rest, broke the path
+  rule, so the server stopped with an error about `GARMIN_KEY_TOKEN_CACHE`, which the user never set.
 - The local install (`coach-garmin` and the `.mcpb` bundle, over stdio) answers a missing or expired Garmin login
   with the local remedy: run `coach-garmin-login` and restart Claude (`full` mode), or put a new key in this server's settings in
   Claude (`key` mode), not `garmin-mcp-auth` on a server; Troubleshooting has rows for the local install

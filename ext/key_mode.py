@@ -240,12 +240,13 @@ def _path_ok(path):
 def cache_path(environ):
     """The token cache file: GARMIN_KEY_TOKEN_CACHE, or ~/.config/garmin-key/token.json when it is unset or empty.
     None when the path breaks the path rule: absolute, normalised (no .., ., // or trailing /), a .json file, in
-    a folder named garmin-key. So key mode can only ever create or chmod a folder named garmin-key."""
+    a folder named garmin-key. So key mode can only ever create or chmod a folder named garmin-key. The default is
+    normalised first: on Windows ~ expands to C:\\Users\\<name>, and the rest would keep its / separators."""
     raw = environ.get(CACHE_ENV)
     if isinstance(raw, str) and raw.strip():
         path = raw
     else:
-        path = os.path.expanduser(DEFAULT_CACHE)
+        path = os.path.normpath(os.path.expanduser(DEFAULT_CACHE))
     return path if _path_ok(path) else None
 
 

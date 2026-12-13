@@ -116,7 +116,7 @@ no setting for them).
 |---|---|
 | The Garmin login (`full` mode) | `.garminconnect` and `.garminconnect_base64` in your home folder (`GARMINTOKENS` moves them), readable by you only |
 | The Personal API key (`key` mode) | Claude Desktop's extension settings, or Claude Code's settings file |
-| `key` mode's access token, for 24 hours | `.config/garmin-key/token.json` in your home folder |
+| `key` mode's access token, for 24 hours | `.config/garmin-key/token.json` in your home folder (on Windows `%USERPROFILE%\.config\garmin-key\token.json`) |
 | The local database, when it is on | `.local/share/coach-mcp/coach.db` in your home folder (on Windows `%LOCALAPPDATA%\coach-mcp\coach.db`) |
 | How the last Garmin calls ended (times and an error group, no Garmin data) | `.local/state/coach-mcp-for-garmin/garmin-status.json` in your home folder, readable by you only |
 | Python and the packages | uv's own folders (`uv cache dir` shows the cache) |
