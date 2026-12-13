@@ -185,7 +185,7 @@ class InRange(unittest.TestCase):
         for name, data in (("fixtures", default_data()), ("short night", short)):
             with self.subTest(case=name):
                 now = build(FakeClient(copy.deepcopy(data)), text_format="markdown")
-                with mock.patch.object(ds, "evaluate_rules", without):
+                with mock.patch("daily_status.assemble.evaluate_rules", without):
                     before = build(FakeClient(copy.deepcopy(data)), text_format="markdown")
                 self.assertEqual(before["in_range"], [])
                 self.assertTrue(now["in_range"])

@@ -251,7 +251,7 @@ def golden_daily(data, **kw):
     async def nothing(*a, **k):
         return None
 
-    with mock.patch.object(ds, "add_plan", nothing):
+    with mock.patch("daily_status.finish.add_plan", nothing):
         return build_daily(data, **kw)
 
 
@@ -540,7 +540,7 @@ class DailyStoreFailures(Quiet):
         gate = threading.Event()
         self.addCleanup(join_plan_threads, gate)
         self.use(Spy(self.store, block_in=("tracked_plan",), gate=gate))
-        with mock.patch.object(ds, "PLAN_TIMEOUT_S", 0.2), self.assertLogs(ds.log, "WARNING") as logs:
+        with mock.patch("daily_status.plan.PLAN_TIMEOUT_S", 0.2), self.assertLogs(ds.log, "WARNING") as logs:
             started = time.monotonic()
             out = build_daily(self.data)
         self.assertLess(time.monotonic() - started, 5.0)
@@ -706,7 +706,7 @@ class DailyPainCap(Quiet):
         gate = threading.Event()
         self.addCleanup(join_plan_threads, gate)
         self.use(Spy(self.store, block_in=("feedback",), gate=gate))
-        with mock.patch.object(ds, "PLAN_TIMEOUT_S", 0.2), self.assertLogs(ds.log, "WARNING"):
+        with mock.patch("daily_status.plan.PLAN_TIMEOUT_S", 0.2), self.assertLogs(ds.log, "WARNING"):
             out = build_daily(data, when=day(2), text_format="markdown")
         self.assertEqual(stable(out), golden)
         join_plan_threads(gate)
@@ -983,7 +983,7 @@ class DailyPainByDate(Quiet):
         self.addCleanup(join_plan_threads, gate)
         self.use(Spy(self.store, block_in=("day_feedback",), gate=gate))
         golden = stable(golden_daily(data, when=day(2), text_format="markdown"))
-        with mock.patch.object(ds, "PLAN_TIMEOUT_S", 0.2), self.assertLogs(ds.log, "WARNING"):
+        with mock.patch("daily_status.plan.PLAN_TIMEOUT_S", 0.2), self.assertLogs(ds.log, "WARNING"):
             out = build_daily(data, when=day(2), text_format="markdown")
         self.assertEqual(stable(out), golden)
         join_plan_threads(gate)
