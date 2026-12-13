@@ -304,7 +304,7 @@ Tests, in `tests/` with their fixtures (standard library only; the ones that nee
 garmin_mcp or mcp 2.x are skipped without them; each test sets its own time zone). A quick
 run of this folder's tests only: `cd ext && python3 -m unittest discover -s tests -t tests`,
 and one module: `cd ext && python3 -m unittest discover -s tests -t tests -p test_launch.py`.
-The checks of the files around the server (`scripts/tests/test_edge_files.py`, which runs
+The checks of the files around the server (`scripts/tests/test_edge_files*.py`; `_caddy` runs
 `caddy validate` only where a caddy binary is found) and the setup and deploy script tests
 are in `scripts/tests/`.
 
