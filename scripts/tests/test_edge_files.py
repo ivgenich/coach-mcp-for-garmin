@@ -1872,9 +1872,11 @@ SCORECARD_BADGE = re.compile(
 )
 # The Glama MCP directory's listing page and its score badge (the awesome-mcp-servers list asks for this backlink).
 GLAMA_LISTING = re.compile(r"^https://glama\.ai/mcp/servers/[^/]+/coach-mcp-for-garmin(/badges/score\.svg)?$")
-# The newest release's Claude Desktop bundle (docs/local-install.md): a release file has no relative link.
+# The Claude Desktop bundle: the newest release's (docs/local-install.md) or one release's, as server.json names
+# it (the README; `ci-checks.py version` checks its tag). A release file has no relative link.
 RELEASE_FILE = re.compile(
-    r"^https://github\.com/[^/]+/coach-mcp-for-garmin/releases/latest/download/coach-mcp-for-garmin\.mcpb$"
+    r"^https://github\.com/[^/]+/coach-mcp-for-garmin/releases/(latest/download|download/v\d+\.\d+\.\d+)"
+    r"/coach-mcp-for-garmin\.mcpb$"
 )
 
 

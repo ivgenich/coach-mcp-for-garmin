@@ -72,6 +72,10 @@ A patch release: a local install on your own computer (the Claude Desktop bundle
   6,000 characters.
 - `get_daily_status`, `get_weekly_status`, `compare_periods` and `get_metric_trend` take dates as YYYY-MM-DD only,
   as their error texts say: the image's Python 3.12 also took `20261207` and `2026-W50-1` (owner-approved).
+- The README opens with the local install (the v1.4.1 bundle, the `coach-garmin-login` step of `full` mode and the
+  Claude Code line), then says what the coach does: verdicts by fixed rules, plans, check-ins, the activity
+  analysis and the red-flag rule; it names the Garmin API of each mode and its Python library. `server.json`'s
+  description says the same in short, and `scripts/ci-checks.py version` checks the README bundle link's tag.
 
 ### Fixed
 

@@ -1446,15 +1446,17 @@ def compose_image_pins(compose: str, compose_history: str) -> tuple[str, list[st
 
 
 def local_install_pins(texts: dict[str, str]) -> tuple[str, list[str]]:
-    """(the release the docs' uvx lines install, problems). Each `coach-mcp-for-garmin@vX.Y.Z` of the given
-    {name: text} (docs/local-install.md and the README) must name one and the same version."""
-    found = {
-        (name, v) for name, text in texts.items() for v in re.findall(r"coach-mcp-for-garmin@v(\d+\.\d+\.\d+)\b", text)
-    }
+    """(the release the docs' uvx lines install, problems). Each `coach-mcp-for-garmin@vX.Y.Z` and each bundle link
+    `coach-mcp-for-garmin/releases/download/vX.Y.Z/` of the given {name: text} (docs/local-install.md and the
+    README) must name one and the same version."""
+    pin = r"coach-mcp-for-garmin(?:@v|/releases/download/v)(\d+\.\d+\.\d+)\b"
+    found = {(name, v) for name, text in texts.items() for v in re.findall(pin, text)}
     versions = sorted({v for _, v in found})
     if len(versions) > 1:
         where = ", ".join(f"{name} v{v}" for name, v in sorted(found))
-        return "", [f"the uvx lines name more than one release ({where}); give them all the same vX.Y.Z"]
+        return "", [
+            f"the uvx lines and bundle links name more than one release ({where}); give them all the same vX.Y.Z"
+        ]
     return (versions[0] if versions else ""), []
 
 

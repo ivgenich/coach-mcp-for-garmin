@@ -530,7 +530,8 @@ differs), and `version` in `pyproject.toml`'s `[project]` table to the same (the
 writes it into `uv.lock`; `scripts/tests/test_packaging.py` fails until it does), and in `server.json`
 both `version` and the image tag in `packages` and the `vX.Y.Z` in the `.mcpb` URL (CI's
 `scripts/ci-checks.py version` fails while they differ), and the `@vX.Y.Z` of the `uvx` lines in
-[Local install](local-install.md) (`scripts/ci-checks.py version` on the tag refuses another). Commit,
+[Local install](local-install.md) and the README, with the `vX.Y.Z` of the README's bundle link
+(`scripts/ci-checks.py version` on the tag refuses another). Commit,
 then run
 `python3 -B scripts/build-mcpb.py --write-server-json`: it builds the Claude Desktop bundle from that
 commit (the same bytes on every build) and writes its SHA-256 into `server.json`'s `fileSha256`; commit

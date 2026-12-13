@@ -5,15 +5,41 @@
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/ivgenich/coach-mcp-for-garmin/badge)](https://scorecard.dev/viewer/?uri=github.com/ivgenich/coach-mcp-for-garmin)
 [![Glama MCP server listing](https://glama.ai/mcp/servers/ivgenich/coach-mcp-for-garmin/badges/score.svg)](https://glama.ai/mcp/servers/ivgenich/coach-mcp-for-garmin)
 
-**Ask Claude "How am I today?" and get an answer from your own Garmin data, by fixed rules.**
+**Install the coach on your computer** for Claude Desktop or Claude Code: free, no server. It needs
+[uv](https://docs.astral.sh/uv/getting-started/installation/), on Windows, Linux or a Mac with Apple
+silicon. In `full` mode, first log in to Garmin once in a terminal (your email, password and the
+code Garmin sends):
 
-Most Garmin MCP servers hand Claude raw numbers and leave the verdict to the model. This one
-computes your daily and weekly status on the server by fixed, versioned rules, so Claude reports a
-verdict instead of guessing, and it works in Claude on your phone, not only on your computer.
+```sh
+uvx --python 3.12 --from git+https://github.com/ivgenich/coach-mcp-for-garmin@v1.4.1 coach-garmin-login
+```
 
-| Try it locally | Use it from your phone |
-|---|---|
-| Free, about 2 minutes, for Claude Desktop and Claude Code on your computer: a bundle to open, or one `uvx` line. No server and no domain; the read-only core, and the plans, check-ins and feedback in one file on your computer if you turn that on. No history search, and plans never go to your Garmin calendar. [Local install](docs/local-install.md) | Hosted: your own server (Docker, a VPS, Railway and others) for claude.ai on the web, the phone apps and every other Claude app, with every optional feature. [Quickstart](#quickstart) |
+- **Claude Desktop:** open
+  [coach-mcp-for-garmin.mcpb](https://github.com/ivgenich/coach-mcp-for-garmin/releases/download/v1.4.1/coach-mcp-for-garmin.mcpb),
+  click **Install**, and fill in the Garmin mode and your time zone. Tick **Keep plans, check-ins and
+  analyses on this computer** to keep those too.
+- **Claude Code:** one line (put your own time zone):
+
+  ```sh
+  claude mcp add garmin-coach --scope user --env GARMIN_AUTH=full --env REPORT_TZ=Europe/London -- uvx --python 3.12 --from git+https://github.com/ivgenich/coach-mcp-for-garmin@v1.4.1 coach-garmin
+  ```
+
+- **On your phone and on claude.ai:** deploy your own server instead: [Quickstart](#quickstart).
+
+`key` mode, the plans and check-ins on your computer, and what works only on a server:
+[Local install](docs/local-install.md).
+
+**A training coach in Claude, on your own Garmin data: verdicts by fixed rules, plans and morning
+check-ins.**
+
+Ask "How am I today?" and the server, not the model, turns last night's recovery and your planned
+workouts into a green, yellow or red level and a recommendation for today, by fixed rules with a
+version number; "How was my week?" gets your week against the one before, the same way. Claude
+reports the verdict instead of guessing. The coach also checks one workout rep by rep against its
+targets and, if you turn them on, builds training plans (a preview) and keeps a morning check-in that
+caps the day's advice. Tell Claude about chest pain, fainting or another warning sign, and Claude is
+told to give no training advice for the day and to send you to a doctor. With your own server it
+works in Claude on your phone too.
 
 [![Illustration with sample data: asked "How am I today?", get_daily_status answers Green, no flags, sleep 6:15, HRV 58 ms, and "Train as planned." for an easy 48-minute run.](docs/assets/daily-status-example.png)](docs/daily-status.md)
 
@@ -27,20 +53,24 @@ verdict instead of guessing, and it works in Claude on your phone, not only on y
 | "Build me a plan for my half marathon" | A training plan, with optional plans turned on (`full` mode, preview: [Training plans](docs/training-plan.md)) |
 | "Feel 2/5, heavy legs, runny nose" | Stored as your morning check-in, and today's advice capped by it (optional, `CHECKIN=on`: [Morning check-in](docs/tools.md#morning-check-in)) |
 
-Coach MCP for Garmin is an MCP server you deploy for yourself. MCP (Model Context Protocol) is the
-open standard Claude uses to call tools on servers like this one: you add your server to Claude as a
-connector, and it works in Claude on the web, in the desktop and mobile apps, and in Claude Code. On
-top of the tools of [Taxuspt/garmin_mcp](https://github.com/Taxuspt/garmin_mcp) it adds the daily
-and weekly status, the comparison of two periods, the course climb profile, the optional plans and
-an optional morning check-in. Their numbers and levels come from fixed, versioned rules on the
-server, so Claude reports them instead of guessing. By default every tool only reads.
+Coach MCP for Garmin is an MCP server you run for yourself: on your computer, or on your own server
+for every Claude app. MCP (Model Context Protocol) is the open standard Claude uses to call tools on
+servers like this one. It wraps the Garmin tools of
+[Taxuspt/garmin_mcp](https://github.com/Taxuspt/garmin_mcp) and adds the daily and weekly status, the
+comparison of two periods, the activity analysis, the course climb profile, the optional plans and
+the optional morning check-in. By default every tool only reads.
 
-> **Read this first.** This project is not affiliated with or endorsed by Garmin. In `full` mode
-> it reaches Garmin through an unofficial interface that may stop working, may breach Garmin's
-> terms and can get your Garmin account restricted; `key` mode uses Garmin's official Personal
-> API under Garmin's own terms, with less data. Several failed Garmin logins in a row can
-> rate-limit your Garmin account for hours or days. Not medical advice. Your Garmin data goes to the
-> AI provider you use. Details: [Risks and privacy](#risks-and-privacy).
+Which Garmin API it uses: in `full` mode, the unofficial Garmin Connect web interface, through the
+[garminconnect](https://github.com/cyberjunky/python-garminconnect) Python library (0.3.22); in `key`
+mode, Garmin's official Personal API, through Garmin's own client,
+[garmin-connect-personal-api-python](https://github.com/garmin/connect-personal-api-python) (1.0.0).
+
+> **Read this first.** This project is not affiliated with or endorsed by Garmin. The unofficial
+> interface of `full` mode may stop working, may breach Garmin's terms of use and can get your
+> Garmin account restricted; `key` mode follows the terms you accept when you create the key, and
+> gives less data. Several failed Garmin logins in a row can rate-limit your Garmin account for
+> hours or days. Not medical advice. Your Garmin data goes to the AI provider you use. Details:
+> [Risks and privacy](#risks-and-privacy).
 
 ## Quickstart
 
@@ -135,7 +165,8 @@ Each person runs their own server, so each person pays for their own hosting.
   [stored activity analyses](docs/tools.md#stored-activity-analyses) with their trends,
   [skills](docs/skills.md) (workflow guides for Claude) and [tracing](docs/tracing.md). The plans cover
   running races from 3 km to the marathon, bike and swim events, triathlons, plans of several
-  sports, and a fitness plan with no race. They need history search and `full` mode. They are
+  sports, and a fitness plan with no race. They need `full` mode, and history search on a server or the
+  [local database](docs/local-database.md) on your computer. They are
   training only (hours, km, minutes, metres) and a preview: nothing goes to your Garmin calendar
   unless you turn Garmin writes on (`PLAN_WRITES=on`) and approve each write.
 - **Recipes for claude.ai:** a [coach Project](recipes/coach-project/README.md) and an

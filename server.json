@@ -2,7 +2,7 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.ivgenich/coach-mcp-for-garmin",
   "title": "Coach MCP for Garmin",
-  "description": "Self-hosted MCP server: your Garmin Connect data and a rule-based training coach",
+  "description": "A training coach for Claude on your Garmin data: verdicts by fixed rules, plans, morning check-ins",
   "version": "1.4.1",
   "repository": {
     "url": "https://github.com/ivgenich/coach-mcp-for-garmin",

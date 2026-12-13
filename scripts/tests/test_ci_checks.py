@@ -1932,6 +1932,13 @@ class LocalInstallPins(unittest.TestCase):
         pinned, (problem,) = self.cc.local_install_pins({"a": line.format("1.4.1"), "b": line.format("1.4.0")})
         self.assertEqual(pinned, "")
         self.assertIn("a v1.4.1, b v1.4.0", problem)
+        # The README's bundle link names the release too: it moves with the uvx lines.
+        bundle = "https://github.com/ivgenich/coach-mcp-for-garmin/releases/download/v{}/coach-mcp-for-garmin.mcpb"
+        both = {"a": line.format("1.4.1"), "b": bundle.format("1.4.1")}
+        self.assertEqual(self.cc.local_install_pins(both), ("1.4.1", []))
+        pinned, (problem,) = self.cc.local_install_pins({**both, "b": bundle.format("1.4.0")})
+        self.assertEqual(pinned, "")
+        self.assertIn("a v1.4.1, b v1.4.0", problem)
 
     def test_the_repository_names_one_and_a_tag_push_wants_it(self):
         pinned, problems = self.cc.repo_local_install_pins()
