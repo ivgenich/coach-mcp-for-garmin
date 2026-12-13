@@ -460,6 +460,8 @@ class FreeWeek(pe.PlanError):
     those weeks (`weeks`, their Mondays) are laid out again without the limit (lay_out_weeks). A PlanError with
     the week's reason where nothing catches it."""
 
+    __module__ = "plan_multi"  # log lines name it module.Class (log_privacy): the same in every file of the package
+
     def __init__(self, message: str, weeks: Tuple[dt.date, ...]) -> None:
         super().__init__(message)
         self.weeks = weeks
