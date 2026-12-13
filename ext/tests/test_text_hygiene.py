@@ -886,6 +886,12 @@ class JsonAnswers(unittest.TestCase):
             ("\uff01\uff3ba\uff3d\uff3br\uff3d", "[image]"),
             ("a [1] b", "a [1] b"),
             ("<x>", "<x>"),
+            # Review 1.4.1 C11: a "!" before a "[" a pass made began an image at each round, and an image whose
+            # text holds "[" was left whole; every "![" left is broken now, so a second cleaning changes nothing.
+            ("!!!!!<a>", "!!!!! [html]"),
+            ("!!!!!!!!!<img>", "!!!!!!!!! [html]"),
+            ("![[a]][r]", "! [[a]][r]"),
+            ("![[a]]\n\n[[a]]: http://e/x", "! [[a]]\n\n[[a]] : http://e/x"),
         ):
             with self.subTest(raw=raw):
                 self.assertEqual(th.neutralize_markup(raw), want)

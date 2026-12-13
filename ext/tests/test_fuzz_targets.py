@@ -78,6 +78,8 @@ KNOWN = {
         b'{"vid":123,"a' + b"\x84" * 6 + b"\\ud800" + b"\x84" * 28 + b'\xf5\x84Id":122,"actpn":"00"}',
         # CI fuzz finding (rc-1.4.1): a free-text "](" with no "[", "<", ":" or "/" in the string kept its opener.
         b'[{"workoutName": "T!Qx](y.png)empo\\u1013run", "notes": "x\\u1615y", "steps": [{"description": "w\x8cw.example.com"}]}]',
+        # CI fuzz finding (rc-1.4.1, review C11): a "!" before a "[" a pass made began an image at each round.
+        b'{"sport": "!!!!!<a>", "typeKey": "!!!!!!!!!<img src=x>"}',
     ),
     "log_redact": (
         # The short secret planted at 0, split by a zero-width space, in a text cut at the bound (limit 0).
