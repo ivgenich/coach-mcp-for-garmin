@@ -1786,6 +1786,12 @@ class Cleanup(Base):
         counts = pw.cleanup(self.store, self.garmin, TODAY, dry_run=True, sleep=lambda s: None)
         self.assertEqual(counts["rows"], self.store.live_workouts(on_or_after=TODAY))
         self.assertEqual(counts["rows"], len(keys))
+        # Review 1.4.1 C8: a row a crash left uploading before Garmin gave an id is counted by neither (the
+        # cleanup cannot find it), as the CHANGELOG and training-plan.md now say.
+        del self.store.workout_rows[(pid, keys[0])]["garmin_workout_id"]
+        counts = pw.cleanup(self.store, self.garmin, TODAY, dry_run=True, sleep=lambda s: None)
+        self.assertEqual(counts["rows"], self.store.live_workouts(on_or_after=TODAY))
+        self.assertEqual(counts["rows"], len(keys) - 1)
 
     def test_dry_run_and_run_delete_only_this_install(self):
         pid, commit = self.preview()

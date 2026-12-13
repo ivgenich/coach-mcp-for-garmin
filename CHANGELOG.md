@@ -164,8 +164,9 @@ A patch release: a local install on your own computer (the Claude Desktop bundle
   until the next start: the app tries again after 5 s, 15 s and 60 s, then every 5 minutes, one log line per try.
 - A Garmin calendar answer that carries a GraphQL error is an unreadable calendar in `get_daily_status`, the plan
   tools and the plan writes too, as `get_weekly_status` read it, never an empty calendar.
-- `HISTORY_FORGET=yes` is refused also while a plan workout a crash left mid-upload or mid-schedule is on Garmin:
-  `--plan-cleanup` deletes those, and the guard did not count them.
+- `HISTORY_FORGET=yes` is refused also while a plan workout a crash left in the `uploading` or `scheduling` state,
+  with its Garmin workout id, is on Garmin: `--plan-cleanup` deletes those, and the guard did not count them. A
+  crash before Garmin gave the id leaves a row neither of them can find.
 - `plan_commit`, `plan_cancel` and `plan_apply_changes` answer `refused` with reason `database` when the plan
   database fails before the token is claimed (nothing written by that call), instead of `unknown`. That note and
   the other refusal notes say "nothing was written to Garmin by this call": a token an earlier call left

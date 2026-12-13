@@ -2423,7 +2423,9 @@ effort for a sport and band needs months of them. An active plan becomes `finish
 `plan_commit` activates another plan of the account), so a finished plan never blocks the next one.
 `HISTORY_FORGET=yes` removes them with the rest of the schema; it is refused (nothing removed) while the
 plans still have workouts on Garmin from today on (the ones `--plan-cleanup` deletes, from 1.4.1 also a
-workout a crash left mid-upload or mid-schedule): run `--plan-cleanup` first.
+workout a crash left mid-upload or mid-schedule once Garmin had given its id): run `--plan-cleanup` first. A
+crash during the upload itself, before Garmin answered with an id, leaves a row that neither counts: if such a
+`Coach ...` workout reached Garmin, delete it in Garmin Connect.
 
 ## Garmin facts
 
