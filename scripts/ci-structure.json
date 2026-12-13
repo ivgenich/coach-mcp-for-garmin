@@ -37,6 +37,7 @@
   "ext/plan_engine_load.py": 1058,
   "ext/plan_fitness.py": 977,
   "ext/plan_multi.py": 5382,
+  "ext/plan_multi/layout.py": 1141,
   "ext/plan_review.py": 2558,
   "ext/plan_ride.py": 2309,
   "ext/plan_store.py": 2047,
@@ -113,5 +114,8 @@
   "scripts/tests/test_release_image.py": 1572,
   "scripts/tests/test_script_flags.py": 1123,
   "scripts/tests/test_setup_script.py": 2172
+ },
+ "reasons": {
+  "ext/plan_multi/layout.py": "MultiLayout is one class of 1,055 lines, moved whole out of plan_multi.py in 1.4.3; a class over the limit is cut by topic in its own reviewed change, never in a move"
  }
 }
