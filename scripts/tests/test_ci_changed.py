@@ -268,7 +268,7 @@ class Packages(unittest.TestCase):
         # V1 item 5: ext/plan_swim/checks.py selected test_ci_checks and not test_plan_swim.
         src = self.cc.read_sources()
         for flat, files in (
-            ("ext/plan_swim.py", ("checks.py", "fill.py", "__init__.py")),
+            ("ext/plan_tri.py", ("checks.py", "fill.py", "__init__.py")),
             ("ext/daily_status.py", ("rules.py", "text.py")),
             ("ext/plan_store.py", ("__init__.py", "base.py")),
         ):
