@@ -11,7 +11,7 @@ import datetime as dt
 import math
 from typing import Any, Dict, List, Mapping, Optional, Tuple
 
-from plan_engine_core import (
+from plan_engine.core import (
     _planner,
     B_RACE_KINDS,
     by_distance,
@@ -38,7 +38,7 @@ from plan_engine_core import (
     TEXT_B_RACE_KIND,
     WEEKDAYS,
 )
-from plan_engine_weeks import Context
+from plan_engine.weeks import Context
 
 
 def race_prediction(inputs: PlanInputs, snap: Snapshot) -> Optional[int]:

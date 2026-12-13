@@ -12,7 +12,7 @@ import itertools
 import math
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Set, Tuple
 
-from plan_engine_core import (
+from plan_engine.core import (
     _floor_m,
     a_an,
     EPS_M,
@@ -32,7 +32,7 @@ from plan_engine_core import (
     Step,
     week1_start,
 )
-from plan_engine_weeks import (
+from plan_engine.weeks import (
     b_first_long_day,
     B_KIND_TEXT,
     b_long_limit,
@@ -46,7 +46,7 @@ from plan_engine_weeks import (
     max_long_m,
     Week,
 )
-from plan_engine_calendar import (
+from plan_engine.calendar import (
     calendar_credit,
     CALENDAR_LONG_GAP_DAYS,
     calendar_long_warning,
@@ -59,8 +59,8 @@ from plan_engine_calendar import (
     calendar_week,
     near_calendar_long,
 )
-from plan_engine_load import _planned, EASY_ROLES
-from plan_engine_targets import hard_quality, quality_base
+from plan_engine.load import _planned, EASY_ROLES
+from plan_engine.targets import hard_quality, quality_base
 
 
 def _adjacent_ok(day: dt.date, hard_days: Set[dt.date]) -> bool:

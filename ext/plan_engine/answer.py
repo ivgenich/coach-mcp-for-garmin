@@ -13,7 +13,7 @@ import json
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import plan_sports
-from plan_engine_core import (
+from plan_engine.core import (
     band_text,
     BRace,
     DISTANCES,
@@ -34,9 +34,9 @@ from plan_engine_core import (
     Step,
     WEEKDAYS,
 )
-from plan_engine_weeks import b_window_side, BWindow, Week
-from plan_engine_load import _leaves, easy_share_over, LoadModel
-from plan_engine_history import history_session
+from plan_engine.weeks import b_window_side, BWindow, Week
+from plan_engine.load import _leaves, easy_share_over, LoadModel
+from plan_engine.history import history_session
 
 
 # --- the answer -----------------------------------------------------------------------------------------------

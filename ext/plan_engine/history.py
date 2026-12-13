@@ -13,7 +13,7 @@ import math
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import plan_sports
-from plan_engine_core import (
+from plan_engine.core import (
     B_RACE_KINDS,
     BRace,
     by_distance,
@@ -28,7 +28,7 @@ from plan_engine_core import (
     SESSION_SLOTS,
     Step,
 )
-from plan_engine_weeks import Context, plan_ceiling, Week
+from plan_engine.weeks import Context, plan_ceiling, Week
 
 
 # --- an existing plan rebuilt (build_plan(history=...), rule 1) -----------------------------------------------

@@ -11,7 +11,7 @@ import datetime as dt
 from typing import TYPE_CHECKING, Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import plan_sports
-from plan_engine_core import (
+from plan_engine.core import (
     _floor_m,
     _planner,
     a_an,
@@ -35,7 +35,7 @@ from plan_engine_core import (
 )
 
 if TYPE_CHECKING:
-    from plan_engine_load import LoadModel
+    from plan_engine.load import LoadModel
 
 
 # --- multisport: one sport's weekly volume (v4) ---------------------------------------------------------------

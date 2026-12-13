@@ -11,7 +11,7 @@ import datetime as dt
 import re
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Set, Tuple
 
-from plan_engine_core import (
+from plan_engine.core import (
     _floor_m,
     EPS_M,
     km,
@@ -23,10 +23,10 @@ from plan_engine_core import (
     Session,
     WEEKDAYS,
 )
-from plan_engine_weeks import b_long_limit, Context, late_long_limit, Week
-from plan_engine_load import reenforce_acwr
-from plan_engine_fill import _adjacent_ok, _cap_week, _mini_days
-from plan_engine_checks import _adjacent_hard_pairs, _classified, _hard_days, _invariant_problems, check_invariants
+from plan_engine.weeks import b_long_limit, Context, late_long_limit, Week
+from plan_engine.load import reenforce_acwr
+from plan_engine.fill import _adjacent_ok, _cap_week, _mini_days
+from plan_engine.checks import _adjacent_hard_pairs, _classified, _hard_days, _invariant_problems, check_invariants
 
 
 # --- overrides (Engine v1 item 11) ----------------------------------------------------------------------------

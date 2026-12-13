@@ -13,7 +13,7 @@ import re
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 import plan_sports
-from plan_engine_core import (
+from plan_engine.core import (
     _floor_m,
     _planner,
     a_an,
@@ -34,9 +34,9 @@ from plan_engine_core import (
     Snapshot,
     Step,
 )
-from plan_engine_weeks import BWindow, Context, Week
-from plan_engine_paces import realistic_goal_s
-from plan_engine_calendar import acwr_calendar_clause, calendar_volume_text
+from plan_engine.weeks import BWindow, Context, Week
+from plan_engine.paces import realistic_goal_s
+from plan_engine.calendar import acwr_calendar_clause, calendar_volume_text
 
 
 # --- planned all-sport ACWR (rules v2, item 12) ---------------------------------------------------------------

@@ -74,7 +74,7 @@ import datetime as dt
 import math
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Set, Tuple
 
-from plan_engine_core import (
+from plan_engine.core import (
     _floor_m as _floor_m,
     _planner as _planner,
     a_an as a_an,
@@ -140,7 +140,7 @@ from plan_engine_core import (
     week1_start as week1_start,
     WEEKDAYS as WEEKDAYS,
 )
-from plan_engine_weeks import (
+from plan_engine.weeks import (
     _longs,
     assign_targets_for as assign_targets_for,
     b_first_long_day as b_first_long_day,
@@ -173,7 +173,7 @@ from plan_engine_weeks import (
     Week as Week,
     windows_for as windows_for,
 )
-from plan_engine_paces import (
+from plan_engine.paces import (
     accepted_speed as accepted_speed,
     anchored_bands as anchored_bands,
     check_inputs as check_inputs,
@@ -195,7 +195,7 @@ from plan_engine_paces import (
     TEXT_SWIM_INPUTS as TEXT_SWIM_INPUTS,
     TEXT_ULTRA as TEXT_ULTRA,
 )
-from plan_engine_calendar import (
+from plan_engine.calendar import (
     acwr_calendar_clause as acwr_calendar_clause,
     base_floor as base_floor,
     calendar_counted_problems as calendar_counted_problems,
@@ -223,7 +223,7 @@ from plan_engine_calendar import (
     near_calendar_long as near_calendar_long,
     step_counts as step_counts,
 )
-from plan_engine_load import (
+from plan_engine.load import (
     _acwr_floor as _acwr_floor,
     _built_m as _built_m,
     _cut_options as _cut_options,
@@ -272,7 +272,7 @@ from plan_engine_load import (
     session_load as session_load,
     volume_after_passes as volume_after_passes,
 )
-from plan_engine_history import (
+from plan_engine.history import (
     _history_of,
     _number as _number,
     _own_keys,
@@ -285,7 +285,7 @@ from plan_engine_history import (
     WEEK_KINDS as WEEK_KINDS,
     with_history_b_races as with_history_b_races,
 )
-from plan_engine_targets import (
+from plan_engine.targets import (
     assign_quality as assign_quality,
     assign_targets as assign_targets,
     hard_quality as hard_quality,
@@ -295,7 +295,7 @@ from plan_engine_targets import (
     stalled_weeks as stalled_weeks,
     week_base as week_base,
 )
-from plan_engine_fill import (
+from plan_engine.fill import (
     _adjacent_ok as _adjacent_ok,
     _cap_at_long_run as _cap_at_long_run,
     _cap_week as _cap_week,
@@ -318,7 +318,7 @@ from plan_engine_fill import (
     quality_left as quality_left,
     week0 as week0,
 )
-from plan_engine_checks import (
+from plan_engine.checks import (
     _classified,
     _invariant_problems as _invariant_problems,
     _long_exempt as _long_exempt,
@@ -334,7 +334,7 @@ from plan_engine_checks import (
     over_text as over_text,
     says_long_gone as says_long_gone,
 )
-from plan_engine_overrides import (
+from plan_engine.overrides import (
     _refuse as _refuse,
     apply_overrides as apply_overrides,
     checkpoint as checkpoint,
@@ -348,7 +348,7 @@ from plan_engine_overrides import (
     relaxed_set as relaxed_set,
     relaxed_warnings as relaxed_warnings,
 )
-from plan_engine_answer import (
+from plan_engine.answer import (
     _stored_bands as _stored_bands,
     b_race_json as b_race_json,
     b_windows_of_answer as b_windows_of_answer,

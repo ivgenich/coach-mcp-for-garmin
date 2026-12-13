@@ -28,7 +28,7 @@ from typing import (
 import plan_sports
 
 if TYPE_CHECKING:
-    from plan_engine_weeks import BWindow, Context, Week
+    from plan_engine.weeks import BWindow, Context, Week
 
 
 Meters = NewType("Meters", float)
