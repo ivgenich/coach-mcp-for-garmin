@@ -292,8 +292,8 @@ SERVER_VERSION = version.VERSION
 #         - upstream's write tools) & config/enabled-tools.txt
 #
 # The file is baked into the image: the Dockerfile copies it to
-# /opt/config/enabled-tools.txt, which is ../config/ from
-# /opt/garmin-ext/launch.py, the same layout as this repo. Every name in it
+# /opt/config/enabled-tools.txt, which is ../config/ from this file's folder
+# /opt/garmin-ext/, the same layout as this repo. Every name in it
 # must be a read-only tool, or the build and the start fail.
 # GARMIN_ENABLED_TOOLS may only NARROW that list: a name in it that is a write
 # tool, an unknown name, or a read-only tool the file leaves out stops the
@@ -305,7 +305,9 @@ SERVER_VERSION = version.VERSION
 # GARMIN_ENABLED_TOOLS to exactly the allowed set) and gate(), which makes
 # upstream's server class refuse any other tool even if upstream's filter
 # changes.
-ENABLED_TOOLS_FILE = os.path.normpath(os.path.join(HERE, os.pardir, "config", "enabled-tools.txt"))
+ENABLED_TOOLS_FILE = os.path.normpath(
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "config", "enabled-tools.txt")
+)
 FILE_LABEL = "config/enabled-tools.txt"
 # A GARMIN_ENABLED_TOOLS entry that is no known tool goes into the error line
 # only when it has the shape of a tool name (lower-case words joined by '_',
