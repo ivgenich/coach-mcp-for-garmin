@@ -224,7 +224,7 @@ class DocsMatchConfig(unittest.TestCase):
             ("daily_status.py", "daily-status", "Daily status rules", "RULES_VERSION"),
             ("weekly_status.py", "weekly-status", "Weekly status rules", "RULES_VERSION"),
             ("plan_engine.py", "training-plan", "Plan rules", "RULES_VERSION"),
-            ("plan_review.py", "training-plan", "Plan review rules", "REVIEW_RULES_VERSION"),
+            ("plan_review/rules.py", "training-plan", "Plan review rules", "REVIEW_RULES_VERSION"),
             ("analyze_activity.py", "analyze-activity", "Analysis rules", "ANALYSIS_RULES_VERSION"),
         ):
             match = re.search(r"(?m)^%s = (\d+)$" % const, read(os.path.join(EXT, module)))
