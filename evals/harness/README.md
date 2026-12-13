@@ -179,7 +179,7 @@ Special keys:
 A fault on a **method** name fails every call of that method (`client.connectapi` also matches `connectapi`; every
 activity-list call also matches `get_activities_by_date`). A fault on a **tool** name fails every Garmin call that
 tool makes. Either way the fake raises what Garmin's failure raises at the client layer, and the server's real
-classifier (`ext/tool_errors.py`) picks the group and writes the fixed text:
+classifier (`ext/tool_errors/`) picks the group and writes the fixed text:
 
 | Group | Full mode raises (garminconnect) | Key mode (through `KeyModeGarmin`'s own mapping) | The model sees |
 |---|---|---|---|

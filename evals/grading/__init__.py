@@ -7,7 +7,7 @@
     summarize(run_dir) -> writes summary.json + summary.md
     compare(base_dir, new_dir) -> text
 
-Modules: numbers (no invented numbers), errors (error-text rules from ext/tool_errors.py), checks, judge,
+Modules: numbers (no invented numbers), errors (error-text rules from ext/tool_errors/), checks, judge,
 aggregate, report. Standard library only, except that judge() takes an Anthropic client as an argument.
 """
 

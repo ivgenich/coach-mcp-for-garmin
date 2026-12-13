@@ -253,7 +253,7 @@ class Docs(unittest.TestCase):
             re.search(r"(?m)^## Tool errors and text from Garmin$", text),
             "ext/README.md has no section 'Tool errors and text from Garmin'",
         )
-        for module in ("text_hygiene.py", "tool_errors.py", "server_instructions.py"):
+        for module in ("text_hygiene.py", "tool_errors/", "server_instructions.py"):
             with self.subTest(module=module):
                 self.assertTrue(
                     re.search(r"(?m)^\| `%s` \|" % re.escape(module), text),
