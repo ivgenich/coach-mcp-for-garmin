@@ -86,7 +86,7 @@ with the owner's go.
 ## Small files
 
 - Never create a large file. Split logic into small modules, one topic each (one reason to change), as
-  `ext/plan_engine_*.py` split `ext/plan_engine.py` in 1.4.2. A Python module, a shell script or a test
+  the package `ext/plan_engine/` splits the plan engine. A Python module, a shell script or a test
   module stays under 800 lines; plan a split so each new module lands near 600 or less. A module under
   about 150 lines needs a reason (state, import order, `__init__`): many tiny files are as bad as one huge one.
 - Never grow a file that is already over 800 lines: put new code in a new module, and when you change such a
@@ -96,16 +96,21 @@ with the owner's go.
 - One topic moved out of a file may be a sibling module (`launch_logging.py`); three or more make a package
   (`ext/<name>/` with an `__init__.py` that re-exports), so `import <name>` keeps working. A file run by path
   (`launch.py`, `scripts/ci-checks.py`) stays a file, and its parts get another name.
-- A split moves code without changing behaviour: no plan, answer or log line changes, and the golden plans'
-  `content_hash` stays the same. The old module re-exports every name other code or a test uses, including
-  imported modules that tests reach through it. A moved exception class keeps its old `__module__` (logs name
-  it), and code that compares a module name (`cls.__module__ == "jobqueue"`) is checked. State that is
-  rebound with `global` and read from another module (`tool_errors._SECRETS`) gets an accessor first, in
-  its own commit with a test, before any move. A test that patches a name patches it where the code reads it.
+- A split moves code without changing behaviour: no plan, answer or log message changes (only file names in
+  a traceback or a failure place follow the code), and the golden plans' `content_hash` stays the same.
+  The old module re-exports every name other code or a test uses, including imported modules that tests
+  reach through it. A moved exception class keeps its old `__module__` (logs name it), and code that
+  compares a module name (`cls.__module__ == "jobqueue"`) is checked. State that is rebound with `global`
+  and read from another module (`tool_errors._SECRETS`) gets an accessor first, in its own commit with a
+  test, before any move. A test that patches a name patches it where the code reads it, by module object
+  (`mock.patch.object(ws.fetch, ...)`), not by dotted name, when a test stand-in may replace the package:
+  Python 3.10 resolves `"weekly_status.fetch...."` through the stand-in.
 - A move is its own commit, never mixed with a behaviour change, with a message that starts `Move:`
   (no `.git-blame-ignore-revs`: branch commit ids do not survive the squash; use `git blame -M -C -C`).
 - Imports go one way (core, then rules and stores, then answers, then tools, then `launch`), never in a
-  circle; a lazy import that closes a circle needs a comment saying why.
+  circle; a lazy import that closes a circle needs a comment saying why. `scripts/ci-structure.py imports`
+  checks this against the layers in `scripts/ci-structure.json`; a split proves itself with
+  `scripts/split-check.py` (CONTRIBUTING.md, "Splitting a module").
 - Rule tables and served texts live in their own small module of the package (`rules.py`, `texts.py`):
   they carry comments, types and a rules version. A data file is for a plain list with no comments or
   logic: JSON outside `evals/` (Python 3.10 has no `tomllib`), TOML in `evals/`.

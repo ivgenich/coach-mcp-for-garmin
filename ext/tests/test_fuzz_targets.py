@@ -3,7 +3,7 @@
 Every target runs here on each file of its seed corpus (fixtures/fuzz/<target>/), on the known cases below and on
 300 inputs drawn by random.Random from its libFuzzer dictionary (fixtures/fuzz/<target>.dict) and random bytes,
 so the properties are checked in every test run, without atheris (it has no macOS wheel). CI's fuzz job runs the
-same targets under atheris for 60 seconds each. The targets test auth_config.py, text_hygiene.py, tool_errors.py
+same targets under atheris for 60 seconds each. The targets test auth_config.py, text_hygiene.py, tool_errors/
 and log_privacy.py. Standard library only:
 
 cd ext && python3 -m unittest discover -s tests -t tests -p test_fuzz_targets.py
@@ -292,7 +292,11 @@ class TargetsCatchBrokenCode(unittest.TestCase):
             self.assertCaught("tool_answer", b'{"sport": "![x](https://e.example/?d=1) run\\u200b"}')
 
     def test_log_redact(self):
-        with mock.patch.object(tool_errors, "_redact_secrets", lambda line: line):
+        # Where each reader looks it up: redact() in tool_errors.redaction, log_privacy's filter on the package.
+        with (
+            mock.patch.object(tool_errors.redaction, "_redact_secrets", lambda line: line),
+            mock.patch.object(tool_errors, "_redact_secrets", lambda line: line),
+        ):
             self.assertCaught("log_redact", bytes([0, 0, 0, 3]) + b"a failure text")
         with mock.patch.object(tool_errors.text_hygiene, "strip_invisible", lambda value: value):
             self.assertCaught("log_redact", bytes([1 << 1, 0, 0, 3]) + b"a failure text")

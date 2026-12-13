@@ -703,8 +703,8 @@ class Secrets(unittest.TestCase):
         raw = secrets.token_bytes(32)
         for given in (raw.hex(), raw.hex().upper(), base64.b64encode(raw).decode()):
             with self.subTest(given=given[:4]):
-                saved = tool_errors._SECRETS
-                self.addCleanup(setattr, tool_errors, "_SECRETS", saved)
+                saved = tool_errors.registered_secrets()
+                self.addCleanup(tool_errors._restore_secrets, saved)
                 for value in fc.secret_values(fc.load(history_env(HISTORY_TOKEN_KEY=given))):
                     tool_errors.register_secret(value)
                 for shown in (
@@ -717,7 +717,7 @@ class Secrets(unittest.TestCase):
                     log_privacy.SecretFilter().filter(record)
                     self.assertNotIn(shown, record.getMessage())
                     self.assertIn("<redacted>", record.getMessage())
-                tool_errors._SECRETS = saved
+                tool_errors._restore_secrets(saved)
 
     def test_nothing_set_has_no_secret(self):
         self.assertEqual(fc.secret_values(fc.load({})), [])

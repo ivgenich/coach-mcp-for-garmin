@@ -1,4 +1,5 @@
-"""Tests for scripts/ci-structure.py size: the 800-line rule of AGENTS.md "Small files".
+"""Tests for scripts/ci-structure.py size and imports: the 800-line rule and the import direction of AGENTS.md
+"Small files".
 
 The rules run on a throwaway git tree; the checked-in table runs on the real one. Standard library only.
 """
@@ -174,6 +175,170 @@ class Size(unittest.TestCase):
                 self.assertEqual(self.cs.count_lines(path), want)
 
 
+class Imports(unittest.TestCase):
+    """imports: module-level imports go to the same layer or a lower one (1.4.3, P3's design)."""
+
+    def setUp(self):
+        self.cs = load()
+        self.tmp = tempfile.mkdtemp(prefix="ci-structure-imports-")
+        self.addCleanup(shutil.rmtree, self.tmp)
+        subprocess.run(["git", "init", "-q", self.tmp], check=True)
+        self.table = {
+            "limit": 800,
+            "exempt": {},
+            "over": {},
+            "layers": [
+                {"name": "core", "modules": ["base", "util"]},
+                {"name": "rules", "modules": ["rules", "pkg"]},
+                {"name": "tools", "modules": ["tools"]},
+            ],
+            "lazy_upward": [],
+            "packages": {},
+        }
+        self.write("ext/base.py", "import os\n")
+        self.write("ext/util.py", "import base\n")
+        self.write("ext/rules.py", "import base\nfrom util import x\n")
+        self.write("ext/pkg/__init__.py", "from pkg.core import thing\nfrom .extra import more\n")
+        self.write("ext/pkg/core.py", "import rules\n")
+        self.write("ext/pkg/extra.py", "from . import core\n")
+        self.write("ext/tools.py", "import pkg\nimport rules\n")
+        self.write("ext/tests/test_tools.py", "import tools\nimport pkg.core\n")  # tests are left out
+
+    def save(self):
+        os.makedirs(os.path.join(self.tmp, "scripts"), exist_ok=True)
+        with open(os.path.join(self.tmp, "scripts", "ci-structure.json"), "w", encoding="utf-8") as f:
+            json.dump(self.table, f)
+
+    def write(self, rel, text):
+        path = os.path.join(self.tmp, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+
+    def run_imports(self, *flags):
+        self.save()
+        out = io.StringIO()
+        with redirect_stdout(out):
+            rc = self.cs.main(["imports", *flags], root=self.tmp)
+        return rc, out.getvalue()
+
+    def test_imports_to_the_same_or_a_lower_layer_pass(self):
+        rc, out = self.run_imports()
+        self.assertEqual(rc, 0, out)
+        self.assertIn("7 files of ext/ checked against 3 layers: PASS", out)
+
+    def test_a_module_level_import_upward_fails(self):
+        self.write("ext/base.py", "import os\ntry:\n    import rules\nexcept ImportError:\n    rules = None\n")
+        rc, out = self.run_imports()
+        self.assertEqual(rc, 1, out)
+        self.assertIn(
+            "ext/base.py:3: base imports rules (layer rules) from layer core: imports go to the same layer or a lower one",
+            out,
+        )
+
+    def test_a_class_body_and_import_module_count_as_module_level(self):
+        self.write("ext/util.py", "import importlib\n\n\nclass A:\n    t = importlib.import_module('tools')\n")
+        rc, out = self.run_imports()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("util imports tools (layer tools) from layer core", out)
+
+    def test_a_type_checking_import_is_not_counted(self):
+        self.write("ext/base.py", "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    import tools\n")
+        rc, out = self.run_imports()
+        self.assertEqual(rc, 0, out)
+
+    def test_a_lazy_upward_import_needs_its_pair_listed_and_update_only_takes_pairs_off(self):
+        self.write("ext/base.py", "def late():\n    import tools\n")
+        rc, out = self.run_imports()
+        self.assertEqual(rc, 1, out)
+        self.assertIn(
+            'inside a function from layer core: an upward import; move the code down, or list "base -> tools"', out
+        )
+        self.table["lazy_upward"] = ["base -> tools", "util -> rules"]
+        rc, out = self.run_imports()
+        self.assertEqual(rc, 0, out)
+        self.assertIn('note: "util -> rules": no such upward import any more', out)
+        rc, out = self.run_imports("--update")
+        self.assertEqual(rc, 0, out)
+        with open(os.path.join(self.tmp, "scripts", "ci-structure.json"), encoding="utf-8") as f:
+            self.assertEqual(json.load(f)["lazy_upward"], ["base -> tools"])
+        # A lazy import to the same or a lower layer needs nothing.
+        self.write("ext/tools.py", "def late():\n    import base\n")
+        self.table["lazy_upward"] = ["base -> tools"]
+        self.assertEqual(self.run_imports()[0], 0)
+
+    def test_a_module_in_no_layer_fails_and_one_in_two_fails(self):
+        self.write("ext/newbie.py", "import base\n")
+        rc, out = self.run_imports()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("newbie: a module of ext/ in no layer of scripts/ci-structure.json: place it", out)
+        self.table["layers"][2]["modules"] += ["newbie", "base"]
+        rc, out = self.run_imports()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("base: in two layers (core and tools)", out)
+
+    def test_a_circle_inside_one_layer_fails(self):
+        self.write("ext/base.py", "import util\n")
+        rc, out = self.run_imports()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("a circle of module-level imports: base -> util", out)
+
+    def test_a_package_is_one_module_and_others_import_the_package_only(self):
+        self.write("ext/pkg/core.py", "import tools\n")
+        rc, out = self.run_imports()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("ext/pkg/core.py:1: pkg imports tools (layer tools) from layer rules", out)
+        self.write("ext/pkg/core.py", "import rules\n")
+        self.write("ext/tools.py", "import pkg.core\nfrom pkg.extra import more\nfrom pkg import thing\n")
+        rc, out = self.run_imports()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("ext/tools.py:1 imports pkg.core: import the package pkg", out)
+        self.assertIn("ext/tools.py:2 imports pkg.extra: import the package pkg", out)
+        self.assertNotIn("tools.py:3", out)
+
+    def test_a_package_may_have_layers_of_its_own(self):
+        self.table["packages"] = {"pkg": [["core"], ["extra"], ["__init__"]]}
+        rc, out = self.run_imports()
+        self.assertEqual(rc, 0, out)
+        self.write("ext/pkg/core.py", "from pkg.extra import more\n")
+        rc, out = self.run_imports()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("pkg.core imports pkg.extra (layer 1) from layer 0", out)
+        self.write("ext/pkg/core.py", "import rules\n")
+        self.write("ext/pkg/late.py", "X = 1\n")
+        rc, out = self.run_imports()
+        self.assertEqual(rc, 1, out)
+        self.assertIn('pkg.late: in no layer of "packages"["pkg"]: place it', out)
+
+    def test_a_low_file_importing_its_own_package_facade_is_an_upward_import(self):
+        # R3 #2: `from pkg import name`, `import pkg` and `from . import name` inside the package load its
+        # __init__.py, the top layer.
+        self.table["packages"] = {"pkg": [["core"], ["extra"], ["__init__"]]}
+        for line in ("from pkg import thing\n", "import pkg\n", "from . import thing\n"):
+            with self.subTest(line=line):
+                self.write("ext/pkg/core.py", line)
+                rc, out = self.run_imports()
+                self.assertEqual(rc, 1, out)
+                self.assertIn("ext/pkg/core.py:1: pkg.core imports pkg.__init__ (layer 2) from layer 0", out)
+        # Naming a file of the package still targets that file, and __init__.py may use its own names.
+        for line in ("from pkg import extra\n", "from . import extra\n", "import pkg.extra\n"):
+            with self.subTest(line=line):
+                self.write("ext/pkg/core.py", line)
+                rc, out = self.run_imports()
+                self.assertEqual(rc, 1, out)
+                self.assertIn("pkg.core imports pkg.extra (layer 1) from layer 0", out)
+                self.assertNotIn("pkg.__init__", out)
+        self.write("ext/pkg/core.py", "import rules\n")
+        self.write("ext/pkg/__init__.py", "from pkg.core import thing\nfrom .extra import more\nimport pkg\n")
+        rc, out = self.run_imports()
+        self.assertEqual(rc, 0, out)
+
+    def test_a_bad_table_stops_with_status_2(self):
+        self.table["layers"] = [["base"]]
+        rc, out = self.run_imports()
+        self.assertEqual(rc, 2, out)
+
+
 class TheRealTree(unittest.TestCase):
     def test_the_checked_in_table_passes_on_the_tree(self):
         r = subprocess.run([sys.executable, "-B", SCRIPT, "size"], cwd=ROOT, capture_output=True, text=True)
@@ -201,6 +366,23 @@ class TheRealTree(unittest.TestCase):
             "docs/maintenance.md",
         ):
             self.assertIn(rel, table["exempt"])
+
+    def test_the_checked_in_layers_pass_on_the_tree(self):
+        r = subprocess.run([sys.executable, "-B", SCRIPT, "imports"], cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("PASS", r.stdout)
+        self.assertNotIn("note:", r.stdout)
+
+    def test_ci_and_the_local_run_both_run_the_import_check(self):
+        with open(os.path.join(ROOT, ".github", "workflows", "ci.yml"), encoding="utf-8") as f:
+            ci = f.read()
+        self.assertIn("        run: python -B scripts/ci-structure.py imports\n", ci)
+        self.assertLess(ci.index("scripts/ci-structure.py size\n"), ci.index("scripts/ci-structure.py imports\n"))
+        with open(os.path.join(ROOT, "scripts", "ci-local.sh"), encoding="utf-8") as f:
+            local = f.read()
+        lint_steps = local[local.index("\nlint_steps() {") :]
+        lint_steps = lint_steps[: lint_steps.index("\n}\n")]
+        self.assertIn('step imports "$(any_python)" -B scripts/ci-structure.py imports\n', lint_steps)
 
     def test_ci_and_the_local_run_both_run_the_guard(self):
         with open(os.path.join(ROOT, ".github", "workflows", "ci.yml"), encoding="utf-8") as f:

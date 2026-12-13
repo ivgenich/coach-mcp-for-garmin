@@ -2,8 +2,8 @@
 
 The stub answers /healthz, /readyz and /mcp (401 without the token, then initialize, tools/list and
 tools/call) with the tool list each test sets, and the sign-in (/register, /authorize, /consent, /token) for
---oauth. The Drift tests keep the copies in scripts/ci-smoke.sh and the probe equal to ext/ (launch.py's tool
-sets, the consent box, the scope, the refusal reasons). Standard library only.
+--oauth. The Drift tests keep the copies in scripts/ci-smoke.sh and the probe equal to ext/ (launch's tool
+sets in tool_policy.py, the consent box, the scope, the refusal reasons). Standard library only.
 """
 
 import ast
@@ -464,7 +464,7 @@ class Drift(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.launch = _frozensets(os.path.join(EXT, "launch.py"))
+        cls.launch = _frozensets(os.path.join(EXT, "tool_policy.py"))  # launch.py's tool sets, moved out in 1.4.3
         cls.smoke = dict(re.findall(r'^((?:PLAN|CHECKIN)_[A-Z_]+_TOOLS)="([^"]*)"$', _read(SMOKE), re.M))
         cls.probe = load()
 
@@ -492,8 +492,8 @@ class Drift(unittest.TestCase):
         self.assertEqual(local, self.launch["PLAN_TRACKING_TOOLS"] | self.launch["CHECKIN_WRITE_TOOLS"])
 
     def test_probe_sign_in_names_are_ext_names(self):
-        self.assertIn(self.probe.WRITE_BOX_TEXT, _read(os.path.join(EXT, "owner_auth.py")))
-        self.assertEqual(_strings(os.path.join(EXT, "owner_auth.py"))["WRITE_FIELD"], self.probe.WRITE_FIELD)
+        self.assertIn(self.probe.WRITE_BOX_TEXT, _read(os.path.join(EXT, "owner_auth", "consent.py")))
+        self.assertEqual(_strings(os.path.join(EXT, "owner_auth", "consent.py"))["WRITE_FIELD"], self.probe.WRITE_FIELD)
         self.assertEqual(_strings(os.path.join(EXT, "plan_confirm.py"))["WRITE_SCOPE"], self.probe.WRITE_SCOPE)
         self.assertIn(self.probe.CALLBACK, _read(os.path.join(EXT, "auth_config.py")))
 
@@ -508,7 +508,7 @@ class Drift(unittest.TestCase):
         self.assertIn('parts.append("check-in on")', _read(os.path.join(EXT, "feature_config.py")))
 
     def test_smoke_refusal_reasons_are_plan_writes_reasons(self):
-        writes, smoke = _read(os.path.join(EXT, "plan_writes.py")), _read(SMOKE)
+        writes, smoke = _read(os.path.join(EXT, "plan_writes", "base.py")), _read(SMOKE)
         for reason in ("no_write_permission", "unknown_token"):
             with self.subTest(reason=reason):
                 self.assertIn(f'"{reason}":', writes)

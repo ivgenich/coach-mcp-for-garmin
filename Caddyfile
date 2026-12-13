@@ -62,7 +62,7 @@
 		# The server is bound to 127.0.0.1, so the SDK's DNS-rebinding guard
 		# on /mcp answers 421 to any other Host: present the loopback Host.
 		# Origin goes through: Python checks it on /mcp (403 unless it is
-		# PUBLIC_URL's, Claude's or in ALLOWED_ORIGINS; ext/owner_auth.py)
+		# PUBLIC_URL's, Claude's or in ALLOWED_ORIGINS; ext/owner_auth/asgi.py)
 		# and then removes it, so the SDK's loopback-only Origin rule never
 		# sees it.
 		header_up Host {upstream_hostport}

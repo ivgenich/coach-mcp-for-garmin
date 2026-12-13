@@ -376,7 +376,7 @@ class HttpError(Exception):
 
 
 @unittest.skipUnless(
-    HAVE_UPSTREAM and HAVE_STATUS_MODULES, "needs upstream garmin_mcp and ext/daily_status.py, weekly_status.py"
+    HAVE_UPSTREAM and HAVE_STATUS_MODULES, "needs upstream garmin_mcp and ext/daily_status/, weekly_status/"
 )
 class KeyModeServer(RealServerCase):
     """The real launch.main() server in key mode with the real key_mode.install() and a fake authenticator

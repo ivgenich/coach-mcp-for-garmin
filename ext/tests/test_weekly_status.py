@@ -282,7 +282,7 @@ def fit_helpers(pct=-6.1, error=None, **session_fields):
 
 
 def build(client=None, end_date="2026-03-07", fit=None, **kw):
-    with mock.patch.object(ws, "_load_fit_helpers", fit or fit_helpers()):
+    with mock.patch.object(ws.fetch, "_load_fit_helpers", fit or fit_helpers()):
         return asyncio.run(ws.build_weekly_status(client or FakeClient(), end_date, tz=TZ_NAME, now=NOW, **kw))
 
 
@@ -1370,7 +1370,7 @@ class EndToEnd(unittest.TestCase):
                 self.assertEqual(str(ctx.exception), phrase)
                 self.assertEqual(client.names(), ["get_device_last_used"])
         client = FakeClient(delay={"get_device_last_used": 0.6})
-        with mock.patch.object(ws, "CALL_TIMEOUT_S", 0.2), self.assertRaises(sc.SystemicFailure) as ctx:
+        with mock.patch("weekly_status.report.CALL_TIMEOUT_S", 0.2), self.assertRaises(sc.SystemicFailure) as ctx:
             build(client)
         self.assertTrue(str(ctx.exception).startswith("timeout after "), str(ctx.exception))
         self.assertEqual(client.names(), ["get_device_last_used"])
@@ -1444,7 +1444,7 @@ class EndToEnd(unittest.TestCase):
                 raise RuntimeError(LOGIN_WAIT)
 
         inner = FakeClient()
-        with mock.patch.object(ws, "CALL_TIMEOUT_S", 0.1), self.assertRaises(sc.SystemicFailure) as ctx:
+        with mock.patch("weekly_status.report.CALL_TIMEOUT_S", 0.1), self.assertRaises(sc.SystemicFailure) as ctx:
             build(Pending(inner))
         self.assertTrue(str(ctx.exception).startswith("timeout after "), str(ctx.exception))
         self.assertEqual(looked_up, [("get_device_last_used", False)])
@@ -1463,11 +1463,12 @@ class EndToEnd(unittest.TestCase):
 
         async def timed():
             started = time.monotonic()
-            with mock.patch.object(ws, "_load_fit_helpers", fit_helpers()):
+            with mock.patch.object(ws.fetch, "_load_fit_helpers", fit_helpers()):
                 status = await ws.build_weekly_status(client, "2026-03-07", tz=TZ_NAME, now=NOW)
             return status, time.monotonic() - started
 
-        with mock.patch.object(ws, "DEADLINE_S", 1.0), mock.patch.object(ws, "CALL_TIMEOUT_S", 0.6):
+        report, fetch = (mock.patch(f"weekly_status.{m}.CALL_TIMEOUT_S", 0.6) for m in ("report", "fetch"))
+        with mock.patch("weekly_status.base.DEADLINE_S", 1.0), report, fetch:  # round one, the chains, _left
             status, took = asyncio.run(timed())
         # About 1.0 s with the deadline; at least 2.1 s without it (0.6 s weigh-in timeout + 1.5 s FIT).
         self.assertLess(took, 1.8)
@@ -2001,7 +2002,7 @@ class Tool(unittest.TestCase):
         self.addCleanup(env.stop)
 
     def call(self, **kw):
-        with mock.patch.object(ws, "_load_fit_helpers", fit_helpers()):
+        with mock.patch.object(ws.fetch, "_load_fit_helpers", fit_helpers()):
             return asyncio.run(self.tools["get_weekly_status"](**kw))
 
     def test_unset_or_bad_report_tz_is_error_text(self):
@@ -2071,7 +2072,7 @@ class Tool(unittest.TestCase):
                 self.assertEqual(self.call(end_date="2026-03-07"), expected)
                 self.assertEqual(self.client.names(), ["get_device_last_used"])
         self.client = FakeClient(delay={"get_device_last_used": 0.6})
-        with mock.patch.object(ws, "CALL_TIMEOUT_S", 0.2):
+        with mock.patch("weekly_status.report.CALL_TIMEOUT_S", 0.2):
             out = self.call(end_date="2026-03-07")
         self.assertTrue(out.startswith("Error: timeout after "), out)
         # A 404 on the first call is no data: the JSON stays.
@@ -2088,10 +2089,10 @@ class Tool(unittest.TestCase):
     def test_crashes_leave_the_tool(self):
         # A bug is not answered as text, a rendering bug included. It reaches launch.py's tool-error
         # wrapper, which logs its traceback under a ref.
-        with mock.patch.object(ws, "build_weekly_status", side_effect=KeyError("https://x.invalid/u/name")):
+        with mock.patch("weekly_status.report.build_weekly_status", side_effect=KeyError("https://x.invalid/u/name")):
             with self.assertRaises(KeyError):
                 self.call(end_date="2026-03-07")
-        with mock.patch.object(ws, "render_text", side_effect=ValueError("Unknown format code 'd'")):
+        with mock.patch("weekly_status.report.render_text", side_effect=ValueError("Unknown format code 'd'")):
             with self.assertRaises(ValueError) as ctx:
                 self.call(end_date="2026-03-07", text_format="markdown")
         self.assertNotIsInstance(ctx.exception, sc.BadArgument)
@@ -2195,7 +2196,7 @@ class KeyMode(unittest.TestCase):
 
     def test_systemic_first_failure_keeps_the_skip_reasons(self):
         client = KeyModeClient(fail={"connectapi": GarminConnectTooManyRequestsError("Too many requests (429)")})
-        with mock.patch.object(ws, "_load_fit_helpers", fit_helpers()):
+        with mock.patch.object(ws.fetch, "_load_fit_helpers", fit_helpers()):
             results = asyncio.run(
                 sc.fetch_all(
                     ws._round1_calls(client, dt.date(2026, 3, 1), dt.date(2026, 3, 7)),
@@ -2240,7 +2241,7 @@ class KeyMode(unittest.TestCase):
         ws.register_tools(App(), lambda: KeyModeClient(), key_mode=True)
         with (
             mock.patch.dict(os.environ, {"REPORT_TZ": TZ_NAME}),
-            mock.patch.object(ws, "_load_fit_helpers", fit_helpers()),
+            mock.patch.object(ws.fetch, "_load_fit_helpers", fit_helpers()),
         ):
             status = json.loads(asyncio.run(tools["get_weekly_status"](end_date="2026-03-07")))
         self.assertEqual(status["key_mode_note"], sc.KEY_MODE_NOTE)
@@ -2361,7 +2362,7 @@ class TrainingPlanCounts(unittest.TestCase):
         async def nothing(*a, **k):
             return False, None
 
-        with mock.patch.object(ws, "plan_counts", nothing):
+        with mock.patch("weekly_status.report.plan_counts", nothing):
             return build(**kw)
 
     @staticmethod
@@ -2447,7 +2448,7 @@ class TrainingPlanCounts(unittest.TestCase):
         self.assertEqual(self.stable(self.build_with(fake_tracking(account=""))), golden)
         gate = threading.Event()
         self.addCleanup(join_plan_threads, gate)
-        with mock.patch.object(ws, "PLAN_TIMEOUT_S", 0.05), self.assertLogs(self.ds.log, "WARNING"):
+        with mock.patch("weekly_status.report.PLAN_TIMEOUT_S", 0.05), self.assertLogs(self.ds.log, "WARNING"):
             out = self.build_with(fake_tracking(gate=gate))
         self.assertNotIn("training_plan", out)
         join_plan_threads(gate)
@@ -2519,7 +2520,7 @@ class Checkins(unittest.TestCase):
         async def nothing(*a, **k):
             return None
 
-        with mock.patch.object(ws, "checkins_week", nothing):
+        with mock.patch("weekly_status.report.checkins_week", nothing):
             golden = self.stable(build(text_format="markdown"))
         self.assertEqual(self.stable(build(text_format="markdown")), golden)
         self.checkin.configure(lambda hint, day: None)  # a reader for the day only: no span read
@@ -2631,7 +2632,7 @@ class Checkins(unittest.TestCase):
         gate = threading.Event()
         self.addCleanup(join_checkin_threads, gate)
         self.checkin.configure(lambda hint, day: None, lambda hint, a, b: gate.wait(5) and [])
-        with mock.patch.object(ws, "PLAN_TIMEOUT_S", 0.05), self.assertLogs(self.ds.log, "WARNING"):
+        with mock.patch("weekly_status.report.PLAN_TIMEOUT_S", 0.05), self.assertLogs(self.ds.log, "WARNING"):
             out = build()
         self.assertNotIn("checkins", out)
         join_checkin_threads(gate)

@@ -316,8 +316,8 @@ class PasswordStep(Case):
         self.login = self.make_login()
         self.login.submit_password("s1", self.email, self.password)
         self.assertEqual(seen, ["<redacted> <redacted>"])
-        self.assertNotIn(self.email, tool_errors._SECRETS)
-        self.assertNotIn(self.password, tool_errors._SECRETS)
+        self.assertNotIn(self.email, tool_errors.registered_secrets())
+        self.assertNotIn(self.password, tool_errors.registered_secrets())
 
 
 class OwnerSecretNeverReachesGarmin(Case):

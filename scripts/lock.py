@@ -89,7 +89,7 @@ LINUX_TARGET = (
 # the file's own pin when constraints.txt has none). constrained: resolve under constraints.txt.
 # minus: recipes whose packages are left out of this file (they are installed from that file).
 # pinned_alone: packages added without their dependencies, at the file's own pin. left_out: packages of the
-# resolve this file leaves out on purpose (each with its reason beside it; scripts/ci-checks.py's
+# resolve this file leaves out on purpose (each with its reason beside it; scripts/cichecks/install.py's
 # EXTRA_EXPECTED_CONFLICTS lists the `pip check` line each one causes). cooldown: `--upgrade` adds
 # --uploaded-prior-to. oneline: "name==version --hash=..." on one line (the key client's file).
 RECIPES = {

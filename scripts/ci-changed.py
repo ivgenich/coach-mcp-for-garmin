@@ -21,8 +21,12 @@ A quick check before a commit, not CI: the whole set runs with scripts/ci-local.
   compose files, the Dockerfile, the workflows and the docs by path), else, for a file in a folder
   of a folder (ext/tests/fixtures/...; not ext/tests itself), every test that names that folder;
 - a changed module X_part.py whose X.py in the same folder imports it also counts as X (a module split into
-  parts behind a facade: plan_engine_*.py behind plan_engine.py, launch_logging.py, worker_garmin.py), since
+  parts behind a facade: launch_logging.py behind launch.py, worker_garmin.py behind worker.py), since
   the tests load the facade;
+- a Python file of a package, ext/<pkg>/... or scripts/<pkg>/... (not a test folder), counts as the package
+  <pkg>, never as its own base name (checks.py, fill.py, __init__.py are names many files share): the tests
+  that load <pkg>, the tests named test_<pkg>*.py and the tests that name <pkg>.py or a path in <pkg>/. A
+  package of scripts/ is also every script of scripts/ that imports it: the tests that name that script;
 - a file under evals/ is the eval tests (evals/tests/test_*.py, run with the evals venv) that load or name it,
   else name its folder, plus the tests of the two suites that name its file; never the folder fallback above
   (evals/tests' name "tests" would pick most of ext/tests). With no eval test found, the note says how to run
@@ -51,6 +55,8 @@ TESTS = ("ext/tests", "scripts/tests")
 EVAL_TESTS = "evals/tests"
 EVALS_HINT = "python -B -m unittest discover -s evals/tests -t . (the evals venv)"
 MODULES = ("ext", *TESTS)
+# The folders whose sub-folders are packages (ext/<pkg>/, scripts/<pkg>/), the test folders left out.
+PACKAGE_ROOTS = ("ext", "scripts")
 # The Timings tests: every test module of the two suites has its row in scripts/ci-unittest-timings.json.
 TIMINGS_TEST = "scripts/tests/test_ci_unittest_parallel.py"
 
@@ -108,6 +114,19 @@ def loads(text: str, names: set[str]) -> set[str]:
     return found & names
 
 
+def module_name(path: str) -> str | None:
+    """The module a Python file is, as the tests load it: its own name in a module folder, the package's name
+    for a file of a package (ext/<pkg>/..., scripts/<pkg>/...); None for any other file."""
+    if not path.endswith(".py"):
+        return None
+    if os.path.dirname(path) in MODULES:
+        return os.path.basename(path)[:-3]
+    parts = path.split("/")
+    if len(parts) >= 3 and parts[0] in PACKAGE_ROOTS and parts[1] != "tests":
+        return parts[1]
+    return None
+
+
 def facades(path: str, sources: dict[str, str]) -> list[str]:
     """The modules X of PATH's folder that PATH (X_part.py) is a part of: X.py exists and imports it."""
     folder, name = os.path.dirname(path), os.path.basename(path)[:-3]
@@ -144,20 +163,50 @@ def eval_hits(path: str, eval_sources: dict[str, str]) -> set[str]:
     return hit
 
 
+def package_hits(
+    path: str, tests: list[str], sources: dict[str, str], direct: dict[str, set[str]], scripts: dict[str, str]
+) -> set[str]:
+    """The tests a changed file of a package selects (see the module docstring)."""
+    pkg = module_name(path) or ""
+    root = path.split("/")[0]
+    names = [pkg, *facades(f"{root}/{pkg}.py", sources)]
+    hit = {
+        t
+        for t in tests
+        if any(
+            name in direct[t]
+            or named(f"test_{name}", os.path.basename(t)[:-3])
+            or os.path.basename(t).startswith(f"test_{name}_")
+            or named(f"{name}.py", sources[t])
+            or re.search(r"(?<![\w.-])" + re.escape(name) + "/", sources[t]) is not None
+            for name in names
+        )
+    }
+    # A script that imports the package (scripts/ci-checks.py and scripts/cichecks/): the tests that name it.
+    for script, text in scripts.items():
+        if pkg in loads(text, {pkg}):
+            base = os.path.basename(script)
+            hit |= {t for t in tests if named(base, sources[t])}
+    return hit
+
+
 def select(
     changed: list[str],
     sources: dict[str, str],
     added: set[str] | frozenset[str] = frozenset(),
     eval_sources: dict[str, str] | None = None,
+    scripts: dict[str, str] | None = None,
 ) -> tuple[list[str], list[str]]:
     """(the test modules to run, a note per changed file, then one for a test module added or removed).
-    SOURCES: {path: text} of every .py file of the module folders (ext/, ext/tests/ and scripts/tests/);
-    ADDED: the changed paths that are new; EVAL_SOURCES: {path: text} of evals/tests/test_*.py."""
+    SOURCES: {path: text} of every .py file of the module folders (ext/, ext/tests/ and scripts/tests/) and
+    of the packages (ext/<pkg>/, scripts/<pkg>/); ADDED: the changed paths that are new; EVAL_SOURCES:
+    {path: text} of evals/tests/test_*.py; SCRIPTS: {path: text} of scripts/*.py."""
     eval_sources = eval_sources or {}
+    scripts = scripts or {}
     tests = sorted(p for p in sources if os.path.basename(p).startswith("test") and os.path.dirname(p) in TESTS)
-    # A deleted module of a module folder is still a module: the tests that load or name it now fail.
-    gone = {p for p in changed if p.endswith(".py") and os.path.dirname(p) in MODULES and p not in sources}
-    names = {os.path.basename(p)[:-3] for p in [*sources, *gone]}
+    # A deleted module of a module folder or a package is still a module: the tests that load or name it fail.
+    gone = {p for p in changed if module_name(p) is not None and p not in sources}
+    names = {n for n in map(module_name, [*sources, *gone]) if n is not None}
     direct = {t: loads(sources[t], names) | {os.path.basename(t)[:-3]} for t in tests}
     chosen: set[str] = set()
     notes = []
@@ -173,7 +222,10 @@ def select(
                 else f"{path}: no test names it; the eval tests: {EVALS_HINT}"
             )
             continue
-        if module:
+        package = module and os.path.dirname(path) not in MODULES
+        if package:
+            hit = package_hits(path, tests, sources, direct, scripts)
+        elif module:
             hit = set()
             for name in [os.path.basename(path)[:-3], *facades(path, sources)]:
                 hit |= {
@@ -212,13 +264,36 @@ def select(
 
 
 def read_sources() -> dict[str, str]:
+    """{path: text} of the .py files of the module folders and of every package (ext/<pkg>/, scripts/<pkg>/)."""
     sources = {}
     for folder in MODULES:
         for name in sorted(os.listdir(os.path.join(ROOT, folder))):
             if name.endswith(".py"):
                 with open(os.path.join(ROOT, folder, name), encoding="utf-8") as f:
                     sources[f"{folder}/{name}"] = f.read()
+    for root in PACKAGE_ROOTS:
+        for pkg in sorted(os.listdir(os.path.join(ROOT, root))):
+            if pkg == "tests" or not os.path.isdir(os.path.join(ROOT, root, pkg)):
+                continue
+            for here, dirs, files in os.walk(os.path.join(ROOT, root, pkg)):
+                dirs[:] = sorted(d for d in dirs if d != "__pycache__")
+                for name in sorted(files):
+                    if name.endswith(".py"):
+                        full = os.path.join(here, name)
+                        with open(full, encoding="utf-8") as f:
+                            sources[os.path.relpath(full, ROOT).replace(os.sep, "/")] = f.read()
     return sources
+
+
+def read_scripts() -> dict[str, str]:
+    """{path: text} of scripts/*.py: a package of scripts/ is tested through the scripts that import it."""
+    found = {}
+    folder = os.path.join(ROOT, "scripts")
+    for name in sorted(os.listdir(folder)):
+        if name.endswith(".py"):
+            with open(os.path.join(folder, name), encoding="utf-8") as f:
+                found[f"scripts/{name}"] = f.read()
+    return found
 
 
 def read_eval_sources() -> dict[str, str]:
@@ -241,7 +316,7 @@ def main(argv: list[str]) -> int:
         detail = (getattr(e, "stderr", "") or str(e)).strip().splitlines()[-1:]
         print(f"ci-changed: git cannot name the change: {' '.join(detail)}", file=sys.stderr)
         return 2
-    chosen, notes = select(changed, read_sources(), added, read_eval_sources())
+    chosen, notes = select(changed, read_sources(), added, read_eval_sources(), read_scripts())
     print(f"ci-changed: {len(changed)} changed file(s) since {base}; {len(chosen)} test module(s)", file=sys.stderr)
     for note in notes:
         print(f"  {note}", file=sys.stderr)

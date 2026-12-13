@@ -38,13 +38,13 @@ HASH_LEN = 16
 FINGERPRINT_KINDS = ("system", "instructions", "project_text", "tools", "user")
 # (name, file, constant): the server's rules versions, read with ast (never imported: no upstream needed).
 RULES = (
-    ("daily", "ext/daily_status.py", "RULES_VERSION"),
-    ("weekly", "ext/weekly_status.py", "RULES_VERSION"),
+    ("daily", "ext/daily_status/consts.py", "RULES_VERSION"),
+    ("weekly", "ext/weekly_status/base.py", "RULES_VERSION"),
     ("compare_periods", "ext/compare_periods.py", "RULES_VERSION"),
-    ("analyze_activity", "ext/analyze_activity.py", "ANALYSIS_RULES_VERSION"),
-    ("plan", "ext/plan_engine.py", "RULES_VERSION"),
+    ("analyze_activity", "ext/analyze_activity/rules.py", "ANALYSIS_RULES_VERSION"),
+    ("plan", "ext/plan_engine/__init__.py", "RULES_VERSION"),
     ("plan_fitness", "ext/plan_fitness.py", "FITNESS_RULES_VERSION"),
-    ("plan_review", "ext/plan_review.py", "REVIEW_RULES_VERSION"),
+    ("plan_review", "ext/plan_review/rules.py", "REVIEW_RULES_VERSION"),
     ("history", "ext/history_extract.py", "RULES_VERSION"),
 )
 # Judge prompt versions, whichever name evals/grading/judge.py exposes (JUDGE_PROMPT_VERSION from 1.2.5).

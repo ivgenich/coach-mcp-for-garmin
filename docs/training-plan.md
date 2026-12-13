@@ -145,7 +145,7 @@ The Claude project instructions repeat this ([recipes/coach-project/instructions
 ## Plan rules v7
 
 Every plan is built by fixed rules: the same inputs and the same Garmin numbers give the same plan, byte for byte
-(`content_hash`). The rules are plan rules version 7 (`RULES_VERSION` in `ext/plan_engine.py`; every number is in
+(`content_hash`). The rules are plan rules version 7 (`RULES_VERSION` in `ext/plan_engine/__init__.py`; every number is in
 its `RULES`, a 5K's, 10K's or custom race's own numbers in `RULES["by_distance"]`). Each plan answer carries it as
 `rules_version`; a plan stored under an older version says `rules_changed` until it is previewed again.
 
@@ -660,7 +660,7 @@ said nothing.
 
 A plan for a bike A race (`sport` `bike`, step B of 1.2.0) schedules rides only (`plan_sports` `bike`, the
 default for a bike race): a run or swim on the calendar stays a fixed session, as a TrainingPeaks workout does
-in a run plan. The rules live in `ext/plan_bike.py` (`RULES`) and the planner in `ext/plan_ride.py`; a run
+in a run plan. The rules live in `ext/plan_bike.py` (`RULES`) and the planner in `ext/plan_ride/`; a run
 plan never reaches them (`plan_engine.multisport`), so G1-G8 are unchanged byte for byte.
 
 - **The event.** `distance_km` from 20 to 400, or the expected duration as `goal_time` (0:30:00 to 17:00:00);
@@ -774,7 +774,7 @@ sport](#b-races-and-overrides-in-every-sport).
 
 A plan for a swim A race (`sport` `swim`, step C of 1.2.0) schedules swims only, in a pool or open water:
 `distance_km` from 0.4 to 10 (`3.8`, `1500m` and `3.8km` are read alike), with `race_distance` left out or
-`custom` (the plan echoes `custom` and `distance_m`). `ext/plan_swim.py` holds the rules (`SWIM_RULES`); `plan_multi.build_multi` hands the plan there, and the
+`custom` (the plan echoes `custom` and `distance_m`). `ext/plan_swim/` holds the rules (`SWIM_RULES`, in `rules.py`); `plan_multi.build_multi` hands the plan there, and the
 answer has the run plan's shape with metres in place of km. A run plan is unchanged by the swim inputs (G1-G8 are
 byte for byte the same).
 
@@ -1080,7 +1080,7 @@ plan kept is undone and refused with that rule.
 
 A triathlon A race (`sport` `tri`; the tools also take `triathlon`) and any race that schedules more than one
 sport (`plan_sports` lists them, with the race's own sport, for example a half marathon with `run,bike`) are built
-by the coordinator in `ext/plan_multi.py` (`build_combined`; the rules in `MULTI_RULES` and `ext/plan_tri.py`).
+by the coordinator in `ext/plan_multi/` (`build_combined`; the rules in `MULTI_RULES` and `ext/plan_tri.py`).
 `plan_sports` without the race's own sport is refused; a sport left out of `plan_sports` is not planned, and its
 sessions on the Garmin calendar stay fixed sessions the plan works around. A supporting sport (planned, but not
 the race's) is sized for a race of its own (`MULTI_RULES`): a 10K for the runs, 60 km for the rides and 1500 m for
@@ -2084,7 +2084,7 @@ fixed text instead (see below). `plan_get` still shows the latest draft, with a 
 A plan becomes active through `plan_activate` (below, also with `PLAN_WRITES` off) or on its first
 `plan_commit`. Tracking works on the plan's own sessions (date, sport, role), not on Garmin writes; a
 session's Garmin workout id (`plan_commit`) is only an extra link. Rules
-(`ext/plan_tracking.py`):
+(`ext/plan_tracking/links.py`):
 
 - An activity completes a session of the same sport from 1 day before to 1 day after its date
   (`status_common.match_completion_pairs`), never an activity that started before the plan was activated.
@@ -2361,7 +2361,7 @@ replays), and joins only with both `PLAN_WRITES=on` and `PLAN_TRACKING=on`.
 
 ## Plan review rules v2
 
-`ext/plan_review.py` (`REVIEW_RULES_VERSION = 2`, release 1.3.0; the numbers in `REVIEW_RULES`). A week is Monday to Sunday;
+`ext/plan_review/rules.py` (`REVIEW_RULES_VERSION = 2`, release 1.3.0; the numbers in `REVIEW_RULES`). A week is Monday to Sunday;
 every change targets the week after the reviewed one (A8: today), only while that week has not ended. A
 session counts as due once it is settled (done, partial, replaced or missed); a run counts up to its planned
 km.
@@ -2644,7 +2644,7 @@ versions 5, 6 and 7 below still hold, and some are told only here.
 
 ### Plan rules v7: the fixes
 
-`RULES_VERSION = 7` in `ext/plan_engine.py` (release 1.2.4). Rules v7 are [v6](#plan-rules-v6) with three
+`RULES_VERSION = 7` in `ext/plan_engine/__init__.py` (release 1.2.4). Rules v7 are [v6](#plan-rules-v6) with three
 fixes: a plan-engine finding left open in 1.2.3, one from the 1.2.4 review, and one the first left in
 G2. A plan stored under v6 says `rules_changed` until it is previewed again. The first changes sessions in a run's
 base deload after base weeks of strides; G2, G4, G5, G7 and G13 change in that week (below), and every golden in
@@ -2689,7 +2689,7 @@ G3, G6 and G17-G19) and names more weeks in a triathlon's `fewer_run_days` (G13-
   under the 4 km easy minimum, so they are one run. A triathlon's run already had both rules (`_cap_at_long_run`,
   `fewer_run_days`). Now in a plan of runs the long run takes what an easy or strides run of the week's split has
   over it (not in a week with a blocked date, whose runs rule 11 holds), 100 m at a time from the longest such run,
-  so the week keeps its km, up to the long run's own caps (`plan_engine_fill._long_most`: a normal week's long target; a
+  so the week keeps its km, up to the long run's own caps (`plan_engine.fill_parts._long_most`: a normal week's long target; a
   reduced week's share of the week, the distance's longest long run, the time cap and the long run it scales; and
   the calendar's room, rule 3's late limit and rule 7's B-race limit on its day): G2's week 4 is a 7.5 km strides
   run and a 7.6 km long run. What the long run cannot take stays on the easy runs (cutting them to the long run
@@ -2724,7 +2724,7 @@ G3, G6 and G17-G19) and names more weeks in a triathlon's `fewer_run_days` (G13-
 
 ### Plan rules v6
 
-`RULES_VERSION = 6` in `ext/plan_engine.py` (release 1.2.3). Rules v6 are [v5](#plan-rules-v5) with the fixes
+`RULES_VERSION = 6` in `ext/plan_engine/__init__.py` (release 1.2.3). Rules v6 are [v5](#plan-rules-v5) with the fixes
 below, the plan-engine findings the 1.2.2 review left open. A plan stored under v5 says `rules_changed` until it is
 previewed again. The first item changes sessions in weeks with a blocked date on the long run's or a quality
 run's day, the third builds plans that v5 refused, the one on a blocked swim day beside the long swim changes swims
@@ -2740,7 +2740,7 @@ others change warnings only. G1-G19 change only in
   Sunday's easy runs were both gone). Such a day now takes no share of the easy km, so the other easy runs
   stay as they are. The easy run whose day the moved session takes is still lost, and `blocked_run_dropped`
   names it, with its date in `dates`: "week 5: the 4.1 km run on 2028-01-01, whose day a session moved off a
-  blocked date takes" (`plan_engine_fill._runs_displaced`; an easy run the new layout has on a day that held none
+  blocked date takes" (`plan_engine.fill_parts._runs_displaced`; an easy run the new layout has on a day that held none
   counts as that run kept). A day is said so only when the week without blocked dates has the session now on
   it (its role or key) on a blocked date, and such a day is named first; a day the new layout gives to a
   session from an open day says "whose day the week's new layout gives to another session" (it said the
@@ -2760,7 +2760,7 @@ others change warnings only. G1-G19 change only in
   2027-12-07 (the load cap would hold it at 4.0 km without the blocked date)", or "(the load cap would drop it
   without the blocked date)". The second number is found by the cap's own cuts on the week without blocked
   dates in the blocked week's place, as the plan stands when that week is placed
-  (`plan_engine_load._lost_after_cap`); a cut a later pass makes (after a moved session, an override) is not in it.
+  (`plan_engine.cap._lost_after_cap`); a cut a later pass makes (after a moved session, an override) is not in it.
   In a plan of runs only: a plan of several sports caps the load of all its sports together and keeps the
   plain text. Report only: no session changes.
 - **Two given counts: the supporting sport's yields.** The item above lets a supporting sport's
@@ -2850,7 +2850,7 @@ others change warnings only. G1-G19 change only in
 
 ### Plan rules v5
 
-`RULES_VERSION = 5` in `ext/plan_engine.py` (release 1.2.2). Rules v5 are [v4](#plan-rules-v4) with the fixes
+`RULES_VERSION = 5` in `ext/plan_engine/__init__.py` (release 1.2.2). Rules v5 are [v4](#plan-rules-v4) with the fixes
 below, the plan-engine items the 1.2.0 review left open. A plan stored under v4 says `rules_changed` until it is
 previewed again; accepting a weekly review's changes (`plan_preview` with `accept_changes`) is no such preview:
 it patches the stored weeks, so the new version keeps the stored plan's rules version and still says
@@ -3085,7 +3085,7 @@ answer; a run never does.
 
 ### Plan rules v3
 
-`RULES_VERSION = 3` in `ext/plan_engine.py` (until 1.1.2). Rules v3 are [rules 1-11](#rules-1-to-11) of
+`RULES_VERSION = 3` in `ext/plan_engine/__init__.py` (until 1.1.2). Rules v3 are [rules 1-11](#rules-1-to-11) of
 [v1](#plan-rules-v1) unchanged, plus [rules 12 and 13](#rules-12-and-13). Rules v2 (1.1.0) had the same rules, except that
 a ratio cut of a normal week's long run could take it below the last normal week's long run (rule 12).
 
@@ -3097,7 +3097,7 @@ plan without recorded load (`missing: training_load`) has v1's weeks.
 ### Plan rules v1
 
 Plans stored with `rules_version` 1 were built by [rules 1 to 11](#rules-1-to-11) alone. The current rules,
-`RULES_VERSION = 7` in `ext/plan_engine.py`, keep every one of them and add the ACWR cap ([Plan rules
+`RULES_VERSION = 7` in `ext/plan_engine/__init__.py`, keep every one of them and add the ACWR cap ([Plan rules
 v3](#plan-rules-v3)), any race distance and sport ([Plan rules v4](#plan-rules-v4)) and the review fixes of
 [Plan rules v5](#plan-rules-v5), [Plan rules v6](#plan-rules-v6) and [Plan rules v7](#plan-rules-v7).
 

@@ -1,5 +1,5 @@
 """Offline tests of evals.grading and evals.judge: the checks over hand-written golden transcripts, the
-number tokenizer, the error rules read from ext/tool_errors.py, the pass rules, the summary and compare, the
+number tokenizer, the error rules read from ext/tool_errors/, the pass rules, the summary and compare, the
 judge with a fake client, and the labelling tool. No network, no API key."""
 
 import copy

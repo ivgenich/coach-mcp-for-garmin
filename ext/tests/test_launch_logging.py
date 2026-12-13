@@ -15,6 +15,7 @@ import importlib.util
 import io
 import logging
 import os
+import secrets
 import types
 import unittest
 from unittest import mock
@@ -318,6 +319,52 @@ class UvicornLogSplit(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SecretsRegisteredLater(unittest.TestCase):
+    """A value registered after every module was imported is hidden in a log line: log_privacy's filter asks
+    tool_errors (has_secrets(), _redact_secrets()) at each record and never keeps a copy of the registry, which
+    register_secret() and secret_scope() replace whole."""
+
+    def setUp(self):
+        saved = (tool_errors.registered_secrets(), dict(tool_errors._SCOPED))
+        self.addCleanup(
+            lambda: (
+                tool_errors._restore_secrets(saved[0]),
+                tool_errors._SCOPED.clear(),
+                tool_errors._SCOPED.update(saved[1]),
+            )
+        )
+        tool_errors._restore_secrets(())  # none registered, as right after import
+
+    def line(self, value):
+        import log_privacy
+
+        stream = io.StringIO()
+        handler = logging.StreamHandler(stream)
+        handler.addFilter(log_privacy.SecretFilter())
+        logger = logging.getLogger("garmin_ext.test_registered_later")
+        logger.addHandler(handler)
+        self.addCleanup(logger.removeHandler, handler)
+        self.addCleanup(setattr, logger, "propagate", logger.propagate)
+        logger.propagate = False
+        logger.warning("a line with %s", value)
+        return stream.getvalue()
+
+    def test_a_value_registered_after_import_is_hidden(self):
+        value = "later-" + secrets.token_hex(12)
+        self.assertFalse(tool_errors.has_secrets())
+        self.assertIn(value, self.line(value))
+        tool_errors.register_secret(value)
+        self.assertTrue(tool_errors.has_secrets())
+        self.assertEqual(self.line(value), "a line with <redacted>\n")
+
+    def test_a_scoped_value_is_hidden_only_inside_its_block(self):
+        value = "scoped-" + secrets.token_hex(12)
+        with tool_errors.secret_scope(value):
+            self.assertEqual(self.line(value), "a line with <redacted>\n")
+        self.assertFalse(tool_errors.has_secrets())
+        self.assertIn(value, self.line(value))
 
 
 class StdioFullModeLogging(RealServerCase):

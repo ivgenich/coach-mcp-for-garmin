@@ -61,8 +61,8 @@ A concise example (a synthetic pool swim, shortened):
 
 ## Analysis rules v1
 
-The rules live in `ext/analyze_activity.py` (its docstring and `RULES`). Any change to a rule or a value
-raises `ANALYSIS_RULES_VERSION`, and the CHANGELOG lists the old and the new values.
+The rules live in `ext/analyze_activity/` (the package's docstring, and `RULES` in `rules.py`). Any change
+to a rule or a value raises `ANALYSIS_RULES_VERSION`, and the CHANGELOG lists the old and the new values.
 
 **The planned workout.** The Garmin calendar entry of the activity's day that Garmin linked to this
 activity; else the one entry of the same sport that day with no activity linked. Two or more: no link, and

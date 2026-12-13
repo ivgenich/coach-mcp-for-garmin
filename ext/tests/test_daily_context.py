@@ -185,7 +185,7 @@ class InRange(unittest.TestCase):
         for name, data in (("fixtures", default_data()), ("short night", short)):
             with self.subTest(case=name):
                 now = build(FakeClient(copy.deepcopy(data)), text_format="markdown")
-                with mock.patch.object(ds, "evaluate_rules", without):
+                with mock.patch("daily_status.assemble.evaluate_rules", without):
                     before = build(FakeClient(copy.deepcopy(data)), text_format="markdown")
                 self.assertEqual(before["in_range"], [])
                 self.assertTrue(now["in_range"])
@@ -336,7 +336,7 @@ class PlanContext(Quiet):
         )
 
     def test_a_failing_reader_drops_only_the_context(self):
-        with mock.patch.object(tr, "_race_days", side_effect=RuntimeError("bug")):
+        with mock.patch("plan_tracking.state._race_days", side_effect=RuntimeError("bug")):  # plan_context reads it
             out = self.daily(day(2))
         self.assertNotIn("plan_context", out)
         self.assertIn("plan", out)

@@ -1,6 +1,6 @@
 """The hardened HTML page and the form reader that /consent and /setup share.
 
-owner_auth.py (the consent page) and setup_page.py (the setup page) both serve
+owner_auth/consent.py (the consent page) and setup_page.py (the setup page) both serve
 a page where the owner types a secret, so both use one implementation of:
 
     page()            a whole HTML document with the page headers: no-store,

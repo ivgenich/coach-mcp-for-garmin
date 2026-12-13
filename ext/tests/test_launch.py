@@ -113,8 +113,8 @@ EXPECTED_PARAMS = {
     "get_daily_status": {"date", "include_sources", "probe", "text_format"},
     "get_weekly_status": {"end_date", "include_sources", "text_format"},
 }
-# The sign-in's modules; the image needs all of them.
-SIGN_IN_MODULES = ("auth_config.py", "auth_store.py", "auth_http.py", "owner_auth.py")
+SIGN_IN_MODULES = ("auth_config.py", "auth_store.py", "auth_http.py", "owner_auth/__init__.py")  # the image needs all
+SIGN_IN_MODULES += ("owner_auth/base.py", "owner_auth/provider.py", "owner_auth/consent.py", "owner_auth/asgi.py")
 
 
 def build_app(enabled=(), all_modules=False):
@@ -263,7 +263,7 @@ class OffEventLoopHook(UpstreamCase):
 
 
 @unittest.skipUnless(
-    HAVE_UPSTREAM and HAVE_STATUS_MODULES, "needs upstream garmin_mcp and ext/daily_status.py, weekly_status.py"
+    HAVE_UPSTREAM and HAVE_STATUS_MODULES, "needs upstream garmin_mcp and ext/daily_status/, weekly_status/"
 )
 class RealModules(UpstreamCase):
     """The same wiring with the real modules: names, annotations, arguments."""
@@ -702,13 +702,13 @@ class ConfigFile(unittest.TestCase):
         ):
             with self.subTest(path=path):
                 self.assertTrue(any(docker_ignores(p, path) for p in patterns), path)
-        self.assertFalse(any(docker_ignores(p, "ext/daily_status.py") for p in patterns))
+        self.assertFalse(any(docker_ignores(p, "ext/daily_status/__init__.py") for p in patterns))  # a real file
 
     def test_image_bakes_the_tool_list_where_launch_reads_it(self):
         text = read(DOCKERFILE_FILE)
         copies = {tuple(line.split()[1:]) for line in text.splitlines() if line.startswith("COPY ")}
         self.assertIn(("ext/", "/opt/garmin-ext/"), copies)
-        # launch.py reads ../config/enabled-tools.txt relative to itself.
+        # launch reads ../config/enabled-tools.txt relative to its folder (tool_policy.ENABLED_TOOLS_FILE).
         baked = os.path.normpath(os.path.join("/opt/garmin-ext", os.pardir, "config", "enabled-tools.txt"))
         self.assertIn(("config/enabled-tools.txt", baked), copies)
         # The build check validates the baked list, so the file must be there first.
@@ -753,7 +753,7 @@ class ConfigFile(unittest.TestCase):
             with self.subTest(module=name):
                 self.assertTrue(os.path.exists(os.path.join(EXT, name)), name)
                 self.assertFalse(any(docker_ignores(p, "ext/" + name) for p in patterns), name)
-                self.assertRegex(sources, rf"(?m)^import {name[:-3]}\b")
+                self.assertRegex(sources, rf"(?m)^import {name.rstrip('/').removesuffix('.py')}\b")
 
     def test_entrypoint_checks_config_before_anything_starts(self):
         code = [line for line in read(ENTRYPOINT_FILE).splitlines() if not line.lstrip().startswith("#")]
@@ -776,7 +776,7 @@ class ConfigFile(unittest.TestCase):
         for line in runs:
             self.assertRegex(line, r"^(edge_header=\$\()?\(?run_as app python /opt/garmin-ext/launch\.py\b")
         # Caddy, the edge, starts with an empty environment plus the names it needs (security review S11), and
-        # env keeps it PID 1. test_edge_files.py runs the line.
+        # env keeps it PID 1. test_edge_files_entrypoint.py runs the line.
         (caddy,) = [line for line in code if "caddy run" in line]
         self.assertTrue(caddy.startswith("exec env -i "), caddy)
         kept = {w.split("=", 1)[0] for w in caddy.split(" setpriv ", 1)[0].split()[3:]}
@@ -910,9 +910,9 @@ HOOK_ERROR = (
     "the tool-error wrapper in read_only_server_class() needs a new hook"
 )
 # The tool-error modules: launch.py imports them, so the image must ship them.
-TOOL_ERROR_MODULES = ("text_hygiene.py", "tool_errors.py", "server_instructions.py")
+TOOL_ERROR_MODULES = ("text_hygiene.py", "tool_errors/", "server_instructions.py")  # a folder: a package
 # The modules launch.py was split into (it re-exports their names); the image needs all of them.
-LAUNCH_PARTS = ("garmin_paths.py", "tool_answers.py", "feature_startup.py", "launch_logging.py")
+LAUNCH_PARTS = ("garmin_paths.py", "tool_answers.py", "feature_startup.py", "launch_logging.py", "tool_policy.py")
 
 # Failure texts as upstream answers them.
 NOT_FOUND_TEXT = (
@@ -1668,7 +1668,7 @@ class StatusToolsThroughTheServer(RealServerCase):
             raise KeyError("no-such-key")
 
         with (
-            mock.patch.object(self.launch.daily_status, "build_daily_status", broken),
+            mock.patch("daily_status.report.build_daily_status", broken),
             caught_by_the_override() as caught,
             captured_records() as records,
         ):

@@ -296,6 +296,8 @@ jobs:
         run: python -B scripts/ci-checks.py complexity
       - name: No new file over 800 lines, and no file over 800 lines grows (scripts/ci-structure.json)
         run: python -B scripts/ci-structure.py size
+      - name: Imports in ext/ go one way, to the same layer or a lower one (scripts/ci-structure.json)
+        run: python -B scripts/ci-structure.py imports
       - name: mypy, strict, on the modules mypy.ini lists
         run: mypy
       - name: mypy, check_untyped_defs, on the rest of ext, evals and lab (the modules mypy.ini does not list)
@@ -345,7 +347,7 @@ jobs:
   smoke:
     # The container smoke test, then grype on both built images (on every push, pull request and the Monday
     # cron), and on Mondays the published images too: a High or Critical finding with a fixed version fails,
-    # unless scripts/ci-checks.py lists it in IMAGE_SCAN_IGNORES (docs/maintenance.md, "Image scan findings").
+    # unless scripts/cichecks/vulns.py lists it in IMAGE_SCAN_IGNORES (docs/maintenance.md, "Image scan findings").
     name: container smoke test
     runs-on: ubuntu-24.04
     timeout-minutes: 30

@@ -43,7 +43,7 @@ STATUS_MODULES = ("daily_status", "weekly_status")
 # launch.patch() installs the mcp 2.x adapter and refuses any other mcp (the
 # image pins mcp 2.3.0), so under mcp 1.x the tests that call it are skipped.
 HAVE_UPSTREAM = importlib.util.find_spec("garmin_mcp") is not None and mcp2_compat._mcp_major() == "2"
-HAVE_STATUS_MODULES = all(os.path.exists(os.path.join(EXT, m + ".py")) for m in STATUS_MODULES)
+HAVE_STATUS_MODULES = all(os.path.exists(os.path.join(EXT, m, "__init__.py")) for m in STATUS_MODULES)  # packages
 
 READ_ONLY = {"analyze_activity", "compare_periods", "get_course_profile", "get_daily_status", "get_weekly_status"}
 # Tools that are gone; none may come back by accident.
@@ -181,7 +181,7 @@ def load_launch(test, modules=None):
     sys.modules is restored when the test ends, so no stub leaks into other
     test modules.
     """
-    names = ("launch",) + STATUS_MODULES
+    names = ("launch", "tool_policy") + STATUS_MODULES  # tool_policy afresh too: its snapshot was launch's own
     saved = {n: sys.modules.get(n) for n in names}
 
     def restore():
@@ -205,9 +205,9 @@ def load_launch(test, modules=None):
     import tool_errors
 
     test.addCleanup(tool_errors.use_local_texts, tool_errors._LOCAL["on"])
-    sys.modules.pop("launch", None)
-    if modules:
-        sys.modules.update(modules)
+    for name in ("launch", "tool_policy"):
+        sys.modules.pop(name, None)
+    sys.modules.update(modules or {})
     return importlib.import_module("launch")
 
 
@@ -471,7 +471,7 @@ def handshake(server, mode):
 
 
 @unittest.skipUnless(
-    HAVE_UPSTREAM and HAVE_STATUS_MODULES, "needs upstream garmin_mcp and ext/daily_status.py, weekly_status.py"
+    HAVE_UPSTREAM and HAVE_STATUS_MODULES, "needs upstream garmin_mcp and ext/daily_status/, weekly_status/"
 )
 class RealServerCase(UpstreamCase):
     """launch.main() with the real status modules on the stdio transport, run()

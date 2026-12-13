@@ -1,7 +1,7 @@
 """The tools-file format of config/enabled-tools.txt, for the scripts in this folder.
 
 One tool name per line; text after '#', whitespace and blank lines are ignored: the rule of
-ext/launch.py's parse_tool_list(), which reads the file in the server (the scripts do not import the
+ext/tool_policy.py's parse_tool_list(), which reads the file in the server (the scripts do not import the
 server). scripts/test-protocol.py, scripts/test-signin.py and scripts/live-check.py read the file
 through this module; the shell scripts (deploy.sh, ci-smoke.sh, ci-compose.sh) apply the same rule with
 sed. Standard library only.

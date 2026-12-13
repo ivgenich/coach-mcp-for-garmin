@@ -136,7 +136,7 @@ class DueCompletion(unittest.TestCase):
             }
         }
         fx["activities"] = [act(1, day(0)), act(2, day(2)), act(3, day(4))]
-        with mock.patch.object(ws, "_load_fit_helpers", tws.fit_helpers()):
+        with mock.patch("weekly_status.fetch._load_fit_helpers", tws.fit_helpers()):
             out = asyncio.run(
                 ws.build_weekly_status(
                     tws.FakeClient(fx),

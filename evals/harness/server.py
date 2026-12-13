@@ -8,8 +8,10 @@ and HTTP layer). Tools are listed and called with the official mcp client in mem
 model sees exactly what a client of the server sees. No network, no port, no product change.
 
 Patched for the life of the server, in the harness only:
-- status_common.now_local / today_local: the frozen clock (the status tools' "today", the bad-input date hint);
-- status_common._utc_stamp / weekly_status._utc_stamp: the frozen clock in UTC (sources' fetched_at);
+- status_common.now_local / today_local (on the package and in status_common.clock): the frozen clock (the
+  status tools' "today", the bad-input date hint);
+- status_common._utc_stamp and weekly_status._utc_stamp (each on the package and in the module that reads it,
+  status_common.fetch and weekly_status.base): the frozen clock in UTC (sources' fetched_at);
 - tool_errors.new_ref: FIXED_REF, so an internal error always reads "(ref 0badc0de)";
 - with history other than "off": the history tools over an in-memory fixture (evals/harness/history.py);
 - with writes other than "off": Stage 2's real plan_commit and plan_cancel, as PLAN_WRITES=on serves them
@@ -349,11 +351,12 @@ def _start(
 
     # The clock and the ref.
     utc_stamp = moment.astimezone(dt.timezone.utc).replace(microsecond=0).isoformat()
-    sc = ext.status_common
-    stack.enter_context(mock.patch.object(sc, "now_local", lambda zone: moment.astimezone(zone)))
-    stack.enter_context(mock.patch.object(sc, "today_local", lambda zone: moment.astimezone(zone).date()))
-    stack.enter_context(mock.patch.object(sc, "_utc_stamp", lambda: utc_stamp))
-    stack.enter_context(mock.patch.object(ext.weekly_status, "_utc_stamp", lambda: utc_stamp))
+    # On the package (other modules call sc.today_local) and where status_common's own code reads each one.
+    for where in ("status_common", "status_common.clock"):
+        stack.enter_context(mock.patch(f"{where}.now_local", lambda zone: moment.astimezone(zone)))
+        stack.enter_context(mock.patch(f"{where}.today_local", lambda zone: moment.astimezone(zone).date()))
+    for where in ("status_common", "status_common.fetch", "weekly_status", "weekly_status.base"):
+        stack.enter_context(mock.patch(f"{where}._utc_stamp", lambda: utc_stamp))
     stack.enter_context(mock.patch.object(ext.tool_errors, "new_ref", lambda: FIXED_REF))
     if history != "off":
         history_fixture.install(stack, ext.launch, history, moment.date(), keyed)

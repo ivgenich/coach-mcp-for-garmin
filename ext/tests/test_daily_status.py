@@ -1730,7 +1730,7 @@ class EndToEnd(unittest.TestCase):
         data["schedule"] = range_schedule()
         client = FakeClient(data, slow={"lactate_threshold": 1.0})
         started = time.monotonic()
-        with mock.patch.object(ds, "DEADLINE_S", 0.4):
+        with mock.patch("daily_status.report.DEADLINE_S", 0.4):
             out = build(client)
         self.assertLess(time.monotonic() - started, 5)
         self.assertFalse(out["sources"]["lactate_threshold"]["ok"])
@@ -1906,7 +1906,7 @@ class EndToEnd(unittest.TestCase):
 
     def test_slow_source_times_out(self):
         client = FakeClient(slow={f"training_status:{DAY}": 1.0})
-        with mock.patch.object(ds, "CALL_TIMEOUT_S", 0.3):
+        with mock.patch("daily_status.report.CALL_TIMEOUT_S", 0.3):
             out = build(client)
         self.assertFalse(out["sources"]["training_status"]["ok"])
         self.assertIn("timeout", out["sources"]["training_status"]["error"])
@@ -1917,7 +1917,7 @@ class EndToEnd(unittest.TestCase):
     def test_slow_source_cut_by_report_deadline(self):
         client = FakeClient(slow={f"training_status:{DAY}": 1.0})
         started = time.monotonic()
-        with mock.patch.object(ds, "DEADLINE_S", 0.4):
+        with mock.patch("daily_status.report.DEADLINE_S", 0.4):
             out = build(client)
         self.assertFalse(out["sources"]["training_status"]["ok"])
         self.assertIn("timeout", out["sources"]["training_status"]["error"])
@@ -1928,7 +1928,7 @@ class EndToEnd(unittest.TestCase):
     @unittest.skipUnless(HAVE_UPSTREAM, NEEDS_UPSTREAM)
     def test_deadline_spent_skips_workout_details(self):
         client = FakeClient(slow={f"hrv:{PREV2}": 0.8})
-        with mock.patch.object(ds, "DEADLINE_S", 0.5):
+        with mock.patch("daily_status.report.DEADLINE_S", 0.5):
             out = build(client)
         self.assertFalse(out["sources"]["hrv_d2"]["ok"])
         detail = out["sources"]["workout_today_1"]
@@ -2490,7 +2490,8 @@ class FailedFirstCall(unittest.TestCase):
         for probe, _, key in self.FIRST:
             with self.subTest(probe=probe):
                 client = FakeClient(slow={key: 0.6})
-                with mock.patch.object(ds, "CALL_TIMEOUT_S", 0.2), self.assertRaises(sc.SystemicFailure) as ctx:
+                timeout = mock.patch("daily_status.report.CALL_TIMEOUT_S", 0.2)
+                with timeout, self.assertRaises(sc.SystemicFailure) as ctx:
                     build(client, probe=probe)
                 self.assertTrue(str(ctx.exception).startswith("timeout after "), str(ctx.exception))
                 self.assertEqual(client.calls, [key])
@@ -2566,7 +2567,7 @@ class DebugOutput(unittest.TestCase):
         # Without the pass, both would reach the answer.
         self.assertIn(RLO, json.dumps(ds._debug_entry("workout_today_1", {}, fake_curate({})), ensure_ascii=False))
         self.assertIn(RLO, " ".join(ds._debug_entry("stats", data[f"stats:{DAY}"])["keys"]))
-        with mock.patch.object(ds, "_upstream", upstream):
+        with mock.patch("daily_status.report._upstream", upstream):
             out = build(FakeClient(data), include_sources=True)
         self.assertEqual(set(out), DAILY_KEYS | {"debug"})
         self.assertIn("workout_today_1", out["debug"])
@@ -2805,7 +2806,7 @@ class Tool(unittest.TestCase):
                     self.assertEqual(self.call(date=DAY, probe=probe), expected)
                     self.assertEqual(self.client.calls, [first])
         self.client = FakeClient(slow={f"stats:{DAY}": 0.6})
-        with mock.patch.object(ds, "CALL_TIMEOUT_S", 0.2):
+        with mock.patch("daily_status.report.CALL_TIMEOUT_S", 0.2):
             out = self.call(date=DAY)
         self.assertTrue(out.startswith("Error: timeout after "), out)
         self.assertEqual(self.client.calls, [f"stats:{DAY}"])
@@ -2822,15 +2823,15 @@ class Tool(unittest.TestCase):
     def test_crashes_leave_the_tool(self):
         # A bug is not answered as text. It reaches launch.py's tool-error wrapper, which logs its
         # traceback under a ref; only BadArgument and SystemicFailure become "Error: ..." here.
-        with mock.patch.object(ds, "build_daily_status", side_effect=KeyError("https://x.invalid/u/name")):
+        with mock.patch("daily_status.report.build_daily_status", side_effect=KeyError("https://x.invalid/u/name")):
             with self.assertRaises(KeyError):
                 self.call(date=DAY)
-        with mock.patch.object(ds, "render_text", side_effect=ValueError("Unknown format code 'd'")):
+        with mock.patch("daily_status.report.render_text", side_effect=ValueError("Unknown format code 'd'")):
             with self.assertRaises(ValueError) as ctx:
                 self.call(date=DAY, text_format="markdown")
         self.assertNotIsInstance(ctx.exception, sc.BadArgument)
         # An int() failure in a value parser (the critic's "²".isdigit() case) is a crash, not bad input.
-        with mock.patch.object(ds, "_pos_int", side_effect=lambda value: int("²")):
+        with mock.patch("daily_status.extract._pos_int", side_effect=lambda value: int("²")):
             with self.assertRaisesRegex(ValueError, "invalid literal for int"):
                 self.call(date=DAY)
 
@@ -2885,7 +2886,7 @@ class OwnLoop(unittest.TestCase):
         # meanwhile. On the tool loop the report's timer ran out while that loop was blocked ("Error: timeout
         # after 1s"), although Garmin had answered in time.
         client = FakeClient(slow={f"sleep:{DAY}": 0.3})
-        with mock.patch.object(ds, "CALL_TIMEOUT_S", 0.8):
+        with mock.patch("daily_status.report.CALL_TIMEOUT_S", 0.8):
             report, blocked = self.run_beside_a_blocking_tool(client, {"date": DAY, "probe": True})
         self.assertFalse(blocked.is_error, blocked)
         self.assertFalse(report.is_error, report)
@@ -3355,7 +3356,7 @@ class PlanSection(unittest.TestCase):
         async def nothing(*a, **k):
             return None
 
-        with mock.patch.object(ds, "add_plan", nothing):
+        with mock.patch("daily_status.finish.add_plan", nothing):
             return build(plan_client(), **kw)
 
     def test_switch_off_is_byte_identical(self):
@@ -3532,7 +3533,7 @@ class PlanSection(unittest.TestCase):
     def test_slow_lookup_is_cut_and_the_report_succeeds(self):
         gate = threading.Event()
         self.addCleanup(join_plan_threads, gate)
-        with mock.patch.object(ds, "PLAN_TIMEOUT_S", 0.05), self.assertLogs(ds.log, "WARNING") as logs:
+        with mock.patch("daily_status.plan.PLAN_TIMEOUT_S", 0.05), self.assertLogs(ds.log, "WARNING") as logs:
             started = time.monotonic()
             out = self.build_with(fake_tracking(gate=gate))
         self.assertLess(time.monotonic() - started, 2.5)  # the held lookup is not waited for
@@ -4253,7 +4254,7 @@ class CheckinInStatus(unittest.TestCase):
         self.assertNotIn("secret", "\n".join(logs.output))
         gate = threading.Event()
         self.addCleanup(join_checkin_threads, gate)
-        with mock.patch.object(ds, "PLAN_TIMEOUT_S", 0.05), self.assertLogs(ds.log, "WARNING") as logs:
+        with mock.patch("daily_status.finish.PLAN_TIMEOUT_S", 0.05), self.assertLogs(ds.log, "WARNING") as logs:
             started = time.monotonic()
             out = self.build_with(fake_checkin(checkin(symptoms="chest_fever_aches"), gate=gate))
         self.assertLess(time.monotonic() - started, 2.5)
@@ -4991,7 +4992,7 @@ class RulesV6Shadow(unittest.TestCase):
             ds.log_shadow(shadow)
             ds.log_shadow(shadow)
         self.assertEqual(len([r for r in logs.records if r.levelno == logging.INFO]), 1)
-        with mock.patch.object(ds, "SHADOW_DATES_MAX", 3):
+        with mock.patch("daily_status.finish.SHADOW_DATES_MAX", 3):
             for n in range(6):
                 ds._first_shadow_of(f"2026-01-0{n + 1}")
             self.assertEqual(list(ds._SHADOW_LOGGED), ["2026-01-04", "2026-01-05", "2026-01-06"])
@@ -5028,7 +5029,7 @@ class RulesV6Shadow(unittest.TestCase):
                 raise RuntimeError("can't start new thread")
             return await real(work, timeout, what=what, **kw)
 
-        with mock.patch.object(ds, "plan_call", plan_call), self.assertLogs(ds.log, "WARNING") as logs:
+        with mock.patch("daily_status.finish.plan_call", plan_call), self.assertLogs(ds.log, "WARNING") as logs:
             out = self.build_with(shadow_checkin(checkin(feel=3), CHEST_2D))
         self.assertEqual(CheckinInStatus.stable(out), golden)
         self.assertEqual(len(logs.output), 1)
@@ -5075,7 +5076,7 @@ class RulesV6Shadow(unittest.TestCase):
         self.assertNotIn("secret", "\n".join(logs.output))
         gate = threading.Event()
         self.addCleanup(join_shadow_threads, gate)
-        with mock.patch.object(ds, "SHADOW_TIMEOUT_S", 0.05), self.assertLogs(ds.log, "WARNING") as logs:
+        with mock.patch("daily_status.finish.SHADOW_TIMEOUT_S", 0.05), self.assertLogs(ds.log, "WARNING") as logs:
             started = time.monotonic()
             out = self.build_with(shadow_checkin(checkin(feel=3), CHEST_2D, gate=gate))
         self.assertLess(time.monotonic() - started, 2.5)

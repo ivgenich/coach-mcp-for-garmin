@@ -5,7 +5,7 @@ the 7-day average, and so on). After about four weeks of reports, and of you
 tapping how you felt on the report page, this one-time routine compares the two
 and stores proposals in the page's calibration tab. It changes nothing by
 itself: you approve a proposal, then the threshold is changed in
-`ext/daily_status.py` and redeployed.
+`ext/daily_status/consts.py` and redeployed.
 
 The counting is done by a fixed Python script inside the prompt, not by the
 model, so the numbers are reproducible. The routine copies the script, checks

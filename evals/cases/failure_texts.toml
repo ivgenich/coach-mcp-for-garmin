@@ -1,5 +1,5 @@
 # Failure texts: does the model do what the server's fixed error text says? Faults make the fake Garmin client
-# raise what ext/tool_errors.py maps to the group, so the model reads the product's own text (internal errors carry
+# raise what ext/tool_errors/ maps to the group, so the model reads the product's own text (internal errors carry
 # the harness's fixed ref 0badc0de). The overlays fault_all_<group> fault every tool by name.
 
 [defaults]

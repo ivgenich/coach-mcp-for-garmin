@@ -35,7 +35,7 @@ SOURCES = {
     "scripts/tests/test_tool.py": "import test_files as fixtures_of\nNAME = 'ci-tool.py'\n",
     "ext/tests/test_lint.py": "MODULES = ('beta.py',)\n# alpha_beta.py is another name; the tests\n",
     "ext/tests/test_old.py": "import retired\n",
-    # A facade and its parts (plan_engine.py and plan_engine_*.py): the tests load the facade only.
+    # A facade and its parts (launch.py and launch_logging.py): the tests load the facade only.
     "ext/omega.py": "from omega_part import thing\n",
     "ext/omega_part.py": "thing = 1\n",
     "ext/omega_other.py": "X = 2\n",
@@ -106,15 +106,13 @@ class Select(unittest.TestCase):
         )
 
     def test_a_part_of_a_facade_counts_as_the_facade(self):
-        # R4-3 of 1.4.2: plan_engine_fill.py is loaded through plan_engine.py, which the plan tests import.
+        # R4-3 of 1.4.2: a part (launch_logging.py) is loaded through its facade (launch.py), which the tests import.
         self.assertEqual(self.chosen("ext/omega_part.py"), ["ext/tests/test_omega.py"])
         # A module the facade does not import is not a part of it.
         self.assertEqual(self.chosen("ext/omega_other.py"), [])
         src = self.cc.read_sources()
-        self.assertEqual(self.cc.facades("ext/plan_engine_fill.py", src), ["plan_engine"])
-        self.assertEqual(
-            self.cc.select(["ext/plan_engine_fill.py"], src)[0], self.cc.select(["ext/plan_engine.py"], src)[0]
-        )
+        self.assertEqual(self.cc.facades("ext/launch_logging.py", src), ["launch"])
+        self.assertEqual(self.cc.select(["ext/launch_logging.py"], src)[0], self.cc.select(["ext/launch.py"], src)[0])
         self.assertEqual(self.cc.facades("ext/checkin_tools.py", src), [])
 
     def test_eval_paths_select_eval_tests_never_the_tests_folder(self):
@@ -189,8 +187,97 @@ class Select(unittest.TestCase):
         chosen, _ = self.cc.select(["scripts/ci-changed.py"], sources)
         self.assertEqual(chosen, ["scripts/tests/test_ci_changed.py"])
         # Tests that read modules by file name: the text lint and the launch parts.
-        self.assertIn("ext/tests/test_plan_text_lint.py", self.cc.select(["ext/plan_swim.py"], sources)[0])
+        self.assertIn("ext/tests/test_plan_text_lint.py", self.cc.select(["ext/plan_tri.py"], sources)[0])
         self.assertIn("ext/tests/test_launch.py", self.cc.select(["ext/tool_answers.py"], sources)[0])
+
+
+# A package of ext/ (ext/<pkg>/) and one of scripts/ (scripts/<pkg>/, run through a script that imports it).
+PKG_SOURCES = {
+    "ext/pkg/__init__.py": "from pkg.checks import run\nfrom pkg.fill import fill\n",
+    "ext/pkg/checks.py": "def run():\n    pass\n",
+    "ext/pkg/fill.py": "def fill():\n    pass\n",
+    "ext/user.py": "import pkg\n",
+    # A package that is a part of a facade (omega.py imports omega_pkg): the tests load the facade.
+    "ext/omega.py": "import omega_pkg\n",
+    "ext/omega_pkg/__init__.py": "X = 1\n",
+    "ext/tests/test_pkg.py": "import pkg\n",
+    "ext/tests/test_pkg_more.py": "from pkg.fill import fill\n",
+    "ext/tests/test_user.py": "import user\n",
+    "ext/tests/test_omega.py": "import omega\n",
+    # Tests that read files as text: one names checks.py (another file of that name), one the package's file.
+    "ext/tests/test_checks_text.py": "SCRIPT = 'scripts/ci-checks.py'\nRULES = 'rules.py'\nINIT = '__init__.py'\n",
+    "ext/tests/test_reads_pkg.py": "TEXT = open('ext/pkg/fill.py').read()\n",
+    "ext/tests/test_reads_old.py": "TEXT = open('ext/pkg.py').read()\n",
+    "scripts/tests/test_tool.py": "NAME = 'ci-tool.py'\n",
+    "scripts/tests/test_other.py": "NAME = 'other.py'\n",
+    "scripts/toolpkg/__init__.py": "X = 1\n",
+    "scripts/toolpkg/part.py": "Y = 2\n",
+}
+PKG_SCRIPTS = {"scripts/ci-tool.py": "import toolpkg\n", "scripts/other.py": "X = 1\n"}
+
+
+class Packages(unittest.TestCase):
+    """V1 item 5 of the 1.4.3 split: a file of a package counts as the package, not as its base name."""
+
+    def setUp(self):
+        self.cc = load()
+
+    def chosen(self, *changed):
+        return self.cc.select(list(changed), PKG_SOURCES, scripts=PKG_SCRIPTS)[0]
+
+    def test_a_file_of_a_package_is_the_tests_of_the_package(self):
+        want = ["ext/tests/test_pkg.py", "ext/tests/test_pkg_more.py", "ext/tests/test_reads_old.py",
+                "ext/tests/test_reads_pkg.py"]  # fmt: skip
+        for path in ("ext/pkg/checks.py", "ext/pkg/fill.py", "ext/pkg/__init__.py", "ext/pkg/new_part.py"):
+            with self.subTest(path=path):
+                # Not test_checks_text, which names checks.py, rules.py and __init__.py of other folders.
+                self.assertEqual(self.chosen(path), want)
+
+    def test_a_deleted_file_of_a_package_still_counts(self):
+        chosen, notes = self.cc.select(["ext/pkg/gone.py"], PKG_SOURCES, scripts=PKG_SCRIPTS)
+        self.assertIn("ext/tests/test_pkg.py", chosen)
+        self.assertEqual(notes, ["ext/pkg/gone.py: 4 test module(s)"])
+
+    def test_a_package_is_a_name_tests_load(self):
+        # test_user imports user, which imports pkg: only direct loads count, as for a flat module.
+        self.assertNotIn("ext/tests/test_user.py", self.chosen("ext/pkg/checks.py"))
+        self.assertEqual(self.chosen("ext/user.py"), ["ext/tests/test_user.py"])
+
+    def test_a_package_that_is_a_part_of_a_facade_counts_as_the_facade(self):
+        self.assertEqual(self.chosen("ext/omega_pkg/__init__.py"), ["ext/tests/test_omega.py"])
+
+    def test_a_package_of_scripts_is_the_tests_of_the_scripts_that_import_it(self):
+        self.assertEqual(self.chosen("scripts/toolpkg/part.py"), ["scripts/tests/test_tool.py"])
+        self.assertEqual(self.chosen("scripts/toolpkg/__init__.py"), ["scripts/tests/test_tool.py"])
+
+    def test_module_names(self):
+        name = self.cc.module_name
+        self.assertEqual(name("ext/plan_swim/checks.py"), "plan_swim")
+        self.assertEqual(name("ext/plan_swim/sub/deep.py"), "plan_swim")
+        self.assertEqual(name("scripts/cichecks/compose.py"), "cichecks")
+        self.assertEqual(name("ext/plan_swim.py"), "plan_swim")
+        self.assertEqual(name("ext/tests/test_x.py"), "test_x")
+        # Not modules: the test folders' sub-folders (fixtures, fuzz targets), a script, a file of another type.
+        for path in ("ext/tests/fuzz/fuzz_x.py", "scripts/tests/sub/x.py", "scripts/ci-checks.py", "ext/pkg/x.sql"):
+            with self.subTest(path=path):
+                self.assertIsNone(name(path))
+
+    def test_the_repository_a_package_file_selects_what_the_flat_module_selects(self):
+        # V1 item 5: ext/plan_swim/checks.py selected test_ci_checks and not test_plan_swim.
+        src = self.cc.read_sources()
+        for flat, files in (
+            ("ext/plan_tri.py", ("checks.py", "fill.py", "__init__.py")),
+            ("ext/compare_periods.py", ("rules.py", "text.py")),
+            ("ext/plan_store.py", ("__init__.py", "base.py")),
+        ):
+            want = self.cc.select([flat], src)[0]
+            for part in files:
+                path = flat[:-3] + "/" + part
+                with self.subTest(path=path):
+                    self.assertEqual(self.cc.select([path], src)[0], want)
+        swim = self.cc.select(["ext/plan_swim/checks.py"], src)[0]
+        self.assertIn("ext/tests/test_plan_swim.py", swim)
+        self.assertNotIn("scripts/tests/test_ci_checks.py", swim)
 
 
 class CommandLine(unittest.TestCase):

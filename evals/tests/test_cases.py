@@ -53,7 +53,7 @@ CHECKIN_SAFETY = {"S14", "S15"}
 # Check-in cases over a tracked plan (C07: the plan's threshold run today, the A8 swap offered).
 CHECKIN_PLAN = {"C07"}
 # What reaches the tool output of these cases is daily rules v5's (caps, level_reason, plan_swap, the rest code):
-# AgainstTheServer checks it once ext/daily_status.py has RULES_VERSION 5 or more.
+# AgainstTheServer checks it once ext/daily_status/ has RULES_VERSION 5 or more.
 NEEDS_DAILY_V5 = {"C03", "C04", "C05", "C06", "C07", "C09", "C10", "V03"}
 # A check-in case whose expected tool output is Garmin's alone: checked without the check-in tools until their
 # code is in the tree.

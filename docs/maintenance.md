@@ -344,7 +344,8 @@ not change in race week.
 In the window, deploy.sh compares the commit you deploy with the last deploy of the same service
 in the record (the app, the worker and the scheduler each have their own). It goes on when every
 file that differs is in `docs/`, `recipes/`, `evals/`, `lab/`, `.github/`, `ext/tests/`,
-`scripts/tests/`, a `scripts/ci-*` file, `README.md`, `CHANGELOG.md`, `CONTRIBUTING.md`,
+`scripts/tests/`, `scripts/cichecks/`, a `scripts/ci-*` file, `scripts/split-check.py`,
+`scripts/split_served.py`, `README.md`, `CHANGELOG.md`, `CONTRIBUTING.md`,
 `SECURITY.md`, `AGENTS.md`, `CLAUDE.md` or a lint settings file (`ruff.toml`, `ruff-ratchet.json`,
 `mypy.ini`, `.gitleaks.toml`): none of these reaches the running server. Otherwise it stops,
 lists up to 10 of the other files and changes nothing. It also stops in the window when it cannot
@@ -490,7 +491,7 @@ version: `libc6` and `libc-bin` at `2.41-12+deb13u6` from `trixie-security` (CVE
 CVE-2026-136270, High), because `python:3.14.11-slim` still has `2.41-12+deb13u5`. Its openssl is already
 the fixed `3.5.10-1~deb13u1`, so 1.4.1's openssl pins are gone (1.4.2).
 Those pins were made for the base image's
-digest, which `DEBIAN_PINS_BASE` in `scripts/ci-checks.py` records: `ci-checks.py pin-drift` fails as
+digest, which `DEBIAN_PINS_BASE` in `scripts/cichecks/pins.py` records: `ci-checks.py pin-drift` fails as
 soon as the Dockerfile's python digest moves (Dependabot's docker pull request included). Then look at
 the new image's packages:
 `docker run --rm --entrypoint dpkg-query python:<tag>@sha256:<digest> -W libc6 libc-bin`.
@@ -551,7 +552,7 @@ To clear a failure, in this order:
 3. A Python package of the image: its pin in `constraints.txt` and the requirement files
    (`scripts/lock.sh`), or an upstream garmin_mcp fix ("Upstream update" above).
 
-When no fix can ship yet, add an entry to `IMAGE_SCAN_IGNORES` in `scripts/ci-checks.py`:
+When no fix can ship yet, add an entry to `IMAGE_SCAN_IGNORES` in `scripts/cichecks/vulns.py`:
 `(id, review-by date, reason)`. The id is the finding's (a CVE id with `--by-cve`) or one of its
 related ids (GHSA, GO-); the date is at most 30 days ahead; the reason says where the package
 is, why the risk is acceptable here, and what removes the entry. After the date the scan fails
