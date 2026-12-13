@@ -1299,7 +1299,7 @@ class RedactInternal(unittest.TestCase):
         # character when the literal was closed as '…'.
         e = th.ELLIPSIS
         for limit in range(0, 16):
-            for text in ("'x'ab'" + e, "'x'ab'c", "'x'ڀ‌ڀ'abcdefgh", "a'" + e):
+            for text in ("'x'ab'" + e, "'x'ab'c", "'x'\u0680\u200c\u0680'abcdefgh", "a'" + e):
                 got = te.redact_internal(text, limit)
                 self.assertLessEqual(len(got), max(limit, 1), (text, limit, got))
 
