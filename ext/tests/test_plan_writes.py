@@ -630,6 +630,31 @@ class Commit(Base):
         self.assertEqual(self.garmin.writes(), [])
         self.assertNotIn("TEST-ONLY", "\n".join(logs.output))
 
+    def test_a_store_failure_on_a_resumed_token_says_by_this_call(self):
+        """Review 1.4.1 C7: a token left partial by a rate limit (one workout on Garmin) and a store failure before
+        the claim on the next call answered "nothing was written to Garmin", untrue of the token. Each refusal
+        text now speaks of this call only."""
+        pid, commit = self.preview()
+        self.garmin.faults["create"] = [None, GarminConnectTooManyRequestsError("Too many")]
+        self.assertEqual(self.commit(pid, commit["token"])["status"], "partial")
+        on_garmin = len(self.garmin.library)
+        self.assertGreater(on_garmin, 0)
+        real = self.store.install_tag
+
+        def broken(*a, **k):
+            raise ps.StoreError("plans: database error")
+
+        self.store.install_tag = broken
+        with self.assertLogs("garmin_ext.plans", "WARNING"):
+            out = self.commit(pid, commit["token"])
+        self.assertEqual((out["status"], out["reason"]), ("refused", "database"), out)
+        self.assertIn("nothing was written to Garmin by this call", out["note"])
+        self.assertEqual(len(self.garmin.library), on_garmin)
+        self.store.install_tag = real
+        self.assertEqual(self.commit(pid, commit["token"])["status"], "done")
+        for text in (pw.TEXT_DB, pw.NOTE_REFUSED, pw.REFUSED_REASONS["plan_changed"]):
+            self.assertIn("by this call", text)
+
     def test_an_unexpected_failure_is_unknown_never_raised(self):
         pid, commit = self.preview()
         self.garmin.client.post = lambda *a, **k: (_ for _ in ()).throw(KeyError("bug"))
@@ -1761,6 +1786,12 @@ class Cleanup(Base):
         counts = pw.cleanup(self.store, self.garmin, TODAY, dry_run=True, sleep=lambda s: None)
         self.assertEqual(counts["rows"], self.store.live_workouts(on_or_after=TODAY))
         self.assertEqual(counts["rows"], len(keys))
+        # Review 1.4.1 C8: a row a crash left uploading before Garmin gave an id is counted by neither (the
+        # cleanup cannot find it), as the CHANGELOG and training-plan.md now say.
+        del self.store.workout_rows[(pid, keys[0])]["garmin_workout_id"]
+        counts = pw.cleanup(self.store, self.garmin, TODAY, dry_run=True, sleep=lambda s: None)
+        self.assertEqual(counts["rows"], self.store.live_workouts(on_or_after=TODAY))
+        self.assertEqual(counts["rows"], len(keys) - 1)
 
     def test_dry_run_and_run_delete_only_this_install(self):
         pid, commit = self.preview()

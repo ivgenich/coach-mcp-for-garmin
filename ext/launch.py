@@ -577,6 +577,7 @@ def _merge_checkin_effects(tool_annotations, names):
 # this module always had (tests, docs and the Dockerfile's build check use them).
 ARGUMENT_CHECKS = garmin_paths.ARGUMENT_CHECKS
 refused_argument = garmin_paths.refused_argument
+bool_number_argument = garmin_paths.bool_number_argument
 PATH_REFUSED_TEXT = garmin_paths.PATH_REFUSED_TEXT
 GarminPathRefused = garmin_paths.GarminPathRefused
 garmin_path_ok = garmin_paths.garmin_path_ok
@@ -658,10 +659,15 @@ def read_only_server_class(base, allowed):
             return super().add_tool(fn, name, *args, **kwargs)
 
         async def call_tool(self, name, arguments, context=None):
-            # A caller value that would reach a Garmin path unchecked: refused before the guard (it must not
-            # count as a call, nor start a cooldown) and before Garmin. Never logs the value.
+            # A caller value that would reach a Garmin path unchecked, or true/false for a number (the SDK would
+            # read it as 1 or 0): refused before the guard (it must not count as a call, nor start a cooldown) and
+            # before Garmin. Never logs the value.
             try:
-                refused = refused_argument(name, arguments) if name in allowed else None
+                refused = (
+                    refused_argument(name, arguments) or bool_number_argument(_tool_schema(self, name), arguments)
+                    if name in allowed
+                    else None
+                )
             except Exception:  # noqa: BLE001 - a check that breaks refuses rather than passes
                 refused = ("an argument", tool_errors.GENERIC_DETAIL)
             if refused is not None:
@@ -776,6 +782,16 @@ def read_only_server_class(base, allowed):
     return ReadOnlyFastMCP
 
 
+def _tool_schema(server, name):
+    """The tool's input schema as the SDK keeps it; None when it has none or cannot be read (then no bool check,
+    never a refused call)."""
+    try:
+        tool = server._tool_manager.get_tool(name)
+        return None if tool is None else tool.parameters
+    except Exception:  # noqa: BLE001 - an SDK without _tool_manager: the tools' own checks remain
+        return None
+
+
 def _is_input_required(result):
     """True for an InputRequiredResult (protocol 2026-07-28: the tool asks the client for input and runs again):
     passed through as is, neither a failure nor a Garmin outcome."""
@@ -807,15 +823,19 @@ def _failure(name, group, detail, text, *, exc_info=None, original=None, message
     `original` is the result the tool returned, if it returned one: a no_data
     answer keeps its structured "result" form. `message` replaces the group's
     fixed client text (one of tool_errors' own constants, never caller text).
-    Arguments are never logged,
-    and the tool name (caller text for an unknown tool) is redacted too.
+    Arguments are never logged: a bad input's text is logged with the values it
+    quotes blanked (tool_errors.mask_echoes), and the tool name (caller text for
+    an unknown tool) is redacted too.
     """
     from mcp_types import CallToolResult, TextContent
 
     _CALL_GROUP.set(group)
     ref = tool_errors.new_ref() if group == tool_errors.INTERNAL else None
     tool = tool_errors.redact(name, limit=64)
-    line = tool_errors.redact_internal(text) if ref is not None else tool_errors.redact(text)
+    if ref is not None:
+        line = tool_errors.redact_internal(text)
+    else:  # a bad input's text may quote the caller's value: logged blanked, as the table reads it
+        line = tool_errors.redact(tool_errors.mask_echoes(text) if group == tool_errors.BAD_INPUT else text)
     try:
         if ref is not None:
             tool_log.error("tool error: ref=%s tool=%s group=internal: %s", ref, tool, line, exc_info=exc_info)
@@ -1704,12 +1724,12 @@ def _garmin_status_cli(environ):
             found.append(garmin_guard_pg.PgSharedState(features.database_url or "", zone).get_outcomes())
         except Exception as exc:  # noqa: BLE001 - one line, never the error text (it may hold the DSN)
             note = f"The shared record in Postgres was not read ({type(exc).__name__}); this shows the app's file only."
-    outcomes = garmin_notices.merge(*found)
-    for line in garmin_notices.lines(outcomes):
+    outcomes, now = garmin_notices.merge(*found), time.time()
+    for line in garmin_notices.lines(outcomes, now):
         print(line)
     if note:
         print(note)
-    return 1 if outcomes.failing else 0
+    return 1 if outcomes.failing_now(now) else 0
 
 
 def _check_login_state_hook():

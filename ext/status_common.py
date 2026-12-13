@@ -394,15 +394,21 @@ def num_txt(value: Any) -> str:
 # --- numbers and nested payloads ----------------------------------------------
 
 
+INT_MAX = 2**53  # the largest int every float holds exactly; Garmin sends none larger
+
+
 def num(value: Any) -> Optional[float]:
     """A finite real number, else None (bools, strings, NaN, infinity and None are not numbers).
 
     Infinity passed before 1.4.1 (review R18): a Garmin value of 1e999 (JSON reads it as inf) then reached the
-    rules and the rounding, where round(inf) raises OverflowError.
+    rules and the rounding, where round(inf) raises OverflowError. So did an int past 2**53 (review C13): JSON reads
+    a 400-digit number as an int that no float holds, and the rules' division raised OverflowError.
     """
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
     if isinstance(value, float) and not math.isfinite(value):  # NaN, inf, -inf
+        return None
+    if isinstance(value, int) and abs(value) > INT_MAX:
         return None
     return value
 

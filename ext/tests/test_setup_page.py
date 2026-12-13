@@ -441,7 +441,7 @@ class GarminCalls(PageCase):
         text = self.get("/setup", cookie).text
         self.assertIn("Last Garmin success: ", text)
         self.assertIn("Garmin login missing or expired", text)
-        self.assertIn('<p class="warn">Garmin access is failing now. Log in to Garmin again', text)
+        self.assertIn('<p class="warn">The last Garmin call failed. Log in to Garmin again', text)
         self.assert_nothing_leaked()
 
     def test_a_working_call_after_a_failure_is_no_warning(self):
@@ -450,7 +450,18 @@ class GarminCalls(PageCase):
         cookie = self.sign_in()
         text = self.get("/setup", cookie).text
         self.assertIn("Garmin rate limit", text)
-        self.assertNotIn("Garmin access is failing now", text)
+        self.assertNotIn("The last Garmin call failed", text)
+
+    def test_a_rate_limit_older_than_its_pause_is_no_warning(self):
+        # Review 1.4.1 C4: the guard lets calls through again 15 minutes after a rate limit.
+        now = self.clock()
+        self.page.outcomes = lambda: garmin_notices.Outcomes(now - 5 * 3600, now - 3 * 3600, "guard_pause")
+        cookie = self.sign_in()
+        text = self.get("/setup", cookie).text
+        self.assertIn('<p class="small">Last Garmin failure: ', text)
+        self.assertIn("calls paused by the server", text)
+        self.assertNotIn("The last Garmin call failed", text)
+        self.assertNotIn("Wait: the pause", text)
 
     def test_a_broken_record_never_breaks_the_page(self):
         def broken():

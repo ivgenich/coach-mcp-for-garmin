@@ -57,7 +57,8 @@ daily or weekly status changes.
   "My details" lines. A Project keeps the old text until you do.
 - Open the connector in claude.ai and choose **Refresh tools list**: `search_history` has new arguments and
   several tool descriptions changed.
-- A script or routine that passes a date as `20261207` must send `2026-12-07`.
+- A script or routine that passes a date as `20261207` must send `2026-12-07`: from 1.4.1 it gets "Invalid
+  input" instead, also on a Railway template service, which installs this patch by itself.
 - Sign in to the connector in one browser, start to end: the sign-in link opened in another browser shows
   "Open the sign-in in the same browser". Start again from claude.ai in the browser where you will finish
   ([Connect Claude](connect-claude.md)).

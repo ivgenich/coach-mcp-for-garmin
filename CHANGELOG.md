@@ -33,21 +33,28 @@ A patch release: a local install on your own computer (the Claude Desktop bundle
 - `search_history` takes `sport`, `min_km`, `max_km`, `min_minutes` and `max_minutes`, so "when was my last swim
   over 3 km?" has an answer; day results show each sport's km and sessions, week results its km. The bounds include
   their ends, and the description says that `min_km=3` also finds exactly 3.0 km. It reads the totals the index
-  already stores: no rebuild ([History search](docs/history-search.md#the-sport-filter)).
+  already stores: no rebuild ([History search](docs/history-search.md#the-sport-filter)). With `order=newest` and
+  a sport or flags, the filter alone picks the results, so query words added to such a call (or days not embedded
+  yet) no longer give an older match first. Another sport is refused with the four names (the text listed an
+  empty fifth).
 - Lab: an offline illness watch backtest that counts how often candidate rules (resting HR up, with breathing
   rate up or SpO2 down) would have fired over your own stored days, against your symptom check-ins; nothing in
   the server changes ([Own-history backtest](docs/backtest.md#illness-watch-backtest)).
 - Owner notices: the setup page's **Garmin calls**, `launch.py --garmin-status` and `scripts/setup.sh --check`
   show when the last Garmin call worked and when one last failed, with a fixed reason (login, rate limit, no
-  answer, guard pause), so an expired login shows before a tool fails; times and reason names only
+  answer, guard pause), so an expired login shows before a tool fails; times and reason names only. When the last
+  call failed they say "The last Garmin call failed" and what to do (exit 1, a problem in `--check`); after a rate
+  limit or a guard pause only for 15 minutes, since the guard lets calls through again after that
   ([Is Garmin still working?](docs/garmin-login.md#is-garmin-still-working)).
 - A local database, off by default (`LOCAL_DB=on` or a file path; stdio only, not beside `DATABASE_URL` or
   `HISTORY_SEARCH`, not with `PLAN_WRITES`): one owner-only SQLite file (Python's own `sqlite3`) keeps the plans
   with plan tracking and feedback per activity, the check-ins and the stored analyses of a local install, with
-  the Postgres stores' rules and retention; the signed-in Garmin account is bound from one guarded read at each
-  start, once Garmin's client is up, and again every 15 minutes while that read fails; with another account the
-  answers say to sign in to the first one again or delete the file, never `HISTORY_FORGET`; no history search or
-  worker ([Local database](docs/local-database.md)).
+  the Postgres stores' rules and retention; with the plan tools, the signed-in Garmin account is bound from one
+  guarded read at each start, once Garmin's client is up, and again every 15 minutes while that read fails; with
+  another account the answers say to sign in to the first one again (the next start's read brings its data back)
+  or delete the file, never `HISTORY_FORGET`; without the plan tools no account is read or bound, and each row
+  stays under its own account's fingerprint; no history search or worker; a broken file logs one of two fixed
+  lines, both named on the page ([Local database](docs/local-database.md)).
 - The Claude Desktop bundle has the setting **Keep plans, check-ins and analyses on this computer**, off unless
   ticked: it turns on the local database with the check-in, the stored analyses and, in `full` mode, the plans
   with tracking and feedback per activity; never plan writes. The README's first screen says so
@@ -71,7 +78,9 @@ A patch release: a local install on your own computer (the Claude Desktop bundle
   preview, that a change goes ahead only with the user's approval in this conversation; both texts run past
   6,000 characters.
 - `get_daily_status`, `get_weekly_status`, `compare_periods` and `get_metric_trend` take dates as YYYY-MM-DD only,
-  as their error texts say: the image's Python 3.12 also took `20261207` and `2026-W50-1` (owner-approved).
+  as their error texts say: the image's Python 3.12 also took `20261207` and `2026-W50-1` (owner-approved). The
+  update notes say that a script sending them gets "Invalid input", also where a Railway template installs the
+  patch by itself ([What's new](docs/updates.md)).
 - The README opens with the local install (the v1.4.1 bundle, the `coach-garmin-login` step of `full` mode and the
   Claude Code line), then says what the coach does: verdicts by fixed rules, plans, check-ins, the activity
   analysis and the red-flag rule; it names the Garmin API of each mode and its Python library. `server.json`'s
@@ -164,12 +173,15 @@ A patch release: a local install on your own computer (the Claude Desktop bundle
   until the next start: the app tries again after 5 s, 15 s and 60 s, then every 5 minutes, one log line per try.
 - A Garmin calendar answer that carries a GraphQL error is an unreadable calendar in `get_daily_status`, the plan
   tools and the plan writes too, as `get_weekly_status` read it, never an empty calendar.
-- `HISTORY_FORGET=yes` is refused also while a plan workout a crash left mid-upload or mid-schedule is on Garmin:
-  `--plan-cleanup` deletes those, and the guard did not count them.
+- `HISTORY_FORGET=yes` is refused also while a plan workout a crash left in the `uploading` or `scheduling` state,
+  with its Garmin workout id, is on Garmin: `--plan-cleanup` deletes those, and the guard did not count them. A
+  crash before Garmin gave the id leaves a row neither of them can find.
 - `plan_commit`, `plan_cancel` and `plan_apply_changes` answer `refused` with reason `database` when the plan
-  database fails before the token is claimed (nothing written), instead of `unknown`.
-- The status tools read an infinite Garmin number (JSON `1e999`) as missing, as they read NaN, instead of passing
-  it to the rules and the rounding.
+  database fails before the token is claimed (nothing written by that call), instead of `unknown`. That note and
+  the other refusal notes say "nothing was written to Garmin by this call": a token an earlier call left
+  `partial` already has workouts on Garmin.
+- The status tools read an infinite Garmin number (JSON `1e999`) and a whole number beyond 2^53 (which no float
+  holds) as missing, as they read NaN, instead of passing it to the rules and the rounding.
 - `find_similar_weeks` and `search_history` answer "Invalid input" for a date before 0002-01-01 or after
   9998-12-31 instead of "Internal server error" (the day search's margins overflowed).
 - `find_similar_weeks` with an `end_date` whose week is not built yet uses the newest stored week with a note,
@@ -184,7 +196,11 @@ A patch release: a local install on your own computer (the Claude Desktop bundle
   never fetched from Garmin inside the job's database transaction.
 - Local install on Windows (Python 3.12 has no `os.fchmod`): a refreshed Garmin token is now saved to its file, so
   a restart no longer needs a new `coach-garmin-login`, and the Garmin status file is written; a failed write of it
-  closes its file and leaves no temporary file.
+  closes its file and leaves no temporary file. `key` mode starts there too: its default token cache path,
+  `~/.config/garmin-key/token.json` with Windows' `\` after the home folder and `/` in the rest, broke the path
+  rule, so the server stopped with an error about `GARMIN_KEY_TOKEN_CACHE`, which the user never set. A
+  `LOCAL_DB` path that starts with `~` takes the home folder from `USERPROFILE` when `HOME` is not set (Windows
+  sets none, so the docs' own `~/coach/coach.db` was refused), and `~\` works there too.
 - The local install (`coach-garmin` and the `.mcpb` bundle, over stdio) answers a missing or expired Garmin login
   with the local remedy: run `coach-garmin-login` and restart Claude (`full` mode), or put a new key in this server's settings in
   Claude (`key` mode), not `garmin-mcp-auth` on a server; Troubleshooting has rows for the local install
@@ -198,9 +214,21 @@ A patch release: a local install on your own computer (the Claude Desktop bundle
   ([History worker](docs/history-worker.md)).
 - Stored analyses with no worker (`ANALYSIS_STORE=on` without history search, or `LOCAL_DB`): the app re-derives the
   rows of an older rules or metrics version at each start, in the background, up to 5,000 rows and without calling
-  Garmin, so after the update to metrics version 3 `get_metric_trend` no longer leaves all stored history out as
-  `older_rules_not_rederived_yet` for good; its description says `analyze_activity` stores such a session again
+  Garmin, for every account the store holds, also when none is recorded (only the worker and the local plan tools
+  record one; nothing while another account is flagged), so after the update to metrics version 3
+  `get_metric_trend` no longer leaves all stored history out as `older_rules_not_rederived_yet` for good; its description says `analyze_activity` stores such a session again
   ([Tools](docs/tools.md#get_metric_trend)).
+- History search: an `embed_doc` job whose model is missing (its download failed) waits 6 hours without using an
+  attempt, as the docs said, instead of failing with a database error after a few tries; the vector store's add
+  had turned the model's error into a database error ([History search](docs/history-search.md#worker-job-embed_doc)).
+- A JSON `true` or `false` for a number argument (`search_history`'s `min_km` or `k`, `log_checkin`'s `feel` or
+  `pain`, any tool's) answers "Invalid input" before the tool runs: the MCP SDK read it as 1 or 0, so the tools'
+  own refusals of it never ran and `min_km=true` searched from 1 km
+  ([Troubleshooting](docs/troubleshooting.md)).
+- A bad input's log line blanks the value its error quotes (`got '?'`), as the server's own docstring said:
+  a date field with free text in it put that text in the log ([Troubleshooting](docs/troubleshooting.md)).
+- `get_checkins`' description and Tools no longer say it never calls Garmin: it reads the profile at most once
+  every 6 hours to know the account ([Tools](docs/tools.md#morning-check-in)).
 
 ### Security
 
@@ -239,13 +267,17 @@ A patch release: a local install on your own computer (the Claude Desktop bundle
   coordinates or elevation is not a finite number: a broken or imported course could make its 20 m grid take
   hundreds of MB, and a `NaN` distance gave an internal error ([Tools](docs/tools.md#tools-in-each-mode)).
 - Every text value of an upstream answer that is not free text (an id, an enum word such as a FIT file's
-  `sport`) now loses markdown images (inline and reference-style, and the `]:` of a link definition), markdown
-  links, HTML tags and `<scheme:...>` links too, so a crafted file in the account cannot hand Claude an image link
-  there; a plain URL stays ([How it works](docs/how-it-works.md#text-from-garmin-is-untrusted)).
+  `sport`) now loses markdown images (inline and reference-style, and the `]:` of a link definition; any `![` left
+  becomes `! [`, so cleaning a cleaned value again changes nothing), markdown links, most HTML tags (the ones that
+  can load or link something: `a`, `img`, `svg`, `iframe`, `script`, `style` and the like) and `<scheme:...>` links
+  too, so a crafted file in the account cannot hand Claude an image link there; a plain URL stays
+  ([How it works](docs/how-it-works.md#text-from-garmin-is-untrusted)).
 - `get_activity_fit_data` (upstream's) reads at most 8 MB of the activity file, 300,000 messages and 20 seconds,
   keeps no parsed message, and stops past 120,000 session, lap, event and record messages or 300,000 R-R
   intervals: a crafted 3 MB file took 25 s and 950 MB, on the loop every upstream tool shares, and a file inside
-  the message cap with long R-R arrays still took about 1 GB. With `include_records=true` the answer keeps at most
+  the message cap with long R-R arrays still took about 1 GB. It also stops once laps x (records + R-R intervals)
+  passes 50,000,000 (about 3 s of upstream's per-lap work after the read: a 0.8 MB file of 10,000 laps took 56 s),
+  and the answer keeps at most 1,000 laps and gear shifts. With `include_records=true` the answer keeps at most
   1,000 records and R-R intervals, evenly spaced (`ext/upstream_fit.py`, upstream unchanged;
   [Tools](docs/tools.md#tools-in-each-mode)).
 - An `OWNER_SECRET` built from repeats, runs such as `abc` or `123`, or common words (below the 16-piece floor

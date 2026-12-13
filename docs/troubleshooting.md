@@ -54,7 +54,7 @@ or `railway environment config --json` into an issue or a chat: they show your s
 | The worker's jobs wait with `token_stale` (`full` mode) | The worker reads the Garmin login the app stored in Postgres, and it is missing or expired | Use a Garmin tool once so the app refreshes the login, and check that `HISTORY_TOKEN_KEY` is the same on the app and the worker |
 | A tool answers `Error: Garmin Connect did not answer ...` | A timeout, a network problem or an error on Garmin's side | Try again in a few minutes; check that connect.garmin.com works |
 | A tool answers `Error: Internal server error (ref <ref>) ...` | A failure inside the server | Search the server log for `ref=<ref>`: that line has the tool, the original error and a traceback |
-| A tool answers `Error: Invalid input: ...` | The client sent an argument the tool rejects | Fix the argument it names; dates are YYYY-MM-DD |
+| A tool answers `Error: Invalid input: ...` | The client sent an argument the tool rejects | Fix the argument it names; dates are YYYY-MM-DD; a number argument (`min_km`, `k`, `feel`, ...) never takes `true` or `false` |
 | Many tools answer `Invalid input: a Garmin request path was refused`, and the server log has `garmin path guard: this Garmin account's display name holds ...` at start-up | The account's display name holds `%`, `#`, `?`, `/` or `\`, which the server never puts into a Garmin request path | Change the display name in Garmin Connect (Settings, Profile), then restart the server |
 | New tools missing in claude.ai | claude.ai keeps the tool list it saw when the connector was added | Customize → Connectors → your connector → **Refresh tools list**, then start a new chat. Check the tool is in `config/enabled-tools.txt` (in `key` mode, `config/enabled-tools-key.txt`) and deployed |
 | A tool that the recipes or another guide name is missing | In `key` mode the server lists only the tools Garmin's Personal API can serve | Expected: [Tools](tools.md) lists the tools of each mode |
@@ -67,7 +67,8 @@ or `railway environment config --json` into an issue or a chat: they show your s
 Each failed tool call writes one line to the server log:
 `tool error: tool=<name> group=<group>: <original error>`, with `ref=<ref>` and a traceback
 for internal errors. The original error is redacted: no tokens, keys or emails, no query strings,
-and a Garmin request path keeps only its service (`/usersummary-service/…`). A missing record
+and a Garmin request path keeps only its service (`/usersummary-service/…`); for bad input, a value of
+yours the error quotes is shown as `?` (`date must be YYYY-MM-DD, got '?'`). A missing record
 answers `No data: ...`, which is not an error.
 
 ## By platform

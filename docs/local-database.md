@@ -26,7 +26,7 @@ server in your client's MCP settings:
 
 | Setting | Value |
 |---|---|
-| `LOCAL_DB` | `on` (default `off`): the file is `~/.local/share/coach-mcp/coach.db` (`$XDG_DATA_HOME/coach-mcp/coach.db` when that is set; on Windows `%LOCALAPPDATA%\coach-mcp\coach.db`). Or the file's absolute path, such as `~/coach/coach.db` |
+| `LOCAL_DB` | `on` (default `off`): the file is `~/.local/share/coach-mcp/coach.db` (`$XDG_DATA_HOME/coach-mcp/coach.db` when that is set; on Windows `%LOCALAPPDATA%\coach-mcp\coach.db`). Or the file's absolute path, such as `~/coach/coach.db` (`~` is your home folder, on Windows too: `~\coach\coach.db` or `C:\Users\<you>\coach\coach.db`) |
 | `PLAN_TOOLS`, `PLAN_TRACKING`, `ACTIVITY_FEEDBACK`, `CHECKIN`, `ANALYSIS_STORE` | `on`, each as on a hosted server. The plan tools need `GARMIN_AUTH=full`, as always |
 
 `--check-config` refuses `LOCAL_DB`:
@@ -46,7 +46,8 @@ Without `LOCAL_DB`, the switches need Postgres as before, and their `--check-con
   own tables.
 - **No worker.** The stored analyses are only the ones `analyze_activity` makes when you ask for them: no
   6-month backfill. After a rules or metrics version change the server re-derives the stored rows itself at its
-  next start, in the background and without calling Garmin; until then `get_metric_trend` lists them as
+  next start, in the background and without calling Garmin (not while the file flags another Garmin account,
+  below); until then `get_metric_trend` lists them as
   `older_rules_not_rederived_yet`.
 
 ## The file
@@ -58,20 +59,25 @@ Without `LOCAL_DB`, the switches need Postgres as before, and their `--check-con
   one SQLite transaction, and one waits for the other (up to 10 seconds, then "the database did not answer").
 - **Retention.** The same as on Postgres, run at each start and once a day: drafts after 30 days, ended plans
   and feedback after 392 days, check-ins after 90 days, analyses after the history's retention.
-- **The account.** With no history index to record your Garmin account, the server reads it itself: at each
-  start, one guarded Garmin read (today's daily summary) gives the profile id, and the first one is kept (as a
-  fingerprint, never the id). When that read fails (no network, a Garmin pause, an expired login), it tries again
-  every 15 minutes. Until the first read `plan_get` answers that the account is not read yet. If the server is
-  later signed in to another Garmin account, the stored plans, check-ins and analyses are hidden, as on a
-  hosted server, and the answers say to sign in to the first account again or to start over (below), never
-  `HISTORY_FORGET`, which needs `DATABASE_URL`.
+- **The account.** With the plan tools (`PLAN_TOOLS=on`, `full` mode only), there is no history index to record
+  your Garmin account, so the server reads it itself: at each start, one guarded Garmin read (today's daily
+  summary) gives the profile id, and the first one is kept (as a fingerprint, never the id). When that read fails
+  (no network, a Garmin pause, an expired login), it tries again every 15 minutes. Until the first read
+  `plan_get` answers that the account is not read yet. If the server is later signed in to another Garmin
+  account, the stored plans, check-ins and analyses are hidden, as on a hosted server, and the answers say to
+  sign in to the first account again or to start over (below), never `HISTORY_FORGET`, which needs
+  `DATABASE_URL`. Signed in to the first account again, the read at the next start brings its data back as it
+  was; nothing was written under the other account. Without the plan tools (always in `key` mode) the server
+  makes no such read and binds no account: each check-in and analysis is kept under its own account's
+  fingerprint, so another account finds none of the first one's.
 - **Starting over.** Quit the clients and delete the file (and the `-journal` file next to it, if there is
   one). This is the local `HISTORY_FORGET`: everything in it is gone, and a backup of your computer keeps what
   it held when it was taken.
 - **Logs.** A failure logs a fixed line with the error's class name only: never a value, an account or the
   file's path.
-- **A broken file.** A record the server cannot read (an edit by hand, a copy cut short) makes the tools answer
-  that the database did not answer, and logs `local database: database error`. Start over (above), or put back
-  a copy from a backup.
+- **A broken file.** The tools answer that the database did not answer. A file SQLite cannot open (a copy cut
+  short, another kind of file at that path) logs `local database: cannot open the file`; a record the server
+  cannot read (an edit by hand) logs `local database: database error`. Start over (above), or put back a copy
+  from a backup.
 
 See [SECURITY.md](../SECURITY.md#how-the-local-database-behaves) for the details a security report may depend on.

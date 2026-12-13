@@ -56,6 +56,9 @@ LOCAL_FOLDER = os.path.join("~", ".local", "state", "coach-mcp-for-garmin")
 DEFAULT_AUTH_DB = "/data/auth.sqlite"  # auth_config.DEFAULT_AUTH_DB (a test keeps them equal)
 OK_WRITE_EVERY = 60.0  # a success rewrites the file at most this often (a failure always does)
 FUTURE_SLACK = 86400.0  # a stored time further ahead than this is not believed
+# The guard lets live calls through again this long after a rate limit (garmin_guard.LIVE_PAUSE; a test keeps
+# them equal): a rate limit or guard pause older than this is no longer a reason to wait.
+PAUSE_OVER_S = 15 * 60
 
 
 class Outcomes(NamedTuple):
@@ -71,6 +74,15 @@ class Outcomes(NamedTuple):
         if self.last_fail_at is None:
             return False
         return self.last_ok_at is None or self.last_fail_at > self.last_ok_at
+
+    def failing_now(self, now: float) -> bool:
+        """True when the last outcome is a failure that still calls for action at `now`: a rate limit or a guard
+        pause only for PAUSE_OVER_S after it (with no worker nothing may call Garmin after it for hours)."""
+        if not self.failing or self.last_fail_at is None:
+            return False
+        if self.last_fail_group in (RATE_LIMITED, GUARD_PAUSE):
+            return now - self.last_fail_at < PAUSE_OVER_S
+        return True
 
     @property
     def empty(self) -> bool:
@@ -243,7 +255,7 @@ def _when(epoch: float, now: float) -> str:
 
 def lines(outcomes: Outcomes, now: Optional[float] = None) -> List[str]:
     """Plain lines for the owner: the last success, the last failure and its group, and what to do when the
-    last outcome is a failure. Only times and fixed texts."""
+    last outcome is a failure that still calls for action (Outcomes.failing_now). Only times and fixed texts."""
     now = time.time() if now is None else now
     if outcomes.empty:
         return ["No Garmin call recorded yet."]
@@ -255,6 +267,6 @@ def lines(outcomes: Outcomes, now: Optional[float] = None) -> List[str]:
         out.append(f"Last Garmin failure: {_when(outcomes.last_fail_at, now)}: {GROUP_TEXT[outcomes.last_fail_group]}")
     else:
         out.append("Last Garmin failure: none recorded")
-    if outcomes.failing and outcomes.last_fail_group in GROUP_FIX:
-        out.append("Garmin access is failing now. " + GROUP_FIX[outcomes.last_fail_group])
+    if outcomes.failing_now(now) and outcomes.last_fail_group in GROUP_FIX:
+        out.append("The last Garmin call failed. " + GROUP_FIX[outcomes.last_fail_group])
     return out

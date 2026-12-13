@@ -2423,7 +2423,9 @@ effort for a sport and band needs months of them. An active plan becomes `finish
 `plan_commit` activates another plan of the account), so a finished plan never blocks the next one.
 `HISTORY_FORGET=yes` removes them with the rest of the schema; it is refused (nothing removed) while the
 plans still have workouts on Garmin from today on (the ones `--plan-cleanup` deletes, from 1.4.1 also a
-workout a crash left mid-upload or mid-schedule): run `--plan-cleanup` first.
+workout a crash left mid-upload or mid-schedule once Garmin had given its id): run `--plan-cleanup` first. A
+crash during the upload itself, before Garmin answered with an id, leaves a row that neither counts: if such a
+`Coach ...` workout reached Garmin, delete it in Garmin Connect.
 
 ## Garmin facts
 
@@ -2584,7 +2586,9 @@ writes (scope `plan:write`; the static `MCP_BEARER_TOKEN` never may):
    marker in the library, read page by page to its end, never a workout another row owns; when the library
    cannot be read in full, or lists a `Coach ...` workout without its description, the row stays `unknown`
    and nothing is uploaded again; a schedule from the calendar), `refused` (`reason`; `database` when the plan
-   database failed before the token was claimed, so nothing was written: from 1.4.1, `unknown` before), `declined`. A started token
+   database failed before the token was claimed, so that call wrote nothing; a refusal's note says "by this
+   call", since a token an earlier call left `partial` already has workouts on Garmin: from 1.4.1, `unknown`
+   before), `declined`. A started token
    resumes for 24 hours; a new current plan version makes it `superseded` (a commit token for the active
    plan's latest proposal runs and makes that version current; a newer proposal supersedes it). The plan is read again under the plan's
    lock after the confirmation: when a new version was stored or the plan was started or stopped while the

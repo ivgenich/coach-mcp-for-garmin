@@ -675,13 +675,13 @@ class SetupScript(unittest.TestCase):
         self.assertIn("Garmin calls: Last Garmin success: 2026-12-10 08:00 UTC (just now)", out)
         # As the app user, like the check beside it (security review X11): not root with the container's capabilities.
         self.assertIn("docker compose exec -T --user app app python /opt/garmin-ext/launch.py --garmin-status", log)
-        self.assertNotIn("Garmin access is failing", out)
+        self.assertNotIn("The last Garmin call failed", out)
         failing = "Last Garmin success: none recorded\nLast Garmin failure: x: Garmin login missing or expired"
         rc, out, log = self.box.run({"FAKE_GARMIN_STATUS": failing, "FAKE_GARMIN_STATUS_RC": "1"}, args=("--check",))
         self.check(
             rc == 1
             and "Garmin calls: Last Garmin failure: x: Garmin login missing or expired" in out
-            and "Garmin access is failing" in out
+            and "The last Garmin call failed." in out
             and "docs/garmin-login.md" in out,
             out,
             log,
@@ -689,7 +689,7 @@ class SetupScript(unittest.TestCase):
         # An older image without --garmin-status: a warning, not a problem.
         rc, out, log = self.box.run({"FAKE_GARMIN_STATUS": "", "FAKE_GARMIN_STATUS_RC": "2"}, args=("--check",))
         self.assertIn("Garmin calls: the app did not say", out)
-        self.assertNotIn("Garmin access is failing", out)
+        self.assertNotIn("The last Garmin call failed", out)
 
     def test_check_shows_the_apps_owner_secret_warning(self):
         # Security review S6 (1.4.1): the app's own check, as the app user; a warning, not a problem.

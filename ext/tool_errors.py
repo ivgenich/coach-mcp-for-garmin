@@ -406,11 +406,16 @@ def _attr(obj, name, default=None):
         return default
 
 
-def _prepare(text):
-    """The copy of `text` the table reads: upstream's network hint removed, caller echoes blanked."""
-    text = _HINTS_RE.sub("", text)
+def mask_echoes(text):
+    """`text` with the caller's values it quotes blanked ("got '?'", "unknown tool: ?"): a bad-input log line
+    (review 1.4.1 E4: arguments are never logged)."""
     text = _QUOTED_ECHO_RE.sub(r"\1'?'", text)
     return _TAIL_ECHO_RE.sub(r"\1?", text)
+
+
+def _prepare(text):
+    """The copy of `text` the table reads: upstream's network hint removed, caller echoes blanked."""
+    return mask_echoes(_HINTS_RE.sub("", text))
 
 
 def _with_number(detail, m):

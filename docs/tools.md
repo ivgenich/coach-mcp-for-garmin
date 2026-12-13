@@ -86,12 +86,15 @@ such a course is a broken or imported track, and the tool's grid would grow with
 
 `get_activity_fit_data` (upstream's) reads at most 8 MB of the activity file, 300,000 messages and 20 seconds,
 and at most 120,000 session, lap, event and record messages and 300,000 R-R intervals (what upstream keeps in
-memory); past that it answers `{"error": ...}` with a fixed reason ("activity file too large", "the activity file
-has too many messages", "the activity file has too many records", "the activity file took too long to read"). A
-real activity stays below: a 24-hour ride with a record each second is about 5 MB, 86,400 records and, at 100
-beats a minute, 144,000 R-R intervals. With `include_records=true` the answer keeps at most 1,000 records and
-1,000 R-R intervals, evenly spaced over the activity; `records_sampled` and `rr_intervals_sampled` then give
-`every`, `kept` and `total`.
+memory). Upstream's own work after the read, which matches each lap against the records and the R-R intervals, is
+bounded too: laps x (records + R-R intervals) at most 50,000,000, about 3 more seconds. Past any of these it answers
+`{"error": ...}` with a fixed reason ("activity file too large", "the activity file has too many messages", "the
+activity file has too many records", "the activity file took too long to read", "the activity file has too many
+laps for its records to be read in time"). A real activity stays below: a 24-hour run with a record each second
+is about 5 MB, 86,400 records and, at 100 beats a minute, 144,000 R-R intervals, with 200 laps of 1 km. The answer
+keeps at most 1,000 laps (and gear shifts), and with `include_records=true` at most 1,000 records and 1,000 R-R
+intervals, evenly spaced over the activity; `laps_sampled`, `shifts_sampled`, `records_sampled` and
+`rr_intervals_sampled` then give `every`, `kept` and `total`.
 
 With history search on (`HISTORY_SEARCH=on`, on Railway or on Docker), the server also has
 `find_similar_weeks` (past weeks most like a given week) and `search_history` (stored days and
@@ -224,7 +227,8 @@ With history search already on, the check-in uses its database and costs nothing
   `get_daily_status`'s pain cap advice instead. Annotated destructive, idempotent and local-only, never read-only; the server's
   instructions say "No tool changes Garmin data" and what it writes.
 - `get_checkins` (read-only) lists your check-ins of the last `days` (1-90, default 14), newest first,
-  without a Garmin call.
+  from the app's database; to know which account is signed in it reads your Garmin profile at most once
+  every 6 hours (`get_stats`), and that read can fail like any Garmin call.
 - `get_weekly_status` then also has the week's check-ins, `checkins` ([Weekly status](weekly-status.md#morning-check-ins)).
 
 Check-ins are kept 90 days. Neither name may go into `config/enabled-tools.txt`, and `GARMIN_ENABLED_TOOLS`

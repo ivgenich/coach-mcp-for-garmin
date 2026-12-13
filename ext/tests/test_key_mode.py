@@ -389,6 +389,23 @@ class Config(TempDir, unittest.TestCase):
             for env in ({}, {"GARMIN_KEY_TOKEN_CACHE": ""}, {"GARMIN_KEY_TOKEN_CACHE": "  "}):
                 self.assertEqual(km.cache_path(env), os.path.join(home, ".config", "garmin-key", "token.json"))
 
+    def test_default_cache_path_on_windows(self):
+        """Review 1.4.1 C3: on Windows the default expanded to C:\\Users\\ann/.config/garmin-key/token.json, mixed
+        separators the path rule refuses, so key mode could not start with no setting of the user's. Simulated
+        with ntpath, Windows' os.path; a value the user sets keeps the strict rule."""
+        import ntpath
+        import types
+
+        fake = types.SimpleNamespace(**{n: getattr(os, n) for n in ("environ", "sep", "makedirs", "chmod")})
+        fake.path = ntpath
+        with mock.patch.object(km, "os", fake), mock.patch.dict(os.environ, {"USERPROFILE": r"C:\Users\ann"}):
+            os.environ.pop("HOME", None)
+            self.assertEqual(km.cache_path({}), r"C:\Users\ann\.config\garmin-key\token.json")
+            self.assertEqual(
+                km.cache_path({km.CACHE_ENV: r"C:\Users\ann\garmin-key\t.json"}), r"C:\Users\ann\garmin-key\t.json"
+            )
+            self.assertIsNone(km.cache_path({km.CACHE_ENV: "C:/Users/ann/garmin-key/t.json"}))
+
     @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root ignores file modes")
     def test_cache_folder_not_writable(self):
         parent = os.path.join(self.tmp, "ro")

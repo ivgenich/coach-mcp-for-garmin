@@ -115,9 +115,10 @@ def log_description() -> str:
 
 GET_DESCRIPTION = (
     "The athlete's stored morning check-ins of the last `days` days (1-90, default 14), newest first: feel, legs, "
-    "symptoms, pain, pain_location and sharp per date, null for a field not answered. Reads only this server's "
-    "database, never Garmin; check-ins are kept 90 days. Use it when the athlete asks what is stored. Report the "
-    "values as given and never fill in a field."
+    "symptoms, pain, pain_location and sharp per date, null for a field not answered. The check-ins come from this "
+    "server's database, not from Garmin (one Garmin read every 6 hours at most tells which account is signed in); "
+    "they are kept 90 days. Use it when the athlete asks what is stored. Report the values as given and never fill "
+    "in a field."
 )
 
 

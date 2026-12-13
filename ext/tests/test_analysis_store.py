@@ -242,8 +242,6 @@ class Rederive(unittest.TestCase):
         the app's start re-derives the rows, or get_metric_trend lists them as not re-derived for good."""
         import feature_startup
 
-        self.assertEqual(feature_startup.rederive_without_worker(self.store), 0, "no account recorded: nothing")
-        self.store.meta[ast.META_ACCOUNT] = FP
         with mock.patch.object(ast, "analyzer", lambda: self.analyzer):
             with self.assertLogs("garmin_ext.launch", "INFO") as logs:
                 self.assertEqual(feature_startup.rederive_without_worker(self.store, batch=2, rounds=2), 4)
@@ -253,7 +251,7 @@ class Rederive(unittest.TestCase):
             self.assertEqual(feature_startup.rederive_without_worker(self.store, batch=2, rounds=2), 1)  # and 1 deleted
             self.assertEqual(self.store.stale(FP, "2", at.METRICS_VERSION, 50), [])
             self.assertEqual(feature_startup.rederive_without_worker(self.store), 0)
-            with mock.patch.object(self.store, "stale", side_effect=RuntimeError("down: secret-db")):
+            with mock.patch.object(self.store, "stale_accounts", side_effect=RuntimeError("down: secret-db")):
                 with self.assertLogs("garmin_ext.launch", "WARNING") as logs:
                     self.assertEqual(feature_startup.rederive_without_worker(self.store), 0)
             self.assertEqual(
@@ -261,8 +259,28 @@ class Rederive(unittest.TestCase):
                 ["WARNING:garmin_ext.launch:analysis store: re-deriving the stored analyses failed (RuntimeError)"],
             )
         self.assertEqual(self.calls, [])
-        self.store.meta[ast.META_MISMATCH] = "yes"
-        self.assertEqual(feature_startup.rederive_without_worker(self.store), 0, "another account: nothing")
+
+    def test_the_app_without_a_worker_rederives_every_account_with_none_recorded(self):
+        """Review 1.4.1 C1: only the history worker and the local plan tools record the account, so with
+        ANALYSIS_STORE and no history search, or LOCAL_DB without the plan tools, none is recorded. The start
+        re-derives the stale rows of every account the store holds; a flagged account change stops it."""
+        import feature_startup
+
+        self.store.save(OTHER, ast.make_row(7, "1", answer("1"), run_extract(TODAY.isoformat())))
+        self.assertEqual(self.store.recorded_account(), (None, False))
+        self.assertEqual(self.store.stale_accounts("2", at.METRICS_VERSION), [FP, OTHER])
+        self.assertEqual(self.store.stale_accounts("2", at.METRICS_VERSION, 1), [FP])
+        with mock.patch.object(ast, "analyzer", lambda: self.analyzer):
+            self.store.meta[ast.META_MISMATCH] = "yes"
+            self.assertEqual(feature_startup.rederive_without_worker(self.store), 0, "another account: nothing")
+            del self.store.meta[ast.META_MISMATCH]
+            # FP's six rows take the three batches (5 re-derived, 1 deleted); OTHER's row waits for the next start
+            self.assertEqual(feature_startup.rederive_without_worker(self.store, batch=2, rounds=3), 5)
+            self.assertEqual(self.store.stale_accounts("2", at.METRICS_VERSION), [OTHER])
+            self.assertEqual(feature_startup.rederive_without_worker(self.store), 1)
+        self.assertEqual(self.store.stale_accounts("2", at.METRICS_VERSION), [])
+        self.assertEqual({k[2] for k in self.store.rows}, {"2"})
+        self.assertEqual(self.calls, [])
 
     def test_a_rederived_old_row_never_replaces_a_newer_one(self):
         # 1.4.1 (review C20): a row of the old rules (the worker's, no targets) and a live row of the new rules

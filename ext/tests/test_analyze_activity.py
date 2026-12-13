@@ -1393,6 +1393,58 @@ class UpstreamFitBounds(unittest.TestCase):
         self.assertEqual(parsed["records_sampled"], {"every": 3, "kept": 84, "total": 250})
         self.assertIn("records_sampled", json.dumps(parsed, default=str))
 
+    @unittest.skipUnless(HAVE_FITPARSE, NEEDS_FITPARSE)
+    def test_laps_times_records_is_bounded(self):
+        """Review 1.4.1 C10: upstream matches each lap without avg_power against every record with power, and each
+        lap against every R-R value: a 0.8 MB file of 10,000 laps and 100,000 records, inside every cap, kept the
+        tool loop busy 56 s after the bounded read. The read now stops once laps x (records + R-R values) passes
+        MAX_LAP_WORK, and the answer keeps at most MAX_ANSWER_ROWS laps."""
+        import fitparse
+        import upstream_fit
+
+        self.assertEqual(upstream_fit.MAX_LAP_WORK, 50_000_000)
+        # A 24-hour run with a record a second, R-R values at 100 beats a minute and a lap each km passes.
+        self.assertLessEqual(200 * (86_400 + 144_000), upstream_fit.MAX_LAP_WORK)
+        raw = _crafted_lap_fit(laps=40, records=1_000)
+        cls = upstream_fit.bounded_fitfile(fitparse, max_lap_work=40_000)
+        self.assertEqual(sum(1 for m in cls(io.BytesIO(raw)).get_messages() if m.name == "lap"), 40)
+        cls = upstream_fit.bounded_fitfile(fitparse, max_lap_work=39_999)
+        with self.assertRaises(analyze_fit.FitUnreadable) as got:
+            for _ in cls(io.BytesIO(raw)).get_messages():
+                pass
+        self.assertEqual(str(got.exception), upstream_fit.TOO_LARGE)
+        hrv = _crafted_hrv_fit(messages=10, values=100)  # 1,000 R-R values count like records
+        cls = upstream_fit.bounded_fitfile(fitparse, max_lap_work=0)
+        self.assertEqual(sum(1 for _ in cls(io.BytesIO(hrv)).get_messages()), 10)  # no lap: no work
+        result = {"laps": list(range(2_500)), "session": {}}
+        upstream_fit.sample_answer(result, max_rows=1_000)
+        self.assertEqual(result["laps_sampled"], {"every": 3, "kept": 834, "total": 2_500})
+        wrapped = upstream_fit.bounded_parse(lambda raw, include_records: {"laps": list(range(1_500))})
+        self.assertEqual(len(wrapped(b"", include_records=False)["laps"]), 750)  # also without include_records
+
+    @unittest.skipUnless(HAVE_FITPARSE, NEEDS_FITPARSE)
+    def test_upstreams_parse_of_a_crafted_lap_file_stops_fast(self):
+        # Review 1.4.1 C10, through upstream's own _parse_fit: 2,000 laps x 30,000 records stops in the read.
+        import time
+
+        import upstream_fit
+
+        upstream = _upstream_activity_analysis()
+        if upstream is None:
+            self.skipTest("needs upstream garmin_mcp (the full test leg)")
+        saved = (upstream._extract_fit_bytes, upstream.fitparse, upstream._parse_fit)
+        self.addCleanup(setattr, upstream, "_extract_fit_bytes", saved[0])
+        self.addCleanup(setattr, upstream, "fitparse", saved[1])
+        self.addCleanup(setattr, upstream, "_parse_fit", saved[2])
+        upstream_fit.install(upstream)
+        start = time.monotonic()
+        with self.assertRaises(analyze_fit.FitUnreadable) as got:
+            upstream._parse_fit(_crafted_lap_fit(laps=2_000, records=30_000), include_records=False)
+        self.assertEqual(str(got.exception), upstream_fit.TOO_LARGE)
+        self.assertLess(time.monotonic() - start, 10.0)
+        parsed = upstream._parse_fit(_crafted_lap_fit(laps=1_200, records=6_000), include_records=False)
+        self.assertEqual(parsed["laps_sampled"], {"every": 2, "kept": 600, "total": 1_200})
+
     def test_check_refuses_an_upstream_tool_that_does_not_call_parse_fit_by_name(self):
         import tempfile
         import upstream_fit
@@ -1442,6 +1494,20 @@ def _crafted_record_fit(count: int) -> bytes:
     """`count` record messages (global 20) of timestamp, heart rate and distance, one a second."""
     body = struct.pack("<BBBHB", 0x40, 0, 0, 20, 3) + struct.pack("<BBBBBBBBB", 253, 4, 0x86, 3, 1, 0x02, 5, 4, 0x86)
     body += b"".join(struct.pack("<BIBI", 0, 1_000_000_000 + i, 140, i * 300) for i in range(count))
+    return _crafted_fit(body)
+
+
+def _crafted_lap_fit(laps: int, records: int) -> bytes:
+    """`records` record messages with power (global 20) and `laps` laps (global 19) without avg_power, which upstream
+    then fills from the records, each lap against every record (review 1.4.1 C10)."""
+    t0 = 1_000_000_000
+    body = struct.pack("<BBBHB", 0x40 | 1, 0, 0, 20, 2) + struct.pack("<BBBBBB", 253, 4, 0x86, 7, 2, 0x84)
+    body += b"".join(struct.pack("<BIH", 1, t0 + i, 150 + i % 100) for i in range(records))
+    body += struct.pack("<BBBHB", 0x40 | 2, 0, 0, 19, 3) + struct.pack(
+        "<BBBBBBBBB", 253, 4, 0x86, 2, 4, 0x86, 7, 4, 0x86
+    )
+    step = max(1, records // max(1, laps))
+    body += b"".join(struct.pack("<BIII", 2, t0 + (i + 1) * step, t0 + i * step, step * 1000) for i in range(laps))
     return _crafted_fit(body)
 
 

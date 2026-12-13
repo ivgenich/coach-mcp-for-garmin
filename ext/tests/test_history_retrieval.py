@@ -503,6 +503,27 @@ class Postgres(unittest.TestCase):
             ).fetchone()[0]
         self.assertEqual(n, len(self.docs))
 
+    def test_a_missing_model_defers_the_embed_job_on_a_real_index(self):
+        """Review 1.4.1 E1: PgDocIndex.add turned the model's ModelUnavailable into a database error, so embed_doc
+        used an attempt (group internal) instead of waiting 6 hours (model_unavailable), and logged a database
+        error. The unit test above mocks index.add; this one goes through the real PgDocIndex."""
+        import history_embed
+        import jobqueue
+
+        class NoModel(type(history_embed.hash_embeddings())):  # type: ignore[misc]
+            def embed_documents(self, texts):
+                raise history_embed.ModelUnavailable("download_failed")
+
+        index = hr.PgDocIndex(DB_URL, NoModel(), FP, embed_model="test")  # EmbedDocJob's account; nothing is added
+        with self.assertRaises(history_embed.ModelUnavailable):
+            index.add(self.docs[:1])
+        job = EmbedDocJob("test_embeds_week_then_reruns_idempotently")
+        job.setUp()
+        job.ctx.doc_index = index
+        with self.assertNoLogs("garmin_ext.history", "WARNING"), self.assertRaises(jobqueue.Defer) as cm:
+            hr.embed_doc(job.job(kind="week", start=MONDAY.isoformat()), job.ctx)
+        self.assertEqual(cm.exception.group, "model_unavailable")
+
     def test_filters_and_delete(self):
         lo = self.rows[7]["start"].isoformat()
         found, _ = hr.search(self.index, self.rows, hr.SearchRequest(text="heavy bike", date_from=lo, k=14))

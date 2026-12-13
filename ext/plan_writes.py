@@ -121,7 +121,7 @@ NOTE_DECLINED = (
     "The user declined the confirmation: nothing was written. Do not call this tool again unless the "
     "user asks; the token stays valid until it expires."
 )
-NOTE_REFUSED = "Nothing was written to Garmin."
+NOTE_REFUSED = "Nothing was written to Garmin by this call."
 NOTE_SCOPE = (
     "Nothing was written: this connection may not change Garmin. The owner must reconnect the connector "
     "and approve Garmin writes on the consent page; the static bearer token never may."
@@ -142,7 +142,7 @@ REFUSED_REASONS = {
     "garmin_unreadable": "Garmin did not answer the checks before writing. Try again later.",
     "plan_changed": (
         "The plan changed while this write waited for the confirmation (a new version was stored, "
-        "or the plan was started or stopped). Nothing was written. Call plan_preview (or plan_cancel) "
+        "or the plan was started or stopped). Nothing was written by this call. Call plan_preview (or plan_cancel) "
         "again and get a new approval."
     ),
     "busy": "Another write for this plan is running. Wait a minute and call again with the same token.",
@@ -1123,7 +1123,10 @@ class Executor:
 
 # --- the tools -----------------------------------------------------------------------------------------------
 
-TEXT_DB = "No data: the plan database did not answer; nothing was written to Garmin. Try again in a few minutes."
+# "by this call": a token an earlier call left partial already has workouts on Garmin (review 1.4.1 C7).
+TEXT_DB = (
+    "No data: the plan database did not answer; nothing was written to Garmin by this call. Try again in a few minutes."
+)
 
 
 def _answer(status: str, plan_id: Optional[str], **fields: Any) -> Dict[str, Any]:
@@ -1509,7 +1512,7 @@ class WriteService:
             return refused(pid, "expired" if exc.reason == "expired" else "unknown_token")
         except Exception as exc:  # noqa: BLE001 - never raise from a write: say what may have happened
             if isinstance(exc, ps.StoreError) and not claimed:
-                # 1.4.1 review C24: the store failed before the token was claimed, so nothing was written to Garmin
+                # 1.4.1 review C24: the store failed before the token was claimed, so this call wrote nothing to Garmin
                 log.warning("plans: plan_%s could not use the store (%s)", action, type(exc).__name__)
                 return {"status": "refused", "plan_id": pid, "reason": "database", "note": TEXT_DB}
             log.error("plans: plan_%s stopped (%s)", action, type(exc).__name__)
