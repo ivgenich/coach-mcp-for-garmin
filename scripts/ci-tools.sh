@@ -66,15 +66,19 @@ esac
 mkdir -p "$dir/.downloads"
 
 sha256() {
-	if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1
+	# From stdin: given a file name with a backslash (Windows' $RUNNER_TEMP is D:\a\_temp),
+	# sha256sum and shasum put a "\" before the digest.
+	if command -v sha256sum >/dev/null 2>&1; then sha256sum <"$1"; else shasum -a 256 <"$1"; fi | cut -d' ' -f1
 }
+exe=""
+[ "$platform" = windows-x86_64 ] && exe=.exe
 
 for tool in "$@"; do
 	line=$(printf '%s\n' "$PINS" | awk -v t="$tool" -v p="$platform" '$1 == t && $3 == p')
 	[ -n "$line" ] || die "unknown tool '$tool'"
 	read -r _ version _ sum url <<<"$line"
 	stamp="$dir/.$tool.version"
-	if [ -x "$dir/$tool" ] && [ "$(cat "$stamp" 2>/dev/null)" = "$version $sum" ]; then
+	if [ -x "$dir/$tool$exe" ] && [ "$(cat "$stamp" 2>/dev/null)" = "$version $sum" ]; then
 		echo "ci-tools: $tool $version already in $dir"
 		continue
 	fi

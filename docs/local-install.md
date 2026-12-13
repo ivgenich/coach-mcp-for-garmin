@@ -12,8 +12,8 @@ from your phone or on claude.ai, deploy it instead: the [Quickstart](../README.m
 
 - Claude Desktop or Claude Code, on macOS, Windows or Linux. Every change is checked on Linux and macOS:
   CI starts the server as the `uvx` line and the bundle do and calls its tools with test data, the
-  local database across a restart included. The same check runs on Windows since 1.4.2, but it does not
-  yet stop a release when it fails.
+  local database across a restart included. Windows is not yet tested: CI runs the same check there
+  since 1.4.2, but it has not passed yet and does not stop a release when it fails.
 - [uv](https://docs.astral.sh/uv/getting-started/installation/), the Python package manager
   (`brew install uv` on a Mac with Homebrew). You do not need Python itself: uv fetches Python 3.14
   the first time (the image's Python since 1.4.2). A line or config that still says `--python 3.12`
