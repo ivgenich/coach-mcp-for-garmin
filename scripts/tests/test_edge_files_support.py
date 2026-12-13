@@ -78,3 +78,18 @@ def section(text, heading):
     rest = text[match.end() :]
     end = re.search(r"(?m)^#{1,%d} " % level, rest)
     return rest[: end.start()] if end else rest
+
+
+def ext_modules():
+    """The server's Python files, relative to ext/: the flat modules and the files of its packages
+    (ext/plan_store/base.py is "plan_store/base.py"); the tests, history_sql and caches left out."""
+    found = []
+    for folder, dirs, files in os.walk(EXT):
+        rel_folder = os.path.relpath(folder, EXT)
+        if rel_folder == ".":
+            dirs[:] = [d for d in dirs if d not in ("tests", "history_sql")]
+        dirs[:] = sorted(d for d in dirs if d != "__pycache__")
+        for name in files:
+            if name.endswith(".py") and not name.startswith("test_"):
+                found.append(name if rel_folder == "." else rel_folder.replace(os.sep, "/") + "/" + name)
+    return sorted(found)

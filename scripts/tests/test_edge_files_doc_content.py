@@ -15,6 +15,7 @@ import unittest
 # The support module sits beside this file: found also when the file is run by path (ci-local.sh --changed).
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_edge_files_support import (
+    ext_modules,
     CHANGELOG,
     DEPLOY,
     DOCS_DIR,
@@ -299,12 +300,16 @@ class DocsMatchConfig(unittest.TestCase):
     def test_ext_readme_has_a_row_for_every_module(self):
         text = read(EXT_README)
         self.assertNotIn("stays the mcp version", flat(text))
-        for path in sorted(glob.glob(os.path.join(EXT, "*.py"))):
-            name = os.path.basename(path)
-            if name.startswith("test_"):
-                continue
+        for name in ext_modules():
             with self.subTest(module=name):
-                self.assertRegex(text, r"(?m)^\| `%s` \|" % re.escape(name))
+                package, _, sub = name.rpartition("/")
+                if not package:
+                    self.assertRegex(text, r"(?m)^\| `%s` \|" % re.escape(name))
+                    continue
+                # A package has one row, `name/`, that names each of its files.
+                row = re.search(r"(?m)^\| `%s/` \|.*$" % re.escape(package), text)
+                self.assertIsNotNone(row, package + "/ has no row")
+                self.assertIn("`%s`" % sub, row.group(0))
 
 
 PATH_RE = re.compile(r"(?<![\w./-])((?:scripts|ext|config|recipes|docs)/[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*)")
@@ -344,7 +349,7 @@ class DocPaths(unittest.TestCase):
         ]
         files += glob.glob(os.path.join(ROOT, "scripts", "*.sh")) + glob.glob(os.path.join(ROOT, "scripts", "*.py"))
         files += glob.glob(os.path.join(ROOT, "scripts", "cichecks", "*.py"))  # scripts/ci-checks.py's parts
-        files += [p for p in glob.glob(os.path.join(EXT, "*.py")) if not os.path.basename(p).startswith("test_")]
+        files += [os.path.join(EXT, name) for name in ext_modules()]
         files += glob.glob(os.path.join(ROOT, "config", "*"))
         for path in sorted(p for p in files if os.path.isfile(p)):
             text = read(path)

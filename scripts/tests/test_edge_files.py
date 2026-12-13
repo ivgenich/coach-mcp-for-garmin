@@ -32,6 +32,7 @@ import unittest
 # The support module sits beside this file: found also when the file is run by path (ci-local.sh --changed).
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_edge_files_support import (
+    ext_modules,
     AGENTS_MD,
     COMPOSE,
     ROOT,
@@ -426,12 +427,9 @@ class IgnoreFiles(unittest.TestCase):
                     self.assertFalse(dockerignore_hides(lines, shipped))
         # No server module imports the lab.
         ext_dir = os.path.join(ROOT, "ext")
-        for name in sorted(os.listdir(ext_dir)):
-            if name.endswith(".py") and not name.startswith("test_"):
-                with self.subTest(module=name):
-                    self.assertIsNone(
-                        re.search(r"^\s*(?:from|import)\s+lab\b", read(os.path.join(ext_dir, name)), re.M)
-                    )
+        for name in ext_modules():
+            with self.subTest(module=name):
+                self.assertIsNone(re.search(r"^\s*(?:from|import)\s+lab\b", read(os.path.join(ext_dir, name)), re.M))
 
     def test_gitignore(self):
         lines = ignore_lines(GITIGNORE)
