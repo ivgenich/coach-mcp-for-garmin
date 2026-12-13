@@ -189,8 +189,9 @@ parse_host() {
 	PARSED_HOST=$h
 }
 # The server's own rules (ext/auth_config.py): 32 to 256 printable ASCII
-# characters, no space at either end, at least 12 different characters.
-secret_ok() {
+# characters, no space at either end, at least 12 different characters, and
+# (from 1.4.2) at least 16 pieces (owner_pieces).
+secret_shape_ok() {
 	local s=$1 seen="" c i
 	((${#s} >= 32 && ${#s} <= 256)) || return 1
 	local printable='^[ -~]+$'
@@ -201,6 +202,59 @@ secret_ok() {
 		[[ $seen == *"$c"* ]] || seen+=$c
 	done
 	((${#seen} >= 12))
+}
+secret_ok() {
+	secret_shape_ok "$1" || return 1
+	owner_pieces "$1"
+	((PIECES >= 16))
+}
+# A value that passes every rule but the 16 pieces: picked by hand from
+# repeats, runs or common words. 1.4.1 warned; the server refuses it from 1.4.2.
+secret_weak() {
+	secret_shape_ok "$1" || return 1
+	owner_pieces "$1"
+	((PIECES < 16))
+}
+# ext/auth_config.py's bearer_pieces, in bash (scripts/tests/test_setup_script.py
+# compares the two on many values, and WEAK_WORDS with the server's list): case
+# ignored, a run of 3+ characters that step by -1, 0 or +1 (aaa, abc, 987), a
+# stretch of 3+ already seen earlier (overlap allowed) and a WEAK_WORDS word each
+# count as one piece, longest first; every other character is a piece of its own.
+# Sets PIECES; prints nothing (the value never leaves this shell).
+WEAK_WORDS=(password passw0rd secret token bearer admin login letmein welcome changeme qwerty asdf zxcv iloveyou monkey dragon master garmin coach test)
+PIECES=0
+owner_pieces() {
+	local t n i=0 best j k w a b step
+	t="$(lower "$1")"
+	n=${#t}
+	PIECES=0
+	while ((i < n)); do
+		best=1
+		if ((i + 2 < n)); then
+			printf -v a '%d' "'${t:i:1}"
+			printf -v b '%d' "'${t:i+1:1}"
+			step=$((b - a))
+			if ((step >= -1 && step <= 1)); then
+				j=$((i + 1))
+				while ((j + 1 < n)); do
+					printf -v a '%d' "'${t:j:1}"
+					printf -v b '%d' "'${t:j+1:1}"
+					((b - a == step)) || break
+					j=$((j + 1))
+				done
+				((j - i + 1 > best)) && best=$((j - i + 1))
+			fi
+		fi
+		# The longest stretch from i that starts somewhere before i.
+		k=1
+		while ((i + k <= n)) && [[ ${t:0:i+k-1} == *"${t:i:k}"* ]]; do k=$((k + 1)); done
+		((k - 1 > best)) && best=$((k - 1))
+		for w in "${WEAK_WORDS[@]}"; do
+			[[ ${t:i:${#w}} == "$w" ]] && ((${#w} > best)) && best=${#w}
+		done
+		if ((best >= 3)); then i=$((i + best)); else i=$((i + 1)); fi
+		PIECES=$((PIECES + 1))
+	done
 }
 # Garmin's key as the server checks it (ext/key_mode.py): 20 to 512 printable
 # ASCII characters, no space. .env holds it in single quotes, so no ' either.
@@ -648,14 +702,16 @@ garmin_status_check() {
 	fi
 	return 0
 }
-# The app's own check of OWNER_SECRET (launch.py --check-config, as the app user): a secret built from
-# repeats, runs or common words gets a warning in 1.4.1, and 1.4.2 refuses it. Only the warning text is
-# shown, never the secret.
-owner_secret_strength_check() {
+# The app's own settings check (launch.py --check-config, as the app user), so --check reports what the
+# server refuses (from 1.4.2 an OWNER_SECRET that is easy to guess, among others). Only its fixed lines are
+# shown, never a value; a "config warning" line stays a warning.
+app_config_check() {
 	local out="" line=""
 	out="$(docker compose exec -T --user app app python /opt/garmin-ext/launch.py --check-config 2>&1 >/dev/null)" || true
 	while IFS= read -r line; do
-		if [[ $line == "launch: config warning: "* ]]; then
+		if [[ $line == "launch: config error: "* ]]; then
+			problem "${line#launch: config error: }" "Fix that setting in .env (for OWNER_SECRET: run scripts/setup.sh), then: docker compose up -d"
+		elif [[ $line == "launch: config warning: "* ]]; then
 			warn "${line#launch: config warning: }"
 		fi
 	done <<<"$out"
@@ -956,6 +1012,7 @@ write_new_env() {
 
 do_install() {
 	local e_secret="" e_auth="" e_tz="" e_url="" e_key="" e_host="" missing=() keep_env=0 change=0 t_token="" def_tz=""
+	local weak_secret=0
 	local e_mode="" e_domain="" e_cf="" e_email="" h_want="" cf_own=0 s_want=""
 	say "Checks"
 	check_docker
@@ -1010,7 +1067,12 @@ do_install() {
 		e_tz="$(trim "$(env_get .env REPORT_TZ || true)")"
 		e_url="$(trim "$(env_get .env PUBLIC_URL || true)")"
 		e_key="$(trim "$(env_get .env GARMIN_PERSONAL_API_KEY || true)")"
-		secret_ok "$e_secret" || missing+=(OWNER_SECRET)
+		if secret_weak "$e_secret"; then
+			weak_secret=1
+			missing+=("OWNER_SECRET (easy to guess: this version does not start with it)")
+		elif ! secret_ok "$e_secret"; then
+			missing+=(OWNER_SECRET)
+		fi
 		[[ $e_auth == key || $e_auth == full ]] || missing+=(GARMIN_AUTH)
 		{ [[ -n $e_tz ]] && valid_tz "$e_tz"; } || missing+=(REPORT_TZ)
 		if [[ $e_url == https://* ]] && parse_host "$e_url"; then e_host=$PARSED_HOST; else e_host=""; missing+=(PUBLIC_URL); fi
@@ -1089,6 +1151,9 @@ do_install() {
 	if [[ $keep_env != 1 ]]; then
 		if [[ $change == 1 ]]; then
 			secret_ok "$e_secret" || { NEW_SECRET="$(new_owner_secret)" || die "Could not make an owner secret (/dev/urandom)."; env_set .env OWNER_SECRET "$NEW_SECRET"; }
+			if [[ $weak_secret == 1 ]]; then
+				warn "OWNER_SECRET was easy to guess, and this version does not start with it: .env has a new one. In Claude, reconnect the connector and sign in with the new secret."
+			fi
 			env_set .env GARMIN_AUTH "$AUTH"
 			env_set .env PUBLIC_URL "https://$HOST"
 			env_set .env REPORT_TZ "$TZNAME"
@@ -1543,7 +1608,13 @@ do_check() {
 	else
 		[[ $(file_mode .env) == 600 ]] || problem ".env is readable by others (mode $(file_mode .env))." "chmod 600 .env"
 		secret="$(env_get .env OWNER_SECRET || true)"
-		if secret_ok "$secret"; then info "OWNER_SECRET: set"; else problem "OWNER_SECRET: missing or not valid (32-256 characters, 12 different)." "Run scripts/setup.sh and let it fill it in."; fi
+		if secret_ok "$secret"; then
+			info "OWNER_SECRET: set"
+		elif secret_weak "$secret"; then
+			problem "OWNER_SECRET: easy to guess (repeats, runs such as abc or 123, or common words): this version does not start with it." "Run scripts/setup.sh: it puts a new one in .env; then reconnect Claude's connector and sign in with it."
+		else
+			problem "OWNER_SECRET: missing or not valid (32-256 characters, 12 different)." "Run scripts/setup.sh and let it fill it in."
+		fi
 		secret=""
 		auth="$(lower "$(trim "$(env_get .env GARMIN_AUTH || true)")")"
 		if [[ $auth == key || $auth == full ]]; then info "GARMIN_AUTH: set"; else problem "GARMIN_AUTH: missing or not key/full." "Set GARMIN_AUTH=key or GARMIN_AUTH=full in .env."; fi
@@ -1632,7 +1703,7 @@ do_check() {
 					problem "/readyz: no answer (${code:-none})." "docker compose logs app"
 				fi
 				garmin_status_check
-				owner_secret_strength_check
+				app_config_check
 			fi
 		fi
 	fi
