@@ -220,6 +220,8 @@ A patch release: a local install on your own computer (the Claude Desktop bundle
   ([Troubleshooting](docs/troubleshooting.md)).
 - A bad input's log line blanks the value its error quotes (`got '?'`), as the server's own docstring said:
   a date field with free text in it put that text in the log ([Troubleshooting](docs/troubleshooting.md)).
+- `get_checkins`' description and Tools no longer say it never calls Garmin: it reads the profile at most once
+  every 6 hours to know the account ([Tools](docs/tools.md#morning-check-in)).
 
 ### Security
 

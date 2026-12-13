@@ -227,7 +227,8 @@ With history search already on, the check-in uses its database and costs nothing
   `get_daily_status`'s pain cap advice instead. Annotated destructive, idempotent and local-only, never read-only; the server's
   instructions say "No tool changes Garmin data" and what it writes.
 - `get_checkins` (read-only) lists your check-ins of the last `days` (1-90, default 14), newest first,
-  without a Garmin call.
+  from the app's database; to know which account is signed in it reads your Garmin profile at most once
+  every 6 hours (`get_stats`), and that read can fail like any Garmin call.
 - `get_weekly_status` then also has the week's check-ins, `checkins` ([Weekly status](weekly-status.md#morning-check-ins)).
 
 Check-ins are kept 90 days. Neither name may go into `config/enabled-tools.txt`, and `GARMIN_ENABLED_TOOLS`
