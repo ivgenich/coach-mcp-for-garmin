@@ -40,17 +40,17 @@ def sdist(name, digit):
 
 
 class WheelChoice(unittest.TestCase):
-    def test_kind_of_a_wheel_for_python_3_12(self):
+    def test_kind_of_a_wheel_for_python_3_14(self):
         cases = {
-            ("cp312", "cp312"): "cp",
+            ("cp314", "cp314"): "cp",
             ("cp310", "abi3"): "abi3",
-            ("cp312", "abi3"): "abi3",
+            ("cp314", "abi3"): "abi3",
             ("py3", "none"): "pure",
             ("py2.py3", "none"): "pure",
-            ("cp313", "abi3"): "",
-            ("cp311", "cp311"): "",
-            ("cp313", "cp313"): "",
-            ("pp312", "pypy312_pp80"): "",
+            ("cp315", "abi3"): "",
+            ("cp312", "cp312"): "",
+            ("cp315", "cp315"): "",
+            ("pp314", "pypy314_pp80"): "",
             ("cp314", "cp314t"): "",
             ("py2", "none"): "",
         }
@@ -76,10 +76,10 @@ class WheelChoice(unittest.TestCase):
 
     def test_hashes_are_the_installable_wheels_in_scope_sorted(self):
         files = [
-            wheel("pkg-1.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", "c"),
-            wheel("pkg-1.0-cp312-cp312-macosx_11_0_arm64.whl", "a"),
-            wheel("pkg-1.0-cp312-cp312-manylinux2014_s390x.whl", "d"),
-            wheel("pkg-1.0-cp312-cp312-win_amd64.whl", "e"),
+            wheel("pkg-1.0-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", "c"),
+            wheel("pkg-1.0-cp314-cp314-macosx_11_0_arm64.whl", "a"),
+            wheel("pkg-1.0-cp314-cp314-manylinux2014_s390x.whl", "d"),
+            wheel("pkg-1.0-cp314-cp314-win_amd64.whl", "e"),
             wheel("pkg-1.0-cp313-cp313-macosx_11_0_arm64.whl", "f"),
             wheel("pkg-1.0-py3-none-any.whl", "b"),
             sdist("pkg-1.0.tar.gz", "9"),
@@ -88,19 +88,19 @@ class WheelChoice(unittest.TestCase):
         self.assertEqual(lock.wanted_hashes(files, "posix"), ["a" * 64, "b" * 64, "c" * 64, "d" * 64])
         self.assertEqual(lock.wanted_hashes(files, "all"), ["a" * 64, "b" * 64, "c" * 64, "d" * 64, "e" * 64])
 
-    def test_abi3_wheels_count_only_when_no_wheel_is_built_for_3_12(self):
+    def test_abi3_wheels_count_only_when_no_wheel_is_built_for_3_14(self):
         abi3 = [
             wheel("pkg-1.0-cp310-abi3-manylinux2014_x86_64.whl", "1"),
             wheel("pkg-1.0-cp310-abi3-manylinux2014_i686.whl", "2"),
         ]
-        own = [wheel("pkg-1.0-cp312-cp312-manylinux2014_x86_64.whl", "3")]
+        own = [wheel("pkg-1.0-cp314-cp314-manylinux2014_x86_64.whl", "3")]
         self.assertEqual(lock.wanted_hashes(abi3, "posix"), ["1" * 64, "2" * 64])
         self.assertEqual(lock.wanted_hashes(abi3 + own, "posix"), ["3" * 64])  # also not the i686 abi3 wheel
 
     def test_a_version_without_a_wheel_gets_its_sdist(self):
         files = [sdist("fitparse-1.2.0.tar.gz", "7"), wheel("fitparse-1.2.0-cp311-cp311-win_amd64.whl", "8")]
         self.assertEqual(lock.wanted_hashes(files, "image"), ["7" * 64])
-        with self.assertRaisesRegex(ValueError, "no wheel for Python 3.12 and no sdist"):
+        with self.assertRaisesRegex(ValueError, "no wheel for Python 3.14 and no sdist"):
             lock.wanted_hashes(files[1:], "image")
 
     def test_a_wheel_name_with_a_build_tag(self):
@@ -221,9 +221,9 @@ class Recipes(unittest.TestCase):
 
     def test_the_fuzz_file_is_atheris_resolved_for_linux_from_any_machine(self):
         """atheris has wheels for Linux x86_64 only (no macOS wheel): its resolve names that platform, so a Mac
-        locks it too, and constraints.txt has no say (atheris is in no other file). Only the cp312 wheel."""
-        name = "atheris-3.1.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl"
-        files = {("atheris", "3.1.0"): [wheel(name, "a"), wheel(name.replace("cp312", "cp313"), "b")]}
+        locks it too, and constraints.txt has no say (atheris is in no other file). Only the cp314 wheel."""
+        name = "atheris-3.1.0-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl"
+        files = {("atheris", "3.1.0"): [wheel(name, "a"), wheel(name.replace("cp314", "cp315"), "b")]}
         text, seen = self.build("fuzz", {"atheris": ("3.1.0", "atheris")}, files)
         self.assertEqual(seen["requirements"], ["atheris"])
         self.assertEqual(seen["extra"], lock.LINUX_TARGET)
@@ -347,20 +347,20 @@ class CommandLine(unittest.TestCase):
     def test_another_python_is_refused(self):
         with mock.patch.object(lock.sys, "version_info", (3, 11, 0)), mock.patch.object(lock, "say") as say:
             self.assertEqual(lock.main(["--check", "key"]), 2)
-        self.assertIn("Python 3.12", say.call_args.args[0])
+        self.assertIn("Python 3.14", say.call_args.args[0])
 
     def test_check_reports_a_difference_and_writes_nothing(self):
         rel = lock.RECIPES["key"]["file"]
         with open(os.path.join(ROOT, rel), encoding="utf-8") as handle:
             before = handle.read()
         with (
-            mock.patch.object(lock.sys, "version_info", (3, 12, 0)),
+            mock.patch.object(lock.sys, "version_info", (3, lock.PYTHON_MINOR, 0)),
             mock.patch.object(lock, "say") as say,
             mock.patch.object(lock, "build_hashed", return_value=before + "x==1\n"),
         ):
             self.assertEqual(lock.main(["--check", "key"]), 1)
         with (
-            mock.patch.object(lock.sys, "version_info", (3, 12, 0)),
+            mock.patch.object(lock.sys, "version_info", (3, lock.PYTHON_MINOR, 0)),
             mock.patch.object(lock, "say"),
             mock.patch.object(lock, "build_hashed", return_value=before),
         ):
@@ -371,7 +371,7 @@ class CommandLine(unittest.TestCase):
 
     def test_a_failed_file_fails_the_run(self):
         with (
-            mock.patch.object(lock.sys, "version_info", (3, 12, 0)),
+            mock.patch.object(lock.sys, "version_info", (3, lock.PYTHON_MINOR, 0)),
             mock.patch.object(lock, "say") as say,
             mock.patch.object(lock, "build_hashed", side_effect=ValueError("no network")),
         ):

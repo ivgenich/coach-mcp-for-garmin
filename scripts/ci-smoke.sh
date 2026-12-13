@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Container smoke test: build the image, start it with fake secrets and no
 # Garmin login, and check it. CI runs it; it runs the same on any machine with
-# Docker. No Garmin call is ever made: full mode has no tokens, and key mode
-# runs with a fake key and no network at all.
+# Docker. No Garmin call is ever made: full mode has no tokens, key mode
+# runs with a fake key and no network at all, and the data leg (4b) runs over
+# the eval harness's fake Garmin (scripts/ci-data-probe.py).
 #   scripts/ci-smoke.sh
 # Needs docker (with a running daemon), curl, openssl, and a Python with the
 # mcp client for scripts/test-protocol.py (SMOKE_PYTHON; after
@@ -253,6 +254,40 @@ ok=no
 [ "$restarts" = 0 ] && [ "$running" = true ] && ok=yes
 check full/no-restarts "$ok" "running: $running; launch.py restarts: $restarts"
 docker rm -f "$MAIN" >/dev/null 2>&1 || true
+
+# --- 4b. the data path: full mode over the eval harness's fake Garmin -------------------
+# scripts/ci-data-probe.py writes a folder: a sitecustomize hook, the fake's modules and a fixture state
+# whose day is today. Mounted read-only and named by PYTHONPATH, it makes upstream's login return the fake
+# client; the image itself is unchanged. Five tools are called with data over HTTP (the static bearer),
+# then the log must say the fake answered and hold no fixture name, note or id.
+DATA="$RUN-data"
+NAMES+=("$DATA")
+"$PY" -B scripts/ci-data-probe.py prepare --work "$WORK/data" >/dev/null
+docker run -d --name "$DATA" -p "127.0.0.1:$PORT:8080" "${SECRETS[@]}" "${ok_env[@]}" \
+	-v "$WORK/data/hook:/opt/data-probe:ro" -e PYTHONPATH=/opt/data-probe \
+	-e COACH_DATA_PROBE_STATE=/opt/data-probe/state.json "$IMAGE" >/dev/null
+code=000
+for i in $(seq 1 90); do
+	code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$BASE/readyz" || true)
+	[ "$code" = 200 ] && break
+	sleep 1
+done
+check data/readyz "$(yes_if test "$code" = 200)" "GET /readyz $code after ${i}s (want 200: the fake Garmin is signed in)"
+if "$PY" -B scripts/ci-data-probe.py http --work "$WORK/data" --url "$BASE/mcp" >"$WORK/data.txt" 2>&1; then
+	check data/calls yes "$(grep -c '^PASS' "$WORK/data.txt") tool calls with data over HTTP"
+else
+	check data/calls no "$(grep -c '^FAIL' "$WORK/data.txt") failed:"
+fi
+indent "$WORK/data.txt"
+docker logs "$DATA" >"$WORK/data.log" 2>&1
+if "$PY" -B scripts/ci-data-probe.py logs --work "$WORK/data" "$WORK/data.log" >"$WORK/data-log.txt" 2>&1; then
+	check data/log yes "the fake answered; no fixture value in $(wc -l <"$WORK/data.log" | tr -d ' ') log lines"
+else
+	check data/log no "the log:"
+fi
+indent "$WORK/data-log.txt"
+check data/log-secrets "$(yes_if test "$(log_hits "$WORK/data.log")" = 0)" "no secret value in the log"
+docker rm -f "$DATA" >/dev/null 2>&1 || true
 
 # --- 5. key mode with a fake key and no network, checked from inside -----------------
 KEYC="$RUN-key"

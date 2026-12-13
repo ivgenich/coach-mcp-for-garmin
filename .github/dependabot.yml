@@ -31,8 +31,8 @@
 #   (compose.yaml) has no partner.
 #
 # cooldown: proposes only releases at least 14 days old, the same rule the
-# generated files follow. The python base image stays on 3.12 (FULL_PYTHON in
-# ci.yml, the cp312 wheels in config/): only patch releases are proposed.
+# generated files follow. The python base image stays on 3.14 (FULL_PYTHON in
+# ci.yml, the cp314 wheels in config/): only patch releases are proposed.
 version: 2
 updates:
   - package-ecosystem: github-actions

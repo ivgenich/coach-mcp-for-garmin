@@ -321,7 +321,7 @@ it has, and names the module and the job to copy its row from. A module the file
 know still runs, weighed as the median one, and the run names it (on GitHub also as a
 warning). After adding or changing slow tests, copy the rows from the three jobs' logs.
 `scripts/ci-local.sh` runs every CI step but
-the container test on your computer (it needs `python3.10` and `python3.12`). It keeps its
+the container test on your computer (it needs `python3.10` and `python3.14`). It keeps its
 venvs and tools in `CI_CACHE`, by default `${XDG_CACHE_HOME:-$HOME/.cache}/coach-mcp-ci`:
 
 ```sh

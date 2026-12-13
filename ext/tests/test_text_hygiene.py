@@ -961,7 +961,9 @@ class JsonAnswers(unittest.TestCase):
 
     def test_deep_answer_is_cleaned_or_left_whole(self):
         """py3.12's json.loads takes nesting the indent=2 encoder cannot write back: the compact dump is used, so
-        a cleaned tree never falls back to the raw text. Where json.loads itself gives up, the text is unchanged."""
+        a cleaned tree never falls back to the raw text. Where json.loads itself gives up, the text is unchanged.
+        py3.14's C encoder writes indent=2 at any depth, so there the answer keeps its indented form: either way
+        the cleaned value is in it (compared without white space)."""
         for depth in (1200, 3000):
             text = "[" * depth + '\n{"activityName": "a\\u202eb"}' + "]" * depth
             with self.subTest(depth):
@@ -972,7 +974,7 @@ class JsonAnswers(unittest.TestCase):
                     self.assertIs(out, text)
                     continue
                 self.assertNotIn("\\u202e", out)
-                self.assertIn('{"activityName":"ab"}', out)
+                self.assertIn('{"activityName":"ab"}', "".join(out.split()))
 
     def test_large_ascii_answer_skips_the_character_pass(self):
         """A FIT-like answer of printable ASCII never reaches the per-character pass."""

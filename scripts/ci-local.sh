@@ -19,7 +19,8 @@
 # It writes nothing into the repository. Everything it builds lives in CI_CACHE
 # (default ${XDG_CACHE_HOME:-$HOME/.cache}/coach-mcp-ci). Pythons: CI_PY310
 # (default python3.10; it must have no mcp and no upstream: the stdlib leg) and
-# CI_PY312 (default python3.12; --setup builds the venvs with it).
+# CI_PY314 (default python3.14, the image's Python; --setup builds the venvs with it;
+# `uv python install 3.14` gives one, at `uv python find 3.14`).
 # The container smoke test needs Docker: scripts/ci-smoke.sh. So does the
 # Docker Compose path test, scripts/ci-compose.sh, which --compose runs with
 # venv-full's Python (it builds the image, so it takes a few minutes).
@@ -39,7 +40,7 @@ export PYTHONDONTWRITEBYTECODE=1
 
 CACHE="${CI_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/coach-mcp-ci}"
 PY310="${CI_PY310:-python3.10}"
-PY312="${CI_PY312:-python3.12}"
+PY314="${CI_PY314:-python3.14}"
 BIN="$CACHE/bin"
 FULL="$CACHE/venv-full"
 TOOLS="$CACHE/venv-tools"
@@ -70,31 +71,31 @@ done
 have() { command -v "$1" >/dev/null 2>&1; }
 
 if [ "$SETUP" = yes ]; then
-	have "$PY312" || {
-		echo "ci-local: $PY312 not found; set CI_PY312" >&2
+	have "$PY314" || {
+		echo "ci-local: $PY314 not found; set CI_PY314" >&2
 		exit 1
 	}
 	mkdir -p "$CACHE"
 	rm -rf "$FULL" "$TOOLS" "$EVALS" "$HISTORYV"
-	"$PY312" -m venv "$FULL"
+	"$PY314" -m venv "$FULL"
 	"$FULL/bin/python" -B scripts/ci-checks.py install-full
 	"$FULL/bin/python" -m pip install --disable-pip-version-check --require-hashes --no-deps \
 		-r config/requirements-test.txt
-	"$PY312" -m venv "$HISTORYV"
+	"$PY314" -m venv "$HISTORYV"
 	"$HISTORYV/bin/python" -B scripts/ci-checks.py install-full
 	"$HISTORYV/bin/python" -m pip install --disable-pip-version-check --require-hashes --no-deps \
 		-r config/requirements-history.txt
 	"$HISTORYV/bin/python" -m pip install --disable-pip-version-check --require-hashes --no-deps \
 		-r config/requirements-test.txt
-	"$PY312" -m venv "$EVALS"
+	"$PY314" -m venv "$EVALS"
 	"$EVALS/bin/python" -B scripts/ci-checks.py install-full
 	"$EVALS/bin/python" -m pip install --disable-pip-version-check --require-hashes -r evals/requirements.txt
 	"$EVALS/bin/python" -m pip install --disable-pip-version-check --require-hashes --no-deps \
 		-r config/requirements-history.txt
-	"$PY312" -m venv "$TOOLS"
+	"$PY314" -m venv "$TOOLS"
 	"$TOOLS/bin/python" -m pip install --disable-pip-version-check --require-hashes -r .github/ci-requirements.txt
 	scripts/ci-tools.sh "$BIN" actionlint caddy gitleaks hadolint shellcheck
-	echo "ci-local: setup done in $CACHE (CI's full leg uses Python 3.12.16; this one is $("$PY312" -V 2>&1))"
+	echo "ci-local: setup done in $CACHE (CI's full leg uses Python 3.14.11; this one is $("$PY314" -V 2>&1))"
 	exit 0
 fi
 

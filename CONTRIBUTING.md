@@ -35,10 +35,17 @@ files in a temporary folder (`tempfile`): each worker has one of its own. More o
 
 The other CI steps (the full test leg with upstream garmin_mcp and the pinned mcp, the linters,
 the secret scan) run on your computer with `scripts/ci-local.sh`: run
-`scripts/ci-local.sh --setup` once (it needs network and `python3.10` and `python3.12`), then
+`scripts/ci-local.sh --setup` once (it needs network and `python3.10` and `python3.14`), then
 `scripts/ci-local.sh`. It writes nothing into the repository. The container smoke test needs
 Docker: `scripts/ci-smoke.sh`; so does the Docker Compose path test, `scripts/ci-compose.sh`
 (`scripts/ci-local.sh --compose`). More: [ext/README.md](ext/README.md).
+
+The data path end to end, with no Docker and no Garmin account (it needs uv and network for the first
+install): `python3 -B scripts/ci-data-probe.py stdio --work "$(mktemp -d)" -- uvx --python 3.14 --from . coach-garmin`
+starts the server from this checkout as a user does, over the eval harness's fake Garmin, calls tools with
+data, restarts it on the same local database and checks its log for fixture values (`--mcpb DIR` does the
+same for an unpacked bundle). CI runs it in the local-install job, and over HTTP in the image
+(`scripts/ci-smoke.sh`).
 
 Before a commit, the quick check is `scripts/ci-local.sh --changed`: only the test modules your
 change touches (the tests that load a changed module or name a changed file; everything that
@@ -58,11 +65,11 @@ on 300 fixed-seed random inputs in every test run, and checks that each target f
 is broken. A defect a target finds gets a test there (an `expectedFailure` one until it is fixed).
 
 CI's `fuzz` job runs each target for 60 seconds under [atheris](https://github.com/google/atheris), a
-coverage-guided fuzzer built on libFuzzer. atheris has wheels for Linux x86_64 only (Python 3.12 or newer),
+coverage-guided fuzzer built on libFuzzer. atheris has wheels for Linux x86_64 only (CI runs it on Python 3.14, the image's),
 so it is pinned by hash in a file of its own, `config/requirements-fuzz.txt`. On such a machine:
 
 ```bash
-python3.12 -m venv /tmp/fuzz-venv
+python3.14 -m venv /tmp/fuzz-venv
 /tmp/fuzz-venv/bin/pip install --require-hashes --no-deps -r config/requirements-fuzz.txt
 mkdir -p /tmp/fuzz-corpus   # new inputs go into the first folder, not into the repository
 /tmp/fuzz-venv/bin/python -B ext/tests/fuzz/fuzz_atheris.py log_redact /tmp/fuzz-corpus \
