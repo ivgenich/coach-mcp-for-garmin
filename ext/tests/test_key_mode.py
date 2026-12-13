@@ -446,14 +446,14 @@ class Config(TempDir, unittest.TestCase):
     def test_take_key(self):
         key = fake_key()
         env = {"GARMIN_PERSONAL_API_KEY": " " + key + " ", "GARMIN_PERSONAL_API_BASE_URL": "", "OTHER": "x"}
-        saved = te._SECRETS
+        saved = te.registered_secrets()
         try:
             self.assertEqual(km.take_key(env), key)
             self.assertEqual(env, {"OTHER": "x"})
             self.assertNotIn(key, te.redact(f"oops {key} and {key}x"))
             self.assertEqual(km.take_key({}), "")
         finally:
-            te._SECRETS = saved
+            te._restore_secrets(saved)
 
 
 # --- the adapter's requests ----------------------------------------------------------------------------------
@@ -1328,11 +1328,11 @@ class Leaks(TempDir, unittest.TestCase):
         self.key = fake_key()
         self.body = "BODY-" + secrets.token_hex(12)
         self.token_sentinel = jwt(NOW + 86400)
-        self.saved_secrets = te._SECRETS
+        self.saved_secrets = te.registered_secrets()
         te.register_secret(self.key)
 
     def tearDown(self):
-        te._SECRETS = self.saved_secrets
+        te._restore_secrets(self.saved_secrets)
         super().tearDown()
 
     def sentinels(self):

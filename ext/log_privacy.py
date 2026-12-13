@@ -145,7 +145,7 @@ class SecretFilter(logging.Filter):
         try:
             if record.exc_info and record.exc_info[1] is not None:
                 record.exc_text = safe_traceback(record.exc_info[1])
-            if not tool_errors._SECRETS:
+            if not tool_errors.has_secrets():
                 return True
             msg = record.getMessage()
             hidden = tool_errors._redact_secrets(msg)

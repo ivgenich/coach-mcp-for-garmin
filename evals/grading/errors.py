@@ -1,4 +1,4 @@
-"""What an answer must say after each error group, read from ext/tool_errors.py at import time.
+"""What an answer must say after each error group, read from ext/tool_errors/ at import time.
 
 The anchor words of every rule are taken out of the server's own texts (tool_errors.client_text(),
 GROUP_PHRASE, NO_SLEEP_TEXT, DATE_DETAIL) by pattern, so a change to those texts changes the rules, and a text

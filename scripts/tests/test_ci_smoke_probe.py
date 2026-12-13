@@ -2,8 +2,8 @@
 
 The stub answers /healthz, /readyz and /mcp (401 without the token, then initialize, tools/list and
 tools/call) with the tool list each test sets, and the sign-in (/register, /authorize, /consent, /token) for
---oauth. The Drift tests keep the copies in scripts/ci-smoke.sh and the probe equal to ext/ (launch.py's tool
-sets, the consent box, the scope, the refusal reasons). Standard library only.
+--oauth. The Drift tests keep the copies in scripts/ci-smoke.sh and the probe equal to ext/ (launch's tool
+sets in tool_policy.py, the consent box, the scope, the refusal reasons). Standard library only.
 """
 
 import ast
@@ -464,7 +464,7 @@ class Drift(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.launch = _frozensets(os.path.join(EXT, "launch.py"))
+        cls.launch = _frozensets(os.path.join(EXT, "tool_policy.py"))  # launch.py's tool sets, moved out in 1.4.3
         cls.smoke = dict(re.findall(r'^((?:PLAN|CHECKIN)_[A-Z_]+_TOOLS)="([^"]*)"$', _read(SMOKE), re.M))
         cls.probe = load()
 

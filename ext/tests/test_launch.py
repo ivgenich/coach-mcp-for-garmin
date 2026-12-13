@@ -708,7 +708,7 @@ class ConfigFile(unittest.TestCase):
         text = read(DOCKERFILE_FILE)
         copies = {tuple(line.split()[1:]) for line in text.splitlines() if line.startswith("COPY ")}
         self.assertIn(("ext/", "/opt/garmin-ext/"), copies)
-        # launch.py reads ../config/enabled-tools.txt relative to itself.
+        # launch reads ../config/enabled-tools.txt relative to its folder (tool_policy.ENABLED_TOOLS_FILE).
         baked = os.path.normpath(os.path.join("/opt/garmin-ext", os.pardir, "config", "enabled-tools.txt"))
         self.assertIn(("config/enabled-tools.txt", baked), copies)
         # The build check validates the baked list, so the file must be there first.
@@ -753,7 +753,7 @@ class ConfigFile(unittest.TestCase):
             with self.subTest(module=name):
                 self.assertTrue(os.path.exists(os.path.join(EXT, name)), name)
                 self.assertFalse(any(docker_ignores(p, "ext/" + name) for p in patterns), name)
-                self.assertRegex(sources, rf"(?m)^import {name[:-3]}\b")
+                self.assertRegex(sources, rf"(?m)^import {name.rstrip('/').removesuffix('.py')}\b")
 
     def test_entrypoint_checks_config_before_anything_starts(self):
         code = [line for line in read(ENTRYPOINT_FILE).splitlines() if not line.lstrip().startswith("#")]
@@ -910,9 +910,9 @@ HOOK_ERROR = (
     "the tool-error wrapper in read_only_server_class() needs a new hook"
 )
 # The tool-error modules: launch.py imports them, so the image must ship them.
-TOOL_ERROR_MODULES = ("text_hygiene.py", "tool_errors.py", "server_instructions.py")
+TOOL_ERROR_MODULES = ("text_hygiene.py", "tool_errors/", "server_instructions.py")  # a folder: a package
 # The modules launch.py was split into (it re-exports their names); the image needs all of them.
-LAUNCH_PARTS = ("garmin_paths.py", "tool_answers.py", "feature_startup.py", "launch_logging.py")
+LAUNCH_PARTS = ("garmin_paths.py", "tool_answers.py", "feature_startup.py", "launch_logging.py", "tool_policy.py")
 
 # Failure texts as upstream answers them.
 NOT_FOUND_TEXT = (

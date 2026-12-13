@@ -296,7 +296,7 @@ class SignInMain(UpstreamCase):
         _server, err, code, _logs = self.serve(env, FakeOwnerAuth().module)
         self.assertIsNone(code, err)
         for value in (env["OWNER_SECRET"], bearer):
-            self.assertIn(value, tool_errors._SECRETS)
+            self.assertIn(value, tool_errors.registered_secrets())
             self.assertNotIn(value, tool_errors.redact(f"a line with {value} in it"))
 
     def test_main_hands_the_sign_in_to_the_server(self):
@@ -493,7 +493,7 @@ class SignInMain(UpstreamCase):
             server, err, code, logs = self.serve(env)
             self.assertIsNone(code, err)
             install.assert_called_once_with(key, cache)
-            self.assertIn(key, tool_errors._SECRETS)
+            self.assertIn(key, tool_errors.registered_secrets())
             self.assertFalse(self.launch._SETUP.key_from_env)
             self.assertNotIn(key, err + "\n".join(logs))
             # A key in the variable wins, and the page's form is then read-only.

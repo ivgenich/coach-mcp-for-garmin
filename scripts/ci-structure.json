@@ -20,14 +20,13 @@
   "evals/tests/test_oracle.py": 920,
   "evals/tests/test_runner.py": 924,
   "ext/auth_store.py": 1039,
-  "ext/feature_config.py": 859,
   "ext/garmin_guard.py": 983,
   "ext/garmin_paths.py": 814,
   "ext/history_retrieval.py": 1117,
   "ext/history_tools.py": 1088,
   "ext/jobqueue.py": 827,
   "ext/key_mode.py": 1148,
-  "ext/launch.py": 2059,
+  "ext/launch.py": 1730,
   "ext/plan_fitness.py": 977,
   "ext/plan_multi/layout.py": 1141,
   "ext/plan_tri.py": 1020,
@@ -78,7 +77,6 @@
   "ext/tests/test_tool_errors.py": 1839,
   "ext/tests/test_weekly_status.py": 2695,
   "ext/tests/test_worker_garmin.py": 849,
-  "ext/tool_errors.py": 992,
   "scripts/ci-unittest.py": 1418,
   "scripts/deploy.sh": 1447,
   "scripts/e2e-local.py": 879,
@@ -105,6 +103,7 @@
     "auth_config",
     "auth_http",
     "client_probe",
+    "feature_config_texts",
     "garmin_notices",
     "log_privacy",
     "mcp2_compat",
@@ -191,6 +190,7 @@
     "setup_page",
     "skills_server",
     "tool_answers",
+    "tool_policy",
     "worker",
     "worker_garmin"
    ]
@@ -576,6 +576,20 @@
    ],
    [
     "report"
+   ],
+   [
+    "__init__"
+   ]
+  ],
+  "tool_errors": [
+   [
+    "texts"
+   ],
+   [
+    "classify"
+   ],
+   [
+    "redaction"
    ],
    [
     "__init__"
