@@ -105,7 +105,9 @@ with the owner's go.
 - A move is its own commit, never mixed with a behaviour change, with a message that starts `Move:`
   (no `.git-blame-ignore-revs`: branch commit ids do not survive the squash; use `git blame -M -C -C`).
 - Imports go one way (core, then rules and stores, then answers, then tools, then `launch`), never in a
-  circle; a lazy import that closes a circle needs a comment saying why.
+  circle; a lazy import that closes a circle needs a comment saying why. `scripts/ci-structure.py imports`
+  checks this against the layers in `scripts/ci-structure.json`; a split proves itself with
+  `scripts/split-check.py` (CONTRIBUTING.md, "Splitting a module").
 - Rule tables and served texts live in their own small module of the package (`rules.py`, `texts.py`):
   they carry comments, types and a rules version. A data file is for a plain list with no comments or
   logic: JSON outside `evals/` (Python 3.10 has no `tomllib`), TOML in `evals/`.

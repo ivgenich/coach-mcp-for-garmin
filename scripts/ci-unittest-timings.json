@@ -178,7 +178,8 @@
   "scripts/tests/test_release_check": 14.0,
   "scripts/tests/test_release_image": 13.5,
   "scripts/tests/test_script_flags": 6.3,
-  "scripts/tests/test_setup_script": 66.0
+  "scripts/tests/test_setup_script": 66.0,
+  "scripts/tests/test_split_check": 4.0
  },
  "full": {
   "ext/test_activity_feedback": 0.2,
@@ -359,7 +360,8 @@
   "scripts/tests/test_release_check": 80.4,
   "scripts/tests/test_release_image": 27.8,
   "scripts/tests/test_script_flags": 7.1,
-  "scripts/tests/test_setup_script": 76.6
+  "scripts/tests/test_setup_script": 76.6,
+  "scripts/tests/test_split_check": 4.0
  },
  "stdlib": {
   "ext/test_activity_feedback": 0.2,
@@ -540,6 +542,7 @@
   "scripts/tests/test_release_check": 22.7,
   "scripts/tests/test_release_image": 14.8,
   "scripts/tests/test_script_flags": 6.1,
-  "scripts/tests/test_setup_script": 52.4
+  "scripts/tests/test_setup_script": 52.4,
+  "scripts/tests/test_split_check": 4.0
  }
 }
