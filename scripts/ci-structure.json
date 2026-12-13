@@ -37,6 +37,7 @@
   "ext/plan_engine_load.py": 1058,
   "ext/plan_fitness.py": 977,
   "ext/plan_multi.py": 5382,
+  "ext/plan_multi/layout.py": 1141,
   "ext/plan_ride.py": 2309,
   "ext/plan_swim.py": 3066,
   "ext/plan_tools.py": 3221,
@@ -71,7 +72,7 @@
   "ext/tests/test_plan_engine.py": 2144,
   "ext/tests/test_plan_engine_122.py": 1359,
   "ext/tests/test_plan_engine_repros.py": 1214,
-  "ext/tests/test_plan_fitness.py": 1374,
+  "ext/tests/test_plan_fitness.py": 1377,
   "ext/tests/test_plan_multi.py": 2611,
   "ext/tests/test_plan_review.py": 839,
   "ext/tests/test_plan_review_sports.py": 850,
@@ -110,6 +111,9 @@
   "scripts/tests/test_release_image.py": 1572,
   "scripts/tests/test_script_flags.py": 1123,
   "scripts/tests/test_setup_script.py": 2172
+ },
+ "reasons": {
+  "ext/plan_multi/layout.py": "MultiLayout is one class of 1,055 lines, moved whole out of plan_multi.py in 1.4.3; a class over the limit is cut by topic in its own reviewed change, never in a move"
  },
  "layers": [
   {
@@ -240,6 +244,47 @@
   "telemetry -> feature_config"
  ],
  "packages": {
+  "plan_multi": [
+   [
+    "rules"
+   ],
+   [
+    "layout"
+   ],
+   [
+    "planners"
+   ],
+   [
+    "cap"
+   ],
+   [
+    "facts"
+   ],
+   [
+    "weeks"
+   ],
+   [
+    "checks"
+   ],
+   [
+    "invariants"
+   ],
+   [
+    "answers"
+   ],
+   [
+    "overrides"
+   ],
+   [
+    "build"
+   ],
+   [
+    "whatif"
+   ],
+   [
+    "__init__"
+   ]
+  ],
   "plan_review": [
    [
     "rules"
@@ -266,6 +311,35 @@
     "__init__"
    ]
   ],
+  "plan_ride": [
+   [
+    "state"
+   ],
+   [
+    "targets"
+   ],
+   [
+    "fill_easy"
+   ],
+   [
+    "fill"
+   ],
+   [
+    "cap"
+   ],
+   [
+    "checks"
+   ],
+   [
+    "weeks"
+   ],
+   [
+    "answers"
+   ],
+   [
+    "__init__"
+   ]
+  ],
   "plan_store": [
    [
     "base"
@@ -276,6 +350,41 @@
    [
     "memory",
     "pg"
+   ],
+   [
+    "__init__"
+   ]
+  ],
+  "plan_swim": [
+   [
+    "rules"
+   ],
+   [
+    "pool"
+   ],
+   [
+    "sessions"
+   ],
+   [
+    "place"
+   ],
+   [
+    "week_notes"
+   ],
+   [
+    "fill"
+   ],
+   [
+    "cap"
+   ],
+   [
+    "checks"
+   ],
+   [
+    "weeks"
+   ],
+   [
+    "answers"
    ],
    [
     "__init__"

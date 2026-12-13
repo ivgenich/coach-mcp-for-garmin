@@ -838,7 +838,7 @@ class SlotUnused(unittest.TestCase):
 
     def test_without_the_kinds_cap_the_counterfactual_finds_the_dropped_slot(self):
         # the layout as before the fix (every count the default 2): the long ride's drop was not needed
-        with mock.patch.object(pm, "_run_hard_counts", lambda *a, **k: {}):
+        with mock.patch.object(pm.build, "_run_hard_counts", lambda *a, **k: {}):
             plan = build(*half_with_rides())
         found = counterfactual_slots(plan)
         self.assertTrue(found)

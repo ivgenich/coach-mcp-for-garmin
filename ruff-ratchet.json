@@ -24,19 +24,35 @@
   "C901": 42,
   "PLR0915": 144
  },
- "ext/plan_multi.py": {
+ "ext/plan_multi/build.py": {
   "C901": 62,
   "PLR0915": 215
  },
- "ext/plan_ride.py": {
+ "ext/plan_multi/invariants.py": {
+  "C901": 34,
+  "PLR0915": 93
+ },
+ "ext/plan_multi/layout.py": {
+  "C901": 31,
+  "PLR0915": 106
+ },
+ "ext/plan_ride/checks.py": {
   "C901": 39,
   "PLR0915": 137
+ },
+ "ext/plan_ride/fill.py": {
+  "C901": 29,
+  "PLR0915": 96
  },
  "ext/plan_sport_overrides.py": {
   "C901": 43
  },
- "ext/plan_swim.py": {
+ "ext/plan_swim/checks.py": {
   "C901": 55,
+  "PLR0915": 167
+ },
+ "ext/plan_swim/fill.py": {
+  "C901": 43,
   "PLR0915": 186
  },
  "ext/plan_tri.py": {

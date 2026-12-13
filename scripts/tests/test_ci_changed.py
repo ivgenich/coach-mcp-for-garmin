@@ -189,7 +189,7 @@ class Select(unittest.TestCase):
         chosen, _ = self.cc.select(["scripts/ci-changed.py"], sources)
         self.assertEqual(chosen, ["scripts/tests/test_ci_changed.py"])
         # Tests that read modules by file name: the text lint and the launch parts.
-        self.assertIn("ext/tests/test_plan_text_lint.py", self.cc.select(["ext/plan_swim.py"], sources)[0])
+        self.assertIn("ext/tests/test_plan_text_lint.py", self.cc.select(["ext/plan_tri.py"], sources)[0])
         self.assertIn("ext/tests/test_launch.py", self.cc.select(["ext/tool_answers.py"], sources)[0])
 
 
@@ -268,7 +268,7 @@ class Packages(unittest.TestCase):
         # V1 item 5: ext/plan_swim/checks.py selected test_ci_checks and not test_plan_swim.
         src = self.cc.read_sources()
         for flat, files in (
-            ("ext/plan_swim.py", ("checks.py", "fill.py", "__init__.py")),
+            ("ext/plan_tri.py", ("checks.py", "fill.py", "__init__.py")),
             ("ext/daily_status.py", ("rules.py", "text.py")),
             ("ext/plan_store.py", ("__init__.py", "base.py")),
         ):

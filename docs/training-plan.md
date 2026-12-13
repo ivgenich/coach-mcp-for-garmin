@@ -660,7 +660,7 @@ said nothing.
 
 A plan for a bike A race (`sport` `bike`, step B of 1.2.0) schedules rides only (`plan_sports` `bike`, the
 default for a bike race): a run or swim on the calendar stays a fixed session, as a TrainingPeaks workout does
-in a run plan. The rules live in `ext/plan_bike.py` (`RULES`) and the planner in `ext/plan_ride.py`; a run
+in a run plan. The rules live in `ext/plan_bike.py` (`RULES`) and the planner in `ext/plan_ride/`; a run
 plan never reaches them (`plan_engine.multisport`), so G1-G8 are unchanged byte for byte.
 
 - **The event.** `distance_km` from 20 to 400, or the expected duration as `goal_time` (0:30:00 to 17:00:00);
@@ -774,7 +774,7 @@ sport](#b-races-and-overrides-in-every-sport).
 
 A plan for a swim A race (`sport` `swim`, step C of 1.2.0) schedules swims only, in a pool or open water:
 `distance_km` from 0.4 to 10 (`3.8`, `1500m` and `3.8km` are read alike), with `race_distance` left out or
-`custom` (the plan echoes `custom` and `distance_m`). `ext/plan_swim.py` holds the rules (`SWIM_RULES`); `plan_multi.build_multi` hands the plan there, and the
+`custom` (the plan echoes `custom` and `distance_m`). `ext/plan_swim/` holds the rules (`SWIM_RULES`, in `rules.py`); `plan_multi.build_multi` hands the plan there, and the
 answer has the run plan's shape with metres in place of km. A run plan is unchanged by the swim inputs (G1-G8 are
 byte for byte the same).
 
@@ -1080,7 +1080,7 @@ plan kept is undone and refused with that rule.
 
 A triathlon A race (`sport` `tri`; the tools also take `triathlon`) and any race that schedules more than one
 sport (`plan_sports` lists them, with the race's own sport, for example a half marathon with `run,bike`) are built
-by the coordinator in `ext/plan_multi.py` (`build_combined`; the rules in `MULTI_RULES` and `ext/plan_tri.py`).
+by the coordinator in `ext/plan_multi/` (`build_combined`; the rules in `MULTI_RULES` and `ext/plan_tri.py`).
 `plan_sports` without the race's own sport is refused; a sport left out of `plan_sports` is not planned, and its
 sessions on the Garmin calendar stay fixed sessions the plan works around. A supporting sport (planned, but not
 the race's) is sized for a race of its own (`MULTI_RULES`): a 10K for the runs, 60 km for the rides and 1500 m for
