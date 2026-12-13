@@ -10,8 +10,8 @@ model sees exactly what a client of the server sees. No network, no port, no pro
 Patched for the life of the server, in the harness only:
 - status_common.now_local / today_local (on the package and in status_common.clock): the frozen clock (the
   status tools' "today", the bad-input date hint);
-- status_common._utc_stamp (on the package and in status_common.fetch) / weekly_status._utc_stamp: the frozen
-  clock in UTC (sources' fetched_at);
+- status_common._utc_stamp and weekly_status._utc_stamp (each on the package and in the module that reads it,
+  status_common.fetch and weekly_status.base): the frozen clock in UTC (sources' fetched_at);
 - tool_errors.new_ref: FIXED_REF, so an internal error always reads "(ref 0badc0de)";
 - with history other than "off": the history tools over an in-memory fixture (evals/harness/history.py);
 - with writes other than "off": Stage 2's real plan_commit and plan_cancel, as PLAN_WRITES=on serves them
@@ -355,9 +355,8 @@ def _start(
     for where in ("status_common", "status_common.clock"):
         stack.enter_context(mock.patch(f"{where}.now_local", lambda zone: moment.astimezone(zone)))
         stack.enter_context(mock.patch(f"{where}.today_local", lambda zone: moment.astimezone(zone).date()))
-    for where in ("status_common", "status_common.fetch"):
+    for where in ("status_common", "status_common.fetch", "weekly_status", "weekly_status.base"):
         stack.enter_context(mock.patch(f"{where}._utc_stamp", lambda: utc_stamp))
-    stack.enter_context(mock.patch.object(ext.weekly_status, "_utc_stamp", lambda: utc_stamp))
     stack.enter_context(mock.patch.object(ext.tool_errors, "new_ref", lambda: FIXED_REF))
     if history != "off":
         history_fixture.install(stack, ext.launch, history, moment.date(), keyed)
