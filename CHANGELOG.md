@@ -8,8 +8,19 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+### Added
+
+- The `race-week` skill for the days before a race, read-only: its numbers come only from `get_course_profile`,
+  `get_race_predictions` and `get_heart_rate_zones`; it gives no fuelling or fluid numbers and puts the red-flag
+  rule first.
+- `log_checkin` asks in a confirm form when the calling client declares form elicitation, and stores or removes
+  only on approval; without forms the read-back stays.
+
 ### Changed
 
+- Skills are on by default: `SKILLS` unset is on, `SKILLS=off` turns them off ([Skills](docs/skills.md)).
+- Shorter `plan_assess` (6,824 to 4,470 characters) and `plan_preview` (8,220 to 6,907) descriptions; their
+  how-to moved to the `plan-week` skill.
 - The release workflow's `merge` job sets up buildx with the docker driver too, so no release job starts a
   BuildKit container from a moving tag; `imagetools create` pushes with the job's login as before.
 - `config/image-digests.txt` holds the 1.4.1 image digests, so `scripts/setup.sh` pulls 1.4.1 by digest.
