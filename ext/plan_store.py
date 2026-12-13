@@ -122,9 +122,13 @@ class StoreError(pg_store.StoreErrorBase):
     """A plan, check-in or analysis database failure, with a fixed text (pg_store.StoreErrorBase). Not
     history_store.StoreError: `except StoreError` here does not catch a history failure."""
 
+    __module__ = "plan_store"  # log lines name it module.Class (log_privacy): the same in every file of the package
+
 
 class PlanNotFound(LookupError):
     """No such plan for this account (a fixed text)."""
+
+    __module__ = "plan_store"  # log lines name it module.Class (log_privacy): the same in every file of the package
 
 
 class PlanStore(Protocol):
@@ -365,6 +369,8 @@ def check_link(link: Any) -> Dict[str, Any]:
 
 class FeedbackError(ValueError):
     """A feedback update that does not make a whole record (a fixed text, never a value)."""
+
+    __module__ = "plan_store"  # log lines name it module.Class (log_privacy): the same in every file of the package
 
 
 def merge_feedback(
@@ -666,6 +672,8 @@ def check_day_sessions(body: Any) -> None:
 class TokenRefused(LookupError):
     """A token that cannot be used now; .reason is one of unknown, expired, done_elsewhere (fixed words)."""
 
+    __module__ = "plan_store"  # log lines name it module.Class (log_privacy): the same in every file of the package
+
     def __init__(self, reason: str) -> None:
         super().__init__(f"plans: token refused ({reason})")
         self.reason = reason
@@ -673,6 +681,8 @@ class TokenRefused(LookupError):
 
 class PlanConflict(StoreError):
     """Another plan of this account is already active (a fixed text)."""
+
+    __module__ = "plan_store"  # log lines name it module.Class (log_privacy): the same in every file of the package
 
 
 def new_token(action: str) -> str:
