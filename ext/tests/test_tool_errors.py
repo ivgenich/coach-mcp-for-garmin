@@ -1294,6 +1294,15 @@ class NewRef(unittest.TestCase):
 class RedactInternal(unittest.TestCase):
     """redact_internal() (security review S9): redact(), then a quoted literal that is not a field name is hidden."""
 
+    def test_hiding_an_open_quote_never_passes_the_limit(self):
+        # Found by the log_redact fuzz target: a line that fits but ends inside an open literal grew by one
+        # character when the literal was closed as '…'.
+        e = th.ELLIPSIS
+        for limit in range(0, 16):
+            for text in ("'x'ab'" + e, "'x'ab'c", "'x'ڀ‌ڀ'abcdefgh", "a'" + e):
+                got = te.redact_internal(text, limit)
+                self.assertLessEqual(len(got), max(limit, 1), (text, limit, got))
+
     def test_quoted_values(self):
         e = th.ELLIPSIS
         for text, want in (

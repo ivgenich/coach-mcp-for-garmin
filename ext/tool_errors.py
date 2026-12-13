@@ -977,7 +977,9 @@ def redact_internal(text, limit=2000) -> str:
         line = _hide_literals(prefix + redact(text, 4 * max(limit, 0) + 256))[len(prefix) :]
         line = _LONG_NUMBER_RE.sub(text_hygiene.ELLIPSIS, line)
         if len(line) <= limit:
-            return _hide_open_quote(line) if line.endswith(text_hygiene.ELLIPSIS) else line
+            short = _hide_open_quote(line) if line.endswith(text_hygiene.ELLIPSIS) else line
+            if len(short) <= limit:  # closing an open literal as '…' adds a character
+                return short
         return text_hygiene.cap(_hide_open_quote(text_hygiene.cap(line, max(limit - 3, 1))), limit)
     except Exception:  # noqa: BLE001 - never raises
         return ""
