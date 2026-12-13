@@ -397,6 +397,20 @@
    [
     "__init__"
    ]
+  ],
+  "tool_errors": [
+   [
+    "texts"
+   ],
+   [
+    "classify"
+   ],
+   [
+    "redaction"
+   ],
+   [
+    "__init__"
+   ]
   ]
  }
 }
