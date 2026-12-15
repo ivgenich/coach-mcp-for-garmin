@@ -1,0 +1,7 @@
+[install]
+python = "3.14"
+requirements = ["config/requirements-core.txt", "config/requirements-telemetry.txt", "config/requirements-test.txt"]
+constraints = ["constraints.txt"]
+
+[test]
+command = ["python", "-B", "scripts/ci-unittest.py", "--module-timeout", "300"]
