@@ -31,8 +31,9 @@ GOLDEN_FILE = os.path.join(FIXTURES, "explain_golden.json")
 
 
 def golden_record(status):
-    """The decision fields of an answer, and a hash of the answer and its text without the explain pack."""
-    rest = {k: v for k, v in status.items() if k != "explain"}
+    """The decision fields of an answer, and a hash of the answer without the explain pack and the later
+    rules_checked, and of its text."""
+    rest = {k: v for k, v in status.items() if k not in ("explain", "rules_checked")}
     digest = hashlib.sha256(sc.compact_json(rest).encode("utf-8")).hexdigest()
     text = hashlib.sha256(ds.render_text(status).encode("utf-8")).hexdigest()
     return {

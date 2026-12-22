@@ -434,3 +434,57 @@ class LevelReason(unittest.TestCase):
         self.assertEqual(out["level"], "yellow")
         self.assertEqual(out["level_reason"], {"code": "yellow_flags", "flags": ["recovery_incomplete"]})
         self.assertNotIn("level_reason", build(probe=True))
+
+
+class RulesChecked(unittest.TestCase):
+    """rules_checked (1.4.5): how many of the rules had their values. No flag, level or recommendation reads it."""
+
+    EMPTY = {key: None for key in recovery()}
+    NO_LOAD = {"acwr": None, "acwr_status": None}
+
+    def checked(self, rec, ld, today, trend=OK_TREND):
+        in_range = []
+        flags, _ = ds.evaluate_rules(rec, ld, today, trend, in_range=in_range)
+        return ds.rules_checked(flags, in_range, today)
+
+    def test_a_full_day_checks_every_rule_that_applies(self):
+        for today, of in (([HARD], 9), ([EASY], 8), ([DONE_HARD], 8), ([], 8)):
+            with self.subTest(today=today):
+                self.assertEqual(
+                    self.checked(recovery(), load(), today),
+                    {"checked": of, "of": of, "not_checked": [], "low": False},
+                )
+
+    def test_an_unknown_calendar_leaves_the_recovery_rule_unchecked(self):
+        out = self.checked(recovery(), load(), None)
+        self.assertEqual((out["checked"], out["of"], out["not_checked"]), (8, 9, ["recovery_incomplete"]))
+
+    def test_a_rule_that_fired_or_gave_way_to_a_stronger_flag_was_checked(self):
+        debt = self.checked(recovery(sleep_hours=5, sleep_hours_prev=5), load(), [EASY])
+        spike = self.checked(recovery(), load(acwr=None, acwr_status="HIGH"), [EASY])
+        for out in (debt, spike):
+            self.assertEqual((out["checked"], out["not_checked"]), (8, []))
+
+    def test_low_is_under_half(self):
+        three = {**self.EMPTY, "sleep_hours": 7.0, "sleep_hours_prev": 7.0, "rhr": 48, "rhr_7d": 48}
+        out = self.checked(three, self.NO_LOAD, [], None)
+        self.assertEqual((out["checked"], out["of"], out["low"]), (3, 8, True))
+        out = self.checked({**three, "readiness": 70}, self.NO_LOAD, [], None)
+        self.assertEqual((out["checked"], out["of"], out["low"]), (4, 8, False))
+
+    def test_a_green_day_on_one_night_says_so(self):
+        data = {f"sleep:{DAY}": default_data()[f"sleep:{DAY}"]}
+        out = build(FakeClient(data), text_format="markdown")
+        self.assertEqual((out["level"], out["flags"]), ("green", []))  # the level stays
+        self.assertEqual((out["rules_checked"]["checked"], out["rules_checked"]["low"]), (1, True))
+        self.assertEqual(out["rules_checked"]["not_checked"][0], "low_hrv")
+        self.assertIn("- Data: only 1 of 8 rules had their values", out["text"].splitlines())
+        full = build(text_format="markdown")
+        self.assertFalse(full["rules_checked"]["low"])
+        self.assertNotIn("Data: only", full["text"])
+        self.assertNotIn("rules_checked", build(probe=True))
+
+    def test_a_normal_key_mode_day_is_not_low(self):
+        out = build(KeyModeClient(), key_mode=True, text_format="markdown")
+        self.assertEqual((out["rules_checked"]["checked"], out["rules_checked"]["of"]), (5, 9))
+        self.assertNotIn("Data: only", out["text"])

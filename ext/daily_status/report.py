@@ -393,8 +393,8 @@ def register_tools(app: Any, get_client: Callable[[], Any], key_mode: bool = Fal
         "pain_cap" names the pain. "checkin": null: none stored, so you may
         offer one, never fill one in. "plan_swap": offer
         plan_review_week's swap; change nothing. "in_range": the rules that
-        found nothing; "explain": per fired flag, its value, threshold and
-        the smallest change that clears it.
+        found nothing; "rules_checked": if low, say few had data;
+        "explain": per flag, what clears it.
 
         Args:
             date: YYYY-MM-DD; empty: today (server time zone).

@@ -370,6 +370,7 @@ DAILY_KEYS = frozenset(
         "flags",
         "in_range",
         "explain",
+        "rules_checked",
         "missing",
         "thresholds",
         "thresholds_athlete",

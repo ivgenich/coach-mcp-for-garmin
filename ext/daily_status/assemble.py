@@ -43,6 +43,7 @@ from daily_status.rules import (
     level_and_reason,
     recommend,
     recommendation_en,
+    rules_checked,
 )
 from daily_status.explain import (
     explain_rules,
@@ -165,6 +166,8 @@ def daily_status_from(
         # 1.3.2: each fired flag's value, threshold, margin and smallest change to clear it (explain_rules), [] with no
         # flag; never read by the rules.
         "explain": explain,
+        # 1.4.5: how many rules had their values, so a green on one night of sleep does not read as nine checks.
+        "rules_checked": rules_checked(flags, in_range, today),
         "missing": [],
         "thresholds": copy.deepcopy(thresholds),
         "thresholds_athlete": athlete_out(athlete),

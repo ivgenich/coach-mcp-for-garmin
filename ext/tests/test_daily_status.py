@@ -187,6 +187,7 @@ class EndToEnd(unittest.TestCase):
                 "flags",
                 "in_range",
                 "explain",
+                "rules_checked",
                 "missing",
                 "thresholds",
                 "thresholds_athlete",

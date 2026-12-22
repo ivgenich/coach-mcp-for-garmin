@@ -106,6 +106,14 @@ class Page(unittest.TestCase):
         for text in ("doctor", "Please note"):
             self.assertNotIn(text, today + history)
 
+    def test_a_green_day_on_little_data_does_not_say_every_metric_is_in_range(self):
+        today, _ = self.views(rules_checked={"checked": 1, "of": 8, "not_checked": [], "low": True})
+        self.assertIn("No flags, but only 1 of 8 rules had their values.", today)
+        self.assertNotIn("every metric is in range", today)
+        for enough in ({"checked": 7, "of": 8, "low": False}, {"low": True}, None, 5):
+            with self.subTest(enough=enough):
+                self.assertIn("No flags: every metric is in range.", self.views(rules_checked=enough)[0])
+
     def test_the_red_flag_note_comes_first(self):
         today, history = self.views(red_flag_note=NOTE)
         self.assertDoctorFirst(today, NOTE)

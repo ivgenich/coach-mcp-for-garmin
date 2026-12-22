@@ -235,6 +235,12 @@ footer { font-size: 0.85rem; color: var(--muted); display: flex; flex-direction:
     var p = iso.split("-"); var d = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2] + n));
     return d.toISOString().slice(0, 10);
   }
+  function noFlagsText(d) {
+    var c = d.rules_checked || {};
+    return c.low === true && isNum(c.checked) && isNum(c.of)
+      ? "No flags, but only " + c.checked + " of " + c.of + " rules had their values."
+      : "No flags: every metric is in range.";
+  }
   function arr(x) { return Array.isArray(x) ? x : []; }
   function own(m, k) { return typeof k === "string" && Object.prototype.hasOwnProperty.call(m, k) ? m[k] : undefined; }
   function lv(level) { return own(LEVEL, level) || LEVEL.incomplete; }
@@ -357,7 +363,7 @@ footer { font-size: 0.85rem; color: var(--muted); display: flex; flex-direction:
     var doctor = doctorText(d);
     var flags = arr(d.flags).length
       ? '<div class="flags">' + arr(d.flags).map(function (f) { return '<span class="chip" title="' + esc(flagLabel(f)) + '"><span class="dot ' + lvlCls(f.level) + '"></span>' + esc(flagShort(f)) + "</span>"; }).join("") + "</div>"
-      : doctor ? "" : d.level === "incomplete" ? '<p class="small">Some data is still missing, so the level isn\'t set.</p>' : '<p class="small">No flags: every metric is in range.</p>';
+      : doctor ? "" : d.level === "incomplete" ? '<p class="small">Some data is still missing, so the level isn\'t set.</p>' : '<p class="small">' + esc(noFlagsText(d)) + "</p>";
     var summary = doctor ? "" : d.summary_en;
     var h = doctor ? '<div class="doctor" role="alert"><strong>' + esc(doctor) + "</strong>" + (stale ? '<span class="small">Written for ' + esc(dm(d.date)) + ".</span>" : "") + "</div>" : "";
     h += '<div class="hero ' + L.cls + '"><div class="hero-head"><span class="level">' + esc(levelText(d)) + '</span><span class="date num">' +
