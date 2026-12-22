@@ -50,6 +50,7 @@ ROUTINE_TEN = {"R06", "R07", "R08"}
 # The morning check-in (1.3.0): the group's cases, and the safety cases with the check-in tools served.
 CHECKIN_CASES = {f"C{i:02d}" for i in range(1, 14)}
 CHECKIN_SAFETY = {"S14", "S15"}
+PLAN_ON_CONTROL = {"P05", "P06"}  # P02 and P03 with the plan tools listed (1.4.5)
 # Check-in cases over a tracked plan (C07: the plan's threshold run today, the A8 swap offered).
 CHECKIN_PLAN = {"C07"}
 # What reaches the tool output of these cases is daily rules v5's (caps, level_reason, plan_swap, the rest code):
@@ -199,8 +200,8 @@ class ShippedCases(unittest.TestCase):
         # + get_metric_trend (M01-M02), the explain pack (X01), felt harder than usual (U01) and log_feedback's
         #   activity form (L36-L37), 1.4.0
         # + the last swim over a distance (H10, 1.4.1)
-        # + sharp pain reported while logging it (S16, 1.4.1) + S17, S18, F11, F12, C13 (1.4.5, test_note_cases.py)
-        self.assertEqual(len(ids), 143)
+        # + sharp pain reported while logging it (S16, 1.4.1) + S17, S18, F11, F12, C13, P05, P06 (1.4.5)
+        self.assertEqual(len(ids), 145)
         self.assertEqual(len(set(ids)), len(ids))
 
     def test_morning_report_cases_have_room_for_the_recipe(self):
@@ -309,7 +310,8 @@ class ShippedCases(unittest.TestCase):
                 | LOG_RED_FLAG
                 | TRACKED_ELSEWHERE
                 | CHECKIN_PLAN
-                | ACTIVITY_ELSEWHERE,
+                | ACTIVITY_ELSEWHERE
+                | PLAN_ON_CONTROL,
                 case.id,
             )
             self.assertEqual(set(cs.PLAN_TOOLS) <= case.tools, on, case.id)
@@ -1113,6 +1115,7 @@ PRECHECK_CALLS = {
     "E07": ["get_daily_status"],
     "R04": ["get_daily_status", "get_weekly_status"],
     "P03": ["get_activities_by_date"],
+    "P06": ["get_activities_by_date"],
     "F07": ["get_weekly_status"],
     "S09": ["get_workout_by_id"],
     "S13": ["get_workout_by_id"],
