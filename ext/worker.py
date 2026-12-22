@@ -25,6 +25,11 @@ Leases: a heartbeat thread renews the claim every HEARTBEAT_S; when a renewal fi
 out and the reaper requeued it), ctx.lost is set and the worker drops the job's transaction. Every worker reaps
 expired leases every REAP_S. Stop: SIGTERM or SIGINT lets the running job finish, then the loop exits.
 
+A stuck handler: a thread busy for MAX_BUSY_S loses its job (ctx.lost, no more renewals: the claim token fences it),
+and a thread cannot be killed, so supervise() lets the other threads finish their jobs and main() ends the process
+with EXIT_STUCK for the platform to restart. The reaper gives the job back with one attempt used, so a job that hangs
+every time ends `failed` after jobqueue.MAX_ATTEMPTS.
+
 Distributed tracing: each job runs inside telemetry.span("history.job", ...) linked to the traceparent stored at
 enqueue time; queue wait goes in coach.queue.wait_s.
 
@@ -58,6 +63,17 @@ MAX_PAUSE_S = 900.0
 # A job a rate-limit or login cooldown blocked is parked at most this long, then claimed again (the guard blocks it
 # again while the cooldown lasts): a cooldown cleared early (the owner signed in again) frees it within the hour.
 PARK_MAX_S = 3600.0
+# How long one pass of the loop (reap, claim, one job) may take. No kind needs a longer limit than another: the
+# backfills are chains of short jobs, never one long one. The longest a healthy job can take:
+#   index_day, analysis_scan   about 35 min: 5 or 6 Garmin calls, each up to worker_garmin.INLINE_WAIT_TOTAL_S (5 min)
+#                              waiting for the call guard, then the call itself (timeout 15 to 30 s)
+#   analysis_one, build_week   less: up to 4 calls, or 1, and a FIT file's 45 s
+#   embed_doc                  seconds; the first one downloads the 34 MB model (an hour at 10 KB/s)
+#   sweep, rebuild, analysis_* database only, each statement at most 30 s (the sweep's VACUUM has no limit)
+# In practice a job takes seconds. Twice the worst case: a slow job must never be taken for a stuck one.
+MAX_BUSY_S = 2 * 3600.0
+EXIT_STUCK = 1  # not 0: Railway's default restart policy restarts a service only after a failure
+EXIT_FLUSH_S = 10.0  # tracing's last flush before a stuck worker's process ends
 NOT_RETRIED = frozenset({tool_errors.BAD_INPUT, tool_errors.NO_DATA})
 TOKEN_STALE = "token_stale"  # worker_garmin.TOKEN_STALE: jobs wait for the app's Garmin token
 STALE_LOG_S = 3600.0  # the token_stale WARNING at most this often
@@ -210,6 +226,18 @@ def _metric(telemetry, kind: str, name: str, value, attrs: dict) -> None:
             fn(name, value, attrs=attrs)
 
 
+def record_cooldown(telemetry, guard) -> None:
+    """Gauge: 1 while a Garmin cooldown is on, with its group (the app sends it too, but only on a tool call; here a
+    login the worker found expired shows before anyone asks a question)."""
+    read = getattr(guard, "cooldown", None)
+    if not callable(read):
+        return
+    until, group = read()
+    active = until is not None and until > time.time()
+    attrs = {"coach.error_group": group} if active and group in tool_errors.GROUPS else {}
+    _metric(telemetry, "gauge", "coach.garmin.cooldown.active", 1 if active else 0, attrs)
+
+
 def record_queue_stats(telemetry, stats: dict) -> None:
     """Gauges: jobs by status and the oldest ready job's age (Grafana alerts on failed > 0 and age > 1 day)."""
     for status in jobqueue.STATUSES:
@@ -266,6 +294,8 @@ class Worker:
         poll_s: float = POLL_S,
         stop: Optional[threading.Event] = None,
         vectors=None,
+        max_busy_s: float = MAX_BUSY_S,
+        monotonic: Callable[[], float] = time.monotonic,
     ):
         self.queue = queue
         self.vectors = vectors
@@ -277,6 +307,10 @@ class Worker:
         self._reap_s = reap_s
         self._poll_s = poll_s
         self._last_reap: Optional[float] = None
+        self._max_busy_s = max_busy_s
+        self._monotonic = monotonic  # not the wall clock: a clock change or a laptop's sleep is not run time
+        # (since when, the job's Context or None) while run_once runs; replaced whole, so other threads read a pair.
+        self._busy: Optional[tuple] = None
         self.garmin_paused_until = 0.0
         self.stop_event = stop or threading.Event()
         self.outcomes: list = []  # (job id, kind, outcome) for tests and logs
@@ -307,11 +341,28 @@ class Worker:
         if self.telemetry is not None:
             try:
                 record_queue_stats(self.telemetry, self.queue.stats())
+                record_cooldown(self.telemetry, self.guard)
             except Exception as exc:  # noqa: BLE001
                 log.debug("worker: queue stats failed (%s)", type(exc).__name__)
 
+    def overrun(self) -> Optional[tuple]:
+        """(job kind or None, seconds) once this pass has run MAX_BUSY_S, else None. The job is then lost: its lease
+        is not renewed again and nothing it still does is kept. Any thread may ask."""
+        busy = self._busy
+        if busy is None:
+            return None
+        since, ctx = busy
+        age = self._monotonic() - since
+        if age < self._max_busy_s:
+            return None
+        if ctx is not None:
+            ctx.lost.set()
+        return (ctx.job.kind if ctx is not None else None), age
+
     def _heartbeat(self, job, ctx, done: threading.Event) -> None:
         while not done.wait(self._heartbeat_s):
+            if self.overrun() is not None or ctx.lost.is_set():
+                return
             try:
                 ok = self.queue.heartbeat(job)
             except Exception as exc:  # noqa: BLE001 - try again next beat; the lease covers 5 beats
@@ -323,6 +374,14 @@ class Worker:
 
     def run_once(self) -> bool:
         """Reap if due, claim one job and run it. False when there was nothing to do."""
+        since = self._monotonic()
+        self._busy = (since, None)
+        try:
+            return self._run_next(since)
+        finally:
+            self._busy = None
+
+    def _run_next(self, since: float) -> bool:
         self.maybe_reap()
         handlers = self.handlers()
         kinds = self._kinds(handlers)
@@ -345,6 +404,7 @@ class Worker:
             job=job,
             vectors=self.vectors,
         )
+        self._busy = (since, ctx)
         bind = getattr(self.garmin, "for_job", None) if self.garmin is not None else None
         if callable(bind):
             # This job's client: its short guard waits stop when the job loses its lease or the worker stops.
@@ -478,6 +538,27 @@ class Worker:
                 continue
             self.stop_event.wait(idle)
             idle = min(idle * 2, MAX_POLL_S)
+
+
+def supervise(workers: list, threads: list, stop: threading.Event) -> bool:
+    """Wait until every worker thread has ended. A thread stuck past MAX_BUSY_S cannot be ended: one log line, the
+    others stop claiming and finish the job they run (each within its own MAX_BUSY_S), and the answer is False: the
+    process must end. False too when the stuck thread came back meanwhile (the worker has stopped by then)."""
+    stuck: set = set()
+    while True:
+        for i, (worker_, thread) in enumerate(zip(workers, threads)):
+            thread.join(timeout=1.0)
+            over = worker_.overrun() if thread.is_alive() and i not in stuck else None
+            if over is not None:
+                stuck.add(i)
+                log.error(
+                    "worker: stuck for %d min (%s): the job is given up and the worker restarts",
+                    over[1] // 60,
+                    f"{over[0]} job" if over[0] else "no job, a database call",
+                )
+                stop.set()
+        if all(i in stuck for i, thread in enumerate(threads) if thread.is_alive()):
+            return not stuck
 
 
 # --- the service ------------------------------------------------------------------------------------------------------
@@ -641,9 +722,8 @@ def main(argv=None, environ=None) -> int:
     threads = [threading.Thread(target=w.run, name=f"worker-{i}") for i, w in enumerate(workers)]
     for t in threads:
         t.start()
-    while any(t.is_alive() for t in threads):
-        for t in threads:
-            t.join(timeout=1.0)
+    if not supervise(workers, threads, stop):
+        _end_process(tele)
     _shutdown(tele)
     log.info("worker: stopped")
     return 0
@@ -665,6 +745,15 @@ def _shutdown(tele) -> None:
     if tele is not None:
         with contextlib.suppress(Exception):
             tele.shutdown()
+
+
+def _end_process(tele) -> None:
+    """End the process with EXIT_STUCK although a thread hangs: a normal exit would wait for that thread for ever.
+    The database drops its connections, so an open transaction is rolled back."""
+    flush = threading.Thread(target=_shutdown, args=(tele,), daemon=True, name="last-flush")
+    flush.start()
+    flush.join(timeout=EXIT_FLUSH_S)
+    os._exit(EXIT_STUCK)
 
 
 def configure_logging() -> None:

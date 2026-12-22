@@ -56,6 +56,12 @@ and so what a MAJOR, MINOR or PATCH release may change:
   session values in `missing` (not an empty text or a negative heart rate, which mean no value); its text starts with the doctor sentence on a red-flag day and then has no
   "Recommendation:" line (the answer's fields stay). `log_feedback` for a session of
   a finished plan (the day after its race) asks for the same call by date.
+- The history worker gives up a job that has run for two hours, restarts, and ends a job that hangs every time as
+  failed. `docker compose ps` shows the scheduler as unhealthy while its last run failed.
+- `/readyz` says `"garmin_login":"expired"` (still 200) once Garmin refuses the login, and the worker reports the login
+  cooldown to tracing without a tool call.
+- Tests: an upgrade from a 1.4.4 database with data in every table, and a check that a released migration file never
+  changes.
 - `log_feedback`: `sharp` means sharp pain only, as in `log_checkin`; a dull pain at one spot rated under 4 no longer
   holds a plan's progression or brings the doctor sentence.
 - `get_daily_status` shows an activity that Garmin sent twice once, as the weekly status does. One synthetic data set now

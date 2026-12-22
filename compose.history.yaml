@@ -145,13 +145,15 @@ services:
     # "index what is missing", and the worker calls Garmin only from 12:00 to
     # 22:00 in REPORT_TZ. Adding jobs twice changes nothing. Force a run now:
     #   docker compose exec scheduler /entrypoint.sh
+    # /tmp/last-run-ok is there while the last run ended well (the healthcheck).
     entrypoint:
       - /bin/sh
       - -c
       - >-
         trap 'exit 0' TERM INT;
+        rm -f /tmp/last-run-ok;
         while :; do
-        if /entrypoint.sh; then s=86400; else s=900; fi;
+        if /entrypoint.sh; then s=86400; touch /tmp/last-run-ok; else s=900; rm -f /tmp/last-run-ok; fi;
         echo "scheduler: next run in $${s} s" >&2;
         sleep "$${s}" & wait "$$!";
         done
@@ -171,6 +173,16 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    # "unhealthy" in docker compose ps while the last run failed: the loop goes
+    # on, so the container would only say "running". Compose restarts nothing
+    # for it, and nothing waits for it. The worker has no such check: a worker
+    # that cannot start exits, and a stuck one ends itself (ext/worker.py).
+    healthcheck:
+      test: ["CMD", "test", "-f", "/tmp/last-run-ok"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
     security_opt:
       - no-new-privileges:true
     cap_drop: [ALL]

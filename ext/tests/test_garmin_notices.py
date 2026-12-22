@@ -11,7 +11,9 @@ import io
 import json
 import os
 import stat
+import sys
 import tempfile
+import types
 import unittest
 from unittest import mock
 
@@ -371,6 +373,57 @@ class StatusCommand(unittest.TestCase):
                 self.launch.main(["--garmin-status"])
         self.assertEqual(cm.exception.code, 1)
         cli.assert_called_once()
+
+
+class Readyz(unittest.TestCase):
+    """/readyz's body, over a stand-in for upstream's module (the real one: test_launch_signin.py)."""
+
+    def setUp(self):
+        self.outcomes, self.code = n.Outcomes(), 200
+        self.module = types.ModuleType("garmin_mcp")
+        self.module._readiness = lambda client: (self.code, {"status": client})
+        patcher = mock.patch.dict(sys.modules, {"garmin_mcp": self.module})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        n.install_readyz(lambda: self.outcomes, clock=lambda: NOW)
+
+    def ask(self):
+        return self.module._readiness("ready")
+
+    def test_a_login_that_expired_since_the_start_is_named_and_the_status_stays_200(self):
+        self.assertEqual(self.ask(), (200, {"status": "ready"}))
+        self.outcomes = n.Outcomes(NOW - 5, NOW + 5, n.LOGIN)
+        self.assertEqual(self.ask(), (200, {"status": "ready", "garmin_login": "expired"}))
+        self.outcomes = n.Outcomes(NOW + 9, NOW + 5, n.LOGIN)  # a call worked again
+        self.assertEqual(self.ask(), (200, {"status": "ready"}))
+
+    def test_nothing_else_shows_to_a_stranger(self):
+        for group in (n.RATE_LIMITED, n.UNAVAILABLE, n.GUARD_PAUSE):
+            self.outcomes = n.Outcomes(NOW + 1, NOW + 5, group)
+            self.assertEqual(self.ask(), (200, {"status": "ready"}), group)
+
+    def test_a_failure_before_this_start_is_over(self):
+        self.outcomes = n.Outcomes(None, NOW - 1, n.LOGIN)  # the owner signed in again and the server restarted
+        self.assertEqual(self.ask(), (200, {"status": "ready"}))
+
+    def test_not_ready_stays_as_upstream_says_it(self):
+        self.code = 503
+        self.outcomes = n.Outcomes(None, NOW + 5, n.LOGIN)
+        self.assertEqual(self.ask(), (503, {"status": "ready"}))
+
+    def test_a_failing_record_never_breaks_the_probe_and_installing_twice_is_harmless(self):
+        def broken():
+            raise RuntimeError("no record")
+
+        n.install_readyz(broken)
+        self.assertEqual(self.ask(), (200, {"status": "ready"}))
+        n.install_readyz(lambda: n.Outcomes(None, NOW + 5, n.LOGIN), clock=lambda: NOW)
+        self.assertEqual(self.ask()[1], {"status": "ready", "garmin_login": "expired"})
+
+    def test_a_moved_upstream_function_fails_the_build(self):
+        del self.module._readiness
+        with self.assertRaisesRegex(RuntimeError, "_readiness"):
+            n.install_readyz(lambda: self.outcomes)
 
 
 if __name__ == "__main__":

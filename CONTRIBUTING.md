@@ -68,6 +68,14 @@ own tests too, about a minute, when `lab/` or a module it imports changed), then
 lines it prints name the base. It is not the full set: a test that reaches your change only through another module runs with
 `scripts/ci-local.sh` and in CI.
 
+### The upgrade test
+
+`ext/tests/test_upgrade_1_4_4_pg.py` starts from a Postgres as release 1.4.4 left it, with made-up rows in every
+table (`ext/tests/fixtures/upgrade/`), runs this build's start-up migrations twice and checks that no row is lost
+and that the code reads them all. It needs `COACH_TEST_DATABASE_URL` and a role that may create databases (it makes
+its own and drops them), so in practice it runs in CI's "tests (postgres)" job. A released file in
+`ext/history_sql/` is never edited: add a new one. The same module checks that everywhere.
+
 ### Fuzz targets
 
 `ext/tests/fuzz/fuzz_targets.py` holds the fuzz targets: each takes any bytes, feeds them to code that reads

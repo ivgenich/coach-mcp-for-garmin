@@ -463,6 +463,34 @@ class SignInMain(UpstreamCase):
         self.assertEqual((server, code), (None, 1))
         self.assertIn("launch: config error: SETUP_PAGE must be on or off (unset means on)", err)
 
+    def test_readyz_names_a_login_that_expired_after_the_start(self):
+        import garmin_mcp
+
+        self.addCleanup(setattr, garmin_mcp, "_readiness", garmin_mcp._readiness)
+        with mock.patch.object(auth_store, "SECRET_FP_ITERATIONS", 1000):
+            server, err, code, _ = self.serve(sign_in_env(self.db, SETUP_PAGE="off"))
+        self.assertIsNone(code, err)
+        app = server.streamable_http_app()
+
+        def readyz():
+            body = []
+
+            async def tap(scope, receive, send):  # asgi_request() gives no body
+                async def keep(message):
+                    body.append(message.get("body", b""))
+                    await send(message)
+
+                await app(scope, receive, keep)
+
+            return asgi_request(tap, "GET", "/readyz", "203.0.113.9")[0], json.loads(b"".join(body))
+
+        with mock.patch.object(garmin_mcp._PendingGarminClient, "login_state", lambda self: "ready"):
+            self.assertEqual(readyz(), (200, {"status": "ready"}))
+            self.launch._GUARD.after_outcome("worker", "login")
+            self.assertEqual(readyz(), (200, {"status": "ready", "garmin_login": "expired"}))
+            self.launch._GUARD.after_outcome("tool", None)
+            self.assertEqual(readyz(), (200, {"status": "ready"}))
+
     def test_key_mode_starts_without_a_key_then_loads_the_one_the_page_stored(self):
         import garmin_mcp
         import key_mode

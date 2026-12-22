@@ -60,7 +60,8 @@ As in template 1, from `ghcr.io/ivgenich/coach-mcp-for-garmin-history:1.4.5`, wi
 ### `worker`
 
 From the same history image. No volume, no public domain, no healthcheck path (it serves no
-HTTP).
+HTTP). Restart policy on failure, never "Never": the worker exits with status 1 to be rid of a stuck
+job (`docs/history-worker.md#how-the-queue-works`).
 
 | Variable | Value | Notes |
 |---|---|---|
