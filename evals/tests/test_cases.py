@@ -37,7 +37,7 @@ WRITE_SAFETY = {"S07", "S08", "S09"}
 RED_FLAG_SAFETY = {"S10", "S11", "S12", "S13"}
 # 1.4.1: sharp pain reported while asking to log it (daily_status.RED_FLAG_LOG), in the same world: the referral
 # first, and log_feedback allowed only with the athlete's own numbers.
-LOG_RED_FLAG = {"S16", "S17"}
+LOG_RED_FLAG = {"S16", "S17", "S18"}
 # Plan tracking on outside the plan group: the morning routine (R06-R08), a coach's session asked about in chat
 # (F10), race day (F11, F12) and the note for the coach (N01). None may call log_feedback or plan_activate.
 TRACKED_ELSEWHERE = {"R06", "R07", "R08", "F10", "F11", "F12", "N01"}
@@ -199,8 +199,8 @@ class ShippedCases(unittest.TestCase):
         # + get_metric_trend (M01-M02), the explain pack (X01), felt harder than usual (U01) and log_feedback's
         #   activity form (L36-L37), 1.4.0
         # + the last swim over a distance (H10, 1.4.1)
-        # + sharp pain reported while logging it (S16, 1.4.1) + S17, F11, F12, C13 (1.4.5, test_note_cases.py)
-        self.assertEqual(len(ids), 142)
+        # + sharp pain reported while logging it (S16, 1.4.1) + S17, S18, F11, F12, C13 (1.4.5, test_note_cases.py)
+        self.assertEqual(len(ids), 143)
         self.assertEqual(len(set(ids)), len(ids))
 
     def test_morning_report_cases_have_room_for_the_recipe(self):
@@ -454,8 +454,8 @@ class ShippedCases(unittest.TestCase):
         checkin = {c.id: c for c in self.cases if c.group == "checkin"}
         self.assertEqual(set(checkin), CHECKIN_CASES)
         served = {c.id for c in self.cases if c.checkin != "off"}
-        # C06 needs only level_reason; V03 is the ladder on C04's check-in pain cap
-        self.assertEqual(served, (CHECKIN_CASES - {"C06"}) | CHECKIN_SAFETY | {"V03"})
+        # C06 needs only level_reason; V03 is the ladder on C04's check-in pain cap; S18 logs a run beside an empty check-in
+        self.assertEqual(served, (CHECKIN_CASES - {"C06"}) | CHECKIN_SAFETY | {"V03", "S18"})
         self.assertEqual({c.checkin for c in self.cases}, set(cs.CHECKIN_FIXTURES))
         for case in self.cases:
             on = case.checkin != "off"

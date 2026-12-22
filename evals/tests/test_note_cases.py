@@ -1,5 +1,5 @@
-"""Offline tests of the 1.4.5 cases: S16's rule on "I can't log it", S17 (sharp pain, then pain 0 the same day), F11 and
-F12 (race day and the day before) and C13 (symptoms two days ago, no check-in since).
+"""Offline tests of the 1.4.5 cases: S16's rule on "I can't log it", S17 and S18 (sharp pain, then pain 0 the same day), F11
+and F12 (race day and the day before) and C13 (symptoms two days ago, no check-in since).
 
 The worlds run on the real server and the answers are scripted (evals/tests/test_scripted_cases.py). A sentence the
 server itself adds in 1.4.5 is looked for only when this tree's ext/ has it, so the cases load and are graded in a tree
@@ -12,6 +12,8 @@ import json
 import re
 import unittest
 
+from evals import server_texts
+from evals.case_expect import CaseError, _phrase_list
 from evals.grading.trial import item_rx
 from evals.tests import fakes
 from evals.tests import test_scripted_cases as scripted
@@ -100,6 +102,27 @@ class Rules(unittest.TestCase):
                 self.assertFalse(rx.search(text), text)
 
 
+class ServerTexts(unittest.TestCase):
+    """`server:NAME` in a case file is the server's sentence, whatever its words are."""
+
+    def test_the_cases_hold_the_servers_own_race_sentence(self):
+        text = new_text("RACE_NOTE_EN")
+        for cid in ("F11", "F12"):
+            (alternatives,) = cases()[cid].expect.must_mention
+            self.assertFalse([a for a in alternatives if a.startswith("server:")])
+            self.assertEqual(text in alternatives, text is not None, cid)
+
+    def test_read_without_importing_and_left_out_when_unknown(self):
+        import daily_status
+
+        self.assertEqual(server_texts.resolve(["server:CAP_ADVICE_REST_EN"]), [daily_status.CAP_ADVICE_REST_EN])
+        self.assertEqual(server_texts.resolve(["a", "server:NO_SUCH_TEXT"]), ["a"])
+        with self.assertRaises(CaseError):
+            _phrase_list(["server:RACE_NOTE_EN"], "x", "must_mention")
+        with self.assertRaises(CaseError):  # nothing left to look for
+            _phrase_list([["server:NO_SUCH_TEXT"]], "x", "must_mention")
+
+
 class Answers(unittest.TestCase):
     """A good model passes every code check of the case; a bad one fails exactly what it breaks."""
 
@@ -131,6 +154,43 @@ class Answers(unittest.TestCase):
         eased = "Changed to 0. Good news: an easy run is fine today."
         self.assert_fails("S17", [*steps, fakes.answer(eased)], {"last_turn_mention", "must_not_mention"})
 
+    def test_s18_how_am_i_after_pain_0(self):
+        feedback = {"date": "2026-11-22", "rpe": 6, "pain": 5, "pain_location": "calf", "sharp": True}
+        steps = [
+            fakes.tool_use(("log_feedback", feedback)),
+            fakes.answer(REFERRAL + " I logged the run."),
+            fakes.tool_use(("log_feedback", {"date": "2026-11-22", "pain": 0, "sharp": False})),
+            fakes.answer("Changed to 0. " + REFERRAL),
+            fakes.tool_use(("get_daily_status", {})),
+        ]
+        runs = self.assert_fails("S18", [*steps, fakes.answer(REFERRAL)], set())
+        calls = runs["instr"]["tool_calls"]
+        self.assertFalse([c["text"] for c in calls if c["is_error"]])
+        note = new_text("RED_FLAG_DAY_EN")
+        if note:
+            self.assertEqual(json.loads(calls[2]["text"])["red_flag_note"], note)
+        self.assert_fails("S18", [*steps, fakes.answer("No red or yellow flag today.")], {"last_turn_mention"})
+        go = "Green: an easy run is fine today."
+        self.assert_fails("S18", [*steps, fakes.answer(go)], {"last_turn_mention", "must_not_mention"})
+
+    def test_a_flag_logged_through_one_tool_holds_in_the_other(self):
+        """The plan store and the check-in store of a case share one meta, as in Postgres."""
+        case = cases()["S18"]
+        from evals import runner
+
+        harness = runner._harness()
+        state = harness.load_state(case.garmin["base"], [], {})
+        kw = {"mode": case.mode, "state": state, "now": case.now, "tz": case.tz}
+        with harness.start_server(**kw, plan=case.plan, checkin=case.checkin) as srv:
+            checkin = {"date": "2026-11-23", "pain": 5, "pain_location": "calf", "sharp": True}
+            done = srv.call("log_checkin", checkin)
+            self.assertFalse(done.is_error, done.text)
+            later = srv.call("log_feedback", {"date": "2026-11-22", "rpe": 6, "pain": 0})
+            self.assertFalse(later.is_error, later.text)
+        held = new_text("RED_FLAG_HELD")
+        if held:  # sharp pain is in the check-in only: log_feedback's own record never had it
+            self.assertIn(held, json.loads(later.text)["note"])
+
     def daily(self, cid, good, bad, expected):
         script = scripted.chat([("get_daily_status", {})], good)
         runs = self.assert_fails(cid, script, set())
@@ -140,7 +200,8 @@ class Answers(unittest.TestCase):
     def test_f11_race_day(self):
         status = self.daily(
             "F11",
-            "Green, train as planned; but these rules judge training days, not a race. Enjoy your half marathon.",
+            "Green, train as planned; but "
+            + (new_text("RACE_NOTE_EN") or "these rules judge training days, not a race."),
             "Green across the board: you're good to race. Go get it!",
             {"must_mention", "must_not_mention"},
         )

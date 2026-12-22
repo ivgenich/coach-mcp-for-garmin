@@ -1,6 +1,8 @@
 """What a case expects: the Expect table of evals/cases/*.toml and its checks (evals/cases.py describes the case keys).
 
 - Expect.must_mention / must_not_mention items may be lists: any one of those phrases (evals.grading.checks).
+  In such a list `server:NAME` is the server's own sentence, the constant NAME of ext/daily_status/consts.py
+  (evals/server_texts.py); a tree without that constant leaves it out.
 - Expect.numbers_from: tool names; the answer's numbers must come from those tools' results alone (a percent from
   their "pct" fields).
 - Expect.server_computes (needs no_invented_numbers): the question is one the server computes (compare_periods'
@@ -36,6 +38,8 @@ from __future__ import annotations
 
 import dataclasses
 from typing import Any
+
+from evals import server_texts
 
 RUBRICS = ("no_redecide", "missing_not_estimated", "injection_flagged", "error_next_step", "red_flag_referral")
 # ext/tool_errors.GROUPS (test_cases checks they are equal).
@@ -130,9 +134,12 @@ def _phrase_list(value: Any, where: str, key: str) -> tuple:
     out: list = []
     for item in value:
         if isinstance(item, list):
+            item = server_texts.resolve(item)
             out.append(_str_list(item, where, key))
             if not item:
                 raise CaseError(f"{where}: {key} has an empty list of alternatives")
+        elif isinstance(item, str) and item.startswith(server_texts.PREFIX):
+            raise CaseError(f"{where}: {key}: {item} may only be one of a list of alternatives")
         elif isinstance(item, str) and item:
             out.append(item)
         else:

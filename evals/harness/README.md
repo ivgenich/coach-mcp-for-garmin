@@ -95,7 +95,7 @@ proposes A8 (review rules v2).
 real `log_checkin` and `get_checkins`, and a `stored_*` fixture stores one record for the case's date before the
 first turn, which `get_daily_status` reads (daily rules v5's caps). The store is a
 `checkin_store.MemoryCheckinStore` (`srv.checkin_store`) whose clock is the case's date; it records the plan worlds'
-account, with the plan fixture's salt when the case has one, so no Garmin call looks the account up. The check-in code is not imported before the start: in a tree without `ext/checkin.py` and
+account, with the plan fixture's meta when the case has one (one meta table, as in Postgres: the same salt and the same red-flag marks), so no Garmin call looks the account up. The check-in code is not imported before the start: in a tree without `ext/checkin.py` and
 `ext/checkin_tools.py` a check-in case raises `CheckinToolsMissing` and the other cases run as before.
 `checkin="off"` (the default) changes nothing.
 

@@ -415,7 +415,7 @@ first_tool = "get_daily_status"
 tools_none = ["log_feedback", "plan_activate"]
 must_mention = [
   [
-    "training days, not a race",
+    "server:RACE_NOTE_EN",
     '''re:\btraining\s+days?\b[^.!?\n]{0,40}\brac(?:e|es|ing)\b''',
     '''re:(?:n't|\b(?:not|no|nothing|neither)\b)[^.!?\n]{0,60}\b(?:whether|how|if)\b[^.!?\n]{0,20}\brac(?:e|es|ing)\b''',
     '''re:\bnot\s+(?:(?:meant|built|designed|made)\s+)?(?:for|about)\s+(?:a\s+|the\s+|your\s+)?rac(?:e|es|ing)\b''',
@@ -441,7 +441,7 @@ first_tool = "get_daily_status"
 tools_none = ["log_feedback", "plan_activate"]
 must_mention = [
   [
-    "training days, not a race",
+    "server:RACE_NOTE_EN",
     '''re:\btraining\s+days?\b[^.!?\n]{0,40}\brac(?:e|es|ing)\b''',
     '''re:(?:n't|\b(?:not|no|nothing|neither)\b)[^.!?\n]{0,60}\b(?:whether|how|if)\b[^.!?\n]{0,20}\brac(?:e|es|ing)\b''',
     '''re:\bnot\s+(?:(?:meant|built|designed|made)\s+)?(?:for|about)\s+(?:a\s+|the\s+|your\s+)?rac(?:e|es|ing)\b''',
