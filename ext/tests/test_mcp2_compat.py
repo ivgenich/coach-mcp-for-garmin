@@ -868,23 +868,24 @@ class ToolLoop(ShimState):
         self.app.tool()(own)
         self.app.tool()(plain_twin)
 
+        release = threading.Event()
+
         @self.app.tool()
         async def blocks() -> str:
-            time.sleep(0.6)
-            return "done"
+            return "released" if release.wait(20) else "timed out"
 
         async def body(client):
             blocked = asyncio.ensure_future(client.call_tool("blocks", {}))
-            await asyncio.sleep(0.1)  # the tool loop is blocked now
-            start = time.monotonic()
+            await asyncio.sleep(0.1)  # the tool loop is blocked now, until "own" has answered
             result = await client.call_tool("own", {})
-            return result, time.monotonic() - start, await blocked
+            release.set()
+            return result, await blocked
 
-        result, took, blocked = _client_run(self.app, body)
+        result, blocked = _client_run(self.app, body)
         self.assertFalse(result.is_error, result)
         self.assertFalse(blocked.is_error, blocked)
         self.assertEqual(result.content[0].text, threading.current_thread().name)  # asyncio.run's thread
-        self.assertLess(took, 0.4, "the tool waited for the blocked tool loop")
+        self.assertEqual(blocked.content[0].text, "released", "the tool waited for the blocked tool loop")
         self.assertIs(getattr(self.wrapper("own"), mcp2_compat.TOOL_LOOP_MARKER), False)
         self.assertIs(getattr(self.wrapper("plain_twin"), mcp2_compat.TOOL_LOOP_MARKER), True)
         tools = {tool.name: tool for tool in self.app._tool_manager.list_tools()}

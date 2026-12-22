@@ -414,12 +414,11 @@ class PgOnFake(unittest.TestCase):
     def test_live_path_never_waits_on_the_database(self):
         s = self.make(live=True)
         self.db.gate = threading.Event()  # every connect blocks until set
-        t0 = time.monotonic()
         s.set_cooldown(NOON + 100, "rate_limited")
         s.heartbeat_live()
         self.assertEqual(s.get_cooldown(), (NOON + 100, "rate_limited"))
         self.assertEqual(s.last_live(), NOON)
-        self.assertLess(time.monotonic() - t0, 0.5)
+        self.assertIsNone(self.db.row[0], "all four answered while the database was still held")
         self.db.gate.set()
         deadline = time.monotonic() + 2
         while self.db.row[0] is None and time.monotonic() < deadline:
