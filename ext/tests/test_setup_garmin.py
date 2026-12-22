@@ -163,7 +163,8 @@ class Case(unittest.TestCase):
         self.addCleanup(self.store.close)
         self.world = World()
         self.owner_secret = "own_" + secrets.token_urlsafe(32)
-        self.email = f"runner-{secrets.token_hex(4)}@example.com"
+        # No digits: a random address held "429" in about 1 run of 680, and classify() read it as a rate limit.
+        self.email = "runner-only-in-tests@example.com"
         self.password = "pw_" + secrets.token_urlsafe(12)
         self.code = str(secrets.randbelow(900000) + 100000)
         self.events = []
@@ -581,6 +582,22 @@ class Caps(Case):
             (KeyError("x"), "other"),
         ):
             self.assertEqual(setup_garmin.classify(error), group, type(error).__name__)
+
+
+class Classify(unittest.TestCase):
+    def test_a_429_counts_only_as_a_number_of_its_own(self):
+        for text, group in (
+            ("GarminConnectTooManyRequestsError: Mobile login returned 429 - rate limited", "rate_limited"),
+            ("All login strategies exhausted: X: Portal: 429 in JSON body", "rate_limited"),
+            ("Portal (HTTP 429/427).", "rate_limited"),
+            ("HTTP Error 429: ", "rate_limited"),
+            ("429 Client Error: Too Many Requests for url: https://sso.example.com/", "rate_limited"),
+            ("boom runner-1a429b7c@example.com", "no_answer"),
+            ("read timed out after 14290 ms", "no_answer"),
+            ("request 84291 failed: HTTP 503", "no_answer"),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(setup_garmin.classify(GarminConnectConnectionError(text)), group)
 
 
 class TokenState(Case):

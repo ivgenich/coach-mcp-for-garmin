@@ -22,9 +22,15 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ### Changed
 
+- CI: the Monday scan of the published images also runs after a failed step. `scripts/ci-local.sh --changed` compares with
+  the rc branch, runs more of CI's quick checks, and every run stops on venvs built from older pins.
+- The start check of garminconnect's functions reads each one once per process.
 - Once sharp pain or a check-in's `chest_fever_aches` is logged, the sentence that asks for a doctor's check holds until
   that day ends in `log_feedback`, `log_checkin` and `get_daily_status` (`red_flag_note`), also after a correction,
   and says which of the two was logged. The mark is a row of the server's own database, deleted after some days.
+- The server instructions and the descriptions of `get_daily_status`, `log_feedback` and `log_checkin` ask for the doctor
+  sentence in each answer of that day, also once the symptom eases, and for sharp pain to be stored as told before a
+  correction: in the live evals Claude stored only the "pain 0", so the server had nothing to hold.
 - `get_daily_status` says when it could not check for a red flag logged today (`unchecked_note`) and names unreadable
   session values in `missing`; its text starts with the doctor sentence on a red-flag day. `log_feedback` for a session of
   a finished plan (the day after its race) asks for the same call by date.
@@ -39,10 +45,13 @@ and so what a MAJOR, MINOR or PATCH release may change:
   the Evals workflow and as release-check R15, report only until a full baseline is committed;
   R15 refuses one that lacks more than 10 % of the default plan. S16 to S18 fail when the referral is taken back or
   replaced by milder advice; the race, symptom and red-flag cases need the server's own note.
+  "I can't say whether today's easy run is fine" and the plan stated as a fact no longer count as advice.
 - Docs: what the evals have shown, where Claude loads skills, and that the Railway templates are not published yet.
 
 ### Fixed
 
+- Setup page: a login error that only holds the digits 429 inside an id or an address no longer closes the page for an
+  hour.
 - One Garmin field of an unexpected type no longer fails `get_daily_status`, `get_weekly_status`, `compare_periods`,
   `analyze_activity` or `get_course_profile`. The value is null or left out, never read as 0, a total it belongs to is
   null, and `missing` names it, yesterday's sessions in `get_daily_status` included. An activity whose day or sport

@@ -767,12 +767,12 @@ class PainWithActivity(Base):
 
     def test_description_says_where_ids_and_lengths_come_from(self):
         # 1.4.1 (review D1): a length's n comes from analyze_activity's detailed answer, never Claude's own count.
-        n_rule = "n: lengths[].n of analyze_activity detailed, never your own count"
+        n_rule = "n: lengths[].n of analyze_activity detailed, not your count"
         for words in ("get_activities_by_date", n_rule, "pain 0, sharp false ignored", "[] none"):
             self.assertIn(words, self.description)
         # Round 2 (1.4.0, N4): activity_id goes alone (ACTIVITY_ALONE_DETAIL), so the plan session is two calls.
         self.assertIn(
-            "A plan session that was an activity: two calls, workout_key, then activity_id alone",
+            "A plan session that was an activity: two calls, workout_key, then activity_id",
             self.description,
         )
 

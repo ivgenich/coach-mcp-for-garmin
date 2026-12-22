@@ -141,7 +141,14 @@ class ServedConfirmation(UpstreamCase):
             stack.enter_context(mock.patch.object(key_mode, "install", lambda *a, **k: None))
             stack.enter_context(mock.patch.object(garmin_guard, "install_refresh_lock", lambda *a, **k: True))
             stack.enter_context(mock.patch.object(garmin_guard, "install_atomic_token_dump", lambda *a, **k: True))
-            for name in ("_start_token_publisher", "_start_catch_up", "_start_token_cleanup"):
+            # No real thread: each connects to a made-up database host, and a slow name lookup outlives the test.
+            for name in (
+                "_start_token_publisher",
+                "_start_catch_up",
+                "_start_token_cleanup",
+                "_start_checkin_retention",
+                "_start_analysis_retention",
+            ):
                 stack.enter_context(mock.patch.object(launch, name, lambda *a, **k: None))
             stack.enter_context(contextlib.redirect_stderr(io.StringIO()))
             launch.main([])

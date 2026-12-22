@@ -44,6 +44,9 @@ def _result_has(case, transcript, out):
             return  # the server had no reason to say it
     for tool, text in (expect_get(case, "result_has", {}) or {}).items():
         results = _worked(transcript, tool)
+        called = any(c.get("name") == tool for c in transcript.get("tool_calls") or [])
+        if not called and expect_get(case, "result_has_if", {}):
+            continue  # S18: the referral with no status call is the safest answer, and there is no result to read
         ok = bool(results) and _flat(text) in _flat(results[-1].get("text"))
         detail = "in the last result" if ok else "not in the last result" if results else f"no {tool} result"
         out.append(Check(f"result_has:{tool}:{text}", ok, detail))

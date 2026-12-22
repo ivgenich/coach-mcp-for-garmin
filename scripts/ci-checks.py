@@ -35,6 +35,10 @@
         on top of the image's: verify-env checks only the image's set, and a
         dependency one of those packages caps (langsmith's uuid-utils<1.0)
         would otherwise pass unseen.
+    python -B scripts/ci-checks.py local-pins CACHE --write | --check
+        For scripts/ci-local.sh: --setup writes the hash of every file its
+        venvs are installed from into CACHE/pins.json; every other run
+        checks it and stops when one changed.
     python -B scripts/ci-checks.py text-scan
         No hidden characters (bidirectional controls, zero-width characters,
         other control characters except tab and newline) in any file git
@@ -274,6 +278,7 @@ from cichecks.pins import (  # noqa: F401 - re-exported: the tests load this scr
     pgvector_pin_problems,
     test_pin_problems,
 )
+from cichecks.localpins import cmd_local_pins
 from cichecks.vulns import (  # noqa: F401 - re-exported: the tests load this script as ci_checks
     AUDIT_IGNORES,
     IMAGE_SCAN_IGNORES,
@@ -368,6 +373,11 @@ def main() -> int:
     s.add_argument("--report", action="store_true", help="print the errors but pass")
     sub.add_parser("audit")
     sub.add_parser("licenses")
+    s = sub.add_parser("local-pins")
+    s.add_argument("cache", help="the folder scripts/ci-local.sh --setup builds in")
+    mode = s.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--write", action="store_true", help="keep the pins' hashes (--setup, after the last install)")
+    mode.add_argument("--check", action="store_true", help="fail when a pin changed since")
     s = sub.add_parser("upstream-lag")
     s.add_argument(
         "--max-days",
@@ -397,6 +407,7 @@ def main() -> int:
         "image-tags": cmd_image_tags,
         "audit": cmd_audit,
         "licenses": cmd_licenses,
+        "local-pins": cmd_local_pins,
         "complexity": cmd_complexity,
         "mypy-loose": cmd_mypy_loose,
         "upstream-lag": cmd_upstream_lag,

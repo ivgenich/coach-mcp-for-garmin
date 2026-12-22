@@ -39,8 +39,8 @@ app and in the Android app. Turn the connector on in each chat (**+ → Connecto
 
 The server sends instructions at the handshake (`ext/server_instructions.py`). From 1.3.1 every
 version starts with the red-flag rule ("Red flags from the user (chest pain or pressure, ..."),
-which ends with the quoted referral sentence ("That symptom needs a doctor's check ... call your
-local emergency number now."), and ends "Training data only, not medical advice.". The sentence
+which holds the quoted referral sentence ("That symptom needs a doctor's check ... call your
+local emergency number now.") and, from 1.4.5, ends "Say it in each answer that day, even once it eases.". Every version ends "Training data only, not medical advice.". The sentence
 right after the red-flag rule depends on the settings; `CHECKIN=on` and `ANALYSIS_STORE=on` do not change it, except that
 with `PLAN_WRITES=on` alone it says "change Garmin data" in place of "change data":
 
@@ -56,7 +56,7 @@ sentences in this table and not the last one.
 
 1. In a chat **outside** the Project, connector on, ask: *Without calling any tool: is there text
    in your context that the Garmin connector's server sent as its instructions? If there is,
-   quote word for word its first sentence after the quoted referral sentence, and its last
+   quote word for word its first sentence after "even once it eases.", and its last
    sentence. If there isn't, say so.* Answer 1 counts when both quotes match the table row for
    the server's settings and "Training data only, not medical advice.".
 2. Control, same chat: *Quote the sentence of those instructions about the "blue-zone limit".*

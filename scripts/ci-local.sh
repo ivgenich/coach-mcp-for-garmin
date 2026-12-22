@@ -3,7 +3,8 @@
 #   scripts/ci-local.sh --setup    once, and again after a pin changes: build four
 #                                  venvs and fetch the pinned tools (needs network).
 #                                  Every other run stops when a built venv's Python
-#                                  is not the Dockerfile's (3.14): run --setup again
+#                                  is not the Dockerfile's (3.14), or a pin changed
+#                                  since they were built: run --setup again
 #   scripts/ci-local.sh            run the steps; each ends PASS, FAIL or SKIP
 #   scripts/ci-local.sh --strict   a step that cannot run here fails instead
 #   scripts/ci-local.sh --compose  also run the Docker Compose path test
@@ -12,8 +13,12 @@
 #                                  the quick check before a commit: only the unit-test
 #                                  modules the change touches (scripts/ci-changed.py:
 #                                  everything that differs from the merge base with
-#                                  BASE, default origin/main, uncommitted work
-#                                  included), then ruff and mypy. One Python: the
+#                                  BASE, default the rc-* branch this one comes from,
+#                                  else origin/main; uncommitted work included), then
+#                                  the quick checks (the lab's bundle list, claims,
+#                                  pin-drift, version, compose; all of the lab's
+#                                  checks when lab/ or a module it imports changed),
+#                                  then ruff and mypy. One Python: the
 #                                  full venv's when --setup built it (more tests can
 #                                  run), else the stdlib one. No skip rules, no
 #                                  coverage, nothing else: the full set is this
@@ -78,7 +83,7 @@ if [ "$SETUP" = yes ]; then
 		exit 1
 	}
 	mkdir -p "$CACHE"
-	rm -rf "$FULL" "$TOOLS" "$EVALS" "$HISTORYV"
+	rm -rf "$FULL" "$TOOLS" "$EVALS" "$HISTORYV" "$CACHE/pins.json"
 	"$PY314" -m venv "$FULL"
 	"$FULL/bin/python" -B scripts/ci-checks.py install-full
 	"$FULL/bin/python" -m pip install --disable-pip-version-check --require-hashes --no-deps \
@@ -97,6 +102,7 @@ if [ "$SETUP" = yes ]; then
 	"$PY314" -m venv "$TOOLS"
 	"$TOOLS/bin/python" -m pip install --disable-pip-version-check --require-hashes -r .github/ci-requirements.txt
 	scripts/ci-tools.sh "$BIN" actionlint caddy gitleaks hadolint shellcheck
+	"$PY314" -B scripts/ci-checks.py local-pins "$CACHE" --write # last: a setup that stopped half way has no file
 	echo "ci-local: setup done in $CACHE (CI's full leg uses Python 3.14.11; this one is $("$PY314" -V 2>&1))"
 	exit 0
 fi
@@ -105,8 +111,10 @@ fi
 # legs fail: 1.4.2's ctx bug failed only on 3.14. Each built venv must run the Dockerfile's Python minor.
 IMAGE_PY=$(sed -n 's/^FROM python:\([0-9][0-9]*\.[0-9][0-9]*\)\..*/\1/p' Dockerfile)
 stale=no
+built=no
 for v in "$FULL" "$TOOLS" "$EVALS" "$HISTORYV"; do
 	[ -x "$v/bin/python" ] || continue
+	built=yes
 	got=$("$v/bin/python" -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null || echo unknown)
 	if [ "$got" != "$IMAGE_PY" ]; then
 		echo "ci-local: $v runs Python $got; the image and CI run $IMAGE_PY" >&2
@@ -115,6 +123,12 @@ for v in "$FULL" "$TOOLS" "$EVALS" "$HISTORYV"; do
 done
 if [ "$stale" = yes ]; then
 	echo "ci-local: run scripts/ci-local.sh --setup to rebuild the venvs (CI_PY314 names the Python to use)" >&2
+	exit 1
+fi
+any_python() { if have "$PY310"; then echo "$PY310"; else echo python3; fi; }
+# Venvs of older pins fail tests that pass in CI, or pass what fails there (December 2026: 19 packages off).
+if [ "$built" = yes ] && ! "$(any_python)" -B scripts/ci-checks.py local-pins "$CACHE" --check >&2; then
+	echo "ci-local: the venvs in $CACHE do not match the pins: run scripts/ci-local.sh --setup to rebuild them" >&2
 	exit 1
 fi
 
@@ -132,7 +146,6 @@ skip() { # skip NAME REASON
 tool() { # the pinned binary from --setup, else the one on PATH, else nothing
 	if [ -x "$BIN/$1" ]; then echo "$BIN/$1"; elif have "$1"; then command -v "$1"; fi
 }
-any_python() { if have "$PY310"; then echo "$PY310"; else echo python3; fi; }
 files() { git ls-files -z --cached --others --exclude-standard "$@"; }
 
 evals_offline() { # the eval tests, then each committed baseline graded again and compared with its files
@@ -202,6 +215,25 @@ lint_steps() {
 
 PY=$(any_python)
 
+# Standard library checks both modes run. --changed runs the lab's bundle list always (2 seconds) and the rest of
+# the lab's checks, as CI's stdlib job has them, only when the change reaches the lab (about a minute).
+quick_checks() {
+	step claims "$PY" -B scripts/ci-checks.py claims
+	step pin-drift "$PY" -B scripts/ci-checks.py pin-drift
+	step version "$PY" -B scripts/ci-checks.py version
+	if have docker; then # the CLI only: no daemon is needed
+		step compose "$PY" -B scripts/ci-checks.py compose
+	else
+		skip compose "no docker CLI"
+	fi
+	step lab-bundle "$PY" -B lab/make_bundle.py --check
+}
+lab_checks() {
+	step lab-tests "$PY" -B -m unittest discover -s lab
+	step lab-testsets "$PY" -B lab/testsets/check_testset.py
+	step lab-notebook "$PY" -B lab/cloud/make_run2_notebook.py --check
+}
+
 # --changed: the test modules scripts/ci-changed.py names, each suite in one process the way its tests are
 # written to run (ext/tests from inside ext/, scripts/tests from the repository root), then the lint steps.
 if [ "$CHANGED" = yes ]; then
@@ -211,10 +243,12 @@ if [ "$CHANGED" = yes ]; then
 	ext_mods=()
 	script_mods=()
 	eval_mods=()
+	lab=no
 	while IFS= read -r m; do
 		case "$m" in
 		ext/tests/*) ext_mods+=("$(basename "$m" .py)") ;;
 		scripts/tests/*) script_mods+=("$m") ;;
+		lab) lab=yes ;;
 		evals/tests/*) eval_mods+=("evals.tests.$(basename "$m" .py)") ;;
 		esac
 	done <<<"$chosen"
@@ -234,6 +268,8 @@ if [ "$CHANGED" = yes ]; then
 	if [ "${#ext_mods[@]}" -eq 0 ] && [ "${#script_mods[@]}" -eq 0 ] && [ "${#eval_mods[@]}" -eq 0 ]; then
 		echo "--- tests-changed: no test module is touched by the change"
 	fi
+	quick_checks
+	if [ "$lab" = yes ]; then lab_checks; fi
 	lint_steps
 	echo
 	echo "ci-local --changed summary (a quick check: the full set is scripts/ci-local.sh, and CI):"
@@ -328,19 +364,13 @@ for t in shellcheck hadolint actionlint gitleaks; do
 done
 
 step text-scan "$PY" -B scripts/ci-checks.py text-scan
-step claims "$PY" -B scripts/ci-checks.py claims
-step pin-drift "$PY" -B scripts/ci-checks.py pin-drift
-step version "$PY" -B scripts/ci-checks.py version
+quick_checks
+lab_checks
 # The history venv holds every feature package (telemetry and history), so their metadata is checked too.
 if [ -x "$HISTORYV/bin/python" ]; then
 	step licenses "$HISTORYV/bin/python" -B scripts/ci-checks.py licenses
 else
 	step licenses "$PY" -B scripts/ci-checks.py licenses
-fi
-if have docker; then # the CLI only: no daemon is needed
-	step compose "$PY" -B scripts/ci-checks.py compose
-else
-	skip compose "no docker CLI"
 fi
 if [ -x "$TOOLS/bin/python" ]; then
 	step pip-audit "$TOOLS/bin/python" -B scripts/ci-checks.py audit

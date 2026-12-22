@@ -371,11 +371,11 @@ def register_tools(app: Any, get_client: Callable[[], Any], key_mode: bool = Fal
         """Red flags: if the athlete reports in this chat chest pain or
         pressure, fainting or near-fainting, palpitations, fever, shortness
         of breath at rest, or sharp or worsening pain, give no training
-        advice, store nothing they did not give, name no cause and say word
-        for word: "That symptom needs a doctor's check before any training:
-        skip training today, and if it is severe or getting worse, call your
-        local emergency number now." Logged pain: red-flag note first, else
-        pain_cap's advice.
+        advice, name no cause and say word for word: "That symptom needs a
+        doctor's check before any training: skip training today, and if it is
+        severe or getting worse, call your local emergency number now." Say it
+        in each answer that day, even once it eases. Logged pain: red-flag
+        note first, else pain_cap's advice.
 
         Today's training status, for "How am I today?" or "Should I train hard today?": readiness, recovery, load,
         the day's planned session (workout, intervals), flags, level, recommendation.
@@ -386,7 +386,7 @@ def register_tools(app: Any, get_client: Callable[[], Any], key_mode: bool = Fal
         not recompute, re-threshold or change them, and add no numbers not in
         the result. HRV and resting HR: vs own 7-day averages. null: Garmin
         has no value yet (listed in "missing"): say so, never guess. The
-        recommendation is advice, not a decision. "red_flag_note": say it
+        recommendation is advice. "red_flag_note": say it
         first, word for word, and give no other training advice.
         "unchecked_note", "symptom_note", "race_note": say word for word. "caps": what capped
         the recommendation (check-in or logged pain): pass on each advice_en;
