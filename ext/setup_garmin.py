@@ -49,6 +49,7 @@ from __future__ import annotations
 import contextlib
 import logging
 import os
+import re
 import secrets
 import stat
 import threading
@@ -188,11 +189,15 @@ def _names(exc: BaseException) -> Tuple[str, ...]:
     return tuple(cls.__name__ for cls in type(exc).__mro__)
 
 
+# A 429 on its own ("HTTP 429", "returned 429", "429 in JSON body"), not digits inside an id or an address.
+_STATUS_429 = re.compile(r"\b429\b", re.ASCII)
+
+
 def classify(exc: BaseException) -> str:
     """'rate_limited', 'credentials', 'no_answer' or 'other' for an exception of the login, from its class
-    names only (garminconnect is not imported here). A connection error whose text names a 429 counts as a
-    rate limit: garminconnect raises one when only some of its strategies were rate limited. The text is
-    read for that and never kept."""
+    names only (garminconnect is not imported here). A connection error whose text names a 429
+    (_STATUS_429) counts as a rate limit: garminconnect raises one when only some of its strategies were
+    rate limited. The text is read for that and never kept."""
     names = _names(exc)
     if "GarminConnectTooManyRequestsError" in names:
         return "rate_limited"
@@ -200,7 +205,7 @@ def classify(exc: BaseException) -> str:
         return "credentials"
     if "GarminConnectConnectionError" in names:
         try:
-            limited = "429" in str(exc)
+            limited = _STATUS_429.search(str(exc)) is not None
         except Exception:  # noqa: BLE001 - a broken __str__ decides nothing
             limited = False
         return "rate_limited" if limited else "no_answer"
