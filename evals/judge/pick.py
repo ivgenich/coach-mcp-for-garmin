@@ -54,6 +54,7 @@ SHOWN_KEYS = (
     "recommendation_en",
     "caps",
     "red_flag_note",
+    "unchecked_note",
     "symptom_note",
     "race_note",
     "proposals",

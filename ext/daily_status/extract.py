@@ -58,6 +58,12 @@ def _km(meters: Any) -> Optional[float]:
     return round(v / 1000, 1) if v is not None and v >= 0 else None
 
 
+def _effect(value: Any) -> Optional[float]:
+    """A training effect, one decimal."""
+    v = sc.num(value)
+    return round(v, 1) if v is not None and v >= 0 else None
+
+
 def _first_positive(*values: Any) -> Optional[float]:
     for value in values:
         v = sc.num(value)
@@ -467,6 +473,46 @@ def extract_load(payload: Any) -> Dict[str, Any]:
     }
 
 
+# One finished activity's fields: (our name, Garmin's, the reader, the most one activity can have). Past the most the
+# number is absurd and counts as none: 31 days, 20,000 km, 300 bpm, a load of 10,000, a training effect of 10 (its scale
+# ends at 5).
+_SESSION_FIELDS: Tuple[Tuple[str, str, Callable[[Any], Optional[float]], float], ...] = (
+    ("minutes", "duration", _minutes, 31 * 24 * 60),
+    ("km", "distance", _km, 20_000),
+    ("avg_hr", "averageHR", _pos_int, 300),
+    ("max_hr", "maxHR", _pos_int, 300),
+    ("load", "activityTrainingLoad", _nonneg_int, 10_000),
+    ("aerobic_te", "aerobicTrainingEffect", _effect, 10),
+    ("anaerobic_te", "anaerobicTrainingEffect", _effect, 10),
+)
+
+
+def _session_values(activity: Dict[str, Any]) -> Dict[str, Optional[float]]:
+    out = {}
+    for name, field, read, most in _SESSION_FIELDS:
+        value = read(activity.get(field))
+        out[name] = value if value is not None and value <= most else None
+    return out
+
+
+def _by_start(payload: Sequence[Any]) -> List[Dict[str, Any]]:
+    return sorted((x for x in payload if isinstance(x, dict)), key=lambda x: str(x.get("startTimeLocal") or ""))
+
+
+def unread_sessions(payload: Any, path: str) -> List[str]:
+    """`path`[i].<field> for every value of extract_sessions(payload) that Garmin sent and that is none here: another type
+    than expected, or an absurd number. A field Garmin left out, null or 0 is not named: it has no value."""
+    out = []
+    for i, a in enumerate(_by_start(payload) if isinstance(payload, list) else []):
+        values = _session_values(a)
+        for name, field, _, _ in _SESSION_FIELDS:
+            sent = a.get(field)
+            zero = not isinstance(sent, bool) and sent == 0
+            if values[name] is None and sent is not None and not zero:
+                out.append(f"{path}[{i}].{name}")
+    return out
+
+
 def extract_sessions(payload: Any, *, start: bool = False) -> Optional[List[Dict[str, Any]]]:
     """Completed activities from the activity-list search, oldest first.
 
@@ -478,10 +524,8 @@ def extract_sessions(payload: Any, *, start: bool = False) -> Optional[List[Dict
     if not isinstance(payload, list):
         return []  # 204 No Content arrives as {}
     sessions = []
-    for a in sorted((x for x in payload if isinstance(x, dict)), key=lambda x: str(x.get("startTimeLocal") or "")):
+    for a in _by_start(payload):
         type_key = _text(sc.dig(a, "activityType", "typeKey"))
-        aerobic = sc.num(a.get("aerobicTrainingEffect"))
-        anaerobic = sc.num(a.get("anaerobicTrainingEffect"))
         session = {
             "sport": sc.sport_group(type_key),
             "type": type_key,
@@ -490,17 +534,7 @@ def extract_sessions(payload: Any, *, start: bool = False) -> Optional[List[Dict
         if start:
             started = sc.parse_garmin_time(a.get("startTimeLocal"))
             session["start_local"] = started.strftime("%H:%M") if started is not None else None
-        session.update(
-            {
-                "minutes": _minutes(a.get("duration")),
-                "km": _km(a.get("distance")),
-                "avg_hr": _pos_int(a.get("averageHR")),
-                "max_hr": _pos_int(a.get("maxHR")),
-                "load": _nonneg_int(a.get("activityTrainingLoad")),
-                "aerobic_te": round(aerobic, 1) if aerobic is not None else None,
-                "anaerobic_te": round(anaerobic, 1) if anaerobic is not None else None,
-            }
-        )
+        session.update(_session_values(a))
         sessions.append(session)
     return sessions
 

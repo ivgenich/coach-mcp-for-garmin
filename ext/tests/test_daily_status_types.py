@@ -18,6 +18,7 @@ import unittest
 
 from test_daily_status_support import (
     DAY,
+    PREV,
     FakeClient,
     build,
     hard_today,
@@ -96,6 +97,30 @@ class AnyTypeAnywhere(unittest.TestCase):
                 out = self.report(dict(data, **{key: self.put(data, key, (0, "recoveryTime"), bad)}))
                 self.assertIsNone(out["recovery"]["recovery_hours"])
                 self.assertIn("recovery.recovery_hours", out["missing"])
+
+    def test_a_sessions_unreadable_or_absurd_value_is_none_and_named(self):
+        data = plan_client().data
+        for key, section, at in ((f"activities:{PREV}", "load.yesterday", 1), (f"activities:{DAY}", "today_done", 0)):
+            plain = self.report(data)
+            for field, name, bads in (
+                ("duration", "minutes", ("67 min", -1, 1e9)),
+                ("distance", "km", ([], 1e12)),
+                ("averageHR", "avg_hr", ("x", 5000)),
+                ("maxHR", "max_hr", (True, 5000)),
+                ("activityTrainingLoad", "load", ({}, 1e9)),
+                ("aerobicTrainingEffect", "aerobic_te", ("3", 700, -2)),
+                ("anaerobicTrainingEffect", "anaerobic_te", ("3", 700, -2)),
+            ):
+                for bad in bads + (None, 0):
+                    with self.subTest(section=section, field=field, bad=bad):
+                        out = self.report(dict(data, **{key: self.put(data, key, (0, field), bad)}))
+                        rows = out["load"]["yesterday"] if section == "load.yesterday" else out["today_done"]
+                        named = [p for p in out["missing"] if p.startswith(section + "[")]
+                        self.assertEqual(named, [f"{section}[{at}].{name}"] if bad in bads else [])
+                        if bad in bads:
+                            self.assertIsNone(rows[at][name])
+                        for same in ("level", "flags", "recommendation"):
+                            self.assertEqual(out[same], plain[same])
 
     def put(self, data, key, path, bad):
         return replaced(data[key], path, bad)

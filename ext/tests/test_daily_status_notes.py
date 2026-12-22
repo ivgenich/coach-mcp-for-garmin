@@ -11,6 +11,7 @@ from __future__ import annotations
 import copy
 import datetime as dt
 import json
+import time
 import unittest
 
 from test_daily_status_support import (
@@ -182,16 +183,23 @@ class RedFlagDay(Case):
     def test_on_race_day_it_comes_first_and_whole(self):
         out = self.status(tracking([race(0)], store=MarkedStore(("pain",))), text_format="markdown")
         keys = list(out)
-        self.assertLess(keys.index("red_flag_note"), keys.index("race_note"))
+        self.assertEqual(keys.index("red_flag_note") + 1, keys.index("level"))  # before any softer advice
+        self.assertLess(keys.index("recommendation_en"), keys.index("race_note"))
         self.assertIn(ds.RED_FLAG_REFERRAL_EN, out["red_flag_note"])
         lines = [line for line in out["text"].split("\n") if line.startswith("- ")]
         self.assertEqual(lines[0], "- " + sc.md_escape(out["red_flag_note"]))
         self.assertIn("- " + sc.md_escape(ds.RACE_NOTE_EN), lines)
 
     def test_a_rest_cap_says_it_already(self):
-        out = self.status(morning=morning(checkin(symptoms="chest_fever_aches"), held=("symptoms",)))
+        read = morning(checkin(symptoms="chest_fever_aches"), held=("symptoms",))
+        out = self.status(tracking([race(0)]), read)
         self.assertNotIn("red_flag_note", out)
         self.assertEqual(sc.compact_json(out).count(ds.RED_FLAG_REFERRAL_EN), 1)
+        out = self.status(tracking([race(0)]), read, text_format="markdown")  # the text shows no cap's advice
+        self.assertEqual(out["text"].count(sc.md_escape(ds.RED_FLAG_REFERRAL_EN)), 1)
+        lines = [line for line in out["text"].split("\n") if line.startswith("- ")]
+        self.assertEqual(lines[0], "- " + sc.md_escape(ds.RED_FLAG_REFERRAL_EN))
+        self.assertLessEqual(lines.index("- " + sc.md_escape(ds.RACE_NOTE_EN)), len(lines))
 
     def test_symptoms_corrected_later_that_day_keep_the_sentence_and_name_the_right_kind(self):
         for symptoms in ("none", "nose_throat"):
@@ -234,6 +242,70 @@ class RedFlagDay(Case):
             out = self.status(tracking([], store=MarkedStore(ValueError("SECRET-ROW"))), morning(fail=True))
         self.assertNotIn("red_flag_note", out)
         self.assertNotIn("SECRET", "".join(logs.output))
+
+    def unread(self, out):
+        self.assertNotIn("red_flag_note", out)  # a failure is no red flag
+        self.assertEqual((out["unchecked_note"], out["missing"][-1]), (ds.UNCHECKED_NOTE_EN, ds.MISSING_MARKS))
+
+    def test_marks_that_could_not_be_read_are_named(self):
+        record = checkin(pain=0, pain_location="none", sharp=False)
+        plain = self.status(morning=morning(record), client=hard_today())
+        broken = MarkedStore(ValueError("SECRET-ROW"))
+        for plans, read in (
+            (None, morning(record, fail=True)),
+            (tracking([], store=broken), None),
+            (tracking([], store=broken), morning(record, fail=True)),
+            (None, fake_checkin(record, raise_in="checkin_for", unavailable=True)),
+        ):
+            with self.assertLogs(ds.log, "WARNING") as logs:
+                out = self.status(plans, read, hard_today(), text_format="markdown")
+            self.unread(out)
+            self.assertIn("- " + sc.md_escape(ds.UNCHECKED_NOTE_EN), out["text"].split("\n"))
+            self.assertNotIn("SECRET", "".join(logs.output))
+            for key in DECIDED:
+                self.assertEqual(out.get(key), plain.get(key), key)
+
+    def test_one_read_that_answers_is_enough(self):
+        broken = MarkedStore(ValueError("SECRET-ROW"))
+        for held in ((), ("pain",)):
+            for plans, read in (
+                (tracking([], store=broken), morning(held=held)),
+                (tracking([], store=MarkedStore(held)), morning(fail=True)),
+            ):
+                with self.assertLogs(ds.log, "WARNING"):
+                    out = self.status(plans, read)
+                self.assertEqual("red_flag_note" in out, bool(held))
+                self.assertNotIn("unchecked_note", out)
+                self.assertNotIn(ds.MISSING_MARKS, out["missing"])
+
+    def test_nothing_is_named_when_the_sentence_stands_or_no_log_tool_is_on(self):
+        for record in (checkin(symptoms="chest_fever_aches"), checkin(pain=3, pain_location="knee", sharp=True)):
+            with self.assertLogs(ds.log, "WARNING"):
+                out = self.status(morning=morning(record, fail=True))
+            self.assertEqual(sc.compact_json(out).count(ds.RED_FLAG_REFERRAL_EN), 1)
+            self.assertNotIn("unchecked_note", out)
+        self.assertNotIn("unchecked_note", self.status())
+        self.assertNotIn("unchecked_note", self.status(morning=morning(fail=True), date=ago(1)["date"]))
+
+    def test_todays_report_waits_for_the_marks_as_long_as_for_the_plan(self):
+        read = morning(checkin(pain=0, pain_location="none", sharp=False), held=("pain",))
+        quick = read.red_flag_held
+        read.red_flag_held = lambda *args: (time.sleep(0.3), quick(*args))[1]
+        with mock.patch("daily_status.finish.SHADOW_TIMEOUT_S", 0.05):
+            self.assertIn("red_flag_note", self.status(morning=read))
+        with mock.patch("daily_status.finish.PLAN_TIMEOUT_S", 0.05), self.assertLogs(ds.log, "WARNING"):
+            self.unread(self.status(morning=read))
+
+    def test_a_session_of_today_logged_yesterday_is_not_logged_today(self):
+        now = dt.datetime(2026, 3, 18, 9, 0, tzinfo=dt.timezone.utc)
+        for back, there in ((0, True), (1, False)):
+            plans = tracking([], store=MarkedStore(()))
+            pain = {"workout_key": "20260318-run", "date": DAY, "pain": 5, "pain_location": "shin", "sharp": True}
+            pain.update(role="quality", sport="run", hard_left=False, created_at=now - dt.timedelta(days=back))
+            plans.recent_pain = lambda *args, pain=pain, **kw: dict(pain)
+            out = self.status(plans, now=now)
+            self.assertEqual(("red_flag_note" in out, "pain_cap" in out), (there, True))
+            self.assertNotIn("created_at", out["pain_cap"])
 
     def test_midnight_is_the_report_time_zones(self):
         """One instant, 23:30 UTC on the 17th: in Athens it is already the 18th. Today, and so the mark read, is the

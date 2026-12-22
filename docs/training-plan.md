@@ -2197,12 +2197,14 @@ replaces a logged one and `clear` (below) removes a day's record.
 
 **After sharp pain.** When a call reports sharp pain, the answer's note asks Claude to say the referral
 sentence again ("That symptom needs a doctor's check before any training ...") and to give no other training
-advice. From 1.4.5 that holds for the whole date: every later `log_feedback` or `log_checkin` answer for that
-date, or on that day, asks for the sentence again, also after a corrected place or `pain` 0. A check-in's
+advice. From 1.4.5 that holds until the day it was logged ends: every later `log_feedback` or `log_checkin` answer
+of that day asks for the sentence again, also after a corrected place or `pain` 0. A check-in's
 `chest_fever_aches` holds the same way, and the note says which of the two was logged. The other fields
 stay as they were: `progression_hold` and the caps follow the values now stored. The app keeps one mark per
 date and kind of record for this ([What is stored](#what-is-stored)); removing the record with `clear` removes
-its mark. An older session (before yesterday) corrected later gets the note only when the call says sharp.
+its mark. A session or date corrected on a later day gets the usual note, unless the call itself says sharp; then
+that day holds. After its race day a plan is finished: `log_feedback` with the race's `workout_key` stores nothing, says so and
+asks for the same call with `date` (with the doctor sentence when the call says sharp).
 
 ### Feedback by date
 

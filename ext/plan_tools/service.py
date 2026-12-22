@@ -19,7 +19,8 @@ from plan_tools.texts import (
     CLEAR_ONLY_DETAIL, HOLD_PAIN, log, no_account_text, NOTE, NOTE_ACCEPT, NOTE_CARRIED, NOTE_CARRIED_NO_CHANGE,
     NOTE_CONTINUED, NOTE_DAY, NOTE_DAY_CLEARED, NOTE_DAY_HELD, NOTE_DAY_NOTHING, NOTE_DAY_PAIN, NOTE_DAY_PLAN, NOTE_DAY_SHARP, NOTE_DRAFT,
     NOTE_EDITS_STAY, NOTE_FEEDBACK, NOTE_HELD, NOTE_HOLD, NOTE_HOLD_SHARP, NOTE_LINKS, NOTE_NEWER, NOTE_NO_CHANGE, NOTE_NO_OVERRIDE, NOTE_NOT_SAVED,
-    NOTE_PROPOSED, NOTE_RULES, NOTE_STORED, TEXT_DB, TEXT_DRAFT, TEXT_GOAL_CHANGED, TEXT_NO_PLAN, TEXT_NOT_FOUND,
+    NOTE_PROPOSED, NOTE_RULES, NOTE_STORED, TEXT_DB, TEXT_DRAFT, TEXT_GOAL_CHANGED, TEXT_NO_OPEN_SESSION,
+    TEXT_NO_OPEN_SESSION_SHARP, TEXT_NO_PLAN, TEXT_NOT_FOUND,
     TEXT_STARTING, WHY_FITNESS_OVER,
 )  # fmt: skip
 from plan_tools.parse import (
@@ -41,6 +42,14 @@ from plan_tools.build_queue import (
 from plan_tools.feedback import (
     feedback_args, feedback_day, feedback_values, NO_SESSION_DETAIL,
 )  # fmt: skip
+
+
+def _zone() -> dt.tzinfo:
+    """The report's zone; UTC when it is not set, since the record is stored and the answer must not fail for it."""
+    try:
+        return sc.zone()
+    except ValueError:
+        return dt.timezone.utc
 
 
 def _iso_day(value: Any) -> Optional[dt.date]:
@@ -602,8 +611,11 @@ class PlanService:
             if fp is None:  # like plan_get: only the plans of the account the history index belongs to
                 return no_account_text(store)
             row = store.get_plan(fp, pid)  # no plan_id: the active plan, else the latest draft (refused below)
+            if row is None and pid:
+                return TEXT_NOT_FOUND
             if row is None or not row.get("version_row") or row.get("status") not in ps.OPEN_STATUSES:
-                return TEXT_NOT_FOUND if pid else TEXT_NO_PLAN
+                # nothing is stored, but sharp pain told now is a red flag all the same
+                return TEXT_NO_OPEN_SESSION_SHARP if sharp is True else TEXT_NO_OPEN_SESSION
             if row["status"] == "draft":
                 return TEXT_DRAFT
             session = next((s for s in _all_sessions(row["version_row"].get("body")) if s.get("key") == key), None)
@@ -629,10 +641,14 @@ class PlanService:
         note = NOTE_HOLD if hold else NOTE_FEEDBACK
         day, today = _iso_day(session.get("date")), self._today()
         given, new = {"sharp": sharp}, {"sharp": sharp_v}
-        held = rfd.holds_after(store, fp, rfd.SOURCE_SESSION, day, today, given, old, new, log) if day else ()
+        # the session can be yesterday's or tomorrow's: its date does not say when the old record was logged
+        old_today = old is not None and rfd.logged_today(old, today, _zone())
+        held: Tuple[str, ...] = ()
+        if day is not None:
+            held = rfd.holds_after(store, fp, rfd.SOURCE_SESSION, day, today, given, old, new, old_today, log)
         if sharp is True and sharp_v and "symptoms" not in held:  # reported in this call
             note = NOTE_HOLD_SHARP
-        elif held:  # logged before, for this date or today (1.4.5)
+        elif held:  # logged before, today (1.4.5)
             note = NOTE_HELD[held]
         answer = {
             "stored": True,
@@ -713,10 +729,11 @@ class PlanService:
         rpe_v, pain_v, location, sharp_v = merged
         note = NOTE_DAY_PAIN if pain_v >= HOLD_PAIN or sharp_v else NOTE_DAY
         given, old, new = {"sharp": sharp}, got[0] if got else None, {"sharp": sharp_v}
-        held = rfd.holds_after(store, fp, rfd.SOURCE_DATE, day, self._today(), given, old, new, log)
+        today = self._today()
+        held = rfd.holds_after(store, fp, rfd.SOURCE_DATE, day, today, given, old, new, day == today, log)
         if sharp is True and sharp_v and "symptoms" not in held:  # reported in this call
             note = NOTE_DAY_SHARP
-        elif held:  # logged before, for this date or today (1.4.5)
+        elif held:  # logged before, today (1.4.5)
             note = NOTE_DAY_HELD[held]
         answer: Dict[str, Any] = {
             "stored": True,

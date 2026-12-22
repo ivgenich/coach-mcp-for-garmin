@@ -414,7 +414,7 @@ def checkins_between(account_hint: Optional[str], start: dt.date, end: dt.date) 
 
 
 def red_flag_held(account_hint: Optional[str], day: dt.date) -> Tuple[str, ...]:
-    """1.4.5: the kinds of red flag logged for `day` or on it (red_flag_days.py), by either log tool; () with the
+    """1.4.5: the kinds of red flag logged on `day` (red_flag_days.py), by either log tool; () with the
     check-in off. The account and the failures are checkin_for's."""
     with _LOCK:
         read = _STATE.get("red_flag") if "reader" in _STATE else None

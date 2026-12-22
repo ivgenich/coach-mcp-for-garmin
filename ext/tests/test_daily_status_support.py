@@ -518,6 +518,18 @@ def stable(status):
     return sc.compact_json(status)
 
 
+def without_unchecked(status):
+    """`status` without what it says when today's red-flag marks could not be read (1.4.5), which must be there: the
+    note, its line of the report text and the entry of "missing"."""
+    status = dict(status, missing=list(status["missing"]))
+    assert status.pop("unchecked_note") == ds.UNCHECKED_NOTE_EN and status["missing"].pop() == ds.MISSING_MARKS
+    if "text" in status:
+        line = "- " + sc.md_escape(ds.UNCHECKED_NOTE_EN) + "\n"
+        assert status["text"].count(line) == 1, status["text"]
+        status["text"] = status["text"].replace(line, "")
+    return status
+
+
 def checkin(**kw):
     """A stored check-in: every field null (not answered) but the ones given."""
     record = dict.fromkeys(ds.CHECKIN_KEYS)

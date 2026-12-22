@@ -388,10 +388,10 @@ def register_tools(app: Any, get_client: Callable[[], Any], key_mode: bool = Fal
         has no value yet (listed in "missing"): say so, never guess. The
         recommendation is advice, not a decision. "red_flag_note": say it
         first, word for word, and give no other training advice.
-        "symptom_note", "race_note": say word for word. "caps": what capped
+        "unchecked_note", "symptom_note", "race_note": say word for word. "caps": what capped
         the recommendation (check-in or logged pain): pass on each advice_en;
-        "pain_cap" names the pain. "checkin": the morning check-in; null: none
-        stored, so you may offer one, never fill one in. "plan_swap": offer
+        "pain_cap" names the pain. "checkin": null: none stored, so you may
+        offer one, never fill one in. "plan_swap": offer
         plan_review_week's swap; change nothing. "in_range": the rules that
         found nothing; "explain": per fired flag, its value, threshold and
         the smallest change that clears it.

@@ -29,6 +29,7 @@ from test_daily_status_support import (
     setUpModule as setUpModule,
     stable,
     tearDownModule as tearDownModule,
+    without_unchecked,
 )
 
 import daily_status as ds
@@ -227,9 +228,9 @@ class PlanSection(unittest.TestCase):
         for name in ("account_fp", "refresh_links", "today_plan", "ours_by_garmin_id"):
             with self.subTest(name=name), self.assertLogs(ds.log, "WARNING") as logs:
                 out = self.build_with(fake_tracking(raise_in=name, ours={EASY_ID: {"workout_key": "k"}}))
-            self.assertEqual(self.stable(out), golden)
+            self.assertEqual(self.stable(without_unchecked(out)), golden)
             self.assertNotIn("secret", "\n".join(logs.output))
-        self.assertEqual(self.stable(self.build_with(fake_tracking(account=None))), golden)
+        self.assertEqual(self.stable(without_unchecked(self.build_with(fake_tracking(account=None)))), golden)
 
     def test_no_profile_id_no_plan(self):
         mod = fake_tracking()
@@ -396,7 +397,7 @@ class PlanSection(unittest.TestCase):
             self.assertEqual(out[key], golden[key])
         # Without the plan section (lookup failed or slow) there is no cap either: the answer without plans.
         self.assertEqual(
-            self.stable(self.build_with(fake_tracking(raise_in="recent_pain", pain=PAIN))),
+            self.stable(without_unchecked(self.build_with(fake_tracking(raise_in="recent_pain", pain=PAIN)))),
             self.stable(self.without_plans()),
         )
 

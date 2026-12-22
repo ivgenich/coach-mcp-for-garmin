@@ -21,6 +21,7 @@ from daily_status.consts import (
     PAIN_BY_DATE,
     PAIN_FROM_CHECKIN,
     RECOMMENDATION_EN,
+    RED_FLAG_REFERRAL_EN,
     SYMPTOMS_ABOVE,
     SYMPTOMS_BELOW,
     SYMPTOMS_NONE,
@@ -37,6 +38,7 @@ from daily_status.extract import (
 from daily_status.notes import (
     NOTE_KEYS,
     note_text,
+    referral_said,
 )
 
 
@@ -261,6 +263,11 @@ def _checkin_txt(status: Mapping[str, Any]) -> Optional[str]:
     return text + (f"; {_CAP_EN[strongest]}" if strongest else "")
 
 
+def _cap_referral(status: Mapping[str, Any]) -> bool:
+    """Whether the text needs the referral sentence of a rest cap's advice: no red_flag_note gives it."""
+    return note_text(status, "red_flag_note") is None and referral_said(status)
+
+
 def _daily_lines(status: Dict[str, Any], f: _Fmt, compact: int) -> Tuple[str, List[Tuple[str, str]]]:
     """Title and (key, line) pairs; compact 0..2 shortens names and lists."""
     rec = status.get("recovery") or {}
@@ -328,6 +335,8 @@ def _daily_lines(status: Dict[str, Any], f: _Fmt, compact: int) -> Tuple[str, Li
             lines.insert(0, (key, f.esc(sentence)))
         elif sentence:
             lines.append((key, f.esc(sentence)))
+    if _cap_referral(status):  # a rest cap says it in the answer only: the text shows no cap's advice
+        lines.insert(0, ("red_flag_note", f.esc(RED_FLAG_REFERRAL_EN)))
     checkin = _checkin_txt(status)
     if checkin:
         lines.append(("checkin", f.esc(checkin)))
@@ -369,7 +378,7 @@ def render_text(status: Dict[str, Any], fmt: str = "markdown") -> str:
     fmt "markdown" (the only format): **bold**, "- " bullets, Markdown
     special characters escaped. At most MAX_WORDS words: names, yesterday's
     details and long workout lists are shortened when the full text would be
-    longer. The fixed notes (NOTE_KEYS) come whole on top of that.
+    longer. The fixed notes (NOTE_KEYS) and a rest cap's referral sentence come whole on top of that.
     """
     if fmt not in TEXT_FORMATS:
         raise ValueError(f"fmt must be 'markdown', got {fmt!r}")
@@ -378,6 +387,7 @@ def render_text(status: Dict[str, Any], fmt: str = "markdown") -> str:
     note = status.get("key_mode_note")
     end = "\n\n" + f.esc(note) if note else ""
     limit = MAX_WORDS + sum(sc.word_count(note_text(status, key) or "") for key in NOTE_KEYS)
+    limit += sc.word_count(RED_FLAG_REFERRAL_EN) if _cap_referral(status) else 0
     if status.get("kind") == "daily_probe":
         return f.join(*_probe_lines(status, f)) + end
     for compact in (0, 1, 2):

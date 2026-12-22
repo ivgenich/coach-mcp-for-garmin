@@ -88,7 +88,9 @@ NOTE_STORED = (
     "Stored in this server's database only, never Garmin; kept 90 days. Say read_back_en to the athlete. To "
     "correct a field, call again with that field only."
 )
-CAP_NOTES = {  # none for the rest cap: its symptoms always get daily_status.RED_FLAG_STORED_SYMPTOMS
+CAP_NOTES = {
+    # "rest" only for an earlier day's check-in: symptoms logged today get daily_status.RED_FLAG_STORED_SYMPTOMS
+    "rest": "get_daily_status advises rest on this date.",
     "no_hard": "get_daily_status advises easy only on this date: no hard session.",
     "shorten": "Feel 1 or 2: get_daily_status advises a shorter session on this date if a sensor flag fired.",
 }
@@ -487,7 +489,9 @@ class CheckinService:
         except _STORE_FAILURES as exc:
             return self._failure_text("log_checkin", exc, prep.store)
         given, today = prep.given, self._today()
-        held = rfd.holds_after(prep.store, prep.fp, rfd.SOURCE_CHECKIN, prep.day, today, given, old, new, log)
+        held = rfd.holds_after(
+            prep.store, prep.fp, rfd.SOURCE_CHECKIN, prep.day, today, given, old, new, prep.day == today, log
+        )
         return sc.compact_json(self._stored_answer(prep.day, old, new, prep.given, held))
 
     def log(
@@ -557,8 +561,8 @@ class CheckinService:
         given: Mapping[str, Any],
         held: Tuple[str, ...] = (),
     ) -> Dict[str, Any]:
-        """The answer to a stored check-in. When sharp pain or chest, fever or aches is stored, or was logged before
-        for this date or today (held: the kinds of red_flag_days.py), the red-flag text stands in for every cap
+        """The answer to a stored check-in. When a red flag was logged today
+        (held: the kinds of red_flag_days.py), the red-flag text stands in for every cap
         note, which would be milder advice; caps is unchanged. One kind this record or call says itself is
         named as such, two kinds together."""
         import daily_status  # here, as in log_description()
@@ -566,14 +570,14 @@ class CheckinService:
         changed, kept, not_answered = checkin.diff(old, new)
         caps = checkin.record_caps(new)
         note = NOTE_STORED
-        if new.get("symptoms") == "chest_fever_aches" and "pain" not in held:
+        if new.get("symptoms") == "chest_fever_aches" and held == ("symptoms",):
             note += " " + daily_status.RED_FLAG_STORED_SYMPTOMS
         elif given.get("sharp") is True and "symptoms" not in held:
             note += " " + daily_status.RED_FLAG_STORED
         elif held:
             note += " " + daily_status.RED_FLAG_HELD[held]
         elif caps:
-            note += " " + " ".join(CAP_NOTES[c] for c in caps if c in CAP_NOTES) + " " + NOTE_CAPS_END
+            note += " " + " ".join(CAP_NOTES[c] for c in caps) + " " + NOTE_CAPS_END
         return {
             "stored": True,
             "updated": old is not None,
@@ -642,7 +646,10 @@ class CheckinService:
 
         def read(store: Any) -> Tuple[str, ...]:
             fp = self.account(store, _profile_id({"userProfileId": account_hint}))
-            return rfd.holds_for(store, fp, day, day, log)
+            found = rfd.holds_for(store, fp, day, log)
+            if found is None:
+                raise ps.StoreError("the red-flag marks could not be read")
+            return found
 
         return self._read(read, ())
 

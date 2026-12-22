@@ -20,6 +20,7 @@ import secrets
 import tempfile
 import unittest
 
+import checkin
 import checkin_store as cs
 import checkin_tools as ct
 import daily_status as ds
@@ -54,12 +55,16 @@ class Contract:
             for source in rfd.SOURCES:
                 self.writer.clear_red_flag(fp, source)
 
-    def test_a_mark_holds_for_its_date_and_for_the_day_it_was_reported(self):
-        self.writer.mark_red_flag(self.fp, rfd.SOURCE_DATE, YESTERDAY, TODAY)
-        self.assertTrue(self.reader.red_flag_held(self.fp, YESTERDAY))
-        self.assertTrue(self.reader.red_flag_held(self.fp, TODAY))
-        self.assertFalse(self.reader.red_flag_held(self.fp, days(1)))
-        self.assertFalse(self.reader.red_flag_held(self.other, TODAY))
+    def test_a_mark_holds_on_the_day_it_was_reported_only(self):
+        for day in (YESTERDAY, TODAY, days(1)):  # days(1): tomorrow's session, done a day early
+            for source in rfd.SOURCES:
+                self.writer.mark_red_flag(self.fp, source, day, TODAY)
+            self.assertEqual(self.reader.red_flag_held(self.fp, TODAY), rfd.KINDS)
+            for other in (YESTERDAY, days(1), days(2)):
+                self.assertEqual(self.reader.red_flag_held(self.fp, other), ())
+            self.assertEqual(self.reader.red_flag_held(self.other, TODAY), ())
+            for source in rfd.SOURCES:
+                self.writer.clear_red_flag(self.fp, source)
 
     def test_a_later_mark_never_moves_the_report_back(self):
         self.writer.mark_red_flag(self.fp, rfd.SOURCE_DATE, YESTERDAY, TODAY)
@@ -96,7 +101,6 @@ class Contract:
             self.assertEqual(self.reader.red_flag_held(self.other, TODAY), (rfd.KIND_PAIN,))
         self.writer.mark_red_flag(self.fp, rfd.SOURCE_CHECKIN, TODAY, TODAY)
         self.assertEqual(self.reader.red_flag_held(self.fp, TODAY), rfd.KINDS)
-        self.assertEqual(self.reader.red_flag_held(self.fp, YESTERDAY), (rfd.KIND_SYMPTOMS,))
         self.writer.clear_red_flag(self.fp, rfd.SOURCE_SYMPTOMS)
         self.assertEqual(self.reader.red_flag_held(self.fp, TODAY), (rfd.KIND_PAIN,))
 
@@ -161,6 +165,7 @@ class Tools(tf.Base):
 
     def setUp(self):
         super().setUp()
+        self.clock.now = dt.datetime(2026, 12, 1, 9, 0, tzinfo=UTC)
         self.checkins = cs.MemoryCheckinStore(lambda: self.clock.now)
         self.checkins.meta = self.store.meta
         client = type("Client", (), {"get_stats": lambda self, day: {"userProfileId": PROFILE}})()
@@ -209,10 +214,62 @@ class Notes(Tools):
 
     def test_the_next_day_is_a_new_date(self):
         self.sharp()
-        self.today, self.clock.now = days(1), self.clock.now + dt.timedelta(days=4)
+        self.today, self.clock.now = days(1), self.clock.now + dt.timedelta(days=1)
         self.ends(self.checkin(feel=4, pain=0))
         self.ends(self.feedback(date="2026-12-02", rpe=4))
-        self.holds(self.feedback(date=self.DAY, rpe=4))  # yesterday's own record still holds
+        self.assertIn(pt.NOTE_DAY_PAIN, self.feedback(date=self.DAY, rpe=4)["note"])  # kept, not reported again
+
+    def test_yesterdays_sharp_pain_corrected_today_gives_the_usual_note(self):
+        """The hold ends with the day, in log_feedback as in get_daily_status."""
+        self.sharp()
+        self.feedback(workout_key="20261202-run", rpe=5, pain=5, pain_location="shin", sharp=True)
+        self.today, self.clock.now = days(1), self.clock.now + dt.timedelta(days=1)
+        self.ends(self.feedback(date=self.DAY, pain=0))
+        self.assertEqual(self.feedback(workout_key="20261202-run", rpe=6)["note"], pt.NOTE_HOLD)
+        self.ends(self.feedback(workout_key="20261202-run", pain=0))
+        self.assertEqual(self.check.red_flag_held(PROFILE, self.today), ())
+
+    def test_yesterdays_check_in_corrected_or_kept_today_gives_the_usual_note(self):
+        """log_checkin too: get_daily_status holds nothing today either."""
+        self.checkin(symptoms="chest_fever_aches", pain=5, pain_location="knee", sharp=True)
+        self.today, self.clock.now = days(1), self.clock.now + dt.timedelta(days=1)
+        kept = self.checkin(date=self.DAY, legs="heavy")
+        self.ends(kept)
+        self.assertEqual(kept["caps"], ["rest", "no_hard"])
+        self.assertIn("get_daily_status advises rest on this date.", kept["note"])
+        self.ends(self.checkin(date=self.DAY, symptoms="none", pain=0))
+        self.assertEqual(self.check.red_flag_held(PROFILE, self.today), ())
+        self.holds(self.checkin(date=self.DAY, symptoms="chest_fever_aches"))  # told today
+
+    def test_the_day_after_the_race_the_date_form_takes_it(self):
+        self.store.set_status(self.pid, "finished")
+        text = self.svc.feedback(workout_key="20261202-run", rpe=8, pain=6, pain_location="knee", sharp=True)
+        self.assertIn("with date", text)
+        self.assertIn(ds.RED_FLAG_REFERRAL_EN, text)
+        self.holds(self.sharp())
+
+    def test_yesterdays_sharp_pain_reported_again_today_holds_today(self):
+        self.sharp()
+        self.today, self.clock.now = days(1), self.clock.now + dt.timedelta(days=1)
+        self.holds(self.sharp())
+        self.assertEqual(self.check.red_flag_held(PROFILE, self.today), ("pain",))
+        self.holds(self.checkin(pain=0))
+        self.holds(self.feedback(date=self.DAY, pain=0))
+
+    def test_tomorrows_session_done_today_holds_today_only(self):
+        key = "20261202-run"  # dated 1 December
+        self.today, self.clock.now = YESTERDAY, self.clock.now - dt.timedelta(days=1)
+        self.holds(self.feedback(workout_key=key, rpe=5, pain=5, pain_location="shin", sharp=True))
+        self.holds(self.checkin(feel=4))
+        self.today, self.clock.now = TODAY, self.clock.now + dt.timedelta(days=1)
+        self.assertEqual(self.check.red_flag_held(PROFILE, TODAY), ())
+        self.ends(self.checkin(feel=4, pain=0))
+        self.assertEqual(self.feedback(workout_key=key, rpe=6)["note"], pt.NOTE_HOLD)  # sharp is kept, not reported
+        self.assertEqual(self.check.red_flag_held(PROFILE, TODAY), ())
+
+    def test_a_session_logged_today_without_a_mark_holds(self):
+        self.store.save_feedback(self.pid, "20261202-run", 5, 6, "shin", True)  # stored today, its mark failed
+        self.holds(self.feedback(workout_key="20261202-run", pain=0))
 
     def test_sharp_pain_told_today_for_yesterday_holds_today(self):
         self.holds(self.sharp(date="2026-11-30"))
@@ -247,9 +304,10 @@ class Notes(Tools):
         def broken(*args, **kwargs):
             raise ps.StoreError("SECRET-ROW")
 
-        self.store.mark_red_flag = self.store.red_flag_held = broken
+        self.store.mark_red_flag = self.store.red_flag_held = self.checkins.red_flag_held = broken
         logger = logging.getLogger("garmin_ext.plans")
         logger.propagate = True
+        self.assertRaises(checkin.CheckinUnavailable, self.check.red_flag_held, PROFILE, TODAY)  # not "none"
         with self.assertLogs("garmin_ext.plans", "WARNING") as logs:
             self.holds(self.sharp())
             self.holds(self.feedback(date=self.DAY, rpe=4))  # the stored record still says it

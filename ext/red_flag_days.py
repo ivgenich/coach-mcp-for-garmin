@@ -14,8 +14,9 @@ never the pain, its place or a word. A check-in has two sources, one per kind of
 a day can hold both and the answer names the right one. No migration: the table is there in every version with a store, and an older
 build never reads these keys.
 
-red_flag_held(account, day) gives the kinds with a mark for `day` or reported on `day`: sharp pain logged this morning
-for yesterday's session still counts today. Removing a record (clear, clear_all) removes its own marks and no
+red_flag_held(account, day) gives the kinds with a mark reported on `day`, whatever date it is for: sharp pain logged
+this morning for yesterday's session holds today, and the hold ends when the day ends (a session of tomorrow done
+today holds nothing tomorrow). Removing a record (clear, clear_all) removes its own marks and no
 other record's. A mark is deleted MARK_DAYS after its date and its report, on the next mark, and by both stores' retention().
 No daily rule reads a mark: level, flags and recommendation never change with one.
 """
@@ -79,12 +80,12 @@ def _kind(source: str) -> str:
 
 
 def held(marks: Dict[str, str], account_fp: Any, day: Any) -> Kinds:
-    """The kinds of this account's `marks` (meta keys and values) that are for `day` or were reported on `day`."""
+    """The kinds of this account's `marks` (meta keys and values) that were last reported on `day`."""
     account, when = _account(account_fp), _day(day)
     kinds = []
     for mark, reported in marks.items():
         parts = _parts(mark)
-        if parts is not None and parts[2] == account and when in (parts[0], reported):
+        if parts is not None and parts[2] == account and reported == when:
             kinds.append(_kind(parts[1]))
     return _in_order(kinds)
 
@@ -170,23 +171,23 @@ class PgMarks:
         self._drop(c, _old(self._marks(c), today))
 
 
-def _recent(day: dt.date, today: dt.date) -> bool:
-    """The dates a record of which still counts today: yesterday and later, as the tools' date and the pain cap."""
-    return day >= today - dt.timedelta(days=1)
-
-
-def holds_for(store: Any, account_fp: str, day: dt.date, today: dt.date, log: logging.Logger) -> Kinds:
-    """The kinds with a mark of any record for `today` or reported today, or for `day` when that is yesterday or
-    later (an older session corrected now is not today's red flag). A failure is one log line and ()."""
+def holds_for(store: Any, account_fp: str, today: dt.date, log: logging.Logger) -> Optional[Kinds]:
+    """The kinds with a mark of any record reported today (() when there is none), or None when the marks could not be
+    read, with one log line."""
     read = getattr(store, "red_flag_held", None)
     if read is None:
         return ()
     try:
-        found = tuple(read(account_fp, today))
-        return _in_order(found + tuple(read(account_fp, day)) if day != today and _recent(day, today) else found)
+        return _in_order(read(account_fp, today))
     except Exception as exc:  # noqa: BLE001 - the record is stored; the answer never fails for the mark
         log.warning("red flag days: the marks could not be read (%s)", type(exc).__name__)
-        return ()
+        return None
+
+
+def logged_today(record: Mapping[str, Any], today: dt.date, zone: dt.tzinfo) -> bool:
+    """Whether a stored plan session's feedback was first logged today: its session can be yesterday's or tomorrow's."""
+    at = record.get("created_at")
+    return isinstance(at, dt.datetime) and at.astimezone(zone).date() == today
 
 
 def _says(record: Optional[Mapping[str, Any]], kind: str) -> bool:
@@ -205,31 +206,30 @@ def holds_after(
     given: Mapping[str, Any],
     old: Optional[Mapping[str, Any]],
     new: Mapping[str, Any],
+    old_today: bool,
     log: logging.Logger,
 ) -> Kinds:
-    """After a call stored the record `new` of `day` over `old`: mark the date for each kind of red flag either one
-    says, and give the kinds the doctor sentence holds for in this call's answer. A kind holds when the call itself
-    reports it (`given`: its values), when either record of yesterday or later says so, or when a mark of any
-    tool is for `day` or was reported today. An older session's stored sharp pain that is not reported again does
-    not hold. `source` is the record's; a check-in's symptoms are marked as SOURCE_SYMPTOMS.
+    """After a call stored the record `new` of `day` over `old`: mark the date for each kind of red flag logged today,
+    and give the kinds the doctor sentence holds for in this call's answer. A kind holds when the call itself
+    reports it (`given`: its values), when the record it replaced was logged today (`old_today`) and says so, or when a mark of any
+    tool was reported today. An earlier day's record that the call corrects or keeps does not hold: the hold ended
+    with its day. `source` is the record's; a check-in's symptoms are marked as SOURCE_SYMPTOMS.
 
     Best effort: the record is already stored, so a mark that cannot be written or read is one log line (the class
-    name only), and the two records and the call decide."""
+    name only), and the old record and the call decide."""
     holds = []
     mark = getattr(store, "mark_red_flag", None)
     for kind in KINDS:
-        reported = _says(given, kind) and _says(new, kind)
-        if not (reported or ((_says(old, kind) or _says(new, kind)) and _recent(day, today))):
+        if not ((_says(given, kind) and _says(new, kind)) or (old_today and _says(old, kind))):
             continue
         holds.append(kind)
         if mark is None:
             continue
         try:
-            at = SOURCE_SYMPTOMS if kind == KIND_SYMPTOMS else source
-            mark(account_fp, at, day, today if reported else min(day, today))
+            mark(account_fp, SOURCE_SYMPTOMS if kind == KIND_SYMPTOMS else source, day, today)
         except Exception as exc:  # noqa: BLE001 - the record is stored; the answer never fails for the mark
             log.warning("red flag days: the mark could not be written (%s)", type(exc).__name__)
-    return _in_order(tuple(holds) + holds_for(store, account_fp, day, today, log))
+    return _in_order((*holds, *(holds_for(store, account_fp, today, log) or ())))
 
 
 def forget(store: Any, account_fp: str, sources: Iterable[str], day: Optional[dt.date] = None) -> None:

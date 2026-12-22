@@ -14,6 +14,7 @@ import red_flag_days
 import status_common as sc
 
 from daily_status.consts import (
+    PAIN_FROM_PLAN,
     PLAN_TIMEOUT_S,
     log,
 )
@@ -224,7 +225,7 @@ def _daily_plan_lookup(
         List[Dict[str, Any]],
         Optional[Dict[str, Any]],
         Optional[Dict[str, Any]],
-        Tuple[str, ...],
+        Optional[Tuple[str, ...]],
     ]
 ]:
     pid = profile_id(payloads)
@@ -243,14 +244,31 @@ def _daily_plan_lookup(
                 ours[workout_id] = {"workout_key": row.get("workout_key"), "role": row.get("role")}
     reader = getattr(module, "day_sessions", None)
     sessions = reader(store, account, day, state=state) if reader is not None else []
-    pain = pain_cap_out(module.recent_pain(store, account, day, state=state))
+    from_plan = module.recent_pain(store, account, day, state=state)
+    pain = pain_cap_out(from_plan)
     by_date = getattr(module, "recent_day_pain", None)  # rules v4: with or without a plan (state None)
     if by_date is not None:
         pain = stronger_pain(pain, day_pain_out(by_date(store, account, day, state=state)))
     where = getattr(module, "plan_context", None)
     context = plan_context_out(where(store, account, day, state=state)) if where is not None else None
-    held = red_flag_days.holds_for(store, account, day, today, log) if day == today else ()
+    held = _red_flags(store, account, today, zone, from_plan, pain) if day == today else ()
     return session, ours, [s for s in sessions or [] if isinstance(s, dict)], pain, context, held
+
+
+def _red_flags(
+    store: Any, account: str, today: dt.date, zone: ZoneInfo, from_plan: Any, pain: Optional[Mapping[str, Any]]
+) -> Optional[Tuple[str, ...]]:
+    """The kinds of red flag logged today (None: the marks could not be read): the marks', and sharp pain when the
+    stored pain behind the cap was itself logged today (no mark from before 1.4.5, or one that failed). A plan
+    session's date does not say when it was logged; a record by date is never stored before its date."""
+    held = red_flag_days.holds_for(store, account, today, log)
+    if pain is None or pain.get("sharp") is not True:
+        return held
+    if pain.get("source") == PAIN_FROM_PLAN:
+        logged = red_flag_days.logged_today(from_plan, today, zone)
+    else:
+        logged = str(pain.get("date")) == today.isoformat()
+    return tuple({red_flag_days.KIND_PAIN: None, **dict.fromkeys(held or ())}) if logged else held
 
 
 def plan_planned(
@@ -284,15 +302,15 @@ class PlanFacts(NamedTuple):
     merged), today's planned workouts as the recommendation read them (None: the calendar's), whether the plan's
     own hard or long session is still to do today, and the workout_key of today's session the weekly review's A8
     can ease (the A8 pointer; None on another day's report). races: the active plan's races from the report's
-    date on (plan_context's, also on a day without a session), which only race_note reads. red_flag: today's report and sharp pain
-    was logged today (red_flag_days.py), which only red_flag_note reads."""
+    date on (plan_context's, also on a day without a session), which only race_note reads. red_flag: on today's report the kinds of
+    red flag logged today (_red_flags; None: not known), which only the notes read."""
 
     pain: Optional[Dict[str, Any]]
     planned: Optional[List[Dict[str, Any]]]
     hard_left: bool
     swap_key: Optional[str]
     races: Sequence[Mapping[str, Any]] = ()
-    red_flag: Tuple[str, ...] = ()
+    red_flag: Optional[Tuple[str, ...]] = ()
 
 
 def plan_hard_key(
@@ -347,7 +365,7 @@ async def add_plan(
 ) -> Optional[PlanFacts]:
     """Add "plan" and today[i].plan to a full daily status when the plan switch is on (see above); the pain and
     the plan's hard session go back to the cap stage (rules v5: apply_caps, run once in finish_status). None
-    when there is no plan section."""
+    with the switch off; without an answer from the store facts that say so (red_flag None)."""
     module, store = plan_tracking_store()
     if store is None:
         return None
@@ -358,7 +376,7 @@ async def add_plan(
         lambda: _daily_plan_lookup(module, store, day, zone, payloads, entries, wanted, today), PLAN_TIMEOUT_S
     )
     if found is None:
-        return None
+        return PlanFacts(None, None, False, None, red_flag=None)  # not known
     session, ours, sessions, pain, context, held = found
     status["plan"] = session
     if session is not None and context is not None:

@@ -3,8 +3,8 @@
     cd ext && python3 -m unittest discover -s tests -t tests -p "test_properties_red_flag.py" -v
 
 Over random calls of the three pain-taking forms (a plan session, a date, the check-in) on one or two days: from the
-call that reports sharp pain or a check-in's chest_fever_aches on, every stored answer of that day, and every answer for
-that date, carries the whole referral sentence once, names the kinds that were logged and gives none of the milder
+call that reports sharp pain or a check-in's chest_fever_aches on, every stored answer of that day, and none of the
+next day's until one reports it again, carries the whole referral sentence once, names the kinds that were logged and gives none of the milder
 advice; before it, no answer does. A correction changes a check-in's caps as its values say, and no decision of the
 daily status follows from the marks. The models below are the owner's rule, not the code's. Skipped ("needs hypothesis") where hypothesis is not installed.
 """
@@ -39,7 +39,7 @@ pain = st.one_of(
 )
 call = st.tuples(
     st.sampled_from(["session", "date", "checkin"]),
-    st.integers(0, 1),  # the record's date: that many days before the day of the call
+    st.integers(0, 1),  # the record's date: that many days before the day of the call (a session's is fixed)
     pain,
     st.integers(1, 5) | st.none(),  # rpe or feel
     st.sampled_from([None, None, "none", "nose_throat", "chest_fever_aches"]),  # a check-in's symptoms
@@ -50,16 +50,19 @@ sequences = st.lists(st.tuples(st.booleans(), call), min_size=1, max_size=9)  # 
 @unittest.skipUnless(HAVE_HYPOTHESIS, NEEDS_HYPOTHESIS)
 class Sequences(unittest.TestCase):
     @settings(**PROPS)
-    @given(sequences)
-    def test_from_sharp_pain_on_the_sentence_is_the_last_word_of_the_day(self, steps):
+    @given(sequences, st.booleans())
+    def test_from_sharp_pain_on_the_sentence_is_the_last_word_of_the_day(self, steps, early):
         world = cases.Tools("setUp")
         world.setUp()
+        if early:  # the plan session of 1 December is tomorrow's
+            world.today, world.clock.now = cases.YESTERDAY, world.clock.now - dt.timedelta(days=1)
         try:
-            flagged = {"pain": set(), "symptoms": set()}  # the dates each was logged for or on
+            flagged = {"pain": set(), "symptoms": set()}  # the dates each was logged on
             moved = False
             for later, (form, back, values, effort, symptoms) in steps:
                 if later and not moved:
                     moved, world.today = True, world.today + dt.timedelta(days=1)
+                    world.clock.now += dt.timedelta(days=1)
                 day = world.today - dt.timedelta(days=back)
                 args = dict(values)
                 if form == "checkin":
@@ -76,12 +79,12 @@ class Sequences(unittest.TestCase):
                 out = json.loads(text)
                 stored = out["checkin"] if form == "checkin" else out
                 if stored["sharp"] and args.get("sharp") is True:
-                    flagged["pain"] |= {day, world.today}
+                    flagged["pain"].add(world.today)
                 if args.get("symptoms") == "chest_fever_aches":
-                    flagged["symptoms"] |= {day, world.today}
+                    flagged["symptoms"].add(world.today)
                 if form == "checkin":
                     self.assertEqual(out["caps"], checkin.record_caps(stored))
-                want = [kind for kind in flagged if {day, world.today} & flagged[kind]]
+                want = [kind for kind in flagged if world.today in flagged[kind]]
                 self.assertEqual(out["note"].count(ds.RED_FLAG_REFERRAL_EN), int(bool(want)), (steps, out))
                 if want:
                     said = out["note"].lower()

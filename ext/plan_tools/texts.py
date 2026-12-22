@@ -34,6 +34,13 @@ TEXT_DB = (
     "still work without it."
 )
 TEXT_NO_PLAN = "No data: no plan is stored yet. Call plan_preview to build one."
+# log_feedback with a workout_key and no open plan; the day after the race its plan is finished.
+TEXT_NO_OPEN_SESSION = (
+    "No data: no plan is open now, so no session can be logged by workout_key (a plan is finished after its race day). "
+    "Nothing was stored. Call log_feedback again with date (yesterday or today) in place of workout_key and plan_id, "
+    "and the same values."
+)
+TEXT_NO_OPEN_SESSION_SHARP = TEXT_NO_OPEN_SESSION + " " + ds.RED_FLAG_STORED
 TEXT_GOAL_CHANGED = (
     "plan_id names a plan with another goal (a race plan or a fitness plan keeps its goal): leave "
     "plan_id out to start a new plan"
@@ -252,7 +259,7 @@ NOTE_HOLD = (
     "guidance, not medical advice."
 )
 NOTE_HOLD_SHARP = "Feedback stored; progression_hold is true. " + ds.RED_FLAG_STORED
-# 1.4.5: a red flag logged before, for this date or today; by its kinds (ds.RED_FLAG_HELD)
+# 1.4.5: a red flag logged before, today; by its kinds (ds.RED_FLAG_HELD)
 NOTE_HELD = {kinds: "Feedback stored. " + text for kinds, text in ds.RED_FLAG_HELD.items()}
 NOTE_DAY = "Feedback for this date stored. Numbers only; nothing else from the conversation is kept."
 NOTE_DAY_PAIN = (

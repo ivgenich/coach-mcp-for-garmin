@@ -74,7 +74,7 @@ RECOMMENDATION_EN: Dict[Any, str] = {
     "shorten": "Shorten the session.",
     "no_planned_workout": "No workout planned today.",
     "no_recovery_data": "No sleep or readiness data; decide by feel.",
-    "race_day": "Race day: these rules judge training days, not a race.",  # rules v6 only (v6.py)
+    "race_day": "Race day.",  # rules v6 only (v6.py); race_note says that the rules judge training days
     "done_today": "Today's workout is already done.",
     # rules v5: only the check-in's chest, fever or aches cap gives it (apply_caps)
     "rest": "Rest today.",
@@ -137,16 +137,16 @@ _SAY_AGAIN = (
     + '" Give no other training advice. Training guidance, not medical advice.'
 )
 RED_FLAG_STORED = "Sharp pain reported now is a red flag" + _SAY_AGAIN
-# 1.4.5 (the owner's decision): once sharp pain is logged, the sentence holds for that whole date. What is stored
+# 1.4.5 (the owner's decision): once sharp pain is logged, the sentence holds until that day ends. What is stored
 # decides, not only the call's arguments (red_flag_days.py), so a later call that corrects the place, adds the effort
 # or gives pain 0 gets this note, never a milder one. Until 1.4.4 such a call got the usual note.
 # The key is the kinds red_flag_days.py gives; the symptoms are not called a red flag (see RED_FLAG_STORED_SYMPTOMS).
 RED_FLAG_HELD = {
-    ("pain",): "Sharp pain was logged for this date or earlier today; the red flag holds for the whole day, also after "
+    ("pain",): "Sharp pain was logged today; the red flag holds for the whole day, also after "
     "a later answer of less or no pain" + _SAY_AGAIN,
-    ("symptoms",): "Symptoms that mean rest were logged for this date or earlier today; that holds for the whole day, "
+    ("symptoms",): "Symptoms that mean rest were logged today; that holds for the whole day, "
     "also after a later answer of milder or no symptoms" + _SAY_AGAIN,
-    ("pain", "symptoms"): "Sharp pain and symptoms that mean rest were logged for this date or earlier today; that "
+    ("pain", "symptoms"): "Sharp pain and symptoms that mean rest were logged today; that "
     "holds for the whole day, also after a later answer that corrects them" + _SAY_AGAIN,
 }
 # log_checkin only: the stored symptoms whose cap is "rest"; get_daily_status gives the same sentence
@@ -353,6 +353,13 @@ RED_FLAG_DAY_EN = {
     ("symptoms",): "Symptoms that mean rest were logged today. " + RED_FLAG_REFERRAL_EN,
     ("pain", "symptoms"): "Sharp pain and symptoms that mean rest were logged today. " + RED_FLAG_REFERRAL_EN,
 }
+# unchecked_note: on today's report when no read of the marks answered, so a red flag logged earlier today may be
+# unknown. It claims none. "missing" then has MISSING_MARKS.
+UNCHECKED_NOTE_EN = (
+    "It could not be checked whether sharp pain or symptoms that mean rest were logged earlier today. If they were, "
+    "that still holds for the whole day: no training before a doctor's check."
+)
+MISSING_MARKS = "red_flag_marks"
 # symptom_note: on today's report, SYMPTOM_NOTE_DAYS days after the latest check-in that answered symptoms with one of
 # the two symptom groups. It names no group, caps nothing and says that the advice did not count that check-in.
 SYMPTOM_NOTE_DAYS = 3

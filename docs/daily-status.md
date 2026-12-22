@@ -22,7 +22,9 @@ The tool returns JSON with:
   Garmin has none). `null` when the activity search failed. No rule reads it; the report
   text shows it as one "Done today" line.
 - `flags` (which rules fired) and `missing` (which values Garmin had none for; a value of another type than
-  expected, or an absurd number, counts as none).
+  expected, or an absurd number, counts as none). For the sessions of yesterday and today it names only a value that Garmin sent
+  and that could not be read (`load.yesterday[0].minutes`), or that no single activity can have: more than 31 days,
+  20,000 km, 300 bpm, a load of 10,000 or a training effect of 10. A value Garmin left out is `null` alone.
 - `in_range` (1.2.4): the ids of the rules that had every value they read and fired no flag, in
   the rules' order, so an answer can say what was checked and is fine. A rule with a missing
   value is in neither list (`load_spike` without Garmin's status is judged by the ratio, as when
@@ -376,19 +378,32 @@ fires less often. Key mode has no plan and no logged pain: only the check-in's c
 
 ### Notes beside the rules
 
-New in 1.4.5: fixed sentences the server adds after the recommendation and its caps. They are not rules: `level`,
+New in 1.4.5: fixed sentences the server adds: `red_flag_note` before the level, the others after the recommendation and its caps. They are not rules: `level`,
 `flags`, `recommendation`, `caps` and `rules_version` are the same with and without them (tests check it). In the
 report text each note is whole and comes on top of the 150 words. A note that cannot be worked out (the plan
-switched off, a database that does not answer) is left out.
+switched off, a database that does not answer) is left out; only for `red_flag_note` the answer says so
+(`unchecked_note`, below).
 
 **`red_flag_note`**, on today's report once sharp pain (with `log_feedback` or `log_checkin`) or a check-in's
 `chest_fever_aches` was logged today, also when "pain 0" or milder or no symptoms were logged after it. It says which,
 then the referral sentence of row 0 above: "Sharp pain was logged today.", "Symptoms that mean rest were logged today."
 or, on a day with both, "Sharp pain and symptoms that mean rest were logged today." Symptoms or pain told today for
-yesterday count as logged today. `clear` of the check-in or of the date's feedback ends what that record logged. It is the
-first of the notes and the first line of the report text, and Claude says it first. The caps still follow the stored values, so after "pain 0" or symptoms "none" the
+yesterday count as logged today. `clear` of the check-in or of the date's feedback ends what that record logged. It holds until
+that day ends; a session of tomorrow done today with sharp pain says nothing tomorrow. It stands before `level` in the answer, it is
+the first line of the report text, and Claude says it first. The caps still follow the stored values, so after "pain 0" or symptoms "none" the
 recommendation can read as if nothing was logged: the sentence stands over it. It is left out when a `rest` cap
-already gives the sentence.
+already gives the sentence in its `advice_en`; the report text, which shows no cap's advice, then starts with the sentence.
+
+**`unchecked_note`**, on today's report when the server could not read whether a red flag was logged today: its database
+did not answer within 3 seconds, or gave an error. `missing` then has `red_flag_marks`. It is no red flag, and Claude says it
+word for word:
+
+> It could not be checked whether sharp pain or symptoms that mean rest were logged earlier today. If they were, that
+> still holds for the whole day: no training before a doctor's check.
+
+Plan tracking and the check-in each read it, and one that answers is enough. It does not come when the doctor sentence is
+given anyway, with both switched off, or for another date. In key mode only the check-in reads it. With both reads
+slow a report takes at most 6 seconds after its Garmin calls (4 before 1.4.5).
 
 **`symptom_note`**, on today's report for three days after a check-in that had symptoms (either group), until a
 later check-in, today's too, answers `symptoms`; a check-in that left the field out does not end it. It caps
@@ -445,9 +460,9 @@ a check-in's cap to the next days:
 
 **How it runs.** With the check-in on (`CHECKIN=on`) and the version 5 read done, the server reads
 the check-ins of the 7 days before the report's date from its own database (one more read, at most
-1 second, after the version 5 read; never Garmin; from 1.4.5 with every `RULES_V6` setting, for
+3 seconds on today's report, which also reads the red-flag marks with it, and 1 second on another date, after the version 5 read; never Garmin; from 1.4.5 with every `RULES_V6` setting, for
 [the notes](#notes-beside-the-rules)). A failure or a slower read is one warning line
-(`checkin: the earlier check-ins lookup failed (<class>)` or `... took longer than 1.0s`)
+(`checkin: the earlier check-ins lookup failed (<class>)` or `... took longer than 3.0s`)
 and no shadow and no note from it; the rest of the answer is the same. A report more than 83 days back has no shadow: its 7 days
 before start past the 90 days check-ins are kept.
 
@@ -501,7 +516,7 @@ Off by default: with every other setting the answers are version 5's. With `on`,
    2027-01-10: check in today, symptoms included, to update it." `symptom_note` is then not needed and left out,
    and `plan_swap` counts a carried cap like version 5's.
 2. **Race day.** On the date of a race of your active plan (A or B), `as_planned` and `no_planned_workout` become
-   `race_day`: "Race day: these rules judge training days, not a race." It is no advice to race and no pacing. Every
+   `race_day`: "Race day." (`race_note` says that the rules judge training days). It is no advice to race and no pacing. Every
    code that holds a caution stays (`as_planned_may_stop`, `shorten`, `zone2_or_shorten`, `short_zone2_or_rest`,
    `rest`, `no_recovery_data`), so does `done_today`, and any cap wins over it. The day before keeps its training
    advice, with `race_note`.

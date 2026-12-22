@@ -138,9 +138,9 @@ class RaceDay(Case):
         out = self.status(plans=tracking([race(0)]), client=hard_today())  # yellow: its caution stays
         self.assertEqual((out["level"], out["recommendation"]), ("yellow", "as_planned_may_stop"))
         out = self.status(plans=tracking([race(0)]), client=fresh_hard())
-        self.assertEqual(out["recommendation_en"], "Race day: these rules judge training days, not a race.")
+        self.assertEqual((out["recommendation"], out["recommendation_en"]), ("race_day", "Race day."))
         self.assertEqual((out["rules_version"], out["level"]), (6, "green"))
-        self.assertIn("race_note", out)
+        self.assertEqual(sc.compact_json(out).count("ules judge training days, not a race"), 1)  # race_note's
 
     def test_the_day_before_has_the_note_only(self):
         with_race = self.status(plans=tracking([race(1)]), client=fresh_hard())
@@ -159,8 +159,11 @@ class RaceDay(Case):
         """In today's check-in or carried: the referral sentence first and whole, no race_day."""
         for record, earlier in ((checkin(symptoms="chest_fever_aches"), []), (None, shadow.CHEST_2D)):
             with self.subTest(record=record):
-                out = self.status(record, earlier, plans=tracking([race(0)]), client=fresh_hard())
+                plans = tracking([race(0)])
+                out = self.status(record, earlier, plans=plans, client=fresh_hard(), text_format="markdown")
                 self.assertEqual(out["recommendation"], "rest")
+                first = next(line for line in out["text"].split("\n") if line.startswith("- "))
+                self.assertEqual(first, "- " + sc.md_escape(ds.RED_FLAG_REFERRAL_EN))
                 self.assertIn(ds.RED_FLAG_REFERRAL_EN, out["caps"][0]["advice_en"])
 
     def test_it_works_with_the_check_in_off(self):

@@ -13,14 +13,17 @@ from zoneinfo import ZoneInfo
 import status_common as sc
 
 from daily_status.consts import (
+    MISSING_MARKS,
     PLAN_TIMEOUT_S,
     RECOMMENDATION_EN,
+    UNCHECKED_NOTE_EN,
     log,
 )
 from daily_status.notes import (
     put_notes,
     race_note,
     red_flag_note,
+    referral_said,
     symptom_note,
 )
 from daily_status.rules import (
@@ -131,30 +134,42 @@ _SHADOW_LOCK = threading.Lock()
 
 class Earlier(NamedTuple):
     """What the second check-in read gives: the check-ins of the CARRY_DAYS days before the report's date (None:
-    the store cannot give the span whole) and whether sharp pain was logged today (today's report only)."""
+    the store cannot give the span whole) and the kinds of red flag logged today (today's report only; None: the
+    marks could not be read)."""
 
     records: Optional[List[Any]]
-    red_flag: Tuple[str, ...]
+    red_flag: Optional[Tuple[str, ...]]
 
 
 def _read_earlier(day: dt.date, account: Optional[str], is_today: bool) -> Earlier:
-    """checkin.checkins_between for the days before `day`, and checkin.red_flag_held."""
+    """checkin.checkins_between for the days before `day`, and checkin.red_flag_held. One that fails does not take
+    the other's answer away."""
     module = importlib.import_module("checkin")
     start = day - dt.timedelta(days=int(module.CARRY_DAYS))
-    records = module.checkins_between(account, start, day - dt.timedelta(days=1))
-    held = getattr(module, "red_flag_held", None) if is_today else None
-    return Earlier(records if isinstance(records, list) else None, tuple(held(account, day)) if held else ())
+    try:
+        records = module.checkins_between(account, start, day - dt.timedelta(days=1))
+    except Exception as exc:  # noqa: BLE001 - no earlier check-ins, never a failed report
+        sc.log_soft_failure(log, "checkin: the earlier check-ins lookup failed", exc, checkin_expected())
+        records = None
+    read = getattr(module, "red_flag_held", None) if is_today else None
+    held: Optional[Tuple[str, ...]] = ()
+    if read is not None:
+        try:
+            held = tuple(read(account, day))
+        except Exception as exc:  # noqa: BLE001 - "not known", never a failed report
+            sc.log_soft_failure(log, "checkin: the red-flag marks could not be read", exc, checkin_expected())
+            held = None
+    return Earlier(records if isinstance(records, list) else None, held)
 
 
 async def earlier_checkins(
     day: dt.date, payloads: Mapping[str, Any], is_today: bool, timeout_s: float
 ) -> Optional[Earlier]:
-    """The second check-in read, for the notes (1.4.5) and rules v6, or None: the check-in off, a failure or a
-    timeout."""
+    """The second check-in read, for the notes (1.4.5) and rules v6, or None: a failure or a timeout."""
     try:
         module = importlib.import_module("checkin")
         if not hasattr(module, "checkins_between") or not module.enabled():
-            return None
+            return Earlier(None, ())  # nothing to read
     except Exception as exc:  # noqa: BLE001 - no note, never a failed report
         sc.log_soft_failure(log, "checkin: the earlier check-ins are not available", exc)
         return None
@@ -256,11 +271,13 @@ async def finish_status(
     is_today = day == sc.local_now(zone, now).date()
     plan = _no_plan() if key_mode else add_plan(status, day, zone, payloads, entries, today_entries, now)
     mode = v6_mode()
-    # rules v6 decides with this read, so it waits as long as the first one; the notes and the shadow do not
-    wait = PLAN_TIMEOUT_S if mode == "on" else SHADOW_TIMEOUT_S
+    # today's red flag and rules v6 need this read, so it waits as long as the first one; the shadow alone does not
+    wait = PLAN_TIMEOUT_S if is_today or mode == "on" else SHADOW_TIMEOUT_S
     facts, (shown, record, earlier) = await asyncio.gather(plan, _checkin_and_earlier(day, payloads, is_today, wait))
     if shown:
         status["checkin"] = record
+    # what each switched-on store's read says of today's red flags; None: it did not answer
+    flags_read = [read.red_flag for read in (facts, earlier) if read is not None]
     if facts is None:
         facts = PlanFacts(None, None, False, None)
     apply_caps(status, facts.pain, record, facts.planned, facts.hard_left, facts.swap_key)
@@ -272,8 +289,12 @@ async def finish_status(
         _rules_v6(status, day, record, records, facts)
     notes: Dict[str, Any] = {"race_note": race_note(facts.races)}
     if is_today:  # these two speak of today
-        held = facts.red_flag + (earlier.red_flag if earlier is not None else ())
-        notes["red_flag_note"] = red_flag_note(status, record, facts.pain, held)
+        held = tuple(kind for found in flags_read for kind in found or ())
+        notes["red_flag_note"] = red_flag_note(status, record, held)
+        unread = bool(flags_read) and all(found is None for found in flags_read)  # one table: one answer is enough
+        if unread and notes["red_flag_note"] is None and not referral_said(status):
+            notes["unchecked_note"] = UNCHECKED_NOTE_EN
+            status["missing"] = list(status.get("missing") or []) + [MISSING_MARKS]
         if mode != "on":  # rules v6 carries the cap itself, with its own advice
             notes["symptom_note"] = symptom_note(day, record, records, held)
     put_notes(status, notes)
@@ -308,12 +329,15 @@ def _rules_v6(
 async def _checkin_and_earlier(
     day: dt.date, payloads: Mapping[str, Any], is_today: bool, timeout_s: float
 ) -> Tuple[bool, Optional[Dict[str, Any]], Optional[Earlier]]:
-    """checkin_lookup, then (only when it answered) the earlier check-ins the notes and rules v6 read."""
+    """checkin_lookup, then (only when it answered) the earlier check-ins the notes and rules v6 read: None with the
+    check-in off, Earlier(None, None) when a read did not answer."""
     shown, record = await checkin_lookup(day, payloads)
     earlier = None
+    if not shown and checkin_reader() is None:
+        return shown, record, None
     if shown:
         try:
             earlier = await earlier_checkins(day, payloads, is_today, timeout_s)
         except Exception as exc:  # noqa: BLE001 - a thread that cannot start, say: no note, never a failed report
             sc.log_soft_failure(log, "checkin: the earlier check-ins lookup failed", exc)
-    return shown, record, earlier
+    return shown, record, earlier or Earlier(None, None)

@@ -314,8 +314,9 @@ class Storage(Base):
         for status in ("cancelled", "finished"):
             with self.subTest(status=status):
                 self.store.set_status(self.pid, status)
-                self.assertEqual(self.log(), pt.TEXT_NO_PLAN)
-                self.assertEqual(self.log(plan_id=self.pid), pt.TEXT_NOT_FOUND)
+                for kw in ({}, {"plan_id": self.pid}):
+                    self.assertEqual(self.log(**kw), pt.TEXT_NO_OPEN_SESSION)
+                    self.assertEqual(self.log(sharp=True, **kw), pt.TEXT_NO_OPEN_SESSION_SHARP)
         self.assertEqual(self.store.feedback(self.pid), [])
 
     def test_the_tracked_plan_is_the_active_one(self):

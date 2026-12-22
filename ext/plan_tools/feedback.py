@@ -255,7 +255,7 @@ class ActivityFeedback:
             log.warning("plans: log_feedback failed (%s)", type(exc).__name__)
             return _store_error_text(store)
         answer = activity_answer(created, row)
-        held = rfd.holds_for(store, fp, facts["day"], today, log)  # a red flag logged for that date or today
+        held = rfd.holds_for(store, fp, today, log)  # a red flag logged today
         if held:
             answer["note"] += " " + NOTE_ACTIVITY_HELD[held]
         return sc.compact_json(answer)

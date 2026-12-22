@@ -29,6 +29,7 @@ from test_daily_status_support import (
     setUpModule as setUpModule,
     stable,
     tearDownModule as tearDownModule,
+    without_unchecked,
 )
 
 import daily_status as ds
@@ -215,8 +216,8 @@ class RulesV6Shadow(unittest.TestCase):
         self.assertFalse([line for line in logs.output if "rules v6" in line])
 
     def test_the_shadow_waits_at_most_one_second(self):
-        # docs/daily-status.md: "at most 1 second, after the version 5 read".
-        self.assertEqual(ds.SHADOW_TIMEOUT_S, 1.0)
+        # docs/daily-status.md: "at most 1 second", on another day's report (today's also reads the marks: 3 seconds)
+        self.assertEqual((ds.SHADOW_TIMEOUT_S, ds.PLAN_TIMEOUT_S), (1.0, 3.0))
 
     def test_a_shadow_that_cannot_start_fails_nothing(self):
         """Review R1 F3: the shadow read's thread cannot start (plan_call raises, as threading does when the
@@ -231,7 +232,7 @@ class RulesV6Shadow(unittest.TestCase):
 
         with mock.patch("daily_status.finish.plan_call", plan_call), self.assertLogs(ds.log, "WARNING") as logs:
             out = self.build_with(shadow_checkin(checkin(feel=3), CHEST_2D))
-        self.assertEqual(stable(out), golden)
+        self.assertEqual(stable(without_unchecked(out)), golden)
         self.assertEqual(len(logs.output), 1)
         self.assertIn("checkin: the earlier check-ins lookup failed (RuntimeError", logs.output[0])
         self.assertNotIn("thread", logs.output[0].split("(RuntimeError", 1)[1])
@@ -274,11 +275,11 @@ class RulesV6Shadow(unittest.TestCase):
         self.assertNotIn("secret", "\n".join(logs.output))
         gate = threading.Event()
         self.addCleanup(join_shadow_threads, gate)
-        with mock.patch("daily_status.finish.SHADOW_TIMEOUT_S", 0.05), self.assertLogs(ds.log, "WARNING") as logs:
+        with mock.patch("daily_status.finish.PLAN_TIMEOUT_S", 0.05), self.assertLogs(ds.log, "WARNING") as logs:
             started = time.monotonic()
             out = self.build_with(shadow_checkin(checkin(feel=3), CHEST_2D, gate=gate))
         self.assertLess(time.monotonic() - started, 2.5)
-        self.assertEqual(stable(out), golden)
+        self.assertEqual(stable(without_unchecked(out)), golden)
         self.assertIn("checkin: the earlier check-ins lookup took longer than 0.05s", logs.output[0])
 
     def test_shadow_v6_is_never_weaker_than_v5(self):

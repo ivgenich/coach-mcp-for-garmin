@@ -1,8 +1,9 @@
 """The fixed notes of a full status (1.4.5): what the server says beside the rules, never one of them.
 
-red_flag_note, then symptom_note, then race_note, right after the recommendation and its caps. finish_status adds them
+red_flag_note (or unchecked_note), then symptom_note, then race_note, red_flag_note before the level, the others right after the
+recommendation and its caps. finish_status adds them
 once the cap stage has made the advice, so no note reads into a level, a flag, a cap or a recommendation, and a
-note that cannot be worked out is left out. The texts are constants of consts.py: no note holds a pain, a symptom
+note that cannot be worked out is left out, except that unchecked_note says so for red_flag_note. The texts are constants of consts.py: no note holds a pain, a symptom
 or a Garmin value, only a date and a race's letter.
 """
 
@@ -23,26 +24,26 @@ from daily_status.consts import (
 )
 
 # The answer's order; put_notes keeps it whatever order the notes were made in.
-NOTE_KEYS = ("red_flag_note", "symptom_note", "race_note")
+NOTE_KEYS = ("red_flag_note", "unchecked_note", "symptom_note", "race_note")
 
 
 def red_flag_note(
     status: Mapping[str, Any],
     record: Optional[Mapping[str, Any]],
-    pain: Optional[Mapping[str, Any]],
     held: Collection[str],
 ) -> Optional[str]:
     """The referral sentence for today's report when sharp pain or symptoms that mean rest were logged today: a mark
-    says so (held, the kinds of red_flag_days.py), or, for the pain, today's check-in or the logged pain of today
-    still does (a record from before 1.4.5 has no mark; symptoms still stored are the rest cap). None when a rest
-    cap already gives the sentence: it is said once."""
+    or a stored record says so (held, the kinds of red_flag_days.py), or, for the pain, today's check-in still does
+    (a record from before 1.4.5 has no mark; symptoms still stored are the rest cap). None when a rest
+    cap already gives the sentence (referral_said): it is said once."""
     checked = record is not None and record.get("sharp") is True
-    logged = pain is not None and pain.get("sharp") is True and str(pain.get("date")) == str(status.get("date"))
-    kinds = tuple(k for k in ("pain", "symptoms") if k in held or (k == "pain" and (checked or logged)))
-    if not kinds:
-        return None
-    said = any(RED_FLAG_REFERRAL_EN in str(cap.get("advice_en")) for cap in status.get("caps") or [])
-    return None if said else RED_FLAG_DAY_EN[kinds]
+    kinds = tuple(k for k in ("pain", "symptoms") if k in held or (k == "pain" and checked))
+    return None if not kinds or referral_said(status) else RED_FLAG_DAY_EN[kinds]
+
+
+def referral_said(status: Mapping[str, Any]) -> bool:
+    """Whether a cap's advice already has the referral sentence."""
+    return any(RED_FLAG_REFERRAL_EN in str(cap.get("advice_en")) for cap in status.get("caps") or [])
 
 
 def symptom_note(
@@ -89,7 +90,8 @@ def race_note(races: Sequence[Mapping[str, Any]]) -> Optional[Dict[str, Any]]:
 
 
 def put_notes(status: Dict[str, Any], notes: Mapping[str, Any]) -> None:
-    """Set the notes that are not None in `status`, after the recommendation and its caps, in NOTE_KEYS' order."""
+    """Set the notes that are not None in `status`: red_flag_note before the level, so no softer advice comes first, the
+    others after the recommendation and its caps, in NOTE_KEYS' order."""
     found = [(key, notes[key]) for key in NOTE_KEYS if notes.get(key) is not None]
     if not found:
         return
@@ -98,8 +100,11 @@ def put_notes(status: Dict[str, Any], notes: Mapping[str, Any]) -> None:
     at = max(
         (keys.index(k) + 1 for k in ("recommendation", "recommendation_en", "caps") if k in keys), default=len(keys)
     )
+    items[at:at] = [item for item in found if item[0] != "red_flag_note"]
+    top = keys.index("level") if "level" in keys else 0
+    items[top:top] = [item for item in found if item[0] == "red_flag_note"]
     status.clear()
-    status.update(items[:at] + found + items[at:])
+    status.update(items)
 
 
 def note_text(status: Mapping[str, Any], key: str) -> Optional[str]:

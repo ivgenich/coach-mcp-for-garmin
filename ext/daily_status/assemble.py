@@ -29,6 +29,7 @@ from daily_status.extract import (
     extract_load,
     extract_readiness,
     extract_sessions,
+    unread_sessions,
     extract_sleep,
     extract_stats,
     hrv_trend_point,
@@ -179,6 +180,8 @@ def daily_status_from(
         if key in athlete_needed and (athlete or {}).get(key) is None:
             missing.append(f"thresholds_athlete.{field}")
     missing += [p for p in missing_paths(status, key_mode=key_mode) if p not in missing]
+    missing += unread_sessions(payloads.get("activities_prev"), "load.yesterday")
+    missing += unread_sessions(payloads.get("activities_today"), "today_done")
     status["missing"] = missing
     return status
 

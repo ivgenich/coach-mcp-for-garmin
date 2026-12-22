@@ -32,6 +32,7 @@ from test_daily_status_support import (
     setUpModule as setUpModule,
     stable,
     tearDownModule as tearDownModule,
+    without_unchecked,
 )
 
 import daily_status as ds
@@ -450,7 +451,7 @@ class CheckinInStatus(unittest.TestCase):
         golden = self.stable(self.build_with(None))
         with self.assertLogs(ds.log, "WARNING") as logs:
             out = self.build_with(fake_checkin(checkin(symptoms="chest_fever_aches"), raise_in="checkin_for"))
-        self.assertEqual(self.stable(out), golden)
+        self.assertEqual(self.stable(without_unchecked(out)), golden)
         self.assertEqual(len(logs.output), 1)
         self.assertIn("checkin: the check-in lookup failed (RuntimeError", logs.output[0])
         self.assertNotIn("secret", "\n".join(logs.output))
@@ -460,7 +461,7 @@ class CheckinInStatus(unittest.TestCase):
             started = time.monotonic()
             out = self.build_with(fake_checkin(checkin(symptoms="chest_fever_aches"), gate=gate))
         self.assertLess(time.monotonic() - started, 2.5)
-        self.assertEqual(self.stable(out), golden)
+        self.assertEqual(self.stable(without_unchecked(out)), golden)
         self.assertIn("the check-in lookup took longer than", logs.output[0])
         join_checkin_threads(gate)
 
@@ -470,7 +471,7 @@ class CheckinInStatus(unittest.TestCase):
         module = fake_checkin(checkin(symptoms="chest_fever_aches"), raise_in="checkin_for", unavailable=True)
         with self.assertLogs(ds.log, "WARNING") as logs:
             out = self.build_with(module)
-        self.assertEqual(self.stable(out), golden)
+        self.assertEqual(self.stable(without_unchecked(out)), golden)
         self.assertEqual(
             [(r.levelname, r.getMessage()) for r in logs.records],
             [("WARNING", "checkin: the check-in lookup failed (CheckinUnavailable)")],
