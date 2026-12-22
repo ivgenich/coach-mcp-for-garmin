@@ -63,6 +63,9 @@ class Stuck(unittest.TestCase):
         threads = [threading.Thread(target=w.run, daemon=True) for w in workers]
         for t in threads:
             t.start()
+            self.addCleanup(t.join, 10)
+        self.addCleanup(self.stop.set)  # cleanups run last first: let the handler go, stop, then join
+        self.addCleanup(self.release.set)
         return threads
 
     def until(self, check, why):

@@ -64,7 +64,7 @@ class Steady(unittest.TestCase):
                 return lambda fn: tools.append(fn) or fn
 
         aa.register_tools(App(), lambda: None)
-        words = "call them laps, most likely a steady session, and not intervals unless the athlete says they were"
+        words = "a run or ride set of nearly all laps is likely auto-laps, not intervals"
         self.assertIn(words, " ".join(tools[0].__doc__.split()))
 
 
