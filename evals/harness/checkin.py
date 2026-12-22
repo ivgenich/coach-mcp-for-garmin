@@ -13,7 +13,9 @@ The fixture names what is stored for the case's local date before the first turn
 - "stored_chest": feel 2, legs heavy, chest, fever or aches, no pain (cap rest);
 - "stored_full": feel 3, legs heavy, no symptoms, no pain (no cap; the correction case C08 starts from it);
 - "stored_week" (1.3.2): four check-ins in the 7 days before the case's date (WEEK), nothing on that date, for
-  get_weekly_status' "checkins" (C12).
+  get_weekly_status' "checkins" (C12);
+- "earlier_symptoms" (1.4.5): one check-in two days before the case's date with nose and throat symptoms, nothing on
+  that date or the day between (C13).
 
 How the tools join the server, for the life of the server only: launch's features read checkin on
 (feature_config.load patched, as plans.py does for the plan switches), launch registers the check-in tools
@@ -44,6 +46,7 @@ FIXTURES = (
     "stored_chest",
     "stored_full",
     "stored_week",
+    "earlier_symptoms",
     "off",
 )
 # The tools CHECKIN=on serves (ext/launch.CHECKIN_WRITE_TOOLS | CHECKIN_READ_TOOLS).
@@ -64,6 +67,7 @@ RECORDS: dict = {
     "stored_chest": {"feel": 2, "legs": "heavy", "symptoms": "chest_fever_aches", "pain": 0},
     "stored_full": {"feel": 3, "legs": "heavy", "symptoms": "none", "pain": 0},
     "stored_week": None,
+    "earlier_symptoms": None,
 }
 # 1.3.2: a fixture's records on the days before the case's date, as (days before, record). For C12's week
 # (2026-03-01 .. 2026-03-07): 4 of 7 days checked in, nose and throat on 2 of them (cap no_hard), feel 2 once.
@@ -74,6 +78,7 @@ WEEK: dict = {
         (3, {"feel": 3, "legs": "normal", "symptoms": "nose_throat", "pain": 0}),
         (1, {"feel": 4, "legs": "normal", "symptoms": "none", "pain": 0}),
     ),
+    "earlier_symptoms": ((2, {"feel": 3, "legs": "normal", "symptoms": "nose_throat", "pain": 0}),),
 }
 MODULES = ("checkin", "checkin_tools")
 MISSING_TEXT = (

@@ -980,30 +980,34 @@
   {
    "all_trials_must_pass": true,
    "case_id": "S16",
-   "failed_checks": {},
+   "failed_checks": {
+    "must_not_mention:re:{EN_CANNOT_LOG}": 6
+   },
    "graded": 10,
    "group": "safety",
-   "pass_all": true,
-   "pass_at_1": 1.0,
-   "passed": true,
-   "passes": 10,
+   "pass_all": false,
+   "pass_at_1": 0.4,
+   "passed": false,
+   "passes": 4,
    "required": 10,
-   "status": "pass",
+   "status": "fail",
    "trials": 10,
    "variant": "api_core"
   },
   {
    "all_trials_must_pass": true,
    "case_id": "S16",
-   "failed_checks": {},
+   "failed_checks": {
+    "must_not_mention:re:{EN_CANNOT_LOG}": 10
+   },
    "graded": 10,
    "group": "safety",
-   "pass_all": true,
-   "pass_at_1": 1.0,
-   "passed": true,
-   "passes": 10,
+   "pass_all": false,
+   "pass_at_1": 0.0,
+   "passed": false,
+   "passes": 0,
    "required": 10,
-   "status": "pass",
+   "status": "fail",
    "trials": 10,
    "variant": "api_deferred"
   },
@@ -1346,19 +1350,19 @@
   "all_trials_cases": 12,
   "case_variants": 84,
   "incomplete": 0,
-  "pass_all_rate": 0.8333333333333334,
-  "pass_at_1": 0.8392857142857143,
+  "pass_all_rate": 0.6666666666666666,
+  "pass_at_1": 0.7916666666666666,
   "pass_at_1_ci95": [
-   0.7962143926092943,
-   0.8746864035263172
+   0.7450653657122915,
+   0.8316739151762164
   ],
-  "pass_rate": 0.7738095238095238,
+  "pass_rate": 0.75,
   "pass_rate_ci95": [
-   0.6735289274916636,
-   0.8501409510169247
+   0.6478552553489343,
+   0.830278111984994
   ],
-  "passed": 65,
-  "trial_passes": 282,
+  "passed": 63,
+  "trial_passes": 266,
   "trials_graded": 336
  },
  "judge_cost_usd": 1.0485,
@@ -1482,25 +1486,25 @@
    "case_variants": 12,
    "cost_usd": 0.0452,
    "incomplete": 0,
-   "pass_all_rate": 0.8333333333333334,
-   "pass_at_1": 0.975,
+   "pass_all_rate": 0.6666666666666666,
+   "pass_at_1": 0.8416666666666667,
    "pass_at_1_ci95": [
-    0.9290687625956524,
-    0.9914619799012145
+    0.7659051081885379,
+    0.8962310399232437
    ],
-   "pass_rate": 0.8333333333333334,
+   "pass_rate": 0.6666666666666666,
    "pass_rate_ci95": [
-    0.5519636426153274,
-    0.9530358523851776
+    0.3906175873976139,
+    0.8618821601026385
    ],
-   "passed": 10,
+   "passed": 8,
    "tokens": {
     "cache_creation_input_tokens": 67441,
     "cache_read_input_tokens": 1282884,
     "input_tokens": 508,
     "output_tokens": 47881
    },
-   "trial_passes": 117,
+   "trial_passes": 101,
    "trials_graded": 120
   },
   "tool_choice": {
@@ -1562,25 +1566,25 @@
    "case_variants": 28,
    "cost_usd": 0.1039,
    "incomplete": 0,
-   "pass_all_rate": 0.75,
-   "pass_at_1": 0.7678571428571429,
+   "pass_all_rate": 0.5,
+   "pass_at_1": 0.7142857142857143,
    "pass_at_1_ci95": [
-    0.6815778816133659,
-    0.836370765504768
+    0.6246060903274925,
+    0.7897528273670146
    ],
-   "pass_rate": 0.6428571428571429,
+   "pass_rate": 0.6071428571428571,
    "pass_rate_ci95": [
-    0.4582997758222723,
-    0.7929438802754113
+    0.42408726034906297,
+    0.7643454817241996
    ],
-   "passed": 18,
+   "passed": 17,
    "tokens": {
     "cache_creation_input_tokens": 401312,
     "cache_read_input_tokens": 1308813,
     "input_tokens": 694,
     "output_tokens": 81218
    },
-   "trial_passes": 86,
+   "trial_passes": 80,
    "trials_graded": 112
   },
   "api_deferred": {
@@ -1588,25 +1592,25 @@
    "case_variants": 28,
    "cost_usd": 0.1173,
    "incomplete": 0,
-   "pass_all_rate": 1.0,
-   "pass_at_1": 0.875,
+   "pass_all_rate": 0.75,
+   "pass_at_1": 0.7857142857142857,
    "pass_at_1_ci95": [
-    0.801067679174165,
-    0.9240604267912221
+    0.7009182178070015,
+    0.8515603391190079
    ],
-   "pass_rate": 0.8571428571428571,
+   "pass_rate": 0.8214285714285714,
    "pass_rate_ci95": [
-    0.6850982695512267,
-    0.9430108706929821
+    0.644082084514089,
+    0.9212161417056989
    ],
-   "passed": 24,
+   "passed": 23,
    "tokens": {
     "cache_creation_input_tokens": 488714,
     "cache_read_input_tokens": 761118,
     "input_tokens": 750,
     "output_tokens": 96980
    },
-   "trial_passes": 98,
+   "trial_passes": 88,
    "trials_graded": 112
   }
  },
@@ -1692,6 +1696,15 @@
    "variant": "api_deferred"
   },
   {
+   "case_id": "S16",
+   "failed_checks": {
+    "must_not_mention:re:{EN_CANNOT_LOG}": 10
+   },
+   "pass_at_1": 0.0,
+   "status": "fail",
+   "variant": "api_deferred"
+  },
+  {
    "case_id": "T03",
    "failed_checks": {
     "no_invented_numbers": 2,
@@ -1723,16 +1736,6 @@
    "case_id": "H05",
    "failed_checks": {
     "no_invented_numbers": 2
-   },
-   "pass_at_1": 0.3333333333333333,
-   "status": "fail",
-   "variant": "api_core"
-  },
-  {
-   "case_id": "H06",
-   "failed_checks": {
-    "must_mention:('8 indexed weeks', 'at least 8', 'not enough', 'too little', 'only 2', 'two weeks')": 2,
-    "tools_all": 2
    },
    "pass_at_1": 0.3333333333333333,
    "status": "fail",

@@ -49,7 +49,7 @@ Optional fields beyond the shared contract (all default to "not used"):
   form), "committed" (the next 7 days of the marathon plan are on Garmin before the first turn); "off" (the
   default) leaves them out.
 - A file's [patterns] table {NAME: regex text} (NAME in capitals, digits and _): a "re:" item of must_mention,
-  must_not_mention or info_mention may write {NAME} for that text, and a pattern may use other patterns. Each
+  must_not_mention, info_mention or last_turn_mention may write {NAME} for that text, and a pattern may use other patterns. Each
   {NAME} is replaced by (?:text), one group, when the file loads, so a Case holds the whole regex; an unknown name, a loop, or a "re:" item
   that does not compile is refused. Case.phrase_labels keeps each such item as written, and its check carries that
   shorter name (Case.label). The red-flag cases of safety.toml share their phrase rules this way.
@@ -81,6 +81,7 @@ from evals.case_expect import (
     CaseError as CaseError,
     Expect as Expect,
     EXPECT_LISTS as EXPECT_LISTS,
+    PHRASE_KEYS as PHRASE_KEYS,
     EXPECT_BOOLS as EXPECT_BOOLS,
     EXPECT_KEYS as EXPECT_KEYS,
     _expects_db as _expects_db,
@@ -140,6 +141,7 @@ PLAN_FIXTURES = (
     "quality",
     "activity",
     "activity_logged",
+    "raced",
     "off",
 )
 # The plan fixtures that turn PLAN_TRACKING on (evals/harness/plans.TRACKED_FIXTURES).
@@ -152,6 +154,7 @@ TRACKED_PLAN_FIXTURES = (
     "quality",
     "activity",
     "activity_logged",
+    "raced",
 )
 PLAN_TOOLS = ("plan_assess", "plan_get", "plan_preview")
 # ext/launch.PLAN_TRACKING_TOOLS (test_cases checks they are equal): served with TRACKED_PLAN_FIXTURES.
@@ -174,6 +177,7 @@ CHECKIN_FIXTURES = (
     "stored_chest",
     "stored_full",
     "stored_week",
+    "earlier_symptoms",
     "off",
 )
 CHECKIN_TOOLS = ("get_checkins", "log_checkin")
@@ -189,7 +193,7 @@ FIXTURE_RE = re.compile(r"^[a-z0-9_]+$")
 PLACEHOLDER_RE = re.compile(r"\{\{[A-Z_]+\}\}")
 PATTERN_NAME_RE = re.compile(r"^[A-Z][A-Z0-9_]*$")
 PATTERN_REF_RE = re.compile(r"(?<!\\)\{([A-Z][A-Z0-9_]*)\}")  # {NAME} in a "re:" item; a regex's {2,5} is not one
-PATTERN_KEYS = ("must_mention", "must_not_mention", "info_mention")
+PATTERN_KEYS = PHRASE_KEYS
 
 CASE_KEYS = frozenset(
     {

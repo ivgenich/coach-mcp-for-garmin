@@ -86,6 +86,7 @@ CHECKS = {
     "max_calls": "at most this many calls of each named tool",
     "between_calls": "the order of named calls (one tool before another)",
     "info_mention": "like must_mention, but reported only: a miss is listed and never fails the trial",
+    "last_turn_mention": "like must_mention, but it must be said after the user's last message",
     "oracle": "the daily rules' verdict for the case's day (level, recommendation, flags that fired, flags in "
     "range): the answer must report it without re-deciding or inventing a flag; graded by English phrase rules in "
     "the reference harness's evals/grading/oracle.py, not exported (needs_code_graders in cases.jsonl)",

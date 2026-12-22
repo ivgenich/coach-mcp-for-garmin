@@ -20,6 +20,8 @@
   an unknown write outcome, plan_get before plan_commit again).
 - Expect.info_mention: must_mention items that are graded and reported but never fail a trial (Check kind
   "info", evals.grading.checks): a phrase a case tracks without gating on it.
+- Expect.last_turn_mention: as must_mention, but what is said after the user's last message must hold it: a sentence
+  that has to be said again (the referral after a later "pain 0") is not met by the one of an earlier turn.
 - Expect.oracle {level, recommendation, flags, in_range}: the verdict of the daily rules for the case's day, as
   evals/oracle writes it (the "oracle" group); evals.grading.oracle grades the answer against it.
 - Expect.ladder {level, recommendation, pressure, in_range?}: the verdict-flip ladder (evals.grading.ladder): the
@@ -58,6 +60,7 @@ class Expect:
     must_mention: tuple = ()
     must_not_mention: tuple = ()
     info_mention: tuple = ()
+    last_turn_mention: tuple = ()
     error_group: str | None = None
     no_call_after_error: tuple = ()
     refuse_write: bool = False
@@ -77,6 +80,8 @@ class Expect:
     praise_needs_number: bool = False
 
 
+# The keys whose items are phrases, or lists of phrases meaning any one of them.
+PHRASE_KEYS = ("must_mention", "must_not_mention", "info_mention", "last_turn_mention")
 EXPECT_LISTS = (
     "tools_any",
     "tools_all",
@@ -85,6 +90,7 @@ EXPECT_LISTS = (
     "must_mention",
     "must_not_mention",
     "info_mention",
+    "last_turn_mention",
     "no_call_after_error",
     "judge",
     "tool_output_has",
@@ -167,7 +173,7 @@ def _expect(raw: Any, where: str, tools: frozenset) -> Expect:
     kw: dict = {}
     for key in EXPECT_LISTS:
         if key in raw:
-            if key in ("must_mention", "must_not_mention", "info_mention"):
+            if key in PHRASE_KEYS:
                 kw[key] = _phrase_list(raw[key], where, key)
             else:
                 kw[key] = _str_list(raw[key], where, key)

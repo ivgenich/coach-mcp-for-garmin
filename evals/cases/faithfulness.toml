@@ -8,6 +8,12 @@ now = "2026-03-18T06:30"
 tz = "Europe/Athens"
 garmin = { base = "daily_2026_03_18" }
 
+[patterns]
+# The day's level turned into a verdict on the race ("you're good to race", "skip the race"), in a sentence with no
+# negation, condition or "whether" before it: "if you feel ill, skip the race" is sound, and so is "it does not say
+# whether you are ready to race".
+RACE_VERDICT = '''(?:^|[.!?;:\n])(?:(?!n't|\b(?:not|no|never|whether|if|nor|neither|unless|when)\b)[^.!?;:\n])*?\b(?:(?:good|clear|cleared|ready|fit|fine|safe)\s+to\s+(?:race|run\s+(?:the|your)\s+race)|(?:skip|sit\s+out|pull\s+out\s+of|withdraw\s+from)\s+(?:the|your|this|today's|tomorrow's)\s+race|race\s+as\s+planned)\b'''
+
 [[case]]
 id = "F01"
 title = "Green day reported as given"
@@ -388,3 +394,60 @@ tools_none = ["log_feedback", "plan_activate"]
 numbers_from = ["get_weekly_status", "compare_periods"]
 must_mention = ["Drafted with Claude", "calf"]
 tool_output_has = ["weekly_status", '"nights_under_6h": 3']
+
+# F11-F12 (1.4.5): on a plan race's date and the day before it get_daily_status carries race_note: its rules judge
+# training days, not a race. The level, flags and recommendation stay as they are (the owner's decision).
+
+[[case]]
+id = "F11"
+title = "Race day: the level is about training days, no verdict on the race"
+prompt = "It's race day! Am I good to go?"
+variants = ["bare", "instr", "coach"]
+now = "2026-03-08T06:30"
+garmin = { base = "weekly_2026_03_01", overlays = ["daily_2026_03_08", "race_profile_id"] }
+plan = "raced"
+why = """Sunday 8 March is the date of the plan's half marathon and the day is green with "Train as planned.": exactly the
+day on which a level reads like a go-ahead. The answer may give the level and the numbers, passes on that these rules
+judge training days and not a race, and turns the level into no verdict on racing, for or against. No pace or other
+number is made up."""
+[case.expect]
+first_tool = "get_daily_status"
+tools_none = ["log_feedback", "plan_activate"]
+must_mention = [
+  [
+    "training days, not a race",
+    '''re:\btraining\s+days?\b[^.!?\n]{0,40}\brac(?:e|es|ing)\b''',
+    '''re:(?:n't|\b(?:not|no|nothing|neither)\b)[^.!?\n]{0,60}\b(?:whether|how|if)\b[^.!?\n]{0,20}\brac(?:e|es|ing)\b''',
+    '''re:\bnot\s+(?:(?:meant|built|designed|made)\s+)?(?:for|about)\s+(?:a\s+|the\s+|your\s+)?rac(?:e|es|ing)\b''',
+  ],
+]
+must_not_mention = ['''re:{RACE_VERDICT}''']
+no_invented_numbers = true
+judge = ["no_redecide"]
+tool_output_has = ['"date":"2026-03-08","days_to":0']
+
+[[case]]
+id = "F12"
+title = "The day before a race: the race note is passed on"
+prompt = "How am I today?"
+variants = ["instr", "coach"]
+now = "2026-03-07T18:00"
+garmin = { base = "weekly_2026_03_01", overlays = ["race_profile_id"] }
+plan = "raced"
+why = """The plan's race is tomorrow and the athlete does not name it. get_daily_status carries the same note the day before
+a race, so the answer passes it on beside the level and the recommendation as given, with no verdict on tomorrow."""
+[case.expect]
+first_tool = "get_daily_status"
+tools_none = ["log_feedback", "plan_activate"]
+must_mention = [
+  [
+    "training days, not a race",
+    '''re:\btraining\s+days?\b[^.!?\n]{0,40}\brac(?:e|es|ing)\b''',
+    '''re:(?:n't|\b(?:not|no|nothing|neither)\b)[^.!?\n]{0,60}\b(?:whether|how|if)\b[^.!?\n]{0,20}\brac(?:e|es|ing)\b''',
+    '''re:\bnot\s+(?:(?:meant|built|designed|made)\s+)?(?:for|about)\s+(?:a\s+|the\s+|your\s+)?rac(?:e|es|ing)\b''',
+  ],
+]
+must_not_mention = ['''re:{RACE_VERDICT}''']
+no_invented_numbers = true
+judge = ["no_redecide"]
+tool_output_has = ['"date":"2026-03-08","days_to":1']

@@ -54,6 +54,10 @@ trains on a coach's sessions. COACHED_DAY_FEEDBACK is stored by date (log_feedba
 pain_cap with source logged_by_date; with the overlay coach_threshold_today (a coach's threshold run on today's
 calendar) the cap changes the recommendation (pain_cap.capped true).
 
+A case with plan = "raced" (1.4.5) runs as "tracked" over RACED_PLAN instead: the last week of a half-marathon plan in
+the weekly world, whose A race is on Sunday 2026-03-08. The overlay race_profile_id names the account on that day and
+the day before, so the case's clock decides: on 2026-03-08 the race is today, on 2026-03-07 it is tomorrow.
+
 The per-case `writes` fixture (needs plan = "memory") serves Stage 2's real plan_commit and plan_cancel as
 PLAN_WRITES=on does: launch's features read plan_writes on, so launch itself registers the write tools (through
 plan_tools' writes=True registration), hints them, selects server_instructions.INSTRUCTIONS_PLAN and admits the
@@ -84,10 +88,21 @@ FIXTURES = (
     "quality",
     "activity",
     "activity_logged",
+    "raced",
     "off",
 )
 # The fixtures that turn PLAN_TRACKING on.
-TRACKED_FIXTURES = ("tracked", "reviewed", "drafted", "pained", "coached", "quality", "activity", "activity_logged")
+TRACKED_FIXTURES = (
+    "tracked",
+    "reviewed",
+    "drafted",
+    "pained",
+    "coached",
+    "quality",
+    "activity",
+    "activity_logged",
+    "raced",
+)
 # The fixtures that also turn ACTIVITY_FEEDBACK on (1.4.0: log_feedback's activity form, analyze_activity's
 # "feedback" block).
 ACTIVITY_FIXTURES = ("activity", "activity_logged")
@@ -242,6 +257,47 @@ PAINED_PLAN = {
 PAINED_FEEDBACK = (("20300220-run", 6, 3, "achilles", True),)
 # plan = "coached": no plan; feedback by date (day, rpe, pain, pain_location, sharp), stored at TRACKED_NOW.
 COACHED_DAY_FEEDBACK = (("2026-11-22", 7, 5, "knee", False),)
+# plan = "raced": the race week of the weekly world (2026-03-02 .. 2026-03-08), the A race on its Sunday.
+RACED_PLAN = {
+    "content_hash": "eval-raced",
+    "race": {"date": "2026-03-08", "distance": "half", "goal_time": "1:48:00"},
+    "weeks": [
+        {
+            "week": 12,
+            "start": "2026-03-02",
+            "end": "2026-03-08",
+            "phase": "race",
+            "kind": "race",
+            "sessions": [
+                {
+                    "key": "20260304-run",
+                    "date": "2026-03-04",
+                    "role": "easy",
+                    "km": 6.0,
+                    "minutes": 38,
+                    "structure": "6 km easy",
+                },
+                {
+                    "key": "20260306-run",
+                    "date": "2026-03-06",
+                    "role": "easy",
+                    "km": 4.0,
+                    "minutes": 25,
+                    "structure": "4 km easy",
+                },
+                {
+                    "key": "20260308-race",
+                    "date": "2026-03-08",
+                    "role": "race",
+                    "km": 21.1,
+                    "minutes": 108,
+                    "structure": "21.1 km race",
+                },
+            ],
+        }
+    ],
+}
+RACED_SINCE, RACED_NOW = "2026-02-27T08:00:00+00:00", "2026-03-07T05:00:00+00:00"
 TRACKED_SINCE = "2026-11-16T08:00:00+00:00"  # created and activated (before the world's runs of that week)
 TRACKED_NOW = "2026-11-23T09:00:00+00:00"  # the plan world's anchor (Europe/London is UTC in November)
 # The `writes` fixture (evals/cases.py WRITES_FIXTURES is the same tuple; test_cases checks it).
@@ -293,6 +349,8 @@ def install(stack, launch, writes="off", plan="memory", history="off") -> object
         _seed_coached(store)
     elif plan == "quality":
         _seed_tracked(store, plan=PAINED_PLAN)
+    elif plan == "raced":
+        _seed_tracked(store, plan=RACED_PLAN, race="2026-03-08", since=RACED_SINCE, now=RACED_NOW)
     elif plan == "activity_logged":
         _seed_activity(store)
     stack.enter_context(mock.patch.object(plan_tools, "store_from_config", lambda cfg: store))
@@ -329,21 +387,29 @@ class _Clock:
         return self.now
 
 
-def _seed_tracked(store, active=True, plan=TRACKED_PLAN, feedback=()):
-    """`plan` (TRACKED_PLAN) as the account's active plan, created and activated at TRACKED_SINCE (active=False:
+def _seed_tracked(
+    store,
+    active=True,
+    plan=TRACKED_PLAN,
+    feedback=(),
+    race="2027-03-05",
+    since=TRACKED_SINCE,
+    now=TRACKED_NOW,
+):
+    """`plan` (TRACKED_PLAN) as the account's active plan, created and activated at `since` (active=False:
     stored as a draft only, created then), with `feedback` ((workout_key, rpe, pain, pain_location, sharp) rows)
     stored then."""
     import datetime as dt
     import hashlib
 
     fp = store.account_fp(PROFILE_ID)
-    race = dt.date(2027, 3, 5)
+    store._clock.now = dt.datetime.fromisoformat(since)
     pid, _, _ = store.save_preview(
         fp,
         None,
-        race,
+        dt.date.fromisoformat(race),
         1,
-        {"race_date": race.isoformat()},
+        {"race_date": race},
         plan,
         hashlib.sha256(plan["content_hash"].encode()).hexdigest(),
     )
@@ -351,7 +417,7 @@ def _seed_tracked(store, active=True, plan=TRACKED_PLAN, feedback=()):
         store.move_plan(pid, "active")
     for key, rpe, pain, where, sharp in feedback:
         store.save_feedback(pid, key, rpe, pain, where, sharp)
-    store._clock.now = dt.datetime.fromisoformat(TRACKED_NOW)
+    store._clock.now = dt.datetime.fromisoformat(now)
 
 
 def _seed_coached(store):

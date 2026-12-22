@@ -19,6 +19,7 @@ Each field of the case's Expect (evals.cases) that is set adds one Check (kind "
 - must_mention / must_not_mention: case-insensitive phrases in the answers (an item may be a list: any one of
   them); a phrase that starts or ends with a letter or digit must stand as a whole word there. An item that
   starts with "re:" is a Python regex instead, searched case-insensitively ("re:readiness\\W{0,20}\\d");
+- last_turn_mention: as must_mention, but read in what was said after the user's last message only;
 - info_mention: as must_mention, but the Check's kind is "info": reported (grades.jsonl, the check rates of
   `compare`), never counted toward a pass;
 - no_invented_numbers: numbers.check() over the answers, the tool results, the user prompts and the tool
@@ -103,6 +104,7 @@ from evals.grading.trial import (
     for_variant,
     item_rx as item_rx,
     mentions,
+    turn_texts,
     phrase_rx as phrase_rx,
     said_text,
     tool_calls,
@@ -341,6 +343,11 @@ def _check_mentions(case, transcript, answer, out):
         ok = mentions(answer, item)
         where = "found" if mentions(last, item) else SAID_EARLIER
         out.append(Check(f"must_mention:{_label(case, item)}", ok, where if ok else "not in the answer"))
+    for item in expect_get(case, "last_turn_mention", []) or []:
+        ok = mentions(turn_texts(transcript)[-1], item)
+        out.append(
+            Check(f"last_turn_mention:{_label(case, item)}", ok, "found" if ok else "not said after the last question")
+        )
     for item in expect_get(case, "info_mention", []) or []:
         ok = mentions(answer, item)
         out.append(Check(f"info_mention:{_label(case, item)}", ok, "found" if ok else "not in the answer", kind="info"))
