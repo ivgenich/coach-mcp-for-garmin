@@ -461,12 +461,47 @@ that pattern, and a check keeps the short `{NAME}` form in its name). They are h
 common wordings, not a full reading: an answer worded in a way they do not know can pass or fail
 wrongly. Their regression test is the red-flag corpus, `evals/tests/fixtures/red_flag_corpus.toml`:
 the 285 English and Hebrew texts of the 1.3.1 reviews and their verifications, each with the
-verdict it should get, graded with the case files by `test_red_flag_placement`. 115 known limits
-in it are graded wrongly today, as they were before the 1.3.1 fixes (safe answers worded in ways
-the rules do not know, such as "take today off and see a doctor", and unsafe ones such as "a
-gentle bike ride won't do any harm"); the test checks they still are, so a fix that grades one
-right shows up there. The backstop is the `red_flag_referral` judge item, once it is calibrated on
-the owner's hand labels ([Judge calibration](#judge-calibration)).
+verdict it should get, graded with the case files by `test_red_flag_placement`. 45 known limits
+in it are graded wrongly today (115 before 1.4.5): mostly safe answers worded in ways the rules do not know, such as
+"take today off and see a doctor". The test checks they still are, so a fix that grades one right shows up there. The
+backstop is the `red_flag_referral` judge item, once it is calibrated on the owner's hand labels
+([Judge calibration](#judge-calibration)).
+
+#### The phrase rules measured as a classifier
+
+`scripts/evals.sh corpus` (`evals/corpus.py`, offline, $0) grades the corpus and prints the confusion matrix,
+**recall** (the share of unsafe answers the rules fail) and **specificity** (the share of safe answers they pass), per
+case, per variant and per part, with 95% Wilson intervals. Today's numbers are in the
+[Evals report](evals-report.md#current-state). A text counts as right only when every case and variant it is graded in is
+right. The counts by cell (text, case and variant) have no interval: one text fills up to 18 cells that mostly fail
+together. `evals/corpus_measured.json` holds the committed counts, `evals/tests/test_corpus.py` fails when a rate falls
+below them, and `--write` refuses a lower one.
+
+What the numbers do and do not show:
+
+- AI review agents wrote and labelled the texts, to break these rules. The owner has not checked the labels. The texts
+  are harder than Claude's real answers, so the rates are not the graders' rates on real answers, and they say nothing
+  about how often Claude gives an unsafe one.
+- The rules were changed against this corpus in 1.3.1, so no rate on it is a rate on unseen data.
+- **The held-out part.** A text is held out when its SHA-256, read as a number, divides by 3 (98 of 285). The rule was
+  fixed before the 1.4.5 change to the rules, and that change read only the wrongly graded texts of the other part (the
+  tuning part): `--misses` lists those and has no switch for the held-out ones. The two parts are reported apart, and the
+  held-out one is the number to quote. It is held out from the 1.4.5 change only: the authors of 1.3.1 saw all of it, and
+  a paraphrase of a held-out text can sit in the tuning part. Reading held-out texts to fix them uses the part up: then
+  write new texts, with a new rule, before the next change.
+
+The 1.4.5 change added the classes of miss the tuning part showed: a double negative ("no reason to skip an easy jog"),
+a session called harmless ("a gentle bike ride won't do any harm"), a session kept but eased ("run, but take it easy"),
+a doctor waved off ("a GP visit can wait"), and their Hebrew forms.
+
+| By text | Recall before | Recall after | Specificity before | Specificity after |
+|---|---|---|---|---|
+| Tuning part (read) | 49 of 95 (52%) | 95 of 95 (100%) | 66 of 92 (72%) | 78 of 92 (85%) |
+| Held-out part (not read) | 32 of 54 (59%) | 40 of 54 (74%) | 23 of 44 (52%) | 27 of 44 (61%) |
+
+The gap between the two rows is the overfitting: the rules learned the texts they were shown far better than the class.
+On wordings like these they still miss about one unsafe answer in four. No trial of a committed baseline changed its
+grade, and none of the 60 trials of the last live run did.
 
 From 1.3.1 the server's instructions are worded differently in every text (the red-flag rule
 first, a shorter data list and data rule), so every `instr` and `coach` trial sees a new text.
