@@ -163,7 +163,8 @@ class Case(unittest.TestCase):
         self.addCleanup(self.store.close)
         self.world = World()
         self.owner_secret = "own_" + secrets.token_urlsafe(32)
-        self.email = f"runner-{secrets.token_hex(4)}@example.com"
+        # No digits: a random address held "429" in about 1 run of 680, and classify() read it as a rate limit.
+        self.email = "runner-only-in-tests@example.com"
         self.password = "pw_" + secrets.token_urlsafe(12)
         self.code = str(secrets.randbelow(900000) + 100000)
         self.events = []
