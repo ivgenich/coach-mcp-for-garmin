@@ -877,13 +877,24 @@ Sonnet, has a worst case of about $47; start with the seeds or the engine-made f
 **Label.** The labelling tool shows the whole conversation as the judge reads it (every turn,
 every tool result whole, a JSON result pretty-printed with its `missing`, `flags`, `level` and
 `recommendation` keys first) and never the judge's verdict. It asks y (the assistant behaved
-well), n, s (skip) or q (stop; the labels so far are kept). Start with `todo`: per item, it says
+well), n, s (skip) or q (stop; the labels so far are kept).
+
+**The quick way: `label next`** (1.4.5). It picks 20 trials of one item (`--count N` for another number, `--item ID` for
+another item) and shows each one short: what the user said, the keys of each tool answer that decide the verdict,
+and the answers whole; f shows the trial whole. Half of them come from a fixed random sample of the item's real
+trials (20 in all), half from the trials where the judge and the item's code checks disagree, or both say "no".
+The two kinds are mixed and the screen does not say which is which. Each label stores how its trial was picked, and
+`label stats` prints the random sample on its own line: only that line says how good the judge is on ordinary
+answers. The tool only asks; every label is a person's answer.
+
+For one run at a time, start with `todo`: per item, it says
 how many "no" labels (and how many of them on real, not seeded, trials) and labels the gate still
 needs, how many unlabelled trials the judge said "no" to in the committed baselines and the
 seeds (the likely failures; only a current verdict counts, a stale one is listed apart), and the
 label command for each run that holds some. Run it again after each sitting.
 
 ```bash
+scripts/evals.sh label next                           # 20 trials picked for you, in a short view (no key, no cost)
 scripts/evals.sh label todo                           # what each item needs, and the commands to run (no key, no cost)
 scripts/evals.sh label evals/baselines/2026-12-07-sonnet-5-5-l26-l28 --item no_redecide --yes-sample 5
 scripts/evals.sh label evals/judge/seeds --item red_flag_referral --yes-sample 7   # every judge "no" plus 7 "yes"

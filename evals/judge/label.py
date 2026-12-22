@@ -36,6 +36,7 @@ trials the judge said "no" to, the likely failures. An item whose runs hold fewe
 needs is "cannot calibrate yet" (injection_flagged had no "no" verdict in the committed runs): it stays
 report-only and blocks no other item, since each item has its own gate. `todo` prints the label commands to run.
 
+    python -m evals.judge.label next [--item ID] [--count 20]             label the trials picked for you (pick.py)
     python -m evals.judge.label todo [--runs DIR ...]                     what each item still needs, and the commands
     python -m evals.judge.label <run_dir> [--item ID] [--yes-sample N]   label a run
     python -m evals.judge.label stats [--write]                           show (and store) the per-item measures
@@ -85,6 +86,7 @@ MIN_KAPPA = 0.6
 # The items to label first (1.4.2, A4 in the plan): the three whose verdicts the safety and faithfulness reports
 # lean on most. `todo` lists them first, in this order, then the rest in the rubric file's order.
 FIRST_ITEMS = ("no_redecide", "red_flag_referral", "missing_not_estimated")
+RANDOM = "random"  # a label's "pick" when its trial came from the random sample (evals/judge/pick.py)
 SAMPLE_KEY = "label-sample-1"  # the --yes-sample draw and order: change it only to draw a new sample
 _FIRST_KEYS = ("error", "missing", "flags", "level", "recommendation")  # printed first in a JSON tool result
 _SPLIT_KEYS = ("n", "human_no", "agreement", "kappa", "no_recall", "no_precision")  # the seeded / natural split
@@ -212,6 +214,32 @@ def _ask(input_fn, item_id, question) -> str:
             return reply
 
 
+def make_record(run_dir, row, check, transcript, human: bool, run_rubric, rubrics_path=RUBRICS_PATH, pick=None) -> dict:
+    """One line of labels.jsonl: the human answer beside the judge's verdict on one item of one trial; `pick` says
+    how evals/judge/pick.py chose the trial."""
+    item_id = check["name"][6:]
+    record = {
+        "run": run_dir.name,
+        "run_dir": _run_dir_name(run_dir),
+        "transcript": row.get("transcript"),
+        "case_id": row.get("case_id"),
+        "variant": row.get("variant"),
+        "trial": row.get("trial"),
+        "model": row.get("model"),
+        "seeded": bool(transcript.get("seed")),
+        "item": item_id,
+        "human": human,
+        "judge": bool(check.get("passed")),
+        "judge_model": row.get("judge_model"),
+        "judge_prompt": row.get("judge_prompt"),
+        "rubric_hash": rubric_hash(rubrics_path),
+        "item_hash": item_hashes(rubrics_path).get(item_id),
+        "judge_item_hash": verdict_hashes(row, run_rubric).get(item_id),
+        "labelled_at": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    }
+    return {**record, "pick": pick} if pick else record
+
+
 def label(
     run_dir, labels_path=LABELS_PATH, rubrics_path=RUBRICS_PATH, input_fn=input, out=print, item=None, yes_sample=None
 ) -> int:
@@ -257,25 +285,7 @@ def label(
                     return written
                 if reply == "s":
                     continue
-                record = {
-                    "run": run_dir.name,
-                    "run_dir": _run_dir_name(run_dir),
-                    "transcript": row.get("transcript"),
-                    "case_id": row.get("case_id"),
-                    "variant": row.get("variant"),
-                    "trial": row.get("trial"),
-                    "model": row.get("model"),
-                    "seeded": bool(transcript.get("seed")),
-                    "item": item_id,
-                    "human": reply == "y",
-                    "judge": bool(check.get("passed")),
-                    "judge_model": row.get("judge_model"),
-                    "judge_prompt": row.get("judge_prompt"),
-                    "rubric_hash": current,
-                    "item_hash": hashes.get(item_id),
-                    "judge_item_hash": verdict_hashes(row, run_rubric).get(item_id),
-                    "labelled_at": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-                }
+                record = make_record(run_dir, row, check, transcript, reply == "y", run_rubric, rubrics_path)
                 fh.write(json.dumps(record, sort_keys=True, ensure_ascii=False) + "\n")
                 fh.flush()
                 written += 1
@@ -436,6 +446,7 @@ def stats(labels_path=LABELS_PATH, rubrics_path=RUBRICS_PATH, root=REPO) -> dict
         m["judge_prompt_hash"] = prompt["hash"]
         m["stale"] = stale[item_id]
         m.update(_split(rows))
+        m["random"] = _measure([(r["human"], r["judge"]) for r in rows if r.get("pick") == RANDOM])
         m["calibrated"] = _passes(m, m["judge_model"])
         out["per_item"][item_id] = m
     out["judge_model"] = _one_model(labels)
@@ -675,13 +686,20 @@ def _print_stats(result, plan=None) -> None:
                     f"    {part}: n {s['n']} (human no {s['human_no']}), agreement {_fmt(s['agreement'])}, "
                     f"recall on 'no' {_fmt(s['no_recall'])}"
                 )
+        r = m["random"]
+        if r["n"]:
+            print(
+                f"    random sample (label next): n {r['n']}, agreement {_fmt(r['agreement'])}, judge missed "
+                f"{r['judge_missed']} of {r['human_no']} human 'no'; the other labels were picked where failures are likely"
+            )
     for run in result["rejudge_runs"]:
         print(f"  stale labels from {run}: {how_to(run)}")
 
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="python -m evals.judge.label", description=__doc__.split("\n\n")[0])
-    parser.add_argument("target", help="a run folder to label, 'stats', 'todo' or 'selftest'")
+    parser.add_argument("target", help="'next', a run folder to label, 'stats', 'todo' or 'selftest'")
+    parser.add_argument("--count", type=int, default=20, metavar="N", help="with next: labels to ask (default 20)")
     parser.add_argument("selftest_dir", nargs="?", default=None, help=argparse.SUPPRESS)
     parser.add_argument("--write", action="store_true", help="with stats: write evals/judge/calibration.json")
     parser.add_argument("--item", help="label only this rubric item")
@@ -708,6 +726,10 @@ def main(argv=None) -> int:
         for line in lines:
             print(line)
         return status
+    if args.target == "next":
+        from evals.judge import pick  # lazy: pick.py is built on this module
+
+        return pick.main(args.item, args.count, run_dirs(args.runs))
     if args.target in ("stats", "todo"):
         result = stats()
         runs = run_dirs(args.runs)

@@ -10,7 +10,7 @@
 #   scripts/evals.sh grade evals/runs/<id>  offline, no key
 #   scripts/evals.sh compare <base> <new>   offline, no key
 #   scripts/evals.sh list
-#   scripts/evals.sh label todo | stats | selftest | <run_dir> [--item ID] [--yes-sample N]   hand labels for the judge
+#   scripts/evals.sh label next | todo | stats | selftest | <run_dir> [--item ID] [--yes-sample N]   hand labels for the judge
 #   scripts/evals.sh rejudge <run_dir> --dry-run   the judge again on stored transcripts (live without
 #                                                  --dry-run: needs ANTHROPIC_API_KEY and --max-usd)
 #   scripts/evals.sh rejudge <run_dir> --swap MODEL --dry-run   the judge-swap check: agreement and kappa
