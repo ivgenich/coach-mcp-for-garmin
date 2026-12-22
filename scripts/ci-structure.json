@@ -38,7 +38,6 @@
   "ext/tests/test_auth_config.py": 962,
   "ext/tests/test_auth_store.py": 1435,
   "ext/tests/test_checkin_tools.py": 1097,
-  "ext/tests/test_daily_status.py": 5120,
   "ext/tests/test_deep_config_paths.py": 1190,
   "ext/tests/test_deep_engine_matrix.py": 1235,
   "ext/tests/test_deep_plan_days.py": 1349,
