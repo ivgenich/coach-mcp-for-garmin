@@ -1615,7 +1615,7 @@ check_history_state() {
 		problem "worker: ${s:-no container}." "docker compose logs worker (a launch: config error line names the setting to fix in .env); then docker compose up -d."
 	fi
 	s="$(service_state scheduler)"
-	if [[ $s == running* ]]; then
+	if [[ $s == running* && $s != *unhealthy ]]; then # unhealthy: its last run failed
 		log="$(docker compose logs --no-color --tail 2000 scheduler 2>/dev/null | grep -o 'enqueue: [0-9]* job(s) planned, [0-9]* new' | tail -n 1 || true)"
 		if [[ -n $log ]]; then info "scheduler: running; last run: $log"; else warn "scheduler: running; its log shows no finished run yet (docker compose logs scheduler)."; fi
 	else

@@ -5,8 +5,9 @@
 The Garmin login tokens last about 6 months. When they expire, tool calls answer `Error: Garmin login missing or
 expired. ...`, while `/readyz` still answers 200, so that no platform restarts the server for it. To catch it early:
 
-- `/readyz` says `{"status":"ready","garmin_login":"expired"}` from the first call Garmin refuses (the history
-  worker's calls count too) until one works again. An uptime monitor that looks for the word `expired` in
+- `/readyz` says `{"status":"ready","garmin_login":"expired"}` while the last recorded Garmin call was a refused
+  login (the history worker's calls count too). Another failure after it, such as a rate limit, hides the word until the
+  next refused call. An uptime monitor that looks for the word `expired` in
   `https://<your-host>/readyz` can email you. Anyone can read that address, so it says nothing more.
 - With tracing on, the alert **Garmin login expired** ([Tracing](tracing.md#create-the-four-alerts)).
 - **Garmin calls** on the setup page, or `launch.py --garmin-status`

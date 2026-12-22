@@ -22,6 +22,8 @@ class BasicAndKeyForms(unittest.TestCase):
             (f"Authorization=Basic%20{basic}&x=1", "Authorization=Basic <redacted>&x=1"),
             (f"{{'Authorization': 'Basic {basic}'}}", "{'Authorization': 'Basic <redacted>'}"),
             (f'{{\\"Authorization\\": \\"Basic {basic}\\"}}', '{\\"Authorization\\": \\"Basic <redacted>"}'),
+            (f"{{'Authorization': b'Basic {basic}'}}", "{'Authorization': b'Basic <redacted>'}"),
+            (f"cannot reach postgresql://u:{word}@db/x", "cannot reach postgresql://u:<redacted>@db/x"),
             (f"x-api-key: {key}", "x-api-key: <redacted>"),
             (f"X-Api-Key={key}&x=1", "X-Api-Key=<redacted>&x=1"),
             (f"pwd={word}", "pwd=<redacted>"),
@@ -41,6 +43,7 @@ class BasicAndKeyForms(unittest.TestCase):
             "the basic week: 3 runs, pace 5:30/km, key session on Tuesday",
             "key workout: 6x800 m at threshold; long run = 24 km",
             "api key missing",
+            "see https://example.org:8443/health at 07:30",
             "activity type: run, HR zone: 2, power: 210 W, cadence=172",
             "TypeError: unsupported operand type(s) for +: 'int' and 'str'",
         ):

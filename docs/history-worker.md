@@ -184,8 +184,8 @@ the history packages; [The image](deploy-docker.md#the-image)):
 | scheduler | `ROLE=enqueue` with a cron schedule | `scheduler`: a small loop that runs `ROLE=enqueue` at start and then every 24 hours (after a failure, again in 15 minutes); on the internal network only, no Garmin setting |
 
 `docker compose ps` shows the scheduler as `unhealthy` while its last run failed (the reason is in
-`docker compose logs scheduler`) and as `healthy` again after a run that ended well. Nothing restarts
-because of it.
+`docker compose logs scheduler`) and as `healthy` again after the loop's next run that ended well (a run
+you start by hand with `docker compose exec` does not change it). Nothing restarts because of it.
 
 Docker has no cron of its own, and the image has none either. The loop needs nothing more: the
 jobs say "index what is missing", so the hour does not matter, a run after a restart adds nothing

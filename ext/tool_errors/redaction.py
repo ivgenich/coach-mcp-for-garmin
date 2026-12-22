@@ -18,7 +18,8 @@ from tool_errors.texts import _safe_str
 # The first row hides a Personal API key in Garmin's "Authorization: ApiKey <key>" header form, and row 3's
 # names gain api_?key (GARMIN_PERSONAL_API_KEY=..., "apiKey": "...").
 # Row 5 hides the value of an "Authorization: Basic <value>" header (also "Authorization=Basic%20<value>"); the
-# next row's names also hold passwd, pwd and api-key ("x-api-key: ..."), for a secret in someone else's error text.
+# next row's names also hold passwd, pwd and api-key ("x-api-key: ..."), for a secret in someone else's error text;
+# the row before the emails hides the password of a "scheme://user:password@host" address.
 # Two rows come first, for paths and URLs. A Garmin request path keeps its service only ("/usersummary-service/…"):
 # the rest can hold the account's display name (garminconnect puts it in a dozen paths, percent-encoded, so never
 # with a space, quote or bracket) and the dates asked for, and the tool's name in the same line says what failed.
@@ -36,7 +37,10 @@ _REDACT = (
     ),
     (re.compile(r"(?i)\bapikey\s+[^\s\"'&,;<>]+"), "ApiKey <redacted>"),
     (re.compile(r"(?i)\bbearer\s+[\w.~+/=-]+"), "Bearer <redacted>"),
-    (re.compile(r"(?i)\b(authorization\\?[\"']?\s*[:=]\s*\\?[\"']?basic)(?:\s+|%20)[^\s\"'&,;<>]+"), r"\1 <redacted>"),
+    (
+        re.compile(r"(?i)\b(authorization\\?[\"']?\s*[:=]\s*(?:b?\\?[\"'])?basic)(?:\s+|%20)[^\s\"'&,;<>]+"),
+        r"\1 <redacted>",
+    ),
     (
         re.compile(
             r"(?i)(access_token|refresh_token|id_token|client_secret|password|passwd|pwd|secret|token|api[_-]?key)"
@@ -44,6 +48,7 @@ _REDACT = (
         ),
         r"\1\2<redacted>",
     ),
+    (re.compile(r"(://[^\s\"'/:@<>]{0,128}:)[^\s\"'/@<>]+@"), r"\1<redacted>@"),
     (re.compile(r"(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+"), "<email>"),
     (re.compile(r"[A-Za-z0-9_\-.~+=]{40,}"), "<redacted>"),
     (re.compile(r"(?i)rate limit:"), "rate limit -"),

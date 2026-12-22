@@ -19,6 +19,10 @@ new sentences stand beside them.
 - **With the morning report page:** publish the new `index.html` and paste the new routine prompt
   ([the recipe](../recipes/claude-ai-morning-report/README.md)). The page then shows the doctor sentence above
   everything on such a day, and the other notes under the recommendation.
+- Open the connector in claude.ai and choose **Refresh tools list**: the descriptions of `log_feedback`, `log_checkin`,
+  `analyze_activity` and `plan_preview` changed.
+- **With tracing on:** if you made the alert **Garmin login expired** yourself, put in its new query
+  ([Tracing](tracing.md#create-the-four-alerts)): it can then fire before you ask anything.
 - **Daily rules version 6 can be turned on** with `RULES_V6=on`: a check-in's cap carries over, and a race day has a
   code of its own. The default stays version 5 ([Daily status](daily-status.md)). An install that already had
   `RULES_V6=on` set gets version 6's advice from this upgrade, and its log says so once; remove the setting to stay on
