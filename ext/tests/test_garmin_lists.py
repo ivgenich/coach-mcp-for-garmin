@@ -160,6 +160,15 @@ def without_link(link):
     return change
 
 
+def timeless(report):
+    """The report without its clock: when it was made, and when and how fast each source answered."""
+    sources = {
+        name: {key: value for key, value in meta.items() if key not in ("fetched_at", "ms")}
+        for name, meta in report.get("sources", {}).items()
+    }
+    return {**{key: value for key, value in report.items() if key != "generated_at"}, "sources": sources}
+
+
 class EmptyValues(unittest.TestCase):
     """Garmin's ordinary empty values are no change of shape (review of 1.4.5): each report is the one that null gives."""
 
@@ -191,9 +200,7 @@ class EmptyValues(unittest.TestCase):
             with self.subTest(path=path):
                 want = weekly_with(at(path, None))
                 got = weekly_with(at(path, ""))
-                for out in (want, got):
-                    out.pop("generated_at", None)
-                self.assertEqual(got, want)
+                self.assertEqual(timeless(got), timeless(want))
 
     def test_a_marker_of_nothing_is_not_the_primary_device(self):
         plain = weekly.build()
@@ -217,9 +224,7 @@ class EmptyValues(unittest.TestCase):
 
         want = compare.build(compare.FakeClient([]), "2026-03-02", "2026-03-08")
         got = compare.build(Empty([]), "2026-03-02", "2026-03-08")
-        for out in (want, got):
-            out.pop("generated_at", None)
-        self.assertEqual(got, want)
+        self.assertEqual(timeless(got), timeless(want))
         self.assertEqual((got["baseline"]["complete"], got["baseline"]["total"]["sessions"]), (True, 0))
 
 
