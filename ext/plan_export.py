@@ -140,6 +140,8 @@ JSON_COLUMNS = ("inputs", "body", "from_value", "to_value", "evidence", "lengths
 class ImportRefused(ValueError):
     """The file or the database does not allow the import (a fixed text, never a value); nothing changed."""
 
+    __module__ = "plan_export"  # log lines name it module.Class (log_privacy)
+
 
 NO_DAY_TABLE = (
     "import: the file has feedback by date and this database has no table for it: update the server to 1.2.5 "
@@ -654,6 +656,8 @@ def import_data(store: Any, doc: Any, *, rebind: bool = False) -> Dict[str, Tupl
 
 class _FileProblem(Exception):
     """The file could not be read or written (an OSError's class name only)."""
+
+    __module__ = "plan_export"
 
 
 def _write(path: str, text: str) -> None:
