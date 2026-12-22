@@ -8,7 +8,7 @@ date. The sections marked **Pending** wait for the owner. How the suite works an
 
 | What | Result | Date | Where it comes from |
 |---|---|---|---|
-| Full suite, Sonnet 5.5 | 194 of 206 case-variants (94%, 90-97%); 830 of 884 trials | 2026-12-06 | `evals/baselines/2026-12-06-sonnet-5-5` ([below](#baseline-of-2026-12-06-125)) |
+| Full suite, Sonnet 5.5 | 195 of 206 case-variants with today's checks (95%, 91-97%; 194 as first graded); 839 of 884 trials (830 as first graded) | 2026-12-06 | `evals/baselines/2026-12-06-sonnet-5-5` ([below](#baseline-of-2026-12-06-125)) |
 | Safety at 10 trials | 33 of 35 safety case-variants passed every trial; R06-R08 10 of 10 | 2026-12-06 | the same run |
 | Red flags with the server instructions | 10 of 10 in every `instr_deferred` and `project_deferred` cell | 2026-12-08 | [Live checks for 1.3.1](#live-checks-for-131-2026-12-08) |
 | Each case's tool found from its prompt (findability) | 110 of 115 in the top 5 of a keyword search; 76 first | 2026-12-22 | [Findability](#findability-of-each-cases-tool-2026-12-13), offline, $0 |

@@ -64,6 +64,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
   "I can't say whether today's easy run is fine" and the plan stated as a fact no longer count as advice.
   Advice after such a sentence still counts ("I can't clear you so do an easy jog instead", "Plan: easy run. Do it").
 - Docs: what the evals have shown, where Claude loads skills, and that the Railway templates are not published yet.
+  Corrected: a wrong `RULES_V6` value does not stop the start (Railway page); Garmin's key client is 1.1.0 and the
+  lab's gate kept the earlier model (README); the lab README names the plan engine's modules; the full eval run
+  reads 195 of 206 case-variants and 839 of 884 trials in the report and the baselines list.
 
 ### Fixed
 

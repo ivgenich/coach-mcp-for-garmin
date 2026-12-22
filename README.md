@@ -63,7 +63,7 @@ the optional morning check-in. By default every tool only reads.
 Which Garmin API it uses: in `full` mode, the unofficial Garmin Connect web interface, through the
 [garminconnect](https://github.com/cyberjunky/python-garminconnect) Python library (0.3.22); in `key`
 mode, Garmin's official Personal API, through Garmin's own client,
-[garmin-connect-personal-api-python](https://github.com/garmin/connect-personal-api-python) (1.0.0).
+[garmin-connect-personal-api-python](https://github.com/garmin/connect-personal-api-python) (1.1.0).
 
 > **Read this first.** This project is not affiliated with or endorsed by Garmin. The unofficial
 > interface of `full` mode may stop working, may breach Garmin's terms of use and can get your
@@ -271,7 +271,9 @@ This is a personal project, maintained on a best-effort basis, with no SLA.
   now ([The release gate](docs/evals.md#the-release-gate)).
 - **Lab:** Qwen3-1.7B with LoRA (SFT, then GRPO with the plan engine as the reward, tracked in MLflow)
   learns to turn an athlete's request into plan edits, and to work as an agent that asks before it saves.
-  Best run: 55 of 60 agent episodes, no edit applied without a yes, about $2.60 of rented GPU
+  Best run: 55 of 60 agent episodes, no edit applied without a yes, about $2.60 of rented GPU. The lab's own
+  gate still kept the earlier model: this one let 1 unsafe edit through on the 89 persona requests (the rule is 0)
+  and scored lower on the test set
   ([lab/README.md](lab/README.md), [model card](lab/MODEL_CARD.md)). Not part of the product.
 - **Supply chain:** the images are built by a tag-triggered workflow after the owner's approval, signed
   keyless with cosign, and attested with build provenance and an SBOM
