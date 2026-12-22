@@ -22,9 +22,12 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ### Changed
 
-- Once sharp pain or a check-in's `chest_fever_aches` is logged, the sentence that asks for a doctor's check holds for
-  that whole date in `log_feedback`, `log_checkin` and `get_daily_status` (`red_flag_note`), also after a correction,
+- Once sharp pain or a check-in's `chest_fever_aches` is logged, the sentence that asks for a doctor's check holds until
+  that day ends in `log_feedback`, `log_checkin` and `get_daily_status` (`red_flag_note`), also after a correction,
   and says which of the two was logged. The mark is a row of the server's own database, deleted after some days.
+- `get_daily_status` says when it could not check for a red flag logged today (`unchecked_note`) and names unreadable
+  session values in `missing`; its text starts with the doctor sentence on a red-flag day. `log_feedback` for a session of
+  a finished plan (the day after its race) asks for the same call by date.
 - `analyze_activity` reads at most 1,000 laps and 5,000 pool lengths and says when it left some out.
 - `get_activity_fit_data` bounds every list of its answer, a multisport file's sessions included.
 - Maintainers: the build and the start fail when upstream's client wrappers or its FIT drift change shape; a scan

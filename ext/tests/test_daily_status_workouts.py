@@ -371,6 +371,12 @@ class WorkoutClass(unittest.TestCase):
         self.assertTrue(w["hard"])
         self.assertTrue(w["reason"].startswith("workout details unavailable"))
 
+    def test_a_link_of_zero_or_empty_is_no_link(self):
+        for link in (0, "0", "", None):
+            with self.subTest(link=link):
+                w = ds.classify_workout(entry(secs=1800, associatedActivityId=link), curated(step("interval")))
+                self.assertFalse(w["completed"])
+
     def test_completed_and_key_order(self):
         w = ds.classify_workout(entry(secs=1800, associatedActivityId=5), curated(step("interval")))
         self.assertTrue(w["completed"])

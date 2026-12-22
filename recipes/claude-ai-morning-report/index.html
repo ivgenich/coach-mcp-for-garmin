@@ -303,7 +303,7 @@ footer { font-size: 0.85rem; color: var(--muted); display: flex; flex-direction:
   }
   function noteLines(d, doctor) {
     var race = d.race_note && text(d.race_note.note_en);
-    return (doctor ? [] : capAdvice(d)).concat([text(d.symptom_note), race]).filter(Boolean)
+    return (doctor ? [] : capAdvice(d)).concat([text(d.unchecked_note), text(d.symptom_note), race]).filter(Boolean)
       .map(function (s) { return "<li>" + esc(s) + "</li>"; }).join("");
   }
 

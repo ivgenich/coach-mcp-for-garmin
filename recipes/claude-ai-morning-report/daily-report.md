@@ -87,7 +87,7 @@ Steps:
    - Also UPDATE, whatever `missing` says, when the new JSON holds a red flag the stored document does not:
      a `red_flag_note`, or an entry of `caps` whose `advice_en` asks for a doctor's check. The owner may log a
      symptom after the first run.
-   - Also UPDATE when `caps`, `symptom_note` or `race_note` differ from the stored ones and every `recovery.` or
+   - Also UPDATE when `caps`, `unchecked_note`, `symptom_note` or `race_note` differ from the stored ones and every `recovery.` or
      `load.` entry of the new JSON's `missing` is also in the stored `missing`.
    - Never replace a stored document that holds a `red_flag_note` with a JSON that has none: that is no change.
    - Otherwise: no change. Go to step 4.

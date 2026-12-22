@@ -111,6 +111,10 @@ class Page(unittest.TestCase):
         self.assertDoctorFirst(today, NOTE)
         self.assertIn("Doctor's check", history)
 
+    def test_a_red_flag_that_could_not_be_checked_is_said(self):
+        today, _ = self.views(unchecked_note=consts.UNCHECKED_NOTE_EN, missing=["red_flag_marks"])
+        self.assertIn(consts.UNCHECKED_NOTE_EN, today)
+
     def test_a_rest_cap_with_the_sentence_counts_as_a_red_flag(self):
         # chest symptoms still stored: the server gives the sentence in the cap, not in red_flag_note
         caps = [cap(consts.PAIN_CAP_ADVICE_EN, "no_hard"), cap(consts.CAP_ADVICE_REST_EN)]
