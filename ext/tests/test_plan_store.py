@@ -1168,9 +1168,9 @@ class ProtocolIsComplete(unittest.TestCase):
             return [(p.name, p.kind, p.default) for p in inspect.signature(fn).parameters.values()]
 
         proto = public(ps.PlanStore)
-        # 1.2.5: save_day_feedback, day_feedback, clear_day_feedback; 1.4.0: save_activity_feedback,
-        # activity_feedback, activity_rpe_history, clear_activity_feedback
-        self.assertEqual(len(proto), 35)
+        # 1.2.5: the 3 of day feedback; 1.4.0: the 4 of activity feedback; 1.4.5: mark_red_flag,
+        # red_flag_held, clear_red_flag
+        self.assertEqual(len(proto), 38)
         stores = (ps.MemoryPlanStore, ps.PgPlanStore)
         for cls in stores:
             self.assertEqual(proto - public(cls), set(), cls.__name__)

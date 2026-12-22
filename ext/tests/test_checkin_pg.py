@@ -22,6 +22,7 @@ from unittest import mock
 import checkin
 import checkin_store as cs
 import plan_store as ps
+import red_flag_days as rfd
 
 DB_URL = os.environ.get("COACH_TEST_DATABASE_URL", "").strip()
 HAVE_PSYCOPG = importlib.util.find_spec("psycopg") is not None
@@ -259,10 +260,25 @@ class SqlOrder(unittest.TestCase):
         self.assertEqual(sql, ["SELECT to_regclass(%s)"])
         store, sql = self.store({0: [("history.checkins",)], 1: [(1,), (1,)]})
         self.assertEqual(store.retention(only_if_present=True), 2)
-        self.assertEqual(sql, ["SELECT to_regclass(%s)", "DELETE FROM history.checkins WHERE day < %s RETURNING 1"])
+        marks = "SELECT key, value FROM history.meta WHERE starts_with(key, %s)"  # red_flag_days.py, 1.4.5
+        rows = "DELETE FROM history.checkins WHERE day < %s RETURNING 1"
+        self.assertEqual(sql, ["SELECT to_regclass(%s)", rows, marks])
         store, sql = self.store()
         store.retention()
-        self.assertEqual(sql, ["DELETE FROM history.checkins WHERE day < %s RETURNING 1"])
+        self.assertEqual(sql, [rows, marks])
+
+    def test_a_red_flag_mark_is_written_and_the_old_ones_go(self):
+        fp, today = secrets.token_hex(32), dt.date(2026, 12, 7)
+        old = rfd.key(fp, rfd.SOURCE_CHECKIN, dt.date(2026, 12, 1))
+        now = rfd.key(fp, rfd.SOURCE_CHECKIN, today)
+        store, sql = self.store({1: [(old, "2026-12-01"), (now, "2026-12-07")]})
+        store.mark_red_flag(fp, rfd.SOURCE_CHECKIN, today, today)
+        self.assertTrue(sql[0].startswith("INSERT INTO history.meta AS m (key, value) VALUES (%s, %s) ON CONFLICT"))
+        self.assertEqual(sql[2:], ["DELETE FROM history.meta WHERE key = ANY(%s)"])
+        store, sql = self.store({0: [(now, "2026-12-07")]})
+        self.assertTrue(store.red_flag_held(fp, today))
+        store, sql = self.store({0: [("account_fp", fp)]})
+        self.assertFalse(store.red_flag_held(fp, today))
 
 
 @unittest.skipUnless(DB_URL and HAVE_PSYCOPG, PG_SKIP)

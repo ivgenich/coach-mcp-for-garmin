@@ -48,6 +48,7 @@ import checkin
 import checkin_store as cs
 import garmin_guard
 import plan_store as ps
+import red_flag_days as rfd
 import status_common as sc
 import tool_errors
 
@@ -86,8 +87,7 @@ NOTE_STORED = (
     "Stored in this server's database only, never Garmin; kept 90 days. Say read_back_en to the athlete. To "
     "correct a field, call again with that field only."
 )
-CAP_NOTES = {
-    "rest": "Chest, fever or body aches: get_daily_status advises rest on this date.",
+CAP_NOTES = {  # none for the rest cap: its symptoms always get daily_status.RED_FLAG_STORED_SYMPTOMS
     "no_hard": "get_daily_status advises easy only on this date: no hard session.",
     "shorten": "Feel 1 or 2: get_daily_status advises a shorter session on this date if a sensor flag fired.",
 }
@@ -473,9 +473,11 @@ class CheckinService:
         try:
             if prep.clear_all:
                 removed = int(prep.store.clear_all(prep.fp))
+                rfd.forget(prep.store, prep.fp, rfd.SOURCE_CHECKIN)
                 return sc.compact_json({"cleared": removed, "note": NOTE_CLEARED_ALL})
             if prep.clear:
                 gone = bool(prep.store.clear(prep.fp, prep.day))
+                rfd.forget(prep.store, prep.fp, rfd.SOURCE_CHECKIN, prep.day)
                 note = NOTE_CLEARED if gone else NOTE_NOTHING
                 return sc.compact_json({"cleared": gone, "date": prep.day.isoformat(), "note": note})
             old, new = prep.store.save(prep.fp, prep.day, prep.given)
@@ -483,7 +485,9 @@ class CheckinService:
             return tool_errors.bad_input_text(str(exc))
         except _STORE_FAILURES as exc:
             return self._failure_text("log_checkin", exc, prep.store)
-        return sc.compact_json(self._stored_answer(prep.day, old, new, prep.given))
+        sharp = prep.given.get("sharp")
+        held = rfd.holds_after(prep.store, prep.fp, rfd.SOURCE_CHECKIN, prep.day, self._today(), sharp, old, new, log)
+        return sc.compact_json(self._stored_answer(prep.day, old, new, prep.given, held))
 
     def log(
         self,
@@ -546,21 +550,28 @@ class CheckinService:
 
     @staticmethod
     def _stored_answer(
-        day: dt.date, old: Optional[Dict[str, Any]], new: Dict[str, Any], given: Mapping[str, Any]
+        day: dt.date,
+        old: Optional[Dict[str, Any]],
+        new: Dict[str, Any],
+        given: Mapping[str, Any],
+        held: bool = False,
     ) -> Dict[str, Any]:
-        """The answer to a stored check-in. When this call itself (given) reports a red flag (chest, fever or aches,
-        or sharp pain), its text stands in for every cap note, which would be milder advice; caps is unchanged."""
+        """The answer to a stored check-in. When the record now stored says chest, fever or aches, this call reports
+        sharp pain, or sharp pain was logged before for this date or today (held, red_flag_days.py), the
+        red-flag text stands in for every cap note, which would be milder advice; caps is unchanged."""
         import daily_status  # here, as in log_description()
 
         changed, kept, not_answered = checkin.diff(old, new)
         caps = checkin.record_caps(new)
         note = NOTE_STORED
-        if given.get("symptoms") == "chest_fever_aches":
+        if new.get("symptoms") == "chest_fever_aches":
             note += " " + daily_status.RED_FLAG_STORED_SYMPTOMS
         elif given.get("sharp") is True:
             note += " " + daily_status.RED_FLAG_STORED
+        elif held:
+            note += " " + daily_status.RED_FLAG_HELD
         elif caps:
-            note += " " + " ".join(CAP_NOTES[c] for c in caps) + " " + NOTE_CAPS_END
+            note += " " + " ".join(CAP_NOTES[c] for c in caps if c in CAP_NOTES) + " " + NOTE_CAPS_END
         return {
             "stored": True,
             "updated": old is not None,

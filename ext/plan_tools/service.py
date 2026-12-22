@@ -11,13 +11,14 @@ import plan_engine as pe
 import plan_fitness
 import plan_store as ps
 import plan_tracking
+import red_flag_days as rfd
 import status_common as sc
 import tool_errors
 
 from plan_tools.texts import (
     CLEAR_ONLY_DETAIL, HOLD_PAIN, log, no_account_text, NOTE, NOTE_ACCEPT, NOTE_CARRIED, NOTE_CARRIED_NO_CHANGE,
-    NOTE_CONTINUED, NOTE_DAY, NOTE_DAY_CLEARED, NOTE_DAY_NOTHING, NOTE_DAY_PAIN, NOTE_DAY_PLAN, NOTE_DAY_SHARP, NOTE_DRAFT,
-    NOTE_EDITS_STAY, NOTE_FEEDBACK, NOTE_HOLD, NOTE_HOLD_SHARP, NOTE_LINKS, NOTE_NEWER, NOTE_NO_CHANGE, NOTE_NO_OVERRIDE, NOTE_NOT_SAVED,
+    NOTE_CONTINUED, NOTE_DAY, NOTE_DAY_CLEARED, NOTE_DAY_HELD, NOTE_DAY_NOTHING, NOTE_DAY_PAIN, NOTE_DAY_PLAN, NOTE_DAY_SHARP, NOTE_DRAFT,
+    NOTE_EDITS_STAY, NOTE_FEEDBACK, NOTE_HELD, NOTE_HOLD, NOTE_HOLD_SHARP, NOTE_LINKS, NOTE_NEWER, NOTE_NO_CHANGE, NOTE_NO_OVERRIDE, NOTE_NOT_SAVED,
     NOTE_PROPOSED, NOTE_RULES, NOTE_STORED, TEXT_DB, TEXT_DRAFT, TEXT_GOAL_CHANGED, TEXT_NO_PLAN, TEXT_NOT_FOUND,
     TEXT_STARTING, WHY_FITNESS_OVER,
 )  # fmt: skip
@@ -40,6 +41,14 @@ from plan_tools.build_queue import (
 from plan_tools.feedback import (
     feedback_args, feedback_day, feedback_values, NO_SESSION_DETAIL,
 )  # fmt: skip
+
+
+def _iso_day(value: Any) -> Optional[dt.date]:
+    """A stored session's date, or None when it has none that reads."""
+    try:
+        return dt.date.fromisoformat(str(value))
+    except ValueError:
+        return None
 
 
 class PlanService:
@@ -618,8 +627,14 @@ class PlanService:
         rpe_v, pain_v, location, sharp_v = merged
         hold = pain_v >= HOLD_PAIN or sharp_v
         note = NOTE_HOLD if hold else NOTE_FEEDBACK
-        if sharp is True and sharp_v:  # reported in this call, not kept from an earlier one
+        day, today = _iso_day(session.get("date")), self._today()
+        held = day is not None and rfd.holds_after(
+            store, fp, rfd.SOURCE_SESSION, day, today, sharp, old, {"sharp": sharp_v}, log
+        )
+        if sharp is True and sharp_v:  # reported in this call
             note = NOTE_HOLD_SHARP
+        elif held:  # logged before, for this date or today (1.4.5)
+            note = NOTE_HELD
         answer = {
             "stored": True,
             "updated": not created,
@@ -676,6 +691,7 @@ class PlanService:
                 return no_account_text(store)
             if clear:
                 removed = store.clear_day_feedback(fp, day)
+                rfd.forget(store, fp, rfd.SOURCE_DATE, day)
                 note = NOTE_DAY_CLEARED if removed else NOTE_DAY_NOTHING
                 return sc.compact_json({"cleared": removed, "date": day.isoformat(), "note": note})
             got = store.day_feedback(fp, day, day)
@@ -697,8 +713,12 @@ class PlanService:
             return _store_error_text(store) if store is not None else TEXT_DB
         rpe_v, pain_v, location, sharp_v = merged
         note = NOTE_DAY_PAIN if pain_v >= HOLD_PAIN or sharp_v else NOTE_DAY
-        if sharp is True and sharp_v:  # reported in this call, not kept from an earlier one
+        new = {"sharp": sharp_v}
+        held = rfd.holds_after(store, fp, rfd.SOURCE_DATE, day, self._today(), sharp, got[0] if got else None, new, log)
+        if sharp is True and sharp_v:  # reported in this call
             note = NOTE_DAY_SHARP
+        elif held:  # logged before, for this date or today (1.4.5)
+            note = NOTE_DAY_HELD
         answer: Dict[str, Any] = {
             "stored": True,
             "updated": not created,

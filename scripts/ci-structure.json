@@ -108,6 +108,7 @@
     "mcp2_compat",
     "own_data",
     "pg_store",
+    "red_flag_days",
     "plan_confirm",
     "server_instructions",
     "telemetry",

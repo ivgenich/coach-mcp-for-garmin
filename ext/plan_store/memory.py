@@ -8,6 +8,8 @@ import secrets
 import threading
 from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
 
+import red_flag_days
+
 from plan_store.base import (
     CLEANUP_STATES, DRAFT_DAYS, ENDED_DAYS, LIVE_STATES, META_ACCOUNT, META_INSTALL_TAG, META_MISMATCH, META_SALT,
     OPEN_STATUSES, PlanNotFound, STATUSES, TOKEN_DAYS, _account_or_none, _fp, _json, _profile, _small_version, _utcnow,
@@ -25,7 +27,7 @@ from plan_store.checks import (
 # --- in memory ------------------------------------------------------------------------------------------------
 
 
-class MemoryPlanStore:
+class MemoryPlanStore(red_flag_days.MemoryMarks):
     """The interface over dicts (tests, the evals). `clock` gives the time (UTC)."""
 
     def __init__(self, clock: Callable[[], dt.datetime] = _utcnow) -> None:
@@ -218,6 +220,7 @@ class MemoryPlanStore:
             ]
             for ka in acts:
                 del self.activity_feedback_rows[ka]
+            self._prune_red_flags(now.date())
         return {"plans": len(gone), "tokens": len(tokens), "day_feedback": len(days), "activity_feedback": len(acts)}
 
     def _delete_plan(self, pid: str) -> None:

@@ -128,15 +128,24 @@ RED_FLAG_NOTE = (
 RED_FLAG_LOG = "Sharp or worsening pain reported now is a red flag even if they ask to log it: say the sentence first."
 # 1.4.4: what log_feedback's and log_checkin's answers say when the call itself reports sharp pain. The model said the
 # sentence before the call, then closed with the note's milder advice (evals S16), so the note asks for it again and
-# leaves the milder advice out. A later call that does not give sharp gets the usual note: logged pain is no red flag.
+# leaves the milder advice out.
 _SAY_AGAIN = (
-    ' reported now is a red flag: say again in the message after this call, word for word: "'
+    ': say again in the message after this call, word for word: "'
     + RED_FLAG_REFERRAL_EN
     + '" Give no other training advice. Training guidance, not medical advice.'
 )
-RED_FLAG_STORED = "Sharp pain" + _SAY_AGAIN
-# log_checkin only: the symptoms whose cap is "rest"; get_daily_status gives the same sentence (CAP_ADVICE_REST_EN).
-RED_FLAG_STORED_SYMPTOMS = "A chest symptom, fever or body aches" + _SAY_AGAIN
+RED_FLAG_STORED = "Sharp pain reported now is a red flag" + _SAY_AGAIN
+# 1.4.5 (the owner's decision): once sharp pain is logged, the sentence holds for that whole date. What is stored
+# decides, not only the call's arguments (red_flag_days.py), so a later call that corrects the place, adds the effort
+# or gives pain 0 gets this note, never a milder one. Until 1.4.4 such a call got the usual note.
+RED_FLAG_HELD = (
+    "Sharp pain was logged for this date or earlier today; the red flag holds for the whole day, also after a later "
+    "answer of less or no pain" + _SAY_AGAIN
+)
+# log_checkin only: the stored symptoms whose cap is "rest"; get_daily_status gives the same sentence
+# (CAP_ADVICE_REST_EN). It names no symptom: the group holds unusual tiredness too, and a longer list here would teach
+# the model more red flags than RED_FLAG_NOTE has (1.4.5). A check-in corrected to other symptoms ends it.
+RED_FLAG_STORED_SYMPTOMS = "The symptoms in this check-in mean rest today" + _SAY_AGAIN
 
 # Rules v5 (1.3.0), the morning check-in (CHECKIN=on, ext/checkin.py). The fields of a record (null: not answered)
 # and the values each may hold; anything else reads as not answered. The two symptom groups are the IOC 2022

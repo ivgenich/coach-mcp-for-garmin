@@ -385,6 +385,9 @@ class SqlitePlanStore(_Durable, ps.MemoryPlanStore):
         "save_day_feedback",
         "day_feedback",
         "clear_day_feedback",
+        "mark_red_flag",
+        "red_flag_held",
+        "clear_red_flag",
         "save_activity_feedback",
         "activity_feedback",
         "activity_rpe_history",
@@ -413,7 +416,18 @@ class SqliteCheckinStore(_Durable, checkin_store.MemoryCheckinStore):
     """checkin_store's interface on the local file."""
 
     _TABLES = {"rows": "checkin.rows"}
-    _OPS = ("account_fp", "recorded_account", "save", "checkins", "clear", "clear_all", "retention")
+    _OPS = (
+        "account_fp",
+        "recorded_account",
+        "save",
+        "checkins",
+        "clear",
+        "clear_all",
+        "mark_red_flag",
+        "red_flag_held",
+        "clear_red_flag",
+        "retention",
+    )
 
     def __init__(self, db: LocalDB, clock: Callable[[], dt.datetime] = checkin_store._utcnow) -> None:
         checkin_store.MemoryCheckinStore.__init__(self, clock)
