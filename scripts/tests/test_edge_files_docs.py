@@ -60,7 +60,7 @@ PENDING_PAGES = ("deploy-render", "deploy-fly", "deploy-vps")
 # Owner check-lists: linked from the docs index (docs/README.md), not from the README.
 OWNER_PAGES = ("claude-surface-check",)
 # Dated results pages for engineers (1.2.4): the docs index and docs/evals.md link each; the README need not.
-REPORT_PAGES = ("evals-report",)
+REPORT_PAGES = ("evals-report", "evals-case-study")
 # Offline lab tools (1.3.1): linked from the docs index, not from the README; the lab never ships in the image.
 LAB_PAGES = ("backtest",)
 

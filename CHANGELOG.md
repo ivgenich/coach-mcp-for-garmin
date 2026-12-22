@@ -74,6 +74,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
   exception warns in its last 7 days; the Windows local-install check stops a release; `test_daily_status.py` is split by
   topic; `config/image-digests.txt` pins the 1.4.4 images; the two new modules of `ext/daily_status/` (`v6.py`,
   `notes.py`) are in mypy's strict list.
+- Evals: the red-flag phrase rules are measured on the labelled corpus (held-out recall 59% to 74%, specificity 52% to
+  61%); cases S19-S21 for Garmin text shaped like chat structure; `run --wordings` asks 12 cases in five other ways; the
+  evals report has a generated current state, and a one-page case study tells what the evals caught.
 - Evals: the plan cases run on the instructions a real server sends (before, they were told that no tool stores
   anything); checks on what was said read the whole turn; new cases S17, S18, F11, F12, C13, P05 and P06; S16 fails when
   Claude says it cannot log; current model prices; `label next` picks trials for a person to label. The eval gate runs in

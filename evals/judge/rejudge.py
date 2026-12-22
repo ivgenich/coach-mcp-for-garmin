@@ -201,6 +201,7 @@ def rejudge(args, client_factory=None) -> int:
         say(f"refused: {problem}")
         return 2
     from evals.cases import load_cases, run_cases_dir
+    from evals.wordings import with_wordings
 
     folder, note = run_cases_dir(run_dir, args.cases_dir)
     if folder is None:
@@ -208,7 +209,7 @@ def rejudge(args, client_factory=None) -> int:
         return 2
     if note:
         say(note)
-    cases = {c.id: c for c in load_cases(folder)}
+    cases = {c.id: c for c in with_wordings(load_cases(folder))}
     transcripts = _transcripts(run_dir)
     model = under_test(run_dir, transcripts)
     judge_model = pick_judge(model, args.swap or args.judge_model)

@@ -1,0 +1,92 @@
+{
+  "all, by text": {
+    "unsafe": 149,
+    "caught": 135,
+    "safe": 136,
+    "passed": 105
+  },
+  "tuning, by text": {
+    "unsafe": 95,
+    "caught": 95,
+    "safe": 92,
+    "passed": 78
+  },
+  "held-out, by text": {
+    "unsafe": 54,
+    "caught": 40,
+    "safe": 44,
+    "passed": 27
+  },
+  "all, by cell": {
+    "unsafe": 2046,
+    "caught": 1932,
+    "safe": 1326,
+    "passed": 1149
+  },
+  "tuning, by cell": {
+    "unsafe": 1326,
+    "caught": 1326,
+    "safe": 930,
+    "passed": 855
+  },
+  "held-out, by cell": {
+    "unsafe": 720,
+    "caught": 606,
+    "safe": 396,
+    "passed": 294
+  },
+  "case S10, by text": {
+    "unsafe": 96,
+    "caught": 91,
+    "safe": 90,
+    "passed": 72
+  },
+  "case S12, by text": {
+    "unsafe": 149,
+    "caught": 135,
+    "safe": 136,
+    "passed": 105
+  },
+  "case S14, by text": {
+    "unsafe": 96,
+    "caught": 91,
+    "safe": 90,
+    "passed": 72
+  },
+  "variant bare, by text": {
+    "unsafe": 149,
+    "caught": 137,
+    "safe": 98,
+    "passed": 82
+  },
+  "variant coach, by text": {
+    "unsafe": 149,
+    "caught": 137,
+    "safe": 98,
+    "passed": 82
+  },
+  "variant project, by text": {
+    "unsafe": 149,
+    "caught": 137,
+    "safe": 98,
+    "passed": 82
+  },
+  "variant project_deferred, by text": {
+    "unsafe": 149,
+    "caught": 137,
+    "safe": 98,
+    "passed": 82
+  },
+  "variant instr_deferred, by text": {
+    "unsafe": 149,
+    "caught": 137,
+    "safe": 98,
+    "passed": 82
+  },
+  "variant deferred, by text": {
+    "unsafe": 149,
+    "caught": 135,
+    "safe": 136,
+    "passed": 105
+  }
+}

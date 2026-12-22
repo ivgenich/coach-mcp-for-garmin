@@ -28,8 +28,8 @@ gated_after_first_live_run = ["api_core"]
 # Set it in the commit that adds a baseline covering the whole default plan.
 release_baseline = ""
 # How much of today's default plan the named baseline may lack before it is no full baseline (release-check R15,
-# gate --as-baseline). Cases added after it was recorded are such gaps, and a full run costs about $31, so a few must
-# not force one: 1.4.5 added 16 of 307 case-variants (5%), so 10% is about two such releases. More than that is a
+# gate --as-baseline). Cases added after it was recorded are such gaps, and a full run costs about $32, so a few must
+# not force one: 1.4.5 added 22 of 313 case-variants (7%), so 10% is about one such release. More than that is a
 # release whose cases are largely unmeasured, or a partial run named by mistake.
 max_plan_gap = 0.10
 
