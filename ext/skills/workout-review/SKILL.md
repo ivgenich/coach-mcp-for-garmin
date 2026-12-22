@@ -28,7 +28,8 @@ language):
    "detailed" only when the athlete asks for every rep or every length, or when a length's number is
    needed: only "detailed" gives each length's `n`.
 3. Give the answer first, in one or two sentences: how many reps landed in each band (in_range, near,
-   off), as the analysis counts them.
+   off), as the analysis counts them. With no linked workout, a set that holds every lap of a run or
+   ride is a steady session's laps: call it that, never intervals or reps.
 4. Then the evidence, per set: its `pct` and `bands` as given. `pct` is the set's mean as a % of the
    middle of its target range, not a distance outside the range: never work out a difference yourself.
    A swim set has seconds only (`fade_s` is the last rep minus the first, positive when slower):

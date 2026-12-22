@@ -83,7 +83,8 @@ bands are this server's own, not TrainingPeaks' colours.
 **No planned workout.** Laps of at least 10 s split into work and easy by power (a ride with power) or speed
 at the largest gap, when the work laps average at least 1.25 times the easy ones; otherwise every lap is work.
 Similar laps still form sets with mean, spread and fade, but every target is null and `missing` says so. A
-target is never made up.
+target is never made up. So a steady run with auto-laps is one set of every lap: the tool's description and the
+workout-review skill tell the model to call it a steady session, not intervals.
 
 **Sets.** Consecutive reps with the same target and a duration (a run or swim: or distance) within 10% of
 the first rep's, two or more. Fade is first minus last as a percent of the first (positive: the last rep was

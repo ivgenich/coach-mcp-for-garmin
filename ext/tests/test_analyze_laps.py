@@ -50,6 +50,24 @@ class Split(unittest.TestCase):
         self.assertLess(time.perf_counter() - started, 3.0)
 
 
+class Steady(unittest.TestCase):
+    """Review 1.4.5 (A2): a steady run's auto-laps are one set of every lap, and the served texts say how to read it."""
+
+    def test_a_steady_run_is_one_set_and_the_description_says_so(self):
+        out, _ = analyze.run("run_steady")
+        self.assertFalse(out["workout"]["linked"])
+        self.assertEqual(len(out["sets"]), 1)
+        tools = []
+
+        class App:
+            def tool(self):
+                return lambda fn: tools.append(fn) or fn
+
+        aa.register_tools(App(), lambda: None)
+        words = "a set of every lap is a steady session's laps, not intervals"
+        self.assertIn(words, " ".join(tools[0].__doc__.split()))
+
+
 class Caps(unittest.TestCase):
     def test_the_caps_are_the_file_readers(self):
         self.assertEqual((aa.rules.LAPS_MAX, aa.rules.LENGTHS_MAX), (analyze_fit.MAX_LAPS, analyze_fit.MAX_LENGTHS))

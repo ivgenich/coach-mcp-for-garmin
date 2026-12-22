@@ -269,7 +269,8 @@ def register_tools(app: Any, get_client: Callable[[], Any], key_mode: bool = Fal
         per 25 m. Also the threshold used and the context Garmin shares (last night's sleep, readiness, the day
         before's activities). With the athlete's log_feedback record for it, a "feedback" block: rpe, sRPE and
         felt_harder_than_usual (rated harder than their usual for such sessions; an effort note, nothing more).
-        Explain its numbers; do not recompute them. A value in "missing" is missing: say so.
+        Explain its numbers; do not recompute them. A value in "missing" is missing: say so. With no linked workout, a
+        set of every lap is a steady session's laps, not intervals.
 
         A set's pct is its mean as a % of the middle of the target range (100 = the middle), not a distance from
         the range; fade_pct is the first rep minus the last, in % of the first (positive: the last was lower or

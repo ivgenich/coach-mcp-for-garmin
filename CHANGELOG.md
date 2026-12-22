@@ -49,6 +49,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
   session values in `missing` (not an empty text or a negative heart rate, which mean no value); its text starts with the doctor sentence on a red-flag day and then has no
   "Recommendation:" line (the answer's fields stay). `log_feedback` for a session of
   a finished plan (the day after its race) asks for the same call by date.
+- The `analyze_activity` description and the workout-review skill say that with no linked workout a set of every lap is
+  a steady session's laps, not intervals.
 - `analyze_activity` reads at most 1,000 laps and 5,000 pool lengths and says when it left some out.
 - `get_activity_fit_data` bounds every list of its answer, a multisport file's sessions included.
 - Maintainers: the build and the start fail when upstream's client wrappers or its FIT drift change shape; a scan
