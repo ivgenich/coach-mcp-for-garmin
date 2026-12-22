@@ -10,6 +10,11 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ### Added
 
+- `scripts/backup.py` saves plans, feedback and morning check-ins from Railway to your computer, and restores them.
+- `scripts/deploy-all.py` deploys the app, the worker and the scheduler in turn, checks that each is live and on the same
+  version, and can be resumed; a service is not deployed again while the deployment this command made is still the newest
+  and live.
+- A workflow publishes `server.json` to the MCP Registry when a release is published, behind the `release` approval.
 - `get_daily_status` says on race day and the day before, for a race in the active plan, that its rules judge training
   days, not a race (`race_note`). For three days after a check-in with symptoms it asks for today's check-in
   (`symptom_note`). Neither changes the level, the flags, the recommendation or the rules version.
@@ -22,6 +27,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ### Changed
 
+- The plan export holds the morning check-ins (90 days at most) and has a packed form, `--packed`; older files still
+  import.
 - CI: the Monday scan of the published images also runs after a failed step. `scripts/ci-local.sh --changed` compares with
   the rc branch, runs more of CI's quick checks, and every run stops on venvs built from older pins.
 - The start check of garminconnect's functions reads each one once per process.
@@ -50,6 +57,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ### Fixed
 
+- After a failed scheduler build, `scripts/deploy-all.py` corrects the deploy record, so the pre-race freeze compares with
+  what runs.
 - Setup page: a login error that only holds the digits 429 inside an id or an address no longer closes the page for an
   hour.
 - One Garmin field of an unexpected type no longer fails `get_daily_status`, `get_weekly_status`, `compare_periods`,
