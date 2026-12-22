@@ -27,7 +27,7 @@ def rep_target(
         if kind == "power":
             if unit == "percent":
                 if ftp is None:
-                    return None, "the target is in % FTP and Garmin gave no FTP"
+                    return None, "the target is in % of threshold power and no threshold power is known"
                 low, high = low * ftp / 100.0, high * ftp / 100.0
             return {"kind": "power", "low": low, "high": high}, None
         if kind == "pace":
