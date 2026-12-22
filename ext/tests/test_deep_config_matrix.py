@@ -104,7 +104,7 @@ MAIN_DEFAULT_TOOLS = frozenset(
 # with "No data:" texts read for their reason, and "never recompute or adjust results"): the switches off must keep
 # them word for word.
 MAIN_INSTRUCTIONS_SHA256 = "d46a12ab47d89018388889913738c9f6e41e84e93f29c4d015b1e6d2049015c2"
-MAIN_KEYMODE_INSTRUCTIONS_DIGEST = "f0e006bc112bb585fb5b10c718d196880db2fa1374f0150aeaba0a6cbc3a2774"
+MAIN_KEYMODE_INSTRUCTIONS_DIGEST = "f2ff2de1b420869d9594d56e9e92e05cb85b5d254b6ce0ef2ca514aa907644a5"
 
 HISTORY_TOOLS = frozenset({"find_similar_weeks", "search_history"})
 PLAN_READ = frozenset({"plan_assess", "plan_get", "plan_preview"})
