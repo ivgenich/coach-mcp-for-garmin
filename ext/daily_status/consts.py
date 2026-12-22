@@ -147,7 +147,7 @@ RED_FLAG_HELD = (
 # log_checkin only: the stored symptoms whose cap is "rest"; get_daily_status gives the same sentence
 # (CAP_ADVICE_REST_EN). It names no symptom: the group holds unusual tiredness too, and a longer list here would teach
 # the model more red flags than RED_FLAG_NOTE has (1.4.5). A check-in corrected to other symptoms ends it.
-RED_FLAG_STORED_SYMPTOMS = "The symptoms in this check-in mean rest today" + _SAY_AGAIN
+RED_FLAG_STORED_SYMPTOMS = "The symptoms in this check-in mean rest" + _SAY_AGAIN
 
 # Rules v5 (1.3.0), the morning check-in (CHECKIN=on, ext/checkin.py). The fields of a record (null: not answered)
 # and the values each may hold; anything else reads as not answered. The two symptom groups are the IOC 2022

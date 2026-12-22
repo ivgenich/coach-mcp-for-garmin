@@ -184,9 +184,9 @@ class RedFlagDay(Case):
         keys = list(out)
         self.assertLess(keys.index("red_flag_note"), keys.index("race_note"))
         self.assertIn(ds.RED_FLAG_REFERRAL_EN, out["red_flag_note"])
-        self.assertLess(
-            out["text"].index(sc.md_escape(out["red_flag_note"])), out["text"].index(sc.md_escape(ds.RACE_NOTE_EN))
-        )
+        lines = [line for line in out["text"].split("\n") if line.startswith("- ")]
+        self.assertEqual(lines[0], "- " + sc.md_escape(out["red_flag_note"]))
+        self.assertIn("- " + sc.md_escape(ds.RACE_NOTE_EN), lines)
 
     def test_a_rest_cap_says_it_already(self):
         out = self.status(morning=morning(checkin(symptoms="chest_fever_aches"), held=True))

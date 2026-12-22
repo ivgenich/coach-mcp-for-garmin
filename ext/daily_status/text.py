@@ -324,7 +324,9 @@ def _daily_lines(status: Dict[str, Any], f: _Fmt, compact: int) -> Tuple[str, Li
     lines.append(("recommendation", f"Recommendation: {f.bold(rec_text)}"))
     for key in NOTE_KEYS:  # fixed sentences (1.4.5): whole, never dropped, and not counted in MAX_WORDS
         sentence = note_text(status, key)
-        if sentence:
+        if sentence and key == "red_flag_note":  # before everything else
+            lines.insert(0, (key, f.esc(sentence)))
+        elif sentence:
             lines.append((key, f.esc(sentence)))
     checkin = _checkin_txt(status)
     if checkin:

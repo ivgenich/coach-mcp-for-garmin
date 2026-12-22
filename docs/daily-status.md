@@ -383,7 +383,7 @@ switched off, a database that does not answer) is left out.
 
 **`red_flag_note`**, on today's report once sharp pain was logged today, with `log_feedback` or `log_checkin`, also
 when "pain 0" was logged after it: "Sharp pain was logged today." and the referral sentence of row 0 above. It is the
-first of the notes and Claude says it first. The pain cap still follows the stored values, so after "pain 0" the
+first of the notes and the first line of the report text, and Claude says it first. The pain cap still follows the stored values, so after "pain 0" the
 recommendation can read as if nothing was logged: the sentence stands over it. It is left out when a `rest` cap
 already gives the sentence.
 
