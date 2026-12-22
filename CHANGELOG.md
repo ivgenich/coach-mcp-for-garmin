@@ -8,6 +8,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+## [1.4.5] - 2026-12-22
+
 ### Added
 
 - `scripts/backup.py` saves plans, feedback and morning check-ins from Railway to your computer, and restores them.
