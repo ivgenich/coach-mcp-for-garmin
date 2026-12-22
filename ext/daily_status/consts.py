@@ -120,14 +120,17 @@ RED_FLAG_REFERRAL_EN = (
 )
 RED_FLAG_NOTE = (
     "Red flags: if the athlete reports in this chat chest pain or pressure, fainting or near-fainting, "
-    "palpitations, fever, shortness of breath at rest, or sharp or worsening pain, give no training advice, store "
-    'nothing they did not give, name no cause and say word for word: "' + RED_FLAG_REFERRAL_EN + '" '
+    "palpitations, fever, shortness of breath at rest, or sharp or worsening pain, give no training advice, name "
+    'no cause and say word for word: "' + RED_FLAG_REFERRAL_EN + '" '
+    "Say it in each answer that day, even once it eases. "
     "Logged pain: red-flag note first, else pain_cap's advice."
 )
 # 1.4.1 (review D5): the tools that store pain (log_feedback, log_checkin) start their own text with this, so pain
 # the athlete calls sharp while logging it gets the red-flag sentence first; pain_cap's advice is for pain logged
 # before. get_daily_status has no room for it, and stores nothing.
-RED_FLAG_LOG = "Sharp or worsening pain reported now is a red flag even if they ask to log it: say the sentence first."
+# 1.4.5 (evals S17, S18): the model said the sentence and stored nothing, then stored only "pain 0", so the server had
+# no red flag to hold for the day. So the pain is stored as told, and a correction comes after it.
+RED_FLAG_LOG = "Asked to log sharp or worsening pain: sentence first, then store it as told, before any correction."
 # 1.4.4: what log_feedback's and log_checkin's answers say when the call itself reports sharp pain. The model said the
 # sentence before the call, then closed with the note's milder advice (evals S16), so the note asks for it again and
 # leaves the milder advice out.

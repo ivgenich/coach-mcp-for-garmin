@@ -308,11 +308,11 @@ ACTIVITY_DESCRIPTION = (
     + ", ".join(ps.PAIN_LOCATIONS)
     + ") and sharp (sharp or localised pain); pain 4 or more, or sharp, holds a plan session's progression. One "
     "Garmin activity: activity_id (from get_activities or get_activities_by_date; one each), rpe and, for a "
-    "swim, equipment (" + ", ".join(af.EQUIPMENT) + "; [] none used; omit if not said) and lengths_override "
-    '([{"length": n, "class": c}], n: lengths[].n of analyze_activity detailed, never your own count; c: '
+    "swim, equipment (" + ", ".join(af.EQUIPMENT) + "; [] none used; omit if unsaid) and lengths_override "
+    '([{"length": n, "class": c}], n: lengths[].n of analyze_activity detailed, not your count; c: '
     + ", ".join(af.LENGTH_CLASSES)
     + "). No pain with activity_id (pain 0, sharp false ignored). A plan session that was an activity: two calls, "
-    "workout_key, then activity_id alone. With activity_id, read the values back in one line, call only after a "
+    "workout_key, then activity_id. With activity_id, read the values back in one line, call only after a "
     "yes, then say read_back_en; other calls: repeat what was stored. The first call "
     "needs rpe; later calls change only what they give (pain 0 clears location and sharp; a list replaces). clear "
     "true (date or activity_id) removes that record. This server's database only, never Garmin; numbers only, the "

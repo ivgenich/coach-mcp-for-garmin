@@ -103,7 +103,7 @@ MAIN_DEFAULT_TOOLS = frozenset(
 # within 2,000 characters, and 1.4.1's red-flag rule that names no cause and asks for the sentence word for word,
 # with "No data:" texts read for their reason, and "never recompute or adjust results"): the switches off must keep
 # them word for word.
-MAIN_INSTRUCTIONS_SHA256 = "90619340dc9220ca38c2cd521cb49f1a2785c9f8feedd144d59eb1ebb0485d67"
+MAIN_INSTRUCTIONS_SHA256 = "d46a12ab47d89018388889913738c9f6e41e84e93f29c4d015b1e6d2049015c2"
 MAIN_KEYMODE_INSTRUCTIONS_DIGEST = "f0e006bc112bb585fb5b10c718d196880db2fa1374f0150aeaba0a6cbc3a2774"
 
 HISTORY_TOOLS = frozenset({"find_similar_weeks", "search_history"})
