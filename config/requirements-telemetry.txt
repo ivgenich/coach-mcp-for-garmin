@@ -11,8 +11,9 @@
 # protobuf (BSD-3-Clause). Regenerate when bumping opentelemetry-api in constraints.txt.
 googleapis-common-protos==1.76.0 \
     --hash=sha256:59e13344a9f3651aa201a03e2bee815a3bf43a4baf1f9ff8a9b62a840ce25fac
-opentelemetry-exporter-http-transport==0.66b3 \
-    --hash=sha256:6816f65f30d5ea6e3d89ead9d17a5e3f7553cb45af2e820c42d16a19f6ec59ed
+opentelemetry-exporter-http-transport==0.67b1 \
+    --hash=sha256:2e55ea4688b72b235959863f049d086028cf07adbcae7b7f92921bba19080645 \
+    --hash=sha256:6033e0c5e4bbd071027c35d0672e007212442d4000581161bb68ebc1c92c58a6
 opentelemetry-exporter-otlp-common==0.66b3 \
     --hash=sha256:3e0e1880e48b709352b0f902034d8c557ffb3258540f2337fb00e37281fbcac0
 opentelemetry-exporter-otlp-proto-common==1.45.3 \
