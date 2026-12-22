@@ -36,7 +36,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - Evals: the plan cases run on the instructions a real server sends (before, they were told that no tool stores
   anything); checks on what was said read the whole turn; new cases S17, S18, F11, F12, C13, P05 and P06; S16 fails when
   Claude says it cannot log; current model prices; `label next` picks trials for a person to label. The eval gate runs in
-  the Evals workflow and as release-check R15, report only until a full baseline is committed.
+  the Evals workflow and as release-check R15, report only until a full baseline is committed;
+  R15 refuses one that lacks more than 10 % of the default plan. S16 to S18 fail when the referral is taken back or
+  replaced by milder advice; the race, symptom and red-flag cases need the server's own note.
 - Docs: what the evals have shown, where Claude loads skills, and that the Railway templates are not published yet.
 
 ### Fixed
