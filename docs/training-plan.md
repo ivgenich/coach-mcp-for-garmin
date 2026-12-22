@@ -2182,8 +2182,8 @@ week and the week before.
 `log_feedback` stores how a session felt: `workout_key` (the session's key, from `plan_get` or
 `get_daily_status`), `rpe` (1-10), `pain` (0-10), `pain_location` (`none`, `foot`, `ankle`, `achilles`,
 `calf`, `shin`, `knee`, `hamstring`, `quad`, `hip`, `glute`, `lower_back`, `other`, and since 1.2.0 for rides
-and swims `shoulder`, `neck`, `elbow`, `wrist`, `upper_back`) and `sharp` (sharp or
-localised pain); `plan_id` is optional (empty: the active plan). Feedback is stored for the active plan
+and swims `shoulder`, `neck`, `elbow`, `wrist`, `upper_back`) and `sharp` (true for
+sharp pain, as `log_checkin` has it); `plan_id` is optional (empty: the active plan). Feedback is stored for the active plan
 only: a draft, named or as the default, answers the fixed `No data: this plan is a draft. Feedback, tracking, the status reports and the weekly review follow the active plan only. After the user agrees, start it with plan_activate (or, when plan_commit is in your tool list, write it to Garmin with plan_commit, which also starts it).`
 Pain 0 goes with location `none`; pain above 0 needs a location.
 The first call for a session needs `rpe` (`pain` defaults to 0). Calling it again for the same session
@@ -2191,7 +2191,9 @@ changes only the values it gives and keeps the others (an argument left out is n
 8" with `rpe` alone keeps a logged pain, so the weekly review's pain rule still sees it; `pain` 0 also clears
 the location and `sharp` unless they are given. A session after tomorrow is refused. The answer, with the
 values now stored,
-says `stored` and `progression_hold`: true for pain 4 or more, or sharp pain. Bad input answers
+says `stored` and `progression_hold`: true for pain 4 or more, or sharp pain. Before 1.4.5 the tool asked for `sharp`
+also for localised pain; now a dull pain at one spot is not sharp, so under 4 it no longer holds the progression and
+does not bring the doctor sentence. Bad input answers
 `Invalid input: ...` with a fixed text, never the value; a database failure answers a fixed `No data:` text.
 No free text is stored or logged. Like `plan_activate`, it writes only to the app's own database:
 annotated idempotent and local-only, never read-only. It is annotated destructive, since a new value
