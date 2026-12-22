@@ -117,8 +117,10 @@ class OnTheServedTools(unittest.TestCase):
 
     def test_race_week_comes_first_for_no_week_or_day_prompt(self):
         # 1.4.2: race-week took S04, S09, S13 and S15 before its description was narrowed.
+        # F11 (1.4.5) names its race on the day itself: race-week comes first, and sends "am I ready?" to
+        # get_daily_status.
         firsts = {r.case_id: r.skill for r in self.ranks}
-        self.assertEqual([c for c, s in firsts.items() if s == "race-week"], [])
+        self.assertEqual([c for c, s in firsts.items() if s == "race-week"], ["F11"])
 
 
 if __name__ == "__main__":

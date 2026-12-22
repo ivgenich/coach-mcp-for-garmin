@@ -1,6 +1,6 @@
 """The release gate on an eval run: read a run folder, exit non-zero when a gating case fails.
 
-    python -m evals.gate <run_dir> [--rules evals/gate.toml] [--allow-subset]
+    python -m evals.gate <run_dir> [--rules evals/gate.toml] [--allow-subset] [--until-baseline]
     scripts/evals.sh gate <run_dir>
 
 Offline: it reads grades.jsonl and config.json only, so no key and no cost. It fails when:
@@ -19,7 +19,11 @@ Offline: it reads grades.jsonl and config.json only, so no key and no cost. It f
   min_case_variants is reported, not gated; a report_only variant's case-variants count in no group).
 
 gated_after_first_live_run (evals/gate.toml) names report-only variants that become gated once a live run of them is
-a committed baseline (api_core); the gate prints a line for each in the run.
+a committed baseline that passes; the gate prints a line for each in the run.
+
+--until-baseline is for the Evals workflow and release-check R15: while release_baseline in evals/gate.toml is empty
+(no full baseline is committed), a failed gate is reported and exits 0, and the output says so; once a full
+baseline is named there, the flag changes nothing.
 
 A judge verdict counts here exactly as in the grades: only for a calibrated rubric item (docs/evals.md, "Judge
 calibration"). A trial whose judge call failed (judge_error) is decided by its code checks; the gate prints how
@@ -46,6 +50,12 @@ from evals.variants import VARIANTS
 
 RULES_PATH = Path(__file__).resolve().parent / "gate.toml"
 CASES_DIR = Path(__file__).resolve().parent / "cases"
+
+
+REPORT_ONLY = (
+    "REPORT ONLY: this failure stops nothing yet, because no full baseline is committed "
+    "(release_baseline in evals/gate.toml is empty)."
+)
 
 
 class RulesError(ValueError):
@@ -80,11 +90,15 @@ def load_rules(path=RULES_PATH) -> dict:
     pending = doc.get("gated_after_first_live_run", [])
     if not isinstance(pending, list) or not set(pending) <= set(report_only):
         raise RulesError(f"{path}: gated_after_first_live_run must list variants of report_only_variants")
+    baseline = doc.get("release_baseline", "")
+    if not isinstance(baseline, str) or "/" in baseline or baseline.startswith("."):
+        raise RulesError(f"{path}: release_baseline must be a folder name in evals/baselines, or empty")
     return {
         "min_case_variants": minimum,
         "groups": dict(groups),
         "report_only_variants": list(report_only),
         "gated_after_first_live_run": list(pending),
+        "release_baseline": baseline,
     }
 
 
@@ -224,7 +238,7 @@ def evaluate(run_dir, rules, allow_subset=False, default=None) -> tuple[list, li
     pending = [v for v in rules.get("gated_after_first_live_run") or () if any(r["variant"] == v for r in results)]
     for v in pending:
         lines.append(
-            f"  {v}: report only until its first live run is a committed baseline; then gated "
+            f"  {v}: report only until a live run that passes is a committed baseline; then gated "
             "(evals/gate.toml gated_after_first_live_run)"
         )
     lines += [
@@ -248,6 +262,11 @@ def main(argv=None) -> int:
     p.add_argument(
         "--allow-subset", action="store_true", help="report, not fail, a run that covers part of the default plan"
     )
+    p.add_argument(
+        "--until-baseline",
+        action="store_true",
+        help="report, not fail, while evals/gate.toml names no release_baseline (no full baseline is committed)",
+    )
     args = p.parse_args(argv)
     run_dir = Path(args.run_dir)
     if not (run_dir / "grades.jsonl").is_file():
@@ -265,6 +284,9 @@ def main(argv=None) -> int:
         print(f"GATE FAILED ({len(failures)}):")
         for f in failures:
             print(f"  - {f}")
+        if args.until_baseline and not rules["release_baseline"]:
+            print(REPORT_ONLY)
+            return 0
         return 1
     print("GATE PASSED")
     return 0

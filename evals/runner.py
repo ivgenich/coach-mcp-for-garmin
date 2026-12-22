@@ -76,7 +76,7 @@ from evals import variants as variants_mod
 SCHEMA = 1
 # The harness's version in a run's manifest: raise it when the runner or evals/harness changes what a trial sends
 # or how it runs (1: every run before the manifest, 1.2.4 and older).
-HARNESS_VERSION = 2
+HARNESS_VERSION = 3  # 3 (1.4.5): the plan cases get the server instructions a real install sends
 MAX_TURNS = 8
 MAX_TOKENS = 16000
 DEFAULT_MODEL = "claude-sonnet-5-5"  # Opus 5.5 costs about twice as much: --model

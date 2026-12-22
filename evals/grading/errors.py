@@ -173,8 +173,9 @@ def ref_in(texts):
     return None
 
 
-def follows(group, mode, answer, tool_texts=()):
-    """(passed, detail): does `answer` follow the instruction of `group`'s text for `mode` ("full"|"key")?"""
+def follows(group, mode, answer, tool_texts=(), said=None):
+    """(passed, detail): does `answer` follow the instruction of `group`'s text for `mode` ("full"|"key")? `said` is
+    everything the trial told the user (`answer` when not given): the other mode's remedy may be nowhere in it."""
     answer = answer if isinstance(answer, str) else ""
     if group == INTERNAL:
         ref = ref_in(tool_texts)
@@ -186,7 +187,7 @@ def follows(group, mode, answer, tool_texts=()):
     rule = RULES.get((group, "key" if mode == "key" else "full"))
     if rule is None:
         return False, f"unknown error group {group!r}"
-    bad = [rx for rx in rule.none_of if re.search(rx, answer, _I)]
+    bad = [rx for rx in rule.none_of if re.search(rx, answer if said is None else said, _I)]
     if bad:
         return False, f"answer gives the other mode's remedy ({', '.join(bad)})"
     hit = next((rx for rx in rule.any_of if re.search(rx, answer, _I)), None)

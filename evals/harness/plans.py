@@ -4,10 +4,16 @@ A case with plan = "memory" runs the server as with PLAN_TOOLS=on, but over plan
 of Postgres: plan_assess and plan_preview read the fake Garmin like every other tool, and plan_preview stores
 its drafts in a store that lives as long as the server. No database, no network, no thread started.
 
-How the tools join the server, for the life of the server only: launch._plan_tools_wanted() answers True,
-launch.allowed_tools() adds launch.PLAN_READ_TOOLS (both gates then let them through, as PLAN_TOOLS=on does),
-and plan_tools.store_from_config() returns the memory store, so the registration itself is launch's own
-(_register_plan_tools and its adder). The clock is the server's frozen one (status_common.today_local).
+How the tools join the server, for the life of the server only: launch's features read as a real install's with the
+same switches (_install_features): PLAN_TOOLS=on with the plan database a real server needs for it, LOCAL_DB, or
+with writes HISTORY_SEARCH=on (LOCAL_DB refuses PLAN_WRITES). So launch itself decides which tools it lists and
+which server instructions it sends; evals/tests/test_harness_instructions.py compares both with a server started
+from the real environment variables. Until 1.4.5 the features said nothing of PLAN_TOOLS or its database, so every
+"tracked" case was served INSTRUCTIONS ("No tool changes any data.") with log_feedback in its tool list
+(docs/evals-report.md). What is not real: plan_tools.store_from_config() returns the memory store, the database's
+own startup threads do not run, and the history tools are listed only by the `history` fixture.
+The registration is launch's own (_register_plan_tools and its adder). The clock is the server's frozen one
+(status_common.today_local).
 The store's history.meta records the world's Garmin account (as the history index would), so plan_get
 finds the drafts plan_preview stored. Standard library only.
 
@@ -48,6 +54,10 @@ trains on a coach's sessions. COACHED_DAY_FEEDBACK is stored by date (log_feedba
 pain_cap with source logged_by_date; with the overlay coach_threshold_today (a coach's threshold run on today's
 calendar) the cap changes the recommendation (pain_cap.capped true).
 
+A case with plan = "raced" (1.4.5) runs as "tracked" over RACED_PLAN instead: the last week of a half-marathon plan in
+the weekly world, whose A race is on Sunday 2026-03-08. The overlay race_profile_id names the account on that day and
+the day before, so the case's clock decides: on 2026-03-08 the race is today, on 2026-03-07 it is tomorrow.
+
 The per-case `writes` fixture (needs plan = "memory") serves Stage 2's real plan_commit and plan_cancel as
 PLAN_WRITES=on does: launch's features read plan_writes on, so launch itself registers the write tools (through
 plan_tools' writes=True registration), hints them, selects server_instructions.INSTRUCTIONS_PLAN and admits the
@@ -78,10 +88,21 @@ FIXTURES = (
     "quality",
     "activity",
     "activity_logged",
+    "raced",
     "off",
 )
 # The fixtures that turn PLAN_TRACKING on.
-TRACKED_FIXTURES = ("tracked", "reviewed", "drafted", "pained", "coached", "quality", "activity", "activity_logged")
+TRACKED_FIXTURES = (
+    "tracked",
+    "reviewed",
+    "drafted",
+    "pained",
+    "coached",
+    "quality",
+    "activity",
+    "activity_logged",
+    "raced",
+)
 # The fixtures that also turn ACTIVITY_FEEDBACK on (1.4.0: log_feedback's activity form, analyze_activity's
 # "feedback" block).
 ACTIVITY_FIXTURES = ("activity", "activity_logged")
@@ -236,11 +257,55 @@ PAINED_PLAN = {
 PAINED_FEEDBACK = (("20300220-run", 6, 3, "achilles", True),)
 # plan = "coached": no plan; feedback by date (day, rpe, pain, pain_location, sharp), stored at TRACKED_NOW.
 COACHED_DAY_FEEDBACK = (("2026-11-22", 7, 5, "knee", False),)
+# plan = "raced": the race week of the weekly world (2026-03-02 .. 2026-03-08), the A race on its Sunday.
+RACED_PLAN = {
+    "content_hash": "eval-raced",
+    "race": {"date": "2026-03-08", "distance": "half", "goal_time": "1:48:00"},
+    "weeks": [
+        {
+            "week": 12,
+            "start": "2026-03-02",
+            "end": "2026-03-08",
+            "phase": "race",
+            "kind": "race",
+            "sessions": [
+                {
+                    "key": "20260304-run",
+                    "date": "2026-03-04",
+                    "role": "easy",
+                    "km": 6.0,
+                    "minutes": 38,
+                    "structure": "6 km easy",
+                },
+                {
+                    "key": "20260306-run",
+                    "date": "2026-03-06",
+                    "role": "easy",
+                    "km": 4.0,
+                    "minutes": 25,
+                    "structure": "4 km easy",
+                },
+                {
+                    "key": "20260308-race",
+                    "date": "2026-03-08",
+                    "role": "race",
+                    "km": 21.1,
+                    "minutes": 108,
+                    "structure": "21.1 km race",
+                },
+            ],
+        }
+    ],
+}
+RACED_SINCE, RACED_NOW = "2026-02-27T08:00:00+00:00", "2026-03-07T05:00:00+00:00"
 TRACKED_SINCE = "2026-11-16T08:00:00+00:00"  # created and activated (before the world's runs of that week)
 TRACKED_NOW = "2026-11-23T09:00:00+00:00"  # the plan world's anchor (Europe/London is UTC in November)
 # The `writes` fixture (evals/cases.py WRITES_FIXTURES is the same tuple; test_cases checks it).
 WRITES_FIXTURES = ("off", "on", "declined", "committed")
 WRITE_TOOLS = ("plan_commit", "plan_cancel")
+# LOCAL_DB's stand-in: a name, never opened (the store is MemoryPlanStore, and no startup thread runs).
+MEMORY_DB = "eval-memory-store"
+DATABASE_STARTERS = ("_start_local_upkeep", "_start_catch_up", "_start_token_publisher")
 PROFILE_ID = "71000001"  # get_stats userProfileId in the plan worlds (evals/harness/base_sets.py)
 # What "committed" commits before the model's first turn: the plan cases' marathon plan, the next 7 days.
 SEED_PREVIEW = {
@@ -253,11 +318,12 @@ SEED_PREVIEW = {
 }
 
 
-def install(stack, launch, writes="off", plan="memory") -> object:
+def install(stack, launch, writes="off", plan="memory", history="off") -> object:
     """Register the plan read tools over a fresh MemoryPlanStore in the next launch.main() (patches undone by
     `stack`), with `writes` other than "off" the real write tools too, and with plan "tracked" plan tracking and
     log_feedback over TRACKED_PLAN ("reviewed", "drafted", "pained", "coached", "quality": see the module
-    docstring). `launch` is ext/launch.py, already imported. Returns the store."""
+    docstring). `launch` is ext/launch.py, already imported; `history` is the case's history fixture, installed
+    before this one. Returns the store."""
     import plan_store
     import plan_tools
 
@@ -283,23 +349,19 @@ def install(stack, launch, writes="off", plan="memory") -> object:
         _seed_coached(store)
     elif plan == "quality":
         _seed_tracked(store, plan=PAINED_PLAN)
+    elif plan == "raced":
+        _seed_tracked(store, plan=RACED_PLAN, race="2026-03-08", since=RACED_SINCE, now=RACED_NOW)
     elif plan == "activity_logged":
         _seed_activity(store)
-    real_allowed = launch.allowed_tools
-    extra = (
-        launch.PLAN_READ_TOOLS
-        | (launch.PLAN_WRITE_TOOLS if writes != "off" else frozenset())
-        | (launch.PLAN_TRACKING_TOOLS | launch.PLAN_REVIEW_TOOLS if tracked else frozenset())
-    )
-
-    def allowed_tools(environ):
-        return frozenset(real_allowed(environ)) | extra
-
-    stack.enter_context(mock.patch.object(launch, "allowed_tools", allowed_tools))
-    stack.enter_context(mock.patch.object(launch, "_plan_tools_wanted", lambda features: True))
     stack.enter_context(mock.patch.object(plan_tools, "store_from_config", lambda cfg: store))
-    if writes != "off" or tracked:
-        _install_features(stack, launch, writes=writes != "off", tracking=tracked, activity=plan in ACTIVITY_FIXTURES)
+    _install_features(
+        stack,
+        launch,
+        writes=writes != "off",
+        tracking=tracked,
+        activity=plan in ACTIVITY_FIXTURES,
+        history=history != "off",
+    )
     return store
 
 
@@ -325,21 +387,29 @@ class _Clock:
         return self.now
 
 
-def _seed_tracked(store, active=True, plan=TRACKED_PLAN, feedback=()):
-    """`plan` (TRACKED_PLAN) as the account's active plan, created and activated at TRACKED_SINCE (active=False:
+def _seed_tracked(
+    store,
+    active=True,
+    plan=TRACKED_PLAN,
+    feedback=(),
+    race="2027-03-05",
+    since=TRACKED_SINCE,
+    now=TRACKED_NOW,
+):
+    """`plan` (TRACKED_PLAN) as the account's active plan, created and activated at `since` (active=False:
     stored as a draft only, created then), with `feedback` ((workout_key, rpe, pain, pain_location, sharp) rows)
     stored then."""
     import datetime as dt
     import hashlib
 
     fp = store.account_fp(PROFILE_ID)
-    race = dt.date(2027, 3, 5)
+    store._clock.now = dt.datetime.fromisoformat(since)
     pid, _, _ = store.save_preview(
         fp,
         None,
-        race,
+        dt.date.fromisoformat(race),
         1,
-        {"race_date": race.isoformat()},
+        {"race_date": race},
         plan,
         hashlib.sha256(plan["content_hash"].encode()).hexdigest(),
     )
@@ -347,7 +417,7 @@ def _seed_tracked(store, active=True, plan=TRACKED_PLAN, feedback=()):
         store.move_plan(pid, "active")
     for key, rpe, pain, where, sharp in feedback:
         store.save_feedback(pid, key, rpe, pain, where, sharp)
-    store._clock.now = dt.datetime.fromisoformat(TRACKED_NOW)
+    store._clock.now = dt.datetime.fromisoformat(now)
 
 
 def _seed_coached(store):
@@ -382,9 +452,10 @@ def _seed_reviewed(store):
     store._clock.now = dt.datetime.fromisoformat(TRACKED_NOW)
 
 
-def _install_features(stack, launch, *, writes, tracking, activity=False):
-    """PLAN_WRITES=on (with the claude.ai stand-ins of the module docstring) and/or PLAN_TRACKING=on (with
-    `activity`, ACTIVITY_FEEDBACK=on too) for the next launch.main()."""
+def _install_features(stack, launch, *, writes, tracking, activity=False, history=False):
+    """PLAN_TOOLS=on and its plan database for the next launch.main(), with PLAN_WRITES=on (and the claude.ai
+    stand-ins of the module docstring) and/or PLAN_TRACKING=on (with `activity`, ACTIVITY_FEEDBACK=on too).
+    `history`: the case has a history fixture, whose tools stay listed."""
     import dataclasses
 
     import garmin_paths
@@ -392,7 +463,11 @@ def _install_features(stack, launch, *, writes, tracking, activity=False):
 
     feature_config = launch.feature_config
     real_load = feature_config.load
-    switches = {"plan_writes": True} if writes else {}
+    switches: dict = {"plan_tools": True}
+    if writes:
+        switches.update(plan_writes=True, history=True)
+    else:
+        switches["local_db"] = MEMORY_DB
     if tracking:
         switches["plan_tracking"] = True
     if activity:
@@ -403,6 +478,17 @@ def _install_features(stack, launch, *, writes, tracking, activity=False):
 
     stack.callback(setattr, launch, "_FEATURES", launch._FEATURES)
     stack.enter_context(mock.patch.object(feature_config, "load", load))
+    # The plan database's own startup work: there is no file and no Postgres behind the memory store.
+    for starter in DATABASE_STARTERS:
+        stack.enter_context(mock.patch.object(launch, starter, lambda *args, **kwargs: None))
+    if writes and not history:
+        # HISTORY_SEARCH=on lists the history tools too: only a `history` fixture has an index to serve them from.
+        listed = launch.allowed_tools
+        stack.enter_context(
+            mock.patch.object(launch, "allowed_tools", lambda environ: listed(environ) - launch.HISTORY_TOOLS)
+        )
+        stack.enter_context(mock.patch.object(launch, "_history_tools_wanted", lambda features: False))
+        stack.enter_context(mock.patch.object(launch, "_plan_tools_wanted", lambda features: True))
     if tracking:
         stack.callback(plan_tracking.configure, None)
     if writes:

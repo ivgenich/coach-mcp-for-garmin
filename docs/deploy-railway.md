@@ -12,8 +12,8 @@ and a [VPS or Coolify](deploy-vps.md).
 
 Not published yet: use [deploy.sh](#deploy-with-deploysh) until a later release adds the buttons.
 
-The template runs the image each release publishes, with a volume at `/data`, the health check
-`/healthz`, a generated owner secret and a `*.up.railway.app` domain. It asks only for your time
+The template will run the image each release publishes, with a volume at `/data`, the health check
+`/healthz`, a generated owner secret and a `*.up.railway.app` domain. It will ask only for your time
 zone.
 
 - **Coach MCP for Garmin**
@@ -21,12 +21,12 @@ zone.
   and Postgres with pgvector, for [History search](history-search.md) and the
   [training plans](training-plan.md))
 
-The two templates are not published yet: their buttons come in a later release. Until then use
-[deploy.sh](#deploy-with-deploysh). `deploy/railway/TEMPLATES.md` is the templates' spec.
+`deploy/railway/TEMPLATES.md` is the templates' spec. The two templates are not published yet, so there is no link or
+button to open: the steps below are for the day they are published.
 
 1. Read the plan and 2FA notes in [Before you start](#before-you-start): they apply here too
    (the CLI, bash and python3 do not).
-2. Open the template link, sign in to Railway, and type your time zone in `REPORT_TZ`, as an IANA
+2. Press the template's button (there is none yet), sign in to Railway, and type your time zone in `REPORT_TZ`, as an IANA
    name such as `Europe/London`. Keep `GARMIN_AUTH` at `full`, or change it to `key` in the basic
    template to paste a Garmin Personal API key on the setup page later.
 3. Press **Deploy**. The first deploy takes a minute or two and is done when the service shows
@@ -232,7 +232,7 @@ stops the server at startup with a `launch: config error:` line, like the settin
 | `HISTORY_SEARCH` | no, default `off` | `on` adds the history tools `find_similar_weeks` and `search_history` ([History search](history-search.md)). Needs an image built with `HISTORY=1`, a Postgres service and a worker service. |
 | `CHECKIN` | no, default `off` | `on` adds the morning check-in tools `log_checkin` and `get_checkins` ([Morning check-in](tools.md#morning-check-in)). Needs an image built with `HISTORY=1` and `DATABASE_URL` (a Postgres service); pgvector, the worker and the cron service are not needed. Set it on the app service only. |
 | `CHECKIN_FORM` | no, default `on` | With `CHECKIN=on`: where the Claude app shows forms, `log_checkin` asks in a confirm form before it stores or removes anything. `off` never shows it (every call takes the read-back path), for an app that says it shows forms but cannot show this one ([Morning check-in](tools.md#morning-check-in)). Set it on the app service only. |
-| `RULES_V6` | no, default `shadow` | With `CHECKIN=on`: `shadow` logs one line per report date when daily rules version 6 would carry a check-in's cap over (`same` or `differs`); the advice stays version 5. `off` stops it; `on` is not available in this version and runs as `shadow` ([Rules version 6](daily-status.md#rules-version-6-shadow)). Set it on the app service only. |
+| `RULES_V6` | no, default `shadow` | With `CHECKIN=on`: `shadow` logs one line per report date when daily rules version 6 would carry a check-in's cap over (`same` or `differs`); the advice stays version 5. `on` applies rules v6 (`rules_version` 6); `off` stops only the shadow log line ([Rules version 6](daily-status.md#rules-version-6-shadow)). Set it on the app service only. |
 | `SKILLS` | no, default `on` (from 1.4.2; `off` before) | Serves workflow guides for Claude as `skill://` resources, only for the tools that are on ([Skills](skills.md)); `off` turns them off. No database needed. Set it on the app service only. |
 | `PLAN_TOOLS`, `PLAN_WRITES`, `PLAN_TRACKING`, `ACTIVITY_FEEDBACK` | no, default `off` | Training plans ([Turning it on](training-plan.md#turning-it-on)): `PLAN_WRITES` and `PLAN_TRACKING` need `PLAN_TOOLS=on`, and `ACTIVITY_FEEDBACK` needs `PLAN_TRACKING=on`. They need `HISTORY_SEARCH=on` and `GARMIN_AUTH=full`. Set them on the app service only: the worker does not start with them. |
 | `ANALYSIS_STORE` | no, default `off` | `on` keeps `analyze_activity`'s results (numbers only) in the app's database and adds the read-only `get_metric_trend` ([Stored activity analyses](tools.md#stored-activity-analyses)). Needs an image built with `HISTORY=1` and `DATABASE_URL`. Set it on the app; with history search on, also on the worker and the cron service for the paced 6-month backfill. |

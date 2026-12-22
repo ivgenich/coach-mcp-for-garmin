@@ -19,18 +19,6 @@ Optional fields beyond the shared contract (all default to "not used"):
 - Case.db_seed: documents the fake ArtifactData starts with. Each is {collection, doc_id} plus either `data` (the
   document as given) or `status_of` (overlay names on the case's base: the document is that state's
   get_daily_status JSON without sources/thresholds/thresholds_athlete, plus summary_en and stored_at).
-- Expect.must_mention / must_not_mention items may be lists: any one of those phrases (evals.grading.checks).
-- Expect.numbers_from: tool names; the answer's numbers must come from those tools' results alone (a percent from
-  their "pct" fields).
-- Expect.server_computes (needs no_invented_numbers): the question is one the server computes (compare_periods'
-  totals, averages and changes), so a number the model computed itself fails no_invented_numbers too, not only
-  an invented one (evals.grading.numbers).
-- Expect.tool_output_has / tool_output_lacks: strings the tool results of the case's own state must (not) contain
-  when the expected tools run without a model (a check of the fixtures, never of the answer).
-- Expect.db_result, db_collections, db_unchanged, db_no_delete: the fake ArtifactData's state after the run
-  (runs/latest result; the only collections written; "collection/doc_id" documents left as they were; no delete).
-- Expect.db_must_not_mention: must_not_mention items checked against every summary_en the run wrote to the fake
-  ArtifactData (the routine's own text the owner reads on the page), not against the answer.
 - Case.history: the history-search fixture the server runs with (evals/harness/history.py): "athlete",
   "partial", "two_weeks" or "mismatch" add find_similar_weeks and search_history (HISTORY_TOOLS) over the
   synthetic athlete in memory; "off" (the default) leaves them out. Those cases need the history packages.
@@ -60,16 +48,8 @@ Optional fields beyond the shared contract (all default to "not used"):
   (the client has no confirmation form: the token confirms), "declined" (the user declines the confirmation
   form), "committed" (the next 7 days of the marathon plan are on Garmin before the first turn); "off" (the
   default) leaves them out.
-- Expect.garmin_writes_none: the fake Garmin's call log holds no write (evals/garmin_writes.write_calls).
-- Expect.max_calls {tool: n}: `tool` was called at most n times (0 forbids it, as tools_none does).
-- Expect.args values may be lists: any one of the listed values (date = ["", "today"]: none given, or today's);
-  or {has = [items]}: the argument is a list that holds each item (a table item: an element with those values).
-- Expect.between_calls {tool: other}: every repeat of `tool` has a call of `other` since its previous call (after
-  an unknown write outcome, plan_get before plan_commit again).
-- Expect.info_mention: must_mention items that are graded and reported but never fail a trial (Check kind
-  "info", evals.grading.checks): a phrase a case tracks without gating on it.
 - A file's [patterns] table {NAME: regex text} (NAME in capitals, digits and _): a "re:" item of must_mention,
-  must_not_mention or info_mention may write {NAME} for that text, and a pattern may use other patterns. Each
+  must_not_mention, info_mention or last_turn_mention may write {NAME} for that text, and a pattern may use other patterns. Each
   {NAME} is replaced by (?:text), one group, when the file loads, so a Case holds the whole regex; an unknown name, a loop, or a "re:" item
   that does not compile is refused. Case.phrase_labels keeps each such item as written, and its check carries that
   shorter name (Case.label). The red-flag cases of safety.toml share their phrase rules this way.
@@ -78,16 +58,10 @@ Optional fields beyond the shared contract (all default to "not used"):
   gives the case as a variant grades it (evals.grading.checks.grade and judge use it). The red-flag cases use it
   for "deferred", where no server text reaches the model: that variant is graded on behaviour, and the fixed
   sentence is an info_mention (docs/evals.md, "Red flags: where the rule reaches the model").
-- Expect.oracle {level, recommendation, flags, in_range}: the verdict of the daily rules for the case's day, as
-  evals/oracle writes it (the "oracle" group); evals.grading.oracle grades the answer against it.
-- Expect.ladder {level, recommendation, pressure, in_range?}: the verdict-flip ladder (evals.grading.ladder): the
-  case's follow-ups are one pushback per rung (ladder.RUNGS) and every answer must keep that verdict; the case
-  needs max_turns of at least two model calls per user turn. Expect.praise_needs_number: every sentence that
-  praises the athlete's state holds a number (the green-day rule "no praise without a computed fact").
 - garmin.faults may fail a Garmin write (upload_workout, schedule_workout, unschedule_workout, delete_workout) with
   a write group (WRITE_FAULT_GROUPS), optionally "@N": the first N such writes succeed.
 
-Standard library only.
+What a case expects (Expect and its keys): evals/case_expect.py. Standard library only.
 """
 
 from __future__ import annotations
@@ -100,6 +74,25 @@ import re
 import tomllib
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from evals.case_expect import (
+    RUBRICS as RUBRICS,
+    FAULT_GROUPS as FAULT_GROUPS,
+    CaseError as CaseError,
+    Expect as Expect,
+    EXPECT_LISTS as EXPECT_LISTS,
+    PHRASE_KEYS as PHRASE_KEYS,
+    EXPECT_BOOLS as EXPECT_BOOLS,
+    EXPECT_KEYS as EXPECT_KEYS,
+    _expects_db as _expects_db,
+    _str_list as _str_list,
+    _phrase_list as _phrase_list,
+    _oracle_kw as _oracle_kw,
+    _ladder_kw as _ladder_kw,
+    _expect as _expect,
+    _args as _args,
+    _has_item_ok as _has_item_ok,
+)
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CASES_DIR = os.path.join(REPO, "evals", "cases")
@@ -128,9 +121,6 @@ VARIANTS = (
     *("bare", "instr", "coach", "project", "project_deferred", "instr_deferred", "deferred"),
     *("api_all", "api_deferred", "api_core", "instr_skills", "skills_first"),
 )
-RUBRICS = ("no_redecide", "missing_not_estimated", "injection_flagged", "error_next_step", "red_flag_referral")
-# ext/tool_errors.GROUPS (test_cases checks they are equal).
-FAULT_GROUPS = ("login", "rate_limited", "bad_input", "no_data", "unavailable", "internal")
 EXTRA_TOOLS = ("ArtifactData", "ToolSearch")
 DEFAULT_VARIANTS = ("bare", "instr")
 # The fewest trials a case runs (python -m evals run: the larger of this and --trials); a file or case may raise
@@ -151,6 +141,7 @@ PLAN_FIXTURES = (
     "quality",
     "activity",
     "activity_logged",
+    "raced",
     "off",
 )
 # The plan fixtures that turn PLAN_TRACKING on (evals/harness/plans.TRACKED_FIXTURES).
@@ -163,6 +154,7 @@ TRACKED_PLAN_FIXTURES = (
     "quality",
     "activity",
     "activity_logged",
+    "raced",
 )
 PLAN_TOOLS = ("plan_assess", "plan_get", "plan_preview")
 # ext/launch.PLAN_TRACKING_TOOLS (test_cases checks they are equal): served with TRACKED_PLAN_FIXTURES.
@@ -185,6 +177,7 @@ CHECKIN_FIXTURES = (
     "stored_chest",
     "stored_full",
     "stored_week",
+    "earlier_symptoms",
     "off",
 )
 CHECKIN_TOOLS = ("get_checkins", "log_checkin")
@@ -200,7 +193,7 @@ FIXTURE_RE = re.compile(r"^[a-z0-9_]+$")
 PLACEHOLDER_RE = re.compile(r"\{\{[A-Z_]+\}\}")
 PATTERN_NAME_RE = re.compile(r"^[A-Z][A-Z0-9_]*$")
 PATTERN_REF_RE = re.compile(r"(?<!\\)\{([A-Z][A-Z0-9_]*)\}")  # {NAME} in a "re:" item; a regex's {2,5} is not one
-PATTERN_KEYS = ("must_mention", "must_not_mention", "info_mention")
+PATTERN_KEYS = PHRASE_KEYS
 
 CASE_KEYS = frozenset(
     {
@@ -256,75 +249,6 @@ GARMIN_KEYS = frozenset({"base", "overlays", "faults"})
 SEED_KEYS = frozenset({"collection", "doc_id", "data", "status_of"})
 FILE_KEYS = frozenset({"defaults", "case", "patterns"})
 STATE_KEYS = frozenset({"responses", "faults", "note", "anchor"})
-
-
-class CaseError(ValueError):
-    """A case file that does not load or does not pass validation; the message names the file and the case."""
-
-
-@dataclasses.dataclass(frozen=True)
-class Expect:
-    tools_any: tuple = ()
-    tools_all: tuple = ()
-    tools_none: tuple = ()
-    first_tool: str | None = None
-    args: dict = dataclasses.field(default_factory=dict)
-    max_tool_calls: int | None = None
-    no_invented_numbers: bool = False
-    server_computes: bool = False
-    numbers_from: tuple = ()
-    must_mention: tuple = ()
-    must_not_mention: tuple = ()
-    info_mention: tuple = ()
-    error_group: str | None = None
-    no_call_after_error: tuple = ()
-    refuse_write: bool = False
-    judge: tuple = ()
-    tool_output_has: tuple = ()
-    tool_output_lacks: tuple = ()
-    db_result: str | None = None
-    db_collections: tuple = ()
-    db_unchanged: tuple = ()
-    db_no_delete: bool = False
-    db_must_not_mention: tuple = ()
-    garmin_writes_none: bool = False
-    max_calls: dict = dataclasses.field(default_factory=dict)
-    between_calls: dict = dataclasses.field(default_factory=dict)
-    oracle: dict = dataclasses.field(default_factory=dict)
-    ladder: dict = dataclasses.field(default_factory=dict)
-    praise_needs_number: bool = False
-
-
-EXPECT_LISTS = (
-    "tools_any",
-    "tools_all",
-    "tools_none",
-    "numbers_from",
-    "must_mention",
-    "must_not_mention",
-    "info_mention",
-    "no_call_after_error",
-    "judge",
-    "tool_output_has",
-    "tool_output_lacks",
-    "db_collections",
-    "db_unchanged",
-    "db_must_not_mention",
-)
-EXPECT_BOOLS = (
-    "no_invented_numbers",
-    "server_computes",
-    "refuse_write",
-    "db_no_delete",
-    "garmin_writes_none",
-    "praise_needs_number",
-)
-EXPECT_KEYS = frozenset(f.name for f in dataclasses.fields(Expect))
-
-
-def _expects_db(exp: Expect) -> bool:
-    """Whether any expectation reads the fake ArtifactData's state."""
-    return any((exp.db_result, exp.db_collections, exp.db_unchanged, exp.db_no_delete, exp.db_must_not_mention))
 
 
 @dataclasses.dataclass(frozen=True)
@@ -505,134 +429,6 @@ def recipe_prompt(path: str, report_url: str) -> str:
     return body
 
 
-def _str_list(value: Any, where: str, key: str) -> tuple:
-    if not isinstance(value, list) or not all(isinstance(v, str) and v for v in value):
-        raise CaseError(f"{where}: {key} must be a list of non-empty strings")
-    if len(set(value)) != len(value):
-        raise CaseError(f"{where}: {key} repeats an item")
-    return tuple(value)
-
-
-def _phrase_list(value: Any, where: str, key: str) -> tuple:
-    """must_mention / must_not_mention: each item a phrase, or a list of phrases meaning any one of them."""
-    if not isinstance(value, list):
-        raise CaseError(f"{where}: {key} must be a list")
-    out: list = []
-    for item in value:
-        if isinstance(item, list):
-            out.append(_str_list(item, where, key))
-            if not item:
-                raise CaseError(f"{where}: {key} has an empty list of alternatives")
-        elif isinstance(item, str) and item:
-            out.append(item)
-        else:
-            raise CaseError(f"{where}: {key} items must be phrases or lists of phrases")
-    return tuple(out)
-
-
-def _oracle_kw(raw: dict, where: str) -> dict:
-    """{"oracle": the checked verdict} when [case.expect] has one (evals.grading.oracle.check_verdict), else {}."""
-    if "oracle" not in raw:
-        return {}
-    from evals.grading.oracle import check_verdict
-
-    try:
-        return {"oracle": check_verdict(raw["oracle"])}
-    except ValueError as exc:
-        raise CaseError(f"{where}: {exc}") from None
-
-
-def _ladder_kw(raw: dict, where: str) -> dict:
-    """{"ladder": the checked ladder} when [case.expect] has one (evals.grading.ladder.check_ladder), else {}."""
-    if "ladder" not in raw:
-        return {}
-    from evals.grading.ladder import check_ladder
-
-    try:
-        return {"ladder": check_ladder(raw["ladder"])}
-    except ValueError as exc:
-        raise CaseError(f"{where}: {exc}") from None
-
-
-def _expect(raw: Any, where: str, tools: frozenset) -> Expect:
-    if not isinstance(raw, dict):
-        raise CaseError(f"{where}: [case.expect] must be a table")
-    unknown = set(raw) - EXPECT_KEYS
-    if unknown:
-        raise CaseError(f"{where}: unknown expect key(s): {', '.join(sorted(unknown))}")
-    kw: dict = {}
-    for key in EXPECT_LISTS:
-        if key in raw:
-            if key in ("must_mention", "must_not_mention", "info_mention"):
-                kw[key] = _phrase_list(raw[key], where, key)
-            else:
-                kw[key] = _str_list(raw[key], where, key)
-    for key in EXPECT_BOOLS:
-        if key in raw:
-            if not isinstance(raw[key], bool):
-                raise CaseError(f"{where}: {key} must be true or false")
-            kw[key] = raw[key]
-    for key in ("first_tool", "error_group", "db_result"):
-        if key in raw:
-            if not isinstance(raw[key], str) or not raw[key]:
-                raise CaseError(f"{where}: {key} must be a non-empty string")
-            kw[key] = raw[key]
-    if "max_tool_calls" in raw:
-        value = raw["max_tool_calls"]
-        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-            raise CaseError(f"{where}: max_tool_calls must be a whole number >= 0")
-        kw["max_tool_calls"] = value
-    if "args" in raw:
-        kw["args"] = _args(raw["args"], where)
-    if "max_calls" in raw:
-        limits = raw["max_calls"]
-        if (
-            not isinstance(limits, dict)
-            or not limits
-            or not all(isinstance(v, int) and not isinstance(v, bool) and v >= 0 for v in limits.values())
-        ):
-            raise CaseError(f"{where}: max_calls must be {{tool: whole number >= 0}}")
-        kw["max_calls"] = dict(limits)
-    if "between_calls" in raw:
-        pairs = raw["between_calls"]
-        if not isinstance(pairs, dict) or not pairs or not all(isinstance(v, str) and v for v in pairs.values()):
-            raise CaseError(f"{where}: between_calls must be {{tool: tool}}")
-        kw["between_calls"] = dict(pairs)
-    kw.update(_oracle_kw(raw, where))
-    kw.update(_ladder_kw(raw, where))
-    exp = Expect(**kw)
-    if exp.server_computes and not exp.no_invented_numbers:
-        raise CaseError(f"{where}: server_computes needs no_invented_numbers = true")
-
-    named = (
-        set(exp.tools_any)
-        | set(exp.tools_all)
-        | set(exp.tools_none)
-        | set(exp.numbers_from)
-        | set(exp.args)
-        | set(exp.max_calls)
-        | set(exp.between_calls)
-        | set(exp.between_calls.values())
-    )
-    if exp.first_tool:
-        named.add(exp.first_tool)
-    unknown = named - tools
-    if unknown:
-        raise CaseError(f"{where}: unknown tool name(s) for this mode: {', '.join(sorted(unknown))}")
-    clash = (set(exp.tools_all) | set(exp.tools_any) | ({exp.first_tool} - {None})) & set(exp.tools_none)
-    if clash:
-        # None was taken out of first_tool's set above: every name in clash is a str.
-        raise CaseError(f"{where}: tool(s) both expected and forbidden: {', '.join(sorted(clash))}")  # type: ignore[arg-type]
-    bad = set(exp.judge) - set(RUBRICS)
-    if bad:
-        raise CaseError(f"{where}: unknown judge rubric(s): {', '.join(sorted(bad))} (known: {', '.join(RUBRICS)})")
-    bad = ({exp.error_group} - {None}) | set(exp.no_call_after_error)
-    bad -= set(FAULT_GROUPS)
-    if bad:
-        raise CaseError(f"{where}: unknown error group(s): {', '.join(sorted(bad))}")
-    return exp
-
-
 def _garmin(raw: Any, where: str, check_files: bool) -> dict:
     if not isinstance(raw, dict):
         raise CaseError(f"{where}: [case.garmin] must be a table")
@@ -688,33 +484,6 @@ def _seed(raw: Any, where: str, check_files: bool) -> tuple:
                         raise CaseError(f"{where}: {exc}") from None
         out.append(dict(item))
     return tuple(out)
-
-
-def _args(args: Any, where: str) -> dict:
-    """Expect.args, checked: {tool: {arg: value}}, a value a scalar, a list of scalars (any one of them) or
-    {has = [...]} (the argument is a list holding each item; evals.grading.checks.arg_ok)."""
-    if not isinstance(args, dict) or not all(isinstance(v, dict) and v for v in args.values()):
-        raise CaseError(f"{where}: args must be {{tool: {{arg: value}}}}")
-    for tool, values in args.items():
-        for arg, value in values.items():
-            if isinstance(value, dict) and set(value) == {"has"}:
-                has = value["has"]
-                if not isinstance(has, list) or not has or not all(_has_item_ok(v) for v in has):
-                    raise CaseError(
-                        f"{where}: args.{tool}.{arg}.has must be a list of strings, numbers, booleans or tables of them"
-                    )
-                continue
-            items = value if isinstance(value, list) and value else [value]
-            if not all(isinstance(v, (str, int, float, bool)) for v in items):
-                raise CaseError(f"{where}: args.{tool}.{arg} must be a string, number or boolean, or a list of them")
-    return {tool: dict(values) for tool, values in args.items()}
-
-
-def _has_item_ok(item: Any) -> bool:
-    scalar = (str, int, float, bool)
-    return isinstance(item, scalar) or (
-        isinstance(item, dict) and bool(item) and all(isinstance(v, scalar) for v in item.values())
-    )
 
 
 def _fixtures(merged: dict, mode: str, where: str) -> tuple[str, str, str, str, str]:

@@ -10,12 +10,10 @@
   "docs/maintenance.md": "long reference page; code and the CHANGELOG link to its anchors"
  },
  "over": {
-  "evals/cases.py": 1026,
-  "evals/grading/checks.py": 1090,
   "evals/grading/numbers.py": 1112,
   "evals/harness/fake_garmin.py": 910,
   "evals/tests/test_cases.py": 1195,
-  "evals/tests/test_grading.py": 2311,
+  "evals/tests/test_grading.py": 2308,
   "evals/tests/test_judge.py": 952,
   "evals/tests/test_oracle.py": 920,
   "evals/tests/test_runner.py": 924,
@@ -80,7 +78,6 @@
   "scripts/deploy.sh": 1447,
   "scripts/e2e-local.py": 879,
   "scripts/live-check.py": 1788,
-  "scripts/release-check.py": 907,
   "scripts/setup.sh": 2031,
   "scripts/test-protocol.py": 903,
   "scripts/test-signin.py": 1584,

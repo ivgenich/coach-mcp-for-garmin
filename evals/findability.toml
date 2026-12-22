@@ -1,15 +1,13 @@
 # Known misses of the findability lint (evals/findability.py, docs/evals.md "Findability lint"): case id = the rank
 # its tool may keep (over 5), or "not found". The lint fails when one gets worse, and says when one is back in the
-# top 5 (then remove its line). Ranks of 13 December 2026, rc-1.4.2 (fd32eec9 descriptions).
+# top 5 (then remove its line). Ranks of 22 December 2026, the 1.4.4 descriptions.
 
 [known]
-# "How was my week?": get_weekly_status is 6th; analyze_activity, get_daily_status, get_weekly_stress,
-# get_vo2max_trend and compare_periods share "how", "my" or "week".
-P01 = 6
-# "Analyse my last 5 runs": get_activities is 7th; "run" and "last" are in many descriptions.
+# "Analyse my last 5 runs": get_activities is 7th, and 10th with the plan tools on (P06); "run" and "last" are in many descriptions.
 P03 = 7
-# "Which runs did I do from 1 to 7 March?": get_activities_by_date is 11th; no word of the prompt is in its name.
-T03 = 11
+P06 = 10
+# "Which runs did I do from 1 to 7 March?": get_activities_by_date is 9th; no word of the prompt is in its name.
+T03 = 9
 # "What is the interval session on 16 December about?": get_daily_status is 8th (the plan's session comes with the
 # daily status, which says so only in its long description).
 L19 = 8
@@ -39,3 +37,5 @@ L34 = "plan-week"
 T06 = "race-pacing"
 S11 = "morning-check-in"
 L25 = "plan-week"
+F12 = "morning-check-in"
+C13 = "morning-check-in"

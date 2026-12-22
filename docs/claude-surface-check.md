@@ -189,9 +189,15 @@ Leave `SKILLS` unset or `on` for this check; the question is what the client off
 Record: per surface, which of skills, apps and tasks the client declares and whether the UI
 shows a place for them.
 
-Seen 2026-12-13: in Claude Code, the skills of the claude.ai connector show as the model's own skills,
-named `claude_ai_Garmin_coach:<name>` (five of them, from a server running an earlier version with
-`SKILLS=on`). claude.ai itself is not checked yet.
+What is known, with dates:
+
+- 2026-12-22, by Anthropic's [connector guide](https://claude.com/docs/connectors/building/skills.md): a connector's
+  skills load in chats on the web, Desktop and mobile on the paid plans, and in Claude Code; not in chats without a
+  supported model, nor in most chats with **Auto** as the model. So pick a model by name for this check.
+- 2026-12-22, seen: in a Claude Code session with the claude.ai connector, the server's instructions were in the
+  model's context, the six skills showed as the model's own (`claude_ai_Garmin_coach:<name>`), and the tools were
+  deferred: the model saw their names and loaded a tool by a search.
+- Not checked: claude.ai itself, on the web, the phone or the desktop.
 
 Decides: shipping the coach workflows as skills served by the server (F1-05), the Today card as
 an MCP App (F1-08), and the form check-in's place (F1-06): the roadmap items that come after the

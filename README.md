@@ -260,13 +260,15 @@ This is a personal project, maintained on a best-effort basis, with no SLA.
 
 ## For engineers
 
-- **Evals:** 138 cases in 11 groups (tool choice, faithfulness, safety, error texts, efficiency, key mode,
-  morning report, history search, training plans, the check-in, rule-oracle days), 291 case-variants, run Claude against a fake Garmin
+- **Evals:** 145 cases in 11 groups (tool choice, faithfulness, safety, error texts, efficiency, key mode,
+  morning report, history search, training plans, the check-in, rule-oracle days), 307 case-variants, run Claude against a fake Garmin
   world with the server's real tools. Code checks grade every trial; a Haiku judge reports on the rest, and
   each of its rubric items counts only once it agrees with hand labels ([Evals](docs/evals.md#judge-calibration)).
-  The committed baselines are graded again offline on every CI run; on 2026-11-24, over the 40 cases of
-  that day (no history or plan cases yet), Sonnet 5.5 and Opus 5.5 each passed 50 of 53 case-variants
-  ([baselines](evals/baselines/README.md); what they have shown so far: [Evals report](docs/evals-report.md)).
+  The committed baselines are graded again offline on every CI run. The last run of the whole suite, on 2026-12-06 with
+  Sonnet 5.5 on 1.2.5, passes 195 of 206 case-variants with the checks of today. No run covers all of today's cases: those added since are
+  measured in part or not at all, and part of the plan-tracking trials ran on a wrong server text
+  ([Evals report](docs/evals-report.md), [baselines](evals/baselines/README.md)). So the eval gate only reports for
+  now ([The release gate](docs/evals.md#the-release-gate)).
 - **Lab:** Qwen3-1.7B with LoRA (SFT, then GRPO with the plan engine as the reward, tracked in MLflow)
   learns to turn an athlete's request into plan edits, and to work as an agent that asks before it saves.
   Best run: 55 of 60 agent episodes, no edit applied without a yes, about $2.60 of rented GPU

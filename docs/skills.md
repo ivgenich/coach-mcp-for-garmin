@@ -67,18 +67,20 @@ prints no such line, and there the sign is that no `launch: skills:` line appear
 
 ## Clients
 
-Support for the extension is new. As of 2026-12-09 the
-[MCP client matrix](https://modelcontextprotocol.io/extensions/client-matrix) lists:
+Support for the extension is new. Anthropic's
+[connector guide](https://claude.com/docs/connectors/building/skills.md) (read 2026-12-22) says where Claude loads a
+server's skills; for the other clients the table has what the
+[MCP client matrix](https://modelcontextprotocol.io/extensions/client-matrix) listed on 2026-12-09.
 
 | Client | Skills over MCP | Checked here |
 |---|---|---|
-| Claude Code | Not listed. It can read the skills as resources: type `@` and pick the connector's `skill://...` entry | Seen 2026-12-13: a Claude Code session with the claude.ai connector listed the server's skills among its own skills, named `claude_ai_Garmin_coach:<name>` (morning-check-in, weekly-review, race-pacing, plan-week, workout-review, from an earlier server version) |
-| claude.ai (web, apps), Claude Desktop | Not listed | Unverified: [Claude surface check](claude-surface-check.md), step (e) |
+| Claude Code | Yes, by the guide: from a claude.ai connector in version 2.1.347 or later, from another server in 2.1.331 or later | Seen 2026-12-22: a session with the claude.ai connector listed the six skills among its own, named `claude_ai_Garmin_coach:<name>` |
+| claude.ai (web), Claude Desktop, the mobile apps | Yes, by the guide: chats on the Pro, Max, Ultra, Team and Enterprise plans, not on Free. Not in chats without a supported model, in most chats with **Auto** as the model, or in an account where the message box still offers **Chat** or **Cowork**. On Team and Enterprise the organization must turn skills on | Not checked: [Claude surface check](claude-surface-check.md), step (e) |
 | ChatGPT | Partial | Unverified |
 | fast-agent, Cherry Studio | Partial | Unverified |
 | MCP Inspector | Partial (skill verification in its CLI) | Unverified |
 
-A client without the extension still lists the `skill://` resources; whether it shows them, and whether a
+Claude may ask you before it loads a skill. A client without the extension still lists the `skill://` resources; whether it shows them, and whether a
 model reads them, is up to the client. Nothing breaks for a client that ignores them.
 
 ## Check it
@@ -89,7 +91,7 @@ model reads them, is up to the client. Nothing breaks for a client that ignores 
    should call `get_daily_status` and give the level and recommendation word for word.
 3. In the [MCP Inspector](https://github.com/modelcontextprotocol/inspector): Resources lists the skills and
    `skill://index.json`; each skill's size and digest in the index match the file it serves.
-4. On claude.ai, add the connector and look for the skills on the connector's page or in the tool menu
-   ([Claude surface check](claude-surface-check.md), step (e)); write down what you find.
+4. On claude.ai, with a paid plan and a model picked by name (not **Auto**), ask "How was my week?" in a new chat
+   and see whether Claude loads `weekly-review` ([Claude surface check](claude-surface-check.md), step (e)); write down what you find.
 
 To turn it off, set `SKILLS=off` and redeploy.
