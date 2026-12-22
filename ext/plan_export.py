@@ -44,15 +44,22 @@ from __future__ import annotations
 
 import datetime as dt
 import json
-import os
 import re
 import sys
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Set, Tuple
 
 import activity_feedback as af
 import plan_store as ps
+from export_file import (  # noqa: F401 - re-exported
+    FORMAT,
+    MAX_FILE_BYTES,
+    ImportRefused,
+    _FileProblem,
+    _json_line,
+    _read,
+    _write,
+)
 
-FORMAT = "coach-mcp-plans"
 FORMAT_VERSION = 1
 _TAG_RE = re.compile(r"[0-9a-f]{8}")  # plan_store.install_tag: 4 random bytes in hex
 META_KEYS = (ps.META_SALT, ps.META_INSTALL_TAG, ps.META_ACCOUNT)  # the import writes only the first two
@@ -64,7 +71,6 @@ ACTIVITY_TABLE = "activity_feedback"  # migration 007 (1.4.0): the same
 # The tables of one account each (not of a plan), read and written only where the database has them.
 ACCOUNT_TABLES = (DAY_TABLE, ACTIVITY_TABLE)
 USAGE = "usage: launch.py --export-plans FILE | --import-plans FILE [--rebind-account]   (FILE - is stdout or stdin)"
-MAX_FILE_BYTES = 200_000_000
 
 # The tables in the order a restore writes them (each child after its plan), with their columns and keys.
 COLUMNS: Dict[str, Tuple[str, ...]] = {
@@ -135,12 +141,6 @@ KEYS: Dict[str, Tuple[str, ...]] = {
 }
 PLAN_TABLES = ("plans", "plan_versions", "plan_workouts", "plan_feedback", "plan_changes")
 JSON_COLUMNS = ("inputs", "body", "from_value", "to_value", "evidence", "lengths_override")
-
-
-class ImportRefused(ValueError):
-    """The file or the database does not allow the import (a fixed text, never a value); nothing changed."""
-
-    __module__ = "plan_export"  # log lines name it module.Class (log_privacy)
 
 
 NO_DAY_TABLE = (
@@ -652,60 +652,6 @@ def import_data(store: Any, doc: Any, *, rebind: bool = False) -> Dict[str, Tupl
 
 
 # --- launch.py --export-plans / --import-plans ----------------------------------------------------------------
-
-
-class _FileProblem(Exception):
-    """The file could not be read or written (an OSError's class name only)."""
-
-    __module__ = "plan_export"
-
-
-def _write(path: str, text: str) -> None:
-    """The file with mode 600 from its creation (a file already there is replaced and set to 600)."""
-    try:
-        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            if hasattr(os, "fchmod"):
-                os.fchmod(fh.fileno(), 0o600)
-            fh.write(text)
-    except OSError as exc:
-        raise _FileProblem(type(exc).__name__) from None
-
-
-def _read(path: str, stdin: Any) -> Any:
-    try:
-        if path == "-":
-            text = stdin.read(MAX_FILE_BYTES + 1)
-        else:
-            with open(path, encoding="utf-8") as fh:
-                text = fh.read(MAX_FILE_BYTES + 1)
-    except OSError as exc:
-        raise _FileProblem(type(exc).__name__) from None
-    except UnicodeDecodeError:
-        raise ImportRefused("plans file: not UTF-8 text") from None
-    if len(text) > MAX_FILE_BYTES:
-        raise ImportRefused("plans file: too large")
-    try:
-        return json.loads(text)
-    except ValueError:
-        pass
-    # The export's one line among other lines (a terminal between the server and the file adds a count line).
-    found = [doc for doc in (_json_line(line) for line in text.splitlines()) if doc is not None]
-    if len(found) == 1:
-        return found[0]
-    raise ImportRefused("plans file: not JSON")
-
-
-def _json_line(line: str) -> Optional[Dict[str, Any]]:
-    """The export document a line holds (carriage returns ignored), else None."""
-    line = line.strip("\r")
-    if not line.startswith("{"):
-        return None
-    try:
-        doc = json.loads(line)
-    except ValueError:
-        return None
-    return doc if isinstance(doc, dict) and doc.get("format") == FORMAT else None
 
 
 def summary(counts: Mapping[str, Tuple[int, int]]) -> str:
