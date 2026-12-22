@@ -505,6 +505,7 @@ class PostgresStore(Contract, unittest.TestCase):
         target = self.fresh()
         self.day_table(target, False)
         pe.import_data(target, doc)
+        doc[pe.CHECKIN_TABLE] = []  # Postgres has the check-ins' table (migration 006), the memory store does not
         self.assertEqual(without_time(pe.export_data(target)), without_time(doc))
 
 

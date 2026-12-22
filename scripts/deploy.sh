@@ -1098,7 +1098,7 @@ fi
 
 # --- Plan export before the upload (1.2.5) ------------------------------------
 # With history search on, the server's database holds the training plans,
-# their feedback and the feedback by date. Before any variable changes, the
+# their feedback, the feedback by date and the check-ins. Before any variable changes, the
 # running server writes them as one JSON line (launch.py --export-plans -)
 # over `railway ssh`, and this computer keeps the file, mode 600, in
 # DEPLOY_EXPORT_DIR (default ~/.local/state/coach-mcp/exports; never inside
@@ -1182,7 +1182,7 @@ line, doc = found[0]
 fd = os.open(final, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
 with os.fdopen(fd, "w", encoding="utf-8") as f:
     f.write(line + "\n")
-counts = ", ".join("%d %s" % (len(doc.get(t) or []), t) for t in ("plans", "plan_feedback", "day_feedback") if t in doc)
+counts = ", ".join("%d %s" % (len(doc.get(t) or []), t) for t in ("plans", "plan_feedback", "day_feedback", "checkins") if t in doc)
 print("Saved the plan export (%s) to %s" % (counts, final))
 ' "$EXPORT_PART" "$file"; then
     saved=true
