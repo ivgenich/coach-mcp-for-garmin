@@ -4,8 +4,9 @@ evals/gate.toml names the full baseline a release must pass (release_baseline, a
 is empty no full baseline exists, so R15 only reports: one INFO line that says so and gives the gate's result on every
 committed baseline. Once one is named, a failed gate, a missing folder or a gate that cannot run is a FAIL.
 
-A case added after the named baseline was recorded is a gap in its plan: R15 counts the gaps in its line and does
-not fail on them, because a full run costs money (docs/evals.md, "The release gate").
+A case added after the named baseline was recorded is a gap in its plan. A full run costs money, so R15 names the gaps
+and passes, but only up to max_plan_gap in evals/gate.toml: a run that lacks more of today's default plan is no full
+baseline, and fails (docs/evals.md, "The release gate").
 
 The gate runs from the HEAD tree in its own process: it reads TOML, so it needs Python 3.11 or newer, while
 release-check.py itself runs on 3.10. Standard library only; it calls no model and needs no key. A small module of
@@ -23,6 +24,7 @@ import sys
 BASELINES = "evals/baselines"
 SETTING_RE = re.compile(r'^release_baseline\s*=\s*"([^"]*)"\s*(?:#.*)?$', re.M)
 FOLDER_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+SHOWN = 30  # the cases R15 names of those the baseline lacks
 NO_BASELINE = "report only: no full baseline is committed (release_baseline in evals/gate.toml is empty)"
 
 
@@ -33,23 +35,34 @@ def gate_python():
     return next((p for p in (shutil.which(f"python3.{n}") for n in range(14, 10, -1)) if p), None)
 
 
-def run_gate(tree_dir, name, python):
+def run_gate(tree_dir, name, python, part="--allow-subset"):
     """(status, reasons, gaps) of the gate on one baseline of the HEAD tree: its exit status (0 passed, 1 failed,
-    anything else: it could not run), its failure lines, and how many case-variants of the default plan are missing."""
-    cmd = [python, "-B", "-m", "evals.gate", f"{BASELINES}/{name}", "--allow-subset"]
+    anything else: it could not run), its failure lines, and, read as the full baseline (part "--as-baseline"), what
+    of the default plan is missing ("" when nothing is)."""
+    cmd = [python, "-B", "-m", "evals.gate", f"{BASELINES}/{name}", part]
     env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "PYTHONHOME", "ANTHROPIC_API_KEY")}
     try:
         proc = subprocess.run(
             cmd, cwd=tree_dir, env=env, capture_output=True, text=True, timeout=120, stdin=subprocess.DEVNULL
         )
     except (OSError, subprocess.TimeoutExpired):
-        return 2, [], 0
+        return 2, [], ""
     code, out = proc.returncode, proc.stdout
     if code == 0 and "GATE PASSED" not in out or code == 1 and "GATE FAILED" not in out:
         code = 2  # a crash also exits 1: only the gate's own verdict counts
-    gaps = re.search(r"part of the default plan \((\d+) gap", out)
+    gaps = re.search(r"^Plan: (\d+ of \d+ case-variants of the default plan are missing .+)\.$", out, re.M)
     reasons = out.split("GATE FAILED", 1)[1] if "GATE FAILED" in out else ""
-    return code, re.findall(r"^  - (.+)$", reasons, re.M), int(gaps.group(1)) if gaps else 0
+    return code, re.findall(r"^  - (.+)$", reasons, re.M), gaps.group(1) if gaps else ""
+
+
+def _missing(gaps, reasons):
+    """The gate's line on what the baseline lacks, for R15's own line: its first cases by name, and its size unless a
+    failure reason already gives it."""
+    size, _, names = gaps.partition("): ")
+    cases = names.split("; ")
+    more = f"; and {len(cases) - SHOWN} more cases (gate --as-baseline names all)" if len(cases) > SHOWN else ""
+    lead = "missing" if any(size in r for r in reasons) else f"{size})"
+    return f"; {lead}: {'; '.join(cases[:SHOWN])}{more}"
 
 
 def _said(name, result):
@@ -60,7 +73,7 @@ def _said(name, result):
         text = f"fails ({'; '.join(reasons[:3])}" + (f" and {len(reasons) - 3} more)" if len(reasons) > 3 else ")")
     else:
         text = "could not be gated"
-    return f"{name} {text}" + (f", {gaps} case-variants of today's default plan not in it" if gaps else "")
+    return f"{name} {text}" + (_missing(gaps, reasons) if gaps else "")
 
 
 def check_evals(tree_dir):
@@ -80,8 +93,8 @@ def check_evals(tree_dir):
         why = "the gate needs Python 3.11 or newer and none is on PATH"
         return ("FAIL", why) if named else ("INFO", f"{NO_BASELINE}; {why}")
     if named:
-        result = run_gate(tree_dir, named, python)
-        return ("PASS" if result[0] == 0 else "FAIL"), "the full baseline " + _said(named, result)
+        result = run_gate(tree_dir, named, python, "--as-baseline")
+        return ("PASS" if result[0] == 0 else "FAIL"), "release_baseline " + _said(named, result)
     root = os.path.join(tree_dir, BASELINES)
     names = sorted(n for n in (os.listdir(root) if os.path.isdir(root) else ()) if FOLDER_RE.match(n))
     names = [n for n in names if os.path.isfile(os.path.join(root, n, "grades.jsonl"))]
