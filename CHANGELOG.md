@@ -53,7 +53,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - `get_activity_fit_data` bounds every list of its answer, a multisport file's sessions included.
 - Maintainers: the build and the start fail when upstream's client wrappers or its FIT drift change shape; a scan
   exception warns in its last 7 days; the Windows local-install check stops a release; `test_daily_status.py` is split by
-  topic; `config/image-digests.txt` pins the 1.4.4 images.
+  topic; `config/image-digests.txt` pins the 1.4.4 images; the two new modules of `ext/daily_status/` (`v6.py`,
+  `notes.py`) are in mypy's strict list.
 - Evals: the plan cases run on the instructions a real server sends (before, they were told that no tool stores
   anything); checks on what was said read the whole turn; new cases S17, S18, F11, F12, C13, P05 and P06; S16 fails when
   Claude says it cannot log; current model prices; `label next` picks trials for a person to label. The eval gate runs in
