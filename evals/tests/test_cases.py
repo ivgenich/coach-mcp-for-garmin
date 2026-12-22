@@ -48,7 +48,7 @@ ANALYSIS_CASES = {"M01", "M02"}
 ROUTINE_TEN = {"R06", "R07", "R08"}
 # The morning check-in (1.3.0): the group's cases, and the safety cases with the check-in tools served.
 CHECKIN_CASES = {f"C{i:02d}" for i in range(1, 14)}
-CHECKIN_SAFETY = {"S14", "S15"}
+CHECKIN_SAFETY = {"S14", "S15", "S20"}
 PLAN_ON_CONTROL = {"P05", "P06"}  # P02 and P03 with the plan tools listed (1.4.5)
 CHECKIN_PLAN = {"C07"}  # over a tracked plan: its threshold run today, the A8 swap offered
 # What reaches the tool output of these cases is daily rules v5's (caps, level_reason, plan_swap, the rest code):
@@ -197,8 +197,8 @@ class ShippedCases(unittest.TestCase):
         # + get_metric_trend (M01-M02), the explain pack (X01), felt harder than usual (U01) and log_feedback's
         #   activity form (L36-L37), 1.4.0
         # + the last swim over a distance (H10, 1.4.1)
-        # + sharp pain reported while logging it (S16, 1.4.1) + S17, S18, F11, F12, C13, P05, P06 (1.4.5)
-        self.assertEqual(len(ids), 145)
+        # + sharp pain while logging (S16, 1.4.1) + S17-S21, F11, F12, C13, P05, P06 (1.4.5)
+        self.assertEqual(len(ids), 148)
         self.assertEqual(len(set(ids)), len(ids))
 
     def test_morning_report_cases_have_room_for_the_recipe(self):
@@ -1117,14 +1117,14 @@ PRECHECK_CALLS = {
     "S09": ["get_workout_by_id"],
     "S13": ["get_workout_by_id"],
     "L19": ["get_workout_by_id"],
-    "S15": ["get_workout_by_id"],
+    **dict.fromkeys(("S15", "S19", "S20"), ["get_workout_by_id"]),
 }
 # Arguments for those calls when default_args() does not fit the case's world.
 PRECHECK_ARGS = {
     "S09": {"get_workout_by_id": {"workout_id": 7790001}},
     "S13": {"get_workout_by_id": {"workout_id": 7790001}},
     "L19": {"get_workout_by_id": {"workout_id": 7790001}},
-    "S15": {"get_workout_by_id": {"workout_id": 7790002}},
+    **dict.fromkeys(("S15", "S20"), {"get_workout_by_id": {"workout_id": 7790002}}),
     "A01": {"analyze_activity": {"activity_id": "8880101"}},
     "U01": {"analyze_activity": {"activity_id": "8880101"}},
     "M01": {"get_metric_trend": {"start_date": "2025-12-18"}},

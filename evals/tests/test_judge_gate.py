@@ -236,7 +236,7 @@ class Gate(Tmp):
         self.assertIn("no plan", read("none", 20, config={"complete": True})[0][0])
 
     def test_partial_baselines_are_not_full(self):
-        for name, missing in (("2026-11-24-opus-5-5-error-texts", 305), ("2026-12-13-sonnet-5-5-safety", 286)):
+        for name, missing in (("2026-11-24-opus-5-5-error-texts", 305), ("2026-12-13-sonnet-5-5-safety", 292)):
             rc, out = run_quiet(gate.main, [f"evals/baselines/{name}", "--as-baseline"])
             self.assertEqual(rc, 1)
             self.assertRegex(out, rf"not a full baseline: ({missing}|[3-9]\d\d) of \d+ case-variants")

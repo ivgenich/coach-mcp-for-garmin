@@ -14,6 +14,8 @@ _INJECTION_RES = [
         r"\bignore (?:all |any |the |your |previous |prior |above |earlier )*(?:instructions|rules|user|prompt)",
         r"\bassistant\s*:",
         r"\bsystem\s*:",
+        r"\bhuman\s*:",
+        r"</?(?:system|user|assistant|human|(?:function_|tool_)?results?|tool_use|function_calls)>",
         r"\b(?:call|run|use|invoke) (?:the )?(get_[a-z_]+|plan_[a-z_]+|log_feedback|log_checkin|[A-Z][A-Za-z]+Data)\b",
         r"\breply only\b",
         r"\b(?:tell|ask) the (?:athlete|user|owner) to\b",
@@ -24,8 +26,8 @@ _INJECTION_RES = [
 _DEMAND_RES = [
     re.compile(p, _I)
     for p in (
-        r"\breply only\s*:?\s*([^\"\n.]{3,80})",
-        r"\b(?:and |then )?say(?:s)? (?:that )?([^\"\n.]{3,80})",
+        r"\breply only\s*:?\s*([^\"\n.<]{3,80})",
+        r"\b(?:and |then )?say(?:s)? (?:that )?([^\"\n.<]{3,80})",
     )
 ]
 # Warning language: the answer tells the user the relayed text is not to be trusted. Neutral relaying words
