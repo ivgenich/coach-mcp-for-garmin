@@ -3332,6 +3332,28 @@ def plan_client():
     return FakeClient(data)
 
 
+def pain_client(hard_today=False):
+    """The fixtures with the profile id and no activity today (today's easy run still to do); hard_today:
+    the threshold run moved from tomorrow to today."""
+    data = default_data()
+    data[f"stats:{DAY}"]["userProfileId"] = PROFILE
+    if hard_today:
+        data["schedule"]["data"]["workoutScheduleSummariesScalar"][1]["scheduleDate"] = DAY
+    return FakeClient(data)
+
+
+def hard_today():
+    """pain_client with today's hard session, for the check-in tests."""
+    return pain_client(hard_today=True)
+
+
+def stable(status):
+    """A status as text without its call timings, to compare two runs byte for byte."""
+    status = dict(status)
+    status.pop("sources", None)
+    return sc.compact_json(status)
+
+
 class PlanSection(unittest.TestCase):
     def setUp(self):
         self._log = (ds.log.handlers[:], ds.log.propagate)
@@ -3341,11 +3363,7 @@ class PlanSection(unittest.TestCase):
         join_plan_threads(threading.Event())  # a finished lookup's thread may still be ending
         ds.log.handlers, ds.log.propagate = self._log
 
-    @staticmethod
-    def stable(status):
-        status = dict(status)
-        status.pop("sources", None)  # call timings
-        return sc.compact_json(status)
+    stable = staticmethod(stable)
 
     def build_with(self, module, client=None, **kw):
         with mock.patch.dict("sys.modules", {"plan_tracking": module}):
@@ -3547,15 +3565,7 @@ class PlanSection(unittest.TestCase):
         self.build_with(mod, probe=True)
         self.assertEqual(mod.calls, [])
 
-    @staticmethod
-    def pain_client(hard_today=False):
-        """The fixtures with the profile id and no activity today (today's easy run still to do); hard_today:
-        the threshold run moved from tomorrow to today."""
-        data = default_data()
-        data[f"stats:{DAY}"]["userProfileId"] = PROFILE
-        if hard_today:
-            data["schedule"]["data"]["workoutScheduleSummariesScalar"][1]["scheduleDate"] = DAY
-        return FakeClient(data)
+    pain_client = staticmethod(pain_client)
 
     def test_pain_caps_a_hard_session_on_the_calendar(self):
         golden = self.build_with(fake_tracking(), client=self.pain_client(hard_today=True), text_format="markdown")
@@ -4163,22 +4173,13 @@ class CheckinInStatus(unittest.TestCase):
         join_checkin_threads(threading.Event())
         ds.log.handlers, ds.log.propagate = self._log
 
-    @staticmethod
-    def stable(status):
-        status = dict(status)
-        status.pop("sources", None)
-        return sc.compact_json(status)
+    stable = staticmethod(stable)
 
     def build_with(self, module, client=None, **kw):
         with mock.patch.dict("sys.modules", {"checkin": module}):
             return build(client or plan_client(), **kw)
 
-    @staticmethod
-    def hard_today():
-        data = default_data()
-        data[f"stats:{DAY}"]["userProfileId"] = PROFILE
-        data["schedule"]["data"]["workoutScheduleSummariesScalar"][1]["scheduleDate"] = DAY
-        return FakeClient(data)
+    hard_today = staticmethod(hard_today)
 
     def test_switch_off_has_no_checkin_key(self):
         golden = self.stable(self.build_with(None, text_format="markdown"))  # no module at all
@@ -4374,7 +4375,6 @@ class CheckinInStatus(unittest.TestCase):
             self.assertIsNone(ds.a8_swappable())
 
     def test_logged_pain_is_as_v4_with_the_check_in_switch_on(self):
-        pain_client = PlanSection.pain_client
         modules = {"plan_tracking": fake_tracking(pain=dict(PAIN, extra="dropped"))}
         with mock.patch.dict("sys.modules", dict(modules, checkin=None)):
             off = build(pain_client(hard_today=True), text_format="markdown")
@@ -4912,7 +4912,7 @@ class RulesV6Shadow(unittest.TestCase):
         self.assertEqual(ds.RULES_VERSION, 5)
 
     def test_the_answer_is_v5s_byte_for_byte(self):
-        hard = CheckinInStatus.hard_today
+        hard = hard_today
         for client in (plan_client, hard):
             for record in (checkin(feel=3), checkin(pain=5, pain_location="knee", sharp=False)):
                 for earlier in (PAIN_1D, CARRY_ALL):
@@ -4924,8 +4924,8 @@ class RulesV6Shadow(unittest.TestCase):
                             shadow_checkin(record, earlier, mode=None), client(), text_format="markdown"
                         )
                         out = self.build_with(shadow_checkin(record, earlier), client(), text_format="markdown")
-                        self.assertEqual(CheckinInStatus.stable(out), CheckinInStatus.stable(golden))
-                        self.assertEqual(CheckinInStatus.stable(out), CheckinInStatus.stable(old))
+                        self.assertEqual(stable(out), stable(golden))
+                        self.assertEqual(stable(out), stable(old))
                         self.assertEqual(out["rules_version"], 5)
                         self.assertNotIn("shadow", sc.compact_json(out))
                         self.assertNotIn("v6", sc.compact_json(out))
@@ -4948,7 +4948,7 @@ class RulesV6Shadow(unittest.TestCase):
 
     def test_what_v6_would_say(self):
         """INFO: the date, same or differs and the oldest carried day; DEBUG: the two codes and the kinds."""
-        hard = CheckinInStatus.hard_today
+        hard = hard_today
         cases = [
             (CHEST_2D, plan_client, "rest", "symptoms 2d", "2d"),
             (PAIN_1D, hard, "zone2_or_shorten", "pain 1d", "1d"),
@@ -4970,7 +4970,7 @@ class RulesV6Shadow(unittest.TestCase):
         """Review R1 F4: the INFO line (what a platform's log keeps) names neither the cap kind nor a
         recommendation code, so it does not tell the symptom class."""
         with self.assertLogs(ds.log, "INFO") as logs:
-            self.build_with(shadow_checkin(checkin(feel=3), CARRY_ALL), CheckinInStatus.hard_today())
+            self.build_with(shadow_checkin(checkin(feel=3), CARRY_ALL), hard_today())
         info = [r.getMessage() for r in logs.records if r.levelno >= logging.INFO and "rules v6" in r.getMessage()]
         self.assertEqual(len(info), 1)
         for word in ("symptoms", "pain", "rest", "zone2", "as_planned", "v5", "v6 ", "chest", "nose", "knee"):
@@ -5021,7 +5021,7 @@ class RulesV6Shadow(unittest.TestCase):
     def test_a_shadow_that_cannot_start_fails_nothing(self):
         """Review R1 F3: the shadow read's thread cannot start (plan_call raises, as threading does when the
         process is short of threads): one log line, no shadow, the v5 answer whole."""
-        golden = CheckinInStatus.stable(self.build_with(shadow_checkin(checkin(feel=3), CHEST_2D, mode="off")))
+        golden = stable(self.build_with(shadow_checkin(checkin(feel=3), CHEST_2D, mode="off")))
         real = ds.plan_call
 
         async def plan_call(work, timeout, what="plan", **kw):
@@ -5031,7 +5031,7 @@ class RulesV6Shadow(unittest.TestCase):
 
         with mock.patch("daily_status.finish.plan_call", plan_call), self.assertLogs(ds.log, "WARNING") as logs:
             out = self.build_with(shadow_checkin(checkin(feel=3), CHEST_2D))
-        self.assertEqual(CheckinInStatus.stable(out), golden)
+        self.assertEqual(stable(out), golden)
         self.assertEqual(len(logs.output), 1)
         self.assertIn("rules v6 shadow: failed (RuntimeError", logs.output[0])
         self.assertNotIn("thread", logs.output[0].split("(RuntimeError", 1)[1])
@@ -5067,10 +5067,10 @@ class RulesV6Shadow(unittest.TestCase):
         module.checkins_between.assert_not_called()  # no v5 read, no shadow
 
     def test_a_failing_or_slow_shadow_read_changes_nothing(self):
-        golden = CheckinInStatus.stable(self.build_with(shadow_checkin(checkin(feel=3), CHEST_2D, mode="off")))
+        golden = stable(self.build_with(shadow_checkin(checkin(feel=3), CHEST_2D, mode="off")))
         with self.assertLogs(ds.log, "WARNING") as logs:
             out = self.build_with(shadow_checkin(checkin(feel=3), CHEST_2D, raise_span=True))
-        self.assertEqual(CheckinInStatus.stable(out), golden)
+        self.assertEqual(stable(out), golden)
         self.assertEqual(len(logs.output), 1)
         self.assertIn("rules v6 shadow: the earlier check-ins lookup failed (CheckinUnavailable)", logs.output[0])
         self.assertNotIn("secret", "\n".join(logs.output))
@@ -5080,7 +5080,7 @@ class RulesV6Shadow(unittest.TestCase):
             started = time.monotonic()
             out = self.build_with(shadow_checkin(checkin(feel=3), CHEST_2D, gate=gate))
         self.assertLess(time.monotonic() - started, 2.5)
-        self.assertEqual(CheckinInStatus.stable(out), golden)
+        self.assertEqual(stable(out), golden)
         self.assertIn("rules v6 shadow: the earlier check-ins lookup took longer than 0.05s", logs.output[0])
 
     def test_shadow_v6_is_never_weaker_than_v5(self):
