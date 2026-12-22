@@ -26,6 +26,10 @@ new sentences stand beside them.
 - **Pace and speed in `compare_periods`** now leave out a session with no distance, such as an indoor ride with no
   speed sensor: before, its time counted and its distance did not, so the ride speed or run pace of that period came
   out too slow. `pace_sessions` says how many sessions the number is from (`compare_periods` rules version 2, was 1).
+- **Done by size can be turned on** with `DONE_BY_SIZE=on`: a planned workout then counts as done only when the
+  activity reached half of its planned time or distance, and an easy run no longer completes the tempo planned
+  beside it. The daily and the weekly status both follow it. It is off by default, and then nothing changes
+  ([Done by size](daily-status.md#done-by-size)).
 - **A weekly backup:** `python3 scripts/backup.py` saves your plans, feedback and, new, your check-ins from Railway to
   your computer, and puts them back ([Weekly backup](maintenance.md#weekly-backup)). deploy.sh's export before a deploy
   holds the check-ins too, from the first deploy over 1.4.5.

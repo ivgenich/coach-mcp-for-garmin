@@ -572,6 +572,9 @@ def completion_activities(
                 "sport": sc.completion_sport(sc.dig(a, "activityType", "typeKey")),
                 # Without an id each activity still pairs with one workout only.
                 "id": activity_id if activity_id is not None else f"#{i}",
+                # Read only by the size rule (DONE_BY_SIZE=on, status_common.completion).
+                "seconds": _first_positive(a.get("duration")),
+                "meters": _first_positive(a.get("distance")),
             }
         )
     return out

@@ -190,6 +190,7 @@ def match_completion_pairs(
     max_early_days: int,
     max_late_days: int,
     not_before: Any = None,
+    fits: Optional[Callable[[Dict[str, Any], Dict[str, Any]], bool]] = None,
 ) -> List[Optional[Pair]]:
     """Per scheduled workout: (activity index, signed day gap) of what completed it, or None.
 
@@ -208,7 +209,9 @@ def match_completion_pairs(
     its date. not_before (a datetime, a date = its midnight, or text) drops
     every activity that started before it (its "start", else its date's
     midnight; an activity with neither is kept): the weekly report passes the
-    week's first day, so the week before never counts.
+    week's first day, so the week before never counts. fits (workout, activity),
+    when given, must also allow a pair (completion.size_misfit); never asked for
+    a linked workout.
 
     The matching completes as many workouts as possible (planned Tue + Wed,
     runs Mon + Tue gives Mon->Tue and Tue->Wed, not Tue->Tue alone); among
@@ -246,6 +249,8 @@ def match_completion_pairs(
             return None
         gap = _signed_day_gap(act.get("date"), item.get("date"))
         if gap is None or (-gap > early if gap < 0 else gap > late):
+            return None
+        if fits is not None and not fits(item, act):
             return None
         return gap
 

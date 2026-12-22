@@ -26,6 +26,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
   of its own. Off by default; one INFO log line per process says when it is applied, and an install that already had
   `RULES_V6=on` set gets it from this upgrade. `scripts/replay-rules-v6.py` counts what it would have done with past
   check-ins.
+- `DONE_BY_SIZE=on` counts a planned workout as done only when an activity reached half of its planned time or distance,
+  and pairs the closest sizes, in `get_daily_status` and `get_weekly_status`. Off by default: answers do not change, and
+  one log line per date says when the daily one would ([Daily status](docs/daily-status.md#done-by-size)).
 - With plan tools on and Garmin writes off, the server instructions name the plan tools and where "log this" goes;
   `plan_preview`'s description gives its consent rules right after its first paragraph.
 - Metric `coach.skills.loaded`: how often each skill is loaded, by the skill's name only. The package has a second command,

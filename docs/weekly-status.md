@@ -22,7 +22,9 @@ the due workouts were done and how many of those on the planned day; in the JSON
 holds `scheduled`, `due` (dated up to today), `completed`, `on_planned_day`, `moved` (done
 on another day), `upcoming` (dated after today), `done_early` (upcoming, already linked by
 Garmin), `linked` (Garmin's own links) and `completion_pct` (completed of due; null when
-nothing is due yet). The daily status keeps the same-day rule.
+nothing is due yet). The daily status keeps the same-day rule. With `DONE_BY_SIZE=on` (off by default,
+[Done by size](daily-status.md#done-by-size)) an activity must also reach half of the workout's planned time or
+distance; as many workouts as possible still count.
 
 With plan tracking on (`PLAN_TRACKING=on`, see [Training plans](training-plan.md)), the
 answer also has `training_plan`, right after `plan`: the stored training plan's sessions of

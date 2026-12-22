@@ -60,6 +60,7 @@ APP_ONLY_ENV = (
     "CHECKIN",
     "CHECKIN_FORM",
     "RULES_V6",
+    "DONE_BY_SIZE",
     "SKILLS",
     "COMPOSE_FILE",
     "DOMAIN",
