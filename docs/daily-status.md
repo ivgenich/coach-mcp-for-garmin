@@ -24,7 +24,8 @@ The tool returns JSON with:
 - `flags` (which rules fired) and `missing` (which values Garmin had none for; a value of another type than
   expected, or an absurd number, counts as none). For the sessions of yesterday and today it names only a value that Garmin sent
   and that could not be read (`load.yesterday[0].minutes`), or that no single activity can have: more than 31 days,
-  20,000 km, 300 bpm, a load of 10,000 or a training effect of 10. A value Garmin left out is `null` alone.
+  20,000 km, 300 bpm, a load of 10,000 or a training effect of 10. A value Garmin left out is `null` alone, and so is
+  an empty text, a 0 or a negative heart rate (Garmin's "no value").
 - `in_range` (1.2.4): the ids of the rules that had every value they read and fired no flag, in
   the rules' order, so an answer can say what was checked and is fine. A rule with a missing
   value is in neither list (`load_spike` without Garmin's status is judged by the ratio, as when

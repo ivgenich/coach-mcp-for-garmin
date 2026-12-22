@@ -122,6 +122,26 @@ class AnyTypeAnywhere(unittest.TestCase):
                         for same in ("level", "flags", "recommendation"):
                             self.assertEqual(out[same], plain[same])
 
+    def test_a_session_value_garmin_did_not_send_is_not_named(self):
+        data = plan_client().data
+        fields = (
+            ("duration", "minutes", ()),
+            ("distance", "km", ()),
+            ("averageHR", "avg_hr", (-1, -0.5)),  # a negative heart rate is Garmin's "no value"
+            ("maxHR", "max_hr", (-1, -300)),
+            ("activityTrainingLoad", "load", ()),
+            ("aerobicTrainingEffect", "aerobic_te", ()),
+            ("anaerobicTrainingEffect", "anaerobic_te", ()),
+        )
+        for key, section, at in ((f"activities:{PREV}", "load.yesterday", 1), (f"activities:{DAY}", "today_done", 0)):
+            for field, name, negatives in fields:
+                for nothing in ("", "   ", "\t\n") + negatives:
+                    with self.subTest(section=section, field=field, nothing=nothing):
+                        out = self.report(dict(data, **{key: self.put(data, key, (0, field), nothing)}))
+                        rows = out["load"]["yesterday"] if section == "load.yesterday" else out["today_done"]
+                        self.assertEqual([p for p in out["missing"] if p.startswith(section + "[")], [])
+                        self.assertIsNone(rows[at][name])
+
     def put(self, data, key, path, bad):
         return replaced(data[key], path, bad)
 

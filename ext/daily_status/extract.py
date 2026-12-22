@@ -499,16 +499,25 @@ def _by_start(payload: Sequence[Any]) -> List[Dict[str, Any]]:
     return sorted((x for x in payload if isinstance(x, dict)), key=lambda x: str(x.get("startTimeLocal") or ""))
 
 
+def _sent_nothing(value: Any, read: Callable[[Any], Optional[float]]) -> bool:
+    """True when Garmin sent no value: null, 0, an empty or blank text, or (for a heart rate, where Garmin sends a
+    negative for "no value") a negative number."""
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return True
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    return value == 0 or (read is _pos_int and value < 0)
+
+
 def unread_sessions(payload: Any, path: str) -> List[str]:
     """`path`[i].<field> for every value of extract_sessions(payload) that Garmin sent and that is none here: another type
-    than expected, or an absurd number. A field Garmin left out, null or 0 is not named: it has no value."""
+    than expected, or an absurd number. A field Garmin left out, null, 0 or an empty text is not named, nor is a negative
+    heart rate: it has no value."""
     out = []
     for i, a in enumerate(_by_start(payload) if isinstance(payload, list) else []):
         values = _session_values(a)
-        for name, field, _, _ in _SESSION_FIELDS:
-            sent = a.get(field)
-            zero = not isinstance(sent, bool) and sent == 0
-            if values[name] is None and sent is not None and not zero:
+        for name, field, read, _ in _SESSION_FIELDS:
+            if values[name] is None and not _sent_nothing(a.get(field), read):
                 out.append(f"{path}[{i}].{name}")
     return out
 

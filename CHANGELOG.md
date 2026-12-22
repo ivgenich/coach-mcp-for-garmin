@@ -41,7 +41,7 @@ and so what a MAJOR, MINOR or PATCH release may change:
   sentence in each answer of that day, also once the symptom eases, and for sharp pain to be stored as told before a
   correction: in the live evals Claude stored only the "pain 0", so the server had nothing to hold.
 - `get_daily_status` says when it could not check for a red flag logged today (`unchecked_note`) and names unreadable
-  session values in `missing`; its text starts with the doctor sentence on a red-flag day and then has no
+  session values in `missing` (not an empty text or a negative heart rate, which mean no value); its text starts with the doctor sentence on a red-flag day and then has no
   "Recommendation:" line (the answer's fields stay). `log_feedback` for a session of
   a finished plan (the day after its race) asks for the same call by date.
 - `analyze_activity` reads at most 1,000 laps and 5,000 pool lengths and says when it left some out.
