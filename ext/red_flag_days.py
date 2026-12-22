@@ -163,7 +163,7 @@ def holds_for(store: Any, account_fp: str, day: dt.date, today: dt.date, log: lo
     if read is None:
         return False
     try:
-        return bool(read(account_fp, today)) or bool(_recent(day, today) and read(account_fp, day))
+        return bool(read(account_fp, today)) or bool(day != today and _recent(day, today) and read(account_fp, day))
     except Exception as exc:  # noqa: BLE001 - the record is stored; the answer never fails for the mark
         log.warning("red flag days: the marks could not be read (%s)", type(exc).__name__)
         return False
