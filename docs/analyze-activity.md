@@ -22,6 +22,7 @@ Every answer carries `rules_version` (`ANALYSIS_RULES_VERSION`, its own number, 
 reason. A missing value is never estimated.
 A value Garmin sent with the wrong type counts as missing too: `laps` or `swim.lengths` then names the laps or lengths
 it was in, and every other lap and length keeps its number (since 1.4.5).
+At most 1,000 laps and 5,000 pool lengths are read; in `full` mode `missing` says when there were more.
 
 ## What it answers
 

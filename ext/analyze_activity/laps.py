@@ -10,7 +10,7 @@ import daily_status as ds
 import garmin_lists as gl
 import status_common as sc
 
-from analyze_activity.rules import Missing, RULES, _DATE_RE, _STROKES, _TYPE_KEY_RE
+from analyze_activity.rules import LAPS_MAX, LENGTHS_MAX, Missing, RULES, _DATE_RE, _STROKES, _TYPE_KEY_RE
 
 
 def _bad(detail: str) -> sc.BadArgument:
@@ -139,31 +139,32 @@ def _numbers_text(noun: str, numbers: Sequence[int], shown: int = 10) -> str:
 
 
 def lap_gaps(raw: Any) -> Missing:
-    """The "missing" rows for laps and pool lengths of Garmin's splits that hold a value that cannot be read: the
-    value reads as none (laps_from_splits), and the answer says which laps that touches."""
-    items = raw.get("lapDTOs") if isinstance(raw, dict) else None
+    """The "missing" rows for laps and pool lengths of Garmin's splits that hold a value that cannot be read (it
+    reads as none, laps_from_splits) or that are past LAPS_MAX and LENGTHS_MAX (not read at all)."""
+    found = raw.get("lapDTOs") if isinstance(raw, dict) else None
+    items = found if isinstance(found, list) else []
     laps: List[int] = []
     lengths: List[int] = []
     count = 0
-    for n, lap in enumerate(items if isinstance(items, list) else [], 1):
+    for n, lap in enumerate(items[:LAPS_MAX], 1):
         rows = lap.get("lengthDTOs") if isinstance(lap, dict) else None
         if _odd_row(lap, _LAP_NUMBERS, "intensityType") or not (rows is None or isinstance(rows, list)):
             laps.append(n)
         for length in rows if isinstance(rows, list) else []:
             count += 1
-            if _odd_row(length, _LENGTH_NUMBERS, "swimStroke"):
+            if count <= LENGTHS_MAX and _odd_row(length, _LENGTH_NUMBERS, "swimStroke"):
                 lengths.append(count)
-    out: Missing = []
+    why_laps = [f"only the first {LAPS_MAX} of {len(items)} laps were read"] if len(items) > LAPS_MAX else []
     if laps:
-        _miss(out, "laps", f"{_numbers_text('lap', laps)}: Garmin sent a value that could not be read, left out here")
+        why_laps.append(f"{_numbers_text('lap', laps)}: Garmin sent a value that could not be read, left out here")
+    why = [f"only the first {LENGTHS_MAX} of {count} lengths were read"] if count > LENGTHS_MAX else []
     if lengths:
-        _miss(
-            out,
-            "swim.lengths",
+        why.append(
             f"{_numbers_text('length', lengths)}: Garmin sent a value that could not be read, so the counts and "
-            "medians are without it",
+            "medians are without it"
         )
-    return out
+    rows = (("laps", why_laps), ("swim.lengths", why))
+    return [{"field": field, "reason": "; ".join(reasons)} for field, reasons in rows if reasons]
 
 
 def _length_from_splits(raw: Mapping[str, Any], n: int) -> Dict[str, Any]:
@@ -183,18 +184,19 @@ def _length_from_splits(raw: Mapping[str, Any], n: int) -> Dict[str, Any]:
 
 def laps_from_splits(raw: Any) -> Optional[List[Dict[str, Any]]]:
     """Garmin's splits answer (lapDTOs) -> laps, in lap order; None when it has no lap list. A lap or length that
-    is no object keeps its number with no value in it, so the numbers of the others stay Garmin's (lap_gaps)."""
+    is no object keeps its number with no value in it, so the numbers of the others stay Garmin's (lap_gaps). At
+    most LAPS_MAX laps and LENGTHS_MAX lengths in all: the rules' work grows with them."""
     items = raw.get("lapDTOs") if isinstance(raw, dict) else None
     if not isinstance(items, list):
         return None
     laps = []
     count = 0
-    for i, item in enumerate(items):
+    for i, item in enumerate(items[:LAPS_MAX]):
         lap = item if isinstance(item, dict) else {}
         index = _nonneg(lap.get("wktStepIndex"))
         lengths = []
         rows = lap.get("lengthDTOs")
-        for length in rows if isinstance(rows, list) else []:
+        for length in rows[: LENGTHS_MAX - count] if isinstance(rows, list) else []:
             count += 1
             lengths.append(_length_from_splits(length if isinstance(length, dict) else {}, count))
         laps.append(

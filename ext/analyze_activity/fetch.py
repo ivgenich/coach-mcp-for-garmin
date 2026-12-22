@@ -199,7 +199,7 @@ async def _lap_inputs(
         inputs["laps"] = laps_from_splits(raw_laps)
         gaps = lap_gaps(raw_laps)
         if gaps:
-            LOG.warning("analyze_activity: some laps or lengths have an unexpected shape; the answer lists them")
+            LOG.warning("analyze_activity: some laps or lengths were not read; the answer lists them")
             inputs["missing"].extend(gaps)
             _source_failed(inputs, "laps")  # a row stored from whole laps is better than this one
         inputs["laps_why"] = _why(results.get("laps"), "Garmin gave no laps for this activity")
