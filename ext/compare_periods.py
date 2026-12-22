@@ -86,6 +86,13 @@ _NEEDS = {
 _GAP_KEYS = ("km", "hours", "avg_hr", "load")
 
 
+# get_progress_summary_between_dates is not in key mode's tool list, so the text does not promise it.
+_TOO_LONG = (
+    f"each period is at most {MAX_DAYS} days; for a longer total call get_progress_summary_between_dates when it is "
+    "in your tool list"
+)
+
+
 def _bad(detail: str) -> sc.BadArgument:
     """A bad argument whose text tool_errors reads back as its own detail (the generic invalid-input row)."""
     return sc.BadArgument(f"Invalid input: {detail}. Fix the arguments and call the tool again.")
@@ -115,7 +122,7 @@ def _check_span(name: str, start: dt.date, end: dt.date, today: dt.date) -> None
     if end < start:
         raise _bad(f"{name} must be on or before its end date")
     if (end - start).days + 1 > MAX_DAYS:
-        raise _bad(f"each period is at most {MAX_DAYS} days")
+        raise _bad(_TOO_LONG)
     if end > today:
         raise _bad(f"a period ends after today ({today.isoformat()}); end each period today or earlier")
 

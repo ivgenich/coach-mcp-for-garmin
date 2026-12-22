@@ -88,7 +88,8 @@ points hold something else than numbers, they are left out and a `missing` list 
 `compare_periods` gives a run's and a swim's pace and a ride's speed from the time and the distance of the sessions
 that have both; `pace_sessions` says how many those are. A session with no distance (an indoor ride with no speed
 sensor, a treadmill run saved with distance 0) counts in the sessions and the hours, not in the pace or speed. This is
-its rules version 2, from 1.4.5; version 1 divided all the time by all the distance.
+its rules version 2, from 1.4.5; version 1 divided all the time by all the distance. A period longer than 92 days is
+refused, and the text names `get_progress_summary_between_dates` for a longer total (full mode only).
 
 `get_activity_fit_data` (upstream's) reads at most 8 MB of the activity file, 300,000 messages and 20 seconds,
 and at most 120,000 session, lap, event and record messages and 300,000 R-R intervals (what upstream keeps in

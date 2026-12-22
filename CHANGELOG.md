@@ -86,7 +86,7 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - `compare_periods`: a session with no distance (an indoor ride with no speed sensor, a treadmill run saved with
   distance 0) no longer slows the period's pace or speed. Both come from the sessions that have a distance and a time,
   and the new `pace_sessions` says how many (`compare_periods` rules version 2, was 1). Sessions, km and hours are as
-  before.
+  before. Its refusal of a period over 92 days names `get_progress_summary_between_dates` for a longer total.
 - An activity with very many laps no longer takes seconds to analyse.
 
 ### Security

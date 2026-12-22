@@ -146,7 +146,8 @@ class Periods(unittest.TestCase):
             ("", "yesterday", "", ""): "end_date must be a date written YYYY-MM-DD",
             ("", "", "2026-02-01", ""): "give both compare_start_date and compare_end_date, or neither",
             ("2026-03-08", "2026-03-02", "", ""): "start_date must be on or before its end date",
-            ("2025-12-01", "2026-03-08", "", ""): "each period is at most 92 days",
+            ("2025-12-01", "2026-03-08", "", ""): "each period is at most 92 days; for a longer total call "
+            "get_progress_summary_between_dates when it is in your tool list",
             ("2026-03-02", "2026-03-10", "", ""): "a period ends after today (2026-03-09); end each period today "
             "or earlier",
             ("2026-03-02", "2026-03-08", "2026-03-05", "2026-03-12"): "a period ends after today (2026-03-09); "
