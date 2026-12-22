@@ -449,7 +449,7 @@ proposes it. To move it:
    image build runs the same checks. Two of them read the library's source: a function of
    `garminconnect.client` or `garminconnect.api` that reaches the API session outside
    `Client._run_request` fails the build (`check_path_guard_hook`; if the new function is a
-   legitimate second transport, guard it and add it to `SESSION_USERS` in `ext/garmin_paths.py`),
+   legitimate second transport, guard it and add it to `SESSION_USERS` in `ext/garmin_transport.py`),
    and so does a retry loop that moved (`check_retry_hooks`: the `retry_attempts` switch, the
    three tries of a profile load, the re-send after a 401).
 4. Do the live login test below on the release candidate, before the release.

@@ -2,8 +2,8 @@
 
 launch.py installs the guard on garminconnect's Client in full mode (patch()) and runs the argument checks in
 call_tool(); worker_garmin.py installs the same guard before its first full-mode client. Standard library,
-tool_errors and wire only, so the rules are testable without upstream; garminconnect is imported only by the hook
-check and the install.
+tool_errors, wire and garmin_transport only, so the rules are testable without upstream; garminconnect is
+imported only by the hook check and the install.
 
 Argument checks: upstream tools that put a caller value into a Garmin path with too little checking:
 get_workout_by_id takes any id holding "-" for a UUID and builds "workout-service/fbt-adaptive/<id>";
