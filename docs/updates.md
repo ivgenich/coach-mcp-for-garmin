@@ -13,8 +13,8 @@ Nothing to set. By default no level, flag, recommendation or rules version chang
   judge training days, not a race (`race_note`). It gives no pacing and no advice on whether to race.
 - **After symptoms in a check-in:** for three days, until a later check-in says how they are, the daily status names
   that check-in and asks for today's (`symptom_note`). It caps nothing.
-- **After sharp pain is logged,** the sentence that asks for a doctor's check holds for that whole day, also when you
-  log less or no pain later (`red_flag_note`).
+- **After sharp pain, or a chest symptom, fever or body aches in a check-in, is logged,** the sentence that asks for a
+  doctor's check holds for that whole day, also when you log less pain or correct the check-in later (`red_flag_note`).
 - **Daily rules version 6 can be turned on** with `RULES_V6=on`: a check-in's cap carries over, and a race day has a
   code of its own. The default stays version 5 ([Daily status](daily-status.md)).
 

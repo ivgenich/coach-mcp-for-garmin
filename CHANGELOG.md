@@ -8,6 +8,47 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+### Added
+
+- `get_daily_status` says on race day and the day before, for a race in the active plan, that its rules judge training
+  days, not a race (`race_note`). For three days after a check-in with symptoms it asks for today's check-in
+  (`symptom_note`). Neither changes the level, the flags, the recommendation or the rules version.
+- `RULES_V6=on` applies daily rules version 6: a check-in's cap carries over to the next days, and a race day has a code
+  of its own. Off by default. `scripts/replay-rules-v6.py` counts what it would have done with past check-ins.
+- With plan tools on and Garmin writes off, the server instructions name the plan tools and where "log this" goes;
+  `plan_preview`'s description gives its consent rules right after its first paragraph.
+- Metric `coach.skills.loaded`: how often each skill is loaded, by the skill's name only. The package has a second command,
+  `coach-mcp-for-garmin`; it is not on PyPI.
+
+### Changed
+
+- Once sharp pain or a check-in's `chest_fever_aches` is logged, the sentence that asks for a doctor's check holds for
+  that whole date in `log_feedback`, `log_checkin` and `get_daily_status` (`red_flag_note`), also after a correction,
+  and says which of the two was logged. The mark is a row of the server's own database, deleted after some days.
+- `analyze_activity` reads at most 1,000 laps and 5,000 pool lengths and says when it left some out.
+- `get_activity_fit_data` bounds every list of its answer, a multisport file's sessions included.
+- Maintainers: the build and the start fail when upstream's client wrappers or its FIT drift change shape; a scan
+  exception warns in its last 7 days; the Windows local-install check stops a release; `test_daily_status.py` is split by
+  topic; `config/image-digests.txt` pins the 1.4.4 images.
+- Evals: the plan cases run on the instructions a real server sends (before, they were told that no tool stores
+  anything); checks on what was said read the whole turn; new cases S17, S18, F11, F12, C13, P05 and P06; S16 fails when
+  Claude says it cannot log; current model prices; `label next` picks trials for a person to label. The eval gate runs in
+  the Evals workflow and as release-check R15, report only until a full baseline is committed.
+- Docs: what the evals have shown, where Claude loads skills, and that the Railway templates are not published yet.
+
+### Fixed
+
+- One Garmin field of an unexpected type no longer fails `get_daily_status`, `get_weekly_status`, `compare_periods`,
+  `analyze_activity` or `get_course_profile`: what it belongs to is null and listed as missing. The history stores a
+  day with an unreadable duration or distance as unknown, no longer as 0.
+- The weekly decoupling no longer shows another leg's drift for a leg of a multisport file.
+- An activity with very many laps no longer takes seconds to analyse.
+
+### Security
+
+- Links of any scheme (`<tel:...>`) are removed from names and notes, and a long sentence in another text field is cut
+  at 500 characters.
+
 ## [1.4.4] - 2026-12-22
 
 ### Changed

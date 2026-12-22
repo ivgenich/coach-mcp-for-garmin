@@ -586,7 +586,8 @@ then run
 commit (the same bytes on every build) and writes its SHA-256 into `server.json`'s `fileSha256`; commit
 that too (a later change to a bundled file, such as `ext/`, `pyproject.toml` or `uv.lock`, needs the
 step again). Then run `scripts/release-check.py` before tagging (its header lists the checks; R14 builds
-the bundle again and compares). Commit and tag
+the bundle again and compares; R15 runs the eval gate on the baseline that `release_baseline` in
+`evals/gate.toml` names, as the Evals workflow's last step does, and only reports while it names none). Commit and tag
 with `TZ=UTC` and your GitHub noreply address: the check refuses local time zone offsets on
 commits made after the previous release tag (before the first tag, after the baseline commit
 named in the script; `--since COMMIT` overrides it), and on the tag itself. Add a
