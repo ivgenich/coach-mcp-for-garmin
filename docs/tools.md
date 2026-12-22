@@ -84,6 +84,7 @@ list** the same way, since claude.ai keeps the old descriptions too.
 and answers a course longer than 2,000 km with a fixed `No data:` text that says so instead of a profile:
 such a course is a broken or imported track, and the tool's grid would grow with it. When some of a course's
 points hold something else than numbers, they are left out and a `missing` list counts them (since 1.4.5).
+A negative or non-finite `min_grade_pct` or `min_gain_m` is refused as `Invalid input` (since 1.4.5; 0 is allowed).
 
 `compare_periods` gives a run's and a swim's pace and a ride's speed from the time and the distance of the sessions
 that have both; `pace_sessions` says how many those are. A session with no distance (an indoor ride with no speed

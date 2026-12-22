@@ -88,6 +88,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
   and the new `pace_sessions` says how many (`compare_periods` rules version 2, was 1). Sessions, km and hours are as
   before. Its refusal of a period over 92 days names `get_progress_summary_between_dates` for a longer total.
 - An activity with very many laps no longer takes seconds to analyse.
+- `get_course_profile` refuses a negative or non-finite `min_grade_pct` or `min_gain_m` as invalid input. Before, -1
+  made a flat course one climb over its whole length.
 - Wording: the morning check-in skill says, on an `incomplete` day, that neither last night's sleep nor readiness has
   synced (it named HRV too, which the level does not read); `analyze_activity` says "% of threshold power" where a
   power target in percent has no threshold to stand on (it said "% FTP", also for a run).

@@ -284,6 +284,22 @@ class Tool(unittest.TestCase):
         with self.assertRaises(ValueError):  # a crash in the analysis propagates too
             self.call(course_id=7)
 
+    def test_a_negative_or_non_finite_floor_is_refused_before_garmin_is_called(self):
+        # Review 1.4.5 (A9c): -1 made a flat course one "climb" over its whole length, NaN found no climb at all.
+        for name in ("min_grade_pct", "min_gain_m"):
+            for bad in (-1, -0.001, float("nan"), float("inf"), float("-inf"), True):
+                with self.subTest(name=name, value=bad):
+                    self.path = None
+                    out = self.call(course_id=7, **{name: bad})
+                    self.assertEqual(
+                        tool_errors.classify_text(out),
+                        (tool_errors.BAD_INPUT, f"{name} must be a number of 0 or more"),
+                    )
+                    self.assertIsNone(self.path)
+        res = json.loads(self.call(course_id=7, min_grade_pct=0, min_gain_m=0.0))
+        self.assertGreaterEqual(res["climbs_count"], 1)
+        self.assertEqual(self.path, "/course-service/course/7")
+
     def test_a_course_past_2000_km_gets_a_fixed_text(self):
         self.client.client.response = {
             "courseId": 7,

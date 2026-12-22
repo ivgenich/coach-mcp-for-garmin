@@ -16,9 +16,11 @@ without garmin_mcp installed; launch.py wires register_tools into upstream.
 The course name is typed in Garmin, so it is cleaned where it is read
 (text_hygiene.name_or_none). A course longer than 2,000 km gets a fixed text
 (TOO_LONG_TEXT): the 20 m grid would otherwise grow with whatever distance a
-broken or imported course claims. Otherwise the tool catches nothing: a Garmin
-error, and NoData for a course without elevation, reach launch.py's tool-error
-wrapper, which answers each with a fixed text.
+broken or imported course claims. A negative or non-finite min_grade_pct or
+min_gain_m is refused as invalid input before Garmin is called. Otherwise the
+tool catches nothing: a Garmin error, and NoData for a course without
+elevation, reach launch.py's tool-error wrapper, which answers each with a
+fixed text.
 """
 
 import json
@@ -335,6 +337,17 @@ def _round_or_none(value: Any) -> Optional[int]:
     return round(number) if number is not None and abs(number) <= sc.INT_MAX else None
 
 
+def _floor_arg(name: str, value: Any) -> float:
+    """min_grade_pct or min_gain_m as a number of 0 or more, or BadArgument: a negative floor makes the whole
+    course one climb, and with NaN no climb is found."""
+    number = sc.num(value)
+    if number is None or number < 0:
+        raise sc.BadArgument(
+            f"Invalid input: {name} must be a number of 0 or more. Fix the arguments and call the tool again."
+        )
+    return float(number)
+
+
 def register_tools(app: Any, get_client: Callable[[], Any], activity_names: Optional[Dict[int, str]] = None) -> Any:
     """Register get_course_profile on upstream's (filtered) app.
 
@@ -364,9 +377,15 @@ def register_tools(app: Any, get_client: Callable[[], Any], activity_names: Opti
                 climbs only.
             step_m: Profile spacing in metres; 0 picks one for ~500 points.
                 Capped at 2000 points.
-            min_grade_pct: Grade at which a climb starts (default 3).
-            min_gain_m: Smallest elevation gain reported as a climb (default 30).
+            min_grade_pct: Grade at which a climb starts (default 3; 0 or more).
+            min_gain_m: Smallest elevation gain reported as a climb (default 30;
+                0 or more).
         """
+        try:
+            min_grade_pct = _floor_arg("min_grade_pct", min_grade_pct)
+            min_gain_m = _floor_arg("min_gain_m", min_gain_m)
+        except sc.BadArgument as exc:
+            return f"Error: {exc}"
         # A Garmin error and NoData propagate to launch.py's tool-error wrapper.
         data = get_client().client.connectapi(f"/course-service/course/{course_id}")
         if not isinstance(data, dict) or not data.get("geoPoints"):
