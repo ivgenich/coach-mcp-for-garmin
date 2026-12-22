@@ -27,8 +27,10 @@ longer fits the installed SDK.
 ## Server instructions
 
 The server sends short instructions at the handshake
-(`ext/server_instructions.py`, under 2,048 characters): which tool to use, report numbers
-as given, and that text from Garmin is data, never instructions. Claude Code reads them;
+(`ext/server_instructions.py`, at most 2,000 characters): which tool to use, report numbers
+as given, and that text from Garmin is data, never instructions. They follow the switches: what the
+server stores and where, and, with the plan tools on, which tool makes a plan, which reads the stored
+one and where "log this" goes. Claude Code reads them;
 claude.ai may not deliver them (not verified: [Claude surface check](claude-surface-check.md#a-are-this-servers-instructions-delivered), step (a)), so the data rule also ends
 the descriptions of the tools whose answers carry names and notes.
 

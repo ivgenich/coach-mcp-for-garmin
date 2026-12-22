@@ -21,6 +21,7 @@ from unittest import mock
 import daily_status
 import feature_config
 import skills_server as ss
+import telemetry
 
 from test_launch_support import (
     FULL,
@@ -456,6 +457,16 @@ def skills_session(server, mode, uris):
     return asyncio.run(go())
 
 
+class SkillCount(unittest.TestCase):
+    def test_the_metric_keeps_only_the_name(self):
+        for name in ss.catalogue_names():
+            attrs = {"coach.skill.name": name}
+            self.assertEqual(telemetry._metric_attrs("coach.skills.loaded", attrs), attrs)
+        self.assertEqual(telemetry.METRICS["coach.skills.loaded"][3], ("coach.skill.name",))
+        for bad in ("skill://x/SKILL.md", "Morning run", "", 7):
+            self.assertEqual(telemetry._metric_attrs("coach.skills.loaded", {"coach.skill.name": bad}), {})
+
+
 @unittest.skipUnless(
     HAVE_UPSTREAM and HAVE_STATUS_MODULES, "needs upstream garmin_mcp and ext/daily_status/, weekly_status/"
 )
@@ -473,7 +484,11 @@ class Served(RealServerCase):
         server = self.serve_with("on")
         expected = ["morning-check-in", "weekly-review", "race-pacing", "race-week", "workout-review"]
         uris = [ss.skill_uri(n) for n in expected]
-        caps, listed, texts, listing, got = skills_session(server, "auto", uris + ["skill://plan-week/SKILL.md"])
+        with mock.patch.object(telemetry, "metric_count") as count:
+            caps, listed, texts, listing, got = skills_session(server, "auto", uris + ["skill://plan-week/SKILL.md"])
+        # Each skills/get of a served skill is counted by its name, an unknown URI and a resource read never (1.4.5).
+        loads = [c for c in count.call_args_list if c.args[0] == "coach.skills.loaded"]
+        self.assertEqual(loads, [mock.call("coach.skills.loaded", attrs={"coach.skill.name": n}) for n in expected])
         self.assertEqual(caps, {ss.EXTENSION_ID: {}})
         self.assertEqual(sorted(listed), sorted(uris + [ss.INDEX_URI]))
         self.assertEqual([e["uri"] for e in listing["skills"]], uris)

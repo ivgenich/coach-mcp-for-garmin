@@ -12,6 +12,7 @@ import time
 from typing import Any, Coroutine, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import daily_status as ds
+import garmin_lists as gl
 import status_common as sc
 
 from analyze_activity.rules import (
@@ -30,7 +31,7 @@ from analyze_activity.rules import (
     SWIM_HISTORY_WEEKS,
     _FIT_SLOTS,
 )
-from analyze_activity.laps import _bad, activity_facts, laps_from_splits
+from analyze_activity.laps import _bad, activity_facts, lap_gaps, laps_from_splits
 from analyze_activity.answer import analysis_from, swim_estimate
 from analyze_activity.stored import _swim_feedback, derive, extract_from
 
@@ -71,9 +72,34 @@ def _link_entry(
     return None, "no planned workout of this sport on the Garmin calendar that day"
 
 
+def _odd_steps(steps: Any) -> bool:
+    """True when a planned step (repeats walked) has a type, count, end or target of the wrong type: read as none, a
+    recovery would count as a work rep and a target would be another one."""
+    if steps is None:
+        return False
+    if not isinstance(steps, list):
+        return True
+    numbers = ("endConditionValue", "targetValueOne", "targetValueTwo", "numberOfIterations")
+    for step in steps:
+        if not isinstance(step, dict) or any(gl.odd_number(step.get(key)) for key in numbers):
+            return True
+        kind = step.get("stepType")
+        key = kind.get("stepTypeKey") if isinstance(kind, dict) else kind
+        if key is not None and (not isinstance(kind, dict) or not isinstance(key, str)):
+            return True
+        if _odd_steps(step.get("workoutSteps")):
+            return True
+    return False
+
+
 def _curate(raw: Any) -> Optional[Dict[str, Any]]:
     curate = ds._upstream("workouts", "_curate_workout_details")
     if curate is None or not isinstance(raw, dict) or not raw:
+        return None
+    segments = raw.get("workoutSegments")
+    whole = segments is None or (isinstance(segments, list) and all(isinstance(s, dict) for s in segments))
+    if not whole or any(_odd_steps(s.get("workoutSteps")) for s in segments or []):
+        LOG.warning("analyze_activity: a planned workout's step has an unexpected shape; it is reported as missing")
         return None
     try:
         out = curate(raw)
@@ -171,6 +197,11 @@ async def _lap_inputs(
         _source_failed(inputs, "laps")  # a timeout or a skip: the laps may be there (analyze_for_store)
     if not key_mode:
         inputs["laps"] = laps_from_splits(raw_laps)
+        gaps = lap_gaps(raw_laps)
+        if gaps:
+            LOG.warning("analyze_activity: some laps or lengths were not read; the answer lists them")
+            inputs["missing"].extend(gaps)
+            _source_failed(inputs, "laps")  # a row stored from whole laps is better than this one
         inputs["laps_why"] = _why(results.get("laps"), "Garmin gave no laps for this activity")
         inputs["hr_strap"] = None
         return

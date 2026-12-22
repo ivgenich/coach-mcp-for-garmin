@@ -88,6 +88,10 @@ NO_ACTIVITY_TEXT = (
     "No data: Garmin has no activity with this id. Check the id (ids come from get_activities or "
     "get_activities_by_date); repeating the same call will not help."
 )
+# The most laps and pool lengths read from Garmin's splits, as analyze_fit reads from the file (MAX_LAPS,
+# MAX_LENGTHS there): no real activity has more, and the answer says when some were left out.
+LAPS_MAX = 1000
+LENGTHS_MAX = 5000
 _EASY = frozenset(("warmup", "cooldown", "recovery", "recover", "rest"))
 _GARMIN_EASY_INTENSITY = frozenset(("warmup", "cooldown", "recovery", "rest"))
 _DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")

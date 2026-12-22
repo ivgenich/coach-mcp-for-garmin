@@ -28,7 +28,7 @@ and full mode. `log_checkin` (the morning check-in, the app's own database only)
 writes, never a name in the file or the variable and never an upstream write tool; the server
 instructions then say which tools change data (`server_instructions.INSTRUCTIONS_TRACKING`,
 `INSTRUCTIONS_PLAN` or `INSTRUCTIONS_PLAN_TRACKING`, `with_checkin()` for `CHECKIN=on` and
-`with_analysis_store()` for `ANALYSIS_STORE=on`).
+`with_analysis_store()` for `ANALYSIS_STORE=on`; `server_instructions.choose()` picks).
 
 Startup checks: `entrypoint.sh` runs `launch.py --check-config` before it starts Caddy.
 It checks the tool policy and `REPORT_TZ` (`status_common.check_report_tz`: required, a
@@ -90,6 +90,7 @@ a climb ends after 300 m below the threshold.
 | `daily_status/` | `get_daily_status`: the rules (`THRESHOLDS`, `RULES_VERSION`) and `render_text`. A package: `consts.py` (`RULES_VERSION`, `THRESHOLDS`, the texts), `extract.py`, `workouts.py`, `rules.py` (flags, level, recommendation, the pain and check-in caps), `explain.py`, `assemble.py`, `plan.py`, `v6.py` (rules v6, `RULES_V6=on`: carried caps, the race day), `notes.py` (the fixed notes beside the rules), `finish.py` (the check-in reader, rules v6 in shadow, the cap stage), `text.py`, `report.py` (the Garmin calls, `build_daily_status`, the tool); `__init__.py` re-exports every name |
 | `weekly_status/` | `get_weekly_status`, same layout. A package: `base.py` (`RULES_VERSION`, `THRESHOLDS`, the labels, small helpers), `parse.py`, `sections.py` (with the flags and level), `fetch.py`, `text.py`, `report.py` (`build_weekly_status`, the tool); `__init__.py` re-exports every name |
 | `compare_periods.py` | `compare_periods`: its rules (`RULES_VERSION`) in the module's docstring. Standard library only |
+| `garmin_lists.py` | The activity search answer, checked for `weekly_status` and `compare_periods`: a duration, distance, date, type or id that is there but cannot be read is told apart from one Garmin left out, so no total is given without it |
 | `analyze_activity/` | `analyze_activity`: its rules (`ANALYSIS_RULES_VERSION`, `RULES`) in the package's docstring and `rules.py`; reuses daily_status's step readers and plan_swim's threshold estimate. With `ACTIVITY_FEEDBACK=on` it reads the athlete's record (declared lengths, equipment, the usual-effort check); at import it wires its analyzer into `analysis_store` (`extract_from`, `derive`, `stored_view`, `analyze_for_store`) and gives `get_metric_trend` its swim and set numbers (`trend_numbers`). A package: `rules.py` (the rules version, `RULES`, the limits and fixed texts), `laps.py` (the activity and its laps), `reps.py` (intervals), `swim.py`, `answer.py` (`analysis_from`), `stored.py` (the stored extract, `derive`, `trend_numbers`), `fetch.py` (the Garmin calls, the FIT slots, `build_inputs`); `__init__.py` wires the analyzer, registers the tool and re-exports every name. Standard library only |
 | `analyze_fit.py` | `analyze_activity`'s key-mode reader of the activity's FIT file (laps, lengths, workout steps, pool length, a paired HR strap), with fitparse |
 | `upstream_fit.py` | Bounds upstream's FIT reader (`get_activity_fit_data`) without editing upstream: `analyze_fit`'s 8 MB cap, at most 300,000 messages, 20 seconds, no message kept (`install()` from `launch.patch()`) |
@@ -201,8 +202,8 @@ raises, and it keeps every script and emoji sequence readable.
   in full: links and HTML tags become `[link]` and `[html]`, markdown images `[image]`,
   and the text is capped at 100 characters for names and 2,000 for descriptions and
   notes. Strings outside free-text keys lose markdown images, markdown links and HTML tags
-  (`neutralize_markup`: a FIT file's own enum string, such as `sport`, is the case); bare URLs
-  stay. Keys and non-string values never change, other printable ASCII strings outside
+  (`neutralize_markup`: a FIT file's own enum string, such as `sport`, is the case) and are cut at 500
+  characters when they hold a space; bare URLs stay. Keys and non-string values never change, other printable ASCII strings outside
   free-text keys (ids, timestamps, URLs) come back identical, and the JSON stays valid.
   An answer with nothing to clean is returned byte for byte. Non-JSON answers are left
   alone.
@@ -234,7 +235,10 @@ server's database."; where the first paragraph already names what writes the app
 joins that sentence (`STORE_JOIN`; with the check-in sentence: "log_checkin and analyze_activity write only this
 server's database."); a plan-write text says "change Garmin data". When `get_metric_trend` is listed, the routing
 paragraph gets "Swim, EF, decoupling, interval or best-effort trends -> get_metric_trend." and the fixed-rules
-sentence names it. Every text routes one workout to `analyze_activity` ("How was my swim?" or intervals) and names
+sentence names it. With the plan tools listed and Garmin writes off (from 1.4.5) `with_plan_tools()` adds "New plan ->
+plan_assess, then plan_preview; stored -> plan_get." and, for `log_feedback` and `log_checkin` when listed, where
+"Log this" goes, in place of the hints on raw splits and date ranges. `choose()` makes the text for one set of
+switches; `launch.main()` sends what it returns. Every text routes one workout to `analyze_activity` ("How was my swim?" or intervals) and names
 it in the fixed-rules sentence. The five texts are joined from named parts (`RED_FLAG_RULE`, `ROUTES`, `RULES`,
 `DATA_RULE`, `ERRORS`, `LAST_LINE` and their key and plan forms), so each rule is written once, and a test pins the
 SHA-256 of every combination. Every error group keeps its next step,

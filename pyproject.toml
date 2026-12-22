@@ -79,6 +79,8 @@ Homepage = "https://github.com/ivgenich/coach-mcp-for-garmin"
 
 [project.scripts]
 coach-garmin = "coach_garmin:main"
+# The project's own name: `uvx <package>` runs the command of that name.
+coach-mcp-for-garmin = "coach_garmin:main"
 coach-garmin-login = "coach_garmin:login_main"
 
 # hatchling at config/requirements-build.txt's version.

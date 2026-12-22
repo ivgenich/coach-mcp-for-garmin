@@ -90,8 +90,7 @@ SIGNAL_HEADERS_ENV = (
 )
 
 
-# The Garmin API path families a "garmin GET <family>" span and garmin.endpoint_family may name (wire.py, the
-# list launch reads too); anything else is "other".
+# The path families "garmin GET <family>" and garmin.endpoint_family may name (wire.py); others are "other".
 GARMIN_ENDPOINT_FAMILIES = wire.GARMIN_ENDPOINT_FAMILIES
 
 
@@ -295,6 +294,7 @@ ALLOWED_ATTRS = {
     "coach.remote_parent": _bool,
     "coach.error.ref": _pattern(r"[0-9a-f]{8}"),
     "coach.source.name": _pattern(r"[a-z][a-z0-9_]{0,40}"),
+    "coach.skill.name": _pattern(r"[a-z][a-z-]{0,40}"),  # a name of skills_server.CATALOGUE, never a client's text
     "coach.garmin.token_source": _enum("held", "file", "garmin", "refused_latch", "kept_held"),
     "coach.garmin.retry_after_401": _bool,
     "garmin.endpoint_family": _enum(*GARMIN_ENDPOINT_FAMILIES, "other"),
@@ -689,6 +689,7 @@ METRICS = {
         ("coach.tool", "coach.outcome", "coach.history.channels"),
         None,
     ),
+    "coach.skills.loaded": ("counter", "{load}", "Skills given by skills/get", ("coach.skill.name",), None),
     "coach.jobs": ("counter", "{job}", "Job state changes", ("coach.job.kind", "coach.job.status"), None),
     "coach.queue.depth": ("gauge", "{job}", "Jobs by status", ("coach.job.status",), None),
     "coach.queue.oldest_age": ("gauge", "s", "Age of the oldest queued job", (), None),
@@ -702,8 +703,7 @@ METRICS = {
     ),
     "coach.eval.cost": ("counter", "{USD}", "Eval spend", ("gen_ai.request.model", "coach.eval.variant"), None),
 }
-# metric-only key
-_METRIC_ONLY = {"gen_ai.token.type": _enum("input", "output", "cache_read", "cache_creation")}
+_METRIC_ONLY = {"gen_ai.token.type": _enum("input", "output", "cache_read", "cache_creation")}  # no span has it
 
 
 def _metric_attrs(name, attrs):

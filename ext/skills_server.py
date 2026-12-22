@@ -246,6 +246,8 @@ def build_extension(allowed: Iterable[str], root: str = SKILLS_DIR) -> Any:
     from mcp.shared.exceptions import MCPError
     from mcp_types import RequestParams
 
+    import telemetry
+
     skills = load(allowed, root)
     index = index_text(skills)
 
@@ -265,6 +267,10 @@ def build_extension(allowed: Iterable[str], root: str = SKILLS_DIR) -> Any:
         result = get_result(skills, params.uri)
         if result is None:
             raise MCPError(code=INVALID_PARAMS, message="Unknown skill")
+        # TRACING=on only (else a no-op): which guide was loaded, by its own name in the catalogue. An unknown URI is
+        # a client's text and is never counted.
+        name = next(s.name for s in skills if s.uri == params.uri)
+        telemetry.metric_count("coach.skills.loaded", attrs={"coach.skill.name": name})
         return result
 
     class SkillsExtension(Extension):  # type: ignore[misc]

@@ -491,16 +491,14 @@ jobs:
     # eval harness's fake Garmin, tools called with data, the local database kept across a restart, and the
     # server's stderr checked for fixture values; on Linux also on Python 3.12, the oldest the package takes
     # (configs written before 1.4.2 say `--python 3.12`). No Garmin login, nothing reaches Garmin. About 4
-    # minutes. Windows (docs/local-install.md promises it) runs the same steps but the vendor check; it is
-    # new in 1.4.2 and allowed to fail until it has passed on a few pushes (continue-on-error): its result
-    # shows in the job list.
+    # minutes. Windows (docs/local-install.md promises it) runs the same steps but the vendor check. It was
+    # allowed to fail until 1.4.5; it had then passed on every push of 1.4.3 and 1.4.4.
     name: local install (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, macos-15, windows-2025]
     runs-on: ${{ matrix.os }}
-    continue-on-error: ${{ matrix.os == 'windows-2025' }}
     timeout-minutes: 25
     env:
       REPORT_TZ: Europe/London

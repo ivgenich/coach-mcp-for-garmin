@@ -39,6 +39,12 @@ DROPPED = re.compile(
 )
 # A markdown inline link or image opener: "[text](". clean_free_text leaves none.
 LINK_OPENER = re.compile(r"\[[^\[\]]*\]\(")
+# An autolink: "<", a scheme of 2 to 32 characters, ":" and no space or "<" before the ">" (CommonMark 6.5). Only
+# workout notation, a known word and a number, may keep that shape. Written apart from text_hygiene's patterns.
+AUTOLINK = re.compile(r"<([A-Za-z][A-Za-z0-9+.\-]{1,31}):([^\s<>]*)>")
+NOTATION_WORD = re.compile(
+    r"(?:max|lt)?(?:hr|hrr|hrmax|ftp|cp|css|rpe|pace|power|watts?|cadence|spm|rpm|swolf|sets?|reps?|rest|zone|z\d)"
+)
 DEFAULT_PORTS = {"http": 80, "https": 443}
 # JSON nesting well inside what json.loads and json.dumps take on Python 3.10 and 3.12.
 DEEP = 400
@@ -94,11 +100,20 @@ def check_origin_header(data: bytes) -> None:
 # --- free_text ------------------------------------------------------------------------------------------
 
 
+def _autolinks(text: str) -> List[str]:
+    """The autolinks a markdown client would make of `text`, workout notation left out."""
+    return [
+        m.group()
+        for m in AUTOLINK.finditer(text)
+        if not (NOTATION_WORD.fullmatch(m.group(1).lower()) and m.group(2)[:1].isdigit() and "/" not in m.group(2))
+    ]
+
+
 def check_free_text(data: bytes) -> None:
     """text_hygiene's text functions on the bytes after the first, read as UTF-8 (a bad byte becomes a lone
     surrogate, which must be dropped too). The first byte is the cap (0 to 255). None raises; what they give
     holds no character of DROPPED; clean_text leaves no run of spaces and no space at either end; a capped
-    value is at most the cap; clean_free_text leaves no link opener; each one is idempotent."""
+    value is at most the cap; clean_free_text leaves no link opener and no autolink; each one is idempotent."""
     cap = data[0] if data else th.NAME_MAX
     text = data[1:].decode("utf-8", "surrogateescape")
     clean = th.clean_text(text)
@@ -116,6 +131,7 @@ def check_free_text(data: bytes) -> None:
         assert "  " not in got and got == got.strip(" "), ascii(got)
     assert len(capped) <= cap and len(free) <= cap, (cap, ascii(capped), ascii(free))
     assert LINK_OPENER.search(free) is None, ascii(free)
+    assert not _autolinks(free) and not _autolinks(linkless), (ascii(free), ascii(linkless))
     assert th.clean_text(clean) == clean, ascii(clean)
     assert th.clean_text(capped, cap) == capped, ascii(capped)
     assert th.clean_free_text(free, cap) == free, ascii(free)
@@ -149,7 +165,7 @@ def _same_tree(old: Any, new: Any, dumped: bool = True) -> None:
     """`new` is `old` with only its strings cleaned: the same types, keys in the same order (when `new` was dumped
     and read back, each as a JSON dump and reload give it back: _dumped_key), the same list lengths and other values; a string under a free-text
     key is clean_free_text() of the old one with that key's cap, any other string neutralize_markup() of its
-    strip_invisible() (a list item counts under its list's key), and no cleaned string holds "](" (full-width
+    strip_invisible(), cut at VALUE_MAX when it holds a space (a list item counts under its list's key), and no cleaned string holds "](" (full-width
     too). Walked with a stack: a deep tree never hits the recursion limit."""
     stack: List[Tuple[Any, Any, Optional[str]]] = [(old, new, None)]
     while stack:
@@ -167,9 +183,12 @@ def _same_tree(old: Any, new: Any, dumped: bool = True) -> None:
             if th.is_free_text_key(key):
                 assert b == th.clean_free_text(a, th.free_text_cap(key)), (key, ascii(a), ascii(b))
             else:
-                assert b == th.neutralize_markup(th.strip_invisible(a)), (key, ascii(a), ascii(b))
+                whole = th.neutralize_markup(th.strip_invisible(a))
+                long = len(whole) > th.VALUE_MAX and " " in whole
+                assert b == (th.cap(whole, th.VALUE_MAX) if long else whole), (key, ascii(a), ascii(b))
             if dumped:  # a cleaned string holds no inline-link opener: no markdown link or image is left
                 assert "](" not in b.translate(th._FULLWIDTH), (key, ascii(b))
+                assert not _autolinks(b), (key, ascii(b))
         else:
             assert a == b or (a != a and b != b), (a, b)  # NaN is not equal to itself
 

@@ -393,13 +393,15 @@ the course module's `register_tools` (where this repo's tools join), the pending
 `patch()` turns it into the identity, so every tool stays on `mcp2_compat`'s tool loop, one call at a
 time, as the Garmin call guard and the rate-limit cooldown expect. The build fails when
 `_ToolFilter.tool()` no longer calls it or upstream's `__init__.py` hands work to a thread pool
-anywhere else (`_check_off_event_loop_hook()`): look at what changed before you adopt worker threads,
+anywhere else (`_check_off_event_loop_hook()`). It also fails when the walks through upstream's client
+wrappers no longer reach garminconnect's own client (`feature_startup.check_client_walks()`: the token
+refresh and the plan's writes), and when a small made-up FIT file no longer reads as -10 % drift
+(`weekly_status.selfcheck()`). For the thread pool, look at what changed before you adopt worker threads,
 which needs its own review of the call guard and the rate-limit handling. Also check with each bump:
 that upstream's new write tools are in its `ADDITIVE_TOOLS` or `DESTRUCTIVE_TOOLS` and not in
 `config/enabled-tools.txt`; that a new upstream setting cannot widen the tool list or change the
 sign-in (`GARMIN_TOOL_PROFILE` and `GARMIN_MCP_HTTP_TOKEN` are refused at start,
-`REFUSED_UPSTREAM_SETTINGS` in `ext/launch.py`); that the plan's writes still reach
-garminconnect's own client (`plan_writes.raw_client()`); and that `tool_errors` still reads
+`REFUSED_UPSTREAM_SETTINGS` in `ext/launch.py`); and that `tool_errors` still reads
 upstream's failure texts (`test_tool_errors.UpstreamTexts`).
 Keep the `garminconnect` pin as it is when you do: it is pinned apart from upstream (next section).
 Keep the `mcp==2.3.0` pin and its 2.x dependencies when you regenerate: upstream's
@@ -554,6 +556,9 @@ related ids (GHSA, GO-); the date is at most 30 days ahead; the reason says wher
 is, why the risk is acceptable here, and what removes the entry. After the date the scan fails
 until someone reviews the entry; an entry that matches no fixable High or Critical finding any
 more fails too, so it gets removed.
+
+In its last 7 days an entry warns: a yellow annotation and a line in the job summary of CI's smoke job and
+of the release's scan, which still pass.
 
 While an entry stands, review it once a month, before its date: the Monday scheduled run fails on
 the first Monday after the date even when no code changed. Look for a release that carries the fix

@@ -675,6 +675,42 @@ def app_garmin_client():
     return None
 
 
+WALK_ERROR = (
+    "launch: {walk} no longer reaches garminconnect's own client through upstream's _GarminProxy and "
+    "_PendingGarminClient (an attribute they keep the next object in was renamed); update the walk"
+)
+
+
+def check_client_walks():
+    """Raise RuntimeError unless app_garmin_client() and plan_writes.raw_client() still find garminconnect's own
+    client behind upstream's real wrappers: the walks read the wrappers' instance dicts by name, so a renamed
+    attribute would only show as a token refresh that never runs, or a plan write sent through the proxy.
+    launch.patch() calls it at build time and at start. No login, no request."""
+    import garmin_mcp
+    from garmin_mcp import courses
+    from garminconnect import Garmin
+
+    import plan_writes
+
+    garmin = Garmin()
+    pending = garmin_mcp._PendingGarminClient(1)
+    if "_client" not in vars(pending):  # where its login thread stores the client
+        raise RuntimeError(WALK_ERROR.format(walk="The walk from _PendingGarminClient"))
+    pending._client = garmin
+    pending._ready.set()
+    proxy = garmin_mcp._GarminProxy(pending, timeout=1)
+    if plan_writes.raw_client(proxy) is not garmin.client:
+        raise RuntimeError(WALK_ERROR.format(walk="plan_writes.raw_client()"))
+    before = getattr(courses, "garmin_client", None)
+    courses.garmin_client = proxy
+    try:
+        found = app_garmin_client()
+    finally:
+        courses.garmin_client = before
+    if found is not garmin.client:
+        raise RuntimeError(WALK_ERROR.format(walk="feature_startup.app_garmin_client()"))
+
+
 def start_token_publisher(features, environ, refresh):
     """Full mode with history search on: the worker cannot read this service's /data volume, so the app
     copies its Garmin token file to Postgres, sealed with HISTORY_TOKEN_KEY, whenever it changes

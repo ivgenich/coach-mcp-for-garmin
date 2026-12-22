@@ -476,6 +476,23 @@ class ImageScan(unittest.TestCase):
         code, out = self.scan(unfixed, ignores=(("CVE-0000-5", self.day(5), "reviewed"),))
         self.assertEqual(code, 1, out)
 
+    def test_an_exception_that_ends_within_a_week_warns_and_passes(self):
+        path = self.report([grype_match("CVE-0000-5")])
+        for days, warns in ((8, False), (7, True), (6, True), (0, True)):
+            with self.subTest(days=days):
+                summary = os.path.join(self.tmp, f"warn-{days}.md")
+                with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}):
+                    code, out = self.scan(path, ignores=(("CVE-0000-5", self.day(days), "reviewed"),), summary=summary)
+                self.assertEqual(code, 0, out)
+                line = f"1 exception(s) end on {self.day(days)} ({days} day(s) left), then the scan fails"
+                self.assertEqual(f"\n::warning title=image scan exceptions end soon::{line}" in out, warns, out)
+                with open(summary, encoding="utf-8") as f:
+                    self.assertEqual(f"- warning: {line}" in f.read(), warns)
+        # One day past: the failure says it, not the warning.
+        code, out = self.scan(path, ignores=(("CVE-0000-5", self.day(-1), "reviewed"),))
+        self.assertEqual(code, 1, out)
+        self.assertNotIn("then the scan fails", out)
+
     def test_a_missing_unreadable_or_foreign_report_fails(self):
         bad = os.path.join(self.tmp, "bad.json")
         with open(bad, "w", encoding="utf-8") as f:

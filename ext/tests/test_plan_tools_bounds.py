@@ -92,8 +92,10 @@ class OffTheLoop(tpt.Base):
     def test_the_loop_keeps_serving_during_a_build(self):
         # a slow build (0.6 s of blocking work in place of the planner's CPU) must not hold a ticker on the loop
         real = pe.build_plan
+        threads = []
 
         def slow(*args, **kwargs):
+            threads.append(threading.current_thread())
             time.sleep(0.6)
             return real(*args, **kwargs)
 
@@ -118,16 +120,19 @@ class OffTheLoop(tpt.Base):
             return out
 
         self.assertTrue(json.loads(asyncio.run(main()))["invariants"]["ok"])
-        self.assertLess(max(gaps), 0.4, gaps)
+        self.assertNotIn(threading.current_thread(), threads)  # the cause; asyncio.run's loop is on this thread
+        self.assertTrue(threads)
+        self.assertLess(max(gaps), LOOSE_S, gaps)
 
     def test_a_cpu_bound_build_leaves_the_loop_free(self):
         # Review 4 L4: time.sleep above releases the GIL, so it says nothing of the planner's real work, pure
         # Python that holds it. A pure-Python stand-in of 0.5 s: in a worker thread the loop still gets the GIL
         # every switch interval (gaps of milliseconds); on the loop's thread (rc-1.2.0-final5) it waits 0.5 s+.
         real = pe.build_plan
-        spun = []
+        spun, threads = [], []
 
         def spin(*args, **kwargs):
+            threads.append(threading.current_thread())
             if not spun:  # the first build only (its what-if variants call build_plan again)
                 end = time.perf_counter() + 0.5
                 n = 0
@@ -137,10 +142,11 @@ class OffTheLoop(tpt.Base):
             return real(*args, **kwargs)
 
         with unittest.mock.patch.object(pe, "build_plan", spin):
-            out, _thread, gap = ticking(lambda: self.svc.preview(**tpt.ARGS))
+            out, loop_thread, gap = ticking(lambda: self.svc.preview(**tpt.ARGS))
         self.assertTrue(json.loads(out)["invariants"]["ok"])
         self.assertTrue(spun)
-        self.assertLess(gap, 0.25, gap)
+        self.assertNotIn(loop_thread, threads)
+        self.assertLess(gap, LOOSE_S)
 
     def test_parallel_previews_build_one_at_a_time(self):
         async def main():
@@ -222,6 +228,11 @@ class CancelledCallKeepsTheQueue(unittest.TestCase):
             return await pt.off_loop(lambda: "next")
 
         self.assertEqual(asyncio.run(main()), "next")
+
+
+# The tests name the thread a call ran on, which is what matters; a clock alone fails on a busy CI runner (0.29 s of
+# gap with nothing wrong), so it only catches a loop that hangs.
+LOOSE_S = 2.0
 
 
 def ticking(coro_fn, tick=0.01):
@@ -339,8 +350,7 @@ class AcceptOffTheLoop(ReviewedPlan):
             names,
         )
         self.assertEqual([name for name, thread in self.store.calls if thread is loop_thread], [])
-        # On the loop the calls would hold it about 1 s at a time; a busy CI runner alone reached 0.29 s.
-        self.assertLess(gap, 0.5)
+        self.assertLess(gap, LOOSE_S)
 
     def test_a_store_that_fails_answers_its_text_off_the_loop(self):
         def down(*args, **kwargs):

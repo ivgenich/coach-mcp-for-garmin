@@ -58,8 +58,35 @@ def _haversine_m(a: Dict[str, Any], b: Dict[str, Any]) -> float:
     return 2 * _EARTH_RADIUS_M * math.asin(math.sqrt(min(1.0, h)))
 
 
-def _finite(value: Any) -> bool:
-    return isinstance(value, (int, float)) and math.isfinite(value)
+_POINT_KEYS = ("distance", "latitude", "longitude", "elevation")
+
+
+def _number(value: Any) -> Optional[float]:
+    """The number a course value holds (Garmin's own, or one written as text), or None: a list, a dict, true, an
+    infinite value and one past status_common.INT_MAX are none."""
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        return None
+    try:
+        number = float(value)
+    except (ValueError, OverflowError):
+        return None
+    return number if math.isfinite(number) and abs(number) <= sc.INT_MAX else None
+
+
+def _odd(value: Any) -> bool:
+    """True for a value that is there and is no number."""
+    return value is not None and _number(value) is None
+
+
+def unreadable_points(geo_points: Sequence[Any]) -> int:
+    """How many points are no object, or hold a distance, coordinate or elevation that is no number."""
+    return sum(1 for p in geo_points if not isinstance(p, dict) or any(_odd(p.get(key)) for key in _POINT_KEYS))
+
+
+def _wrong_type(point: Dict[str, Any]) -> bool:
+    """True when a value of the point is no number at all; NaN and infinity are a broken upload, not a new shape."""
+    odd = [point.get(key) for key in _POINT_KEYS if _odd(point.get(key))]
+    return any(isinstance(value, bool) or not isinstance(value, (int, float)) for value in odd)
 
 
 def _distance_elevation(geo_points: Sequence[Dict[str, Any]]) -> List[Tuple[float, float]]:
@@ -72,27 +99,30 @@ def _distance_elevation(geo_points: Sequence[Dict[str, Any]]) -> List[Tuple[floa
     forward, are dropped; so is a point whose distance, coordinates or
     elevation is not a finite number.
     """
+    geo_points = [p for p in geo_points if isinstance(p, dict)]
     use_own = bool(geo_points) and all(p.get("distance") is not None for p in geo_points)
     out: List[Tuple[float, float]] = []
     dist = 0.0
     prev = None  # the last point with coordinates
     for p in geo_points:
         if use_own:
-            dist = float(p["distance"])
-            if not math.isfinite(dist):
+            own = _number(p["distance"])
+            if own is None:
                 continue
+            dist = own
         elif p.get("latitude") is not None and p.get("longitude") is not None:
-            if not (_finite(p["latitude"]) and _finite(p["longitude"])):
+            here = {"latitude": _number(p["latitude"]), "longitude": _number(p["longitude"])}
+            if here["latitude"] is None or here["longitude"] is None:
                 continue
             if prev is not None:
-                dist += _haversine_m(prev, p)
-            prev = p
-        ele = p.get("elevation")
-        if ele is None or not math.isfinite(float(ele)):
+                dist += _haversine_m(prev, here)
+            prev = here
+        ele = _number(p.get("elevation"))
+        if ele is None:
             continue
         if out and dist <= out[-1][0]:
             continue
-        out.append((dist, float(ele)))
+        out.append((dist, ele))
     return out
 
 
@@ -225,10 +255,18 @@ def analyze_course(
     """The tool's result for one /course-service/course/{id} response.
 
     Raises status_common.NoData (a ValueError) when fewer than two points
-    carry an elevation, and CourseTooLong (a NoData) past _MAX_COURSE_M.
+    carry an elevation, and CourseTooLong (a NoData) past _MAX_COURSE_M. A few
+    points that cannot be read are left out and counted in "missing"; when
+    wrong types leave no course, or geoPoints is no list, it raises a plain
+    ValueError: Garmin's shape changed, a server error with a log line.
     """
     geo_points = data.get("geoPoints") or []
+    if not isinstance(geo_points, list):
+        raise ValueError("the course's geoPoints is not a list")
     points = _distance_elevation(geo_points)
+    unreadable = unreadable_points(geo_points)
+    if len(points) < 2 and any(not isinstance(p, dict) or _wrong_type(p) for p in geo_points):
+        raise ValueError("the course's points have an unexpected shape")
     if len(points) < 2:
         raise sc.NoData("course has fewer than two points with elevation")
     if points[-1][0] - points[0][0] > _MAX_COURSE_M:
@@ -238,9 +276,11 @@ def analyze_course(
     climbs = detect_climbs(grid, min_grade_pct=min_grade_pct, min_gain_m=min_gain_m)
     elevations = [e for _, e in points]
     type_pk = data.get("activityTypePk")
+    type_pk = None if _odd_key(type_pk) else type_pk
+    course_id = data.get("courseId")
 
     result: Dict[str, Any] = {
-        "course_id": data.get("courseId"),
+        "course_id": None if _odd_key(course_id) else course_id,
         "name": th.name_or_none(data.get("courseName")),
         "activity": (activity_names or {}).get(type_pk, type_pk),  # type: ignore[arg-type]  # None finds no name
         "distance_m": round(points[-1][0] - points[0][0]),
@@ -259,7 +299,31 @@ def analyze_course(
     }
     if include_profile:
         result["profile"] = build_profile(points, step_m)
+    missing = _course_gaps(data, unreadable, len(geo_points))
+    if missing:
+        result["missing"] = missing
     return result
+
+
+def _odd_key(value: Any) -> bool:
+    """True for an id or type number that is there and is neither a number Garmin could give nor a text."""
+    if value is None or isinstance(value, str):
+        return False
+    return isinstance(value, bool) or not isinstance(value, int) or abs(value) > sc.INT_MAX
+
+
+def _course_gaps(data: Dict[str, Any], unreadable: int, total: int) -> List[str]:
+    """What the answer lacks because Garmin sent something that could not be read (nothing on a normal course)."""
+    out = []
+    if unreadable:
+        out.append(f"geo_points: {unreadable} of {total} could not be read; the profile and climbs are without them")
+    for name, key in (("elevation_gain_m", "elevationGainMeter"), ("elevation_loss_m", "elevationLossMeter")):
+        if data.get(key) is not None and _round_or_none(data[key]) is None:
+            out.append(name)
+    for name, key in (("course_id", "courseId"), ("activity", "activityTypePk")):
+        if _odd_key(data.get(key)):
+            out.append(name)
+    return out
 
 
 class CourseTooLong(sc.NoData):
@@ -267,7 +331,8 @@ class CourseTooLong(sc.NoData):
 
 
 def _round_or_none(value: Any) -> Optional[int]:
-    return round(value) if isinstance(value, (int, float)) else None
+    number = sc.num(value)
+    return round(number) if number is not None and abs(number) <= sc.INT_MAX else None
 
 
 def register_tools(app: Any, get_client: Callable[[], Any], activity_names: Optional[Dict[int, str]] = None) -> Any:
