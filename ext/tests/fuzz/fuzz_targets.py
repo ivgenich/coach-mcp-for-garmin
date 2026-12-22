@@ -248,7 +248,8 @@ def check_log_redact(data: bytes) -> None:
     (bits 5-7, LIMITS); bytes 1-2 are the position in the text and byte 3 where the secret is split. The log
     record gets the text in two arguments, split inside the secret, so only the formatted message holds it.
     Neither raises; no registered secret is left in the line or in the record's message; the line is at
-    most the limit, on one line, and holds no character of DROPPED."""
+    most the limit, on one line, and holds no character of DROPPED. A second record holds the same arguments
+    under a format that does not fit them: its message is log_privacy's fixed line."""
     head, body = data[:4].ljust(4, b"\0"), data[4:]
     secret = FUZZ_SECRETS[head[0] & 1]
     splitter = SPLITTERS[((head[0] >> 1) & 0xF) % len(SPLITTERS)]
@@ -263,6 +264,10 @@ def check_log_redact(data: bytes) -> None:
         record = logging.LogRecord("garmin_ext.fuzz", logging.ERROR, __file__, 1, "%s%s", (before, after), None)
         log_privacy.SecretFilter().filter(record)
         message = record.getMessage()
+        # The same two arguments under a format that does not fit them: the record becomes one fixed line.
+        bad = logging.LogRecord("garmin_ext.fuzz", logging.ERROR, __file__, 1, "%d", (before, after), None)
+        log_privacy.SecretFilter().filter(bad)
+        unreadable = bad.getMessage()
     assert isinstance(line, str) and len(line) <= limit, (limit, ascii(line))
     assert DROPPED.search(line) is None, ascii(line)
     assert isinstance(internal, str) and len(internal) <= limit and DROPPED.search(internal) is None, ascii(internal)
@@ -270,6 +275,7 @@ def check_log_redact(data: bytes) -> None:
         assert known not in line, ascii(line)
         assert known not in internal, ascii(internal)
         assert known not in message, ascii(message)
+    assert unreadable == log_privacy.UNREADABLE_LINE % ("ERROR", "garmin_ext.fuzz", "TypeError"), ascii(unreadable)
 
 
 TARGETS: Dict[str, Callable[[bytes], None]] = {

@@ -90,6 +90,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - Links of any scheme (`<tel:...>`) are removed from names and notes (workout notation such as `<Tempo:20min>` or
   `<HR:<150>` stays), and a long sentence in another text field is cut
   at 500 characters.
+- A log call whose format does not fit its arguments, or whose argument cannot be printed, is written as one fixed
+  line. Before, Python's own error report printed the message and the arguments past the secret filter.
 
 ## [1.4.4] - 2026-12-22
 

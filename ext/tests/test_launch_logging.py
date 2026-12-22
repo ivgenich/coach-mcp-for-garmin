@@ -367,6 +367,105 @@ class SecretsRegisteredLater(unittest.TestCase):
         self.assertIn(value, self.line(value))
 
 
+class UnreadableRecords(unittest.TestCase):
+    """Review 1.4.5 (C1): a record whose format does not fit its arguments, or whose argument cannot be printed,
+    is written as one fixed line. logging's own error report would print the message, the arguments and the
+    chained traceback as given, past the filter."""
+
+    def setUp(self):
+        saved = (tool_errors.registered_secrets(), dict(tool_errors._SCOPED))
+        self.addCleanup(
+            lambda: (
+                tool_errors._restore_secrets(saved[0]),
+                tool_errors._SCOPED.clear(),
+                tool_errors._SCOPED.update(saved[1]),
+            )
+        )
+        tool_errors._restore_secrets(())
+        self.value = "TEST-ONLY-" + secrets.token_hex(12)
+
+    def output(self, call, guarded=True):
+        import log_privacy
+
+        handler = log_privacy.LevelStreamHandler("%(levelname)s %(message)s")
+        if guarded:
+            log_privacy.guard_handler(handler)
+        logger = logging.getLogger("garmin_ext.test_unreadable")
+        saved = (list(logger.handlers), logger.propagate, logger.level)
+        logger.handlers[:], logger.propagate = [handler], False
+        logger.setLevel(logging.INFO)
+        out, err = io.StringIO(), io.StringIO()
+        try:
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                call(logger)
+        finally:
+            logger.handlers[:], logger.propagate = saved[0], saved[1]
+            logger.setLevel(saved[2])
+        return out.getvalue() + err.getvalue()
+
+    def cases(self):
+        value = self.value  # the wrong formats below are the point: ruff's PLE1205 and PLE1206 are silenced
+
+        class Unprintable:
+            def __str__(self):
+                raise RuntimeError("no text for " + value)
+
+        def in_an_except_block(log):
+            try:
+                raise ValueError("boom " + value)
+            except ValueError:
+                log.exception("bad %d", "x")
+
+        return {
+            "wrong placeholder": (lambda log: log.warning("bad format %d items", value), "TypeError"),
+            "too few arguments": (lambda log: log.warning("two %s %s", value), "TypeError"),  # noqa: PLE1206
+            "value in the message, one argument too many": (lambda log: log.warning("has " + value, "x"), "TypeError"),
+            "no placeholder": (lambda log: log.info("plain", value), "TypeError"),  # noqa: PLE1205
+            "wrong placeholder with an exception": (in_an_except_block, "TypeError"),
+            "argument that cannot be printed": (lambda log: log.warning("v=%s", Unprintable()), "RuntimeError"),
+        }
+
+    def check(self):
+        for name, (call, error) in self.cases().items():
+            with self.subTest(name):
+                out = self.output(call)
+                self.assertNotIn(self.value, out)
+                self.assertNotIn("Traceback", out)
+                self.assertNotIn("Logging error", out)
+                level = "INFO" if name == "no placeholder" else "ERROR" if "exception" in name else "WARNING"
+                self.assertEqual(
+                    out,
+                    f"{level} log privacy: one {level} line of garmin_ext.test_unreadable could not be read"
+                    f" and was hidden ({error})\n",
+                )
+
+    def test_with_a_registered_secret_nothing_of_the_record_is_written(self):
+        tool_errors.register_secret(self.value)
+        self.assertEqual(self.output(lambda log: log.warning("ok %s", self.value)), "WARNING ok <redacted>\n")
+        self.check()
+
+    def test_with_no_secret_registered_the_arguments_are_not_written_either(self):
+        self.assertFalse(tool_errors.has_secrets())
+        self.assertEqual(self.output(lambda log: log.warning("ok %s", 7)), "WARNING ok 7\n")
+        self.check()
+
+    def test_a_handler_without_the_filter_reports_one_fixed_line(self):
+        for name, (call, error) in self.cases().items():
+            with self.subTest(name):
+                out = self.output(call, guarded=False)
+                self.assertEqual(out, f"log privacy: one log line could not be written ({error})\n")
+
+    def test_a_logger_name_that_is_not_ascii_is_not_written(self):
+        import log_privacy
+
+        record = logging.LogRecord("caf\u00e9 " + self.value, logging.WARNING, __file__, 1, "%d", ("x",), None)
+        self.assertTrue(log_privacy.SecretFilter().filter(record))
+        self.assertEqual(
+            record.getMessage(),
+            "log privacy: one WARNING line of a logger could not be read and was hidden (TypeError)",
+        )
+
+
 class StdioFullModeLogging(RealServerCase):
     """Security review X2: the default local install (stdio, full mode, no switch) sets up the same log handler
     as every other start, so an internal error's traceback goes through SecretFilter and safe_traceback, and
