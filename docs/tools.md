@@ -324,7 +324,11 @@ and found), `unit`, `rules_version`, `definition` and `missing` (at most 60, the
 a % near 0, so its `change_pct` is always null: its `change` is in percentage points. `better` says which way
 reads as better: `lower` for the swim metrics and a best time (`pace_*`), `higher` for `ef` and a best power
 (`power_*`), `closer_to_0` for `decoupling` (either sign is a change between the halves) and `closer_to_100` for
-`interval_compliance` (100 is the middle of the targets; above it is not better). `end_date` may not be after today and the range is at most 366 days.
+`interval_compliance` (100 is the middle of the targets; above it is not better). From 1.4.5 a series of fewer than 3
+sessions, or with fewer than 7 days from the first to the last, also has `too_little_data` (`sessions`, `span_days`,
+`min_sessions`, `min_span_days` and a fixed `note_en`): the numbers stay as described, but they are not a trend. Two
+points always lie on a line, and a slope per week needs a week. The mark is absent on a longer series and on an empty
+one. `end_date` may not be after today and the range is at most 366 days.
 
 ## What the server adds to upstream's answers
 

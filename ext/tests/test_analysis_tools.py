@@ -125,6 +125,8 @@ class Service(unittest.TestCase):
         out = json.loads(self.trend())
         self.assertEqual(out["n"], 5)
         self.assertEqual(out["rules_version"], "2")
+        self.assertNotIn("too_little_data", out)
+        self.assertIn("too_little_data", atools.DESCRIPTION)
         self.assertEqual([p["activity_id"] for p in out["series"]], [101, 102, 103, 104, 105])
         self.assertEqual(
             out["missing"],
