@@ -391,8 +391,10 @@ or, on a day with both, "Sharp pain and symptoms that mean rest were logged toda
 yesterday count as logged today. `clear` of the check-in or of the date's feedback ends what that record logged. It holds until
 that day ends; a session of tomorrow done today with sharp pain says nothing tomorrow. It stands before `level` in the answer, it is
 the first line of the report text, and Claude says it first. The caps still follow the stored values, so after "pain 0" or symptoms "none" the
-recommendation can read as if nothing was logged: the sentence stands over it. It is left out when a `rest` cap
-already gives the sentence in its `advice_en`; the report text, which shows no cap's advice, then starts with the sentence.
+recommendation can read as if nothing was logged: the sentence stands over it, and the report text leaves its
+"Recommendation:" line out (the answer's `recommendation` fields stay). It is left out when a `rest` cap
+already gives the sentence in its `advice_en`; the report text, which shows no cap's advice, then starts with the sentence
+and keeps its "Recommendation: Rest today." line.
 
 **`unchecked_note`**, on today's report when the server could not read whether a red flag was logged today: its database
 did not answer within 3 seconds, or gave an error. `missing` then has `red_flag_marks`. It is no red flag, and Claude says it

@@ -190,6 +190,17 @@ class RedFlagDay(Case):
         self.assertEqual(lines[0], "- " + sc.md_escape(out["red_flag_note"]))
         self.assertIn("- " + sc.md_escape(ds.RACE_NOTE_EN), lines)
 
+    def test_the_text_has_no_recommendation_line_under_the_sentence(self):
+        marked = tracking([], store=MarkedStore(("pain",)))
+        read = morning(checkin(pain=0, pain_location="none", sharp=False))
+        plain = self.status(tracking([]), read, hard_today(), text_format="markdown")
+        self.assertIn("Recommendation:", plain["text"])  # a day without the sentence keeps its line
+        out = self.status(marked, read, hard_today(), text_format="markdown")
+        self.assertIn("red_flag_note", out)
+        self.assertNotIn("Recommendation", out["text"])
+        for key in ("recommendation", "recommendation_en", "recommendation_uncapped"):
+            self.assertEqual(out.get(key), plain.get(key), key)  # the answer's fields stay
+
     def test_a_rest_cap_says_it_already(self):
         read = morning(checkin(symptoms="chest_fever_aches"), held=("symptoms",))
         out = self.status(tracking([race(0)]), read)

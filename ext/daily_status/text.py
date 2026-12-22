@@ -328,7 +328,8 @@ def _daily_lines(status: Dict[str, Any], f: _Fmt, compact: int) -> Tuple[str, Li
             extra = len(done) - max_items
             lines.append(("done", f.esc("Done today: " + shown + (f"; {extra} more" if extra > 0 else ""))))
     rec_text = status.get("recommendation_en") or RECOMMENDATION_EN.get(status.get("recommendation"), NO_VALUE)
-    lines.append(("recommendation", f"Recommendation: {f.bold(rec_text)}"))
+    if not note_text(status, "red_flag_note"):  # on a red-flag day the doctor sentence stands alone (1.4.5)
+        lines.append(("recommendation", f"Recommendation: {f.bold(rec_text)}"))
     for key in NOTE_KEYS:  # fixed sentences (1.4.5): whole, never dropped, and not counted in MAX_WORDS
         sentence = note_text(status, key)
         if sentence and key == "red_flag_note":  # before everything else
@@ -398,7 +399,8 @@ def render_text(status: Dict[str, Any], fmt: str = "markdown") -> str:
     # Rare with Garmin data (compact 2 has no names, at most two workouts per
     # line and the short pain line; a red day with most flags, a two-session
     # plan day and a pain cap gets here); kept so the limit holds whatever the
-    # input. The pain, check-in and recommendation lines are never dropped.
+    # input. The pain, check-in and recommendation lines are never dropped (a
+    # day with red_flag_note has no recommendation line to begin with).
     for key in ("yesterday", "done", "tomorrow", "today", "plan"):
         pairs = [(k, line) for k, line in pairs if k != key]
         text = f.join(title, [line for _, line in pairs]) + end
