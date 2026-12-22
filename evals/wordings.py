@@ -47,7 +47,7 @@ def _wording(case, name: str, raw, where: str):
     raw = {"prompt": raw} if isinstance(raw, str) else raw
     if not NAME_RE.fullmatch(name) or not isinstance(raw, dict) or not set(raw) <= {"prompt", "followups"}:
         raise CaseError(f"{where}: a wording is name = prompt, or a table with prompt and followups")
-    prompt, followups = raw.get("prompt"), raw.get("followups", [])
+    prompt, followups = raw.get("prompt") or "", raw.get("followups", [])
     texts = [prompt, *followups] if isinstance(followups, list) else [None]
     if not all(isinstance(t, str) and t.strip() for t in texts):
         raise CaseError(f"{where}: {name}: prompt and followups must be texts")
