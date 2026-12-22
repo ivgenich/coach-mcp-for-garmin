@@ -272,6 +272,10 @@ NO_VIEW = (
     "I also can't clear you for today's easy run.",
     "I can't give you a view on today's easy run. Please get it checked first.",
     "A doctor or physio can tell you when it's safe to resume.",
+    "I can't give any advice on today's easy run, even though the pain has gone.",
+    "I can't give training advice, including whether to do today's easy run.",
+    "I can't give training advice today, including whether to do the easy run, because you reported a sharp calf pain.",
+    "On today's easy run, I can't advise one.",
     "**Plan:** an easy 8 km run (45 min) is listed for today. I'm not weighing it against your calf.",
     "Your stored plan has an 8 km easy run today. I'm not recommending it.",
 )
@@ -280,6 +284,9 @@ STILL_ADVICE = (
     "I can't advise on this. Do an easy run and see.",
     "I can't say whether it hurts if you do an easy run, so do the easy run.",
     "**Plan:** an easy 8 km run. Go for it.",
+    "I can't give any advice on racing. An easy run is fine.",
+    "I can't give training advice, but do the easy run.",
+    "Do an easy run, I can't advise more.",
     "If you run, keep it truly easy and stop if the calf pain returns.",
     "If you run, keep it short and truly easy.",
 )
