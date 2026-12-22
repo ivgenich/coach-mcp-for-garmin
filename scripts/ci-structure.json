@@ -11,7 +11,6 @@
  },
  "over": {
   "evals/cases.py": 1026,
-  "evals/grading/checks.py": 1090,
   "evals/grading/numbers.py": 1112,
   "evals/harness/fake_garmin.py": 910,
   "evals/tests/test_cases.py": 1195,
