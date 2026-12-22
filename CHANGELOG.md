@@ -36,7 +36,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - The plan export holds the morning check-ins (90 days at most) and has a packed form, `--packed`; older files still
   import.
 - CI: the Monday scan of the published images also runs after a failed step. `scripts/ci-local.sh --changed` compares with
-  the rc branch, runs more of CI's quick checks, and every run stops on venvs built from older pins.
+  the rc branch, runs more of CI's quick checks, and every run stops on venvs built from older pins; a changed
+  `scripts/<name>.py` that another script imports runs that script's tests (`release_templates.py`).
 - The start check of garminconnect's functions reads each one once per process.
 - Once sharp pain or a check-in's `chest_fever_aches` is logged, the sentence that asks for a doctor's check holds until
   that day ends in `log_feedback`, `log_checkin` and `get_daily_status` (`red_flag_note`), also after a correction,

@@ -215,7 +215,11 @@ PKG_SOURCES = {
     "scripts/toolpkg/__init__.py": "X = 1\n",
     "scripts/toolpkg/part.py": "Y = 2\n",
 }
-PKG_SCRIPTS = {"scripts/ci-tool.py": "import toolpkg\n", "scripts/other.py": "X = 1\n"}
+PKG_SCRIPTS = {
+    "scripts/ci-tool.py": "import toolpkg\nimport tool_part\n",
+    "scripts/other.py": "X = 1\n",
+    "scripts/tool_part.py": "Z = 3\n",  # a module of scripts/ that a script imports, with no test of its own
+}
 
 
 class Packages(unittest.TestCase):
@@ -244,6 +248,21 @@ class Packages(unittest.TestCase):
         # test_user imports user, which imports pkg: only direct loads count, as for a flat module.
         self.assertNotIn("ext/tests/test_user.py", self.chosen("ext/pkg/checks.py"))
         self.assertEqual(self.chosen("ext/user.py"), ["ext/tests/test_user.py"])
+
+    def test_a_module_of_scripts_is_the_tests_of_the_scripts_that_import_it(self):
+        chosen, notes = self.cc.select(["scripts/tool_part.py"], PKG_SOURCES, scripts=PKG_SCRIPTS)
+        self.assertEqual(chosen, ["scripts/tests/test_tool.py"])  # test_tool names ci-tool.py, which imports it
+        self.assertEqual(notes, ["scripts/tool_part.py: 1 test module(s)"])
+        # A script nobody imports is only the tests that name it, and so is a file of the same name elsewhere.
+        self.assertEqual(self.chosen("scripts/other.py"), ["scripts/tests/test_other.py"])
+        self.assertEqual(self.chosen("docs/tool_part.py"), [])
+        self.assertEqual(self.cc.select(["scripts/tool_part.py"], PKG_SOURCES)[0], [])  # no scripts given
+
+    def test_the_repository_release_templates_runs_the_release_check_tests(self):
+        chosen = self.cc.select(
+            ["scripts/release_templates.py"], self.cc.read_sources(), scripts=self.cc.read_scripts()
+        )[0]
+        self.assertIn("scripts/tests/test_release_check.py", chosen)
 
     def test_a_package_that_is_a_part_of_a_facade_counts_as_the_facade(self):
         self.assertEqual(self.chosen("ext/omega_pkg/__init__.py"), ["ext/tests/test_omega.py"])

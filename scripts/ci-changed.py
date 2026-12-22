@@ -33,6 +33,8 @@ A quick check before a commit, not CI: the whole set runs with scripts/ci-local.
   <pkg>, never as its own base name (checks.py, fill.py, __init__.py are names many files share): the tests
   that load <pkg>, the tests named test_<pkg>*.py and the tests that name <pkg>.py or a path in <pkg>/. A
   package of scripts/ is also every script of scripts/ that imports it: the tests that name that script;
+- a changed scripts/<name>.py that another script of scripts/ imports (release_templates.py, which
+  release-check.py imports) is also the tests that name each importing script;
 - a file under evals/ is the eval tests (evals/tests/test_*.py, run with the evals venv) that load or name it,
   else name its folder, plus the tests of the two suites that name its file; never the folder fallback above
   (evals/tests' name "tests" would pick most of ext/tests). With no eval test found, the note says how to run
@@ -264,6 +266,12 @@ def select(
         else:
             base, folder = os.path.basename(path), os.path.basename(os.path.dirname(path))
             hit = {t for t in tests if base in sources[t]}
+            # A module of scripts/ that another script imports (release_templates.py, by release-check.py): the
+            # tests that name that script.
+            stem = base[:-3] if base.endswith(".py") and os.path.dirname(path) == "scripts" else ""
+            for script, text in scripts.items() if stem else ():
+                if script != path and stem in loads(text, {stem}):
+                    hit |= {t for t in tests if named(os.path.basename(script), sources[t])}
             # A folder inside a folder (fixtures), not a top-level one (ext) or a module folder (ext/tests).
             if not hit and os.path.dirname(os.path.dirname(path)) and os.path.dirname(path) not in MODULES:
                 hit = {t for t in tests if named(folder, sources[t])}
