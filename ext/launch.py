@@ -1044,10 +1044,10 @@ def patch(garmin_auth="full"):
     # The Garmin path guard's hook (garminconnect's Client._run_request), checked in both modes so the
     # Dockerfile's patch() fails the build when a garminconnect bump moves it.
     _check_path_guard_hook()
-    # ... and the places garminconnect retries a request, which install_no_retries() bounds.
-    garmin_guard.check_retry_hooks()
+    garmin_guard.check_retry_hooks()  # ... and the places it retries a request, which install_no_retries() bounds
     # ... and upstream's login state, which the setup page's dashboard reads.
     _check_login_state_hook()
+    feature_startup.check_client_walks()  # ... and the way through upstream's wrappers to garminconnect's client
     # ... and the one place upstream moves a tool body to a worker thread, which _keep_tools_on_the_loop() undoes.
     _check_off_event_loop_hook()
     # ... and the two names of upstream's FIT reader that upstream_fit.install() bounds (security review S3).

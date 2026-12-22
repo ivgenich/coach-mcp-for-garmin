@@ -6,6 +6,7 @@ from __future__ import annotations
 import asyncio
 import datetime as dt
 import importlib
+import struct
 import time
 from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
 
@@ -611,6 +612,26 @@ _CLIENT_METHODS = (
 )
 
 
+def _drift_probe() -> bytes:
+    """A small FIT file: 80 minutes of records 10 s apart, 200 W, heart rate 135 in the first half and 150 in the
+    second, so upstream's drift is 135 / 150 - 1 = -10.0 %."""
+
+    def crc16(data: bytes) -> int:
+        crc = 0
+        for byte in data:
+            crc ^= byte
+            for _ in range(8):
+                crc = (crc >> 1) ^ (0xA001 if crc & 1 else 0)
+        return crc
+
+    # A definition (local type 0) of global message 20, record: timestamp, heart_rate and power; then the records.
+    body = struct.pack("<BBBHB", 0x40, 0, 0, 20, 3) + bytes((253, 4, 0x86, 3, 1, 0x02, 7, 2, 0x84))
+    for i in range(480):
+        body += struct.pack("<BIBH", 0, 1_100_000_000 + 10 * i, 135 if i < 240 else 150, 200)
+    out = struct.pack("<BBHI4sH", 14, 0x20, 2132, len(body), b".FIT", 0) + body
+    return out + struct.pack("<H", crc16(out))
+
+
 def selfcheck() -> None:
     """Import every upstream helper this module uses; raise if one is missing.
 
@@ -633,3 +654,10 @@ def selfcheck() -> None:
         raise RuntimeError("garminconnect.Garmin.ActivityDownloadFormat.ORIGINAL is missing")
     if not FITPARSE_AVAILABLE:
         raise RuntimeError("fitparse is not installed (upstream requires it for FIT analysis)")
+    session = _parse_fit(_drift_probe(), include_records=False).get("session") or {}
+    drift = (session.get("hr_drift") or {}).get("hr_drift_pct")
+    if not isinstance(drift, float) or abs(drift + 10.0) > 0.05:
+        raise RuntimeError(
+            "garmin_mcp.activity_analysis._parse_fit no longer gives session.hr_drift.hr_drift_pct as the change of "
+            "power per heartbeat from the first half to the second, which decoupling_pct reports"
+        )
