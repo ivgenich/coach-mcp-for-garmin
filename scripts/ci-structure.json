@@ -79,7 +79,6 @@
   "scripts/deploy.sh": 1447,
   "scripts/e2e-local.py": 879,
   "scripts/live-check.py": 1788,
-  "scripts/release-check.py": 907,
   "scripts/setup.sh": 2031,
   "scripts/test-protocol.py": 903,
   "scripts/test-signin.py": 1584,
