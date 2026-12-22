@@ -20,6 +20,8 @@ analyze_activity(activity_id, response_format="concise")
 Every answer carries `rules_version` (`ANALYSIS_RULES_VERSION`, its own number, 1 in 1.4.0),
 `thresholds_used` (every rule value it applied) and `missing`: each value Garmin did not give, with a
 reason. A missing value is never estimated.
+A value Garmin sent with the wrong type counts as missing too: `laps` or `swim.lengths` then names the laps or lengths
+it was in, and every other lap and length keeps its number (since 1.4.5).
 
 ## What it answers
 

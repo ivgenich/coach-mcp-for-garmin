@@ -127,7 +127,7 @@ def _first_num(obj: Any, *keys: str) -> Optional[float]:
         return None
     for key in keys:
         value = sc.num(obj.get(key))
-        if value is not None:
+        if value is not None and abs(value) <= sc.INT_MAX:
             return value
     return None
 

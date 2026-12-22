@@ -134,6 +134,21 @@ listed in `missing`, `volume.change_pct` is null and `volume_jump` does not fire
 volume numbers are those of the activities received, the text answer adds a line saying last
 week may be incomplete, and for the `incomplete` level volume then counts as missing.
 
+## When a value cannot be read
+
+Garmin changes the shape of its answers without notice. A value that is there but has the wrong type (a text where a
+number belongs, a list for a date) is left out, never read as 0, and the report says so (since 1.4.5):
+
+- an activity's duration or distance: the hours or km it belongs to are null and listed (`volume.run.hours`,
+  `volume.total_hours`), and with an unreadable duration of a run or ride there is no long session;
+- an activity whose day or sport cannot be read: no volume at all, as when the activity search failed;
+- a night, an HRV week, a weigh-in or a gear item: listed as `sleep.<date>`, `hrv.<date>`, `body.weigh_ins` or `gear`;
+  the averages are over the others;
+- a planned workout's day, type or link: no `plan` numbers; a training device's record: no `load` (never another
+  device's).
+
+The server log gets one line with the names of the parts, never a value. `compare_periods` follows the same rule.
+
 ## In key mode
 
 In `key` mode the weekly status still reads HRV, sleep, activities and weigh-ins. Load, fitness

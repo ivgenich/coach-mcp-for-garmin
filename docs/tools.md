@@ -82,7 +82,8 @@ list** the same way, since claude.ai keeps the old descriptions too.
 
 `get_course_profile` takes grades over 80 m (40 m each side of a point; its `climb_rule` field says so),
 and answers a course longer than 2,000 km with a fixed `No data:` text that says so instead of a profile:
-such a course is a broken or imported track, and the tool's grid would grow with it.
+such a course is a broken or imported track, and the tool's grid would grow with it. When some of a course's
+points hold something else than numbers, they are left out and a `missing` list counts them (since 1.4.5).
 
 `get_activity_fit_data` (upstream's) reads at most 8 MB of the activity file, 300,000 messages and 20 seconds,
 and at most 120,000 session, lap, event and record messages and 300,000 R-R intervals (what upstream keeps in

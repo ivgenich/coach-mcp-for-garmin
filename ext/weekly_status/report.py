@@ -10,6 +10,7 @@ import time
 from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
 
 import daily_status as ds
+import garmin_lists as gl
 import mcp2_compat
 import status_common as sc
 import text_hygiene as th
@@ -30,12 +31,16 @@ from weekly_status.base import (
     _mask_keys,
 )
 from weekly_status.parse import (
+    gear_odd,
+    hrv_odd,
     parse_activities,
     parse_hrv,
     parse_schedule,
     parse_sleep,
     parse_training_status,
     parse_weigh_ins,
+    sleep_odd,
+    weigh_ins_odd,
 )
 from weekly_status.sections import (
     body_section,
@@ -49,6 +54,7 @@ from weekly_status.sections import (
     pick_long_session,
     plan_section,
     sleep_section,
+    volume_gaps,
     volume_section,
 )
 from weekly_status.fetch import (
@@ -95,6 +101,7 @@ def _missing(
         out.append("sleep.avg_score")
     if not volume_ok:
         out.append("volume")
+    out += volume_gaps(status["volume"])
     load = status["load"]
     out += [
         f"load.{k}"
@@ -125,6 +132,25 @@ def _missing(
         out.append("gear")
     elif not gear_complete:
         out.append("gear.km")
+    return out
+
+
+def _odd_sources(
+    data: Mapping[str, Any], results: Mapping[str, Dict[str, Any]], start: dt.date, end: dt.date
+) -> List[str]:
+    """ "missing" paths for the parts whose Garmin answer held a value that could not be read, so the numbers shown
+    are without it: hrv.<date>, sleep.<date>, body.weigh_ins, gear. One log line names them (never a value)."""
+    out: List[str] = []
+    for back in sorted(HRV_WEEKS, reverse=True):
+        day = (end - dt.timedelta(days=back)).isoformat()
+        out += [f"hrv.{day}"] if hrv_odd(data.get(f"hrv@{day}")) else []
+    for offset in range(7):
+        day = (start + dt.timedelta(days=offset)).isoformat()
+        out += [f"sleep.{day}"] if sleep_odd(data.get(f"sleep@{day}")) else []
+    out += ["body.weigh_ins"] if weigh_ins_odd(data.get("weigh_ins")) else []
+    out += ["gear"] if gear_odd(sc.data_of(results.get("gear"))) else []
+    if out:
+        ds.log.warning("weekly status: a value of an unexpected type was left out: %s", ", ".join(out))
     return out
 
 
@@ -399,7 +425,8 @@ async def build_weekly_status(
         day = start + dt.timedelta(days=offset)
         nights.append(parse_sleep(data.get(f"sleep@{day.isoformat()}"), day))
         slim[f"sleep@{day.isoformat()}"] = nights[-1] or {"synced": False}
-    volume_ok = bool(results["activities"].get("ok"))
+    # An activity that cannot be put on its day or under its sport makes every count too low: no volume then.
+    volume_ok = bool(results["activities"].get("ok")) and gl.readable_activities(data["activities"], zone, ds.log)
     acts = parse_activities(data["activities"], zone) if volume_ok else None
     # One page of ACTIVITY_LIMIT, no second request: a full page may lack activities of the 14 days, so the
     # comparison with the week before is not trusted (change_pct null, no volume_jump, "volume" in missing).
@@ -464,7 +491,7 @@ async def build_weekly_status(
         flags,
         hrv_missing=status["hrv"]["avg_7d"] is None,
         sleep_missing=not status["sleep"]["nights"],
-        volume_missing=not volume_ok or volume_cut,
+        volume_missing=not volume_ok or volume_cut or status["volume"]["total_hours"] is None,
     )
     status["level"] = level
     status["level_en"] = LEVEL_EN[level]
@@ -476,6 +503,7 @@ async def build_weekly_status(
         gear_ok=gear_items is not None,
         gear_complete=gear_complete,
     )
+    status["missing"] += [path for path in _odd_sources(data, results, start, end) if path not in status["missing"]]
     status["thresholds"] = {k: (list(v) if isinstance(v, list) else v) for k, v in THRESHOLDS.items()}
     # Each error is a fixed phrase from status_common (never Garmin's text), so it holds no identifier.
     status["sources"] = sc.source_meta(results)

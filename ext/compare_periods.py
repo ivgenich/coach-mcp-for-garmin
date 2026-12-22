@@ -24,6 +24,9 @@ Rules (RULES_VERSION; fixed, nothing estimated):
 - A period whose activity search failed, or filled its one page (ACTIVITY_LIMIT: Garmin may have cut
   activities), has no totals: every metric is null and the period is listed in "missing". A metric some
   sessions lack (load) is null and listed too; nothing is filled in.
+- A field that is there but cannot be read (Garmin changed its type) is never read as 0: a duration, distance
+  or heart rate leaves the totals it belongs to null and listed; an activity whose day or sport cannot be read
+  leaves its whole period without totals, as a failed search does (garmin_lists).
 - Days without an activity are listed (days_without_activity, periods of up to LIST_DAYS days): Garmin has
   no activity on them, which is a rest day or an unrecorded one, never an estimate.
 - A day after today is refused (the period has not happened yet), and so are overlapping periods.
@@ -31,17 +34,21 @@ Rules (RULES_VERSION; fixed, nothing estimated):
 Activity names (free text typed in Garmin) never reach the answer: rows carry the start time, sport, Garmin's
 type key and the numbers only.
 
-Standard library and this repository's status_common only, so the tests run without upstream.
+Standard library and this repository's status_common and garmin_lists only, so the tests run without upstream.
 """
 
 from __future__ import annotations
 
 import datetime as dt
+import logging
 import re
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
+import garmin_lists as gl
 import mcp2_compat
 import status_common as sc
+
+LOG = logging.getLogger("garmin_ext.status")
 
 RULES_VERSION = 1
 
@@ -64,6 +71,17 @@ _TYPE_KEY_RE = re.compile(r"[a-z][a-z0-9_]{0,59}")
 CHANGE_BASIS = (
     "period minus baseline; pct = change / baseline x 100, whole percent; pace in seconds, negative is faster"
 )
+
+
+# The amounts a total adds up, by Garmin's key, and the values that are not known when one of them is odd.
+_AMOUNTS = {"seconds": "duration", "meters": "distance", "hr": "averageHR"}
+_NEEDS = {
+    "seconds": ("seconds", "hours", "avg_min", "longest_min", "avg_hr", "pace_s", "speed_kmh"),
+    "meters": ("meters", "km", "avg_km", "longest_km", "pace_s", "speed_kmh"),
+    "hr": ("avg_hr",),
+}
+# The values of a block that "missing" names when they are null.
+_GAP_KEYS = ("km", "hours", "avg_hr", "load")
 
 
 def _bad(detail: str) -> sc.BadArgument:
@@ -131,7 +149,8 @@ def resolve_periods(
 def parse_activities(raw: Any, tz: Any, start: dt.date, end: dt.date) -> List[Dict[str, Any]]:
     """The activity search list -> [{start, date, sport, type, seconds, meters, hr, load}] of start..end, by
     start time. One item per activityId; an item without a start date is not counted (Garmin always sends
-    one)."""
+    one). A duration or distance that is there but cannot be read is 0.0 here and named in "odd" (raw_values gives
+    no total it belongs to)."""
     if isinstance(raw, dict):
         raw = raw.get("activityList") or raw.get("activities") or []
     out: List[Dict[str, Any]] = []
@@ -139,7 +158,7 @@ def parse_activities(raw: Any, tz: Any, start: dt.date, end: dt.date) -> List[Di
     for item in raw if isinstance(raw, list) else []:
         if not isinstance(item, dict):
             continue
-        aid = item.get("activityId")
+        aid = gl.list_id(item.get("activityId"))
         if aid is not None:
             if aid in seen:
                 continue
@@ -155,10 +174,11 @@ def parse_activities(raw: Any, tz: Any, start: dt.date, end: dt.date) -> List[Di
                 "date": day,
                 "sport": sc.sport_group(type_key),
                 "type": type_key if isinstance(type_key, str) and _TYPE_KEY_RE.fullmatch(type_key) else None,
-                "seconds": max(0.0, float(sc.num(item.get("duration")) or 0.0)),
-                "meters": max(0.0, float(sc.num(item.get("distance")) or 0.0)),
-                "hr": hr if hr is not None and hr > 0 else None,
-                "load": load if load is not None and load >= 0 else None,
+                "seconds": gl.amount(item.get("duration"))[0],
+                "meters": gl.amount(item.get("distance"))[0],
+                "hr": hr if hr is not None and 0 < hr <= sc.INT_MAX else None,
+                "load": load if load is not None and 0 <= load <= sc.INT_MAX else None,
+                "odd": gl.odd_amounts(item, _AMOUNTS),
             }
         )
     return sorted(out, key=lambda a: a["start"])
@@ -200,7 +220,8 @@ def raw_values(acts: Optional[Sequence[Dict[str, Any]]], sport: Optional[str] = 
     meters = sum(a["meters"] for a in acts)
     with_hr = [a for a in acts if a["hr"] is not None and a["seconds"] > 0]
     hr_seconds = sum(a["seconds"] for a in with_hr)
-    return {
+    unknown = {key for a in acts for name in a.get("odd") or () for key in _NEEDS[name]}
+    values = {
         "sessions": n,
         "seconds": seconds,
         "meters": meters,
@@ -216,6 +237,7 @@ def raw_values(acts: Optional[Sequence[Dict[str, Any]]], sport: Optional[str] = 
         "pace_s": _pace_s(sport, seconds, meters),
         "speed_kmh": meters / 1000 / (seconds / 3600) if sport == "bike" and meters > 0 and seconds > 0 else None,
     }
+    return {key: None if key in unknown else value for key, value in values.items()}
 
 
 # Decimals each shown value is rounded to (0: a whole number); the rest are counts.
@@ -317,17 +339,15 @@ def period_block(
         blocks = [("total", block["total"])] if sport is None else []
         blocks += [(f"by_sport.{g}", values) for g, values in block["by_sport"].items()]
         for path, values in blocks:
-            missing += [
-                f"{name}.{path}.{key}" for key in ("avg_hr", "load") if values["sessions"] and values[key] is None
-            ]
+            missing += [f"{name}.{path}.{key}" for key in _GAP_KEYS if values["sessions"] and values[key] is None]
         if len(acts) <= LIST_ROWS:
             block["activities"] = [
                 {
                     "start": a["start"],
                     "sport": a["sport"],
                     "type": a["type"],
-                    "km": round(a["meters"] / 1000, 2),
-                    "min": round(a["seconds"] / 60, 1),
+                    "km": None if "meters" in a["odd"] else round(a["meters"] / 1000, 2),
+                    "min": None if "seconds" in a["odd"] else round(a["seconds"] / 60, 1),
                     "avg_hr": sc.rnd(a["hr"]),
                     "load": sc.rnd(a["load"]),
                 }
@@ -357,7 +377,7 @@ def comparison_from(
     for name in NAMES:
         res = results.get(name) or {}
         raw = sc.data_of(res)
-        ok = bool(res.get("ok")) and not _cut(raw)
+        ok = bool(res.get("ok")) and not _cut(raw) and gl.readable_activities(raw, zone, LOG)
         acts[name] = parse_activities(raw, zone, *spans[name]) if ok else None
     if sport is not None:
         sports: Sequence[str] = (sport,)

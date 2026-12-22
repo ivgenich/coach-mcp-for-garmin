@@ -130,6 +130,7 @@
     "feature_config",
     "garmin_guard",
     "garmin_guard_pg",
+    "garmin_lists",
     "garmin_paths",
     "history_embed",
     "history_retrieval",

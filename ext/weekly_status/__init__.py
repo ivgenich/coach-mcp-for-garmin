@@ -170,7 +170,6 @@ from weekly_status.sections import (
     _details_ascent as _details_ascent,
     _flag as _flag,
     _is_indoor as _is_indoor,
-    _sport_block as _sport_block,
     body_section as body_section,
     compute_level as compute_level,
     decoupling_from_details as decoupling_from_details,

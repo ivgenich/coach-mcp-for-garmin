@@ -145,6 +145,7 @@ from analyze_activity.laps import (
     _pos as _pos,
     _r as _r,
     activity_facts as activity_facts,
+    lap_gaps as lap_gaps,
     laps_from_splits as laps_from_splits,
     match_steps as match_steps,
 )

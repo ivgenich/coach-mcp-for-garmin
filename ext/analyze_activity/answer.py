@@ -20,7 +20,7 @@ from analyze_activity.rules import (
     _RULES_STEP_ORDER,
     _RULES_SWIM,
 )
-from analyze_activity.laps import _date10, _load, _miss, _pos, _r, activity_facts, match_steps
+from analyze_activity.laps import _date10, _load, _miss, _pos, _r, activity_facts, match_steps, type_unreadable
 from analyze_activity.reps import intervals
 from analyze_activity.swim import _pool_m, swim_block, swim_set_rows
 
@@ -95,10 +95,10 @@ def context_block(day: str, raw: Mapping[str, Any], missing: Missing, key_mode: 
     if dto is None:
         _miss(missing, "context.sleep", raw.get("sleep_why") or "Garmin has no synced sleep for that night")
     else:
-        secs = sc.num(dto.get("sleepTimeSeconds"))
+        secs = _pos(dto.get("sleepTimeSeconds"))
         out["sleep"] = {
             "date": day,
-            "hours": round(float(secs) / 3600.0, 1) if secs else None,
+            "hours": round(secs / 3600.0, 1) if secs else None,
             "score": _r(_pos(sc.dig(dto, "sleepScores", "overall", "value"))),
         }
     if key_mode:
@@ -114,12 +114,12 @@ def context_block(day: str, raw: Mapping[str, Any], missing: Missing, key_mode: 
                 "level": level if re.fullmatch(r"[A-Z_]{1,20}", level) else None,
             }
     prev = raw.get("previous")
-    if not isinstance(prev, list):
+    if not isinstance(prev, list) or not all(isinstance(a, dict) for a in prev):
         _miss(
             missing, "context.previous_day", raw.get("previous_why") or "the day before's activities could not be read"
         )
     else:
-        loads = [_load(a.get("activityTrainingLoad")) for a in prev if isinstance(a, dict)]
+        loads = [_load(a.get("activityTrainingLoad")) for a in prev]
         known = [x for x in loads if x is not None]
         out["previous_day"] = {
             "date": (dt.date.fromisoformat(day) - dt.timedelta(days=1)).isoformat(),
@@ -284,6 +284,10 @@ def analysis_from(
     for key, value in facts["totals"].items():
         if value is None:
             _miss(missing, f"totals.{key}", "Garmin gave no value")
+    if type_unreadable(inputs.get("activity")):
+        _miss(
+            missing, "activity.type", "Garmin sent an activity type that could not be read, so the sport is not known"
+        )
     used: Dict[str, Any] = {}
     thresholds = thresholds_block(sport, inputs.get("thresholds") or {}, missing)
     ftp = sc.num(sc.dig(thresholds, "ftp_w", "value"))
