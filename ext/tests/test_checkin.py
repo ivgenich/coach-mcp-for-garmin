@@ -557,6 +557,17 @@ class RulesV6Setting(unittest.TestCase):
         self.assertIn(checkin.RULES_V6_WARN_BAD, logs.output[0])
         self.assertNotIn("maybe", "\n".join(logs.output))
 
+    def test_on_says_once_per_process_that_version_6_is_applied(self):
+        with self.assertLogs("garmin_ext.checkin", "INFO") as logs:
+            for _ in range(3):
+                self.assertEqual(checkin.rules_v6_mode({"RULES_V6": "on"}), "on")
+        self.assertEqual([(r.levelname, r.getMessage()) for r in logs.records], [("INFO", checkin.RULES_V6_INFO_ON)])
+        self.assertIn("version 6", checkin.RULES_V6_INFO_ON)
+        self.assertNotIn("rules v6", checkin.RULES_V6_INFO_ON)  # the e2e script counts the "rules v6 shadow" lines
+        for value in ("", "shadow", "off"):
+            with self.assertNoLogs("garmin_ext.checkin", "INFO"):
+                checkin.rules_v6_mode({"RULES_V6": value})
+
 
 class RedFlagNote(checkin_cases.Case):
     """log_checkin's answer asks for the referral sentence again when the call reports a red flag (1.4.4) or one is

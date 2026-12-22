@@ -21,7 +21,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
   days, not a race (`race_note`). For three days after a check-in with symptoms it asks for today's check-in
   (`symptom_note`). Neither changes the level, the flags, the recommendation or the rules version.
 - `RULES_V6=on` applies daily rules version 6: a check-in's cap carries over to the next days, and a race day has a code
-  of its own. Off by default. `scripts/replay-rules-v6.py` counts what it would have done with past check-ins.
+  of its own. Off by default; one INFO log line per process says when it is applied, and an install that already had
+  `RULES_V6=on` set gets it from this upgrade. `scripts/replay-rules-v6.py` counts what it would have done with past
+  check-ins.
 - With plan tools on and Garmin writes off, the server instructions name the plan tools and where "log this" goes;
   `plan_preview`'s description gives its consent rules right after its first paragraph.
 - Metric `coach.skills.loaded`: how often each skill is loaded, by the skill's name only. The package has a second command,

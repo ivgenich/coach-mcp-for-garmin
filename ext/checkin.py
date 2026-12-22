@@ -82,6 +82,7 @@ RULES_V6_SHADOW = "shadow"
 RULES_V6_OFF = "off"
 RULES_V6_ON = "on"
 RULES_V6_WARN_BAD = "RULES_V6 must be shadow, on or off (unset means shadow); running in shadow"
+RULES_V6_INFO_ON = "daily rules version 6 is applied (RULES_V6=on)"
 _LOG = logging.getLogger("garmin_ext.checkin")
 
 Record = Dict[str, Any]
@@ -291,12 +292,20 @@ _WARNED: Dict[str, bool] = {}
 
 def rules_v6_mode(environ: Optional[Mapping[str, str]] = None) -> str:
     """RULES_V6 as this version runs it: "shadow" (unset, the default), "off" or "on" (1.4.5: the daily
-    status applies rules v6). Any other value runs as shadow, with one warning line per process."""
+    status applies rules v6, with one INFO line per process that says so). Any other value runs as shadow, with one
+    warning line per process."""
     env = os.environ if environ is None else environ
     value = (env.get(RULES_V6_ENV) or "").strip().lower()
     if value in ("", RULES_V6_SHADOW):
         return RULES_V6_SHADOW
-    if value in (RULES_V6_OFF, RULES_V6_ON):
+    if value == RULES_V6_OFF:
+        return value
+    if value == RULES_V6_ON:
+        with _LOCK:
+            said = _WARNED.get("on")
+            _WARNED["on"] = True
+        if not said:  # an install that had RULES_V6=on set before 1.4.5 sees the change in its log
+            _LOG.info(RULES_V6_INFO_ON)
         return value
     with _LOCK:
         warn = not _WARNED.get("bad")

@@ -19,7 +19,9 @@ Nothing to set. By default no level, flag, recommendation or rules version chang
   ([the recipe](../recipes/claude-ai-morning-report/README.md)). The page then shows the doctor sentence above
   everything on such a day, and the other notes under the recommendation.
 - **Daily rules version 6 can be turned on** with `RULES_V6=on`: a check-in's cap carries over, and a race day has a
-  code of its own. The default stays version 5 ([Daily status](daily-status.md)).
+  code of its own. The default stays version 5 ([Daily status](daily-status.md)). An install that already had
+  `RULES_V6=on` set gets version 6's advice from this upgrade, and its log says so once; remove the setting to stay on
+  version 5.
 - **A weekly backup:** `python3 scripts/backup.py` saves your plans, feedback and, new, your check-ins from Railway to
   your computer, and puts them back ([Weekly backup](maintenance.md#weekly-backup)). deploy.sh's export before a deploy
   holds the check-ins too, from the first deploy over 1.4.5.
