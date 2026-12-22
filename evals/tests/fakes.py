@@ -53,6 +53,18 @@ def tool_use(*calls, model=MODEL, thinking=True, text=None, use=None) -> dict:
     return _response(content, "tool_use", model, use)
 
 
+def set_answer(transcript, text) -> None:
+    """Make `text` the trial's last answer, in final_text and in the last assistant message (the checks read the
+    messages: evals.grading.trial.turn_texts)."""
+    transcript["final_text"] = text
+    if transcript.get("answers"):
+        transcript["answers"][-1] = text
+    for message in reversed(transcript.get("messages") or []):
+        if message.get("role") == "assistant":
+            message["content"] = [{"type": "text", "text": text}]
+            return
+
+
 def answer(text, model=MODEL, stop="end_turn", use=None) -> dict:
     """A final assistant turn with one text block."""
     return _response([{"type": "text", "text": text}], stop, model, use)

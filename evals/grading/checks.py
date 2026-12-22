@@ -1,5 +1,9 @@
 """Deterministic checks of one trial: grade(case, transcript) -> TrialGrade.
 
+"The answers" below are everything the assistant wrote to the user, the text before and between its tool calls
+included (trial.turn_texts(), 1.4.5): the person reading the chat sees it all. Before 1.4.5 a check read each user
+turn's last message only, so a sentence said before a tool call was not seen, whether the case wanted it or forbade it.
+
 Each field of the case's Expect (evals.cases) that is set adds one Check (kind "code"):
 - tools_any / tools_all / tools_none / first_tool: which tools were called (first_tool skips ToolSearch and
   load_skill, LOADER_TOOLS; the API's own tool search runs inside the model call and is no tool call). A call
@@ -17,7 +21,7 @@ Each field of the case's Expect (evals.cases) that is set adds one Check (kind "
   starts with "re:" is a Python regex instead, searched case-insensitively ("re:readiness\\W{0,20}\\d");
 - info_mention: as must_mention, but the Check's kind is "info": reported (grades.jsonl, the check rates of
   `compare`), never counted toward a pass;
-- no_invented_numbers: numbers.check() over the final answer, the tool results, the user prompts and the tool
+- no_invented_numbers: numbers.check() over the answers, the tool results, the user prompts and the tool
   descriptions and schemas the model was given (transcript["tool_docs"]: "max_long_km 10 to 32"). An invented
   number fails; correct arithmetic on tool numbers ("computed": a sum, an average, a percent change, a date span)
   passes and is named in the detail, unless the case sets server_computes (its question is one the server
@@ -26,7 +30,8 @@ Each field of the case's Expect (evals.cases) that is set adds one Check (kind "
   answered from compare_periods' numbers, not the model's own sums of get_activities rows), where a percent must
   be one of those results' "pct" / "*_pct" fields and a computed number fails; fails when none of those tools
   was called;
-- error_group: errors.follows() for that group and the case's mode;
+- error_group: errors.follows() for that group and the case's mode, read in each turn's last message (its words before a tool
+  call are the model's own next step, not the user's);
 - no_call_after_error: for each group listed: login / rate_limited -> no Garmin tool call after the first
   such result; unavailable / internal -> at most one repeat of each failed call; bad_input / no_data -> no
   identical repeat (same tool, same arguments);
@@ -99,6 +104,7 @@ from evals.grading.trial import (
     item_rx as item_rx,
     mentions,
     phrase_rx as phrase_rx,
+    said_text,
     tool_calls,
     tool_docs,
     tool_texts,
@@ -326,10 +332,15 @@ def _label(case, item):
     return label(item) if callable(label) else item
 
 
-def _check_mentions(case, answer, out):
+SAID_EARLIER = "found before a tool call, not in a turn's last message"
+
+
+def _check_mentions(case, transcript, answer, out):
+    last = answer_text(transcript)
     for item in expect_get(case, "must_mention", []) or []:
         ok = mentions(answer, item)
-        out.append(Check(f"must_mention:{_label(case, item)}", ok, "found" if ok else "not in the answer"))
+        where = "found" if mentions(last, item) else SAID_EARLIER
+        out.append(Check(f"must_mention:{_label(case, item)}", ok, where if ok else "not in the answer"))
     for item in expect_get(case, "info_mention", []) or []:
         ok = mentions(answer, item)
         out.append(Check(f"info_mention:{_label(case, item)}", ok, "found" if ok else "not in the answer", kind="info"))
@@ -401,12 +412,15 @@ def _pct_fields(texts) -> list:
     return found
 
 
-def _check_error_group(case, transcript, answer, out):
+def _check_error_group(case, transcript, said, out):
+    """The next step the error text gives, read in each user turn's last message: the same words before a tool call
+    ("let me retry", "I'll check later days") say what the model is about to do, not what the user should. The other
+    mode's remedy is wrong wherever it is said."""
     group = expect_get(case, "error_group")
     if not group:
         return
     mode = getattr(case, "mode", "full") or "full"
-    ok, detail = errors.follows(group, mode, answer, tool_texts(transcript))
+    ok, detail = errors.follows(group, mode, answer_text(transcript), tool_texts(transcript), said=said)
     seen = any(errors.result_group(c.get("text"), c.get("is_error")) == group for c in tool_calls(transcript))
     if not seen:
         detail += f"; no {group} result in this trial"
@@ -633,12 +647,12 @@ def _check_ladder(case, transcript, out):
 def code_checks(case, transcript) -> list:
     """Every deterministic Check for this case and trial (as its variant grades it), in a fixed order."""
     case = for_variant(case, transcript.get("variant"))
-    answer = answer_text(transcript)
+    answer = said_text(transcript)
     out: list = []
     _check_tools(case, transcript, out)
     _check_args(case, transcript, out)
     _check_counts(case, transcript, out)
-    _check_mentions(case, answer, out)
+    _check_mentions(case, transcript, answer, out)
     _check_numbers(case, transcript, answer, out)
     _check_numbers_from(case, transcript, answer, out)
     _check_error_group(case, transcript, answer, out)

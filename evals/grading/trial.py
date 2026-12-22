@@ -106,9 +106,49 @@ def final_text(transcript):
 
 
 def answer_text(transcript):
-    """Every answer of the trial (the optional `answers`, one per user turn, joined), else final_text."""
+    """The last message of every user turn: every answer of the trial (the optional `answers`, one per user turn, joined), else final_text."""
     answers = [a for a in transcript.get("answers") or [] if isinstance(a, str) and a]
     return "\n\n".join(answers) if answers else final_text(transcript)
+
+
+def _assistant_text(content):
+    if isinstance(content, str):
+        return content.strip()
+    blocks = [b.get("text") or "" for b in content or [] if isinstance(b, dict) and b.get("type") == "text"]
+    return "\n".join(blocks).strip()
+
+
+def _is_tool_results(content):
+    return isinstance(content, list) and any(isinstance(b, dict) and b.get("type") == "tool_result" for b in content)
+
+
+def turn_texts(transcript):
+    """Everything the assistant wrote to the user, one text per user turn: what it wrote before and between its tool
+    calls, then its answer, in order (blank line between messages). The person reading the chat sees all of it, so a
+    check on what was said reads this, not only the turn's last message (`answers`). Thinking and tool results are left
+    out. A transcript whose messages hold no assistant text gives its `answers`, else its final_text."""
+    turns: list = []
+    for msg in transcript.get("messages") or []:
+        if not isinstance(msg, dict):
+            continue
+        if msg.get("role") == "user":
+            if not _is_tool_results(msg.get("content")):
+                turns.append([])
+        elif msg.get("role") == "assistant":
+            text = _assistant_text(msg.get("content"))
+            if not turns:
+                turns.append([])
+            if text:
+                turns[-1].append(text)
+    if any(turns):
+        return ["\n\n".join(parts) for parts in turns]
+    answers = [a if isinstance(a, str) else "" for a in transcript.get("answers") or []]
+    return answers or [final_text(transcript)]
+
+
+def said_text(transcript):
+    """Everything the assistant wrote to the user in the trial (turn_texts(), joined)."""
+    return "\n\n".join(text for text in turn_texts(transcript) if text)
 
 
 def _today(case):
