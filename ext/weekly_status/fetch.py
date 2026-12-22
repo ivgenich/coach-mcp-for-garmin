@@ -116,6 +116,24 @@ def _store_drift(client: Any, parse_fit: Any, activity_id: Any, result: Dict[str
             _drift_cache.popitem(last=False)
 
 
+_FIT_SPORTS = {"cycling": "bike", "running": "run"}
+_LEG_SECONDS_SLACK = 0.05  # Garmin's duration of the activity and the file's timer time differ by seconds
+
+
+def _other_leg(parsed: Any, session: Dict[str, Any], act: Dict[str, Any]) -> bool:
+    """Whether upstream analysed another leg of a multisport file than this activity: it takes the file's only ride,
+    or else its longest leg, and every leg when the file does not say when the leg was. The leg is this activity
+    only with its sport and its duration."""
+    if not sc.dig(parsed, "multisport"):
+        return False
+    if _FIT_SPORTS.get(str(session.get("sport"))) != act.get("sport"):
+        return True
+    if session.get("start_time") is None or not sc.num(session.get("total_elapsed_time_s")):
+        return True
+    timer, seconds = sc.num(session.get("total_timer_time_s")), sc.num(act.get("seconds"))
+    return timer is None or not seconds or abs(timer - seconds) > _LEG_SECONDS_SLACK * seconds
+
+
 def _fit_drift(client: Any, activity_id: Any, act: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Download the original FIT and read upstream's power:HR drift (session.hr_drift)
     -> {pct, basis, steady, variability_index, ascent_m_per_h}.
@@ -137,8 +155,10 @@ def _fit_drift(client: Any, activity_id: Any, act: Optional[Dict[str, Any]] = No
     parsed = parse_fit(bytes(raw), include_records=False)
     session = sc.dig(parsed, "session")
     session = session if isinstance(session, dict) else {}
-    drift = session.get("hr_drift")
     act = act or {}
+    if _other_leg(parsed, session, act):
+        session = {}  # no drift from this file: the details chart, or none
+    drift = session.get("hr_drift")
     seconds = (
         sc.num(session.get("total_timer_time_s")) or sc.num(session.get("total_elapsed_time_s")) or act.get("seconds")
     )

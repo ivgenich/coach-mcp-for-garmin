@@ -62,6 +62,9 @@ climbing in its elevation samples is checked. Since 1.4.4 the FIT file's halves 
 (before: in number of records, which differs when the watch records at uneven intervals); the chart's are equal in
 samples. No flag or level reads the drift, so `RULES_VERSION` stays the same.
 
+For a leg of a triathlon or a brick whose FIT file holds every leg, the FIT file's value counts only when the leg it
+was computed for has this activity's sport and duration (since 1.4.5); else the details chart gives it, or it is missing.
+
 With the [morning report recipe](../recipes/claude-ai-morning-report/README.md), the cloud
 routine adds the weekly report to the page's weekly tab on Sundays.
 
