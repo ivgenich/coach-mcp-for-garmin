@@ -384,8 +384,9 @@ jobs:
           python -B scripts/ci-checks.py image-scan "$RUNNER_TEMP"/grype-*.json
       # Mondays (and a manual run on main): the published images as users pull them, anonymously, with the
       # same policy. Not on a manual run of another branch: an rc's fixes reach :latest only with its release.
+      # !cancelled(): also when a step before it failed (a finding in the built images skipped it on 21 Dec 2026).
       - name: "Known vulnerabilities in the published images (grype, :latest)"
-        if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+        if: ${{ !cancelled() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')) }}
         env:
           GRYPE_CHECK_FOR_APP_UPDATE: "false"
         run: |

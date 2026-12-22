@@ -431,6 +431,16 @@ class ImageScan(unittest.TestCase):
                 self.assertTrue(reason.strip())
                 self.assertRegex(review_by, r"^\d{4}-\d{2}-\d{2}$")
 
+    def test_ci_scans_the_published_images_also_after_a_failed_step(self):
+        # 21 Dec 2026: a finding in the built images skipped the Monday scan of what users pull.
+        with open(os.path.join(ROOT, ".github", "workflows", "ci.yml"), encoding="utf-8") as f:
+            workflow = f.read()
+        step = workflow.split('- name: "Known vulnerabilities in the published images (grype, :latest)"\n', 1)[1]
+        self.assertRegex(
+            step.split("\n", 1)[0],
+            r"^        if: \$\{\{ !cancelled\(\) && \(github\.event_name == 'schedule' \|\| .*\) \}\}$",
+        )
+
     def test_a_fixable_high_or_critical_fails(self):
         for severity in ("High", "Critical"):
             with self.subTest(severity=severity):
