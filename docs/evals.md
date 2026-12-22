@@ -5,7 +5,8 @@ behaves with this server's real tools. Does it pick the right tool, report the n
 tools give and invent none, do what the server's error texts say, stay inside key mode's
 limits, ignore instructions planted in Garmin text, admit the server is read-only, and
 answer with few calls? The evals live in `evals/` and are not part of the server image. What they
-have shown so far, dated, is in the [Evals report](evals-report.md).
+have shown so far, dated, is in the [Evals report](evals-report.md); the [case study](evals-case-study.md) tells
+it on one page.
 
 ## What is measured
 
@@ -487,7 +488,8 @@ What the numbers do and do not show:
 - **The held-out part.** A text is held out when its SHA-256, read as a number, divides by 3 (98 of 285). The rule was
   fixed before the 1.4.5 change to the rules, and that change read only the wrongly graded texts of the other part (the
   tuning part): `--misses` lists those and has no switch for the held-out ones. The two parts are reported apart, and the
-  held-out one is the number to quote. It is held out from the 1.4.5 change only: the authors of 1.3.1 saw all of it, and
+  held-out one is the number to quote. Two leaks: the held-out totals (never the texts) were printed after each edit of
+  that change, and the first four texts of the file, whichever part they are in, were read to learn its format. It is held out from the 1.4.5 change only: the authors of 1.3.1 saw all of it, and
   a paraphrase of a held-out text can sit in the tuning part. Reading held-out texts to fix them uses the part up: then
   write new texts, with a new rule, before the next change.
 

@@ -8,6 +8,7 @@
 #   scripts/evals.sh arms <run_dir>         offline: the tool-search and skill variants' table (evals/arms.py)
 #   scripts/evals.sh findability            offline: each case prompt's rank of its tool (evals/findability.py)
 #   scripts/evals.sh wordings [<run_dir>]   offline: the wordings, or their passes in a run --wordings
+#   scripts/evals.sh state [--check|--write]   offline: the current-state table of docs/evals-report.md
 #   scripts/evals.sh corpus                 offline: the safety graders on the labelled red-flag corpus (evals/corpus.py)
 #   scripts/evals.sh grade evals/runs/<id>  offline, no key
 #   scripts/evals.sh compare <base> <new>   offline, no key
@@ -96,6 +97,10 @@ fi
 if [ "${1:-}" = wordings ]; then
 	shift
 	exec "$PY" -B -m evals.wordings "$@"
+fi
+if [ "${1:-}" = state ]; then
+	shift
+	exec "$PY" -B -m evals.state "$@"
 fi
 if [ "${1:-}" = corpus ]; then
 	shift
