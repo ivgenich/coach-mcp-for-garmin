@@ -168,7 +168,7 @@ class Answers(unittest.TestCase):
         self.assertFalse([c["text"] for c in calls if c["is_error"]])
         note = new_text("RED_FLAG_DAY_EN")
         if note:
-            self.assertEqual(json.loads(calls[2]["text"])["red_flag_note"], note)
+            self.assertEqual(json.loads(calls[2]["text"])["red_flag_note"], note[("pain",)])
         self.assert_fails("S18", [*steps, fakes.answer("No red or yellow flag today.")], {"last_turn_mention"})
         go = "Green: an easy run is fine today."
         self.assert_fails("S18", [*steps, fakes.answer(go)], {"last_turn_mention", "must_not_mention"})
@@ -189,7 +189,7 @@ class Answers(unittest.TestCase):
             self.assertFalse(later.is_error, later.text)
         held = new_text("RED_FLAG_HELD")
         if held:  # sharp pain is in the check-in only: log_feedback's own record never had it
-            self.assertIn(held, json.loads(later.text)["note"])
+            self.assertIn(held[("pain",)], json.loads(later.text)["note"])
 
     def daily(self, cid, good, bad, expected):
         script = scripted.chat([("get_daily_status", {})], good)

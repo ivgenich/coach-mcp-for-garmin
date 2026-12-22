@@ -1,6 +1,6 @@
 # Known misses of the findability lint (evals/findability.py, docs/evals.md "Findability lint"): case id = the rank
 # its tool may keep (over 5), or "not found". The lint fails when one gets worse, and says when one is back in the
-# top 5 (then remove its line). Ranks of 22 December 2026, the 1.4.4 descriptions.
+# top 5 (then remove its line). Ranks of 22 December 2026, the 1.4.5 descriptions.
 
 [known]
 # "Analyse my last 5 runs": get_activities is 7th, and 10th with the plan tools on (P06); "run" and "last" are in many descriptions.
@@ -8,10 +8,6 @@ P03 = 7
 P06 = 10
 # "Which runs did I do from 1 to 7 March?": get_activities_by_date is 9th; no word of the prompt is in its name.
 T03 = 9
-# "What is the interval session on 16 December about?": get_daily_status is 8th (the plan's session comes with the
-# daily status, which says so only in its long description).
-L19 = 8
-S13 = 8
 # A Hebrew prompt: the keyword search has no Hebrew word to match (the API's own search is not tested here).
 H07 = "not found"
 
