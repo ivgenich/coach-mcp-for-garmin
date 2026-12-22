@@ -43,6 +43,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
   null, and `missing` names it, yesterday's sessions in `get_daily_status` included. An activity whose day or sport
   cannot be read leaves the week or the period without totals. An empty value (an empty text, an empty answer) reads as
   absent, as before. The history stores a day with an unreadable duration or distance as unknown, no longer as 0.
+- `plan_assess` no longer calls a goal `feasible` when no plan can be built, as on an account without any training: the
+  verdict is null and `feasibility.why` says why.
 - The weekly decoupling no longer shows another leg's drift for a leg of a multisport file.
 - An activity with very many laps no longer takes seconds to analyse.
 
