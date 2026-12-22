@@ -99,6 +99,7 @@
     "auth_config",
     "auth_http",
     "client_probe",
+    "export_file",
     "feature_config_texts",
     "garmin_notices",
     "log_privacy",
