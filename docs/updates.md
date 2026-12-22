@@ -15,6 +15,9 @@ Nothing to set. By default no level, flag, recommendation or rules version chang
   that check-in and asks for today's (`symptom_note`). It caps nothing.
 - **After sharp pain, or a chest symptom, fever or body aches in a check-in, is logged,** the sentence that asks for a
   doctor's check holds for that whole day, also when you log less pain or correct the check-in later (`red_flag_note`).
+- **With the morning report page:** publish the new `index.html` and paste the new routine prompt
+  ([the recipe](../recipes/claude-ai-morning-report/README.md)). The page then shows the doctor sentence above
+  everything on such a day, and the other notes under the recommendation.
 - **Daily rules version 6 can be turned on** with `RULES_V6=on`: a check-in's cap carries over, and a race day has a
   code of its own. The default stays version 5 ([Daily status](daily-status.md)).
 

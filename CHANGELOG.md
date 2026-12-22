@@ -45,6 +45,11 @@ and so what a MAJOR, MINOR or PATCH release may change:
   absent, as before. The history stores a day with an unreadable duration or distance as unknown, no longer as 0.
 - `plan_assess` no longer calls a goal `feasible` when no plan can be built, as on an account without any training: the
   verdict is null and `feasibility.why` says why.
+- The weekly text keeps the other sports' lines when one activity's duration or distance cannot be read, and says which
+  numbers are not known.
+- The morning report recipe shows the doctor sentence above everything on a red-flag day, without a recommendation, and
+  on other days what capped the recommendation, `symptom_note` and `race_note`; its routine stores a red flag logged
+  after the first run.
 - The weekly decoupling no longer shows another leg's drift for a leg of a multisport file.
 - An activity with very many laps no longer takes seconds to analyse.
 

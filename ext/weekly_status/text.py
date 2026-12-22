@@ -192,7 +192,9 @@ def _volume_txt(volume: Mapping[str, Any], missing: Sequence[str]) -> List[str]:
         now, prev = _hm(g.get("hhmm")), _hm(g.get("prev_hhmm"))
         if group != "other":
             now, prev = f"{_km_txt(g.get('km'))} · {now}", f"{_km_txt(g.get('prev_km'))} · {prev}"
-        out.append(f"{SPORT_EN[group].capitalize()}: {now} · {_count(g.get('sessions'), 'session')} (last week: {prev})")
+        out.append(
+            f"{SPORT_EN[group].capitalize()}: {now} · {_count(g.get('sessions'), 'session')} (last week: {prev})"
+        )
     if not out:
         out.append("No activities in the last two weeks")
     total = volume.get("total_hhmm")

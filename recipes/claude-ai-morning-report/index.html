@@ -80,6 +80,8 @@ button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); 
 .level { font: 700 1.9rem/1 var(--font-display); }
 .hero.ok .level { color: var(--ok); } .hero.warn .level { color: var(--warn); }
 .hero.bad .level { color: var(--bad); } .hero.none .level { color: var(--none); }
+.doctor { border: 2px solid var(--bad); border-radius: var(--r); background: var(--bad-bg); padding: 16px; display: flex; flex-direction: column; gap: 6px; }
+.doctor strong { font-size: 1.15rem; }
 .hero .date { font-weight: 600; color: var(--muted); }
 .flags { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 2px 10px; font-size: 0.85rem; font-weight: 600; background: var(--surface); border: 1px solid var(--line); }
@@ -198,7 +200,9 @@ footer { font-size: 0.85rem; color: var(--muted); display: flex; flex-direction:
     zone2_or_shorten: "Turn the session into Zone 2 or shorten it.", short_zone2_or_rest: "Short Zone 2 or rest.",
     shorten: "Shorten the session.", no_planned_workout: "No workout planned today.",
     no_recovery_data: "No sleep or readiness data; decide by feel.", done_today: "Today's workout is already done.",
-    rest: "Rest today." };
+    rest: "Rest today.", race_day: "Race day: these rules judge training days, not a race." };
+  /* The server's own sentence for a red flag (ext/daily_status/consts.py); a rest cap's advice can hold it too. */
+  var DOCTOR = "That symptom needs a doctor's check before any training: skip training today, and if it is severe or getting worse, call your local emergency number now.";
   var RUN_EN = { wrote: "new report written", updated: "report completed", no_change: "no change", failed: "couldn't read from Garmin" };
   var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   var WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -291,6 +295,18 @@ footer { font-size: 0.85rem; color: var(--muted); display: flex; flex-direction:
       }).join("") + "</span>";
   }
 
+  function text(v) { return typeof v === "string" ? v : ""; }
+  function capAdvice(d) { return arr(d.caps).map(function (c) { return text(c && c.advice_en); }).filter(Boolean); }
+  /* What stands above everything on a red-flag day, or "": the server's note, else the sentence of a rest cap. */
+  function doctorText(d) {
+    return text(d.red_flag_note) || (capAdvice(d).some(function (a) { return a.indexOf(DOCTOR) >= 0; }) ? DOCTOR : "");
+  }
+  function noteLines(d, doctor) {
+    var race = d.race_note && text(d.race_note.note_en);
+    return (doctor ? [] : capAdvice(d)).concat([text(d.symptom_note), race]).filter(Boolean)
+      .map(function (s) { return "<li>" + esc(s) + "</li>"; }).join("");
+  }
+
   function workoutLine(w, withDone) {
     var bits = [];
     if (w.sport) bits.push(sport(w.sport));
@@ -338,11 +354,12 @@ footer { font-size: 0.85rem; color: var(--muted); display: flex; flex-direction:
       var c = lvlCls(f.level); if (flagBy[t] !== "bad") flagBy[t] = c;
     });
     var stale = d.date !== today ? '<p class="note">Today\'s report isn\'t written yet. Showing the latest one, from ' + esc(dm(d.date)) + ".</p>" : "";
+    var doctor = doctorText(d);
     var flags = arr(d.flags).length
       ? '<div class="flags">' + arr(d.flags).map(function (f) { return '<span class="chip" title="' + esc(flagLabel(f)) + '"><span class="dot ' + lvlCls(f.level) + '"></span>' + esc(flagShort(f)) + "</span>"; }).join("") + "</div>"
-      : d.level === "incomplete" ? '<p class="small">Some data is still missing, so the level isn\'t set.</p>' : '<p class="small">No flags: every metric is in range.</p>';
-    var summary = d.summary_en;
-    var h = "";
+      : doctor ? "" : d.level === "incomplete" ? '<p class="small">Some data is still missing, so the level isn\'t set.</p>' : '<p class="small">No flags: every metric is in range.</p>';
+    var summary = doctor ? "" : d.summary_en;
+    var h = doctor ? '<div class="doctor" role="alert"><strong>' + esc(doctor) + "</strong>" + (stale ? '<span class="small">Written for ' + esc(dm(d.date)) + ".</span>" : "") + "</div>" : "";
     h += '<div class="hero ' + L.cls + '"><div class="hero-head"><span class="level">' + esc(levelText(d)) + '</span><span class="date num">' +
       esc(weekday(d.date)) + " " + esc(dm(d.date)) + (hhmm(d.generated_at) ? " · updated " + esc(hhmm(d.generated_at)) : "") + "</span></div>" +
       (summary ? "<p>" + esc(summary) + "</p>" : "") + flags + stale + "</div>";
@@ -365,9 +382,12 @@ footer { font-size: 0.85rem; color: var(--muted); display: flex; flex-direction:
       tile("bb", "Body Battery", r.body_battery, "", isNum(r.stress_avg) ? "avg stress " + esc(r.stress_avg) : "", "", null) +
       "</div>";
 
-    var rec = d.recommendation_en || own(REC_EN, d.recommendation) || "";
+    /* No training advice beside the doctor sentence. */
+    var rec = doctor ? "" : d.recommendation_en || own(REC_EN, d.recommendation) || "";
+    var notes = noteLines(d, doctor);
     var lists = '<div class="card"><ul class="rows">' +
-      (rec ? '<li><span class="lbl">Recommendation</span><strong>' + esc(rec) + "</strong></li>" : "") + "</ul>";
+      (rec ? '<li><span class="lbl">Recommendation</span><strong>' + esc(rec) + "</strong></li>" : "") + "</ul>" +
+      (notes ? '<h3>Please note</h3><ul class="rows">' + notes + "</ul>" : "");
     if (arr(d.today).length) lists += "<h3>Planned today</h3><ul class=\"rows\">" + arr(d.today).map(function (w) { return workoutLine(w, true); }).join("") + "</ul>";
     if (arr(d.tomorrow).length) lists += "<h3>Tomorrow</h3><ul class=\"rows\">" + arr(d.tomorrow).map(function (w) { return workoutLine(w, false); }).join("") + "</ul>";
     var y = arr(ld.yesterday);
@@ -413,7 +433,7 @@ footer { font-size: 0.85rem; color: var(--muted); display: flex; flex-direction:
     h += '<div class="card"><div class="scroll"><table class="hist"><thead><tr><th>Date</th><th>Level</th><th>Flags</th><th>Sleep</th><th>HRV (avg)</th><th>Resting HR (avg)</th><th>Readiness</th><th>ACWR</th><th>Feeling</th></tr></thead><tbody>';
     h += state.days.map(function (d) {
       var r = d.recovery || {}, ld = d.load || {}, L = lv(d.level);
-      var fl = arr(d.flags).map(flagShort).join(", ") || "—";
+      var fl = (doctorText(d) ? ["Doctor's check"] : []).concat(arr(d.flags).map(flagShort)).join(", ") || "—";
       return "<tr><td class=\"num\">" + esc(weekday(d.date, true)) + " " + esc(dm(d.date)) + '</td><td><span class="chip"><span class="dot ' + L.cls + '"></span>' + esc(levelText(d)) +
         '</span></td><td class="wrapcell">' + esc(fl) + "</td><td>" + val(r.sleep_hhmm) + (isNum(r.sleep_score) ? ' <span class="muted">(' + esc(r.sleep_score) + ")</span>" : "") +
         "</td><td>" + val(r.hrv) + ' <span class="muted">(' + val(r.hrv_7d) + ")</span></td><td>" + val(r.rhr) + ' <span class="muted">(' + val(r.rhr_7d) + ")</span></td><td>" +

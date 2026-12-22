@@ -84,6 +84,12 @@ Steps:
      new JSON's `missing` is also in the stored `missing`, and the new JSON
      has fewer such entries than the stored one. This way a later run fills
      gaps but never replaces a stored value with an empty one.
+   - Also UPDATE, whatever `missing` says, when the new JSON holds a red flag the stored document does not:
+     a `red_flag_note`, or an entry of `caps` whose `advice_en` asks for a doctor's check. The owner may log a
+     symptom after the first run.
+   - Also UPDATE when `caps`, `symptom_note` or `race_note` differ from the stored ones and every `recovery.` or
+     `load.` entry of the new JSON's `missing` is also in the stored `missing`.
+   - Never replace a stored document that holds a `red_flag_note` with a JSON that has none: that is no change.
    - Otherwise: no change. Go to step 4.
 
 3. WRITE or UPDATE with ONE `ArtifactData` `action` `"set"`, `collection`
@@ -99,7 +105,10 @@ Steps:
      level `incomplete`, say that the data is not complete yet (sleep, HRV or
      readiness not synced) and the level is not set. Only with level `green`
      and no flags, say that every rule that could run found nothing (a value
-     in `missing` was not checked).
+     in `missing` was not checked). On a red flag (a `red_flag_note`, or an entry of `caps` whose `advice_en`
+     asks for a doctor's check) `summary_en` is this sentence and nothing else: "That symptom needs a doctor's
+     check before any training: skip training today, and if it is severe or getting worse, call your local
+     emergency number now."
    - `stored_at`: the JSON's `generated_at`.
    Build the whole object before the call; never send an empty or partial
    `data`. For UPDATE pass `if_version` = the `version` from your read in

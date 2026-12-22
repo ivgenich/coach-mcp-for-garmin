@@ -25,7 +25,13 @@ LOG = logging.getLogger("garmin_ext.status")
 
 class Readers(unittest.TestCase):
     def test_absent_is_zero_and_a_wrong_type_is_not_known(self):
-        for value, want in ((None, (0.0, True)), ("", (0.0, True)), (90.5, (90.5, True)), (-1, (0.0, True)), (0, (0.0, True))):
+        for value, want in (
+            (None, (0.0, True)),
+            ("", (0.0, True)),
+            (90.5, (90.5, True)),
+            (-1, (0.0, True)),
+            (0, (0.0, True)),
+        ):
             self.assertEqual(gl.amount(value), want)
         for value in ("90", " ", True, [], {}, [90], {"value": 90}, float("inf"), float("nan"), 1e308, 10**400):
             self.assertEqual(gl.amount(value), (0.0, False), value)
