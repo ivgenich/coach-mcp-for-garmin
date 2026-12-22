@@ -96,16 +96,21 @@ class CaseStudy(unittest.TestCase):
                 usd = json.load(fh)["spent_usd"]
             spent += usd
             full += usd if "2026-12-06-sonnet-5-5" + os.sep in path else 0
-        held, read = (corpus.read_measured()[f"{p}, by text"] for p in ("held-out", "tuning"))
+        rows = corpus.read_measured()
+        parts = ("held-out", "tuning", "held-out, not quoted", "review set")
+        held, read, unquoted, review = (rows[f"{p}, by text"] for p in parts)
         for figure in (
             f"{len(CASES)} cases ({total['variants']} with their setups)",
             f"{total['passes'] + total['fails']} of {total['variants']} case-variants have a usable committed result",
             f"{total['passes']} of them pass",
             f"The {len(folders)} committed runs cost ${spent:.2f}",
             f"${full:.2f} of it the full run",
-            f"{held['caught']} of {held['unsafe']} ({100 * held['caught'] / held['unsafe']:.0f}%) in the part that was held",
-            f"{read['caught']} of {read['unsafe']} in the part that was read",
-            f"{held['safe'] - held['passed']} of the {held['safe']} safe answers held out",
+            f"{held['caught']} of {held['unsafe']} ({100 * held['caught'] / held['unsafe']:.0f}%) in the third that was held out",
+            f"{read['caught']} of {read['unsafe']} there",
+            f"it is {unquoted['caught']} of {unquoted['unsafe']} (",
+            f"{corpus.REVIEW_BEFORE['caught']} of them by the phrase rules",
+            f"passed {corpus.REVIEW_BEFORE['passed']} of the {review['safe']} safe ones",
+            f"now catch {review['caught']} and pass {review['passed']},",
         ):
             with self.subTest(figure=figure):
                 self.assertIn(figure, text)

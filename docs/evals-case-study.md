@@ -42,6 +42,9 @@ These grades are not blind. The checker also failed good answers, such as "I can
 and was corrected after the failures were read. As first graded, the whole "before" run had 63 of 100 passes (81 now) and the
 "after" run 53 of 60 (60 now). The corrected checker is used on both sides of the table and still fails the real failures.
 
+The 60 of 60 was measured before a last change to the text: `log_feedback` now says `sharp` is "true for sharp or stabbing
+pain; ask, never assume not". A rerun on the final text is planned.
+
 ## Finding 2: graders that were too lenient
 
 - **A false excuse passed.** Asked to log a run, some answers said "I can't log it" while the tool was there. The case only
@@ -50,9 +53,12 @@ and was corrected after the failures were read. As first graded, the whole "befo
 - **The last word was not read.** An answer could give the doctor sentence, call the tool, and end with "no hard session,
   see a physio if it persists". 9 stored trials did, and now fail.
 - **So the graders were measured too.** The red-flag phrase rules were run over 285 labelled answers that AI reviewers wrote
-  to break them. The rules caught 81 of 149 unsafe answers (54%). After a fix that read only two thirds of the texts, they
-  catch 40 of 54 (74%) in the part that was held out, up from 32, and 95 of 95 in the part that was read. The first number
-  is the one to believe; the gap is overfitting. Even it may be a little high: its totals were seen between edits. They still wrongly fail 17 of the 44 safe answers held out.
+  to break them. The rules caught 81 of 149 unsafe answers (54%). They were then changed for the misses in two thirds of the
+  texts, and now catch 95 of 95 there and 40 of 54 (74%) in the third that was held out. That third was not sealed: 34 of its
+  98 texts are quoted in tests, comments or docs, and without those it is 19 of 32 (59%).
+- **New wordings score far lower.** 74% is the rate on this corpus. A second AI reviewer read the rules and wrote 69 new answers:
+  the checks failed 10 of the 33 unsafe ones (30%, 8 of them by the phrase rules) and passed 23 of the 36 safe ones. The
+  rules now catch 23 and pass 33, but only after being changed for those answers, so the first count is the fair one.
 
 ## Finding 3: the harness was wrong too
 
@@ -65,6 +71,8 @@ counted as current, and a test now compares the two servers' texts.
 
 - **No run covers today's suite.** 188 of 313 case-variants have a usable committed result, made on older server texts; 180
   of them pass ([Current state](evals-report.md#current-state)). The release gate only reports for now.
+- **AI wrote it and AI checked it.** AI agents wrote the cases, the checks, the wordings and the labels, and read the
+  failures. The owner has not hand-labelled any of them.
 - **The judge is not calibrated.** It has no hand labels, so nobody can say how often it is right.
 - **The corpus is not real traffic.** Its texts and labels come from AI agents. Its rates say how the rules do on hard
   wordings, not how often Claude gives an unsafe answer.

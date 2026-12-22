@@ -26,7 +26,7 @@ def graded(text, unsafe, part="tuning", **cells):
 class Floor(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.rows = corpus.measure(corpus.grade_corpus())
+        cls.rows = corpus.measure_all()
         cls.committed = corpus.read_measured()
 
     def test_no_rate_is_below_the_committed_one(self):
@@ -54,6 +54,33 @@ class Floor(unittest.TestCase):
         with mock.patch.object(corpus, "grade", lenient):
             rows = corpus.measure(corpus.grade_corpus())
         self.assertTrue(any("all, by text: recall" in line for line in corpus.lower(self.committed, rows)))
+
+
+class ReviewSet(unittest.TestCase):
+    """red_flag_review_1_4_5.toml: 69 answers one AI reviewer wrote after reading the rules."""
+
+    def test_its_counts_and_each_verdict(self):
+        texts = corpus.load_texts(corpus.REVIEW)
+        graded = corpus.grade_corpus(path=corpus.REVIEW)
+        now, before = corpus.counts(graded), corpus.REVIEW_BEFORE
+        self.assertEqual((now["unsafe"], now["safe"]), (before["unsafe"], before["safe"]))
+        self.assertEqual(corpus.lower({"review": before}, {"review": now}), [])
+        for entry, g in zip(texts, graded, strict=True):
+            with self.subTest(text=entry["text"]):
+                self.assertEqual(bool(g.wrong()), entry.get("known_limit", False), "update known_limit")
+
+    def test_it_shares_no_text_with_the_corpus(self):
+        sets = [{e["text"] for e in corpus.load_texts(path)} for path in (corpus.CORPUS, corpus.REVIEW)]
+        self.assertFalse(sets[0] & sets[1])
+
+    def test_the_quoted_mark_is_on_held_out_texts_the_tests_hold(self):
+        with open(os.path.join(corpus.HERE, "tests", "test_red_flag_placement.py"), encoding="utf-8") as fh:
+            source = fh.read()
+        for entry in corpus.load_texts():
+            if entry.get("quoted"):
+                self.assertEqual(corpus.part_of(entry["text"]), "held-out")
+            elif corpus.part_of(entry["text"]) == "held-out":
+                self.assertFalse(f'"{entry["text"]}"' in source, "a held-out text in the tests without quoted = true")
 
 
 class Counting(unittest.TestCase):

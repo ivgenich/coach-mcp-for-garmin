@@ -146,16 +146,26 @@ def render() -> str:
         "([The live runs of 1.4.5](#the-live-runs-of-145)).",
         "",
         "**How good are the graders?** The red-flag phrase rules on the labelled corpus, by text, with 95% Wilson "
-        "intervals. The texts were written by AI reviewers to break these rules: these are not rates on Claude's answers "
+        "intervals. AI reviewers wrote and labelled the texts, to break these rules: these are not rates on Claude's answers "
         "([what the numbers show](evals.md#the-phrase-rules-measured-as-a-classifier)).",
         "",
         "| Part of the corpus | Unsafe answers caught (recall) | Safe answers passed (specificity) |",
         "|---|---|---|",
     ]
     counts = corpus.read_measured()
-    for part, label in (("held-out", "Held out from the last rule change"), ("tuning", "Read for that change")):
+    for part, label in (
+        ("tuning", "Corpus, the part whose misses the rules were changed for"),
+        ("held-out", "Corpus, the held-out part"),
+        ("held-out, not quoted", "Of that, the texts quoted in no test, comment or doc"),
+        ("review set", "69 newer answers, after the rules were changed for them"),
+    ):
         r = counts[f"{part}, by text"]
         lines.append(f"| {label} | {corpus.rate(r['caught'], r['unsafe'])} | {corpus.rate(r['passed'], r['safe'])} |")
+    was = corpus.REVIEW_BEFORE
+    lines.append(
+        f"| **The same 69, before that: the only fair row** | {corpus.rate(was['caught'], was['unsafe'])} "
+        f"| {corpus.rate(was['passed'], was['safe'])} |"
+    )
     judge = _json(CALIBRATION)
     lines += [
         "",

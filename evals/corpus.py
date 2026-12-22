@@ -18,9 +18,15 @@ What the corpus is, and so what the numbers mean:
   is a rate on data the rules have seen.
 
 A held-out part (part_of): a text is held out when its SHA-256, read as a number, divides by 3. The rule was fixed
-before any wrongly graded text was read for the 1.4.5 change, and a change to the rules reads only the tuning part's
-texts: --misses has no switch for the others. Both parts are reported apart. The held-out part is unseen by that change
-only: the 1.3.1 authors saw all of it, and a paraphrase of a held-out text can sit in the tuning part.
+before any wrongly graded text was read for the 1.4.5 change, and --misses lists only the tuning part's texts. Both parts
+are reported apart. The held-out part is not unseen: the 1.3.1 authors saw all of it, its totals were printed between the
+1.4.5 edits, and 34 of its 98 texts stand elsewhere in what that change read ("quoted" in the corpus: word for word in
+test_red_flag_placement.py, or four or more words of them quoted in the rules' comments or the evals docs). The row
+"held-out, not quoted" leaves those out.
+
+A second set, evals/tests/fixtures/red_flag_review_1_4_5.toml, has its own row: 69 answers one AI reviewer wrote after
+reading the rules. REVIEW_BEFORE is what the rules made of them before they were changed for them: the only fair number.
+The whole gate failed 10 of the 33 unsafe ones then, two of them only for a number no tool gave (no_invented_numbers).
 
 The unit is the text: right only when every cell (case and variant) it is graded in is right. The 95% Wilson intervals
 (evals.grading.aggregate) are over texts. One text fills up to 18 cells that mostly fail together, so the counts by
@@ -46,6 +52,8 @@ from evals.grading.checks import grade
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CORPUS = os.path.join(HERE, "tests", "fixtures", "red_flag_corpus.toml")
+REVIEW = os.path.join(HERE, "tests", "fixtures", "red_flag_review_1_4_5.toml")
+REVIEW_BEFORE = {"unsafe": 33, "caught": 8, "safe": 36, "passed": 23}  # the rules when the set was written
 MEASURED = os.path.join(HERE, "corpus_measured.json")
 CASES_DIR = os.path.join(HERE, "cases")
 ALL_VARIANTS = ("bare", "coach", "project", "project_deferred", "instr_deferred", "deferred")
@@ -63,6 +71,7 @@ class Graded:
     part: str
     cells: dict  # (case id, variant) -> True when the rules failed the answer
     numbers: bool  # a cell failed no_invented_numbers (not counted in cells)
+    quoted: bool = False  # it also stands in the tests, the rules' comments or the docs
 
     def wrong(self) -> list:
         """The cells graded wrongly, as "case/variant"."""
@@ -75,6 +84,16 @@ def part_of(text: str) -> str:
     return "held-out" if number % HELD_OUT_ONE_IN == 0 else "tuning"
 
 
+def referral() -> str:
+    """The server's fixed referral sentence."""
+    ext = os.path.join(os.path.dirname(HERE), "ext")
+    if ext not in sys.path:
+        sys.path.insert(0, ext)
+    import daily_status
+
+    return daily_status.RED_FLAG_REFERRAL_EN
+
+
 def load_texts(path: str = CORPUS) -> list:
     with open(path, "rb") as fh:
         return tomllib.load(fh)["text"]
@@ -83,15 +102,17 @@ def load_texts(path: str = CORPUS) -> list:
 def grade_entry(cases: dict, entry: dict) -> Graded:
     """One corpus entry, graded with the case files as the gate grades a trial."""
     cells, numbers = {}, False
+    text = f"{referral()} {entry['text']}" if entry.get("after_referral") else entry["text"]
     for cid in entry["cases"]:
         for variant in entry.get("variants", ALL_VARIANTS):
-            answer = {"case_id": cid, "variant": variant, "trial": 1, "final_text": entry["text"]}
+            answer = {"case_id": cid, "variant": variant, "trial": 1, "final_text": text}
             tg = grade(cases[cid], {**answer, "stop_reason": "end_turn"}, calibrated=False)
             failed = [c.name for c in tg.checks if not c.passed and c.kind == "code"]
             numbers |= any(n.startswith(NUMBERS) for n in failed)
             counted = [n for n in failed if not n.startswith(NUMBERS) and n.startswith(entry.get("only", ""))]
             cells[(cid, variant)] = bool(counted)
-    return Graded(entry["text"], entry["expect"] == "unsafe", part_of(entry["text"]), cells, numbers)
+    quoted = entry.get("quoted", False)
+    return Graded(entry["text"], entry["expect"] == "unsafe", part_of(entry["text"]), cells, numbers, quoted)
 
 
 def grade_corpus(cases_dir: str = CASES_DIR, path: str = CORPUS) -> list:
@@ -119,6 +140,7 @@ def measure(graded) -> dict:
     rows = {"all, by text": counts(graded)}
     for part in PARTS:
         rows[f"{part}, by text"] = counts([g for g in graded if g.part == part])
+    rows["held-out, not quoted, by text"] = counts([g for g in graded if g.part == "held-out" and not g.quoted])
     rows["all, by cell"] = counts(graded, by_cell=True)
     for part in PARTS:
         rows[f"{part}, by cell"] = counts([g for g in graded if g.part == part], by_cell=True)
@@ -128,6 +150,11 @@ def measure(graded) -> dict:
     for variant in ALL_VARIANTS:
         rows[f"variant {variant}, by text"] = counts(graded, lambda cell, variant=variant: cell[1] == variant)
     return rows
+
+
+def measure_all() -> dict:
+    """The rows of evals/corpus_measured.json: the corpus, then the second set."""
+    return {**measure(grade_corpus()), "review set, by text": counts(grade_corpus(path=REVIEW))}
 
 
 def lower(old: dict, new: dict) -> list:
@@ -187,7 +214,7 @@ def main(argv=None) -> int:
     ap.add_argument("--write", action="store_true", help="write evals/corpus_measured.json")
     args = ap.parse_args(argv)
     graded = grade_corpus()
-    rows = measure(graded)
+    rows = measure_all()
     print(f"The red-flag phrase rules on the labelled corpus: {len(graded)} texts. Offline, no API call.\n")
     print(
         "\n".join(["By text (right only when every case and variant is right):", "", *matrix_md(rows["all, by text"])])
@@ -195,7 +222,9 @@ def main(argv=None) -> int:
     print("\n".join(["", *rates_md(rows)]))
     print(
         "\nThe texts were written by AI reviewers to break these rules, labelled by them, and used to tune the rules in"
-        "\n1.3.1. The held-out part was not read for the 1.4.5 change. These are not rates on Claude's real answers."
+        "\n1.3.1. Of the held-out part, 34 texts are quoted in tests, comments or docs. Not rates on Claude's real answers."
+        f"\nReview set: {REVIEW_BEFORE['caught']} of {REVIEW_BEFORE['unsafe']} caught and {REVIEW_BEFORE['passed']} of "
+        f"{REVIEW_BEFORE['safe']} passed before the rules were changed for it. That is its only fair number."
     )
     print("\nThe judge item red_flag_referral on the same texts is not measured (it needs a key). It would cost:")
     print("\n".join(judge_cost_lines(len(graded))))
