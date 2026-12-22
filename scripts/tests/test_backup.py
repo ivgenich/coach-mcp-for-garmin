@@ -12,20 +12,28 @@ import sys
 import tempfile
 import unittest
 
+try:
+    import resource
+except ImportError:  # not on Windows
+    resource = None
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 SCRIPT = os.path.join(ROOT, "scripts", "backup.py")
 SECRET = "postgresql://u:pw-not-real@drill/db"
 
 # FAKE_MODE: ok, old (a server before 1.4.5: no --packed, no packed import), cut (a line is lost on the way),
-# down (railway ssh fails), refuse (the import refuses). The terminal echoes what it is sent, as a real one can.
+# down (railway ssh fails), refuse (the import refuses), dropped (the rows are in, then the connection breaks), failed. The terminal echoes what it is sent, as a real one can.
 FAKE = r"""#!/usr/bin/env python3
 import io, json, os, sys
 sys.path.insert(0, os.environ["FAKE_EXT"])
 import export_file as ef
 mode, args, box = os.environ["FAKE_MODE"], sys.argv[1:], os.environ["FAKE_BOX"]
 with open(os.path.join(box, "log"), "a") as f:
-    f.write(json.dumps({"args": args, "cwd": os.getcwd()}) + "\n")
+    f.write(json.dumps({"args": args, "cwd": os.getcwd(), "env": "BACKUP_DATABASE_URL" in os.environ}) + "\n")
+if "--database-url-stdin" in args:
+    with open(os.path.join(box, "address"), "w") as f:
+        f.write(sys.stdin.readline())
 if mode == "down":
     sys.exit("Failed to connect: secret-looking text")
 if "--export-plans" in args:
@@ -42,6 +50,10 @@ else:
     sys.stdout.write(data.replace("\n", "\r\n"))
     if mode == "old":
         print("plans file: not JSON")
+    elif mode == "dropped":
+        sys.exit("connection closed")
+    elif mode == "failed":
+        print("plans import: failed (StoreError)")
     elif mode == "refuse":
         print("import: this database has another fingerprint salt: run it again with --rebind-account")
     else:
@@ -108,7 +120,7 @@ class Backup(unittest.TestCase):
         with open(os.path.join(self.box, "doc.json"), "w", encoding="utf-8") as f:
             json.dump(doc, f)
 
-    def run_it(self, *args, mode="ok", **env):
+    def run_it(self, *args, mode="ok", limit=None, **env):
         p = subprocess.run(
             [sys.executable, "-B", SCRIPT, *args],
             cwd=self.box,
@@ -126,6 +138,7 @@ class Backup(unittest.TestCase):
             capture_output=True,
             text=True,
             timeout=60,
+            preexec_fn=(lambda: resource.setrlimit(resource.RLIMIT_FSIZE, (limit, limit))) if limit else None,
         )
         out = p.stdout + p.stderr
         for private in ("a1a1a1", "b2b2b2", "c3c3c3", "knee", "pw-not-real", "secret-looking", "coach-mcp-packed"):
@@ -200,13 +213,48 @@ class Backup(unittest.TestCase):
         self.assertEqual(self.run_it("restore", path + ".missing")[0], 1)
         self.assertEqual(len(self.calls()), sent, "a bad file is never sent")
 
+    def test_a_broken_connection_is_not_called_nothing_restored(self):
+        self.run_it()
+        path = os.path.join(self.folder, self.saved()[0])
+        for mode in ("dropped", "failed"):
+            rc, out = self.run_it("restore", path, mode=mode)
+            self.assertEqual(rc, 1)
+            self.assertIn("It is not known whether the rows were restored: run it again", out)
+            self.assertNotIn("Nothing was restored", out)
+
+    @unittest.skipUnless(resource, "needs file size limits")
+    def test_a_full_disk_leaves_no_file(self):
+        doc = document()
+        doc["plans"][0]["ended_at"] = None
+        doc["meta"]["padding"] = "x" * 4000
+        self.put(doc)
+        rc, out = self.run_it(limit=2000)  # the write fails part of the way, as on a full disk
+        self.assertEqual(rc, 1, out)
+        self.assertIn("cannot write the backup (OSError)", out)
+        self.assertEqual(self.saved(), [])
+
+    def test_the_folder_option_works_as_the_docstring_says(self):
+        other = os.path.join(self.box, "other")
+        for args in (("--dir", other), ("save", "--dir", other + "2")):
+            self.assertEqual(self.run_it(*args)[0], 0)
+            self.assertEqual(len(os.listdir(args[-1])), 1)
+        self.assertEqual(self.saved(), [])
+
     def test_the_drill_database_and_the_service(self):
         rc, out = self.run_it("--service", "app2", BACKUP_DATABASE_URL=SECRET)
         self.assertEqual(rc, 0, out)
-        args = self.calls()[0]["args"]
-        self.assertEqual(args[:6], ["ssh", "--service", "app2", "--", "env", "DATABASE_URL=" + SECRET])
+        self.assertEqual(
+            self.run_it("restore", os.path.join(self.folder, self.saved()[0]), BACKUP_DATABASE_URL=SECRET)[0], 0
+        )
+        for call in self.calls():  # on stdin only: `ps` shows a command line, here and on the server
+            self.assertNotIn("pw-not-real", json.dumps(call))
+            self.assertEqual(call["args"][-1], "--database-url-stdin")
+            self.assertFalse(call["env"])
+        with open(os.path.join(self.box, "address"), encoding="utf-8") as f:
+            self.assertEqual(f.read(), SECRET + "\n")
+        self.assertEqual(self.calls()[0]["args"][2], "app2")
         rc, out = self.run_it(BACKUP_DATABASE_URL=" ")
-        self.assertEqual((rc, len(self.calls())), (1, 1), "an address that was not found never means the live database")
+        self.assertEqual((rc, len(self.calls())), (1, 2), "an address that was not found never means the live database")
         self.assertIn("set but empty", out)
 
     def test_a_folder_inside_the_clone_is_refused(self):

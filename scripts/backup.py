@@ -13,7 +13,8 @@ The file is what deploy.sh saves before a deploy: one JSON line, mode 600, plans
 ~/.local/state/coach-mcp/exports (DEPLOY_EXPORT_DIR or --dir changes the folder; never one inside this clone). It holds
 health numbers: it is never printed, only counted. DEPLOY_SERVICE or --service names the app's service (default
 coach-mcp-for-garmin). For the restore drill, BACKUP_DATABASE_URL points both commands at another database than the
-server's own (docs/maintenance.md#restore-drill-about-45-minutes).
+server's own (docs/maintenance.md#restore-drill-about-45-minutes); its address goes to the server on stdin, never on a
+command line.
 
 Exit code 0: saved, or restored. 1: not, with the reason. 2: usage.
 """
@@ -46,25 +47,31 @@ class Stop(Exception):
     """Why it stops, in words for the owner."""
 
 
+class Unclear(Stop):
+    """The server's answer is missing: a restore may have been done all the same."""
+
+
 def server(service, *args, text=None):
     """launch.py ARGS on the running server over `railway ssh`, `text` on its stdin: (stdout, its messages)."""
-    remote = ["python", LAUNCH, *args]
+    remote, text = ["python", LAUNCH, *args], text or ""
     url = os.environ.get("BACKUP_DATABASE_URL")
     if url is not None:
         if not url.strip():  # a drill whose address was not found must not reach the live database
             raise Stop("BACKUP_DATABASE_URL is set but empty: unset it to use the server's own database")
-        remote = ["env", f"DATABASE_URL={url.strip()}", *remote]
+        remote.append("--database-url-stdin")
+        text = url.strip() + "\n" + text
     try:
         done = subprocess.run(
             ["railway", "ssh", "--service", service, "--", *remote],
-            input=(text or "").encode("ascii"),
+            input=text.encode("ascii"),
+            env={k: v for k, v in os.environ.items() if k != "BACKUP_DATABASE_URL"},
             capture_output=True,
             timeout=TIMEOUT_S,
         )
     except FileNotFoundError:
         raise Stop("the Railway CLI is not installed (docs/deploy-railway.md)") from None
     except subprocess.TimeoutExpired:
-        raise Stop(f"the server did not finish in {TIMEOUT_S // 60} minutes") from None
+        raise Unclear(f"the server did not finish in {TIMEOUT_S // 60} minutes") from None
     out = done.stdout.decode("utf-8", "replace").replace("\r", "")
     both = out + "\n" + done.stderr.decode("utf-8", "replace").replace("\r", "")
     return out, [line.strip() for line in both.split("\n") if _MESSAGE.fullmatch(line.strip())]
@@ -115,10 +122,18 @@ def save(service, folder):
             f"the server's export would not import with this clone's version, so it is not saved: {exc}"
         ) from None
     path = os.path.join(folder, f"plans-{dt.datetime.now(dt.timezone.utc):%Y%m%dT%H%M%SZ}.json")
+    part = path + ".part"  # its final name comes last, so a file with that name is whole
     try:
-        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            f.write(json.dumps(doc, sort_keys=True, separators=(",", ":")) + "\n")
+        fd = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(json.dumps(doc, sort_keys=True, separators=(",", ":")) + "\n")
+                f.flush()
+                os.fsync(f.fileno())
+            os.rename(part, path)
+        except BaseException:  # Ctrl-C too
+            os.unlink(part)
+            raise
     except OSError as exc:
         raise Stop(f"cannot write the backup ({type(exc).__name__})") from None
     counts = ", ".join(f"{t} {len(doc[t])}" for t in plan_export.COLUMNS if t in doc)
@@ -134,7 +149,11 @@ def restore(service, path, rebind):
     text = export_file.pack(json.dumps(doc, sort_keys=True, separators=(",", ":")) + "\n")
     flags = ["--rebind-account"] if rebind else []
     _out, messages = server(service, "--import-plans", "-", *flags, text=text)
-    last = said(messages, NO_ANSWER)
+    if not messages:
+        raise Unclear(NO_ANSWER)
+    last = messages[-1]
+    if last.startswith("plans import: failed"):  # the connection can break after the database took the rows
+        raise Unclear(last)
     if not last.startswith("plans import: added"):
         if last == "plans file: not JSON":
             last += " (a server older than 1.4.5 cannot read the packed form: deploy 1.4.5 or later first)"
@@ -144,12 +163,13 @@ def restore(service, path, rebind):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n")[0])
+    state = os.environ.get("XDG_STATE_HOME") or "~/.local/state"
+    folder = os.environ.get("DEPLOY_EXPORT_DIR") or f"{state}/coach-mcp/exports"
+    parser.add_argument("--dir", default=folder, help="the folder to keep a backup in")
     parser.add_argument("--service", default=os.environ.get("DEPLOY_SERVICE") or "coach-mcp-for-garmin")
     sub = parser.add_subparsers(dest="command")
     one = sub.add_parser("save", help="save a backup (the default)")
-    state = os.environ.get("XDG_STATE_HOME") or "~/.local/state"
-    folder = os.environ.get("DEPLOY_EXPORT_DIR") or f"{state}/coach-mcp/exports"
-    one.add_argument("--dir", default=folder, help="the folder to keep it in")
+    one.add_argument("--dir", default=argparse.SUPPRESS, help="the folder to keep it in")
     two = sub.add_parser("restore", help="add a backup's rows the database does not have")
     two.add_argument("file")
     two.add_argument("--rebind-account", action="store_true", help="docs/maintenance.md says when")
@@ -164,10 +184,16 @@ def main(argv=None):
         if args.command == "restore":
             restore(args.service, os.path.join(CALLED_FROM, os.path.expanduser(args.file)), args.rebind_account)
         else:
-            save(args.service, os.path.join(CALLED_FROM, os.path.expanduser(getattr(args, "dir", folder))))
+            save(args.service, os.path.join(CALLED_FROM, os.path.expanduser(args.dir)))
         return 0
-    except (Stop, plan_export.ImportRefused) as exc:
-        print(f"backup: {exc}. Nothing was {'restored' if args.command == 'restore' else 'saved'}.", file=sys.stderr)
+    except (Stop, plan_export.ImportRefused, KeyboardInterrupt) as exc:
+        exc = Unclear("interrupted") if isinstance(exc, KeyboardInterrupt) else exc
+        end = "Nothing was saved."
+        if args.command == "restore":
+            end = "Nothing was restored."
+            if isinstance(exc, Unclear):
+                end = "It is not known whether the rows were restored: run it again, it adds nothing twice."
+        print(f"backup: {exc}. {end}", file=sys.stderr)
         return 1
 
 

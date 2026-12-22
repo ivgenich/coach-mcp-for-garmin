@@ -229,6 +229,38 @@ class Packed(unittest.TestCase):
             self.assertEqual(pe.cli(env, args, build_store=lambda dsn: store, out=io.StringIO()), 2, args)
 
 
+class AnotherDatabase(unittest.TestCase):
+    """--database-url-stdin: the restore drill's database, with no address on a command line."""
+
+    def run_cli(self, args, stdin, store):
+        self.asked, out, stdout = [], io.StringIO(), io.StringIO()
+        rc = pe.cli(
+            {"DATABASE_URL": "postgresql://live/db"},
+            args,
+            build_store=lambda dsn: self.asked.append(dsn) or store,
+            migrate=self.asked.append,
+            out=out,
+            stdout=stdout,
+            stdin=io.StringIO(stdin),
+        )
+        return rc, out.getvalue(), stdout.getvalue()
+
+    def test_the_first_line_is_the_address_and_the_rest_the_file(self):
+        store, _fp = with_checkins()
+        url = "postgresql://drill/db"
+        rc, _out, packed = self.run_cli(["--export-plans", "-", "--packed", "--database-url-stdin"], url + "\n", store)
+        self.assertEqual((rc, self.asked), (0, [url]))
+        target = empty_store()
+        rc, out, _ = self.run_cli(["--import-plans", "-", "--database-url-stdin"], url + "\n" + packed, target)
+        self.assertEqual((rc, self.asked), (0, [url, url]), out)
+        self.assertEqual(len(target.checkin_rows), 2)
+
+    def test_without_an_address_the_live_database_is_not_asked(self):
+        for stdin in ("", "\n"):
+            rc, out, _ = self.run_cli(["--export-plans", "-", "--database-url-stdin"], stdin, empty_store())
+            self.assertEqual((rc, out, self.asked), (1, "plans export: no database address on stdin\n", []))
+
+
 @unittest.skipUnless(base.DB_URL and base.HAVE_PSYCOPG, base.PG_SKIP)
 class OnPostgres(unittest.TestCase):
     def launch(self, *args, stdin=None):

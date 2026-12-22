@@ -81,7 +81,7 @@ CHECKIN_TABLE = "checkins"  # migration 006 (1.3.0), in the file from 1.4.5: the
 ACCOUNT_TABLES = (DAY_TABLE, ACTIVITY_TABLE, CHECKIN_TABLE)
 USAGE = (
     "usage: launch.py --export-plans FILE | --export-plans - --packed | --import-plans FILE [--rebind-account]   "
-    "(FILE - is stdout or stdin)"
+    "(FILE - is stdout or stdin; --database-url-stdin last: another database, its address on stdin's first line)"
 )
 
 # The tables in the order a restore writes them (each child after its plan), with their columns and keys.
@@ -734,6 +734,9 @@ def cli(
     (stderr), the file's JSON to `stdout` only with FILE -. Returns the exit code."""
     out = out or sys.stderr
     flags = list(args)
+    other = len(flags) > 2 and flags[-1] == "--database-url-stdin"
+    if other:
+        flags.pop()
     mode = flags[0] if flags else ""
     rebind = flags[2:] == ["--rebind-account"] and mode == "--import-plans"
     packed = flags == ["--export-plans", "-", "--packed"]
@@ -741,7 +744,13 @@ def cli(
         print(USAGE, file=out)
         return 2
     name, path = mode[2:8], flags[1]
-    dsn = (environ.get("DATABASE_URL") or "").strip()
+    if other:  # never on a command line, which `ps` shows; without an address, never the server's own database
+        dsn = (stdin or sys.stdin).readline(4096).strip()
+        if not dsn:
+            print(f"plans {name}: no database address on stdin", file=out)
+            return 1
+    else:
+        dsn = (environ.get("DATABASE_URL") or "").strip()
     if not dsn:
         print(f"plans {name}: DATABASE_URL is not set (the plans live in history search's database)", file=out)
         return 1

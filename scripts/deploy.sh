@@ -1179,9 +1179,9 @@ for line in lines:
 if len(found) != 1:
     sys.exit(1)
 line, doc = found[0]
-fd = os.open(final, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-with os.fdopen(fd, "w", encoding="utf-8") as f:
-    f.write(line + "\n")
+with open(part, "w", encoding="utf-8") as f:  # mode 600; it gets its final name only when it is whole
+    print(line, file=f, flush=True), os.fsync(f.fileno())
+os.rename(part, final)
 counts = ", ".join("%d %s" % (len(doc.get(t) or []), t) for t in ("plans", "plan_feedback", "day_feedback", "checkins") if t in doc)
 print("Saved the plan export (%s) to %s" % (counts, final))
 ' "$EXPORT_PART" "$file"; then

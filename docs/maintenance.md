@@ -311,7 +311,8 @@ do not change, so nothing redeploys. Work in your clone, linked to the project (
    ```
 
    It must print `plans import: added plans N of N, ...` with every table's two numbers equal: the empty
-   database took every row. If the check printed nothing, the service has another name: stop, since without the
+   database took every row. The address, which holds that database's password, goes to the server on stdin
+   (`--database-url-stdin`), so no list of running commands shows it. If the check printed nothing, the service has another name: stop, since without the
    address the restore would go to the live database.
 4. **Run the same restore again.** It must print 0 added in every table: a second import adds nothing.
 5. **Back up the throwaway database and compare.**
