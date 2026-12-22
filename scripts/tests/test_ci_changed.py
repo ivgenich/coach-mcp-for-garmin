@@ -289,11 +289,11 @@ class CommandLine(unittest.TestCase):
         self.assertEqual(p.stdout, "")
         self.assertIn("ci-changed: git cannot name the change", p.stderr)
 
-    def test_head_as_the_base_lists_paths_of_the_two_suites_only(self):
+    def test_head_as_the_base_lists_paths_of_the_three_suites_only(self):
         p = subprocess.run([sys.executable, "-B", SCRIPT, "HEAD"], capture_output=True, text=True, check=False)
         self.assertEqual(p.returncode, 0, p.stderr)
         for line in p.stdout.splitlines():
-            self.assertRegex(line, r"^(ext/tests|scripts/tests)/test\w*\.py$")
+            self.assertRegex(line, r"^(ext/tests|scripts/tests|evals/tests)/test\w*\.py$")
 
     def test_ci_local_runs_the_chosen_modules_then_the_lint_steps(self):
         with open(os.path.join(ROOT, "scripts", "ci-local.sh"), encoding="utf-8") as f:
