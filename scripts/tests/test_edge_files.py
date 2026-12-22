@@ -187,27 +187,13 @@ class DockerfileFeatures(unittest.TestCase):
         others.add("garmin-connect-personal-api-python")
         self.assertEqual(set(pins) - set(locked), others)
 
-    def test_glibc_is_installed_again_at_the_debian_fix_first(self):
-        """The base image's glibc is older than Debian's security fix: the first RUN installs exactly its two
-        packages again, at its one fixed version, from the suites the base image lists, and leaves no apt lists
-        behind (scripts/ci-checks.py pin-drift ties the pins to the base digest). python:3.14.11-slim has
-        openssl's fix already, so openssl's pins of 1.4.1 are gone (1.4.2)."""
+    def test_no_debian_package_is_installed_or_upgraded(self):
+        """The python base image has Debian's fixes itself (1.4.4), so no RUN uses apt or dpkg. When a fix has to be
+        pinned again, scripts/ci-checks.py pin-drift ties the pins to the base digest (DEBIAN_PINS_BASE)."""
         text = read(os.path.join(ROOT, "Dockerfile"))
         runs = [" ".join(line.split()) for line in text.replace("\\\n", " ").splitlines() if line.startswith("RUN ")]
-        apt = [run for run in runs if "apt-get" in run or "dpkg" in run]
-        self.assertEqual(apt, runs[:1], apt)  # one apt step, before every pip step
-        found = re.fullmatch(
-            r"RUN apt-get update && apt-get install --yes --no-install-recommends "
-            r"libc-bin=(\S+) libc6=(\S+) "
-            r"&& rm -rf /var/lib/apt/lists/\*",
-            apt[0],
-        )
-        self.assertIsNotNone(found, apt[0])
-        self.assertEqual(len(set(found.groups())), 1, found.groups())  # glibc
-        self.assertLess(text.index("\nFROM python:"), text.index("\nRUN apt-get update"))
-        for other in ("sources.list", "--target-release", "--allow-downgrades", "apt-get upgrade"):
-            with self.subTest(other=other):
-                self.assertNotIn(other, text)
+        self.assertTrue(runs)
+        self.assertEqual([run for run in runs if "apt-get" in run or "dpkg" in run], [])
 
     def test_base_images_are_pinned_by_digest(self):
         froms = [line for line in read(os.path.join(ROOT, "Dockerfile")).splitlines() if line.startswith("FROM ")]

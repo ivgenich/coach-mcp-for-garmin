@@ -340,5 +340,6 @@ note (`TOOL_NOTES` and `ANSWER_ADDITIONS` in `ext/tool_answers.py`):
   `RUNNING`): that is running power, not a cycling FTP (`get_cycling_ftp` has the FTP).
 - Description notes only: `get_body_battery` event and `get_activity_splits` lap `start_time` are
   GMT; `get_activities` and `get_activities_by_date` `start_time` and `get_training_readiness`
-  `timestamp` are local time; `get_vo2max_trend` returns one sport (the one with more readings), and
-  the running VO2max is `vo2_max` in `get_training_status`.
+  `timestamp` are local time; `get_vo2max_trend` returns one sport by default
+  (running when the range has any running reading, else cycling; `sport` picks `running`, `cycling` or
+  `both`), and the running VO2max is also `vo2_max` in `get_training_status`.

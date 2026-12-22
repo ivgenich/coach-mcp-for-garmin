@@ -486,21 +486,17 @@ differs from `git hash-object licenses/caddy/LICENSE`, vendor the new text (`--j
 Then add the tag and the blob id to `CADDY_LICENSE_BLOBS` in `scripts/tests/test_edge_files.py`, and put the new
 version in `NOTICE`.
 
-On top of the python base, the Dockerfile's first `RUN` installs Debian's glibc again at a fixed
-version: `libc6` and `libc-bin` at `2.41-12+deb13u6` from `trixie-security` (CVE-2026-84243 and
-CVE-2026-136270, High), because `python:3.14.11-slim` still has `2.41-12+deb13u5`. Its openssl is already
-the fixed `3.5.10-1~deb13u1`, so 1.4.1's openssl pins are gone (1.4.2).
-Those pins were made for the base image's
-digest, which `DEBIAN_PINS_BASE` in `scripts/cichecks/pins.py` records: `ci-checks.py pin-drift` fails as
-soon as the Dockerfile's python digest moves (Dependabot's docker pull request included). Then look at
-the new image's packages:
-`docker run --rm --entrypoint dpkg-query python:<tag>@sha256:<digest> -W libc6 libc-bin`.
+No Debian package is pinned on top of the python base now: the `python:3.14.11-slim` rebuilt on
+19 Dec 2026 has the glibc fix that 1.4.2 and 1.4.3 installed again. When a fix has to go in before the
+base image has it ("Image scan findings" below), add one `RUN apt-get ...` step right after `FROM python:`
+that installs each package as `name=<fixed version>`, and put the base image's digest into
+`DEBIAN_PINS_BASE` in `scripts/cichecks/pins.py`: `ci-checks.py pin-drift` then fails as soon as the
+Dockerfile's python digest moves (Dependabot's docker pull request included). Then look at the new
+image's packages:
+`docker run --rm --entrypoint dpkg-query python:<tag>@sha256:<digest> -W <package> ...`.
 Drop the pins of each package at its pinned version or later (a later version would fail the build
-anyway: apt refuses to downgrade); with no pin left, delete the `RUN apt-get ...` step and the comment
-above it and set `DEBIAN_PINS_BASE = ""`. With pins left, put the new digest into `DEBIAN_PINS_BASE`
-and keep the step. A build that fails with
-`Version '2.41-12+deb13u6' for 'libc6' was not found` means Debian has published a newer
-glibc update, which replaces this one in `trixie-security`: pin both packages at that version.
+anyway: apt refuses to downgrade); with no pin left, delete the step and set `DEBIAN_PINS_BASE = ""`.
+With pins left, put the new digest into `DEBIAN_PINS_BASE` and keep the step.
 
 The compose files at the top run three more images, pinned by tag and digest the same way, and
 Dependabot proposes them too (its docker-compose entry; never the project's own images). Each pull
@@ -540,9 +536,9 @@ To clear a failure, in this order:
 1. A Debian package or Python itself: a new `python` base image. Dependabot's docker pull request
    moves the tag or the digest; by hand, see the base images above (the Python version goes into
    `FULL_PYTHON` in the four workflows that set it). When Debian has the fix but no rebuilt python image does
-   yet, install the fixed packages again on top of the base, each `name=<fixed version>`, in the
-   Dockerfile's `apt-get` step, and record the base digest in `DEBIAN_PINS_BASE`, as is done for
-   glibc now (the base images above). That ships the fix instead of an exception. Debian's
+   yet, install the fixed packages again on top of the base, each `name=<fixed version>`, in an
+   `apt-get` step of the Dockerfile, and record the base digest in `DEBIAN_PINS_BASE`, as 1.4.2 did
+   for glibc (the base images above). That ships the fix instead of an exception. Debian's
    security suite lists only the newest version of a package, so the next update of a pinned
    package makes the pinned version unavailable and the image build fails at that step (in CI and
    in the release workflow): move the pins to the new version, or drop them if the base image has it.

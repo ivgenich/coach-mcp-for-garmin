@@ -21,7 +21,7 @@ services:
     # 0640 or 0600 and owned by the user who cloned the repository. This
     # container reads it with that one capability, has no network, and
     # exits. The same image as the edge.
-    image: caddy:2.11.9@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b
+    image: caddy:2.11.9@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
     command:
       - sh
       - -euc
@@ -47,7 +47,7 @@ services:
     # Dockerfile's "FROM caddy:... AS caddy" line (scripts/ci-checks.py
     # pin-drift keeps them equal). It gets and renews the certificate for
     # DOMAIN by itself and ends HTTPS here, on this machine.
-    image: caddy:2.11.9@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b
+    image: caddy:2.11.9@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
     command: [caddy, run, --config, /etc/caddy-edge/Caddyfile, --adapter, caddyfile]
     restart: unless-stopped
     # Only these two values, never .env: the edge holds no secret of the app.

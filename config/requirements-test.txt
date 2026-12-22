@@ -20,19 +20,19 @@
 # Bumped 5 Dec 2026 (1.2.4, Dependabot PR #29, scripts/lock.sh): coverage 7.17.3.
 # Hashes regenerated 13 Dec 2026 on Python 3.14 (the image's Python since 1.4.2;
 # scripts/lock.sh test): same versions, the wheels of 3.14.
-coverage==7.17.3 \
-    --hash=sha256:17a4bd9edd312744035e1298a6ac30dd7332a7f1ecdc63c9eb0685589b161eb1 \
-    --hash=sha256:21745c08f2835b847a16887b748d3084dddeb0571ae2a0d62e33644413568b99 \
-    --hash=sha256:22a80bbdee3c22fb3319befaa112a2ed2d6e1417aa75c310f048235170ceca44 \
-    --hash=sha256:2b9a39e25bf0e6fe072c6f3bceaa02f5303b9f975e83f590d118c4e92aacf6d8 \
-    --hash=sha256:9e331bc028b44496ad85d4a2656dbad0feb35baf4a66500042c4aaa878ea132c \
-    --hash=sha256:cfb1d2c52bb66e847669000658a5394d50aba835df8e31c2146034f978c8a4cf \
-    --hash=sha256:e033255f24c1df6e046b6c4e9f91baacae08426beb5296bea8d46176b3a137d8 \
-    --hash=sha256:eb25b51a30d07db8493901e3040284f2e756ec2b6549ee392798b9ef4c0607b3
-hypothesis==6.170.15 \
-    --hash=sha256:82b613ee882068e781d810eb73a8195b59edd6cc47e8acbe4971562044a99c83 \
-    --hash=sha256:eb6fe3d1cb91d4f14fd307f10ae969ef7e866c16e4010a750d1cade145dfd764 \
-    --hash=sha256:f91f27a89e8d55c7f043cb1e10705096236d4f7bcb35f3ac4f821e0c9b9bcd05 \
-    --hash=sha256:ffac67d06f765fd000a132e71117ee92dbd59863cea18403220ca4e39b50397f
+coverage==7.18.0 \
+    --hash=sha256:425f0b8fa746ecaf110ed3f831295feaf67d6ee539b9887d17c07504d0d464e8 \
+    --hash=sha256:4fcc541be778613d134caf9fabb2f6c7b39204e880f7b3d6d8a17461cb5d3849 \
+    --hash=sha256:5106a4dd74d92f94a99c61c86ff3f13eed6cd2fab7e112e9b5f3d38e430e91f7 \
+    --hash=sha256:57b9a3dbaf80c7d55ee42f56020bec896b2c7ce320bca5a27f339956bf2564a6 \
+    --hash=sha256:73c9b20f8e4df974260f150c5e4aefad62f1fac9d78bed38592ed2681b885910 \
+    --hash=sha256:7bb6963bdbe18d8d2786dac131c83a704b7c6a1768ff520d25b0bb5d3189918c \
+    --hash=sha256:b4f867fe47373534b6caed43cbe3882a0f14766aa272e448a1cfc78595538185 \
+    --hash=sha256:bbbce08e600454d5f53bb3698711d764ca699fb715be548dac9f40ff3b2420ab
+hypothesis==6.170.27 \
+    --hash=sha256:6a3914888d19488970afade780ee5077932db8dccafeafb8ec51448d75be5f86 \
+    --hash=sha256:8ea79a126485ec7a7d6ce4bf8a8d27bcac4f9d174fccae0a8fe3110cc402e9f4 \
+    --hash=sha256:b27f6b7a36970e7fb0c0027ef741cb1f5f899afd43a317b7f22bde2ed1fd57b9 \
+    --hash=sha256:d916c6ae357f19c699998de7b76ae1cdfcca44f9f1d5947fe0ac79fcc912b017
 sortedcontainers==2.4.0 \
     --hash=sha256:a163dcaede0f1c021485e957a39245190e74249897e2ae4b2aa38595db237ee0

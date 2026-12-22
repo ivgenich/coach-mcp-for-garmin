@@ -7,34 +7,14 @@
 # index, so a re-pushed tag cannot change the build. Dependabot bumps both;
 # by hand: `docker buildx imagetools inspect caddy:<tag>` prints the digest.
 # Caddy release binary (static Go build) from the official image.
-FROM caddy:2.11.9@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b AS caddy
+FROM caddy:2.11.9@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 AS caddy
 
-FROM python:3.14.11-slim@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e
-
-# Debian fixed glibc in trixie-security (2.41-12+deb13u6: CVE-2026-84243 and
-# CVE-2026-136270, both High) before the python image above was rebuilt: it still has
-# 2.41-12+deb13u5 (checked 13 Dec 2026 in the image's dpkg status; its openssl is
-# already the fixed 3.5.10-1~deb13u1, so openssl's pins of 1.4.1 are gone). Every
-# process links libc, so glibc's two packages the base image has (libc6, libc-bin) are
-# installed again, each at exactly its fixed version, from the security suite its apt
-# sources already list; nothing else is installed or upgraded. Drop the pins once the
-# python digest moves to an image that has the fixed version or later (apt refuses
-# to downgrade, so a newer base fails the build here): scripts/ci-checks.py pin-drift
-# fails as soon as the digest moves, as a reminder (DEBIAN_PINS_BASE;
-# docs/maintenance.md, "Image scan findings"). trixie-security lists only the newest
-# version of a package: after Debian's next update of glibc its exact version is gone
-# from it and the build fails here, so move the pins to the new version (or drop them
-# if the base has it).
-RUN apt-get update \
-    && apt-get install --yes --no-install-recommends \
-        libc-bin=2.41-12+deb13u6 \
-        libc6=2.41-12+deb13u6 \
-    && rm -rf /var/lib/apt/lists/*
+FROM python:3.14.11-slim@sha256:f184ac0582d6fbb935f7398493e0e2dc0a378afb0ee0ce9fe9cf42529e419f76
 
 # Install from GitHub, not PyPI: the PyPI name "garmin-mcp" belongs to an
 # unrelated project (Tyler-Irving/garmin-mcp), and upstream's only tag, 0.1.0
 # (2026-05-08), predates the streamable-http transport and /healthz + /readyz.
-# Pinned to the main commit of 2026-10-20; the tarball needs no git in the image.
+# Pinned to the main commit of 2026-12-08; the tarball needs no git in the image.
 # Upstream caps mcp<2, but only mcp 2.x serves protocol 2026-07-28, so
 # garmin-mcp goes in with --no-deps and its dependencies (the list below is
 # upstream's pyproject at this commit, except mcp and garminconnect:
@@ -65,8 +45,8 @@ RUN apt-get update \
 # scripts/lock.sh rewrites the hashed files from the list and constraints.txt.
 # The local install's package carries a copy of the same commit
 # (scripts/vendor-upstream.py rewrites vendor/ from these two values).
-ARG GARMIN_MCP_REF=a2ca5fcac34524b83814fe2fcf3d479f8a75983f
-ARG GARMIN_MCP_SHA256=f4e9d7008da77ee400e3badfbd4a61c6820c5409a2dcd4d830620ed97fb00888
+ARG GARMIN_MCP_REF=8358db9d56a519317652468096f88cf0877d0988
+ARG GARMIN_MCP_SHA256=4610c75acd6c87f5ea9d341fada023e8ec89dad3896e5823b5cc0a809d281d27
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \

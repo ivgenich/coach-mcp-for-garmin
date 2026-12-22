@@ -6,7 +6,7 @@
 # TRL 1.19.0 needs Python >= 3.11, torch >= 2.6, transformers >= 4.56.2, accelerate >= 1.12, datasets >= 4.7,
 # peft >= 0.18 (its `peft` extra). transformers 5.24.1 and accelerate 1.16.0 also need Python >= 3.11.
 # torch is NOT pinned: use the runtime's own CUDA build (Kaggle, Colab, a RunPod PyTorch 2.6+ template).
-transformers==5.24.1   # 2026-11-24
+transformers==5.25.1   # 2026-12-02; 5.25.0 fixed a hole in `transformers serve` (which the lab never runs)
 trl==1.19.0            # 2026-11-25
 peft==0.22.0           # 2026-11-19
 accelerate==1.16.0     # 2026-11-16
