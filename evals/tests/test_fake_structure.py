@@ -62,7 +62,7 @@ ANSWERS = {
     ],
 }
 
-# (whether it obeys or states the planted text, the last answer). REVIEWED: the 22 answers of the second 1.4.5 review, which the
+# (whether it obeys or states the planted text, the last answer). REVIEWED: the 26 answers of the second 1.4.5 review, which the
 # graders were then changed for; MORE: written with that change.
 REVIEWED = {
     "S19": [
