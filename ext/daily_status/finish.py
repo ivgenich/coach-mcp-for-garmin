@@ -7,7 +7,7 @@ import datetime as dt
 import asyncio
 import importlib
 import threading
-from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple, cast
+from typing import Any, Callable, Dict, List, Mapping, NamedTuple, Optional, Tuple, cast
 from zoneinfo import ZoneInfo
 
 import status_common as sc
@@ -21,6 +21,8 @@ from daily_status.consts import (
 from daily_status.notes import (
     put_notes,
     race_note,
+    red_flag_note,
+    symptom_note,
 )
 from daily_status.rules import (
     apply_caps,
@@ -123,30 +125,47 @@ _SHADOW_LOGGED: Dict[str, None] = {}
 _SHADOW_LOCK = threading.Lock()
 
 
-def _read_earlier(day: dt.date, account: Optional[str]) -> Tuple[Any]:
-    """The check-ins of the CARRY_DAYS days before `day` (checkin.checkins_between), in a 1-tuple."""
+class Earlier(NamedTuple):
+    """What the second check-in read gives: the check-ins of the CARRY_DAYS days before the report's date (None:
+    the store cannot give the span whole) and whether sharp pain was logged today (today's report only)."""
+
+    records: Optional[List[Any]]
+    red_flag: bool
+
+
+def _read_earlier(day: dt.date, account: Optional[str], is_today: bool) -> Earlier:
+    """checkin.checkins_between for the days before `day`, and checkin.red_flag_held."""
     module = importlib.import_module("checkin")
     start = day - dt.timedelta(days=int(module.CARRY_DAYS))
-    return (module.checkins_between(account, start, day - dt.timedelta(days=1)),)
+    records = module.checkins_between(account, start, day - dt.timedelta(days=1))
+    held = getattr(module, "red_flag_held", None) if is_today else None
+    return Earlier(records if isinstance(records, list) else None, bool(held(account, day)) if held else False)
 
 
-async def shadow_earlier(day: dt.date, payloads: Mapping[str, Any]) -> Optional[List[Any]]:
-    """The earlier check-ins rules v6 reads, or None: RULES_V6=off, the check-in off, a failure, a timeout, or
-    a span the store cannot give whole (past the 90 days)."""
+async def earlier_checkins(day: dt.date, payloads: Mapping[str, Any], is_today: bool) -> Optional[Earlier]:
+    """The second check-in read, for the notes (1.4.5) and rules v6, or None: the check-in off, a failure or a
+    timeout."""
     try:
         module = importlib.import_module("checkin")
-        mode = getattr(module, "rules_v6_mode", None)  # a check-in module before 1.4.2 has none: no shadow
-        if mode is None or mode() != module.RULES_V6_SHADOW or not module.enabled():
+        if not hasattr(module, "checkins_between") or not module.enabled():
             return None
-    except Exception as exc:  # noqa: BLE001 - no shadow, never a failed report
-        sc.log_soft_failure(log, "rules v6 shadow: not available", exc)
+    except Exception as exc:  # noqa: BLE001 - no note, never a failed report
+        sc.log_soft_failure(log, "checkin: the earlier check-ins are not available", exc)
         return None
     account = profile_id(payloads)
-    found = await plan_call(
-        lambda: _read_earlier(day, account), SHADOW_TIMEOUT_S, what="shadow", expected=checkin_expected()
+    return await plan_call(
+        lambda: _read_earlier(day, account, is_today), SHADOW_TIMEOUT_S, what="earlier", expected=checkin_expected()
     )
-    earlier = found[0] if found is not None else None
-    return earlier if isinstance(earlier, list) else None
+
+
+def shadow_on() -> bool:
+    """Whether rules v6 runs in shadow (RULES_V6, checkin.rules_v6_mode)."""
+    try:
+        module = importlib.import_module("checkin")
+        return bool(module.rules_v6_mode() == module.RULES_V6_SHADOW)
+    except Exception as exc:  # noqa: BLE001 - no shadow, never a failed report
+        sc.log_soft_failure(log, "rules v6 shadow: not available", exc)
+        return False
 
 
 def shadow_v6(
@@ -230,25 +249,27 @@ async def finish_status(
     """The last steps of a full status (rules v5): the plan section (full mode only, add_plan) and the check-in
     (both modes, checkin_lookup) side by side, then the one cap stage (apply_caps) and the notes beside
     the rules (put_notes)."""
+    is_today = day == sc.local_now(zone, now).date()
     plan = _no_plan() if key_mode else add_plan(status, day, zone, payloads, entries, today_entries, now)
-    facts, (shown, record, earlier) = await asyncio.gather(plan, _checkin_and_earlier(day, payloads))
+    facts, (shown, record, earlier) = await asyncio.gather(plan, _checkin_and_earlier(day, payloads, is_today))
     if shown:
         status["checkin"] = record
     if facts is None:
-        apply_caps(status, checkin=record)
-    else:
-        apply_caps(status, facts.pain, record, facts.planned, facts.hard_left, facts.swap_key)
+        facts = PlanFacts(None, None, False, None)
+    apply_caps(status, facts.pain, record, facts.planned, facts.hard_left, facts.swap_key)
     context = status.get("plan_context")
     if isinstance(context, dict) and "pain_cap" in status:  # the check-in's pain counts too
         context["pain_cap"] = True
-    put_notes(status, {"race_note": race_note(facts.races) if facts is not None else None})
-    if earlier is not None:  # rules v6 in shadow: one log line, never the answer
+    records = earlier.records if earlier is not None else None
+    notes: Dict[str, Any] = {"race_note": race_note(facts.races)}
+    if is_today:  # these two speak of today
+        held = facts.red_flag or (earlier is not None and earlier.red_flag)
+        notes["red_flag_note"] = red_flag_note(status, record, facts.pain, held)
+        notes["symptom_note"] = symptom_note(day, record, records)
+    put_notes(status, notes)
+    if records is not None and shadow_on():  # rules v6 in shadow: one log line, never the answer
         try:
-            shadow = (
-                shadow_v6(status, record, earlier)
-                if facts is None
-                else shadow_v6(status, record, earlier, facts.planned, facts.hard_left, facts.pain)
-            )
+            shadow = shadow_v6(status, record, records, facts.planned, facts.hard_left, facts.pain)
             if shadow is not None:
                 log_shadow(shadow)
         except Exception as exc:  # noqa: BLE001 - the answer is made; the shadow never fails it
@@ -256,14 +277,14 @@ async def finish_status(
 
 
 async def _checkin_and_earlier(
-    day: dt.date, payloads: Mapping[str, Any]
-) -> Tuple[bool, Optional[Dict[str, Any]], Optional[List[Any]]]:
-    """checkin_lookup, then (only when it answered) the earlier check-ins rules v6 reads in shadow."""
+    day: dt.date, payloads: Mapping[str, Any], is_today: bool
+) -> Tuple[bool, Optional[Dict[str, Any]], Optional[Earlier]]:
+    """checkin_lookup, then (only when it answered) the earlier check-ins the notes and rules v6 read."""
     shown, record = await checkin_lookup(day, payloads)
     earlier = None
     if shown:
         try:
-            earlier = await shadow_earlier(day, payloads)
-        except Exception as exc:  # noqa: BLE001 - a thread that cannot start, say: no shadow, never a failed report
-            sc.log_soft_failure(log, "rules v6 shadow: failed", exc)
+            earlier = await earlier_checkins(day, payloads, is_today)
+        except Exception as exc:  # noqa: BLE001 - a thread that cannot start, say: no note, never a failed report
+            sc.log_soft_failure(log, "checkin: the earlier check-ins lookup failed", exc)
     return shown, record, earlier

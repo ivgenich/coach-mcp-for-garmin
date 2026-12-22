@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import datetime as dt
+import json
 import logging
 import threading
 import time
@@ -62,6 +63,15 @@ def shadow_checkin(record=None, earlier=(), mode="shadow", raise_span=False, gat
     return mod
 
 
+def without_note(answer):
+    """An answer's JSON without symptom_note (1.4.5), which a check-in module without the span read cannot give."""
+    status = json.loads(answer)
+    note = status.pop("symptom_note", None)
+    if note and "text" in status:
+        status["text"] = status["text"].replace("- " + sc.md_escape(note) + "\n", "")
+    return sc.compact_json(status)
+
+
 def day_ago(n, **kw):
     when = dt.date(2026, 3, 18) - dt.timedelta(days=n)
     return dict(checkin(**kw), date=when.isoformat())
@@ -76,7 +86,7 @@ CARRY_ALL = [day_ago(3, symptoms="nose_throat"), day_ago(2, symptoms="chest_feve
 def join_shadow_threads(gate):
     gate.set()
     for thread in threading.enumerate():
-        if thread.name in ("checkin-status", "shadow-status"):
+        if thread.name in ("checkin-status", "earlier-status"):
             thread.join(5)
 
 
@@ -115,7 +125,7 @@ class RulesV6Shadow(unittest.TestCase):
                         )
                         out = self.build_with(shadow_checkin(record, earlier), client(), text_format="markdown")
                         self.assertEqual(stable(out), stable(golden))
-                        self.assertEqual(stable(out), stable(old))
+                        self.assertEqual(without_note(stable(out)), stable(old))
                         self.assertEqual(out["rules_version"], 5)
                         self.assertNotIn("shadow", sc.compact_json(out))
                         self.assertNotIn("v6", sc.compact_json(out))
@@ -134,7 +144,7 @@ class RulesV6Shadow(unittest.TestCase):
                             run(ds.finish_status(status, dt.date(2026, 3, 18), TZ, payloads, None, today, NOW, True))
                         outs.append(sc.compact_json(status))
                     self.assertEqual(outs[1], outs[0])
-                    self.assertEqual(outs[1], outs[2])
+                    self.assertEqual(without_note(outs[1]), outs[2])
 
     def test_what_v6_would_say(self):
         """INFO: the date, same or differs and the oldest carried day; DEBUG: the two codes and the kinds."""
@@ -211,11 +221,11 @@ class RulesV6Shadow(unittest.TestCase):
     def test_a_shadow_that_cannot_start_fails_nothing(self):
         """Review R1 F3: the shadow read's thread cannot start (plan_call raises, as threading does when the
         process is short of threads): one log line, no shadow, the v5 answer whole."""
-        golden = stable(self.build_with(shadow_checkin(checkin(feel=3), CHEST_2D, mode="off")))
+        golden = without_note(stable(self.build_with(shadow_checkin(checkin(feel=3), CHEST_2D, mode="off"))))
         real = ds.plan_call
 
         async def plan_call(work, timeout, what="plan", **kw):
-            if what == "shadow":
+            if what == "earlier":
                 raise RuntimeError("can't start new thread")
             return await real(work, timeout, what=what, **kw)
 
@@ -223,7 +233,7 @@ class RulesV6Shadow(unittest.TestCase):
             out = self.build_with(shadow_checkin(checkin(feel=3), CHEST_2D))
         self.assertEqual(stable(out), golden)
         self.assertEqual(len(logs.output), 1)
-        self.assertIn("rules v6 shadow: failed (RuntimeError", logs.output[0])
+        self.assertIn("checkin: the earlier check-ins lookup failed (RuntimeError", logs.output[0])
         self.assertNotIn("thread", logs.output[0].split("(RuntimeError", 1)[1])
 
     def test_no_line_without_a_carried_cap(self):
@@ -245,24 +255,22 @@ class RulesV6Shadow(unittest.TestCase):
                 ("checkins_between", str(PROFILE), dt.date(2026, 3, 11), dt.date(2026, 3, 17)),
             ],
         )
-        for module in (
-            shadow_checkin(checkin(feel=3), CHEST_2D, mode="off"),
-            shadow_checkin(None, CHEST_2D, mode=None),
-        ):
-            self.build_with(module)
-            self.assertNotIn("checkins_between", [c[0] for c in module.calls])
+        # with RULES_V6=off too: the symptom note reads them (1.4.5), and no shadow line is written
+        module = shadow_checkin(checkin(feel=3), CHEST_2D, mode="off")
+        with self.assertNoLogs(ds.log, "INFO"):
+            self.assertIn("symptom_note", self.build_with(module))
         module = fake_checkin(checkin(feel=3), raise_in="checkin_for", unavailable=True)
         module.checkins_between = mock.Mock()
         self.build_with(module)
         module.checkins_between.assert_not_called()  # no v5 read, no shadow
 
     def test_a_failing_or_slow_shadow_read_changes_nothing(self):
-        golden = stable(self.build_with(shadow_checkin(checkin(feel=3), CHEST_2D, mode="off")))
+        golden = without_note(stable(self.build_with(shadow_checkin(checkin(feel=3), CHEST_2D, mode="off"))))
         with self.assertLogs(ds.log, "WARNING") as logs:
             out = self.build_with(shadow_checkin(checkin(feel=3), CHEST_2D, raise_span=True))
         self.assertEqual(stable(out), golden)
         self.assertEqual(len(logs.output), 1)
-        self.assertIn("rules v6 shadow: the earlier check-ins lookup failed (CheckinUnavailable)", logs.output[0])
+        self.assertIn("checkin: the earlier check-ins lookup failed (CheckinUnavailable)", logs.output[0])
         self.assertNotIn("secret", "\n".join(logs.output))
         gate = threading.Event()
         self.addCleanup(join_shadow_threads, gate)
@@ -271,7 +279,7 @@ class RulesV6Shadow(unittest.TestCase):
             out = self.build_with(shadow_checkin(checkin(feel=3), CHEST_2D, gate=gate))
         self.assertLess(time.monotonic() - started, 2.5)
         self.assertEqual(stable(out), golden)
-        self.assertIn("rules v6 shadow: the earlier check-ins lookup took longer than 0.05s", logs.output[0])
+        self.assertIn("checkin: the earlier check-ins lookup took longer than 0.05s", logs.output[0])
 
     def test_shadow_v6_is_never_weaker_than_v5(self):
         for code in ds.RECOMMENDATION_EN:

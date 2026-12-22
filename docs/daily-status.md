@@ -40,7 +40,7 @@ The tool returns JSON with:
 - `caps` and `recommendation_uncapped`, only when a cap applies (the check-in or logged pain): what
   capped the recommendation, each with its advice, and the code before the caps. `plan_swap`, only
   with an active plan: a pointer to the weekly review's swap. See [Rules version 5](#rules-version-5).
-- `race_note` (1.4.5), only on a race's date and the day before. See [Notes beside the rules](#notes-beside-the-rules).
+- `red_flag_note`, `symptom_note` and `race_note` (1.4.5), each only when it applies. See [Notes beside the rules](#notes-beside-the-rules).
 
 ### Training plan
 
@@ -380,6 +380,21 @@ New in 1.4.5: fixed sentences the server adds after the recommendation and its c
 report text each note is whole and comes on top of the 150 words. A note that cannot be worked out (the plan
 switched off, a database that does not answer) is left out.
 
+**`red_flag_note`**, on today's report once sharp pain was logged today, with `log_feedback` or `log_checkin`, also
+when "pain 0" was logged after it: "Sharp pain was logged today." and the referral sentence of row 0 above. It is the
+first of the notes and Claude says it first. The pain cap still follows the stored values, so after "pain 0" the
+recommendation can read as if nothing was logged: the sentence stands over it. It is left out when a `rest` cap
+already gives the sentence.
+
+**`symptom_note`**, on today's report for three days after a check-in that had symptoms (either group), until a
+later check-in, today's too, answers `symptoms`; a check-in that left the field out does not end it. It caps
+nothing and does not say which symptoms:
+
+> Your check-in of 2027-01-10 had symptoms, and no later check-in says they are gone. Today's advice does not count
+> them: please check in today, symptoms included.
+
+It needs `CHECKIN=on` and comes with every `RULES_V6` setting.
+
 **`race_note`**, on the date of a race of your active plan (A or B) and on the day before it, also when that day has
 no session: `{"race": "A", "date": "2027-04-04", "days_to": 1, "note_en": "..."}`. `days_to` counts from the report's
 date in `REPORT_TZ`. The sentence:
@@ -387,8 +402,8 @@ date in `REPORT_TZ`. The sentence:
 > These rules judge training days, not a race: this level and recommendation do not say whether or how to race. A
 > red flag, a symptom or logged pain still comes first.
 
-It gives no pacing advice and no number. When a check-in's `rest` cap applies on race day, that cap and its referral
-sentence come first. Without plan tracking, without an active plan and in key mode the server does not know the
+It gives no pacing advice and no number. When a red flag was logged on race day, `red_flag_note` or the `rest` cap with its referral
+sentence comes first. Without plan tracking, without an active plan and in key mode the server does not know the
 race, so there is no note; a race that is only on the Garmin calendar has none either.
 
 ### Rules version 6 (shadow)
@@ -424,9 +439,10 @@ a check-in's cap to the next days:
 
 **How it runs.** With the check-in on (`CHECKIN=on`) and the version 5 read done, the server reads
 the check-ins of the 7 days before the report's date from its own database (one more read, at most
-1 second, after the version 5 read; never Garmin). A failure or a slower read is one warning line
-(`rules v6 shadow: the earlier check-ins lookup failed (<class>)` or `... took longer than 1.0s`)
-and no shadow; the answer is the same. A report more than 83 days back has no shadow: its 7 days
+1 second, after the version 5 read; never Garmin; from 1.4.5 with every `RULES_V6` setting, for
+[the notes](#notes-beside-the-rules)). A failure or a slower read is one warning line
+(`checkin: the earlier check-ins lookup failed (<class>)` or `... took longer than 1.0s`)
+and no shadow and no note from it; the rest of the answer is the same. A report more than 83 days back has no shadow: its 7 days
 before start past the 90 days check-ins are kept.
 
 **How to read the shadow.** On a report date a cap is carried, the log has one line (INFO), once

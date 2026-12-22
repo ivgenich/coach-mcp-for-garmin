@@ -42,7 +42,7 @@ import hmac
 import logging
 import threading
 import time
-from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple, Union
+from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple, TypeVar, Union
 
 import checkin
 import checkin_store as cs
@@ -53,6 +53,7 @@ import status_common as sc
 import tool_errors
 
 log = logging.getLogger("garmin_ext.checkin")
+_T = TypeVar("_T")
 
 ACCOUNT_TTL_S = 6 * 3600
 DAYS_MAX = checkin.CHECKIN_DAYS
@@ -625,15 +626,30 @@ class CheckinService:
         in record_out()'s form; [] without an account. None when start is before the retention cutoff: part of
         the span is deleted, so a count would be short (1.4.1 review C30; get_weekly_status then has no block,
         as for an older week). The account and the failures are record_for's."""
-        hint = _profile_id({"userProfileId": account_hint})
-        try:
-            store = self._store()
+
+        def read(store: Any) -> Optional[List[Dict[str, Any]]]:
             if start < store.cutoff():
                 return None
-            fp = self.account(store, hint)
-            rows = store.checkins(fp, start, end)
+            rows = store.checkins(self.account(store, _profile_id({"userProfileId": account_hint})), start, end)
+            return [checkin.record_out(r["day"], r) for r in sorted(rows, key=lambda r: r["day"])]
+
+        return self._read(read, [])
+
+    def red_flag_held(self, account_hint: Optional[str], day: dt.date) -> bool:
+        """checkin.red_flag_held's reader. The account and the failures are record_for's."""
+
+        def read(store: Any) -> bool:
+            fp = self.account(store, _profile_id({"userProfileId": account_hint}))
+            return rfd.holds_for(store, fp, day, day, log)
+
+        return self._read(read, False)
+
+    def _read(self, work: Callable[[Any], _T], no_account: _T) -> _T:
+        """work(the store), `no_account` without a Garmin account, every failure as checkin.CheckinUnavailable."""
+        try:
+            return work(self._store())
         except NoAccount:
-            return []
+            return no_account
         except cs.AccountRefused:
             self.forget_account()
             raise checkin.CheckinUnavailable("check-in: the stored data belongs to another account") from None
@@ -641,7 +657,6 @@ class CheckinService:
             raise checkin.CheckinUnavailable("check-in: the Garmin account could not be read") from None
         except (ps.StoreError, ValueError, OSError):
             raise checkin.CheckinUnavailable("check-in: the database did not answer") from None
-        return [checkin.record_out(r["day"], r) for r in sorted(rows, key=lambda r: r["day"])]
 
 
 # --- registration --------------------------------------------------------------------------------------------
@@ -743,5 +758,5 @@ def register(
 
     adder(log_checkin, name="log_checkin", description=log_description())
     adder(get_checkins, name="get_checkins", description=GET_DESCRIPTION)
-    checkin.configure(svc.record_for, svc.records_between)
+    checkin.configure(svc.record_for, svc.records_between, svc.red_flag_held)
     return svc

@@ -357,18 +357,25 @@ _LOCK = threading.Lock()
 _STATE: Dict[str, Any] = {}
 
 
-def configure(reader: Optional[Reader], span_reader: Optional[SpanReader] = None) -> None:
+def configure(
+    reader: Optional[Reader],
+    span_reader: Optional[SpanReader] = None,
+    red_flag_reader: Optional[Callable[[Optional[str], dt.date], bool]] = None,
+) -> None:
     """Turn the check-in read on (reader(account_hint, day) -> record or None; span_reader(account_hint, start,
-    end) -> the records of those dates) or off (None, which turns both off). checkin_tools.register() calls it
-    with CHECKIN=on."""
+    end) -> the records of those dates; red_flag_reader(account_hint, day) -> red_flag_held's answer) or off (None,
+    which turns all off). checkin_tools.register() calls it with CHECKIN=on."""
     with _LOCK:
         _STATE.pop("span", None)
+        _STATE.pop("red_flag", None)
         if reader is None:
             _STATE.pop("reader", None)
             return
         _STATE["reader"] = reader
         if span_reader is not None:
             _STATE["span"] = span_reader
+        if red_flag_reader is not None:
+            _STATE["red_flag"] = red_flag_reader
 
 
 def enabled() -> bool:
@@ -408,3 +415,11 @@ def checkins_between(account_hint: Optional[str], start: dt.date, end: dt.date) 
     if not on or span is None:
         return None
     return cast(Optional[List[Record]], span(account_hint, start, end))
+
+
+def red_flag_held(account_hint: Optional[str], day: dt.date) -> bool:
+    """1.4.5: whether sharp pain was logged for `day` or on it (red_flag_days.py), by either log tool; False with the
+    check-in off. The account and the failures are checkin_for's."""
+    with _LOCK:
+        read = _STATE.get("red_flag") if "reader" in _STATE else None
+    return bool(read(account_hint, day)) if read is not None else False

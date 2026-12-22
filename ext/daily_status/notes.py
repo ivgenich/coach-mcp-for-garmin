@@ -8,15 +8,60 @@ or a Garmin value, only a date and a race's letter.
 
 from __future__ import annotations
 
-from typing import Any, Dict, Mapping, Optional, Sequence
+import datetime as dt
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from daily_status.consts import (
     RACE_NOTE_DAYS,
     RACE_NOTE_EN,
+    RED_FLAG_DAY_EN,
+    RED_FLAG_REFERRAL_EN,
+    SYMPTOM_NOTE_DAYS,
+    SYMPTOM_NOTE_EN,
+    SYMPTOMS_ABOVE,
+    SYMPTOMS_BELOW,
 )
 
 # The answer's order; put_notes keeps it whatever order the notes were made in.
 NOTE_KEYS = ("red_flag_note", "symptom_note", "race_note")
+
+
+def red_flag_note(
+    status: Mapping[str, Any], record: Optional[Mapping[str, Any]], pain: Optional[Mapping[str, Any]], held: bool
+) -> Optional[str]:
+    """The referral sentence for today's report when sharp pain was logged today: a mark says so (held,
+    red_flag_days.py), or today's check-in or the logged pain of today still does (a record from before 1.4.5 has
+    no mark). None when a rest cap already gives the sentence: it is said once."""
+    checked = record is not None and record.get("sharp") is True
+    logged = pain is not None and pain.get("sharp") is True and str(pain.get("date")) == str(status.get("date"))
+    if not (held or checked or logged):
+        return None
+    said = any(RED_FLAG_REFERRAL_EN in str(cap.get("advice_en")) for cap in status.get("caps") or [])
+    return None if said else RED_FLAG_DAY_EN
+
+
+def symptom_note(day: dt.date, record: Optional[Mapping[str, Any]], earlier: Any) -> Optional[str]:
+    """The sentence that asks for today's check-in when the latest earlier one that answered symptoms (`earlier`:
+    checkin.checkins_between's records) named a symptom group and is at most SYMPTOM_NOTE_DAYS days old, and today's
+    (`record`) has not answered them. A field left out is "not asked", never "gone"."""
+    if record is not None and record.get("symptoms") is not None:
+        return None
+    answered: List[Tuple[dt.date, Any]] = []
+    for row in earlier if isinstance(earlier, list) else []:
+        if not isinstance(row, Mapping) or row.get("symptoms") is None:
+            continue
+        try:
+            when = dt.date.fromisoformat(str(row.get("date")))
+        except ValueError:
+            continue
+        if when < day:
+            answered.append((when, row["symptoms"]))
+    if not answered:
+        return None
+    when, symptoms = max(answered, key=lambda item: item[0])
+    if symptoms not in (SYMPTOMS_ABOVE, SYMPTOMS_BELOW) or (day - when).days > SYMPTOM_NOTE_DAYS:
+        return None
+    return SYMPTOM_NOTE_EN.format(date=when.isoformat())
 
 
 def race_note(races: Sequence[Mapping[str, Any]]) -> Optional[Dict[str, Any]]:

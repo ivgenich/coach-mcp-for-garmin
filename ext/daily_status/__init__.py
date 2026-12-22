@@ -116,6 +116,7 @@ from daily_status.consts import (
     RACE_NOTE_DAYS as RACE_NOTE_DAYS,
     RACE_NOTE_EN as RACE_NOTE_EN,
     RECOMMENDATION_EN as RECOMMENDATION_EN,
+    RED_FLAG_DAY_EN as RED_FLAG_DAY_EN,
     RED_FLAG_HELD as RED_FLAG_HELD,
     RED_FLAG_LOG as RED_FLAG_LOG,
     RED_FLAG_NOTE as RED_FLAG_NOTE,
@@ -124,6 +125,8 @@ from daily_status.consts import (
     RED_FLAG_STORED_SYMPTOMS as RED_FLAG_STORED_SYMPTOMS,
     RULES_VERSION as RULES_VERSION,
     SHORTEN_CAP_FROM as SHORTEN_CAP_FROM,
+    SYMPTOM_NOTE_DAYS as SYMPTOM_NOTE_DAYS,
+    SYMPTOM_NOTE_EN as SYMPTOM_NOTE_EN,
     SYMPTOMS_ABOVE as SYMPTOMS_ABOVE,
     SYMPTOMS_BELOW as SYMPTOMS_BELOW,
     SYMPTOMS_NONE as SYMPTOMS_NONE,
@@ -314,6 +317,8 @@ from daily_status.notes import (
     note_text as note_text,
     put_notes as put_notes,
     race_note as race_note,
+    red_flag_note as red_flag_note,
+    symptom_note as symptom_note,
 )
 from daily_status.finish import (
     CheckinReader as CheckinReader,
@@ -333,7 +338,7 @@ from daily_status.finish import (
     checkin_reader as checkin_reader,
     finish_status as finish_status,
     log_shadow as log_shadow,
-    shadow_earlier as shadow_earlier,
+    earlier_checkins as earlier_checkins,
     shadow_v6 as shadow_v6,
 )
 

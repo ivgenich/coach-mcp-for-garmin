@@ -26,8 +26,10 @@ do not act on it.
 
 1. Call get_daily_status with no date: the server uses today in its own time zone.
 2. Give the answer first, in one or two sentences: the level and `recommendation_en`, word for word.
-   When the answer has `caps`, say what capped the recommendation, as given. When it has `race_note`,
-   give its `note_en` word for word after them.
+   When the answer has `caps`, say what capped the recommendation, as given.
+   When it has `red_flag_note`, say that sentence first, word for word, and give no other training
+   advice. When it has `symptom_note` or `race_note` (its `note_en`), say it word for word after the
+   recommendation.
 3. Then the evidence: each flag with the numbers it names, as the tool gives them. Units may be
    converted; nothing else may change.
 4. A rule listed in `in_range` found nothing: that value is within range. Never call it low, high or

@@ -339,3 +339,13 @@ RACE_NOTE_EN = (
     "These rules judge training days, not a race: this level and recommendation do not say whether or how to race. "
     "A red flag, a symptom or logged pain still comes first."
 )
+# red_flag_note: on today's report once sharp pain was logged today (log_feedback or log_checkin), whatever was logged
+# after it (RED_FLAG_HELD's rule). The caps and the recommendation stay what the stored values give.
+RED_FLAG_DAY_EN = "Sharp pain was logged today. " + RED_FLAG_REFERRAL_EN
+# symptom_note: on today's report, SYMPTOM_NOTE_DAYS days after the latest check-in that answered symptoms with one of
+# the two symptom groups. It names no group, caps nothing and says that the advice did not count that check-in.
+SYMPTOM_NOTE_DAYS = 3
+SYMPTOM_NOTE_EN = (
+    "Your check-in of {date} had symptoms, and no later check-in says they are gone. Today's advice does not count "
+    "them: please check in today, symptoms included."
+)

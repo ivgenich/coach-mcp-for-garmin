@@ -385,15 +385,15 @@ def register_tools(app: Any, get_client: Callable[[], Any], key_mode: bool = Fal
         not recompute, re-threshold or change them, and add no numbers not in
         the result. HRV and resting HR: vs own 7-day averages. null: Garmin
         has no value yet (listed in "missing"): say so, never guess. The
-        recommendation is advice, not a decision. "level_reason": why this
-        level. "caps": what capped the recommendation (the athlete's check-in
-        or logged pain): pass on each advice_en; "pain_cap" names the pain.
-        "checkin": the morning check-in; null: none stored, so you may offer
-        one, never fill one in. "plan_swap": offer plan_review_week's swap;
-        change nothing. "in_range": the rules that found nothing; "explain":
-        per fired flag, its value, threshold and the smallest change that
-        clears it; use it when asked. "race_note": give its note_en word for
-        word.
+        recommendation is advice, not a decision. "red_flag_note": say it
+        first, word for word, and give no other training advice.
+        "symptom_note", "race_note": say word for word. "caps": what capped
+        the recommendation (check-in or logged pain): pass on each advice_en;
+        "pain_cap" names the pain. "checkin": the morning check-in; null: none
+        stored, so you may offer one, never fill one in. "plan_swap": offer
+        plan_review_week's swap; change nothing. "in_range": the rules that
+        found nothing; "explain": per fired flag, its value, threshold and
+        the smallest change that clears it.
 
         Args:
             date: YYYY-MM-DD; empty: today (server time zone).
