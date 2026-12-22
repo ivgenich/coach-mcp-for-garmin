@@ -409,7 +409,7 @@ race, so there is no note; a race that is only on the Garmin calendar has none e
 
 ### Rules version 6 (shadow)
 
-New in 1.4.2, and only in shadow: the server works out what version 6 would recommend and writes it
+New in 1.4.2, by default only in shadow (from 1.4.5 `RULES_V6=on` applies it, see [below](#with-rules_v6on)): the server works out what version 6 would recommend and writes it
 to its log. The answer stays version 5's in every key: `level`, `flags`, `recommendation`, `caps` and
 `rules_version` (5) are exactly what version 5 gives, and the answer has no version 6 field, so
 Claude cannot pass a shadow verdict on as advice. Advice stays on version 5 until after the A race
@@ -481,10 +481,35 @@ check-ins stay 90 days) with the table above gives version 6's.
 
 - unset or `shadow` (the default): as above;
 - `off`: no shadow read and no line;
-- `on`: not available in this version. It runs as `shadow`, with one warning line at the first
-  status (`RULES_V6=on is not available in this version ...`); so does any other value. A later
-  release will make `on` give version 6's advice in the answer, with `rules_version` 6, off by
-  default. Turning it on will then be one setting: `RULES_V6=on` on the app service, and a restart.
+- `on` (1.4.5): version 6 gives the advice, see below. It takes a restart; back to `shadow` or unset, and
+  another restart, gives version 5 again (nothing is stored);
+- any other value runs as `shadow`, with one warning line at the first status.
+
+#### With RULES_V6=on
+
+Off by default: with every other setting the answers are version 5's. With `on`, each full status has
+`rules_version` 6 and two rules more, applied after version 5's caps. `level`, `flags` and `in_range` stay as they were.
+
+1. **A carried cap** from the table above goes into `caps`, after version 5's, with `source` `carried_symptoms` or
+   `carried_pain`, `from` (the date of the check-in), `days` and `changed`. Its `advice_en` is version 5's for the same
+   cap (for a carried `rest` that is the referral sentence) and ends "This is carried over from the check-in of
+   2027-01-10: check in today, symptoms included, to update it." `symptom_note` is then not needed and left out,
+   and `plan_swap` counts a carried cap like version 5's.
+2. **Race day.** On the date of a race of your active plan (A or B), `as_planned` and `no_planned_workout` become
+   `race_day`: "Race day: these rules judge training days, not a race." It is no advice to race and no pacing. Every
+   code that holds a caution stays (`as_planned_may_stop`, `shorten`, `zone2_or_shorten`, `short_zone2_or_rest`,
+   `rest`, `no_recovery_data`), so does `done_today`, and any cap wins over it. The day before keeps its training
+   advice, with `race_note`.
+
+With `on` the earlier check-ins get up to 3 seconds, like the first read. When they cannot be read while the check-in is on
+(the database does not answer, or the report is more than 83 days back), `missing` has `checkin_earlier`: a cap may be
+carried that this answer does not know of. Without `CHECKIN=on` only the race day applies.
+
+**Before you turn it on**, count what it would have done: the shadow's log lines, or a replay of the stored
+check-ins. Ask Claude for the check-ins of the last 90 days, save the answer of `get_checkins` as a JSON file and run
+`python3 scripts/replay-rules-v6.py checkins.json` in a checkout. It prints counts only (days replayed, days with a
+carried cap, days it is stricter than version 5's caps), no date and no answer of yours, and says "too few" under 20
+days. It does not know the level or the planned session, so its "stricter" is the most days the advice could differ.
 
 ### level_reason
 

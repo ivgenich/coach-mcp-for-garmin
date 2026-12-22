@@ -343,6 +343,15 @@ from daily_status.finish import (
     shadow_v6 as shadow_v6,
 )
 
+from daily_status.v6 import (
+    CARRIED_EN as CARRIED_EN,
+    MISSING_EARLIER as MISSING_EARLIER,
+    RACE_DAY as RACE_DAY,
+    RACE_DAY_FROM as RACE_DAY_FROM,
+    RULES_VERSION_V6 as RULES_VERSION_V6,
+    apply_v6 as apply_v6,
+    carry as carry,
+)
 from daily_status.text import (
     _CAP_EN as _CAP_EN,
     _Fmt as _Fmt,

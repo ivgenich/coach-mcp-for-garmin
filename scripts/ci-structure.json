@@ -540,7 +540,8 @@
     "consts"
    ],
    [
-    "extract"
+    "extract",
+    "notes"
    ],
    [
     "rules",
@@ -549,7 +550,8 @@
    ],
    [
     "explain",
-    "plan"
+    "plan",
+    "v6"
    ],
    [
     "assemble",

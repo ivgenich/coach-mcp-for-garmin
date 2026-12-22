@@ -329,6 +329,10 @@ def _daily_lines(status: Dict[str, Any], f: _Fmt, compact: int) -> Tuple[str, Li
     checkin = _checkin_txt(status)
     if checkin:
         lines.append(("checkin", f.esc(checkin)))
+    for cap in status.get("caps") or []:  # rules v6 (RULES_V6=on): never dropped, as the check-in's own line
+        if isinstance(cap, Mapping) and cap.get("from"):
+            carried = f"Carried over from the check-in of {cap['from']}: {_CAP_EN.get(str(cap.get('cap')), NO_VALUE)}"
+            lines.append(("carried", f.esc(carried)))
     pain = status.get("pain_cap")
     if isinstance(pain, dict):
         lines.append(("pain", f.esc(_pain_txt(pain, short=compact >= 1))))

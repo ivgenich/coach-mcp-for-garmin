@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import datetime as dt
 import logging
-from typing import Any, Dict, List, Mapping, Optional, Tuple
+from typing import Any, ClassVar, Dict, List, Mapping, Optional, Tuple
 
 PREFIX = "red_flag:"
 SOURCE_SESSION = "s"  # log_feedback for a plan session
@@ -112,7 +112,7 @@ class MemoryMarks:
 class PgMarks:
     """The marks in history.meta, for a pg_store.PgStore (transaction(), _rows() and SCHEMA are its)."""
 
-    SCHEMA: Any
+    SCHEMA: ClassVar[Any]
     transaction: Any
     _rows: Any
 

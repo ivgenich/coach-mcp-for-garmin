@@ -30,6 +30,10 @@ _saved_log = None
 
 
 def setUpModule():
+    # Imported once here: mock.patch.dict("sys.modules", ...) drops what is imported inside it, and each status would
+    # import upstream again (half a second).
+    for module in ("workouts", "health_wellness", "training"):
+        ds._upstream(module, "selfcheck")
     # fetch_all logs every failed source. Keep the test output clean; assertLogs still sees them.
     global _saved_log
     _saved_log = (STATUS_LOG.handlers[:], STATUS_LOG.propagate)

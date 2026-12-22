@@ -28,9 +28,10 @@ None. checkin_tools.register() configures it with CHECKIN=on; with the switch of
 is False, so the daily status leaves the "checkin" key out. checkins_between(account_hint, start, end) is the
 same read for a span of dates, which get_weekly_status calls (1.3.2).
 
-carried_caps() is daily rules v6, run in shadow in 1.4.2 (RULES_V6, rules_v6_mode()): a symptom or a pain that
+carried_caps() is daily rules v6, run in shadow since 1.4.2 (RULES_V6, rules_v6_mode()): a symptom or a pain that
 a check-in reported keeps its cap on the days after, until a later check-in answers it again or CARRY_DAYS
-pass. daily_status computes what v6 would recommend and logs it; the answer stays v5's.
+pass. By default daily_status computes what v6 would recommend and logs it, and the answer stays v5's; with
+RULES_V6=on (1.4.5) the answer is v6's (daily_status/v6.py).
 """
 
 from __future__ import annotations
@@ -67,7 +68,7 @@ ERR_DATE_RANGE = "date must be yesterday or today in the server's time zone; an 
 
 _DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", re.ASCII)
 
-# Daily rules v6 (1.4.2: shadow only). A check-in's cap is carried to the CARRY_DAYS days after its date. 7: the
+# Daily rules v6 (in shadow by default). A check-in's cap is carried to the CARRY_DAYS days after its date. 7: the
 # IOC 2022 consensus on acute respiratory illness in athletes and its companion meta-analysis (54 studies,
 # 31,065 athletes) put the mean length of symptoms at 7 days; that review found no firm evidence on days to
 # return, so 7 is an upper bound for an expiry, not a return-to-play rule. An expiry at all, because a carried
@@ -80,11 +81,7 @@ RULES_V6_ENV = "RULES_V6"
 RULES_V6_SHADOW = "shadow"
 RULES_V6_OFF = "off"
 RULES_V6_ON = "on"
-RULES_V6_WARN_ON = (
-    "RULES_V6=on is not available in this version: daily rules v6 runs in shadow and the advice stays v5 "
-    "(docs/daily-status.md, Rules version 6)"
-)
-RULES_V6_WARN_BAD = "RULES_V6 must be shadow or off (unset means shadow); running in shadow"
+RULES_V6_WARN_BAD = "RULES_V6 must be shadow, on or off (unset means shadow); running in shadow"
 _LOG = logging.getLogger("garmin_ext.checkin")
 
 Record = Dict[str, Any]
@@ -293,20 +290,19 @@ _WARNED: Dict[str, bool] = {}
 
 
 def rules_v6_mode(environ: Optional[Mapping[str, str]] = None) -> str:
-    """RULES_V6 as this version runs it: "shadow" (unset, the default) or "off". "on" is not available yet: it
-    runs as shadow, with one warning line per process; any other value too."""
+    """RULES_V6 as this version runs it: "shadow" (unset, the default), "off" or "on" (1.4.5: the daily
+    status applies rules v6). Any other value runs as shadow, with one warning line per process."""
     env = os.environ if environ is None else environ
     value = (env.get(RULES_V6_ENV) or "").strip().lower()
     if value in ("", RULES_V6_SHADOW):
         return RULES_V6_SHADOW
-    if value == RULES_V6_OFF:
-        return RULES_V6_OFF
-    key = "on" if value == RULES_V6_ON else "bad"
+    if value in (RULES_V6_OFF, RULES_V6_ON):
+        return value
     with _LOCK:
-        warn = not _WARNED.get(key)
-        _WARNED[key] = True
+        warn = not _WARNED.get("bad")
+        _WARNED["bad"] = True
     if warn:
-        _LOG.warning(RULES_V6_WARN_ON if key == "on" else RULES_V6_WARN_BAD)
+        _LOG.warning(RULES_V6_WARN_BAD)
     return RULES_V6_SHADOW
 
 

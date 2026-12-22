@@ -16,6 +16,7 @@ import status_common as sc
 # with or without an active plan; pain_cap.source says which. Without such a record every answer is v3's.
 # v5 (1.3.0): one cap stage (apply_caps) in both modes: the morning check-in (CHECKIN=on) as a third pain source and
 # its symptoms and feel; the new code "rest"; caps, recommendation_uncapped, plan_swap and level_reason in the answer.
+# v6 (1.4.5, only with RULES_V6=on): a check-in's cap carried over and the race day (v6.py).
 RULES_VERSION = 5
 
 log = logging.getLogger("garmin_ext.plans")
@@ -73,6 +74,7 @@ RECOMMENDATION_EN: Dict[Any, str] = {
     "shorten": "Shorten the session.",
     "no_planned_workout": "No workout planned today.",
     "no_recovery_data": "No sleep or readiness data; decide by feel.",
+    "race_day": "Race day: these rules judge training days, not a race.",  # rules v6 only (v6.py)
     "done_today": "Today's workout is already done.",
     # rules v5: only the check-in's chest, fever or aches cap gives it (apply_caps)
     "rest": "Rest today.",

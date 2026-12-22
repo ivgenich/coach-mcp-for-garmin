@@ -13,7 +13,6 @@ from zoneinfo import ZoneInfo
 import status_common as sc
 
 from daily_status.consts import (
-    CAP_REST,
     PLAN_TIMEOUT_S,
     RECOMMENDATION_EN,
     log,
@@ -27,13 +26,18 @@ from daily_status.notes import (
 from daily_status.rules import (
     apply_caps,
     checkin_out,
-    pain_capped,
 )
 from daily_status.plan import (
     PlanFacts,
     add_plan,
     plan_call,
     profile_id,
+)
+from daily_status.v6 import (
+    CARRIED_PAIN,
+    MISSING_EARLIER,
+    apply_v6,
+    carry,
 )
 
 
@@ -104,12 +108,12 @@ async def _no_plan() -> Optional[PlanFacts]:
 
 # --- daily rules v6, in shadow (1.4.2) ---------------------------------------------------------------------------
 #
-# v6 carries a check-in's cap to the days after it (checkin.carried_caps). In this version it runs in shadow only
-# (RULES_V6, checkin.rules_v6_mode): the check-ins of the 7 days before the report's date are read after the v5
+# v6 carries a check-in's cap to the days after it (checkin.carried_caps). By default it runs in shadow only
+# (RULES_V6, checkin.rules_v6_mode; RULES_V6=on applies it, v6.py): the check-ins of the 7 days before the report's date are read after the v5
 # read (so the account is cached and no second Garmin call is made; at most SHADOW_TIMEOUT_S), and once the v5
 # cap stage has made the answer, the code v6 would give is worked out and, when a cap is carried, one INFO line
 # per report date per process says whether v6 would differ (log_shadow; the two codes and the cap kinds go at
-# DEBUG only). The answer is never changed: no key, no level, no flag, no recommendation, and
+# DEBUG only). The shadow never changes the answer: no key, no level, no flag, no recommendation, and
 # rules_version stays RULES_VERSION. Not in the answer at all, so Claude cannot pass a shadow verdict on as
 # advice (the owner keeps v5 advice until after the A race; a recent_symptoms field waits for 1.5.0).
 SHADOW_TIMEOUT_S = 1.0
@@ -142,7 +146,9 @@ def _read_earlier(day: dt.date, account: Optional[str], is_today: bool) -> Earli
     return Earlier(records if isinstance(records, list) else None, bool(held(account, day)) if held else False)
 
 
-async def earlier_checkins(day: dt.date, payloads: Mapping[str, Any], is_today: bool) -> Optional[Earlier]:
+async def earlier_checkins(
+    day: dt.date, payloads: Mapping[str, Any], is_today: bool, timeout_s: float
+) -> Optional[Earlier]:
     """The second check-in read, for the notes (1.4.5) and rules v6, or None: the check-in off, a failure or a
     timeout."""
     try:
@@ -154,18 +160,18 @@ async def earlier_checkins(day: dt.date, payloads: Mapping[str, Any], is_today: 
         return None
     account = profile_id(payloads)
     return await plan_call(
-        lambda: _read_earlier(day, account, is_today), SHADOW_TIMEOUT_S, what="earlier", expected=checkin_expected()
+        lambda: _read_earlier(day, account, is_today), timeout_s, what="earlier", expected=checkin_expected()
     )
 
 
-def shadow_on() -> bool:
-    """Whether rules v6 runs in shadow (RULES_V6, checkin.rules_v6_mode)."""
+def v6_mode() -> str:
+    """RULES_V6 (checkin.rules_v6_mode): "off", "shadow" or "on"; "off" when the check-in module cannot say."""
     try:
-        module = importlib.import_module("checkin")
-        return bool(module.rules_v6_mode() == module.RULES_V6_SHADOW)
-    except Exception as exc:  # noqa: BLE001 - no shadow, never a failed report
-        sc.log_soft_failure(log, "rules v6 shadow: not available", exc)
-        return False
+        read = getattr(importlib.import_module("checkin"), "rules_v6_mode", None)
+        return str(read()) if read is not None else "off"
+    except Exception as exc:  # noqa: BLE001 - rules v5, never a failed report
+        sc.log_soft_failure(log, "rules v6: not available", exc)
+        return "off"
 
 
 def shadow_v6(
@@ -191,9 +197,7 @@ def shadow_v6(
     v5 = str(status.get("recommendation"))
     today = planned if planned is not None else status.get("today")
     hard_left = plan_hard_left or bool(pain and pain.get("hard_left"))
-    code, level = v5, str(status.get("level"))
-    for item in carried:
-        code = CAP_REST if item["cap"] == CAP_REST else pain_capped(code, level, today, hard_left)
+    code, _ = carry(v5, str(status.get("level")), today, hard_left, carried)
     return {"date": day.isoformat(), "v5": v5, "v6": code, "carried": carried}
 
 
@@ -251,7 +255,10 @@ async def finish_status(
     the rules (put_notes)."""
     is_today = day == sc.local_now(zone, now).date()
     plan = _no_plan() if key_mode else add_plan(status, day, zone, payloads, entries, today_entries, now)
-    facts, (shown, record, earlier) = await asyncio.gather(plan, _checkin_and_earlier(day, payloads, is_today))
+    mode = v6_mode()
+    # rules v6 decides with this read, so it waits as long as the first one; the notes and the shadow do not
+    wait = PLAN_TIMEOUT_S if mode == "on" else SHADOW_TIMEOUT_S
+    facts, (shown, record, earlier) = await asyncio.gather(plan, _checkin_and_earlier(day, payloads, is_today, wait))
     if shown:
         status["checkin"] = record
     if facts is None:
@@ -261,13 +268,16 @@ async def finish_status(
     if isinstance(context, dict) and "pain_cap" in status:  # the check-in's pain counts too
         context["pain_cap"] = True
     records = earlier.records if earlier is not None else None
+    if mode == "on":
+        _rules_v6(status, day, record, records, facts)
     notes: Dict[str, Any] = {"race_note": race_note(facts.races)}
     if is_today:  # these two speak of today
         held = facts.red_flag or (earlier is not None and earlier.red_flag)
         notes["red_flag_note"] = red_flag_note(status, record, facts.pain, held)
-        notes["symptom_note"] = symptom_note(day, record, records)
+        if mode != "on":  # rules v6 carries the cap itself, with its own advice
+            notes["symptom_note"] = symptom_note(day, record, records)
     put_notes(status, notes)
-    if records is not None and shadow_on():  # rules v6 in shadow: one log line, never the answer
+    if records is not None and mode == "shadow":  # rules v6 in shadow: one log line, never the answer
         try:
             shadow = shadow_v6(status, record, records, facts.planned, facts.hard_left, facts.pain)
             if shadow is not None:
@@ -276,15 +286,34 @@ async def finish_status(
             sc.log_soft_failure(log, "rules v6 shadow: failed", exc)
 
 
+def _rules_v6(
+    status: Dict[str, Any],
+    day: dt.date,
+    record: Optional[Mapping[str, Any]],
+    records: Optional[List[Any]],
+    facts: PlanFacts,
+) -> None:
+    """Rules v6 (RULES_V6=on) on the status v5 finished. With the check-in on and no answer from the second read, no
+    cap can be carried: "missing" says so."""
+    if records is None and checkin_reader() is not None:
+        status["missing"] = list(status.get("missing") or []) + [MISSING_EARLIER]
+    carried = importlib.import_module("checkin").carried_caps(day, record, records)
+    hard_left = facts.hard_left or bool(facts.pain and facts.pain.get("hard_left"))
+    apply_v6(status, carried, facts.planned, hard_left, facts.swap_key, facts.races)
+    context = status.get("plan_context")
+    if isinstance(context, dict) and any(item["source"] == CARRIED_PAIN for item in carried):
+        context["pain_cap"] = True
+
+
 async def _checkin_and_earlier(
-    day: dt.date, payloads: Mapping[str, Any], is_today: bool
+    day: dt.date, payloads: Mapping[str, Any], is_today: bool, timeout_s: float
 ) -> Tuple[bool, Optional[Dict[str, Any]], Optional[Earlier]]:
     """checkin_lookup, then (only when it answered) the earlier check-ins the notes and rules v6 read."""
     shown, record = await checkin_lookup(day, payloads)
     earlier = None
     if shown:
         try:
-            earlier = await earlier_checkins(day, payloads, is_today)
+            earlier = await earlier_checkins(day, payloads, is_today, timeout_s)
         except Exception as exc:  # noqa: BLE001 - a thread that cannot start, say: no note, never a failed report
             sc.log_soft_failure(log, "checkin: the earlier check-ins lookup failed", exc)
     return shown, record, earlier

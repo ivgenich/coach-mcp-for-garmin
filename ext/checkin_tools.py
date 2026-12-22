@@ -633,7 +633,8 @@ class CheckinService:
             rows = store.checkins(self.account(store, _profile_id({"userProfileId": account_hint})), start, end)
             return [checkin.record_out(r["day"], r) for r in sorted(rows, key=lambda r: r["day"])]
 
-        return self._read(read, [])
+        nothing: Optional[List[Dict[str, Any]]] = []
+        return self._read(read, nothing)
 
     def red_flag_held(self, account_hint: Optional[str], day: dt.date) -> bool:
         """checkin.red_flag_held's reader. The account and the failures are record_for's."""

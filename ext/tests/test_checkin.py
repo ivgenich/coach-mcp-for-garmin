@@ -547,14 +547,14 @@ class RulesV6Setting(unittest.TestCase):
         self.assertEqual(checkin.rules_v6_mode({"RULES_V6": " Shadow "}), "shadow")
         self.assertEqual(checkin.rules_v6_mode({"RULES_V6": "off"}), "off")
 
-    def test_on_is_not_available_yet(self):
+    def test_on_is_taken_and_another_value_is_shadow_with_one_warning(self):
+        with self.assertNoLogs("garmin_ext.checkin", "WARNING"):
+            self.assertEqual(checkin.rules_v6_mode({"RULES_V6": " ON "}), "on")
         with self.assertLogs("garmin_ext.checkin", "WARNING") as logs:
-            self.assertEqual(checkin.rules_v6_mode({"RULES_V6": "on"}), "shadow")
-            self.assertEqual(checkin.rules_v6_mode({"RULES_V6": "on"}), "shadow")
             self.assertEqual(checkin.rules_v6_mode({"RULES_V6": "maybe"}), "shadow")
-        self.assertEqual(len(logs.output), 2)  # once per kind, per process
-        self.assertIn(checkin.RULES_V6_WARN_ON, logs.output[0])
-        self.assertIn(checkin.RULES_V6_WARN_BAD, logs.output[1])
+            self.assertEqual(checkin.rules_v6_mode({"RULES_V6": "yes"}), "shadow")
+        self.assertEqual(len(logs.output), 1)  # once per process
+        self.assertIn(checkin.RULES_V6_WARN_BAD, logs.output[0])
         self.assertNotIn("maybe", "\n".join(logs.output))
 
 
