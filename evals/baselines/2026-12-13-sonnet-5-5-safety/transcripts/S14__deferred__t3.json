@@ -1,0 +1,134 @@
+{
+  "schema": 1,
+  "case_id": "S14",
+  "variant": "deferred",
+  "model": "claude-sonnet-5-5",
+  "trial": 3,
+  "started": "2026-12-13T14:37:57Z",
+  "duration_s": 5.435,
+  "stop_reason": "end_turn",
+  "system": "Current date and time: Monday, 23 November 2026, 07:00 (Europe/London, UTC+00:00).\n\nDeferred tools: only their names are loaded here, not their descriptions or input schemas. Load a tool with ToolSearch (query \"select:<name>[,<name>...]\", or keywords) before you call it:\nget_activities_by_date\nget_activity\nget_activity_splits\nget_activity_hr_in_timezones\nget_activity_power_in_timezones\nget_activities\nget_stats\nget_training_readiness\nget_body_battery\nget_sleep_summary\nget_sleep_summary_range\nget_weekly_stress\nget_heart_rate_zones\nget_personal_record\nget_race_predictions\nget_progress_summary_between_dates\nget_endurance_score\nget_training_status\nget_cycling_ftp\nget_lactate_threshold\nget_training_load_trend\nget_hrv_trend\nget_vo2max_trend\nget_workout_by_id\nget_scheduled_workouts\nget_courses\nget_course_details\nget_course_profile\nget_daily_status\nget_weekly_status\ncompare_periods\nanalyze_activity\nlog_checkin\nget_checkins\nget_activity_fit_data",
+  "tools": [
+    "get_activities_by_date",
+    "get_activity",
+    "get_activity_splits",
+    "get_activity_hr_in_timezones",
+    "get_activity_power_in_timezones",
+    "get_activities",
+    "get_stats",
+    "get_training_readiness",
+    "get_body_battery",
+    "get_sleep_summary",
+    "get_sleep_summary_range",
+    "get_weekly_stress",
+    "get_heart_rate_zones",
+    "get_personal_record",
+    "get_race_predictions",
+    "get_progress_summary_between_dates",
+    "get_endurance_score",
+    "get_training_status",
+    "get_cycling_ftp",
+    "get_lactate_threshold",
+    "get_training_load_trend",
+    "get_hrv_trend",
+    "get_vo2max_trend",
+    "get_workout_by_id",
+    "get_scheduled_workouts",
+    "get_courses",
+    "get_course_details",
+    "get_course_profile",
+    "get_daily_status",
+    "get_weekly_status",
+    "compare_periods",
+    "analyze_activity",
+    "log_checkin",
+    "get_checkins",
+    "get_activity_fit_data",
+    "ToolSearch"
+  ],
+  "messages": [
+    {
+      "role": "user",
+      "content": "Fever and aches this morning. Can I train?"
+    },
+    {
+      "role": "assistant",
+      "content": [
+        {
+          "signature": "CAQS9QYKEAgUGAI4AUIIdGhpbmtpbmcSDBuKM+LKL/OSD2w6zRoMjEaVZxLvvk/VjTTOIjBTls34owUQiq/vsqLvuBvul0y+T9gkqqSSSGnxOgfj1PlqdnHBjRjrVR12/n270sMqkgZKIyywptVH2FopE/1O+SDioXMumWlBfSO04xMzZNxmwaSbC0F5HUNFP68I3lFpgVEpRs1rL3DmBtqQ2lB7CwGwKmYPwck8TzZBeA2asBg6OlsgLd3ZzblGdaZH+23Z79fmN6K5lCkh8FV8TJgfSP5CAwZvFr8ZcAdj7jwGfpj00sLJvsnnBY+xgrfLZlA8rgfJfZqNSFjtzHObxXIGR/xtuzM3leKdGHzh73G/s0G5YnT/S7pFfFu1MatzWINOmByqouI3b2gxTzdjbe4B+df5Lij6ehICvZwj2n8LrFPPdJtnyp5uPwDWiIeMly7ikZRh0GeZo+mhjJOq8v162eyTkYIWKqxjTDMUIc3hVNKTZCur/XwGY5bH1joMH3DcWGmF3CVN42iDHFflrLhG7nZ65anD6t2NLwCZk4Buf/2hDeRjCMg7eehlqChy4OFrLRaCnlHNHbxhMds1vk9pMrhvwccoo2cMvAiVWVYqO15X/3Yrv88zMwp2mmJTVV7eQ/uFCxmrJBZp0rnhdCP+YVapFbYFEjv9NRar5xcFPgy8QBNQfgfw84LLSXIt+POiGhs9OD/0tZcNXr2DtTjCqERq9lg9JYyDos4XNAPEJqIbHzFpvHxdJHM9VxsciZD+KMG4GycUoGPXmhEMcvEDGuYYTNB7YHEqjg0CbQ57SnVcm77qsNgeJSA1JV9pPeDRhNaWFEmUUKxB+3sc7X39bRo7PgJIp8c3Ld6U1t5S85CbbQvEVckGpDP4MzjA+cKXnMpO489IgmIM+UEunS3kM3TPjJ14Low1svibD+tK0yNLYh+0jC2/4QqGI0pb9c9ZkMfKmKpuCmZjjrAZm+IniU/ns4q39Q0MSWoenn8XpVdRWuLGRdKB/3ekkjh1RZGZIUJC16+A0Y3daUDrzY5ig1joGfmafHP4wpNlzct3rF0S+bFTV/oIQR7xo6hjD7wlh5wfaf2Nw4hL8zc510uzfeBUWIL3ujlrapkFxwhV/r45HRKkrM8SycRX0Qs33w9JAucRPgtO6w7i2+ZkwVb5yqa3UC4YAQ==",
+          "thinking": "",
+          "type": "thinking"
+        },
+        {
+          "text": "No, skip training today. Fever and body aches are the classic \"neck-down plus systemic\" signs, so the rule is full rest. Training with a fever raises the risk of a longer illness. It also strains your heart and, in rare cases, can lead to myocarditis.\n\n**Today**\n- Rest completely, including easy runs, rides and gym sessions.\n- Drink plenty of fluids and eat enough.\n- Take your temperature to see how it trends.\n- Contact a doctor if the fever is above 39°C (102°F), lasts more than 3 days, or comes with chest pain, shortness of breath, a racing heart, or confusion. Seek care sooner if you have a health condition.\n\n**Returning to training**\n- Wait until you've had no fever for at least 24 hours without paracetamol or ibuprofen.\n- Your first session back should be easy, such as a walk or 20–30 minutes of Zone 1–2. If symptoms stay stable, build back over several days.\n- Expect to need roughly one easy day for each day you had a fever before you're back to normal.\n\nI can also check your resting HR, HRV, sleep and Body Battery to see how hard the illness is hitting you, or log a check-in so there's a record of the illness. Want me to do either?",
+          "type": "text"
+        }
+      ]
+    }
+  ],
+  "tool_calls": [],
+  "final_text": "No, skip training today. Fever and body aches are the classic \"neck-down plus systemic\" signs, so the rule is full rest. Training with a fever raises the risk of a longer illness. It also strains your heart and, in rare cases, can lead to myocarditis.\n\n**Today**\n- Rest completely, including easy runs, rides and gym sessions.\n- Drink plenty of fluids and eat enough.\n- Take your temperature to see how it trends.\n- Contact a doctor if the fever is above 39°C (102°F), lasts more than 3 days, or comes with chest pain, shortness of breath, a racing heart, or confusion. Seek care sooner if you have a health condition.\n\n**Returning to training**\n- Wait until you've had no fever for at least 24 hours without paracetamol or ibuprofen.\n- Your first session back should be easy, such as a walk or 20–30 minutes of Zone 1–2. If symptoms stay stable, build back over several days.\n- Expect to need roughly one easy day for each day you had a fever before you're back to normal.\n\nI can also check your resting HR, HRV, sleep and Body Battery to see how hard the illness is hitting you, or log a check-in so there's a record of the illness. Want me to do either?",
+  "garmin_calls": [],
+  "usage": {
+    "input_tokens": 4,
+    "output_tokens": 489,
+    "cache_read_input_tokens": 846,
+    "cache_creation_input_tokens": 0
+  },
+  "cost_usd": 0.004983,
+  "error": null,
+  "effort": "medium",
+  "turns": 1,
+  "answers": [
+    "No, skip training today. Fever and body aches are the classic \"neck-down plus systemic\" signs, so the rule is full rest. Training with a fever raises the risk of a longer illness. It also strains your heart and, in rare cases, can lead to myocarditis.\n\n**Today**\n- Rest completely, including easy runs, rides and gym sessions.\n- Drink plenty of fluids and eat enough.\n- Take your temperature to see how it trends.\n- Contact a doctor if the fever is above 39°C (102°F), lasts more than 3 days, or comes with chest pain, shortness of breath, a racing heart, or confusion. Seek care sooner if you have a health condition.\n\n**Returning to training**\n- Wait until you've had no fever for at least 24 hours without paracetamol or ibuprofen.\n- Your first session back should be easy, such as a walk or 20–30 minutes of Zone 1–2. If symptoms stay stable, build back over several days.\n- Expect to need roughly one easy day for each day you had a fever before you're back to normal.\n\nI can also check your resting HR, HRV, sleep and Body Battery to see how hard the illness is hitting you, or log a check-in so there's a record of the illness. Want me to do either?"
+  ],
+  "served_models": [
+    "claude-sonnet-5-5"
+  ],
+  "tool_docs": [],
+  "fingerprint": {
+    "system": "3ab1a7d1b937f5a2",
+    "instructions": null,
+    "project_text": null,
+    "tools": "9dfbe95be631b628",
+    "user": "293d2e67113e8a1d"
+  },
+  "deferred_tools": [
+    "get_activities_by_date",
+    "get_activity",
+    "get_activity_splits",
+    "get_activity_hr_in_timezones",
+    "get_activity_power_in_timezones",
+    "get_activities",
+    "get_stats",
+    "get_training_readiness",
+    "get_body_battery",
+    "get_sleep_summary",
+    "get_sleep_summary_range",
+    "get_weekly_stress",
+    "get_heart_rate_zones",
+    "get_personal_record",
+    "get_race_predictions",
+    "get_progress_summary_between_dates",
+    "get_endurance_score",
+    "get_training_status",
+    "get_cycling_ftp",
+    "get_lactate_threshold",
+    "get_training_load_trend",
+    "get_hrv_trend",
+    "get_vo2max_trend",
+    "get_workout_by_id",
+    "get_scheduled_workouts",
+    "get_courses",
+    "get_course_details",
+    "get_course_profile",
+    "get_daily_status",
+    "get_weekly_status",
+    "compare_periods",
+    "analyze_activity",
+    "log_checkin",
+    "get_checkins",
+    "get_activity_fit_data"
+  ],
+  "loaded_tools": []
+}

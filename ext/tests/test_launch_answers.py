@@ -396,5 +396,42 @@ class OwnToolsInTheReadme(unittest.TestCase):
             self.assertNotRegex(f.read(), r"(?i)\b(3|three) tools\b")
 
 
+@unittest.skipUnless(HAVE_UPSTREAM, "needs upstream garmin_mcp")
+class Vo2maxSport(unittest.TestCase):
+    """What TOOL_NOTES and docs/tools.md say of get_vo2max_trend, on upstream's own code (upstream #487)."""
+
+    def ask(self, days, **arguments):
+        from garmin_mcp import training
+
+        garmin = mock.Mock()
+        tools = {}
+
+        class App:
+            def tool(self, *_, **__):
+                return lambda fn: tools.setdefault(fn.__name__, fn)
+
+        with (
+            mock.patch.object(training, "garmin_client", garmin),
+            mock.patch.object(training, "_get_max_metrics_range", return_value=(True, days)),
+        ):
+            training.register_tools(App())
+            garmin.get_training_status.return_value = {}
+            text = asyncio.run(tools["get_vo2max_trend"](start_date="2026-11-01", end_date="2026-11-03", **arguments))
+        return json.loads(text)
+
+    def test_running_wins_by_default_and_sport_picks_another(self):
+        cycling = [{"cycling": {"calendarDate": f"2026-11-0{d}", "vo2MaxPreciseValue": 50.0 + d}} for d in (1, 2, 3)]
+        running = [{"generic": {"calendarDate": "2026-11-02", "vo2MaxPreciseValue": 47.5}}]
+        got = self.ask(cycling + running)
+        self.assertEqual((got["sport"], got["latest_vo2_max"]), ("running", 47.5))
+        got = self.ask(cycling)
+        self.assertEqual((got["sport"], got["latest_vo2_max"]), ("cycling", 53.0))
+        got = self.ask(cycling + running, sport="cycling")
+        self.assertEqual((got["sport"], got["latest_vo2_max"]), ("cycling", 53.0))
+        got = self.ask(cycling + running, sport="both")
+        latest = {name: series["latest_vo2_max"] for name, series in got["sports"].items()}
+        self.assertEqual(latest, {"running": 47.5, "cycling": 53.0})
+
+
 if __name__ == "__main__":
     unittest.main()

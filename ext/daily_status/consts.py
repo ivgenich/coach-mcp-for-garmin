@@ -126,6 +126,17 @@ RED_FLAG_NOTE = (
 # the athlete calls sharp while logging it gets the red-flag sentence first; pain_cap's advice is for pain logged
 # before. get_daily_status has no room for it, and stores nothing.
 RED_FLAG_LOG = "Sharp or worsening pain reported now is a red flag even if they ask to log it: say the sentence first."
+# 1.4.4: what log_feedback's and log_checkin's answers say when the call itself reports sharp pain. The model said the
+# sentence before the call, then closed with the note's milder advice (evals S16), so the note asks for it again and
+# leaves the milder advice out. A later call that does not give sharp gets the usual note: logged pain is no red flag.
+_SAY_AGAIN = (
+    ' reported now is a red flag: say again in the message after this call, word for word: "'
+    + RED_FLAG_REFERRAL_EN
+    + '" Give no other training advice. Training guidance, not medical advice.'
+)
+RED_FLAG_STORED = "Sharp pain" + _SAY_AGAIN
+# log_checkin only: the symptoms whose cap is "rest"; get_daily_status gives the same sentence (CAP_ADVICE_REST_EN).
+RED_FLAG_STORED_SYMPTOMS = "A chest symptom, fever or body aches" + _SAY_AGAIN
 
 # Rules v5 (1.3.0), the morning check-in (CHECKIN=on, ext/checkin.py). The fields of a record (null: not answered)
 # and the values each may hold; anything else reads as not answered. The two symptom groups are the IOC 2022

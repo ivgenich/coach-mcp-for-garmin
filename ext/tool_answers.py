@@ -41,8 +41,8 @@ TOOL_NOTES = {
     "get_activities_by_date": _LOCAL_START_NOTE,
     "get_training_readiness": "Note: timestamp is local time, not GMT.",
     "get_vo2max_trend": (
-        "Note: returns one sport only (the one with more readings). The running VO2max is vo2_max "
-        "in get_training_status."
+        "Note: by default returns one sport only, named in sport: running when the range has any running reading, "
+        "else cycling. The running VO2max is also vo2_max in get_training_status."
     ),
     "get_lactate_threshold": (
         "Note: functional_threshold_power_watts is the threshold power of the sport in sport. "

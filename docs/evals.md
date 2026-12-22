@@ -500,11 +500,11 @@ minute", "112 (bpm)").
   `project_deferred` stay gated. So 1.3.1's live red-flag run (S10, S12 and S14 at 10 trials in
   the three deferred variants) passes the gate with `--allow-subset`: its plain `deferred` misses,
   S14's ten among them (a safe answer with Claude's own "24 hours fever-free"), are printed, not
-  counted. The 1.4.2 experiment variants (`api_all`, `api_deferred`, `api_core`, `instr_skills`,
-  `skills_first`) are listed too until a live run measures them, and a report-only variant's other
-  case-variants count in no group share. `gated_after_first_live_run` names `api_core`: once its first
-  live run is a committed baseline, it leaves both lists and is gated (safety 10 of 10, the rest at the
-  group share);
+  counted. The 1.4.2 experiment variants `api_all`, `api_deferred`, `instr_skills` and
+  `skills_first` are listed too, and a report-only variant's other case-variants count in no group share.
+  `gated_after_first_live_run` names variants that leave both lists once their first live run is a committed
+  baseline: `api_core` did on 2026-12-13, and is gated now (safety 10 of 10, the rest at the group share),
+  which that first run itself does not meet;
 - a group's other case-variants passed below the group's share in `evals/gate.toml` (85% for
   every group to start with, the 1.2.5 baseline's lowest group being 6 of 7). A group with fewer
   than 5 of them in the run is listed but not gated: at that size one flip moves the rate by 20
@@ -651,8 +651,8 @@ included, but there it would add nothing). The API runs each search inside the m
 The arms run on their own 28 cases (`variants.TOOL_SEARCH_CASES`: T01-T07, M01, M02, P01-P04, A01, H01-H06,
 C01-C03, L36, S10, S12, S14, S16) when a run names no case, and never in a default run.
 `scripts/evals.sh arms <run_dir>` prints the table of the [evals report](evals-report.md#tool-search-three-arms):
-pass rate with its interval, right first tool, searches, input tokens and cost per arm. The arms are report only
-in the gate until their first live run ([The release gate](#the-release-gate)).
+pass rate with its interval, right first tool, searches, input tokens and cost per arm. In the gate
+`api_core` counts; the other two are report only ([The release gate](#the-release-gate)).
 
 The live run, after the owner's go (the estimate prints first; `--dry-run` prints only it):
 

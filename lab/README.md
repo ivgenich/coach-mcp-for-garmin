@@ -248,7 +248,7 @@ irrevocable copyright license to reproduce, prepare Derivative Works of, publicl
 sublicense, and distribute the Work and such Derivative Works in Source or Object form." Section 4 only asks
 that redistributed copies of the Work keep the licence and notices; the paraphrases are not the Work.
 
-**Library versions:** TRL 1.19.0, transformers 5.24.1, PEFT 0.22.0, accelerate 1.16.0, datasets 5.2.0,
+**Library versions:** TRL 1.19.0, transformers 5.25.1 (5.24.1 when checked), PEFT 0.22.0, accelerate 1.16.0, datasets 5.2.0,
 bitsandbytes 0.50.2, mlflow 3.18.0, pinned in `lab/cloud/requirements-notebook.txt` (checked against their
 docs, not run; they need Python 3.11+ and torch 2.6+, which Kaggle, Colab and RunPod's PyTorch templates have).
 

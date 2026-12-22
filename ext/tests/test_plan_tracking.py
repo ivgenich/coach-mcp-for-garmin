@@ -748,7 +748,7 @@ class Feedback(unittest.TestCase):
         self.assertTrue(json.loads(self.log(pain=4, pain_location="knee"))["progression_hold"])
         out = json.loads(self.log(pain=1, pain_location="shin", sharp=True))
         self.assertTrue(out["progression_hold"])
-        self.assertIn("physiotherapist", out["note"])
+        self.assertEqual(out["note"], pt.NOTE_HOLD_SHARP)
         self.assertFalse(json.loads(self.log(pain=3, pain_location="hip"))["progression_hold"])
 
     def test_bad_input_has_fixed_texts(self):

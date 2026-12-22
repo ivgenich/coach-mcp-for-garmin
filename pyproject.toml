@@ -10,7 +10,7 @@
 # one. This file also holds coverage.py's settings (below).
 [project]
 name = "coach-mcp-for-garmin"
-version = "1.4.3"
+version = "1.4.4"
 description = "Your Garmin data and a training coach in Claude: an MCP server you deploy for yourself."
 # garminconnect 0.3.22 needs Python 3.12 or newer. The repository's own tests
 # and scripts still run on 3.10 (CI's stdlib leg): they never install this.
@@ -38,8 +38,8 @@ dependencies = [
   "garmin-connect-personal-api-python==1.1.0",
   "garminconnect==0.3.22",
   "h11==0.16.0",
-  "httpcore2==2.16.2",
-  "httpx2==2.16.2",
+  "httpcore2==2.17.0",
+  "httpx2==2.17.0",
   "idna==3.20",
   "jsonschema-specifications==2025.9.1",
   "jsonschema==4.26.0",
@@ -47,7 +47,7 @@ dependencies = [
   "mcp-types==2.3.0",
   "mcp==2.3.0",
   "mdurl==0.1.2",
-  "opentelemetry-api==1.45.2",
+  "opentelemetry-api==1.45.3",
   "pycparser==3.12",
   "pydantic-core==2.50.5",
   "pydantic==2.14.4",

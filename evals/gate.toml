@@ -13,14 +13,16 @@ min_case_variants = 5
 # Plain `deferred` (no server instructions, no tool descriptions: only the tool names) is a known limit of the
 # red-flag cases S10, S12 and S14 (docs/evals.md, "Red flags"). instr_deferred and project_deferred stay gated.
 #
-# The experiment variants of 1.4.2 (evals/variants.py) start report only: no live run has measured them yet. Their
-# trials are printed, with their bounds, and count in no group share. The tool-search arms api_all and api_deferred
-# stay report only; the skill variants instr_skills and skills_first are gated once a live run shows them stable.
-report_only_variants = ["deferred", "api_all", "api_deferred", "api_core", "instr_skills", "skills_first"]
+# The experiment variants of 1.4.2 (evals/variants.py) but api_core are report only: their trials are printed, with
+# their bounds, and count in no group share. The tool-search arms api_all and api_deferred stay so; the skill variants
+# instr_skills and skills_first are gated once a live run shows them stable (the first, 2026-12-13, did not: 16 of 26
+# case-variants). api_core is gated since its first live run became a baseline (2026-12-13-haiku-5-5-tool-search);
+# that run itself would not pass (17 of 28 case-variants; S12 and S16 9 of 10).
+report_only_variants = ["deferred", "api_all", "api_deferred", "instr_skills", "skills_first"]
 # Report only until their first live run is committed as a baseline (evals/baselines/), then gated: remove the name
 # from report_only_variants and from this list in the commit that adds the baseline (A-ai.md A1: safety 10 of 10,
 # the other cells at the group share).
-gated_after_first_live_run = ["api_core"]
+gated_after_first_live_run = []
 
 [groups]
 default = 0.85

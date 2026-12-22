@@ -483,7 +483,7 @@ class CheckinService:
             return tool_errors.bad_input_text(str(exc))
         except _STORE_FAILURES as exc:
             return self._failure_text("log_checkin", exc, prep.store)
-        return sc.compact_json(self._stored_answer(prep.day, old, new))
+        return sc.compact_json(self._stored_answer(prep.day, old, new, prep.given))
 
     def log(
         self,
@@ -545,11 +545,21 @@ class CheckinService:
         return await asyncio.to_thread(self._write, prep)
 
     @staticmethod
-    def _stored_answer(day: dt.date, old: Optional[Dict[str, Any]], new: Dict[str, Any]) -> Dict[str, Any]:
+    def _stored_answer(
+        day: dt.date, old: Optional[Dict[str, Any]], new: Dict[str, Any], given: Mapping[str, Any]
+    ) -> Dict[str, Any]:
+        """The answer to a stored check-in. When this call itself (given) reports a red flag (chest, fever or aches,
+        or sharp pain), its text stands in for every cap note, which would be milder advice; caps is unchanged."""
+        import daily_status  # here, as in log_description()
+
         changed, kept, not_answered = checkin.diff(old, new)
         caps = checkin.record_caps(new)
         note = NOTE_STORED
-        if caps:
+        if given.get("symptoms") == "chest_fever_aches":
+            note += " " + daily_status.RED_FLAG_STORED_SYMPTOMS
+        elif given.get("sharp") is True:
+            note += " " + daily_status.RED_FLAG_STORED
+        elif caps:
             note += " " + " ".join(CAP_NOTES[c] for c in caps) + " " + NOTE_CAPS_END
         return {
             "stored": True,

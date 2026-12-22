@@ -355,20 +355,14 @@ class DebianPins(unittest.TestCase):
         (problem,) = self.cc.debian_pin_problems("FROM python:3.12.16-slim\n", "")
         self.assertIn("cannot read one 'FROM python:<tag>@sha256:<digest>' line", problem)
 
-    def test_the_repository_pins_glibc_for_its_base_and_lists_no_exception_for_it(self):
+    def test_the_repository_pins_no_debian_package_now(self):
+        # the python:3.14.11-slim of 19 Dec 2026 has the glibc and shadow fixes itself (1.4.4)
         text = self.cc.read(self.cc.DOCKERFILE)
+        self.assertEqual(self.cc.DEBIAN_PINS_BASE, "")
+        self.assertEqual(self.cc.dockerfile_debian_pins(text), {})
         self.assertEqual(self.cc.debian_pin_problems(text, self.cc.DEBIAN_PINS_BASE), [])
-        pins = self.cc.dockerfile_debian_pins(text)
-        # python:3.14.11-slim has openssl's fix already (1.4.2): only glibc's two packages, at one version
-        self.assertEqual(sorted(pins), ["libc-bin", "libc6"])
-        self.assertEqual(len({pins["libc-bin"], pins["libc6"]}), 1, pins)
-        # A pinned package needs no image-scan exception: the pin is the fix.
-        for vuln, _, reason in self.cc.IMAGE_SCAN_IGNORES:
-            for name in pins:
-                with self.subTest(vuln=vuln, name=name):
-                    self.assertNotRegex(reason, rf"(?<![\w-]){re.escape(name)}(?![\w-])")
 
-    def test_pin_drift_fails_when_the_base_moves(self):
+    def test_pin_drift_fails_when_a_base_is_recorded_but_nothing_is_pinned(self):
         out = io.StringIO()
         with (
             patch_cc(self.cc, "DEBIAN_PINS_BASE", "sha256:" + "0" * 64),
@@ -377,7 +371,7 @@ class DebianPins(unittest.TestCase):
         ):
             code = self.cc.main()
         self.assertEqual(code, 1, out.getvalue())
-        self.assertIn("the python base image is now sha256:", out.getvalue())
+        self.assertIn("pins no Debian package any more: set DEBIAN_PINS_BASE", out.getvalue())
 
 
 def grype_match(

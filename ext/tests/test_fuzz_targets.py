@@ -64,6 +64,8 @@ KNOWN = {
         b"\x00\x00i\xef\xbc\xbbn j\xef\xb8\x8fog",
     ),
     "tool_answer": (
+        b'{"sport":"' + b"<ab:" * 9 + b"x" + b">" * 9 + b'"}',  # nested autolinks (CI fuzz finding, 1.4.4)
+        b'{"sport":"<https://e.example/?' + b"<ab:" * 5 + b"x" + b">" * 5 + b'"}',
         b"[" * 3000 + b"]" * 3000,
         b'{"name": "' + b"\\u200b" * 50 + b'"}',
         b' \n\t{"notes": ["a\\u202eb", {"x": "c\\u2028"}]}',
@@ -382,6 +384,31 @@ class AtherisRunner(unittest.TestCase):
                 self.assertEqual(code, 2)
                 self.assertEqual(calls, ["instrument_imports"])
                 self.assertIn("TARGET is one of: free_text, log_redact, origin_header, tool_answer", err)
+
+
+class NestedAutolinks(unittest.TestCase):
+    """The CI fuzz finding of 1.4.4: neutralize_markup() took nested autolinks from the inside out, one level a
+    round, so five or more left the outer one."""
+
+    def test_the_outer_one_goes_at_any_depth(self):
+        for depth in (1, 4, 5, 9, 200):
+            with self.subTest(depth=depth):
+                got = th.neutralize_markup("<https://e.example/?" + "<ab:" * depth + "x" + ">" * depth)
+                self.assertEqual(got, "[html]" + ">" * (depth - 1))
+                self.assertEqual(th.neutralize_markup(got), got)
+
+    def test_what_is_no_autolink_stays(self):
+        for text in ("<ab:x", "<ab:x y>", "<q:x>", "<ab:x\n>", "HR <150 at 5:00 > easy"):
+            with self.subTest(text=text):
+                self.assertEqual(th.neutralize_markup(text), text)
+        self.assertEqual(th.neutralize_markup("<ab:x <cd:y>"), "<ab:x [html]")
+
+    def test_the_stop_is_looked_up_once(self):
+        # Linear time: 200,000 starts and one far stop. A lookup from each start would read about 10^11 characters.
+        text = "<ab:" * 200_000
+        self.assertEqual(th.neutralize_markup(text), text)
+        self.assertEqual(th.neutralize_markup(text + " "), text + " ")
+        self.assertEqual(th.neutralize_markup(text + ">"), "[html]")
 
 
 if __name__ == "__main__":

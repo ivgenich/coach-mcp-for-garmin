@@ -372,9 +372,9 @@ def _details_ascent(rows: List[List[Any]], elev_i: Optional[int]) -> Optional[fl
 def decoupling_from_details(details: Any, act: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, Any]]:
     """Decoupling from /activity-service/activity/{id}/details (the chart samples).
 
-    Same method as upstream's _compute_hr_drift: keep samples with output and a
-    heart rate above 0, split them in two halves by count, compare the mean
-    output:HR ratios. Power when the samples carry it, else speed (stops
+    Like upstream's _compute_hr_drift: keep samples with output and a heart rate
+    above 0, split them in two halves, compare the mean output:HR ratios. The
+    chart's halves are by sample count; upstream's are by recorded time since 1.4.4. Power when the samples carry it, else speed (stops
     excluded). Needs DETAILS_MIN_SAMPLES pairs covering at least half the
     samples, so a short sensor stretch is not taken for the whole session.
     "steady" (effort_steady) uses the activity's type and duration (act) and the

@@ -36,9 +36,9 @@ CI_SMOKE = os.path.join(ROOT, "scripts", "ci-smoke.sh")
 # Debian security fix the base image does not have yet (its apt-get RUN, `name=version` each): the base image's
 # digest the pins were made for. pin-drift fails as soon as the Dockerfile's python digest differs: the new
 # image may have the fix itself, and then the RUN goes, and this becomes "" (docs/maintenance.md, "Image scan
-# findings"). Now (python:3.14.11-slim, 13 Dec 2026): glibc's libc6 and libc-bin 2.41-12+deb13u6
-# (CVE-2026-84243, CVE-2026-136270) over its 2.41-12+deb13u5; its openssl already has DSA-6682-1's fix.
-DEBIAN_PINS_BASE = "sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e"
+# findings"). None now: the python:3.14.11-slim rebuilt on 19 Dec 2026 has glibc's fix (2.41-12+deb13u6, pinned here
+# in 1.4.2 and 1.4.3) and shadow's (login.defs and passwd 1:4.17.5-0+deb13u1, CVE-2026-150246) itself.
+DEBIAN_PINS_BASE = ""
 
 
 def feature_pin_problems(pins: dict[str, str]) -> list[str]:

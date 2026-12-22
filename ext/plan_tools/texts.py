@@ -251,12 +251,14 @@ NOTE_HOLD = (
     "should not add load. If the pain persists or is sharp, see a physiotherapist or doctor. Training "
     "guidance, not medical advice."
 )
+NOTE_HOLD_SHARP = "Feedback stored; progression_hold is true. " + ds.RED_FLAG_STORED
 NOTE_DAY = "Feedback for this date stored. Numbers only; nothing else from the conversation is kept."
 NOTE_DAY_PAIN = (
     "Feedback for this date stored. Pain of 4 or more, or sharp pain: get_daily_status advises no hard session on "
     "this date and the next (its pain cap); tell the coach who sets the sessions before the next hard one. If the "
     "pain persists or is sharp, see a physiotherapist or doctor. Training guidance, not medical advice."
 )
+NOTE_DAY_SHARP = "Feedback for this date stored. " + ds.RED_FLAG_STORED
 NOTE_DAY_PLAN = (
     "The active plan has a session on this date (plan_sessions): if this was that session, also log it with its "
     "workout_key, so the plan's progression hold sees it."

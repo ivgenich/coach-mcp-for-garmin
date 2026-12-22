@@ -58,7 +58,9 @@ most 1.10 and the climbing is below 300 m per hour (a run: below 100 m per hour)
 `not_applicable` ("Uneven effort (hills or coasting): drift is not meaningful"); `null`
 means the data could not tell (no ascent in the file or chart) and the reading is the usual
 one. When the drift comes from the activity's chart instead of the FIT file, only the
-climbing in its elevation samples is checked.
+climbing in its elevation samples is checked. Since 1.4.4 the FIT file's halves are equal in recorded time
+(before: in number of records, which differs when the watch records at uneven intervals); the chart's are equal in
+samples. No flag or level reads the drift, so `RULES_VERSION` stays the same.
 
 With the [morning report recipe](../recipes/claude-ai-morning-report/README.md), the cloud
 routine adds the weekly report to the page's weekly tab on Sundays.

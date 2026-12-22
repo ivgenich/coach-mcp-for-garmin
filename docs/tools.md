@@ -168,6 +168,8 @@ them: `config/enabled-tools.txt` and `GARMIN_ENABLED_TOOLS` cannot name them. No
     another calendar workout, an unplanned session): it needs no plan, keeps one record per day, and `clear`
     removes it ([Feedback by date](training-plan.md#feedback-by-date)). Pain of 4 or more, or sharp, caps that
     day's and the next day's `get_daily_status` advice ([rules version 4](daily-status.md#rules-version-4)).
+  - From 1.4.4, when a call reports sharp pain, the answer's `note` tells Claude to say the red-flag sentence (a
+    doctor's check before any training) again in its closing message. `log_checkin` does the same, also for `chest_fever_aches`.
   - With `ACTIVITY_FEEDBACK=on` too (from 1.4.0, off by default), by Garmin `activity_id`: one record per
     activity with `rpe` and, for a swim, `equipment` and `lengths_override` from fixed lists, read back to you
     before it is stored, and `srpe` (RPE times moving minutes) in the answer. It never changes the daily advice
@@ -340,5 +342,6 @@ note (`TOOL_NOTES` and `ANSWER_ADDITIONS` in `ext/tool_answers.py`):
   `RUNNING`): that is running power, not a cycling FTP (`get_cycling_ftp` has the FTP).
 - Description notes only: `get_body_battery` event and `get_activity_splits` lap `start_time` are
   GMT; `get_activities` and `get_activities_by_date` `start_time` and `get_training_readiness`
-  `timestamp` are local time; `get_vo2max_trend` returns one sport (the one with more readings), and
-  the running VO2max is `vo2_max` in `get_training_status`.
+  `timestamp` are local time; `get_vo2max_trend` returns one sport by default
+  (running when the range has any running reading, else cycling; `sport` picks `running`, `cycling` or
+  `both`), and the running VO2max is also `vo2_max` in `get_training_status`.
