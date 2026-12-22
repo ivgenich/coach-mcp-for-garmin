@@ -480,7 +480,7 @@ check-ins stay 90 days) with the table above gives version 6's.
 **The setting.** `RULES_V6` (app service only):
 
 - unset or `shadow` (the default): as above;
-- `off`: no shadow read and no line;
+- `off`: no shadow line (the earlier check-ins are still read, for `symptom_note`);
 - `on` (1.4.5): version 6 gives the advice, see below. It takes a restart; back to `shadow` or unset, and
   another restart, gives version 5 again (nothing is stored);
 - any other value runs as `shadow`, with one warning line at the first status.
