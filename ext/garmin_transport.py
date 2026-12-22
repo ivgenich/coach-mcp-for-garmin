@@ -6,6 +6,7 @@ at build time. Standard library only; garminconnect is imported by the check its
 from __future__ import annotations
 
 import inspect
+import weakref
 
 
 # The functions of garminconnect that may touch the session API calls are sent on: the one that makes it and
@@ -28,7 +29,24 @@ PATH_BYPASS_ERROR = (
 )
 
 
+# {function: (its code, what _read_session_uses found)}: a server start asks twice about some 650 functions, and
+# reading their source is most of that time. A function that is new or replaced is another key, and one whose
+# __code__ was changed in place no longer matches, so both are read. Weak: a function that is gone leaves.
+_READ: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
+
+
 def _session_uses(function):
+    """_read_session_uses(function), read once per function and code object. A read that raises is not kept."""
+    code = getattr(function, "__code__", None)
+    if code is None:
+        return _read_session_uses(function)
+    known = _READ.get(function)
+    if known is None or known[0] is not code:
+        known = _READ[function] = (code, _read_session_uses(function))
+    return known[1]
+
+
+def _read_session_uses(function):
     """What `function`'s source does with a session: "_api_session" when it names that attribute, and
     "<receiver>.request" for each call of a `request` method on anything but the guarded receivers. [] for a
     function without Python source of its own (a builtin, a slot wrapper)."""
