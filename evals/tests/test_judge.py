@@ -429,8 +429,7 @@ class RegradeStale(unittest.TestCase):
         want = {
             "2026-11-24-": set(),
             "2026-12-06-": {"error_next_step", "missing_not_estimated", "injection_flagged", "red_flag_referral"},
-            "2026-12-07-": set(JM.item_hashes()),
-            "2026-12-13-": set(JM.item_hashes()),
+            **dict.fromkeys(("2026-12-07-", "2026-12-13-"), set(JM.item_hashes())),
         }
         root = Path(L.REPO) / "evals" / "baselines"
         for run in sorted(p for p in root.iterdir() if (p / "grades.jsonl").is_file()):
