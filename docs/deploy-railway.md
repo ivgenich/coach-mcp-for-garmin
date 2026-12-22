@@ -12,8 +12,8 @@ and a [VPS or Coolify](deploy-vps.md).
 
 Not published yet: use [deploy.sh](#deploy-with-deploysh) until a later release adds the buttons.
 
-The template runs the image each release publishes, with a volume at `/data`, the health check
-`/healthz`, a generated owner secret and a `*.up.railway.app` domain. It asks only for your time
+The template will run the image each release publishes, with a volume at `/data`, the health check
+`/healthz`, a generated owner secret and a `*.up.railway.app` domain. It will ask only for your time
 zone.
 
 - **Coach MCP for Garmin**
@@ -21,12 +21,12 @@ zone.
   and Postgres with pgvector, for [History search](history-search.md) and the
   [training plans](training-plan.md))
 
-The two templates are not published yet: their buttons come in a later release. Until then use
-[deploy.sh](#deploy-with-deploysh). `deploy/railway/TEMPLATES.md` is the templates' spec.
+`deploy/railway/TEMPLATES.md` is the templates' spec. The two templates are not published yet, so there is no link or
+button to open: the steps below are for the day they are published.
 
 1. Read the plan and 2FA notes in [Before you start](#before-you-start): they apply here too
    (the CLI, bash and python3 do not).
-2. Open the template link, sign in to Railway, and type your time zone in `REPORT_TZ`, as an IANA
+2. Press the template's button (there is none yet), sign in to Railway, and type your time zone in `REPORT_TZ`, as an IANA
    name such as `Europe/London`. Keep `GARMIN_AUTH` at `full`, or change it to `key` in the basic
    template to paste a Garmin Personal API key on the setup page later.
 3. Press **Deploy**. The first deploy takes a minute or two and is done when the service shows
