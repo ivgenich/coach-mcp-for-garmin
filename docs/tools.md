@@ -93,9 +93,9 @@ bounded too: laps x (records + R-R intervals) at most 50,000,000, about 3 more s
 activity file has too many records", "the activity file took too long to read", "the activity file has too many
 laps for its records to be read in time"). A real activity stays below: a 24-hour run with a record each second
 is about 5 MB, 86,400 records and, at 100 beats a minute, 144,000 R-R intervals, with 200 laps of 1 km. The answer
-keeps at most 1,000 laps (and gear shifts), and with `include_records=true` at most 1,000 records and 1,000 R-R
-intervals, evenly spaced over the activity; `laps_sampled`, `shifts_sampled`, `records_sampled` and
-`rr_intervals_sampled` then give `every`, `kept` and `total`.
+keeps at most 1,000 laps (and gear shifts, and sessions of a multisport file), and with `include_records=true` at most 1,000 records and 1,000 R-R
+intervals, evenly spaced over the activity; `laps_sampled`, `shifts_sampled`, `sessions_sampled`,
+`records_sampled` and `rr_intervals_sampled` then give `every`, `kept` and `total`.
 
 With history search on (`HISTORY_SEARCH=on`, on Railway or on Docker), the server also has
 `find_similar_weeks` (past weeks most like a given week) and `search_history` (stored days and

@@ -17,8 +17,9 @@ so install() replaces two module names that _parse_fit looks up at call time:
 
 and wraps a third, _parse_fit itself (get_activity_fit_data calls it by its module name): with include_records,
 the answer's `records` and `rr_intervals_seconds` keep at most MAX_ANSWER_ROWS entries each, evenly spaced over the
-activity, and `records_sampled` / `rr_intervals_sampled` say so ({"every", "kept", "total"}); every answer keeps at
-most MAX_ANSWER_ROWS `laps` and `shifts` the same way (`laps_sampled`, `shifts_sampled`).
+activity, and `records_sampled` / `rr_intervals_sampled` say so ({"every", "kept", "total"}); every other list of the
+answer (`laps`, `shifts`, a multisport file's `sessions`, one a later upstream adds) keeps at most MAX_ANSWER_ROWS
+the same way (`laps_sampled`, `sessions_sampled`, ...).
 
 Each stop raises analyze_fit.FitUnreadable with a fixed text, never the file's bytes. Upstream's own `except`
 around _parse_fit answers it as {"error": <that text>, ...}. check() fails the Dockerfile's patch() when an
@@ -67,12 +68,8 @@ _ERROR = (
     "_extract_fit_bytes and fitparse.FitFile, or get_activity_fit_data no longer calls _parse_fit by its module "
     "name; update ext/upstream_fit.py for this upstream version"
 )
-_ANSWER_LISTS = (
-    ("records", "records_sampled"),
-    ("rr_intervals_seconds", "rr_intervals_sampled"),
-    ("laps", "laps_sampled"),
-    ("shifts", "shifts_sampled"),
-)
+# The note beside a cut list is "<its key>_sampled", but for this one.
+_NOTE_KEYS = {"rr_intervals_seconds": "rr_intervals_sampled"}
 
 
 class _BoundedFitparse:
@@ -155,20 +152,19 @@ def bounded_fitfile(
 
 
 def sample_answer(result: Any, max_rows: Optional[int] = None) -> Any:
-    """Cut the answer's `records`, `rr_intervals_seconds`, `laps` and `shifts` to at most `max_rows` entries each:
-    every n-th entry, so the series still spans the whole activity, with {"every", "kept", "total"} under
-    `records_sampled`, `rr_intervals_sampled`, `laps_sampled` and `shifts_sampled`. Anything else passes
-    unchanged."""
+    """Cut every list at the top of the answer (`records`, `rr_intervals_seconds`, `laps`, `shifts`, `sessions`, ...)
+    to at most `max_rows` entries: every n-th entry, so the series still spans the whole activity, with {"every",
+    "kept", "total"} under "<key>_sampled" (`rr_intervals_sampled` for the R-R values). Anything else passes
+    unchanged; `analyzed_session_index` keeps counting in the file's own sessions."""
     if not isinstance(result, dict):
         return result
     max_rows = MAX_ANSWER_ROWS if max_rows is None else max_rows
-    for key, note in _ANSWER_LISTS:
-        rows = result.get(key)
+    for key, rows in list(result.items()):
         if isinstance(rows, list) and len(rows) > max_rows:
             every = -(-len(rows) // max_rows)
             kept = rows[::every]
             result[key] = kept
-            result[note] = {"every": every, "kept": len(kept), "total": len(rows)}
+            result[_NOTE_KEYS.get(key, f"{key}_sampled")] = {"every": every, "kept": len(kept), "total": len(rows)}
     return result
 
 
