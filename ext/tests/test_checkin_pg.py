@@ -276,7 +276,10 @@ class SqlOrder(unittest.TestCase):
         self.assertTrue(sql[0].startswith("INSERT INTO history.meta AS m (key, value) VALUES (%s, %s) ON CONFLICT"))
         self.assertEqual(sql[2:], ["DELETE FROM history.meta WHERE key = ANY(%s)"])
         store, sql = self.store({0: [(now, "2026-12-07")]})
-        self.assertTrue(store.red_flag_held(fp, today))
+        self.assertEqual(store.red_flag_held(fp, today), (rfd.KIND_PAIN,))
+        sick = rfd.key(fp, rfd.SOURCE_SYMPTOMS, today)
+        store, sql = self.store({0: [(sick, "2026-12-07"), (now, "2026-12-07")]})
+        self.assertEqual(store.red_flag_held(fp, today), rfd.KINDS)
         store, sql = self.store({0: [("account_fp", fp)]})
         self.assertFalse(store.red_flag_held(fp, today))
 

@@ -574,10 +574,10 @@ class RedFlagNote(checkin_cases.Case):
         self.check_note(out, daily_status.RED_FLAG_STORED)
         out = self.log(feel=3)  # kept, not reported again: the stored record decides (1.4.5)
         self.assertIs(out["checkin"]["sharp"], True)
-        self.check_note(out, daily_status.RED_FLAG_HELD)
+        self.check_note(out, daily_status.RED_FLAG_HELD["pain",])
         out = self.log(pain=0)  # and the date holds after "no pain"
         self.assertEqual((out["checkin"]["sharp"], out["caps"]), (False, []))
-        self.check_note(out, daily_status.RED_FLAG_HELD)
+        self.check_note(out, daily_status.RED_FLAG_HELD["pain",])
 
     def test_chest_fever_or_aches_reported_now(self):
         out = self.log(feel=1, symptoms="chest_fever_aches")
@@ -585,14 +585,16 @@ class RedFlagNote(checkin_cases.Case):
         self.check_note(out, daily_status.RED_FLAG_STORED_SYMPTOMS)
         out = self.log(legs="heavy")  # kept, not reported again: the stored record decides (1.4.5)
         self.check_note(out, daily_status.RED_FLAG_STORED_SYMPTOMS)
-        out = self.log(symptoms="nose_throat")  # a correction of the symptoms ends it: they are no red flag
-        self.assertNotIn(daily_status.RED_FLAG_REFERRAL_EN, out["note"])
-        self.assertIn("no hard session", out["note"])
+        for milder, caps in (("nose_throat", ["no_hard", "shorten"]), ("none", ["shorten"])):
+            out = self.log(symptoms=milder)  # corrected: caps follow the record, the sentence holds that date
+            self.assertEqual(out["caps"], caps)
+            self.check_note(out, daily_status.RED_FLAG_HELD["symptoms",])
+            self.assertNotIn("harp pain", out["note"])
 
     def test_both_say_the_sentence_once(self):
         out = self.log(symptoms="chest_fever_aches", pain=5, pain_location="calf", sharp=True)
         self.assertEqual(out["caps"], ["rest", "no_hard"])
-        self.check_note(out, daily_status.RED_FLAG_STORED_SYMPTOMS)
+        self.check_note(out, daily_status.RED_FLAG_HELD["pain", "symptoms"])
         self.assertEqual(out["note"].count(daily_status.RED_FLAG_REFERRAL_EN), 1)
 
     def test_no_red_flag_keeps_the_cap_notes(self):

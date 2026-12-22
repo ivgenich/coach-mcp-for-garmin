@@ -429,12 +429,12 @@ Off by default (`CHECKIN=on`, from 1.3.0). Details a report may depend on:
 - **Logs and traces.** A failure logs a fixed line with the tool name and the exception's class
   (and SQLSTATE) only, never a value, a date or an account; the client gets a fixed text. Traces keep
   only the tool name, timing and outcome group ([Tracing](docs/tracing.md)).
-- **The red-flag mark (1.4.5).** When sharp pain is logged with `log_checkin` or `log_feedback`, a row in
-  `history.meta` (the local install: the same table of its file) remembers it, so a correction on the same
-  date does not take the doctor sentence away. It holds two dates (the one the pain is for, the day it was
-  last reported), the kind of record (a plan session, a date or a check-in) and the first 32 of the account
-  fingerprint's 64 characters; never the pain, its place or a word. It does say that sharp pain was logged.
-  `clear` of a date or check-in removes that record's mark, `clear_all` every check-in's, and neither
+- **The red-flag mark (1.4.5).** When sharp pain is logged with `log_checkin` or `log_feedback`, or `chest_fever_aches`
+  with `log_checkin`, a row in `history.meta` (the local install: the same table of its file) remembers it, so a
+  correction on the same date does not take the doctor sentence away. It holds two dates (the one it is for, the day it was
+  last reported), the kind of record (a plan session, a date, a check-in's pain or a check-in's symptoms) and the first 32 of the account
+  fingerprint's 64 characters; never the pain, its place or a word. It does say that sharp pain, or that symptom group, was logged.
+  `clear` of a date or check-in removes that record's marks, `clear_all` every check-in's, and neither
   removes a mark of another kind of record. A mark is deleted once both its dates are more than 3 days back, when the
   next mark is written or by the stores' own retention; `HISTORY_FORGET=yes` drops it with the schema. No
   rule reads it: level, flags and recommendation do not change.

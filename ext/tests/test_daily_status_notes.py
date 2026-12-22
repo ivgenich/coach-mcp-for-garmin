@@ -122,7 +122,7 @@ class RaceNote(Case):
             self.assertNotIn(word, ds.RACE_NOTE_EN.lower())
 
 
-def morning(record=None, earlier=(), held=False, fail=False):
+def morning(record=None, earlier=(), held=(), fail=False):
     """fake_checkin with the second read's two calls."""
     mod = fake_checkin(record, unavailable=True)
     mod.CARRY_DAYS = 7
@@ -163,8 +163,8 @@ class RedFlagDay(Case):
         plain = self.status(tracking([]), morning(checkin(pain=0, pain_location="none", sharp=False)), hard_today())
         self.assertNotIn("red_flag_note", plain)
         for plans, read in (
-            (tracking([], store=MarkedStore(True)), morning(checkin(pain=0, pain_location="none", sharp=False))),
-            (tracking([]), morning(checkin(pain=0, pain_location="none", sharp=False), held=True)),
+            (tracking([], store=MarkedStore(("pain",))), morning(checkin(pain=0, pain_location="none", sharp=False))),
+            (tracking([]), morning(checkin(pain=0, pain_location="none", sharp=False), held=("pain",))),
         ):
             out = self.status(plans, read, hard_today())
             self.assertEqual(out["red_flag_note"], "Sharp pain was logged today. " + ds.RED_FLAG_REFERRAL_EN)
@@ -180,7 +180,7 @@ class RedFlagDay(Case):
         self.assertNotIn("red_flag_note", self.status(tracking([], day_pain=yesterday)))
 
     def test_on_race_day_it_comes_first_and_whole(self):
-        out = self.status(tracking([race(0)], store=MarkedStore(True)), text_format="markdown")
+        out = self.status(tracking([race(0)], store=MarkedStore(("pain",))), text_format="markdown")
         keys = list(out)
         self.assertLess(keys.index("red_flag_note"), keys.index("race_note"))
         self.assertIn(ds.RED_FLAG_REFERRAL_EN, out["red_flag_note"])
@@ -189,13 +189,45 @@ class RedFlagDay(Case):
         self.assertIn("- " + sc.md_escape(ds.RACE_NOTE_EN), lines)
 
     def test_a_rest_cap_says_it_already(self):
-        out = self.status(morning=morning(checkin(symptoms="chest_fever_aches"), held=True))
+        out = self.status(morning=morning(checkin(symptoms="chest_fever_aches"), held=("symptoms",)))
         self.assertNotIn("red_flag_note", out)
         self.assertEqual(sc.compact_json(out).count(ds.RED_FLAG_REFERRAL_EN), 1)
 
+    def test_symptoms_corrected_later_that_day_keep_the_sentence_and_name_the_right_kind(self):
+        for symptoms in ("none", "nose_throat"):
+            record = checkin(symptoms=symptoms)
+            plain = self.status(morning=morning(record))
+            for stores, held, start in (
+                ((), ("symptoms",), "Symptoms that mean rest were logged today. "),
+                (("pain",), ("symptoms",), "Sharp pain and symptoms that mean rest were logged today. "),
+                (
+                    ("pain", "symptoms"),
+                    ("pain", "symptoms"),
+                    "Sharp pain and symptoms that mean rest were logged today. ",
+                ),
+            ):
+                with self.subTest(symptoms=symptoms, stores=stores, held=held):
+                    out = self.status(tracking([], store=MarkedStore(stores)), morning(record, held=held))
+                    self.assertEqual(out["red_flag_note"], start + ds.RED_FLAG_REFERRAL_EN)
+                    self.assertNotIn("symptom_note", out)
+                    for key in DECIDED:
+                        self.assertEqual(out.get(key), plain.get(key), key)
+        sharp = checkin(symptoms="none", pain=3, pain_location="knee", sharp=True)  # its own sharp pain has no mark
+        out = self.status(morning=morning(sharp, held=("symptoms",)))
+        self.assertEqual(out["red_flag_note"], ds.RED_FLAG_DAY_EN["pain", "symptoms"])
+
+    def test_the_two_notes_never_speak_of_symptoms_together(self):
+        """Yesterday's symptoms told today: "skip training", not also "today's advice does not count them"."""
+        earlier = [ago(1, symptoms="chest_fever_aches")]
+        self.assertIn("symptom_note", self.status(morning=morning(None, earlier)))
+        self.assertIn("symptom_note", self.status(morning=morning(None, earlier, held=("pain",))))
+        out = self.status(morning=morning(None, earlier, held=("symptoms",)))
+        self.assertIn("red_flag_note", out)
+        self.assertNotIn("symptom_note", out)
+
     def test_an_older_report_and_a_failing_store(self):
-        read = morning(held=True)
-        out = self.status(tracking([], store=MarkedStore(True)), read, date=ago(1)["date"])
+        read = morning(held=("pain",))
+        out = self.status(tracking([], store=MarkedStore(("pain",))), read, date=ago(1)["date"])
         self.assertNotIn("red_flag_note", out)
         self.assertNotIn("red_flag_held", [c[0] for c in read.calls])
         with self.assertLogs(ds.log, "WARNING") as logs:
@@ -208,7 +240,7 @@ class RedFlagDay(Case):
         zone's date."""
         now = dt.datetime(2026, 3, 17, 23, 30, tzinfo=dt.timezone.utc)
         for tz, today in (("Europe/Athens", DAY), ("Etc/UTC", ago(1)["date"])):
-            read = morning(held=True)
+            read = morning(held=("pain",))
             out = self.status(morning=read, tz=tz, now=now)
             self.assertEqual((out["date"], "red_flag_note" in out), (today, True))
             self.assertEqual([c[1].isoformat() for c in read.calls if c[0] == "red_flag_held"], [today])

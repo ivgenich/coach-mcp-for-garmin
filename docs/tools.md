@@ -171,7 +171,8 @@ them: `config/enabled-tools.txt` and `GARMIN_ENABLED_TOOLS` cannot name them. No
     day's and the next day's `get_daily_status` advice ([rules version 4](daily-status.md#rules-version-4)).
   - From 1.4.4, when a call reports sharp pain, the answer's `note` tells Claude to say the red-flag sentence (a
     doctor's check before any training) again in its closing message. `log_checkin` does the same, also for `chest_fever_aches`. From 1.4.5
-    sharp pain holds for the whole date: a later call that day, `pain` 0 included, gets the sentence too.
+    both hold for the whole date: a later call that day, with `pain` 0 or milder or no symptoms too, gets the
+    sentence and says which of the two was logged, and so does today's `get_daily_status` (`red_flag_note`).
   - With `ACTIVITY_FEEDBACK=on` too (from 1.4.0, off by default), by Garmin `activity_id`: one record per
     activity with `rpe` and, for a swim, `equipment` and `lengths_override` from fixed lists, read back to you
     before it is stored, and `srpe` (RPE times moving minutes) in the answer. It never changes the daily advice

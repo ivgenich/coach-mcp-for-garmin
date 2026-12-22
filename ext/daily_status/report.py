@@ -374,7 +374,7 @@ def register_tools(app: Any, get_client: Callable[[], Any], key_mode: bool = Fal
         advice, store nothing they did not give, name no cause and say word
         for word: "That symptom needs a doctor's check before any training:
         skip training today, and if it is severe or getting worse, call your
-        local emergency number now." Logged pain is not a red flag: pass on
+        local emergency number now." Logged pain: red-flag note first, else
         pain_cap's advice.
 
         Today's training status, for "How am I today?" or "Should I train hard today?": readiness, recovery, load,

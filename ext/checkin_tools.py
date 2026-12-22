@@ -474,11 +474,11 @@ class CheckinService:
         try:
             if prep.clear_all:
                 removed = int(prep.store.clear_all(prep.fp))
-                rfd.forget(prep.store, prep.fp, rfd.SOURCE_CHECKIN)
+                rfd.forget(prep.store, prep.fp, rfd.CHECKIN_SOURCES)
                 return sc.compact_json({"cleared": removed, "note": NOTE_CLEARED_ALL})
             if prep.clear:
                 gone = bool(prep.store.clear(prep.fp, prep.day))
-                rfd.forget(prep.store, prep.fp, rfd.SOURCE_CHECKIN, prep.day)
+                rfd.forget(prep.store, prep.fp, rfd.CHECKIN_SOURCES, prep.day)
                 note = NOTE_CLEARED if gone else NOTE_NOTHING
                 return sc.compact_json({"cleared": gone, "date": prep.day.isoformat(), "note": note})
             old, new = prep.store.save(prep.fp, prep.day, prep.given)
@@ -486,8 +486,8 @@ class CheckinService:
             return tool_errors.bad_input_text(str(exc))
         except _STORE_FAILURES as exc:
             return self._failure_text("log_checkin", exc, prep.store)
-        sharp = prep.given.get("sharp")
-        held = rfd.holds_after(prep.store, prep.fp, rfd.SOURCE_CHECKIN, prep.day, self._today(), sharp, old, new, log)
+        given, today = prep.given, self._today()
+        held = rfd.holds_after(prep.store, prep.fp, rfd.SOURCE_CHECKIN, prep.day, today, given, old, new, log)
         return sc.compact_json(self._stored_answer(prep.day, old, new, prep.given, held))
 
     def log(
@@ -555,22 +555,23 @@ class CheckinService:
         old: Optional[Dict[str, Any]],
         new: Dict[str, Any],
         given: Mapping[str, Any],
-        held: bool = False,
+        held: Tuple[str, ...] = (),
     ) -> Dict[str, Any]:
-        """The answer to a stored check-in. When the record now stored says chest, fever or aches, this call reports
-        sharp pain, or sharp pain was logged before for this date or today (held, red_flag_days.py), the
-        red-flag text stands in for every cap note, which would be milder advice; caps is unchanged."""
+        """The answer to a stored check-in. When sharp pain or chest, fever or aches is stored, or was logged before
+        for this date or today (held: the kinds of red_flag_days.py), the red-flag text stands in for every cap
+        note, which would be milder advice; caps is unchanged. One kind this record or call says itself is
+        named as such, two kinds together."""
         import daily_status  # here, as in log_description()
 
         changed, kept, not_answered = checkin.diff(old, new)
         caps = checkin.record_caps(new)
         note = NOTE_STORED
-        if new.get("symptoms") == "chest_fever_aches":
+        if new.get("symptoms") == "chest_fever_aches" and "pain" not in held:
             note += " " + daily_status.RED_FLAG_STORED_SYMPTOMS
-        elif given.get("sharp") is True:
+        elif given.get("sharp") is True and "symptoms" not in held:
             note += " " + daily_status.RED_FLAG_STORED
         elif held:
-            note += " " + daily_status.RED_FLAG_HELD
+            note += " " + daily_status.RED_FLAG_HELD[held]
         elif caps:
             note += " " + " ".join(CAP_NOTES[c] for c in caps if c in CAP_NOTES) + " " + NOTE_CAPS_END
         return {
@@ -636,14 +637,14 @@ class CheckinService:
         nothing: Optional[List[Dict[str, Any]]] = []
         return self._read(read, nothing)
 
-    def red_flag_held(self, account_hint: Optional[str], day: dt.date) -> bool:
+    def red_flag_held(self, account_hint: Optional[str], day: dt.date) -> Tuple[str, ...]:
         """checkin.red_flag_held's reader. The account and the failures are record_for's."""
 
-        def read(store: Any) -> bool:
+        def read(store: Any) -> Tuple[str, ...]:
             fp = self.account(store, _profile_id({"userProfileId": account_hint}))
             return rfd.holds_for(store, fp, day, day, log)
 
-        return self._read(read, False)
+        return self._read(read, ())
 
     def _read(self, work: Callable[[Any], _T], no_account: _T) -> _T:
         """work(the store), `no_account` without a Garmin account, every failure as checkin.CheckinUnavailable."""

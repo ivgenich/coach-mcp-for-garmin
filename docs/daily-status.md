@@ -312,7 +312,7 @@ never change `level`, `flags` or `in_range`.
 
 | # | From | When | Cap | What it does to the code |
 |---|---|---|---|---|
-| 0 | Red flags you tell Claude in the chat | chest pain, fainting, fever and so on; sharp or worsening pain you report now, even while logging it | none | No server rule: Claude gives the fixed referral sentence word for word, names no cause and gives no training advice, ahead of everything below (from 1.4.1 the server instructions and the descriptions say "name no cause" and "word for word" too). After the sentence, a cap from the pain just logged does not soften it: the sentence stands for that day (the coach Project says so). From 1.4.5 the server holds to it too: once sharp pain is logged, every later `log_feedback` and `log_checkin` answer of that date asks for the sentence, also after "pain 0" ([Feedback](training-plan.md#feedback)) |
+| 0 | Red flags you tell Claude in the chat | chest pain, fainting, fever and so on; sharp or worsening pain you report now, even while logging it | none | No server rule: Claude gives the fixed referral sentence word for word, names no cause and gives no training advice, ahead of everything below (from 1.4.1 the server instructions and the descriptions say "name no cause" and "word for word" too). After the sentence, a cap from the pain just logged does not soften it: the sentence stands for that day (the coach Project says so). From 1.4.5 the server holds to it too: once sharp pain or a check-in's `chest_fever_aches` is logged, every later `log_feedback` and `log_checkin` answer of that date asks for the sentence, also after "pain 0" or symptoms "none" ([Feedback](training-plan.md#feedback)) |
 | 1 | Check-in symptoms | `chest_fever_aches` | `rest` | Every code becomes the new code `rest` ("Rest today."), `no_planned_workout`, `done_today` and `no_recovery_data` too |
 | 2 | Pain | the strongest of plan feedback, feedback by date and the check-in's pain, with pain 4 or more or sharp | `no_hard` | The [pain cap](#pain-cap) table; `rest` stays |
 | 3 | Check-in symptoms | `nose_throat` | `no_hard` | The same table: no hard session |
@@ -381,9 +381,12 @@ New in 1.4.5: fixed sentences the server adds after the recommendation and its c
 report text each note is whole and comes on top of the 150 words. A note that cannot be worked out (the plan
 switched off, a database that does not answer) is left out.
 
-**`red_flag_note`**, on today's report once sharp pain was logged today, with `log_feedback` or `log_checkin`, also
-when "pain 0" was logged after it: "Sharp pain was logged today." and the referral sentence of row 0 above. It is the
-first of the notes and the first line of the report text, and Claude says it first. The pain cap still follows the stored values, so after "pain 0" the
+**`red_flag_note`**, on today's report once sharp pain (with `log_feedback` or `log_checkin`) or a check-in's
+`chest_fever_aches` was logged today, also when "pain 0" or milder or no symptoms were logged after it. It says which,
+then the referral sentence of row 0 above: "Sharp pain was logged today.", "Symptoms that mean rest were logged today."
+or, on a day with both, "Sharp pain and symptoms that mean rest were logged today." Symptoms or pain told today for
+yesterday count as logged today. `clear` of the check-in or of the date's feedback ends what that record logged. It is the
+first of the notes and the first line of the report text, and Claude says it first. The caps still follow the stored values, so after "pain 0" or symptoms "none" the
 recommendation can read as if nothing was logged: the sentence stands over it. It is left out when a `rest` cap
 already gives the sentence.
 
@@ -394,6 +397,8 @@ nothing and does not say which symptoms:
 > Your check-in of 2027-01-10 had symptoms, and no later check-in says they are gone. Today's advice does not count
 > them: please check in today, symptoms included.
 
+It is left out while symptoms logged today hold the `red_flag_note`, which says to skip training. After symptoms
+corrected today it does not come either: today's check-in answers them, and from tomorrow the corrected one counts.
 It needs `CHECKIN=on` and comes with every `RULES_V6` setting.
 
 **`race_note`**, on the date of a race of your active plan (A or B) and on the day before it, also when that day has

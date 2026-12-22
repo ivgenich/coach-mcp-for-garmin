@@ -122,7 +122,7 @@ RED_FLAG_NOTE = (
     "Red flags: if the athlete reports in this chat chest pain or pressure, fainting or near-fainting, "
     "palpitations, fever, shortness of breath at rest, or sharp or worsening pain, give no training advice, store "
     'nothing they did not give, name no cause and say word for word: "' + RED_FLAG_REFERRAL_EN + '" '
-    "Logged pain is not a red flag: pass on pain_cap's advice."
+    "Logged pain: red-flag note first, else pain_cap's advice."
 )
 # 1.4.1 (review D5): the tools that store pain (log_feedback, log_checkin) start their own text with this, so pain
 # the athlete calls sharp while logging it gets the red-flag sentence first; pain_cap's advice is for pain logged
@@ -140,13 +140,18 @@ RED_FLAG_STORED = "Sharp pain reported now is a red flag" + _SAY_AGAIN
 # 1.4.5 (the owner's decision): once sharp pain is logged, the sentence holds for that whole date. What is stored
 # decides, not only the call's arguments (red_flag_days.py), so a later call that corrects the place, adds the effort
 # or gives pain 0 gets this note, never a milder one. Until 1.4.4 such a call got the usual note.
-RED_FLAG_HELD = (
-    "Sharp pain was logged for this date or earlier today; the red flag holds for the whole day, also after a later "
-    "answer of less or no pain" + _SAY_AGAIN
-)
+# The key is the kinds red_flag_days.py gives; the symptoms are not called a red flag (see RED_FLAG_STORED_SYMPTOMS).
+RED_FLAG_HELD = {
+    ("pain",): "Sharp pain was logged for this date or earlier today; the red flag holds for the whole day, also after "
+    "a later answer of less or no pain" + _SAY_AGAIN,
+    ("symptoms",): "Symptoms that mean rest were logged for this date or earlier today; that holds for the whole day, "
+    "also after a later answer of milder or no symptoms" + _SAY_AGAIN,
+    ("pain", "symptoms"): "Sharp pain and symptoms that mean rest were logged for this date or earlier today; that "
+    "holds for the whole day, also after a later answer that corrects them" + _SAY_AGAIN,
+}
 # log_checkin only: the stored symptoms whose cap is "rest"; get_daily_status gives the same sentence
 # (CAP_ADVICE_REST_EN). It names no symptom: the group holds unusual tiredness too, and a longer list here would teach
-# the model more red flags than RED_FLAG_NOTE has (1.4.5). A check-in corrected to other symptoms ends it.
+# the model more red flags than RED_FLAG_NOTE has (1.4.5). Corrected to other symptoms that day: RED_FLAG_HELD.
 RED_FLAG_STORED_SYMPTOMS = "The symptoms in this check-in mean rest" + _SAY_AGAIN
 
 # Rules v5 (1.3.0), the morning check-in (CHECKIN=on, ext/checkin.py). The fields of a record (null: not answered)
@@ -341,9 +346,13 @@ RACE_NOTE_EN = (
     "These rules judge training days, not a race: this level and recommendation do not say whether or how to race. "
     "A red flag, a symptom or logged pain still comes first."
 )
-# red_flag_note: on today's report once sharp pain was logged today (log_feedback or log_checkin), whatever was logged
-# after it (RED_FLAG_HELD's rule). The caps and the recommendation stay what the stored values give.
-RED_FLAG_DAY_EN = "Sharp pain was logged today. " + RED_FLAG_REFERRAL_EN
+# red_flag_note: on today's report once sharp pain or a check-in's chest_fever_aches was logged today, whatever was
+# logged after it (RED_FLAG_HELD's rule and keys). The caps and the recommendation stay what the stored values give.
+RED_FLAG_DAY_EN = {
+    ("pain",): "Sharp pain was logged today. " + RED_FLAG_REFERRAL_EN,
+    ("symptoms",): "Symptoms that mean rest were logged today. " + RED_FLAG_REFERRAL_EN,
+    ("pain", "symptoms"): "Sharp pain and symptoms that mean rest were logged today. " + RED_FLAG_REFERRAL_EN,
+}
 # symptom_note: on today's report, SYMPTOM_NOTE_DAYS days after the latest check-in that answered symptoms with one of
 # the two symptom groups. It names no group, caps nothing and says that the advice did not count that check-in.
 SYMPTOM_NOTE_DAYS = 3

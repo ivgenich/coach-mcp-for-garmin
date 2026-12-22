@@ -628,13 +628,12 @@ class PlanService:
         hold = pain_v >= HOLD_PAIN or sharp_v
         note = NOTE_HOLD if hold else NOTE_FEEDBACK
         day, today = _iso_day(session.get("date")), self._today()
-        held = day is not None and rfd.holds_after(
-            store, fp, rfd.SOURCE_SESSION, day, today, sharp, old, {"sharp": sharp_v}, log
-        )
-        if sharp is True and sharp_v:  # reported in this call
+        given, new = {"sharp": sharp}, {"sharp": sharp_v}
+        held = rfd.holds_after(store, fp, rfd.SOURCE_SESSION, day, today, given, old, new, log) if day else ()
+        if sharp is True and sharp_v and "symptoms" not in held:  # reported in this call
             note = NOTE_HOLD_SHARP
         elif held:  # logged before, for this date or today (1.4.5)
-            note = NOTE_HELD
+            note = NOTE_HELD[held]
         answer = {
             "stored": True,
             "updated": not created,
@@ -691,7 +690,7 @@ class PlanService:
                 return no_account_text(store)
             if clear:
                 removed = store.clear_day_feedback(fp, day)
-                rfd.forget(store, fp, rfd.SOURCE_DATE, day)
+                rfd.forget(store, fp, (rfd.SOURCE_DATE,), day)
                 note = NOTE_DAY_CLEARED if removed else NOTE_DAY_NOTHING
                 return sc.compact_json({"cleared": removed, "date": day.isoformat(), "note": note})
             got = store.day_feedback(fp, day, day)
@@ -713,12 +712,12 @@ class PlanService:
             return _store_error_text(store) if store is not None else TEXT_DB
         rpe_v, pain_v, location, sharp_v = merged
         note = NOTE_DAY_PAIN if pain_v >= HOLD_PAIN or sharp_v else NOTE_DAY
-        new = {"sharp": sharp_v}
-        held = rfd.holds_after(store, fp, rfd.SOURCE_DATE, day, self._today(), sharp, got[0] if got else None, new, log)
-        if sharp is True and sharp_v:  # reported in this call
+        given, old, new = {"sharp": sharp}, got[0] if got else None, {"sharp": sharp_v}
+        held = rfd.holds_after(store, fp, rfd.SOURCE_DATE, day, self._today(), given, old, new, log)
+        if sharp is True and sharp_v and "symptoms" not in held:  # reported in this call
             note = NOTE_DAY_SHARP
         elif held:  # logged before, for this date or today (1.4.5)
-            note = NOTE_DAY_HELD
+            note = NOTE_DAY_HELD[held]
         answer: Dict[str, Any] = {
             "stored": True,
             "updated": not created,

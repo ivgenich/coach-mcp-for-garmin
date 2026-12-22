@@ -252,7 +252,8 @@ NOTE_HOLD = (
     "guidance, not medical advice."
 )
 NOTE_HOLD_SHARP = "Feedback stored; progression_hold is true. " + ds.RED_FLAG_STORED
-NOTE_HELD = "Feedback stored. " + ds.RED_FLAG_HELD  # 1.4.5: sharp pain logged before, for this date or today
+# 1.4.5: a red flag logged before, for this date or today; by its kinds (ds.RED_FLAG_HELD)
+NOTE_HELD = {kinds: "Feedback stored. " + text for kinds, text in ds.RED_FLAG_HELD.items()}
 NOTE_DAY = "Feedback for this date stored. Numbers only; nothing else from the conversation is kept."
 NOTE_DAY_PAIN = (
     "Feedback for this date stored. Pain of 4 or more, or sharp pain: get_daily_status advises no hard session on "
@@ -261,7 +262,7 @@ NOTE_DAY_PAIN = (
 )
 NOTE_DAY_SHARP = "Feedback for this date stored. " + ds.RED_FLAG_STORED
 NOTE_ACTIVITY_HELD = ds.RED_FLAG_HELD  # after NOTE_ACTIVITY: the activity form stores no pain, the day's red flag stays
-NOTE_DAY_HELD = "Feedback for this date stored. " + ds.RED_FLAG_HELD
+NOTE_DAY_HELD = {kinds: "Feedback for this date stored. " + text for kinds, text in ds.RED_FLAG_HELD.items()}
 NOTE_DAY_PLAN = (
     "The active plan has a session on this date (plan_sessions): if this was that session, also log it with its "
     "workout_key, so the plan's progression hold sees it."

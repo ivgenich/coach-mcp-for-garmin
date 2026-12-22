@@ -1,6 +1,7 @@
 """Tests for red_flag_days.py: the marks on each store (memory, the local file, Postgres with
-COACH_TEST_DATABASE_URL) and the notes of log_feedback and log_checkin after sharp pain (1.4.5): the sentence holds
-for the whole date, across both tools, after a correction and after "no pain"; a clear ends it; a store that fails
+COACH_TEST_DATABASE_URL) and the notes of log_feedback and log_checkin after sharp pain, or a check-in's
+chest_fever_aches (1.4.5): the sentence holds for the whole date, across both tools, after a correction and after "no
+pain" or "none", and names the right kind; a clear ends it; a store that fails
 never fails the answer.
 
     cd ext && python3 -m unittest discover -s tests -t tests -p test_red_flag_days.py
@@ -72,6 +73,7 @@ class Contract:
         self.writer.mark_red_flag(self.other, rfd.SOURCE_CHECKIN, TODAY, TODAY)
         self.writer.clear_red_flag(self.fp, rfd.SOURCE_DATE, TODAY)
         self.writer.clear_red_flag(self.fp, rfd.SOURCE_SESSION, TODAY)
+        self.writer.clear_red_flag(self.fp, rfd.SOURCE_SYMPTOMS, TODAY)
         self.writer.clear_red_flag(self.fp, rfd.SOURCE_CHECKIN, YESTERDAY)
         self.assertFalse(self.reader.red_flag_held(self.fp, YESTERDAY))
         self.assertTrue(self.reader.red_flag_held(self.fp, TODAY))  # the check-in's of today
@@ -85,6 +87,18 @@ class Contract:
         self.assertTrue(self.reader.red_flag_held(self.fp, TODAY))
         self.writer.mark_red_flag(self.fp, rfd.SOURCE_DATE, days(rfd.MARK_DAYS + 1), days(rfd.MARK_DAYS + 1))
         self.assertFalse(self.reader.red_flag_held(self.fp, TODAY))
+
+    def test_each_kind_is_named_and_a_day_holds_both(self):
+        self.writer.mark_red_flag(self.fp, rfd.SOURCE_SYMPTOMS, YESTERDAY, TODAY)
+        self.assertEqual(self.reader.red_flag_held(self.fp, TODAY), (rfd.KIND_SYMPTOMS,))
+        for source in (rfd.SOURCE_SESSION, rfd.SOURCE_DATE, rfd.SOURCE_CHECKIN):
+            self.writer.mark_red_flag(self.other, source, TODAY, TODAY)
+            self.assertEqual(self.reader.red_flag_held(self.other, TODAY), (rfd.KIND_PAIN,))
+        self.writer.mark_red_flag(self.fp, rfd.SOURCE_CHECKIN, TODAY, TODAY)
+        self.assertEqual(self.reader.red_flag_held(self.fp, TODAY), rfd.KINDS)
+        self.assertEqual(self.reader.red_flag_held(self.fp, YESTERDAY), (rfd.KIND_SYMPTOMS,))
+        self.writer.clear_red_flag(self.fp, rfd.SOURCE_SYMPTOMS)
+        self.assertEqual(self.reader.red_flag_held(self.fp, TODAY), (rfd.KIND_PAIN,))
 
     def test_bad_values_are_refused_before_the_store(self):
         for args in ((self.fp[:20], "d", TODAY), (self.fp, "x", TODAY), (self.fp, "d", "2026-12-01")):
@@ -111,6 +125,14 @@ class MemoryMarks(Contract, unittest.TestCase):
         key = rfd.key(self.fp, rfd.SOURCE_DATE, TODAY)
         self.assertRegex(key, r"^[a-z0-9_.:-]{1,64}$")  # 001_history_store.sql's CHECK
         self.assertEqual(key, f"red_flag:2026-12-01:d:{self.fp[:32]}")
+        self.assertEqual(len(rfd.key(self.fp, rfd.SOURCE_SYMPTOMS, TODAY)), len(key))
+
+    def test_a_key_of_an_unknown_kind_is_left_alone(self):
+        odd = f"red_flag:2026-12-01:q:{self.fp[:32]}"
+        self.writer.meta[odd] = "2026-12-01"
+        self.assertEqual(self.reader.red_flag_held(self.fp, TODAY), ())
+        self.writer.retention(dt.datetime(2027, 6, 1, tzinfo=UTC))
+        self.assertIn(odd, self.writer.meta)
 
 
 class LocalFileMarks(Contract, unittest.TestCase):
@@ -179,7 +201,7 @@ class Notes(Tools):
         self.holds(self.sharp())
         self.holds(self.checkin(feel=4, pain=0))
         out = self.feedback(workout_key="20261202-run", rpe=4)
-        self.assertEqual((out["progression_hold"], out["note"]), (False, pt.NOTE_HELD))
+        self.assertEqual((out["progression_hold"], out["note"]), (False, pt.NOTE_HELD["pain",]))
 
     def test_from_the_check_in_to_the_feedback(self):
         self.holds(self.checkin(pain=3, pain_location="knee", sharp=True))
@@ -246,9 +268,48 @@ class Notes(Tools):
     def test_the_symptom_note_follows_the_record_and_names_no_symptom(self):
         self.holds(self.checkin(symptoms="chest_fever_aches"))
         self.holds(self.checkin(feel=2))
-        self.ends(self.checkin(symptoms="none"))
-        for word in ("chest", "fever", "aches", "tired", "red flag"):
-            self.assertNotIn(word, ds.RED_FLAG_STORED_SYMPTOMS.lower())
+        for text in (ds.RED_FLAG_STORED_SYMPTOMS, ds.RED_FLAG_HELD["symptoms",], ds.RED_FLAG_DAY_EN["symptoms",]):
+            for word in ("chest", "fever", "aches", "tired", "red flag", "pain"):
+                self.assertNotIn(word, text.lower())
+
+    def test_corrected_symptoms_hold_in_every_form_and_a_clear_ends_them(self):
+        for milder in ("none", "nose_throat"):
+            self.checkin(symptoms="chest_fever_aches")
+            out = self.checkin(symptoms=milder)
+            self.holds(out)
+            self.assertIn(ds.RED_FLAG_HELD["symptoms",], out["note"])
+            self.assertIn(pt.NOTE_DAY_HELD["symptoms",], self.feedback(date=self.DAY, rpe=4)["note"])
+            session = self.feedback(workout_key="20261202-run", rpe=4)
+            self.assertEqual((session["progression_hold"], session["note"]), (False, pt.NOTE_HELD["symptoms",]))
+            self.assertEqual(self.check.red_flag_held(PROFILE, TODAY), ("symptoms",))
+            self.feedback(date=self.DAY, clear=True)  # another record: the check-in's mark stays
+            self.holds(self.checkin(feel=3))
+            self.checkin(date=self.DAY, clear=True)
+            self.assertEqual(self.check.red_flag_held(PROFILE, TODAY), ())
+            self.ends(self.checkin(feel=3))
+        self.checkin(symptoms="chest_fever_aches", pain=3, pain_location="knee", sharp=True)
+        self.checkin(clear_all=True)
+        self.assertEqual([k for k in self.store.meta if k.startswith(rfd.PREFIX)], [])
+
+    def test_a_day_with_both_names_both(self):
+        both = ("pain", "symptoms")
+        self.checkin(symptoms="chest_fever_aches")
+        self.checkin(symptoms="none")
+        self.assertIn(pt.NOTE_DAY_HELD[both], self.sharp()["note"])
+        out = self.checkin(symptoms="chest_fever_aches")  # said again: the pain of the other record is still named
+        self.assertIn(ds.RED_FLAG_HELD[both], out["note"])
+        self.assertEqual(self.feedback(workout_key="20261202-run", rpe=4)["note"], pt.NOTE_HELD[both])
+
+    def test_symptoms_stored_before_the_marks_hold_when_corrected(self):
+        self.checkins.save(self.fp, TODAY, {"symptoms": "chest_fever_aches"})  # 1.4.4 stored it: no mark
+        self.holds(self.checkin(symptoms="none"))
+        self.holds(self.checkin(feel=4))
+
+    def test_the_day_after_corrected_symptoms_is_a_new_date(self):
+        self.checkin(symptoms="chest_fever_aches")
+        self.checkin(symptoms="none")
+        self.today = days(1)
+        self.ends(self.checkin(feel=4))
 
 
 if __name__ == "__main__":

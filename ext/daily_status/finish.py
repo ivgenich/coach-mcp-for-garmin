@@ -134,7 +134,7 @@ class Earlier(NamedTuple):
     the store cannot give the span whole) and whether sharp pain was logged today (today's report only)."""
 
     records: Optional[List[Any]]
-    red_flag: bool
+    red_flag: Tuple[str, ...]
 
 
 def _read_earlier(day: dt.date, account: Optional[str], is_today: bool) -> Earlier:
@@ -143,7 +143,7 @@ def _read_earlier(day: dt.date, account: Optional[str], is_today: bool) -> Earli
     start = day - dt.timedelta(days=int(module.CARRY_DAYS))
     records = module.checkins_between(account, start, day - dt.timedelta(days=1))
     held = getattr(module, "red_flag_held", None) if is_today else None
-    return Earlier(records if isinstance(records, list) else None, bool(held(account, day)) if held else False)
+    return Earlier(records if isinstance(records, list) else None, tuple(held(account, day)) if held else ())
 
 
 async def earlier_checkins(
@@ -272,10 +272,10 @@ async def finish_status(
         _rules_v6(status, day, record, records, facts)
     notes: Dict[str, Any] = {"race_note": race_note(facts.races)}
     if is_today:  # these two speak of today
-        held = facts.red_flag or (earlier is not None and earlier.red_flag)
+        held = facts.red_flag + (earlier.red_flag if earlier is not None else ())
         notes["red_flag_note"] = red_flag_note(status, record, facts.pain, held)
         if mode != "on":  # rules v6 carries the cap itself, with its own advice
-            notes["symptom_note"] = symptom_note(day, record, records)
+            notes["symptom_note"] = symptom_note(day, record, records, held)
     put_notes(status, notes)
     if records is not None and mode == "shadow":  # rules v6 in shadow: one log line, never the answer
         try:

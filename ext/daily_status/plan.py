@@ -224,7 +224,7 @@ def _daily_plan_lookup(
         List[Dict[str, Any]],
         Optional[Dict[str, Any]],
         Optional[Dict[str, Any]],
-        bool,
+        Tuple[str, ...],
     ]
 ]:
     pid = profile_id(payloads)
@@ -249,7 +249,7 @@ def _daily_plan_lookup(
         pain = stronger_pain(pain, day_pain_out(by_date(store, account, day, state=state)))
     where = getattr(module, "plan_context", None)
     context = plan_context_out(where(store, account, day, state=state)) if where is not None else None
-    held = day == today and red_flag_days.holds_for(store, account, day, today, log)
+    held = red_flag_days.holds_for(store, account, day, today, log) if day == today else ()
     return session, ours, [s for s in sessions or [] if isinstance(s, dict)], pain, context, held
 
 
@@ -292,7 +292,7 @@ class PlanFacts(NamedTuple):
     hard_left: bool
     swap_key: Optional[str]
     races: Sequence[Mapping[str, Any]] = ()
-    red_flag: bool = False
+    red_flag: Tuple[str, ...] = ()
 
 
 def plan_hard_key(
