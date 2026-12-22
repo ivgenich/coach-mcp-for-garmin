@@ -249,6 +249,28 @@ class Limits(unittest.TestCase):
         self.assertEqual(sorted(kinds), ["build_week", "index_day", "rebuild", "sweep"])
 
 
+class CooldownGauge(tw.Base):
+    def sent(self, guard):
+        out = []
+        tele = types.SimpleNamespace(metric_gauge=lambda name, value, attrs=None: out.append((name, value, attrs)))
+        self.make({}, telemetry=tele, guard=guard).maybe_reap()
+        return [row for row in out if row[0] == "coach.garmin.cooldown.active"]
+
+    def test_the_worker_reports_an_expired_login_with_no_tool_call(self):
+        name = "coach.garmin.cooldown.active"
+        guard = types.SimpleNamespace(cooldown=lambda: (time.time() + 60, "login"))
+        self.assertEqual(self.sent(guard), [(name, 1, {"coach.error_group": "login"})])
+        guard = types.SimpleNamespace(cooldown=lambda: (None, None))
+        self.assertEqual(self.sent(guard), [(name, 0, {})])
+        self.assertEqual(self.sent(None), [])
+
+    def test_a_guard_that_cannot_answer_never_stops_the_worker(self):
+        def broken():
+            raise RuntimeError("database down")
+
+        self.assertEqual(self.sent(types.SimpleNamespace(cooldown=broken)), [])
+
+
 class RealProcess(unittest.TestCase):
     """main() with stand-ins for the database modules: a handler that never returns, in a process of its own."""
 

@@ -322,7 +322,7 @@ With tracing on ([tracing.md](tracing.md)) the worker sends:
 - one span per job (`history.job`, with the kind, the attempt and how long it waited in the
   queue), joined to the scheduler's trace;
 - `coach.jobs` (finished jobs by kind and status), `coach.queue.wait`,
-  `coach.queue.depth` (jobs by status) and `coach.queue.oldest_age`. The dashboard alerts on
+  `coach.queue.depth` (jobs by status), `coach.queue.oldest_age` and `coach.garmin.cooldown.active`. The dashboard alerts on
   any failed job and on a ready job older than a day.
 
 Without tracing, the worker's log says what it does (job ids, kinds and fixed error groups;

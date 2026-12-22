@@ -226,6 +226,18 @@ def _metric(telemetry, kind: str, name: str, value, attrs: dict) -> None:
             fn(name, value, attrs=attrs)
 
 
+def record_cooldown(telemetry, guard) -> None:
+    """Gauge: 1 while a Garmin cooldown is on, with its group (the app sends it too, but only on a tool call; here a
+    login the worker found expired shows before anyone asks a question)."""
+    read = getattr(guard, "cooldown", None)
+    if not callable(read):
+        return
+    until, group = read()
+    active = until is not None and until > time.time()
+    attrs = {"coach.error_group": group} if active and group in tool_errors.GROUPS else {}
+    _metric(telemetry, "gauge", "coach.garmin.cooldown.active", 1 if active else 0, attrs)
+
+
 def record_queue_stats(telemetry, stats: dict) -> None:
     """Gauges: jobs by status and the oldest ready job's age (Grafana alerts on failed > 0 and age > 1 day)."""
     for status in jobqueue.STATUSES:
@@ -329,6 +341,7 @@ class Worker:
         if self.telemetry is not None:
             try:
                 record_queue_stats(self.telemetry, self.queue.stats())
+                record_cooldown(self.telemetry, self.guard)
             except Exception as exc:  # noqa: BLE001
                 log.debug("worker: queue stats failed (%s)", type(exc).__name__)
 

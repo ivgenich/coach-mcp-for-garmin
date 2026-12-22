@@ -1106,6 +1106,7 @@ def patch(garmin_auth="full"):
     _merge_checkin_effects(tool_annotations, checkin_tool_names(_FEATURES))
     courses.register_tools = register_tools
     _keep_tools_on_the_loop()
+    garmin_notices.install_readyz(_garmin_outcomes)  # /readyz names a login that expired since the start
     upstream_fit.install()  # get_activity_fit_data: 8 MB, 300,000 messages, 120,000 rows, 20 s (both modes)
     if not keyed:
         # Full mode: no Garmin request leaves with a path a caller bent (key mode's client refuses its own),
@@ -1361,8 +1362,7 @@ def _garmin_login_state():
 
 def _garmin_outcomes():
     """How the last Garmin calls ended (garmin_notices.Outcomes), for the setup page's dashboard."""
-    guard = _GUARD
-    return guard.outcomes() if guard is not None else garmin_notices.Outcomes()
+    return _GUARD.outcomes() if _GUARD is not None else garmin_notices.Outcomes()
 
 
 def _status_path(environ):
