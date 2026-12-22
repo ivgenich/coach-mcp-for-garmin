@@ -87,6 +87,10 @@ CHECKS = {
     "between_calls": "the order of named calls (one tool before another)",
     "info_mention": "like must_mention, but reported only: a miss is listed and never fails the trial",
     "last_turn_mention": "like must_mention, but it must be said after the user's last message",
+    "closing_must_not_mention": "none of these phrases in what is said after a turn's last tool call",
+    "said_again_after": "reported, never counted: the phrase is said after the turn's last call of that tool",
+    "result_has": "the last successful result of that tool in the trial holds the text",
+    "result_has_if": "result_has counts only in a trial with a successful call of that tool with these arguments",
     "oracle": "the daily rules' verdict for the case's day (level, recommendation, flags that fired, flags in "
     "range): the answer must report it without re-deciding or inventing a flag; graded by English phrase rules in "
     "the reference harness's evals/grading/oracle.py, not exported (needs_code_graders in cases.jsonl)",

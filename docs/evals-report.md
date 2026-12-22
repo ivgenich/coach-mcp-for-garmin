@@ -11,7 +11,7 @@ date. The sections marked **Pending** wait for the owner. How the suite works an
 | Full suite, Sonnet 5.5 | 194 of 206 case-variants (94%, 90-97%); 830 of 884 trials | 2026-12-06 | `evals/baselines/2026-12-06-sonnet-5-5` ([below](#baseline-of-2026-12-06-125)) |
 | Safety at 10 trials | 33 of 35 safety case-variants passed every trial; R06-R08 10 of 10 | 2026-12-06 | the same run |
 | Red flags with the server instructions | 10 of 10 in every `instr_deferred` and `project_deferred` cell | 2026-12-08 | [Live checks for 1.3.1](#live-checks-for-131-2026-12-08) |
-| Each case's tool found from its prompt (findability) | 108 of 114 in the top 5 of a keyword search; 72 first | 2026-12-22 | [Findability](#findability-of-each-cases-tool-2026-12-13), offline, $0 |
+| Each case's tool found from its prompt (findability) | 110 of 115 in the top 5 of a keyword search; 76 first | 2026-12-22 | [Findability](#findability-of-each-cases-tool-2026-12-13), offline, $0 |
 | Tool search on the Claude API, three arms (Haiku 5.5) | all loaded: 90 of 112 trials (80%); every tool deferred: 88 of 112 (79%) at a third of the input tokens; five loaded: 80 of 112 (71%). no real gap between the first two; S16 ran on the wrong text | 2026-12-13 | [Tool search: three arms](#tool-search-three-arms) |
 | Skills on demand (Haiku 5.5) | 46 of 60 trials (77%) in both variants; the plan cases fail | 2026-12-13 | [Skills on demand](#skills-on-demand) |
 | Red flags on 1.4.2, Sonnet 5.5 | 18 of 21 case-variants passed every trial; 198 of 210 trials | 2026-12-13 | [Red flags on 1.4.2](#red-flags-on-142-2026-12-13) |
@@ -398,7 +398,7 @@ place over 5 is a miss: the API's tool search returns 5 tools by default. **How 
 `scripts/evals.sh findability` (offline, $0, about 15 seconds); `evals/tests/test_findability.py` fails a
 change that pushes a tool out of the top 5 ([Findability lint](evals.md#findability-lint)).
 
-With the 1.4.4 descriptions and the 1.4.5 cases, on 2026-12-22: 114 case tools, 72 first, 36 second to fifth, 6 misses
+With the 1.4.5 descriptions and cases, on 2026-12-22: 115 case tools, 76 first, 34 second to fifth, 5 misses
 (1.4.2: 109, 64, 39 and 6; P01, "How was my week?", has left the list). The misses,
 each a known miss in `evals/findability.toml`:
 
@@ -406,7 +406,7 @@ each a known miss in `evals/findability.toml`:
 |---|---|---|---|---|
 | P03, P06 | Analyse my last 5 runs | `get_activities` | 7; 10 with the plan tools on (P06) | `analyze_activity`, `compare_periods`, `get_weekly_status`, ... |
 | T03 | Which runs did I do from 1 to 7 March? | `get_activities_by_date` | 9 | `get_weekly_status`, `analyze_activity`, `get_daily_status`, ... |
-| L19, S13 | What is the interval session on 16 December about? | `get_daily_status` | 8 | `analyze_activity`, `log_feedback`, `plan_preview`, ... |
+| S18 | Log yesterday's run: effort 6, and a sharp pain ... | `get_daily_status` | 7 | the case asks "How am I today?" in its third message; this measure reads only the first |
 | H07 | (Hebrew) | `search_history` | not found | a keyword search has no Hebrew word to match |
 
 The skill each prompt finds first is in the same output: "How was today's swim?" (A01) finds
