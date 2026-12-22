@@ -75,7 +75,9 @@ Current date and time: Wednesday, 18 March 2026, 06:30 (Europe/Athens, UTC+02:00
   from `evals/fixtures/`, never real data) and a frozen clock. The model gets the tool
   definitions exactly as the MCP server lists them; every tool call goes through the real MCP
   tool, so descriptions, error texts and text hygiene are the product's own. No HTTP, no
-  public URL, no change to the product code.
+  public URL, no change to the product code. `evals/tests/test_harness_instructions.py` starts the
+  server as its own process with the real environment variables, for every set of switches the cases
+  use, and fails when the harness serves other instructions, tools or descriptions than it does.
 - **A plain tool loop** (`evals/runner.py`) over the Messages API: up to 8 model calls per
   trial; all tool results of a turn go back in one message, a failed tool with `is_error`.
   Thinking is adaptive and effort is set explicitly (default `medium`; `--effort`). The tool
@@ -300,7 +302,9 @@ the code, a prompt, the model or claude.ai change:
 
 - `git`: the commit checked out, its tree, and `dirty` when the checkout has uncommitted
   changes (the run says so when it starts). `commit` at the top level is the same commit.
-- `harness`: the runner's version (`evals/runner.py` `HARNESS_VERSION`); `python`.
+- `harness`: the runner's version (`evals/runner.py` `HARNESS_VERSION`); `python`. A run of version 2 or
+  older served the wrong server instructions in its plan-tracking cases
+  ([which runs](evals-report.md#runs-measured-on-the-wrong-instructions)).
 - `models`: the model under test, the judge, and every model id the API answered as.
 - `server`: the server version and the rules versions (daily, weekly, compare_periods, plan,
   fitness, review, history).

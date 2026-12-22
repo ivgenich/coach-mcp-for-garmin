@@ -360,7 +360,7 @@ def _start(
     stack.enter_context(mock.patch.object(ext.tool_errors, "new_ref", lambda: FIXED_REF))
     if history != "off":
         history_fixture.install(stack, ext.launch, history, moment.date(), keyed)
-    store = plan_fixture.install(stack, ext.launch, writes, plan) if plan != "off" else None
+    store = plan_fixture.install(stack, ext.launch, writes, plan, history) if plan != "off" else None
     checkins = checkin_fixture.install(stack, ext.launch, checkin, store, moment.date()) if checkin != "off" else None
     analyses = analysis_fixture.install(stack, ext.launch, analysis) if analysis != "off" else None
 
