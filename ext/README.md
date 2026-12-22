@@ -322,7 +322,7 @@ the container test on your computer (it needs `python3.10` and `python3.14`). It
 venvs and tools in `CI_CACHE`, by default `${XDG_CACHE_HOME:-$HOME/.cache}/coach-mcp-ci`:
 
 ```sh
-scripts/ci-local.sh --setup     # once, and after a pin changes (about 1 minute)
+scripts/ci-local.sh --setup     # once, and after a pin changes: the other runs stop until then (about 1 minute)
 scripts/ci-local.sh             # every CI step except the container test
 CACHE="${CI_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/coach-mcp-ci}"
 python3.10 -B scripts/ci-unittest.py                                              # stdlib leg
