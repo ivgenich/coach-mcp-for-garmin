@@ -328,3 +328,14 @@ _PAIN_KEYS = ("workout_key", "date", "role", "sport", "pain", "pain_location", "
 
 # Pain at or above this, or sharp pain (plan_tracking.PAIN_CAP; log_feedback's progression_hold, review rule A6).
 PAIN_CAP_THRESHOLD = 4
+
+# --- the notes beside the rules (1.4.5, notes.py) ---------------------------------------------------------------
+#
+# race_note: on the date of a race of the active plan and the day before it. The owner's decision: the level, the
+# flags and the recommendation stay what the rules give, and this one sentence says what they are for. No number, no
+# pacing and nothing on whether to race. The words are the owner's to approve: they are here and nowhere else.
+RACE_NOTE_DAYS = 1
+RACE_NOTE_EN = (
+    "These rules judge training days, not a race: this level and recommendation do not say whether or how to race. "
+    "A red flag, a symptom or logged pain still comes first."
+)

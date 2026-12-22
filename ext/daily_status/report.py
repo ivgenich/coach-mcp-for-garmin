@@ -392,8 +392,8 @@ def register_tools(app: Any, get_client: Callable[[], Any], key_mode: bool = Fal
         one, never fill one in. "plan_swap": offer plan_review_week's swap;
         change nothing. "in_range": the rules that found nothing; "explain":
         per fired flag, its value, threshold and the smallest change that
-        clears it; use it when asked. "plan_context": the plan's week, phase
-        and races.
+        clears it; use it when asked. "race_note": give its note_en word for
+        word.
 
         Args:
             date: YYYY-MM-DD; empty: today (server time zone).

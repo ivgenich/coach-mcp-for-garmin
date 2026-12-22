@@ -113,6 +113,8 @@ from daily_status.consts import (
     PAIN_FROM_PLAN as PAIN_FROM_PLAN,
     PLAN_SWAP_CAPS as PLAN_SWAP_CAPS,
     PLAN_TIMEOUT_S as PLAN_TIMEOUT_S,
+    RACE_NOTE_DAYS as RACE_NOTE_DAYS,
+    RACE_NOTE_EN as RACE_NOTE_EN,
     RECOMMENDATION_EN as RECOMMENDATION_EN,
     RED_FLAG_HELD as RED_FLAG_HELD,
     RED_FLAG_LOG as RED_FLAG_LOG,
@@ -307,6 +309,12 @@ from daily_status.plan import (
     today_plan_out as today_plan_out,
 )
 
+from daily_status.notes import (
+    NOTE_KEYS as NOTE_KEYS,
+    note_text as note_text,
+    put_notes as put_notes,
+    race_note as race_note,
+)
 from daily_status.finish import (
     CheckinReader as CheckinReader,
     SHADOW_DATES_MAX as SHADOW_DATES_MAX,

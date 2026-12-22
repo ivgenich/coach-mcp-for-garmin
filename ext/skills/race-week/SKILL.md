@@ -44,7 +44,8 @@ For per-segment pacing of a stored plan, see the race-pacing skill.
 <!-- if: get_daily_status -->
 5. For today's session, call get_daily_status with no date and give its level and
    `recommendation_en` word for word. The status decides today's session, race week or not; never re-decide it.
-   A later day's status is not known until that morning.
+   When the answer has `race_note`, give its `note_en` word for word right after them, and add nothing on
+   whether or how to race. A later day's status is not known until that morning.
 <!-- end -->
 
 ## What the answer holds

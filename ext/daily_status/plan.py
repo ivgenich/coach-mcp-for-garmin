@@ -280,12 +280,14 @@ class PlanFacts(NamedTuple):
     """What add_plan hands the cap stage (apply_caps): the logged pain (plan feedback and feedback by date,
     merged), today's planned workouts as the recommendation read them (None: the calendar's), whether the plan's
     own hard or long session is still to do today, and the workout_key of today's session the weekly review's A8
-    can ease (the A8 pointer; None on another day's report)."""
+    can ease (the A8 pointer; None on another day's report). races: the active plan's races from the report's
+    date on (plan_context's, also on a day without a session), which only race_note reads."""
 
     pain: Optional[Dict[str, Any]]
     planned: Optional[List[Dict[str, Any]]]
     hard_left: bool
     swap_key: Optional[str]
+    races: Sequence[Mapping[str, Any]] = ()
 
 
 def plan_hard_key(
@@ -376,4 +378,5 @@ async def add_plan(
     hard = plan_hard_key(sessions, frozenset(getattr(module, "FIRST_ROLES", ())), done)
     # the A8 pointer: only a session the review's A8 can ease, and only on today's report (A8 acts on today only)
     swap = plan_swap_key(sessions, done, a8_swappable()) if day == today else None
-    return PlanFacts(pain, planned, hard is not None, swap)
+    races = context["races"] if context is not None else ()
+    return PlanFacts(pain, planned, hard is not None, swap, races)

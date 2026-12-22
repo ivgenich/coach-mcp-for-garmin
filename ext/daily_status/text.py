@@ -34,6 +34,10 @@ from daily_status.extract import (
     _READINESS_CONTEXT_EN,
     _text,
 )
+from daily_status.notes import (
+    NOTE_KEYS,
+    note_text,
+)
 
 
 # --- text ---------------------------------------------------------------------
@@ -318,6 +322,10 @@ def _daily_lines(status: Dict[str, Any], f: _Fmt, compact: int) -> Tuple[str, Li
             lines.append(("done", f.esc("Done today: " + shown + (f"; {extra} more" if extra > 0 else ""))))
     rec_text = status.get("recommendation_en") or RECOMMENDATION_EN.get(status.get("recommendation"), NO_VALUE)
     lines.append(("recommendation", f"Recommendation: {f.bold(rec_text)}"))
+    for key in NOTE_KEYS:  # fixed sentences (1.4.5): whole, never dropped, and not counted in MAX_WORDS
+        sentence = note_text(status, key)
+        if sentence:
+            lines.append((key, f.esc(sentence)))
     checkin = _checkin_txt(status)
     if checkin:
         lines.append(("checkin", f.esc(checkin)))
@@ -355,7 +363,7 @@ def render_text(status: Dict[str, Any], fmt: str = "markdown") -> str:
     fmt "markdown" (the only format): **bold**, "- " bullets, Markdown
     special characters escaped. At most MAX_WORDS words: names, yesterday's
     details and long workout lists are shortened when the full text would be
-    longer.
+    longer. The fixed notes (NOTE_KEYS) come whole on top of that.
     """
     if fmt not in TEXT_FORMATS:
         raise ValueError(f"fmt must be 'markdown', got {fmt!r}")
@@ -363,12 +371,13 @@ def render_text(status: Dict[str, Any], fmt: str = "markdown") -> str:
     # Key mode: the text ends with the note, and the note counts toward MAX_WORDS.
     note = status.get("key_mode_note")
     end = "\n\n" + f.esc(note) if note else ""
+    limit = MAX_WORDS + sum(sc.word_count(note_text(status, key) or "") for key in NOTE_KEYS)
     if status.get("kind") == "daily_probe":
         return f.join(*_probe_lines(status, f)) + end
     for compact in (0, 1, 2):
         title, pairs = _daily_lines(status, f, compact)
         text = f.join(title, [line for _, line in pairs]) + end
-        if sc.word_count(text) <= MAX_WORDS:
+        if sc.word_count(text) <= limit:
             return text
     # Rare with Garmin data (compact 2 has no names, at most two workouts per
     # line and the short pain line; a red day with most flags, a two-session
@@ -377,6 +386,6 @@ def render_text(status: Dict[str, Any], fmt: str = "markdown") -> str:
     for key in ("yesterday", "done", "tomorrow", "today", "plan"):
         pairs = [(k, line) for k, line in pairs if k != key]
         text = f.join(title, [line for _, line in pairs]) + end
-        if sc.word_count(text) <= MAX_WORDS:
+        if sc.word_count(text) <= limit:
             break
     return text

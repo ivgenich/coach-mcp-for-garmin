@@ -18,6 +18,10 @@ from daily_status.consts import (
     RECOMMENDATION_EN,
     log,
 )
+from daily_status.notes import (
+    put_notes,
+    race_note,
+)
 from daily_status.rules import (
     apply_caps,
     checkin_out,
@@ -224,7 +228,8 @@ async def finish_status(
     key_mode: bool,
 ) -> None:
     """The last steps of a full status (rules v5): the plan section (full mode only, add_plan) and the check-in
-    (both modes, checkin_lookup) side by side, then the one cap stage (apply_caps)."""
+    (both modes, checkin_lookup) side by side, then the one cap stage (apply_caps) and the notes beside
+    the rules (put_notes)."""
     plan = _no_plan() if key_mode else add_plan(status, day, zone, payloads, entries, today_entries, now)
     facts, (shown, record, earlier) = await asyncio.gather(plan, _checkin_and_earlier(day, payloads))
     if shown:
@@ -236,6 +241,7 @@ async def finish_status(
     context = status.get("plan_context")
     if isinstance(context, dict) and "pain_cap" in status:  # the check-in's pain counts too
         context["pain_cap"] = True
+    put_notes(status, {"race_note": race_note(facts.races) if facts is not None else None})
     if earlier is not None:  # rules v6 in shadow: one log line, never the answer
         try:
             shadow = (

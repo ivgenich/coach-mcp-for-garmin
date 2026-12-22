@@ -40,6 +40,7 @@ The tool returns JSON with:
 - `caps` and `recommendation_uncapped`, only when a cap applies (the check-in or logged pain): what
   capped the recommendation, each with its advice, and the code before the caps. `plan_swap`, only
   with an active plan: a pointer to the weekly review's swap. See [Rules version 5](#rules-version-5).
+- `race_note` (1.4.5), only on a race's date and the day before. See [Notes beside the rules](#notes-beside-the-rules).
 
 ### Training plan
 
@@ -371,6 +372,24 @@ changes a workout that is not its own.
 **In key mode** there is no calendar, so caps 2 and 3 treat the day as hard and give
 `zone2_or_shorten` (the cautious reading the table already uses), and fewer rules can fire, so cap 4
 fires less often. Key mode has no plan and no logged pain: only the check-in's caps apply.
+
+### Notes beside the rules
+
+New in 1.4.5: fixed sentences the server adds after the recommendation and its caps. They are not rules: `level`,
+`flags`, `recommendation`, `caps` and `rules_version` are the same with and without them (tests check it). In the
+report text each note is whole and comes on top of the 150 words. A note that cannot be worked out (the plan
+switched off, a database that does not answer) is left out.
+
+**`race_note`**, on the date of a race of your active plan (A or B) and on the day before it, also when that day has
+no session: `{"race": "A", "date": "2027-04-04", "days_to": 1, "note_en": "..."}`. `days_to` counts from the report's
+date in `REPORT_TZ`. The sentence:
+
+> These rules judge training days, not a race: this level and recommendation do not say whether or how to race. A
+> red flag, a symptom or logged pain still comes first.
+
+It gives no pacing advice and no number. When a check-in's `rest` cap applies on race day, that cap and its referral
+sentence come first. Without plan tracking, without an active plan and in key mode the server does not know the
+race, so there is no note; a race that is only on the Garmin calendar has none either.
 
 ### Rules version 6 (shadow)
 
