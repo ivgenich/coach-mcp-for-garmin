@@ -124,6 +124,8 @@ For the scheduler, use `--detach --service scheduler` in place of `--ci --servic
    - Optional: `WORKER_CONCURRENCY` (1 to 4, default 1). More threads only help the
      embedding work: Garmin calls share one bucket whatever the number of workers.
    - In Settings, Networking: no domain. No volume. Replicas: 1 is enough.
+   - In Settings, Deploy, Restart Policy: "Always" (paid plans), or the default "On Failure"
+     ([why](#how-the-queue-works), "A stuck job").
    - Then deploy it from your clone: `./scripts/deploy.sh --worker`.
 4. **Scheduler.** New, Empty Service again, named `scheduler` (or another name with
    `DEPLOY_SCHEDULER_SERVICE`). Its variables: `REPORT_TZ`, `HISTORY=1`, `HISTORY_SEARCH=on`, `DATABASE_URL` = `${{Postgres.DATABASE_URL}}` and
@@ -212,6 +214,15 @@ time it may run next, and a lease.
   a worker dies (a crash, a redeploy), its lease runs out and any worker's reaper (every
   minute) puts the job back in the queue. Each claim has its own token, so a late write
   from the dead worker changes nothing.
+- **A stuck job.** The renewals stop once a job has run for 2 hours, more than twice what the slowest healthy
+  job can take (a job takes seconds; the backfill is a chain of short jobs, not one long one). The worker logs
+  one line, `worker: stuck for 120 min (index_day job): ...`, lets its other threads finish the job they run, and
+  exits with status 1, because a hung thread cannot be ended any other way. Docker (`restart: unless-stopped`)
+  and Railway (restart policy "On Failure" or "Always") then start it again, the lease runs out, and the job goes
+  back to the queue behind the jobs already waiting, with one attempt used: one that hangs every time is `failed`
+  after 6 attempts, as below. Railway's default is "On Failure" with at most 10 restarts: set the worker's
+  policy to "Always" (paid plans) or raise that number, so that no run of restarts leaves it stopped, and
+  never to "Never".
 - **No double work.** A key can have only one unfinished job, so adding a job twice adds
   no second job: the waiting job's payload takes in the new one (new keys win, and a flag
   such as `recheck` or `backfill` that was true stays true). Adding a job whose key is running
