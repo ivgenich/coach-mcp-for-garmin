@@ -22,6 +22,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ### Changed
 
+- CI: the Monday scan of the published images also runs after a failed step. `scripts/ci-local.sh --changed` compares with
+  the rc branch, runs more of CI's quick checks, and every run stops on venvs built from older pins.
+- The start check of garminconnect's functions reads each one once per process.
 - Once sharp pain or a check-in's `chest_fever_aches` is logged, the sentence that asks for a doctor's check holds until
   that day ends in `log_feedback`, `log_checkin` and `get_daily_status` (`red_flag_note`), also after a correction,
   and says which of the two was logged. The mark is a row of the server's own database, deleted after some days.
@@ -47,6 +50,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ### Fixed
 
+- Setup page: a login error that only holds the digits 429 inside an id or an address no longer closes the page for an
+  hour.
 - One Garmin field of an unexpected type no longer fails `get_daily_status`, `get_weekly_status`, `compare_periods`,
   `analyze_activity` or `get_course_profile`. The value is null or left out, never read as 0, a total it belongs to is
   null, and `missing` names it, yesterday's sessions in `get_daily_status` included. An activity whose day or sport

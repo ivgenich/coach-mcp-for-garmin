@@ -60,7 +60,7 @@
     {
       "registryType": "mcpb",
       "identifier": "https://github.com/ivgenich/coach-mcp-for-garmin/releases/download/v1.4.4/coach-mcp-for-garmin.mcpb",
-      "fileSha256": "54f300a91ec9187b3b9eadc9220b594b6e5b86285b9eccf90f36c607a5936f59",
+      "fileSha256": "91b7ad75a5fdd5d64992510d95f7e497c4e9d1513cbca525f9e40cf985347d81",
       "transport": {
         "type": "stdio"
       },
