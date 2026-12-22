@@ -551,7 +551,7 @@ class Adapter(unittest.TestCase):
                 {
                     "summaryDate": "2026-11-01",
                     "allWeightMetrics": [
-                        {"calendarDate": "2026-11-01", "weight": 70500.0, "bmi": 22.0},
+                        {"calendarDate": "2026-11-01", "date": 1793520000000, "weight": 70500.0, "bmi": 22.0},
                         {"weight": 70400.0},
                         "junk",
                     ],
@@ -565,8 +565,8 @@ class Adapter(unittest.TestCase):
             g.get_body_composition("2026-11-01", DAY),
             {
                 "dateWeightList": [
-                    {"calendarDate": "2026-11-01", "weight": 70500.0},
-                    {"calendarDate": "2026-11-01", "weight": 70400.0},
+                    {"calendarDate": "2026-11-01", "date": 1793520000000, "weight": 70500.0},
+                    {"calendarDate": "2026-11-01", "date": None, "weight": 70400.0},
                 ]
             },
         )

@@ -5,6 +5,18 @@
 What a release means for you, the athlete and the owner of the server. Every change, with the
 numbers, is in [CHANGELOG.md](../CHANGELOG.md).
 
+### 1.4.4: a clearer red-flag answer, and upstream's fixes
+
+Nothing to set. No rules version changes.
+
+- **Red flags while logging:** when you log sharp pain, or a chest symptom, fever or body aches in a check-in, Claude
+  is told to close with the sentence that asks for a doctor's check, without milder advice beside it.
+- **`get_vo2max_trend`** shows running by default when the range has a running reading, and takes `sport`. Open the
+  connector in claude.ai and choose **Refresh tools list** to get the new argument.
+- **`get_training_load_trend`** leaves out a day on which the watch made no new record.
+- **Drift and averages** in `get_activity_fit_data`, and the long session's drift in the weekly status, can differ a
+  little from 1.4.3 for the same activity when the watch records at uneven intervals ([CHANGELOG](../CHANGELOG.md)).
+
 ### 1.4.2: an easy-to-guess owner secret stops the server
 
 From 1.4.2 the server does not start with an `OWNER_SECRET` picked by hand from repeats, runs such as `abc` or

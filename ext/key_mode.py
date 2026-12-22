@@ -899,8 +899,8 @@ class KeyModeGarmin:
         return self._get(f"/weight-service/weight/range/{startdate}/{enddate}", {"includeAll": True})
 
     def get_body_composition(self, startdate, enddate=None):
-        """The weight range, as garminconnect's {"dateWeightList": [{"calendarDate", "weight"}, ...]} (weight in
-        grams), which upstream's get_activity_fit_data reads for W/kg."""
+        """The weight range, as garminconnect's {"dateWeightList": [{"calendarDate", "date", "weight"}, ...]} (grams;
+        date: when, epoch ms), which upstream's get_activity_fit_data reads for W/kg: a day's latest weigh-in."""
         startdate = _date(startdate, "startdate")
         enddate = startdate if enddate is None else _date(enddate, "enddate")
         if startdate > enddate:
@@ -914,7 +914,7 @@ class KeyModeGarmin:
                 if not isinstance(metric, dict):
                     continue
                 date = metric.get("calendarDate") or day.get("summaryDate")
-                entries.append({"calendarDate": date, "weight": metric.get("weight")})
+                entries.append({"calendarDate": date, "date": metric.get("date"), "weight": metric.get("weight")})
         return {"dateWeightList": entries}
 
 

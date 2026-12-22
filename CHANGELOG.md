@@ -17,6 +17,11 @@ and so what a MAJOR, MINOR or PATCH release may change:
   readings); `get_training_load_trend` leaves out days whose record is an earlier day's; `get_course_details` keeps a
   zero; `get_activities` refuses a negative `start`; a network failure while the saved login is checked no longer
   reads as a rejected login. Its new tools (`create_swim_workout`, `validate_workout_structure`) are not enabled.
+- The same upstream update changes numbers in `get_activity_fit_data` for a file whose records are not one second apart:
+  the averages of climbs, grades and temperature, and the drift between power and heart rate, weigh each record by the
+  time it covers. W/kg uses the weigh-in of the activity's local day, and the day's latest one. The drift of the long
+  session in `get_weekly_status` comes from the same code, so it and its wording can change; no flag, level or rules
+  version does.
 - Dependencies: httpx2 and httpcore2 2.17.0, OpenTelemetry 1.45.3 and 0.66b3; in the history image also httpx 0.29.0,
   langchain-core 1.8.5, langchain-classic 1.1.0, langchain-text-splitters 1.2.0, langsmith 0.16.3, jsonpatch 1.48,
   packaging 26.4 and uuid-utils 0.20.0.
@@ -25,6 +30,7 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ### Fixed
 
+- Key mode: `get_activity_fit_data` gets the time of each weigh-in, so W/kg uses the latest of a day.
 - When a `log_feedback` or `log_checkin` call reports sharp pain, the answer's `note` asks Claude to say the red-flag
   sentence again in its closing message, and no longer gives milder advice beside it ("no hard session"). `log_checkin`
   does the same for chest symptoms, fever or body aches. Caps, levels and what is stored are unchanged.
