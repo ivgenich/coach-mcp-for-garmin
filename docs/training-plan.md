@@ -2195,6 +2195,14 @@ No free text is stored or logged. Like `plan_activate`, it writes only to the ap
 annotated idempotent and local-only, never read-only. It is annotated destructive, since a new value
 replaces a logged one and `clear` (below) removes a day's record.
 
+**After sharp pain.** When a call reports sharp pain, the answer's note asks Claude to say the referral
+sentence again ("That symptom needs a doctor's check before any training ...") and to give no other training
+advice. From 1.4.5 that holds for the whole date: every later `log_feedback` or `log_checkin` answer for that
+date, or on that day, asks for the sentence again, also after a corrected place or `pain` 0. The other fields
+stay as they were: `progression_hold` and the caps follow the values now stored. The app keeps one mark per
+date and kind of record for this ([What is stored](#what-is-stored)); removing the record with `clear` removes
+its mark. An older session (before yesterday) corrected later gets the note only when the call says sharp.
+
 ### Feedback by date
 
 Since 1.2.5 `log_feedback` also stores how a session felt that is not one of the plan's own: a coach's
@@ -2408,7 +2416,9 @@ Migration `003_training_plans.sql` creates every table the plan stages need (`pl
 `log_feedback`'s date form fills (account fingerprint, date, the same numbers and location); migration
 `007_activity_feedback.sql` (1.4.0) adds `activity_feedback`, which the activity form fills (account
 fingerprint, Garmin activity id, the activity's date, sport group, band and moving time, rpe, equipment and
-lengths from the fixed lists); with `PLAN_TRACKING=on` tracking fills `plan_workouts` too (a `local` row per tracked session without a Garmin workout: date, role, link status and the linked activity's id) and `log_feedback` fills `plan_feedback` (numbers and the location only); `plan_review_week` fills `plan_changes` (the change's kind, from and to values, the machine edits, the fixed reason text and the evidence numbers; its status). Stored: the account fingerprint (the history's HMAC, never the profile id), dates, the
+lengths from the fixed lists); after sharp pain `history.meta` holds a mark (from 1.4.5: the date, the day it
+was logged, the kind of record and part of the account fingerprint, never the pain or its place), deleted with
+the first mark or retention run more than 3 days later; with `PLAN_TRACKING=on` tracking fills `plan_workouts` too (a `local` row per tracked session without a Garmin workout: date, role, link status and the linked activity's id) and `log_feedback` fills `plan_feedback` (numbers and the location only); `plan_review_week` fills `plan_changes` (the change's kind, from and to values, the machine edits, the fixed reason text and the evidence numbers; its status). Stored: the account fingerprint (the history's HMAC, never the profile id), dates, the
 rules version, the inputs and the plan JSON (numbers, enums and dates; no names or notes). A preview with
 the same content as the current version stores nothing new (it only marks the draft as used); for the
 active plan, neither does the same content as its latest proposal.

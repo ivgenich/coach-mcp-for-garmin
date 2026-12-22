@@ -463,8 +463,8 @@ class DailyPlan(Quiet):
         spy = Spy(self.store)
         self.use(spy)
         build_daily(daily_data(day(1), acts_today=[run(1, day(1))], entries=[entry(7001, day(1))]))
-        # rules v4: one more read, the feedback by date of yesterday and today (it needs no plan)
-        self.assertEqual(spy.calls, ["account_fp", "tracked_plan", "links", "save_links", "feedback", "day_feedback"])
+        calls = "account_fp tracked_plan links save_links feedback day_feedback red_flag_held"
+        self.assertEqual(" ".join(spy.calls), calls)  # rules v4: the feedback by date; 1.4.5: today's red-flag marks
 
     def test_profile_id_from_sleep_or_hrv(self):
         for source in ("sleep", "hrv"):

@@ -42,16 +42,18 @@ import hmac
 import logging
 import threading
 import time
-from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple, Union
+from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple, TypeVar, Union
 
 import checkin
 import checkin_store as cs
 import garmin_guard
 import plan_store as ps
+import red_flag_days as rfd
 import status_common as sc
 import tool_errors
 
 log = logging.getLogger("garmin_ext.checkin")
+_T = TypeVar("_T")
 
 ACCOUNT_TTL_S = 6 * 3600
 DAYS_MAX = checkin.CHECKIN_DAYS
@@ -86,8 +88,7 @@ NOTE_STORED = (
     "Stored in this server's database only, never Garmin; kept 90 days. Say read_back_en to the athlete. To "
     "correct a field, call again with that field only."
 )
-CAP_NOTES = {
-    "rest": "Chest, fever or body aches: get_daily_status advises rest on this date.",
+CAP_NOTES = {  # none for the rest cap: its symptoms always get daily_status.RED_FLAG_STORED_SYMPTOMS
     "no_hard": "get_daily_status advises easy only on this date: no hard session.",
     "shorten": "Feel 1 or 2: get_daily_status advises a shorter session on this date if a sensor flag fired.",
 }
@@ -473,9 +474,11 @@ class CheckinService:
         try:
             if prep.clear_all:
                 removed = int(prep.store.clear_all(prep.fp))
+                rfd.forget(prep.store, prep.fp, rfd.SOURCE_CHECKIN)
                 return sc.compact_json({"cleared": removed, "note": NOTE_CLEARED_ALL})
             if prep.clear:
                 gone = bool(prep.store.clear(prep.fp, prep.day))
+                rfd.forget(prep.store, prep.fp, rfd.SOURCE_CHECKIN, prep.day)
                 note = NOTE_CLEARED if gone else NOTE_NOTHING
                 return sc.compact_json({"cleared": gone, "date": prep.day.isoformat(), "note": note})
             old, new = prep.store.save(prep.fp, prep.day, prep.given)
@@ -483,7 +486,9 @@ class CheckinService:
             return tool_errors.bad_input_text(str(exc))
         except _STORE_FAILURES as exc:
             return self._failure_text("log_checkin", exc, prep.store)
-        return sc.compact_json(self._stored_answer(prep.day, old, new, prep.given))
+        sharp = prep.given.get("sharp")
+        held = rfd.holds_after(prep.store, prep.fp, rfd.SOURCE_CHECKIN, prep.day, self._today(), sharp, old, new, log)
+        return sc.compact_json(self._stored_answer(prep.day, old, new, prep.given, held))
 
     def log(
         self,
@@ -546,21 +551,28 @@ class CheckinService:
 
     @staticmethod
     def _stored_answer(
-        day: dt.date, old: Optional[Dict[str, Any]], new: Dict[str, Any], given: Mapping[str, Any]
+        day: dt.date,
+        old: Optional[Dict[str, Any]],
+        new: Dict[str, Any],
+        given: Mapping[str, Any],
+        held: bool = False,
     ) -> Dict[str, Any]:
-        """The answer to a stored check-in. When this call itself (given) reports a red flag (chest, fever or aches,
-        or sharp pain), its text stands in for every cap note, which would be milder advice; caps is unchanged."""
+        """The answer to a stored check-in. When the record now stored says chest, fever or aches, this call reports
+        sharp pain, or sharp pain was logged before for this date or today (held, red_flag_days.py), the
+        red-flag text stands in for every cap note, which would be milder advice; caps is unchanged."""
         import daily_status  # here, as in log_description()
 
         changed, kept, not_answered = checkin.diff(old, new)
         caps = checkin.record_caps(new)
         note = NOTE_STORED
-        if given.get("symptoms") == "chest_fever_aches":
+        if new.get("symptoms") == "chest_fever_aches":
             note += " " + daily_status.RED_FLAG_STORED_SYMPTOMS
         elif given.get("sharp") is True:
             note += " " + daily_status.RED_FLAG_STORED
+        elif held:
+            note += " " + daily_status.RED_FLAG_HELD
         elif caps:
-            note += " " + " ".join(CAP_NOTES[c] for c in caps) + " " + NOTE_CAPS_END
+            note += " " + " ".join(CAP_NOTES[c] for c in caps if c in CAP_NOTES) + " " + NOTE_CAPS_END
         return {
             "stored": True,
             "updated": old is not None,
@@ -614,15 +626,31 @@ class CheckinService:
         in record_out()'s form; [] without an account. None when start is before the retention cutoff: part of
         the span is deleted, so a count would be short (1.4.1 review C30; get_weekly_status then has no block,
         as for an older week). The account and the failures are record_for's."""
-        hint = _profile_id({"userProfileId": account_hint})
-        try:
-            store = self._store()
+
+        def read(store: Any) -> Optional[List[Dict[str, Any]]]:
             if start < store.cutoff():
                 return None
-            fp = self.account(store, hint)
-            rows = store.checkins(fp, start, end)
+            rows = store.checkins(self.account(store, _profile_id({"userProfileId": account_hint})), start, end)
+            return [checkin.record_out(r["day"], r) for r in sorted(rows, key=lambda r: r["day"])]
+
+        nothing: Optional[List[Dict[str, Any]]] = []
+        return self._read(read, nothing)
+
+    def red_flag_held(self, account_hint: Optional[str], day: dt.date) -> bool:
+        """checkin.red_flag_held's reader. The account and the failures are record_for's."""
+
+        def read(store: Any) -> bool:
+            fp = self.account(store, _profile_id({"userProfileId": account_hint}))
+            return rfd.holds_for(store, fp, day, day, log)
+
+        return self._read(read, False)
+
+    def _read(self, work: Callable[[Any], _T], no_account: _T) -> _T:
+        """work(the store), `no_account` without a Garmin account, every failure as checkin.CheckinUnavailable."""
+        try:
+            return work(self._store())
         except NoAccount:
-            return []
+            return no_account
         except cs.AccountRefused:
             self.forget_account()
             raise checkin.CheckinUnavailable("check-in: the stored data belongs to another account") from None
@@ -630,7 +658,6 @@ class CheckinService:
             raise checkin.CheckinUnavailable("check-in: the Garmin account could not be read") from None
         except (ps.StoreError, ValueError, OSError):
             raise checkin.CheckinUnavailable("check-in: the database did not answer") from None
-        return [checkin.record_out(r["day"], r) for r in sorted(rows, key=lambda r: r["day"])]
 
 
 # --- registration --------------------------------------------------------------------------------------------
@@ -732,5 +759,5 @@ def register(
 
     adder(log_checkin, name="log_checkin", description=log_description())
     adder(get_checkins, name="get_checkins", description=GET_DESCRIPTION)
-    checkin.configure(svc.record_for, svc.records_between)
+    checkin.configure(svc.record_for, svc.records_between, svc.red_flag_held)
     return svc

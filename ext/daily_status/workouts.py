@@ -26,6 +26,7 @@ from daily_status.extract import (
     _km,
     _minutes,
     _text,
+    scalar,
 )
 
 
@@ -415,7 +416,7 @@ def classify_workout(
         "long": long_,
         "structured": structured,
         "reason": "; ".join(reasons),
-        "completed": entry.get("associatedActivityId") is not None,
+        "completed": scalar(entry.get("associatedActivityId")) is not None,
     }
 
 
@@ -436,7 +437,7 @@ def mark_completed(
             "sport": w.get("sport")
             if w.get("sport") in ("run", "bike", "swim")
             else sc.completion_sport(e.get("workoutType")),
-            "activity_id": e.get("associatedActivityId"),
+            "activity_id": scalar(e.get("associatedActivityId")),
         }
         for e, w in zip(entries, workouts)
     ]

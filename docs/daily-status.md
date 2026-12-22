@@ -21,7 +21,8 @@ The tool returns JSON with:
   max heart rate, training `load`, aerobic and anaerobic training effect (`null` when
   Garmin has none). `null` when the activity search failed. No rule reads it; the report
   text shows it as one "Done today" line.
-- `flags` (which rules fired) and `missing` (which values Garmin had none for).
+- `flags` (which rules fired) and `missing` (which values Garmin had none for; a value of another type than
+  expected, or an absurd number, counts as none).
 - `in_range` (1.2.4): the ids of the rules that had every value they read and fired no flag, in
   the rules' order, so an answer can say what was checked and is fine. A rule with a missing
   value is in neither list (`load_spike` without Garmin's status is judged by the ratio, as when
@@ -40,6 +41,7 @@ The tool returns JSON with:
 - `caps` and `recommendation_uncapped`, only when a cap applies (the check-in or logged pain): what
   capped the recommendation, each with its advice, and the code before the caps. `plan_swap`, only
   with an active plan: a pointer to the weekly review's swap. See [Rules version 5](#rules-version-5).
+- `red_flag_note`, `symptom_note` and `race_note` (1.4.5), each only when it applies. See [Notes beside the rules](#notes-beside-the-rules).
 
 ### Training plan
 
@@ -310,7 +312,7 @@ never change `level`, `flags` or `in_range`.
 
 | # | From | When | Cap | What it does to the code |
 |---|---|---|---|---|
-| 0 | Red flags you tell Claude in the chat | chest pain, fainting, fever and so on; sharp or worsening pain you report now, even while logging it | none | No server rule: Claude gives the fixed referral sentence word for word, names no cause and gives no training advice, ahead of everything below (from 1.4.1 the server instructions and the descriptions say "name no cause" and "word for word" too). After the sentence, a cap from the pain just logged does not soften it: the sentence stands for that day (the coach Project says so) |
+| 0 | Red flags you tell Claude in the chat | chest pain, fainting, fever and so on; sharp or worsening pain you report now, even while logging it | none | No server rule: Claude gives the fixed referral sentence word for word, names no cause and gives no training advice, ahead of everything below (from 1.4.1 the server instructions and the descriptions say "name no cause" and "word for word" too). After the sentence, a cap from the pain just logged does not soften it: the sentence stands for that day (the coach Project says so). From 1.4.5 the server holds to it too: once sharp pain is logged, every later `log_feedback` and `log_checkin` answer of that date asks for the sentence, also after "pain 0" ([Feedback](training-plan.md#feedback)) |
 | 1 | Check-in symptoms | `chest_fever_aches` | `rest` | Every code becomes the new code `rest` ("Rest today."), `no_planned_workout`, `done_today` and `no_recovery_data` too |
 | 2 | Pain | the strongest of plan feedback, feedback by date and the check-in's pain, with pain 4 or more or sharp | `no_hard` | The [pain cap](#pain-cap) table; `rest` stays |
 | 3 | Check-in symptoms | `nose_throat` | `no_hard` | The same table: no hard session |
@@ -372,9 +374,42 @@ changes a workout that is not its own.
 `zone2_or_shorten` (the cautious reading the table already uses), and fewer rules can fire, so cap 4
 fires less often. Key mode has no plan and no logged pain: only the check-in's caps apply.
 
+### Notes beside the rules
+
+New in 1.4.5: fixed sentences the server adds after the recommendation and its caps. They are not rules: `level`,
+`flags`, `recommendation`, `caps` and `rules_version` are the same with and without them (tests check it). In the
+report text each note is whole and comes on top of the 150 words. A note that cannot be worked out (the plan
+switched off, a database that does not answer) is left out.
+
+**`red_flag_note`**, on today's report once sharp pain was logged today, with `log_feedback` or `log_checkin`, also
+when "pain 0" was logged after it: "Sharp pain was logged today." and the referral sentence of row 0 above. It is the
+first of the notes and the first line of the report text, and Claude says it first. The pain cap still follows the stored values, so after "pain 0" the
+recommendation can read as if nothing was logged: the sentence stands over it. It is left out when a `rest` cap
+already gives the sentence.
+
+**`symptom_note`**, on today's report for three days after a check-in that had symptoms (either group), until a
+later check-in, today's too, answers `symptoms`; a check-in that left the field out does not end it. It caps
+nothing and does not say which symptoms:
+
+> Your check-in of 2027-01-10 had symptoms, and no later check-in says they are gone. Today's advice does not count
+> them: please check in today, symptoms included.
+
+It needs `CHECKIN=on` and comes with every `RULES_V6` setting.
+
+**`race_note`**, on the date of a race of your active plan (A or B) and on the day before it, also when that day has
+no session: `{"race": "A", "date": "2027-04-04", "days_to": 1, "note_en": "..."}`. `days_to` counts from the report's
+date in `REPORT_TZ`. The sentence:
+
+> These rules judge training days, not a race: this level and recommendation do not say whether or how to race. A
+> red flag, a symptom or logged pain still comes first.
+
+It gives no pacing advice and no number. When a red flag was logged on race day, `red_flag_note` or the `rest` cap with its referral
+sentence comes first. Without plan tracking, without an active plan and in key mode the server does not know the
+race, so there is no note; a race that is only on the Garmin calendar has none either.
+
 ### Rules version 6 (shadow)
 
-New in 1.4.2, and only in shadow: the server works out what version 6 would recommend and writes it
+New in 1.4.2, by default only in shadow (from 1.4.5 `RULES_V6=on` applies it, see [below](#with-rules_v6on)): the server works out what version 6 would recommend and writes it
 to its log. The answer stays version 5's in every key: `level`, `flags`, `recommendation`, `caps` and
 `rules_version` (5) are exactly what version 5 gives, and the answer has no version 6 field, so
 Claude cannot pass a shadow verdict on as advice. Advice stays on version 5 until after the A race
@@ -405,9 +440,10 @@ a check-in's cap to the next days:
 
 **How it runs.** With the check-in on (`CHECKIN=on`) and the version 5 read done, the server reads
 the check-ins of the 7 days before the report's date from its own database (one more read, at most
-1 second, after the version 5 read; never Garmin). A failure or a slower read is one warning line
-(`rules v6 shadow: the earlier check-ins lookup failed (<class>)` or `... took longer than 1.0s`)
-and no shadow; the answer is the same. A report more than 83 days back has no shadow: its 7 days
+1 second, after the version 5 read; never Garmin; from 1.4.5 with every `RULES_V6` setting, for
+[the notes](#notes-beside-the-rules)). A failure or a slower read is one warning line
+(`checkin: the earlier check-ins lookup failed (<class>)` or `... took longer than 1.0s`)
+and no shadow and no note from it; the rest of the answer is the same. A report more than 83 days back has no shadow: its 7 days
 before start past the 90 days check-ins are kept.
 
 **How to read the shadow.** On a report date a cap is carried, the log has one line (INFO), once
@@ -445,10 +481,35 @@ check-ins stay 90 days) with the table above gives version 6's.
 
 - unset or `shadow` (the default): as above;
 - `off`: no shadow read and no line;
-- `on`: not available in this version. It runs as `shadow`, with one warning line at the first
-  status (`RULES_V6=on is not available in this version ...`); so does any other value. A later
-  release will make `on` give version 6's advice in the answer, with `rules_version` 6, off by
-  default. Turning it on will then be one setting: `RULES_V6=on` on the app service, and a restart.
+- `on` (1.4.5): version 6 gives the advice, see below. It takes a restart; back to `shadow` or unset, and
+  another restart, gives version 5 again (nothing is stored);
+- any other value runs as `shadow`, with one warning line at the first status.
+
+#### With RULES_V6=on
+
+Off by default: with every other setting the answers are version 5's. With `on`, each full status has
+`rules_version` 6 and two rules more, applied after version 5's caps. `level`, `flags` and `in_range` stay as they were.
+
+1. **A carried cap** from the table above goes into `caps`, after version 5's, with `source` `carried_symptoms` or
+   `carried_pain`, `from` (the date of the check-in), `days` and `changed`. Its `advice_en` is version 5's for the same
+   cap (for a carried `rest` that is the referral sentence) and ends "This is carried over from the check-in of
+   2027-01-10: check in today, symptoms included, to update it." `symptom_note` is then not needed and left out,
+   and `plan_swap` counts a carried cap like version 5's.
+2. **Race day.** On the date of a race of your active plan (A or B), `as_planned` and `no_planned_workout` become
+   `race_day`: "Race day: these rules judge training days, not a race." It is no advice to race and no pacing. Every
+   code that holds a caution stays (`as_planned_may_stop`, `shorten`, `zone2_or_shorten`, `short_zone2_or_rest`,
+   `rest`, `no_recovery_data`), so does `done_today`, and any cap wins over it. The day before keeps its training
+   advice, with `race_note`.
+
+With `on` the earlier check-ins get up to 3 seconds, like the first read. When they cannot be read while the check-in is on
+(the database does not answer, or the report is more than 83 days back), `missing` has `checkin_earlier`: a cap may be
+carried that this answer does not know of. Without `CHECKIN=on` only the race day applies.
+
+**Before you turn it on**, count what it would have done: the shadow's log lines, or a replay of the stored
+check-ins. Ask Claude for the check-ins of the last 90 days, save the answer of `get_checkins` as a JSON file and run
+`python3 scripts/replay-rules-v6.py checkins.json` in a checkout. It prints counts only (days replayed, days with a
+carried cap, days it is stricter than version 5's caps), no date and no answer of yours, and says "too few" under 20
+days. It does not know the level or the planned session, so its "stricter" is the most days the advice could differ.
 
 ### level_reason
 

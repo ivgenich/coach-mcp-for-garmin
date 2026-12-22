@@ -547,20 +547,20 @@ class RulesV6Setting(unittest.TestCase):
         self.assertEqual(checkin.rules_v6_mode({"RULES_V6": " Shadow "}), "shadow")
         self.assertEqual(checkin.rules_v6_mode({"RULES_V6": "off"}), "off")
 
-    def test_on_is_not_available_yet(self):
+    def test_on_is_taken_and_another_value_is_shadow_with_one_warning(self):
+        with self.assertNoLogs("garmin_ext.checkin", "WARNING"):
+            self.assertEqual(checkin.rules_v6_mode({"RULES_V6": " ON "}), "on")
         with self.assertLogs("garmin_ext.checkin", "WARNING") as logs:
-            self.assertEqual(checkin.rules_v6_mode({"RULES_V6": "on"}), "shadow")
-            self.assertEqual(checkin.rules_v6_mode({"RULES_V6": "on"}), "shadow")
             self.assertEqual(checkin.rules_v6_mode({"RULES_V6": "maybe"}), "shadow")
-        self.assertEqual(len(logs.output), 2)  # once per kind, per process
-        self.assertIn(checkin.RULES_V6_WARN_ON, logs.output[0])
-        self.assertIn(checkin.RULES_V6_WARN_BAD, logs.output[1])
+            self.assertEqual(checkin.rules_v6_mode({"RULES_V6": "yes"}), "shadow")
+        self.assertEqual(len(logs.output), 1)  # once per process
+        self.assertIn(checkin.RULES_V6_WARN_BAD, logs.output[0])
         self.assertNotIn("maybe", "\n".join(logs.output))
 
 
 class RedFlagNote(checkin_cases.Case):
-    """1.4.4: log_checkin's answer asks for the referral sentence again when the call itself reports a red flag
-    (sharp pain; chest, fever or aches), with no cap note beside it. caps is what it was."""
+    """log_checkin's answer asks for the referral sentence again when the call reports a red flag (1.4.4) or one is
+    stored for the date (1.4.5), with no cap note beside it. caps is what it was."""
 
     def check_note(self, out, text):
         self.assertIn(text, out["note"])
@@ -572,18 +572,22 @@ class RedFlagNote(checkin_cases.Case):
         out = self.log(feel=2, pain=5, pain_location="calf", sharp=True)
         self.assertEqual(out["caps"], ["no_hard", "shorten"])
         self.check_note(out, daily_status.RED_FLAG_STORED)
-        out = self.log(feel=3)  # the sharp pain is kept, not reported again
+        out = self.log(feel=3)  # kept, not reported again: the stored record decides (1.4.5)
         self.assertIs(out["checkin"]["sharp"], True)
-        self.assertNotIn("red flag", out["note"])
-        self.assertIn("no hard session", out["note"])
+        self.check_note(out, daily_status.RED_FLAG_HELD)
+        out = self.log(pain=0)  # and the date holds after "no pain"
+        self.assertEqual((out["checkin"]["sharp"], out["caps"]), (False, []))
+        self.check_note(out, daily_status.RED_FLAG_HELD)
 
     def test_chest_fever_or_aches_reported_now(self):
         out = self.log(feel=1, symptoms="chest_fever_aches")
         self.assertEqual(out["caps"], ["rest", "shorten"])
         self.check_note(out, daily_status.RED_FLAG_STORED_SYMPTOMS)
-        out = self.log(legs="heavy")  # kept, not reported again
-        self.assertNotIn("red flag", out["note"])
-        self.assertIn("advises rest on this date", out["note"])
+        out = self.log(legs="heavy")  # kept, not reported again: the stored record decides (1.4.5)
+        self.check_note(out, daily_status.RED_FLAG_STORED_SYMPTOMS)
+        out = self.log(symptoms="nose_throat")  # a correction of the symptoms ends it: they are no red flag
+        self.assertNotIn(daily_status.RED_FLAG_REFERRAL_EN, out["note"])
+        self.assertIn("no hard session", out["note"])
 
     def test_both_say_the_sentence_once(self):
         out = self.log(symptoms="chest_fever_aches", pain=5, pain_location="calf", sharp=True)

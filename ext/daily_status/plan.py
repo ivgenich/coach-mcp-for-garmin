@@ -10,6 +10,7 @@ import threading
 from typing import Any, Callable, Collection, Dict, List, Mapping, NamedTuple, Optional, Sequence, Tuple, TypeVar, cast
 from zoneinfo import ZoneInfo
 
+import red_flag_days
 import status_common as sc
 
 from daily_status.consts import (
@@ -102,9 +103,9 @@ _LOOKUP_LOGS = {
         "checkin: the check-in lookup failed",
         "checkin: the check-in lookup took longer than %ss; the report has no check-in",
     ),
-    "shadow": (
-        "rules v6 shadow: the earlier check-ins lookup failed",
-        "rules v6 shadow: the earlier check-ins lookup took longer than %ss; no shadow for this report",
+    "earlier": (
+        "checkin: the earlier check-ins lookup failed",
+        "checkin: the earlier check-ins lookup took longer than %ss; no note from them and no rules v6 shadow",
     ),
 }
 
@@ -115,7 +116,7 @@ async def plan_call(
     """work() in a daemon thread, awaited at most timeout_s: its result, or None when it raised or was slower.
 
     A daemon thread, not the loop's executor: a stuck database call must hold up neither the answer nor the
-    process shutdown. what ("plan", "checkin" or "shadow") picks the log lines and names the thread; an
+    process shutdown. what ("plan", "checkin" or "earlier") picks the log lines and names the thread; an
     `expected` failure (the check-in store did not answer) is a warning, anything else an error
     (sc.log_soft_failure)."""
     failed, slow = _LOOKUP_LOGS[what]
@@ -223,6 +224,7 @@ def _daily_plan_lookup(
         List[Dict[str, Any]],
         Optional[Dict[str, Any]],
         Optional[Dict[str, Any]],
+        bool,
     ]
 ]:
     pid = profile_id(payloads)
@@ -247,7 +249,8 @@ def _daily_plan_lookup(
         pain = stronger_pain(pain, day_pain_out(by_date(store, account, day, state=state)))
     where = getattr(module, "plan_context", None)
     context = plan_context_out(where(store, account, day, state=state)) if where is not None else None
-    return session, ours, [s for s in sessions or [] if isinstance(s, dict)], pain, context
+    held = day == today and red_flag_days.holds_for(store, account, day, today, log)
+    return session, ours, [s for s in sessions or [] if isinstance(s, dict)], pain, context, held
 
 
 def plan_planned(
@@ -280,12 +283,16 @@ class PlanFacts(NamedTuple):
     """What add_plan hands the cap stage (apply_caps): the logged pain (plan feedback and feedback by date,
     merged), today's planned workouts as the recommendation read them (None: the calendar's), whether the plan's
     own hard or long session is still to do today, and the workout_key of today's session the weekly review's A8
-    can ease (the A8 pointer; None on another day's report)."""
+    can ease (the A8 pointer; None on another day's report). races: the active plan's races from the report's
+    date on (plan_context's, also on a day without a session), which only race_note reads. red_flag: today's report and sharp pain
+    was logged today (red_flag_days.py), which only red_flag_note reads."""
 
     pain: Optional[Dict[str, Any]]
     planned: Optional[List[Dict[str, Any]]]
     hard_left: bool
     swap_key: Optional[str]
+    races: Sequence[Mapping[str, Any]] = ()
+    red_flag: bool = False
 
 
 def plan_hard_key(
@@ -352,7 +359,7 @@ async def add_plan(
     )
     if found is None:
         return None
-    session, ours, sessions, pain, context = found
+    session, ours, sessions, pain, context, held = found
     status["plan"] = session
     if session is not None and context is not None:
         # 1.2.4: where today sits in the plan, and whether the pain cap applies today; never read by the rules
@@ -376,4 +383,5 @@ async def add_plan(
     hard = plan_hard_key(sessions, frozenset(getattr(module, "FIRST_ROLES", ())), done)
     # the A8 pointer: only a session the review's A8 can ease, and only on today's report (A8 acts on today only)
     swap = plan_swap_key(sessions, done, a8_swappable()) if day == today else None
-    return PlanFacts(pain, planned, hard is not None, swap)
+    races = context["races"] if context is not None else ()
+    return PlanFacts(pain, planned, hard is not None, swap, races, held)

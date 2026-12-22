@@ -45,6 +45,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 import checkin
 import pg_store
 import plan_store as ps
+import red_flag_days
 
 LOG = logging.getLogger("garmin_ext.checkin")
 
@@ -103,7 +104,7 @@ def _profile(profile_id: Any) -> str:
     return str(profile_id).strip()
 
 
-class MemoryCheckinStore:
+class MemoryCheckinStore(red_flag_days.MemoryMarks):
     """The store over dicts (tests, the evals). `clock` gives the time (UTC). `meta` is history.meta's keys."""
 
     def __init__(self, clock: Callable[[], dt.datetime] = _utcnow) -> None:
@@ -189,6 +190,7 @@ class MemoryCheckinStore:
             keys = [k for k in self.rows if k[1] < gone]
             for key in keys:
                 del self.rows[key]
+            self._prune_red_flags((now or self._clock()).date())
         return len(keys)
 
 
@@ -203,7 +205,7 @@ def _psycopg() -> Any:
     return psycopg
 
 
-class PgCheckinStore(pg_store.PgStore):
+class PgCheckinStore(red_flag_days.PgMarks, pg_store.PgStore):
     """The store on Postgres (psycopg 3); its table comes from 006_checkins.sql (migrate()). The connection, _rows
     and _meta_setdefault are pg_store.PgStore's."""
 
@@ -324,6 +326,7 @@ class PgCheckinStore(pg_store.PgStore):
             if only_if_present and self._rows(c, "SELECT to_regclass(%s)", (f"{SCHEMA}.checkins",))[0][0] is None:
                 return 0
             rows = self._rows(c, f"DELETE FROM {SCHEMA}.checkins WHERE day < %s RETURNING 1", (gone,))
+            self._prune_red_flags(c, (now or _utcnow()).date())
         if rows:
             LOG.info("check-in: retention removed %d record(s)", len(rows))
         return len(rows)

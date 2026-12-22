@@ -113,7 +113,11 @@ from daily_status.consts import (
     PAIN_FROM_PLAN as PAIN_FROM_PLAN,
     PLAN_SWAP_CAPS as PLAN_SWAP_CAPS,
     PLAN_TIMEOUT_S as PLAN_TIMEOUT_S,
+    RACE_NOTE_DAYS as RACE_NOTE_DAYS,
+    RACE_NOTE_EN as RACE_NOTE_EN,
     RECOMMENDATION_EN as RECOMMENDATION_EN,
+    RED_FLAG_DAY_EN as RED_FLAG_DAY_EN,
+    RED_FLAG_HELD as RED_FLAG_HELD,
     RED_FLAG_LOG as RED_FLAG_LOG,
     RED_FLAG_NOTE as RED_FLAG_NOTE,
     RED_FLAG_REFERRAL_EN as RED_FLAG_REFERRAL_EN,
@@ -121,6 +125,8 @@ from daily_status.consts import (
     RED_FLAG_STORED_SYMPTOMS as RED_FLAG_STORED_SYMPTOMS,
     RULES_VERSION as RULES_VERSION,
     SHORTEN_CAP_FROM as SHORTEN_CAP_FROM,
+    SYMPTOM_NOTE_DAYS as SYMPTOM_NOTE_DAYS,
+    SYMPTOM_NOTE_EN as SYMPTOM_NOTE_EN,
     SYMPTOMS_ABOVE as SYMPTOMS_ABOVE,
     SYMPTOMS_BELOW as SYMPTOMS_BELOW,
     SYMPTOMS_NONE as SYMPTOMS_NONE,
@@ -184,6 +190,7 @@ from daily_status.extract import (
     pick_training_device as pick_training_device,
     primary_device_id as primary_device_id,
     readiness_snapshots as readiness_snapshots,
+    scalar as scalar,
     sleep_end_local as sleep_end_local,
     sleep_hours as sleep_hours,
     snapshot_time as snapshot_time,
@@ -306,6 +313,14 @@ from daily_status.plan import (
     today_plan_out as today_plan_out,
 )
 
+from daily_status.notes import (
+    NOTE_KEYS as NOTE_KEYS,
+    note_text as note_text,
+    put_notes as put_notes,
+    race_note as race_note,
+    red_flag_note as red_flag_note,
+    symptom_note as symptom_note,
+)
 from daily_status.finish import (
     CheckinReader as CheckinReader,
     SHADOW_DATES_MAX as SHADOW_DATES_MAX,
@@ -324,10 +339,19 @@ from daily_status.finish import (
     checkin_reader as checkin_reader,
     finish_status as finish_status,
     log_shadow as log_shadow,
-    shadow_earlier as shadow_earlier,
+    earlier_checkins as earlier_checkins,
     shadow_v6 as shadow_v6,
 )
 
+from daily_status.v6 import (
+    CARRIED_EN as CARRIED_EN,
+    MISSING_EARLIER as MISSING_EARLIER,
+    RACE_DAY as RACE_DAY,
+    RACE_DAY_FROM as RACE_DAY_FROM,
+    RULES_VERSION_V6 as RULES_VERSION_V6,
+    apply_v6 as apply_v6,
+    carry as carry,
+)
 from daily_status.text import (
     _CAP_EN as _CAP_EN,
     _Fmt as _Fmt,
