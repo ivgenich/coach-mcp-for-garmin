@@ -117,6 +117,7 @@ from weekly_status.base import (
     HRV_STATUS_EN as HRV_STATUS_EN,
     HRV_WEEKS as HRV_WEEKS,
     INDOOR_MARKERS as INDOOR_MARKERS,
+    IN_PROGRESS_EN as IN_PROGRESS_EN,
     LEVEL_EN as LEVEL_EN,
     MAX_WORDS as MAX_WORDS,
     NO_DATA as NO_DATA,

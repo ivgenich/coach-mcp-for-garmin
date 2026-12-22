@@ -29,6 +29,10 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - `DONE_BY_SIZE=on` counts a planned workout as done only when an activity reached half of its planned time or distance,
   and pairs the closest sizes, in `get_daily_status` and `get_weekly_status`. Off by default: answers do not change, and
   one log line per date says when the daily one would ([Daily status](docs/daily-status.md#done-by-size)).
+- `get_weekly_status`: `week_in_progress` (days, days that are over, a fixed sentence) and one text line when the week is
+  not over. `get_metric_trend`: `too_little_data` marks a series of fewer than 3 sessions or 7 days.
+  `get_daily_status`: `rules_checked` says how many daily rules had their values, with a text line when fewer than half
+  did. No number, level, flag or recommendation changes.
 - With plan tools on and Garmin writes off, the server instructions name the plan tools and where "log this" goes;
   `plan_preview`'s description gives its consent rules right after its first paragraph.
 - Metric `coach.skills.loaded`: how often each skill is loaded, by the skill's name only. The package has a second command,
@@ -52,6 +56,10 @@ and so what a MAJOR, MINOR or PATCH release may change:
   session values in `missing` (not an empty text or a negative heart rate, which mean no value); its text starts with the doctor sentence on a red-flag day and then has no
   "Recommendation:" line (the answer's fields stay). `log_feedback` for a session of
   a finished plan (the day after its race) asks for the same call by date.
+- `log_feedback`: `sharp` means sharp pain only, as in `log_checkin`; a dull pain at one spot rated under 4 no longer
+  holds a plan's progression or brings the doctor sentence.
+- `get_daily_status` shows an activity that Garmin sent twice once, as the weekly status does. One synthetic data set now
+  checks that the daily and weekly status, `compare_periods`, the history and the plan agree.
 - The `analyze_activity` description and the workout-review skill say that with no linked workout a set of every lap is
   a steady session's laps, not intervals.
 - `analyze_activity` reads at most 1,000 laps and 5,000 pool lengths and says when it left some out.

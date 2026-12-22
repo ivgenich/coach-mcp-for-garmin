@@ -20,7 +20,8 @@ The tool returns JSON with:
   first: sport and Garmin's type, name, `start_local` (HH:MM), minutes, km, average and
   max heart rate, training `load`, aerobic and anaerobic training effect (`null` when
   Garmin has none). `null` when the activity search failed. No rule reads it; the report
-  text shows it as one "Done today" line.
+  text shows it as one "Done today" line. An activity Garmin lists twice is shown once (from 1.4.5), as in the
+  weekly status.
 - `flags` (which rules fired) and `missing` (which values Garmin had none for; a value of another type than
   expected, or an absurd number, counts as none). For the sessions of yesterday and today it names only a value that Garmin sent
   and that could not be read (`load.yesterday[0].minutes`), or that no single activity can have: more than 31 days,
@@ -30,6 +31,8 @@ The tool returns JSON with:
   the rules' order, so an answer can say what was checked and is fine. A rule with a missing
   value is in neither list (`load_spike` without Garmin's status is judged by the ratio, as when
   it fires), and `recovery_incomplete` is checked only on a hard or long day. No rule reads it.
+- `rules_checked` (1.4.5): how many of the rules had the values they read, so a green day on one night of sleep does not
+  read like one with everything checked. See [rules_checked](#rules_checked).
 - `explain` (1.4.0): for each flag that fired, the value it compared, the threshold, the margin past it
   and the smallest change that would clear it; `[]` when no flag fired. See [explain](#explain).
 - `plan`, only with plan tracking on (`PLAN_TRACKING=on`, see
@@ -584,6 +587,22 @@ function as the level, so the two never differ. It is an answer field only and c
 A red flag wins over missing data, and missing data wins over yellow flags, as in the level rule. The
 ids are in the order of the flag table above. `no_flags` with a short `in_range` means few rules could
 run; `missing` says which values were absent.
+
+### rules_checked
+
+New in 1.4.5, on the full status (not the probe): `{"checked": 1, "of": 8, "not_checked": [...], "low": true}`.
+
+- `of`: the rules that apply that day, 9 or 8. `recovery_incomplete` applies only with a hard or long session still to
+  do, or when the calendar could not be read.
+- `checked`: those that had every value they read, whether they fired or not. `short_sleep` counts as checked when
+  `sleep_debt` fired in its place, and `load_rising` when `load_spike` did.
+- `not_checked`: the ids of the others, in the order of the flag table; `missing` names the values they lacked.
+- `low`: `true` when fewer than half were checked. Only then the report text has one more line under the level, "Data:
+  only 1 of 8 rules had their values", and the morning report page says it in place of "every metric is in range".
+
+It is an answer field only: no flag, level or recommendation reads it, so `rules_version` stays 5. In key mode 4 of the
+9 rules never have their values (readiness, load and the calendar are not in Garmin's Personal API), so a normal
+morning there reads 5 of 9 and is not `low`.
 
 ### explain
 

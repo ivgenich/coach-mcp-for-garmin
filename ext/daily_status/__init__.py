@@ -241,6 +241,7 @@ from daily_status.rules import (
     evaluate_rules as evaluate_rules,
     flag_label as flag_label,
     level_and_reason as level_and_reason,
+    rules_checked as rules_checked,
     level_of as level_of,
     pain_cap_out as pain_cap_out,
     pain_capped as pain_capped,

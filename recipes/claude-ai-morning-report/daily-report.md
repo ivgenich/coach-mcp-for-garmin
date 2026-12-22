@@ -105,7 +105,8 @@ Steps:
      level `incomplete`, say that the data is not complete yet (sleep, HRV or
      readiness not synced) and the level is not set. Only with level `green`
      and no flags, say that every rule that could run found nothing (a value
-     in `missing` was not checked). On a red flag (a `red_flag_note`, or an entry of `caps` whose `advice_en`
+     in `missing` was not checked); when `rules_checked` has `low` true, say
+     instead that only `checked` of `of` rules had their values. On a red flag (a `red_flag_note`, or an entry of `caps` whose `advice_en`
      asks for a doctor's check) `summary_en` is this sentence and nothing else: "That symptom needs a doctor's
      check before any training: skip training today, and if it is severe or getting worse, call your local
      emergency number now."

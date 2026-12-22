@@ -282,7 +282,7 @@ FEEDBACK_DESCRIPTION = (
     + ds.RED_FLAG_LOG
     + " Store how a training session felt: rpe (effort 1-10), pain (0-10), pain_location (one of "
     + ", ".join(ps.PAIN_LOCATIONS)
-    + ") and sharp (true for sharp or localised pain). For a training-plan session give workout_key, the "
+    + ") and sharp (true for sharp pain). For a training-plan session give workout_key, the "
     "session's key from plan_get or get_daily_status (for example 20261206-run); plan_id is optional (empty: the "
     "active plan; a draft is refused). For any other session (a coach's, another calendar workout, an unplanned "
     "one) give date instead (YYYY-MM-DD, yesterday or today): one record per day; date with clear true removes "
@@ -306,7 +306,7 @@ ACTIVITY_DESCRIPTION = (
     "empty: active plan; drafts refused). Other session: date (YYYY-MM-DD, yesterday or today; one per day). Both "
     "take rpe (effort 1-10), pain (0-10), pain_location ("
     + ", ".join(ps.PAIN_LOCATIONS)
-    + ") and sharp (sharp or localised pain); pain 4 or more, or sharp, holds a plan session's progression. One "
+    + ") and sharp (true for sharp pain); pain 4 or more, or sharp, holds a plan session's progression. One "
     "Garmin activity: activity_id (from get_activities or get_activities_by_date; one each), rpe and, for a "
     "swim, equipment (" + ", ".join(af.EQUIPMENT) + "; [] none used; omit if unsaid) and lengths_override "
     '([{"length": n, "class": c}], n: lengths[].n of analyze_activity detailed, not your count; c: '

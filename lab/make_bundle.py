@@ -47,6 +47,7 @@ ENGINE_FILES = (
     "daily_status/text.py",
     "daily_status/v6.py",
     "daily_status/workouts.py",
+    "garmin_lists.py",
     "mcp2_compat.py",
     "pg_store.py",
     "plan_bike.py",

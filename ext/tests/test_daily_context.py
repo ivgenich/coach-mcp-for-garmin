@@ -174,7 +174,7 @@ class InRange(unittest.TestCase):
 
     def test_level_and_recommendation_with_and_without_the_list(self):
         # The fixtures' day and a short-night one: the same level, flags, recommendation and missing when
-        # evaluate_rules is called without the list (as before 1.2.4); only in_range differs.
+        # evaluate_rules is called without the list (as before 1.2.4); only in_range (and the count made from it) differs.
         real = ds.evaluate_rules
 
         def without(recovery, load, today, hrv_trend=None, thresholds=ds.THRESHOLDS, in_range=None):
@@ -189,7 +189,9 @@ class InRange(unittest.TestCase):
                     before = build(FakeClient(copy.deepcopy(data)), text_format="markdown")
                 self.assertEqual(before["in_range"], [])
                 self.assertTrue(now["in_range"])
-                strip = ("in_range", "sources")
+                few = [line for line in before["text"].splitlines() if line.startswith("- Data: only ")]
+                before["text"] = before["text"].replace(few[0] + "\n", "")  # that count's line, from an empty list
+                strip = ("in_range", "rules_checked", "sources")
                 self.assertEqual(
                     {k: v for k, v in now.items() if k not in strip},
                     {k: v for k, v in before.items() if k not in strip},

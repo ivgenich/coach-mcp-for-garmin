@@ -175,6 +175,14 @@ def _checkin_lines(block: Any, head: Callable[[str], None], item: Callable[..., 
                 item(_checkin_day_txt(day))
 
 
+def _in_progress_lines(mark: Any) -> List[Tuple[str, List[Segment]]]:
+    """The line under the level for a week that is not over (status.week_in_progress), or none."""
+    if not isinstance(mark, Mapping):
+        return []
+    text = f"Week in progress: {sc.num_txt(mark.get('days_elapsed'))} of {_count(mark.get('days'), 'day')} are over, "
+    return [("plain", [(text + "so totals and changes are not a full week's", False)])]
+
+
 def _km_txt(km: Any) -> str:
     return NO_DATA if km is None else f"{sc.num_txt(km)} km"
 
@@ -241,7 +249,7 @@ def _lines(status: Dict[str, Any], compact: bool, checkin_days: bool = False) ->
     level_line: List[Segment] = [("Level: ", False), (status.get("level_en") or NO_DATA, True)]
     if flags:
         level_line.append((f" · flags: {len(flags)}", False))
-    lines.append(("plain", level_line))
+    lines += [("plain", level_line), *_in_progress_lines(status.get("week_in_progress"))]
 
     head("Recovery")
     hrv = status.get("hrv") or {}

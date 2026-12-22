@@ -556,6 +556,20 @@ class Trend(unittest.TestCase):
         same_day = rows_of([(dt.date(2026, 11, 1), 1.0), (dt.date(2026, 11, 1), 2.0)])
         self.assertIsNone(at.build_trend(same_day, "ef", "run", "", self.START, self.END, RULES)["slope_per_week"])
 
+    def test_a_short_series_keeps_its_numbers_and_is_marked(self):
+        def answer(*days):
+            points = [(dt.date(2026, 11, day), 1.5 + 0.12 * i) for i, day in enumerate(days)]
+            return at.build_trend(rows_of(points), "ef", "run", "", self.START, self.END, RULES)
+
+        out = answer(1, 2)
+        self.assertEqual((out["slope_per_week"], out["change"], out["change_pct"]), (0.84, 0.12, 8.0))
+        mark = out["too_little_data"]
+        self.assertIn("Too little data to call it a trend", mark.pop("note_en"))
+        self.assertEqual(mark, {"sessions": 2, "span_days": 1, "min_sessions": 3, "min_span_days": 7})
+        for days, marked in (((1,), True), ((1, 20), True), ((1, 3, 7), True), ((1, 3, 8), False), ((), False)):
+            with self.subTest(days=days):
+                self.assertEqual("too_little_data" in answer(*days), marked)
+
     def test_never_mixes_versions_and_says_why(self):
         rows = rows_of([(dt.date(2026, 11, 1), 1.0)], rules="old") + rows_of([(dt.date(2026, 11, 2), 1.0)], start_id=5)
         rows += rows_of([(dt.date(2026, 11, 3), 1.0)], metrics_version=0, start_id=9)

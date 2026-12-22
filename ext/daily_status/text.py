@@ -276,6 +276,12 @@ def _daily_lines(status: Dict[str, Any], f: _Fmt, compact: int) -> Tuple[str, Li
     max_items = (10, 3, 2)[compact]
     title = f.bold(f"Daily status, {_title_date(status)}")
     lines = [("level", f"Level: {f.bold(status.get('level_en') or LEVEL_EN.get(status.get('level'), NO_VALUE))}")]
+    checked = status.get("rules_checked")
+    if isinstance(checked, Mapping) and checked.get("low"):
+        few = (
+            f"Data: only {sc.num_txt(checked.get('checked'))} of {sc.num_txt(checked.get('of'))} rules had their values"
+        )
+        lines.append(("coverage", f.esc(few)))
 
     sleep = f"Sleep: {rec.get('sleep_hhmm') or NO_VALUE}"
     if rec.get("sleep_hhmm"):
