@@ -557,6 +557,9 @@ is, why the risk is acceptable here, and what removes the entry. After the date 
 until someone reviews the entry; an entry that matches no fixable High or Critical finding any
 more fails too, so it gets removed.
 
+In its last 7 days an entry warns: a yellow annotation and a line in the job summary of CI's smoke job and
+of the release's scan, which still pass.
+
 While an entry stands, review it once a month, before its date: the Monday scheduled run fails on
 the first Monday after the date even when no code changed. Look for a release that carries the fix
 (for Caddy, its releases page); if there is one, bump and remove the entry; if not, move the date

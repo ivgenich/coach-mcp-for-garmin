@@ -86,6 +86,8 @@ IMAGE_SCAN_IGNORES: tuple[tuple[str, str, str], ...] = (
     ),
 )
 IMAGE_SCAN_REVIEW_DAYS = 30
+# From this many days before its date an entry warns (image_scan_ending()); every run and the Monday one show it.
+IMAGE_SCAN_WARN_DAYS = 7
 IMAGE_SCAN_BLOCKING = ("Critical", "High")
 IMAGE_SCAN_SEVERITIES = ("Critical", "High", "Medium", "Low", "Negligible", "Unknown")
 # The other pinned requirements files the audit reads, one run each. None of them is in the image's packages,
@@ -230,6 +232,39 @@ def image_scan_exceptions(today: dt.date) -> tuple[dict[str, str], list[str]]:
     return reasons, problems
 
 
+def image_scan_ending(today: dt.date) -> list[str]:
+    """A line for each review date of IMAGE_SCAN_IGNORES that is at most IMAGE_SCAN_WARN_DAYS ahead, naming its
+    entries: the day after it the scan fails, a release's too. A date that passed is image_scan_exceptions()'."""
+    ending: dict[dt.date, list[str]] = {}
+    for vuln, review_by, _ in IMAGE_SCAN_IGNORES:
+        try:
+            when = dt.date.fromisoformat(review_by)
+        except ValueError:
+            continue  # image_scan_exceptions() fails on it
+        if 0 <= (when - today).days <= IMAGE_SCAN_WARN_DAYS:
+            ending.setdefault(when, []).append(vuln)
+    return [
+        f"{len(ids)} exception(s) end on {when} ({(when - today).days} day(s) left), then the scan fails: review "
+        f"{', '.join(sorted(ids))} in scripts/cichecks/vulns.py"
+        for when, ids in sorted(ending.items())
+    ]
+
+
+def image_scan_warn(lines: list[str]) -> None:
+    """The lines in the log, as annotations on GitHub Actions, and in the job summary."""
+    for line in lines:
+        say(f"image-scan: warning: {line}")
+        if os.environ.get("GITHUB_ACTIONS") == "true":
+            print(f"::warning title=image scan exceptions end soon::{line}", flush=True)
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if lines and path:
+        try:
+            with open(path, "a", encoding="utf-8") as f:
+                f.write("\n".join(f"- warning: {line}" for line in lines) + "\n\n")
+        except OSError as e:
+            say(f"image-scan: cannot write the job summary: {e}")
+
+
 def image_scan_report(path: str) -> tuple[list, str]:
     """The matches of one grype JSON report and a problem ("" when none): a report that is missing, is not
     JSON, or has no `matches` list and `descriptor` fails closed."""
@@ -283,7 +318,8 @@ def image_scan_summary(counts: dict[tuple[str, bool], int], blocking: list[str],
 
 def cmd_image_scan(args) -> int:
     """grype's JSON reports of the images (one per image, --by-cve): a High or Critical finding with a fixed
-    version fails unless IMAGE_SCAN_IGNORES names it; findings repeated across reports count once."""
+    version fails unless IMAGE_SCAN_IGNORES names it; findings repeated across reports count once. An exception
+    whose date is near warns and does not fail."""
     reasons, problems = image_scan_exceptions(dt.date.today())
     seen, counts, used = set(), {}, set()
     blocking, excepted, unfixed = [], [], []
@@ -326,4 +362,5 @@ def cmd_image_scan(args) -> int:
     )
     say(f"image-scan: {len(args.reports)} report(s), {len(seen)} distinct findings")
     image_scan_summary(counts, blocking, excepted)
+    image_scan_warn(image_scan_ending(dt.date.today()))
     return finish("image-scan", problems)
