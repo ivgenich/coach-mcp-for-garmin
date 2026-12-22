@@ -84,6 +84,45 @@ class Weekly(unittest.TestCase):
         for section in ("hrv", "sleep", "load", "body", "gear"):
             self.assertEqual(out[section], plain[section])
 
+    def text(self, kind, **change):
+        def one(fx):
+            next(
+                a
+                for a in fx["activities"]
+                if a["startTimeLocal"][:10] >= "2026-03-01" and kind in a["activityType"]["typeKey"]
+            ).update(change)
+
+        fx = copy.deepcopy(weekly.FX)
+        one(fx)
+        text = weekly.build(weekly.FakeClient(fx), text_format="markdown")["text"]
+        return text.replace("\\", "")
+
+    def test_the_text_keeps_the_other_sports(self):
+        plain = weekly.build(text_format="markdown")["text"].split("\n")
+        text = self.text("strength", duration="x").split("\n")
+        gone = [line for line in plain if line not in text]
+        new = [line for line in text if line not in plain]
+        self.assertEqual([line.split(":")[0] for line in gone], ["- Other", "- Total"], gone)
+        self.assertEqual([line.split(":")[0] for line in new], ["- Other", "- Total", "- Not known"], new)
+        self.assertIn("Run: 25.7 km", "\n".join(text))
+        self.assertIn("Other: no data", new[0])
+        self.assertIn("Total: no data (last week: ", new[1])
+        self.assertEqual(new[2], "- Not known: other hours, total hours (Garmin sent a value that could not be read)")
+
+    def test_the_text_names_an_unreadable_distance_and_long_session(self):
+        text = self.text("running", distance=[1])
+        self.assertIn("Run: no data · ", text)
+        self.assertIn("- Not known: run km (Garmin sent", text)
+        text = self.text("running", duration=[1])
+        self.assertIn("- Not known: run hours, total hours (Garmin sent", text)
+        self.assertIn("- Long session: no data", text)
+
+    def test_the_text_without_any_volume_says_so(self):
+        with self.assertLogs("garmin_ext.plans", "WARNING"):
+            text = self.text("running", startTimeLocal=5, startTimeGMT=5)
+        self.assertIn("- Volume: no data", text)
+        self.assertNotIn("Not known", text)
+
     def test_an_activity_without_a_readable_day_leaves_no_volume(self):
         with self.assertLogs("garmin_ext.plans", "WARNING"):
             out = weekly_with(lambda fx: this_week_run(fx).update(startTimeLocal=5, startTimeGMT=5))

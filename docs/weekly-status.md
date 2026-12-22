@@ -140,10 +140,13 @@ week may be incomplete, and for the `incomplete` level volume then counts as mis
 ## When a value cannot be read
 
 Garmin changes the shape of its answers without notice. A value that is there but has the wrong type (a text where a
-number belongs, a list for a date) is left out, never read as 0, and the report says so (since 1.4.5):
+number belongs, a list for a date) is left out, never read as 0, and the report says so (since 1.4.5). An empty value is
+ordinary and reads as absent: an empty text, a planned workout's link to activity 0, and an empty answer (Garmin's way to
+say "no activities").
 
 - an activity's duration or distance: the hours or km it belongs to are null and listed (`volume.run.hours`,
-  `volume.total_hours`), and with an unreadable duration of a run or ride there is no long session;
+  `volume.total_hours`), and with an unreadable duration of a run or ride there is no long session. The other sports keep
+  their numbers, in the text too, where a line names the ones that are not known;
 - an activity whose day or sport cannot be read: no volume at all, as when the activity search failed;
 - a night, an HRV week, a weigh-in or a gear item: listed as `sleep.<date>`, `hrv.<date>`, `body.weigh_ins` or `gear`;
   the averages are over the others;
@@ -151,6 +154,8 @@ number belongs, a list for a date) is left out, never read as 0, and the report 
   device's).
 
 The server log gets one line with the names of the parts, never a value. `compare_periods` follows the same rule.
+A number is only checked for its size: one past 2^53 counts as unreadable, and a smaller one is shown as Garmin gives it,
+however unlikely.
 
 ## In key mode
 
